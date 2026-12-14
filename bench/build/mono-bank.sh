@@ -164,7 +164,7 @@ arm() {
     (cd "$dir" && cargo fetch --locked -q)
     rm -rf "$dir/target"
     start "$name-test"
-    local socket=(--socket "$scratch/run/$name-test.sock")
+    local socket=(--socket "$sockets/$name-test.sock")
     row "$name" test-build env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
     "$bench/run.sh" edit "$dir/$hub"
     row "$name" test-edit env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
@@ -173,7 +173,7 @@ arm() {
     git -C "$dir" checkout -q -- .
     rm -rf "$dir/target"
     start "$name-build"
-    socket=(--socket "$scratch/run/$name-build.sock")
+    socket=(--socket "$sockets/$name-build.sock")
     row "$name" build "${vango[@]}" build "${build[@]}" "${socket[@]}"
     "$bench/run.sh" edit "$dir/$leaf"
     row "$name" edit-leaf "${vango[@]}" build "${build[@]}" "${socket[@]}"
@@ -200,11 +200,8 @@ run_corpus() {
     local name=$1
     scratch=/var/tmp/rust2-bench-$USER/mono-bank/$name
     report=$scratch/report.md
-    daemons=()
     rm -rf "$scratch"
-    # vangod refuses a socket directory others can write, whatever the umask.
     mkdir -p "$scratch"
-    mkdir -m 700 "$scratch/run"
     corpus "$name" "$scratch/default"
     census share default ""
     census noshare default "-Zshare-generics=no"
@@ -238,14 +235,10 @@ run_corpus() {
     arm noshare default "-Zshare-generics=no"
     arm bank bank ""
     arm share-control default ""
-    for pid in "${daemons[@]}"; do
-        kill "$pid" 2>/dev/null || true
-    done
-    wait 2>/dev/null || true
-    daemons=()
+    stop_daemons
 }
 
-trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+init_daemons
 for name in "${corpora[@]}"; do
     run_corpus "$name"
 done

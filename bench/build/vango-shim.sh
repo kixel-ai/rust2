@@ -56,11 +56,13 @@ packages=(-p vango -p vango-cache -p vango-shim -p vangod)
 cargo=$(dirname "$(readlink -f "$(command -v rustc)")")/cargo
 rm -rf "$scratch"
 mkdir -p "$scratch"
-# vangod refuses a socket directory others can write, whatever the umask, and a store below one, as a
-# checkout is under umask 002.
-mkdir -m 700 "$scratch/run"
+# shellcheck source=bench/build/vango-lib.sh
+source "$root/bench/build/vango-lib.sh"
+sockets=$(socket_dir)
+trap 'rm -rf "$sockets"' EXIT
+# vangod refuses a store below a writable checkout under umask 002.
 store=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/vango-shim-bench.XXXXXX")
-trap 'rm -rf "$store"' EXIT
+trap 'rm -rf "$store" "$sockets"' EXIT
 cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango-shim -p vangod
 release=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps |
     grep -oE '"target_directory":"[^"]*"' | cut -d'"' -f4)/release
@@ -103,9 +105,9 @@ start_daemon() {
     if [[ -n $pairs ]]; then count=(perf stat --no-scale -x "," -e instructions -o "$scratch/daemon.perf" --); fi
     coproc daemon {
         join daemon
-        exec "${count[@]}" "$release/vangod" --socket "$scratch/run/vango.sock" serve --directory "$store/store"
+        exec "${count[@]}" "$release/vangod" --socket "$sockets/vango.sock" serve --directory "$store/store"
     }
-    trap 'stop_daemon || true; rm -rf "$store"' EXIT
+    trap 'stop_daemon || true; rm -rf "$store" "$sockets"' EXIT
     read -r ready <&"${daemon[0]}"
     [[ $ready == ready ]]
 }
@@ -118,7 +120,7 @@ stop_daemon() {
     # The file holds no newline, which read reports as end of input.
     if [[ -n $pairs ]]; then read -r target _ <"/proc/$pid/task/$pid/children" || [[ -n $target ]]; fi
     kill "$target"
-    trap 'rm -rf "$store"' EXIT
+    trap 'rm -rf "$store" "$sockets"' EXIT
     wait "$pid" || true
 }
 
@@ -139,10 +141,10 @@ build() {
         unset+=(-u "$name")
     done < <(env | grep -oE '^(CARGO|RUSTC|MBX)[^=]*' || true)
     local command=(
-        env "${unset[@]}" RUSTC_WRAPPER="$3" CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR="$scratch/run" XDG_CACHE_HOME="$scratch/xdg"
+        env "${unset[@]}" RUSTC_WRAPPER="$3" CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR="$sockets" XDG_CACHE_HOME="$scratch/xdg"
         "$cargo" build "${packages[@]}" "${jobs[@]}" --all-targets --locked -q --manifest-path "$scratch/$2/Cargo.toml"
     )
-    local socket=$scratch/run/vango.sock
+    local socket=$sockets/vango.sock
     if [[ -n $pairs ]]; then
         # Counters follow every process the leg forks, the shim's detached uploads included.
         # shellcheck disable=SC2016 # The inner shell expands its own arguments.
@@ -192,7 +194,7 @@ summary() {
 # Usage: measure <label> <wrapper>, building worktree a from a clean target and daemon, and setting
 # wall_<label>, cpu_<label>, and instructions_<label>; build sets wall.
 measure() {
-    rm -rf "$scratch"/{a/target,run/vango.sock} "$store/store"
+    rm -rf "$scratch/a/target" "$sockets/vango.sock" "$store/store"
     if [[ $memos == empty ]]; then rm -rf "$scratch/xdg"; fi
     sync
     start_daemon

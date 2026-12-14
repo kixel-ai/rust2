@@ -176,7 +176,7 @@ mod traced {
 			stderr: &[],
 			report: &out,
 			chose: &[],
-			reads: None,
+			reads: Ok(Reads::default()),
 		};
 		let mut command = Command::new(program);
 		command.current_dir(dir.path()).args(args).stdout(Stdio::null());

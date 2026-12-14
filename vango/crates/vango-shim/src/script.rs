@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-script/3";
+const VERSION: &str = "vango-shim-script/4";
 
 /// The suffix of the build script's own binary, which the trampoline in its place runs.
 const REAL: &str = "real";
@@ -197,6 +197,8 @@ pub fn run(real: PathBuf) -> ExitCode {
 /// variables that chose them. A compiler variable an outer build script's run pointed at a trampoline, as a
 /// nested `cargo` inherits, maps back to the command it stands for.
 fn environments(mut given: Env) -> (Env, Env, Vec<String>) {
+	given.remove(std::ffi::OsStr::new(cc::ROOTS));
+	given.remove(std::ffi::OsStr::new(cc::SOCKET));
 	let compilers: BTreeMap<String, String> = given
 		.remove(&OsString::from(cc::COMPILERS))
 		.and_then(|json| serde_json::from_str(json.to_str()?).ok())
@@ -230,11 +232,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 			return replace(command(&real, &env));
 		}
 	};
-	// A run that prints no `rerun-if-changed` line is keyed on the files it read, which only a traced run
-	// knows, so an untraced result never serves a traced run. Where a filter cannot install, such as under
-	// another tracer or off Linux, runs go untraced and such a run stays uncached.
-	let traced = Trace::probe().is_ok();
-	let invocation = match invocation(&action, &real, traced) {
+	let invocation = match invocation(&action, &real) {
 		Ok(invocation) => invocation,
 		Err(error) => {
 			eprintln!("vango-shim: running the build script uncached: {error}");
@@ -262,14 +260,23 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		}
 	};
 	let mut run = command(&real, &env);
-	run.env(cc::REPORT, &report);
+	let roots = match serde_json::to_string(&action.script) {
+		Ok(roots) => roots,
+		Err(error) => {
+			eprintln!("vango-shim: running the build script uncached: encoding roots: {error}");
+			return replace(run);
+		}
+	};
+	run.env(cc::REPORT, &report)
+		.env(cc::ROOTS, roots)
+		.env(cc::SOCKET, cache.endpoint.path());
 	crate::telemetry::executing();
 	let started = SystemTime::now();
 	run.stdout(Stdio::piped()).stderr(Stdio::piped());
-	let spawned = if traced {
-		Trace::spawn(run).map(|(child, trace)| (child, Some(trace)))
-	} else {
-		run.spawn().map(|child| (child.into(), None))
+	// A hit rechecks the stored inputs regardless of how the producer learned them.
+	let spawned = match Trace::probe() {
+		Ok(()) => Trace::spawn(run).map(|(child, trace)| (child, Ok(trace))),
+		Err(error) => run.spawn().map(|child| (child.into(), Err(error))),
 	};
 	let ran = spawned.and_then(|(mut child, trace)| {
 		let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
@@ -280,7 +287,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 			cpu,
 			stdout.join().expect("tee thread")?,
 			stderr.join().expect("tee thread")?,
-			trace.map(Trace::finish),
+			trace.and_then(Trace::finish),
 		))
 	});
 	let (status, cpu, stdout, stderr, reads) = match ran {
@@ -310,15 +317,14 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	ExitCode::SUCCESS
 }
 
-/// The key before the run's inputs are known: the script's binary, the package's place, the variables
-/// Cargo gives every build script, with root paths as tokens, and whether the run is traced.
-fn invocation(action: &Action, real: &Path, traced: bool) -> Result<Digest, String> {
+/// The key before the run's inputs are known: the script's binary, the package's place, and the variables
+/// Cargo gives every build script, with root paths as tokens.
+fn invocation(action: &Action, real: &Path) -> Result<Digest, String> {
 	let mut key = Hasher::new();
 	let mut field = |bytes: &[u8]| {
 		key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 	};
 	field(VERSION.as_bytes());
-	field(if traced { b"traced" } else { b"untraced" });
 	let binary = action
 		.state
 		.digest(real)
@@ -393,8 +399,8 @@ struct Run<'a> {
 	report: &'a Path,
 	/// The variables `interpose` read to choose the compilers, which a script other than `cc` may not name.
 	chose: &'a [String],
-	/// What the run touched, when it ran traced.
-	reads: Option<io::Result<Reads>>,
+	/// What the run touched, or why tracing was unavailable.
+	reads: io::Result<Reads>,
 }
 
 impl Run<'_> {
@@ -408,14 +414,15 @@ impl Run<'_> {
 		// Without a `rerun-if-changed` line Cargo reruns the script for any change in its package, so the
 		// run is keyed on the files it read, which only a traced run lists.
 		if directives.changed.is_empty() {
-			match &self.reads {
-				None => return Ok(None),
-				Some(Err(error)) => return Err(format!("tracing the run: {error}")),
-				Some(Ok(reads)) => {
-					if !self.traced(reads, &out_dir, &mut inputs)? {
-						return Ok(None);
-					}
+			let reads = self.reads.as_ref().map_err(|error| {
+				crate::telemetry::miss(vango_cache::telemetry::Miss::TraceUnavailable);
+				if error.kind() != io::ErrorKind::Unsupported {
+					crate::telemetry::incomplete();
 				}
+				format!("tracing the run: {error}")
+			})?;
+			if !self.traced(reads, &out_dir, &mut inputs)? {
+				return Ok(None);
 			}
 		}
 		let mut paths = Vec::new();

@@ -335,6 +335,7 @@ fn another_worktree_hits_every_crate() {
 	// Restored dep-info, artifact notices, and diagnostics name this worktree, never the producer's.
 	let replayed = text(&replayed);
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 	assert!(replayed.contains("unused variable"), "{replayed}");
 	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
 		let path = entry.unwrap().path();
@@ -349,7 +350,7 @@ fn another_worktree_hits_every_crate() {
 		let mut lines: Vec<String> = output
 			.lines()
 			.filter(|line| line.contains("compiler-message"))
-			.map(|line| line.replace(ws.to_str().unwrap(), "<ws>"))
+			.map(|line| line.replace(&json_path(ws), "<ws>"))
 			.collect();
 		lines.sort();
 		lines
@@ -733,6 +734,11 @@ fn cargo_shim_copied_as_cargo_wraps_rustc() {
 /// What rust2-release passes rustdoc for its JSON.
 const JSON_FLAGS: &str = "-Z unstable-options --document-private-items --output-format=json --cap-lints=allow";
 
+fn json_path(path: &Path) -> String {
+	let quoted = serde_json::to_string(path).unwrap();
+	quoted[1..quoted.len() - 1].to_owned()
+}
+
 /// Each crate's rustdoc JSON in the workspace's doc directory, with the workspace's path as `<ws>`.
 fn docs(ws: &Path) -> Vec<(String, String)> {
 	let mut docs: Vec<(String, String)> = fs::read_dir(ws.join("target/doc"))
@@ -742,7 +748,7 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 		.map(|path| {
 			let json = fs::read_to_string(&path).unwrap();
 			let name = path.file_name().unwrap().to_string_lossy().into_owned();
-			(name, json.replace(ws.to_str().unwrap(), "<ws>"))
+			(name, json.replace(&json_path(ws), "<ws>"))
 		})
 		.collect();
 	docs.sort();
@@ -786,6 +792,7 @@ fn rustdoc_json_restores_in_another_worktree() {
 	assert_eq!(stats.actions, compiles + 3, "{stats:?}");
 	assert_eq!(stats.local_hits, 2 * compiles + 3, "{stats:?}");
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 
 	// The restored JSON is what rustdoc writes uncached, extern crates' paths naming this worktree.
 	let plain = fixture.workspace("plain");
@@ -798,11 +805,8 @@ fn rustdoc_json_restores_in_another_worktree() {
 	run(command);
 	let expected = docs(&plain);
 	assert_eq!(expected.len(), 3);
-	assert!(
-		expected
-			.iter()
-			.any(|(_, json)| json.contains("<ws>/target/debug/deps/"))
-	);
+	let deps = json_path(&Path::new("<ws>").join("target").join("debug").join("deps").join(""));
+	assert!(expected.iter().any(|(_, json)| json.contains(&deps)), "{deps}");
 	assert_eq!(docs(&b), expected);
 	assert_eq!(docs(&a), expected);
 
@@ -1075,9 +1079,11 @@ fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
 fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let fixture = Fixture::new();
 	let (logcc, compiles) = logcc(&fixture);
-	let build = |ws: &Path, flags: &str, value: Option<&str>| {
+	let build = |ws: &Path, flags: &str, value: Option<&str>, jobs: &str| {
 		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
-		command.arg("build").env("CC", format!("{} {flags}", logcc.display()));
+		command
+			.args(["build", "-j", jobs])
+			.env("CC", format!("{} {flags}", logcc.display()));
 		if let Some(value) = value {
 			command.env("NATIVE_VALUE", value);
 		}
@@ -1086,14 +1092,14 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	};
 
 	let a = native_workspace(&fixture, "a", 3);
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(build(&a, "-O1", None, "1"), "42 unset\n");
 	assert_eq!(compiles(), 1);
 	let before = fixture.stats();
 
 	// Another worktree restores the run whole: no compiler runs, `OUT_DIR` matches byte for byte, and the
 	// replayed directives name this worktree.
 	let b = native_workspace(&fixture, "b", 3);
-	assert_eq!(build(&b, "-O1", None), "42 unset\n");
+	assert_eq!(build(&b, "-O1", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 1, "the build script's run hit");
 	let after = fixture.stats();
 	assert_eq!(after.actions, before.actions, "{after:?}");
@@ -1117,17 +1123,17 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 
 	// A header the script never named, which the compile read, misses.
 	let header = native_workspace(&fixture, "header", 4);
-	assert_eq!(build(&header, "-O1", None), "43 unset\n");
+	assert_eq!(build(&header, "-O1", None, "2"), "43 unset\n");
 	assert_eq!(compiles(), 2);
 
 	// So does a variable its `rerun-if-env-changed` names.
 	let value = native_workspace(&fixture, "value", 3);
-	assert_eq!(build(&value, "-O1", Some("1")), "41 unset\n");
+	assert_eq!(build(&value, "-O1", Some("1"), "2"), "41 unset\n");
 	assert_eq!(compiles(), 3);
 
 	// And so does another compiler command in `CC`, though its trampoline is the same.
 	let flags = native_workspace(&fixture, "flags", 3);
-	assert_eq!(build(&flags, "-O2", None), "42 unset\n");
+	assert_eq!(build(&flags, "-O2", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 4);
 
 	// Rerun in its own worktree, the script runs again on what its last run left in `OUT_DIR`, but its
@@ -1135,11 +1141,73 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let source = a.join("util/native.c");
 	let original = fs::read_to_string(&source).unwrap();
 	fs::write(&source, format!("/* edited */\n{original}")).unwrap();
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(build(&a, "-O1", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 5);
 	fs::write(&source, original).unwrap();
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
-	assert_eq!(compiles(), 5, "the reverted compile hit");
+	assert_eq!(build(&a, "-O1", None, "2"), "42 unset\n");
+	assert_eq!(compiles(), 5, "the reverted compile hit despite a different job count");
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_shares_results_across_tracer_modes() {
+	use std::process::Stdio;
+	use vango_cache::Trace;
+
+	Trace::probe().unwrap();
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("modes");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	let real = ws.join("build_script_build.real");
+	let run = |nested: bool| {
+		let attempt = tempfile::tempdir().unwrap();
+		let mut command = fixture.command(&ws, SHIM);
+		command
+			.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("VANGO_SUMMARY_DIR", attempt.path())
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped());
+		// A second seccomp listener cannot install under the outer trace.
+		let output = if nested {
+			let (child, trace) = Trace::spawn(command).unwrap();
+			let output = child.wait_with_output().unwrap();
+			trace.finish().unwrap();
+			output
+		} else {
+			command.output().unwrap()
+		};
+		assert!(output.status.success(), "{output:?}");
+		let mut entries = fs::read_dir(attempt.path()).unwrap();
+		let record: serde_json::Value =
+			serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+		assert!(entries.next().is_none());
+		(record, String::from_utf8(output.stderr).unwrap())
+	};
+
+	script(&real, "#!/bin/sh\necho cargo::rerun-if-changed=data\n");
+	write(&ws.join("data"), "one");
+	let (stored, stderr) = run(true);
+	assert_eq!(stored["incomplete"], false, "{stderr}");
+	assert_eq!(stored["compiled"], 1);
+	assert_eq!(run(false).0["local_hit"], 1);
+	write(&ws.join("data"), "two");
+	assert_eq!(run(false).0["compiled"], 1);
+	assert_eq!(run(true).0["local_hit"], 1);
+
+	// cat reads the script itself without the shell probing /dev/tty.
+	script(&real, "#!/usr/bin/env cat\ncargo::warning=undeclared\n");
+	let (uncached, stderr) = run(true);
+	assert_eq!(uncached["misses"], serde_json::json!({"trace_unavailable":1}));
+	assert_eq!(uncached["incomplete"], true);
+	assert!(
+		stderr.contains("tracing the run: the child exited before installing its seccomp filter"),
+		"{stderr}"
+	);
+	assert_eq!(run(false).0["compiled"], 1);
+	assert_eq!(run(true).0["local_hit"], 1);
 }
 
 /// A build script that prints no `rerun-if-changed` line, as many `-sys` crates' do, reading a file it
@@ -1188,6 +1256,57 @@ fn build_script_naming_no_input_hits_on_what_it_read() {
 	assert!(build("c", "two\n", "x\n").starts_with("42 two x "));
 	// So does one whose workspace file outside the package differs, while the first worktree's still matches.
 	assert!(build("d", "one\n", "y\n").starts_with("42 one y "));
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn traced_c_build_hits_across_linked_worktrees() {
+	let fixture = Fixture::new();
+	let repo = undeclared_workspace(
+		&fixture,
+		"repo",
+		"one",
+		"x",
+		r#"assert!(std::process::Command::new(env::var_os("CC").unwrap())
+			.args(["-pipe", "-c", "native.c", "-o"])
+			.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
+			.status().unwrap().success());"#,
+	);
+	write(&repo.join("app/native.c"), "int value(void) { return 42; }\n");
+	let git = |args: &[&str]| {
+		let mut command = Command::new("git");
+		command
+			.current_dir(&repo)
+			.env("GIT_CONFIG_GLOBAL", "/dev/null")
+			.args(args);
+		run(command);
+	};
+	git(&["init"]);
+	git(&["add", "."]);
+	git(&[
+		"-c",
+		"user.name=test",
+		"-c",
+		"user.email=test@example.org",
+		"commit",
+		"-m",
+		"fixture",
+	]);
+	let build = |name: &str| {
+		git(&["worktree", "add", "--detach", name, "HEAD"]);
+		let ws = repo.join(name);
+		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
+		// The Nix shell wrapper probes /dev/tty, which the tracer correctly refuses to replay.
+		if let Some(nix) = env::var_os("NIX_CC") {
+			let gcc = fs::read_to_string(Path::new(&nix).join("nix-support/orig-cc")).unwrap();
+			cmd.env("CC", Path::new(gcc.trim()).join("bin/gcc"));
+		}
+		fixture.run(cmd.arg("build"));
+		app(&ws)
+	};
+	let first = build("a");
+	assert!(first.starts_with("42 one x "), "{first}");
+	assert_eq!(build("b"), first, "the whole script run should hit");
 }
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]

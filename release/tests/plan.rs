@@ -2652,3 +2652,168 @@ fn internal_changes_add_no_api_and_globs_do() {
 		assert!(found.contains(&item.to_string()), "{item} not in {found:#?}");
 	}
 }
+
+// The fixture pins are synthetic. Keep the test toolchain ahead of rustup so it never
+// tries to install those pins when the releaser clears RUSTUP_TOOLCHAIN.
+fn fixture_path() -> impl Iterator<Item = PathBuf> {
+	let bin = Path::new(env!("CARGO")).parent().unwrap().to_owned();
+	let path: Vec<_> = std::env::split_paths(&std::env::var_os("PATH").unwrap()).collect();
+	std::iter::once(bin).chain(path)
+}
+
+#[test]
+fn nightly_bump_skips_api_checks_of_breaking_crates() {
+	// `drv` stands in for a `rustc_private` crate: its published archive builds only on the
+	// toolchain it was released with, as rustc's internal APIs change with each nightly.
+	let fixture = Fixture::new(
+		"[workspace.metadata.release]\ngroups = { drivers = [\"drv\", \"ts\"] }\n",
+		&[
+			("drv", "0.1.0", ""),
+			(
+				"ts",
+				"0.1.0",
+				"\n[dependencies]\ndrv = { path = \"../drv\", version = \"0.1.0\" }\n",
+			),
+			("solo", "0.1.0", ""),
+		],
+	);
+	fixture.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"nightly-2026-01-01\"\n");
+	fixture.edit(
+		"drv/src/lib.rs",
+		"compile_error!(\"builds only on nightly-2026-01-01\");\n",
+	);
+	fixture.commit("chore: pin the nightly", "");
+	fixture.publish();
+	fixture.check_api();
+	let run = || {
+		fixture.run_with(|cmd| {
+			cmd.env("PATH", std::env::join_paths(fixture_path()).unwrap());
+		})
+	};
+
+	// On the same toolchain, a breaking change is still checked, so the baseline must build.
+	fixture.edit("drv/src/lib.rs", "pub fn f() {}\n");
+	fixture.commit("feat(drv)!: port to the new rustc API", "");
+	let error = run().unwrap_err();
+	assert!(error.contains("builds only on nightly-2026-01-01"), "{error}");
+
+	// A stable toolchain keeps building what an older one did, so moving to one skips nothing.
+	fixture.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"1.98.1\"\n");
+	fixture.commit("chore: try stable", "");
+	let error = run().unwrap_err();
+	assert!(error.contains("builds only on nightly-2026-01-01"), "{error}");
+
+	// The nightly bump moves the toolchain, so the breaking group skips the baseline build.
+	fixture.edit(
+		"rust-toolchain.toml",
+		"# Bumped.\n[toolchain]\nchannel = \"nightly-2026-02-01\"\n",
+	);
+	fixture.commit("feat!: bump the nightly", "");
+	fixture.edit("solo/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(solo): a patch on the new nightly", "");
+	let plan = run().unwrap();
+	expect(
+		&plan,
+		&[
+			("drv", "0.2.0", "minor"),
+			("solo", "0.1.1", "patch"),
+			("ts", "0.2.0", "minor"),
+		],
+	);
+	for name in ["drv", "ts"] {
+		let krate = krate(&plan, name);
+		assert_eq!(krate["api_checked"], false, "{name}");
+		assert!(
+			krate["reasons"]
+				.as_array()
+				.unwrap()
+				.contains(&json!("API checks skipped: nightly changed since release")),
+			"{name}: {}",
+			krate["reasons"]
+		);
+	}
+	// A crate the toolchain move leaves below `breaking` is still checked.
+	assert_eq!(krate(&plan, "solo")["api_checked"], true);
+}
+
+#[cfg(unix)]
+#[test]
+fn cargo_follows_the_workspace_channel() {
+	let stable = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	let nightly = Fixture::new("", &[("driver", "0.1.0", "")]);
+	stable.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"stable\"\n");
+	nightly.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"nightly\"\n");
+
+	// Stand in for cargo run's absolute Cargo and the rustup proxy without downloading toolchains.
+	let caller = stable.root.join(tool(
+		&stable,
+		"bin/stable-cargo",
+		r#"#!/bin/sh
+set -eu
+test "$PWD" = "$STABLE_ROOT"
+test "$RUSTUP_TOOLCHAIN" = stable-x86_64-unknown-linux-gnu
+exec "$REAL_CARGO" "$@"
+"#,
+		"",
+	));
+	tool(
+		&stable,
+		"bin/cargo",
+		r#"#!/bin/sh
+set -eu
+test "$PWD" = "$NIGHTLY_ROOT"
+test -z "${CARGO+x}${RUSTUP_TOOLCHAIN+x}"
+exec "$REAL_CARGO" "$@"
+"#,
+		"",
+	);
+	let path = std::env::join_paths(std::iter::once(stable.root.join("bin")).chain(fixture_path())).unwrap();
+	for (workspace, active) in [
+		(&stable, Some("stable-x86_64-unknown-linux-gnu")),
+		(&nightly, Some("stable")),
+		(&nightly, Some("nightly-local")),
+		(&nightly, None),
+	] {
+		workspace
+			.run_with(|cmd| {
+				cmd.current_dir(&stable.root)
+					.env("PATH", &path)
+					.env("STABLE_ROOT", stable.root.canonicalize().unwrap())
+					.env("NIGHTLY_ROOT", nightly.root.canonicalize().unwrap())
+					.env("REAL_CARGO", env!("CARGO"))
+					.env("CARGO", &caller);
+				if let Some(active) = active {
+					cmd.env("RUSTUP_TOOLCHAIN", active);
+				} else {
+					cmd.env_remove("RUSTUP_TOOLCHAIN");
+				}
+			})
+			.unwrap();
+	}
+}
+
+#[cfg(unix)]
+#[test]
+fn compiler_probe_follows_cargos_override_across_channels() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	fixture.check_api();
+	fixture.publish();
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
+	fixture.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"nightly\"\n");
+	fixture.commit("fix: change API", "");
+	// Cargo uses the explicit compiler. A bare rustc probe would cache under the wrong identity.
+	tool(&fixture, "bin/rustc", "#!/bin/sh\nexit 1\n", "");
+	let rustc = fixture_path()
+		.map(|dir| dir.join("rustc"))
+		.find(|path| path.is_file())
+		.unwrap();
+	let path = std::env::join_paths(std::iter::once(fixture.root.join("bin")).chain(fixture_path())).unwrap();
+	let plan = fixture
+		.run_with(|cmd| {
+			cmd.env("PATH", path)
+				.env("RUSTUP_TOOLCHAIN", "stable")
+				.env("RUSTC", rustc);
+		})
+		.unwrap();
+	assert_eq!(krate(&plan, "alpha")["api_checked"], true);
+}

@@ -92,4 +92,8 @@ fn rust_only_break_needs_an_abi() {
 		output.contains("inherent_method_missing") && output.contains("Status::message"),
 		"{output}"
 	);
+	// A failed build on a later target must not become a successful major-bump report.
+	let missing = Target::new("missing-target", "");
+	let error = freeze::api(dir.path(), &baseline, &[target, missing]).unwrap_err();
+	assert!(error.to_string().contains(missing.triple), "{error}");
 }
