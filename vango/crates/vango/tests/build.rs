@@ -1784,7 +1784,15 @@ fn only_proven_safe_third_party_crates_prelink() {
 		}
 	}
 	assert_eq!(removed, usize::from(lld));
-	vango(&["build", "--workspace", "--no-cache"]);
+	let mut local = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut local);
+	let output = local
+		.args(["build", "--workspace", "--no-cache"])
+		.current_dir(&root)
+		.env("CARGO_HOME", &home)
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 	check();
 	// A test target linked alone prelinks too.
 	let output = vango(&["test", "-p", "other"]);
