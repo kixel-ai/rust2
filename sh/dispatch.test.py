@@ -549,14 +549,18 @@ class LaneTests(unittest.TestCase):
         self.bin = self.repo / "bin"
         self.host("Linux x86_64")
         self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
-        # The commands and variables ffi's tests need, met whatever the host lacks, so only
-        # what a test declares is refused.
+        # The commands, variables, and namespaces the tests need, met whatever the host lacks,
+        # so only what a test declares is refused.
         for line in DISPATCH.read_text().splitlines():
-            if not line.startswith("needs test_ffi:"):
+            if not line.startswith("needs test_") or ":" not in line.split()[1]:
                 continue
             need = line.split()[2]
             if need.startswith("env="):
                 self.env[need.removeprefix("env=")] = "set"
+            elif need == "userns":
+                self.write("sh/userns.py", "")
+                if os.name == "nt":
+                    self.write("bin/python3", '#!/usr/bin/env bash\nexec python "$@"\n')
             elif not need.startswith("'host="):
                 self.write(f"bin/{need}", "#!/usr/bin/env bash\n")
 
@@ -710,6 +714,61 @@ class LaneTests(unittest.TestCase):
                 result = self.dispatch("test", "--only=driver")
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertEqual(self.refusals(result), refusals)
+
+    def namespace_probe(self, unshare="None", limit=1, mapping="None"):
+        probe = DISPATCH.with_name("userns.py").read_text()
+        self.write("sh/userns.py", f"""
+import errno
+import os
+from pathlib import Path
+from unittest.mock import Mock
+os.getuid = os.getgid = lambda: 1000
+os.CLONE_NEWUSER, os.CLONE_NEWNS = 1, 2
+os.unshare = Mock(side_effect={unshare})
+Path.read_text = Mock(return_value="{limit}")
+Path.write_text = Mock(side_effect={mapping})
+""" + probe)
+
+    def test_disabled_namespaces_are_distinct_from_probe_errors(self):
+        for error, limit, status in (("EINVAL", 1, 0), ("ENOSPC", 0, 0), ("ENOSPC", 1, 1), ("EIO", 0, 1)):
+            with self.subTest(error=error, limit=limit):
+                self.namespace_probe(f"OSError(errno.{error}, 'unshare')", limit)
+                result = self.dispatch("refused", "test_vango")
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(len(result.stdout.splitlines()), 0 if status else 3)
+
+    def test_a_denied_user_namespace_refuses_what_needs_it(self):
+        # Let unshare succeed but deny uid_map, as AppArmor does on Ubuntu.
+        self.namespace_probe(mapping="PermissionError")
+        result = self.dispatch("refused", "test_vango")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 3)
+        self.assertIn(
+            "trace::test::mounted_reads_and_directory_descriptors_name_the_host\t"
+            "needs unprivileged user namespaces, which this host denies\n",
+            result.stdout,
+        )
+        self.write("bin/just", "#!/usr/bin/env bash\necho ran\n")
+        result = self.dispatch("test", "--only=vango")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(len(self.refusals(result)), 3)
+        self.assertIn("[vango] ran", result.stdout)
+        self.host("Darwin arm64")
+        self.assertEqual(self.dispatch("refused", "test_vango").stdout, "")
+        self.host("Linux x86_64")
+        self.namespace_probe()
+        result = self.dispatch("refused", "test_vango")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_a_broken_probe_is_no_refusal(self):
+        for error in ("raise OSError('probe failed')", "raise SystemExit(127)"):
+            with self.subTest(error=error):
+                self.write("sh/userns.py", error)
+                result = self.dispatch("test", "--only=vango")
+                self.assertIn(result.returncode, (1, 127), result.stderr)
+                self.assertEqual(self.refusals(result), [])
+                self.assertNotIn("==> test vango", result.stderr)
 
     def test_a_refusal_after_a_failed_module_is_still_named(self):
         # The lint fails at its first step, so the run ends before ffi's lanes start.

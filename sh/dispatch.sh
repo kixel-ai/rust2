@@ -27,16 +27,25 @@ if [[ "$action" != refused && ($# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (
 fi
 
 host=$(uname -sm)
-# Why this host can't run what NEED names, if it can't: a command on PATH, host=<uname -sm>, or
-# env=<NAME>, a variable the dev shell sets to a path it fetched.
+unset userns
+# Set reason in the caller so all three vango tests share one probe. Only a permission
+# denial prints a reason. A missing interpreter or any other probe error fails dispatch.
 refusal() {
-    if [[ "$1" == host=* ]]; then
-        [[ "$host" == "${1#host=}" ]] || echo "runs only on ${1#host=}, not $host"
+    reason=''
+    if [[ "$1" == userns ]]; then
+        if [[ "$host" == Linux* ]]; then
+            if [[ -z "${userns+set}" ]]; then
+                userns=$(python3 -I "${BASH_SOURCE[0]%/*}/userns.py")
+            fi
+            reason=$userns
+        fi
+    elif [[ "$1" == host=* ]]; then
+        [[ "$host" == "${1#host=}" ]] || reason="runs only on ${1#host=}, not $host"
     elif [[ "$1" == env=* ]]; then
         local name=${1#env=}
-        [[ -n "${!name:-}" ]] || echo "needs \$$name, which is not set"
+        [[ -n "${!name:-}" ]] || reason="needs \$$name, which is not set"
     elif ! command -v "$1" >/dev/null; then
-        echo "needs $1, which is not on PATH"
+        reason="needs $1, which is not on PATH"
     fi
 }
 
@@ -46,7 +55,7 @@ if [[ "$action" == refused ]]; then
     while read -r line; do
         eval "set -- ${line#needs }"
         [[ "$1" == "$base:"* ]] || continue
-        reason=$(refusal "$2")
+        refusal "$2"
         [[ -z "$reason" ]] || printf '%s\t%s\n' "${1#"$base:"}" "$reason"
     done < <(grep '^needs ' "${BASH_SOURCE[0]}")
     exit
@@ -78,7 +87,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
     # `std.hpp`, `runtime/std.py`, `types.kt`, `module.modulemap`, `go/std/`), whose versions it
@@ -91,7 +100,7 @@ declare -A scope=(
     # an edit anywhere in xtask selects each: cargo reads every source of the one crate.
     [release]="^(release/|xtask/|$stable)"
     # The build cache and daemon, on the stable workspace.
-    [vango]="^(vango/|xtask/|$stable)"
+    [vango]="^(sh/userns\.py$|vango/|xtask/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
@@ -261,7 +270,8 @@ fi
 # a step within one as FUNCTION:STEP, which the function runs only if `runs ITEM`. A lane's
 # recipe asks `refused LANE` for the steps it leaves out, each a test's nextest name, which reads
 # each `needs` line as text, so each stays one line of literal words. NEED is a command on PATH,
-# such as nix, host=<uname -sm>, or env=<NAME>, a variable naming a fetched path. PATHS, a pattern of changed paths, runs a step only when one
+# such as nix, host=<uname -sm>, env=<NAME>, a variable naming a fetched path, or userns, a Linux
+# test's unprivileged user and mount namespaces. PATHS, a pattern of changed paths, runs a step only when one
 # matches, and always under --all and --only.
 declare -A need=() paths=() refused=()
 declared=()
@@ -368,6 +378,10 @@ test_package_std() {
     "${pack[@]}" web --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
+# vango's canonical mounts enter an unprivileged user namespace.
+needs test_vango:trace::test::mounted_reads_and_directory_descriptors_name_the_host userns
+needs test_vango:compile::test::artifact_notices_translate_before_eof_even_across_reads userns
+needs test_vango:incremental_seeds_survive_edits_and_keep_runtime_paths userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }
@@ -483,7 +497,7 @@ for item in "${declared[@]}"; do
     [[ " ${phases[*]} " == *" $phase "* ]] || continue
     for module in "${selected[@]}"; do
         if [[ "$fn" == "${phase}_$module" || "$fn" == "${phase}_${module}_"* ]] && wanted "$item"; then
-            reason=$(refusal "${need[$item]}")
+            refusal "${need[$item]}"
             [[ -z "$reason" ]] || refused[$item]=$reason
         fi
     done
