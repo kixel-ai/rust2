@@ -16,7 +16,6 @@ mod script;
 mod splice;
 mod toolchain;
 mod unit;
-mod workspace;
 
 use std::{
 	env,
@@ -26,7 +25,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
-use vango_graph::{discover, lock, manifest, package, source};
+use vango_graph::{package, source, workspace};
 
 use crate::{
 	config::Config,

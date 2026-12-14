@@ -48,16 +48,8 @@ impl Workspace {
 	pub fn load(manifest: Option<&Path>, cwd: &Path, sources: &Sources) -> Result<Self> {
 		let mut roots = Roots::default();
 		let location = Location::find(&mut roots, manifest, cwd)?;
-		let cargo_home = vango_graph::config::cargo_home().context("finding `CARGO_HOME`")?;
-		let mut loader = Loader {
-			cargo_home,
-			sources,
-			roots,
-			path_packages: HashMap::new(),
-			git: HashMap::new(),
-			directories: HashMap::new(),
-		};
-		loader.load(&location)
+		let cargo_home = crate::config::cargo_home().context("finding `CARGO_HOME`")?;
+		Loader::new(roots, sources, Some(cargo_home)).load(&location)
 	}
 
 	pub fn package(&self, id: &PackageId) -> &Package {
@@ -95,7 +87,7 @@ impl Workspace {
 				.package(&id)
 				.targets
 				.iter()
-				.find(|t| crate::unit::is_lib(t))
+				.find(|t| crate::package::is_lib(t))
 				.with_context(|| format!("{owner} depends on `{}`, which has no library", dep.name))?
 				.name
 				.clone(),
@@ -249,10 +241,10 @@ struct PathPackage {
 	name: String,
 }
 
-struct Loader<'a> {
-	cargo_home: PathBuf,
-	sources: &'a Sources,
-	roots: Roots,
+pub(crate) struct Loader<'a> {
+	cargo_home: Option<PathBuf>,
+	pub(crate) sources: &'a Sources,
+	pub(crate) roots: Roots,
 	/// Path packages by manifest path.
 	path_packages: HashMap<PathBuf, PathPackage>,
 	/// Packages in each git checkout, by name.
@@ -261,7 +253,18 @@ struct Loader<'a> {
 	directories: HashMap<PathBuf, source::Directory>,
 }
 
-impl Loader<'_> {
+impl<'a> Loader<'a> {
+	pub(crate) fn new(roots: Roots, sources: &'a Sources, cargo_home: Option<PathBuf>) -> Self {
+		Self {
+			roots,
+			sources,
+			cargo_home,
+			path_packages: HashMap::new(),
+			git: HashMap::new(),
+			directories: HashMap::new(),
+		}
+	}
+
 	fn load(&mut self, location: &Location) -> Result<Workspace> {
 		let root_manifest = self.roots.manifest(&location.root)?;
 		root_manifest.check_resolver()?;
@@ -287,64 +290,8 @@ impl Loader<'_> {
 			_ => vec![location.current.clone()],
 		};
 
-		// Every path package: members, their path dependencies, and `[patch]` paths.
-		let patches = root_manifest.patches(self.sources)?;
-		let member_set: HashSet<&PathBuf> = members.iter().collect();
-		let mut queue: Vec<(PathBuf, bool)> = members.iter().map(|m| (m.clone(), true)).collect();
-		for patch in &patches {
-			if let DeclaredSource::Path(dir) = &patch.replacement {
-				queue.push((dir.join("Cargo.toml"), false));
-			}
-		}
-		while let Some((path, member)) = queue.pop() {
-			if self.path_packages.contains_key(&path) {
-				continue;
-			}
-			let manifest = self.roots.manifest(&path)?;
-			let workspace = if member {
-				Some(root_manifest.clone())
-			} else {
-				match self.roots.find(&path, None)? {
-					Some(root) => Some(self.roots.manifest(&root)?),
-					None => None,
-				}
-			};
-			// Cargo resolves dev-dependencies for members only.
-			for dep in manifest.path_dependencies(workspace.as_deref(), member) {
-				let dep = dep.join("Cargo.toml");
-				queue.push((dep.clone(), member_set.contains(&dep)));
-			}
-			let Some(name) = manifest.package_name() else { continue };
-			self.path_packages.insert(
-				path,
-				PathPackage {
-					name: name.to_owned(),
-					version: manifest.version(workspace.as_deref())?,
-					workspace,
-					manifest,
-				},
-			);
-		}
-		let mut path_index: HashMap<(String, Version), PathBuf> = HashMap::new();
-		for (path, package) in &self.path_packages {
-			if let Some(other) = path_index.insert((package.name.clone(), package.version.clone()), path.clone()) {
-				bail!(
-					"{} and {} are both {} v{}",
-					other.display(),
-					path.display(),
-					package.name,
-					package.version
-				);
-			}
-		}
-
-		let lock = Lock::read(&root_dir.join("Cargo.lock"))?;
-		let mut resolver = Resolver {
-			lock: &lock,
-			path_index: &path_index,
-			patches: &patches,
-			root: &root_manifest,
-		};
+		let resolver = self.locked(&root_manifest, &members)?;
+		let lock = &resolver.lock;
 		let mut packages: HashMap<PackageId, Package> = HashMap::new();
 		let mut lints = HashMap::new();
 		let mut check_cfg = HashMap::new();
@@ -376,40 +323,7 @@ impl Loader<'_> {
 		let mut seen: HashSet<PackageId> = queue.iter().map(|(id, _, _)| id.clone()).collect();
 		while let Some((id, entry, member)) = queue.pop_front() {
 			let (manifest, workspace) = self.manifest_for(&lock.entries[entry], &id)?;
-			let mut package = manifest.package(Normalize {
-				id: id.clone(),
-				source: lock.entries[entry].source.clone(),
-				workspace: workspace.as_deref(),
-				sources: self.sources,
-			})?;
-			if package.name != lock.entries[entry].name || package.version != lock.entries[entry].version {
-				bail!(
-					"{} is {} v{}, but `Cargo.lock` locks {} v{} there",
-					manifest.path.display(),
-					package.name,
-					package.version,
-					lock.entries[entry].name,
-					lock.entries[entry].version
-				);
-			}
-			// Inside a git package, a path dependency is another package of the same checkout.
-			if let Some(source) = &package.source
-				&& let LockSource::Git(git) = LockSource::parse(source)?
-			{
-				for dep in &mut package.dependencies {
-					if matches!(dep.source, DeclaredSource::Path(_)) {
-						dep.source = DeclaredSource::Git {
-							url: git.url.to_string(),
-							reference: git.reference.as_ref().map(|(key, value)| match key.as_str() {
-								"branch" => GitReference::Branch(value.clone()),
-								"tag" => GitReference::Tag(value.clone()),
-								_ => GitReference::Rev(value.clone()),
-							}),
-							precise: Some(git.commit.clone()),
-						};
-					}
-				}
-			}
+			let mut package = self.package(&lock.entries[entry], id.clone(), &manifest, workspace.as_deref())?;
 			for dep in &mut package.dependencies {
 				let required = member || !(dep.optional || dep.kind == DependencyKind::Development);
 				if dep.kind == DependencyKind::Development && !member {
@@ -468,8 +382,117 @@ impl Loader<'_> {
 		})
 	}
 
+	pub(crate) fn locked(&mut self, root_manifest: &Rc<Manifest>, members: &[PathBuf]) -> Result<Resolver> {
+		// Every path package: members, their path dependencies, and `[patch]` paths.
+		let patches = root_manifest.patches(self.sources)?;
+		let member_set: HashSet<&PathBuf> = members.iter().collect();
+		let mut queue: Vec<(PathBuf, bool)> = members.iter().map(|m| (m.clone(), true)).collect();
+		for patch in &patches {
+			if let DeclaredSource::Path(dir) = &patch.replacement {
+				queue.push((dir.join("Cargo.toml"), false));
+			}
+		}
+		while let Some((path, member)) = queue.pop() {
+			if self.path_packages.contains_key(&path) {
+				continue;
+			}
+			let manifest = self.roots.manifest(&path)?;
+			let workspace = if member {
+				Some(root_manifest.clone())
+			} else {
+				match self.roots.find(&path, None)? {
+					Some(root) => Some(self.roots.manifest(&root)?),
+					None => None,
+				}
+			};
+			// Cargo resolves dev-dependencies for members only.
+			for dep in manifest.path_dependencies(workspace.as_deref(), member) {
+				let dep = dep.join("Cargo.toml");
+				queue.push((dep.clone(), member_set.contains(&dep)));
+			}
+			let Some(name) = manifest.package_name() else { continue };
+			self.path_packages.insert(
+				path,
+				PathPackage {
+					name: name.to_owned(),
+					version: manifest.version(workspace.as_deref())?,
+					workspace,
+					manifest,
+				},
+			);
+		}
+		let mut path_index: HashMap<(String, Version), PathBuf> = HashMap::new();
+		for (path, package) in &self.path_packages {
+			if let Some(other) = path_index.insert((package.name.clone(), package.version.clone()), path.clone()) {
+				bail!(
+					"{} and {} are both {} v{}",
+					other.display(),
+					path.display(),
+					package.name,
+					package.version
+				);
+			}
+		}
+
+		let lock = Lock::read(&root_manifest.dir().join("Cargo.lock"))?;
+		Ok(Resolver {
+			lock,
+			path_index,
+			patches,
+			root: root_manifest.clone(),
+		})
+	}
+
+	pub(crate) fn package(
+		&self,
+		entry: &Entry,
+		id: PackageId,
+		manifest: &Manifest,
+		workspace: Option<&Manifest>,
+	) -> Result<Package> {
+		let mut package = manifest.package(Normalize {
+			id,
+			source: entry.source.clone(),
+			workspace,
+			sources: self.sources,
+		})?;
+		if package.name != entry.name || package.version != entry.version {
+			bail!(
+				"{} is {} v{}, but `Cargo.lock` locks {} v{} there",
+				manifest.path.display(),
+				package.name,
+				package.version,
+				entry.name,
+				entry.version
+			);
+		}
+		// Inside a git package, a path dependency is another package of the same checkout.
+		if let Some(source) = &package.source
+			&& let LockSource::Git(git) = LockSource::parse(source)?
+		{
+			for dep in &mut package.dependencies {
+				if matches!(dep.source, DeclaredSource::Path(_)) {
+					dep.source = DeclaredSource::Git {
+						url: git.url.to_string(),
+						reference: git.reference.as_ref().map(|(key, value)| match key.as_str() {
+							"branch" => GitReference::Branch(value.clone()),
+							"tag" => GitReference::Tag(value.clone()),
+							_ => GitReference::Rev(value.clone()),
+						}),
+						precise: Some(git.commit.clone()),
+					};
+				}
+			}
+		}
+		Ok(package)
+	}
+
 	/// The manifest behind a lock entry, and the root it inherits from.
-	fn manifest_for(&mut self, entry: &Entry, id: &PackageId) -> Result<(Rc<Manifest>, Option<Rc<Manifest>>)> {
+	pub(crate) fn manifest_for(
+		&mut self,
+		entry: &Entry,
+		id: &PackageId,
+	) -> Result<(Rc<Manifest>, Option<Rc<Manifest>>)> {
 		let Some(source) = &entry.source else {
 			let package = self
 				.path_packages
@@ -478,7 +501,10 @@ impl Loader<'_> {
 				.with_context(|| format!("no path package is {id}"))?;
 			return Ok((package.manifest.clone(), package.workspace.clone()));
 		};
-		match self.sources.origin(&self.cargo_home, source)? {
+		match self
+			.sources
+			.origin(self.cargo_home.as_deref().context("cannot locate Cargo home")?, source)?
+		{
 			Origin::Unpacked(registry) => {
 				let dir = registry.join(format!("{}-{}", entry.name, entry.version));
 				if !dir.join(".cargo-ok").is_file() {
@@ -504,7 +530,7 @@ impl Loader<'_> {
 	}
 
 	fn git_manifest(&mut self, git: &GitSource, entry: &Entry) -> Result<(Rc<Manifest>, Option<Rc<Manifest>>)> {
-		let checkout = source::git_checkout(&self.cargo_home, git)?;
+		let checkout = source::git_checkout(self.cargo_home.as_deref().context("cannot locate Cargo home")?, git)?;
 		if !self.git.contains_key(&checkout) {
 			let found = source::git_packages(&checkout)?;
 			self.git.insert(checkout.clone(), found);
@@ -532,17 +558,17 @@ impl Loader<'_> {
 }
 
 /// Matches declarations to the lock entries their package's entry depends on.
-struct Resolver<'a> {
-	lock: &'a Lock,
-	path_index: &'a HashMap<(String, Version), PathBuf>,
-	patches: &'a [Patch],
+pub(crate) struct Resolver {
+	pub(crate) lock: Lock,
+	path_index: HashMap<(String, Version), PathBuf>,
+	patches: Vec<Patch>,
 	/// The manifest `patches` come from.
-	root: &'a Manifest,
+	root: Rc<Manifest>,
 }
 
-impl Resolver<'_> {
+impl Resolver {
 	/// The entry `dep` of the package at `owner` resolves to, if the lock lists one.
-	fn resolve(&mut self, owner: usize, dep: &Dependency, required: bool) -> Result<Option<usize>> {
+	pub(crate) fn resolve(&self, owner: usize, dep: &Dependency, required: bool) -> Result<Option<usize>> {
 		// A `[patch]` whose replacement satisfies the declaration replaces its source outright.
 		let patch = self.patch_for(dep);
 		let candidates: Vec<usize> = self.lock.entries[owner]
@@ -652,7 +678,7 @@ impl Resolver<'_> {
 	}
 
 	/// The package id of a lock entry, as Cargo renders it.
-	fn id(&self, entry: usize) -> Result<PackageId> {
+	pub(crate) fn id(&self, entry: usize) -> Result<PackageId> {
 		let entry = &self.lock.entries[entry];
 		match &entry.source {
 			None => {

@@ -8,3 +8,4 @@ pub mod lock;
 pub mod manifest;
 pub mod package;
 pub mod source;
+pub mod workspace;

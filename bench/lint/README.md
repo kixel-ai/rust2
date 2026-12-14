@@ -18,7 +18,7 @@ On 2026-12-13, on a 24-thread Linux host, with cargo-shear 1.14.1 and cargo-sort
 | rust2, all eight workspaces | 0.14 s wall, 0.47 CPU s | 0.81 s wall, 1.40 CPU s |
 | moq | 0.52 s wall, 1.69 CPU s | 0.65 s wall, 2.36 CPU s |
 
-Lexing the sources dominates `vango lint`'s time, spread over every core. cargo-shear runs `cargo metadata` and parses with rust-analyzer's syntax crate per workspace, and cargo-sort runs once per manifest list. Built at the dev profile's default `opt-level` 0, rather than the 3 the root manifest sets for `vango-graph` and `proc-macro2`, rust2's eight workspaces take 1.3 CPU seconds rather than 0.4 (medians of three `just xtask manifests` runs, which time the lint alone rather than run.py's five).
+Lexing the sources dominates `vango lint`'s time, spread over every core. cargo-shear runs `cargo metadata` and parses with rust-analyzer's syntax crate per workspace, and cargo-sort runs once per manifest list. Built at the dev profile's default `opt-level` 0, rather than the 3 the xtask manifest sets for `vango-graph` and `proc-macro2`, rust2's eight workspaces take 1.3 CPU seconds rather than 0.4 (medians of three `just xtask manifests` runs, which time the lint alone rather than run.py's five).
 
 ## Against rustc's `unused_crate_dependencies`
 

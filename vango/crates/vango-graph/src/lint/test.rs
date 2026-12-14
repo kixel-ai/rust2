@@ -6,8 +6,14 @@ use super::*;
 fn workspace(files: &[(&str, &str)]) -> tempfile::TempDir {
 	let dir = tempfile::tempdir().unwrap();
 	for (path, contents) in files {
+		let unpacked = path.starts_with("home/registry/src/");
 		let path = dir.path().join(path);
 		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		if unpacked {
+			fs::create_dir_all(path.with_file_name("src")).unwrap();
+			fs::write(path.with_file_name("src/lib.rs"), "").unwrap();
+			fs::write(path.with_file_name(".cargo-ok"), "").unwrap();
+		}
 		fs::write(path, contents).unwrap();
 	}
 	dir
@@ -186,6 +192,11 @@ fn a_missing_module_file_fails_loud() {
 #[test]
 fn a_dependency_only_tests_use_is_misplaced_and_moves() {
 	let dir = workspace(&[
+		(
+			"Cargo.lock",
+			&lock(&[("app", &["both", "test-only"])], &["both", "test-only"]),
+		),
+		(&unpacked("test-only", None).0, &unpacked("test-only", None).1),
 		(
 			"Cargo.toml",
 			&manifest("\n[dependencies]\nboth = \"1\"\ntest-only = { version = \"1\", features = [\"x\"] }\n"),
@@ -398,6 +409,8 @@ fn a_hakari_workspace_hack_is_left_to_cargo_hakari() {
 fn an_inherited_dependency_only_tests_use_moves_and_keeps_its_workspace_entry() {
 	let root = "[workspace]\nmembers = [\"a\"]\nresolver = \"3\"\n\n[workspace.dependencies]\ntok = \"1\"\n";
 	let dir = workspace(&[
+		("Cargo.lock", &lock(&[("a", &["tok"])], &["tok"])),
+		(&unpacked("tok", None).0, &unpacked("tok", None).1),
 		("Cargo.toml", root),
 		(
 			"a/Cargo.toml",
@@ -424,6 +437,8 @@ fn a_misplaced_dependency_the_dev_table_also_declares_is_left_to_its_author() {
 		"\n[dependencies]\ntok = \"1\"\n\n[dev-dependencies]\ntok = { version = \"1\", features = [\"full\"] }\n",
 	);
 	let dir = workspace(&[
+		("Cargo.lock", &lock(&[("app", &["tok"])], &["tok"])),
+		(&unpacked("tok", None).0, &unpacked("tok", None).1),
 		("Cargo.toml", &text),
 		("src/lib.rs", ""),
 		("tests/it.rs", "use tok::X;\n"),
@@ -487,10 +502,7 @@ fn a_registry_library_name_comes_from_its_unpacked_manifest() {
 	// Without the unpacked manifest, nothing tells `md5` is `md-5`'s library.
 	let dir = borrow(&files(false));
 	let error = run_lint(dir.path(), true).unwrap_err();
-	assert!(
-		format!("{error:#}").contains("run `cargo fetch` to unpack md-5-1.0.0"),
-		"{error:#}"
-	);
+	assert!(format!("{error:#}").contains("run `cargo fetch --locked`"), "{error:#}");
 	assert_eq!(
 		read(dir.path(), "Cargo.toml"),
 		manifest("\n[dependencies]\nmd-5 = \"1\"\n")
@@ -568,4 +580,294 @@ fn each_workspace_reads_its_own_registries_without_build_checks() {
 	let dirs = [root.join("a"), root.join("a/../b")];
 	let report = lint(&dirs, false, Some(&root.join("home"))).unwrap();
 	assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+}
+
+#[test]
+fn test_imports_do_not_move_production_pins() {
+	for declaration in [r#""=2.8.1""#, r#"{ version = "2", features = ["js"] }"#, r#""2""#] {
+		let forwarding = if declaration == r#""2""# {
+			"\n[features]\nextra = [\"pinned/js\"]\n"
+		} else {
+			""
+		};
+		let text = manifest(&format!(
+			"{forwarding}\n[dependencies]\ndirect = \"1\"\npinned = {declaration}\n"
+		));
+		let dir = workspace(&[
+			("Cargo.toml", &text),
+			("Cargo.lock", LOCK),
+			("src/lib.rs", "use direct::X;"),
+			("tests/it.rs", "use pinned::X;"),
+		]);
+		assert_eq!(findings(dir.path(), false), Vec::<String>::new());
+		assert!(run_lint(dir.path(), true).unwrap().fixed.is_empty());
+	}
+}
+
+#[test]
+fn a_git_library_can_have_a_different_name_even_when_vendored() {
+	let url = "https://example.invalid/repo";
+	let ident = crate::source::git_ident(&url.parse().unwrap()).unwrap();
+	let checkout = format!("home/git/checkouts/{ident}/1234567");
+	let text = manifest(&format!("\n[dependencies]\nwidget = {{ git = \"{url}\" }}\n"));
+	let lock = lock(&[("app", &["widget"])], &["widget"]).replace(
+		"registry+https://github.com/rust-lang/crates.io-index",
+		&format!("git+{url}#1234567890123456789012345678901234567890"),
+	);
+	for vendored in [false, true] {
+		let dir = workspace(&[
+			("Cargo.toml", &text),
+			("Cargo.lock", &lock),
+			("src/lib.rs", "use widgets::X;"),
+		]);
+		let root = dir.path();
+		let package = if vendored {
+			fs::create_dir(root.join(".cargo")).unwrap();
+			fs::write(
+				root.join(".cargo/config.toml"),
+				format!(
+					"[source.mine]\ngit = \"{url}\"\nreplace-with = \"vendor\"\n[source.vendor]\ndirectory = \"vendor\"\n"
+				),
+			)
+			.unwrap();
+			root.join("vendor/widget")
+		} else {
+			root.join(&checkout).join("widget")
+		};
+		fs::create_dir_all(&package).unwrap();
+		if vendored {
+			fs::write(package.join(".cargo-checksum.json"), "{}").unwrap();
+		} else {
+			fs::write(root.join(&checkout).join(".cargo-ok"), "").unwrap();
+		}
+		fs::write(package.join("Cargo.toml"), unpacked("widget", Some("widgets")).1).unwrap();
+		assert!(findings(root, false).is_empty());
+		assert!(run_lint(root, true).unwrap().fixed.is_empty());
+		fs::write(root.join("src/lib.rs"), "").unwrap();
+		assert_eq!(run_lint(root, true).unwrap().fixed.len(), 1);
+	}
+}
+
+#[test]
+fn missing_evidence_in_a_later_workspace_prevents_all_writes() {
+	let text = manifest("\n[dependencies]\ndirect = \"1\"\npinned = \"2\"\n");
+	let first = workspace(&[
+		("Cargo.toml", &manifest("\n[dependencies]\nz = \"1\"\na = \"1\"\n")),
+		("src/lib.rs", "use a::X;use z::Y;"),
+	]);
+	let second = workspace(&[
+		("Cargo.toml", &text),
+		("src/lib.rs", "use direct::X;"),
+		("tests/it.rs", "use pinned::X;"),
+		(
+			&unpacked_pinned().0,
+			&format!("{}\n[features]\ndefault = []\n", unpacked_pinned().1),
+		),
+	]);
+	let before = read(first.path(), "Cargo.toml");
+	assert_eq!(findings(first.path(), false).len(), 1);
+	for missing in ["Cargo.lock", "direct"] {
+		let error = lint(
+			&[first.path().to_owned(), second.path().to_owned()],
+			true,
+			Some(&second.path().join("home")),
+		)
+		.unwrap_err();
+		assert!(format!("{error:#}").contains(missing), "{error:#}");
+		assert_eq!(before, read(first.path(), "Cargo.toml"));
+		assert_eq!(text, read(second.path(), "Cargo.toml"));
+		fs::write(second.path().join("Cargo.lock"), LOCK).unwrap();
+	}
+}
+
+#[test]
+fn default_activation_matches_cargo_before_and_after_fix() {
+	use std::process::Command;
+	let cases = [
+		("", "", true),
+		(", default-features = false", "", false),
+		(", default-features = false, features = [\"default\"]", "", true),
+		(", default-features = false", "default = [\"pinned/default\"]", true),
+		(
+			", default-features = false, optional = true",
+			"default = [\"pinned?/default\", \"dep:pinned\"]",
+			true,
+		),
+		(
+			", default-features = false, optional = true",
+			"default = [\"dep:pinned\"]",
+			false,
+		),
+	];
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path();
+	let mut app = manifest("\n[dependencies]\n");
+	let mut lib = String::new();
+	for (i, (request, features, _)) in cases.iter().enumerate() {
+		let key = format!("direct{i}");
+		app += &format!("{key} = {{ path = \"{key}\" }}\n");
+		lib += &format!("use {key}::X;\n");
+		for (name, extra, src) in [
+			(
+				key,
+				format!(
+					"[features]\n{features}\n[dependencies]\npinned = {{ package = \"pinned{i}\", path = \"../pinned{i}\"{request} }}\n"
+				),
+				"pub use pinned::X;",
+			),
+			(
+				format!("pinned{i}"),
+				"[features]\ndefault = []\n".to_owned(),
+				"#[cfg(feature = \"default\")] pub struct X;",
+			),
+		] {
+			let path = root.join(&name);
+			fs::create_dir_all(path.join("src")).unwrap();
+			fs::write(
+				path.join("Cargo.toml"),
+				format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n{extra}"),
+			)
+			.unwrap();
+			fs::write(path.join("src/lib.rs"), src).unwrap();
+		}
+	}
+	fs::create_dir(root.join("src")).unwrap();
+	fs::write(root.join("src/lib.rs"), lib).unwrap();
+	let active = || {
+		let output = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()))
+			.current_dir(root)
+			.env("CARGO_HOME", root.join("home"))
+			.args([
+				"tree",
+				"--offline",
+				"--edges",
+				"normal",
+				"--prefix",
+				"none",
+				"--format",
+				"{p} {f}",
+			])
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{output:?}");
+		let tree = String::from_utf8(output.stdout).unwrap();
+		(0..cases.len())
+			.map(|i| {
+				tree.lines()
+					.find(|line| line.starts_with(&format!("pinned{i} ")))
+					.unwrap()
+					.contains(" default")
+			})
+			.collect::<Vec<_>>()
+	};
+	fs::write(root.join("Cargo.toml"), &app).unwrap();
+	let without = active();
+	assert_eq!(without, cases.map(|(_, _, enabled)| enabled));
+	for i in 0..cases.len() {
+		app += &format!("pinned{i} = {{ path = \"pinned{i}\" }}\n");
+	}
+	fs::write(root.join("Cargo.toml"), &app).unwrap();
+	let before = active();
+	assert!(before.iter().all(|v| *v));
+	let expected = without
+		.iter()
+		.enumerate()
+		.filter(|(_, enabled)| **enabled)
+		.map(|(i, _)| Kind::Unused {
+			key: format!("pinned{i}"),
+		})
+		.collect::<Vec<_>>();
+	let check = run_lint(root, false).unwrap();
+	assert_eq!(
+		check.diagnostics.iter().map(|d| d.kind.clone()).collect::<Vec<_>>(),
+		expected
+	);
+	let report = run_lint(root, true).unwrap();
+	assert_eq!(report.fixed, check.diagnostics);
+	assert_eq!(active(), before);
+}
+
+#[test]
+fn default_coverage_is_scoped_to_the_build_and_platform() {
+	for (other, used, kept) in [
+		("[dev-dependencies]", true, true),
+		("[build-dependencies]", true, true),
+		("[target.'cfg(windows)'.dependencies]", true, true),
+		("[target.'cfg(unix)'.dependencies]", true, false),
+		("[dependencies]", true, false),
+		// The same fix removes this other source of defaults.
+		("[dependencies]", false, true),
+	] {
+		let other_dep = "other = { path = \"other\" }";
+		let deps = if other == "[dependencies]" {
+			format!("[dependencies]\n{other_dep}")
+		} else {
+			format!("{other}\n{other_dep}\n\n[dependencies]")
+		};
+		let app = manifest(&format!(
+			"\n{deps}\ndirect = {{ path = \"direct\" }}\npinned = {{ path = \"pinned\" }}\n"
+		));
+		let dir = workspace(&[
+			("Cargo.toml", &app),
+			(
+				"src/lib.rs",
+				if used {
+					"use direct::X; use other::Y;"
+				} else {
+					"use direct::X;"
+				},
+			),
+			("build.rs", "fn main() {}"),
+			("tests/it.rs", "use pinned::X;"),
+			(
+				"Cargo.lock",
+				&lock(
+					&[
+						("app", &["direct", "other", "pinned"]),
+						("direct", &["pinned"]),
+						("other", &["pinned"]),
+						("pinned", &[]),
+					],
+					&[],
+				),
+			),
+			("direct/src/lib.rs", ""),
+			("other/src/lib.rs", ""),
+			("pinned/src/lib.rs", ""),
+			(
+				"direct/Cargo.toml",
+				"[package]\nname = \"direct\"\nversion = \"0.1.0\"\n[target.'cfg(unix)'.dependencies]\npinned = { path = \"../pinned\", default-features = false }\n",
+			),
+			(
+				"other/Cargo.toml",
+				"[package]\nname = \"other\"\nversion = \"0.1.0\"\n[dependencies]\npinned = { path = \"../pinned\" }\n",
+			),
+			(
+				"pinned/Cargo.toml",
+				"[package]\nname = \"pinned\"\nversion = \"0.1.0\"\n[features]\ndefault = []\n",
+			),
+		]);
+		let check = run_lint(dir.path(), false).unwrap();
+		assert_eq!(
+			check
+				.diagnostics
+				.iter()
+				.any(|d| matches!(d.kind, Kind::Misplaced { .. })),
+			!kept,
+			"{other}"
+		);
+		run_lint(dir.path(), true).unwrap();
+		if !used {
+			assert!(!read(dir.path(), "Cargo.toml").contains("other ="));
+		}
+		assert_eq!(
+			read(dir.path(), "Cargo.toml")
+				.split("[dev-dependencies]")
+				.next()
+				.unwrap()
+				.contains("pinned ="),
+			kept,
+			"{other}"
+		);
+	}
 }

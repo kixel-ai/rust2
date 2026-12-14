@@ -77,19 +77,7 @@ impl Unit {
 	}
 }
 
-pub fn is_lib(target: &Target) -> bool {
-	target.kind.iter().any(|kind| {
-		matches!(
-			kind,
-			TargetKind::Lib
-				| TargetKind::RLib
-				| TargetKind::DyLib
-				| TargetKind::CDyLib
-				| TargetKind::StaticLib
-				| TargetKind::ProcMacro
-		)
-	})
-}
+pub use crate::package::is_lib;
 
 /// Whether other crates can link a lib target.
 fn linkable(target: &Target) -> bool {

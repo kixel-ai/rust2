@@ -4,7 +4,7 @@
 //! removes unused dependencies, moves misplaced ones, and sorts, writing each manifest once.
 
 use std::{
-	collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
+	collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 	env, fmt, fs,
 	path::{Path, PathBuf},
 	rc::Rc,
@@ -18,12 +18,13 @@ use toml_edit::{DocumentMut, Item, TableLike};
 
 use crate::{
 	discover::{Location, Roots},
-	lock::Lock,
 	manifest::{Manifest, Normalize, Publish, normalize},
 	package::{DeclaredSource, Dependency, DependencyKind, GitReference, Package, PackageId, TargetKind},
-	source::{Directory, Origin, SourceId, Sources},
+	source::{SourceId, Sources},
+	workspace::{Loader, Resolver},
 };
 
+mod pins;
 mod scan;
 mod sort;
 
@@ -136,30 +137,36 @@ pub struct Report {
 /// reading each directory's Cargo configuration and the shared `cargo_home`.
 pub fn lint(dirs: &[PathBuf], fix: bool, cargo_home: Option<&Path>) -> Result<Report> {
 	let cwd = env::current_dir().context("reading the current directory")?;
-	let mut report = Report::default();
-	for dir in dirs {
-		let dir = normalize(&cwd.join(dir));
-		let sources =
-			Sources::load(&dir, cargo_home).with_context(|| format!("reading Cargo sources for {}", dir.display()))?;
-		let check = || {
-			Workspace::load(&dir, cargo_home, &sources)
+	// Validate every requested workspace before the first write. Two directories may name
+	// the same workspace, so group edits by manifest.
+	let check = || -> Result<BTreeMap<PathBuf, Vec<Finding>>> {
+		let mut all = BTreeMap::new();
+		for dir in dirs {
+			let dir = normalize(&cwd.join(dir));
+			let sources = Sources::load(&dir, cargo_home)
+				.with_context(|| format!("reading Cargo sources for {}", dir.display()))?;
+			let found = Workspace::load(&dir, cargo_home, &sources)
 				.and_then(Workspace::lint)
-				.with_context(|| format!("linting the workspace of {}", dir.display()))
-		};
-		let mut found = check()?;
-		if fix && found.values().flatten().any(|f| f.kind.fixable()) {
-			for (path, findings) in &found {
-				if findings.iter().any(|f| f.kind.fixable()) {
-					let applied = apply(path, findings)?;
-					report.fixed.extend(diagnostics(path, applied));
-				}
+				.with_context(|| format!("linting the workspace of {}", dir.display()))?;
+			all.extend(found);
+		}
+		Ok(all)
+	};
+	let mut report = Report::default();
+	let mut found = check()?;
+	if fix {
+		for (path, findings) in &found {
+			if findings.iter().any(|f| f.kind.fixable()) {
+				let applied = apply(path, findings)?;
+				report.fixed.extend(diagnostics(path, applied));
 			}
-			// What remains, read afresh, since one repair can remove what another finding names.
+		}
+		if !report.fixed.is_empty() {
 			found = check()?;
 		}
-		for (path, findings) in &found {
-			report.diagnostics.extend(diagnostics(path, findings));
-		}
+	}
+	for (path, findings) in &found {
+		report.diagnostics.extend(diagnostics(path, findings));
 	}
 	report.diagnostics.sort();
 	report.diagnostics.dedup();
@@ -358,19 +365,22 @@ struct Member {
 	hakari: bool,
 }
 
+/// An edit under consideration, identified by lock package and declaration within that package.
+struct Candidate {
+	edge: (usize, usize),
+	defaults: Option<pins::Defaults>,
+	finding: Finding,
+}
+
 /// A workspace as the linter reads it: its root, its members, and its lock when it has one.
 struct Workspace<'a> {
-	roots: Roots,
+	loader: Loader<'a>,
 	root: Rc<Manifest>,
 	/// The root's text, `None` when the root is also a member, which holds it.
 	root_text: Option<Text>,
 	members: Vec<Member>,
-	/// `Cargo.lock`, read only when a finding needs it: most runs never do.
-	lock: std::cell::OnceCell<Option<Lock>>,
-	lock_path: PathBuf,
-	cargo_home: Option<PathBuf>,
-	/// The configured registries a declaration may name.
-	sources: &'a Sources,
+	/// Only edit candidates need evidence from the lock or local sources.
+	resolver: Option<Resolver>,
 }
 
 impl<'a> Workspace<'a> {
@@ -406,16 +416,12 @@ impl<'a> Workspace<'a> {
 		} else {
 			Some(Text::read(&location.root)?)
 		};
-		let lock_path = location.dir().join("Cargo.lock");
 		Ok(Self {
-			roots,
+			loader: Loader::new(roots, sources, cargo_home.map(Path::to_owned)),
 			root,
 			root_text,
 			members,
-			lock: std::cell::OnceCell::new(),
-			lock_path,
-			cargo_home: cargo_home.map(Path::to_owned),
-			sources,
+			resolver: None,
 		})
 	}
 
@@ -454,21 +460,53 @@ impl<'a> Workspace<'a> {
 			.flat_map(|m| m.package.targets.iter().map(|t| t.src_path.clone()))
 			.collect();
 		let imports = scan::imports(&roots)?;
+		// A dependency that may itself be removed cannot guarantee default activation
+		// for another candidate, including in a different member.
+		let mut candidates = Vec::new();
+		for index in 0..self.members.len() {
+			candidates.push(if self.members[index].hakari {
+				Vec::new()
+			} else {
+				self.candidates(index, &imports, &workspace_ignored, &hakari_names)?
+			});
+		}
+		let edits = candidates.iter().flatten().map(|c| c.edge).collect::<HashSet<_>>();
 		// `[workspace.dependencies]` keys a used declaration inherits.
 		let mut inherited: HashSet<String> = HashSet::new();
-		for index in 0..self.members.len() {
+		for (index, proposals) in candidates.into_iter().enumerate() {
 			let member = &self.members[index];
 			let path = member.package.manifest_path.clone();
 			let mut findings = Vec::new();
 			if !member.hakari {
 				findings.extend(sorted(&path, &member.text.text)?);
 			}
-			let unused = if member.hakari {
-				Vec::new()
-			} else {
-				self.unused(index, &imports, &workspace_ignored, &hakari_names)?
-			};
-			let member = &self.members[index];
+			let mut unused = Vec::new();
+			for candidate in proposals {
+				let finding = candidate.finding;
+				if let Some(defaults) = candidate.defaults {
+					let resolver = self.resolver.as_ref().expect("candidates are lock-resolved");
+					let mut graph = pins::Graph::new(resolver, &mut self.loader, &edits);
+					if graph
+						.loses_default(
+							&member.package,
+							candidate.edge,
+							defaults,
+							matches!(finding.kind, Kind::Misplaced { .. }),
+						)
+						.with_context(|| {
+							format!(
+								"{}:{}:{}: checking defaults for `{}`",
+								path.display(),
+								finding.line,
+								finding.column,
+								key_of(&finding)
+							)
+						})? {
+						continue;
+					}
+				}
+				unused.push(finding);
+			}
 			// A misplaced declaration moves to dev-dependencies and still inherits.
 			for entry in &member.text.entries {
 				if entry.inherits
@@ -549,6 +587,7 @@ impl<'a> Workspace<'a> {
 				},
 				(None, None) => DeclaredSource::Registry(match (get("registry"), get("registry-index")) {
 					(Some(name), _) => self
+						.loader
 						.sources
 						.registry(&name)?
 						.with_context(|| format!("no `registries.{name}.index` is configured"))?,
@@ -577,13 +616,13 @@ impl<'a> Workspace<'a> {
 	}
 
 	/// Member `index`'s unused and misplaced dependencies.
-	fn unused(
+	fn candidates(
 		&mut self,
 		index: usize,
 		imports: &HashMap<PathBuf, BTreeSet<String>>,
 		workspace_ignored: &BTreeSet<String>,
 		hakari: &HashSet<String>,
-	) -> Result<Vec<Finding>> {
+	) -> Result<Vec<Candidate>> {
 		let mut normal = BTreeSet::new();
 		let mut dev = BTreeSet::new();
 		let mut build = BTreeSet::new();
@@ -601,7 +640,7 @@ impl<'a> Workspace<'a> {
 			};
 			set.extend(imports[&target.src_path].iter().cloned());
 		}
-		let all: BTreeSet<&String> = normal.iter().chain(&dev).chain(&build).collect();
+		let all: BTreeSet<&str> = normal.iter().chain(&dev).chain(&build).map(String::as_str).collect();
 		let member = &self.members[index];
 		// Keys `[features]` names: `dep:key`, `key/feature`, and `key?/feature`.
 		let in_features: HashSet<&str> = member
@@ -615,175 +654,119 @@ impl<'a> Workspace<'a> {
 			})
 			.collect();
 		let mut findings = Vec::new();
-		let entries: Vec<(&Entry, &Dependency)> = member
-			.text
-			.entries
-			.iter()
-			.filter(|e| e.table != TablePath::Workspace)
-			.map(|entry| Ok((entry, declaration(&member.package, entry)?)))
-			.collect::<Result<_>>()?;
-		let mut lib_names = HashMap::new();
-		for (_, dep) in &entries {
-			lib_names.insert(dep.toml_name().to_owned(), import_name(&mut self.roots, dep)?);
-		}
-		for (entry, dep) in entries {
-			if hakari.contains(&dep.name) {
+		for entry in member.text.entries.iter().filter(|e| e.table != TablePath::Workspace) {
+			let position = declaration(&member.package, entry)?;
+			let dep = &member.package.dependencies[position];
+			if hakari.contains(&dep.name) || dep.optional || in_features.contains(entry.key.as_str()) {
 				continue;
 			}
-			let import = &lib_names[dep.toml_name()];
-			let ignored = member.text.ignored.contains(import)
-				|| workspace_ignored.contains(import)
-				|| member.text.ignored.contains(&entry.key.replace('-', "_"));
-			if ignored {
+			let import = import_name(&mut self.loader.roots, dep)?;
+			let ignored = |name: &str| member.text.ignored.contains(name) || workspace_ignored.contains(name);
+			let candidate = |name: &str| {
+				!all.contains(name)
+					|| (entry.kind == DependencyKind::Normal && !normal.contains(name) && dev.contains(name))
+			};
+			if ignored(&import) || ignored(&entry.key.replace('-', "_")) || !candidate(&import) {
 				continue;
 			}
-			if !all.contains(import) {
-				if dep.optional || in_features.contains(entry.key.as_str()) {
-					continue;
+			let edit = (|| -> Result<Option<Candidate>> {
+				if self.resolver.is_none() {
+					let paths = self
+						.members
+						.iter()
+						.map(|m| m.package.manifest_path.clone())
+						.collect::<Vec<_>>();
+					self.resolver = Some(self.loader.locked(&self.root, &paths)?);
 				}
-				// A pin stays whatever its library's name, which only an unpacked copy says.
-				if self.pins(dep, &member.package)?
-					|| self
-						.renamed_lib(dep, &member.package)?
-						.is_some_and(|name| all.contains(&name))
+				let resolver = self.resolver.as_ref().expect("loaded above");
+				let owner = &member.package;
+				let own = resolver
+					.lock
+					.get(&owner.name, &owner.version, None)
+					.context("workspace member missing from `Cargo.lock`")?;
+				let target = resolver
+					.resolve(own, dep, true)?
+					.with_context(|| format!("`Cargo.lock` does not resolve `{}`; update it", dep.toml_name()))?;
+				let ancestors = pins::ancestors(&resolver.lock, own, target);
+				let transitive = resolver.lock.entries[own]
+					.dependencies
+					.iter()
+					.any(|&i| i != target && ancestors.contains(&i));
+				if transitive
+					&& (!dep.features.is_empty()
+						|| dep
+							.req
+							.comparators
+							.iter()
+							.any(|c| matches!(c.op, Op::Exact | Op::Less | Op::LessEq | Op::Tilde)))
 				{
-					continue;
+					return Ok(None);
 				}
-				findings.push(Finding {
-					line: entry.line,
-					column: entry.column,
-					kind: Kind::Unused { key: entry.key.clone() },
-					table: Some(entry.table.clone()),
-				});
-			} else if entry.kind == DependencyKind::Normal
-				&& !dep.optional
-				&& !normal.contains(import)
-				&& dev.contains(import)
-			{
-				findings.push(Finding {
-					line: entry.line,
-					column: entry.column,
-					kind: Kind::Misplaced { key: entry.key.clone() },
-					table: Some(entry.table.clone()),
-				});
-			}
+				let check_default = transitive && dep.uses_default_features;
+				let mut defaults = None;
+				let mut name = import;
+				if check_default || (dep.rename.is_none() && !matches!(dep.source, DeclaredSource::Path(_))) {
+					let locked = &resolver.lock.entries[target];
+					let id = resolver.id(target)?;
+					let (manifest, workspace) = self.loader.manifest_for(locked, &id)?;
+					anyhow::ensure!(
+						manifest.package_name() == Some(dep.name.as_str())
+							&& manifest.version(workspace.as_deref())? == locked.version,
+						"{} does not match {id}",
+						manifest.path.display()
+					);
+					if dep.rename.is_none() {
+						name = manifest.lib_name().context("locked dependency is not a package")?;
+					}
+					if ignored(&name) || !candidate(&name) {
+						return Ok(None);
+					}
+					if check_default && manifest.defines_default() {
+						self.root.check_resolver()?;
+						defaults = Some(pins::Defaults { target, ancestors });
+					}
+				}
+				let key = entry.key.clone();
+				let kind = if all.contains(name.as_str()) {
+					Kind::Misplaced { key }
+				} else {
+					Kind::Unused { key }
+				};
+				Ok(Some(Candidate {
+					edge: (own, position),
+					defaults,
+					finding: Finding {
+						line: entry.line,
+						column: entry.column,
+						kind,
+						table: Some(entry.table.clone()),
+					},
+				}))
+			})()
+			.with_context(|| {
+				format!(
+					"{}:{}:{}: checking `{}`",
+					member.package.manifest_path.display(),
+					entry.line,
+					entry.column,
+					entry.key
+				)
+			})?;
+			findings.extend(edit);
 		}
 		Ok(findings)
-	}
-
-	/// Only the locked registry package's manifest can tell us its library's actual name.
-	fn renamed_lib(&self, dep: &Dependency, owner: &Package) -> Result<Option<String>> {
-		if dep.rename.is_some() || !matches!(dep.source, DeclaredSource::Registry(_)) {
-			return Ok(None);
-		}
-		let (lock, _, entry) = self.resolve(dep, owner)?;
-		let entry = &lock.entries[entry];
-		let version = &entry.version;
-		let source = entry
-			.source
-			.as_deref()
-			.context("locked registry package has no source")?;
-		let home = self.cargo_home.as_deref().context("cannot locate Cargo home")?;
-		let path = match self.sources.origin(home, source)? {
-			Origin::Unpacked(dir) => dir.join(format!("{}-{version}", dep.name)).join("Cargo.toml"),
-			Origin::Directory(dir) => Directory::read(&dir)?.manifest(&dep.name, version, entry.checksum.as_deref())?,
-			Origin::Git(_) => anyhow::bail!("expected a registry package for {}", dep.name),
-		};
-		let text = fs::read_to_string(&path).with_context(|| {
-			format!(
-				"{}: reading {} for the library name of `{}`; run `cargo fetch` to unpack {}-{version}",
-				owner.manifest_path.display(),
-				path.display(),
-				dep.toml_name(),
-				dep.name
-			)
-		})?;
-		let table: toml::Table = text
-			.parse()
-			.with_context(|| format!("{}-{version}'s manifest is not TOML", dep.name))?;
-		Ok(table
-			.get("lib")
-			.and_then(|lib| lib.get("name"))
-			.and_then(|name| name.as_str())
-			.map(|name| name.replace('-', "_")))
-	}
-
-	/// The lock and the entries `owner` and its declaration `dep` resolve to, which a current
-	/// `Cargo.lock` always has.
-	fn resolve(&self, dep: &Dependency, owner: &Package) -> Result<(&Lock, usize, usize)> {
-		let lock = self.lock()?.with_context(|| {
-			format!(
-				"{}: whether `{}` is used depends on what `Cargo.lock` resolves; generate it",
-				owner.manifest_path.display(),
-				dep.toml_name()
-			)
-		})?;
-		let (own, entry) = locked(lock, dep, owner).with_context(|| {
-			format!(
-				"{}: `Cargo.lock` does not resolve `{}`; update it",
-				owner.manifest_path.display(),
-				dep.toml_name()
-			)
-		})?;
-		Ok((lock, own, entry))
-	}
-
-	/// The workspace's `Cargo.lock`, if it has one, read on first use.
-	fn lock(&self) -> Result<Option<&Lock>> {
-		if let Some(lock) = self.lock.get() {
-			return Ok(lock.as_ref());
-		}
-		let lock = self
-			.lock_path
-			.is_file()
-			.then(|| Lock::read(&self.lock_path))
-			.transpose()?;
-		Ok(self.lock.get_or_init(|| lock).as_ref())
-	}
-
-	/// Whether `dep`, which no target names, pins a package `owner` also reaches through another
-	/// dependency, which `Cargo.lock` links from another of `owner`'s dependencies: an exact or
-	/// upper-bounded requirement caps its version, and a `features` list turns features on. A
-	/// caret or `>=` requirement alone only raises a floor the lock already holds, so it pins
-	/// nothing and stays unused.
-	fn pins(&self, dep: &Dependency, owner: &Package) -> Result<bool> {
-		let bounded = dep
-			.req
-			.comparators
-			.iter()
-			.any(|c| matches!(c.op, Op::Exact | Op::Less | Op::LessEq | Op::Tilde));
-		if !bounded && dep.features.is_empty() {
-			return Ok(false);
-		}
-		let (lock, own, target) = self.resolve(dep, owner)?;
-		let mut seen: HashSet<usize> = HashSet::new();
-		let mut queue: VecDeque<usize> = lock.entries[own]
-			.dependencies
-			.iter()
-			.copied()
-			.filter(|&index| index != target)
-			.collect();
-		while let Some(index) = queue.pop_front() {
-			if index == target {
-				return Ok(true);
-			}
-			if seen.insert(index) {
-				queue.extend(lock.entries[index].dependencies.iter().copied());
-			}
-		}
-		Ok(false)
 	}
 
 	/// Member `index`'s path and publish boundaries.
 	fn boundaries(&mut self, index: usize, members: &HashMap<String, semver::Version>) -> Result<Vec<Finding>> {
 		let mut findings = Vec::new();
 		let member = &self.members[index];
-		let roots = &mut self.roots;
+		let roots = &mut self.loader.roots;
 		let manifest = roots.manifest(&member.package.manifest_path)?;
 		let inherit = self.root.workspace().is_some().then_some(&*self.root);
 		let publishes = manifest.publish(inherit)? == Publish::Allowed;
 		for entry in member.text.entries.iter().filter(|e| e.table != TablePath::Workspace) {
-			let dep = declaration(&member.package, entry)?;
+			let dep = &member.package.dependencies[declaration(&member.package, entry)?];
 			let key = entry.key.clone();
 			let mut finding = |kind: Kind| {
 				findings.push(Finding {
@@ -827,23 +810,12 @@ impl<'a> Workspace<'a> {
 }
 
 /// The declaration `entry` makes in `package`.
-fn declaration<'a>(package: &'a Package, entry: &Entry) -> Result<&'a Dependency> {
+fn declaration(package: &Package, entry: &Entry) -> Result<usize> {
 	package
 		.dependencies
 		.iter()
-		.find(|d| d.kind == entry.kind && d.target == entry.platform && d.toml_name() == entry.key)
+		.position(|d| d.kind == entry.kind && d.target == entry.platform && d.toml_name() == entry.key)
 		.with_context(|| format!("{}: no declaration of `{}`", package.manifest_path.display(), entry.key))
-}
-
-/// The lock entries of `owner` and of the package its declaration `dep` resolves to.
-fn locked(lock: &Lock, dep: &Dependency, owner: &Package) -> Option<(usize, usize)> {
-	let own = lock.get(&owner.name, &owner.version, None)?;
-	let entry = lock.entries[own].dependencies.iter().copied().find(|&index| {
-		let entry = &lock.entries[index];
-		let unversioned = !matches!(dep.source, DeclaredSource::Registry(_)) && dep.req == VersionReq::STAR;
-		entry.name == dep.name && (unversioned || dep.req.matches(&entry.version))
-	})?;
-	Some((own, entry))
 }
 
 /// The crate name `dep`'s dependent imports it by: the key when `package` renames it, else its

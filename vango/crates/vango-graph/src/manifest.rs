@@ -458,6 +458,13 @@ impl Manifest {
 		}
 	}
 
+	pub(crate) fn defines_default(&self) -> bool {
+		self.toml
+			.features
+			.as_ref()
+			.is_some_and(|features| features.contains_key("default"))
+	}
+
 	/// The crate name a dependent imports this package's library by: `[lib] name`, else the
 	/// package's name with `-` as `_`.
 	pub fn lib_name(&self) -> Option<String> {
