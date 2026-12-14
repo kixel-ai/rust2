@@ -2064,7 +2064,9 @@ impl<'a> Abi<'a> {
 		let returns = match borrow {
 			Type::Ref(m, inner) if lent => match **inner {
 				Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
-				Type::Str | Type::Slice if !function.lenders.contains(&crate::ir::Arg::Static) => Some((*m, bytes(inner))),
+				Type::Str | Type::Slice if !function.lenders.contains(&crate::ir::Arg::Static) => {
+					Some((*m, bytes(inner)))
+				}
 				_ => None,
 			},
 			_ => None,

@@ -4014,9 +4014,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		// Typed, so a borrow of a `Box` of the object, as an `Option<Box<T>>` field's, derefs to
 		// the object rather than pointing at the box.
 		let (ptr, len) = match (lent, m) {
-			(abi::Lent::Object(i), Mutability::Not) => {
-				(format!("::std::ptr::from_ref::<{}>(v).cast()", self.object_path(i)), "0")
-			}
+			(abi::Lent::Object(i), Mutability::Not) => (
+				format!("::std::ptr::from_ref::<{}>(v).cast()", self.object_path(i)),
+				"0",
+			),
 			(abi::Lent::Object(i), Mutability::Mut) => (
 				format!("::std::ptr::from_mut::<{}>(v).cast_const().cast()", self.object_path(i)),
 				"0",

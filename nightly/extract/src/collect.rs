@@ -4263,7 +4263,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 						named.push(region);
 						region
 					});
-					related.extend(named.iter().flat_map(|&long| named.iter().map(move |&short| (long, short))));
+					related.extend(
+						named
+							.iter()
+							.flat_map(|&long| named.iter().map(move |&short| (long, short))),
+					);
 				}
 				let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
 					.filter(|region| !region.is_static())
