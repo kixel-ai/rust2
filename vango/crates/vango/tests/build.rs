@@ -1965,18 +1965,32 @@ fn runner_times_out_a_case_and_its_descendant() {
 		h.root.join("dep/src/lib.rs"),
 		r#"
 #[test] fn hangs() {
-    if std::env::var_os("DESCENDANT").is_some() { loop { std::thread::park(); } }
+    if std::env::var_os("DESCENDANT").is_some() {
+        std::fs::write("descendant", "").unwrap();
+        loop { std::thread::park(); }
+    }
     let mut worker = std::process::Command::new(std::env::current_exe().unwrap());
     #[cfg(unix)] {
         use std::os::unix::process::CommandExt;
         worker.process_group(0);
     }
-    worker.env("DESCENDANT", "1").status().unwrap();
+    worker.args(["--exact", "hangs"]).env("DESCENDANT", "1").status().unwrap();
 }
 #[test] fn later() {}
 "#,
 	)
 	.unwrap();
+	// Windows can spend the entire case budget creating a newly linked process.
+	// Launch it once for discovery before testing the one-second deadline.
+	#[cfg(windows)]
+	{
+		let listing = h
+			.command(&["test", "-p", "dep", "-j1"])
+			.args(["--", "--list"])
+			.output()
+			.unwrap();
+		assert!(listing.status.success(), "{}", String::from_utf8_lossy(&listing.stderr));
+	}
 	let out = h
 		.command(&["test", "-p", "dep", "-j1", "--timeout", "1s", "--junit", "results.xml"])
 		.output()
@@ -1984,7 +1998,13 @@ fn runner_times_out_a_case_and_its_descendant() {
 	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
 	let xml = fs::read_to_string(h.root.join("results.xml"))
 		.unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stderr)));
-	assert!(xml.contains("timed out") && xml.contains("later"), "{xml}");
+	assert!(h.root.join("dep/descendant").exists(), "{xml}");
+	assert!(
+		xml.lines()
+			.any(|line| line.contains(r#"name="hangs""#) && line.contains("timed out after 1s")),
+		"{xml}"
+	);
+	assert!(xml.contains(r#"name="later""#), "{xml}");
 	assert_eq!(xml.matches("<failure ").count(), 1, "{xml}");
 }
 
