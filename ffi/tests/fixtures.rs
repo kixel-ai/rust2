@@ -5475,7 +5475,7 @@ fn llvm_objcopy() -> &'static Path {
 	})
 }
 
-/// The go command in `module`, whose runtime links the api fixture's static library.
+/// The Go command in `module`, with cgo enabled to link the fixture's static library.
 fn go(module: &Path, args: &[&str]) -> Command {
 	let mut cmd = Command::new("go");
 	// cgo probes each generated declaration through the C compiler. On Linux the
