@@ -1184,6 +1184,16 @@ impl<'a> Session<'a> {
 				.inputs(untracked)
 				.map_err(|error| format!("reading a traced input: {error}"))?
 			{
+				// Rustc probes the parents of its output directory. For a registry crate those
+				// include the producing checkout, outside cwd. Its existence is implied by the
+				// output path. Keep listings and any probes a proc macro or linker could make.
+				if self.cold
+					&& self.unit.externs.is_empty()
+					&& self.linker.is_none()
+					&& matches!(&input, Input::Directory(path) if self.out_dir.starts_with(path))
+				{
+					continue;
+				}
 				if self.html.is_some() && !self.tracked_html_input(&input) {
 					continue;
 				}

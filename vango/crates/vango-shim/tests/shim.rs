@@ -786,11 +786,17 @@ fn rustdoc_json_restores_in_another_worktree() {
 		fixture.background()
 	);
 
+	// The registry dependency's metadata must still hit after its producing checkout is gone.
+	fs::rename(&html, fixture.path("moved")).unwrap();
 	let b = fixture.workspace("b");
 	let replayed = doc(&b, true);
 	let stats = fixture.stats();
-	assert_eq!(stats.actions, compiles + 3, "{stats:?}");
-	assert_eq!(stats.local_hits, 2 * compiles + 3, "{stats:?}");
+	assert_eq!(
+		(stats.actions, stats.local_hits),
+		(compiles + 3, 2 * compiles + 3),
+		"{stats:?}\n{log}{replayed}{}",
+		fixture.background()
+	);
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
 	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 
