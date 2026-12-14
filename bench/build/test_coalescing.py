@@ -14,7 +14,7 @@ Corpora: `moq`, at `corpus.toml`'s pin and test packages, and `tokio`, the relea
 resolved against crates.io as of a fixed publish time since tokio commits no lockfile.
 
 Usage: python3 -I test_coalescing.py {moq|tokio} [ROUNDS] (default 7 rounds), in the rust2 dev shell through
-`quest gate`. Work and the report land in .tmp/test-coalescing/<corpus>; a rerun resumes the rounds already
+`quest gate`. Work and the report land in .tmp/test-coalescing/<corpus>/package-cwd; a rerun resumes the rounds already
 done there, so delete it to start over.
 """
 
@@ -77,10 +77,11 @@ def cpu() -> float:
 
 
 def wrap(args: list[str]) -> None:
-    """RUSTC_WRAPPER: records each `--test` compile's arguments and environment, then runs rustc."""
+    """RUSTC_WRAPPER: records each `--test` compile's arguments and Cargo metadata, then runs rustc."""
     if "--test" in args:
         name = args[args.index("--crate-name") + 1]
-        env = {k: v for k, v in os.environ.items() if k != "CARGO_MAKEFLAGS"}
+        # A resumed run needs the new shell's temporary directory. Never persist the shell's secrets.
+        env = {k: v for k, v in os.environ.items() if k.startswith(("CARGO_PKG_", "CARGO_MANIFEST_")) or k in {"CARGO_TARGET_TMPDIR", "CARGO_CRATE_NAME", "OUT_DIR"}}
         record = {"cwd": os.getcwd(), "rustc": args[0], "args": args[1:], "env": env}
         log = Path(os.environ["COALESCE_LOG"]) / f"{os.environ['CARGO_PKG_NAME']}-{name}.json"
         log.write_text(json.dumps(record))
@@ -210,7 +211,7 @@ def main() -> None:
     name = sys.argv[1]
     rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 7
     spec = corpus(name)
-    scratch = ROOT / ".tmp" / "test-coalescing" / name
+    scratch = ROOT / ".tmp" / "test-coalescing" / name / "package-cwd"
     src, out = scratch / "src", scratch / "out"
     # Records live in the target directory, so a fresh target Cargo skips keeps the record of its compile.
     logs = scratch / "target" / "coalesce-records"
@@ -252,6 +253,9 @@ def main() -> None:
     linker_log = scratch / "links.jsonl"
     for (package, _), members in groups.items():
         record = members[0][2]
+        # Cargo compiles from the workspace root but runs tests from the package root.
+        package_dir = record["env"]["CARGO_MANIFEST_DIR"]
+        replay = {**env, **record["env"]}
         root = scratch / f"{package}.rs"
         root.write_text("".join(f'#[path = "{path}"]\nmod {crate};\n' for crate, path, _ in members))
         crate = "coalesced_" + package.replace("-", "_")
@@ -268,7 +272,7 @@ def main() -> None:
         for i in range(len(rows), rounds):
             row, seen = {}, []
             for name_, path, _ in units[i % len(units):] + units[:i % len(units)]:
-                renv = {**record["env"], "CARGO_CRATE_NAME": name_, "COALESCE_LINKER": linker, "COALESCE_LINK_LOG": str(linker_log)}
+                renv = {**replay, "CARGO_CRATE_NAME": name_, "COALESCE_LINKER": linker, "COALESCE_LINK_LOG": str(linker_log)}
                 full = command(record, path, name_, out, str(scratch / "bin" / "cc"))
                 check = ["--emit=metadata" if a.startswith("--emit=") else a for a in full]
                 start = cpu()
@@ -280,7 +284,7 @@ def main() -> None:
                 total = cpu() - start
                 [linked] = [json.loads(line) for line in linker_log.read_text().splitlines()]
                 start = cpu()
-                results = run(out / name_, record["cwd"], record["env"])
+                results = run(out / name_, package_dir, replay)
                 ran = cpu() - start
                 compile_ = total - linked["link"] - linked["self"]
                 row[name_] = {"frontend": frontend, "backend": compile_ - frontend, "compile": compile_, "link": linked["link"], "objects": linked["objects"], "run": ran}
@@ -296,9 +300,9 @@ def main() -> None:
             print(f"{package} round {i + 1}: [separate, coalesced] {json.dumps(sums)}", flush=True)
 
         separate = [c for c, _, _ in members]
-        expected = sorted(f"{c}::{t}" for c in separate for t in tests(out / c, record["cwd"], record["env"]))
-        listed = tests(out / crate, record["cwd"], record["env"])
-        empty = [c for c in separate if not tests(out / c, record["cwd"], record["env"])]
+        expected = sorted(f"{c}::{t}" for c in separate for t in tests(out / c, package_dir, replay))
+        listed = tests(out / crate, package_dir, replay)
+        empty = [c for c in separate if not tests(out / c, package_dir, replay)]
 
         def median(metric: str, names: list[str]) -> float:
             return statistics.median(sum(row[n][metric] for n in names) for row in rows)
@@ -309,7 +313,7 @@ def main() -> None:
         # A test that fails only coalesced and passes there alone failed from sharing the process.
         only = sorted(bad("coalesced") - bad("separate"))
         missing = sorted(t for t in expected if ("coalesced", t) not in outcomes)
-        alone = [t for t in only if run(out / crate, record["cwd"], record["env"], ["--exact", t]).get(t) == "ok"]
+        alone = [t for t in only if run(out / crate, package_dir, replay, ["--exact", t]).get(t) == "ok"]
         report += ["", f"## {package}: {len(separate)} targets, {len(expected)} tests", ""]
         report += [f"Targets: {', '.join(separate)}.", ""]
         if empty:
