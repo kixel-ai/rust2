@@ -6,8 +6,8 @@ number whose `abi.txt` differs from the one crates.io holds for that number. Els
 `new`, a version the release workflow publishes, even one below the newest of its ABI number,
 which a re-run of a cancelled release recovers, or `published`.
 
-`just ci` freezes what the release branch holds from git alone: `rust2-pack-std crate` (ffi/pack)
-the crate's `abi.txt` and Rust API, and sh/frozen.py its files.
+In `just ci`, `rust2-pack-std crate` checks the packaged files, `abi.txt` and Rust API
+against what the release branch holds in git.
 """
 
 import gzip
@@ -100,7 +100,7 @@ def check():
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
     holds it with the same contents; else exit with why neither holds. A version below the
     newest of its ABI number that crates.io lacks, a patch a cancelled run skipped, is `new` too,
-    as long as its `abi.txt` is the line's; sh/frozen.py and the cut refuse a version older than
+    as long as its `abi.txt` is the line's; rust2-pack-std and the cut refuse a version older than
     `release`'s, so a release commit never lowers the version."""
     version = version_of((CRATE / "Cargo.toml").read_bytes())
     current = parts(version)

@@ -61,7 +61,7 @@ ci-select $BASE="":
 # Open the PR promoting SHA (default: origin/main's tip) into release, or print it with --dry-run.
 [positional-arguments]
 cut *args:
-    {{ python }} -I sh/cut.py "$@"
+    @{{ xtask }} cut "$@"
 
 # Lint and test every module.
 gate:

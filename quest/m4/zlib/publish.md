@@ -13,13 +13,13 @@ Implements the release, versioning, and freeze contract of
 [the zlib epic](/quest/m4/zlib/README.md):
 
 - **Version preview and freeze:**
-  - Add `rust2-zlib` and the `web/zlib/wasm/` source package to `sh/cut.py`'s `CRATES` with unit coverage in
-    `sh/cut.test.py`, so `just cut --dry-run` previews every version change before
+  - Add `rust2-zlib` and the `web/zlib/wasm/` source package to `xtask/src/cut.rs` with coverage in
+    `xtask/tests/cut.rs`, so `just cut --dry-run` previews every version change before
     promotion.
-  - Add `web/zlib` and `web/zlib/wasm` to `sh/frozen.py` checks in `just ci`
-    (`sh/dispatch.sh`). Because `sh/frozen.py` currently puts `Cargo.lock` in `GENERATED`
+  - Add `web/zlib` and `web/zlib/wasm` to `rust2-pack-std crate` checks in `just ci`
+    (`sh/dispatch.sh`). Because `rust2-pack-std crate` currently puts `Cargo.lock` in `GENERATED`
     and skips it, explicitly extend the freeze check (e.g. an opt-in lockfile flag on
-    `sh/frozen.py` or a companion lockfile check in `just ci`) so `web/zlib/wasm/Cargo.lock`
+    `rust2-pack-std crate` or a companion lockfile check in `just ci`) so `web/zlib/wasm/Cargo.lock`
     — which pins `zlib-rs` — is compared byte-for-byte against `origin/release` alongside
     the packaged source, preventing a silent `zlib-rs` bump under an unchanged version.
 - **Reproducible WASM build and trusted publishing on `release`:**

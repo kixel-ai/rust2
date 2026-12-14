@@ -141,6 +141,8 @@ class SelectTests(unittest.TestCase):
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
             (["bench/ffi/count.sh"], ["lint", "quest", "xtask"]),
             (["xtask/src/project.rs"], ["lint", "quest", *XTASK]),
+            (["xtask/src/cut.rs"], ["lint", "quest", *XTASK]),
+            (["ffi/pack/src/freeze.rs"], ["lint", "quest", "package", "ffi", "interop"]),
             (["moq.toml"], ["lint", "quest", "ffi"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "interop", "ts"]),
             (["quest/m0/example.md"], ["lint", "quest"]),
@@ -413,7 +415,7 @@ class SelectTests(unittest.TestCase):
         self.env["PATH"] = f"{stubs}{os.pathsep}{self.env['PATH']}"
         caller = self.repo / "sh"
         root = subprocess.run(["bash", "-c", "pwd"], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-        for args in (["driver", "lite", "--", "with space", ""], ["ts", "test", "-E", "test(a b)"],
+        for args in (["cut", "--dry-run", "abc123"], ["driver", "lite", "--", "with space", ""], ["ts", "test", "-E", "test(a b)"],
                      ["ffi", "standin", "", "web"], ["ffi", "moq-c", "--check-surface"], ["ffi", "moq-write"],
                      ["ffi", "moq-api", "armv7-linux-androideabi", "with space"], ["ffi", "transcripts", "a b"],
                      ["ffi", "count", "compare", "base"], ["ffi", "mbx-shim", "mir-sysroot"]):
