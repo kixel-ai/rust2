@@ -27,7 +27,7 @@ Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango t
 
 ## Required
 
-- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - executes filtered test batches with timeouts and splice-safe caching
+- [Core vango test runner and launch-table dispatch](/quest/m1/vango/test-runner.md) - executes filtered test batches with timeouts
 
 ## Related
 

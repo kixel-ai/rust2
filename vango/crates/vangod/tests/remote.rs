@@ -39,24 +39,29 @@ impl Drop for Daemon {
 	}
 }
 
+fn daemon_paths() -> (TempDir, PathBuf) {
+	let mut builder = tempfile::Builder::new();
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		builder.permissions(fs::Permissions::from_mode(0o700));
+	}
+	let root = builder.prefix("vango-remote").tempdir().unwrap();
+	#[cfg(unix)]
+	let socket = root.path().join("vango.sock");
+	#[cfg(windows)]
+	let socket = PathBuf::from(format!(
+		r"\\.\pipe\vango-remote-{}-{}",
+		std::process::id(),
+		root.path().file_name().unwrap().to_string_lossy()
+	));
+	(root, socket)
+}
+
 impl Daemon {
 	/// Start a daemon in its own directory with extra `serve` arguments and environment.
 	fn start(args: &[&str], env: &[(&str, &str)]) -> Self {
-		let mut builder = tempfile::Builder::new();
-		#[cfg(unix)]
-		{
-			use std::os::unix::fs::PermissionsExt;
-			builder.permissions(fs::Permissions::from_mode(0o700));
-		}
-		let root = builder.prefix("vango-remote").tempdir().unwrap();
-		#[cfg(unix)]
-		let socket = root.path().join("vango.sock");
-		#[cfg(windows)]
-		let socket = PathBuf::from(format!(
-			r"\\.\pipe\vango-remote-{}-{}",
-			std::process::id(),
-			root.path().file_name().unwrap().to_string_lossy()
-		));
+		let (root, socket) = daemon_paths();
 		let mut command = Command::new(env!("CARGO_BIN_EXE_vangod"));
 		command
 			.arg("--socket")
@@ -586,17 +591,11 @@ async fn a_hub_streams_concurrent_restores_in_bounded_memory() {
 
 #[test]
 fn hub_and_remote_flags_are_checked() {
-	let mut builder = tempfile::Builder::new();
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		builder.permissions(fs::Permissions::from_mode(0o700));
-	}
-	let root = builder.tempdir().unwrap();
+	let (root, socket) = daemon_paths();
 	let run = |args: &[&str]| {
 		Command::new(env!("CARGO_BIN_EXE_vangod"))
 			.arg("--socket")
-			.arg(root.path().join("vango.sock"))
+			.arg(&socket)
 			.args(["serve", "--directory"])
 			.arg(root.path().join("cache"))
 			.args(args)
