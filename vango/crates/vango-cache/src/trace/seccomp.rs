@@ -15,7 +15,7 @@ use std::{
 		},
 	},
 	path::{Component, Path, PathBuf},
-	process::{Child, Command},
+	process::Command,
 	thread,
 };
 
@@ -25,7 +25,9 @@ use rustix::{
 };
 
 use super::{Mutation, Observed, Reads, absent, missing_entry, plain_entry};
-use crate::Mounts;
+use crate::{Child, Mounts};
+
+mod reaper;
 
 #[cfg(target_arch = "x86_64")]
 const ARCH: u32 = 0xc000_003e;
@@ -210,62 +212,61 @@ impl Trace {
 		Ok(())
 	}
 
-	/// Start `command` with it and every process it starts traced. This process becomes a child subreaper,
-	/// so a descendant the child orphans reparents here and stays one whose memory the supervisor may
-	/// read under Yama's `ptrace_scope=1`, rather than reparenting to init.
+	/// Trace a command and its descendants. A private subreaper keeps orphans below the supervisor
+	/// so it may still read their memory under Yama's `ptrace_scope=1`.
 	pub fn spawn(command: Command) -> io::Result<(Child, Self)> {
 		Self::spawn_in(command, None)
 	}
 
 	pub(crate) fn spawn_in(mut command: Command, mounts: Option<Mounts>) -> io::Result<(Child, Self)> {
-		// SAFETY: `PR_SET_CHILD_SUBREAPER` takes plain integer arguments.
-		if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
-			return Err(io::Error::last_os_error());
-		}
 		let filter = filter();
 		let (parent, child) = pair()?;
 		let child_fd = child.as_raw_fd();
-		// The supervisor must already be answering when the child's `execve` stops, since `spawn` returns
-		// only once that `execve` has succeeded.
-		let supervisor = thread::spawn(move || supervise(parent, mounts));
-		// SAFETY: the hook makes only raw syscalls on the filter and descriptor, both allocated before the
-		// fork and alive in the child's copy of this address space.
+		let (reader, writer) = std::os::unix::net::UnixStream::pair()?;
+		// The supervisor must answer execve before spawn can return the reaper. Give it ownership
+		// afterwards so even a dropped trace leaves no zombie.
+		let (send, receive) = std::sync::mpsc::channel::<std::process::Child>();
+		let supervisor = thread::spawn(move || {
+			let reads = supervise(parent, mounts);
+			if let Ok(mut reaper) = receive.recv() {
+				let status = reaper.wait()?;
+				if !status.success() {
+					return Err(io::Error::other(format!("trace reaper failed: {status}")));
+				}
+			}
+			reads
+		});
+		// SAFETY: both hooks use only raw syscalls and preallocated storage. Only the command
+		// returns to std's exec path, preserving its error reporting and pipe setup.
 		unsafe {
-			command.pre_exec(move || install(&filter, child_fd));
+			command.pre_exec(move || {
+				reaper::start(&writer)?;
+				install(&filter, child_fd)
+			});
 		}
 		let spawned = command.spawn();
-		// The child holds its own copy, so the supervisor sees end of file if the child never sends one.
 		drop(child);
 		match spawned {
-			Ok(process) => Ok((process, Self { supervisor })),
+			Ok(mut reaper) => {
+				let child = Child::traced(&mut reaper, reader);
+				if let Err(mut error) = send.send(reaper) {
+					drop(child);
+					error.0.wait()?;
+					return Err(io::Error::other("the trace supervisor panicked"));
+				}
+				Ok((child, Self { supervisor }))
+			}
 			Err(error) => {
-				// The supervisor returns once the child's end closes, unless the filter was installed, when
-				// it returns once the child is reaped.
+				drop(send);
 				let _ = supervisor.join();
 				Err(error)
 			}
 		}
 	}
 
-	/// Wait until no traced process remains, which is after the child exits when it left descendants
-	/// running, and return what the tree touched. A tree that reached files without a path syscall the
-	/// filter stops fails. Call it once every other child of this process has been waited for: it reaps
-	/// whatever children remain, which are the tree's orphans, since the kernel releases a process's
-	/// filter only once it is reaped.
+	/// Wait for this tree's reaper and return what the tree touched. A tree that reached files
+	/// without a path syscall the filter stops fails.
 	pub fn finish(self) -> io::Result<Reads> {
-		loop {
-			let mut status = 0;
-			// SAFETY: `status` is a valid out pointer, and every child left is an orphan of the tree.
-			if unsafe { libc::waitpid(-1, &mut status, 0) } > 0 {
-				continue;
-			}
-			let error = io::Error::last_os_error();
-			match error.raw_os_error() {
-				Some(libc::ECHILD) => break,
-				Some(libc::EINTR) => continue,
-				_ => return Err(error),
-			}
-		}
 		self.supervisor
 			.join()
 			.map_err(|_| io::Error::other("the trace supervisor panicked"))?

@@ -18,8 +18,8 @@ set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
-if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
-    exec nix develop "$root#build-bench" --command "$bench/mono-bank.sh" "$@"
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
+    exec nix develop "$root#build-experiments" --command "$bench/mono-bank.sh" "$@"
 fi
 
 # shellcheck source=bench/build/vango-lib.sh
@@ -41,7 +41,7 @@ cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p
 release=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)/release
 ticks=$(getconf CLK_TCK)
 umask 022
-# A private Cargo home, as run.sh uses, so no user configuration (such as `incremental = false`) applies.
+# A private Cargo home, as the build runner uses, so no user configuration (such as `incremental = false`) applies.
 export CARGO_HOME=/var/tmp/rust2-bench-$USER/mono-bank-cargo-home
 export PATH=$RUST2_BENCH_NIGHTLY:$PATH
 mkdir -p "$CARGO_HOME"
@@ -164,20 +164,20 @@ arm() {
     (cd "$dir" && cargo fetch --locked -q)
     rm -rf "$dir/target"
     start "$name-test"
-    local socket=(--socket "$scratch/run/$name-test.sock")
+    local socket=(--socket "$sockets/$name-test.sock")
     row "$name" test-build env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
-    "$bench/run.sh" edit "$dir/$hub"
+    "$bench/edit.sh" "$dir/$hub"
     row "$name" test-edit env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
     rm -rf "$dir/target"
     row "$name" test-restore env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
     git -C "$dir" checkout -q -- .
     rm -rf "$dir/target"
     start "$name-build"
-    socket=(--socket "$scratch/run/$name-build.sock")
+    socket=(--socket "$sockets/$name-build.sock")
     row "$name" build "${vango[@]}" build "${build[@]}" "${socket[@]}"
-    "$bench/run.sh" edit "$dir/$leaf"
+    "$bench/edit.sh" "$dir/$leaf"
     row "$name" edit-leaf "${vango[@]}" build "${build[@]}" "${socket[@]}"
-    "$bench/run.sh" edit "$dir/$hub"
+    "$bench/edit.sh" "$dir/$hub"
     row "$name" edit-hub "${vango[@]}" build "${build[@]}" "${socket[@]}"
     git -C "$dir" checkout -q -- .
     rm -rf "$dir/target"
@@ -200,11 +200,8 @@ run_corpus() {
     local name=$1
     scratch=/var/tmp/rust2-bench-$USER/mono-bank/$name
     report=$scratch/report.md
-    daemons=()
     rm -rf "$scratch"
-    # vangod refuses a socket directory others can write, whatever the umask.
     mkdir -p "$scratch"
-    mkdir -m 700 "$scratch/run"
     corpus "$name" "$scratch/default"
     census share default ""
     census noshare default "-Zshare-generics=no"
@@ -238,14 +235,10 @@ run_corpus() {
     arm noshare default "-Zshare-generics=no"
     arm bank bank ""
     arm share-control default ""
-    for pid in "${daemons[@]}"; do
-        kill "$pid" 2>/dev/null || true
-    done
-    wait 2>/dev/null || true
-    daemons=()
+    stop_daemons
 }
 
-trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+init_daemons
 for name in "${corpora[@]}"; do
     run_corpus "$name"
 done

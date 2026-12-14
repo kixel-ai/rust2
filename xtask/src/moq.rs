@@ -23,10 +23,16 @@ pub enum Consumer {
 
 impl Consumer {
 	pub fn pin(self, repo: &Repo) -> Result<PathBuf> {
-		let (name, file, keys): (_, _, &[&str]) = match self {
-			Self::Ffi => ("ffi", "moq.toml", &["moq_rev"]),
+		let name = match self {
+			Self::Ffi => "ffi",
+			Self::Ts => "ts",
+		};
+		self.named_pin(repo, name)
+	}
+	pub fn named_pin(self, repo: &Repo, name: &str) -> Result<PathBuf> {
+		let (file, keys): (_, &[&str]) = match self {
+			Self::Ffi => ("moq.toml", &["moq_rev"]),
 			Self::Ts => (
-				"ts",
 				"nightly/ts/fixtures/model/Cargo.toml",
 				&["dependencies", "moq-net", "rev"],
 			),

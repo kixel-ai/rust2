@@ -25,8 +25,8 @@ use crate::{
 	ipc::{Access, Listener, Stream},
 	model::{FRAME, INLINE, RECENT_SETS},
 	protocol::{
-		CHUNK, CLAIM, IDLE, Offer, QUEUE, REPLY_FRAME, Reply, Request, Restore, frame, idle, receive_buffered, send,
-		write_whole,
+		CHUNK, CLAIM, IDLE, InputQuery, Offer, QUEUE, REPLY_FRAME, Reply, Request, Restore, frame, idle,
+		receive_buffered, send, write_whole,
 	},
 	remote::{Fault, Gate, Link, Manifest, Outcome, Publication, RemoteCas, RemoteHit, UPLOADERS},
 	store::{Delivery, Lease, Scope, Store},
@@ -450,6 +450,7 @@ impl Server {
 				self.restore(peer, lease).await
 			}
 			Request::Inputs {
+				query,
 				namespace,
 				invocation,
 				local_only,
@@ -458,37 +459,56 @@ impl Server {
 					local_only,
 					..access.scope(namespace, false)?
 				};
-				let mut before = None;
 				let mut sent = 0;
-				// A cold invocation has no observation, so it waits for none of the socket's buffers.
-				let store = self.store.clone();
-				let observed = self.work(move || store.observed(scope, invocation)).await?;
-				for _ in 0..if observed { RECENT_SETS } else { 0 } {
-					let held = peer.socket.buffer().await?;
+				if !matches!(query, InputQuery::Remote(_)) {
+					let mut before = None;
+					// A cold invocation has no observation, so it waits for none of the socket's buffers.
 					let store = self.store.clone();
-					let Some((used, inputs)) = self
-						.work(move || store.next_input_set(scope, invocation, before))
-						.await?
-					else {
-						break;
-					};
-					peer.send(Reply::InputSet(raw(inputs)?)).await?;
-					drop(held);
-					before = Some(used);
-					sent += 1;
+					let observed = self.work(move || store.observed(scope, invocation)).await?;
+					for _ in 0..if observed { RECENT_SETS } else { 0 } {
+						let held = peer.socket.buffer().await?;
+						let store = self.store.clone();
+						let Some((used, inputs)) = self
+							.work(move || store.next_input_set(scope, invocation, before))
+							.await?
+						else {
+							break;
+						};
+						peer.send(Reply::InputSet(raw(inputs)?)).await?;
+						drop(held);
+						before = Some(used);
+						sent += 1;
+					}
 				}
-				if !local_only
-					&& sent == 0 && let Some(link) = &self.link
-					&& matches!(link.gate(), Gate::Open)
-				{
-					match link.remote.get_input_sets(namespace, invocation).await {
-						Ok(sets) => {
-							for set in sets.into_iter().take(RECENT_SETS as usize) {
-								let set = RawValue::from_string(serde_json::to_string(&set)?)?;
-								peer.send(Reply::InputSet(set)).await?;
-							}
-						}
-						Err(fault) => link.note(&fault),
+				let Some(link) = self.link.as_ref().filter(|_| !local_only && sent < RECENT_SETS) else {
+					return peer.send(Reply::Ready).await;
+				};
+				let mut seen = match query {
+					InputQuery::Local => return peer.send(Reply::RemoteAvailable).await,
+					InputQuery::Automatic if sent != 0 => return peer.send(Reply::Ready).await,
+					InputQuery::Automatic => Vec::new(),
+					InputQuery::Remote(seen) => seen,
+				};
+				if seen.len() >= RECENT_SETS as usize || !matches!(link.gate(), Gate::Open) {
+					return peer.send(Reply::Ready).await;
+				}
+				let sets = match link.remote.get_input_sets(namespace, invocation).await {
+					Ok(sets) => sets,
+					Err(fault) => {
+						link.note(&fault);
+						return peer.send(Reply::Ready).await;
+					}
+				};
+				for set in sets.into_iter().take(RECENT_SETS as usize) {
+					let json = serde_json::to_string(&set)?;
+					let digest = blake3::hash(json.as_bytes());
+					if seen.contains(&digest) {
+						continue;
+					}
+					peer.send(Reply::InputSet(RawValue::from_string(json)?)).await?;
+					seen.push(digest);
+					if seen.len() == RECENT_SETS as usize {
+						break;
 					}
 				}
 				peer.send(Reply::Ready).await

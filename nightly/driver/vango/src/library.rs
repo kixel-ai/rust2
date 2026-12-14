@@ -13,11 +13,12 @@ use crate::{adt, expansion};
 
 /// What a `lib` compile writes beside its rlib for the overlay.
 #[derive(Serialize, Deserialize)]
-pub struct File {
+pub struct File<E = Vec<expansion::Item>> {
 	pub adts: Vec<adt::Adt>,
+	pub functions: Vec<crate::splice::Function>,
 	/// Library code's expanded items, when expansion ran a macro whose output could depend on
 	/// `cfg(test)` where the overlay's scan cannot see it.
-	pub expansion: Option<Vec<expansion::Item>>,
+	pub expansion: Option<E>,
 }
 
 impl File {
@@ -59,6 +60,7 @@ impl rustc_driver::Callbacks for Callbacks {
 		let path = tcx.output_filenames(()).with_extension("vango");
 		let file = File {
 			adts: adt::collect(tcx),
+			functions: crate::splice::collect(tcx),
 			expansion: self.expansion.take(),
 		};
 		let json = serde_json::to_string(&file).expect("serializable");

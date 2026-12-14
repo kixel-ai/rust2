@@ -1,7 +1,7 @@
 //! Each fixture under `fixtures/` is translated, compared with its `expected/` snapshot,
 //! type-checked with `tsc`, and, if it has a harness, run against its native build.
 //!
-//! Run through `just ts test` so the native modules are ready before nextest starts.
+//! Run through `just ts test` so the differential modules are ready before nextest starts.
 //! `UPDATE_EXPECT=1 just ts test --test fixtures` rewrites the snapshots.
 //!
 //! Each translation, native build, type check, and differential run is a [`Step`], replayed
@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use rust2_driver_launch::sysroot;
 use rust2_step as step;
 use step::{Step, Tests};
 
@@ -684,6 +685,9 @@ impl Build {
 				step::copy(&built.with_extension("wasm"), &wasm);
 			});
 		}
+		if self.names == ["bindgen"] {
+			prepare_bindgen();
+		}
 	}
 }
 
@@ -693,25 +697,35 @@ fn module(name: &str, feature: Option<&str>) -> PathBuf {
 
 /// Run by the test recipe with libtest before nextest starts any test's clock.
 #[test]
-#[ignore = "just ts test prepares the native modules before nextest"]
+#[ignore = "just ts test prepares the differential modules before nextest"]
 fn prebuild() {
 	let selected = std::env::var_os("RUST2_TS_PREBUILD");
-	for mut build in builds() {
+	let builds = builds().filter_map(|mut build| {
 		if let Some(name) = &selected {
-			let Some(fixture) = build.names.iter().find(|&&fixture| name == fixture) else {
-				continue;
-			};
+			let fixture = build.names.iter().find(|&&fixture| name == fixture)?;
 			build.names = std::slice::from_ref(fixture);
 		}
-		// With --run-ignored all, nextest also selects this test. Only check the handoff.
-		if std::env::var_os("NEXTEST_RUN_ID").is_some() {
+		Some(build)
+	});
+	// With --run-ignored all, nextest also selects this test. Only check the handoff.
+	if std::env::var_os("NEXTEST_RUN_ID").is_some() {
+		for build in builds {
 			for name in build.names {
 				native(name, build.feature);
 			}
-		} else {
+		}
+		return;
+	}
+	// The FFI facade has its own targets and needs none of the native modules.
+	// Keep builds sharing the native target serial, including each feature's copy.
+	std::thread::scope(|scope| {
+		for build in builds {
+			if build.names.contains(&"flate") && std::env::var_os("RUST2_TS_SKIP_FLATE").is_none() {
+				scope.spawn(prepare_flate);
+			}
 			build.prepare();
 		}
-	}
+	});
 }
 
 /// The recipe sets `RUST2_TS_PREBUILT` only after every stamp and its output have been checked. Recomputing
@@ -767,8 +781,8 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
 	// The glue's directory, whose other modules it imports.
 	reads.extend(glue.map(|glue| glue.parent().unwrap().to_path_buf()));
-	// One thread: the cases run one at a time, and V8's background compilers and
-	// collectors would spend more CPU than they save.
+	// Disable V8's background compilation and collection within each isolate.
+	// Independent scripts can still run in parallel on separate Node workers.
 	let mut cmd = Command::new("node");
 	cmd.arg("--single-threaded")
 		.arg(tests.join("differential.ts"))
@@ -1185,6 +1199,54 @@ export const run = (input: rs.ByteSlice) => script(rs.byteSliceView(input));
 	compare(wasm, out, "caller.ts", 800, None);
 }
 
+/// Check both dependency graphs with the same MIR profile and sysroot as the driver.
+/// With no translation configured the wrapper passes every crate to the compiler cache,
+/// so even a broken translation stays isolated to the bindgen test.
+fn prepare_bindgen() {
+	// The next schema: a copy of the fixture with its other lockfile, beside the shared
+	// `wasm.rs` its `lib.rs` reaches.
+	let next = scratch().join("bindgen").join("next");
+	let _ = std::fs::remove_dir_all(&next);
+	for file in [
+		"Cargo.toml",
+		"ts.toml",
+		"src/lib.rs",
+		"src/harness.rs",
+		"src/imports.rs",
+	] {
+		step::copy(&fixture("bindgen").join(file), &next.join(file));
+	}
+	step::copy(
+		&fixture("bindgen").join("wasm-bindgen-0.2.130.lock"),
+		&next.join("Cargo.lock"),
+	);
+	let wasm_rs = scratch().join("bindgen").join("wasm.rs");
+	step::copy(&manifest_dir().join("fixtures").join("wasm.rs"), &wasm_rs);
+
+	let sysroot = sysroot::resolve("rust2-ts", TARGET).unwrap();
+	for (dir, target) in [
+		(fixture("bindgen"), scratch().join("build/bindgen")),
+		(next, scratch().join("build/bindgen/next")),
+	] {
+		let mut cmd = cargo();
+		cmd.current_dir(dir)
+			.args(["check", "--locked", "--lib", "--target", TARGET, "--target-dir"])
+			.arg(target)
+			.args(sysroot::profile_args())
+			.env("RUSTFLAGS", remap())
+			.env("RUSTC_WRAPPER", TESTS.driver())
+			.env_remove("RUST2_TS_CONFIG")
+			.env(sysroot::VAR, &sysroot)
+			.env("CARGO_CACHE_RUSTC_INFO", "0")
+			.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
+			.env("CARGO_UNSTABLE_SEPARATE_NIGHTLIES", "true");
+		if let Some(cache) = std::env::var_os("RUSTC_WRAPPER") {
+			cmd.env("RUST2_DRIVER_CACHE", cache);
+		}
+		assert!(cmd.status().expect("running cargo").success(), "{cmd:?} failed");
+	}
+}
+
 /// js-sys's and web-sys's imports, and the fixture's own of each kind, as direct JS calls.
 /// The native side runs through wasm-bindgen's CLI, whose JS glue must match the
 /// fixture's locked wasm-bindgen exactly; the translated side, once per schema translation
@@ -1223,25 +1285,8 @@ fn bindgen() {
 	typecheck(&out);
 	compare(&glued, &out, "caller.ts", cases, Some(&js));
 
-	// The next schema: a copy of the fixture with its other lockfile, beside the shared
-	// `wasm.rs` its `lib.rs` reaches.
 	let next = scratch().join("bindgen").join("next");
-	let _ = std::fs::remove_dir_all(&next);
-	for file in [
-		"Cargo.toml",
-		"ts.toml",
-		"src/lib.rs",
-		"src/harness.rs",
-		"src/imports.rs",
-	] {
-		step::copy(&fixture("bindgen").join(file), &next.join(file));
-	}
-	step::copy(
-		&fixture("bindgen").join("wasm-bindgen-0.2.130.lock"),
-		&next.join("Cargo.lock"),
-	);
 	let wasm_rs = scratch().join("bindgen").join("wasm.rs");
-	step::copy(&manifest_dir().join("fixtures").join("wasm.rs"), &wasm_rs);
 	let out = scratch().join("bindgen").join("next-out");
 	// The copy, made of what the fixture's reads hold, and the sources its native build lists.
 	let inputs = [next.clone(), wasm_rs];
@@ -2060,12 +2105,17 @@ fn stable_default_toolchain() {
 /// and moq-net's per-frame framing, whose compressed bytes compare directly.
 #[test]
 fn flate() {
-	let module = flate_module();
 	let wasm = native("flate", None);
+	let module = scratch().join("flate/module");
+	assert!(
+		std::env::var_os("RUST2_TS_SKIP_FLATE").is_none() && module.join("rust2_ts_flate.wasm").is_file(),
+		"run just ts test to prepare {}",
+		module.display()
+	);
 	let out = out_of("flate");
 	let mut cmd = plain("flate", &generated(&out));
-	cmd.env("RUST2_TS_FLATE", module);
-	translate_for(&mut cmd, "flate", &out, &[module], "flate");
+	cmd.env("RUST2_TS_FLATE", &module);
+	translate_for(&mut cmd, "flate", &out, &[&module], "flate");
 	snapshot("flate", &generated(&out));
 	// A hand-written caller, which loads the module and names the inputs random ones rarely reach.
 	step::copy(&fixture("flate").join("caller.ts"), &out.join("caller.ts"));
@@ -2093,82 +2143,79 @@ fn flate_unset() {
 /// wasm32-wasip1, as `just ts flate` builds it, once a run: the directory
 /// `RUST2_TS_FLATE` names. Beside it, `@rust2/std`, which the binding imports, installed where
 /// the translation's output resolves it.
-fn flate_module() -> &'static Path {
-	static MODULE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-	TESTS.once(&MODULE, "flate-module", || {
-		static FFI: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-		let repo = manifest_dir().join("../..");
-		let ffi = TESTS.binary(&FFI, "rust2-ffi", &repo.join("ffi"));
-		let dir = scratch().join("flate");
-		let (export, module, std) = (dir.join("export"), dir.join("module"), dir.join("std"));
-		let facade = manifest_dir().join("flate");
-		let std_crate = repo.join("ffi").join("std");
-		let mut cmd = Command::new(ffi);
-		cmd.arg("--manifest-path")
-			.arg(facade.join("Cargo.toml"))
-			.args(["--target", "wasm32-wasip1", "--out"])
-			.arg(&export)
-			.env("RUST2_STD", &std_crate)
-			.env_remove("RUSTC_WORKSPACE_WRAPPER")
-			.env_remove("CARGO_BUILD_WARNINGS");
-		Step {
-			tests: &crate::TESTS,
-			stamp: &step::stamp(&export),
-			reads: &[
-				&facade.join("Cargo.toml"),
-				&facade.join("Cargo.lock"),
-				&facade.join("src"),
-				&std_crate,
-			],
-			writes: &[&export],
+fn prepare_flate() {
+	static FFI: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+	let repo = manifest_dir().join("../..");
+	let ffi = TESTS.binary(&FFI, "rust2-ffi", &repo.join("ffi"));
+	let dir = scratch().join("flate");
+	let (export, module, std) = (dir.join("export"), dir.join("module"), dir.join("std"));
+	let facade = manifest_dir().join("flate");
+	let std_crate = repo.join("ffi").join("std");
+	let mut cmd = Command::new(ffi);
+	cmd.arg("--manifest-path")
+		.arg(facade.join("Cargo.toml"))
+		.args(["--target", "wasm32-wasip1", "--out"])
+		.arg(&export)
+		.env("CARGO_TARGET_DIR", dir.join("facade"))
+		.env("RUST2_STD", &std_crate)
+		.env_remove("RUSTC_WORKSPACE_WRAPPER")
+		.env_remove("CARGO_BUILD_WARNINGS");
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&export),
+		reads: &[
+			&facade.join("Cargo.toml"),
+			&facade.join("Cargo.lock"),
+			&facade.join("src"),
+			&std_crate,
+		],
+		writes: &[&export],
+	}
+	.update(&mut cmd);
+	let mut build = cargo();
+	build
+		.args([
+			"build",
+			"--locked",
+			"--release",
+			"--features",
+			"web",
+			"--target",
+			"wasm32-wasip1",
+		])
+		.arg("--manifest-path")
+		.arg(export.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(dir.join("target"));
+	let built = step::output(&mut build);
+	step::check(&build, &built);
+	let _ = std::fs::remove_dir_all(&module);
+	std::fs::create_dir_all(&module).unwrap();
+	for entry in std::fs::read_dir(export.join("web")).unwrap() {
+		let path = entry.unwrap().path();
+		let name = path.file_name().unwrap().to_string_lossy().into_owned();
+		if name.ends_with(".ts") && !name.ends_with(".d.ts") {
+			step::copy(&path, &module.join(name));
 		}
-		.update(&mut cmd);
-		let mut build = cargo();
-		build
-			.args([
-				"build",
-				"--locked",
-				"--release",
-				"--features",
-				"web",
-				"--target",
-				"wasm32-wasip1",
-			])
-			.arg("--manifest-path")
-			.arg(export.join("Cargo.toml"))
-			.arg("--target-dir")
-			.arg(dir.join("target"));
-		let built = step::output(&mut build);
-		step::check(&build, &built);
-		let _ = std::fs::remove_dir_all(&module);
-		std::fs::create_dir_all(&module).unwrap();
-		for entry in std::fs::read_dir(export.join("web")).unwrap() {
-			let path = entry.unwrap().path();
-			let name = path.file_name().unwrap().to_string_lossy().into_owned();
-			if name.ends_with(".ts") && !name.ends_with(".d.ts") {
-				step::copy(&path, &module.join(name));
-			}
-		}
-		step::copy(
-			&dir.join("target/wasm32-wasip1/release/rust2_ts_flate.wasm"),
-			&module.join("rust2_ts_flate.wasm"),
-		);
-		let mut std_cmd = Command::new(ffi);
-		std_cmd.arg("--std").arg(&std);
-		let made = step::output(&mut std_cmd);
-		step::check(&std_cmd, &made);
-		let scoped = dir.join("node_modules").join("@rust2");
-		std::fs::create_dir_all(&scoped).unwrap();
-		let link = scoped.join("std");
-		// An earlier run's link: Windows removes a directory's by `remove_dir` alone.
-		if link.symlink_metadata().is_ok() {
-			std::fs::remove_file(&link)
-				.or_else(|_| std::fs::remove_dir(&link))
-				.unwrap();
-		}
-		symlink(&std.join("web"), &link);
-		module
-	})
+	}
+	step::copy(
+		&dir.join("target/wasm32-wasip1/release/rust2_ts_flate.wasm"),
+		&module.join("rust2_ts_flate.wasm"),
+	);
+	let mut std_cmd = Command::new(ffi);
+	std_cmd.arg("--std").arg(&std);
+	let made = step::output(&mut std_cmd);
+	step::check(&std_cmd, &made);
+	let scoped = dir.join("node_modules").join("@rust2");
+	std::fs::create_dir_all(&scoped).unwrap();
+	let link = scoped.join("std");
+	// An earlier run's link: Windows removes a directory's by `remove_dir` alone.
+	if link.symlink_metadata().is_ok() {
+		std::fs::remove_file(&link)
+			.or_else(|_| std::fs::remove_dir(&link))
+			.unwrap();
+	}
+	symlink(&std.join("web"), &link);
 }
 
 /// A translation over earlier output retires its stale modules and their maps, and leaves

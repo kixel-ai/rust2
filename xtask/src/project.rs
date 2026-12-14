@@ -6,7 +6,7 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::toolchain::{Repo, Toolchain};
+use crate::toolchain::{Repo, Toolchain, find};
 use crate::{Error, Result, run};
 
 #[cfg(test)]
@@ -81,7 +81,8 @@ impl Project {
 		self.fixtures(repo, false)
 	}
 
-	/// Run the tests, enforcing clippy from the same compile.
+	/// Run the tests, enforcing clippy from the same compile. A test this host can't run, as
+	/// sh/dispatch.sh's `needs` declares, is left out and named last, as `just ci` refuses it.
 	pub fn test(&self, repo: &Repo, args: &[OsString]) -> Result<()> {
 		let packages = self.packages(repo)?;
 		let mut command = repo.cargo(self.toolchain)?;
@@ -91,11 +92,34 @@ impl Project {
 			.args(&packages)
 			.args(self.test_args);
 		match self.name {
-			"ffi" => return crate::ffi::test(repo, command, args),
+			"ffi" => {
+				command.current_dir(repo.root().join("ffi"));
+			}
 			"ts" => crate::ts::prepare(repo, &packages, &mut command, args)?,
 			_ => {}
 		}
-		run(command.args(args))
+		// Honor the caller's Git Bash before Windows searches System32 for WSL's bash.
+		let bash = find("bash", std::env::var_os("PATH").as_deref())?;
+		let mut dispatch = repo.command(self.toolchain, bash)?;
+		dispatch.current_dir(repo.root());
+		let bytes = output(
+			dispatch
+				.args(["sh/dispatch.sh", "refused"])
+				.arg(format!("test_{}", self.name)),
+		)?;
+		let text = String::from_utf8(bytes).map_err(|err| Error::msg(format!("dispatch refusals: {err}")))?;
+		let refused = text
+			.lines()
+			.map(|line| {
+				line.split_once('\t')
+					.ok_or_else(|| Error::msg(format!("invalid refusal {line:?}")))
+			})
+			.collect::<Result<Vec<_>>>()?;
+		let result = run(command.args(filters(args, &refused)?));
+		for (name, reason) in refused {
+			eprintln!("left out {name}: {reason}");
+		}
+		result
 	}
 
 	/// Apply clippy's and rustfmt's fixes, which change no program behavior.
@@ -206,6 +230,51 @@ impl Project {
 			.flat_map(|name| [OsString::from("-p"), OsString::from(name)])
 			.collect())
 	}
+}
+
+/// Nextest unions filtersets. Intersect that union with the host exclusions.
+fn filters(args: &[OsString], refused: &[(&str, &str)]) -> Result<Vec<OsString>> {
+	if refused.is_empty() {
+		return Ok(args.to_vec());
+	}
+	let mut rest = Vec::new();
+	let mut filters = Vec::new();
+	let mut words = args.iter();
+	while let Some(word) = words.next() {
+		if word == "--" {
+			rest.push(word.clone());
+			rest.extend(words.cloned());
+			break;
+		}
+		let value = match word.to_str() {
+			Some("-E" | "--filterset" | "--filter-expr") => Some(
+				words
+					.next()
+					.and_then(|arg| arg.to_str())
+					.ok_or_else(|| Error::msg(format!("{word:?} needs a filterset")))?,
+			),
+			Some(arg) => arg
+				.strip_prefix("--filterset=")
+				.or_else(|| arg.strip_prefix("--filter-expr="))
+				.or_else(|| arg.strip_prefix("-E=").or_else(|| arg.strip_prefix("-E"))),
+			None => None,
+		};
+		if let Some(value) = value {
+			filters.push(format!("({value})"));
+		} else {
+			rest.push(word.clone());
+		}
+	}
+	let tests = refused
+		.iter()
+		.map(|(name, _)| format!("test(={name})"))
+		.collect::<Vec<_>>()
+		.join(" | ");
+	let mut expr = format!("not ({tests})");
+	if !filters.is_empty() {
+		expr = format!("({}) and {expr}", filters.join(" or "));
+	}
+	Ok([OsString::from("-E"), expr.into()].into_iter().chain(rest).collect())
 }
 
 /// What `cargo metadata` says of a workspace.

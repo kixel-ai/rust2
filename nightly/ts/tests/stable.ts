@@ -6,7 +6,7 @@
 
 import { strict as assert } from "node:assert";
 
-import { byCase } from "./inputs.ts";
+import { byCase, inputs } from "./inputs.ts";
 import * as task from "./task.ts";
 
 const COUNT = 50;
@@ -45,6 +45,20 @@ for (const name of names) {
 	assert.deepEqual(hex(salted.get(name)!.slice(0, -COUNT)), hex(base.get(name)!.slice(0, -COUNT)), `a salt changed ${name}'s fixed inputs`);
 	assert.notDeepEqual(hex(salted.get(name)!.slice(-COUNT)), hex(base.get(name)!.slice(-COUNT)), `a salt left ${name}'s random inputs alone`);
 }
+
+// Named inputs follow the generated ones, one at a time even for a large sweep like ends.
+let produced = 0;
+function* sweep() {
+	yield Uint8Array.of(++produced);
+	yield Uint8Array.of(++produced);
+}
+const stream = inputs({ ops: new Map(), cases: sweep() }, 0);
+assert.deepEqual(stream.next().value, new Uint8Array(0));
+assert.equal(produced, 0);
+assert.deepEqual(stream.next().value, Uint8Array.of(1));
+assert.equal(produced, 1);
+assert.deepEqual(stream.next().value, Uint8Array.of(2));
+assert(stream.next().done);
 
 // A step's scripts run only it and the drivers, so no other step's existence or place reaches them.
 const drivers = task.drivers.map((name) => task.ops.get(name)![0]);

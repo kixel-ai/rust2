@@ -28,6 +28,9 @@ struct Fixture {
 	origin: PathBuf,
 	/// Whether `rust2-release` runs its real API checks or the `test-stub` build's stand-in.
 	api: Cell<Api>,
+	/// The directory of the workspace `rust2-release` and `publish_by_hand` act on, relative to
+	/// the repository's root: empty for the root's.
+	workspace: std::cell::RefCell<String>,
 }
 
 /// How `rust2-release` checks each changed library's API in a test.
@@ -77,6 +80,7 @@ impl Fixture {
 			reject: base.join("reject"),
 			origin: base.join("origin.git"),
 			api: Cell::new(Api::Stub),
+			workspace: Default::default(),
 			_dir: dir,
 		};
 		write(
@@ -224,6 +228,11 @@ done
 		git_in(&self.root, args)
 	}
 
+	/// The workspace's directory that `rust2-release` acts on.
+	fn workspace_dir(&self) -> PathBuf {
+		self.root.join(&*self.workspace.borrow())
+	}
+
 	fn edit(&self, path: &str, text: &str) {
 		write(&self.root.join(path), text);
 	}
@@ -241,7 +250,8 @@ done
 
 	/// Publish each publishable crate not yet in the index by hand, as crates.io would, and tag it.
 	fn publish_by_hand(&self) {
-		let pending: Vec<(String, String)> = members(&self.root)
+		let workspace = self.workspace_dir();
+		let pending: Vec<(String, String)> = members(&workspace)
 			.into_iter()
 			.filter(|(name, version, publish)| *publish && !self.listed(name).contains(version))
 			.map(|(name, version, _)| (name, version))
@@ -250,11 +260,11 @@ done
 			let packed = self.root.parent().unwrap().join("packed");
 			let mut cargo = self.cargo();
 			cargo
-				.current_dir(&self.root)
+				.current_dir(&workspace)
 				.args(["package", "--no-verify", "--offline", "--quiet", "--target-dir"])
 				.arg(&packed)
 				.arg("--manifest-path")
-				.arg(self.root.join("Cargo.toml"));
+				.arg(workspace.join("Cargo.toml"));
 			for (name, _) in &pending {
 				cargo.args(["-p", name]);
 			}
@@ -276,7 +286,10 @@ done
 
 	/// The `[features]` table of `name`'s manifest, as the index records it.
 	fn features(&self, name: &str) -> Value {
-		let manifest: toml::Table = self.read(&format!("{name}/Cargo.toml")).parse().unwrap();
+		let manifest: toml::Table = std::fs::read_to_string(self.workspace_dir().join(name).join("Cargo.toml"))
+			.unwrap()
+			.parse()
+			.unwrap();
 		manifest
 			.get("features")
 			.map_or_else(|| json!({}), |features| serde_json::to_value(features).unwrap())
@@ -310,7 +323,7 @@ done
 		let output = command
 			.args(args)
 			.args(["--index", index, "--manifest-path"])
-			.arg(self.root.join("Cargo.toml"))
+			.arg(self.workspace_dir().join("Cargo.toml"))
 			.envs(env.iter().copied())
 			.output()
 			.unwrap();
@@ -2721,4 +2734,123 @@ fn a_failing_unit_stops_no_other_and_a_stale_checkout_reconciles_nothing() {
 	mock.run(&fixture, &[]).unwrap();
 	assert_eq!(fixture.events(), Vec::<String>::new());
 	assert_eq!(mock.pulls().len(), 1);
+}
+
+#[test]
+fn two_workspaces_in_one_repository_release_apart() {
+	// The root workspace holds `alpha`; `inner/`, a workspace of its own as a nightly one is,
+	// holds a shared-minor group of the library `driver` and the artifact `tooling` built on it.
+	let fixture = Fixture::new("", &[("alpha", "version = \"0.1.0\"", "")]);
+	fixture.edit(
+		"inner/Cargo.toml",
+		"[workspace]\nmembers = [\"driver\", \"tooling\"]\nresolver = \"3\"\n\n[workspace.metadata.release]\ngroups = { drivers = [\"driver\", \"tooling\"] }\n",
+	);
+	let package = |name: &str, tail: &str| {
+		format!(
+			"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"fixture\"\n{tail}"
+		)
+	};
+	fixture.edit("inner/driver/Cargo.toml", &package("driver", ""));
+	fixture.edit("inner/driver/src/lib.rs", "pub fn f() {}\n");
+	fixture.edit(
+		"inner/tooling/Cargo.toml",
+		&package(
+			"tooling",
+			"\n[dependencies]\ndriver = { path = \"../driver\", version = \"0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n",
+		),
+	);
+	fixture.edit("inner/tooling/src/lib.rs", "pub fn f() {}\n");
+	let status = fixture
+		.cargo()
+		.args(["generate-lockfile", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("inner/Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+	fixture.commit("chore: add the inner workspace");
+	let mock = Mock::start(&fixture);
+	let inner = |on: bool| *fixture.workspace.borrow_mut() = if on { "inner".into() } else { String::new() };
+	fixture.publish_by_hand();
+	inner(true);
+	fixture.publish_by_hand();
+	inner(false);
+
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge (#12)");
+	fixture.edit("inner/driver/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(driver)!: rename (#13)");
+
+	// Each workspace plans its own crates alone.
+	let names = |plan: &Value| -> Vec<(String, String)> {
+		plan["crates"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|c| (c["name"].as_str().unwrap().into(), c["next"].as_str().unwrap().into()))
+			.collect()
+	};
+	assert_eq!(names(&fixture.plan()), [("alpha".into(), "0.1.1".into())]);
+	inner(true);
+	assert_eq!(
+		names(&fixture.plan()),
+		[("driver".into(), "0.2.0".into()), ("tooling".into(), "0.2.0".into())]
+	);
+
+	// A dry run of either changes nothing.
+	let env = mock.env();
+	let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+	for on in [false, true] {
+		inner(on);
+		fixture
+			.run(
+				&["run", "--bot", "release[bot]", "--dry-run"],
+				&format!("{}/index/", mock.url),
+				&env,
+			)
+			.unwrap();
+	}
+	assert_eq!(fixture.events(), Vec::<String>::new());
+	assert!(mock.pulls().is_empty());
+
+	// Each opens its release pull request on its own branch, and closes none of the other's.
+	inner(false);
+	mock.run(&fixture, &[]).unwrap();
+	inner(true);
+	mock.run(&fixture, &[]).unwrap();
+	assert_eq!(
+		fixture.events(),
+		[
+			"open #1 release-pr/main/fix",
+			"auto-merge #1 MERGE",
+			"open #2 release-pr/main/inner/breaking-drivers",
+		]
+	);
+	let drivers = branch_sha(&fixture.origin, "release-pr/main/inner/breaking-drivers");
+	let record: Value =
+		serde_json::from_str(&fixture.git(&["show", &format!("{drivers}:inner/.rust2-release/breaking-drivers.json")]))
+			.unwrap();
+	assert_eq!(record["crates"][0]["name"], "driver");
+	assert_eq!(record["crates"][1]["version"], "0.2.0");
+
+	// The inner release verifies against its own workspace, and releases nothing in the root's.
+	let main = branch_sha(&fixture.origin, "main");
+	fixture.git(&["checkout", "-q", "--detach", &main]);
+	fixture.git(&["merge", "-q", "--no-ff", "-m", "queue", &drivers]);
+	mock.verify(&fixture).unwrap();
+	inner(false);
+	mock.verify(&fixture).unwrap();
+	fixture.git(&["checkout", "-q", "main"]);
+
+	// Landing each publishes it, tagged under one namespace.
+	write(&fixture.log, "");
+	mock.land(&fixture, 1, Landing::Squash);
+	mock.land(&fixture, 2, Landing::Squash);
+	mock.run(&fixture, &[]).unwrap();
+	inner(true);
+	mock.run(&fixture, &[]).unwrap();
+	let tags = fixture.remote_tags();
+	for tag in ["alpha-v0.1.1", "driver-v0.2.0", "tooling-v0.2.0"] {
+		assert!(tags.contains_key(tag), "{tag}: {tags:?}");
+	}
+	assert_eq!(mock.uploads(), 3);
 }

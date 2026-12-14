@@ -290,8 +290,24 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 		}
 	}
 
+	// A crate on a nightly other than its release's, as a `rustc_private` crate after a nightly
+	// bump, may have a baseline that no longer builds.
+	let nightly = repo.nightly()?;
+	let nightly_moved: Vec<bool> = crates
+		.iter()
+		.zip(&inputs)
+		.map(|(krate, input)| match (&nightly, &input.published) {
+			(Some(nightly), Some(published)) if baselines.crates.contains_key(&krate.name) => {
+				repo.nightly_moved(nightly, &history, &krate.name, published)
+			}
+			_ => Ok(false),
+		})
+		.collect::<Result<_>>()?;
+
 	// Check each changed library's API, then each library depending on one that breaks, until
-	// no break reaches a crate not yet checked.
+	// no break reaches a crate not yet checked. A crate already releasing as `breaking` on a
+	// nightly other than its release's skips them: they cannot raise its level, and its
+	// published archive may not build on the new toolchain.
 	let deps = solve::closure(&inputs);
 	let mut checked = vec![false; inputs.len()];
 	let has_api = |krate: &crate::workspace::Crate| krate.targets.iter().any(|t| api::has_api(&t.kind));
@@ -332,7 +348,7 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 			items: Vec::new(),
 		});
 	}
-	let outputs = loop {
+	let mut outputs = loop {
 		let outputs = solve::solve(&inputs);
 		let breaking: Vec<bool> = inputs
 			.iter()
@@ -347,6 +363,7 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 		let todo: Vec<usize> = (0..inputs.len())
 			.filter(|&i| {
 				!checked[i]
+					&& !(nightly_moved[i] && outputs[i].level == Level::Breaking)
 					&& baselines.crates.get(&crates[i].name).is_some_and(|b| has_api(&b.krate))
 					&& has_api(crates[i])
 					&& (details[i].1.changed() || outputs[i].recheck || deps[i].iter().any(|&j| breaking[j]))
@@ -387,6 +404,13 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 			inputs[i].exposes = report.exposes;
 		}
 	};
+	for (i, output) in outputs.iter_mut().enumerate() {
+		if nightly_moved[i] && !checked[i] && output.level == Level::Breaking && has_api(crates[i]) {
+			output
+				.reasons
+				.push("API checks skipped: nightly changed since release".into());
+		}
+	}
 	for (input, crate_breaks) in inputs.iter().zip(&mut breaks) {
 		for (dep, req) in &input.exposes {
 			let next = &outputs[inputs.iter().position(|i| &i.name == dep).expect("a workspace crate")].next;

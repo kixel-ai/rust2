@@ -74,10 +74,11 @@ fn gate_and_benchmark_commands_keep_their_arguments() {
 	);
 	assert_eq!(
 		parse(args(&["ts", "bench", "--route", "one=a b", "my checkout"])).unwrap(),
-		Task::Ts(ts::Task::Bench {
+		Task::Ts(ts::Task::Bench(bench::ts::Options {
 			checkout: Some("my checkout".into()),
-			route: Some("one=a b".into())
-		})
+			route: Some("one=a b".into()),
+			..Default::default()
+		}))
 	);
 	assert_eq!(parse(args(&["ts", "flate"])).unwrap(), Task::Ts(ts::Task::Flate));
 	for invalid in [

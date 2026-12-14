@@ -16,6 +16,9 @@ use crate::ir::{
 };
 use rust2_ir::{Cargo, Package};
 
+#[cfg(test)]
+mod test;
+
 /// The manifest of `rust2-std`, the runtime the glue depends on, published to crates.io.
 const RUNTIME: &str = include_str!("../../std/Cargo.toml");
 
@@ -253,15 +256,15 @@ fn dependency(krate: &str) -> String {
 	format!("{krate}_export")
 }
 
-/// The crate the glue names kio by where the API serves `web`, the web module's target, and
-/// the facade builds with kio: the module runs no Tokio reactor for its host timers, so its
-/// ambient timers arm on the module's own clock, which kio has from 0.7.
-pub fn kio(abi: &Abi<'_>, cargo: &Cargo, web: &str) -> Option<String> {
-	abi.api.targets.iter().find(|t| *t == web)?;
-	match cargo.facade.lib == "kio" {
-		true => Some(dependency("kio")),
-		false => cargo.crates.contains_key("kio").then(|| reached("kio")),
-	}
+/// The inline dependency keys recorded from Cargo's resolved package.
+fn dependency_keys(keys: &str) -> Result<toml::Table, String> {
+	let value = format!("{{ {keys} }}")
+		.parse::<toml::Value>()
+		.map_err(|err| format!("reading the dependency `{keys}`: {err}"))?;
+	let toml::Value::Table(table) = value else {
+		unreachable!("the inline table written above")
+	};
+	Ok(table)
 }
 
 /// The name the crate depends on a crate the facade does not re-export by, apart from the
@@ -525,8 +528,24 @@ pub fn rs(ty: &Ty) -> String {
 	}
 }
 
+/// The Rust spelling of a C type in a binding's trampoline, outside the glue crate's root.
+pub fn rust_c(ty: &Ty) -> String {
+	match ty {
+		Ty::Void | Ty::Bool | Ty::Int(_) | Ty::F32 | Ty::F64 | Ty::Char | Ty::Enum(_) => rs(ty),
+		Ty::Buf | Ty::U128 | Ty::Duration | Ty::SocketAddr(_) | Ty::IpAddr(_) | Ty::Struct(_) => {
+			format!("crate::{}", rs(ty))
+		}
+		Ty::Handle { .. } => "*const std::ffi::c_void".to_string(),
+		Ty::Slot(slot) => format!("*mut crate::{slot}"),
+		Ty::Out(inner) => format!("*mut {}", rust_c(inner)),
+		other => unreachable!("{other:?} is never lent to a trampoline"),
+	}
+}
+
 /// The crate's `Cargo.toml`, but for its version, which hashes what the export writes.
 pub struct Manifest {
+	/// The alias the web clock imports, when the export uses kio.
+	pub kio: Option<String>,
 	head: String,
 	tail: String,
 }
@@ -595,12 +614,25 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 			.map(|(_, t)| t.clone())
 			.collect(),
 	});
-	// kio, on the web, where the facade builds with it, whose timers the module's own
-	// clock serves, unless the API names it there already.
-	let clock = kio(abi, cargo, web)
-		.filter(|kio| *kio == reached("kio"))
-		.filter(|_| !(api.reached.iter()).any(|r| r.krate == "kio" && r.targets.iter().any(|t| t == web)));
-	let clock = clock.map(|_| crate::ir::Reached {
+	// A library named kio can be a stand-in. Only the kio package supplies the
+	// web clock, imported by the same alias the manifest gives it.
+	let kio = if !api.targets.iter().any(|t| t == web) {
+		None
+	} else if facade.name == "kio" {
+		Some(dependency(&facade.lib))
+	} else if let Some(keys) = cargo.crates.get("kio")
+		&& dependency_keys(keys)?.get("package").and_then(|p| p.as_str()) == Some("kio")
+	{
+		Some(reached("kio"))
+	} else {
+		None
+	};
+	let clock = (kio == Some(reached("kio"))
+		&& !api
+			.reached
+			.iter()
+			.any(|r| r.krate == "kio" && r.targets.iter().any(|t| t == web)))
+	.then(|| crate::ir::Reached {
 		krate: "kio".to_string(),
 		targets: vec![web.to_string()],
 	});
@@ -706,7 +738,7 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 		lib = abi.prefix,
 		runtime = requirement,
 	);
-	Ok(Manifest { head, tail })
+	Ok(Manifest { head, tail, kio })
 }
 
 /// How the generated crate's manifest names the directories it depends on: relative to the
@@ -743,15 +775,12 @@ impl Paths {
 	/// The inline table of the dependency whose keys are `keys`, without default features
 	/// when `bare`.
 	fn dependency(&self, keys: &str, bare: bool) -> Result<String, String> {
-		let mut table: toml::Table = toml::from_str(&format!("dependency = {{ {keys} }}"))
-			.map_err(|err| format!("reading the dependency `{keys}`: {err}"))?;
-		self.relocate(&mut table)?;
-		let dependency = table.get_mut("dependency").and_then(|d| d.as_table_mut());
-		let dependency = dependency.expect("the table written above");
+		let mut dependency = dependency_keys(keys)?;
+		self.relocate(&mut dependency)?;
 		if bare {
 			dependency.insert("default-features".to_string(), false.into());
 		}
-		Ok(toml::Value::Table(dependency.clone()).to_string())
+		Ok(toml::Value::Table(dependency).to_string())
 	}
 
 	/// The `[patch]` and `[profile]` tables `patch`, with each path relative, and whether
@@ -760,10 +789,7 @@ impl Paths {
 		let mut table: toml::Table = patch.parse().map_err(|err| format!("reading the patches: {err}"))?;
 		let checkout = table.remove("checkout-runtime").is_some();
 		if let Some(keys) = bytes {
-			let mut dependency: toml::Table = toml::from_str(&format!("dependency = {{ {keys} }}"))
-				.map_err(|err| format!("reading the dependency `{keys}`: {err}"))?;
-			let dependency = dependency.get_mut("dependency").and_then(|d| d.as_table_mut());
-			let mut dependency = dependency.expect("the table written above").clone();
+			let mut dependency = dependency_keys(keys)?;
 			dependency.remove("package");
 			if dependency.contains_key("path") || dependency.contains_key("git") {
 				let patch = table.entry("patch").or_insert_with(|| toml::Table::new().into());

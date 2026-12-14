@@ -2,7 +2,7 @@ use super::compare;
 
 /// The edit `after` makes to `before`, as the classifier judges it.
 fn judge(before: &str, after: &str) -> Result<(), String> {
-	compare(before, after)
+	compare(before, after).map(|_| ())
 }
 
 fn refused(before: &str, after: &str, because: &str) {
@@ -337,4 +337,58 @@ fn a_module_that_does_not_lex_refuses() {
 	]);
 	let error = super::module(&dir.path().join("lib.rs"), &dir.path().join("c.rs"), &[]).expect_err("refused");
 	assert!(error.contains("does not lex"), "{error}");
+}
+
+#[test]
+fn only_one_body_with_all_other_locations_preserved_can_be_cut() {
+	let old = "fn a() { 1; } fn b() { panic!() }";
+	let target = compare(old, &old.replace("1;", "2;")).unwrap().unwrap();
+	assert_eq!((target.name.as_str(), target.line, target.column), ("a", 1, 3));
+	assert!(target.shared);
+	for edit in ["10;", "1;\n", "2;\n", "2; "] {
+		assert!(compare(old, &old.replace("1;", edit)).unwrap().is_none());
+	}
+	let old = "impl T for S { fn f(&self) { 1; } }";
+	assert!(compare(old, &old.replace("1;", "2;")).unwrap().is_none());
+	let old = "mod inner { impl S { fn f(&self) { 1; } } }";
+	assert_eq!(compare(old, &old.replace("1;", "2;")).unwrap().unwrap().name, "f");
+}
+
+#[test]
+fn a_changed_body_may_change_the_test_build() {
+	for body in [
+		"cfg!(test);",
+		"#[cfg(test)] return;",
+		"#[cfg_attr(test, allow(unused))] let x = 1;",
+		"#[test] fn added() {}",
+	] {
+		let target = compare("fn f() {}", &format!("fn f() {{ {body} }}")).unwrap();
+		assert!(target.is_none_or(|target| !target.shared), "{body}");
+	}
+}
+
+#[test]
+fn changing_uses_needs_whole_crate_lints() {
+	for body in ["max(helper(), 1)", "other()", "obj.0", r#"format!("{helper}")"#] {
+		let old = format!("fn f() {{ {body}; }}");
+		assert!(compare(&old, "fn f() { 1; }").unwrap().is_none());
+		assert!(compare("fn f() { 1; }", &old).unwrap().is_none());
+	}
+}
+
+#[test]
+fn call_resolution_needs_whole_crate_lints() {
+	for (before, after) in [
+		("max(helper(), 3)", "10u32.max(helper())"),
+		("1u32.is_positive()", "1i32.is_positive()"),
+		("Item::<1>.code()", "Item::<2>.code()"),
+		("Item::<{1 + 1}>.code()", "Item::<{2 + 1}>.code()"),
+		("[0; 1].code()", "[0; 2].code()"),
+		("b\"a\".code()", "b\"ab\".code()"),
+		("x.0", "x.1"),
+		(r#"println!("plain")"#, r#"println!("{helper}")"#),
+	] {
+		let wrap = |body| format!("fn f() {{ {body}; }}");
+		assert!(compare(&wrap(before), &wrap(after)).unwrap().is_none(), "{after}");
+	}
 }

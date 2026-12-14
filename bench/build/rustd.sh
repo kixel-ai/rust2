@@ -51,7 +51,7 @@ setup() {
       in pkgs.rust-bin.stable.\"1.99.0\".default.override { extensions = [ \"rust-src\" ]; }"
     # Each corpus is a repository of its own, so rustd keys its database by it alone.
     local rev
-    rev=$(awk -F'"' '/^rev = / { print $2; exit }' "$bench/corpus.toml")
+    rev=$(awk -F'"' '/^build_rev = / { print $2; exit }' "$root/moq.toml")
     [[ -d moq ]] || git clone -q https://github.com/moq-dev/moq moq
     git -C moq checkout -q "$rev"
     local kla_rev=ef5c656fd5d981383dae04b554099c0f3459c422
@@ -158,8 +158,8 @@ edits() {
     git checkout -q -- .
 }
 
-# moq's body edits from corpus.toml, through run.sh's marker that prints.
-moq_edit() { RUST2_BENCH_NIGHTLY=unused "$bench/run.sh" edit "$@"; }
+# moq's body edits from corpus.toml, through edit.sh's marker that prints.
+moq_edit() { "$bench/edit.sh" "$@"; }
 
 [[ ${1:-} == setup ]] && {
     setup

@@ -751,9 +751,9 @@ crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it
 push to `release`, so `main` gathers changes, a new ABI's among them, under a version
 crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
 and a new one whose ABI number crates.io holds with another [`abi.txt`](std/abi.txt).
-`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
-packages under the version the `release` branch holds, or a version older than it, and
-`rust2-pack-std crate` ([`pack/`](pack/src/freeze.rs)) a changed `abi.txt` within that version's ABI number, and a newer patch on
+In `just ci`, [`rust2-pack-std crate`](pack/src/freeze.rs) checks against git alone. It refuses
+a version older than the one `release` holds, a change to what Cargo packages under that
+version, a changed `abi.txt` within that version's ABI number, and a newer patch on
 that line whose Rust API breaks the crate `release` holds, as `cargo-semver-checks` finds on a
 Unix, a WASI, and a Windows target with each feature set an export's glue may enable there.
 `abi.txt` holds the crate's `#[repr(C)]` and `#[repr(<integer>)]` items, private fields
@@ -1480,9 +1480,9 @@ the header as the clang module `<Prefix>FFI`, which `swift/module.modulemap` dec
 beside `swift/<prefix>_atomics.h`, the atomics its runtime needs that Swift's standard
 library has only from macOS 15: a build puts `swift/` on its import path and links the
 static library. It imports swift-collections' `BasicContainers` for `UniqueArray`, which
-`just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
+`rust2-step` builds at the version the tests pin, 1.7.5, and imports and
 re-exports rust2-std's Swift, the module `Rust2Std` of [`swift/runtime/std.swift`](swift/runtime/std.swift),
-which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
+which `rust2-step` also builds. It provides the types every export shares, `Bytes`, `RustDuration`,
 `PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
 `UnitError`, and `SeekableReader`, so two exports'
 modules in one app agree on them, and a `Bytes` one returns passes to the other as is. It
@@ -1952,20 +1952,24 @@ its host lacks. A type is in the exact form Rust takes or returns it
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
-the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs), and
-[`rust2-go`](go/src/lib.rs), and [`src/kotlin.rs`](src/kotlin.rs) and [`src/python.rs`](src/python.rs) agree, and
-[`src/glue.rs`](src/glue.rs) writes them all into the export; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
-and C++ headers include [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp), the ones Kotlin and its JNI glue
-include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
-Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
-[`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
-Python and its extension include [`runtime/rt.py`](runtime/rt.py),
-[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
-Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
-the one the Swift includes [`swift/runtime/rt.swift`](swift/runtime/rt.swift), the Swift importing what every
-export shares from `Rust2Std`, [`swift/runtime/std.swift`](swift/runtime/std.swift), over the clang module
-[`swift/runtime/module.modulemap`](swift/runtime/module.modulemap) declares, the ones the Go's
-runtime package and each crate's include [`go/runtime/rt.go`](go/runtime/rt.go) and
+the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs),
+[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), and [`rust2-py`](py/src/lib.rs) agree.
+[`src/glue.rs`](src/glue.rs) writes them all into the export.
+
+The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
+[`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp).
+Kotlin and its JNI glue include [`kt/runtime/rt.kt`](kt/runtime/rt.kt) and
+[`kt/runtime/jni.rs`](kt/runtime/jni.rs). The shared `rust2.std` package lives in
+[`std.kt`](kt/runtime/std.kt) and [`types.kt`](kt/runtime/types.kt), with
+[`FastNative.kt`](kt/runtime/FastNative.kt) for builds without Android's annotation.
+Python and its extension include [`py/runtime/rt.py`](py/runtime/rt.py),
+[`py/runtime/native.py`](py/runtime/native.py), and [`py/runtime/python.rs`](py/runtime/python.rs).
+The module imports the shared `rust2_std` package from [`std.py`](py/runtime/std.py).
+
+Swift includes [`swift/runtime/rt.swift`](swift/runtime/rt.swift) and imports `Rust2Std` from
+[`swift/runtime/std.swift`](swift/runtime/std.swift) over the Clang module declared in
+[`swift/runtime/module.modulemap`](swift/runtime/module.modulemap).
+Go's runtime and each crate's package include [`go/runtime/rt.go`](go/runtime/rt.go) and
 [`go/runtime/ffi_cgo.go`](go/runtime/ffi_cgo.go).
 
 ## Census
@@ -2383,8 +2387,8 @@ its extension suffixes, and accepts a GIL build's.
 `just ffi moq` checks moq's.
 `tests/api.swift` runs the script through the Swift, built as a module in Swift 6's
 language mode and type-checked in Swift 5's, checks its futures the same way and that
-releasing frees, and breaks each runtime check, which must trap or abort with its message,
-and each move or borrow the compiler checks, which must fail to compile.
+releasing frees, and breaks each runtime check, which must trap or abort with its message.
+Each invalid move or borrow in `tests/api_strict.swift` must fail to compile on its own.
 It runs with nixpkgs' Swift on Linux, and nightly with Apple's on macOS.
 `tests/api.go` runs the script through the Go after `go vet`, failing any run that leaves a
 goroutine Go's `goroutineleak` profile finds, checks its futures the same

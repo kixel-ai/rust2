@@ -3,3 +3,6 @@ moq_rev = "ad55afde10fea23363751fe1b1426b4db38b6864"
 
 # swift-collections 1.7.5, whose UniqueArray the generated Swift imports.
 swift_collections_rev = "f96b909e1a9e469620bc5037c1e24e00153f376f"
+
+# Build-speed history compares only identical corpora. Independent of the exporter.
+build_rev = "142b03bd5c8360444750872223b03db04b106978"
