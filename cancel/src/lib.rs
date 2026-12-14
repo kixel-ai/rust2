@@ -165,18 +165,20 @@ pub struct CancelGuard<F: Future> {
 	mode: Mode,
 }
 
-fn guard<F: IntoFuture>(future: F, cancel: fn() -> F::Output) -> CancelGuard<F::IntoFuture> {
+fn guard<F: IntoFuture>(future: F, name: &str, cancel: fn() -> F::Output) -> CancelGuard<F::IntoFuture> {
 	CancelGuard {
 		inner: Some(Box::pin(future.into_future())),
 		cancel,
 		index: 0,
 		// A test can exhaust its file descriptors while the future is pending.
-		trace: std::env::var_os("RUST2_CANCEL_TRACE").map(|path| {
-			File::options()
-				.append(true)
-				.open(path)
-				.expect("open cancellation trace")
-		}),
+		trace: std::env::var_os("RUST2_CANCEL_TRACE")
+			.filter(|_| std::env::var("RUST2_CANCEL_TEST").as_deref() == Ok(name))
+			.map(|path| {
+				File::options()
+					.append(true)
+					.open(path)
+					.expect("open cancellation trace")
+			}),
 		mode: match std::env::var("RUST2_CANCEL_TARGET") {
 			Ok(key) => Mode::Replay(key),
 			Err(_) => Mode::Discover(Discovery::new()),
@@ -185,13 +187,16 @@ fn guard<F: IntoFuture>(future: F, cancel: fn() -> F::Output) -> CancelGuard<F::
 }
 
 /// Driver entry for unit tests, wrapping Tokio bodies before pinning.
-pub fn __rust2_cancel_unit<F: IntoFuture<Output = ()>>(future: F) -> CancelGuard<F::IntoFuture> {
-	guard(future, || ())
+pub fn __rust2_cancel_unit<F: IntoFuture<Output = ()>>(future: F, name: &str) -> CancelGuard<F::IntoFuture> {
+	guard(future, name, || ())
 }
 
 /// Driver entry for fallible tests, preserving errors on ordinary completion.
-pub fn __rust2_cancel_result<F: IntoFuture<Output = Result<(), E>>, E>(future: F) -> CancelGuard<F::IntoFuture> {
-	guard(future, || Ok(()))
+pub fn __rust2_cancel_result<F: IntoFuture<Output = Result<(), E>>, E>(
+	future: F,
+	name: &str,
+) -> CancelGuard<F::IntoFuture> {
+	guard(future, name, || Ok(()))
 }
 
 impl<F: Future> Future for CancelGuard<F> {
@@ -199,18 +204,17 @@ impl<F: Future> Future for CancelGuard<F> {
 
 	fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
 		let this = self.get_mut();
-		let chain = match std::task::ready!(poll(
-			this.inner.as_mut().expect("polled after cancellation").as_mut(),
-			cx
-		)) {
+		let inner = this.inner.as_mut().expect("polled after cancellation").as_mut();
+		// A test called as setup by another test must finish normally.
+		let Some(file) = &mut this.trace else {
+			return inner.poll(cx);
+		};
+		let chain = match std::task::ready!(poll(inner, cx)) {
 			Ok(value) => return Poll::Ready(value),
 			Err(chain) => chain,
 		};
 		let index = this.index;
 		this.index += 1;
-		let Some(file) = &mut this.trace else {
-			return Poll::Pending;
-		};
 		let key = index.to_string();
 		match &mut this.mode {
 			Mode::Replay(target) if *target != key => return Poll::Pending,

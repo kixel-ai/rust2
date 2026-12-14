@@ -2,14 +2,18 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-fn sweep(args: &[&str], cargo: &[&str], success: bool) -> String {
+fn driver() -> Command {
 	let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
-	let output = Command::new(env!("CARGO_BIN_EXE_rust2-cancel"))
-		.current_dir(root.join("tests/fixture"))
-		.env(
-			"CARGO_TARGET_DIR",
-			PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("sweep"),
-		)
+	let mut driver = Command::new(env!("CARGO_BIN_EXE_rust2-cancel"));
+	driver.current_dir(root.join("tests/fixture")).env(
+		"CARGO_TARGET_DIR",
+		PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("sweep"),
+	);
+	driver
+}
+
+fn sweep(args: &[&str], cargo: &[&str], success: bool) -> String {
+	let output = driver()
 		.args(args)
 		.args(["--", "--locked"])
 		.args(cargo)
@@ -46,11 +50,16 @@ fn replay() {
 		"runtime_drop boundary 0",
 		"setup_then_final boundary 0",
 		"boxed_root boundary 0",
-		"13 tests, 5 failed",
+		"calls_test boundary 0",
+		"build_env boundary 0",
+		"script_named_target boundary 0",
+		"helper_named_target boundary 0",
+		"18 tests, 5 failed",
 	] {
 		assert!(log.contains(message), "missing {message}: {log}");
 	}
 	assert!(!log.contains("safe_check boundary"), "{log}");
+	assert_eq!(log.matches("calls_test boundary").count(), 1, "{log}");
 	assert_eq!(log.matches("nested boundary").count(), 1, "{log}");
 	assert_eq!(log.matches("safe boundary").count(), 1, "{log}");
 	assert!(
@@ -77,10 +86,32 @@ fn unguarded() {
 		"unguarded_borrow cannot guard the executor call at tests/unguarded.rs:17:",
 		// Only one branch's final call can be guarded.
 		"unguarded_branch cannot guard the executor call at tests/unguarded.rs:2",
-		"3 tests, 3 failed",
+		"unguarded_boxed_borrow cannot guard the executor call",
+		"4 tests, 4 failed",
 	] {
 		assert!(log.contains(message), "missing {message}: {log}");
 	}
 	// An unselected unguardable test doesn't block the rest of its package.
 	sweep(&["--filter", "safe"], &["--features", "unguarded"], true);
+}
+
+#[test]
+fn inherited_output() {
+	use std::io::{Read, Write};
+	let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+	let output = driver()
+		.env("CANCEL_FIXTURE_LISTENER", listener.local_addr().unwrap().to_string())
+		.args(["--filter", "inherited_output", "--", "--locked", "--test", "sweep"])
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{output:?}");
+	assert!(
+		String::from_utf8_lossy(&output.stdout).contains("1 successful teardown replays"),
+		"{output:?}"
+	);
+	let (mut stream, _) = listener.accept().unwrap();
+	stream.write_all(&[1]).unwrap();
+	let mut reply = [0];
+	stream.read_exact(&mut reply).unwrap();
+	assert_eq!(reply, [1]);
 }

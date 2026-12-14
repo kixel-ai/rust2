@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::hash::{BuildHasher, DefaultHasher, Hash, Hasher};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 
 use rust2_driver::cargo::{self, Wrap};
 use serde_json::Value;
@@ -150,7 +150,7 @@ impl Sweep<'_> {
 				continue;
 			}
 			let mut sidecar: Value = serde_json::from_slice(&fs::read(env_path)?)?;
-			let vars: BTreeMap<String, String> = serde_json::from_value(sidecar["vars"].take())?;
+			let mut vars: BTreeMap<String, String> = serde_json::from_value(sidecar["vars"].take())?;
 			let unguarded: BTreeMap<String, String> = serde_json::from_value(sidecar["unguarded"].take())?;
 			let out = Path::new(exe).parent().ok_or("test directory")?;
 			// Cargo can put test binaries under either deps/ or
@@ -162,8 +162,18 @@ impl Sweep<'_> {
 			}
 			.ok_or("profile directory")?;
 			let mut paths = vec![out.to_owned(), profile.to_owned()];
-			for msg in &messages {
-				if let Some(linked) = msg["linked_paths"].as_array() {
+			for script in &messages {
+				if script["reason"] != "build-script-executed" {
+					continue;
+				}
+				// A package may also be built for the host as a build dependency.
+				if script["package_id"] == msg["package_id"]
+					&& Path::new(script["out_dir"].as_str().ok_or("missing script output directory")?)
+						.starts_with(profile)
+				{
+					vars.extend(serde_json::from_value::<Vec<(String, String)>>(script["env"].clone())?);
+				}
+				if let Some(linked) = script["linked_paths"].as_array() {
 					for path in linked.iter().filter_map(Value::as_str) {
 						let path = Path::new(path.split_once('=').map_or(path, |(_, path)| path));
 						if path.starts_with(profile) {
@@ -218,6 +228,7 @@ impl Sweep<'_> {
 				test.args(["--exact", name, "--nocapture"])
 					.env("KIO_SIM_SEED", &seed)
 					.env("RUST2_CANCEL_TRACE", trace)
+					.env("RUST2_CANCEL_TEST", name)
 					.env_remove("RUST2_CANCEL_TARGET")
 					.env_remove("RUST2_CANCEL_EXHAUSTIVE")
 					.env_remove("RUST2_CANCEL_LIMIT");
@@ -247,13 +258,11 @@ impl Sweep<'_> {
 
 	fn sweep(&self, test: &mut Command, name: &str, trace: &Path, seed: &str) -> Result<Option<usize>> {
 		fs::write(trace, "")?;
-		let discovered = test.output()?;
-		if !discovered.status.success() {
+		let (discovered, log) = run_test(test, trace)?;
+		if !discovered.success() {
 			eprintln!(
-				"{name} discovery failed (seed {seed}) ({}): {}{}",
-				discovered.status,
-				String::from_utf8_lossy(&discovered.stdout),
-				String::from_utf8_lossy(&discovered.stderr)
+				"{name} discovery failed (seed {seed}) ({discovered}): {}",
+				diagnostics(log)?
 			);
 			return Ok(None);
 		}
@@ -264,9 +273,9 @@ impl Sweep<'_> {
 			let (key, _) = line.split_once(' ').ok_or("invalid boundary trace")?;
 			println!("{name} boundary {line} (seed {seed})");
 			fs::write(trace, "")?;
-			let replay = test.env("RUST2_CANCEL_TARGET", key).output()?;
+			let (replay, log) = run_test(test.env("RUST2_CANCEL_TARGET", key), trace)?;
 			let actual = fs::read_to_string(trace)?;
-			if !replay.status.success() || actual.trim_end() != line {
+			if !replay.success() || actual.trim_end() != line {
 				let reason = if actual.is_empty() {
 					"not reached"
 				} else if actual.trim_end() != line {
@@ -275,10 +284,8 @@ impl Sweep<'_> {
 					"teardown failed"
 				};
 				eprintln!(
-					"{name} boundary {line} {reason} (seed {seed}) ({}): {actual}{}{}",
-					replay.status,
-					String::from_utf8_lossy(&replay.stdout),
-					String::from_utf8_lossy(&replay.stderr)
+					"{name} boundary {line} {reason} (seed {seed}) ({replay}): {actual}{}",
+					diagnostics(log)?
 				);
 				success = false;
 			} else {
@@ -287,4 +294,30 @@ impl Sweep<'_> {
 		}
 		Ok(success.then_some(count))
 	}
+}
+
+// Descendants can inherit both streams and outlive libtest. A fresh unlinked
+// file lets us wait for just libtest, without waiting for pipe EOF or mixing
+// late writes into another replay. Read through an independent file offset.
+fn run_test(test: &mut Command, trace: &Path) -> Result<(ExitStatus, fs::File)> {
+	let path = trace.with_extension(format!(
+		"log-{}",
+		std::collections::hash_map::RandomState::new().hash_one(())
+	));
+	let writer = fs::File::create_new(&path)?;
+	let reader = fs::File::open(&path)?;
+	fs::remove_file(path)?;
+	let status = test
+		.stdin(Stdio::null())
+		.stdout(writer.try_clone()?)
+		.stderr(writer)
+		.status()?;
+	Ok((status, reader))
+}
+
+fn diagnostics(log: fs::File) -> Result<String> {
+	let mut bytes = Vec::new();
+	let len = log.metadata()?.len();
+	log.take(len).read_to_end(&mut bytes)?;
+	Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

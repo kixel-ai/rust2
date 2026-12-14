@@ -11,11 +11,14 @@ just driver cancel --exhaustive --max-boundaries 20 -- -p my-package --test inte
 The driver builds native libtest binaries in an isolated `rust2-cancel` directory
 under the target directory. It skips custom harnesses, ignored tests and
 `#[should_panic]` tests. It runs each matching test in a fresh process in the
-package directory with Cargo’s package and binary variables. Discovery and
+package directory with Cargo’s package and binary variables and the package’s
+`cargo::rustc-env` values. Discovery and
 replays share the printed kio simulator seed. Set `KIO_SIM_SEED` to reproduce
 it. Discovery must finish. Only use tests whose effects are safe to repeat.
 Each replay starts a new process, so
 external files, databases and services still need per-run isolation.
+The driver waits for the test process alone. Tests that spawn workers must
+arrange for their cleanup even if cancellation skips the rest of the test.
 
 ## Teardown
 
@@ -24,7 +27,10 @@ The driver guards the test function’s final executor call when it returns
 `block_on` and kio simulator `run` and `run_seeded`, including ordinary
 `#[tokio::test]` and `#[kio::test]`. Setup calls, loops, helper functions
 and background runtimes do not become independent cancellation targets.
-The future must be passed by value. A selected test fails the sweep, naming
+Calling another test as setup runs that test to completion. Only the selected
+test’s guard records and replays boundaries.
+The future must be passed by value. Boxing or pinning a borrow still leaves
+the caller responsible for dropping the future. A selected test fails the sweep, naming
 the executor call, when it calls one of these executors but has no
 guardable final call or has more than one final call.
 It records each chain of workspace suspension sites observed during a root

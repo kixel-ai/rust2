@@ -26,3 +26,10 @@ fn unguarded_branch() {
 		rt.block_on(async { tokio::task::yield_now().await })
 	}
 }
+
+#[test]
+fn unguarded_boxed_borrow() {
+	let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+	let mut body = std::future::ready(());
+	rt.block_on(Box::pin(&mut body))
+}

@@ -147,3 +147,27 @@ fn boxed_root() {
 	let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
 	rt.block_on(Box::pin(async { tokio::task::yield_now().await }))
 }
+
+#[test]
+fn calls_test() {
+	boxed_root();
+	let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+	rt.block_on(async { tokio::task::yield_now().await })
+}
+
+#[tokio::test]
+async fn build_env() {
+	assert_eq!(std::env::var("CANCEL_FIXTURE_VALUE").unwrap(), env!("CANCEL_FIXTURE_VALUE"));
+	assert!(std::env::var_os("CANCEL_DEP_ONLY").is_none());
+	tokio::task::yield_now().await;
+}
+
+#[tokio::test]
+async fn inherited_output() {
+	if std::env::var_os("CANCEL_FIXTURE_LISTENER").is_some() {
+		let mut worker = std::process::Command::new(env!("CARGO_BIN_EXE_cancel-fixture"))
+			.spawn().unwrap();
+		tokio::task::yield_now().await;
+		assert!(worker.wait().unwrap().success());
+	}
+}

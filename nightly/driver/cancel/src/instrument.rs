@@ -18,11 +18,8 @@ pub const KEY: &str = "RUST2_CANCEL_RUNTIME";
 
 pub fn job(args: &[String], added: &mut Vec<String>) -> Result<Option<rust2_driver::rustc::Job>, String> {
 	// Cargo's explicit --target separates even native builds from their host dependencies.
-	if !args.iter().any(|a| a == "--target")
-		|| args.windows(2).any(|w| {
-			(w[0] == "--crate-name" && (w[1].starts_with("build_script_") || w[1] == "rust2_cancel"))
-				|| (w[0] == "--crate-type" && w[1] == "proc-macro")
-		}) {
+	if !args.iter().any(|a| a == "--target") || args.windows(2).any(|w| w[0] == "--crate-type" && w[1] == "proc-macro")
+	{
 		return Ok(None);
 	}
 	let runtime = std::env::var(KEY).map_err(|err| err.to_string())?;
@@ -303,7 +300,13 @@ fn guard_call<'tcx>(
 	}
 	// A borrowed root would drop only the borrow, leaving the future to drop
 	// after the executor returns.
-	if matches!(f.kind(), ty::Ref(..)) {
+	let mut root = f;
+	while let ty::Adt(adt, params) = root.kind()
+		&& (adt.is_box() || tcx.is_lang_item(adt.did(), LangItem::Pin))
+	{
+		root = params.type_at(0);
+	}
+	if matches!(root.kind(), ty::Ref(..)) {
 		return None;
 	}
 	let (wrap, guard) = constructor(tcx, f, output, block.terminator().source_info.span)?;
@@ -320,7 +323,14 @@ fn guard_call<'tcx>(
 	let future = std::mem::replace(&mut arg.node, Operand::Move(local.into()));
 	let unwind = *unwind;
 	let target = blocks.push(BasicBlockData::new(call, false));
-	blocks[bb].terminator = Some(call_one(source_info, wrap, future, local, target, unwind));
+	blocks[bb].terminator = Some(call_with(
+		source_info,
+		wrap,
+		[future, test_name(tcx, original)],
+		local,
+		target,
+		unwind,
+	));
 	Some(body)
 }
 
@@ -437,10 +447,10 @@ fn guard_pinned<'tcx>(
 	entry.statements[i] = make;
 	let next = BasicBlockData::new_stmts(rest, entry.terminator.take()?, false);
 	let target = blocks.push(next);
-	blocks[owner].terminator = Some(call_one(
+	blocks[owner].terminator = Some(call_with(
 		info,
 		wrap,
-		Operand::Move(tmp.into()),
+		[Operand::Move(tmp.into()), test_name(tcx, original)],
 		local,
 		target,
 		UnwindAction::Continue,
@@ -448,10 +458,14 @@ fn guard_pinned<'tcx>(
 	Some(body)
 }
 
-fn call_one<'tcx>(
+fn test_name<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> Operand<'tcx> {
+	string(tcx, body.span, &tcx.def_path_str(body.source.def_id()))
+}
+
+fn call_with<'tcx, const N: usize>(
 	source_info: SourceInfo,
 	func: Operand<'tcx>,
-	node: Operand<'tcx>,
+	args: [Operand<'tcx>; N],
 	destination: Local,
 	target: BasicBlock,
 	unwind: UnwindAction,
@@ -461,7 +475,7 @@ fn call_one<'tcx>(
 		source_info,
 		kind: TerminatorKind::Call {
 			func,
-			args: Box::new([Spanned { node, span }]),
+			args: Box::new(args.map(|node| Spanned { node, span })),
 			destination: destination.into(),
 			target: Some(target),
 			unwind,
@@ -476,6 +490,10 @@ fn site<'tcx>(tcx: TyCtxt<'tcx>, span: Span, label: &str) -> Operand<'tcx> {
 		"{label} {}",
 		tcx.sess.source_map().span_to_diagnostic_string(span.source_callsite())
 	);
+	string(tcx, span, &label)
+}
+
+fn string<'tcx>(tcx: TyCtxt<'tcx>, span: Span, label: &str) -> Operand<'tcx> {
 	let alloc_id = tcx.allocate_bytes_dedup(label.as_bytes(), CTFE_ALLOC_SALT);
 	let value = ConstValue::Slice {
 		alloc_id,
@@ -496,10 +514,10 @@ fn probe<'tcx>(
 	target: BasicBlock,
 ) -> Terminator<'tcx> {
 	let func = Operand::function_handle(tcx, runtime(tcx, "__rust2_cancel_probe"), &[], info.span);
-	call_one(
+	call_with(
 		info,
 		func,
-		site,
+		[site],
 		dest,
 		target,
 		UnwindAction::Terminate(UnwindTerminateReason::Abi),
