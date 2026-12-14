@@ -21,8 +21,9 @@ done
 
 out=$(mktemp "$PROC_MACRO_UNITS/unit-XXXXXX")
 status=0
-perf stat -x, -e instructions:u -o "$out.perf" -- "$rustc" "$@" || status=$?
-# A hybrid CPU reports one line per core type, such as `cpu_core/instructions:u/`.
+perf stat --no-scale -x, -e instructions:u -o "$out.perf" -- "$rustc" "$@" || status=$?
+# A hybrid CPU reports one line per core type, such as `cpu_core/instructions:u/`, each counting only while the
+# compile ran on that type; `--no-scale` keeps perf from extrapolating each to the whole run.
 instructions=$(awk -F, '$3 ~ /instructions/ { sum += $1 } END { print sum + 0 }' "$out.perf")
 jq -n --arg crate "$crate" --arg extra "$extra" --arg package "${CARGO_PKG_NAME:-}" \
     --arg version "${CARGO_PKG_VERSION:-}" --arg instructions "$instructions" \
