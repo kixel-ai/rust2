@@ -41,7 +41,7 @@ wipe() {
         meta=${meta#lib}
         meta=${meta#"$crate"-}
         meta=${meta%%.*}
-        rm -rf "$dir/.fingerprint/$meta.json" "$dir/incremental/$crate-$meta" "$dir"/deps/*"$crate-$meta"*
+        rm -rf "$dir/.fingerprint/$meta.json" "$dir/incremental/vango-$meta-"* "$dir"/deps/*"$crate-$meta"*
     done
 }
 
@@ -52,17 +52,20 @@ done
 for _ in $(seq "$runs"); do
     for mode in stock dedup; do
         wipe $mode "*$crate-*"
-        echo "test $mode $(vango $mode test --no-run | cpu)"
+        seconds=$(vango $mode test --no-run | cpu)
+        echo "test $mode $seconds"
     done
     for mode in stock dedup; do
         # The unit-test binary is the crate's one output without an extension.
         for file in "$scratch/target-$mode/vango/debug/deps/$crate"-*; do
             [[ ${file##*/} == *.* ]] || wipe $mode "${file##*/}"
         done
-        echo "test-bin $mode $(vango $mode test --no-run | cpu)"
+        seconds=$(vango $mode test --no-run | cpu)
+        echo "test-bin $mode $seconds"
     done
     for mode in stock dedup; do
         wipe $mode "lib$crate-*.rlib"
-        echo "build $mode $(vango $mode build | cpu)"
+        seconds=$(vango $mode build | cpu)
+        echo "build $mode $seconds"
     done
 done

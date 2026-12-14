@@ -24,6 +24,7 @@ use crate::{
 	Session,
 	cache::{self, Cache, Inputs, field},
 	dedup::{self, Overlay},
+	explain::Action,
 	layout::{Layouts, OutDir, crate_name},
 	link::{self, Launch},
 	process,
@@ -34,12 +35,12 @@ use crate::{
 	unit::{CompileKind, Mode, Unit},
 };
 
-/// A finished unit, as its dependents see it.
+/// The outputs available to a dependent at its scheduling boundary.
 #[derive(Debug)]
 pub struct Built {
-	/// Every file the unit wrote.
+	/// The files this dependent can use.
 	pub files: Vec<PathBuf>,
-	/// The content digest of everything the unit produced, which keys its dependents.
+	/// The content digest of those outputs.
 	pub digest: Digest,
 	/// A build-script run's directives and `OUT_DIR`.
 	pub script: Option<ScriptRun>,
@@ -55,6 +56,8 @@ pub struct Built {
 /// Where a unit's outputs came from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Origin {
+	/// Only the metadata is needed by this dependent.
+	Metadata,
 	/// Already in place from an earlier build with the same key and inputs.
 	Fresh,
 	Cache(Option<vango_cache::Source>),
@@ -71,6 +74,7 @@ impl Origin {
 	/// The word `-v` prints before an action.
 	pub fn label(self) -> &'static str {
 		match self {
+			Origin::Metadata => "Metadata",
 			Origin::Fresh => "Fresh",
 			Origin::Cache(_) => "Cached",
 			Origin::Ran(..) => "Ran",
@@ -149,22 +153,24 @@ impl Ctx<'_> {
 	}
 
 	/// A job token for a local run, or `Cancelled` once the build has failed.
-	pub fn token(&self) -> Result<jobserver::Acquired> {
+	pub fn token(&self, action: &mut Action) -> Result<jobserver::Acquired> {
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
-		let token = self.jobserver.acquire().context("acquiring a jobserver token")?;
+		let token = action.acquire(&self.jobserver)?;
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
 		Ok(token)
 	}
 
-	pub fn record(&self, result: Result<Origin, &anyhow::Error>) {
-		let Some(summary) = self.summary else { return };
+	pub fn record(&self, mut action: Action, result: Result<Origin, &anyhow::Error>) {
+		if let Ok(Origin::Ran(cpu, _) | Origin::Spliced(cpu)) = result {
+			action.cpu(cpu);
+		}
 		let outcome = match result {
 			Ok(Origin::Fresh) => Outcome::Bypassed,
-			Ok(Origin::Deferred) => return,
+			Ok(Origin::Metadata | Origin::Deferred) => return,
 			Ok(Origin::Cache(source)) => Outcome::Hit(source),
 			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(Some(reason)),
 			// A splice compiles on purpose without consulting the cache.
@@ -172,7 +178,10 @@ impl Ctx<'_> {
 			Err(e) if e.root_cause().is::<Cancelled>() => return,
 			Err(_) => Outcome::Failed,
 		};
-		summary.lock().expect("summary lock poisoned").record(outcome);
+		action.finish(self.session, outcome);
+		if let Some(summary) = self.summary {
+			summary.lock().expect("summary lock poisoned").record(outcome);
+		}
 	}
 }
 
@@ -261,6 +270,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 					eprintln!("vango: rebuilding in full: {error:#}");
 					context.splicer.disable();
 					// The rerun accounts for every action again.
+					session.trace.reset();
 					if let Some(summary) = context.summary {
 						*summary.lock().expect("summary lock poisoned") = Summary::default();
 					}
@@ -313,19 +323,42 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	})
 }
 
-/// Start every unit as soon as its dependencies finish. A unit first checks its stamp and the cache, which
-/// takes no job token, so each wave of restored units releases its dependents' lookups at once and a
-/// remote-cache build fetches the graph wave by wave instead of one job slot at a time. Only a miss waits
-/// for a token to run locally.
+/// Only a non-linking compile can consume an rmeta in place of an rlib.
+fn pipelines(unit: &Unit, dep: &Unit) -> bool {
+	matches!(unit.mode, Mode::Build | Mode::Check) && !links(unit) && dep.mode == Mode::Build && rustc::emits_rlib(dep)
+}
+
+type Sender = mpsc::Sender<(usize, Result<Built>)>;
+
+/// Cache lookups need no job token. Only a miss waits for a token to run locally.
 fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 	let units = &context.session.graph.units;
-	let mut waiting: Vec<usize> = units.iter().map(|u| u.deps.len()).collect();
+	let mut waiting = vec![0usize; units.len()];
 	let mut dependents = vec![Vec::new(); units.len()];
+	let mut readers = vec![Vec::new(); units.len()];
+	let mut link_deps = vec![None; units.len()];
 	for (index, unit) in units.iter().enumerate() {
-		for dep in &unit.deps {
-			dependents[dep.unit].push(index);
+		if links(unit) {
+			// An intermediate rlib can finish before one of its own dependencies. The linker
+			// reads those transitive rlibs too, even though they aren't passed to --extern.
+			let closure = link::closure(units, index);
+			for &dep in &closure {
+				dependents[dep].push(index);
+				waiting[index] += 1;
+			}
+			link_deps[index] = Some(closure);
+		} else {
+			for dep in &unit.deps {
+				if pipelines(unit, &units[dep.unit]) {
+					readers[dep.unit].push(index);
+				} else {
+					dependents[dep.unit].push(index);
+				}
+				waiting[index] += 1;
+			}
 		}
 	}
+	let mut metadata: Vec<Option<Arc<Built>>> = vec![None; units.len()];
 	let mut ready: Vec<usize> = (0..units.len()).filter(|i| waiting[*i] == 0).collect();
 	let mut built: Vec<Option<Arc<Built>>> = vec![None; units.len()];
 	let mut failure = None;
@@ -339,20 +372,37 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 					let deps: Vec<_> = units[index]
 						.deps
 						.iter()
-						.map(|d| built[d.unit].clone().expect("dependency finished"))
+						.map(|d| {
+							let outputs = if pipelines(&units[index], &units[d.unit]) {
+								&metadata
+							} else {
+								&built
+							};
+							outputs[d.unit].clone().expect("dependency ready")
+						})
 						.collect();
+					let sender = sender.clone();
+					let publish = !readers[index].is_empty();
+					let closure = link_deps[index].take();
 					// A link may prelink any crate it reaches, so it sees every unit it depends on.
 					let mut reached = vec![None; units.len()];
-					if rustc::links(&units[index]) {
-						for dep in link::closure(units, index) {
-							reached[dep] = built[dep].clone();
-						}
+					for &dep in closure.iter().flatten() {
+						reached[dep] = built[dep].clone();
 					}
-					let sender = sender.clone();
 					running += 1;
 					scope.spawn(move || {
-						let result = execute(context, index, &deps, &reached)
+						let kind = if units[index].mode == Mode::RunCustomBuild {
+							"script"
+						} else {
+							"compile"
+						};
+						let mut action = Action::new(context.session, index, index, kind);
+						let result = execute(context, index, &deps, &reached, &mut action, publish.then_some(&sender))
 							.with_context(|| describe(context.session, &units[index]));
+						if let Some(closure) = closure {
+							action.deps = closure;
+						}
+						context.record(action, result.as_ref().map(|b| b.origin));
 						if context.session.verbose
 							&& let Ok(built) = &result
 						{
@@ -370,22 +420,29 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 				break;
 			}
 			let (index, result) = receiver.recv().expect("a sender is alive");
-			running -= 1;
-			context.record(result.as_ref().map(|b| b.origin));
-			match result {
-				Ok(done) => {
-					built[index] = Some(Arc::new(done));
-					for dependent in &dependents[index] {
-						waiting[*dependent] -= 1;
-						if waiting[*dependent] == 0 {
-							ready.push(*dependent);
-						}
-					}
+			let released = match result {
+				Ok(output) if output.origin == Origin::Metadata => {
+					metadata[index] = Some(Arc::new(output));
+					&readers[index]
 				}
-				Err(error) if error.root_cause().is::<Cancelled>() => {}
+				Ok(done) => {
+					running -= 1;
+					built[index] = Some(Arc::new(done));
+					&dependents[index]
+				}
 				Err(error) => {
-					context.failed.store(true, Ordering::Release);
-					failure.get_or_insert(error);
+					running -= 1;
+					if !error.root_cause().is::<Cancelled>() {
+						context.failed.store(true, Ordering::Release);
+						failure.get_or_insert(error);
+					}
+					continue;
+				}
+			};
+			for &dependent in released {
+				waiting[dependent] -= 1;
+				if waiting[dependent] == 0 {
+					ready.push(dependent);
 				}
 			}
 		}
@@ -423,7 +480,14 @@ fn kind_name(unit: &Unit) -> &'static str {
 	}
 }
 
-fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>], reached: &[Option<Arc<Built>>]) -> Result<Built> {
+fn execute(
+	context: &Ctx,
+	index: usize,
+	deps: &[Arc<Built>],
+	reached: &[Option<Arc<Built>>],
+	action: &mut Action,
+	publish: Option<&Sender>,
+) -> Result<Built> {
 	let unit = &context.session.graph.units[index];
 	let views: Vec<DepView> = unit
 		.deps
@@ -446,12 +510,19 @@ fn execute(context: &Ctx, index: usize, deps: &[Arc<Built>], reached: &[Option<A
 			warned: false,
 			origin: Origin::Deferred,
 		}),
-		Mode::RunCustomBuild => run_script(context, index, &views),
-		_ => compile(context, index, &views, reached),
+		Mode::RunCustomBuild => run_script(context, index, &views, action),
+		_ => compile(context, index, &views, reached, action, publish),
 	}
 }
 
-fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<Built>>]) -> Result<Built> {
+fn compile(
+	context: &Ctx,
+	index: usize,
+	deps: &[DepView],
+	reached: &[Option<Arc<Built>>],
+	action: &mut Action,
+	mut metadata_sender: Option<&Sender>,
+) -> Result<Built> {
 	let session = context.session;
 	let unit = &session.graph.units[index];
 	let meta = &context.metas[index];
@@ -503,6 +574,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 	let scope = if links(unit) {
 		match link::linker(session, unit.kind)?.digest {
 			Some(linker) => {
+				action.invocation.linker = Some(linker);
 				extra.push(linker);
 				Ambient::Link
 			}
@@ -536,16 +608,39 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 		deps.iter().map(|d| d.built.digest),
 	);
 	let key = inputs.invocation(kind, &invocation, &ambient, &extra)?;
+	action.invocation.driver = extra[1..dependency_offset].to_vec();
+	action.command(&session.trace, &invocation, ambient, deps, Some(&inputs))?;
 	let native_dirs = rustc::native_dirs(deps);
 	let mut dylib_dirs: Vec<PathBuf> = rustc::dylib_dirs(deps).into_iter().map(Path::to_owned).collect();
 	if let OutDir::Unhashed(dir) = &out {
 		dylib_dirs.push(dir.clone());
 	}
 	let stamp = layout.stamp(meta);
+	// The same path and digest feed --extern and the action key on a miss, stamp or restore.
+	let suffix = out.suffix();
+	let rmeta = out_dir.join(format!("lib{}{suffix}.rmeta", crate_name(unit)));
+	let mut publish_metadata = |action: &mut Action| -> Result<()> {
+		if let Some(sender) = metadata_sender.take() {
+			let output = Built {
+				digest: cache::file_digest(&rmeta)?,
+				files: vec![rmeta.clone()],
+				script: None,
+				native_dirs: native_dirs.clone(),
+				dylib_dirs: dylib_dirs.clone(),
+				warned: false,
+				origin: Origin::Metadata,
+			};
+			action.release_metadata(&session.trace);
+			let _ = sender.send((index, Ok(output)));
+		}
+		Ok(())
+	};
 
 	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, out_dir)? {
+		action.inputs = Some(fresh.inputs.clone());
 		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
 		let warned = replay(&fresh.output, mounts)?;
+		publish_metadata(action)?;
 		return Ok(Built {
 			digest: fresh.digest,
 			files: fresh.files,
@@ -568,10 +663,11 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 		native_dirs: native_dirs.clone(),
 		dylib_dirs: dylib_dirs.clone(),
 	};
-	if let Some(spliced) = splice::attempt(context, edit)? {
+	if let Some(spliced) = splice::attempt(context, edit, action, incremental.as_ref())? {
+		// The splice restored the original outputs for dependents.
+		publish_metadata(action)?;
 		return Ok(spliced);
 	}
-	let suffix = out.suffix();
 	match &out {
 		// Everything in the unit's own directory is a stale output of its own.
 		OutDir::Unhashed(dir) => {
@@ -607,9 +703,11 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 			}
 		}
 	}
-	let reason = match context.cache.fetch(key, &inputs, out_dir)? {
+	let reason = match context.cache.fetch(key, &inputs, out_dir, action)? {
 		Lookup::Hit(restored) => {
+			action.inputs = Some(restored.inputs.clone());
 			let warned = replay(&restored.diagnostics, mounts)?;
+			publish_metadata(action)?;
 			let files = restored.files;
 			let digest = files_digest(out_dir, &files)?;
 			splice::remember(context, index, meta, &inputs, &restored.inputs)?;
@@ -642,18 +740,31 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 			publish = Some((seed, *id, dependencies));
 		}
 	}
-	let token = context.token()?;
+	action.record_seed(incremental.as_ref());
+	let token = context.token(action)?;
 	let started = SystemTime::now();
+	// Drain and reap rustc even when reading the announced file fails.
+	let mut announced = Ok(());
+	let mut on_line = |line: &str| {
+		if render(line).as_ref() == Some(&rmeta) && announced.is_ok() {
+			announced = publish_metadata(action);
+		}
+	};
 	let finished = match driven {
 		None => match lint {
-			Some(lint) => process::run(&rustc::wrap(&invocation, lint)?, &context.jobserver, mounts, render)?,
-			None => process::run(&invocation, &context.jobserver, mounts, render)?,
+			Some(lint) => process::run(
+				&rustc::wrap(&invocation, lint)?,
+				&context.jobserver,
+				mounts,
+				&mut on_line,
+			)?,
+			None => process::run(&invocation, &context.jobserver, mounts, &mut on_line)?,
 		},
 		Some((driver, Overlay::Lib)) => process::run(
 			&driver.wrap(Overlay::Lib, &invocation),
 			&context.jobserver,
 			mounts,
-			render,
+			&mut on_line,
 		)?,
 		Some((driver, Overlay::Test)) => {
 			// Hold the overlay's diagnostics until it succeeds, so a fallback reports only its own.
@@ -685,16 +796,22 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 						.expect("incremental flag")
 						.push_str("-stock");
 				}
-				let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, render)?;
+				let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, |line| {
+					render(line);
+				})?;
 				stock.cpu_time += overlay.cpu_time;
 				stock
 			}
 		}
 	};
 	drop(token);
+	action.cpu(finished.cpu_time);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
 	}
+	announced?;
+	// A wrapper can buffer or suppress artifact notices.
+	publish_metadata(action)?;
 	let warned = warned(&finished.stderr)?;
 	let mut files = Vec::new();
 	for entry in fs::read_dir(out_dir)? {
@@ -735,6 +852,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 	}
 	let digest = files_digest(out_dir, &files)?;
 	if let Some(observed) = inputs.observe(names, started)? {
+		action.inputs = Some(observed.clone());
 		splice::remember(context, index, meta, &inputs, &observed)?;
 		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;
 		if context.cache.enabled() {
@@ -772,7 +890,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 	})
 }
 
-fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
+fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action) -> Result<Built> {
 	let session = context.session;
 	let unit = &session.graph.units[index];
 	let package = session.workspace.package(&unit.package);
@@ -797,11 +915,14 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let key = inputs.invocation("build-script", &invocation, &ambient(Ambient::Script), &extra)?;
+	let ambient = ambient(Ambient::Script);
+	let key = inputs.invocation("build-script", &invocation, &ambient, &extra)?;
+	action.command(&session.trace, &invocation, ambient, deps, Some(&inputs))?;
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = layout.stamp(&context.metas[index]);
 
 	let (stdout, directives, digest, origin) = if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+		action.inputs = Some(fresh.inputs.clone());
 		let directives = parse_script(&fresh.output)?;
 		(fresh.output, directives, fresh.digest, Origin::Fresh)
 	} else {
@@ -809,8 +930,9 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 			fs::remove_dir_all(&out_dir)?;
 		}
 		fs::create_dir_all(&out_dir)?;
-		match context.cache.fetch(key, &inputs, &out_dir)? {
+		match context.cache.fetch(key, &inputs, &out_dir, action)? {
 			Lookup::Hit(restored) => {
+				action.inputs = Some(restored.inputs.clone());
 				let directives = parse_script(&restored.stdout)?;
 				let files = restored.files;
 				let digest = files_digest(&out_dir, &files)?;
@@ -823,10 +945,11 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 					fs::remove_dir_all(&out_dir)?;
 					fs::create_dir_all(&out_dir)?;
 				}
-				let token = context.token()?;
+				let token = context.token(action)?;
 				let started = SystemTime::now();
 				let finished = process::run(&invocation, &context.jobserver, None, |_| {})?;
 				drop(token);
+				action.cpu(finished.cpu_time);
 				if !finished.status.success() {
 					bail!(
 						"the build script failed with {}\n--- stdout\n{}\n--- stderr\n{}",
@@ -845,6 +968,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView]) -> Result<Built> {
 						names.insert("location".into());
 					}
 					if let Some(observed) = inputs.observe(names, started)? {
+						action.inputs = Some(observed.clone());
 						Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stdout.clone())?;
 						if context.cache.enabled() {
 							let mut outputs = file_outputs(&out_dir, &files)?;
@@ -1086,7 +1210,7 @@ fn clippy_config(invocation: &rustc::Invocation, package_dir: &Path) -> Result<D
 }
 
 /// Print rustc's rendered diagnostics as Cargo does, passing through anything else.
-pub(crate) fn render(line: &str, mounts: Option<&Mounts>) {
+pub(crate) fn render(line: &str, mounts: Option<&Mounts>) -> Option<PathBuf> {
 	let mut host = Vec::new();
 	let line = if let Some(mounts) = mounts {
 		mounts.rewrite(line.as_bytes(), &mut host, false);
@@ -1099,11 +1223,13 @@ pub(crate) fn render(line: &str, mounts: Option<&Mounts>) {
 		#[serde(rename = "$message_type")]
 		kind: Option<String>,
 		rendered: Option<String>,
+		artifact: Option<PathBuf>,
 	}
 	if line.trim_start().starts_with('{')
 		&& let Ok(message) = serde_json::from_str::<Message>(line)
 	{
 		match message.kind.as_deref() {
+			Some("artifact") => return message.artifact,
 			None | Some("diagnostic") => {
 				if let Some(rendered) = message.rendered {
 					eprint!("{rendered}");
@@ -1111,9 +1237,10 @@ pub(crate) fn render(line: &str, mounts: Option<&Mounts>) {
 			}
 			_ => {}
 		}
-		return;
+		return None;
 	}
 	eprintln!("{line}");
+	None
 }
 
 fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {

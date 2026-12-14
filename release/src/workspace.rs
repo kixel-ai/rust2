@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 use semver::{Version, VersionReq};
@@ -234,9 +233,7 @@ pub fn metadata(
 	dir: &Path,
 	args: &[&std::ffi::OsStr],
 ) -> Result<(Vec<Crate>, PathBuf, PathBuf, Option<serde_json::Value>)> {
-	let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-	cargo.current_dir(dir);
-	let output = cargo
+	let output = crate::toolchain::cargo(dir)?
 		.args(["metadata", "--no-deps", "--format-version", "1"])
 		.args(args)
 		.output()

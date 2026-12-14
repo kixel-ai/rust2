@@ -811,12 +811,15 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	let results: Vec<Result<Linked>> = std::thread::scope(|scope| {
 		let handles: Vec<_> = jobs
 			.iter()
-			.map(|(group, name)| {
+			.enumerate()
+			.map(|(index, (group, name))| {
 				let members = &members;
 				scope.spawn(move || {
 					let group: Vec<&Member> = group.iter().map(|i| &members[*i]).collect();
-					let linked = link(context, built, &group, name.as_deref());
-					context.record(linked.as_ref().map(|(_, origin)| *origin));
+					let mut action =
+						crate::explain::Action::link(session, index, group.iter().map(|m| m.unit).collect());
+					let linked = link(context, built, &group, name.as_deref(), &mut action);
+					context.record(action, linked.as_ref().map(|(_, origin)| *origin));
 					let (exe, origin) = linked?;
 					if session.verbose {
 						let file = exe.file_name().unwrap_or_default().display();
@@ -1132,7 +1135,13 @@ struct Linked {
 }
 
 /// Link one group, or one target alone, reusing an earlier link with the same key.
-fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<&str>) -> Result<(PathBuf, Origin)> {
+fn link(
+	context: &Ctx,
+	built: &[Arc<Built>],
+	group: &[&Member],
+	unified: Option<&str>,
+	action: &mut crate::explain::Action,
+) -> Result<(PathBuf, Origin)> {
 	let session = context.session;
 	let kind = session.graph.units[group[0].unit].kind;
 	let layout = context.layouts.get(kind);
@@ -1158,16 +1167,33 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 			Ambient::Script
 		}
 	};
+	action.invocation.program = program.clone();
+	action.invocation.cwd = session.workspace.root.clone();
+	action.inputs = Some(InputSet::default());
+	action.invocation.linker = linker.digest;
+	action.invocation.args = group[0]
+		.items
+		.iter()
+		.filter_map(|item| match item {
+			Item::Flag(Arg::Literal(flag) | Arg::Profile(flag)) => Some(flag.clone()),
+			_ => None,
+		})
+		.collect();
 	for (name, value) in ambient(scope) {
 		field(&mut hasher, name.as_bytes());
 		field(&mut hasher, value.as_bytes());
+		action.invocation.ambient.insert(name, value);
 	}
 	field(&mut hasher, name.as_bytes());
 	for member in group {
 		field(&mut hasher, member.stem.as_bytes());
-		hasher.update(built[member.unit].digest.as_bytes());
-		for dep in closure(&session.graph.units, member.unit) {
-			hasher.update(built[dep].digest.as_bytes());
+		for unit in std::iter::once(member.unit).chain(closure(&session.graph.units, member.unit)) {
+			let digest = built[unit].digest;
+			action.invocation.dependencies.insert(
+				session.trace.units[unit].clone(),
+				crate::explain::Dependency { unit, digest },
+			);
+			hasher.update(digest.as_bytes());
 		}
 	}
 	let key = hasher.finalize();
@@ -1182,7 +1208,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	if Stamp::fresh(&stamp, key, &inputs, deps)?.is_some_and(|s| s.files.first() == Some(&exe)) {
 		return Ok((exe, Origin::Fresh));
 	}
-	let reason = match context.cache.fetch(key, &inputs, deps)? {
+	let reason = match context.cache.fetch(key, &inputs, deps, action)? {
 		Lookup::Hit(restored) => {
 			ensure!(
 				restored.files.first() == Some(&exe),
@@ -1196,7 +1222,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	};
 
 	// As with compiles, only a local run waits for a job token.
-	let _token = context.jobserver.acquire().context("acquiring a jobserver token")?;
+	let _token = action.acquire(&context.jobserver)?;
 	let scratch = tempfile::tempdir_in(&layout.tmp)?;
 	let mut cpu = Duration::ZERO;
 	let mut objects: Vec<PathBuf> = Vec::new();
@@ -1207,6 +1233,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		let object = scratch.path().join("dispatch.o");
 		let finished = run(
 			context,
+			action,
 			Command::new(program)
 				.args(["-c", "-O2", "-fPIC", "-o"])
 				.arg(&object)
@@ -1288,7 +1315,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		let mut link = |args: &[String], quiet: bool| {
 			let mut command = Command::new(program);
 			command.args(args);
-			let (finished, status) = run_status(context, &mut command, quiet)?;
+			let (finished, status) = run_status(context, action, &mut command, quiet)?;
 			cpu += finished;
 			Ok(status)
 		};
@@ -1298,7 +1325,7 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 	}
 	args.extend(thread.map(String::from));
 	let _ = fs::remove_file(&exe);
-	cpu += run(context, Command::new(program).args(&args))?;
+	cpu += run(context, action, Command::new(program).args(&args))?;
 	let digest = files_digest(deps, &files)?;
 	Stamp::write(&stamp, key, InputSet::default(), &files, digest, Vec::new())?;
 	if context.cache.enabled() {
@@ -1310,8 +1337,8 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 }
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
-fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
-	let (cpu, status) = run_status(context, command, false)?;
+fn run(context: &Ctx, action: &mut crate::explain::Action, command: &mut Command) -> Result<Duration> {
+	let (cpu, status) = run_status(context, action, command, false)?;
 	if !status.success() {
 		let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy()).collect();
 		bail!(
@@ -1324,7 +1351,12 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 }
 
 /// Run a linker step, returning its CPU time and status. A quiet step's output is discarded.
-fn run_status(context: &Ctx, command: &mut Command, quiet: bool) -> Result<(Duration, ExitStatus)> {
+fn run_status(
+	context: &Ctx,
+	action: &mut crate::explain::Action,
+	command: &mut Command,
+	quiet: bool,
+) -> Result<(Duration, ExitStatus)> {
 	command
 		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
 		.env("LC_ALL", "C");
@@ -1338,11 +1370,13 @@ fn run_status(context: &Ctx, command: &mut Command, quiet: bool) -> Result<(Dura
 		cwd: context.session.workspace.root.clone(),
 		removed: &[],
 	};
+	action.invocation.env.clone_from(&invocation.env);
 	let finished = crate::process::run(&invocation, &context.jobserver, None, |line| {
 		if !quiet {
 			eprintln!("{line}");
 		}
 	})?;
+	action.add_cpu(finished.cpu_time);
 	Ok((finished.cpu_time, finished.status))
 }
 

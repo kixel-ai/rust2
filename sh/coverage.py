@@ -159,10 +159,15 @@ def resolve(traces, root):
 def trace(module, root, scratch):
     """The absolute paths `module`'s checks and tests name, which must pass."""
     prefix = scratch / "trace"
+    # One strace services every compiler and linker. Run the driver's tests one at a time
+    # so the overlay cases don't spend their nextest timeout waiting on each other's file probes.
+    env = os.environ.copy()
+    if module == "driver":
+        env["NEXTEST_TEST_THREADS"] = "1"
     result = subprocess.run(
         ["strace", "-f", "-ff", "-qq", "-y", "--seccomp-bpf", "-e", f"trace={SYSCALLS}", "-o", str(prefix),
          "sh/dispatch.sh", "ci", f"--only={module}"],
-        cwd=root)
+        cwd=root, env=env)
     if result.returncode != 0:
         # Each process's trace, named by its pid as strace's own error names it, outlives the
         # scratch directory, and the nightly uploads it.

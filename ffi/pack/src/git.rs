@@ -124,7 +124,7 @@ impl Repo {
 		Ok(files)
 	}
 
-	fn git(&self, args: &[&str]) -> Result<Vec<u8>> {
+	pub(crate) fn git(&self, args: &[&str]) -> Result<Vec<u8>> {
 		run(&self.root, args)
 	}
 }

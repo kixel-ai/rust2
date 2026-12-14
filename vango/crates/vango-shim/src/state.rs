@@ -146,7 +146,7 @@ impl State {
 		let staged = tempfile::Builder::new()
 			.prefix(".link")
 			.make_in(&dir, |staged| place(exe, staged))?;
-		staged.persist(&path).map_err(|error| error.error)?;
+		publish_trampoline(staged, &path)?;
 		Ok(path)
 	}
 
@@ -166,6 +166,16 @@ impl State {
 	#[cfg(windows)]
 	fn source(&self, exe: &Path) -> io::Result<Digest> {
 		self.digest(exe)
+	}
+}
+
+fn publish_trampoline(staged: tempfile::NamedTempFile<()>, path: &Path) -> io::Result<()> {
+	// The directory identifies the shim. A concurrent winner installed the same trampoline
+	// and may already be running it, which prevents replacement on Windows.
+	match staged.persist_noclobber(path) {
+		Ok(()) => Ok(()),
+		Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+		Err(error) => Err(error.error),
 	}
 }
 

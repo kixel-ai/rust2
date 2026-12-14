@@ -52,6 +52,9 @@ for name in "${variants[@]}"; do
     [[ " ${all_variants[*]} " == *" $name "* ]] || die "unknown variant: $name"
 done
 
+# shellcheck source=bench/build/measure.sh
+source "$bench/measure.sh"
+
 config=$(taplo get -f "$bench/nix.toml" -o json)
 field() { jq -r "$1" <<<"$config"; }
 mapfile -t packages < <(field '.packages[]')
@@ -113,20 +116,16 @@ checkout() {
     [[ -z $patch ]] || git -C "$src" apply --index "$patch" || die "--patch does not apply at moq $rev"
 }
 
-# Times one command with hyperfine, its output in the log. hyperfine runs a
-# command without a shell, so one redirects it.
 time_cmd() { # json log command...
-    local json=$1 log=$2 cmd
+    local json=$1 log=$2
     shift 2
-    cmd="$(printf '%q ' "$@") >$(printf '%q' "$log") 2>&1"
-    hyperfine --style none --runs 1 --export-json "$json" "bash -c $(printf '%q' "$cmd")" >/dev/null ||
+    time_build "$json" "$log" "$(printf '%q ' "$@")" ||
         { tail -60 "$log" >&2 && die "failed: $*"; }
 }
 
-# One hyperfine measurement, as the results record it.
 measurement() { # hyperfine.json
-    jq -c '.results[0].measurements[0]
-        | {wall: .time_wall_clock.value, cpu: .time_cpu.value, instructions: .instructions.value, rss: .memory_peak_resident.value}' "$1"
+    build_measurement "$1" | jq -c \
+        '{wall: .time_wall_clock.value, cpu: .time_cpu.value, instructions: .instructions.value, rss: .memory_peak_resident.value}'
 }
 
 # Appends one step's result. `compiled` counts the compilations that ran the

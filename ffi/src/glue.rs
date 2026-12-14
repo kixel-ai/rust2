@@ -109,7 +109,7 @@ impl Owned {
 					let part = n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0');
 					let part = part && n.parse::<usize>().is_ok_and(|n| n >= 2);
 					let written = || {
-						let head = crate::kotlin::HEAD.as_bytes();
+						let head = rust2_kt::HEAD.as_bytes();
 						let mut start = vec![0; head.len()];
 						let read = std::fs::File::open(entry.path())
 							.and_then(|mut f| std::io::Read::read_exact(&mut f, &mut start));
@@ -269,8 +269,8 @@ impl Crate<'_> {
 		let kio = rust2_c::glue::kio(self.abi, self.cargo, crate::web::TARGET);
 		let (cpp, kotlin, python, swift, go, web, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| rust2_cpp::generate(rest, packages));
-			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
-			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
+			let kotlin = s.spawn(|| rust2_kt::generate(self.abi, packages, contract));
+			let python = s.spawn(|| rust2_py::generate(rest, packages, contract));
 			let swift = s.spawn(|| rust2_swift::generate(rest, packages, contract));
 			let go = s.spawn(|| rust2_go::generate(rest, packages, contract, module));
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract, kio.as_deref()));
@@ -335,7 +335,7 @@ impl Crate<'_> {
 			output.file(&out.join("include").join(path), header);
 		}
 		output.file(&out.join("src/jni/mod.rs"), &kotlin.glue);
-		output.file(&out.join("src/jni/rt.rs"), crate::kotlin::GLUE_RUNTIME);
+		output.file(&out.join("src/jni/rt.rs"), rust2_kt::GLUE_RUNTIME);
 		for (name, source) in &kotlin.kotlin {
 			output.file(&out.join("kotlin").join(name), source);
 		}
@@ -345,12 +345,12 @@ impl Crate<'_> {
 		);
 		// The rust2.std package's sources, which the Kotlin imports, for rust2's tests and a
 		// build from source; the Maven package requires the published one.
-		for (path, source) in crate::kotlin::STD {
+		for (path, source) in rust2_kt::STD {
 			output.file(&out.join("kotlin").join(path), source);
 		}
 		output.file(&out.join("src/python/mod.rs"), &python.glue);
-		output.file(&out.join("src/python/rt.rs"), crate::python::GLUE_RUNTIME);
-		output.file(&out.join("python/rust2_std/__init__.py"), crate::python::STD);
+		output.file(&out.join("src/python/rt.rs"), rust2_py::GLUE_RUNTIME);
+		output.file(&out.join("python/rust2_std/__init__.py"), rust2_py::STD);
 		output.file(&out.join("python/rust2_std/py.typed"), "");
 		output.file(
 			&out.join("python").join(format!("{}.py", self.abi.prefix)),

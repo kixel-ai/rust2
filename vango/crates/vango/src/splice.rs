@@ -434,7 +434,12 @@ pub struct Edit<'a> {
 
 /// Compile an edited unit on its own and keep its changed objects to splice, handing its
 /// dependents the unit as it last built. `None` when its dependents must rebuild instead.
-pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
+pub fn attempt(
+	context: &Ctx,
+	edit: Edit,
+	action: &mut crate::explain::Action,
+	incremental: Option<&(Digest, PathBuf)>,
+) -> Result<Option<Built>> {
 	let splicer = &context.splicer;
 	let index = edit.index;
 	if !splicer.enabled() || !splicer.own[index] {
@@ -453,7 +458,7 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 	}
 	// Waiting for a slot after classifying would leave time to save an edit rustc then compiles
 	// unclassified. One saved while it runs is caught after.
-	let token = context.token()?;
+	let token = context.token(action)?;
 	let changed = edit.inputs.changed(&stamp.inputs)?;
 	if changed.is_empty() {
 		return Ok(None);
@@ -512,7 +517,10 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		None => edit.invocation.clone(),
 	};
 	let mounts = context.mounts_for(unit);
-	let finished = process::run(&invocation, &context.jobserver, mounts, |line| render(line, mounts))?;
+	action.record_seed(incremental);
+	let finished = process::run(&invocation, &context.jobserver, mounts, |line| {
+		render(line, mounts);
+	})?;
 	drop(token);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
@@ -549,6 +557,14 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		"the outputs of {} did not go back as they were",
 		describe(session, unit)
 	);
+	// The consumers still see the old artifact. Record the inputs of the isolated compile.
+	let mut observed = stamp.inputs;
+	for (name, (_, digest)) in changed.into_iter().zip(classified) {
+		action.changes.push(format!("changed {name}"));
+		observed.0.insert(name, digest);
+	}
+	action.inputs = Some(observed);
+	action.spliced = true;
 	splicer.pending.lock().expect("unpoisoned").push(Pending {
 		unit: index,
 		objects,
