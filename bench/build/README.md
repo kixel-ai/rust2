@@ -715,6 +715,26 @@ On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without
 
 Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
 
+### Cross-host incremental seeds over Tailscale
+
+**No-go for automatic main sync** (2026-12-13). A host with a matching local observation pays for the same compile either way. Even against a seed one source change behind, publishing and fetching a fresh snapshot cost more wall time than it saved in this sample. A pre-existing object can help a cold host. The measurements don't establish a fleet CPU and wall win for creating and distributing those objects.
+
+One public `moq-net` dev library session was 169,234,477 file bytes, or 66,272,540 bytes as tar compressed with `zstd -1 -T1` (0.289 s wall, 0.416 CPU-s). Over a direct Tailscale connection from Linux ARM64 to a Linux x86-64 temporary file and back, one established SSH stream took 1.779 s to store and 1.610 s to fetch. Separate SSH calls including startup took 1.904 and 1.911 s and the returned SHA-256 matched. This measures transport only. The peer never ran rustc. Reuse below was on the original ARM host with identical target, compiler, flags, checkout, Cargo home, dependency and sysroot paths. Cross-host reuse needs those to match, including paths inside the mount namespace.
+
+Each row is the median of three marker edits, rotating order on a shared host. Times include staging and compiling, before network and compression. CPU is user plus system, instructions are for the build only.
+
+| Available seed | Stage (ms) | Wall (s) | CPU-s | Instructions (G) |
+| --- | ---: | ---: | ---: | ---: |
+| Matching local reflink | 14 | 2.33 | 1.87 | 7.94 |
+| Previous source reflink | 8 | 4.53 | 2.61 | 11.86 |
+| Returned matching archive | 233 | 2.20 | 2.08 | 7.93 |
+
+The 14 ms clone is close to the earlier 17 ms reference. Matching local wall ranged from 2.19 to 8.51 s, so don't credit the archive with a faster compile. Adding the established fetch gives 3.81 s, or **5.88 s** including compression and upload, at least **2.49 CPU-s** before SSH, peer and Tailscale CPU. An empty session took 10.08 s and 9.99 CPU-s once with dependencies already built. An on-demand hit could beat that, but only the first edit without a session needs a seed. The shim ranks local observations by matching input digests, newest first on ties. These cases isolate the available choices without timing daemon lookup or assuming every edit gets a stale seed.
+
+In the week ending 2026-12-14 03:00 UTC, the ARM builder's moq reflogs showed seven distinct local commits touching `rs/moq-net/src` against 81 first-parent changes there on main. Count unique hashes for ordinary `commit:` entries in `git log -g --all --format='%H %gs'` and compare `git log --first-parent origin/main`, both restricted to that path and window. This is a host activity proxy. Reflogs can expire and commits count neither uncommitted builds nor cache misses. Publishing every such change at this size would upload 5.37 GB and spend 34 CPU-s compressing per week for this library alone. Even seven empty-session hits would save only about 55 compile-and-stage CPU-s before publication and transport. Seven stale-session hits would save under four.
+
+To reproduce in the build-bench shell, use the [corpus](corpus.toml) moq pin and the build-bench nightly (rustc 1.101.0-nightly, 1a2c4797e) on Linux under `unshare -rm`. With wrappers unset, run `CARGO_INCREMENTAL=0 cargo rustc --locked -p moq-net --lib -- -Cincremental="$PWD/../seed" -Zincremental-info`. Move the resulting directory aside. Repeat with just `rs/moq-net/src` from the parent of [the last moq-net change](https://github.com/moq-dev/moq/commit/9bf34b20dd) (touch the crate root after restoring older files so Cargo recompiles), then restore the pin. Stream the compressed pinned directory to a temporary object over SSH, timing from peer readiness to write acknowledgement and then through the last returned byte. For each [marker edit](run.sh) of `rs/moq-net/src/lib.rs`, restore each seed into the same empty location with `cp -a --reflink=always` or `zstd -dc received.zst | tar --no-same-owner -xf -`. Touch the root before each build, time staging and `perf stat -e instructions:u` around the same Cargo command separately, and move the updated session away after each build.
+
 ## Cranelift for moq's CI
 
 Recommended on 2026-10-25: moq's CI keeps building its tests with LLVM, since 42 of its 5418 tests fail under Cranelift.
