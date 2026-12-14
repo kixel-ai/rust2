@@ -1323,8 +1323,9 @@ with `just ts test --test fixtures -- --exact flate`. The ts-only gate excludes 
 and its FFI build. Cargo builds the default workspace packages together.
 Separate manifests, profile flags and feature selections get their own invocations.
 Each test reads its own copy, so the native build and its Cargo lock wait stay outside
-the timeout. The nightly encoder and fuzz runs prepare just their own module. General
-filters still prepare the whole set, so a broken native fixture stops the run up front.
+the timeout. The nightly encoder and fuzz runs and an exact `bindgen` run prepare only
+their own fixtures. General filters prepare the whole set, so a broken build stops the run
+up front.
 
 Each translation, native build, `tsc` check, and differential run replays from a stamp
 in the target directory's scratch while everything it reads is unchanged, by content: the
@@ -1448,8 +1449,9 @@ an edit reruns only the steps that read what it changed.
   glue the `wasm-bindgen` CLI makes for it, which the dev shell provides at 0.2.129, a
   fresh instance of the glue per instance of the WASM. A JS error neither side catches is
   compared by its message. It is translated again under `wasm-bindgen-0.2.130.lock`, the
-  next schema, and compared against the same native run. `refused.toml`, with its
-  `refused` feature, holds what translation refuses, with the errors in `refused.txt`.
+  next schema, and compared against the same native run. Both dependency graphs build during
+  preparation. Nextest runs both translations, type checks and comparisons.
+  `refused.toml`, with its `refused` feature, lists rejected inputs. `refused.txt` holds the errors.
 - `encoder` drives web-rs's web-codecs, as published, through web-sys, a workspace of its
   own like `bindgen`'s, built with `--cfg=web_sys_unstable_apis`. Its harness makes,
   calls, drops, and forgets closures of each kind, awaits promises and spawns tasks,

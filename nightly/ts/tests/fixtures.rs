@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use rust2_driver_launch::sysroot;
 use rust2_step as step;
 use step::{Step, Tests};
 
@@ -663,6 +664,9 @@ impl Build {
 				step::copy(&built.with_extension("wasm"), &wasm);
 			});
 		}
+		if self.names == ["bindgen"] {
+			prepare_bindgen();
+		}
 	}
 }
 
@@ -1167,6 +1171,54 @@ export const run = (input: rs.ByteSlice) => script(rs.byteSliceView(input));
 	compare(wasm, out, "caller.ts", 800, None);
 }
 
+/// Check both dependency graphs with the same MIR profile and sysroot as the driver.
+/// With no translation configured the wrapper passes every crate to the compiler cache,
+/// so even a broken translation stays isolated to the bindgen test.
+fn prepare_bindgen() {
+	// The next schema: a copy of the fixture with its other lockfile, beside the shared
+	// `wasm.rs` its `lib.rs` reaches.
+	let next = scratch().join("bindgen").join("next");
+	let _ = std::fs::remove_dir_all(&next);
+	for file in [
+		"Cargo.toml",
+		"ts.toml",
+		"src/lib.rs",
+		"src/harness.rs",
+		"src/imports.rs",
+	] {
+		step::copy(&fixture("bindgen").join(file), &next.join(file));
+	}
+	step::copy(
+		&fixture("bindgen").join("wasm-bindgen-0.2.130.lock"),
+		&next.join("Cargo.lock"),
+	);
+	let wasm_rs = scratch().join("bindgen").join("wasm.rs");
+	step::copy(&manifest_dir().join("fixtures").join("wasm.rs"), &wasm_rs);
+
+	let sysroot = sysroot::resolve("rust2-ts", TARGET).unwrap();
+	for (dir, target) in [
+		(fixture("bindgen"), scratch().join("build/bindgen")),
+		(next, scratch().join("build/bindgen/next")),
+	] {
+		let mut cmd = cargo();
+		cmd.current_dir(dir)
+			.args(["check", "--locked", "--lib", "--target", TARGET, "--target-dir"])
+			.arg(target)
+			.args(sysroot::profile_args())
+			.env("RUSTFLAGS", remap())
+			.env("RUSTC_WRAPPER", TESTS.driver())
+			.env_remove("RUST2_TS_CONFIG")
+			.env(sysroot::VAR, &sysroot)
+			.env("CARGO_CACHE_RUSTC_INFO", "0")
+			.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
+			.env("CARGO_UNSTABLE_SEPARATE_NIGHTLIES", "true");
+		if let Some(cache) = std::env::var_os("RUSTC_WRAPPER") {
+			cmd.env("RUST2_DRIVER_CACHE", cache);
+		}
+		assert!(cmd.status().expect("running cargo").success(), "{cmd:?} failed");
+	}
+}
+
 /// js-sys's and web-sys's imports, and the fixture's own of each kind, as direct JS calls.
 /// The native side runs through wasm-bindgen's CLI, whose JS glue must match the
 /// fixture's locked wasm-bindgen exactly; the translated side, once per schema translation
@@ -1205,25 +1257,8 @@ fn bindgen() {
 	typecheck(&out);
 	compare(&glued, &out, "caller.ts", cases, Some(&js));
 
-	// The next schema: a copy of the fixture with its other lockfile, beside the shared
-	// `wasm.rs` its `lib.rs` reaches.
 	let next = scratch().join("bindgen").join("next");
-	let _ = std::fs::remove_dir_all(&next);
-	for file in [
-		"Cargo.toml",
-		"ts.toml",
-		"src/lib.rs",
-		"src/harness.rs",
-		"src/imports.rs",
-	] {
-		step::copy(&fixture("bindgen").join(file), &next.join(file));
-	}
-	step::copy(
-		&fixture("bindgen").join("wasm-bindgen-0.2.130.lock"),
-		&next.join("Cargo.lock"),
-	);
 	let wasm_rs = scratch().join("bindgen").join("wasm.rs");
-	step::copy(&manifest_dir().join("fixtures").join("wasm.rs"), &wasm_rs);
 	let out = scratch().join("bindgen").join("next-out");
 	// The copy, made of what the fixture's reads hold, and the sources its native build lists.
 	let inputs = [next.clone(), wasm_rs];

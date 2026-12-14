@@ -172,6 +172,7 @@ pub fn prepare(repo: &Repo, packages: &[OsString], nextest: &mut Command, args: 
 		&& sep == "--"
 		&& exact == "--exact"
 		&& let Some(fixture) = match name.to_str() {
+			Some("bindgen") => Some("bindgen"),
 			Some("codec_fuzz") => Some("codec"),
 			Some("encoder") => Some("encoder"),
 			Some("flate") => Some("flate"),
