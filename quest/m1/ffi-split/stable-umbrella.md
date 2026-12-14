@@ -94,7 +94,7 @@ Decided 2026-12-13 (maintainer, `/quest-plan` and `/quest-run` in `rust2`):
 
 ## Required
 
-- [Split JS/TS backends into stable rust2-js, rust2-wasm, and native rust2-node](/quest/m1/ffi-split/js-bindings.md) - extracts the final three language backends into stable libraries so `ffi/src/` holds only the umbrella CLI to move here
+- [Split JS/TS backends into stable rust2-js, rust2-wasm, and rust2-node](/quest/m1/ffi-split/js-bindings.md) - extracts the final three language backends into stable libraries so `ffi/src/` holds only the umbrella CLI to move here
 
 ## Related
 
