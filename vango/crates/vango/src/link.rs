@@ -596,12 +596,18 @@ enum Item {
 	Flag(Arg),
 }
 
+impl Item {
+	fn rlib(&self) -> Option<&PathBuf> {
+		match self {
+			Self::Rlib(path) => Some(path),
+			_ => None,
+		}
+	}
+}
+
 impl Member {
 	fn rlibs(&self) -> impl Iterator<Item = &PathBuf> {
-		self.items.iter().filter_map(|item| match item {
-			Item::Rlib(path) => Some(path),
-			_ => None,
-		})
+		self.items.iter().filter_map(Item::rlib)
 	}
 
 	/// The arguments other than objects and crates, which must match to share a link.
@@ -1047,6 +1053,25 @@ fn inspect_rlib(path: &Path) -> Result<Rlib> {
 	Ok(Rlib { section, defines })
 }
 
+/// Keep each archive in the last member that links it, including any repeats there.
+/// When A needs B scanned after it, each rustc link containing A also supplies B
+/// after it. Thus the last member with B either comes later than the last with A
+/// or orders them itself. Independent crates can switch order between members.
+fn archives<'a>(members: impl Iterator<Item = impl Iterator<Item = &'a PathBuf>>) -> Vec<&'a PathBuf> {
+	let mut order = Vec::new();
+	let mut last = HashMap::new();
+	for (index, member) in members.enumerate() {
+		for path in member {
+			last.insert(path, index);
+			order.push((index, path));
+		}
+	}
+	order
+		.into_iter()
+		.filter_map(|(i, path)| (last[path] == i).then_some(path))
+		.collect()
+}
+
 /// A linked executable, hashed once for every target it runs.
 struct Linked {
 	exe: PathBuf,
@@ -1075,7 +1100,7 @@ fn link(
 	// Key: the toolchain, the linker and its environment, each target's recorded link and objects,
 	// and everything each target depends on.
 	let mut hasher = Hasher::new();
-	hasher.update(b"vango-link-v1\0");
+	hasher.update(b"vango-link-v2\0");
 	hasher.update(context.toolchain.as_bytes());
 	let scope = match linker.digest {
 		Some(linker) => {
@@ -1187,9 +1212,7 @@ fn link(
 			continue;
 		}
 		in_gap = true;
-		let mut rlibs: Vec<&PathBuf> = Vec::new();
 		for (member, member_gaps) in group.iter().zip(&gaps) {
-			let mut cursor = 0;
 			for item in &member_gaps[gap] {
 				match item {
 					Item::Object(object) => {
@@ -1206,18 +1229,12 @@ fn link(
 							objects.push(object.path.clone());
 						}
 					}
-					// Merge the crate lists, keeping each target's own order.
-					Item::Rlib(rlib) => match rlibs.iter().position(|r| *r == rlib) {
-						Some(at) => cursor = cursor.max(at + 1),
-						None => {
-							rlibs.insert(cursor, rlib);
-							cursor += 1;
-						}
-					},
+					Item::Rlib(_) => {}
 					Item::Flag(_) => unreachable!("gaps hold no flags"),
 				}
 			}
 		}
+		let rlibs = archives(gaps.iter().map(|runs| runs[gap].iter().filter_map(|item| item.rlib())));
 		for path in objects.drain(..).chain(rlibs.into_iter().cloned()) {
 			args.push(utf8(&path)?.to_owned());
 		}

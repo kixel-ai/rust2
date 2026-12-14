@@ -418,7 +418,7 @@ Run `nix develop .#build-bench --command quest gate bench/build/vango.sh --cold-
 
 The private scratch directory holds the timings and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
 
-On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests ([archive order](/quest/m0/vango-unified-archive-order.md)). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-bench shell, set:
+On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-bench shell, set:
 
 ```bash
 host=$(rustc -vV | sed -n 's/^host: //p')
