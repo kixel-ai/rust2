@@ -20,7 +20,7 @@ mod trace;
 use std::io;
 
 pub use blake3::{Hash as Digest, Hasher};
-pub use client::{CacheHit, Claim, Client, Commit, Producer, Waiter};
+pub use client::{CacheHit, Claim, Client, Commit, InputSearch, Producer, Waiter};
 pub use daemon::hub::{Grants, Hub, Oidc};
 pub use daemon::{CONNECTIONS_PER_SOCKET, Config, Daemon};
 pub use depfile::{Depfile, DepfileError, Escaping};

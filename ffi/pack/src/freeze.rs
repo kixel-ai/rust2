@@ -221,6 +221,8 @@ pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Optio
 			.map(|thread| thread.join().expect("cargo-semver-checks' runner panicked"))
 			.collect()
 	});
+	// A lint is a successful major-bump report only if every target finished its check.
+	let mut first = None;
 	for (target, output) in targets.iter().zip(outputs) {
 		let output = output?;
 		let text = format!(
@@ -232,10 +234,10 @@ pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Optio
 			Some(0) => {}
 			// Its exit code for failed lints; anything else, such as a missing tool or target, is no break.
 			Some(100) => {
-				return Ok(Some(Break::Lints {
+				first.get_or_insert(Break::Lints {
 					target: *target,
 					output: text,
-				}));
+				});
 			}
 			_ => bail!(
 				"cargo-semver-checks failed on {} with features [{}] (`nix develop` provides it and each target's std):\n{text}",
@@ -244,7 +246,7 @@ pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Optio
 			),
 		}
 	}
-	Ok(None)
+	Ok(first)
 }
 
 /// The rustflags `cargo-semver-checks` builds with, encoded: the caller's, as cargo reads them (a
@@ -324,4 +326,93 @@ pub fn check(repo: &Repo, release: &str) -> Result<()> {
 			target.features
 		),
 	}
+}
+
+/// What `rust2-release`'s `check` hook reports for rust2-std: the bump the checkout needs over
+/// the crate at its newest `rust2-std-v<version>` tag, whatever the versions, which the planner
+/// has yet to bump. A changed `abi.txt` or a broken Rust API is `major`; anything less is left to
+/// the planner's own checks. `rust2-release` requires that tag for each published version, and
+/// the author of a breaking change bumps `ABI` in lib.rs with the version, as [`check`] demands.
+pub fn report(repo: &Repo) -> Result<serde_json::Value> {
+	let none = || serde_json::json!([{"package": NAME, "bump": "none"}]);
+	let Some(tag) = newest_tag(repo)? else {
+		return Ok(none());
+	};
+	let dir = repo
+		.locate(&tag, CRATE, NAME)?
+		.with_context(|| format!("{tag} holds no {NAME}"))?;
+	let crate_dir = repo.root().join(CRATE);
+	let major = |message: String| serde_json::json!([{"package": NAME, "bump": "major", "breaks": [message]}]);
+	// A new ABI needs no API check to be `major`.
+	if repo.show(&tag, &format!("{dir}/abi.txt"))? != Some(read(&crate_dir.join("abi.txt"))?) {
+		return Ok(major(format!("abi.txt changed since {tag}")));
+	}
+	let baseline = Baseline {
+		files: released(repo, &tag, &dir)?,
+		dir,
+	};
+	// The tag's crate as written needs no rustdoc builds to be `none`.
+	if checkout_files(&crate_dir, "")? == baseline.files {
+		return Ok(none());
+	}
+	Ok(match api(repo.root(), &baseline, &TARGETS)? {
+		None => none(),
+		Some(Break::Features(dropped)) => major(format!("dropped the features {} of {tag}", dropped.join(", "))),
+		Some(Break::Lints { target, output }) => major(format!(
+			"the Rust API on {} with features [{}] breaks {tag}'s:\n{output}",
+			target.triple, target.features
+		)),
+	})
+}
+
+/// The newest `rust2-std-v<version>` tag, by version.
+fn newest_tag(repo: &Repo) -> Result<Option<String>> {
+	let prefix = format!("{NAME}-v");
+	let listing = repo.git(&["tag", "--list", &format!("{prefix}*")])?;
+	let mut newest: Option<(Version, String)> = None;
+	for tag in String::from_utf8(listing)
+		.context("git listed a non-UTF-8 tag")?
+		.lines()
+	{
+		// rust2-release plans stable versions alone, so a prerelease tag is no baseline.
+		let Ok(version) = tag[prefix.len()..].parse::<Version>() else {
+			eprintln!("rust2-pack-std: skipping {tag}, which names no 0.<ABI>.<patch> version");
+			continue;
+		};
+		if newest.as_ref().is_none_or(|(v, _)| version > *v) {
+			newest = Some((version, tag.to_string()));
+		}
+	}
+	Ok(newest.map(|(_, tag)| tag))
+}
+
+/// The files the checkout's crate in `dir` packages as written, by path under `prefix`.
+fn checkout_files(dir: &Path, prefix: &str) -> Result<Files> {
+	let mut files = Files::new();
+	for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+		let entry = entry.with_context(|| format!("reading {}", dir.display()))?;
+		let name = entry
+			.file_name()
+			.into_string()
+			.map_err(|name| anyhow::anyhow!("a non-UTF-8 path {name:?}"))?;
+		let path = if prefix.is_empty() {
+			name
+		} else {
+			format!("{prefix}/{name}")
+		};
+		if !packaged(&path) {
+			continue;
+		}
+		let kind = entry.file_type()?;
+		if kind.is_dir() {
+			files.extend(checkout_files(&entry.path(), &path)?);
+		} else if kind.is_symlink() {
+			// Its target, as git holds a link and `Repo::files` reads it.
+			let target = std::fs::read_link(entry.path()).with_context(|| format!("reading {path}"))?;
+			files.insert(path, target.to_string_lossy().replace('\\', "/").into_bytes());
+		} else {
+			files.insert(path, read(&entry.path())?);
+		}
+	}
+	Ok(files)
 }

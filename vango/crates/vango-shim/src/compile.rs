@@ -578,6 +578,16 @@ impl<'a> Session<'a> {
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
+		// Rustdoc records canonical extern paths, including Windows' verbatim prefix.
+		// Give that spelling its own root so replay doesn't expand it as the ordinary target path.
+		let canonical_target = if cfg!(windows) && unit.tool == Tool::RustdocJson {
+			target_dir
+				.map(Path::canonicalize)
+				.transpose()
+				.map_err(|error| format!("resolving rustdoc target: {error}"))?
+		} else {
+			None
+		};
 		let html = if unit.tool == Tool::RustdocHtml {
 			Some(
 				Html::prepare(call, unit, state.dir(), |name| {
@@ -597,17 +607,18 @@ impl<'a> Session<'a> {
 			("cargo", cargo_home.as_deref()),
 			("sysroot", Some(sysroot.as_path())),
 		];
-		for (name, path) in &named {
+		let named = canonical_target
+			.as_deref()
+			.map(|path| ("canonical-target", Some(path)))
+			.into_iter()
+			.chain(named);
+		for (name, path) in named.clone() {
 			field(name.as_bytes());
 			field(&[u8::from(path.is_some())]);
 		}
 		// Re-resolve rustdoc's directory probes against this invocation's private tree.
 		// Without tracing, prepare conservatively keys all available documentation.
-		let roots = Roots::new(
-			named
-				.into_iter()
-				.chain(html.as_ref().map(|html| ("doc", Some(html.0.path())))),
-		);
+		let roots = Roots::new(named.chain(html.as_ref().map(|html| ("doc", Some(html.0.path())))));
 		let mut keyed = |keying: Keying, bytes: &[u8]| -> Result<(), Uncached> {
 			match keying {
 				Keying::Located => {
@@ -1032,7 +1043,7 @@ impl<'a> Session<'a> {
 		command.args(&self.remap);
 		// CodeView names the object inside a dependency's rlib. Its source tree is
 		// outside the workspace, but its object still lives under this target directory.
-		if self.target.ends_with("-windows-msvc") && self.remap.is_none() {
+		if self.unit.tool == Tool::Rustc && self.target.ends_with("-windows-msvc") && self.remap.is_none() {
 			let mut map = OsString::from("--remap-path-prefix=");
 			map.push(&self.out_dir);
 			map.push("=.");

@@ -335,6 +335,7 @@ fn another_worktree_hits_every_crate() {
 	// Restored dep-info, artifact notices, and diagnostics name this worktree, never the producer's.
 	let replayed = text(&replayed);
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 	assert!(replayed.contains("unused variable"), "{replayed}");
 	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
 		let path = entry.unwrap().path();
@@ -349,7 +350,7 @@ fn another_worktree_hits_every_crate() {
 		let mut lines: Vec<String> = output
 			.lines()
 			.filter(|line| line.contains("compiler-message"))
-			.map(|line| line.replace(ws.to_str().unwrap(), "<ws>"))
+			.map(|line| line.replace(&json_path(ws), "<ws>"))
 			.collect();
 		lines.sort();
 		lines
@@ -483,7 +484,7 @@ fn linked_object_keys_the_binary() {
 	// Every flag rides in the key verbatim, with no allowlist to bypass.
 	let flags = format!("-Clink-arg={}", object.display());
 	#[cfg(target_os = "linux")]
-	let flags = format!("{flags}\x1f-Clink-arg=-Wl,--threads=1");
+	let flags = format!("{flags}\x1f-Clink-arg=-Wl,--build-id=sha1");
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("CARGO_ENCODED_RUSTFLAGS", &flags);
@@ -733,6 +734,11 @@ fn cargo_shim_copied_as_cargo_wraps_rustc() {
 /// What rust2-release passes rustdoc for its JSON.
 const JSON_FLAGS: &str = "-Z unstable-options --document-private-items --output-format=json --cap-lints=allow";
 
+fn json_path(path: &Path) -> String {
+	let quoted = serde_json::to_string(path).unwrap();
+	quoted[1..quoted.len() - 1].to_owned()
+}
+
 /// Each crate's rustdoc JSON in the workspace's doc directory, with the workspace's path as `<ws>`.
 fn docs(ws: &Path) -> Vec<(String, String)> {
 	let mut docs: Vec<(String, String)> = fs::read_dir(ws.join("target/doc"))
@@ -742,7 +748,7 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 		.map(|path| {
 			let json = fs::read_to_string(&path).unwrap();
 			let name = path.file_name().unwrap().to_string_lossy().into_owned();
-			(name, json.replace(ws.to_str().unwrap(), "<ws>"))
+			(name, json.replace(&json_path(ws), "<ws>"))
 		})
 		.collect();
 	docs.sort();
@@ -786,6 +792,7 @@ fn rustdoc_json_restores_in_another_worktree() {
 	assert_eq!(stats.actions, compiles + 3, "{stats:?}");
 	assert_eq!(stats.local_hits, 2 * compiles + 3, "{stats:?}");
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 
 	// The restored JSON is what rustdoc writes uncached, extern crates' paths naming this worktree.
 	let plain = fixture.workspace("plain");
@@ -798,11 +805,8 @@ fn rustdoc_json_restores_in_another_worktree() {
 	run(command);
 	let expected = docs(&plain);
 	assert_eq!(expected.len(), 3);
-	assert!(
-		expected
-			.iter()
-			.any(|(_, json)| json.contains("<ws>/target/debug/deps/"))
-	);
+	let deps = json_path(&Path::new("<ws>").join("target").join("debug").join("deps").join(""));
+	assert!(expected.iter().any(|(_, json)| json.contains(&deps)), "{deps}");
 	assert_eq!(docs(&b), expected);
 	assert_eq!(docs(&a), expected);
 
@@ -1188,6 +1192,57 @@ fn build_script_naming_no_input_hits_on_what_it_read() {
 	assert!(build("c", "two\n", "x\n").starts_with("42 two x "));
 	// So does one whose workspace file outside the package differs, while the first worktree's still matches.
 	assert!(build("d", "one\n", "y\n").starts_with("42 one y "));
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn traced_c_build_hits_across_linked_worktrees() {
+	let fixture = Fixture::new();
+	let repo = undeclared_workspace(
+		&fixture,
+		"repo",
+		"one",
+		"x",
+		r#"assert!(std::process::Command::new(env::var_os("CC").unwrap())
+			.args(["-pipe", "-c", "native.c", "-o"])
+			.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
+			.status().unwrap().success());"#,
+	);
+	write(&repo.join("app/native.c"), "int value(void) { return 42; }\n");
+	let git = |args: &[&str]| {
+		let mut command = Command::new("git");
+		command
+			.current_dir(&repo)
+			.env("GIT_CONFIG_GLOBAL", "/dev/null")
+			.args(args);
+		run(command);
+	};
+	git(&["init"]);
+	git(&["add", "."]);
+	git(&[
+		"-c",
+		"user.name=test",
+		"-c",
+		"user.email=test@example.org",
+		"commit",
+		"-m",
+		"fixture",
+	]);
+	let build = |name: &str| {
+		git(&["worktree", "add", "--detach", name, "HEAD"]);
+		let ws = repo.join(name);
+		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
+		// The Nix shell wrapper probes /dev/tty, which the tracer correctly refuses to replay.
+		if let Some(nix) = env::var_os("NIX_CC") {
+			let gcc = fs::read_to_string(Path::new(&nix).join("nix-support/orig-cc")).unwrap();
+			cmd.env("CC", Path::new(gcc.trim()).join("bin/gcc"));
+		}
+		fixture.run(cmd.arg("build"));
+		app(&ws)
+	};
+	let first = build("a");
+	assert!(first.starts_with("42 one x "), "{first}");
+	assert_eq!(build("b"), first, "the whole script run should hit");
 }
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
