@@ -1715,6 +1715,7 @@ fn paths() {
 /// A workspace of two binaries over registry crates unpacked into a fresh `CARGO_HOME`: `app` links
 /// `far`, whose unused function calls a native symbol nothing defines, and `near`, and `other` links only
 /// `near`. Returns the workspace and `CARGO_HOME`.
+#[cfg(target_os = "linux")]
 fn third_party(dir: &Path) -> (PathBuf, PathBuf) {
 	let home = dir.join("home");
 	let registry = home.join("registry/src/index.crates.io-1949cf8c6b5b557f");
@@ -1776,6 +1777,7 @@ fn third_party(dir: &Path) -> (PathBuf, PathBuf) {
 }
 
 /// Whether an executable loads a prelinked shared library.
+#[cfg(target_os = "linux")]
 fn prelinked(exe: &Path) -> bool {
 	let data = fs::read(exe).unwrap();
 	data.windows(b"libvango-3p-".len()).any(|w| w == b"libvango-3p-")
