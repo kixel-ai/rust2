@@ -354,6 +354,8 @@ Daemon CPU is the change in `ps` time over the launch, at 10 ms resolution, so i
 
 [vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome, keyed by its target, with [vango-parity.py](vango-parity.py), which fails the script when either run crashes, their exit statuses differ, either logs no tests, or any outcome differs. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
 
+Run `nix develop .#build-bench --command quest gate bench/build/vango-socket.test.sh target/debug` after building `vangod` to check both daemons and socket cleanup from a long checkout path.
+
 ```bash
 bench/build/vango.sh            # moq and rust2; reports in .tmp/vango-bench/<corpus>/report.md
 bench/build/vango.sh moq

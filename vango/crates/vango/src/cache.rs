@@ -11,8 +11,8 @@ use anyhow::{Context, Result, bail};
 use tokio::runtime::Runtime;
 use vango_cache::telemetry::{Lookup, Miss};
 use vango_cache::{
-	Artifact, CacheHit, Client, Depfile, Digest, Endpoint, Error, Escaping, Hasher, InputSet, Namespace, Observation,
-	Output, Submission,
+	Artifact, CacheHit, Client, Depfile, Digest, Endpoint, Error, Escaping, Hasher, InputSearch, InputSet, Namespace,
+	Observation, Output, Submission,
 };
 
 use crate::rustc::{Invocation, utf8};
@@ -60,7 +60,10 @@ impl Cache {
 		};
 		let client = Client::new(endpoint.clone(), Namespace::Local);
 		runtime
-			.block_on(client.input_sets(digest_of(b"vango-probe")))
+			.block_on(InputSearch::new(
+				std::slice::from_ref(&client),
+				digest_of(b"vango-probe"),
+			))
 			.with_context(|| {
 				format!(
 					"no Vango cache daemon answers at {}; start one with `vangod serve` or pass --no-cache",
@@ -85,20 +88,27 @@ impl Cache {
 			return Ok(Lookup::Miss(Miss::Disabled));
 		};
 		let _connection = self.runtime.block_on(self.connections.acquire())?;
-		let sets = match self.runtime.block_on(client.input_sets(invocation)) {
-			Ok(sets) => sets,
+		let mut search = match self
+			.runtime
+			.block_on(InputSearch::new(std::slice::from_ref(client), invocation))
+		{
+			Ok(search) => search,
 			Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
 			Err(error) => return Err(error.into()),
 		};
-		let mut reason = if sets.is_empty() {
-			Miss::NoObservation
-		} else {
-			Miss::InputMismatch
-		};
-		for set in sets {
+		let mut reason = Miss::NoObservation;
+		loop {
+			let set = match self.runtime.block_on(search.next()) {
+				Ok(Some(set)) => set,
+				Ok(None) => break,
+				Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
+				Err(error) => return Err(error.into()),
+			};
 			if !inputs.matches(&set)? {
+				reason = reason.max(Miss::InputMismatch);
 				continue;
 			}
+			search.matched();
 			let key = action_key(invocation, &set);
 			let hit = match self.runtime.block_on(client.lookup(key)) {
 				Ok(Some(hit)) => hit,

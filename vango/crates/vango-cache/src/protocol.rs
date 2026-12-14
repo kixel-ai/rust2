@@ -49,6 +49,16 @@ pub(crate) fn validate(result: &ActionResult) -> Result<u64> {
 	Ok(size)
 }
 
+#[derive(Default, Deserialize, Serialize)]
+pub(crate) enum InputQuery {
+	/// Legacy clients ask for remote sets only on an empty store.
+	#[default]
+	Automatic,
+	Local,
+	/// Digests of the observations already tried, in the daemon's JSON encoding.
+	Remote(Vec<Digest>),
+}
+
 #[derive(Deserialize, Serialize)]
 pub(crate) enum Request {
 	Status,
@@ -72,6 +82,8 @@ pub(crate) enum Request {
 		namespace: Namespace,
 		invocation: Digest,
 		local_only: bool,
+		#[serde(default)]
+		query: InputQuery,
 	},
 	Claim {
 		namespace: Namespace,
@@ -94,6 +106,7 @@ pub(crate) enum Restore {
 
 #[derive(Deserialize, Serialize)]
 pub(crate) enum Reply {
+	RemoteAvailable,
 	Ready,
 	Status(Status),
 	Flushed(Uploads),

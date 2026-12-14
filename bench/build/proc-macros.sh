@@ -25,17 +25,15 @@ done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
 scratch=$root/.tmp/proc-macro-bench
 src=$scratch/src
 report=$scratch/report.md
-daemons=()
 rm -rf "$scratch"
 mkdir -p "$scratch/units" "$scratch/worktree-bin"
-mkdir -m 700 "$scratch/run"
-trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+init_daemons
 
 vango_root=$root
 if [[ -n $rev ]]; then
     vango_root=$scratch/vango-src
     git -C "$root" worktree add -q --detach "$vango_root" "$rev"
-    trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done; git -C "$root" worktree remove --force "$vango_root"' EXIT
+    trap 'cleanup_daemons; git -C "$root" worktree remove --force "$vango_root"' EXIT
 fi
 cargo build --manifest-path "$vango_root/Cargo.toml" --release --locked -q -p vango -p vangod
 release=$(cargo metadata --manifest-path "$vango_root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)/release
@@ -52,17 +50,8 @@ mapfile -t args < <(jq -r '.args[]' <<<"$spec")
 (cd "$src" && CARGO_TARGET_DIR=$scratch/cargo-target RUSTC_WRAPPER=$bench/perf-rustc.sh \
     PROC_MACRO_UNITS=$scratch/units cargo build --locked -q "${args[@]}")
 
-token=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
-(
-    umask 077
-    printf '%s' "$token" >"$scratch/token"
-    printf '{"%s": {"read": ["local"], "write": ["local"]}}' "$(printf '%s' "$token" | b3sum --no-names)" \
-        >"$scratch/tokens.json"
-)
-start a --hub 127.0.0.1:0 --hub-tokens "$scratch/tokens.json"
-hub=(--remote "http://$(cat "$scratch/a.hub")" --remote-token "$scratch/token")
-start b "${hub[@]}"
-start c "${hub[@]}"
+start_peers
+start c --remote "http://$(cat "$scratch/a.hub")" --remote-token "$scratch/token"
 
 {
     echo "# moq-relay's proc-macro subtree, $(date -u +%F), vango at $(git -C "$vango_root" rev-parse --short HEAD)"
@@ -73,12 +62,12 @@ start c "${hub[@]}"
     echo "| --- | ---: | ---: | ---: | ---: |"
 } >"$report"
 vango=("$release/vango" build -v "${args[@]}")
-measure "cold" "${vango[@]}" --socket "$scratch/run/a.sock"
+measure "cold" "${vango[@]}" --socket "$sockets/a.sock"
 rm -rf "$src/target/vango"
-measure "same triple, peer over hub" "${vango[@]}" --socket "$scratch/run/b.sock"
+measure "same triple, peer over hub" "${vango[@]}" --socket "$sockets/b.sock"
 rm -rf "$src/target/vango"
 measure "same triple, peer over hub, another PATH" \
-    env PATH="$scratch/worktree-bin:$PATH" "${vango[@]}" --socket "$scratch/run/c.sock"
+    env PATH="$scratch/worktree-bin:$PATH" "${vango[@]}" --socket "$sockets/c.sock"
 echo >>"$report"
 echo "Cold, vango ran $(grep -c '^ *Ran ' "$scratch/cold.log" || true) actions." >>"$report"
 for label in "same triple, peer over hub" "same triple, peer over hub, another PATH"; do

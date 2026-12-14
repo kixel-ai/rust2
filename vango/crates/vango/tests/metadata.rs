@@ -308,11 +308,18 @@ fn rejects_a_stale_or_unreadable_workspace() {
 		let root = fixture::write(dir.path());
 		rewrite(&root.join(file), from, to);
 		let error = vango_error(&root);
+		let expected = expected.replace('/', std::path::MAIN_SEPARATOR_STR);
 		assert!(
-			error.contains(expected),
+			error.contains(&expected),
 			"{file}: {to}\nexpected `{expected}` in:\n{error}"
 		);
 	}
+}
+
+fn registry_src(home: &Path) -> PathBuf {
+	home.join("registry")
+		.join("src")
+		.join("index.crates.io-1949cf8c6b5b557f")
 }
 
 #[test]
@@ -349,9 +356,7 @@ fn names_the_fetch_for_a_package_not_yet_unpacked() {
 	);
 
 	// Unpacked where Cargo would put it, the package reads, with Cargo's package id.
-	let unpacked = home
-		.path()
-		.join("registry/src/index.crates.io-1949cf8c6b5b557f/far-1.0.0");
+	let unpacked = registry_src(home.path()).join("far-1.0.0");
 	fs::create_dir_all(unpacked.join("src")).unwrap();
 	fs::write(
 		unpacked.join("Cargo.toml"),
@@ -405,7 +410,12 @@ fn reads_git_packages_from_their_checkout() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let home = tempfile::tempdir().unwrap();
-	let checkout = home.path().join("git/checkouts/uniffi-rs-4fd2ab83783d2143/35209f3");
+	let checkout = home
+		.path()
+		.join("git")
+		.join("checkouts")
+		.join("uniffi-rs-4fd2ab83783d2143")
+		.join("35209f3");
 	for (path, text) in [
 		(
 			"Cargo.toml",
@@ -462,12 +472,12 @@ fn reads_git_packages_from_their_checkout() {
 	let base = "git+https://github.com/kixelated/uniffi-rs?rev=35209f3";
 	assert_eq!(
 		manifests.get(format!("{base}#core-pkg@0.3.0").as_str()),
-		Some(&checkout.join("core/Cargo.toml").to_str().unwrap()),
+		Some(&checkout.join("core").join("Cargo.toml").to_str().unwrap()),
 		"{manifests:#?}"
 	);
 	assert_eq!(
 		manifests.get(format!("{base}#far@1.0.1").as_str()),
-		Some(&checkout.join("patched/Cargo.toml").to_str().unwrap()),
+		Some(&checkout.join("patched").join("Cargo.toml").to_str().unwrap()),
 		"{manifests:#?}"
 	);
 }
@@ -480,9 +490,7 @@ fn refuses_a_lock_that_predates_a_patch() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let home = tempfile::tempdir().unwrap();
-	let unpacked = home
-		.path()
-		.join("registry/src/index.crates.io-1949cf8c6b5b557f/far-1.0.0");
+	let unpacked = registry_src(home.path()).join("far-1.0.0");
 	let outside = tempfile::tempdir().unwrap();
 	let patched = outside.path().join("far");
 	for dir in [&unpacked, &patched] {
@@ -558,7 +566,7 @@ fn refuses_a_stale_patch_on_an_active_optional_dependency() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let home = tempfile::tempdir().unwrap();
-	let registry_src = home.path().join("registry/src/index.crates.io-1949cf8c6b5b557f");
+	let registry_src = registry_src(home.path());
 	let outside = tempfile::tempdir().unwrap();
 	let patched = outside.path().join("far");
 	let mid = "[package]\nname = \"mid\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[dependencies]\nfar = { version = \"1\", optional = true }\n";
@@ -654,9 +662,7 @@ fn keeps_the_locked_package_past_an_unused_patch() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let home = tempfile::tempdir().unwrap();
-	let unpacked = home
-		.path()
-		.join("registry/src/index.crates.io-1949cf8c6b5b557f/far-1.0.0");
+	let unpacked = registry_src(home.path()).join("far-1.0.0");
 	let outside = tempfile::tempdir().unwrap();
 	let patched = outside.path().join("far");
 	for (dir, version) in [(&unpacked, "1.0.0"), (&patched, "1.0.1")] {

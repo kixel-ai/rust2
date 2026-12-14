@@ -9,6 +9,7 @@ use std::{
 	sync::Arc,
 };
 
+use serde::{Deserialize, Serialize};
 use vango_cache::telemetry::Lookup;
 use vango_cache::{CacheHit, Claim, Digest, Error, Hasher, Input, InputSet, Producer, Submission};
 
@@ -27,23 +28,19 @@ pub fn msvc_arch(triple: &str) -> Option<&'static str> {
 	})
 }
 
-/// One action's view of the machine: its roots, its environment, and the digests of its inputs.
-pub struct Action {
-	pub state: State,
-	pub roots: Roots,
-	pub cwd: PathBuf,
-	pub env: Env,
-	/// The roots a worktree owns, which an output naming them ties to that worktree.
-	owned: Vec<(&'static str, PathBuf)>,
+/// Discover these before tracing so the trampoline's own probes never become script inputs.
+#[derive(Serialize, Deserialize)]
+pub struct ScriptRoots {
+	target: Option<PathBuf>,
+	cwd: PathBuf,
+	workspace: Option<PathBuf>,
+	worktree: Option<PathBuf>,
+	gitdir: Option<PathBuf>,
+	cargo: Option<PathBuf>,
 }
 
-impl Action {
-	/// The roots of a build script's environment: its target directory (from `OUT_DIR`), its package's
-	/// directory (the working directory Cargo runs it in), the workspace and repository around it, a linked
-	/// worktree's git directory, and Cargo's home.
-	pub fn new(env: Env) -> Result<Self, String> {
-		let state = State::open().map_err(|error| format!("opening the shim's directory: {error}"))?;
-		let cwd = std::env::current_dir().map_err(|error| format!("reading the working directory: {error}"))?;
+impl ScriptRoots {
+	fn discover(env: &Env, cwd: &Path) -> Result<Self, String> {
 		let out_dir = cwd.join(env.get(&OsString::from("OUT_DIR")).ok_or("OUT_DIR is not set")?);
 		let target = env.get(&OsString::from("TARGET")).and_then(|target| target.to_str());
 		let target_dir = compile::target_dir(&out_dir, target).map(Path::to_path_buf);
@@ -63,28 +60,61 @@ impl Action {
 		let workspace = above("Cargo.lock");
 		let worktree = above(".git");
 		let gitdir = worktree.as_deref().and_then(gitdir);
-		let owned: Vec<_> = [
-			("target", target_dir),
-			("cwd", Some(cwd.clone())),
-			("workspace", workspace),
-			("worktree", worktree),
-			("gitdir", gitdir),
+		Ok(Self {
+			target: target_dir,
+			cwd: cwd.to_owned(),
+			workspace,
+			worktree,
+			gitdir,
+			cargo: cargo_home,
+		})
+	}
+
+	fn owned(&self) -> impl Iterator<Item = (&'static str, &Path)> {
+		[
+			("target", self.target.as_deref()),
+			("cwd", Some(self.cwd.as_path())),
+			("workspace", self.workspace.as_deref()),
+			("worktree", self.worktree.as_deref()),
+			("gitdir", self.gitdir.as_deref()),
 		]
 		.into_iter()
 		.filter_map(|(name, path)| Some((name, path?)))
-		.collect();
+	}
+}
+
+/// One action's view of the machine: its roots, its environment, and the digests of its inputs.
+pub struct Action {
+	pub state: State,
+	pub roots: Roots,
+	pub cwd: PathBuf,
+	pub env: Env,
+	pub script: ScriptRoots,
+}
+
+impl Action {
+	pub fn new(env: Env) -> Result<Self, String> {
+		let cwd = std::env::current_dir().map_err(|error| format!("reading the working directory: {error}"))?;
+		// A compiler may run in a subdirectory. Resolve relative paths there but report inputs
+		// under the script's root names. Standalone compilers have no enclosing trace.
+		let script = match env.get(std::ffi::OsStr::new(crate::cc::ROOTS)) {
+			Some(json) => serde_json::from_str(json.to_str().ok_or("script roots are not UTF-8")?)
+				.map_err(|error| format!("reading script roots: {error}"))?,
+			None => ScriptRoots::discover(&env, &cwd)?,
+		};
+		let state = State::open().map_err(|error| format!("opening the shim's directory: {error}"))?;
 		let roots = Roots::new(
-			owned
-				.iter()
-				.map(|(name, path)| (*name, Some(path.as_path())))
-				.chain([("cargo", cargo_home.as_deref())]),
+			script
+				.owned()
+				.map(|(name, path)| (name, Some(path)))
+				.chain([("cargo", script.cargo.as_deref())]),
 		);
 		Ok(Self {
 			state,
 			roots,
 			cwd,
 			env,
-			owned,
+			script,
 		})
 	}
 
@@ -94,11 +124,10 @@ impl Action {
 
 	/// Whether the package lives under Cargo's home, which every worktree builds identically.
 	pub fn cold(&self) -> bool {
-		let home = self
-			.var("CARGO_HOME")
-			.map(PathBuf::from)
-			.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
-		home.is_some_and(|home| self.cwd.starts_with(home))
+		self.script
+			.cargo
+			.as_ref()
+			.is_some_and(|home| self.cwd.starts_with(home))
 	}
 
 	/// The current digest of an input name, `NotFound` when it no longer exists or names a root this
@@ -109,8 +138,8 @@ impl Action {
 			"env" => Ok(self.env_digest(value)),
 			"root" => {
 				let (_, path) = self
-					.owned
-					.iter()
+					.script
+					.owned()
 					.find(|(root, _)| *root == value)
 					.ok_or(io::ErrorKind::NotFound)?;
 				Ok(Hasher::new().update(path.as_os_str().as_encoded_bytes()).finalize())
@@ -167,20 +196,20 @@ impl Action {
 
 	/// The worktree-owned roots, longest first.
 	pub fn owned(&self) -> Vec<(&'static str, &Path)> {
-		let mut owned: Vec<_> = self.owned.iter().map(|(name, path)| (*name, path.as_path())).collect();
+		let mut owned: Vec<_> = self.script.owned().collect();
 		owned.sort_by_key(|(_, path)| std::cmp::Reverse(path.as_os_str().len()));
 		owned
 	}
 
 	/// The worktree-owned roots whose raw path the bytes hold.
 	pub fn named(&self, bytes: &[u8]) -> Vec<&'static str> {
-		self.owned
-			.iter()
+		self.script
+			.owned()
 			.filter(|(_, path)| {
 				let raw = path.as_os_str().as_encoded_bytes();
 				!raw.is_empty() && bytes.windows(raw.len()).any(|window| window == raw)
 			})
-			.map(|(name, _)| *name)
+			.map(|(name, _)| name)
 			.collect()
 	}
 

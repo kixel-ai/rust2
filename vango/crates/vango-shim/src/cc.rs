@@ -37,6 +37,12 @@ pub const COMPILERS: &str = "VANGO_SHIM_CC";
 /// The file each compiler run appends its `Report` to, while a build script's run is being observed.
 pub const REPORT: &str = "VANGO_SHIM_SCRIPT_REPORT";
 
+/// The enclosing script's path roots, encoded as JSON.
+pub const ROOTS: &str = "VANGO_SHIM_SCRIPT_ROOTS";
+
+/// The socket the script selected before tracing.
+pub const SOCKET: &str = "VANGO_SHIM_SCRIPT_SOCKET";
+
 /// What one compiler run read, which the build script's run adds to its own inputs.
 #[derive(Debug, Deserialize, Serialize)]
 pub enum Report {
@@ -99,7 +105,9 @@ impl Invocation {
 		command
 			.args(&self.programs[1..])
 			.env_remove(COMPILERS)
-			.env_remove(REPORT);
+			.env_remove(REPORT)
+			.env_remove(ROOTS)
+			.env_remove(SOCKET);
 		command
 	}
 
@@ -815,7 +823,7 @@ impl Compile<'_> {
 		&self,
 		invocation: Digest,
 	) -> Result<(ExitCode, Result<(Vec<PathBuf>, Vec<String>), String>), String> {
-		let cache = Cache::discover().map_err(|error| error.to_string())?;
+		let cache = Cache::select(env::var_os(SOCKET).as_deref().map(Path::new)).map_err(|error| error.to_string())?;
 		let action = &self.action;
 		let producer = match native::find(action, &cache, invocation, action.cold()).await {
 			Found::Hit(hit) => {

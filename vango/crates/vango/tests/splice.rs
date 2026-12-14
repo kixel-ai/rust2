@@ -189,6 +189,7 @@ const HUB_LIB: &str = "compiling lib `hub` of hub v0.1.0";
 const MID_LIB: &str = "compiling lib `mid` of mid v0.1.0";
 const APP_BIN: &str = "compiling bin `app` of app v0.1.0";
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 fn repeat(workspace: &Workspace, args: &[&str]) -> Output {
 	let dir = tempfile::tempdir().unwrap();
 	let output = command(&workspace.root, args)
@@ -203,6 +204,7 @@ fn repeat(workspace: &Workspace, args: &[&str]) -> Output {
 	output
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn repeat_keeps_the_splice_until_an_input_or_the_executable_changes() {
 	let workspace = Workspace::new();
@@ -254,6 +256,23 @@ fn repeat_keeps_the_splice_until_an_input_or_the_executable_changes() {
 	repeat(&workspace, &["build"]);
 }
 
+#[cfg(not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))))]
+#[test]
+fn a_body_edit_rebuilds_in_full_without_elf_splicing() {
+	let workspace = Workspace::new();
+	workspace.vango(&["build"]);
+	assert_eq!(workspace.app(), "hello 1 41 <7> 1");
+
+	workspace.edit("hub/src/lib.rs", "41", "42");
+	let output = workspace.vango(&["build"]);
+	for unit in [HUB_LIB, MID_LIB, APP_BIN] {
+		assert_eq!(origin(&output, unit), "Ran", "{}", stderr(&output));
+	}
+	assert_eq!(workspace.app(), "hello 1 42 <7> 1");
+	assert_eq!(workspace.app(), rebuilt(&workspace));
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	let workspace = Workspace::new();
@@ -321,6 +340,7 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(workspace.app(), "hello 1 41 <7> 1");
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn other_edits_rebuild_in_full_and_say_why() {
 	let workspace = Workspace::new();
@@ -353,6 +373,7 @@ fn other_edits_rebuild_in_full_and_say_why() {
 	assert_eq!(workspace.app(), rebuilt(&workspace));
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn a_body_edit_splices_into_test_binaries() {
 	let workspace = Workspace::new();
@@ -405,11 +426,13 @@ fn a_body_edit_splices_into_test_binaries() {
 	assert_eq!(hub_test(&launches(&workspace))["isolated"], "current-exe");
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 fn launches(workspace: &Workspace) -> Vec<serde_json::Value> {
 	let path = workspace.root.join("target/vango/debug/vango-tests.json");
 	serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn an_embedded_rust_file_rebuilds_what_copies_it() {
 	let workspace = Workspace::new();
@@ -445,6 +468,7 @@ fn an_embedded_rust_file_rebuilds_what_copies_it() {
 	assert!(workspace.app().starts_with("abi 35\n"), "{}", workspace.app());
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn a_splice_recovers_the_outputs_an_interrupted_one_left_aside() {
 	let workspace = Workspace::new();
@@ -476,6 +500,7 @@ fn a_splice_recovers_the_outputs_an_interrupted_one_left_aside() {
 	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn doctests_run_the_spliced_edit() {
 	let workspace = Workspace::new();
