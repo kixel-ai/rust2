@@ -12,8 +12,10 @@ use serde_json::Value;
 use rust2_driver::cargo::Wrap;
 
 use crate::job::{KEY, Mode};
+use crate::profile::{Member, NOTE, Report};
 
-const USAGE: &str = "usage: rust2-lite [--deny-async] [--manifest-path <Cargo.toml>] [-- <cargo args>]
+const USAGE: &str =
+	"usage: rust2-lite [--deny-async | --profile [--json]] [--manifest-path <Cargo.toml>] [-- <cargo args>]
 
 Checks the selected packages' crates against rust-lite's compile-CPU rules, as rustc
 lints, each a `rust_lite::` lint at deny level with a source span. Test targets are not
@@ -25,6 +27,13 @@ as `<file>:<line>:<column>: <lint>`; the run fails on any.
 
 --deny-async also denies async code in the selected crates: `async fn`, `async {}`,
 `async ||`, and a hand-written `-> impl Future`, for a poll-first core crate.
+
+--profile lints nothing: it builds rather than checks, and reports what the selected crates
+monomorphize, as rustc collects it for codegen, ranked by MIR statements (a proxy for LLVM
+IR and its optimizing CPU): the profiled crates, the crates defining their generic code, and the top generic
+functions and async state machines, each with its definition, the crates instantiating it,
+its call sites, and the `rust_lite` lint whose fix removes it, if one applies. --json prints
+every row as JSON instead.
 
 A crate allows a lint where it is justified, as stock rustc reads it too:
 
@@ -47,19 +56,30 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
 
 struct Args {
 	mode: Mode,
+	json: bool,
 	manifest: Option<PathBuf>,
 	cargo: Vec<String>,
 }
 
 fn parse(args: &[String]) -> Result<Option<Args>, String> {
-	let mut mode = Mode::Boundary;
+	let mut mode = None;
+	let mut json = false;
 	let mut manifest = None;
 	let mut cargo = None;
 	let mut rest = args;
 	while let [arg, tail @ ..] = rest {
 		rest = tail;
 		match arg.as_str() {
-			"--deny-async" => mode = Mode::DenyAsync,
+			"--deny-async" | "--profile" => {
+				if mode.is_some() {
+					return Err(format!("pass one of --deny-async and --profile, once\n\n{USAGE}"));
+				}
+				mode = Some(match arg.as_str() {
+					"--profile" => Mode::Profile,
+					_ => Mode::DenyAsync,
+				});
+			}
+			"--json" => json = true,
 			"--manifest-path" => {
 				let [value, tail @ ..] = rest else {
 					return Err(format!("{arg} needs a value\n\n{USAGE}"));
@@ -81,6 +101,10 @@ fn parse(args: &[String]) -> Result<Option<Args>, String> {
 			_ => return Err(format!("unexpected argument {arg}\n\n{USAGE}")),
 		}
 	}
+	let mode = mode.unwrap_or(Mode::Boundary);
+	if json && mode != Mode::Profile {
+		return Err(format!("--json needs --profile\n\n{USAGE}"));
+	}
 	let mut cargo = cargo.unwrap_or_default();
 	// Cargo takes `--exclude` only with `--workspace`, which it then still needs.
 	let selects = |a: &String| {
@@ -101,7 +125,12 @@ fn parse(args: &[String]) -> Result<Option<Args>, String> {
 	{
 		return Err(format!("pass --manifest-path before --, to rust2-lite\n\n{USAGE}"));
 	}
-	Ok(Some(Args { mode, manifest, cargo }))
+	Ok(Some(Args {
+		mode,
+		json,
+		manifest,
+		cargo,
+	}))
 }
 
 fn try_run(args: &[String]) -> Result<ExitCode, String> {
@@ -126,7 +155,12 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			selection.finish()
 		),
 	)
-	.arg("check")
+	// A profile builds: only a codegen session roots a library's collection at its exports,
+	// and links a dependency's shared instances rather than compiling them again.
+	.arg(match args.mode {
+		Mode::Profile => "build",
+		Mode::Boundary | Mode::DenyAsync => "check",
+	})
 	.arg("--target-dir")
 	.arg(&target_dir)
 	// One crate's compile error stops no other crate's lint.
@@ -146,6 +180,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		.map_err(|err| format!("running cargo: {err}"))?;
 	let stdout = child.stdout.take().expect("piped");
 	let mut violations = Vec::new();
+	let mut profiles = Vec::new();
 	// rust2_driver compiles a crate again when rustc would reuse metadata naming stale
 	// sources, after the stopped session has reported, so cargo passes on, and then replays,
 	// each of that crate's messages twice. A repeat is that, since rustc reports each once.
@@ -159,6 +194,12 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			continue;
 		}
 		let diagnostic = &message["message"];
+		if let Some(profile) = diagnostic["message"].as_str().and_then(|m| m.strip_prefix(NOTE)) {
+			let profile: Member =
+				serde_json::from_str(profile).map_err(|err| format!("reading a crate's profile: {err}: {line}"))?;
+			profiles.push(profile);
+			continue;
+		}
 		if let Some(rendered) = diagnostic["rendered"].as_str() {
 			eprint!("{rendered}");
 		}
@@ -180,6 +221,23 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		}
 	}
 	let status = child.wait().map_err(|err| format!("running cargo: {err}"))?;
+	if args.mode == Mode::Profile {
+		let report = Report::new(&profiles);
+		match args.json {
+			true => println!(
+				"{}",
+				serde_json::to_string_pretty(&report).map_err(|err| format!("printing the profile: {err}"))?
+			),
+			false => print!("{}", report.text()),
+		}
+		return match status.success() {
+			true => Ok(ExitCode::SUCCESS),
+			false => {
+				eprintln!("rust2-lite: cargo failed");
+				Ok(ExitCode::FAILURE)
+			}
+		};
+	}
 	for violation in &violations {
 		println!("{violation}");
 	}
