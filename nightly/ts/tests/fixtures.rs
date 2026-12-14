@@ -1,6 +1,7 @@
 //! Each fixture under `fixtures/` is translated, compared with its `expected/` snapshot,
 //! type-checked with `tsc`, and, if it has a harness, run against its native build.
 //!
+//! Run through `just ts test` so the differential modules are ready before nextest starts.
 //! `UPDATE_EXPECT=1 just ts test --test fixtures` rewrites the snapshots.
 //!
 //! Each translation, native build, type check, and differential run is a [`Step`], replayed
@@ -10,6 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use rust2_driver_launch::sysroot;
 use rust2_step as step;
 use step::{Step, Tests};
 
@@ -73,7 +75,7 @@ fn generated(out: &Path) -> PathBuf {
 /// what only the checks after translation read, or what a test writes: a fixture's snapshots
 /// (`expected/`), hand-written callers and expected errors beside its manifest, the shared
 /// callers, and the target directory `just ts lint` builds a fixture of its own workspace in.
-/// [`native`] checks that cargo compiled nothing outside these.
+/// [`Build::prepare`] checks that cargo compiled nothing outside these.
 fn fixture_reads(name: &str, inputs: &[&Path]) -> Vec<PathBuf> {
 	let fixtures = manifest_dir().join("fixtures");
 	let dir = fixture(name);
@@ -534,73 +536,194 @@ fn typecheck(out: &Path) {
 	);
 }
 
-/// The fixture `name`'s harness built natively, as wasm32, in the workspace whose manifest is
-/// `workspace`, with `build`, its arguments such as `--features`: the module, beside `out`,
-/// the translation's directory, as [`native`] builds it with the remapped paths.
-fn native_for(name: &str, out: &Path, workspace: &Path, package: &str, build: &[&str]) -> PathBuf {
-	native(name, out, workspace, package, build, &remap())
+/// Packages built by one Cargo invocation. A feature build must have its own invocation:
+/// Cargo would unify its features with the default build of the same package.
+struct Build {
+	names: &'static [&'static str],
+	feature: Option<&'static str>,
 }
 
-/// Build fixture `name`'s harness natively, as wasm32, with `RUSTFLAGS` `flags`, as a step,
-/// returning its module, which goes beside `out`: replayed while cargo, its arguments, and
-/// what the fixture reads ([`fixture_reads`]) are unchanged. Each real build checks cargo's
-/// dep-info against those reads.
-fn native(name: &str, out: &Path, workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathBuf {
-	// Not under `-Zfine-grain-locking`: cold, parallel cargos on it deadlock on the package cache.
-	let target_dir = scratch().join("wasm");
-	let command = || {
-		let mut cmd = cargo();
-		cmd.args([
-			"build",
-			"--locked",
-			"--package",
-			package,
-			"--target",
-			TARGET,
-			"--profile",
-			PROFILE,
-			"--target-dir",
-		])
-		.arg(&target_dir)
-		.args(build)
-		.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
-		.env("RUSTFLAGS", flags)
-		.arg("--manifest-path")
-		.arg(workspace);
-		cmd
-	};
-	let wasm = beside(out, ".wasm");
-	let reads = fixture_reads(name, &[workspace]);
-	// A copy of its own, as another build of the package, with other features, writes cargo's.
-	Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&wasm),
-		reads: &refs(&reads),
-		writes: &[&wasm],
-	}
-	.check(&command(), || {
-		let status = command().status().expect("running cargo");
-		assert!(status.success(), "building {package} for {TARGET} failed");
-		let built = target_dir.join(TARGET).join(PROFILE).join(package.replace('-', "_"));
-		// Every local file cargo compiled, which a `#[path]` can reach anywhere, must be one
-		// the fixture's steps read, or an edit to it would replay a stale step.
-		for source in dep_sources(&built.with_extension("d")) {
-			let source = lexical(&source);
-			assert!(
-				reads.iter().any(|read| source.starts_with(read)),
-				"{name} compiles {}, which its steps don't read: keep it in the fixture or beside it",
-				source.display()
-			);
+const SHARE_FEATURES: [&str; 3] = ["call", "pointer", "unwritten"];
+
+fn builds() -> impl Iterator<Item = Build> {
+	let plain = |names| Build { names, feature: None };
+	[
+		plain(&[
+			"bind",
+			"codec",
+			"crates",
+			"flate",
+			"share",
+			"task",
+			"tokio",
+			"lang/adaptors",
+			"lang/cells",
+			"lang/collections",
+			"lang/dyns",
+			"lang/ends",
+			"lang/floats",
+			"lang/futures",
+			"lang/ints",
+			"lang/iters",
+			"lang/numbers",
+			"lang/orders",
+			"lang/panics",
+			"lang/shapes",
+			"lang/slices",
+			"lang/strs",
+			"lang/values",
+		]),
+		plain(&["stock"]),
+		plain(&["model"]),
+		plain(&["bindgen"]),
+		plain(&["encoder"]),
+		Build {
+			names: &["lang/panics"],
+			feature: Some("hook"),
+		},
+	]
+	.into_iter()
+	.chain(SHARE_FEATURES.map(|feature| Build {
+		names: &["share"],
+		feature: Some(feature),
+	}))
+}
+
+impl Build {
+	/// Keep one stamp per module. On the first miss Cargo builds the whole group, then
+	/// each changed fixture checks its own dep-info and saves its own copy.
+	fn prepare(&self) {
+		let target_dir = scratch().join("wasm");
+		let manifest = match self.names {
+			[name @ ("model" | "bindgen" | "encoder")] => fixture(name).join("Cargo.toml"),
+			_ => workspace(),
+		};
+		let package = |name: &str| format!("{}-fixture", name.replace('/', "-"));
+		let command = || {
+			let mut cmd = cargo();
+			cmd.args([
+				"build",
+				"--locked",
+				"--target",
+				TARGET,
+				"--profile",
+				PROFILE,
+				"--target-dir",
+			])
+			.arg(&target_dir)
+			.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
+			.env(
+				"RUSTFLAGS",
+				if self.names == ["encoder"] {
+					encoder_flags()
+				} else {
+					remap()
+				},
+			)
+			.arg("--manifest-path")
+			.arg(&manifest);
+			for name in self.names {
+				cmd.arg("--package").arg(package(name));
+			}
+			if matches!(self.names, ["stock" | "model"]) {
+				cmd.args(["--config", GETRANDOM]);
+			}
+			if let Some(feature) = self.feature {
+				cmd.args(["--features", feature]);
+			}
+			cmd
+		};
+		let cmd = command();
+		let build = std::cell::OnceCell::new();
+		for &name in self.names {
+			let wasm = module(name, self.feature);
+			let reads = fixture_reads(name, &[&manifest]);
+			Step {
+				tests: &TESTS,
+				stamp: &step::stamp(&wasm),
+				reads: &refs(&reads),
+				writes: &[&wasm],
+			}
+			.check(&cmd, || {
+				build.get_or_init(|| {
+					assert!(command().status().expect("running cargo").success(), "{cmd:?} failed");
+				});
+				let built = target_dir
+					.join(TARGET)
+					.join(PROFILE)
+					.join(package(name).replace('-', "_"));
+				// A #[path] outside these reads would let an edit replay a stale step.
+				for source in dep_sources(&built.with_extension("d")) {
+					let source = lexical(&source);
+					assert!(
+						reads.iter().any(|read| source.starts_with(read)),
+						"{name} compiles {}, which its steps don't read: keep it in the fixture or beside it",
+						source.display()
+					);
+				}
+				step::copy(&built.with_extension("wasm"), &wasm);
+			});
 		}
-		step::copy(&built.with_extension("wasm"), &wasm);
+		if self.names == ["bindgen"] {
+			prepare_bindgen();
+		}
+	}
+}
+
+fn module(name: &str, feature: Option<&str>) -> PathBuf {
+	beside(&scratch().join(name).join(feature.unwrap_or("out")), ".wasm")
+}
+
+/// Run by the test recipe with libtest before nextest starts any test's clock.
+#[test]
+#[ignore = "just ts test prepares the differential modules before nextest"]
+fn prebuild() {
+	let selected = std::env::var_os("RUST2_TS_PREBUILD");
+	let builds = builds().filter_map(|mut build| {
+		if let Some(name) = &selected {
+			let fixture = build.names.iter().find(|&&fixture| name == fixture)?;
+			build.names = std::slice::from_ref(fixture);
+		}
+		Some(build)
 	});
+	// With --run-ignored all, nextest also selects this test. Only check the handoff.
+	if std::env::var_os("NEXTEST_RUN_ID").is_some() {
+		for build in builds {
+			for name in build.names {
+				native(name, build.feature);
+			}
+		}
+		return;
+	}
+	// The FFI facade has its own targets and needs none of the native modules.
+	// Keep builds sharing the native target serial, including each feature's copy.
+	std::thread::scope(|scope| {
+		for build in builds {
+			if build.names.contains(&"flate") && std::env::var_os("RUST2_TS_SKIP_FLATE").is_none() {
+				scope.spawn(prepare_flate);
+			}
+			build.prepare();
+		}
+	});
+}
+
+/// The recipe sets `RUST2_TS_PREBUILT` only after every stamp and its output have been checked. Recomputing
+/// Cargo's key under nextest would include the runner's different dynamic library path.
+fn native(name: &str, feature: Option<&str>) -> PathBuf {
+	assert!(
+		builds().any(|build| build.feature == feature && build.names.contains(&name)),
+		"no native build for {name} {feature:?}"
+	);
+	let wasm = module(name, feature);
+	assert!(
+		std::env::var_os("RUST2_TS_PREBUILT").is_some() && step::stamp(&wasm).is_file() && wasm.is_file(),
+		"run just ts test to prepare {}",
+		wasm.display()
+	);
 	wasm
 }
 
-/// Run `native`, a fixture's native build, on a thread of its own while `translate`, its
-/// translation, runs, returning both: neither reads what the other writes, so a rebuild waits
-/// for the longer of the two rather than their sum, and a cold one's translation doesn't
-/// queue behind other tests' native builds on the shared target directory's lock.
+/// Run wasm-bindgen while the driver translates the same fixture.
 fn overlapped<N: Send, T>(native: impl FnOnce() -> N + Send, translate: impl FnOnce() -> T) -> (N, T) {
 	std::thread::scope(|scope| {
 		let native = scope.spawn(native);
@@ -637,8 +760,8 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
 	// The glue's directory, whose other modules it imports.
 	reads.extend(glue.map(|glue| glue.parent().unwrap().to_path_buf()));
-	// One thread: the cases run one at a time, and V8's background compilers and
-	// collectors would spend more CPU than they save.
+	// Disable V8's background compilation and collection within each isolate.
+	// Independent scripts can still run in parallel on separate Node workers.
 	let mut cmd = Command::new("node");
 	cmd.arg("--single-threaded")
 		.arg(tests.join("differential.ts"))
@@ -666,10 +789,8 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 
 #[test]
 fn codec() {
-	let (wasm, out) = overlapped(
-		|| native_for("codec", &out_of("codec"), &workspace(), "codec-fixture", &[]),
-		|| translated("codec"),
-	);
+	let wasm = native("codec", None);
+	let out = translated("codec");
 	snapshot("codec", &generated(&out));
 	step::write(&out.join("shake.ts"), SHAKE);
 	step::copy(&fixture("codec").join("caller.ts"), &out.join("caller.ts"));
@@ -687,10 +808,8 @@ const FUZZ_RUNS: u32 = 300_000;
 #[test]
 #[ignore = "a long run: nightly"]
 fn codec_fuzz() {
-	let (wasm, out) = overlapped(
-		|| native_for("codec", &out_of("codec"), &workspace(), "codec-fixture", &[]),
-		|| translated("codec"),
-	);
+	let wasm = native("codec", None);
+	let out = translated("codec");
 	step::write(&out.join("package.json"), "{ \"type\": \"module\" }\n");
 	step::copy(&fixture("codec").join("caller.ts"), &out.join("caller.ts"));
 	// One thread, as `compare` runs: about 800 runs a second on a developer host. Its reports
@@ -713,18 +832,8 @@ fn codec_fuzz() {
 /// moq-net's model at the moq pin, translated with the harness as one program.
 #[test]
 fn model() {
-	let (wasm, out) = overlapped(
-		|| {
-			native_for(
-				"model",
-				&out_of("model"),
-				&fixture("model").join("Cargo.toml"),
-				"model-fixture",
-				&["--config", GETRANDOM],
-			)
-		},
-		|| translated("model"),
-	);
+	let wasm = native("model", None);
+	let out = translated("model");
 	snapshot("model", &generated(&out));
 	step::copy(&fixture("model").join("caller.ts"), &out.join("caller.ts"));
 	typecheck(&out);
@@ -931,8 +1040,7 @@ mod lang {
 	}
 
 	/// Panics as a program without a hook has them, and with one, built with the `hook`
-	/// feature, whose own snapshot has every panic carry its location; one after the other,
-	/// as both build the same wasm32 module.
+	/// feature, whose own snapshot has every panic carry its location.
 	#[test]
 	fn panics() {
 		super::lang("panics", None);
@@ -977,23 +1085,16 @@ mod lang {
 /// A `lang` fixture's tests, with `feature`, whose snapshot is in the directory it names.
 fn lang(group: &str, feature: Option<&str>) {
 	let name = format!("lang/{group}");
-	let (out, build, expected) = match feature {
-		None => (out_of(&name), vec![], name.clone()),
-		Some(feature) => (
-			scratch().join(&name).join(feature),
-			vec!["--features", feature],
-			format!("{name}/{feature}"),
-		),
+	let (out, expected) = match feature {
+		None => (out_of(&name), name.clone()),
+		Some(feature) => (scratch().join(&name).join(feature), format!("{name}/{feature}")),
 	};
-	let package = format!("lang-{group}-fixture");
 	let mut cmd = match feature {
 		None => plain(&name, &generated(&out)),
 		Some(feature) => featured(&name, feature, &generated(&out), "build"),
 	};
-	let (wasm, ()) = overlapped(
-		|| native_for(&name, &out, &workspace(), &package, &build),
-		|| translate_for(&mut cmd, &name, &out, &[], &expected),
-	);
+	let wasm = native(&name, feature);
+	translate_for(&mut cmd, &name, &out, &[], &expected);
 	snapshot(&expected, &generated(&out));
 	// Hand-written callers, type-checked against the output they call: `lang.ts` runs the
 	// harness, and a fixture's own name the inputs it covers, accept the one difference from
@@ -1019,27 +1120,20 @@ fn lang(group: &str, feature: Option<&str>) {
 /// A copy that only one write in the crate keeps, of each kind: one per feature.
 #[test]
 fn share() {
-	let (wasm, out) = overlapped(
-		|| native_for("share", &out_of("share"), &workspace(), "share-fixture", &[]),
-		|| translated("share"),
-	);
+	let wasm = native("share", None);
+	let out = translated("share");
 	snapshot("share", &generated(&out));
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
-	for feature in ["call", "pointer", "unwritten"] {
+	for feature in SHARE_FEATURES {
 		let out = scratch().join("share").join(feature);
-		let build = ["--features", feature];
-		let (wasm, ()) = overlapped(
-			|| native_for("share", &out, &workspace(), "share-fixture", &build),
-			|| {
-				translate_for(
-					&mut featured("share", feature, &generated(&out), "build"),
-					"share",
-					&out,
-					&[],
-					&format!("share with {feature}"),
-				)
-			},
+		let wasm = native("share", Some(feature));
+		translate_for(
+			&mut featured("share", feature, &generated(&out), "build"),
+			"share",
+			&out,
+			&[],
+			&format!("share with {feature}"),
 		);
 		typecheck(&out);
 		compare(&wasm, &out, "harness.ts", 1_000, None);
@@ -1050,10 +1144,8 @@ fn share() {
 /// executor logs every poll, wake, and drop as the fixture's native one does.
 #[test]
 fn task() {
-	let (wasm, out) = overlapped(
-		|| native_for("task", &out_of("task"), &workspace(), "task-fixture", &[]),
-		|| translated("task"),
-	);
+	let wasm = native("task", None);
+	let out = translated("task");
 	snapshot("task", &generated(&out));
 	task_differential(&wasm, &out);
 }
@@ -1086,6 +1178,54 @@ export const run = (input: rs.ByteSlice) => script(rs.byteSliceView(input));
 	compare(wasm, out, "caller.ts", 800, None);
 }
 
+/// Check both dependency graphs with the same MIR profile and sysroot as the driver.
+/// With no translation configured the wrapper passes every crate to the compiler cache,
+/// so even a broken translation stays isolated to the bindgen test.
+fn prepare_bindgen() {
+	// The next schema: a copy of the fixture with its other lockfile, beside the shared
+	// `wasm.rs` its `lib.rs` reaches.
+	let next = scratch().join("bindgen").join("next");
+	let _ = std::fs::remove_dir_all(&next);
+	for file in [
+		"Cargo.toml",
+		"ts.toml",
+		"src/lib.rs",
+		"src/harness.rs",
+		"src/imports.rs",
+	] {
+		step::copy(&fixture("bindgen").join(file), &next.join(file));
+	}
+	step::copy(
+		&fixture("bindgen").join("wasm-bindgen-0.2.130.lock"),
+		&next.join("Cargo.lock"),
+	);
+	let wasm_rs = scratch().join("bindgen").join("wasm.rs");
+	step::copy(&manifest_dir().join("fixtures").join("wasm.rs"), &wasm_rs);
+
+	let sysroot = sysroot::resolve("rust2-ts", TARGET).unwrap();
+	for (dir, target) in [
+		(fixture("bindgen"), scratch().join("build/bindgen")),
+		(next, scratch().join("build/bindgen/next")),
+	] {
+		let mut cmd = cargo();
+		cmd.current_dir(dir)
+			.args(["check", "--locked", "--lib", "--target", TARGET, "--target-dir"])
+			.arg(target)
+			.args(sysroot::profile_args())
+			.env("RUSTFLAGS", remap())
+			.env("RUSTC_WRAPPER", TESTS.driver())
+			.env_remove("RUST2_TS_CONFIG")
+			.env(sysroot::VAR, &sysroot)
+			.env("CARGO_CACHE_RUSTC_INFO", "0")
+			.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
+			.env("CARGO_UNSTABLE_SEPARATE_NIGHTLIES", "true");
+		if let Some(cache) = std::env::var_os("RUSTC_WRAPPER") {
+			cmd.env("RUST2_DRIVER_CACHE", cache);
+		}
+		assert!(cmd.status().expect("running cargo").success(), "{cmd:?} failed");
+	}
+}
+
 /// js-sys's and web-sys's imports, and the fixture's own of each kind, as direct JS calls.
 /// The native side runs through wasm-bindgen's CLI, whose JS glue must match the
 /// fixture's locked wasm-bindgen exactly; the translated side, once per schema translation
@@ -1096,13 +1236,7 @@ fn bindgen() {
 	let glue = scratch().join("bindgen").join("glue");
 	let (wasm, out) = overlapped(
 		|| {
-			let wasm = native_for(
-				"bindgen",
-				&out_of("bindgen"),
-				&fixture("bindgen").join("Cargo.toml"),
-				"bindgen-fixture",
-				&[],
-			);
+			let wasm = native("bindgen", None);
 			Step {
 				tests: &crate::TESTS,
 				stamp: &step::stamp(&glue),
@@ -1130,25 +1264,8 @@ fn bindgen() {
 	typecheck(&out);
 	compare(&glued, &out, "caller.ts", cases, Some(&js));
 
-	// The next schema: a copy of the fixture with its other lockfile, beside the shared
-	// `wasm.rs` its `lib.rs` reaches.
 	let next = scratch().join("bindgen").join("next");
-	let _ = std::fs::remove_dir_all(&next);
-	for file in [
-		"Cargo.toml",
-		"ts.toml",
-		"src/lib.rs",
-		"src/harness.rs",
-		"src/imports.rs",
-	] {
-		step::copy(&fixture("bindgen").join(file), &next.join(file));
-	}
-	step::copy(
-		&fixture("bindgen").join("wasm-bindgen-0.2.130.lock"),
-		&next.join("Cargo.lock"),
-	);
 	let wasm_rs = scratch().join("bindgen").join("wasm.rs");
-	step::copy(&manifest_dir().join("fixtures").join("wasm.rs"), &wasm_rs);
 	let out = scratch().join("bindgen").join("next-out");
 	// The copy, made of what the fixture's reads hold, and the sources its native build lists.
 	let inputs = [next.clone(), wasm_rs];
@@ -1218,19 +1335,10 @@ fn encoder_snapshot() {
 #[test]
 #[ignore = "needs Chromium, which only the bench shell carries: run nightly"]
 fn encoder() {
-	let flags = encoder_flags();
-	let workspace = fixture("encoder").join("Cargo.toml");
 	let glue = scratch().join("encoder").join("glue");
 	let (wasm, out) = overlapped(
 		|| {
-			let wasm = native(
-				"encoder",
-				&out_of("encoder"),
-				&workspace,
-				"encoder-fixture",
-				&[],
-				&flags,
-			);
+			let wasm = native("encoder", None);
 			let status = Command::new("wasm-bindgen")
 				.args(["--target", "web", "--out-dir"])
 				.arg(&glue)
@@ -1427,10 +1535,8 @@ fn argument_text(rest: &str) -> &str {
 /// binding it can't make.
 #[test]
 fn bind() {
-	let (wasm, out) = overlapped(
-		|| native_for("bind", &out_of("bind"), &workspace(), "bind-fixture", &[]),
-		|| translated("bind"),
-	);
+	let wasm = native("bind", None);
+	let out = translated("bind");
 	snapshot("bind", &generated(&out));
 	typecheck(&out);
 	compare(&wasm, &out, "harness.ts", 1_000, None);
@@ -1488,10 +1594,8 @@ fn bind() {
 /// suffixes are alike. Through a compiler cache, it translates the same ([`cached`]).
 #[test]
 fn crates() {
-	let (wasm, out) = overlapped(
-		|| native_for("crates", &out_of("crates"), &workspace(), "crates-fixture", &[]),
-		|| translated("crates"),
-	);
+	let wasm = native("crates", None);
+	let out = translated("crates");
 	snapshot("crates", &generated(&out));
 	// Only with a given sysroot, whose path the cache's command lines must name.
 	#[cfg(unix)]
@@ -1587,6 +1691,7 @@ printf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n",
 }
 
 /// Every file under `dir`, by path relative to it.
+#[cfg(unix)]
 fn files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 	let mut files = Vec::new();
 	let mut stack = vec![dir.to_path_buf()];
@@ -1910,11 +2015,8 @@ const GETRANDOM: &str = r#"profile.differential.package.getrandom.rustflags=["--
 /// it picks getrandom's backend itself, as a browser's binary would.
 #[test]
 fn stock() {
-	let build = ["--config", GETRANDOM];
-	let (wasm, out) = overlapped(
-		|| native_for("stock", &out_of("stock"), &workspace(), "stock-fixture", &build),
-		|| translated("stock"),
-	);
+	let wasm = native("stock", None);
+	let out = translated("stock");
 	snapshot("stock", &generated(&out));
 	// A hand-written caller, which names the cases and inputs the generated ones never reach.
 	step::copy(&fixture("stock").join("caller.ts"), &out.join("caller.ts"));
@@ -1928,10 +2030,8 @@ fn stock() {
 /// errors, and when each waiting task was woken and became ready.
 #[test]
 fn tokio() {
-	let (wasm, out) = overlapped(
-		|| native_for("tokio", &out_of("tokio"), &workspace(), "tokio-fixture", &[]),
-		|| translated("tokio"),
-	);
+	let wasm = native("tokio", None);
+	let out = translated("tokio");
 	snapshot("tokio", &generated(&out));
 	// A hand-written caller, which names the cases and the scripts random steps rarely reach.
 	step::copy(&fixture("tokio").join("caller.ts"), &out.join("caller.ts"));
@@ -1984,17 +2084,17 @@ fn stable_default_toolchain() {
 /// and moq-net's per-frame framing, whose compressed bytes compare directly.
 #[test]
 fn flate() {
-	let module = flate_module();
-	let (wasm, out) = overlapped(
-		|| native_for("flate", &out_of("flate"), &workspace(), "flate-fixture", &[]),
-		|| {
-			let out = out_of("flate");
-			let mut cmd = plain("flate", &generated(&out));
-			cmd.env("RUST2_TS_FLATE", module);
-			translate_for(&mut cmd, "flate", &out, &[module], "flate");
-			out
-		},
+	let wasm = native("flate", None);
+	let module = scratch().join("flate/module");
+	assert!(
+		std::env::var_os("RUST2_TS_SKIP_FLATE").is_none() && module.join("rust2_ts_flate.wasm").is_file(),
+		"run just ts test to prepare {}",
+		module.display()
 	);
+	let out = out_of("flate");
+	let mut cmd = plain("flate", &generated(&out));
+	cmd.env("RUST2_TS_FLATE", &module);
+	translate_for(&mut cmd, "flate", &out, &[&module], "flate");
 	snapshot("flate", &generated(&out));
 	// A hand-written caller, which loads the module and names the inputs random ones rarely reach.
 	step::copy(&fixture("flate").join("caller.ts"), &out.join("caller.ts"));
@@ -2022,77 +2122,79 @@ fn flate_unset() {
 /// wasm32-wasip1, as `just ts flate` builds it, once a run: the directory
 /// `RUST2_TS_FLATE` names. Beside it, `@rust2/std`, which the binding imports, installed where
 /// the translation's output resolves it.
-fn flate_module() -> &'static Path {
-	static MODULE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-	TESTS.once(&MODULE, "flate-module", || {
-		static FFI: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-		let repo = manifest_dir().join("../..");
-		let ffi = TESTS.binary(&FFI, "rust2-ffi", &repo.join("ffi"));
-		let dir = scratch().join("flate");
-		let (export, module, std) = (dir.join("export"), dir.join("module"), dir.join("std"));
-		let facade = manifest_dir().join("flate");
-		let std_crate = repo.join("ffi").join("std");
-		let mut cmd = Command::new(ffi);
-		cmd.arg("--manifest-path")
-			.arg(facade.join("Cargo.toml"))
-			.args(["--target", "wasm32-wasip1", "--out"])
-			.arg(&export)
-			.env("RUST2_STD", &std_crate)
-			.env_remove("RUSTC_WORKSPACE_WRAPPER")
-			.env_remove("CARGO_BUILD_WARNINGS");
-		Step {
-			tests: &crate::TESTS,
-			stamp: &step::stamp(&export),
-			reads: &[
-				&facade.join("Cargo.toml"),
-				&facade.join("Cargo.lock"),
-				&facade.join("src"),
-				&std_crate,
-			],
-			writes: &[&export],
+fn prepare_flate() {
+	static FFI: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+	let repo = manifest_dir().join("../..");
+	let ffi = TESTS.binary(&FFI, "rust2-ffi", &repo.join("ffi"));
+	let dir = scratch().join("flate");
+	let (export, module, std) = (dir.join("export"), dir.join("module"), dir.join("std"));
+	let facade = manifest_dir().join("flate");
+	let std_crate = repo.join("ffi").join("std");
+	let mut cmd = Command::new(ffi);
+	cmd.arg("--manifest-path")
+		.arg(facade.join("Cargo.toml"))
+		.args(["--target", "wasm32-wasip1", "--out"])
+		.arg(&export)
+		.env("CARGO_TARGET_DIR", dir.join("facade"))
+		.env("RUST2_STD", &std_crate)
+		.env_remove("RUSTC_WORKSPACE_WRAPPER")
+		.env_remove("CARGO_BUILD_WARNINGS");
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&export),
+		reads: &[
+			&facade.join("Cargo.toml"),
+			&facade.join("Cargo.lock"),
+			&facade.join("src"),
+			&std_crate,
+		],
+		writes: &[&export],
+	}
+	.update(&mut cmd);
+	let mut build = cargo();
+	build
+		.args([
+			"build",
+			"--locked",
+			"--release",
+			"--features",
+			"web",
+			"--target",
+			"wasm32-wasip1",
+		])
+		.arg("--manifest-path")
+		.arg(export.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(dir.join("target"));
+	let built = step::output(&mut build);
+	step::check(&build, &built);
+	let _ = std::fs::remove_dir_all(&module);
+	std::fs::create_dir_all(&module).unwrap();
+	for entry in std::fs::read_dir(export.join("web")).unwrap() {
+		let path = entry.unwrap().path();
+		let name = path.file_name().unwrap().to_string_lossy().into_owned();
+		if name.ends_with(".ts") && !name.ends_with(".d.ts") {
+			step::copy(&path, &module.join(name));
 		}
-		.update(&mut cmd);
-		let mut build = cargo();
-		build
-			.args([
-				"build",
-				"--locked",
-				"--release",
-				"--features",
-				"web",
-				"--target",
-				"wasm32-wasip1",
-			])
-			.arg("--manifest-path")
-			.arg(export.join("Cargo.toml"))
-			.arg("--target-dir")
-			.arg(dir.join("target"));
-		let built = step::output(&mut build);
-		step::check(&build, &built);
-		let _ = std::fs::remove_dir_all(&module);
-		std::fs::create_dir_all(&module).unwrap();
-		for entry in std::fs::read_dir(export.join("web")).unwrap() {
-			let path = entry.unwrap().path();
-			let name = path.file_name().unwrap().to_string_lossy().into_owned();
-			if name.ends_with(".ts") && !name.ends_with(".d.ts") {
-				step::copy(&path, &module.join(name));
-			}
-		}
-		step::copy(
-			&dir.join("target/wasm32-wasip1/release/rust2_ts_flate.wasm"),
-			&module.join("rust2_ts_flate.wasm"),
-		);
-		let mut std_cmd = Command::new(ffi);
-		std_cmd.arg("--std").arg(&std);
-		let made = step::output(&mut std_cmd);
-		step::check(&std_cmd, &made);
-		let scoped = dir.join("node_modules").join("@rust2");
-		std::fs::create_dir_all(&scoped).unwrap();
-		let link = scoped.join("std");
-		let _ = std::fs::remove_file(&link);
-		symlink(&std.join("web"), &link);
-		module
-	})
+	}
+	step::copy(
+		&dir.join("target/wasm32-wasip1/release/rust2_ts_flate.wasm"),
+		&module.join("rust2_ts_flate.wasm"),
+	);
+	let mut std_cmd = Command::new(ffi);
+	std_cmd.arg("--std").arg(&std);
+	let made = step::output(&mut std_cmd);
+	step::check(&std_cmd, &made);
+	let scoped = dir.join("node_modules").join("@rust2");
+	std::fs::create_dir_all(&scoped).unwrap();
+	let link = scoped.join("std");
+	// An earlier run's link: Windows removes a directory's by `remove_dir` alone.
+	if link.symlink_metadata().is_ok() {
+		std::fs::remove_file(&link)
+			.or_else(|_| std::fs::remove_dir(&link))
+			.unwrap();
+	}
+	symlink(&std.join("web"), &link);
 }
 
 /// A translation over earlier output retires its stale modules and their maps, and leaves

@@ -24,7 +24,8 @@ struct Scratch(PathBuf);
 impl Scratch {
 	fn new(name: &str) -> Self {
 		let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-			.join("rust2-ts/launch")
+			.join("rust2-ts")
+			.join("launch")
 			.join(format!("{name}-{}", std::process::id()));
 		// A directory a killed run of the same process ID left.
 		let _ = std::fs::remove_dir_all(&dir);
@@ -138,4 +139,32 @@ fn missing_component_fails() {
 		)),
 		"{stderr}"
 	);
+}
+
+/// The compiler must see the caller's loader path after loading the nightly. In particular,
+/// the host linker it starts for build scripts must be free to load its own LLVM.
+#[cfg(unix)]
+#[test]
+fn driver_restores_loader_path() {
+	let key = if cfg!(target_os = "macos") {
+		"DYLD_LIBRARY_PATH"
+	} else {
+		"LD_LIBRARY_PATH"
+	};
+	let dir = Scratch::new("loader");
+	for value in [None, Some(""), Some("/first:/second")] {
+		let source = format!("fn main() {{ assert_eq!(option_env!({key:?}), {value:?}); }}");
+		std::fs::write(dir.join("build.rs"), source).unwrap();
+		let mut cmd = Command::new(TESTS.driver());
+		cmd.current_dir(&*dir)
+			.args(["rustc", "build.rs", "-o", "build"])
+			.env_remove("RUSTC_WRAPPER")
+			.env_remove("RUST2_DRIVER_CACHE")
+			.env_remove(key);
+		if let Some(value) = value {
+			cmd.env(key, value);
+		}
+		assert!(cmd.status().unwrap().success());
+		assert!(Command::new(dir.join("build")).status().unwrap().success());
+	}
 }

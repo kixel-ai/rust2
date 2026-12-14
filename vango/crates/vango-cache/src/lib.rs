@@ -2,31 +2,44 @@
 
 mod client;
 mod daemon;
+mod depfile;
 mod diagnostic;
 mod ipc;
 mod model;
+mod mounts;
+mod process;
 mod protocol;
 mod remote;
 mod restore;
+mod seed;
 mod store;
+pub mod telemetry;
+mod timed;
+mod tool;
 mod trace;
 
 use std::io;
 
 pub use blake3::{Hash as Digest, Hasher};
-pub use client::{CacheHit, Claim, Client, Commit, Producer, Waiter};
+pub use client::{CacheHit, Claim, Client, Commit, InputSearch, Producer, Waiter};
 pub use daemon::hub::{Grants, Hub, Oidc};
-pub use daemon::{Config, Daemon};
+pub use daemon::{CONNECTIONS_PER_SOCKET, Config, Daemon};
+pub use depfile::{Depfile, DepfileError, Escaping};
 pub use diagnostic::{DiagnosticOutcome, DiagnosticPolicy};
 pub use ipc::Endpoint;
 #[cfg(target_os = "linux")]
 pub use ipc::{Role, SystemSocket};
 pub use model::{
-	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Gc, Health, InputSet, Mode, Namespace, Observation,
-	Output, Payload, RemoteStatus, Stats, Status, Submission, Uploads,
+	ActionResult, Artifact, Backend, CachedOutput, CommitOutcome, Counters, Gc, Health, InputSet, Mode, Namespace,
+	Observation, Output, Payload, RemoteStatus, Source, Stats, Status, Submission, Uploads,
 };
+pub use mounts::Mounts;
+pub use process::{Child, wait};
 pub use remote::Remote;
 pub use restore::RestoreMethod;
+pub use seed::Seed;
+pub use timed::{Capture, Timed, timed};
+pub use tool::{default_linker, which_in};
 pub use trace::{Input, Reads, Trace};
 
 /// Whether a linker driver reads `name` in a way that can change what it links: search and rpath
@@ -66,8 +79,8 @@ pub enum Error {
 	Invalid(&'static str),
 	#[error("cache request refused: {0}")]
 	Refused(String),
-	/// The daemon's store work pool, or the socket's buffers, staging share, or claim cap, is full.
-	/// Compile locally.
+	/// The daemon's store work pool, or the socket's buffers, staging share, claim cap, or upload cap, is
+	/// full. A lookup compiles locally, and a refused upload is not cached.
 	#[error("cache daemon is busy")]
 	Busy,
 	/// An upload referenced a blob by digest that its namespace does not hold. Resend it whole.

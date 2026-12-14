@@ -123,7 +123,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | a generic type, at each instance it infers | that instance as any other type, with each method whose impl and own bounds it meets; any other instance is refused |
 | a `pub` field of an object or opaque value | a getter returning a copy, and a setter assigning in place, as `x.field = value` does; a `repr(packed)` struct's field that may lie unaligned, which rustc lets no reference point at, is copied out if `Copy`, else read unaligned into a `ManuallyDrop`, which the struct still owns and drops, so one that must be lent instead, a field that is not `Clone`, is refused unless aligned within the packing, as is one holding an atomic or `Cell` inline, whose unaligned copy would race a write through `&self` |
 | a `pub` trait | a callback interface: a table of C functions and their data; a trait C cannot implement, such as one with a blanket impl, an associated type, or a supertrait but a marker, is left out, since C never passes one, and a signature taking one from C is refused |
-| a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value, an `Option` of one, or a `Result` of one and a `String` | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
+| a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value or an owned `Send` record, with `Option` allowed only around an opaque value or a record and `Result<_, String>` allowed around any return | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
 | a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound fixes and nothing but the returned output names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data, the function releasing it, and a tag Rust only carries, which tells its producer's payloads from others' before data is read, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output. Every binding carries any output through it as a generic input, its value or its error: TypeScript's through `<prefix>_payload_future_from`, which makes one of a `std_foreign_future` whose own data, once ready, is the payload, tagged with its poll |
 | one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a boxed future of another output is the next row's, but a poll's pinned loan of one is refused |
 | one whose output a bound fixes to a type other than `()`, or `Pin<Box<dyn Future<Output = T> + Send>>`, as `impl Future<Output = Result<Frame, Error>>` | `<prefix>_<output>_future`: a future C implements of that output, named for it as `<prefix>_u32_future` or `<prefix>_result_Point_Error_future`, apart for each Rust type, so `Vec<u8>`'s is `<prefix>_vec_u8_future` and `Bytes`'s `<prefix>_bytes_future`, which Rust takes as that boxed future. Its `poll` is lent a `<prefix>_<output>_slot *`, and sets the output through `<prefix>_<output>_slot_set(slot, value)`, or a `Result`'s error through `<prefix>_<output>_slot_fail(slot, error)`, each taking its value as a parameter taken by value is, so every binding lowers it as it lowers an argument: a `()` value is no parameter, as `<prefix>_result_unit_Error_slot_set(slot)` takes none, and a value holding a handle adds a last `std_status *`, as a function taking one does, where null aborts on a failed check. An output holding a borrow, a future, a callback, a closure, a reader, or another crate's type a handle holds is refused, since C cannot hand it over or the glue cannot name it, as is one that is not `Send`, which the binding's thread makes and the polling thread takes, and such a future a callback's method takes |
@@ -296,9 +296,10 @@ inheriting `dev`) share `dev`'s directory, and `bench` `release`'s, so where the
 manifest sets anything of `test`'s, `debug`'s, or `bench`'s own beyond the `inherits`
 cargo gives it, no build in that directory is proven. It also compares `DEBUG`, which the
 crate's debug info sets, and the target's `cfg`s cargo gives it as `CARGO_CFG_*`, less the
-crate's features, debug assertions, and `rust2_ffi_c_abi`, which only marks the glue's
-exports: the check records them as cargo's `rustc` prints
-them under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
+crate's features, debug assertions, `proc_macro`, and `rust2_ffi_c_abi`, which only marks
+the glue's exports: the check records them as cargo's `rustc` prints them for cargo's own
+query, whose crate types drop a target's default `crt-static` as cargo's build scripts see
+it, under the check's `RUSTFLAGS`, and again acting as a stable release, which lists no
 unstable `cfg` or target feature, so a stable build of a nightly's export is proven too.
 A `-C target-cpu`, `-C target-feature`, or other `--cfg` the check did not have makes the
 build unproven. So does any `CARGO_PROFILE_<NAME>_OPT_LEVEL`, `_DEBUG`, `_DEBUG_ASSERTIONS`, or
@@ -439,7 +440,9 @@ in the [generation benchmark](../bench/generation/README.md).
   fails with `STD_STATUS_NOT_SEND` before any Rust code runs, so such a future's poll
   takes a trailing `status` too. A `_free` or `_drop` elsewhere drops nothing there: it
   queues the drop to the value's thread, which runs it at its next check of one of its
-  values or as it exits. A thread running a loop that may call nothing for a while
+  values or as it exits, except the thread ending the process on Windows, whose
+  `ExitProcess` has already ended every other thread, perhaps holding a lock such a
+  drop takes, so what it has queued then leaks with the process. A thread running a loop that may call nothing for a while
   passes `<prefix>_thread_wake` a waker, which such a free wakes so the loop schedules
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
   nothing may drop it. A function that makes such a value, or hands one to a closure or
@@ -500,22 +503,22 @@ in the [generation benchmark](../bench/generation/README.md).
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
-  `Send` object handle as a `std_ref`, and each `&str` or `&[u8]` the return borrows too
+  `Send` object handle as a `<T>_ref` or `<T>_mut`, and each `&str` or `&[u8]` the return borrows too
   (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
   and returns a borrow of such an object, a `str`, or a slice as one, lent from those
   arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
-  A `str` crosses as a `std_str_ref`, a `std_ref` whose bytes are UTF-8, so C's types keep a
-  `[u8]` borrow from passing as one; its `bytes` field is the same borrow as a `[u8]`.
-  `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` `std_ref` of an owned
-  handle, `<prefix>_buf_as_ref(buf)` a `std_ref` of an owned buffer's bytes, or any range of
+  Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
+  Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
+  `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.
+  `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` of an owned
+  handle, `<prefix>_buf_as_ref(buf)` a `std_bytes_ref` of an owned buffer's bytes, or any range of
   them, which a `buf_free` or a move into a call ends (a view first takes an owner through
   `<prefix>_buf_copy`), and `<prefix>_str_as_ref(buf)` a `std_str_ref` of them, checked to be
   UTF-8 there, once, aborting where they are not, so no use checks them again; a returned one
   passes back in as is. `<prefix>_ref_bytes` copies a borrowed slice, or a `str`'s `bytes`,
   into a buffer, and each std trait's function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`,
   `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
-  `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free, and with
-  `STD_STATUS_LENT` where a shared borrow, `<T>_as_ref`'s too, is used as `&mut`. A twin
+  `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free. A twin
   returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`
   does, where the borrow is `'static`, naming none, or where a packed struct's getter reads an
   unaligned field out into a temporary; a lent handle's twin exists only where it returns a
@@ -592,6 +595,13 @@ in the [generation benchmark](../bench/generation/README.md).
   borrow past the call aborts. What it returns is Rust's to own: an opaque value, copied
   as Rust copies it without running its `Clone`, or a buffer `<prefix>_buf_copy` made; a
   `Result` returns false and writes its error's buffer.
+  For an ordinary record, including one in `Option` or the success side of `Result`,
+  the function returns `void` and takes a fresh output slot as its last argument.
+  Call the same `_slot_set` or `_slot_fail` as a foreign future before returning.
+  The setter takes its arguments like an ordinary call, so temporary arrays need
+  live only through the setter. Rust takes the completed value after the closure returns.
+  Both kept and lent closures can run on another thread, so the record must meet the
+  same `Send` and ownership checks as a foreign future output.
 - **Readers** are a `read`, a `seek`, and their data, lent for the call, which Rust calls
   from any thread, one call at a time. `read` writes at most the length it was given,
   `seek` takes `SEEK_SET`, whose offset's bits are a `uint64_t` that may pass
@@ -617,14 +627,14 @@ in the [generation benchmark](../bench/generation/README.md).
   [`c/runtime/std.h`](c/runtime/std.h), which the export writes as `include/rust2/std.h` and
   each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
-  `std_ref`, a borrow C holds between calls, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  `std_ref`, the layout of a borrow C holds between calls, `std_bytes_ref`, one of a byte slice, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
   of. So two exports' headers in one translation unit declare each type once, and a
   `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding
   C11 compiles them; the functions stay each export's, `<prefix>_buf_free` and the rest,
   and any library's frees any buffer through its owner. The C and C++ package holds it apart,
   as [the release builder's std packages](release/README.md#std-packages) say. Beside it the
-  export writes `include/rust2/module.modulemap`, [`runtime/module.modulemap`](runtime/module.modulemap),
+  export writes `include/rust2/module.modulemap`, [`swift/runtime/module.modulemap`](swift/runtime/module.modulemap),
   which makes it the clang module `CRust2Std` that Swift's `Rust2Std` imports.
 - **Panics** abort, as an `extern "C"` function's do.
 - **Must-use returns**: a function returning a handle, a buffer, a waker, a value holding
@@ -741,9 +751,9 @@ crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it
 push to `release`, so `main` gathers changes, a new ABI's among them, under a version
 crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
 and a new one whose ABI number crates.io holds with another [`abi.txt`](std/abi.txt).
-`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
-packages under the version the `release` branch holds, or a version older than it, and
-`rust2-pack-std crate` ([`pack/`](pack/src/freeze.rs)) a changed `abi.txt` within that version's ABI number, and a newer patch on
+In `just ci`, [`rust2-pack-std crate`](pack/src/freeze.rs) checks against git alone. It refuses
+a version older than the one `release` holds, a change to what Cargo packages under that
+version, a changed `abi.txt` within that version's ABI number, and a newer patch on
 that line whose Rust API breaks the crate `release` holds, as `cargo-semver-checks` finds on a
 Unix, a WASI, and a Windows target with each feature set an export's glue may enable there.
 `abi.txt` holds the crate's `#[repr(C)]` and `#[repr(<integer>)]` items, private fields
@@ -1470,9 +1480,9 @@ the header as the clang module `<Prefix>FFI`, which `swift/module.modulemap` dec
 beside `swift/<prefix>_atomics.h`, the atomics its runtime needs that Swift's standard
 library has only from macOS 15: a build puts `swift/` on its import path and links the
 static library. It imports swift-collections' `BasicContainers` for `UniqueArray`, which
-`just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
-re-exports rust2-std's Swift, the module `Rust2Std` of [`runtime/std.swift`](runtime/std.swift),
-which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
+`rust2-step` builds at the version the tests pin, 1.7.5, and imports and
+re-exports rust2-std's Swift, the module `Rust2Std` of [`swift/runtime/std.swift`](swift/runtime/std.swift),
+which `rust2-step` also builds. It provides the types every export shares, `Bytes`, `RustDuration`,
 `PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
 `UnitError`, and `SeekableReader`, so two exports'
 modules in one app agree on them, and a `Bytes` one returns passes to the other as is. It
@@ -1942,21 +1952,25 @@ its host lacks. A type is in the exact form Rust takes or returns it
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
-[`src/cpp.rs`](src/cpp.rs), [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
-[`src/swift.rs`](src/swift.rs), and [`src/go.rs`](src/go.rs) agree, and
-[`src/glue.rs`](src/glue.rs) writes them all into the export; the runtime crate the glue depends on, `rust2-std`, is [`std/`](std/lib.rs), the ones the C
-and C++ headers include [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp), the ones Kotlin and its JNI glue
-include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
-Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
-[`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
-Python and its extension include [`runtime/rt.py`](runtime/rt.py),
-[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
-Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
-the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the Swift importing what every
-export shares from `Rust2Std`, [`runtime/std.swift`](runtime/std.swift), over the clang module
-[`runtime/module.modulemap`](runtime/module.modulemap) declares, the ones the Go's
-runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
-[`runtime/ffi_cgo.go`](runtime/ffi_cgo.go).
+the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs),
+[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), and [`rust2-py`](py/src/lib.rs) agree.
+[`src/glue.rs`](src/glue.rs) writes them all into the export.
+
+The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
+[`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp).
+Kotlin and its JNI glue include [`kt/runtime/rt.kt`](kt/runtime/rt.kt) and
+[`kt/runtime/jni.rs`](kt/runtime/jni.rs). The shared `rust2.std` package lives in
+[`std.kt`](kt/runtime/std.kt) and [`types.kt`](kt/runtime/types.kt), with
+[`FastNative.kt`](kt/runtime/FastNative.kt) for builds without Android's annotation.
+Python and its extension include [`py/runtime/rt.py`](py/runtime/rt.py),
+[`py/runtime/native.py`](py/runtime/native.py), and [`py/runtime/python.rs`](py/runtime/python.rs).
+The module imports the shared `rust2_std` package from [`std.py`](py/runtime/std.py).
+
+Swift includes [`swift/runtime/rt.swift`](swift/runtime/rt.swift) and imports `Rust2Std` from
+[`swift/runtime/std.swift`](swift/runtime/std.swift) over the Clang module declared in
+[`swift/runtime/module.modulemap`](swift/runtime/module.modulemap).
+Go's runtime and each crate's package include [`go/runtime/rt.go`](go/runtime/rt.go) and
+[`go/runtime/ffi_cgo.go`](go/runtime/ffi_cgo.go).
 
 ## Census
 
@@ -2104,8 +2118,8 @@ consumers, so neither waits on a registry.
   identity as an object, so `String(a) === String(b)` compares text. `structuredClone` and
   `postMessage` drop a private field, so one crosses to a worker as its `String(s)`,
   `s.utf8()`, `c.codePoint`, or `n.value`, made again there. A
-  type's `toString` and `debug` return a string, as every binding's do. Bytes are a
-  `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
+  type's `toString` and `debug` return a string, as every binding's do. A `bytes::Bytes`
+  is a `std.Bytes`, a byte vector inside a value a `Uint8Array`, a `Vec` of numbers the
   typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
   `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
   than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`
@@ -2127,9 +2141,11 @@ consumers, so neither waits on a registry.
   Text Rust returns is copied out, and its buffer freed at once, so no view outlives a
   growth of memory, which detaches it; what Rust lends a closure or trait is copied before
   any call it makes can grow memory.
-- **Bytes** a call returns, its own result or inside an `Option`, `std.Result`, or `std.Call`,
-  are a `std.Bytes`, `@rust2/std`'s: `length`, `at(i)`, iteration, and `slice()`,
-  which copies them into the idiomatic `Uint8Array`. Past 64 bytes it lends Rust's buffer
+- **Bytes** cross as `@rust2/std`'s `std.Bytes` in every position, including a record field,
+  enum payload, list item, or `Option<Bytes>`. A directly returned byte vector or slice
+  also uses this type. Read it with `length`, `at(i)`, iteration, or `slice()`, which copies
+  into a `Uint8Array`. Make a field with `std.bytes(data)`, which copies a `Uint8Array`.
+  A direct byte argument also accepts a `Uint8Array`. Past 64 bytes a return lends Rust's buffer
   in place, read through memory as it is at each read, so a growth detaches nothing a
   caller holds; up to 64 it holds a copy, since an engine keeps a typed array that short
   in its own heap, which costs less than a lend. Disposing it, as `using` does, frees Rust's
@@ -2142,9 +2158,12 @@ consumers, so neither waits on a registry.
   than a third, even a slice keeping a larger buffer whole. Held lent bytes therefore
   turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, a `std.Bytes` crosses
   in place for one that reads it, as a second owner of Rust's buffer for one that takes a
-  `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone. Bytes
-  inside another value, such as a record's field or a list's item, are copied into a
-  `Uint8Array`, since only a caller holding them alone disposes them. No view of Rust's buffer reaches a caller, as a `Uint8Array` over memory
+  `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone.
+  A record needs no disposal of its own. Spreading a record shares the same `std.Bytes`,
+  so disposing the field through either record closes both views. Use `field.clone()`
+  for an independently disposable owner of the same bytes. Rust shares lent fields on
+  the way back too, including in a batch of frames. Bytes lent to a JavaScript callback
+  for one call are copied. No view of Rust's buffer reaches a caller, as a `Uint8Array` over memory
   would: it detaches once memory grows, writes what Rust's other owners of the bytes read,
   and through a `subarray` or its `buffer` outlives the buffer it views. On Node 24, a lent
   payload costs 0.2 µs a call at any length, against a copy's 0.5 µs at 100 B, 1.1 µs at
@@ -2368,8 +2387,8 @@ its extension suffixes, and accepts a GIL build's.
 `just ffi moq` checks moq's.
 `tests/api.swift` runs the script through the Swift, built as a module in Swift 6's
 language mode and type-checked in Swift 5's, checks its futures the same way and that
-releasing frees, and breaks each runtime check, which must trap or abort with its message,
-and each move or borrow the compiler checks, which must fail to compile.
+releasing frees, and breaks each runtime check, which must trap or abort with its message.
+Each invalid move or borrow in `tests/api_strict.swift` must fail to compile on its own.
 It runs with nixpkgs' Swift on Linux, and nightly with Apple's on macOS.
 `tests/api.go` runs the script through the Go after `go vet`, failing any run that leaves a
 goroutine Go's `goroutineleak` profile finds, checks its futures the same

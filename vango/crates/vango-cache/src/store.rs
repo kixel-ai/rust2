@@ -1,7 +1,7 @@
 use std::{
 	collections::{BTreeSet, HashMap},
 	fs::{self, File, OpenOptions},
-	io,
+	io::{self, Seek},
 	path::{Path, PathBuf},
 	sync::{Arc, Mutex, MutexGuard},
 	time::Duration,
@@ -12,7 +12,7 @@ use serde::{Deserialize, de::IgnoredAny};
 use tempfile::TempDir;
 
 use crate::{
-	ActionResult, CommitOutcome, Digest, Error, Gc, Namespace, Result, Stats,
+	ActionResult, CommitOutcome, Digest, Error, Gc, Hasher, Namespace, Result, Stats,
 	model::{INLINE, RECENT_SETS},
 };
 
@@ -20,6 +20,10 @@ use crate::{
 mod windows;
 
 const EVICTION_BATCH: u64 = 64;
+/// Log pages after which a checkpoint copies them into the database, SQLite's own default.
+const CHECKPOINT_PAGES: std::ffi::c_int = 1000;
+/// How long a truncating checkpoint waits for the other connection.
+const CHECKPOINT_WAIT: Duration = Duration::from_secs(30);
 const MARKER: &str = ".vango-cache-v1";
 /// The staged copy of a commit's validated action record, beside its numbered outputs.
 const RECORD: &str = "record.json";
@@ -30,17 +34,24 @@ const SEALED: u32 = 0o444;
 pub(crate) struct Scope {
 	pub namespace: Namespace,
 	pub uid: u32,
+	pub local_only: bool,
 }
 
 impl Scope {
 	fn name(self) -> String {
-		match self.namespace {
+		let name: String = match self.namespace {
 			Namespace::Local => "local".into(),
 			Namespace::Agent => format!("agent/{}", self.uid),
 			Namespace::Public => "public".into(),
 			Namespace::Private => "private".into(),
 			Namespace::ReleasePublic => "release/public".into(),
 			Namespace::ReleasePrivate => "release/private".into(),
+		};
+		// Hub reads and imports always use the shared scope, even on a host that also builds locally.
+		if self.local_only {
+			format!("local-only/{name}")
+		} else {
+			name
 		}
 	}
 }
@@ -50,13 +61,16 @@ pub(crate) struct Store {
 	limit: u64,
 	state: Mutex<State>,
 	pins: Mutex<HashMap<(Scope, Digest), usize>>,
-	stats: Mutex<Stats>,
+	stats: Mutex<crate::Counters>,
+	checkpoint: std::sync::mpsc::SyncSender<Checkpoint>,
 	_lock: File,
 }
 
 struct State {
 	db: Connection,
 	clock: i64,
+	// Only recovery adds entries. Every new installation was hashed while staging.
+	unverified: HashMap<Digest, u64>,
 }
 
 /// A pinned action. It holds only metadata, so an idle restore costs the daemon about 80 bytes.
@@ -65,7 +79,7 @@ pub(crate) struct Lease {
 	scope: Scope,
 	key: Digest,
 	/// The tick that inserted the leased action, so a replacement under the same key never answers for it.
-	created: i64,
+	pub created: i64,
 	cpu_time: Duration,
 	outputs: usize,
 }
@@ -127,11 +141,14 @@ impl Store {
 		fs::create_dir(&staging)?;
 		sync_dir(&root)?;
 
-		let db = Connection::open(root.join("index.sqlite"))?;
+		let index = root.join("index.sqlite");
+		let mut db = Connection::open(&index)?;
 		db.execute_batch(
 			"PRAGMA auto_vacuum=INCREMENTAL;
 			 PRAGMA journal_mode=WAL;
-			 PRAGMA synchronous=FULL;
+			 PRAGMA synchronous=NORMAL;
+			 -- Commits that outpace a checkpoint grow the log past its usual size, which a restart trims back.
+			 PRAGMA journal_size_limit=16777216;
 			 PRAGMA cache_size=-8192;
 			 PRAGMA temp_store=FILE;
 			 PRAGMA mmap_size=0;
@@ -176,18 +193,44 @@ impl Store {
 			 CREATE TABLE IF NOT EXISTS usage (bytes INTEGER NOT NULL);
 			 INSERT INTO usage SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM usage);",
 		)?;
+		// A checkpoint syncs the database to disk, which on a busy host can take a second, so it runs on its
+		// own connection rather than in the commit that fills the log, which holds the index lock that every
+		// lookup waits for. This hook replaces SQLite's own checkpoint after a commit.
+		let checkpoint = checkpointer(&index)?;
+		let due = checkpoint.clone();
+		db.wal_hook(Some(move |_: &mut rusqlite::hooks::Wal, pages| {
+			if pages >= CHECKPOINT_PAGES {
+				// A full channel means a checkpoint is already due.
+				let _ = due.try_send(Checkpoint::Due);
+			}
+			Ok(())
+		}))?;
 		// A recommit gives an observation a newer tick than its action's, so the clock resumes past both.
 		let clock = db.query_row(
 			"SELECT MAX((SELECT COALESCE(MAX(used), 0) FROM actions), (SELECT COALESCE(MAX(used), 0) FROM observations))",
 			[],
 			|row| row.get(0),
 		)?;
+		let mut id = [0; 16];
+		aws_lc_rs::rand::fill(&mut id).map_err(|_| io::Error::other("generating cache reset ID"))?;
 		let store = Self {
 			root,
 			limit,
-			state: Mutex::new(State { db, clock }),
+			state: Mutex::new(State {
+				db,
+				clock,
+				unverified: HashMap::new(),
+			}),
 			pins: Mutex::new(HashMap::new()),
-			stats: Mutex::new(Stats::default()),
+			stats: Mutex::new(crate::Counters {
+				reset_id: u128::from_le_bytes(id).to_string(),
+				local_hits: 0,
+				local_misses: 0,
+				remote_hits: 0,
+				compile_cpu_ns_saved: 0,
+				damaged_blobs: 0,
+			}),
+			checkpoint,
 			_lock: lock,
 		};
 		store.recover()?;
@@ -210,11 +253,15 @@ impl Store {
 	fn recover(&self) -> Result<()> {
 		let mut state = self.state();
 		let mut damaged = Vec::new();
-		let mut query = state.db.prepare("SELECT digest, size FROM blobs WHERE refs > 0")?;
+		let State { db, unverified, .. } = &mut *state;
+		let mut query = db.prepare("SELECT digest, size FROM blobs WHERE refs > 0")?;
 		let mut rows = query.query([])?;
 		while let Some(row) = rows.next()? {
 			let digest = decode_digest(&row.get::<_, Vec<u8>>(0)?)?;
-			if open_blob(&self.blob_path(digest), db_size(row, 1)?)?.is_none() {
+			let size = db_size(row, 1)?;
+			if open_blob(&self.blob_path(digest), size)?.is_some() {
+				unverified.insert(digest, size);
+			} else {
 				damaged.push(digest);
 			}
 		}
@@ -259,6 +306,34 @@ impl Store {
 		Ok(())
 	}
 
+	/// Check a recovered blob before serving or sharing it. Callers must recheck their lease or
+	/// scope after dropping the index lock. A concurrent repair is always a fresh, verified upload.
+	fn verify<'a>(
+		&'a self,
+		state: MutexGuard<'a, State>,
+		digest: Digest,
+		size: u64,
+	) -> Result<(MutexGuard<'a, State>, Option<File>)> {
+		let Some(mut file) = open_blob(&self.blob_path(digest), size)? else {
+			let mut state = state;
+			self.invalidate(&mut state, &[digest])?;
+			return Ok((state, None));
+		};
+		drop(state);
+		let actual = Hasher::new().update_reader(&mut file)?.finalize();
+		file.rewind()?;
+		let mut state = self.state();
+		if actual != digest {
+			drop(file);
+			if state.unverified.contains_key(&digest) {
+				self.invalidate(&mut state, &[digest])?;
+			}
+			return Ok((state, None));
+		}
+		state.unverified.remove(&digest);
+		Ok((state, Some(file)))
+	}
+
 	/// Report damaged referenced blobs and drop every action using them in one transaction, so a later
 	/// repair of the same digest cannot revive an action recorded against the damaged copy.
 	fn invalidate(&self, state: &mut State, damaged: &[Digest]) -> Result<()> {
@@ -289,6 +364,7 @@ impl Store {
 		tx.execute("UPDATE usage SET bytes = bytes - ?1", [(freed + blob_bytes) as i64])?;
 		tx.commit()?;
 		for digest in &dead {
+			state.unverified.remove(digest);
 			discard(&self.blob_path(*digest))?;
 		}
 		for digest in damaged {
@@ -311,6 +387,11 @@ impl Store {
 	}
 
 	pub fn commit(&self, scope: Scope, staged: Staged) -> Result<CommitOutcome> {
+		Ok(self.commit_tracked(scope, staged)?.0)
+	}
+
+	/// The commit tick matches a lease's creation tick only if this commit inserted that record.
+	pub fn commit_tracked(&self, scope: Scope, staged: Staged) -> Result<(CommitOutcome, i64)> {
 		let metadata = fs::read(staged.dir.path().join(RECORD))?;
 		let result: ActionResult = serde_json::from_slice(&metadata)?;
 		let observation = result
@@ -355,18 +436,29 @@ impl Store {
 			if staged.path(index).try_exists()? {
 				continue;
 			}
-			let held = state
-				.db
-				.query_row(
-					"SELECT 1 FROM outputs WHERE scope = ?1 AND digest = ?2 LIMIT 1",
-					params![scope, digest.as_bytes().as_slice()],
-					|_| Ok(()),
-				)
-				.optional()?;
-			if held.is_none() {
-				return Err(Error::Omitted);
-			}
 			omitted.push(digest);
+		}
+		let check_scope = |state: &State| -> Result<()> {
+			for digest in &omitted {
+				if !state.db.query_row(
+					"SELECT EXISTS(SELECT 1 FROM outputs WHERE scope = ?1 AND digest = ?2)",
+					params![scope, digest.as_bytes().as_slice()],
+					|row| row.get::<_, bool>(0),
+				)? {
+					return Err(Error::Omitted);
+				}
+			}
+			Ok(())
+		};
+		check_scope(&state)?;
+		// A failed verification invalidates the old references. A full upload can now repair
+		// the blob. An omitted upload must still own every digest after the last unlock.
+		let mut unlocked = false;
+		for &digest in digests.iter().flatten() {
+			if let Some(&size) = state.unverified.get(&digest) {
+				state = self.verify(state, digest, size)?.0;
+				unlocked = true;
+			}
 		}
 		let mut damaged = Vec::new();
 		for (output, digest) in result.outputs.iter().zip(&digests) {
@@ -390,8 +482,8 @@ impl Store {
 		// Unindex a damaged copy before committing, so this commit installs the fresh one. An omitted blob
 		// that is damaged has no fresh copy.
 		self.invalidate(&mut state, &damaged)?;
-		if damaged.iter().any(|digest| omitted.contains(digest)) {
-			return Err(Error::Omitted);
+		if unlocked || !damaged.is_empty() {
+			check_scope(&state)?;
 		}
 		let used = state.tick();
 		let tx = state.db.transaction()?;
@@ -478,23 +570,17 @@ impl Store {
 		tx.commit()?;
 		drop(state);
 		if present {
-			return Ok(CommitOutcome::AlreadyPresent);
+			return Ok((CommitOutcome::AlreadyPresent, used));
 		}
 		self.collect(self.limit)?;
-		Ok(CommitOutcome::Stored)
+		Ok((CommitOutcome::Stored, used))
 	}
 
 	fn install(&self, source: &Path, dest: &Path) -> Result<()> {
 		let suffix = dest.parent().expect("digest shard");
-		let prefix = suffix.parent().expect("digest prefix");
-		let cas = prefix.parent().expect("CAS root");
 		fs::create_dir_all(suffix)?;
 		// Replace any unindexed file at this path. Only the staged copy was hashed.
-		move_blob(source, dest)?;
-		sync_dir(suffix)?;
-		sync_dir(prefix)?;
-		sync_dir(cas)?;
-		Ok(())
+		Ok(move_blob(source, dest)?)
 	}
 
 	/// Pin a stored action, returning its lease and its record's JSON for the reply to splice. A miss
@@ -547,6 +633,15 @@ impl Store {
 		Ok(Some((lease, record)))
 	}
 
+	/// Whether any input set is recorded for an invocation.
+	pub fn observed(&self, scope: Scope, invocation: Digest) -> Result<bool> {
+		Ok(self.state().db.query_row(
+			"SELECT EXISTS(SELECT 1 FROM observations WHERE scope = ?1 AND invocation = ?2)",
+			params![scope.name(), invocation.as_bytes().as_slice()],
+			|row| row.get(0),
+		)?)
+	}
+
 	/// The newest input set recorded for an invocation before the `before` tick, with its tick and JSON.
 	pub fn next_input_set(
 		&self,
@@ -588,9 +683,21 @@ impl Store {
 		stats.remote_hits = stats.remote_hits.saturating_add(1);
 	}
 
+	pub fn counters(&self) -> crate::Counters {
+		self.stats.lock().expect("stats lock poisoned").clone()
+	}
+
 	pub fn stats(&self) -> Result<Stats> {
 		let state = self.state();
-		let mut stats = *self.stats.lock().expect("stats lock poisoned");
+		let counters = self.counters();
+		let mut stats = Stats {
+			local_hits: counters.local_hits,
+			local_misses: counters.local_misses,
+			remote_hits: counters.remote_hits,
+			compile_cpu_ns_saved: counters.compile_cpu_ns_saved,
+			damaged_blobs: counters.damaged_blobs,
+			..Stats::default()
+		};
 		stats.actions = state
 			.db
 			.query_row("SELECT COUNT(*) FROM actions", [], |row| db_size(row, 0))?;
@@ -613,7 +720,16 @@ impl Store {
 			let mut pages = vacuum.query([])?;
 			while pages.next()?.is_some() {}
 		}
-		self.state().db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+		// Only one connection checkpoints at a time, and SQLite skips a checkpoint that finds another running
+		// rather than waiting, so the checkpointer runs this one too. It holds SQLite's writer lock, which a
+		// transaction that has read gets no busy wait for, so the index lock keeps this connection out.
+		let _state = self.state();
+		let (reply, done) = std::sync::mpsc::sync_channel(1);
+		self.checkpoint
+			.send(Checkpoint::Truncate(reply))
+			.map_err(|_| Error::Corrupt("index checkpointer stopped"))?;
+		done.recv()
+			.map_err(|_| Error::Corrupt("index checkpointer stopped"))??;
 		Ok(gc)
 	}
 
@@ -674,9 +790,10 @@ impl Store {
 		}
 		tx.commit()?;
 
-		// Forget the last reference durably before unlinking. Hold the lock so a
+		// Commit the removal before unlinking. Hold the lock so a
 		// commit cannot root one of these paths again between those two steps.
 		for digest in &dead {
+			state.unverified.remove(digest);
 			discard(&self.blob_path(*digest))?;
 		}
 		gc.blobs_removed = dead.len() as u64;
@@ -742,22 +859,31 @@ impl Lease {
 				let digest = decode_digest(&digest)?;
 				let path = self.store.blob_path(digest);
 				let size = u64::try_from(size).map_err(|_| Error::Corrupt("negative blob size"))?;
-				match open_blob(&path, size)? {
-					Some(file) => {
-						#[cfg(windows)]
-						drop(file);
-						Ok(Delivery::Blob {
-							#[cfg(unix)]
-							file,
-							#[cfg(windows)]
-							path,
-						})
+				let file = if state.unverified.contains_key(&digest) {
+					let (state, file) = self.store.verify(state, digest, size)?;
+					let file = file.ok_or(Error::Corrupt("damaged blob"))?;
+					if !state
+						.db
+						.prepare("SELECT 1 FROM actions WHERE scope = ?1 AND key = ?2 AND created = ?3")?
+						.exists(params![self.scope.name(), self.key.as_bytes().as_slice(), self.created])?
+					{
+						return Err(Error::Corrupt("leased action was invalidated or replaced"));
 					}
-					None => {
-						self.store.invalidate(&mut state, &[digest])?;
-						Err(Error::Corrupt("damaged blob"))
-					}
-				}
+					file
+				} else if let Some(file) = open_blob(&path, size)? {
+					file
+				} else {
+					self.store.invalidate(&mut state, &[digest])?;
+					return Err(Error::Corrupt("damaged blob"));
+				};
+				#[cfg(windows)]
+				drop(file);
+				Ok(Delivery::Blob {
+					#[cfg(unix)]
+					file,
+					#[cfg(windows)]
+					path,
+				})
 			}
 			_ => Err(Error::Corrupt("invalid output payload")),
 		}
@@ -890,6 +1016,44 @@ fn sealed(metadata: &fs::Metadata, size: u64) -> bool {
 	metadata.is_file() && mode && metadata.len() == size
 }
 
+enum Checkpoint {
+	/// The log passed [`CHECKPOINT_PAGES`]: copy what no reader still needs, waiting for nobody.
+	Due,
+	/// Copy the whole log and empty its file, waiting out writers and older readers.
+	Truncate(std::sync::mpsc::SyncSender<Result<()>>),
+}
+
+/// Start a thread that checkpoints the index's log on its own connection whenever asked, until every
+/// sender is dropped.
+fn checkpointer(index: &Path) -> Result<std::sync::mpsc::SyncSender<Checkpoint>> {
+	let db = Connection::open(index)?;
+	db.busy_timeout(CHECKPOINT_WAIT)?;
+	let (send, requests) = std::sync::mpsc::sync_channel(1);
+	std::thread::Builder::new()
+		.name("vangod-checkpoint".into())
+		.spawn(move || {
+			while let Ok(request) = requests.recv() {
+				match request {
+					Checkpoint::Due => {
+						if let Err(error) = db.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(())) {
+							eprintln!("vangod: checkpointing the cache index: {error}");
+						}
+					}
+					Checkpoint::Truncate(reply) => {
+						// The first column reports a checkpoint that could not finish.
+						let busy = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get::<_, bool>(0));
+						let _ = reply.send(match busy {
+							Ok(false) => Ok(()),
+							Ok(true) => Err(Error::Busy),
+							Err(error) => Err(error.into()),
+						});
+					}
+				}
+			}
+		})?;
+	Ok(send)
+}
+
 /// Refuse a cache below a directory another account could rename or replace, since the store opens its
 /// files by path: every ancestor belongs to root or this user, and none lets others replace its child.
 #[cfg(unix)]
@@ -991,7 +1155,7 @@ fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
 	use std::os::windows::ffi::OsStrExt;
-	use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW};
+	use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MoveFileExW};
 
 	// Windows refuses to replace a read-only file.
 	match make_deletable(dest) {
@@ -1001,14 +1165,7 @@ fn move_blob(source: &Path, dest: &Path) -> io::Result<()> {
 	let source: Vec<_> = source.as_os_str().encode_wide().chain([0]).collect();
 	let dest: Vec<_> = dest.as_os_str().encode_wide().chain([0]).collect();
 	// Both names are NUL-terminated for the duration of the call.
-	if unsafe {
-		MoveFileExW(
-			source.as_ptr(),
-			dest.as_ptr(),
-			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-		)
-	} == 0
-	{
+	if unsafe { MoveFileExW(source.as_ptr(), dest.as_ptr(), MOVEFILE_REPLACE_EXISTING) } == 0 {
 		return Err(io::Error::last_os_error());
 	}
 	Ok(())

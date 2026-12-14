@@ -16,6 +16,9 @@ use crate::ir::{
 };
 use rust2_ir::{Cargo, Package};
 
+#[cfg(test)]
+mod test;
+
 /// The manifest of `rust2-std`, the runtime the glue depends on, published to crates.io.
 const RUNTIME: &str = include_str!("../../std/Cargo.toml");
 
@@ -253,15 +256,15 @@ fn dependency(krate: &str) -> String {
 	format!("{krate}_export")
 }
 
-/// The crate the glue names kio by where the API serves `web`, the web module's target, and
-/// the facade builds with kio: the module runs no Tokio reactor for its host timers, so its
-/// ambient timers arm on the module's own clock, which kio has from 0.7.
-pub fn kio(abi: &Abi<'_>, cargo: &Cargo, web: &str) -> Option<String> {
-	abi.api.targets.iter().find(|t| *t == web)?;
-	match cargo.facade.lib == "kio" {
-		true => Some(dependency("kio")),
-		false => cargo.crates.contains_key("kio").then(|| reached("kio")),
-	}
+/// The inline dependency keys recorded from Cargo's resolved package.
+fn dependency_keys(keys: &str) -> Result<toml::Table, String> {
+	let value = format!("{{ {keys} }}")
+		.parse::<toml::Value>()
+		.map_err(|err| format!("reading the dependency `{keys}`: {err}"))?;
+	let toml::Value::Table(table) = value else {
+		unreachable!("the inline table written above")
+	};
+	Ok(table)
 }
 
 /// The name the crate depends on a crate the facade does not re-export by, apart from the
@@ -507,7 +510,8 @@ pub fn rs(ty: &Ty) -> String {
 		Ty::Handle { .. } => "*const ::std::ffi::c_void".to_string(),
 		Ty::Future(_) => "*mut rt::Future".to_string(),
 		Ty::Waker => "rt::Waker".to_string(),
-		Ty::Ref => "rt::Ref".to_string(),
+		Ty::Ref(_) => "rt::Ref".to_string(),
+		Ty::BytesRef => "rt::BytesRef".to_string(),
 		Ty::StrRef => "rt::StrRef".to_string(),
 		Ty::ForeignFuture => "rt::ForeignFuture".to_string(),
 		Ty::PayloadFuture => "PayloadFuture".to_string(),
@@ -524,8 +528,24 @@ pub fn rs(ty: &Ty) -> String {
 	}
 }
 
+/// The Rust spelling of a C type in a binding's trampoline, outside the glue crate's root.
+pub fn rust_c(ty: &Ty) -> String {
+	match ty {
+		Ty::Void | Ty::Bool | Ty::Int(_) | Ty::F32 | Ty::F64 | Ty::Char | Ty::Enum(_) => rs(ty),
+		Ty::Buf | Ty::U128 | Ty::Duration | Ty::SocketAddr(_) | Ty::IpAddr(_) | Ty::Struct(_) => {
+			format!("crate::{}", rs(ty))
+		}
+		Ty::Handle { .. } => "*const std::ffi::c_void".to_string(),
+		Ty::Slot(slot) => format!("*mut crate::{slot}"),
+		Ty::Out(inner) => format!("*mut {}", rust_c(inner)),
+		other => unreachable!("{other:?} is never lent to a trampoline"),
+	}
+}
+
 /// The crate's `Cargo.toml`, but for its version, which hashes what the export writes.
 pub struct Manifest {
+	/// The alias the web clock imports, when the export uses kio.
+	pub kio: Option<String>,
 	head: String,
 	tail: String,
 }
@@ -594,12 +614,25 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 			.map(|(_, t)| t.clone())
 			.collect(),
 	});
-	// kio, on the web, where the facade builds with it, whose timers the module's own
-	// clock serves, unless the API names it there already.
-	let clock = kio(abi, cargo, web)
-		.filter(|kio| *kio == reached("kio"))
-		.filter(|_| !(api.reached.iter()).any(|r| r.krate == "kio" && r.targets.iter().any(|t| t == web)));
-	let clock = clock.map(|_| crate::ir::Reached {
+	// A library named kio can be a stand-in. Only the kio package supplies the
+	// web clock, imported by the same alias the manifest gives it.
+	let kio = if !api.targets.iter().any(|t| t == web) {
+		None
+	} else if facade.name == "kio" {
+		Some(dependency(&facade.lib))
+	} else if let Some(keys) = cargo.crates.get("kio")
+		&& dependency_keys(keys)?.get("package").and_then(|p| p.as_str()) == Some("kio")
+	{
+		Some(reached("kio"))
+	} else {
+		None
+	};
+	let clock = (kio == Some(reached("kio"))
+		&& !api
+			.reached
+			.iter()
+			.any(|r| r.krate == "kio" && r.targets.iter().any(|t| t == web)))
+	.then(|| crate::ir::Reached {
 		krate: "kio".to_string(),
 		targets: vec![web.to_string()],
 	});
@@ -705,7 +738,7 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 		lib = abi.prefix,
 		runtime = requirement,
 	);
-	Ok(Manifest { head, tail })
+	Ok(Manifest { head, tail, kio })
 }
 
 /// How the generated crate's manifest names the directories it depends on: relative to the
@@ -742,15 +775,12 @@ impl Paths {
 	/// The inline table of the dependency whose keys are `keys`, without default features
 	/// when `bare`.
 	fn dependency(&self, keys: &str, bare: bool) -> Result<String, String> {
-		let mut table: toml::Table = toml::from_str(&format!("dependency = {{ {keys} }}"))
-			.map_err(|err| format!("reading the dependency `{keys}`: {err}"))?;
-		self.relocate(&mut table)?;
-		let dependency = table.get_mut("dependency").and_then(|d| d.as_table_mut());
-		let dependency = dependency.expect("the table written above");
+		let mut dependency = dependency_keys(keys)?;
+		self.relocate(&mut dependency)?;
 		if bare {
 			dependency.insert("default-features".to_string(), false.into());
 		}
-		Ok(toml::Value::Table(dependency.clone()).to_string())
+		Ok(toml::Value::Table(dependency).to_string())
 	}
 
 	/// The `[patch]` and `[profile]` tables `patch`, with each path relative, and whether
@@ -759,10 +789,7 @@ impl Paths {
 		let mut table: toml::Table = patch.parse().map_err(|err| format!("reading the patches: {err}"))?;
 		let checkout = table.remove("checkout-runtime").is_some();
 		if let Some(keys) = bytes {
-			let mut dependency: toml::Table = toml::from_str(&format!("dependency = {{ {keys} }}"))
-				.map_err(|err| format!("reading the dependency `{keys}`: {err}"))?;
-			let dependency = dependency.get_mut("dependency").and_then(|d| d.as_table_mut());
-			let mut dependency = dependency.expect("the table written above").clone();
+			let mut dependency = dependency_keys(keys)?;
 			dependency.remove("package");
 			if dependency.contains_key("path") || dependency.contains_key("git") {
 				let patch = table.entry("patch").or_insert_with(|| toml::Table::new().into());
@@ -1545,7 +1572,10 @@ impl Gen<'_> {
 			.collect();
 		// A `Result` writes its value and its error through out pointers.
 		let mut outs = String::new();
-		if let Some(err) = &closure.err {
+		let slot = self.abi.closure_output(closure);
+		if slot.is_some() {
+			args.push("slot.cast()".to_string());
+		} else if let Some(err) = &closure.err {
 			if closure.ok != Type::Unit {
 				outs.push_str(&format!(
 					"let mut out = ::std::mem::MaybeUninit::<{}>::zeroed();\n\t\t\t",
@@ -1567,6 +1597,11 @@ impl Gen<'_> {
 		}
 		let ret = self.rust(&closure.ok);
 		let (ret, lifted) = match &closure.err {
+			_ if let Some(output) = slot => {
+				let ret = self.output_rust(&output);
+				call = format!("rt::Slot::<{ret}>::call(w, |slot| {call})");
+				(ret, "result".to_string())
+			}
 			None => (ret, self.returned(&closure.ok, "result")),
 			Some(err) => {
 				let ok = match closure.ok {
@@ -1841,13 +1876,13 @@ impl Gen<'_> {
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_clone(buf: rt::Buf) -> rt::Buf {{\n\tunsafe {{ buf.share(\"{p}_buf_clone\") }}\n}}\n"
 		));
 		self.line(format!(
-			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::Ref {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
+			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::BytesRef {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
 			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_str_as_ref(buf: rt::Buf) -> rt::StrRef {{\n\tunsafe {{ buf.lend_str(\"{p}_str_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
-			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_ref_bytes(borrowed: rt::Ref, status: *mut i32) -> rt::Buf {{\n\tlet w = \"{p}_ref_bytes\";\n\tmatch unsafe {{ rt::ref_bytes(borrowed, w) }} {{\n\t\tOk(copy) => copy,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, w) }},\n\t}}\n}}\n"
+			"{C_ONLY}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_ref_bytes(borrowed: rt::BytesRef, status: *mut i32) -> rt::Buf {{\n\tlet w = \"{p}_ref_bytes\";\n\tmatch unsafe {{ rt::ref_bytes(borrowed, w) }} {{\n\t\tOk(copy) => copy,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, w) }},\n\t}}\n}}\n"
 		));
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_contract() -> u64 {{\n\t0x{:016x}\n}}\n",
@@ -2006,14 +2041,16 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n\tpub some: bool,\n\tpub value: {value},\n}}\n"
 			));
 		}
-		// Each future C implements of a value: its slot, opaque, as only its setters, which
-		// name the Rust value, touch it, and the struct C passes.
+		// Only the setters and the caller know the Rust type behind each slot.
 		for stem in self.abi.outputs.keys() {
 			let slot = Abi::output_slot(stem);
 			let future = Abi::output_future(stem);
 			self.line(format!(
-				"/// The slot a poll of `{future}` sets its output in: an `rt::Slot`.\n#[repr(C)]\npub struct {slot} {{\n\t_slot: [u8; 0],\n}}\n"
+				"/// An opaque pointer target for an output slot.\n#[repr(C)]\npub struct {slot} {{\n\t_slot: [u8; 0],\n}}\n"
 			));
+			if !self.abi.futures.contains(stem) {
+				continue;
+			}
 			self.line(format!(
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {future} {{\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut {slot}) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}}\n"
 			));
@@ -2097,7 +2134,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		}
 	}
 
-	/// The Rust type a future of `output` produces.
+	/// The Rust type held in a slot for `output`.
 	fn output_rust(&self, output: &FutureOutput) -> String {
 		match &output.err {
 			Some(err) => format!("::std::result::Result<{}, {}>", self.rust(&output.ok), self.rust(err)),
@@ -2105,7 +2142,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		}
 	}
 
-	/// The setters of the slot of a future of `output`, each lifting what C hands it as a
+	/// The setters for `output`, each lifting what C hands it as a
 	/// function lifts a parameter taken by value, checks and all.
 	fn setters(&mut self, output: &FutureOutput) {
 		let mut setters = vec![(
@@ -2121,7 +2158,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for (sig, value, wrap) in setters {
 			let mut function = Function::bare(&sig.name);
 			function.on = self.abi.output_on(output);
-			// The value outlives the setter in the call's future, so a handle an exclusive
+			// The value outlives the setter, so a handle an exclusive
 			// lend returned fails its check, rather than giving the lend back as it returns.
 			function.ties = true;
 			if *value != Type::Unit {
@@ -3697,7 +3734,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					None => value,
 				};
 				format!(
-					"/* SAFETY: the header lends a setter the slot, of its output, of the poll calling it. */ unsafe {{ rt::Slot::<{}>::set(slot.cast(), {value}, w) }}",
+					"/* SAFETY: the header lends a setter the slot, of its output, of the closure or poll calling it. */ unsafe {{ rt::Slot::<{}>::set(slot.cast(), {value}, w) }}",
 					setter.output
 				)
 			}
@@ -3923,7 +3960,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("{binding} {local} = {held};"), pass)
 	}
 
-	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_ref` `c`,
+	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_bytes_ref` `c`,
 	/// borrowed into `local`: the statement binding it, and the expression passing it.
 	fn held_bytes(&self, ty: &Type, c: &str, local: &str) -> (String, String, String) {
 		let used = match ty {
@@ -3992,7 +4029,13 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is.
 		let (carrier, made) = match &function.ok {
-			Type::Ref(_, inner) if **inner == Type::Str => ("rt::StrRef", format!("rt::StrRef {{ bytes: {made} }}")),
+			Type::Ref(_, inner) if **inner == Type::Str => (
+				"rt::StrRef",
+				format!("rt::StrRef {{ bytes: rt::BytesRef {{ raw: {made} }} }}"),
+			),
+			Type::Ref(_, inner) if **inner == Type::Slice => {
+				("rt::BytesRef", format!("rt::BytesRef {{ raw: {made} }}"))
+			}
 			_ => ("rt::Ref", made),
 		};
 		let made = format!("let n: usize = {len};\n\tlet p: *const ::std::ffi::c_void = {ptr};\n\t{made}");

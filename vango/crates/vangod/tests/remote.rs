@@ -20,7 +20,8 @@ use hyper::{Method, Request, Response, StatusCode, body::Incoming};
 use hyper_util::rt::TokioIo;
 use tempfile::TempDir;
 use vango_cache::{
-	Artifact, Client, Digest, Endpoint, Health, InputSet, Mode, Namespace, Observation, Output, Payload, Submission,
+	Artifact, Client, Digest, Endpoint, Health, InputSearch, InputSet, Mode, Namespace, Observation, Output, Payload,
+	Submission,
 };
 
 const BUDGET: &str = "536870912";
@@ -39,24 +40,29 @@ impl Drop for Daemon {
 	}
 }
 
+fn daemon_paths() -> (TempDir, PathBuf) {
+	let mut builder = tempfile::Builder::new();
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		builder.permissions(fs::Permissions::from_mode(0o700));
+	}
+	let root = builder.prefix("vango-remote").tempdir().unwrap();
+	#[cfg(unix)]
+	let socket = root.path().join("vango.sock");
+	#[cfg(windows)]
+	let socket = PathBuf::from(format!(
+		r"\\.\pipe\vango-remote-{}-{}",
+		std::process::id(),
+		root.path().file_name().unwrap().to_string_lossy()
+	));
+	(root, socket)
+}
+
 impl Daemon {
 	/// Start a daemon in its own directory with extra `serve` arguments and environment.
 	fn start(args: &[&str], env: &[(&str, &str)]) -> Self {
-		let mut builder = tempfile::Builder::new();
-		#[cfg(unix)]
-		{
-			use std::os::unix::fs::PermissionsExt;
-			builder.permissions(fs::Permissions::from_mode(0o700));
-		}
-		let root = builder.prefix("vango-remote").tempdir().unwrap();
-		#[cfg(unix)]
-		let socket = root.path().join("vango.sock");
-		#[cfg(windows)]
-		let socket = PathBuf::from(format!(
-			r"\\.\pipe\vango-remote-{}-{}",
-			std::process::id(),
-			root.path().file_name().unwrap().to_string_lossy()
-		));
+		let (root, socket) = daemon_paths();
 		let mut command = Command::new(env!("CARGO_BIN_EXE_vangod"));
 		command
 			.arg("--socket")
@@ -147,6 +153,7 @@ fn blob(seed: u8, size: usize) -> Vec<u8> {
 
 fn submission(key: Digest, blob: &[u8], observation: Option<Observation>) -> Submission {
 	Submission {
+		local_only: false,
 		key,
 		observation,
 		cpu_time: Duration::from_millis(40),
@@ -279,6 +286,7 @@ async fn flush_reports_failed_uploads_and_an_unreachable_remote_misses_fast() {
 /// An in-memory S3-compatible bucket named `bucket`, counting the objects each `PUT` writes.
 #[derive(Default)]
 struct Bucket {
+	lists: AtomicUsize,
 	objects: Mutex<BTreeMap<String, Bytes>>,
 	puts: Mutex<HashMap<String, usize>>,
 	throttle: AtomicBool,
@@ -335,6 +343,7 @@ impl Bucket {
 		}
 		let path = request.uri().path().to_owned();
 		if path == "/bucket" && request.method() == Method::GET {
+			self.lists.fetch_add(1, Ordering::Relaxed);
 			let query: HashMap<String, String> = request
 				.uri()
 				.query()
@@ -435,6 +444,48 @@ fn s3_daemon(endpoint: &str) -> Daemon {
 			("AWS_ENDPOINT_URL", endpoint),
 		],
 	)
+}
+
+#[tokio::test]
+async fn input_search_only_lists_remote_sets_on_mismatch_and_bounds_both_batches() {
+	let (bucket, endpoint) = Bucket::serve().await;
+	let producer = s3_daemon(&endpoint);
+	let consumer = s3_daemon(&endpoint);
+	let invocation = hash("invocation");
+	let clients = [consumer.client()];
+	let set = |index| InputSet(BTreeMap::from([("source".into(), hash([index]))]));
+	for index in 0..5 {
+		let observation = Observation {
+			invocation,
+			inputs: set(index),
+		};
+		producer
+			.client()
+			.commit(submission(hash([index]), b"artifact", Some(observation)))
+			.await
+			.unwrap();
+	}
+	assert_eq!(producer.client().flush().await.unwrap().stored, 5);
+	assert!(restore(&consumer, hash([0])).await.is_some());
+	let before = bucket.lists.load(Ordering::Relaxed);
+	let mut warm = InputSearch::new(&clients, invocation).await.unwrap();
+	assert_eq!(warm.next().await.unwrap(), Some(set(0)));
+	warm.matched();
+	assert!(warm.next().await.unwrap().is_none());
+	assert_eq!(bucket.lists.load(Ordering::Relaxed), before);
+
+	// The batches overlap, but expiring the first observation leaves five distinct candidates.
+	assert!(restore(&consumer, hash([1])).await.is_some());
+	let expired = hash([0]).to_string();
+	bucket.objects.lock().unwrap().retain(|key, _| !key.ends_with(&expired));
+	let mut search = InputSearch::new(&clients, invocation).await.unwrap();
+	let mut found = Vec::new();
+	while let Some(inputs) = search.next().await.unwrap() {
+		assert!(!found.contains(&inputs));
+		found.push(inputs);
+	}
+	assert_eq!(bucket.lists.load(Ordering::Relaxed), before + 1);
+	assert_eq!(found.len(), 4);
 }
 
 #[tokio::test]
@@ -585,17 +636,11 @@ async fn a_hub_streams_concurrent_restores_in_bounded_memory() {
 
 #[test]
 fn hub_and_remote_flags_are_checked() {
-	let mut builder = tempfile::Builder::new();
-	#[cfg(unix)]
-	{
-		use std::os::unix::fs::PermissionsExt;
-		builder.permissions(fs::Permissions::from_mode(0o700));
-	}
-	let root = builder.tempdir().unwrap();
+	let (root, socket) = daemon_paths();
 	let run = |args: &[&str]| {
 		Command::new(env!("CARGO_BIN_EXE_vangod"))
 			.arg("--socket")
-			.arg(root.path().join("vango.sock"))
+			.arg(&socket)
 			.args(["serve", "--directory"])
 			.arg(root.path().join("cache"))
 			.args(args)
@@ -610,4 +655,46 @@ fn hub_and_remote_flags_are_checked() {
 	assert!(error(&["--hub", "127.0.0.1:0"]).contains("the hub needs bearer tokens or OIDC owners"));
 	assert!(error(&["--remote", "http://127.0.0.1:1"]).contains("needs --remote-token"));
 	assert!(error(&["--remote", "ftp://cache", "--remote-token", "/dev/null"]).contains("http:// or https://"));
+}
+
+#[tokio::test]
+async fn local_only_results_never_cross_the_hub() {
+	let hub = hub();
+	let peer = hub_client(&hub);
+	let key = hash("session");
+	let invocation = hash("compiler");
+	let inputs = InputSet::default();
+	for daemon in [&peer, &hub] {
+		let client = daemon.client();
+		let observation = Observation {
+			invocation,
+			inputs: inputs.clone(),
+		};
+		let mut seed = submission(key, b"seed", Some(observation));
+		seed.local_only = true;
+		client.commit(seed).await.unwrap();
+		assert_eq!(client.flush().await.unwrap().stored, 0);
+		assert_eq!(client.input_sets_local(invocation).await.unwrap(), vec![inputs.clone()]);
+		client
+			.lookup_local(key)
+			.await
+			.unwrap()
+			.unwrap()
+			.finish(true)
+			.await
+			.unwrap();
+	}
+	let cold = hub_client(&hub);
+	assert!(cold.client().lookup(key).await.unwrap().is_none());
+	assert!(cold.client().input_sets(invocation).await.unwrap().is_empty());
+
+	// A shared result on the hub must also be invisible to a local-only request.
+	let observation = Observation { invocation, inputs };
+	hub.client()
+		.commit(submission(key, b"shared", Some(observation)))
+		.await
+		.unwrap();
+	assert!(cold.client().lookup_local(key).await.unwrap().is_none());
+	assert!(cold.client().input_sets_local(invocation).await.unwrap().is_empty());
+	assert_eq!(restore(&cold, key).await.unwrap(), b"shared");
 }

@@ -1,15 +1,32 @@
-# [M] Start vango's dependents once their dependency's metadata is written
+# [M] Close vango's remaining cold-build wall-time gap
 
 ## Goal
 
-`vango` starts a library's dependents as soon as rustc writes its `.rmeta`, as Cargo's pipelining does, instead of after the whole compile, so a cold build's wall time matches Cargo's. [The vango benchmark](/bench/build/README.md#vango-against-cargo) measured a cold `moq` test build at 41.2 s wall against Cargo's 36.8 s for the same instructions (1947G against 1940G), and rust2's vango crates at 12.2 s against 10.1 s.
-
-Non-goals: changing action keys or what the cache stores; a check build, which already emits metadata only.
+Match Cargo's cold test build wall time on moq and rust2 with stock rustc and matched optimization profiles, preserving cache contents and action key semantics.
 
 ## Plan
 
-- Read rustc's `artifact` JSON notices (`--json=artifacts` is already passed) on the compile's stderr, and release a dependent that needs only metadata (a library compile or check) once its dependency's `.rmeta` notice arrives, while a link waits for the whole compile.
-- A dependent started from metadata keys on the `.rmeta`'s content, so its key and its cache hits stay the same whether its dependency compiled or restored.
-- Measure with `bench/build/vango.sh` and record the cold wall time against Cargo's.
+[Metadata pipelining](https://github.com/kixel-ai/rust2/pull/1728) lets library compiles start at a dependency's metadata notice while links wait for transitive completion. On 2026-12-13, merged onto main at `2ab5babf` (after [cold overhead](https://github.com/kixel-ai/rust2/pull/1704)), single runs of [the benchmark](/bench/build/README.md#vango-against-cargo) on a shared 64-CPU host at 1-minute load 9 to 40 measured cold moq at 71.4 s against Cargo's 60.5 s (1.18×) with pipelining, and 63.0 s against Cargo's 74.8 s (0.84×) on main without it. Cold rust2 took 19.4 s against 17.4 s (1.11×) with pipelining. Cargo's own time moved 24% between runs, so these cannot attribute the gap or show whether pipelining helps.
 
-Found in [PR #1658](https://github.com/kixel-ai/rust2/pull/1658).
+On 2026-12-13 from 19:12 to 19:30 UTC, three rounds alternated main (`1268024d`) and pipelining (`62cb4f59`) on one shared 64-CPU Linux host. Each row pairs a cold moq Cargo test build with the following cold vango build. Load was sampled before Cargo, between builds and after vango. Ratios use unrounded wall times.
+
+| Round | Vango | 1-min load, start → switch → end | Cargo s | Vango s | Vango / Cargo |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | main | 45.14 → 26.57 → 21.12 | 65.1 | 65.5 | 1.007 |
+| 1 | pipelined | 21.12 → 26.09 → 19.12 | 66.6 | 62.1 | 0.932 |
+| 2 | main | 19.12 → 21.49 → 20.70 | 62.1 | 66.6 | 1.072 |
+| 2 | pipelined | 20.70 → 18.52 → 17.92 | 59.9 | 64.7 | 1.081 |
+| 3 | main | 17.92 → 38.97 → 52.41 | 70.5 | 84.7 | 1.201 |
+| 3 | pipelined | 52.41 → 47.78 → 43.19 | 74.8 | 70.8 | 0.947 |
+
+The median ratio fell from 1.072 on main to 0.947 with pipelining. The pipelined ratio was lower in rounds 1 and 3 and 0.009 higher in round 2. There was no consistent slowdown. Load climbed during main's third pair and fell during the pipelined pair, so these runs cannot establish the size of a speedup.
+
+[Five alternating cold pairs](/bench/build/README.md#cold-test-builds-at-the-same-optimization-level) at dev opt-level 0 gave median vango/Cargo ratios of 1.044 on moq and 1.260 on rust2. Vango was slower in every rust2 pair. Child processes dominate the critical path. Median daemon and token waits together were well below the observed gap.
+
+Follow the [maintainer decisions](https://github.com/kixel-ai/rust2/pull/1810#issuecomment-7687014296) when measuring and narrowing the gap.
+
+- Use `--cold-pairs` for scheduling parity. Report normal defaults separately because vango's [level 1 dependency optimization](https://github.com/kixel-ai/rust2/pull/1726#issuecomment-7675026381) improves warm runs but adds compiler work, including separate host and target builds on moq.
+- Keep the binary dependency. Cargo overlapped the vango binary and its `build` integration test by 1.13–1.20 s. Vango needs the binary digest for cache lookup, and macros or `include_bytes!` can read the executable through `CARGO_BIN_EXE_*`. Speculative compilation risks premature reads and wasted work on hits.
+- [Parallel test inspection](/bench/build/README.md#test-link-inspection) saved about 49 ms on rust2 and 226 ms on moq in the pre-link phase. Five matched cold pairs still gave median ratios of 1.091 and 1.093 respectively. Moving object inspection into the scheduler could now hide only about 15 and 62 ms on these artifacts. Look for larger independent work on the compiler critical path. Compare the start and finish of the same long-running rustc and build script invocations in both tools before changing more scheduling edges.
+
+[Matched unit timings](/bench/build/README.md#matched-compiler-and-build-script-timings) after hashing launch objects during inspection put moq at 0.993× (0.889–1.071) and rust2 at 1.138× (1.121–1.341). Cargo and Vango spent nearly identical time compiling the vango binary. The required integration-test wait and separate link phase remain. The `aws-lc-sys` build script took longer under Vango in all ten pairs. Trace the native compiler children and jobserver usage inside that script against Cargo before changing scheduling. The parent action's token wait excludes child token waits. Keep the cold benchmark's paired Cargo HTML reports and Vango JSON traces separate from default-profile warm results.

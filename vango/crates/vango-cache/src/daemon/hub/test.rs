@@ -43,6 +43,7 @@ impl Fixture {
 		let socket = Arc::new(Socket {
 			connections: Arc::new(tokio::sync::Semaphore::new(CONNECTIONS)),
 			claims: Arc::new(tokio::sync::Semaphore::new(0)),
+			uploads: Arc::new(tokio::sync::Semaphore::new(0)),
 			buffers: Arc::new(tokio::sync::Semaphore::new(TRANSFERS)),
 			staged: std::sync::atomic::AtomicU64::new(0),
 			staging: BUDGET / 2,
@@ -90,6 +91,7 @@ fn grants(read: &[Namespace], write: &[Namespace]) -> Grants {
 
 fn submission(key: Digest, blob: &[u8], observation: Option<Observation>) -> Submission {
 	Submission {
+		local_only: false,
 		key,
 		observation,
 		cpu_time: Duration::from_millis(9),

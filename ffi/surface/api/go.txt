@@ -44,6 +44,9 @@ func BumpBoth(a *Tally, b *Tally) (uint32, error)
 func BumpEither(first *Local, second *Local) (uint32, error)
 func Bumped(n *uint32, f func() p_std.Scalar) p_std.Scalar
 func ByteLen(ctx context.Context, bytes p_std.Bytes) (uint, error)
+func CallBatch(make_ func(uint32) (*PacketBatch, error)) uint
+func CallPacket(make_ func() Packet) uint
+func CallParcel(make_ func() Parcel) uint64
 func Capacities22(a *Batch2, b *Batch2) (uint, error)
 func Capacities24(a *Batch2, b *Batch) (uint, error)
 func Capacities42(a *Batch, b *Batch2) (uint, error)
@@ -52,6 +55,7 @@ func CertDer(cert *p_tls.Cert) (p_std.Bytes, error)
 func CertLen(cert *p_tls.Cert) (uint, error)
 func Certify(der p_std.Bytes) *p_tls.Cert
 func ChainLen(chain []*p_tls.Cert) (uint, error)
+func CheckFields(value ByteFields, borrowed ByteFields, batch []ByteFields, slice []ByteFields) uint
 func Choose(choice Choice) (uint64, error)
 func Chunked(ctx context.Context, future func(context.Context) p_std.Bytes) (p_std.Str, error)
 func Chunks(bytes p_std.Bytes, size uint) []p_std.Bytes
@@ -235,6 +239,7 @@ func PutNumber(value uint32, buf *p_std.Bytes)
 func QueuedHex(queued p_std.Bytes) p_std.Str
 func Quoted(ctx context.Context, future func(context.Context) p_std.Str) (p_std.Str, error)
 func Reach(start uint32, end uint32) uint32
+func ReadField(read func([]byte, *p_std.Option[p_std.Bytes]) uint) uint
 func ReadLen(reader p_std.Bytes) uint64
 func ReadingBump(reading **Reading)
 func ReadingDebug(n uint32) p_std.Str
@@ -249,6 +254,7 @@ func Resolved(resolver *p_tls.Resolver) (p_std.Str, error)
 func Resolver(name p_std.Str) *p_tls.Resolver
 func Results(n uint32) []p_std.Result[uint32, p_std.Str]
 func Resume(alpn p_std.Str, seconds uint32) (*p_tls.Session, error)
+func ReturnPacket(ctx context.Context, make_ func(context.Context) Packet) (uint, error)
 func ReturnValues(point *Point, fail bool) (p_std.Str, *p_rt.Tuple4[uint8, int16, uint32, uint64], []p_std.Bytes, error)
 func RootedName(rooted Label) p_std.Str
 func Rows(points []Point) []p_rt.Tuple3[p_std.Str, Shape, Point]
@@ -524,6 +530,20 @@ type BuiltinNative struct {
 	V0 float64
 }
 func (self BuiltinNative) Equal(other Builtin) bool
+type ByteFields struct {
+	Payload p_std.Bytes
+	Extra   *p_std.Bytes
+	Parts   []p_std.Bytes
+	Item    ByteItem
+}
+func NewByteFields(full bool) ByteFields
+type ByteItem interface {
+}
+type ByteItemData struct {
+	V0 p_std.Bytes
+}
+type ByteItemEmpty struct {
+}
 type C struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1741,6 +1761,12 @@ type Packet struct {
 	Payload p_std.Bytes
 }
 func NextPacket(packet Packet) Packet
+func (self *Packet) Advance()
+type PacketBatch struct {
+	Packet Packet
+	Parts  []p_std.Str
+	Tail   []uint16
+}
 type PadU16 struct {
 	Handle_ *p_rt.Handle_
 }

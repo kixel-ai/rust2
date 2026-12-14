@@ -1,24 +1,25 @@
 use super::*;
 
-fn settle() {
-	// A digest is memoized only once its file's change time is older than the racy window.
-	std::thread::sleep(RACY + Duration::from_millis(50));
-}
-
 #[test]
 fn memo_stays_fixed_and_never_serves_another_file() {
 	let dir = tempfile::tempdir().unwrap();
-	let state = State::at(dir.path().join("state")).unwrap();
+	let mut state = State::at(dir.path().join("state")).unwrap();
 	let file = dir.path().join("input");
 	fs::write(&file, "one").unwrap();
-	settle();
+	state.settle();
 	let one = state.digest(&file).unwrap();
 	assert_eq!(one, Hasher::new().update(b"one").finalize());
 	assert_eq!(state.digest(&file).unwrap(), one, "memoized");
 
 	// Same path and size, new content: the identity in the tag changes, so the slot is not trusted.
 	fs::write(&file, "two").unwrap();
-	settle();
+	// Give the rewrite a distinct stamp even on a coarse filesystem.
+	fs::File::options()
+		.write(true)
+		.open(&file)
+		.unwrap()
+		.set_modified(SystemTime::now() + Duration::from_secs(2))
+		.unwrap();
 	assert_eq!(state.digest(&file).unwrap(), Hasher::new().update(b"two").finalize());
 
 	// A slot holding another digest, as a colliding path or an interleaved write leaves, is rehashed.
@@ -45,6 +46,28 @@ fn temp_fallback_refuses_a_shared_directory() {
 	assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
 	fs::set_permissions(&dir, fs::Permissions::from_mode(0o777)).unwrap();
 	assert!(private_temp(temp.path()).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_concurrent_publisher_can_already_be_using_the_trampoline() {
+	use std::os::windows::fs::OpenOptionsExt;
+
+	let dir = tempfile::tempdir().unwrap();
+	let exe = dir.path().join("shim.exe");
+	fs::write(&exe, "shim").unwrap();
+	let stage = || {
+		tempfile::Builder::new()
+			.make_in(dir.path(), |path| place(&exe, path))
+			.unwrap()
+	};
+	let path = dir.path().join("c++.exe");
+	let second = stage();
+	publish_trampoline(stage(), &path).unwrap();
+	let in_use = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+	publish_trampoline(second, &path).unwrap();
+	drop(in_use);
+	assert_eq!(fs::read(path).unwrap(), b"shim");
 }
 
 #[test]
@@ -78,4 +101,34 @@ fn copies_of_one_shim_share_their_trampolines() {
 		);
 		assert_eq!(dirs, 2);
 	}
+}
+
+#[test]
+fn concurrent_cold_requests_compute_once_and_reject_torn_writes() {
+	use std::sync::{
+		Barrier,
+		atomic::{AtomicUsize, Ordering},
+	};
+	let dir = tempfile::tempdir().unwrap();
+	let state = State::at(dir.path().to_owned()).unwrap();
+	let memo = state.tool_memo("libraries", &[], b"compiler").unwrap().unwrap();
+	let calls = AtomicUsize::new(0);
+	let wave = Barrier::new(4);
+	std::thread::scope(|scope| {
+		for _ in 0..4 {
+			scope.spawn(|| {
+				wave.wait();
+				let actual = memo
+					.get(|| {
+						calls.fetch_add(1, Ordering::Relaxed);
+						Ok(vec![1; 40])
+					})
+					.unwrap();
+				assert_eq!(actual, vec![1; 40]);
+			});
+		}
+	});
+	assert_eq!(calls.into_inner(), 1);
+	fs::write(&memo.path, [0; 72]).unwrap();
+	assert_eq!(memo.get(|| Ok(vec![2])).unwrap(), [2]);
 }

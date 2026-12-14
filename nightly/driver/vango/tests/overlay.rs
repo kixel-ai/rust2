@@ -117,8 +117,20 @@ fn overlay(name: &str, edition: &str) -> Result<PathBuf, Output> {
 	overlay_with(name, edition, &[])
 }
 
+fn overlay_dir(name: &str, edition: &str) -> PathBuf {
+	out_dir(&format!("{name}-{edition}-overlay"))
+}
+
+#[test]
+fn preparing_an_overlay_preserves_other_editions() {
+	let artifact = overlay_dir("edition_isolation", "2015").join("lib.rlib");
+	std::fs::write(&artifact, b"2015").unwrap();
+	overlay_dir("edition_isolation", "2024");
+	assert_eq!(std::fs::read(artifact).unwrap(), b"2015");
+}
+
 fn overlay_with(name: &str, edition: &str, args: &[&str]) -> Result<PathBuf, Output> {
-	let out = out_dir(&format!("{name}-overlay"));
+	let out = overlay_dir(name, edition);
 	success(driver(
 		&["lib"],
 		name,

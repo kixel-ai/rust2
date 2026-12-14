@@ -1,10 +1,13 @@
 //! One rustc or rustdoc invocation: look its result up, restore it, or run it and commit what it read and
 //! wrote.
 
+mod seed;
+mod translate;
+
 use std::{
 	collections::{BTreeMap, HashMap},
 	env,
-	ffi::OsString,
+	ffi::{OsStr, OsString},
 	fs,
 	io::{self, Read, Write},
 	path::{Path, PathBuf},
@@ -14,20 +17,22 @@ use std::{
 	time::{Duration, SystemTime},
 };
 
+use vango_cache::telemetry::Lookup;
 use vango_cache::{
-	Artifact, CacheHit, Claim, Commit, Digest, Error, Hasher, Input, InputSet, Mode, Observation, Output, Payload,
-	Reads, Submission, Trace,
+	Artifact, CacheHit, Claim, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode,
+	Observation, Output, Payload, Reads, Submission, Trace,
 };
 
 use crate::{
 	background::{self, Background},
 	cache::Cache,
-	depfile, exit, link, replace,
+	exit, link, native, replace,
 	roots::Roots,
 	rustc::{self, Call, Keying, Tool, Unit},
+	rustdoc::Html,
 	script,
 	state::State,
-	which, which_in,
+	which,
 };
 
 /// Bumped when the key or stored layout changes meaning.
@@ -55,11 +60,38 @@ fn keyed_env(name: &str, links: bool) -> Option<Keying> {
 	}
 }
 
+/// Only suppress known compiler queries. Some print modes, including link-args and
+/// native-static-libs, run the compiler and can write artifacts.
+fn query(args: &[OsString]) -> bool {
+	let mut args = args.iter();
+	while let Some(arg) = args.next() {
+		let Some(arg) = arg.to_str() else { continue };
+		if matches!(arg, "-V" | "-vV" | "--version" | "-h" | "--help") || rustc::split(arg, "--explain").is_some() {
+			return true;
+		}
+		if let Some(value) = rustc::split(arg, "--print") {
+			let value = value.or_else(|| args.next()?.to_str());
+			if let Some(mode) = value.and_then(|value| value.split('=').next())
+				&& !matches!(mode, "link-args" | "native-static-libs")
+			{
+				return true;
+			}
+		}
+	}
+	false
+}
+
 pub fn run(call: Call) -> ExitCode {
 	let build_out = env::var_os("OUT_DIR").map(PathBuf::from);
 	let unit = match Unit::plan(&call.args, build_out.as_deref()) {
 		Ok(unit) => unit,
-		Err(_) => return replace(command(&call)),
+		Err(_) => {
+			// Cargo asks for the compiler version and target information before scheduling units.
+			if query(&call.args) {
+				crate::telemetry::probe();
+			}
+			return replace(command(&call));
+		}
 	};
 	// A workspace wrapper other than clippy may write files of its own, as rust2's drivers do, so only
 	// clippy's results are known to be whole.
@@ -71,19 +103,33 @@ pub fn run(call: Call) -> ExitCode {
 
 /// Serve a planned unit from the cache, or run it and store its result.
 pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
-	match Session::new(call, unit) {
-		Ok(session) => session.run(),
-		Err(Uncached::Unsupported) => uncached(call, unit),
+	// Re-exec on Windows before probing rustc or hashing the toolchain. Unix can fork after
+	// planning, so an unsupported invocation needs no extra process.
+	#[cfg(windows)]
+	let background = background::split();
+	let session = match Session::new(call, unit) {
+		Ok(session) => session,
+		Err(Uncached::Unsupported) => return uncached(call, unit),
 		Err(Uncached::Failed(error)) => {
 			eprintln!("vango-shim: compiling without the cache: {error}");
-			uncached(call, unit)
+			return uncached(call, unit);
+		}
+	};
+	#[cfg(unix)]
+	let background = background::split();
+	match background {
+		Ok(background) => session.run(background),
+		Err(error) => {
+			eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
+			session.uncached()
 		}
 	}
 }
 
 /// Run a unit without the cache. A build script still gets its trampoline, so its run and the C compiles
-/// it starts are served even where its own compile is not, as on MSVC targets.
+/// it starts are served even where its own compile is not.
 fn uncached(call: &Call, unit: &Unit) -> ExitCode {
+	crate::telemetry::bypass();
 	if !script::builds_script(unit) {
 		return replace(command(call));
 	}
@@ -139,7 +185,7 @@ impl Resolver {
 	/// names a root this invocation lacks.
 	fn digest(&self, name: &str) -> io::Result<Digest> {
 		if let Some(var) = name.strip_prefix("env:") {
-			return Ok(env_digest(var));
+			return Ok(env_digest(env::var_os(var).as_deref()));
 		}
 		let (kind, path) = name
 			.split_once(':')
@@ -147,38 +193,53 @@ impl Resolver {
 			.ok_or(io::ErrorKind::NotFound)?;
 		let path = String::from_utf8(self.roots.expand(path.as_bytes())).expect("tokens expand to UTF-8");
 		let path = Path::new(&path);
-		match kind {
-			"file" => self.state.digest(path),
-			"dir" => match fs::metadata(path) {
-				Ok(metadata) if metadata.is_dir() => Ok(marker(b"dir")),
-				Ok(_) => Err(io::ErrorKind::NotFound.into()),
-				Err(error) => Err(missing(error)),
-			},
-			"list" => {
-				let mut names = Vec::new();
-				for entry in fs::read_dir(path).map_err(missing)? {
-					names.push(entry?.file_name());
-				}
-				names.sort();
-				let mut hasher = Hasher::new();
-				for name in names {
-					let name = name.as_encoded_bytes();
-					hasher.update(&(name.len() as u64).to_le_bytes()).update(name);
-				}
-				Ok(hasher.finalize())
-			}
-			"absent" => match fs::metadata(path) {
-				Ok(_) => Ok(marker(b"present")),
-				Err(error) if absent(&error) => Ok(marker(b"absent")),
-				Err(error) => Err(error),
-			},
-			_ => Err(io::ErrorKind::NotFound.into()),
-		}
+		traced_digest(&self.state, kind, path)
 	}
 
 	/// The name of a path input of a kind `digest` knows.
 	fn name(&self, kind: &str, path: &Path) -> Option<String> {
 		Some(format!("{kind}:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+	}
+}
+
+/// The current digest of a traced input of `kind`, `NotFound` when it no longer exists as that kind.
+pub fn traced_digest(state: &State, kind: &str, path: &Path) -> io::Result<Digest> {
+	match kind {
+		"file" => state.digest(path),
+		"dir" => match fs::metadata(path) {
+			Ok(metadata) if metadata.is_dir() => Ok(marker(b"dir")),
+			Ok(_) => Err(io::ErrorKind::NotFound.into()),
+			Err(error) => Err(missing(error)),
+		},
+		"list" => {
+			let mut names = Vec::new();
+			for entry in fs::read_dir(path).map_err(missing)? {
+				names.push(entry?.file_name());
+			}
+			names.sort();
+			let mut hasher = Hasher::new();
+			for name in names {
+				let name = name.as_encoded_bytes();
+				hasher.update(&(name.len() as u64).to_le_bytes()).update(name);
+			}
+			Ok(hasher.finalize())
+		}
+		"absent" => match fs::metadata(path) {
+			Ok(_) => Ok(marker(b"present")),
+			Err(error) if absent(&error) => Ok(marker(b"absent")),
+			Err(error) => Err(error),
+		},
+		_ => Err(io::ErrorKind::NotFound.into()),
+	}
+}
+
+/// A traced input's kind, as `traced_digest` names it, and its path.
+pub fn traced_kind(input: &Input) -> (&'static str, &Path) {
+	match input {
+		Input::File(path) => ("file", path),
+		Input::Directory(path) => ("dir", path),
+		Input::Listing(path) => ("list", path),
+		Input::Absent(path) => ("absent", path),
 	}
 }
 
@@ -201,13 +262,139 @@ fn missing(error: io::Error) -> io::Error {
 	}
 }
 
-fn env_digest(name: &str) -> Digest {
+/// An `env:` input's digest, from the variable's value or its absence.
+pub fn env_digest(value: Option<&OsStr>) -> Digest {
 	let mut hasher = Hasher::new();
-	match env::var_os(name) {
+	match value {
 		Some(value) => hasher.update(b"set\0").update(value.as_encoded_bytes()),
 		None => hasher.update(b"unset"),
 	};
 	hasher.finalize()
+}
+
+/// What a compiler probe memo records about its executable.
+#[derive(serde::Deserialize, serde::Serialize)]
+enum Probe {
+	/// A rustup proxy, which can select a different toolchain in every working directory, so each
+	/// compile probes it again.
+	Proxy,
+	/// An executable inside the toolchain it reported, whose probe holds until the executable changes.
+	Direct { sysroot: PathBuf, host: String },
+}
+
+/// The compiler's sysroot and host. The memo is locked, so a cold wave of compiles probes a direct
+/// toolchain once, and learns a proxy is one, which it then probes without waiting.
+fn toolchain(state: &State, probe: &Path) -> io::Result<(PathBuf, String)> {
+	let executable = probe.canonicalize()?;
+	let run = || {
+		let output = Command::new(probe)
+			.args(["--print", "sysroot", "--print", "host-tuple"])
+			.stderr(Stdio::inherit())
+			.output()?;
+		if !output.status.success() {
+			return Err(io::Error::other(format!("compiler exited with {}", output.status)));
+		}
+		let printed = String::from_utf8(output.stdout).map_err(io::Error::other)?;
+		let mut lines = printed.lines();
+		let (Some(sysroot), Some(host)) = (lines.next(), lines.next()) else {
+			return Err(io::Error::other("compiler printed no sysroot and host"));
+		};
+		Ok((PathBuf::from(sysroot), host.to_owned()))
+	};
+	let memo = state.tool_memo(
+		"toolchain",
+		std::slice::from_ref(&executable),
+		probe.as_os_str().as_encoded_bytes(),
+	)?;
+	let Some(memo) = memo else { return run() };
+	let mut probed = None;
+	let bytes = memo.get(|| {
+		let (sysroot, host) = run()?;
+		let memo = if executable.starts_with(sysroot.canonicalize()?) {
+			Probe::Direct {
+				sysroot: sysroot.clone(),
+				host: host.clone(),
+			}
+		} else {
+			Probe::Proxy
+		};
+		probed = Some((sysroot, host));
+		Ok(serde_json::to_vec(&memo)?)
+	})?;
+	if let Some(probed) = probed {
+		return Ok(probed);
+	}
+	match serde_json::from_slice(&bytes)? {
+		Probe::Proxy => run(),
+		Probe::Direct { sysroot, host } => Ok((sysroot, host)),
+	}
+}
+
+/// The aggregate contains only filenames and content hashes. Directory and file stamps
+/// decide whether to reuse it locally and never enter the portable action key.
+fn library_identity(state: &State, libdir: PathBuf, target: PathBuf, context: &[u8]) -> io::Result<Vec<u8>> {
+	let mut paths = vec![libdir, target];
+	for index in 0..2 {
+		let start = paths.len();
+		for entry in fs::read_dir(&paths[index])? {
+			let entry = entry?;
+			if index == 0 && !entry.file_name().to_string_lossy().contains("rustc_driver") {
+				continue;
+			}
+			let path = entry.path();
+			if path.is_file() {
+				paths.push(path);
+			}
+		}
+		paths[start..].sort();
+	}
+	let compute = || {
+		let mut bytes = Vec::new();
+		for (path, digest) in paths[2..].iter().zip(digest_all(state, &paths[2..])?) {
+			for field in [
+				path.file_name().unwrap_or_default().as_encoded_bytes(),
+				digest.as_bytes(),
+			] {
+				bytes.extend_from_slice(&(field.len() as u64).to_le_bytes());
+				bytes.extend_from_slice(field);
+			}
+		}
+		Ok(bytes)
+	};
+	match state.tool_memo("libraries", &paths, context)? {
+		Some(memo) => memo.get(compute),
+		None => compute(),
+	}
+}
+
+/// Hash files on every core. A toolchain's libraries run to hundreds of megabytes, which the first
+/// compiles after a toolchain change wait for, and the largest alone takes a fraction of the total.
+fn digest_all(state: &State, paths: &[PathBuf]) -> io::Result<Vec<Digest>> {
+	let threads = thread::available_parallelism().map_or(1, usize::from).min(paths.len());
+	let next = std::sync::atomic::AtomicUsize::new(0);
+	let mut digests: Vec<_> = thread::scope(|scope| {
+		let workers: Vec<_> = (0..threads)
+			.map(|_| {
+				scope.spawn(|| {
+					let mut done = Vec::new();
+					loop {
+						let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+						let Some(path) = paths.get(index) else { return Ok(done) };
+						done.push((index, state.digest(path)?));
+					}
+				})
+			})
+			.collect();
+		workers
+			.into_iter()
+			.map(|worker| worker.join().expect("hashing thread"))
+			.collect::<io::Result<Vec<_>>>()
+	})?
+	.into_iter()
+	.flatten()
+	.collect();
+	digests.sort_by_key(|(index, _)| *index);
+	Ok(digests.into_iter().map(|(_, digest)| digest).collect())
 }
 
 struct Session<'a> {
@@ -215,11 +402,15 @@ struct Session<'a> {
 	unit: &'a Unit,
 	cwd: PathBuf,
 	out_dir: PathBuf,
+	html: Option<Html>,
 	target: String,
 	resolver: Resolver,
 	invocation: Digest,
+	incremental: Option<seed::Incremental>,
 	/// A crate from Cargo's home, which other worktrees compile identically.
 	cold: bool,
+	/// The checkout directory rustc probes on the way to Cargo's target directory.
+	output_parent: Option<PathBuf>,
 	/// The trampoline rustc links through and the real linker it runs, when the crate links.
 	linker: Option<(PathBuf, PathBuf)>,
 	/// `--remap-path-prefix` for the worktree, so outputs another worktree restores embed no path into
@@ -243,32 +434,29 @@ impl<'a> Session<'a> {
 		// Rustdoc prints no sysroot, so the rustc beside it, which a rustup proxy resolves alike, does.
 		let probe = match unit.tool {
 			Tool::Rustc => compiler.clone(),
-			Tool::RustdocJson => compiler.with_file_name(format!("rustc{}", env::consts::EXE_SUFFIX)),
+			Tool::RustdocJson | Tool::RustdocHtml => {
+				compiler.with_file_name(format!("rustc{}", env::consts::EXE_SUFFIX))
+			}
 		};
-		let printed = Command::new(&probe)
-			.args(["--print", "sysroot", "--print", "host-tuple"])
-			.stderr(Stdio::inherit())
-			.output()
+		let (sysroot, host) = toolchain(&state, &probe)
 			.map_err(|error| format!("asking {} for its sysroot: {error}", probe.display()))?;
-		let printed = String::from_utf8(printed.stdout).map_err(|_| "the compiler printed non-UTF-8")?;
-		let (Some(sysroot), Some(host)) = ({
-			let mut lines = printed.lines();
-			(lines.next(), lines.next())
-		}) else {
-			return Err(format!("{} printed no sysroot and host", probe.display()).into());
-		};
-		let sysroot = PathBuf::from(sysroot);
-		let target = unit.target.clone().unwrap_or_else(|| host.to_owned());
+		let target = unit.target.clone().unwrap_or_else(|| host.clone());
 		// The linker this build would run, which the key names so a `PATH` that now selects another
-		// toolchain misses. MSVC linkers report nothing, and rustc's default for a target the shim does not
-		// know may be other than any name it could guess, so those links build uncached.
+		// toolchain misses. On MSVC, without a developer shell rustc may discover a different linker and
+		// library search path through Visual Studio's registry entries.
 		let linker = match &unit.link {
 			None => None,
-			Some(_) if target.contains("-msvc") => return Err(Uncached::Unsupported),
+			Some(_)
+				if target.ends_with("-msvc")
+					&& !crate::native::msvc_arch(&target)
+						.is_some_and(|arch| env::var_os("VSCMD_ARG_TGT_ARCH").is_some_and(|value| value == arch)) =>
+			{
+				return Err(Uncached::Unsupported);
+			}
 			Some(linker) => {
 				let name = match linker {
 					Some(linker) => linker.as_str(),
-					None => rustc::default_linker(&target).ok_or(Uncached::Unsupported)?,
+					None => vango_cache::default_linker(&target).ok_or(Uncached::Unsupported)?,
 				};
 				// A linker that is not there fails the same in rustc, which says so in its own words.
 				let tools = unit
@@ -278,7 +466,11 @@ impl<'a> Session<'a> {
 					.join("lib/rustlib")
 					.join(host)
 					.join("bin");
-				let path = which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
+				let path = vango_cache::which_in(name.as_ref(), &[tools]).map_err(|_| Uncached::Unsupported)?;
+				if target.ends_with("-msvc") && linker.is_none() && !path.with_file_name("cl.exe").is_file() {
+					// Git for Windows also ships a link.exe, unrelated to Visual Studio.
+					return Err(Uncached::Unsupported);
+				}
 				let trampoline = state
 					.trampoline(name)
 					.map_err(|error| format!("placing the linker trampoline: {error}"))?;
@@ -291,51 +483,99 @@ impl<'a> Session<'a> {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
 		field(VERSION.as_bytes());
+		if unit.tool == Tool::RustdocHtml {
+			field(b"rustdoc-html/3");
+		}
+		if target.contains("-apple-") || target.ends_with("-windows-msvc") {
+			field(b"relative-debug-paths");
+		}
+		if unit.proc_macro && target.contains("-apple-") {
+			field(b"relocatable-proc-macro");
+		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
-		let traced = Trace::probe().is_ok();
+		let traced = Trace::probe()
+			.inspect_err(|error| {
+				if error.kind() != io::ErrorKind::Unsupported {
+					crate::telemetry::incomplete();
+				}
+			})
+			.is_ok();
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
+		if linker.is_some() && target.ends_with("-msvc") {
+			// A new library earlier in LIB can shadow a previously selected one.
+			let lib = env::var_os("LIB").ok_or(Uncached::Unsupported)?;
+			let mut dirs = env::split_paths(&lib)
+				.filter(|dir| !dir.as_os_str().is_empty())
+				.peekable();
+			if dirs.peek().is_none() {
+				return Err(Uncached::Unsupported);
+			}
+			for dir in dirs {
+				if !dir.is_absolute() {
+					return Err(Uncached::Unsupported);
+				}
+				field(dir.as_os_str().as_encoded_bytes());
+				if !dir.try_exists().map_err(|error| error.to_string())? {
+					field(b"absent");
+					continue;
+				}
+				field(b"present");
+				for name in crate::native::files(&dir)? {
+					field(name.as_bytes());
+					field(
+						state
+							.digest(&dir.join(name))
+							.map_err(|error| error.to_string())?
+							.as_bytes(),
+					);
+				}
+			}
+		}
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
 		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,
 		// which holds rustdoc itself, so that keys too.
-		let mut identity = Vec::new();
+		// Keep the existing length-prefixed key bytes, so memo hits and misses share cache entries.
+		let mut programs = Vec::new();
 		for program in &call.programs {
-			identity.push(which(program).map_err(|error| error.to_string())?);
+			programs.push(which(program).map_err(|error| error.to_string())?);
 		}
-		if unit.tool == Tool::RustdocJson {
+		if unit.tool != Tool::Rustc {
 			let rustdoc = sysroot.join("bin").join(compiler.file_name().unwrap_or_default());
 			if rustdoc.is_file() {
-				identity.push(rustdoc);
+				programs.push(rustdoc);
 			}
+		}
+		let mut context = vec![unit.tool as u8];
+		context.extend_from_slice(target.as_bytes());
+		for path in programs {
+			let digest = state
+				.digest(&path)
+				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
+			field(path.file_name().unwrap_or_default().as_encoded_bytes());
+			field(digest.as_bytes());
+			context.extend_from_slice(digest.as_bytes());
 		}
 		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
 		let target_libdir = unit
 			.sysroot
 			.as_ref()
-			.map_or(&sysroot, |path| path)
+			.unwrap_or(&sysroot)
 			.join("lib/rustlib")
 			.join(&target)
 			.join("lib");
-		for dir in [&libdir, &target_libdir] {
-			let mut files: Vec<PathBuf> = fs::read_dir(dir)
-				.map_err(|error| format!("listing {}: {error}", dir.display()))?
-				.filter_map(|entry| entry.ok().map(|entry| entry.path()))
-				.filter(|path| {
-					let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-					dir == &target_libdir || name.contains("rustc_driver")
-				})
-				.filter(|path| path.is_file())
-				.collect();
-			files.sort();
-			identity.extend(files);
-		}
-		identity.extend(linker.as_ref().map(|(_, path)| path.clone()));
-		for path in identity {
+		let libraries = library_identity(&state, libdir, target_libdir, &context)
+			.map_err(|error| format!("identifying compiler libraries: {error}"))?;
+		key.update(&libraries);
+		let mut field = |bytes: &[u8]| {
+			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
+		};
+		if let Some((_, path)) = &linker {
 			let digest = state
-				.digest(&path)
+				.digest(path)
 				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
-			field(path.file_name().map(|name| name.as_encoded_bytes()).unwrap_or_default());
+			field(path.file_name().unwrap_or_default().as_encoded_bytes());
 			field(digest.as_bytes());
 		}
 
@@ -343,17 +583,47 @@ impl<'a> Session<'a> {
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
+		// Rustdoc records canonical extern paths, including Windows' verbatim prefix.
+		// Give that spelling its own root so replay doesn't expand it as the ordinary target path.
+		let canonical_target = if cfg!(windows) && unit.tool == Tool::RustdocJson {
+			target_dir
+				.map(Path::canonicalize)
+				.transpose()
+				.map_err(|error| format!("resolving rustdoc target: {error}"))?
+		} else {
+			None
+		};
+		let html = if unit.tool == Tool::RustdocHtml {
+			Some(
+				Html::prepare(call, unit, state.dir(), |name| {
+					if !traced {
+						field(name);
+					}
+				})
+				.map_err(|error| error.to_string())?
+				.ok_or(Uncached::Unsupported)?,
+			)
+		} else {
+			None
+		};
 		let named = [
 			("target", target_dir),
 			("cwd", Some(cwd.as_path())),
 			("cargo", cargo_home.as_deref()),
 			("sysroot", Some(sysroot.as_path())),
 		];
-		for (name, path) in &named {
+		let named = canonical_target
+			.as_deref()
+			.map(|path| ("canonical-target", Some(path)))
+			.into_iter()
+			.chain(named);
+		for (name, path) in named.clone() {
 			field(name.as_bytes());
 			field(&[u8::from(path.is_some())]);
 		}
-		let roots = Roots::new(named);
+		// Re-resolve rustdoc's directory probes against this invocation's private tree.
+		// Without tracing, prepare conservatively keys all available documentation.
+		let roots = Roots::new(named.chain(html.as_ref().map(|html| ("doc", Some(html.0.path())))));
 		let mut keyed = |keying: Keying, bytes: &[u8]| -> Result<(), Uncached> {
 			match keying {
 				Keying::Located => {
@@ -389,6 +659,18 @@ impl<'a> Session<'a> {
 		let cold = env::var_os("CARGO_MANIFEST_DIR")
 			.zip(cargo_home.as_ref())
 			.is_some_and(|(dir, home)| Path::new(&dir).starts_with(home));
+		// Only discard probes for direct rustc. A compiler proxy, proc macro, or linker
+		// could instead test the original checkout's existence to decide what to emit.
+		let output_parent = target_dir
+			.and_then(Path::parent)
+			.filter(|_| {
+				cold && unit.tool == Tool::Rustc
+					&& call.programs.len() == 1
+					&& unit.externs.is_empty()
+					&& unit.link.is_none()
+					&& probe == sysroot.join("bin").join(format!("rustc{}", env::consts::EXE_SUFFIX))
+			})
+			.map(Path::to_owned);
 		// Cargo runs a workspace member's compiles from the workspace root, which debug info, metadata, and
 		// panic locations name as the working directory. Remapping it to `.`, as `vango` does, keeps
 		// relative source paths resolving from whichever worktree restored the result.
@@ -425,7 +707,15 @@ impl<'a> Session<'a> {
 				.filter_map(|dir| dir.canonicalize().ok())
 				.collect::<Vec<_>>(),
 		);
+		// A caller remap or an absolute source already pins the host cwd in the key. Keep
+		// that cwd for rustc too, including its debug info and the caller's remap rules.
+		let incremental = (!cold && remap.is_some())
+			.then(|| seed::Incremental::prepare(&cwd, &out_dir, unit, &mut key))
+			.flatten();
+		let out_dir = html.as_ref().map_or(out_dir, |html| html.0.path().to_owned());
 		Ok(Self {
+			html,
+			incremental,
 			call,
 			unit,
 			cwd,
@@ -437,6 +727,7 @@ impl<'a> Session<'a> {
 			},
 			invocation: key.finalize(),
 			cold,
+			output_parent,
 			linker,
 			remap,
 			traced,
@@ -444,44 +735,67 @@ impl<'a> Session<'a> {
 		})
 	}
 
-	fn run(self) -> ExitCode {
-		let background = match background::split() {
-			Ok(background) => background,
-			Err(error) => {
-				eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
-				return uncached(self.call, self.unit);
-			}
-		};
+	fn uncached(self) -> ExitCode {
+		// exec replaces the process without dropping the temporary mount tree.
+		drop(self.incremental);
+		drop(self.html);
+		uncached(self.call, self.unit)
+	}
+
+	fn run(self, background: Background) -> ExitCode {
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
 				eprintln!("vango-shim: compiling without the cache: starting a runtime: {error}");
-				return uncached(self.call, self.unit);
+				return self.uncached();
 			}
 		};
 		runtime.block_on(self.serve(background))
 	}
 
 	async fn serve(self, background: Background) -> ExitCode {
-		let (code, commit) = match self.produce().await {
-			Some(produced) => produced,
-			None => return uncached(self.call, self.unit),
+		let mut uploads = tokio::task::JoinSet::new();
+		let Some(code) = self.produce(&mut uploads).await else {
+			return self.uncached();
 		};
+		if code == ExitCode::SUCCESS
+			&& let Some(html) = &self.html
+		{
+			match html.publish(self.call, self.unit) {
+				Ok(true) => {}
+				Ok(false) => {
+					drop(uploads);
+					return self.uncached();
+				}
+				Err(error) => {
+					eprintln!("vango-shim: publishing documentation: {error}");
+					return ExitCode::FAILURE;
+				}
+			}
+		}
 		// Cargo may run a build script as soon as Cargo has the compile's status, so its trampoline goes in
 		// before the shim detaches.
 		let code = script::install(self.unit, code);
-		if let Some(commit) = commit {
-			background.detach(&self.resolver.state.dir().join("background.log"));
-			match commit.finish().await {
-				Ok(_) | Err(Error::Busy) => {}
-				Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
+		if !uploads.is_empty() {
+			crate::telemetry::finish(code);
+			if code == ExitCode::SUCCESS {
+				background.detach(&self.resolver.state.dir().join("background.log"));
+			}
+			while let Some(upload) = uploads.join_next().await {
+				match upload.unwrap_or_else(|error| Err(error.into())) {
+					Ok(_) | Err(Error::Busy) => {}
+					Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
+				}
 			}
 		}
 		code
 	}
 
-	/// Restore or run the compile, with the commit that stores a fresh result, or `None` to run it uncached.
-	async fn produce(&self) -> Option<(ExitCode, Option<Commit>)> {
+	/// Restore or run the compile, or return `None` to run it uncached.
+	async fn produce(
+		&self,
+		uploads: &mut tokio::task::JoinSet<vango_cache::Result<CommitOutcome>>,
+	) -> Option<ExitCode> {
 		let cache = match Cache::discover() {
 			Ok(cache) => cache,
 			Err(error) => {
@@ -490,12 +804,12 @@ impl<'a> Session<'a> {
 			}
 		};
 		match self.find(&cache).await {
-			Ok(Some(hit)) => match self.restore(hit).await {
-				Ok(()) => return Some((ExitCode::SUCCESS, None)),
-				Err(error) => warn(&error),
+			Ok(Lookup::Hit(hit)) => match self.restore(hit).await {
+				Ok(code) => return Some(code),
+				Err(error) => lookup_error(&error),
 			},
-			Ok(None) => {}
-			Err(error) => warn(&error),
+			Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
+			Err(error) => lookup_error(&error),
 		}
 		let claim = if self.cold {
 			cache.claim(self.invocation).await.unwrap_or_else(|error| {
@@ -510,8 +824,8 @@ impl<'a> Session<'a> {
 				let resolver = self.resolver.clone();
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
-						Ok(()) => return Some((ExitCode::SUCCESS, None)),
-						Err(error) => warn(&error),
+						Ok(code) => return Some(code),
+						Err(error) => lookup_error(&error),
 					},
 					Ok(None) => {}
 					Err(error) => warn(&error),
@@ -521,6 +835,26 @@ impl<'a> Session<'a> {
 			Some(Claim::Produce(producer)) => Some(producer),
 			None => None,
 		};
+		let publish = match &self.incremental {
+			Some(inc) => match inc
+				.seed
+				.start(
+					cache.readers(),
+					self.invocation,
+					|name| self.resolver.digest(name),
+					native::key,
+				)
+				.await
+			{
+				Ok(true) => Some(inc),
+				Ok(false) => None,
+				Err(error) => {
+					warn(&error);
+					None
+				}
+			},
+			None => None,
+		};
 		let launch = match self.launch() {
 			Ok(launch) => launch,
 			Err(error) => {
@@ -528,73 +862,87 @@ impl<'a> Session<'a> {
 				return None;
 			}
 		};
+		crate::telemetry::executing();
 		let compiled = match launch.run() {
-			Ok(compiled) => compiled,
+			Ok(Some(compiled)) => compiled,
+			Ok(None) => return None,
 			Err(error) => {
 				eprintln!("vango-shim: running {}: {error}", self.call.programs[0].display());
-				return Some((ExitCode::FAILURE, None));
+				return Some(ExitCode::FAILURE);
 			}
 		};
 		let code = exit(compiled.status);
-		if !compiled.status.success() {
-			return Some((code, None));
+		if let Some(inc) = &self.incremental
+			&& let Err(error) = translate::dep_info(&inc.mounts, &self.out_dir.join(format!("{}.d", self.unit.stem)))
+		{
+			eprintln!("vango-shim: translating dep-info: {error}");
+			return Some(ExitCode::FAILURE);
 		}
-		// The compile built either way, so a result the shim cannot store only costs the next build.
+		if !compiled.status.success()
+			&& !(self.html.is_some() && compiled.status.code() == Some(1) && Html::denied_lint(&compiled.stderr))
+		{
+			return Some(code);
+		}
+		// A result the shim cannot store only costs the next build.
 		let submission = match self.submission(compiled) {
 			Ok(submission) => submission,
-			Err(Uncached::Unsupported) => return Some((code, None)),
+			Err(Uncached::Unsupported) => return Some(code),
 			Err(Uncached::Failed(error)) => {
 				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
-				return Some((code, None));
+				return Some(code);
 			}
 		};
 		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
 		// counts the commit as in flight, so `vangod flush` waits for it.
-		let commit = match producer {
+		let seed = publish.and_then(|inc| {
+			inc.seed
+				.snapshot(
+					submission.key,
+					submission.observation.clone().expect("compile records its inputs"),
+				)
+				.unwrap_or_else(|error| {
+					warn(&error);
+					None
+				})
+		});
+		let action = match producer {
 			Some(producer) => producer.begin(submission).await.map(Some),
 			None => cache.begin(submission).await,
 		};
-		let commit = match commit {
-			Ok(Some(commit)) => commit,
-			Ok(None) | Err(Error::Busy) => return Some((code, None)),
-			Err(error) => {
-				eprintln!("vango-shim: not caching {}: {error}", self.unit.stem);
-				return Some((code, None));
+		// Start streaming each accepted offer immediately. Otherwise concurrent compiles can
+		// occupy every socket waiting for a second one before sending any bytes on the first.
+		let mut upload = |offered| match offered {
+			Ok(Some(commit)) => {
+				uploads.spawn(vango_cache::Commit::finish(commit));
 			}
+			Ok(None) | Err(Error::Busy) => {}
+			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.unit.stem),
 		};
-		Some((code, Some(commit)))
+		upload(action);
+		if let Some(seed) = seed {
+			upload(cache.begin(seed).await);
+		}
+		Some(code)
 	}
 
 	/// The first recent observation whose inputs this worktree still has, and its stored result.
-	async fn find(&self, cache: &Cache) -> vango_cache::Result<Option<CacheHit>> {
-		for set in cache.input_sets(self.invocation).await? {
-			let resolver = self.resolver.clone();
-			let candidate = set.clone();
-			// An input another worktree read that this one cannot, such as a path that is a directory here,
-			// rules out only that observation.
-			let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
-				.await?
-				.unwrap_or(false);
-			if matches && let Some(hit) = cache.lookup(self.key(&set)).await? {
-				return Ok(Some(hit));
-			}
-		}
-		Ok(None)
+	async fn find(&self, cache: &Cache) -> vango_cache::Result<Lookup<CacheHit>> {
+		cache
+			.find(self.invocation, async |set| {
+				let resolver = self.resolver.clone();
+				let candidate = set.clone();
+				// An input another worktree read that this one cannot, such as a path that is a directory here,
+				// rules out only that observation.
+				let matches = tokio::task::spawn_blocking(move || candidate.matches(|name| resolver.digest(name)))
+					.await?
+					.unwrap_or(false);
+				Ok(matches.then(|| native::key(self.invocation, set)))
+			})
+			.await
 	}
 
-	fn key(&self, inputs: &InputSet) -> Digest {
-		let mut hasher = Hasher::new();
-		hasher.update(self.invocation.as_bytes());
-		for (name, digest) in &inputs.0 {
-			hasher
-				.update(&(name.len() as u64).to_le_bytes())
-				.update(name.as_bytes())
-				.update(digest.as_bytes());
-		}
-		hasher.finalize()
-	}
-
-	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
+	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<ExitCode> {
+		let mut code = ExitCode::SUCCESS;
 		let mut stdout = Vec::new();
 		let mut stderr = Vec::new();
 		let outputs = hit.result().outputs.clone();
@@ -617,15 +965,21 @@ impl<'a> Session<'a> {
 				}
 				Artifact::Stdout => stdout = self.resolver.roots.expand(&hit.read(index, read_all).await?),
 				Artifact::Stderr => stderr = self.resolver.roots.expand(&hit.read(index, read_all).await?),
+				Artifact::Diagnostics if self.html.is_some() => {
+					code = ExitCode::FAILURE;
+					stderr = self.resolver.roots.expand(&hit.read(index, read_all).await?);
+				}
 				Artifact::Diagnostics | Artifact::BuildDirectives => {
 					return Err(Error::Corrupt("unexpected artifact in a rustc result"));
 				}
 			}
 		}
+		let source = hit.source;
 		hit.finish(true).await?;
 		io::stdout().write_all(&stdout)?;
 		io::stderr().write_all(&stderr)?;
-		Ok(())
+		crate::telemetry::hit(source);
+		Ok(code)
 	}
 
 	fn dep_info(&self, name: &str) -> bool {
@@ -633,7 +987,19 @@ impl<'a> Session<'a> {
 	}
 
 	/// Whether a traced input keys the result.
-	fn tracked(&self, input: &Input) -> bool {
+	fn tracked_html_input(&self, input: &Input) -> bool {
+		// The staging directory is inside the otherwise ignored shim state. Keep only
+		// rustdoc's probes for local crates, including absent transitive dependencies.
+		if matches!(input, Input::Directory(_) | Input::Absent(_))
+			&& input.path().parent() == Some(self.out_dir.as_path())
+			&& input
+				.path()
+				.file_name()
+				.and_then(|name| name.to_str())
+				.is_some_and(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
+		{
+			return true;
+		}
 		!self.untracked.iter().any(|dir| input.path().starts_with(dir))
 	}
 
@@ -641,7 +1007,7 @@ impl<'a> Session<'a> {
 	fn tokenized(&self, name: &str) -> bool {
 		match self.unit.tool {
 			Tool::Rustc => self.dep_info(name),
-			Tool::RustdocJson => true,
+			Tool::RustdocJson | Tool::RustdocHtml => true,
 		}
 	}
 
@@ -649,7 +1015,7 @@ impl<'a> Session<'a> {
 	fn launch(&self) -> io::Result<Launch> {
 		let before = snapshot(&self.out_dir, self.unit)?;
 		let dep_info = match self.unit.tool {
-			Tool::Rustc => None,
+			Tool::Rustc | Tool::RustdocHtml => None,
 			Tool::RustdocJson => {
 				let dir = tempfile::Builder::new()
 					.prefix(".vango-doc")
@@ -664,8 +1030,43 @@ impl<'a> Session<'a> {
 				Some(DepInfo { command: run, dir })
 			}
 		};
-		let mut command = command(self.call);
+		let mut command = if let Some(html) = &self.html {
+			// The default merge into an empty private tree also emits help and settings, which
+			// neither --merge=none nor a no-input finalize writes. Keep only the crate and parts.
+			let mut command = html.command(self.call, self.unit);
+			command
+				.arg("--parts-out-dir")
+				.arg(self.out_dir.join(".parts"))
+				.arg(format!(
+					"--emit=invocation-specific,dep-info={}",
+					self.out_dir.join("inputs.d").display()
+				));
+			command
+		} else if let Some(inc) = &self.incremental {
+			let mut command = Command::new(&self.call.programs[0]);
+			command.args(&self.call.programs[1..]).args(
+				self.unit
+					.mounted_args(&self.cwd, target_dir(&self.out_dir, self.unit.target.as_deref())),
+			);
+			// Absolute includes through CARGO_MANIFEST_DIR or OUT_DIR still use the host
+			// spelling, so both spellings need the same remap.
+			let mut arg = OsString::from("--remap-path-prefix=");
+			arg.push(inc.mounts.cwd());
+			arg.push("=.");
+			command.arg(arg);
+			command
+		} else {
+			command(self.call)
+		};
 		command.args(&self.remap);
+		// CodeView names the object inside a dependency's rlib. Its source tree is
+		// outside the workspace, but its object still lives under this target directory.
+		if self.unit.tool == Tool::Rustc && self.target.ends_with("-windows-msvc") && self.remap.is_none() {
+			let mut map = OsString::from("--remap-path-prefix=");
+			map.push(&self.out_dir);
+			map.push("=.");
+			command.arg(map);
+		}
 		let report = match &self.linker {
 			Some((trampoline, linker)) => {
 				let report = tempfile::Builder::new()
@@ -680,12 +1081,17 @@ impl<'a> Session<'a> {
 					.env(link::TRAMPOLINE, trampoline)
 					.env(link::LINKER, linker)
 					.env(link::REPORT, &report)
-					.env(link::TARGET, &self.target);
+					.env(link::TARGET, &self.target)
+					.env_remove(link::PROC_MACRO);
+				if self.unit.proc_macro && self.target.contains("-apple-") {
+					command.env(link::PROC_MACRO, format!("@rpath/lib{}.dylib", self.unit.stem));
+				}
 				Some(report)
 			}
 			None => None,
 		};
 		Ok(Launch {
+			mounts: self.incremental.as_ref().map(|inc| inc.mounts.clone()),
 			command,
 			before,
 			report,
@@ -704,6 +1110,25 @@ impl<'a> Session<'a> {
 			.map(|(name, _)| name)
 			.collect();
 		let dep_info = match &compiled.dep_info {
+			None if let Some(html) = &self.html => {
+				let path = self.out_dir.join("inputs.d");
+				// Denied lints abort before rustdoc writes dep-info. Only cache failures for which
+				// relaxing the lint cap yields a complete input set.
+				if !compiled.status.success() {
+					let status = html
+						.command(self.call, self.unit)
+						.arg("--cap-lints=allow")
+						.arg(format!("--emit=dep-info={}", path.display()))
+						.stdout(Stdio::null())
+						.stderr(Stdio::null())
+						.status()
+						.map_err(|error| error.to_string())?;
+					if !status.success() {
+						return Err(Uncached::Unsupported);
+					}
+				}
+				path
+			}
 			Some((status, _)) if !status.success() => return Err("rustdoc's dep-info run failed".into()),
 			Some((_, dir)) => dir.path().join(format!("{}.d", self.unit.stem)),
 			None => self.out_dir.join(
@@ -714,7 +1139,11 @@ impl<'a> Session<'a> {
 			),
 		};
 		let dep_info_text = fs::read(&dep_info).map_err(|error| error.to_string())?;
-		let make = depfile::Make::parse(std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?);
+		let make = Depfile::parse(
+			std::str::from_utf8(&dep_info_text).map_err(|_| "dep-info is not UTF-8")?,
+			Escaping::Rustc,
+		)
+		.map_err(|error| error.to_string())?;
 
 		let mut paths: Vec<PathBuf> = make.inputs.iter().map(|input| self.cwd.join(input)).collect();
 		paths.extend(self.unit.externs.iter().map(|path| self.cwd.join(path)));
@@ -728,6 +1157,10 @@ impl<'a> Session<'a> {
 						linked = true;
 						for input in inputs {
 							let input = self.cwd.join(input);
+							let input = match &self.incremental {
+								Some(inc) => inc.mounts.host(input),
+								None => input,
+							};
 							// Rustc's own temporaries, gone once it links.
 							if input.starts_with(&self.out_dir) && !input.exists() {
 								continue;
@@ -763,23 +1196,32 @@ impl<'a> Session<'a> {
 			inputs.insert(name, digest);
 		}
 		for var in &make.env {
-			inputs.insert(format!("env:{var}"), env_digest(var));
+			inputs.insert(format!("env:{var}"), env_digest(env::var_os(var).as_deref()));
 		}
 		if let Some(reads) = compiled.reads {
 			let reads = reads.map_err(|error| format!("tracing the compile: {error}"))?;
+			// HTML needs the input kind before it can exclude the shim state.
+			let untracked = if self.html.is_some() { &[][..] } else { &self.untracked };
 			for input in reads
-				.inputs()
+				.inputs(untracked)
 				.map_err(|error| format!("reading a traced input: {error}"))?
 			{
-				if !self.tracked(&input) {
+				// Its existence follows from the output path. Listings still matter.
+				if matches!(&input, Input::Directory(path) if Some(path) == self.output_parent.as_ref()) {
 					continue;
 				}
-				let (kind, path) = match &input {
-					Input::File(path) => ("file", path),
-					Input::Directory(path) => ("dir", path),
-					Input::Listing(path) => ("list", path),
-					Input::Absent(path) => ("absent", path),
-				};
+				if self.html.is_some() && !self.tracked_html_input(&input) {
+					continue;
+				}
+				let (kind, path) = traced_kind(&input);
+				let name = self
+					.resolver
+					.name(kind, path)
+					.ok_or_else(|| format!("traced input {} is not UTF-8 or holds a token", path.display()))?;
+				// Dep-info, `--extern`, and the link report already keyed most of what rustc read.
+				if inputs.contains_key(&name) {
+					continue;
+				}
 				// A file's content or a directory's entries that changed during the compile may not be what it read.
 				if let Input::File(path) | Input::Listing(path) = &input {
 					let modified = fs::metadata(path)
@@ -789,10 +1231,6 @@ impl<'a> Session<'a> {
 						return Err(format!("input {} changed during the compile", path.display()).into());
 					}
 				}
-				let name = self
-					.resolver
-					.name(kind, path)
-					.ok_or_else(|| format!("traced input {} is not UTF-8 or holds a token", path.display()))?;
 				let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
 				inputs.insert(name, digest);
 			}
@@ -820,7 +1258,14 @@ impl<'a> Session<'a> {
 		}
 		for (artifact, bytes) in [
 			(Artifact::Stdout, &compiled.stdout),
-			(Artifact::Stderr, &compiled.stderr),
+			(
+				if compiled.status.success() {
+					Artifact::Stderr
+				} else {
+					Artifact::Diagnostics
+				},
+				&compiled.stderr,
+			),
 		] {
 			if !bytes.is_empty() {
 				submitted.push(Output {
@@ -833,7 +1278,8 @@ impl<'a> Session<'a> {
 			}
 		}
 		Ok(Submission {
-			key: self.key(&inputs),
+			local_only: false,
+			key: native::key(self.invocation, &inputs),
 			observation: Some(Observation {
 				invocation: self.invocation,
 				inputs,
@@ -845,6 +1291,7 @@ impl<'a> Session<'a> {
 }
 
 struct Launch {
+	mounts: Option<vango_cache::Mounts>,
 	command: Command,
 	before: HashMap<String, Stamp>,
 	report: Option<tempfile::TempPath>,
@@ -859,7 +1306,7 @@ struct DepInfo {
 }
 
 impl Launch {
-	fn run(mut self) -> io::Result<Compiled> {
+	fn run(mut self) -> io::Result<Option<Compiled>> {
 		let started = SystemTime::now();
 		// Its diagnostics repeat the first run's.
 		let dep_info = match self.dep_info {
@@ -875,24 +1322,34 @@ impl Launch {
 			None => None,
 		};
 		self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
-		let (mut child, trace) = if self.traced {
+		let (mut child, trace) = if let Some(mounts) = &self.mounts {
+			match mounts.spawn(self.command, self.traced) {
+				Ok(started) => started,
+				// A mount may have disappeared or become unavailable since the probe. No compiler
+				// started, so run the original command and never publish under the mounted key.
+				Err(error) => {
+					eprintln!("vango-shim: starting the namespaced compiler: {error}");
+					return Ok(None);
+				}
+			}
+		} else if self.traced {
 			let (child, trace) = Trace::spawn(self.command)?;
 			(child, Some(trace))
 		} else {
-			(self.command.spawn()?, None)
+			(self.command.spawn()?.into(), None)
 		};
-		let stdout = tee(child.stdout.take().expect("piped"), io::stdout());
-		let stderr = tee(child.stderr.take().expect("piped"), io::stderr());
-		let (status, mut cpu) = wait(&mut child)?;
+		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
+		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());
+		let (status, mut cpu) = child.wait()?;
 		let dep_info = match dep_info {
 			Some((mut child, dir)) => {
-				let (status, time) = wait(&mut child)?;
+				let (status, time) = vango_cache::wait(&mut child)?;
 				cpu += time;
 				Some((status, dir))
 			}
 			None => None,
 		};
-		Ok(Compiled {
+		Ok(Some(Compiled {
 			status,
 			stdout: stdout.join().expect("tee thread")?,
 			stderr: stderr.join().expect("tee thread")?,
@@ -902,7 +1359,7 @@ impl Launch {
 			report: self.report,
 			reads: trace.map(Trace::finish),
 			dep_info,
-		})
+		}))
 	}
 }
 
@@ -1036,37 +1493,10 @@ pub fn tee(
 	})
 }
 
-/// Wait for the compiler, with the user plus system time it and the children it waited for spent, which
-/// leaves out the shim's own earlier children, such as its sysroot probe.
-#[cfg(unix)]
-pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	use std::os::unix::process::ExitStatusExt;
-	let pid = libc::pid_t::try_from(child.id()).map_err(io::Error::other)?;
-	let mut status = 0;
-	let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
-	loop {
-		// SAFETY: `pid` is this process's unwaited child, which std reaps only in `Child::wait`, never called
-		// on it, and wait4 writes a whole status and rusage into the buffers it is given.
-		if unsafe { libc::wait4(pid, &mut status, 0, usage.as_mut_ptr()) } == pid {
-			break;
-		}
-		let error = io::Error::last_os_error();
-		if error.kind() != io::ErrorKind::Interrupted {
-			return Err(error);
-		}
-	}
-	// SAFETY: wait4 returned the child, so it initialized the rusage.
-	let usage = unsafe { usage.assume_init() };
-	let time = |time: libc::timeval| Duration::new(time.tv_sec as u64, time.tv_usec as u32 * 1000);
-	Ok((
-		std::process::ExitStatus::from_raw(status),
-		time(usage.ru_utime) + time(usage.ru_stime),
-	))
-}
-
-#[cfg(not(unix))]
-pub fn wait(child: &mut std::process::Child) -> io::Result<(std::process::ExitStatus, Duration)> {
-	Ok((child.wait()?, Duration::ZERO))
+/// Only lookups and restores explain why an action ran. Claims and seeds are independent.
+pub fn lookup_error(error: &Error) {
+	crate::telemetry::error(error);
+	warn(error);
 }
 
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.

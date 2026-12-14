@@ -1,4 +1,7 @@
-//! The shim as Cargo's `RUSTDOC`: serve rustdoc's JSON output from the cache and run anything else as is.
+//! The shim as Cargo's `RUSTDOC`: serve JSON and HTML from the cache and run anything else as is.
+
+mod html;
+pub use html::Html;
 
 use std::{
 	ffi::OsString,
@@ -110,15 +113,15 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
 	}
 }
 
-/// Read the arguments of a run that writes JSON, or say why the run passes through uncached. HTML runs
-/// pass through, since rustdoc merges every crate's search index and trait implementations into shared
-/// files no one crate's result owns.
+/// Plan a Cargo documentation run whose complete outputs the shim can reproduce.
 pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 	let args = rustc::expand(args)?;
 	let mut keyed = Vec::with_capacity(args.len());
 	let mut crate_name = None;
 	let mut out_dir = None;
 	let mut format = None;
+	let mut output_args = None;
+	let mut unstable = false;
 	let mut target = None;
 	let mut sysroot = None;
 	let mut externs = Vec::new();
@@ -134,6 +137,8 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 				"--show-coverage" | "--check" => return Err("writes no documentation".into()),
 				"-" => return Err("reads stdin".into()),
 				"-V" | "-vV" | "--version" | "-h" | "--help" => return Err("not a compile".into()),
+				"--document-private-items" | "-v" | "--verbose" => {}
+				_ if arg.starts_with('-') => unstable = true,
 				_ => {}
 			}
 			keyed.push((Keying::Located, arg));
@@ -145,7 +150,25 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 		};
 		match flag {
 			"--crate-name" => crate_name = Some(value.clone()),
-			"-o" | "--out-dir" | "--output" => out_dir = Some(PathBuf::from(&value)),
+			"-o" | "--out-dir" | "--output" => {
+				if out_dir.is_some() {
+					return Err("multiple outputs".into());
+				}
+				output_args = Some(keyed.len()..keyed.len() + if joined.is_some() { 1 } else { 2 });
+				out_dir = Some(PathBuf::from(&value));
+			}
+			"-r" | "--input-format" if value != "rust" => return Err("documents markdown".into()),
+			"-Z"
+			| "--playground-url"
+			| "-r"
+			| "--input-format"
+			| "--resource-suffix"
+			| "--static-root-path"
+			| "--extern-html-root-url"
+			| "--remap-path-scope"
+			| "--passes"
+			| "--plugins"
+			| "--plugin-path" => unstable = true,
 			"-w" | "--output-format" => format = Some(value.clone()),
 			"--target" => target = Some(value.clone()),
 			"--sysroot" => sysroot = Some(PathBuf::from(&value)),
@@ -159,7 +182,7 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 					crates.push(PathBuf::from(dir));
 				}
 			}
-			"-r" | "--input-format" if value != "rust" => return Err("documents markdown".into()),
+
 			"--emit" => return Err("chooses its outputs".into()),
 			"--merge" | "--parts-out-dir" | "--include-parts-dir" => return Err("merges cross-crate parts".into()),
 			flag if flag.starts_with("--scrape-examples") || flag == "--with-examples" => {
@@ -187,23 +210,37 @@ pub fn plan(args: &[OsString]) -> Result<Unit, String> {
 			None => keyed.extend([(Keying::Located, arg), (Keying::Located, value)]),
 		}
 	}
-	if format.as_deref() != Some("json") {
-		return Err("writes HTML".into());
-	}
+	let stem = crate_name.ok_or("names no crate")?;
+	let out_dir = out_dir.ok_or("names no output directory")?;
+	let tool = match format.as_deref() {
+		Some("json") => Tool::RustdocJson,
+		None if !unstable
+			&& std::env::var_os("RUSTC_BOOTSTRAP").is_none()
+			&& out_dir.file_name().is_some_and(|name| name == "doc")
+			&& stem.chars().all(|c| c.is_alphanumeric() || c == '_')
+			&& !stem.is_empty() =>
+		{
+			keyed.drain(output_args.expect("parsed output"));
+			Tool::RustdocHtml
+		}
+		_ => return Err("custom rustdoc mode".into()),
+	};
 	Ok(Unit {
-		tool: Tool::RustdocJson,
+		tool,
 		args: keyed,
-		out_dir: out_dir.ok_or("names no output directory")?,
-		stem: crate_name.ok_or("names no crate")?,
+		out_dir,
+		stem,
 		target,
 		sysroot,
 		link: None,
+		proc_macro: false,
 		externs,
 		statics: Vec::new(),
 		incremental: None,
 		crates,
-		// The JSON is stored with path tokens instead, so it keeps the paths stock rustdoc writes.
+		// Documentation is stored with path tokens instead, so it keeps the paths stock rustdoc writes.
 		remap_cwd: false,
+		rpath: false,
 	})
 }
 

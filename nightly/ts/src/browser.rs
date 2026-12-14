@@ -5,7 +5,6 @@
 //! checks the package through a root package of its own that does.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::cli::TARGET;
 
@@ -241,7 +240,7 @@ fn tree(manifest: &Path, package: &str, edges: &str, args: &Args) -> Result<Vec<
 /// Whether cargo's config, read as the check reads it, sets the dev profile's `"*"`
 /// override.
 fn config_overrides_all(manifest: &Path, args: &Args) -> Result<bool, String> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+	let output = rust2_driver::cargo::command()
 		.current_dir(manifest.parent().expect("a manifest path has a parent"))
 		.arg("-Zunstable-options")
 		.args(args.configs())
@@ -269,7 +268,7 @@ fn overrides_all(package: &str, from: &str) -> String {
 /// the check's resolution: each package as `<name> v<version>`, then its source in
 /// parentheses unless it is crates.io, plain, so a repeat's `(*)` reads as one.
 fn cargo_tree(manifest: &Path, tree: &[&str], args: &Args) -> Result<String, String> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+	let output = rust2_driver::cargo::command()
 		// Cargo reads its config from where it runs, as the check does.
 		.current_dir(manifest.parent().expect("a manifest path has a parent"))
 		.args(["tree", "--manifest-path"])
@@ -456,6 +455,18 @@ fn absolute(value: &mut toml::Value, dir: &Path) {
 /// renamed into place, as cargo makes one, since a cargo sharing `dir` may be making it at
 /// once: its rename replaces an empty directory, and a tag written into that fails.
 fn target_dir(dir: &Path) -> Result<(), String> {
+	make_target_dir(
+		dir,
+		|path| std::fs::create_dir_all(path),
+		|from, to| std::fs::rename(from, to),
+	)
+}
+
+fn make_target_dir(
+	dir: &Path,
+	create: impl FnOnce(&Path) -> std::io::Result<()>,
+	rename: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), String> {
 	if dir.is_dir() {
 		return Ok(());
 	}
@@ -465,9 +476,9 @@ fn target_dir(dir: &Path) -> Result<(), String> {
 		.expect("a target directory has a name")
 		.to_string_lossy();
 	let temp = parent.join(format!("{name}.rust2-ts-{}", std::process::id()));
-	std::fs::create_dir_all(&temp).map_err(|err| format!("creating {}: {err}", temp.display()))?;
+	create(&temp).map_err(|err| format!("creating {}: {err}", temp.display()))?;
 	write(&temp.join("CACHEDIR.TAG"), CACHEDIR_TAG)?;
-	let renamed = std::fs::rename(&temp, dir);
+	let renamed = rename(&temp, dir);
 	if renamed.is_err() {
 		let _ = std::fs::remove_dir_all(&temp);
 	}
@@ -484,111 +495,4 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	/// Made while a cargo makes it too, by renaming a tagged directory of its own into place,
-	/// the target directory is always made and tagged.
-	#[test]
-	fn makes_the_target_dir_beside_cargo() {
-		let root = std::env::temp_dir().join(format!("rust2-ts-target-dir-{}", std::process::id()));
-		let dir = root.join("build");
-		for round in 0..2_000 {
-			let _ = std::fs::remove_dir_all(&root);
-			std::fs::create_dir_all(&root).unwrap();
-			let barrier = std::sync::Barrier::new(2);
-			std::thread::scope(|s| {
-				s.spawn(|| {
-					barrier.wait();
-					// What cargo-util's `create_dir_all_excluded_from_backups_atomic` does.
-					let temp = root.join(format!("build.cargo{round}"));
-					std::fs::create_dir(&temp).unwrap();
-					std::fs::write(temp.join("CACHEDIR.TAG"), CACHEDIR_TAG).unwrap();
-					if std::fs::rename(&temp, &dir).is_err() {
-						assert!(dir.is_dir());
-						std::fs::remove_dir_all(&temp).unwrap();
-					}
-				});
-				barrier.wait();
-				// Each round starts a little later against cargo's rename.
-				for _ in 0..(round % 64) * 50 {
-					std::hint::spin_loop();
-				}
-				assert_eq!(target_dir(&dir), Ok(()), "round {round}");
-			});
-			assert!(dir.join("CACHEDIR.TAG").is_file(), "round {round} left it untagged");
-		}
-		std::fs::remove_dir_all(&root).unwrap();
-	}
-
-	#[test]
-	fn takes_the_features_apart() {
-		for spelling in [
-			&["--features", "a,dep/b"][..],
-			&["--features=a dep/b"],
-			&["-F", "a", "-F", "dep/b"],
-			&["-Fa,dep/b"],
-			&["-F=a", "--features", "dep/b"],
-		] {
-			let cargo: Vec<String> = spelling.iter().map(|s| s.to_string()).collect();
-			let args = Args::parse(&cargo).unwrap();
-			assert_eq!(
-				(args.features, args.rest),
-				(vec!["a".into(), "dep/b".into()], vec![]),
-				"{spelling:?}"
-			);
-		}
-		let cargo = ["--no-default-features", "--locked", "--config", "a=1", "--quiet"];
-		let args = Args::parse(&cargo.map(String::from)).unwrap();
-		assert!(args.no_default);
-		assert_eq!(args.rest, ["--locked", "--config", "a=1", "--quiet"]);
-		assert_eq!(
-			args.resolution(),
-			["--locked", "--config", "a=1", "--no-default-features"]
-		);
-		for trailing in ["--features", "-F"] {
-			assert!(Args::parse(&[trailing.to_string()]).is_err(), "{trailing}");
-		}
-	}
-
-	#[test]
-	fn keeps_the_overrides_cargo_applies() {
-		let package = |name: &str| Package {
-			name: name.into(),
-			version: "1.0.0".into(),
-			source: Source::Registry,
-		};
-		let built = [package("named"), package("versioned")];
-		let dev: toml::Table = toml::from_str(
-			r#"
-			debug = 1
-			[package.named]
-			opt-level = 3
-			[package.unbuilt]
-			opt-level = 3
-			[package."versioned@1"]
-			opt-level = 2
-			[package."versioned@2"]
-			opt-level = 2
-			[package."https://example.com/index#other@1.0.0"]
-			opt-level = 2
-			"#,
-		)
-		.unwrap();
-		let expected: toml::Table = toml::from_str(
-			r#"
-			debug = 1
-			[package.named]
-			opt-level = 3
-			[package."versioned@1"]
-			opt-level = 2
-			[package."https://example.com/index#other@1.0.0"]
-			opt-level = 2
-			"#,
-		)
-		.unwrap();
-		assert_eq!(dev_profile(dev, "pkg", &built), Ok(expected));
-		let star: toml::Table = toml::from_str("[package.\"*\"]\ndebug-assertions = false").unwrap();
-		assert!(dev_profile(star, "pkg", &built).is_err());
-	}
-}
+mod test;

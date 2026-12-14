@@ -66,6 +66,8 @@ impl Fixture {
 				.arg("--max-bytes")
 				.arg(budget.to_string())
 				.stdout(Stdio::piped())
+				// Its log lines would otherwise land inside libtest's `test <name> ... ok` lines.
+				.stderr(Stdio::null())
 				.spawn()
 				.unwrap(),
 		};
@@ -121,6 +123,7 @@ fn artifact(name: &str, mode: Mode, data: Vec<u8>) -> Output {
 
 fn action(key: Digest, outputs: Vec<Output>) -> Submission {
 	Submission {
+		local_only: false,
 		key,
 		observation: None,
 		cpu_time: Duration::from_millis(13),
@@ -262,13 +265,19 @@ async fn explicit_gc_reclaims_inline_index_space() {
 		let inline = artifact("stdout", Mode::WRITABLE, vec![index; 48 * 1024]);
 		client.commit(action(hash([index]), vec![inline])).await.unwrap();
 	}
-	let index = fixture.directory().join("index.sqlite");
-	let before = fs::metadata(&index).unwrap().len();
+	// The log holds whatever a checkpoint has yet to copy into the database.
+	let index = || {
+		["index.sqlite", "index.sqlite-wal"]
+			.map(|name| fs::metadata(fixture.directory().join(name)).map_or(0, |metadata| metadata.len()))
+			.iter()
+			.sum::<u64>()
+	};
+	let before = index();
 	assert!(before > 1024 * 1024);
 	let gc = client.gc(Some(0)).await.unwrap();
 	assert_eq!(gc.actions_removed, 129);
 	assert_eq!(gc.bytes_remaining, 0);
-	assert!(fs::metadata(index).unwrap().len() < before / 2);
+	assert!(index() < before / 2);
 }
 
 #[tokio::test]
@@ -726,6 +735,41 @@ async fn a_blob_with_any_other_mode_is_damaged() {
 }
 
 #[tokio::test]
+async fn restart_checks_same_size_damage_before_read_or_dedup() {
+	for dedup in [false, true] {
+		let fixture = Fixture::new();
+		let daemon = fixture.start(CACHE_BYTES);
+		let client = fixture.client();
+		let (damaged, shared) = commit_sharing_actions(&client).await;
+		drop(daemon);
+		let blob = cas_path(&fixture.directory(), damaged);
+		let sealed = fs::metadata(&blob).unwrap().permissions();
+		damage(&blob);
+		fs::write(&blob, vec![0; INLINE]).unwrap();
+		fs::set_permissions(&blob, sealed).unwrap();
+
+		let _daemon = fixture.start(CACHE_BYTES);
+		assert_eq!(client.stats().await.unwrap().actions, 3);
+		if dedup {
+			let outputs = vec![artifact("duplicate", Mode::READ_ONLY, vec![1; INLINE])];
+			client.commit(action(hash("d"), outputs)).await.unwrap();
+			assert_eq!(fs::read(&blob).unwrap(), vec![1; INLINE]);
+			assert!(client.lookup(hash("d")).await.unwrap().is_some());
+			assert!(client.lookup(hash("a")).await.unwrap().is_none());
+			assert!(client.lookup(hash("b")).await.unwrap().is_none());
+			assert!(client.lookup(hash("c")).await.unwrap().is_some());
+			assert_eq!(client.stats().await.unwrap().damaged_blobs, 1);
+		} else {
+			let mut hit = client.lookup(hash("a")).await.unwrap().unwrap();
+			let result = hit.read(0, |_| Ok(())).await;
+			assert!(matches!(result, Err(Error::Corrupt(_))), "{result:?}");
+			drop(hit);
+			assert_only_c_remains(&fixture, &client, shared).await;
+		}
+	}
+}
+
+#[tokio::test]
 async fn restart_reports_damaged_blobs_instead_of_refusing_to_boot() {
 	let fixture = Fixture::new();
 	let daemon = fixture.start(CACHE_BYTES);
@@ -815,4 +859,24 @@ async fn restores_apply_the_producers_mode_without_sharing_an_owned_inode() {
 		assert_ne!(restored.ino(), fs::metadata(blob).unwrap().ino());
 	}
 	hit.finish(true).await.unwrap();
+}
+
+#[tokio::test]
+async fn counters_reset_when_the_same_store_reopens() {
+	let fixture = Fixture::new();
+	let daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	assert!(client.lookup(hash("cold")).await.unwrap().is_none());
+	let sample = client.counters().await.unwrap();
+	assert_eq!(sample.local_misses, 1);
+	let output = fixture.command().arg("counters").output().unwrap();
+	assert!(output.status.success());
+	let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+	assert_eq!(json, serde_json::to_value(&sample).unwrap());
+	assert!(json.get("actions").is_none());
+	drop(daemon);
+	let _daemon = fixture.start(CACHE_BYTES);
+	let next = client.counters().await.unwrap();
+	assert_ne!(next.reset_id, sample.reset_id);
+	assert_eq!(next.local_misses, 0);
 }

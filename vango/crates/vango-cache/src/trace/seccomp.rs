@@ -8,11 +8,14 @@ use std::{
 	fs, io,
 	mem::MaybeUninit,
 	os::{
-		fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd},
-		unix::{ffi::OsStringExt, process::CommandExt},
+		fd::{AsRawFd, OwnedFd, RawFd},
+		unix::{
+			ffi::{OsStrExt, OsStringExt},
+			process::CommandExt,
+		},
 	},
 	path::{Component, Path, PathBuf},
-	process::{Child, Command},
+	process::Command,
 	thread,
 };
 
@@ -21,12 +24,18 @@ use rustix::{
 	net::{AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SocketFlags, SocketType},
 };
 
-use super::{Reads, absent};
+use super::{Mutation, Observed, Reads, absent, missing_entry, plain_entry};
+use crate::{Child, Mounts};
+
+mod reaper;
 
 #[cfg(target_arch = "x86_64")]
 const ARCH: u32 = 0xc000_003e;
 #[cfg(target_arch = "aarch64")]
 const ARCH: u32 = 0xc000_00b7;
+
+/// `SECCOMP_USER_NOTIF_FD_SYNC_WAKE_UP`, which the `libc` crate lacks.
+const SYNC_WAKE_UP: libc::c_ulong = 1;
 
 /// x32 syscalls share x86_64's audit arch, marked by this bit in the number.
 #[cfg(target_arch = "x86_64")]
@@ -74,6 +83,10 @@ enum Effect {
 	Open(Arg, Flags),
 	/// Reads the path or its metadata, or runs it.
 	Read(Arg),
+	ReadLink(Arg),
+	Unlink(Arg),
+	/// Observes the link itself, unconditionally or with AT_SYMLINK_NOFOLLOW.
+	LinkInfo(Arg, Option<usize>),
 	/// Lists the directory open on the descriptor in this argument.
 	List(usize),
 	/// Creates, removes, or truncates the path.
@@ -99,16 +112,16 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_stat, Effect::Read(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_lstat, Effect::Read(cwd(0))),
-	(libc::SYS_newfstatat, Effect::Read(at(0, 1))),
-	(libc::SYS_statx, Effect::Read(at(0, 1))),
+	(libc::SYS_lstat, Effect::LinkInfo(cwd(0), None)),
+	(libc::SYS_newfstatat, Effect::LinkInfo(at(0, 1), Some(3))),
+	(libc::SYS_statx, Effect::LinkInfo(at(0, 1), Some(2))),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_access, Effect::Read(cwd(0))),
 	(libc::SYS_faccessat, Effect::Read(at(0, 1))),
 	(libc::SYS_faccessat2, Effect::Read(at(0, 1))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_readlink, Effect::Read(cwd(0))),
-	(libc::SYS_readlinkat, Effect::Read(at(0, 1))),
+	(libc::SYS_readlink, Effect::ReadLink(cwd(0))),
+	(libc::SYS_readlinkat, Effect::ReadLink(at(0, 1))),
 	(libc::SYS_execve, Effect::Read(cwd(0))),
 	(libc::SYS_execveat, Effect::Read(at(0, 1))),
 	#[cfg(target_arch = "x86_64")]
@@ -120,8 +133,8 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_rmdir, Effect::Write(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
-	(libc::SYS_unlink, Effect::Write(cwd(0))),
-	(libc::SYS_unlinkat, Effect::Write(at(0, 1))),
+	(libc::SYS_unlink, Effect::Unlink(cwd(0))),
+	(libc::SYS_unlinkat, Effect::Unlink(at(0, 1))),
 	(libc::SYS_truncate, Effect::Write(cwd(0))),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_rename, Effect::Rename(cwd(0), cwd(1))),
@@ -175,7 +188,7 @@ impl Trace {
 		if pid < 0 {
 			return Err(io::Error::last_os_error());
 		}
-		let supervisor = thread::spawn(move || supervise(parent));
+		let supervisor = thread::spawn(move || supervise(parent, None));
 		let mut status = 0;
 		loop {
 			// SAFETY: `pid` is this process's own unreaped child, and `status` is a valid out pointer.
@@ -193,64 +206,67 @@ impl Trace {
 		if !(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0) {
 			return Err(io::Error::other("a child could not install a seccomp listener"));
 		}
-		if !reads.read.contains(Path::new("/")) {
+		if !reads.read.contains_key(Path::new("/")) {
 			return Err(io::Error::other("the supervisor did not see a traced syscall"));
 		}
 		Ok(())
 	}
 
-	/// Start `command` with it and every process it starts traced. This process becomes a child subreaper,
-	/// so a descendant the child orphans reparents here and stays one whose memory the supervisor may
-	/// read under Yama's `ptrace_scope=1`, rather than reparenting to init.
-	pub fn spawn(mut command: Command) -> io::Result<(Child, Self)> {
-		// SAFETY: `PR_SET_CHILD_SUBREAPER` takes plain integer arguments.
-		if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
-			return Err(io::Error::last_os_error());
-		}
+	/// Trace a command and its descendants. A private subreaper keeps orphans below the supervisor
+	/// so it may still read their memory under Yama's `ptrace_scope=1`.
+	pub fn spawn(command: Command) -> io::Result<(Child, Self)> {
+		Self::spawn_in(command, None)
+	}
+
+	pub(crate) fn spawn_in(mut command: Command, mounts: Option<Mounts>) -> io::Result<(Child, Self)> {
 		let filter = filter();
 		let (parent, child) = pair()?;
 		let child_fd = child.as_raw_fd();
-		// The supervisor must already be answering when the child's `execve` stops, since `spawn` returns
-		// only once that `execve` has succeeded.
-		let supervisor = thread::spawn(move || supervise(parent));
-		// SAFETY: the hook makes only raw syscalls on the filter and descriptor, both allocated before the
-		// fork and alive in the child's copy of this address space.
+		let (reader, writer) = std::os::unix::net::UnixStream::pair()?;
+		// The supervisor must answer execve before spawn can return the reaper. Give it ownership
+		// afterwards so even a dropped trace leaves no zombie.
+		let (send, receive) = std::sync::mpsc::channel::<std::process::Child>();
+		let supervisor = thread::spawn(move || {
+			let reads = supervise(parent, mounts);
+			if let Ok(mut reaper) = receive.recv() {
+				let status = reaper.wait()?;
+				if !status.success() {
+					return Err(io::Error::other(format!("trace reaper failed: {status}")));
+				}
+			}
+			reads
+		});
+		// SAFETY: both hooks use only raw syscalls and preallocated storage. Only the command
+		// returns to std's exec path, preserving its error reporting and pipe setup.
 		unsafe {
-			command.pre_exec(move || install(&filter, child_fd));
+			command.pre_exec(move || {
+				reaper::start(&writer)?;
+				install(&filter, child_fd)
+			});
 		}
 		let spawned = command.spawn();
-		// The child holds its own copy, so the supervisor sees end of file if the child never sends one.
 		drop(child);
 		match spawned {
-			Ok(process) => Ok((process, Self { supervisor })),
+			Ok(mut reaper) => {
+				let child = Child::traced(&mut reaper, reader);
+				if let Err(mut error) = send.send(reaper) {
+					drop(child);
+					error.0.wait()?;
+					return Err(io::Error::other("the trace supervisor panicked"));
+				}
+				Ok((child, Self { supervisor }))
+			}
 			Err(error) => {
-				// The supervisor returns once the child's end closes, unless the filter was installed, when
-				// it returns once the child is reaped.
+				drop(send);
 				let _ = supervisor.join();
 				Err(error)
 			}
 		}
 	}
 
-	/// Wait until no traced process remains, which is after the child exits when it left descendants
-	/// running, and return what the tree touched. A tree that reached files without a path syscall the
-	/// filter stops fails. Call it once every other child of this process has been waited for: it reaps
-	/// whatever children remain, which are the tree's orphans, since the kernel releases a process's
-	/// filter only once it is reaped.
+	/// Wait for this tree's reaper and return what the tree touched. A tree that reached files
+	/// without a path syscall the filter stops fails.
 	pub fn finish(self) -> io::Result<Reads> {
-		loop {
-			let mut status = 0;
-			// SAFETY: `status` is a valid out pointer, and every child left is an orphan of the tree.
-			if unsafe { libc::waitpid(-1, &mut status, 0) } > 0 {
-				continue;
-			}
-			let error = io::Error::last_os_error();
-			match error.raw_os_error() {
-				Some(libc::ECHILD) => break,
-				Some(libc::EINTR) => continue,
-				_ => return Err(error),
-			}
-		}
 		self.supervisor
 			.join()
 			.map_err(|_| io::Error::other("the trace supervisor panicked"))?
@@ -357,9 +373,16 @@ fn install(filter: &[libc::sock_filter], socket: RawFd) -> io::Result<()> {
 }
 
 /// Receive the listener, then answer every stopped syscall until no process holding the filter remains.
-fn supervise(socket: OwnedFd) -> io::Result<Reads> {
+fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 	let listener = receive(&socket)?;
 	drop(socket);
+	// Since Linux 6.6, a stopped process and this thread hand the CPU straight to each other rather than
+	// each waiting to be scheduled, which cut a traced syscall's added cost by about 40%. Earlier kernels
+	// refuse the flag and answer the same notifications, only slower.
+	// SAFETY: `SET_FLAGS` takes the flags by value.
+	unsafe {
+		libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SET_FLAGS, SYNC_WAKE_UP);
+	}
 	let mut reads = Reads::default();
 	let mut untraceable = None;
 	loop {
@@ -391,9 +414,14 @@ fn supervise(socket: OwnedFd) -> io::Result<Reads> {
 			}
 			// SAFETY: `RECV` succeeded, so it initialized the notification.
 			let notification = unsafe { notification.assume_init() };
-			if let Err(reason) = record(listener.as_fd(), &notification, &mut reads) {
-				untraceable.get_or_insert(reason);
-			}
+			let found: Vec<_> = record(&notification, mounts.as_ref())
+				.unwrap_or_else(|reason| {
+					untraceable.get_or_insert(reason);
+					Vec::new()
+				})
+				.into_iter()
+				.filter_map(|(slot, path)| slot.observe(&path, &reads).map(|change| (change, path)))
+				.collect();
 			let response = libc::seccomp_notif_resp {
 				id: notification.id,
 				val: 0,
@@ -401,7 +429,37 @@ fn supervise(socket: OwnedFd) -> io::Result<Reads> {
 				flags: libc::SECCOMP_USER_NOTIF_FLAG_CONTINUE as u32,
 			};
 			// SAFETY: `SEND` reads a `seccomp_notif_resp`.
-			if unsafe { libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SEND, &response) } != 0 {
+			if unsafe { libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SEND, &response) } == 0 {
+				// `SEND` succeeds only while the process is still stopped in this syscall, so what `record`
+				// read was this process's, not one that reused its id.
+				for (change, path) in found {
+					if matches!(change, Change::Probe(_)) {
+						reads.probes.insert(path.clone());
+					}
+					match change {
+						Change::Read(observed) | Change::Probe(observed) => {
+							reads
+								.read
+								.entry(path)
+								.and_modify(|prior| {
+									if *prior != observed {
+										*prior = Observed::Unsupported;
+									}
+								})
+								.or_insert(observed);
+						}
+						Change::Listed => {
+							reads.listed.insert(path);
+						}
+						Change::Created => {
+							reads.created.insert(path);
+						}
+						Change::Write(mutation) => {
+							reads.written.insert(path, mutation);
+						}
+					}
+				}
+			} else {
 				let error = io::Error::last_os_error();
 				// A stopped process that died meanwhile needs no answer. Any other failure would leave it
 				// stopped for good, so closing the listener fails its syscall instead.
@@ -444,8 +502,8 @@ fn receive(socket: &OwnedFd) -> io::Result<OwnedFd> {
 	Err(io::Error::other("the child sent no seccomp listener"))
 }
 
-/// Add one stopped syscall's paths to the reads, or say why the trace cannot be whole.
-fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut Reads) -> Result<(), String> {
+/// One stopped syscall's paths, or why the trace cannot be whole.
+fn record(notification: &libc::seccomp_notif, mounts: Option<&Mounts>) -> Result<Vec<(Slot, PathBuf)>, String> {
 	let data = &notification.data;
 	if data.arch != ARCH {
 		return Err(format!(
@@ -461,7 +519,11 @@ fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut 
 		return Err(format!("a traced process made an x32 syscall ({:#x})", data.nr));
 	};
 	let pid = notification.pid as libc::pid_t;
-	let named = |arg: Arg| resolve(pid, &data.args, arg);
+	let host = |path| match mounts {
+		Some(mounts) => mounts.host(path),
+		None => path,
+	};
+	let named = |arg: Arg| resolve(pid, &data.args, arg).map(|path| path.map(host));
 	let mut found: Vec<(Slot, PathBuf)> = Vec::new();
 	match effect {
 		Effect::Untraceable(what) => return Err(format!("a traced process used {what}")),
@@ -471,7 +533,9 @@ fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut 
 				Flags::How(index) => match read_u64(pid, data.args[index]) {
 					Ok(flags) => flags,
 					// As for a path: a bad pointer fails the syscall itself, and a dead process opens nothing.
-					Err(error) if matches!(error.raw_os_error(), Some(libc::EFAULT | libc::ESRCH)) => return Ok(()),
+					Err(error) if matches!(error.raw_os_error(), Some(libc::EFAULT | libc::ESRCH)) => {
+						return Ok(Vec::new());
+					}
 					Err(error) => return Err(format!("reading a traced process's memory: {error}")),
 				},
 			} as libc::c_int;
@@ -482,10 +546,24 @@ fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut 
 				let reads = flags & libc::O_ACCMODE != libc::O_WRONLY
 					&& flags & libc::O_TRUNC == 0
 					&& (flags & (libc::O_ACCMODE | libc::O_CREAT) == libc::O_RDONLY || fs::metadata(&path).is_ok());
-				found.push((if reads { Slot::Read } else { Slot::Written }, path));
+				let exclusive = libc::O_CREAT | libc::O_EXCL;
+				let slot = if flags & exclusive == exclusive && missing_entry(&path) {
+					Slot::Exclusive
+				} else if reads {
+					Slot::Read
+				} else {
+					Slot::OpenWrite
+				};
+				found.push((slot, path));
 			}
 		}
+		Effect::ReadLink(arg) => found.extend(named(arg)?.map(|path| (Slot::ReadLink, path))),
+		Effect::Unlink(arg) => found.extend(named(arg)?.map(|path| (Slot::Unlink, path))),
 		Effect::Read(arg) => found.extend(named(arg)?.map(|path| (Slot::Read, path))),
+		Effect::LinkInfo(arg, flags) => {
+			let link = flags.is_none_or(|index| data.args[index] as i32 & libc::AT_SYMLINK_NOFOLLOW != 0);
+			found.extend(named(arg)?.map(|path| (if link { Slot::LinkInfo } else { Slot::Read }, path)));
+		}
 		Effect::Write(arg) => found.extend(named(arg)?.map(|path| (Slot::Written, path))),
 		Effect::MakeDir(arg) => {
 			if let Some(path) = named(arg)? {
@@ -509,36 +587,60 @@ fn record(listener: BorrowedFd, notification: &libc::seccomp_notif, reads: &mut 
 		}
 		Effect::List(fd) => {
 			if let Some(path) = descriptor(pid, data.args[fd] as libc::c_int)? {
-				found.push((Slot::Listed, path));
+				found.push((Slot::Listed, host(path)));
 			}
 		}
 	}
-	// What was read is only the stopped process's if it is still stopped, rather than a process that
-	// reused its id.
-	// SAFETY: `ID_VALID` reads a `u64` id.
-	if unsafe {
-		libc::ioctl(
-			listener.as_raw_fd(),
-			libc::SECCOMP_IOCTL_NOTIF_ID_VALID,
-			&notification.id,
-		)
-	} != 0
-	{
-		return Ok(());
+	Ok(found)
+}
+
+// Sample while the syscall is still stopped. Only commit observations once SEND validates its id.
+enum Change {
+	Read(Observed),
+	Probe(Observed),
+	Write(Mutation),
+	Listed,
+	Created,
+}
+
+impl Slot {
+	fn observe(self, path: &Path, reads: &Reads) -> Option<Change> {
+		if reads.written.get(path) == Some(&Mutation::Temporary)
+			&& fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+		{
+			match self {
+				Self::Read | Self::ReadLink | Self::LinkInfo | Self::OpenWrite => return None,
+				Self::Unlink => return Some(Change::Write(Mutation::Removed)),
+				_ => {}
+			}
+		}
+		Some(match self {
+			Self::Read => Change::Read(Observed::at(path)),
+			Self::ReadLink if plain_entry(path) => Change::Probe(Observed::at(path)),
+			Self::LinkInfo if missing_entry(path) => Change::Probe(Observed::Absent),
+			Self::ReadLink | Self::LinkInfo => Change::Read(Observed::Unsupported),
+			Self::Listed => Change::Listed,
+			Self::Created => Change::Created,
+			// Only an exclusive create on a missing entry establishes ownership.
+			Self::Exclusive
+				if !reads.written.contains_key(path)
+					&& Observed::at(path) == Observed::Absent
+					&& missing_entry(path) =>
+			{
+				Change::Write(Mutation::Temporary)
+			}
+			Self::Exclusive | Self::OpenWrite | Self::Written | Self::Unlink => Change::Write(Mutation::External),
+		})
 	}
-	for (slot, path) in found {
-		match slot {
-			Slot::Read => reads.read.insert(path),
-			Slot::Listed => reads.listed.insert(path),
-			Slot::Written => reads.written.insert(path),
-			Slot::Created => reads.created.insert(path),
-		};
-	}
-	Ok(())
 }
 
 enum Slot {
+	ReadLink,
+	Exclusive,
+	OpenWrite,
+	Unlink,
 	Read,
+	LinkInfo,
 	Listed,
 	Written,
 	Created,
@@ -558,7 +660,7 @@ fn resolve(pid: libc::pid_t, args: &[u64; 6], arg: Arg) -> Result<Option<PathBuf
 	}
 	let path = PathBuf::from(path);
 	if path.is_absolute() {
-		return Ok(Some(normal(&path)));
+		return Ok(Some(normal(path)));
 	}
 	let base = match arg.base {
 		Base::Dir(index) if args[index] as libc::c_int != libc::AT_FDCWD => {
@@ -566,7 +668,7 @@ fn resolve(pid: libc::pid_t, args: &[u64; 6], arg: Arg) -> Result<Option<PathBuf
 		}
 		_ => link(&format!("/proc/{pid}/cwd"))?,
 	};
-	Ok(base.map(|base| normal(&base.join(path))))
+	Ok(base.map(|base| normal(base.join(path))))
 }
 
 /// The path open on a process's descriptor, or `None` when it is gone or is not a path, such as a pipe.
@@ -583,9 +685,18 @@ fn link(proc: &str) -> Result<Option<PathBuf>, String> {
 	}
 }
 
-/// A path with `.` components and repeated separators dropped. `..` stays, since a symlink before it
-/// decides where it leads.
-fn normal(path: &Path) -> PathBuf {
+/// An absolute path with `.` components and repeated or trailing separators dropped. `..` stays, since a
+/// symlink before it decides where it leads. Most paths are already so, and are kept without rebuilding
+/// them.
+pub(super) fn normal(path: PathBuf) -> PathBuf {
+	let bytes = path.as_os_str().as_bytes();
+	let messy = bytes.len() > 1 && bytes.ends_with(b"/")
+		|| bytes.ends_with(b"/.")
+		|| bytes.windows(2).any(|pair| pair == b"//")
+		|| bytes.windows(3).any(|triple| triple == b"/./");
+	if !messy {
+		return path;
+	}
 	path.components().filter(|part| *part != Component::CurDir).collect()
 }
 
@@ -594,9 +705,12 @@ fn normal(path: &Path) -> PathBuf {
 fn read_path(pid: libc::pid_t, mut address: u64) -> io::Result<OsString> {
 	const PAGE: u64 = 4096;
 	let mut path = Vec::new();
+	let mut buffer = [0u8; PAGE as usize];
+	// Most paths are short, so the first read copies only a little of the page.
+	let mut chunk = 256;
 	while path.len() <= libc::PATH_MAX as usize {
-		let mut buffer = [0u8; PAGE as usize];
-		let len = (PAGE - address % PAGE) as usize;
+		let len = (PAGE - address % PAGE).min(chunk) as usize;
+		chunk = PAGE;
 		let read = read_memory(pid, address, &mut buffer[..len])?;
 		if let Some(end) = buffer[..read].iter().position(|&byte| byte == 0) {
 			path.extend_from_slice(&buffer[..end]);

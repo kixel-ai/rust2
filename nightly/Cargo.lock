@@ -1032,6 +1032,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-cpp"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-driver"
 version = "0.0.0"
 dependencies = [
@@ -1064,9 +1072,14 @@ dependencies = [
  "oxc",
  "proc-macro2",
  "rust2-c",
+ "rust2-cpp",
  "rust2-driver",
  "rust2-extract",
+ "rust2-go",
  "rust2-ir",
+ "rust2-kt",
+ "rust2-py",
+ "rust2-swift",
  "serde",
  "serde_json",
  "toml",
@@ -1089,6 +1102,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-go"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-ir"
 version = "0.0.0"
 dependencies = [
@@ -1097,6 +1118,14 @@ dependencies = [
  "serde",
  "serde_json",
  "unicase",
+]
+
+[[package]]
+name = "rust2-kt"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]
@@ -1109,11 +1138,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-py"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-step"
 version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "rust2-swift"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]
@@ -1132,6 +1178,7 @@ name = "rust2-ts-tests"
 version = "0.0.0"
 dependencies = [
  "oxc_sourcemap 9.0.0",
+ "rust2-driver-launch",
  "rust2-step",
 ]
 
@@ -1501,6 +1548,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 name = "vango-driver"
 version = "0.0.0"
 dependencies = [
+ "rust2-driver",
  "serde",
  "serde_json",
 ]

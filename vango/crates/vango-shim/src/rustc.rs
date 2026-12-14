@@ -92,6 +92,8 @@ pub enum Tool {
 	/// Rustdoc writing `<stem>.json`, which names extern crates by absolute path, so it is stored with path
 	/// tokens. Rustdoc writes no dep-info alongside JSON, so a second run with `--emit=dep-info` reports it.
 	RustdocJson,
+	/// Rustdoc writing one crate into a private directory before merging its parts.
+	RustdocHtml,
 }
 
 /// A compile the cache can serve.
@@ -101,12 +103,14 @@ pub struct Unit {
 	/// Rustc's arguments with argfiles read, which the key hashes.
 	pub args: Vec<(Keying, String)>,
 	pub out_dir: PathBuf,
-	/// Every output file's name starts with this, after an optional `lib`.
+	/// Rustc output prefix (after an optional `lib`), or the documented crate name.
 	pub stem: String,
 	pub target: Option<String>,
 	pub sysroot: Option<PathBuf>,
 	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
 	pub link: Option<Option<String>>,
+	/// Whether rustc links a proc macro dylib (a test harness is an executable).
+	pub proc_macro: bool,
 	/// `-C incremental`'s directory, whose session files change no output.
 	pub incremental: Option<PathBuf>,
 	/// `-L dependency=` and `-L crate=` directories, where rustc finds crates `--extern` does not name.
@@ -120,6 +124,8 @@ pub struct Unit {
 	/// Whether the shim may remap the working directory to `.`: Cargo passes a relative source only when it
 	/// runs rustc from the workspace root, and the arguments set no remapping of their own.
 	pub remap_cwd: bool,
+	/// Rustc computes rpaths from the original output and dependency locations.
+	pub rpath: bool,
 }
 
 impl Unit {
@@ -143,6 +149,7 @@ impl Unit {
 		let mut crates = Vec::new();
 		let mut statics = Vec::new();
 		let mut remaps = false;
+		let mut rpath = false;
 		let mut relative_source = false;
 		let mut args = args.into_iter();
 		while let Some(arg) = args.next() {
@@ -173,6 +180,7 @@ impl Unit {
 			let embedded = option.as_ref().is_some_and(|(option, _)| option.contains("link_arg"));
 			remaps |= flag.starts_with("--remap-path-")
 				|| option.as_ref().is_some_and(|(option, _)| option.starts_with("remap_"));
+			rpath |= matches!(flag, "-C" | "--codegen") && value.split('=').next() == Some("rpath");
 			match flag {
 				"--crate-name" => crate_name = Some(value.clone()),
 				"--out-dir" => out_dir = Some(PathBuf::from(&value)),
@@ -251,16 +259,21 @@ impl Unit {
 			target,
 			sysroot,
 			link: links.then_some(linker),
+			proc_macro: links && !test && crate_types.iter().any(|kind| kind == "proc-macro"),
 			incremental,
 			crates,
 			externs,
 			statics,
 			remap_cwd: relative_source && !remaps,
+			rpath,
 		})
 	}
 
 	/// Whether rustc could have written this file in the output directory for this crate.
 	pub fn owns(&self, name: &str) -> bool {
+		if self.tool == Tool::RustdocHtml {
+			return name == self.stem || matches!(name, "src" | "help.html" | "settings.html" | ".parts");
+		}
 		if self.tool == Tool::RustdocJson {
 			return name.strip_suffix(".json") == Some(&self.stem);
 		}
@@ -341,17 +354,56 @@ fn archives(search: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 	Ok(found)
 }
 
-/// The linker rustc runs for a target when no `-C linker` names one, for the targets whose default the
-/// shim knows. Rustc's per-target defaults elsewhere, such as `x86_64-w64-mingw32-gcc` for windows-gnu
-/// or `rust-lld` for bare-metal targets, are not visible to a wrapper.
-pub fn default_linker(target: &str) -> Option<&'static str> {
-	match target {
-		"wasm32-wasip2" => Some("wasm-component-ld"),
-		"wasm32-unknown-unknown" | "wasm32-wasip1" | "wasm32-wasip1-threads" => Some("rust-lld"),
-		_ if target.contains("-apple-") || target.contains("-linux-gnu") || target.contains("-linux-musl") => {
-			Some("cc")
+impl Unit {
+	/// Rewrite only compiler locations, leaving linker arguments and embedded paths on the host.
+	pub fn mounted_args(&self, cwd: &Path, target: Option<&Path>) -> Vec<String> {
+		let mut args: Vec<_> = self.args.iter().map(|(_, arg)| arg.clone()).collect();
+		let mut iter = args.iter_mut();
+		while let Some(arg) = iter.next() {
+			let Some((flag, joined)) = VALUED
+				.iter()
+				.find_map(|flag| split(arg, flag).map(|value| (*flag, value.map(str::len))))
+			else {
+				continue;
+			};
+			let (arg, offset) = match joined {
+				Some(len) => {
+					let offset = arg.len() - len;
+					(arg, offset)
+				}
+				None => (iter.next().expect("planned argument"), 0),
+			};
+			let value = &arg[offset..];
+			let (path, guest) = match flag {
+				"--out-dir" => (value, "/vango/out".to_owned()),
+				"-C" | "--codegen" if value.starts_with("incremental=") => {
+					(&value["incremental=".len()..], "/vango/inc".to_owned())
+				}
+				"--extern" | "-L" => {
+					let path = match value.split_once('=') {
+						Some((_, path)) => path,
+						None if flag == "-L" => value,
+						None => continue,
+					};
+					let Some(target) = target else { continue };
+					let absolute = cwd.join(path);
+					let Ok(relative) = absolute.strip_prefix(target) else {
+						continue;
+					};
+					// Mounts use Linux paths even when the planner runs on Windows.
+					let mut guest = String::from("/vango/target");
+					for part in relative {
+						guest.push('/');
+						guest.push_str(&part.to_string_lossy());
+					}
+					(path, guest)
+				}
+				_ => continue,
+			};
+			arg.truncate(arg.len() - path.len());
+			arg.push_str(&guest);
 		}
-		_ => None,
+		args
 	}
 }
 

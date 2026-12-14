@@ -4,7 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::unit::{CompileKind, Unit};
+use crate::{
+	package::CrateType,
+	unit::{CompileKind, Mode, Unit},
+};
 
 /// The host's layout and, with `--target`, the target's.
 pub struct Layouts {
@@ -38,8 +41,10 @@ pub struct Layout {
 	pub root: PathBuf,
 	/// `<target-dir>/vango/[<triple>/]<profile>`, where final binaries are copied.
 	pub dest: PathBuf,
-	/// Every crate's compiler outputs.
+	/// Every crate's compiler outputs, but for those in [`Layout::dylib`].
 	pub deps: PathBuf,
+	/// A directory per unit that writes unhashed names, as [`OutDir::Unhashed`].
+	pub dylib: PathBuf,
 	pub build: PathBuf,
 	pub incremental: PathBuf,
 	/// `CARGO_TARGET_TMPDIR` for integration tests.
@@ -57,6 +62,7 @@ impl Layout {
 		};
 		Self {
 			deps: dest.join("deps"),
+			dylib: dest.join("dylib"),
 			build: dest.join("build"),
 			incremental: dest.join("incremental"),
 			stamps: dest.join(".fingerprint"),
@@ -75,12 +81,52 @@ impl Layout {
 		self.build.join(format!("{package}-{meta}"))
 	}
 
-	/// Where a compile unit writes.
-	pub fn out_dir(&self, unit: &Unit, package: &str, meta: &str) -> PathBuf {
+	/// Where a compile unit writes and how it names its files. `local` is whether its package is a path
+	/// package.
+	pub fn out_dir(&self, unit: &Unit, package: &str, meta: &str, local: bool) -> OutDir {
+		let suffix = format!("-{meta}");
 		if unit.is_custom_build() {
-			self.script_dir(package, meta)
+			OutDir::Hashed {
+				dir: self.script_dir(package, meta),
+				suffix,
+			}
+		} else if local
+			&& unit.mode == Mode::Build
+			&& (unit.target.crate_types.iter()).any(|t| matches!(t, CrateType::DyLib | CrateType::CDyLib))
+		{
+			OutDir::Unhashed(self.dylib.join(format!("{}{suffix}", crate_name(unit))))
 		} else {
-			self.deps.clone()
+			OutDir::Hashed {
+				dir: self.deps.clone(),
+				suffix,
+			}
+		}
+	}
+}
+
+/// Where a compile unit writes its files.
+pub enum OutDir {
+	/// A directory other units may share, so rustc appends `-C extra-filename` to each file name.
+	Hashed { dir: PathBuf, suffix: String },
+	/// A directory of the unit's own, under the crate's own name, as Cargo builds a path package's
+	/// `dylib` and `cdylib`: the linker bakes the file name into the library (an ELF `SONAME`, an Apple
+	/// install name, the DLL an import library names), so the copy uplifted to the profile directory
+	/// must be the name the library was linked as.
+	Unhashed(PathBuf),
+}
+
+impl OutDir {
+	pub fn dir(&self) -> &Path {
+		match self {
+			OutDir::Hashed { dir, .. } | OutDir::Unhashed(dir) => dir,
+		}
+	}
+
+	/// What rustc appends to each file name.
+	pub fn suffix(&self) -> &str {
+		match self {
+			OutDir::Hashed { suffix, .. } => suffix,
+			OutDir::Unhashed(_) => "",
 		}
 	}
 }

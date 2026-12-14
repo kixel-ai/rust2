@@ -9,6 +9,8 @@ use std::{
 use anyhow::{Context, Result, bail};
 use toml::{Table, Value};
 
+use crate::source::{Location, Sources};
+
 /// Top-level configuration tables that never change a build's output.
 const INERT: &[&str] = &[
 	"alias",
@@ -48,6 +50,8 @@ pub struct Config {
 	/// Cargo's `[unstable] panic-abort-tests` switch, which lets tests keep a `panic = "abort"`
 	/// profile where rustc accepts unstable flags.
 	pub panic_abort_tests: bool,
+	/// `[registries]` and `[source]`, which say where packages come from.
+	pub sources: Sources,
 }
 
 /// One `[env]` entry.
@@ -111,11 +115,11 @@ impl Config {
 				"env" => config.env_table(value)?,
 				"target" => config.target_tables(value)?,
 				"profile" => config.profiles = table_of(value, "profile")?,
-				// vango reads `[patch]` and `[source]` from manifests only, and crates.io only.
-				"patch" | "source" if table_of(value.clone(), &key)?.is_empty() => {}
+				// vango reads `[patch]` from manifests only.
+				"patch" if table_of(value.clone(), &key)?.is_empty() => {}
 				"patch" => bail!("vango does not support `[patch]` in configuration; put it in the root manifest"),
-				"source" => bail!("vango does not support source replacement (`[source]`)"),
-				"registries" => registries(value)?,
+				"source" => config.source_tables(value)?,
+				"registries" => config.registries(value)?,
 				"unstable" => config.unstable(value)?,
 				key if INERT.contains(&key) => {}
 				key => bail!("vango does not support the `{key}` configuration table"),
@@ -138,6 +142,68 @@ impl Config {
 				"target" => self.target = targets(value)?,
 				key => bail!("vango does not support `build.{key}`"),
 			}
+		}
+		Ok(())
+	}
+
+	fn registries(&mut self, value: Value) -> Result<()> {
+		for (name, registry) in table_of(value, "registries")? {
+			for (key, value) in table_of(registry, &format!("registries.{name}"))? {
+				match key.as_str() {
+					"protocol" if name == "crates-io" => sparse(&string_of(value, "registries.crates-io.protocol")?)?,
+					"index" if name != "crates-io" => {
+						let index = string_of(value, &format!("registries.{name}.index"))?;
+						self.sources.add_registry(name.clone(), index);
+					}
+					// Credentials change how Cargo fetches, never what it fetches.
+					"token" | "credential-provider" | "secret-key" | "secret-key-subject" => {}
+					key => bail!("vango does not support `registries.{name}.{key}`"),
+				}
+			}
+		}
+		Ok(())
+	}
+
+	/// `[source.<name>]`: a source's location and the source that replaces it.
+	fn source_tables(&mut self, value: Value) -> Result<()> {
+		for (name, source) in table_of(value, "source")? {
+			let mut source = table_of(source, &format!("source.{name}"))?;
+			let mut take = |key: &str| {
+				source
+					.remove(key)
+					.map(|value| string_of(value, &format!("source.{name}.{key}")))
+					.transpose()
+			};
+			let replace_with = take("replace-with")?;
+			let reference = match (take("branch")?, take("tag")?, take("rev")?) {
+				(None, None, None) => None,
+				(Some(branch), None, None) => Some(("branch".to_owned(), branch)),
+				(None, Some(tag), None) => Some(("tag".to_owned(), tag)),
+				(None, None, Some(rev)) => Some(("rev".to_owned(), rev)),
+				_ => bail!("`source.{name}` names more than one of `branch`, `tag`, and `rev`"),
+			};
+			let mut locations = Vec::new();
+			if let Some(index) = take("registry")? {
+				locations.push(Location::Registry(index));
+			}
+			if let Some(path) = take("local-registry")? {
+				locations.push(Location::LocalRegistry(path.into()));
+			}
+			if let Some(path) = take("directory")? {
+				locations.push(Location::Directory(path.into()));
+			}
+			match take("git")? {
+				Some(url) => locations.push(Location::Git { url, reference }),
+				None if reference.is_some() => bail!("`source.{name}` names a git reference without `git`"),
+				None => {}
+			}
+			if let Some(key) = source.keys().next() {
+				bail!("vango does not support `source.{name}.{key}`");
+			}
+			if locations.len() > 1 {
+				bail!("`source.{name}` names more than one location");
+			}
+			self.sources.add_source(&name, locations.pop(), replace_with)?;
 		}
 		Ok(())
 	}
@@ -407,23 +473,7 @@ fn triple_env_name(triple: &str) -> String {
 	triple.replace('_', "-")
 }
 
-/// `[registries]`: alternate registries are refused where a dependency names one, so only
-/// crates.io's protocol, which decides where its packages unpack, matters here.
-fn registries(value: Value) -> Result<()> {
-	for (name, registry) in table_of(value, "registries")? {
-		if name != "crates-io" {
-			continue;
-		}
-		for (key, value) in table_of(registry, "registries.crates-io")? {
-			match key.as_str() {
-				"protocol" => sparse(&string_of(value, "registries.crates-io.protocol")?)?,
-				key => bail!("vango does not support `registries.crates-io.{key}`"),
-			}
-		}
-	}
-	Ok(())
-}
-
+/// crates.io's protocol, which decides where its packages unpack.
 fn sparse(protocol: &str) -> Result<()> {
 	if protocol != "sparse" {
 		bail!("vango reads crates.io packages fetched over the sparse protocol, not `{protocol}`");
@@ -456,6 +506,17 @@ fn resolve_paths(table: &mut Table, base: &Path) -> Result<()> {
 				&& linker.contains(std::path::MAIN_SEPARATOR)
 			{
 				*linker = base.join(&*linker).to_string_lossy().into_owned();
+			}
+		}
+	}
+	// `directory` and `local-registry` paths, which Cargo joins without normalizing.
+	if let Some(Value::Table(sources)) = table.get_mut("source") {
+		for (_, source) in sources.iter_mut() {
+			let Value::Table(source) = source else { continue };
+			for key in ["directory", "local-registry"] {
+				if let Some(Value::String(path)) = source.get_mut(key) {
+					*path = base.join(&*path).to_string_lossy().into_owned();
+				}
 			}
 		}
 	}

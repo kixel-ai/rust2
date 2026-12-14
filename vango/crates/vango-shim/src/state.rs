@@ -24,6 +24,7 @@ const SLOT: usize = 64;
 pub struct State {
 	dir: PathBuf,
 	memo: fs::File,
+	now: fn() -> SystemTime,
 }
 
 impl State {
@@ -47,11 +48,44 @@ impl State {
 		if memo.metadata()?.len() != SLOTS * SLOT as u64 {
 			memo.set_len(SLOTS * SLOT as u64)?;
 		}
-		Ok(Self { dir, memo })
+		Ok(Self {
+			dir,
+			memo,
+			now: SystemTime::now,
+		})
 	}
 
 	pub fn dir(&self) -> &Path {
 		&self.dir
+	}
+
+	#[cfg(test)]
+	pub fn settle(&mut self) {
+		self.now = || SystemTime::now() + Duration::from_secs(60);
+	}
+
+	/// Bind a memo to the paths and stamps of every input, including directory entries. A
+	/// checksum covers the payload too, so a torn write can only cost another computation.
+	pub fn tool_memo(&self, kind: &str, paths: &[PathBuf], context: &[u8]) -> io::Result<Option<Memo>> {
+		let cutoff = (self.now)() - RACY;
+		let mut stamp = Hasher::new();
+		stamp
+			.update(kind.as_bytes())
+			.update(&(context.len() as u64).to_le_bytes())
+			.update(context);
+		for path in paths {
+			let metadata = fs::metadata(path)?;
+			if changed(&metadata).is_none_or(|time| time > cutoff) {
+				return Ok(None);
+			}
+			let bytes = path.as_os_str().as_encoded_bytes();
+			stamp.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
+			identity(&mut stamp, &metadata);
+		}
+		let key = stamp.finalize();
+		// Bound the number of memo files across toolchain upgrades and target changes.
+		let path = self.dir.join(format!("{kind}-{:02x}", key.as_bytes()[0]));
+		Ok(Some(Memo { path, key }))
 	}
 
 	/// The content digest of a regular file, memoized by its path, identity, and change times.
@@ -63,8 +97,7 @@ impl State {
 				format!("{} is not a file", path.display()),
 			));
 		}
-		let settled = changed(&metadata)
-			.is_some_and(|changed| SystemTime::now().duration_since(changed).is_ok_and(|age| age >= RACY));
+		let settled = changed(&metadata).is_some_and(|time| time <= (self.now)() - RACY);
 		let offset = slot(path);
 		if settled {
 			let mut bytes = [0; SLOT];
@@ -113,7 +146,7 @@ impl State {
 		let staged = tempfile::Builder::new()
 			.prefix(".link")
 			.make_in(&dir, |staged| place(exe, staged))?;
-		staged.persist(&path).map_err(|error| error.error)?;
+		publish_trampoline(staged, &path)?;
 		Ok(path)
 	}
 
@@ -133,6 +166,63 @@ impl State {
 	#[cfg(windows)]
 	fn source(&self, exe: &Path) -> io::Result<Digest> {
 		self.digest(exe)
+	}
+}
+
+fn publish_trampoline(staged: tempfile::NamedTempFile<()>, path: &Path) -> io::Result<()> {
+	// The directory identifies the shim. A concurrent winner installed the same trampoline
+	// and may already be running it, which prevents replacement on Windows.
+	match staged.persist_noclobber(path) {
+		Ok(()) => Ok(()),
+		Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+		Err(error) => Err(error.error),
+	}
+}
+
+pub struct Memo {
+	path: PathBuf,
+	key: Digest,
+}
+
+impl Memo {
+	fn tag(&self, bytes: &[u8]) -> Digest {
+		Hasher::new().update(self.key.as_bytes()).update(bytes).finalize()
+	}
+
+	pub fn read(&self) -> Option<Vec<u8>> {
+		let mut bytes = fs::read(&self.path).ok()?;
+		let len = bytes.len().checked_sub(32)?;
+		if self.tag(&bytes[..len]).as_bytes() != &bytes[len..] {
+			return None;
+		}
+		bytes.truncate(len);
+		Some(bytes)
+	}
+
+	pub fn write(&self, bytes: &[u8]) -> io::Result<()> {
+		use io::Write;
+		let mut file = fs::File::create(&self.path)?;
+		file.write_all(bytes)?;
+		file.write_all(self.tag(bytes).as_bytes())
+	}
+
+	/// Recheck under a lock so a cold wave hashes the compiler driver only once.
+	pub fn get(&self, compute: impl FnOnce() -> io::Result<Vec<u8>>) -> io::Result<Vec<u8>> {
+		if let Some(bytes) = self.read() {
+			return Ok(bytes);
+		}
+		let lock = fs::OpenOptions::new()
+			.create(true)
+			.truncate(false)
+			.write(true)
+			.open(self.path.with_extension("lock"))?;
+		lock.lock()?;
+		if let Some(bytes) = self.read() {
+			return Ok(bytes);
+		}
+		let bytes = compute()?;
+		self.write(&bytes)?;
+		Ok(bytes)
 	}
 }
 

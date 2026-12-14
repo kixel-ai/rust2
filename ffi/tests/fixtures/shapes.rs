@@ -10,9 +10,10 @@
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use super::step::{self, Step};
-use super::{cargo, manifest_dir, run, scratch};
+use super::{TESTS, cargo, manifest_dir, run, scratch};
 
 /// The integer types of the IR's `Int`.
 const INTS: [&str; 10] = ["u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "isize"];
@@ -31,6 +32,9 @@ enum Shape {
 	String,
 	/// `Vec<u8>`
 	Bytes,
+	/// `Vec<u8>` longer than any binding copies rather than lends: past Go's 512 bytes,
+	/// Kotlin's 1 KiB, and the web's 64.
+	LongBytes,
 	/// `bytes::Bytes`
 	Buf,
 	Duration,
@@ -375,6 +379,14 @@ fn gate() -> Vec<Shape> {
 		Shape::Fixed(Box::new(Shape::Int("i16")), 3),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::String)))),
 		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int("i16"))))),
+		// Bytes in an inner option a callback is lent, which Swift once kept as Rust's own,
+		// and Go, past its copy threshold.
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Bytes)))),
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::LongBytes)))),
+		// A list of options, which `maybe_N` takes no `Option` wrapper of.
+		Shape::Vec(Box::new(Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int(
+			"usize",
+		))))))),
 	]);
 	shapes
 }
@@ -407,6 +419,7 @@ impl Emit {
 			Shape::Char => ("char".into(), "r.char()".into()),
 			Shape::String => ("String".into(), "r.string()".into()),
 			Shape::Bytes => ("Vec<u8>".into(), "r.bytes()".into()),
+			Shape::LongBytes => ("Vec<u8>".into(), "r.long_bytes()".into()),
 			Shape::Buf => ("bytes::Bytes".into(), "bytes::Bytes::from(r.bytes())".into()),
 			Shape::Duration => ("std::time::Duration".into(), "r.duration()".into()),
 			Shape::Array(n) => (format!("[u8; {n}]"), "std::array::from_fn(|_| r.next() as u8)".into()),
@@ -572,7 +585,7 @@ impl Emit {
 fn borrowed(shape: &Shape, ty: &str) -> String {
 	match shape {
 		Shape::String => "&str".into(),
-		Shape::Bytes => "&[u8]".into(),
+		Shape::Bytes | Shape::LongBytes => "&[u8]".into(),
 		Shape::PathBuf => "&std::path::Path".into(),
 		Shape::Vec(_) => format!("&[{}]", &ty[4..ty.len() - 1]),
 		_ => format!("&{ty}"),
@@ -645,6 +658,10 @@ impl Rng {
 
 	fn bytes(&mut self) -> Vec<u8> {
 		(0..self.below(6)).map(|_| self.next() as u8).collect()
+	}
+
+	fn long_bytes(&mut self) -> Vec<u8> {
+		(0..1025 + self.below(64)).map(|_| self.next() as u8).collect()
 	}
 
 	/// Any, the longest and those past what a nanosecond or millisecond `i64` holds
@@ -1147,8 +1164,6 @@ struct Crate {
 	/// Each shape's Rust type, by `N`.
 	types: Vec<String>,
 	calls: Vec<Call>,
-	/// The digests the script prints natively.
-	transcript: String,
 }
 
 /// The example that runs the crate `name`'s script, named apart from every other crate's
@@ -1157,8 +1172,7 @@ fn script_name(name: &str) -> String {
 	format!("{name}_script")
 }
 
-/// Write the crate of `shapes` named `name` in the scratch directory, ask the exporter what
-/// exports, and run its script natively, building in `targets`.
+/// Write the crate and its script, retaining what the census says exports.
 fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Crate {
 	let dir = scratch().join(name);
 	let mut emit = Emit {
@@ -1186,13 +1200,37 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Cra
 		"[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n\
 		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nsmallvec = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
-	// The api fixture's versions, resolved offline.
+	// Seed with the nightly workspace's versions. Cargo can fetch dependencies it lacks.
 	let lock = super::workspace_dir().join("Cargo.lock");
 	// The census reads every item from a crate of its own, so the crate's own source is
 	// written only when what it keeps changes, and cargo finds its builds fresh.
 	let all = scratch().join(format!("{name}-census"));
 	super::write_all(&all, &[("Cargo.toml", &manifest), ("src/lib.rs", &lib)]);
-	super::step::copy(&lock, &all.join("Cargo.lock"));
+	// Cargo prunes the workspace seed to this package. Resolve once before any
+	// export or example can read it, including when only the seed changes.
+	let resolved = all.join("Cargo.lock");
+	let metadata = || {
+		let mut cmd = cargo();
+		cmd.args(["metadata", "--format-version", "1"]).current_dir(&all);
+		cmd
+	};
+	let mut reads = super::cargo_config(&all);
+	reads.extend([
+		all.join("Cargo.toml"),
+		lock.clone(),
+		super::workspace_dir().join("rust-toolchain.toml"),
+	]);
+	let reads: Vec<_> = reads.iter().map(PathBuf::as_path).collect();
+	Step {
+		tests: &TESTS,
+		stamp: &step::stamp(&resolved),
+		reads: &reads,
+		writes: &[&resolved],
+	}
+	.check(&metadata(), || {
+		step::copy(&lock, &resolved);
+		run(&mut metadata());
+	});
 
 	// What the census refuses, the crate leaves out, as the export would fail on it.
 	let refused = refused(&all, name, &targets.join("census"));
@@ -1210,7 +1248,7 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Cra
 		}
 	}
 	super::write_all(&dir, &[("Cargo.toml", &manifest), ("src/lib.rs", &kept)]);
-	super::step::copy(&lock, &dir.join("Cargo.lock"));
+	step::copy(&resolved, &dir.join("Cargo.lock"));
 
 	let mut calls = Vec::new();
 	for n in 0..shapes.len() {
@@ -1277,17 +1315,11 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Cra
 	script.push_str(&sinks);
 	let example = script_name(name);
 	super::write_all(&dir, &[(&format!("examples/{example}.rs"), &script)]);
-	// Apart from the exporter's build, which cleans the crate each time.
-	let transcript = run(cargo()
-		.args(["run", "--quiet", "--example", &example])
-		.env("CARGO_TARGET_DIR", targets.join("native"))
-		.current_dir(&dir));
 	Crate {
 		dir,
 		drawn,
 		types,
 		calls,
-		transcript: String::from_utf8_lossy(&transcript.stdout).into_owned(),
 	}
 }
 
@@ -1322,6 +1354,7 @@ fn refused(dir: &Path, name: &str, target: &Path) -> Refused {
 			.arg(dir.join("Cargo.toml"))
 			.arg("--census")
 			.arg(&census)
+			.args(["--", "--locked"])
 			.env("CARGO_TARGET_DIR", target),
 	);
 	let report = std::fs::read_to_string(census.join(format!("{name}.md"))).unwrap();
@@ -1369,7 +1402,7 @@ fn refused(dir: &Path, name: &str, target: &Path) -> Refused {
 /// cannot spell for some values. Any other refusal fails the test, so a value type the
 /// exporter stops taking fails here rather than leaving out every shape that holds it.
 const BY_DESIGN: &[&str] = &[
-	// A closure crosses only primitives, strings, and objects; lent_N and made_N.
+	// Not every value can be a closure argument (lent_N) or return (made_N).
 	"closure signature",
 	// A foreign trait's methods likewise; SinkN.
 	"callback signature",
@@ -1475,76 +1508,31 @@ fn ir_covered() {
 	);
 }
 
-/// The shapes' crate, exported and built once for each language's test.
+/// Shared emission and per-consumer builds. Only the crate crosses the emit lock.
+/// Each process obtains the other artifacts under their own per-crate locks.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Built {
 	krate: Crate,
-	/// The export.
-	out: PathBuf,
-	/// The Python module beside its extension.
-	python: PathBuf,
-	/// Where cargo built the static library and the shared one Kotlin loads.
-	lib: PathBuf,
-	/// What a program linking the static library links besides, as rustc prints it.
-	native: Vec<String>,
-	/// Where its builds go, which other crates of shapes may share: each build names what
-	/// it makes after its crate.
 	targets: PathBuf,
-	/// The web binding's module and native transcript, built for the web test alone.
 	#[serde(skip)]
-	web: std::sync::OnceLock<(PathBuf, String)>,
+	steps: Steps,
 }
 
-/// Emit, census, export, and build the crate of `shapes` named `name` in `targets`, those
-/// past the fixed set drawn from the seed `drawn`, if any.
+#[derive(Default)]
+struct Steps {
+	out: OnceLock<PathBuf>,
+	host: OnceLock<super::HostGlue>,
+	python: OnceLock<PathBuf>,
+	web: OnceLock<PathBuf>,
+	native: OnceLock<String>,
+	wasi: OnceLock<String>,
+}
+
 fn build(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Built {
-	let krate = emit(name, shapes, drawn, targets);
-	let out = krate.dir.join("out");
-	super::package_exported(
-		super::rust2_ffi()
-			.arg("--manifest-path")
-			.arg(krate.dir.join("Cargo.toml"))
-			.arg("--out")
-			.arg(&out)
-			// One binding for the targets the api fixture's serves.
-			.args(
-				super::binding_targets()
-					.into_iter()
-					.flat_map(|target| ["--target", target]),
-			)
-			.env("CARGO_TARGET_DIR", targets.join("build")),
-		&krate.dir,
-		&out,
-	);
-	let target = targets.join("glue");
-	let build = |target: &Path, feature: &str| {
-		run(cargo()
-			.args(["build", "--quiet", "--locked", "--manifest-path"])
-			.arg(out.join("Cargo.toml"))
-			.arg("--target-dir")
-			.arg(target)
-			.args(["--features", feature])
-			.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
-	};
-	// As the api fixture's: the CPython extension builds apart, in a target directory of its
-	// own, and is copied beside a copy of the Python, as the export's directory holds only
-	// what it wrote, which its stamp digests.
-	let glue_python = targets.join("glue-python");
-	build(&glue_python, "python");
-	let lib = super::shared(name);
-	let python = krate.dir.join("python");
-	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
-	super::copy_python(&out, name, &python);
-	let built = build(&target, "kotlin,c");
-	let native = super::native_libs(&built);
 	Built {
-		krate,
-		out,
-		python,
-		lib: target.join("debug"),
-		native,
+		krate: emit(name, shapes, drawn, targets),
 		targets: targets.to_path_buf(),
-		web: std::sync::OnceLock::new(),
+		steps: Steps::default(),
 	}
 }
 
@@ -1553,49 +1541,89 @@ impl Built {
 		self.krate.dir.file_name().unwrap().to_string_lossy().into_owned()
 	}
 
-	/// The module the export's `web` feature builds for wasm32-wasip1, and what the native
-	/// script prints there, run under Node's WASI: its `usize` is 32 bits, and a path there
-	/// is text.
-	fn web(&self) -> &(PathBuf, String) {
-		self.web.get_or_init(|| {
-			let name = self.name();
+	fn out(&self) -> &Path {
+		TESTS.once(&self.steps.out, &format!("{}-export", self.name()), || {
+			let out = self.krate.dir.join("out");
+			super::package_exported(
+				super::rust2_ffi()
+					.arg("--manifest-path")
+					.arg(self.krate.dir.join("Cargo.toml"))
+					.arg("--out")
+					.arg(&out)
+					.args(
+						super::binding_targets()
+							.into_iter()
+							.flat_map(|target| ["--target", target]),
+					)
+					.args(["--", "--locked"])
+					.env("CARGO_TARGET_DIR", self.targets.join("build")),
+				&self.krate.dir,
+				&out,
+			);
+			out
+		})
+	}
+
+	fn host(&self) -> &super::HostGlue {
+		TESTS.once(&self.steps.host, &format!("{}-host", self.name()), || {
+			super::host_glue(&self.name(), self.out(), &self.targets.join("glue"))
+		})
+	}
+
+	fn python(&self) -> &Path {
+		let name = self.name();
+		TESTS.once(&self.steps.python, &format!("{name}-python"), || {
+			let target = self.targets.join("glue-python");
+			super::build_glue(self.out(), &target, "python");
+			let lib = super::shared(&name);
+			let python = self.krate.dir.join("python");
+			step::copy(&target.join("debug").join(&lib), &python.join(&lib));
+			super::copy_python(self.out(), &name, &python);
+			python
+		})
+	}
+
+	fn web(&self) -> &Path {
+		let name = self.name();
+		TESTS.once(&self.steps.web, &format!("{name}-web"), || {
 			let glue = self.targets.join("glue-web");
 			run(cargo()
 				.args(["build", "--quiet", "--locked", "--manifest-path"])
-				.arg(self.out.join("Cargo.toml"))
+				.arg(self.out().join("Cargo.toml"))
 				.arg("--target-dir")
 				.arg(&glue)
 				.args(["--target", super::WEB, "--features", "web"])
 				.env("RUSTFLAGS", format!("-D warnings {}", super::WEB_RUSTFLAGS)));
-			let native = self.targets.join("native-web");
-			let example = script_name(&name);
-			run(cargo()
-				.args(["build", "--quiet", "--example", &example])
-				.args(["--target", super::WEB])
-				.env("CARGO_TARGET_DIR", &native)
-				.current_dir(&self.krate.dir));
-			let wasm = native
-				.join(super::WEB)
-				.join("debug")
-				.join("examples")
-				.join(format!("{example}.wasm"));
-			let transcript = run(Command::new("node")
-				.args(["--no-warnings", "--input-type=module", "-e", super::WASI_MAIN])
-				.arg(wasm));
-			let module = glue.join(super::WEB).join("debug").join(format!("{name}.wasm"));
-			(module, String::from_utf8_lossy(&transcript.stdout).into_owned())
+			glue.join(super::WEB).join("debug").join(format!("{name}.wasm"))
 		})
 	}
 
-	fn wasm_transcript(&self) -> &str {
-		&self.web().1
-	}
-
-	fn staticlib(&self) -> PathBuf {
+	fn transcript(&self, web: bool) -> &str {
+		let (cell, target, action) = if web {
+			(&self.steps.wasi, "native-web", "build")
+		} else {
+			(&self.steps.native, "native", "run")
+		};
 		let name = self.name();
-		self.lib.join(match cfg!(target_env = "msvc") {
-			true => format!("{name}.lib"),
-			false => format!("lib{name}.a"),
+		let key = format!("{name}-{target}");
+		TESTS.once(cell, &key, || {
+			let example = script_name(&name);
+			let mut reads = super::package_reads(&self.krate.dir);
+			reads.push(super::workspace_dir().join("rust-toolchain.toml"));
+			let dir = self.targets.join(target);
+			let mut cmd = cargo();
+			cmd.args([action, "--quiet", "--locked", "--example", &example])
+				.env("CARGO_TARGET_DIR", &dir)
+				.current_dir(&self.krate.dir);
+			if web {
+				let wasm = dir
+					.join(super::WEB)
+					.join("debug/examples")
+					.join(format!("{example}.wasm"));
+				super::wasi_reference(&reads, cmd.args(["--target", super::WEB]), &wasm)
+			} else {
+				super::reference(&key, &reads, &mut cmd)
+			}
 		})
 	}
 
@@ -1794,7 +1822,7 @@ struct Outs {
 /// The C driver: each call's value in a block of its own, typed by the header's prototypes.
 fn c(built: &Built, calls: &[Call]) -> String {
 	let name = built.name();
-	let header = std::fs::read_to_string(built.out.join("include").join(format!("{name}.h"))).unwrap();
+	let header = std::fs::read_to_string(built.out().join("include").join(format!("{name}.h"))).unwrap();
 	let proto = |item: Item, n: usize| prototype(&header, &format!("{name}_{}", item.name(n)));
 	let mut closures = String::new();
 	let mut defined = std::collections::BTreeSet::new();
@@ -1997,16 +2025,25 @@ fn c(built: &Built, calls: &[Call]) -> String {
 			}
 			Kind::Made => {
 				if defined.insert(Item::Made.name(n)) {
-					let (ret, _) = proto(Item::Made, n).pointer("f");
-					let made = make.call(&fname(Item::Make), &["seed".into()], &ret, "v", None);
-					// A buffer C hands Rust is one buf_copy made.
-					let value = match ret == "std_buf" {
-						true => format!("{name}_buf_copy(v)"),
-						false => "v".into(),
+					let (ret, params) = proto(Item::Made, n).pointer("f");
+					let (extra, ty, finish) = match ret.as_str() {
+						"void" => {
+							let slot = params.strip_prefix("uint64_t, ").unwrap().strip_suffix(" *").unwrap();
+							let set = prototype(&header, &format!("{slot}_set"));
+							(
+								format!(", {slot} *slot"),
+								set.param("value").to_owned(),
+								format!("{slot}_set(slot, v{})", set.tail()),
+							)
+						}
+						// A buffer C hands Rust is one buf_copy made.
+						"std_buf" => (String::new(), ret.clone(), format!("return {name}_buf_copy(v)")),
+						_ => (String::new(), ret.clone(), "return v".into()),
 					};
+					let made = make.call(&fname(Item::Make), &["seed".into()], &ty, "v", None);
 					let _ = writeln!(
 						closures,
-						"static {ret} {}(void *data, uint64_t seed) {{\n\t(void)data;\n\t{{\n{made}\t\treturn {value};\n\t}}\n}}\n",
+						"static {ret} {}(void *data, uint64_t seed{extra}) {{\n\t(void)data;\n\t{{\n{made}\t\t{finish};\n\t}}\n}}\n",
 						Item::Made.name(n)
 					);
 				}
@@ -2062,7 +2099,7 @@ fn c(built: &Built, calls: &[Call]) -> String {
 /// own, since some declare what they print.
 fn cpp(built: &Built, calls: &[Call]) -> String {
 	let name = built.name();
-	let header = std::fs::read_to_string(built.out.join("include").join(&name).join(format!("{name}.hpp"))).unwrap();
+	let header = std::fs::read_to_string(built.out().join("include").join(&name).join(format!("{name}.hpp"))).unwrap();
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
@@ -2188,7 +2225,7 @@ fn by_shape(calls: &[Call], mut line: impl FnMut(Call) -> String) -> Vec<(usize,
 fn kotlin(built: &Built, calls: &[Call]) -> String {
 	// Each file of the binding: `{name}.kt`, and the parts it splits into past what one file's
 	// class holds.
-	let source: String = (std::fs::read_dir(built.out.join("kotlin")).unwrap())
+	let source: String = (std::fs::read_dir(built.out().join("kotlin")).unwrap())
 		.map(|entry| entry.unwrap().path())
 		.filter(|path| path.extension().is_some_and(|ext| ext == "kt"))
 		.map(|path| std::fs::read_to_string(path).unwrap())
@@ -2297,7 +2334,7 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 /// The Python driver, awaiting futures on asyncio.
 fn python(built: &Built, calls: &[Call]) -> String {
 	let name = built.name();
-	let source = std::fs::read_to_string(built.out.join("python").join(format!("{name}.py"))).unwrap();
+	let source = std::fs::read_to_string(built.out().join("python").join(format!("{name}.py"))).unwrap();
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
@@ -2710,8 +2747,10 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 						.into_iter()
 						.find_map(|p| p.strip_prefix("v "))
 						.expect("Maybe takes v");
-					let wrap = match param.split_once("std.Option[") {
-						Some((_, held)) => {
+					// Only a parameter that is itself an `Option` takes a wrapper; any other,
+					// such as a list of options, takes `Make`'s value as it is.
+					let wrap = match param.strip_prefix("*p_std.Option[") {
+						Some(held) => {
 							let held = held.strip_suffix(']').unwrap();
 							let made = &result_types(&format!("Make{n}")).0[0];
 							match () {
@@ -2880,7 +2919,7 @@ func failed[A, B any](f func(A) B, err error) B {
 /// The web driver, run by Node over the module the export's `web` feature builds, which it
 /// loads from `RUST2_WASM`: each digest, a `u64`, in decimal.
 fn web(built: &Built, calls: &[Call]) -> String {
-	let source = std::fs::read_to_string(built.out.join("web").join("index.ts")).unwrap();
+	let source = std::fs::read_to_string(built.out().join("web").join("index.ts")).unwrap();
 	let mut holders = std::collections::BTreeSet::new();
 	let mut body = String::new();
 	for call in calls {
@@ -2911,13 +2950,17 @@ fn web(built: &Built, calls: &[Call]) -> String {
 				let declared = declaration(&source, &format!("swap{n}("));
 				let (v, after) = match declared.contains("v: std.Place<") {
 					// Typed as the parameter, so a `std.None` inside keeps its `unique symbol`.
-					true => (
-						format!(
-							"{{ v: plain({}) }} satisfies Parameters<typeof s.swap{n}>[0]",
-							make(seed)
-						),
-						"v.v",
-					),
+					true => {
+						// Only a direct byte vector lends on return but takes an array in a place.
+						// A nested vector is already an array and a Bytes stays a std.Bytes.
+						let mut v = make(seed);
+						if declared.contains("v: std.Place<Uint8Array")
+							&& declaration(&source, &format!("make{n}(")).contains("): std.Bytes")
+						{
+							v.push_str("?.slice()");
+						}
+						(format!("{{ v: {v} }} satisfies Parameters<typeof s.swap{n}>[0]"), "v.v")
+					}
 					false => (make(seed), "v"),
 				};
 				let _ = writeln!(
@@ -2997,19 +3040,6 @@ const print = (line: string) => console.log(line);
 /** A `u64` in decimal. */
 const dec = (v: std.u64) => (typeof v === \"number\" ? `${v}` : `${std.u64ToBig(v)}`);
 
-/** `v` as a place holds it: the bytes Rust returned copied into arrays. */
-type Plain<T> = T extends std.Bytes
-	? Uint8Array<ArrayBuffer>
-	: T extends readonly unknown[]
-		? { -readonly [K in keyof T]: Plain<T[K]> }
-		: T;
-
-function plain<T>(v: T): Plain<T> {
-	if (v instanceof std.Bytes) return v.slice() as Plain<T>;
-	if (Array.isArray(v)) return v.map(plain) as Plain<T>;
-	return v as Plain<T>;
-}
-
 /** `Some(v)` of `v`, an option `k` deep as the binding holds it: `undefined` is the `None`
  * of one, and an option inside another is a `std.Option`. */
 function some(v: unknown, k: number): unknown {
@@ -3031,10 +3061,7 @@ fn round_trip(built: &Built, language: &str) {
 	let name = built.name();
 	let dir = built.dir(language);
 	let exe = dir.join(format!("shapes{}", std::env::consts::EXE_SUFFIX));
-	let transcript = match language {
-		"web" => built.wasm_transcript(),
-		_ => &built.krate.transcript,
-	};
+	let transcript = built.transcript(language == "web");
 	let expected = built.expected(transcript);
 	let calls: Vec<Call> = expected.iter().map(|(call, _)| *call).collect();
 	let calls = &calls[..];
@@ -3042,11 +3069,11 @@ fn round_trip(built: &Built, language: &str) {
 		"c" => {
 			let main = dir.join("main.c");
 			step::write(&main, c(built, calls));
-			let include = built.out.join("include");
+			let include = built.out().join("include");
 			let step = Step {
 				tests: &crate::TESTS,
 				stamp: &step::stamp(&exe),
-				reads: &[&main, &include, &built.staticlib()],
+				reads: &[&main, &include, &built.host().staticlib],
 				writes: &[&exe],
 			};
 			step.run(
@@ -3054,8 +3081,8 @@ fn round_trip(built: &Built, language: &str) {
 					.args(["-std=c23", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 					.arg(&include)
 					.arg(&main)
-					.arg(built.staticlib())
-					.args(super::c_native(&built.native))
+					.arg(&built.host().staticlib)
+					.args(super::c_native(&built.host().native))
 					.arg("-o")
 					.arg(&exe),
 			);
@@ -3066,9 +3093,9 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, cpp(built, calls));
 			// The api fixture's build, so MSVC's runner builds it with cl.
 			let link = super::Link {
-				include: built.out.join("include"),
-				staticlib: built.staticlib(),
-				native: &built.native,
+				include: built.out().join("include"),
+				staticlib: built.host().staticlib.clone(),
+				native: &built.host().native,
 				generated: None,
 			};
 			super::cxx(&link, 17, false, &main, &exe);
@@ -3079,7 +3106,7 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, kotlin(built, calls));
 			let classes = dir.join("classes");
 			// The generated Kotlin, each of its files and the rust2.std package beside them.
-			let generated = built.out.join("kotlin");
+			let generated = built.out().join("kotlin");
 			let jar = PathBuf::from(super::coroutines());
 			let step = Step {
 				tests: &crate::TESTS,
@@ -3101,7 +3128,7 @@ fn round_trip(built: &Built, language: &str) {
 			classpath.push(if cfg!(windows) { ";" } else { ":" });
 			classpath.push(super::coroutines());
 			run(super::kotlin_run()
-				.arg(format!("-Djava.library.path={}", built.lib.display()))
+				.arg(format!("-Djava.library.path={}", built.host().lib.display()))
 				.arg("-cp")
 				.arg(&classpath)
 				.arg("MainKt"))
@@ -3113,17 +3140,17 @@ fn round_trip(built: &Built, language: &str) {
 				Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 					.args(["-P", "-X", "dev", "-W", "error"])
 					.arg(&main)
-					.env("PYTHONPATH", &built.python),
+					.env("PYTHONPATH", built.python()),
 			)
 		}
 		"swift" => {
-			let module = built.out.join("swift");
+			let module = built.out().join("swift");
 			let (generated, main) = (dir.join(format!("{name}.swift")), dir.join("main.swift"));
 			step::copy(&module.join(format!("{name}.swift")), &generated);
 			let source = std::fs::read_to_string(&generated).unwrap();
 			step::write(&main, swift(calls, &source));
 			let collections = super::swift_libs();
-			let include = built.out.join("include");
+			let include = built.out().join("include");
 			let step = Step {
 				tests: &crate::TESTS,
 				stamp: &step::stamp(&exe),
@@ -3134,7 +3161,7 @@ fn round_trip(built: &Built, language: &str) {
 					&include,
 					&super::collections_dir(),
 					&super::std_swift_dir(),
-					&built.staticlib(),
+					&built.host().staticlib,
 				],
 				writes: &[&exe],
 			};
@@ -3144,8 +3171,8 @@ fn round_trip(built: &Built, language: &str) {
 					.arg(&generated)
 					.arg(&main)
 					.args(collections)
-					.arg(built.staticlib())
-					.args(&built.native)
+					.arg(&built.host().staticlib)
+					.args(&built.host().native)
 					.arg("-o")
 					.arg(&exe),
 			);
@@ -3155,8 +3182,10 @@ fn round_trip(built: &Built, language: &str) {
 			// The module apart from the program, which its build would otherwise read.
 			let module = dir.join("module");
 			let export = module.join("export");
-			step::mirror(&built.out.join("go"), &export);
-			let lib = super::go_staticlib(&built.out, &built.targets.join("glue-go"), &name, built.staticlib());
+			step::mirror(&built.out().join("go"), &export);
+			let lib = super::go_staticlib(built.out(), &built.targets.join("glue-go"), &name, || {
+				built.host().staticlib.clone()
+			});
 			super::go_library(&lib, &export);
 			let source = std::fs::read_to_string(export.join(&name).join(format!("{name}.go"))).unwrap();
 			let rt = std::fs::read_to_string(export.join("rt").join("types.go")).unwrap_or_default();
@@ -3176,21 +3205,13 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&module, &lib],
 				writes: &[&exe],
 			};
-			step.run(
-				Command::new("go")
-					.args(["build", "-o"])
-					.arg(&exe)
-					.current_dir(&module)
-					.env("CGO_ENABLED", "1")
-					.env("GOFLAGS", "-buildvcs=false")
-					.env("GOTOOLCHAIN", "local"),
-			);
+			step.run(super::go(&module, &["build", "-o"]).arg(&exe));
 			run(&mut Command::new(&exe))
 		}
 		"web" => {
-			let (module, _) = built.web();
+			let module = built.web();
 			let main = dir.join("main.ts");
-			step::mirror(&built.out.join("web"), &dir.join("web"));
+			step::mirror(&built.out().join("web"), &dir.join("web"));
 			super::install_std(&dir);
 			step::write(&main, web(built, calls));
 			// Type-checked as a caller's project would be, then run by Node.
@@ -3218,7 +3239,7 @@ fn round_trip(built: &Built, language: &str) {
 
 /// The gate's subset of shapes, built once.
 fn gated() -> &'static Built {
-	static BUILT: std::sync::OnceLock<Built> = std::sync::OnceLock::new();
+	static BUILT: OnceLock<Built> = OnceLock::new();
 	crate::TESTS.once(&BUILT, "shapes", || {
 		build("shapes", &gate(), None, &scratch().join("shapes"))
 	})
@@ -3227,8 +3248,8 @@ fn gated() -> &'static Built {
 /// The nightly's shapes: the fixed set, then as many again drawn from the day's seed, which
 /// it returns with them.
 fn nightly_shapes() -> &'static (Vec<Shape>, u64) {
-	static SHAPES: std::sync::OnceLock<(Vec<Shape>, u64)> = std::sync::OnceLock::new();
-	static SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+	static SHAPES: OnceLock<(Vec<Shape>, u64)> = OnceLock::new();
+	static SEED: OnceLock<u64> = OnceLock::new();
 	SHAPES.get_or_init(|| {
 		let mut all = shapes(SAMPLES);
 		// One seed for the run, which every test process shares, though it crosses midnight.
@@ -3248,8 +3269,8 @@ const CHUNK: usize = 128;
 /// The nightly's crate `k` of [`CHUNK`] shapes, built once. Its builds share their target
 /// directories with the other crates', which then compile the shapes' dependencies once.
 fn sampled(k: usize) -> &'static Built {
-	static BUILT: std::sync::LazyLock<Vec<std::sync::OnceLock<Built>>> =
-		std::sync::LazyLock::new(|| (0..chunks()).map(|_| std::sync::OnceLock::new()).collect());
+	static BUILT: std::sync::LazyLock<Vec<OnceLock<Built>>> =
+		std::sync::LazyLock::new(|| (0..chunks()).map(|_| OnceLock::new()).collect());
 	let (all, seed) = nightly_shapes();
 	let name = format!("sampled{k}");
 	crate::TESTS.once(&BUILT[k], &name, || {
