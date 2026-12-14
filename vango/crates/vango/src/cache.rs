@@ -90,7 +90,7 @@ impl Cache {
 		let Some(client) = &self.client else {
 			return Ok(Lookup::Miss(Miss::Disabled));
 		};
-		let _connection = self.runtime.block_on(self.connections.acquire())?;
+		let connection = self.runtime.block_on(self.connections.acquire())?;
 		let sets = match self.runtime.block_on(client.input_sets(invocation)) {
 			Ok(sets) => sets,
 			Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
@@ -101,9 +101,20 @@ impl Cache {
 		} else {
 			Miss::InputMismatch
 		};
+		// Observations of the same invocation usually share most of their inputs.
+		let mut digests = BTreeMap::new();
+		let mut latest = SystemTime::UNIX_EPOCH;
+		let mut rehash = |name: &str| {
+			if let Some(digest) = digests.get(name) {
+				return Ok(*digest);
+			}
+			let digest = inputs.rehash(name, &mut latest)?;
+			digests.insert(name.to_owned(), digest);
+			Ok(digest)
+		};
 		let mut mismatches = Vec::new();
 		for set in sets {
-			if !inputs.matches(&set)? {
+			if !set.matches(&mut rehash)? {
 				mismatches.push(set);
 				continue;
 			}
@@ -134,15 +145,27 @@ impl Cache {
 				Err(error) => return Err(error),
 			}
 		}
+		drop(connection);
 		if reason == Miss::InputMismatch {
 			for set in mismatches {
-				let changed = inputs.differences(&set)?;
-				if action.closest.is_none() || changed.len() < action.changes.len() {
+				let mut changes = Vec::new();
+				for (name, expected) in &set.0 {
+					let change = match rehash(name) {
+						Ok(actual) if actual == *expected => continue,
+						Ok(actual) if name.starts_with("env:") && actual == env_digest(None) => "missing",
+						Ok(_) if name.starts_with("env:") && *expected == env_digest(None) => "added",
+						Ok(_) => "changed",
+						Err(error) if error.kind() == io::ErrorKind::NotFound => "missing",
+						Err(error) => {
+							action.diagnostic(format!("cannot rehash {name}: {error}"));
+							"unreadable"
+						}
+					};
+					changes.push(format!("{change} {name}"));
+				}
+				if action.closest.is_none() || changes.len() < action.changes.len() {
 					action.closest = Some(set);
-					action.changes = changed
-						.into_iter()
-						.map(|(key, change)| format!("{change} {key}"))
-						.collect();
+					action.changes = changes;
 				}
 			}
 		}
@@ -383,22 +406,14 @@ impl Inputs<'_> {
 
 	/// The recorded inputs whose content differs now, or that are gone.
 	pub fn changed(&self, inputs: &InputSet) -> io::Result<Vec<String>> {
-		Ok(self.differences(inputs)?.into_keys().collect())
-	}
-
-	fn differences(&self, inputs: &InputSet) -> io::Result<BTreeMap<String, &'static str>> {
 		let mut latest = SystemTime::UNIX_EPOCH;
-		let mut changed = BTreeMap::new();
+		let mut changed = Vec::new();
 		for (name, expected) in &inputs.0 {
-			let change = match self.rehash(name, &mut latest) {
+			match self.rehash(name, &mut latest) {
 				Ok(actual) if actual == *expected => continue,
-				Ok(actual) if name.starts_with("env:") && actual == env_digest(None) => "missing",
-				Ok(_) if name.starts_with("env:") && *expected == env_digest(None) => "added",
-				Ok(_) => "changed",
-				Err(error) if error.kind() == io::ErrorKind::NotFound => "missing",
-				Err(error) => return Err(error),
-			};
-			changed.insert(name.clone(), change);
+				Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+				_ => changed.push(name.clone()),
+			}
 		}
 		Ok(changed)
 	}

@@ -1107,17 +1107,13 @@ fn link(
 	field(&mut hasher, name.as_bytes());
 	for member in group {
 		field(&mut hasher, member.stem.as_bytes());
-		action
-			.invocation
-			.dependencies
-			.insert(member.stem.clone(), built[member.unit].digest);
-		hasher.update(built[member.unit].digest.as_bytes());
-		for dep in closure(&session.graph.units, member.unit) {
-			action
-				.invocation
-				.dependencies
-				.insert(context.metas[dep].clone(), built[dep].digest);
-			hasher.update(built[dep].digest.as_bytes());
+		for unit in std::iter::once(member.unit).chain(closure(&session.graph.units, member.unit)) {
+			let digest = built[unit].digest;
+			action.invocation.dependencies.insert(
+				session.trace.units[unit].clone(),
+				crate::explain::Dependency { unit, digest },
+			);
+			hasher.update(digest.as_bytes());
 		}
 	}
 	let key = hasher.finalize();
@@ -1146,7 +1142,7 @@ fn link(
 	};
 
 	// As with compiles, only a local run waits for a job token.
-	let _token = context.jobserver.acquire().context("acquiring a jobserver token")?;
+	let _token = action.acquire(&context.jobserver)?;
 	let scratch = tempfile::tempdir_in(&layout.tmp)?;
 	let mut cpu = Duration::ZERO;
 	let mut objects: Vec<PathBuf> = Vec::new();

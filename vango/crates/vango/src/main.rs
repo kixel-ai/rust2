@@ -209,7 +209,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 				UnitCommand::Test,
 				!result.as_ref().is_ok_and(|code| *code == ExitCode::SUCCESS),
 				common.explain,
-			)?;
+			);
 			result
 		}
 		Command::Units { common, of } => {
@@ -240,7 +240,7 @@ fn build(common: Common, command: UnitCommand) -> Result<ExitCode> {
 	let result = exec::run(&session, &common);
 	session
 		.trace
-		.publish(&session, command, result.is_err(), common.explain)?;
+		.publish(&session, command, result.is_err(), common.explain);
 	result.map(|_| ExitCode::SUCCESS)
 }
 
@@ -308,7 +308,7 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		None => std::thread::available_parallelism()?.get(),
 	};
 	Ok(Session {
-		trace: explain::Trace::new(),
+		trace: explain::Trace::new(&graph),
 		workspace,
 		config,
 		toolchain,

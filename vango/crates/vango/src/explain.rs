@@ -28,9 +28,15 @@ pub struct Invocation {
 	pub target: String,
 	pub linker: Option<Digest>,
 	pub driver: Vec<Digest>,
-	pub dependencies: BTreeMap<String, Digest>,
+	pub dependencies: BTreeMap<String, Dependency>,
 	pub features: Vec<String>,
 	pub cwd: PathBuf,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Dependency {
+	pub unit: usize,
+	pub digest: Digest,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -43,6 +49,9 @@ pub struct Action {
 	pub invocation: Invocation,
 	pub inputs: Option<InputSet>,
 	pub seed: Option<bool>,
+	pub spliced: bool,
+	wait_ns: u64,
+	diagnostics: Vec<String>,
 	outcome: String,
 	pub changes: Vec<String>,
 	roots: BTreeSet<String>,
@@ -67,10 +76,7 @@ impl Action {
 		};
 		Self {
 			id,
-			identity: format!(
-				"{kind} {} {:?} {} {:?} {:?}",
-				u.package, u.target.kind, u.target.name, u.mode, u.kind
-			),
+			identity: format!("{kind} {}", session.trace.units[unit]),
 			name,
 			kind: kind.into(),
 			deps: u.deps.iter().map(|d| d.unit).collect(),
@@ -84,6 +90,9 @@ impl Action {
 			},
 			inputs: None,
 			seed: None,
+			spliced: false,
+			wait_ns: 0,
+			diagnostics: Vec::new(),
 			outcome: "failed".into(),
 			changes: Vec::new(),
 			roots: BTreeSet::new(),
@@ -117,6 +126,7 @@ impl Action {
 
 	pub fn command(
 		&mut self,
+		trace: &Trace,
 		command: &crate::rustc::Invocation,
 		ambient: Vec<(String, String)>,
 		deps: &[crate::rustc::DepView],
@@ -134,13 +144,17 @@ impl Action {
 			invocation.env.insert(key.clone(), value);
 		}
 		invocation.ambient = ambient.into_iter().collect();
-		for dep in deps {
-			let label = dep
+		for (&unit, dep) in self.deps.iter().zip(deps) {
+			let label = &trace.units[unit];
+			let name = dep
 				.extern_name
-				.map_or_else(|| dep.unit.target.name.clone(), |name| format!("--extern {name}"));
+				.map_or_else(|| label.clone(), |name| format!("--extern {name} ({label})"));
 			invocation.dependencies.insert(
-				format!("{label} ({}, {:?})", dep.unit.package, dep.unit.mode),
-				dep.built.digest,
+				name,
+				Dependency {
+					unit,
+					digest: dep.built.digest,
+				},
 			);
 		}
 		Ok(())
@@ -149,12 +163,16 @@ impl Action {
 	fn compare(&mut self, old: &Self, roots: &BTreeMap<usize, BTreeSet<String>>) {
 		let before = &old.invocation;
 		let now = &self.invocation;
-		for (name, digest) in &now.dependencies {
-			if before.dependencies.get(name) != Some(digest) {
-				self.changes.push(match before.dependencies.get(name) {
-					Some(previous) => format!("dependency {name} {previous} -> {digest}"),
-					None => format!("added dependency {name} {digest}"),
-				});
+		for (name, dep) in &now.dependencies {
+			let digest = dep.digest;
+			let change = match before.dependencies.get(name) {
+				Some(previous) if previous.digest == digest => continue,
+				Some(previous) => format!("dependency {name} {} -> {digest}", previous.digest),
+				None => format!("added dependency {name} {digest}"),
+			};
+			self.changes.push(change);
+			if let Some(upstream) = roots.get(&dep.unit) {
+				self.roots.extend(upstream.iter().cloned());
 			}
 		}
 		for name in before
@@ -163,13 +181,6 @@ impl Action {
 			.filter(|k| !now.dependencies.contains_key(*k))
 		{
 			self.changes.push(format!("removed dependency {name}"));
-		}
-		if before.dependencies != now.dependencies {
-			for id in &self.deps {
-				if let Some(upstream) = roots.get(id) {
-					self.roots.extend(upstream.iter().cloned());
-				}
-			}
 		}
 		for (name, a, b) in [
 			("env", &before.env, &now.env),
@@ -222,6 +233,43 @@ impl Action {
 		}
 	}
 
+	pub fn diagnostic(&mut self, message: String) {
+		warn(&message);
+		self.diagnostics.push(message);
+	}
+
+	pub fn record_seed(&mut self, incremental: Option<&(Digest, PathBuf)>) {
+		let Some((id, dir)) = incremental else { return };
+		// Only finalized sessions are candidates. Rustc chooses which queries to reuse.
+		let available = || -> Result<bool> {
+			Ok(dir.try_exists()?
+				&& vango_cache::Seed::new(dir.clone())
+					.snapshot(
+						*id,
+						vango_cache::Observation {
+							invocation: *id,
+							inputs: InputSet::default(),
+						},
+					)?
+					.is_some())
+		};
+		match available() {
+			Ok(seed) => self.seed = Some(seed),
+			Err(error) => self.diagnostic(format!("cannot inspect incremental seed for {}: {error:#}", self.name)),
+		}
+	}
+
+	pub fn acquire(&mut self, jobs: &jobserver::Client) -> Result<jobserver::Acquired> {
+		let start = Instant::now();
+		let result = jobs.acquire();
+		self.wait_ns += nanos(start.elapsed());
+		result.context("acquiring a jobserver token")
+	}
+
+	fn work_ns(&self) -> u64 {
+		self.end_ns - self.start_ns - self.wait_ns
+	}
+
 	pub fn add_cpu(&mut self, cpu: Duration) {
 		self.cpu_ns += nanos(cpu);
 	}
@@ -260,18 +308,52 @@ impl Action {
 	}
 }
 
+fn warn(message: &str) {
+	use io::Write;
+	let _ = writeln!(io::stderr(), "warning: vango explain: {message}");
+}
+
 fn nanos(duration: Duration) -> u64 {
 	duration.as_nanos() as u64
 }
 
 pub struct Trace {
+	pub units: Vec<String>,
 	start: Instant,
 	actions: Mutex<Vec<Action>>,
 }
 
 impl Trace {
-	pub fn new() -> Self {
+	pub fn new(graph: &crate::unit::Graph) -> Self {
+		// Split same-target variants by the resolved graph, independent of scheduling and
+		// unit numbering. Keep unique targets comparable across feature/profile changes.
+		let mut units = Vec::new();
+		let mut variants = Vec::<Digest>::new();
+		let mut counts = BTreeMap::new();
+		for u in &graph.units {
+			let label = format!(
+				"{} {:?} {} {:?} {:?}",
+				u.package, u.target.kind, u.target.name, u.mode, u.kind
+			);
+			let mut deps: Vec<_> = u
+				.deps
+				.iter()
+				.map(|d| (&d.extern_name, variants[d.unit].as_bytes()))
+				.collect();
+			deps.sort();
+			let variant =
+				crate::cache::digest_of(format!("{label} {:?} {:?} {deps:?}", u.features, u.profile).as_bytes());
+			variants.push(variant);
+			*counts.entry(label.clone()).or_insert(0) += 1;
+			units.push(label);
+		}
+		for (label, variant) in units.iter_mut().zip(variants) {
+			if counts[&*label] > 1 {
+				*label = format!("{label} [{variant}]");
+			}
+		}
 		Self {
+			units,
 			start: Instant::now(),
 			actions: Mutex::default(),
 		}
@@ -281,7 +363,13 @@ impl Trace {
 		self.actions.lock().expect("trace").clear();
 	}
 
-	pub fn publish(&self, session: &Session, command: Command, failed: bool, inline: bool) -> Result<()> {
+	pub fn publish(&self, session: &Session, command: Command, failed: bool, inline: bool) {
+		if let Err(error) = self.save(session, command, failed, inline) {
+			warn(&format!("cannot publish local trace: {error:#}"));
+		}
+	}
+
+	fn save(&self, session: &Session, command: Command, failed: bool, inline: bool) -> Result<()> {
 		let dir = directory(&session.config, &session.workspace.root);
 		fs::create_dir_all(&dir)?;
 		// Serialize rotation and the last pointer across profiles, including failed builds.
@@ -301,11 +389,16 @@ impl Trace {
 		let key = format!("{command}-{profile}");
 		let current = dir.join(format!("{key}.json"));
 		let previous = match fs::read(&current) {
-			Ok(bytes) => {
-				let report = serde_json::from_slice::<Report>(&bytes)?;
-				write(&dir, &format!("{key}.previous.json"), &bytes)?;
-				Some(report)
-			}
+			Ok(bytes) => match serde_json::from_slice::<Report>(&bytes) {
+				Ok(report) => {
+					write(&dir, &format!("{key}.previous.json"), &bytes)?;
+					Some(report)
+				}
+				Err(error) => {
+					warn(&format!("cannot read previous trace {}: {error}", current.display()));
+					None
+				}
+			},
 			Err(e) if e.kind() == io::ErrorKind::NotFound => None,
 			Err(e) => return Err(e.into()),
 		};
@@ -313,7 +406,10 @@ impl Trace {
 		let mut report = Report {
 			command,
 			profile,
-			incomplete: failed || actions.iter().any(|a| a.outcome == "incomplete"),
+			incomplete: failed
+				|| actions
+					.iter()
+					.any(|a| a.outcome == "incomplete" || !a.diagnostics.is_empty()),
 			actions,
 			critical_path: vec![],
 			wall_ns: 0,
@@ -323,7 +419,8 @@ impl Trace {
 		write(&dir, &format!("{key}.json"), &serde_json::to_vec(&report)?)?;
 		write(&dir, "last", key.as_bytes())?;
 		if inline {
-			eprint!("{}", report.human());
+			use io::Write;
+			io::stderr().write_all(report.human().as_bytes())?;
 		}
 		Ok(())
 	}
@@ -397,7 +494,7 @@ impl Report {
 				})
 				.max()
 				.unwrap_or_default();
-			let cost = cost + (action.end_ns - action.start_ns);
+			let cost = cost + action.work_ns();
 			paths.insert(action.id, (cost, parent));
 			if tail.is_none() || cost > self.wall_ns {
 				self.wall_ns = cost;
@@ -436,8 +533,22 @@ impl Report {
 			if self.incomplete { " incomplete" } else { "" }
 		);
 		let actions: BTreeMap<_, _> = self.actions.iter().map(|a| (a.id, a)).collect();
+		let mut unchanged = BTreeMap::new();
 		for a in &self.actions {
-			let _ = write!(out, "{} {}", a.outcome, a.name);
+			if matches!(a.outcome.as_str(), "bypassed" | "local_hit" | "remote_hit")
+				&& !matches!(a.kind.as_str(), "test" | "doctest")
+				&& a.changes.is_empty()
+				&& a.roots.is_empty()
+				&& a.diagnostics.is_empty()
+			{
+				*unchanged.entry(&a.outcome).or_insert(0) += 1;
+				continue;
+			}
+			let outcome = if a.spliced { "spliced" } else { &a.outcome };
+			let _ = write!(out, "{outcome} {}", a.name);
+			for message in &a.diagnostics {
+				let _ = write!(out, " | {message}");
+			}
 			if let Some(seed) = a.seed {
 				let _ = write!(out, " seed={}", if seed { "reused" } else { "absent" });
 			}
@@ -451,10 +562,13 @@ impl Report {
 			}
 			out.push('\n');
 		}
+		for (outcome, count) in unchanged {
+			let _ = writeln!(out, "{count} unchanged ({outcome})");
+		}
 		let _ = write!(out, "critical path {:.2} ms", self.wall_ns as f64 / 1e6);
 		for id in &self.critical_path {
 			if let Some(a) = actions.get(id) {
-				let _ = write!(out, " -> {} ({:.2} ms)", a.name, (a.end_ns - a.start_ns) as f64 / 1e6);
+				let _ = write!(out, " -> {} ({:.2} ms)", a.name, a.work_ns() as f64 / 1e6);
 			}
 		}
 		out.push_str("\ntop CPU\n");

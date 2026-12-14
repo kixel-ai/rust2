@@ -92,7 +92,7 @@ fn run_one(
 				.current_dir(&invocation.cwd);
 			command.env_remove("VANGO_SUMMARY_DIR");
 			command.env(library_path_var(), library_path(session, outputs, unit, &deps, mounts)?);
-			action.command(&invocation, vec![], &deps, None)?;
+			action.command(&session.trace, &invocation, vec![], &deps, None)?;
 			match mounts {
 				Some(mounts) => Ok(mounts.status(command, &invocation.cwd)?),
 				None => Ok(vango_cache::wait(&mut command.spawn()?)?),

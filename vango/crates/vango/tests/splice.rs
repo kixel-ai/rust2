@@ -136,7 +136,9 @@ fn attempt(root: &Path, args: &[&str]) -> Output {
 	let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut command);
 	// What a debugger reads of the patch is spliced too, whatever the host's Cargo config says.
-	command.env("CARGO_PROFILE_DEV_DEBUG", "2");
+	command
+		.env("CARGO_PROFILE_DEV_DEBUG", "2")
+		.env("CARGO_INCREMENTAL", "1");
 	let (args, rest) = match args.iter().position(|a| *a == "--") {
 		Some(at) => args.split_at(at),
 		None => (args, &[][..]),
@@ -193,11 +195,35 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(workspace.app(), "hello 1 41 <7> 1");
 
 	workspace.edit("hub/src/lib.rs", "format!(\"hello {}\", 1)", "format!(\"hi {}\", 2)");
-	let output = workspace.vango(&["build"]);
+	let output = workspace.vango(&["build", "--explain"]);
 	assert_eq!(origin(&output, HUB_LIB), "Spliced");
 	assert_eq!(origin(&output, MID_LIB), "Fresh");
 	assert_eq!(origin(&output, APP_BIN), "Fresh");
 	assert!(stderr(&output).contains("1 spliced"), "{}", stderr(&output));
+	let trace = stderr(&output).replace('\\', "/");
+	assert!(
+		trace
+			.lines()
+			.any(|line| line.starts_with("spliced ") && line.contains("hub/src/lib.rs") && line.contains("seed=")),
+		"{trace}"
+	);
+	let report: serde_json::Value =
+		serde_json::from_slice(&fs::read(workspace.root.join("target/vango/.explain/build-dev.json")).unwrap())
+			.unwrap();
+	let edit = report["actions"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|a| a["spliced"] == true)
+		.unwrap();
+	assert_eq!(edit["outcome"], "disabled");
+	assert_eq!(edit["seed"], true);
+	let mut hasher = vango_cache::Hasher::new();
+	hasher.update(&fs::read(workspace.root.join("hub/src/lib.rs")).unwrap());
+	assert_eq!(
+		edit["inputs"]["file:workspace:hub/src/lib.rs"],
+		serde_json::to_value(hasher.finalize()).unwrap()
+	);
 	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
 	assert_eq!(workspace.app(), rebuilt(&workspace));
 

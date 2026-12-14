@@ -148,11 +148,11 @@ impl Ctx<'_> {
 	}
 
 	/// A job token for a local run, or `Cancelled` once the build has failed.
-	pub fn token(&self) -> Result<jobserver::Acquired> {
+	pub fn token(&self, action: &mut Action) -> Result<jobserver::Acquired> {
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
-		let token = self.jobserver.acquire().context("acquiring a jobserver token")?;
+		let token = action.acquire(&self.jobserver)?;
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
@@ -530,7 +530,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action) -
 	);
 	let key = inputs.invocation(kind, &invocation, &ambient, &extra)?;
 	action.invocation.driver = extra[1..dependency_offset].to_vec();
-	action.command(&invocation, ambient, deps, Some(&inputs))?;
+	action.command(&session.trace, &invocation, ambient, deps, Some(&inputs))?;
 	let native_dirs = rustc::native_dirs(deps);
 	let stamp = layout.stamp(meta);
 
@@ -558,7 +558,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action) -
 		out_dir: &out_dir,
 		native_dirs: native_dirs.clone(),
 	};
-	if let Some(spliced) = splice::attempt(context, edit)? {
+	if let Some(spliced) = splice::attempt(context, edit, action, incremental.as_ref())? {
 		return Ok(spliced);
 	}
 	// Unpacked split debuginfo leaves one sidecar per codegen unit. Their names also
@@ -622,22 +622,8 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action) -
 			publish = Some((seed, *id, dependencies));
 		}
 	}
-	if let Some((id, dir)) = &incremental {
-		// Snapshot only lists finalized session files. Rustc decides which queries it can reuse.
-		action.seed = Some(
-			dir.try_exists()?
-				&& Seed::new(dir.clone())
-					.snapshot(
-						*id,
-						Observation {
-							invocation: *id,
-							inputs: InputSet::default(),
-						},
-					)?
-					.is_some(),
-		);
-	}
-	let token = context.token()?;
+	action.record_seed(incremental.as_ref());
+	let token = context.token(action)?;
 	let started = SystemTime::now();
 	let finished = match driven {
 		None => match lint {
@@ -785,7 +771,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 	};
 	let ambient = ambient(Ambient::Script);
 	let key = inputs.invocation("build-script", &invocation, &ambient, &extra)?;
-	action.command(&invocation, ambient, deps, Some(&inputs))?;
+	action.command(&session.trace, &invocation, ambient, deps, Some(&inputs))?;
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = layout.stamp(&context.metas[index]);
 
@@ -813,7 +799,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 					fs::remove_dir_all(&out_dir)?;
 					fs::create_dir_all(&out_dir)?;
 				}
-				let token = context.token()?;
+				let token = context.token(action)?;
 				let started = SystemTime::now();
 				let finished = process::run(&invocation, &context.jobserver, None, |_| {})?;
 				drop(token);
