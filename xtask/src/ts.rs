@@ -153,6 +153,7 @@ pub fn prepare(repo: &Repo, packages: &[OsString], nextest: &mut Command, args: 
 			&& name != "prebuild"
 		{
 			let fixture = match name {
+				"zlib_chromium" => "zlib".to_owned(),
 				"codec_fuzz" => "codec".to_owned(),
 				_ => name.replace("::", "/"),
 			};

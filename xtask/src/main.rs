@@ -299,6 +299,7 @@ fn fix(repo: &Repo) -> Result<()> {
 		"rust2-step",
 		"-p",
 		"rust2-cancel",
+		"rust2-zlib",
 	]))?;
 	run(repo
 		.cargo(Toolchain::Stable)?
