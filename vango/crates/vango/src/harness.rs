@@ -72,6 +72,7 @@ pub fn run(
 	});
 	let mut suites = Vec::new();
 	let mut failed = false;
+	let mut error = None;
 	for root in roots {
 		let unit = &graph.units[root];
 		let doc = unit.mode == Mode::Doctest;
@@ -92,7 +93,13 @@ pub fn run(
 			action.cpu(run.cpu);
 		}
 		action.finish(session, if success { Outcome::Bypassed } else { Outcome::Failed });
-		let run = result?;
+		let run = match result {
+			Ok(run) => run,
+			Err(e) => {
+				error = Some(e);
+				break;
+			}
+		};
 		if !success {
 			failed = true;
 			eprintln!("error: test `{name}` failed with {}", run.reason());
@@ -104,6 +111,9 @@ pub fn run(
 	}
 	if let Some(path) = &options.junit {
 		report::write(path, &suites)?;
+	}
+	if let Some(error) = error {
+		return Err(error);
 	}
 	Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
 }
@@ -205,8 +215,9 @@ fn run_one(
 		timeout: options.timeout,
 		libraries: library_path(session, outputs, unit, &deps, mounts)?,
 	};
-	if doc || !unit.target.harness || args.iter().any(|a| matches!(a.as_str(), "--list" | "--help" | "-h")) {
-		batch::whole(&launch, &unit.target.name)
+	let info = args.iter().any(|a| matches!(a.as_str(), "--list" | "--help" | "-h"));
+	if doc || !unit.target.harness || info {
+		batch::whole(&launch, (!info).then_some(&unit.target.name))
 	} else {
 		batch::shard(&launch, session.jobs)
 	}

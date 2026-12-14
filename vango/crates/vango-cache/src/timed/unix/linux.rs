@@ -19,7 +19,7 @@ use std::{
 
 pub(super) fn supervise(
 	mut command: Command,
-	watch: impl FnOnce(ChildStdout, &UnixStream) -> io::Result<bool>,
+	watch: impl FnOnce(Option<ChildStdout>, &UnixStream) -> io::Result<bool>,
 ) -> io::Result<(Timed, Duration)> {
 	let (mut parent, relay) = UnixStream::pair()?;
 	// SAFETY: start uses only stack buffers and raw syscalls before exec or _exit.
@@ -28,7 +28,7 @@ pub(super) fn supervise(
 	}
 	let mut child = command.spawn()?;
 	drop(command);
-	let result = watch(child.stdout.take().expect("piped"), &parent);
+	let result = watch(child.stdout.take(), &parent);
 	// A timeout, cancellation or disappearance of the runner wakes the reaper too.
 	if !matches!(result, Ok(true)) {
 		parent.shutdown(std::net::Shutdown::Write)?;
@@ -81,6 +81,9 @@ fn start(mut relay: &UnixStream) -> io::Result<()> {
 			retry_on_intr(|| poll(&mut events, None))
 		});
 		let status = stop(pid)?;
+		// End the case deadline as soon as the leader exits. Still reap every
+		// descendant before returning, even if the parent has gone away.
+		let sent = relay.write_all(&status.to_ne_bytes());
 		// Killing and waiting for a direct child reparents its own children here.
 		// Read from the start each time. No child PID can be reused before we reap it.
 		loop {
@@ -98,7 +101,7 @@ fn start(mut relay: &UnixStream) -> io::Result<()> {
 			stop(pid)?;
 		}
 		wait?;
-		relay.write_all(&status.to_ne_bytes())
+		sent
 	})();
 	// SAFETY: run no inherited destructors or exit handlers.
 	unsafe { libc::_exit(result.map_or_else(|e| e.raw_os_error().unwrap_or(libc::EIO), |()| 0)) }

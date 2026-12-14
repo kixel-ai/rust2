@@ -1959,14 +1959,123 @@ static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 }
 
 #[test]
+fn runner_requires_native_completion_and_skips_information_requests() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		"#[test] fn early() { std::process::exit(0); }",
+	)
+	.unwrap();
+	for arg in ["--color=always", "--list", "--help"] {
+		let out = h
+			.command(&["test", "-p", "dep", "--junit", "results.xml"])
+			.args(["--", arg])
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		let info = arg != "--color=always";
+		assert_eq!(out.status.success(), info, "{arg}: {xml}");
+		assert!(!out.stdout.is_empty());
+		if info {
+			assert!(!xml.contains("<testcase "), "{arg}: {xml}");
+		} else {
+			assert!(xml.contains("process exited before libtest finished"), "{xml}");
+		}
+	}
+}
+
+#[test]
+fn runner_writes_the_whole_log() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn a() {}
+#[test] fn b() {}
+#[test] fn c() {}
+"#,
+	)
+	.unwrap();
+	for jobs in ["-j1", "-j2"] {
+		let out = h
+			.command(&["test", "-p", "dep", jobs])
+			.args(["--", "--logfile", "results.log"])
+			.output()
+			.unwrap();
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		assert_eq!(
+			fs::read_to_string(h.root.join("dep/results.log")).unwrap(),
+			"ok a\nok b\nok c\n"
+		);
+	}
+}
+
+#[test]
+fn runner_handles_multiline_ignore_reasons() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] #[ignore = "waiting for b\nwaiting for a\nmore"] fn a() {}
+#[test] fn b() {}
+"#,
+	)
+	.unwrap();
+	h.vango(&["test", "-p", "dep", "-j1", "--junit", "results.xml"]);
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	assert!(
+		xml.lines()
+			.any(|l| l.contains(r#"name="a""#) && l.contains("<skipped/>")),
+		"{xml}"
+	);
+	assert_eq!(xml.matches("<skipped/>").count(), 1, "{xml}");
+}
+
+#[test]
+fn runner_uses_launch_capture_settings() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn a() { println!("before\nrunning setup"); std::fs::write("a", std::process::id().to_string()).unwrap(); }
+#[test] fn b() { std::fs::write("b", std::process::id().to_string()).unwrap(); }
+"#,
+	)
+	.unwrap();
+	fs::create_dir_all(h.root.join(".cargo")).unwrap();
+	for (value, ambient) in [("1", "0"), ("0", "1")] {
+		fs::write(
+			h.root.join(".cargo/config.toml"),
+			format!("[env]\nRUST_TEST_NOCAPTURE = {{ value = \"{value}\", force = true }}\n"),
+		)
+		.unwrap();
+		let out = h
+			.command(&["test", "-p", "dep", "-j1"])
+			.env("RUST_TEST_NOCAPTURE", ambient)
+			.output()
+			.unwrap();
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		let text = String::from_utf8_lossy(&out.stdout);
+		assert_eq!(
+			fs::read(h.root.join("dep/a")).unwrap() != fs::read(h.root.join("dep/b")).unwrap(),
+			value == "1",
+			"{text}"
+		);
+		assert_eq!(text.contains("running setup"), value == "1", "{text}");
+	}
+}
+
+#[test]
 fn runner_times_out_a_case_and_its_descendant() {
+	use std::{io::Read, net::TcpListener, time::Duration};
+	let ready = TcpListener::bind("127.0.0.1:0").unwrap();
 	let h = Harness::new();
 	fs::write(
 		h.root.join("dep/src/lib.rs"),
 		r#"
 #[test] fn hangs() {
     if std::env::var_os("DESCENDANT").is_some() {
-        std::fs::write("descendant", "").unwrap();
+        let _peer = std::net::TcpStream::connect(std::env::var("READY").unwrap()).unwrap();
         loop { std::thread::park(); }
     }
     let mut worker = std::process::Command::new(std::env::current_exe().unwrap());
@@ -1993,12 +2102,23 @@ fn runner_times_out_a_case_and_its_descendant() {
 	}
 	let out = h
 		.command(&["test", "-p", "dep", "-j1", "--timeout", "1s", "--junit", "results.xml"])
+		.env("READY", ready.local_addr().unwrap().to_string())
 		.output()
 		.unwrap();
 	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
 	let xml = fs::read_to_string(h.root.join("results.xml"))
 		.unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stderr)));
-	assert!(h.root.join("dep/descendant").exists(), "{xml}");
+	ready.set_nonblocking(true).unwrap();
+	let (mut peer, _) = ready.accept().unwrap_or_else(|e| panic!("{e}: {xml}"));
+	peer.set_nonblocking(false).unwrap();
+	peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+	// Terminating the Windows job can reset the connection instead of sending FIN.
+	match peer.read(&mut [0]) {
+		Ok(0) => {}
+		#[cfg(windows)]
+		Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+		other => panic!("descendant socket did not close: {other:?}"),
+	}
 	assert!(
 		xml.lines()
 			.any(|line| line.contains(r#"name="hangs""#) && line.contains("timed out after 1s")),
@@ -2015,8 +2135,10 @@ fn runner_cancels_every_shard_and_its_private_groups() {
 
 	let h = Harness::new();
 	let ready = UnixListener::bind(h.root.join("dep/ready")).unwrap();
+	fs::write(h.root.join("dep/src/lib.rs"), "#[test] fn completed() {}").unwrap();
+	fs::create_dir_all(h.root.join("dep/tests")).unwrap();
 	fs::write(
-		h.root.join("dep/src/lib.rs"),
+		h.root.join("dep/tests/cancel.rs"),
 		r#"
 #[test] fn first() { worker() }
 #[test] fn second() { worker() }
@@ -2036,8 +2158,9 @@ fn worker() {
 	)
 	.unwrap();
 	for signal in ["-INT", "-TERM", "-HUP"] {
+		fs::write(h.root.join("results.xml"), "stale").unwrap();
 		let mut child = h
-			.command(&["test", "-p", "dep", "-j2"])
+			.command(&["test", "-p", "dep", "-j2", "--junit", "results.xml"])
 			.stderr(Stdio::piped())
 			.spawn()
 			.unwrap();
@@ -2059,6 +2182,9 @@ fn worker() {
 		let mut error = String::new();
 		child.stderr.take().unwrap().read_to_string(&mut error).unwrap();
 		assert!(error.contains("test run cancelled"), "{signal}: {error}");
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		assert!(xml.contains(r#"name="completed""#), "{xml}");
+		assert_eq!(xml.matches("<testcase ").count(), 1, "{xml}");
 	}
 }
 

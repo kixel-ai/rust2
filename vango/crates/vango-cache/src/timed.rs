@@ -17,20 +17,24 @@ pub enum Timed {
 	Expired,
 }
 
-/// Run in the command's package directory. Each true return from the stdout consumer starts
+type Progress<'a> = &'a mut dyn FnMut(&[u8]) -> io::Result<bool>;
+
+/// Inherit stdout unless a consumer is supplied. Each true return from the consumer starts
 /// a fresh deadline. On Unix the runner owns SIGINT, SIGTERM and SIGHUP from
 /// the first test through process exit. Any of them cancels all shards.
 pub fn timed(
 	mut command: Command,
 	mounts: Option<&Mounts>,
 	timeout: Duration,
-	progress: impl FnMut(&[u8]) -> bool,
+	progress: Option<Progress<'_>>,
 ) -> io::Result<(Timed, Duration)> {
 	if let Some(mounts) = mounts {
 		let cwd = command.get_current_dir().ok_or(io::ErrorKind::InvalidInput)?.to_owned();
 		mounts.configure(&mut command, &cwd)?;
 	}
-	command.stdout(Stdio::piped());
+	if progress.is_some() {
+		command.stdout(Stdio::piped());
+	}
 	#[cfg(unix)]
 	return unix::run(command, timeout, progress);
 	#[cfg(windows)]
@@ -40,68 +44,70 @@ pub fn timed(
 #[cfg(windows)]
 mod windows {
 	use super::*;
-	use std::{process::Child, sync::mpsc, thread};
+	use std::process::{Child, ChildStdout};
 
 	pub(super) fn run(
 		mut command: Command,
 		timeout: Duration,
-		mut progress: impl FnMut(&[u8]) -> bool,
+		mut progress: Option<Progress<'_>>,
 	) -> io::Result<(Timed, Duration)> {
 		let mut deadline = Instant::now() + timeout;
 		let (mut child, group) = spawn(&mut command)?;
-		let mut stdout = child.stdout.take().expect("piped");
-		enum Event {
-			Output(Vec<u8>),
-			Exit,
-		}
-		let result = thread::scope(|scope| {
-			let (sender, receiver) = mpsc::sync_channel(4);
-			let output = sender.clone();
-			scope.spawn(move || {
-				let mut buf = [0; 8192];
-				loop {
-					match stdout.read(&mut buf) {
-						Ok(0) => break,
-						Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-						read => {
-							if output.send(read.map(|n| Event::Output(buf[..n].to_vec()))).is_err() {
-								break;
-							}
-						}
-					}
-				}
-			});
-			let leader = &child;
-			scope.spawn(move || {
-				let _ = sender.send(observe(leader).map(|()| Event::Exit));
-			});
-			let result = loop {
-				let Some(left) = deadline.checked_duration_since(Instant::now()) else {
-					break Ok(false);
-				};
-				match receiver.recv_timeout(left) {
-					Ok(Ok(Event::Output(bytes))) => {
-						if progress(&bytes) {
-							deadline = Instant::now() + timeout;
-						}
-					}
-					Ok(Ok(Event::Exit)) => break Ok(true),
-					Ok(Err(error)) => break Err(error),
-					Err(mpsc::RecvTimeoutError::Timeout) => break Ok(false),
-					Err(mpsc::RecvTimeoutError::Disconnected) => break Err(io::ErrorKind::BrokenPipe.into()),
-				}
+		let mut stdout = child.stdout.take();
+		let mut buf = [0; 8192];
+		// Only this thread reads the pipe. Peek before reading so even a failed
+		// job termination cannot strand a reader or an exit observer in a join.
+		let exited = loop {
+			let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+				break false;
 			};
-			// A grandchild can hold stdout open even when the command exited normally.
-			terminate(group)?;
-			for event in receiver {
-				if let Event::Output(bytes) = event? {
-					progress(&bytes);
+			let mut wait = left.as_millis().clamp(1, u128::from(u32::MAX - 1)) as u32;
+			if let (Some(pipe), Some(feed)) = (&mut stdout, &mut progress) {
+				let available = available(pipe)?;
+				if available > 0 {
+					let n = pipe.take(available).read(&mut buf)?;
+					if feed(&buf[..n])? {
+						deadline = Instant::now() + timeout;
+					}
+					wait = 0;
+				} else {
+					wait = 1;
 				}
 			}
-			result
-		});
+			// SAFETY: child keeps the process handle open throughout this bounded wait.
+			match unsafe { WaitForSingleObject(child.as_raw_handle(), wait) } {
+				WAIT_OBJECT_0 => break true,
+				WAIT_TIMEOUT => {}
+				_ => return Err(io::Error::last_os_error()),
+			}
+		};
+		terminate(group)?;
 		let (status, cpu) = crate::wait(&mut child)?;
-		Ok((if result? { Timed::Exited(status) } else { Timed::Expired }, cpu))
+		if let (Some(pipe), Some(feed)) = (stdout, progress) {
+			let n = available(&pipe)?;
+			let mut rest = pipe.take(n);
+			loop {
+				let n = rest.read(&mut buf)?;
+				if n == 0 {
+					break;
+				}
+				feed(&buf[..n])?;
+			}
+		}
+		Ok((if exited { Timed::Exited(status) } else { Timed::Expired }, cpu))
+	}
+
+	fn available(pipe: &ChildStdout) -> io::Result<u64> {
+		let mut bytes = 0;
+		let null = std::ptr::null_mut();
+		// SAFETY: the pipe handle is live, and only the byte count is requested.
+		if unsafe { PeekNamedPipe(pipe.as_raw_handle(), null, 0, null.cast(), &mut bytes, null.cast()) } == 0 {
+			let error = io::Error::last_os_error();
+			if error.kind() != io::ErrorKind::BrokenPipe {
+				return Err(error);
+			}
+		}
+		Ok(bytes.into())
 	}
 
 	use std::os::windows::{
@@ -109,10 +115,15 @@ mod windows {
 		process::CommandExt,
 	};
 	use windows_sys::Win32::{
-		Foundation::{HANDLE, WAIT_OBJECT_0},
+		Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
 		System::{
-			JobObjects::{AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject},
-			Threading::{CREATE_SUSPENDED, INFINITE, WaitForSingleObject},
+			JobObjects::{
+				AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+				JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+				TerminateJobObject,
+			},
+			Pipes::PeekNamedPipe,
+			Threading::{CREATE_SUSPENDED, WaitForSingleObject},
 		},
 	};
 
@@ -129,6 +140,20 @@ mod windows {
 		}
 		// SAFETY: CreateJobObjectW returned a fresh handle we own.
 		let job = unsafe { OwnedHandle::from_raw_handle(handle) };
+		let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+		limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+		// SAFETY: the job is live and the buffer matches the information class and size.
+		if unsafe {
+			SetInformationJobObject(
+				handle,
+				JobObjectExtendedLimitInformation,
+				std::ptr::from_ref(&limits).cast(),
+				std::mem::size_of_val(&limits) as u32,
+			)
+		} == 0
+		{
+			return Err(io::Error::last_os_error());
+		}
 		// Assign before the first instruction so no descendant can escape the job.
 		let mut child = command.creation_flags(CREATE_SUSPENDED).spawn()?;
 		let process = child.as_raw_handle();
@@ -147,14 +172,6 @@ mod windows {
 		child.kill()?;
 		child.wait()?;
 		Err(error)
-	}
-
-	fn observe(child: &Child) -> io::Result<()> {
-		// SAFETY: the child keeps its process handle open throughout the wait.
-		if unsafe { WaitForSingleObject(child.as_raw_handle(), INFINITE) } != WAIT_OBJECT_0 {
-			return Err(io::Error::last_os_error());
-		}
-		Ok(())
 	}
 
 	fn terminate(job: OwnedHandle) -> io::Result<()> {

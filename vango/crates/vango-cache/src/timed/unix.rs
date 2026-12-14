@@ -47,27 +47,25 @@ fn install() -> io::Result<UnixStream> {
 pub(super) fn run(
 	command: Command,
 	timeout: Duration,
-	mut progress: impl FnMut(&[u8]) -> bool,
+	mut progress: Option<Progress<'_>>,
 ) -> io::Result<(Timed, Duration)> {
 	let cancel = CANCEL
 		.get_or_init(install)
 		.as_ref()
 		.map_err(|e| io::Error::other(e.to_string()))?;
 	let mut deadline = Instant::now() + timeout;
-	supervise(command, |mut stdout, exit| {
+	supervise(command, |stdout, exit| {
 		let mut buf = [0; 8192];
-		let mut fds = [
-			PollFd::new(cancel, PollFlags::IN),
-			PollFd::new(exit, PollFlags::IN),
-			PollFd::new(&stdout, PollFlags::IN),
-		];
-		let mut open = true;
+		let mut fds = vec![PollFd::new(cancel, PollFlags::IN), PollFd::new(exit, PollFlags::IN)];
+		if let Some(pipe) = &stdout {
+			fds.push(PollFd::new(pipe, PollFlags::IN));
+		}
 		let exited = loop {
 			let Some(left) = deadline.checked_duration_since(Instant::now()) else {
 				break false;
 			};
 			let slice = left.min(Duration::from_millis(i32::MAX as u64));
-			match poll(&mut fds[..if open { 3 } else { 2 }], Some(&slice.try_into().unwrap())) {
+			match poll(&mut fds, Some(&slice.try_into().unwrap())) {
 				Ok(0) | Err(Errno::INTR) => continue,
 				Err(e) => return Err(e.into()),
 				Ok(_) => {}
@@ -78,23 +76,25 @@ pub(super) fn run(
 			if !fds[1].revents().is_empty() {
 				break true;
 			}
-			let n = rustix::io::retry_on_intr(|| rustix::io::read(&stdout, &mut buf[..]))?;
-			open = n != 0;
-			if open && progress(&buf[..n]) {
+			let pipe = stdout.as_ref().expect("stdout readiness");
+			let n = rustix::io::retry_on_intr(|| rustix::io::read(pipe, &mut buf[..]))?;
+			if n == 0 {
+				fds.pop();
+			} else if progress.as_mut().expect("piped stdout")(&buf[..n])? {
 				deadline = Instant::now() + timeout;
 			}
 		};
 		// Bound even a continuously writing descendant
 		// by the bytes already available, without waiting for EOF.
-		if open {
-			let available = ioctl_fionread(&stdout)?;
-			let mut rest = (&mut stdout).take(available);
+		if let (Some(pipe), Some(feed)) = (stdout, progress) {
+			let available = ioctl_fionread(&pipe)?;
+			let mut rest = pipe.take(available);
 			loop {
 				let n = rest.read(&mut buf)?;
 				if n == 0 {
 					break;
 				}
-				progress(&buf[..n]);
+				feed(&buf[..n])?;
 			}
 		}
 		Ok(exited)
