@@ -6,8 +6,9 @@
 use std::{
 	collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 	env, fs,
+	io::Write as _,
 	path::{Path, PathBuf},
-	process::{Command, ExitCode, ExitStatus},
+	process::{Command, ExitCode, ExitStatus, Stdio},
 	sync::Arc,
 	time::Duration,
 };
@@ -47,6 +48,19 @@ pub const TEST_ID: &str = "VANGO_TEST_ID";
 const SPEC: &str = ".vlink.json";
 /// The directory under the profile holding the trampolines.
 const TRAMPOLINES: &str = ".vango-link";
+
+mod prelink;
+pub use prelink::{GROUP as PRELINK, SIDECAR as PRELINK_SIDECAR, outputs as prelink_outputs};
+
+/// The third-party crates a link of `unit` through the trampoline may prelink.
+pub fn prelink_group<'a>(
+	session: &Session,
+	unit: usize,
+	built: impl Fn(usize) -> &'a Built,
+) -> Result<Option<prelink::Group>> {
+	let kind = session.graph.units[unit].kind;
+	prelink::group(session, unit, linker(session, kind)?, built)
+}
 
 /// Act as rustc's linker when vango runs as the trampoline.
 pub fn trampoline() -> Option<ExitCode> {
@@ -162,6 +176,11 @@ fn install_one(path: &Path) -> Result<()> {
 		// reachable through the inner target even when this executable is hidden.
 		if exe.starts_with("/vango") {
 			fs::copy(&exe, &staged)?;
+			// A prelinked executable finds its library beside it, through its run path's `$ORIGIN`.
+			for library in prelink::libraries(&exe)? {
+				let name = library.file_name().expect("a library names a file");
+				fs::copy(&library, path.with_file_name(name))?;
+			}
 		} else {
 			std::os::unix::fs::symlink(&exe, &staged)?;
 		}
@@ -335,14 +354,75 @@ fn response_file(text: &str) -> Vec<String> {
 fn exec() -> Result<ExitCode> {
 	let linker = PathBuf::from(env::var_os(LINKER).context("no linker named")?);
 	let mut command = Command::new(&linker);
-	command.args(env::args_os().skip(1)).env_remove(MODE).env_remove(LINKER);
-	if let Some(flag) = single_thread(&linker, &linker_args()?) {
-		command.arg(flag);
+	command.env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
+	let args = linker_args()?;
+	let thread = single_thread(&linker, &args);
+	// rustc writes a response file only when the line exceeds the system's limit, so a rewritten line
+	// goes back into one beside it.
+	let responses = env::args_os()
+		.skip(1)
+		.find_map(|arg| Some(Path::new(arg.to_str()?.strip_prefix('@')?).parent()?.to_owned()));
+	let mut response = None;
+	match env::var(PRELINK) {
+		Ok(group) => {
+			let group = serde_json::from_str(&group).with_context(|| format!("reading {PRELINK}"))?;
+			let mut run = |args: &[String], quiet: bool| {
+				let mut command = Command::new(&linker);
+				command.env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
+				let _file = pass(&mut command, args, responses.as_deref())?;
+				if quiet {
+					command.stdout(Stdio::null()).stderr(Stdio::null());
+				}
+				command
+					.status()
+					.with_context(|| format!("running {}", linker.display()))
+			};
+			let (args, decision) = prelink::apply(&linker, args, &group, &mut run)?;
+			if let Some(decision) = decision {
+				let out = args
+					.windows(2)
+					.find(|w| w[0] == "-o")
+					.map(|w| w[1].clone())
+					.context("rustc linked without -o")?;
+				fs::write(format!("{out}{PRELINK_SIDECAR}"), decision)?;
+			}
+			response = pass(&mut command, &args, responses.as_deref())?;
+		}
+		Err(env::VarError::NotPresent) => {
+			command.args(env::args_os().skip(1));
+		}
+		Err(error) => return Err(error).context(PRELINK),
 	}
+	command.args(thread);
 	let status = command
 		.status()
 		.with_context(|| format!("running {}", linker.display()))?;
+	drop(response);
 	Ok(exit_code(status))
+}
+
+/// Pass `args` to `command`, in a response file in `dir` when there is one, which lives as long as the
+/// returned path.
+fn pass(command: &mut Command, args: &[String], dir: Option<&Path>) -> Result<Option<tempfile::TempPath>> {
+	let Some(dir) = dir else {
+		command.args(args);
+		return Ok(None);
+	};
+	let mut text = String::new();
+	for arg in args {
+		for c in arg.chars() {
+			if matches!(c, '\\' | ' ' | '\t' | '\n' | '"' | '\'') {
+				text.push('\\');
+			}
+			text.push(c);
+		}
+		text.push('\n');
+	}
+	let mut file = tempfile::NamedTempFile::new_in(dir)?;
+	file.write_all(text.as_bytes())?;
+	let path = file.into_temp_path();
+	command.arg(format!("@{}", utf8(&path)?));
+	Ok(Some(path))
 }
 
 fn exit_code(status: ExitStatus) -> ExitCode {
@@ -1183,13 +1263,13 @@ fn link(
 		removed: &[],
 	};
 	let stamp = layout.stamp(&format!("link-{name}"));
-	if Stamp::fresh(context, &stamp, key, &inputs, deps)?.is_some_and(|s| s.files == [exe.clone()]) {
+	if Stamp::fresh(context, &stamp, key, &inputs, deps)?.is_some_and(|s| s.files.first() == Some(&exe)) {
 		return Ok((exe, Origin::Fresh));
 	}
 	let reason = match context.cache.fetch(key, &inputs, deps, action)? {
 		Lookup::Hit(restored) => {
 			ensure!(
-				restored.files == [exe.clone()],
+				restored.files.first() == Some(&exe),
 				"a cached link restored unexpected files"
 			);
 			let digest = files_digest(deps, &restored.files)?;
@@ -1275,12 +1355,27 @@ fn link(
 	}
 	args.push("-o".into());
 	args.push(utf8(&exe)?.to_owned());
-	if let Some(flag) = single_thread(program, &args) {
-		args.push(flag.into());
+	let thread = single_thread(program, &args);
+	let mut files = vec![exe.clone()];
+	let prelinked = match unified {
+		None => prelink::group(session, group[0].unit, linker, |dep| &built[dep])?,
+		Some(_) => None,
+	};
+	if let Some(prelinked) = prelinked {
+		let mut link = |args: &[String], quiet: bool| {
+			let mut command = Command::new(program);
+			command.args(args);
+			let (finished, status) = run_status(context, action, &mut command, quiet)?;
+			cpu += finished;
+			Ok(status)
+		};
+		let (rewritten, decision) = prelink::apply(program, args, &prelinked, &mut link)?;
+		args = rewritten;
+		files.extend(decision.map(|name| prelink::outputs(deps, &name)).into_iter().flatten());
 	}
+	args.extend(thread.map(String::from));
 	let _ = fs::remove_file(&exe);
 	cpu += run(context, action, Command::new(program).args(&args))?;
-	let files = vec![exe.clone()];
 	let digest = files_digest(deps, &files)?;
 	Stamp::write(&stamp, key, InputSet::default(), &files, digest, Vec::new())?;
 	if context.cache.enabled() {
@@ -1293,6 +1388,25 @@ fn link(
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
 fn run(context: &Ctx, action: &mut crate::explain::Action, command: &mut Command) -> Result<Duration> {
+	let (cpu, status) = run_status(context, action, command, false)?;
+	if !status.success() {
+		let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy()).collect();
+		bail!(
+			"linking failed with {status}: {} {}",
+			command.get_program().display(),
+			args.join(" ")
+		);
+	}
+	Ok(cpu)
+}
+
+/// Run a linker step, returning its CPU time and status. A quiet step's output is discarded.
+fn run_status(
+	context: &Ctx,
+	action: &mut crate::explain::Action,
+	command: &mut Command,
+	quiet: bool,
+) -> Result<(Duration, ExitStatus)> {
 	command
 		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
 		.env("LC_ALL", "C");
@@ -1307,17 +1421,13 @@ fn run(context: &Ctx, action: &mut crate::explain::Action, command: &mut Command
 		removed: &[],
 	};
 	action.invocation.env.clone_from(&invocation.env);
-	let finished = crate::process::run(&invocation, &context.jobserver, None, |line| eprintln!("{line}"))?;
+	let finished = crate::process::run(&invocation, &context.jobserver, None, |line| {
+		if !quiet {
+			eprintln!("{line}");
+		}
+	})?;
 	action.add_cpu(finished.cpu_time);
-	if !finished.status.success() {
-		bail!(
-			"linking failed with {}: {} {}",
-			finished.status,
-			invocation.program.display(),
-			invocation.args.join(" ")
-		);
-	}
-	Ok(finished.cpu_time)
+	Ok((finished.cpu_time, finished.status))
 }
 
 pub(crate) fn entry(stem: &str) -> String {

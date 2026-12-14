@@ -390,6 +390,11 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 					let sender = sender.clone();
 					let publish = !readers[index].is_empty();
 					let closure = link_deps[index].take();
+					// A link may prelink any crate it reaches, so it sees every unit it depends on.
+					let mut reached = vec![None; units.len()];
+					for &dep in closure.iter().flatten() {
+						reached[dep] = built[dep].clone();
+					}
 					running += 1;
 					scope.spawn(move || {
 						let kind = if units[index].mode == Mode::RunCustomBuild {
@@ -398,7 +403,7 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 							"compile"
 						};
 						let mut action = Action::new(context.session, index, index, kind);
-						let result = execute(context, index, &deps, &mut action, publish.then_some(&sender))
+						let result = execute(context, index, &deps, &reached, &mut action, publish.then_some(&sender))
 							.with_context(|| describe(context.session, &units[index]));
 						if let Some(closure) = closure {
 							action.deps = closure;
@@ -485,6 +490,7 @@ fn execute(
 	context: &Ctx,
 	index: usize,
 	deps: &[Arc<Built>],
+	reached: &[Option<Arc<Built>>],
 	action: &mut Action,
 	publish: Option<&Sender>,
 ) -> Result<Built> {
@@ -511,7 +517,7 @@ fn execute(
 			origin: Origin::Deferred,
 		}),
 		Mode::RunCustomBuild => run_script(context, index, &views, action),
-		_ => compile(context, index, &views, action, publish),
+		_ => compile(context, index, &views, reached, action, publish),
 	}
 }
 
@@ -519,6 +525,7 @@ fn compile(
 	context: &Ctx,
 	index: usize,
 	deps: &[DepView],
+	reached: &[Option<Arc<Built>>],
 	action: &mut Action,
 	mut metadata_sender: Option<&Sender>,
 ) -> Result<Built> {
@@ -534,6 +541,16 @@ fn compile(
 		&& session.workspace.is_member(&unit.package);
 	let mounts = context.mounts_for(unit);
 	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, mounts)?;
+	if let link::Plan::Exec = link::plan(session, index)?
+		&& let Some(group) = link::prelink_group(session, index, |dep| {
+			reached[dep]
+				.as_deref()
+				.expect("a link runs after every unit it reaches")
+		})? {
+		invocation
+			.env
+			.insert(link::PRELINK.into(), serde_json::to_string(&group)?);
+	}
 	let render = |line: &str| render(line, mounts);
 	let layout = context.layouts.get(unit.kind);
 	let out = layout.out_dir(unit, &package.name, meta, session.workspace.is_local(&unit.package));
@@ -710,6 +727,7 @@ fn compile(
 						&& (name.ends_with(".rcgu.o")
 							|| name.ends_with(".rcgu.dwo")
 							|| name.contains(".vlink.")
+							|| name.ends_with(link::PRELINK_SIDECAR)
 							|| name.ends_with(".vango")))
 						|| (unit.mode == Mode::Test && name == executable))
 				{
@@ -859,6 +877,15 @@ fn compile(
 			files.push(path);
 		}
 	}
+	// A prelinked executable needs its shared library, so the library joins the outputs it restores with.
+	let mut prelinked = Vec::new();
+	for file in files
+		.iter()
+		.filter(|f| f.to_string_lossy().ends_with(link::PRELINK_SIDECAR))
+	{
+		prelinked.extend(link::prelink_outputs(out_dir, &fs::read_to_string(file)?));
+	}
+	files.extend(prelinked);
 	files.sort();
 	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
 	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;

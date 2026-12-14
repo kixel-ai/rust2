@@ -591,6 +591,25 @@ Measured on 2026-12-13 on a 32-CPU shared host under heavy load, rustc 1.98.1, f
 - The original five rounds recorded 96 tokio failures in separate runs and 238 additional failures in the combined harness that passed alone. Those runs used the workspace root and a stale temporary directory, so the counts cannot establish the effect of sharing a process. Replaying the saved binaries once from the package directory with a fresh environment gave zero failures across 1398 separate outcomes. The combined run reported only 641 outcomes before the 600-second limit. All 163 reported failures passed alone with `--exact`. The remaining 757 outcomes are unknown. Run CPU is not comparable. The original runs showed thread exhaustion and interference between tests sharing the process-wide panic hook. Preserving isolation would require a process per original target.
 - A one-file change would invalidate the group. With `CARGO_INCREMENTAL=0`, rebuilding the whole group took 40.2–57.4 CPU-s versus a median 0.25 CPU-s for one separate target. The benchmark did not time an incremental edit. The group’s frontend runs serially in one rustc (10–16 CPU-s), while separate targets can compile in parallel. The largest, `rt_common`, took 10.6 CPU-s in all.
 
+### Prelinked third-party crates
+
+[vango-relink.sh](vango-relink.sh) builds moq-relay cold with one vango, then rebuilds it after three body edits of `rs/moq-relay/src/main.rs`, each rerunning only the bin crate's compile and its link, and runs it once per vango to compare. With [prelinking](/vango/README.md), the edits link against `deps/libvango-3p-<hash>.so` instead of the third-party rlibs.
+
+Run `bench/build/vango-relink.sh MOQ-CHECKOUT VANGO LABEL` in the dev shell. Each run extracts the moq checkout's committed HEAD under rust2's `.tmp/` and removes the snapshot and build outputs on exit. Uncommitted edits are ignored. [The regression test](vango-relink.test.sh) saves the caller's source during a build and checks it survives both success and failure.
+
+Measured on 2026-12-13 at the corpus pin on a shared 32-CPU x86_64 host, main at `3a5da2f` against [PR #1730](https://github.com/kixel-ai/rust2/pull/1730), in user+system CPU seconds of the whole `vango build` (vango's own count of the rerun action in parentheses), one run each:
+
+| step | main CPU-s | prelinked CPU-s | main wall s | prelinked wall s |
+| --- | ---: | ---: | ---: | ---: |
+| cold | 460.1 (456.3) | 463.9 (460.3) | 71.8 | 82.0 |
+| edit 1 | 4.83 (3.9) | 4.31 (3.4) | 3.78 | 2.81 |
+| edit 2 | 4.92 (4.0) | 4.10 (3.3) | 4.02 | 2.54 |
+| edit 3 | 5.00 (4.1) | 3.92 (3.1) | 4.58 | 2.59 |
+
+- 222 third-party crates pass the proof and load from a 32 MB shared library.
+- Each relink takes 0.5 to 1.1 CPU-s less, 11% to 22% of the edit, and about a third less wall time. The bin crate's own compile, about 3 CPU-s, stays.
+- The cold build pays about 4 CPU-s once per group key, to build the library and link the proof executable. Its wall time moved more than that with the host's load.
+
 ## Third-party opt-level in vango
 
 On [2026-12-13 the maintainer chose level 1](https://github.com/kixel-ai/rust2/pull/1726#issuecomment-7675026381) for registry and git target dependencies under `dev`, `test`, and profiles inheriting `dev`. The quest's “combined cost falls” criterion counts all runs sharing a lockfile because the shared cache makes nearly every later run warm.
