@@ -145,11 +145,7 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 		return match rest.as_slice() {
 			[arg] if arg == "--check" => Ok(Task::Mise(mise::Mode::Check)),
 			[arg] if arg == "--fix" => Ok(Task::Mise(mise::Mode::Fix)),
-			_ => Err(Error::msg(
-				"usage: just xtask bench build|ffi|generation|ts [args...]    run a benchmark suite
-mise --check|--fix"
-					.into(),
-			)),
+			_ => Err(Error::msg("usage: just xtask mise --check|--fix".into())),
 		};
 	}
 	if first == "cut" {
