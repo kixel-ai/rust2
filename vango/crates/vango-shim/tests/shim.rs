@@ -335,6 +335,7 @@ fn another_worktree_hits_every_crate() {
 	// Restored dep-info, artifact notices, and diagnostics name this worktree, never the producer's.
 	let replayed = text(&replayed);
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 	assert!(replayed.contains("unused variable"), "{replayed}");
 	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
 		let path = entry.unwrap().path();
@@ -349,7 +350,7 @@ fn another_worktree_hits_every_crate() {
 		let mut lines: Vec<String> = output
 			.lines()
 			.filter(|line| line.contains("compiler-message"))
-			.map(|line| line.replace(ws.to_str().unwrap(), "<ws>"))
+			.map(|line| line.replace(&json_path(ws), "<ws>"))
 			.collect();
 		lines.sort();
 		lines
@@ -733,6 +734,11 @@ fn cargo_shim_copied_as_cargo_wraps_rustc() {
 /// What rust2-release passes rustdoc for its JSON.
 const JSON_FLAGS: &str = "-Z unstable-options --document-private-items --output-format=json --cap-lints=allow";
 
+fn json_path(path: &Path) -> String {
+	let quoted = serde_json::to_string(path).unwrap();
+	quoted[1..quoted.len() - 1].to_owned()
+}
+
 /// Each crate's rustdoc JSON in the workspace's doc directory, with the workspace's path as `<ws>`.
 fn docs(ws: &Path) -> Vec<(String, String)> {
 	let mut docs: Vec<(String, String)> = fs::read_dir(ws.join("target/doc"))
@@ -742,7 +748,7 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 		.map(|path| {
 			let json = fs::read_to_string(&path).unwrap();
 			let name = path.file_name().unwrap().to_string_lossy().into_owned();
-			(name, json.replace(ws.to_str().unwrap(), "<ws>"))
+			(name, json.replace(&json_path(ws), "<ws>"))
 		})
 		.collect();
 	docs.sort();
@@ -786,6 +792,7 @@ fn rustdoc_json_restores_in_another_worktree() {
 	assert_eq!(stats.actions, compiles + 3, "{stats:?}");
 	assert_eq!(stats.local_hits, 2 * compiles + 3, "{stats:?}");
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 
 	// The restored JSON is what rustdoc writes uncached, extern crates' paths naming this worktree.
 	let plain = fixture.workspace("plain");
@@ -798,11 +805,8 @@ fn rustdoc_json_restores_in_another_worktree() {
 	run(command);
 	let expected = docs(&plain);
 	assert_eq!(expected.len(), 3);
-	assert!(
-		expected
-			.iter()
-			.any(|(_, json)| json.contains("<ws>/target/debug/deps/"))
-	);
+	let deps = json_path(&Path::new("<ws>").join("target").join("debug").join("deps").join(""));
+	assert!(expected.iter().any(|(_, json)| json.contains(&deps)), "{deps}");
 	assert_eq!(docs(&b), expected);
 	assert_eq!(docs(&a), expected);
 
