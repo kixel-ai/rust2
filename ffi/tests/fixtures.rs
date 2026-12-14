@@ -1903,8 +1903,8 @@ fn cpp_protocol(scripts: &[protocol::Script]) {
 /// functions, runs its script on the JVM, then refuses a library of another contract.
 #[test]
 fn api_kotlin() {
+	let classes = kotlin_classes();
 	let api = api_host();
-	let classes = kotlin_classes(api);
 	let java = |classpath: &[&Path], args: &[&str]| kotlin_vm(&api.lib, classpath, args);
 	// Each run replays while what the JVM loads of the binding is unchanged.
 	let reads = kotlin_reads(&api.lib, &classes);
@@ -2414,8 +2414,8 @@ fn kotlin_reads(lib: &Path, classes: &Path) -> [PathBuf; 3] {
 #[test]
 #[ignore = "slow: just ffi protocol"]
 fn api_kotlin_protocol_nightly() {
+	let classes = kotlin_classes();
 	let api = api_host();
-	let classes = kotlin_classes(api);
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin-nightly"),
 		&protocol::scripts(PROTOCOL_SEEDS, 2000, 400, protocol::Profile::KOTLIN),
@@ -2426,7 +2426,8 @@ fn api_kotlin_protocol_nightly() {
 
 /// The api fixture's Kotlin, `tests/api.kt`, the transcript's script, and
 /// `tests/protocol.kt`, compiled.
-fn kotlin_classes(api: &HostGlue) -> PathBuf {
+fn kotlin_classes() -> PathBuf {
+	let out = api_export();
 	let classes = scratch().join("api").join("kotlin");
 	let jar = PathBuf::from(coroutines());
 	let script = kotlin_transcript();
@@ -2434,8 +2435,8 @@ fn kotlin_classes(api: &HostGlue) -> PathBuf {
 		tests: &crate::TESTS,
 		stamp: &step::stamp(&classes),
 		reads: &[
-			&api.out.join("kotlin").join("api.kt"),
-			&api.out.join("kotlin").join("rust2"),
+			&out.join("kotlin").join("api.kt"),
+			&out.join("kotlin").join("rust2"),
 			&manifest_dir().join("tests").join("api.kt"),
 			&script,
 			&manifest_dir().join("tests").join("protocol.kt"),
@@ -2443,7 +2444,7 @@ fn kotlin_classes(api: &HostGlue) -> PathBuf {
 		],
 		writes: &[&classes],
 	}
-	.run(&mut kotlinc(&api.out, &script, &classes));
+	.run(&mut kotlinc(out, &script, &classes));
 	classes
 }
 
@@ -3292,7 +3293,6 @@ fn kotlin_contract(kotlin: &Path) -> u64 {
 /// compiler checks, a move or a borrow, fails to compile instead.
 #[test]
 fn api_swift() {
-	let api = api_host();
 	let SwiftApi {
 		dir,
 		module,
@@ -3315,6 +3315,7 @@ fn api_swift() {
 			.args(["-swift-version", "5", "-typecheck"])
 			.arg(&source),
 	);
+	let api = api_host();
 	// The test's executor preference is macOS 15's.
 	let exe = dir.join("api-test");
 	let test = manifest_dir().join("tests").join("api.swift");
@@ -5477,6 +5478,13 @@ fn llvm_objcopy() -> &'static Path {
 /// The go command in `module`, whose runtime links the api fixture's static library.
 fn go(module: &Path, args: &[&str]) -> Command {
 	let mut cmd = Command::new("go");
+	// cgo probes each generated declaration through the C compiler. On Linux the
+	// dev shell's Clang handles the large API and shapes packages much faster than GCC.
+	if cfg!(target_os = "linux")
+		&& let Some(clang) = std::env::var_os("RUST2_CLANG")
+	{
+		cmd.env("CC", Path::new(&clang).with_file_name("clang"));
+	}
 	cmd.args(args)
 		.current_dir(module)
 		.env("CGO_ENABLED", "1")
