@@ -412,6 +412,34 @@ The median ratio fell from 1.072 on main to 0.947 with pipelining. The pipelined
 
 To repeat, build separate release binaries for each revision (use separate Cargo target directories to avoid stale binaries). Run only the cold steps from `bench/build/vango.sh moq` in the build-bench shell. Use the same pinned checkout and package list throughout, a new empty target for each build and a fresh local daemon per pair. Run each `measure` through `quest gate` within one gated sequence. Omit Clippy, hub, warm builds and test execution. Instruction counters were unavailable.
 
+### Cold test builds at the same optimization level
+
+Run `nix develop .#build-bench --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
+
+The private scratch directory holds the timings and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
+
+On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests ([archive order](/quest/m0/vango-unified-archive-order.md)). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-bench shell, set:
+
+```bash
+host=$(rustc -vV | sed -n 's/^host: //p')
+export RUSTFLAGS="-C link-arg=-B$(rustc --print sysroot)/lib/rustlib/$host/bin/gcc-ld -C link-arg=-fuse-ld=lld"
+```
+
+Five alternating cold pairs per corpus on 2026-12-13, with no build failures or cache hits in those pairs. Values are medians, with ranges in parentheses. Compute each ratio from the raw wall times in the same round and round only the median and range for display. The profiling run timed the commands directly and used temporary wall timers around cache fetch and seed lookup, child processes (including build scripts and linkers), and final upload drain. Chain totals count children only up to metadata release where applicable. The saved trace alone gives token waits and child CPU, not the other wall timers.
+
+| Corpus | Actions | Cargo s | Vango s | Vango / Cargo | Chain child s | Chain daemon ms | Chain token ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| moq | 558 | 40.83 (39.85–55.30) | 49.72 (41.59–53.16) | 1.044 (0.936–1.302) | 46.54 | 30 | 125 |
+| rust2 | 238 | 13.90 (13.00–19.13) | 17.42 (15.42–27.05) | 1.260 (1.177–1.414) | 16.58 | 36 | 0.1 |
+
+Drain took under 3 ms in each build. The moq comparison is noisy. Compiling the moq-net test alone took 25–32 s on the chain. On rust2, vango was slower in every pair. Cargo's fingerprint timestamps show the vango binary and its `build` integration test compiling concurrently for 1.13–1.20 s in every pair. Vango always compiled that test after the binary, taking 0.90–1.22 s before the shared link. This accounts for only part of the gap. The executable digest contributes to the test's key and a compile can read the executable through `CARGO_BIN_EXE_vango`.
+
+Two further rust2 pairs through `--cold-pairs` without temporary timers measured 15.3 and 15.1 s for vango against 13.8 s for Cargo both times. The builds retired 776G and 773G user instructions respectively, excluding the daemon. The smaller wall gap with similar work reinforces the need to distinguish serial dependencies from variable host contention.
+
+### Cold builds with normal defaults
+
+Keep these results separate from scheduling parity. Vango optimizes third-party code for warm runs. One default-profile vango run per corpus did more work. On moq it ran 853 actions, including two builds of `object_store` with identical features at different optimization levels. On rust2 it ran 243 actions and the SQLite build script took 16.3 s with `OPT_LEVEL=1`. These samples identify different work and cannot establish a speedup.
+
 ### Opt-in consumer baselines
 
 One run per row on Fedora (Ryzen 9 9950X) on 2026-12-13. Instructions are in billions and exclude the daemons. Wall time includes waiting for them.
