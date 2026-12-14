@@ -461,6 +461,38 @@ Measured on 2026-12-13 on `fedora` (Ryzen 9 9950X, 32 CPUs, load 6 to 20), one r
 - A cold build costs 7 to 93% more and a warm run 0 to 19% less. Summed over the five corpora, `default` costs 3945G more per cold build (7055G to 11000G) and saves 949G per warm edit and test run (9734G to 8785G), so it pays back after about 4 test runs per lockfile (moq 6.1, rust2 6.5, rind 1.7, rust2-ffi 12, moq-pro about 60 without its database tests). vango's cache builds each dependency once per lockfile and serves it to every later run, worktree, and host through a hub, so the fleet pays the cold side once and the warm side on every CI and agent test run.
 - rust2-ffi's levels 1 and 2 are left out: an explicit wildcard in `nightly/Cargo.toml` also reaches the glue crates the tests export, whose manifests copy the workspace's profiles, so cargo rebuilt every glue dependency optimized (`perf record` at level 2: the exporter's own code fell from 111G to 30G while LLVM grew by 618G). `default` changes no manifest, so the glue builds as before and only the exporter speeds up.
 
+## Optimized library test overlays in vango
+
+Keep the overlay limited to unoptimized libraries. On the workspace member `rust2-ir` at dev opt-level 3, the overlay saved 22% of cold library-and-test CPU. It saved no measurable CPU on `build`, grew the rlib 2.1% and added 8 bytes to one stripped consumer. One workload with overlapping runtime ranges cannot rule out slowdowns from exporting private items.
+
+Five alternating stock/driver pairs on Linux x86-64 (Xeon 6973P-C VM), median [min, max]. Compile figures are Vango's per-process CPU totals with dependencies fresh, cache and incremental off. Runtime includes writing the consumer's output to a file. No hardware PMU was available.
+
+| Work | Stock | Driver |
+| --- | ---: | ---: |
+| `build` library CPU-s | 21.3 [20.3, 21.9] | 21.4 [20.6, 22.2] |
+| `test --no-run` library and tests CPU-s | 33.9 [33.4, 34.8] | 26.5 [26.1, 30.1] |
+| `test --no-run` tests alone CPU-s | 12.5 [12.0, 13.1] | 4.7 [4.3, 4.9] |
+| Consumer CPU-s (user + system) | 0.79 [0.74, 0.81] | 0.78 [0.75, 0.85] |
+| Consumer elapsed seconds | 1.19 [0.91, 1.51] | 0.93 [0.91, 1.10] |
+| rlib bytes | 5,789,934 | 5,909,302 |
+| Stripped consumer bytes | 903,656 | 903,664 |
+
+The library alone still costs about four fifths of the overlay pair. The 7.8 CPU-s saved on tests alone accounts for the 7.4 saved together within noise. Both test binaries passed all 13 tests. No compile failed or fell back, and each pair produced identical 44,244,200-byte output.
+
+To reproduce, temporarily extend the final condition in [`dedup::eligible`](/vango/crates/vango/src/dedup.rs) to `(profile.opt_level == "0" || !profile.release)`. In [vango-dedup.sh](vango-dedup.sh)'s `vango` function only, set `CARGO_PROFILE_DEV_OPT_LEVEL=3 CARGO_INCREMENTAL=0` alongside `CARGO_TARGET_DIR` and add `-v`, saving the merged output before `cpu` filters it to check for fallback. Run `bench/build/vango-dedup.sh rust2-ir rust2_ir 5` in the dev shell with no other driver on PATH. Verify `vango units --of test` and `--of build` show level 3 for the member under the same environment and only the driver arm emits a `.vango` sidecar.
+
+For runtime and size, link this consumer against each final `build` rlib with the pinned nightly's `rustc --edition=2024 -C opt-level=3 -C strip=symbols -L dependency="$deps" --extern rust2_ir="$rlib"`, where `deps=.tmp/vango-dedup/target-{stock,dedup}/vango/debug/deps` for the corresponding arm. Alternate five pairs from the repository root under GNU time (`%U %S %e`), redirect stdout to separate files and compare each pair with `cmp`.
+
+```rust
+fn main() {
+    let docs = std::fs::read_to_string("ffi/README.md").unwrap();
+    for _ in 0..200 {
+        let out = rust2_ir::doc::plain(std::hint::black_box(&docs));
+        print!("{out}");
+    }
+}
+```
+
 ## Checking every vango overlay after expansion
 
 Keep the source scan and the conditional expansion check. On `rust2-driver-launch`, forcing the check cost a median 11 ms of CPU per test rebuild (7%) and 15 ms with the library cold too (5%). Each was slower in 27 of 30 pairs. The ranges overlap, but the paired medians held in both run orders (11 ms for tests alone and 14–16 ms together).
