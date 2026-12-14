@@ -48,11 +48,15 @@ fn codec() {
 		let native = prepare(&args);
 		(args, native)
 	};
-	let passed = native
+	let outcomes: Vec<_> = native
 		.lines()
-		.filter(|line| line.starts_with("test ") && line.ends_with(" ... ok"))
-		.count();
-	assert_eq!(passed, 8, "{native}");
+		.filter_map(|line| {
+			let case = line.strip_prefix("test ")?.strip_suffix(" ... ok")?;
+			let name = case.trim_end_matches(" - should panic");
+			Some(serde_json::json!({"name":name,"result":"pass","should_panic":name!=case}))
+		})
+		.collect();
+	assert_eq!(outcomes.len(), 8, "{native}");
 	assert!(native.contains("test::truncated - should panic ... ok"), "{native}");
 	for (options, tier) in [
 		(&["--args-file"][..], "mir"),
@@ -64,7 +68,10 @@ fn codec() {
 			.args(options)
 			.arg(&args));
 		let report: serde_json::Value = serde_json::from_str(&output).unwrap();
-		assert_eq!(report, serde_json::json!({"tier":tier,"tests":passed,"result":"pass"}));
+		assert_eq!(
+			report,
+			serde_json::json!({"tier":tier,"tests":8,"result":"pass","outcomes":outcomes,"error":null})
+		);
 	}
 	std::fs::remove_file(args).unwrap();
 }

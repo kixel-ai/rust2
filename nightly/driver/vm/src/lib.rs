@@ -8,10 +8,12 @@ extern crate rustc_attr_ir;
 extern crate rustc_borrowck;
 extern crate rustc_driver;
 extern crate rustc_hir;
+extern crate rustc_infer;
 extern crate rustc_interface;
 extern crate rustc_middle;
 extern crate rustc_session;
 extern crate rustc_span;
+extern crate rustc_trait_selection;
 
 mod arena;
 mod compiler;
@@ -53,8 +55,25 @@ pub fn main() -> ExitCode {
 			rustc_driver::compiler_entrypoint(&args, &mut rustc_driver::TimePassesCallbacks::default())
 		});
 	}
-	let result = if let Some(rustc::Invocation::Wrapper) = rustc::Invocation::detect(&args) {
-		capture(&args[1..])
+	let result = if let Some(invocation) = rustc::Invocation::detect(&args) {
+		if matches!(
+			invocation,
+			rustc::Invocation::Workspace { .. } | rustc::Invocation::Wrapper
+		) && env::var_os("CARGO_PRIMARY_PACKAGE").is_some()
+			&& env::var_os("RUST2_VM_ARGS").is_some()
+		{
+			let expanded = rustc_driver::args::arg_expand_all(
+				&rustc_session::EarlyDiagCtxt::new(rustc_session::config::ErrorOutputType::default()),
+				&args[2..],
+			);
+			if expanded.iter().any(|a| a == "--test") {
+				capture([vec![args[1].clone()], expanded].concat())
+			} else {
+				return invocation.run("rust2-vm", args, |_, _| Ok(None));
+			}
+		} else {
+			return invocation.run("rust2-vm", args, |_, _| Ok(None));
+		}
 	} else {
 		cli(&args[1..])
 	};
@@ -87,8 +106,8 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 			"--yolo" if mode == Mode::Test => mode = Mode::Yolo,
 			"--prove" if mode == Mode::Yolo => mode = Mode::Prove,
 			"--filter" if mode != Mode::Check => filter = args.next().ok_or(USAGE)?,
-			"--save-args" if replay.is_none() => save = Some(args.next().ok_or(USAGE)?),
-			"--args-file" if save.is_none() => replay = Some(args.next().ok_or(USAGE)?),
+			"--save-args" if replay.is_none() && save.is_none() => save = Some(args.next().ok_or(USAGE)?),
+			"--args-file" if save.is_none() && replay.is_none() => replay = Some(args.next().ok_or(USAGE)?),
 			"--" if save.is_none() && replay.is_none() => {
 				let mut direct = vec!["rustc".to_owned()];
 				direct.extend(args.map(String::from));
@@ -97,7 +116,7 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 			_ => return Err(USAGE.into()),
 		}
 	}
-	let (dir, argv): (PathBuf, Vec<String>) = if let Some(path) = replay {
+	let (dir, argv, vars): Captured = if let Some(path) = replay {
 		serde_json::from_slice(&std::fs::read(path)?)?
 	} else {
 		let invocation = prepare()?;
@@ -109,10 +128,11 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 	if argv.is_empty() {
 		return Err("empty rustc invocation".into());
 	}
-	if dir != env::current_dir()? {
+	if !vars.is_empty() || dir != env::current_dir()? {
 		let mut child = Command::new(env::current_exe()?);
 		child
 			.current_dir(dir)
+			.envs(vars)
 			.arg(if mode == Mode::Check { "check" } else { "test" });
 		if matches!(mode, Mode::Yolo | Mode::Prove) {
 			child.arg("--yolo");
@@ -135,24 +155,26 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 	Ok(run(&argv, mode, filter, json))
 }
 
-fn prepare() -> Result<(PathBuf, Vec<String>)> {
+// Cargo can reuse a checked dependency. It must never consider the intercepted
+// crate fresh, so the driver writes its own metadata outside Cargo's output.
+type Captured = (PathBuf, Vec<String>, std::collections::BTreeMap<String, String>);
+
+fn prepare() -> Result<Captured> {
 	let tools = launch::Toolchain::resolve("rust2-vm")?;
 	let host = host_tuple();
 	let sysroot = launch::sysroot::test_sysroot("rust2-vm", host)?;
 	let target = env::current_dir()?.join("target/rust2-vm");
-	std::fs::create_dir_all(&target)?;
-	let staging = env::temp_dir().join(format!("rust2-vm-{}", std::process::id()));
-	std::fs::create_dir(&staging)?;
-	let path = staging.join("args.json");
+	let output = target.join("replay");
+	std::fs::create_dir_all(&output)?;
+	let path = target.join(format!("args-{}.json", std::process::id()));
 	let environment = tools.env();
 	let cargo = environment.iter().find(|(k, _)| *k == "CARGO").ok_or("missing Cargo")?;
-	let status = Command::new(&cargo.1)
+	let mut command = Command::new(&cargo.1);
+	command
 		.envs(environment.iter().cloned())
 		.args(["check", "--tests", "--quiet", "--target", host, "--target-dir"])
 		.arg(&target)
-		.env_remove("RUSTC_WORKSPACE_WRAPPER")
 		.env_remove("CARGO_BUILD_WARNINGS")
-		.env("RUSTC_WRAPPER", env::current_exe()?)
 		.env("RUST2_VM_ARGS", &path)
 		.env(
 			"CARGO_ENCODED_RUSTFLAGS",
@@ -160,30 +182,50 @@ fn prepare() -> Result<(PathBuf, Vec<String>)> {
 				"--sysroot\x1f{}\x1f-Zalways-encode-mir\x1f-Zmir-opt-level=0",
 				sysroot.display()
 			),
-		)
-		.status();
+		);
+	rust2_driver::cargo::Wrap::Workspace.apply(&mut command, &launch::exe()?);
+	let status = command.status()?;
 	let data = std::fs::read(&path);
 	if data.is_ok() {
-		std::fs::remove_file(&path)?;
+		std::fs::remove_file(&path)?
 	}
-	std::fs::remove_dir(staging)?;
-	if !status?.success() {
+	if !status.success() {
 		return Err("Cargo failed to prepare the test crate".into());
 	}
-	Ok(serde_json::from_slice(&data.map_err(|_| "expected one test crate")?)?)
+	let (dir, mut args, vars): Captured = serde_json::from_slice(&data.map_err(|_| "expected one test crate")?)?;
+	let index = args
+		.iter()
+		.position(|s| s == "--out-dir")
+		.ok_or("missing Cargo output directory")?;
+	args[index + 1] = output.to_str().ok_or("non-UTF-8 output directory")?.to_owned();
+	// Cargo consumes rustc's JSON stream. Replays report their own diagnostics.
+	args.retain(|a| !a.starts_with("--error-format=") && !a.starts_with("--json="));
+	Ok((dir, args, vars))
 }
 
-fn capture(args: &[String]) -> Result<ExitCode> {
-	if env::var_os("CARGO_PRIMARY_PACKAGE").is_some() && args.iter().any(|a| a == "--test") {
-		use std::io::Write;
-		let path = env::var_os("RUST2_VM_ARGS").ok_or("missing capture path")?;
-		let mut out = std::fs::File::create_new(path)?;
-		out.write_all(&serde_json::to_vec(&(env::current_dir()?, args))?)?;
-		return Ok(ExitCode::SUCCESS);
+fn capture(args: Vec<String>) -> Result<ExitCode> {
+	use std::io::Write;
+	let path = env::var_os("RUST2_VM_ARGS").ok_or("missing capture path")?;
+	let mut out = std::fs::File::create_new(path).map_err(|e| match e.kind() {
+		std::io::ErrorKind::AlreadyExists => "expected one test crate, found multiple test targets".to_owned(),
+		_ => e.to_string(),
+	})?;
+	// Keep the package's compile-time env! inputs without serializing the
+	// caller's process environment or Cargo registry credentials.
+	let mut vars = std::collections::BTreeMap::new();
+	for (key, value) in env::vars_os() {
+		let Some(key) = key.to_str() else { continue };
+		if key.starts_with("CARGO_PKG_")
+			|| matches!(
+				key,
+				"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "CARGO_CRATE_NAME" | "CARGO_BIN_NAME" | "OUT_DIR"
+			) {
+			vars.insert(
+				key.to_owned(),
+				value.into_string().map_err(|_| format!("non-UTF-8 value for {key}"))?,
+			);
+		}
 	}
-	Ok(if Command::new(&args[0]).args(&args[1..]).status()?.success() {
-		ExitCode::SUCCESS
-	} else {
-		ExitCode::FAILURE
-	})
+	out.write_all(&serde_json::to_vec(&(env::current_dir()?, args, vars))?)?;
+	Ok(ExitCode::SUCCESS)
 }

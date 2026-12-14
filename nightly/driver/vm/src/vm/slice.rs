@@ -172,7 +172,7 @@ impl Machine<'_> {
 				let copies = source.into_iter().map(|at| self.copy(at)).collect::<Result<Vec<_>>>()?;
 				for (i, value) in copies.into_iter().enumerate() {
 					let target = self.elements(slice)?[dest + i];
-					self.arena.replace(target, Some(value))?;
+					self.arena.store(target, value)?;
 				}
 				Ok(Value::Fields(Vec::new()))
 			}

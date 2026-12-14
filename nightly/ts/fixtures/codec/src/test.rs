@@ -5,6 +5,12 @@ use crate::{harness, lite};
 
 #[test]
 fn varints() {
+	for value in [1u64 << 30, (1u64 << 62) - 1] {
+		let mut wire = Vec::new();
+		Encoder::new(&mut wire, Form::Quic).varint(value).unwrap();
+		assert_eq!(wire, (value | (3u64 << 62)).to_be_bytes());
+		assert_eq!(Decoder::new(&wire, Form::Quic).varint().unwrap(), value);
+	}
 	for form in [
 		Form::Quic,
 		Form::LeadingOnes { seven: true },
@@ -96,6 +102,8 @@ fn versions() {
 
 #[test]
 fn harness_and_errors() {
+	// Argument replay runs from the workspace with the fixture package's environment.
+	assert_eq!(env!("CARGO_PKG_NAME"), "codec-fixture");
 	assert_eq!(
 		harness::run(&[2, 0x80]),
 		[

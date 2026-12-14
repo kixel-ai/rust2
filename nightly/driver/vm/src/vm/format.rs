@@ -33,7 +33,11 @@ pub(super) struct Method<'tcx> {
 
 fn method<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>, debug: bool) -> Option<Method<'tcx>> {
 	let base = ty.peel_refs();
-	let guest = if base.is_integral() || base.is_bool() {
+	let guest = if base.is_integral()
+		|| base.is_bool()
+		|| base.is_str()
+		|| matches!(base.kind(), ty::Float(ty::FloatTy::F32 | ty::FloatTy::F64))
+	{
 		None
 	} else {
 		let trait_id = tcx.get_diagnostic_item(rustc_span::Symbol::intern(if debug { "Debug" } else { "Display" }))?;
@@ -74,7 +78,7 @@ fn native_debug<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>, instance: Instance<'t
 		})
 }
 
-fn utf8_error(tcx: TyCtxt<'_>, adt: ty::AdtDef<'_>) -> bool {
+pub(super) fn utf8_error(tcx: TyCtxt<'_>, adt: ty::AdtDef<'_>) -> bool {
 	tcx.get_diagnostic_item(sym::Vec)
 		.is_some_and(|v| v.krate == adt.did().krate)
 		&& tcx.item_name(adt.did()).as_str() == "FromUtf8Error"
@@ -283,6 +287,8 @@ impl Debug for Native<'_, '_> {
 		let value = self.vm.arena.read(self.at).map_err(|_| fmt::Error)?;
 		match value {
 			Value::Bits(n) => match self.ty.kind() {
+				ty::Float(ty::FloatTy::F32) => Debug::fmt(&f32::from_bits(*n as u32), f),
+				ty::Float(ty::FloatTy::F64) => Debug::fmt(&f64::from_bits(*n as u64), f),
 				ty::Bool => Debug::fmt(&(*n != 0), f),
 				ty::Uint(_) => Debug::fmt(n, f),
 				ty::Int(_) => match self.vm.width(self.ty).map_err(|_| fmt::Error)? {
@@ -348,6 +354,18 @@ impl<'tcx> Machine<'tcx> {
 	fn render(&mut self, index: usize, mut at: Address, options: FormattingOptions) -> Result<String> {
 		let Method { mut ty, guest, debug } = self.methods[index];
 		while let ty::Ref(_, inner, _) = *ty.kind() {
+			if inner.is_str() {
+				let s = String::from_utf8(self.bytes(self.arena.read(at)?)?).map_err(|_| Failure::InvalidMir)?;
+				let mut text = String::new();
+				let mut f = options.create_formatter(&mut text);
+				if debug {
+					Debug::fmt(&s, &mut f)
+				} else {
+					Display::fmt(&s, &mut f)
+				}
+				.map_err(|_| Failure::InvalidMir)?;
+				return Ok(text);
+			}
 			let Value::Ref(next) = self.arena.read(at)? else {
 				return Err(Failure::InvalidMir);
 			};
@@ -364,7 +382,7 @@ impl<'tcx> Machine<'tcx> {
 				return Err(Failure::InvalidMir);
 			};
 			for field in fields {
-				self.release(field)?;
+				self.arena.release(field)?;
 			}
 			if variant.as_usize() != 0 {
 				return Err(Failure::Panic);
@@ -377,7 +395,11 @@ impl<'tcx> Machine<'tcx> {
 			Debug::fmt(&Native { vm: self, at, ty }, &mut f)
 		} else {
 			let n = self.arena.read(at)?.clone().bits()?;
-			if ty.is_bool() {
+			if ty == self.tcx.types.f32 {
+				Display::fmt(&f32::from_bits(n as u32), &mut f)
+			} else if ty == self.tcx.types.f64 {
+				Display::fmt(&f64::from_bits(n as u64), &mut f)
+			} else if ty.is_bool() {
 				Display::fmt(&(n != 0), &mut f)
 			} else if ty.is_signed() {
 				let shift = 128 - self.width(ty)?;
@@ -423,7 +445,7 @@ impl<'tcx> Machine<'tcx> {
 					Ok(_) => Value::Enum(VariantIdx::from_usize(0), vec![self.arena.alloc(Some(value.clone()))]),
 					Err(err) => {
 						for &field in fields {
-							self.release(field)?;
+							self.arena.release(field)?;
 						}
 						Value::Enum(
 							VariantIdx::from_usize(1),
@@ -454,7 +476,7 @@ impl<'tcx> Machine<'tcx> {
 				self.string(text)
 			}
 			(Op::Print, [arguments]) => {
-				print!("{}", self.format_args(arguments)?);
+				eprint!("{}", self.format_args(arguments)?);
 				Value::Fields(vec![])
 			}
 			(op @ (Op::WriteStr | Op::WriteFmt), [Value::Ref(at), value]) => {

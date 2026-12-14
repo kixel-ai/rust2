@@ -5,8 +5,9 @@ use rustc_attr_ir::find_attr;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_hir::def::DefKind;
 use rustc_interface::interface::{Compiler, Config};
-use rustc_middle::ty::TyCtxt;
+use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::def_id::LocalDefId;
+use rustc_span::sym;
 
 use crate::{Mode, vm};
 
@@ -16,8 +17,33 @@ pub struct Test {
 	pub panic: bool,
 }
 
+impl Test {
+	pub fn output<'tcx>(&self, tcx: TyCtxt<'tcx>) -> ty::Ty<'tcx> {
+		tcx.fn_sig(self.id).instantiate_identity().skip_binder().output()
+	}
+}
+
+#[derive(Default)]
+pub struct Report {
+	outcomes: Vec<serde_json::Value>,
+	error: Option<serde_json::Value>,
+}
+
+impl Report {
+	pub fn error(&mut self, tcx: TyCtxt<'_>, span: rustc_span::Span, kind: &str, message: &str) {
+		let span = tcx.sess.source_map().span_to_diagnostic_string(span.source_callsite());
+		self.error = Some(serde_json::json!({"kind":kind,"message":message,"span":span}));
+	}
+
+	pub fn outcome(&mut self, name: &str, pass: bool, panic: bool) {
+		self.outcomes
+			.push(serde_json::json!({"name":name,"result":if pass {"pass"}else{"fail"},"should_panic":panic}));
+	}
+}
+
 struct Session<'a> {
 	mode: Mode,
+	report: Report,
 	filter: &'a str,
 	tier: &'static str,
 	count: usize,
@@ -33,6 +59,7 @@ pub fn run(args: &[String], mode: Mode, filter: &str, json: bool) -> ExitCode {
 		mode,
 		filter,
 		count: 0,
+		report: Report::default(),
 		passed: false,
 		tier: if matches!(mode, Mode::Yolo | Mode::Prove) {
 			"yolo"
@@ -46,10 +73,14 @@ pub fn run(args: &[String], mode: Mode, filter: &str, json: bool) -> ExitCode {
 	if json {
 		println!(
 			"{}",
-			serde_json::json!({"tier": session.tier, "result": verdict, "tests": session.count})
+			serde_json::json!({"tier": session.tier, "result": verdict, "tests": session.count,"outcomes":session.report.outcomes,"error":session.report.error})
 		);
 	} else {
-		println!("tier={} {verdict} tests={}", session.tier, session.count);
+		print!("tier={} {verdict} tests={}", session.tier, session.count);
+		if let Some(error) = session.report.error {
+			print!(" kind={} span={}", error["kind"], error["span"])
+		}
+		println!();
 	}
 	if pass { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
@@ -127,15 +158,33 @@ impl Session<'_> {
 				return;
 			};
 			if !find_attr!(tcx, id, Ignore { .. }) {
-				tests.push(Test {
+				let span = tcx.def_span(id);
+				let test = Test {
 					id,
 					name,
 					panic: find_attr!(tcx, id, ShouldPanic { .. }),
-				});
+				};
+				let output = test.output(tcx);
+				let reason = if find_attr!(tcx, id, ShouldPanic { reason: Some(_) }) {
+					Some("unsupported #[should_panic(expected = ...)]")
+				} else if !(output.is_unit()
+					|| output.is_never()
+					|| matches!(output.kind(),ty::Adt(adt,args) if tcx.is_diagnostic_item(sym::Result,adt.did()) && args.type_at(0).is_unit()))
+				{
+					Some("unsupported test return type")
+				} else {
+					None
+				};
+				if let Some(reason) = reason {
+					self.report.error(tcx, span, "Refusal", reason);
+					tcx.dcx().span_err(span, reason);
+					return;
+				}
+				tests.push(test);
 			}
 		}
 		tests.sort_by(|a, b| a.name.cmp(&b.name));
 		self.count = tests.len();
-		self.passed = vm::evaluate(tcx, &tests, self.mode) && tcx.dcx().has_errors().is_none();
+		self.passed = vm::evaluate(tcx, &tests, self.mode, &mut self.report) && tcx.dcx().has_errors().is_none();
 	}
 }

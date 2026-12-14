@@ -182,3 +182,141 @@ fn validates_hidden_calls_and_pointers() {
 		}
 	}
 }
+
+#[test]
+fn owned() {
+	differential("owned", 2);
+}
+
+#[test]
+fn constants() {
+	differential("constants", 4);
+}
+
+#[test]
+fn refuses_before_execution() {
+	for (name, kind) in [
+		("bad_constant", "foreign ABI call"),
+		("expected", "should_panic(expected"),
+		("bad_clone", "foreign ABI call"),
+	] {
+		for options in [
+			&["check", "--json"][..],
+			&["test", "--json"],
+			&["test", "--yolo", "--json"],
+			&["test", "--yolo", "--prove", "--json"],
+		] {
+			let output = fixture(name, options, false);
+			let report: serde_json::Value = serde_json::from_str(output.lines().next().unwrap()).unwrap();
+			assert_eq!(report["outcomes"], serde_json::json!([]), "{output}");
+			assert_eq!(report["error"]["kind"], "Refusal", "{output}");
+			assert!(
+				report["error"]["span"]
+					.as_str()
+					.unwrap()
+					.contains(&format!("{name}.rs:")),
+				"{output}"
+			);
+			assert!(output.contains(kind), "{output}");
+		}
+	}
+}
+
+#[test]
+fn individual_results() {
+	let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("tests/fixture");
+	let exe = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("outcomes{}", std::env::consts::EXE_SUFFIX));
+	assert!(
+		Command::new("rustc")
+			.current_dir(dir)
+			.args(["--edition=2024", "--test", "outcomes.rs", "-o"])
+			.arg(&exe)
+			.status()
+			.unwrap()
+			.success()
+	);
+	let output = Command::new(exe).arg("--test-threads=1").output().unwrap();
+	assert_eq!(output.status.code(), Some(101));
+	let native = String::from_utf8(output.stdout).unwrap();
+	let mut cases = Vec::new();
+	for line in native.lines() {
+		let Some((case, status)) = line.strip_prefix("test ").and_then(|s| s.split_once(" ... ")) else {
+			continue;
+		};
+		let name = case.split_whitespace().next().unwrap();
+		cases.push(name);
+		let success = status == "ok";
+		for mode in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
+			let args = [mode, &["--filter", name, "--json"]].concat();
+			let text = fixture("outcomes", &args, success);
+			let report: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+			let result = if success { "pass" } else { "fail" };
+			assert_eq!(
+				report["outcomes"],
+				serde_json::json!([{"name":name,"result":result,"should_panic":case.contains("should panic")}]),
+				"{text}"
+			);
+			if !success {
+				let kind = match name {
+					"returns_err" => "ReturnedErr",
+					"missing_panic" => "MissingPanic",
+					_ => "Panic",
+				};
+				assert_eq!(report["error"]["kind"], kind, "{text}");
+				assert!(
+					report["error"]["span"].as_str().unwrap().contains("outcomes.rs:"),
+					"{text}"
+				);
+			}
+		}
+	}
+	assert_eq!(cases.len(), 7, "{native}");
+}
+
+#[test]
+fn dependency_drop() {
+	let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("tests/fixture");
+	let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+	let lib = tmp.join("libdep.rlib");
+	let exe = tmp.join(format!("dependency{}", std::env::consts::EXE_SUFFIX));
+	let rustc = || {
+		let mut cmd = Command::new("rustc");
+		cmd.current_dir(&dir).args(["--edition=2024", "-Zmir-opt-level=0"]);
+		cmd
+	};
+	assert!(
+		rustc()
+			.args(["dep.rs", "--crate-type=rlib", "-Zalways-encode-mir", "-o"])
+			.arg(&lib)
+			.status()
+			.unwrap()
+			.success()
+	);
+	let external = format!("dep={}", lib.display());
+	let args = ["--test", "dependency.rs", "--extern", &external];
+	assert!(rustc().args(args).arg("-o").arg(&exe).status().unwrap().success());
+	assert!(Command::new(&exe).status().unwrap().success());
+	for options in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
+		for refuse in [false, true] {
+			let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-vm"));
+			cmd.current_dir(&dir)
+				.args(options)
+				.args(["--json", "--", "--edition=2024", "-Zmir-opt-level=0", "--out-dir"])
+				.arg(&tmp)
+				.args(args);
+			if refuse {
+				cmd.args(["--cfg", "refusal"]);
+			}
+			let output = cmd.output().unwrap();
+			let err = String::from_utf8_lossy(&output.stderr);
+			assert_eq!(output.status.success(), !refuse, "{err}");
+			let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+			if refuse {
+				assert_eq!(report["outcomes"], serde_json::json!([]), "{err}");
+				assert!(err.contains("foreign ABI call") && err.contains("dep.rs:"), "{err}");
+			} else {
+				assert_eq!(report["tests"], 1);
+			}
+		}
+	}
+}

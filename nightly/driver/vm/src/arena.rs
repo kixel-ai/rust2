@@ -9,6 +9,7 @@ pub enum Trap {
 	DanglingRef,
 	UseAfterMove,
 	StaleSlice,
+	InvalidAssumption,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
