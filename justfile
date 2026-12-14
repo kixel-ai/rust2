@@ -1,8 +1,5 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
-python := if os_family() == "windows" { "python" } else { "python3" }
-
 # List the available development commands.
 default:
     @just --list
@@ -72,8 +69,7 @@ test $BASE="":
     sh/dispatch.sh test "$BASE"
 
 # Move mise.windows.toml's pins to the flake's tool versions and refresh mise.windows.lock.
-fix-mise:
-    nix eval --json .#toolVersions | nix shell --inputs-from . .#mise nixpkgs#uv --command {{ python }} -I sh/check-mise.py --fix
+fix-mise: (xtask "mise" "--fix")
 
 # Measure Rust build time on the pinned corpus; see bench/build/README.md.
 bench *args:
