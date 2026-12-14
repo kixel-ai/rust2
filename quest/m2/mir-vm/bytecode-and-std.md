@@ -25,10 +25,6 @@ Lower reached MIR bodies into a compact, serializable flat bytecode representati
 
 - linux - [the build-speed benchmark](/bench/build/README.md) runs in a Linux Nix dev shell that reads perf counters
 
-## Required
-
-- [Build driver/vm crate and safe generational-arena MIR VM](/quest/m2/mir-vm/vm-core.md) - provides the MIR VM core, MIR sysroot plumbing, and `codec-fixture` baseline
-
 ## Related
 
 - [Wire mir-vm into vango as vango test --yolo and --mir](/quest/m2/mir-vm/vango-integration.md) - plugs this bytecode VM into `vango`'s DAG scheduler once `vango` lands

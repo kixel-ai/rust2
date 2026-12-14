@@ -23,7 +23,6 @@ Settled in [mir-vm epic](/quest/m2/mir-vm/README.md): ✅ drop the separate `war
 
 ## Required
 
-- [Build driver/vm crate and safe generational-arena MIR VM](/quest/m2/mir-vm/vm-core.md) - provides the reusable `driver/vm` library API, `--yolo --prove` reuse, and CLI contract
 - [Lower MIR to flat bytecode, pass kla and moq-net pure tests, and benchmark CPU](/quest/m2/mir-vm/bytecode-and-std.md) - supplies the fast `.r2ir` bytecode backend, `kla`/`moq-net` shims, and `bench/build` variants that this quest extends
 
 ## Related

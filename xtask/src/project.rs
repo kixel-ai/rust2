@@ -38,7 +38,7 @@ pub const PROJECTS: [Project; 5] = [
 		dir: "vango",
 		test_args: &[],
 	},
-	// The driver front end and rust2-lite.
+	// The driver front end, rust2-lite and rust2-vm.
 	Project {
 		name: "driver",
 		toolchain: Toolchain::Nightly,
@@ -91,6 +91,25 @@ impl Project {
 			.args(&packages)
 			.args(self.test_args);
 		match self.name {
+			// Keep Cargo's package locks and cold sysroot builds outside the codec test's clock.
+			"driver" if args.is_empty() || matches!(args, [flag, name, ..] if flag == "--test" && name == "codec") => {
+				let artifacts = tempfile::tempdir()?;
+				let mut build = repo.cargo(self.toolchain)?;
+				repo.clippy(self.toolchain, &mut build)?;
+				run(build.env("RUST2_VM_PREBUILT", artifacts.path()).args([
+					"test",
+					"--locked",
+					"-p",
+					"rust2-vm",
+					"--test",
+					"codec",
+					"--",
+					"--ignored",
+					"--exact",
+					"prebuild",
+				]))?;
+				return run(command.env("RUST2_VM_PREBUILT", artifacts.path()).args(args));
+			}
 			"ffi" => return crate::ffi::test(repo, command, args),
 			"ts" => crate::ts::prepare(repo, &packages, &mut command, args)?,
 			_ => {}

@@ -1,5 +1,5 @@
 //! Run the same Cargo test crate through libtest and all three VM modes.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn run(command: &mut Command) -> String {
@@ -13,28 +13,53 @@ fn run(command: &mut Command) -> String {
 	stdout
 }
 
-#[test]
-fn codec() {
+fn prepare(args: &Path) -> String {
 	let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../ts/fixtures/codec");
 	let native = run(Command::new("cargo")
 		.current_dir(&dir)
 		.env_remove("RUSTC_WORKSPACE_WRAPPER")
 		.env_remove("CARGO_BUILD_WARNINGS")
 		.args(["test", "--locked", "--lib", "--", "--test-threads=1"]));
+	run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
+		.current_dir(&dir)
+		.args(["check", "--save-args"])
+		.arg(args));
+	native
+}
+
+#[test]
+#[ignore = "just driver test builds both Cargo graphs before nextest"]
+fn prebuild() {
+	let dir = PathBuf::from(std::env::var_os("RUST2_VM_PREBUILT").unwrap());
+	let native = prepare(&dir.join("args.json"));
+	std::fs::write(dir.join("native"), native).unwrap();
+}
+
+#[test]
+fn codec() {
+	let (args, native) = if let Some(dir) = std::env::var_os("RUST2_VM_PREBUILT") {
+		let dir = PathBuf::from(dir);
+		(
+			dir.join("args.json"),
+			std::fs::read_to_string(dir.join("native")).unwrap(),
+		)
+	} else {
+		let args = std::env::temp_dir().join(format!("rust2-vm-codec-{}.json", std::process::id()));
+		let native = prepare(&args);
+		(args, native)
+	};
 	let passed = native
 		.lines()
 		.filter(|line| line.starts_with("test ") && line.ends_with(" ... ok"))
 		.count();
 	assert_eq!(passed, 8, "{native}");
 	assert!(native.contains("test::truncated - should panic ... ok"), "{native}");
-	let args = std::env::temp_dir().join(format!("rust2-vm-codec-{}.json", std::process::id()));
 	for (options, tier) in [
-		(&["--save-args"][..], "mir"),
+		(&["--args-file"][..], "mir"),
 		(&["--yolo", "--args-file"], "yolo"),
 		(&["--yolo", "--prove", "--args-file"], "mir"),
 	] {
 		let output = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
-			.current_dir(&dir)
 			.args(["test", "--json"])
 			.args(options)
 			.arg(&args));
