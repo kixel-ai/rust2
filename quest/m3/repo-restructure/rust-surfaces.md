@@ -19,4 +19,4 @@ Implementation:
 
 ## Required
 
-- [Split JS/TS FFI backends into stable rust2-wasm and rust2-node over rust2-js](/quest/m1/ffi-split/js-bindings.md) - ensures all 8 vertical FFI target crates exist before moving surfaces into each crate
+- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - ensures all 8 vertical FFI target crates, `ffi/cli/`, and stable `ffi/tests/` exist before moving surfaces and wiring `surface --check`

@@ -176,12 +176,12 @@ mod traced {
 			stderr: &[],
 			report: &out,
 			chose: &[],
-			reads: None,
+			reads: Ok(Reads::default()),
 		};
 		let mut command = Command::new(program);
 		command.current_dir(dir.path()).args(args).stdout(Stdio::null());
-		let (mut child, trace) = Trace::spawn(command).unwrap();
-		assert!(child.wait().unwrap().success());
+		let (child, trace) = Trace::spawn(command).unwrap();
+		assert!(child.wait().unwrap().0.success());
 		let reads = trace.finish().unwrap();
 		if disappear {
 			fs::remove_file(file).unwrap();

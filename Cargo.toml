@@ -6,7 +6,9 @@ members = [
     "ffi/cpp",
     "ffi/go",
     "ffi/ir",
+    "ffi/kt",
     "ffi/pack",
+    "ffi/py",
     "ffi/std",
     "ffi/swift",
     "release",
@@ -26,6 +28,11 @@ resolver = "3"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
+
+# rust2-release's (release/README.md): rust2-std's ABI and its Rust API on every cfg class, which
+# the planner's host-only rustdoc cannot see, against its newest rust2-std-v* tag.
+[workspace.metadata.release]
+check = ["cargo", "run", "--locked", "-q", "-p", "rust2-pack", "--bin", "rust2-pack-std", "--", "crate", "--json"]
 
 [workspace.lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.

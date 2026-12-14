@@ -32,7 +32,7 @@ pub struct Invocation {
 	pub cwd: PathBuf,
 }
 
-/// A dependency's finished unit, as a dependent sees it.
+/// A dependency's available outputs, as a dependent sees it.
 pub struct DepView<'a> {
 	pub unit: &'a Unit,
 	pub built: &'a Built,
@@ -51,6 +51,16 @@ pub fn links(unit: &Unit) -> bool {
 			)
 		}),
 	}
+}
+
+/// Whether a build emits both an rlib and standalone metadata.
+pub fn emits_rlib(unit: &Unit) -> bool {
+	unit.is_lib()
+		&& unit
+			.target
+			.crate_types
+			.iter()
+			.any(|t| matches!(t, CrateType::Lib | CrateType::RLib))
 }
 
 /// The `rustc` invocation for a compile unit.
@@ -93,19 +103,10 @@ pub fn compile(
 			args.extend(["--crate-type".into(), crate_type.to_string()]);
 		}
 	}
-	let lib = unit.is_lib() && !test;
 	args.push(
-		match (unit.mode, lib) {
-			(Mode::Check, _) => "--emit=dep-info,metadata",
-			(_, true)
-				if unit
-					.target
-					.crate_types
-					.iter()
-					.any(|t| matches!(t, CrateType::Lib | CrateType::RLib)) =>
-			{
-				"--emit=dep-info,metadata,link"
-			}
+		match unit.mode {
+			Mode::Check => "--emit=dep-info,metadata",
+			Mode::Build if emits_rlib(unit) => "--emit=dep-info,metadata,link",
 			_ => "--emit=dep-info,link",
 		}
 		.into(),
@@ -176,6 +177,24 @@ pub fn compile(
 	let out_dir = layout.out_dir(unit, &package.name, meta, local);
 	if let OutDir::Hashed { suffix, .. } = &out_dir {
 		args.extend(["-C".into(), format!("extra-filename={suffix}")]);
+	}
+	if links(unit) && platform.triple.contains("-apple-") && crate::link::linker(session, unit.kind)?.is_cc() {
+		// ld64 expands "." to the workspace. Relative debug-map paths only relocate
+		// within the same layout, and the cache key abstracts away the target directory.
+		if layout.root == workspace.root.join("target/vango") {
+			args.extend(["-C".into(), "link-arg=-Wl,-oso_prefix,.".into()]);
+		}
+		// rustc loads proc macros by path, but ld64 also records the output path as their ID.
+		if !test && unit.target.is_proc_macro() && !profile.rpath {
+			args.extend([
+				"-C".into(),
+				format!(
+					"link-arg=-Wl,-install_name,@rpath/lib{}{}.dylib",
+					crate_name(unit),
+					out_dir.suffix()
+				),
+			]);
+		}
 	}
 	let mapped = |path: &Path| mounts.map_or_else(|| path.to_owned(), |m| m.guest(path));
 	args.extend(["--out-dir".into(), utf8(&mapped(out_dir.dir()))?.into()]);
@@ -424,7 +443,7 @@ pub fn dylib_dirs<'a>(deps: &[DepView<'a>]) -> Vec<&'a Path> {
 
 /// The file a dependent passes to `--extern`.
 pub fn extern_file<'a>(dep: &DepView<'a>) -> Result<&'a Path> {
-	let wanted: &[&str] = if dep.unit.mode == Mode::Check {
+	let wanted: &[&str] = if dep.unit.mode == Mode::Check || dep.built.origin == crate::exec::Origin::Metadata {
 		&["rmeta"]
 	} else if dep.unit.target.crate_types.contains(&CrateType::ProcMacro) {
 		&["so", "dylib", "dll"]

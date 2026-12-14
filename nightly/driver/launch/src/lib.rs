@@ -34,6 +34,16 @@ const LAUNCHER: &str = "RUST2_DRIVER_LAUNCHER";
 /// [`LAUNCHER`], as one a build script runs would, takes no other's launcher for its own.
 const LAUNCHED: &str = "RUST2_DRIVER_LAUNCHED";
 
+#[cfg(unix)]
+const LOADER: &str = if cfg!(target_os = "macos") {
+	"DYLD_LIBRARY_PATH"
+} else {
+	"LD_LIBRARY_PATH"
+};
+
+#[cfg(unix)]
+const SAVED_LOADER: &str = "RUST2_DRIVER_SAVED_LIBRARY_PATH";
+
 /// The file of std's sources, `rust-src`, the one component a driver needs at run time beyond
 /// what every toolchain has (rustc, with the `librustc_driver` it links, cargo, and the host's
 /// std): [`sysroot`] checks the MIR sysroot from it.
@@ -110,6 +120,11 @@ impl Driver {
 		for (key, value) in toolchain.env() {
 			cmd.env(key, value);
 		}
+		#[cfg(unix)]
+		match std::env::var_os(LOADER) {
+			Some(value) => cmd.env(SAVED_LOADER, value),
+			None => cmd.env_remove(SAVED_LOADER),
+		};
 		run(cmd, &driver)
 	}
 }
@@ -208,26 +223,45 @@ impl Toolchain {
 			Some(dir) => Path::new(&dir).join(format!("cargo{}", std::env::consts::EXE_SUFFIX)),
 			None => self.bin("cargo"),
 		};
-		let mut env = vec![
+		vec![
 			(TOOLCHAIN, self.root.clone().into_os_string()),
 			("CARGO", cargo.into_os_string()),
 			("RUSTC", self.bin("rustc").into_os_string()),
 			// Windows loads the driver's DLLs from `PATH`.
 			("PATH", prepend("PATH", &bin)),
-		];
-		let lib = self.root.join("lib");
-		if cfg!(target_os = "macos") {
-			env.push(("DYLD_LIBRARY_PATH", prepend("DYLD_LIBRARY_PATH", &lib)));
-		} else if cfg!(unix) {
-			env.push(("LD_LIBRARY_PATH", prepend("LD_LIBRARY_PATH", &lib)));
+			#[cfg(unix)]
+			(LOADER, prepend(LOADER, &self.root.join("lib"))),
+		]
+	}
+}
+
+/// Restore the caller's loader path once the driver has loaded rustc. Otherwise even
+/// linkers started inside rustc can load the nightly's LLVM instead of their own.
+///
+/// # Safety
+/// Call only at single-threaded driver startup, before any other environment readers.
+#[cfg(unix)]
+pub unsafe fn restore_loader_path() {
+	if std::env::var_os(LAUNCHED).is_none() {
+		return;
+	}
+	// SAFETY: The caller guarantees exclusive access to the environment at startup.
+	unsafe {
+		match std::env::var_os(SAVED_LOADER) {
+			Some(value) => {
+				std::env::set_var(LOADER, value);
+				std::env::remove_var(SAVED_LOADER);
+			}
+			None => std::env::remove_var(LOADER),
 		}
-		env
 	}
 }
 
 /// The variable `var`'s paths with `dir` first.
 fn prepend(var: &str, dir: &Path) -> OsString {
-	let rest = std::env::var_os(var).unwrap_or_default();
+	let Some(rest) = std::env::var_os(var).filter(|rest| !rest.is_empty()) else {
+		return dir.as_os_str().to_owned();
+	};
 	let paths = std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&rest));
 	std::env::join_paths(paths).unwrap_or_else(|_| dir.as_os_str().to_owned())
 }

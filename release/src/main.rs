@@ -14,6 +14,7 @@ mod run;
 mod rustdoc;
 mod solve;
 mod surface;
+mod toolchain;
 mod units;
 mod workspace;
 

@@ -5,6 +5,8 @@ ffi/runtime/** text eol=lf
 ffi/c/runtime/** text eol=lf
 ffi/cpp/runtime/** text eol=lf
 ffi/go/runtime/** text eol=lf
+ffi/kt/runtime/** text eol=lf
+ffi/py/runtime/** text eol=lf
 ffi/swift/runtime/** text eol=lf
 ffi/std/** text eol=lf
 # `rust2-pack-std web` compares the npm record byte for byte with the release's blobs.

@@ -74,7 +74,7 @@ pub(crate) fn recompile(saved: &Path) -> ExitCode {
 		eprintln!("rust2: removing stale metadata {}: {err}", saved.display());
 		return ExitCode::FAILURE;
 	}
-	let status = std::env::current_exe().and_then(|exe| {
+	let status = crate::launch::exe().and_then(|exe| {
 		Command::new(exe)
 			.args(std::env::args_os().skip(1))
 			.env(RECOMPILED, "1")

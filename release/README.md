@@ -153,6 +153,15 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
   - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
     chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
     configuration can fail published code.
+  - **Nightly moves**: a crate already releasing at `breaking` on a nightly toolchain other than
+    its release's skips the checks, listing `API checks skipped: nightly changed since release`
+    among its reasons: they cannot raise its level, and a `rustc_private` crate's published
+    archive no longer builds on the next nightly. The toolchain is the nearest `rust-toolchain` or
+    `rust-toolchain.toml` at or above the workspace root within the repository, as rustup reads
+    it: its `channel`, when it starts with `nightly`, differs from the one at the crate's tag (a
+    stable toolchain keeps building what an older one did). A crate below
+    `breaking` is still checked, so a nightly bump of a `rustc_private` crate needs a breaking
+    (`!:`) commit, or its baseline fails to build and the plan fails.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
 [`run`](#run) releases fixes through a pull request that merges itself and additions, breaks,
@@ -203,6 +212,20 @@ An unknown key, a group naming a crate that is not a published member or is in t
 group whose members' manifests differ in `MAJOR.MINOR`, a policy naming neither a group nor a
 published member (or a group and a crate outside it), a policy level other than the three, or a
 policy giving a crate a different level than its group is an error.
+
+## Several workspaces
+
+A repository may hold several workspaces, such as a stable one and a nightly one with its own
+`rust-toolchain.toml`. Each releases on its own: run each command with its `--manifest-path`, from
+any directory. Cargo runs from the workspace root. When its pinned channel differs from the
+caller's, `rust2-release` clears `CARGO` and `RUSTUP_TOOLCHAIN` and runs `cargo` from `PATH`,
+so put the rustup proxy or an equivalent workspace-aware launcher there. Otherwise it keeps
+the caller's Cargo (`CARGO` when set, else `cargo` on `PATH`).
+
+Each workspace keeps its own configuration, its records in
+its own `.rust2-release/`, and its release pull requests on `release-pr/<branch>/<workspace>/`,
+whose `run` never closes another workspace's; tags share the repository's namespace, which
+crates.io's unique names keep apart. Run `run` and `verify` once per workspace.
 
 ## `plan --json`
 

@@ -58,6 +58,9 @@ fn parses_lock_sources() {
 
 #[test]
 fn follows_replace_with_chains() {
+	let home = tempfile::tempdir().unwrap();
+	let home = home.path();
+	let vendor = home.join("vendor");
 	let mut sources = Sources::default();
 	sources.add_source("crates-io", None, Some("mirror".into())).unwrap();
 	sources
@@ -68,33 +71,33 @@ fn follows_replace_with_chains() {
 		)
 		.unwrap();
 	sources
-		.add_source("vendored", Some(Location::Directory("/vendor".into())), None)
+		.add_source("vendored", Some(Location::Directory(vendor.clone())), None)
 		.unwrap();
-	let home = Path::new("/home");
 	assert_eq!(
 		sources
 			.origin(home, "registry+https://github.com/rust-lang/crates.io-index")
 			.unwrap(),
-		Origin::Directory("/vendor".into())
+		Origin::Directory(vendor.clone())
 	);
 	// The mirror's own packages are replaced too; an unconfigured registry is read where Cargo
 	// unpacks it, named by its host.
 	assert_eq!(
 		sources.origin(home, "sparse+https://mirror.example/").unwrap(),
-		Origin::Directory("/vendor".into())
+		Origin::Directory(vendor.clone())
 	);
 	let Origin::Unpacked(dir) = sources.origin(home, "registry+https://other.example/index").unwrap() else {
 		panic!("not unpacked");
 	};
 	assert!(
-		dir.to_string_lossy().starts_with("/home/registry/src/other.example-"),
+		dir.parent() == Some(home.join("registry/src").as_path())
+			&& dir.file_name().unwrap().to_str().unwrap().starts_with("other.example-"),
 		"{}",
 		dir.display()
 	);
 
 	// A source defined twice, and a cycle, are refused.
 	let error = sources
-		.add_source("again", Some(Location::Directory("/vendor".into())), None)
+		.add_source("again", Some(Location::Directory(vendor)), None)
 		.unwrap_err();
 	assert!(format!("{error:#}").contains("already defines"), "{error:#}");
 	let mut cycle = Sources::default();

@@ -4,10 +4,10 @@
 use std::{
 	io,
 	path::{Path, PathBuf},
-	process::{Child, Command},
+	process::Command,
 };
 
-use crate::Trace;
+use crate::{Child, Trace};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -73,7 +73,7 @@ impl Mounts {
 			let (child, trace) = Trace::spawn_in(command, Some(self.clone()))?;
 			Ok((child, Some(trace)))
 		} else {
-			Ok((command.spawn()?, None))
+			Ok((command.spawn()?.into(), None))
 		}
 	}
 
@@ -95,16 +95,13 @@ impl Mounts {
 		path.to_owned()
 	}
 
-	/// Execute from a package directory after switching roots.
 	#[cfg(target_os = "linux")]
-	pub fn status(&self, mut command: Command, package: &Path) -> io::Result<std::process::ExitStatus> {
-		self.plan.configure(&mut command, &self.guest(package))?;
-		command.status()
+	pub(crate) fn configure(&self, command: &mut Command, package: &Path) -> io::Result<()> {
+		self.plan.configure(command, &self.guest(package))
 	}
 
-	/// Canonical mounts are unavailable on this platform.
 	#[cfg(not(target_os = "linux"))]
-	pub fn status(&self, _: Command, _: &Path) -> io::Result<std::process::ExitStatus> {
+	pub(crate) fn configure(&self, _: &mut Command, _: &Path) -> io::Result<()> {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 
