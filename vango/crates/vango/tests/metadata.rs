@@ -223,8 +223,12 @@ fn repository_workspaces_match_cargo() {
 		"{} is not the repository",
 		repo.display()
 	);
-	compare(repo, None, false, None);
-	compare(&repo.join("nightly"), None, false, None);
+	// Only the real workspaces need the caller's registry and git checkouts.
+	let home = std::env::var_os("CARGO_HOME")
+		.map(PathBuf::from)
+		.unwrap_or_else(|| std::env::home_dir().unwrap().join(".cargo"));
+	compare(repo, None, false, Some(&home));
+	compare(&repo.join("nightly"), None, false, Some(&home));
 }
 
 fn vango_error(root: &Path) -> String {
