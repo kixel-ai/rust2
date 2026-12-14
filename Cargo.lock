@@ -1544,6 +1544,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-cancel"
+version = "0.0.0"
+
+[[package]]
 name = "rust2-cpp"
 version = "0.0.0"
 dependencies = [

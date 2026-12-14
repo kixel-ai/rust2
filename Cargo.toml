@@ -2,6 +2,7 @@
 # xtask launcher each resolve separately so launching a recipe never loads this workspace.
 [workspace]
 members = [
+    "cancel",
     "ffi/c",
     "ffi/cpp",
     "ffi/go",
