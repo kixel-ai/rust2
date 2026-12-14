@@ -28,7 +28,7 @@ web = []
 # buffer becomes a `Vec`, which 1.9 and 1.10.0 leak.
 bytes = "1.10.1"
 
-# Its own lints rather than the workspace's, so sh/frozen.py and ffi/release/std.py can check it
+# Its own lints rather than the workspace's, so rust2-pack-std and ffi/release/std.py can check it
 # from a copy alone.
 [lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.

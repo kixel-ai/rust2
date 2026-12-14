@@ -16,11 +16,7 @@ Decided 2026-12-12 (maintainer, in `rust2`): ✅ move this benchmark and all `ru
 - Measure all three routes (current `rust2-ts`, `rust2-wasm`, and hand-written TypeScript) on end-to-end frame latency, CPU time, cold start, and shipped Brotli bytes.
 - Record the results in `bench/ffi/README.md` / `nightly/ts/README.md` so [m4/wasm](/quest/m4/wasm/README.md) settles crate-split guidance and gates [ts-simplify](/quest/m4/ts-simplify/README.md) on realistic workloads.
 
-## Waiting
-
-- Maintainer: Chromium 158 rejected the loopback WebTransport handshake with both stock aioquic and newer HTTP/3 session settings. Firefox completed the pipeline and both browsers completed replay. How should the Chromium run proceed?
-  - Diagnose Chromium negotiation with `/quest-advice` and a browser network trace (Recommended) - retain the real WebTransport requirement and identify the mismatch before changing the publisher
-  - Replace the fixture publisher with web-transport-quinn - reuse the MoQ transport stack at the cost of another build and without evidence that changing servers fixes Chromium
+Decided 2026-12-13 ([maintainer](https://github.com/kixel-ai/rust2/pull/1765#issuecomment-7681058277)): ✅ correlate one untimed Chromium NetLog with publisher QUIC and HTTP/3 events and peer SETTINGS before changing the publisher. Keep traces local. Replace aioquic only if it cannot support Chromium's draft. Rerun both browsers sequentially on an idle Linux host before settling the crate split.
 
 ## Related
 

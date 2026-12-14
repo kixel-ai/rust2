@@ -92,6 +92,8 @@ pub enum Tool {
 	/// Rustdoc writing `<stem>.json`, which names extern crates by absolute path, so it is stored with path
 	/// tokens. Rustdoc writes no dep-info alongside JSON, so a second run with `--emit=dep-info` reports it.
 	RustdocJson,
+	/// Rustdoc writing one crate into a private directory before merging its parts.
+	RustdocHtml,
 }
 
 /// A compile the cache can serve.
@@ -101,12 +103,14 @@ pub struct Unit {
 	/// Rustc's arguments with argfiles read, which the key hashes.
 	pub args: Vec<(Keying, String)>,
 	pub out_dir: PathBuf,
-	/// Every output file's name starts with this, after an optional `lib`.
+	/// Rustc output prefix (after an optional `lib`), or the documented crate name.
 	pub stem: String,
 	pub target: Option<String>,
 	pub sysroot: Option<PathBuf>,
 	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
 	pub link: Option<Option<String>>,
+	/// Whether rustc links a proc macro dylib (a test harness is an executable).
+	pub proc_macro: bool,
 	/// `-C incremental`'s directory, whose session files change no output.
 	pub incremental: Option<PathBuf>,
 	/// `-L dependency=` and `-L crate=` directories, where rustc finds crates `--extern` does not name.
@@ -255,6 +259,7 @@ impl Unit {
 			target,
 			sysroot,
 			link: links.then_some(linker),
+			proc_macro: links && !test && crate_types.iter().any(|kind| kind == "proc-macro"),
 			incremental,
 			crates,
 			externs,
@@ -266,6 +271,9 @@ impl Unit {
 
 	/// Whether rustc could have written this file in the output directory for this crate.
 	pub fn owns(&self, name: &str) -> bool {
+		if self.tool == Tool::RustdocHtml {
+			return name == self.stem || matches!(name, "src" | "help.html" | "settings.html" | ".parts");
+		}
 		if self.tool == Tool::RustdocJson {
 			return name.strip_suffix(".json") == Some(&self.stem);
 		}
@@ -382,10 +390,13 @@ impl Unit {
 					let Ok(relative) = absolute.strip_prefix(target) else {
 						continue;
 					};
-					(
-						path,
-						Path::new("/vango/target").join(relative).to_string_lossy().into_owned(),
-					)
+					// Mounts use Linux paths even when the planner runs on Windows.
+					let mut guest = String::from("/vango/target");
+					for part in relative {
+						guest.push('/');
+						guest.push_str(&part.to_string_lossy());
+					}
+					(path, guest)
 				}
 				_ => continue,
 			};

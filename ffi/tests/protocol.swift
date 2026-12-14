@@ -1,4 +1,4 @@
-// Runs a script tests/protocol/model.rs writes for Swift through the api fixture's Swift:
+// Runs scripts tests/protocol/model.rs writes for Swift through the api fixture's Swift:
 // each step on one of two threads, printing what it returned a line. An object frees as
 // its slot lets go of it, and a call that consumes one takes it from its slot whether or
 // not its check passes. A future is an async call, awaited on its step's thread through a
@@ -11,18 +11,35 @@ import Foundation
 /// A thread running what it is handed, and the jobs of the tasks preferring it.
 final class Worker: TaskExecutor, @unchecked Sendable {
 	private let condition = NSCondition()
+	private var stopping = false
+	private let stopped = DispatchSemaphore(value: 0)
 	private var jobs: [() -> Void] = []
 
 	init() {
-		let thread = Thread { [unowned self] in self.serve() }
+		let thread = Thread {
+			self.serve()
+			self.stopped.signal()
+		}
 		thread.start()
+	}
+
+	func stop() {
+		condition.lock()
+		stopping = true
+		condition.signal()
+		condition.unlock()
+		stopped.wait()
 	}
 
 	private func serve() {
 		while true {
 			condition.lock()
-			while jobs.isEmpty {
+			while jobs.isEmpty && !stopping {
 				condition.wait()
+			}
+			if jobs.isEmpty {
+				condition.unlock()
+				return
 			}
 			let job = jobs.removeFirst()
 			condition.unlock()
@@ -206,12 +223,17 @@ final class Out: @unchecked Sendable {
 
 @main
 struct Protocol {
-	static func main() {
-		let args = CommandLine.arguments
-		guard args.count == 2, let text = try? String(contentsOfFile: args[1], encoding: .utf8) else {
-			FileHandle.standardError.write("usage: protocol <script>\n".data(using: .utf8)!)
-			exit(2)
+	static func main() throws {
+		let paths = CommandLine.arguments.dropFirst()
+		guard !paths.isEmpty else { exit(2) }
+		for path in paths {
+			let text = try String(contentsOfFile: path, encoding: .utf8)
+			try script(text).write(toFile: path + ".out", atomically: false, encoding: .utf8)
 		}
+	}
+
+	static func script(_ text: String) -> String {
+		var transcript = ""
 		// The first line names each slot's kind, and is empty in a script making none.
 		var lines = text.split(separator: "\n", omittingEmptySubsequences: false)[...]
 		let slots = lines.removeFirst().split(separator: " ").map { Slot(String($0)) }
@@ -239,8 +261,9 @@ struct Protocol {
 				}
 			}
 			done.wait()
-			print(out.line)
-			fflush(stdout)
+			transcript += out.line + "\n"
 		}
+		for worker in workers { worker.stop() }
+		return transcript
 	}
 }

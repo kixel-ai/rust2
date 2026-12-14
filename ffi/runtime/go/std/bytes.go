@@ -206,11 +206,13 @@ func freeLent_(b *lentBatch_) {
 }
 
 // LiftBytes_ is the bytes of the std_buf at p, which Rust returned: copied, with Rust's
-// buffer freed at once, unless it lends_ them in place until the GC frees their batch. For
-// the generated packages, whose std_buf is each package's C type.
+// buffer freed at once, unless it lends_ them in place until the GC frees their batch. A
+// buffer with no owner is a view Rust lent a callback for its call, such as bytes inside
+// an option inside another, which it frees once the call returns: always copied. For the
+// generated packages, whose std_buf is each package's C type.
 func LiftBytes_(p unsafe.Pointer) Bytes {
 	buf := *(*buf_)(p)
-	if !lends_(int64(buf.len)) {
+	if buf.owner == nil || !lends_(int64(buf.len)) {
 		b := NewBytes(append([]byte(nil), view_(buf)...))
 		if buf.owner != nil {
 			owners().free(unsafe.Pointer(&buf), 1)

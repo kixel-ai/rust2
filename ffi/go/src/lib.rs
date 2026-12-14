@@ -1214,7 +1214,7 @@ impl<'a> Gen<'a> {
 			Ty::SocketAddr(family) => format!("c{}", pascal(abi::addr(true, *family))),
 			Ty::IpAddr(family) => format!("c{}", pascal(abi::addr(false, *family))),
 			Ty::Struct(n) | Ty::Enum(n) => format!("C.{n}"),
-			Ty::Handle { name, .. } | Ty::Future(name) => format!("*C.{name}"),
+			Ty::Handle { name, .. } | Ty::Future(name) | Ty::Slot(name) => format!("*C.{name}"),
 			Ty::Waker => "cWaker".to_string(),
 			Ty::ForeignFuture => "cForeignFuture".to_string(),
 			Ty::Payload => format!("C.{}", self.abi.rt("payload")),
@@ -1751,6 +1751,8 @@ impl<'a> Gen<'a> {
 			(Some(Type::String), _) => format!("lentStr_({e})"),
 			(Some(_), _) => format!("lentString_({e})"),
 			(None, Type::Ref(_, inner)) => self.lift_lent(inner, e),
+			// The glue lends bytes in an inner option as a view with no owner, which
+			// `LiftBytes_` copies rather than lends.
 			(None, ty) => self.lift(ty, e),
 		}
 	}
@@ -3206,6 +3208,21 @@ impl<'a> Gen<'a> {
 			.map(|(ty, p)| (p.clone(), self.abi.ty(ty)))
 			.collect();
 		let ret_ty = match &closure.err {
+			_ if let Some(output) = self.abi.closure_output(closure) => {
+				let set = self.abi.slot_set(&output);
+				params.push(("s_".to_string(), set.params[0].1.clone()));
+				if let Some(fail) = self.abi.slot_fail(&output) {
+					let _ = writeln!(
+						body,
+						"\tv_, err_ := {call}\n\tif err_ != nil {{\n\t\tC.{}(s_, cBufCopy(err_.Error()))\n\t\treturn\n\t}}",
+						fail.name
+					);
+				} else {
+					let _ = writeln!(body, "\tv_ := {call}");
+				}
+				let _ = writeln!(body, "\t{}", self.setter(&set, &closure.ok, "v_").replace('\n', "\n\t"));
+				Ty::Void
+			}
 			None => {
 				match &closure.ok {
 					Type::Unit => {

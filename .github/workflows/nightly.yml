@@ -20,6 +20,9 @@ concurrency:
 # rerun here rather than replay a pass, so each day samples scheduling afresh.
 env:
   RUST2_FRESH: "1"
+  # The dev shells' debuginfo-free dev and test builds, for the lanes that skip them (the
+  # sanitize shell sets it back for its reports).
+  CARGO_PROFILE_DEV_DEBUG: "false"
 
 jobs:
   bindings:
@@ -40,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, lint quest sh package release driver vango ir c cpp swift go step xtask]
+        modules: [ffi, ts, interop, lint quest sh package release driver vango ir c cpp swift go kt py step xtask]
 
     steps:
       - name: Checkout
@@ -86,14 +89,16 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
-        with:
-          auth: oidc
-
+      # install-action puts cargo-nextest beside cargo. Install before mbx so
+      # the real Cargo can still find nextest after the shim leaves PATH.
       - name: Install just and nextest
         uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: just,cargo-nextest
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       # Run on the runner's MSVC host, with the nightly and components from
       # nightly/rust-toolchain.toml. nightly/ts/tests/metadata.rs is the only test of the front
@@ -507,16 +512,17 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
-        with:
-          auth: oidc
-
       # No Nix: its dev shell would replace the system compiler under test. The runner's
-      # rustup installs nightly/rust-toolchain.toml's channel.
+      # rustup installs nightly/rust-toolchain.toml's channel. As in driver-windows,
+      # install nextest beside Cargo before mbx puts its shim first.
       - name: Install just and nextest
         uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: just,cargo-nextest
+
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+        with:
+          auth: oidc
 
       - name: Test
         run: just ffi test cpp
@@ -530,11 +536,10 @@ jobs:
 
       - name: Export
         run: |
+          just ffi moq-cpp
           if [ "$RUNNER_OS" = macOS ]; then
             # Both checks use the same export and static library.
-            just ffi moq-cpp '' moq-swift
-          else
-            just ffi moq-cpp
+            just ffi moq-swift-run target/export/moq/target/static
           fi
 
       # The Swift fixture checks the merge gate runs with nixpkgs' Swift on Linux.
