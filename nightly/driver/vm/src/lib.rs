@@ -27,7 +27,7 @@ use std::process::{Command, ExitCode};
 use rust2_driver::{launch, rustc};
 use rustc_session::config::host_tuple;
 
-const USAGE: &str = "rust2-vm test [--yolo [--prove]] [--filter <substr>] [--json] [--save-args <path> | --args-file <path>]\nrust2-vm check [--json]";
+const USAGE: &str = "rust2-vm test [--yolo [--prove]] [--filter <substr>] [--json] [--save-args <path> | --args-file <path>]\nrust2-vm check [--json]\nCargo capture selects the package’s library unit tests.";
 
 /// Which analysis must finish before reporting success.
 #[derive(Clone, Copy, PartialEq, Eq)]

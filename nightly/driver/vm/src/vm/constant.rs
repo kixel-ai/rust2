@@ -101,7 +101,15 @@ impl<'tcx> Lower<'tcx> {
 				if offset != Size::ZERO {
 					return None;
 				}
-				let source = instance.ty(tcx, env);
+				// A noncapturing closure is stored as its FnOnce adapter.
+				// invoke supplies the environment and takes untupled arguments.
+				let source = match instance.def {
+					ty::InstanceKind::Shim(ty::ShimKind::ClosureOnce { .. }) => instance.args.type_at(0),
+					ty::InstanceKind::Item(_) | ty::InstanceKind::Shim(ty::ShimKind::Reify(..)) => {
+						instance.ty(tcx, env)
+					}
+					_ => return None,
+				};
 				Some(Value::FnPtr(self.pointer(source).ok()?))
 			}
 			(Scalar::Ptr(ptr, _), ty::Ref(_, inner, _)) => {

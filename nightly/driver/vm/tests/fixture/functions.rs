@@ -67,3 +67,10 @@ fn constant_method() {
 	const COPY: fn(&str) -> String = str::to_string;
 	assert!(COPY("abc") == "abc");
 }
+
+#[test]
+fn constant_closure() {
+	const ADD: fn(u8) -> u8 = |x| x + 1;
+	static TABLE: [fn(u8) -> u8; 1] = [|x| x * 2];
+	assert_eq!(TABLE[0](ADD(20)), 42);
+}

@@ -42,3 +42,15 @@ fn strings() {
 	assert_eq!(from_bytes, 42u8.to_string().clone());
 	assert_eq!(format!("{}", 42).len(), 2);
 }
+
+#[test]
+fn owned_elements() {
+	let strings = vec![String::from("a")];
+	let mut copied = strings.clone();
+	assert!(copied == strings);
+	copied.extend_from_slice(&strings);
+	copied[0].push_str("b");
+	assert_eq!(strings[0], "a");
+	assert_eq!(copied[0], "ab");
+	assert_eq!(copied[1], "a");
+}

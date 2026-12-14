@@ -53,7 +53,7 @@ enum Call<'tcx> {
 	Indirect(Input),
 	ToBeBytes(usize),
 	FromBeBytes,
-	Extend(Option<Instance<'tcx>>),
+	Extend(Option<usize>),
 	Truncate(ty::Ty<'tcx>),
 	SliceOp(Operation),
 	Max,
@@ -63,12 +63,12 @@ enum Call<'tcx> {
 	RangeNext,
 	Identity,
 	SeqEq {
-		ne: Option<Instance<'tcx>>,
+		ne: Option<usize>,
 		negate: bool,
 	},
 	SliceIter,
 	SliceNext,
-	ToVec(ty::Ty<'tcx>, Option<Instance<'tcx>>),
+	ToVec(ty::Ty<'tcx>, Option<usize>),
 	Concat,
 }
 
@@ -78,24 +78,24 @@ fn is_string(tcx: TyCtxt<'_>, ty: ty::Ty<'_>) -> bool {
 
 // Core specializes on TrivialClone, not Copy. A Copy type can still have a
 // user-written Clone that changes the result, has side effects, or panics.
-fn clone_method<'tcx>(tcx: TyCtxt<'tcx>, element: ty::Ty<'tcx>) -> Option<Option<Instance<'tcx>>> {
+fn trivial_clone<'tcx>(tcx: TyCtxt<'tcx>, element: ty::Ty<'tcx>) -> Option<bool> {
 	use rustc_infer::infer::TyCtxtInferExt;
 	use rustc_trait_selection::infer::InferCtxtExt;
 	let env = TypingEnv::fully_monomorphized();
 	let (infcx, param_env) = tcx.infer_ctxt().build_with_typing_env(env);
-	if infcx
-		.type_implements_trait(tcx.lang_items().trivial_clone_trait()?, [element], param_env)
-		.must_apply_modulo_regions()
-	{
-		Some(None)
-	} else {
-		Some(Some(
-			Instance::try_resolve(tcx, env, tcx.lang_items().clone_fn()?, tcx.mk_args(&[element.into()])).ok()??,
-		))
-	}
+	Some(
+		infcx
+			.type_implements_trait(tcx.lang_items().trivial_clone_trait()?, [element], param_env)
+			.must_apply_modulo_regions(),
+	)
 }
 
-fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::GenericArgs<'tcx>) -> Option<Call<'tcx>> {
+fn shim<'tcx>(
+	lower: &mut Lower<'tcx>,
+	id: rustc_span::def_id::DefId,
+	args: ty::GenericArgs<'tcx>,
+) -> Option<Call<'tcx>> {
+	let tcx = lower.tcx;
 	if id.is_local() {
 		return None;
 	}
@@ -141,7 +141,7 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 			}
 			if vec && let ty::Adt(_, params) = *owner.kind() {
 				let element = params.type_at(0);
-				return Some(Call::ToVec(element, clone_method(tcx, element)?));
+				return Some(Call::ToVec(element, lower.clone_method(element)?));
 			}
 		}
 		let range = matches!(owner.kind(),ty::Adt(adt,params) if Some(adt.did()) == tcx.lang_items().range_struct() && matches!(params.type_at(0).kind(),ty::Uint(_)));
@@ -169,7 +169,8 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 						.in_definition_order()
 						.find(|item| tcx.item_name(item.def_id).as_str() == "ne")?;
 					let params = tcx.mk_args(&[left.into(), right.into()]);
-					Some(Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), method.def_id, params).ok()??)
+					let source = ty::Ty::new_fn_def(tcx, method.def_id, ty::Binder::dummy(params));
+					Some(lower.pointer(source).ok()?)
 				};
 				return Some(Call::SeqEq {
 					ne,
@@ -227,11 +228,11 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 		return Some(Call::SliceOp(match name.as_str() {
 			"to_vec" => {
 				let element = args.type_at(0);
-				return Some(Call::ToVec(element, clone_method(tcx, element)?));
+				return Some(Call::ToVec(element, lower.clone_method(element)?));
 			}
 			"concat"
 				if matches!(args.type_at(0).kind(), ty::Array(..) | ty::Slice(_) | ty::Ref(..))
-					&& clone_method(tcx, args.type_at(1))?.is_none() =>
+					&& trivial_clone(tcx, args.type_at(1))? =>
 			{
 				return Some(Call::Concat);
 			}
@@ -300,7 +301,7 @@ fn shim<'tcx>(tcx: TyCtxt<'tcx>, id: rustc_span::def_id::DefId, args: ty::Generi
 		"new" => Some(Call::VecNew),
 		"push" => Some(Call::Push),
 		"pop" => Some(Call::Pop),
-		"extend_from_slice" => Some(Call::Extend(clone_method(tcx, args.type_at(0))?)),
+		"extend_from_slice" => Some(Call::Extend(lower.clone_method(args.type_at(0))?)),
 		"truncate" => Some(Call::Truncate(args.type_at(0))),
 		"as_slice" => Some(Call::Slice),
 		"len" => Some(Call::Len),
@@ -344,7 +345,12 @@ pub fn evaluate(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode, report: &mut crate:
 					child = parent;
 				}
 				chain.reverse();
-				report.error(tcx, local.unwrap_or(lower.span), "Refusal", &reason);
+				let span = if instance.def_id().is_local() {
+					lower.span
+				} else {
+					local.unwrap_or(lower.span)
+				};
+				report.error(tcx, span, "Refusal", &reason);
 				let mut diag = tcx.dcx().struct_span_err(lower.span, reason);
 				diag.note(chain.join(" -> "));
 				if let Some(site) = local {
@@ -570,6 +576,11 @@ impl<'tcx> Machine<'tcx> {
 		Ok(())
 	}
 
+	fn call_target(&mut self, index: usize, args: Vec<Value>) -> Result<Value> {
+		// Only direct MIR call sites can refer to the caller's local slots.
+		self.dispatch(self.targets[index].1.clone(), &[], args)
+	}
+
 	fn indirect(&mut self, pointer: Value, args: Vec<Value>) -> Result<Value> {
 		let Value::FnPtr(index) = pointer else {
 			return Err(Failure::InvalidMir);
@@ -607,12 +618,11 @@ impl<'tcx> Machine<'tcx> {
 			}
 			return self.indirect(env, args);
 		};
-		let call = self.targets[target].1.clone();
 		if let ty::Closure(_, params) = *ty.kind() {
 			if !borrowed && params.as_closure().kind() != ty::ClosureKind::FnOnce {
 				let at = self.arena.alloc(Some(env));
 				args.insert(0, Value::Ref(at));
-				let result = self.dispatch(call, &[], args);
+				let result = self.call_target(target, args);
 				let mut panic = matches!(result, Err(Failure::Panic)).then_some(self.span);
 				self.drop_field(at, ty, &mut panic)?;
 				if let Some(span) = panic {
@@ -623,7 +633,7 @@ impl<'tcx> Machine<'tcx> {
 			}
 			args.insert(0, env);
 		}
-		self.dispatch(call, &[], args)
+		self.call_target(target, args)
 	}
 
 	fn call(&mut self, instance: Instance<'tcx>, args: Vec<Value>) -> Result<Value> {
@@ -790,7 +800,7 @@ impl<'tcx> Machine<'tcx> {
 						let a = self.elements(left)?[i];
 						let b = self.elements(right)?[i];
 						let differs = if let Some(callee) = ne {
-							self.call(callee, vec![Value::Ref(a), Value::Ref(b)])?.bits()? != 0
+							self.call_target(callee, vec![Value::Ref(a), Value::Ref(b)])?.bits()? != 0
 						} else {
 							self.arena.read(a)?.clone().bits()? != self.arena.read(b)?.clone().bits()?
 						};
@@ -814,7 +824,7 @@ impl<'tcx> Machine<'tcx> {
 				let mut values = Vec::with_capacity(source.len());
 				for field in source {
 					let value = if let Call::ToVec(element, Some(target)) = call {
-						match self.call(target, vec![Value::Ref(field)]) {
+						match self.call_target(target, vec![Value::Ref(field)]) {
 							Ok(v) => v,
 							Err(err) => {
 								let mut panic = Some(self.span);
@@ -966,7 +976,7 @@ impl<'tcx> Machine<'tcx> {
 						let source = self.elements(self.view(&value)?)?.to_vec();
 						for field in source {
 							let value = if let Some(target) = clone {
-								self.call(target, vec![Value::Ref(field)])?
+								self.call_target(target, vec![Value::Ref(field)])?
 							} else {
 								self.copy(field)?
 							};

@@ -38,6 +38,16 @@ impl<'tcx> Lower<'tcx> {
 		}
 	}
 
+	pub fn clone_method(&mut self, element: ty::Ty<'tcx>) -> Option<Option<usize>> {
+		if trivial_clone(self.tcx, element)? {
+			return Some(None);
+		}
+		let method = self.tcx.lang_items().clone_fn()?;
+		let args = self.tcx.mk_args(&[element.into()]);
+		let source = ty::Ty::new_fn_def(self.tcx, method, ty::Binder::dummy(args));
+		Some(Some(self.pointer(source).ok()?))
+	}
+
 	// Reified functions and Fn-trait receivers use exactly the same resolved
 	// operation as a direct call. Only closure bodies also need an environment.
 	pub fn pointer(&mut self, source: ty::Ty<'tcx>) -> Build<usize> {
@@ -259,7 +269,7 @@ impl<'tcx> Lower<'tcx> {
 			});
 		} else if let Some(op) = format::resolve(tcx, site, id, args, &mut self.methods, &mut enqueue)? {
 			op
-		} else if let Some(shim) = shim(tcx, id, args) {
+		} else if let Some(shim) = shim(self, id, args) {
 			shim
 		} else {
 			let callee = Instance::try_resolve(tcx, TypingEnv::fully_monomorphized(), id, args)
@@ -268,12 +278,8 @@ impl<'tcx> Lower<'tcx> {
 				.ok_or_else(|| format!("unresolved call {}", tcx.def_path_str(id)))?;
 			Call::Function(callee)
 		};
-		match call {
-			Call::Function(callee)
-			| Call::SeqEq { ne: Some(callee), .. }
-			| Call::ToVec(_, Some(callee))
-			| Call::Extend(Some(callee)) => enqueue(callee),
-			_ => (),
+		if let Call::Function(callee) = call {
+			self.callees.push((callee, span));
 		}
 		Ok(call)
 	}

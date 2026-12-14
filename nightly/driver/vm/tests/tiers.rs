@@ -75,6 +75,7 @@ fn proof() {
 fn refuses_before_first_test() {
 	for options in [&["check"][..], &["test"], &["test", "--yolo"]] {
 		let text = fixture("foreign", options, false);
+		assert!(text.lines().next().unwrap().contains("foreign.rs:7:"), "{text}");
 		assert!(
 			text.contains("b_refused -> branch")
 				&& text.contains("foreign ABI call")
@@ -100,12 +101,12 @@ fn sequences() {
 
 #[test]
 fn formatting() {
-	differential("format", 2);
+	differential("format", 3);
 }
 
 #[test]
 fn functions() {
-	differential("functions", 4);
+	differential("functions", 5);
 }
 
 #[test]
