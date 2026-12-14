@@ -99,14 +99,18 @@ impl Stream {
 		let api = &self.api;
 		let n = input.len();
 		let m = output.len();
-		let size = 12 + n + m;
+		// The core allocates a single boxed slice, limited to isize::MAX bytes.
+		let size = n.saturating_add(m).saturating_add(12);
+		if size > i32::MAX as usize {
+			return (-2, [0; 3]);
+		}
 		if self.capacity < size {
 			api.dealloc(self.ptr, self.capacity);
 			self.ptr = api.alloc(size);
 			self.capacity = size;
 		}
-		let src = self.ptr + 12;
-		let dst = src + n as u32;
+		let src = self.ptr.wrapping_add(12);
+		let dst = src.wrapping_add(n as u32);
 		Uint8Array::new(&api.memory().buffer(), src, n).set(input);
 		let code = match self.handle {
 			Handle::Deflate(h) => api.deflate_step(h, src, n, dst, m, flush, self.ptr),
@@ -117,7 +121,10 @@ impl Stream {
 		let meta = DataView::new(&buffer, self.ptr);
 		let stats = [meta.word(0, true), meta.word(4, true), meta.word(8, true)];
 		let len = stats[1] as usize;
-		output[..len].copy_from_slice(&Uint8Array::new(&buffer, dst, len).subarray(0, len));
+		output
+			.split_at_mut(len)
+			.0
+			.copy_from_slice(&Uint8Array::new(&buffer, dst, len).subarray(0, len));
 		(code, stats)
 	}
 }

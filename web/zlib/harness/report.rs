@@ -148,6 +148,12 @@ pub fn run() -> String {
 	assert_eq!(WindowBits::new(16), Err(Error::Range));
 	assert_eq!(WindowBits::new(15), Ok(WindowBits::DEFAULT));
 	let small = WindowBits::new(9).unwrap();
+	// A default-window header must still be rejected after reset.
+	let mut narrow = Decoder::new(DecoderConfig::new(Format::Zlib).window_bits(small));
+	for _ in 0..2 {
+		assert_eq!(narrow.decompress(&[0x78, 0x9c], &mut [0; 1], D::None), Err(Error::Data));
+		narrow.reset();
+	}
 	for bits in [small, WindowBits::DEFAULT] {
 		stream(&mut report, Format::Raw, bits);
 		stream(&mut report, Format::Zlib, bits);

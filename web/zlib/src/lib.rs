@@ -2,6 +2,17 @@
 //! Only the first `Step::produced` output bytes are specified. Even a failed
 //! operation can advance the stream's input and output totals.
 #![forbid(unsafe_code)]
+#![cfg_attr(
+	not(test),
+	deny(
+		clippy::unwrap_used,
+		clippy::expect_used,
+		clippy::panic,
+		clippy::indexing_slicing,
+		clippy::arithmetic_side_effects,
+		clippy::await_holding_lock
+	)
+)]
 
 #[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
 extern crate alloc;
@@ -132,8 +143,8 @@ struct Totals {
 }
 impl Totals {
 	fn record(&mut self, (code, [consumed, produced, dict]): (i32, [u32; 3])) -> Result<Step, Error> {
-		self.input += u64::from(consumed);
-		self.output += u64::from(produced);
+		self.input = self.input.wrapping_add(u64::from(consumed));
+		self.output = self.output.wrapping_add(u64::from(produced));
 		let status = match code {
 			0 => Status::Ok,
 			1 => Status::StreamEnd,

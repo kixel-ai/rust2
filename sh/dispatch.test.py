@@ -217,7 +217,7 @@ class SelectTests(unittest.TestCase):
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace also loads the stable crates its members depend on by path.
-        for directory in ("ffi/ir", "ffi/c", "ffi/cpp", "ffi/swift", "ffi/go", "step"):
+        for directory in ("ffi/ir", "ffi/c", "ffi/cpp", "ffi/swift", "ffi/go", "step", "web/zlib"):
             path = f"{directory}/Cargo.toml"
             with self.subTest(path=path):
                 self.change(path)

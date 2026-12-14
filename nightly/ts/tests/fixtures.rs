@@ -2354,7 +2354,11 @@ fn zlib_build(target: &str) -> (PathBuf, PathBuf) {
 			);
 			glue.join(wasm.with_extension("js").file_name().unwrap())
 		},
-		|| translated("zlib"),
+		|| {
+			let out = translated("zlib");
+			step::copy(&fixture("zlib").join("caller.ts"), &out.join("caller.ts"));
+			out
+		},
 	)
 }
 
@@ -2364,7 +2368,7 @@ fn zlib() {
 	step::write(&expected, zlib_report::run());
 	let (glue, out) = zlib_build("nodejs");
 	typecheck(&out);
-	for entry in [glue, out.join("harness.ts")] {
+	for entry in [glue, out.join("caller.ts")] {
 		for fault in [None, Some("abi_version"), Some("zlib_rs_version_len")] {
 			assert!(
 				Command::new("node")
@@ -2389,7 +2393,7 @@ fn zlib_chromium() {
 		Command::new("bun")
 			.arg(manifest_dir().join("tests/browser.ts"))
 			.arg(glue)
-			.arg(out.join("harness.ts"))
+			.arg(out.join("caller.ts"))
 			.arg(scratch().join("zlib/page"))
 			.status()
 			.unwrap()

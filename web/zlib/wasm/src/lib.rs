@@ -1,5 +1,16 @@
 //! Private ABI. The browser backend owns every allocation and stream.
 #![no_std]
+#![cfg_attr(
+	not(test),
+	deny(
+		clippy::unwrap_used,
+		clippy::expect_used,
+		clippy::panic,
+		clippy::indexing_slicing,
+		clippy::arithmetic_side_effects,
+		clippy::await_holding_lock
+	)
+)]
 
 extern crate alloc;
 use alloc::{boxed::Box, vec};
@@ -32,7 +43,8 @@ extern "C" fn zlib_rs_version_len() -> usize {
 
 #[unsafe(export_name = "alloc")]
 extern "C" fn allocate(len: usize) -> *mut u8 {
-	Box::into_raw(vec![0; len].into_boxed_slice()).cast()
+	let bytes: Box<[u8]> = vec![0; len].into_boxed_slice();
+	Box::into_raw(bytes).cast()
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn dealloc(p: *mut u8, len: usize) {
