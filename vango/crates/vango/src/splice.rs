@@ -5,7 +5,8 @@
 //! A unit that may splice keeps a copy of its Rust sources as each compile read them. When it is
 //! next stale with only its sources changed, [`classify`] compares each changed file with that copy,
 //! and an edit that touches nothing another crate compiles (see there) compiles the unit alone,
-//! with its own incremental state, while its outputs wait aside. Its dependents see the unit as it
+//! either as a single definition over its intact library or with its own incremental state while
+//! its outputs wait aside. Its dependents see the unit as it
 //! last built, so they and the links stay fresh, and once they are, each changed object is spliced
 //! into the executables that link the unit (see [`elf`]). The unit's own outputs and stamp stay as
 //! they were, so the next build compares against the same baseline and a build that cannot splice
@@ -28,7 +29,7 @@ use std::{
 		Arc, Mutex,
 		atomic::{AtomicBool, Ordering},
 	},
-	time::{Duration, SystemTime},
+	time::{Duration, Instant, SystemTime},
 };
 
 use anyhow::{Context, Result, bail, ensure};
@@ -39,6 +40,7 @@ use vango_cache::{Digest, InputSet};
 use crate::{
 	Session,
 	cache::{self, Inputs},
+	dedup::{self, Driver, Overlay},
 	exec::{Built, Ctx, Origin, Stamp, describe, files_digest, render, replay, warned},
 	layout::{Layout, crate_name},
 	link::{self, Launch, Plan},
@@ -57,6 +59,8 @@ pub struct Splicer {
 	enabled: AtomicBool,
 	/// Whether a unit could splice at all, so it keeps a copy of its sources.
 	own: Vec<bool>,
+	/// A root library or a direct doctest dependency needs an actual edited rlib.
+	archive: Vec<bool>,
 	/// Why a unit cannot splice in this build whatever its edit, from it or what depends on it.
 	refusals: Vec<Option<String>>,
 	pending: Mutex<Vec<Pending>>,
@@ -184,6 +188,17 @@ impl Splicer {
 				dependents[dep.unit].push(index);
 			}
 		}
+		let mut archive = vec![false; units.len()];
+		for &root in &session.graph.roots {
+			let unit = &units[root];
+			if unit.mode == Mode::Doctest {
+				for dep in &unit.deps {
+					archive[dep.unit] = true;
+				}
+			} else if unit.mode == Mode::Build {
+				archive[root] = true;
+			}
+		}
 		let mut own = Vec::with_capacity(units.len());
 		let mut refusals = Vec::with_capacity(units.len());
 		for index in 0..units.len() {
@@ -196,11 +211,38 @@ impl Splicer {
 		}
 		Ok(Self {
 			enabled: AtomicBool::new(true),
+			archive,
 			own,
 			refusals,
 			pending: Mutex::new(Vec::new()),
 			kept: BTreeMap::new(),
 		})
+	}
+
+	/// Can the existing test objects still call the same library symbol? The test key
+	/// covers its own configuration, dependencies and the library's baseline digest.
+	pub fn shared_test(&self, lib: usize, meta: &str, stamp: &mut Stamp, inputs: &Inputs) -> Result<bool> {
+		if !dedup::shared(&stamp.files) {
+			return Ok(false);
+		}
+		let pending = self.pending.lock().expect("unpoisoned");
+		let snapshot = pending
+			.iter()
+			.find(|p| p.unit == lib)
+			.map(|p| &p.edit)
+			.or_else(|| self.kept.values().find_map(|patch| patch.edits.get(meta)));
+		let Some(snapshot) = snapshot else {
+			return Ok(false);
+		};
+		let Some((name, baseline)) = &snapshot.shared else {
+			return Ok(false);
+		};
+		if stamp.inputs.0.get(name) != Some(baseline) {
+			return Ok(false);
+		}
+		stamp.inputs.0.insert(name.clone(), snapshot.inputs.0[name]);
+		drop(pending);
+		Ok(inputs.matches(&stamp.inputs)?)
 	}
 
 	/// Build in full from here on, after a splice failed.
@@ -237,7 +279,7 @@ fn refuse_own(session: &Session, index: usize) -> Result<Option<String>> {
 	if !lib && !captured {
 		return Ok(Some("only libraries and test targets sharing a binary splice".into()));
 	}
-	if session.driver.is_some() && crate::dedup::overlay(&session.workspace, unit).is_some() {
+	if session.driver.is_some() && dedup::overlay(&session.workspace, unit) == Some(Overlay::Test) {
 		return Ok(Some("the driver compiles it".into()));
 	}
 	if !matches!(session.graph.codegen[index], Codegen::Object | Codegen::Off) {
@@ -355,6 +397,8 @@ struct Snapshot {
 	inputs: InputSet,
 	diagnostics: Vec<u8>,
 	doctest: Option<Digest>,
+	/// The one baseline input a confirmed unit-test overlay may share with this edit.
+	shared: Option<(String, Digest)>,
 }
 
 fn modified(metadata: &fs::Metadata) -> Result<Duration> {
@@ -480,6 +524,7 @@ pub struct Edit<'a> {
 	pub meta: &'a str,
 	pub invocation: &'a Invocation,
 	pub lint: Option<&'a LintDriver>,
+	pub driven: Option<(&'a Driver, Overlay)>,
 	/// The compile's key, which must match the last one: only its sources may differ.
 	pub key: Digest,
 	pub inputs: &'a Inputs<'a>,
@@ -487,6 +532,61 @@ pub struct Edit<'a> {
 	pub out_dir: &'a Path,
 	pub native_dirs: Vec<String>,
 	pub dylib_dirs: Vec<PathBuf>,
+}
+
+impl Edit<'_> {
+	/// Emit one object beside the intact baseline. A separate crate identity keeps
+	/// helpers distinct, and one CGU lets recursion refer to the replacement itself.
+	fn overlay(
+		&self,
+		context: &Ctx,
+		driver: &Driver,
+		scratch: &Path,
+		path: &Path,
+		target: &classify::Target,
+	) -> Result<Invocation> {
+		let unit = &context.session.graph.units[self.index];
+		let mounts = context.mounts_for(unit);
+		let mapped = |p: &Path| mounts.map_or_else(|| p.to_owned(), |m| m.guest(p));
+		let mut invocation = self.invocation.clone();
+		invocation.program.clone_from(&driver.program);
+		let args = &mut invocation.args;
+		if matches!(args.as_slice(), [.., flag, dir] if flag == "-C" && dir.starts_with("incremental=")) {
+			// exec appends these last. Never share the library's incremental state.
+			args.truncate(args.len() - 2);
+		}
+		let out = args
+			.iter()
+			.position(|a| a == "--out-dir")
+			.context("missing output directory")?;
+		args[out + 1] = rustc::utf8(&mapped(scratch))?.into();
+		*args
+			.iter_mut()
+			.find(|a| a.starts_with("--emit="))
+			.context("missing outputs")? = "--emit=dep-info,obj".into();
+		args.extend([
+			"-C".into(),
+			"codegen-units=1".into(),
+			"-C".into(),
+			"metadata=vango-splice".into(),
+			"--extern".into(),
+			format!(
+				"{}={}",
+				dedup::LIB,
+				rustc::utf8(&mapped(&self.out_dir.join(rlib(unit, self.meta))))?
+			),
+		]);
+		args.splice(
+			0..0,
+			[
+				"splice".into(),
+				rustc::utf8(path.strip_prefix(&context.session.workspace.root).unwrap_or(path))?.into(),
+				target.line.to_string(),
+				target.column.to_string(),
+			],
+		);
+		Ok(invocation)
+	}
 }
 
 /// Compile an edited unit on its own and keep its changed objects to splice, handing its
@@ -531,6 +631,7 @@ pub fn attempt(
 		&& let Some(saved) = saved
 		&& saved.invocation == edit.key
 		&& saved.baseline == stamp.digest
+		&& (!splicer.archive[index] || saved.doctest.is_some())
 		&& edit.inputs.matches(&saved.inputs)?
 		&& files_digest(edit.out_dir, &stamp.files).ok() == Some(stamp.digest)
 		&& saved
@@ -588,6 +689,7 @@ pub fn attempt(
 	let sources = state(layout).join("sources").join(edit.meta);
 	// Each changed file, with the digest of the text classified.
 	let mut classified = Vec::new();
+	let mut target = None;
 	for name in &changed {
 		let Some(path) = edit.inputs.file(name) else {
 			return refuse(&format!("{name} changed"));
@@ -605,9 +707,10 @@ pub fn attempt(
 		let Ok(new) = fs::read_to_string(&path) else {
 			return refuse(&format!("{shown} is gone"));
 		};
-		if let Err(why) = classify::compare(&old, &new) {
-			return refuse(&format!("{shown} {why}"));
-		}
+		target = match classify::compare(&old, &new) {
+			Ok(target) => target,
+			Err(why) => return refuse(&format!("{shown} {why}")),
+		};
 		classified.push((path, cache::digest_of(new.as_bytes())));
 	}
 	if files_digest(edit.out_dir, &stamp.files).ok() != Some(stamp.digest) {
@@ -615,17 +718,71 @@ pub fn attempt(
 	}
 
 	let scratch = tempfile::Builder::new().prefix("splice-").tempdir_in(&layout.tmp)?;
-	let mut aside = Aside::take(aside, edit.out_dir, edit.meta)?;
-	let invocation = match edit.lint {
-		Some(lint) => rustc::wrap(edit.invocation, lint)?,
-		None => edit.invocation.clone(),
-	};
 	let mounts = context.mounts_for(unit);
-	action.record_seed(incremental);
 	let started = SystemTime::now();
-	let finished = process::run(&invocation, &context.jobserver, mounts, |line| {
-		render(line, mounts);
-	})?;
+	let mut refused_cpu = Duration::ZERO;
+	let overlay = if !splicer.archive[index]
+		&& let Some((driver, Overlay::Lib)) = edit.driven
+		&& let [(path, _)] = classified.as_slice()
+		&& let Some(target) = target.as_ref()
+		// The cut cannot reproduce diagnostics from dropped items. Reuse diagnostics
+		// from other files, but let the whole crate update any that mention this one.
+		&& !String::from_utf8_lossy(&stamp.output).contains(rustc::utf8(path.strip_prefix(&session.workspace.root).unwrap_or(path))?)
+	{
+		let invocation = edit.overlay(context, driver, scratch.path(), path, target)?;
+		let start = Instant::now();
+		let mut finished = process::run(&invocation, &context.jobserver, mounts, |_| {})?;
+		if finished.status.success() && !warned(&finished.stderr)? {
+			finished.stderr.clone_from(&stamp.output);
+			if session.verbose {
+				eprintln!(
+					"  Overlay {}:{} {} in {:?}",
+					path.display(),
+					target.line,
+					target.name,
+					start.elapsed()
+				);
+			}
+			replay(&finished.stderr, mounts)?;
+			Some(finished)
+		} else {
+			refused_cpu = finished.cpu_time;
+			if session.verbose {
+				eprintln!(
+					"vango: overlay of {} refused: {}",
+					target.name,
+					if finished.status.success() {
+						"checking warnings in the whole crate".to_owned()
+					} else {
+						dedup::reason(&finished.stderr)
+					}
+				);
+			}
+			None
+		}
+	} else {
+		None
+	};
+	let (finished, mut aside) = if let Some(finished) = overlay {
+		(finished, None)
+	} else {
+		let aside = Aside::take(aside, edit.out_dir, edit.meta)?;
+		let invocation = match (edit.driven, edit.lint) {
+			(Some((driver, mode)), _) => driver.wrap(mode, edit.invocation),
+			(_, Some(lint)) => rustc::wrap(edit.invocation, lint)?,
+			_ => edit.invocation.clone(),
+		};
+		action.record_seed(incremental);
+		let start = Instant::now();
+		let mut finished = process::run(&invocation, &context.jobserver, mounts, |line| {
+			render(line, mounts);
+		})?;
+		finished.cpu_time += refused_cpu;
+		if session.verbose {
+			eprintln!("  Recompiled {} in {:?}", crate_name(unit), start.elapsed());
+		}
+		(finished, Some(aside))
+	};
 	drop(token);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);
@@ -635,46 +792,64 @@ pub fn attempt(
 			.iter()
 			.any(|(path, digest)| cache::file_digest(path).ok() != Some(*digest));
 	if resaved {
-		aside.put_back()?;
+		if let Some(aside) = &mut aside {
+			aside.put_back()?;
+		}
 		return refuse("its sources changed while it compiled");
 	}
 	// The new body may read files or environment variables the baseline never saw.
-	let dep_info = edit.out_dir.join(format!("{}-{}.d", crate_name(unit), edit.meta));
+	let stem = format!("{}-{}", crate_name(unit), edit.meta);
+	let out = if aside.is_some() { edit.out_dir } else { scratch.path() };
+	let dep_info = out.join(format!("{stem}.d"));
 	let mut names = edit
 		.inputs
-		.dep_info(&fs::read_to_string(dep_info)?, &invocation.cwd, mounts)?;
+		.dep_info(&fs::read_to_string(dep_info)?, &edit.invocation.cwd, mounts)?;
+	// A cut reads only ancestors. Any other baseline input invalidates the splice too.
+	if aside.is_none() {
+		names.extend(stamp.inputs.0.keys().cloned());
+	}
 	names.insert("location".into());
 	let Some(inputs) = edit.inputs.observe(names, started)? else {
-		aside.put_back()?;
+		if let Some(aside) = &mut aside {
+			aside.put_back()?;
+		}
 		return refuse("its inputs changed while it compiled");
 	};
-	let objects = match unit.mode {
-		Mode::Test => {
-			if let Some(why) = reshared(&aside)? {
-				aside.put_back()?;
-				return refuse(why);
+	let (objects, doctest, shared) = if let Some(aside) = &mut aside {
+		let objects = match unit.mode {
+			Mode::Test => {
+				if let Some(why) = reshared(aside)? {
+					aside.put_back()?;
+					return refuse(why);
+				}
+				changed_captures(aside, scratch.path())?
 			}
-			changed_captures(&aside, scratch.path())?
-		}
-		_ => {
-			let rlib = rlib(unit, edit.meta);
-			let objects = changed_members(&aside, &rlib, scratch.path())?;
-			fs::create_dir_all(state(layout).join("doctest"))?;
-			fs::rename(edit.out_dir.join(&rlib), &archive)?;
-			objects
-		}
+			_ => {
+				let rlib = rlib(unit, edit.meta);
+				let objects = changed_members(aside, &rlib, scratch.path())?;
+				fs::create_dir_all(state(layout).join("doctest"))?;
+				fs::rename(edit.out_dir.join(&rlib), &archive)?;
+				objects
+			}
+		};
+		aside.put_back()?;
+		// Dependents are handed the unit as it last built, which must be what they find.
+		ensure!(
+			files_digest(edit.out_dir, &stamp.files)? == stamp.digest,
+			"the outputs of {} did not go back as they were",
+			describe(session, unit)
+		);
+		let doctest = (unit.mode != Mode::Test)
+			.then(|| cache::file_digest(&archive))
+			.transpose()?;
+		(objects, doctest, None)
+	} else {
+		let shared = target
+			.is_some_and(|t| t.shared)
+			.then(|| (changed[0].clone(), stamp.inputs.0[&changed[0]]));
+		(vec![out.join(format!("{stem}.o"))], None, shared)
 	};
-	aside.put_back()?;
-	// Dependents are handed the unit as it last built, which must be what they find.
-	ensure!(
-		files_digest(edit.out_dir, &stamp.files)? == stamp.digest,
-		"the outputs of {} did not go back as they were",
-		describe(session, unit)
-	);
 	let warned = warned(&finished.stderr)?;
-	let doctest = (unit.mode != Mode::Test)
-		.then(|| cache::file_digest(&archive))
-		.transpose()?;
 	action
 		.changes
 		.extend(changed.into_iter().map(|name| format!("changed {name}")));
@@ -690,6 +865,7 @@ pub fn attempt(
 			inputs,
 			diagnostics: finished.stderr,
 			doctest,
+			shared,
 		},
 		unit: index,
 		objects,
@@ -846,7 +1022,7 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 			linked_again,
 		});
 		target.owners.insert(context.metas[unit].clone());
-		let closure = link::closure(units, unit);
+		let closure = link::linked(session, unit, &built[unit]);
 		target.kept.extend(
 			closure
 				.iter()
@@ -937,6 +1113,7 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 		};
 		let digest = cache::digest_of(&patch).to_hex().to_string();
 		let baseline = cache::file_digest(&exe)?;
+		let start = Instant::now();
 		let spliced = elf::splice(&exe, &patch).with_context(|| format!("splicing into {}", exe.display()))?;
 		let metadata = fs::metadata(&exe)?;
 		let record = Record {
@@ -961,11 +1138,12 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 		)?;
 		if session.verbose {
 			eprintln!(
-				"  Spliced {} into {}: {} functions redirected, {} bytes appended",
+				"  Spliced {} into {}: {} functions redirected, {} bytes appended in {:?}",
 				objects.len(),
 				name.to_string_lossy(),
 				spliced.redirected,
-				spliced.appended
+				spliced.appended,
+				start.elapsed()
 			);
 		}
 		for launch in launches.iter_mut().filter(|l| l.executable == exe) {

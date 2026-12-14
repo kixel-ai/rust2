@@ -798,7 +798,7 @@ fn launch(
 ) -> Result<Launch> {
 	let session = context.session;
 	let graph = &session.graph;
-	let rlibs = closure(graph.units.as_slice(), unit)
+	let rlibs = linked(session, unit, &built[unit])
 		.into_iter()
 		.filter(|dep| {
 			let unit = &graph.units[*dep];
@@ -826,6 +826,24 @@ fn launch(
 		rlibs,
 		applied_patch_digests: Vec::new(),
 	})
+}
+
+/// A stock fallback did not link the synthetic test-overlay edge.
+pub(crate) fn linked(session: &Session, unit: usize, built: &Built) -> Vec<usize> {
+	let units = &session.graph.units;
+	let mut deps = closure(units, unit);
+	if session.driver.is_some()
+		&& crate::dedup::overlay(&session.workspace, &units[unit]) == Some(crate::dedup::Overlay::Test)
+		&& !crate::dedup::shared(&built.files)
+	{
+		deps.retain(|id| {
+			!units[unit]
+				.deps
+				.iter()
+				.any(|d| d.unit == *id && d.extern_name.as_deref() == Some(crate::dedup::LIB))
+		});
+	}
+	deps
 }
 
 /// Every unit `unit` transitively depends on, in graph order.

@@ -314,6 +314,21 @@ Measured on 2026-12-13 on a shared 32-CPU host, 5 runs each, in billions of reti
 - rustc reuses an incremental compile's code only when the next one writes its outputs to the same place, given the `--remap-path-prefix` vango passes: with the splice compiling into a fresh scratch directory each time, moq-net recompiled whole on every edit, 20 to 24 CPU-s, slower than the rebuild. So vango compiles a splice where the unit's outputs are, with those moved aside meanwhile.
 - Before splice reuse, a build with no new edit repeated the splice in about 4 s here. Vango now keeps the patch while its inputs and executable match.
 
+### Compiling one definition
+
+Run `nix develop --command quest gate bench/build/vango-overlay.sh` on Linux. It checks shared and independent unit tests against Cargo, then alternates five `edit-sync` runs per arm on the same nightly with release Vango, incremental dev builds and full debuginfo. Each arm warms its own copy of the [pinned corpus](corpus.toml). Only the overlay arm has the matching driver on its path.
+
+Medians on a shared AArch64 Linux host, 2026-12-13. All ten relay launches printed the new marker.
+
+| moq-net compiler | compiler CPU | compiler wall | splice wall | edit to marker |
+| --- | ---: | ---: | ---: | ---: |
+| stock incremental | 2.37 s | 2.33 s | 2.56 s | 9.44 s |
+| one definition | 54.1 ms | 56.4 ms | 2.57 s | 6.08 s |
+
+Compiler time includes starting the process and loading metadata. The overlay redirected just `goaway::Producer::send` at line 125, down from 32 functions in the incremental object. Compiler CPU ranged from 52.7 to 56.4 ms, wall time from 54.5 to 98.8 ms. An earlier five runs before skipping unused expansion data and caching the library identity had a 69.4 ms wall median. Host contention makes the wall difference hard to attribute.
+
+Splice time includes recording the patched executable. The driver exposes private items for tests, and the relay executable here grew from 524 to 977 MB. The total also includes starting Vango, checking inputs and executable digests, restoring the previous patch, and launching the relay through the first marker. See [how Vango keeps a splice](/vango/README.md#splice-body-only-edits).
+
 ## macOS first launch
 
 [macos-first-launch.sh](macos-first-launch.sh) builds fresh, linker-signed (ad hoc) code each run and times its first and second launch, sampling the CPU of `syspolicyd`, XProtect, and `amfid` around each.
