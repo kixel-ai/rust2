@@ -646,7 +646,9 @@ fn secs(v: f64) -> String {
 	((v * scale).round() / scale).to_string()
 }
 fn pct(v: f64, b: f64) -> String {
-	format!("{:+.1}%", (v / b - 1.) * 100.)
+	let delta = v / b - 1.;
+	let sign = if delta > 0. { "+" } else { "" };
+	format!("{sign}{}%", (delta * 1000.).round() / 10.)
 }
 fn report(dir: &Path) -> Result<()> {
 	let host: Value = read(&dir.join("host.json"))?;
@@ -708,7 +710,7 @@ fn report(dir: &Path) -> Result<()> {
 			sample.add(&key, "instructions", "instructions", n)?;
 			if let Some(other) = b["instructions"].as_f64() {
 				instructions = if base {
-					format!("{:.1}G", n / 1e9)
+					format!("{}G", (n / 1e8).round() / 10.)
 				} else {
 					pct(n, other)
 				};
@@ -720,7 +722,7 @@ fn report(dir: &Path) -> Result<()> {
 			secs(num(&r["mean"])?),
 			secs(r["stddev"].as_f64().unwrap_or_default()),
 			secs(cpu),
-			rss / 1048576.
+			(rss / 1048576.).round()
 		);
 		if let Some(t) = r.get("tests") {
 			notes += &format!(
@@ -731,7 +733,7 @@ fn report(dir: &Path) -> Result<()> {
 		if let Some(e) = r.get("exercise") {
 			notes += &format!(
 				"- `{s}` {v}: {:.0} ms to exercise the edit, results {}.\n",
-				num(&e["seconds"])? * 1000.,
+				(num(&e["seconds"])? * 1000.).round(),
 				e["results"]
 			);
 		}

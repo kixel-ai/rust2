@@ -329,7 +329,8 @@ pub(super) fn prereqs(closure: &Value) -> Result<(BTreeSet<&str>, BTreeSet<Strin
 }
 
 pub(super) fn report(out: &Path, h: &Value) -> Result<()> {
-	let rows = lines::<Value>(&out.join("results.jsonl"))?;
+	let mut rows = lines::<Value>(&out.join("results.jsonl"))?;
+	rows.sort_by(|a, b| a["variant"].as_str().cmp(&b["variant"].as_str()));
 	let get = |key: &str| h[key].as_str().unwrap_or("missing");
 	let mut md = format!(
 		"# Nix build benchmark\n\n{} on {} ({} CPUs, {}), {}.\nrust2 `{}`; moq `{}` {}; {}; {}; {}; {}.\n\nEach variant starts clean, reusing its store for later steps. CPU includes child processes. Totals include evaluation. Compiled counts crate derivations or mbx misses, restored counts mbx hits.\n\n| scenario | variant | CPU | instructions | vs crate2nix | wall | eval CPU | compiled | restored |\n| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n",
@@ -359,7 +360,7 @@ pub(super) fn report(out: &Path, h: &Value) -> Result<()> {
 			"-".into()
 		}
 	};
-	let giga = |n: Option<f64>| n.map_or_else(|| "n/a".into(), |n| format!("{:.0}G", n / 1e9));
+	let giga = |n: Option<f64>| n.map_or_else(|| "n/a".into(), |n| format!("{}G", (n / 1e9).round()));
 	let count = |v: &Value| v.as_f64().map_or_else(|| "-".into(), |n| format!("{n:.0}"));
 	for s in SCENARIOS {
 		let base = rows
