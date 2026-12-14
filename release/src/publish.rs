@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -594,18 +594,16 @@ impl Registry<'_> {
 
 	/// `cargo publish` the step's crate from the release checkout with a fresh token.
 	fn upload(&self, step: &Step, manifest: &Path, target_dir: &Path) -> Result<()> {
+		let mut cargo = crate::toolchain::cargo(manifest.parent().expect("a manifest has a directory"))?;
 		let (token, revoke) = match &self.oidc {
 			// Trusted Publishing is configured only for a crate that exists.
 			_ if step.entries.is_empty() => (std::env::var("CARGO_REGISTRY_TOKEN")?, false),
 			Some(oidc) => (self.exchange(oidc)?, true),
 			None => bail!("publishing {} needs GitHub Actions OIDC", step.tag),
 		};
-		let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 		cargo
 			.args(["publish", "--locked", "-p", &step.krate.name, "--manifest-path"])
 			.arg(manifest)
-			// From the release checkout, so its own `.cargo/config.toml` and toolchain apply.
-			.current_dir(manifest.parent().expect("a manifest has a directory"))
 			.stdout(Stdio::from(std::io::stderr()));
 		if std::env::var_os("CARGO_TARGET_DIR").is_none() {
 			// A worktree checkout builds into the workspace's own target directory, warm.

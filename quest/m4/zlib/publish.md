@@ -34,7 +34,7 @@ Implements the release, versioning, and freeze contract of
     `package.include` because Cargo drops git-ignored files otherwise), and uploads the tarball artifact; the publish
     job publishes that single crate to crates.io with trusted publishing. No second crate,
     no second trusted publisher, and no crates.io index-propagation wait.
-  - Coordinate with [release-multi-workspace](/quest/m2/release-multi-workspace.md) so the
+  - Coordinate with [the first release cut](/quest/m3/verify-first-release-cut.md) so the
     crate publishing job hands off cleanly once `rust2-release` takes over crates.io
     publishes (keeping the pre-package WASM build hook intact).
 - **Trusted publisher bootstrap:** add a follow-up `Maintainer (action):` step only for
@@ -48,4 +48,4 @@ Implements the release, versioning, and freeze contract of
 ## Related
 
 - [Verify the first release cut](/quest/m3/verify-first-release-cut.md) - owns the `release` branch cut freeze and trusted-publisher verification
-- [Multi-workspace rust2-release](/quest/m2/release-multi-workspace.md) - future crate publishing cutover
+- [Multi-workspace rust2-release](/release/README.md#several-workspaces) - per-workspace release commands

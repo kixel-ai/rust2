@@ -2,7 +2,6 @@
 //! hook, and package every crate to publish, leaving the tree for inspection if any step fails.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -88,7 +87,7 @@ fn apply_plan(
 	let edited = edit_manifests(workspace, &mut bumps)?;
 	update_lock(workspace, &bumps)?;
 	if edited && let Some(hook) = &workspace.config.post_bump {
-		run(command(workspace, &hook[0]).args(&hook[1..])).context("[workspace.metadata.release] post-bump failed")?;
+		run(command(workspace, &hook[0])?.args(&hook[1..])).context("[workspace.metadata.release] post-bump failed")?;
 	}
 	package(workspace, index, &bumps, &release, published)?;
 	Ok(true)
@@ -135,7 +134,7 @@ fn package(
 		Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
 		Err(e) => return Err(e).with_context(|| format!("removing {}", staged.display())),
 	}
-	run(cargo(workspace).args(["fetch", "--locked", "--quiet"])).context("cargo fetch failed")?;
+	run(command(workspace, "cargo")?.args(["fetch", "--locked", "--quiet"])).context("cargo fetch failed")?;
 	let installed = vendor(workspace, &workspace.root.join("Cargo.lock"), &staged)?;
 	let cache = workspace.target_dir.join("rust2-release/crates");
 	std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
@@ -217,7 +216,7 @@ fn package(
 	let config = Config::write(&packaged.join(".cargo/config.toml"), &staged, publish_url(index))?;
 	let cargo_package = |name: &str| -> Result<()> {
 		// The bump itself is uncommitted, hence `--allow-dirty`.
-		let mut cargo = cargo(workspace);
+		let mut cargo = command(workspace, "cargo")?;
 		cargo
 			.args(["package", "--locked", "--allow-dirty", "--config"])
 			.arg(&config.path);
@@ -287,7 +286,7 @@ fn resolve_fallbacks(
 	let manifest_path = scratch.path().join("Cargo.toml");
 	std::fs::write(&manifest_path, manifest)?;
 	std::fs::write(scratch.path().join("lib.rs"), "")?;
-	run(cargo(workspace)
+	run(command(workspace, "cargo")?
 		.args(["fetch", "--quiet", "--manifest-path"])
 		.arg(&manifest_path))
 	.context("resolving registry dependencies of published workspace crates")?;
@@ -430,18 +429,12 @@ impl Drop for Config {
 	}
 }
 
-/// Cargo on the workspace, run from its root so its own `.cargo/config.toml` and toolchain apply.
-fn cargo(workspace: &Workspace) -> Command {
-	command(workspace, std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-}
-
-fn command(workspace: &Workspace, program: impl AsRef<OsStr>) -> Command {
-	let mut command = Command::new(program);
-	command.current_dir(&workspace.root);
+fn command(workspace: &Workspace, program: &str) -> Result<Command> {
+	let mut command = crate::toolchain::command(&workspace.root, program)?;
 	if std::env::var_os("CARGO_TARGET_DIR").is_none() {
 		command.env("CARGO_TARGET_DIR", &workspace.target_dir);
 	}
-	command
+	Ok(command)
 }
 
 /// Run `command`, its stdout on stderr so `--json` output stays clean.
@@ -612,7 +605,8 @@ fn update_lock(workspace: &Workspace, bumps: &Bumps) -> Result<()> {
 	if bumps.is_empty() {
 		return Ok(());
 	}
-	run(cargo(workspace).args(["update", "--workspace", "--quiet"])).context("cargo update --workspace failed")?;
+	run(command(workspace, "cargo")?.args(["update", "--workspace", "--quiet"]))
+		.context("cargo update --workspace failed")?;
 	let after = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
 	let members: BTreeSet<&str> = workspace.crates.iter().map(|c| c.name.as_str()).collect();
 	let (before, after) = (lock_entries(&before)?, lock_entries(&after)?);
