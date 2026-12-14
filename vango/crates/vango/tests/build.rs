@@ -207,6 +207,7 @@ fn job_count_does_not_invalidate_build_scripts() {
 	fs::write(
 		harness.root.join("sys/build.rs"),
 		r#"fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
 	println!("cargo::rerun-if-env-changed=APP_GREETING");
 	let jobs = std::env::var("NUM_JOBS").unwrap();
 	let greeting = std::env::var("APP_GREETING").unwrap();
