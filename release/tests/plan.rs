@@ -2771,6 +2771,7 @@ exec "$REAL_CARGO" "$@"
 	for (workspace, active) in [
 		(&stable, Some("stable-x86_64-unknown-linux-gnu")),
 		(&nightly, Some("stable")),
+		(&nightly, Some("nightly-local")),
 		(&nightly, None),
 	] {
 		workspace
@@ -2789,4 +2790,30 @@ exec "$REAL_CARGO" "$@"
 			})
 			.unwrap();
 	}
+}
+
+#[cfg(unix)]
+#[test]
+fn compiler_probe_follows_cargos_override_across_channels() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	fixture.check_api();
+	fixture.publish();
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
+	fixture.edit("rust-toolchain.toml", "[toolchain]\nchannel = \"nightly\"\n");
+	fixture.commit("fix: change API", "");
+	// Cargo uses the explicit compiler. A bare rustc probe would cache under the wrong identity.
+	tool(&fixture, "bin/rustc", "#!/bin/sh\nexit 1\n", "");
+	let rustc = fixture_path()
+		.map(|dir| dir.join("rustc"))
+		.find(|path| path.is_file())
+		.unwrap();
+	let path = std::env::join_paths(std::iter::once(fixture.root.join("bin")).chain(fixture_path())).unwrap();
+	let plan = fixture
+		.run_with(|cmd| {
+			cmd.env("PATH", path)
+				.env("RUSTUP_TOOLCHAIN", "stable")
+				.env("RUSTC", rustc);
+		})
+		.unwrap();
+	assert_eq!(krate(&plan, "alpha")["api_checked"], true);
 }

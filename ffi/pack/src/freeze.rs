@@ -221,6 +221,8 @@ pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Optio
 			.map(|thread| thread.join().expect("cargo-semver-checks' runner panicked"))
 			.collect()
 	});
+	// A lint is a successful major-bump report only if every target finished its check.
+	let mut first = None;
 	for (target, output) in targets.iter().zip(outputs) {
 		let output = output?;
 		let text = format!(
@@ -232,10 +234,10 @@ pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Optio
 			Some(0) => {}
 			// Its exit code for failed lints; anything else, such as a missing tool or target, is no break.
 			Some(100) => {
-				return Ok(Some(Break::Lints {
+				first.get_or_insert(Break::Lints {
 					target: *target,
 					output: text,
-				}));
+				});
 			}
 			_ => bail!(
 				"cargo-semver-checks failed on {} with features [{}] (`nix develop` provides it and each target's std):\n{text}",
@@ -244,7 +246,7 @@ pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Optio
 			),
 		}
 	}
-	Ok(None)
+	Ok(first)
 }
 
 /// The rustflags `cargo-semver-checks` builds with, encoded: the caller's, as cargo reads them (a
