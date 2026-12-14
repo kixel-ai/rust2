@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, interop, lint quest sh package release driver vango ir c cpp swift go kt py step xtask]
+        modules: [ffi, ts, interop, lint quest sh package release driver vango ir c cpp swift go kt py step zlib xtask]
 
     steps:
       - name: Checkout
@@ -154,6 +154,8 @@ jobs:
       # carries, against the same build and user cache as the step before.
       - name: Encoder in Chromium
         run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact encoder
+      - name: Zlib in Chromium
+        run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact zlib_chromium
 
   fuzz:
     name: Fuzz the codec

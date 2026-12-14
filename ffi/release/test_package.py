@@ -718,38 +718,43 @@ class Sbom(unittest.TestCase):
             self.assertTrue(any(ref.startswith("pkg:cargo/dep@1.2.3?vcs_url=git%2Bfile") for ref in refs), refs)
 
 
+def ar(*members):
+    out = b"!<arch>\n"
+    for name, body, *date in members:
+        field = name if name.startswith("/") else name + "/"
+        out += f"{field:<16}{date[0] if date else 0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
+    return out
+
+
 class Archive(unittest.TestCase):
-    def test_members_that_differ_are_named(self):
-        def ar(*members):
-            out = b"!<arch>\n"
-            for name, date, body in members:
-                out += f"{name + '/':<16}{date:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
-            return out
+    def test_same_names_the_changed_coff_member_in_a_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
-            one, two = Path(tmp) / "one.a", Path(tmp) / "two.a"
-            one.write_bytes(ar(("a.o", 0, b"same"), ("b.o", 0, b"before")))
-            two.write_bytes(ar(("a.o", 0, b"same"), ("b.o", 5, b"before")))
-            lines = package.ar_diff(one, two)
-            self.assertEqual(len(lines), 1)
-            self.assertIn("b.o", lines[0])
+            roots = Path(tmp) / "one", Path(tmp) / "two"
+            for root, body in zip(roots, (b"abc", b"abd")):
+                (root / "c").mkdir(parents=True)
+                with zipfile.ZipFile(root / "c/api.zip", "w") as archive:
+                    archive.writestr("lib/api.lib", ar(
+                        ("//", b"api.long-object-name.obj\0other.obj\0"), ("/0", body), ("/25", b"same")))
+            with self.assertRaisesRegex(SystemExit, r"api\.long-object-name\.obj: .*first differing byte 2"):
+                package.same(*roots)
+
+    def test_members_that_differ_are_named(self):
+        one = ar(("a.o", b"same"), ("b.o", b"before"))
+        two = ar(("a.o", b"same"), ("b.o", b"before", 5))
+        lines = package.ar_diff(one, two)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("b.o", lines[0])
 
 
 class ImportNames(unittest.TestCase):
-    @staticmethod
-    def archive(*members):
-        out = b"!<arch>\n"
-        for name, body in members:
-            out += f"{name + '/':<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
-        return out
-
     def test_only_the_import_library_loses_its_random_directory(self):
         imported = b"_head_D__a_x_out_rustc4TX99l_kernel32_dll_imports_lib\x00"
         data = b"_out_rustcAbCdEf_kernel32_dll_imports_lib is a string the crate returns"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "lib.a"
-            path.write_bytes(self.archive(("", imported), ("kernel32.dllh.o", imported), ("api.o", data)))
+            path.write_bytes(ar(("", imported), ("kernel32.dllh.o", imported), ("api.o", data)))
             package.fix_import_names(path)
-            members = package.ar_members(path)
+            members = package.ar_members(path.read_bytes())
             self.assertEqual(members["kernel32.dllh.o"][0], imported.replace(b"4TX99l", b"000000"))
             self.assertEqual(members["api.o"][0], data)
 
@@ -758,9 +763,9 @@ class ImportNames(unittest.TestCase):
         drv = b"_head_D__a_x_out_rustcwN6OqG_winspool_drv_imports_lib\x00"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "lib.a"
-            path.write_bytes(self.archive(("", exe + drv), ("nt.exes12.o", exe), ("ws.drvh.o", drv)))
+            path.write_bytes(ar(("", exe + drv), ("nt.exes12.o", exe), ("ws.drvh.o", drv)))
             package.fix_import_names(path)
-            members = package.ar_members(path)
+            members = package.ar_members(path.read_bytes())
             self.assertEqual(members["nt.exes12.o"][0], exe.replace(b"ffeyij", b"000000"))
             self.assertEqual(members["ws.drvh.o"][0], drv.replace(b"wN6OqG", b"000000"))
 
@@ -1642,6 +1647,51 @@ class Std(unittest.TestCase):
 
 
 class CArchive(unittest.TestCase):
+    def test_msvc_c_config_reuses_matching_package_specs(self):
+        with tempfile.TemporaryDirectory() as raw, mock.patch.dict(os.environ, CARGO_PROFILE_RELEASE_LTO="fat"):
+            manifest = Path(raw) / "Cargo.toml"
+            manifest.with_name("Cargo.lock").write_text('[[package]]\nname = "rust2-std"\nversion = "0.4.2"\n')
+            for version, spec in (("1.0.0", "x:1.0.0"), ("1.0.0", "x@1.0.0"), ("1.0.0", "x@1"),
+                                  ("1.0.0-rc.1+build", "x:1.0.0-rc.1")):
+                manifest.write_text('[package]\nname = "x-ffi"\nversion = "0.0.0+abc"\n'
+                                    '[profile.release.package."x@2"]\nopt-level = 1\n'
+                                    f'[profile.release.package."{spec}"]\nopt-level = 2\ncodegen-units = 8\n'
+                                    '[profile.release.package."rust2-std@0.4"]\ndebug = true\n')
+                expected = [arg for key in ("rust2-std@0.4", spec, "x-ffi")
+                            for arg in ("--config", f'profile.release.package."{key}".codegen-units=1')]
+                self.assertEqual(package.msvc_c_config(info(raw, name="x", version=version), manifest), expected, spec)
+
+            # A bare x would collide with the override for the other resolved version.
+            manifest.write_text('[package]\nname = "x-ffi"\nversion = "0.0.0+abc"\n'
+                                '[profile.release.package."x@1"]\nopt-level = 2\n')
+            self.assertIn('profile.release.package."x@1.0.0-rc.1".codegen-units=1',
+                          package.msvc_c_config(info(raw, name="x", version="1.0.0-rc.1"), manifest))
+
+    def test_msvc_c_config_turns_off_only_unrequested_lto(self):
+        units = [arg for package in ("rust2-std", "x", "x-ffi")
+                 for arg in ("--config", f'profile.release.package."{package}".codegen-units=1')]
+        off = ["--config", 'profile.release.lto="off"', *units]
+        with tempfile.TemporaryDirectory() as raw, mock.patch.dict(os.environ):
+            os.environ.pop("CARGO_PROFILE_RELEASE_LTO", None)
+            manifest = Path(raw) / "Cargo.toml"
+            crate = info(raw, name="x")
+            # Unset or false is local ThinLTO, which moves the panic descriptor between objects.
+            for profile in ("", "[profile.release]\nopt-level = 3\n", "[profile.release]\nlto = false\n",
+                            '[profile.release]\nlto = "false"\n'):
+                manifest.write_text(f'[package]\nname = "x"\n\n{profile}')
+                self.assertEqual(package.msvc_c_config(crate, manifest), off, profile)
+            # LTO the profile asks for, or turns off itself, stays as it says.
+            for lto in ("true", '"fat"', '"thin"', '"off"'):
+                manifest.write_text(f'[package]\nname = "x"\n\n[profile.release]\nlto = {lto}\n')
+                self.assertEqual(package.msvc_c_config(crate, manifest), units, lto)
+            # The environment overrides the profile, as it does for cargo.
+            os.environ["CARGO_PROFILE_RELEASE_LTO"] = "false"
+            self.assertEqual(package.msvc_c_config(crate, manifest), off)
+            manifest.write_text('[package]\nname = "x"\n')
+            for lto in ("true", "fat", "thin"):
+                os.environ["CARGO_PROFILE_RELEASE_LTO"] = lto
+                self.assertEqual(package.msvc_c_config(crate, manifest), units, lto)
+
     def test_versions_compat_and_soname(self):
         self.assertEqual(package.compat_version("1.4.2"), "1.0.0")
         self.assertEqual(package.compat_version("0.4.12"), "0.4.0")

@@ -15,4 +15,7 @@ Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan
 
 ## Required
 
-- [Core std_ref ABI and C references](/quest/m1/ffi-refs/references.md) - provides the `std_ref` ABI, extractor region rules, and C runtime
+- [values](/quest/m1/ffi-refs/values.md) - provides the value-node `.as_ref()`/`.as_mut()` runtime its shared value parameters take
+- [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md) - provides the consuming conversion of a value holding handles
+- [non-send](/quest/m1/ffi-refs/non-send.md) - gives a borrow of a non-`Send` object a `std_ref` form, so its legacy lent handle has none left to keep
+- [tuples-results-futures](/quest/m1/ffi-refs/tuples-results-futures.md) - gives tuple, `Result`-error, and future borrows a `std_ref` form, so their legacy forms have none left to keep

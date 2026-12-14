@@ -1639,6 +1639,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-zlib"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+ "zlib-rs",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

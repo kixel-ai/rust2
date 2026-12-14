@@ -541,6 +541,12 @@ pub struct Traits {
 	pub display: bool,
 	pub debug: bool,
 	pub default: bool,
+	/// Whether Rust's built-in derive supplied the type's own PartialEq implementation.
+	#[serde(default)]
+	pub derived_eq: bool,
+	/// Whether Rust's built-in derive supplied the type's own Hash implementation.
+	#[serde(default)]
+	pub derived_hash: bool,
 	/// Whether its `PartialEq` runs only derived impls and std's over primitives, so a call
 	/// of it is a leaf, as [`crate::abi::Abi::leaf`] says. A baseline written before it has none.
 	#[serde(default)]
@@ -638,8 +644,10 @@ pub struct Function {
 	#[serde(default)]
 	pub ties: bool,
 	/// The arguments what it returns borrows from, as rustc's region constraints relate their
-	/// lifetimes to the return's: those whose borrows outlive a lifetime it names. Empty for
-	/// a return borrowing nothing, or only `'static`. A baseline written before it has none.
+	/// lifetimes to the return's: each that borrows or holds a lifetime it names, or one that
+	/// outlives it by the signature's bounds or its types' well-formedness, and [`Arg::Static`]
+	/// for a borrow of `'static` or of a lifetime no argument names. Empty for a return
+	/// borrowing nothing, a future's, and a constant's. A baseline written before it has none.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub lenders: Vec<Arg>,
 	/// Whether only C's `std_ref` carries it: it returns a borrow of an object that is not
@@ -786,6 +794,11 @@ pub enum Arg {
 	/// An argument C does not pass, such as a `()` or a task's context, which lends nothing
 	/// C holds.
 	Unpassed,
+	/// `'static`, which no argument lends, so a borrow of it names no lender and outlives
+	/// every value: of a `'static` lifetime, or of one no argument names, which a caller may
+	/// take as `'static`. A lifetime an object holds, which the export names `'static`, is
+	/// lent from that object instead, as it may be an exclusive lend's.
+	Static,
 }
 
 /// How a method takes `self`.

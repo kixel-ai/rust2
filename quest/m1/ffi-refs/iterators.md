@@ -6,7 +6,7 @@
 
 ## Plan
 
-Implement the iterator design the [Ref and iterator spike](/bench/ffi/refs.md) settled, on top of [Ref and RefMut](/quest/m1/ffi-refs/references.md):
+Implement the iterator design the [Ref and iterator spike](/bench/ffi/refs.md) settled, on top of [Ref and RefMut](/quest/m1/ffi-refs/README.md):
 
 - Delete the `DRAINED` eager-collection whitelist in `nightly/extract/src/collect.rs` (introduced in [kixel-ai/rust2#707](https://github.com/kixel-ai/rust2/pull/707)), which ran filter predicates on items callers never requested.
 - Export returned iterators lazily with `next()` moving owned `Item` values out to the caller (copying only sized `Copy + 'static` items, so a `&str` item such as `Path::parts()`'s is a `Ref<str>`) and lending borrowed `&T` / `&mut T` items as `Ref<T>` / `RefMut<T>` whose lender set is derived from the yielded reference's own lifetime (not the iterator's full lender chain) so earlier items stay valid across subsequent `next()` calls and after dropping unrelated iterator inputs, without synthesizing `collect()`.
@@ -18,7 +18,7 @@ Implement the iterator design the [Ref and iterator spike](/bench/ffi/refs.md) s
 
 ## Required
 
-- [Core std_ref ABI and C references](/quest/m1/ffi-refs/references.md) - provides the runtime-checked `Ref<T>` / `RefMut<T>` core and extractor region rules yielded by `next()`
+- [non-send](/quest/m1/ffi-refs/non-send.md) - provides the `_homed` twins a non-`Send` borrowing struct lives on its home thread through
 - [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates each language backend before wiring lazy iterator support across bindings
 
 ## Closes

@@ -4,6 +4,11 @@ and returns these types; this package names no export."""
 
 from __future__ import annotations
 
+import array
+import enum
+import ipaddress
+import os
+import sys
 import asyncio
 import datetime
 import operator
@@ -15,6 +20,13 @@ if typing.TYPE_CHECKING:
 
 __all__ = [
 	"ABI",
+	"Key",
+	"PathKey",
+	"BTreeSetKey",
+	"BTreeMapKey",
+	"SocketAddr",
+	"SocketAddrV4",
+	"SocketAddrV6",
 	"Const",
 	"Duration",
 	"Err",
@@ -385,3 +397,511 @@ class Record:
 		import dataclasses
 
 		return dataclasses.replace(self, **changes)
+
+
+	def _key_rebuild(self) -> typing.Self:
+		"""Rebuild a validated record without normalizing its fields again."""
+		return type(self)(*(_rebuild(getattr(self, name)) for name in self.__match_args__))
+
+
+class _Frozen:
+	__slots__ = ()
+
+	def __setattr__(self, name: str, value: object) -> typing.NoReturn:
+		raise AttributeError("immutable Rust key")
+
+	def __delattr__(self, name: str) -> typing.NoReturn:
+		raise AttributeError("immutable Rust key")
+
+
+_components: typing.Callable[[str], bytes] | None = None
+
+
+def register_path(components: typing.Callable[[str], bytes]) -> None:
+	"""Install the platform's native path comparison, shared across exports."""
+	global _components
+	_components = components
+
+
+@typing.final
+class PathKey(_Frozen):
+	"""A path compared by Rust components, preserving its original spelling."""
+
+	__slots__ = ("path", "_parts")
+	path: str
+	_parts: bytes
+
+	def __init__(self, path: str | os.PathLike[str]) -> None:
+		if _components is None:
+			raise RuntimeError("import a rust2 export before constructing a PathKey")
+		text = _text(os.fspath(path))
+		object.__setattr__(self, "path", text)
+		object.__setattr__(self, "_parts", _components(text))
+
+	@staticmethod
+	def _decoded(path: str, parts: bytes) -> PathKey:
+		"""Build a path already decomposed by the native decoder."""
+		key = object.__new__(PathKey)
+		object.__setattr__(key, "path", path)
+		object.__setattr__(key, "_parts", parts)
+		return key
+
+	def __eq__(self, other: object) -> bool:
+		return isinstance(other, PathKey) and self._parts == other._parts
+
+	def __hash__(self) -> int:
+		return hash(self._parts)
+
+
+def _unsigned(value: int, limit: int) -> int:
+	if type(value) is not int:
+		raise TypeError("expected an integer")
+	if not 0 <= value < limit:
+		raise ValueError(f"expected an integer in [0, {limit})")
+	return value
+
+
+class SocketKey(_Frozen):
+	__slots__ = ("_tuple",)
+	_tuple: tuple[str, int] | tuple[str, int, int, int]
+
+	def __eq__(self, other: object) -> bool:
+		return isinstance(other, SocketKey) and self._tuple == other._tuple
+
+	def __hash__(self) -> int:
+		return hash(self._tuple)
+
+
+@typing.final
+class SocketAddrV4(SocketKey):
+	"""An immutable numeric IPv4 address and port."""
+
+	__slots__ = ()
+
+	def __init__(self, ip: str, port: int) -> None:
+		object.__setattr__(self, "_tuple", (str(ipaddress.IPv4Address(_text(ip))), _unsigned(port, 1 << 16)))
+
+	@staticmethod
+	def from_tuple(value: tuple[str, int]) -> SocketAddrV4:
+		return SocketAddrV4(*value)
+
+	def to_tuple(self) -> tuple[str, int]:
+		return typing.cast(tuple[str, int], self._tuple)
+
+
+@typing.final
+class SocketAddrV6(SocketKey):
+	"""An immutable numeric IPv6 address with an explicit scope ID."""
+
+	__slots__ = ()
+
+	def __init__(self, ip: str, port: int, flowinfo: int = 0, scope_id: int = 0) -> None:
+		address = ipaddress.IPv6Address(_text(ip))
+		if address.scope_id is not None:
+			raise ValueError("pass the scope ID separately")
+		object.__setattr__(self, "_tuple", (
+			str(address), _unsigned(port, 1 << 16), _unsigned(flowinfo, 1 << 32), _unsigned(scope_id, 1 << 32)
+		))
+
+	@staticmethod
+	def from_tuple(value: tuple[str, int] | tuple[str, int, int, int]) -> SocketAddrV6:
+		if len(value) == 2:
+			return SocketAddrV6(value[0], value[1])
+		ip, port, flowinfo, scope_id = value
+		return SocketAddrV6(ip, port, flowinfo, scope_id)
+
+	def to_tuple(self) -> tuple[str, int, int, int]:
+		return typing.cast(tuple[str, int, int, int], self._tuple)
+
+
+SocketAddr = SocketAddrV4 | SocketAddrV6
+
+
+def socket_key(value: tuple[str, int] | tuple[str, int, int, int]) -> SocketAddr:
+	"""Convert a socket tuple to its canonical Rust key."""
+	if len(value) == 2 and ":" not in value[0]:
+		return SocketAddrV4.from_tuple(value)
+	return SocketAddrV6.from_tuple(value)
+
+
+class _CustomKey:
+	__slots__ = ("raw", "eq", "hash_fn")
+
+	def __init__(self, raw: typing.Any, eq: typing.Callable[..., bool], hash_fn: typing.Callable[..., int]):
+		self.raw, self.eq, self.hash_fn = raw, eq, hash_fn
+
+	def __eq__(self, other: object) -> bool:
+		return isinstance(other, _CustomKey) and self.eq is other.eq and self.eq(self.raw, other.raw)
+
+	def __hash__(self) -> int:
+		return self.hash_fn(self.raw)
+
+
+class Snapshot:
+	"""A private payload and its independent Rust comparison view."""
+
+	__slots__ = ("raw", "eq", "handles")
+
+	def __init__(self, raw: typing.Any, eq: typing.Any, handles: bool = False):
+		self.raw, self.eq, self.handles = raw, eq, handles
+
+
+def _block(value: typing.Any, code: str | None = None) -> array.array[int]:
+	with memoryview(value) as view:
+		fmt = view.format
+		if len(fmt) == 2 and fmt[0] in ("@=<" if sys.byteorder == "little" else "@=>!"):
+			fmt = fmt[1:]
+		if code in ("f", "d") and fmt == code and view.c_contiguous and view.ndim == 1:
+			block: array.array[typing.Any] = array.array(fmt)
+			block.frombytes(view.tobytes())
+			return block
+		if not view.c_contiguous or view.ndim != 1 or len(fmt) != 1 or fmt.lower() not in "bhilqn":
+			raise TypeError("expected a contiguous native integer vector")
+		canonical = {1: "b", 2: "h", 4: "i", 8: "q"}[view.itemsize]
+		if fmt.isupper():
+			canonical = canonical.upper()
+		if code is not None and code != canonical:
+			raise TypeError(f"expected a buffer of {code}")
+		result: array.array[int] = array.array(canonical)
+		result.frombytes(view.tobytes())
+		return result
+
+
+def _snapshot(value: typing.Any, *, payload: bool = False) -> Snapshot:
+	cls: typing.Any = value.__class__
+	handles = getattr(value, "_has_handle", False)
+	hook = getattr(cls, "_key_snapshot", None)
+	if hook is not None:
+		return typing.cast(Snapshot, hook(value))
+	if payload and cls is float:
+		return Snapshot(value, None)
+	if payload and cls is array.array and value.typecode in ("f", "d"):
+		return Snapshot(value[:], None)
+	if cls is Duration:
+		_unsigned(value.secs, 1 << 64)
+		_unsigned(value.nanos, 1_000_000_000)
+	elif cls is range:
+		if value.step != 1:
+			raise ValueError("Rust ranges have step one")
+		return Snapshot(value, (range, value.start, value.stop))
+	elif cls in (tuple, list):
+		children = [_snapshot(v, payload=payload) for v in typing.cast(typing.Iterable[typing.Any], value)]
+		return Snapshot(cls(v.raw for v in children), (cls, tuple(v.eq for v in children)), any(v.handles for v in children))
+	elif cls in (Ok, Err, Option):
+		child = _snapshot(value.error if cls is Err else value.value, payload=payload)
+		return Snapshot(cls(child.raw), (cls, child.eq), child.handles)
+	elif cls in (array.array, memoryview, bytearray):
+		block = _block(value)
+		return Snapshot(block, (array.array, block.typecode, block.tobytes()))
+	elif cls is ipaddress.IPv6Address and value.scope_id is not None:
+		raise ValueError("a scoped IPv6 address is no Rust IpAddr")
+	elif isinstance(value, bytes) and not getattr(cls, "_rust2_fixed_bytes", False):
+		return Snapshot(value, (bytes, bytes.__bytes__(value)))
+	elif getattr(cls, "_rust2_handle", False):
+		return Snapshot(value, (cls, value), True)
+	elif not (value is None or cls in (bool, int, Scalar, Str, NonZero, ipaddress.IPv4Address, ipaddress.IPv6Address)
+			or isinstance(value, (bytes, enum.Enum, PathKey, SocketKey, Key, BTreeSetKey, BTreeMapKey, ArrayKey))
+			or getattr(cls, "_rust2_opaque", False)):
+		raise TypeError(f"{cls.__name__} is no Rust key")
+	return Snapshot(value, (cls, value), handles)
+
+
+def _rebuild(value: typing.Any) -> typing.Any:
+	# Raw fields have already been validated and deduplicated. Never deepcopy
+	# handles, or run a second path component extraction when cloning a record.
+	cls: typing.Any = value.__class__
+	if isinstance(value, Record):
+		return getattr(value, "_key_rebuild")()
+	if cls in (list, tuple):
+		return typing.cast(typing.Any, cls(_rebuild(v) for v in typing.cast(typing.Iterable[typing.Any], value)))
+	if cls in (Ok, Err, Option):
+		return typing.cast(typing.Any, cls(_rebuild(value.error if cls is Err else value.value)))
+	if cls is array.array:
+		return value[:]
+	return value
+
+
+def _live_hash(value: typing.Any) -> int:
+	# Rebuild every tuple level. CPython can cache tuple hashes even after a handle moves.
+	if value.__class__ is tuple:
+		return hash(tuple(_live_hash(v) for v in typing.cast(typing.Iterable[typing.Any], value)))
+	return hash(value)
+
+
+@typing.final
+class Key(_Frozen, typing.Generic[_T]):
+	"""Snapshot a Rust key. Containers are copied, Rust handles stay shared and may move."""
+
+	__slots__ = ("_raw", "_eq", "_has_handle", "_hash")
+	_raw: _T
+	_eq: typing.Any
+	_has_handle: bool
+	_hash: int | None
+
+	def __init__(self, value: _T) -> None:
+		snap = _snapshot(value)
+		object.__setattr__(self, "_raw", snap.raw)
+		object.__setattr__(self, "_eq", snap.eq)
+		object.__setattr__(self, "_has_handle", snap.handles)
+		object.__setattr__(self, "_hash", None if snap.handles else _live_hash(snap.eq))
+
+	def clone(self) -> _T:
+		"""Rebuild the payload, copying containers and retaining the very same Rust handles."""
+		return typing.cast(_T, _rebuild(self._raw))
+
+	def __hash__(self) -> int:
+		return _live_hash(self._eq) if self._hash is None else self._hash
+
+	def __eq__(self, other: object) -> bool:
+		return isinstance(other, Key) and bool(self._eq == other._eq)
+
+
+def _has_handle(key: Key[typing.Any]) -> bool:
+	return bool(getattr(key, "_has_handle"))
+
+
+def _immutable(value: typing.Any) -> None:
+	cls: typing.Any = value.__class__
+	if cls is tuple:
+		for item in typing.cast(typing.Iterable[typing.Any], value):
+			_immutable(item)
+	elif cls in (Ok, Err, Option):
+		_immutable(value.error if cls is Err else value.value)
+	elif isinstance(value, (list, bytearray, memoryview, array.array, Record, range)) or hasattr(cls, "_key_snapshot"):
+		raise TypeError("use an explicit Key for a non-native member")
+
+
+def _member(value: typing.Any) -> Key[typing.Any]:
+	_immutable(value)
+	return Key(value)
+
+
+_K = typing.TypeVar("_K")
+_V = typing.TypeVar("_V")
+
+
+@typing.final
+class BTreeSetKey(_Frozen, typing.Generic[_T]):
+	"""A Rust set key. Equal members keep the last spelling and handle. Rust owns sorting."""
+
+	__slots__ = ("_table", "_has_handle")
+	_table: dict[Key[typing.Any], _T]
+	_has_handle: bool
+
+	def __init__(self, items: typing.Iterable[_T]) -> None:
+		table: dict[Key[typing.Any], _T] = {}
+		for item in items:
+			key = _member(item)
+			table.pop(key, None)
+			table[key] = item
+		object.__setattr__(self, "_table", table)
+		object.__setattr__(self, "_has_handle", any(_has_handle(k) for k in table))
+
+	def __len__(self) -> int:
+		return len(self._table)
+
+	def __contains__(self, item: object) -> bool:
+		return _member(item) in self._table
+
+	def __iter__(self) -> typing.Iterator[_T]:
+		return iter(self._table.values())
+
+	def to_list(self) -> list[_T]:
+		return list(self)
+
+	def __eq__(self, other: object) -> bool:
+		return isinstance(other, BTreeSetKey) and self._table.keys() == typing.cast("BTreeSetKey[_T]", other)._table.keys()
+
+	def __hash__(self) -> int:
+		return sum(hash(k) for k in self._table)
+
+
+@typing.final
+class BTreeMapKey(_Frozen, typing.Generic[_K, _V]):
+	"""A Rust map key retaining the last equal key and its value, in Rust order on return."""
+
+	__slots__ = ("_table", "_has_handle")
+	_table: dict[Key[typing.Any], tuple[_K, _V, Key[typing.Any]]]
+	_has_handle: bool
+
+	def __init__(self, entries: typing.Iterable[tuple[_K, _V]]) -> None:
+		table: dict[Key[typing.Any], tuple[_K, _V, Key[typing.Any]]] = {}
+		for k, v in entries:
+			key = _member(k)
+			table.pop(key, None)
+			table[key] = (k, v, _member(v))
+		object.__setattr__(self, "_table", table)
+		object.__setattr__(self, "_has_handle", any(_has_handle(k) or _has_handle(v) for k, (_, _, v) in table.items()))
+
+	def __len__(self) -> int:
+		return len(self._table)
+
+	def __contains__(self, k: object) -> bool:
+		return _member(k) in self._table
+
+	def __getitem__(self, k: _K) -> _V:
+		return self._table[_member(k)][1]
+
+	def get(self, k: _K, default: _V | None = None) -> _V | None:
+		entry = self._table.get(_member(k))
+		return default if entry is None else entry[1]
+
+	def __iter__(self) -> typing.Iterator[_K]:
+		return self.keys()
+
+	def keys(self) -> typing.Iterator[_K]:
+		return (k for k, _, _ in self._table.values())
+
+	def values(self) -> typing.Iterator[_V]:
+		return (v for _, v, _ in self._table.values())
+
+	def items(self) -> typing.Iterator[tuple[_K, _V]]:
+		return ((k, v) for k, v, _ in self._table.values())
+
+	def to_list(self) -> list[tuple[_K, _V]]:
+		return list(self.items())
+
+	def __eq__(self, other: object) -> bool:
+		if not isinstance(other, BTreeMapKey):
+			return False
+		other = typing.cast("BTreeMapKey[_K, _V]", other)
+		if len(self) != len(other):
+			return False
+		return all(k in other._table and v == other._table[k][2] for k, (_, _, v) in self._table.items())
+
+	def __hash__(self) -> int:
+		return sum(hash((k, v)) for k, (_, _, v) in self._table.items())
+
+
+class ArrayKey(_Frozen, typing.Generic[_T]):
+	"""An export's fixed-length Rust array of immutable key elements."""
+
+	__slots__ = ("_items", "_key", "_has_handle")
+	_items: tuple[_T, ...]
+	_key: Key[tuple[_T, ...]]
+	_has_handle: bool
+
+	def _init_array(self, items: typing.Iterable[_T], size: int, shape: typing.Any) -> None:
+		values = tuple(items)
+		if len(values) != size:
+			raise ValueError(f"expected {size} array elements")
+		for v in values:
+			_adapt(v, shape, False)
+			_immutable(v)
+		key = Key(values)
+		object.__setattr__(self, "_items", values)
+		object.__setattr__(self, "_key", key)
+		object.__setattr__(self, "_has_handle", _has_handle(key))
+
+	def __len__(self) -> int:
+		return len(self._items)
+
+	def __iter__(self) -> typing.Iterator[_T]:
+		return iter(self._items)
+
+	def __getitem__(self, index: int) -> _T:
+		return self._items[index]
+
+	def to_list(self) -> list[_T]:
+		return list(self._items)
+
+	def __eq__(self, other: object) -> bool:
+		return type(self) is type(other) and self._key == typing.cast("ArrayKey[typing.Any]", other)._key
+
+	def __hash__(self) -> int:
+		return hash(self._key)
+
+
+def _adapt(x: typing.Any, shape: typing.Any, wrap: bool) -> typing.Any:
+	"""Convert ordinary record fields to explicit key payloads and back."""
+	if shape == "path":
+		if wrap:
+			return PathKey(x)
+		if not isinstance(x, PathKey):
+			raise TypeError("expected PathKey")
+		return x.path
+	if shape == "bytes":
+		if not isinstance(x, (bytes, bytearray, memoryview)):
+			raise TypeError("expected a byte buffer")
+		with memoryview(typing.cast(typing.Any, x)) as view:
+			if not view.c_contiguous or view.ndim != 1 or view.itemsize != 1:
+				raise TypeError("expected contiguous bytes")
+			return view.tobytes()
+	if not isinstance(shape, tuple):
+		if not isinstance(x, shape) or (shape is int and type(x) is not int):
+			raise TypeError(f"expected {shape}")
+		return x
+	kind, *args = typing.cast(typing.Sequence[typing.Any], shape)
+	a = args[0]
+	if kind == "key":
+		if wrap:
+			return Key(_adapt(x, a, True))
+		if x.__class__ is not Key:
+			raise TypeError("expected Key")
+		return _adapt(getattr(x, "_raw"), a, False)
+	if kind == "socket":
+		if wrap:
+			x = socket_key(x)
+		if not isinstance(x, a):
+			raise TypeError(f"expected {a}")
+		return x if wrap else x.to_tuple()
+	if kind == "block":
+		return _block(x, a)
+	if kind == "tuple":
+		if x.__class__ is not tuple or len(x) != len(args):
+			raise TypeError("expected a tuple of the declared length")
+		return tuple(_adapt(v, t, wrap) for v, t in zip(x, args))
+	if kind == "option":
+		return None if x is None else _adapt(x, a, wrap)
+	if kind == "nested":
+		if x is not None and x.__class__ is not Option:
+			raise TypeError("expected an Option")
+		return None if x is None else Option(_adapt(x.value, a, wrap))
+	if kind == "result":
+		if x.__class__ is Ok:
+			return Ok(_adapt(x.value, a, wrap))
+		if x.__class__ is Err:
+			return Err(_adapt(x.error, args[1], wrap))
+		raise TypeError("expected Ok or Err")
+	if kind == "map":
+		if not wrap and x.__class__ is not BTreeMapKey:
+			raise TypeError("expected BTreeMapKey")
+		pairs = [(_adapt(k, a, wrap), _adapt(v, args[1], wrap)) for k, v in (x if wrap else x.items())]
+		return BTreeMapKey(pairs) if wrap else pairs
+	if kind == "array":
+		if wrap:
+			items = _block(x, args[2]) if args[2] else x
+			return a(_adapt(v, args[1], True) for v in items)
+		if not isinstance(x, a):
+			raise TypeError(f"expected {a}")
+		values = [_adapt(v, args[1], False) for v in x]
+		if args[2]:
+			result: array.array[int] = array.array(str(args[2]))
+			result.extend(values)
+			return result
+		return values
+	if kind == "set" and not wrap and x.__class__ is not BTreeSetKey:
+		raise TypeError("expected BTreeSetKey")
+	sequence = [_adapt(v, a, wrap) for v in x]
+	return BTreeSetKey(sequence) if kind == "set" and wrap else sequence
+
+
+def record_key(
+	value: typing.Any,
+	shapes: list[typing.Any],
+	eq: typing.Callable[..., bool] | None = None,
+	hash_fn: typing.Callable[..., int] | None = None,
+	*,
+	unbounded: object | None = None,
+) -> Snapshot:
+	"""Snapshot each field by its declared Rust type and rebuild its ordinary representation."""
+	if isinstance(value, enum.Enum):
+		raw, fields = value, []
+	else:
+		names = value.__match_args__
+		fields = [_snapshot(_adapt(getattr(value, name), t, True), payload=eq is not None) for name, t in zip(names, shapes, strict=True)]
+		if unbounded is not None and fields[0].raw is unbounded:
+			fields[1] = _snapshot(0)
+		raw = type(value)(*(_adapt(f.raw, t, False) for f, t in zip(fields, shapes)))
+	view: typing.Any = _CustomKey(raw, eq, hash_fn) if eq is not None and hash_fn is not None else (value.__class__, tuple(f.eq for f in fields))
+	return Snapshot(raw, view, any(f.handles for f in fields))
