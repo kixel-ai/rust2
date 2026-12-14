@@ -7,8 +7,8 @@ use std::process::{Child, Command, ExitCode, ExitStatus};
 
 mod bench;
 mod cut;
+mod driver;
 mod ffi;
-mod lite;
 mod mise;
 mod moq;
 mod project;
@@ -30,7 +30,7 @@ checkout's root, passing the caller's directory as RUST2_INVOCATION_DIR.
 projects:
   release   rust2-release, on the stable workspace
   vango     vango, vango-cache, vango-graph, vango-shim, and vangod, on the stable workspace
-  driver    the driver front end and rust2-lite, on nightly/'s workspace
+  driver    the driver front end, rust2-lite and rust2-cancel, on nightly/'s workspace
   ffi       bindings exporter and fixtures, on nightly
   ts        TypeScript driver and fixtures, on nightly
 
@@ -39,6 +39,7 @@ recipes:
   lint              rustfmt and project checks
   test [ARGS...]    cargo nextest, clippy enforced from the same compile; ARGS go to nextest
   fix               clippy's and rustfmt's fixes
+  cancel [ARGS...]  (driver only) sweep tests for cancellation failures
   lite [ARGS...]    (driver only) build rust2-lite and run it from the caller's directory
 
   run [ARGS...]     (ts, ffi) run the driver from its project directory
@@ -115,7 +116,7 @@ enum Task<'a> {
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
 	ProjectFix(&'a Project),
-	Lite(Vec<OsString>),
+	Driver(&'static str, &'static str, Vec<OsString>),
 	Ffi(ffi::Task),
 	Ts(ts::Task),
 	Package(PathBuf),
@@ -193,9 +194,10 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 		Some("lint") => none(Task::Lint(project)),
 		Some("fix") => none(Task::ProjectFix(project)),
 		Some("test") => Ok(Task::Test(project, rest)),
+		Some("lite") if project.name == "driver" => Ok(Task::Driver("rust2-lite", "rust2-lite", rest)),
+		Some("cancel") if project.name == "driver" => Ok(Task::Driver("rust2-cancel-driver", "rust2-cancel", rest)),
 		_ if project.name == "ffi" => ffi::parse(&recipe, rest).map(Task::Ffi),
 		_ if project.name == "ts" => ts::parse(&recipe, rest).map(Task::Ts),
-		Some("lite") if project.name == "driver" => Ok(Task::Lite(rest)),
 		_ => Err(Error::msg(format!("`{first}` has no recipe {recipe:?}\n\n{USAGE}"))),
 	}
 }
@@ -240,10 +242,10 @@ fn start() -> Result<()> {
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
 		Task::ProjectFix(project) => project.fix(&repo),
+		Task::Driver(package, binary, args) => driver::run_driver(package, binary, &repo, &invocation, &args),
 		Task::Ffi(task) => task.run(&repo, &invocation),
 		Task::Ts(task) => task.run(&repo),
 		Task::Package(out) => ffi::package(&repo, &out),
-		Task::Lite(args) => lite::lite(&repo, &invocation, &args),
 	}
 }
 
@@ -296,6 +298,7 @@ fn fix(repo: &Repo) -> Result<()> {
 		"-p",
 		"rust2-step",
 		"-p",
+		"rust2-cancel",
 		"rust2-zlib",
 	]))?;
 	run(repo

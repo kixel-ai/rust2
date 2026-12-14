@@ -8,7 +8,7 @@ use std::process::Command;
 use crate::bench::ts::Options;
 use crate::moq::Consumer;
 use crate::toolchain::{Repo, Toolchain::Nightly};
-use crate::{Error, Result, clear, ffi, lite, run};
+use crate::{Error, Result, clear, driver, ffi, run};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Task {
@@ -76,7 +76,7 @@ impl Task {
 	}
 }
 
-fn launcher(repo: &Repo, clippy: bool) -> Result<lite::Driver<'_>> {
+fn launcher(repo: &Repo, clippy: bool) -> Result<driver::Driver<'_>> {
 	let mut build = repo.cargo(Nightly)?;
 	if clippy {
 		repo.clippy(Nightly, &mut build)?;
@@ -89,7 +89,7 @@ fn launcher(repo: &Repo, clippy: bool) -> Result<lite::Driver<'_>> {
 		"--bins",
 		"--message-format=json-render-diagnostics",
 	]);
-	lite::Driver::build(repo, &mut build, "rust2-ts")
+	driver::Driver::build(repo, &mut build, "rust2-ts")
 }
 
 fn translate(repo: &Repo, src: &Path) -> Result<()> {

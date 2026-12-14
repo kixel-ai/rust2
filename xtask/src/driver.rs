@@ -1,4 +1,4 @@
-//! `driver lite`: rust2-lite on the workspace the caller is in.
+//! Run a nightly driver on the workspace the caller is in.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -12,9 +12,9 @@ use crate::{Error, Result, run};
 #[cfg(test)]
 mod test;
 
-/// Build rust2-lite and run it with `args` from `cwd`, outside cargo, so its nested checks find
+/// Build the driver and run it with `args` from `cwd`, outside cargo, so its nested checks find
 /// the Cargo shim on PATH rather than `$CARGO`.
-pub fn lite(repo: &Repo, cwd: &Path, args: &[OsString]) -> Result<()> {
+pub fn run_driver(package: &str, binary: &str, repo: &Repo, cwd: &Path, args: &[OsString]) -> Result<()> {
 	// Built from the caller's directory, so cargo reports the executable in the caller's target
 	// directory and for the caller's build target.
 	let manifest = repo.workspace(Toolchain::Nightly).join("driver/Cargo.toml");
@@ -28,14 +28,14 @@ pub fn lite(repo: &Repo, cwd: &Path, args: &[OsString]) -> Result<()> {
 			"--release",
 			"--message-format=json-render-diagnostics",
 			"--package",
-			"rust2-lite",
+			package,
 			"--bin",
-			"rust2-lite",
+			binary,
 			"--manifest-path",
 		])
 		.arg(manifest);
-	let mut lite = Driver::build(repo, &mut build, "rust2-lite")?.command()?;
-	run(lite.current_dir(cwd).args(args))
+	let mut driver = Driver::build(repo, &mut build, binary)?.command()?;
+	run(driver.current_dir(cwd).args(args))
 }
 
 /// Launch apart from cargo, preserving its target directory and the driver's DLL search path.

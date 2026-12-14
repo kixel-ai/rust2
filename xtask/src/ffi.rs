@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::lite::Driver;
+use crate::driver::Driver;
 use crate::moq::{self, Consumer, Facade};
 use crate::toolchain::{
 	Repo,

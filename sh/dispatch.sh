@@ -111,13 +111,14 @@ declare -A scope=(
     [go]="^(ffi/go/|$c_abi|$stable)"
     [kt]="^(ffi/(kt/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
     [py]="^(ffi/(py/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
+    [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
     [zlib]="^(web/zlib/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|vango/crates/vango-graph/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask in its own workspace.
-    [driver]="^(nightly/driver/|xtask/|step/|vango/crates/vango-graph/|$nightly)"
+    [driver]="^(cancel/|nightly/driver/|xtask/|step/|vango/crates/vango-graph/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
@@ -130,9 +131,9 @@ declare -A scope=(
     [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|vango/crates/vango-graph/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go kt py step zlib xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go kt py cancel step zlib xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go kt py step zlib '
+stable_modules=' package release vango ir c cpp swift go kt py cancel step zlib '
 nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -235,10 +236,10 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango|web/zlib)')
+        stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango|web/zlib)')
         nightly_loads=$(loads '(nightly|ffi|step|web/zlib)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi, interop, and ts build the driver front end, without rust2-lite beside it.
-        front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
+        # ffi, interop, and ts build the driver front end, without the standalone tools beside it.
+        front=$(grep -vE '^nightly/driver/(lite|cancel)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -332,6 +333,7 @@ check_swift() { stable_check -p rust2-swift; }
 check_go() { stable_check -p rust2-go; }
 check_kt() { stable_check -p rust2-kt; }
 check_py() { stable_check -p rust2-py; }
+check_cancel() { stable_check -p rust2-cancel; }
 check_step() { stable_check -p rust2-step; }
 check_zlib() { stable_check -p rust2-zlib; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
@@ -353,6 +355,7 @@ test_swift() { stable_test -p rust2-swift; }
 test_go() { stable_test -p rust2-go; }
 test_kt() { stable_test -p rust2-kt; }
 test_py() { stable_test -p rust2-py; }
+test_cancel() { stable_test -p rust2-cancel; }
 test_step() { stable_test -p rust2-step; }
 test_zlib() { stable_test -p rust2-zlib; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
