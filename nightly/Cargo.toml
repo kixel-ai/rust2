@@ -16,6 +16,7 @@ members = [
     "driver/lite",
     "driver/pure",
     "driver/vango",
+    "driver/vm",
     "extract",
     "ts",
     "ts/tests",

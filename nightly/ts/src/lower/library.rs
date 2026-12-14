@@ -2533,7 +2533,7 @@ fn mapping<'tcx>(
 		}
 		("slice", "into_vec") => boxed_vec(args.pop()?, targ(gargs, 0)),
 		("Vec", "into_boxed_slice") => vec_boxed(args.pop()?, targ(gargs, 0)),
-		// `vec![a, b]`'s array once `mir::vec` took the box away. A `Copy` aggregate's operand
+		// `vec![a, b]`'s array after the driver removed its box. A `Copy` aggregate's operand
 		// may be shared with where it came from, which the vector must not change.
 		("boxed", "box_assume_init_into_vec_unsafe") => {
 			let elem = targ(gargs, 0);

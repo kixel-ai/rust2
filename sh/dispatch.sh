@@ -118,7 +118,8 @@ declare -A scope=(
     [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|vango/crates/vango-graph/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask in its own workspace.
-    [driver]="^(cancel/|nightly/driver/|xtask/|step/|vango/crates/vango-graph/|$nightly)"
+    # The VM compares codec with libtest, loading the ts fixture workspace.
+    [driver]="^(cancel/|nightly/driver/|nightly/ts/fixtures/(codec/|Cargo\.lock$)|xtask/|step/|vango/crates/vango-graph/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
@@ -238,8 +239,12 @@ else
         }
         stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango|web/zlib)')
         nightly_loads=$(loads '(nightly|ffi|step|web/zlib)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi, interop, and ts build the driver front end, without the standalone tools beside it.
-        front=$(grep -vE '^nightly/driver/(lite|pure|cancel)/' <<<"$changed" || true)
+        fixture_loads=$(
+            standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
+            loads 'nightly/ts/fixtures' || true
+        )
+        # ffi, interop, and ts build the driver front end without the standalone tools beside it.
+        front=$(grep -vE '^nightly/driver/(cancel|lite|pure|vango|vm)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -247,6 +252,7 @@ else
                 ours=$front
             fi
             if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
+                [[ "$module" == driver && -n "$fixture_loads" ]] ||
                 [[ "$stable_modules" == *" $module "* && -n "$stable_loads" ]] ||
                 [[ "$nightly_modules" == *" $module "* && -n "$nightly_loads" ]]; then
                 selected+=("$module")

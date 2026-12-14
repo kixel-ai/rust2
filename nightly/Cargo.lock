@@ -1200,6 +1200,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-vm"
+version = "0.0.0"
+dependencies = [
+ "rust2-driver",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-zlib"
 version = "0.1.0"
 dependencies = [

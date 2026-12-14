@@ -91,7 +91,27 @@ impl Project {
 			.args(["nextest", "run", "--locked"])
 			.args(&packages)
 			.args(self.test_args);
+		let artifacts;
 		match self.name {
+			// Keep Cargo's package locks and cold sysroot builds outside the codec test's clock.
+			"driver" if args.is_empty() || matches!(args, [flag, name, ..] if flag == "--test" && name == "codec") => {
+				artifacts = tempfile::tempdir()?;
+				let mut build = repo.cargo(self.toolchain)?;
+				repo.clippy(self.toolchain, &mut build)?;
+				run(build.env("RUST2_VM_PREBUILT", artifacts.path()).args([
+					"test",
+					"--locked",
+					"-p",
+					"rust2-vm",
+					"--test",
+					"codec",
+					"--",
+					"--ignored",
+					"--exact",
+					"prebuild",
+				]))?;
+				command.env("RUST2_VM_PREBUILT", artifacts.path());
+			}
 			"ffi" => {
 				command.current_dir(repo.root().join("ffi"));
 			}
