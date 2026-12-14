@@ -14,6 +14,7 @@ mod restore;
 mod seed;
 mod store;
 pub mod telemetry;
+mod timed;
 mod tool;
 mod trace;
 
@@ -37,6 +38,7 @@ pub use process::{Child, wait};
 pub use remote::Remote;
 pub use restore::RestoreMethod;
 pub use seed::Seed;
+pub use timed::{Capture, Timed, timed};
 pub use tool::{default_linker, which_in};
 pub use trace::{Input, Reads, Trace};
 
