@@ -15,16 +15,7 @@ scratch=$(mktemp -d "$root/.tmp/vango-seed.XXXXXXXX")
 echo "Results in $scratch"
 report=$scratch/report.md
 ticks=$(getconf CLK_TCK)
-daemons=()
-cleanup() {
-    local pid
-    for pid in "${daemons[@]}"; do
-        kill "$pid"
-        wait "$pid" || true
-    done
-}
-trap cleanup EXIT
-mkdir -m 700 "$scratch/run"
+init_daemons
 start vango
 spec=$(moq_spec)
 checkout_moq "$spec" "$scratch/a"
@@ -35,7 +26,7 @@ while IFS= read -r name; do
     unset "$name"
 done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
 export PATH="${RUST2_BENCH_NIGHTLY:?enter the build-bench shell}:$PATH"
-export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$scratch/run XDG_CACHE_HOME=$scratch/xdg
+export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$sockets XDG_CACHE_HOME=$scratch/xdg
 case ${2:-vango-shim} in
     vango)
         build=("$release/vango" test --no-run "${packages[@]}")

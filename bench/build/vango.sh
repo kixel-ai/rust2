@@ -68,27 +68,13 @@ run_corpus() {
     scratch=$root/.tmp/vango-bench/$name
     src=$scratch/src
     report=$scratch/report.md
-    daemons=()
     rm -rf "$scratch"
-    # vangod refuses a socket directory others can write, whatever the umask.
     mkdir -p "${scratch%/*}"
     mkdir -m 700 "$scratch"
-    mkdir -m 700 "$scratch/run"
     corpus "$name"
     local vango=("$release/vango" test --no-run "${packages[@]}")
-    local a=(--socket "$scratch/run/a.sock") b=(--socket "$scratch/run/b.sock")
-    # The hub grants write access to its token, so another local user who could guess or read it could
-    # publish artifacts the parity step then runs.
-    local token
-    token=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
-    (
-        umask 077
-        printf '%s' "$token" >"$scratch/token"
-        printf '{"%s": {"read": ["local"], "write": ["local"]}}' "$(printf '%s' "$token" | b3sum --no-names)" \
-            >"$scratch/tokens.json"
-    )
-    start a --hub 127.0.0.1:0 --hub-tokens "$scratch/tokens.json"
-    start b --remote "http://$(cat "$scratch/a.hub")" --remote-token "$scratch/token"
+    local a=(--socket "$sockets/a.sock") b=(--socket "$sockets/b.sock")
+    start_peers
 
     {
         echo "# vango on $name, $(date -u +%F)"
@@ -123,10 +109,7 @@ run_corpus() {
         python3 -I "$bench/vango-parity.py" --diff "$scratch/parity.diff" \
             "$scratch/cargo-test.log" "$cargo_status" "$scratch/vango-test.log" "$vango_status"
     } | tee -a "$report" || diverged+=("$name")
-    for pid in "${daemons[@]}"; do
-        kill "$pid"
-    done
-    wait 2>/dev/null || true
+    stop_daemons
 }
 
 # Usage: links_arm <unified|per-target>; a fresh daemon and target for each, so every row is the arm's own.
@@ -136,7 +119,7 @@ links_arm() {
     # wrapper under another name links each target alone, as before unified binaries, with the same
     # single-threaded lld.
     [[ $arm == per-target ]] && linker=(env "$link_var=$scratch/bin/cc-alone")
-    local vango=("${linker[@]}" "$release/vango" test "${packages[@]}" --socket "$scratch/run/$arm.sock")
+    local vango=("${linker[@]}" "$release/vango" test "${packages[@]}" --socket "$sockets/$arm.sock")
     git -C "$src" checkout -q -- .
     rm -rf "$src/target/vango"
     start "$arm"
@@ -147,19 +130,15 @@ links_arm() {
     "$bench/run.sh" edit "$src/$(moq_spec | jq -r .hub)"
     measure "$arm test-edit" "${vango[@]}" --no-run
     jq -r '[.[].executable] | unique | length' "$src/target/vango/debug/vango-tests.json" >"$scratch/$arm.binaries"
-    kill "${daemons[-1]}"
-    wait "${daemons[-1]}" 2>/dev/null || true
-    unset 'daemons[-1]'
+    stop_daemons
 }
 
 run_links() {
     scratch=$root/.tmp/vango-bench/links
     src=$scratch/src
     report=$scratch/report.md
-    daemons=()
     rm -rf "$scratch"
     mkdir -p "$scratch/bin"
-    mkdir -m 700 "$scratch/run"
     corpus moq
     # vango reads sources cargo has unpacked; the vango-against-cargo run gets them from its cargo build.
     (cd "$src" && cargo fetch --locked -q)
@@ -191,7 +170,7 @@ run_links() {
     } | tee -a "$report" || diverged+=(links)
 }
 
-trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+init_daemons
 diverged=()
 for name in "${corpora[@]}"; do
     case $name in
