@@ -254,16 +254,18 @@ fn fix(repo: &Repo) -> Result<()> {
 		"rust2-pack",
 		"-p",
 		"rust2-step",
-		"-p",
-		"xtask",
 	]))?;
+	run(repo
+		.cargo(Toolchain::Stable)?
+		.args(["fmt", "--manifest-path", "xtask/Cargo.toml"]))?;
 	PROJECTS.iter().try_for_each(|project| project.fix(repo))?;
 	manifests
 }
 
 /// Every workspace in the repository, by its root's directory.
-const WORKSPACES: [&str; 8] = [
+const WORKSPACES: [&str; 9] = [
 	".",
+	"xtask",
 	"nightly",
 	"ffi/fixtures",
 	"nightly/ts/fixtures",

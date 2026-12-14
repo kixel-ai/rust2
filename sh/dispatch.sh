@@ -100,27 +100,26 @@ declare -A scope=(
     [swift]="^(ffi/swift/|$c_abi|$stable)"
     [go]="^(ffi/go/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
-    # xtask's own lint and unit tests, on the stable workspace, and vango-graph, which it links.
-    [xtask]="^(xtask/|vango/crates/vango-graph/|$stable)"
+    # Cargo probes the invocation directory's manifest even with --manifest-path.
+    [xtask]='^(xtask/|vango/crates/vango-graph/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
-    # front end. All four build xtask, on the stable workspace's lockfile.
-    [driver]="^(nightly/driver/|xtask/|vango/crates/vango-graph/|Cargo\.lock$|$nightly)"
+    # front end. All four build xtask in its own workspace.
+    [driver]="^(nightly/driver/|xtask/|vango/crates/vango-graph/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
-    [ffi]="^(xtask/|vango/crates/vango-graph/|Cargo\.lock$|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
+    [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(xtask/|vango/crates/vango-graph/|Cargo\.lock$|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [ts]="^(xtask/|vango/crates/vango-graph/|nightly/(ts|driver|extract)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
-    [interop]="^(xtask/|vango/crates/vango-graph/|Cargo\.lock$|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [interop]="^(xtask/|vango/crates/vango-graph/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi interop ts)
-# Each workspace's modules, which a load of the workspace, to build any one member, reaches. The
-# nightly lanes build xtask, a member of the stable workspace, before their nightly commands.
-stable_modules=' package release vango ir c cpp swift go step xtask driver ffi interop ts '
+# Each workspace's modules, which a load of the workspace, to build any one member, reaches.
+stable_modules=' package release vango ir c cpp swift go step '
 nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -223,7 +222,7 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango|xtask)')
+        stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
         # ffi, interop, and ts build the driver front end, without rust2-lite beside it.
         front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
@@ -301,7 +300,7 @@ check_package() {
     cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
     cargo check --locked --target i686-unknown-linux-gnu -p rust2-std
     cargo fmt --check -p rust2-std
-    stable_check rust2-pack
+    stable_check -p rust2-pack
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
@@ -309,16 +308,16 @@ check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 # Check the drivers' path dependencies on stable so they stay free of the compiler's internals.
 stable_check() {
-    if [[ "$action" != ci ]]; then cargo clippy --locked -p "$1" --all-targets -- -D warnings; fi
-    cargo fmt --check -p "$1"
+    if [[ "$action" != ci ]]; then cargo clippy --locked "$@" --all-targets -- -D warnings; fi
+    cargo fmt --check "$@"
 }
-check_ir() { stable_check rust2-ir; }
-check_c() { stable_check rust2-c; }
-check_cpp() { stable_check rust2-cpp; }
-check_swift() { stable_check rust2-swift; }
-check_go() { stable_check rust2-go; }
-check_step() { stable_check rust2-step; }
-check_xtask() { stable_check xtask; }
+check_ir() { stable_check -p rust2-ir; }
+check_c() { stable_check -p rust2-c; }
+check_cpp() { stable_check -p rust2-cpp; }
+check_swift() { stable_check -p rust2-swift; }
+check_go() { stable_check -p rust2-go; }
+check_step() { stable_check -p rust2-step; }
+check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -339,7 +338,7 @@ test_cpp() { stable_test -p rust2-cpp; }
 test_swift() { stable_test -p rust2-swift; }
 test_go() { stable_test -p rust2-go; }
 test_step() { stable_test -p rust2-step; }
-test_xtask() { stable_test -p xtask; }
+test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.
     cargo nextest run --locked -p rust2-std --all-features --no-tests=pass
