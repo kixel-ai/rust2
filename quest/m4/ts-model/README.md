@@ -53,7 +53,7 @@ A manifest entry alone says nothing about which bodies translate.
 | `rand`, `rand_core`, `getrandom`, `tracing` and `tracing-core` | Use stock RNG and subscriber-free tracing semantics. Check reached calls, including enablement and lazy arguments. |
 | `serde`, `serde_core`, `thiserror`, `num_enum`, `kio-macros` and derives | Check reached safe code after expansion. Proc macros run on the build host. |
 | `url`, `futures`, Tokio, `libc` | Check they stay outside the reached browser model. Session, runtime and native clock dependencies can still appear in a lockfile. |
-| `rust2-zlib` / `rust2_web::zlib` (replacing `flate2`, `zlib-rs`) | Native backend runs `zlib-rs`; `wasm32-unknown-unknown` backend calls standalone `zlib-rs` WASM via `#[wasm_bindgen]` global imports ([zlib epic](/quest/m4/zlib/README.md), [moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)). |
+| `rust2-zlib` (replacing `flate2`, `zlib-rs`) | Native backend runs `zlib-rs`; `wasm32-unknown-unknown` backend calls standalone `zlib-rs` WASM via `#[wasm_bindgen]` global imports ([zlib epic](/quest/m4/zlib/README.md), [moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)). |
 
 Refuse any unsupported operation at its Rust span. For each newly reached
 dependency, translate safe code, cover its generic safe API like std with a
