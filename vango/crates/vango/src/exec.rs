@@ -68,6 +68,8 @@ pub enum Origin {
 	/// Compiled on its own to splice into what links it, spending this much CPU time, while its
 	/// dependents see it as it last built.
 	Spliced(std::time::Duration),
+	/// An earlier splice still supplies this edit without running rustc.
+	Kept,
 }
 
 impl Origin {
@@ -79,7 +81,7 @@ impl Origin {
 			Origin::Cache(_) => "Cached",
 			Origin::Ran(..) => "Ran",
 			Origin::Deferred => "Deferred",
-			Origin::Spliced(_) => "Spliced",
+			Origin::Spliced(_) | Origin::Kept => "Spliced",
 		}
 	}
 }
@@ -169,7 +171,7 @@ impl Ctx<'_> {
 			action.cpu(cpu);
 		}
 		let outcome = match result {
-			Ok(Origin::Fresh) => Outcome::Bypassed,
+			Ok(Origin::Fresh | Origin::Kept) => Outcome::Bypassed,
 			Ok(Origin::Metadata | Origin::Deferred) => return,
 			Ok(Origin::Cache(source)) => Outcome::Hit(source),
 			Ok(Origin::Ran(_, reason)) => Outcome::Compiled(Some(reason)),
@@ -245,7 +247,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	} else {
 		None
 	};
-	let context = Ctx {
+	let mut context = Ctx {
 		mounts,
 		summary,
 		session,
@@ -260,21 +262,24 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 	// A splice that fails leaves its edited units stale, so building again without splicing
 	// rebuilds them and everything that depends on them.
 	let scheduled = (|| -> Result<_> {
+		let mut reuse = true;
 		loop {
-			splice::restore(&context)?;
+			splice::restore(&mut context, reuse)?;
+			reuse = false;
 			let built = schedule(&context)?;
 			let (mut tests, links) = link::tests(&context, &built)?;
 			match splice::apply(&context, &built, &mut tests) {
-				Ok(()) => break Ok((built, tests, links)),
+				Ok(splice::Applied::Done) => break Ok((built, tests, links)),
+				Ok(splice::Applied::Retry) => (),
 				Err(error) => {
 					eprintln!("vango: rebuilding in full: {error:#}");
 					context.splicer.disable();
-					// The rerun accounts for every action again.
-					session.trace.reset();
-					if let Some(summary) = context.summary {
-						*summary.lock().expect("summary lock poisoned") = Summary::default();
-					}
 				}
+			}
+			// The rerun accounts for every action again.
+			session.trace.reset();
+			if let Some(summary) = context.summary {
+				*summary.lock().expect("summary lock poisoned") = Summary::default();
 			}
 		}
 	})()
@@ -299,6 +304,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		.fold((0, 0, std::time::Duration::ZERO), |(n, s, cpu), o| match o {
 			Origin::Ran(time, _) => (n + 1, s, cpu + *time),
 			Origin::Spliced(time) => (n, s + 1, cpu + *time),
+			Origin::Kept => (n, s + 1, cpu),
 			_ => (n, s, cpu),
 		});
 	let spliced_note = if spliced > 0 {
@@ -636,7 +642,33 @@ fn compile(
 		Ok(())
 	};
 
-	if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, out_dir)? {
+	// Never build an overlay against stale sources. Reuse a proven shared test,
+	// or compile the independent --test with its own configuration and dependencies.
+	let edited_lib = if matches!(driven, Some((_, Overlay::Test))) {
+		unit.deps.iter().zip(deps).find_map(|(dep, view)| {
+			(dep.extern_name.as_deref() == Some(dedup::LIB)
+				&& matches!(view.built.origin, Origin::Spliced(_) | Origin::Kept))
+			.then_some(dep.unit)
+		})
+	} else {
+		None
+	};
+	let fresh = if let Some(lib) = edited_lib
+		&& let Some(mut last) = Stamp::load(&stamp)
+		&& last.invocation == key
+		&& context
+			.splicer
+			.shared_test(lib, &context.metas[lib], &mut last, &inputs)?
+		&& last.intact(context, out_dir)
+	{
+		if session.verbose {
+			eprintln!("  Reusing test overlay of {}", crate_name(unit));
+		}
+		Some(last)
+	} else {
+		Stamp::fresh(context, &stamp, key, &inputs, out_dir)?
+	};
+	if let Some(fresh) = fresh {
 		action.inputs = Some(fresh.inputs.clone());
 		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
 		let warned = replay(&fresh.output, mounts)?;
@@ -655,6 +687,7 @@ fn compile(
 		index,
 		meta,
 		invocation: &invocation,
+		driven,
 		lint,
 		key,
 		inputs: &inputs,
@@ -768,39 +801,50 @@ fn compile(
 		)?,
 		Some((driver, Overlay::Test)) => {
 			// Hold the overlay's diagnostics until it succeeds, so a fallback reports only its own.
-			let overlay = process::run(
-				&driver.wrap(Overlay::Test, &invocation),
-				&context.jobserver,
-				mounts,
-				|_| {},
-			)?;
-			if overlay.status.success() {
-				for line in String::from_utf8_lossy(&overlay.stderr).lines() {
-					render(line);
+			let overlay = edited_lib
+				.is_none()
+				.then(|| {
+					process::run(
+						&driver.wrap(Overlay::Test, &invocation),
+						&context.jobserver,
+						mounts,
+						|_| {},
+					)
+				})
+				.transpose()?;
+			match overlay {
+				Some(overlay) if overlay.status.success() => {
+					fs::write(out_dir.join(format!("{}{suffix}.vango", crate_name(unit))), [])?;
+					for line in String::from_utf8_lossy(&overlay.stderr).lines() {
+						render(line);
+					}
+					overlay
 				}
-				overlay
-			} else {
-				if session.verbose {
-					eprintln!(
-						"vango: {} fell back to `--test`: {}",
-						describe(session, unit),
-						dedup::reason(&overlay.stderr)
-					);
+				failed => {
+					if session.verbose {
+						let reason = failed.as_ref().map_or_else(
+							|| "library edit requires an independent test build".to_owned(),
+							|o| dedup::reason(&o.stderr),
+						);
+						eprintln!("vango: {} fell back to `--test`: {reason}", describe(session, unit));
+					}
+					publish = None;
+					let mut stock_invocation = dedup::stock(&invocation);
+					if incremental.is_some() {
+						stock_invocation
+							.args
+							.last_mut()
+							.expect("incremental flag")
+							.push_str("-stock");
+					}
+					let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, |line| {
+						render(line);
+					})?;
+					if let Some(overlay) = failed {
+						stock.cpu_time += overlay.cpu_time;
+					}
+					stock
 				}
-				publish = None;
-				let mut stock_invocation = dedup::stock(&invocation);
-				if incremental.is_some() {
-					stock_invocation
-						.args
-						.last_mut()
-						.expect("incremental flag")
-						.push_str("-stock");
-				}
-				let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, |line| {
-					render(line);
-				})?;
-				stock.cpu_time += overlay.cpu_time;
-				stock
 			}
 		}
 	};
@@ -921,7 +965,8 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 	let local = session.workspace.is_local(&unit.package);
 	let stamp = layout.stamp(&context.metas[index]);
 
-	let (stdout, directives, digest, origin) = if let Some(fresh) = Stamp::fresh(&stamp, key, &inputs, &out_dir)? {
+	let fresh = Stamp::fresh(context, &stamp, key, &inputs, &out_dir)?;
+	let (stdout, directives, digest, origin) = if let Some(fresh) = fresh {
 		action.inputs = Some(fresh.inputs.clone());
 		let directives = parse_script(&fresh.output)?;
 		(fresh.output, directives, fresh.digest, Origin::Fresh)
@@ -1028,7 +1073,7 @@ pub(crate) struct Stamp {
 	pub files: Vec<PathBuf>,
 	pub digest: Digest,
 	/// Diagnostics to replay, or a build script's stdout.
-	output: Vec<u8>,
+	pub output: Vec<u8>,
 }
 
 impl Stamp {
@@ -1038,7 +1083,7 @@ impl Stamp {
 	}
 
 	/// The stamp when its key and inputs still match and its files are unchanged.
-	pub fn fresh(path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
+	pub fn fresh(context: &Ctx, path: &Path, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Option<Self>> {
 		let Ok(bytes) = fs::read(path) else {
 			return Ok(None);
 		};
@@ -1048,10 +1093,11 @@ impl Stamp {
 		if stamp.invocation != invocation || !inputs.matches(&stamp.inputs)? {
 			return Ok(None);
 		}
-		match files_digest(root, &stamp.files) {
-			Ok(digest) if digest == stamp.digest => Ok(Some(stamp)),
-			_ => Ok(None),
-		}
+		Ok(stamp.intact(context, root).then_some(stamp))
+	}
+
+	fn intact(&self, context: &Ctx, root: &Path) -> bool {
+		digest_with(root, &self.files, |file| context.splicer.baseline(file)).ok() == Some(self.digest)
 	}
 
 	pub fn write(
@@ -1111,6 +1157,10 @@ pub(crate) fn file_outputs(root: &Path, files: &[PathBuf]) -> Result<Vec<Output>
 }
 
 pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
+	digest_with(root, files, cache::file_digest)
+}
+
+fn digest_with(root: &Path, files: &[PathBuf], digest: impl Fn(&Path) -> std::io::Result<Digest>) -> Result<Digest> {
 	let mut hasher = Hasher::new();
 	for file in files {
 		field(&mut hasher, file.strip_prefix(root)?.as_os_str().as_encoded_bytes());
@@ -1119,7 +1169,7 @@ pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 			field(&mut hasher, fs::read_link(file)?.as_os_str().as_encoded_bytes());
 		} else {
 			hasher.update(b"file");
-			hasher.update(cache::file_digest(file)?.as_bytes());
+			hasher.update(digest(file)?.as_bytes());
 		}
 	}
 	Ok(hasher.finalize())
@@ -1243,7 +1293,7 @@ pub(crate) fn render(line: &str, mounts: Option<&Mounts>) -> Option<PathBuf> {
 	None
 }
 
-fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {
+pub(crate) fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {
 	for line in String::from_utf8_lossy(diagnostics).lines() {
 		render(line, mounts);
 	}

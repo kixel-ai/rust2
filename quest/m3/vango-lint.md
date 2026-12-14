@@ -28,11 +28,7 @@ Implementation:
   - allow valid versionless path dependencies (such as `vangod` -> `vango-cache`, installed from source) and valid cross-workspace path dependencies (such as `nightly/` into the root stable workspace per [repo-restructure](/quest/m3/repo-restructure/README.md)), while flagging `publish = false` crates depended on by a crate that explicitly sets `publish = true` or a non-empty `publish = [...]` registry list,
   - flag sibling members of the same workspace referenced by version-only without `path`, and
   - flag unused or conflicting `[workspace.dependencies]` entries.
-- **Shadow parity and `rust2` cutover**: run `vango lint` in shadow parity against `cargo-shear` and `cargo-sort` across every `rust2` workspace and `moq-dev/moq` (plus deliberate-failure tests covering normal, dev, build, target-specific, aliased, `#[path]`-mounted, transitive-pin, and optional-feature dependencies) until diagnostics and exit verdicts match. Replace `rust2`'s `cargo-sort` and `cargo-shear` calls in `xtask`'s lint/fix flow (see [xtask](/quest/m3/repo-restructure/xtask.md); or `justfile` / `sh/dispatch.sh` and module justfiles if `xtask` has not landed yet), remove `cargo-shear` and `cargo-sort` from `flake.nix`, `mise.windows.toml`, and `sh/check-mise.py`, and record same-host before/after CPU time and wall time across `rust2` and `moq`.
-
-## Related
-
-- [Replace sub-justfiles and non-dispatch sh/* scripts with stable Rust xtask](/quest/m3/repo-restructure/xtask.md) - consolidates rust2's lint and fix flows where vango lint replaces cargo-sort and cargo-shear
+- **Shadow parity and `rust2` cutover**: run `vango lint` in shadow parity against `cargo-shear` and `cargo-sort` across every `rust2` workspace and `moq-dev/moq` (plus deliberate-failure tests covering normal, dev, build, target-specific, aliased, `#[path]`-mounted, transitive-pin, and optional-feature dependencies) until diagnostics and exit verdicts match. Replace `rust2`'s `cargo-sort` and `cargo-shear` calls in `sh/dispatch.sh` and `xtask`'s fix flow, remove `cargo-shear` and `cargo-sort` from `flake.nix`, `mise.windows.toml`, and `sh/check-mise.py`, and record same-host before/after CPU time and wall time across `rust2` and `moq`.
 
 ## Closes
 

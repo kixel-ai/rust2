@@ -276,12 +276,12 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	// A hit rechecks the stored inputs regardless of how the producer learned them.
 	let spawned = match Trace::probe() {
 		Ok(()) => Trace::spawn(run).map(|(child, trace)| (child, Ok(trace))),
-		Err(error) => run.spawn().map(|child| (child, Err(error))),
+		Err(error) => run.spawn().map(|child| (child.into(), Err(error))),
 	};
 	let ran = spawned.and_then(|(mut child, trace)| {
 		let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
 		let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
-		let (status, cpu) = vango_cache::wait(&mut child)?;
+		let (status, cpu) = child.wait()?;
 		Ok((
 			status,
 			cpu,

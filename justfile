@@ -26,13 +26,10 @@ xtask *args:
 ts *args:
     @{{ xtask }} ts "$@"
 
-# Run an FFI exporter recipe. Nightly and benchmark recipes still use ffi/justfile.
+# Run an FFI exporter recipe.
 [positional-arguments]
 ffi *args:
-    @case "${1-}" in \
-        check|lint|test|fix|run|moq-c|moq-write|surface|standin|moq-pin) {{ xtask }} ffi "$@" ;; \
-        *) cd {{ quote(invocation_directory()) }} && exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ffi/justfile") }} "$@" ;; \
-    esac
+    @{{ xtask }} ffi "$@"
 
 # Run a local build cache recipe: check, lint, test, or fix.
 [positional-arguments]
@@ -64,7 +61,7 @@ ci-select $BASE="":
 # Open the PR promoting SHA (default: origin/main's tip) into release, or print it with --dry-run.
 [positional-arguments]
 cut *args:
-    {{ python }} -I sh/cut.py "$@"
+    @{{ xtask }} cut "$@"
 
 # Lint and test every module.
 gate:

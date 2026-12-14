@@ -1317,14 +1317,17 @@ translation or its runtime a new number of times by V8's own block coverage, and
 beside the wasm32 build as the differential test does.
 
 Run fixture tests through `just ts test` so the recipe prepares the native differential
-modules before nextest starts. For `flate`, preparation also builds rust2-ffi, exports
-the facade and builds its release WASM binding. The interop gate runs just this fixture
+modules before nextest starts. Preparation and nextest share the driver build and
+remap flags for one invocation. Alongside the native builds, `flate` builds rust2-ffi,
+exports the facade and builds its release WASM binding. Its scripts create independent
+streams, so up to four Node workers split the inputs by index. The interop gate runs just this fixture
 with `just ts test --test fixtures -- --exact flate`. The ts-only gate excludes the test
 and its FFI build. Cargo builds the default workspace packages together.
 Separate manifests, profile flags and feature selections get their own invocations.
 Each test reads its own copy, so the native build and its Cargo lock wait stay outside
-the timeout. The nightly encoder and fuzz runs prepare just their own module. General
-filters still prepare the whole set, so a broken native fixture stops the run up front.
+the timeout. A single exact fixture, such as `just ts test --test fixtures -- --exact
+lang::ends`, prepares only the modules it needs. General filters prepare the whole set,
+so a broken build stops the run up front.
 
 Each translation, native build, `tsc` check, and differential run replays from a stamp
 in the target directory's scratch while everything it reads is unchanged, by content: the
@@ -1448,8 +1451,9 @@ an edit reruns only the steps that read what it changed.
   glue the `wasm-bindgen` CLI makes for it, which the dev shell provides at 0.2.129, a
   fresh instance of the glue per instance of the WASM. A JS error neither side catches is
   compared by its message. It is translated again under `wasm-bindgen-0.2.130.lock`, the
-  next schema, and compared against the same native run. `refused.toml`, with its
-  `refused` feature, holds what translation refuses, with the errors in `refused.txt`.
+  next schema, and compared against the same native run. Both dependency graphs build during
+  preparation. Nextest runs both translations, type checks and comparisons.
+  `refused.toml`, with its `refused` feature, lists rejected inputs. `refused.txt` holds the errors.
 - `encoder` drives web-rs's web-codecs, as published, through web-sys, a workspace of its
   own like `bindgen`'s, built with `--cfg=web_sys_unstable_apis`. Its harness makes,
   calls, drops, and forgets closures of each kind, awaits promises and spawns tasks,

@@ -133,6 +133,10 @@ fn vango(root: &Path, args: &[&str]) -> Output {
 
 /// Runs vango, which may fail.
 fn attempt(root: &Path, args: &[&str]) -> Output {
+	command(root, args).output().unwrap()
+}
+
+fn command(root: &Path, args: &[&str]) -> Command {
 	let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut command);
 	// What a debugger reads of the patch is spliced too, whatever the host's Cargo config says.
@@ -147,9 +151,8 @@ fn attempt(root: &Path, args: &[&str]) -> Output {
 		.args(args)
 		.args(["--no-cache", "-v"])
 		.args(rest)
-		.current_dir(root)
-		.output()
-		.unwrap()
+		.current_dir(root);
+	command
 }
 
 fn run(program: &Path) -> String {
@@ -187,6 +190,117 @@ fn rebuilt(workspace: &Workspace) -> String {
 const HUB_LIB: &str = "compiling lib `hub` of hub v0.1.0";
 const MID_LIB: &str = "compiling lib `mid` of mid v0.1.0";
 const APP_BIN: &str = "compiling bin `app` of app v0.1.0";
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn repeat(workspace: &Workspace, args: &[&str]) -> Output {
+	let dir = tempfile::tempdir().unwrap();
+	let output = command(&workspace.root, args)
+		.env("VANGO_SUMMARY_DIR", dir.path())
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{}", stderr(&output));
+	let path = fs::read_dir(dir.path()).unwrap().next().unwrap().unwrap().path();
+	let summary: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+	assert_eq!(summary["compiled"], 0, "{}", stderr(&output));
+	assert_eq!(origin(&output, HUB_LIB), "Spliced");
+	output
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn repeat_keeps_the_splice_until_an_input_or_the_executable_changes() {
+	let workspace = Workspace::new();
+	workspace.vango(&["build"]);
+	let native = || {
+		fixture::run(
+			fixture::cargo()
+				.args(["build", "--locked"])
+				.current_dir(&workspace.root),
+		);
+		run(&workspace.root.join("target/debug/app"))
+	};
+	workspace.edit("hub/src/lib.rs", "41", "42");
+	workspace.vango(&["build"]);
+	let exe = workspace.root.join("target/vango/debug/app");
+	let modified = fs::metadata(&exe).unwrap().modified().unwrap();
+	repeat(&workspace, &["build"]);
+	assert_eq!(fs::metadata(&exe).unwrap().modified().unwrap(), modified);
+	assert_eq!(workspace.app(), native());
+
+	// Preserve length and mtime so only the content digest detects the replacement.
+	let mut file = fs::File::options().write(true).open(&exe).unwrap();
+	std::io::Write::write_all(&mut file, b"oops").unwrap();
+	file.set_modified(modified).unwrap();
+	drop(file);
+	let output = workspace.vango(&["build"]);
+	assert_eq!(origin(&output, APP_BIN), "Ran");
+	assert_eq!(workspace.app(), native());
+	repeat(&workspace, &["build"]);
+	workspace.edit("hub/src/lib.rs", "42", "43");
+	let output = workspace.vango(&["build"]);
+	assert_eq!(origin(&output, HUB_LIB), "Spliced");
+	assert_eq!(origin(&output, APP_BIN), "Fresh");
+	assert_eq!(workspace.app(), native());
+	// The edit introduces an input absent from the original stamp.
+	let data = workspace.root.join("hub/src/message.txt");
+	fs::write(&data, "one").unwrap();
+	workspace.edit("hub/src/lib.rs", "43", r#"include_bytes!("message.txt")[0] as u32"#);
+	let explain = || {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut cmd);
+		let output = cmd
+			.current_dir(&workspace.root)
+			.args(["explain", "--last", "--json"])
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", stderr(&output));
+		let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+		let actions = report["actions"].as_array().unwrap();
+		let mut hub = actions.iter().filter(|a| a["name"] == HUB_LIB);
+		let action = hub.next().unwrap();
+		assert!(hub.next().is_none(), "{report}");
+		let mut hasher = vango_cache::Hasher::new();
+		hasher.update(&fs::read(&data).unwrap());
+		assert_eq!(
+			action["inputs"]["file:workspace:hub/src/message.txt"],
+			serde_json::to_value(hasher.finalize()).unwrap()
+		);
+		for edit in actions.iter().filter(|a| a["spliced"] == true) {
+			assert_eq!(edit["outcome"], "disabled");
+			assert_eq!(edit["seed"], true);
+			assert!(edit["cpu_ns"].as_u64().unwrap() > 0);
+			assert!(!edit["changes"].as_array().unwrap().is_empty());
+		}
+		action.clone()
+	};
+	workspace.vango(&["build", "--explain"]);
+	let compiled = explain();
+	assert_eq!(compiled["spliced"], true);
+	assert_eq!(compiled["outcome"], "disabled");
+	let output = repeat(&workspace, &["build", "--explain"]);
+	assert!(stderr(&output).contains("unchanged (bypassed)"));
+	let kept = explain();
+	assert_eq!(kept["inputs"], compiled["inputs"]);
+	assert_eq!(kept["outcome"], "bypassed");
+	assert_eq!(kept["cpu_ns"], 0);
+	assert!(kept["seed"].is_null());
+	assert_eq!(kept["spliced"], false);
+	fs::write(&data, "two").unwrap();
+	workspace.vango(&["build"]);
+	assert_ne!(explain()["inputs"], kept["inputs"]);
+	assert_eq!(workspace.app(), native());
+
+	// Retry with both the kept edit and a pending compile from the first pass.
+	workspace.edit("mid/src/lib.rs", "{} {}", "mid {} {}");
+	workspace.edit("app/src/main.rs", "println!(\"{}", "println!(\"app {}");
+	let output = workspace.vango(&["build", "--explain"]);
+	assert!(stderr(&output).contains("2 spliced"), "{}", stderr(&output));
+	let retried = explain();
+	assert_eq!(retried["spliced"], true);
+	assert_eq!(retried["seed"], true);
+	assert_eq!(workspace.app(), native());
+	repeat(&workspace, &["build"]);
+}
 
 #[cfg(not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))))]
 #[test]
@@ -266,7 +380,7 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
 	workspace.edit("hub/src/lib.rs", "format!(\"hi {}\", 2", "format!(\"hi {}\", 2)");
 
-	// The next build undoes the splice first, then splices the same edit again.
+	// The last successful splice still matches the repaired source.
 	let output = workspace.vango(&["build"]);
 	assert_eq!(origin(&output, HUB_LIB), "Spliced");
 	assert_eq!(workspace.app(), "hi 2 41 <7> 1");
@@ -351,6 +465,11 @@ fn a_body_edit_splices_into_test_binaries() {
 		let applied = launch["applied_patch_digests"].as_array().unwrap();
 		assert_eq!(applied.len(), 1, "{launch}");
 	}
+
+	let before = launches(&workspace);
+	let output = repeat(&workspace, &["test", "--", "--nocapture"]);
+	assert!(String::from_utf8_lossy(&output.stdout).contains("integration hi 2 41"));
+	assert_eq!(launches(&workspace), before);
 
 	// Reading `current_exe` keeps a test out of a shared binary, which a splice into one would not.
 	let hub_test = |launches: &[serde_json::Value]| {

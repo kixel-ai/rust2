@@ -363,11 +363,17 @@ edition.workspace = true
 
 /// Write the workspace into `dir` and lock it.
 pub fn write(dir: &Path) -> PathBuf {
+	write_with(dir, |_| {})
+}
+
+/// Customize the workspace before Cargo resolves its members.
+pub fn write_with(dir: &Path, prepare: impl FnOnce(&Path)) -> PathBuf {
 	for (path, contents) in FILES {
 		let path = dir.join(path);
 		fs::create_dir_all(path.parent().unwrap()).unwrap();
 		fs::write(path, contents).unwrap();
 	}
+	prepare(dir);
 	run(cargo().args(["generate-lockfile", "--offline"]).current_dir(dir));
 	dir.to_owned()
 }

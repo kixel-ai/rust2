@@ -9,6 +9,9 @@ await load();
 
 export { run };
 
+// Each script creates its own streams. Four workers split the large noise frames.
+export const workers = 4;
+
 /** Each case's name and the byte that picks it. */
 export const ops = new Map(named().items.map(([name]): [string, Uint8Array] => [name, Uint8Array.of(op(name))]));
 
