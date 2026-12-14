@@ -458,7 +458,8 @@ fn test_targets_share_one_binary_unless_they_would_differ() {
 		r#"
 extern "C" fn announce() { println!("crate constructor ran"); }
 #[used]
-#[unsafe(link_section = ".init_array")]
+#[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
+#[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
 static ANNOUNCE: extern "C" fn() = announce;
 pub fn linked() {}
 "#,
@@ -505,7 +506,8 @@ static GLOBAL: Counting = Counting;
 			r#"
 extern "C" fn announce() { println!("test constructor ran"); }
 #[used]
-#[unsafe(link_section = ".init_array")]
+#[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
+#[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
 static ANNOUNCE: extern "C" fn() = announce;
 #[test] fn constructed() {}
 "#,
@@ -531,7 +533,9 @@ static ANNOUNCE: extern "C" fn() = announce;
 	assert_eq!(results(&output.stdout), results(&cargo.stdout));
 	for line in ["test constructor ran", "crate constructor ran"] {
 		let count = |stdout: &[u8]| String::from_utf8_lossy(stdout).matches(line).count();
-		assert_eq!(count(&output.stdout), count(&cargo.stdout), "{line}");
+		let expected = count(&cargo.stdout);
+		assert!(expected > 0, "Cargo never printed {line}");
+		assert_eq!(count(&output.stdout), expected, "{line}");
 	}
 
 	let launches = harness.root.join("target/vango/debug/vango-tests.json");
@@ -546,6 +550,19 @@ static ANNOUNCE: extern "C" fn() = announce;
 			.unwrap_or_else(|| panic!("no launch for {package} {target} in {table:#}"))
 			.clone()
 	};
+	// Only Linux captures links. Native test launches each run their own executable.
+	if !cfg!(target_os = "linux") {
+		let mut executables = std::collections::HashSet::new();
+		for entry in table.as_array().unwrap() {
+			assert!(entry["test_id"].is_null() && entry["isolated"].is_null(), "{entry:#}");
+			assert!(entry["objects"].as_array().unwrap().is_empty(), "{entry:#}");
+			assert!(executables.insert(entry["executable"].as_str().unwrap()), "{entry:#}");
+		}
+		for target in ["plain", "other", "linked_a", "linked_b", "ctor"] {
+			launch("helper", target);
+		}
+		return;
+	}
 	for (target, reason) in [
 		("alloc", "global-allocator"),
 		("exe", "current-exe"),
@@ -1715,6 +1732,7 @@ fn paths() {
 /// A workspace of two binaries over registry crates unpacked into a fresh `CARGO_HOME`: `app` links
 /// `far`, whose unused function calls a native symbol nothing defines, and `near`, and `other` links only
 /// `near`. Returns the workspace and `CARGO_HOME`.
+#[cfg(target_os = "linux")]
 fn third_party(dir: &Path) -> (PathBuf, PathBuf) {
 	let home = dir.join("home");
 	let registry = home.join("registry/src/index.crates.io-1949cf8c6b5b557f");
@@ -1776,6 +1794,7 @@ fn third_party(dir: &Path) -> (PathBuf, PathBuf) {
 }
 
 /// Whether an executable loads a prelinked shared library.
+#[cfg(target_os = "linux")]
 fn prelinked(exe: &Path) -> bool {
 	let data = fs::read(exe).unwrap();
 	data.windows(b"libvango-3p-".len()).any(|w| w == b"libvango-3p-")
