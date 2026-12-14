@@ -434,26 +434,9 @@ impl<'tcx> Walk<'tcx> {
 			_ => return,
 		};
 		let tcx = self.tcx;
-		if tcx.crate_name(callee.krate).as_str() != "tokio"
-			|| !matches!(
-				tcx.item_name(callee).as_str(),
-				"spawn" | "spawn_local" | "spawn_on" | "spawn_local_on"
-			) {
-			return;
-		}
-		// The spawned future is the spawn's own type parameter.
-		let Some(param) = tcx
-			.generics_of(callee)
-			.own_params
-			.iter()
-			.find(|p| matches!(p.kind, ty::GenericParamDefKind::Type { .. }))
-		else {
+		let Some(future) = unboxed_spawn(tcx, callee, args) else {
 			return;
 		};
-		let future = args.type_at(param.index as usize);
-		if boxed_dyn(tcx, future) {
-			return;
-		}
 		emit(
 			tcx,
 			UNBOXED_SPAWN,
@@ -468,6 +451,26 @@ impl<'tcx> Walk<'tcx> {
 			},
 		);
 	}
+}
+
+/// The future that triggers the spawn lint, shared with profile hints.
+pub(crate) fn unboxed_spawn<'tcx>(tcx: TyCtxt<'tcx>, callee: DefId, args: ty::GenericArgs<'tcx>) -> Option<Ty<'tcx>> {
+	if tcx.crate_name(callee.krate).as_str() != "tokio"
+		|| !matches!(tcx.def_kind(callee), DefKind::Fn | DefKind::AssocFn)
+		|| !matches!(
+			tcx.item_name(callee).as_str(),
+			"spawn" | "spawn_local" | "spawn_on" | "spawn_local_on"
+		) {
+		return None;
+	}
+	// The spawned future is the spawn's own type parameter.
+	let param = tcx
+		.generics_of(callee)
+		.own_params
+		.iter()
+		.find(|p| matches!(p.kind, ty::GenericParamDefKind::Type { .. }))?;
+	let future = args.type_at(param.index as usize);
+	(!boxed_dyn(tcx, future)).then_some(future)
 }
 
 /// `Pin<Box<dyn _>>` or `Box<dyn _>`.

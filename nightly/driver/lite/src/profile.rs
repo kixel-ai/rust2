@@ -6,7 +6,6 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::path::Path;
 
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
@@ -80,6 +79,8 @@ pub(crate) enum Kind {
 /// The calls at one place of one generic function.
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct Site {
+	source: u64,
+	unboxed_spawn: bool,
 	/// The function's [`Item::key`].
 	pub(crate) callee: String,
 	/// Where the call is, as `file:line:column`.
@@ -104,7 +105,22 @@ pub(crate) enum BoundaryLint {
 }
 
 /// Collect what the crate monomorphizes, as its codegen does.
-pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
+pub(crate) fn collect(tcx: TyCtxt<'_>) -> Member {
+	Member {
+		id: tcx.stable_crate_id(LOCAL_CRATE).as_u64(),
+		profile: std::env::var_os("CARGO_PRIMARY_PACKAGE").map(|_| profile(tcx)),
+	}
+}
+
+/// The workspace wrapper also identifies unselected members whose generic bodies are
+/// instantiated elsewhere. A member's sources can be outside the workspace directory.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Member {
+	id: u64,
+	profile: Option<Crate>,
+}
+
+fn profile(tcx: TyCtxt<'_>) -> Crate {
 	let env = TypingEnv::fully_monomorphized();
 	let partitions = tcx.collect_and_partition_mono_items(());
 	// An inlined item is copied into each codegen unit that uses it, but optimized as one.
@@ -117,11 +133,8 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 		}
 	}
 	let mut items: HashMap<String, Item> = HashMap::new();
-	let mut sites: HashMap<(String, String), HashSet<Instance<'_>>> = HashMap::new();
-	// The order of a hash set is the process's: sort so a crate's note is the same each compile.
-	let mut sorted: Vec<_> = instances.iter().copied().collect();
-	sorted.sort_by_cached_key(|instance| instance.to_string());
-	for instance in sorted {
+	let mut sites: HashMap<(u64, String, String), HashSet<Instance<'_>>> = HashMap::new();
+	for &instance in &instances {
 		let (def_id, key) = subject(tcx, instance.def);
 		let body = tcx.instance_mir(instance.def);
 		let blocks = body.basic_blocks.len() as u64;
@@ -164,7 +177,7 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 			*max = (*max).max(bytes);
 		}
 		// Only workspace code holds a call its author can change, wherever it compiles.
-		if !workspace(&item.span) {
+		if !matches!(instance.def, InstanceKind::Item(_)) {
 			continue;
 		}
 		for block in body.basic_blocks.iter() {
@@ -193,9 +206,15 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 			if !generic(tcx, callee.def) || !instances.contains(&callee) {
 				continue;
 			}
-			let span = location(tcx, terminator.source_info.span);
+			let span = origin(terminator.source_info.span);
+			if span.is_dummy() {
+				continue;
+			}
+			let source = tcx.sess.source_map().lookup_source_file(span.lo()).cnum;
+			let source = tcx.stable_crate_id(source).as_u64();
+			let span = location(tcx, span);
 			sites
-				.entry((subject(tcx, callee.def).1, span))
+				.entry((source, subject(tcx, callee.def).1, span))
 				.or_default()
 				.insert(callee);
 		}
@@ -204,13 +223,17 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 	items.sort_by(|a, b| (&a.path, &a.key).cmp(&(&b.path, &b.key)));
 	let mut sites: Vec<Site> = sites
 		.into_iter()
-		.map(|((callee, span), callees)| Site {
+		.map(|((source, callee, span), callees)| Site {
+			source,
+			unboxed_spawn: callees.iter().any(
+				|i| matches!(i.def, InstanceKind::Item(id) if crate::rules::unboxed_spawn(tcx, id, i.args).is_some()),
+			),
 			callee,
 			span,
 			instances: callees.len() as u64,
 		})
 		.collect();
-	sites.sort_by(|a, b| (&a.callee, &a.span).cmp(&(&b.callee, &b.span)));
+	sites.sort_by(|a, b| (&a.callee, &a.span, a.source).cmp(&(&b.callee, &b.span, b.source)));
 	let types = tcx.crate_types();
 	let library = types.iter().any(|t| matches!(t, CrateType::Rlib | CrateType::Dylib));
 	let mut boundaries = Vec::new();
@@ -289,18 +312,15 @@ fn generic(tcx: TyCtxt<'_>, def: InstanceKind<'_>) -> bool {
 	}
 }
 
-/// Whether `location` is in workspace source: rustc names a workspace crate's file relative
-/// to the workspace, and a dependency's or the sysroot's absolutely.
-fn workspace(location: &str) -> bool {
-	let file = location.rsplitn(3, ':').last().unwrap_or_default();
-	Path::new(file).is_relative()
+fn origin(span: Span) -> Span {
+	span.ctxt().outer_expn().expansion_cause().unwrap_or(span)
 }
 
 /// Where `span` is, as `file:line:column`, at the macro call it came from, if any. The
 /// column counts a tab as 4, which rustc reads from the file's source, so a dependency's file,
 /// imported without it, is loaded first.
 fn location(tcx: TyCtxt<'_>, span: Span) -> String {
-	let span = span.ctxt().outer_expn().expansion_cause().unwrap_or(span);
+	let span = origin(span);
 	let map = tcx.sess.source_map();
 	map.ensure_source_file_source_present(&map.lookup_source_file(span.lo()));
 	let pos = map.lookup_char_pos(span.lo());
@@ -375,15 +395,14 @@ pub(crate) struct At {
 	pub(crate) instances: u64,
 }
 
-/// The `tokio` functions whose unboxed future `unboxed_spawn` reports.
-const SPAWNS: [&str; 4] = ["spawn", "spawn_local", "spawn_on", "spawn_local_on"];
-
 impl Report {
-	pub(crate) fn new(crates: &[Crate]) -> Self {
+	pub(crate) fn new(members: &[Member]) -> Self {
+		let workspace: HashSet<_> = members.iter().map(|m| m.id).collect();
+		let crates = members.iter().filter_map(|m| m.profile.as_ref());
 		let mut totals = Vec::new();
 		let mut defining: BTreeMap<&str, Total> = BTreeMap::new();
 		let mut functions: BTreeMap<&str, Function> = BTreeMap::new();
-		for krate in crates {
+		for krate in crates.clone() {
 			let mut total = CrateTotal {
 				name: krate.name.clone(),
 				instances: 0,
@@ -435,7 +454,16 @@ impl Report {
 			totals.push(total);
 		}
 		let mut sites: HashMap<(&str, &str), u64> = HashMap::new();
-		for site in crates.iter().flat_map(|c| &c.sites) {
+		for site in crates
+			.clone()
+			.flat_map(|c| &c.sites)
+			.filter(|s| workspace.contains(&s.source))
+		{
+			if site.unboxed_spawn
+				&& let Some(f) = functions.get_mut(site.callee.as_str())
+			{
+				f.hint = Some("unboxed_spawn");
+			}
 			*sites.entry((&site.callee, &site.span)).or_default() += site.instances;
 		}
 		for ((callee, span), instances) in sites {
@@ -447,7 +475,6 @@ impl Report {
 			}
 		}
 		let boundaries: HashSet<(&str, BoundaryLint)> = crates
-			.iter()
 			.flat_map(|c| &c.boundaries)
 			.map(|b| (b.owner.as_str(), b.lint))
 			.collect();
@@ -459,7 +486,7 @@ impl Report {
 			function
 				.sites
 				.sort_by(|a, b| b.instances.cmp(&a.instances).then(a.span.cmp(&b.span)));
-			function.hint = hint(function, &boundaries);
+			function.hint = function.hint.or_else(|| hint(function, &boundaries));
 		}
 		functions.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.path.cmp(&b.path)));
 		totals.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.name.cmp(&b.name)));
@@ -530,14 +557,8 @@ fn function(out: &mut String, f: &Function, state_bytes: Option<u64>) {
 	}
 }
 
-/// The lint whose fix removes `f`'s cost, if its rule reports `f`: a tokio spawn, or a
-/// library's function, another crate instantiates, that breaks a boundary rule, as the
-/// library's own profile found it.
+/// A boundary lint the defining library found for a function another crate instantiates.
 fn hint(f: &Function, boundaries: &HashSet<(&str, BoundaryLint)>) -> Option<&'static str> {
-	let name = f.path.rsplit("::").next().unwrap_or_default();
-	if f.krate == "tokio" && f.kind == Kind::Fn && SPAWNS.contains(&name) {
-		return Some("unboxed_spawn");
-	}
 	let lint = match f.kind {
 		Kind::Fn => BoundaryLint::GenericBoundary,
 		Kind::Async { .. } => BoundaryLint::UnboxedAsyncBoundary,

@@ -12,7 +12,7 @@ use serde_json::Value;
 use rust2_driver::cargo::Wrap;
 
 use crate::job::{KEY, Mode};
-use crate::profile::{Crate, NOTE, Report};
+use crate::profile::{Member, NOTE, Report};
 
 const USAGE: &str =
 	"usage: rust2-lite [--deny-async | --profile [--json]] [--manifest-path <Cargo.toml>] [-- <cargo args>]
@@ -195,7 +195,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		}
 		let diagnostic = &message["message"];
 		if let Some(profile) = diagnostic["message"].as_str().and_then(|m| m.strip_prefix(NOTE)) {
-			let profile: Crate =
+			let profile: Member =
 				serde_json::from_str(profile).map_err(|err| format!("reading a crate's profile: {err}: {line}"))?;
 			profiles.push(profile);
 			continue;

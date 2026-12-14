@@ -203,7 +203,7 @@ fn text_replays() {
 		.env("RUSTC_WRAPPER", "");
 	let second = again.output().unwrap();
 	let stderr = String::from_utf8_lossy(&second.stderr);
-	assert!(!stderr.contains("Checking"), "{stderr}");
+	assert!(second.status.success() && !stderr.contains("Compiling"), "{stderr}");
 	assert_eq!(String::from_utf8(second.stdout).unwrap(), text);
 }
 

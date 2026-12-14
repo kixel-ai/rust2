@@ -57,17 +57,17 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 		if test || build_script {
 			return Ok(None);
 		}
-		// Only what cargo was asked for. Cargo's fingerprint omits the selection, which the key
+		// Cargo's fingerprint omits the selection, which the key
 		// holds, so every member records it, and a member compiled unselected compiles again
 		// once a run selects it.
-		if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none() {
-			return Ok(Some(Box::new(Lint { key, mode: None }) as rust2_driver::rustc::Job));
-		}
-		// A profile compiles the crate as stock rustc would.
+		// Even unselected members report their crate ID to identify workspace call sites.
 		if mode == Mode::Profile {
 			return Ok(Some(
 				Box::new(Lint { key, mode: Some(mode) }) as rust2_driver::rustc::Job
 			));
+		}
+		if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none() {
+			return Ok(Some(Box::new(Lint { key, mode: None }) as rust2_driver::rustc::Job));
 		}
 		added.extend(
 			[

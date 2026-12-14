@@ -41,7 +41,7 @@ It runs `cargo build` rather than `cargo check`, in the same target directory, a
 - the top generic functions and async state machines, each with its MIR statements over every instance (a proxy for the LLVM IR it emits and the CPU optimizing it costs), instances, largest state in bytes for an async body, definition as `file:line:col`, the crates instantiating it, and its call sites in workspace code with the instances each compiles. Drop glue is charged to the type dropped.
 - where its rule reports it, the `rust_lite` lint whose fix removes the cost: `generic_boundary` or `unboxed_async_boundary` for a function, or the async body of one, that a profiled library exports and another crate instantiates, and `unboxed_spawn` for tokio's spawns.
 
-`--json` prints every row instead, for scripts and `bench/build`.
+`--json` prints every row instead, for scripts.
 Cargo replays a fresh crate's profile, as it does lint reports.
 The counts are a debug build's, which shares a dependency's instances, as `-Zshare-generics` does by default without optimization, while a release build compiles them again.
 Test targets are not profiled.
