@@ -19,7 +19,7 @@ pub(super) fn stream(
 		// complete rustc message even when a pipe read splits a path.
 		while from.read_until(b'\n', &mut line)? != 0 {
 			let start = kept.len();
-			rewrite(&mounts, &line, &mut kept, false);
+			mounts.rewrite(&line, &mut kept, false);
 			to.write_all(&kept[start..])?;
 			to.flush()?;
 			line.clear();
@@ -39,37 +39,11 @@ pub(super) fn dep_info(mounts: &Mounts, path: &Path) -> io::Result<()> {
 		if line.starts_with(b"#") {
 			host.extend_from_slice(line);
 		} else {
-			rewrite(mounts, line, &mut host, true);
+			mounts.rewrite(line, &mut host, true);
 		}
 	}
 	if host != text {
 		write_atomic(path, &host)?;
 	}
 	Ok(())
-}
-
-fn rewrite(mounts: &Mounts, line: &[u8], output: &mut Vec<u8>, dep: bool) {
-	let json = !dep && line.starts_with(b"{");
-	let mut i = 0;
-	while i < line.len() {
-		if line[i..].starts_with(b"/vango/")
-			&& (i == 0 || !crate::roots::path_byte(line[i - 1]))
-			&& let Some((guest, host)) = mounts.paths().iter().find(|(guest, _)| {
-				line[i..].starts_with(guest.as_bytes())
-					&& line.get(i + guest.len()).is_none_or(|&c| !crate::roots::name_byte(c))
-			}) {
-			if json {
-				let escaped = serde_json::to_string(&host.to_string_lossy()).expect("a string serializes");
-				output.extend_from_slice(&escaped.as_bytes()[1..escaped.len() - 1]);
-			} else if dep {
-				output.extend_from_slice(host.to_string_lossy().replace(' ', "\\ ").as_bytes());
-			} else {
-				output.extend_from_slice(host.as_os_str().as_encoded_bytes());
-			}
-			i += guest.len();
-		} else {
-			output.push(line[i]);
-			i += 1;
-		}
-	}
 }

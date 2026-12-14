@@ -9,6 +9,7 @@ publish = false
 
 [dev-dependencies]
 oxc_sourcemap = "9.0.0"
+rust2-driver-launch = { path = "../../driver/launch" }
 rust2-step = { path = "../../../step" }
 
 [[test]]

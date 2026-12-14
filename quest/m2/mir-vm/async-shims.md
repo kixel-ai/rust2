@@ -19,7 +19,7 @@ Implementation:
   - Shim `kio` runtime/clock/task hooks used by `moq-net --features async`.
   - Guarantee exact Rust drop order, wake semantics, and closed-channel errors by differential testing every primitive against native `cargo test`.
 - **Verification and benchmark:**
-  - Prove differential equivalence against native `cargo test` on `moq-net --features async` unit tests (at `bench/build/corpus.toml`'s pinned `moq` revision) and a `tokio::sync` + virtual-timer fixture under both `--yolo` and `--mir`.
+  - Prove differential equivalence against native `cargo test` on `moq-net --features async` unit tests (at `moq.toml`'s `build_rev`) and a `tokio::sync` + virtual-timer fixture under both `--yolo` and `--mir`.
   - Add an `moq-net --features async` row to [the build-speed benchmark](/bench/build/README.md) comparing `vango test --yolo` / `--mir` vs native `vango test` and `cargo test`.
 
 ## Hosts

@@ -24,7 +24,7 @@ Implementation:
 
 ## Required
 
-- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - establishes the verdict-caching contract and traced input-set schema in `vangod`
+- [Linux Landlock sandbox, deterministic preload, per-target vangod verdict cache, and foreign runners in vango test](/quest/m1/vango/test-sandbox-and-preload.md) - establishes the verdict-caching contract and traced input-set schema in `vangod`
 
 ## Related
 

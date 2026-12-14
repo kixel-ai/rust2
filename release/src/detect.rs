@@ -233,6 +233,28 @@ impl Repo<'_> {
 			.is_some())
 	}
 
+	/// The nightly channel the workspace builds on, if its toolchain file names one, which
+	/// [`Repo::nightly_moved`] compares with each release's.
+	pub fn nightly(&self) -> Result<Option<String>> {
+		let channel = crate::toolchain::channel(Path::new(&relative(self.root, self.workspace)?), |path| {
+			crate::toolchain::read(&self.root.join(path))
+		})?;
+		Ok(channel.filter(|channel| channel.starts_with("nightly")))
+	}
+
+	/// Whether `nightly`, the workspace's, differs from the channel at `name`'s `version` tag, when
+	/// a `rustc_private` archive may no longer build; a stable toolchain keeps building what an
+	/// older one did.
+	pub fn nightly_moved(&self, nightly: &str, history: &History, name: &str, version: &Version) -> Result<bool> {
+		let base = history.base(name, version)?;
+		let then = crate::toolchain::channel(Path::new(&relative(self.root, self.workspace)?), |path| {
+			let path = path.to_str().context("toolchain path is not UTF-8")?.replace('\\', "/");
+			self.show(base, &path)
+				.with_context(|| format!("reading {path} at {base}"))
+		})?;
+		Ok(then.as_deref() != Some(nightly))
+	}
+
 	/// Read what detecting changes in each of `crates`, at its published version, shares: every
 	/// tag with one `git cat-file`, untracked files with one `git ls-files`, and per distinct
 	/// baseline commit one `git diff` and one `git log`, those run at once.
@@ -325,7 +347,7 @@ impl Repo<'_> {
 
 	/// The files `cargo package` would ship of `krate`, relative to it.
 	fn packaged(&self, krate: &Crate) -> Result<BTreeSet<String>> {
-		let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+		let output = crate::toolchain::cargo(self.workspace)?
 			// A plan reads the working tree, which may be dirty, and must not rewrite the lockfile.
 			.args([
 				"package",
@@ -338,8 +360,6 @@ impl Repo<'_> {
 				"--manifest-path",
 			])
 			.arg(krate.dir.join("Cargo.toml"))
-			// The workspace's own toolchain and Cargo configuration, as `cargo metadata` read it.
-			.current_dir(self.workspace)
 			.output()
 			.context("running cargo package --list")?;
 		ensure!(

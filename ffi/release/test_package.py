@@ -1166,21 +1166,22 @@ class Std(unittest.TestCase):
         # whose builder writes release's package to compare.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            # The base's builder writes only the packages the check asks of it, so the Swift package,
-            # whose own test covers it and which the mocked packages below leave out, needs none of its files.
+            # Include Swift's module map too, which the builder rewrites for SwiftPM.
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/c/runtime/std.h",
-                         "ffi/c/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "ffi/runtime/std.py",
+                         "ffi/c/runtime/std.hpp", "ffi/kt/runtime/std.kt", "ffi/kt/runtime/types.kt", "ffi/py/runtime/std.py",
+                         "ffi/swift/runtime/std.swift", "ffi/swift/runtime/module.modulemap",
                          "LICENSE-APACHE", "LICENSE-MIT",
                          *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
             versions, header, license = root / "ffi/release/std.json", root / "ffi/c/runtime/std.h", root / "LICENSE-MIT"
-            kotlin, module = root / "ffi/runtime/types.kt", root / "ffi/runtime/std.py"
+            kotlin, module = root / "ffi/kt/runtime/types.kt", root / "ffi/py/runtime/std.py"
+            swift = root / "ffi/swift/runtime/std.swift"
             version = package.std_version("c")
             abi, patch = package.std_parts("c", version)
             expected = {"c": version, "go": package.std_version("go"),
                         "kotlin": package.std_version("kotlin"),
-                        "python": package.std_version("python")}
+                        "python": package.std_version("python"), "swift": package.std_version("swift")}
 
             def git(*args):
                 subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
@@ -1190,8 +1191,9 @@ class Std(unittest.TestCase):
             git("add", ".")
             git("commit", "-q", "-m", "base")
             files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/c/runtime/std.hpp"},
-                     "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
-                     "python": {"rust2_std/__init__.py": module}}
+                     "kotlin": {"rust2/std/std.kt": root / "ffi/kt/runtime/std.kt", "rust2/std/types.kt": kotlin},
+                     "python": {"rust2_std/__init__.py": module},
+                     "swift": {"Sources/Rust2Std/std.swift": swift, "Sources/CRust2Std/include/rust2/std.h": header}}
             # The base's builder writes the same packages each time a commit is checked, so each
             # commit's build of them runs once rather than once per check.
             builds, build, built = Path(self.enterContext(tempfile.TemporaryDirectory())), package.std_built_at, {}
@@ -1206,6 +1208,7 @@ class Std(unittest.TestCase):
                 return built[key]
 
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
+                  mock.patch.object(package, "SWIFT_RUNTIME", swift.parent),
                   mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ()),
                   mock.patch.object(package, "std_built_at", built_once)):
                 self.assertEqual(package.std_check("HEAD"), expected)
@@ -1213,6 +1216,7 @@ class Std(unittest.TestCase):
                 for changed, name, language in ((header, "include/rust2/std.h", "c"),
                                                 (kotlin, "rust2/std/types.kt", "kotlin"),
                                                 (module, "rust2_std/__init__.py", "python"),
+                                                (swift, "Sources/Rust2Std/std.swift", "swift"),
                                                 (license, "LICENSE-MIT", "c")):
                     original = changed.read_bytes()
                     changed.write_bytes(original + b"\n")
@@ -1233,7 +1237,9 @@ class Std(unittest.TestCase):
                     changed.write_bytes(original)
                 # The next patch, which release lacks, changes freely, on main or as a backport.
                 bumped = {**expected, "c": f"0.{abi}.{patch + 1}"}
-                header.write_bytes(header.read_bytes() + b"\n")
+                # Only the C package changes. std.h would change the Swift package too.
+                hpp = files["c"]["include/rust2/std.hpp"]
+                hpp.write_bytes(hpp.read_bytes() + b"\n")
                 versions.write_text(json.dumps(bumped))
                 self.assertEqual(package.std_check("HEAD"), bumped)
                 git("commit", "-qam", "next")
