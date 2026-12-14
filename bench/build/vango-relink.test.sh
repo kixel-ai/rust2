@@ -19,7 +19,7 @@ if grep -q 'const EDIT_1:' "$main" && ! grep -q 'const EDIT_2:' "$main"; then
     if [[ $expected != 0 ]]; then exit "$expected"; fi
 fi
 mkdir -p "$CARGO_TARGET_DIR/vango/debug"
-cp "$(type -P true)" "$CARGO_TARGET_DIR/vango/debug/moq-relay"
+ln -sf "$(type -P true)" "$CARGO_TARGET_DIR/vango/debug/moq-relay"
 BUILD
 chmod +x "$root/vango"
 export expected
