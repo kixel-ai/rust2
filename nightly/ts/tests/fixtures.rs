@@ -760,8 +760,8 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 	reads.extend([out.to_path_buf(), wasm.to_path_buf()]);
 	// The glue's directory, whose other modules it imports.
 	reads.extend(glue.map(|glue| glue.parent().unwrap().to_path_buf()));
-	// One thread: the cases run one at a time, and V8's background compilers and
-	// collectors would spend more CPU than they save.
+	// Disable V8's background compilation and collection within each isolate.
+	// Independent scripts can still run in parallel on separate Node workers.
 	let mut cmd = Command::new("node");
 	cmd.arg("--single-threaded")
 		.arg(tests.join("differential.ts"))

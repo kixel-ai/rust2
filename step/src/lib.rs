@@ -746,6 +746,10 @@ impl Tests {
 	}
 }
 
+// Preparation can run under cargo test even when nextest uses --release.
+// Use the same profile to identify a shared run and to build its binaries.
+const PROFILE: &str = if cfg!(debug_assertions) { "dev" } else { "release" };
+
 /// The binary of `name`, the package in `dir` of the workspace it names, built now with the
 /// package's others, so no test runs a stale one, failing with cargo's errors where they do
 /// not build.
@@ -755,9 +759,6 @@ impl Tests {
 /// included, so it reuses what another `cargo build --bins` of it there built, as
 /// xtask's exporter does.
 fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
-	// The tests' profile, which their debug assertions tell: `dev`, or `release`, as
-	// `just ffi corpus` builds in to time the exporter.
-	let profile = if cfg!(debug_assertions) { "dev" } else { "release" };
 	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 	cmd.args([
 		"build",
@@ -765,7 +766,7 @@ fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
 		"--quiet",
 		"--message-format=json-render-diagnostics",
 	])
-	.args(["--profile", profile, "--package", name, "--bins"])
+	.args(["--profile", PROFILE, "--package", name, "--bins"])
 	.arg("--target-dir")
 	.arg(target)
 	.current_dir(dir);
@@ -797,6 +798,7 @@ fn run() -> &'static String {
 	static RUN: OnceLock<String> = OnceLock::new();
 	RUN.get_or_init(|| {
 		std::env::var("RUST2_STEP_RUN_ID")
+			.map(|id| format!("{id}-{PROFILE}"))
 			.or_else(|_| std::env::var("NEXTEST_RUN_ID"))
 			.unwrap_or_else(|_| {
 				let started = std::time::SystemTime::now()
