@@ -44,7 +44,7 @@ done
 read -r -a langs <<<"${RUST2_COUNT_LANGS-rust c cpp moq-c python ts-node}"
 for lang in "${langs[@]}"; do
     case "$lang" in
-        rust | c | cpp | moq-c | python | ts-node) ;;
+        rust | c | cpp | moq-c | python | ts-node | kotlin | swift | go) ;;
         *)
             echo "count: unknown language $lang" >&2
             exit 1

@@ -129,11 +129,16 @@ done"#,
 		out.stdout,
 		b"cpp ts-node\nbench-build\n\nbench-program\ncpp\n\nbench-program\nts-node\n"
 	);
-	let out = ffi(root)
-		.args(["count", "run"])
-		.env("RUST2_COUNT_LANGS", "ts-node")
-		.output()
-		.unwrap();
-	assert!(out.status.success(), "{out:?}");
-	assert_eq!(out.stdout, b"ts-node\nbench-build\nts-node\nbench-program\nts-node\n");
+	for lang in ["ts-node", "swift", "go", "kotlin"] {
+		let out = ffi(root)
+			.args(["count", "run"])
+			.env("RUST2_COUNT_LANGS", lang)
+			.output()
+			.unwrap();
+		assert!(out.status.success(), "{out:?}");
+		assert_eq!(
+			out.stdout,
+			format!("{lang}\nbench-build\n{lang}\nbench-program\n{lang}\n").as_bytes()
+		);
+	}
 }

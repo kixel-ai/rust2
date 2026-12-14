@@ -162,7 +162,15 @@ impl Program {
 			swift(repo, Some((&build, &native)))?;
 			return run(&mut command(repo, dir.join("target/moq-swift-test"))?);
 		}
-		let mut cmd = rust2_step::cxx()?;
+		let mut cmd = if cfg!(target_env = "msvc") {
+			// The stand-in tests cl itself, even when fixtures use a CXX override.
+			let tools = rust2_step::msvc()?;
+			let mut cmd = Command::new(&tools.cl);
+			tools.configure(&mut cmd);
+			cmd
+		} else {
+			rust2_step::cxx()?
+		};
 		cmd.current_dir(&dir);
 		// OBS builds without exceptions or RTTI. Pass slash-prefixed MSVC linker flags
 		// directly to cl, outside Git Bash's argument conversion.
