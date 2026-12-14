@@ -45,5 +45,5 @@ Once the zlib crate is published, `moq-net` migrates off `flate2`
 
 ## Related
 
-- [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - narrows the same `sh/dispatch.sh` `interop` module this quest deletes
+- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - narrows the same `sh/dispatch.sh` `interop` module this quest deletes
 - [PR #1764](https://github.com/kixel-ai/rust2/pull/1764) - parked npm-package approach superseded by this epic
