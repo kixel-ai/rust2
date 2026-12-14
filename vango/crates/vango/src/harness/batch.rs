@@ -110,6 +110,7 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 	let mut flags = Vec::new();
 	let mut discovery = Vec::new();
 	let mut native = false;
+	let mut quiet = false;
 	let mut selected = false;
 	let mut iter = args.iter();
 	while let Some(arg) = iter.next() {
@@ -126,7 +127,11 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 		selected |= !arg.starts_with('-') || matches!(key, "--skip" | "--ignored" | "--exclude-should-panic");
 		let option = std::iter::once(arg).chain(value);
 		let setting = arg.split_once('=').map(|(_, v)| v).or(value.map(String::as_str));
-		if matches!(key, "--quiet" | "-q" | "--report-time" | "--bench" | "--logfile")
+		if matches!(key, "--quiet" | "-q") || key == "--format" && setting == Some("terse") {
+			quiet = true;
+			continue;
+		}
+		if matches!(key, "--report-time" | "--bench" | "--logfile")
 			|| key == "--format" && setting != Some("pretty")
 			|| key == "--color" && !matches!(setting, Some("never" | "auto"))
 		{
@@ -208,7 +213,18 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 					"FAILED"
 				}
 			};
-			println!("test {} ... {status}", case.name);
+			if quiet {
+				print!(
+					"{}",
+					match case.verdict {
+						Verdict::Passed => '.',
+						Verdict::Ignored => 'i',
+						Verdict::Failed(_) => 'F',
+					}
+				);
+			} else {
+				println!("test {} ... {status}", case.name);
+			}
 		}
 		for case in &run.cases {
 			if let Verdict::Failed(why) = &case.verdict {
@@ -389,16 +405,21 @@ impl Attempt {
 			if self.active.is_none() && line.starts_with("test result:") {
 				self.summary = true;
 			}
-			let verdict = match line {
-				"ok" => Some(Verdict::Passed),
-				"FAILED" => Some(Verdict::Failed("failed".into())),
-				"ignored" => Some(Verdict::Ignored),
-				_ if line.starts_with("ignored, ") => Some(Verdict::Ignored),
-				_ => None,
+			// Direct stdout writes (including --nocapture) need not end with a newline.
+			let outcome = if line == "ignored" || line.starts_with("ignored, ") {
+				Some(("", Verdict::Ignored))
+			} else if let Some(prefix) = line.strip_suffix("FAILED") {
+				Some((prefix, Verdict::Failed("failed".into())))
+			} else {
+				line.strip_suffix("ok").map(|prefix| (prefix, Verdict::Passed))
 			};
-			if let Some(verdict) = verdict
+			if let Some((prefix, verdict)) = outcome
 				&& let Some((name, since)) = self.active.take()
 			{
+				if !prefix.is_empty() {
+					self.extra.push_str(prefix);
+					self.extra.push('\n');
+				}
 				self.cases.push(Case {
 					name,
 					elapsed: since.elapsed(),

@@ -1983,7 +1983,7 @@ fn runner_shards_filters_and_names_suites() {
 	fs::write(
 		h.root.join("dep/src/lib.rs"),
 		r#"
-#[test] fn first() { std::fs::write("first", std::process::id().to_string()).unwrap(); }
+#[test] fn first() { print!("no newline"); std::fs::write("first", std::process::id().to_string()).unwrap(); }
 #[test] fn second() { std::fs::write("second", std::process::id().to_string()).unwrap(); }
 #[test] #[should_panic] fn third() { panic!(); }
 #[test] #[ignore] fn fourth() { panic!("&<failure>"); }
@@ -2005,6 +2005,21 @@ fn runner_shards_filters_and_names_suites() {
 		fs::read(h.root.join("dep/second")).unwrap()
 	);
 	assert_eq!(results(&out.stdout), cargo_results(&h.root, &["-p", "dep"]));
+	let out = h
+		.command(&["test", "-p", "dep", "-j1", "--junit", "quiet.xml"])
+		.args(["--", "-q", "--nocapture"])
+		.output()
+		.unwrap();
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(out.status.success() && text.contains("no newline"), "{text}");
+	assert_eq!(results(&out.stdout).len(), 3, "{text}");
+	assert_eq!(
+		fs::read_to_string(h.root.join("quiet.xml"))
+			.unwrap()
+			.matches("<skipped")
+			.count(),
+		1
+	);
 	let out = h
 		.command(&["test", "-p", "dep", "--junit", "results.xml"])
 		.args(["--", "--ignored", "--exact", "fourth"])
