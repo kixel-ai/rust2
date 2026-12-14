@@ -27,7 +27,7 @@ mod swift;
 #[cfg(test)]
 mod test;
 
-pub use msvc::{Msvc, cxx, msvc};
+pub use msvc::{Msvc, cl, cxx, msvc};
 pub use swift::{swift_libs, swift_target};
 
 /// A driver's integration tests: the driver they run and where Cargo builds them. Made by

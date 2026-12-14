@@ -164,10 +164,7 @@ impl Program {
 		}
 		let mut cmd = if cfg!(target_env = "msvc") {
 			// The stand-in tests cl itself, even when fixtures use a CXX override.
-			let tools = rust2_step::msvc()?;
-			let mut cmd = Command::new(&tools.cl);
-			tools.configure(&mut cmd);
-			cmd
+			rust2_step::cl()?
 		} else {
 			rust2_step::cxx()?
 		};

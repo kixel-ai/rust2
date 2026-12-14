@@ -38,6 +38,11 @@ pub fn cxx() -> io::Result<Command> {
 	if !cfg!(target_env = "msvc") {
 		return Ok(Command::new("c++"));
 	}
+	cl()
+}
+
+/// Run cl from the active developer prompt or discover the x64 toolchain.
+pub fn cl() -> io::Result<Command> {
 	if ["INCLUDE", "LIB"]
 		.iter()
 		.all(|name| env::var_os(name).is_some_and(|s| !s.is_empty()))
