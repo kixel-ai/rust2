@@ -2,7 +2,7 @@
 
 ## Goal
 
-Match Cargo's cold test build wall time on moq and rust2 with stock rustc, preserving cache contents and action key semantics.
+Match Cargo's cold test build wall time on moq and rust2 with stock rustc and matched optimization profiles, preserving cache contents and action key semantics.
 
 ## Plan
 
@@ -21,4 +21,10 @@ On 2026-12-13 from 19:12 to 19:30 UTC, three rounds alternated main (`1268024d`)
 
 The median ratio fell from 1.072 on main to 0.947 with pipelining. The pipelined ratio was lower in rounds 1 and 3 and 0.009 higher in round 2. There was no consistent slowdown. Load climbed during main's third pair and fell during the pipelined pair, so these runs cannot establish the size of a speedup.
 
-- Profile the critical path on moq and rust2, separating time waiting for the daemon, job tokens and compilers before choosing another optimization.
+[Five alternating cold pairs](/bench/build/README.md#cold-test-builds-at-the-same-optimization-level) at dev opt-level 0 gave median vango/Cargo ratios of 1.044 on moq and 1.260 on rust2. Vango was slower in every rust2 pair. Child processes dominate the critical path. Median daemon and token waits together were well below the observed gap.
+
+Follow the [maintainer decisions](https://github.com/kixel-ai/rust2/pull/1810#issuecomment-7687014296) when measuring and narrowing the gap.
+
+- Use `--cold-pairs` for scheduling parity. Report normal defaults separately because vango's [level 1 dependency optimization](https://github.com/kixel-ai/rust2/pull/1726#issuecomment-7675026381) improves warm runs but adds compiler work, including separate host and target builds on moq.
+- Keep the binary dependency. Cargo overlapped the vango binary and its `build` integration test by 1.13–1.20 s. Vango needs the binary digest for cache lookup, and macros or `include_bytes!` can read the executable through `CARGO_BIN_EXE_*`. Speculative compilation risks premature reads and wasted work on hits.
+- [Parallel test inspection](/bench/build/README.md#test-link-inspection) saved about 49 ms on rust2 and 226 ms on moq in the pre-link phase. Five matched cold pairs still gave median ratios of 1.091 and 1.093 respectively. Moving object inspection into the scheduler could now hide only about 15 and 62 ms on these artifacts. Look for larger independent work on the compiler critical path. Compare the start and finish of the same long-running rustc and build script invocations in both tools before changing more scheduling edges.

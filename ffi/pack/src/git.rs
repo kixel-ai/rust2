@@ -1,8 +1,9 @@
 //! Reading a crate as a git ref holds it, without touching the checkout.
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -61,9 +62,9 @@ impl Repo {
 	/// The directory of the crate whose package is `name` at `rev`: `dir`, where the checkout holds
 	/// it, or wherever `rev` held it before a move; `None` if `rev` holds it nowhere.
 	pub fn locate(&self, rev: &str, dir: &str, name: &str) -> Result<Option<String>> {
-		if !self
-			.git(&["ls-tree", rev, "--", &format!("{dir}/Cargo.toml")])?
-			.is_empty()
+		let path = format!("{dir}/Cargo.toml");
+		if let Some(manifest) = self.show(rev, &path)?
+			&& package_name(&manifest, &path)?.as_deref() == Some(name)
 		{
 			return Ok(Some(dir.to_string()));
 		}
@@ -72,15 +73,8 @@ impl Repo {
 			.arg("-C")
 			.arg(&self.root)
 			.arg(format!("--attr-source={rev}"))
-			.args([
-				"grep",
-				"-l",
-				"-E",
-				&format!("^name = \"{}\"$", escape(name)),
-				rev,
-				"--",
-				"*Cargo.toml",
-			])
+			// Narrow the search by literal, then let TOML handle whitespace, quoting and CRLF.
+			.args(["grep", "-lzF", "-e", name, rev, "--", "*Cargo.toml"])
 			.output()
 			.context("running git grep")?;
 		// 1 is no match.
@@ -91,7 +85,7 @@ impl Repo {
 		let mut held = Vec::new();
 		for line in String::from_utf8(output.stdout)
 			.context("git grep printed a non-UTF-8 path")?
-			.lines()
+			.split_terminator('\0')
 		{
 			let path = line
 				.strip_prefix(&prefix)
@@ -111,6 +105,38 @@ impl Repo {
 	/// Each file under `dir` at `rev`, by its path relative to `dir`, with its bytes: a symlink's
 	/// are its target, as git holds it.
 	pub fn files(&self, rev: &str, dir: &str) -> Result<BTreeMap<String, Vec<u8>>> {
+		self.read_files(rev, dir, |object| self.git(&["show", object]))
+	}
+
+	/// Cargo ships a link's contents, even when its target is outside the crate. Resolve it
+	/// inside the release tree, never through a link into the host filesystem.
+	pub(crate) fn package_files(&self, rev: &str, dir: &str) -> Result<BTreeMap<String, Vec<u8>>> {
+		self.read_files(rev, dir, |object| {
+			let mut child = Command::new("git")
+				.current_dir(&self.root)
+				.args(["cat-file", "--batch=%(objecttype)", "--follow-symlinks", "-Z"])
+				.stdin(Stdio::piped())
+				.stdout(Stdio::piped())
+				.spawn()?;
+			write!(child.stdin.take().expect("piped stdin"), "{object}\0")?;
+			let out = child.wait_with_output()?;
+			ensure!(out.status.success(), "git cat-file failed for {object}");
+			// One NUL-delimited record. A dangling, cyclic or escaping link is not a blob.
+			let bytes = out
+				.stdout
+				.strip_prefix(b"blob\0")
+				.and_then(|b| b.strip_suffix(b"\0"))
+				.with_context(|| format!("{object} does not resolve to a file in the release tree"))?;
+			Ok(bytes.to_vec())
+		})
+	}
+
+	fn read_files(
+		&self,
+		rev: &str,
+		dir: &str,
+		read: impl Fn(&str) -> Result<Vec<u8>>,
+	) -> Result<BTreeMap<String, Vec<u8>>> {
 		let prefix = format!("{dir}/");
 		let listing = self.git(&["ls-tree", "-r", "-z", "--name-only", rev, "--", &prefix])?;
 		let mut files = BTreeMap::new();
@@ -119,7 +145,7 @@ impl Repo {
 			let name = path
 				.strip_prefix(&prefix)
 				.context("git listed a path outside the directory")?;
-			files.insert(name.to_string(), self.git(&["show", &format!("{rev}:{path}")])?);
+			files.insert(name.to_string(), read(&format!("{rev}:{path}"))?);
 		}
 		Ok(files)
 	}
@@ -160,16 +186,4 @@ pub fn package_name(manifest: &[u8], what: &str) -> Result<Option<String>> {
 pub fn parse(manifest: &[u8], what: &str) -> Result<toml::Table> {
 	let text = std::str::from_utf8(manifest).with_context(|| format!("{what} is not UTF-8"))?;
 	text.parse().with_context(|| format!("{what} is not TOML"))
-}
-
-/// `name` as an extended regular expression matching it literally.
-fn escape(name: &str) -> String {
-	let mut out = String::with_capacity(name.len());
-	for c in name.chars() {
-		if ".[]()*+?{}|^$\\".contains(c) {
-			out.push('\\');
-		}
-		out.push(c);
-	}
-	out
 }

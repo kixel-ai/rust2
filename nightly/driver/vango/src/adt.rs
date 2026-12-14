@@ -30,7 +30,7 @@ pub struct Adt {
 	unsupported: Option<String>,
 }
 
-type Hash = (u64, u64);
+pub type Hash = (u64, u64);
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 enum Kind {
@@ -74,7 +74,7 @@ struct Field {
 	value: Option<Hash>,
 }
 
-fn hash(tcx: TyCtxt<'_>, did: DefId) -> Hash {
+pub fn hash(tcx: TyCtxt<'_>, did: DefId) -> Hash {
 	let (a, b) = tcx.def_path_hash(did).0.split();
 	(a.as_u64(), b.as_u64())
 }
@@ -146,7 +146,7 @@ fn describe(tcx: TyCtxt<'_>, adt: AdtDef<'_>) -> Adt {
 	}
 }
 
-fn resolve(tcx: TyCtxt<'_>, hash: Hash) -> DefId {
+pub fn resolve(tcx: TyCtxt<'_>, hash: Hash) -> DefId {
 	let fingerprint = Fingerprint::new(Hash64::new(hash.0), Hash64::new(hash.1));
 	tcx.def_path_hash_to_def_id(DefPathHash(fingerprint))
 		.unwrap_or_else(|| {

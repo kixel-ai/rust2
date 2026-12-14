@@ -314,6 +314,25 @@ Measured on 2026-12-13 on a shared 32-CPU host, 5 runs each, in billions of reti
 - rustc reuses an incremental compile's code only when the next one writes its outputs to the same place, given the `--remap-path-prefix` vango passes: with the splice compiling into a fresh scratch directory each time, moq-net recompiled whole on every edit, 20 to 24 CPU-s, slower than the rebuild. So vango compiles a splice where the unit's outputs are, with those moved aside meanwhile.
 - Before splice reuse, a build with no new edit repeated the splice in about 4 s here. Vango now keeps the patch while its inputs and executable match.
 
+### Compiling one definition
+
+Run `nix develop --command quest gate bench/build/vango-overlay.sh` on Linux. It checks shared and independent unit tests against Cargo, then alternates five `edit-sync` runs per arm on the same nightly with release Vango, incremental dev builds and full debuginfo. Each arm warms its own copy of the [pinned corpus](corpus.toml). Only the overlay arm has the matching driver on its path. This measures a downstream binary build. Asking for the edited library as a build root or linking it directly into a doctest needs an updated archive and takes the whole-unit path.
+
+The [driver fixture](vango-overlay-test.sh) matched Cargo for a recursive method, a caught panic including its source and backtrace frames, a test reaching its library through a dev-dependency, denied unused imports and dead code, an external archive consumer and a doctest. An eligible trait edit spliced after whole-unit compilation. An inline trait edit and an async edit rebuilt dependents. The [driver tests](/nightly/driver/vango/tests/) also rejected added methods and foreign inherent impls in test overlays.
+
+After timing, the script checks the pinned async relay marker and builds a downstream example from [kla’s liveness doctest](https://github.com/kixel-ai/kla/blob/ef5c656fd5d981383dae04b554099c0f3459c422/src/liveness.rs#L110-L184). The async edit rebuilt and printed its marker. The example matched Cargo on all 45 edited calls to `Class::index`, and both test runs passed all 41 tests including seven doctests.
+
+Medians on a shared AArch64 Linux host, 2026-12-13. All ten relay launches printed the new marker.
+
+| moq-net compiler | compiler CPU | compiler wall | splice wall | edit to marker |
+| --- | ---: | ---: | ---: | ---: |
+| stock incremental | 2.34 s | 2.30 s | 2.54 s | 9.25 s |
+| one definition | 53.4 ms | 54.4 ms | 2.54 s | 5.99 s |
+
+Compiler time includes starting the process and loading metadata. The overlay redirected just `goaway::Producer::send` at line 125, down from 32 functions in the incremental object. Compiler CPU ranged from 52.4 to 53.4 ms, wall time from 53.9 to 74.3 ms. The preceding five-run series had a 56.4 ms wall median. An earlier five runs before skipping unused expansion data and caching the library identity had a 69.4 ms wall median. Host contention makes the wall difference hard to attribute.
+
+Splice time includes recording the patched executable. The driver exposes private items for tests, and the relay executable here grew from 524 to 977 MB. The total also includes starting Vango, checking inputs and executable digests, restoring the previous patch, and launching the relay through the first marker. See [how Vango keeps a splice](/vango/README.md#splice-body-only-edits).
+
 ## macOS first launch
 
 [macos-first-launch.sh](macos-first-launch.sh) builds fresh, linker-signed (ad hoc) code each run and times its first and second launch, sampling the CPU of `syspolicyd`, XProtect, and `amfid` around each.
@@ -412,6 +431,62 @@ The median ratio fell from 1.072 on main to 0.947 with pipelining. The pipelined
 
 To repeat, build separate release binaries for each revision (use separate Cargo target directories to avoid stale binaries). Run only the cold steps from `bench/build/vango.sh moq` in the build-bench shell. Use the same pinned checkout and package list throughout, a new empty target for each build and a fresh local daemon per pair. Run each `measure` through `quest gate` within one gated sequence. Omit Clippy, hub, warm builds and test execution. Instruction counters were unavailable.
 
+### Cold test builds at the same optimization level
+
+Run `nix develop .#build-bench --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
+
+The private scratch directory holds the timings and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
+
+On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-bench shell, set:
+
+```bash
+host=$(rustc -vV | sed -n 's/^host: //p')
+export RUSTFLAGS="-C link-arg=-B$(rustc --print sysroot)/lib/rustlib/$host/bin/gcc-ld -C link-arg=-fuse-ld=lld"
+```
+
+Five alternating cold pairs per corpus on 2026-12-13, with no build failures or cache hits in those pairs. Values are medians, with ranges in parentheses. Compute each ratio from the raw wall times in the same round and round only the median and range for display. The profiling run timed the commands directly and used temporary wall timers around cache fetch and seed lookup, child processes (including build scripts and linkers), and final upload drain. Chain totals count children only up to metadata release where applicable. The saved trace alone gives token waits and child CPU, not the other wall timers.
+
+| Corpus | Actions | Cargo s | Vango s | Vango / Cargo | Chain child s | Chain daemon ms | Chain token ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| moq | 558 | 40.83 (39.85–55.30) | 49.72 (41.59–53.16) | 1.044 (0.936–1.302) | 46.54 | 30 | 125 |
+| rust2 | 238 | 13.90 (13.00–19.13) | 17.42 (15.42–27.05) | 1.260 (1.177–1.414) | 16.58 | 36 | 0.1 |
+
+Drain took under 3 ms in each build. The moq comparison is noisy. Compiling the moq-net test alone took 25–32 s on the chain. On rust2, vango was slower in every pair. Cargo's fingerprint timestamps show the vango binary and its `build` integration test compiling concurrently for 1.13–1.20 s in every pair. Vango always compiled that test after the binary, taking 0.90–1.22 s before the shared link. This accounts for only part of the gap. The executable digest contributes to the test's key and a compile can read the executable through `CARGO_BIN_EXE_vango`.
+
+Two further rust2 pairs through `--cold-pairs` without temporary timers measured 15.3 and 15.1 s for vango against 13.8 s for Cargo both times. The builds retired 776G and 773G user instructions respectively, excluding the daemon. The smaller wall gap with similar work reinforces the need to distinguish serial dependencies from variable host contention.
+
+#### Test link inspection
+
+After compilation, vango collects inspected objects in graph order and identifies the archives linked by only some eligible tests. Each phase can read independent inputs concurrently up to the job count. A crate linked by some but not all members of a subgroup was also partial in the full set, so collision checks need no further archive reads.
+
+On the same ARM host, a cold run spent 36 ms on rust2 and 197 ms on moq loading test objects. Reading partial archives took another 50 and 168 ms. Starting object inspection during compilation could save at most the first interval. Instead the two phases each use parallel reads after compilation, without keeping speculative results across splice retries.
+
+Five alternating comparisons per corpus reused the same compiled artifacts at dev opt-level 0. Temporary timers measured entry to `link::tests` through creation of its link jobs, including grouping and collision checks. Every run reported all actions fresh and produced a byte-identical launch manifest. Times are median milliseconds (range).
+
+| Corpus | Specs | Partial archives | Links | Serial | Parallel |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rust2 | 12 | 149 | 4 | 111 (108–112) | 62 (55–70) |
+| moq | 28 | 303 | 10 | 673 (618–749) | 447 (401–502) |
+
+The savings amount to roughly 0.3% and 0.5% of the respective cold builds. To measure the same interval without timers, subtract the last non-link action's `end_ns` from the first link's `start_ns` in each cold trace. This also includes scheduler teardown and starting the first link thread.
+
+```bash
+jq '([.actions[] | select(.kind == "link").start_ns] | min) as $start |
+    ($start - ([.actions[] | select(.kind != "link").end_ns] | max)) / 1e6' \
+    .tmp/vango-bench/{rust2,moq}/cold-*.json
+```
+
+Five alternating cold pairs with parallel inspection, matched LLD and no timers on 2026-12-14 UTC had zero build failures, incomplete traces or cache hits. Each row gives medians and ranges. The phase improvement is too small to establish an end-to-end speedup or parity. On rust2, the integration test still took 1.00–1.22 s after the binary finished.
+
+| Corpus | Actions | Compile-to-link gap ms | Cargo s | Vango s | Vango / Cargo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rust2 | 238 | 65 (58–217) | 14.41 (14.30–20.36) | 17.25 (15.59–20.02) | 1.091 (0.983–1.276) |
+| moq | 558 | 534 (401–550) | 42.36 (41.12–45.96) | 47.32 (43.32–49.68) | 1.093 (1.053–1.152) |
+
+### Cold builds with normal defaults
+
+Keep these results separate from scheduling parity. Vango optimizes third-party code for warm runs. One default-profile vango run per corpus did more work. On moq it ran 853 actions, including two builds of `object_store` with identical features at different optimization levels. On rust2 it ran 243 actions and the SQLite build script took 16.3 s with `OPT_LEVEL=1`. These samples identify different work and cannot establish a speedup.
+
 ### Opt-in consumer baselines
 
 One run per row on Fedora (Ryzen 9 9950X) on 2026-12-13. Instructions are in billions and exclude the daemons. Wall time includes waiting for them.
@@ -446,7 +521,30 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 - Both arms run all 6479 tests with the same outcomes, none failing: 28 test targets link into 10 executables unified (5 alone for a `#[global_allocator]`, 2 for `current_exe`, and 21 sharing 3 binaries) against 28 per target.
 - Unifying saves 4 to 6G instructions per build, the links' share: [PR #1662](https://github.com/kixel-ai/rust2/pull/1662) measured the same links at 4.2-4.6 CPU-s unified against 11.8-12.8 per target. lld spends that time mostly waiting on memory, so the CPU it saves is larger than its instructions suggest, but a single run's CPU and wall time moved by more than that with the host's load (one per-target `test-edit` took 423 CPU-s against 279 in the other run), so these rows do not resolve it.
 - Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
-- So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
+- So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's. Compilation dominates both builds, which motivated the [test coalescing benchmark](#test-coalescing).
+
+### Test coalescing
+
+Vango [keeps per-target compilation and unified linking](https://github.com/kixel-ai/rust2/pull/1715#issuecomment-7687044869). Automatic coalescing saves little on moq. On tokio, the cold compile savings come with larger rebuilds and changes to test names and process isolation.
+
+[test_coalescing.py](test_coalescing.py) measures the effect of compiling a package’s integration test targets as one crate. It records Cargo's own rustc command for each `tests/*.rs` target and groups a package's targets whose commands match but for the crate's identity. It skips any target whose root carries a crate-level inner attribute, or whose sources use `crate::`, `extern crate`, `#[global_allocator]`, `#[macro_export]` or `current_exe`. Each group is then compiled once per target and once as a generated root of `#[path]` modules, in rotating rounds. A linker wrapper times the link apart from rustc and sums the crate's own objects, which is what a vango unified link still repeats per target. It runs every binary and compares each test's outcome. `moq` is the corpus pin's test packages. `tokio` is the 1.54.1 release that moq's lockfile takes, a traditional one-file-per-target layout. tokio commits no lockfile, so its dependencies resolve as of a fixed publish time and are checked against a pinned digest.
+
+```bash
+nix develop --command quest gate python3 -I bench/build/test_coalescing.py moq    # or tokio; ROUNDS second, default 7
+```
+
+Measured on 2026-12-13 on a 32-CPU shared host under heavy load, rustc 1.98.1, five rounds. The table gives the median, plus the range across rounds or runs, in summed user and system CPU-s. Frontend is an `--emit=metadata` compile and backend is the rest of the compile:
+
+| corpus | eligible | compile separate | compile coalesced | frontend saved | backend saved | link separate | link coalesced | own objects |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| moq | 2 of 15 targets, 17 tests | 0.38-0.54 | 0.31-0.37 | 0.04-0.07 | 0.03-0.07 | 0.25 | 0.12 | 0.40 → 0.36 MiB |
+| tokio (`--features full`) | 179 of 187 targets, 1398 tests | 75.5 (62.6-78.7) | 52.3 (40.2-57.4) | 6.3 (30%) | 15.9 (30%) | 18.9 | 0.7 | 164 → 137 MiB |
+
+- **moq** has one eligible pair, `kio-macros`'s `machine` and `wrapper`. Its other multi-file targets already gather their modules under one root that the modules reach through `crate::` (`moq-net`, `moq-relay`, `moq-tokio` and `moq-json` `integration`). Three install a counting `#[global_allocator]`, two call `current_exe`, and `kio-macros`'s `ui` relaunches itself through `test_env`. The pair saves about 0.1 compile CPU-s and 0.13 link CPU-s, and every test passes either way. But `--exact awaits_the_poll` ran zero tests in the combined harness because the name gained a `wrapper::` prefix.
+- **tokio** saves 23.2 compile CPU-s (31%). The frontend saves 6.3 CPU-s and the backend saves 15.9 CPU-s, about 30% each. The script takes each metric’s median independently, so the phase savings need not add up to the total. The 31 targets whose `#![cfg]` leaves an empty harness under `full` compile in a median 57 ms each. Combining targets also avoids repeated work such as loading dependency metadata and instantiating the same generics.
+- The 18.2 CPU-s link savings compare against Cargo linking each target separately. Vango already links compatible targets together. The group has 17% fewer object bytes, but the benchmark did not time the effect on Vango’s unified link.
+- The original five rounds recorded 96 tokio failures in separate runs and 238 additional failures in the combined harness that passed alone. Those runs used the workspace root and a stale temporary directory, so the counts cannot establish the effect of sharing a process. Replaying the saved binaries once from the package directory with a fresh environment gave zero failures across 1398 separate outcomes. The combined run reported only 641 outcomes before the 600-second limit. All 163 reported failures passed alone with `--exact`. The remaining 757 outcomes are unknown. Run CPU is not comparable. The original runs showed thread exhaustion and interference between tests sharing the process-wide panic hook. Preserving isolation would require a process per original target.
+- A one-file change would invalidate the group. With `CARGO_INCREMENTAL=0`, rebuilding the whole group took 40.2–57.4 CPU-s versus a median 0.25 CPU-s for one separate target. The benchmark did not time an incremental edit. The group’s frontend runs serially in one rustc (10–16 CPU-s), while separate targets can compile in parallel. The largest, `rt_common`, took 10.6 CPU-s in all.
 
 ## Third-party opt-level in vango
 

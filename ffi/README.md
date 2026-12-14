@@ -751,9 +751,9 @@ crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it
 push to `release`, so `main` gathers changes, a new ABI's among them, under a version
 crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
 and a new one whose ABI number crates.io holds with another [`abi.txt`](std/abi.txt).
-`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
-packages under the version the `release` branch holds, or a version older than it, and
-`rust2-pack-std crate` ([`pack/`](pack/src/freeze.rs)) a changed `abi.txt` within that version's ABI number, and a newer patch on
+In `just ci`, [`rust2-pack-std crate`](pack/src/freeze.rs) checks against git alone. It refuses
+a version older than the one `release` holds, a change to what Cargo packages under that
+version, a changed `abi.txt` within that version's ABI number, and a newer patch on
 that line whose Rust API breaks the crate `release` holds, as `cargo-semver-checks` finds on a
 Unix, a WASI, and a Windows target with each feature set an export's glue may enable there.
 `abi.txt` holds the crate's `#[repr(C)]` and `#[repr(<integer>)]` items, private fields
@@ -1480,9 +1480,9 @@ the header as the clang module `<Prefix>FFI`, which `swift/module.modulemap` dec
 beside `swift/<prefix>_atomics.h`, the atomics its runtime needs that Swift's standard
 library has only from macOS 15: a build puts `swift/` on its import path and links the
 static library. It imports swift-collections' `BasicContainers` for `UniqueArray`, which
-`just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
+`rust2-step` builds at the version the tests pin, 1.7.5, and imports and
 re-exports rust2-std's Swift, the module `Rust2Std` of [`swift/runtime/std.swift`](swift/runtime/std.swift),
-which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
+which `rust2-step` also builds. It provides the types every export shares, `Bytes`, `RustDuration`,
 `PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
 `UnitError`, and `SeekableReader`, so two exports'
 modules in one app agree on them, and a `Bytes` one returns passes to the other as is. It

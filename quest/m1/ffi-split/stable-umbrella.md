@@ -98,7 +98,6 @@ Decided 2026-12-13 (maintainer, `/quest-plan` and `/quest-run` in `rust2`):
 
 ## Related
 
-- [Finish the nightly FFI and release recipes in stable Rust](/quest/m3/repo-restructure/xtask.md) - [PR #1808](https://github.com/kixel-ai/rust2/pull/1808) moves nightly FFI recipes into `xtask/src/ffi.rs` and `bench/ffi/*.sh`, which this quest migrates onto stable `rust2-ffi` + nightly `rust2-extract`
 - [Port all 8 FFI target packagers to Rust and retire package.py](/quest/m3/repo-restructure/rust2-pack-targets.md) - builds on the `ffi/cli/` package and stable `ffi/tests/` layout this quest lands
 - [Port ffi/surface/surface.py to Rust and co-locate target surfaces](/quest/m3/repo-restructure/rust-surfaces.md) - wires `surface --check` through `ffi/cli/` after this quest lands
 - [Retire rust2-ts's stock flate2 lowering and RUST2_TS_FLATE](/quest/m4/zlib/retire-flate2.md) - later deletes the `interop` module this quest narrows

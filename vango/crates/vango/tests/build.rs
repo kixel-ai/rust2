@@ -521,7 +521,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	] {
 		fs::write(tests.join(format!("{name}.rs")), source).unwrap();
 	}
-	let output = harness.vango(&["test", "--workspace"]);
+	let output = harness.vango(&["test", "--workspace", "-j3"]);
 	let cargo = fixture::cargo()
 		.args(["test", "--locked", "--workspace"])
 		.current_dir(&harness.root)
@@ -534,8 +534,8 @@ static ANNOUNCE: extern "C" fn() = announce;
 		assert_eq!(count(&output.stdout), count(&cargo.stdout), "{line}");
 	}
 
-	let table: serde_json::Value =
-		serde_json::from_slice(&fs::read(harness.root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
+	let launches = harness.root.join("target/vango/debug/vango-tests.json");
+	let table: serde_json::Value = serde_json::from_slice(&fs::read(&launches).unwrap()).unwrap();
 	let launch = |package: &str, target: &str| {
 		table
 			.as_array()
@@ -580,9 +580,15 @@ static ANNOUNCE: extern "C" fn() = announce;
 	assert_eq!(a["executable"], b["executable"]);
 	assert_ne!(a["executable"], shared[0]["executable"]);
 
-	// Nothing changed: the links are fresh too. A wiped target restores them from the daemon.
-	let (_, _, ran) = Harness::counts(&harness.vango(&["test", "--workspace", "--no-run"]));
-	assert_eq!(ran, 0);
+	// Inspecting serially preserves launch order, isolation and link keys.
+	let (_, cached, ran) = Harness::counts(&harness.vango(&["test", "--workspace", "--no-run", "-j1"]));
+	assert_eq!((cached, ran), (0, 0));
+	assert_eq!(
+		serde_json::from_slice::<serde_json::Value>(&fs::read(launches).unwrap()).unwrap(),
+		table
+	);
+
+	// A wiped target restores the links from the daemon.
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
 	let restored = harness.vango(&["test", "--workspace"]);
 	assert_eq!(Harness::counts(&restored).2, 0);

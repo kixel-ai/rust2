@@ -43,7 +43,7 @@ class PromotionTests(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "main")
 
     def promote(self, sha, release="release"):
-        """The commit sh/cut.py builds: sha's tree atop release, with sha as its second parent."""
+        """The commit `just cut` builds: sha's tree atop release, with sha as its second parent."""
         return self.git("commit-tree", f"{sha}^{{tree}}", "-p", release, "-p", sha,
                         "-m", f"chore(release): promote main at {sha[:12]}")
 

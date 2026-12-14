@@ -596,12 +596,18 @@ enum Item {
 	Flag(Arg),
 }
 
+impl Item {
+	fn rlib(&self) -> Option<&PathBuf> {
+		match self {
+			Self::Rlib(path) => Some(path),
+			_ => None,
+		}
+	}
+}
+
 impl Member {
 	fn rlibs(&self) -> impl Iterator<Item = &PathBuf> {
-		self.items.iter().filter_map(|item| match item {
-			Item::Rlib(path) => Some(path),
-			_ => None,
-		})
+		self.items.iter().filter_map(Item::rlib)
 	}
 
 	/// The arguments other than objects and crates, which must match to share a link.
@@ -641,11 +647,29 @@ impl Member {
 	}
 }
 
+/// Inspect independent inputs after compilation, retaining graph order for grouping and link keys.
+fn inspect<T: Sync, U: Send>(inputs: &[T], jobs: usize, read: impl Fn(&T) -> Result<U> + Sync) -> Result<Vec<U>> {
+	if inputs.len() <= 1 || jobs == 1 {
+		return inputs.iter().map(read).collect();
+	}
+	std::thread::scope(|scope| {
+		let workers: Vec<_> = inputs
+			.chunks(inputs.len().div_ceil(jobs))
+			.map(|chunk| scope.spawn(|| chunk.iter().map(&read).collect::<Result<Vec<_>>>()))
+			.collect();
+		let mut results = Vec::with_capacity(inputs.len());
+		for worker in workers {
+			results.extend(worker.join().expect("an inspection thread panicked")?);
+		}
+		Ok(results)
+	})
+}
+
 /// Link every captured test target and describe how to launch each test root.
 pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Origin>)> {
 	let session = context.session;
 	let graph = &session.graph;
-	let mut members = Vec::new();
+	let mut specs = Vec::new();
 	let mut launches = Vec::new();
 	for &root in &graph.roots {
 		let unit = &graph.units[root];
@@ -653,7 +677,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 			continue;
 		}
 		match built[root].files.iter().find(|f| f.to_string_lossy().ends_with(SPEC)) {
-			Some(spec) => members.push(load(context, root, spec)?),
+			Some(spec) => specs.push((root, spec)),
 			None => {
 				let exe = session
 					.toolchain
@@ -665,18 +689,20 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 			}
 		}
 	}
+	let mut members = inspect(&specs, session.jobs, |&(root, spec)| load(context, root, spec))?;
 	// A crate only some targets link reaches the others too, so targets share a binary only with
 	// those linking the same constructor-carrying crates.
 	let candidates: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_none()).collect();
-	let mut rlibs = Rlibs::default();
-	let partial = partial(&members, &candidates);
+	let paths: Vec<_> = partial(&members, &candidates).into_iter().collect();
+	let inspected = inspect(&paths, session.jobs, |path| inspect_rlib(path))?;
+	let rlibs: HashMap<_, _> = paths.into_iter().zip(inspected).collect();
 	let mut groups: BTreeMap<GroupKey, Vec<usize>> = BTreeMap::new();
 	let mut alone: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_some()).collect();
 	for &index in &candidates {
 		let member = &members[index];
 		let mut sections = Vec::new();
-		for rlib in member.rlibs().filter(|r| partial.contains(*r)) {
-			if rlibs.get(rlib)?.section {
+		for rlib in member.rlibs() {
+			if rlibs.get(rlib).is_some_and(|r| r.section) {
 				sections.push(rlib.clone());
 			}
 		}
@@ -691,7 +717,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	let mut jobs: Vec<(Vec<usize>, Option<String>)> = Vec::new();
 	let mut isolations = Vec::new();
 	for ((kind, triple, panic, skeleton, sections), group) in groups {
-		let (group, isolated) = collisions(&members, group, &mut rlibs)?;
+		let (group, isolated) = collisions(&members, group, &rlibs);
 		isolations.extend(isolated);
 		if let [only] = group[..] {
 			alone.push(only);
@@ -798,7 +824,7 @@ fn launch(
 ) -> Result<Launch> {
 	let session = context.session;
 	let graph = &session.graph;
-	let rlibs = closure(graph.units.as_slice(), unit)
+	let rlibs = linked(session, unit, &built[unit])
 		.into_iter()
 		.filter(|dep| {
 			let unit = &graph.units[*dep];
@@ -828,12 +854,30 @@ fn launch(
 	})
 }
 
+/// A stock fallback did not link the synthetic test-overlay edge.
+pub(crate) fn linked(session: &Session, unit: usize, built: &Built) -> Vec<usize> {
+	let units = &session.graph.units;
+	let stock = session.driver.is_some()
+		&& crate::dedup::overlay(&session.workspace, &units[unit]) == Some(crate::dedup::Overlay::Test)
+		&& !crate::dedup::shared(&built.files);
+	walk_deps(units, unit, stock)
+}
+
 /// Every unit `unit` transitively depends on, in graph order.
 pub(crate) fn closure(units: &[Unit], unit: usize) -> Vec<usize> {
+	walk_deps(units, unit, false)
+}
+
+fn walk_deps(units: &[Unit], unit: usize, stock: bool) -> Vec<usize> {
 	let mut seen = vec![false; units.len()];
 	let mut stack = vec![unit];
 	while let Some(next) = stack.pop() {
 		for dep in &units[next].deps {
+			// Only skip the synthetic edge. A dev-dependency can link the
+			// library back into an independent test of the very same package.
+			if stock && next == unit && dep.extern_name.as_deref() == Some(crate::dedup::LIB) {
+				continue;
+			}
 			if !seen[dep.unit] {
 				seen[dep.unit] = true;
 				stack.push(dep.unit);
@@ -945,7 +989,7 @@ fn partial(members: &[Member], indices: &[usize]) -> HashSet<PathBuf> {
 
 /// Split off the targets of a group that cannot share its binary: ones whose allocator shim differs,
 /// and ones defining a global symbol another target, or a crate it does not link, also defines.
-fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Result<Split> {
+fn collisions(members: &[Member], group: Vec<usize>, rlibs: &HashMap<PathBuf, Rlib>) -> Split {
 	let mut isolated: BTreeMap<usize, Isolation> = BTreeMap::new();
 	let mut shim = None;
 	let mut owners: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -975,7 +1019,8 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Resul
 	let links = |index: usize, rlib: &PathBuf| members[index].rlibs().any(|r| r == rlib);
 	let mut defined: HashMap<String, Vec<usize>> = HashMap::new();
 	for (at, rlib) in partial.iter().enumerate() {
-		for symbol in &rlibs.get(rlib)?.defines {
+		// A crate linked by some but not all of this subset was partial in the full set too.
+		for symbol in &rlibs[rlib].defines {
 			defined.entry(symbol.clone()).or_default().push(at);
 		}
 	}
@@ -1000,28 +1045,15 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Resul
 		}
 	}
 	let remaining = remaining.into_iter().filter(|i| !isolated.contains_key(i)).collect();
-	Ok((remaining, isolated.into_iter().collect()))
+	(remaining, isolated.into_iter().collect())
 }
 
 /// What a crate's objects carry, inspected once per run.
-#[derive(Default)]
-struct Rlibs(HashMap<PathBuf, Rlib>);
-
 struct Rlib {
 	/// A constructor or linker-collected section.
 	section: bool,
 	/// Strong global symbols.
 	defines: HashSet<String>,
-}
-
-impl Rlibs {
-	fn get(&mut self, path: &Path) -> Result<&Rlib> {
-		if !self.0.contains_key(path) {
-			let rlib = inspect_rlib(path)?;
-			self.0.insert(path.to_owned(), rlib);
-		}
-		Ok(&self.0[path])
-	}
 }
 
 /// Whether a crate's objects carry a collected section, and the strong globals they define.
@@ -1045,6 +1077,25 @@ fn inspect_rlib(path: &Path) -> Result<Rlib> {
 		defines.extend(object.defines);
 	}
 	Ok(Rlib { section, defines })
+}
+
+/// Keep each archive in the last member that links it, including any repeats there.
+/// When A needs B scanned after it, each rustc link containing A also supplies B
+/// after it. Thus the last member with B either comes later than the last with A
+/// or orders them itself. Independent crates can switch order between members.
+fn archives<'a>(members: impl Iterator<Item = impl Iterator<Item = &'a PathBuf>>) -> Vec<&'a PathBuf> {
+	let mut order = Vec::new();
+	let mut last = HashMap::new();
+	for (index, member) in members.enumerate() {
+		for path in member {
+			last.insert(path, index);
+			order.push((index, path));
+		}
+	}
+	order
+		.into_iter()
+		.filter_map(|(i, path)| (last[path] == i).then_some(path))
+		.collect()
 }
 
 /// A linked executable, hashed once for every target it runs.
@@ -1075,7 +1126,7 @@ fn link(
 	// Key: the toolchain, the linker and its environment, each target's recorded link and objects,
 	// and everything each target depends on.
 	let mut hasher = Hasher::new();
-	hasher.update(b"vango-link-v1\0");
+	hasher.update(b"vango-link-v2\0");
 	hasher.update(context.toolchain.as_bytes());
 	let scope = match linker.digest {
 		Some(linker) => {
@@ -1187,9 +1238,7 @@ fn link(
 			continue;
 		}
 		in_gap = true;
-		let mut rlibs: Vec<&PathBuf> = Vec::new();
 		for (member, member_gaps) in group.iter().zip(&gaps) {
-			let mut cursor = 0;
 			for item in &member_gaps[gap] {
 				match item {
 					Item::Object(object) => {
@@ -1206,18 +1255,12 @@ fn link(
 							objects.push(object.path.clone());
 						}
 					}
-					// Merge the crate lists, keeping each target's own order.
-					Item::Rlib(rlib) => match rlibs.iter().position(|r| *r == rlib) {
-						Some(at) => cursor = cursor.max(at + 1),
-						None => {
-							rlibs.insert(cursor, rlib);
-							cursor += 1;
-						}
-					},
+					Item::Rlib(_) => {}
 					Item::Flag(_) => unreachable!("gaps hold no flags"),
 				}
 			}
 		}
+		let rlibs = archives(gaps.iter().map(|runs| runs[gap].iter().filter_map(|item| item.rlib())));
 		for path in objects.drain(..).chain(rlibs.into_iter().cloned()) {
 			args.push(utf8(&path)?.to_owned());
 		}

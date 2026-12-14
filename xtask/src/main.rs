@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus};
 
+mod cut;
 mod ffi;
 mod lite;
 mod moq;
@@ -49,7 +50,16 @@ recipes:
   moq-c [CHECKOUT]          (ffi) build and run its C caller
   moq-c --check-surface     (ffi) run the C caller and check surfaces at the pin
   surface [--check]         (ffi) write or check binding surfaces
+  moq-api TARGET [CHECKOUT] (ffi) stage an API to merge into the native export
+  moq [CHECKOUT]            (ffi) run all native callers
+  moq-cpp, moq-swift, moq-node [CHECKOUT]  run one native binding
+  census [CHECKOUT]         (ffi) write export reports
+  shapes, protocol, corpus, corpus-update, browsers, sanitize, android  run nightly fixtures
+  transcripts DIR           write binding checks relative to the caller
+  macros                    update the C macro list
+  bench, bench-build, bench-run, bench-android, self-profile, caller-size, count  see bench/ffi
 
+cut [--dry-run] [SHA]: promote a main commit into release (default origin/main), or print the PR
 standin-web-package [OUT]: package the web facade for npm
 fix (no project): the repository's formatters, then every project's fix";
 
@@ -92,6 +102,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 enum Task<'a> {
 	Help,
 	Fix,
+	Cut(cut::Cut),
 	Check(&'a Project),
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
@@ -121,6 +132,12 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 			Err(Error::msg(format!("`{first}` takes no arguments, given {rest:?}")))
 		}
 	};
+	if first == "cut" {
+		if matches!(rest.as_slice(), [arg] if arg == "--help" || arg == "-h") {
+			return Ok(Task::Help);
+		}
+		return cut::parse(rest).map(Task::Cut);
+	}
 	if first == "fix" {
 		return none(Task::Fix);
 	}
@@ -194,11 +211,12 @@ fn start() -> Result<()> {
 	match task {
 		Task::Help => Ok(()),
 		Task::Fix => fix(&repo),
+		Task::Cut(cut) => cut.run(&repo),
 		Task::Check(project) => project.check(&repo),
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
 		Task::ProjectFix(project) => project.fix(&repo),
-		Task::Ffi(task) => task.run(&repo),
+		Task::Ffi(task) => task.run(&repo, &invocation),
 		Task::Ts(task) => task.run(&repo),
 		Task::Package(out) => ffi::package(&repo, &out),
 		Task::Lite(args) => lite::lite(&repo, &invocation, &args),
@@ -299,7 +317,7 @@ fn files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>> {
 pub fn show(command: &Command) -> String {
 	let mut words = Vec::new();
 	for (name, value) in command.get_envs() {
-		if let Some(value) = value.filter(|_| name != "PATH") {
+		if let Some(value) = value.filter(|_| name != "PATH" && name != "RUST2_STABLE_PATH") {
 			words.push(format!("{}={}", name.to_string_lossy(), value.to_string_lossy()));
 		}
 	}

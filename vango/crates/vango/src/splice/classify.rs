@@ -29,15 +29,38 @@ use syn::{
 /// Why an edit of a file is not one a splice answers.
 pub type Refusal = String;
 
+/// One definition the driver can cut at its original identifier. The baseline resolves
+/// the module and the impl, even when several modules share a file or a method name.
+#[derive(Debug)]
+pub struct Target {
+	pub line: usize,
+	pub column: usize,
+	pub name: String,
+	pub shared: bool,
+}
+
+#[derive(Default)]
+enum Changes {
+	#[default]
+	None,
+	One(Target),
+	Archive,
+}
+
 /// Compare a file's text as it was last compiled with its text now.
-pub fn compare(old: &str, new: &str) -> Result<(), Refusal> {
+pub fn compare(old: &str, new: &str) -> Result<Option<Target>, Refusal> {
 	let old: File = syn::parse_file(old).map_err(|error| format!("its old text does not parse: {error}"))?;
 	let new: File = syn::parse_file(new).map_err(|error| format!("it does not parse: {error}"))?;
 	if old.shebang != new.shebang || !same_list(&old.attrs, &new.attrs) {
 		return Err("changed its inner attributes".into());
 	}
 	let macros = Macros::of(&new.items);
-	items(&old.items, &new.items, &macros)
+	let mut changes = Changes::default();
+	items(&old.items, &new.items, &macros, &mut changes)?;
+	Ok(match changes {
+		Changes::One(target) => Some(target),
+		Changes::None | Changes::Archive => None,
+	})
 }
 
 /// Why a changed file of the crate rooted at `root` is not one a splice compares as Rust, if it is
@@ -57,6 +80,11 @@ pub fn module(root: &Path, file: &Path, sources: &[PathBuf]) -> Result<(), Refus
 	if !chained(&root, &file)? && !modules(&root)?.contains(&file) {
 		return Err("is not a module the crate declares, so it may be read as data".into());
 	}
+	unembedded(&file, sources)
+}
+
+/// A test-only source may also embed the edited module as data.
+pub fn unembedded(file: &Path, sources: &[PathBuf]) -> Result<(), Refusal> {
 	let name = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
 	for source in sources {
 		let Ok(text) = fs::read_to_string(source) else {
@@ -71,7 +99,7 @@ pub fn module(root: &Path, file: &Path, sources: &[PathBuf]) -> Result<(), Refus
 			source.parent().unwrap_or(Path::new("")),
 			&mut found,
 		);
-		if found.contains(&file) {
+		if found.contains(file) {
 			return Err("is read by an include macro too".into());
 		}
 	}
@@ -278,22 +306,24 @@ fn embedded(tokens: TokenStream, dir: &Path, found: &mut BTreeSet<PathBuf>) {
 	}
 }
 
-fn items(old: &[Item], new: &[Item], macros: &Macros) -> Result<(), Refusal> {
+fn items(old: &[Item], new: &[Item], macros: &Macros, changes: &mut Changes) -> Result<(), Refusal> {
 	if old.len() != new.len() {
 		return Err("added or removed an item".into());
 	}
 	for (old, new) in old.iter().zip(new) {
-		item(old, new, macros)?;
+		item(old, new, macros, changes)?;
 	}
 	Ok(())
 }
 
-fn item(old: &Item, new: &Item, macros: &Macros) -> Result<(), Refusal> {
+fn item(old: &Item, new: &Item, macros: &Macros, changes: &mut Changes) -> Result<(), Refusal> {
 	match (old, new) {
 		(Item::Fn(old), Item::Fn(new)) => function(
 			Function::new(&old.attrs, &old.vis, &old.sig, &old.block),
 			Function::new(&new.attrs, &new.vis, &new.sig, &new.block),
 			macros,
+			changes,
+			true,
 		),
 		(Item::Impl(old), Item::Impl(new)) => {
 			let header = |i: &syn::ItemImpl| {
@@ -323,12 +353,15 @@ fn item(old: &Item, new: &Item, macros: &Macros) -> Result<(), Refusal> {
 			if old.items.len() != new.items.len() {
 				return Err(format!("added or removed an item of the impl of `{ty}`"));
 			}
+			let inherent = new.trait_.is_none() && inert(&new.attrs);
 			for (old, new) in old.items.iter().zip(&new.items) {
 				match (old, new) {
 					(ImplItem::Fn(old), ImplItem::Fn(new)) => function(
 						Function::new(&old.attrs, &old.vis, &old.sig, &old.block),
 						Function::new(&new.attrs, &new.vis, &new.sig, &new.block),
 						macros,
+						changes,
+						inherent,
 					)?,
 					_ => placed(
 						old,
@@ -349,7 +382,7 @@ fn item(old: &Item, new: &Item, macros: &Macros) -> Result<(), Refusal> {
 				{
 					return Err(format!("changed the module `{}`", new.ident));
 				}
-				items(old_items, new_items, macros)
+				items(old_items, new_items, macros, changes)
 			}
 			_ => unmoved(old, new, &format!("module `{}`", new.ident)),
 		},
@@ -428,7 +461,13 @@ impl<'a> Function<'a> {
 	}
 }
 
-fn function(old: Function, new: Function, macros: &Macros) -> Result<(), Refusal> {
+fn function(
+	old: Function,
+	new: Function,
+	macros: &Macros,
+	changes: &mut Changes,
+	inherent: bool,
+) -> Result<(), Refusal> {
 	let name = &new.sig.ident;
 	if let Some(why) = shared(new.attrs, new.sig) {
 		let what = format!("function `{name}`");
@@ -438,9 +477,14 @@ fn function(old: Function, new: Function, macros: &Macros) -> Result<(), Refusal
 		return Err(format!("changed the signature or attributes of `{name}`"));
 	}
 	if same(old.block.to_token_stream(), new.block.to_token_stream()) {
+		// An archive recompile updates these locations. A one-function object cannot.
+		if flatten(old.whole(), true) != flatten(new.whole(), true) {
+			*changes = Changes::Archive;
+		}
 		return Ok(());
 	}
 	let mut body = Body::default();
+	body.visit_block(old.block);
 	body.visit_block(new.block);
 	if let Some(item) = body.item {
 		return Err(format!("the body of `{name}` declares {item}"));
@@ -450,7 +494,85 @@ fn function(old: Function, new: Function, macros: &Macros) -> Result<(), Refusal
 			"the body of `{name}` invokes `{unknown}!`, which may expand to items"
 		));
 	}
+	let start = name.span().start();
+	if !matches!(changes, Changes::None)
+		|| !inherent
+		|| old.sig.ident.span().start() != start
+		|| body.nested
+		|| body.attr
+		|| uses(old.block, macros) != uses(new.block, macros)
+		|| text(new.block).contains(crate::dedup::LIB)
+	{
+		*changes = Changes::Archive;
+		return Ok(());
+	}
+	*changes = Changes::One(Target {
+		line: start.line,
+		column: start.column,
+		name: name.to_string(),
+		// A changed expansion or a nested attribute may affect the test listing,
+		// or select different code under cfg(test), even inside a statement.
+		shared: body.macros.is_empty(),
+	});
 	Ok(())
+}
+
+/// Preserve the entire call and type structure for whole-crate lints. Even
+/// when every name stays put, a new receiver type can stop using a trait.
+/// Erase only values in runtime expressions whose literal type stays fixed.
+fn uses(block: &Block, macros: &Macros) -> Vec<Token> {
+	struct Values<'a> {
+		macros: &'a Macros,
+		at: BTreeMap<(usize, usize), String>,
+	}
+
+	impl Visit<'_> for Values<'_> {
+		fn visit_expr_lit(&mut self, expr: &syn::ExprLit) {
+			let kind = match &expr.lit {
+				syn::Lit::Int(n) => format!("0{}", n.suffix()),
+				syn::Lit::Float(n) => format!("0.0{}", n.suffix()),
+				syn::Lit::Str(_) => "\"\"".into(),
+				_ => return,
+			};
+			let start = expr.lit.span().start();
+			self.at.insert((start.line, start.column), kind);
+		}
+
+		// Const arguments and array lengths participate in method lookup.
+		fn visit_generic_argument(&mut self, _: &syn::GenericArgument) {}
+		fn visit_type(&mut self, _: &syn::Type) {}
+		fn visit_pat(&mut self, _: &syn::Pat) {}
+		fn visit_expr_const(&mut self, _: &syn::ExprConst) {}
+		fn visit_expr_repeat(&mut self, expr: &syn::ExprRepeat) {
+			self.visit_expr(&expr.expr);
+		}
+
+		// Macro input is opaque except for a single plain message without captures.
+		fn visit_macro(&mut self, mac: &syn::Macro) {
+			if let Some(name) = mac.path.get_ident()
+				&& matches!(name.to_string().as_str(), "eprintln" | "println" | "panic")
+				&& !self.macros.local.contains(&name.to_string())
+				&& let Ok(message) = mac.parse_body::<syn::LitStr>()
+				&& !message.value().contains(['{', '}'])
+			{
+				let start = message.span().start();
+				self.at.insert((start.line, start.column), "\"\"".into());
+			}
+		}
+	}
+
+	let mut values = Values {
+		macros,
+		at: BTreeMap::new(),
+	};
+	values.visit_block(block);
+	let mut tokens = flatten(block.to_token_stream(), true);
+	for token in &mut tokens {
+		if let Some(value) = token.at.take().and_then(|at| values.at.remove(&at)) {
+			token.text = value;
+		}
+	}
+	tokens
 }
 
 /// Why downstream crates compile a function themselves, if they do.
@@ -564,13 +686,20 @@ impl Visit<'_> for Opaque {
 /// What a function body declares and invokes.
 #[derive(Default)]
 struct Body {
+	nested: bool,
+	attr: bool,
 	/// The first item that is as visible outside the body as in it.
 	item: Option<&'static str>,
 	macros: BTreeSet<String>,
 }
 
 impl Visit<'_> for Body {
+	fn visit_attribute(&mut self, _: &Attribute) {
+		self.attr = true;
+	}
+
 	fn visit_item(&mut self, item: &Item) {
+		self.nested = true;
 		match item {
 			Item::Impl(_) => _ = self.item.get_or_insert("an `impl` block"),
 			Item::Macro(m) if m.ident.is_some() => _ = self.item.get_or_insert("a macro"),
