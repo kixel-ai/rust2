@@ -12,7 +12,7 @@ Decided 2026-12-13 (maintainer, `/quest-run`), amending the 2026-12-11 plan and 
 
 - Keep `sh/canary.sh` standalone because it changes the nightly pin before Nix evaluates. Keep `sh/promotion.py` and its test standalone because release merge groups pipe the verifier from `origin/main`. Fold frozen crate checks into `rust2-pack`. Only `cut` joins xtask in slice (d).
 - Keep pin and stand-in code in xtask. One locked bare `.work/moq/repo.git` serves fixed `ffi` and `ts` worktrees alongside it. FFI and Swift revisions live in `moq.toml`, TS reads the model fixture's `moq-net` revision, and `bench/build/corpus.toml` stays independent. Keep the facades at `ffi/.work/moq-ffi{,-web}` for the bindings workflows and generation benchmark.
-- Until (c), the root sends `ffi check|lint|test|fix|run|moq-c|moq-write|surface|standin|moq-pin` to xtask and forwards the rest to `ffi/justfile`. Its shims call the root for `standin`, `moq-write` and `moq-pin`, and its Swift build reads `moq.toml`. Keep `just ffi moq-c --check-surface` sharing one native export. The nightly projects all load xtask's stable workspace and lockfile.
+- Until (c), the root sends `ffi check|lint|test|fix|run|moq-c|moq-write|surface|standin|moq-pin` to xtask and forwards the rest to `ffi/justfile`. Its shims call the root for `standin`, `moq-write` and `moq-pin`, and its Swift build reads `moq.toml`. Keep `just ffi moq-c --check-surface` sharing one native export. All nightly recipes build xtask from its own manifest and lockfile.
 
 ### (c) Nightly FFI recipes
 

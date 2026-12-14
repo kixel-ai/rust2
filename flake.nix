@@ -277,7 +277,6 @@
                     ./release
                     ./step
                     ./vango
-                    ./xtask
                   ];
                   dirs = [ ./release/src ];
                 };

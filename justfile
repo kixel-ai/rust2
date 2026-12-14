@@ -14,7 +14,7 @@ default:
 # under mbx's shim names the cargo it chains to, which compiles uncached, and a rustup proxy
 # exports the toolchain it ran to everything below it.
 xtask_env := "env -u CARGO -u RUSTUP_TOOLCHAIN -u RUSTC_WORKSPACE_WRAPPER -u CARGO_BUILD_WARNINGS"
-xtask := xtask_env + " -u CARGO_BUILD_TARGET cargo build --quiet --locked -p xtask --target-dir target/xtask && exec " + xtask_env + " RUST2_INVOCATION_DIR=" + quote(invocation_directory_native()) + " target/xtask/debug/xtask"
+xtask := xtask_env + " -u CARGO_BUILD_TARGET cargo build --quiet --locked --manifest-path xtask/Cargo.toml --target-dir target/xtask && exec " + xtask_env + " RUST2_INVOCATION_DIR=" + quote(invocation_directory_native()) + " target/xtask/debug/xtask"
 
 # Run an xtask command.
 [positional-arguments]
