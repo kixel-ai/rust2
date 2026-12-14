@@ -565,7 +565,8 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut metadata_sender: O
 	}
 	let stamp = layout.stamp(meta);
 	// The same path and digest feed --extern and the action key on a miss, stamp or restore.
-	let rmeta = out_dir.join(format!("lib{}-{meta}.rmeta", crate_name(unit)));
+	let suffix = out.suffix();
+	let rmeta = out_dir.join(format!("lib{}{suffix}.rmeta", crate_name(unit)));
 	let mut publish_metadata = || -> Result<()> {
 		if let Some(sender) = metadata_sender.take() {
 			let output = Built {
@@ -573,6 +574,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut metadata_sender: O
 				files: vec![rmeta.clone()],
 				script: None,
 				native_dirs: native_dirs.clone(),
+				dylib_dirs: dylib_dirs.clone(),
 				warned: false,
 				origin: Origin::Metadata,
 			};
@@ -612,7 +614,6 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], mut metadata_sender: O
 		publish_metadata()?;
 		return Ok(spliced);
 	}
-	let suffix = out.suffix();
 	match &out {
 		// Everything in the unit's own directory is a stale output of its own.
 		OutDir::Unhashed(dir) => {
