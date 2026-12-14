@@ -103,11 +103,11 @@ fn discover() -> io::Result<Msvc> {
 			String::from_utf8_lossy(&output.stderr)
 		)));
 	}
-	let units = output
-		.stdout
-		.chunks_exact(2)
-		.map(|b| u16::from_le_bytes([b[0], b[1]]))
-		.collect::<Vec<_>>();
+	let (pairs, tail) = output.stdout.as_chunks::<2>();
+	if !tail.is_empty() {
+		return Err(Error::other("VsDevCmd emitted truncated UTF-16"));
+	}
+	let units = pairs.iter().copied().map(u16::from_le_bytes).collect::<Vec<_>>();
 	let settings = String::from_utf16(&units).map_err(Error::other)?;
 	let get = |key: &str| {
 		settings
