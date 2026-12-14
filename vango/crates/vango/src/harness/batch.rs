@@ -315,7 +315,15 @@ struct Attempt {
 	extra: String,
 	line: Vec<u8>,
 	started: bool,
-	summary: bool,
+	section: Section,
+}
+
+#[derive(Default, PartialEq)]
+enum Section {
+	#[default]
+	Cases,
+	Diagnostics,
+	Summary,
 }
 
 // libtest writes each record before printing the corresponding result, even if
@@ -432,7 +440,7 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], mode: Mode<'_>) 
 		let name = &names[0];
 		let verdict = if let Some(why) = why {
 			Verdict::Failed(why)
-		} else if !mode.native && !a.summary {
+		} else if !mode.native && a.section != Section::Summary {
 			Verdict::Failed("process exited before libtest finished".into())
 		} else if mode.ignored.contains(name) {
 			Verdict::Ignored
@@ -492,7 +500,9 @@ impl Attempt {
 			}
 			let line = String::from_utf8_lossy(&self.line);
 			let mut line = line.trim_end_matches(['\r', '\n']);
-			if let Some((label, rest)) = line.strip_prefix("test ").and_then(|s| s.split_once(" ... ")) {
+			if self.section == Section::Cases
+				&& let Some((label, rest)) = line.strip_prefix("test ").and_then(|s| s.split_once(" ... "))
+			{
 				let name = label.strip_suffix(" - should panic").unwrap_or(label);
 				if names.iter().any(|n| n == name) && !self.cases.iter().any(|c| c.name == name) {
 					if let Some(last) = self.cases.last_mut() {
@@ -516,15 +526,23 @@ impl Attempt {
 			if !chunk.ends_with(b"\n") {
 				continue;
 			}
-			if line.starts_with("test result: ") || matches!(line, "failures:" | "successes:") {
+			// Libtest repeats the headings after printing captured output. Only
+			// the first transition out of the case list can consume a verdict.
+			let summary = line.starts_with("test result: ");
+			if self.section == Section::Cases
+				&& self.cases.len() == names.len()
+				&& (summary || matches!(line, "failures:" | "successes:"))
+			{
 				strip_result(&mut self.extra);
+				self.section = Section::Diagnostics;
 			}
-			if line.starts_with("test result: ") {
-				self.summary = true;
-			} else if !line.is_empty()
-				&& !line.starts_with("running ")
-				&& !line.starts_with("ignored, ")
-				&& line != "ignored"
+			if summary && self.section != Section::Cases {
+				self.section = Section::Summary;
+			} else if self.section == Section::Diagnostics
+				|| !line.is_empty()
+					&& !line.starts_with("running ")
+					&& !line.starts_with("ignored, ")
+					&& line != "ignored"
 			{
 				self.extra.push_str(line);
 				self.extra.push('\n');

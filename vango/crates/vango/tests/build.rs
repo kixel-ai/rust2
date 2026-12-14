@@ -2052,7 +2052,7 @@ fn runner_verdicts_ignore_test_output() {
     use std::io::Write;
     writeln!(std::io::stdout(), "setup ok\ntest b_passes ... ignored").unwrap();
     println!("setup ok");
-    panic!("real failure");
+    std::panic::resume_unwind(Box::new("real failure"));
 }
 #[test] fn b_passes() {
     use std::io::Write;
@@ -2064,7 +2064,8 @@ fn runner_verdicts_ignore_test_output() {
 	)
 	.unwrap();
 	for (args, nocapture) in [
-		(&[][..], "0"),
+		(&["--show-output"][..], "0"),
+		(&[], "0"),
 		(&["--nocapture"], "0"),
 		(&["--no-capture"], "0"),
 		(&[], "1"),
@@ -2080,6 +2081,13 @@ fn runner_verdicts_ignore_test_output() {
 			.output()
 			.unwrap();
 		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		if args.contains(&"--show-output") {
+			let text = String::from_utf8_lossy(&out.stdout);
+			assert!(
+				text.contains("expected FAILED") && xml.contains("setup ok"),
+				"{text}\n{xml}"
+			);
+		}
 		if args.contains(&"--nocapture") || nocapture == "1" {
 			let text = String::from_utf8_lossy(&out.stdout);
 			assert!(text.contains("expected FAILED"), "{text}");
