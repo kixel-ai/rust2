@@ -26,7 +26,7 @@ pub fn features(stdout: impl BufRead) -> std::io::Result<BTreeMap<PathBuf, bool>
 		{
 			let human = artifact.features.iter().any(|f| f == "serde-human-readable");
 			for file in artifact.filenames {
-				modes.insert(file, human);
+				modes.insert(file.canonicalize()?, human);
 			}
 		}
 	}

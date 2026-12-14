@@ -184,3 +184,17 @@ pub mod r#type {
 		pub base64: Vec<u8>,
 	}
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct TransparentDigest(#[serde(with = "hex")] pub [u8; 16]);
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Webhook {
+	Custom(serde_json::Value),
+	Extra {
+		#[serde(flatten)]
+		fields: serde_json::Map<String, serde_json::Value>,
+	},
+}

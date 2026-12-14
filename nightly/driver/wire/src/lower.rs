@@ -339,9 +339,9 @@ impl<'tcx> Lower<'_, 'tcx> {
 					| "std::collections::hash::set::HashSet" => Shape::Sequence(arg(0)?),
 					"alloc::boxed::Box" | "alloc::sync::Arc" | "alloc::rc::Rc" => *arg(0)?,
 					"alloc::borrow::Cow" => *arg(1)?,
-					"alloc::collections::btree::map::BTreeMap" | "std::collections::hash::map::HashMap" => {
-						Shape::Map(arg(0)?, arg(1)?)
-					}
+					"serde_json::map::Map"
+					| "alloc::collections::btree::map::BTreeMap"
+					| "std::collections::hash::map::HashMap" => Shape::Map(arg(0)?, arg(1)?),
 					"bytes::bytes::Bytes" | "bytes::bytes_mut::BytesMut" => {
 						Shape::Sequence(Box::new(Shape::Scalar("u8".into())))
 					}
@@ -358,7 +358,12 @@ impl<'tcx> Lower<'_, 'tcx> {
 						let origin = if adt.did().is_local() {
 							Origin::Local
 						} else if tcx.crate_name(krate).as_str() == "time" {
-							Origin::Time(tcx.used_crate_source(krate).paths().map(|p| p.to_path_buf()).collect())
+							Origin::Time(
+								tcx.used_crate_source(krate)
+									.paths()
+									.map(|p| p.canonicalize().map_err(|e| format!("{}: {e}", site(tcx, id))))
+									.collect::<Result<_, _>>()?,
+							)
 						} else {
 							Origin::External(tcx.stable_crate_id(krate).as_u64())
 						};

@@ -15,19 +15,34 @@ pub struct Adapters(Vec<Call>);
 
 struct Call {
 	span: Span,
-	helper: Option<(Span, Direction)>,
+	owner: Option<Owner>,
 	called: String,
 	resolved: String,
 }
 
 // serde_as can give every generated attribute the same span. Serde's per-field
 // helper retains the original type tokens even when the attribute is synthetic.
-fn helper_field(tcx: TyCtxt<'_>, id: DefId) -> Option<(Span, Direction)> {
+#[derive(Clone, Copy)]
+enum Owner {
+	Helper(Span, Direction),
+	Direct(DefId, Direction),
+}
+
+fn owner(tcx: TyCtxt<'_>, id: DefId) -> Option<Owner> {
 	let imp = tcx.impl_of_assoc(id)?;
 	let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
 	let adt = ty.ty_adt_def()?;
 	if !adt.is_struct() {
 		return None;
+	}
+	// Transparent derives call the adapter in the outer trait method.
+	if matches!(tcx.def_kind(tcx.parent(adt.did())), hir::def::DefKind::Mod) {
+		let direction = match tcx.opt_item_name(id)?.as_str() {
+			"serialize" => Direction::Output,
+			"deserialize" => Direction::Input,
+			_ => return None,
+		};
+		return Some(Owner::Direct(adt.did(), direction));
 	}
 	let field = adt.non_enum_variant().fields.iter().next()?;
 	let hir::Node::Field(field) = tcx.hir_node(tcx.local_def_id_to_hir_id(field.did.as_local()?)) else {
@@ -35,10 +50,10 @@ fn helper_field(tcx: TyCtxt<'_>, id: DefId) -> Option<(Span, Direction)> {
 	};
 	match (field.ident.name.as_str(), field.ty.kind) {
 		("values", hir::TyKind::Tup([ty])) => match ty.kind {
-			hir::TyKind::Ref(_, inner, _) => Some((inner.span, Direction::Output)),
+			hir::TyKind::Ref(_, inner, _) => Some(Owner::Helper(inner.span, Direction::Output)),
 			_ => None,
 		},
-		("value", _) => Some((field.ty.span, Direction::Input)),
+		("value", _) => Some(Owner::Helper(field.ty.span, Direction::Input)),
 		_ => None,
 	}
 }
@@ -56,7 +71,7 @@ impl Adapters {
 					tcx,
 					types: tcx.typeck(id),
 					calls: &mut calls,
-					helper: helper_field(tcx, id.to_def_id()),
+					owner: owner(tcx, id.to_def_id()),
 				};
 				visitor.visit_body(tcx.hir_body_owned_by(id));
 			}
@@ -80,9 +95,11 @@ impl Adapters {
 		let attrs = tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local()));
 		let mut matches = self.0.iter().filter(|call| {
 			call.called == ident
-				&& call
-					.helper
-					.is_some_and(|(span, dir)| direction == dir && tcx.def_span(id).contains(span))
+				&& match call.owner {
+					Some(Owner::Direct(adt, dir)) => dir == direction && adt == tcx.parent(id),
+					Some(Owner::Helper(span, dir)) => dir == direction && tcx.def_span(id).contains(span),
+					None => false,
+				}
 				&& attrs
 					.iter()
 					.any(|attr| matches!(attr, Attribute::DeriveHelper(attr) if attr.span.contains(call.span)))
@@ -138,7 +155,7 @@ struct Calls<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
 	types: &'tcx ty::TypeckResults<'tcx>,
 	calls: &'a mut Adapters,
-	helper: Option<(Span, Direction)>,
+	owner: Option<Owner>,
 }
 impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
 	fn visit_expr(&mut self, expr: &'tcx hir::Expr<'tcx>) {
@@ -167,7 +184,7 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
 				}
 				self.calls.0.push(Call {
 					span: seg.ident.span,
-					helper: self.helper,
+					owner: self.owner,
 					called: seg.ident.name.to_string(),
 					resolved,
 				});

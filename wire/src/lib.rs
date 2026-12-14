@@ -415,6 +415,7 @@ impl<'a> Keys<'a> {
 					self.remainder = true;
 				}
 			}
+			Shape::Scalar(name) if name == "serde_json::value::Value" => self.remainder = true,
 			Shape::Map(..) => self.remainder = true,
 			_ => return Err("unsupported flattened representation".into()),
 		}

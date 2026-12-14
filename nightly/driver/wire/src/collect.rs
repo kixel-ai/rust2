@@ -122,7 +122,7 @@ impl Callbacks for Collector {
 					name,
 					Entry {
 						site: site(tcx, id),
-						dependencies: deps,
+						dependencies: deps.into_iter().collect(),
 						schema,
 					},
 				);

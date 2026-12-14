@@ -21,6 +21,7 @@ edition="2024"
 members=["dep"]
 [dependencies]
 serde={version="1",features=["derive"]}
+serde_json="1"
 dep={path="dep"}
 hex={version="0.4.3",features=["serde"]}
 serde_with={version="3.25.0",default-features=false,features=["alloc","base64","hex","macros"]}
@@ -73,6 +74,13 @@ serde={version="1",features=["derive"]}
 	let output = &lock[&Direction::Output];
 	let input = &lock[&Direction::Input];
 	let json: serde_json::Value = serde_json::from_slice(&first).unwrap();
+	assert_eq!(
+		serde_json::to_value(Webhook::Custom(json!({"a":1}))).unwrap(),
+		json!({"kind":"Custom","a":1})
+	);
+	for types in [input, output] {
+		assert!(matches!(&types["fixture::TransparentDigest"].shape,Shape::Encoded{encoding,..} if encoding=="hex"));
+	}
 	let encoded = serde_json::to_value(r#type::Encodings {
 		hex: vec![255],
 		base64: vec![255],

@@ -28,7 +28,7 @@ const USAGE: &str = "usage: rust2-wire (lock|check) [--manifest-path Cargo.toml]
 #[derive(PartialEq, Serialize, Deserialize)]
 struct Entry {
 	site: String,
-	dependencies: BTreeMap<String, Dependency>,
+	dependencies: Vec<(String, Dependency)>,
 	schema: Result<Definition, String>,
 }
 
@@ -125,7 +125,7 @@ fn run(args: &[String]) -> Result<(), Error> {
 	if !status.success() {
 		return Err("cargo check failed".into());
 	}
-	let mut entries = BTreeMap::new();
+	let mut entries = BTreeMap::<_, Entry>::new();
 	let mut sources = BTreeSet::new();
 	let mut roots = BTreeSet::new();
 	for file in fs::read_dir(run.path())? {
@@ -137,11 +137,14 @@ fn run(args: &[String]) -> Result<(), Error> {
 				if side.primary {
 					roots.insert(key.clone());
 				}
-				if let Some(previous) = entries.get(&key) {
-					if previous == &entry {
-						continue;
+				if let Some(previous) = entries.get_mut(&key) {
+					if previous.site != entry.site || previous.schema != entry.schema {
+						return Err(format!("ambiguous workspace type {key:?}").into());
 					}
-					return Err(format!("ambiguous workspace type {key:?}").into());
+					// Cargo may compile one definition for both host and target.
+					// Verify the dependencies of both copies, even when their IDs differ.
+					previous.dependencies.extend(entry.dependencies);
+					continue;
 				}
 				entries.insert(key, entry);
 			}
