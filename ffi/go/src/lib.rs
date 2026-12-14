@@ -1751,6 +1751,8 @@ impl<'a> Gen<'a> {
 			(Some(Type::String), _) => format!("lentStr_({e})"),
 			(Some(_), _) => format!("lentString_({e})"),
 			(None, Type::Ref(_, inner)) => self.lift_lent(inner, e),
+			// The glue lends bytes in an inner option as a view with no owner, which
+			// `LiftBytes_` copies rather than lends.
 			(None, ty) => self.lift(ty, e),
 		}
 	}

@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2154
 # Shared by the vango benchmarks. Callers set $bench, $release, and $ticks.
-# measure reads $scratch, $src, and $report, and start appends to the caller's daemons array.
+# measure reads $scratch, $src, and $report, and init_daemons owns the sockets and daemons.
 
 die() {
     echo "${0##*/}: $*" >&2
@@ -9,19 +9,21 @@ die() {
 
 # The moq corpus entry from corpus.toml, as JSON.
 moq_spec() {
-    taplo get -f "$bench/corpus.toml" -o json | jq -c '.corpus[] | select(.name == "moq")'
+    taplo get -f "$bench/corpus.toml" -o json | jq -c --arg rev "$(taplo get -f "$bench/../../moq.toml" build_rev)" '.corpus[] | select(.name == "moq") | .rev = $rev'
 }
 
 # Usage: checkout_moq <spec> <dir>; clones the pinned revision, from the benchmark's cache when it has it.
 checkout_moq() {
-    local spec=$1 dir=$2 cache=/var/tmp/rust2-bench-$USER/src/moq rev
+    local spec=$1 dir=$2 cache=$bench/../../.work/moq/repo.git rev origin
     rev=$(jq -r .rev <<<"$spec")
-    if [[ -d $cache/.git ]] && git -C "$cache" cat-file -e "$rev^{commit}" 2>/dev/null; then
-        git clone -q --shared --no-checkout "$cache" "$dir"
+    if [[ -d $cache ]] && git -C "$cache" cat-file -e "$rev^{commit}" 2>/dev/null; then
+        origin=$cache
     else
-        git clone -q --no-checkout "$(jq -r .git <<<"$spec")" "$dir"
+        origin=$(jq -r .git <<<"$spec")
     fi
-    git -C "$dir" -c advice.detachedHead=false checkout -q "$rev"
+    git init -q "$dir"
+    git -C "$dir" fetch -q --no-tags --depth=1 "$origin" "$rev"
+    git -C "$dir" checkout -q --detach "$rev"
 }
 
 # rind's pin, public, so the run is reproducible anywhere.
@@ -73,6 +75,46 @@ consumer_corpus() {
     esac
 }
 
+# Keep even vangod's temporary bind path short, regardless of the checkout and TMPDIR.
+socket_dir() {
+    mktemp -d /tmp/vango-bench.XXXXXXXX
+}
+
+init_daemons() {
+    daemons=()
+    sockets=$(socket_dir)
+    trap cleanup_daemons EXIT
+}
+
+stop_daemons() {
+    local pid
+    for pid in "${daemons[@]}"; do
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    done
+    daemons=()
+}
+
+cleanup_daemons() {
+    stop_daemons
+    rm -rf "$sockets"
+}
+
+start_peers() {
+    # The hub grants write access to its token, so another local user who could guess or read it could
+    # publish artifacts the parity step then runs.
+    local token
+    token=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
+    (
+        umask 077
+        printf '%s' "$token" >"$scratch/token"
+        printf '{"%s": {"read": ["local"], "write": ["local"]}}' "$(printf '%s' "$token" | b3sum --no-names)" \
+            >"$scratch/tokens.json"
+    )
+    start a --hub 127.0.0.1:0 --hub-tokens "$scratch/tokens.json"
+    start b --remote "http://$(cat "$scratch/a.hub")" --remote-token "$scratch/token"
+}
+
 # Total user plus system CPU seconds of the running daemons, which hyperfine does not count.
 daemon_cpu() {
     local total=0 pid fields
@@ -89,7 +131,7 @@ start() {
     local name=$1 line fd
     shift
     mkfifo "$scratch/$name.out"
-    "$release/vangod" --socket "$scratch/run/$name.sock" serve --directory "$scratch/$name" "$@" >"$scratch/$name.out" 2>&1 &
+    "$release/vangod" --socket "$sockets/$name.sock" serve --directory "$scratch/$name" "$@" >"$scratch/$name.out" 2>&1 &
     daemons+=($!)
     exec {fd}<"$scratch/$name.out"
     while read -r line <&"$fd"; do
@@ -97,6 +139,7 @@ start() {
             ready)
                 # Keep draining its output so the daemon never blocks on a full pipe.
                 cat <&"$fd" >"$scratch/$name.log" &
+                exec {fd}<&-
                 return
                 ;;
             "hub "*) echo "${line#hub }" >"$scratch/$name.hub" ;;

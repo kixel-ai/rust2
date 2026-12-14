@@ -409,6 +409,8 @@ struct Session<'a> {
 	incremental: Option<seed::Incremental>,
 	/// A crate from Cargo's home, which other worktrees compile identically.
 	cold: bool,
+	/// The checkout directory rustc probes on the way to Cargo's target directory.
+	output_parent: Option<PathBuf>,
 	/// The trampoline rustc links through and the real linker it runs, when the crate links.
 	linker: Option<(PathBuf, PathBuf)>,
 	/// `--remap-path-prefix` for the worktree, so outputs another worktree restores embed no path into
@@ -486,6 +488,9 @@ impl<'a> Session<'a> {
 		}
 		if target.contains("-apple-") || target.ends_with("-windows-msvc") {
 			field(b"relative-debug-paths");
+		}
+		if unit.proc_macro && target.contains("-apple-") {
+			field(b"relocatable-proc-macro");
 		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
@@ -578,6 +583,16 @@ impl<'a> Session<'a> {
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
+		// Rustdoc records canonical extern paths, including Windows' verbatim prefix.
+		// Give that spelling its own root so replay doesn't expand it as the ordinary target path.
+		let canonical_target = if cfg!(windows) && unit.tool == Tool::RustdocJson {
+			target_dir
+				.map(Path::canonicalize)
+				.transpose()
+				.map_err(|error| format!("resolving rustdoc target: {error}"))?
+		} else {
+			None
+		};
 		let html = if unit.tool == Tool::RustdocHtml {
 			Some(
 				Html::prepare(call, unit, state.dir(), |name| {
@@ -597,17 +612,18 @@ impl<'a> Session<'a> {
 			("cargo", cargo_home.as_deref()),
 			("sysroot", Some(sysroot.as_path())),
 		];
-		for (name, path) in &named {
+		let named = canonical_target
+			.as_deref()
+			.map(|path| ("canonical-target", Some(path)))
+			.into_iter()
+			.chain(named);
+		for (name, path) in named.clone() {
 			field(name.as_bytes());
 			field(&[u8::from(path.is_some())]);
 		}
 		// Re-resolve rustdoc's directory probes against this invocation's private tree.
 		// Without tracing, prepare conservatively keys all available documentation.
-		let roots = Roots::new(
-			named
-				.into_iter()
-				.chain(html.as_ref().map(|html| ("doc", Some(html.0.path())))),
-		);
+		let roots = Roots::new(named.chain(html.as_ref().map(|html| ("doc", Some(html.0.path())))));
 		let mut keyed = |keying: Keying, bytes: &[u8]| -> Result<(), Uncached> {
 			match keying {
 				Keying::Located => {
@@ -643,6 +659,18 @@ impl<'a> Session<'a> {
 		let cold = env::var_os("CARGO_MANIFEST_DIR")
 			.zip(cargo_home.as_ref())
 			.is_some_and(|(dir, home)| Path::new(&dir).starts_with(home));
+		// Only discard probes for direct rustc. A compiler proxy, proc macro, or linker
+		// could instead test the original checkout's existence to decide what to emit.
+		let output_parent = target_dir
+			.and_then(Path::parent)
+			.filter(|_| {
+				cold && unit.tool == Tool::Rustc
+					&& call.programs.len() == 1
+					&& unit.externs.is_empty()
+					&& unit.link.is_none()
+					&& probe == sysroot.join("bin").join(format!("rustc{}", env::consts::EXE_SUFFIX))
+			})
+			.map(Path::to_owned);
 		// Cargo runs a workspace member's compiles from the workspace root, which debug info, metadata, and
 		// panic locations name as the working directory. Remapping it to `.`, as `vango` does, keeps
 		// relative source paths resolving from whichever worktree restored the result.
@@ -699,6 +727,7 @@ impl<'a> Session<'a> {
 			},
 			invocation: key.finalize(),
 			cold,
+			output_parent,
 			linker,
 			remap,
 			traced,
@@ -1032,7 +1061,7 @@ impl<'a> Session<'a> {
 		command.args(&self.remap);
 		// CodeView names the object inside a dependency's rlib. Its source tree is
 		// outside the workspace, but its object still lives under this target directory.
-		if self.target.ends_with("-windows-msvc") && self.remap.is_none() {
+		if self.unit.tool == Tool::Rustc && self.target.ends_with("-windows-msvc") && self.remap.is_none() {
 			let mut map = OsString::from("--remap-path-prefix=");
 			map.push(&self.out_dir);
 			map.push("=.");
@@ -1052,7 +1081,11 @@ impl<'a> Session<'a> {
 					.env(link::TRAMPOLINE, trampoline)
 					.env(link::LINKER, linker)
 					.env(link::REPORT, &report)
-					.env(link::TARGET, &self.target);
+					.env(link::TARGET, &self.target)
+					.env_remove(link::PROC_MACRO);
+				if self.unit.proc_macro && self.target.contains("-apple-") {
+					command.env(link::PROC_MACRO, format!("@rpath/lib{}.dylib", self.unit.stem));
+				}
 				Some(report)
 			}
 			None => None,
@@ -1173,6 +1206,10 @@ impl<'a> Session<'a> {
 				.inputs(untracked)
 				.map_err(|error| format!("reading a traced input: {error}"))?
 			{
+				// Its existence follows from the output path. Listings still matter.
+				if matches!(&input, Input::Directory(path) if Some(path) == self.output_parent.as_ref()) {
+					continue;
+				}
 				if self.html.is_some() && !self.tracked_html_input(&input) {
 					continue;
 				}
@@ -1299,11 +1336,11 @@ impl Launch {
 			let (child, trace) = Trace::spawn(self.command)?;
 			(child, Some(trace))
 		} else {
-			(self.command.spawn()?, None)
+			(self.command.spawn()?.into(), None)
 		};
 		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
 		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());
-		let (status, mut cpu) = vango_cache::wait(&mut child)?;
+		let (status, mut cpu) = child.wait()?;
 		let dep_info = match dep_info {
 			Some((mut child, dir)) => {
 				let (status, time) = vango_cache::wait(&mut child)?;

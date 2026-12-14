@@ -8,7 +8,7 @@ Measure on `mini` whether exempting the processes agents launch builds from as m
 
 - `syspolicyd` logs `Doing an XProtect scan b/c not exempt` after asking TCC for `kTCCServiceDeveloperTool` on the launching process, so the exemption is the switch to test; rerun [macos-first-launch.sh](/bench/build/macos-first-launch.sh) with `REAL_BIN` set to a moq-relay debug build, exempt and not.
 - If it removes the tax, file a dotfiles issue to exempt every macOS agent host the same way.
-- If only the fixed 80 ms remains, or the exemption cannot reach SSH sessions, add a quest extending [prelinked-deps](/quest/m1/vango/prelinked-deps.md) to a Mach-O `libdeps_3p.dylib` for macOS dev links: a small executable on a warm dependency dylib launched in 85 ms against 859 ms for the same code linked into one 150 MB file.
+- If only the fixed 80 ms remains, or the exemption cannot reach SSH sessions, add a quest extending [vango's Linux prelinking](/vango/README.md) to a Mach-O dylib of third-party crates for macOS dev links: a small executable on a warm dependency dylib launched in 85 ms against 859 ms for the same code linked into one 150 MB file.
 
 ## Role
 

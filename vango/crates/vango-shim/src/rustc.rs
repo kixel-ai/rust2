@@ -109,6 +109,8 @@ pub struct Unit {
 	pub sysroot: Option<PathBuf>,
 	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
 	pub link: Option<Option<String>>,
+	/// Whether rustc links a proc macro dylib (a test harness is an executable).
+	pub proc_macro: bool,
 	/// `-C incremental`'s directory, whose session files change no output.
 	pub incremental: Option<PathBuf>,
 	/// `-L dependency=` and `-L crate=` directories, where rustc finds crates `--extern` does not name.
@@ -257,6 +259,7 @@ impl Unit {
 			target,
 			sysroot,
 			link: links.then_some(linker),
+			proc_macro: links && !test && crate_types.iter().any(|kind| kind == "proc-macro"),
 			incremental,
 			crates,
 			externs,
@@ -387,10 +390,13 @@ impl Unit {
 					let Ok(relative) = absolute.strip_prefix(target) else {
 						continue;
 					};
-					(
-						path,
-						Path::new("/vango/target").join(relative).to_string_lossy().into_owned(),
-					)
+					// Mounts use Linux paths even when the planner runs on Windows.
+					let mut guest = String::from("/vango/target");
+					for part in relative {
+						guest.push('/');
+						guest.push_str(&part.to_string_lossy());
+					}
+					(path, guest)
 				}
 				_ => continue,
 			};

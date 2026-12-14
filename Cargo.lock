@@ -1571,6 +1571,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-kt"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-pack"
 version = "0.0.0"
 dependencies = [
@@ -1579,6 +1587,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "rust2-py"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]
@@ -1611,6 +1627,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -2382,6 +2399,7 @@ dependencies = [
  "cargo-platform",
  "clap",
  "jobserver",
+ "libc",
  "memchr",
  "memmap2",
  "object",
@@ -2451,6 +2469,7 @@ name = "vango-shim"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rust2-step",
  "rustix",
  "serde",
  "serde_json",

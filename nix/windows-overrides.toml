@@ -1,0 +1,71 @@
+# Windows-specific inputs to just fix-mise. All other versions come from toolVersions.
+temurin = "temurin-21.0.13+9.0.LTS"
+
+[pins]
+actionlint = "aqua:rhysd/actionlint"
+shfmt = "aqua:mvdan/sh"
+shellcheck = "aqua:koalaman/shellcheck"
+taplo = "aqua:tamasfe/taplo"
+just = "aqua:casey/just"
+jq = "aqua:jqlang/jq"
+gh = "aqua:cli/cli"
+quest-cli = "github:kixel-ai/quest"
+cargo-nextest = "aqua:nextest-rs/nextest/cargo-nextest"
+cargo-deny = "aqua:EmbarkStudios/cargo-deny"
+cargo-semver-checks = "github:obi1kenobi/cargo-semver-checks"
+python3 = "python"
+nodejs = "node"
+typescript = "http:typescript"
+esbuild = "http:esbuild"
+pyright = "npm:pyright"
+mypy = "pypi:mypy"
+deno = "deno"
+bun = "bun"
+wasm-bindgen-cli = "github:wasm-bindgen/wasm-bindgen"
+go = "go"
+jdk = "java"
+kotlin = "kotlin"
+kotlinx-coroutines = "http:kotlinx-coroutines"
+xz-java = "http:xz-java"
+clang = "http:clang"
+
+[unpinned]
+toolchain = "rustup installs Rust from the rust-toolchain files"
+git = "Git for Windows, whose bash runs the recipes, is the host's"
+nixfmt = "nixfmt has no native Windows build"
+swift = "mise's swift backend can't install swift.org's Windows installer"
+android-platform = "no pin fetches android.jar yet, which the Kotlin compile against Android's API needs"
+
+[helpers]
+# installs the pypi: tools
+uv = "0.13.13"
+# the GCC and ar cgo links with on Windows, where the flake has no MinGW
+"http:mingw" = "16.2.0-rt_v14-rev1"
+
+[drifts]
+# npm never published the release nixpkgs builds from its tag.
+pyright = { from = "1.1.415", to = "1.1.414" }
+
+# Native executables avoid .cmd launchers, which Rust cannot find by bare name.
+[http]
+typescript = { url = "https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-{{ version }}.tgz", strip_components = 1, bin_path = "lib" }
+esbuild = { url = "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-{{ version }}.tgz", strip_components = 1 }
+kotlinx-coroutines = { url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/{{ version }}/kotlinx-coroutines-core-jvm-{{ version }}.jar" }
+xz-java = { url = "https://repo1.maven.org/maven2/org/tukaani/xz/{{ version }}/xz-{{ version }}.jar" }
+mingw = { url = "https://github.com/niXman/mingw-builds-binaries/releases/download/{{ version }}/x86_64-{{ version | replace(from='-rt', to='-release-posix-seh-ucrt-rt') }}.7z", strip_components = 1 }
+# Keep the rest of LLVM off PATH.
+clang = { url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{{ version }}/clang+llvm-{{ version }}-x86_64-pc-windows-msvc.tar.zst", strip_components = 1, bin_path = "nobin" }
+
+[settings]
+# Install only what mise.windows.lock records, at its checksums.
+locked = true
+
+[env]
+# sh/dispatch.sh's sign that it runs inside these pins.
+RUST2_TOOLS = "mise"
+# The flake's dev shells' debuginfo-free dev and test builds.
+CARGO_PROFILE_DEV_DEBUG = "false"
+# The inputs the dev shells pass outside PATH.
+KOTLINX_COROUTINES = { value = "{{ tools['http:kotlinx-coroutines'].path }}/kotlinx-coroutines-core-jvm-{{ tools['http:kotlinx-coroutines'].version }}.jar", tools = true }
+XZ_JAVA = { value = "{{ tools['http:xz-java'].path }}/xz-{{ tools['http:xz-java'].version }}.jar", tools = true }
+RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools = true }

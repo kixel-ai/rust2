@@ -5,19 +5,28 @@
 # passes and fails exactly the tests `cargo test` does, exiting non-zero when it does not. `links` instead
 # measures moq's test-build, test-run, and test-edit with unified test binaries against per-target links.
 # Usage: vango.sh [moq|rust2|rind|moq-pro|links]... (default: moq rust2)
+#        vango.sh --cold-pairs N [moq|rust2]... (alternate order at Cargo's dev opt-level)
 #
-# moq is corpus.toml's pin with its test packages; rust2 is this checkout's vango crates. Results land in
-# .tmp/vango-bench/<name>/report.md. It enters the build-bench shell itself.
+# moq is moq.toml's build_rev with corpus.toml's test packages. rust2 is this checkout's vango crates. Results land in
+# .tmp/vango-bench/<name>/report.md. It enters the build-experiments shell itself.
 set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
-if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
-    exec nix develop "$root#build-bench" --command "$bench/vango.sh" "$@"
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
+    exec nix develop "$root#build-experiments" --command "$bench/vango.sh" "$@"
 fi
 
 # shellcheck source=bench/build/vango-lib.sh
 source "$bench/vango-lib.sh"
+
+pairs=0
+if [[ ${1:-} == --cold-pairs ]]; then
+    [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || die "--cold-pairs needs a positive integer"
+    pairs=$2
+    pair_flags=${RUSTFLAGS:-}
+    shift 2
+fi
 
 # Cargo's own environment, as an outer cargo or cache shim set it, would change what either tool builds.
 while IFS= read -r name; do
@@ -28,6 +37,9 @@ corpora=("$@")
 ((${#corpora[@]})) || corpora=(moq rust2)
 # Validate all names before using any as a scratch directory to remove.
 for name in "${corpora[@]}"; do
+    if ((pairs)) && [[ $name != moq && $name != rust2 ]]; then
+        die "--cold-pairs supports moq and rust2"
+    fi
     case $name in
         moq | rust2 | links | rind) ;;
         moq-pro) require_moq_pro ;;
@@ -61,6 +73,32 @@ corpus() {
             fi
             ;;
     esac
+    # Vango reads manifests beyond the packages Cargo builds for this host.
+    (cd "$src" && cargo fetch --locked -q)
+}
+
+run_pairs() {
+    local round tool order
+    local -x CARGO_PROFILE_DEV_OPT_LEVEL=0
+    if [[ -n $pair_flags ]]; then local -x RUSTFLAGS=$pair_flags; fi
+    for ((round = 1; round <= pairs; round++)); do
+        order=(vango cargo)
+        if ((round % 2 == 0)); then order=(cargo vango); fi
+        start "cold-$round"
+        for tool in "${order[@]}"; do
+            if [[ $tool == cargo ]]; then
+                measure "cargo $round" env CARGO_TARGET_DIR="$scratch/cargo-target" cargo test --timings --no-run --locked "${packages[@]}"
+                mv "$scratch/cargo-target/cargo-timings/cargo-timing.html" "$scratch/cargo-$round.html"
+            else
+                measure "vango $round" "${vango[@]}" --socket "$sockets/cold-$round.sock"
+                (cd "$src" && "$release/vango" explain --last --json) >"$scratch/cold-$round.json"
+                jq -e '(.incomplete == false) and (.actions | length > 0) and all(.actions[]; .outcome == "no_observation")' \
+                    "$scratch/cold-$round.json" >/dev/null || die "expected a complete, cold vango trace"
+            fi
+        done
+        stop_daemons
+        rm -rf "$scratch/cargo-target" "$src/target/vango" "$scratch/cold-$round"
+    done
 }
 
 run_corpus() {
@@ -68,27 +106,12 @@ run_corpus() {
     scratch=$root/.tmp/vango-bench/$name
     src=$scratch/src
     report=$scratch/report.md
-    daemons=()
     rm -rf "$scratch"
-    # vangod refuses a socket directory others can write, whatever the umask.
     mkdir -p "${scratch%/*}"
     mkdir -m 700 "$scratch"
-    mkdir -m 700 "$scratch/run"
     corpus "$name"
     local vango=("$release/vango" test --no-run "${packages[@]}")
-    local a=(--socket "$scratch/run/a.sock") b=(--socket "$scratch/run/b.sock")
-    # The hub grants write access to its token, so another local user who could guess or read it could
-    # publish artifacts the parity step then runs.
-    local token
-    token=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
-    (
-        umask 077
-        printf '%s' "$token" >"$scratch/token"
-        printf '{"%s": {"read": ["local"], "write": ["local"]}}' "$(printf '%s' "$token" | b3sum --no-names)" \
-            >"$scratch/tokens.json"
-    )
-    start a --hub 127.0.0.1:0 --hub-tokens "$scratch/tokens.json"
-    start b --remote "http://$(cat "$scratch/a.hub")" --remote-token "$scratch/token"
+    local a=(--socket "$sockets/a.sock") b=(--socket "$sockets/b.sock")
 
     {
         echo "# vango on $name, $(date -u +%F)"
@@ -96,11 +119,18 @@ run_corpus() {
         echo "| run | instructions (G) | CPU-s | daemon CPU-s | wall s |"
         echo "| --- | ---: | ---: | ---: | ---: |"
     } >"$report"
+    if ((pairs)); then
+        run_pairs
+        return
+    fi
+    start_peers
     export CARGO_TARGET_DIR=$scratch/cargo-target
     measure "cargo cold" cargo test --no-run --locked "${packages[@]}"
     measure "cargo clippy" env RUSTC_WORKSPACE_WRAPPER="$clippy" cargo test --no-run --locked "${packages[@]}"
     unset CARGO_TARGET_DIR
     measure "vango cold" "${vango[@]}" "${a[@]}"
+    # Later builds rotate the local history. Keep the cold trace in the private scratch directory.
+    (cd "$src" && "$release/vango" explain --last --json) >"$scratch/cold-trace.json"
     measure "vango no-op" "${vango[@]}" "${a[@]}"
     rm -rf "$src/target/vango"
     measure "vango warm, own daemon" "${vango[@]}" "${a[@]}"
@@ -123,10 +153,7 @@ run_corpus() {
         python3 -I "$bench/vango-parity.py" --diff "$scratch/parity.diff" \
             "$scratch/cargo-test.log" "$cargo_status" "$scratch/vango-test.log" "$vango_status"
     } | tee -a "$report" || diverged+=("$name")
-    for pid in "${daemons[@]}"; do
-        kill "$pid"
-    done
-    wait 2>/dev/null || true
+    stop_daemons
 }
 
 # Usage: links_arm <unified|per-target>; a fresh daemon and target for each, so every row is the arm's own.
@@ -136,7 +163,7 @@ links_arm() {
     # wrapper under another name links each target alone, as before unified binaries, with the same
     # single-threaded lld.
     [[ $arm == per-target ]] && linker=(env "$link_var=$scratch/bin/cc-alone")
-    local vango=("${linker[@]}" "$release/vango" test "${packages[@]}" --socket "$scratch/run/$arm.sock")
+    local vango=("${linker[@]}" "$release/vango" test "${packages[@]}" --socket "$sockets/$arm.sock")
     git -C "$src" checkout -q -- .
     rm -rf "$src/target/vango"
     start "$arm"
@@ -144,25 +171,19 @@ links_arm() {
     # The exit status goes to a file for the parity check, which fails on a crash. The script runs in sh.
     # shellcheck disable=SC2016
     measure "$arm test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$arm.status" "${vango[@]}" --no-fail-fast
-    "$bench/run.sh" edit "$src/$(moq_spec | jq -r .hub)"
+    "$bench/edit.sh" "$src/$(moq_spec | jq -r .hub)"
     measure "$arm test-edit" "${vango[@]}" --no-run
     jq -r '[.[].executable] | unique | length' "$src/target/vango/debug/vango-tests.json" >"$scratch/$arm.binaries"
-    kill "${daemons[-1]}"
-    wait "${daemons[-1]}" 2>/dev/null || true
-    unset 'daemons[-1]'
+    stop_daemons
 }
 
 run_links() {
     scratch=$root/.tmp/vango-bench/links
     src=$scratch/src
     report=$scratch/report.md
-    daemons=()
     rm -rf "$scratch"
     mkdir -p "$scratch/bin"
-    mkdir -m 700 "$scratch/run"
     corpus moq
-    # vango reads sources cargo has unpacked; the vango-against-cargo run gets them from its cargo build.
-    (cd "$src" && cargo fetch --locked -q)
     printf '#!/bin/sh\nexec cc "$@"\n' >"$scratch/bin/cc-alone"
     chmod +x "$scratch/bin/cc-alone"
     local triple
@@ -191,7 +212,7 @@ run_links() {
     } | tee -a "$report" || diverged+=(links)
 }
 
-trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+init_daemons
 diverged=()
 for name in "${corpora[@]}"; do
     case $name in

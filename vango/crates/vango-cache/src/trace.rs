@@ -25,7 +25,7 @@ impl Trace {
 	}
 
 	/// Tracing is unsupported on this platform.
-	pub fn spawn(_command: std::process::Command) -> io::Result<(std::process::Child, Self)> {
+	pub fn spawn(_command: std::process::Command) -> io::Result<(crate::Child, Self)> {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 
@@ -33,7 +33,7 @@ impl Trace {
 	pub(crate) fn spawn_in(
 		_command: std::process::Command,
 		_: Option<crate::Mounts>,
-	) -> io::Result<(std::process::Child, Self)> {
+	) -> io::Result<(crate::Child, Self)> {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 

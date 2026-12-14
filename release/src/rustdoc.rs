@@ -103,17 +103,13 @@ pub struct Side<'a> {
 }
 
 impl Side<'_> {
-	fn cargo(&self, args: &[&str]) -> Command {
-		let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-		cargo
-			.args(args)
-			.arg("--manifest-path")
-			.arg(&self.manifest)
-			.current_dir(self.root);
+	fn cargo(&self, args: &[&str]) -> Result<Command> {
+		let mut cargo = crate::toolchain::cargo(self.root)?;
+		cargo.args(args).arg("--manifest-path").arg(&self.manifest);
 		if self.locked {
 			cargo.arg("--locked");
 		}
-		cargo
+		Ok(cargo)
 	}
 }
 
@@ -126,7 +122,7 @@ pub fn build(side: &Side, crates: &[Request]) -> Result<BTreeMap<String, Doc>> {
 		false => workspace_wrapper(side.root)?,
 	};
 	let doc = |packages: &[&Request], features: Option<&[&str]>| -> Result<()> {
-		let mut cargo = side.cargo(&["doc", "--lib", "--no-deps", "--message-format=json-render-diagnostics"]);
+		let mut cargo = side.cargo(&["doc", "--lib", "--no-deps", "--message-format=json-render-diagnostics"])?;
 		cargo
 			.arg("--target-dir")
 			.arg(&side.target)
@@ -332,9 +328,8 @@ pub fn baselines(
 
 /// The toolchain `cargo` builds with in `dir`, as `rustc -vV` reports it.
 pub fn toolchain(dir: &Path) -> Result<String> {
-	let output = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+	let output = crate::toolchain::command(dir, "rustc")?
 		.arg("-vV")
-		.current_dir(dir)
 		.output()
 		.context("running rustc -vV")?;
 	ensure!(output.status.success(), "rustc -vV failed");
@@ -508,10 +503,9 @@ fn workspace_wrapper(root: &Path) -> Result<std::ffi::OsString> {
 	if let Some(wrapper) = std::env::var_os("RUSTC_WORKSPACE_WRAPPER") {
 		return Ok(wrapper);
 	}
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+	let output = crate::toolchain::cargo(root)?
 		.args(["-Zunstable-options", "config", "get", "--show-origin"])
 		.env("RUSTC_BOOTSTRAP", "1")
-		.current_dir(root)
 		.output()
 		.context("running cargo config get")?;
 	ensure!(

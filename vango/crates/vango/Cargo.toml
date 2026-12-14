@@ -5,6 +5,8 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+# Installed from source (vango/README.md), never published.
+publish = false
 
 [dependencies]
 anyhow = "1.0.105"
@@ -30,6 +32,9 @@ vango-graph = { path = "../vango-graph" }
 
 [dev-dependencies]
 sha2 = "0.11.3"
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.191"
 
 [lints]
 workspace = true

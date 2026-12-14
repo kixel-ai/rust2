@@ -4,6 +4,7 @@ mod cache;
 mod config;
 mod dedup;
 mod exec;
+mod explain;
 mod feature;
 mod harness;
 mod layout;
@@ -46,6 +47,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+	/// Explain the most recent build, check or test in this target directory.
+	Explain {
+		#[arg(long, required = true)]
+		last: bool,
+		#[arg(long)]
+		json: bool,
+		#[arg(long)]
+		manifest_path: Option<PathBuf>,
+	},
 	/// Compile the selected packages' libraries and binaries.
 	Build(Common),
 	/// Type-check the selected packages' libraries and binaries.
@@ -54,6 +64,8 @@ enum Command {
 	Test {
 		#[command(flatten)]
 		common: Common,
+		#[command(flatten)]
+		options: harness::Options,
 		/// Run every test binary even after one fails.
 		#[arg(long)]
 		no_fail_fast: bool,
@@ -94,6 +106,9 @@ enum Command {
 
 #[derive(Args)]
 struct Common {
+	/// Print cache causes and the critical path after the command.
+	#[arg(long)]
+	explain: bool,
 	/// Build only these workspace members.
 	#[arg(short, long = "package")]
 	packages: Vec<String>,
@@ -135,6 +150,7 @@ struct Common {
 
 /// Everything a command needs after loading the workspace.
 pub struct Session {
+	trace: explain::Trace,
 	pub workspace: Workspace,
 	pub config: Config,
 	pub toolchain: Toolchain,
@@ -161,16 +177,23 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode> {
 	match cli.command {
+		Command::Explain {
+			manifest_path, json, ..
+		} => {
+			explain::last(manifest_path, json)?;
+			Ok(ExitCode::SUCCESS)
+		}
 		Command::Build(common) => build(common, UnitCommand::Build),
 		Command::Check(common) => build(common, UnitCommand::Check),
 		Command::Test {
 			common,
+			options,
 			no_fail_fast,
 			no_run,
 			filter,
 			args,
 		} => {
-			let session = load(&common, UnitCommand::Test)?;
+			let session = load(&common, UnitCommand::Test, Some(&options))?;
 			if !no_run {
 				// Only the platforms tests run on can need a runner; a proc macro's tests run on the host.
 				for &root in &session.graph.roots {
@@ -181,15 +204,23 @@ fn run(cli: Cli) -> Result<ExitCode> {
 					}
 				}
 			}
-			let outputs = exec::run(&session, &common)?;
-			if no_run {
-				return Ok(ExitCode::SUCCESS);
-			}
-			let mut args = args;
-			if let Some(filter) = filter {
-				args.insert(0, filter);
-			}
-			harness::run(&session, &outputs, &args, no_fail_fast)
+			let result = exec::run(&session, &common).and_then(|outputs| {
+				if no_run {
+					return Ok(ExitCode::SUCCESS);
+				}
+				let mut args = args;
+				if let Some(filter) = filter {
+					args.insert(0, filter);
+				}
+				harness::run(&session, &outputs, &args, no_fail_fast, &options)
+			});
+			session.trace.publish(
+				&session,
+				UnitCommand::Test,
+				!result.as_ref().is_ok_and(|code| *code == ExitCode::SUCCESS),
+				common.explain,
+			);
+			result
 		}
 		Command::Units { common, of } => {
 			let command = match of.as_str() {
@@ -198,7 +229,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
 				"test" => UnitCommand::Test,
 				of => anyhow::bail!("unknown command `{of}`"),
 			};
-			let session = load(&common, command)?;
+			anyhow::ensure!(!common.explain, "--explain requires build, check or test");
+			let session = load(&common, command, None)?;
 			println!("{}", serde_json::to_string(&exec::unit_graph(&session))?);
 			Ok(ExitCode::SUCCESS)
 		}
@@ -223,14 +255,23 @@ fn run(cli: Cli) -> Result<ExitCode> {
 }
 
 fn build(common: Common, command: UnitCommand) -> Result<ExitCode> {
-	let session = load(&common, command)?;
-	exec::run(&session, &common)?;
-	Ok(ExitCode::SUCCESS)
+	let session = load(&common, command, None)?;
+	let result = exec::run(&session, &common);
+	session
+		.trace
+		.publish(&session, command, result.is_err(), common.explain);
+	result.map(|_| ExitCode::SUCCESS)
 }
 
-fn load(common: &Common, command: UnitCommand) -> Result<Session> {
+fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options>) -> Result<Session> {
 	let cwd = env::current_dir()?;
-	let config = Config::load(&cwd)?;
+	let mut config = Config::load(&cwd)?;
+	if let Some(options) = options {
+		config.deny_warnings |= options.deny_warnings;
+		if options.clippy {
+			config.lint_driver.get_or_insert_with(|| "clippy-driver".into());
+		}
+	}
 	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd, &config.sources)?;
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
 	let requested = if common.release {
@@ -243,6 +284,9 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		&& config.lint_driver.is_some()
 		&& profiles.inherits_release(name)?
 	{
+		if options.is_some_and(|options| options.clippy) {
+			anyhow::bail!("--clippy cannot run on profile `{name}`, which builds as `release`; omit --clippy");
+		}
 		anyhow::bail!(
 			"vango does not run `RUSTC_WORKSPACE_WRAPPER` on profile `{name}`, which builds as `release`; unset it for release builds"
 		);
@@ -292,6 +336,7 @@ fn load(common: &Common, command: UnitCommand) -> Result<Session> {
 		None => std::thread::available_parallelism()?.get(),
 	};
 	Ok(Session {
+		trace: explain::Trace::new(&graph),
 		workspace,
 		config,
 		toolchain,

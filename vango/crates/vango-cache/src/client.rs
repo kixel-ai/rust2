@@ -1,4 +1,5 @@
 use std::{
+	collections::VecDeque,
 	io::{self, Read},
 	path::PathBuf,
 };
@@ -15,8 +16,8 @@ use crate::{
 	ipc::Stream,
 	model::{CachedOutput, INLINE, RECENT_SETS},
 	protocol::{
-		CHUNK, CLAIM, IDLE, Offer, Reply, Request, Restore, failure, idle, read_whole, receive_started, reply, send,
-		write_whole,
+		CHUNK, CLAIM, IDLE, InputQuery, Offer, Reply, Request, Restore, failure, idle, read_whole, receive_started,
+		reply, send, write_whole,
 	},
 	restore::Source,
 };
@@ -60,6 +61,57 @@ impl Commit {
 pub struct Client {
 	endpoint: Endpoint,
 	namespace: Namespace,
+}
+
+/// Recent observations across readable namespaces, local before remote.
+pub struct InputSearch<'a> {
+	invocation: Digest,
+	sets: VecDeque<InputSet>,
+	remotes: Vec<(&'a Client, Vec<Digest>)>,
+}
+
+impl<'a> InputSearch<'a> {
+	/// Collect local observations without querying any remote.
+	pub async fn new(clients: &'a [Client], invocation: Digest) -> Result<Self> {
+		let mut sets = VecDeque::new();
+		let mut remotes = Vec::new();
+		for client in clients {
+			let (local, retry) = client.inputs(invocation, false, InputQuery::Local).await?;
+			for set in local {
+				if !sets.contains(&set) {
+					sets.push_back(set);
+				}
+			}
+			if let Some(seen) = retry {
+				remotes.push((client, seen));
+			}
+		}
+		Ok(Self {
+			invocation,
+			sets,
+			remotes,
+		})
+	}
+
+	/// Fetch another batch only after exhausting the local candidates.
+	pub async fn next(&mut self) -> Result<Option<InputSet>> {
+		if self.sets.is_empty() {
+			for (client, seen) in self.remotes.drain(..) {
+				let (sets, _) = client.inputs(self.invocation, false, InputQuery::Remote(seen)).await?;
+				for set in sets {
+					if !self.sets.contains(&set) {
+						self.sets.push_back(set);
+					}
+				}
+			}
+		}
+		Ok(self.sets.pop_front())
+	}
+
+	/// A matching observation rules out further remote discovery even when its action is missing.
+	pub fn matched(&mut self) {
+		self.remotes.clear();
+	}
 }
 
 /// A resolved action whose blobs remain pinned until the transfer ends.
@@ -195,31 +247,46 @@ impl Client {
 
 	/// Read the newest observations under a pre-discovery invocation key.
 	pub async fn input_sets(&self, invocation: Digest) -> Result<Vec<InputSet>> {
-		self.inputs(invocation, false).await
+		Ok(self.inputs(invocation, false, InputQuery::Automatic).await?.0)
 	}
 
 	/// Read local-only observations without consulting the remote.
 	pub async fn input_sets_local(&self, invocation: Digest) -> Result<Vec<InputSet>> {
-		self.inputs(invocation, true).await
+		Ok(self.inputs(invocation, true, InputQuery::Automatic).await?.0)
 	}
 
-	async fn inputs(&self, invocation: Digest, local_only: bool) -> Result<Vec<InputSet>> {
+	async fn inputs(
+		&self,
+		invocation: Digest,
+		local_only: bool,
+		query: InputQuery,
+	) -> Result<(Vec<InputSet>, Option<Vec<Digest>>)> {
+		let limit = match &query {
+			InputQuery::Remote(seen) => RECENT_SETS as usize - seen.len(),
+			_ => RECENT_SETS as usize,
+		};
+		let local = matches!(query, InputQuery::Local);
 		let mut stream = self
 			.request(Request::Inputs {
 				local_only,
 				namespace: self.namespace,
 				invocation,
+				query,
 			})
 			.await?;
 		let mut sets = Vec::new();
+		let mut seen = Vec::new();
 		loop {
-			// Sets fetched from the remote cache can outlast an IPC frame's idle timeout. The fetch fails once
-			// it stops making progress.
+			// Remote discovery can outlast one IPC frame's idle timeout.
 			match slow_reply(&mut stream).await? {
-				Reply::InputSet(set) if sets.len() < RECENT_SETS as usize => {
+				Reply::InputSet(set) if sets.len() < limit => {
+					if local {
+						seen.push(blake3::hash(set.get().as_bytes()));
+					}
 					sets.push(serde_json::from_str(set.get())?)
 				}
-				Reply::Ready => return Ok(sets),
+				Reply::RemoteAvailable if local && sets.len() < limit => return Ok((sets, Some(seen))),
+				Reply::Ready => return Ok((sets, None)),
 				_ => return Err(unexpected()),
 			}
 		}
