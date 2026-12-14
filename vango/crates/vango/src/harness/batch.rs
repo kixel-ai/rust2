@@ -2,7 +2,7 @@
 //! Cargo's header, case lines and summary, so concurrent shards never interleave them.
 
 use std::{
-	collections::HashSet,
+	collections::{HashMap, HashSet},
 	io::{self, BufRead, Read, Seek, Write},
 	thread,
 	time::{Duration, Instant},
@@ -117,6 +117,7 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 	let mut flags = Vec::new();
 	let mut discovery = Vec::new();
 	let mut native = false;
+	let mut run_ignored = false;
 	let mut uncaptured = launch.invocation.env.get("RUST_TEST_NOCAPTURE").map_or_else(
 		|| std::env::var("RUST_TEST_NOCAPTURE").is_ok_and(|v| v != "0"),
 		|v| v != "0",
@@ -136,6 +137,7 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 		} else {
 			None
 		};
+		run_ignored |= matches!(key, "--ignored" | "--include-ignored");
 		uncaptured |= matches!(key, "--nocapture" | "--no-capture");
 		selected |= !arg.starts_with('-') || matches!(key, "--skip" | "--ignored" | "--exclude-should-panic");
 		let option = std::iter::once(arg).chain(value);
@@ -180,6 +182,23 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 	if !run.success() {
 		return Ok(run);
 	}
+	// Leave room for the executable and options under CreateProcess's 32K limit.
+	let longest = names.iter().map(|name| name.len() + 3).max().unwrap_or(1);
+	let width = if native || uncaptured {
+		1
+	} else {
+		names.len().div_ceil(jobs).min(24 * 1024 / longest).max(1)
+	};
+	// Ignore reasons are arbitrary text, including entire forged log records.
+	// Give each skipped case a private file whose EOF frames the whole reason.
+	let ignored: HashSet<_> = if width == 1 || run_ignored {
+		HashSet::new()
+	} else {
+		list(launch, &["--ignored".into()], &mut run)?.into_iter().collect()
+	};
+	if !run.success() {
+		return Ok(run);
+	}
 	let start = Instant::now();
 	if !native {
 		println!(
@@ -188,13 +207,6 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 			if names.len() == 1 { "" } else { "s" }
 		);
 	}
-	// Leave room for the executable and options under CreateProcess's 32K limit.
-	let longest = names.iter().map(|name| name.len() + 3).max().unwrap_or(1);
-	let width = if native || uncaptured {
-		1
-	} else {
-		names.len().div_ceil(jobs).min(24 * 1024 / longest).max(1)
-	};
 	// libtest truncates --logfile on open. Publish primary attempts in shard
 	// order through a single handle, omitting diagnostic reruns.
 	let mut logfile = logfile.map(std::fs::File::create).transpose()?;
@@ -203,7 +215,7 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 		let parts = thread::scope(|scope| {
 			let handles = group
 				.iter()
-				.map(|chunk| scope.spawn(|| batch(launch, &flags, chunk, native)))
+				.map(|chunk| scope.spawn(|| batch(launch, &flags, chunk, native, &ignored)))
 				.collect::<Vec<_>>();
 			handles
 				.into_iter()
@@ -212,7 +224,11 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 		})?;
 		for part in parts {
 			if let Some(file) = &mut logfile {
-				file.write_all(&part.records)?;
+				for case in &part.run.cases {
+					if let Some(bytes) = part.records.get(&case.name) {
+						file.write_all(bytes)?;
+					}
+				}
 			}
 			run.cpu += part.run.cpu;
 			io::stdout().write_all(part.extra.as_bytes())?;
@@ -267,13 +283,20 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 struct Part {
 	run: Run,
 	extra: String,
-	records: Vec<u8>,
+	records: HashMap<String, Vec<u8>>,
 }
 
-fn batch(launch: &Launch, flags: &[String], names: &[String], native: bool) -> Result<Part> {
+fn batch(launch: &Launch, flags: &[String], names: &[String], native: bool, ignored: &HashSet<String>) -> Result<Part> {
 	let mut part = Part::default();
-	let mut remaining = names.to_vec();
-	while !remaining.is_empty() {
+	// Keep all runnable cases in the original shard together for leak diagnosis.
+	let (mut remaining, skipped): (Vec<_>, Vec<_>) = names.iter().cloned().partition(|n| !ignored.contains(n));
+	let has_skips = !skipped.is_empty();
+	let mut skipped = skipped.into_iter();
+	loop {
+		if remaining.is_empty() {
+			let Some(name) = skipped.next() else { break };
+			remaining.push(name);
+		}
 		let result = attempt(launch, flags, &remaining, native)?;
 		part.records.extend(result.records);
 		part.run.cpu += result.cpu;
@@ -306,6 +329,11 @@ fn batch(launch: &Launch, flags: &[String], names: &[String], native: bool) -> R
 			part.run.cases.push(case);
 		}
 	}
+	if has_skips {
+		// Reinsert skips in discovery order for both JUnit and --logfile.
+		let order: HashMap<_, _> = names.iter().enumerate().map(|(i, name)| (name, i)).collect();
+		part.run.cases.sort_unstable_by_key(|case| order[&case.name]);
+	}
 	Ok(part)
 }
 
@@ -315,7 +343,7 @@ struct Attempt {
 	cpu: Duration,
 	extra: String,
 	line: Vec<u8>,
-	records: Vec<u8>,
+	records: HashMap<String, Vec<u8>>,
 	started: bool,
 	shuffled: bool,
 	section: Section,
@@ -333,9 +361,13 @@ enum Section {
 // the next case aborts. Unlike stdout this channel has no test or helper output.
 struct Log {
 	results: io::BufReader<tempfile::NamedTempFile>,
-	records: Vec<u8>,
-	offset: usize,
+	records: HashMap<String, Vec<u8>>,
 	stderr: std::fs::File,
+}
+
+enum Boundary {
+	NextCase,
+	Exit,
 }
 
 impl Log {
@@ -345,43 +377,40 @@ impl Log {
 		command.arg("--logfile").arg(results.path()).stderr(stderr.try_clone()?);
 		Ok(Self {
 			results: io::BufReader::new(results),
-			records: Vec::new(),
-			offset: 0,
+			records: HashMap::new(),
 			stderr,
 		})
 	}
 
-	// The active case, not any selected name, ends a record. Reasons can
-	// contain newlines. --report-time adds a duration after the name.
-	fn result(&mut self, name: &str) -> io::Result<Option<Verdict>> {
-		let records = &mut self.records;
-		while self.results.read_until(b'\n', records)? != 0 {
-			let record = &records[self.offset..];
-			let Some(record) = record.strip_suffix(b"\n") else {
-				continue;
+	// At exit the file bounds the final record, including every line of an
+	// isolated ignore reason. A live batch contains only runnable tests.
+	fn result(&mut self, name: &str, boundary: Boundary) -> io::Result<Option<Verdict>> {
+		let record = self.records.entry(name.to_owned()).or_default();
+		loop {
+			match boundary {
+				Boundary::Exit => {
+					self.results.read_to_end(record)?;
+				}
+				Boundary::NextCase => {
+					if self.results.read_until(b'\n', record)? == 0 {
+						return Ok(None);
+					}
+				}
+			}
+			let Some(line) = record.strip_suffix(b"\n") else {
+				return Ok(None);
 			};
-			let text = std::str::from_utf8(record).map_err(io::Error::other)?;
+			let text = std::str::from_utf8(line).map_err(io::Error::other)?;
 			let text = text
 				.rsplit_once(" <")
 				.filter(|(_, time)| time.ends_with('>'))
 				.map_or(text, |(text, _)| text);
-			let Some((outcome, case)) = text.rsplit_once(' ') else {
+			let Some((outcome, _)) = text.rsplit_once(' ').filter(|(_, case)| *case == name) else {
+				if matches!(boundary, Boundary::Exit) {
+					return Ok(None);
+				}
 				continue;
 			};
-			if case != name {
-				continue;
-			}
-			// A reason can even contain a line ending in its own test name.
-			// Check for the start of another record or the end of this write.
-			let next = self.results.fill_buf()?;
-			if (outcome.starts_with("ignored: ") || outcome.starts_with("failed: "))
-				&& ![b"ok ".as_slice(), b"ignored", b"failed"]
-					.iter()
-					.any(|prefix| next.starts_with(prefix) || prefix.starts_with(next))
-			{
-				continue;
-			}
-			self.offset = records.len();
 			let verdict = match outcome {
 				"ok" => Verdict::Passed,
 				"ignored" => Verdict::Ignored,
@@ -392,21 +421,20 @@ impl Log {
 			};
 			return Ok(Some(verdict));
 		}
-		Ok(None)
 	}
 
-	fn finish(mut self) -> io::Result<Vec<u8>> {
+	fn forward_stderr(&mut self) -> io::Result<()> {
 		// The pinned libtest emits this prefix without a newline. Forward every
 		// other byte, including diagnostics produced before libtest starts.
 		self.stderr.rewind()?;
 		let size = self.stderr.metadata()?.len();
-		let mut stderr = io::BufReader::new(self.stderr.take(size));
+		let mut stderr = io::BufReader::new((&self.stderr).take(size));
 		let warning = b"warning: `--logfile` is deprecated";
 		if stderr.fill_buf()?.starts_with(warning) {
 			stderr.consume(warning.len());
 		}
 		io::copy(&mut stderr, &mut io::stderr().lock())?;
-		Ok(self.records)
+		Ok(())
 	}
 }
 
@@ -418,7 +446,7 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 	let start = Instant::now();
 	let mut since = start;
 	let mut raw = Vec::new();
-	let (status, cpu) = vango_cache::timed(
+	let result = vango_cache::timed(
 		command,
 		launch.mounts,
 		launch.timeout,
@@ -428,7 +456,11 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 			}
 			a.feed(bytes, names, &mut since, &mut log)
 		}),
-	)?;
+	);
+	// Replay even when interrupted. A broken stderr must not mask cancellation.
+	let replay = log.forward_stderr();
+	let (status, cpu) = result?;
+	replay?;
 	a.cpu = cpu;
 	if native {
 		a.extra = String::from_utf8_lossy(&raw).into_owned();
@@ -445,7 +477,7 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 	let why = failure(status, launch.timeout);
 	if let Some(active) = a.cases.last_mut() {
 		active.elapsed = since.elapsed();
-		if let Some(verdict) = log.result(&active.name)? {
+		if let Some(verdict) = log.result(&active.name, Boundary::Exit)? {
 			active.verdict = verdict;
 			if let Some(why) = why
 				&& !a.cases.iter().any(|c| matches!(c.verdict, Verdict::Failed(_)))
@@ -466,7 +498,7 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 			});
 		}
 	}
-	a.records = log.finish()?;
+	a.records = log.records;
 	for case in &mut a.cases {
 		if let Verdict::Failed(why) = &mut case.verdict
 			&& let Some((_, output)) = a.extra.split_once(&format!("---- {} stdout ----\n", case.name))
@@ -532,7 +564,7 @@ impl Attempt {
 					if let Some(last) = self.cases.last_mut() {
 						// A helper can print the next header while its parent still
 						// runs. libtest commits the previous result before a real start.
-						let Some(verdict) = log.result(&last.name)? else {
+						let Some(verdict) = log.result(&last.name, Boundary::NextCase)? else {
 							if chunk.ends_with(b"\n") {
 								self.extra.push_str(line);
 								self.extra.push('\n');

@@ -2016,19 +2016,44 @@ fn runner_handles_multiline_ignore_reasons() {
 	fs::write(
 		h.root.join("dep/src/lib.rs"),
 		r#"
-#[test] #[ignore = "waiting for b\nwaiting for a\nmore"] fn a() {}
+#[test] #[ignore = "waiting for b\nwaiting for a\nfailed b\nmore"] fn a() {}
 #[test] fn b() {}
+#[test] #[ignore = "waiting for c\nok d\nmore"] fn c() {}
+#[test] fn d() { panic!("real failure"); }
 "#,
 	)
 	.unwrap();
-	h.vango(&["test", "-p", "dep", "-j1", "--junit", "results.xml"]);
-	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
-	assert!(
-		xml.lines()
-			.any(|l| l.contains(r#"name="a""#) && l.contains("<skipped/>")),
-		"{xml}"
-	);
-	assert_eq!(xml.matches("<skipped/>").count(), 1, "{xml}");
+	let passing = "ignored: waiting for b\nwaiting for a\nfailed b\nmore a\nok b\n";
+	let failing = "ignored: waiting for c\nok d\nmore c\nfailed d\n";
+	let both = format!("{passing}{failing}");
+	for (filters, status, expected) in [
+		(&["a", "b"][..], 0, passing),
+		(&["c", "d"][..], 1, failing),
+		(&[], 1, both.as_str()),
+	] {
+		let out = h
+			.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+			.args(["--", "--logfile", "probe.log", "--exact"])
+			.args(filters)
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		assert_eq!(out.status.code(), Some(status), "{xml}");
+		assert_eq!(
+			fs::read_to_string(h.root.join("dep/probe.log")).unwrap(),
+			expected,
+			"{xml}"
+		);
+		let case = |name: &str| xml.lines().find(|l| l.contains(&format!(r#"name="{name}""#))).unwrap();
+		if filters.is_empty() || filters.contains(&"a") {
+			assert!(case("a").contains("<skipped/>"), "{xml}");
+			assert!(case("b").ends_with("></testcase>"), "{xml}");
+		}
+		if filters.is_empty() || filters.contains(&"c") {
+			assert!(case("c").contains("<skipped/>"), "{xml}");
+			assert!(case("d").contains("<failure "), "{xml}");
+		}
+	}
 }
 
 #[test]
@@ -2150,6 +2175,7 @@ fn worker() {
         let mut stream = UnixStream::connect("ready").unwrap();
         let _ = stream.read(&mut [0]);
     } else {
+        eprintln!("before cancellation");
         std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "first"]).env("WORKER", "1").process_group(0).status().unwrap();
     }
@@ -2161,6 +2187,7 @@ fn worker() {
 		fs::write(h.root.join("results.xml"), "stale").unwrap();
 		let mut child = h
 			.command(&["test", "-p", "dep", "-j2", "--junit", "results.xml"])
+			.args(["--", "--nocapture"])
 			.stderr(Stdio::piped())
 			.spawn()
 			.unwrap();
@@ -2182,6 +2209,8 @@ fn worker() {
 		let mut error = String::new();
 		child.stderr.take().unwrap().read_to_string(&mut error).unwrap();
 		assert!(error.contains("test run cancelled"), "{signal}: {error}");
+		assert_eq!(error.matches("before cancellation").count(), 2, "{signal}: {error}");
+		assert!(!error.contains("`--logfile` is deprecated"), "{signal}: {error}");
 		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
 		assert!(xml.contains(r#"name="completed""#), "{xml}");
 		assert_eq!(xml.matches("<testcase ").count(), 1, "{xml}");
