@@ -40,11 +40,11 @@ use crate::{
 	Session,
 	cache::{self, Inputs},
 	exec::{Built, Ctx, Origin, Stamp, describe, files_digest, render, warned},
-	layout::{Layout, Layouts, crate_name},
+	layout::{Layout, crate_name},
 	link::{self, Launch, Plan},
 	package::CrateType,
 	process,
-	rustc::{self, DepView, Invocation, links},
+	rustc::{self, Invocation, links},
 	toolchain::LintDriver,
 	unit::{Codegen, Mode},
 };
@@ -258,7 +258,7 @@ fn refuse_dependents(session: &Session, index: usize, dependents: &[Vec<usize>])
 			let name = || describe(session, unit);
 			match unit.mode {
 				Mode::Check => continue,
-				// Doctests compile against the edit itself (see [`doctest_extern`]), which only works when
+				// Doctests compile against the edit itself (see [`archive`]), which only works when
 				// nothing else they link was compiled against the library as it last built.
 				Mode::Doctest => {
 					let through = unit
@@ -383,7 +383,7 @@ pub fn remember(context: &Ctx, index: usize, meta: &str, inputs: &Inputs, read: 
 	}
 	let unit = &context.session.graph.units[index];
 	let layout = context.layouts.get(unit.kind);
-	// The edit a splice kept for doctests, which this compile's outputs now hold.
+	// The edit a splice kept for doctests and uplift, which this compile's outputs now hold.
 	let kept = state(layout).join("doctest").join(rlib(unit, meta));
 	if kept.exists() {
 		fs::remove_file(&kept)?;
@@ -429,6 +429,7 @@ pub struct Edit<'a> {
 	pub stamp: &'a Path,
 	pub out_dir: &'a Path,
 	pub native_dirs: Vec<String>,
+	pub dylib_dirs: Vec<PathBuf>,
 }
 
 /// Compile an edited unit on its own and keep its changed objects to splice, handing its
@@ -558,6 +559,7 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		digest: stamp.digest,
 		script: None,
 		native_dirs: edit.native_dirs,
+		dylib_dirs: edit.dylib_dirs,
 		warned: warned(&finished.stderr)?,
 		origin: Origin::Spliced(finished.cpu_time),
 	}))
@@ -568,11 +570,10 @@ fn rlib(unit: &crate::unit::Unit, meta: &str) -> String {
 	format!("lib{}-{meta}.rlib", crate_name(unit))
 }
 
-/// The archive doctests link for a dependency: a spliced library's edit, kept aside when it
-/// compiled, where its outputs are still those of its last full compile.
-pub fn doctest_extern(layouts: &Layouts, dep: &DepView, file: &Path) -> PathBuf {
-	match (dep.built.origin, file.file_name()) {
-		(Origin::Spliced(_), Some(name)) => state(layouts.get(dep.unit.kind)).join("doctest").join(name),
+/// Doctests and uplift need the edited archive while the build graph keeps the baseline.
+pub fn archive(layout: &Layout, origin: Origin, file: &Path) -> PathBuf {
+	match (origin, file.file_name()) {
+		(Origin::Spliced(_), Some(name)) => state(layout).join("doctest").join(name),
 		_ => file.to_owned(),
 	}
 }
