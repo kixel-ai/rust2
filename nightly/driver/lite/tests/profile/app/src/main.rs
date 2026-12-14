@@ -1,5 +1,6 @@
-//! Instantiates codec's generic and async code: `encode` at four places, once each, and
-//! `fetch` twice through `block_on`, whose own instances the binary compiles too.
+//! Instantiates codec's generic and async code: `encode` at four places, once each, the
+//! first of which the library already compiles for `hello`, and `fetch` twice through
+//! `block_on`, whose own instances the binary compiles too.
 
 use std::future::Future;
 use std::pin::pin;
@@ -12,6 +13,7 @@ fn main() {
 	let _ = codec::encode([4u32]);
 	let _: u8 = block_on(codec::fetch());
 	let _: String = block_on(codec::fetch());
+	let _ = codec::hello();
 }
 
 fn block_on<F: Future>(future: F) -> F::Output {

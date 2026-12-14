@@ -12,6 +12,7 @@ use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
 use rustc_middle::mir::TerminatorKind;
 use rustc_middle::mono::MonoItem;
+use rustc_middle::ty::print::{with_no_trimmed_paths, with_no_visible_paths, with_resolve_crate_name};
 use rustc_middle::ty::{self, Instance, InstanceKind, ShimKind, TyCtxt, TypingEnv};
 use rustc_span::Span;
 use rustc_structures::CrateType;
@@ -29,13 +30,21 @@ pub(crate) struct Crate {
 	/// The crate's name, with ` (bin)` for an executable, apart from its package's library.
 	pub(crate) name: String,
 	pub(crate) items: Vec<Item>,
-	/// The crate's own calls of a generic function, by where they are.
+	/// Calls in workspace code of a generic function, by where they are.
 	pub(crate) sites: Vec<Site>,
+	/// The boundary lints a library's own functions break, which a dependent's instances of
+	/// them point to.
+	pub(crate) boundaries: Vec<Boundary>,
 }
 
 /// A function's instances in one crate.
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct Item {
+	/// What names the function in every crate: its definition's stable hash, and the shim's
+	/// kind, if it is one.
+	pub(crate) key: String,
+	/// The function whose body holds it, as [`Boundary::owner`] names it.
+	pub(crate) owner: Option<String>,
 	/// The function's path, without its instance's arguments.
 	pub(crate) path: String,
 	/// The crate that defines it.
@@ -47,8 +56,6 @@ pub(crate) struct Item {
 	pub(crate) generic: bool,
 	/// Whether the crate compiling it defines it.
 	pub(crate) local: bool,
-	/// Whether it, or the function whose body holds it, is `pub`.
-	pub(crate) public: bool,
 	pub(crate) instances: u64,
 	/// MIR basic blocks, summed over the instances.
 	pub(crate) blocks: u64,
@@ -66,20 +73,37 @@ pub(crate) enum Kind {
 	Async {
 		state_bytes: u64,
 	},
+	/// Drop glue, or another shim rustc builds per type.
+	Shim,
 }
 
-/// A crate's calls at one place of one generic function.
+/// The calls at one place of one generic function.
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct Site {
-	/// The function's path, as its [`Item`] names it.
+	/// The function's [`Item::key`].
 	pub(crate) callee: String,
 	/// Where the call is, as `file:line:column`.
 	pub(crate) span: String,
-	/// How many of the callee's instances the call compiles.
+	/// How many of the callee's instances the call compiles in the crate.
 	pub(crate) instances: u64,
 }
 
-/// Collect what the crate monomorphizes, as its codegen would.
+/// A boundary lint a library's function breaks.
+#[derive(Serialize, Deserialize, Clone)]
+pub(crate) struct Boundary {
+	/// The function's [`Item::key`].
+	pub(crate) owner: String,
+	pub(crate) lint: BoundaryLint,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BoundaryLint {
+	GenericBoundary,
+	UnboxedAsyncBoundary,
+}
+
+/// Collect what the crate monomorphizes, as its codegen does.
 pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 	let env = TypingEnv::fully_monomorphized();
 	let partitions = tcx.collect_and_partition_mono_items(());
@@ -92,13 +116,13 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 			}
 		}
 	}
-	let mut items: HashMap<DefId, Item> = HashMap::new();
-	let mut sites: HashMap<(String, String), u64> = HashMap::new();
+	let mut items: HashMap<String, Item> = HashMap::new();
+	let mut sites: HashMap<(String, String), HashSet<Instance<'_>>> = HashMap::new();
 	// The order of a hash set is the process's: sort so a crate's note is the same each compile.
-	let mut instances: Vec<_> = instances.into_iter().collect();
-	instances.sort_by_cached_key(|instance| instance.to_string());
-	for instance in instances {
-		let def_id = instance.def_id();
+	let mut sorted: Vec<_> = instances.iter().copied().collect();
+	sorted.sort_by_cached_key(|instance| instance.to_string());
+	for instance in sorted {
+		let (def_id, key) = subject(tcx, instance.def);
 		let body = tcx.instance_mir(instance.def);
 		let blocks = body.basic_blocks.len() as u64;
 		let statements = body
@@ -106,8 +130,8 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 			.iter()
 			.map(|block| block.statements.len() as u64 + 1)
 			.sum::<u64>();
-		let state_bytes = match tcx.coroutine_kind(def_id) {
-			Some(kind) if kind.is_async_desugaring() => {
+		let state_bytes = match (instance.def, tcx.coroutine_kind(def_id)) {
+			(InstanceKind::Item(_), Some(kind)) if kind.is_async_desugaring() => {
 				let ty = instance.instantiate_mir_and_normalize_erasing_regions(tcx, env, tcx.type_of(def_id));
 				Some(
 					tcx.layout_of(env.as_query_input(ty))
@@ -116,18 +140,19 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 			}
 			_ => None,
 		};
-		let item = items.entry(def_id).or_insert_with(|| Item {
-			path: path(tcx, instance.def),
+		let item = items.entry(key.clone()).or_insert_with(|| Item {
+			owner: matches!(instance.def, InstanceKind::Item(_)).then(|| hash(tcx, tcx.typeck_root_def_id(def_id))),
+			path: path(tcx, instance.def, def_id),
 			krate: tcx.crate_name(def_id.krate).to_string(),
 			span: location(tcx, tcx.def_span(def_id)),
-			kind: match state_bytes {
-				Some(_) => Kind::Async { state_bytes: 0 },
-				None => Kind::Fn,
+			kind: match (instance.def, state_bytes) {
+				(InstanceKind::Item(_), Some(_)) => Kind::Async { state_bytes: 0 },
+				(InstanceKind::Item(_), None) => Kind::Fn,
+				_ => Kind::Shim,
 			},
 			generic: generic(tcx, instance.def),
 			local: def_id.is_local(),
-			public: matches!(instance.def, InstanceKind::Item(_))
-				&& tcx.visibility(tcx.typeck_root_def_id(def_id)).is_public(),
+			key,
 			instances: 0,
 			blocks: 0,
 			statements: 0,
@@ -138,8 +163,8 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 		if let (Kind::Async { state_bytes: max }, Some(bytes)) = (&mut item.kind, state_bytes) {
 			*max = (*max).max(bytes);
 		}
-		// Only this crate's own code holds a call its author can change.
-		if !def_id.is_local() {
+		// Only workspace code holds a call its author can change, wherever it compiles.
+		if !workspace(&item.span) {
 			continue;
 		}
 		for block in body.basic_blocks.iter() {
@@ -164,25 +189,52 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 			let Ok(Some(callee)) = Instance::try_resolve(tcx, env, callee, args) else {
 				continue;
 			};
-			if !generic(tcx, callee.def) {
+			// An instance a dependency shares, or one this crate does not compile, costs nothing here.
+			if !generic(tcx, callee.def) || !instances.contains(&callee) {
 				continue;
 			}
 			let span = location(tcx, terminator.source_info.span);
-			*sites.entry((path(tcx, callee.def), span)).or_default() += 1;
+			sites
+				.entry((subject(tcx, callee.def).1, span))
+				.or_default()
+				.insert(callee);
 		}
 	}
 	let mut items: Vec<Item> = items.into_values().collect();
-	items.sort_by(|a, b| (&a.path, &a.span).cmp(&(&b.path, &b.span)));
+	items.sort_by(|a, b| (&a.path, &a.key).cmp(&(&b.path, &b.key)));
 	let mut sites: Vec<Site> = sites
 		.into_iter()
-		.map(|((callee, span), instances)| Site {
+		.map(|((callee, span), callees)| Site {
 			callee,
 			span,
-			instances,
+			instances: callees.len() as u64,
 		})
 		.collect();
 	sites.sort_by(|a, b| (&a.callee, &a.span).cmp(&(&b.callee, &b.span)));
-	let bin = match tcx.crate_types().contains(&CrateType::Executable) {
+	let types = tcx.crate_types();
+	let library = types.iter().any(|t| matches!(t, CrateType::Rlib | CrateType::Dylib));
+	let mut boundaries = Vec::new();
+	for owner in tcx.hir_crate_items(()).definitions() {
+		if !library || !matches!(tcx.def_kind(owner), DefKind::Fn | DefKind::AssocFn) {
+			continue;
+		}
+		let Some(boundary) = crate::rules::boundary(tcx, owner) else {
+			continue;
+		};
+		let owner = hash(tcx, owner.to_def_id());
+		let lints = [
+			(boundary.generic, BoundaryLint::GenericBoundary),
+			(boundary.unboxed_async, BoundaryLint::UnboxedAsyncBoundary),
+		];
+		for (_, lint) in lints.into_iter().filter(|(breaks, _)| *breaks) {
+			boundaries.push(Boundary {
+				owner: owner.clone(),
+				lint,
+			});
+		}
+	}
+	boundaries.sort_by(|a, b| a.owner.cmp(&b.owner));
+	let bin = match types.contains(&CrateType::Executable) {
 		true => " (bin)",
 		false => "",
 	};
@@ -190,12 +242,37 @@ pub(crate) fn collect(tcx: TyCtxt<'_>) -> Crate {
 		name: format!("{}{bin}", tcx.crate_name(LOCAL_CRATE)),
 		items,
 		sites,
+		boundaries,
 	}
 }
 
-/// A function's path, or for a shim, such as drop glue, the shim's kind and its function's.
-fn path(tcx: TyCtxt<'_>, def: InstanceKind<'_>) -> String {
-	let path = tcx.def_path_str(def.def_id());
+/// What an instance's cost is charged to, and its key: a function's own definition, or for
+/// drop glue, the dropped type's, which names what to change.
+fn subject<'tcx>(tcx: TyCtxt<'tcx>, def: InstanceKind<'tcx>) -> (DefId, String) {
+	let (def_id, suffix) = match def {
+		InstanceKind::Item(def_id) => (def_id, ""),
+		InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty)) | ShimKind::AsyncDropGlueCtor(_, ty)) => {
+			let dropped = match *ty.kind() {
+				ty::Adt(adt, _) => adt.did(),
+				ty::Closure(def_id, _) | ty::Coroutine(def_id, _) | ty::CoroutineClosure(def_id, _) => def_id,
+				_ => def.def_id(),
+			};
+			(dropped, ":drop")
+		}
+		_ => (def.def_id(), ":shim"),
+	};
+	(def_id, format!("{}{suffix}", hash(tcx, def_id)))
+}
+
+/// A definition's name in every crate.
+fn hash(tcx: TyCtxt<'_>, def_id: DefId) -> String {
+	tcx.def_path_hash(def_id).0.to_hex()
+}
+
+/// The path of what an instance is charged to, by its defining crate's name, apart from any
+/// re-export the compiling crate sees, and what kind of shim it is, if one.
+fn path<'tcx>(tcx: TyCtxt<'tcx>, def: InstanceKind<'tcx>, def_id: DefId) -> String {
+	let path = with_resolve_crate_name!(with_no_visible_paths!(with_no_trimmed_paths!(tcx.def_path_str(def_id))));
 	match def {
 		InstanceKind::Item(_) => path,
 		InstanceKind::Shim(ShimKind::DropGlue(..) | ShimKind::AsyncDropGlueCtor(..)) => format!("{path} (drop glue)"),
@@ -212,10 +289,21 @@ fn generic(tcx: TyCtxt<'_>, def: InstanceKind<'_>) -> bool {
 	}
 }
 
-/// Where `span` is, as `file:line:column`, at the macro call it came from, if any.
+/// Whether `location` is in workspace source: rustc names a workspace crate's file relative
+/// to the workspace, and a dependency's or the sysroot's absolutely.
+fn workspace(location: &str) -> bool {
+	let file = location.rsplitn(3, ':').last().unwrap_or_default();
+	Path::new(file).is_relative()
+}
+
+/// Where `span` is, as `file:line:column`, at the macro call it came from, if any. The
+/// column counts a tab as 4, which rustc reads from the file's source, so a dependency's file,
+/// imported without it, is loaded first.
 fn location(tcx: TyCtxt<'_>, span: Span) -> String {
 	let span = span.ctxt().outer_expn().expansion_cause().unwrap_or(span);
-	let pos = tcx.sess.source_map().lookup_char_pos(span.lo());
+	let map = tcx.sess.source_map();
+	map.ensure_source_file_source_present(&map.lookup_source_file(span.lo()));
+	let pos = map.lookup_char_pos(span.lo());
 	format!(
 		"{}:{}:{}",
 		pos.file.name.prefer_local_unconditionally(),
@@ -268,24 +356,33 @@ pub(crate) struct Function {
 	pub(crate) statements: u64,
 	/// The profiled crates that compile it, most statements first.
 	pub(crate) instantiated_by: Vec<Total>,
-	/// The profiled crates' calls of it, most instances first.
-	pub(crate) sites: Vec<Site>,
+	/// Its calls in workspace code, most instances first.
+	pub(crate) sites: Vec<At>,
 	/// The `rust_lite` lint whose fix removes the cost, where one applies.
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub(crate) hint: Option<&'static str>,
+	#[serde(skip)]
+	owner: Option<String>,
 	/// Whether a crate other than its own compiles it.
 	#[serde(skip)]
 	crosses: bool,
-	/// Whether it, or the function whose body holds it, is `pub`.
-	#[serde(skip)]
-	public: bool,
 }
+
+/// The calls at one place, in every profiled crate.
+#[derive(Serialize)]
+pub(crate) struct At {
+	pub(crate) span: String,
+	pub(crate) instances: u64,
+}
+
+/// The `tokio` functions whose unboxed future `unboxed_spawn` reports.
+const SPAWNS: [&str; 4] = ["spawn", "spawn_local", "spawn_on", "spawn_local_on"];
 
 impl Report {
 	pub(crate) fn new(crates: &[Crate]) -> Self {
 		let mut totals = Vec::new();
 		let mut defining: BTreeMap<&str, Total> = BTreeMap::new();
-		let mut functions: BTreeMap<(&str, &str, &str), Function> = BTreeMap::new();
+		let mut functions: BTreeMap<&str, Function> = BTreeMap::new();
 		for krate in crates {
 			let mut total = CrateTotal {
 				name: krate.name.clone(),
@@ -296,16 +393,10 @@ impl Report {
 			for item in &krate.items {
 				total.instances += item.instances;
 				total.statements += item.statements;
-				let async_body = matches!(item.kind, Kind::Async { .. });
-				if !item.generic && !async_body {
+				if !item.generic && !matches!(item.kind, Kind::Async { .. }) {
 					continue;
 				}
 				total.generic_statements += item.statements;
-				let share = Total {
-					krate: krate.name.clone(),
-					instances: item.instances,
-					statements: item.statements,
-				};
 				let defined = defining.entry(&item.krate).or_insert_with(|| Total {
 					krate: item.krate.clone(),
 					instances: 0,
@@ -313,22 +404,20 @@ impl Report {
 				});
 				defined.instances += item.instances;
 				defined.statements += item.statements;
-				let function = functions
-					.entry((&item.path, &item.krate, &item.span))
-					.or_insert_with(|| Function {
-						path: item.path.clone(),
-						krate: item.krate.clone(),
-						span: item.span.clone(),
-						kind: item.kind,
-						instances: 0,
-						blocks: 0,
-						statements: 0,
-						instantiated_by: Vec::new(),
-						sites: Vec::new(),
-						hint: None,
-						crosses: false,
-						public: item.public,
-					});
+				let function = functions.entry(&item.key).or_insert_with(|| Function {
+					path: item.path.clone(),
+					krate: item.krate.clone(),
+					span: item.span.clone(),
+					kind: item.kind,
+					instances: 0,
+					blocks: 0,
+					statements: 0,
+					instantiated_by: Vec::new(),
+					sites: Vec::new(),
+					hint: None,
+					owner: item.owner.clone(),
+					crosses: false,
+				});
 				function.crosses |= !item.local;
 				function.instances += item.instances;
 				function.blocks += item.blocks;
@@ -337,28 +426,32 @@ impl Report {
 				{
 					*max = (*max).max(state_bytes);
 				}
-				function.instantiated_by.push(share);
+				function.instantiated_by.push(Total {
+					krate: krate.name.clone(),
+					instances: item.instances,
+					statements: item.statements,
+				});
 			}
 			totals.push(total);
 		}
-		let mut functions: Vec<Function> = functions.into_values().collect();
-		let by_path: HashMap<&str, Vec<usize>> =
-			functions.iter().enumerate().fold(HashMap::new(), |mut map, (i, f)| {
-				map.entry(f.path.as_str()).or_insert_with(Vec::new).push(i);
-				map
-			});
-		let mut sites: Vec<(usize, Site)> = Vec::new();
-		for krate in crates {
-			for site in &krate.sites {
-				// A path names one function, but two crates of one name may each define one.
-				for &i in by_path.get(site.callee.as_str()).into_iter().flatten() {
-					sites.push((i, site.clone()));
-				}
+		let mut sites: HashMap<(&str, &str), u64> = HashMap::new();
+		for site in crates.iter().flat_map(|c| &c.sites) {
+			*sites.entry((&site.callee, &site.span)).or_default() += site.instances;
+		}
+		for ((callee, span), instances) in sites {
+			if let Some(function) = functions.get_mut(callee) {
+				function.sites.push(At {
+					span: span.to_owned(),
+					instances,
+				});
 			}
 		}
-		for (i, site) in sites {
-			functions[i].sites.push(site);
-		}
+		let boundaries: HashSet<(&str, BoundaryLint)> = crates
+			.iter()
+			.flat_map(|c| &c.boundaries)
+			.map(|b| (b.owner.as_str(), b.lint))
+			.collect();
+		let mut functions: Vec<Function> = functions.into_values().collect();
 		for function in &mut functions {
 			function
 				.instantiated_by
@@ -366,7 +459,7 @@ impl Report {
 			function
 				.sites
 				.sort_by(|a, b| b.instances.cmp(&a.instances).then(a.span.cmp(&b.span)));
-			function.hint = hint(function);
+			function.hint = hint(function, &boundaries);
 		}
 		functions.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.path.cmp(&b.path)));
 		totals.sort_by(|a, b| b.statements.cmp(&a.statements).then(a.name.cmp(&b.name)));
@@ -398,7 +491,7 @@ impl Report {
 			let _ = writeln!(out, "{} {} {}", d.statements, d.instances, d.krate);
 		}
 		let _ = writeln!(out, "\n# generic functions: statements, instances, path, defined at");
-		let generic = self.functions.iter().filter(|f| f.kind == Kind::Fn);
+		let generic = self.functions.iter().filter(|f| !matches!(f.kind, Kind::Async { .. }));
 		for f in generic.take(TOP) {
 			function(&mut out, f, None);
 		}
@@ -408,7 +501,7 @@ impl Report {
 		);
 		let async_bodies = self.functions.iter().filter_map(|f| match f.kind {
 			Kind::Async { state_bytes } => Some((f, state_bytes)),
-			Kind::Fn => None,
+			Kind::Fn | Kind::Shim => None,
 		});
 		for (f, bytes) in async_bodies.take(TOP) {
 			function(&mut out, f, Some(bytes));
@@ -437,18 +530,22 @@ fn function(out: &mut String, f: &Function, state_bytes: Option<u64>) {
 	}
 }
 
-/// The lint whose fix removes `f`'s cost: a `pub` workspace function another crate
-/// instantiates is a boundary, as is tokio's task machinery. Rustc names a workspace crate's source by a
-/// path relative to the workspace, and a dependency's or the sysroot's by an absolute one.
-fn hint(f: &Function) -> Option<&'static str> {
-	if f.krate == "tokio" && (f.path.contains("::task::") || f.path.contains("spawn")) {
+/// The lint whose fix removes `f`'s cost, if its rule reports `f`: a tokio spawn, or a
+/// library's function, another crate instantiates, that breaks a boundary rule, as the
+/// library's own profile found it.
+fn hint(f: &Function, boundaries: &HashSet<(&str, BoundaryLint)>) -> Option<&'static str> {
+	let name = f.path.rsplit("::").next().unwrap_or_default();
+	if f.krate == "tokio" && f.kind == Kind::Fn && SPAWNS.contains(&name) {
 		return Some("unboxed_spawn");
 	}
-	let workspace = Path::new(f.span.rsplitn(3, ':').last().unwrap_or_default()).is_relative();
-	let crosses = f.crosses && f.public && workspace;
-	match (crosses, f.kind) {
-		(false, _) => None,
-		(true, Kind::Async { .. }) => Some("unboxed_async_boundary"),
-		(true, Kind::Fn) => Some("generic_boundary"),
-	}
+	let lint = match f.kind {
+		Kind::Fn => BoundaryLint::GenericBoundary,
+		Kind::Async { .. } => BoundaryLint::UnboxedAsyncBoundary,
+		Kind::Shim => return None,
+	};
+	let owner = f.owner.as_deref()?;
+	(f.crosses && boundaries.contains(&(owner, lint))).then_some(match lint {
+		BoundaryLint::GenericBoundary => "generic_boundary",
+		BoundaryLint::UnboxedAsyncBoundary => "unboxed_async_boundary",
+	})
 }

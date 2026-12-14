@@ -47,6 +47,18 @@ fn function<'a>(report: &'a Value, path: &str) -> &'a Value {
 	found[0]
 }
 
+/// A function's call sites and how many instances each compiles, by span.
+fn spans(function: &Value) -> Vec<(String, u64)> {
+	let mut spans: Vec<_> = function["sites"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|s| (s["span"].as_str().unwrap().to_owned(), s["instances"].as_u64().unwrap()))
+		.collect();
+	spans.sort();
+	spans
+}
+
 #[test]
 fn ranks_instantiations() {
 	let report = json("json");
@@ -56,29 +68,22 @@ fn ranks_instantiations() {
 	assert_eq!(encode["kind"], "fn");
 	assert_eq!(encode["instances"], 4);
 	assert_eq!(encode["hint"], "generic_boundary");
-	// Only the binary compiles it: the library has no use of it.
+	// The library compiles the `u8` instance `hello` calls, which the binary shares, so the
+	// binary's own `u8` call, on line 10, compiles nothing.
 	let by: Vec<_> = encode["instantiated_by"]
 		.as_array()
 		.unwrap()
 		.iter()
 		.map(|t| (t["crate"].clone(), t["instances"].clone()))
 		.collect();
-	assert_eq!(by, [("app (bin)".into(), 4.into())]);
-	let sites: Vec<_> = encode["sites"]
-		.as_array()
-		.unwrap()
-		.iter()
-		.map(|s| s["span"].as_str().unwrap().to_owned())
-		.collect();
-	let mut sorted = sites.clone();
-	sorted.sort();
+	assert_eq!(by, [("app (bin)".into(), 3.into()), ("codec".into(), 1.into())]);
 	assert_eq!(
-		sorted,
+		spans(encode),
 		[
-			"app/src/main.rs:10:13",
-			"app/src/main.rs:11:13",
-			"app/src/main.rs:12:13",
-			"app/src/main.rs:9:13"
+			("app/src/main.rs:11:13".into(), 1),
+			("app/src/main.rs:12:13".into(), 1),
+			("app/src/main.rs:13:13".into(), 1),
+			("codec/src/lib.rs:17:5".into(), 1)
 		]
 	);
 	assert_eq!(
@@ -87,9 +92,11 @@ fn ranks_instantiations() {
 		"four instances of one body"
 	);
 
+	// Its one call, in the library's source, compiles its instances in both crates.
 	let render = function(&report, "codec::render");
 	assert_eq!(render["instances"], 4);
 	assert!(render.get("hint").is_none(), "{render:#}");
+	assert_eq!(spans(render), [("codec/src/lib.rs:7:5".into(), 4)]);
 
 	let fetch = function(&report, "codec::fetch::{closure#0}");
 	assert_eq!(fetch["kind"], "async");
@@ -99,7 +106,7 @@ fn ranks_instantiations() {
 	assert!(fetch["state_bytes"].as_u64().unwrap() >= 24, "{fetch:#}");
 
 	// The binary's own generic function, instantiated at two places, crosses no crate.
-	let block_on = function(&report, "block_on");
+	let block_on = function(&report, "app::block_on");
 	assert_eq!(block_on["instances"], 2);
 	assert_eq!(block_on["crate"], "app");
 	assert!(block_on.get("hint").is_none(), "{block_on:#}");
@@ -114,37 +121,48 @@ fn ranks_instantiations() {
 	assert_eq!(crates, ["app (bin)", "codec"]);
 }
 
-/// The binary's instances are those rustc itself prints as it codegens the crate, a build
-/// apart from rust2-lite's check, function by function.
+/// Each crate's instances are those rustc itself prints as it codegens the crate, function
+/// by function, in a build apart from rust2-lite's.
 #[test]
 fn matches_rustc_mono_items() {
 	let report = json("rustc");
-	let app = report["crates"]
-		.as_array()
-		.unwrap()
-		.iter()
-		.find(|c| c["name"] == "app (bin)")
-		.unwrap();
-
-	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-	cmd.args(["rustc", "-p", "app", "--manifest-path"])
-		.arg(fixture().join("Cargo.toml"))
-		.args(["--", "-Zprint-mono-items=yes"])
-		.env_remove("RUSTC_WORKSPACE_WRAPPER");
-	cargo_env(&mut cmd, "rustc-native");
-	let output = cmd.output().unwrap();
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	let stdout = String::from_utf8(output.stdout).unwrap();
-	let fns: Vec<&str> = stdout.lines().filter_map(|l| l.strip_prefix("MONO_ITEM fn ")).collect();
-	assert!(!fns.is_empty(), "{stdout}");
-	assert_eq!(app["instances"].as_u64().unwrap(), fns.len() as u64, "{stdout}");
-	let count = |prefix: &str| fns.iter().filter(|f| f.starts_with(prefix)).count();
-	assert_eq!(count("codec::encode::<"), 4, "{stdout}");
-	let fetch = fns
-		.iter()
-		.filter(|f| f.starts_with("codec::fetch::<") && f.contains(">::{closure#0} "))
-		.count();
-	assert_eq!(fetch, 2, "{stdout}");
+	let total = |name: &str| {
+		let c = report["crates"].as_array().unwrap().iter().find(|c| c["name"] == name);
+		c.unwrap_or_else(|| panic!("{name} in {report:#}"))["instances"]
+			.as_u64()
+			.unwrap()
+	};
+	for (package, name) in [("codec", "codec"), ("app", "app (bin)")] {
+		let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+		cmd.args(["rustc", "-p", package, "--manifest-path"])
+			.arg(fixture().join("Cargo.toml"))
+			.args(["--", "-Zprint-mono-items=yes"])
+			.env_remove("RUSTC_WORKSPACE_WRAPPER");
+		cargo_env(&mut cmd, &format!("rustc-{package}"));
+		let output = cmd.output().unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		let stdout = String::from_utf8(output.stdout).unwrap();
+		let fns: Vec<&str> = stdout.lines().filter_map(|l| l.strip_prefix("MONO_ITEM fn ")).collect();
+		assert!(!fns.is_empty(), "{stdout}");
+		assert_eq!(total(name), fns.len() as u64, "{name}: {stdout}");
+		// Rustc prints a crate's own items without its name.
+		let (codec, encode, fetch) = match package {
+			"codec" => ("", 1, 0),
+			_ => ("codec::", 3, 2),
+		};
+		let count = |prefix: &str| {
+			fns.iter()
+				.filter(|f| f.starts_with(&format!("{codec}{prefix}")))
+				.count()
+		};
+		assert_eq!(count("encode::<"), encode, "{stdout}");
+		assert_eq!(count("hello "), usize::from(package == "codec"), "{stdout}");
+		let fetches = fns
+			.iter()
+			.filter(|f| f.starts_with(&format!("{codec}fetch::<")) && f.contains(">::{closure#0} "))
+			.count();
+		assert_eq!(fetches, fetch, "{stdout}");
+	}
 }
 
 /// The text report names each table and the top function's hint, and a repeated run, which

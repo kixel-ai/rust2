@@ -1,7 +1,7 @@
 //! The command line: check the workspace with this binary as rustc, which lints the
 //! selected packages' crates as it compiles them.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufRead, BufReader, IsTerminal};
 use std::path::PathBuf;
@@ -28,9 +28,9 @@ as `<file>:<line>:<column>: <lint>`; the run fails on any.
 --deny-async also denies async code in the selected crates: `async fn`, `async {}`,
 `async ||`, and a hand-written `-> impl Future`, for a poll-first core crate.
 
---profile lints nothing: it reports what the selected crates monomorphize, as rustc
-collects it for codegen, ranked by MIR statements (a proxy for LLVM IR and its optimizing
-CPU): the profiled crates, the crates defining their generic code, and the top generic
+--profile lints nothing: it builds rather than checks, and reports what the selected crates
+monomorphize, as rustc collects it for codegen, ranked by MIR statements (a proxy for LLVM
+IR and its optimizing CPU): the profiled crates, the crates defining their generic code, and the top generic
 functions and async state machines, each with its definition, the crates instantiating it,
 its call sites, and the `rust_lite` lint whose fix removes it, if one applies. --json prints
 every row as JSON instead.
@@ -138,15 +138,9 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		return Ok(ExitCode::SUCCESS);
 	};
 	let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
-	// A profile compiles every crate through the driver, with more MIR than a check's, in a
-	// target directory of its own.
-	let (tool, wrap) = match args.mode {
-		Mode::Profile => ("rust2-lite-profile", Wrap::All),
-		Mode::Boundary | Mode::DenyAsync => ("rust2-lite", Wrap::Workspace),
-	};
-	let target_dir = rust2_driver::cargo::target_dir(tool, args.manifest.as_deref())?;
+	let target_dir = rust2_driver::cargo::target_dir("rust2-lite", args.manifest.as_deref())?;
 	let mut cmd = rust2_driver::cargo::command();
-	wrap.apply(&mut cmd, &exe);
+	Wrap::Workspace.apply(&mut cmd, &exe);
 	// Cargo reruns a crate's lint when the key changes, as the wrapper declares it rustc read
 	// it: a new mode, a new build of this binary, whose rules may differ, or a new selection,
 	// which decides whether a member is linted at all.
@@ -161,7 +155,12 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			selection.finish()
 		),
 	)
-	.arg("check")
+	// A profile builds: only a codegen session roots a library's collection at its exports,
+	// and links a dependency's shared instances rather than compiling them again.
+	.arg(match args.mode {
+		Mode::Profile => "build",
+		Mode::Boundary | Mode::DenyAsync => "check",
+	})
 	.arg("--target-dir")
 	.arg(&target_dir)
 	// One crate's compile error stops no other crate's lint.
@@ -181,8 +180,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		.map_err(|err| format!("running cargo: {err}"))?;
 	let stdout = child.stdout.take().expect("piped");
 	let mut violations = Vec::new();
-	// Each compiled unit's profile, the last it reported.
-	let mut profiles = BTreeMap::new();
+	let mut profiles = Vec::new();
 	// rust2_driver compiles a crate again when rustc would reuse metadata naming stale
 	// sources, after the stopped session has reported, so cargo passes on, and then replays,
 	// each of that crate's messages twice. A repeat is that, since rustc reports each once.
@@ -199,12 +197,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		if let Some(profile) = diagnostic["message"].as_str().and_then(|m| m.strip_prefix(NOTE)) {
 			let profile: Crate =
 				serde_json::from_str(profile).map_err(|err| format!("reading a crate's profile: {err}: {line}"))?;
-			let unit = (
-				message["package_id"].to_string(),
-				message["target"]["name"].to_string(),
-				message["target"]["kind"].to_string(),
-			);
-			profiles.insert(unit, profile);
+			profiles.push(profile);
 			continue;
 		}
 		if let Some(rendered) = diagnostic["rendered"].as_str() {
@@ -229,8 +222,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	}
 	let status = child.wait().map_err(|err| format!("running cargo: {err}"))?;
 	if args.mode == Mode::Profile {
-		let crates: Vec<Crate> = profiles.into_values().collect();
-		let report = Report::new(&crates);
+		let report = Report::new(&profiles);
 		match args.json {
 			true => println!(
 				"{}",

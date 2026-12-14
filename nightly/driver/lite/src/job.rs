@@ -49,17 +49,6 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 			Some("profile") => Mode::Profile,
 			_ => return Err(format!("{KEY} is malformed: {key}")),
 		};
-		// A dependency's metadata, as `cargo check` writes it, holds no MIR of its generic
-		// functions, which a profile instantiates. Every crate goes through the driver then,
-		// in a target directory of the profile's own, whose crates all hold it.
-		if mode == Mode::Profile && args.iter().any(|a| a == "--crate-name") {
-			added.push("-Zalways-encode-mir".into());
-			// Cargo caps the lints of a crate outside the workspace and its path dependencies,
-			// which only the cache in `RUSTC_WRAPPER`, if any, compiles.
-			if args.iter().any(|a| a == "--cap-lints") && std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none() {
-				return Ok(None);
-			}
-		}
 		// Never tests, harnessless ones (`--cfg test`) included, or build scripts.
 		let test = args.iter().any(|a| a == "--test") || args.windows(2).any(|w| w[0] == "--cfg" && w[1] == "test");
 		let build_script = args
@@ -73,6 +62,12 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 		// once a run selects it.
 		if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none() {
 			return Ok(Some(Box::new(Lint { key, mode: None }) as rust2_driver::rustc::Job));
+		}
+		// A profile compiles the crate as stock rustc would.
+		if mode == Mode::Profile {
+			return Ok(Some(
+				Box::new(Lint { key, mode: Some(mode) }) as rust2_driver::rustc::Job
+			));
 		}
 		added.extend(
 			[
@@ -103,15 +98,13 @@ struct Lint {
 
 impl Callbacks for Lint {
 	fn config(&mut self, config: &mut Config) {
-		let Some(mode) = self.mode else {
+		// A profile registers no lints, as stock rustc does not.
+		let Some(mode @ (Mode::Boundary | Mode::DenyAsync)) = self.mode else {
 			return;
 		};
-		// A profile still registers the lints, which the crate's `allow`s name.
 		config.register_lints = Some(Box::new(move |_, store| {
 			store.register_lints(crate::rules::LINTS);
-			if mode != Mode::Profile {
-				store.register_late_lint_pass(Box::new(move |_| Box::new(crate::rules::Pass { mode })));
-			}
+			store.register_late_lint_pass(Box::new(move |_| Box::new(crate::rules::Pass { mode })));
 		}));
 	}
 

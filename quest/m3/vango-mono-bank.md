@@ -11,7 +11,7 @@ Non-goals: forking `rustc` (tracked in [the fork ledger](/quest/m4/fork.md)), sh
 Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ defer a `vango` workspace mono-bank / `-Z share-generics=yes` spike to `m3` so it builds on `m1` `vango`'s settled baseline and [`rust2-lite --profile`](/nightly/driver/lite/README.md#profile)'s real hotspot measurements.
 
 Implementation (measurement-first spike):
-- Use [`rust2-lite --profile`](/nightly/driver/lite/README.md#profile) to identify how much of `moq`'s and `rust2`'s remaining compile CPU comes from duplicate monomorphizations of shared dependency generics (`tokio`, `serde`, `bytes`, `axum`, `sqlx`) across workspace crates and test binaries.
+- Use [`rust2-lite --profile`](/nightly/driver/lite/README.md#profile) to identify how much of `moq`'s and `rust2`'s remaining compile CPU comes from duplicate monomorphizations of shared dependency generics (`tokio`, `serde`, `bytes`, `axum`, `sqlx`) across workspace crates (it profiles library and binary targets; test binaries need native `-Zprint-mono-items`).
 - Benchmark in [bench/build](/bench/build/README.md) on `moq` (`build`, `test-build`, `test-edit`, `edit-leaf`, `edit-hub`):
   1. Stock `rustc` baseline (`vango` default).
   2. Nightly `-Z share-generics=yes` across workspace + dependency crates (verifying cacheability and incremental invalidation impact in `vango-cache`).

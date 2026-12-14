@@ -9,7 +9,7 @@ just driver lite --deny-async -- -p moq-net --no-default-features      # a poll-
 just driver lite --profile -- -p moq-relay                              # rank what multiplies its codegen
 ```
 
-It runs `cargo check` on the workspace (`--workspace` unless cargo args after `--` select packages), with `$CARGO` or else the first `cargo` on `PATH` (its own nightly's if none) and its own nightly as rustc, as its own pass apart from the workspace's builds, in `target/rust2-lite`.
+It runs `cargo check` (`cargo build` for `--profile`) on the workspace (`--workspace` unless cargo args after `--` select packages), with `$CARGO` or else the first `cargo` on `PATH` (its own nightly's if none) and its own nightly as rustc, as its own pass apart from the workspace's builds, in `target/rust2-lite`.
 It lints the selected packages' crates, if they are workspace members, but not their test targets.
 Dependencies outside the workspace, build scripts, and test targets compile as rustc would, through the compiler cache in `RUSTC_WRAPPER`, if any, such as the one a Cargo shim like mbx's sets.
 Unselected workspace members compile unlinted and uncached, recording the selection, so a later run that selects them lints them.
@@ -34,15 +34,17 @@ A trait impl's methods answer to their trait, so only the trait's own declaratio
 ## Profile
 
 `--profile` lints nothing.
-It reports what the selected crates monomorphize, as rustc collects it for their codegen, so a cut targets what costs the most:
+It runs `cargo build` rather than `cargo check`, in the same target directory, and reports what the selected crates monomorphize as rustc collects it for their codegen, so a cut targets what costs the most:
 
 - profiled crates (a binary as `<name> (bin)`), by MIR statements, with those of generic and async code apart;
 - the crates defining that generic and async code, such as `tokio` or `serde`;
-- the top generic functions (drop glue and other shims included) and async state machines, each with its MIR statements over every instance (a proxy for the LLVM IR it emits and the CPU optimizing it costs), instances, largest state in bytes for an async body, definition as `file:line:col`, the crates instantiating it, its call sites in them, and, where one applies, the `rust_lite` lint whose fix removes the cost: `generic_boundary` or `unboxed_async_boundary` for a `pub` workspace function, or one whose async body it is, that another crate, such as its package's binary, instantiates, and `unboxed_spawn` for tokio's task machinery.
+- the top generic functions and async state machines, each with its MIR statements over every instance (a proxy for the LLVM IR it emits and the CPU optimizing it costs), instances, largest state in bytes for an async body, definition as `file:line:col`, the crates instantiating it, and its call sites in workspace code with the instances each compiles. Drop glue is charged to the type dropped.
+- where its rule reports it, the `rust_lite` lint whose fix removes the cost: `generic_boundary` or `unboxed_async_boundary` for a function, or the async body of one, that a profiled library exports and another crate instantiates, and `unboxed_spawn` for tokio's spawns.
 
 `--json` prints every row instead, for scripts and `bench/build`.
 Cargo replays a fresh crate's profile, as it does lint reports.
-The counts are a debug build's: rustc shares a dependency's instances with it, as `-Zshare-generics` does by default without optimization, while a release build compiles them again.
+The counts are a debug build's, which shares a dependency's instances, as `-Zshare-generics` does by default without optimization, while a release build compiles them again.
+Test targets are not profiled.
 
 ## Allowing a violation
 
