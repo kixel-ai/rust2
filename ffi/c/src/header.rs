@@ -890,34 +890,33 @@ typedef struct {future} {{
 				"As {}, taking each borrowed object as a typed borrow, which <T>_as_ref or <T>_as_mut makes of a handle, or a _ref function returned.",
 				export.call.name
 			);
-			if twin.params.contains(&Some(abi::Lent::Bytes)) {
+			if (twin.params.iter()).any(|lent| matches!(lent, Some(abi::Lent::Str | abi::Lent::Bytes))) {
 				docs.push_str(&format!(
 					" It takes each str what it returns borrows as a std_str_ref, which {p}_str_as_ref makes of an owned buffer, and each [u8] as a std_bytes_ref, which {p}_buf_as_ref makes, or either as a _ref function returned it.",
 					p = self.abi.prefix
 				));
 			}
 			if let Some(abi::Back { m, lent, optional }) = twin.returns {
-				let text = || {
-					format!(
-						"text as a std_str_ref, whose bytes {}_ref_bytes copies,",
-						self.abi.prefix
-					)
-				};
 				let what = match lent {
 					abi::Lent::Object(i) => self.abi.object(i).to_string(),
-					abi::Lent::Bytes => match &function.ok {
-						Type::Option(ok) if ok.base() == &Type::Str => text(),
-						ok if ok.base() == &Type::Str => text(),
-						_ => format!("bytes, which {}_ref_bytes copies,", self.abi.prefix),
-					},
+					abi::Lent::Str => format!(
+						"text as a std_str_ref, whose bytes {}_ref_bytes copies,",
+						self.abi.prefix
+					),
+					abi::Lent::Bytes => format!("bytes, which {}_ref_bytes copies,", self.abi.prefix),
 				};
 				let how = match m {
 					crate::ir::Mutability::Not => "a shared borrow of",
 					crate::ir::Mutability::Mut => "a mutable borrow of",
 				};
-				docs.push_str(&format!(
-					" Returns {how} {what} lent from what it borrows: a later call through it fails with STD_STATUS_OUTLIVED once that moved on."
-				));
+				docs.push_str(&match function.lenders[..] {
+					[crate::ir::Arg::Static] => {
+						format!(" Returns {how} {what} that lives as long as the program, lent from nothing it takes, so no later call ends it.")
+					}
+					_ => format!(
+						" Returns {how} {what} lent from what it borrows: a later call through it fails with STD_STATUS_OUTLIVED once that moved on."
+					),
+				});
 				if optional {
 					docs.push_str(" A null std_ref ptr is None.");
 				}

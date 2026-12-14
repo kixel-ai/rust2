@@ -506,10 +506,12 @@ in the [generation benchmark](../bench/generation/README.md).
   `Send` object handle as a `<T>_ref` or `<T>_mut`, and each `&str` or `&[u8]` the return borrows too
   (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
   and returns a borrow of such an object, a `str`, or a slice, or an `Option` of one, as one,
-  lent from those arguments its signature ties to the return, through explicit
-  `'long: 'short` bounds too, and from an object taking a lifetime the return names, whose
-  handle holds it; a null pointer in its `std_ref` is `None`. A `'static` borrow of an object names no lender,
-  so it outlives every value, as a field's `&'static` read through a getter does.
+  lent from those arguments its signature ties to the return, through its bounds and those its
+  types imply too (`&'b Tag<'a>` implies `'a: 'b`), from an object taking a lifetime the return
+  names, whose handle holds it, and from every argument naming a generic instance's erased
+  lifetime; a null pointer in its `std_ref` is `None`. A `'static` borrow of an object names no lender,
+  so it outlives every value, as a field's `&'static` read through a getter does; a
+  `&'static mut` field's is lent from its holder, which may write through it.
   Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
   Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
   `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.

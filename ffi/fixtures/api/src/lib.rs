@@ -2459,6 +2459,27 @@ impl Folio {
 	}
 }
 
+/// Holds a flag it alone may write, through a `&'static mut`: a getter's borrow of it is lent
+/// from the holder, which a write through it ends, though the flag lives as long as the
+/// program.
+pub struct Moor {
+	pub hasp: &'static mut Hasp,
+}
+
+impl Moor {
+	/// A holder of a flag, set as `set` says.
+	pub fn new(set: bool) -> Self {
+		Self {
+			hasp: Box::leak(Box::new(Hasp(std::sync::atomic::AtomicBool::new(set)))),
+		}
+	}
+
+	/// Replaces the flag with an unset one, borrowing this exclusively.
+	pub fn reset(&mut self) {
+		*self.hasp = Hasp::default();
+	}
+}
+
 /// A flag that is not `Clone` and one byte wide, so aligned wherever it lies.
 #[derive(Default)]
 pub struct Hasp(std::sync::atomic::AtomicBool);
@@ -4934,6 +4955,12 @@ impl Weigh for &Counter {
 	fn weight(&self) -> u64 {
 		self.get() * Self::SCALE
 	}
+}
+
+/// The heavier of two, `a` on a tie: at `&Counter`, lent from both, as its instance's erased
+/// lifetime may be either's.
+pub fn heavier<T: Weigh>(a: T, b: T) -> T {
+	if b.weight() > a.weight() { b } else { a }
 }
 
 /// The weights of an iterator's items summed: C passes the array of its counters, each

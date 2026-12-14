@@ -3290,9 +3290,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				abi::Lent::Object(i) => [Mutability::Not, Mutability::Mut]
 					.map(|m| Type::Ref(m, Box::new(Type::Object(i))))
 					.to_vec(),
-				abi::Lent::Bytes => [Type::Str, Type::Slice]
-					.map(|ty| Type::Ref(Mutability::Not, Box::new(ty)))
-					.to_vec(),
+				abi::Lent::Str => vec![Type::Ref(Mutability::Not, Box::new(Type::Str))],
+				abi::Lent::Bytes => vec![Type::Ref(Mutability::Not, Box::new(Type::Slice))],
 			})
 			.collect();
 		let name = export.call.name.clone();
@@ -3517,9 +3516,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					}
 					let at = twin.as_ref().and_then(|twin| twin.params[n]);
 					let made = match (&param.ty, held_object) {
-						(Type::Ref(m, inner), _) if let Some(lent) = at => match lent {
+						(Type::Ref(m, _), _) if let Some(lent) = at => match lent {
 							abi::Lent::Object(j) => self.held(j, *m, &format!("p{n}"), &format!("a{n}")),
-							abi::Lent::Bytes => self.held_bytes(inner, &format!("p{n}"), &format!("a{n}")),
+							abi::Lent::Str => self.held_bytes("UsedStr", &format!("p{n}"), &format!("a{n}")),
+							abi::Lent::Bytes => self.held_bytes("UsedBytes", &format!("p{n}"), &format!("a{n}")),
 						},
 						(Type::Object(j), Some(_)) if self.ends(function, *j) => {
 							ended.push(format!(
@@ -3934,13 +3934,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("{binding} {local} = {held};"), pass)
 	}
 
-	/// The `&str` or `&[u8]`, as `ty` says, a twin takes as the `std_str_ref` or `std_bytes_ref` `c`,
-	/// borrowed into `local`: the statement binding it, and the expression passing it.
-	fn held_bytes(&self, ty: &Type, c: &str, local: &str) -> (String, String, String) {
-		let used = match ty {
-			Type::Str => "UsedStr",
-			_ => "UsedBytes",
-		};
+	/// The `&str` or `&[u8]` a twin takes as the `std_str_ref` or `std_bytes_ref` `c`, which
+	/// the runtime's `used` borrows into `local`: the statement binding it, and the expression
+	/// passing it.
+	fn held_bytes(&self, used: &str, c: &str, local: &str) -> (String, String, String) {
 		let held = self.checked(&format!("unsafe {{ rt::{used}::of({c}, w) }}"));
 		(String::new(), format!("let {local} = {held};"), format!("&*{local}"))
 	}
@@ -3953,7 +3950,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let objects = &self.abi.api.objects;
 		let sync = |lent: abi::Lent| match lent {
 			abi::Lent::Object(i) => objects[i].sync,
-			abi::Lent::Bytes => true,
+			abi::Lent::Str | abi::Lent::Bytes => true,
 		};
 		// Each lender's local, whether what it holds is `Sync`, and how it lent.
 		let lenders: Vec<(String, bool, Mutability)> = (function.lenders.iter())
@@ -3988,11 +3985,20 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			.collect();
 		let lends = lends.join(", ");
 		// Read before the lenders lend, which a `&mut` loan of the borrowed value would end.
+		// Typed, so a borrow of a `Box` of the object, as an `Option<Box<T>>` field's, derefs to
+		// the object rather than pointing at the box.
 		let (ptr, len) = match (lent, m) {
-			(abi::Lent::Object(_), Mutability::Not) => ("::std::ptr::from_ref(v).cast()", "0"),
-			(abi::Lent::Object(_), Mutability::Mut) => ("::std::ptr::from_mut(v).cast_const().cast()", "0"),
-			(abi::Lent::Bytes, Mutability::Not) => ("v.as_ptr().cast()", "v.len()"),
-			(abi::Lent::Bytes, Mutability::Mut) => ("v.as_mut_ptr().cast_const().cast()", "v.len()"),
+			(abi::Lent::Object(i), Mutability::Not) => {
+				(format!("::std::ptr::from_ref::<{}>(v).cast()", self.object_path(i)), "0")
+			}
+			(abi::Lent::Object(i), Mutability::Mut) => (
+				format!("::std::ptr::from_mut::<{}>(v).cast_const().cast()", self.object_path(i)),
+				"0",
+			),
+			(abi::Lent::Str | abi::Lent::Bytes, Mutability::Not) => ("v.as_ptr().cast()".to_string(), "v.len()"),
+			(abi::Lent::Str | abi::Lent::Bytes, Mutability::Mut) => {
+				("v.as_mut_ptr().cast_const().cast()".to_string(), "v.len()")
+			}
 		};
 		let made = match (lent, m) {
 			(_, Mutability::Mut) => format!("rt::Ref::new_mut(p, n, &[{lends}], true)"),
@@ -4004,18 +4010,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 			_ => format!("rt::Ref::new(p, n, &[{lends}])"),
 		};
-		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is.
-		let borrow = match &function.ok {
-			Type::Option(inner) => inner,
-			ok => ok,
-		};
-		// Each carrier wraps the same `std_ref`, so `None`'s null one wraps as a borrow does.
-		let (carrier, open, close) = match borrow {
-			Type::Ref(_, inner) if **inner == Type::Str => {
-				("rt::StrRef", "rt::StrRef { bytes: rt::BytesRef { raw: ", " } }")
-			}
-			Type::Ref(_, inner) if **inner == Type::Slice => ("rt::BytesRef", "rt::BytesRef { raw: ", " }"),
-			_ => ("rt::Ref", "", ""),
+		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is. Each carrier wraps the
+		// same `std_ref`, so `None`'s null one wraps as a borrow does.
+		let (carrier, open, close) = match lent {
+			abi::Lent::Str => ("rt::StrRef", "rt::StrRef { bytes: rt::BytesRef { raw: ", " } }"),
+			abi::Lent::Bytes => ("rt::BytesRef", "rt::BytesRef { raw: ", " }"),
+			abi::Lent::Object(_) => ("rt::Ref", "", ""),
 		};
 		let none = format!("{open}rt::Ref::none(){close}");
 		let made = format!("{open}{made}{close}");

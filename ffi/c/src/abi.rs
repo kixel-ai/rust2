@@ -272,12 +272,21 @@ pub fn holder(function: &Function, name: &str) -> String {
 	}
 }
 
-/// What a `_ref` twin takes or returns as a `std_ref`: a borrow of object `i`'s value, or of
-/// the bytes of a `str` or `[u8]`.
+/// What a `_ref` twin takes or returns as a `std_ref`: a borrow of object `i`'s value, of a
+/// `str`, as a `std_str_ref`, or of a `[u8]`, as a `std_bytes_ref`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lent {
 	Object(usize),
+	Str,
 	Bytes,
+}
+
+/// The borrow a `&str` or `&[u8]` crosses as.
+fn bytes(ty: &Type) -> Lent {
+	match ty {
+		Type::Str => Lent::Str,
+		_ => Lent::Bytes,
+	}
 }
 
 /// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
@@ -2114,7 +2123,7 @@ impl<'a> Abi<'a> {
 						if *m == Mutability::Not
 							&& !param.interned && function.lenders.contains(&crate::ir::Arg::Param(n)) =>
 					{
-						Some(Lent::Bytes)
+						Some(bytes(inner))
 					}
 					_ => None,
 				},
@@ -2149,9 +2158,7 @@ impl<'a> Abi<'a> {
 		let returns = match borrow {
 			Type::Ref(m, inner) if lent => match **inner {
 				Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
-				Type::Str | Type::Slice if !function.lenders.contains(&crate::ir::Arg::Static) => {
-					Some((*m, Lent::Bytes))
-				}
+				Type::Str | Type::Slice if !function.lenders.contains(&crate::ir::Arg::Static) => Some((*m, bytes(inner))),
 				_ => None,
 			},
 			_ => None,
@@ -2160,7 +2167,7 @@ impl<'a> Abi<'a> {
 		if returns.is_none() {
 			params
 				.iter_mut()
-				.for_each(|lent| _ = lent.take_if(|lent| *lent == Lent::Bytes));
+				.for_each(|lent| _ = lent.take_if(|lent| matches!(lent, Lent::Str | Lent::Bytes)));
 		}
 		// A lent handle stands for what it returns but where that is a `std_ref`, which only a
 		// handle's own borrow makes.
@@ -2171,14 +2178,10 @@ impl<'a> Abi<'a> {
 		}
 		let call = &mut export.call;
 		call.name = join(&call.name, "ref");
-		let ref_ty = |ty: &Type| match ty {
-			Type::Ref(m, inner) => match **inner {
-				Type::Object(i) => Ty::Ref(join(&self.object(i), if *m == Mutability::Mut { "mut" } else { "ref" })),
-				Type::Str => Ty::StrRef,
-				Type::Slice => Ty::BytesRef,
-				_ => unreachable!("only objects and bytes cross as borrows"),
-			},
-			_ => unreachable!("only references cross as borrows"),
+		let ref_ty = |m: Mutability, lent: Lent| match lent {
+			Lent::Object(i) => Ty::Ref(join(&self.object(i), if m == Mutability::Mut { "mut" } else { "ref" })),
+			Lent::Str => Ty::StrRef,
+			Lent::Bytes => Ty::BytesRef,
 		};
 		if let Some(i) = receiver {
 			let suffix = if function.receiver == Some(Receiver::Mut) {
@@ -2188,20 +2191,18 @@ impl<'a> Abi<'a> {
 			};
 			call.params[0].1 = Ty::Ref(join(&self.object(i), suffix));
 		}
-		for (param, _) in function
-			.params
-			.iter()
-			.zip(&params)
-			.filter(|(_, object)| object.is_some())
-		{
+		for (param, lent) in (function.params.iter()).zip(&params) {
+			let (Type::Ref(m, _), Some(lent)) = (&param.ty, lent) else {
+				continue;
+			};
 			let name = escape(&param.name);
 			let at = (call.params.iter())
 				.position(|(n, _)| *n == name)
 				.expect("a C parameter for each");
-			call.params[at].1 = ref_ty(&param.ty);
+			call.params[at].1 = ref_ty(*m, *lent);
 		}
-		if returns.is_some() {
-			let ty = ref_ty(borrow);
+		if let Some(Back { m, lent, .. }) = returns {
+			let ty = ref_ty(m, lent);
 			match function.err {
 				Some(_) => {
 					let out = (call.params.iter_mut())
