@@ -804,6 +804,30 @@ fn api_c() {
 /// Each wrong argument must fail on its own. The native transcript exercises the matching calls.
 fn typed_refs(api: &HostGlue) {
 	let dir = scratch().join("api");
+	let compile = |name: &str, call: &str| {
+		let src = dir.join(format!("{name}.c"));
+		std::fs::write(
+			&src,
+			format!(
+				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern std_buf buf;\n\
+                void f(void);\nvoid f(void) {{\n\tstd_status status = 0;\n\t(void){call};\n}}\n"
+			),
+		)
+		.unwrap();
+		// Nix's cc wrapper recognizes -c as compile-only. With -fsyntax-only it adds
+		// linker paths that Clang rejects under -Werror before checking the call.
+		let mut cmd = cc();
+		cmd.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-c", "-I"])
+			.arg(api.out.join("include"))
+			.arg(&src)
+			.arg("-o")
+			.arg(src.with_extension("o"));
+		cmd
+	};
+	run(&mut compile(
+		"valid_ref",
+		"api_Book_pages_ref(api_Book_as_ref(book), &status)",
+	));
 	for (i, (call, expected)) in [
 		("api_first_word_ref(api_buf_as_ref(buf), &status)", "std_str_ref"),
 		("api_Book_pages_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
@@ -835,28 +859,7 @@ fn typed_refs(api: &HostGlue) {
 	.into_iter()
 	.enumerate()
 	{
-		let src = dir.join(format!("wrong_ref_{i}.c"));
-		std::fs::write(
-			&src,
-			format!(
-				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern std_buf buf;\n\
-                void f(void);\nvoid f(void) {{\n\tstd_status status = 0;\n\t(void){call};\n}}\n"
-			),
-		)
-		.unwrap();
-		let refused = output(
-			cc().args([
-				"-std=c11",
-				"-pedantic",
-				"-Wall",
-				"-Wextra",
-				"-Werror",
-				"-fsyntax-only",
-				"-I",
-			])
-			.arg(api.out.join("include"))
-			.arg(&src),
-		);
+		let refused = output(&mut compile(&format!("wrong_ref_{i}"), call));
 		failed(&refused, call);
 		let stderr = String::from_utf8_lossy(&refused.stderr);
 		assert!(
