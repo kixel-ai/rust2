@@ -2,7 +2,7 @@
 
 ## Goal
 
-Shorten the TS fixture lane while preserving all native comparisons. After native prebuild, [the xtask port](https://github.com/kixel-ai/rust2/pull/1759) saw six tests besides [flate](/quest/m0/ts-flate-build.md) cross 60 s on Linux in a 98 s run. They were `bindgen`, `encoder_snapshot`, `lang::ends`, `model`, `stock` and `task`.
+Shorten the TS fixture lane while preserving all native comparisons. After native prebuild, [the xtask port](https://github.com/kixel-ai/rust2/pull/1759) saw six tests besides `flate` cross 60 s on Linux in a 98 s run. They were `bindgen`, `encoder_snapshot`, `lang::ends`, `model`, `stock` and `task`. With the FFI build [moved to preparation](https://github.com/kixel-ai/rust2/pull/1772), a cold focused `flate` still took 99.4 s, including about 62 s between the type-check and Node stamps.
 
 ## Plan
 
