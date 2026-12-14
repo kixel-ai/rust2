@@ -2091,6 +2091,55 @@ fn runner_uses_launch_capture_settings() {
 }
 
 #[test]
+fn runner_bounds_completion_gaps_and_teardown_despite_stdout() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn a() {
+    use std::{io::Write, sync::mpsc, thread};
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "\nlook\ntest b ... ").unwrap();
+        tx.send(()).unwrap();
+        loop { thread::park(); }
+    });
+    rx.recv().unwrap();
+}
+#[test] fn b() {}
+"#,
+	)
+	.unwrap();
+	let command = || h.command(&["test", "-p", "dep", "-j1", "--timeout", "1s", "--junit", "results.xml"]);
+	let list = h
+		.command(&["test", "-p", "dep"])
+		.args(["--", "--list"])
+		.output()
+		.unwrap();
+	assert!(list.status.success(), "{}", String::from_utf8_lossy(&list.stderr));
+	for (filters, phase) in [
+		(&[][..], "before the next completion"),
+		(&["--exact", "a"][..], "during teardown"),
+	] {
+		let out = command()
+			.args(["--", "--logfile", "primary.log"])
+			.args(filters)
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		assert_eq!(out.status.code(), Some(1), "{xml}");
+		assert!(
+			xml.contains(phase) && xml.contains("last confirmed completion: a"),
+			"{xml}"
+		);
+		assert_eq!(xml.matches("<failure ").count(), 1, "{xml}");
+		assert_eq!(xml.contains("passed alone"), filters.is_empty(), "{xml}");
+		assert_eq!(fs::read_to_string(h.root.join("dep/primary.log")).unwrap(), "ok a\n");
+	}
+}
+
+#[test]
 fn runner_times_out_a_case_and_its_descendant() {
 	use std::{io::Read, net::TcpListener, time::Duration};
 	let ready = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2146,7 +2195,8 @@ fn runner_times_out_a_case_and_its_descendant() {
 	}
 	assert!(
 		xml.lines()
-			.any(|line| line.contains(r#"name="hangs""#) && line.contains("timed out after 1s")),
+			.any(|line| line.contains(r#"name="hangs""#)
+				&& line.contains("timed out after 1s before the first completion")),
 		"{xml}"
 	);
 	assert!(xml.contains(r#"name="later""#), "{xml}");

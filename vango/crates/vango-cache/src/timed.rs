@@ -17,28 +17,65 @@ pub enum Timed {
 	Expired,
 }
 
-type Progress<'a> = &'a mut dyn FnMut(&[u8]) -> io::Result<bool>;
+type Progress<'a> = &'a mut dyn FnMut() -> io::Result<bool>;
 
-/// Inherit stdout unless a consumer is supplied. Each true return from the consumer starts
-/// a fresh deadline. On Unix the runner owns SIGINT, SIGTERM and SIGHUP from
+/// Collect stdout for display and optionally check an independent progress source.
+pub struct Capture<'a> {
+	pub stdout: &'a mut Vec<u8>,
+	pub progress: Option<Progress<'a>>,
+}
+
+struct Deadline<'a> {
+	until: Instant,
+	timeout: Duration,
+	progress: Option<Progress<'a>>,
+}
+
+impl Deadline<'_> {
+	// A regular file cannot wake poll. Check on every wake and periodically
+	// during silence, including after stdout closes. A zero wait means we
+	// checked progress at or past expiry and must still check exit and cancellation.
+	fn wait(&mut self) -> io::Result<Duration> {
+		let now = Instant::now();
+		let Some(check) = &mut self.progress else {
+			return Ok(self.until.saturating_duration_since(now));
+		};
+		if check()? {
+			self.until = Instant::now() + self.timeout;
+		}
+		Ok(self.until.saturating_duration_since(now).min(Duration::from_millis(10)))
+	}
+}
+
+/// Inherit stdout unless capturing. Each observed completion starts a fresh
+/// deadline. On Unix the runner owns SIGINT, SIGTERM and SIGHUP from
 /// the first test through process exit. Any of them cancels all shards.
 pub fn timed(
 	mut command: Command,
 	mounts: Option<&Mounts>,
 	timeout: Duration,
-	progress: Option<Progress<'_>>,
+	capture: Option<Capture<'_>>,
 ) -> io::Result<(Timed, Duration)> {
 	if let Some(mounts) = mounts {
 		let cwd = command.get_current_dir().ok_or(io::ErrorKind::InvalidInput)?.to_owned();
 		mounts.configure(&mut command, &cwd)?;
 	}
-	if progress.is_some() {
-		command.stdout(Stdio::piped());
-	}
+	let (stdout, progress) = match capture {
+		Some(capture) => {
+			command.stdout(Stdio::piped());
+			(Some(capture.stdout), capture.progress)
+		}
+		None => (None, None),
+	};
+	let deadline = Deadline {
+		until: Instant::now() + timeout,
+		timeout,
+		progress,
+	};
 	#[cfg(unix)]
-	return unix::run(command, timeout, progress);
+	return unix::run(command, deadline, stdout);
 	#[cfg(windows)]
-	return windows::run(command, timeout, progress);
+	return windows::run(command, deadline, stdout);
 }
 
 #[cfg(windows)]
@@ -48,51 +85,43 @@ mod windows {
 
 	pub(super) fn run(
 		mut command: Command,
-		timeout: Duration,
-		mut progress: Option<Progress<'_>>,
+		mut deadline: Deadline<'_>,
+		mut output: Option<&mut Vec<u8>>,
 	) -> io::Result<(Timed, Duration)> {
-		let mut deadline = Instant::now() + timeout;
 		let (mut child, group) = spawn(&mut command)?;
 		let mut stdout = child.stdout.take();
 		let mut buf = [0; 8192];
 		// Only this thread reads the pipe. Peek before reading so even a failed
 		// job termination cannot strand a reader or an exit observer in a join.
 		let exited = loop {
-			let Some(left) = deadline.checked_duration_since(Instant::now()) else {
-				break false;
-			};
-			let mut wait = left.as_millis().clamp(1, u128::from(u32::MAX - 1)) as u32;
-			if let (Some(pipe), Some(feed)) = (&mut stdout, &mut progress) {
+			let left = deadline.wait()?;
+			let wait = if left.is_zero() {
+				0
+			} else if let (Some(pipe), Some(bytes)) = (&mut stdout, &mut output) {
 				let available = available(pipe)?;
 				if available > 0 {
 					let n = pipe.take(available).read(&mut buf)?;
-					if feed(&buf[..n])? {
-						deadline = Instant::now() + timeout;
-					}
-					wait = 0;
+					bytes.extend_from_slice(&buf[..n]);
+					0
 				} else {
-					wait = 1;
+					1
 				}
-			}
+			} else {
+				left.as_millis().clamp(1, u128::from(u32::MAX - 1)) as u32
+			};
 			// SAFETY: child keeps the process handle open throughout this bounded wait.
 			match unsafe { WaitForSingleObject(child.as_raw_handle(), wait) } {
 				WAIT_OBJECT_0 => break true,
+				WAIT_TIMEOUT if left.is_zero() => break false,
 				WAIT_TIMEOUT => {}
 				_ => return Err(io::Error::last_os_error()),
 			}
 		};
 		terminate(group)?;
 		let (status, cpu) = crate::wait(&mut child)?;
-		if let (Some(pipe), Some(feed)) = (stdout, progress) {
+		if let (Some(pipe), Some(bytes)) = (stdout, output) {
 			let n = available(&pipe)?;
-			let mut rest = pipe.take(n);
-			loop {
-				let n = rest.read(&mut buf)?;
-				if n == 0 {
-					break;
-				}
-				feed(&buf[..n])?;
-			}
+			pipe.take(n).read_to_end(bytes)?;
 		}
 		Ok((if exited { Timed::Exited(status) } else { Timed::Expired }, cpu))
 	}

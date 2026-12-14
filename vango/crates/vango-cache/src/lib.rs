@@ -38,7 +38,7 @@ pub use process::wait;
 pub use remote::Remote;
 pub use restore::RestoreMethod;
 pub use seed::Seed;
-pub use timed::{Timed, timed};
+pub use timed::{Capture, Timed, timed};
 pub use tool::{default_linker, which_in};
 pub use trace::{Input, Reads, Trace};
 

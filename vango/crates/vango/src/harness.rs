@@ -27,7 +27,9 @@ use report::Suite;
 
 #[derive(clap::Args)]
 pub struct Options {
-	/// Limit startup and each test, or a custom harness or doctest run as a whole.
+	/// Limit time to the first libtest completion (including startup), between
+	/// observed completions (including setup), and from the last to exit.
+	/// Custom harnesses and doctest runs each get one interval.
 	#[arg(long, default_value = "60s", value_parser = duration)]
 	timeout: Duration,
 	/// Write JUnit XML to this file.

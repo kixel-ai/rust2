@@ -46,14 +46,13 @@ fn install() -> io::Result<UnixStream> {
 
 pub(super) fn run(
 	command: Command,
-	timeout: Duration,
-	mut progress: Option<Progress<'_>>,
+	mut deadline: Deadline<'_>,
+	mut output: Option<&mut Vec<u8>>,
 ) -> io::Result<(Timed, Duration)> {
 	let cancel = CANCEL
 		.get_or_init(install)
 		.as_ref()
 		.map_err(|e| io::Error::other(e.to_string()))?;
-	let mut deadline = Instant::now() + timeout;
 	supervise(command, |stdout, exit| {
 		let mut buf = [0; 8192];
 		let mut fds = vec![PollFd::new(cancel, PollFlags::IN), PollFd::new(exit, PollFlags::IN)];
@@ -61,12 +60,10 @@ pub(super) fn run(
 			fds.push(PollFd::new(pipe, PollFlags::IN));
 		}
 		let exited = loop {
-			let Some(left) = deadline.checked_duration_since(Instant::now()) else {
-				break false;
-			};
+			let left = deadline.wait()?;
 			let slice = left.min(Duration::from_millis(i32::MAX as u64));
 			match poll(&mut fds, Some(&slice.try_into().unwrap())) {
-				Ok(0) | Err(Errno::INTR) => continue,
+				Err(Errno::INTR) => continue,
 				Err(e) => return Err(e.into()),
 				Ok(_) => {}
 			}
@@ -76,26 +73,25 @@ pub(super) fn run(
 			if !fds[1].revents().is_empty() {
 				break true;
 			}
+			if left.is_zero() {
+				break false;
+			}
+			if fds.get(2).is_none_or(|fd| fd.revents().is_empty()) {
+				continue;
+			}
 			let pipe = stdout.as_ref().expect("stdout readiness");
 			let n = rustix::io::retry_on_intr(|| rustix::io::read(pipe, &mut buf[..]))?;
 			if n == 0 {
 				fds.pop();
-			} else if progress.as_mut().expect("piped stdout")(&buf[..n])? {
-				deadline = Instant::now() + timeout;
+			} else {
+				output.as_mut().expect("piped stdout").extend_from_slice(&buf[..n]);
 			}
 		};
 		// Bound even a continuously writing descendant
 		// by the bytes already available, without waiting for EOF.
-		if let (Some(pipe), Some(feed)) = (stdout, progress) {
+		if let (Some(pipe), Some(bytes)) = (stdout, output) {
 			let available = ioctl_fionread(&pipe)?;
-			let mut rest = pipe.take(available);
-			loop {
-				let n = rest.read(&mut buf)?;
-				if n == 0 {
-					break;
-				}
-				feed(&buf[..n])?;
-			}
+			pipe.take(available).read_to_end(bytes)?;
 		}
 		Ok(exited)
 	})
