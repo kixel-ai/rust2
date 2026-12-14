@@ -1,7 +1,7 @@
 //! Match the function rustc resolved in the derive expansion. The attribute's text
 //! may use a Cargo alias, a local import, or a module shadowing a known adapter.
 use crate::collect::path;
-use rust2_wire::Shape;
+use rust2_wire::{Direction, Shape};
 use rustc_attr_ir::Attribute;
 use rustc_hir::{
 	self as hir,
@@ -15,14 +15,14 @@ pub struct Adapters(Vec<Call>);
 
 struct Call {
 	span: Span,
-	field_type: Option<Span>,
+	helper: Option<(Span, Direction)>,
 	called: String,
 	resolved: String,
 }
 
 // serde_as can give every generated attribute the same span. Serde's per-field
 // helper retains the original type tokens even when the attribute is synthetic.
-fn helper_field(tcx: TyCtxt<'_>, id: DefId) -> Option<Span> {
+fn helper_field(tcx: TyCtxt<'_>, id: DefId) -> Option<(Span, Direction)> {
 	let imp = tcx.impl_of_assoc(id)?;
 	let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
 	let adt = ty.ty_adt_def()?;
@@ -33,12 +33,13 @@ fn helper_field(tcx: TyCtxt<'_>, id: DefId) -> Option<Span> {
 	let hir::Node::Field(field) = tcx.hir_node(tcx.local_def_id_to_hir_id(field.did.as_local()?)) else {
 		return None;
 	};
-	match field.ty.kind {
-		hir::TyKind::Tup([ty]) => match ty.kind {
-			hir::TyKind::Ref(_, inner, _) => Some(inner.span),
+	match (field.ident.name.as_str(), field.ty.kind) {
+		("values", hir::TyKind::Tup([ty])) => match ty.kind {
+			hir::TyKind::Ref(_, inner, _) => Some((inner.span, Direction::Output)),
 			_ => None,
 		},
-		_ => Some(field.ty.span),
+		("value", _) => Some((field.ty.span, Direction::Input)),
+		_ => None,
 	}
 }
 
@@ -55,7 +56,7 @@ impl Adapters {
 					tcx,
 					types: tcx.typeck(id),
 					calls: &mut calls,
-					field_type: helper_field(tcx, id.to_def_id()),
+					helper: helper_field(tcx, id.to_def_id()),
 				};
 				visitor.visit_body(tcx.hir_body_owned_by(id));
 			}
@@ -73,12 +74,15 @@ impl Adapters {
 			})
 	}
 
-	pub fn resolve(&self, tcx: TyCtxt<'_>, id: DefId, function: &str) -> Option<Shape> {
+	pub fn resolve(&self, tcx: TyCtxt<'_>, id: DefId, function: &str, input: bool) -> Option<Shape> {
+		let direction = if input { Direction::Input } else { Direction::Output };
 		let ident = function.rsplit("::").next()?;
 		let attrs = tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local()));
 		let mut matches = self.0.iter().filter(|call| {
 			call.called == ident
-				&& call.field_type.is_some_and(|span| tcx.def_span(id).contains(span))
+				&& call
+					.helper
+					.is_some_and(|(span, dir)| direction == dir && tcx.def_span(id).contains(span))
 				&& attrs
 					.iter()
 					.any(|attr| matches!(attr, Attribute::DeriveHelper(attr) if attr.span.contains(call.span)))
@@ -134,7 +138,7 @@ struct Calls<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
 	types: &'tcx ty::TypeckResults<'tcx>,
 	calls: &'a mut Adapters,
-	field_type: Option<Span>,
+	helper: Option<(Span, Direction)>,
 }
 impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
 	fn visit_expr(&mut self, expr: &'tcx hir::Expr<'tcx>) {
@@ -163,7 +167,7 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
 				}
 				self.calls.0.push(Call {
 					span: seg.ident.span,
-					field_type: self.field_type,
+					helper: self.helper,
 					called: seg.ident.name.to_string(),
 					resolved,
 				});

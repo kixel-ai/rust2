@@ -1,35 +1,39 @@
 //! The time crate switches JSON representations with a Cargo feature. Read the
 //! compiled artifact's features, including those unified from other dependencies.
-use crate::{Definition, Entry};
+use crate::Definition;
 use rust2_wire::Shape;
 use serde::Deserialize;
-use std::{collections::BTreeSet, io::BufRead};
+use std::{collections::BTreeMap, io::BufRead, path::PathBuf};
 
 #[derive(Deserialize)]
 struct Artifact {
 	target: Target,
 	features: Vec<String>,
+	filenames: Vec<PathBuf>,
 }
 #[derive(Deserialize)]
 struct Target {
 	name: String,
 }
 
-pub fn features(stdout: impl BufRead) -> std::io::Result<BTreeSet<bool>> {
-	let mut modes = BTreeSet::new();
+pub fn features(stdout: impl BufRead) -> std::io::Result<BTreeMap<PathBuf, bool>> {
+	let mut modes = BTreeMap::new();
 	for line in stdout.lines() {
 		let line = line?;
 		if let Ok(artifact) = serde_json::from_str::<Artifact>(&line)
 			&& artifact.target.name == "time"
 			&& artifact.features.iter().any(|f| f == "serde")
 		{
-			modes.insert(artifact.features.iter().any(|f| f == "serde-human-readable"));
+			let human = artifact.features.iter().any(|f| f == "serde-human-readable");
+			for file in artifact.filenames {
+				modes.insert(file, human);
+			}
 		}
 	}
 	Ok(modes)
 }
 
-pub fn definition(name: &str, site: &str, modes: &BTreeSet<bool>) -> Option<Entry> {
+pub fn definition(name: &str, human: bool) -> Option<Definition> {
 	let components: &[&str] = match name {
 		"time::date::Date" => &["i32", "u16"],
 		"time::offset_date_time::OffsetDateTime" => &["i32", "u16", "u8", "u8", "u8", "u32", "i8", "i8", "i8"],
@@ -41,10 +45,7 @@ pub fn definition(name: &str, site: &str, modes: &BTreeSet<bool>) -> Option<Entr
 		"time::duration::Duration" | "time::signed_duration::SignedDuration" => &["i64", "i32"],
 		_ => return None,
 	};
-	if modes.len() != 1 {
-		return None;
-	}
-	let shape = if modes.contains(&true) {
+	let shape = if human {
 		Shape::Scalar(name.into())
 	} else {
 		Shape::Tuple {
@@ -52,13 +53,9 @@ pub fn definition(name: &str, site: &str, modes: &BTreeSet<bool>) -> Option<Entr
 			required: components.len(),
 		}
 	};
-	Some(Entry {
-		site: site.into(),
-		dependencies: Default::default(),
-		schema: Ok(Definition {
-			parameters: vec![],
-			docs: Default::default(),
-			shape,
-		}),
+	Some(Definition {
+		parameters: vec![],
+		docs: Default::default(),
+		shape,
 	})
 }

@@ -298,7 +298,40 @@ impl From<Count> for String { fn from(count: Count) -> Self { count.0.to_string(
 			"{error}"
 		);
 	}
+	fs::write(
+		&src,
+		r#"
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Mixed {
+    #[serde(serialize_with="hex::serde::serialize", deserialize_with="serialize")]
+    value: Vec<u8>,
+}
+fn serialize<'de,D:serde::Deserializer<'de>>(d:D)->Result<Vec<u8>,D::Error>{
+    Ok(vec![<u8 as serde::Deserialize>::deserialize(d)?])
+}"#,
+	)
+	.unwrap();
+	let error = run("lock", false);
+	assert!(error.contains("unsupported serde adapter serialize"), "{error}");
 	fs::write(&src, &fixture).unwrap();
+	fs::create_dir(dir.join("src/bin")).unwrap();
+	let bin = dir.join("src/bin/build_script_api.rs");
+	fs::write(
+		&bin,
+		r#"
+#[derive(serde::Serialize)]
+pub enum OnlyOutput { #[serde(deserialize_with="unused")] Item(u8) }
+#[derive(serde::Deserialize)]
+pub struct OnlyInput(#[serde(skip_serializing_if="unused")] pub u8);
+fn main(){}"#,
+	)
+	.unwrap();
+	invoke("lock", &["--all-targets"], true);
+	let targets: Lock = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+	assert!(targets[&Direction::Input].contains_key("build_script_api::OnlyInput"));
+	assert!(targets[&Direction::Output].contains_key("build_script_api::OnlyOutput"));
+	fs::remove_file(bin).unwrap();
+	fs::write(&file, &first).unwrap();
 	invoke("check", &["--all-targets"], true);
 	for case in [
 		"Count Input",

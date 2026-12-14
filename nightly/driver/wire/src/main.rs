@@ -28,12 +28,27 @@ const USAGE: &str = "usage: rust2-wire (lock|check) [--manifest-path Cargo.toml]
 #[derive(PartialEq, Serialize, Deserialize)]
 struct Entry {
 	site: String,
-	dependencies: BTreeMap<String, String>,
+	dependencies: BTreeMap<String, Dependency>,
 	schema: Result<Definition, String>,
+}
+
+// Compiler identities are local to this run. Only display names enter the lock.
+#[derive(PartialEq, Serialize, Deserialize)]
+struct Dependency {
+	site: String,
+	origin: Origin,
+}
+
+#[derive(PartialEq, Serialize, Deserialize)]
+enum Origin {
+	Local,
+	External(u64),
+	Time(Vec<PathBuf>),
 }
 
 #[derive(Serialize, Deserialize)]
 struct Sidecar {
+	krate: u64,
 	primary: bool,
 	types: BTreeMap<Direction, BTreeMap<String, Entry>>,
 }
@@ -42,11 +57,15 @@ fn main() -> ExitCode {
 	let args: Vec<_> = env::args().collect();
 	if let Some(invocation) = Invocation::detect(&args) {
 		return invocation.run("rust2-wire", args, |args, _| {
-			if args
-				.windows(2)
-				.any(|a| a[0] == "--crate-name" && a[1].starts_with("build_script_"))
-				|| !args.iter().any(|a| a == "--crate-name")
-			{
+			// In cargo check, build scripts are linked host binaries. Cargo sets
+			// CARGO_BIN_NAME for ordinary binaries, including build_script_*.
+			let build_script = env::var_os("CARGO_BIN_NAME").is_none()
+				&& args.windows(2).any(|a| a[0] == "--crate-type" && a[1] == "bin")
+				&& args.iter().any(|a| {
+					a.strip_prefix("--emit=")
+						.is_some_and(|kinds| kinds.split(',').any(|kind| kind == "link"))
+				});
+			if build_script || !args.iter().any(|a| a == "--crate-name") {
 				return Ok(None);
 			}
 			Ok(Some(Box::new(collect::Collector::default())))
@@ -107,12 +126,14 @@ fn run(args: &[String]) -> Result<(), Error> {
 		return Err("cargo check failed".into());
 	}
 	let mut entries = BTreeMap::new();
+	let mut sources = BTreeSet::new();
 	let mut roots = BTreeSet::new();
 	for file in fs::read_dir(run.path())? {
 		let side: Sidecar = serde_json::from_slice(&fs::read(file?.path())?)?;
 		for (dir, types) in side.types {
 			for (name, entry) in types {
 				let key = (dir, name);
+				sources.insert((side.krate, key.clone()));
 				if side.primary {
 					roots.insert(key.clone());
 				}
@@ -137,13 +158,32 @@ fn run(args: &[String]) -> Result<(), Error> {
 			continue;
 		};
 		sites.insert((dir, name.clone()), entry.site);
-		for (dep, site) in entry.dependencies {
+		for (dep, Dependency { site, origin }) in entry.dependencies {
 			let key = (dir, dep.clone());
-			if !sites.contains_key(&key)
-				&& !entries.contains_key(&key)
-				&& let Some(entry) = time::definition(&dep, &site, &modes)
-			{
-				entries.insert(key.clone(), entry);
+			match origin {
+				Origin::External(id) if !sources.contains(&(id, key.clone())) => {
+					errors.insert(format!("{site}: no workspace {dir:?} schema for {dep}"));
+					continue;
+				}
+				Origin::Time(paths) => {
+					let schema = paths
+						.iter()
+						.find_map(|path| modes.get(path))
+						.and_then(|mode| time::definition(&dep, *mode));
+					let Some(schema) = schema else {
+						errors.insert(format!("{site}: no compiled time schema for {dep}"));
+						continue;
+					};
+					let types = lock.entry(dir).or_default();
+					if entries.contains_key(&key) || types.get(&dep).is_some_and(|old| *old != schema) {
+						errors.insert(format!("{site}: conflicting representations of {dep}"));
+					} else {
+						types.insert(dep, schema);
+						sites.insert(key, site);
+					}
+					continue;
+				}
+				_ => {}
 			}
 			if entries.contains_key(&key) {
 				roots.insert(key);

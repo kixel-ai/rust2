@@ -17,7 +17,7 @@ struct Lower<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
 	input: bool,
 	adapters: &'a adapters::Adapters,
-	deps: &'a mut BTreeMap<String, String>,
+	deps: &'a mut BTreeMap<String, Dependency>,
 	docs: BTreeMap<String, String>,
 }
 
@@ -27,7 +27,7 @@ pub fn definition<'tcx>(
 	imp: DefId,
 	dir: Direction,
 	source: &str,
-	deps: &mut BTreeMap<String, String>,
+	deps: &mut BTreeMap<String, Dependency>,
 	adapters: &adapters::Adapters,
 ) -> Result<Definition, String> {
 	let id = adt.did();
@@ -125,7 +125,12 @@ pub fn definition<'tcx>(
 					} {
 						continue;
 					}
-					if a.untagged() || a.serialize_with().is_some() || a.deserialize_with().is_some() {
+					if a.untagged()
+						|| if input {
+							a.deserialize_with().is_some()
+						} else {
+							a.serialize_with().is_some()
+						} {
 						return Err(format!("{}: unsupported variant codec", site(tcx, def.def_id)));
 					}
 					let name = lower.name(a.name());
@@ -233,7 +238,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 			let value = if let Some(adapter) = adapter {
 				let function = adapter.to_token_stream().to_string().replace(' ', "");
 				self.adapters
-					.resolve(self.tcx, id, &function)
+					.resolve(self.tcx, id, &function, self.input)
 					.ok_or_else(|| format!("{}: unsupported serde adapter {function}", site(self.tcx, id)))?
 			} else {
 				self.ty(self.tcx.type_of(id).instantiate_identity().skip_norm_wip(), id)?
@@ -242,7 +247,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 				return Ok(value);
 			}
 			if !matches!(style, Style::Struct) {
-				if a.skip_serializing_if().is_some() {
+				if !self.input && a.skip_serializing_if().is_some() {
 					return Err(format!("{}: conditional tuple field", site(self.tcx, id)));
 				}
 				if !self.input || (container.default().is_none() && a.default().is_none()) {
@@ -349,7 +354,19 @@ impl<'tcx> Lower<'_, 'tcx> {
 					| "jiff::zoned::Zoned"
 					| "serde_json::value::Value" => Shape::Scalar(name),
 					_ => {
-						self.deps.insert(name.clone(), site(tcx, id));
+						let krate = adt.did().krate;
+						let origin = if adt.did().is_local() {
+							Origin::Local
+						} else if tcx.crate_name(krate).as_str() == "time" {
+							Origin::Time(tcx.used_crate_source(krate).paths().map(|p| p.to_path_buf()).collect())
+						} else {
+							Origin::External(tcx.stable_crate_id(krate).as_u64())
+						};
+						let site = site(tcx, id);
+						if self.deps.get(&name).is_some_and(|dep| dep.origin != origin) {
+							return Err(format!("{site}: ambiguous workspace type {name}"));
+						}
+						self.deps.insert(name.clone(), Dependency { site, origin });
 						Shape::Reference(name, args.types().map(|t| self.ty(t, id)).collect::<Result<_, _>>()?)
 					}
 				}

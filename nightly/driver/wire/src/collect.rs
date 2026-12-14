@@ -76,6 +76,7 @@ impl Callbacks for Collector {
 			return Compilation::Continue;
 		};
 		let mut side = Sidecar {
+			krate: tcx.stable_crate_id(LOCAL_CRATE).as_u64(),
 			primary: env::var_os("CARGO_PRIMARY_PACKAGE").is_some(),
 			types: BTreeMap::new(),
 		};
