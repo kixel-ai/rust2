@@ -1,0 +1,61 @@
+# [L] Rewrite rust2-node as a direct native Node-API binding
+
+## Goal
+
+Replace `rust2-node`'s Web-cloned JS lowering (`ffi/node/runtime/rt.node.ts`, `node_runtime()` splicing onto `rust2-wasm`'s `rt.ts`, and linear-memory JS call wrappers) with a direct native Node-API C binding in `ffi/node/` built directly on `std_ref` (after [stable-umbrella](/quest/m1/ffi-split/stable-umbrella.md) and [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md)), dropping `rust2-node`'s interim dependency on `rust2-wasm` while generating complete public bindings and accurate TypeScript declarations across Node, Bun, and Deno that preserve every Rust semantic rule (integer widths/overflow, check-once wrappers, drop order, laziness, error paths, borrow/move/thread/ABI/contract checks), cross-export interoperability, and competitive measured performance against `main`'s `ts-addon`.
+
+Non-goals: changing Web (`rust2-wasm`) bindings or `@rust2/std`'s Web semantics, changing `api.json`'s schema (`names["Node"]` preserved), or implementing legacy `Object::lent`/`Lender` in native Node-API (retired onto `std_ref` by [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md)).
+
+## Plan
+
+Decided 2026-12-14 (afk, `/quest-afk`): split out of [js-bindings](/quest/m1/ffi-split/js-bindings.md) after pre-start `quest advise` flagged throwaway legacy-borrow work, measured 2.5–7× N-API performance tradeoffs, unspecified `@rust2/std` `#private`-field/`cancelSibling` interop, and missed test/bench harnesses. Sequenced after [stable-umbrella](/quest/m1/ffi-split/stable-umbrella.md) and [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md) so the rewrite builds on stable Rust directly over `std_ref`, and held on the three unresolved `## Waiting` design forks below until the maintainer settles them.
+
+### Architecture, runtime boundaries, and proven constraints
+
+- **Minimal ESM loader across Node, Bun, and Deno:** probing a compiled `napi_register_module_v1` addon on ARM Linux showed that pointing `package.json` `exports` directly at `./<lib>.node` works only experimentally on Node and is rejected by Bun 1.4.4 and Deno, whereas a minimal ESM `createRequire(import.meta.url)` loader works on all three. Emit the minimal ESM loader (matching the settled module layout below), accurate `.d.ts` declarations, and `package.json` (`"type": "module"`, `"exports"` with `types` before `default`) beside the consumer-staged `<lib>.node` (which `Owned` pruning spares).
+- **`rust2-node` / `rust2-js` / `rust2-wasm` decoupling:** remove `rust2-node`'s interim dependency on `rust2-wasm`, delete `ffi/node/runtime/rt.node.ts` and `rust2-js`'s `Mode::Node` / Node linear-memory lowering hooks, and reuse only shared TypeScript surface helpers from `rust2-js` (naming/escaping/taken words, JSDoc/deprecation formatting, TS type/declaration helpers, glue-contract `seal`).
+- **`rust2-std` (`node`/`relay`/`abi.txt`/`freeze.rs`) boundary:**
+  - Audit `ffi/std/node.rs` and `ffi/std/relay.rs` so only truly shared runtime code stays in `rust2-std` while generated per-export Node-API glue and addon-specific helpers live in `ffi/node/runtime/` + `src/node/mod.rs`.
+  - Keep `ffi/c/src/glue.rs`'s `node = ["rust2-std/node"]` feature and `inward` C-export filter aligned with what `src/node/mod.rs` links.
+  - Keep `ffi/tests/abi.rs` (including its `WIRE` constants `node.rs::{WIDE, MAX_SAFE, TOKENS, PROTOCOL}` and `ffi/std/abi.txt`), `cargo clippy -p rust2-std --all-features`, and `ffi/pack/src/freeze.rs` (`TARGETS` with feature `node`, `rust2-pack-std crate`) green — bumping `rust2-std`'s ABI/version if any released `abi.txt` item or `node`-feature public Rust API changes.
+- **Native Node-API semantics on `std_ref`:**
+  - Implement compound value lowering, handle/lifetime/disposal (`Symbol.dispose` + finalizers), call-scoped null-lender `std_ref` for owned handles and 4-word `std_ref` forwarding for `Ref`/`RefMut`, borrow/move/thread/ABI/contract checks in native initialization and calls, callbacks/closures/readers/futures, and per-environment cross-thread relay + teardown (`napi_add_env_cleanup_hook` / thread-safe functions) across Node, Bun, and Deno.
+  - Preserve `@rust2/std` check-once wrapper interoperability (`Bytes`, `Str`, `Char`, `NonZero`, and `StaticStr`/`StaticBytes` if landed) and cross-addon `Call` cancellation (`cancelSibling` in `ffi/tests/node.ts:529-537` / `ffi/tests/call-cancel.ts`) per the settled `## Waiting` decision below.
+
+### Harness, surface, and verification contracts
+
+Update every harness and surface check that currently assumes `node/*.ts` / `node/rt.ts` mirrors `web/`:
+- **`ffi/tests/api.ts` and `ffi/tests/node.ts`:** `ffi/tests/node.ts` delegates most cases (`script`, `futures`, `owned`, `closedObjects`, `lent`, `bounds`, `checks`, `payloads`, `outputs`, `broken`) to a rewritten copy of `ffi/tests/api.ts` importing `./node/*.ts` and `./node/rt.ts`, plus Node-only cases (`threads`, `crossing`, `workers`, `held`, `teardown`, and `cancelSibling` against `sibling.node`). Adapt both (or give Node its own non-`rt.ts` driver where needed) without dropping any coverage.
+- **`ffi/tests/fixtures/transcript/typescript.rs:189-224`:** currently emits `import * as api from "./node/index.ts"`, `import * as rt from "./node/rt.ts"`, and `import * as <Type> from "./node/<Type>.ts"` for `Binding::Node`; update emission to match the settled `node/` module layout and loader without `rt.ts`.
+- **`ffi/tests/protocol.ts`:** currently rewrites `./web/` to `./node/` with `rt.ts`; adapt for the native Node surface or add a dedicated Node protocol driver.
+- **`xtask/src/ffi/native.rs:416-427`:** `node_program()` copies `target/export/moq/node` and writes a `tsconfig.json` with `"include": ["main.ts", "node/*.ts"], "exclude": ["node/*.d.ts"]`; update it to type-check against Node's generated `.d.ts` declarations (matching the settled loader/layout).
+- **`bench/ffi/bench.sh:85-97`:** `node_bench()` rewrites `moq/bench/export.ts` from `./web/` to `./node/`, calls `field_threshold target/bench-node/node/rt.ts`, and runs `tsc -p target/bench-node`; update `node_bench()` (and `ffi/moq/moq.ts`, `ffi/moq/bench/export.ts`) so `bench/ffi` builds, type-checks, and benchmarks the native addon without `node/rt.ts`.
+- **`ffi/surface/surface.py` (and `test_surface.py`):** update `node.d.ts` extraction so it checks/normalizes Node's generated `.d.ts` files directly without requiring `.ts` wrapper implementations, and update `ffi/surface/{api,moq}/node.d.ts` (or `ffi/node/surface/` if [rust-surfaces](/quest/m3/repo-restructure/rust-surfaces.md) has landed).
+- **`ffi/tests/fixtures/shapes.rs:3331`:** `languages!(c, cpp, kotlin, python, swift, go, web);` currently omits `node` because Node shared Web's lowering; add a `node` round-trip driver to `shapes.rs` proving the new native compound lowering across all sampled IR shapes.
+- **Differential tests & benchmarks:**
+  - Verify against native Rust across Node, Bun, and Deno (`api_node`, `api_node_protocol`, `shapes` `node` round-trip, `just ffi moq-node`, `api_surface`, `just ffi moq-c --check-surface`, `ffi/tests/abi.rs`, `rust2-pack-std crate`, `test_package` / `test_package_std`).
+  - Measure against `main`'s `ts-addon` with `bench/ffi` (`RUST2_COUNT_LANGS="ts-node ts-addon"`), specifically comparing against the `bench/ffi/README.md:1449-1510` baselines (`track.is_closed()` 40 ns, `demand.start()` 25 ns, `track.largest()` 102 ns vs prior 345 ns N-API object / 45 ns scratch memory, `frame.payload` `<=64 B` ~230 ns vs prior ~560 ns `Uint8Array` copy and `100 B`–`1 MiB` ~264–286 ns, ready/wake/handoff frames). Investigate and resolve or document any regression against `main`'s `ts-addon` numbers without claiming unmeasured wins.
+
+## Waiting
+
+- Maintainer: How should native `rust2-node` resolve the measured N-API compound-return and small-byte performance tradeoff (`bench/ffi/README.md:1449-1510`: 345 ns to construct a plain N-API record object vs 45 ns via scratch memory / 102 ns `track.largest()`, and ~560 ns for a `<=64 B` `Uint8Array` copy vs ~230 ns via scratch memory, while scalar/handle calls like `track.is_closed()` at 40 ns and `demand.start()` at 25 ns already run as single-crossing native N-API stubs in `ffi/src/node.rs:167-266`)?
+  - Benchmark prototype first, allowing hybrid native/class or scratch-backed lowering for compound returns and small byte copies (Recommended) - measure plain N-API objects, native N-API record classes/lazy getters, and thin scratch-buffer lowering for small records and `<=64 B` byte slices on `bench/ffi`, keeping direct native N-API stubs for scalar/handle/object calls so the rewrite does not ship a 2.5–7× regression
+  - Strict wrapperless N-API returning plain JS objects for Web parity - emit zero JS call wrappers and construct plain JS objects and `Uint8Array`s directly in N-API, accepting any remaining N-API allocation cost that native caching cannot eliminate
+  - Wrapperless N-API returning native addon classes for compound records and bytes - emit zero JS call wrappers and expose native N-API wrapped objects instead of plain JS record objects, trading Web plain-object parity for lower crossing cost
+- Maintainer: How should native `rust2-node` interoperate with `@rust2/std` `#private`-field check-once wrappers (`Bytes`, `Str`, `Char`, `NonZero` in `ffi/runtime/std.ts:1-8`, `ffi/release/std/web.d.ts:261-383`) and cross-addon `Call` cancellation (`registerCall`/`callCancel` tested by `cancelSibling` in `ffi/tests/node.ts:529-537` and `ffi/tests/call-cancel.ts`), which C/N-API code cannot read directly?
+  - Pass `@rust2/std` internal helpers into the addon once at ESM init (Recommended) - cache N-API references to `@rust2/std`'s package helpers (`bytesArg`, `bytesRelease`, `strUtf8`, `charOf`, `nonZeroGet`, `registerCall`, `callCancel`, constructors) during loader init so Node shares one `@rust2/std` type identity with Web and preserves cross-addon `Bytes`/`Str`/`Char`/`NonZero` and `cancelSibling` interop
+  - Native Node-API std wrapper classes with a cross-addon native protocol - define native Node-API classes (`napi_type_tag_object` / shared vtable) for `Bytes`, `Str`, `Char`, `NonZero`, and `Call`, avoiding JS helper calls per crossing at the cost of diverging Node's std runtime types from `@rust2/std`
+  - Hybrid: `@rust2/std` via cached init helpers for `Str`/`Char`/`NonZero`/`Call`, native addon class for `Bytes` - preserve `@rust2/std` identity and `cancelSibling` for small check-once values and futures while backing `Bytes` with a native N-API class over `rust2-std`'s `Buf` vtable for cross-addon zero-copy lending
+- Maintainer: What `node/` module layout should the rewritten native Node-API package emit?
+  - Minimal ESM loader plus thin per-type re-export modules and `.d.ts` files (Recommended) - emit `node/index.js` + `node/index.d.ts` (minimal `createRequire` loader) alongside thin per-type re-export files (`node/<Type>.js` + `node/<Type>.d.ts`, zero call wrappers) so `import * as Counter from "./node/Counter.js"` stays uniform with Web and minimizes consumer/test churn
+  - Single-entry `node/index.js` + `node/index.d.ts` only - export all free functions and per-type namespaces from `node/index.js` / `node/index.d.ts` with no per-type files, updating all Node tests, transcript emission, `moq.ts`, and `bench/ffi` scripts to single-entry imports
+
+## Required
+
+- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - moves `rust2-ffi` and `ffi/tests` to the root stable workspace so the Node-API rewrite builds and tests on stable
+- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m1/ffi-native-surfaces/ts.md) - migrates Node off legacy `Object::lent`/`Lender` onto `std_ref` first so the native Node-API rewrite implements only `std_ref`
+
+## Related
+
+- [Split JS/TS backends into stable rust2-js, rust2-wasm, and rust2-node](/quest/m1/ffi-split/js-bindings.md) - performs the mechanical stable crate extraction ahead of this rewrite
+- [Intern 'static strings and bytes explicitly through std.StaticStr and std.StaticBytes](/quest/m1/ffi-static-wrappers.md) - adds `StaticStr`/`StaticBytes` wrappers across bindings once `ffi-split` settles
