@@ -272,12 +272,21 @@ pub fn holder(function: &Function, name: &str) -> String {
 	}
 }
 
-/// What a `_ref` twin takes or returns as a `std_ref`: a borrow of object `i`'s value, or of
-/// the bytes of a `str` or `[u8]`.
+/// What a `_ref` twin takes or returns as a `std_ref`: a borrow of object `i`'s value, of a
+/// `str`, as a `std_str_ref`, or of a `[u8]`, as a `std_bytes_ref`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lent {
 	Object(usize),
+	Str,
 	Bytes,
+}
+
+/// The borrow a `&str` or `&[u8]` crosses as.
+fn bytes(ty: &Type) -> Lent {
+	match ty {
+		Type::Str => Lent::Str,
+		_ => Lent::Bytes,
+	}
 }
 
 /// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
@@ -290,8 +299,19 @@ pub struct Twin {
 	pub receiver: Option<usize>,
 	/// What each parameter that crosses as a `std_ref` borrows, by its place.
 	pub params: Vec<Option<Lent>>,
-	/// What it returns as a `std_ref`, and whether that is a `&mut`.
-	pub returns: Option<(crate::ir::Mutability, Lent)>,
+	/// What it returns as a `std_ref`, if it does.
+	pub returns: Option<Back>,
+}
+
+/// A borrow a `_ref` twin returns as a `std_ref`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Back {
+	/// Whether it is a `&mut`.
+	pub m: crate::ir::Mutability,
+	pub lent: Lent,
+	/// Whether it is an `Option` of the borrow, a `std_ref` whose null `ptr` is `None`, as a
+	/// null pointer is in an `Option` of a buffer or a handle.
+	pub optional: bool,
 }
 
 /// The C side of an exported function.
@@ -616,100 +636,6 @@ pub fn native_key(collection: &Collection, inner: &Type, strings: bool) -> Optio
 		Type::Bool | Type::Int(_) | Type::Char => Some(key.clone()),
 		Type::String if strings => Some(key.clone()),
 		_ => None,
-	}
-}
-
-/// How a binding compares a value as Rust's `==` does where the value holds a `HashMap` or
-/// `HashSet` of a key [`native_key`] refuses, which crosses as a list in Rust's iteration order:
-/// that list's order never counts, and every other list's and tuple's does. A record or enum
-/// inside compares by its own class's equality, which applies this to its own fields.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Unordered {
-	/// Any value, by the binding's own Rust `==`.
-	Same,
-	/// A hash set's items in any order, a repeated one counting once, as Rust builds the set.
-	/// An item is a key, which holds nothing compared by its shape, as a hash collection has no
-	/// `Hash`.
-	Set,
-	/// A hash map's pairs in any order, of values of this shape, a repeated key's last value
-	/// counting, as Rust builds the map.
-	Pairs(Box<Unordered>),
-	/// A list's items, in order.
-	Seq(Box<Unordered>),
-	/// A native map's values, by key.
-	Map(Box<Unordered>),
-	/// A value or the language's null.
-	Opt(Box<Unordered>),
-	/// An `Option` inside another, as the runtime's own `Option` class holds it.
-	Wrapped(Box<Unordered>),
-	/// A `Result`'s value or error.
-	Res(Box<Unordered>, Box<Unordered>),
-	/// A tuple's elements, each in its place.
-	Tuple(Vec<Unordered>),
-}
-
-/// How a binding holds an `Option` inside another: Python wraps each inner level in its
-/// runtime's `Option`, whose value is null for `None`, and Kotlin only the first, whose `None`
-/// is its own and whose value is the next level's nullable.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Nesting {
-	Each,
-	First,
-}
-
-impl Unordered {
-	/// How a binding whose native maps and sets take `String` keys compares a value of `ty`,
-	/// unless it holds no hash collection that crosses as a list, whose order would count.
-	pub fn of(ty: &Type, nesting: Nesting) -> Option<Self> {
-		match ty {
-			Type::List(..) if ty.block().is_some() => None,
-			Type::List(collection @ (Collection::HashMap | Collection::HashSet), inner) => {
-				match native_key(collection, inner, true) {
-					// A native set's key is a scalar or a string, which holds none.
-					Some(_) => match &**inner {
-						Type::Tuple(pair) => Self::of(&pair[1], nesting).map(|v| Self::Map(Box::new(v))),
-						_ => None,
-					},
-					None => Some(match &**inner {
-						Type::Tuple(pair) if *collection == Collection::HashMap => {
-							Self::Pairs(Box::new(Self::of(&pair[1], nesting).unwrap_or(Self::Same)))
-						}
-						_ => Self::Set,
-					}),
-				}
-			}
-			Type::List(_, inner) => Self::of(inner, nesting).map(|s| Self::Seq(Box::new(s))),
-			Type::Option(inner) => Self::some(inner, nesting).map(|s| Self::Opt(Box::new(s))),
-			Type::Result(ok, err) => match (Self::of(ok, nesting), Self::of(err, nesting)) {
-				(None, None) => None,
-				(ok, err) => Some(Self::Res(
-					Box::new(ok.unwrap_or(Self::Same)),
-					Box::new(err.unwrap_or(Self::Same)),
-				)),
-			},
-			Type::Tuple(elements) => {
-				let each: Vec<Option<Self>> = elements.iter().map(|e| Self::of(e, nesting)).collect();
-				(each.iter().any(Option::is_some))
-					.then(|| Self::Tuple(each.into_iter().map(|e| e.unwrap_or(Self::Same)).collect()))
-			}
-			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => Self::of(inner, nesting),
-			_ => None,
-		}
-	}
-
-	/// [`Unordered::of`] the `Some` of an `Option<ty>`.
-	fn some(ty: &Type, nesting: Nesting) -> Option<Self> {
-		match ty {
-			Type::Box(inner) | Type::Ref(_, inner) => Self::some(inner, nesting),
-			Type::Option(inner) => {
-				let value = match nesting {
-					Nesting::Each => Self::some(inner, nesting).map(|s| Self::Opt(Box::new(s))),
-					Nesting::First => Self::of(inner, nesting),
-				};
-				value.map(|s| Self::Wrapped(Box::new(s)))
-			}
-			ty => Self::of(ty, nesting),
-		}
 	}
 }
 
@@ -2103,7 +2029,7 @@ impl<'a> Abi<'a> {
 						if *m == Mutability::Not
 							&& !param.interned && function.lenders.contains(&crate::ir::Arg::Param(n)) =>
 					{
-						Some(Lent::Bytes)
+						Some(bytes(inner))
 					}
 					_ => None,
 				},
@@ -2111,9 +2037,10 @@ impl<'a> Abi<'a> {
 			})
 			.collect();
 		// A borrow it returns is a `std_ref` where it borrows from arguments and each is one,
-		// whose lender it names; a `'static` borrow names none, so it crosses as before. So
-		// does a packed struct's unaligned field, which its getter reads out into a temporary
-		// no borrow outlives.
+		// whose lender it names, or from `'static`, which names none: an object's, as no
+		// handle would stand for it, but not a `str`'s or a slice's, which crosses as before
+		// unless an argument lends it. So does a packed struct's unaligned field, which its
+		// getter reads out into a temporary no borrow outlives.
 		let unaligned = matches!(
 			function.access,
 			Access::Field {
@@ -2128,19 +2055,27 @@ impl<'a> Abi<'a> {
 				crate::ir::Arg::Receiver => receiver.is_some(),
 				crate::ir::Arg::Param(n) => params[*n].is_some(),
 				crate::ir::Arg::Unpassed => false,
+				crate::ir::Arg::Static => true,
 			});
-		let returns = match &function.ok {
+		let (borrow, optional) = match &function.ok {
+			Type::Option(inner) => (&**inner, true),
+			ok => (ok, false),
+		};
+		let returns = match borrow {
 			Type::Ref(m, inner) if lent => match **inner {
 				Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
-				Type::Str | Type::Slice => Some((*m, Lent::Bytes)),
+				Type::Str | Type::Slice if !function.lenders.contains(&crate::ir::Arg::Static) => {
+					Some((*m, bytes(inner)))
+				}
 				_ => None,
 			},
 			_ => None,
-		};
+		}
+		.map(|(m, lent)| Back { m, lent, optional });
 		if returns.is_none() {
 			params
 				.iter_mut()
-				.for_each(|lent| _ = lent.take_if(|lent| *lent == Lent::Bytes));
+				.for_each(|lent| _ = lent.take_if(|lent| matches!(lent, Lent::Str | Lent::Bytes)));
 		}
 		// A lent handle stands for what it returns but where that is a `std_ref`, which only a
 		// handle's own borrow makes.
@@ -2151,14 +2086,10 @@ impl<'a> Abi<'a> {
 		}
 		let call = &mut export.call;
 		call.name = join(&call.name, "ref");
-		let ref_ty = |ty: &Type| match ty {
-			Type::Ref(m, inner) => match **inner {
-				Type::Object(i) => Ty::Ref(join(&self.object(i), if *m == Mutability::Mut { "mut" } else { "ref" })),
-				Type::Str => Ty::StrRef,
-				Type::Slice => Ty::BytesRef,
-				_ => unreachable!("only objects and bytes cross as borrows"),
-			},
-			_ => unreachable!("only references cross as borrows"),
+		let ref_ty = |m: Mutability, lent: Lent| match lent {
+			Lent::Object(i) => Ty::Ref(join(&self.object(i), if m == Mutability::Mut { "mut" } else { "ref" })),
+			Lent::Str => Ty::StrRef,
+			Lent::Bytes => Ty::BytesRef,
 		};
 		if let Some(i) = receiver {
 			let suffix = if function.receiver == Some(Receiver::Mut) {
@@ -2168,20 +2099,18 @@ impl<'a> Abi<'a> {
 			};
 			call.params[0].1 = Ty::Ref(join(&self.object(i), suffix));
 		}
-		for (param, _) in function
-			.params
-			.iter()
-			.zip(&params)
-			.filter(|(_, object)| object.is_some())
-		{
+		for (param, lent) in (function.params.iter()).zip(&params) {
+			let (Type::Ref(m, _), Some(lent)) = (&param.ty, lent) else {
+				continue;
+			};
 			let name = escape(&param.name);
 			let at = (call.params.iter())
 				.position(|(n, _)| *n == name)
 				.expect("a C parameter for each");
-			call.params[at].1 = ref_ty(&param.ty);
+			call.params[at].1 = ref_ty(*m, *lent);
 		}
-		if returns.is_some() {
-			let ty = ref_ty(&function.ok);
+		if let Some(Back { m, lent, .. }) = returns {
+			let ty = ref_ty(m, lent);
 			match function.err {
 				Some(_) => {
 					let out = (call.params.iter_mut())

@@ -109,9 +109,10 @@ declare -A scope=(
     [cpp]="^(ffi/cpp/|$c_abi|$stable)"
     [swift]="^(ffi/swift/|$c_abi|$stable)"
     [go]="^(ffi/go/|$c_abi|$stable)"
-    [kt]="^(ffi/kt/|$c_abi|$stable)"
-    [py]="^(ffi/py/|$c_abi|$stable)"
+    [kt]="^(ffi/(kt/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
+    [py]="^(ffi/(py/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
     [step]="^(step/|$stable)"
+    [zlib]="^(web/zlib/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
@@ -122,16 +123,16 @@ declare -A scope=(
     [ffi]="^(xtask/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(xtask/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [ts]="^(web/zlib/|xtask/|nightly/(ts|driver|extract)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
-    [interop]="^(xtask/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go kt py step xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go kt py step zlib xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go kt py step '
+stable_modules=' package release vango ir c cpp swift go kt py step zlib '
 nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -234,8 +235,8 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango)')
-        nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
+        stable_loads=$(loads '(ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango|web/zlib)')
+        nightly_loads=$(loads '(nightly|ffi|step|web/zlib)' | grep -vE '^ffi/(pack|std)/' || true)
         # ffi, interop, and ts build the driver front end, without the standalone verifiers.
         front=$(grep -vE '^nightly/driver/(lite|pure)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
@@ -337,6 +338,7 @@ check_go() { stable_check -p rust2-go; }
 check_kt() { stable_check -p rust2-kt; }
 check_py() { stable_check -p rust2-py; }
 check_step() { stable_check -p rust2-step; }
+check_zlib() { stable_check -p rust2-zlib; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -357,6 +359,7 @@ test_go() { stable_test -p rust2-go; }
 test_kt() { stable_test -p rust2-kt; }
 test_py() { stable_test -p rust2-py; }
 test_step() { stable_test -p rust2-step; }
+test_zlib() { stable_test -p rust2-zlib; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.

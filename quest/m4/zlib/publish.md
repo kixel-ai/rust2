@@ -41,10 +41,6 @@ Implements the release, versioning, and freeze contract of
   initial crates.io trusted-publisher registration
   under `std.yml` + `release` environment if not already registered.
 
-## Required
-
-- [Crate and differential harness](/quest/m4/zlib/crate.md) - the crate and `web/zlib/wasm/` source to freeze and publish
-
 ## Related
 
 - [Verify the first release cut](/quest/m3/verify-first-release-cut.md) - owns the `release` branch cut freeze and trusted-publisher verification

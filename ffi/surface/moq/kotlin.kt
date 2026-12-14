@@ -5,6 +5,8 @@ enum class Bound {
 	EXCLUDED,
 }
 data class BoundU64(val kind: Bound, @get:kotlin.jvm.JvmName("getValue") val value: kotlin.ULong) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
 	companion object {}
 }
 data class BoundsU64(val start: BoundU64, val end: BoundU64)
@@ -1493,7 +1495,7 @@ enum class KuicSockUdpEcnCodepoint(internal val value: Int) {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("fromBits") fun fromBits(x: kotlin.UByte): moq.KuicSockUdpEcnCodepoint?
 	}
 }
-enum class Level(internal val value: Int) {
+enum class Level(internal val value: Int) : rust2.std.Keyable {
 	ERROR(0),
 	WARN(1),
 	INFO(2),
@@ -1501,9 +1503,10 @@ enum class Level(internal val value: Int) {
 	TRACE(4);
 	final override fun toString(): kotlin.String
 	fun partialCompareTo(other: moq.Level): kotlin.Int?
+	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
 	companion object {}
 }
-class Park internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Park internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.Park
@@ -1513,7 +1516,7 @@ class Park internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(waiter: moq.Waiter): moq.Park
 	}
 }
-class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.Waiter
 	fun isNoop(): kotlin.Boolean
@@ -1527,7 +1530,7 @@ class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic suspend fun pollFuture(future: suspend () -> kotlin.Unit)
 	}
 }
-class WaiterList internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class WaiterList internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun register(waiter: moq.Waiter)
@@ -1539,18 +1542,18 @@ class WaiterList internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.WaiterList
 	}
 }
-class DecodeError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class DecodeError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.DecodeError
 }
-class Driver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Driver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	@kotlin.jvm.JvmName("poll-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun poll(now: moq.ClockInstant, waiter: moq.Waiter): moq.ClockInstant?
 }
-class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Identity> {
+class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Identity> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -1565,7 +1568,7 @@ class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic fun random(): moq.Identity
 	}
 }
-class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Path> {
+class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Path> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -1591,7 +1594,7 @@ class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic fun empty(): moq.Path
 	}
 }
-class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Prefix> {
+class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Prefix> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -1611,7 +1614,7 @@ class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic fun all(): moq.Prefix
 	}
 }
-class Prefixes internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Prefixes internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.Prefixes
@@ -1633,7 +1636,7 @@ class Prefixes internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic fun all(): moq.Prefixes
 	}
 }
-class Server internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Server internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.Server
 	fun withPublisherProducer(publish: moq.OriginProducer): moq.Server
@@ -1655,7 +1658,7 @@ class Server internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.Server
 	}
 }
-class Session internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Session internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.Session
@@ -1678,7 +1681,7 @@ class Session internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	suspend fun livenessChanged(last: moq.TransportLiveness): moq.TransportLiveness?
 	fun auth(): moq.AuthHandle
 }
-class Client internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Client internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.Client
 	fun withPublisherProducer(publish: moq.OriginProducer): moq.Client
@@ -1702,7 +1705,7 @@ class Client internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.Client
 	}
 }
-class Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -1715,7 +1718,7 @@ class Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic fun fromTransportMemoryError(err: moq.TransportMemoryError): moq.Error
 	}
 }
-class Version internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Version internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -1730,7 +1733,7 @@ class Version internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic val ALL: kotlin.collections.List<moq.Version>
 	}
 }
-class Versions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Versions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.Versions
@@ -1743,7 +1746,7 @@ class Versions internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Versions
 	}
 }
-class ClockClock internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClockClock internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.ClockClock
@@ -1756,7 +1759,7 @@ class ClockClock internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic fun current(): moq.ClockClock
 	}
 }
-class ClockDeadline internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClockDeadline internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	@kotlin.jvm.JvmName("set") fun set(at: moq.ClockInstant?)
@@ -1767,7 +1770,7 @@ class ClockDeadline internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic fun after(deadlines: moq.ClockDeadlines, duration: rust2.std.Duration): moq.ClockDeadline
 	}
 }
-class ClockDeadlines internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClockDeadlines internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.ClockDeadlines
 	@kotlin.jvm.JvmName("advance-kotlin") fun advance(now: moq.ClockInstant)
@@ -1779,11 +1782,11 @@ class ClockDeadlines internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_-kotlin") fun new(now: moq.ClockInstant): moq.ClockDeadlines
 	}
 }
-class ClockEntered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClockEntered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 }
-class ClockManual internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClockManual internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.ClockManual
@@ -1800,16 +1803,16 @@ class ClockManual internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.ClockManual
 	}
 }
-class ClockRng internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClockRng internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 }
-class ClockInterval internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClockInterval internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("tick-kotlin") suspend fun tick(): moq.ClockInstant
 	fun setMissedTickBehavior(missed: moq.ClockMissedTickBehavior)
 	fun period(): rust2.std.Duration
 }
-class ClockWallMap internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ClockWallMap internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.ClockWallMap
@@ -1820,7 +1823,7 @@ class ClockWallMap internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic val TOLERANCE: rust2.std.Duration
 	}
 }
-class CoopBudget internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class CoopBudget internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.CoopBudget
@@ -1829,7 +1832,7 @@ class CoopBudget internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(passes: kotlin.UInt): moq.CoopBudget
 	}
 }
-class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalog
@@ -1869,7 +1872,7 @@ class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalog
 	}
 }
-class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalog_Extra
@@ -1908,7 +1911,7 @@ class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalog_Extra
 	}
 }
-class HangCatalogExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogExt
@@ -1947,13 +1950,13 @@ class HangCatalogExt internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalogExt
 	}
 }
-class HangError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.HangError
 }
-class MuxClock internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxClock internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxClock
@@ -1971,7 +1974,7 @@ class MuxClock internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("at-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun at(epoch: moq.ClockInstant, wall: moq.ClockWall): moq.MuxClock
 	}
 }
-class MuxIngest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxIngest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxIngest
@@ -1988,7 +1991,7 @@ class MuxIngest internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxIngest
 	}
 }
-class MuxLingerUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxLingerUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	suspend fun wait()
 	companion object {
@@ -1996,7 +1999,7 @@ class MuxLingerUnit internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcasts: kotlin.collections.List<moq.BroadcastProducer>, duration: rust2.std.Duration): moq.MuxLingerUnit
 	}
 }
-class MuxPacer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxPacer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withLead(lead: rust2.std.Duration): moq.MuxPacer
 	fun withDelay(delay: rust2.std.Duration): moq.MuxPacer
@@ -2008,14 +2011,14 @@ class MuxPacer internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxPacer
 	}
 }
-class MuxBinding internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxBinding internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun broadcast(): moq.BroadcastConsumer
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastConsumer): moq.MuxBinding
 	}
 }
-class MuxSource internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxSource internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxSource
 	fun stats(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>
@@ -2032,13 +2035,13 @@ class MuxSource internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(origin: moq.OriginConsumer, broadcast: moq.BroadcastConsumer): moq.MuxSource
 	}
 }
-class MuxError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxError
 }
-class TokioDuration internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<TokioDuration> {
+class TokioDuration internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<TokioDuration> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -2051,7 +2054,7 @@ class TokioDuration internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioDuration
 	}
 }
-class TokioBackoff internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioBackoff internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioBackoff
@@ -2072,7 +2075,7 @@ class TokioBackoff internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioBackoff
 	}
 }
-class TokioClient internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioClient internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TokioClient
 	fun withPublisherProducer(publish: moq.OriginProducer): moq.TokioClient
@@ -2095,7 +2098,7 @@ class TokioClient internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(TokioErrorException::class) fun new(config: moq.TokioClientConfig): moq.TokioClient
 	}
 }
-class TokioConnecting internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioConnecting internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TokioConnecting
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun pollEstablished(): moq.TokioConnection
@@ -2109,7 +2112,7 @@ class TokioConnecting internal constructor(raw: Long, lent: Boolean = false) : A
 	fun tokens(): moq.AuthTokens
 	fun auth(): moq.AuthHandle
 }
-class TokioConnection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioConnection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioConnection
@@ -2131,7 +2134,7 @@ class TokioConnection internal constructor(raw: Long, lent: Boolean = false) : A
 	fun tokens(): moq.AuthTokens
 	fun monitor(): moq.TokioConnectionMonitor
 }
-class TokioError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -2140,7 +2143,7 @@ class TokioError internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun isAuth(): kotlin.Boolean
 	@kotlin.jvm.JvmName("status") fun status(): kotlin.UShort?
 }
-class TokioLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioLog
@@ -2153,7 +2156,7 @@ class TokioLog internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(level: moq.Level): moq.TokioLog
 	}
 }
-class TokioServer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioServer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun servePublish(origin: moq.OriginConsumer)
 	fun tlsAcceptor(): moq.MoqTokioTcpTlsAcceptor?
@@ -2167,30 +2170,30 @@ class TokioServer internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(TokioErrorException::class) fun new(config: moq.TokioServerConfig): moq.TokioServer
 	}
 }
-class AuthWatch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthWatch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun peek(): moq.AuthGrant?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun changed(): moq.AuthGrant?
 }
-class AuthRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	suspend fun next(): moq.AuthRequest?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.AuthRequest>
 }
-class AuthRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun token(): rust2.std.Bytes
 	suspend fun closed(): moq.Error
 	fun accept(grant: moq.AuthGrant): moq.AuthIssued
 	fun reject(code: moq.SessionError, reason: rust2.std.Str)
 }
-class AuthIssued internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthIssued internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun update(grant: moq.AuthGrant)
 	fun revoke(code: moq.SessionError, reason: rust2.std.Str)
 	suspend fun closed(): moq.Error
 }
-class AuthGrant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthGrant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.AuthGrant
@@ -2207,7 +2210,7 @@ class AuthGrant internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic fun all(): moq.AuthGrant
 	}
 }
-class AuthHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.AuthHandle
 	fun grant(): moq.AuthWatch
@@ -2219,7 +2222,7 @@ class AuthHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.AuthHandle
 	}
 }
-class AuthCredential internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthCredential internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.AuthCredential
@@ -2229,7 +2232,7 @@ class AuthCredential internal constructor(raw: Long, lent: Boolean = false) : Au
 	suspend fun closed(): moq.Error
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun answered()
 }
-class AuthToken internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthToken internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.AuthToken
@@ -2237,7 +2240,7 @@ class AuthToken internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	override fun hashCode(): kotlin.Int
 	fun asStr(): rust2.std.Str
 }
-class AuthTokens internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AuthTokens internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.AuthTokens
 	fun handle_(): moq.AuthHandle
@@ -2247,7 +2250,7 @@ class AuthTokens internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(tokens: kotlin.collections.List<moq.AuthToken>): moq.AuthTokens
 	}
 }
-class GoawayGoaway internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class GoawayGoaway internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.GoawayGoaway
@@ -2262,12 +2265,12 @@ class GoawayGoaway internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic fun redirect(uri: rust2.std.Str): moq.GoawayGoaway
 	}
 }
-class GoawayConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class GoawayConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.GoawayConsumer
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun poll(): moq.GoawayGoaway
 }
-class PathRelative internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class PathRelative internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -2283,7 +2286,7 @@ class PathRelative internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic fun empty(): moq.PathRelative
 	}
 }
-class ReconnectBackoff internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ReconnectBackoff internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.ReconnectBackoff
@@ -2303,7 +2306,7 @@ class ReconnectBackoff internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.ReconnectBackoff
 	}
 }
-class ReconnectHandover internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ReconnectHandover internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.ReconnectHandover
@@ -2317,7 +2320,7 @@ class ReconnectHandover internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.ReconnectHandover
 	}
 }
-class ReconnectConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ReconnectConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.ReconnectConfig
@@ -2339,7 +2342,7 @@ class ReconnectConfig internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.ReconnectConfig
 	}
 }
-class ReconnectDialError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ReconnectDialError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun url(): moq.Url
@@ -2347,7 +2350,7 @@ class ReconnectDialError internal constructor(raw: Long, lent: Boolean = false) 
 	fun present(tokens: kotlin.collections.List<moq.AuthToken>)
 	fun fail(err: moq.TokioError)
 }
-class ReconnectDialsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ReconnectDialsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.ReconnectDialsError
 	suspend fun next(): moq.ReconnectDialError?
@@ -2357,7 +2360,7 @@ class ReconnectDialsError internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.ReconnectDialsError
 	}
 }
-class ServerHandshake internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class ServerHandshake internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun path(): rust2.std.Str
 	fun role(): moq.SetupRole?
@@ -2378,7 +2381,7 @@ class ServerHandshake internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun ok(): kotlin.Pair<moq.Session, moq.Driver>
 	fun close_(err: moq.Error)
 }
-class SessionStats internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class SessionStats internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.SessionStats
@@ -2414,7 +2417,7 @@ class SessionStats internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.SessionStats
 	}
 }
-class SessionLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class SessionLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.SessionLimits
@@ -2428,7 +2431,7 @@ class SessionLimits internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.SessionLimits
 	}
 }
-class StatsTier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsTier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -2442,7 +2445,7 @@ class StatsTier internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: moq.Path): moq.StatsTier
 	}
 }
-class StatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsSnapshot
@@ -2456,7 +2459,7 @@ class StatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsSnapshot
 	}
 }
-class StatsReport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsReport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsReport
@@ -2468,7 +2471,7 @@ class StatsReport internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsReport
 	}
 }
-class StatsTrafficEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsTrafficEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsTrafficEntry
@@ -2485,7 +2488,7 @@ class StatsTrafficEntry internal constructor(raw: Long, lent: Boolean = false) :
 	val closedGet: kotlin.Boolean
 	fun closedSet(value: kotlin.Boolean)
 }
-class StatsAnnounced internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsAnnounced internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsAnnounced
@@ -2499,7 +2502,7 @@ class StatsAnnounced internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsAnnounced
 	}
 }
-class StatsSessionEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsSessionEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsSessionEntry
@@ -2514,7 +2517,7 @@ class StatsSessionEntry internal constructor(raw: Long, lent: Boolean = false) :
 	val closedGet: kotlin.Boolean
 	fun closedSet(value: kotlin.Boolean)
 }
-class StatsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsConfig
@@ -2529,7 +2532,7 @@ class StatsConfig internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.StatsConfig
 	}
 }
-class StatsRegistry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsRegistry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.StatsRegistry
 	fun isEnabled(): kotlin.Boolean
@@ -2542,7 +2545,7 @@ class StatsRegistry internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic fun disabled(): moq.StatsRegistry
 	}
 }
-class StatsHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.StatsHandle
 	fun refuse(refusal: moq.StatsRefusal)
@@ -2552,7 +2555,7 @@ class StatsHandle internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsHandle
 	}
 }
-class StatsRefusal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsRefusal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsRefusal
@@ -2564,7 +2567,7 @@ class StatsRefusal internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: moq.Path, reason: moq.StatsRefusalKind): moq.StatsRefusal
 	}
 }
-class StatsSessionInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsSessionInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsSessionInfo
@@ -2577,13 +2580,13 @@ class StatsSessionInfo internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: moq.Path): moq.StatsSessionInfo
 	}
 }
-class StatsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsWire
 	}
 }
-class StatsSession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsSession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.StatsSession
 	fun wire(counters: moq.TransportWire): moq.StatsWire
@@ -2592,7 +2595,7 @@ class StatsSession internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsSession
 	}
 }
-class StatsBill internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class StatsBill internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.StatsBill
@@ -2601,7 +2604,7 @@ class StatsBill internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsBill
 	}
 }
-class TransportWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TransportWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TransportWire
@@ -2625,7 +2628,7 @@ class TransportWire internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.TransportWire
 	}
 }
-class TransportProbe internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TransportProbe internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TransportProbe
@@ -2636,7 +2639,7 @@ class TransportProbe internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.TransportProbe
 	}
 }
-class BandwidthLimit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthLimit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.BandwidthLimit
@@ -2648,25 +2651,25 @@ class BandwidthLimit internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(cap: moq.BandwidthCap?): moq.BandwidthLimit
 	}
 }
-class BandwidthDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BandwidthDemand
 	fun wanted(): kotlin.Boolean
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun wantedChanged(): kotlin.Boolean
 }
-class BandwidthReservation internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthReservation internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("rate") fun rate(): moq.BandwidthRate?
 	fun consume(): moq.BandwidthConsumer
 	@kotlin.jvm.JvmName("update-kotlin") fun update(max: moq.BandwidthRate)
 }
-class BandwidthViewer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthViewer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("rate") fun rate(): moq.BandwidthRate?
 	fun consume(): moq.BandwidthConsumer
 	@kotlin.jvm.JvmName("update-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun update(max: moq.BandwidthRate)
 }
-class BandwidthCap internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthCap internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.BandwidthCap
@@ -2682,7 +2685,7 @@ class BandwidthCap internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_-kotlin") fun new(rate: moq.BandwidthRate): moq.BandwidthCap
 	}
 }
-class BandwidthProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BandwidthProducer
 	@kotlin.jvm.JvmName("set") @kotlin.jvm.Throws(ErrorException::class) fun set(bitrate: moq.BandwidthRate?)
@@ -2694,12 +2697,12 @@ class BandwidthProducer internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.BandwidthProducer
 	}
 }
-class BandwidthWeak internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthWeak internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BandwidthWeak
 	fun consume(): moq.BandwidthConsumer
 }
-class BandwidthAllocator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthAllocator internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.BandwidthAllocator
@@ -2711,7 +2714,7 @@ class BandwidthAllocator internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic fun unlimited(): moq.BandwidthAllocator
 	}
 }
-class BandwidthViewers internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthViewers internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.BandwidthViewers
@@ -2723,19 +2726,19 @@ class BandwidthViewers internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(estimate: moq.BandwidthWeak): moq.BandwidthViewers
 	}
 }
-class BandwidthConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BandwidthConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BandwidthConsumer
 	@kotlin.jvm.JvmName("peek") fun peek(): moq.BandwidthRate?
 	fun probed(): kotlin.Boolean
 	@kotlin.jvm.JvmName("changed") @kotlin.jvm.Throws(ErrorException::class) suspend fun changed(): moq.BandwidthRate?
 }
-class BroadcastDatagramRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastDatagramRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BroadcastDatagramRequests
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun requested(): moq.DatagramRequest
 }
-class BroadcastConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BroadcastConsumer
 	@kotlin.jvm.Throws(ErrorException::class) fun tracks(): moq.BroadcastTracks
@@ -2747,13 +2750,13 @@ class BroadcastConsumer internal constructor(raw: Long, lent: Boolean = false) :
 	suspend fun closed()
 	fun isClone(other: moq.BroadcastConsumer): kotlin.Boolean
 }
-class BroadcastDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BroadcastDemand
 	fun wanted(): kotlin.Boolean
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun wantedChanged(): kotlin.Boolean
 }
-class BroadcastInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.BroadcastInfo
@@ -2771,7 +2774,7 @@ class BroadcastInfo internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.BroadcastInfo
 	}
 }
-class BroadcastProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BroadcastProducer
 	fun info(): moq.BroadcastInfo
@@ -2790,7 +2793,7 @@ class BroadcastProducer internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(info: moq.BroadcastInfo): moq.BroadcastProducer
 	}
 }
-class BroadcastRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.BroadcastRequests
 	fun info(): moq.BroadcastInfo
@@ -2801,7 +2804,7 @@ class BroadcastRequests internal constructor(raw: Long, lent: Boolean = false) :
 	suspend fun closed()
 	fun isClone(other: moq.BroadcastRequests): kotlin.Boolean
 }
-class BroadcastLister internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastLister internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun pollWanted()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun pollUnwanted()
@@ -2813,18 +2816,18 @@ class BroadcastLister internal constructor(raw: Long, lent: Boolean = false) : A
 	fun end()
 	fun abort(err: moq.Error)
 }
-class BroadcastTracks internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastTracks internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun next(): moq.BroadcastTracksEvent?
 	fun broadcast(): moq.BroadcastConsumer
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.BroadcastTracksEvent>
 }
-class BroadcastTracksEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class BroadcastTracksEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.BroadcastTracksEvent
 }
-class CacheConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class CacheConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.CacheConfig
@@ -2834,7 +2837,7 @@ class CacheConfig internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.CacheConfig
 	}
 }
-class CachePool internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class CachePool internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.CachePool
@@ -2851,13 +2854,13 @@ class CachePool internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic fun unbounded(): moq.CachePool
 	}
 }
-class CachePoolWeak internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class CachePoolWeak internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.CachePoolWeak
 	fun upgrade(): moq.CachePool?
 }
-class DatagramProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class DatagramProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.DatagramProducer
 	fun name(): rust2.std.Str
@@ -2869,14 +2872,14 @@ class DatagramProducer internal constructor(raw: Long, lent: Boolean = false) : 
 	fun priority(): kotlin.Byte?
 	suspend fun priorityChanged(): kotlin.Byte?
 }
-class DatagramRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class DatagramRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun priority(): kotlin.Byte?
 	fun accept(info: moq.DatagramInfo): moq.DatagramProducer
 	fun reject(err: moq.Error)
 }
-class DatagramConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class DatagramConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.DatagramConsumer
 	fun name(): rust2.std.Str
@@ -2885,7 +2888,7 @@ class DatagramConsumer internal constructor(raw: Long, lent: Boolean = false) : 
 	fun priority(): kotlin.Byte
 	fun setPriority(priority: kotlin.Byte)
 }
-class DatagramInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class DatagramInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.DatagramInfo
@@ -2902,7 +2905,7 @@ class DatagramInfo internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.DatagramInfo
 	}
 }
-class FrameProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class FrameProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun group(): moq.GroupProducer
 	@kotlin.jvm.JvmName("remaining-kotlin") fun remaining(): rust2.std.USize
@@ -2912,7 +2915,7 @@ class FrameProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@get:kotlin.jvm.JvmName("getSizeGet") val sizeGet: kotlin.ULong
 	val timestampGet: moq.Timestamp
 }
-class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.FrameConsumer
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun readChunk(): rust2.std.Bytes?
@@ -2920,7 +2923,7 @@ class FrameConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@get:kotlin.jvm.JvmName("getSizeGet") val sizeGet: kotlin.ULong
 	val timestampGet: moq.Timestamp
 }
-class GroupProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class GroupProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("timescale") fun timescale(): moq.Timescale?
 	@kotlin.jvm.Throws(ErrorException::class) fun writeFrame(frame: moq.FrameFrame)
@@ -2937,13 +2940,13 @@ class GroupProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun demand(): moq.GroupDemand
 	@get:kotlin.jvm.JvmName("getStartGet") val startGet: kotlin.ULong
 }
-class GroupFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class GroupFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("frameCount-kotlin") fun frameCount(): rust2.std.USize
 	fun consume(): moq.GroupConsumer
 	@get:kotlin.jvm.JvmName("getStartGet") val startGet: kotlin.ULong
 }
-class GroupDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class GroupDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.GroupDemand
 	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
@@ -2951,7 +2954,7 @@ class GroupDemand internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun wantedChanged(): kotlin.Boolean
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 }
-class GroupConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class GroupConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.GroupConsumer
 	@kotlin.jvm.JvmName("timescale") fun timescale(): moq.Timescale?
@@ -2966,7 +2969,7 @@ class GroupConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.JvmName("finished") @kotlin.jvm.Throws(ErrorException::class) suspend fun finished(): kotlin.ULong
 	@get:kotlin.jvm.JvmName("getStartGet") val startGet: kotlin.ULong
 }
-class GroupFetch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class GroupFetch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.GroupFetch
@@ -2977,7 +2980,7 @@ class GroupFetch internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.GroupFetch
 	}
 }
-class MetaSubscriber internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MetaSubscriber internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun info(): moq.TrackInfo
 	fun name(): rust2.std.Str
@@ -2987,21 +2990,21 @@ class MetaSubscriber internal constructor(raw: Long, lent: Boolean = false) : Au
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun finished(): moq.TrackPosition
 	@kotlin.jvm.Throws(ErrorException::class) fun update(subscription: moq.TrackSubscription)
 }
-class MetaGroup internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MetaGroup internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	@kotlin.jvm.JvmName("index") fun index(): kotlin.ULong
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun nextHeader(): moq.FrameInfo?
 	@get:kotlin.jvm.JvmName("getStartGet") val startGet: kotlin.ULong
 }
-class MetaConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MetaConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MetaConsumer
 	fun name(): rust2.std.Str
 	fun broadcast(): moq.BroadcastInfo
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun subscribe(subscription: moq.TrackSubscription?): moq.MetaSubscriber
 }
-class TrackFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun broadcast(): moq.BroadcastInfo
@@ -3012,7 +3015,7 @@ class TrackFinished internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun consume(): moq.TrackConsumer
 	fun subscribe(subscription: moq.TrackSubscription?): moq.TrackSubscriber
 }
-class TrackRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackRequests internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TrackRequests
 	fun name(): rust2.std.Str
@@ -3025,7 +3028,7 @@ class TrackRequests internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun dropGroups(groups: moq.RangeU64)
 	fun skipGroups(groups: moq.RangeU64)
 }
-class TrackDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TrackDemand
 	fun name(): rust2.std.Str
@@ -3034,7 +3037,7 @@ class TrackDemand internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun refresh()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun closed()
 }
-class TrackSubscriber internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackSubscriber internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun bill(): moq.StatsBill
 	fun info(): moq.TrackInfo
@@ -3054,7 +3057,7 @@ class TrackSubscriber internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun newestGroup(): moq.GroupConsumer?
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun refresh()
 }
-class TrackOrdered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackOrdered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun info(): moq.TrackInfo
 	fun name(): rust2.std.Str
@@ -3070,10 +3073,10 @@ class TrackOrdered internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun isSkipped(groups: moq.RangeU64): kotlin.Boolean
 	fun isClone(other: moq.TrackOrdered): kotlin.Boolean
 }
-class TrackItem internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackItem internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 }
-class TrackRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun consume(): moq.TrackConsumer
@@ -3084,7 +3087,7 @@ class TrackRequest internal constructor(raw: Long, lent: Boolean = false) : Auto
 	fun subscription(): moq.TrackSubscription?
 	suspend fun subscriptionChanged(): moq.TrackSubscription?
 }
-class TrackInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TrackInfo
@@ -3111,7 +3114,7 @@ class TrackInfo internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TrackInfo
 	}
 }
-class TrackRefresh internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackRefresh internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TrackRefresh
@@ -3127,7 +3130,7 @@ class TrackRefresh internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TrackRefresh
 	}
 }
-class TrackProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TrackProducer
 	fun name(): rust2.std.Str
@@ -3154,13 +3157,13 @@ class TrackProducer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun subscriptionChanged(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class TrackAbortHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackAbortHandle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TrackAbortHandle
 	fun isClosed(): kotlin.Boolean
 	fun abort(err: moq.Error)
 }
-class TrackConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TrackConsumer
 	fun unmetered(): moq.TrackConsumer
@@ -3171,14 +3174,14 @@ class TrackConsumer internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun info(): moq.TrackInfo
 	suspend fun largest(): moq.TrackPosition?
 }
-class TrackControl internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackControl internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TrackControl
 	fun subscription(): moq.TrackSubscription
 	@kotlin.jvm.Throws(ErrorException::class) fun update(subscription: moq.TrackSubscription)
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun refresh()
 }
-class TrackSubscription internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackSubscription internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TrackSubscription
@@ -3191,7 +3194,7 @@ class TrackSubscription internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TrackSubscription
 	}
 }
-class TrackFillGroups internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TrackFillGroups internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TrackFillGroups
 	fun start(): moq.TrackPosition
@@ -3209,11 +3212,11 @@ class TrackFillGroups internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.JvmName("wanted") fun wanted(): kotlin.ULong?
 	@kotlin.jvm.JvmName("wantedChanged") suspend fun wantedChanged(): kotlin.ULong?
 }
-class OriginFollowing internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginFollowing internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun available(): moq.BroadcastConsumer?
 }
-class OriginClaim internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginClaim internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.OriginClaim
 	fun identity(): moq.Identity
@@ -3224,7 +3227,7 @@ class OriginClaim internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.Throws(ErrorException::class) fun setAuth(auth: moq.AuthCredential?)
 	suspend fun requested(): moq.OriginRequest?
 }
-class OriginConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.OriginConfig
@@ -3240,7 +3243,7 @@ class OriginConfig internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.OriginConfig
 	}
 }
-class OriginConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.OriginConsumer
 	@kotlin.jvm.JvmName("node-kotlin") fun node(): rust2.std.NonZeroU64
@@ -3259,11 +3262,11 @@ class OriginConsumer internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun allowed(): moq.Prefixes
 	@kotlin.jvm.Throws(ErrorException::class) fun absolute(path: rust2.std.Str): moq.Path
 }
-class OriginDriver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginDriver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("poll-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun poll(now: moq.ClockInstant, waiter: moq.Waiter): moq.ClockInstant?
 }
-class OriginProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.OriginProducer
 	fun withStats(session: moq.StatsSession): moq.OriginProducer
@@ -3285,7 +3288,7 @@ class OriginProducer internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(config: moq.OriginConfig): kotlin.Pair<moq.OriginProducer, moq.OriginDriver>
 	}
 }
-class OriginRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun path(): moq.Path
 	@kotlin.jvm.Throws(ErrorException::class) fun route(options: moq.OriginRouteOptions): moq.OriginRoute
@@ -3294,7 +3297,7 @@ class OriginRequest internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun reject(err: moq.Error)
 	suspend fun unwanted()
 }
-class OriginRoute internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginRoute internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.OriginRoute
 	fun broadcast(): moq.BroadcastProducer
@@ -3305,7 +3308,7 @@ class OriginRoute internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.JvmName("setCost-kotlin") @kotlin.jvm.Throws(ErrorException::class) fun setCost(cost: moq.OriginCost)
 	@kotlin.jvm.Throws(ErrorException::class) fun setAuth(auth: moq.AuthCredential?)
 }
-class OriginRouteInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginRouteInfo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.OriginRouteInfo
@@ -3316,7 +3319,7 @@ class OriginRouteInfo internal constructor(raw: Long, lent: Boolean = false) : A
 	fun available(): kotlin.Boolean
 	fun draining(): kotlin.Boolean
 }
-class OriginRouteOptions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginRouteOptions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.OriginRouteOptions
@@ -3328,7 +3331,7 @@ class OriginRouteOptions internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic fun hidden(): moq.OriginRouteOptions
 	}
 }
-class OriginRouteEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginRouteEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.OriginRouteEvent
@@ -3337,7 +3340,7 @@ class OriginRouteEvent internal constructor(raw: Long, lent: Boolean = false) : 
 	val announceGet: moq.AnnounceAnnounce
 	fun announceSet(value: moq.AnnounceAnnounce)
 }
-class OriginRoutes internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class OriginRoutes internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	suspend fun next(): moq.OriginRouteEvent?
 	fun tryNext(): moq.OriginRouteEvent?
@@ -3347,7 +3350,7 @@ class OriginRoutes internal constructor(raw: Long, lent: Boolean = false) : Auto
 	@kotlin.jvm.Throws(ErrorException::class) fun absolute(prefix: rust2.std.Str): moq.Path
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.OriginRouteEvent>
 }
-class AnnounceConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AnnounceConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	suspend fun next(): moq.AnnounceEvent?
 	fun tryNext(): moq.AnnounceEvent?
@@ -3357,12 +3360,12 @@ class AnnounceConsumer internal constructor(raw: Long, lent: Boolean = false) : 
 	@kotlin.jvm.Throws(ErrorException::class) fun absolute(prefix: rust2.std.Str): moq.Path
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.AnnounceEvent>
 }
-class AnnounceEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AnnounceEvent internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.AnnounceEvent
 }
-class AnnounceAnnounce internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class AnnounceAnnounce internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.AnnounceAnnounce
@@ -3371,7 +3374,7 @@ class AnnounceAnnounce internal constructor(raw: Long, lent: Boolean = false) : 
 	val routeGet: moq.OriginRouteInfo
 	fun routeSet(value: moq.OriginRouteInfo)
 }
-class HangStatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangStatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangStatsSnapshot
@@ -3385,7 +3388,7 @@ class HangStatsSnapshot internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsSnapshot
 	}
 }
-class HangStatsSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangStatsSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangStatsSnapshotString
@@ -3401,7 +3404,7 @@ class HangStatsSnapshotString internal constructor(raw: Long, lent: Boolean = fa
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsSnapshotString
 	}
 }
-class HangStatsRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangStatsRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangStatsRendition
@@ -3421,7 +3424,7 @@ class HangStatsRendition internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsRendition
 	}
 }
-class HangStatsTransport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangStatsTransport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangStatsTransport
@@ -3445,7 +3448,7 @@ class HangStatsTransport internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsTransport
 	}
 }
-class HangEchoSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangEchoSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangEchoSnapshot
@@ -3459,7 +3462,7 @@ class HangEchoSnapshot internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangEchoSnapshot
 	}
 }
-class HangEchoSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangEchoSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangEchoSnapshotString
@@ -3475,7 +3478,7 @@ class HangEchoSnapshotString internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangEchoSnapshotString
 	}
 }
-class HangEchoRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangEchoRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangEchoRendition
@@ -3503,7 +3506,7 @@ class HangEchoRendition internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangEchoRendition
 	}
 }
-class HangEchoArrival internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangEchoArrival internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangEchoArrival
@@ -3517,7 +3520,7 @@ class HangEchoArrival internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_-kotlin") fun new(timestamp: moq.Timestamp, wall: moq.ClockWall): moq.HangEchoArrival
 	}
 }
-class HangHealthObserver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthObserver internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthObserver
@@ -3531,7 +3534,7 @@ class HangHealthObserver internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(path: moq.Path, identity: moq.Identity?): moq.HangHealthObserver
 	}
 }
-class HangHealthReportEchoSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthReportEchoSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthReportEchoSnapshotString
@@ -3545,7 +3548,7 @@ class HangHealthReportEchoSnapshotString internal constructor(raw: Long, lent: B
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(observer: moq.HangHealthObserver, snapshot: moq.HangEchoSnapshotString): moq.HangHealthReportEchoSnapshotString
 	}
 }
-class HangHealthReportStatsSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthReportStatsSnapshotString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthReportStatsSnapshotString
@@ -3559,7 +3562,7 @@ class HangHealthReportStatsSnapshotString internal constructor(raw: Long, lent: 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(observer: moq.HangHealthObserver, snapshot: moq.HangStatsSnapshotString): moq.HangHealthReportStatsSnapshotString
 	}
 }
-class HangHealthThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthThresholds
@@ -3577,7 +3580,7 @@ class HangHealthThresholds internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangHealthThresholds
 	}
 }
-class HangHealthTransportThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthTransportThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthTransportThresholds
@@ -3590,7 +3593,7 @@ class HangHealthTransportThresholds internal constructor(raw: Long, lent: Boolea
 	val headroomGet: moq.HangHealthLimitsF64
 	fun headroomSet(value: moq.HangHealthLimitsF64)
 }
-class HangHealthPublisherThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthPublisherThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthPublisherThresholds
@@ -3599,7 +3602,7 @@ class HangHealthPublisherThresholds internal constructor(raw: Long, lent: Boolea
 	val skippedGet: moq.HangHealthLimitsF64
 	fun skippedSet(value: moq.HangHealthLimitsF64)
 }
-class HangHealthViewerThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthViewerThresholds internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthViewerThresholds
@@ -3612,7 +3615,7 @@ class HangHealthViewerThresholds internal constructor(raw: Long, lent: Boolean =
 	val stalledGet: moq.HangHealthLimitsF64
 	fun stalledSet(value: moq.HangHealthLimitsF64)
 }
-class HangHealthEvidence internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthEvidence internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthEvidence
@@ -3625,7 +3628,7 @@ class HangHealthEvidence internal constructor(raw: Long, lent: Boolean = false) 
 	val verdictGet: moq.HangHealthVerdict
 	fun verdictSet(value: moq.HangHealthVerdict)
 }
-class HangHealthConnection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthConnection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthConnection
@@ -3645,7 +3648,7 @@ class HangHealthConnection internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangHealthConnection
 	}
 }
-class HangHealthRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangHealthRendition internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangHealthRendition
@@ -3665,7 +3668,7 @@ class HangHealthRendition internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangHealthRendition
 	}
 }
-class HangCatalog_Extra_ internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalog_Extra_ internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalog_Extra_
@@ -3681,7 +3684,7 @@ class HangCatalog_Extra_ internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalog_Extra_
 	}
 }
-class HangCatalogSkipped internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogSkipped internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogSkipped
@@ -3705,7 +3708,7 @@ class HangCatalogSkipped internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogSkipped
 	}
 }
-class HangCatalogConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(HangErrorException::class) suspend fun pollInfo(): moq.TrackInfo
 	@kotlin.jvm.Throws(HangErrorException::class) suspend fun pollNext(): moq.MoqJsonTimedCatalog?
@@ -3713,7 +3716,7 @@ class HangCatalogConsumer internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer, delay: rust2.std.Duration): moq.HangCatalogConsumer
 	}
 }
-class HangCatalogAudio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogAudio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogAudio
@@ -3730,7 +3733,7 @@ class HangCatalogAudio internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogAudio
 	}
 }
-class HangCatalogAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogAudioConfig
@@ -3769,7 +3772,7 @@ class HangCatalogAudioConfig internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(codec: moq.HangCatalogAudioCodec, sampleRate: kotlin.UInt, channelCount: kotlin.UInt): moq.HangCatalogAudioConfig
 	}
 }
-class HangCatalogBinary internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogBinary internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogBinary
@@ -3784,7 +3787,7 @@ class HangCatalogBinary internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogBinary
 	}
 }
-class HangCatalogBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogBinaryConfig
@@ -3810,7 +3813,7 @@ class HangCatalogBinaryConfig internal constructor(raw: Long, lent: Boolean = fa
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(mode: moq.HangCatalogMode): moq.HangCatalogBinaryConfig
 	}
 }
-class HangCatalogContainer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogContainer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogContainer
@@ -3820,7 +3823,7 @@ class HangCatalogContainer internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogContainer
 	}
 }
-class HangCatalogEcho internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogEcho internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogEcho
@@ -3832,7 +3835,7 @@ class HangCatalogEcho internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(path: moq.PathRelative): moq.HangCatalogEcho
 	}
 }
-class HangCatalogInclude internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogInclude internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogInclude
@@ -3844,7 +3847,7 @@ class HangCatalogInclude internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.PathRelative): moq.HangCatalogInclude
 	}
 }
-class HangCatalogJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogJson
@@ -3859,7 +3862,7 @@ class HangCatalogJson internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogJson
 	}
 }
-class HangCatalogJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogJsonConfig
@@ -3885,7 +3888,7 @@ class HangCatalogJsonConfig internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(mode: moq.HangCatalogMode): moq.HangCatalogJsonConfig
 	}
 }
-class HangCatalogStats internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogStats internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogStats
@@ -3897,7 +3900,7 @@ class HangCatalogStats internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: rust2.std.Str): moq.HangCatalogStats
 	}
 }
-class HangCatalogText internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogText internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogText
@@ -3912,7 +3915,7 @@ class HangCatalogText internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogText
 	}
 }
-class HangCatalogTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogTextConfig
@@ -3940,7 +3943,7 @@ class HangCatalogTextConfig internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.HangCatalogTextFormat): moq.HangCatalogTextConfig
 	}
 }
-class HangCatalogTimeline internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogTimeline internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogTimeline
@@ -3955,7 +3958,7 @@ class HangCatalogTimeline internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogTimeline
 	}
 }
-class HangCatalogColor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogColor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogColor
@@ -3977,7 +3980,7 @@ class HangCatalogColor internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogColor
 	}
 }
-class HangCatalogProjection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogProjection internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogProjection
@@ -3987,7 +3990,7 @@ class HangCatalogProjection internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogProjection
 	}
 }
-class HangCatalogVideo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogVideo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogVideo
@@ -4012,7 +4015,7 @@ class HangCatalogVideo internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogVideo
 	}
 }
-class HangCatalogVideoProperties internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogVideoProperties internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogVideoProperties
@@ -4028,7 +4031,7 @@ class HangCatalogVideoProperties internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogVideoProperties
 	}
 }
-class HangCatalogVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class HangCatalogVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.HangCatalogVideoConfig
@@ -4083,25 +4086,25 @@ class HangCatalogVideoConfig internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(codec: moq.HangCatalogVideoCodec): moq.HangCatalogVideoConfig
 	}
 }
-class MuxCatalogConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) suspend fun new(broadcast: moq.BroadcastConsumer, format: moq.MuxCatalogCatalogFormat): moq.MuxCatalogConsumer
 	}
 }
-class MuxCatalogConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) suspend fun new(broadcast: moq.BroadcastConsumer, format: moq.MuxCatalogCatalogFormat): moq.MuxCatalogConsumerExtra
 	}
 }
-class MuxCatalogConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) suspend fun new(broadcast: moq.BroadcastConsumer, format: moq.MuxCatalogCatalogFormat): moq.MuxCatalogConsumerExt
 	}
 }
-class MuxCatalogEstimate internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogEstimate internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCatalogEstimate
@@ -4123,7 +4126,7 @@ class MuxCatalogEstimate internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxCatalogEstimate
 	}
 }
-class MuxCatalogConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogConfig
 	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
@@ -4136,7 +4139,7 @@ class MuxCatalogConfig internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxCatalogConfig
 	}
 }
-class MuxCatalogConfigExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogConfigExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogConfigExtra
 	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
@@ -4146,7 +4149,7 @@ class MuxCatalogConfigExtra internal constructor(raw: Long, lent: Boolean = fals
 	fun withMaxAge(maxAge: rust2.std.Duration?): moq.MuxCatalogConfigExtra
 	fun withBandwidth(bandwidth: moq.BandwidthAllocator): moq.MuxCatalogConfigExtra
 }
-class MuxCatalogConfigExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogConfigExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogConfigExt
 	fun withCatalogExtra(catalog: moq.HangCatalog_Extra): moq.MuxCatalogConfigExtra
@@ -4156,7 +4159,7 @@ class MuxCatalogConfigExt internal constructor(raw: Long, lent: Boolean = false)
 	fun withMaxAge(maxAge: rust2.std.Duration?): moq.MuxCatalogConfigExt
 	fun withBandwidth(bandwidth: moq.BandwidthAllocator): moq.MuxCatalogConfigExt
 }
-class MuxCatalogGuard internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogGuard internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	val videoGet: moq.HangCatalogVideo
@@ -4185,7 +4188,7 @@ class MuxCatalogGuard internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.Throws(HangErrorException::class) fun toVec(): rust2.std.Bytes
 	@kotlin.jvm.Throws(HangErrorException::class) fun toWriter(writer: rust2.std.Bytes)
 }
-class MuxCatalogGuardExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogGuardExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setSection(name: rust2.std.Str, value: moq.Json)
@@ -4218,7 +4221,7 @@ class MuxCatalogGuardExtra internal constructor(raw: Long, lent: Boolean = false
 	@kotlin.jvm.Throws(HangErrorException::class) fun toVec(): rust2.std.Bytes
 	@kotlin.jvm.Throws(HangErrorException::class) fun toWriter(writer: rust2.std.Bytes)
 }
-class MuxCatalogGuardExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogGuardExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	val videoGet: moq.HangCatalogVideo
@@ -4249,7 +4252,7 @@ class MuxCatalogGuardExt internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(HangErrorException::class) fun toVec(): rust2.std.Bytes
 	@kotlin.jvm.Throws(HangErrorException::class) fun toWriter(writer: rust2.std.Bytes)
 }
-class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogProducer
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
@@ -4326,7 +4329,7 @@ class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, config: moq.MuxCatalogConfig): moq.MuxCatalogProducer
 	}
 }
-class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogProducerExtra
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
@@ -4403,7 +4406,7 @@ class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = fa
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, config: moq.MuxCatalogConfigExtra): moq.MuxCatalogProducerExtra
 	}
 }
-class MuxCatalogProducerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogProducerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogProducerExt
 	fun trackInfo(priority: kotlin.Byte): moq.TrackInfo
@@ -4480,25 +4483,25 @@ class MuxCatalogProducerExt internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, config: moq.MuxCatalogConfigExt): moq.MuxCatalogProducerExt
 	}
 }
-class MuxCatalogTimebase internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogTimebase internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogTimebase
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
-class MuxCatalogTimebaseExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogTimebaseExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogTimebaseExtra
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
-class MuxCatalogTimebaseExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogTimebaseExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogTimebaseExt
 	@kotlin.jvm.JvmName("place-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun place(pts: moq.Timestamp, wall: moq.ClockWall)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun shift(pts: moq.Timestamp): moq.Timestamp
 }
-class MuxCatalogReserved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogReserved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogReserved
 	fun withInterval(interval: rust2.std.Duration?): moq.MuxCatalogReserved
@@ -4553,7 +4556,7 @@ class MuxCatalogReserved internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
-class MuxCatalogReservedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogReservedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogReservedExtra
 	fun withInterval(interval: rust2.std.Duration?): moq.MuxCatalogReservedExtra
@@ -4608,7 +4611,7 @@ class MuxCatalogReservedExtra internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
-class MuxCatalogReservedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogReservedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxCatalogReservedExt
 	fun withInterval(interval: rust2.std.Duration?): moq.MuxCatalogReservedExt
@@ -4663,7 +4666,7 @@ class MuxCatalogReservedExt internal constructor(raw: Long, lent: Boolean = fals
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun timestamp(hint: moq.Timestamp?): moq.Timestamp
 }
-class MuxCatalogVideoHint internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogVideoHint internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCatalogVideoHint
@@ -4702,12 +4705,12 @@ class MuxCatalogVideoHint internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxCatalogVideoHint
 	}
 }
-class MuxContainerRead internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerRead internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerRead
 }
-class MuxContainerConsumerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerConsumerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
@@ -4718,7 +4721,7 @@ class MuxContainerConsumerHangWire internal constructor(raw: Long, lent: Boolean
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxCatalogHangWire): moq.MuxContainerConsumerHangWire
 	}
 }
-class MuxContainerConsumerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerConsumerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
@@ -4729,7 +4732,7 @@ class MuxContainerConsumerCtsWire internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerCtsWire): moq.MuxContainerConsumerCtsWire
 	}
 }
-class MuxContainerConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
@@ -4740,7 +4743,7 @@ class MuxContainerConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerFmp4Wire): moq.MuxContainerConsumerFmp4Wire
 	}
 }
-class MuxContainerConsumerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerConsumerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
@@ -4751,7 +4754,7 @@ class MuxContainerConsumerLegacyWire internal constructor(raw: Long, lent: Boole
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerLegacyWire): moq.MuxContainerConsumerLegacyWire
 	}
 }
-class MuxContainerConsumerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerConsumerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
@@ -4762,7 +4765,7 @@ class MuxContainerConsumerLocWire internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerLocWire): moq.MuxContainerConsumerLocWire
 	}
 }
-class MuxContainerConsumerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerConsumerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("arrival") fun arrival(): moq.ClockInstant?
 	@kotlin.jvm.JvmName("backlog") fun backlog(): moq.ClockInstant?
@@ -4773,7 +4776,7 @@ class MuxContainerConsumerRawWire internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber, format: moq.MuxContainerRawWire): moq.MuxContainerConsumerRawWire
 	}
 }
-class MuxContainerGroupConsumerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGroupConsumerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
@@ -4781,7 +4784,7 @@ class MuxContainerGroupConsumerHangWire internal constructor(raw: Long, lent: Bo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxCatalogHangWire): moq.MuxContainerGroupConsumerHangWire
 	}
 }
-class MuxContainerGroupConsumerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGroupConsumerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
@@ -4789,7 +4792,7 @@ class MuxContainerGroupConsumerCtsWire internal constructor(raw: Long, lent: Boo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxContainerCtsWire): moq.MuxContainerGroupConsumerCtsWire
 	}
 }
-class MuxContainerGroupConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGroupConsumerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
 	@kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) suspend fun read(): moq.MuxContainerFrame?
@@ -4797,7 +4800,7 @@ class MuxContainerGroupConsumerFmp4Wire internal constructor(raw: Long, lent: Bo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxContainerFmp4Wire): moq.MuxContainerGroupConsumerFmp4Wire
 	}
 }
-class MuxContainerGroupConsumerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGroupConsumerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
@@ -4805,7 +4808,7 @@ class MuxContainerGroupConsumerLegacyWire internal constructor(raw: Long, lent: 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxContainerLegacyWire): moq.MuxContainerGroupConsumerLegacyWire
 	}
 }
-class MuxContainerGroupConsumerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGroupConsumerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
@@ -4813,7 +4816,7 @@ class MuxContainerGroupConsumerLocWire internal constructor(raw: Long, lent: Boo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxContainerLocWire): moq.MuxContainerGroupConsumerLocWire
 	}
 }
-class MuxContainerGroupConsumerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGroupConsumerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("start") fun start(): kotlin.ULong
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(): moq.MuxContainerFrame?
@@ -4821,7 +4824,7 @@ class MuxContainerGroupConsumerRawWire internal constructor(raw: Long, lent: Boo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(group: moq.GroupConsumer, format: moq.MuxContainerRawWire): moq.MuxContainerGroupConsumerRawWire
 	}
 }
-class MuxContainerJoin internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerJoin internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerJoin
@@ -4835,7 +4838,7 @@ class MuxContainerJoin internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(span: rust2.std.Duration): moq.MuxContainerJoin
 	}
 }
-class MuxContainerFinishedHangWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4844,7 +4847,7 @@ class MuxContainerFinishedHangWireAudioConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedHangWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4853,7 +4856,7 @@ class MuxContainerFinishedHangWireBinaryConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedHangWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4862,7 +4865,7 @@ class MuxContainerFinishedHangWireJsonConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedHangWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4871,7 +4874,7 @@ class MuxContainerFinishedHangWireTextConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedHangWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4880,7 +4883,7 @@ class MuxContainerFinishedHangWireVideoConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4889,7 +4892,7 @@ class MuxContainerFinishedHangWire internal constructor(raw: Long, lent: Boolean
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedCtsWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedCtsWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4898,7 +4901,7 @@ class MuxContainerFinishedCtsWireAudioConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedCtsWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedCtsWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4907,7 +4910,7 @@ class MuxContainerFinishedCtsWireBinaryConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedCtsWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedCtsWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4916,7 +4919,7 @@ class MuxContainerFinishedCtsWireJsonConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedCtsWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedCtsWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4925,7 +4928,7 @@ class MuxContainerFinishedCtsWireTextConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedCtsWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedCtsWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4934,7 +4937,7 @@ class MuxContainerFinishedCtsWireVideoConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4943,7 +4946,7 @@ class MuxContainerFinishedCtsWire internal constructor(raw: Long, lent: Boolean 
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedFmp4WireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedFmp4WireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4952,7 +4955,7 @@ class MuxContainerFinishedFmp4WireAudioConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedFmp4WireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedFmp4WireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4961,7 +4964,7 @@ class MuxContainerFinishedFmp4WireBinaryConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedFmp4WireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedFmp4WireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4970,7 +4973,7 @@ class MuxContainerFinishedFmp4WireJsonConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedFmp4WireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedFmp4WireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4979,7 +4982,7 @@ class MuxContainerFinishedFmp4WireTextConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedFmp4WireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedFmp4WireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4988,7 +4991,7 @@ class MuxContainerFinishedFmp4WireVideoConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -4997,7 +5000,7 @@ class MuxContainerFinishedFmp4Wire internal constructor(raw: Long, lent: Boolean
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLegacyWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLegacyWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5006,7 +5009,7 @@ class MuxContainerFinishedLegacyWireAudioConfig internal constructor(raw: Long, 
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLegacyWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLegacyWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5015,7 +5018,7 @@ class MuxContainerFinishedLegacyWireBinaryConfig internal constructor(raw: Long,
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLegacyWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLegacyWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5024,7 +5027,7 @@ class MuxContainerFinishedLegacyWireJsonConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLegacyWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLegacyWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5033,7 +5036,7 @@ class MuxContainerFinishedLegacyWireTextConfig internal constructor(raw: Long, l
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLegacyWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLegacyWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5042,7 +5045,7 @@ class MuxContainerFinishedLegacyWireVideoConfig internal constructor(raw: Long, 
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5051,7 +5054,7 @@ class MuxContainerFinishedLegacyWire internal constructor(raw: Long, lent: Boole
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLocWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLocWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5060,7 +5063,7 @@ class MuxContainerFinishedLocWireAudioConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLocWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLocWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5069,7 +5072,7 @@ class MuxContainerFinishedLocWireBinaryConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLocWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLocWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5078,7 +5081,7 @@ class MuxContainerFinishedLocWireJsonConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLocWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLocWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5087,7 +5090,7 @@ class MuxContainerFinishedLocWireTextConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLocWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLocWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5096,7 +5099,7 @@ class MuxContainerFinishedLocWireVideoConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5105,7 +5108,7 @@ class MuxContainerFinishedLocWire internal constructor(raw: Long, lent: Boolean 
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedRawWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedRawWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5114,7 +5117,7 @@ class MuxContainerFinishedRawWireAudioConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedRawWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedRawWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5123,7 +5126,7 @@ class MuxContainerFinishedRawWireBinaryConfig internal constructor(raw: Long, le
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedRawWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedRawWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5132,7 +5135,7 @@ class MuxContainerFinishedRawWireJsonConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedRawWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedRawWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5141,7 +5144,7 @@ class MuxContainerFinishedRawWireTextConfig internal constructor(raw: Long, lent
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedRawWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedRawWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5150,7 +5153,7 @@ class MuxContainerFinishedRawWireVideoConfig internal constructor(raw: Long, len
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerFinishedRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFinishedRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -5159,11 +5162,11 @@ class MuxContainerFinishedRawWire internal constructor(raw: Long, lent: Boolean 
 	fun estimate(): moq.MuxCatalogEstimate
 	fun abort(err: moq.Error)
 }
-class MuxContainerGuardUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGuardUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 }
-class MuxContainerGuardAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGuardAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	val broadcastGet: moq.PathRelative?
@@ -5196,7 +5199,7 @@ class MuxContainerGuardAudioConfig internal constructor(raw: Long, lent: Boolean
 	fun delaySet(value: rust2.std.Duration?)
 	fun sameIdentity(other: moq.HangCatalogAudioConfig): kotlin.Boolean
 }
-class MuxContainerGuardBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGuardBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	val broadcastGet: moq.PathRelative?
@@ -5216,7 +5219,7 @@ class MuxContainerGuardBinaryConfig internal constructor(raw: Long, lent: Boolea
 	val extraGet: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>
 	fun extraSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>)
 }
-class MuxContainerGuardJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGuardJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	val broadcastGet: moq.PathRelative?
@@ -5236,7 +5239,7 @@ class MuxContainerGuardJsonConfig internal constructor(raw: Long, lent: Boolean 
 	val extraGet: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>
 	fun extraSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>)
 }
-class MuxContainerGuardTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGuardTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	val broadcastGet: moq.PathRelative?
@@ -5258,7 +5261,7 @@ class MuxContainerGuardTextConfig internal constructor(raw: Long, lent: Boolean 
 	val delayGet: rust2.std.Duration?
 	fun delaySet(value: rust2.std.Duration?)
 }
-class MuxContainerGuardVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerGuardVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	val broadcastGet: moq.PathRelative?
@@ -5307,7 +5310,7 @@ class MuxContainerGuardVideoConfig internal constructor(raw: Long, lent: Boolean
 	fun delaySet(value: rust2.std.Duration?)
 	fun sameIdentity(other: moq.HangCatalogVideoConfig): kotlin.Boolean
 }
-class MuxContainerProducerHangWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5346,7 +5349,7 @@ class MuxContainerProducerHangWireAudioConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerHangWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5385,7 +5388,7 @@ class MuxContainerProducerHangWireBinaryConfig internal constructor(raw: Long, l
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerHangWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5424,7 +5427,7 @@ class MuxContainerProducerHangWireJsonConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerHangWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5463,7 +5466,7 @@ class MuxContainerProducerHangWireTextConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerHangWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5502,7 +5505,7 @@ class MuxContainerProducerHangWireVideoConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5544,7 +5547,7 @@ class MuxContainerProducerHangWire internal constructor(raw: Long, lent: Boolean
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxCatalogHangWire): moq.MuxContainerProducerHangWire
 	}
 }
-class MuxContainerProducerCtsWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerCtsWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5583,7 +5586,7 @@ class MuxContainerProducerCtsWireAudioConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerCtsWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerCtsWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5622,7 +5625,7 @@ class MuxContainerProducerCtsWireBinaryConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerCtsWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerCtsWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5661,7 +5664,7 @@ class MuxContainerProducerCtsWireJsonConfig internal constructor(raw: Long, lent
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerCtsWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerCtsWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5700,7 +5703,7 @@ class MuxContainerProducerCtsWireTextConfig internal constructor(raw: Long, lent
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerCtsWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerCtsWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5739,7 +5742,7 @@ class MuxContainerProducerCtsWireVideoConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerCtsWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5781,7 +5784,7 @@ class MuxContainerProducerCtsWire internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxContainerCtsWire): moq.MuxContainerProducerCtsWire
 	}
 }
-class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5820,7 +5823,7 @@ class MuxContainerProducerFmp4WireAudioConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerFmp4WireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerFmp4WireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5859,7 +5862,7 @@ class MuxContainerProducerFmp4WireBinaryConfig internal constructor(raw: Long, l
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerFmp4WireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerFmp4WireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5898,7 +5901,7 @@ class MuxContainerProducerFmp4WireJsonConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerFmp4WireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerFmp4WireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5937,7 +5940,7 @@ class MuxContainerProducerFmp4WireTextConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerFmp4WireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerFmp4WireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -5976,7 +5979,7 @@ class MuxContainerProducerFmp4WireVideoConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6018,7 +6021,7 @@ class MuxContainerProducerFmp4Wire internal constructor(raw: Long, lent: Boolean
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxContainerFmp4Wire): moq.MuxContainerProducerFmp4Wire
 	}
 }
-class MuxContainerProducerLegacyWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLegacyWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6057,7 +6060,7 @@ class MuxContainerProducerLegacyWireAudioConfig internal constructor(raw: Long, 
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLegacyWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLegacyWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6096,7 +6099,7 @@ class MuxContainerProducerLegacyWireBinaryConfig internal constructor(raw: Long,
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLegacyWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLegacyWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6135,7 +6138,7 @@ class MuxContainerProducerLegacyWireJsonConfig internal constructor(raw: Long, l
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLegacyWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLegacyWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6174,7 +6177,7 @@ class MuxContainerProducerLegacyWireTextConfig internal constructor(raw: Long, l
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLegacyWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLegacyWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6213,7 +6216,7 @@ class MuxContainerProducerLegacyWireVideoConfig internal constructor(raw: Long, 
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLegacyWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6255,7 +6258,7 @@ class MuxContainerProducerLegacyWire internal constructor(raw: Long, lent: Boole
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxContainerLegacyWire): moq.MuxContainerProducerLegacyWire
 	}
 }
-class MuxContainerProducerLocWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLocWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6294,7 +6297,7 @@ class MuxContainerProducerLocWireAudioConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLocWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLocWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6333,7 +6336,7 @@ class MuxContainerProducerLocWireBinaryConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLocWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLocWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6372,7 +6375,7 @@ class MuxContainerProducerLocWireJsonConfig internal constructor(raw: Long, lent
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLocWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLocWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6411,7 +6414,7 @@ class MuxContainerProducerLocWireTextConfig internal constructor(raw: Long, lent
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLocWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLocWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6450,7 +6453,7 @@ class MuxContainerProducerLocWireVideoConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6492,7 +6495,7 @@ class MuxContainerProducerLocWire internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxContainerLocWire): moq.MuxContainerProducerLocWire
 	}
 }
-class MuxContainerProducerRawWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerRawWireAudioConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogAudioConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6531,7 +6534,7 @@ class MuxContainerProducerRawWireAudioConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerRawWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerRawWireBinaryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogBinaryConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6570,7 +6573,7 @@ class MuxContainerProducerRawWireBinaryConfig internal constructor(raw: Long, le
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerRawWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerRawWireJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogJsonConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6609,7 +6612,7 @@ class MuxContainerProducerRawWireJsonConfig internal constructor(raw: Long, lent
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerRawWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerRawWireTextConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogTextConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6648,7 +6651,7 @@ class MuxContainerProducerRawWireTextConfig internal constructor(raw: Long, lent
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerRawWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerRawWireVideoConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set(config: moq.HangCatalogVideoConfig)
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6687,7 +6690,7 @@ class MuxContainerProducerRawWireVideoConfig internal constructor(raw: Long, len
 	fun subscription(): moq.TrackSubscription?
 	fun requests(): moq.TrackRequests
 }
-class MuxContainerProducerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerProducerRawWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun set()
 	@kotlin.jvm.JvmName("setBitrate") @kotlin.jvm.Throws(MuxErrorException::class) fun setBitrate(bitrate: kotlin.ULong)
@@ -6729,12 +6732,12 @@ class MuxContainerProducerRawWire internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackProducer, container: moq.MuxContainerRawWire): moq.MuxContainerProducerRawWire
 	}
 }
-class MuxFollowIdentities internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxFollowIdentities internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.BroadcastConsumer?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.BroadcastConsumer>
 }
-class MuxImportDemuxer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportDemuxer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinished
@@ -6744,7 +6747,7 @@ class MuxImportDemuxer internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReserved, init: moq.MuxImportContainerInit): moq.MuxImportDemuxer
 	}
 }
-class MuxImportDemuxerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportDemuxerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinishedExtra
@@ -6754,7 +6757,7 @@ class MuxImportDemuxerExtra internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExtra, init: moq.MuxImportContainerInitExtra): moq.MuxImportDemuxerExtra
 	}
 }
-class MuxImportDemuxerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportDemuxerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportContainerFinishedExt
@@ -6764,7 +6767,7 @@ class MuxImportDemuxerExt internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExt, init: moq.MuxImportContainerInitExt): moq.MuxImportDemuxerExt
 	}
 }
-class MuxImportAudioInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportAudioInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxImportAudioInit
@@ -6784,7 +6787,7 @@ class MuxImportAudioInit internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportAudioFormat, data: rust2.std.Bytes): moq.MuxImportAudioInit
 	}
 }
-class MuxImportContainerInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportContainerInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxImportContainerInit
@@ -6799,7 +6802,7 @@ class MuxImportContainerInit internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: rust2.std.Bytes): moq.MuxImportContainerInit
 	}
 }
-class MuxImportContainerInitExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportContainerInitExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxImportContainerInitExtra
@@ -6814,7 +6817,7 @@ class MuxImportContainerInitExtra internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: rust2.std.Bytes): moq.MuxImportContainerInitExtra
 	}
 }
-class MuxImportContainerInitExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportContainerInitExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxImportContainerInitExt
@@ -6829,7 +6832,7 @@ class MuxImportContainerInitExt internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: rust2.std.Bytes): moq.MuxImportContainerInitExt
 	}
 }
-class MuxImportVideoInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportVideoInit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxImportVideoInit
@@ -6849,7 +6852,7 @@ class MuxImportVideoInit internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportVideoFormat, data: rust2.std.Bytes): moq.MuxImportVideoInit
 	}
 }
-class MuxImportTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxImportTrackFinished
@@ -6868,7 +6871,7 @@ class MuxImportTrack internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun videoUnit(request: moq.TrackRequest, reserved: moq.MuxCatalogReserved, init: moq.MuxImportVideoInit): moq.MuxImportTrack
 	}
 }
-class MuxImportTrackStream internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportTrackStream internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(data: rust2.std.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
@@ -6884,7 +6887,7 @@ class MuxImportTrackStream internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun videoUnit(request: moq.TrackRequest, reserved: moq.MuxCatalogReserved, init: moq.MuxImportVideoInit): moq.MuxImportTrackStream
 	}
 }
-class MuxJsonSnapshotJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxJsonSnapshotJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun consume(): moq.TrackSubscriber
@@ -6894,7 +6897,7 @@ class MuxJsonSnapshotJson internal constructor(raw: Long, lent: Boolean = false)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun abort(err: moq.Error)
 }
-class MuxJsonStreamJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxJsonStreamJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun consume(): moq.TrackSubscriber
@@ -6903,7 +6906,7 @@ class MuxJsonStreamJson internal constructor(raw: Long, lent: Boolean = false) :
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun abort(err: moq.Error)
 }
-class MuxJsonConsumerJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxJsonConsumerJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun mode(): moq.HangCatalogMode
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedJson?
@@ -6913,7 +6916,7 @@ class MuxJsonConsumerJson internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) suspend fun fromTrack(track: moq.TrackConsumer, config: moq.HangCatalogJsonConfig): moq.MuxJsonConsumerJson
 	}
 }
-class MuxJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxJsonConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxJsonConfig
@@ -6924,7 +6927,7 @@ class MuxJsonConfig internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxJsonConfig
 	}
 }
-class MuxJsonOptions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxJsonOptions internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxJsonOptions
@@ -6935,7 +6938,7 @@ class MuxJsonOptions internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxJsonOptions
 	}
 }
-class MuxRateGrant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxRateGrant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun assume(target: moq.MuxRateTarget)
 	fun policy(): moq.MuxRatePolicy
@@ -6946,7 +6949,7 @@ class MuxRateGrant internal constructor(raw: Long, lent: Boolean = false) : Auto
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(grant: moq.BandwidthConsumer, policy: moq.MuxRatePolicy): moq.MuxRateGrant
 	}
 }
-class MuxRatePolicy internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxRatePolicy internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxRatePolicy
@@ -6962,7 +6965,7 @@ class MuxRatePolicy internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_-kotlin") fun new(max: moq.BandwidthRate): moq.MuxRatePolicy
 	}
 }
-class MuxRateControl internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxRateControl internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxRateControl
@@ -6973,7 +6976,7 @@ class MuxRateControl internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(policy: moq.MuxRatePolicy): moq.MuxRateControl
 	}
 }
-class MuxSelectBroadcast internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxSelectBroadcast internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxSelectBroadcast
@@ -6988,7 +6991,7 @@ class MuxSelectBroadcast internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxSelectBroadcast
 	}
 }
-class MuxSelectVideo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxSelectVideo internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxSelectVideo
@@ -6998,7 +7001,7 @@ class MuxSelectVideo internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxSelectVideo
 	}
 }
-class MuxSelectAudio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxSelectAudio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxSelectAudio
@@ -7008,14 +7011,14 @@ class MuxSelectAudio internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxSelectAudio
 	}
 }
-class MuxSyncTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxSyncTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("received-kotlin") fun received(timestamp: moq.Timestamp, now: moq.ClockInstant): kotlin.Boolean
 	fun reset()
 	fun setTarget(target: rust2.std.Duration): kotlin.Boolean
 	suspend fun delayChanged(seen: rust2.std.Duration): rust2.std.Duration
 }
-class MuxSyncSchedule internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxSyncSchedule internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxSyncSchedule
@@ -7024,7 +7027,7 @@ class MuxSyncSchedule internal constructor(raw: Long, lent: Boolean = false) : A
 	fun delay(): rust2.std.Duration
 	@kotlin.jvm.JvmName("due") fun due(timestamp: moq.Timestamp): moq.ClockInstant?
 }
-class MuxSyncProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxSyncProducer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxSyncProducer
 	fun reset(delay: rust2.std.Duration): moq.MuxSyncProducer
@@ -7035,7 +7038,7 @@ class MuxSyncProducer internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(delay: rust2.std.Duration): moq.MuxSyncProducer
 	}
 }
-class MuxSyncConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxSyncConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MuxSyncConsumer
 	fun delay(): rust2.std.Duration
@@ -7045,12 +7048,12 @@ class MuxSyncConsumer internal constructor(raw: Long, lent: Boolean = false) : A
 	suspend fun changed(seen: moq.MuxSyncSchedule): moq.MuxSyncSchedule
 	@kotlin.jvm.JvmName("present-kotlin") fun present(timestamps: kotlin.collections.List<moq.Timestamp>, now: moq.ClockInstant): rust2.std.USize?
 }
-class TokioTlsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioTlsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
-class TokioTlsIdentity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioTlsIdentity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioTlsIdentity
@@ -7059,7 +7062,7 @@ class TokioTlsIdentity internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun generate(hostnames: kotlin.collections.List<rust2.std.Str>): moq.TokioTlsIdentity
 	}
 }
-class TokioTlsConnect internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioTlsConnect internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioTlsConnect
@@ -7085,7 +7088,7 @@ class TokioTlsConnect internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioTlsConnect
 	}
 }
-class TokioTlsListen internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioTlsListen internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioTlsListen
@@ -7109,7 +7112,7 @@ class TokioTlsListen internal constructor(raw: Long, lent: Boolean = false) : Au
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioTlsListen
 	}
 }
-class TokioTlsServe internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioTlsServe internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioTlsServe
@@ -7117,7 +7120,7 @@ class TokioTlsServe internal constructor(raw: Long, lent: Boolean = false) : Aut
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun config(alpn: kotlin.collections.List<rust2.std.Bytes>): moq.RustlsServerConfig
 	fun peer(chain: kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>): moq.TokioTlsPeerIdentity
 }
-class TokioTlsPeerIdentity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioTlsPeerIdentity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioTlsPeerIdentity
@@ -7128,7 +7131,7 @@ class TokioTlsPeerIdentity internal constructor(raw: Long, lent: Boolean = false
 	fun issuer(): rust2.std.Str?
 	@kotlin.jvm.JvmName("expiry") fun expiry(): moq.ClockWall?
 }
-class TokioTlsCertificates internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioTlsCertificates internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioTlsCertificates
@@ -7137,14 +7140,14 @@ class TokioTlsCertificates internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun fromPem(chain: rust2.std.Bytes): moq.TokioTlsCertificates
 	}
 }
-class TokioTlsKeyLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioTlsKeyLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun open(path: rust2.std.PathBuf): moq.TokioTlsKeyLog
 	}
 }
-class TokioClientConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioClientConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioClientConfig
@@ -7157,7 +7160,7 @@ class TokioClientConfig internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioClientConfig
 	}
 }
-class TokioConnectConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioConnectConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioConnectConfig
@@ -7193,7 +7196,7 @@ class TokioConnectConfig internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioConnectConfig
 	}
 }
-class TokioConnectionMonitor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioConnectionMonitor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TokioConnectionMonitor
 	fun state(): moq.MoqTokioConnectionObservation
@@ -7205,7 +7208,7 @@ class TokioConnectionMonitor internal constructor(raw: Long, lent: Boolean = fal
 	fun failure(): moq.TokioError?
 	fun snapshot(): moq.MoqTokioConnectionSnapshot?
 }
-class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioListenConfig
@@ -7244,7 +7247,7 @@ class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioListenConfig
 	}
 }
-class TokioQuicConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioQuicConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TokioQuicConfig
@@ -7277,7 +7280,7 @@ class TokioQuicConfig internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioQuicConfig
 	}
 }
-class TokioServerConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioServerConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val tlsGet: moq.TokioTlsServe?
 	fun tlsSet(value: moq.TokioTlsServe?)
@@ -7305,7 +7308,7 @@ class TokioServerConfig internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioServerConfig
 	}
 }
-class TokioServerListener internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioServerListener internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(TokioErrorException::class) suspend fun accept(): moq.TokioServerRequest
 	suspend fun close_()
@@ -7316,7 +7319,7 @@ class TokioServerListener internal constructor(raw: Long, lent: Boolean = false)
 	fun certificates(): moq.TokioTlsCertificates
 	fun acceptHealth(): kotlin.collections.List<moq.MoqTokioAcceptHealth>
 }
-class TokioServerRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TokioServerRequest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun reject(code: moq.SessionError)
 	fun withPublisherProducer(publish: moq.OriginProducer): moq.TokioServerRequest
@@ -7346,7 +7349,7 @@ class TokioServerRequest internal constructor(raw: Long, lent: Boolean = false) 
 	fun token(): moq.SetupToken?
 	fun peerIdentity(): moq.TokioTlsPeerIdentity?
 }
-class TransportMemoryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TransportMemoryConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.TransportMemoryConfig
@@ -7364,18 +7367,18 @@ class TransportMemoryConfig internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TransportMemoryConfig
 	}
 }
-class TransportMemorySession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TransportMemorySession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TransportMemorySession
 	fun closer(): moq.TransportMemoryCloser
 }
-class TransportMemoryCloser internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class TransportMemoryCloser internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.TransportMemoryCloser
 	@kotlin.jvm.JvmName("close_") fun close_(code: kotlin.UInt, reason: rust2.std.Str)
 	fun isClosed(): kotlin.Boolean
 }
-class MuxCatalogHangConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogHangConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalog?
@@ -7384,7 +7387,7 @@ class MuxCatalogHangConsumer internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer): moq.MuxCatalogHangConsumer
 	}
 }
-class MuxCatalogHangConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogHangConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExtra?
@@ -7393,7 +7396,7 @@ class MuxCatalogHangConsumerExtra internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer): moq.MuxCatalogHangConsumerExtra
 	}
 }
-class MuxCatalogHangConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogHangConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun info(): moq.TrackInfo
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExt?
@@ -7402,7 +7405,7 @@ class MuxCatalogHangConsumerExt internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer): moq.MuxCatalogHangConsumerExt
 	}
 }
-class MuxCatalogHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogHangWire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic fun legacy(kind: moq.MuxContainerKind): moq.MuxCatalogHangWire
@@ -7413,7 +7416,7 @@ class MuxCatalogHangWire internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(container: moq.HangCatalogContainer, kind: moq.MuxContainerKind): moq.MuxCatalogHangWire
 	}
 }
-class MuxCatalogMsfConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogMsfConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalog?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalog>
@@ -7421,7 +7424,7 @@ class MuxCatalogMsfConsumer internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber): moq.MuxCatalogMsfConsumer
 	}
 }
-class MuxCatalogMsfConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogMsfConsumerExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExtra?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExtra>
@@ -7429,7 +7432,7 @@ class MuxCatalogMsfConsumerExtra internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber): moq.MuxCatalogMsfConsumerExtra
 	}
 }
-class MuxCatalogMsfConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCatalogMsfConsumerExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedCatalogExt?
 	fun asFlow(): kotlinx.coroutines.flow.Flow<moq.MoqJsonTimedCatalogExt>
@@ -7437,7 +7440,7 @@ class MuxCatalogMsfConsumerExt internal constructor(raw: Long, lent: Boolean = f
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackSubscriber): moq.MuxCatalogMsfConsumerExt
 	}
 }
-class MuxCodecAacConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecAacConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getProfileGet") val profileGet: kotlin.UByte
 	@kotlin.jvm.JvmName("profileSet") fun profileSet(value: kotlin.UByte)
@@ -7451,13 +7454,13 @@ class MuxCodecAacConfig internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecAacErrorException::class) fun parse(buf: rust2.std.Mut<rust2.std.Bytes>): moq.MuxCodecAacConfig
 	}
 }
-class MuxCodecAacError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecAacError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCodecAacError
 }
-class MuxCodecAacImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecAacImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -7472,13 +7475,13 @@ class MuxCodecAacImport internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, config: moq.HangCatalogAudioConfig): moq.MuxCodecAacImport
 	}
 }
-class MuxCodecAnnexbError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecAnnexbError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCodecAnnexbError
 }
-class MuxCodecAv1Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecAv1Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
 	fun demand(): moq.TrackDemand
@@ -7494,7 +7497,7 @@ class MuxCodecAv1Import internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, hint: moq.MuxCatalogVideoHint): moq.MuxCodecAv1Import
 	}
 }
-class MuxCodecAv1Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecAv1Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
@@ -7504,7 +7507,7 @@ class MuxCodecAv1Split internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.MuxCodecAv1Split
 	}
 }
-class MuxCodecFlacImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecFlacImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun demand(): moq.TrackDemand
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
@@ -7518,7 +7521,7 @@ class MuxCodecFlacImport internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, config: moq.HangCatalogAudioConfig): moq.MuxCodecFlacImport
 	}
 }
-class MuxCodecH264Avc1 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH264Avc1 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun avcc(): rust2.std.Bytes?
 	@kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun transform(payload: rust2.std.Bytes): rust2.std.Bytes?
@@ -7527,13 +7530,13 @@ class MuxCodecH264Avc1 internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.MuxCodecH264Avc1
 	}
 }
-class MuxCodecH264Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH264Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCodecH264Error
 }
-class MuxCodecH264Avcc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH264Avcc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCodecH264Avcc
@@ -7557,7 +7560,7 @@ class MuxCodecH264Avcc internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(avcc: rust2.std.Bytes): moq.MuxCodecH264Avcc
 	}
 }
-class MuxCodecH264Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH264Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
 	fun name(): rust2.std.Str
@@ -7578,7 +7581,7 @@ class MuxCodecH264Import internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, hint: moq.MuxCatalogVideoHint): moq.MuxCodecH264Import
 	}
 }
-class MuxCodecH264Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH264Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
@@ -7588,7 +7591,7 @@ class MuxCodecH264Split internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.MuxCodecH264Split
 	}
 }
-class MuxCodecH265Hvc1 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH265Hvc1 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun hvcc(): rust2.std.Bytes?
 	@kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun transform(payload: rust2.std.Bytes): rust2.std.Bytes?
@@ -7597,13 +7600,13 @@ class MuxCodecH265Hvc1 internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.MuxCodecH265Hvc1
 	}
 }
-class MuxCodecH265Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH265Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCodecH265Error
 }
-class MuxCodecH265Hvcc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH265Hvcc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCodecH265Hvcc
@@ -7619,7 +7622,7 @@ class MuxCodecH265Hvcc internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun parse(hvcc: rust2.std.Bytes): moq.MuxCodecH265Hvcc
 	}
 }
-class MuxCodecH265Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH265Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
 	fun name(): rust2.std.Str
@@ -7640,7 +7643,7 @@ class MuxCodecH265Import internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, hint: moq.MuxCatalogVideoHint): moq.MuxCodecH265Import
 	}
 }
-class MuxCodecH265Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecH265Split internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
@@ -7650,7 +7653,7 @@ class MuxCodecH265Split internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.MuxCodecH265Split
 	}
 }
-class MuxCodecMp3Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecMp3Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun demand(): moq.TrackDemand
 	@kotlin.jvm.Throws(MuxErrorException::class) fun finish(): moq.MuxContainerFinishedHangWireAudioConfig
@@ -7664,7 +7667,7 @@ class MuxCodecMp3Import internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, config: moq.HangCatalogAudioConfig): moq.MuxCodecMp3Import
 	}
 }
-class MuxCodecOpusConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecOpusConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCodecOpusConfig
@@ -7687,7 +7690,7 @@ class MuxCodecOpusConfig internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecOpusErrorException::class) fun parse(buf: rust2.std.Mut<rust2.std.Bytes>): moq.MuxCodecOpusConfig
 	}
 }
-class MuxCodecOpusImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecOpusImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun demand(): moq.TrackDemand
@@ -7702,7 +7705,7 @@ class MuxCodecOpusImport internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, config: moq.HangCatalogAudioConfig): moq.MuxCodecOpusImport
 	}
 }
-class MuxCodecVp8Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecVp8Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
@@ -7718,7 +7721,7 @@ class MuxCodecVp8Import internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, hint: moq.MuxCatalogVideoHint): moq.MuxCodecVp8Import
 	}
 }
-class MuxCodecVp9Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecVp9Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
@@ -7734,7 +7737,7 @@ class MuxCodecVp9Import internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun newUnit(track: moq.TrackProducer, reserved: moq.MuxCatalogReserved, hint: moq.MuxCatalogVideoHint): moq.MuxCodecVp9Import
 	}
 }
-class MuxContainerFlvImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFlvImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerFlvImport
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerFlvImport
@@ -7745,7 +7748,7 @@ class MuxContainerFlvImport internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReserved): moq.MuxContainerFlvImport
 	}
 }
-class MuxContainerFlvImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFlvImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerFlvImportExtra
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerFlvImportExtra
@@ -7756,7 +7759,7 @@ class MuxContainerFlvImportExtra internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExtra): moq.MuxContainerFlvImportExtra
 	}
 }
-class MuxContainerFlvImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFlvImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerFlvImportExt
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerFlvImportExt
@@ -7767,31 +7770,31 @@ class MuxContainerFlvImportExt internal constructor(raw: Long, lent: Boolean = f
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExt): moq.MuxContainerFlvImportExt
 	}
 }
-class MuxContainerFlvFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFlvFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerFlvFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFlvFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerFlvFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFlvFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) fun fromInit(initData: rust2.std.Bytes): moq.MuxContainerFmp4Wire
 	}
 }
-class MuxContainerFmp4Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerFmp4Error
 }
-class MuxContainerFmp4Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4Import internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerFmp4Import
@@ -7806,7 +7809,7 @@ class MuxContainerFmp4Import internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReserved): moq.MuxContainerFmp4Import
 	}
 }
-class MuxContainerFmp4ImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4ImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerFmp4ImportExtra
@@ -7821,7 +7824,7 @@ class MuxContainerFmp4ImportExtra internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExtra): moq.MuxContainerFmp4ImportExtra
 	}
 }
-class MuxContainerFmp4ImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4ImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerFmp4ImportExt
@@ -7836,19 +7839,19 @@ class MuxContainerFmp4ImportExt internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExt): moq.MuxContainerFmp4ImportExt
 	}
 }
-class MuxContainerFmp4Finished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4Finished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerFmp4FinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4FinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerFmp4FinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4FinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerFmp4Muxer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerFmp4Muxer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("timescale-kotlin") fun timescale(): moq.Timescale
 	@kotlin.jvm.JvmName("withTimescale-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun withTimescale(timescale: moq.Timescale): moq.MuxContainerFmp4Muxer
@@ -7861,7 +7864,7 @@ class MuxContainerFmp4Muxer internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxErrorException::class) fun audio(config: moq.HangCatalogAudioConfig): moq.MuxContainerFmp4Muxer
 	}
 }
-class MuxContainerMkvImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerMkvImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerMkvImport
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerMkvImport
@@ -7872,7 +7875,7 @@ class MuxContainerMkvImport internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReserved): moq.MuxContainerMkvImport
 	}
 }
-class MuxContainerMkvImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerMkvImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerMkvImportExtra
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerMkvImportExtra
@@ -7883,7 +7886,7 @@ class MuxContainerMkvImportExtra internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExtra): moq.MuxContainerMkvImportExtra
 	}
 }
-class MuxContainerMkvImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerMkvImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerMkvImportExt
 	fun withContainer(container: moq.HangCatalogContainer): moq.MuxContainerMkvImportExt
@@ -7894,24 +7897,24 @@ class MuxContainerMkvImportExt internal constructor(raw: Long, lent: Boolean = f
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExt): moq.MuxContainerMkvImportExt
 	}
 }
-class MuxContainerMkvFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerMkvFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerMkvFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerMkvFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerMkvFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerMkvFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxContainerMp4Finish internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerMp4Finish internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerMp4Finish
 }
-class MuxContainerTsExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsExt
@@ -7923,7 +7926,7 @@ class MuxContainerTsExt internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsExt
 	}
 }
-class MuxContainerTsMpegts internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsMpegts internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsMpegts
@@ -7947,7 +7950,7 @@ class MuxContainerTsMpegts internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun deserialize(deserializer: moq.Json): moq.MuxContainerTsMpegts
 	}
 }
-class MuxContainerTsPassthroughTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPassthroughTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsPassthroughTrack
@@ -7963,7 +7966,7 @@ class MuxContainerTsPassthroughTrack internal constructor(raw: Long, lent: Boole
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: rust2.std.Str): moq.MuxContainerTsPassthroughTrack
 	}
 }
-class MuxContainerTsPesPacket internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPesPacket internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsPesPacket
@@ -7976,7 +7979,7 @@ class MuxContainerTsPesPacket internal constructor(raw: Long, lent: Boolean = fa
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(streamType: kotlin.UByte): moq.MuxContainerTsPesPacket
 	}
 }
-class MuxContainerTsProgram internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsProgram internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsProgram
@@ -7992,7 +7995,7 @@ class MuxContainerTsProgram internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsProgram
 	}
 }
-class MuxContainerTsSiEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsSiEntry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsSiEntry
@@ -8006,7 +8009,7 @@ class MuxContainerTsSiEntry internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsSiEntry
 	}
 }
-class MuxContainerTsTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsTrack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsTrack
@@ -8025,7 +8028,7 @@ class MuxContainerTsTrack internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(pid: kotlin.UShort): moq.MuxContainerTsTrack
 	}
 }
-class MuxContainerTsVerbatim internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsVerbatim internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsVerbatim
@@ -8040,13 +8043,13 @@ class MuxContainerTsVerbatim internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(streamType: kotlin.UByte, framing: moq.MuxContainerTsFraming): moq.MuxContainerTsVerbatim
 	}
 }
-class MuxContainerTsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsError
 }
-class MuxContainerTsExportConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsExportConsumer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("withMuxRate") fun withMuxRate(muxRate: kotlin.ULong): moq.MuxContainerTsExportConsumer
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MuxContainerFrame?
@@ -8058,7 +8061,7 @@ class MuxContainerTsExportConsumer internal constructor(raw: Long, lent: Boolean
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(source: moq.MuxSource, catalog: moq.MuxCatalogConsumer, delay: rust2.std.Duration): moq.MuxContainerTsExportConsumer
 	}
 }
-class MuxContainerTsFollower internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsFollower internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withFollow(follow: rust2.std.Duration): moq.MuxContainerTsFollower
 	fun withStitch(stitch: kotlin.Boolean): moq.MuxContainerTsFollower
@@ -8069,7 +8072,7 @@ class MuxContainerTsFollower internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(export: moq.MuxContainerTsExportConsumer): moq.MuxContainerTsFollower
 	}
 }
-class MuxContainerTsFollowerRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsFollowerRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withFollow(follow: rust2.std.Duration): moq.MuxContainerTsFollowerRelease
 	fun withStitch(stitch: kotlin.Boolean): moq.MuxContainerTsFollowerRelease
@@ -8080,7 +8083,7 @@ class MuxContainerTsFollowerRelease internal constructor(raw: Long, lent: Boolea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(export: moq.MuxContainerTsRelease): moq.MuxContainerTsFollowerRelease
 	}
 }
-class MuxContainerTsPassthrough internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPassthrough internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerTsPassthrough
 	@kotlin.jvm.JvmName("withPcrPid") fun withPcrPid(pid: kotlin.UShort): moq.MuxContainerTsPassthrough
@@ -8092,7 +8095,7 @@ class MuxContainerTsPassthrough internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExt): moq.MuxContainerTsPassthrough
 	}
 }
-class MuxContainerTsPassthroughUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPassthroughUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerTsPassthroughUnit
 	@kotlin.jvm.JvmName("withPcrPid") fun withPcrPid(pid: kotlin.UShort): moq.MuxContainerTsPassthroughUnit
@@ -8104,7 +8107,7 @@ class MuxContainerTsPassthroughUnit internal constructor(raw: Long, lent: Boolea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReserved): moq.MuxContainerTsPassthroughUnit
 	}
 }
-class MuxContainerTsPassthroughExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPassthroughExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerTsPassthroughExtra
 	@kotlin.jvm.JvmName("withPcrPid") fun withPcrPid(pid: kotlin.UShort): moq.MuxContainerTsPassthroughExtra
@@ -8116,7 +8119,7 @@ class MuxContainerTsPassthroughExtra internal constructor(raw: Long, lent: Boole
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExtra): moq.MuxContainerTsPassthroughExtra
 	}
 }
-class MuxContainerTsPrograms internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPrograms internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
 	fun stats(): moq.MuxContainerTsStatsSnapshot
@@ -8126,7 +8129,7 @@ class MuxContainerTsPrograms internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(origin: moq.OriginProducer, name: moq.Path, config: moq.MuxCatalogConfig): moq.MuxContainerTsPrograms
 	}
 }
-class MuxContainerTsRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("dropped") fun dropped(): kotlin.ULong
 	fun drift(): kotlin.Double?
@@ -8138,7 +8141,7 @@ class MuxContainerTsRelease internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxErrorException::class) suspend fun new(source: moq.MuxSource, catalogFormat: moq.MuxCatalogCatalogFormat, delay: rust2.std.Duration): moq.MuxContainerTsRelease
 	}
 }
-class MuxContainerTsRepublish internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsRepublish internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsRepublish
 	fun broadcast(): moq.BroadcastProducer
@@ -8152,7 +8155,7 @@ class MuxContainerTsRepublish internal constructor(raw: Long, lent: Boolean = fa
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun new(origin: moq.OriginProducer, name: moq.Path, identity: moq.Identity, config: moq.MuxCatalogConfig): moq.MuxContainerTsRepublish
 	}
 }
-class MuxContainerTsRepublished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsRepublished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsRepublished
@@ -8161,7 +8164,7 @@ class MuxContainerTsRepublished internal constructor(raw: Long, lent: Boolean = 
 	val statsGet: moq.MuxContainerTsStatsSnapshot
 	fun statsSet(value: moq.MuxContainerTsStatsSnapshot)
 }
-class MuxContainerTsImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsImport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebase): moq.MuxContainerTsImport
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsImport
@@ -8174,7 +8177,7 @@ class MuxContainerTsImport internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReserved): moq.MuxContainerTsImport
 	}
 }
-class MuxContainerTsImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsImportExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExtra): moq.MuxContainerTsImportExtra
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsImportExtra
@@ -8187,7 +8190,7 @@ class MuxContainerTsImportExtra internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExtra): moq.MuxContainerTsImportExtra
 	}
 }
-class MuxContainerTsImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsImportExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun withTimebase(timebase: moq.MuxCatalogTimebaseExt): moq.MuxContainerTsImportExt
 	@kotlin.jvm.JvmName("withProgram") fun withProgram(program: kotlin.UShort): moq.MuxContainerTsImportExt
@@ -8200,39 +8203,39 @@ class MuxContainerTsImportExt internal constructor(raw: Long, lent: Boolean = fa
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.BroadcastProducer, reserved: moq.MuxCatalogReservedExt): moq.MuxContainerTsImportExt
 	}
 }
-class MuxContainerTsFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	fun abort(err: moq.Error)
 }
-class MuxContainerTsFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	fun abort(err: moq.Error)
 }
-class MuxContainerTsFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	fun abort(err: moq.Error)
 }
-class MuxImportContainerFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportContainerFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxImportContainerFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportContainerFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxImportContainerFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportContainerFinishedExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class MuxImportTrackFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxImportTrackFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun name(): rust2.std.Str
 	fun abort(err: moq.Error)
 }
-class MuxCodecAacAdtsHeader internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxCodecAacAdtsHeader internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxCodecAacAdtsHeader
@@ -8249,34 +8252,34 @@ class MuxCodecAacAdtsHeader internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun parse(data: rust2.std.Bytes): moq.MuxCodecAacAdtsHeader
 	}
 }
-class MuxContainerTsPassthroughFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPassthroughFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun track(): rust2.std.Str
 	fun abort(err: moq.Error)
 }
-class MuxContainerTsPassthroughFinishedUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPassthroughFinishedUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun track(): rust2.std.Str
 	fun abort(err: moq.Error)
 }
-class MuxContainerTsPassthroughFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsPassthroughFinishedExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun track(): rust2.std.Str
 	fun abort(err: moq.Error)
 }
-class MuxContainerTsProgramsFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsProgramsFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun broadcasts(): kotlin.collections.List<moq.BroadcastProducer>
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	fun abort(err: moq.Error)
 }
-class MuxContainerTsRepublishFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsRepublishFinished internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun broadcast(): moq.BroadcastProducer
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 	fun abort(err: moq.Error)
 }
-class MuxContainerTsStatsReport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsStatsReport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsStatsReport
@@ -8290,7 +8293,7 @@ class MuxContainerTsStatsReport internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsStatsReport
 	}
 }
-class MuxContainerTsStatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsStatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsStatsSnapshot
@@ -8323,7 +8326,7 @@ class MuxContainerTsStatsSnapshot internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsStatsSnapshot
 	}
 }
-class MuxContainerTsStatsStream internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsStatsStream internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsStatsStream
@@ -8359,7 +8362,7 @@ class MuxContainerTsStatsStream internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsStatsStream
 	}
 }
-class MuxContainerTsStatsExport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsStatsExport internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsStatsExport
@@ -8373,7 +8376,7 @@ class MuxContainerTsStatsExport internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsStatsExport
 	}
 }
-class MuxContainerTsStatsRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsStatsRelease internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MuxContainerTsStatsRelease
@@ -8397,7 +8400,7 @@ class MuxContainerTsStatsRelease internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsStatsRelease
 	}
 }
-class MuxContainerTsStatsLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MuxContainerTsStatsLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun sample(latest: moq.MuxContainerTsStatsSnapshot)
 	fun finish(latest: moq.MuxContainerTsStatsSnapshot)
@@ -8406,7 +8409,7 @@ class MuxContainerTsStatsLog internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic val INTERVAL: rust2.std.Duration
 	}
 }
-class MoqTokioAddrs internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioAddrs internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioAddrs
@@ -8419,7 +8422,7 @@ class MoqTokioAddrs internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic fun collect(urls: kotlin.collections.List<moq.MoqTokioConnectAddr>): moq.MoqTokioAddrs?
 	}
 }
-class MoqTokioCliDeprecated internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioCliDeprecated internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -8434,7 +8437,7 @@ class MoqTokioCliDeprecated internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioCliDeprecated
 	}
 }
-class MoqTokioCliBound internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioCliBound internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -8445,16 +8448,16 @@ class MoqTokioCliBound internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic val NONE: moq.MoqTokioCliBound
 	}
 }
-class MoqTokioHold internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioHold internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 }
-class MoqTokioTcpTlsAcceptor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioTcpTlsAcceptor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.MoqTokioTcpTlsAcceptor
 	fun config(): moq.RustlsServerConfig
 	fun offered(alpns: kotlin.collections.List<rust2.std.Bytes>): kotlin.Boolean
 }
-class MoqTokioAcceptHealth internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioAcceptHealth internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioAcceptHealth
@@ -8467,7 +8470,7 @@ class MoqTokioAcceptHealth internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(listener: rust2.std.Str): moq.MoqTokioAcceptHealth
 	}
 }
-class MoqJsonTimedCatalogExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqJsonTimedCatalogExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqJsonTimedCatalogExtra
@@ -8481,7 +8484,7 @@ class MoqJsonTimedCatalogExtra internal constructor(raw: Long, lent: Boolean = f
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: moq.HangCatalog_Extra, at: moq.Timestamp): moq.MoqJsonTimedCatalogExtra
 	}
 }
-class MoqJsonTimedCatalogExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqJsonTimedCatalogExt internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqJsonTimedCatalogExt
@@ -8495,7 +8498,7 @@ class MoqJsonTimedCatalogExt internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: moq.HangCatalogExt, at: moq.Timestamp): moq.MoqJsonTimedCatalogExt
 	}
 }
-class MoqJsonTimedCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqJsonTimedCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqJsonTimedCatalog
@@ -8509,7 +8512,7 @@ class MoqJsonTimedCatalog internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: moq.HangCatalog, at: moq.Timestamp): moq.MoqJsonTimedCatalog
 	}
 }
-class MoqJsonTimedJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqJsonTimedJson internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqJsonTimedJson
@@ -8523,7 +8526,7 @@ class MoqJsonTimedJson internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: moq.Json, at: moq.Timestamp): moq.MoqJsonTimedJson
 	}
 }
-class RustlsClientConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsClientConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.RustlsClientConfig
@@ -8561,7 +8564,7 @@ class RustlsClientConfig internal constructor(raw: Long, lent: Boolean = false) 
 	fun cryptoProvider(): moq.RustlsCryptoProvider
 	fun dangerous(): moq.RustlsClientDangerDangerousClientConfig
 }
-class RustlsRootCertStore internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsRootCertStore internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.RustlsRootCertStore
@@ -8576,7 +8579,7 @@ class RustlsRootCertStore internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic fun empty(): moq.RustlsRootCertStore
 	}
 }
-class RustlsPkiTypesCertificateDer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsPkiTypesCertificateDer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.RustlsPkiTypesCertificateDer
@@ -8587,7 +8590,7 @@ class RustlsPkiTypesCertificateDer internal constructor(raw: Long, lent: Boolean
 		@kotlin.jvm.JvmStatic fun fromSlice(bytes: rust2.std.Bytes): moq.RustlsPkiTypesCertificateDer
 	}
 }
-class MoqTokioConnectResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioConnectResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioConnectResolved
@@ -8600,7 +8603,7 @@ class MoqTokioConnectResolved internal constructor(raw: Long, lent: Boolean = fa
 	val timeoutGet: rust2.std.Duration?
 	fun timeoutSet(value: rust2.std.Duration?)
 }
-class MoqTokioConnectionHandover internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioConnectionHandover internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioConnectionHandover
@@ -8612,7 +8615,7 @@ class MoqTokioConnectionHandover internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioConnectionHandover
 	}
 }
-class MoqTokioWebsocketConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioWebsocketConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioWebsocketConfig
@@ -8625,7 +8628,7 @@ class MoqTokioWebsocketConfig internal constructor(raw: Long, lent: Boolean = fa
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioWebsocketConfig
 	}
 }
-class MoqTokioConnectionObservation internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioConnectionObservation internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioConnectionObservation
@@ -8638,14 +8641,14 @@ class MoqTokioConnectionObservation internal constructor(raw: Long, lent: Boolea
 	val phaseGet: moq.MoqTokioConnectionPhase
 	fun phaseSet(value: moq.MoqTokioConnectionPhase)
 }
-class MoqTokioConnectionSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioConnectionSnapshot internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	val statsGet: moq.SessionStats
 	fun statsSet(value: moq.SessionStats)
 	val versionGet: moq.Version
 	fun versionSet(value: moq.Version)
 }
-class MoqTokioListenResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioListenResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioListenResolved
@@ -8668,7 +8671,7 @@ class MoqTokioListenResolved internal constructor(raw: Long, lent: Boolean = fal
 	val resetSecretGet: rust2.std.PathBuf?
 	fun resetSecretSet(value: rust2.std.PathBuf?)
 }
-class MoqTokioTcpConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioTcpConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioTcpConfig
@@ -8680,7 +8683,7 @@ class MoqTokioTcpConfig internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioTcpConfig
 	}
 }
-class MoqTokioUnixConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioUnixConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioUnixConfig
@@ -8692,7 +8695,7 @@ class MoqTokioUnixConfig internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioUnixConfig
 	}
 }
-class MoqTokioListenLoadBalancer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioListenLoadBalancer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioListenLoadBalancer
@@ -8706,7 +8709,7 @@ class MoqTokioListenLoadBalancer internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioListenLoadBalancer
 	}
 }
-class MoqTokioListenReset internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioListenReset internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioListenReset
@@ -8716,7 +8719,7 @@ class MoqTokioListenReset internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioListenReset
 	}
 }
-class MoqTokioQuicResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioQuicResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioQuicResolved
@@ -8747,7 +8750,7 @@ class MoqTokioQuicResolved internal constructor(raw: Long, lent: Boolean = false
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioQuicResolved
 	}
 }
-class KuicSockAdmissionAdmission internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KuicSockAdmissionAdmission internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.KuicSockAdmissionAdmission
@@ -8758,7 +8761,7 @@ class KuicSockAdmissionAdmission internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.KuicSockAdmissionAdmission
 	}
 }
-class MoqTokioWebsocketListener internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioWebsocketListener internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@kotlin.jvm.Throws(MoqTokioWebsocketErrorException::class) fun withProtocols(protocols: kotlin.collections.List<rust2.std.Str>): moq.MoqTokioWebsocketListener
 	fun withQuic(quic: moq.MoqTokioQuicResolved): moq.MoqTokioWebsocketListener
@@ -8768,7 +8771,7 @@ class MoqTokioWebsocketListener internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MoqTokioWebsocketErrorException::class) suspend fun bind(addr: rust2.std.SocketAddr): moq.MoqTokioWebsocketListener
 	}
 }
-class MoqTokioQuicDemuxDemux internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioQuicDemuxDemux internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioQuicDemuxDemux
@@ -8778,20 +8781,20 @@ class MoqTokioQuicDemuxDemux internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioQuicDemuxDemux
 	}
 }
-class MoqTokioServerStreams internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioServerStreams internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioServerStreams
 	}
 }
-class MoqTokioServerQuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioServerQuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioServerQuicLimits
 	@kotlin.jvm.Throws(StringException::class) fun set(limits: moq.KuicLimits)
 }
-class KuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.KuicLimits
@@ -8816,7 +8819,7 @@ class KuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.KuicLimits
 	}
 }
-class MoqTokioConnectAddr internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioConnectAddr internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioConnectAddr
@@ -8829,7 +8832,7 @@ class MoqTokioConnectAddr internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MoqTokioConnectErrorException::class) fun pinned(url: moq.Url, addrs: kotlin.collections.List<rust2.std.SocketAddr>): moq.MoqTokioConnectAddr
 	}
 }
-class RustlsPkiTypesTrustAnchor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsPkiTypesTrustAnchor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.RustlsPkiTypesTrustAnchor
@@ -8843,19 +8846,19 @@ class RustlsPkiTypesTrustAnchor internal constructor(raw: Long, lent: Boolean = 
 	fun nameConstraintsSet(value: moq.RustlsPkiTypesDer?)
 	fun toOwned(): moq.RustlsPkiTypesTrustAnchor
 }
-class MoqTokioConnectionPhase internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioConnectionPhase internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioConnectionPhase
 }
-class MoqTokioQuicServerId internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioQuicServerId internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioQuicServerId
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
-class MoqTokioListenForward internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioListenForward internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioListenForward
@@ -8869,12 +8872,12 @@ class MoqTokioListenForward internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioListenForward
 	}
 }
-class RustlsClientDangerDangerousClientConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsClientDangerDangerousClientConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	val cfgGet: moq.RustlsClientConfig
 }
-class RustlsClientResumption internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsClientResumption internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.RustlsClientResumption
@@ -8885,7 +8888,7 @@ class RustlsClientResumption internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic fun disabled(): moq.RustlsClientResumption
 	}
 }
-class RustlsDistinguishedName internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsDistinguishedName internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.RustlsDistinguishedName
@@ -8893,7 +8896,7 @@ class RustlsDistinguishedName internal constructor(raw: Long, lent: Boolean = fa
 		@kotlin.jvm.JvmStatic fun inSequence(bytes: rust2.std.Bytes): moq.RustlsDistinguishedName
 	}
 }
-class MoqTokioWebsocketResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioWebsocketResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioWebsocketResolved
@@ -8902,7 +8905,7 @@ class MoqTokioWebsocketResolved internal constructor(raw: Long, lent: Boolean = 
 	val delayGet: rust2.std.Duration
 	fun delaySet(value: rust2.std.Duration)
 }
-class MoqTokioUnixAllow internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioUnixAllow internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioUnixAllow
@@ -8916,16 +8919,16 @@ class MoqTokioUnixAllow internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioUnixAllow
 	}
 }
-class KuicSockAdmissionAdmitted internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KuicSockAdmissionAdmitted internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 }
-class MoqTokioWebsocketError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioWebsocketError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 }
-class KuicSockDemuxCounters internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KuicSockDemuxCounters internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.KuicSockDemuxCounters
@@ -8935,13 +8938,13 @@ class KuicSockDemuxCounters internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.KuicSockDemuxCounters
 	}
 }
-class MoqTokioQuicDemuxWebRtc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioQuicDemuxWebRtc internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	suspend fun recv(): moq.MoqTokioQuicDemuxDatagram?
 	fun pin(remote: rust2.std.SocketAddr): moq.KuicSockDemuxPin
 }
-class RustlsPkiTypesDer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsPkiTypesDer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.RustlsPkiTypesDer
@@ -8951,7 +8954,7 @@ class RustlsPkiTypesDer internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic fun fromSlice(der: rust2.std.Bytes): moq.RustlsPkiTypesDer
 	}
 }
-class MoqTokioQuicDemuxDatagram internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class MoqTokioQuicDemuxDatagram internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.MoqTokioQuicDemuxDatagram
@@ -8962,11 +8965,11 @@ class MoqTokioQuicDemuxDatagram internal constructor(raw: Long, lent: Boolean = 
 	val dataGet: rust2.std.Bytes
 	fun dataSet(value: rust2.std.Bytes)
 }
-class KuicSockDemuxPin internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class KuicSockDemuxPin internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun debug(): kotlin.String
 }
-class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Url> {
+class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Url> {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
@@ -8979,14 +8982,14 @@ class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Str): moq.Url
 	}
 }
-class Json internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class Json internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun toText(): rust2.std.Str
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Str): moq.Json
 	}
 }
-class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, kotlin.Comparable<Instant> {
+class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Instant> {
 	override fun close()
 	fun debug(): kotlin.String
 	fun clone(): moq.Instant
@@ -8995,40 +8998,40 @@ class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun partialCompareTo(other: moq.Instant): kotlin.Int?
 	override fun compareTo(other: moq.Instant): kotlin.Int
 }
-class IoError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class IoError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	final override fun toString(): kotlin.String
 	fun debug(): kotlin.String
 	fun kind(): moq.IoErrorKind
 	fun rawOsError(): kotlin.Int?
 }
-class RustlsServerConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsServerConfig internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.RustlsServerConfig
 }
-class RustlsResolvesClientCert internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsResolvesClientCert internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.RustlsResolvesClientCert
 }
-class RustlsKeyLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsKeyLog internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.RustlsKeyLog
 }
-class RustlsTimeProvider internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsTimeProvider internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.RustlsTimeProvider
 }
-class RustlsCertDecompressor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsCertDecompressor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 }
-class RustlsCertCompressor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsCertCompressor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 }
-class RustlsCompressionCache internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsCompressionCache internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.RustlsCompressionCache
 }
-class RustlsCryptoProvider internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+class RustlsCryptoProvider internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	fun clone(): moq.RustlsCryptoProvider
 }
@@ -9200,6 +9203,7 @@ class Bytes private constructor(private val array: ByteArray?, private val direc
 		@RuntimeApi const val DIRECT: Long
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun lent(owner: Long, lender: Long, size: Int): Bytes
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun natives(): java.lang.Class<*>
+		@RuntimeApi @kotlin.jvm.JvmSynthetic fun registered()
 	}
 }
 
@@ -9415,3 +9419,56 @@ class NonZeroI128(val value: I128) : kotlin.Comparable<NonZeroI128> {
 	override fun toString(): String
 }
 class InvalidValueException(message: String) : kotlin.IllegalArgumentException(message)
+@RuntimeApi object Eq {
+	fun same(a: Any?, b: Any?): Boolean
+	fun hashOf(vararg fields: Any?): Int
+	fun hash(a: Any?): Int
+	fun keySnapshot(value: Any?): KeySnapshot
+	fun keyClone(raw: Any?): Any?
+	fun composite(tag: Class<*>, fields: List<Any?>, rebuild: (List<Any?>) -> Any?): KeySnapshot
+	fun sameKey(a: Any?, b: Any?): Boolean
+	fun hashKey(a: Any?): Int
+	fun member(value: Any?): Boolean
+}
+@RuntimeApi interface HandleBearing {
+	val __hasHandle: Boolean
+}
+@RuntimeApi interface Keyable {
+	fun __keySnapshot(): KeySnapshot
+	fun __keyClone(): Any?
+}
+@RuntimeApi class KeySnapshot(val raw: Any?, val eqKey: Any? = raw, val hasHandle: Boolean = false) {
+	@Suppress("UNCHECKED_CAST") fun <T> custom(tag: Class<T>, eq: (T, T) -> Boolean, hash: (T) -> Int): KeySnapshot
+}
+class Key<T>(value: T) : HandleBearing {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic @Suppress("UNCHECKED_CAST") val raw: T
+	@RuntimeApi override val __hasHandle: Boolean
+	@Suppress("UNCHECKED_CAST") fun clone(): T
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+}
+class PathKey(val path: PathBuf) {
+	constructor(path: String)
+	constructor(path: ByteArray)
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+}
+class BTreeSetKey<T>(items: Iterable<T>) : Iterable<T>, HandleBearing {
+	@RuntimeApi override val __hasHandle: Boolean
+	val size: Int
+	operator fun contains(item: T): Boolean
+	override fun iterator(): Iterator<T>
+	fun toList(): List<T>
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+}
+class BTreeMapKey<K, V>(items: Iterable<Pair<K, V>>) : HandleBearing {
+	@RuntimeApi override val __hasHandle: Boolean
+	val size: Int
+	fun containsKey(key: K): Boolean
+	operator fun get(key: K): V?
+	val entries: Set<Map.Entry<K, V>>
+	fun toList(): List<Pair<K, V>>
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+}

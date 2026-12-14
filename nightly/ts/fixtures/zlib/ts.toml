@@ -1,0 +1,2 @@
+package = "zlib-fixture"
+roots = ["harness::run"]
