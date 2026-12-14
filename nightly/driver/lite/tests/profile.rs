@@ -47,13 +47,18 @@ fn function<'a>(report: &'a Value, path: &str) -> &'a Value {
 	found[0]
 }
 
+/// Compare fixture paths with the same separators on Windows and Unix.
+fn span(item: &Value) -> String {
+	item["span"].as_str().unwrap().replace('\\', "/")
+}
+
 /// A function's call sites and how many instances each compiles, by span.
 fn spans(function: &Value) -> Vec<(String, u64)> {
 	let mut spans: Vec<_> = function["sites"]
 		.as_array()
 		.unwrap()
 		.iter()
-		.map(|s| (s["span"].as_str().unwrap().to_owned(), s["instances"].as_u64().unwrap()))
+		.map(|s| (span(s), s["instances"].as_u64().unwrap()))
 		.collect();
 	spans.sort();
 	spans
@@ -64,7 +69,7 @@ fn ranks_instantiations() {
 	let report = json("json");
 	let encode = function(&report, "codec::encode");
 	assert_eq!(encode["crate"], "codec");
-	assert_eq!(encode["span"], "codec/src/lib.rs:6:1");
+	assert_eq!(span(encode), "codec/src/lib.rs:6:1");
 	assert_eq!(encode["kind"], "fn");
 	assert_eq!(encode["instances"], 4);
 	assert_eq!(encode["hint"], "generic_boundary");
@@ -186,7 +191,8 @@ fn text_replays() {
 		assert!(text.contains(heading), "{text}");
 	}
 	assert!(
-		text.lines()
+		text.replace('\\', "/")
+			.lines()
 			.any(|l| l.contains(" codec::encode codec/src/lib.rs:6:1 [rust_lite::generic_boundary]")),
 		"{text}"
 	);
