@@ -24,7 +24,7 @@ impl Harness {
 
 	/// These tests rebuild the same targets under several compiler modes. Keep the app,
 	/// proc macro and helper tests, without building unrelated tools or debug artifacts.
-	fn test_workspace() -> Self {
+	fn test_workspace(prepare: impl FnOnce(&Path)) -> Self {
 		Self::with_daemon(
 			|root| {
 				let path = root.join("Cargo.toml");
@@ -42,10 +42,26 @@ impl Harness {
 					incremental = false
 				});
 				fs::write(path, toml::to_string(&manifest).unwrap()).unwrap();
+				prepare(root);
 			},
 			|_| {},
 			|_| {},
 		)
+	}
+
+	/// Replace the app before locking so repeated builds only compile the graph under test.
+	fn small_app(manifest: &str, lib: &str, prepare: impl FnOnce(&Path)) -> Self {
+		Self::test_workspace(|root| {
+			let package = r#"[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+"#;
+			fs::write(root.join("app/Cargo.toml"), format!("{package}{manifest}")).unwrap();
+			fs::write(root.join("app/src/lib.rs"), lib).unwrap();
+			fs::remove_file(root.join("app/tests/custom.rs")).unwrap();
+			prepare(root);
+		})
 	}
 
 	fn with_budget(budget: u64) -> Self {
@@ -354,10 +370,26 @@ const PLATFORM_SCRIPT: &str = r#"fn main() {
 /// builds for. The host's own triple builds the same way and its tests run like Cargo's.
 #[test]
 fn cross_compiles_target_units_only() {
-	let harness = Harness::test_workspace();
-	fs::write(harness.root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap();
+	let harness = Harness::small_app(
+		r#"build = false
+
+[dependencies]
+macros = { path = "../macros" }
+sys = { path = "../sys" }
+"#,
+		r#"pub fn line() -> String {
+	format!("{} {}", macros::answer!(), sys::VALUE)
+}
+
+#[test]
+fn platform() {
+	assert!(line().contains("target="));
+}
+"#,
+		|root| fs::write(root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap(),
+	);
 	let host = fixture::host();
-	harness.vango(&["build", "--workspace", "--target", "wasm32-wasip1"]);
+	harness.vango(&["build", "-p", "app", "--target", "wasm32-wasip1"]);
 	let wasm = fs::read(harness.root.join("target/vango/wasm32-wasip1/debug/app.wasm")).unwrap();
 	assert!(wasm.starts_with(b"\0asm"));
 	let reported = format!("target=wasm32-wasip1 host={host} arch=wasm32");
@@ -380,14 +412,12 @@ fn cross_compiles_target_units_only() {
 	assert!(runs.iter().any(|n| n.starts_with("sys-")));
 
 	// `host-tuple` names the host's own triple, as in Cargo.
-	harness.vango(&["build", "--workspace", "--target", "host-tuple"]);
+	harness.vango(&["build", "-p", "app", "--target", "host-tuple"]);
 	let line = run(&harness.root.join(format!("target/vango/{host}/debug/app")));
 	assert!(line.contains(&format!("target={host} host={host} arch=")), "{line}");
-	let output = harness.vango(&["test", "--workspace", "--target", &host]);
-	assert_eq!(
-		results(&output.stdout),
-		cargo_results(&harness.root, &["--workspace", "--target", &host])
-	);
+	let tests = ["test", "-p", "app", "-p", "macros", "--target", &host];
+	let output = harness.vango(&tests);
+	assert_eq!(results(&output.stdout), cargo_results(&harness.root, &tests[1..]));
 	// Target tests link together in the target's directory, and the proc macro's host tests apart in
 	// the host's, so no group mixes the two sides.
 	if cfg!(target_os = "linux") {
@@ -418,7 +448,16 @@ fn cross_compiles_target_units_only() {
 			"{macros:#}"
 		);
 	}
-	harness.vango(&["test", "--workspace", "--no-run", "--target", "wasm32-wasip1"]);
+	harness.vango(&[
+		"test",
+		"-p",
+		"app",
+		"-p",
+		"macros",
+		"--no-run",
+		"--target",
+		"wasm32-wasip1",
+	]);
 
 	// A runner matters only on a platform whose tests run: `RUSTFLAGS` keeps the target off this
 	// host-only runner, so `app`'s tests run directly while a proc macro's, which run on the host, refuse.
@@ -445,7 +484,7 @@ fn cross_compiles_target_units_only() {
 
 #[test]
 fn test_targets_share_one_binary_unless_they_would_differ() {
-	let harness = Harness::test_workspace();
+	let harness = Harness::test_workspace(|_| {});
 	// A crate with a constructor that only some targets link.
 	fs::create_dir_all(harness.root.join("announcer/src")).unwrap();
 	fs::write(
@@ -675,7 +714,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 #[test]
 fn abort_tests_run_like_cargo_and_reuse_the_build() {
 	let reused = |bootstrap: &str| {
-		let harness = Harness::test_workspace();
+		let harness = Harness::test_workspace(|_| {});
 		// Link one ordinary rlib into an integration test without rebuilding the app's
 		// build scripts, binary and unrelated dependencies for each panic strategy.
 		let tests = harness.root.join("dep/tests");
@@ -1061,7 +1100,7 @@ fn main() {
 /// `vango test -p app` with the stub on `PATH` and `vars` set, on a fresh daemon: the modes the
 /// stub ran in, and vango's stderr.
 fn with_stub(driver: &Path, vars: &[&str]) -> (String, String) {
-	let harness = Harness::test_workspace();
+	let harness = Harness::test_workspace(|_| {});
 	let bin = harness._dir.path().join("driver");
 	fs::create_dir_all(&bin).unwrap();
 	// The stub records modes beside its executable, so each run needs its own directory.
@@ -1901,22 +1940,36 @@ fn only_proven_safe_third_party_crates_prelink() {
 
 #[test]
 fn explain_builds() {
-	let h = Harness::new();
-	// Resolve helper as both a build dependency and a normal dependency with different features.
-	let manifest = h.root.join("codegen/Cargo.toml");
-	let text = fs::read_to_string(&manifest).unwrap();
-	fs::write(
-		manifest,
-		format!("{text}\n[dependencies]\nhelper = {{ path = \"../helper\" }}\n"),
-	)
-	.unwrap();
-	assert!(
-		fixture::cargo()
-			.args(["generate-lockfile", "--offline"])
-			.current_dir(&h.root)
-			.status()
-			.unwrap()
-			.success()
+	// Keep two independent helper variants ready for the single job slot, and two
+	// inputs to app whose file and environment changes explain must distinguish.
+	let h = Harness::small_app(
+		r#"autobins = false
+
+[features]
+extra = ["dep/extra"]
+
+[dependencies]
+dep = { path = "../dep" }
+
+[build-dependencies]
+helper = { workspace = true }
+"#,
+		r#"pub fn line() -> (&'static str, bool) {
+	(env!("APP_GREETING"), dep::speed())
+}
+"#,
+		|root| {
+			fs::write(
+				root.join("app/build.rs"),
+				r#"fn main() {
+	println!("cargo::rerun-if-env-changed=APP_GREETING");
+	let greeting = std::env::var("APP_GREETING").unwrap_or_else(|_| "hello".into());
+	println!("cargo::rustc-env=APP_GREETING={greeting}");
+}
+"#,
+			)
+			.unwrap();
+		},
 	);
 	let local = |args: &[&str]| {
 		let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
