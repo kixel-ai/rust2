@@ -483,7 +483,7 @@ fn linked_object_keys_the_binary() {
 	// Every flag rides in the key verbatim, with no allowlist to bypass.
 	let flags = format!("-Clink-arg={}", object.display());
 	#[cfg(target_os = "linux")]
-	let flags = format!("{flags}\x1f-Clink-arg=-Wl,--threads=1");
+	let flags = format!("{flags}\x1f-Clink-arg=-Wl,--build-id=sha1");
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("CARGO_ENCODED_RUSTFLAGS", &flags);
