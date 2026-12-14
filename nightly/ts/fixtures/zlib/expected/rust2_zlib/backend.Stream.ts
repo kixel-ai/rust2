@@ -3,19 +3,22 @@
 import * as rs from "../rs.ts";
 import { copy$array_u32 } from "../lib.ts";
 import { load, CORE } from "../rust2_zlib/backend.ts";
+import * as Buffer from "../rust2_zlib/backend.Buffer.ts";
 import type * as Handle from "../rust2_zlib/backend.Handle.ts";
 
 export class Stream {
 	api: rs.Arc<rs.JsValue>;
 	handle: Handle.Handle;
-	ptr: rs.u32;
-	capacity: rs.usize;
+	input: Buffer.Buffer;
+	output: Buffer.Buffer;
+	meta: rs.u32;
 
-	constructor(api: rs.Arc<rs.JsValue>, handle: Handle.Handle, ptr: rs.u32, capacity: rs.usize) {
+	constructor(api: rs.Arc<rs.JsValue>, handle: Handle.Handle, input: Buffer.Buffer, output: Buffer.Buffer, meta: rs.u32) {
 		this.api = api;
 		this.handle = handle;
-		this.ptr = ptr;
-		this.capacity = capacity;
+		this.input = input;
+		this.output = output;
+		this.meta = meta;
 	}
 
 	[Symbol.dispose](): void {
@@ -32,8 +35,12 @@ export function new$rust2_zlib_backend_Decoder_new_closure0(make: (a0: rs.JsValu
 	const part = api.value;
 	const handle: Handle.Handle = make(part);
 	const _9: rs.JsValue = api.value;
-	const _8: rs.u32 = rs.jsToU32(rs.jsAny(_9).alloc(12));
-	return new Stream(api, handle, _8, 12);
+	const _8: Buffer.Buffer = Buffer.new(_9);
+	const _12: rs.JsValue = api.value;
+	const _11: Buffer.Buffer = Buffer.new(_12);
+	const _15: rs.JsValue = api.value;
+	const _14: rs.u32 = rs.jsToU32(rs.jsAny(_15).alloc(12));
+	return new Stream(api, handle, _8, _11, _14);
 }
 
 export function new$rust2_zlib_backend_Encoder_new_closure0(make: (a0: rs.JsValue) => Handle.Handle): Stream {
@@ -44,63 +51,53 @@ export function new$rust2_zlib_backend_Encoder_new_closure0(make: (a0: rs.JsValu
 	const part = api.value;
 	const handle: Handle.Handle = make(part);
 	const _9: rs.JsValue = api.value;
-	const _8: rs.u32 = rs.jsToU32(rs.jsAny(_9).alloc(12));
-	return new Stream(api, handle, _8, 12);
+	const _8: Buffer.Buffer = Buffer.new(_9);
+	const _12: rs.JsValue = api.value;
+	const _11: Buffer.Buffer = Buffer.new(_12);
+	const _15: rs.JsValue = api.value;
+	const _14: rs.u32 = rs.jsToU32(rs.jsAny(_15).alloc(12));
+	return new Stream(api, handle, _8, _11, _14);
 }
 
 export function step(self: Stream, input: rs.ByteSlice, output: rs.ByteSlice, flush: rs.i32): [rs.i32, rs.u32[]] {
 	let code!: rs.i32;
 	const n: rs.usize = input.length;
 	const m: rs.usize = output.length;
-	const _10: rs.usize = rs.usizeSaturatingAdd(n, m);
-	const size: rs.usize = rs.usizeSaturatingAdd(_10, 12);
-	if (!(size > 2147483647)) {
-		if (self.capacity < size) {
-			const _17: rs.JsValue = self.api.value;
-			const _18: rs.u32 = self.ptr;
-			const _19: rs.usize = self.capacity;
-			rs.jsAny(_17).dealloc(_18, _19);
-			const _21: rs.JsValue = self.api.value;
-			self.ptr = rs.jsToU32(rs.jsAny(_21).alloc(size));
-			self.capacity = size;
-		}
-		const _23: rs.u32 = self.ptr;
-		const src: rs.u32 = rs.u32WrappingAdd(_23, 12);
-		const dst: rs.u32 = rs.u32WrappingAdd(src, n as rs.u32);
-		const _33: rs.JsValue = self.api.value;
-		const _32: rs.JsValue = rs.jsAny(_33).memory as rs.JsValue;
-		const _30: rs.JsValue = rs.jsAny(_32).buffer as rs.JsValue;
-		rs.jsAny(new (rs.jsGlobal("Uint8Array"))(_30, src, n) as rs.JsValue).set(rs.byteSliceView(input));
-		if (self.handle.tag === "Deflate") {
-			const h: rs.u32 = self.handle._0;
-			const _37: rs.JsValue = self.api.value;
-			const _38: rs.u32 = self.ptr;
-			code = rs.jsToI32(rs.jsAny(_37).deflate_step(h, src, n, dst, m, flush, _38));
-		} else {
-			const h2: rs.u32 = self.handle._0;
-			const _40: rs.JsValue = self.api.value;
-			const _41: rs.u32 = self.ptr;
-			code = rs.jsToI32(rs.jsAny(_40).inflate_step(h2, src, n, dst, m, flush, _41));
-		}
-		const _45: rs.JsValue = self.api.value;
-		const _44: rs.JsValue = rs.jsAny(_45).memory as rs.JsValue;
-		const buffer: rs.JsValue = rs.jsAny(_44).buffer as rs.JsValue;
-		const _48: rs.u32 = self.ptr;
-		const meta: rs.JsValue = new (rs.jsGlobal("DataView"))(buffer, _48) as rs.JsValue;
-		const _50: rs.u32 = rs.jsToU32(rs.jsAny(meta).getUint32(0, true));
-		const _52: rs.u32 = rs.jsToU32(rs.jsAny(meta).getUint32(4, true));
-		const stats: rs.u32[] = [_50, _52, rs.jsToU32(rs.jsAny(meta).getUint32(8, true))];
-		const len: rs.usize = stats[1] as rs.usize;
-		const _61: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(output, len);
-		const _66: rs.JsValue = new (rs.jsGlobal("Uint8Array"))(buffer, dst, len) as rs.JsValue;
-		const _64: rs.ByteVec = rs.jsToByteVec(rs.jsAny(_66).subarray(0, len));
-		const _62: rs.ByteSlice = rs.byteVecSlice(_64);
-		rs.byteSliceCopyFromSlice(_61[0], _62);
-		return [code, copy$array_u32(stats)] as [rs.i32, rs.u32[]];
+	const _11: rs.JsValue = self.api.value;
+	const src: rs.u32 = Buffer.reserve(self.input, _11, n);
+	const _14: rs.JsValue = self.api.value;
+	const dst: rs.u32 = Buffer.reserve(self.output, _14, m);
+	const _22: rs.JsValue = self.api.value;
+	const _21: rs.JsValue = rs.jsAny(_22).memory as rs.JsValue;
+	const _19: rs.JsValue = rs.jsAny(_21).buffer as rs.JsValue;
+	rs.jsAny(new (rs.jsGlobal("Uint8Array"))(_19, src, n) as rs.JsValue).set(rs.byteSliceView(input));
+	undefined;
+	if (self.handle.tag === "Deflate") {
+		const h: rs.u32 = self.handle._0;
+		const _26: rs.JsValue = self.api.value;
+		const _27: rs.u32 = self.meta;
+		code = rs.jsToI32(rs.jsAny(_26).deflate_step(h, src, n, dst, m, flush, _27));
+	} else {
+		const h2: rs.u32 = self.handle._0;
+		const _29: rs.JsValue = self.api.value;
+		const _30: rs.u32 = self.meta;
+		code = rs.jsToI32(rs.jsAny(_29).inflate_step(h2, src, n, dst, m, flush, _30));
 	}
-	return [-2, Array.from({ length: 3 }, (): rs.u32 => {
-		return 0;
-	})] as [rs.i32, rs.u32[]];
+	const _34: rs.JsValue = self.api.value;
+	const _33: rs.JsValue = rs.jsAny(_34).memory as rs.JsValue;
+	const buffer: rs.JsValue = rs.jsAny(_33).buffer as rs.JsValue;
+	const _37: rs.u32 = self.meta;
+	const meta: rs.JsValue = new (rs.jsGlobal("DataView"))(buffer, _37) as rs.JsValue;
+	const _39: rs.u32 = rs.jsToU32(rs.jsAny(meta).getUint32(0, true));
+	const _41: rs.u32 = rs.jsToU32(rs.jsAny(meta).getUint32(4, true));
+	const stats: rs.u32[] = [_39, _41, rs.jsToU32(rs.jsAny(meta).getUint32(8, true))];
+	const len: rs.usize = stats[1] as rs.usize;
+	const _50: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(output, len);
+	const _55: rs.JsValue = new (rs.jsGlobal("Uint8Array"))(buffer, dst, len) as rs.JsValue;
+	const _53: rs.ByteVec = rs.jsToByteVec(rs.jsAny(_55).subarray(0, len));
+	const _51: rs.ByteSlice = rs.byteVecSlice(_53);
+	rs.byteSliceCopyFromSlice(_50[0], _51);
+	return [code, copy$array_u32(stats)] as [rs.i32, rs.u32[]];
 }
 
 export function drop$ops_Drop(self: Stream): void {
@@ -114,9 +111,18 @@ export function drop$ops_Drop(self: Stream): void {
 		undefined;
 	}
 	const _11: rs.JsValue = self.api.value;
-	const _13: rs.u32 = self.ptr;
-	const _14: rs.usize = self.capacity;
+	const _13: rs.u32 = self.input.ptr;
+	const _14: rs.usize = self.input.capacity;
 	rs.jsAny(_11).dealloc(_13, _14);
+	undefined;
+	const _16: rs.JsValue = self.api.value;
+	const _18: rs.u32 = self.output.ptr;
+	const _19: rs.usize = self.output.capacity;
+	rs.jsAny(_16).dealloc(_18, _19);
+	undefined;
+	const _21: rs.JsValue = self.api.value;
+	const _23: rs.u32 = self.meta;
+	rs.jsAny(_21).dealloc(_23, 12);
 	undefined;
 }
 

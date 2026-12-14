@@ -5,20 +5,20 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 extern "C" {
 	fn atob(s: &str) -> String;
-	#[wasm_bindgen(js_namespace=WebAssembly)]
+	#[wasm_bindgen(js_namespace = WebAssembly)]
 	type Module;
-	#[wasm_bindgen(constructor,js_namespace=WebAssembly)]
+	#[wasm_bindgen(constructor, js_namespace = WebAssembly)]
 	fn new(bytes: &[u8]) -> Module;
-	#[wasm_bindgen(js_namespace=WebAssembly)]
+	#[wasm_bindgen(js_namespace = WebAssembly)]
 	type Instance;
-	#[wasm_bindgen(constructor,js_namespace=WebAssembly)]
+	#[wasm_bindgen(constructor, js_namespace = WebAssembly)]
 	fn new(module: &Module) -> Instance;
 	#[wasm_bindgen(method, getter, structural)]
 	fn exports(this: &Instance) -> Exports;
 	type Exports;
 	#[wasm_bindgen(method, getter, structural)]
 	fn memory(this: &Exports) -> Memory;
-	#[wasm_bindgen(js_namespace=WebAssembly)]
+	#[wasm_bindgen(js_namespace = WebAssembly)]
 	type Memory;
 	#[wasm_bindgen(method, getter, structural)]
 	fn buffer(this: &Memory) -> ArrayBuffer;
@@ -33,7 +33,7 @@ extern "C" {
 	type DataView;
 	#[wasm_bindgen(constructor)]
 	fn new(buffer: &ArrayBuffer, offset: u32) -> DataView;
-	#[wasm_bindgen(method,js_name=getUint32)]
+	#[wasm_bindgen(method, js_name = getUint32)]
 	fn word(this: &DataView, offset: u32, little_endian: bool) -> u32;
 	#[wasm_bindgen(method, structural)]
 	fn abi_version(this: &Exports) -> u32;
@@ -72,17 +72,43 @@ fn load() -> Rc<Exports> {
 	assert_eq!(version.subarray(0, n).as_slice(), b"0.6.9", "wrong zlib-rs version");
 	Rc::new(api)
 }
-thread_local! {static CORE:OnceCell<Rc<Exports>>=const{OnceCell::new()};}
+thread_local! {
+ static CORE: OnceCell<Rc<Exports>> = const { OnceCell::new() };
+}
 
 enum Handle {
 	Deflate(u32),
 	Inflate(u32),
 }
+// Each Rust slice fits a wasm32 allocation, even if the two lengths together do not.
+struct Buffer {
+	ptr: u32,
+	capacity: usize,
+}
+impl Buffer {
+	fn new(api: &Exports) -> Self {
+		Self {
+			ptr: api.alloc(0),
+			capacity: 0,
+		}
+	}
+	fn reserve(&mut self, api: &Exports, len: usize) -> u32 {
+		if self.capacity < len {
+			// A trap during allocation must leave the previous allocation live for Drop.
+			let ptr = api.alloc(len);
+			api.dealloc(self.ptr, self.capacity);
+			self.ptr = ptr;
+			self.capacity = len;
+		}
+		self.ptr
+	}
+}
 struct Stream {
 	api: Rc<Exports>,
 	handle: Handle,
-	ptr: u32,
-	capacity: usize,
+	input: Buffer,
+	output: Buffer,
+	meta: u32,
 }
 impl Stream {
 	fn new(make: impl FnOnce(&Exports) -> Handle) -> Self {
@@ -90,8 +116,9 @@ impl Stream {
 		let handle = make(&api);
 		Self {
 			handle,
-			ptr: api.alloc(12),
-			capacity: 12,
+			input: Buffer::new(&api),
+			output: Buffer::new(&api),
+			meta: api.alloc(12),
 			api,
 		}
 	}
@@ -99,26 +126,16 @@ impl Stream {
 		let api = &self.api;
 		let n = input.len();
 		let m = output.len();
-		// The core allocates a single boxed slice, limited to isize::MAX bytes.
-		let size = n.saturating_add(m).saturating_add(12);
-		if size > i32::MAX as usize {
-			return (-2, [0; 3]);
-		}
-		if self.capacity < size {
-			api.dealloc(self.ptr, self.capacity);
-			self.ptr = api.alloc(size);
-			self.capacity = size;
-		}
-		let src = self.ptr.wrapping_add(12);
-		let dst = src.wrapping_add(n as u32);
+		let src = self.input.reserve(api, n);
+		let dst = self.output.reserve(api, m);
 		Uint8Array::new(&api.memory().buffer(), src, n).set(input);
 		let code = match self.handle {
-			Handle::Deflate(h) => api.deflate_step(h, src, n, dst, m, flush, self.ptr),
-			Handle::Inflate(h) => api.inflate_step(h, src, n, dst, m, flush, self.ptr),
+			Handle::Deflate(h) => api.deflate_step(h, src, n, dst, m, flush, self.meta),
+			Handle::Inflate(h) => api.inflate_step(h, src, n, dst, m, flush, self.meta),
 		};
 		// A call can grow memory, detaching every previous view.
 		let buffer = api.memory().buffer();
-		let meta = DataView::new(&buffer, self.ptr);
+		let meta = DataView::new(&buffer, self.meta);
 		let stats = [meta.word(0, true), meta.word(4, true), meta.word(8, true)];
 		let len = stats[1] as usize;
 		output
@@ -134,7 +151,9 @@ impl Drop for Stream {
 			Handle::Deflate(h) => self.api.deflate_free(h),
 			Handle::Inflate(h) => self.api.inflate_free(h),
 		}
-		self.api.dealloc(self.ptr, self.capacity);
+		self.api.dealloc(self.input.ptr, self.input.capacity);
+		self.api.dealloc(self.output.ptr, self.output.capacity);
+		self.api.dealloc(self.meta, 12);
 	}
 }
 pub(super) struct Encoder(Stream);

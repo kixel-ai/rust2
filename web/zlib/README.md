@@ -9,6 +9,7 @@ Reset starts a new stream with the same configuration.
 Native targets and WASI call zlib-rs directly. Browser targets compile the
 embedded standalone module once per thread on first use. The page must
 permit WebAssembly compilation.
+Browser handles are local to that thread. Native handles are Send and Sync.
 
 From the repository root, generate the ignored asset and compare native
 Rust, wasm-bindgen and translated TypeScript in Node with

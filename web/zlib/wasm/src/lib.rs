@@ -69,7 +69,7 @@ extern "C" fn inflate_reset(handle: &mut Decoder, bits: i32) {
 }
 
 macro_rules! stream {
-	($ty:ty,$step:ident,$free:ident) => {
+	($ty:ty, $step:ident, $free:ident) => {
 		#[unsafe(no_mangle)]
 		unsafe extern "C" fn $free(handle: *mut $ty) {
 			// SAFETY: Drop returns the live Box from the matching constructor exactly once.

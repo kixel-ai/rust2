@@ -29,10 +29,11 @@ function new_(value: rs.u8): rs.Result<WindowBits, rust2_zlib_Error.Error> {
 export function signed(self: WindowBits, format: Format.Format): rs.i32 {
 	if (format === "Raw") {
 		const _5: rs.u8 = self._0;
-		return rs.i32Neg(_5 as rs.i32);
+		const _4: rs.i32 = _5 as rs.i32;
+		return rs.intWrappingNeg(_4, 32, true);
 	}
-	const _7: rs.u8 = self._0;
-	return _7 as rs.i32;
+	const _6: rs.u8 = self._0;
+	return _6 as rs.i32;
 }
 
 export { new_ as new };

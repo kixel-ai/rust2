@@ -86,7 +86,7 @@ impl WindowBits {
 	}
 	fn signed(self, format: Format) -> i32 {
 		match format {
-			Format::Raw => -i32::from(self.0),
+			Format::Raw => i32::from(self.0).wrapping_neg(),
 			Format::Zlib => i32::from(self.0),
 		}
 	}

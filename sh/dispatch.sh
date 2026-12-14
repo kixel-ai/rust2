@@ -100,6 +100,7 @@ declare -A scope=(
     [swift]="^(ffi/swift/|$c_abi|$stable)"
     [go]="^(ffi/go/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
+    [zlib]="^(web/zlib/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(xtask/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
@@ -117,9 +118,9 @@ declare -A scope=(
     [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go step zlib xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go step '
+stable_modules=' package release vango ir c cpp swift go step zlib '
 nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -322,6 +323,7 @@ check_cpp() { stable_check -p rust2-cpp; }
 check_swift() { stable_check -p rust2-swift; }
 check_go() { stable_check -p rust2-go; }
 check_step() { stable_check -p rust2-step; }
+check_zlib() { stable_check -p rust2-zlib; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -343,6 +345,7 @@ test_cpp() { stable_test -p rust2-cpp; }
 test_swift() { stable_test -p rust2-swift; }
 test_go() { stable_test -p rust2-go; }
 test_step() { stable_test -p rust2-step; }
+test_zlib() { stable_test -p rust2-zlib; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.

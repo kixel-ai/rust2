@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step", "xtask", "driver", "ffi", "interop", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step", "zlib", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "step", "zlib"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
 XTASK = ["release", "vango", "xtask", *NIGHTLY]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
@@ -129,8 +129,8 @@ class SelectTests(unittest.TestCase):
             # std.h and std.hpp are rust2-c's, and the C std package's.
             (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "ffi", "interop"]),
             (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "interop", "ts"]),
-            (["web/zlib/src/native.rs"], ["lint", "quest", "interop", "ts"]),
-            (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "ts"]),
+            (["web/zlib/src/native.rs"], ["lint", "quest", "zlib", "interop", "ts"]),
+            (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "zlib", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
