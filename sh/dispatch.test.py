@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "step", "xtask", "driver", "ffi", "interop", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "step", "wire", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "step"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "step", "wire"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
 XTASK = ["release", "vango", "xtask", *NIGHTLY]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
@@ -180,10 +180,11 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "interop", "ts"])
 
     def test_wire_sources_skip_ffi_and_ts(self):
-        for path in ("wire/src/lib.rs", "nightly/driver/wire/src/main.rs"):
-            with self.subTest(path=path):
-                self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", "driver"])
+        self.change("wire/src/lib.rs")
+        self.assertEqual(self.select(), ["lint", "quest", "wire", "driver"])
+        self.reset()
+        self.change("nightly/driver/wire/src/main.rs")
+        self.assertEqual(self.select(), ["lint", "quest", "driver"])
 
     def test_rust2_lite_sources_skip_the_drivers_dependents(self):
         self.change("nightly/driver/lite/src/rules.rs")
@@ -213,20 +214,20 @@ class SelectTests(unittest.TestCase):
         for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "driver"])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
         for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "driver", "ffi", "interop"])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
         for path in ("vango/crates/vangod/tests/new.rs", "release/src/bin/tool.rs"):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "driver"])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
         # Cargo fingerprints ffi package files even outside nightly path dependencies.
         for path in ("ffi/std/README.md", "ffi/pack/tests/new.rs"):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "driver", "ffi", "interop"])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace also loads the stable crates its members depend on by path.
@@ -338,7 +339,7 @@ class SelectTests(unittest.TestCase):
         for path in ("Cargo.lock", ".config/nextest.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "driver"])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE])
         for path in ("xtask/Cargo.toml", "xtask/Cargo.lock"):
             with self.subTest(path=path):
                 self.change(path)
@@ -678,9 +679,9 @@ class LaneTests(unittest.TestCase):
         # The driver's lane needs a command this host lacks, and would fail if it ran.
         script = self.repo / "sh/dispatch.sh"
         text = script.read_text()
-        lane = "test_driver() {"
+        lane = "test_driver() { just driver test; }\n"
         self.assertIn(lane, text)
-        script.write_text(text.replace(lane, "needs test_driver rust2-no-such-command\ntest_driver() { exit 1; "), newline="\n")
+        script.write_text(text.replace(lane, "needs test_driver rust2-no-such-command\ntest_driver() { exit 1; }\n"), newline="\n")
         result = self.dispatch("test", "--only=driver")
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertNotIn("==> test", result.stderr)
@@ -692,9 +693,9 @@ class LaneTests(unittest.TestCase):
         # The driver's lane needs a variable naming a fetched path, and would fail if it ran.
         script = self.repo / "sh/dispatch.sh"
         text = script.read_text()
-        lane = "test_driver() {"
+        lane = "test_driver() { just driver test; }\n"
         self.assertIn(lane, text)
-        script.write_text(text.replace(lane, "needs test_driver env=RUST2_FETCHED\ntest_driver() { exit 4; "), newline="\n")
+        script.write_text(text.replace(lane, "needs test_driver env=RUST2_FETCHED\ntest_driver() { exit 4; }\n"), newline="\n")
         for value, status, refusals in (
             (None, 3, ["==> refused test driver: needs $RUST2_FETCHED, which is not set"]),
             ("", 3, ["==> refused test driver: needs $RUST2_FETCHED, which is not set"]),

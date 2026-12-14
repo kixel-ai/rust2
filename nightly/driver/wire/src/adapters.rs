@@ -11,7 +11,36 @@ use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{Span, def_id::DefId};
 
 #[derive(Default)]
-pub struct Adapters(Vec<(Span, String, String)>);
+pub struct Adapters(Vec<Call>);
+
+struct Call {
+	span: Span,
+	field_type: Option<Span>,
+	called: String,
+	resolved: String,
+}
+
+// serde_as can give every generated attribute the same span. Serde's per-field
+// helper retains the original type tokens even when the attribute is synthetic.
+fn helper_field(tcx: TyCtxt<'_>, id: DefId) -> Option<Span> {
+	let imp = tcx.impl_of_assoc(id)?;
+	let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
+	let adt = ty.ty_adt_def()?;
+	if !adt.is_struct() {
+		return None;
+	}
+	let field = adt.non_enum_variant().fields.iter().next()?;
+	let hir::Node::Field(field) = tcx.hir_node(tcx.local_def_id_to_hir_id(field.did.as_local()?)) else {
+		return None;
+	};
+	match field.ty.kind {
+		hir::TyKind::Tup([ty]) => match ty.kind {
+			hir::TyKind::Ref(_, inner, _) => Some(inner.span),
+			_ => None,
+		},
+		_ => Some(field.ty.span),
+	}
+}
 
 impl Adapters {
 	pub fn collect(tcx: TyCtxt<'_>) -> Self {
@@ -26,6 +55,7 @@ impl Adapters {
 					tcx,
 					types: tcx.typeck(id),
 					calls: &mut calls,
+					field_type: helper_field(tcx, id.to_def_id()),
 				};
 				visitor.visit_body(tcx.hir_body_owned_by(id));
 			}
@@ -37,42 +67,41 @@ impl Adapters {
 		tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local()))
 			.iter()
 			.any(|attr| {
-				matches!(attr, Attribute::DeriveHelper(attr) if self.0.iter().any(|(span, _, resolved)| {
-					resolved == "core::option::is_none" && attr.span.contains(*span)
+				matches!(attr, Attribute::DeriveHelper(attr) if self.0.iter().any(|call| {
+					call.resolved == "core::option::is_none" && attr.span.contains(call.span)
 				}))
 			})
 	}
 
 	pub fn resolve(&self, tcx: TyCtxt<'_>, id: DefId, function: &str) -> Option<Shape> {
 		let ident = function.rsplit("::").next()?;
-		for attr in tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local())) {
-			let Attribute::DeriveHelper(attr) = attr else { continue };
-			for (span, called, resolved) in &self.0 {
-				if called != ident || !attr.span.contains(*span) {
-					continue;
-				}
-				let shape = match resolved.as_str() {
-					"time::serde::rfc3339::serialize" | "time::serde::rfc3339::deserialize" => {
-						Shape::Scalar("rfc3339".into())
-					}
-					"time::serde::rfc3339::option::serialize" | "time::serde::rfc3339::option::deserialize" => {
-						Shape::Nullable(Box::new(Shape::Scalar("rfc3339".into())))
-					}
-					"http_serde::status_code::serialize" | "http_serde::status_code::deserialize" => {
-						Shape::Scalar("http-status-u16".into())
-					}
-					"hex::serde::serialize" | "hex::serde::deserialize" => return encoded(tcx, id, "hex"),
-					name if name.starts_with("serde_with::base64::Base64<")
-						|| name.starts_with("serde_with::hex::Hex<") =>
-					{
-						return encoded(tcx, id, name);
-					}
-					_ => continue,
-				};
-				return Some(shape);
-			}
+		let attrs = tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local()));
+		let mut matches = self.0.iter().filter(|call| {
+			call.called == ident
+				&& call.field_type.is_some_and(|span| tcx.def_span(id).contains(span))
+				&& attrs
+					.iter()
+					.any(|attr| matches!(attr, Attribute::DeriveHelper(attr) if attr.span.contains(call.span)))
+		});
+		let resolved = &matches.next()?.resolved;
+		if matches.any(|call| call.resolved != *resolved) {
+			return None;
 		}
-		None
+		let shape = match resolved.as_str() {
+			"time::serde::rfc3339::serialize" | "time::serde::rfc3339::deserialize" => Shape::Scalar("rfc3339".into()),
+			"time::serde::rfc3339::option::serialize" | "time::serde::rfc3339::option::deserialize" => {
+				Shape::Nullable(Box::new(Shape::Scalar("rfc3339".into())))
+			}
+			"http_serde::status_code::serialize" | "http_serde::status_code::deserialize" => {
+				Shape::Scalar("http-status-u16".into())
+			}
+			"hex::serde::serialize" | "hex::serde::deserialize" => return encoded(tcx, id, "hex"),
+			name if name.starts_with("serde_with::base64::Base64<") || name.starts_with("serde_with::hex::Hex<") => {
+				return encoded(tcx, id, name);
+			}
+			_ => return None,
+		};
+		Some(shape)
 	}
 }
 
@@ -105,6 +134,7 @@ struct Calls<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
 	types: &'tcx ty::TypeckResults<'tcx>,
 	calls: &'a mut Adapters,
+	field_type: Option<Span>,
 }
 impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
 	fn visit_expr(&mut self, expr: &'tcx hir::Expr<'tcx>) {
@@ -131,9 +161,12 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
 						resolved = format!("{name}<{}>", formats.join(","));
 					}
 				}
-				self.calls
-					.0
-					.push((seg.ident.span, seg.ident.name.to_string(), resolved));
+				self.calls.0.push(Call {
+					span: seg.ident.span,
+					field_type: self.field_type,
+					called: seg.ident.name.to_string(),
+					resolved,
+				});
 			}
 		}
 		intravisit::walk_expr(self, expr);

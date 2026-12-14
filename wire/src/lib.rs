@@ -266,6 +266,75 @@ impl Shape {
 	}
 }
 
+// Each argument is written in the caller's scope. Keep that scope when following
+// a parameter through more than one generic definition.
+struct Scope<'a, 's> {
+	types: &'a BTreeMap<String, Definition>,
+	bindings: Option<(&'a [String], &'a [Shape], &'s Scope<'a, 's>)>,
+}
+
+impl<'a> Scope<'a, '_> {
+	fn bind<'s>(&'s self, target: &'a Definition, args: &'a [Shape]) -> Scope<'a, 's> {
+		Scope {
+			types: self.types,
+			bindings: Some((&target.parameters, args, self)),
+		}
+	}
+
+	// Definitions are checked independently, but only their uses supply concrete
+	// arguments for generic flattened fields.
+	fn instances(&self, shape: &'a Shape, active: &mut BTreeSet<&'a str>) -> Result<(), String> {
+		let mut visit = |item| self.instances(item, active);
+		match shape {
+			Shape::Reference(name, args) if !args.is_empty() => {
+				for arg in args {
+					visit(arg)?;
+				}
+				if active.insert(name) {
+					let target = self.types.get(name).ok_or_else(|| format!("missing type {name}"))?;
+					let scope = self.bind(target, args);
+					scope.objects(&target.shape)?;
+					scope.instances(&target.shape, active)?;
+					active.remove(name.as_str());
+				}
+			}
+			Shape::Record(record) | Shape::Flatten(record, _) => {
+				for field in record.fields.values() {
+					visit(&field.value)?;
+				}
+				if let Shape::Flatten(_, fields) = shape {
+					for field in fields {
+						visit(&field.value)?;
+					}
+				}
+			}
+			Shape::Enum(_, tagged) => {
+				for item in tagged.variants.values() {
+					visit(item)?;
+				}
+			}
+			Shape::Tuple { items, .. } | Shape::Untagged(items) => {
+				for item in items {
+					visit(item)?;
+				}
+			}
+			Shape::Map(key, value) => {
+				visit(key)?;
+				visit(value)?;
+			}
+			Shape::Newtype(inner)
+			| Shape::Nullable(inner)
+			| Shape::From(inner)
+			| Shape::TryFrom(inner)
+			| Shape::Into(inner)
+			| Shape::Sequence(inner)
+			| Shape::Array(inner, _) => visit(inner)?,
+			_ => {}
+		}
+		Ok(())
+	}
+}
+
 /// Resolve the names competing for one object's keys, following only flattened edges.
 /// A map (or an open generic) receives the remainder after named keys are claimed.
 #[derive(Default)]
@@ -285,25 +354,26 @@ impl<'a> Keys<'a> {
 	fn collect(
 		&mut self,
 		shape: &'a Shape,
-		types: &'a BTreeMap<String, Definition>,
+		scope: &Scope<'a, '_>,
 		stack: &mut BTreeSet<&'a str>,
 	) -> Result<(), String> {
 		match shape {
-			Shape::Reference(name, _) => {
+			Shape::Reference(name, args) => {
 				if !stack.insert(name) {
 					return Err(format!("recursive flatten through {name}"));
 				}
-				let target = types
+				let target = scope
+					.types
 					.get(name)
 					.ok_or_else(|| format!("missing flattened type {name}"))?;
-				self.collect(&target.shape, types, stack)?;
+				self.collect(&target.shape, &scope.bind(target, args), stack)?;
 				stack.remove(name.as_str());
 			}
 			Shape::Newtype(inner)
 			| Shape::Nullable(inner)
 			| Shape::From(inner)
 			| Shape::TryFrom(inner)
-			| Shape::Into(inner) => self.collect(inner, types, stack)?,
+			| Shape::Into(inner) => self.collect(inner, scope, stack)?,
 			Shape::Record(record) | Shape::Flatten(record, _) => {
 				for (name, field) in &record.fields {
 					self.claim(name)?;
@@ -313,7 +383,7 @@ impl<'a> Keys<'a> {
 				}
 				if let Shape::Flatten(_, fields) = shape {
 					for field in fields {
-						self.collect(&field.value, types, stack)?;
+						self.collect(&field.value, scope, stack)?;
 					}
 				}
 			}
@@ -328,11 +398,24 @@ impl<'a> Keys<'a> {
 			}
 			Shape::Enum(Tag::Internal(tag), variants) => {
 				self.claim(tag)?;
-				self.alternatives(variants.variants.values(), types, stack)?;
+				self.alternatives(variants.variants.values(), scope, stack)?;
 			}
-			Shape::Untagged(items) => self.alternatives(items, types, stack)?,
+			Shape::Untagged(items) => self.alternatives(items, scope, stack)?,
 			Shape::Unit => {}
-			Shape::Map(..) | Shape::Parameter(_) => self.remainder = true,
+			Shape::Parameter(name) => {
+				if let Some((params, args, parent)) = scope.bindings {
+					let arg = params
+						.iter()
+						.zip(args)
+						.find(|(p, _)| *p == name)
+						.ok_or_else(|| format!("missing argument for {name}"))?
+						.1;
+					self.collect(arg, parent, stack)?;
+				} else {
+					self.remainder = true;
+				}
+			}
+			Shape::Map(..) => self.remainder = true,
 			_ => return Err("unsupported flattened representation".into()),
 		}
 		Ok(())
@@ -342,13 +425,13 @@ impl<'a> Keys<'a> {
 	fn alternatives(
 		&mut self,
 		items: impl IntoIterator<Item = &'a Shape>,
-		types: &'a BTreeMap<String, Definition>,
+		scope: &Scope<'a, '_>,
 		stack: &mut BTreeSet<&'a str>,
 	) -> Result<(), String> {
 		let mut union = BTreeSet::new();
 		for item in items {
 			let mut keys = Keys::default();
-			keys.collect(item, types, stack)?;
+			keys.collect(item, scope, stack)?;
 			union.extend(keys.names);
 			self.remainder |= keys.remainder;
 		}
@@ -368,18 +451,33 @@ impl Shape {
 		&'a self,
 		types: &'a BTreeMap<String, Definition>,
 	) -> Result<BTreeSet<ReservedKey<'a>>, String> {
+		let scope = Scope { types, bindings: None };
+		scope.instances(self, &mut BTreeSet::new())?;
+		scope.objects(self)
+	}
+}
+
+impl<'a> Scope<'a, '_> {
+	fn objects(&self, root: &'a Shape) -> Result<BTreeSet<ReservedKey<'a>>, String> {
+		let tag = match root {
+			Shape::Enum(Tag::Internal(tag), _) => Some(tag.as_str()),
+			_ => None,
+		};
 		let mut diverted = BTreeSet::new();
 		let mut visit = |variant, shape: &'a Shape| -> Result<(), String> {
-			if matches!(shape, Shape::Flatten(..)) {
+			if tag.is_some() || matches!(shape, Shape::Flatten(..)) {
 				let mut keys = Keys::default();
-				keys.collect(shape, types, &mut BTreeSet::new())?;
+				if let Some(tag) = tag {
+					keys.claim(tag)?;
+				}
+				keys.collect(shape, self, &mut BTreeSet::new())?;
 				if keys.remainder {
 					diverted.extend(keys.names.into_iter().map(|key| (variant, key)));
 				}
 			}
 			Ok(())
 		};
-		match self {
+		match root {
 			Shape::Enum(_, variants) => {
 				for (name, shape) in &variants.variants {
 					visit(Some(name.as_str()), shape)?;
@@ -391,7 +489,7 @@ impl Shape {
 					visit(None, shape)?;
 				}
 			}
-			_ => visit(None, self)?,
+			_ => visit(None, root)?,
 		}
 		Ok(diverted)
 	}

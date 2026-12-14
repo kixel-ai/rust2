@@ -18,7 +18,7 @@ pub struct Collector {
 fn module(items: &[Box<ast::Item>], path: &str, out: &mut BTreeMap<String, String>) {
 	for item in items {
 		let Some(id) = item.kind.ident() else { continue };
-		let name = format!("{path}::{id}");
+		let name = format!("{path}::{}", id.name);
 		match &item.kind {
 			ItemKind::Mod(_, _, ModKind::Loaded(children, ..)) => module(children, &name, out),
 			ItemKind::Struct(..) | ItemKind::Enum(..) => {
@@ -91,20 +91,26 @@ impl Callbacks for Collector {
 				let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
 				let Some(adt) = ty.ty_adt_def() else { continue };
 				let id = adt.did();
-				if !id.is_local() {
+				if !id.is_local() || !matches!(tcx.def_kind(tcx.parent(id)), rustc_hir::def::DefKind::Mod) {
 					continue;
 				}
 				let name = path(tcx, id);
-				let Some(source) = self.items.get(&name) else { continue };
+				let source = self.items.get(&name);
 				let expn = tcx.def_span(imp).ctxt().outer_expn_data();
 				let mut deps = BTreeMap::new();
-				let schema = if tcx.is_automatically_derived(imp)
+				let schema = if let Some(source) = source
+					&& tcx.is_automatically_derived(imp)
 					&& matches!(expn.kind, ExpnKind::Macro(MacroKind::Derive, _))
 					&& expn
 						.macro_def_id
 						.is_some_and(|m| tcx.crate_name(m.krate).as_str() == "serde_derive")
 				{
 					lower::definition(tcx, adt, imp, direction, source, &mut deps, &adapters)
+				} else if source.is_none() {
+					Err(format!(
+						"{}: cannot locate module-level serde source for {name}",
+						site(tcx, id)
+					))
 				} else {
 					Err(format!(
 						"{}: opaque manual {direction:?} codec for {name}",

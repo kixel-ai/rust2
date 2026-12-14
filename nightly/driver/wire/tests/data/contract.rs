@@ -171,3 +171,16 @@ impl TryFrom<Option<u64>> for CheckedLimit {
 
 #[derive(Deserialize)]
 pub struct PlainLimit(pub Option<u64>);
+
+pub mod r#type {
+	use serde_with::{base64::Base64, hex::Hex, serde_as};
+
+	#[serde_as]
+	#[derive(serde::Serialize, serde::Deserialize)]
+	pub struct Encodings {
+		#[serde_as(as = "Hex")]
+		pub hex: Vec<u8>,
+		#[serde_as(as = "Base64")]
+		pub base64: Vec<u8>,
+	}
+}

@@ -23,6 +23,7 @@ members=["dep"]
 serde={version="1",features=["derive"]}
 dep={path="dep"}
 hex={version="0.4.3",features=["serde"]}
+serde_with={version="3.25.0",default-features=false,features=["alloc","base64","hex","macros"]}
 "#,
 	)
 	.unwrap();
@@ -72,6 +73,23 @@ serde={version="1",features=["derive"]}
 	let output = &lock[&Direction::Output];
 	let input = &lock[&Direction::Input];
 	let json: serde_json::Value = serde_json::from_slice(&first).unwrap();
+	let encoded = serde_json::to_value(r#type::Encodings {
+		hex: vec![255],
+		base64: vec![255],
+	})
+	.unwrap();
+	assert_eq!(encoded, json!({"hex":"ff","base64":"/w=="}));
+	for types in [input, output] {
+		let Shape::Record(fields) = &types["fixture::type::Encodings"].shape else {
+			panic!()
+		};
+		for name in ["hex", "base64"] {
+			let Shape::Encoded { encoding, .. } = &fields.fields[name].value else {
+				panic!()
+			};
+			assert!(encoding.starts_with(&format!("serde_with::{name}::")), "{encoding}");
+		}
+	}
 	for name in ["fixture::Rate", "fixture::Count"] {
 		assert_eq!(json["Output"][name]["shape"], json!({"Into":{"Scalar":"u64"}}));
 	}
@@ -260,6 +278,26 @@ impl From<Count> for String { fn from(count: Count) -> Self { count.0.to_string(
 		collision.contains("duplicate flattened key offset") && collision.contains("src/lib.rs:"),
 		"{collision}"
 	);
+	for (key, extra) in [
+		(
+			"kind",
+			r#"#[derive(Serialize)] #[serde(tag="kind")] enum TaggedPayload { Start(Payload) }
+        #[derive(Serialize)] struct Payload { kind: Option<String> }"#,
+		),
+		(
+			"id",
+			r#"#[derive(Serialize)] struct Envelope<T> { id: u8, #[serde(flatten)] extra: T }
+        #[derive(Serialize)] struct Detail { id: Option<u8> }
+        #[derive(Serialize)] struct Reply { body: Envelope<Detail> }"#,
+		),
+	] {
+		fs::write(&src, format!("{fixture}\n{extra}")).unwrap();
+		let error = run("check", false);
+		assert!(
+			error.contains(&format!("duplicate flattened key {key}")) && error.contains("src/lib.rs:"),
+			"{error}"
+		);
+	}
 	fs::write(&src, &fixture).unwrap();
 	invoke("check", &["--all-targets"], true);
 	for case in [

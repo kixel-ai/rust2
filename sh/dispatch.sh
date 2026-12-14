@@ -112,11 +112,12 @@ declare -A scope=(
     [kt]="^(ffi/kt/|$c_abi|$stable)"
     [py]="^(ffi/py/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
+    [wire]="^(wire/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
-    # front end. All four build xtask in its own workspace. The driver also tests wire on stable.
-    [driver]="^(wire/|nightly/driver/|xtask/|step/|$stable|$nightly)"
+    # front end. All four build xtask in its own workspace.
+    [driver]="^(wire/|nightly/driver/|xtask/|step/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(xtask/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
@@ -129,9 +130,9 @@ declare -A scope=(
     [interop]="^(xtask/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go kt py step xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go kt py step wire xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go kt py step driver '
+stable_modules=' package release vango ir c cpp swift go kt py step wire '
 nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -322,10 +323,7 @@ check_package() {
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
-check_driver() {
-    stable_check -p rust2-wire
-    just driver "$([[ "$action" == ci ]] && echo lint || echo check)"
-}
+check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 # Check the drivers' path dependencies on stable so they stay free of the compiler's internals.
 stable_check() {
@@ -339,6 +337,7 @@ check_swift() { stable_check -p rust2-swift; }
 check_go() { stable_check -p rust2-go; }
 check_kt() { stable_check -p rust2-kt; }
 check_py() { stable_check -p rust2-py; }
+check_wire() { stable_check -p rust2-wire; }
 check_step() { stable_check -p rust2-step; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -359,6 +358,7 @@ test_swift() { stable_test -p rust2-swift; }
 test_go() { stable_test -p rust2-go; }
 test_kt() { stable_test -p rust2-kt; }
 test_py() { stable_test -p rust2-py; }
+test_wire() { stable_test -p rust2-wire; }
 test_step() { stable_test -p rust2-step; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
@@ -390,10 +390,7 @@ needs test_vango:compile::test::artifact_notices_translate_before_eof_even_acros
 needs test_vango:incremental_seeds_survive_edits_and_keep_runtime_paths userns
 test_vango() { just vango test; }
 test_release() { just release test; }
-test_driver() {
-    stable_test -p rust2-wire
-    just driver test
-}
+test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
