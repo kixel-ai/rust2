@@ -13,6 +13,6 @@ Work that `moq`, `moq.pro`, `rind`, and `kixel-ai/code` are waiting on now:
 
 ## Plan
 
-- **FFI sequencing:** land [ffi-split](/quest/m1/ffi-split/README.md) first (in parallel with core [ffi-refs/references.md](/quest/m1/ffi-refs/references.md)) so per-language `Ref`/`RefMut`, [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md), `mut-containers`, `moq-packages`, and `ffi-baseline-signatures` land directly on stable per-language crates without rewriting the 50k-LOC nightly monolith twice.
+- **FFI sequencing:** land [ffi-split](/quest/m1/ffi-split/README.md) first (in parallel with [ffi-refs](/quest/m1/ffi-refs/README.md)'s C `std_ref` twins) so per-language `Ref`/`RefMut`, [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md), `mut-containers`, `moq-packages`, and `ffi-baseline-signatures` land directly on stable per-language crates without rewriting the 50k-LOC nightly monolith twice.
 - **`std` packages and ABI 2:** the per-language `std` packages are in the tree (`std-packages` retired); `main` is on unreleased ABI 2 (`0.2.0`), so breaking `@rust2/std` and binding surface changes land in place ahead of [verify-first-release-cut](/quest/m3/verify-first-release-cut.md).
 - **`vango` scope:** nightly `rustc_private`, binary-rewriting, `sancov`, and lower-ROI `vango` tracks live in `m2`/`m3` so `m1` stays focused on consumer blockers and stock-`rustc` fleet-CPU wins.

@@ -505,8 +505,13 @@ in the [generation benchmark](../bench/generation/README.md).
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
   `Send` object handle as a `<T>_ref` or `<T>_mut`, and each `&str` or `&[u8]` the return borrows too
   (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
-  and returns a borrow of such an object, a `str`, or a slice as one, lent from those
-  arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
+  and returns a borrow of such an object, a `str`, or a slice, or an `Option` of one, as one,
+  lent from those arguments its signature ties to the return, through its bounds and those its
+  types imply too (`&'b Tag<'a>` implies `'a: 'b`), from an object taking a lifetime the return
+  names, whose handle holds it, and from every argument naming a generic instance's erased
+  lifetime; a null pointer in its `std_ref` is `None`. A `'static` borrow of an object names no lender,
+  so it outlives every value, as a field's `&'static` read through a getter does; a
+  `&'static mut` field's is lent from its holder, which may write through it.
   Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
   Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
   `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.
@@ -520,8 +525,8 @@ in the [generation benchmark](../bench/generation/README.md).
   `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
   `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free. A twin
   returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`
-  does, where the borrow is `'static`, naming none, or where a packed struct's getter reads an
-  unaligned field out into a temporary; a lent handle's twin exists only where it returns a
+  does, where a `str` or slice borrow is `'static`, naming none, or where a packed struct's
+  getter reads an unaligned field out into a temporary; a lent handle's twin exists only where it returns a
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has no legacy form, and every other binding refuses it with a
   source span, so it fails the whole export until every binding takes a `std_ref`.
