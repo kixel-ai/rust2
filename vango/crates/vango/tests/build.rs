@@ -1299,6 +1299,33 @@ fn only_clippy_wraps_and_never_in_release() {
 }
 
 #[test]
+fn remote_restores_path_keyed_actions_for_successive_worktrees() {
+	let (mut hub, url) = Harness::hub("secret");
+	let first = hub.root.clone();
+	let second = fixture::write(&first.with_file_name("second"));
+	let args = ["build", "--workspace", "-v"];
+	let (_, _, ran) = Harness::counts(&hub.vango(&args));
+	let expected = hub.app();
+	hub.root = second.clone();
+	assert!(Harness::counts(&hub.vango(&args)).2 > 0);
+
+	let token = hub.root.parent().unwrap().join("token");
+	fs::write(&token, "secret").unwrap();
+	let remote = vango_cache::Remote::hub(&url, token).unwrap();
+	let mut peer = Harness::with_config(|config| config.remote = Some(remote));
+	for root in [first, second] {
+		peer.root = root;
+		fs::remove_dir_all(peer.root.join("target/vango")).unwrap();
+		let (build, summary) = measured(peer.command(&args));
+		let stderr = String::from_utf8_lossy(&build.stderr);
+		assert!(build.status.success(), "{stderr}");
+		assert_eq!(Harness::counts(&build), (0, ran, 0), "{stderr}");
+		assert!(summary["remote_hit"].as_u64().unwrap() > 0);
+		assert_eq!(peer.app(), expected);
+	}
+}
+
+#[test]
 fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 	// Packages whose actions all relocate, since some of `sys` and `app`'s are keyed by their checkout's
 	// path.

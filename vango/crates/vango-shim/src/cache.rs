@@ -1,7 +1,9 @@
 //! The daemon connection: which namespaces this process reads, in order, and the one it writes.
 
 use vango_cache::telemetry::{Lookup, Miss};
-use vango_cache::{CacheHit, Claim, Client, Commit, Digest, Endpoint, Error, InputSet, Namespace, Result, Submission};
+use vango_cache::{
+	CacheHit, Claim, Client, Commit, Digest, Endpoint, Error, InputSearch, InputSet, Namespace, Result, Submission,
+};
 
 pub struct Cache {
 	reads: Vec<Client>,
@@ -71,20 +73,14 @@ impl Cache {
 		invocation: Digest,
 		matched: impl AsyncFn(&InputSet) -> Result<Option<Digest>>,
 	) -> Result<Lookup<CacheHit>> {
-		let mut sets = Vec::new();
-		for client in &self.reads {
-			for set in client.input_sets(invocation).await? {
-				if !sets.contains(&set) {
-					sets.push(set);
-				}
-			}
-		}
+		let mut search = InputSearch::new(&self.reads, invocation).await?;
 		let mut reason = Miss::NoObservation;
-		for set in sets {
+		while let Some(set) = search.next().await? {
 			let Some(key) = matched(&set).await? else {
 				reason = reason.max(Miss::InputMismatch);
 				continue;
 			};
+			search.matched();
 			for client in &self.reads {
 				if let Some(hit) = client.lookup(key).await? {
 					return Ok(Lookup::Hit(hit));
