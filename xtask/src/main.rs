@@ -8,6 +8,7 @@ use std::process::{Child, Command, ExitCode, ExitStatus};
 mod cut;
 mod ffi;
 mod lite;
+mod mise;
 mod moq;
 mod project;
 mod toolchain;
@@ -59,6 +60,7 @@ recipes:
   macros                    update the C macro list
   bench, bench-build, bench-run, bench-android, self-profile, caller-size, count  see bench/ffi
 
+mise --check|--fix: check or regenerate the Windows tools and refresh their lock on --fix
 cut [--dry-run] [SHA]: promote a main commit into release (default origin/main), or print the PR
 standin-web-package [OUT]: package the web facade for npm
 fix (no project): the repository's formatters, then every project's fix";
@@ -102,6 +104,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 enum Task<'a> {
 	Help,
 	Fix,
+	Mise(mise::Mode),
 	Cut(cut::Cut),
 	Check(&'a Project),
 	Lint(&'a Project),
@@ -132,6 +135,13 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 			Err(Error::msg(format!("`{first}` takes no arguments, given {rest:?}")))
 		}
 	};
+	if first == "mise" {
+		return match rest.as_slice() {
+			[arg] if arg == "--check" => Ok(Task::Mise(mise::Mode::Check)),
+			[arg] if arg == "--fix" => Ok(Task::Mise(mise::Mode::Fix)),
+			_ => Err(Error::msg("usage: just xtask mise --check|--fix".into())),
+		};
+	}
 	if first == "cut" {
 		if matches!(rest.as_slice(), [arg] if arg == "--help" || arg == "-h") {
 			return Ok(Task::Help);
@@ -211,6 +221,7 @@ fn start() -> Result<()> {
 	match task {
 		Task::Help => Ok(()),
 		Task::Fix => fix(&repo),
+		Task::Mise(mode) => mise::execute(repo.root(), mode),
 		Task::Cut(cut) => cut.run(&repo),
 		Task::Check(project) => project.check(&repo),
 		Task::Lint(project) => project.lint(&repo),
@@ -244,7 +255,8 @@ fn fix(repo: &Repo) -> Result<()> {
 	run(repo.command(Toolchain::Stable, "taplo")?.arg("format"))?;
 	run(repo
 		.command(Toolchain::Stable, "nixfmt")?
-		.args(["flake.nix", "bench/build/nix.nix"]))?;
+		.args(["flake.nix", "bench/build/nix.nix"])
+		.args(files(&root.join("nix"), "nix")?))?;
 	// Each workspace's manifests, every member's at once.
 	for workspace in [None, Some("nightly"), Some("xtask")] {
 		run(repo.cargo(Toolchain::Stable)?.args(["shear", "--fix"]).args(workspace))?;
