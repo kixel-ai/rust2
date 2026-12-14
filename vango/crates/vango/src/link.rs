@@ -641,11 +641,29 @@ impl Member {
 	}
 }
 
+/// Inspect independent inputs after compilation, retaining graph order for grouping and link keys.
+fn inspect<T: Sync, U: Send>(inputs: &[T], jobs: usize, read: impl Fn(&T) -> Result<U> + Sync) -> Result<Vec<U>> {
+	if inputs.len() <= 1 || jobs == 1 {
+		return inputs.iter().map(read).collect();
+	}
+	std::thread::scope(|scope| {
+		let workers: Vec<_> = inputs
+			.chunks(inputs.len().div_ceil(jobs))
+			.map(|chunk| scope.spawn(|| chunk.iter().map(&read).collect::<Result<Vec<_>>>()))
+			.collect();
+		let mut results = Vec::with_capacity(inputs.len());
+		for worker in workers {
+			results.extend(worker.join().expect("an inspection thread panicked")?);
+		}
+		Ok(results)
+	})
+}
+
 /// Link every captured test target and describe how to launch each test root.
 pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Origin>)> {
 	let session = context.session;
 	let graph = &session.graph;
-	let mut members = Vec::new();
+	let mut specs = Vec::new();
 	let mut launches = Vec::new();
 	for &root in &graph.roots {
 		let unit = &graph.units[root];
@@ -653,7 +671,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 			continue;
 		}
 		match built[root].files.iter().find(|f| f.to_string_lossy().ends_with(SPEC)) {
-			Some(spec) => members.push(load(context, root, spec)?),
+			Some(spec) => specs.push((root, spec)),
 			None => {
 				let exe = session
 					.toolchain
@@ -665,18 +683,20 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 			}
 		}
 	}
+	let mut members = inspect(&specs, session.jobs, |&(root, spec)| load(context, root, spec))?;
 	// A crate only some targets link reaches the others too, so targets share a binary only with
 	// those linking the same constructor-carrying crates.
 	let candidates: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_none()).collect();
-	let mut rlibs = Rlibs::default();
-	let partial = partial(&members, &candidates);
+	let paths: Vec<_> = partial(&members, &candidates).into_iter().collect();
+	let inspected = inspect(&paths, session.jobs, |path| inspect_rlib(path))?;
+	let rlibs: HashMap<_, _> = paths.into_iter().zip(inspected).collect();
 	let mut groups: BTreeMap<GroupKey, Vec<usize>> = BTreeMap::new();
 	let mut alone: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_some()).collect();
 	for &index in &candidates {
 		let member = &members[index];
 		let mut sections = Vec::new();
-		for rlib in member.rlibs().filter(|r| partial.contains(*r)) {
-			if rlibs.get(rlib)?.section {
+		for rlib in member.rlibs() {
+			if rlibs.get(rlib).is_some_and(|r| r.section) {
 				sections.push(rlib.clone());
 			}
 		}
@@ -691,7 +711,7 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	let mut jobs: Vec<(Vec<usize>, Option<String>)> = Vec::new();
 	let mut isolations = Vec::new();
 	for ((kind, triple, panic, skeleton, sections), group) in groups {
-		let (group, isolated) = collisions(&members, group, &mut rlibs)?;
+		let (group, isolated) = collisions(&members, group, &rlibs);
 		isolations.extend(isolated);
 		if let [only] = group[..] {
 			alone.push(only);
@@ -945,7 +965,7 @@ fn partial(members: &[Member], indices: &[usize]) -> HashSet<PathBuf> {
 
 /// Split off the targets of a group that cannot share its binary: ones whose allocator shim differs,
 /// and ones defining a global symbol another target, or a crate it does not link, also defines.
-fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Result<Split> {
+fn collisions(members: &[Member], group: Vec<usize>, rlibs: &HashMap<PathBuf, Rlib>) -> Split {
 	let mut isolated: BTreeMap<usize, Isolation> = BTreeMap::new();
 	let mut shim = None;
 	let mut owners: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -975,7 +995,8 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Resul
 	let links = |index: usize, rlib: &PathBuf| members[index].rlibs().any(|r| r == rlib);
 	let mut defined: HashMap<String, Vec<usize>> = HashMap::new();
 	for (at, rlib) in partial.iter().enumerate() {
-		for symbol in &rlibs.get(rlib)?.defines {
+		// A crate linked by some but not all of this subset was partial in the full set too.
+		for symbol in &rlibs[rlib].defines {
 			defined.entry(symbol.clone()).or_default().push(at);
 		}
 	}
@@ -1000,28 +1021,15 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &mut Rlibs) -> Resul
 		}
 	}
 	let remaining = remaining.into_iter().filter(|i| !isolated.contains_key(i)).collect();
-	Ok((remaining, isolated.into_iter().collect()))
+	(remaining, isolated.into_iter().collect())
 }
 
 /// What a crate's objects carry, inspected once per run.
-#[derive(Default)]
-struct Rlibs(HashMap<PathBuf, Rlib>);
-
 struct Rlib {
 	/// A constructor or linker-collected section.
 	section: bool,
 	/// Strong global symbols.
 	defines: HashSet<String>,
-}
-
-impl Rlibs {
-	fn get(&mut self, path: &Path) -> Result<&Rlib> {
-		if !self.0.contains_key(path) {
-			let rlib = inspect_rlib(path)?;
-			self.0.insert(path.to_owned(), rlib);
-		}
-		Ok(&self.0[path])
-	}
 }
 
 /// Whether a crate's objects carry a collected section, and the strong globals they define.
