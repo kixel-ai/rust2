@@ -2100,3 +2100,68 @@ fn main() {{
 	let stats = build("second tree", 6);
 	assert_eq!((stats.local_hits, stats.actions), (1, 9), "{stats:?}");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn restored_proc_macro_install_name() {
+	let fixture = Fixture::new();
+	let workspace = |name: &str| {
+		let ws = fixture.path(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers = [\"app\", \"identity\"]\nresolver = \"3\"\n",
+		);
+		write(
+			&ws.join("identity/Cargo.toml"),
+			"[package]\nname = \"identity\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\nproc-macro = true\n",
+		);
+		write(
+			&ws.join("identity/src/lib.rs"),
+			"use proc_macro::TokenStream;\n#[proc_macro]\npub fn id(input: TokenStream) -> TokenStream { input }\n",
+		);
+		write(
+			&ws.join("app/Cargo.toml"),
+			"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nidentity = { path = \"../identity\" }\n",
+		);
+		write(
+			&ws.join("app/src/main.rs"),
+			&format!("fn main() {{ println!(identity::id!(\"{name}\")); }}\n"),
+		);
+		ws
+	};
+	let install_name = |ws: &Path| {
+		let dylib = fs::read_dir(ws.join("target/debug/deps"))
+			.unwrap()
+			.map(|entry| entry.unwrap().path())
+			.find(|path| path.extension().is_some_and(|ext| ext == "dylib"))
+			.unwrap();
+		let output = run(Command::new("otool").arg("-D").arg(&dylib));
+		let id = String::from_utf8(output.stdout).unwrap();
+		(dylib, id.lines().nth(1).unwrap().to_owned())
+	};
+	let producer = workspace("producer");
+	fixture.cargo(&producer, &["build", "-p", "app"]);
+	fs::remove_dir_all(producer).unwrap();
+	let before = fixture.stats();
+	// Only the proc macro can hit. The app embeds this worktree's name.
+	let consumer = workspace("consumer");
+	fixture.cargo(&consumer, &["build", "-p", "app"]);
+	assert_eq!(fixture.stats().local_hits - before.local_hits, 1);
+	let (path, id) = install_name(&consumer);
+	assert_eq!(id, format!("@rpath/{}", path.file_name().unwrap().to_str().unwrap()));
+	assert_eq!(app(&consumer), "consumer\n");
+
+	let custom = workspace("custom");
+	fixture.cargo(
+		&custom,
+		&[
+			"rustc",
+			"-p",
+			"identity",
+			"--",
+			"-C",
+			"link-arg=-Wl,-install_name,@rpath/custom",
+		],
+	);
+	assert_eq!(install_name(&custom).1, "@rpath/custom");
+}
