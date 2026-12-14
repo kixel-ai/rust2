@@ -8,10 +8,12 @@ Non-goals: additive TypeScript ergonomics sugar (Rank-2 `ScopedRef` `with*` help
 
 ## Plan
 
-Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 and 2026-12-13 (maintainer, `/quest-plan` in `rust2`); sequencing updated 2026-12-14 (afk, `/quest-afk`):
-- ✅ Wire TS `Ref`/`RefMut` directly in the split JS/TS crates with `Owned<T> <: RefMut<T> <: Ref<T>` (skipping throwaway strict `.asRef()`/`.asMut()` on owned handles). Because the greenfield native Node-API rewrite moved to [node-native-api](/quest/m1/ffi-split/node-native-api.md) after this quest, both `rust2-wasm` and `rust2-node` migrate off legacy `Object::lent`/`Lender` onto `std_ref` here through their shared JS FFI call adapter over `@rust2/std`, and `node-native-api` later rewrites `rust2-node` directly on `std_ref` without touching legacy `Object::lent`/`Lender`.
+Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 and 2026-12-13 (maintainer, `/quest-plan` in `rust2`):
+- ✅ Wire TS `Ref`/`RefMut` directly in the split JS/TS crates with `Owned<T> <: RefMut<T> <: Ref<T>` (skipping throwaway strict `.asRef()`/`.asMut()` on owned handles). After the 2026-12-13 native Node-API C-binding rewrite in [js-bindings](/quest/m1/ffi-split/js-bindings.md), `rust2-wasm` performs call-scoped null-lender `std_ref` handling in Web's JS FFI call adapter over `@rust2/std`, while `rust2-node` implements its `std_ref` handling natively inside its Node-API Rust glue (exposing accurate `.d.ts` `Owned`/`RefMut`/`Ref` types without JS call wrappers or a requirement to mirror Web's exact JS API shape). *(Node sequencing superseded pending `/quest-back` by the 2026-12-14 AFK split below.)*
 - ✅ Unify `@rust2/std` ABI 2: return borrowed `&[u8]` as `ReadonlyBytes` (extending `Ref<[u8]>` with `.slice(): Uint8Array<ArrayBuffer>` + `std.copyBytes()`), and break `std.char` in place on unreleased ABI 2 to accept a single Unicode scalar string (dropping ABI-1 numeric `std.char(v: number)` and separate `std.charFrom`, keeping `std.charCode(n)` if numeric code-point construction is needed) (rejected: keeping ABI-1 `std.char(v: number)` + `std.charFrom`; keeping `Ref<[u8]>` with `.to_vec()`).
 - ✅ Split additive TypeScript ergonomics (Rank-2 `ScopedRef`/`NoEscape` `with*` helpers, compile-time literal smart constructors, `std.tryRun`/`std.scoped`/`std.match`, and trait disambiguation) out to [ts-ergonomics](/quest/m2/ffi-ergonomics/ts-ergonomics.md) so this quest lands the minimal `std_ref` migration without blocking on [iterators.md](/quest/m1/ffi-refs/iterators.md).
+
+Decided 2026-12-14 (afk, `/quest-afk`, `AFK (unsure)`): because the greenfield native Node-API rewrite moved out of [js-bindings](/quest/m1/ffi-split/js-bindings.md) into [node-native-api](/quest/m1/node-native-api.md) after this quest, both `rust2-wasm` and `rust2-node` migrate off legacy `Object::lent`/`Lender` onto `std_ref` here through their shared JS FFI call adapter over `@rust2/std`, and `node-native-api` later implements `std_ref` directly in native Node-API glue without touching legacy `Object::lent`/`Lender`.
 
 Implementation:
 - **Exact variance (`out` / `in out`), `Ref`/`RefMut`, & `ReadonlyBytes`:**
@@ -30,5 +32,5 @@ Implementation:
 
 ## Related
 
-- [Rewrite rust2-node as a direct native Node-API binding](/quest/m1/ffi-split/node-native-api.md) - replaces Node's JS call adapter directly over the `std_ref` ABI this quest migrates onto
+- [Rewrite rust2-node as a direct native Node-API binding](/quest/m1/node-native-api.md) - replaces Node's JS call adapter directly over the `std_ref` ABI this quest migrates onto
 - [TypeScript ergonomics](/quest/m2/ffi-ergonomics/ts-ergonomics.md) - post-v1 Rank-2 `ScopedRef`, literal smart constructors, `std.tryRun`/`std.scoped`/`std.scopedAsync`, and `std.match`
