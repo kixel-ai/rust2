@@ -27,9 +27,7 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   `web-sys`/`js-sys` imports translated from source, or the Rust-native
   [rust2-web](/quest/m4/web-types/README.md) crate. Reject application
   bindings, including substitutes for moq's clock, tasks or storage.
-- ✅ Call [zlib-rs compiled to WASM](/nightly/ts/README.md#well-known-crates) from
-  TypeScript. This explicit compute dependency preserves synchronous flush.
-  Reject automatic WASM fallback for unsupported Rust.
+- ✅ Amended 2026-12-13 by the maintainer (comment on [PR #1764](https://github.com/kixel-ai/rust2/pull/1764#issuecomment-7680108030)): supersede the stock `flate2` lowering and npm-package-only approach with a `rust2-web`-style [zlib crate](/quest/m4/zlib/README.md) (`zlib-rs` natively, standalone `zlib-rs` WASM behind `#[wasm_bindgen]` global imports on `wasm32-unknown-unknown`) and switch `moq-net` to it ([moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)). Preserves synchronous flush with zero environment variables or translator config. Reject browser `CompressionStream`, plain `zlib-rs` wrappers, and automatic WASM fallback for unsupported Rust.
 - ✅ Keep the independent model pin (`log.md`, waiting on `moq-dev/moq#11389`) and
   [comparison](/quest/m4/ts-model/routes.md) in `m4` alongside the rest of `rust2-ts`.
   Whole `moq-net` ships via `rust2-wasm` first. Amended 2026-12-12 (maintainer):
@@ -55,7 +53,7 @@ A manifest entry alone says nothing about which bodies translate.
 | `rand`, `rand_core`, `getrandom`, `tracing` and `tracing-core` | Use stock RNG and subscriber-free tracing semantics. Check reached calls, including enablement and lazy arguments. |
 | `serde`, `serde_core`, `thiserror`, `num_enum`, `kio-macros` and derives | Check reached safe code after expansion. Proc macros run on the build host. |
 | `url`, `futures`, Tokio, `libc` | Check they stay outside the reached browser model. Session, runtime and native clock dependencies can still appear in a lockfile. |
-| `flate2`, `zlib-rs` | Call the pinned WASM codec through the reached safe streaming API. |
+| `rust2-zlib` (replacing `flate2`, `zlib-rs`) | Native backend runs `zlib-rs`; `wasm32-unknown-unknown` backend calls standalone `zlib-rs` WASM via `#[wasm_bindgen]` global imports ([zlib epic](/quest/m4/zlib/README.md), [moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)). |
 
 Refuse any unsupported operation at its Rust span. For each newly reached
 dependency, translate safe code, cover its generic safe API like std with a

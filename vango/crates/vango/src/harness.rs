@@ -189,8 +189,8 @@ fn library_path_var() -> &'static str {
 	}
 }
 
-/// Native directories inside the target directory, `deps/`, and the toolchain's libraries, ahead of the
-/// caller's own search path.
+/// Native directories inside the target directory, the unhashed libraries the unit links, `deps/`, and
+/// the toolchain's libraries, ahead of the caller's own search path.
 fn library_path(
 	session: &Session,
 	outputs: &Outputs,
@@ -205,6 +205,7 @@ fn library_path(
 		.map(|dir| PathBuf::from(dir.split_once('=').map_or(dir.as_str(), |(_, path)| path)))
 		.filter(|dir| dir.starts_with(target_root))
 		.collect();
+	paths.extend(rustc::dylib_dirs(deps).into_iter().map(PathBuf::from));
 	paths.push(layout.deps.clone());
 	if let Some(mounts) = mounts {
 		for path in &mut paths {
