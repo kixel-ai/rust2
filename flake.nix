@@ -414,15 +414,18 @@
               dontFixup = true;
             };
           # What every shell but the benchmark's carries.
-          basePackages = with pkgs; [
-            toolchain
-            just
-            git
-            jq
-            cargo-nextest
-            cargo-shear
-            cargo-sort
-          ];
+          basePackages =
+            with pkgs;
+            [
+              toolchain
+              just
+              git
+              jq
+              cargo-nextest
+              cargo-shear
+              cargo-sort
+            ]
+            ++ lib.optional stdenv.hostPlatform.isLinux python3; # os.unshare for vango tests
           # stdenv's setup otherwise prepends `-rpath <checkout>/outputs/out/lib` to NIX_LDFLAGS, a
           # directory no build installs to, which puts the checkout's path in every binary and makes
           # each worktree's links differ.

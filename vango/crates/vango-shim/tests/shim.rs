@@ -1079,9 +1079,11 @@ fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
 fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let fixture = Fixture::new();
 	let (logcc, compiles) = logcc(&fixture);
-	let build = |ws: &Path, flags: &str, value: Option<&str>| {
+	let build = |ws: &Path, flags: &str, value: Option<&str>, jobs: &str| {
 		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
-		command.arg("build").env("CC", format!("{} {flags}", logcc.display()));
+		command
+			.args(["build", "-j", jobs])
+			.env("CC", format!("{} {flags}", logcc.display()));
 		if let Some(value) = value {
 			command.env("NATIVE_VALUE", value);
 		}
@@ -1090,14 +1092,14 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	};
 
 	let a = native_workspace(&fixture, "a", 3);
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(build(&a, "-O1", None, "1"), "42 unset\n");
 	assert_eq!(compiles(), 1);
 	let before = fixture.stats();
 
 	// Another worktree restores the run whole: no compiler runs, `OUT_DIR` matches byte for byte, and the
 	// replayed directives name this worktree.
 	let b = native_workspace(&fixture, "b", 3);
-	assert_eq!(build(&b, "-O1", None), "42 unset\n");
+	assert_eq!(build(&b, "-O1", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 1, "the build script's run hit");
 	let after = fixture.stats();
 	assert_eq!(after.actions, before.actions, "{after:?}");
@@ -1121,17 +1123,17 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 
 	// A header the script never named, which the compile read, misses.
 	let header = native_workspace(&fixture, "header", 4);
-	assert_eq!(build(&header, "-O1", None), "43 unset\n");
+	assert_eq!(build(&header, "-O1", None, "2"), "43 unset\n");
 	assert_eq!(compiles(), 2);
 
 	// So does a variable its `rerun-if-env-changed` names.
 	let value = native_workspace(&fixture, "value", 3);
-	assert_eq!(build(&value, "-O1", Some("1")), "41 unset\n");
+	assert_eq!(build(&value, "-O1", Some("1"), "2"), "41 unset\n");
 	assert_eq!(compiles(), 3);
 
 	// And so does another compiler command in `CC`, though its trampoline is the same.
 	let flags = native_workspace(&fixture, "flags", 3);
-	assert_eq!(build(&flags, "-O2", None), "42 unset\n");
+	assert_eq!(build(&flags, "-O2", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 4);
 
 	// Rerun in its own worktree, the script runs again on what its last run left in `OUT_DIR`, but its
@@ -1139,11 +1141,11 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let source = a.join("util/native.c");
 	let original = fs::read_to_string(&source).unwrap();
 	fs::write(&source, format!("/* edited */\n{original}")).unwrap();
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(build(&a, "-O1", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 5);
 	fs::write(&source, original).unwrap();
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
-	assert_eq!(compiles(), 5, "the reverted compile hit");
+	assert_eq!(build(&a, "-O1", None, "2"), "42 unset\n");
+	assert_eq!(compiles(), 5, "the reverted compile hit despite a different job count");
 }
 
 /// A build script that prints no `rerun-if-changed` line, as many `-sys` crates' do, reading a file it

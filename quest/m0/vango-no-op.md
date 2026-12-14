@@ -10,4 +10,4 @@ Identify why the first unchanged test rebuild reruns actions on the opt-in local
 
 ## Related
 
-- [Explain cache misses](/quest/m1/vango/explain.md) - identify which input drove the rebuild
+- [Explain cache misses](https://github.com/kixel-ai/rust2/pull/1778) - identify which input drove the rebuild
