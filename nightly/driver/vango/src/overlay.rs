@@ -41,21 +41,10 @@ use crate::{LIB, REFUSED, cfg, expansion, library, listing, privacy};
 /// on `cfg(test)`: the overlay must list the same tests, and library code expand as the `lib`
 /// compile's did.
 pub fn run(args: &[String]) -> ExitCode {
-	let Some(rlib) = lib_path(args) else {
-		eprintln!("vango-driver: `test` needs `--extern {LIB}=<rlib>`");
-		return ExitCode::from(REFUSED);
+	let file = match baseline::<Vec<expansion::Item>>(args) {
+		Ok(file) => file,
+		Err(reason) => return refuse(&reason),
 	};
-	let Some(path) = library::File::beside(&rlib) else {
-		return refuse(&format!("{} is not an rlib", rlib.display()));
-	};
-	let file: library::File = match std::fs::read_to_string(path) {
-		Ok(json) => match serde_json::from_str(&json) {
-			Ok(file) => file,
-			Err(error) => return refuse(&format!("parsing the library file: {error}")),
-		},
-		Err(error) => return refuse(&format!("reading the library file: {error}")),
-	};
-	privacy::init(rlib, crate::adt::Adts::new(file.adts));
 	let mut overlay = Callbacks::default();
 	let status = rust2_driver::rustc::session(args, &mut overlay);
 	if let Some(reason) = overlay.refusal {
@@ -88,7 +77,17 @@ pub fn run(args: &[String]) -> ExitCode {
 	ExitCode::SUCCESS
 }
 
-fn refuse(reason: &str) -> ExitCode {
+pub fn baseline<E: serde::de::DeserializeOwned>(args: &[String]) -> Result<library::File<E>, String> {
+	let rlib = lib_path(args).ok_or("missing library")?;
+	let path = library::File::beside(&rlib).ok_or("expected an rlib")?;
+	let bytes = std::fs::read(path).map_err(|e| format!("reading the library file: {e}"))?;
+	let mut file: library::File<E> =
+		serde_json::from_slice(&bytes).map_err(|e| format!("parsing the library file: {e}"))?;
+	privacy::init(rlib, crate::adt::Adts::new(std::mem::take(&mut file.adts)));
+	Ok(file)
+}
+
+pub fn refuse(reason: &str) -> ExitCode {
 	eprintln!("vango-driver: refused: {reason}");
 	ExitCode::from(REFUSED)
 }
@@ -153,21 +152,8 @@ impl rustc_driver::Callbacks for Callbacks {
 			self.refusal = Some("edition 2015, whose `::` paths do not name extern crates".to_owned());
 			return Compilation::Stop;
 		}
-		let mut cut = Cut {
-			sess,
-			cfg: &sess.config,
-			check_listing: false,
-			snippets: 0,
-			test_names: Vec::new(),
-			test_macros: Vec::new(),
-			test_ranges: Vec::new(),
-			lib_macros: Default::default(),
-			externs: (sess.opts.externs.iter().map(|(name, _)| name.as_str()))
-				.chain(["std", "core"])
-				.map(rustc_span::Symbol::intern)
-				.collect(),
-		};
-		match cut.krate(krate) {
+		let mut cut = Cut::new(sess);
+		match cut.krate(krate, None) {
 			Ok(()) => {
 				self.check_listing = cut.check_listing;
 				self.test_ranges = cut.test_ranges;
@@ -191,7 +177,7 @@ impl rustc_driver::Callbacks for Callbacks {
 }
 
 /// The cut from the library's source to the overlay's.
-struct Cut<'a> {
+pub struct Cut<'a> {
 	sess: &'a Session,
 	cfg: &'a Cfg,
 	check_listing: bool,
@@ -210,10 +196,31 @@ struct Cut<'a> {
 
 type Refusal = String;
 
-impl Cut<'_> {
-	fn krate(&mut self, krate: &mut ast::Crate) -> Result<(), Refusal> {
-		for attr in &krate.attrs {
-			check_attr(self.cfg, attr)?;
+impl<'a> Cut<'a> {
+	pub fn new(sess: &'a Session) -> Self {
+		Self {
+			sess,
+			cfg: &sess.config,
+			check_listing: false,
+			snippets: 0,
+			test_names: Vec::new(),
+			test_macros: Vec::new(),
+			test_ranges: Vec::new(),
+			lib_macros: Default::default(),
+			externs: (sess.opts.externs.iter().map(|(name, _)| name.as_str()))
+				.chain(["std", "core"])
+				.map(rustc_span::Symbol::intern)
+				.collect(),
+		}
+	}
+
+	pub fn krate(&mut self, krate: &mut ast::Crate, target: Option<&crate::splice::Function>) -> Result<(), Refusal> {
+		if target.is_none() {
+			for attr in &krate.attrs {
+				check_attr(self.cfg, attr)?;
+			}
+		} else if self.sess.edition() == Edition::Edition2015 {
+			return Err("edition 2015".into());
 		}
 		let root = match self.sess.source_map().span_to_filename(krate.spans.inner_span) {
 			FileName::Real(real) => real
@@ -223,7 +230,19 @@ impl Cut<'_> {
 			_ => return Err("a crate root that is not a file".to_owned()),
 		};
 		let dir = root.parent().map(Path::to_owned).unwrap_or_default();
-		self.module(&mut krate.items, &[], &dir, DirOwnership::Owned { relative: None })?;
+		self.module(
+			&mut krate.items,
+			&[],
+			&dir,
+			DirOwnership::Owned { relative: None },
+			target,
+		)?;
+		if target.is_some() {
+			// Even a lone free function with no imports needs its library loaded before
+			// we resolve the original DefPathHash.
+			krate.items.extend(self.parse(format!("extern crate {LIB} as _;"))?);
+			return Ok(());
+		}
 		// In the test build, a test item shadows what library code would find through a prelude,
 		// and a test-only `macro_rules!` the macros library code calls after it, unlike in the
 		// library the overlay links. Every other name it shares with library code is a local, which
@@ -272,6 +291,7 @@ impl Cut<'_> {
 		path: &[Ident],
 		dir: &Path,
 		ownership: DirOwnership,
+		target: Option<&crate::splice::Function>,
 	) -> Result<(), Refusal> {
 		let mut imports: Vec<(Ident, ast::Visibility)> = Vec::new();
 		// Items written out in full, with the visibility to give each.
@@ -283,6 +303,26 @@ impl Cut<'_> {
 		let mut dropped_expansion = false;
 		for mut item in std::mem::take(items) {
 			let mut value = cfg::of_item(self.cfg, &item.attrs)?;
+			if let Some(target) = target {
+				if !value.lib || is_test(&item.attrs) {
+					continue;
+				}
+				if let ItemKind::Mod(_, ident, _) = item.kind
+					&& !target.module.get(path.len()).is_some_and(|name| name == ident.as_str())
+				{
+					if item.attrs.iter().any(|a| a.has_name(sym::macro_use)) {
+						return Err("a sibling module exports macros".into());
+					}
+					imports.push((ident, item.vis.clone()));
+					continue;
+				}
+				if target.keep(self.sess, &mut item, path.len()) {
+					// Its callers live in the baseline, out of sight of this crate's lints.
+					self.allow(&mut item, "dead_code");
+					items.push(item);
+					continue;
+				}
+			}
 			if let ItemKind::Mod(_, ident, ModKind::Unloaded) = item.kind
 				&& value.lib
 			{
@@ -290,27 +330,35 @@ impl Cut<'_> {
 				self.load(&mut item, ident, dir, ownership)?;
 				value = cfg::of_item(self.cfg, &item.attrs)?;
 			}
-			match (value.lib, value.test) {
-				(false, false) => continue,
-				(true, false) => {
-					return Err(format!("`{}` exists only outside `cfg(test)`", describe(&item, path)));
+			if target.is_some() {
+				if !value.lib {
+					continue;
 				}
-				(false, true) => {
-					test_binding |= !matches!(item.kind, ItemKind::Mod(..));
+			} else {
+				match (value.lib, value.test) {
+					(false, false) => continue,
+					(true, false) => {
+						return Err(format!("`{}` exists only outside `cfg(test)`", describe(&item, path)));
+					}
+					(false, true) => {
+						test_binding |= !matches!(item.kind, ItemKind::Mod(..));
+						self.test_item(&item, path)?;
+						items.push(item);
+						continue;
+					}
+					(true, true) => {}
+				}
+				if is_test(&item.attrs) {
+					test_binding = true;
 					self.test_item(&item, path)?;
 					items.push(item);
 					continue;
 				}
-				(true, true) => {}
-			}
-			if is_test(&item.attrs) {
-				test_binding = true;
-				self.test_item(&item, path)?;
-				items.push(item);
-				continue;
+				for attr in &item.attrs {
+					check_attr(self.cfg, attr)?;
+				}
 			}
 			for attr in &item.attrs {
-				check_attr(self.cfg, attr)?;
 				dropped_expansion |= !inert(attr);
 			}
 			if let ItemKind::Mod(_, ident, ModKind::Loaded(_, inline, _)) = &item.kind {
@@ -325,11 +373,13 @@ impl Cut<'_> {
 				modules.insert(ident.name);
 				let mut child_path = path.to_vec();
 				child_path.push(ident);
-				self.module(children, &child_path, &child_dir, child_ownership)?;
+				self.module(children, &child_path, &child_dir, child_ownership, target)?;
 				items.push(item);
 				continue;
 			}
-			scan(self.cfg, &item, &mut self.lib_macros)?;
+			if target.is_none() {
+				scan(self.cfg, &item, &mut self.lib_macros)?;
+			}
 			match &item.kind {
 				ItemKind::Mod(..) => unreachable!("loaded above"),
 				ItemKind::MacroDef(..) => {

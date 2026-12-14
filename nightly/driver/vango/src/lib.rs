@@ -8,6 +8,8 @@
 //!   write `<output stem>.vango` beside the rlib with every struct, enum, and union, and, when
 //!   expansion ran `include!` or a macro from a crate besides `std`, `core`, and `alloc`, a hash
 //!   of each item of library code as expansion left it.
+//! - `splice <file> <line> <column>`: compile just the edited definition at that identifier
+//!   over the same library, exporting its original symbol.
 //! - `test`: compile the library's unit tests as an overlay over its rlib, named by
 //!   `--extern __vango_lib=<rlib>`. The crate keeps its module tree, its test items, its
 //!   macros, and its glob imports, imports every other name from the rlib in place of its
@@ -44,6 +46,7 @@ mod library;
 mod listing;
 mod overlay;
 mod privacy;
+mod splice;
 
 use std::process::ExitCode;
 
@@ -56,6 +59,9 @@ pub const REFUSED: u8 = 3;
 pub fn main() -> ExitCode {
 	rust2_driver::rustc::init();
 	let args: Vec<String> = std::env::args().collect();
+	if args.get(1).is_some_and(|mode| mode == "splice") {
+		return splice::run(&args);
+	}
 	let (mode, rest) = match args.get(1).map(String::as_str) {
 		Some("lib") => (Mode::Lib, &args[2..]),
 		Some("test") => (Mode::Test, &args[2..]),

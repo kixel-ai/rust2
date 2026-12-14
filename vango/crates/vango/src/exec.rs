@@ -625,7 +625,33 @@ fn compile(
 		Ok(())
 	};
 
-	if let Some(fresh) = Stamp::fresh(context, &stamp, key, &inputs, out_dir)? {
+	// Never build an overlay against stale sources. Reuse a proven shared test,
+	// or compile the independent --test with its own configuration and dependencies.
+	let edited_lib = if matches!(driven, Some((_, Overlay::Test))) {
+		unit.deps.iter().zip(deps).find_map(|(dep, view)| {
+			(dep.extern_name.as_deref() == Some(dedup::LIB)
+				&& matches!(view.built.origin, Origin::Spliced(_) | Origin::Kept))
+			.then_some(dep.unit)
+		})
+	} else {
+		None
+	};
+	let fresh = if let Some(lib) = edited_lib
+		&& let Some(mut last) = Stamp::load(&stamp)
+		&& last.invocation == key
+		&& context
+			.splicer
+			.shared_test(lib, &context.metas[lib], &mut last, &inputs)?
+		&& last.intact(context, out_dir)
+	{
+		if session.verbose {
+			eprintln!("  Reusing test overlay of {}", crate_name(unit));
+		}
+		Some(last)
+	} else {
+		Stamp::fresh(context, &stamp, key, &inputs, out_dir)?
+	};
+	if let Some(fresh) = fresh {
 		action.inputs = Some(fresh.inputs.clone());
 		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
 		let warned = replay(&fresh.output, mounts)?;
@@ -644,6 +670,7 @@ fn compile(
 		index,
 		meta,
 		invocation: &invocation,
+		driven,
 		lint,
 		key,
 		inputs: &inputs,
@@ -756,39 +783,50 @@ fn compile(
 		)?,
 		Some((driver, Overlay::Test)) => {
 			// Hold the overlay's diagnostics until it succeeds, so a fallback reports only its own.
-			let overlay = process::run(
-				&driver.wrap(Overlay::Test, &invocation),
-				&context.jobserver,
-				mounts,
-				|_| {},
-			)?;
-			if overlay.status.success() {
-				for line in String::from_utf8_lossy(&overlay.stderr).lines() {
-					render(line);
+			let overlay = edited_lib
+				.is_none()
+				.then(|| {
+					process::run(
+						&driver.wrap(Overlay::Test, &invocation),
+						&context.jobserver,
+						mounts,
+						|_| {},
+					)
+				})
+				.transpose()?;
+			match overlay {
+				Some(overlay) if overlay.status.success() => {
+					fs::write(out_dir.join(format!("{}{suffix}.vango", crate_name(unit))), [])?;
+					for line in String::from_utf8_lossy(&overlay.stderr).lines() {
+						render(line);
+					}
+					overlay
 				}
-				overlay
-			} else {
-				if session.verbose {
-					eprintln!(
-						"vango: {} fell back to `--test`: {}",
-						describe(session, unit),
-						dedup::reason(&overlay.stderr)
-					);
+				failed => {
+					if session.verbose {
+						let reason = failed.as_ref().map_or_else(
+							|| "library edit requires an independent test build".to_owned(),
+							|o| dedup::reason(&o.stderr),
+						);
+						eprintln!("vango: {} fell back to `--test`: {reason}", describe(session, unit));
+					}
+					publish = None;
+					let mut stock_invocation = dedup::stock(&invocation);
+					if incremental.is_some() {
+						stock_invocation
+							.args
+							.last_mut()
+							.expect("incremental flag")
+							.push_str("-stock");
+					}
+					let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, |line| {
+						render(line);
+					})?;
+					if let Some(overlay) = failed {
+						stock.cpu_time += overlay.cpu_time;
+					}
+					stock
 				}
-				publish = None;
-				let mut stock_invocation = dedup::stock(&invocation);
-				if incremental.is_some() {
-					stock_invocation
-						.args
-						.last_mut()
-						.expect("incremental flag")
-						.push_str("-stock");
-				}
-				let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, |line| {
-					render(line);
-				})?;
-				stock.cpu_time += overlay.cpu_time;
-				stock
 			}
 		}
 	};
@@ -1008,7 +1046,7 @@ pub(crate) struct Stamp {
 	pub files: Vec<PathBuf>,
 	pub digest: Digest,
 	/// Diagnostics to replay, or a build script's stdout.
-	output: Vec<u8>,
+	pub output: Vec<u8>,
 }
 
 impl Stamp {
@@ -1028,10 +1066,11 @@ impl Stamp {
 		if stamp.invocation != invocation || !inputs.matches(&stamp.inputs)? {
 			return Ok(None);
 		}
-		match digest_with(root, &stamp.files, |file| context.splicer.baseline(file)) {
-			Ok(digest) if digest == stamp.digest => Ok(Some(stamp)),
-			_ => Ok(None),
-		}
+		Ok(stamp.intact(context, root).then_some(stamp))
+	}
+
+	fn intact(&self, context: &Ctx, root: &Path) -> bool {
+		digest_with(root, &self.files, |file| context.splicer.baseline(file)).ok() == Some(self.digest)
 	}
 
 	pub fn write(
