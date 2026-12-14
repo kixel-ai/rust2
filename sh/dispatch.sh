@@ -226,8 +226,10 @@ else
         }
         stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango|xtask)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
-        fixture_loads=$(standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
-            loads 'nightly/ts/fixtures' || true)
+        fixture_loads=$(
+            standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
+            loads 'nightly/ts/fixtures' || true
+        )
         # ffi, interop, and ts build the driver front end without the standalone tools beside it.
         front=$(grep -vE '^nightly/driver/(lite|vango|vm)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
