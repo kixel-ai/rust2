@@ -1973,19 +1973,40 @@ def wheel_host_timings(target):
     return ["--timings"] if target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu") else []
 
 
-def msvc_c_config(name, manifest):
-    """Cargo's `--config` arguments that make the MSVC C build of crate `name` reproducible.
+def msvc_c_config(info, manifest):
+    """Cargo's `--config` arguments that make the MSVC C build reproducible.
 
     Local ThinLTO, which a profile leaving `lto` unset or false gets, keeps
     `__rust_panic_type_info` in the first eligible unit to finish, so the build turns LTO off
     there. One codegen unit each gives the runtime, exported crate and facade one such unit
     under the LTO a profile asks for. The environment overrides the profile, as it does for cargo."""
     with open(manifest, "rb") as f:
-        lto = tomllib.load(f).get("profile", {}).get("release", {}).get("lto")
-    lto = os.environ.get("CARGO_PROFILE_RELEASE_LTO", lto)
+        cargo = tomllib.load(f)
+    release = cargo.get("profile", {}).get("release", {})
+    lto = os.environ.get("CARGO_PROFILE_RELEASE_LTO", release.get("lto"))
     config = ["--config", 'profile.release.lto="off"'] if lto in (None, False, "false") else []
+    # Cargo rejects two matching overrides. Reuse the exporter's spelling, including
+    # partial versions (see matches in ffi/src/cli.rs). The glue has its own version
+    # and the single runtime's resolved version can exceed its manifest floor.
+    overrides = release.get("package", {})
+    name = info["name"]
     for package in ("rust2-std", name, name + "-ffi"):
-        config += ["--config", f"profile.release.package.{json.dumps(package)}.codegen-units=1"]
+        key = package
+        qualified = [s for s in overrides if s.startswith((package + "@", package + ":"))]
+        if qualified:
+            version = info["version"] if package == name else cargo["package"]["version"]
+            if package == "rust2-std":
+                with open(Path(manifest).with_name("Cargo.lock"), "rb") as lock:
+                    version, = (p["version"] for p in tomllib.load(lock)["package"] if p["name"] == package)
+            core = version.partition("+")[0]
+            # A bare key would also overlap a different version's override.
+            key = f"{package}@{version}"
+            for spec in qualified:
+                wanted = spec[len(package) + 1:]
+                if wanted in (version, core) or ("-" not in core and core.startswith(wanted + ".")):
+                    key = spec
+                    break
+        config += ["--config", f"profile.release.package.{json.dumps(key)}.codegen-units=1"]
     return config
 
 
@@ -1998,7 +2019,7 @@ def c_archive(info, manifest, export_dir, target, out):
     soname = Path(files["shared"]).name
     linux, apple = "linux" in target, "apple" in target
     link_args = ["-C", f"link-arg=-Wl,-soname,{soname}"] if linux else []
-    config = msvc_c_config(info["name"], export_dir / "Cargo.toml") if target.endswith("-msvc") else []
+    config = msvc_c_config(info, export_dir / "Cargo.toml") if target.endswith("-msvc") else []
     env = {**reproducible(info, export_dir, target, soname), **({"MACOSX_DEPLOYMENT_TARGET": MACOS_WHEEL} if apple else {})}
     # The C library, with what only C calls, which the Swift package's and the Go module's leave
     # out: the glue's other language features add symbols a C program cannot resolve. Only the facade takes the link arguments and Apple install

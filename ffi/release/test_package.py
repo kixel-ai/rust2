@@ -1647,6 +1647,26 @@ class Std(unittest.TestCase):
 
 
 class CArchive(unittest.TestCase):
+    def test_msvc_c_config_reuses_matching_package_specs(self):
+        with tempfile.TemporaryDirectory() as raw, mock.patch.dict(os.environ, CARGO_PROFILE_RELEASE_LTO="fat"):
+            manifest = Path(raw) / "Cargo.toml"
+            manifest.with_name("Cargo.lock").write_text('[[package]]\nname = "rust2-std"\nversion = "0.4.2"\n')
+            for version, spec in (("1.0.0", "x:1.0.0"), ("1.0.0", "x@1.0.0"), ("1.0.0", "x@1"),
+                                  ("1.0.0-rc.1+build", "x:1.0.0-rc.1")):
+                manifest.write_text('[package]\nname = "x-ffi"\nversion = "0.0.0+abc"\n'
+                                    '[profile.release.package."x@2"]\nopt-level = 1\n'
+                                    f'[profile.release.package."{spec}"]\nopt-level = 2\ncodegen-units = 8\n'
+                                    '[profile.release.package."rust2-std@0.4"]\ndebug = true\n')
+                expected = [arg for key in ("rust2-std@0.4", spec, "x-ffi")
+                            for arg in ("--config", f'profile.release.package."{key}".codegen-units=1')]
+                self.assertEqual(package.msvc_c_config(info(raw, name="x", version=version), manifest), expected, spec)
+
+            # A bare x would collide with the override for the other resolved version.
+            manifest.write_text('[package]\nname = "x-ffi"\nversion = "0.0.0+abc"\n'
+                                '[profile.release.package."x@1"]\nopt-level = 2\n')
+            self.assertIn('profile.release.package."x@1.0.0-rc.1".codegen-units=1',
+                          package.msvc_c_config(info(raw, name="x", version="1.0.0-rc.1"), manifest))
+
     def test_msvc_c_config_turns_off_only_unrequested_lto(self):
         units = [arg for package in ("rust2-std", "x", "x-ffi")
                  for arg in ("--config", f'profile.release.package."{package}".codegen-units=1')]
@@ -1654,22 +1674,23 @@ class CArchive(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw, mock.patch.dict(os.environ):
             os.environ.pop("CARGO_PROFILE_RELEASE_LTO", None)
             manifest = Path(raw) / "Cargo.toml"
+            crate = info(raw, name="x")
             # Unset or false is local ThinLTO, which moves the panic descriptor between objects.
             for profile in ("", "[profile.release]\nopt-level = 3\n", "[profile.release]\nlto = false\n",
                             '[profile.release]\nlto = "false"\n'):
                 manifest.write_text(f'[package]\nname = "x"\n\n{profile}')
-                self.assertEqual(package.msvc_c_config("x", manifest), off, profile)
+                self.assertEqual(package.msvc_c_config(crate, manifest), off, profile)
             # LTO the profile asks for, or turns off itself, stays as it says.
             for lto in ("true", '"fat"', '"thin"', '"off"'):
                 manifest.write_text(f'[package]\nname = "x"\n\n[profile.release]\nlto = {lto}\n')
-                self.assertEqual(package.msvc_c_config("x", manifest), units, lto)
+                self.assertEqual(package.msvc_c_config(crate, manifest), units, lto)
             # The environment overrides the profile, as it does for cargo.
             os.environ["CARGO_PROFILE_RELEASE_LTO"] = "false"
-            self.assertEqual(package.msvc_c_config("x", manifest), off)
+            self.assertEqual(package.msvc_c_config(crate, manifest), off)
             manifest.write_text('[package]\nname = "x"\n')
             for lto in ("true", "fat", "thin"):
                 os.environ["CARGO_PROFILE_RELEASE_LTO"] = lto
-                self.assertEqual(package.msvc_c_config("x", manifest), units, lto)
+                self.assertEqual(package.msvc_c_config(crate, manifest), units, lto)
 
     def test_versions_compat_and_soname(self):
         self.assertEqual(package.compat_version("1.4.2"), "1.0.0")
