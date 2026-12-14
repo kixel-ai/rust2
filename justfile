@@ -26,13 +26,10 @@ xtask *args:
 ts *args:
     @{{ xtask }} ts "$@"
 
-# Run an FFI exporter recipe. Nightly and benchmark recipes still use ffi/justfile.
+# Run an FFI exporter recipe.
 [positional-arguments]
 ffi *args:
-    @case "${1-}" in \
-        check|lint|test|fix|run|moq-c|moq-write|surface|standin|moq-pin) {{ xtask }} ffi "$@" ;; \
-        *) cd {{ quote(invocation_directory()) }} && exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ffi/justfile") }} "$@" ;; \
-    esac
+    @{{ xtask }} ffi "$@"
 
 # Run a local build cache recipe: check, lint, test, or fix.
 [positional-arguments]

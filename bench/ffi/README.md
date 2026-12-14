@@ -120,7 +120,7 @@ nix develop .#bench --command just ffi count compare origin/main # each case's c
 ```
 
 `just ffi count` builds the programs with `bench-build`, then runs each language of
-`count_langs` in its own Valgrind process, at once.
+`RUST2_COUNT_LANGS` in its own Valgrind process, at once.
 
 A compare reaches back only to [kixel-ai/rust2#1034](https://github.com/kixel-ai/rust2/pull/1034),
 which moved the programs' hooks off CodSpeed's instrument-hooks: a base before it builds
@@ -149,7 +149,7 @@ time, and a case's absolute count is for its whole loop, not a call: read a coun
 case's change.
 
 A language joins only if its counts hold still: the same build, run twice, must move no
-case by more than a few percent. `count_langs` in [`ffi/justfile`](../../ffi/justfile) lists
+case by more than a few percent. `RUST2_COUNT_LANGS` in [`count.sh`](count.sh) lists
 those that pass. Measured 2026-11-14 on **nixos** with stock Valgrind 3.27.1 and the flags
 CodSpeed's runner passed, in pairs of runs of one build, the largest move of any case
 between two runs:
@@ -197,7 +197,7 @@ benchmarks untouched: the largest move was Python's `throughput[1024]`, 2.4%, th
 `throughput[100]` and `ready`, under 2%, and every one of Rust's, C's, C++'s, and moq-c's
 rounded to 0%.
 
-Each leaver keeps its hooks, so it rejoins by `count_langs` once a pair of runs holds.
+Each leaver keeps its hooks, so it rejoins by `RUST2_COUNT_LANGS` once a pair of runs holds.
 
 ## Concurrent calls
 

@@ -1480,9 +1480,9 @@ the header as the clang module `<Prefix>FFI`, which `swift/module.modulemap` dec
 beside `swift/<prefix>_atomics.h`, the atomics its runtime needs that Swift's standard
 library has only from macOS 15: a build puts `swift/` on its import path and links the
 static library. It imports swift-collections' `BasicContainers` for `UniqueArray`, which
-`just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
+`rust2-step` builds at the version the tests pin, 1.7.5, and imports and
 re-exports rust2-std's Swift, the module `Rust2Std` of [`swift/runtime/std.swift`](swift/runtime/std.swift),
-which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
+which `rust2-step` also builds. It provides the types every export shares, `Bytes`, `RustDuration`,
 `PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
 `UnitError`, and `SeekableReader`, so two exports'
 modules in one app agree on them, and a `Bytes` one returns passes to the other as is. It

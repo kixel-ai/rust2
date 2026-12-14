@@ -128,10 +128,11 @@ class SelectTests(unittest.TestCase):
             (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "cpp", "swift", "go", "ffi", "interop"]),
             # std.h and std.hpp are rust2-c's, and the C std package's.
             (["ffi/c/runtime/std.h"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "ffi", "interop"]),
-            (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "interop", "ts"]),
+            (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
+            (["bench/ffi/count.sh"], ["lint", "quest", "xtask"]),
             (["xtask/src/project.rs"], ["lint", "quest", *XTASK]),
             (["moq.toml"], ["lint", "quest", "ffi"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "interop", "ts"]),
@@ -219,11 +220,11 @@ class SelectTests(unittest.TestCase):
             path = f"{directory}/Cargo.toml"
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *(["xtask"] if path.startswith("step/") else []), *NIGHTLY])
         for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md", "ffi/c/README.md"):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *(["xtask"] if path.startswith("step/") else []), *NIGHTLY])
 
     def test_the_fixture_workspaces_select_only_their_modules(self):
         # Each is a workspace of its own, which cargo never reads for the nightly workspace's. ts's
@@ -372,10 +373,6 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
 
-    def test_ffi_justfile_selects_ffi_and_interop(self):
-        self.change("ffi/justfile")
-        self.assertEqual(self.select(), ["lint", "quest", "ffi", "interop"])
-
     def test_ts_moq_pin_selects_ts(self):
         # The moq pin is in a workspace of its own.
         model = "nightly/ts/fixtures/model/Cargo.toml"
@@ -386,28 +383,6 @@ class SelectTests(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.change(model)
         self.assertEqual(self.select(), ["lint", "quest", "interop", "ts"])
-
-    def test_root_just_forwards_remaining_ffi_recipes(self):
-        shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
-        self.add("ffi/justfile")
-        (self.repo / "ffi/justfile").write_text(
-            '[positional-arguments]\n'
-            'probe first second third:\n'
-            '    @printf "%s\\n" "$PWD" {{ quote(invocation_directory()) }} "$@"\n'
-            'next:\n'
-            '    @echo next\n'
-        )
-        caller = self.repo / "sh"
-        result = subprocess.run(
-            ["just", "ffi", "probe", "with space", "", "--flag", "next"],
-            cwd=caller, env=self.env, stdin=NO_INPUT, text=True, capture_output=True, check=True,
-        )
-        # Each directory as the recipe's bash spells it, which on Windows is /tmp/..., not C:\...
-        ffi, caller = (
-            subprocess.run(["bash", "-c", 'cd "$1" && pwd', "-", path], env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-            for path in (self.repo / "ffi", caller)
-        )
-        self.assertEqual(result.stdout.splitlines(), [ffi, caller, "with space", "", "--flag", "next"])
 
     def test_root_just_runs_xtask_apart_from_cargo(self):
         # A cargo that records how the root justfile builds xtask, and an xtask that reports how
@@ -432,7 +407,9 @@ class SelectTests(unittest.TestCase):
         caller = self.repo / "sh"
         root = subprocess.run(["bash", "-c", "pwd"], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
         for args in (["driver", "lite", "--", "with space", ""], ["ts", "test", "-E", "test(a b)"],
-                     ["ffi", "standin", "", "web"], ["ffi", "moq-c", "--check-surface"], ["ffi", "moq-write"]):
+                     ["ffi", "standin", "", "web"], ["ffi", "moq-c", "--check-surface"], ["ffi", "moq-write"],
+                     ["ffi", "moq-api", "armv7-linux-androideabi", "with space"], ["ffi", "transcripts", "a b"],
+                     ["ffi", "count", "compare", "base"], ["ffi", "mbx-shim", "mir-sysroot"]):
             result = subprocess.run(
                 ["just", *args],
                 cwd=caller, env={**self.env, "CARGO": "/outer/cargo", "RUSTUP_TOOLCHAIN": "stable", "RUSTC_WORKSPACE_WRAPPER": "/clippy-driver"},

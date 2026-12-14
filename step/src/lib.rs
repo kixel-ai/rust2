@@ -22,8 +22,13 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+mod msvc;
+mod swift;
 #[cfg(test)]
 mod test;
+
+pub use msvc::{Msvc, cxx, msvc};
+pub use swift::{swift_libs, swift_target};
 
 /// A driver's integration tests: the driver they run and where Cargo builds them. Made by
 /// [`tests!`] in the tests' own crate. Use one static per test binary, since [`Tests::driver`]

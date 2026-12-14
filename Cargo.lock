@@ -1611,6 +1611,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -2434,6 +2435,7 @@ name = "vango-shim"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rust2-step",
  "rustix",
  "serde",
  "serde_json",

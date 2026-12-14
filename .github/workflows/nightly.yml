@@ -533,11 +533,10 @@ jobs:
 
       - name: Export
         run: |
+          just ffi moq-cpp
           if [ "$RUNNER_OS" = macOS ]; then
             # Both checks use the same export and static library.
-            just ffi moq-cpp '' moq-swift
-          else
-            just ffi moq-cpp
+            just ffi moq-swift-run target/export/moq/target/static
           fi
 
       # The Swift fixture checks the merge gate runs with nixpkgs' Swift on Linux.
