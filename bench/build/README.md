@@ -338,6 +338,27 @@ Measured on 2026-12-13 on a 32-CPU host at load 3 to 42, in billions of retired 
 - Running tests costs 6 to 7G more instructions unified, in every run; it was not traced to a cause.
 - So unified links (4.2-4.6 CPU-s in that PR) are about 2% of an edited moq test build's CPU and under 1% of a cold one's: the compiles dominate both, and [test coalescing](/quest/m1/vango/test-coalescing.md), which compiles a package's integration tests as one crate, goes after them.
 
+### Test coalescing
+
+[test_coalescing.py](test_coalescing.py) measures what [test coalescing](/quest/m1/vango/test-coalescing.md), compiling a package's integration test targets as one crate, would save. It records Cargo's own rustc command for each `tests/*.rs` target and groups a package's targets whose commands match but for the crate's identity. It skips any target whose root carries a crate-level inner attribute, or whose sources use `crate::`, `extern crate`, `#[global_allocator]`, `#[macro_export]` or `current_exe`. Each group is then compiled once per target and once as a generated root of `#[path]` modules, in rotating rounds. A linker wrapper times the link apart from rustc and sums the crate's own objects, which is what a vango unified link still repeats per target. It runs every binary and compares each test's outcome. `moq` is the corpus pin's test packages. `tokio` is the 1.54.1 release that moq's lockfile takes, a traditional one-file-per-target layout. tokio commits no lockfile, so its dependencies resolve as of a fixed publish time and are checked against a pinned digest.
+
+```bash
+nix develop --command quest gate python3 -I bench/build/test_coalescing.py moq    # or tokio; ROUNDS second, default 7
+```
+
+Measured on 2026-12-13 on a 32-CPU shared host under heavy load, rustc 1.98.1, five rounds. The table gives the median, plus the range across rounds or runs, in summed user and system CPU-s. Frontend is an `--emit=metadata` compile and backend is the rest of the compile:
+
+| corpus | eligible | compile separate | compile coalesced | frontend saved | backend saved | link separate | link coalesced | own objects |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| moq | 2 of 15 targets, 17 tests | 0.38-0.54 | 0.31-0.37 | 0.04-0.07 | 0.03-0.07 | 0.25 | 0.12 | 0.40 → 0.36 MiB |
+| tokio (`--features full`) | 179 of 187 targets, 1398 tests | 75.5 (62.6-78.7) | 52.3 (40.2-57.4) | 6.3 (30%) | 15.9 (30%) | 18.9 | 0.7 | 164 → 137 MiB |
+
+- **moq** has one eligible pair, `kio-macros`'s `machine` and `wrapper`, as before. Its other multi-file targets already gather their modules under one root that the modules reach through `crate::` (`moq-net`, `moq-relay`, `moq-tokio` and `moq-json` `integration`). Three install a counting `#[global_allocator]`, two call `current_exe`, and `kio-macros`'s `ui` relaunches itself through `test_env`. The pair saves about 0.1 compile CPU-s and 0.13 link CPU-s, and every test passes either way.
+- **tokio** saves 23 compile CPU-s (31%), split evenly between frontend and backend. Only a quarter of it is fixed cost per crate: the 31 targets whose `#![cfg]` leaves them an empty harness under `full` compile in a median 57 ms each. The rest is work every test crate repeats, such as loading the same 20 dependencies' metadata and instantiating the same tokio and futures generics. The 17% drop in own-object bytes shows codegen still emits most code once per module.
+- The 18 CPU-s of link saved is against one link per target, as stock Cargo does. vango's unified link already links these targets once, so coalescing would save it only the work of the 17% fewer object bytes.
+- Run CPU is not comparable. In one process, 238 of tokio's 1398 tests fail, every one of which passes alone in the coalesced binary. Threads that earlier tests left behind exhaust spawning (`failed to spawn thread`), and `*_panic_caller` tests share the process-wide panic hook. Coalesced tests therefore still need a process per original target, which gives back the run savings. On this loaded host, 96 tests also failed in some separate round.
+- Costs that the CPU sums do not show: an edit to one test file recompiles the whole group, 40-57 CPU-s against a median 0.25 for its own target. The group's frontend also runs serially in one rustc (10-16 CPU-s), where separate targets compile in parallel and the largest, `rt_common`, takes 10.6 CPU-s in all.
+
 ## Proc-macro subtree
 
 [proc-macros.sh](proc-macros.sh) measures what eliding moq-relay's proc-macro builds could save. A `RUSTC_WRAPPER` ([perf-rustc.sh](perf-rustc.sh)) counts each compile of a clean `cargo build -p moq-relay` at the corpus pin in retired instructions; the subtree is every proc-macro compile, every library compile reachable from one, and the build-script compile of a package all of whose library compiles are in it ([proc_macros.py](proc_macros.py)). It then builds moq-relay with [vango](/vango/README.md) cold, restores a wiped target through a peer daemon from the first one's hub (another host of the same triple), and does that again with an empty directory first on `PATH` (another checkout's dev shell, as `direnv` puts `.direnv/bin` there). Last, it reruns the subtree's cost for each moq `Cargo.lock` change since a date, on the pinned graph.
