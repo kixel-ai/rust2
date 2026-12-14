@@ -179,3 +179,44 @@ fn rustflags_keep_the_callers_as_cargo_reads_them() {
 	);
 	assert_eq!(rustflags(Some(String::new()), Some("-Ca".into())), ours);
 }
+
+#[test]
+fn report_without_a_tag_needs_nothing() {
+	let scratch = release("0.2.0", "abi 2\n");
+	assert_eq!(
+		report(&scratch.repo).unwrap(),
+		serde_json::json!([{"package": "rust2-std", "bump": "none"}])
+	);
+}
+
+#[test]
+fn report_reads_the_newest_tag_whatever_the_versions() {
+	let scratch = Scratch::new();
+	write(&scratch, "0.1.9", "abi 1\n", "// 0.1.9\n");
+	scratch.commit("0.1.9");
+	scratch.git(&["tag", "rust2-std-v0.1.9"]);
+	write(&scratch, "0.1.10", "abi 1 patched\n", "// 0.1.10\n");
+	scratch.commit("0.1.10");
+	scratch.git(&["tag", "rust2-std-v0.1.10"]);
+	// Other packages' tags share the prefix only up to their own name, and a prerelease is none.
+	scratch.git(&["tag", "rust2-std-c-v9.0.0"]);
+	scratch.git(&["tag", "rust2-std-v0.9.0-rc.1"]);
+	assert_eq!(newest_tag(&scratch.repo).unwrap().as_deref(), Some("rust2-std-v0.1.10"));
+
+	// The tag's crate as written is none, with no rustdoc builds.
+	assert_eq!(
+		report(&scratch.repo).unwrap(),
+		serde_json::json!([{"package": "rust2-std", "bump": "none"}])
+	);
+
+	// A changed abi.txt is major before the planner has bumped any version.
+	write(&scratch, "0.1.10", "abi 2\n", "// 0.1.10\n");
+	assert_eq!(
+		report(&scratch.repo).unwrap(),
+		serde_json::json!([{
+			"package": "rust2-std",
+			"bump": "major",
+			"breaks": ["abi.txt changed since rust2-std-v0.1.10"],
+		}])
+	);
+}

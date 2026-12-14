@@ -62,7 +62,7 @@ pub(crate) fn arg<'tcx>(
 			"jsTyped",
 			vec![global(class), value.clone(), Expr::lit(big.to_string())],
 		);
-		let back = from_lambda(b, *elem, span)?;
+		let back = memory_element(b, *elem, span)?;
 		let after =
 			vec![StmtKind::Expr(Expr::rs("jsTypedBack", vec![value, Expr::ident(copy.clone()), back])).at(None)];
 		out.push(StmtKind::decl(false, copy.clone(), None, Some(made)).at(None));
@@ -291,6 +291,8 @@ pub(crate) fn from_js<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, value: Exp
 				// The JS glue reads an optional `bool` by its truthiness, not through the ABI's `i32`.
 				let converted = match inner.kind() {
 					ty::Bool => Expr::Unary("!!", Box::new(Expr::ident(some.clone()))),
+					// The glue writes the payload with DataView.setFloat64, preserving signaling NaNs.
+					ty::Float(ty::FloatTy::F64) => Expr::rs("jsToNumber", vec![Expr::ident(some.clone())]),
 					_ => from_js(b, inner, Expr::ident(some.clone()), span)?,
 				};
 				// An optional small integer crosses the ABI's `i32` as it is, its `0xFFFFFF` `None`.
@@ -323,7 +325,7 @@ pub(crate) fn from_js<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, value: Exp
 					_ => int("jsToByteSlice"),
 				},
 				Some(elem) => {
-					let from = from_lambda(b, elem, span)?;
+					let from = memory_element(b, elem, span)?;
 					let vec = Expr::rs("jsToVec", vec![value, from]);
 					match b.t.std_of(ty) {
 						Some(Std::Vec) => vec,
@@ -378,6 +380,14 @@ fn to_lambda<'tcx>(b: &mut Body<'_, '_, 'tcx>, elem: Ty<'tcx>, span: Span) -> Re
 		}],
 		Box::new(body),
 	))
+}
+
+/// A typed array copies doubles through memory without the scalar ABI's NaN quieting.
+fn memory_element<'tcx>(b: &mut Body<'_, '_, 'tcx>, elem: Ty<'tcx>, span: Span) -> Result<Expr, String> {
+	match elem.kind() {
+		ty::Float(ty::FloatTy::F64) => Ok(Expr::Rs("jsToNumber".into())),
+		_ => from_lambda(b, elem, span),
+	}
 }
 
 /// `(v: unknown) => <v converted from JS>`, for each item an import returns of `elem`.

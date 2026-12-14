@@ -27,7 +27,7 @@ export function timestamp(self: VideoFrame): rs.Duration {
 
 export function duration(self: VideoFrame): rs.Duration | undefined {
 	const _5: rs.f64 | undefined = ((got: unknown): rs.f64 | undefined => {
-		return rs.jsIsNone(got) ? undefined : rs.jsToF64(got);
+		return rs.jsIsNone(got) ? undefined : rs.jsToNumber(got);
 	})(rs.jsAny(self._0).duration);
 	const _4: rs.f64 | undefined = _5;
 	if (_4 !== undefined) {

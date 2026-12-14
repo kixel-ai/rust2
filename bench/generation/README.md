@@ -12,7 +12,7 @@ python3 -I bench/generation/run.py --report target/generation/results.tsv
 
 Run it in the dev shell after `mbx setup`, under `quest gate` on a shared host, on Linux or
 macOS. Each route works on its own moq worktree in `.work/generation/`, at the revision its
-recipes pin: `ffi/justfile`'s `moq_rev`, and the model fixture's for rust2-ts.
+recipes pin: `moq.toml`'s `moq_rev`, and the model fixture's for rust2-ts.
 
 A run cleans the route's target directories and output, generates once cold, then replays,
 each warm round:
