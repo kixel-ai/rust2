@@ -49,6 +49,14 @@ recipes:
   moq-c [CHECKOUT]          (ffi) build and run its C caller
   moq-c --check-surface     (ffi) run the C caller and check surfaces at the pin
   surface [--check]         (ffi) write or check binding surfaces
+  moq-api TARGET [CHECKOUT] (ffi) stage an API to merge into the native export
+  moq [CHECKOUT]            (ffi) run all native callers
+  moq-cpp, moq-swift, moq-node [CHECKOUT]  run one native binding
+  census [CHECKOUT]         (ffi) write export reports
+  shapes, protocol, corpus, corpus-update, browsers, sanitize, android  run nightly fixtures
+  transcripts DIR           write binding checks relative to the caller
+  macros                    update the C macro list
+  bench, bench-build, bench-run, bench-android, self-profile, caller-size, count  see bench/ffi
 
 standin-web-package [OUT]: package the web facade for npm
 fix (no project): the repository's formatters, then every project's fix";
@@ -198,7 +206,7 @@ fn start() -> Result<()> {
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
 		Task::ProjectFix(project) => project.fix(&repo),
-		Task::Ffi(task) => task.run(&repo),
+		Task::Ffi(task) => task.run(&repo, &invocation),
 		Task::Ts(task) => task.run(&repo),
 		Task::Package(out) => ffi::package(&repo, &out),
 		Task::Lite(args) => lite::lite(&repo, &invocation, &args),
@@ -299,7 +307,7 @@ fn files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>> {
 pub fn show(command: &Command) -> String {
 	let mut words = Vec::new();
 	for (name, value) in command.get_envs() {
-		if let Some(value) = value.filter(|_| name != "PATH") {
+		if let Some(value) = value.filter(|_| name != "PATH" && name != "RUST2_STABLE_PATH") {
 			words.push(format!("{}={}", name.to_string_lossy(), value.to_string_lossy()));
 		}
 	}

@@ -2,8 +2,7 @@
 #![cfg(any(target_os = "linux", target_os = "macos", windows))]
 
 #[cfg(windows)]
-#[path = "support/msvc.rs"]
-mod support;
+use rust2_step::msvc;
 
 use std::{
 	env, fs,
@@ -128,15 +127,15 @@ impl Fixture {
 		command.env_remove("LD_LIBRARY_PATH");
 		#[cfg(windows)]
 		{
-			let [_, path, include, lib, libpath] = support::msvc();
+			let tools = msvc().unwrap();
+			tools.configure(&mut command);
 			// Outside the checkout rustup has no override, and may have no default toolchain.
 			let cargo = PathBuf::from(env::var_os("CARGO").unwrap());
-			let search = std::ffi::OsString::from(path);
+			let search = &tools.path;
 			let path =
-				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(&search)))
+				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(search)))
 					.unwrap();
 			command
-				.envs([("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
 				.env("PATH", path)
 				.env("VSCMD_ARG_TGT_ARCH", "x64")
 				.env("VANGO_PIPE", self.endpoint.path())
@@ -183,7 +182,7 @@ impl Fixture {
 		}
 		let real = PathBuf::from(env::var("CARGO").unwrap());
 		#[cfg(windows)]
-		let search = std::ffi::OsString::from(&support::msvc()[1]);
+		let search = std::ffi::OsString::from(&msvc().unwrap().path);
 		#[cfg(unix)]
 		let search = env::var_os("PATH").unwrap();
 		let path = env::join_paths(
@@ -391,7 +390,7 @@ fn developer_shell_selects_only_its_target() {
 		fixture.run(command);
 		fixture.cargo(&ws, &["clean"]);
 	};
-	let lib = &support::msvc()[3];
+	let lib = &msvc().unwrap().lib;
 	build("arm64", lib);
 	assert_eq!(fixture.stats().actions, 0);
 	let missing = fixture.path("missing");

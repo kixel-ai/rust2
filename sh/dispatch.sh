@@ -98,10 +98,10 @@ declare -A scope=(
     [package]="^(ffi/(release/|pack/|std/|runtime/(std|go/std)|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
-    # an edit anywhere in xtask selects each: cargo reads every source of the one crate.
-    [release]="^(release/|xtask/|$stable)"
+    # an edit anywhere in xtask or its rust2-step dependency selects each.
+    [release]="^(release/|xtask/|step/|$stable)"
     # The build cache and daemon, on the stable workspace.
-    [vango]="^(sh/userns\.py$|vango/|xtask/|$stable)"
+    [vango]="^(sh/userns\.py$|vango/|xtask/|step/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
@@ -113,10 +113,10 @@ declare -A scope=(
     [py]="^(ffi/py/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
-    [xtask]='^(xtask/|Cargo\.toml$)'
+    [xtask]='^(bench/ffi/count\.sh$|xtask/|step/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask in its own workspace.
-    [driver]="^(nightly/driver/|xtask/|$nightly)"
+    [driver]="^(nightly/driver/|xtask/|step/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
     [ffi]="^(xtask/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"

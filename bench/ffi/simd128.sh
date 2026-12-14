@@ -55,7 +55,7 @@ for variant in base simd128; do
         unset CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS
     fi
     # Counting builds the opt-level 3 module and ts-program before it counts.
-    just count_langs=ts-node count run --out "$dir/count.json" >"$dir/count.log"
+    RUST2_COUNT_LANGS=ts-node just ffi count run --out "$dir/count.json" >"$dir/count.log"
     grep -q '("TARGET_FEATURE", "[^"]*simd128' target/export/moq-web/build.rs || [ "$variant" = base ] || {
         echo "simd128.sh: the export's proof does not record simd128" >&2
         exit 1

@@ -135,10 +135,11 @@ class SelectTests(unittest.TestCase):
             (["ffi/py/src/lib.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),
-            (["step/src/lib.rs"], ["lint", "quest", "step", "ffi", "interop", "ts"]),
+            (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
+            (["bench/ffi/count.sh"], ["lint", "quest", "xtask"]),
             (["xtask/src/project.rs"], ["lint", "quest", *XTASK]),
             (["moq.toml"], ["lint", "quest", "ffi"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "interop", "ts"]),
@@ -225,12 +226,12 @@ class SelectTests(unittest.TestCase):
             path = f"{directory}/Cargo.toml"
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *(["xtask"] if path.startswith("step/") else []), *NIGHTLY])
         for path in ("ffi/ir/src/main.rs", "step/tests/new.rs", "ffi/ir/README.md", "ffi/c/README.md",
                      "ffi/kt/README.md", "ffi/py/README.md"):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *NIGHTLY])
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, *(["xtask"] if path.startswith("step/") else []), *NIGHTLY])
 
     def test_the_fixture_workspaces_select_only_their_modules(self):
         # Each is a workspace of its own, which cargo never reads for the nightly workspace's. ts's
@@ -379,10 +380,6 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 self.assertEqual(self.select(), expected)
 
-    def test_ffi_justfile_selects_ffi_and_interop(self):
-        self.change("ffi/justfile")
-        self.assertEqual(self.select(), ["lint", "quest", "ffi", "interop"])
-
     def test_ts_moq_pin_selects_ts(self):
         # The moq pin is in a workspace of its own.
         model = "nightly/ts/fixtures/model/Cargo.toml"
@@ -393,28 +390,6 @@ class SelectTests(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.change(model)
         self.assertEqual(self.select(), ["lint", "quest", "interop", "ts"])
-
-    def test_root_just_forwards_remaining_ffi_recipes(self):
-        shutil.copy(DISPATCH.parent.parent / "justfile", self.repo / "justfile")
-        self.add("ffi/justfile")
-        (self.repo / "ffi/justfile").write_text(
-            '[positional-arguments]\n'
-            'probe first second third:\n'
-            '    @printf "%s\\n" "$PWD" {{ quote(invocation_directory()) }} "$@"\n'
-            'next:\n'
-            '    @echo next\n'
-        )
-        caller = self.repo / "sh"
-        result = subprocess.run(
-            ["just", "ffi", "probe", "with space", "", "--flag", "next"],
-            cwd=caller, env=self.env, stdin=NO_INPUT, text=True, capture_output=True, check=True,
-        )
-        # Each directory as the recipe's bash spells it, which on Windows is /tmp/..., not C:\...
-        ffi, caller = (
-            subprocess.run(["bash", "-c", 'cd "$1" && pwd', "-", path], env=self.env, text=True, capture_output=True, check=True).stdout.strip()
-            for path in (self.repo / "ffi", caller)
-        )
-        self.assertEqual(result.stdout.splitlines(), [ffi, caller, "with space", "", "--flag", "next"])
 
     def test_root_just_runs_xtask_apart_from_cargo(self):
         # A cargo that records how the root justfile builds xtask, and an xtask that reports how
@@ -439,7 +414,9 @@ class SelectTests(unittest.TestCase):
         caller = self.repo / "sh"
         root = subprocess.run(["bash", "-c", "pwd"], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
         for args in (["driver", "lite", "--", "with space", ""], ["ts", "test", "-E", "test(a b)"],
-                     ["ffi", "standin", "", "web"], ["ffi", "moq-c", "--check-surface"], ["ffi", "moq-write"]):
+                     ["ffi", "standin", "", "web"], ["ffi", "moq-c", "--check-surface"], ["ffi", "moq-write"],
+                     ["ffi", "moq-api", "armv7-linux-androideabi", "with space"], ["ffi", "transcripts", "a b"],
+                     ["ffi", "count", "compare", "base"], ["ffi", "mbx-shim", "mir-sysroot"]):
             result = subprocess.run(
                 ["just", *args],
                 cwd=caller, env={**self.env, "CARGO": "/outer/cargo", "RUSTUP_TOOLCHAIN": "stable", "RUSTC_WORKSPACE_WRAPPER": "/clippy-driver"},
@@ -810,8 +787,8 @@ Path.write_text = Mock(side_effect={mapping})
     def remote(self):
         """Make `origin` a bare repository whose release branch is a commit, held here as
         origin/release, and stub the freeze lanes to name the commit they would compare with."""
-        origin = self.repo.parent / (self.repo.name + "-origin.git")
-        self.addCleanup(shutil.rmtree, origin, ignore_errors=True)
+        # TemporaryDirectory clears Git's read-only object bits on Windows.
+        origin = Path(self.enterContext(tempfile.TemporaryDirectory())) / "origin.git"
         subprocess.run(["git", "init", "-q", "--bare", origin], env=self.env, check=True)
         self.git("remote", "add", "origin", str(origin))
         self.git("push", "-q", "origin", "HEAD:refs/heads/release")
@@ -833,8 +810,7 @@ Path.write_text = Mock(side_effect={mapping})
 
     def advance_release(self, origin):
         """Commit on the remote's release branch, from another clone, and return its id."""
-        other = self.repo.parent / (self.repo.name + "-other")
-        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
+        other = origin.parent / "other"
         subprocess.run(["git", "clone", "-q", "--branch", "release", origin, other], env=self.env, check=True)
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "next"],
                        cwd=other, env=self.env, check=True)
@@ -855,7 +831,7 @@ Path.write_text = Mock(side_effect={mapping})
     def test_an_unreachable_remote_leaves_the_held_release_with_a_warning(self):
         origin = self.remote()
         held = self.git("rev-parse", "origin/release")
-        shutil.rmtree(origin)
+        origin.rename(origin.with_name("offline.git"))
         result = self.dispatch("test", "--only=package")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"package {held}", result.stdout)
@@ -864,7 +840,7 @@ Path.write_text = Mock(side_effect={mapping})
     def test_an_unreachable_remote_without_release_fails(self):
         origin = self.remote()
         self.git("update-ref", "-d", "refs/remotes/origin/release")
-        shutil.rmtree(origin)
+        origin.rename(origin.with_name("offline.git"))
         result = self.dispatch("test", "--only=package")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("origin/release is neither fetched nor held", result.stderr)
