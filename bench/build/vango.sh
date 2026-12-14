@@ -87,7 +87,8 @@ run_pairs() {
         start "cold-$round"
         for tool in "${order[@]}"; do
             if [[ $tool == cargo ]]; then
-                measure "cargo $round" env CARGO_TARGET_DIR="$scratch/cargo-target" cargo test --no-run --locked "${packages[@]}"
+                measure "cargo $round" env CARGO_TARGET_DIR="$scratch/cargo-target" cargo test --timings --no-run --locked "${packages[@]}"
+                mv "$scratch/cargo-target/cargo-timings/cargo-timing.html" "$scratch/cargo-$round.html"
             else
                 measure "vango $round" "${vango[@]}" --socket "$sockets/cold-$round.sock"
                 (cd "$src" && "$release/vango" explain --last --json) >"$scratch/cold-$round.json"

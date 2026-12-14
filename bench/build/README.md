@@ -416,7 +416,7 @@ To repeat, build separate release binaries for each revision (use separate Cargo
 
 Run `nix develop .#build-bench --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
 
-The private scratch directory holds the timings and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
+The private scratch directory holds Cargo’s `--timings` report as `cargo-<round>.html` for each pair and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
 
 On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-bench shell, set:
 
@@ -463,6 +463,51 @@ Five alternating cold pairs with parallel inspection, matched LLD and no timers 
 | --- | ---: | ---: | ---: | ---: | ---: |
 | rust2 | 238 | 65 (58–217) | 14.41 (14.30–20.36) | 17.25 (15.59–20.02) | 1.091 (0.983–1.276) |
 | moq | 558 | 534 (401–550) | 42.36 (41.12–45.96) | 47.32 (43.32–49.68) | 1.093 (1.053–1.152) |
+
+#### Launch object digests
+
+Vango used to read the original objects again in one thread after all links finished. It now hashes the bytes each inspection worker already has, in recorded linker argument order. This includes allocator shims and the original object defining `main`, even when the unified executable uses a different copy.
+
+On the same ARM host, five alternating comparisons per corpus at dev opt-level 0 reused a fixed target after priming its links. All 238 rust2 and 558 moq actions were fresh on every measured run. All launch manifests matched byte for byte. Times are median milliseconds (range).
+
+| Corpus | After links, before | After links, now | Full phase, before | Full phase, now |
+| --- | ---: | ---: | ---: | ---: |
+| rust2 | 64.9 (64.1–66.9) | 0.5 (0.4–0.6) | 194 (191–202) | 148 (146–157) |
+| moq | 400.6 (398.7–412.4) | 1.3 (1.3–2.0) | 1156 (1138–1217) | 857 (812–956) |
+
+To reproduce, build release binaries before and after this change. In `link::tests`, time from the call to `inspect(&specs, ...)` through sorting the launches, and separately from joining all link workers to the same end. Alternate the binaries on the same `test --no-run` command and daemon. Check that every action is fresh and compare `vango-tests.json` with the primed copy after each run. The full phase includes the extra hashing during inspection. Its savings are about 0.3% and 0.6% of the preceding cold medians, too small to distinguish in whole builds on this host.
+
+#### Matched compiler and build-script timings
+
+Five alternating cold pairs per corpus on 2026-12-14 UTC used the same ARM host, profiles and bundled LLD, with launch digests computed during inspection. No build failed and every Vango trace was complete and cold. Wall times are seconds, with median and range. The last column spans the first link start through the last link finish.
+
+| Corpus | Actions | Cargo | Vango | Vango / Cargo | Vango links |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rust2 | 238 | 13.89 (13.38–14.29) | 15.85 (15.14–19.17) | 1.138 (1.121–1.341) | 0.35 (0.34–0.43) |
+| moq | 558 | 43.12 (42.26–52.17) | 45.03 (42.75–46.40) | 0.993 (0.889–1.071) | 1.16 (1.11–1.34) |
+
+For each package and target below, match Cargo's `UNIT_DATA` in the saved HTML by `name` and `target` with Vango's action `name`. Cargo reports `start` and `duration` in seconds. Vango reports `start_ns` and `end_ns` from trace creation after graph setup, including cache lookup and output processing. The clocks have different origins. Each endpoint is a separate median, and the last column subtracts durations within each pair before summarizing. Cargo includes final linking in test compilation. Vango captures those link commands for the separate phase above.
+
+| Corpus | Unit | Cargo start–finish | Vango start–finish | Vango minus Cargo duration, s |
+| --- | --- | ---: | ---: | ---: |
+| rust2 | run `aws-lc-sys` build script | 1.93–4.97 | 1.87–5.23 | +0.346 (+0.310 to +2.970) |
+| rust2 | `rustls` library | 5.93–7.73 | 6.20–8.04 | -0.009 (-0.125 to +0.032) |
+| rust2 | run `libsqlite3-sys` build script | 1.64–5.89 | 1.59–5.85 | +0.039 (+0.008 to +0.896) |
+| rust2 | `vango-cache` library | 8.28–10.07 | 8.59–10.38 | +0.010 (-0.015 to +0.037) |
+| rust2 | `vango` binary | 10.08–13.84 | 10.38–14.23 | +0.005 (-0.059 to +0.093) |
+| rust2 | `build` integration test | 10.08–11.30 | 14.23–15.28 | -0.175 (-0.218 to -0.086) |
+| moq | run `aws-lc-sys` build script | 2.70–6.26 | 2.70–7.30 | +0.812 (+0.112 to +1.154) |
+| moq | `rustls` library | 7.29–9.11 | 8.30–10.19 | -0.106 (-0.239 to +0.071) |
+| moq | `object_store` library | 10.18–14.58 | 10.80–15.21 | -0.174 (-0.319 to +0.098) |
+| moq | compile `workspace-hack` build script | 14.58–14.64 | 15.21–15.28 | +0.007 (-0.002 to +0.007) |
+| moq | `moq-net` library | 7.11–16.94 | 6.94–16.64 | -0.339 (-1.098 to +0.282) |
+| moq | `moq-net` unit tests | 14.67–43.01 | 15.31–42.66 | -2.213 (-8.376 to +1.003) |
+
+On rust2, the `aws-lc-sys` script started within 0.18 s of Cargo in each trace but took at least 0.31 s longer. Its finish delay carried through `rustls` and `vango-cache`. The binary itself took almost the same time. Cargo overlapped the `build` integration test with it in every pair. Vango spent 0.98–1.15 s compiling that test after the binary was available, then linked. Starting it early would violate the executable dependency.
+
+On moq, the same script also ran longer in all five pairs. Its downstream `object_store` library released the `workspace-hack` build script immediately on completion in both tools. The `moq-net` test started between 0.62 s earlier and 1.04 s later under Vango, and its duration varied by more than the whole link phase. The paired ratios straddle parity. Neither this result nor the change from the preceding batch establishes a whole-build win.
+
+In a separate diagnostic pair on moq, the script ran from 3.14 to 9.09 s under Cargo and 2.81 to 13.08 s under Vango. Both output directories had 390 object files. Sorting their modification times, the interval between the 20th and 30th percentiles was 0.41 s for Cargo and 4.03 s for Vango. That puts much of this outlier inside native compilation. It does not identify the source of the stall.
 
 ### Cold builds with normal defaults
 
