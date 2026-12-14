@@ -7,8 +7,8 @@ use std::process::{Child, Command, ExitCode, ExitStatus};
 
 mod bench;
 mod cut;
+mod driver;
 mod ffi;
-mod lite;
 mod mise;
 mod moq;
 mod project;
@@ -22,15 +22,15 @@ use project::{PROJECTS, Project};
 use toolchain::{Repo, Toolchain};
 
 const USAGE: &str = "\
-usage: just <project> <recipe> [args...] | just fix | just xtask --help
+usage: just <project> <recipe> [args...] | just fix | just xtask manifests | just xtask --help
 
 Run through the root justfile, which builds xtask apart from cargo and runs it from the
 checkout's root, passing the caller's directory as RUST2_INVOCATION_DIR.
 
 projects:
   release   rust2-release, on the stable workspace
-  vango     vango, vango-cache, vango-shim, and vangod, on the stable workspace
-  driver    the driver front end and its tools, on nightly/'s workspace
+  vango     vango, vango-cache, vango-graph, vango-shim, and vangod, on the stable workspace
+  driver    the driver front end, rust2-lite, rust2-pure and rust2-cancel, on nightly/'s workspace
   ffi       bindings exporter and fixtures, on nightly
   ts        TypeScript driver and fixtures, on nightly
 
@@ -39,7 +39,8 @@ recipes:
   lint              rustfmt and project checks
   test [ARGS...]    cargo nextest, clippy enforced from the same compile; ARGS go to nextest
   fix               clippy's and rustfmt's fixes
-  pure [ARGS...]    (driver only) build rust2-pure and run it from the caller's directory
+  cancel [ARGS...]  (driver only) sweep tests for cancellation failures
+  pure [ARGS...]    (driver only) check reachable host calls with rust2-pure
   lite [ARGS...]    (driver only) build rust2-lite and run it from the caller's directory
 
   run [ARGS...]     (ts, ffi) run the driver from its project directory
@@ -66,7 +67,8 @@ bench build|ffi|generation|ts [args...]    run a benchmark suite
 mise --check|--fix: check or regenerate the Windows tools and refresh their lock on --fix
 cut [--dry-run] [SHA]: promote a main commit into release (default origin/main), or print the PR
 standin-web-package [OUT]: package the web facade for npm
-fix (no project): the repository's formatters, then every project's fix";
+fix (no project): the repository's formatters, then every project's fix
+manifests (no project): vango lint over every workspace's manifests, the check `fix` repairs";
 
 /// A failure, or a command's own exit status to pass on.
 #[derive(Debug)]
@@ -107,6 +109,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 enum Task<'a> {
 	Help,
 	Fix,
+	Manifests,
 	Mise(mise::Mode),
 	Cut(cut::Cut),
 	Bench(Vec<OsString>),
@@ -114,7 +117,7 @@ enum Task<'a> {
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
 	ProjectFix(&'a Project),
-	Driver(&'static str, Vec<OsString>),
+	Driver(&'static str, &'static str, Vec<OsString>),
 	Ffi(ffi::Task),
 	Ts(ts::Task),
 	Package(PathBuf),
@@ -158,6 +161,9 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 	if first == "fix" {
 		return none(Task::Fix);
 	}
+	if first == "manifests" {
+		return none(Task::Manifests);
+	}
 	if first == "standin-web-package" {
 		return match rest.as_slice() {
 			[] => Ok(Task::Package("ffi/.work/standin-web".into())),
@@ -189,10 +195,11 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 		Some("lint") => none(Task::Lint(project)),
 		Some("fix") => none(Task::ProjectFix(project)),
 		Some("test") => Ok(Task::Test(project, rest)),
+		Some("pure") if project.name == "driver" => Ok(Task::Driver("rust2-pure", "rust2-pure", rest)),
+		Some("lite") if project.name == "driver" => Ok(Task::Driver("rust2-lite", "rust2-lite", rest)),
+		Some("cancel") if project.name == "driver" => Ok(Task::Driver("rust2-cancel-driver", "rust2-cancel", rest)),
 		_ if project.name == "ffi" => ffi::parse(&recipe, rest).map(Task::Ffi),
 		_ if project.name == "ts" => ts::parse(&recipe, rest).map(Task::Ts),
-		Some("lite") if project.name == "driver" => Ok(Task::Driver("rust2-lite", rest)),
-		Some("pure") if project.name == "driver" => Ok(Task::Driver("rust2-pure", rest)),
 		_ => Err(Error::msg(format!("`{first}` has no recipe {recipe:?}\n\n{USAGE}"))),
 	}
 }
@@ -230,16 +237,17 @@ fn start() -> Result<()> {
 		Task::Help => Ok(()),
 		Task::Bench(args) => bench::execute(&repo, args),
 		Task::Fix => fix(&repo),
+		Task::Manifests => manifests(false),
 		Task::Mise(mode) => mise::execute(repo.root(), mode),
 		Task::Cut(cut) => cut.run(&repo),
 		Task::Check(project) => project.check(&repo),
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
 		Task::ProjectFix(project) => project.fix(&repo),
+		Task::Driver(package, binary, args) => driver::run_driver(package, binary, &repo, &invocation, &args),
 		Task::Ffi(task) => task.run(&repo, &invocation),
 		Task::Ts(task) => task.run(&repo),
 		Task::Package(out) => ffi::package(&repo, &out),
-		Task::Driver(name, args) => lite::run_driver(&repo, &invocation, name, &args),
 	}
 }
 
@@ -266,14 +274,8 @@ fn fix(repo: &Repo) -> Result<()> {
 		.command(Toolchain::Stable, "nixfmt")?
 		.args(["flake.nix", "bench/build/nix.nix"])
 		.args(files(&root.join("nix"), "nix")?))?;
-	// Each workspace's manifests, every member's at once.
-	for workspace in [None, Some("nightly"), Some("xtask")] {
-		run(repo.cargo(Toolchain::Stable)?.args(["shear", "--fix"]).args(workspace))?;
-		run(repo
-			.cargo(Toolchain::Stable)?
-			.args(["sort", "--workspace", "--no-format"])
-			.args(workspace))?;
-	}
+	// What vango lint cannot fix fails `just fix` only once every other fixer has run.
+	let manifests = manifests(true);
 	// The stable crates no project owns.
 	run(repo.cargo(Toolchain::Stable)?.args([
 		"fmt",
@@ -298,12 +300,44 @@ fn fix(repo: &Repo) -> Result<()> {
 		"-p",
 		"rust2-step",
 		"-p",
+		"rust2-cancel",
 		"rust2-zlib",
 	]))?;
 	run(repo
 		.cargo(Toolchain::Stable)?
 		.args(["fmt", "--manifest-path", "xtask/Cargo.toml"]))?;
-	PROJECTS.iter().try_for_each(|project| project.fix(repo))
+	PROJECTS.iter().try_for_each(|project| project.fix(repo))?;
+	manifests
+}
+
+/// Every workspace in the repository, by its root's directory.
+const WORKSPACES: [&str; 11] = [
+	".",
+	"xtask",
+	"nightly",
+	"ffi/fixtures",
+	"nightly/ts/fixtures",
+	"nightly/ts/fixtures/model",
+	"nightly/ts/fixtures/bindgen",
+	"nightly/ts/fixtures/encoder",
+	"nightly/ts/flate",
+	"nightly/ts/fixtures/zlib",
+	"web/zlib/wasm",
+];
+
+/// `vango lint` over every workspace, in-process: manifest order, unused and misplaced
+/// dependencies, and path and publish boundaries, repaired where it can when `fix` is set.
+fn manifests(fix: bool) -> Result<()> {
+	let dirs = WORKSPACES.map(PathBuf::from);
+	match vango_graph::lint::run(&dirs, fix) {
+		Ok(true) => Ok(()),
+		Ok(false) if fix => Err(Error::msg("vango lint found what it cannot fix, above".to_owned())),
+		Ok(false) => Err(Error::msg(
+			"vango lint found the problems above; `just fix` repairs sorting and unused or misplaced dependencies"
+				.to_owned(),
+		)),
+		Err(err) => Err(Error::msg(format!("vango lint: {err:#}"))),
+	}
 }
 
 /// `dir`'s subdirectories.

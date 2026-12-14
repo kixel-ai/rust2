@@ -1,4 +1,4 @@
-//! Cargo-based drivers on the workspace the caller is in.
+//! Run a nightly driver on the workspace the caller is in.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ mod test;
 
 /// Build the driver and run it with `args` from `cwd`, outside cargo, so its nested checks find
 /// the Cargo shim on PATH rather than `$CARGO`.
-pub fn run_driver(repo: &Repo, cwd: &Path, name: &str, args: &[OsString]) -> Result<()> {
+pub fn run_driver(package: &str, binary: &str, repo: &Repo, cwd: &Path, args: &[OsString]) -> Result<()> {
 	// Built from the caller's directory, so cargo reports the executable in the caller's target
 	// directory and for the caller's build target.
 	let manifest = repo.workspace(Toolchain::Nightly).join("driver/Cargo.toml");
@@ -28,13 +28,13 @@ pub fn run_driver(repo: &Repo, cwd: &Path, name: &str, args: &[OsString]) -> Res
 			"--release",
 			"--message-format=json-render-diagnostics",
 			"--package",
-			name,
+			package,
 			"--bin",
-			name,
+			binary,
 			"--manifest-path",
 		])
 		.arg(manifest);
-	let mut driver = Driver::build(repo, &mut build, name)?.command()?;
+	let mut driver = Driver::build(repo, &mut build, binary)?.command()?;
 	run(driver.current_dir(cwd).args(args))
 }
 

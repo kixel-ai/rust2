@@ -17,6 +17,12 @@ slow-timeout = { period = "30s", terminate-after = 2 }
 filter = "((package(rust2-ffi-tests) | package(rust2-ts-tests)) & binary(fixtures)) | (package(rust2-ts-tests) & (binary(metadata) | binary(launch)))"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# The cancel driver's sweep tests build a Tokio fixture with the instrumented driver, then run
+# a process per discovery and replay. Cold, that is the same crates.io build as the fixtures above.
+[[profile.default.overrides]]
+filter = "package(rust2-cancel-driver) & binary(sweep)"
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 # The longest of ffi's tests start first, so none begins after the rest have finished: the
 # loom models, up to 10 seconds each, would otherwise start last, behind every fixture test,
 # and lock, which launches a dozen exports at once.

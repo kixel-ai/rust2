@@ -98,8 +98,8 @@ declare -A scope=(
     [package]="^(ffi/(release/|pack/|std/|runtime/(std|go/std)|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
-    # an edit anywhere in xtask or its rust2-step dependency selects each.
-    [release]="^(release/|xtask/|step/|$stable)"
+    # an edit anywhere in xtask or its rust2-step and vango-graph dependencies selects each.
+    [release]="^(release/|xtask/|step/|vango/crates/vango-graph/|$stable)"
     # The build cache and daemon, on the stable workspace.
     [vango]="^(sh/userns\.py$|vango/|xtask/|step/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
@@ -111,28 +111,29 @@ declare -A scope=(
     [go]="^(ffi/go/|$c_abi|$stable)"
     [kt]="^(ffi/(kt/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
     [py]="^(ffi/(py/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
+    [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
     [zlib]="^(web/zlib/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
-    [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|Cargo\.toml$)'
+    [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|vango/crates/vango-graph/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask in its own workspace.
-    [driver]="^(nightly/driver/|xtask/|step/|$nightly)"
+    [driver]="^(cancel/|nightly/driver/|xtask/|step/|vango/crates/vango-graph/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
-    [ffi]="^(xtask/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
+    [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(web/zlib/|xtask/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [ts]="^(web/zlib/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver|extract)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
-    [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|vango/crates/vango-graph/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go kt py step zlib xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go kt py cancel step zlib xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go kt py step zlib '
+stable_modules=' package release vango ir c cpp swift go kt py cancel step zlib '
 nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -140,7 +141,7 @@ nightly_modules=' driver ffi interop ts '
 # or test reads. A crate's README is not, since cargo looks for one, and neither are .gitignore
 # and .gitattributes, which git reads. The Windows tool pins are among them: only the lint reads
 # them where Nix is. So is .github, which actionlint checks, but for the workflows package claims.
-lints='^(quest/|nix/windows-overrides\.toml$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+lints='^(quest/|nix/windows-overrides\.toml$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation|lint)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 # The pattern of every path some module claims.
 claimed=''
 for module in "${modules[@]}"; do
@@ -235,10 +236,10 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango|web/zlib)')
+        stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango|web/zlib)')
         nightly_loads=$(loads '(nightly|ffi|step|web/zlib)' | grep -vE '^ffi/(pack|std)/' || true)
-        # ffi, interop, and ts build the driver front end, without the standalone verifiers.
-        front=$(grep -vE '^nightly/driver/(lite|pure)/' <<<"$changed" || true)
+        # ffi, interop, and ts build the driver front end, without the standalone tools beside it.
+        front=$(grep -vE '^nightly/driver/(lite|pure|cancel)/' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -303,13 +304,8 @@ check_lint() {
     taplo format --check
     if runs check_lint:nixfmt; then nixfmt --check flake.nix nix/*.nix bench/build/nix.nix; fi
     if runs check_lint:check-mise; then just xtask mise --check; fi
-    # Each workspace's manifests, every member's at once, which reads no source's types.
-    cargo shear
-    cargo sort --workspace --check --no-format
-    cargo shear nightly
-    cargo sort --workspace --check --no-format nightly
-    cargo shear xtask
-    cargo sort --workspace --check --no-format xtask
+    # Every workspace's manifests, against its sources and lockfile, in one pass.
+    just xtask manifests
 }
 check_quest() { quest check; }
 # rust2-std, on the stable workspace, with every feature an export's glue may build it with, and
@@ -337,6 +333,7 @@ check_swift() { stable_check -p rust2-swift; }
 check_go() { stable_check -p rust2-go; }
 check_kt() { stable_check -p rust2-kt; }
 check_py() { stable_check -p rust2-py; }
+check_cancel() { stable_check -p rust2-cancel; }
 check_step() { stable_check -p rust2-step; }
 check_zlib() { stable_check -p rust2-zlib; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
@@ -358,6 +355,7 @@ test_swift() { stable_test -p rust2-swift; }
 test_go() { stable_test -p rust2-go; }
 test_kt() { stable_test -p rust2-kt; }
 test_py() { stable_test -p rust2-py; }
+test_cancel() { stable_test -p rust2-cancel; }
 test_step() { stable_test -p rust2-step; }
 test_zlib() { stable_test -p rust2-zlib; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
