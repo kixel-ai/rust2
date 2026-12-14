@@ -502,7 +502,11 @@ struct Object {
 impl Object {
 	fn inspect(path: &Path) -> Result<Self> {
 		let data = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-		let file = object::File::parse(&*data).with_context(|| format!("parsing {}", path.display()))?;
+		Self::parse(path, &data)
+	}
+
+	fn parse(path: &Path, data: &[u8]) -> Result<Self> {
+		let file = object::File::parse(data).with_context(|| format!("parsing {}", path.display()))?;
 		let mut object = Self::from_file(&file)?;
 		object.path = path.to_owned();
 		Ok(object)
@@ -585,6 +589,7 @@ struct Member {
 	stem: String,
 	items: Vec<Item>,
 	objects: Vec<Object>,
+	object_digests: Vec<String>,
 	isolated: Option<Isolation>,
 }
 
@@ -786,12 +791,8 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 		let Linked { exe, origin, digest } = result?;
 		origins.push(origin);
 		for &index in group {
-			let member = &members[index];
-			let objects = member
-				.objects
-				.iter()
-				.map(|o| crate::cache::file_digest(&o.path).map(|d| d.to_hex().to_string()))
-				.collect::<std::io::Result<_>>()?;
+			let member = &mut members[index];
+			let objects = std::mem::take(&mut member.object_digests);
 			let isolated = match (&member.isolated, name) {
 				(Some(reason), _) => Some(*reason),
 				(None, None) => Some(Isolation::Alone),
@@ -898,6 +899,7 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 	let layout = context.layouts.get(context.session.graph.units[unit].kind);
 	let mut items = Vec::new();
 	let mut objects = Vec::new();
+	let mut object_digests = Vec::new();
 	let mounts = context.mounts_for(&context.session.graph.units[unit]);
 	for mut arg in spec.args {
 		// A captured -L can name a workspace library outside the profile. Rebase
@@ -909,7 +911,11 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 		}
 		match arg {
 			Arg::Object(name) => {
-				objects.push(Object::inspect(&layout.deps.join(name))?);
+				// Hash the original bytes here, before linking renames main or drops duplicate shims.
+				let path = layout.deps.join(name);
+				let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+				objects.push(Object::parse(&path, &data)?);
+				object_digests.push(Hasher::new().update(&data).finalize().to_hex().to_string());
 				items.push(Item::Object(objects.len() - 1));
 			}
 			Arg::Profile(rel) if rel.ends_with(".rlib") => items.push(Item::Rlib(layout.dest.join(rel))),
@@ -922,6 +928,7 @@ fn load(context: &Ctx, unit: usize, spec_path: &Path) -> Result<Member> {
 		stem,
 		items,
 		isolated: isolation(&objects),
+		object_digests,
 		objects,
 	})
 }

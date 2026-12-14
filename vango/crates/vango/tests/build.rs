@@ -535,6 +535,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	}
 
 	let launches = harness.root.join("target/vango/debug/vango-tests.json");
+	let deps = harness.root.join("target/vango/debug/deps");
 	let table: serde_json::Value = serde_json::from_slice(&fs::read(&launches).unwrap()).unwrap();
 	let launch = |package: &str, target: &str| {
 		table
@@ -573,6 +574,22 @@ static ANNOUNCE: extern "C" fn() = announce;
 		assert!(launch["isolated"].is_null(), "{launch:#}");
 		assert!(launch["test_id"].is_string(), "{launch:#}");
 		assert_eq!(launch["executable"], shared[0]["executable"]);
+		// The launch table preserves each target's original objects in linker argument order.
+		let stem = launch["test_id"].as_str().unwrap();
+		let spec: serde_json::Value =
+			serde_json::from_slice(&fs::read(deps.join(format!("{stem}.vlink.json"))).unwrap()).unwrap();
+		let digests: Vec<_> = spec["args"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter_map(|arg| arg["object"].as_str())
+			.map(|name| {
+				let data = fs::read(deps.join(name)).unwrap();
+				vango_cache::Hasher::new().update(&data).finalize().to_hex().to_string()
+			})
+			.collect();
+		assert!(!digests.is_empty());
+		assert_eq!(launch["objects"], serde_json::json!(digests));
 	}
 	// The targets linking the constructor's crate share a binary of their own.
 	let (a, b) = (launch("helper", "linked_a"), launch("helper", "linked_b"));
