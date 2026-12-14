@@ -1032,6 +1032,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-cancel-driver"
+version = "0.0.0"
+dependencies = [
+ "rust2-driver",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-cpp"
 version = "0.0.0"
 dependencies = [

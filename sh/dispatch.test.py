@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "step", "zlib", "xtask", "driver", "ffi", "interop", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "cancel", "step", "zlib", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "step", "zlib"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "cancel", "step", "zlib"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
 XTASK = ["release", "vango", "xtask", *NIGHTLY]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
@@ -139,6 +139,9 @@ class SelectTests(unittest.TestCase):
             (["web/zlib/src/native.rs"], ["lint", "quest", "zlib", "interop", "ts"]),
             (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "zlib", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
+            (["nightly/driver/cancel/src/main.rs"], ["lint", "quest", "driver"]),
+            (["cancel/src/lib.rs"], ["lint", "quest", "cancel", "driver"]),
+            (["cancel/Cargo.toml"], ["lint", "quest", *STABLE, "driver"]),
             (["release/src/main.rs"], ["lint", "quest", "release"]),
             # xtask runs release, vango, and all nightly recipes, and cargo reads all of it.
             (["bench/ffi/compile.sh"], ["lint", "quest", "xtask"]),
