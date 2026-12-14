@@ -124,28 +124,6 @@ specifiers = ["2.9.8"]
 checksum = "sha256:b0f654158ad3edaee34cf6aa8d39695f242d3b122753f6fb965261b9c7986f24"
 url = "https://dl.deno.land/release/v2.9.8/deno-x86_64-pc-windows-msvc.zip"
 
-[[tools."github:Boshen/cargo-shear"]]
-version = "1.14.1"
-backend = "github:Boshen/cargo-shear"
-specifiers = ["1.14.1"]
-
-[tools."github:Boshen/cargo-shear"."platforms.windows-x64"]
-checksum = "sha256:439a3c203c177b06c538e13cfb7260972738b9e9e8dc6433d4ace416cf40eb36"
-url = "https://github.com/Boshen/cargo-shear/releases/download/v1.14.1/cargo-shear-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/Boshen/cargo-shear/releases/assets/742156865"
-provenance = "github-attestations"
-
-[[tools."github:DevinR528/cargo-sort"]]
-version = "2.1.5"
-backend = "github:DevinR528/cargo-sort"
-specifiers = ["2.1.5"]
-
-[tools."github:DevinR528/cargo-sort"."platforms.windows-x64"]
-checksum = "sha256:30c77bb2f4317b0f203afb0c96355ac6b3cf774e11a05483a75f7c5054cb16d4"
-checksum_source = "mise-versions"
-url = "https://github.com/DevinR528/cargo-sort/releases/download/v2.1.5/cargo-sort-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/DevinR528/cargo-sort/releases/assets/769403992"
-
 [[tools."github:kixel-ai/quest"]]
 version = "0.39.14"
 backend = "github:kixel-ai/quest"

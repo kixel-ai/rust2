@@ -22,8 +22,6 @@ XZ_JAVA = { tools = true, value = "{{ tools['http:xz-java'].path }}/xz-{{ tools[
 "aqua:tamasfe/taplo" = "0.10.0"
 bun = "1.4.4"
 deno = "2.9.8"
-"github:Boshen/cargo-shear" = "1.14.1"
-"github:DevinR528/cargo-sort" = "2.1.5"
 "github:kixel-ai/quest" = "0.39.14"
 "github:obi1kenobi/cargo-semver-checks" = "0.51.0"
 "github:wasm-bindgen/wasm-bindgen" = "0.2.129"

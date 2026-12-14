@@ -239,3 +239,18 @@ impl fmt::Display for GitReference {
 		}
 	}
 }
+
+/// Whether a target is a library, including proc macros.
+pub fn is_lib(target: &Target) -> bool {
+	target.kind.iter().any(|kind| {
+		matches!(
+			kind,
+			TargetKind::Lib
+				| TargetKind::RLib
+				| TargetKind::DyLib
+				| TargetKind::CDyLib
+				| TargetKind::StaticLib
+				| TargetKind::ProcMacro
+		)
+	})
+}
