@@ -449,7 +449,7 @@ def hash_collections():
 		marked=rev(g.marked),
 		links={k: rev(v) for k, v in rev(list(g.links.items()))},
 		layers=[rev(layer) for layer in g.layers],
-		weights=rev(g.weights),
+		weights=types.MappingProxyType(rev(g.weights)),
 		spare=rev(g.spare),
 		layered=rust2_std.Option(rev(g.layered.value)),
 		outcome=rust2_std.Ok(rev(g.outcome.value)),
@@ -547,6 +547,8 @@ def hash_keys():
 	check(v6 == SocketAddrV6.from_tuple(("::1", 80, 0, 0)), "canonical socket")
 	round_trip(api.key_sockets, v6)
 	round_trip(api.key_sockets_v4, v4)
+	fails(TypeError, lambda: api.key_sockets_v4({v6}))
+	fails(TypeError, lambda: api.key_sockets_v6({v4}))
 	round_trip(api.key_sockets_v6, SocketAddrV6("::1", 80, 3, 4))
 	round_trip(api.key_ips, ipaddress.IPv6Address("::1"))
 	round_trip(api.key_bytes, b"abc")

@@ -1198,13 +1198,14 @@ class Key<T>(value: T) : HandleBearing {
 	val raw: T get() = snapshot.raw as T
 	@RuntimeApi
 	override val __hasHandle: Boolean get() = snapshot.hasHandle
-	private val cached = if (__hasHandle) null else Eq.hashKey(snapshot.eqKey)
+	// A nested PathKey may be on its way to the first export call.
+	private val cached by lazy { Eq.hashKey(snapshot.eqKey) }
 
 	/** Rebuild the payload with fresh containers and the same Rust handles. */
 	@Suppress("UNCHECKED_CAST")
 	fun clone(): T = Eq.keyClone(raw) as T
 	override fun equals(other: Any?): Boolean = other is Key<*> && Eq.sameKey(snapshot.eqKey, other.snapshot.eqKey)
-	override fun hashCode(): Int = cached ?: Eq.hashKey(snapshot.eqKey)
+	override fun hashCode(): Int = if (__hasHandle) Eq.hashKey(snapshot.eqKey) else cached
 }
 
 /** A path compared by native Rust components. The spelling is retained exactly. */
@@ -1214,7 +1215,7 @@ class PathKey(val path: PathBuf) {
 
 	// An import runs no code. A singleton set can reach its first export before it hashes a key.
 	private val parts by lazy {
-		check(Natives.loaded) { "load a rust2 export before comparing or hashing paths" }
+		check(Natives.loaded) { "call the export’s path key loader before comparing or hashing paths" }
 		Natives.pathComponents(path.bytes)
 	}
 	private val hash by lazy { parts.contentHashCode() }

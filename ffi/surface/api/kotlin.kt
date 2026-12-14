@@ -2446,6 +2446,7 @@ suspend fun pendHolding(token: api.Token)
 fun logWaker(log: api.Log): rust2.std.Waker
 fun hook(f: () -> kotlin.Unit)
 fun unhook()
+fun loadApiPathKeys()
 interface StartSeekable {
 	fun seekStart(offset: ULong): ULong
 	interface Java {

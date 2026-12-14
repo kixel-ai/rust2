@@ -2059,10 +2059,19 @@ fun main(args: Array<String>) {
 	// No generated member has run in this VM. Exercise both initialization paths.
 	if (args.firstOrNull() == "owned") {
 		check(pathEntries(setOf(HashKey(PathEntry(PathBuf("a/b"), 1u)))).size == 1, "first record key")
+	} else if (args.firstOrNull() == "futures") {
+		loadApiPathKeys()
+		val a = PathKey("a//b")
+		val b = PathKey("a/b")
+		check(pathKeys(setOf(a, b, PathKey("c"))).size == 2, "first multi-element path set")
+		check(pathSets(setOf(BTreeSetKey(listOf(a, b)))).single().single().path == b.path, "first tree path key")
+		check(pathMaps(setOf(BTreeMapKey(listOf(a to 1u, b to 2u)))).single()[a] == 2u, "first tree map")
 	} else if (args.firstOrNull() == "batch") {
 		val path = PathKey("a/b")
+		val nested = HashKey(listOf(path))
 		check(runCatching { path.hashCode() }.exceptionOrNull() is IllegalStateException, "path needs a loaded library")
 		check(pathKeys(setOf(path)).size == 1, "first path key")
+		check(nested == HashKey(listOf(PathKey("a//b"))), "nested key made before loading")
 	}
 	when {
 		args.isEmpty() -> script()

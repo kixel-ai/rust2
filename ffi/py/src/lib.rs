@@ -337,8 +337,8 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		\t\txs = _typing.cast(\"_typing.Sequence[_object]\", a)\n\
 		\t\tys = _typing.cast(\"_typing.Sequence[_object]\", b)\n\
 		\t\treturn _type(xs) is _type(ys) and _len(xs) == _len(ys) and _all(_same(x, y) for x, y in _zip(xs, ys))\n\
-		\tif _isinstance(a, _dict):\n\
-		\t\tif not _isinstance(b, _dict):\n\
+		\tif _isinstance(a, _typing.Mapping):\n\
+		\t\tif not _isinstance(b, _typing.Mapping):\n\
 		\t\t\treturn False\n\
 		\t\tm = _typing.cast(\"_typing.Mapping[_object, _object]\", a)\n\
 		\t\tn = _typing.cast(\"_typing.Mapping[_object, _object]\", b)\n\
@@ -798,8 +798,12 @@ impl<'a> Gen<'a> {
 			match ty {
 				Type::Vec | Type::Bytes | Type::Slice => return format!("rt::key_input({o},s)"),
 				Type::Path | Type::PathBuf | Type::SocketAddr(_) => {
-					let (class, attr) = if matches!(ty, Type::SocketAddr(_)) {
-						(self.register("SOCKET_KEY", "_std.SocketKey".into()), self.key("_tuple"))
+					let (class, attr) = if let Type::SocketAddr(family) = ty {
+						let class = match family {
+							Family::Any => self.register("SOCKET_KEY", "_std.SocketKey".into()),
+							_ => self.key_class(ty),
+						};
+						(class, self.key("_tuple"))
 					} else {
 						(self.register("PATH_KEY", "_std.PathKey".into()), self.key("path"))
 					};

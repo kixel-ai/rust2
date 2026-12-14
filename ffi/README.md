@@ -1197,8 +1197,11 @@ the rest cross encoded.
   export also defines `Key`.
 - **Key conversions** apply recursively. Use `PathKey("a//b")` to retain the spelling
   while comparing as the host's Rust paths do. A loaded export supplies the components.
-  A singleton set can be the first call's argument. Comparing or hashing paths before
-  any export has loaded throws `IllegalStateException`. Use `BTreeSetKey(items)` and
+  A singleton set can be the first call's argument. Before building a multi-element
+  set or a tree that hashes paths, call the export's loader once, for example
+  `api.loadApiPathKeys()` (Java `ApiKt.loadApiPathKeys()`). Any earlier native call
+  also loads it. Comparing or hashing paths without a loaded export throws
+  `IllegalStateException`. Use `BTreeSetKey(items)` and
   `BTreeMapKey(pairs)` to collapse duplicates immediately, keeping the last equal key
   and value. Rust sorts on return. Fixed arrays use classes such as `ArrayU32x2(listOf(1u, 2u))`.
   Ordinary tree parameters, results and fields remain ordered lists. A record snapshot

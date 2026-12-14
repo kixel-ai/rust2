@@ -126,3 +126,14 @@ fn runtime_classes_prefixed() {
 
 #[path = "../../hash_keys_test.rs"]
 mod hash_keys;
+
+#[test]
+fn path_loader_yields_to_a_user_function() {
+	use crate::ir::{Api, Collection, Function, Type};
+	let mut f = Function::bare("load_ns_path_keys");
+	f.ok = Type::List(Collection::HashSet, Box::new(Type::PathBuf));
+	let api = Api::of(vec![f]);
+	let output = super::generate(&rust2_c::abi::Abi::new(&api, "ns"), "ns", 0).unwrap();
+	assert_eq!(output.names["fn ns::load_ns_path_keys"], "loadNsPathKeys");
+	assert_eq!(output.names["path key loader"], "loadNsPathKeys_");
+}

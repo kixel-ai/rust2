@@ -145,6 +145,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	let mut g = Gen {
 		locked: BTreeMap::new(),
 		key_arrays: HashMap::new(),
+		path_keys: false,
 		abi,
 		classes: abi.classes(|_| (String::new(), 0), taken),
 		types: String::new(),
@@ -176,6 +177,14 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	g.locked = rust2_c::keys::types(abi, &g.classes);
 	g.prepare_keys()?;
 	g.write();
+	if g.path_keys {
+		// Initializing a collection can run hashCode before any export call.
+		// Give each package its own loader and let user declarations claim names first.
+		let key = "path key loader".to_string();
+		let name = g.claim(&format!("load{}PathKeys", pascal(&abi.prefix)), key.clone());
+		g.top.push(format!("/** Load the native path comparison before building a collection that hashes paths. */\nfun {name}() = _Native.ensureLoaded()\n\n"));
+		g.locked.insert(key, name);
+	}
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
@@ -636,6 +645,7 @@ struct Arg {
 struct Gen<'a> {
 	locked: BTreeMap<String, String>,
 	key_arrays: HashMap<(Type, usize), String>,
+	path_keys: bool,
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
 	classes: HashMap<String, String>,
@@ -2009,8 +2019,7 @@ impl<'a> Gen<'a> {
 				"\t/** A new handle to a clone. */\n\tfun clone(): {class} = handle.hold {{ h -> {class}(_Native.{bare}_clone(h)) }}\n"
 			));
 		}
-		// An opaque value Kotlin holds in a word compares by it, as a value class does; any
-		// other through Rust, passing both values' words, or both encoded.
+		// A custom key calls the Rust traits without overriding ordinary value equality.
 		if !object && opaque.is_none() && self.key_kind(ty) == keys::Kind::Wrapped && !(t.derived_eq && t.derived_hash)
 		{
 			let rust = checked(
@@ -2025,6 +2034,7 @@ impl<'a> Gen<'a> {
 			));
 			body.push(hash_code(self).replace("override fun hashCode()", "internal fun __keyHash()"));
 		}
+		// An opaque value in one word compares by it. The rest compare through Rust.
 		if let Some(opaque) = opaque.filter(|opaque| t.eq && !word(opaque)) {
 			let holders = holders(&opaque);
 			let (params, rust, kt) = match fits(2) {

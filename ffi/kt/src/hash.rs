@@ -19,7 +19,10 @@ impl Gen<'_> {
 
 	fn key_payload_ty(&mut self, ty: &Type) -> String {
 		match ty {
-			Type::Path | Type::PathBuf => "_StdPathKey".into(),
+			Type::Path | Type::PathBuf => {
+				self.path_keys = true;
+				"_StdPathKey".into()
+			}
 			Type::List(C::Array(n), elem) => self.own(&self.key_arrays[&((**elem).clone(), *n)]),
 			Type::List(C::BTreeSet, t) => format!("_StdBTreeSetKey<{}>", self.hash_key_ty(t)),
 			Type::List(C::BTreeMap, p) => {

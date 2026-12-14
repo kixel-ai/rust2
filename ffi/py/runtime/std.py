@@ -506,8 +506,9 @@ class SocketAddrV6(SocketKey):
 	@staticmethod
 	def from_tuple(value: tuple[str, int] | tuple[str, int, int, int]) -> SocketAddrV6:
 		if len(value) == 2:
-			return SocketAddrV6(*value)
-		return SocketAddrV6(*value)
+			return SocketAddrV6(value[0], value[1])
+		ip, port, flowinfo, scope_id = value
+		return SocketAddrV6(ip, port, flowinfo, scope_id)
 
 	def to_tuple(self) -> tuple[str, int, int, int]:
 		return typing.cast(tuple[str, int, int, int], self._tuple)
