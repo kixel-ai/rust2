@@ -107,11 +107,9 @@ run_corpus() {
     scratch=$root/.tmp/vango-opt/$name
     src=$scratch/src
     report=$scratch/report.md
-    daemons=()
     rm -rf "$scratch"
     mkdir -p "${scratch%/*}"
     mkdir -m 700 "$scratch"
-    mkdir -m 700 "$scratch/run"
     corpus "$name"
     cp "$src/$hub" "$scratch/hub.orig"
     cp "$src/$workspace" "$scratch/workspace.orig"
@@ -129,7 +127,7 @@ run_corpus() {
         start "o$level"
         export CARGO_TARGET_DIR=$scratch/target-o$level
         local vango=(env "${extra[@]}" "$release/vango" test "${manifest[@]}" "${packages[@]}"
-            --socket "$scratch/run/o$level.sock")
+            --socket "$sockets/o$level.sock")
         cp "$scratch/hub.orig" "$src/$hub"
         measure "o$level test-build" "${vango[@]}" --no-run
         # A failed test exits nonzero, and its count is in the summary.
@@ -142,9 +140,7 @@ run_corpus() {
             --argjson run "$(instructions "o$level test-run")" --argjson edit "$(instructions "o$level test-edit")" \
             --argjson passed "$passed" --argjson failed "$failed" \
             '{$corpus, $level, $build, $run, $edit, $passed, $failed}' >>"$root/.tmp/vango-opt/results.jsonl"
-        kill "${daemons[0]}"
-        wait "${daemons[0]}" 2>/dev/null || true
-        daemons=()
+        stop_daemons
         unset CARGO_TARGET_DIR
     done
     unset CARGO_INCREMENTAL
@@ -163,7 +159,7 @@ summary() {
     ' "$root/.tmp/vango-opt/results.jsonl" | tee "$root/.tmp/vango-opt/summary.md"
 }
 
-trap 'for pid in "${daemons[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+init_daemons
 mkdir -p "$root/.tmp/vango-opt"
 rm -f "$root/.tmp/vango-opt/results.jsonl"
 for name in "${corpora[@]}"; do
