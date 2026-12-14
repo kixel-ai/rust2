@@ -96,6 +96,10 @@ fn graph(mut command: Command) -> Value {
 
 /// Assert `vango units --of <command>` equals Cargo's `--unit-graph` for each case, both run with `env`.
 fn assert_cases(root: &Path, cases: &[(&str, &[&str])], env: &[(&str, &str)]) {
+	assert_cases_with(root, cases, env, |_| {});
+}
+
+fn assert_cases_with(root: &Path, cases: &[(&str, &[&str])], env: &[(&str, &str)], setup: impl Fn(&mut Command)) {
 	for (command, args) in cases {
 		let mut cargo = fixture::cargo();
 		cargo
@@ -106,6 +110,7 @@ fn assert_cases(root: &Path, cases: &[(&str, &[&str])], env: &[(&str, &str)]) {
 			.current_dir(root);
 		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
 		fixture::scrub(&mut vango);
+		setup(&mut vango);
 		vango
 			.args(["units", "--of", command])
 			.args(*args)
@@ -155,6 +160,39 @@ fn unit_graph_matches_cargo() {
 		("test", &["-p", "macros"]),
 		("build", &["-p", "dep"]),
 	];
+	// Only this matrix keeps the workspace, target and compiler environment fixed.
+	// Cache Vango's three host probes inside the fixture. Cargo runs independently.
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+
+		let wrapper = root.join("probe");
+		fs::write(
+			&wrapper,
+			r#"#!/bin/sh
+set -eu
+case "$#:$1:${2-}" in
+    1:-vV:) file=version ;;
+    2:--print:cfg) file=cfg ;;
+    2:--print:sysroot) file=sysroot ;;
+    *) exec "$VANGO_TEST_RUSTC" "$@" ;;
+esac
+if [ ! -f "$file" ]; then
+    "$VANGO_TEST_RUSTC" "$@" > "$file"
+fi
+exec cat "$file"
+"#,
+		)
+		.unwrap();
+		fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+		let compiler = std::env::var_os("RUSTC")
+			.or_else(|| std::env::var_os("CARGO_BUILD_RUSTC"))
+			.unwrap_or_else(|| "rustc".into());
+		assert_cases_with(&root, cases, &[], |vango| {
+			vango.env("RUSTC", &wrapper).env("VANGO_TEST_RUSTC", &compiler);
+		});
+	}
+	#[cfg(not(unix))]
 	assert_cases(&root, cases, &[]);
 }
 
