@@ -2361,7 +2361,7 @@ fn zlib_build(target: &str) -> (PathBuf, PathBuf) {
 #[test]
 fn zlib() {
 	let expected = scratch().join("zlib/report");
-	step::write(&expected, &zlib_report::run());
+	step::write(&expected, zlib_report::run());
 	let (glue, out) = zlib_build("nodejs");
 	typecheck(&out);
 	for entry in [glue, out.join("harness.ts")] {
