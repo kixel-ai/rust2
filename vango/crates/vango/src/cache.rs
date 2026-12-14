@@ -342,7 +342,9 @@ impl Inputs<'_> {
 			) || name.starts_with("CARGO_BIN_EXE_")
 			{
 				field(&mut hasher, self.path(Path::new(value))?.as_bytes());
-			} else {
+			} else if name != crate::link::PRELINK {
+				// The prelink group derives from the linker and dependency digests in `extra`, which an
+				// incremental session's seed leaves out.
 				field(&mut hasher, value.as_bytes());
 			}
 		}

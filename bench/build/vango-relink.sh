@@ -12,15 +12,21 @@ export CARGO_TARGET_DIR=$src/target-$label
 main=rs/moq-relay/src/main.rs
 TIMEFORMAT='%U %S %R'
 cd "$src"
-git checkout -q -- "$main"
-trap 'git checkout -q -- "$main"' EXIT
+if ! git diff --quiet HEAD -- "$main"; then
+    echo "$src/$main has local edits; commit or stash them first" >&2
+    exit 1
+fi
+original=$(mktemp)
+cp "$main" "$original"
+trap 'cp "$original" "$main"; rm -f "$original"' EXIT
 
 step() {
-    local name=$1 u s r
-    read -r u s r < <({ time "$vango" build -p moq-relay --no-cache >/dev/null 2>"$CARGO_TARGET_DIR.$name.log"; } 2>&1)
+    local name=$1 log=$CARGO_TARGET_DIR.$1 u s r
+    { time "$vango" build -p moq-relay --no-cache >/dev/null 2>"$log.log"; } 2>"$log.time"
+    read -r u s r <"$log.time"
     awk -v l="$label" -v n="$name" -v u="$u" -v s="$s" -v r="$r" \
         'BEGIN { printf "%s %s cpu=%.2f wall=%.2f\n", l, n, u + s, r }'
-    tail -1 "$CARGO_TARGET_DIR.$name.log"
+    tail -1 "$log.log"
 }
 
 step cold

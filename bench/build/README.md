@@ -432,7 +432,7 @@ Measured on 2026-12-13 at the corpus pin on a shared 32-CPU x86_64 host, main at
 | edit 3 | 5.00 (4.1) | 3.92 (3.1) | 4.58 | 2.59 |
 
 - 222 third-party crates pass the proof and load from a 32 MB shared library.
-- Each relink takes 0.7 to 1.0 CPU-s less, 16% to 22% of the edit, and about a third less wall time. The bin crate's own compile, about 3 CPU-s, stays.
+- Each relink takes 0.5 to 1.1 CPU-s less, 11% to 22% of the edit, and about a third less wall time. The bin crate's own compile, about 3 CPU-s, stays.
 - The cold build pays about 4 CPU-s once per group key, to build the library and link the proof executable. Its wall time moved more than that with the host's load.
 
 ## Third-party opt-level in vango

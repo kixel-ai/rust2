@@ -7,9 +7,11 @@ use std::{
 	collections::HashSet,
 	fs,
 	path::{Path, PathBuf},
+	process::ExitStatus,
 };
 
 use anyhow::{Context, Result, bail};
+use object::read::elf::FileHeader;
 use serde::{Deserialize, Serialize};
 use vango_cache::Hasher;
 
@@ -17,7 +19,7 @@ use super::{Linker, Object, cc_like, inspect_rlib, single_thread};
 use crate::{
 	Session,
 	cache::field,
-	exec::Built,
+	exec::{Ambient, Built, ambient},
 	package::CrateType,
 	profile::Lto,
 	unit::{Mode, Unit},
@@ -83,11 +85,20 @@ pub fn group<'a>(
 	};
 	let mut hasher = Hasher::new();
 	field(&mut hasher, b"vango-prelink-v1");
-	match linker.digest {
+	// The linker and its environment, as the enclosing link keys them.
+	let scope = match linker.digest {
 		Some(digest) => {
 			hasher.update(digest.as_bytes());
+			Ambient::Link
 		}
-		None => field(&mut hasher, program.as_os_str().as_encoded_bytes()),
+		None => {
+			field(&mut hasher, program.as_os_str().as_encoded_bytes());
+			Ambient::Script
+		}
+	};
+	for (name, value) in ambient(scope) {
+		field(&mut hasher, name.as_bytes());
+		field(&mut hasher, value.as_bytes());
 	}
 	// Graph order puts each crate after its dependencies.
 	let mut at = vec![None; units.len()];
@@ -154,9 +165,43 @@ pub fn outputs(deps: &Path, name: &str) -> Vec<PathBuf> {
 	files
 }
 
-/// How [`apply`] runs the linker: with these arguments, reporting whether it succeeded. A quiet run's
-/// output is discarded.
-pub type Run<'a> = dyn FnMut(&[String], bool) -> Result<bool> + 'a;
+/// The prelinked libraries `exe` loads, found where its run path looks.
+pub fn libraries(exe: &Path) -> Result<Vec<PathBuf>> {
+	let data = fs::read(exe)?;
+	let needed = match object::FileKind::parse(&*data)? {
+		object::FileKind::Elf64 => needed::<object::elf::FileHeader64<object::Endianness>>(&data),
+		object::FileKind::Elf32 => needed::<object::elf::FileHeader32<object::Endianness>>(&data),
+		_ => return Ok(Vec::new()),
+	}
+	.with_context(|| format!("reading {}", exe.display()))?;
+	let dir = exe.parent().context("the executable has no directory")?;
+	let mut found = Vec::new();
+	for name in needed.iter().filter(|n| n.starts_with(PREFIX)) {
+		let library = [dir.to_owned(), dir.join("deps"), dir.join("../deps")]
+			.into_iter()
+			.map(|d| d.join(name))
+			.find(|p| p.exists())
+			.with_context(|| format!("{} needs {name}, which is not beside it", exe.display()))?;
+		found.push(library);
+	}
+	Ok(found)
+}
+
+/// The names in an ELF file's `DT_NEEDED` entries.
+fn needed<Elf: FileHeader<Endian = object::Endianness>>(data: &[u8]) -> Result<Vec<String>> {
+	let header = Elf::parse(data)?;
+	let endian = header.endian()?;
+	let table = header.sections(endian, data)?.dynamic_table(endian, data)?;
+	table
+		.iter()
+		.filter(|entry| entry.tag == object::elf::DT_NEEDED)
+		.map(|entry| Ok(String::from_utf8(table.string(entry)?.to_vec())?))
+		.collect()
+}
+
+/// How [`apply`] runs the linker: with these arguments, returning its status. A quiet run's output is
+/// discarded.
+pub type Run<'a> = dyn FnMut(&[String], bool) -> Result<ExitStatus> + 'a;
 
 /// Rewrite the link `args` of `program` to load `group`'s proven-safe crates from a shared library
 /// beside the output, deciding and building it the first time its key links. Returns the arguments and
@@ -168,16 +213,23 @@ pub fn apply(program: &Path, args: Vec<String>, group: &Group, run: &mut Run) ->
 	let name = line.name(group);
 	let decision_path = line.deps.join(format!("{name}.json"));
 	let library = line.deps.join(format!("{name}.so"));
-	let decision: Decision = match fs::read(&decision_path) {
-		Ok(bytes) => serde_json::from_slice(&bytes).with_context(|| format!("reading {}", decision_path.display()))?,
-		Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+	let cached: Option<Decision> = match fs::read(&decision_path) {
+		Ok(bytes) => {
+			Some(serde_json::from_slice(&bytes).with_context(|| format!("reading {}", decision_path.display()))?)
+		}
+		Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+		Err(error) => return Err(error).with_context(|| format!("reading {}", decision_path.display())),
+	};
+	// A decision to prelink holds only beside its library, which a partial restore or a deletion can lose.
+	let decision = match cached {
+		Some(decision) if decision.crates.is_empty() || library.exists() => decision,
+		_ => {
 			let decision = line.decide(program, group, &name, &library, run)?;
 			let mut staged = tempfile::NamedTempFile::new_in(&line.deps)?;
 			serde_json::to_writer(&mut staged, &decision)?;
 			staged.persist(&decision_path)?;
 			decision
 		}
-		Err(error) => return Err(error).with_context(|| format!("reading {}", decision_path.display())),
 	};
 	if decision.crates.is_empty() {
 		return Ok((args, Some(name)));
@@ -256,11 +308,14 @@ impl<'a> Line<'a> {
 			})
 	}
 
-	/// The decision's name: the group's key and every argument but the executable's own inputs and
-	/// output, with the profile directory as a token so worktrees share it.
+	/// The decision's name: the group's key, the group's crates on the line, and every argument but the
+	/// executable's own inputs and output, with the profile directory as a token so worktrees share it.
 	fn name(&self, group: &Group) -> String {
 		let mut hasher = Hasher::new();
 		field(&mut hasher, group.key.as_bytes());
+		for krate in group.crates.iter().filter(|c| self.present.contains(c.file.as_str())) {
+			field(&mut hasher, krate.file.as_bytes());
+		}
 		let profile = self.profile.to_string_lossy();
 		let mut args = self.args.iter();
 		while let Some(arg) = args.next() {
@@ -370,19 +425,21 @@ impl<'a> Line<'a> {
 	/// the native libraries and flags, `main`, and rustc's allocator shim, which every executable
 	/// defines. lld refuses an executable whose shared libraries leave a symbol undefined, so every
 	/// reference the library keeps then resolves against what the real executable exports, as it would
-	/// in a static link that kept that code. The program's own code only adds definitions.
+	/// in a static link that kept that code. The program's own code only adds definitions. A library
+	/// that fails to build keeps the group static too.
 	fn decide(&self, program: &Path, group: &Group, name: &str, library: &Path, run: &mut Run) -> Result<Decision> {
+		// A crate absent from the line stays out of the library without keeping its dependents static;
+		// only a crate with sections does.
 		let mut excluded = vec![false; group.crates.len()];
 		for (index, krate) in group.crates.iter().enumerate() {
-			excluded[index] = !self.present.contains(krate.file.as_str())
-				|| krate.deps.iter().any(|d| excluded[*d])
-				|| inspect_rlib(&self.deps.join(&krate.file))?.section;
+			excluded[index] = krate.deps.iter().any(|d| excluded[*d])
+				|| (self.present.contains(krate.file.as_str()) && inspect_rlib(&self.deps.join(&krate.file))?.section);
 		}
 		let chosen: Vec<&str> = group
 			.crates
 			.iter()
 			.zip(&excluded)
-			.filter(|(_, excluded)| !**excluded)
+			.filter(|(krate, excluded)| !**excluded && self.present.contains(krate.file.as_str()))
 			.map(|(krate, _)| krate.file.as_str())
 			.collect();
 		if chosen.is_empty() {
@@ -396,8 +453,10 @@ impl<'a> Line<'a> {
 		build.extend(["-shared".into(), format!("-Wl,-soname,{name}.so"), "-o".into()]);
 		build.push(crate::rustc::utf8(&staged)?.to_owned());
 		build.extend(thread.clone());
-		if !run(&build, false)? {
-			bail!("building {} failed", library.display());
+		// Whole archives can fail where a static link succeeds, such as a duplicate symbol or a member
+		// built without PIC, so that too keeps the group static.
+		if !settled(run(&build, true)?, library)? {
+			return Ok(Decision::default());
 		}
 
 		let mut proof = self.substitute(&chosen, &staged, false)?;
@@ -415,7 +474,7 @@ impl<'a> Line<'a> {
 			}
 		}
 		proof.extend(thread);
-		if !run(&proof, true)? {
+		if !settled(run(&proof, true)?, library)? {
 			return Ok(Decision::default());
 		}
 		fs::rename(&staged, library)?;
@@ -423,6 +482,15 @@ impl<'a> Line<'a> {
 			crates: chosen.into_iter().map(String::from).collect(),
 		})
 	}
+}
+
+/// Whether a linker step succeeded, or an error when a signal stopped it, which says nothing about the
+/// group and so must not persist as a static decision.
+fn settled(status: ExitStatus, library: &Path) -> Result<bool> {
+	if status.code().is_none() {
+		bail!("linking {} stopped: {status}", library.display());
+	}
+	Ok(status.success())
 }
 
 #[cfg(test)]

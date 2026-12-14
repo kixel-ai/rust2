@@ -1602,6 +1602,19 @@ fn only_proven_safe_third_party_crates_prelink() {
 	let output = vango(&["build", "--workspace"]);
 	assert_eq!(Harness::counts(&output).2, 0);
 	check();
+	// A decision to prelink is made again once its library is gone.
+	let mut removed = 0;
+	for entry in fs::read_dir(profile.join("deps")).unwrap() {
+		let entry = entry.unwrap();
+		let name = entry.file_name().into_string().unwrap();
+		if name.starts_with("libvango-3p-") && name.ends_with(".so") {
+			fs::remove_file(entry.path()).unwrap();
+			removed += 1;
+		}
+	}
+	assert_eq!(removed, usize::from(lld));
+	vango(&["build", "--workspace", "--no-cache"]);
+	check();
 	// A test target linked alone prelinks too.
 	let output = vango(&["test", "-p", "other"]);
 	let stdout = String::from_utf8_lossy(&output.stdout);

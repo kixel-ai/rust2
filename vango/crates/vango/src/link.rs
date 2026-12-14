@@ -6,6 +6,7 @@
 use std::{
 	collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 	env, fs,
+	io::Write as _,
 	path::{Path, PathBuf},
 	process::{Command, ExitCode, ExitStatus, Stdio},
 	sync::Arc,
@@ -175,6 +176,11 @@ fn install_one(path: &Path) -> Result<()> {
 		// reachable through the inner target even when this executable is hidden.
 		if exe.starts_with("/vango") {
 			fs::copy(&exe, &staged)?;
+			// A prelinked executable finds its library beside it, through its run path's `$ORIGIN`.
+			for library in prelink::libraries(&exe)? {
+				let name = library.file_name().expect("a library names a file");
+				fs::copy(&library, path.with_file_name(name))?;
+			}
 		} else {
 			std::os::unix::fs::symlink(&exe, &staged)?;
 		}
@@ -351,23 +357,25 @@ fn exec() -> Result<ExitCode> {
 	command.env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
 	let args = linker_args()?;
 	let thread = single_thread(&linker, &args);
+	// rustc writes a response file only when the line exceeds the system's limit, so a rewritten line
+	// goes back into one beside it.
+	let responses = env::args_os()
+		.skip(1)
+		.find_map(|arg| Some(Path::new(arg.to_str()?.strip_prefix('@')?).parent()?.to_owned()));
+	let mut response = None;
 	match env::var(PRELINK) {
 		Ok(group) => {
 			let group = serde_json::from_str(&group).with_context(|| format!("reading {PRELINK}"))?;
 			let mut run = |args: &[String], quiet: bool| {
 				let mut command = Command::new(&linker);
-				command
-					.args(args)
-					.env_remove(MODE)
-					.env_remove(LINKER)
-					.env_remove(PRELINK);
+				command.env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
+				let _file = pass(&mut command, args, responses.as_deref())?;
 				if quiet {
 					command.stdout(Stdio::null()).stderr(Stdio::null());
 				}
-				let status = command
+				command
 					.status()
-					.with_context(|| format!("running {}", linker.display()))?;
-				Ok(status.success())
+					.with_context(|| format!("running {}", linker.display()))
 			};
 			let (args, decision) = prelink::apply(&linker, args, &group, &mut run)?;
 			if let Some(decision) = decision {
@@ -378,7 +386,7 @@ fn exec() -> Result<ExitCode> {
 					.context("rustc linked without -o")?;
 				fs::write(format!("{out}{PRELINK_SIDECAR}"), decision)?;
 			}
-			command.args(args);
+			response = pass(&mut command, &args, responses.as_deref())?;
 		}
 		Err(env::VarError::NotPresent) => {
 			command.args(env::args_os().skip(1));
@@ -389,7 +397,32 @@ fn exec() -> Result<ExitCode> {
 	let status = command
 		.status()
 		.with_context(|| format!("running {}", linker.display()))?;
+	drop(response);
 	Ok(exit_code(status))
+}
+
+/// Pass `args` to `command`, in a response file in `dir` when there is one, which lives as long as the
+/// returned path.
+fn pass(command: &mut Command, args: &[String], dir: Option<&Path>) -> Result<Option<tempfile::TempPath>> {
+	let Some(dir) = dir else {
+		command.args(args);
+		return Ok(None);
+	};
+	let mut text = String::new();
+	for arg in args {
+		for c in arg.chars() {
+			if matches!(c, '\\' | ' ' | '\t' | '\n' | '"' | '\'') {
+				text.push('\\');
+			}
+			text.push(c);
+		}
+		text.push('\n');
+	}
+	let mut file = tempfile::NamedTempFile::new_in(dir)?;
+	file.write_all(text.as_bytes())?;
+	let path = file.into_temp_path();
+	command.arg(format!("@{}", utf8(&path)?));
+	Ok(Some(path))
 }
 
 fn exit_code(status: ExitStatus) -> ExitCode {
@@ -1255,9 +1288,9 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 		let mut link = |args: &[String], quiet: bool| {
 			let mut command = Command::new(program);
 			command.args(args);
-			let (finished, success) = run_status(context, &mut command, quiet)?;
+			let (finished, status) = run_status(context, &mut command, quiet)?;
 			cpu += finished;
-			Ok(success)
+			Ok(status)
 		};
 		let (rewritten, decision) = prelink::apply(program, args, &prelinked, &mut link)?;
 		args = rewritten;
@@ -1278,16 +1311,20 @@ fn link(context: &Ctx, built: &[Arc<Built>], group: &[&Member], unified: Option<
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
 fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
-	let (cpu, success) = run_status(context, command, false)?;
-	if !success {
+	let (cpu, status) = run_status(context, command, false)?;
+	if !status.success() {
 		let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy()).collect();
-		bail!("linking failed: {} {}", command.get_program().display(), args.join(" "));
+		bail!(
+			"linking failed with {status}: {} {}",
+			command.get_program().display(),
+			args.join(" ")
+		);
 	}
 	Ok(cpu)
 }
 
-/// Run a linker step, reporting whether it succeeded. A quiet step's output is discarded.
-fn run_status(context: &Ctx, command: &mut Command, quiet: bool) -> Result<(Duration, bool)> {
+/// Run a linker step, returning its CPU time and status. A quiet step's output is discarded.
+fn run_status(context: &Ctx, command: &mut Command, quiet: bool) -> Result<(Duration, ExitStatus)> {
 	command
 		.env("PATH", env::join_paths(tool_path(&context.session.toolchain))?)
 		.env("LC_ALL", "C");
@@ -1306,7 +1343,7 @@ fn run_status(context: &Ctx, command: &mut Command, quiet: bool) -> Result<(Dura
 			eprintln!("{line}");
 		}
 	})?;
-	Ok((finished.cpu_time, finished.status.success()))
+	Ok((finished.cpu_time, finished.status))
 }
 
 pub(crate) fn entry(stem: &str) -> String {

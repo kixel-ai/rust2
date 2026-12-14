@@ -82,6 +82,18 @@ fn the_name_ignores_the_program_and_its_worktree() {
 }
 
 #[test]
+fn executables_linking_different_crates_of_a_group_name_different_libraries() {
+	let g = group(&["libfar-2.rlib", "libnear-6.rlib"]);
+	let line = args(LINE);
+	let mut both = line.clone();
+	both.insert(6, "/p/deps/libnear-6.rlib".into());
+	assert_ne!(
+		Line::new(Path::new("cc"), &line, &g).unwrap().unwrap().name(&g),
+		Line::new(Path::new("cc"), &both, &g).unwrap().unwrap().name(&g)
+	);
+}
+
+#[test]
 fn the_library_takes_the_chosen_crates_whole_and_leaves_the_toolchain_to_the_executable() {
 	let g = group(&["libfar-2.rlib"]);
 	let line = args(LINE);
