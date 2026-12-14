@@ -363,18 +363,30 @@ edition.workspace = true
 
 /// Write the workspace into `dir` and lock it.
 pub fn write(dir: &Path) -> PathBuf {
+	write_with(dir, |_| {})
+}
+
+/// Customize the workspace before Cargo resolves its members.
+pub fn write_with(dir: &Path, prepare: impl FnOnce(&Path)) -> PathBuf {
 	for (path, contents) in FILES {
 		let path = dir.join(path);
 		fs::create_dir_all(path.parent().unwrap()).unwrap();
 		fs::write(path, contents).unwrap();
 	}
-	let status = cargo()
-		.args(["generate-lockfile", "--offline"])
-		.current_dir(dir)
-		.status()
-		.unwrap();
-	assert!(status.success());
+	prepare(dir);
+	run(cargo().args(["generate-lockfile", "--offline"]).current_dir(dir));
 	dir.to_owned()
+}
+
+/// Run `command` to success, capturing its output: a child that shares the test binary's stderr
+/// interleaves with libtest's `test <name> ... ok` lines, which hides tests from log parsers.
+pub fn run(command: &mut Command) {
+	let output = command.output().unwrap();
+	assert!(
+		output.status.success(),
+		"{command:?} failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
 }
 
 /// The `cargo` that runs the tests, without wrappers or warning policy from the caller's environment.
@@ -398,7 +410,11 @@ pub fn host() -> String {
 
 /// Clear variables that would change how either tool builds the fixture.
 pub fn scrub(command: &mut Command) {
+	// Even offline path-only commands take Cargo's exclusive package-cache lock.
+	// Resolve it under the child's temporary workspace so unrelated builds can't stall it.
+	command.env("CARGO_HOME", "target/cargo-home");
 	for name in [
+		"VANGO_SUMMARY_DIR",
 		"RUSTC_WRAPPER",
 		"RUSTC_WORKSPACE_WRAPPER",
 		"CARGO_BUILD_WARNINGS",

@@ -7,6 +7,8 @@ use cargo_platform::Platform;
 use semver::{Version, VersionReq};
 use serde::Serialize;
 
+use crate::source::SourceId;
+
 /// A package's identity, rendered exactly as Cargo's package-id spec.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]
@@ -208,7 +210,8 @@ impl Dependency {
 /// Where a declaration says its package comes from, before `[patch]` applies.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DeclaredSource {
-	CratesIo,
+	/// crates.io or an alternate registry.
+	Registry(SourceId),
 	Path(PathBuf),
 	Git {
 		url: String,

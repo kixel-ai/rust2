@@ -399,18 +399,10 @@ fn trimmed(output: &Output) -> String {
 	}
 }
 
-/// The glue's libraries, what a program linking the static one links besides, and the
-/// Python module beside its extension.
-struct Built {
-	lib: PathBuf,
-	native: Vec<String>,
-	python: PathBuf,
-}
-
 /// Build the glue the export at `out` writes, into target directories every crate shares:
 /// the CPython extension apart, as the api fixture's, copied beside a copy of the Python in
 /// `dir`, as the export's directory holds only what it wrote, which its stamp digests.
-fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Output)> {
+fn bind(lib: &str, out: &Path, dir: &Path) -> Result<PathBuf, (&'static str, Output)> {
 	let shared = base();
 	let build = |target: &Path, feature: &str| {
 		super::output(
@@ -442,20 +434,14 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 	if !output.status.success() {
 		return Err(("glue", output));
 	}
-	let native = super::native_libs(&output);
-	Ok(Built {
-		lib: glue.join("debug"),
-		native,
-		python: module,
-	})
+	Ok(module)
 }
 
 /// Build each language's binding of the export at `out`: C and C++ programs including its
 /// headers, compiled but not linked, since a library may call what this host lacks; the Kotlin compiled; the Python imported;
 /// and the Go vetted, with [`swift`] apart. Each check that passed replays while what it reads
 /// is unchanged.
-fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'static str, Output)> {
-	let staticlib = built.lib.join(format!("lib{lib}.a"));
+fn languages(lib: &str, out: &Path, dir: &Path, python: &Path) -> Result<(), (&'static str, Output)> {
 	let include = out.join("include");
 	let c = dir.join("main.c");
 	step::write(
@@ -480,19 +466,13 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			.arg("-o")
 			.arg(dir.join("c.o")),
 	)?;
-	let link = super::Link {
-		include: include.clone(),
-		staticlib: staticlib.clone(),
-		native: &built.native,
-		generated: None,
-	};
 	for (standard, plain) in [(17, true), (20, false)] {
 		let exe = dir.join(format!("c++{standard}.o"));
 		checked(
 			"C++",
 			&format!("c++{standard}"),
 			&[&include, &cpp],
-			&mut super::cxx_command(&link, standard, plain, &cpp, &exe, false),
+			&mut super::cxx_command(&[&include], standard, plain, &cpp, &exe, None),
 		)?;
 	}
 	checked(
@@ -510,11 +490,11 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"Python",
 		"python",
-		&[&built.python],
+		&[python],
 		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
 			.args(["-P", "-X", "dev", "-W", "error", "-c"])
 			.arg(format!("import {lib}"))
-			.env("PYTHONPATH", &built.python),
+			.env("PYTHONPATH", python),
 	)?;
 	let go = out.join("go");
 	if go.join("go.mod").exists() {

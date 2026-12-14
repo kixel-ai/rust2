@@ -199,9 +199,10 @@ same array. A caller passes one as `rs.sliceFrom(array)` and reads one it gets a
 `rs.sliceItems(slice)`, the array itself where the slice is all of it. A `[T; N]` stays a
 JS array, and a `&[T; N]` or `&mut [T; N]` is an `rs.Slice` of its elements where they
 are, as a `&[u8; N]` is an `rs.ByteSlice`, so `first_chunk_mut`, `split_first_chunk_mut`,
-`try_from` of a slice of `N`, a subslice pattern, and `array::from_mut` lend part of the
+`try_from` of a slice of `N` into a `&[T; N]`, a subslice pattern, and `array::from_mut` lend part of the
 same array, and a whole write
-through one writes each element in place. A slice of arrays, a `&[[T; N]]`,
+through one writes each element in place. `try_from` of a slice into a `[T; N]` copies its
+elements into an array of its own. A slice of arrays, a `&[[T; N]]`,
 `&mut [[T; N]]`, `&[[T; N]; M]`, or `Box<[[T; N]]>`, is an `rs.ArraySlice` of the slice each
 array is, `rs.ArraySlice<rs.Slice<T>>`, `rs.ArraySlice<rs.ByteSlice>` for bytes, and
 `rs.ArraySlice` of `rs.ArraySlice` for arrays of arrays: its element `i` is the slice of array `i`, read and written
@@ -1316,11 +1317,17 @@ translation or its runtime a new number of times by V8's own block coverage, and
 beside the wasm32 build as the differential test does.
 
 Run fixture tests through `just ts test` so the recipe prepares the native differential
-modules before nextest starts. Cargo builds the default workspace packages together.
+modules before nextest starts. Preparation and nextest share the driver build and
+remap flags for one invocation. Alongside the native builds, `flate` builds rust2-ffi,
+exports the facade and builds its release WASM binding. Its scripts create independent
+streams, so up to four Node workers split the inputs by index. The interop gate runs just this fixture
+with `just ts test --test fixtures -- --exact flate`. The ts-only gate excludes the test
+and its FFI build. Cargo builds the default workspace packages together.
 Separate manifests, profile flags and feature selections get their own invocations.
 Each test reads its own copy, so the native build and its Cargo lock wait stay outside
-the timeout. The nightly encoder and fuzz runs prepare just their own module. General
-filters still prepare the whole set, so a broken native fixture stops the run up front.
+the timeout. A single exact fixture, such as `just ts test --test fixtures -- --exact
+lang::ends`, prepares only the modules it needs. General filters prepare the whole set,
+so a broken build stops the run up front.
 
 Each translation, native build, `tsc` check, and differential run replays from a stamp
 in the target directory's scratch while everything it reads is unchanged, by content: the
@@ -1444,8 +1451,9 @@ an edit reruns only the steps that read what it changed.
   glue the `wasm-bindgen` CLI makes for it, which the dev shell provides at 0.2.129, a
   fresh instance of the glue per instance of the WASM. A JS error neither side catches is
   compared by its message. It is translated again under `wasm-bindgen-0.2.130.lock`, the
-  next schema, and compared against the same native run. `refused.toml`, with its
-  `refused` feature, holds what translation refuses, with the errors in `refused.txt`.
+  next schema, and compared against the same native run. Both dependency graphs build during
+  preparation. Nextest runs both translations, type checks and comparisons.
+  `refused.toml`, with its `refused` feature, lists rejected inputs. `refused.txt` holds the errors.
 - `encoder` drives web-rs's web-codecs, as published, through web-sys, a workspace of its
   own like `bindgen`'s, built with `--cfg=web_sys_unstable_apis`. Its harness makes,
   calls, drops, and forgets closures of each kind, awaits promises and spawns tasks,
@@ -1474,6 +1482,10 @@ leaves and drops what std's does.
 nix develop .#bench --command just ts bench  # report to target/bench/report.md
 ```
 
+Replay the report's order with `--seed U32`. Use `--filter PREFIX[,PREFIX...]` to select codec
+workloads and `--sample-ms N` or `--rounds N` to change the sampling budget. `--smoke` defaults
+to one round on the one-byte QUIC varint and all handoffs, with Node and Bun as the JS engines.
+
 The codec fixture's `bench::run` holds the cases moq's own TypeScript benchmarks time
 (`js/net/bench/varint.ts` and `lite-varint.ts`), at the pinned moq revision, the same
 frame headers decoded as they arrive a few bytes at a time, which prices a decode that
@@ -1499,7 +1511,7 @@ so rust2-wasm against `wasm checked` is the generated binding's cost, `wasm2js` 
 the lowering's, and `wasm checked` against `wasm` the checks'. The JS routes run minified, the same bundles whose size it reports,
 in Node, Bun, Chrome, and Firefox, with the reference WASM route's copies across the boundary timed
 apart from its compute, and an A/A copy of the
-translation to show the noise. `bench/build.ts` builds every route from the fixtures'
+translation to show the noise. [xtask](../../xtask/src/bench/ts.rs) builds every route from the fixtures'
 source, timing each build from an emptied target directory without a compiler cache, and
 each round's fresh worker times its route's cold start, from loading its files to its
 first output, compiling its `.wasm` or evaluating its JavaScript included; each `.wasm` is
@@ -1536,4 +1548,4 @@ workloads still settle into one of two speeds per worker, up to 2x apart, so on 
 their A/A stayed 6-35% wide while the median workload's was 1-3%. The report's
 A/A line also gives the noise of a family's geometric mean, the steadier gauge.
 
-The bench shell adds Chromium, Firefox, WebKit, and Binaryen.
+The bench shell adds Binaryen and, on Linux, Chromium, Firefox and WebKit. On macOS use `just ts bench --smoke`.

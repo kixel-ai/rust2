@@ -292,10 +292,9 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 			breaks.push(Break { span: *span, what });
 		}
 	}
-	// A function whose signature changed reports that; one that kept it reports each future
-	// whose stem, the C names its caller's poll and setter spell, moved.
-	for (key, (ours, _)) in &base.futures {
-		let Some((theirs, span)) = now.futures.get(key).filter(|(theirs, _)| theirs.len() == ours.len()) else {
+	// A function that kept its signature still reports any renamed output slots.
+	for (key, (ours, _)) in &base.slots {
+		let Some((theirs, span)) = now.slots.get(key).filter(|(theirs, _)| theirs.len() == ours.len()) else {
 			continue;
 		};
 		let moved: Vec<String> = (ours.iter().zip(theirs))
@@ -305,10 +304,7 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 		if !moved.is_empty() {
 			breaks.push(Break {
 				span: *span,
-				what: format!(
-					"{key}: the stem of the C names of a future it takes: {}",
-					moved.join(", ")
-				),
+				what: format!("{key}: the stem of an output slot it uses: {}", moved.join(", ")),
 			});
 		}
 	}
@@ -366,11 +362,11 @@ struct Index<'a> {
 	/// Each tuple's struct by its Rust spelling: its C name, and a function that takes or
 	/// returns it.
 	tuples: BTreeMap<String, (String, SourceSpan)>,
-	/// Each function taking a future C implements of a value, by its key: the stem of each
-	/// such future's C names, in the order its signature names them, and its span. Two
+	/// Each function using output slots, by its key, with its span and the stem of
+	/// each slot in the order its signature names them. Two
 	/// outputs a stem spells alike are numbered in the order the export meets them, so one
 	/// may take another's.
-	futures: BTreeMap<String, (Vec<String>, SourceSpan)>,
+	slots: BTreeMap<String, (Vec<String>, SourceSpan)>,
 	/// Whether each object's handle is checked at run time, which gives it `_drop`, and
 	/// before rules 1 gave each call taking it a status.
 	checked: Vec<bool>,
@@ -540,7 +536,7 @@ impl<'a> Index<'a> {
 				let types: Vec<&Type> = f.params.iter().map(|p| &p.ty).chain([&f.ok]).chain(&f.err).collect();
 				(f.span, types)
 			});
-		let futures = (api.functions.iter())
+		let slots = (api.functions.iter())
 			.chain(api.records.iter().flat_map(|r| &r.methods))
 			.chain(api.enums.iter().flat_map(|e| &e.methods))
 			.chain(api.objects.iter().flat_map(|o| &o.methods))
@@ -551,6 +547,10 @@ impl<'a> Index<'a> {
 					crate::ir::each(ty, &mut |ty| {
 						if let Type::ValueFuture(output) = ty {
 							stems.push(abi.output(output));
+						} else if let Type::Closure(closure) = ty
+							&& let Some(output) = abi.closure_output(closure)
+						{
+							stems.push(abi.output(&output));
 						}
 					});
 				}
@@ -580,9 +580,9 @@ impl<'a> Index<'a> {
 			api,
 			entries,
 			tuples,
-			futures,
+			slots,
 			checked: abi.checked.clone(),
-			structs: crate::swift::structs(abi),
+			structs: rust2_swift::structs(abi),
 		}
 	}
 
@@ -1124,7 +1124,7 @@ mod tests {
 		base.objects.push(object("Fault"));
 		base.objects[0].variants = vec![variant("Foo_Bar")];
 		base.functions[0].err = Some(Type::Object(0));
-		let old = crate::python::generate(&Abi::new(&base, "lock"), "lock", 0).unwrap();
+		let old = rust2_py::generate(&Abi::new(&base, "lock"), "lock", 0).unwrap();
 		assert_eq!(old.names["error Fault / variant Foo_Bar"], "FaultException.FooBar");
 		// `FooBar` added, which Python spells as its Rust, takes `FooBar` from the kept
 		// variant, whichever comes first.
@@ -1136,7 +1136,7 @@ mod tests {
 			"an added variant passes structurally"
 		);
 		let abi = Abi::new(&now, "lock");
-		let new = crate::python::generate(&abi, "lock", 0).unwrap();
+		let new = rust2_py::generate(&abi, "lock", 0).unwrap();
 		let changes = name_breaks(
 			&BTreeMap::from([("Python".into(), old.names)]),
 			&BTreeMap::from([("Python".into(), new.names)]),
@@ -1167,7 +1167,7 @@ mod tests {
 		}];
 		base.functions[0].err = Some(Type::Object(0));
 		let abi = Abi::new(&base, "lock");
-		let python = crate::python::generate(&abi, "lock", 0).unwrap().names;
+		let python = rust2_py::generate(&abi, "lock", 0).unwrap().names;
 		let dropped = python.clone();
 		let changes = |now: BTreeMap<String, String>| {
 			name_breaks(
@@ -1230,7 +1230,7 @@ mod tests {
 			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"an added trait passes structurally"
 		);
-		let names = |api: &Api| crate::swift::generate(&Abi::new(api, "lock"), "lock", 0).unwrap().names;
+		let names = |api: &Api| rust2_swift::generate(&Abi::new(api, "lock"), "lock", 0).unwrap().names;
 		let changes = name_breaks(
 			&BTreeMap::from([("Swift".into(), names(&base))]),
 			&BTreeMap::from([("Swift".into(), names(&now))]),
@@ -1269,11 +1269,7 @@ mod tests {
 			breaks(&base, rust2_c::abi::RULES, &now, "lock").is_empty(),
 			"an added method passes structurally"
 		);
-		let names = |api: &Api| {
-			crate::kotlin::generate(&Abi::new(api, "lock"), "lock", 0)
-				.unwrap()
-				.names
-		};
+		let names = |api: &Api| rust2_kt::generate(&Abi::new(api, "lock"), "lock", 0).unwrap().names;
 		let changes = name_breaks(
 			&BTreeMap::from([("Kotlin".into(), names(&base))]),
 			&BTreeMap::from([("Kotlin".into(), names(&now))]),
@@ -1390,15 +1386,37 @@ mod tests {
 	}
 
 	#[test]
+	fn go_package_names_are_locked() {
+		let mut api = Api::of(vec![]);
+		api.crates = vec!["lock_foobar".into()];
+		let base = api.clone();
+		let old = rust2_go::generate(&Abi::new(&api, "lock"), "lock", 0, "lock").unwrap();
+		assert_eq!(old.names["crate lock_foobar"], "foobar");
+		api.crates.insert(0, "lock_foo_bar".into());
+		let abi = Abi::new(&api, "lock");
+		let new = rust2_go::generate(&abi, "lock", 0, "lock").unwrap();
+		assert_eq!(new.names["crate lock_foobar"], "foobar_");
+		assert!(new.files.iter().any(|(path, _)| path == "foobar_/foobar_.go"));
+		let breaks = name_breaks(
+			&BTreeMap::from([("Go".into(), old.names)]),
+			&BTreeMap::from([("Go".into(), new.names)]),
+			&base,
+			&abi,
+		);
+		assert_eq!(breaks.len(), 1);
+		assert!(breaks[0].what.contains("its Go name `foobar` is now `foobar_`"));
+	}
+
+	#[test]
 	fn go_error_owner_is_locked() {
 		let mut base = api();
 		base.records = vec![record("A", "lock_a"), record("B", "lock_b")];
 		base.functions[0].err = Some(Type::Tuple(vec![Type::Record(0), Type::Record(1)]));
-		let old = crate::go::generate(&Abi::new(&base, "lock"), "lock", 0, "lock").unwrap();
+		let old = rust2_go::generate(&Abi::new(&base, "lock"), "lock", 0, "lock").unwrap();
 		let mut now = base.clone();
 		now.crates.reverse();
 		let abi = Abi::new(&now, "lock");
-		let new = crate::go::generate(&abi, "lock", 0, "lock").unwrap();
+		let new = rust2_go::generate(&abi, "lock", 0, "lock").unwrap();
 		let wrapper = |files: &Vec<(String, String)>| {
 			files
 				.iter()

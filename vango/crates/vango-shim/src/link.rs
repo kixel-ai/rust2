@@ -12,7 +12,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{depfile, exit};
+use vango_cache::{Depfile, Escaping};
+
+use crate::exit;
 
 /// The trampoline the wrapper passed as `-C linker`. Rustc's other children, such as a proc macro running
 /// `cargo`, inherit these variables, so only a process started by this path links.
@@ -23,6 +25,8 @@ pub const LINKER: &str = "VANGO_SHIM_LINKER";
 pub const REPORT: &str = "VANGO_SHIM_LINK_REPORT";
 /// The target triple, which picks the reporting flag for a C compiler driver.
 pub const TARGET: &str = "VANGO_SHIM_TARGET";
+/// The default install name for an Apple proc macro.
+pub const PROC_MACRO: &str = "VANGO_SHIM_PROC_MACRO";
 
 /// One successful link's inputs, or why it could not report them.
 #[derive(Debug, Deserialize, Serialize)]
@@ -136,12 +140,28 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 	// The wrapper resolved the linker to a path, since a bare name could find this trampoline again, as
 	// Windows searches the running executable's directory first.
 	let mut command = Command::new(&linker);
+	// Set the ID before ld64 signs the dylib. Both clang and ld64 take the last
+	// install name, so put the default before caller flags (including response
+	// files), but after lld's required leading flavor selector.
+	let mut args = args;
+	if matches!(method, Method::DependencyInfo { .. })
+		&& let Some(name) = env::var_os(PROC_MACRO)
+	{
+		if let [flag, flavor, rest @ ..] = args
+			&& flag == "-flavor"
+		{
+			command.args([flag, flavor]);
+			args = rest;
+		}
+		command.arg("-install_name").arg(name);
+	}
 	command
 		.args(args)
 		.env_remove(TRAMPOLINE)
 		.env_remove(LINKER)
 		.env_remove(REPORT)
-		.env_remove(TARGET);
+		.env_remove(TARGET)
+		.env_remove(PROC_MACRO);
 	let listed = listing.as_os_str();
 	// ld64 otherwise puts absolute object paths in the Mach-O debug map, even when
 	// rustc remaps source paths. Resolve the objects from the restoring workspace.
@@ -207,9 +227,15 @@ fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf
 	let inputs = match method {
 		Method::DepFile { .. } => {
 			let text = String::from_utf8(read(listing)?).map_err(|_| "the linker's depfile is not UTF-8")?;
-			depfile::Make::parse(&text).inputs
+			Depfile::parse(&text, Escaping::Make)
+				.map_err(|error| error.to_string())?
+				.inputs
 		}
-		Method::DependencyInfo { .. } => depfile::dependency_info(&read(listing)?)?,
+		Method::DependencyInfo { .. } => {
+			Depfile::ld64(&read(listing)?)
+				.map_err(|error| error.to_string())?
+				.inputs
+		}
 		Method::Coff { msvc } => {
 			let mut paths = coff_inputs(&read(listing)?)?;
 			if msvc {

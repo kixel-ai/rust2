@@ -4,11 +4,11 @@
 
 Attack the `test-run` half of inner-loop agent CPU (`281.6 CPU-s` / `774.5G` instructions on `moq`, 43% of warm CI) with opt-in per-test function-entry impact selection (`vango test --affected`) over `vango`'s unified test binary, running only the tests reachable from edited functions during an agent's inner loop while keeping the full suite for pre-merge CI and merge gates.
 
-Non-goals: weakening pre-merge CI coverage (the merge queue and final `just ci` never use `--affected` intra-crate function-entry filtering; they run, or replay a trusted byte-identical verdict for, every test target whose traced inputs changed); requiring per-repo test config files; maintaining a Linux warm resident `dlopen` host (macOS-only AMFI workaround moved to [vango-macos-warm-host](/quest/m3/vango-macos-warm-host.md)).
+Non-goals: weakening pre-merge CI coverage (the merge queue and final `just ci` never use `--affected` intra-crate function-entry filtering; they run, or replay a trusted byte-identical verdict for, every test target whose traced inputs changed); requiring per-repo test config files; maintaining a warm resident `dlopen` host (on macOS, `fork()` + `dlopen` pays the same first-launch assessment as `exec`, per [macOS first launch](/bench/build/README.md#macos-first-launch)).
 
 ## Plan
 
-Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango test --affected` using `sancov-module` / `trace-pc-guard` bitset indexing, moved to `m2` on 2026-12-10 so optional inner-loop test filtering does not block `m1/vango/` core completion, while macOS-only warm `fork()` + `.dylib` test-host hot-patching stays in `m3` ([vango-macos-warm-host](/quest/m3/vango-macos-warm-host.md)).
+Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango test --affected` using `sancov-module` / `trace-pc-guard` bitset indexing, moved to `m2` on 2026-12-10 so optional inner-loop test filtering does not block `m1/vango/` core completion.
 
 - **Lightweight `sancov-module` / `trace-pc-guard` bitset indexing on `main`:**
   - Even with a `<100 ms` compile+splice, running all 6,447 `moq` tests burns `281.6 CPU-s`.
@@ -25,11 +25,6 @@ Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango t
 
 - linux - unified ELF binary `sancov` indexing and `bench/build` perf counters require Linux
 
-## Required
-
-- [Core vango test runner, launch-table dispatch, and per-target vangod cache](/quest/m1/vango/test-runner.md) - executes filtered test batches with timeouts and splice-safe caching
-
 ## Related
 
-- [Stock-rustc ELF dirty-CGU binary splicing in vango](/quest/m3/vango-elf-splicing.md) - supplies dirty symbol sets and fast binary patching that pair with `--affected`
-- [Spike macOS warm test-host fork and tiny dylib hot-patch](/quest/m3/vango-macos-warm-host.md) - deferred macOS-only AMFI launch-overhead follow-up
+- [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - supplies dirty symbol sets and fast binary patching that pair with `--affected`

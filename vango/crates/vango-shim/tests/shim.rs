@@ -2,8 +2,7 @@
 #![cfg(any(target_os = "linux", target_os = "macos", windows))]
 
 #[cfg(windows)]
-#[path = "support/msvc.rs"]
-mod support;
+use rust2_step::msvc;
 
 use std::{
 	env, fs,
@@ -128,15 +127,15 @@ impl Fixture {
 		command.env_remove("LD_LIBRARY_PATH");
 		#[cfg(windows)]
 		{
-			let [_, path, include, lib, libpath] = support::msvc();
+			let tools = msvc().unwrap();
+			tools.configure(&mut command);
 			// Outside the checkout rustup has no override, and may have no default toolchain.
 			let cargo = PathBuf::from(env::var_os("CARGO").unwrap());
-			let search = std::ffi::OsString::from(path);
+			let search = &tools.path;
 			let path =
-				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(&search)))
+				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(search)))
 					.unwrap();
 			command
-				.envs([("INCLUDE", include), ("LIB", lib), ("LIBPATH", libpath)])
 				.env("PATH", path)
 				.env("VSCMD_ARG_TGT_ARCH", "x64")
 				.env("VANGO_PIPE", self.endpoint.path())
@@ -153,6 +152,7 @@ impl Fixture {
 		}
 		command
 			.current_dir(ws)
+			.env_remove("VANGO_SUMMARY_DIR")
 			.env("CARGO_HOME", self.cargo_home())
 			.env("CARGO_NET_OFFLINE", "true")
 			.env("CARGO_INCREMENTAL", "0")
@@ -182,7 +182,7 @@ impl Fixture {
 		}
 		let real = PathBuf::from(env::var("CARGO").unwrap());
 		#[cfg(windows)]
-		let search = std::ffi::OsString::from(&support::msvc()[1]);
+		let search = std::ffi::OsString::from(&msvc().unwrap().path);
 		#[cfg(unix)]
 		let search = env::var_os("PATH").unwrap();
 		let path = env::join_paths(
@@ -334,6 +334,7 @@ fn another_worktree_hits_every_crate() {
 	// Restored dep-info, artifact notices, and diagnostics name this worktree, never the producer's.
 	let replayed = text(&replayed);
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 	assert!(replayed.contains("unused variable"), "{replayed}");
 	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
 		let path = entry.unwrap().path();
@@ -348,7 +349,7 @@ fn another_worktree_hits_every_crate() {
 		let mut lines: Vec<String> = output
 			.lines()
 			.filter(|line| line.contains("compiler-message"))
-			.map(|line| line.replace(ws.to_str().unwrap(), "<ws>"))
+			.map(|line| line.replace(&json_path(ws), "<ws>"))
 			.collect();
 		lines.sort();
 		lines
@@ -389,7 +390,7 @@ fn developer_shell_selects_only_its_target() {
 		fixture.run(command);
 		fixture.cargo(&ws, &["clean"]);
 	};
-	let lib = &support::msvc()[3];
+	let lib = &msvc().unwrap().lib;
 	build("arm64", lib);
 	assert_eq!(fixture.stats().actions, 0);
 	let missing = fixture.path("missing");
@@ -482,7 +483,7 @@ fn linked_object_keys_the_binary() {
 	// Every flag rides in the key verbatim, with no allowlist to bypass.
 	let flags = format!("-Clink-arg={}", object.display());
 	#[cfg(target_os = "linux")]
-	let flags = format!("{flags}\x1f-Clink-arg=-Wl,--threads=1");
+	let flags = format!("{flags}\x1f-Clink-arg=-Wl,--build-id=sha1");
 	let build = || {
 		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
 		command.arg("build").env("CARGO_ENCODED_RUSTFLAGS", &flags);
@@ -583,11 +584,27 @@ fn missing_daemon_compiles_locally() {
 	let fixture = Fixture::new();
 	let ws = fixture.workspace("offline");
 	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
-	command.arg("build").env("XDG_RUNTIME_DIR", fixture.path("nowhere"));
+	let attempt = tempfile::tempdir().unwrap();
+	command
+		.arg("build")
+		.env("XDG_RUNTIME_DIR", fixture.path("nowhere"))
+		.env("VANGO_SUMMARY_DIR", attempt.path());
 	#[cfg(windows)]
 	command.env("VANGO_PIPE", format!("{}-missing", fixture.endpoint.path().display()));
 	let output = text(&fixture.run(command));
 	assert!(output.contains("compiling without the cache"), "{output}");
+	let records = fs::read_dir(attempt.path())
+		.unwrap()
+		.collect::<Result<Vec<_>, _>>()
+		.unwrap();
+	assert_eq!(records.len(), UNITS as usize);
+	for entry in records {
+		let record: serde_json::Value = serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+		assert_eq!(record["incomplete"], true);
+		// Windows discovers the pipe by name and observes execution after connection fails.
+		// Unix rejects the absent socket during discovery and hands off to the compiler.
+		assert_eq!(record[if cfg!(windows) { "compiled" } else { "bypassed" }], 1);
+	}
 	assert_eq!(app(&ws), "42 unset\n");
 }
 
@@ -716,6 +733,11 @@ fn cargo_shim_copied_as_cargo_wraps_rustc() {
 /// What rust2-release passes rustdoc for its JSON.
 const JSON_FLAGS: &str = "-Z unstable-options --document-private-items --output-format=json --cap-lints=allow";
 
+fn json_path(path: &Path) -> String {
+	let quoted = serde_json::to_string(path).unwrap();
+	quoted[1..quoted.len() - 1].to_owned()
+}
+
 /// Each crate's rustdoc JSON in the workspace's doc directory, with the workspace's path as `<ws>`.
 fn docs(ws: &Path) -> Vec<(String, String)> {
 	let mut docs: Vec<(String, String)> = fs::read_dir(ws.join("target/doc"))
@@ -725,11 +747,100 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 		.map(|path| {
 			let json = fs::read_to_string(&path).unwrap();
 			let name = path.file_name().unwrap().to_string_lossy().into_owned();
-			(name, json.replace(ws.to_str().unwrap(), "<ws>"))
+			(name, json.replace(&json_path(ws), "<ws>"))
 		})
 		.collect();
 	docs.sort();
 	docs
+}
+
+// Ordinary misses are silent. Include compiler and build script records on failure.
+fn stored_actions(fixture: &Fixture) -> String {
+	let python = if cfg!(windows) { "python" } else { "python3" };
+	match Command::new(python)
+		.args(["-I", "-c", include_str!("support/actions.py")])
+		.arg(fixture.path("store/index.sqlite"))
+		.output()
+	{
+		Ok(output) => text(&output),
+		Err(error) => format!("reading stored actions: {error}"),
+	}
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn compiler_proxy_can_observe_the_producing_checkout() {
+	let fixture = Fixture::new();
+	let proxy = fixture.path("rustc");
+	script(
+		&proxy,
+		r#"#!/bin/sh
+if test -d "$PRODUCER"; then
+    set -- "$@" --cfg producer
+fi
+exec rustc "$@"
+"#,
+	);
+	write(
+		&fixture.dep().join("src/lib.rs"),
+		"#[cfg(producer)] pub fn present() {}\n",
+	);
+	let producer = fixture.workspace("producer");
+	let check = |ws| {
+		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
+		command
+			.args(["check", "-p", "dep"])
+			.env("RUSTC", &proxy)
+			.env("PRODUCER", &producer);
+		fixture.run(command);
+		fixture.stats()
+	};
+	assert_eq!(check(&producer).actions, 1);
+	fs::rename(&producer, fixture.path("moved")).unwrap();
+	let replay = check(&fixture.workspace("replay"));
+	assert_eq!(
+		(replay.actions, replay.local_hits),
+		(2, 0),
+		"{replay:?}\n{}",
+		stored_actions(&fixture)
+	);
+}
+
+#[test]
+fn registry_metadata_restores_after_moving_checkout() {
+	let fixture = Fixture::new();
+	let src = fixture.dep().join("src");
+	write(
+		&src.join("lib.rs"),
+		r#"pub const VALUE: &str = include_str!("value.txt");"#,
+	);
+	write(&src.join("value.txt"), "one");
+	// Invoke rustc directly even when PATH would select a rustup proxy.
+	let sysroot = run(Command::new("rustc").args(["--print", "sysroot"]));
+	let rustc = Path::new(std::str::from_utf8(&sysroot.stdout).unwrap().trim())
+		.join("bin")
+		.join(format!("rustc{}", env::consts::EXE_SUFFIX));
+	let check = |name| {
+		let ws = fixture.workspace(name);
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command.args(["check", "-p", "dep"]).env("RUSTC", &rustc);
+		fixture.run(command);
+		fixture.stats()
+	};
+	let first = check("producer");
+	assert_eq!((first.actions, first.local_hits), (1, 0), "{first:?}");
+	fs::rename(fixture.path("producer"), fixture.path("moved")).unwrap();
+	let replay = check("replay");
+	assert_eq!(
+		(replay.actions, replay.local_hits),
+		(1, 1),
+		"{replay:?}\n{}",
+		stored_actions(&fixture)
+	);
+
+	write(&src.join("value.txt"), "two");
+	let changed = check("changed");
+	assert_eq!((changed.actions, changed.local_hits), (2, 1), "{changed:?}");
 }
 
 #[test]
@@ -745,13 +856,18 @@ fn rustdoc_json_restores_in_another_worktree() {
 		}
 		text(&fixture.run(command))
 	};
-	// HTML passes through, since rustdoc merges every crate into its shared files, so only app's build
-	// script, its run, and the dependencies' metadata compiles store results.
+	// Explicit bootstrap keeps this HTML run on stock rustdoc, isolating the metadata compiles.
 	let html = fixture.workspace("html");
 	let log = doc(&html, false);
 	assert!(html.join("target/doc/app/index.html").is_file());
 	let compiles = fixture.stats().actions;
-	assert_eq!(compiles, 4, "{log}{}", fixture.background());
+	assert_eq!(
+		compiles,
+		4,
+		"{log}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
+	);
 
 	// dep, util, and app each store their JSON, and the compiles hit.
 	let a = fixture.workspace("a");
@@ -760,16 +876,23 @@ fn rustdoc_json_restores_in_another_worktree() {
 	assert_eq!(
 		(stats.actions, stats.local_hits),
 		(compiles + 3, compiles),
-		"{stats:?}\n{log}{}",
-		fixture.background()
+		"{stats:?}\n{log}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
 	);
 
 	let b = fixture.workspace("b");
 	let replayed = doc(&b, true);
 	let stats = fixture.stats();
-	assert_eq!(stats.actions, compiles + 3, "{stats:?}");
-	assert_eq!(stats.local_hits, 2 * compiles + 3, "{stats:?}");
+	assert_eq!(
+		(stats.actions, stats.local_hits),
+		(compiles + 3, 2 * compiles + 3),
+		"{stats:?}\n{log}{replayed}{}\n{}",
+		fixture.background(),
+		stored_actions(&fixture)
+	);
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
+	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 
 	// The restored JSON is what rustdoc writes uncached, extern crates' paths naming this worktree.
 	let plain = fixture.workspace("plain");
@@ -782,11 +905,8 @@ fn rustdoc_json_restores_in_another_worktree() {
 	run(command);
 	let expected = docs(&plain);
 	assert_eq!(expected.len(), 3);
-	assert!(
-		expected
-			.iter()
-			.any(|(_, json)| json.contains("<ws>/target/debug/deps/"))
-	);
+	let deps = json_path(&Path::new("<ws>").join("target").join("debug").join("deps").join(""));
+	assert!(expected.iter().any(|(_, json)| json.contains(&deps)), "{deps}");
 	assert_eq!(docs(&b), expected);
 	assert_eq!(docs(&a), expected);
 
@@ -1059,9 +1179,11 @@ fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
 fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let fixture = Fixture::new();
 	let (logcc, compiles) = logcc(&fixture);
-	let build = |ws: &Path, flags: &str, value: Option<&str>| {
+	let build = |ws: &Path, flags: &str, value: Option<&str>, jobs: &str| {
 		let mut command = fixture.command(ws, &env::var("CARGO").unwrap());
-		command.arg("build").env("CC", format!("{} {flags}", logcc.display()));
+		command
+			.args(["build", "-j", jobs])
+			.env("CC", format!("{} {flags}", logcc.display()));
 		if let Some(value) = value {
 			command.env("NATIVE_VALUE", value);
 		}
@@ -1070,14 +1192,14 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	};
 
 	let a = native_workspace(&fixture, "a", 3);
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(build(&a, "-O1", None, "1"), "42 unset\n");
 	assert_eq!(compiles(), 1);
 	let before = fixture.stats();
 
 	// Another worktree restores the run whole: no compiler runs, `OUT_DIR` matches byte for byte, and the
 	// replayed directives name this worktree.
 	let b = native_workspace(&fixture, "b", 3);
-	assert_eq!(build(&b, "-O1", None), "42 unset\n");
+	assert_eq!(build(&b, "-O1", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 1, "the build script's run hit");
 	let after = fixture.stats();
 	assert_eq!(after.actions, before.actions, "{after:?}");
@@ -1101,17 +1223,17 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 
 	// A header the script never named, which the compile read, misses.
 	let header = native_workspace(&fixture, "header", 4);
-	assert_eq!(build(&header, "-O1", None), "43 unset\n");
+	assert_eq!(build(&header, "-O1", None, "2"), "43 unset\n");
 	assert_eq!(compiles(), 2);
 
 	// So does a variable its `rerun-if-env-changed` names.
 	let value = native_workspace(&fixture, "value", 3);
-	assert_eq!(build(&value, "-O1", Some("1")), "41 unset\n");
+	assert_eq!(build(&value, "-O1", Some("1"), "2"), "41 unset\n");
 	assert_eq!(compiles(), 3);
 
 	// And so does another compiler command in `CC`, though its trampoline is the same.
 	let flags = native_workspace(&fixture, "flags", 3);
-	assert_eq!(build(&flags, "-O2", None), "42 unset\n");
+	assert_eq!(build(&flags, "-O2", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 4);
 
 	// Rerun in its own worktree, the script runs again on what its last run left in `OUT_DIR`, but its
@@ -1119,11 +1241,247 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	let source = a.join("util/native.c");
 	let original = fs::read_to_string(&source).unwrap();
 	fs::write(&source, format!("/* edited */\n{original}")).unwrap();
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
+	assert_eq!(build(&a, "-O1", None, "2"), "42 unset\n");
 	assert_eq!(compiles(), 5);
 	fs::write(&source, original).unwrap();
-	assert_eq!(build(&a, "-O1", None), "42 unset\n");
-	assert_eq!(compiles(), 5, "the reverted compile hit");
+	assert_eq!(build(&a, "-O1", None, "2"), "42 unset\n");
+	assert_eq!(compiles(), 5, "the reverted compile hit despite a different job count");
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_shares_results_across_tracer_modes() {
+	use std::process::Stdio;
+	use vango_cache::Trace;
+
+	Trace::probe().unwrap();
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("modes");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	let real = ws.join("build_script_build.real");
+	let run = |nested: bool| {
+		let attempt = tempfile::tempdir().unwrap();
+		let mut command = fixture.command(&ws, SHIM);
+		command
+			.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("VANGO_SUMMARY_DIR", attempt.path())
+			.stdout(Stdio::null())
+			.stderr(Stdio::piped());
+		// A second seccomp listener cannot install under the outer trace.
+		let (mut child, trace) = if nested {
+			let (child, trace) = Trace::spawn(command).unwrap();
+			(child, Some(trace))
+		} else {
+			(command.spawn().unwrap().into(), None)
+		};
+		let stderr = std::io::read_to_string(child.stderr.take().unwrap()).unwrap();
+		let (status, _) = child.wait().unwrap();
+		if let Some(trace) = trace {
+			trace.finish().unwrap();
+		}
+		assert!(status.success(), "{status}: {stderr}");
+		let mut entries = fs::read_dir(attempt.path()).unwrap();
+		let record: serde_json::Value =
+			serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+		assert!(entries.next().is_none());
+		(record, stderr)
+	};
+
+	script(&real, "#!/bin/sh\necho cargo::rerun-if-changed=data\n");
+	write(&ws.join("data"), "one");
+	let (stored, stderr) = run(true);
+	assert_eq!(stored["incomplete"], false, "{stderr}");
+	assert_eq!(stored["compiled"], 1);
+	assert_eq!(run(false).0["local_hit"], 1);
+	write(&ws.join("data"), "two");
+	assert_eq!(run(false).0["compiled"], 1);
+	assert_eq!(run(true).0["local_hit"], 1);
+
+	// cat reads the script itself without the shell probing /dev/tty.
+	script(&real, "#!/usr/bin/env cat\ncargo::warning=undeclared\n");
+	let (uncached, stderr) = run(true);
+	assert_eq!(uncached["misses"], serde_json::json!({"trace_unavailable":1}));
+	assert_eq!(uncached["incomplete"], true);
+	assert!(
+		stderr.contains("tracing the run: the child exited before installing its seccomp filter"),
+		"{stderr}"
+	);
+	assert_eq!(run(false).0["compiled"], 1);
+	assert_eq!(run(true).0["local_hit"], 1);
+}
+
+/// A build script that prints no `rerun-if-changed` line, as many `-sys` crates' do, reading a file it
+/// never names and executing the extra code supplied by the test.
+fn undeclared_workspace(fixture: &Fixture, name: &str, data: &str, shared: &str, extra: &str) -> PathBuf {
+	let ws = fixture.workspace(name);
+	// Each run embeds when it ran, so a binary showing another worktree's time got that worktree's run.
+	write(
+		&ws.join("app/build.rs"),
+		&format!(
+			r#"use std::{{env, fs, io::Write, time::SystemTime}};
+
+fn main() {{
+	println!("cargo::rustc-check-cfg=cfg(generated)");
+	println!("cargo::rustc-cfg=generated");
+	let data = fs::read_to_string("data.txt").unwrap();
+	let shared = fs::read_to_string(env::current_dir().unwrap().parent().unwrap().join("shared.txt")).unwrap();
+	fs::write(format!("{{}}/data.rs", env::var("OUT_DIR").unwrap()), &data).unwrap();
+	let ran = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
+	println!("cargo::rustc-env=VANGO_FIXTURE={{}} {{}} {{ran}}", data.trim(), shared.trim());
+	{extra}
+}}
+"#
+		),
+	);
+	write(&ws.join("app/data.txt"), data);
+	write(&ws.join("shared.txt"), shared);
+	ws
+}
+
+// Only the seccomp tracer lists what a script read, so elsewhere such a run stays uncached.
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_naming_no_input_hits_on_what_it_read() {
+	let fixture = Fixture::new();
+	let build = |name: &str, data: &str, shared: &str| {
+		let ws = undeclared_workspace(&fixture, name, data, shared, "");
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	let first = build("a", "one\n", "x\n");
+	assert!(first.starts_with("42 one x "), "{first}");
+	// Another worktree whose files match restores the run, keyed on the files the trace saw it read.
+	assert_eq!(build("b", "one\n", "x\n"), first, "the build script's run hit");
+	// One whose package file differs runs it.
+	assert!(build("c", "two\n", "x\n").starts_with("42 two x "));
+	// So does one whose workspace file outside the package differs, while the first worktree's still matches.
+	assert!(build("d", "one\n", "y\n").starts_with("42 one y "));
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn traced_c_build_hits_across_linked_worktrees() {
+	let fixture = Fixture::new();
+	let repo = undeclared_workspace(
+		&fixture,
+		"repo",
+		"one",
+		"x",
+		r#"assert!(std::process::Command::new(env::var_os("CC").unwrap())
+			.args(["-pipe", "-c", "native.c", "-o"])
+			.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
+			.status().unwrap().success());"#,
+	);
+	write(&repo.join("app/native.c"), "int value(void) { return 42; }\n");
+	let git = |args: &[&str]| {
+		let mut command = Command::new("git");
+		command
+			.current_dir(&repo)
+			.env("GIT_CONFIG_GLOBAL", "/dev/null")
+			.args(args);
+		run(command);
+	};
+	git(&["init"]);
+	git(&["add", "."]);
+	git(&[
+		"-c",
+		"user.name=test",
+		"-c",
+		"user.email=test@example.org",
+		"commit",
+		"-m",
+		"fixture",
+	]);
+	let build = |name: &str| {
+		git(&["worktree", "add", "--detach", name, "HEAD"]);
+		let ws = repo.join(name);
+		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
+		// The Nix shell wrapper probes /dev/tty, which the tracer correctly refuses to replay.
+		if let Some(nix) = env::var_os("NIX_CC") {
+			let gcc = fs::read_to_string(Path::new(&nix).join("nix-support/orig-cc")).unwrap();
+			cmd.env("CC", Path::new(gcc.trim()).join("bin/gcc"));
+		}
+		fixture.run(cmd.arg("build"));
+		app(&ws)
+	};
+	let first = build("a");
+	assert!(first.starts_with("42 one x "), "{first}");
+	assert_eq!(build("b"), first, "the whole script run should hit");
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_reading_cpuinfo_reruns() {
+	let fixture = Fixture::new();
+	let build = |name| {
+		let ws = undeclared_workspace(&fixture, name, "one", "x", r#"fs::read("/proc/cpuinfo").unwrap();"#);
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	assert_ne!(build("a"), build("b"));
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_rechecks_failed_probes_and_temporary_paths() {
+	let fixture = Fixture::new();
+	let build = |name, replace: fn(&Path)| {
+		let ws = undeclared_workspace(
+			&fixture,
+			name,
+			"one",
+			"x",
+			r#"
+			if fs::read_link("data.txt").is_ok() {
+				println!("cargo::rustc-env=VANGO_FIXTURE=link");
+			}
+			if let Ok(mut file) = fs::File::create_new("scratch") {
+				file.write_all(b"temporary").unwrap();
+				assert_eq!(fs::read("scratch").unwrap(), b"temporary");
+				fs::remove_file("scratch").unwrap();
+			} else {
+				println!("cargo::rustc-env=VANGO_FIXTURE=occupied");
+			}
+		"#,
+		);
+		replace(&ws.join("app"));
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	let first = build("a", |_| {});
+	assert_eq!(build("b", |_| {}), first);
+	assert_eq!(
+		build("c", |app| {
+			fs::rename(app.join("data.txt"), app.join("target.txt")).unwrap();
+			std::os::unix::fs::symlink("target.txt", app.join("data.txt")).unwrap();
+		}),
+		"42 link\n"
+	);
+	assert_eq!(
+		build("d", |app| {
+			std::os::unix::fs::symlink("missing", app.join("scratch")).unwrap();
+		}),
+		"42 occupied\n"
+	);
+}
+
+#[test]
+fn build_script_writing_outside_out_dir_reruns() {
+	let fixture = Fixture::new();
+	let runs = || fs::read_to_string(fixture.path("runs.log")).map_or(0, |log| log.lines().count());
+	for name in ["a", "b"] {
+		let log = format!(
+			"fs::OpenOptions::new().create(true).append(true).open({:?}).unwrap().write_all(b\"ran\\n\").unwrap();",
+			fixture.path("runs.log")
+		);
+		let ws = undeclared_workspace(&fixture, name, "one\n", "x\n", &log);
+		fixture.cargo(&ws, &["build"]);
+	}
+	// A hit would restore only `OUT_DIR`, never the line the run appends to its log.
+	assert_eq!(runs(), 2);
 }
 
 #[cfg(windows)]
@@ -1407,6 +1765,98 @@ fn proc_macro_undeclared_read_keys_the_crate() {
 
 #[cfg(unix)]
 #[test]
+fn a_stale_socket_is_not_a_matched_observation() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("offline");
+	let attempt = tempfile::tempdir().unwrap();
+	let runtime = fixture.path("stale");
+	write(&runtime.join("vango.sock"), "");
+	let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+	command
+		.args(["build", "-p", "util"])
+		.env("XDG_RUNTIME_DIR", runtime)
+		.env("VANGO_SUMMARY_DIR", attempt.path());
+	fixture.run(command);
+	let mut entries = fs::read_dir(attempt.path()).unwrap();
+	let record: serde_json::Value =
+		serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+	assert!(entries.next().is_none());
+	assert_eq!(record["incomplete"], true);
+	assert_eq!(record["bypassed"], 0);
+	assert_eq!(record["compiled"], 1);
+	assert_eq!(record["misses"], serde_json::json!({}));
+}
+
+#[test]
+fn overlapping_attempts_report_only_their_own_actions() {
+	let fixture = Fixture::new();
+	let start = |name: &str, package: &str| {
+		let ws = fixture.workspace(name);
+		let dir = fixture.path(&format!("summary-{name}"));
+		fs::create_dir(&dir).unwrap();
+		let child = fixture
+			.command(&ws, &env::var("CARGO").unwrap())
+			.args(["build", "-p", package])
+			.env("VANGO_SUMMARY_DIR", &dir)
+			.spawn()
+			.unwrap();
+		(child, dir)
+	};
+	let check = |(mut child, dir): (std::process::Child, PathBuf), compiled, hits| {
+		assert!(child.wait().unwrap().success());
+		let mut counts = (0, 0);
+		for entry in fs::read_dir(dir).unwrap() {
+			let bytes = fs::read(entry.unwrap().path()).unwrap();
+			let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+			assert!(!String::from_utf8_lossy(&bytes).contains('/'));
+			assert_eq!(json["bypassed"], 0);
+			assert_eq!(json["remote_hit"], 0);
+			assert_eq!(json["failed"], 0);
+			counts.0 += json["compiled"].as_u64().unwrap();
+			counts.1 += json["local_hit"].as_u64().unwrap();
+			assert_eq!(
+				json["compiled"].as_u64().unwrap()
+					+ json["local_hit"].as_u64().unwrap()
+					+ json["bypassed"].as_u64().unwrap(),
+				1
+			);
+		}
+		assert_eq!(counts, (compiled, hits));
+	};
+	check(start("cold", "util"), 1u64, 0u64);
+	fixture.client(|client| async move { client.flush().await.map(drop) });
+	// The same package selection keeps CARGO_PRIMARY_PACKAGE identical to the producer's.
+	let warm = start("warm", "util");
+	let cold = start("other", "dep");
+	check(warm, 0, 1);
+	check(cold, 1, 0);
+}
+
+#[test]
+fn printing_link_args_still_builds() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("printing");
+	write(&ws.join("main.rs"), "fn main() {}");
+	for flags in [&["--print=link-args"][..], &["--print", "link-args"]] {
+		let attempt = tempfile::tempdir().unwrap();
+		let mut command = fixture.command(&ws, SHIM);
+		command
+			.args(["rustc", "main.rs"])
+			.args(flags)
+			.env("VANGO_SUMMARY_DIR", attempt.path());
+		fixture.run(command);
+		fs::remove_file(ws.join(format!("main{}", env::consts::EXE_SUFFIX))).unwrap();
+		let mut entries = fs::read_dir(attempt.path()).unwrap();
+		let record: serde_json::Value =
+			serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+		assert!(entries.next().is_none());
+		assert_eq!(record["bypassed"], 1);
+		assert_eq!(record["incomplete"], true);
+	}
+}
+
+#[cfg(unix)]
+#[test]
 fn executables_run_while_other_threads_fork() {
 	use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -1439,6 +1889,142 @@ fn executables_run_while_other_threads_fork() {
 			Command::new(&echo).output().unwrap();
 		}
 	});
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rustdoc_html_restores_and_merges() {
+	let fixture = Fixture::new();
+	// Documents each crate in turn when given an order, else both in parallel.
+	let doc = |name: &str, source: &str, order: Option<[&str; 2]>, shim: bool, error: Option<&str>| {
+		let ws = fixture.path(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers=['alpha','beta']\nresolver='3'\n",
+		);
+		// Both crates' blanket impl rows name the same std traits. Beta's module moves them to other
+		// rows, which rustdoc 1.98.1's finalize would copy into the combined index unmapped.
+		for (member, code) in [("alpha", source), ("beta", "pub mod inner {\n\tpub struct Example;\n}")] {
+			write(
+				&ws.join(member).join("Cargo.toml"),
+				&format!("[package]\nname='{member}'\nversion='1.0.0'\nedition='2024'\n"),
+			);
+			write(&ws.join(member).join("src/lib.rs"), code);
+		}
+		let cargo = || {
+			let mut cargo = if shim {
+				fixture.shim_cargo(&ws)
+			} else {
+				fixture.command(&ws, &env::var("CARGO").unwrap())
+			};
+			cargo
+				.env_remove("RUSTC_WRAPPER")
+				.env("RUSTDOCFLAGS", "-D warnings")
+				.args(["doc", "--lib"]);
+			cargo
+		};
+		let runs: Vec<Vec<&str>> = match (order, error) {
+			(_, Some(_)) => vec![vec!["-p", "alpha"]],
+			(Some(order), None) => order.iter().map(|member| vec!["-p", member]).collect(),
+			(None, None) => vec![vec!["--workspace"]],
+		};
+		for args in runs {
+			let output = cargo().args(args).output().unwrap();
+			fixture.client(|client| async move { client.flush().await.map(drop) });
+			assert_eq!(output.status.success(), error.is_none(), "{}", text(&output));
+			if let Some(error) = error {
+				assert!(text(&output).contains(error), "{}", text(&output));
+			}
+		}
+		ws.join("target/doc")
+	};
+	let source = "/// Original\npub struct Example;";
+	let stock = |order: [&str; 2]| doc(&format!("stock-{}", order.join("-")), source, Some(order), false, None);
+	let (alpha_first, beta_first) = (stock(["alpha", "beta"]), stock(["beta", "alpha"]));
+	let first = doc("first", source, Some(["alpha", "beta"]), true, None);
+	assert_eq!(fixture.stats().actions, 2);
+	run(Command::new("diff").arg("-qr").arg(&alpha_first).arg(first));
+	// Both crates restore, finalizing in the other order.
+	let second = doc("second", source, Some(["beta", "alpha"]), true, None);
+	assert_eq!(fixture.stats().local_hits, 2);
+	run(Command::new("diff").arg("-qr").arg(&beta_first).arg(second));
+	// help.html and settings.html name the last writer in data-current-crate, which a parallel build
+	// leaves to chance, so compare with the stock tree for that order.
+	let parallel = doc("parallel", source, None, true, None);
+	assert_eq!(fixture.stats().local_hits, 4);
+	let help = fs::read_to_string(parallel.join("help.html")).unwrap();
+	let stock = if help.contains("data-current-crate=\"alpha\"") {
+		&beta_first
+	} else {
+		&alpha_first
+	};
+	run(Command::new("diff").arg("-qr").arg(stock).arg(parallel));
+	let edited = doc("edited", "/// Edited\npub struct Example;", None, true, None);
+	assert!(
+		fs::read_to_string(edited.join("alpha/struct.Example.html"))
+			.unwrap()
+			.contains("Edited")
+	);
+	assert_eq!(fixture.stats().actions, 3);
+	let bad = "//! [Missing]\n";
+	doc("bad", bad, None, true, Some("unresolved link"));
+	let hits = fixture.stats().local_hits;
+	doc("again", bad, None, true, Some("unresolved link"));
+	assert_eq!(fixture.stats().local_hits, hits + 1);
+	doc(
+		"unstable",
+		"#![cfg_attr(doc, feature(test))]",
+		None,
+		true,
+		Some("feature `test`"),
+	);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rustdoc_html_keys_local_links() {
+	let fixture = Fixture::new();
+	let render = |name: &str, local: bool, sibling: bool| {
+		let ws = fixture.workspace(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers=['app','util','other']\nresolver='3'\n",
+		);
+		write(
+			&ws.join("other/Cargo.toml"),
+			"[package]\nname='other'\nversion='0.1.0'\nedition='2024'\n",
+		);
+		write(&ws.join("other/src/lib.rs"), "pub struct Other;");
+		write(&ws.join("util/src/lib.rs"), "pub struct Item;");
+		write(&ws.join("app/src/lib.rs"), "pub fn item() -> util::Item { util::Item }");
+		// app sorts before util, but its path-only reference must not hide util's searchable Item.
+		for member in [sibling.then_some("other"), local.then_some("util"), Some("app")]
+			.into_iter()
+			.flatten()
+		{
+			let args = ["doc", "-p", member, "--lib", "--no-deps"];
+			fixture.run(fixture.shim_cargo(&ws).args(args));
+			fixture.run(
+				fixture
+					.command(&ws, &env::var("CARGO").unwrap())
+					.env_remove("RUSTC_WRAPPER")
+					.args(args)
+					.args(["--target-dir", "stock"]),
+			);
+		}
+		run(Command::new("diff")
+			.arg("-qr")
+			.arg(ws.join("stock/doc/search.index"))
+			.arg(ws.join("target/doc/search.index")));
+		let page = fs::read_to_string(ws.join("target/doc/app/fn.item.html")).unwrap();
+		assert_eq!(page.contains("../util/struct.Item.html"), local);
+	};
+	render("remote", false, false);
+	render("local", true, false);
+	let actions = fixture.stats().actions;
+	// Only the unrelated sibling should miss.
+	render("restored", true, true);
+	assert_eq!(fixture.stats().actions, actions + 1);
 }
 
 #[cfg(target_os = "linux")]
@@ -1513,4 +2099,69 @@ fn main() {{
 	// The body and manifest directory both changed. Only a seed can hit.
 	let stats = build("second tree", 6);
 	assert_eq!((stats.local_hits, stats.actions), (1, 9), "{stats:?}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn restored_proc_macro_install_name() {
+	let fixture = Fixture::new();
+	let workspace = |name: &str| {
+		let ws = fixture.path(name);
+		write(
+			&ws.join("Cargo.toml"),
+			"[workspace]\nmembers = [\"app\", \"identity\"]\nresolver = \"3\"\n",
+		);
+		write(
+			&ws.join("identity/Cargo.toml"),
+			"[package]\nname = \"identity\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[lib]\nproc-macro = true\n",
+		);
+		write(
+			&ws.join("identity/src/lib.rs"),
+			"use proc_macro::TokenStream;\n#[proc_macro]\npub fn id(input: TokenStream) -> TokenStream { input }\n",
+		);
+		write(
+			&ws.join("app/Cargo.toml"),
+			"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nidentity = { path = \"../identity\" }\n",
+		);
+		write(
+			&ws.join("app/src/main.rs"),
+			&format!("fn main() {{ println!(identity::id!(\"{name}\")); }}\n"),
+		);
+		ws
+	};
+	let install_name = |ws: &Path| {
+		let dylib = fs::read_dir(ws.join("target/debug/deps"))
+			.unwrap()
+			.map(|entry| entry.unwrap().path())
+			.find(|path| path.extension().is_some_and(|ext| ext == "dylib"))
+			.unwrap();
+		let output = run(Command::new("otool").arg("-D").arg(&dylib));
+		let id = String::from_utf8(output.stdout).unwrap();
+		(dylib, id.lines().nth(1).unwrap().to_owned())
+	};
+	let producer = workspace("producer");
+	fixture.cargo(&producer, &["build", "-p", "app"]);
+	fs::remove_dir_all(producer).unwrap();
+	let before = fixture.stats();
+	// Only the proc macro can hit. The app embeds this worktree's name.
+	let consumer = workspace("consumer");
+	fixture.cargo(&consumer, &["build", "-p", "app"]);
+	assert_eq!(fixture.stats().local_hits - before.local_hits, 1);
+	let (path, id) = install_name(&consumer);
+	assert_eq!(id, format!("@rpath/{}", path.file_name().unwrap().to_str().unwrap()));
+	assert_eq!(app(&consumer), "consumer\n");
+
+	let custom = workspace("custom");
+	fixture.cargo(
+		&custom,
+		&[
+			"rustc",
+			"-p",
+			"identity",
+			"--",
+			"-C",
+			"link-arg=-Wl,-install_name,@rpath/custom",
+		],
+	);
+	assert_eq!(install_name(&custom).1, "@rpath/custom");
 }

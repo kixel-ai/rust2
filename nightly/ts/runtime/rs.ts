@@ -1229,6 +1229,11 @@ export function sliceTryAsArray<S extends { readonly length: number }>(s: S, n: 
 	return s.length === n ? Ok(s) : Err(new TryFromSliceError());
 }
 
+/** `try_from` a slice into an array of `n` elements: `copy` of it, an array of its own, if it holds `n`. */
+export function sliceTryToArray<S extends { readonly length: number }, A>(s: S, n: number, copy: (s: S) => A): Result<A, TryFromSliceError> {
+	return s.length === n ? Ok(copy(s)) : Err(new TryFromSliceError());
+}
+
 /** `Display` of a `TryFromSliceError`, padded as a `str`. */
 export function fmtTryFromSliceErrorDisplay(_: TryFromSliceError, f: Formatter): FmtResult {
 	return fmtPad(f, "could not convert slice to array");

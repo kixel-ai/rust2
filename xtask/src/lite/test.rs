@@ -7,13 +7,15 @@ fn executable_is_the_artifact_cargo_reports() {
 	let stdout = concat!(
 		r#"{"reason":"compiler-artifact","package_id":"serde","executable":null}"#,
 		"\n",
-		r#"{"reason":"compiler-artifact","package_id":"rust2-lite","executable":"/target/release/rust2-lite"}"#,
+		r#"{"reason":"compiler-artifact","target":{"name":"rust2-lite"},"executable":"/target/release/rust2-lite"}"#,
+		"\n",
+		r#"{"target":{"name":"other"},"executable":"/target/other"}"#,
 		"\n",
 		r#"{"reason":"build-finished","success":true}"#,
 		"\n",
 	);
 	assert_eq!(
-		executable(stdout.as_bytes()).unwrap(),
+		executable(stdout.as_bytes(), "rust2-lite").unwrap(),
 		PathBuf::from("/target/release/rust2-lite")
 	);
 }
@@ -21,8 +23,8 @@ fn executable_is_the_artifact_cargo_reports() {
 #[test]
 fn executable_fails_without_one() {
 	let stdout = concat!(r#"{"reason":"build-finished","success":true}"#, "\n");
-	assert!(executable(stdout.as_bytes()).is_err());
-	assert!(executable(b"not json\n").is_err());
+	assert!(executable(stdout.as_bytes(), "rust2-lite").is_err());
+	assert!(executable(b"not json\n", "rust2-lite").is_err());
 }
 
 #[test]

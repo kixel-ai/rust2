@@ -3,12 +3,13 @@
 use std::{
 	path::{Path, PathBuf},
 	process::Command,
+	sync::OnceLock,
 };
 
 use anyhow::{Context, Result, bail};
 use cargo_platform::Cfg;
 
-use crate::{config::Config, unit::CompileKind};
+use crate::{config::Config, package::CrateType, unit::CompileKind};
 
 /// A `rustc` and the facts about it that a build depends on.
 #[derive(Debug)]
@@ -36,7 +37,10 @@ pub struct Platform {
 	pub triple: String,
 	pub cfg: Vec<Cfg>,
 	pub rustflags: Vec<String>,
+	/// The configured `[target] linker`.
 	pub linker: Option<PathBuf>,
+	/// The linker rustc runs, which [`crate::link::linker`] resolves when a unit first links.
+	pub resolved: OnceLock<crate::link::Linker>,
 }
 
 /// `clippy-driver`, which Cargo runs as `clippy-driver rustc <args>` for workspace members.
@@ -91,6 +95,7 @@ impl Toolchain {
 				triple: triple.to_owned(),
 				cfg,
 				rustflags,
+				resolved: OnceLock::new(),
 			})
 		};
 		// With `--target`, host units take rustflags only from `[host]`, which vango refuses, as
@@ -140,7 +145,7 @@ impl Toolchain {
 }
 
 impl Platform {
-	fn cfg(&self, key: &str) -> Option<&str> {
+	pub fn cfg(&self, key: &str) -> Option<&str> {
 		self.cfg.iter().find_map(|cfg| match cfg {
 			Cfg::KeyPair(name, value) if name.as_str() == key => Some(value.as_str()),
 			_ => None,
@@ -167,6 +172,36 @@ impl Platform {
 		match self.exe_extension() {
 			Some(extension) => format!("{stem}.{extension}"),
 			None => stem.to_owned(),
+		}
+	}
+
+	/// The `(prefix, suffix)` around the crate name of each file rustc writes for a library crate
+	/// type, as Cargo's `TargetInfo::file_types`: the library itself, then any Windows import and
+	/// export files, which the linker may not write (an MSVC DLL that exports nothing has no import
+	/// library, and lld writes no `.dll.exp`). Empty for `bin`.
+	pub fn lib_files(&self, crate_type: CrateType) -> &'static [(&'static str, &'static str)] {
+		let windows = self.cfg("target_os") == Some("windows");
+		let msvc = windows && self.cfg("target_env") == Some("msvc");
+		let wasm = matches!(self.cfg("target_arch"), Some("wasm32" | "wasm64"));
+		let apple = self.cfg("target_vendor") == Some("apple");
+		match crate_type {
+			CrateType::Bin => &[],
+			CrateType::Lib | CrateType::RLib => &[("lib", ".rlib")],
+			CrateType::StaticLib if msvc => &[("", ".lib")],
+			CrateType::StaticLib => &[("lib", ".a")],
+			CrateType::DyLib | CrateType::CDyLib | CrateType::ProcMacro => {
+				if msvc {
+					&[("", ".dll"), ("", ".dll.lib"), ("", ".dll.exp")]
+				} else if windows {
+					&[("", ".dll"), ("lib", ".dll.a")]
+				} else if wasm {
+					&[("", ".wasm")]
+				} else if apple {
+					&[("lib", ".dylib")]
+				} else {
+					&[("lib", ".so")]
+				}
+			}
 		}
 	}
 

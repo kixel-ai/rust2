@@ -151,6 +151,14 @@ pub fn overlay(workspace: &Workspace, unit: &Unit) -> Option<Overlay> {
 	}
 }
 
+/// Only the successful test overlay writes this marker, covered by the stamp and cache.
+/// A stock fallback otherwise has the same dependency edge and action key.
+pub fn shared(files: &[PathBuf]) -> bool {
+	files
+		.iter()
+		.any(|file| file.extension().is_some_and(|ext| ext == "vango"))
+}
+
 /// The stock `--test` compile an overlay falls back to: the same arguments without the library.
 pub fn stock(invocation: &Invocation) -> Invocation {
 	let prefix = format!("{LIB}=");

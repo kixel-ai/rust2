@@ -17,6 +17,7 @@ use crate::adt::Adts;
 
 struct State {
 	rlib: PathBuf,
+	krate: OnceLock<CrateNum>,
 	adts: Adts,
 }
 
@@ -34,7 +35,16 @@ static DEFAULTS: OnceLock<Defaults> = OnceLock::new();
 /// Name the library the overlay compiles over, and its ADTs.
 pub fn init(rlib: PathBuf, adts: Adts) {
 	let rlib = std::fs::canonicalize(&rlib).unwrap_or(rlib);
-	assert!(STATE.set(State { rlib, adts }).is_ok(), "one overlay per process");
+	assert!(
+		STATE
+			.set(State {
+				rlib,
+				krate: OnceLock::new(),
+				adts
+			})
+			.is_ok(),
+		"one overlay per process"
+	);
 }
 
 pub fn provide(_: &Session, providers: &mut Providers) {
@@ -59,12 +69,21 @@ fn state() -> &'static State {
 
 /// Whether `krate` is the library the overlay compiles over: the crate of the local crate's
 /// name loaded from the rlib vango named.
-fn is_lib(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
+pub fn is_lib(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
+	// Visibility and ADT queries revisit this crate for every field and import.
+	if let Some(lib) = state().krate.get() {
+		return krate == *lib;
+	}
 	if krate == LOCAL_CRATE || tcx.crate_name(krate) != tcx.crate_name(LOCAL_CRATE) {
 		return false;
 	}
 	let source = tcx.used_crate_source(krate);
-	source.paths().any(|path| same(path, &state().rlib))
+	if source.paths().any(|path| same(path, &state().rlib)) {
+		let _ = state().krate.set(krate);
+		true
+	} else {
+		false
+	}
 }
 
 fn same(path: &Path, rlib: &Path) -> bool {

@@ -425,6 +425,13 @@ static void print_bytes(const char *before, std_bytes_ref borrowed) {
 	api_buf_free(copy);
 }
 
+/* Moving the book into the shelf leaves its handle for C to free. */
+static void add_book(api_Shelf *shelf, const char *title, uint32_t pages) {
+	api_Book *book = api_Book_new(str(title), pages);
+	api_Shelf_add(shelf, book, NULL);
+	api_Book_free(book);
+}
+
 /* The borrows _ref functions return, used through other _ref functions: printing what
  * fixtures/api/examples/refs.rs prints natively, then failing each use Rust's borrow checker
  * refuses, as the comment beside it spells in Rust. */
@@ -432,8 +439,8 @@ static int refs(void) {
 	int failed = 0;
 	std_status status = 0;
 	api_Shelf *shelf = api_Shelf_new(str("fiction"));
-	api_Shelf_add(shelf, api_Book_new(str("dune"), 412), NULL);
-	api_Shelf_add(shelf, api_Book_new(str("emma"), 474), NULL);
+	add_book(shelf, "dune", 412);
+	add_book(shelf, "emma", 474);
 	api_Book_ref first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
 	print_ref("book ", api_Book_title_ref(first, &status), "");
 	printf(" %u\n", api_Book_pages_ref(first, &status));
@@ -491,7 +498,7 @@ static int refs(void) {
 
 	/* let first = shelf.book(0); shelf.add(..); first.pages() // refused */
 	first = api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status);
-	api_Shelf_add(shelf, api_Book_new(str("ulysses"), 730), NULL);
+	add_book(shelf, "ulysses", 730);
 	DISCARD(api_Book_pages_ref(first, &status));
 	failed |= expect("a borrow used past a &mut use of its lender", status, STD_STATUS_OUTLIVED);
 
@@ -518,7 +525,9 @@ static int refs(void) {
 	api_Book_free(owned);
 
 	/* A packed struct's unaligned book, which its getter clones out, as no borrow reaches it. */
-	api_Satchel *satchel = api_Satchel_new(api_Book_new(str("kim"), 2), &status);
+	api_Book *book = api_Book_new(str("kim"), 2);
+	api_Satchel *satchel = api_Satchel_new(book, &status);
+	api_Book_free(book);
 	api_Book *carried = api_Satchel_book_get_ref(api_Satchel_as_ref(satchel), &status);
 	api_Satchel_free(satchel);
 	std_buf kim = api_ref_bytes(api_Book_title_ref(api_Book_as_ref(carried), &status).bytes, &status);
@@ -533,7 +542,7 @@ static int refs(void) {
 	/* let t = thicker(shelf.book(0), other.book(0)); drop(other); t.pages() // refused */
 	status = 0;
 	api_Shelf *away = api_Shelf_new(str("away"));
-	api_Shelf_add(away, api_Book_new(str("odyssey"), 1), NULL);
+	add_book(away, "odyssey", 1);
 	thick = api_thicker_ref(
 		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status),
 		api_Shelf_book_ref(api_Shelf_as_ref(away), 0, &status),
@@ -597,6 +606,45 @@ static int refs(void) {
 	DISCARD(api_Book_pages_ref(over, &status));
 	failed |= expect("a borrow of a freed shelf", status, STD_STATUS_OUTLIVED);
 	return failed;
+}
+
+static void packet_out(void *data, api_Packet_slot *slot) {
+	if (data != NULL) {
+		uint8_t payload[] = {97, 98};
+		api_Packet_slot_set(slot, (api_Packet){.seq = 1, .payload = {.ptr = payload, .len = sizeof payload}});
+	}
+}
+
+/* A failed setter drops what it took and leaves the slot empty. */
+static void parcel_out(void *data, api_Parcel_slot *slot) {
+	api_Mark *gone = api_Mark_of(1);
+	api_Mark_drop(gone, NULL);
+	uint32_t before = api_dropped();
+	std_status status = 0;
+	api_Parcel_slot_set(slot, (api_Parcel){.mark = gone, .payload = api_token_bytes(1, 2)}, &status);
+	api_Mark_free(gone);
+	if (status != STD_STATUS_MOVED || api_dropped() != before + 1) {
+		abort();
+	}
+	api_Parcel_slot_set(slot, (api_Parcel){.mark = data, .payload = api_token_bytes(2, 3)}, NULL);
+}
+
+static void batch_out(void *data, uint32_t seq, api_result_option_PacketBatch_string_slot *slot) {
+	if (data == NULL) {
+		api_result_option_PacketBatch_string_slot_fail(slot, str("oops"));
+		return;
+	}
+	std_buf parts[] = {str("a"), str("bc")};
+	uint16_t tail[] = {1, 2, 3};
+	api_option_PacketBatch batch = {
+		.some = *(bool *)data,
+		.value = {
+			.packet = {.seq = seq, .payload = str("ab")},
+			.parts = {.ptr = parts, .len = 2},
+			.tail = {.ptr = tail, .len = 3},
+		},
+	};
+	api_result_option_PacketBatch_string_slot_set(slot, batch);
 }
 
 /* Each function taking a future of a concrete output, over futures of that output, as
@@ -720,6 +768,10 @@ static int outputs(void) {
 	}
 	api_gauged_future_free(gauged);
 	print("gauged ", out, "\n");
+	bool some = true, none = false;
+	printf("packet %zu\n", api_call_packet(packet_out, &some));
+	printf("batch %zu %zu %zu\n", api_call_batch(batch_out, &some, NULL), api_call_batch(batch_out, &none, NULL),
+		api_call_batch(batch_out, NULL, NULL));
 	return 0;
 }
 
@@ -2401,6 +2453,11 @@ static int statuses(void) {
 	/* A refused call frees each buffer it was given: beside the failing handle, in a record
 	 * lent, and beside a move, which it leaves undone. Each case gives three. */
 	api_Mark *live = api_Mark_of(2);
+	uint32_t before_parcel = api_dropped();
+	if (api_call_parcel(parcel_out, live) != 5 || api_dropped() != before_parcel + 2 || api_Mark_count(live, NULL) != 2) {
+		fprintf(stderr, "a closure must copy the mark and drop each payload once\n");
+		failed = 1;
+	}
 	api_Mark *gone = api_Mark_of(2);
 	api_Mark_drop(gone, NULL);
 	api_Counter *weight = api_Counter_new(str("w"), 1);
@@ -2672,6 +2729,8 @@ static int broken(const char *which) {
 		uint64_t out;
 		api_widened_future *widened;
 		DISCARD(api_widened_start((api_u32_future){.poll = broken_poll, .data = (void *)which}, &out, &widened));
+	} else if (strcmp(which, "unset closure") == 0) {
+		DISCARD(api_call_packet(packet_out, NULL));
 	} else if (strcmp(which, "null slot") == 0) {
 		api_u32_slot_set(NULL, 1);
 	}

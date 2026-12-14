@@ -25,12 +25,12 @@ Each names what the fork changes, the measured gain on moq, and its source.
   (for example, in a side table), keep the SVH and DefIndex stable when the API
   hash holds (as in [rust-lang/rust#158844](https://github.com/rust-lang/rust/issues/158844)),
   check at link that a skipped dependent's undefined symbols still resolve when
-  share-generics exports change, and pair with [vango](/quest/m3/vango-elf-splicing.md)
+  share-generics exports change, and pair with [vango](/vango/README.md#splice-body-only-edits)
   to skip those dependents. (Note 2026-12-09: for non-generic, non-`#[inline]`,
   non-downstream-instantiated sync body edits into already-linked binaries,
-  [vango's ELF CGU and surgical overlay splicer](/quest/m3/vango-elf-splicing.md)
+  [vango's ELF CGU and surgical overlay splicer](/vango/README.md#splice-body-only-edits)
   bypasses `.rmeta` `DefIndex`/SVH `E0460` at the ELF object level without forking
-  `rustc`, and [canonical-mount seeded incremental](/quest/m1/vango/seeded-incremental.md)
+  `rustc`, and [canonical-mount seeded incremental](/vango/README.md#build-with-vango)
   fixes fresh-worktree first-edit incremental reuse on stock stable `rustc 1.98.1`; re-measure
   how much `.rmeta` early cutoff still matters after both land.)
   Gain: the replay estimates a cutoff holds on about 65 of 250 non-test moq-net
@@ -81,7 +81,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
 
 - **Single-compile `--test --crate-type rlib` (`-Z test-rlib`)**, evaluated 2026-12-09:
   - Stock `rustc --test` forces `vec![CrateType::Executable]` in `rustc_interface/src/passes.rs::collect_crate_types` (`needs_metadata() == false`), so `--test` cannot emit a linkable `.rlib`.
-  - On stock stable `moq` (which has no `rustc-dev`), every crate keeps duplicate `lib` + `lib --test` compiles; a fork toolchain shipping `rustc-dev` would already enable [vango's private-visibility overlay](/quest/m3/vango-dedup-lib-test.md) on strictly additive `#[cfg(test)]` crates without `-Z test-rlib`.
+  - On stock stable `moq` (which has no `rustc-dev`), every crate keeps duplicate `lib` + `lib --test` compiles; a fork toolchain shipping `rustc-dev` would already enable [vango's private-visibility overlay](/vango/README.md#unit-tests-over-the-library) on strictly additive `#[cfg(test)]` crates without `-Z test-rlib`.
   - For the non-additive crates the overlay cannot cover (`moq-quic`, `moq-tokio`, `moq-relay`, `moq-congestion`, `moq-auth`, `moq-net`, `cargo-swole`), `#[cfg(test)]` / `#[cfg(not(test))]` / `#[cfg_attr(test, ...)]` alters struct layouts, APIs, or runtime behavior (e.g. `moq-quic` switches from OS-backed randomness in normal builds to a deterministically seeded generator under `cfg(test)`). Linking a `cfg(test)` `.rlib` into downstream integration tests, binaries, or `vango build` would silently change their behavior (making key generation deterministic in `moq-relay`), while keeping both a normal `.rlib` and a `cfg(test)` `.rlib` eliminates the duplicate-compile savings. It is therefore not a sound reason to fork `rustc`.
 
 - **A drop-in `RUSTC_WRAPPER` cutoff**, declined on 2026-10-25

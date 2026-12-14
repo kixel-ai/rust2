@@ -7,5 +7,10 @@
 extern crate rustc_driver;
 
 fn main() -> std::process::ExitCode {
+	// SAFETY: This is the first operation in main, before rustc starts any threads.
+	#[cfg(unix)]
+	unsafe {
+		rust2_driver_launch::restore_loader_path();
+	}
 	rust2_ts::main()
 }

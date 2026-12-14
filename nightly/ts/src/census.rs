@@ -220,6 +220,7 @@ const VERBATIM: &[&str] = &[
 	"inline_js",
 	"instanceof",
 	"jspi_block_on_promise",
+	"just ts flate",
 	"let",
 	"let ... else",
 	"level",

@@ -5,9 +5,15 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus};
 
+mod bench;
+mod cut;
+mod ffi;
 mod lite;
+mod mise;
+mod moq;
 mod project;
 mod toolchain;
+mod ts;
 
 #[cfg(test)]
 mod test;
@@ -25,14 +31,40 @@ projects:
   release   rust2-release, on the stable workspace
   vango     vango, vango-cache, vango-shim, and vangod, on the stable workspace
   driver    the driver front end and rust2-lite, on nightly/'s workspace
+  ffi       bindings exporter and fixtures, on nightly
+  ts        TypeScript driver and fixtures, on nightly
 
 recipes:
   check             clippy, then lint
-  lint              rustfmt's check
+  lint              rustfmt and project checks
   test [ARGS...]    cargo nextest, clippy enforced from the same compile; ARGS go to nextest
   fix               clippy's and rustfmt's fixes
   lite [ARGS...]    (driver only) build rust2-lite and run it from the caller's directory
 
+  run [ARGS...]     (ts, ffi) run the driver from its project directory
+  moq [CHECKOUT]    (ts) translate moq-net and type-check it
+  census [CHECKOUT] (ts) write translation reports
+  bench [CHECKOUT] [--route NAME=DIR] (ts) run the benchmark
+  flate             (ts) build zlib-rs's WASM module
+  moq-pin           (ffi, ts) check out the project's pin
+  standin [CHECKOUT] [web]  (ffi) generate the moq facade
+  moq-write [CHECKOUT]      (ffi) export the native facade
+  moq-c [CHECKOUT]          (ffi) build and run its C caller
+  moq-c --check-surface     (ffi) run the C caller and check surfaces at the pin
+  surface [--check]         (ffi) write or check binding surfaces
+  moq-api TARGET [CHECKOUT] (ffi) stage an API to merge into the native export
+  moq [CHECKOUT]            (ffi) run all native callers
+  moq-cpp, moq-swift, moq-node [CHECKOUT]  run one native binding
+  census [CHECKOUT]         (ffi) write export reports
+  shapes, protocol, corpus, corpus-update, browsers, sanitize, android  run nightly fixtures
+  transcripts DIR           write binding checks relative to the caller
+  macros                    update the C macro list
+  bench, bench-build, bench-run, bench-android, self-profile, caller-size, count  see bench/ffi
+
+bench build|ffi|generation|ts [args...]    run a benchmark suite
+mise --check|--fix: check or regenerate the Windows tools and refresh their lock on --fix
+cut [--dry-run] [SHA]: promote a main commit into release (default origin/main), or print the PR
+standin-web-package [OUT]: package the web facade for npm
 fix (no project): the repository's formatters, then every project's fix";
 
 /// A failure, or a command's own exit status to pass on.
@@ -45,6 +77,12 @@ pub enum Error {
 impl Error {
 	pub fn msg(message: String) -> Self {
 		Self::Message(message)
+	}
+}
+
+impl From<std::io::Error> for Error {
+	fn from(err: std::io::Error) -> Self {
+		Self::msg(err.to_string())
 	}
 }
 
@@ -68,11 +106,17 @@ pub type Result<T> = std::result::Result<T, Error>;
 enum Task<'a> {
 	Help,
 	Fix,
+	Mise(mise::Mode),
+	Cut(cut::Cut),
+	Bench(Vec<OsString>),
 	Check(&'a Project),
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
 	ProjectFix(&'a Project),
 	Lite(Vec<OsString>),
+	Ffi(ffi::Task),
+	Ts(ts::Task),
+	Package(PathBuf),
 }
 
 fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
@@ -94,8 +138,31 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 			Err(Error::msg(format!("`{first}` takes no arguments, given {rest:?}")))
 		}
 	};
+	if first == "bench" {
+		return Ok(Task::Bench(rest));
+	}
+	if first == "mise" {
+		return match rest.as_slice() {
+			[arg] if arg == "--check" => Ok(Task::Mise(mise::Mode::Check)),
+			[arg] if arg == "--fix" => Ok(Task::Mise(mise::Mode::Fix)),
+			_ => Err(Error::msg("usage: just xtask mise --check|--fix".into())),
+		};
+	}
+	if first == "cut" {
+		if matches!(rest.as_slice(), [arg] if arg == "--help" || arg == "-h") {
+			return Ok(Task::Help);
+		}
+		return cut::parse(rest).map(Task::Cut);
+	}
 	if first == "fix" {
 		return none(Task::Fix);
+	}
+	if first == "standin-web-package" {
+		return match rest.as_slice() {
+			[] => Ok(Task::Package("ffi/.work/standin-web".into())),
+			[out] if !out.is_empty() => Ok(Task::Package(out.into())),
+			_ => Err(Error::msg(format!("expected an output directory, given {rest:?}"))),
+		};
 	}
 	let project = PROJECTS
 		.iter()
@@ -121,6 +188,8 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 		Some("lint") => none(Task::Lint(project)),
 		Some("fix") => none(Task::ProjectFix(project)),
 		Some("test") => Ok(Task::Test(project, rest)),
+		_ if project.name == "ffi" => ffi::parse(&recipe, rest).map(Task::Ffi),
+		_ if project.name == "ts" => ts::parse(&recipe, rest).map(Task::Ts),
 		Some("lite") if project.name == "driver" => Ok(Task::Lite(rest)),
 		_ => Err(Error::msg(format!("`{first}` has no recipe {recipe:?}\n\n{USAGE}"))),
 	}
@@ -157,11 +226,17 @@ fn start() -> Result<()> {
 	let repo = Repo::new(root);
 	match task {
 		Task::Help => Ok(()),
+		Task::Bench(args) => bench::execute(&repo, args),
 		Task::Fix => fix(&repo),
+		Task::Mise(mode) => mise::execute(repo.root(), mode),
+		Task::Cut(cut) => cut.run(&repo),
 		Task::Check(project) => project.check(&repo),
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
 		Task::ProjectFix(project) => project.fix(&repo),
+		Task::Ffi(task) => task.run(&repo, &invocation),
+		Task::Ts(task) => task.run(&repo),
+		Task::Package(out) => ffi::package(&repo, &out),
 		Task::Lite(args) => lite::lite(&repo, &invocation, &args),
 	}
 }
@@ -187,9 +262,10 @@ fn fix(repo: &Repo) -> Result<()> {
 	run(repo.command(Toolchain::Stable, "taplo")?.arg("format"))?;
 	run(repo
 		.command(Toolchain::Stable, "nixfmt")?
-		.args(["flake.nix", "bench/build/nix.nix"]))?;
+		.args(["flake.nix", "bench/build/nix.nix"])
+		.args(files(&root.join("nix"), "nix")?))?;
 	// Each workspace's manifests, every member's at once.
-	for workspace in [None, Some("nightly")] {
+	for workspace in [None, Some("nightly"), Some("xtask")] {
 		run(repo.cargo(Toolchain::Stable)?.args(["shear", "--fix"]).args(workspace))?;
 		run(repo
 			.cargo(Toolchain::Stable)?
@@ -206,12 +282,23 @@ fn fix(repo: &Repo) -> Result<()> {
 		"-p",
 		"rust2-c",
 		"-p",
+		"rust2-cpp",
+		"-p",
+		"rust2-go",
+		"-p",
+		"rust2-kt",
+		"-p",
+		"rust2-py",
+		"-p",
+		"rust2-swift",
+		"-p",
 		"rust2-pack",
 		"-p",
 		"rust2-step",
-		"-p",
-		"xtask",
 	]))?;
+	run(repo
+		.cargo(Toolchain::Stable)?
+		.args(["fmt", "--manifest-path", "xtask/Cargo.toml"]))?;
 	PROJECTS.iter().try_for_each(|project| project.fix(repo))
 }
 
@@ -249,7 +336,7 @@ fn files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>> {
 pub fn show(command: &Command) -> String {
 	let mut words = Vec::new();
 	for (name, value) in command.get_envs() {
-		if let Some(value) = value.filter(|_| name != "PATH") {
+		if let Some(value) = value.filter(|_| name != "PATH" && name != "RUST2_STABLE_PATH") {
 			words.push(format!("{}={}", name.to_string_lossy(), value.to_string_lossy()));
 		}
 	}
@@ -290,4 +377,12 @@ pub fn run(command: &mut Command) -> Result<()> {
 		.wait()
 		.map_err(|err| Error::msg(format!("{}: {err}", show(command))))?;
 	status(command, exit)
+}
+
+/// Clear a generated directory before rebuilding it.
+fn clear(dir: &Path) -> Result<()> {
+	match std::fs::remove_dir_all(dir) {
+		Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+		result => result.map_err(|err| Error::msg(format!("{}: {err}", dir.display()))),
+	}
 }
