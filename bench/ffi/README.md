@@ -1301,7 +1301,7 @@ e.g. `nix develop --command quest gate bench/ffi/opt-level.sh 3 cold`. Alternate
 for each mode. Fill mbx once per level before measuring. The script logs each step to
 `.tmp/opt-level.tsv` and each output hash to `.tmp/opt-level/`. The table predates the
 generator split. The script varies only `rust2-ffi`'s optimization level, so today's runs
-leave the separate C, C++, Go and Swift crates at their dev defaults.
+leave the separate C, C++, Go, Kotlin, Python and Swift crates at their dev defaults.
 
 - `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
   the queue's `just test --only=ffi`.

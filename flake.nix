@@ -270,7 +270,9 @@
                     ./ffi/cpp
                     ./ffi/go
                     ./ffi/ir
+                    ./ffi/kt
                     ./ffi/pack
+                    ./ffi/py
                     ./ffi/std
                     ./ffi/swift
                     ./release

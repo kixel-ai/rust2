@@ -17,7 +17,3 @@ Amended 2026-12-11 (maintainer, `/quest-plan` and PR #1602 review in `rust2`): â
 - Narrow `sh/dispatch.sh`'s `interop` module (`rust2-ts`'s `flate` test, which builds rust2-ffi and so reads all of `ffi/` today) to the inputs of the `rust2-wasm` build it then runs, re-derived from `sh/coverage.py interop`.
 - Decided 2026-12-12 (maintainer, PR #1673 in `rust2`): âœ… this quest owns the extract-to-umbrella handoff, which the C-ABI split dropped along with its standalone per-language binaries and the `rust2_ir::Cargo` handoff file: the stable umbrella is the real reader and already holds the facade's `[patch]`, crates, and package in process. Any standalone per-language binary must first define what it writes and prunes, the glue manifest's version hash, `exports.txt`, the names table, the reuse record, and how refusals keep source spans on stable.
 - Once `cpp-swift-go`, `direct-bindings`, and this quest all land, turn `ffi/cli` (`rust2-ffi`) into a thin stable umbrella CLI (keeping `lock.rs` and `reuse.rs` above the generators and invoking `nightly/extract` for extraction/WASI checks so existing `rust2-ffi --out ...` and `--baseline` workflows stay unchanged, and moving `ffi/tests` out of `nightly/Cargo.toml` into root stable `ffi/tests`), and delete the remaining monolith code in `ffi/src/`.
-
-## Required
-
-- [Split direct-FFI backends into stable rust2-py and rust2-kt crates](/quest/m1/ffi-split/direct-bindings.md) - ensures Python and Kotlin are extracted before retiring `ffi/src/`

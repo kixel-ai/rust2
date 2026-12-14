@@ -90,11 +90,12 @@ declare -A scope=(
     [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
-    # `std.hpp`, `runtime/std.py`, `types.kt`, `module.modulemap`, `go/std/`), whose versions it
+    # `std.hpp`, `py/runtime/std.py`, `kt/runtime/types.kt`, the C++, Swift and Go runtimes,
+    # `go/std/`), whose versions it
     # checks, and the configs cargo, clippy, rustfmt, and git look for in rust2-std's directories
     # above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(release/|pack/|std/|runtime/(std|types\.kt$|go/std)|(c|cpp|swift|go)/runtime/|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(release/|pack/|std/|runtime/(std|go/std)|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
     # an edit anywhere in xtask selects each: cargo reads every source of the one crate.
@@ -108,6 +109,8 @@ declare -A scope=(
     [cpp]="^(ffi/cpp/|$c_abi|$stable)"
     [swift]="^(ffi/swift/|$c_abi|$stable)"
     [go]="^(ffi/go/|$c_abi|$stable)"
+    [kt]="^(ffi/kt/|$c_abi|$stable)"
+    [py]="^(ffi/py/|$c_abi|$stable)"
     [step]="^(step/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(xtask/|Cargo\.toml$)'
@@ -126,9 +129,9 @@ declare -A scope=(
     [interop]="^(xtask/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go step xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go kt py step xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go step '
+stable_modules=' package release vango ir c cpp swift go kt py step '
 nightly_modules=' driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
@@ -212,9 +215,9 @@ else
         # Cargo loads every member of a workspace to build any one: it reads each member's
         # manifest and looks for its targets and README, so a manifest's diff, or one of those
         # files added or removed, reaches every module on it. The nightly workspace loads the
-        # stable crates it depends on by path the same way, including the C ABI backends, but not
-        # rust2-std. Members include the path dependencies cargo adds unlisted, so every crate
-        # under a workspace's directories counts but one in a standalone workspace, whose own
+        # stable crates it depends on by path the same way, including the stable generators, but
+        # not rust2-pack or rust2-std. Members include the path dependencies cargo adds unlisted,
+        # so every crate under a workspace's directories counts but one in a standalone workspace, whose own
         # manifest has `[workspace]`, such as a fixture with its own lockfile. The main.rs at a
         # standalone workspace's root is the exception, since one under a member's tests/,
         # examples/, benches/, or src/bin/ is that member's target.
@@ -231,7 +234,7 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(ffi/(c|cpp|go|ir|pack|std|swift)|release|step|vango)')
+        stable_loads=$(loads '(ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango)')
         nightly_loads=$(loads '(nightly|ffi|step)' | grep -vE '^ffi/(pack|std)/' || true)
         # ffi, interop, and ts build the driver front end, without rust2-lite beside it.
         front=$(grep -vE '^nightly/driver/lite/' <<<"$changed" || true)
@@ -331,6 +334,8 @@ check_c() { stable_check -p rust2-c; }
 check_cpp() { stable_check -p rust2-cpp; }
 check_swift() { stable_check -p rust2-swift; }
 check_go() { stable_check -p rust2-go; }
+check_kt() { stable_check -p rust2-kt; }
+check_py() { stable_check -p rust2-py; }
 check_step() { stable_check -p rust2-step; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -352,6 +357,8 @@ test_c() { stable_test -p rust2-c; }
 test_cpp() { stable_test -p rust2-cpp; }
 test_swift() { stable_test -p rust2-swift; }
 test_go() { stable_test -p rust2-go; }
+test_kt() { stable_test -p rust2-kt; }
+test_py() { stable_test -p rust2-py; }
 test_step() { stable_test -p rust2-step; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
