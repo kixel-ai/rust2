@@ -16,7 +16,7 @@ Decided 2026-12-13 (maintainer, `/quest-run`), amending the 2026-12-11 plan and 
 
 ### (d) Release checks
 
-- Replace `sh/cut.py` and its tests with `xtask cut` and Rust tests, keeping the root `just cut` alias.
+- Replace `sh/cut.py` and its tests with `xtask cut` and Rust tests, keeping the root `just cut` alias. Exercise LF and CRLF manifests. On Windows the current anchored `git grep` misses `rust2-std` in CRLF blobs, omitting its preview and accepting rollbacks.
 - Port `sh/frozen.py` and its tests into `ffi/pack`'s `rust2-pack-std crate`, reusing `git.rs` and `freeze.rs`. Update the dispatch map, `test_sh` and `test_package_std` without coupling package checks to xtask. Reject version rollback across ABI lines before the ABI shortcut. Compare the files from `cargo package --list` and dereference the license symlinks.
 - Leave dispatch and coverage to [traced-ci-dispatch](/quest/m1/vango/traced-ci-dispatch.md) and `sh/check-mise.py` to [nix-and-mise](/quest/m3/repo-restructure/nix-and-mise.md).
 
