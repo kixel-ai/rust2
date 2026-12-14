@@ -356,7 +356,11 @@ fn exec() -> Result<ExitCode> {
 			let group = serde_json::from_str(&group).with_context(|| format!("reading {PRELINK}"))?;
 			let mut run = |args: &[String], quiet: bool| {
 				let mut command = Command::new(&linker);
-				command.args(args).env_remove(MODE).env_remove(LINKER).env_remove(PRELINK);
+				command
+					.args(args)
+					.env_remove(MODE)
+					.env_remove(LINKER)
+					.env_remove(PRELINK);
 				if quiet {
 					command.stdout(Stdio::null()).stderr(Stdio::null());
 				}
@@ -1277,11 +1281,7 @@ fn run(context: &Ctx, command: &mut Command) -> Result<Duration> {
 	let (cpu, success) = run_status(context, command, false)?;
 	if !success {
 		let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy()).collect();
-		bail!(
-			"linking failed: {} {}",
-			command.get_program().display(),
-			args.join(" ")
-		);
+		bail!("linking failed: {} {}", command.get_program().display(), args.join(" "));
 	}
 	Ok(cpu)
 }

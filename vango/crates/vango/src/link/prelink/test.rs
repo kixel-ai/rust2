@@ -52,7 +52,11 @@ fn only_lld_executables_naming_the_group_prelink() {
 	fully_static.push("-static-pie".into());
 	assert!(Line::new(Path::new("cc"), &fully_static, &g).unwrap().is_none());
 	assert!(Line::new(Path::new("ld.lld"), &line, &g).unwrap().is_none());
-	assert!(Line::new(Path::new("cc"), &line, &group(&["libother-5.rlib"])).unwrap().is_none());
+	assert!(
+		Line::new(Path::new("cc"), &line, &group(&["libother-5.rlib"]))
+			.unwrap()
+			.is_none()
+	);
 }
 
 #[test]
@@ -63,7 +67,12 @@ fn the_name_ignores_the_program_and_its_worktree() {
 	// Another compile of the program, in another worktree, with another workspace crate.
 	let moved: Vec<String> = line
 		.iter()
-		.map(|a| a.replace("rustcAbC", "rustcXyZ").replace("cgu.0", "cgu.1").replace("libapp-1", "libapp-9").replace("/p/", "/q/"))
+		.map(|a| {
+			a.replace("rustcAbC", "rustcXyZ")
+				.replace("cgu.0", "cgu.1")
+				.replace("libapp-1", "libapp-9")
+				.replace("/p/", "/q/")
+		})
 		.collect();
 	assert_eq!(Line::new(Path::new("cc"), &moved, &g).unwrap().unwrap().name(&g), name);
 	// A native library the group may resolve against is part of it.

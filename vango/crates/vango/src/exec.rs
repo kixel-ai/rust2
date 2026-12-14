@@ -466,9 +466,13 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, mounts)?;
 	if let link::Plan::Exec = link::plan(session, index)?
 		&& let Some(group) = link::prelink_group(session, index, |dep| {
-			reached[dep].as_deref().expect("a link runs after every unit it reaches")
+			reached[dep]
+				.as_deref()
+				.expect("a link runs after every unit it reaches")
 		})? {
-		invocation.env.insert(link::PRELINK.into(), serde_json::to_string(&group)?);
+		invocation
+			.env
+			.insert(link::PRELINK.into(), serde_json::to_string(&group)?);
 	}
 	let render = |line: &str| render(line, mounts);
 	let layout = context.layouts.get(unit.kind);
@@ -714,7 +718,10 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 	}
 	// A prelinked executable needs its shared library, so the library joins the outputs it restores with.
 	let mut prelinked = Vec::new();
-	for file in files.iter().filter(|f| f.to_string_lossy().ends_with(link::PRELINK_SIDECAR)) {
+	for file in files
+		.iter()
+		.filter(|f| f.to_string_lossy().ends_with(link::PRELINK_SIDECAR))
+	{
 		prelinked.extend(link::prelink_outputs(out_dir, &fs::read_to_string(file)?));
 	}
 	files.extend(prelinked);

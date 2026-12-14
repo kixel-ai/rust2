@@ -105,7 +105,12 @@ pub fn group<'a>(
 		if !rlib {
 			continue;
 		}
-		let linked: Vec<usize> = lib.deps.iter().map(|d| d.unit).filter(|d| at[*d].is_some() || local[*d]).collect();
+		let linked: Vec<usize> = lib
+			.deps
+			.iter()
+			.map(|d| d.unit)
+			.filter(|d| at[*d].is_some() || local[*d])
+			.collect();
 		if session.workspace.is_local(&lib.package) || linked.iter().any(|d| local[*d]) {
 			local[dep] = true;
 			continue;
@@ -285,8 +290,7 @@ impl<'a> Line<'a> {
 				"-Wl,-Bdynamic" => dynamic = true,
 				"-o" | "-L" if !program => {
 					if let Some(next) = args.next()
-						&& arg == "-L"
-						&& !self.own(next)
+						&& arg == "-L" && !self.own(next)
 					{
 						out.extend([arg.clone(), next.clone()]);
 					}
@@ -400,7 +404,11 @@ impl<'a> Line<'a> {
 		proof.push("-o".into());
 		proof.push(crate::rustc::utf8(&scratch.path().join("proof"))?.to_owned());
 		proof.push("-Wl,--defsym=main=0".into());
-		for object in self.args.iter().filter(|a| a.ends_with(".o") && Path::new(a).starts_with(&self.profile)) {
+		for object in self
+			.args
+			.iter()
+			.filter(|a| a.ends_with(".o") && Path::new(a).starts_with(&self.profile))
+		{
 			let object = Object::inspect(Path::new(object))?;
 			if object.shim() {
 				proof.extend(object.defines.iter().map(|symbol| format!("-Wl,--defsym={symbol}=0")));

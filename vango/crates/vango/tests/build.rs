@@ -1517,7 +1517,10 @@ fn third_party(dir: &Path) -> (PathBuf, PathBuf) {
 	}
 	let root = dir.join("third-party");
 	let files = [
-		("Cargo.toml", "[workspace]\nmembers = [\"app\", \"other\"]\nresolver = \"3\"\n"),
+		(
+			"Cargo.toml",
+			"[workspace]\nmembers = [\"app\", \"other\"]\nresolver = \"3\"\n",
+		),
 		(
 			"app/Cargo.toml",
 			"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nfar = \"1\"\nnear = \"1\"\n",
@@ -1603,7 +1606,8 @@ fn only_proven_safe_third_party_crates_prelink() {
 	let output = vango(&["test", "-p", "other"]);
 	let stdout = String::from_utf8_lossy(&output.stdout);
 	assert!(stdout.contains("test greets ... ok"), "{stdout}");
-	let tests: serde_json::Value = serde_json::from_slice(&fs::read(profile.join("vango-tests.json")).unwrap()).unwrap();
+	let tests: serde_json::Value =
+		serde_json::from_slice(&fs::read(profile.join("vango-tests.json")).unwrap()).unwrap();
 	let exe = tests[0]["executable"].as_str().unwrap();
 	assert_eq!(prelinked(Path::new(exe)), lld);
 }
