@@ -1423,6 +1423,92 @@ fn scripts_run_while_other_threads_fork() {
 	});
 }
 
+#[cfg(unix)]
+#[test]
+fn pipelines_metadata_before_the_rlib_and_restores_the_same_actions() {
+	use std::os::unix::fs::PermissionsExt;
+
+	let harness = Harness::new();
+	let root = &harness.root;
+	fs::write(root.join("dep/src/lib.rs"), "pub use helper::testing;").unwrap();
+	fs::write(
+		root.join("app/Cargo.toml"),
+		r#"[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+build = false
+[dependencies]
+dep = { path = "../dep", features = ["extra"] }
+"#,
+	)
+	.unwrap();
+	fs::remove_file(root.join("app/src/lib.rs")).unwrap();
+	fs::write(root.join("app/src/main.rs"), "fn main() { assert!(!dep::testing()); }").unwrap();
+	// Hold helper's compile open until dep's library has compiled against its metadata.
+	// Only the binary needs the transitive rlib.
+	let wrapper = root.join("compiler");
+	fs::write(
+		&wrapper,
+		r#"#!/usr/bin/env bash
+set -eu
+case "$*" in
+    *"--crate-name helper "*)
+        mkfifo ready
+        exec 3<>ready
+        rustc "$@"
+        read -r -t 15 <&3 || { echo "dep never compiled while helper was running" >&2; exit 1; }
+        rm ready
+        touch finished
+        ;;
+    *"--crate-name dep "*)
+        [[ "$*" == *helper=*.rmeta* ]]
+        rustc "$@"
+        echo done >ready
+        ;;
+    *"--crate-name app "*)
+        test -f finished
+        exec rustc "$@"
+        ;;
+    *) exec rustc "$@" ;;
+esac
+"#,
+	)
+	.unwrap();
+	fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+	let build = || {
+		let output = harness
+			.command(&["build", "-p", "app", "-j", "2"])
+			.env("RUSTC", &wrapper)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	assert_eq!(build(), (0, 0, 3));
+	let report: serde_json::Value =
+		serde_json::from_slice(&fs::read(root.join("target/vango/.explain/build-dev.json")).unwrap()).unwrap();
+	let actions = report["actions"].as_array().unwrap();
+	let find = |name: &str| {
+		actions
+			.iter()
+			.find(|a| a["name"].as_str().unwrap().contains(name))
+			.unwrap()
+	};
+	let helper = find("`helper`");
+	let dep = find("`dep`");
+	let app = find("`app`");
+	assert!(dep["metadata_deps"].as_array().unwrap().contains(&helper["id"]));
+	assert!(helper["metadata_ns"].as_u64().unwrap() <= dep["start_ns"].as_u64().unwrap());
+	assert!(dep["start_ns"].as_u64().unwrap() < helper["end_ns"].as_u64().unwrap());
+	assert!(app["deps"].as_array().unwrap().contains(&helper["id"]));
+	assert!(app["metadata_deps"].as_array().unwrap().is_empty());
+	assert_eq!(build(), (3, 0, 0));
+	fs::remove_dir_all(root.join("target/vango")).unwrap();
+	assert_eq!(build(), (0, 3, 0));
+	run(&root.join("target/vango/debug/app"));
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn incremental_tests_follow_the_consuming_checkout() {
@@ -1552,24 +1638,35 @@ fn explain_builds() {
 	assert_eq!(variants.len(), 2);
 	assert_ne!(variants[0]["identity"], variants[1]["identity"]);
 	assert!(actions.iter().any(|a| a["wait_ns"].as_u64().unwrap() > 0));
-	let wall = |a: &serde_json::Value| {
-		a["end_ns"].as_u64().unwrap() - a["start_ns"].as_u64().unwrap() - a["wait_ns"].as_u64().unwrap()
-	};
-	assert_eq!(report["wall_ns"], path.iter().map(|id| wall(action(id))).sum::<u64>());
+	fn work(a: &serde_json::Value, next: Option<&serde_json::Value>) -> u64 {
+		let end = if next.is_some_and(|next| next["metadata_deps"].as_array().unwrap().contains(&a["id"])) {
+			&a["metadata_ns"]
+		} else {
+			&a["end_ns"]
+		};
+		end.as_u64().unwrap() - a["start_ns"].as_u64().unwrap() - a["wait_ns"].as_u64().unwrap()
+	}
+	assert_eq!(
+		report["wall_ns"],
+		path.iter()
+			.enumerate()
+			.map(|(i, id)| work(action(id), path.get(i + 1).map(action)))
+			.sum::<u64>()
+	);
 	// Enumerate chains independently of the report's dynamic program.
-	fn longest(actions: &[serde_json::Value], a: &serde_json::Value) -> u64 {
+	fn longest(actions: &[serde_json::Value], a: &serde_json::Value, next: Option<&serde_json::Value>) -> u64 {
 		let parent = a["deps"]
 			.as_array()
 			.unwrap()
 			.iter()
-			.map(|id| longest(actions, actions.iter().find(|d| d["id"] == *id).unwrap()))
+			.map(|id| longest(actions, actions.iter().find(|d| d["id"] == *id).unwrap(), Some(a)))
 			.max()
 			.unwrap_or_default();
-		parent + (a["end_ns"].as_u64().unwrap() - a["start_ns"].as_u64().unwrap() - a["wait_ns"].as_u64().unwrap())
+		parent + work(a, next)
 	}
 	assert_eq!(
 		report["wall_ns"],
-		actions.iter().map(|a| longest(actions, a)).max().unwrap()
+		actions.iter().map(|a| longest(actions, a, None)).max().unwrap()
 	);
 	let cpu = report["top_cpu"].as_array().unwrap();
 	assert!(!cpu.is_empty());

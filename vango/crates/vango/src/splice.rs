@@ -518,7 +518,9 @@ pub fn attempt(
 	};
 	let mounts = context.mounts_for(unit);
 	action.record_seed(incremental);
-	let finished = process::run(&invocation, &context.jobserver, mounts, |line| render(line, mounts))?;
+	let finished = process::run(&invocation, &context.jobserver, mounts, |line| {
+		render(line, mounts);
+	})?;
 	drop(token);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);

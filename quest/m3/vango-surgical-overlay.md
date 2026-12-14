@@ -24,7 +24,3 @@ Grounded in the 2026-12-09 prototype (`28.9 ms` wall / `28.5 ms` CPU compiling a
 ## Hosts
 
 - linux - ELF64 splicing and `bench/build` perf counters require Linux
-
-## Related
-
-- [Measure optimized non-release library test overlays in vango](/quest/m3/vango-dedup-lib-test.md) - measures widening the existing `nightly/driver/vango` overlay to optimized non-release libraries

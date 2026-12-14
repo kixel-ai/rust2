@@ -29,6 +29,7 @@ use crate::{
 	exit, link, native, replace,
 	roots::Roots,
 	rustc::{self, Call, Keying, Tool, Unit},
+	rustdoc::Html,
 	script,
 	state::State,
 	which,
@@ -401,6 +402,7 @@ struct Session<'a> {
 	unit: &'a Unit,
 	cwd: PathBuf,
 	out_dir: PathBuf,
+	html: Option<Html>,
 	target: String,
 	resolver: Resolver,
 	invocation: Digest,
@@ -430,7 +432,9 @@ impl<'a> Session<'a> {
 		// Rustdoc prints no sysroot, so the rustc beside it, which a rustup proxy resolves alike, does.
 		let probe = match unit.tool {
 			Tool::Rustc => compiler.clone(),
-			Tool::RustdocJson => compiler.with_file_name(format!("rustc{}", env::consts::EXE_SUFFIX)),
+			Tool::RustdocJson | Tool::RustdocHtml => {
+				compiler.with_file_name(format!("rustc{}", env::consts::EXE_SUFFIX))
+			}
 		};
 		let (sysroot, host) = toolchain(&state, &probe)
 			.map_err(|error| format!("asking {} for its sysroot: {error}", probe.display()))?;
@@ -477,6 +481,9 @@ impl<'a> Session<'a> {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
 		field(VERSION.as_bytes());
+		if unit.tool == Tool::RustdocHtml {
+			field(b"rustdoc-html/3");
+		}
 		if target.contains("-apple-") || target.ends_with("-windows-msvc") {
 			field(b"relative-debug-paths");
 		}
@@ -529,7 +536,7 @@ impl<'a> Session<'a> {
 		for program in &call.programs {
 			programs.push(which(program).map_err(|error| error.to_string())?);
 		}
-		if unit.tool == Tool::RustdocJson {
+		if unit.tool != Tool::Rustc {
 			let rustdoc = sysroot.join("bin").join(compiler.file_name().unwrap_or_default());
 			if rustdoc.is_file() {
 				programs.push(rustdoc);
@@ -571,6 +578,19 @@ impl<'a> Session<'a> {
 		let cargo_home = env::var_os("CARGO_HOME")
 			.map(PathBuf::from)
 			.or_else(|| env::home_dir().map(|home| home.join(".cargo")));
+		let html = if unit.tool == Tool::RustdocHtml {
+			Some(
+				Html::prepare(call, unit, state.dir(), |name| {
+					if !traced {
+						field(name);
+					}
+				})
+				.map_err(|error| error.to_string())?
+				.ok_or(Uncached::Unsupported)?,
+			)
+		} else {
+			None
+		};
 		let named = [
 			("target", target_dir),
 			("cwd", Some(cwd.as_path())),
@@ -581,7 +601,13 @@ impl<'a> Session<'a> {
 			field(name.as_bytes());
 			field(&[u8::from(path.is_some())]);
 		}
-		let roots = Roots::new(named);
+		// Re-resolve rustdoc's directory probes against this invocation's private tree.
+		// Without tracing, prepare conservatively keys all available documentation.
+		let roots = Roots::new(
+			named
+				.into_iter()
+				.chain(html.as_ref().map(|html| ("doc", Some(html.0.path())))),
+		);
 		let mut keyed = |keying: Keying, bytes: &[u8]| -> Result<(), Uncached> {
 			match keying {
 				Keying::Located => {
@@ -658,7 +684,9 @@ impl<'a> Session<'a> {
 		let incremental = (!cold && remap.is_some())
 			.then(|| seed::Incremental::prepare(&cwd, &out_dir, unit, &mut key))
 			.flatten();
+		let out_dir = html.as_ref().map_or(out_dir, |html| html.0.path().to_owned());
 		Ok(Self {
+			html,
 			incremental,
 			call,
 			unit,
@@ -681,6 +709,7 @@ impl<'a> Session<'a> {
 	fn uncached(self) -> ExitCode {
 		// exec replaces the process without dropping the temporary mount tree.
 		drop(self.incremental);
+		drop(self.html);
 		uncached(self.call, self.unit)
 	}
 
@@ -700,12 +729,29 @@ impl<'a> Session<'a> {
 		let Some(code) = self.produce(&mut uploads).await else {
 			return self.uncached();
 		};
+		if code == ExitCode::SUCCESS
+			&& let Some(html) = &self.html
+		{
+			match html.publish(self.call, self.unit) {
+				Ok(true) => {}
+				Ok(false) => {
+					drop(uploads);
+					return self.uncached();
+				}
+				Err(error) => {
+					eprintln!("vango-shim: publishing documentation: {error}");
+					return ExitCode::FAILURE;
+				}
+			}
+		}
 		// Cargo may run a build script as soon as Cargo has the compile's status, so its trampoline goes in
 		// before the shim detaches.
 		let code = script::install(self.unit, code);
 		if !uploads.is_empty() {
 			crate::telemetry::finish(code);
-			background.detach(&self.resolver.state.dir().join("background.log"));
+			if code == ExitCode::SUCCESS {
+				background.detach(&self.resolver.state.dir().join("background.log"));
+			}
 			while let Some(upload) = uploads.join_next().await {
 				match upload.unwrap_or_else(|error| Err(error.into())) {
 					Ok(_) | Err(Error::Busy) => {}
@@ -730,7 +776,7 @@ impl<'a> Session<'a> {
 		};
 		match self.find(&cache).await {
 			Ok(Lookup::Hit(hit)) => match self.restore(hit).await {
-				Ok(()) => return Some(ExitCode::SUCCESS),
+				Ok(code) => return Some(code),
 				Err(error) => lookup_error(&error),
 			},
 			Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
@@ -749,7 +795,7 @@ impl<'a> Session<'a> {
 				let resolver = self.resolver.clone();
 				match waiter.wait(move |name| resolver.digest(name)).await {
 					Ok(Some(hit)) => match self.restore(hit).await {
-						Ok(()) => return Some(ExitCode::SUCCESS),
+						Ok(code) => return Some(code),
 						Err(error) => lookup_error(&error),
 					},
 					Ok(None) => {}
@@ -803,10 +849,12 @@ impl<'a> Session<'a> {
 			eprintln!("vango-shim: translating dep-info: {error}");
 			return Some(ExitCode::FAILURE);
 		}
-		if !compiled.status.success() {
+		if !compiled.status.success()
+			&& !(self.html.is_some() && compiled.status.code() == Some(1) && Html::denied_lint(&compiled.stderr))
+		{
 			return Some(code);
 		}
-		// The compile built either way, so a result the shim cannot store only costs the next build.
+		// A result the shim cannot store only costs the next build.
 		let submission = match self.submission(compiled) {
 			Ok(submission) => submission,
 			Err(Uncached::Unsupported) => return Some(code),
@@ -864,7 +912,8 @@ impl<'a> Session<'a> {
 			.await
 	}
 
-	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
+	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<ExitCode> {
+		let mut code = ExitCode::SUCCESS;
 		let mut stdout = Vec::new();
 		let mut stderr = Vec::new();
 		let outputs = hit.result().outputs.clone();
@@ -887,6 +936,10 @@ impl<'a> Session<'a> {
 				}
 				Artifact::Stdout => stdout = self.resolver.roots.expand(&hit.read(index, read_all).await?),
 				Artifact::Stderr => stderr = self.resolver.roots.expand(&hit.read(index, read_all).await?),
+				Artifact::Diagnostics if self.html.is_some() => {
+					code = ExitCode::FAILURE;
+					stderr = self.resolver.roots.expand(&hit.read(index, read_all).await?);
+				}
 				Artifact::Diagnostics | Artifact::BuildDirectives => {
 					return Err(Error::Corrupt("unexpected artifact in a rustc result"));
 				}
@@ -897,18 +950,35 @@ impl<'a> Session<'a> {
 		io::stdout().write_all(&stdout)?;
 		io::stderr().write_all(&stderr)?;
 		crate::telemetry::hit(source);
-		Ok(())
+		Ok(code)
 	}
 
 	fn dep_info(&self, name: &str) -> bool {
 		name.strip_suffix(".d") == Some(&self.unit.stem)
 	}
 
+	/// Whether a traced input keys the result.
+	fn tracked_html_input(&self, input: &Input) -> bool {
+		// The staging directory is inside the otherwise ignored shim state. Keep only
+		// rustdoc's probes for local crates, including absent transitive dependencies.
+		if matches!(input, Input::Directory(_) | Input::Absent(_))
+			&& input.path().parent() == Some(self.out_dir.as_path())
+			&& input
+				.path()
+				.file_name()
+				.and_then(|name| name.to_str())
+				.is_some_and(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
+		{
+			return true;
+		}
+		!self.untracked.iter().any(|dir| input.path().starts_with(dir))
+	}
+
 	/// Whether an output is stored with path tokens and restored with this invocation's paths.
 	fn tokenized(&self, name: &str) -> bool {
 		match self.unit.tool {
 			Tool::Rustc => self.dep_info(name),
-			Tool::RustdocJson => true,
+			Tool::RustdocJson | Tool::RustdocHtml => true,
 		}
 	}
 
@@ -916,7 +986,7 @@ impl<'a> Session<'a> {
 	fn launch(&self) -> io::Result<Launch> {
 		let before = snapshot(&self.out_dir, self.unit)?;
 		let dep_info = match self.unit.tool {
-			Tool::Rustc => None,
+			Tool::Rustc | Tool::RustdocHtml => None,
 			Tool::RustdocJson => {
 				let dir = tempfile::Builder::new()
 					.prefix(".vango-doc")
@@ -931,7 +1001,19 @@ impl<'a> Session<'a> {
 				Some(DepInfo { command: run, dir })
 			}
 		};
-		let mut command = if let Some(inc) = &self.incremental {
+		let mut command = if let Some(html) = &self.html {
+			// The default merge into an empty private tree also emits help and settings, which
+			// neither --merge=none nor a no-input finalize writes. Keep only the crate and parts.
+			let mut command = html.command(self.call, self.unit);
+			command
+				.arg("--parts-out-dir")
+				.arg(self.out_dir.join(".parts"))
+				.arg(format!(
+					"--emit=invocation-specific,dep-info={}",
+					self.out_dir.join("inputs.d").display()
+				));
+			command
+		} else if let Some(inc) = &self.incremental {
 			let mut command = Command::new(&self.call.programs[0]);
 			command.args(&self.call.programs[1..]).args(
 				self.unit
@@ -995,6 +1077,25 @@ impl<'a> Session<'a> {
 			.map(|(name, _)| name)
 			.collect();
 		let dep_info = match &compiled.dep_info {
+			None if let Some(html) = &self.html => {
+				let path = self.out_dir.join("inputs.d");
+				// Denied lints abort before rustdoc writes dep-info. Only cache failures for which
+				// relaxing the lint cap yields a complete input set.
+				if !compiled.status.success() {
+					let status = html
+						.command(self.call, self.unit)
+						.arg("--cap-lints=allow")
+						.arg(format!("--emit=dep-info={}", path.display()))
+						.stdout(Stdio::null())
+						.stderr(Stdio::null())
+						.status()
+						.map_err(|error| error.to_string())?;
+					if !status.success() {
+						return Err(Uncached::Unsupported);
+					}
+				}
+				path
+			}
 			Some((status, _)) if !status.success() => return Err("rustdoc's dep-info run failed".into()),
 			Some((_, dir)) => dir.path().join(format!("{}.d", self.unit.stem)),
 			None => self.out_dir.join(
@@ -1066,10 +1167,15 @@ impl<'a> Session<'a> {
 		}
 		if let Some(reads) = compiled.reads {
 			let reads = reads.map_err(|error| format!("tracing the compile: {error}"))?;
+			// HTML needs the input kind before it can exclude the shim state.
+			let untracked = if self.html.is_some() { &[][..] } else { &self.untracked };
 			for input in reads
-				.inputs(&self.untracked)
+				.inputs(untracked)
 				.map_err(|error| format!("reading a traced input: {error}"))?
 			{
+				if self.html.is_some() && !self.tracked_html_input(&input) {
+					continue;
+				}
 				let (kind, path) = traced_kind(&input);
 				let name = self
 					.resolver
@@ -1115,7 +1221,14 @@ impl<'a> Session<'a> {
 		}
 		for (artifact, bytes) in [
 			(Artifact::Stdout, &compiled.stdout),
-			(Artifact::Stderr, &compiled.stderr),
+			(
+				if compiled.status.success() {
+					Artifact::Stderr
+				} else {
+					Artifact::Diagnostics
+				},
+				&compiled.stderr,
+			),
 		] {
 			if !bytes.is_empty() {
 				submitted.push(Output {

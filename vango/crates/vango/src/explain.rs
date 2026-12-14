@@ -45,7 +45,9 @@ pub struct Action {
 	identity: String,
 	name: String,
 	kind: String,
-	deps: Vec<usize>,
+	pub deps: Vec<usize>,
+	metadata_deps: BTreeSet<usize>,
+	metadata_ns: Option<u64>,
 	pub invocation: Invocation,
 	pub inputs: Option<InputSet>,
 	pub seed: Option<bool>,
@@ -79,6 +81,8 @@ impl Action {
 			identity: format!("{kind} {}", session.trace.units[unit]),
 			name,
 			kind: kind.into(),
+			metadata_deps: BTreeSet::new(),
+			metadata_ns: None,
 			deps: u.deps.iter().map(|d| d.unit).collect(),
 			invocation: Invocation {
 				toolchain: session.toolchain.version.clone(),
@@ -145,6 +149,9 @@ impl Action {
 		}
 		invocation.ambient = ambient.into_iter().collect();
 		for (&unit, dep) in self.deps.iter().zip(deps) {
+			if dep.built.origin == exec::Origin::Metadata {
+				self.metadata_deps.insert(unit);
+			}
 			let label = &trace.units[unit];
 			let name = dep
 				.extern_name
@@ -266,8 +273,12 @@ impl Action {
 		result.context("acquiring a jobserver token")
 	}
 
-	fn work_ns(&self) -> u64 {
-		self.end_ns - self.start_ns - self.wait_ns
+	pub fn release_metadata(&mut self, trace: &Trace) {
+		self.metadata_ns = Some(nanos(trace.start.elapsed()));
+	}
+
+	fn work_ns(&self, end: u64) -> u64 {
+		end - self.start_ns - self.wait_ns
 	}
 
 	pub fn add_cpu(&mut self, cpu: Duration) {
@@ -480,7 +491,10 @@ impl Report {
 			.flat_map(|r| &r.actions)
 			.map(|a| (&a.identity, a))
 			.collect();
-		// Completion order is topological, even when several workers finish in parallel.
+		// A metadata reader can finish before its producer. Graph IDs are topological,
+		// followed by the shared links and test runs.
+		self.actions.sort_by_key(|a| a.id);
+		let mut metadata = BTreeMap::new();
 		let mut paths: BTreeMap<usize, (u64, Option<usize>)> = BTreeMap::new();
 		let mut roots: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
 		let mut tail = None;
@@ -489,12 +503,19 @@ impl Report {
 				.deps
 				.iter()
 				.filter_map(|id| {
-					let &(cost, _) = paths.get(id)?;
+					let cost = if action.metadata_deps.contains(id) {
+						*metadata.get(id)?
+					} else {
+						paths.get(id)?.0
+					};
 					Some((cost, Some(*id)))
 				})
 				.max()
 				.unwrap_or_default();
-			let cost = cost + action.work_ns();
+			if let Some(release) = action.metadata_ns {
+				metadata.insert(action.id, cost + action.work_ns(release));
+			}
+			let cost = cost + action.work_ns(action.end_ns);
 			paths.insert(action.id, (cost, parent));
 			if tail.is_none() || cost > self.wall_ns {
 				self.wall_ns = cost;
@@ -566,9 +587,16 @@ impl Report {
 			let _ = writeln!(out, "{count} unchanged ({outcome})");
 		}
 		let _ = write!(out, "critical path {:.2} ms", self.wall_ns as f64 / 1e6);
-		for id in &self.critical_path {
+		for (index, id) in self.critical_path.iter().enumerate() {
 			if let Some(a) = actions.get(id) {
-				let _ = write!(out, " -> {} ({:.2} ms)", a.name, a.work_ns() as f64 / 1e6);
+				let end = self
+					.critical_path
+					.get(index + 1)
+					.and_then(|next| actions.get(next))
+					.filter(|next| next.metadata_deps.contains(id))
+					.and(a.metadata_ns)
+					.unwrap_or(a.end_ns);
+				let _ = write!(out, " -> {} ({:.2} ms)", a.name, a.work_ns(end) as f64 / 1e6);
 			}
 		}
 		out.push_str("\ntop CPU\n");
