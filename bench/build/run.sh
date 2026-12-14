@@ -87,6 +87,9 @@ while (($#)); do
 done
 [[ -z $runs || $runs =~ ^[1-9][0-9]*$ ]] || die "--runs must be a positive integer, got $runs"
 
+# shellcheck source=bench/build/measure.sh
+source "$bench/measure.sh"
+
 config=$(taplo get -f "$bench/corpus.toml" -o json)
 # Every scenario in the order it runs, and those a variant without a `scenarios` list runs.
 scenarios='["check", "build", "edit-leaf", "edit-hub", "edit-sync", "edit-async", "test-build", "test-run", "test-edit"]'
@@ -275,13 +278,9 @@ time_once() { # corpus dir scenario variant prepare cargo-args...
             rm -f "$exercise"
             command+="&& $(printf '%q ' "${run[0]}" "$CARGO_TARGET_DIR" "${run[@]:1}" "$exercise")"
         fi
-        # hyperfine sends only stdout to the log; nextest and cargo report on stderr.
-        # hyperfine 2 reads no instruction counters under `--shell`, so bash is the
-        # benchmarked program instead, and its counters inherit to cargo's processes.
-        hyperfine --style none --runs 1 --prepare "$prepare && sync" --export-json "$json" --output "$log" "${failure[@]}" \
-            --shell none "bash -c $(printf '%q' "{ $command; } 2>&1")" ||
+        time_build "$json" "$log" "$command" --prepare "$prepare && sync" "${failure[@]}" ||
             { tail -40 "$log" >&2 && die "$corpus $scenario failed with $variant"; }
-        measurement=$(jq -c '.results[0].measurements[0]' "$json")
+        measurement=$(build_measurement "$json")
         if ((${#failure[@]})); then
             # "Summary [  34.7s] 5418 tests run: 5376 passed, 42 failed, 33 skipped"
             summary=$(sed -n 's/^ *Summary \[.*\] \([0-9]*\) tests run: \([0-9]*\) passed.*/\1 \2/p' "$log")

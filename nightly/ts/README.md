@@ -1317,7 +1317,10 @@ translation or its runtime a new number of times by V8's own block coverage, and
 beside the wasm32 build as the differential test does.
 
 Run fixture tests through `just ts test` so the recipe prepares the native differential
-modules before nextest starts. Cargo builds the default workspace packages together.
+modules before nextest starts. For `flate`, preparation also builds rust2-ffi, exports
+the facade and builds its release WASM binding. The interop gate runs just this fixture
+with `just ts test --test fixtures -- --exact flate`. The ts-only gate excludes the test
+and its FFI build. Cargo builds the default workspace packages together.
 Separate manifests, profile flags and feature selections get their own invocations.
 Each test reads its own copy, so the native build and its Cargo lock wait stay outside
 the timeout. The nightly encoder and fuzz runs prepare just their own module. General

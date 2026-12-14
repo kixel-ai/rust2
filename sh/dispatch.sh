@@ -414,7 +414,7 @@ test_interop() { just ts test --test fixtures -- --exact flate; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq
-    if [[ -n "$ts_flate" ]]; then just ts test; else just ts test -E "not ($flate)"; fi
+    if [[ -n "$ts_flate" ]]; then just ts test; else RUST2_TS_SKIP_FLATE=1 just ts test -E "not ($flate)"; fi
 }
 
 # Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are

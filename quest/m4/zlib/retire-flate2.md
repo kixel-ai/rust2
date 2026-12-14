@@ -24,13 +24,13 @@ Once the zlib crate is published, `moq-net` migrates off `flate2`
   `xtask/src/ts.rs`, `xtask/src/project.rs`, `xtask/src/main.rs`, and `xtask/src/test.rs`.
 - Delete `nightly/ts/fixtures/flate/`, remove `"flate"` from
   `nightly/ts/fixtures/Cargo.toml`, update the `flate2` comment in
-  `nightly/ts/moq/model.toml`, and remove `flate`, `flate_unset`, `flate_module`,
+  `nightly/ts/moq/model.toml`, and remove `flate`, `flate_unset`, `prepare_flate`,
+  the `RUST2_TS_SKIP_FLATE` prebuild check,
   and the `rs/flate` ES2024 `tsconfig` branch from `nightly/ts/tests/fixtures.rs`.
 - Remove the `interop` module (`test_interop`, `ts_flate`) from `sh/dispatch.sh` (and its
   tests in `sh/dispatch.test.py`), severing the remaining `ffi/` -> `ts` CI dependency.
 - Update `nightly/ts/README.md` to remove the `flate2` well-known-crate bullet and
-  `flate_unset` test description, and delete [ts-flate-build](/quest/m0/ts-flate-build.md)
-  if still open.
+  `flate_unset` test description.
 - Verify `rust2-ts` now refuses stock `flate2::Compress`/`Decompress` at its Rust span
   (since `zlib-rs` is unsafe) while translating the new zlib crate cleanly.
 
@@ -45,6 +45,5 @@ Once the zlib crate is published, `moq-net` migrates off `flate2`
 
 ## Related
 
-- [Prepare flate's FFI module outside its timed test](/quest/m0/ts-flate-build.md) - obsoleted when `nightly/ts/flate` is deleted
 - [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - narrows the same `sh/dispatch.sh` `interop` module this quest deletes
 - [PR #1764](https://github.com/kixel-ai/rust2/pull/1764) - parked npm-package approach superseded by this epic

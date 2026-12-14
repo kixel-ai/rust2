@@ -36,7 +36,7 @@ $host[0] as $h
 				"\(.mean | secs) ± \(.stddev // 0 | secs)",
 				(if $is_base then "base" else (.trimmed / $base.trimmed - 1 | pct) end),
 				(.cpu | secs) + if $is_base then "" else " (\(.cpu / $base.cpu - 1 | pct))" end,
-				(if .instructions == null then "n/a"
+				(if .instructions == null or $base.instructions == null then "n/a"
 					elif $is_base then "\(.instructions / 1e9 | fixed(1))G"
 					else (.instructions / $base.instructions - 1 | pct) end),
 				"\(.rss / 1048576 | round) MiB"
