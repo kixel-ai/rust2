@@ -751,9 +751,9 @@ crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it
 push to `release`, so `main` gathers changes, a new ABI's among them, under a version
 crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
 and a new one whose ABI number crates.io holds with another [`abi.txt`](std/abi.txt).
-`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
-packages under the version the `release` branch holds, or a version older than it, and
-`rust2-pack-std crate` ([`pack/`](pack/src/freeze.rs)) a changed `abi.txt` within that version's ABI number, and a newer patch on
+In `just ci`, [`rust2-pack-std crate`](pack/src/freeze.rs) checks against git alone. It refuses
+a version older than the one `release` holds, a change to what Cargo packages under that
+version, a changed `abi.txt` within that version's ABI number, and a newer patch on
 that line whose Rust API breaks the crate `release` holds, as `cargo-semver-checks` finds on a
 Unix, a WASI, and a Windows target with each feature set an export's glue may enable there.
 `abi.txt` holds the crate's `#[repr(C)]` and `#[repr(<integer>)]` items, private fields

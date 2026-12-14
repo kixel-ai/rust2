@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus};
 
+mod cut;
 mod ffi;
 mod lite;
 mod moq;
@@ -58,6 +59,7 @@ recipes:
   macros                    update the C macro list
   bench, bench-build, bench-run, bench-android, self-profile, caller-size, count  see bench/ffi
 
+cut [--dry-run] [SHA]: promote a main commit into release (default origin/main), or print the PR
 standin-web-package [OUT]: package the web facade for npm
 fix (no project): the repository's formatters, then every project's fix";
 
@@ -100,6 +102,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 enum Task<'a> {
 	Help,
 	Fix,
+	Cut(cut::Cut),
 	Check(&'a Project),
 	Lint(&'a Project),
 	Test(&'a Project, Vec<OsString>),
@@ -129,6 +132,12 @@ fn parse(args: Vec<OsString>) -> Result<Task<'static>> {
 			Err(Error::msg(format!("`{first}` takes no arguments, given {rest:?}")))
 		}
 	};
+	if first == "cut" {
+		if matches!(rest.as_slice(), [arg] if arg == "--help" || arg == "-h") {
+			return Ok(Task::Help);
+		}
+		return cut::parse(rest).map(Task::Cut);
+	}
 	if first == "fix" {
 		return none(Task::Fix);
 	}
@@ -202,6 +211,7 @@ fn start() -> Result<()> {
 	match task {
 		Task::Help => Ok(()),
 		Task::Fix => fix(&repo),
+		Task::Cut(cut) => cut.run(&repo),
 		Task::Check(project) => project.check(&repo),
 		Task::Lint(project) => project.lint(&repo),
 		Task::Test(project, args) => project.test(&repo, &args),
