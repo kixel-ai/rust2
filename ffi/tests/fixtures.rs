@@ -804,6 +804,30 @@ fn api_c() {
 /// Each wrong argument must fail on its own. The native transcript exercises the matching calls.
 fn typed_refs(api: &HostGlue) {
 	let dir = scratch().join("api");
+	let compile = |name: &str, call: &str| {
+		let src = dir.join(format!("{name}.c"));
+		std::fs::write(
+			&src,
+			format!(
+				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern std_buf buf;\n\
+                void f(void);\nvoid f(void) {{\n\tstd_status status = 0;\n\t(void){call};\n}}\n"
+			),
+		)
+		.unwrap();
+		// Nix's cc wrapper recognizes -c as compile-only. With -fsyntax-only it adds
+		// linker paths that Clang rejects under -Werror before checking the call.
+		let mut cmd = cc();
+		cmd.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-c", "-I"])
+			.arg(api.out.join("include"))
+			.arg(&src)
+			.arg("-o")
+			.arg(src.with_extension("o"));
+		cmd
+	};
+	run(&mut compile(
+		"valid_ref",
+		"api_Book_pages_ref(api_Book_as_ref(book), &status)",
+	));
 	for (i, (call, expected)) in [
 		("api_first_word_ref(api_buf_as_ref(buf), &status)", "std_str_ref"),
 		("api_Book_pages_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
@@ -835,28 +859,7 @@ fn typed_refs(api: &HostGlue) {
 	.into_iter()
 	.enumerate()
 	{
-		let src = dir.join(format!("wrong_ref_{i}.c"));
-		std::fs::write(
-			&src,
-			format!(
-				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern std_buf buf;\n\
-                void f(void);\nvoid f(void) {{\n\tstd_status status = 0;\n\t(void){call};\n}}\n"
-			),
-		)
-		.unwrap();
-		let refused = output(
-			cc().args([
-				"-std=c11",
-				"-pedantic",
-				"-Wall",
-				"-Wextra",
-				"-Werror",
-				"-fsyntax-only",
-				"-I",
-			])
-			.arg(api.out.join("include"))
-			.arg(&src),
-		);
+		let refused = output(&mut compile(&format!("wrong_ref_{i}"), call));
 		failed(&refused, call);
 		let stderr = String::from_utf8_lossy(&refused.stderr);
 		assert!(
@@ -6680,7 +6683,10 @@ fn cached() {
 			("src/lib.rs", "pub fn one() -> u32 {\n\t1\n}\n"),
 		],
 	);
-	let log = package.join("wrapped.log");
+	// Concurrent crates can interleave even one shell printf across multiple writes.
+	// For a given crate the outer wrapper logs before launching the inner one.
+	let build = package.join("build");
+	let logs = build.join("wrapped");
 	let wrapper = package.join("wrapper.sh");
 	let cargo = package.join("cargo.sh");
 	write_all(
@@ -6688,7 +6694,10 @@ fn cached() {
 		&[
 			(
 				"wrapper.sh",
-				&format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec \"$@\"\n", log.display()),
+				&format!(
+					"#!/bin/sh -e\nif [ -n \"$CARGO_CRATE_NAME\" ]; then\n  printf '%s\\n' \"$*\" >> '{}/'\"$CARGO_CRATE_NAME\"\nfi\nexec \"$@\"\n",
+					logs.display()
+				),
 			),
 			(
 				"cargo.sh",
@@ -6706,15 +6715,19 @@ fn cached() {
 	// A cache wraps rustc from its Cargo shim, or, inside its session, as the tests run
 	// under mbx, from the environment the exporter inherits.
 	for inherited in [false, true] {
-		let _ = std::fs::remove_file(&log);
-		let _ = std::fs::remove_dir_all(package.join("build"));
+		if build.try_exists().unwrap() {
+			std::fs::remove_dir_all(&build).unwrap();
+		}
+		std::fs::create_dir_all(&logs).unwrap();
 		let mut census = census(&package.join("Cargo.toml"), &[]);
 		match inherited {
 			false => census.env("CARGO", &cargo),
 			true => census.env("CARGO", env!("CARGO")).env("RUSTC_WRAPPER", &wrapper),
 		};
 		run(&mut census);
-		let log = std::fs::read_to_string(&log).unwrap();
+		let log = ["dep", "sibling", "cached"]
+			.map(|name| std::fs::read_to_string(logs.join(name)).unwrap())
+			.concat();
 		let compiled = |krate: &str| {
 			let line = log
 				.lines()

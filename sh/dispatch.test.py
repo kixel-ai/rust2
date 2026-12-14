@@ -148,7 +148,7 @@ class SelectTests(unittest.TestCase):
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),
-            (["sh/check-mise.py"], ["lint", "quest", "sh"]),
+            (["nix/tools.nix"], EVERYTHING),
             (["sh/promotion.py"], ["lint", "quest", "sh"]),
             (["sh/promotion.test.py"], ["lint", "quest", "sh"]),
             # Cargo fingerprints ffi's package files, including the binding release module's inputs.
@@ -346,6 +346,7 @@ class SelectTests(unittest.TestCase):
             "bench/ffi/run.sh",
             "bench/generation/README.md",
             "bench/generation/run.py",
+            "nix/windows-overrides.toml",
             "mise.windows.toml",
             "mise.windows.lock",
             ".miserc.toml",

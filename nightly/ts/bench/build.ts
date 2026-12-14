@@ -43,10 +43,6 @@ export interface Tools {
 	scratch: string;
 }
 
-// The drivers link the toolchain's own libraries, as rustc does.
-const sysroot = Bun.spawnSync(["rustc", "--print", "sysroot"], { stderr: "inherit" }).stdout.toString().trim();
-const libpath = process.platform === "darwin" ? "DYLD_LIBRARY_PATH" : "LD_LIBRARY_PATH";
-
 // wasm2js validates against the MVP unless told what rustc turns on for wasm32.
 const features = [
 	"--enable-bulk-memory",
@@ -125,8 +121,7 @@ export async function build(name: string, translated: string, tools: Tools): Pro
 
 /** `@rust2/std` as `ffi` writes it into `dir`, whose `web/std.js` the bindings import. */
 export function writeStd(ffi: string, dir: string): void {
-	const env = { ...process.env, [libpath]: join(sysroot, "lib") };
-	const proc = Bun.spawnSync([ffi, "--std", dir], { env, stdout: "inherit", stderr: "inherit" });
+	const proc = Bun.spawnSync([ffi, "--std", dir], { stdout: "inherit", stderr: "inherit" });
 	if (proc.exitCode !== 0) throw new Error(`rust2-ffi --std exited ${proc.exitCode}`);
 }
 
@@ -134,7 +129,7 @@ export function writeStd(ffi: string, dir: string): void {
 async function timed(cmd: string[], cwd: string, scratch: string): Promise<Omit<Step, "step">> {
 	// Removed, not emptied: cargo cleans only a target directory it made.
 	await rm(scratch, { recursive: true, force: true });
-	const env: Record<string, string | undefined> = { ...process.env, CARGO_TARGET_DIR: scratch, [libpath]: join(sysroot, "lib") };
+	const env: Record<string, string | undefined> = { ...process.env, CARGO_TARGET_DIR: scratch };
 	// mbx's Cargo shim keeps a compiler cache that emptying the target does not empty: the
 	// wrapper is its, and CARGO would name the shim to the drivers.
 	const shim = process.env.RUST2_CARGO_SHIM;

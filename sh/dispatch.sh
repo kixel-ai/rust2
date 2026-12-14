@@ -87,7 +87,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy each workspace's manifest.
-    [sh]='^(sh/((dispatch|coverage|check-mise|promotion)\.test|check-mise|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
+    [sh]='^(sh/((dispatch|coverage|promotion)\.test|promotion|userns)\.py|bench/build/vango-parity(\.test)?\.py|(nightly/)?Cargo\.toml)$'
     # The binding release builder's inputs, rust2-pack's checks of what release holds, and
     # rust2-std, with the licenses it ships, the std packages' files beside it (`c/runtime/std.h`,
     # `std.hpp`, `py/runtime/std.py`, `kt/runtime/types.kt`, the C++, Swift and Go runtimes,
@@ -139,7 +139,7 @@ nightly_modules=' driver ffi interop ts '
 # or test reads. A crate's README is not, since cargo looks for one, and neither are .gitignore
 # and .gitattributes, which git reads. The Windows tool pins are among them: only the lint reads
 # them where Nix is. So is .github, which actionlint checks, but for the workflows package claims.
-lints='^(quest/|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+lints='^(quest/|nix/windows-overrides\.toml$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|\.github/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 # The pattern of every path some module claims.
 claimed=''
 for module in "${modules[@]}"; do
@@ -289,19 +289,19 @@ wanted() { [[ -z "${paths[$1]}" || -z "${touched+set}" ]] || matches "${paths[$1
 runs() { [[ -z "${refused[$1]+set}" ]] && wanted "$1"; }
 
 # One function per module and phase; a module skips a phase it has none for.
-# nixfmt, which flake.lock pins, checks the flake and the Nix build benchmark's expression.
-needs check_lint:nixfmt nixfmt '^(flake\.(nix|lock)|bench/build/nix\.nix)$'
+# nixfmt, which flake.lock pins, checks the flake, its modules and the Nix build benchmark's expression.
+needs check_lint:nixfmt nixfmt '^(flake\.(nix|lock)|nix/[^/]+\.nix|bench/build/nix\.nix)$'
 # mise.windows.toml's pins against the flake's versions, only when a diff touches either side:
 # it evaluates nixpkgs and asks GitHub for quest's release tag.
-needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|sh/check-mise\.py)$'
+needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|nix/[^/]+\.nix|nix/windows-overrides\.toml|xtask/.*)$'
 check_lint() {
     local scripts=(nightly/ts/bench.sh bench/*/*.sh ffi/release/*.sh sh/*.sh)
     actionlint
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"
     taplo format --check
-    if runs check_lint:nixfmt; then nixfmt --check flake.nix bench/build/nix.nix; fi
-    if runs check_lint:check-mise; then nix eval --json .#toolVersions | "$python" -I sh/check-mise.py; fi
+    if runs check_lint:nixfmt; then nixfmt --check flake.nix nix/*.nix bench/build/nix.nix; fi
+    if runs check_lint:check-mise; then just xtask mise --check; fi
     # Each workspace's manifests, every member's at once, which reads no source's types.
     cargo shear
     cargo sort --workspace --check --no-format
@@ -344,7 +344,6 @@ check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
     "$python" -I sh/dispatch.test.py
     "$python" -I sh/coverage.test.py
-    "$python" -I sh/check-mise.test.py
     "$python" -I sh/promotion.test.py
     "$python" -I bench/build/vango-parity.test.py
 }

@@ -158,6 +158,9 @@ class Ffi:
 
     def generate(self, tree, consumer):
         r = self.run
+        # The preceding unbody run left the original header in place.
+        if consumer == "sig" and self.stale():
+            sys.exit(f"{self.name}: the old caller already fails before the signature edit")
         r.stage("standin", self.xtask, "ffi", "standin", tree, env={"PATH": os.environ["PATH"]})
         r.stage("export", self.exe, *self.translate(tree, self.out), cwd=ROOT / "ffi", env=STD)
         profile = ["--release"] if self.profile == "release" else []
@@ -175,7 +178,17 @@ class Ffi:
         return {p.relative_to(export): p for p in export.rglob("*") if p.is_file() and "target" not in p.relative_to(export).parts[:1]}
 
     def stale(self):
-        return self.run.sh("cc", "-fsyntax-only", "-std=c11", "-Werror", "-I", self.out / "export/include", HERE / "consumers/base.c", check=False, capture=True).returncode != 0
+        done = self.run.sh(
+            "cc", "-c", "-std=c11", "-Werror", "-I", self.out / "export/include", HERE / "consumers/base.c", "-o", os.devnull,
+            check=False, capture=True, env={"LC_ALL": "C"},
+        )
+        if done.returncode == 0:
+            return False
+        # GCC names the function in the error, Clang in the declaration note.
+        errors = [line for line in done.stderr.splitlines() if "error:" in line]
+        if len(errors) != 1 or "too few arguments" not in errors[0] or "moq_stats_Traffic_active_broadcasts" not in done.stderr:
+            sys.exit(f"{self.name}: unexpected compiler failure checking the old caller:\n{done.stderr}")
+        return True
 
 
 class Ts:
