@@ -1146,6 +1146,68 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 	assert_eq!(compiles(), 5, "the reverted compile hit");
 }
 
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn build_script_shares_results_across_tracer_modes() {
+	use std::process::Stdio;
+	use vango_cache::Trace;
+
+	Trace::probe().unwrap();
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("modes");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	let real = ws.join("build_script_build.real");
+	let run = |nested: bool| {
+		let attempt = tempfile::tempdir().unwrap();
+		let mut command = fixture.command(&ws, SHIM);
+		command
+			.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("VANGO_SUMMARY_DIR", attempt.path())
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped());
+		// A second seccomp listener cannot install under the outer trace.
+		let output = if nested {
+			let (child, trace) = Trace::spawn(command).unwrap();
+			let output = child.wait_with_output().unwrap();
+			trace.finish().unwrap();
+			output
+		} else {
+			command.output().unwrap()
+		};
+		assert!(output.status.success(), "{output:?}");
+		let mut entries = fs::read_dir(attempt.path()).unwrap();
+		let record: serde_json::Value =
+			serde_json::from_slice(&fs::read(entries.next().unwrap().unwrap().path()).unwrap()).unwrap();
+		assert!(entries.next().is_none());
+		(record, String::from_utf8(output.stderr).unwrap())
+	};
+
+	script(&real, "#!/bin/sh\necho cargo::rerun-if-changed=data\n");
+	write(&ws.join("data"), "one");
+	let (stored, stderr) = run(true);
+	assert_eq!(stored["incomplete"], false, "{stderr}");
+	assert_eq!(stored["compiled"], 1);
+	assert_eq!(run(false).0["local_hit"], 1);
+	write(&ws.join("data"), "two");
+	assert_eq!(run(false).0["compiled"], 1);
+	assert_eq!(run(true).0["local_hit"], 1);
+
+	// cat reads the script itself without the shell probing /dev/tty.
+	script(&real, "#!/usr/bin/env cat\ncargo::warning=undeclared\n");
+	let (uncached, stderr) = run(true);
+	assert_eq!(uncached["misses"], serde_json::json!({"trace_unavailable":1}));
+	assert_eq!(uncached["incomplete"], true);
+	assert!(
+		stderr.contains("tracing the run: the child exited before installing its seccomp filter"),
+		"{stderr}"
+	);
+	assert_eq!(run(false).0["compiled"], 1);
+	assert_eq!(run(true).0["local_hit"], 1);
+}
+
 /// A build script that prints no `rerun-if-changed` line, as many `-sys` crates' do, reading a file it
 /// never names and executing the extra code supplied by the test.
 fn undeclared_workspace(fixture: &Fixture, name: &str, data: &str, shared: &str, extra: &str) -> PathBuf {
