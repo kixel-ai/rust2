@@ -4,8 +4,9 @@
 
 Keep [the incremental metadata test](/nightly/ts/tests/metadata.rs) from holding up
 the TS suite. In [the ends measurements](https://github.com/kixel-ai/rust2/pull/1770)
-on Linux it took 366.086 seconds of a 366.128-second suite and crossed 240 seconds
-on warm replay. Earlier runs took 2–4 seconds.
+on Linux it took 366.086 seconds of a 366.128-second suite and timed out after 610.808 seconds
+on warm replay. Earlier runs took 2–4 seconds. The timed-out test had written the
+third edit and its warm metadata, so the initial driver build alone cannot explain it.
 
 ## Plan
 
