@@ -13,7 +13,46 @@ fn run(command: &mut Command) -> String {
 	stdout
 }
 
+// Use a separate package to exercise a fresh and a cached build script,
+// including cargo:rustc-env, without adding one to the codec fixture.
+fn capture_environment(dir: &Path) {
+	std::fs::create_dir_all(dir.join("src")).unwrap();
+	std::fs::write(
+		dir.join("Cargo.toml"),
+		r#"[workspace]
+[package]
+name="vm-capture"
+version="0.1.0"
+edition="2024"
+"#,
+	)
+	.unwrap();
+	std::fs::write(
+		dir.join("build.rs"),
+		r#"fn main() { println!("cargo::rustc-env=VM_TEST_VALUE=from-script"); }"#,
+	)
+	.unwrap();
+	std::fs::write(
+		dir.join("src/lib.rs"),
+		r#"#[test]
+fn captured() {
+	assert!(env!("CARGO_PKG_NAME") == "vm-capture");
+	assert!(option_env!("VM_TEST_VALUE") == Some("from-script"));
+}"#,
+	)
+	.unwrap();
+	for args in [
+		&["check", "--save-args", "args.json"][..],
+		&["test"],
+		&["test", "--args-file", "args.json"],
+	] {
+		let text = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm")).current_dir(dir).args(args));
+		assert!(text.contains("pass tests=1"), "{text}");
+	}
+}
+
 fn prepare(args: &Path) -> String {
+	capture_environment(&PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("capture"));
 	let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../ts/fixtures/codec");
 	let native = run(Command::new("cargo")
 		.current_dir(&dir)

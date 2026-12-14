@@ -172,9 +172,18 @@ fn prepare() -> Result<Captured> {
 	let mut command = Command::new(&cargo.1);
 	command
 		.envs(environment.iter().cloned())
-		.args(["check", "--tests", "--quiet", "--target", host, "--target-dir"])
+		.args([
+			"check",
+			"--tests",
+			"--quiet",
+			"--message-format=json-render-diagnostics",
+			"--target",
+			host,
+			"--target-dir",
+		])
 		.arg(&target)
 		.env_remove("CARGO_BUILD_WARNINGS")
+		.env_remove("OUT_DIR")
 		.env("RUST2_VM_ARGS", &path)
 		.env(
 			"CARGO_ENCODED_RUSTFLAGS",
@@ -184,15 +193,27 @@ fn prepare() -> Result<Captured> {
 			),
 		);
 	rust2_driver::cargo::Wrap::Workspace.apply(&mut command, &launch::exe()?);
-	let status = command.status()?;
+	let messages = command.stderr(std::process::Stdio::inherit()).output()?;
 	let data = std::fs::read(&path);
 	if data.is_ok() {
 		std::fs::remove_file(&path)?
 	}
-	if !status.success() {
+	if !messages.status.success() {
 		return Err("Cargo failed to prepare the test crate".into());
 	}
-	let (dir, mut args, vars): Captured = serde_json::from_slice(&data.map_err(|_| "expected one test crate")?)?;
+	let (dir, mut args, mut vars): Captured = serde_json::from_slice(&data.map_err(|_| "expected one test crate")?)?;
+	// Match Cargo's build-script output to this exact compilation unit.
+	// This also works for fresh build scripts and keeps dependency envs separate.
+	if let Some(out) = vars.get("OUT_DIR") {
+		let mut found = None;
+		for line in std::str::from_utf8(&messages.stdout)?.lines() {
+			let mut message: serde_json::Value = serde_json::from_str(line)?;
+			if message["reason"] == "build-script-executed" && message["out_dir"].as_str() == Some(out) {
+				found = Some(serde_json::from_value::<Vec<(String, String)>>(message["env"].take())?);
+			}
+		}
+		vars.extend(found.ok_or("missing build-script output for the test crate")?);
+	}
 	let index = args
 		.iter()
 		.position(|s| s == "--out-dir")
