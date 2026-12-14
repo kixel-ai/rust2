@@ -566,7 +566,7 @@ export function arrays(input: Input.Input, out: rs.String): void {
 	rs.resultUnwrap(_152, rs.fmtErrorDebug);
 	const _162: rs.f64 = Input.f64(input);
 	const _170: rs.Slice<rs.f64> = rs.sliceFrom([_162, Input.f64(input)]);
-	const _169: rs.Vec<rs.f64> = rs.jsToVec(rs.jsGlobal("Array").from(rs.jsTyped(rs.global.Float64Array, _170, false)), (item5: unknown) => rs.jsToF64(item5));
+	const _169: rs.Vec<rs.f64> = rs.jsToVec(rs.jsGlobal("Array").from(rs.jsTyped(rs.global.Float64Array, _170, false)), rs.jsToNumber);
 	const _167: rs.Slice<rs.f64> = rs.sliceFrom(_169.items);
 	const _166: rs.Iter<rs.f64> = rs.iterSlice(rs.sliceItems(_167));
 	const _165: rs.Iter<rs.u64> = rs.iterMap(_166, (f: rs.f64): rs.u64 => {
@@ -578,7 +578,7 @@ export function arrays(input: Input.Input, out: rs.String): void {
 	const _173: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(out, ["floats ", args21[0], "\n"]);
 	rs.resultUnwrap(_173, rs.fmtErrorDebug);
 	const _185: rs.Slice<rs.u64> = rs.sliceFrom([Input.u64(input), { hi: 0xffffffff, lo: 0xffffffff } as rs.u64]);
-	const _184: rs.Vec<rs.JsValue> = rs.jsToVec(rs.jsGlobal("Array").from(rs.jsTyped(rs.global.BigUint64Array, _185, true)), (item6: unknown) => item6 as rs.JsValue);
+	const _184: rs.Vec<rs.JsValue> = rs.jsToVec(rs.jsGlobal("Array").from(rs.jsTyped(rs.global.BigUint64Array, _185, true)), (item5: unknown) => item5 as rs.JsValue);
 	const iterS: rs.JsValue[] = _184.items;
 	for (const v of iterS) {
 		show(out, "wide", v);
@@ -669,7 +669,7 @@ export function typed(input: Input.Input, out: rs.String): void {
 	const _178: rs.u64 = rs.u64Or(rs.f64ToBits(_180), 2251799813685248);
 	const _174: rs.Slice<rs.f64> = rs.sliceFrom([rs.f64FromBits(_178), -0.0]);
 	const quiet: rs.JsValue = new (rs.jsGlobal("Float64Array"))(rs.jsTyped(rs.global.Float64Array, _174, false)) as rs.JsValue;
-	const _189: rs.Vec<rs.f64> = rs.jsToVec(quiet, (item: unknown) => rs.jsToF64(item));
+	const _189: rs.Vec<rs.f64> = rs.jsToVec(quiet, rs.jsToNumber);
 	const _187: rs.Slice<rs.f64> = rs.sliceFrom(_189.items);
 	const _186: rs.Iter<rs.f64> = rs.iterSlice(rs.sliceItems(_187));
 	const _185: rs.Iter<rs.u64> = rs.iterMap(_186, (f: rs.f64): rs.u64 => {
@@ -678,8 +678,8 @@ export function typed(input: Input.Input, out: rs.String): void {
 	});
 	const floatBits: rs.Vec<rs.u64> = rs.iterToVec(_185, undefined, 8, true);
 	const _196: rs.ByteVec = rs.jsToByteVec(array);
-	const _199: rs.Vec<rs.i16> = rs.jsToVec(shorts, (item2: unknown) => rs.jsToI16(item2));
-	const _202: rs.Vec<rs.i64> = rs.jsToVec(wides, (item3: unknown) => rs.jsToWide(item3, 64, true) as rs.i64);
+	const _199: rs.Vec<rs.i16> = rs.jsToVec(shorts, (item: unknown) => rs.jsToI16(item));
+	const _202: rs.Vec<rs.i64> = rs.jsToVec(wides, (item2: unknown) => rs.jsToWide(item2, 64, true) as rs.i64);
 	const _206: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(_196), f, rs.u8Debug);
 	const _207: rs.Fmt = (f: rs.Formatter) => rs.fmtList(floatBits.items, f, rs.u64Debug);
 	const _208: rs.Fmt = (f: rs.Formatter) => rs.fmtList(_199.items, f, rs.i16Debug);
@@ -888,7 +888,7 @@ export function classes(input: Input.Input, out: rs.String): void {
 	const _25: rs.JsValue = fromF64$wasm_bindgen_JsValue(_26);
 	rs.jsAny(table).set(key, _25) as rs.JsValue;
 	const _33: rs.f64 | undefined = ((got: unknown): rs.f64 | undefined => {
-		return rs.jsIsNone(got) ? undefined : rs.jsToF64(got);
+		return rs.jsIsNone(got) ? undefined : rs.jsToNumber(got);
 	})(rs.jsAny(table).get(key));
 	const part = option_map$1fxcrd6(_33, (a0: rs.f64): rs.u64 => {
 		return rs.f64ToBits(a0);
@@ -898,7 +898,7 @@ export function classes(input: Input.Input, out: rs.String): void {
 	rs.resultUnwrap(_28, rs.fmtErrorDebug);
 	const _49: rs.JsValue = Input.value(input);
 	const _46: rs.f64 | undefined = ((got2: unknown): rs.f64 | undefined => {
-		return rs.jsIsNone(got2) ? undefined : rs.jsToF64(got2);
+		return rs.jsIsNone(got2) ? undefined : rs.jsToNumber(got2);
 	})(rs.jsAny(table).get(_49));
 	const part2 = option_map$1fxcrd6(_46, (a02: rs.f64): rs.u64 => {
 		return rs.f64ToBits(a02);

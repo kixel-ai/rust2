@@ -44,7 +44,7 @@ export function fromBool$wasm_bindgen_JsValue(b: boolean): rs.JsValue {
  */
 export function asF64$wasm_bindgen_JsValue(self: rs.JsValue): rs.f64 | undefined {
 	return ((got: unknown): rs.f64 | undefined => {
-		return rs.jsIsNone(got) ? undefined : rs.jsToF64(got);
+		return rs.jsIsNone(got) ? undefined : rs.jsToNumber(got);
 	})(((v: unknown) => typeof v === "number" ? v : undefined)(self));
 }
 

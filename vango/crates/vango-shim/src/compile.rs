@@ -193,38 +193,53 @@ impl Resolver {
 			.ok_or(io::ErrorKind::NotFound)?;
 		let path = String::from_utf8(self.roots.expand(path.as_bytes())).expect("tokens expand to UTF-8");
 		let path = Path::new(&path);
-		match kind {
-			"file" => self.state.digest(path),
-			"dir" => match fs::metadata(path) {
-				Ok(metadata) if metadata.is_dir() => Ok(marker(b"dir")),
-				Ok(_) => Err(io::ErrorKind::NotFound.into()),
-				Err(error) => Err(missing(error)),
-			},
-			"list" => {
-				let mut names = Vec::new();
-				for entry in fs::read_dir(path).map_err(missing)? {
-					names.push(entry?.file_name());
-				}
-				names.sort();
-				let mut hasher = Hasher::new();
-				for name in names {
-					let name = name.as_encoded_bytes();
-					hasher.update(&(name.len() as u64).to_le_bytes()).update(name);
-				}
-				Ok(hasher.finalize())
-			}
-			"absent" => match fs::metadata(path) {
-				Ok(_) => Ok(marker(b"present")),
-				Err(error) if absent(&error) => Ok(marker(b"absent")),
-				Err(error) => Err(error),
-			},
-			_ => Err(io::ErrorKind::NotFound.into()),
-		}
+		traced_digest(&self.state, kind, path)
 	}
 
 	/// The name of a path input of a kind `digest` knows.
 	fn name(&self, kind: &str, path: &Path) -> Option<String> {
 		Some(format!("{kind}:{}", self.roots.normalize_str(path.to_str()?).ok()?))
+	}
+}
+
+/// The current digest of a traced input of `kind`, `NotFound` when it no longer exists as that kind.
+pub fn traced_digest(state: &State, kind: &str, path: &Path) -> io::Result<Digest> {
+	match kind {
+		"file" => state.digest(path),
+		"dir" => match fs::metadata(path) {
+			Ok(metadata) if metadata.is_dir() => Ok(marker(b"dir")),
+			Ok(_) => Err(io::ErrorKind::NotFound.into()),
+			Err(error) => Err(missing(error)),
+		},
+		"list" => {
+			let mut names = Vec::new();
+			for entry in fs::read_dir(path).map_err(missing)? {
+				names.push(entry?.file_name());
+			}
+			names.sort();
+			let mut hasher = Hasher::new();
+			for name in names {
+				let name = name.as_encoded_bytes();
+				hasher.update(&(name.len() as u64).to_le_bytes()).update(name);
+			}
+			Ok(hasher.finalize())
+		}
+		"absent" => match fs::metadata(path) {
+			Ok(_) => Ok(marker(b"present")),
+			Err(error) if absent(&error) => Ok(marker(b"absent")),
+			Err(error) => Err(error),
+		},
+		_ => Err(io::ErrorKind::NotFound.into()),
+	}
+}
+
+/// A traced input's kind, as `traced_digest` names it, and its path.
+pub fn traced_kind(input: &Input) -> (&'static str, &Path) {
+	match input {
+		Input::File(path) => ("file", path),
+		Input::Directory(path) => ("dir", path),
+		Input::Listing(path) => ("list", path),
+		Input::Absent(path) => ("absent", path),
 	}
 }
 
@@ -257,43 +272,62 @@ pub fn env_digest(value: Option<&OsStr>) -> Digest {
 	hasher.finalize()
 }
 
-/// A rustup proxy can select a different toolchain in every working directory. Only reuse
-/// successful probes whose executable lives inside the toolchain it reported.
+/// What a compiler probe memo records about its executable.
+#[derive(serde::Deserialize, serde::Serialize)]
+enum Probe {
+	/// A rustup proxy, which can select a different toolchain in every working directory, so each
+	/// compile probes it again.
+	Proxy,
+	/// An executable inside the toolchain it reported, whose probe holds until the executable changes.
+	Direct { sysroot: PathBuf, host: String },
+}
+
+/// The compiler's sysroot and host. The memo is locked, so a cold wave of compiles probes a direct
+/// toolchain once, and learns a proxy is one, which it then probes without waiting.
 fn toolchain(state: &State, probe: &Path) -> io::Result<(PathBuf, String)> {
 	let executable = probe.canonicalize()?;
+	let run = || {
+		let output = Command::new(probe)
+			.args(["--print", "sysroot", "--print", "host-tuple"])
+			.stderr(Stdio::inherit())
+			.output()?;
+		if !output.status.success() {
+			return Err(io::Error::other(format!("compiler exited with {}", output.status)));
+		}
+		let printed = String::from_utf8(output.stdout).map_err(io::Error::other)?;
+		let mut lines = printed.lines();
+		let (Some(sysroot), Some(host)) = (lines.next(), lines.next()) else {
+			return Err(io::Error::other("compiler printed no sysroot and host"));
+		};
+		Ok((PathBuf::from(sysroot), host.to_owned()))
+	};
 	let memo = state.tool_memo(
-		"probe",
+		"toolchain",
 		std::slice::from_ref(&executable),
 		probe.as_os_str().as_encoded_bytes(),
 	)?;
-	let cached = memo.as_ref().and_then(|memo| memo.read());
-	let fresh = cached.is_none();
-	let bytes = match cached {
-		Some(bytes) => bytes,
-		None => {
-			let output = Command::new(probe)
-				.args(["--print", "sysroot", "--print", "host-tuple"])
-				.stderr(Stdio::inherit())
-				.output()?;
-			if !output.status.success() {
-				return Err(io::Error::other(format!("compiler exited with {}", output.status)));
+	let Some(memo) = memo else { return run() };
+	let mut probed = None;
+	let bytes = memo.get(|| {
+		let (sysroot, host) = run()?;
+		let memo = if executable.starts_with(sysroot.canonicalize()?) {
+			Probe::Direct {
+				sysroot: sysroot.clone(),
+				host: host.clone(),
 			}
-			output.stdout
-		}
-	};
-	let printed = std::str::from_utf8(&bytes).map_err(io::Error::other)?;
-	let mut lines = printed.lines();
-	let (Some(sysroot), Some(host)) = (lines.next(), lines.next()) else {
-		return Err(io::Error::other("compiler printed no sysroot and host"));
-	};
-	let root = PathBuf::from(sysroot);
-	if fresh
-		&& let Some(memo) = memo
-		&& executable.starts_with(root.canonicalize()?)
-	{
-		memo.write(&bytes)?;
+		} else {
+			Probe::Proxy
+		};
+		probed = Some((sysroot, host));
+		Ok(serde_json::to_vec(&memo)?)
+	})?;
+	if let Some(probed) = probed {
+		return Ok(probed);
 	}
-	Ok((root, host.to_owned()))
+	match serde_json::from_slice(&bytes)? {
+		Probe::Proxy => run(),
+		Probe::Direct { sysroot, host } => Ok((sysroot, host)),
+	}
 }
 
 /// The aggregate contains only filenames and content hashes. Directory and file stamps
@@ -316,8 +350,7 @@ fn library_identity(state: &State, libdir: PathBuf, target: PathBuf, context: &[
 	}
 	let compute = || {
 		let mut bytes = Vec::new();
-		for path in &paths[2..] {
-			let digest = state.digest(path)?;
+		for (path, digest) in paths[2..].iter().zip(digest_all(state, &paths[2..])?) {
 			for field in [
 				path.file_name().unwrap_or_default().as_encoded_bytes(),
 				digest.as_bytes(),
@@ -332,6 +365,36 @@ fn library_identity(state: &State, libdir: PathBuf, target: PathBuf, context: &[
 		Some(memo) => memo.get(compute),
 		None => compute(),
 	}
+}
+
+/// Hash files on every core. A toolchain's libraries run to hundreds of megabytes, which the first
+/// compiles after a toolchain change wait for, and the largest alone takes a fraction of the total.
+fn digest_all(state: &State, paths: &[PathBuf]) -> io::Result<Vec<Digest>> {
+	let threads = thread::available_parallelism().map_or(1, usize::from).min(paths.len());
+	let next = std::sync::atomic::AtomicUsize::new(0);
+	let mut digests: Vec<_> = thread::scope(|scope| {
+		let workers: Vec<_> = (0..threads)
+			.map(|_| {
+				scope.spawn(|| {
+					let mut done = Vec::new();
+					loop {
+						let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+						let Some(path) = paths.get(index) else { return Ok(done) };
+						done.push((index, state.digest(path)?));
+					}
+				})
+			})
+			.collect();
+		workers
+			.into_iter()
+			.map(|worker| worker.join().expect("hashing thread"))
+			.collect::<io::Result<Vec<_>>>()
+	})?
+	.into_iter()
+	.flatten()
+	.collect();
+	digests.sort_by_key(|(index, _)| *index);
+	Ok(digests.into_iter().map(|(_, digest)| digest).collect())
 }
 
 struct Session<'a> {
@@ -744,7 +807,16 @@ impl<'a> Session<'a> {
 			None => None,
 		};
 		let publish = match &self.incremental {
-			Some(inc) => match inc.start(&cache, self).await {
+			Some(inc) => match inc
+				.seed
+				.start(
+					cache.readers(),
+					self.invocation,
+					|name| self.resolver.digest(name),
+					native::key,
+				)
+				.await
+			{
 				Ok(true) => Some(inc),
 				Ok(false) => None,
 				Err(error) => {
@@ -794,10 +866,15 @@ impl<'a> Session<'a> {
 		// Accepting the offer opens every output, so Cargo may replace them once the shim returns, and
 		// counts the commit as in flight, so `vangod flush` waits for it.
 		let seed = publish.and_then(|inc| {
-			inc.snapshot(&submission).unwrap_or_else(|error| {
-				warn(&error);
-				None
-			})
+			inc.seed
+				.snapshot(
+					submission.key,
+					submission.observation.clone().expect("compile records its inputs"),
+				)
+				.unwrap_or_else(|error| {
+					warn(&error);
+					None
+				})
 		});
 		let action = match producer {
 			Some(producer) => producer.begin(submission).await.map(Some),
@@ -881,11 +958,10 @@ impl<'a> Session<'a> {
 	}
 
 	/// Whether a traced input keys the result.
-	fn tracked(&self, input: &Input) -> bool {
+	fn tracked_html_input(&self, input: &Input) -> bool {
 		// The staging directory is inside the otherwise ignored shim state. Keep only
 		// rustdoc's probes for local crates, including absent transitive dependencies.
-		if self.html.is_some()
-			&& matches!(input, Input::Directory(_) | Input::Absent(_))
+		if matches!(input, Input::Directory(_) | Input::Absent(_))
 			&& input.path().parent() == Some(self.out_dir.as_path())
 			&& input
 				.path()
@@ -1091,19 +1167,24 @@ impl<'a> Session<'a> {
 		}
 		if let Some(reads) = compiled.reads {
 			let reads = reads.map_err(|error| format!("tracing the compile: {error}"))?;
+			// HTML needs the input kind before it can exclude the shim state.
+			let untracked = if self.html.is_some() { &[][..] } else { &self.untracked };
 			for input in reads
-				.inputs()
+				.inputs(untracked)
 				.map_err(|error| format!("reading a traced input: {error}"))?
 			{
-				if !self.tracked(&input) {
+				if self.html.is_some() && !self.tracked_html_input(&input) {
 					continue;
 				}
-				let (kind, path) = match &input {
-					Input::File(path) => ("file", path),
-					Input::Directory(path) => ("dir", path),
-					Input::Listing(path) => ("list", path),
-					Input::Absent(path) => ("absent", path),
-				};
+				let (kind, path) = traced_kind(&input);
+				let name = self
+					.resolver
+					.name(kind, path)
+					.ok_or_else(|| format!("traced input {} is not UTF-8 or holds a token", path.display()))?;
+				// Dep-info, `--extern`, and the link report already keyed most of what rustc read.
+				if inputs.contains_key(&name) {
+					continue;
+				}
 				// A file's content or a directory's entries that changed during the compile may not be what it read.
 				if let Input::File(path) | Input::Listing(path) = &input {
 					let modified = fs::metadata(path)
@@ -1113,10 +1194,6 @@ impl<'a> Session<'a> {
 						return Err(format!("input {} changed during the compile", path.display()).into());
 					}
 				}
-				let name = self
-					.resolver
-					.name(kind, path)
-					.ok_or_else(|| format!("traced input {} is not UTF-8 or holds a token", path.display()))?;
 				let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
 				inputs.insert(name, digest);
 			}
