@@ -8,7 +8,7 @@ assert.deepEqual(WebAssembly.Module.imports(module), []);
 const api = new WebAssembly.Instance(module).exports;
 assert.equal(api.abi_version(), 1);
 const version = Buffer.from(api.memory.buffer, api.zlib_rs_version_ptr(), api.zlib_rs_version_len()).toString();
-for (const file of ["../../../Cargo.lock", "../wasm/Cargo.lock"]) {
+for (const file of ["../../../nightly/Cargo.lock", "../wasm/Cargo.lock"]) {
 	const lock = readFileSync(new URL(file, import.meta.url), "utf8");
 	assert.equal(lock.match(/name = "zlib-rs"\r?\nversion = "([^"]+)"/)?.[1], version);
 }
