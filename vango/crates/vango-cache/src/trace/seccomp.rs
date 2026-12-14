@@ -250,6 +250,7 @@ impl Trace {
 			Ok(mut reaper) => {
 				let child = Child::traced(&mut reaper, reader);
 				if let Err(mut error) = send.send(reaper) {
+					drop(child);
 					error.0.wait()?;
 					return Err(io::Error::other("the trace supervisor panicked"));
 				}

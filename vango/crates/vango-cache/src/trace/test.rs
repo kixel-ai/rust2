@@ -64,10 +64,10 @@ fn overlapping_traces_collect_their_own_orphans() {
 	let (mut a, one, left, pid_a) = start(13);
 	let (mut b, two, right, pid_b) = start(17);
 	a.write_all(b"go\n").unwrap();
+	b.write_all(b"go\n").unwrap();
 	one.finish().unwrap();
 	assert_eq!(fs::read_to_string(left.path().join("late")).unwrap(), "done\n");
 	assert!(!Path::new(&pid_a).try_exists().unwrap());
-	b.write_all(b"go\n").unwrap();
 	two.finish().unwrap();
 	assert_eq!(fs::read_to_string(right.path().join("late")).unwrap(), "done\n");
 	assert!(!Path::new(&pid_b).try_exists().unwrap());
