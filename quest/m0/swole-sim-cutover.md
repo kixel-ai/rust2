@@ -15,12 +15,13 @@ Non-goals: renaming [.github/workflows/valgrind.yml](/.github/workflows/valgrind
   - Leave `devShells.sanitize`'s `pkgs.valgrind` (Memcheck) and `miri` checks untouched.
 - **Workflow, comments, and docs:**
   - Keep [.github/workflows/valgrind.yml](/.github/workflows/valgrind.yml)'s filename so Kixel Quest bisect dispatch and existing quest references ([nightly-green](/quest/m0/nightly-green/README.md), [nightly-batch](/quest/m3/nightly-batch.md)) keep working; do not combine this migration with changing which runner owns the bisect workload.
-  - Preserve the historical stock-Valgrind series from [kixel-ai/rust2#995](https://github.com/kixel-ai/rust2/pull/995) and start a distinct SwoleSim baseline series (documenting the fingerprint boundary in [bench/ffi/README.md](/bench/ffi/README.md)).
+  - Preserve the historical stock-Valgrind series from [kixel-ai/rust2#995](https://github.com/kixel-ai/rust2/pull/995) and start a distinct SwoleSim baseline series (documenting the fingerprint boundary in [bench/ffi/README.md](/bench/ffi/README.md)); dated measurement docs ([bench/ffi/rs.md](/bench/ffi/rs.md), [bench/ffi/simd128.md](/bench/ffi/simd128.md)) keep their historical Valgrind wording.
   - Remove stale swole-Valgrind comments in [flake.nix](/flake.nix), [.github/workflows/valgrind.yml](/.github/workflows/valgrind.yml), [bench/ffi/README.md](/bench/ffi/README.md), [ffi/README.md](/ffi/README.md), [ffi/moq/bench/hooks.h](/ffi/moq/bench/hooks.h), and `ffi/moq/bench/export.*` / [ffi/moq/bench/moq-c.c](/ffi/moq/bench/moq-c.c) (including `export.ts`'s `--expose-gc` error string).
 - **Report schema readers:**
   - `rust2` currently has zero readers of `swole doctor --json` (`valgrind_cpu_features` -> `sim_cpu_features`) or `swole sim --report` (`skipped_by_valgrind` -> `skipped_by_sim`), so the issue's schema-reader bullet is a verified no-op unless any reader lands first (re-check with `git grep` during implementation).
 - **Verification:**
   - Run `nix develop .#bench --command just ffi count run` on `x86_64-linux` across all 6 `RUST2_COUNT_LANGS` programs (`rust`, `c`, `cpp`, `moq-c`, `python`, `ts-node`), confirming that the linked MoQ FFI hooks emit all expected bracketed rows under SwoleSim (not only that they compile).
+  - Run a paired-run stability check on the same build under SwoleSim for the 6 `RUST2_COUNT_LANGS` programs and record the refreshed stability measurement in [bench/ffi/README.md](/bench/ffi/README.md).
   - If any runtime hits an unsupported SwoleSim syscall or divergence, file an upstream `kixel-ai/swole` issue and add a `## Waiting` item rather than dropping the runtime from `RUST2_COUNT_LANGS`.
 
 ## Hosts
