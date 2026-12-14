@@ -715,7 +715,7 @@ fn compile(context: &Ctx, index: usize, deps: &[DepView], reached: &[Option<Arc<
 	// A prelinked executable needs its shared library, so the library joins the outputs it restores with.
 	let mut prelinked = Vec::new();
 	for file in files.iter().filter(|f| f.to_string_lossy().ends_with(link::PRELINK_SIDECAR)) {
-		prelinked.extend(link::prelink_outputs(&out_dir, &fs::read_to_string(file)?));
+		prelinked.extend(link::prelink_outputs(out_dir, &fs::read_to_string(file)?));
 	}
 	files.extend(prelinked);
 	files.sort();
