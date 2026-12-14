@@ -189,10 +189,12 @@ impl Callbacks for Check {
 	}
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		if self.primary {
-			let roots = roots::collect(tcx, self.key.starts_with("--annotated-only:"));
+			let annotated = self.key.starts_with("--annotated-only:");
+			let roots = roots::collect(tcx, annotated);
 			if !roots.is_empty() {
 				tcx.dcx().note("rust2-pure: checked roots");
-				verify::check(tcx, roots, self.key.contains(":true:"));
+				let closed = !annotated && tcx.entry_fn(()).is_some();
+				verify::check(tcx, roots, closed, self.key.contains(":true:"));
 			} else {
 				tcx.dcx().note("rust2-pure: empty crate");
 			}

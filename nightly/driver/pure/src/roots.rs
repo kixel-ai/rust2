@@ -1,12 +1,9 @@
 //! Select callable API paths, keeping the local span that exposes a foreign definition.
-use rust2_driver::reach::Node;
+use rust2_driver::reach::{self, Node};
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexMap};
 use rustc_hir::def::{DefKind, Res};
 use rustc_infer::{infer::TyCtxtInferExt, traits::ObligationCause};
-use rustc_middle::mir::{
-	ConstValue,
-	interpret::{GlobalAlloc, Scalar},
-};
+use rustc_middle::middle::privacy::Level;
 use rustc_middle::ty::{self, CallerBoundsIterator, GenericArgs, Instance, TyCtxt, TypeVisitableExt, TypingEnv};
 use rustc_span::{
 	Span, Symbol,
@@ -17,16 +14,6 @@ use rustc_trait_selection::traits::ObligationCtxt;
 use std::collections::VecDeque;
 
 pub(crate) type Roots<'tcx> = FxIndexMap<Node<'tcx>, Vec<(String, Span)>>;
-
-pub(super) fn pointer<'tcx>(tcx: TyCtxt<'tcx>, value: ConstValue, span: Span) -> Node<'tcx> {
-	if let Some(Scalar::Ptr(ptr, _)) = value.try_to_scalar()
-		&& let GlobalAlloc::Function { instance } = tcx.global_alloc(ptr.provenance.alloc_id())
-	{
-		return Node::Fn(instance);
-	}
-	tcx.dcx()
-		.span_fatal(span, "rust2-pure: unresolved constant function pointer")
-}
 
 fn function<'tcx>(tcx: TyCtxt<'tcx>, id: DefId, parent: GenericArgs<'tcx>) -> Node<'tcx> {
 	let identity = GenericArgs::identity_for_item(tcx, id);
@@ -82,7 +69,13 @@ pub(crate) fn collect(tcx: TyCtxt<'_>, annotated: bool) -> Roots<'_> {
 			}
 			owner = tcx.opt_parent(item);
 		}
-		if selected || (!annotated && entry.is_none() && tcx.effective_visibilities(()).is_reachable(local)) {
+		if selected
+			|| (!annotated
+				&& entry.is_none()
+				&& tcx
+					.effective_visibilities(())
+					.is_public_at_level(local, Level::ReachableThroughImplTrait))
+		{
 			roots
 				.entry(function(tcx, id, GenericArgs::empty()))
 				.or_insert_with(|| vec![(tcx.def_path_str(id), tcx.def_span(id))]);
@@ -114,15 +107,10 @@ fn exports<'tcx>(tcx: TyCtxt<'tcx>, add: &mut impl FnMut(Node<'tcx>, String, Spa
 				DefKind::Mod => queue.push_back((id, name, via)),
 				DefKind::Fn => add(function(tcx, id, GenericArgs::empty()), name, span),
 				DefKind::Static { .. } => add(Node::Static(id), name, span),
-				DefKind::Const if tcx.type_of(id).instantiate_identity().skip_norm_wip().is_fn_ptr() => {
-					match tcx.const_eval_poly(id) {
-						Ok(value) => add(pointer(tcx, value, span), name, span),
-						Err(_) => {
-							tcx.dcx()
-								.span_err(span, "rust2-pure: cannot evaluate constant function pointer");
-						}
-					}
-				}
+				DefKind::Const => match tcx.const_eval_poly(id) {
+					Ok(value) => reach::constant(tcx, value, |node| add(node, name.clone(), span)),
+					Err(err) => err.emit_note(tcx),
+				},
 				DefKind::Trait => {
 					for method in tcx.provided_trait_methods(id) {
 						add(
@@ -137,7 +125,10 @@ fn exports<'tcx>(tcx: TyCtxt<'tcx>, add: &mut impl FnMut(Node<'tcx>, String, Spa
 						// Effective visibility covers local types, including unnamed paths.
 						continue;
 					}
-					let ty = tcx.type_of(id).instantiate_identity().skip_norm_wip();
+					let ty = tcx.type_of(id).instantiate_identity();
+					let Ok(ty) = tcx.try_normalize_erasing_regions(TypingEnv::post_analysis(tcx, id), ty) else {
+						continue;
+					};
 					let Some(adt) = ty.ty_adt_def() else { continue };
 					let impls = traits.get_or_init(|| trait_impls(tcx));
 					for &imp in tcx
@@ -146,7 +137,9 @@ fn exports<'tcx>(tcx: TyCtxt<'tcx>, add: &mut impl FnMut(Node<'tcx>, String, Spa
 						.chain(impls.get(&adt.did()).into_iter().flatten())
 					{
 						let parent = if kind == DefKind::TyAlias {
-							let Some(args) = alias_args(tcx, id, imp) else { continue };
+							let Some(args) = alias_args(tcx, id, ty, imp) else {
+								continue;
+							};
 							args
 						} else {
 							GenericArgs::identity_for_item(tcx, imp)
@@ -201,7 +194,7 @@ fn trait_impls(tcx: TyCtxt<'_>) -> FxHashMap<DefId, Vec<DefId>> {
 
 // Unify both sides so a partially generic alias also exposes specialized impls.
 // Bind the remaining variables to identity parameters before leaving inference.
-fn alias_args<'tcx>(tcx: TyCtxt<'tcx>, alias: DefId, imp: DefId) -> Option<GenericArgs<'tcx>> {
+fn alias_args<'tcx>(tcx: TyCtxt<'tcx>, alias: DefId, ty: ty::Ty<'tcx>, imp: DefId) -> Option<GenericArgs<'tcx>> {
 	let (infcx, env) = tcx
 		.infer_ctxt()
 		.build_with_typing_env(TypingEnv::post_analysis(tcx, alias));
@@ -210,7 +203,7 @@ fn alias_args<'tcx>(tcx: TyCtxt<'tcx>, alias: DefId, imp: DefId) -> Option<Gener
 	let fresh = |id| infcx.fresh_args_for_item(tcx.def_span(alias), id);
 	let args = fresh(imp);
 	let params = fresh(alias);
-	let target = tcx.type_of(alias).instantiate(tcx, params).skip_norm_wip();
+	let target = ty::EarlyBinder::bind(tcx, ty).instantiate(tcx, params).skip_norm_wip();
 	let source = tcx.type_of(imp).instantiate(tcx, args).skip_norm_wip();
 	ocx.eq(&cause, env, source, target).ok()?;
 	for (id, vars) in [(imp, args), (alias, params)] {

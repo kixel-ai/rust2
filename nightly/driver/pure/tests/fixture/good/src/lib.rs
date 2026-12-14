@@ -156,3 +156,10 @@ pub fn hypot(x: f64, y: f32) -> f64 {
 
 pub type Fixed = clock::Source<u8>;
 pub const INCREMENT: fn(usize) -> usize = increment;
+
+pub fn guarded(x: u32) -> Option<u32> {
+	std::panic::catch_unwind(|| x.checked_mul(2).unwrap()).ok()
+}
+pub fn spin() {
+	std::hint::spin_loop()
+}

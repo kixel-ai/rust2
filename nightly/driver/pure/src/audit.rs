@@ -22,7 +22,31 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 	};
 	let original = &info.attrs;
 	// Validate at the owner, even for attributes on items that contribute no roots.
+	let mut audit = None;
 	for &(local, attrs) in original.map.iter() {
+		if let Some(checks) = find_attr!(attrs, LintCheck(checks) => checks) {
+			for lint in checks {
+				if !lint.lint_name.tool.is_some_and(|tool| tool.as_str() == "rust_pure") {
+					continue;
+				}
+				let span = lint.attr_span;
+				if lint.lint_name.name.as_str() != "impure" {
+					tcx.dcx().span_err(span, "unknown rust_pure lint");
+				} else if !matches!(lint.kind, LintCheckKind::Allow) {
+					tcx.dcx().span_err(span, "rust_pure::impure requires allow");
+				} else if local != ItemLocalId::ZERO
+					|| !matches!(tcx.def_kind(owner.def_id), DefKind::Fn | DefKind::AssocFn)
+				{
+					tcx.dcx()
+						.span_err(span, "allow(rust_pure::impure) requires a function body");
+				} else if let Some(reason) = lint.reason.filter(|s| !s.as_str().trim().is_empty()) {
+					audit = Some((span, reason));
+				} else {
+					tcx.dcx()
+						.span_err(span, "allow(rust_pure::impure) requires a nonempty reason");
+				}
+			}
+		}
 		for attr in attrs {
 			let Attribute::Tool(tool) = attr else { continue };
 			let [prefix, rest @ ..] = &*tool.path.segments else {
@@ -46,22 +70,9 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 		}
 	}
 	let attrs = original.get(ItemLocalId::ZERO);
-	let Some(checks) = find_attr!(attrs, LintCheck(checks) => checks) else {
+	let Some((span, reason)) = audit else {
 		return original;
 	};
-	let Some(lint) = checks.iter().find(|lint| {
-		lint.lint_name.tool.is_some_and(|tool| tool.as_str() == "rust_pure")
-			&& lint.lint_name.name.as_str() == "impure"
-			&& matches!(lint.kind, LintCheckKind::Allow)
-	}) else {
-		return original;
-	};
-	let Some(reason) = lint.reason.filter(|s| !s.as_str().trim().is_empty()) else {
-		tcx.dcx()
-			.span_err(lint.attr_span, "allow(rust_pure::impure) requires a nonempty reason");
-		return original;
-	};
-	let span = lint.attr_span;
 	let marker = Attribute::Tool(Box::new(AttrItem {
 		path: AttrPath {
 			segments: Box::new([Symbol::intern(MARKER), reason]),

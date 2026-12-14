@@ -9,7 +9,8 @@ use rustc_attr_ir::LangItem;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet, FxIndexSet};
 use rustc_hir::def::DefKind;
 use rustc_interface::interface::Config;
-use rustc_middle::mir::interpret::{AllocId, GlobalAlloc};
+use rustc_middle::mir::ConstValue;
+use rustc_middle::mir::interpret::{AllocId, GlobalAlloc, Scalar};
 use rustc_middle::mono::{CollectionMode, MonoItem};
 use rustc_middle::ty::{Instance, InstanceKind, TyCtxt, TypingEnv};
 use rustc_span::def_id::DefId;
@@ -224,7 +225,9 @@ impl<'tcx> Graph<'tcx> {
 				if let Ok(alloc) = tcx.eval_static_initializer(def_id) {
 					let mut seen = FxHashSet::default();
 					for &prov in alloc.inner().provenance().ptrs().values() {
-						self.alloc(tcx, prov.alloc_id(), at, &mut seen);
+						allocation(tcx, prov.alloc_id(), &mut seen, &mut |node| {
+							self.add(node, (at, DUMMY_SP))
+						});
 					}
 				}
 			}
@@ -240,30 +243,36 @@ impl<'tcx> Graph<'tcx> {
 		}
 		self.edges[from].push((at, span));
 	}
+}
 
-	/// What the allocation `id` points to, used by `from`, as the collector scans a static.
-	fn alloc(&mut self, tcx: TyCtxt<'tcx>, id: AllocId, from: usize, seen: &mut FxHashSet<AllocId>) {
-		if !seen.insert(id) {
-			return;
+/// Visit functions, vtables and statics referenced by an evaluated constant.
+pub fn constant<'tcx>(tcx: TyCtxt<'tcx>, value: ConstValue, mut visit: impl FnMut(Node<'tcx>)) {
+	let id = match value {
+		ConstValue::Scalar(Scalar::Ptr(ptr, _)) => ptr.provenance.alloc_id(),
+		ConstValue::Indirect { alloc_id, .. } | ConstValue::Slice { alloc_id, .. } => alloc_id,
+		_ => return,
+	};
+	allocation(tcx, id, &mut FxHashSet::default(), &mut visit);
+}
+
+fn allocation<'tcx>(tcx: TyCtxt<'tcx>, id: AllocId, seen: &mut FxHashSet<AllocId>, visit: &mut impl FnMut(Node<'tcx>)) {
+	if !seen.insert(id) {
+		return;
+	}
+	match tcx.global_alloc(id) {
+		GlobalAlloc::Static(def_id) => visit(Node::Static(def_id)),
+		GlobalAlloc::Memory(alloc) => {
+			for &prov in alloc.inner().provenance().ptrs().values() {
+				allocation(tcx, prov.alloc_id(), seen, visit);
+			}
 		}
-		match tcx.global_alloc(id) {
-			GlobalAlloc::Static(def_id) => {
-				self.add(Node::Static(def_id), (from, DUMMY_SP));
-			}
-			GlobalAlloc::Memory(alloc) => {
-				for &prov in alloc.inner().provenance().ptrs().values() {
-					self.alloc(tcx, prov.alloc_id(), from, seen);
-				}
-			}
-			GlobalAlloc::Function { instance } => {
-				self.add(Node::Fn(instance), (from, DUMMY_SP));
-			}
-			GlobalAlloc::VTable(ty, dyn_ty) => {
-				let principal =
-					(dyn_ty.principal()).map(|principal| tcx.instantiate_bound_regions_with_erased(principal));
-				self.alloc(tcx, tcx.vtable_allocation((ty, principal)), from, seen);
-			}
-			GlobalAlloc::TypeId { .. } => {}
+		GlobalAlloc::Function { instance } => visit(Node::Fn(instance)),
+		GlobalAlloc::VTable(ty, dyn_ty) => {
+			let principal = dyn_ty
+				.principal()
+				.map(|principal| tcx.instantiate_bound_regions_with_erased(principal));
+			allocation(tcx, tcx.vtable_allocation((ty, principal)), seen, visit);
 		}
+		GlobalAlloc::TypeId { .. } => {}
 	}
 }

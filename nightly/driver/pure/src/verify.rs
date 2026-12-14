@@ -1,7 +1,7 @@
 //! Walk concrete and polymorphic bodies together. A conditional edge is never a leaf
 //! in a concrete caller's graph, which has its own instance of the generic function.
 use crate::roots::Roots;
-use rust2_driver::reach::{Expansion, Graph, Node};
+use rust2_driver::reach::{self, Expansion, Graph, Node};
 use rustc_attr_ir::LangItem;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_hir::def::DefKind;
@@ -11,9 +11,8 @@ use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::{self, Instance, InstanceKind, ShimKind, Ty, TyCtxt, TypeVisitableExt, TypingEnv};
 use rustc_span::{Span, def_id::DefId};
 
-pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) {
+pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, verbose: bool) {
 	let mut failures = FxHashMap::default();
-	let library = tcx.entry_fn(()).is_none();
 	let mut obligations = FxHashSet::default();
 	let graph = Graph::walk(
 		tcx,
@@ -23,17 +22,20 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) 
 		|at, node| {
 			let id = node.def_id();
 			let leaf = Expansion::Resolved(Vec::new());
-			if rustc_attr_ir::find_attr!(
-				tcx,
-				id,
-				Lang(
-					LangItem::BeginPanic
-						| LangItem::PanicImpl
-						| LangItem::PanicFmt
-						| LangItem::PanicDisplay
-						| LangItem::PanicNounwind
-				)
-			) {
+			let kind = tcx.def_kind(id);
+			let function = matches!(kind, DefKind::Fn | DefKind::AssocFn);
+			if function
+				&& rustc_attr_ir::find_attr!(
+					tcx,
+					id,
+					Lang(
+						LangItem::BeginPanic
+							| LangItem::PanicImpl
+							| LangItem::PanicFmt
+							| LangItem::PanicDisplay
+							| LangItem::PanicNounwind
+					)
+				) {
 				return leaf;
 			}
 			if tcx.is_foreign_item(id) {
@@ -52,17 +54,20 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) 
 				Node::Static(_) => return Expansion::Mir,
 			};
 			if matches!(instance.def, InstanceKind::Item(_)) {
-				if matches!(tcx.def_kind(id), DefKind::Ctor(..)) {
+				if matches!(kind, DefKind::Ctor(..)) {
 					return leaf;
 				}
-				if let Some((span, reason)) = crate::audit::reason(tcx, id) {
+				if function && let Some((span, reason)) = crate::audit::reason(tcx, id) {
 					if verbose {
 						tcx.dcx()
 							.span_note(span, format!("rust2-pure: trusting {instance}: {reason}"));
 					}
 					return leaf;
 				}
-				if !tcx.is_mir_available(id) {
+				// Constants have CTFE bodies even when no runtime MIR is encoded.
+				if !matches!(kind, DefKind::AssocConst | DefKind::Const | DefKind::AnonConst)
+					&& !tcx.is_mir_available(id)
+				{
 					failures.insert(at, (tcx.def_span(id), format!("missing MIR for {instance}")));
 					return leaf;
 				}
@@ -73,7 +78,8 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) 
 				env,
 				calls: vec![],
 				failure: None,
-				obligations: library.then_some(&mut obligations),
+				promoted: FxHashSet::default(),
+				obligations: (!closed).then_some(&mut obligations),
 			};
 			scan.body();
 			if let Some(failure) = scan.failure {
@@ -162,7 +168,9 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, verbose: bool) 
 fn allowed(name: &str) -> bool {
 	matches!(
 		name,
-		"__rust_alloc"
+		"__rust_panic_cleanup"
+			| "__rust_start_panic"
+			| "__rust_alloc"
 			| "__rust_alloc_zeroed"
 			| "__rust_dealloc"
 			| "__rust_realloc"
@@ -211,6 +219,7 @@ fn allowed(name: &str) -> bool {
 struct Scan<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
 	instance: Instance<'tcx>,
+	promoted: FxHashSet<mir::UnevaluatedConst<'tcx>>,
 	calls: Vec<(Node<'tcx>, Span)>,
 	failure: Option<(Span, String)>,
 	env: TypingEnv<'tcx>,
@@ -235,6 +244,13 @@ impl<'tcx> Scan<'_, 'tcx> {
 			}
 			_ => tcx.instance_mir(instance.def),
 		};
+		self.blocks(body);
+	}
+
+	fn blocks(&mut self, body: &mir::Body<'tcx>) {
+		let tcx = self.tcx;
+		let instance = self.instance;
+		let generic = instance.args.has_param();
 		let blocks = if generic {
 			mir::traversal::reachable_as_bitset(body)
 		} else {
@@ -249,7 +265,15 @@ impl<'tcx> Scan<'_, 'tcx> {
 				TerminatorKind::Call { func, .. } | TerminatorKind::TailCall { func, .. } => {
 					let ty = self.subst(func.ty(body, tcx));
 					match *ty.kind() {
-						ty::FnDef(id, args) => self.call(id, args.skip_binder(), span),
+						ty::FnDef(id, args) => {
+							// rustc already follows direct concrete calls. Still classify
+							// virtual calls and LLVM intrinsics at their use site.
+							if let Some(target) = self.resolve(id, args.skip_binder(), span)
+								&& generic
+							{
+								self.edge(target, span);
+							}
+						}
 						ty::FnPtr(..) => self.obligation(span, format!("function pointer `{ty}` is pure")),
 						_ => self.failure = Some((span, format!("unresolved call to {ty}"))),
 					}
@@ -383,6 +407,12 @@ impl<'tcx> Scan<'_, 'tcx> {
 	}
 
 	fn call(&mut self, id: DefId, args: ty::GenericArgs<'tcx>, span: Span) {
+		if let Some(target) = self.resolve(id, args, span) {
+			self.edge(target, span);
+		}
+	}
+
+	fn resolve(&mut self, id: DefId, args: ty::GenericArgs<'tcx>, span: Span) -> Option<Instance<'tcx>> {
 		let tcx = self.tcx;
 		let env = if args.has_param() {
 			self.env
@@ -408,8 +438,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 					}
 				}
 				InstanceKind::Intrinsic(_) => {}
-				_ if self.instance.args.has_param() => self.edge(target, span),
-				_ => {}
+				_ => return Some(target),
 			},
 			Ok(None)
 				if args.has_param()
@@ -428,35 +457,64 @@ impl<'tcx> Scan<'_, 'tcx> {
 			}
 			_ => self.failure = Some((span, format!("unresolved call to {}", tcx.def_path_str(id)))),
 		}
+		None
 	}
 }
 
 impl<'tcx> Visitor<'tcx> for Scan<'_, 'tcx> {
+	fn visit_terminator(&mut self, term: &mir::Terminator<'tcx>, location: mir::Location) {
+		// Direct calls are resolved in blocks. A function item in any other
+		// operand (including an argument) supplies a callable of its own.
+		if let TerminatorKind::Call { func, args, .. } | TerminatorKind::TailCall { func, args, .. } = &term.kind
+			&& let mir::Operand::Constant(c) = func
+			&& matches!(c.const_.ty().kind(), ty::FnDef(..))
+		{
+			for arg in args {
+				self.visit_operand(&arg.node, location);
+			}
+		} else {
+			self.super_terminator(term, location);
+		}
+	}
+
 	fn visit_const_operand(&mut self, constant: &mir::ConstOperand<'tcx>, _: mir::Location) {
-		// A captureless closure passed to e.g. Iterator::map is a ZST
-		// constant instead of an aggregate in optimized MIR.
-		if let ty::Closure(id, args) | ty::CoroutineClosure(id, args) = *self.subst(constant.const_.ty()).kind() {
-			self.edge(Instance::new_raw(id, args), constant.span);
+		let span = constant.span;
+		match *self.subst(constant.const_.ty()).kind() {
+			ty::FnDef(id, args) => return self.call(id, args.skip_binder(), span),
+			ty::Closure(id, args) | ty::CoroutineClosure(id, args) => {
+				return self.edge(Instance::new_raw(id, args), span);
+			}
+			_ => {}
 		}
 		if !self.instance.args.has_param() {
 			return;
 		}
 		let tcx = self.tcx;
-		if let Some(id) = constant.check_static_ptr(tcx) {
-			self.calls.push((Node::Static(id), constant.span));
-		} else if constant.const_.ty().is_fn_ptr() {
-			let operand = self
-				.instance
-				.instantiate_mir(tcx, ty::EarlyBinder::bind(tcx, constant.const_));
-			match operand.eval(tcx, self.env, constant.span) {
-				Ok(value) => self
-					.calls
-					.push((crate::roots::pointer(tcx, value, constant.span), constant.span)),
-				Err(mir::interpret::ErrorHandled::TooGeneric(_)) => {
-					self.obligation(constant.span, "the supplied constant function pointer is pure".into())
-				}
+		let operand = self
+			.instance
+			.instantiate_mir(tcx, ty::EarlyBinder::bind(tcx, constant.const_));
+		if !operand.has_param() {
+			match operand.eval(tcx, self.env, span) {
+				Ok(value) => reach::constant(tcx, value, |node| self.calls.push((node, span))),
 				Err(err) => err.emit_note(tcx),
 			}
+			return;
+		}
+		let mir::Const::Unevaluated(uv, ty) = operand else {
+			return;
+		};
+		// Promoted callback tables such as RawWakerVTable depend on the
+		// caller's substitutions and cannot be evaluated until monomorphization.
+		if let Some(index) = uv.promoted {
+			if self.promoted.insert(uv) {
+				let caller = self.instance;
+				self.instance = Instance::new_raw(uv.def, uv.args);
+				self.blocks(&tcx.promoted_mir(uv.def)[index]);
+				self.instance = caller;
+			}
+		} else if !ty.is_primitive() {
+			// A generic associated constant can itself build a table of callbacks.
+			self.call(uv.def, uv.args, span);
 		}
 	}
 }
@@ -464,6 +522,9 @@ impl<'tcx> Visitor<'tcx> for Scan<'_, 'tcx> {
 fn simd(name: &str) -> bool {
 	if matches!(name, "llvm.x86.sse.ldmxcsr" | "llvm.x86.sse.stmxcsr") {
 		return false;
+	}
+	if name == "llvm.aarch64.isb" || name.starts_with("llvm.aarch64.crc32") {
+		return true;
 	}
 	[
 		"llvm.aarch64.neon.",

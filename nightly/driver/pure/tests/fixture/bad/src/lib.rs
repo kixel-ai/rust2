@@ -216,3 +216,57 @@ pub fn generic_owner<T: Send + 'static>(x: T) {
 	drop(bytes::Bytes::from_owner(Wrapped(x, Owner)))
 }
 pub const PUBLIC_CLOCK: fn() -> std::time::Instant = std::time::Instant::now;
+
+struct Notify<T>(T);
+impl<T: Send + Sync + 'static> std::task::Wake for Notify<T> {
+	fn wake(self: std::sync::Arc<Self>) {
+		foreign()
+	}
+}
+pub fn waker<T: Send + Sync + 'static>(value: T) {
+	std::task::Waker::from(std::sync::Arc::new(Notify(value))).wake()
+}
+pub fn table<T>(i: usize) {
+	const TABLE: [fn(); 1] = [foreign];
+	TABLE[i]()
+}
+pub const CALLBACKS: [fn(); 1] = [foreign];
+pub fn item() -> impl Fn() {
+	foreign
+}
+pub fn ids() -> impl Iterator<Item = ()> {
+	std::iter::repeat_with(foreign)
+}
+pub trait Consumer {
+	fn consume(&self, f: impl Fn());
+}
+pub fn pass_item(c: impl Consumer) {
+	c.consume(foreign)
+}
+struct Ticks;
+impl Iterator for Ticks {
+	type Item = ();
+	fn next(&mut self) -> Option<()> {
+		foreign();
+		None
+	}
+}
+pub fn ticks() -> impl Iterator<Item = ()> {
+	Ticks
+}
+pub trait Platform {
+	type Time;
+}
+pub struct Host;
+impl Platform for Host {
+	type Time = std::time::Instant;
+}
+pub type Projected = <Host as Platform>::Time;
+
+struct Dispatch<T>(T);
+impl<T> Dispatch<T> {
+	const TABLE: [fn(T); 1] = [|_| foreign()];
+}
+pub fn associated<T>(value: T, i: usize) {
+	Dispatch::<T>::TABLE[i](value)
+}

@@ -15,7 +15,7 @@ fn check(args: &[&str], pass: bool, expected: &[&str]) {
 		.output()
 		.unwrap();
 	let stderr = String::from_utf8(output.stderr).unwrap();
-	if args.contains(&"--bin") {
+	if args.contains(&"--bin") && !args.contains(&"--annotated-only") {
 		assert!(!stderr.contains("conditional:"), "{stderr}");
 	}
 	assert_eq!(output.status.success(), pass, "{args:?}\n{stderr}");
@@ -74,6 +74,15 @@ fn workspace() {
 			"bad::Incoming::next` reaches foreign import",
 			"bad::System::read` reaches foreign import",
 			"bad::generic_callback` reaches foreign import `outside`",
+			"bad::waker` reaches foreign import `outside`",
+			"bad::associated` reaches foreign import `outside`",
+			"bad::table` reaches foreign import `outside`",
+			"bad::CALLBACKS` reaches foreign import `outside`",
+			"bad::item` reaches foreign import `outside`",
+			"bad::ids` reaches foreign import `outside`",
+			"bad::pass_item` reaches foreign import `outside`",
+			"Ticks as std::iter::Iterator>::next` reaches foreign import `outside`",
+			"bad::Projected::now` reaches foreign import",
 			"bad::generic_owner` reaches foreign import `outside`",
 			"bad::PUBLIC_CLOCK` reaches foreign import",
 			"bad::generic_map` reaches foreign import",
@@ -114,17 +123,37 @@ fn workspace() {
 		false,
 		&["main", "foreign import", "entry.rs:"],
 	);
-	let mixed = ["--annotated-only", "--", "--locked", "-p", "empty", "-p", "mixed"];
+	check(
+		&["--annotated-only", "--", "--locked", "-p", "empty", "--bin", "entry"],
+		true,
+		&["conditional: pure if function pointer", "entry.rs:"],
+	);
+	let mixed = [
+		"--annotated-only",
+		"--",
+		"--locked",
+		"--lib",
+		"-p",
+		"empty",
+		"-p",
+		"mixed",
+	];
 	check(&mixed, true, &[]);
 	check(&mixed, true, &[]);
 	check(
-		&["--annotated-only", "--", "--locked", "-p", "empty"],
+		&["--annotated-only", "--", "--locked", "-p", "empty", "--lib"],
 		false,
 		&["no annotated root"],
 	);
 	check(
 		&["--", "--locked", "-p", "empty", "--lib", "--features", "invalid"],
 		false,
-		&["unknown rust_pure attribute", "rust_pure::pure requires", "lib.rs:"],
+		&[
+			"unknown rust_pure attribute",
+			"rust_pure::pure requires",
+			"unknown rust_pure lint",
+			"requires a function body",
+			"lib.rs:",
+		],
 	);
 }

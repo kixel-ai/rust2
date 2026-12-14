@@ -1,3 +1,4 @@
+#[cfg_attr(rust_pure, rust_pure::pure)]
 fn call(f: fn()) {
 	f()
 }

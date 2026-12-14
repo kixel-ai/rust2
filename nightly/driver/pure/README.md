@@ -22,8 +22,8 @@ points. A public re-export exposes the dependency's public methods and
 associated functions as independent roots. For example, a crate consisting
 of `pub use std::time::Instant as Clock;` fails at that export because
 `Clock::now` reads the host clock. The check includes applicable trait implementations,
-default methods on re-exported traits and public methods on types returned
-from private modules. Type aliases retain their arguments, so an alias with
+default methods on re-exported traits, public methods on types returned
+from private modules and trait methods on types hidden behind `impl Trait`. Type aliases retain their arguments, so an alias with
 a fixed hasher only exposes methods available with that hasher. A private
 import adds no root.
 
@@ -59,21 +59,23 @@ reports the reason under `--verbose`. Argument evaluation stays in the caller.
 
 ## Caller-supplied capabilities
 
-A library passes **conditionally** on the purity of the operations its
-caller supplies. The check rules out ambient authority, such as reading
-the clock directly. It allows the library to use a capability passed to
-it, such as a callback, a trait implementation or a formatting sink.
+A library or an independently selected binary helper passes **conditionally**
+on the purity of the operations its caller supplies. Reading the clock
+directly fails. Calling a supplied callback, trait implementation or
+formatting sink can pass.
 
 For example, `decode<R: bytes::Buf>` can call `R::chunk`. The checker
 reports the obligation at the call site and checks the selected impl when
 a concrete caller supplies `R`. The same rule covers a `fn()` parameter,
 a `dyn Trait` receiver, the writer behind a `Formatter` and the destructor
-stored in an owned `Bytes`. Local indirect calls get source notes. A
-dependency can also use a supplied capability, even if the public type
-has no generic parameters.
+stored in an owned `Bytes`. Local indirect calls get source notes.
+Indirect calls inside dependencies are trusted without a note. This
+includes calls through global hooks such as a logger installed with
+`log::set_logger`. The check cannot tell where an indirect target came from.
 
-The checker follows the targets code constructs, including function
-pointers, trait object methods and drops, closures, and futures. Returning
+The checker follows targets constructed by reachable code, including
+function items, callback tables, trait object methods and drops, closures,
+and futures. Returning
 a lazy iterator that reads the clock fails even when the library never
 iterates it. Constructing `Bytes::from_owner` with an owner whose drop
 does I/O fails too. The check can reject a target that is built but never
