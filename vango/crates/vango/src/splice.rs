@@ -512,7 +512,9 @@ pub fn attempt(context: &Ctx, edit: Edit) -> Result<Option<Built>> {
 		None => edit.invocation.clone(),
 	};
 	let mounts = context.mounts_for(unit);
-	let finished = process::run(&invocation, &context.jobserver, mounts, |line| render(line, mounts))?;
+	let finished = process::run(&invocation, &context.jobserver, mounts, |line| {
+		render(line, mounts);
+	})?;
 	drop(token);
 	if !finished.status.success() {
 		bail!("rustc failed with {}", finished.status);

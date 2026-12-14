@@ -12,7 +12,7 @@ export interface Harness {
 	/** Case `name`'s input from the bytes generated for it, if not its op then those bytes. */
 	input?(name: string, tail: Uint8Array): Uint8Array;
 	/** Inputs it names, which run with the generated ones. */
-	cases?: Uint8Array[];
+	cases?: Iterable<Uint8Array>;
 }
 
 const MASK = 0xffffffffffffffffn;
@@ -118,22 +118,22 @@ export function byCase(harness: Harness, count: number, salt = 0n): Map<string, 
  * every first byte with every short tail, each boundary through the first eight, and
  * `count` random inputs, salted by `salt`; then the inputs it names.
  */
-export function inputs(harness: Harness, count: number, salt = 0n): Uint8Array[] {
-	let inputs: Uint8Array[] = [new Uint8Array(0)];
+export function* inputs(harness: Harness, count: number, salt = 0n): Generator<Uint8Array> {
+	yield new Uint8Array(0);
 	if (harness.ops) {
-		inputs = inputs.concat(...byCase(harness, count, salt).values());
+		for (const group of byCase(harness, count, salt).values()) yield* group;
 	} else {
 		for (let op = 0; op < 256; op++) {
-			inputs.push(Uint8Array.of(op));
-			for (let b = 0; b < 256; b += 17) inputs.push(Uint8Array.of(op, b));
+			yield Uint8Array.of(op);
+			for (let b = 0; b < 256; b += 17) yield Uint8Array.of(op, b);
 		}
 		const wide = boundaries();
-		for (let op = 0; op < 8; op++) for (const tail of wide) inputs.push(Uint8Array.of(op, ...tail));
+		for (let op = 0; op < 8; op++) for (const tail of wide) yield Uint8Array.of(op, ...tail);
 		const stream = new Stream(SEED ^ (salt << 1n));
 		for (let i = 0; i < count; i++) {
 			const len = Number(stream.next() % 48n);
-			inputs.push(Uint8Array.of(stream.byte(), ...Array.from({ length: len }, () => stream.interesting())));
+			yield Uint8Array.of(stream.byte(), ...Array.from({ length: len }, () => stream.interesting()));
 		}
 	}
-	return inputs.concat(harness.cases ?? []);
+	if (harness.cases) yield* harness.cases;
 }
