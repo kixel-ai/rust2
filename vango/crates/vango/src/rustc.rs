@@ -178,6 +178,24 @@ pub fn compile(
 	if let OutDir::Hashed { suffix, .. } = &out_dir {
 		args.extend(["-C".into(), format!("extra-filename={suffix}")]);
 	}
+	if links(unit) && platform.triple.contains("-apple-") && crate::link::linker(session, unit.kind)?.is_cc() {
+		// ld64 expands "." to the workspace. Relative debug-map paths only relocate
+		// within the same layout, and the cache key abstracts away the target directory.
+		if layout.root == workspace.root.join("target/vango") {
+			args.extend(["-C".into(), "link-arg=-Wl,-oso_prefix,.".into()]);
+		}
+		// rustc loads proc macros by path, but ld64 also records the output path as their ID.
+		if !test && unit.target.is_proc_macro() && !profile.rpath {
+			args.extend([
+				"-C".into(),
+				format!(
+					"link-arg=-Wl,-install_name,@rpath/lib{}{}.dylib",
+					crate_name(unit),
+					out_dir.suffix()
+				),
+			]);
+		}
+	}
 	let mapped = |path: &Path| mounts.map_or_else(|| path.to_owned(), |m| m.guest(path));
 	args.extend(["--out-dir".into(), utf8(&mapped(out_dir.dir()))?.into()]);
 	let (trampoline, link_env) =

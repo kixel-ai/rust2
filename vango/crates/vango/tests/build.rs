@@ -1478,6 +1478,24 @@ fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 	}
 	// Each action must be imported at least once before the other build can reuse it locally.
 	assert!(remote_hits >= ran as u64);
+
+	#[cfg(target_os = "macos")]
+	{
+		// Run the restored binary directly so a new package selection can't rebuild it.
+		let expand = fs::read_dir(worktree.join("target/vango/debug/deps"))
+			.unwrap()
+			.map(|entry| entry.unwrap().path())
+			.find(|path| {
+				path.extension().is_none() && path.file_name().unwrap().to_string_lossy().starts_with("expand-")
+			})
+			.unwrap();
+		let restored = run(&expand);
+		assert!(restored.contains("test expands ... ok"));
+		assert_eq!(
+			results(restored.as_bytes()),
+			cargo_results(&worktree, &["-p", "macros", "--test", "expand"])
+		);
+	}
 }
 
 #[test]

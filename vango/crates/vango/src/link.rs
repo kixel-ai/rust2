@@ -114,10 +114,11 @@ pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	// The unified binary's dispatcher compiles with the C driver's defaults, which build for the host,
 	// so only a link for the host's own triple may share one.
 	let host = platform.triple == session.toolchain.host.triple;
-	let Some(program) = &linker(session, unit.kind)?.program else {
+	let linker = linker(session, unit.kind)?;
+	if linker.program.is_none() {
 		return Ok(Plan::Rustc);
-	};
-	if unit.mode == Mode::Test && shared_objects && !split && host && cc_like(program) {
+	}
+	if unit.mode == Mode::Test && shared_objects && !split && host && linker.is_cc() {
 		Ok(Plan::Capture)
 	} else {
 		Ok(Plan::Exec)
@@ -210,6 +211,13 @@ pub struct Linker {
 	/// cannot find it as rustc does, so such links key `PATH` instead: MSVC, whose linker rustc locates
 	/// itself, a default only rustc knows, or a linker that is missing, which fails in rustc's own words.
 	pub digest: Option<Digest>,
+}
+
+impl Linker {
+	/// Whether the linker accepts compiler-driver flags such as `-Wl,`.
+	pub fn is_cc(&self) -> bool {
+		self.program.as_deref().is_some_and(cc_like)
+	}
 }
 
 /// The linker units of `kind` run, resolved when a unit of that platform first links, so a platform
