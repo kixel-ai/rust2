@@ -51,6 +51,7 @@ func Capacities22(a *Batch2, b *Batch2) (uint, error)
 func Capacities24(a *Batch2, b *Batch) (uint, error)
 func Capacities42(a *Batch, b *Batch2) (uint, error)
 func Capacities44(a *Batch, b *Batch) (uint, error)
+func CellMap(keys []p_rt.Tuple2[Cell, uint32]) []p_rt.Tuple2[Cell, uint32]
 func CertDer(cert *p_tls.Cert) (p_std.Bytes, error)
 func CertLen(cert *p_tls.Cert) (uint, error)
 func Certify(der p_std.Bytes) *p_tls.Cert
@@ -146,6 +147,7 @@ func Grow(area *p_dep.Area, by uint32) (*p_dep.Area, error)
 func Halve(v uint32) (uint32, error)
 func Halved(ctx context.Context, n uint32) (*uint32, error)
 func Halves(span Span) (p_rt.Tuple2[uint32, uint32], p_rt.Tuple2[uint32, uint32])
+func HasEntry(keys []PathEntry, key PathEntry) (bool, error)
 func HasInstant(at *p_std_.Instant) (bool, error)
 func HasText(note Note) bool
 func Head(bytes p_std.Bytes, n uint32) p_std.Bytes
@@ -173,6 +175,27 @@ func KeptPoint(from Point) uint64
 func KeptPolarPoint(from PolarPoint) uint64
 func KeptSize(from p_dep.Size) uint64
 func KeptWrapU32(from WrapU32) uint64
+func KeyArrays(keys [][]uint32) ([][]uint32, error)
+func KeyBlocks(keys [][]uint32) [][]uint32
+func KeyBounds(keys []p_rt.BoundU64) []p_rt.BoundU64
+func KeyBytes(keys []p_std.Bytes) []p_std.Bytes
+func KeyFixed(keys [][4]byte) [][4]byte
+func KeyHandleLists(keys [][]*Key) ([][]*Key, error)
+func KeyHandleMap(keys []p_rt.Tuple2[*Key, uint32]) ([]p_rt.Tuple2[*Key, uint32], error)
+func KeyHandlePairs(keys []p_rt.Tuple2[*Key, []uint32]) ([]p_rt.Tuple2[*Key, []uint32], error)
+func KeyIps(keys []p_std.IpAddr) []p_std.IpAddr
+func KeyLimits(keys []p_rt.BoundsU64) []p_rt.BoundsU64
+func KeyNested(keys [][][]p_rt.Tuple2[[]uint32, string]) ([][][]p_rt.Tuple2[[]uint32, string], error)
+func KeyNumbers(keys []p_rt.Tuple4[p_std.Duration, p_std.NonZero[uint32], p_std.U128, p_std.I128]) []p_rt.Tuple4[p_std.Duration, p_std.NonZero[uint32], p_std.U128, p_std.I128]
+func KeyPoints(keys [][]*[]uint32) ([][]*[]uint32, error)
+func KeyRanges(keys []p_rt.RangeU32) []p_rt.RangeU32
+func KeySequences(keys []p_rt.Tuple2[[]p_std.Str, []p_std.Str]) []p_rt.Tuple2[[]p_std.Str, []p_std.Str]
+func KeySockets(keys []p_std.SocketAddr) []p_std.SocketAddr
+func KeySocketsV4(keys []p_std.SocketAddrV4) []p_std.SocketAddrV4
+func KeySocketsV6(keys []p_std.SocketAddrV6) []p_std.SocketAddrV6
+func KeyTrees(keys [][][]uint32) [][][]uint32
+func KeyTuple(keys []p_rt.Tuple4[[]uint32, *p_std.Option[uint32], p_std.Result[uint32, p_std.Str], p_std.SocketAddr]) []p_rt.Tuple4[[]uint32, *p_std.Option[uint32], p_std.Result[uint32, p_std.Str], p_std.SocketAddr]
+func KeyVectors(keys [][][]uint32) [][][]uint32
 func Labeled_[T any](ctx context.Context, label p_std.Str, future func(context.Context) T) (T, error)
 func LampToggle(self *Lamp) bool
 func Lasting(draft *Draft) (bool, error)
@@ -225,6 +248,11 @@ func Paired(f func() uint8, fUnwind func() uint8) uint8
 func Parents(paths []string) ([]*string, error)
 func ParseCert(text p_std.Str) (uint32, error)
 func ParseLater(ctx context.Context, text p_std.Str) (uint32, error)
+func PathKeys(keys []string) ([]string, error)
+func PathMaps(keys [][]p_rt.Tuple2[string, uint32]) ([][]p_rt.Tuple2[string, uint32], error)
+func PathMembers(keys []string) ([]string, error)
+func PathSets(keys [][]string) ([][]string, error)
+func PathTree(keys []p_rt.Tuple2[string, uint32]) ([]p_rt.Tuple2[string, uint32], error)
 func Peek(tally *Tally, peek func(*Tally) uint32) (uint32, error)
 func PendHolding(ctx context.Context, token *Token) error
 func Placed(ctx context.Context, future func(context.Context) (Point, error)) (p_std.Str, error)
@@ -293,6 +321,7 @@ func SeekTo(file io.ReadSeeker, at uint64) (uint64, error)
 func Sensed(sensor Sensor) uint32
 func SensorVtable_() unsafe.Pointer
 func Sentence(words *[]p_std.Str) p_std.Str
+func SharedKeyMap() []p_rt.Tuple2[*Key, uint32]
 func Shift(by func() uint32, cBy uint32) uint32
 func Since(later *p_std_.Instant, earlier *p_std_.Instant) (p_std.Duration, error)
 func Span_(start uint32, end uint32) uint32
@@ -318,7 +347,10 @@ func SumU32(items []uint32) uint64
 func SummedUpReceipt(totaled *Receipt) (uint32, error)
 func Sums(rows [][]uint32) []uint32
 func Swapped(pair p_rt.Tuple2[p_std.Str, uint32]) (uint32, p_std.Str)
-func Tagged(doc *p_serdejson.Json, tag p_std.Str) (*p_serdejson.Json, error)
+func TagPairs(keys []p_rt.Tuple2[*Tagged, []Tagged]) ([]p_rt.Tuple2[*Tagged, []Tagged], error)
+func TaggedKeys(keys [][]Tagged) [][]Tagged
+func TaggedMap(keys []p_rt.Tuple2[Tagged, uint32]) []p_rt.Tuple2[Tagged, uint32]
+func Tagged_(doc *p_serdejson.Json, tag p_std.Str) (*p_serdejson.Json, error)
 func Tail(file io.ReadSeeker, len_ uint64) (p_std.Bytes, uint64, error)
 func Tallied(receipt *Receipt) (uint32, error)
 func TallyLogCount(log Log) uint32
@@ -338,6 +370,9 @@ func Unescaped(text p_std.Str) p_std.Str
 func UnescapedLater(ctx context.Context, text p_std.Str) (p_std.Str, error)
 func UnescapedMaybe(ctx context.Context, text *p_std.Str) (*p_std.Str, error)
 func Unhook() error
+func UniqueLists(keys [][]*UniqueKey) ([][]*UniqueKey, error)
+func UniqueMap(keys []p_rt.Tuple2[*UniqueKey, uint32]) ([]p_rt.Tuple2[*UniqueKey, uint32], error)
+func UniqueTrees(keys [][]*UniqueKey) ([][]*UniqueKey, error)
 func Unparsed(text p_std.Str) *p_core.NumParseIntError
 func UnparsedKind(error_ *p_core.NumParseIntError) (p_std.Str, error)
 func UnparsedMessage(error_ *p_core.NumParseIntError) (p_std.Str, error)
@@ -1063,6 +1098,13 @@ func (self *Codecs) Close() error
 func (self *Codecs) Ids() (uint32, error)
 func (self *Codecs) ListGet() ([]*p_tls.Codec, error)
 func (self *Codecs) ListSet(value []*p_tls.Codec) error
+type CopyKey struct {
+	Handle_ *p_rt.Handle_
+}
+func NewCopyKey(id uint32) *CopyKey
+func (self *CopyKey) Clone() (*CopyKey, error)
+func (self *CopyKey) Close() error
+func (self *CopyKey) Equal(other *CopyKey) (bool, error)
 type Core struct {
 	Id uint32
 }
@@ -1371,6 +1413,14 @@ func (self *Hooked) Equal(other *Hooked) (bool, error)
 func (self *Hooked) GoString() string
 func (self *Hooked) NGet() (uint64, error)
 func (self *Hooked) NSet(value uint64) error
+type IdKey struct {
+	Id      uint32
+	Ignored float64
+	Kotlin  string
+	Handle  *CopyKey
+}
+func IdKeys(keys []IdKey) ([]IdKey, error)
+func (self IdKey) Equal(other IdKey) (bool, error)
 type InnerU8 struct {
 	Value uint8
 }
@@ -1396,12 +1446,45 @@ func (self JvmStatic) GoString() string
 type Key struct {
 	Handle_ *p_rt.Handle_
 }
+func KeyHandles(keys []*Key) ([]*Key, error)
 func NewKey(name p_std.Str) *Key
+func SharedKeys() []*Key
 func (self *Key) Clone() (*Key, error)
 func (self *Key) Close() error
 func (self *Key) Equal(other *Key) (bool, error)
 func (self *Key) GoString() string
 func (self *Key) HashOf() (uint64, error)
+type KeyBag struct {
+	Handle_ *p_rt.Handle_
+}
+func KeyBags(keys []*KeyBag) ([]*KeyBag, error)
+func NewKeyBag(key *Key) (*KeyBag, error)
+func (self *KeyBag) Close() error
+func (self *KeyBag) Equal(other *KeyBag) (bool, error)
+func (self *KeyBag) KeyGet() (*Key, error)
+func (self *KeyBag) KeySet(value *Key) error
+type KeyFields struct {
+	Paths   []string
+	Names   []p_rt.Tuple2[string, uint32]
+	Point   []uint32
+	Tags    []Tagged
+	Address p_std.SocketAddr
+	Bytes   p_std.Bytes
+	Elapsed p_std.Duration
+}
+func KeyFields_(keys []KeyFields) ([]KeyFields, error)
+func (self KeyFields) Equal(other KeyFields) (bool, error)
+type KeyIndex struct {
+	Handle_ *p_rt.Handle_
+}
+func NewKeyIndex(keys []*Key) (*KeyIndex, error)
+func (self *KeyIndex) Close() error
+func (self *KeyIndex) Contains(key *Key) (bool, error)
+type KeyRef struct {
+	Key *CopyKey
+}
+func CopyKeys(keys []KeyRef) ([]KeyRef, error)
+func (self KeyRef) Equal(other KeyRef) (bool, error)
 type Knob struct {
 	Level uint64
 }
@@ -1847,6 +1930,12 @@ func (self *Pass) Equal(other *Pass) (bool, error)
 func (self *Pass) GoString() string
 func (self *Pass) PartialCompare(other *Pass) (int, bool, error)
 func (self *Pass) Redeem() (uint32, error)
+type PathEntry struct {
+	Path  string
+	Count uint32
+}
+func PathEntries(keys []PathEntry) ([]PathEntry, error)
+func (self PathEntry) Equal(other PathEntry) (bool, error)
 type Peer struct {
 	Addr  p_std.SocketAddr
 	Names []p_std.Str
@@ -2277,6 +2366,40 @@ func NewTag() *Tag
 func TagDefault() *Tag
 func (self *Tag) Close() error
 func (self *Tag) Tagged(n *uint32, f func() p_std.Scalar) (p_std.Str, error)
+type TagAlias int32
+const (
+	TagAliasFirst  TagAlias = 7
+	TagAliasSecond TagAlias = 1
+)
+func TagAliases(keys []TagAlias) []TagAlias
+func (self TagAlias) Equal(other TagAlias) bool
+type TagChoice interface {
+	Equal(other TagChoice) bool
+}
+func TagChoices(keys []TagChoice) []TagChoice
+type TagChoiceLeft struct {
+	V0 uint32
+}
+func (self TagChoiceLeft) Equal(other TagChoice) bool
+type TagChoiceRight struct {
+	V0 uint32
+}
+func (self TagChoiceRight) Equal(other TagChoice) bool
+type Tagged struct {
+	Id    uint32
+	Label p_std.Str
+}
+func TaggedTree(keys []Tagged) []Tagged
+func (self Tagged) Compare(other Tagged) int
+func (self Tagged) Equal(other Tagged) bool
+func (self Tagged) GoString() string
+func (self Tagged) PartialCompare(other Tagged) (int, bool)
+type TaggedOuter struct {
+	Tag   Tagged
+	Count uint32
+}
+func TaggedOuters(keys []TaggedOuter) []TaggedOuter
+func (self TaggedOuter) Equal(other TaggedOuter) bool
 type Tallies struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2348,6 +2471,16 @@ type Undo interface {
 	Free() uint32
 	Type() uint8
 }
+type UniqueKey struct {
+	Handle_ *p_rt.Handle_
+}
+func NewUniqueKey(name p_std.Str) *UniqueKey
+func UniqueKeys(keys []*UniqueKey) ([]*UniqueKey, error)
+func (self *UniqueKey) Close() error
+func (self *UniqueKey) Compare(other *UniqueKey) (int, error)
+func (self *UniqueKey) Equal(other *UniqueKey) (bool, error)
+func (self *UniqueKey) Name() (p_std.Str, error)
+func (self *UniqueKey) PartialCompare(other *UniqueKey) (int, bool, error)
 type VecClashTone int32
 const (
 	VecClashToneError_ VecClashTone = 0

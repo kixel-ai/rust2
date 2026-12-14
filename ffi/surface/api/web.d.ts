@@ -596,6 +596,16 @@ export declare function new$(): Codecs;
 export declare function ids(self: Codecs): number;
 export { default$ as default, new$ as new };
 
+// CopyKey.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type CopyKey = rt.Handle<"CopyKey">;
+export declare function clone(self: CopyKey): CopyKey;
+export declare function eq(a: CopyKey, b: CopyKey): boolean;
+export declare function hash(self: CopyKey): std.u64;
+export declare function new$(id: number): CopyKey;
+export { new$ as new };
+
 // Countdown.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -902,6 +912,18 @@ export declare function levelGet(self: Holder): std.u64;
 export declare function doubled(self: Holder): std.u64;
 export { new$ as new };
 
+// IdKey.ts
+import * as std from "@rust2/std";
+import type { CopyKey } from "./CopyKey.ts";
+export type IdKey = {
+    id: number;
+    ignored: std.f64;
+    kotlin: std.PathBuf;
+    handle: CopyKey | undefined;
+};
+export declare function eq(a: IdKey, b: IdKey): boolean;
+export declare function hash(self: IdKey): std.u64;
+
 // InnerU8.ts
 export type InnerU8 = {
     value: number;
@@ -982,6 +1004,50 @@ export declare function hash(self: Key): std.u64;
 export declare function new$(name: std.Str): Key;
 export declare function hashOf(self: Key): std.u64;
 export { new$ as new };
+
+// KeyBag.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+import type { Key } from "./Key.ts";
+export type KeyBag = rt.Handle<"KeyBag">;
+export declare function eq(a: KeyBag, b: KeyBag): boolean;
+export declare function hash(self: KeyBag): std.u64;
+export declare function keyGet(self: KeyBag): Key;
+export declare function keySet(self: KeyBag, value: Key): void;
+export declare function new$(key: Key): KeyBag;
+export { new$ as new };
+
+// KeyFields.ts
+import * as std from "@rust2/std";
+import type { Tagged } from "./Tagged.ts";
+export type KeyFields = {
+    paths: std.PathBuf[];
+    names: ([std.PathBuf, number])[];
+    point: Uint32Array;
+    tags: Tagged[];
+    address: std.SocketAddr;
+    bytes: Uint8Array;
+    elapsed: std.Duration;
+};
+export declare function eq(a: KeyFields, b: KeyFields): boolean;
+export declare function hash(self: KeyFields): std.u64;
+
+// KeyIndex.ts
+import * as rt from "./rt.ts";
+import type { Key } from "./Key.ts";
+export type KeyIndex = rt.Handle<"KeyIndex">;
+export declare function new$(keys: Key[]): KeyIndex;
+export declare function contains(self: KeyIndex, key: Key): boolean;
+export { new$ as new };
+
+// KeyRef.ts
+import * as std from "@rust2/std";
+import type { CopyKey } from "./CopyKey.ts";
+export type KeyRef = {
+    key: CopyKey;
+};
+export declare function eq(a: KeyRef, b: KeyRef): boolean;
+export declare function hash(self: KeyRef): std.u64;
 
 // Knob.ts
 import * as std from "@rust2/std";
@@ -1519,6 +1585,15 @@ export declare function new$(number: number): Pass;
 export declare function redeem(self: Pass): number;
 export { new$ as new };
 
+// PathEntry.ts
+import * as std from "@rust2/std";
+export type PathEntry = {
+    path: std.PathBuf;
+    count: number;
+};
+export declare function eq(a: PathEntry, b: PathEntry): boolean;
+export declare function hash(self: PathEntry): std.u64;
+
 // Peer.ts
 import * as std from "@rust2/std";
 export type Peer = {
@@ -2021,6 +2096,43 @@ export declare function new$(): Tag;
 export declare function tagged(self: Tag, n: std.Place<number>, f: () => std.Char): std.Str;
 export { default$ as default, new$ as new };
 
+// TagAlias.ts
+export type TagAlias = "First" | "Second";
+
+// TagChoice.ts
+import * as std from "@rust2/std";
+export type TagChoice = {
+    tag: "Left";
+    _0: number;
+} | {
+    tag: "Right";
+    _0: number;
+};
+export declare function eq(a: TagChoice, b: TagChoice): boolean;
+export declare function hash(self: TagChoice): std.u64;
+
+// Tagged.ts
+import * as std from "@rust2/std";
+export type Tagged = {
+    id: number;
+    label: std.Str;
+};
+export declare function debug(self: Tagged): string;
+export declare function eq(a: Tagged, b: Tagged): boolean;
+export declare function hash(self: Tagged): std.u64;
+export declare function partialCmp(a: Tagged, b: Tagged): number | undefined;
+export declare function cmp(a: Tagged, b: Tagged): number;
+
+// TaggedOuter.ts
+import * as std from "@rust2/std";
+import type { Tagged } from "./Tagged.ts";
+export type TaggedOuter = {
+    tag: Tagged;
+    count: number;
+};
+export declare function eq(a: TaggedOuter, b: TaggedOuter): boolean;
+export declare function hash(self: TaggedOuter): std.u64;
+
 // Tallies.ts
 import * as rt from "./rt.ts";
 import type { Meters } from "./Meters.ts";
@@ -2135,6 +2247,18 @@ export interface Undo {
     type(): number;
     close?(): void;
 }
+
+// UniqueKey.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type UniqueKey = rt.Handle<"UniqueKey">;
+export declare function eq(a: UniqueKey, b: UniqueKey): boolean;
+export declare function hash(self: UniqueKey): std.u64;
+export declare function partialCmp(a: UniqueKey, b: UniqueKey): number | undefined;
+export declare function cmp(a: UniqueKey, b: UniqueKey): number;
+export declare function new$(name: std.Str): UniqueKey;
+export declare function name(self: UniqueKey): std.Str;
+export { new$ as new };
 
 // Url.ts
 import * as rt from "./rt.ts";
@@ -2315,12 +2439,17 @@ import type { Gauge } from "./Gauge.ts";
 import type { Grid } from "./Grid.ts";
 import type { Handle } from "./Handle.ts";
 import type { Hits } from "./Hits.ts";
+import type { IdKey } from "./IdKey.ts";
 import type { InnerU8 } from "./InnerU8.ts";
 import type { IoError } from "./IoError.ts";
 import type { IoErrorKind } from "./IoErrorKind.ts";
 import type { Json } from "./Json.ts";
 import type { JvmField } from "./JvmField.ts";
 import type { JvmStatic } from "./JvmStatic.ts";
+import type { Key } from "./Key.ts";
+import type { KeyBag } from "./KeyBag.ts";
+import type { KeyFields } from "./KeyFields.ts";
+import type { KeyRef } from "./KeyRef.ts";
 import type { Knob } from "./Knob.ts";
 import type { Label } from "./Label.ts";
 import type { Labelled } from "./Labelled.ts";
@@ -2354,6 +2483,7 @@ import type { PairSizeU8 } from "./PairSizeU8.ts";
 import type { PairU32 } from "./PairU32.ts";
 import type { PairU8Size } from "./PairU8Size.ts";
 import type { Parcel } from "./Parcel.ts";
+import type { PathEntry } from "./PathEntry.ts";
 import type { Peer } from "./Peer.ts";
 import type { Placement } from "./Placement.ts";
 import type { Platform } from "./Platform.ts";
@@ -2381,6 +2511,10 @@ import type { Stamp } from "./Stamp.ts";
 import type { Stamped } from "./Stamped.ts";
 import type { StartSeekable } from "./StartSeekable.ts";
 import type { Status } from "./Status.ts";
+import type { TagAlias } from "./TagAlias.ts";
+import type { TagChoice } from "./TagChoice.ts";
+import type { Tagged } from "./Tagged.ts";
+import type { TaggedOuter } from "./TaggedOuter.ts";
 import type { Tally } from "./Tally.ts";
 import type { Ticket } from "./Ticket.ts";
 import type { Tier } from "./Tier.ts";
@@ -2388,6 +2522,7 @@ import type { TlsCert } from "./TlsCert.ts";
 import type { TlsCodec } from "./TlsCodec.ts";
 import type { TlsPolicyLifetime } from "./TlsPolicyLifetime.ts";
 import type { Token } from "./Token.ts";
+import type { UniqueKey } from "./UniqueKey.ts";
 import type { VecClashTone } from "./VecClashTone.ts";
 import type { Version } from "./Version.ts";
 import type { Waiter } from "./Waiter.ts";
@@ -2400,6 +2535,7 @@ export declare function e_Family(v: Family): number;
 export declare function e_Level(v: Level): number;
 export declare function e_Shape(v: Shape): number;
 export declare function e_Status_2(v: Status): number;
+export declare function e_TagAlias(v: TagAlias): number;
 export declare function e_Tier(v: Tier): number;
 export declare function e_VecClashTone(v: VecClashTone): number;
 export declare function e_clash_Level(v: ClashLevel): number;
@@ -2433,6 +2569,7 @@ export declare function f8(): number;
 export declare function f9(): number;
 export declare function f_Level(c: number): Level;
 export declare function f_Shape(c: number): Shape;
+export declare function f_TagAlias(c: number): TagAlias;
 export declare function f_clash_Level(c: number): ClashLevel;
 export declare const k_Area: rt.Kind;
 export declare const k_Badge: rt.Kind;
@@ -2444,6 +2581,7 @@ export declare const k_Book: rt.Kind;
 export declare const k_Buffer: rt.Kind;
 export declare const k_Channel: rt.Kind;
 export declare const k_Codecs: rt.Kind;
+export declare const k_CopyKey: rt.Kind;
 export declare const k_Countdown: rt.Kind;
 export declare const k_Counter: rt.Kind;
 export declare const k_Cursor: rt.Kind;
@@ -2466,6 +2604,8 @@ export declare const k_IoError: rt.Kind;
 export declare const k_Journal: rt.Kind;
 export declare const k_Json: rt.Kind;
 export declare const k_Key: rt.Kind;
+export declare const k_KeyBag: rt.Kind;
+export declare const k_KeyIndex: rt.Kind;
 export declare const k_Labeled: rt.Kind;
 export declare const k_Latch: rt.Kind;
 export declare const k_Layered: rt.Kind;
@@ -2507,6 +2647,7 @@ export declare const k_Tallies: rt.Kind;
 export declare const k_Tally: rt.Kind;
 export declare const k_Token: rt.Kind;
 export declare const k_Trail: rt.Kind;
+export declare const k_UniqueKey: rt.Kind;
 export declare const k_Url: rt.Kind;
 export declare const k_Verbosity: rt.Kind;
 export declare const k_Waiter: rt.Kind;
@@ -2609,7 +2750,10 @@ export declare function r_Event(p: number, o: boolean): Event;
 export declare function r_Extent(p: number, o: boolean): Extent;
 export declare function r_Grid(p: number, o: boolean): Grid;
 export declare function r_Hits(p: number, o: boolean): Hits;
+export declare function r_IdKey(p: number, o: boolean): IdKey;
 export declare function r_IoErrorKind(p: number, o: boolean): IoErrorKind;
+export declare function r_KeyFields(p: number, o: boolean): KeyFields;
+export declare function r_KeyRef(p: number, o: boolean): KeyRef;
 export declare function r_Knob(p: number, o: boolean): Knob;
 export declare function r_Label(p: number, o: boolean): Label;
 export declare function r_Labelled(p: number, o: boolean): Labelled;
@@ -2630,6 +2774,7 @@ export declare function r_Pair_Size_u8(p: number, o: boolean): PairSizeU8;
 export declare function r_Pair_non_zero_u16(p: number, o: boolean): PairNonZeroU16;
 export declare function r_Pair_u32(p: number, o: boolean): PairU32;
 export declare function r_Pair_u8_Size(p: number, o: boolean): PairU8Size;
+export declare function r_PathEntry(p: number, o: boolean): PathEntry;
 export declare function r_Peer(p: number, o: boolean): Peer;
 export declare function r_Placement(p: number, o: boolean): Placement;
 export declare function r_Platform(p: number, o: boolean): Platform;
@@ -2643,6 +2788,9 @@ export declare function r_Size(p: number, o: boolean): Size;
 export declare function r_Spot(p: number, o: boolean): Spot;
 export declare function r_Stage(p: number, o: boolean): Stage;
 export declare function r_Stamp(p: number, o: boolean): Stamp;
+export declare function r_TagChoice(p: number, o: boolean): TagChoice;
+export declare function r_Tagged(p: number, o: boolean): Tagged;
+export declare function r_TaggedOuter(p: number, o: boolean): TaggedOuter;
 export declare function r_Ticket(p: number, o: boolean): Ticket;
 export declare function r_Walk(p: number, o: boolean): Walk;
 export declare function r_Wide(p: number, o: boolean): Wide;
@@ -2699,12 +2847,14 @@ export declare function r_option_Point(p: number, o: boolean): Point | undefined
 export declare function r_option_Reading(p: number, o: boolean): Reading | undefined;
 export declare function r_option_Shape(p: number, o: boolean): Shape | undefined;
 export declare function r_option_Stamp(p: number, o: boolean): Stamp | undefined;
+export declare function r_option_Tagged(p: number, o: boolean): Tagged | undefined;
 export declare function r_option_char(p: number, o: boolean): std.Char | undefined;
 export declare function r_option_duration(p: number, o: boolean): std.Duration | undefined;
 export declare function r_option_i32(p: number, o: boolean): number | undefined;
 export declare function r_option_non_zero_u64(p: number, o: boolean): std.NonZero<std.u64> | undefined;
 export declare function r_option_option_bytes(p: number, o: boolean): std.Option<std.Bytes> | undefined;
 export declare function r_option_option_string(p: number, o: boolean): std.Option<std.Str> | undefined;
+export declare function r_option_option_u32(p: number, o: boolean): std.Option<number> | undefined;
 export declare function r_option_option_vec_Cell(p: number, o: boolean): std.Option<Cell[]> | undefined;
 export declare function r_option_polar_Point(p: number, o: boolean): PolarPoint | undefined;
 export declare function r_option_tuple_Counter_vec_tuple_u32_string(p: number, o: boolean): [Counter, ([number, std.Str])[]] | undefined;
@@ -2717,6 +2867,10 @@ export declare function r_option_u128(p: number, o: boolean): std.u128 | undefin
 export declare function r_option_u32(p: number, o: boolean): number | undefined;
 export declare function r_option_u64(p: number, o: boolean): std.u64 | undefined;
 export declare function r_polar_Point(p: number, o: boolean): PolarPoint;
+export declare function r_range_u32(p: number, o: boolean): {
+    start: number;
+    end: number;
+};
 export declare function r_range_u64(p: number, o: boolean): {
     start: std.u64;
     end: std.u64;
@@ -2731,9 +2885,17 @@ export declare function r_tls_policy_Lifetime(p: number, o: boolean): TlsPolicyL
 export declare function r_tuple_Cell_f64(p: number, o: boolean): [Cell, std.f64];
 export declare function r_tuple_Cell_u32(p: number, o: boolean): [Cell, number];
 export declare function r_tuple_Counter_vec_tuple_u32_string(p: number, o: boolean): [Counter, ([number, std.Str])[]];
+export declare function r_tuple_Key_u32(p: number, o: boolean): [Key, number];
+export declare function r_tuple_Key_u32_2(p: number, o: boolean): [Key, number];
+export declare function r_tuple_Key_vec_u32(p: number, o: boolean): [Key, Uint32Array];
+export declare function r_tuple_Tagged_u32(p: number, o: boolean): [Tagged, number];
+export declare function r_tuple_UniqueKey_u32(p: number, o: boolean): [UniqueKey, number];
 export declare function r_tuple_bytes(p: number, o: boolean): [Uint8Array];
 export declare function r_tuple_bytes_u32(p: number, o: boolean): [Uint8Array, number];
+export declare function r_tuple_duration_non_zero_u32_u128_i128(p: number, o: boolean): [std.Duration, std.NonZero<number>, std.u128, std.i128];
+export declare function r_tuple_option_Tagged_vec_Tagged(p: number, o: boolean): [Tagged | undefined, Tagged[]];
 export declare function r_tuple_option_u32(p: number, o: boolean): [number | undefined];
+export declare function r_tuple_path_u32(p: number, o: boolean): [std.PathBuf, number];
 export declare function r_tuple_string(p: number, o: boolean): [std.Str];
 export declare function r_tuple_string_2(p: number, o: boolean): [std.Str];
 export declare function r_tuple_string_Counter(p: number, o: boolean): [std.Str, Counter];
@@ -2750,18 +2912,68 @@ export declare function r_tuple_u32_vec_Cell(p: number, o: boolean): [number, Ce
 export declare function r_tuple_u32_vec_tuple_u32_u32(p: number, o: boolean): [number, ([number, number])[]];
 export declare function r_tuple_u8_i16_u32_u64(p: number, o: boolean): [number, number, number, std.u64];
 export declare function r_tuple_usize_usize(p: number, o: boolean): [number, number];
+export declare function r_tuple_vec_string_vec_string(p: number, o: boolean): [std.Str[], std.Str[]];
+export declare function r_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr(p: number, o: boolean): [Uint32Array, std.Option<number> | undefined, std.Result<number, std.Str>, std.SocketAddr];
+export declare function r_tuple_vec_u32_path(p: number, o: boolean): [Uint32Array, std.PathBuf];
 export declare function r_vec_Cell(p: number, o: boolean): Cell[];
 export declare function r_vec_Cell_2(p: number, o: boolean): Cell[];
 export declare function r_vec_Counter(p: number, o: boolean): Counter[];
+export declare function r_vec_IdKey(p: number, o: boolean): IdKey[];
+export declare function r_vec_Key(p: number, o: boolean): Key[];
+export declare function r_vec_KeyBag(p: number, o: boolean): KeyBag[];
+export declare function r_vec_KeyFields(p: number, o: boolean): KeyFields[];
+export declare function r_vec_KeyRef(p: number, o: boolean): KeyRef[];
+export declare function r_vec_Key_2(p: number, o: boolean): Key[];
+export declare function r_vec_Key_3(p: number, o: boolean): Key[];
 export declare function r_vec_Label(p: number, o: boolean): Label[];
 export declare function r_vec_Label_2(p: number, o: boolean): Label[];
+export declare function r_vec_PathEntry(p: number, o: boolean): PathEntry[];
 export declare function r_vec_Point(p: number, o: boolean): Point[];
 export declare function r_vec_Point_2(p: number, o: boolean): Point[];
 export declare function r_vec_Shape(p: number, o: boolean): Shape[];
 export declare function r_vec_Shape_2(p: number, o: boolean): Shape[];
+export declare function r_vec_TagAlias(p: number, o: boolean): TagAlias[];
+export declare function r_vec_TagChoice(p: number, o: boolean): TagChoice[];
+export declare function r_vec_Tagged(p: number, o: boolean): Tagged[];
+export declare function r_vec_TaggedOuter(p: number, o: boolean): TaggedOuter[];
+export declare function r_vec_Tagged_2(p: number, o: boolean): Tagged[];
 export declare function r_vec_Token(p: number, o: boolean): Token[];
+export declare function r_vec_UniqueKey(p: number, o: boolean): UniqueKey[];
+export declare function r_vec_UniqueKey_2(p: number, o: boolean): UniqueKey[];
+export declare function r_vec_UniqueKey_3(p: number, o: boolean): UniqueKey[];
+export declare function r_vec_array_u8_4(p: number, o: boolean): Uint8Array[];
+export declare function r_vec_bound_u64(p: number, o: boolean): ({
+    readonly tag: "Included";
+    readonly _0: std.u64;
+} | {
+    readonly tag: "Excluded";
+    readonly _0: std.u64;
+} | {
+    readonly tag: "Unbounded";
+})[];
+export declare function r_vec_bounds_u64(p: number, o: boolean): ({
+    start: {
+        readonly tag: "Included";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Excluded";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Unbounded";
+    };
+    end: {
+        readonly tag: "Included";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Excluded";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Unbounded";
+    };
+})[];
 export declare function r_vec_bytes(p: number, o: boolean): std.Bytes[];
 export declare function r_vec_bytes_2(p: number, o: boolean): Uint8Array[];
+export declare function r_vec_bytes_3(p: number, o: boolean): Uint8Array[];
 export declare function r_vec_clash_Notch_(p: number, o: boolean): ClashNotch[];
 export declare function r_vec_clash_Tone(p: number, o: boolean): ClashTone[];
 export declare function r_vec_f32(p: number, o: boolean): Float32Array;
@@ -2771,14 +2983,34 @@ export declare function r_vec_i16(p: number, o: boolean): Int16Array;
 export declare function r_vec_i32(p: number, o: boolean): Int32Array;
 export declare function r_vec_i64(p: number, o: boolean): BigInt64Array;
 export declare function r_vec_i8(p: number, o: boolean): Int8Array;
+export declare function r_vec_ip_addr(p: number, o: boolean): std.IpAddr[];
 export declare function r_vec_option_path(p: number, o: boolean): (std.PathBuf | undefined)[];
+export declare function r_vec_option_vec_u32(p: number, o: boolean): (Uint32Array | undefined)[];
+export declare function r_vec_path(p: number, o: boolean): std.PathBuf[];
+export declare function r_vec_path_2(p: number, o: boolean): std.PathBuf[];
+export declare function r_vec_range_u32(p: number, o: boolean): ({
+    start: number;
+    end: number;
+})[];
 export declare function r_vec_result_u32_string(p: number, o: boolean): (std.Result<number, std.Str>)[];
+export declare function r_vec_socket_addr(p: number, o: boolean): std.SocketAddr[];
+export declare function r_vec_socket_addr_v4(p: number, o: boolean): std.SocketAddrV4[];
+export declare function r_vec_socket_addr_v6(p: number, o: boolean): std.SocketAddrV6[];
 export declare function r_vec_string(p: number, o: boolean): std.Str[];
 export declare function r_vec_string_2(p: number, o: boolean): std.Str[];
 export declare function r_vec_string_3(p: number, o: boolean): std.Str[];
+export declare function r_vec_string_4(p: number, o: boolean): std.Str[];
 export declare function r_vec_tls_Codec(p: number, o: boolean): TlsCodec[];
 export declare function r_vec_tuple_Cell_f64(p: number, o: boolean): ([Cell, std.f64])[];
 export declare function r_vec_tuple_Cell_u32(p: number, o: boolean): ([Cell, number])[];
+export declare function r_vec_tuple_Key_u32(p: number, o: boolean): ([Key, number])[];
+export declare function r_vec_tuple_Key_u32_2(p: number, o: boolean): ([Key, number])[];
+export declare function r_vec_tuple_Key_vec_u32(p: number, o: boolean): ([Key, Uint32Array])[];
+export declare function r_vec_tuple_Tagged_u32(p: number, o: boolean): ([Tagged, number])[];
+export declare function r_vec_tuple_UniqueKey_u32(p: number, o: boolean): ([UniqueKey, number])[];
+export declare function r_vec_tuple_duration_non_zero_u32_u128_i128(p: number, o: boolean): ([std.Duration, std.NonZero<number>, std.u128, std.i128])[];
+export declare function r_vec_tuple_option_Tagged_vec_Tagged(p: number, o: boolean): ([Tagged | undefined, Tagged[]])[];
+export declare function r_vec_tuple_path_u32(p: number, o: boolean): ([std.PathBuf, number])[];
 export declare function r_vec_tuple_string_Counter(p: number, o: boolean): ([std.Str, Counter])[];
 export declare function r_vec_tuple_string_Counter_2(p: number, o: boolean): ([std.Str, Counter])[];
 export declare function r_vec_tuple_string_Json(p: number, o: boolean): ([std.Str, Json])[];
@@ -2792,6 +3024,9 @@ export declare function r_vec_tuple_u32_string_2(p: number, o: boolean): ([numbe
 export declare function r_vec_tuple_u32_u32(p: number, o: boolean): ([number, number])[];
 export declare function r_vec_tuple_u32_u32_2(p: number, o: boolean): Map<number, number>;
 export declare function r_vec_tuple_u32_vec_tuple_u32_u32(p: number, o: boolean): Map<number, ([number, number])[]>;
+export declare function r_vec_tuple_vec_string_vec_string(p: number, o: boolean): ([std.Str[], std.Str[]])[];
+export declare function r_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr(p: number, o: boolean): ([Uint32Array, std.Option<number> | undefined, std.Result<number, std.Str>, std.SocketAddr])[];
+export declare function r_vec_tuple_vec_u32_path(p: number, o: boolean): ([Uint32Array, std.PathBuf])[];
 export declare function r_vec_u16(p: number, o: boolean): Uint16Array;
 export declare function r_vec_u32(p: number, o: boolean): number[];
 export declare function r_vec_u32_2(p: number, o: boolean): Uint32Array;
@@ -2800,9 +3035,24 @@ export declare function r_vec_u32_4(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u32_5(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u32_6(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u64(p: number, o: boolean): BigUint64Array;
+export declare function r_vec_vec_Key(p: number, o: boolean): Key[][];
+export declare function r_vec_vec_Tagged(p: number, o: boolean): Tagged[][];
+export declare function r_vec_vec_UniqueKey(p: number, o: boolean): UniqueKey[][];
+export declare function r_vec_vec_UniqueKey_2(p: number, o: boolean): UniqueKey[][];
+export declare function r_vec_vec_option_vec_u32(p: number, o: boolean): ((Uint32Array | undefined)[])[];
+export declare function r_vec_vec_path(p: number, o: boolean): std.PathBuf[][];
 export declare function r_vec_vec_tuple_Cell_u32(p: number, o: boolean): (([Cell, number])[])[];
+export declare function r_vec_vec_tuple_path_u32(p: number, o: boolean): (([std.PathBuf, number])[])[];
+export declare function r_vec_vec_tuple_vec_u32_path(p: number, o: boolean): (([Uint32Array, std.PathBuf])[])[];
 export declare function r_vec_vec_u32(p: number, o: boolean): Uint32Array[];
 export declare function r_vec_vec_u32_2(p: number, o: boolean): number[][];
+export declare function r_vec_vec_u32_3(p: number, o: boolean): Uint32Array[];
+export declare function r_vec_vec_u32_4(p: number, o: boolean): number[][];
+export declare function r_vec_vec_u32_5(p: number, o: boolean): Uint32Array[];
+export declare function r_vec_vec_u32_6(p: number, o: boolean): Uint32Array[];
+export declare function r_vec_vec_vec_tuple_vec_u32_path(p: number, o: boolean): ((([Uint32Array, std.PathBuf])[])[])[];
+export declare function r_vec_vec_vec_u32(p: number, o: boolean): number[][][];
+export declare function r_vec_vec_vec_u32_2(p: number, o: boolean): Uint32Array[][];
 export declare function t0(f: (a0: std.u64) => void, p0: bigint): void;
 export declare function t1(f: () => number): number;
 export declare function t10(f: (a0: number) => void, p0: number): void;
@@ -2881,10 +3131,13 @@ export declare function w_Event(p: number, v: Event): void;
 export declare function w_Extent(p: number, v: Extent): void;
 export declare function w_Grid(p: number, v: Grid): void;
 export declare function w_Hits(p: number, v: Hits): void;
+export declare function w_IdKey(p: number, v: IdKey): void;
 export declare function w_Inner_u8(p: number, v: InnerU8): void;
 export declare function w_IoErrorKind(p: number, v: IoErrorKind): void;
 export declare function w_JvmField(p: number, v: JvmField): void;
 export declare function w_JvmStatic(p: number, v: JvmStatic): void;
+export declare function w_KeyFields(p: number, v: KeyFields): void;
+export declare function w_KeyRef(p: number, v: KeyRef): void;
 export declare function w_Knob(p: number, v: Knob): void;
 export declare function w_Label(p: number, v: Label): void;
 export declare function w_Labelled(p: number, v: Labelled): void;
@@ -2914,6 +3167,7 @@ export declare function w_Pair_non_zero_u16(p: number, v: PairNonZeroU16): void;
 export declare function w_Pair_u32(p: number, v: PairU32): void;
 export declare function w_Pair_u8_Size(p: number, v: PairU8Size): void;
 export declare function w_Parcel(p: number, v: Parcel, share?: boolean): void;
+export declare function w_PathEntry(p: number, v: PathEntry): void;
 export declare function w_Peer(p: number, v: Peer): void;
 export declare function w_Platform(p: number, v: Platform): void;
 export declare function w_Point(p: number, v: Point): void;
@@ -2935,6 +3189,9 @@ export declare function w_Stage(p: number, v: Stage): void;
 export declare function w_Stamp(p: number, v: Stamp): void;
 export declare function w_Stamped(p: number, v: Stamped): void;
 export declare function w_StartSeekable(p: number, v: StartSeekable): void;
+export declare function w_TagChoice(p: number, v: TagChoice): void;
+export declare function w_Tagged(p: number, v: Tagged): void;
+export declare function w_TaggedOuter(p: number, v: TaggedOuter): void;
 export declare function w_Ticket(p: number, v: Ticket): void;
 export declare function w_Version(p: number, v: Version): void;
 export declare function w_Walk(p: number, v: Walk): void;
@@ -2996,6 +3253,7 @@ export declare function w_option_Point(p: number, v: Point | undefined): void;
 export declare function w_option_Point_2(p: number, v: Point | undefined): void;
 export declare function w_option_Reading(p: number, v: Reading | undefined): void;
 export declare function w_option_Stamp(p: number, v: Stamp | undefined): void;
+export declare function w_option_Tagged(p: number, v: Tagged | undefined): void;
 export declare function w_option_duration(p: number, v: std.Duration | undefined): void;
 export declare function w_option_non_zero_u64(p: number, v: std.NonZero<std.u64> | undefined): void;
 export declare function w_option_option_u32(p: number, v: std.Option<number> | undefined): void;
@@ -3031,11 +3289,18 @@ export declare function w_tuple_Counter_tuple_Counter_u32(p: number, v: [Counter
 export declare function w_tuple_Counter_u32(p: number, v: [Counter, number]): void;
 export declare function w_tuple_Counter_vec_tuple_u32_string(p: number, v: [Counter, Map<number, std.Str>]): void;
 export declare function w_tuple_Counter_vec_tuple_u32_string_2(p: number, v: [Counter, ([number, std.Str])[]]): void;
+export declare function w_tuple_Key_u32(p: number, v: [Key, number]): void;
+export declare function w_tuple_Key_vec_u32(p: number, v: [Key, Uint32Array]): void;
 export declare function w_tuple_Mark_bytes(p: number, v: [Mark, std.Bytes], share?: boolean): void;
+export declare function w_tuple_Tagged_u32(p: number, v: [Tagged, number]): void;
+export declare function w_tuple_UniqueKey_u32(p: number, v: [UniqueKey, number]): void;
 export declare function w_tuple_bytes(p: number, v: [Uint8Array]): void;
 export declare function w_tuple_bytes_Refusal(p: number, v: [std.Bytes, Refusal], share?: boolean): void;
 export declare function w_tuple_bytes_u32(p: number, v: [Uint8Array, number]): void;
+export declare function w_tuple_duration_non_zero_u32_u128_i128(p: number, v: [std.Duration, std.NonZero<number>, std.u128, std.i128]): void;
+export declare function w_tuple_option_Tagged_vec_Tagged(p: number, v: [Tagged | undefined, Tagged[]]): void;
 export declare function w_tuple_option_u32(p: number, v: [number | undefined]): void;
+export declare function w_tuple_path_u32(p: number, v: [std.PathBuf, number]): void;
 export declare function w_tuple_string_Counter(p: number, v: [std.Str, Counter]): void;
 export declare function w_tuple_string_Json(p: number, v: [std.Str, Json]): void;
 export declare function w_tuple_string_Point(p: number, v: [std.Str, Point]): void;
@@ -3051,6 +3316,9 @@ export declare function w_tuple_u32_vec_Cell(p: number, v: [number, Cell[]]): vo
 export declare function w_tuple_u32_vec_tuple_u32_u32(p: number, v: [number, ([number, number])[]]): void;
 export declare function w_tuple_u8_u16(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16_u32(p: number, v: [number, number, number]): void;
+export declare function w_tuple_vec_string_vec_string(p: number, v: [std.Str[], std.Str[]]): void;
+export declare function w_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr(p: number, v: [Uint32Array, std.Option<number> | undefined, std.Result<number, std.Str>, std.SocketAddr]): void;
+export declare function w_tuple_vec_u32_path(p: number, v: [Uint32Array, std.PathBuf]): void;
 export declare function w_vec_Badged(p: number, v: Badged[]): void;
 export declare function w_vec_ByteFields(p: number, v: ByteFields[]): void;
 export declare function w_vec_ByteFields_2(p: number, v: ByteFields[]): void;
@@ -3058,12 +3326,58 @@ export declare function w_vec_Cell(p: number, v: Cell[]): void;
 export declare function w_vec_Cell_2(p: number, v: Cell[]): void;
 export declare function w_vec_Counter(p: number, v: Counter[]): void;
 export declare function w_vec_Counter_2(p: number, v: Counter[]): void;
+export declare function w_vec_IdKey(p: number, v: IdKey[]): void;
+export declare function w_vec_Key(p: number, v: Key[]): void;
+export declare function w_vec_KeyBag(p: number, v: KeyBag[]): void;
+export declare function w_vec_KeyFields(p: number, v: KeyFields[]): void;
+export declare function w_vec_KeyRef(p: number, v: KeyRef[]): void;
+export declare function w_vec_Key_2(p: number, v: Key[]): void;
+export declare function w_vec_PathEntry(p: number, v: PathEntry[]): void;
 export declare function w_vec_Point(p: number, v: Point[]): void;
 export declare function w_vec_Point_2(p: number, v: Point[]): void;
 export declare function w_vec_Refusal(p: number, v: Refusal[]): void;
+export declare function w_vec_TagAlias(p: number, v: TagAlias[]): void;
+export declare function w_vec_TagChoice(p: number, v: TagChoice[]): void;
+export declare function w_vec_Tagged(p: number, v: Tagged[]): void;
+export declare function w_vec_TaggedOuter(p: number, v: TaggedOuter[]): void;
+export declare function w_vec_Tagged_2(p: number, v: Tagged[]): void;
+export declare function w_vec_UniqueKey(p: number, v: UniqueKey[]): void;
+export declare function w_vec_UniqueKey_2(p: number, v: UniqueKey[]): void;
+export declare function w_vec_UniqueKey_3(p: number, v: UniqueKey[]): void;
+export declare function w_vec_array_u8_4(p: number, v: Uint8Array[]): void;
+export declare function w_vec_bound_u64(p: number, v: ({
+    readonly tag: "Included";
+    readonly _0: std.u64;
+} | {
+    readonly tag: "Excluded";
+    readonly _0: std.u64;
+} | {
+    readonly tag: "Unbounded";
+})[]): void;
+export declare function w_vec_bounds_u64(p: number, v: ({
+    start: {
+        readonly tag: "Included";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Excluded";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Unbounded";
+    };
+    end: {
+        readonly tag: "Included";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Excluded";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Unbounded";
+    };
+})[]): void;
 export declare function w_vec_bytes(p: number, v: std.Bytes[]): void;
 export declare function w_vec_bytes_2(p: number, v: Uint8Array[]): void;
 export declare function w_vec_bytes_3(p: number, v: std.Bytes[]): void;
+export declare function w_vec_bytes_4(p: number, v: Uint8Array[]): void;
 export declare function w_vec_f32(p: number, v: Float32Array): void;
 export declare function w_vec_f64(p: number, v: Float64Array): void;
 export declare function w_vec_f64_2(p: number, v: Float64Array): void;
@@ -3073,16 +3387,35 @@ export declare function w_vec_i32_2(p: number, v: Int32Array): void;
 export declare function w_vec_i64(p: number, v: BigInt64Array): void;
 export declare function w_vec_i64_2(p: number, v: BigInt64Array): void;
 export declare function w_vec_i8(p: number, v: Int8Array): void;
+export declare function w_vec_ip_addr(p: number, v: std.IpAddr[]): void;
+export declare function w_vec_option_vec_u32(p: number, v: (Uint32Array | undefined)[]): void;
 export declare function w_vec_path(p: number, v: std.PathBuf[]): void;
+export declare function w_vec_path_2(p: number, v: std.PathBuf[]): void;
+export declare function w_vec_path_3(p: number, v: std.PathBuf[]): void;
+export declare function w_vec_range_u32(p: number, v: ({
+    start: number;
+    end: number;
+})[]): void;
 export declare function w_vec_result_u32_string(p: number, v: (std.Result<number, std.Str>)[]): void;
 export declare function w_vec_socket_addr(p: number, v: std.SocketAddr[]): void;
+export declare function w_vec_socket_addr_2(p: number, v: std.SocketAddr[]): void;
+export declare function w_vec_socket_addr_v4(p: number, v: std.SocketAddrV4[]): void;
+export declare function w_vec_socket_addr_v6(p: number, v: std.SocketAddrV6[]): void;
 export declare function w_vec_string(p: number, v: std.Str[]): void;
 export declare function w_vec_string_2(p: number, v: std.Str[]): void;
+export declare function w_vec_string_3(p: number, v: std.Str[]): void;
 export declare function w_vec_tls_Cert(p: number, v: TlsCert[]): void;
 export declare function w_vec_tls_Codec(p: number, v: TlsCodec[]): void;
 export declare function w_vec_tuple_Cell_f64(p: number, v: ([Cell, std.f64])[]): void;
 export declare function w_vec_tuple_Cell_u32(p: number, v: ([Cell, number])[]): void;
 export declare function w_vec_tuple_Counter_Refusal(p: number, v: ([Counter, Refusal])[]): void;
+export declare function w_vec_tuple_Key_u32(p: number, v: ([Key, number])[]): void;
+export declare function w_vec_tuple_Key_vec_u32(p: number, v: ([Key, Uint32Array])[]): void;
+export declare function w_vec_tuple_Tagged_u32(p: number, v: ([Tagged, number])[]): void;
+export declare function w_vec_tuple_UniqueKey_u32(p: number, v: ([UniqueKey, number])[]): void;
+export declare function w_vec_tuple_duration_non_zero_u32_u128_i128(p: number, v: ([std.Duration, std.NonZero<number>, std.u128, std.i128])[]): void;
+export declare function w_vec_tuple_option_Tagged_vec_Tagged(p: number, v: ([Tagged | undefined, Tagged[]])[]): void;
+export declare function w_vec_tuple_path_u32(p: number, v: ([std.PathBuf, number])[]): void;
 export declare function w_vec_tuple_string_Counter(p: number, v: ([std.Str, Counter])[]): void;
 export declare function w_vec_tuple_string_Json(p: number, v: ([std.Str, Json])[]): void;
 export declare function w_vec_tuple_string_Point(p: number, v: ([std.Str, Point])[]): void;
@@ -3093,21 +3426,39 @@ export declare function w_vec_tuple_u32_string_2(p: number, v: ([number, std.Str
 export declare function w_vec_tuple_u32_u32(p: number, v: ([number, number])[]): void;
 export declare function w_vec_tuple_u32_u32_2(p: number, v: Map<number, number>): void;
 export declare function w_vec_tuple_u32_vec_tuple_u32_u32(p: number, v: Map<number, ([number, number])[]>): void;
+export declare function w_vec_tuple_vec_string_vec_string(p: number, v: ([std.Str[], std.Str[]])[]): void;
+export declare function w_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr(p: number, v: ([Uint32Array, std.Option<number> | undefined, std.Result<number, std.Str>, std.SocketAddr])[]): void;
+export declare function w_vec_tuple_vec_u32_path(p: number, v: ([Uint32Array, std.PathBuf])[]): void;
 export declare function w_vec_u16(p: number, v: Uint16Array): void;
 export declare function w_vec_u16_2(p: number, v: Uint16Array): void;
 export declare function w_vec_u32(p: number, v: number[]): void;
 export declare function w_vec_u32_2(p: number, v: Uint32Array): void;
 export declare function w_vec_u32_3(p: number, v: Uint32Array): void;
 export declare function w_vec_u32_4(p: number, v: Uint32Array): void;
-export declare function w_vec_u32_5(p: number, v: number[]): void;
-export declare function w_vec_u32_6(p: number, v: Uint32Array): void;
+export declare function w_vec_u32_5(p: number, v: Uint32Array): void;
+export declare function w_vec_u32_6(p: number, v: number[]): void;
 export declare function w_vec_u32_7(p: number, v: Uint32Array): void;
 export declare function w_vec_u64(p: number, v: BigUint64Array): void;
+export declare function w_vec_vec_Key(p: number, v: Key[][]): void;
+export declare function w_vec_vec_Tagged(p: number, v: Tagged[][]): void;
+export declare function w_vec_vec_UniqueKey(p: number, v: UniqueKey[][]): void;
+export declare function w_vec_vec_UniqueKey_2(p: number, v: UniqueKey[][]): void;
+export declare function w_vec_vec_option_vec_u32(p: number, v: ((Uint32Array | undefined)[])[]): void;
+export declare function w_vec_vec_path(p: number, v: std.PathBuf[][]): void;
 export declare function w_vec_vec_tuple_Cell_u32(p: number, v: (([Cell, number])[])[]): void;
+export declare function w_vec_vec_tuple_path_u32(p: number, v: (([std.PathBuf, number])[])[]): void;
+export declare function w_vec_vec_tuple_vec_u32_path(p: number, v: (([Uint32Array, std.PathBuf])[])[]): void;
 export declare function w_vec_vec_u32(p: number, v: Uint32Array[]): void;
 export declare function w_vec_vec_u32_2(p: number, v: number[][]): void;
 export declare function w_vec_vec_u32_3(p: number, v: Uint32Array[]): void;
 export declare function w_vec_vec_u32_4(p: number, v: Uint32Array[]): void;
+export declare function w_vec_vec_u32_5(p: number, v: Uint32Array[]): void;
+export declare function w_vec_vec_u32_6(p: number, v: number[][]): void;
+export declare function w_vec_vec_u32_7(p: number, v: Uint32Array[]): void;
+export declare function w_vec_vec_u32_8(p: number, v: Uint32Array[]): void;
+export declare function w_vec_vec_vec_tuple_vec_u32_path(p: number, v: ((([Uint32Array, std.PathBuf])[])[])[]): void;
+export declare function w_vec_vec_vec_u32(p: number, v: number[][][]): void;
+export declare function w_vec_vec_vec_u32_2(p: number, v: Uint32Array[][]): void;
 export declare const imports: {
     api_web_cb_Beat_beat: (data: number) => number;
     api_web_cb_Log_log: (data: number, p0: number, p1: number) => number;
@@ -3170,6 +3521,7 @@ import type { Booth } from "./Booth.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
 import type { BoxedU8 } from "./BoxedU8.ts";
 import type { ByteFields } from "./ByteFields.ts";
+import type { Cell } from "./Cell.ts";
 import type { Choice } from "./Choice.ts";
 import type { ClashAny } from "./ClashAny.ts";
 import type { ClashCandidate } from "./ClashCandidate.ts";
@@ -3196,11 +3548,16 @@ import type { Family } from "./Family.ts";
 import type { Fault } from "./Fault.ts";
 import type { Gauge } from "./Gauge.ts";
 import type { Grid } from "./Grid.ts";
+import type { IdKey } from "./IdKey.ts";
 import type { Instant } from "./Instant.ts";
 import type { IoError } from "./IoError.ts";
 import type { Json } from "./Json.ts";
 import type { JvmField } from "./JvmField.ts";
 import type { JvmStatic } from "./JvmStatic.ts";
+import type { Key } from "./Key.ts";
+import type { KeyBag } from "./KeyBag.ts";
+import type { KeyFields } from "./KeyFields.ts";
+import type { KeyRef } from "./KeyRef.ts";
 import type { Knob } from "./Knob.ts";
 import type { Label } from "./Label.ts";
 import type { Labelled } from "./Labelled.ts";
@@ -3226,6 +3583,7 @@ import type { PairNonZeroU16 } from "./PairNonZeroU16.ts";
 import type { PairSizeU8 } from "./PairSizeU8.ts";
 import type { PairU32 } from "./PairU32.ts";
 import type { Parcel } from "./Parcel.ts";
+import type { PathEntry } from "./PathEntry.ts";
 import type { Pinboard } from "./Pinboard.ts";
 import type { Placement } from "./Placement.ts";
 import type { Platform } from "./Platform.ts";
@@ -3250,6 +3608,10 @@ import type { Stamp } from "./Stamp.ts";
 import type { Status } from "./Status.ts";
 import type { StdNumParseIntError } from "./StdNumParseIntError.ts";
 import type { Stretch } from "./Stretch.ts";
+import type { TagAlias } from "./TagAlias.ts";
+import type { TagChoice } from "./TagChoice.ts";
+import type { Tagged } from "./Tagged.ts";
+import type { TaggedOuter } from "./TaggedOuter.ts";
 import type { Tally } from "./Tally.ts";
 import type { Ticket } from "./Ticket.ts";
 import type { TlsCert } from "./TlsCert.ts";
@@ -3258,6 +3620,7 @@ import type { TlsResolver } from "./TlsResolver.ts";
 import type { TlsSession } from "./TlsSession.ts";
 import type { Turner } from "./Turner.ts";
 import type { Undo } from "./Undo.ts";
+import type { UniqueKey } from "./UniqueKey.ts";
 import type { Url } from "./Url.ts";
 import type { Waiter } from "./Waiter.ts";
 import type { WrapU32 } from "./WrapU32.ts";
@@ -3712,8 +4075,115 @@ export declare function firstWord(text: std.Str): std.Str;
 export declare function head(bytes: Uint8Array | std.Bytes, n: number): std.Bytes;
 export declare function thicker(a: Book, b: Book): Book;
 export declare function firstOver(shelf: Shelf, than: Book): Book;
+export declare function sharedKeys(): Key[];
+export declare function sharedKeyMap(): ([Key, number])[];
+export declare function hasEntry(keys: PathEntry[], key: PathEntry): boolean;
 export declare function crowded(reading: Reading, a: Stamp, b: Stamp, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64): std.u64;
 export declare function crammed(a: Moment, b: Moment, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64, n119: std.u64, n120: std.u64, n121: std.u64, n122: std.u64, n123: std.u64): std.u64;
+export declare function pathKeys(keys: std.PathBuf[]): std.PathBuf[];
+export declare function pathEntries(keys: PathEntry[]): PathEntry[];
+export declare function pathSets(keys: std.PathBuf[][]): std.PathBuf[][];
+export declare function pathMaps(keys: (([std.PathBuf, number])[])[]): (([std.PathBuf, number])[])[];
+export declare function pathTree(keys: ([std.PathBuf, number])[]): ([std.PathBuf, number])[];
+export declare function pathMembers(keys: std.PathBuf[]): std.PathBuf[];
+export declare function keyFields(keys: KeyFields[]): KeyFields[];
+export declare function taggedMap(keys: ([Tagged, number])[]): ([Tagged, number])[];
+export declare function taggedTree(keys: Tagged[]): Tagged[];
+export declare function taggedKeys(keys: Tagged[][]): Tagged[][];
+export declare function taggedOuters(keys: TaggedOuter[]): TaggedOuter[];
+export declare function tagChoices(keys: TagChoice[]): TagChoice[];
+export declare function tagAliases(keys: TagAlias[]): TagAlias[];
+export declare function tagPairs(keys: ([Tagged | undefined, Tagged[]])[]): ([Tagged | undefined, Tagged[]])[];
+export declare function keyArrays(keys: Uint32Array[]): Uint32Array[];
+export declare function keyPoints(keys: ((Uint32Array | undefined)[])[]): ((Uint32Array | undefined)[])[];
+export declare function keyLimits(keys: ({
+    start: {
+        readonly tag: "Included";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Excluded";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Unbounded";
+    };
+    end: {
+        readonly tag: "Included";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Excluded";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Unbounded";
+    };
+})[]): ({
+    start: {
+        readonly tag: "Included";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Excluded";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Unbounded";
+    };
+    end: {
+        readonly tag: "Included";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Excluded";
+        readonly _0: std.u64;
+    } | {
+        readonly tag: "Unbounded";
+    };
+})[];
+export declare function keyNested(keys: ((([Uint32Array, std.PathBuf])[])[])[]): ((([Uint32Array, std.PathBuf])[])[])[];
+export declare function keyTrees(keys: number[][][]): number[][][];
+export declare function keyVectors(keys: Uint32Array[][]): Uint32Array[][];
+export declare function keySequences(keys: ([std.Str[], std.Str[]])[]): ([std.Str[], std.Str[]])[];
+export declare function keyBlocks(keys: Uint32Array[]): Uint32Array[];
+export declare function cellMap(keys: ([Cell, number])[]): ([Cell, number])[];
+export declare function keyBytes(keys: Uint8Array[]): Uint8Array[];
+export declare function keyFixed(keys: Uint8Array[]): Uint8Array[];
+export declare function keySockets(keys: std.SocketAddr[]): std.SocketAddr[];
+export declare function keySocketsV4(keys: std.SocketAddrV4[]): std.SocketAddrV4[];
+export declare function keySocketsV6(keys: std.SocketAddrV6[]): std.SocketAddrV6[];
+export declare function keyIps(keys: std.IpAddr[]): std.IpAddr[];
+export declare function keyRanges(keys: ({
+    start: number;
+    end: number;
+})[]): ({
+    start: number;
+    end: number;
+})[];
+export declare function keyBounds(keys: ({
+    readonly tag: "Included";
+    readonly _0: std.u64;
+} | {
+    readonly tag: "Excluded";
+    readonly _0: std.u64;
+} | {
+    readonly tag: "Unbounded";
+})[]): ({
+    readonly tag: "Included";
+    readonly _0: std.u64;
+} | {
+    readonly tag: "Excluded";
+    readonly _0: std.u64;
+} | {
+    readonly tag: "Unbounded";
+})[];
+export declare function keyNumbers(keys: ([std.Duration, std.NonZero<number>, std.u128, std.i128])[]): ([std.Duration, std.NonZero<number>, std.u128, std.i128])[];
+export declare function keyTuple(keys: ([Uint32Array, std.Option<number> | undefined, std.Result<number, std.Str>, std.SocketAddr])[]): ([Uint32Array, std.Option<number> | undefined, std.Result<number, std.Str>, std.SocketAddr])[];
+export declare function keyHandles(keys: Key[]): Key[];
+export declare function keyHandleMap(keys: ([Key, number])[]): ([Key, number])[];
+export declare function keyHandleLists(keys: Key[][]): Key[][];
+export declare function keyHandlePairs(keys: ([Key, Uint32Array])[]): ([Key, Uint32Array])[];
+export declare function keyBags(keys: KeyBag[]): KeyBag[];
+export declare function copyKeys(keys: KeyRef[]): KeyRef[];
+export declare function idKeys(keys: IdKey[]): IdKey[];
+export declare function uniqueKeys(keys: UniqueKey[]): UniqueKey[];
+export declare function uniqueMap(keys: ([UniqueKey, number])[]): ([UniqueKey, number])[];
+export declare function uniqueLists(keys: UniqueKey[][]): UniqueKey[][];
+export declare function uniqueTrees(keys: UniqueKey[][]): UniqueKey[][];
 export declare function jniOne(): number;
 export declare function polarPoint(distance: number): PolarPoint | undefined;
 export declare function macrosStreamed(streams: MacrosStreams, errno: number): number;
