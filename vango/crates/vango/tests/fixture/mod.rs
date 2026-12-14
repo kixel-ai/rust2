@@ -404,6 +404,9 @@ pub fn host() -> String {
 
 /// Clear variables that would change how either tool builds the fixture.
 pub fn scrub(command: &mut Command) {
+	// Even offline path-only commands take Cargo's exclusive package-cache lock.
+	// Resolve it under the child's temporary workspace so unrelated builds can't stall it.
+	command.env("CARGO_HOME", "target/cargo-home");
 	for name in [
 		"VANGO_SUMMARY_DIR",
 		"RUSTC_WRAPPER",
