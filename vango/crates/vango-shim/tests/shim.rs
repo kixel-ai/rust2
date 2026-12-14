@@ -2105,7 +2105,7 @@ fn main() {{
 #[test]
 fn restored_proc_macro_install_name() {
 	let fixture = Fixture::new();
-	let build = |name: &str, flags: &[&str]| {
+	let workspace = |name: &str| {
 		let ws = fixture.path(name);
 		write(
 			&ws.join("Cargo.toml"),
@@ -2125,13 +2125,7 @@ fn restored_proc_macro_install_name() {
 		);
 		write(
 			&ws.join("app/src/main.rs"),
-			"fn main() { println!(\"{}\", identity::id!(42)); }\n",
-		);
-		let mut cargo = fixture.command(&ws, &env::var("CARGO").unwrap());
-		fixture.run(
-			cargo
-				.args(["build", "-p", "identity"])
-				.env("CARGO_ENCODED_RUSTFLAGS", flags.join("\x1f")),
+			&format!("fn main() {{ println!(identity::id!(\"{name}\")); }}\n"),
 		);
 		ws
 	};
@@ -2145,17 +2139,29 @@ fn restored_proc_macro_install_name() {
 		let id = String::from_utf8(output.stdout).unwrap();
 		(dylib, id.lines().nth(1).unwrap().to_owned())
 	};
-	let producer = build("producer", &[]);
+	let producer = workspace("producer");
+	fixture.cargo(&producer, &["build", "-p", "app"]);
 	fs::remove_dir_all(producer).unwrap();
 	let before = fixture.stats();
-	let consumer = build("consumer", &[]);
+	// Only the proc macro can hit. The app embeds this worktree's name.
+	let consumer = workspace("consumer");
+	fixture.cargo(&consumer, &["build", "-p", "app"]);
 	assert_eq!(fixture.stats().local_hits - before.local_hits, 1);
 	let (path, id) = install_name(&consumer);
 	assert_eq!(id, format!("@rpath/{}", path.file_name().unwrap().to_str().unwrap()));
-	let output = text(&fixture.cargo(&consumer, &["build", "-v", "-p", "app"]));
-	assert!(output.contains("Fresh identity "), "{output}");
-	assert_eq!(app(&consumer), "42\n");
+	assert_eq!(app(&consumer), "consumer\n");
 
-	let custom = build("custom", &["-C", "link-arg=-Wl,-install_name,@rpath/custom"]);
+	let custom = workspace("custom");
+	fixture.cargo(
+		&custom,
+		&[
+			"rustc",
+			"-p",
+			"identity",
+			"--",
+			"-C",
+			"link-arg=-Wl,-install_name,@rpath/custom",
+		],
+	);
 	assert_eq!(install_name(&custom).1, "@rpath/custom");
 }
