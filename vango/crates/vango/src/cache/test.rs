@@ -18,7 +18,7 @@ fn dep_info_hashes_sources_and_env() {
 		env: &env,
 		removed: &[],
 	};
-	let names = current.dep_info(text, dir.path()).unwrap();
+	let names = current.dep_info(text, dir.path(), None).unwrap();
 	let modified = fs::metadata(dir.path().join("my file.txt"))
 		.unwrap()
 		.modified()

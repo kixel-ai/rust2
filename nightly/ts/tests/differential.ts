@@ -18,12 +18,13 @@ if (!wasmPath || !harnessPath || !countArg || !saltArg) {
 const salt = parseSalt(saltArg);
 
 const { harness, check } = await oracle(wasmPath, harnessPath, gluePath);
-const cases = inputs(harness, Number(countArg), salt);
+let cases = 0;
 
 let failures = 0;
 let panics = 0;
 let aborts = 0;
-for (const input of cases) {
+for (const input of inputs(harness, Number(countArg), salt)) {
+	cases++;
 	const verdict = await check(input);
 	if (!verdict.agree) {
 		if (++failures <= 20) console.error(verdict.report);
@@ -33,5 +34,5 @@ for (const input of cases) {
 	else if (!(verdict.outcome instanceof Uint8Array) && "panic" in verdict.outcome) panics++;
 }
 
-console.log(`${cases.length} cases, salt 0x${salt.toString(16)}, ${panics} panics, ${aborts} aborts, ${failures} differences`);
+console.log(`${cases} cases, salt 0x${salt.toString(16)}, ${panics} panics, ${aborts} aborts, ${failures} differences`);
 if (failures > 0) process.exit(1);
