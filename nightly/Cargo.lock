@@ -1077,6 +1077,8 @@ dependencies = [
  "rust2-extract",
  "rust2-go",
  "rust2-ir",
+ "rust2-kt",
+ "rust2-py",
  "rust2-swift",
  "serde",
  "serde_json",
@@ -1119,11 +1121,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-kt"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-lite"
 version = "0.0.0"
 dependencies = [
  "rust2-driver",
  "serde_json",
+]
+
+[[package]]
+name = "rust2-py"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]

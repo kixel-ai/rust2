@@ -1571,6 +1571,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-kt"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+]
+
+[[package]]
 name = "rust2-pack"
 version = "0.0.0"
 dependencies = [
@@ -1579,6 +1587,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "rust2-py"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
 ]
 
 [[package]]

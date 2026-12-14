@@ -21,6 +21,8 @@ pub enum Miss {
 	Busy,
 	Corrupt,
 	Disabled,
+	/// A build script declared no paths and the shim could not trace its reads.
+	TraceUnavailable,
 }
 
 /// The disposition of one action after all probes and restores.
