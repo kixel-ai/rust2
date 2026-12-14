@@ -354,7 +354,7 @@ fn transcript() -> &'static transcript::Transcript {
 
 /// The api fixture's checks as the release builder takes them, into `RUST2_TRANSCRIPTS`: a
 /// directory each, `python`, `cpp`, `web`, `go`, and `swift`, holding the test as
-/// `check.<ext>` beside its generated script. Only the export runs, not `api`'s builds.
+/// `check.<ext>` beside its generated script. Only the export runs. Glue and native references are unnecessary.
 #[test]
 #[ignore = "writes outside the target: just ffi transcripts <dir>"]
 fn transcripts() {
@@ -1750,14 +1750,7 @@ fn cxx(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path) {
 		reads: &reads,
 		writes: &[exe],
 	};
-	step.run(&mut cxx_command(
-		&[&link.include],
-		standard,
-		plain,
-		src,
-		exe,
-		Some(link),
-	));
+	step.run(&mut cxx_command(&[], standard, plain, src, exe, Some(link)));
 }
 
 /// Use the compiler from an explicit developer environment, or discover the installed x64 tools.
@@ -1795,12 +1788,18 @@ fn msvc() -> Command {
 
 /// The C++ compile of `src` against `link` into `exe`, linked or, for a library
 /// whose host lacks the symbols it calls, compiled to an object nothing links.
-fn cxx_command(includes: &[&Path], standard: u8, plain: bool, src: &Path, exe: &Path, link: Option<&Link>) -> Command {
+fn cxx_command(
+	extra_includes: &[&Path],
+	standard: u8,
+	plain: bool,
+	src: &Path,
+	exe: &Path,
+	link: Option<&Link>,
+) -> Command {
 	let headers = || {
-		includes
-			.iter()
-			.copied()
-			.chain(link.and_then(|l| l.generated.as_deref()))
+		link.into_iter()
+			.flat_map(|l| std::iter::once(l.include.as_path()).chain(l.generated.as_deref()))
+			.chain(extra_includes.iter().copied())
 	};
 	if cfg!(target_env = "msvc") {
 		// MSVC's C++23 is `c++latest`; its objects go beside `exe`.

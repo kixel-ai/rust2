@@ -1190,7 +1190,7 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Cra
 		"[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n\
 		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nsmallvec = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
-	// The api fixture's versions, resolved offline.
+	// Seed with the nightly workspace's versions. Cargo can fetch dependencies it lacks.
 	let lock = super::workspace_dir().join("Cargo.lock");
 	// The census reads every item from a crate of its own, so the crate's own source is
 	// written only when what it keeps changes, and cargo finds its builds fresh.
@@ -1201,18 +1201,20 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>, targets: &Path) -> Cra
 	let resolved = all.join("Cargo.lock");
 	let metadata = || {
 		let mut cmd = cargo();
-		cmd.args(["metadata", "--offline", "--format-version", "1"])
-			.current_dir(&all);
+		cmd.args(["metadata", "--format-version", "1"]).current_dir(&all);
 		cmd
 	};
+	let mut reads = super::cargo_config(&all);
+	reads.extend([
+		all.join("Cargo.toml"),
+		lock.clone(),
+		super::workspace_dir().join("rust-toolchain.toml"),
+	]);
+	let reads: Vec<_> = reads.iter().map(PathBuf::as_path).collect();
 	Step {
 		tests: &TESTS,
 		stamp: &step::stamp(&resolved),
-		reads: &[
-			&all.join("Cargo.toml"),
-			&lock,
-			&super::workspace_dir().join("rust-toolchain.toml"),
-		],
+		reads: &reads,
 		writes: &[&resolved],
 	}
 	.check(&metadata(), || {
