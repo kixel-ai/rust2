@@ -780,8 +780,8 @@ Path.write_text = Mock(side_effect={mapping})
     def remote(self):
         """Make `origin` a bare repository whose release branch is a commit, held here as
         origin/release, and stub the freeze lanes to name the commit they would compare with."""
-        origin = self.repo.parent / (self.repo.name + "-origin.git")
-        self.addCleanup(shutil.rmtree, origin, ignore_errors=True)
+        # TemporaryDirectory clears Git's read-only object bits on Windows.
+        origin = Path(self.enterContext(tempfile.TemporaryDirectory())) / "origin.git"
         subprocess.run(["git", "init", "-q", "--bare", origin], env=self.env, check=True)
         self.git("remote", "add", "origin", str(origin))
         self.git("push", "-q", "origin", "HEAD:refs/heads/release")
@@ -803,8 +803,7 @@ Path.write_text = Mock(side_effect={mapping})
 
     def advance_release(self, origin):
         """Commit on the remote's release branch, from another clone, and return its id."""
-        other = self.repo.parent / (self.repo.name + "-other")
-        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
+        other = origin.parent / "other"
         subprocess.run(["git", "clone", "-q", "--branch", "release", origin, other], env=self.env, check=True)
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "next"],
                        cwd=other, env=self.env, check=True)
@@ -825,7 +824,7 @@ Path.write_text = Mock(side_effect={mapping})
     def test_an_unreachable_remote_leaves_the_held_release_with_a_warning(self):
         origin = self.remote()
         held = self.git("rev-parse", "origin/release")
-        shutil.rmtree(origin)
+        origin.rename(origin.with_name("offline.git"))
         result = self.dispatch("test", "--only=package")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"package {held}", result.stdout)
@@ -834,7 +833,7 @@ Path.write_text = Mock(side_effect={mapping})
     def test_an_unreachable_remote_without_release_fails(self):
         origin = self.remote()
         self.git("update-ref", "-d", "refs/remotes/origin/release")
-        shutil.rmtree(origin)
+        origin.rename(origin.with_name("offline.git"))
         result = self.dispatch("test", "--only=package")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("origin/release is neither fetched nor held", result.stderr)
