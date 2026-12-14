@@ -1,11 +1,14 @@
 //! The daemon connection: which namespaces this process reads, in order, and the one it writes.
 
+use std::path::Path;
+
 use vango_cache::telemetry::{Lookup, Miss};
 use vango_cache::{
 	CacheHit, Claim, Client, Commit, Digest, Endpoint, Error, InputSearch, InputSet, Namespace, Result, Submission,
 };
 
 pub struct Cache {
+	pub endpoint: Endpoint,
 	reads: Vec<Client>,
 	write: Option<Client>,
 }
@@ -17,12 +20,21 @@ impl Cache {
 	/// The single-user daemon's socket when it exists, else the one Linux system role socket this process
 	/// may connect to.
 	pub fn discover() -> Result<Self> {
+		Self::select(None)
+	}
+
+	/// A traced compiler inherits the socket already selected by its script. Probing a socket
+	/// inside the trace would make the run unreplayable. Connections still authenticate the peer.
+	pub fn select(inherited: Option<&Path>) -> Result<Self> {
 		let local = Endpoint::local();
 		if let Ok(endpoint) = &local
-			&& (cfg!(windows) || endpoint.path().exists())
-		{
+			&& inherited.map_or_else(
+				|| cfg!(windows) || endpoint.path().exists(),
+				|path| path == endpoint.path(),
+			) {
 			let client = Client::new(endpoint.clone(), Namespace::Local);
 			return Ok(Self {
+				endpoint: endpoint.clone(),
 				reads: vec![client.clone()],
 				write: Some(client),
 			});
@@ -43,6 +55,9 @@ impl Cache {
 				.into_iter()
 				.map(|role| (role, Endpoint::system(role)))
 				.filter(|(_, endpoint)| {
+					if let Some(path) = inherited {
+						return path == endpoint.path();
+					}
 					rustix::fs::access(
 						endpoint.path(),
 						rustix::fs::Access::READ_OK | rustix::fs::Access::WRITE_OK,
@@ -61,6 +76,7 @@ impl Cache {
 				return Ok(Self {
 					reads: role.reads().iter().copied().map(client).collect(),
 					write: role.writes().map(client),
+					endpoint,
 				});
 			}
 		}

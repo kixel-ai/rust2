@@ -1192,6 +1192,57 @@ fn build_script_naming_no_input_hits_on_what_it_read() {
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
+fn traced_c_build_hits_across_linked_worktrees() {
+	let fixture = Fixture::new();
+	let repo = undeclared_workspace(
+		&fixture,
+		"repo",
+		"one",
+		"x",
+		r#"assert!(std::process::Command::new(env::var_os("CC").unwrap())
+			.args(["-pipe", "-c", "native.c", "-o"])
+			.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
+			.status().unwrap().success());"#,
+	);
+	write(&repo.join("app/native.c"), "int value(void) { return 42; }\n");
+	let git = |args: &[&str]| {
+		let mut command = Command::new("git");
+		command
+			.current_dir(&repo)
+			.env("GIT_CONFIG_GLOBAL", "/dev/null")
+			.args(args);
+		run(command);
+	};
+	git(&["init"]);
+	git(&["add", "."]);
+	git(&[
+		"-c",
+		"user.name=test",
+		"-c",
+		"user.email=test@example.org",
+		"commit",
+		"-m",
+		"fixture",
+	]);
+	let build = |name: &str| {
+		git(&["worktree", "add", "--detach", name, "HEAD"]);
+		let ws = repo.join(name);
+		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
+		// The Nix shell wrapper probes /dev/tty, which the tracer correctly refuses to replay.
+		if let Some(nix) = env::var_os("NIX_CC") {
+			let gcc = fs::read_to_string(Path::new(&nix).join("nix-support/orig-cc")).unwrap();
+			cmd.env("CC", Path::new(gcc.trim()).join("bin/gcc"));
+		}
+		fixture.run(cmd.arg("build"));
+		app(&ws)
+	};
+	let first = build("a");
+	assert!(first.starts_with("42 one x "), "{first}");
+	assert_eq!(build("b"), first, "the whole script run should hit");
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
 fn build_script_reading_cpuinfo_reruns() {
 	let fixture = Fixture::new();
 	let build = |name| {
