@@ -22,7 +22,7 @@ use vango_cache::{
 
 use crate::{
 	cache::Cache,
-	compile, exit,
+	compile,
 	native::{self, Action, Found},
 	replace,
 	rustc::Keying,
@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-cc/1";
+const VERSION: &str = "vango-shim-cc/2";
 
 /// A JSON map from each compiler trampoline the build script's run placed to the command it stands for.
 pub const COMPILERS: &str = "VANGO_SHIM_CC";
@@ -43,6 +43,14 @@ pub const ROOTS: &str = "VANGO_SHIM_SCRIPT_ROOTS";
 /// The socket the script selected before tracing.
 pub const SOCKET: &str = "VANGO_SHIM_SCRIPT_SOCKET";
 
+/// The private compiler socket for this script only.
+pub const BROKER: &str = "VANGO_SHIM_CC_BROKER";
+
+#[cfg(target_os = "linux")]
+mod broker;
+#[cfg(target_os = "linux")]
+pub(crate) use broker::{handle, umask};
+
 /// What one compiler run read, which the build script's run adds to its own inputs.
 #[derive(Debug, Deserialize, Serialize)]
 pub enum Report {
@@ -52,6 +60,8 @@ pub enum Report {
 		/// The worktree-owned roots its output names, such as debug info's working directory.
 		roots: Vec<String>,
 	},
+	/// The script trace must supply all file inputs for this local assembly.
+	Assembly { env: Vec<String> },
 	/// A run that could have read or written what the shim cannot list, such as a link.
 	Unsupported(String),
 }
@@ -97,6 +107,39 @@ struct Invocation {
 }
 
 impl Invocation {
+	fn parse(chosen: &str, cwd: &Path) -> Self {
+		let mut programs = Vec::new();
+		let mut rest = Vec::new();
+		// `cc` takes a variable naming an existing file as the compiler whole, as a path with spaces may be.
+		if cwd.join(chosen).is_file() {
+			programs.push(chosen.to_owned());
+		} else {
+			for word in chosen.split_whitespace() {
+				if rest.is_empty() && !word.starts_with('-') {
+					programs.push(word.to_owned());
+				} else {
+					rest.push(word.to_owned());
+				}
+			}
+		}
+		Self { programs, args: rest }
+	}
+
+	fn roots(&self, action: &Action, output: &str, debug: bool) -> Vec<&'static str> {
+		let mut roots: Vec<_> = self
+			.args
+			.iter()
+			.filter(|arg| *arg != output && **arg != format!("-o{output}"))
+			.flat_map(|arg| action.named(arg.as_bytes()))
+			.collect();
+		if debug {
+			roots.push("cwd");
+		}
+		roots.sort();
+		roots.dedup();
+		roots
+	}
+
 	/// The programs alone, without the arguments. The first runs from where `PATH` finds it: Windows would
 	/// otherwise look in this executable's own directory first, where the trampoline named like it is.
 	fn programs(&self) -> Command {
@@ -104,6 +147,7 @@ impl Invocation {
 		let mut command = Command::new(program);
 		command
 			.args(&self.programs[1..])
+			.env_remove(BROKER)
 			.env_remove(COMPILERS)
 			.env_remove(REPORT)
 			.env_remove(ROOTS)
@@ -153,6 +197,7 @@ enum Plan {
 		output: String,
 		debug: bool,
 	},
+	Assembly,
 	/// Ask the compiler about itself, naming no source, as `cc` does with `-?`, which reads only the
 	/// compiler.
 	Probe,
@@ -247,7 +292,8 @@ const QUERIES: &[&str] = &[
 	"-?",
 ];
 
-const SOURCES: &[&str] = &["c", "cc", "cpp", "cxx", "c++", "C", "m", "mm", "s", "S"];
+// GCC -MD records preprocessor includes but omits files read by the assembler itself.
+const SOURCES: &[&str] = &["c", "cc", "cpp", "cxx", "c++", "C", "m", "mm"];
 
 impl Plan {
 	fn of(driver: Driver, args: &[String]) -> Self {
@@ -263,7 +309,7 @@ impl Plan {
 				&& Path::new(arg)
 					.extension()
 					.and_then(|ext| ext.to_str())
-					.is_some_and(|ext| SOURCES.contains(&ext))
+					.is_some_and(|ext| SOURCES.contains(&ext) || matches!(ext, "s" | "S"))
 		};
 		let mut query = false;
 		let mut unsupported = None;
@@ -283,6 +329,9 @@ impl Plan {
 					},
 					joined => joined,
 				};
+				if *flag == "-x" && value.starts_with("assembler") {
+					return Self::Unsupported("assembler inputs are absent from the depfile".into());
+				}
 				if *flag == "-o" {
 					output = Some(value.to_owned());
 				}
@@ -333,8 +382,10 @@ impl Plan {
 			return Self::Unsupported("not a compile or preprocess of one source".into());
 		}
 		let source = sources.remove(0);
+		let assembly = source.ends_with(".s") || source.ends_with(".S");
 		match output {
-			_ if preprocess => Self::Preprocess { source },
+			_ if preprocess && !assembly => Self::Preprocess { source },
+			Some(_) if compile && assembly => Self::Assembly,
 			Some(output) if compile => Self::Compile { source, output, debug },
 			_ => Self::Unsupported("not a compile of one source to one object".into()),
 		}
@@ -517,20 +568,10 @@ const MSVC_SOURCES: &[&str] = &["c", "cpp", "cxx"];
 
 pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 	let report = env::var_os(REPORT).map(PathBuf::from);
-	let mut programs = Vec::new();
-	let mut rest = Vec::new();
-	// `cc` takes a variable naming an existing file as the compiler whole, as a path with spaces may be.
-	if Path::new(&chosen).is_file() {
-		programs.push(chosen.clone());
-	} else {
-		for word in chosen.split_whitespace() {
-			if rest.is_empty() && !word.starts_with('-') {
-				programs.push(word.to_owned());
-			} else {
-				rest.push(word.to_owned());
-			}
-		}
-	}
+	let Invocation {
+		programs,
+		args: mut rest,
+	} = Invocation::parse(&chosen, Path::new(""));
 	let Some(compiler) = programs.last() else {
 		eprintln!("vango-shim: the compiler command {chosen:?} names no program");
 		return ExitCode::FAILURE;
@@ -546,13 +587,17 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 		command.args(&args[1..]);
 		return replace(command);
 	};
+	#[cfg(target_os = "linux")]
+	let offset = rest.len();
 	rest.extend(args);
 	let mut invocation = Invocation { programs, args: rest };
-	let identity: Vec<PathBuf> = invocation
-		.programs
-		.iter()
-		.filter_map(|program| which(OsStr::new(program)).ok())
-		.collect();
+	let programs = &invocation.programs;
+	let identity = std::cell::LazyCell::new(|| {
+		programs
+			.iter()
+			.filter_map(|program| which(OsStr::new(program)).ok())
+			.collect::<Vec<_>>()
+	});
 	let keyed: Vec<String> = env::vars_os()
 		.filter_map(|(name, _)| name.into_string().ok())
 		.filter(|name| keyed_env(name).is_some())
@@ -579,6 +624,10 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 	};
 	let (source, output, debug) = match plan {
 		Plan::Compile { source, output, debug } => (source, output, debug),
+		Plan::Assembly => {
+			tell(report.as_deref(), &Report::Assembly { env: keyed });
+			return replace(invocation.command());
+		}
 		Plan::Probe => {
 			crate::telemetry::probe();
 			tell(report.as_deref(), &read(Ok(Default::default())));
@@ -593,23 +642,43 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 			return replace(invocation.command());
 		}
 	};
+	#[cfg(target_os = "linux")]
+	if let Some(socket) = env::var_os(BROKER) {
+		match broker::request(&socket, &chosen, &invocation.args[offset..], &output) {
+			Ok(Some((code, files))) => {
+				let report_line = match files {
+					Ok((files, roots)) => Report::Read {
+						files,
+						env: keyed,
+						roots,
+					},
+					Err(reason) => Report::Unsupported(reason),
+				};
+				tell(report.as_deref(), &report_line);
+				return ExitCode::from(code);
+			}
+			Ok(None) => {
+				tell(
+					report.as_deref(),
+					&Report::Unsupported(format!("broker declined {output}")),
+				);
+				return replace(invocation.command());
+			}
+			Err(error) => {
+				tell(report.as_deref(), &Report::Unsupported(error.to_string()));
+				let _ = writeln!(io::stderr(), "vango-shim: requesting compiler: {error}");
+				return ExitCode::FAILURE;
+			}
+		}
+	}
+
 	let action = Action::new(env::vars_os().collect()).map(Arc::new);
 	let mut roots = Vec::new();
 	match (&action, driver) {
 		// The output can name any root its arguments do, as a source's path in `__FILE__` or a header's in
 		// debug info, but for the object's own path; debug info also names the working directory.
 		(Ok(action), Driver::Gnu) => {
-			roots = invocation
-				.args
-				.iter()
-				.filter(|arg| **arg != output && **arg != format!("-o{output}"))
-				.flat_map(|arg| action.named(arg.as_bytes()))
-				.collect();
-			if debug {
-				roots.push("cwd");
-			}
-			roots.sort();
-			roots.dedup();
+			roots = invocation.roots(action, &output, debug);
 		}
 		// Every MSVC compile writes the roots it names under fixed names, cached or not, so its object
 		// matches across worktrees.
@@ -649,10 +718,14 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 		Ok(runtime) => runtime,
 		Err(error) => return uncached(format!("starting a runtime: {error}")),
 	};
-	match runtime.block_on(compile.serve(key)) {
+	let cache = match Cache::select(env::var_os(SOCKET).as_deref().map(Path::new)) {
+		Ok(cache) => cache,
+		Err(error) => return uncached(error.to_string()),
+	};
+	match runtime.block_on(compile.serve(key, &cache, &mut Delivery::Local)) {
 		Ok((code, files)) => {
 			tell(report.as_deref(), &read(files));
-			code
+			ExitCode::from(code)
 		}
 		Err(error) => uncached(error),
 	}
@@ -734,7 +807,7 @@ fn names_file(text: &[u8]) -> bool {
 		}
 		rest = tail;
 	}
-	[&b"include"[..], b"import", b"embed", b"dependency"]
+	[&b"include"[..], b"import", b"embed", b"dependency", b"incbin"]
 		.iter()
 		.any(|word| squeezed.windows(word.len()).any(|window| window == *word))
 }
@@ -758,6 +831,14 @@ fn tell(report: Option<&Path>, line: &Report) {
 	}
 }
 
+type Inputs = Result<(Vec<PathBuf>, Vec<String>), String>;
+
+enum Delivery {
+	Local,
+	#[cfg(target_os = "linux")]
+	Broker(Box<broker::Reply>),
+}
+
 struct Compile<'a> {
 	action: Arc<Action>,
 	invocation: &'a Invocation,
@@ -779,6 +860,8 @@ impl Compile<'_> {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
 		field(VERSION.as_bytes());
+		#[cfg(target_os = "linux")]
+		field(&umask()?.to_le_bytes());
 		for program in &self.invocation.programs {
 			field(program.as_bytes());
 		}
@@ -807,7 +890,7 @@ impl Compile<'_> {
 		let mut keyed = keyed.to_vec();
 		keyed.sort();
 		for name in keyed {
-			let value = env::var_os(&name).unwrap_or_default();
+			let value = action.var(&name).expect("keyed variable");
 			field(name.as_bytes());
 			match keyed_env(&name) {
 				Some(Keying::Located) => field(&normalize(value.as_encoded_bytes())?),
@@ -819,13 +902,9 @@ impl Compile<'_> {
 
 	/// Restore or run the compile, with the files it read and the roots its output names, or why they are
 	/// unknown.
-	async fn serve(
-		&self,
-		invocation: Digest,
-	) -> Result<(ExitCode, Result<(Vec<PathBuf>, Vec<String>), String>), String> {
-		let cache = Cache::select(env::var_os(SOCKET).as_deref().map(Path::new)).map_err(|error| error.to_string())?;
+	async fn serve(&self, invocation: Digest, cache: &Cache, delivery: &mut Delivery) -> Result<(u8, Inputs), String> {
 		let action = &self.action;
-		let producer = match native::find(action, &cache, invocation, action.cold()).await {
+		let producer = match native::find(action, cache, invocation, action.cold()).await {
 			Found::Hit(hit) => {
 				let read = match &hit.result().observation {
 					Some(observation) => {
@@ -848,8 +927,8 @@ impl Compile<'_> {
 					}
 					None => Err("the stored compile names no inputs".to_owned()),
 				};
-				match self.restore(hit).await {
-					Ok(()) => return Ok((ExitCode::SUCCESS, read)),
+				match self.restore(hit, delivery).await {
+					Ok(()) => return Ok((0, read)),
 					Err(error) => {
 						compile::lookup_error(&error);
 						None
@@ -858,7 +937,11 @@ impl Compile<'_> {
 			}
 			Found::Miss(producer) => producer,
 		};
-		let mut command = self.invocation.command();
+		let mut command = match delivery {
+			Delivery::Local => self.invocation.command(),
+			#[cfg(target_os = "linux")]
+			Delivery::Broker(_) => broker::command(self),
+		};
 		// How the compiler lists the headers it read: GCC and Clang in a depfile, MSVC on stdout.
 		let listing = match self.driver {
 			Driver::Gnu => {
@@ -883,21 +966,33 @@ impl Compile<'_> {
 		};
 		crate::telemetry::executing();
 		let started = SystemTime::now();
-		let mut child = command
-			.stdout(Stdio::piped())
-			.stderr(Stdio::piped())
-			.spawn()
-			.map_err(|error| format!("running {}: {error}", self.invocation.programs[0]))?;
-		// MSVC's stdout holds the header list the shim strips, so it is forwarded once the compile ends.
-		let forward: Box<dyn Write + Send> = match listing {
-			Listing::Depfile(_) => Box::new(io::stdout()),
-			Listing::Stdout { .. } => Box::new(io::sink()),
+		let (status, cpu, mut stdout, stderr) = match delivery {
+			#[cfg(target_os = "linux")]
+			Delivery::Broker(reply) => reply.run(command).await.map_err(|error| error.to_string())?,
+			Delivery::Local => {
+				let mut child = command
+					.stdout(Stdio::piped())
+					.stderr(Stdio::piped())
+					.spawn()
+					.map_err(|error| format!("running {}: {error}", self.invocation.programs[0]))?;
+				// MSVC's stdout holds the header list the shim strips, so it is forwarded once the compile ends.
+				let forward: Box<dyn Write + Send> = match listing {
+					Listing::Depfile(_) => Box::new(io::stdout()),
+					Listing::Stdout { .. } => Box::new(io::sink()),
+				};
+				let stdout = compile::tee(child.stdout.take().expect("piped"), forward);
+				let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
+				let (status, cpu) = vango_cache::wait(&mut child).map_err(|error| error.to_string())?;
+				let stdout = stdout.join().expect("tee thread").map_err(|error| error.to_string())?;
+				let stderr = stderr.join().expect("tee thread").map_err(|error| error.to_string())?;
+				(status, cpu, stdout, stderr)
+			}
 		};
-		let stdout = compile::tee(child.stdout.take().expect("piped"), forward);
-		let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
-		let (status, cpu) = vango_cache::wait(&mut child).map_err(|error| error.to_string())?;
-		let mut stdout = stdout.join().expect("tee thread").map_err(|error| error.to_string())?;
-		let stderr = stderr.join().expect("tee thread").map_err(|error| error.to_string())?;
+		#[cfg(target_os = "linux")]
+		if let Delivery::Broker(reply) = delivery {
+			reply.stdout = stdout.clone();
+			reply.stderr = stderr.clone();
+		}
 		let read = match &listing {
 			Listing::Depfile(depfile) if status.success() => {
 				// A listing the shim cannot read leaves the finished compile uncached rather than rerun.
@@ -923,15 +1018,31 @@ impl Compile<'_> {
 		// A failed compile, as `cc`'s flag checks expect of some, may have failed to find a header, which no
 		// listing names.
 		if !status.success() {
-			return Ok((exit(status), unlisted(&self.source, &self.invocation.args)));
+			return Ok((
+				status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1),
+				unlisted(&action.cwd.join(&self.source), &self.invocation.args),
+			));
 		}
 		let read = match read {
 			Ok(read) if !read.is_empty() => read,
-			Ok(_) => return Ok((ExitCode::SUCCESS, Err("the compiler wrote no depfile".into()))),
-			Err(error) => return Ok((ExitCode::SUCCESS, Err(error))),
+			Ok(_) => return Ok((0, Err("the compiler wrote no depfile".into()))),
+			Err(error) => return Ok((0, Err(error))),
 		};
+		// GCC and Clang omit assembler file directives embedded in C, including in headers.
+		// Do not publish an object or script known to have an incomplete depfile.
+		if matches!(self.driver, Driver::Gnu | Driver::Msvc { clang: true })
+			&& read.iter().any(|path| {
+				fs::read_to_string(path)
+					.ok()
+					.is_none_or(|text| text.contains(".incbin") || text.contains(".include"))
+			}) {
+			return Ok((0, Err("possible assembler file input".into())));
+		}
 		// An object can still name a root the arguments did not tie, as a path map left out.
-		let object = fs::read(action.cwd.join(&self.output)).map_err(|error| format!("reading the object: {error}"))?;
+		let object = match fs::read(action.cwd.join(&self.output)) {
+			Ok(object) => object,
+			Err(error) => return Ok((0, Err(format!("reading the object: {error}")))),
+		};
 		let mut roots = self.roots.clone();
 		roots.extend(action.named(&object));
 		roots.sort();
@@ -943,11 +1054,19 @@ impl Compile<'_> {
 			stderr: &stderr,
 		};
 		match self.submission(invocation, &read, &roots, ran) {
-			Ok(submission) => native::store(&cache, producer, submission, &self.output.display().to_string()).await,
+			Ok(submission) => match delivery {
+				Delivery::Local => native::store(cache, producer, submission, &self.output.display().to_string()).await,
+				#[cfg(target_os = "linux")]
+				Delivery::Broker(reply) => {
+					if let Err(error) = reply.stage(producer, submission, object) {
+						return Ok((0, Err(error)));
+					}
+				}
+			},
 			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.output.display()),
 		}
 		let roots = roots.iter().map(|root| root.to_string()).collect();
-		Ok((ExitCode::SUCCESS, Ok((read, roots))))
+		Ok((0, Ok((read, roots))))
 	}
 
 	/// The text `cl` puts before each header `/showIncludes` lists, which it localizes, learned from a probe
@@ -1019,7 +1138,7 @@ impl Compile<'_> {
 		Ok(prefix)
 	}
 
-	async fn restore(&self, mut hit: CacheHit) -> vango_cache::Result<()> {
+	async fn restore(&self, mut hit: CacheHit, delivery: &mut Delivery) -> vango_cache::Result<()> {
 		let action = &self.action;
 		let mut stdout = Vec::new();
 		let mut stderr = Vec::new();
@@ -1045,8 +1164,17 @@ impl Compile<'_> {
 		}
 		let source = hit.source;
 		hit.finish(true).await?;
-		io::stdout().write_all(&stdout)?;
-		io::stderr().write_all(&stderr)?;
+		match delivery {
+			Delivery::Local => {
+				io::stdout().write_all(&stdout)?;
+				io::stderr().write_all(&stderr)?;
+			}
+			#[cfg(target_os = "linux")]
+			Delivery::Broker(reply) => {
+				reply.stdout = stdout;
+				reply.stderr = stderr;
+			}
+		}
 		crate::telemetry::hit(source);
 		Ok(())
 	}

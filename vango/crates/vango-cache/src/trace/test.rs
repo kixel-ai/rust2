@@ -74,6 +74,26 @@ fn overlapping_traces_collect_their_own_orphans() {
 }
 
 #[test]
+fn ordinary_reads_do_not_erase_a_failed_link_probe() {
+	let dir = tempfile::tempdir().unwrap();
+	let dir = dir.path().canonicalize().unwrap();
+	let path = dir.join("input");
+	fs::write(&path, "same").unwrap();
+	let (child, trace) = Trace::spawn(shell(
+		&dir,
+		"cat input >/dev/null && ! readlink input && cat input >/dev/null",
+	))
+	.unwrap();
+	assert!(child.wait().unwrap().0.success());
+	let reads = trace.finish().unwrap();
+	let inputs = || reads.replayable_inputs(|other| other != path);
+	assert_eq!(inputs().unwrap(), vec![Input::File(path.clone())]);
+	fs::rename(&path, dir.join("target")).unwrap();
+	std::os::unix::fs::symlink("target", &path).unwrap();
+	assert!(inputs().is_err());
+}
+
+#[test]
 fn classifies_what_the_tree_touched() {
 	let dir = tempfile::tempdir().unwrap();
 	let dir = dir.path().canonicalize().unwrap();

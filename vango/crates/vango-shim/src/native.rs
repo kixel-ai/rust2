@@ -85,11 +85,11 @@ impl ScriptRoots {
 
 /// One action's view of the machine: its roots, its environment, and the digests of its inputs.
 pub struct Action {
-	pub state: State,
-	pub roots: Roots,
+	pub state: Arc<State>,
+	pub roots: Arc<Roots>,
 	pub cwd: PathBuf,
 	pub env: Env,
-	pub script: ScriptRoots,
+	pub script: Arc<ScriptRoots>,
 }
 
 impl Action {
@@ -110,11 +110,11 @@ impl Action {
 				.chain([("cargo", script.cargo.as_deref())]),
 		);
 		Ok(Self {
-			state,
-			roots,
+			state: Arc::new(state),
+			roots: Arc::new(roots),
 			cwd,
 			env,
-			script,
+			script: Arc::new(script),
 		})
 	}
 

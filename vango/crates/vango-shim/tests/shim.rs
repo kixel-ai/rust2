@@ -1300,8 +1300,10 @@ fn build_script_shares_results_across_tracer_modes() {
 	assert_eq!(run(false).0["compiled"], 1);
 	assert_eq!(run(true).0["local_hit"], 1);
 
-	// cat reads the script itself without the shell probing /dev/tty.
-	script(&real, "#!/usr/bin/env cat\ncargo::warning=undeclared\n");
+	// Invoke cat directly. A shell may probe /dev/tty and some hosts' env reads /proc/filesystems.
+	let cat = self::run(Command::new("sh").args(["-c", "command -v cat"]));
+	let cat = std::str::from_utf8(&cat.stdout).unwrap().trim_end();
+	script(&real, &format!("#!{cat}\ncargo::warning=undeclared\n"));
 	let (uncached, stderr) = run(true);
 	assert_eq!(uncached["misses"], serde_json::json!({"trace_unavailable":1}));
 	assert_eq!(uncached["incomplete"], true);
@@ -1370,7 +1372,7 @@ fn traced_c_build_hits_across_linked_worktrees() {
 		"repo",
 		"one",
 		"x",
-		r#"assert!(std::process::Command::new(env::var_os("CC").unwrap())
+		r#"assert!(std::process::Command::new(env::var_os("REAL_CC").unwrap())
 			.args(["-pipe", "-c", "native.c", "-o"])
 			.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
 			.status().unwrap().success());"#,
@@ -1399,11 +1401,7 @@ fn traced_c_build_hits_across_linked_worktrees() {
 		git(&["worktree", "add", "--detach", name, "HEAD"]);
 		let ws = repo.join(name);
 		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
-		// The Nix shell wrapper probes /dev/tty, which the tracer correctly refuses to replay.
-		if let Some(nix) = env::var_os("NIX_CC") {
-			let gcc = fs::read_to_string(Path::new(&nix).join("nix-support/orig-cc")).unwrap();
-			cmd.env("CC", Path::new(gcc.trim()).join("bin/gcc"));
-		}
+		cmd.env("REAL_CC", unwrapped_cc());
 		fixture.run(cmd.arg("build"));
 		app(&ws)
 	};
@@ -2164,4 +2162,426 @@ fn restored_proc_macro_install_name() {
 		],
 	);
 	assert_eq!(install_name(&custom).1, "@rpath/custom");
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn broker_does_not_replay_a_script_without_declared_inputs() {
+	let fixture = Fixture::new();
+	let build = |name, data, header, link| {
+		let ws = undeclared_workspace(
+			&fixture,
+			name,
+			data,
+			"x",
+			r#"
+			assert!(env::var_os("VANGO_SHIM_CC_BROKER").is_some());
+			if fs::read_link("data.txt").is_ok() {
+				println!("cargo::rustc-env=VANGO_FIXTURE=link");
+			}
+			let result = std::process::Command::new(env::var_os("CC").unwrap())
+				.current_dir("sub")
+				.env("CPATH", "..")
+				.stdin(std::process::Stdio::inherit())
+				.args(["-c", "native.c", "-o"])
+				.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
+				.output().unwrap();
+			assert!(result.status.success(), "{result:?}");
+			assert!(String::from_utf8_lossy(&result.stderr).contains("broker diagnostic"));
+		"#,
+		);
+		write(
+			&ws.join("app/sub/native.c"),
+			"#include <value.h>\n#warning broker diagnostic\nint value = VALUE;\n",
+		);
+		write(&ws.join("app/value.h"), header);
+		if link {
+			fs::rename(ws.join("app/data.txt"), ws.join("app/target.txt")).unwrap();
+			std::os::unix::fs::symlink("target.txt", ws.join("app/data.txt")).unwrap();
+		}
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	let header = "#define VALUE 1\n";
+	let first = build("a", "one", header, false);
+	assert_ne!(first, build("b", "one", header, false));
+	assert_ne!(first, build("c", "one", "#define VALUE 2\n", false));
+	assert!(build("d", "two", header, false).starts_with("42 two x "));
+	assert_eq!(build("e", "one", header, true), "42 link\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_refuses_external_outputs() {
+	let fixture = Fixture::new();
+	let (cc, _) = logcc(&fixture);
+	let build = |name| {
+		let ws = undeclared_workspace(
+			&fixture,
+			name,
+			"one",
+			"x",
+			r#"
+			assert!(env::var_os("VANGO_SHIM_CC_BROKER").is_some());
+			let link = std::path::PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("link");
+			std::os::unix::fs::symlink(env::current_dir().unwrap(), &link).unwrap();
+			for path in [std::path::PathBuf::from("external.o"), link.join("other.o")] {
+				assert!(std::process::Command::new(env::var_os("CC").unwrap())
+					.args(["-c", "native.c", "-o"]).arg(path).status().unwrap().success());
+			}
+			fs::remove_file(link).unwrap();
+		"#,
+		);
+		write(&ws.join("app/native.c"), "int value;\n");
+		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
+		fixture.run(cmd.env("CC", &cc).arg("build"));
+		// Only the broker adds a depfile for a cacheable compile.
+		assert!(!fs::read_to_string(fixture.path("cc.log")).unwrap().contains(" -MD "));
+		assert!(ws.join("app/external.o").is_file());
+		assert!(ws.join("app/other.o").is_file());
+		app(&ws)
+	};
+	assert_ne!(build("a"), build("b"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn nested_script_drops_outer_broker() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("nested");
+	script(
+		&ws.join("build_script_build.real"),
+		"#!/bin/sh\ntest -z \"$VANGO_SHIM_CC_BROKER\"\n",
+	);
+	let mut cmd = fixture.command(&ws, SHIM);
+	// A nonempty OUT_DIR runs directly, with no inner broker to mask an inherited one.
+	cmd.arg("--vango-build-script")
+		.arg(ws.join("build-script-build"))
+		.env("OUT_DIR", &ws)
+		.env("VANGO_SHIM_CC_BROKER", "outer");
+	fixture.run(cmd);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_script_hit_saves_the_executed_compiler_cpu() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("cpu");
+	let out = ws.join("out");
+	write(&ws.join("native.c"), "int value;");
+	write(&ws.join("trigger"), "one");
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+set -e
+test -n "$VANGO_SHIM_CC_BROKER"
+echo cargo:rerun-if-changed=trigger
+"$CC" -c native.c -o "$OUT_DIR/object.o"
+"#,
+	);
+	let build = || {
+		fs::create_dir_all(&out).unwrap();
+		let mut cmd = fixture.command(&ws, SHIM);
+		cmd.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("CC", "cc")
+			.env("HOST", "x86_64-unknown-linux-gnu")
+			.env("TARGET", "x86_64-unknown-linux-gnu");
+		fixture.run(cmd);
+		fs::remove_file(out.join("object.o")).unwrap();
+		fixture.stats().compile_cpu_ns_saved
+	};
+	let cold = build();
+	let script = build();
+	// Invalidate only the script to measure the very same compiler action separately.
+	write(&ws.join("trigger"), "two");
+	let compiler = build() - script;
+	assert!(compiler > 0);
+	assert!(
+		script - cold >= compiler,
+		"script saved {} ns, compiler saved {compiler} ns",
+		script - cold
+	);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_setup_and_key_failures_run_the_compiler_once() {
+	for setup in [false, true] {
+		let fixture = Fixture::new();
+		let ws = fixture.workspace("fallback");
+		let (cc, _) = logcc(&fixture);
+		let out = ws.join("out");
+		fs::create_dir(&out).unwrap();
+		write(&ws.join("native.c"), "int value;");
+		let body = if setup {
+			// A usable temporary directory whose socket path exceeds sockaddr_un.
+			"test -z \"$VANGO_SHIM_CC_BROKER\""
+		} else {
+			// A path token collision prevents keying this invocation.
+			"test -n \"$VANGO_SHIM_CC_BROKER\"; export INCLUDE=\x01"
+		};
+		script(
+			&ws.join("build_script_build.real"),
+			&format!("#!/bin/sh\nset -e\n{body}\n\"$CC\" -c native.c -o \"$OUT_DIR/object.o\"\n"),
+		);
+		let mut cmd = fixture.command(&ws, SHIM);
+		if setup {
+			let tmp = ws.join("t".repeat(108));
+			fs::create_dir(&tmp).unwrap();
+			cmd.env("TMPDIR", tmp);
+		}
+		cmd.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("CC", cc)
+			.env("HOST", "x86_64-unknown-linux-gnu")
+			.env("TARGET", "x86_64-unknown-linux-gnu");
+		fixture.run(cmd);
+		assert!(out.join("object.o").is_file());
+		let log = fs::read_to_string(fixture.path("cc.log")).unwrap();
+		assert_eq!(log.lines().count(), 1);
+		if !setup {
+			assert!(!log.contains(" -MD "));
+		}
+	}
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_returns_failed_compiler_output() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("failed");
+	let compiler = fixture.path("compiler");
+	script(
+		&compiler,
+		r#"#!/bin/sh
+test -z "$VANGO_SHIM_CC_BROKER$VANGO_SHIM_CC$VANGO_SHIM_SCRIPT_REPORT$VANGO_SHIM_SCRIPT_SOCKET$VANGO_SHIM_SCRIPT_ROOTS" || exit 2
+printf 'stdout\n'
+printf 'stderr\n' >&2
+exit 23
+"#,
+	);
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+"$CC" -c native.c -o "$OUT_DIR/object.o"
+"#,
+	);
+	write(&ws.join("native.c"), "int value;");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	let output = fixture
+		.command(&ws, SHIM)
+		.arg("--vango-build-script")
+		.arg(ws.join("build-script-build"))
+		.env("OUT_DIR", out)
+		.env("CC", compiler)
+		.env("HOST", "x86_64-unknown-linux-gnu")
+		.env("TARGET", "x86_64-unknown-linux-gnu")
+		.output()
+		.unwrap();
+	assert_eq!(output.status.code(), Some(23), "{output:?}");
+	assert_eq!(output.stdout, b"stdout\n");
+	assert_eq!(output.stderr, b"stderr\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_reaps_a_cancelled_compiler_without_failing_the_script() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("cancel");
+	let compiler = fixture.path("compiler");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	run(Command::new("mkfifo").current_dir(&ws).args(["ready", "block"]));
+	script(&compiler, "#!/bin/sh\necho $$ > ready\nread line < block\n");
+	write(&ws.join("native.c"), "int value;");
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+"$CC" -c native.c -o "$OUT_DIR/object.o" &
+client=$!
+read compiler < ready
+echo "$compiler" > pid
+kill "$client"
+wait "$client"
+exit 0
+"#,
+	);
+	let mut cmd = fixture.command(&ws, SHIM);
+	cmd.arg("--vango-build-script")
+		.arg(ws.join("build-script-build"))
+		.env("OUT_DIR", out)
+		.env("CC", compiler)
+		.env("HOST", "x86_64-unknown-linux-gnu")
+		.env("TARGET", "x86_64-unknown-linux-gnu");
+	fixture.run(cmd);
+	let pid = fs::read_to_string(ws.join("pid")).unwrap();
+	assert!(!Path::new("/proc").join(pid.trim()).exists());
+	assert_eq!(fixture.stats().actions, 0);
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn unwrapped_cc() -> PathBuf {
+	// The Nix shell wrapper probes /dev/tty, which the tracer correctly refuses to replay.
+	if let Some(nix) = env::var_os("NIX_CC") {
+		let gcc = fs::read_to_string(Path::new(&nix).join("nix-support/orig-cc")).unwrap();
+		Path::new(gcc.trim()).join("bin/gcc")
+	} else {
+		"cc".into()
+	}
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn local_assembly_keys_the_script_on_assembler_includes() {
+	let fixture = Fixture::new();
+	let build = |name, value| {
+		let ws = undeclared_workspace(
+			&fixture,
+			name,
+			"one",
+			"x",
+			r#"
+			assert!(std::process::Command::new(env::var_os("CC").unwrap())
+				.args(["-c", "native.s", "-o"])
+				.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
+				.status().unwrap().success());
+		"#,
+		);
+		write(&ws.join("app/native.s"), ".include \"value.inc\"\n");
+		write(&ws.join("app/value.inc"), value);
+		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
+		cmd.env("CC", unwrapped_cc());
+		fixture.run(cmd.arg("build"));
+		app(&ws)
+	};
+	let first = build("a", ".byte 1\n");
+	assert_eq!(first, build("b", ".byte 1\n"));
+	assert_ne!(first, build("c", ".byte 2\n"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_observes_inline_assembly_and_client_umask() {
+	use std::os::unix::fs::PermissionsExt;
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("inline");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	write(&ws.join("native.c"), r#"asm(".incbin \"payload.bin\"");"#);
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+set -e
+umask "$MASK"
+"$CC" -c native.c -o "$OUT_DIR/object.o"
+"#,
+	);
+	let build = |payload, mask: &str| {
+		write(&ws.join("payload.bin"), payload);
+		let mut cmd = fixture.command(&ws, SHIM);
+		cmd.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("MASK", mask)
+			.env("CC", "cc")
+			.env("HOST", "x86_64-unknown-linux-gnu")
+			.env("TARGET", "x86_64-unknown-linux-gnu");
+		fixture.run(cmd);
+		let path = out.join("object.o");
+		let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+		let bytes = fs::read(&path).unwrap();
+		fs::remove_file(path).unwrap();
+		(bytes, mode)
+	};
+	let (first, _) = build("one", "022");
+	let (second, _) = build("two", "022");
+	assert!(first != second, "the assembler must read the changed payload");
+	assert_eq!(build("two", "077").1, 0o600);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_counts_a_compile_once_when_stream_replay_fails() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("replay");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	let attempt = tempfile::tempdir().unwrap();
+	write(&ws.join("native.c"), "#warning diagnostic\nint value;");
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+! "$CC" -c native.c -o "$OUT_DIR/object.o" 2>/dev/full
+"#,
+	);
+	let mut cmd = fixture.command(&ws, SHIM);
+	cmd.arg("--vango-build-script")
+		.arg(ws.join("build-script-build"))
+		.env("OUT_DIR", &out)
+		.env("VANGO_SUMMARY_DIR", attempt.path())
+		.env("CC", "cc")
+		.env("HOST", "x86_64-unknown-linux-gnu")
+		.env("TARGET", "x86_64-unknown-linux-gnu");
+	fixture.run(cmd);
+	assert!(out.join("object.o").exists());
+	assert_eq!(fs::read_dir(attempt.path()).unwrap().count(), 2);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn interrupting_the_script_reaps_its_brokered_compiler() {
+	use rustix::process::{Pid, Signal, kill_process_group};
+	use std::{
+		io::{BufRead, BufReader},
+		os::unix::process::CommandExt,
+		process::Stdio,
+	};
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("interrupt");
+	let compiler = fixture.path("compiler");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	run(Command::new("mkfifo").current_dir(&ws).args(["ready", "block"]));
+	// Dropping the writer also releases the compiler if the assertion fails.
+	let _block = fs::OpenOptions::new()
+		.read(true)
+		.write(true)
+		.open(ws.join("block"))
+		.unwrap();
+	script(&compiler, "#!/bin/sh\nexec 3<block\necho $$ > ready\nread line <&3\n");
+	write(&ws.join("native.c"), "int value;");
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+"$CC" -c native.c -o "$OUT_DIR/object.o" &
+read compiler < ready
+echo "$compiler"
+wait
+"#,
+	);
+	let mut broker = fixture
+		.command(&ws, SHIM)
+		.arg("--vango-build-script")
+		.arg(ws.join("build-script-build"))
+		.env("OUT_DIR", out)
+		.env("CC", compiler)
+		.env("HOST", "x86_64-unknown-linux-gnu")
+		.env("TARGET", "x86_64-unknown-linux-gnu")
+		.process_group(0)
+		.stdout(Stdio::piped())
+		.spawn()
+		.unwrap();
+	let mut pid = String::new();
+	BufReader::new(broker.stdout.take().unwrap())
+		.read_line(&mut pid)
+		.unwrap();
+	let pid = pid.trim().parse::<u32>().unwrap();
+	kill_process_group(Pid::from_child(&broker), Signal::TERM).unwrap();
+	assert!(!broker.wait().unwrap().success());
+	let alive = Path::new("/proc").join(pid.to_string()).exists();
+	assert!(!alive, "compiler {pid} survived the interrupted build");
 }

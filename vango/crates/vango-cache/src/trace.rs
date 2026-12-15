@@ -47,8 +47,7 @@ impl Trace {
 /// paths component by component.
 #[derive(Debug, Default)]
 pub struct Reads {
-	read: HashMap<PathBuf, Observed>,
-	probes: HashSet<PathBuf>,
+	read: HashMap<PathBuf, Read>,
 	pub(crate) listed: HashSet<PathBuf>,
 	written: HashMap<PathBuf, Mutation>,
 	/// Directories the tree made, whose contents are its own.
@@ -64,6 +63,13 @@ enum Mutation {
 	Removed,
 }
 
+#[derive(Debug)]
+struct Read {
+	observed: Observed,
+	// A failed readlink or no-follow stat must still see a plain entry or an absent path.
+	probe: bool,
+}
+
 /// What the supervisor saw before letting the path syscall proceed.
 #[derive(Debug, PartialEq)]
 enum Observed {
@@ -76,13 +82,25 @@ enum Observed {
 
 impl Observed {
 	fn at(path: &Path) -> Self {
+		Self::classify(path, false)
+	}
+
+	fn classify(path: &Path, probe: bool) -> Self {
 		if ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root)) {
 			return Self::Unsupported("virtual filesystem read");
 		}
-		match fs::metadata(path) {
+		// A single lstat identifies a plain entry and rejects symlinks, including dangling ones.
+		let metadata = if probe {
+			fs::symlink_metadata(path)
+		} else {
+			fs::metadata(path)
+		};
+		match metadata {
 			Ok(meta) if meta.is_file() => Self::File,
 			Ok(meta) if meta.is_dir() => Self::Directory,
-			Err(error) if absent(&error) => Self::Absent,
+			Err(error) if error.kind() == io::ErrorKind::NotFound => Self::Absent,
+			Err(error) if !probe && error.kind() == io::ErrorKind::NotADirectory => Self::Absent,
+			Ok(meta) if meta.is_symlink() => Self::Unsupported("unsupported link probe"),
 			Ok(_) => Self::Unsupported("special file read"),
 			Err(error) => Self::MetadataError(error.kind()),
 		}
@@ -158,7 +176,7 @@ impl Reads {
 			}
 			inputs.push(Input::Absent(path.clone()));
 		}
-		for (path, observed) in &self.read {
+		for (path, Read { observed, probe }) in &self.read {
 			if private(path) || process_local(path) {
 				continue;
 			}
@@ -169,15 +187,9 @@ impl Reads {
 				Observed::Unsupported(reason) => return Err(format!("{reason} at {}", path.display())),
 				Observed::MetadataError(kind) => return Err(format!("reading metadata at {}: {kind}", path.display())),
 			};
-			let current = Observed::at(path);
+			let current = Observed::classify(path, *probe);
 			if *observed != current {
 				return Err(format!("{} changed from {observed:?} to {current:?}", path.display()));
-			}
-			if self.probes.contains(path) && !plain_entry(path) {
-				return Err(format!(
-					"link probe no longer names a plain entry at {}",
-					path.display()
-				));
 			}
 			inputs.push(input);
 		}
@@ -201,13 +213,6 @@ fn process_local(path: &Path) -> bool {
 				.components()
 				.all(|part| matches!(part, std::path::Component::Normal(_)))
 	})
-}
-
-fn plain_entry(path: &Path) -> bool {
-	match fs::symlink_metadata(path) {
-		Ok(meta) => meta.is_file() || meta.is_dir(),
-		Err(error) => error.kind() == io::ErrorKind::NotFound,
-	}
 }
 
 fn missing_entry(path: &Path) -> bool {
