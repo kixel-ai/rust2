@@ -92,5 +92,56 @@ because Rust calls it before entering the panic runtime.
 
 The guarantee excludes panic handling, including the handoff from
 `panic_fmt` to `panic_impl`, the standard handler and user hooks. A hook
-can write to stderr even when the checked code passes. Rejecting reachable
-panic paths is the separate [no-panic check](/quest/m1/rust-pure/no-panic.md).
+can write to stderr even when the checked code passes.
+
+## Proving a parser cannot panic
+
+Run `just driver pure --deny-panic -- -p my-library` for public roots.
+Combine it with `--deny-impure` to check both properties. An annotation
+selects its own property even without a flag. Use `--annotated-only` to
+skip public roots and check just the annotations.
+
+```rust
+#[cfg_attr(rust_pure, rust_pure::no_panic)]
+fn byte(input: &[u8]) -> Option<u8> {
+    input.first().copied()
+}
+
+#[cfg_attr(rust_pure, rust_pure::no_panic(llvm))]
+fn prefix(input: &[u8]) -> Option<&[u8]> {
+    if input.len() >= 4 { Some(&input[..4]) } else { None }
+}
+```
+
+The first pass follows optimized MIR, including dependencies and drops.
+It reports a chain to a reachable assertion or panic call. A chain shows
+what the compiler could not rule out. It does not establish that any
+particular input triggers it. The check uses the selected Cargo profile's
+overflow and debug assertions, with aborting panics, optional UB
+instrumentation disabled and optimized standard library MIR. The guarantee
+assumes valid Rust, including the safety contracts of unsafe operations.
+
+`--llvm-proof` enables the second example's proof for all panic roots.
+On a MIR refusal it emits optimized LLVM IR once for the crate at
+`-Copt-level=3`, retaining overflow and debug checks. It follows calls from
+the exact local symbol. Surviving panic calls, missing definitions, indirect
+calls and unrecognized symbols leave the MIR refusal in place. Generic
+roots without a concrete instance and deferred calls through function items,
+closures, futures, callback tables or vtables need a MIR proof.
+The LLVM result covers that optimized build only.
+
+Unknown callbacks, foreign calls and assembly require an audit. Allocation
+is strict too. `Vec::reserve` can panic on capacity overflow. Even
+`try_reserve`, which returns allocation errors, can reach an opaque allocator.
+The checker gives neither an implicit exemption for OOM. To trust a function
+whose invariants were checked separately, use
+`#[cfg_attr(rust_pure, allow(rust_pure::panic, reason = "validated by caller"))]`.
+This covers only that body, independently of any purity audit.
+
+### Decoder checks
+
+Ran `--deny-panic -- --locked --lib -p PACKAGE` on [moq](https://github.com/moq-dev/moq/commit/eecd03aef772ae26028dc05e01ec269ad996512a) with `--features _fuzz` and [rind](https://github.com/kixel-ai/rind/commit/185f97a4452d1ac4db8e32971e0357ed3e8442f6). All three refused. These are MIR witnesses, including deliberate harness assertions and constant shifts. No malformed input was shown to panic a production decoder.
+
+- moq-net — QUIC width shift in coding/varint.rs:246, short input length increment in coding/decode.rs:249, announce counter in lite/compress.rs:80. Harness indexing, arithmetic, expect and assertions in fuzz.rs at 483, 1263, 1385, 1419, 1496, 1646, 1665, 1704 and 1771.
+- kuic — transport parameter shift at transport_parameters.rs:554, skipped packet indexing and ACK increment at fuzz.rs:159 and 360, mux indexing at connection/mux/fuzz.rs:19, benchmark arithmetic and indexing at fuzz/bench.rs:63, 100, 117 and 144.
+- rind — SPKI through ASN.1 length shift at high/asn1.rs:842, ECDSA through high/sec1.rs:60, SLH-DSA length mismatch at high/signature/slh_dsa.rs:102. PKCS#1, PKCS#8 and SPKI roots also reach entry counter increments at low/entry.rs:49 and 77. Agreement and ECDSA private key dispatch remain opaque at high/agreement.rs:157 and high/signature/ecdsa.rs:585.

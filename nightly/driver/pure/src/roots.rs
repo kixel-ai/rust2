@@ -35,7 +35,7 @@ fn function<'tcx>(tcx: TyCtxt<'tcx>, id: DefId, parent: GenericArgs<'tcx>) -> No
 	Node::Generic(instance, TypingEnv::new(params, ty::TypingMode::PostAnalysis))
 }
 
-pub(crate) fn collect(tcx: TyCtxt<'_>, annotated: bool) -> Roots<'_> {
+pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, annotated: bool, attribute: &str) -> Roots<'tcx> {
 	let mut roots = Roots::default();
 	let mut add = |node, name, span| {
 		roots.entry(node).or_default().push((name, span));
@@ -54,7 +54,7 @@ pub(crate) fn collect(tcx: TyCtxt<'_>, annotated: bool) -> Roots<'_> {
 	}
 	// Attributes can select private functions, including all methods in an impl.
 	// Effective visibility additionally finds trait implementations with no named path.
-	let path = [Symbol::intern("rust_pure"), Symbol::intern("pure")];
+	let path = [Symbol::intern("rust_pure"), Symbol::intern(attribute)];
 	for local in tcx.hir_crate_items(()).definitions() {
 		let id = local.to_def_id();
 		if !matches!(tcx.def_kind(id), DefKind::Fn | DefKind::AssocFn) || !tcx.is_mir_available(id) {
@@ -216,4 +216,15 @@ fn alias_args<'tcx>(tcx: TyCtxt<'tcx>, alias: DefId, ty: ty::Ty<'tcx>, imp: DefI
 	}
 	let args = tcx.erase_and_anonymize_regions(infcx.deeply_resolve_ignoring_regions(args));
 	(!tcx.instantiate_and_check_impossible_clauses((imp, args))).then_some(args)
+}
+
+pub(crate) fn llvm(tcx: TyCtxt<'_>, mut id: DefId) -> bool {
+	let path = [Symbol::intern("rust_pure"), Symbol::intern("no_panic")];
+	loop {
+		if tcx.tool_attrs(id, &path).any(crate::audit::llvm) {
+			return true;
+		}
+		let Some(parent) = tcx.opt_parent(id) else { return false };
+		id = parent;
+	}
 }

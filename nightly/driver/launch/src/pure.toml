@@ -1,0 +1,6 @@
+# Match shipped std, without debug assertions in checked conversions.
+profile.dev.opt-level = 3
+profile.dev.debug-assertions = false
+profile.dev.overflow-checks = false
+profile.dev.rustflags = ["-Zalways-encode-mir", "-Zinline-mir=no", "-Zub-checks=no"]
+profile.dev.panic = "abort"

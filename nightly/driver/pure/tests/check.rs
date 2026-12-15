@@ -30,7 +30,7 @@ fn workspace() {
 		&["--verbose", "--", "--locked", "-p", "good"],
 		true,
 		&[
-			"conditional: pure if `R: Read` is pure",
+			"conditional: pure if `R: Read` (R::chunk) is pure",
 			"R::chunk",
 			"conditional: pure if function pointer",
 			"conditional: pure if dynamic call `<dyn Read",
@@ -128,6 +128,11 @@ fn workspace() {
 		true,
 		&["conditional: pure if function pointer", "entry.rs:"],
 	);
+	check(
+		&["--annotated-only", "--verbose", "--", "--locked", "-p", "mixed"],
+		true,
+		&["audited dependency"],
+	);
 	let mixed = [
 		"--annotated-only",
 		"--",
@@ -150,10 +155,70 @@ fn workspace() {
 		false,
 		&[
 			"unknown rust_pure attribute",
+			"requires a nonempty reason",
+			"expected rust_pure::no_panic",
 			"rust_pure::pure requires",
 			"unknown rust_pure lint",
 			"requires a function body",
 			"lib.rs:",
 		],
 	);
+}
+
+#[test]
+fn panic_paths() {
+	let run = |flags: &[&str], feature, pass, expected: &[&str]| {
+		check(
+			&[
+				flags,
+				&["--", "--locked", "-p", "empty", "--lib", "--features", feature],
+			]
+			.concat(),
+			pass,
+			expected,
+		);
+	};
+	run(
+		&["--deny-panic", "--verbose"],
+		"parsers",
+		true,
+		&["caller validates length"],
+	);
+	run(&["--annotated-only"], "parsers", true, &[]);
+	run(&["--annotated-only"], "item", true, &[]);
+	run(&["--deny-panic"], "guard", false, &["guarded", "--llvm-proof"]);
+	run(&["--deny-panic", "--llvm-proof"], "guard", true, &[]);
+	run(
+		&["--annotated-only"],
+		"panics",
+		false,
+		&["decode", "lib.rs:38:2", "first", "lib.rs:43:2"],
+	);
+	for flags in [&["--deny-panic"][..], &["--deny-panic", "--llvm-proof"]] {
+		run(
+			flags,
+			"panics",
+			false,
+			&[
+				"decode",
+				"overflow",
+				"unwrap",
+				"lib.rs:48:2",
+				"lib.rs:53:2",
+				"divide",
+				"explicit",
+				"callback",
+				"unverified indirect",
+				"deferred",
+				"capacity",
+				"expect",
+				"via_helper",
+				"returned_pointer` reaches",
+				"returned_item` reaches",
+				"mapped_item` reaches",
+				"callback_table` reaches",
+				"vtable_table` reaches",
+			],
+		);
+	}
 }
