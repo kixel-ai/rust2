@@ -2,6 +2,10 @@
 
 import * as rs from "./rs.ts";
 
+export function clone$Clone(self: ChunkType): ChunkType {
+	return self;
+}
+
 export function fmt$fmt_Debug(self: ChunkType, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	let _3!: string;
 	if (self === "Key") {
@@ -10,6 +14,10 @@ export function fmt$fmt_Debug(self: ChunkType, f: rs.Formatter): rs.Result<undef
 		_3 = "Delta";
 	}
 	return rs.fmtWriteStr(f, _3);
+}
+
+export function eq$cmp_PartialEq(self: ChunkType, other: ChunkType): boolean {
+	return { Key: 0, Delta: 1 }[self] === { Key: 0, Delta: 1 }[other];
 }
 
 /** Whether a chunk can be decoded independently. */

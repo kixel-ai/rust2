@@ -1375,12 +1375,60 @@ fn web_snapshot() {
 #[test]
 #[ignore = "needs Chromium from the bench shell"]
 fn web_chromium() {
+	#[derive(serde::Deserialize)]
+	struct Report {
+		report: String,
+		audio: Vec<Audio>,
+	}
+	#[derive(serde::Deserialize)]
+	struct Audio {
+		channels: u8,
+		description: Vec<u8>,
+		packets: Vec<Vec<u8>>,
+		pcm: Vec<u8>,
+	}
 	let report = browser_report("web", || translated("web"));
-	// browser.ts prints the matching report with console.log.
-	assert_eq!(
-		report.strip_suffix('\n').unwrap(),
-		std::fs::read_to_string(manifest_dir().join("../../web/harness/expected/report.txt")).unwrap()
-	);
+	let builds: [Report; 2] = serde_json::from_str(&report).unwrap();
+	let golden = std::fs::read_to_string(manifest_dir().join("../../web/harness/expected/report.txt")).unwrap();
+	let dir = scratch().join("web");
+	let reference = dir.join("reference.sw");
+	let actual = dir.join("browser.sw");
+	for build in &builds {
+		assert_eq!(build.report, golden);
+		assert_eq!(build.audio.len(), golden.matches("opus ").count());
+		for (run, wasm) in build.audio.iter().zip(&builds[0].audio) {
+			assert_eq!(run.description, wasm.description);
+			assert_eq!(run.channels, wasm.channels);
+			let mut replay = std::pin::pin!(rust2_web_harness::audio::reference(
+				run.channels,
+				run.description.clone(),
+				run.packets.clone()
+			));
+			let std::task::Poll::Ready(pcm) = replay
+				.as_mut()
+				.poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+			else {
+				panic!("native replay suspended")
+			};
+			assert_eq!(run.pcm.len(), pcm.len());
+			let mut compare = Command::new("opus_compare");
+			if run.channels == 2 {
+				compare.arg("-s");
+				std::fs::write(&reference, pcm).unwrap();
+			} else {
+				// The reference input is always stereo, even in mono comparison mode.
+				let stereo: Vec<u8> = pcm
+					.as_chunks::<2>()
+					.0
+					.iter()
+					.flat_map(|s| [s[0], s[1], s[0], s[1]])
+					.collect();
+				std::fs::write(&reference, stereo).unwrap();
+			}
+			std::fs::write(&actual, &run.pcm).unwrap();
+			assert!(compare.arg(&reference).arg(&actual).status().unwrap().success());
+		}
+	}
 }
 
 fn browser_report(name: &str, translate: impl FnOnce() -> PathBuf + Send) -> String {

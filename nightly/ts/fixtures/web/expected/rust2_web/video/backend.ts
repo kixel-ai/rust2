@@ -2,54 +2,23 @@
 
 import * as rs from "../../rs.ts";
 import { drop$wasm_bindgen_futures_JsFuture as lib_drop$wasm_bindgen_futures_JsFuture } from "../../lib.ts";
-import { asDeref$11nuum9 as option_asDeref$11nuum9, andThen$1oyf5cu as option_andThen$1oyf5cu } from "../../core/option.ts";
-import { ok$16j9ipv, mapErr$1gn7scg as result_mapErr$1gn7scg } from "../../core/result.ts";
+import { mapErr$1ou4jd9 as result_mapErr$1ou4jd9 } from "../../core/result.ts";
 import { copyTo$js_sys_Uint8Array as js_sys_copyTo$js_sys_Uint8Array } from "../../js_sys.ts";
 import * as JsFuture from "../../js_sys/futures.JsFuture.ts";
-import type * as Storage from "../../rust2_web/video/backend.Storage.ts";
+import { error } from "../../rust2_web/browser.ts";
+import type * as video_backend_Storage from "../../rust2_web/video/backend.Storage.ts";
 import type * as Plane from "../../rust2_web/video.Plane.ts";
 import type * as rust2_web_Error from "../../rust2_web.Error.ts";
-import { asString$wasm_bindgen_JsValue, from$convert_From_ref_str_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue } from "../../wasm_bindgen.ts";
 import { uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Array, uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_rust2_web_video_backend_PlaneLayout } from "../../wasm_bindgen/cast.ts";
-
-export function error(value: rs.JsValue): rust2_web_Error.Error {
-	const _7: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("name");
-	const _4: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsGlobal("Reflect").get(value, _7), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
-	const _3: rs.JsValue | rs.None = ok$16j9ipv(_4);
-	const name: rs.String | undefined = option_andThen$1oyf5cu(_3, (s: rs.JsValue): rs.String | undefined => {
-		return asString$wasm_bindgen_JsValue(s);
-	});
-	const _9: string | undefined = option_asDeref$11nuum9(name);
-	b1: {
-		if (_9 !== undefined) {
-			if (!(_9 === "NotSupportedError")) {
-				if (!(_9 === "InvalidStateError")) {
-					if (!(_9 === "RangeError")) {
-						if (!(_9 === "TypeError")) {
-							if (!(_9 === "QuotaExceededError")) {
-								break b1;
-							}
-							return "Quota" as rust2_web_Error.Error;
-						}
-					}
-					return "Range" as rust2_web_Error.Error;
-				}
-				return "InvalidState" as rust2_web_Error.Error;
-			}
-			return "NotSupported" as rust2_web_Error.Error;
-		}
-	}
-	return "Data" as rust2_web_Error.Error;
-}
 
 export class copyToFuture$rust2_web_video_backend_Storage {
 	#state: number = 0;
-	#self: Storage.Storage;
+	#self: video_backend_Storage.Storage;
 	#dst: rs.ByteSlice;
 	#buffer!: rs.JsValue;
 	#awaitee!: JsFuture.JsFuture<rs.JsValue>;
 
-	constructor(self: Storage.Storage, dst: rs.ByteSlice) {
+	constructor(self: video_backend_Storage.Storage, dst: rs.ByteSlice) {
 		this.#self = self;
 		this.#dst = dst;
 	}
@@ -65,11 +34,11 @@ export class copyToFuture$rust2_web_video_backend_Storage {
 		let _54!: rs.Result<rs.Vec<Plane.Plane>, rust2_web_Error.Error>;
 		b1: {
 			if (this.#state === 0) {
-				const self: Storage.Storage = this.#self;
+				const self: video_backend_Storage.Storage = this.#self;
 				const _4: rs.u32 = this.#dst.length as rs.u32;
 				this.#buffer = new (rs.jsGlobal("Uint8Array"))(_4) as rs.JsValue;
 				const _13: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(self._0).copyTo(this.#buffer), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
-				const _12: rs.Result<rs.JsValue, rust2_web_Error.Error> = result_mapErr$1gn7scg(_13, error);
+				const _12: rs.Result<rs.JsValue, rust2_web_Error.Error> = result_mapErr$1ou4jd9(_13, error);
 				const _11: rs.Result<rs.JsValue, rust2_web_Error.Error> = _12;
 				if (_11.ok) {
 					const val: rs.JsValue = _11.value;
@@ -89,7 +58,7 @@ export class copyToFuture$rust2_web_video_backend_Storage {
 			if (_19 !== rs.Pending) {
 				const result: rs.Result<rs.JsValue, rs.JsValue> = _19;
 				lib_drop$wasm_bindgen_futures_JsFuture(this.#awaitee);
-				const _8: rs.Result<rs.JsValue, rust2_web_Error.Error> = result_mapErr$1gn7scg(result, error);
+				const _8: rs.Result<rs.JsValue, rust2_web_Error.Error> = result_mapErr$1ou4jd9(result, error);
 				const _7: rs.Result<rs.JsValue, rust2_web_Error.Error> = _8;
 				if (_7.ok) {
 					const result2: rs.JsValue = _7.value;

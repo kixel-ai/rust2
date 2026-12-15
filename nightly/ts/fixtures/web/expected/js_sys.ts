@@ -58,4 +58,8 @@ export function copyTo$js_sys_Uint8Array(self: rs.JsValue, dst: rs.ByteSlice): v
 	}
 }
 
+export function from$convert_From_ref_slice_u8_js_sys_Uint8Array(slice: rs.ByteSlice): rs.JsValue {
+	return new (rs.jsGlobal("Uint8Array"))(rs.byteSliceView(slice)) as rs.JsValue;
+}
+
 //# sourceMappingURL=js_sys.ts.map

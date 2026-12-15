@@ -2,7 +2,7 @@
 
 import * as rs from "../rs.ts";
 import { okOr$0aa2f3z as option_okOr$0aa2f3z, okOr$1121evk as option_okOr$1121evk } from "../core/option.ts";
-import * as Storage from "../rust2_web/video/backend.Storage.ts";
+import * as video_backend_Storage from "../rust2_web/video/backend.Storage.ts";
 import type * as FrameInit from "../rust2_web/video.FrameInit.ts";
 import type * as Rect from "../rust2_web/video.Rect.ts";
 import type * as Size from "../rust2_web/video.Size.ts";
@@ -11,7 +11,7 @@ import type * as rust2_web_Error from "../rust2_web.Error.ts";
 import type * as Timestamp from "../rust2_web.Timestamp.ts";
 
 export function clone$Clone(self: Frame): Frame {
-	return new Frame(Storage.clone$Clone(self.storage));
+	return new Frame(video_backend_Storage.clone$Clone(self.storage));
 }
 
 /**
@@ -19,9 +19,9 @@ export function clone$Clone(self: Frame): Frame {
  * Browser frames must stay on the thread that owns the WebCodecs object.
  */
 export class Frame {
-	storage: Storage.Storage;
+	storage: video_backend_Storage.Storage;
 
-	constructor(storage: Storage.Storage) {
+	constructor(storage: video_backend_Storage.Storage) {
 		this.storage = storage;
 	}
 
@@ -69,8 +69,8 @@ function new_(init: FrameInit.FrameInit, data: rs.ByteSlice): rs.Result<Frame, r
 					const _35: rs.Result<rs.ByteSlice, rust2_web_Error.Error> = option_okOr$0aa2f3z(_36, "Range" as rust2_web_Error.Error);
 					const _34: rs.Result<rs.ByteSlice, rust2_web_Error.Error> = _35;
 					if (_34.ok) {
-						const _45: rs.Result<Storage.Storage, rust2_web_Error.Error> = Storage.new(init, _34.value);
-						const _44: rs.Result<Storage.Storage, rust2_web_Error.Error> = _45;
+						const _45: rs.Result<video_backend_Storage.Storage, rust2_web_Error.Error> = video_backend_Storage.new(init, _34.value);
+						const _44: rs.Result<video_backend_Storage.Storage, rust2_web_Error.Error> = _45;
 						if (_44.ok) {
 							return rs.Ok(new Frame(_44.value));
 						}
@@ -88,27 +88,27 @@ function new_(init: FrameInit.FrameInit, data: rs.ByteSlice): rs.Result<Frame, r
 
 /** Coded dimensions, including alignment padding for subsampled formats. */
 export function codedSize(self: Frame): Size.Size {
-	return Storage.size(self.storage);
+	return video_backend_Storage.size(self.storage);
 }
 
 /** Region copied by copy_to. */
 export function visibleRect(self: Frame): Rect.Rect {
-	return { x: 0, y: 0, size: Storage.visibleSize(self.storage) };
+	return { x: 0, y: 0, size: video_backend_Storage.visibleSize(self.storage) };
 }
 
 /** Presentation time. */
 export function timestamp(self: Frame): Timestamp.Timestamp {
-	return Storage.timestamp(self.storage);
+	return video_backend_Storage.timestamp(self.storage);
 }
 
 /** Presentation interval, when known. */
 export function duration(self: Frame): rust2_web_Duration.Duration | undefined {
-	return Storage.duration(self.storage);
+	return video_backend_Storage.duration(self.storage);
 }
 
 /** Required destination length in bytes. */
 export function allocationSize(self: Frame): rs.usize {
-	return Storage.len(self.storage);
+	return video_backend_Storage.len(self.storage);
 }
 
 export { new_ as new };

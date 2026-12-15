@@ -381,6 +381,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-utils"
+version = "0.8.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
+
+[[package]]
 name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1020,6 +1035,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d302fe9761f19c4123edfe82b66be55a08e54012403cd7e27f8a176538737954"
 dependencies = [
  "escape-simd",
+]
+
+[[package]]
+name = "kio"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c828e024a01b76b06d2e6daa99e87800831a3fd03a0a2ebbf98fcd5da9ffebb3"
+dependencies = [
+ "crossbeam-epoch",
+ "libc",
+ "rand",
+ "smallvec",
+]
+
+[[package]]
+name = "kodecs-opus"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3507be464c5d0fa8e71602b38f4c01eeffd6a169a32329092c8e71a7db2dabf1"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -2118,7 +2154,10 @@ name = "rust2-web"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "getrandom 0.4.4",
  "js-sys",
+ "kio",
+ "kodecs-opus",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]

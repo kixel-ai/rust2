@@ -23,6 +23,19 @@ export function fromF64$wasm_bindgen_JsValue(n: rs.f64): rs.JsValue {
 }
 
 /**
+ * Returns the `f64` value of this JS value if it's an instance of a
+ * number.
+ *
+ * If this JS value is not an instance of a number then this returns
+ * `None`.
+ */
+export function asF64$wasm_bindgen_JsValue(self: rs.JsValue): rs.f64 | undefined {
+	return ((got: unknown): rs.f64 | undefined => {
+		return rs.jsIsNone(got) ? undefined : rs.jsToNumber(got);
+	})(((v: unknown) => typeof v === "number" ? v : undefined)(self));
+}
+
+/**
  * If this JS value is a string value, this function copies the JS string
  * value into Wasm linear memory, encoded as UTF-8, and returns it as a
  * Rust `String`.
@@ -50,6 +63,24 @@ export function asString$wasm_bindgen_JsValue(self: rs.JsValue): rs.String | und
 	})(((v: unknown) => typeof v === "string" ? v : undefined)(self));
 }
 
+/**
+ * Returns the `bool` value of this JS value if it's an instance of a
+ * boolean.
+ *
+ * If this JS value is not an instance of a boolean then this returns
+ * `None`.
+ */
+export function asBool$wasm_bindgen_JsValue(self: rs.JsValue): boolean | undefined {
+	return ((got: unknown): boolean | undefined => {
+		return rs.jsIsNone(got) ? undefined : !!got;
+	})(((v: unknown) => typeof v === "boolean" ? v : undefined)(self));
+}
+
+/** Tests whether this JS value is `undefined` */
+export function isUndefined$wasm_bindgen_JsValue(self: rs.JsValue): boolean {
+	return rs.jsToBool(self === undefined);
+}
+
 export function asDebugString$wasm_bindgen_JsValue(self: rs.JsValue): rs.String {
 	return rs.jsToString(rs.jsDebugString(self));
 }
@@ -64,6 +95,11 @@ export function from$convert_From_String_wasm_bindgen_JsValue(s: rs.String): rs.
 }
 
 export function from$convert_From_u32_wasm_bindgen_JsValue(n: rs.u32): rs.JsValue {
+	const _2: rs.f64 = n + 0 as rs.f64;
+	return fromF64$wasm_bindgen_JsValue(_2);
+}
+
+export function from$convert_From_u8_wasm_bindgen_JsValue(n: rs.u8): rs.JsValue {
 	const _2: rs.f64 = n + 0 as rs.f64;
 	return fromF64$wasm_bindgen_JsValue(_2);
 }

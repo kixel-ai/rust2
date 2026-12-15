@@ -1,4 +1,5 @@
 use super::*;
+use crate::browser::error;
 use js_sys::{Array, Object, Promise, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -38,17 +39,6 @@ extern "C" {
 	fn offset(this: &PlaneLayout) -> u32;
 	#[wasm_bindgen(method, getter, structural)]
 	fn stride(this: &PlaneLayout) -> u32;
-}
-
-fn error(value: JsValue) -> Error {
-	let name = Reflect::get(&value, &"name".into()).ok().and_then(|s| s.as_string());
-	match name.as_deref() {
-		Some("NotSupportedError") => Error::NotSupported,
-		Some("InvalidStateError") => Error::InvalidState,
-		Some("RangeError" | "TypeError") => Error::Range,
-		Some("QuotaExceededError") => Error::Quota,
-		_ => Error::Data,
-	}
 }
 
 pub(super) struct Storage(VideoFrame);

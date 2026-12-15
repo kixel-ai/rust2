@@ -8,6 +8,12 @@ export function fmt$fmt_Debug(self: Duration, f: rs.Formatter): rs.Result<undefi
 	return rs.fmtDebugFields(f, "Duration", [_4]);
 }
 
+export function eq$cmp_PartialEq(self: Duration, other: Duration): boolean {
+	const _3: rs.u64 = self._0;
+	const _4: rs.u64 = other._0;
+	return typeof _3 === "number" && typeof _4 === "number" ? _3 === _4 : rs.u64Eq(_3, _4);
+}
+
 /** A nonnegative interval in whole microseconds. */
 export interface Duration {
 	_0: rs.u64;

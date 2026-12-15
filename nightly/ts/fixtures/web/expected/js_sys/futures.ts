@@ -2,7 +2,7 @@
 
 import * as rs from "../rs.ts";
 import { drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError as lib_drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError } from "../lib.ts";
-import { call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue } from "../js_sys.ts";
+import { call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue as js_sys_call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue } from "../js_sys.ts";
 import type * as futures_Inner from "../js_sys/futures.Inner.ts";
 import { unwrapThrow$wasm_bindgen_UnwrapThrowExt_harness_run_closure0_Option_harness_run_closure0, unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue } from "../wasm_bindgen.ts";
 
@@ -104,11 +104,11 @@ export class futureToPromiseFuture$harness_run_closure0_closure0_closure0 {
 			rs.drop(this.#awaitee);
 			if (result.ok) {
 				const _20: [rs.JsValue] = [result.value];
-				const _16: rs.Result<rs.JsValue, rs.JsValue> = call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#resolve, undefined, _20);
+				const _16: rs.Result<rs.JsValue, rs.JsValue> = js_sys_call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#resolve, undefined, _20);
 				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(_16, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 313, col: 64 });
 			} else {
 				const _28: [rs.JsValue] = [result.error];
-				const _24: rs.Result<rs.JsValue, rs.JsValue> = call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#reject, undefined, _28);
+				const _24: rs.Result<rs.JsValue, rs.JsValue> = js_sys_call$js_sys_Function_fnwasmbindgenJsValuejssysUndefined_tuple1_ref_wasm_bindgen_JsValue(this.#reject, undefined, _28);
 				unwrapThrow$wasm_bindgen_UnwrapThrowExt_js_sys_Undefined_Result_js_sys_Undefined_wasm_bindgen_JsValue(_24, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/futures/mod.rs", line: 316, col: 63 });
 			}
 			this.#state = 1;

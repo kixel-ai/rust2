@@ -7,7 +7,7 @@ use rust2_web::{
 use std::fmt::Write;
 
 /// Exercise time conversion, encoded chunks, and copies from cloned frames.
-pub async fn report() -> String {
+pub async fn report() -> (String, Vec<audio::Run>) {
 	let mut out = String::new();
 	const MAX: i64 = 9_007_199_254_740_991;
 	for us in [-MAX - 1, -MAX, -7, MAX, MAX + 1] {
@@ -84,5 +84,7 @@ pub async fn report() -> String {
 			writeln!(out, "short {error:?} {short:?}").unwrap();
 		}
 	}
-	out
+	let runs = audio::exercise(&mut out).await;
+	(out, runs)
 }
+pub mod audio;

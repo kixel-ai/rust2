@@ -41,3 +41,29 @@ Bgra Size { width: 3, height: 3 } Rect { x: 0, y: 0, size: Size { width: 3, heig
 [Plane { offset: 0, stride: 12 }] [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
 offset [255, 255, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 255]
 short Range [99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99]
+packet Key Timestamp(5000) Some(Duration(20000))
+packet Key Timestamp(25000) Some(Duration(20000))
+packet Key Timestamp(45000) Some(Duration(20000))
+packet Key Timestamp(65000) Some(Duration(20000))
+packet Key Timestamp(85000) Some(Duration(20000))
+packet Key Timestamp(105000) Some(Duration(20000))
+opus 2ch 4800 frames 6 packets
+pcm Timestamp(5000) 648 48000Hz 2ch F32
+pcm Timestamp(18500) 960 48000Hz 2ch F32
+pcm Timestamp(38500) 960 48000Hz 2ch F32
+pcm Timestamp(58500) 960 48000Hz 2ch F32
+pcm Timestamp(78500) 960 48000Hz 2ch F32
+pcm Timestamp(98500) 960 48000Hz 2ch F32
+packet Key Timestamp(5000) Some(Duration(20000))
+opus 2ch 648 frames 1 packets
+pcm Timestamp(5000) 648 48000Hz 2ch F32
+packet Key Timestamp(5000) Some(Duration(20000))
+packet Key Timestamp(25000) Some(Duration(20000))
+opus 2ch 649 frames 2 packets
+pcm Timestamp(5000) 648 48000Hz 2ch F32
+pcm Timestamp(18500) 960 48000Hz 2ch F32
+packet Key Timestamp(5000) Some(Duration(20000))
+packet Key Timestamp(25000) Some(Duration(20000))
+opus 1ch 1440 frames 2 packets
+pcm Timestamp(5000) 648 48000Hz 1ch F32
+pcm Timestamp(18500) 960 48000Hz 1ch F32

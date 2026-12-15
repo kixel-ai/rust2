@@ -3,11 +3,25 @@
 import * as rs from "./rs.ts";
 import type * as futures_Inner from "./js_sys/futures.Inner.ts";
 import type * as JsFuture from "./js_sys/futures.JsFuture.ts";
+import type * as Lock from "./kio/lock.Lock.ts";
+import type * as LockGuard from "./kio/lock.LockGuard.ts";
+import type * as PushError from "./kio/queue.PushError.ts";
+import type * as kio_queue_Queue from "./kio/queue.Queue.ts";
+import type * as queue_State from "./kio/queue.State.ts";
+import type * as Closed from "./kio.Closed.ts";
+import type * as Data from "./rust2_web/audio.Data.ts";
+import * as Output from "./rust2_web/audio.Output.ts";
+import type * as Packet from "./rust2_web/audio.Packet.ts";
 import type * as rust2_web_Duration from "./rust2_web.Duration.ts";
+import type * as rust2_web_Error from "./rust2_web.Error.ts";
 import type * as Timestamp from "./rust2_web.Timestamp.ts";
 
 export function copy$Option_rust2_web_Duration(v: rust2_web_Duration.Duration | undefined): rust2_web_Duration.Duration | undefined {
 	return v === undefined ? v : copy$rust2_web_Duration(v);
+}
+
+export function copy$Option_rust2_web_Timestamp(v: Timestamp.Timestamp | undefined): Timestamp.Timestamp | undefined {
+	return v === undefined ? v : copy$rust2_web_Timestamp(v);
 }
 
 export function copy$rust2_web_Duration(v: rust2_web_Duration.Duration): rust2_web_Duration.Duration {
@@ -18,9 +32,49 @@ export function copy$rust2_web_Timestamp(v: Timestamp.Timestamp): Timestamp.Time
 	return { _0: v._0 };
 }
 
+export function copy$tuple2_u64_u64(v: [rs.u64, rs.u64]): [rs.u64, rs.u64] {
+	return [v[0], v[1]];
+}
+
 export function drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_1: [rs.JsClosure, rs.JsClosure] | undefined): void {
 	if (_1 !== undefined) {
 		drop$tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_1);
+	}
+}
+
+export function drop$Result_Result_rust2_web_audio_Data_rust2_web_Error_kio_Closed(_1: rs.Result<rs.Result<Data.Data, rust2_web_Error.Error>, Closed.Closed>): void {
+	if (_1.ok) {
+		drop$Result_rust2_web_audio_Data_rust2_web_Error(_1.value);
+	}
+}
+
+export function drop$Result_Result_rust2_web_audio_Packet_rust2_web_Error_kio_Closed(_1: rs.Result<rs.Result<Packet.Packet, rust2_web_Error.Error>, Closed.Closed>): void {
+	if (_1.ok) {
+		drop$Result_rust2_web_audio_Packet_rust2_web_Error(_1.value);
+	}
+}
+
+export function drop$Result_rust2_web_audio_Data_rust2_web_Error(_1: rs.Result<Data.Data, rust2_web_Error.Error>): void {
+	if (_1.ok) {
+		_1.value[Symbol.dispose]();
+	}
+}
+
+export function drop$Result_rust2_web_audio_Packet_rust2_web_Error(_1: rs.Result<Packet.Packet, rust2_web_Error.Error>): void {
+	if (_1.ok) {
+		_1.value[Symbol.dispose]();
+	}
+}
+
+export function drop$Result_unit_kio_queue_PushError_Result_rust2_web_audio_Data_rust2_web_Error(_1: rs.Result<undefined, PushError.PushError<rs.Result<Data.Data, rust2_web_Error.Error>>>): void {
+	if (!_1.ok) {
+		drop$kio_queue_PushError_Result_rust2_web_audio_Data_rust2_web_Error(_1.error);
+	}
+}
+
+export function drop$Result_unit_kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(_1: rs.Result<undefined, PushError.PushError<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): void {
+	if (!_1.ok) {
+		drop$kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(_1.error);
 	}
 }
 
@@ -31,6 +85,76 @@ export function drop$cell_RefCell_js_sys_futures_Inner(value: rs.RefCell<futures
 export function drop$js_sys_futures_Inner(_1: futures_Inner.Inner<rs.JsValue>): void {
 	rs.drop(_1.task);
 	drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_1.callbacks);
+}
+
+export function drop$kio_lock_LockGuard_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(_1: LockGuard.LockGuard<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>>): void {
+	rs.mutexUnlock(_1.inner);
+}
+
+export function drop$kio_lock_LockGuard_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: LockGuard.LockGuard<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): void {
+	rs.mutexUnlock(_1.inner);
+}
+
+export function drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(_1: Lock.Lock<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>>): void {
+	rs.arcDrop(_1.inner, drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error);
+}
+
+export function drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: Lock.Lock<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): void {
+	rs.arcDrop(_1.inner, drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error);
+}
+
+export function drop$kio_queue_PushError_Result_rust2_web_audio_Data_rust2_web_Error(_1: PushError.PushError<rs.Result<Data.Data, rust2_web_Error.Error>>): void {
+	if (_1.tag === "Full") {
+		drop$Result_rust2_web_audio_Data_rust2_web_Error(_1._0);
+	} else {
+		drop$Result_rust2_web_audio_Data_rust2_web_Error(_1._0);
+	}
+}
+
+export function drop$kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(_1: PushError.PushError<rs.Result<Packet.Packet, rust2_web_Error.Error>>): void {
+	if (_1.tag === "Full") {
+		drop$Result_rust2_web_audio_Packet_rust2_web_Error(_1._0);
+	} else {
+		drop$Result_rust2_web_audio_Packet_rust2_web_Error(_1._0);
+	}
+}
+
+export function drop$kio_queue_Queue_Result_rust2_web_audio_Data_rust2_web_Error(_1: kio_queue_Queue.Queue<rs.Result<Data.Data, rust2_web_Error.Error>>): void {
+	drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(_1.state);
+}
+
+export function drop$kio_queue_Queue_Result_rust2_web_audio_Packet_rust2_web_Error(_1: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>>): void {
+	drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1.state);
+}
+
+export function drop$kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(_1: queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>): void {
+	rs.dequeDrop(_1.queue, drop$Result_rust2_web_audio_Data_rust2_web_Error);
+	_1.waitersPop[Symbol.dispose]();
+	_1.waitersPush[Symbol.dispose]();
+}
+
+export function drop$kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>): void {
+	rs.dequeDrop(_1.queue, drop$Result_rust2_web_audio_Packet_rust2_web_Error);
+	_1.waitersPop[Symbol.dispose]();
+	_1.waitersPush[Symbol.dispose]();
+}
+
+export function drop$rust2_web_audio_Output_rust2_web_audio_Data(_1: Output.Output<Data.Data>): void {
+	Output.drop$ops_Drop_rust2_web_audio_Data(_1);
+	drop$kio_queue_Queue_Result_rust2_web_audio_Data_rust2_web_Error(_1._0);
+}
+
+export function drop$rust2_web_audio_Output_rust2_web_audio_Packet(_1: Output.Output<Packet.Packet>): void {
+	Output.drop$ops_Drop_rust2_web_audio_Packet(_1);
+	drop$kio_queue_Queue_Result_rust2_web_audio_Packet_rust2_web_Error(_1._0);
+}
+
+export function drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(value: rs.Mutex<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>>): void {
+	drop$kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(value.value);
+}
+
+export function drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(value: rs.Mutex<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): void {
+	drop$kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(value.value);
 }
 
 export function drop$tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError_wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_Result_unit_wasm_bindgen_JsError(_1: [rs.JsClosure, rs.JsClosure]): void {

@@ -19,6 +19,10 @@ export function fmt$fmt_Debug(self: Error, f: rs.Formatter): rs.Result<undefined
 	return rs.fmtDebugEnum(f, _3, _4);
 }
 
+export function eq$cmp_PartialEq(self: Error, other: Error): boolean {
+	return { NotSupported: 0, InvalidState: 1, Data: 2, Range: 3, Quota: 4 }[self] === { NotSupported: 0, InvalidState: 1, Data: 2, Range: 3, Quota: 4 }[other];
+}
+
 /** A media operation's failure kind. */
 export type Error = "NotSupported" | "InvalidState" | "Data" | "Range" | "Quota";
 

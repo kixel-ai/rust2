@@ -1,6 +1,9 @@
 //! Microsecond media types shared by native Rust and browser WebCodecs.
 #![forbid(unsafe_code)]
 
+pub mod audio;
+#[cfg(all(target_family = "wasm", target_os = "unknown"))]
+mod browser;
 pub mod video;
 
 /// A media operation's failure kind.
