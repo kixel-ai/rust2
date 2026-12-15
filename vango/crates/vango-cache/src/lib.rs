@@ -1,5 +1,6 @@
 //! Persistent, namespace-scoped caching for build actions.
 
+pub mod cache;
 mod client;
 mod daemon;
 mod depfile;

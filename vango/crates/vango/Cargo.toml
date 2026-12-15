@@ -35,6 +35,7 @@ landlock = "0.4.8"
 libc = "0.2.191"
 
 [dev-dependencies]
+rust2-step = { path = "../../../step" }
 semver = "1.0.28"
 sha2 = "0.11.3"
 url = "2.5.9"

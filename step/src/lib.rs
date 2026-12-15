@@ -107,6 +107,109 @@ pub fn check(cmd: &Command, output: &Output) {
 	);
 }
 
+/// Wrap only relocatable compiler invocations built from absolute path operands.
+/// The CLI owns socket selection, tracing and publication. Keep the test launcher
+/// independent of the daemon's database, networking and async dependencies.
+fn foreign(cmd: &Command, root: &Path, reads: &[&Path], writes: &[&Path]) -> Option<Command> {
+	if !cfg!(target_os = "linux")
+		|| std::env::var_os("RUST2_FRESH").is_some()
+		|| cmd.get_current_dir().is_some()
+		|| cmd.get_envs().next().is_some()
+		|| reads.is_empty()
+		|| root.to_str().is_none()
+	{
+		return None;
+	}
+	for (index, output) in writes.iter().enumerate() {
+		let relative = output.strip_prefix(root).ok()?;
+		let parent = output.parent()?;
+		if relative.file_name().is_none()
+			|| !relative
+				.components()
+				.all(|c| matches!(c, std::path::Component::Normal(_)))
+			|| output.to_str().is_none()
+			|| parent.canonicalize().ok()? != parent
+			|| writes
+				.iter()
+				.enumerate()
+				.any(|(i, other)| i != index && output.starts_with(other))
+		{
+			return None;
+		}
+	}
+	for input in reads {
+		input.to_str()?;
+		let path = input.canonicalize().ok()?;
+		if !input.is_absolute() || writes.iter().any(|out| path.starts_with(out) || out.starts_with(&path)) {
+			return None;
+		}
+	}
+	let exe = std::env::split_paths(&std::env::var_os("PATH")?)
+		.map(|p| p.join("vango"))
+		.find(|p| p.is_file())?;
+	// Probe before delegating. A compiler exit code can also be a CLI
+	// error code, so never retry a failed compile based on its status.
+	let help = Command::new(&exe).args(["exec", "--help"]).output().ok()?;
+	if !help.status.success() || !String::from_utf8_lossy(&help.stdout).contains("--inputs") {
+		return None;
+	}
+	let mut wrapped = Command::new(exe);
+	// Give compilers a stable environment across nextest jobs. Key exactly
+	// what they receive, without passing Cargo's jobserver or CI session metadata.
+	wrapped.env_clear();
+	for (key, value) in inherited() {
+		if !key.as_encoded_bytes().starts_with(b"CARGO") && !key.as_encoded_bytes().starts_with(b"RUST") {
+			wrapped.env(key, value);
+		}
+	}
+	for key in ["XDG_RUNTIME_DIR", "SOURCE_DATE_EPOCH"] {
+		if let Some(value) = std::env::var_os(key) {
+			wrapped.env(key, value);
+		}
+	}
+	wrapped.current_dir(root).arg("exec");
+	for input in reads {
+		wrapped.arg("--inputs").arg(input.strip_prefix(root).unwrap_or(input));
+	}
+	for output in writes {
+		wrapped.arg("--outputs").arg(output.strip_prefix(root).ok()?);
+	}
+	wrapped.arg("--");
+	if cmd.get_program() == "kotlinc" {
+		// The launcher also starts java -version, so a -J flag alone leaves
+		// HotSpot scanning every other JVM's live performance data. Kotlin
+		// enumerates java.io.tmpdir too. Create it inside the traced command
+		// so it is private from its first observation.
+		if std::env::var_os("JAVA_TOOL_OPTIONS").is_some() {
+			return None;
+		}
+		std::fs::create_dir_all(root.join(".tmp")).ok()?;
+		wrapped.env("JAVA_TOOL_OPTIONS", "-XX:-UsePerfData").args([
+			"sh",
+			"-ec",
+			r#"scratch=$(mktemp -d .tmp/kotlin.XXXXXXXX)
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+"$@" "-J-Djava.io.tmpdir=$PWD/$scratch""#,
+			"sh",
+		]);
+	}
+	wrapped.arg(cmd.get_program());
+	for arg in cmd.get_args() {
+		let path = Path::new(arg);
+		wrapped.arg(path.strip_prefix(root).unwrap_or(path));
+	}
+	Some(wrapped)
+}
+
+#[derive(PartialEq)]
+enum Execution {
+	Run,
+	Compile,
+	Update,
+	ExpectFailure,
+}
+
 impl Step<'_> {
 	/// This step, for one whose outcome depends on how threads are scheduled, such as a
 	/// thread case or a protocol script: under `RUST2_FRESH`, which the nightly sets, it
@@ -126,24 +229,29 @@ impl Step<'_> {
 		output
 	}
 
+	/// Run a relocatable compiler whose only effects are the declared outputs.
+	pub fn compile(&self, cmd: &mut Command) -> Output {
+		self.execute(cmd, Execution::Compile)
+	}
+
 	/// The output of `cmd`, replayed only where it succeeded, for a caller that reports a
 	/// failure rather than panicking on it.
 	pub fn attempt(&self, cmd: &mut Command) -> Output {
-		self.execute(cmd, true, false)
+		self.execute(cmd, Execution::Run)
 	}
 
 	/// The output of `cmd`, which must succeed, left to update its writes in place, as the
 	/// exporter does: it rewrites only what changed and prunes what it no longer writes, so a
 	/// build reading its files sees new times only where their content changed.
 	pub fn update(&self, cmd: &mut Command) -> Output {
-		let output = self.execute(cmd, true, true);
+		let output = self.execute(cmd, Execution::Update);
 		check(cmd, &output);
 		output
 	}
 
 	/// The output of `cmd`, which the test expects to fail, as a compile of a broken case.
 	pub fn output(&self, cmd: &mut Command) -> Output {
-		self.execute(cmd, false, false)
+		self.execute(cmd, Execution::ExpectFailure)
 	}
 
 	/// Runs `check`, which runs programs as `cmd` does over `reads` and panics where what one
@@ -171,7 +279,8 @@ impl Step<'_> {
 	/// a run a signal ended kept, but for an expected failure's abort: see [`aborted`]. An
 	/// expected failure is kept only while the test passes, as its caller checks it is the
 	/// right one afterwards: see [`unless_panicking`].
-	fn execute(&self, cmd: &mut Command, success: bool, in_place: bool) -> Output {
+	fn execute(&self, cmd: &mut Command, mode: Execution) -> Output {
+		let success = mode != Execution::ExpectFailure;
 		let key = key(self.tests, cmd, self.reads);
 		if !success {
 			unless_panicking(self.stamp);
@@ -183,12 +292,25 @@ impl Step<'_> {
 		}
 		// No stamp may outlive a run that stops partway.
 		remove(self.stamp);
-		if !in_place {
+		let mut wrapped = (mode == Execution::Compile)
+			.then(|| {
+				self.tests
+					.driver_dir()
+					.ancestors()
+					.find(|dir| dir.join("moq.toml").is_file())
+			})
+			.flatten()
+			.and_then(|root| foreign(cmd, root, self.reads, self.writes));
+		if wrapped.is_none() && mode != Execution::Update {
 			for path in self.writes {
 				remove(path);
 			}
 		}
+		let cmd = wrapped.as_mut().unwrap_or(cmd);
 		let output = output(cmd);
+		if mode == Execution::Compile {
+			check(cmd, &output);
+		}
 		let ended = output.status.code().is_some() || (!success && aborted(output.status));
 		if output.status.success() == success && ended {
 			self.record(&key, &output);

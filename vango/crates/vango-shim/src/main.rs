@@ -2,7 +2,7 @@
 //! `cargo` that sets itself as both.
 
 mod background;
-mod cache;
+use vango_cache::cache;
 mod cargo;
 mod cc;
 mod compile;

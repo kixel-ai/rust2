@@ -1260,6 +1260,7 @@ fn prepare_bindgen() {
 #[test]
 fn bindgen() {
 	let glue = scratch().join("bindgen").join("glue");
+	std::fs::create_dir_all(glue.parent().unwrap()).unwrap();
 	let (wasm, out) = overlapped(
 		|| {
 			let wasm = native("bindgen", None);
@@ -1269,7 +1270,7 @@ fn bindgen() {
 				reads: &[&wasm],
 				writes: &[&glue],
 			}
-			.run(
+			.compile(
 				Command::new("wasm-bindgen")
 					.args(["--target", "bundler", "--out-dir"])
 					.arg(&glue)

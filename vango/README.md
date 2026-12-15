@@ -47,6 +47,31 @@ Profiles resolve as Cargo resolves them, with three exceptions. A `package."*"` 
 
 `--target <triple>` (or `build.target`, with `host-tuple` naming the host's triple) cross-compiles as Cargo does. Build scripts, proc macros, and their dependencies compile for the host into `<target-dir>/vango/<profile>`, without the configured rustflags, and everything else compiles for the target into `<target-dir>/vango/<triple>/<profile>`. Each side resolves platform-specific dependencies, rustflags, and linker for its own platform, and a build script sees the platform of the crate it builds for as `TARGET` and `CARGO_CFG_*`. Host and target units stay apart even when the triple is the host's own. A configured runner receives its fixed arguments, the executable, then the test arguments. It must make the private libtest log accessible to the host. `vango test --cross` delegates building and running to `cross test` with `--init` in `CROSS_CONTAINER_OPTS`.
 
+## Foreign actions
+
+Run a deterministic, relocatable command with explicit inputs and exclusive outputs, for example
+`vango exec --inputs src --inputs include --outputs classes -- javac -d classes src/Main.java`.
+Repeat either option for more paths. Each output must be a disjoint relative path with an existing parent.
+**The entire named output is removed before execution or replacement**, including when offline.
+Omit outputs for a pure check with only an exit status and captured streams. Stdin is closed.
+Use relative operands from the same working directory within each checkout. The caller must rule out
+other effects and untracked dependencies such as time, network responses and machine-specific code generation.
+
+On Linux with tracing and a daemon, a successful run can be reused through the same role sockets as
+`vango-shim`. The key includes the command, environment, tool contents, declared trees and observed
+reads, probes and directory listings. Traced files and the program include Unix mode bits.
+The command receives the keyed environment without shell bookkeeping variables or the daemon's
+`XDG_RUNTIME_DIR`. Checks require a replayable trace. Results with embedded checkout
+paths, symlinks or empty output directories stay local. Hits restore files into staging before replacing
+the outputs and replay stdout and stderr. `--verbose` reports hits, misses and producer CPU time.
+
+With `vango` on PATH, `rust2_step::Step::compile` uses this path on eligible Linux stamp misses.
+Use it for successful compiles with absolute path operands and no additional validation. Scheduled
+resampling under `RUST2_FRESH`, arbitrary checks, in-place updates and expected failures stay local.
+The Swift library builder shares each module separately under its existing lock. Linked output
+parents and older CLIs without `exec` use the original command. Wrapped compilers receive Step's
+filtered search path and no account-specific home, user or cache variables.
+
 ## Run tests
 
 `vango test -p my-crate -j 4 --timeout 60s --junit results.xml` builds with Cargo's compiler and warning settings. Add `--clippy` to lint workspace crates on a development profile and `--deny-warnings` to fail on warnings. Use `--no-run` to stop after building. `quest test` can invoke this command alongside non-Rust tasks.

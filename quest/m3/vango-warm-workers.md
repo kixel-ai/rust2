@@ -2,13 +2,13 @@
 
 ## Goal
 
-Add principal-isolated, memory-bounded persistent foreign compiler workers (`kotlin-compiler-daemon` / resident `K2JVMCompiler` JVM and TypeScript/Node workers) managed by `vangod` behind [foreign-actions](/quest/m1/vango/foreign-actions.md), cutting cold JVM and Node startup cost on foreign-action CAS misses.
+Add principal-isolated, memory-bounded persistent foreign compiler workers (`kotlin-compiler-daemon` / resident `K2JVMCompiler` JVM and TypeScript/Node workers) managed by `vangod` behind [foreign actions](/vango/README.md#foreign-actions), cutting cold JVM and Node startup cost on foreign-action CAS misses.
 
-Non-goals: sharing warm workers across principals, trust tiers, or repo visibility boundaries, or building this ahead of [foreign-actions](/quest/m1/vango/foreign-actions.md)'s post-CAS miss measurements.
+Non-goals: sharing warm workers across principals, trust tiers, or repo visibility boundaries, or building this ahead of [foreign actions](/vango/README.md#foreign-actions)'s post-CAS miss measurements.
 
 ## Plan
 
-Split from [foreign-actions](/quest/m1/vango/foreign-actions.md) on 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ land the cross-worktree foreign-action BLAKE3 CAS in `m1` first and defer resident JVM/Node worker daemons to `m3` until post-CAS measurements show cold foreign-compiler startup on cache misses still consumes material fleet CPU (rejected: shipping CAS and resident daemons together in `m1`).
+Split from [foreign actions](/vango/README.md#foreign-actions) on 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ land the cross-worktree foreign-action BLAKE3 CAS in `m1` first and defer resident JVM/Node worker daemons to `m3` until post-CAS measurements show cold foreign-compiler startup on cache misses still consumes material fleet CPU (rejected: shipping CAS and resident daemons together in `m1`).
 
 Implementation (gated on post-CAS miss measurements):
 - **Principal-isolated warm persistent compiler workers managed by `vangod`:**
@@ -21,4 +21,5 @@ Implementation (gated on post-CAS miss measurements):
 
 ## Required
 
-- [Cross-worktree foreign-action CAS in vangod](/quest/m1/vango/foreign-actions.md) - establishes the foreign-action protocol, trust tiers, and post-CAS miss baseline
+- [Fleet cutover](/quest/m0/vango-cache/rust2-cutover.md) - measure cold-worktree and queue misses before considering resident workers
+- [Remaining foreign actions](/quest/m1/vango/foreign-actions.md) - measure JVM and Node misses after lint and verdict adoption

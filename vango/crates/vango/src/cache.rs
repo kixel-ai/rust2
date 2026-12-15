@@ -260,7 +260,7 @@ fn committed(result: vango_cache::Result<vango_cache::CommitOutcome>) -> Result<
 	}
 }
 
-async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Restored> {
+pub(crate) async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Restored> {
 	let mut restored = Restored {
 		source: hit.source,
 		files: Vec::new(),

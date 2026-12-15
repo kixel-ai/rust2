@@ -2807,6 +2807,7 @@ dependencies = [
  "object",
  "proc-macro2",
  "quote",
+ "rust2-step",
  "rustc-hash",
  "semver",
  "serde",

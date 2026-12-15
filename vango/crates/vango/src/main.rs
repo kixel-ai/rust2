@@ -6,6 +6,7 @@ mod dedup;
 mod exec;
 mod explain;
 mod feature;
+mod foreign;
 mod harness;
 mod layout;
 mod link;
@@ -46,6 +47,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+	/// Run a deterministic, relocatable foreign action with exclusively owned outputs.
+	Exec(foreign::Action),
 	/// Explain the most recent build, check or test in this target directory.
 	Explain {
 		#[arg(long, required = true)]
@@ -184,6 +187,7 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode> {
 	match cli.command {
+		Command::Exec(action) => action.run(),
 		Command::Explain {
 			manifest_path, json, ..
 		} => {

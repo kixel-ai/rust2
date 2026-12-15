@@ -10,6 +10,7 @@ Non-goals: deploying `vangod` on fleet hosts (owned by `kixel-ai/dotfiles`) or b
 
 - Wait until [parity-and-cutover](/quest/m0/vango-cache/parity-and-cutover.md) files the `kixel-ai/dotfiles` deployment issue and `dotfiles` confirms `vangod` + `vango-shim` are live alongside `mbx` on `public` merge-queue runners and dev hosts, so updating `.github/workflows/queue-build.yml` on `main` can never wedge the merge queue.
 - Update `flake.nix`, `justfile`, `xtask/src/toolchain.rs`, `xtask/src/ffi.rs`, `xtask/src/bench/ffi.rs`, `.github/workflows/queue-build.yml`, and eligible GitHub-hosted workflows (adding `vangod flush` post-job on ephemeral runners) to use `vango-shim` + `vangod`.
+- Put `vango` on PATH and measure per-action CPU and hit rates for [foreign actions](/vango/README.md#foreign-actions) in cold-worktree and merge-queue `just ffi test` and `just ts test` runs. Compare with the local-stamp baseline before deciding whether to deploy warm compiler workers.
 - Verify live `just ci`, parallel `rust2-ffi` `api_*` fixtures (zero scheduler deadlocks, closing `#1446`), cold `rust2-ts` dependency hits (closing `#1250`), and cached driver builds with `-Wl,-rpath` (closing `#1549`).
 - File the follow-up `kixel-ai/dotfiles` retirement issue (gated on remaining `mbx` consumers finishing cutover) to decommission `mbx`, `mbx-cache`, PostgreSQL `mbx-cache-db`, `mbx-cache-prune.py`, and `mbx-cache-forward`.
 

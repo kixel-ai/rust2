@@ -3076,7 +3076,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&main, &include, &built.host().staticlib],
 				writes: &[&exe],
 			};
-			step.run(
+			step.compile(
 				super::cc()
 					.args(["-std=c23", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 					.arg(&include)
@@ -3113,7 +3113,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&main, &generated, &jar],
 				writes: &[&classes],
 			};
-			step.run(
+			step.compile(
 				// The nightly's binding is past what kotlinc's default heap of 512 MB compiles.
 				super::kotlin_tool("kotlinc")
 					.args(["-J-Xmx4g", "-Werror", "-cp"])

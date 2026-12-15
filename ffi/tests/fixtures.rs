@@ -2466,7 +2466,7 @@ fn kotlin_classes() -> PathBuf {
 		],
 		writes: &[&classes],
 	}
-	.run(&mut kotlinc(out, &script, &classes));
+	.compile(&mut kotlinc(out, &script, &classes));
 	classes
 }
 

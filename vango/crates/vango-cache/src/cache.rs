@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
-use vango_cache::telemetry::{Lookup, Miss};
-use vango_cache::{
+use crate::telemetry::{Lookup, Miss};
+use crate::{
 	CacheHit, Claim, Client, Commit, Digest, Endpoint, Error, InputSearch, InputSet, Namespace, Result, Submission,
 };
 
+/// The authenticated daemon clients available to the current process.
 pub struct Cache {
 	pub endpoint: Endpoint,
 	reads: Vec<Client>,
@@ -14,6 +15,7 @@ pub struct Cache {
 }
 
 impl Cache {
+	/// Authorized clients in lookup order.
 	pub fn readers(&self) -> &[Client] {
 		&self.reads
 	}
@@ -41,7 +43,7 @@ impl Cache {
 		}
 		#[cfg(target_os = "linux")]
 		{
-			use vango_cache::Role;
+			use crate::Role;
 			let roles = [
 				Role::Agent,
 				Role::CiPrivate,
@@ -72,15 +74,20 @@ impl Cache {
 						other.socket()
 					)));
 				}
-				let client = |namespace| Client::new(endpoint.clone(), namespace);
-				return Ok(Self {
-					reads: role.reads().iter().copied().map(client).collect(),
-					write: role.writes().map(client),
-					endpoint,
-				});
+				return Ok(Self::role(endpoint, role));
 			}
 		}
 		Err(local.err().unwrap_or(Error::Invalid("no cache daemon socket exists")))
+	}
+
+	#[cfg(target_os = "linux")]
+	fn role(endpoint: Endpoint, role: crate::Role) -> Self {
+		let client = |namespace| Client::new(endpoint.clone(), namespace);
+		Self {
+			reads: role.reads().iter().copied().map(client).collect(),
+			write: role.writes().map(client),
+			endpoint,
+		}
 	}
 
 	/// Try every observation and readable namespace before deciding why the action missed.
@@ -123,3 +130,6 @@ impl Cache {
 		}
 	}
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod test;

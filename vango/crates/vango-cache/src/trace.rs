@@ -139,6 +139,13 @@ impl Reads {
 				|| ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root))
 				|| untracked.iter().any(|dir| path.starts_with(dir))
 		};
+		// A lexical prefix does not establish ownership through '..'. Resolving
+		// it after exit is unsafe too, since scratch directories may be gone.
+		for path in self.read.keys().chain(&self.listed) {
+			if path.components().any(|c| c == std::path::Component::ParentDir) && own(path) {
+				return Err(io::Error::other(format!("ambiguous excluded input {}", path.display())));
+			}
+		}
 		let mut inputs = Vec::new();
 		for path in self.read.keys().filter(|path| !own(path)) {
 			match fs::metadata(path) {
