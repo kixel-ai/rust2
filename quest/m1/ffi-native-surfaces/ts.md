@@ -9,11 +9,11 @@ Non-goals: additive TypeScript ergonomics sugar (Rank-2 `ScopedRef` `with*` help
 ## Plan
 
 Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 and 2026-12-13 (maintainer, `/quest-plan` in `rust2`):
-- ✅ Wire TS `Ref`/`RefMut` directly in the split JS/TS crates with `Owned<T> <: RefMut<T> <: Ref<T>` (skipping throwaway strict `.asRef()`/`.asMut()` on owned handles). After the 2026-12-13 native Node-API C-binding rewrite in [js-bindings](/quest/m1/ffi-split/js-bindings.md), `rust2-wasm` performs call-scoped null-lender `std_ref` handling in Web's JS FFI call adapter over `@rust2/std`, while `rust2-node` implements its `std_ref` handling natively inside its Node-API Rust glue (exposing accurate `.d.ts` `Owned`/`RefMut`/`Ref` types without JS call wrappers or a requirement to mirror Web's exact JS API shape). *(Node sequencing superseded pending `/quest-back` by the 2026-12-14 AFK split below.)*
+- ✅ Wire TS `Ref`/`RefMut` directly in the split JS/TS crates with `Owned<T> <: RefMut<T> <: Ref<T>` (skipping throwaway strict `.asRef()`/`.asMut()` on owned handles). After the 2026-12-13 native Node-API C-binding rewrite in js-bindings, `rust2-wasm` performs call-scoped null-lender `std_ref` handling in Web's JS FFI call adapter over `@rust2/std`, while `rust2-node` implements its `std_ref` handling natively inside its Node-API Rust glue (exposing accurate `.d.ts` `Owned`/`RefMut`/`Ref` types without JS call wrappers or a requirement to mirror Web's exact JS API shape). *(Node sequencing superseded pending `/quest-back` by the 2026-12-14 AFK split below.)*
 - ✅ Unify `@rust2/std` ABI 2: return borrowed `&[u8]` as `ReadonlyBytes` (extending `Ref<[u8]>` with `.slice(): Uint8Array<ArrayBuffer>` + `std.copyBytes()`), and break `std.char` in place on unreleased ABI 2 to accept a single Unicode scalar string (dropping ABI-1 numeric `std.char(v: number)` and separate `std.charFrom`, keeping `std.charCode(n)` if numeric code-point construction is needed) (rejected: keeping ABI-1 `std.char(v: number)` + `std.charFrom`; keeping `Ref<[u8]>` with `.to_vec()`).
 - ✅ Split additive TypeScript ergonomics (Rank-2 `ScopedRef`/`NoEscape` `with*` helpers, compile-time literal smart constructors, `std.tryRun`/`std.scoped`/`std.match`, and trait disambiguation) out to [ts-ergonomics](/quest/m2/ffi-ergonomics/ts-ergonomics.md) so this quest lands the minimal `std_ref` migration without blocking on [iterators.md](/quest/m1/ffi-refs/iterators.md).
 
-Decided 2026-12-14 (afk, `/quest-afk`, `AFK (unsure)`): because the greenfield native Node-API rewrite moved out of [js-bindings](/quest/m1/ffi-split/js-bindings.md) into [node-native-api](/quest/m1/node-native-api.md) after this quest, both `rust2-wasm` and `rust2-node` migrate off legacy `Object::lent`/`Lender` onto `std_ref` here through their shared JS FFI call adapter over `@rust2/std`, and `node-native-api` later implements `std_ref` directly in native Node-API glue without touching legacy `Object::lent`/`Lender`.
+Decided 2026-12-14 (afk, `/quest-afk`, `AFK (unsure)`): because the greenfield native Node-API rewrite moved out of js-bindings into [node-native-api](/quest/m1/node-native-api.md) after this quest, both `rust2-wasm` and `rust2-node` migrate off legacy `Object::lent`/`Lender` onto `std_ref` here through their shared JS FFI call adapter over `@rust2/std`, and `node-native-api` later implements `std_ref` directly in native Node-API glue without touching legacy `Object::lent`/`Lender`.
 
 Implementation:
 - **Exact variance (`out` / `in out`), `Ref`/`RefMut`, & `ReadonlyBytes`:**
@@ -30,7 +30,6 @@ Implementation:
 - [values](/quest/m1/ffi-refs/values.md) - provides the value-node `.as_ref()`/`.as_mut()` runtime its shared value parameters take
 - [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md) - provides the consuming conversion of a value holding handles
 - [non-send](/quest/m1/ffi-refs/non-send.md) - gives a borrow of a non-`Send` object a `std_ref` form, so its legacy lent handle has none left to keep
-- [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - provides the standalone `rust2-js`, `rust2-wasm`, and `rust2-node` crates
 
 ## Related
 

@@ -1,0 +1,21 @@
+[package]
+name = "rust2-wasm"
+description = "WebAssembly bindings and Web runtime for rust2-ffi"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kixel-ai/rust2"
+publish = false
+workspace = "../.."
+
+[lib]
+doctest = false
+
+[dependencies]
+rust2-c = { path = "../c" }
+rust2-ir = { path = "../ir" }
+rust2-js = { path = "../js" }
+
+# The nightly workspace builds this crate by path.
+[lints.clippy]
+allow_attributes_without_reason = "warn"

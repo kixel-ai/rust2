@@ -4301,12 +4301,12 @@ fn web_clock() {
 /// where a bundler evaluates `@rust2/std` at its first use, which `dispose.ts` checks of each.
 #[test]
 fn web_without_dispose() {
-	let runtime = manifest_dir().join("runtime");
-	for entry in ["std.ts", "rt.ts"] {
+	let std = manifest_dir().join("js/runtime/std.ts");
+	for entry in [&std, &manifest_dir().join("wasm/runtime/rt.ts")] {
 		run(Command::new("node")
 			.arg(manifest_dir().join("tests").join("dispose.ts"))
-			.arg(runtime.join(entry))
-			.arg(runtime.join("std.ts")));
+			.arg(entry)
+			.arg(&std));
 	}
 }
 
@@ -5820,7 +5820,7 @@ fn lacks() {
 		.env("RUSTFLAGS", WEB_RUSTFLAGS));
 	let wasm = std::fs::read(target.join(WEB).join("debug").join("lacks.wasm")).unwrap();
 	// The WASI functions the runtime implements, each a method of its `wasi` object.
-	let runtime = std::fs::read_to_string(manifest_dir().join("runtime/rt.ts")).unwrap();
+	let runtime = std::fs::read_to_string(manifest_dir().join("wasm/runtime/rt.ts")).unwrap();
 	let wasi = &runtime[runtime.find("\nconst wasi = {\n").unwrap()..];
 	let wasi = &wasi[..wasi.find("\n};\n").unwrap()];
 	let implemented: Vec<&str> = (wasi.lines())

@@ -1991,7 +1991,10 @@ borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, de
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
 the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs),
-[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), and [`rust2-py`](py/src/lib.rs) agree.
+[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), [`rust2-py`](py/src/lib.rs),
+[`rust2-wasm`](wasm/src/lib.rs), and [`rust2-node`](node/src/lib.rs) agree.
+Web and Node share [`rust2-js`](js/src/lib.rs) for TypeScript, JavaScript, declarations,
+and the `@rust2/std` package.
 [`src/glue.rs`](src/glue.rs) writes them all into the export.
 
 The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
@@ -2069,7 +2072,7 @@ of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web and Node bindings
-import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
+import the same package, whose source is [`js/runtime/std.ts`](js/runtime/std.ts); each keeps
 its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
 `std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
 to a call into another export's web or Node library crosses as a copy into that library's
