@@ -28,11 +28,16 @@ use super::{Mutation, Observed, Read, Reads, absent, missing_entry};
 use crate::{Child, Mounts};
 
 mod reaper;
+#[cfg(test)]
+mod test;
 
 #[cfg(target_arch = "x86_64")]
 const ARCH: u32 = 0xc000_003e;
 #[cfg(target_arch = "aarch64")]
 const ARCH: u32 = 0xc000_00b7;
+
+/// Linux assigns fchmodat2 number 452 on both x86_64 and aarch64. libc omits it on GNU aarch64.
+const SYS_FCHMODAT2: libc::c_long = 452;
 
 /// `SECCOMP_USER_NOTIF_FD_SYNC_WAKE_UP`, which the `libc` crate lacks.
 const SYNC_WAKE_UP: libc::c_ulong = 1;
@@ -150,7 +155,7 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	(libc::SYS_removexattr, Effect::InPlace(cwd(0))),
 	(libc::SYS_lremovexattr, Effect::InPlace(cwd(0))),
 	(libc::SYS_fchmodat, Effect::WriteAt),
-	(libc::SYS_fchmodat2, Effect::WriteAt),
+	(SYS_FCHMODAT2, Effect::WriteAt),
 	(libc::SYS_fchownat, Effect::WriteAt),
 	(libc::SYS_utimensat, Effect::WriteAt),
 	#[cfg(target_arch = "x86_64")]
