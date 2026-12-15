@@ -1300,8 +1300,10 @@ fn build_script_shares_results_across_tracer_modes() {
 	assert_eq!(run(false).0["compiled"], 1);
 	assert_eq!(run(true).0["local_hit"], 1);
 
-	// cat reads the script itself without the shell probing /dev/tty.
-	script(&real, "#!/usr/bin/env cat\ncargo::warning=undeclared\n");
+	// Invoke cat directly. A shell may probe /dev/tty and some hosts' env reads /proc/filesystems.
+	let cat = self::run(Command::new("sh").args(["-c", "command -v cat"]));
+	let cat = std::str::from_utf8(&cat.stdout).unwrap().trim_end();
+	script(&real, &format!("#!{cat}\ncargo::warning=undeclared\n"));
 	let (uncached, stderr) = run(true);
 	assert_eq!(uncached["misses"], serde_json::json!({"trace_unavailable":1}));
 	assert_eq!(uncached["incomplete"], true);
