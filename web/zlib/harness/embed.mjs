@@ -12,7 +12,7 @@ const meta = api.alloc(12);
 assert.deepEqual(new Uint8Array(api.memory.buffer, meta, 12), new Uint8Array(12));
 api.dealloc(meta, 12);
 const version = Buffer.from(api.memory.buffer, api.zlib_rs_version_ptr(), api.zlib_rs_version_len()).toString();
-for (const file of ["../../../nightly/Cargo.lock", "../wasm/Cargo.lock"]) {
+for (const file of ["../../../Cargo.lock", "../../../nightly/Cargo.lock", "../wasm/Cargo.lock"]) {
 	const lock = readFileSync(new URL(file, import.meta.url), "utf8");
 	assert.equal(lock.match(/name = "zlib-rs"\r?\nversion = "([^"]+)"/)?.[1], version);
 }

@@ -59,6 +59,6 @@ The shared `rs.ts` npm runtime still waits for two generated packages.
 
 ## Required
 
+- [Release cutover](/quest/m3/verify-first-release-cut.md) - publishes rust2-zlib before moq-net can depend on it
 - [Safe storage](/quest/m4/ts-model/log.md) - native-tested moq pin, log and frame traces
-- [Publish zlib crate](/quest/m4/zlib/publish.md) - publishes the crate so `moq-net` can depend on it
 - [Config-optional CLI](/quest/m4/ts-release/cli-ergonomics.md) - discover the facade's public re-exports without a config

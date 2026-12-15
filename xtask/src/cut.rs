@@ -10,7 +10,8 @@ use crate::project::output;
 use crate::{Error, Repo, Result, Toolchain, run, status};
 
 const STD: &str = "ffi/release/std.json";
-const CRATE: &str = "rust2-std";
+const STD_CRATE: &str = "rust2-std";
+const ZLIB: &str = "rust2-zlib";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Cut {
@@ -150,7 +151,9 @@ fn versions(repo: &Repo, rev: &str) -> Result<BTreeMap<String, String>> {
 			"grep",
 			"-lzF",
 			"-e",
-			CRATE,
+			STD_CRATE,
+			"-e",
+			ZLIB,
 			rev,
 			"--",
 			"*Cargo.toml",
@@ -162,15 +165,16 @@ fn versions(repo: &Repo, rev: &str) -> Result<BTreeMap<String, String>> {
 		let Some(package) = manifest.get("package") else {
 			continue;
 		};
-		if package.get("name").and_then(toml::Value::as_str) != Some(CRATE) {
+		let Some(name @ (STD_CRATE | ZLIB | "rust2-zlib-core")) = package.get("name").and_then(toml::Value::as_str)
+		else {
 			continue;
-		}
+		};
 		let version = package
 			.get("version")
 			.and_then(toml::Value::as_str)
-			.ok_or_else(|| Error::msg(format!("{file} names no {CRATE} version")))?;
-		if versions.insert(CRATE.to_owned(), version.to_owned()).is_some() {
-			return Err(Error::msg(format!("{rev} holds {CRATE} more than once")));
+			.ok_or_else(|| Error::msg(format!("{file} names no {name} version")))?;
+		if versions.insert(name.to_owned(), version.to_owned()).is_some() {
+			return Err(Error::msg(format!("{rev} holds {name} more than once")));
 		}
 	}
 	Ok(versions)

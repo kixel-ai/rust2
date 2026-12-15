@@ -40,7 +40,7 @@ Once the zlib crate is published, `moq-net` migrates off `flate2`
 
 ## Required
 
-- [Publish zlib crate](/quest/m4/zlib/publish.md) - publishes the crate so `moq-net` can switch to it
+- [Release cutover](/quest/m3/verify-first-release-cut.md) - publishes rust2-zlib before moq-net can depend on it
 
 ## Related
 

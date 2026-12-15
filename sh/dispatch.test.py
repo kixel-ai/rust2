@@ -358,7 +358,8 @@ class SelectTests(unittest.TestCase):
         for path in ("Cargo.lock", ".config/nextest.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
+                ts = ["ts"] if path == "Cargo.lock" else []
+                self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop", *ts])
         for path in ("xtask/Cargo.toml", "xtask/Cargo.lock"):
             with self.subTest(path=path):
                 self.change(path)

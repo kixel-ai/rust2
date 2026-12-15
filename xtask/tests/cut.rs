@@ -83,12 +83,19 @@ fn previews_versions_in_order_and_accepts_a_pinned_commit() {
 	let pinned = origin.commit();
 	origin.write("ffi/release/std.json", r#"{"c":"0.1.1","go":"2.0.0","web":"0.2.0"}"#);
 	origin.std("ffi/std", "0.2.0", "\n");
+	origin.write("web/zlib/Cargo.toml", "[package]\nname='rust2-zlib'\nversion='0.1.0'");
+	origin.write(
+		"web/zlib/wasm/Cargo.toml",
+		"[package]\nname='rust2-zlib-core'\nversion='0.0.0'\npublish=false",
+	);
 	let sha = origin.commit();
 	let text = preview(&origin.cut().output().unwrap());
 	assert!(text.starts_with(&format!("chore(release): promote main at {}\n", &sha[..12])));
 	assert!(
 		text.ends_with(
 			"| rust2-std | 0.1.5 | 0.2.0 | new ABI line |
+| rust2-zlib | none | 0.1.0 | new |
+| rust2-zlib-core | none | 0.0.0 | new |
 | std package c | 0.1.0 | 0.1.1 |  |
 | std package go | 1.0.0 | 2.0.0 | new ABI line |
 | std package old | 0.0.1 | none | removed |

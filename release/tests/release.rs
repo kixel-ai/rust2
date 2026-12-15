@@ -2859,3 +2859,73 @@ fn two_workspaces_in_one_repository_release_apart() {
 	}
 	assert_eq!(mock.uploads(), 3);
 }
+
+#[test]
+fn archive_upload_and_retry_require_the_exact_package() {
+	let fixture = Fixture::chain();
+	let mock = Mock::start(&fixture);
+	fixture.edit(".gitignore", "/target\n/alpha/src/generated\n");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!(
+			"{}\n",
+			fixture
+				.read("alpha/Cargo.toml")
+				.replace("[package]", "[package]\ninclude = [\"src/**\"]")
+		),
+	);
+	fixture.commit("include a generated file");
+	let packed = fixture.root.parent().unwrap().join("packed");
+	let pack = |contents| {
+		fixture.edit("alpha/src/generated", contents);
+		assert!(
+			fixture
+				.cargo()
+				.current_dir(&fixture.root)
+				.args([
+					"package",
+					"-p",
+					"alpha",
+					"--allow-dirty",
+					"--no-verify",
+					"--offline",
+					"--target-dir"
+				])
+				.arg(&packed)
+				.status()
+				.unwrap()
+				.success()
+		);
+	};
+	pack("verified");
+	let file = packed.join("package/alpha-0.1.0.crate");
+	let archive = file.to_str().unwrap();
+	let args = ["--archive", archive, "alpha@0.1.0"];
+	let first = [("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)];
+	assert!(
+		mock.publish(&fixture, &args[..2], &first)
+			.unwrap_err()
+			.contains("one NAME@VERSION")
+	);
+	assert!(
+		mock.publish(&fixture, &["--archive", archive, "beta@0.1.0"], &first)
+			.is_err()
+	);
+	assert_eq!(mock.uploads(), 0);
+	write(&fixture.reject, "alpha\n");
+	assert!(mock.publish(&fixture, &args, &first).is_err());
+	assert!(fixture.remote_tags().is_empty());
+	write(&fixture.reject, "");
+	assert_eq!(
+		std::fs::read(fixture.dl.join("alpha-0.1.0.crate")).unwrap(),
+		std::fs::read(&file).unwrap()
+	);
+	mock.publish(&fixture, &args, &first).unwrap();
+	assert_eq!(
+		fixture.remote_tags()["alpha-v0.1.0"],
+		fixture.git(&["rev-parse", "HEAD"]).trim()
+	);
+	pack("different");
+	assert!(mock.publish(&fixture, &args, &[]).unwrap_err().contains("checksum"));
+	assert_eq!(mock.uploads(), 1);
+}

@@ -130,7 +130,7 @@ declare -A scope=(
     [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$stable|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(web/(kodecs|zlib)/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver)/|step/|$nightly)"
+    [ts]="^(Cargo\.lock$|web/(kodecs|zlib)/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # the exporter and generated glue build, including runtime sources embedded by the generators.
@@ -381,7 +381,11 @@ test_cancel() { stable_test -p rust2-cancel; }
 test_wire() { stable_test -p rust2-wire; }
 test_step() { stable_test -p rust2-step; }
 test_web() { stable_test -p rust2-web -p rust2-web-harness; }
-test_zlib() { stable_test -p rust2-zlib; }
+test_zlib() {
+    "$python" -I web/zlib/freeze.py "$release"
+    "$python" -I web/zlib/test_freeze.py
+    stable_test -p rust2-zlib
+}
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.
@@ -551,7 +555,7 @@ for phase in "${phases[@]}"; do
             # The freeze's lanes compare with release, which a checkout may hold stale or lack;
             # fetched once here, as concurrent fetches would contend for git's locks. A fetch
             # that fails (offline) leaves a held ref to check against, with a warning.
-            if [[ " ${selected[*]} " == *" package "* ]] &&
+            if [[ " ${selected[*]} " =~ " "(package|zlib)" " ]] &&
                 ! GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags --no-prune --no-write-fetch-head origin \
                     "+refs/heads/release:refs/remotes/$release"; then
                 if ! git rev-parse --verify --quiet "$release^{commit}" >/dev/null; then

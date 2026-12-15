@@ -11,7 +11,7 @@ step, and [`verify`](#verify) holds each release pull request to a fresh plan in
 ```bash
 rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
 rust2-release bump [--unit SLUG] [--json] [--manifest-path PATH] [--index URL|DIR]
-rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
+rust2-release publish [--archive FILE] [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
 rust2-release verify [--manifest-path PATH] [--index URL|DIR]
 ```
@@ -395,6 +395,13 @@ repository's root restores it.
 `bump` never commits, and never writes a `CHANGELOG.md`.
 
 ## `publish`
+
+Use `publish --archive FILE NAME@VERSION` for one prebuilt crate. In an unprivileged
+job, package and verify the crate, including any generated files. Check the artifact's
+SHA-256 against that job's output before invoking the publisher. It accepts Cargo's
+dirty marker for ignored inputs, checks the archive's commit and normalized package
+identity, and sends the original bytes directly to the registry. Both a fresh upload
+and a retry must match the index checksum before tagging. Keep the artifact for retries.
 
 `publish` releases the crates of one commit (`--commit`, default `HEAD`), checked out in a
 temporary worktree unless it is a clean `HEAD`. The batch is each `NAME@VERSION` given, as a
