@@ -875,11 +875,10 @@ typedef struct {future} {{
 				let prototype = self.prototype(&sig, false, false);
 				self.line(prototype);
 			}
-			return;
 		}
 		// A function only a `std_ref` carries has no legacy form, only its twin, though the
 		// export refuses it until every binding takes a `std_ref`.
-		if !function.strict {
+		if !function.strict && !function.future {
 			for sig in std::iter::once(export.call.clone()).chain(export.homed_call()) {
 				let prototype = self.prototype(&sig, self.abi.returns_owned(&function.ok), function.err.is_some());
 				self.line(prototype);
@@ -896,7 +895,10 @@ typedef struct {future} {{
 					p = self.abi.prefix
 				));
 			}
-			if let Some(abi::Back { m, lent, optional }) = twin.returns {
+			for ((_, lenders, _), back) in function.slots().zip(&twin.returns) {
+				let Some(abi::Back { m, lent, optional }) = *back else {
+					continue;
+				};
 				let what = match lent {
 					abi::Lent::Object(i) => self.abi.object(i).to_string(),
 					abi::Lent::Str => format!(
@@ -909,7 +911,7 @@ typedef struct {future} {{
 					crate::ir::Mutability::Not => "a shared borrow of",
 					crate::ir::Mutability::Mut => "a mutable borrow of",
 				};
-				docs.push_str(&match function.lenders[..] {
+				docs.push_str(&match lenders[..] {
 					[crate::ir::Arg::Static] => {
 						format!(" Returns {how} {what} that lives as long as the program, lent from nothing it takes, so no later call ends it.")
 					}
@@ -923,9 +925,13 @@ typedef struct {future} {{
 			}
 			self.out.push_str(&comment(&docs, ""));
 			// A returned `std_ref` owns nothing; any other return is the function's own.
-			let owns = twin.returns.is_none() && self.abi.returns_owned(&function.ok);
-			let prototype = self.prototype(&twin.export.call, owns, function.err.is_some());
+			let owns = !function.future && twin.returns[0].is_none() && self.abi.returns_owned(&function.ok);
+			let prototype = self.prototype(&twin.export.call, owns, !function.future && function.err.is_some());
 			self.line(prototype);
+			if let Some(future) = twin.export.future {
+				let prototype = self.prototype(&future.start, false, false);
+				self.line(prototype);
+			}
 		}
 	}
 }

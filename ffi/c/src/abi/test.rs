@@ -611,3 +611,34 @@ fn homes_calls_a_value_that_is_not_send_may_escape() {
 	later.params = vec![param(closure(vec![lent(counter())]))];
 	assert!(!abi.unsent_future(&later) && !abi.homed(&later, None));
 }
+
+#[test]
+fn future_twins_share_poll_and_free_and_require_send_loans() {
+	use crate::ir::{Api, Mutability, Param};
+	let mut read = Function::bare("read");
+	read.future = true;
+	read.params.push(Param {
+		name: "book".into(),
+		ty: Type::Ref(Mutability::Not, Box::new(Type::Object(0))),
+		interned: false,
+	});
+	let mut api = Api::of(vec![read, Function::bare("read_start_ref")]);
+	api.objects.push(object("Book", true));
+	let abi = super::Abi::new(&api, "ns");
+	let original = abi.export(&api.functions[0], None).future.unwrap();
+	let twin = abi.twin(&api.functions[0], None).unwrap().export;
+	let future = twin.future.unwrap();
+	assert_eq!(future.handle, original.handle);
+	assert_eq!(future.poll.name, original.poll.name);
+	assert_eq!(future.free.name, original.free.name);
+	assert_eq!(future.start.name, format!("{}_ref", original.start.name));
+	assert_ne!(future.start.name, abi.export(&api.functions[1], None).call.name);
+	assert!(twin.call.status().is_some() && future.start.status().is_some());
+	api.objects[0].sync = false;
+	let has_twin = |api: &Api| super::Abi::new(api, "ns").twin(&api.functions[0], None).is_some();
+	assert!(!has_twin(&api));
+	api.functions[0].params[0].ty = Type::Ref(Mutability::Mut, Box::new(Type::Object(0)));
+	assert!(has_twin(&api));
+	api.functions[0].send = false;
+	assert!(!has_twin(&api));
+}

@@ -30,7 +30,6 @@ Implementation:
 - [values](/quest/m1/ffi-refs/values.md) - provides the value-node `.as_ref()`/`.as_mut()` runtime its shared value parameters take
 - [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md) - provides the consuming conversion of a value holding handles
 - [non-send](/quest/m1/ffi-refs/non-send.md) - gives a borrow of a non-`Send` object a `std_ref` form, so its legacy lent handle has none left to keep
-- [tuples-results-futures](/quest/m1/ffi-refs/tuples-results-futures.md) - gives tuple, `Result`-error, and future borrows a `std_ref` form, so their legacy forms have none left to keep
 - [Split JS/TS FFI backends](/quest/m1/ffi-split/js-bindings.md) - provides the standalone `rust2-js`, `rust2-wasm`, and `rust2-node` crates
 
 ## Related

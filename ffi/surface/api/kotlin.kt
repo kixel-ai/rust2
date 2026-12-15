@@ -1989,6 +1989,9 @@ data class Tuple4<T1, T2, T3, T4>(val first: T1, val second: T2, val third: T3, 
 	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
 	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
 }
+class BookException(val error: api.Book) : Exception() {
+	override val message: String
+}
 class BoundsU64Exception(val error: api.BoundsU64) : Exception() {
 	override val message: String
 }
@@ -2389,6 +2392,9 @@ fun fallen(): rust2.std.Str
 fun internedName(name: rust2.std.Str): rust2.std.Str
 fun firstWord(text: rust2.std.Str): rust2.std.Str
 @kotlin.jvm.JvmName("head") fun head(bytes: rust2.std.Bytes, n: kotlin.UInt): rust2.std.Bytes
+@kotlin.jvm.Throws(BookException::class) fun catalog(first: api.Book, second: api.Book, fail: kotlin.Boolean): kotlin.Triple<api.Book, api.Book?, kotlin.UInt>
+fun pairMut(shelf: api.Shelf): kotlin.Pair<api.Book, api.Book>
+suspend fun readLater(book: api.Book, other: api.Book, first: api.Leaf, second: api.Leaf): kotlin.UInt
 fun thicker(a: api.Book, b: api.Book): api.Book
 fun classic(): api.Book
 fun firstOver(shelf: api.Shelf, than: api.Book): api.Book

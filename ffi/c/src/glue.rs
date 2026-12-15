@@ -3371,7 +3371,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					};
 					let made = match receiver {
 						_ if twin.as_ref().is_some_and(|twin| twin.receiver.is_some()) => {
-							self.held(*i, receiver_mutability(*receiver), "this", "a_self")
+							self.held(*i, receiver_mutability(*receiver), "this", "a_self", function.future)
 						}
 						// The receiver's exclusive borrow, kept alive past the call by the
 						// handle it returns, as Rust keeps it while that value lives.
@@ -3543,7 +3543,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					let at = twin.as_ref().and_then(|twin| twin.params[n]);
 					let made = match (&param.ty, held_object) {
 						(Type::Ref(m, _), _) if let Some(lent) = at => match lent {
-							abi::Lent::Object(j) => self.held(j, *m, &format!("p{n}"), &format!("a{n}")),
+							abi::Lent::Object(j) => {
+								self.held(j, *m, &format!("p{n}"), &format!("a{n}"), function.future)
+							}
 							abi::Lent::Str => self.held_bytes("UsedStr", &format!("p{n}"), &format!("a{n}")),
 							abi::Lent::Bytes => self.held_bytes("UsedBytes", &format!("p{n}"), &format!("a{n}")),
 						},
@@ -3852,16 +3854,18 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			};
 			// Only a poll of a future that is not `Send` can fail, on another thread.
 			let poll_status = poll.status().unwrap_or("::std::ptr::null_mut()");
-			self.export(format!(
+			if twin.is_none() {
+				self.export(format!(
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(future: *mut rt::Future, waker: rt::Waker{}) -> i32 {{\n\t// SAFETY: as the header says, C polls a live future it made, with places for the results and either the waker the future holds or one it hands over, which even a refused poll takes.\n\tunsafe {{ rt::Future::poll(future, waker, &[{outs}], {err}, {poll_status}, \"{}\") }}\n}}\n",
 				poll.name,
 				poll_params.iter().map(|p| format!(", {p}")).collect::<String>(),
 				poll.name
 			));
-			self.export(format!(
+				self.export(format!(
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(future: *mut rt::Future) {{\n\tunsafe {{ rt::Future::free(future) }}\n}}\n",
 				free.name
 			));
+			}
 			// The call and its first poll in one: most futures are ready at once. A failed
 			// check writes its status and returns before `future` is written. It runs on the
 			// thread that made it, so takes no status of its poll's.
@@ -3895,11 +3899,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let ret = rs(&export.call.ret);
 		self.lends = function.lends && twin.is_none();
 		self.holding.set(function.lends_mut);
-		let finish = match twin
-			.as_ref()
-			.and_then(|twin| twin.returns.map(|returns| (twin, returns)))
-		{
-			Some((twin, returns)) => self.lent(function, twin, returns),
+		let finish = match twin.as_ref().filter(|t| t.returns.iter().any(Option::is_some)) {
+			Some(twin) => self.finish_lent(function, twin),
 			None if function.err.is_some() => self.finish(function, &function.ok, ("v", "true", "false")),
 			None => self.finish(function, &function.ok, ("", "", "")),
 		};
@@ -3947,14 +3948,21 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 
 	/// An object `i` a twin takes as the `std_ref` `c`, borrowed as `m` says into `local`: the
 	/// statement binding it, and the expression passing it.
-	fn held(&self, i: usize, m: Mutability, c: &str, local: &str) -> (String, String, String) {
+	fn held(&self, i: usize, m: Mutability, c: &str, local: &str, future: bool) -> (String, String, String) {
 		let (held, binding, pass) = match (m, self.abi.api.objects[i].sync) {
 			(Mutability::Not, true) => ("used", "let", format!("&*{local}")),
 			(Mutability::Not, false) => ("used_local", "let", format!("&*{local}")),
 			(Mutability::Mut, _) => ("used_mut", "let mut", format!("&mut *{local}")),
 		};
+		let extra = if future {
+			let holder = self.holder.borrow();
+			format!(", c\"{}\"", holder.as_ref().unwrap())
+		} else {
+			String::new()
+		};
+		let suffix = if future { "_arc" } else { "" };
 		let held = self.checked(&format!(
-			"unsafe {{ rt::Object::<{}>::{held}({c}, w) }}",
+			"unsafe {{ rt::Object::<{}>::{held}{suffix}({c}, w{extra}) }}",
 			self.object_path(i)
 		));
 		(String::new(), format!("{binding} {local} = {held};"), pass)
@@ -3968,10 +3976,66 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("let {local} = {held};"), format!("&*{local}"))
 	}
 
-	/// The statements handing a twin's call's `result`, a borrow or an `Option` of one, to C
-	/// as the `std_ref` its lenders name, null for `None`: returned, or for a fallible call,
-	/// written through `out`.
-	fn lent(&self, function: &Function, twin: &TwinAt, back: abi::Back) -> String {
+	/// Read all the returned references before reborrowing any mutable lender.
+	fn finish_lent(&self, function: &Function, twin: &TwinAt) -> String {
+		let mut reads = Vec::new();
+		let mut writes = Vec::new();
+		let mut error = String::new();
+		let tuple = matches!(function.ok, Type::Tuple(_));
+		for (n, ((ty, lenders, _), back)) in function.slots().zip(&twin.returns).enumerate() {
+			let err = function.err.is_some() && n + 1 == twin.returns.len();
+			if *ty == Type::Unit && (err || !tuple) {
+				continue;
+			}
+			let v = if tuple && !err {
+				format!("v.{n}")
+			} else {
+				"v".to_string()
+			};
+			let out = if err {
+				"err".to_string()
+			} else if tuple {
+				format!("out{n}")
+			} else {
+				"out".to_string()
+			};
+			let Some(back) = back else {
+				// Keep conversion lazy for a null out pointer, especially a clone or a new handle.
+				let write = format!(
+					"unsafe {{ rt::write::<{}>({out}.cast(), || {}) }};",
+					rs(&self.abi.ty(ty)),
+					self.lower(ty, &v)
+				);
+				if err {
+					error = write;
+				} else {
+					reads.push(write);
+				}
+				continue;
+			};
+			let (read, carrier, made) = self.lent(function, twin, *back, lenders);
+			let read = format!("let slot{n} = {{ let v = {v}; {read} }};");
+			let value = format!("{{ let slot = slot{n}; {made} }}");
+			let write = format!("let made = {value}; unsafe {{ rt::write::<{carrier}>({out}.cast(), || made) }};");
+			if err {
+				error = format!("{read} {write}");
+			} else {
+				reads.push(read);
+				writes.push(if !tuple && function.err.is_none() { value } else { write });
+			}
+		}
+		let success = format!("{}\n\t{}", reads.join("\n\t"), writes.join("\n\t"));
+		if function.err.is_none() {
+			format!("let v = result; {success}")
+		} else {
+			format!(
+				"match result {{ Ok(v) => {{ let _ = &v; {success} true }}, Err(v) => {{ let _ = &v; {error} false }} }}"
+			)
+		}
+	}
+
+	/// Read a borrow into a raw slot, then wrap it with its lenders after all reads.
+	fn lent(&self, function: &Function, twin: &TwinAt, back: abi::Back, args: &[Arg]) -> (String, String, String) {
 		let abi::Back { m, lent, optional } = back;
 		let objects = &self.abi.api.objects;
 		let sync = |lent: abi::Lent| match lent {
@@ -3979,7 +4043,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			abi::Lent::Str | abi::Lent::Bytes => true,
 		};
 		// Each lender's local, whether what it holds is `Sync`, and how it lent.
-		let lenders: Vec<(String, bool, Mutability)> = (function.lenders.iter())
+		let lenders: Vec<(String, bool, Mutability)> = (args.iter())
 			.filter(|arg| **arg != Arg::Static)
 			.map(|arg| match arg {
 				Arg::Receiver => (
@@ -4046,27 +4110,16 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		let none = format!("{open}rt::Ref::none(){close}");
 		let made = format!("{open}{made}{close}");
-		let made = format!("let n: usize = {len};\n\tlet p: *const ::std::ffi::c_void = {ptr};\n\t{made}");
-		let made = match optional {
-			true => format!("match v {{\n\t\tSome(v) => {{ {made} }}\n\t\tNone => {none},\n\t}}"),
-			false => made,
+		let read = format!("let n: usize = {len}; let p: *const ::std::ffi::c_void = {ptr}; (p,n)");
+		let (read, made) = if optional {
+			(
+				format!("match v {{ Some(v) => Some({{ {read} }}), None => None }}"),
+				format!("match slot {{ Some((p,n)) => {made}, None => {none} }}"),
+			)
+		} else {
+			(read, format!("let (p,n) = slot; {made}"))
 		};
-		match &function.err {
-			None => format!("let v = result;\n\t{made}"),
-			Some(err) => {
-				let error = match err {
-					Type::Unit => "Err(()) => false".to_string(),
-					err => format!(
-						"Err(e) => {{\n\t\t\tunsafe {{ rt::write::<{}>(err.cast(), || {}) }};\n\t\t\tfalse\n\t\t}}",
-						rs(&self.abi.ty(err)),
-						self.lower(err, "e")
-					),
-				};
-				format!(
-					"match result {{\n\t\tOk(v) => {{\n\t\t\tlet made = {{ {made} }};\n\t\t\tunsafe {{ rt::write::<{carrier}>(out.cast(), || made) }};\n\t\t\ttrue\n\t\t}}\n\t\t{error},\n\t}}"
-				)
-			}
-		}
+		(read, carrier.to_string(), made)
 	}
 
 	/// Whether a call of `function` ends a value of object `i` it takes by value at its top:
@@ -4152,7 +4205,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 struct TwinAt {
 	receiver: Option<usize>,
 	params: Vec<Option<abi::Lent>>,
-	returns: Option<abi::Back>,
+	returns: Vec<Option<abi::Back>>,
 }
 
 /// How a receiver borrows `self`.

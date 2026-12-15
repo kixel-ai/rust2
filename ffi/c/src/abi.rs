@@ -45,6 +45,7 @@ enum Item {
 /// The item a claimed name belongs to: whether the claimed name is its own C name rather
 /// than one made from it, and whether it is that one as Rust spells it, unrenamed and with
 /// no `_` [`join`] dropped.
+#[derive(Clone)]
 struct Owner {
 	item: Item,
 	own: bool,
@@ -300,7 +301,7 @@ pub struct Twin {
 	/// What each parameter that crosses as a `std_ref` borrows, by its place.
 	pub params: Vec<Option<Lent>>,
 	/// What it returns as a `std_ref`, if it does.
-	pub returns: Option<Back>,
+	pub returns: Vec<Option<Back>>,
 }
 
 /// A borrow a `_ref` twin returns as a `std_ref`.
@@ -2000,10 +2001,9 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
-	/// it takes or returns a borrow a `std_ref` carries: a synchronous call that runs on its
-	/// caller's thread and lends nothing it holds past the call but what it returns.
+	/// it takes or returns a borrow a `std_ref` carries: a synchronous call on its caller’s thread or a Send future.
 	pub fn twin(&self, function: &Function, owner: Option<&Ty>) -> Option<Twin> {
-		if function.future || function.jni() || function.lends_mut || function.holds || function.task.is_some() {
+		if self.unsent_future(function) || function.jni() || function.lends_mut {
 			return None;
 		}
 		let mut export = self.export(function, owner);
@@ -2021,14 +2021,11 @@ impl<'a> Abi<'a> {
 		// A `&str` or `&[u8]` crosses as a `std_ref` only where what it returns borrows it:
 		// any other is used for the call alone, as the buffer its own form takes is. An
 		// interned one is `'static`, a leaked copy, which no buffer's borrow ends.
-		let mut params: Vec<Option<Lent>> = (function.params.iter().enumerate())
-			.map(|(n, param)| match &param.ty {
+		let mut params: Vec<Option<Lent>> = (function.params.iter())
+			.map(|param| match &param.ty {
 				Type::Ref(m, inner) => match **inner {
 					Type::Object(i) if self.refable(i) => Some(Lent::Object(i)),
-					Type::Str | Type::Slice
-						if *m == Mutability::Not
-							&& !param.interned && function.lenders.contains(&crate::ir::Arg::Param(n)) =>
-					{
+					Type::Str | Type::Slice if *m == Mutability::Not && !param.interned && !function.future => {
 						Some(bytes(inner))
 					}
 					_ => None,
@@ -2049,38 +2046,58 @@ impl<'a> Abi<'a> {
 				..
 			}
 		);
-		let lent = !unaligned
-			&& !function.lenders.is_empty()
-			&& (function.lenders.iter()).all(|arg| match arg {
-				crate::ir::Arg::Receiver => receiver.is_some(),
-				crate::ir::Arg::Param(n) => params[*n].is_some(),
-				crate::ir::Arg::Unpassed => false,
-				crate::ir::Arg::Static => true,
-			});
-		let (borrow, optional) = match &function.ok {
-			Type::Option(inner) => (&**inner, true),
-			ok => (ok, false),
-		};
-		let returns = match borrow {
-			Type::Ref(m, inner) if lent => match **inner {
-				Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
-				Type::Str | Type::Slice if !function.lenders.contains(&crate::ir::Arg::Static) => {
-					Some((*m, bytes(inner)))
+		if function.future {
+			let shared_local = |i: usize| !self.api.objects[i].sync;
+			if (function.receiver == Some(Receiver::Ref) && receiver.is_some_and(shared_local))
+				|| function.params.iter().any(
+					|p| matches!(&p.ty, Type::Ref(Mutability::Not, inner) if matches!(**inner, Type::Object(i) if shared_local(i))),
+				) {
+				return None;
+			}
+		}
+		let returns: Vec<_> = function
+			.slots()
+			.map(|(ty, lenders, _)| {
+				let lent = !function.future
+					&& !unaligned && !lenders.is_empty()
+					&& (lenders.iter()).all(|arg| match arg {
+						crate::ir::Arg::Receiver => receiver.is_some(),
+						crate::ir::Arg::Param(n) => params[*n].is_some(),
+						crate::ir::Arg::Unpassed => false,
+						crate::ir::Arg::Static => true,
+					});
+				let (borrow, optional) = match ty {
+					Type::Option(inner) => (&**inner, true),
+					ok => (ok, false),
+				};
+				match borrow {
+					Type::Ref(m, inner) if lent => match **inner {
+						Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
+						Type::Str | Type::Slice if !lenders.contains(&crate::ir::Arg::Static) => {
+							Some((*m, bytes(inner)))
+						}
+						_ => None,
+					},
+					_ => None,
 				}
-				_ => None,
-			},
-			_ => None,
+				.map(|(m, lent)| Back { m, lent, optional })
+			})
+			.collect();
+		for (n, param) in params.iter_mut().enumerate() {
+			if matches!(param, Some(Lent::Str | Lent::Bytes))
+				&& !function
+					.slots()
+					.zip(&returns)
+					.any(|((_, lenders, _), back)| back.is_some() && lenders.contains(&crate::ir::Arg::Param(n)))
+			{
+				*param = None;
+			}
 		}
-		.map(|(m, lent)| Back { m, lent, optional });
-		if returns.is_none() {
-			params
-				.iter_mut()
-				.for_each(|lent| _ = lent.take_if(|lent| matches!(lent, Lent::Str | Lent::Bytes)));
-		}
+		let any = returns.iter().any(Option::is_some);
 		// A lent handle stands for what it returns but where that is a `std_ref`, which only a
 		// handle's own borrow makes.
-		if (receiver.is_none() && params.iter().all(Option::is_none) && returns.is_none())
-			|| (function.lends && returns.is_none())
+		if (receiver.is_none() && params.iter().all(Option::is_none) && !any)
+			|| (function.lends && returns[0].is_none())
 		{
 			return None;
 		}
@@ -2109,17 +2126,24 @@ impl<'a> Abi<'a> {
 				.expect("a C parameter for each");
 			call.params[at].1 = ref_ty(*m, *lent);
 		}
-		if let Some(Back { m, lent, .. }) = returns {
+		for (n, back) in returns.iter().enumerate() {
+			let Some(Back { m, lent, .. }) = *back else { continue };
 			let ty = ref_ty(m, lent);
-			match function.err {
-				Some(_) => {
-					let out = (call.params.iter_mut())
-						.find(|(n, _)| n == "out")
-						.expect("a fallible call writes its value out");
-					out.1 = Ty::Out(Box::new(ty));
+			let name = match &function.ok {
+				_ if function.err.is_some() && n + 1 == returns.len() => "err".to_string(),
+				Type::Tuple(_) => format!("out{n}"),
+				_ if function.err.is_some() => "out".to_string(),
+				_ => {
+					call.ret = ty;
+					continue;
 				}
-				None => call.ret = ty,
-			}
+			};
+			let out = call
+				.params
+				.iter_mut()
+				.find(|(key, _)| *key == name)
+				.expect("a returned slot");
+			out.1 = Ty::Out(Box::new(ty));
 		}
 		// A use of a borrow fails once what lent it moved on.
 		if call.status().is_none() {
@@ -2127,6 +2151,15 @@ impl<'a> Abi<'a> {
 				beside(function, &[], "status".to_string()),
 				Ty::Out(Box::new(Ty::Status)),
 			));
+		}
+		if let Some(future) = &mut export.future {
+			let start = &mut future.start;
+			start.name = join(&start.name, "ref");
+			if start.status().is_none() {
+				start.params.push(call.params.last().unwrap().clone());
+			}
+			let inputs = call.params.len() - 1;
+			start.params[..inputs].clone_from_slice(&call.params[..inputs]);
 		}
 		Some(Twin {
 			export,
@@ -2717,6 +2750,9 @@ impl<'a> Abi<'a> {
 					own: true,
 					spelled: false,
 				});
+				if let Some(future) = twin.export.future {
+					self.claim(future.start.name, what.clone(), function.span, respelled.clone());
+				}
 				self.claim(twin.export.call.name, what.clone(), function.span, respelled);
 			}
 			types.extend(function.params.iter().map(|p| &p.ty));

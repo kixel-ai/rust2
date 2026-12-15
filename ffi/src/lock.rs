@@ -654,8 +654,13 @@ impl<'a> Entry<'a> {
 			.map(|(name, _)| name.as_str())
 			.collect();
 		let carried = |ty: &Ty| matches!(ty, Ty::Ref(_) | Ty::BytesRef | Ty::StrRef);
-		if carried(&call.ret) || (call.params.iter()).any(|(_, ty)| matches!(ty, Ty::Out(inner) if carried(inner))) {
+		if carried(&call.ret) {
 			refs.push("what it returns");
+		}
+		for (name, ty) in &call.params {
+			if matches!(ty, Ty::Out(inner) if carried(inner)) {
+				refs.push(name);
+			}
 		}
 		let entry = Self {
 			item: Item::Ref,
@@ -932,6 +937,10 @@ fn signature(ours: &Function, theirs: &Function) -> Vec<String> {
 	for f in [&mut ours, &mut theirs] {
 		f.ties = false;
 	}
+	if ours.loans.is_empty() {
+		// A baseline predating slot lenders knew only the whole success value.
+		theirs.loans.clear();
+	}
 	let mut changes = Vec::new();
 	if ours.receiver != theirs.receiver {
 		changes.push("receiver".to_string());
@@ -1001,6 +1010,7 @@ mod tests {
 				leaf: false,
 				ties: false,
 				lenders: Vec::new(),
+				loans: Vec::new(),
 				strict: false,
 				access: Access::Call,
 				instance: None,
@@ -1501,6 +1511,28 @@ mod tests {
 				.any(|w| w.contains("what crosses as a std_ref: self, what it returns, and now self")),
 			"{found:?}"
 		);
+	}
+
+	#[test]
+	fn slot_lenders_compare_when_known() {
+		use crate::ir::{Arg, Loan};
+		let mut f = api().functions.remove(0);
+		f.ok = Type::Tuple(vec![Type::Ref(crate::ir::Mutability::Not, Box::new(Type::Str)); 2]);
+		let old = f.clone();
+		f.loans = vec![
+			Loan {
+				lenders: vec![Arg::Param(0)],
+				strict: false,
+			},
+			Loan {
+				lenders: vec![Arg::Param(1)],
+				strict: false,
+			},
+		];
+		assert!(signature(&old, &f).is_empty());
+		let mut swapped = f.clone();
+		swapped.loans.reverse();
+		assert!(!signature(&f, &swapped).is_empty());
 	}
 
 	/// A method named as a std trait's function steps past it, and its `_ref` twin past the

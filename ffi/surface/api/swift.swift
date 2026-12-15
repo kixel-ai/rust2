@@ -1323,7 +1323,7 @@ public struct Tag: ~Copyable, @unchecked Sendable {
 public struct Shelf: ~Copyable, @unchecked Sendable {
 	@inlinable public var genreGet: Swift.String { get }
 	@inlinable public static func new(_ label: Swift.String) -> Shelf
-	@inlinable public mutating func add(_ book: consuming Book) throws
+	@inlinable public mutating func add(_ book: Book) throws
 	@inlinable public func book(_ at: Swift.UInt32) throws -> Book
 	@inlinable public mutating func bookMut(_ at: Swift.UInt32) throws -> Book
 	@inlinable public func label() throws -> Swift.String
@@ -1336,9 +1336,9 @@ public struct Leaf: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ name: Swift.String) -> Leaf
 }
 public struct Satchel: ~Copyable, @unchecked Sendable {
-	@inlinable public func bookGet() throws -> Book
-	@inlinable public mutating func bookSet(_ value: consuming Book) throws
-	@inlinable public static func new(_ book: consuming Book) throws -> Satchel
+	@inlinable public var bookGet: Book { get }
+	@inlinable public mutating func bookSet(_ value: Book) throws
+	@inlinable public static func new(_ book: Book) throws -> Satchel
 	@inlinable public func seed() throws -> Swift.UInt8
 }
 public struct KeyIndex: ~Copyable, @unchecked Sendable {
@@ -1674,19 +1674,16 @@ public struct Pinboard: ~Copyable, @unchecked Sendable {
 	@inlinable public func takePosts() throws -> Swift.String
 	@inlinable public mutating func clear() throws
 }
-public struct Book: ~Copyable, @unchecked Sendable {
+public final class Book: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Book
-	@inlinable public static func == (a: borrowing Book, b: borrowing Book) -> Swift.Bool
+	@inlinable public static func == (a: Book, b: Book) -> Swift.Bool
 	@inlinable public static func new(_ title: Swift.String, _ pages: Swift.UInt32) -> Book
 	@inlinable public func title() throws -> Swift.String
 	@inlinable public func pages() throws -> Swift.UInt32
-	@inlinable public mutating func retitle(_ title: Swift.String) throws
-	@inlinable public func same(_ other: borrowing Book) throws -> Swift.Bool
+	@inlinable public func retitle(_ title: Swift.String) throws
+	@inlinable public func same(_ other: Book) throws -> Swift.Bool
 }
-#if compiler(>=6.4)
-extension Book: Equatable {}
-#endif
 public struct UniqueKey: ~Copyable, @unchecked Sendable {
 	@inlinable public static func == (a: borrowing UniqueKey, b: borrowing UniqueKey) -> Swift.Bool
 	@inlinable public static func < (a: borrowing UniqueKey, b: borrowing UniqueKey) throws -> Swift.Bool
@@ -1927,6 +1924,7 @@ public struct VecClashToneError: Swift.Error, CustomStringConvertible {
 	@inlinable public init(error: [ClashTone])
 	@inlinable public var description: Swift.String { get }
 }
+extension Book: Swift.Error {}
 extension ClashMalformed: Swift.Error {}
 extension Error: Swift.Error {}
 extension Fault: Swift.Error {}
@@ -2307,9 +2305,12 @@ public let WORD: Swift.UInt
 @inlinable public func internedName(_ name: Swift.String) -> Swift.String
 @inlinable public func firstWord(_ text: Swift.String) -> Swift.String
 @inlinable public func head(_ bytes: borrowing Swift.Span<Swift.UInt8>, _ n: Swift.UInt32) -> Bytes
-@inlinable public func thicker(_ a: borrowing Book, _ b: borrowing Book) throws -> Book
+@inlinable public func catalog(_ first: Book, _ second: Book, _ fail: Swift.Bool) throws -> (Book, Book?, Swift.UInt32)
+@inlinable public func pairMut(_ shelf: inout Shelf) throws -> (Book, Book)
+@inlinable nonisolated(nonsending) public func readLater(_ book: Book, _ other: Book, _ first: borrowing Leaf, _ second: borrowing Leaf) async throws -> Swift.UInt32
+@inlinable public func thicker(_ a: Book, _ b: Book) throws -> Book
 @inlinable public func classic() -> Book
-@inlinable public func firstOver(_ shelf: borrowing Shelf, _ than: borrowing Book) throws -> Book
+@inlinable public func firstOver(_ shelf: borrowing Shelf, _ than: Book) throws -> Book
 @inlinable public func sharedKeys() -> UniqueArray<Key>
 @inlinable public func sharedKeyMap() -> UniqueArray<Tuple2<Key, Swift.UInt32>>
 @inlinable public func hasEntry(_ keys: [PathEntry], _ key: PathEntry) -> Swift.Bool

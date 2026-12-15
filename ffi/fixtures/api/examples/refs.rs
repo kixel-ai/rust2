@@ -7,6 +7,32 @@ use api::{
 };
 
 fn main() {
+	let mut left = Book::new("left", 10);
+	let right = Book::new("right", 20);
+	let (a, b, pages) = api::catalog(&left, &right, false).unwrap();
+	println!("catalog {} {pages}", a.pages());
+	left.retitle("changed");
+	println!("remaining {}", b.unwrap().pages());
+	let err = api::catalog(&left, &right, true).unwrap_err();
+	drop(left);
+	println!("error {}", err.pages());
+	let mut pair = Shelf::new("pair");
+	pair.add(Book::new("one", 1));
+	pair.add(Book::new("two", 2));
+	let (a, b) = api::pair_mut(&mut pair);
+	for poll in [false, true] {
+		let leaves = (Leaf::new("a"), Leaf::new("bb"));
+		let mut future = Box::pin(api::read_later(a, b, &leaves.0, &leaves.1));
+		if poll {
+			let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+			assert!(future.as_mut().poll(&mut cx).is_pending());
+			assert!(future.as_mut().poll(&mut cx).is_pending());
+			assert_eq!(future.as_mut().poll(&mut cx), std::task::Poll::Ready(6));
+		}
+		drop(future);
+		drop(leaves);
+		println!("released {} {} {}", a.pages(), b.pages(), fallen());
+	}
 	let mut shelf = Shelf::new("fiction");
 	shelf.add(Book::new("dune", 412));
 	shelf.add(Book::new("emma", 474));

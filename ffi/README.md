@@ -530,6 +530,17 @@ in the [generation benchmark](../bench/generation/README.md).
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has no legacy form, and every other binding refuses it with a
   source span, so it fails the whole export until every binding takes a `std_ref`.
+  A top-level tuple writes each element through its own `out0`, `out1`, and so on.
+  Each borrow names its own lenders, including inside a successful `Result`. A borrowed
+  error crosses through `err` with its own lenders. Nested tuples keep their usual structs.
+- **Future twins** make an unpolled future with `<name>_ref` or poll once with
+  `<name>_start_ref`. Use the same future handle, `<name>_poll` and `<name>_future_free`
+  as for the original call. These twins cover `Send` async functions, returned futures
+  and poll functions. A shared object must be `Sync`. Text and byte slices still cross
+  as buffers. The future holds what it borrows until completion or cancellation, including
+  exclusive access to each `&mut`. An owned handle's borrow keeps the object alive by
+  `Arc`. For a borrow Rust lent, keep every root handle alive until the future releases
+  it. Freeing a held root aborts in `Object::drop`.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as
