@@ -8,6 +8,7 @@ description = "Rust audio and video types backed by WebCodecs in browsers"
 publish = false
 
 [target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
+kodecs-h264.workspace = true
 kodecs-opus.workspace = true
 
 [dependencies]

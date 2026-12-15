@@ -3,6 +3,7 @@
 import * as rs from "../rs.ts";
 import { okOr$0aa2f3z as option_okOr$0aa2f3z, okOr$1121evk as option_okOr$1121evk } from "../core/option.ts";
 import * as video_backend_Storage from "../rust2_web/video/backend.Storage.ts";
+import type * as video_Format from "../rust2_web/video.Format.ts";
 import type * as FrameInit from "../rust2_web/video.FrameInit.ts";
 import type * as Rect from "../rust2_web/video.Rect.ts";
 import type * as Size from "../rust2_web/video.Size.ts";
@@ -86,14 +87,23 @@ function new_(init: FrameInit.FrameInit, data: rs.ByteSlice): rs.Result<Frame, r
 	return rs.Err("Range" as rust2_web_Error.Error);
 }
 
-/** Coded dimensions, including alignment padding for subsampled formats. */
+/**
+ * Dimensions of the backing image, including backend-specific padding.
+ * Native decoding uses the SPS dimensions. Browsers can allocate extra rows.
+ * Use visible_rect for the image copied by copy_to.
+ */
 export function codedSize(self: Frame): Size.Size {
 	return video_backend_Storage.size(self.storage);
 }
 
 /** Region copied by copy_to. */
 export function visibleRect(self: Frame): Rect.Rect {
-	return { x: 0, y: 0, size: video_backend_Storage.visibleSize(self.storage) };
+	return video_backend_Storage.visibleRect(self.storage);
+}
+
+/** Pixel organization of the copied planes. */
+export function format(self: Frame): video_Format.Format {
+	return video_backend_Storage.format(self.storage);
 }
 
 /** Presentation time. */

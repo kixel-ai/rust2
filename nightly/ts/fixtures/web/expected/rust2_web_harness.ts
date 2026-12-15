@@ -13,8 +13,9 @@ import * as ChunkType from "./rust2_web.ChunkType.ts";
 import * as rust2_web_Duration from "./rust2_web.Duration.ts";
 import * as rust2_web_Error from "./rust2_web.Error.ts";
 import * as Timestamp from "./rust2_web.Timestamp.ts";
-import { exerciseFuture } from "./rust2_web_harness/audio.ts";
+import { exerciseFuture as audio_exerciseFuture } from "./rust2_web_harness/audio.ts";
 import type * as Run from "./rust2_web_harness/audio.Run.ts";
+import { exerciseFuture as video_exerciseFuture } from "./rust2_web_harness/video.ts";
 
 export class reportFuture {
 	#state: number = 0;
@@ -31,7 +32,8 @@ export class reportFuture {
 	#offset!: rs.ByteVec;
 	#copied!: rs.Vec<Plane.Plane>;
 	#short!: rs.ByteVec;
-	#awaitee$2!: rs.Future<rs.Vec<Run.Run>>;
+	#awaitee$2!: rs.Future<undefined>;
+	#awaitee$3!: rs.Future<rs.Vec<Run.Run>>;
 
 	[Symbol.dispose](): void {
 		b0: {
@@ -44,6 +46,10 @@ export class reportFuture {
 			} else {
 				if (this.#state === 6) {
 					rs.drop(this.#awaitee$2);
+					break b0;
+				}
+				if (this.#state === 7) {
+					rs.drop(this.#awaitee$3);
 					break b0;
 				}
 				return;
@@ -86,7 +92,11 @@ export class reportFuture {
 							bb0 = 139;
 							continue;
 						}
-						bb0 = 162;
+						if (this.#state === 6) {
+							bb0 = 162;
+							continue;
+						}
+						bb0 = 170;
 						continue;
 					}
 				case 7:
@@ -158,7 +168,7 @@ export class reportFuture {
 				case 61:
 					const _116: video_Format.Format | rs.Done = this.#iter.next();
 					if (_116 === rs.DONE) {
-						const _267: rs.Future<rs.Vec<Run.Run>> = new exerciseFuture(this.#out);
+						const _267: rs.Future<undefined> = new video_exerciseFuture(this.#out);
 						this.#awaitee$2 = _267;
 						bb0 = 162;
 						continue;
@@ -292,17 +302,30 @@ export class reportFuture {
 					this.#state = 5;
 					return rs.Pending;
 				case 162:
-					const _270: rs.Future<rs.Vec<Run.Run>> = this.#awaitee$2;
+					const _270: rs.Future<undefined> = this.#awaitee$2;
 					const _272: rs.Context = _2;
-					const _269: rs.Poll<rs.Vec<Run.Run>> = _270.poll(_272);
+					const _269: rs.Poll<undefined> = _270.poll(_272);
 					if (_269 !== rs.Pending) {
-						const runs: rs.Vec<Run.Run> = _269;
 						rs.drop(this.#awaitee$2);
+						const _278: rs.Future<rs.Vec<Run.Run>> = new audio_exerciseFuture(this.#out);
+						this.#awaitee$3 = _278;
+						bb0 = 170;
+						continue;
+					}
+					this.#state = 6;
+					return rs.Pending;
+				case 170:
+					const _281: rs.Future<rs.Vec<Run.Run>> = this.#awaitee$3;
+					const _283: rs.Context = _2;
+					const _280: rs.Poll<rs.Vec<Run.Run>> = _281.poll(_283);
+					if (_280 !== rs.Pending) {
+						const runs: rs.Vec<Run.Run> = _280;
+						rs.drop(this.#awaitee$3);
 						const _0: rs.Poll<[rs.String, rs.Vec<Run.Run>]> = [this.#out, runs];
 						this.#state = 1;
 						return _0;
 					}
-					this.#state = 6;
+					this.#state = 7;
 					return rs.Pending;
 			}
 		}

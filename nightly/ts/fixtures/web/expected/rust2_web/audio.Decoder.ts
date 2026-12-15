@@ -5,21 +5,21 @@ import { copy$Option_rust2_web_Duration as lib_copy$Option_rust2_web_Duration, d
 import { isSomeAnd$1yx38ap, isSomeAnd$170xy51, okOr$0pkl45j as option_okOr$0pkl45j } from "../core/option.ts";
 import { mapErr$0upyz4i as result_mapErr$0upyz4i } from "../core/result.ts";
 import * as kio_queue_Queue from "../kio/queue.Queue.ts";
-import { fail$rust2_web_audio_Data } from "../rust2_web/audio.ts";
-import * as backend_Decoder from "../rust2_web/audio/backend.Decoder.ts";
+import * as audio_backend_Decoder from "../rust2_web/audio/backend.Decoder.ts";
 import type * as audio_Chunk from "../rust2_web/audio.Chunk.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
+import { fail$rust2_web_audio_Data } from "../rust2_web/output.ts";
 import * as ChunkType from "../rust2_web.ChunkType.ts";
 import * as rust2_web_Duration from "../rust2_web.Duration.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 
 /** Input side of one contiguous packet stream. */
 export class Decoder {
-	inner: backend_Decoder.Decoder;
+	inner: audio_backend_Decoder.Decoder;
 	queue: kio_queue_Queue.Queue<rs.Result<Data.Data, rust2_web_Error.Error>>;
 	next: rs.i64 | undefined;
 
-	constructor(inner: backend_Decoder.Decoder, queue: kio_queue_Queue.Queue<rs.Result<Data.Data, rust2_web_Error.Error>>, next: rs.i64 | undefined) {
+	constructor(inner: audio_backend_Decoder.Decoder, queue: kio_queue_Queue.Queue<rs.Result<Data.Data, rust2_web_Error.Error>>, next: rs.i64 | undefined) {
 		this.inner = inner;
 		this.queue = queue;
 		this.next = next;
@@ -61,7 +61,7 @@ export function decode(self: Decoder, chunk: audio_Chunk.Chunk): rs.Result<undef
 									const _37: rs.i64 = chunk.timestamp._0;
 									return typeof t === "number" && typeof _37 === "number" ? t !== _37 : rs.i64Ne(t, _37);
 								})) {
-									const _36: rs.Result<undefined, rust2_web_Error.Error> = backend_Decoder.decode(self.inner, chunk);
+									const _36: rs.Result<undefined, rust2_web_Error.Error> = audio_backend_Decoder.decode(self.inner, chunk);
 									const _38: (a0: rust2_web_Error.Error) => rust2_web_Error.Error = (e: rust2_web_Error.Error): rust2_web_Error.Error => {
 										return fail$rust2_web_audio_Data(self.queue, e);
 									};

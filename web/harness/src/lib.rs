@@ -84,7 +84,9 @@ pub async fn report() -> (String, Vec<audio::Run>) {
 			writeln!(out, "short {error:?} {short:?}").unwrap();
 		}
 	}
+	video::exercise(&mut out).await;
 	let runs = audio::exercise(&mut out).await;
 	(out, runs)
 }
 pub mod audio;
+mod video;

@@ -4,6 +4,7 @@ import * as rs from "../rs.ts";
 import type * as Closed from "../kio.Closed.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
 import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as Frame from "../rust2_web/video.Frame.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 
 export function ready$Result_Result_rust2_web_audio_Data_rust2_web_Error_kio_Closed(value: rs.Result<rs.Result<Data.Data, rust2_web_Error.Error>, Closed.Closed>): rs.Poll<rs.Result<rs.Result<Data.Data, rust2_web_Error.Error>, Closed.Closed>> {
@@ -11,6 +12,10 @@ export function ready$Result_Result_rust2_web_audio_Data_rust2_web_Error_kio_Clo
 }
 
 export function ready$Result_Result_rust2_web_audio_Packet_rust2_web_Error_kio_Closed(value: rs.Result<rs.Result<Packet.Packet, rust2_web_Error.Error>, Closed.Closed>): rs.Poll<rs.Result<rs.Result<Packet.Packet, rust2_web_Error.Error>, Closed.Closed>> {
+	return value;
+}
+
+export function ready$Result_Result_rust2_web_video_Frame_rust2_web_Error_kio_Closed(value: rs.Result<rs.Result<Frame.Frame, rust2_web_Error.Error>, Closed.Closed>): rs.Poll<rs.Result<rs.Result<Frame.Frame, rust2_web_Error.Error>, Closed.Closed>> {
 	return value;
 }
 

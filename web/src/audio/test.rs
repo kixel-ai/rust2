@@ -1,4 +1,6 @@
 use super::*;
+use kio::Waiter;
+use std::task::Poll;
 
 #[test]
 fn terminal_error_follows_queued_output_once() {

@@ -4,10 +4,9 @@ import * as rs from "../../rs.ts";
 import { copy$rust2_web_Timestamp as lib_copy$rust2_web_Timestamp } from "../../lib.ts";
 import { mapErr$1ou4jd9 as result_mapErr$1ou4jd9, mapErr$1tlr1oc as result_mapErr$1tlr1oc } from "../../core/result.ts";
 import { copyTo$js_sys_Uint8Array as js_sys_copyTo$js_sys_Uint8Array, from$convert_From_ref_slice_u8_js_sys_Uint8Array as js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array } from "../../js_sys.ts";
-import { set as backend_set } from "../../rust2_web/audio/backend.ts";
 import * as Data from "../../rust2_web/audio.Data.ts";
 import * as audio_Format from "../../rust2_web/audio.Format.ts";
-import { error } from "../../rust2_web/browser.ts";
+import { error, set as browser_set } from "../../rust2_web/browser.ts";
 import type * as rust2_web_Error from "../../rust2_web.Error.ts";
 import * as Timestamp from "../../rust2_web.Timestamp.ts";
 import { from$convert_From_ref_str_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue, from$convert_From_u32_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue, from$convert_From_u8_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue, from$convert_From_f64_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_f64_wasm_bindgen_JsValue } from "../../wasm_bindgen.ts";
@@ -46,21 +45,21 @@ function new_(format: audio_Format.Format, channels: rs.u8, timestamp: Timestamp
 		name = "s16-planar";
 	}
 	const _12: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue(name);
-	backend_set(init, "format", _12);
+	browser_set(init, "format", _12);
 	const _18: rs.JsValue = wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(48000);
-	backend_set(init, "sampleRate", _18);
+	browser_set(init, "sampleRate", _18);
 	const _23: rs.JsValue = wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue(channels);
-	backend_set(init, "numberOfChannels", _23);
+	browser_set(init, "numberOfChannels", _23);
 	const _29: rs.u32 = rs.usizeDiv(rs.usizeDiv(bytes.length, audio_Format.width(format)), channels as rs.usize) as rs.u32;
 	const _28: rs.JsValue = wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(_29);
-	backend_set(init, "numberOfFrames", _28);
+	browser_set(init, "numberOfFrames", _28);
 	const _42: rs.f64 = rs.i64ToF64(timestamp._0);
 	const _41: rs.JsValue = wasm_bindgen_from$convert_From_f64_wasm_bindgen_JsValue(_42);
-	backend_set(init, "timestamp", _41);
+	browser_set(init, "timestamp", _41);
 	const _50: rs.JsValue = js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array(bytes);
 	const _48: rs.JsValue = _50;
 	const _47: rs.JsValue = _48;
-	backend_set(init, "data", _47);
+	browser_set(init, "data", _47);
 	const _54: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => new (rs.jsGlobal("AudioData"))(init), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
 	const _53: rs.Result<rs.JsValue, rust2_web_Error.Error> = result_mapErr$1ou4jd9(_54, error);
 	const _52: rs.Result<rs.JsValue, rust2_web_Error.Error> = _53;
@@ -92,13 +91,13 @@ export function decoded(self: Storage, channels: rs.u8): rs.Result<Data.Data, ru
 						const buffer: rs.JsValue = new (rs.jsGlobal("Uint8Array"))(_38) as rs.JsValue;
 						const options: rs.JsValue = new (rs.jsGlobal("Object"))() as rs.JsValue;
 						const _45: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("f32-planar");
-						backend_set(options, "format", _45);
+						browser_set(options, "format", _45);
 						let iterStart: rs.u8 = 0;
 						const iterEnd: rs.u8 = channels;
 						while ((_50 = iterStart++) < iterEnd) {
 							const ch: rs.u8 = _50;
 							const _58: rs.JsValue = wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue(ch);
-							backend_set(options, "planeIndex", _58);
+							browser_set(options, "planeIndex", _58);
 							const _61: rs.Result<undefined, rs.JsValue> = rs.jsCatch(() => rs.jsAny(self._0).copyTo(buffer, options), (_item: unknown) => undefined, false) as rs.Result<undefined, rs.JsValue>;
 							const _60: rs.Result<undefined, rust2_web_Error.Error> = result_mapErr$1tlr1oc(_61, error);
 							const _59: rs.Result<undefined, rust2_web_Error.Error> = _60;
@@ -155,7 +154,7 @@ export function decoded(self: Storage, channels: rs.u8): rs.Result<Data.Data, ru
 export function copyTo(self: Storage, plane: rs.u8, dst: rs.ByteSlice): rs.Result<undefined, rust2_web_Error.Error> {
 	const options: rs.JsValue = new (rs.jsGlobal("Object"))() as rs.JsValue;
 	const _9: rs.JsValue = wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue(plane);
-	backend_set(options, "planeIndex", _9);
+	browser_set(options, "planeIndex", _9);
 	const _11: rs.u32 = dst.length as rs.u32;
 	const buffer: rs.JsValue = new (rs.jsGlobal("Uint8Array"))(_11) as rs.JsValue;
 	const _16: rs.Result<undefined, rs.JsValue> = rs.jsCatch(() => rs.jsAny(self._0).copyTo(buffer, options), (_item: unknown) => undefined, false) as rs.Result<undefined, rs.JsValue>;

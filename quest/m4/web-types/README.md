@@ -84,7 +84,10 @@ whole microseconds. Out-of-range input fails once, at construction. Converting
 from a `std::time::Duration` with a sub-microsecond remainder also fails there.
 Both backends therefore accept exactly the same values. `Error` is an enum of the WebCodecs failure
 kinds (`NotSupported`, `InvalidState`, `Data`, `Range`, `Quota`), and both
-backends report the same variant for the same input. Codec support is a runtime
+backends agree on valid supported streams, shared input validation and the
+error kind for failures both detect. A decoder can conceal bitstream damage
+another rejects. Test malformed framing on both without duplicating a decoder
+in the browser to detect concealed damage. Codec support is a runtime
 capability, as it already is across browsers. `Config::is_supported` answers
 it, and `build` fails with `NotSupported`. A missing API item is a compile
 error.

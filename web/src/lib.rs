@@ -4,6 +4,7 @@
 pub mod audio;
 #[cfg(all(target_family = "wasm", target_os = "unknown"))]
 mod browser;
+mod output;
 pub mod video;
 
 /// A media operation's failure kind.

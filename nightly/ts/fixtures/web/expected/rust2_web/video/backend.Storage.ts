@@ -5,7 +5,9 @@ import { copy$rust2_web_Duration as lib_copy$rust2_web_Duration, copy$rust2_web_
 import { map$1npfqrk as option_map$1npfqrk } from "../../core/option.ts";
 import { mapErr$0xirsp2 as result_mapErr$0xirsp2, mapErr$1ou4jd9 as result_mapErr$1ou4jd9 } from "../../core/result.ts";
 import { error } from "../../rust2_web/browser.ts";
+import type * as video_Format from "../../rust2_web/video.Format.ts";
 import type * as FrameInit from "../../rust2_web/video.FrameInit.ts";
+import type * as Rect from "../../rust2_web/video.Rect.ts";
 import type * as Size from "../../rust2_web/video.Size.ts";
 import * as rust2_web_Duration from "../../rust2_web.Duration.ts";
 import type * as rust2_web_Error from "../../rust2_web.Error.ts";
@@ -14,9 +16,11 @@ import { from$convert_From_ref_str_wasm_bindgen_JsValue as wasm_bindgen_from$con
 
 export class Storage {
 	_0: rs.JsValue;
+	_1: video_Format.Format;
 
-	constructor(_0: rs.JsValue) {
+	constructor(_0: rs.JsValue, _1: video_Format.Format) {
 		this._0 = _0;
+		this._1 = _1;
 	}
 
 	[Symbol.dispose](): void {
@@ -25,7 +29,7 @@ export class Storage {
 }
 
 export function clone$Clone(self: Storage): Storage {
-	return new Storage(rs.jsAny(self._0).clone() as rs.JsValue);
+	return new Storage(rs.jsAny(self._0).clone() as rs.JsValue, self._1);
 }
 
 export function drop$ops_Drop(self: Storage): void {
@@ -85,7 +89,7 @@ function new_(init: FrameInit.FrameInit, data: rs.ByteSlice): rs.Result<Storage,
 					const _65: rs.Result<rs.JsValue, rust2_web_Error.Error> = result_mapErr$1ou4jd9(_66, error);
 					const _64: rs.Result<rs.JsValue, rust2_web_Error.Error> = _65;
 					if (_64.ok) {
-						return rs.Ok(new Storage(_64.value));
+						return rs.Ok(new Storage(_64.value, init.format));
 					}
 					return _64;
 				}
@@ -103,10 +107,16 @@ export function size(self: Storage): Size.Size {
 	return { width: _2, height: rs.jsToU32(rs.jsAny(self._0).codedHeight) };
 }
 
-export function visibleSize(self: Storage): Size.Size {
+export function format(self: Storage): video_Format.Format {
+	return self._1;
+}
+
+export function visibleRect(self: Storage): Rect.Rect {
 	const rect: rs.JsValue = rs.jsAny(self._0).visibleRect as rs.JsValue;
-	const _4: rs.u32 = rs.u32FromF64(rs.jsToF64(rs.jsAny(rect).width));
-	return { width: _4, height: rs.u32FromF64(rs.jsToF64(rs.jsAny(rect).height)) };
+	const _4: rs.u32 = rs.u32FromF64(rs.jsToF64(rs.jsAny(rect).x));
+	const _7: rs.u32 = rs.u32FromF64(rs.jsToF64(rs.jsAny(rect).y));
+	const _11: rs.u32 = rs.u32FromF64(rs.jsToF64(rs.jsAny(rect).width));
+	return { x: _4, y: _7, size: { width: _11, height: rs.u32FromF64(rs.jsToF64(rs.jsAny(rect).height)) } };
 }
 
 export function timestamp(self: Storage): Timestamp.Timestamp {

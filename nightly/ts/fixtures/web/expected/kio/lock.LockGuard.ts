@@ -4,6 +4,7 @@ import * as rs from "../rs.ts";
 import type * as queue_State from "../kio/queue.State.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
 import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as Frame from "../rust2_web/video.Frame.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 
 /** A guard providing access to the locked value. Releases the lock on drop. */
@@ -23,11 +24,19 @@ export function deref$ops_Deref_kio_queue_State_Result_rust2_web_audio_Packet_ru
 	return self.inner.value;
 }
 
+export function deref$ops_Deref_kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(self: LockGuard<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>): queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>> {
+	return self.inner.value;
+}
+
 export function derefMut$ops_DerefMut_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(self: LockGuard<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>>): queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>> {
 	return self.inner.value;
 }
 
 export function derefMut$ops_DerefMut_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(self: LockGuard<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>> {
+	return self.inner.value;
+}
+
+export function derefMut$ops_DerefMut_kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(self: LockGuard<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>): queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>> {
 	return self.inner.value;
 }
 

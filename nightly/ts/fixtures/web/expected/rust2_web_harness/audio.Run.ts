@@ -2,15 +2,15 @@
 
 import * as rs from "../rs.ts";
 import type * as audio_Chunk from "../rust2_web/audio.Chunk.ts";
-import type * as DecoderConfig from "../rust2_web/audio.DecoderConfig.ts";
+import type * as audio_DecoderConfig from "../rust2_web/audio.DecoderConfig.ts";
 
 /** One independently encoded and decoded tone. */
 export class Run {
-	config: DecoderConfig.DecoderConfig;
+	config: audio_DecoderConfig.DecoderConfig;
 	packets: rs.Vec<audio_Chunk.Chunk>;
 	pcm: rs.ByteVec;
 
-	constructor(config: DecoderConfig.DecoderConfig, packets: rs.Vec<audio_Chunk.Chunk>, pcm: rs.ByteVec) {
+	constructor(config: audio_DecoderConfig.DecoderConfig, packets: rs.Vec<audio_Chunk.Chunk>, pcm: rs.ByteVec) {
 		this.config = config;
 		this.packets = packets;
 		this.pcm = pcm;

@@ -4,8 +4,9 @@ import * as rs from "../rs.ts";
 import { copy$rust2_web_Duration as lib_copy$rust2_web_Duration } from "../lib.ts";
 import type * as Waiter from "../kio/waiter.Waiter.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
-import * as DecoderConfig from "../rust2_web/audio.DecoderConfig.ts";
+import * as audio_DecoderConfig from "../rust2_web/audio.DecoderConfig.ts";
 import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as Frame from "../rust2_web/video.Frame.ts";
 import type * as rust2_web_Duration from "../rust2_web.Duration.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 import type * as Timestamp from "../rust2_web.Timestamp.ts";
@@ -70,6 +71,13 @@ export function map$06og5bz(self: rs.String | undefined, _: (a0: rs.String) => s
 	return self.v;
 }
 
+export function map$1efd1p5(self: rs.ByteSlice | undefined, _: (a0: rs.ByteSlice) => rs.ByteSlice): rs.ByteSlice | undefined {
+	if (self === undefined) {
+		return undefined;
+	}
+	return self;
+}
+
 export function okOr$0aa2f3z(self: rs.ByteSlice | undefined, err: rust2_web_Error.Error): rs.Result<rs.ByteSlice, rust2_web_Error.Error> {
 	if (self === undefined) {
 		return rs.Err(err);
@@ -91,10 +99,24 @@ export function okOr$1121evk(self: rs.u32 | undefined, err: rust2_web_Error.Erro
 	return rs.Ok(self);
 }
 
+export function okOr$14fc2eu(self: rs.usize | undefined, err: rust2_web_Error.Error): rs.Result<rs.usize, rust2_web_Error.Error> {
+	if (self === undefined) {
+		return rs.Err(err);
+	}
+	return rs.Ok(self);
+}
+
 export function asDeref$11nuum9(self: rs.String | undefined): string | undefined {
 	const _2: rs.String | undefined = self;
 	return map$06og5bz(_2, (a0: rs.String): string => {
 		return a0.v;
+	});
+}
+
+export function asDeref$036jku0(self: rs.ByteSlice | undefined): rs.ByteSlice | undefined {
+	const _2: rs.ByteSlice | undefined = self;
+	return map$1efd1p5(_2, (a0: rs.ByteSlice): rs.ByteSlice => {
+		return a0;
 	});
 }
 
@@ -126,11 +148,21 @@ export function transpose$0dcacxs(self: rs.Result<Packet.Packet, rust2_web_Error
 	return rs.Err(self.error);
 }
 
-export function clone$10b25lu(self: DecoderConfig.DecoderConfig | undefined): DecoderConfig.DecoderConfig | undefined {
+export function transpose$0qop76v(self: rs.Result<Frame.Frame, rust2_web_Error.Error> | undefined): rs.Result<Frame.Frame | undefined, rust2_web_Error.Error> {
+	if (self === undefined) {
+		return rs.OK;
+	}
+	if (self.ok) {
+		return rs.Ok(self.value);
+	}
+	return self as rs.Result<Frame.Frame | undefined, rust2_web_Error.Error>;
+}
+
+export function clone$10b25lu(self: audio_DecoderConfig.DecoderConfig | undefined): audio_DecoderConfig.DecoderConfig | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return DecoderConfig.clone$Clone(self);
+	return audio_DecoderConfig.clone$Clone(self);
 }
 
 //# sourceMappingURL=option.ts.map

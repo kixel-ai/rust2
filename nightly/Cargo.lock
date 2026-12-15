@@ -477,6 +477,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kodecs-h264"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3c2d6987c41396fc649b2c478615efc0bdfa1f98a123f51381038f977ec2621"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "kodecs-opus"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -761,6 +770,7 @@ dependencies = [
  "getrandom",
  "js-sys",
  "kio",
+ "kodecs-h264",
  "kodecs-opus",
  "wasm-bindgen",
  "wasm-bindgen-futures",

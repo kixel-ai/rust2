@@ -2,10 +2,11 @@
 //! Flush consumes the producer and pads the last packet including encoder delay.
 //! Dropping without flushing cancels pending work. Readers drain published values,
 //! then any terminal codec error once, then EOF.
+pub use crate::output::Output;
+use crate::output::{Sink, fail};
 use crate::{ChunkType, Duration, Error, Timestamp};
 use bytes::Bytes;
-use kio::{Queue, Waiter};
-use std::task::Poll;
+use kio::Queue;
 
 #[cfg(all(target_family = "wasm", target_os = "unknown"))]
 #[path = "audio/browser.rs"]
@@ -226,8 +227,6 @@ impl DecoderConfig {
 	}
 }
 
-/// A codec's single output reader.
-pub struct Output<T>(Queue<Result<T, Error>>);
 /// One encoded packet with the active decoder configuration.
 pub struct Packet {
 	/// Actual codec header supplied by the encoder.
@@ -239,30 +238,6 @@ pub struct Packet {
 pub type Encoded = Output<Packet>;
 /// Decoded audio.
 pub type Decoded = Output<Data>;
-
-impl<T> Output<T> {
-	/// Drain published results before returning EOF.
-	pub fn poll_next(&mut self, waiter: &Waiter) -> Poll<Result<Option<T>, Error>> {
-		self.0.poll_pop(waiter).map(|item| item.ok().transpose())
-	}
-	/// Wait for one output, terminal failure or EOF.
-	pub async fn next(&mut self) -> Result<Option<T>, Error> {
-		kio::wait(|waiter| self.poll_next(waiter)).await
-	}
-}
-impl<T> Drop for Output<T> {
-	fn drop(&mut self) {
-		self.0.close();
-	}
-}
-
-type Sink<T> = Queue<Result<T, Error>>;
-
-fn fail<T>(queue: &Sink<T>, error: Error) -> Error {
-	let _ = queue.try_push(Err(error));
-	queue.close();
-	error
-}
 
 /// Input side of one contiguous PCM stream.
 pub struct Encoder {

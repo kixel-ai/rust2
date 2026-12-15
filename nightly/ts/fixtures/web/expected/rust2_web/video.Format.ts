@@ -16,6 +16,10 @@ export function fmt$fmt_Debug(self: Format, f: rs.Formatter): rs.Result<undefine
 	return rs.fmtWriteStr(f, _3);
 }
 
+export function eq$cmp_PartialEq(self: Format, other: Format): boolean {
+	return { I420: 0, Nv12: 1, Rgba: 2, Bgra: 3 }[self] === { I420: 0, Nv12: 1, Rgba: 2, Bgra: 3 }[other];
+}
+
 /** Pixel organization in plane order. */
 export type Format = "I420" | "Nv12" | "Rgba" | "Bgra";
 

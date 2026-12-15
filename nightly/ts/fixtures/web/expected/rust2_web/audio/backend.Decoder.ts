@@ -5,13 +5,13 @@ import { drop$Result_unit_kio_queue_PushError_Result_rust2_web_audio_Data_rust2_
 import { mapErr$1ou4jd9 as result_mapErr$1ou4jd9, mapErr$1tlr1oc as result_mapErr$1tlr1oc } from "../../core/result.ts";
 import { from$convert_From_ref_slice_u8_js_sys_Uint8Array as js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array } from "../../js_sys.ts";
 import * as kio_queue_Queue from "../../kio/queue.Queue.ts";
-import { fail$rust2_web_audio_Data } from "../../rust2_web/audio.ts";
-import { set as backend_set, decoding, callbacks$rust2_web_audio_Data } from "../../rust2_web/audio/backend.ts";
+import { decoding } from "../../rust2_web/audio/backend.ts";
 import * as audio_backend_Storage from "../../rust2_web/audio/backend.Storage.ts";
 import type * as audio_Chunk from "../../rust2_web/audio.Chunk.ts";
 import type * as Data from "../../rust2_web/audio.Data.ts";
-import type * as DecoderConfig from "../../rust2_web/audio.DecoderConfig.ts";
-import { error } from "../../rust2_web/browser.ts";
+import type * as audio_DecoderConfig from "../../rust2_web/audio.DecoderConfig.ts";
+import { error, set as browser_set, callbacks$rust2_web_audio_Data } from "../../rust2_web/browser.ts";
+import { fail$rust2_web_audio_Data } from "../../rust2_web/output.ts";
 import type * as rust2_web_Error from "../../rust2_web.Error.ts";
 import { from$convert_From_ref_str_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue, from$convert_From_u32_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue, from$convert_From_f64_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_f64_wasm_bindgen_JsValue } from "../../wasm_bindgen.ts";
 import { new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_rust2_web_audio_backend_AudioData_unit_rust2_web_audio_backend_Decoder_new_closure0 as closure_new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_rust2_web_audio_backend_AudioData_unit_rust2_web_audio_backend_Decoder_new_closure0 } from "../../wasm_bindgen/closure.ts";
@@ -38,7 +38,7 @@ export function drop$ops_Drop(self: Decoder): void {
 	rs.jsCatch(() => rs.jsAny(self.codec).close(), (_item: unknown) => undefined, false) as rs.Result<undefined, rs.JsValue>;
 }
 
-function new_(c: DecoderConfig.DecoderConfig, queue: kio_queue_Queue.Queue<rs.Result<Data.Data, rust2_web_Error.Error>>): rs.Result<Decoder, rust2_web_Error.Error> {
+function new_(c: audio_DecoderConfig.DecoderConfig, queue: kio_queue_Queue.Queue<rs.Result<Data.Data, rust2_web_Error.Error>>): rs.Result<Decoder, rust2_web_Error.Error> {
 	let _0!: rs.Result<Decoder, rust2_web_Error.Error>;
 	let _33: boolean = false;
 	let _32: boolean = false;
@@ -105,20 +105,20 @@ function new_(c: DecoderConfig.DecoderConfig, queue: kio_queue_Queue.Queue<rs.Re
 export function decode(self: Decoder, chunk: audio_Chunk.Chunk): rs.Result<undefined, rust2_web_Error.Error> {
 	const init: rs.JsValue = new (rs.jsGlobal("Object"))() as rs.JsValue;
 	const _8: rs.JsValue = wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue("key");
-	backend_set(init, "type", _8);
+	browser_set(init, "type", _8);
 	const _15: rs.f64 = rs.i64ToF64(chunk.timestamp._0);
 	const _14: rs.JsValue = wasm_bindgen_from$convert_From_f64_wasm_bindgen_JsValue(_15);
-	backend_set(init, "timestamp", _14);
+	browser_set(init, "timestamp", _14);
 	const _22: rs.u32 = rs.u64Low({ _0: 20000 }._0);
 	const _21: rs.JsValue = wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(_22);
-	backend_set(init, "duration", _21);
+	browser_set(init, "duration", _21);
 	const _27: string = "data";
 	const _33: rs.ByteSlice = chunk.data;
 	const _32: rs.ByteSlice = rs.byteSliceRange(_33, 0);
 	const _31: rs.JsValue = js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array(_32);
 	const _29: rs.JsValue = _31;
 	const _28: rs.JsValue = _29;
-	backend_set(init, _27, _28);
+	browser_set(init, _27, _28);
 	const _38: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => new (rs.jsGlobal("EncodedAudioChunk"))(init), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
 	const _37: rs.Result<rs.JsValue, rust2_web_Error.Error> = result_mapErr$1ou4jd9(_38, error);
 	const _36: rs.Result<rs.JsValue, rust2_web_Error.Error> = _37;

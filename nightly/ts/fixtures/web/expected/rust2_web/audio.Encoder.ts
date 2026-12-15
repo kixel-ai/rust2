@@ -5,10 +5,10 @@ import { copy$Option_rust2_web_Timestamp as lib_copy$Option_rust2_web_Timestamp,
 import { unwrapOr$07l1jkq as option_unwrapOr$07l1jkq } from "../core/option.ts";
 import { mapErr$0upyz4i as result_mapErr$0upyz4i } from "../core/result.ts";
 import * as kio_queue_Queue from "../kio/queue.Queue.ts";
-import { fail$rust2_web_audio_Packet } from "../rust2_web/audio.ts";
 import * as backend_Encoder from "../rust2_web/audio/backend.Encoder.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
 import type * as Packet from "../rust2_web/audio.Packet.ts";
+import { fail$rust2_web_audio_Packet } from "../rust2_web/output.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 import * as Timestamp from "../rust2_web.Timestamp.ts";
 

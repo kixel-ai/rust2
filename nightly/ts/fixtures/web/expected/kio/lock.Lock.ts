@@ -5,6 +5,7 @@ import * as LockGuard from "../kio/lock.LockGuard.ts";
 import type * as queue_State from "../kio/queue.State.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
 import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as Frame from "../rust2_web/video.Frame.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 
 /**
@@ -50,6 +51,12 @@ export function new$kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Erro
 	return new Lock(new rs.Arc(_3));
 }
 
+/** Wrap a value. */
+export function new$kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(value: queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>): Lock<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>> {
+	const _3: rs.Mutex<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>> = new rs.Mutex(value);
+	return new Lock(new rs.Arc(_3));
+}
+
 /** Lock the state, blocking until it is free. */
 export function lock$kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(self: Lock<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>>): LockGuard.LockGuard<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>> {
 	const _4: rs.Mutex<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>> = self.inner.value;
@@ -68,11 +75,24 @@ export function lock$kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Err
 	}));
 }
 
+/** Lock the state, blocking until it is free. */
+export function lock$kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(self: Lock<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>): LockGuard.LockGuard<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>> {
+	const _4: rs.Mutex<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>> = self.inner.value;
+	const _3: rs.Result<rs.Mutex<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>, rs.Mutex<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>> = rs.Ok(rs.mutexLock(_4));
+	return new LockGuard.LockGuard(rs.resultUnwrapOrElse(_3, (a0: rs.Mutex<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>): rs.Mutex<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>> => {
+		return a0;
+	}));
+}
+
 export function clone$Clone_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(self: Lock<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>>): Lock<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>> {
 	return new Lock(rs.arcClone(self.inner));
 }
 
 export function clone$Clone_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(self: Lock<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): Lock<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>> {
+	return new Lock(rs.arcClone(self.inner));
+}
+
+export function clone$Clone_kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(self: Lock<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>): Lock<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>> {
 	return new Lock(rs.arcClone(self.inner));
 }
 

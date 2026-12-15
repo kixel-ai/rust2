@@ -1,12 +1,32 @@
 use super::*;
-use crate::browser::error;
+use crate::browser::{Failure, callbacks, error, set};
 use js_sys::{Array, Object, Promise, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
 #[wasm_bindgen]
 extern "C" {
+	type VideoDecoder;
+	#[wasm_bindgen(static_method_of=VideoDecoder,catch,js_name=isConfigSupported)]
+	fn supported(config: &Object) -> Result<Promise, JsValue>;
+	#[wasm_bindgen(constructor, catch)]
+	fn new(init: &Object) -> Result<VideoDecoder, JsValue>;
+	#[wasm_bindgen(method, catch)]
+	fn configure(this: &VideoDecoder, config: &Object) -> Result<(), JsValue>;
+	#[wasm_bindgen(method, catch)]
+	fn decode(this: &VideoDecoder, chunk: &EncodedVideoChunk) -> Result<(), JsValue>;
+	#[wasm_bindgen(method, catch)]
+	fn flush(this: &VideoDecoder) -> Result<Promise, JsValue>;
+	#[wasm_bindgen(method, catch)]
+	fn close(this: &VideoDecoder) -> Result<(), JsValue>;
+	type EncodedVideoChunk;
+	#[wasm_bindgen(constructor, catch)]
+	fn new(init: &Object) -> Result<EncodedVideoChunk, JsValue>;
+
 	type VideoFrame;
+	#[wasm_bindgen(method, getter)]
+	fn format(this: &VideoFrame) -> Option<String>;
+
 	#[wasm_bindgen(method, getter, js_name = codedWidth)]
 	fn width(this: &VideoFrame) -> u32;
 	#[wasm_bindgen(method, getter, js_name = codedHeight)]
@@ -29,6 +49,10 @@ extern "C" {
 	#[wasm_bindgen(method, getter, js_name = visibleRect)]
 	fn visible_rect(this: &VideoFrame) -> DOMRectReadOnly;
 	type DOMRectReadOnly;
+	#[wasm_bindgen(method, getter)]
+	fn x(this: &DOMRectReadOnly) -> f64;
+	#[wasm_bindgen(method, getter)]
+	fn y(this: &DOMRectReadOnly) -> f64;
 	#[wasm_bindgen(method, getter, js_name = width)]
 	fn rect_width(this: &DOMRectReadOnly) -> f64;
 	#[wasm_bindgen(method, getter, js_name = height)]
@@ -41,11 +65,11 @@ extern "C" {
 	fn stride(this: &PlaneLayout) -> u32;
 }
 
-pub(super) struct Storage(VideoFrame);
+pub(super) struct Storage(VideoFrame, Format);
 
 impl Clone for Storage {
 	fn clone(&self) -> Self {
-		Self(self.0.duplicate())
+		Self(self.0.duplicate(), self.1)
 	}
 }
 
@@ -72,7 +96,7 @@ impl Storage {
 		if let Some(duration) = init.duration {
 			set("duration", (duration.as_micros() as f64).into())?;
 		}
-		Ok(Self(VideoFrame::new(data, &dict).map_err(error)?))
+		Ok(Self(VideoFrame::new(data, &dict).map_err(error)?, init.format))
 	}
 
 	pub(super) fn size(&self) -> Size {
@@ -82,15 +106,22 @@ impl Storage {
 		}
 	}
 
-	pub(super) fn visible_size(&self) -> Size {
+	pub(super) fn format(&self) -> Format {
+		self.1
+	}
+	pub(super) fn visible_rect(&self) -> Rect {
 		let rect = self.0.visible_rect();
-		Size {
-			width: rect.rect_width() as u32,
-			height: rect.rect_height() as u32,
+		Rect {
+			x: rect.x() as u32,
+			y: rect.y() as u32,
+			size: Size {
+				width: rect.rect_width() as u32,
+				height: rect.rect_height() as u32,
+			},
 		}
 	}
 
-	// Only frames constructed here and their clones can reach these getters.
+	// WebCodecs forwards the submitted chunk timing.
 	pub(super) fn timestamp(&self) -> Timestamp {
 		Timestamp(self.0.timestamp() as i64)
 	}
@@ -119,5 +150,78 @@ impl Storage {
 		}
 		buffer.copy_to(dst);
 		Ok(planes)
+	}
+}
+fn config(c: &DecoderConfig) -> Object {
+	let dict = Object::new();
+	set(&dict, "codec", &c.codec.to_string().into());
+	if let Some(bytes) = &c.description {
+		set(&dict, "description", &Uint8Array::from(&bytes[..]));
+	}
+	dict
+}
+pub(super) fn supported(c: &DecoderConfig, _: &[&[u8]]) -> impl Future<Output = bool> {
+	crate::browser::supported(VideoDecoder::supported(&config(c)))
+}
+
+pub(super) struct Decoder {
+	codec: VideoDecoder,
+	_output: Closure<dyn FnMut(VideoFrame)>,
+	_error: Failure,
+}
+impl Drop for Decoder {
+	fn drop(&mut self) {
+		let _ = self.codec.close();
+	}
+}
+impl Decoder {
+	pub(super) async fn new(c: &DecoderConfig, queue: Sink<Frame>, params: &[&[u8]]) -> Result<Self, Error> {
+		if !supported(c, params).await {
+			return Err(Error::NotSupported);
+		}
+		let sink = queue.clone();
+		let output = Closure::<dyn FnMut(VideoFrame)>::new(move |video: VideoFrame| {
+			let format = match video.format().as_deref() {
+				Some("I420") => Format::I420,
+				Some("NV12") => Format::Nv12,
+				_ => {
+					video.close();
+					fail(&sink, Error::NotSupported);
+					return;
+				}
+			};
+			let _ = sink.try_push(Ok(Frame {
+				storage: Storage(video, format),
+			}));
+		});
+		let (init, failure) = callbacks(queue, output.as_ref());
+		let decoder = Self {
+			codec: VideoDecoder::new(&init).map_err(error)?,
+			_output: output,
+			_error: failure,
+		};
+		decoder.codec.configure(&config(c)).map_err(error)?;
+		Ok(decoder)
+	}
+	pub(super) fn decode(&mut self, chunk: &Chunk, _units: &[&[u8]]) -> Result<(), Error> {
+		let init = Object::new();
+		let kind = match chunk.kind {
+			ChunkType::Key => "key",
+			ChunkType::Delta => "delta",
+		};
+		set(&init, "type", &kind.into());
+		set(&init, "timestamp", &(chunk.timestamp.0 as f64).into());
+		if let Some(d) = chunk.duration {
+			set(&init, "duration", &(d.0 as f64).into());
+		}
+		set(&init, "data", &Uint8Array::from(&chunk.data[..]));
+		let encoded = EncodedVideoChunk::new(&init).map_err(error)?;
+		self.codec.decode(&encoded).map_err(error)
+	}
+	pub(super) async fn flush(&mut self) -> Result<(), Error> {
+		JsFuture::from(self.codec.flush().map_err(error)?)
+			.await
+			.map_err(error)?;
+		Ok(())
 	}
 }

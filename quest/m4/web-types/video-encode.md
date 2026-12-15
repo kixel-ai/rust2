@@ -46,7 +46,3 @@ failure.
   ([moq-dev/kodecs#240](https://github.com/moq-dev/kodecs/issues/240)), since an
   I-frame-only encoder marks every chunk a key frame; clear once a released
   `kodecs-h264` encodes P frames.
-
-## Required
-
-- [Video decoder](/quest/m4/web-types/video-decode.md) - the native decoder that checks encoded output

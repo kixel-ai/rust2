@@ -43,8 +43,8 @@ export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_rus
  * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
  * an associated lifetime (defaults to immutable `Fn`).
  */
-export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_callbacks_closure0_rust2_web_audio_Data(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
-	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_callbacks_closure0_rust2_web_audio_Data(t);
+export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_rust2_web_video_backend_VideoFrame_unit_rust2_web_video_backend_Decoder_new_closure0_closure0(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_rust2_web_video_backend_VideoFrame_unit_rust2_web_video_backend_Decoder_new_closure0_closure0(t);
 }
 
 /**
@@ -65,8 +65,52 @@ export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_was
  * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
  * an associated lifetime (defaults to immutable `Fn`).
  */
-export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_callbacks_closure0_rust2_web_audio_Packet(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
-	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_callbacks_closure0_rust2_web_audio_Packet(t);
+export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_audio_Data(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_audio_Data(t);
+}
+
+/**
+ * Alias for [`Closure::own`].
+ *
+ * Creates a new static owned `ScopedClosure<'static, T>` from the provided
+ * Rust function, with panic unwind support.
+ *
+ * The type parameter `T` determines whether the closure is `Fn` or `FnMut`.
+ *
+ * Supports unwind via its UnwindSafe bound when building with panic=unwind.
+ * Alternatively, pass `Closure::own(AssertUnwindSafe(...))` to assert unwind
+ * safety, or use [`own_assert_unwind_safe`](Self::own_assert_unwind_safe) or
+ * [`own_aborting`](Self::own_aborting).
+ *
+ * When provided to a JS function as an own value, to be managed by the JS GC.
+ *
+ * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
+ * an associated lifetime (defaults to immutable `Fn`).
+ */
+export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_audio_Packet(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_audio_Packet(t);
+}
+
+/**
+ * Alias for [`Closure::own`].
+ *
+ * Creates a new static owned `ScopedClosure<'static, T>` from the provided
+ * Rust function, with panic unwind support.
+ *
+ * The type parameter `T` determines whether the closure is `Fn` or `FnMut`.
+ *
+ * Supports unwind via its UnwindSafe bound when building with panic=unwind.
+ * Alternatively, pass `Closure::own(AssertUnwindSafe(...))` to assert unwind
+ * safety, or use [`own_assert_unwind_safe`](Self::own_assert_unwind_safe) or
+ * [`own_aborting`](Self::own_aborting).
+ *
+ * When provided to a JS function as an own value, to be managed by the JS GC.
+ *
+ * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
+ * an associated lifetime (defaults to immutable `Fn`).
+ */
+export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_video_Frame(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_video_Frame(t);
 }
 
 /**
@@ -128,7 +172,7 @@ export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_rust
  * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
  * an associated lifetime (defaults to immutable `Fn`).
  */
-export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_callbacks_closure0_rust2_web_audio_Data(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_rust2_web_video_backend_VideoFrame_unit_rust2_web_video_backend_Decoder_new_closure0_closure0(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
 	const _2: (a0: rs.JsValue) => undefined = t;
 	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => undefined, args: unknown[]) => f(args[0] as rs.JsValue), rs.drop);
 }
@@ -149,7 +193,49 @@ export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm
  * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
  * an associated lifetime (defaults to immutable `Fn`).
  */
-export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_callbacks_closure0_rust2_web_audio_Packet(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_audio_Data(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+	const _2: (a0: rs.JsValue) => undefined = t;
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => undefined, args: unknown[]) => f(args[0] as rs.JsValue), rs.drop);
+}
+
+/**
+ * Creates a new static owned `ScopedClosure<'static, T>` from the provided
+ * Rust function, with panic unwind support.
+ *
+ * The type parameter `T` determines whether the closure is `Fn` or `FnMut`.
+ *
+ * Supports unwind via its UnwindSafe bound when building with panic=unwind.
+ * Alternatively, pass `Closure::own(AssertUnwindSafe(...))` to assert unwind
+ * safety, or use [`own_assert_unwind_safe`](Self::own_assert_unwind_safe) or
+ * [`own_aborting`](Self::own_aborting).
+ *
+ * When provided to a JS function as an own value, to be managed by the JS GC.
+ *
+ * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
+ * an associated lifetime (defaults to immutable `Fn`).
+ */
+export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_audio_Packet(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+	const _2: (a0: rs.JsValue) => undefined = t;
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => undefined, args: unknown[]) => f(args[0] as rs.JsValue), rs.drop);
+}
+
+/**
+ * Creates a new static owned `ScopedClosure<'static, T>` from the provided
+ * Rust function, with panic unwind support.
+ *
+ * The type parameter `T` determines whether the closure is `Fn` or `FnMut`.
+ *
+ * Supports unwind via its UnwindSafe bound when building with panic=unwind.
+ * Alternatively, pass `Closure::own(AssertUnwindSafe(...))` to assert unwind
+ * safety, or use [`own_assert_unwind_safe`](Self::own_assert_unwind_safe) or
+ * [`own_aborting`](Self::own_aborting).
+ *
+ * When provided to a JS function as an own value, to be managed by the JS GC.
+ *
+ * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
+ * an associated lifetime (defaults to immutable `Fn`).
+ */
+export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_video_Frame(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
 	const _2: (a0: rs.JsValue) => undefined = t;
 	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => undefined, args: unknown[]) => f(args[0] as rs.JsValue), rs.drop);
 }

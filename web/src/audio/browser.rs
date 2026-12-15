@@ -1,6 +1,6 @@
 use super::*;
-use crate::browser::error;
-use js_sys::{Object, Promise, Reflect, Uint8Array};
+use crate::browser::{Failure, callbacks, error, get, set, supported};
+use js_sys::{Object, Promise, Uint8Array};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
@@ -67,13 +67,6 @@ extern "C" {
 	fn flush(this: &AudioDecoder) -> Result<Promise, JsValue>;
 	#[wasm_bindgen(method, catch)]
 	fn close(this: &AudioDecoder) -> Result<(), JsValue>;
-}
-
-fn set(dict: &Object, key: &str, value: &JsValue) {
-	Reflect::set(dict, &key.into(), value).unwrap();
-}
-fn get(obj: &JsValue, key: &str) -> JsValue {
-	Reflect::get(obj, &key.into()).unwrap()
 }
 
 pub(super) struct Storage(AudioData);
@@ -168,29 +161,11 @@ fn decoding(c: &DecoderConfig) -> Object {
 	set(&dict, "description", &Uint8Array::from(&c.description[..]));
 	dict
 }
-async fn supported(p: Result<Promise, JsValue>) -> bool {
-	let Ok(p) = p else { return false };
-	let Ok(value) = JsFuture::from(p).await else {
-		return false;
-	};
-	get(&value, "supported").as_bool() == Some(true)
-}
 pub(super) async fn encoder_supported(c: &EncoderConfig) -> bool {
 	supported(AudioEncoder::supported(&encoding(c))).await
 }
 pub(super) async fn decoder_supported(c: &DecoderConfig) -> bool {
 	supported(AudioDecoder::supported(&decoding(c))).await
-}
-
-type Failure = Closure<dyn FnMut(JsValue)>;
-fn callbacks<T: 'static>(queue: Sink<T>, output: &JsValue) -> (Object, Failure) {
-	let init = Object::new();
-	let failure = Closure::<dyn FnMut(JsValue)>::new(move |e| {
-		fail(&queue, error(e));
-	});
-	set(&init, "error", failure.as_ref());
-	set(&init, "output", output);
-	(init, failure)
 }
 
 pub(super) struct Encoder {

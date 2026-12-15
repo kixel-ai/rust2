@@ -5,15 +5,15 @@ import { copy$rust2_web_Timestamp as lib_copy$rust2_web_Timestamp, drop$Result_u
 import { asDeref$11nuum9 as option_asDeref$11nuum9, clone$10b25lu as option_clone$10b25lu } from "../../core/option.ts";
 import { mapErr$1ou4jd9 as result_mapErr$1ou4jd9, mapErr$1tlr1oc as result_mapErr$1tlr1oc } from "../../core/result.ts";
 import * as kio_queue_Queue from "../../kio/queue.Queue.ts";
-import { fail$rust2_web_audio_Packet } from "../../rust2_web/audio.ts";
-import { get as backend_get, encoding, callbacks$rust2_web_audio_Packet } from "../../rust2_web/audio/backend.ts";
+import { encoding } from "../../rust2_web/audio/backend.ts";
 import * as audio_Chunk from "../../rust2_web/audio.Chunk.ts";
-import * as Codec from "../../rust2_web/audio.Codec.ts";
+import * as audio_Codec from "../../rust2_web/audio.Codec.ts";
 import type * as Data from "../../rust2_web/audio.Data.ts";
-import * as DecoderConfig from "../../rust2_web/audio.DecoderConfig.ts";
+import * as audio_DecoderConfig from "../../rust2_web/audio.DecoderConfig.ts";
 import type * as EncoderConfig from "../../rust2_web/audio.EncoderConfig.ts";
 import * as Packet from "../../rust2_web/audio.Packet.ts";
-import { error } from "../../rust2_web/browser.ts";
+import { error, get as browser_get, callbacks$rust2_web_audio_Packet } from "../../rust2_web/browser.ts";
+import { fail$rust2_web_audio_Packet } from "../../rust2_web/output.ts";
 import type * as ChunkType from "../../rust2_web.ChunkType.ts";
 import type * as rust2_web_Duration from "../../rust2_web.Duration.ts";
 import type * as rust2_web_Error from "../../rust2_web.Error.ts";
@@ -50,32 +50,32 @@ function new_(c: EncoderConfig.EncoderConfig, queue: kio_queue_Queue.Queue<rs.Re
 	const sink: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>> = kio_queue_Queue.clone$Clone_Result_rust2_web_audio_Packet_rust2_web_Error(queue);
 	const captured = c.channels;
 	const captured2 = sink;
-	let captured3: DecoderConfig.DecoderConfig | undefined = undefined as DecoderConfig.DecoderConfig | undefined;
+	let captured3: audio_DecoderConfig.DecoderConfig | undefined = undefined as audio_DecoderConfig.DecoderConfig | undefined;
 	const _8: (a0: rs.JsValue, a1: rs.JsValue) => undefined = rs.closure((chunk: rs.JsValue, meta: rs.JsValue): undefined => {
-		const dc: rs.JsValue = backend_get(meta, "decoderConfig");
+		const dc: rs.JsValue = browser_get(meta, "decoderConfig");
 		b0: {
 			b1: {
 				b2: {
 					if (!isUndefined$wasm_bindgen_JsValue(dc)) {
 						const _10: rs.u8 = captured;
-						const _162: rs.JsValue = backend_get(dc, "description");
+						const _162: rs.JsValue = browser_get(dc, "description");
 						const _14: rs.JsValue = new (rs.jsGlobal("Uint8Array"))(_162) as rs.JsValue;
 						const _122: rs.ByteVec = rs.jsToByteVec(_14);
-						const config: DecoderConfig.DecoderConfig = new DecoderConfig.DecoderConfig("Opus", _10, rs.bytesFromVec(_122));
-						const _252: rs.JsValue = backend_get(dc, "codec");
+						const config: audio_DecoderConfig.DecoderConfig = new audio_DecoderConfig.DecoderConfig("Opus", _10, rs.bytesFromVec(_122));
+						const _252: rs.JsValue = browser_get(dc, "codec");
 						const _232: rs.String | undefined = asString$wasm_bindgen_JsValue(_252);
 						const _21: string | undefined = option_asDeref$11nuum9(_232);
-						const _292: string | undefined = Codec.asStr("Opus");
+						const _292: string | undefined = audio_Codec.asStr("Opus");
 						if (!(_21 !== _292)) {
-							const _35: rs.JsValue = backend_get(dc, "sampleRate");
+							const _35: rs.JsValue = browser_get(dc, "sampleRate");
 							const _332: rs.f64 | undefined = asF64$wasm_bindgen_JsValue(_35);
 							if (!(_332 !== 48000.0)) {
-								const _43: rs.JsValue = backend_get(dc, "numberOfChannels");
+								const _43: rs.JsValue = browser_get(dc, "numberOfChannels");
 								const _41: rs.f64 | undefined = asF64$wasm_bindgen_JsValue(_43);
 								const _47: rs.f64 | undefined = captured + 0 as rs.f64;
 								if (!(_41 !== _47)) {
-									if (DecoderConfig.validHeader(config)) {
-										const _55: DecoderConfig.DecoderConfig | undefined = config;
+									if (audio_DecoderConfig.validHeader(config)) {
+										const _55: audio_DecoderConfig.DecoderConfig | undefined = config;
 										rs.drop(captured3);
 										captured3 = _55;
 										break b2;
@@ -88,9 +88,9 @@ function new_(c: EncoderConfig.EncoderConfig, queue: kio_queue_Queue.Queue<rs.Re
 						break b1;
 					}
 				}
-				const _61: DecoderConfig.DecoderConfig | undefined = option_clone$10b25lu(captured3);
+				const _61: audio_DecoderConfig.DecoderConfig | undefined = option_clone$10b25lu(captured3);
 				if (_61 !== undefined) {
-					const config2: DecoderConfig.DecoderConfig = _61;
+					const config2: audio_DecoderConfig.DecoderConfig = _61;
 					const _65: rs.u32 = rs.jsToU32(rs.jsAny(chunk).byteLength);
 					const buffer: rs.JsValue = new (rs.jsGlobal("Uint8Array"))(_65) as rs.JsValue;
 					const _67: rs.Result<undefined, rs.JsValue> = rs.jsCatch(() => rs.jsAny(chunk).copyTo(buffer), (_item: unknown) => undefined, false) as rs.Result<undefined, rs.JsValue>;
@@ -111,7 +111,7 @@ function new_(c: EncoderConfig.EncoderConfig, queue: kio_queue_Queue.Queue<rs.Re
 									if (_92.ok) {
 										const timestamp: Timestamp.Timestamp = lib_copy$rust2_web_Timestamp(_92.value);
 										const _106: rs.ByteVec = rs.jsToByteVec(buffer);
-										const _101: DecoderConfig.DecoderConfig = config2;
+										const _101: audio_DecoderConfig.DecoderConfig = config2;
 										const _103: ChunkType.ChunkType = "Key";
 										const _104: rust2_web_Duration.Duration | undefined = { _0: 20000 };
 										const _105: rs.ByteSlice = rs.bytesFromVec(_106);
