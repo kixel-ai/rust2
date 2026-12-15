@@ -49,7 +49,7 @@ pub const BROKER: &str = "VANGO_SHIM_CC_BROKER";
 #[cfg(target_os = "linux")]
 mod broker;
 #[cfg(target_os = "linux")]
-pub use broker::handle;
+pub(crate) use broker::{handle, umask};
 
 /// What one compiler run read, which the build script's run adds to its own inputs.
 #[derive(Debug, Deserialize, Serialize)]
@@ -655,7 +655,6 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 					Err(reason) => Report::Unsupported(reason),
 				};
 				tell(report.as_deref(), &report_line);
-				crate::telemetry::probe();
 				return ExitCode::from(code);
 			}
 			Ok(None) => {
@@ -666,7 +665,7 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 				return replace(invocation.command());
 			}
 			Err(error) => {
-				eprintln!("vango-shim: requesting compiler: {error}");
+				let _ = writeln!(io::stderr(), "vango-shim: requesting compiler: {error}");
 				return ExitCode::FAILURE;
 			}
 		}
@@ -860,6 +859,8 @@ impl Compile<'_> {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
 		field(VERSION.as_bytes());
+		#[cfg(target_os = "linux")]
+		field(&umask()?.to_le_bytes());
 		for program in &self.invocation.programs {
 			field(program.as_bytes());
 		}
@@ -1026,6 +1027,16 @@ impl Compile<'_> {
 			Ok(_) => return Ok((0, Err("the compiler wrote no depfile".into()))),
 			Err(error) => return Ok((0, Err(error))),
 		};
+		// GCC and Clang omit assembler file directives embedded in C, including in headers.
+		// Do not publish an object or script known to have an incomplete depfile.
+		if self.driver == Driver::Gnu
+			&& read.iter().any(|path| {
+				fs::read_to_string(path)
+					.ok()
+					.is_none_or(|text| text.contains(".incbin") || text.contains(".include"))
+			}) {
+			return Ok((0, Err("possible assembler file input".into())));
+		}
 		// An object can still name a root the arguments did not tie, as a path map left out.
 		let object = match fs::read(action.cwd.join(&self.output)) {
 			Ok(object) => object,

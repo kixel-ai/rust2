@@ -7,6 +7,7 @@ use vango_cache::Producer;
 
 #[derive(Serialize, Deserialize)]
 struct Request {
+	umask: u32,
 	chosen: String,
 	args: Vec<String>,
 	cwd: PathBuf,
@@ -22,6 +23,16 @@ enum Response {
 		stdout: Vec<u8>,
 		stderr: Vec<u8>,
 	},
+}
+
+// Reading procfs leaves the shared broker process's creation mask untouched.
+pub(crate) fn umask() -> Result<u32, String> {
+	let status = fs::read_to_string("/proc/self/status").map_err(|error| error.to_string())?;
+	status
+		.lines()
+		.find_map(|line| line.strip_prefix("Umask:"))
+		.and_then(|value| u32::from_str_radix(value.trim(), 8).ok())
+		.ok_or_else(|| "cannot determine the file creation mask".to_owned())
 }
 
 fn inside(out: &Path, output: &Path) -> bool {
@@ -47,7 +58,9 @@ pub(super) fn request(socket: &OsStr, chosen: &str, args: &[String], output: &st
 	if !env::var_os("OUT_DIR").is_some_and(|out| cwd.join(output).starts_with(cwd.join(out))) {
 		return Ok(None);
 	}
+	let Ok(umask) = umask() else { return Ok(None) };
 	let Ok(mut data) = serde_json::to_vec(&Request {
+		umask,
 		chosen: chosen.to_owned(),
 		args: args.to_vec(),
 		cwd,
@@ -70,6 +83,8 @@ pub(super) fn request(socket: &OsStr, chosen: &str, args: &[String], output: &st
 			stdout,
 			stderr,
 		} => {
+			// The parent already published the compiler outcome, even if replay fails.
+			crate::telemetry::probe();
 			io::stdout().write_all(&stdout)?;
 			io::stderr().write_all(&stderr)?;
 			Ok(Some((code, files)))
@@ -128,14 +143,23 @@ impl Reply {
 			.spawn()?;
 		self.execution = Execution::Started;
 		let pid = Pid::from_child(&child);
-		let stdout = compile::tee(child.stdout.take().expect("piped"), io::sink());
-		let stderr = compile::tee(child.stderr.take().expect("piped"), io::sink());
-		// Keep the group leader unreaped until cancellation is decided, so its PID cannot be recycled.
+		let mut stdout = Vec::new();
+		let mut stderr = Vec::new();
+		// A helper can keep the pipes open after the leader exits. Keep watching for
+		// disconnects, and keep the group ID reserved, until both pipes reach EOF.
 		let completed = async {
+			use tokio::net::unix::pipe::Receiver;
+			let mut out = Receiver::from_owned_fd(child.stdout.take().expect("piped").into())?;
+			let mut err = Receiver::from_owned_fd(child.stderr.take().expect("piped").into())?;
 			let pidfd = pidfd_open(pid, PidfdFlags::empty())?;
 			// SAFETY: AsyncFd owns the descriptor until deregistration.
 			let fd = unsafe { tokio::io::unix::AsyncFd::register(pidfd) }?;
-			fd.readable().await.map(drop)
+			tokio::try_join!(
+				fd.readable(),
+				out.read_to_end(&mut stdout),
+				err.read_to_end(&mut stderr)
+			)
+			.map(drop)
 		};
 		let result = tokio::select! {
 			result = completed => result,
@@ -147,12 +171,7 @@ impl Reply {
 		let (status, cpu) = vango_cache::wait(&mut child)?;
 		result?;
 		self.execution = Execution::Finished(cpu);
-		Ok((
-			status,
-			cpu,
-			stdout.join().expect("compiler stdout")?,
-			stderr.join().expect("compiler stderr")?,
-		))
+		Ok((status, cpu, stdout, stderr))
 	}
 }
 
@@ -188,7 +207,14 @@ pub async fn handle(
 	let max = u64::try_from(unsafe { libc::sysconf(libc::_SC_ARG_MAX) }).map_err(io::Error::other)?;
 	let mut reader = tokio::io::BufReader::new((&mut socket).take(max * 8));
 	reader.read_until(b'\n', &mut buf).await?;
-	let Ok(Request { chosen, args, cwd, env }) = serde_json::from_slice(&buf) else {
+	let Ok(Request {
+		umask: mask,
+		chosen,
+		args,
+		cwd,
+		env,
+	}) = serde_json::from_slice(&buf)
+	else {
 		return local(&mut socket).await;
 	};
 	let action = Arc::new(Action {
@@ -198,7 +224,8 @@ pub async fn handle(
 		roots: parent.roots.clone(),
 		script: parent.script.clone(),
 	});
-	if !compilers.values().any(|value| value == &chosen)
+	if umask().ok() != Some(mask)
+		|| !compilers.values().any(|value| value == &chosen)
 		|| !action.cwd.is_absolute()
 		|| action.var("DEPENDENCIES_OUTPUT").is_some()
 		|| action.var("SUNPRO_DEPENDENCIES").is_some()

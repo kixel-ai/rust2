@@ -1372,7 +1372,7 @@ fn traced_c_build_hits_across_linked_worktrees() {
 		"repo",
 		"one",
 		"x",
-		r#"assert!(std::process::Command::new(env::var_os("CC").unwrap())
+		r#"assert!(std::process::Command::new(env::var_os("REAL_CC").unwrap())
 			.args(["-pipe", "-c", "native.c", "-o"])
 			.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
 			.status().unwrap().success());"#,
@@ -1401,11 +1401,7 @@ fn traced_c_build_hits_across_linked_worktrees() {
 		git(&["worktree", "add", "--detach", name, "HEAD"]);
 		let ws = repo.join(name);
 		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
-		// The Nix shell wrapper probes /dev/tty, which the tracer correctly refuses to replay.
-		if let Some(nix) = env::var_os("NIX_CC") {
-			let gcc = fs::read_to_string(Path::new(&nix).join("nix-support/orig-cc")).unwrap();
-			cmd.env("CC", Path::new(gcc.trim()).join("bin/gcc"));
-		}
+		cmd.env("REAL_CC", unwrapped_cc());
 		fixture.run(cmd.arg("build"));
 		app(&ws)
 	};
@@ -2170,7 +2166,7 @@ fn restored_proc_macro_install_name() {
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
-fn broker_keeps_script_and_header_inputs() {
+fn broker_does_not_replay_a_script_without_declared_inputs() {
 	let fixture = Fixture::new();
 	let build = |name, data, header, link| {
 		let ws = undeclared_workspace(
@@ -2208,7 +2204,7 @@ fn broker_keeps_script_and_header_inputs() {
 	};
 	let header = "#define VALUE 1\n";
 	let first = build("a", "one", header, false);
-	assert_eq!(first, build("b", "one", header, false));
+	assert_ne!(first, build("b", "one", header, false));
 	assert_ne!(first, build("c", "one", "#define VALUE 2\n", false));
 	assert!(build("d", "two", header, false).starts_with("42 two x "));
 	assert_eq!(build("e", "one", header, true), "42 link\n");
@@ -2428,11 +2424,20 @@ exit 0
 }
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn unwrapped_cc() -> PathBuf {
+	// The Nix shell wrapper probes /dev/tty, which the tracer correctly refuses to replay.
+	if let Some(nix) = env::var_os("NIX_CC") {
+		let gcc = fs::read_to_string(Path::new(&nix).join("nix-support/orig-cc")).unwrap();
+		Path::new(gcc.trim()).join("bin/gcc")
+	} else {
+		"cc".into()
+	}
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn local_assembly_keys_the_script_on_assembler_includes() {
 	let fixture = Fixture::new();
-	let cc = fixture.path("bin/assemble");
-	script(&cc, "#!/bin/sh\nshift\nexec as \"$@\"\n");
 	let build = |name, value| {
 		let ws = undeclared_workspace(
 			&fixture,
@@ -2449,10 +2454,79 @@ fn local_assembly_keys_the_script_on_assembler_includes() {
 		write(&ws.join("app/native.s"), ".include \"value.inc\"\n");
 		write(&ws.join("app/value.inc"), value);
 		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
-		fixture.run(cmd.env("CC", &cc).arg("build"));
+		cmd.env("CC", unwrapped_cc());
+		fixture.run(cmd.arg("build"));
 		app(&ws)
 	};
 	let first = build("a", ".byte 1\n");
 	assert_eq!(first, build("b", ".byte 1\n"));
 	assert_ne!(first, build("c", ".byte 2\n"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_observes_inline_assembly_and_client_umask() {
+	use std::os::unix::fs::PermissionsExt;
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("inline");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	write(&ws.join("native.c"), r#"asm(".incbin \"payload.bin\"");"#);
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+set -e
+umask "$MASK"
+"$CC" -c native.c -o "$OUT_DIR/object.o"
+"#,
+	);
+	let build = |payload, mask: &str| {
+		write(&ws.join("payload.bin"), payload);
+		let mut cmd = fixture.command(&ws, SHIM);
+		cmd.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("MASK", mask)
+			.env("CC", "cc")
+			.env("HOST", "x86_64-unknown-linux-gnu")
+			.env("TARGET", "x86_64-unknown-linux-gnu");
+		fixture.run(cmd);
+		let path = out.join("object.o");
+		let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+		let bytes = fs::read(&path).unwrap();
+		fs::remove_file(path).unwrap();
+		(bytes, mode)
+	};
+	let (first, _) = build("one", "022");
+	let (second, _) = build("two", "022");
+	assert!(first != second, "the assembler must read the changed payload");
+	assert_eq!(build("two", "077").1, 0o600);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_counts_a_compile_once_when_stream_replay_fails() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("replay");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	let attempt = tempfile::tempdir().unwrap();
+	write(&ws.join("native.c"), "#warning diagnostic\nint value;");
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+! "$CC" -c native.c -o "$OUT_DIR/object.o" 2>/dev/full
+"#,
+	);
+	let mut cmd = fixture.command(&ws, SHIM);
+	cmd.arg("--vango-build-script")
+		.arg(ws.join("build-script-build"))
+		.env("OUT_DIR", &out)
+		.env("VANGO_SUMMARY_DIR", attempt.path())
+		.env("CC", "cc")
+		.env("HOST", "x86_64-unknown-linux-gnu")
+		.env("TARGET", "x86_64-unknown-linux-gnu");
+	fixture.run(cmd);
+	assert!(out.join("object.o").exists());
+	assert_eq!(fs::read_dir(attempt.path()).unwrap().count(), 2);
 }

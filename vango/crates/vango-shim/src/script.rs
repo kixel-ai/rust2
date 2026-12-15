@@ -307,7 +307,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		})
 	};
 	#[cfg(target_os = "linux")]
-	let ran = match broker {
+	let (ran, brokered) = match broker {
 		Some(broker) => {
 			let mut wait = tokio::task::spawn_blocking(wait);
 			let mut jobs = tokio::task::JoinSet::new();
@@ -325,6 +325,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 			};
 			drop(broker);
 			// Each client receives the result before its upload. Keep the runtime alive for all stores.
+			let brokered = !jobs.is_empty();
 			let mut failed = false;
 			while let Some(job) = jobs.join_next().await {
 				match job.expect("compiler broker") {
@@ -346,12 +347,12 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 				crate::telemetry::incomplete();
 				return exit(*status);
 			}
-			result
+			(result, brokered)
 		}
-		None => wait(),
+		None => (wait(), false),
 	};
 	#[cfg(not(target_os = "linux"))]
-	let ran = wait();
+	let (ran, brokered) = (wait(), false);
 	let (status, cpu, stdout, stderr, reads) = match ran {
 		Ok(ran) => ran,
 		Err(error) => {
@@ -371,7 +372,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		chose: &chose,
 		reads,
 	};
-	match observed.submission(invocation, cpu) {
+	match observed.submission(invocation, cpu, brokered) {
 		Ok(Some(submission)) => native::store(&cache, producer, submission, "the build script").await,
 		Ok(None) => {}
 		Err(error) => eprintln!("vango-shim: not caching the build script: {error}"),
@@ -387,6 +388,8 @@ fn invocation(action: &Action, real: &Path) -> Result<Digest, String> {
 		key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 	};
 	field(VERSION.as_bytes());
+	#[cfg(target_os = "linux")]
+	field(&cc::umask()?.to_le_bytes());
 	let binary = action
 		.state
 		.digest(real)
@@ -468,12 +471,22 @@ struct Run<'a> {
 impl Run<'_> {
 	/// The result and the inputs it read, `None` for a run whose inputs the shim cannot know, or why the
 	/// shim failed to store it.
-	fn submission(&self, invocation: Digest, cpu: std::time::Duration) -> Result<Option<Submission>, String> {
+	fn submission(
+		&self,
+		invocation: Digest,
+		cpu: std::time::Duration,
+		brokered: bool,
+	) -> Result<Option<Submission>, String> {
 		let action = self.action;
 		let directives = Directives::parse(std::str::from_utf8(self.stdout).map_err(|_| "stdout is not UTF-8")?);
 		let out_dir = action.cwd.join(action.var("OUT_DIR").ok_or("OUT_DIR is not set")?);
 		let mut inputs = BTreeMap::new();
 		let mut needs_trace = directives.changed.is_empty();
+		// A brokered compiler runs outside the trace. Its depfile cannot supply
+		// missing header probes or assembler reads for a script with no declared paths.
+		if needs_trace && brokered {
+			return Ok(None);
+		}
 		let mut paths = Vec::new();
 		let mut vars = directives.env;
 		vars.extend_from_slice(self.chose);
