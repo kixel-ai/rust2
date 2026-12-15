@@ -15,6 +15,11 @@ Implement the iterator design the [Ref and iterator spike](/bench/ffi/refs.md) s
 - Update `ffi/README.md` (including its iterator mapping row and per-language binding sections), `ffi/FACADE.md`, and generated binding surfaces.
 - Prove laziness, early drop, short-circuit panic avoidance, item validity across multiple `next()` calls (owned and borrowed), dropping a separately borrowed receiver while a yielded `&'b Entry` stays valid, `Outlived` invalidation when the item's own lender mutates or drops, borrow checks, and drop order differentially against native Rust in `ffi/fixtures/api` and on `moq`'s `Path::parts()` and catalog iterators across every binding.
 - Note (decided 2026-12-04, amended 2026-12-12): Python's borrowing iterators return the `Loan[T]` context manager established in [ffi-native-surfaces/python.md](/quest/m1/ffi-native-surfaces/python.md) directly here in `m1` so Python's v1 return shape never breaks; additive Go `iter.Seq2[Item, error]`, Kotlin `inline` `with*`, and TS `ScopedRef` `with*` wrappers build on top of this quest in [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md) in `m2`.
+- Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`): ✅ gate all-binding iterator export on [values](/quest/m1/ffi-refs/values.md) and [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) (including Python `Loan[T]`), and split reusable borrowing-object runtime/C support (lifetime-aware access, clone, move, teardown, and per-lender holds including guards yielded by drop-free iterators, verified under `loom`) into a first milestone before replacing eager `Function.collect` across every binding (rejected: starting all-binding iterator export ahead of `ffi-refs/values` and non-C native surfaces).
+
+## Required
+
+- [Native-feeling Ref and RefMut surfaces per binding](/quest/m1/ffi-native-surfaces/README.md) - migrates non-C bindings (including Python `Loan[T]`, via `ffi-refs/values`) onto `std_ref` before all-binding iterator export
 
 ## Closes
 

@@ -11,6 +11,9 @@ Non-goals: guessing arbitrary handwritten `Visitor` bodies (keep source-spanned 
 Decided 2026-12-14 (maintainer, `/quest-import` for `#1847`):
 - ✅ **Hybrid approach**: add targeted `rust2-wire` support for the reusable patterns these crates need (`#[serde(remote)]`, `serde::de::IgnoredAny`, map-only struct decoding and inline verified-contract boundaries for handwritten codecs, and skipping or scoping non-wire internal helper visitors such as `moq-json`'s `strict::Key` and `hang`'s `Strict`) plus minimal non-regressing cleanups in `moq-dev/moq` (moving `strict::Key` and `Strict` function-local, filed as [moq-dev/moq#11969](https://github.com/moq-dev/moq/issues/11969)), then generate and differentially verify complete `wire.json` locks for pinned `hang`, `moq-auth`, and `moq-json` (rejected: rewriting `Catalog`/`Claims` to plain derives in `moq`, which would regress duplicate-key rejection, version probing, map-only decoding, and reserved-key/pattern checks; teaching `rust2-wire` to prove arbitrary handwritten visitors directly; closing or deferring).
 
+Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`):
+- ✅ Split implementation per crate starting with `moq-json` (keeping opaque manual roots for `hang` and `moq-auth` out of the first PR; rejected: landing all three crates and their opaque manual roots in one combined PR).
+
 Implementation:
 - **Reusable codec patterns in [wire](/wire/src/lib.rs) and [the wire driver](/nightly/driver/wire/src/lower.rs):**
   - Support `#[serde(remote = "...")]` in `lower.rs` so remote derives like `hang`'s `Wire<E>` lower cleanly for their target `Catalog<E>` when delegated by `Serialize`/`Deserialize`.

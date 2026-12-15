@@ -26,7 +26,14 @@ Implementation:
   - Any untraced file, missing ancestor manifest within bounded history, or structural change (`flake.nix`, `flake.lock`, `rust-toolchain*.toml`, root `Cargo.toml`/`Cargo.lock`) falls back conservatively to the full affected set, never silently skipping a lane.
 - **Cutover and nightly gate preservation:**
   - Run `vango affected` in shadow mode alongside `sh/dispatch.sh` + `sh/coverage.py` across a full week of `main` commits, asserting zero false negatives and measuring CPU saved by per-language/per-target selection.
-  - Once shadow verification passes, wire `just ci` to traced dispatch, retire `sh/coverage.py` (`strace`), and replace the `coverage` job in `.github/workflows/nightly.yml` with an untraced full gate under `RUST2_FRESH=1` (preserving fresh nightly scheduling samples like Kotlin's `owned` thread case and refreshing the baseline manifest daily).
+  - Once shadow verification passes, wire `just ci` to traced dispatch, retire `sh/coverage.py` (`strace`), and replace the `coverage` job in `.github/workflows/nightly.yml` with an untraced full gate under `RUST2_FRESH=1` (preserving fresh nightly scheduling samples like Kotlin's `owned` thread case and refreshing the baseline manifest daily; restrict nightly's OIDC write grant strictly to `nightly.yml` runs on `refs/heads/main` — scheduled or dispatched on `main` — and only into a manifest namespace, never admitting arbitrary-branch `workflow_dispatch` writes).
+
+Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`): ✅ stage this quest behind [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md) and [test-parity](/quest/m1/vango/test-parity.md) and address the nightly OIDC trust gap before rollout (rejected: starting ahead of fleet cutover and test parity).
+
+## Required
+
+- [Fleet cutover](/quest/m0/vango-cache/rust2-cutover.md) - establishes live `vangod` fleet/queue cache sharing before traced CI dispatch
+- [Verify Vango test parity and retire Swole test and nextest](/quest/m1/vango/test-parity.md) - ensures `vango test` parity before relying on its observed input manifests for CI dispatch
 
 ## Related
 

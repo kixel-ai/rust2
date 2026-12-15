@@ -11,6 +11,9 @@ Non-goals: deleting legacy `Object::lent`/`Lender` (owned by [remove-legacy-lend
 Decided 2026-12-14 (maintainer, `/quest-plan` in `rust2`):
 - ✅ **Drop `Box<Owner>` double-boxing on copied `String` returns** across all bindings while keeping host-copied checked `Str` (rejected: turning `std.Str` into a Rust-owned disposable handle; leaving `Box<Owner>` alloc+free on every returned string).
 
+Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`):
+- ✅ Fix Go/Swift list owner sharing directly instead of passing `take = true`, and split copied-string transport and nested `Result` union ABI migrations cleanly across bindings (rejected: bundling all ABI migrations into one unsplit PR or forcing `take = true` on Go/Swift lists).
+
 Fixes in `ffi/std/` and `ffi/c/`:
 - **Gate `Borrow::pinned()`'s `fence(SeqCst)` on `!Sync` types (`ffi/std/borrow.rs:209-239`):** parameterize `Borrow::take` by `const SYNC: bool` (or separate `take_sync` / `take_unsync`) so `Sync` types — which can never be pinned — skip `pinned()` and its unconditional `fence(SeqCst)` on every `&mut self`, `take`, `close`, and `Drop`.
 - **Track `ever_lent` on `Node::state` and remove redundant drop/free work (`ffi/std/lib.rs:1990-1999,2608-2630,2990-2992`, `ffi/std/lend.rs`):**
