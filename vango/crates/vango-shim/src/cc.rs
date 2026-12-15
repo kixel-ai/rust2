@@ -60,6 +60,8 @@ pub enum Report {
 		/// The worktree-owned roots its output names, such as debug info's working directory.
 		roots: Vec<String>,
 	},
+	/// The script trace must supply all file inputs for this local assembly.
+	Assembly { env: Vec<String> },
 	/// A run that could have read or written what the shim cannot list, such as a link.
 	Unsupported(String),
 }
@@ -195,6 +197,7 @@ enum Plan {
 		output: String,
 		debug: bool,
 	},
+	Assembly,
 	/// Ask the compiler about itself, naming no source, as `cc` does with `-?`, which reads only the
 	/// compiler.
 	Probe,
@@ -306,7 +309,7 @@ impl Plan {
 				&& Path::new(arg)
 					.extension()
 					.and_then(|ext| ext.to_str())
-					.is_some_and(|ext| SOURCES.contains(&ext))
+					.is_some_and(|ext| SOURCES.contains(&ext) || matches!(ext, "s" | "S"))
 		};
 		let mut query = false;
 		let mut unsupported = None;
@@ -379,8 +382,10 @@ impl Plan {
 			return Self::Unsupported("not a compile or preprocess of one source".into());
 		}
 		let source = sources.remove(0);
+		let assembly = source.ends_with(".s") || source.ends_with(".S");
 		match output {
-			_ if preprocess => Self::Preprocess { source },
+			_ if preprocess && !assembly => Self::Preprocess { source },
+			Some(_) if compile && assembly => Self::Assembly,
 			Some(output) if compile => Self::Compile { source, output, debug },
 			_ => Self::Unsupported("not a compile of one source to one object".into()),
 		}
@@ -619,6 +624,10 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 	};
 	let (source, output, debug) = match plan {
 		Plan::Compile { source, output, debug } => (source, output, debug),
+		Plan::Assembly => {
+			tell(report.as_deref(), &Report::Assembly { env: keyed });
+			return replace(invocation.command());
+		}
 		Plan::Probe => {
 			crate::telemetry::probe();
 			tell(report.as_deref(), &read(Ok(Default::default())));

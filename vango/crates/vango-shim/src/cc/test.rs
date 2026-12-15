@@ -124,13 +124,13 @@ fn an_unlisted_run_reads_only_a_source_that_names_no_file() {
 
 #[test]
 fn refuses_what_it_cannot_observe() {
+	for source in ["a.s", "a.S"] {
+		assert_eq!(plan(&["-c", source, "-o", "a.o"]), Plan::Assembly);
+	}
 	for args in [
 		// Links, and compiles of more or less than one source to one object.
 		&["a.o", "-o", "a"][..],
 		&["-c", "a.c", "b.c", "-o", "a.o"],
-		// GCC -MD omits assembler .include and .incbin inputs.
-		&["-c", "a.S", "-o", "a.o"],
-		&["-c", "a.s", "-o", "a.o"],
 		&["-x", "assembler-with-cpp", "-c", "a.c", "-o", "a.o"],
 		&["-c", "a.c"],
 		&["-c", "a.c", "-o", "-"],

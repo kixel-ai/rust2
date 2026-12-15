@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-script/4";
+const VERSION: &str = "vango-shim-script/5";
 
 /// The suffix of the build script's own binary, which the trampoline in its place runs.
 const REAL: &str = "real";
@@ -465,20 +465,7 @@ impl Run<'_> {
 		let directives = Directives::parse(std::str::from_utf8(self.stdout).map_err(|_| "stdout is not UTF-8")?);
 		let out_dir = action.cwd.join(action.var("OUT_DIR").ok_or("OUT_DIR is not set")?);
 		let mut inputs = BTreeMap::new();
-		// Without a `rerun-if-changed` line Cargo reruns the script for any change in its package, so the
-		// run is keyed on the files it read, which only a traced run lists.
-		if directives.changed.is_empty() {
-			let reads = self.reads.as_ref().map_err(|error| {
-				crate::telemetry::miss(vango_cache::telemetry::Miss::TraceUnavailable);
-				if error.kind() != io::ErrorKind::Unsupported {
-					crate::telemetry::incomplete();
-				}
-				format!("tracing the run: {error}")
-			})?;
-			if !self.traced(reads, &out_dir, &mut inputs)? {
-				return Ok(None);
-			}
-		}
+		let mut needs_trace = directives.changed.is_empty();
 		let mut paths = Vec::new();
 		let mut vars = directives.env;
 		vars.extend_from_slice(self.chose);
@@ -502,10 +489,27 @@ impl Run<'_> {
 					vars.extend(env.into_iter().filter(|name| name != "PATH"));
 					tied.extend(roots);
 				}
+				cc::Report::Assembly { env } => {
+					needs_trace = true;
+					vars.extend(env.into_iter().filter(|name| name != "PATH"));
+				}
 				cc::Report::Unsupported(_) => return Ok(None),
 			}
 		}
 
+		// Neither Cargo directives nor a preprocessor depfile cover assembler .include or .incbin.
+		if needs_trace {
+			let reads = self.reads.as_ref().map_err(|error| {
+				crate::telemetry::miss(vango_cache::telemetry::Miss::TraceUnavailable);
+				if error.kind() != io::ErrorKind::Unsupported {
+					crate::telemetry::incomplete();
+				}
+				format!("tracing the run: {error}")
+			})?;
+			if !self.traced(reads, &out_dir, &mut inputs)? {
+				return Ok(None);
+			}
+		}
 		let files = native::files(&out_dir)?;
 		// Every translation unit reports its whole include tree.
 		paths.sort_unstable();

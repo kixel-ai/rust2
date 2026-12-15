@@ -2340,3 +2340,33 @@ exit 0
 	assert!(!Path::new("/proc").join(pid.trim()).exists());
 	assert_eq!(fixture.stats().actions, 0);
 }
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn local_assembly_keys_the_script_on_assembler_includes() {
+	let fixture = Fixture::new();
+	let cc = fixture.path("bin/assemble");
+	script(&cc, "#!/bin/sh\nshift\nexec as \"$@\"\n");
+	let build = |name, value| {
+		let ws = undeclared_workspace(
+			&fixture,
+			name,
+			"one",
+			"x",
+			r#"
+			assert!(std::process::Command::new(env::var_os("CC").unwrap())
+				.args(["-c", "native.s", "-o"])
+				.arg(format!("{}/native.o", env::var("OUT_DIR").unwrap()))
+				.status().unwrap().success());
+		"#,
+		);
+		write(&ws.join("app/native.s"), ".include \"value.inc\"\n");
+		write(&ws.join("app/value.inc"), value);
+		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
+		fixture.run(cmd.env("CC", &cc).arg("build"));
+		app(&ws)
+	};
+	let first = build("a", ".byte 1\n");
+	assert_eq!(first, build("b", ".byte 1\n"));
+	assert_ne!(first, build("c", ".byte 2\n"));
+}
