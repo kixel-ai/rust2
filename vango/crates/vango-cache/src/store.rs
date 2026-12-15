@@ -73,6 +73,7 @@ pub(crate) struct Store {
 struct State {
 	db: Connection,
 	clock: i64,
+	touches: HashMap<(Scope, Digest), (i64, i64)>,
 	// Only recovery adds entries. Every new installation was hashed while staging.
 	unverified: HashMap<Digest, u64>,
 }
@@ -113,6 +114,11 @@ pub(crate) enum Delivery {
 }
 
 impl Store {
+	/// Persist the last hit per action since the previous batch.
+	pub fn flush_touches(&self) -> Result<()> {
+		self.state().flush_touches()
+	}
+
 	pub fn open(root: &Path, limit: u64) -> Result<Self> {
 		if limit <= INLINE || limit > i64::MAX as u64 / 2 {
 			return Err(Error::Invalid("cache budget is outside the supported range"));
@@ -223,6 +229,7 @@ impl Store {
 			state: Mutex::new(State {
 				db,
 				clock,
+				touches: HashMap::new(),
 				unverified: HashMap::new(),
 			}),
 			pins: Mutex::new(HashMap::new()),
@@ -318,12 +325,14 @@ impl Store {
 		digest: Digest,
 		size: u64,
 	) -> Result<(MutexGuard<'a, State>, Option<File>)> {
+		drop(state);
 		let Some(mut file) = open_blob(&self.blob_path(digest), size)? else {
-			let mut state = state;
-			self.invalidate(&mut state, &[digest])?;
+			let mut state = self.state();
+			if state.unverified.contains_key(&digest) {
+				self.invalidate(&mut state, &[digest])?;
+			}
 			return Ok((state, None));
 		};
-		drop(state);
 		let actual = Hasher::new().update_reader(&mut file)?.finalize();
 		file.rewind()?;
 		let mut state = self.state();
@@ -431,7 +440,6 @@ impl Store {
 		}
 		let scope = scope.name();
 		let key = result.key.as_bytes().as_slice();
-		let mut state = self.state();
 		// An upload omits a blob it was told this scope holds. Anything else could read or probe another
 		// scope's blob by naming its digest, so this runs before any global lookup or install.
 		let mut omitted = Vec::new();
@@ -442,6 +450,17 @@ impl Store {
 			}
 			omitted.push(digest);
 		}
+		// Bound prefetch memory even for many small outputs.
+		let mut inline = HashMap::new();
+		// Larger actions stream the excess one file at a time in the transaction.
+		let mut budget = crate::model::FRAME as u64;
+		for (index, output) in result.outputs.iter().enumerate() {
+			if output.size > 0 && output.size < INLINE && output.size <= budget {
+				inline.insert(index, fs::read(staged.path(index))?);
+				budget -= output.size;
+			}
+		}
+		let mut state = self.state();
 		let check_scope = |state: &State| -> Result<()> {
 			for digest in &omitted {
 				if !state.db.query_row(
@@ -464,6 +483,8 @@ impl Store {
 				unlocked = true;
 			}
 		}
+		// An indexed path here has no lease. Keep its last damage check
+		// serialized with removal and installation, including concurrent repairs.
 		let mut damaged = Vec::new();
 		for (output, digest) in result.outputs.iter().zip(&digests) {
 			let Some(digest) = *digest else { continue };
@@ -537,7 +558,13 @@ impl Store {
 						)?;
 					}
 					None => {
-						let data = if output.size == 0 { Vec::new() } else { fs::read(path)? };
+						let data = if output.size == 0 {
+							Vec::new()
+						} else if let Some(data) = inline.remove(&index) {
+							data
+						} else {
+							fs::read(path)?
+						};
 						if data.len() as u64 != output.size || output.size >= INLINE {
 							return Err(Error::Corrupt("inline output length differs from its record"));
 						}
@@ -600,32 +627,32 @@ impl Store {
 
 	/// Pin a stored action without counting a miss, for uploads and remote peers.
 	pub fn pin(self: &Arc<Self>, scope: Scope, key: Digest) -> Result<Option<(Lease, Vec<u8>)>> {
-		let mut state = self.state();
 		let name = scope.name();
+		let mut state = self.state();
 		let bytes = key.as_bytes().as_slice();
 		let row = state
 			.db
-			.query_row(
-				"SELECT record, created FROM actions WHERE scope = ?1 AND key = ?2",
-				params![name, bytes],
-				|row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?)),
-			)
+			.prepare_cached("SELECT record, created FROM actions WHERE scope = ?1 AND key = ?2")?
+			.query_row(params![name, bytes], |row| {
+				Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
+			})
 			.optional()?;
 		let Some((record, created)) = row else {
 			return Ok(None);
 		};
 		let summary: Summary = serde_json::from_slice(&record)?;
 		let used = state.tick();
-		state.db.execute(
-			"UPDATE actions SET used = ?3 WHERE scope = ?1 AND key = ?2",
-			params![name, bytes, used],
-		)?;
+		if state.touches.len() >= EVICTION_BATCH as usize {
+			state.flush_touches()?;
+		}
+		state.touches.insert((scope, key), (created, used));
 		*self
 			.pins
 			.lock()
 			.expect("pin lock poisoned")
 			.entry((scope, key))
 			.or_default() += 1;
+		drop(state);
 		let lease = Lease {
 			store: self.clone(),
 			scope,
@@ -634,6 +661,7 @@ impl Store {
 			cpu_time: summary.cpu_time,
 			outputs: summary.outputs.len(),
 		};
+
 		Ok(Some((lease, record)))
 	}
 
@@ -646,23 +674,37 @@ impl Store {
 		)?)
 	}
 
-	/// The newest input set recorded for an invocation before the `before` tick, with its tick and JSON.
-	pub fn next_input_set(
-		&self,
-		scope: Scope,
-		invocation: Digest,
-		before: Option<i64>,
-	) -> Result<Option<(i64, Vec<u8>)>> {
-		Ok(self
-			.state()
+	/// Read one consistent snapshot, newest first.
+	pub fn input_sets(&self, scope: Scope, invocation: Digest) -> Result<Vec<Vec<u8>>> {
+		let state = self.state();
+		let mut stmt = state.db.prepare_cached(
+			"SELECT inputs FROM observations WHERE scope = ?1 AND invocation = ?2 ORDER BY used DESC LIMIT ?3",
+		)?;
+		Ok(stmt
+			.query_map(
+				params![scope.name(), invocation.as_bytes().as_slice(), RECENT_SETS],
+				|row| row.get(0),
+			)?
+			.collect::<rusqlite::Result<_>>()?)
+	}
+
+	/// Omission is only a hint. Commit rechecks ownership and damage after any intervening GC.
+	pub fn reusable(&self, scope: Scope, digest: Digest, size: u64) -> Result<bool> {
+		let state = self.state();
+		if !state
 			.db
-			.query_row(
-				"SELECT used, inputs FROM observations WHERE scope = ?1 AND invocation = ?2 AND (?3 IS NULL OR used < ?3)
-				   ORDER BY used DESC LIMIT 1",
-				params![scope.name(), invocation.as_bytes().as_slice(), before],
-				|row| Ok((row.get(0)?, row.get(1)?)),
-			)
-			.optional()?)
+			.prepare_cached(
+				"SELECT 1 FROM outputs JOIN blobs USING(digest) WHERE scope = ?1 AND digest = ?2 AND blobs.size = ?3 LIMIT 1",
+			)?
+			.exists(params![scope.name(), digest.as_bytes().as_slice(), size as i64])?
+		{
+			return Ok(false);
+		}
+		if state.unverified.contains_key(&digest) {
+			return Ok(self.verify(state, digest, size)?.1.is_some());
+		}
+		drop(state);
+		Ok(open_blob(&self.blob_path(digest), size)?.is_some())
 	}
 
 	/// The digests among `digests` that no action in `scope` references, so an upload must send them.
@@ -758,6 +800,7 @@ impl Store {
 		if gc.bytes_remaining <= retain {
 			return Ok(gc);
 		}
+		state.flush_touches()?;
 		let tx = state.db.transaction()?;
 		let mut dead = Vec::new();
 		let mut after = 0;
@@ -806,6 +849,23 @@ impl Store {
 }
 
 impl State {
+	// Never promote a replacement with the old action's buffered touch.
+	fn flush_touches(&mut self) -> Result<()> {
+		if self.touches.is_empty() {
+			return Ok(());
+		}
+		let tx = self.db.transaction()?;
+		let mut update =
+			tx.prepare_cached("UPDATE actions SET used = ?4 WHERE scope = ?1 AND key = ?2 AND created = ?3")?;
+		for ((scope, key), (created, used)) in &self.touches {
+			update.execute(params![scope.name(), key.as_bytes().as_slice(), created, used])?;
+		}
+		drop(update);
+		tx.commit()?;
+		self.touches.clear();
+		Ok(())
+	}
+
 	fn tick(&mut self) -> i64 {
 		self.clock += 1;
 		self.clock
@@ -834,14 +894,16 @@ impl Lease {
 		if index >= self.outputs {
 			return Err(Error::Invalid("unknown output"));
 		}
-		let mut state = self.store.state();
+		let state = self.store.state();
 		let row = state
 			.db
-			.query_row(
+			.prepare_cached(
 				"SELECT outputs.data, outputs.digest, blobs.size FROM outputs
 				   JOIN actions ON actions.scope = outputs.scope AND actions.key = outputs.key
 				   LEFT JOIN blobs ON blobs.digest = outputs.digest
 				   WHERE outputs.scope = ?1 AND outputs.key = ?2 AND outputs.ordinal = ?3 AND actions.created = ?4",
+			)?
+			.query_row(
 				params![
 					self.scope.name(),
 					self.key.as_bytes().as_slice(),
@@ -863,23 +925,27 @@ impl Lease {
 				let digest = decode_digest(&digest)?;
 				let path = self.store.blob_path(digest);
 				let size = u64::try_from(size).map_err(|_| Error::Corrupt("negative blob size"))?;
-				let file = if state.unverified.contains_key(&digest) {
-					let (state, file) = self.store.verify(state, digest, size)?;
-					let file = file.ok_or(Error::Corrupt("damaged blob"))?;
-					if !state
-						.db
-						.prepare("SELECT 1 FROM actions WHERE scope = ?1 AND key = ?2 AND created = ?3")?
-						.exists(params![self.scope.name(), self.key.as_bytes().as_slice(), self.created])?
-					{
-						return Err(Error::Corrupt("leased action was invalidated or replaced"));
-					}
-					file
-				} else if let Some(file) = open_blob(&path, size)? {
-					file
+				// Recheck the generation after opening: damage invalidation can
+				// remove even a pinned action and a concurrent upload can repair it.
+				let (mut state, file) = if state.unverified.contains_key(&digest) {
+					self.store.verify(state, digest, size)?
 				} else {
+					drop(state);
+					let file = open_blob(&path, size)?;
+					(self.store.state(), file)
+				};
+				if !state
+					.db
+					.prepare_cached("SELECT 1 FROM actions WHERE scope = ?1 AND key = ?2 AND created = ?3")?
+					.exists(params![self.scope.name(), self.key.as_bytes().as_slice(), self.created])?
+				{
+					return Err(Error::Corrupt("leased action was invalidated or replaced"));
+				}
+				let Some(file) = file else {
 					self.store.invalidate(&mut state, &[digest])?;
 					return Err(Error::Corrupt("damaged blob"));
 				};
+				drop(state);
 				#[cfg(windows)]
 				drop(file);
 				Ok(Delivery::Blob {

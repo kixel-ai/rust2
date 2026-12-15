@@ -55,7 +55,7 @@ pub(crate) enum Kind {
 
 impl Remote {
 	/// A `vangod` hub at an `http://` (tailnet) or `https://` URL, authenticating with the bearer token
-	/// in `token`, which is re-read for each request so it can rotate.
+	/// in `token`, reloaded when its modification time changes.
 	pub fn hub(url: &str, token: PathBuf) -> Result<Self> {
 		Ok(Self(Kind::Hub(hub::Client::new(url, token)?)))
 	}
@@ -343,8 +343,8 @@ impl Kind {
 	}
 
 	/// Unpin a hit early. A lease lapses on its own anyway.
-	pub async fn release(&self, namespace: Namespace, hit: &RemoteHit) {
-		if let (Self::Hub(hub), Some(lease)) = (self, hit.lease) {
+	pub async fn release(&self, namespace: Namespace, lease: u64) {
+		if let Self::Hub(hub) = self {
 			hub.release(namespace, lease).await;
 		}
 	}

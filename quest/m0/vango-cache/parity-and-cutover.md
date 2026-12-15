@@ -28,4 +28,3 @@ Implementation:
 ## Required
 
 - [Cut vango-shim's remaining cold-build overhead](/quest/m0/vango-cache/cold-overhead.md) - removes the cold-build overhead parity measures
-- [Measure and fix vangod lock contention, I/O stalls, and remote pipelining](/quest/m0/vango-cache/daemon-concurrency.md) - ensures the Hub and local daemons scale cleanly under fleet and CI concurrency

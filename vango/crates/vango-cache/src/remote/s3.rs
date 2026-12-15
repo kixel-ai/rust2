@@ -282,27 +282,33 @@ impl Client {
 		let present = self.exists(&action).await?;
 		// Every blob is checked even under an existing action, since lifecycle rules can expire a blob that
 		// newer actions still reuse, and only a later upload restores it.
-		for (blob, file) in upload.blobs.iter().enumerate() {
-			let (_, digest, size) = manifest
-				.blob(blob)
-				.ok_or(Error::Corrupt("upload blobs differ from the manifest"))?;
-			let object = self.key(namespace, "cas", digest);
-			if self.exists(&object).await? {
-				continue;
-			}
-			let mut file = file.try_clone()?;
-			let spooled = tokio::task::spawn_blocking(move || {
-				file.rewind()?;
-				let mut encoder = CODEC.encoder(tempfile::tempfile()?)?;
-				if io::copy(&mut (&mut file).take(size), &mut encoder)? != size {
-					return Err(io::ErrorKind::UnexpectedEof.into());
+		let send = |lane: usize| async move {
+			for (blob, file) in upload.blobs.iter().enumerate().skip(lane).step_by(2) {
+				let (_, digest, size) = manifest
+					.blob(blob)
+					.ok_or(Error::Corrupt("upload blobs differ from the manifest"))?;
+				let object = self.key(namespace, "cas", digest);
+				if self.exists(&object).await? {
+					continue;
 				}
-				encoder.finish()
-			})
-			.await
-			.map_err(io::Error::other)??;
-			self.upload(&object, &spooled, false).await?;
-		}
+				let mut file = file.try_clone()?;
+				let spooled = tokio::task::spawn_blocking(move || {
+					file.rewind()?;
+					let mut encoder = CODEC.encoder(tempfile::tempfile()?)?;
+					if io::copy(&mut (&mut file).take(size), &mut encoder)? != size {
+						return Err(io::ErrorKind::UnexpectedEof.into());
+					}
+					encoder.finish()
+				})
+				.await
+				.map_err(io::Error::other)??;
+				self.upload(&object, &spooled, false).await?;
+			}
+			Ok::<_, Fault>(())
+		};
+		let (left, right) = tokio::join!(send(0), send(1));
+		left?;
+		right?;
 		if present {
 			return Ok(CommitOutcome::AlreadyPresent);
 		}

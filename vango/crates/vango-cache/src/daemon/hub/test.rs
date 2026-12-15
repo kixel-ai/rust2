@@ -278,11 +278,22 @@ async fn grants_isolate_namespaces() {
 	));
 	// An unknown token is a credential failure a rotated token can clear, not a missing grant.
 	let stranger = HubClient::new(&fixture.url, fixture.path("public-ci-typo")).unwrap();
-	std::fs::write(fixture.path("public-ci-typo"), "public-cj").unwrap();
+	let path = fixture.path("public-ci-typo");
+	std::fs::write(&path, "public-cj").unwrap();
+	let stamp = path.metadata().unwrap().modified().unwrap();
 	assert!(matches!(
 		stranger.get_action(Public, key).await,
 		Err(Fault::Unauthenticated)
 	));
+	// Same length and timestamp, as on a coarse clock.
+	std::fs::write(&path, "public-ci").unwrap();
+	std::fs::File::options()
+		.write(true)
+		.open(path)
+		.unwrap()
+		.set_modified(stamp)
+		.unwrap();
+	assert!(stranger.get_action(Public, key).await.unwrap().is_some());
 }
 
 #[tokio::test]

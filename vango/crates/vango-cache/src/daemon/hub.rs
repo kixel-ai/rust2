@@ -36,7 +36,7 @@ use tokio::{
 use super::{Server, Socket, Staging, seal};
 use crate::{
 	ActionResult, Digest, Error, Namespace, Result,
-	model::{FRAME, INLINE, RECENT_SETS},
+	model::{FRAME, INLINE},
 	remote::{
 		LEASE_HEADER, Manifest, copy_exact,
 		hub::{CODEC, MISSING_MAX},
@@ -365,7 +365,17 @@ impl Service {
 	async fn get_action(&self, scope: Scope, key: Digest) -> Reply {
 		let transfer = self.socket.buffer().await?;
 		let store = self.server.store.clone();
-		let Some((lease, record)) = self.server.work(move || store.pin(scope, key)).await? else {
+		let Some((lease, record, digests)) = self
+			.server
+			.work(move || {
+				let Some((lease, record)) = store.pin(scope, key)? else {
+					return Ok(None);
+				};
+				let digests = lease.digests()?;
+				Ok(Some((lease, record, digests)))
+			})
+			.await?
+		else {
 			return Err(not_found());
 		};
 		let result: ActionResult = serde_json::from_slice(&record).map_err(Error::from)?;
@@ -386,10 +396,12 @@ impl Service {
 			);
 			id
 		};
+		let server = self.server.clone();
+		let runtime = tokio::runtime::Handle::current();
 		let body = stream::produce(None, move |writer| {
 			let _transfer = transfer;
 			let fail = io::Error::other;
-			let digests = lease.digests().map_err(fail)?;
+
 			let manifest = Manifest {
 				blobs: digests.iter().flatten().copied().collect(),
 				result,
@@ -398,9 +410,13 @@ impl Service {
 			manifest.write(&[], &mut encoder).map_err(fail)?;
 			for (ordinal, digest) in digests.iter().enumerate() {
 				if digest.is_none() {
+					// Headers are committed. Wait fairly without a Busy timeout,
+					// and return the slot before writing to a potentially slow peer.
+					let slot = runtime.block_on(server.slots.acquire()).map_err(io::Error::other)?;
 					let Delivery::Inline(bytes) = lease.output(ordinal).map_err(fail)? else {
 						return Err(fail(Error::Corrupt("inline output stored as a blob")));
 					};
+					drop(slot);
 					encoder.write_all(&bytes)?;
 				}
 			}
@@ -467,21 +483,7 @@ impl Service {
 	async fn get_inputs(&self, scope: Scope, invocation: Digest) -> Reply {
 		let _transfer = self.socket.buffer().await?;
 		let store = self.server.store.clone();
-		let sets = self
-			.server
-			.work(move || {
-				let mut sets = Vec::new();
-				let mut before = None;
-				for _ in 0..RECENT_SETS {
-					let Some((used, inputs)) = store.next_input_set(scope, invocation, before)? else {
-						break;
-					};
-					sets.push(inputs);
-					before = Some(used);
-				}
-				Ok(sets)
-			})
-			.await?;
+		let sets = self.server.work(move || store.input_sets(scope, invocation)).await?;
 		// Splice the stored JSON into a list without parsing it.
 		let mut body = b"[".to_vec();
 		for (index, set) in sets.iter().enumerate() {

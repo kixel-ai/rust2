@@ -24,6 +24,7 @@ mod system;
 const BUDGET: u64 = 64 * 1024 * 1024;
 
 struct Fixture {
+	server: Arc<super::Server>,
 	_root: TempDir,
 	endpoints: Vec<Endpoint>,
 	slots: Arc<Semaphore>,
@@ -73,8 +74,10 @@ fn serve_with(sockets: usize, remote: Option<crate::Remote>) -> Fixture {
 	Arc::get_mut(&mut daemon.server).unwrap().link = remote.map(|remote| Arc::new(super::Link::new(remote)));
 	let slots = daemon.server.slots.clone();
 	let restores = daemon.server.link.as_ref().map(|link| link.restores.clone());
+	let server = daemon.server.clone();
 	tokio::spawn(daemon.serve());
 	Fixture {
+		server,
 		_root: root,
 		endpoints,
 		slots,
@@ -173,6 +176,25 @@ async fn ended(stream: &mut (impl AsyncRead + Unpin)) -> crate::Result<Reply> {
 
 /// Open a raw commit of one output of `size` bytes and return its reply to the offer.
 async fn offer(fixture: &Fixture, socket: usize, key: &str, size: u64) -> (Stream, crate::Result<Reply>) {
+	offer_digest(
+		fixture,
+		socket,
+		key,
+		size,
+		blake3::hash(key.as_bytes()),
+		Namespace::Local,
+	)
+	.await
+}
+
+async fn offer_digest(
+	fixture: &Fixture,
+	socket: usize,
+	key: &str,
+	size: u64,
+	hint: Digest,
+	namespace: Namespace,
+) -> (Stream, crate::Result<Reply>) {
 	let mut stream = connect(fixture, socket).await;
 	let offer = Offer {
 		result: ActionResult {
@@ -186,7 +208,6 @@ async fn offer(fixture: &Fixture, socket: usize, key: &str, size: u64) -> (Strea
 			}],
 		},
 	};
-	let namespace = Namespace::Local;
 	send(
 		&mut stream,
 		&Request::Commit {
@@ -197,8 +218,12 @@ async fn offer(fixture: &Fixture, socket: usize, key: &str, size: u64) -> (Strea
 	)
 	.await
 	.unwrap();
-	let reply = reply(&mut stream).await;
-	(stream, reply)
+	let mut response = reply(&mut stream).await;
+	if size >= INLINE && matches!(response, Ok(Reply::Ready)) {
+		stream.write_all(hint.as_bytes()).await.unwrap();
+		response = reply(&mut stream).await;
+	}
+	(stream, response)
 }
 
 #[tokio::test(start_paused = true)]
@@ -853,4 +878,65 @@ async fn commit_streams_more_files_than_the_descriptor_limit() {
 		fixture.client(0).commit(submission).await.unwrap(),
 		CommitOutcome::Stored
 	);
+}
+
+#[tokio::test(start_paused = true)]
+async fn collection_sees_unflushed_hits() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	let first = action("first", None);
+	let second = action("second", None);
+	let (hot, cold) = (first.key, second.key);
+	client.commit(first).await.unwrap();
+	client.commit(second).await.unwrap();
+	client.lookup(hot).await.unwrap().unwrap().finish(true).await.unwrap();
+	let bytes = client.stats().await.unwrap().bytes;
+	assert_eq!(client.gc(Some(bytes - 1)).await.unwrap().actions_removed, 1);
+	assert!(client.lookup(cold).await.unwrap().is_none());
+	assert!(client.lookup(hot).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn simultaneous_imports_share_one_remote_request_per_scope() {
+	let (remote, _token, mut lookups) = stalled_remote().await;
+	let fixture = serve_with(1, Some(remote));
+	let server = &fixture.server;
+	let scope = crate::ipc::Access::Owner.scope(Namespace::Public, false).unwrap();
+	let private = super::Scope {
+		namespace: Namespace::Private,
+		..scope
+	};
+	let key = blake3::hash(b"shared");
+	let restores = fixture.restores.as_ref().unwrap();
+	let initial = restores.available_permits();
+	// Poll all three imports before allowing the network to progress.
+	let check = async {
+		lookups.recv().await.unwrap();
+		assert_eq!(restores.available_permits(), initial - 2);
+	};
+	tokio::select! {
+	 biased;
+	 _ = server.import(scope, key) => panic!("stalled remote answered"),
+	 _ = server.import(scope, key) => panic!("stalled remote answered"),
+	 _ = server.import(private, key) => panic!("stalled remote answered"),
+	 () = check => {},
+	}
+}
+
+#[tokio::test]
+async fn only_a_blob_in_the_upload_scope_can_skip_the_transfer() {
+	let fixture = serve(1);
+	let client = fixture.client(0);
+	client.commit(action("first", None)).await.unwrap();
+	let digest = blake3::hash(&vec![7; INLINE as usize]);
+	let (_, other) = offer_digest(&fixture, 0, "other", INLINE, digest, Namespace::Public).await;
+	assert!(matches!(other.unwrap(), Reply::Ready));
+	let (mut stream, shared) = offer_digest(&fixture, 0, "second", INLINE, digest, Namespace::Local).await;
+	assert!(matches!(shared.unwrap(), Reply::Omit));
+	send(&mut stream, &()).await.unwrap();
+	assert_eq!(
+		crate::client::committed(&mut stream).await.unwrap(),
+		CommitOutcome::Stored
+	);
+	assert_eq!(client.stats().await.unwrap().blobs, 1);
 }

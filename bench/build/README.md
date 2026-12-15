@@ -952,6 +952,23 @@ One sample per cell on a hybrid Intel host, using the pinned nightly, corpus rev
 
 Build `vango` and `vangod` with `cargo build --release --locked -p vango -p vangod`, then run `nix develop .#build-experiments --command quest gate bench/build/vango-seed.sh target/release vango` on Linux with unprivileged user namespaces, reflinks and instruction counters. This uses the same packages, marker and nightly as the shim measurement below. It checks that the launch table reports mounted tests, sets aside any local sessions from the second checkout’s restore and measures the first and subsequent edits separately. Compare the daemon’s change in local hits with the number of cached actions in each build log to distinguish seed restores from action hits.
 
+### Daemon contention at 32 jobs
+
+Fedora, x86-64, 2026-12-15. Release builds against the parent of the concurrency change. Each cell gives before → after. CPU and peak RSS are per daemon, over the full run. Wait sums time blocked acquiring the store index mutex across workers, so it can exceed wall time.
+
+| Workload | CPU (s) | Index wait (s) | Local p99 (ms) | Hub p99 (ms) | Busy | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shim, one build at a time | 7.96 → 5.25 | 38.22 → 7.63 | 109.8 → 22.6 | — | 0 → 0 | 45.9 → 47.3 |
+| Two builds sharing one socket | 9.08 → 6.66 | 32.34 → 9.46 | 220.4 → 69.1 | — | 0 → 0 | 41.1 → 47.5 |
+| Loopback importer | 0.52 → 0.20 | 0.25 → 0.20 | 0.78 → 0.43 | 18.1 → 6.9 | 0 → 0 | 18.7 → 19.6 |
+| Loopback Hub including seeding | 0.54 → 0.29 | 0.33 → 0.14 | — | — | 0 → 0 | 14.0 → 16.3 |
+
+For the shim, run [vango-shim.sh](vango-shim.sh) in the dev shell with its ordinary four legs and `jobs=(-j 32)` in the build function. For the shared run, start an empty daemon and launch its two worktrees together with separate wall reports, wait for both builds and flush, remove both targets, then repeat against the warm daemon. Time each successful Get from before acquiring the reply buffer through Finish, including client file restoration. Read CPU from `/proc/PID/stat` fields 14 and 15 and peak RSS from `VmHWM` before stopping the daemon. For both binaries, log elapsed nanoseconds around `Store::state` lock acquisition, microseconds per Get grouped by whether it imported, and every Busy reply to a private file. Use nearest-rank p99.
+
+For loopback, seed 128 public keys on a separate Hub, each with four independent 256 KiB random blobs. Issue four simultaneous Gets for each of eight keys per wave on one empty importing daemon, then repeat all 16 waves warm. Finish each hit immediately, measuring import and local lookup without a client file copy. The importer stages all four blobs on a cold hit. The second pair in reverse order gave 57.3 → 9.9 ms cold and 0.66 → 0.63 ms warm. Sharing one import per key cuts duplicate HTTP and staging work. Two concurrent blob requests overlap within each import.
+
+Treat build tails as noisy. In development the paired p99 rose from 220 to 455 ms once. Replaying identical worktrees in after/before/before/after order gave 59/77/568/130 ms, with no Busy replies and peak RSS below 67 MiB throughout. This gives little evidence for changing reactor threads, socket limits or observation retention. The local preflight trades a client hash pass for avoiding duplicate transfers. Daemon CPU excludes that client work.
+
 ### Incremental seeds in vango-shim
 
 On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without a local session took **283G instructions** with 38 local seed hits. The next edit took 261G. The historical mbx first edit above took 1157G. These are separate runs, one sample per vango edit. The shim still pays to restore and republish the sessions on the first edit (49.0 s wall and 16.35 daemon CPU-s, against 17.7 s and 2.08 daemon CPU-s on the next edit). Cargo's CPU time omits detached compilers.

@@ -577,13 +577,25 @@ fn file_mode(metadata: &std::fs::Metadata) -> Result<Mode> {
 	})
 }
 
+async fn needed(stream: &mut Stream, digest: Digest) -> Result<bool> {
+	write_whole(stream, digest.as_bytes()).await?;
+	match slow_reply(stream).await? {
+		Reply::Ready => Ok(true),
+		Reply::Omit => Ok(false),
+		_ => Err(unexpected()),
+	}
+}
+
 /// Stream the outputs in chunks once the daemon is ready for them, then read its commit outcome.
 async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<CommitOutcome> {
-	let mut buffer = vec![0; CHUNK];
+	let mut buffer = vec![0; 4 * CHUNK];
 	for (size, payload) in payloads {
 		match payload {
 			Upload::Bytes(data) => {
-				for chunk in data.chunks(CHUNK) {
+				if size >= INLINE && !needed(stream, blake3::hash(&data)).await? {
+					continue;
+				}
+				for chunk in data.chunks(4 * CHUNK) {
 					write_whole(stream, chunk).await?;
 				}
 			}
@@ -593,13 +605,30 @@ async fn upload(stream: &mut Stream, payloads: Vec<(u64, Upload)>) -> Result<Com
 					FileSource::Open(file) => file,
 				};
 				let mut remaining = size;
+				if size >= INLINE {
+					let mut source = file.into_std().await;
+					let (source, digest) = spawn_blocking(move || {
+						use std::io::Seek;
+						let digest = blake3::Hasher::new()
+							.update_reader((&mut source).take(size))?
+							.finalize();
+						source.rewind()?;
+						Ok::<_, io::Error>((source, digest))
+					})
+					.await??;
+					file = tokio::fs::File::from_std(source);
+					if !needed(stream, digest).await? {
+						remaining = 0;
+					}
+				}
+				let sent = remaining != 0 || size == 0;
 				while remaining > 0 {
 					let count = remaining.min(buffer.len() as u64) as usize;
 					file.read_exact(&mut buffer[..count]).await?;
 					write_whole(stream, &buffer[..count]).await?;
 					remaining -= count as u64;
 				}
-				if file.read(&mut buffer[..1]).await? != 0 {
+				if sent && file.read(&mut buffer[..1]).await? != 0 {
 					return Err(Error::Invalid("output grew during upload"));
 				}
 				// Dropping the stream before its final frame discards the staged upload. A write moves the
