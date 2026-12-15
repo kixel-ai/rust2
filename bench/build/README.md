@@ -554,7 +554,7 @@ Five alternating pairs per corpus with buffering and no probe used the same GNU 
 
 The script difference changed sign on both corpora. On rust2, Vango started the `build` integration test within 4 ms of binary completion. The test took 2.15 s (1.53–2.19) before the separate links. Cargo overlapped its test with the binary for 4.12 s (3.23–6.23), including linking. On moq the `moq-net` test duration difference ranged from -25.15 to +2.67 s. The small fingerprint saving is below whole-build variation. Vango remained slower in all five rust2 pairs.
 
-The previous LLD series is not a baseline for these GNU ld runs. With bundled LLD, `vangod` failed to link against prelinked Zstandard both with and without the probe. GNU ld leaves those crates static. The uninstrumented LLD reproduction overlapped part of the third rust2 pair on this shared host.
+The previous LLD series is not a baseline for these GNU ld runs. With bundled LLD, `vangod` failed to link against prelinked Zstandard both with and without the probe. GNU ld leaves those crates static. The uninstrumented LLD reproduction overlapped part of the third rust2 pair on this shared host. The [hidden symbol fix](https://github.com/kixel-ai/rust2/pull/1869) cleared that failure before the x86-64 series below.
 
 #### Serial archives and final links
 
@@ -578,9 +578,11 @@ A temporary `cc` wrapper timed the real driver from fork to wait with a monotoni
 
 With GNU ld the rust2 binary link took 0.945 s wall / 0.941 CPU under Cargo and 0.957 / 0.944 under Vango. Cargo's binary ran from 9.10 to 12.83 s and its build integration test from 9.09 to 11.27 s. Vango's binary ran from 9.12 to 12.60 s, then the test compiled until 13.49 s. It belongs to the longest link. On moq the moq_net test ran from 14.65 to 40.06 s including linking under Cargo and 13.89 to 36.63 s before linking under Vango. The longest GNU links spend almost all their elapsed time on CPU.
 
+With bundled LLD on rust2, Cargo's binary ran from 8.86 to 11.67 s and its integration test from 8.86 to 10.21 s. Vango's binary ran from 8.97 to 11.86 s, then the test compiled until 12.74 s. The binary dependency still accounts for most of the gap even with the shorter final link phase.
+
 For archives, set `AR` explicitly inside the measured command because Nix's perf prepends binutils to PATH. Time `ar cqD` and `ar sD` on aws-lc-sys's crypto archive with the same wrapper. A separate GNU pair per corpus had identical ordered lists of 393 object basenames. Cargo's longer target paths in this checkout required more batches. On rust2 its 21 calls totaled 0.389 s wall / 0.370 CPU against Vango's 18 at 0.329 / 0.322. On moq its 20 calls totaled 0.390 / 0.385 against 17 at 0.304 / 0.301. The five LLD pairs also ran 18 versus 21 and 17 versus 20 calls. Median wall / CPU seconds for Vango versus Cargo were 0.326 / 0.320 versus 0.392 / 0.370 on rust2 and 0.314 / 0.307 versus 0.392 / 0.375 on moq. These samples show no extra archive work under Vango.
 
-The launch table and link stamp used to read the same executable twice. On the 180,423,680-byte GNU moq executable, five alternating release-mode trials with `blake3::Hasher::update_reader(File::open(path)?)` measured 69.2 ms (69.0–71.1) for two reads and 34.7 ms (34.6–35.3) for one, with identical digests. Sharing the hash saves one pass, at most about 0.08% of this build on the critical path before overlap with cache uploads. Whole-build variation exceeds that saving.
+New and restored links now share one executable hash between the launch table and link stamp. A fresh build still hashes the on-disk executable separately because its stamp can describe a splice baseline. On the 180,423,680-byte GNU moq executable, five alternating release-mode trials with `blake3::Hasher::update_reader(File::open(path)?)` measured 69.2 ms (69.0–71.1) for two reads and 34.7 ms (34.6–35.3) for one, with identical digests. Sharing the hash saves one pass, at most about 0.08% of this build on the critical path before overlap with cache uploads. Whole-build variation exceeds that saving.
 
 ### Cold builds with normal defaults
 
