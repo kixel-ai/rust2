@@ -165,6 +165,7 @@ impl Project {
 					"fixtures/bindgen",
 					"flate",
 					"fixtures/encoder",
+					"fixtures/web",
 					"fixtures/zlib",
 					"../../web/zlib/wasm",
 				],

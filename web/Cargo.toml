@@ -1,0 +1,19 @@
+[package]
+name = "rust2-web"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Rust video types backed by WebCodecs in browsers"
+publish = false
+
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+
+[dependencies]
+bytes.workspace = true
+
+[lints]
+workspace = true

@@ -1994,6 +1994,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-web"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
+name = "rust2-web-harness"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "rust2-web",
+]
+
+[[package]]
 name = "rust2-wire"
 version = "0.0.0"
 dependencies = [

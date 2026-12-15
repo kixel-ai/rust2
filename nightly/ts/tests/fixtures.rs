@@ -103,6 +103,11 @@ fn fixture_reads(name: &str, inputs: &[&Path]) -> Vec<PathBuf> {
 			}
 		}
 	}
+	if name == "web" {
+		let web = lexical(&manifest_dir().join("../../web"));
+		reads.extend(["src", "Cargo.toml", "harness/src", "harness/Cargo.toml"].map(|path| web.join(path)));
+		reads.push(lexical(&web.join("../Cargo.toml")));
+	}
 	if name == "zlib" {
 		let dir = zlib_dir();
 		reads.extend([
@@ -187,8 +192,7 @@ fn cargo() -> Command {
 	cmd
 }
 
-/// The manifest of the fixtures' own workspace, which holds all but `model`, `bindgen`, and
-/// `encoder`, each a workspace of its own.
+/// The shared manifest for fixtures without a standalone workspace.
 fn workspace() -> PathBuf {
 	manifest_dir().join("fixtures").join("Cargo.toml")
 }
@@ -594,6 +598,7 @@ fn builds() -> impl Iterator<Item = Build> {
 		plain(&["model"]),
 		plain(&["bindgen"]),
 		plain(&["encoder"]),
+		plain(&["web"]),
 		plain(&["zlib"]),
 		Build {
 			names: &["lang/panics"],
@@ -616,7 +621,7 @@ impl Build {
 		}
 		let target_dir = scratch().join("wasm");
 		let manifest = match self.names {
-			[name @ ("model" | "bindgen" | "encoder" | "zlib")] => fixture(name).join("Cargo.toml"),
+			[name @ ("model" | "bindgen" | "encoder" | "web" | "zlib")] => fixture(name).join("Cargo.toml"),
 			_ => workspace(),
 		};
 		let package = |name: &str| format!("{}-fixture", name.replace('/', "-"));
@@ -1356,10 +1361,32 @@ fn encoder_snapshot() {
 #[test]
 #[ignore = "needs Chromium, which only the bench shell carries: run nightly"]
 fn encoder() {
-	let glue = scratch().join("encoder").join("glue");
+	println!("{}", browser_report("encoder", encoder_translated));
+}
+
+#[test]
+fn web_snapshot() {
+	let out = translated("web");
+	snapshot("web", &generated(&out));
+	typecheck(&out);
+}
+
+#[test]
+#[ignore = "needs Chromium from the bench shell"]
+fn web_chromium() {
+	let report = browser_report("web", || translated("web"));
+	// browser.ts prints the matching report with console.log.
+	assert_eq!(
+		report.strip_suffix('\n').unwrap(),
+		std::fs::read_to_string(manifest_dir().join("../../web/harness/expected/report.txt")).unwrap()
+	);
+}
+
+fn browser_report(name: &str, translate: impl FnOnce() -> PathBuf + Send) -> String {
+	let glue = scratch().join(name).join("glue");
 	let (wasm, out) = overlapped(
 		|| {
-			let wasm = native("encoder", None);
+			let wasm = native(name, None);
 			let status = Command::new("wasm-bindgen")
 				.args(["--target", "web", "--out-dir"])
 				.arg(&glue)
@@ -1369,23 +1396,23 @@ fn encoder() {
 			assert!(status.success(), "wasm-bindgen failed on {}", wasm.display());
 			wasm
 		},
-		encoder_translated,
+		translate,
 	);
 
 	let output = Command::new("bun")
 		.arg(manifest_dir().join("tests").join("browser.ts"))
 		.arg(glue.join(wasm.with_extension("js").file_name().unwrap()))
 		.arg(out.join("harness.ts"))
-		.arg(scratch().join("encoder").join("page"))
+		.arg(scratch().join(name).join("page"))
 		.output()
 		.expect("running bun, which the dev shell provides");
 	let stdout = String::from_utf8_lossy(&output.stdout);
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(
 		output.status.success(),
-		"the encoder differs from native Rust:\n{stdout}{stderr}"
+		"{name} differs from native Rust:\n{stdout}{stderr}"
 	);
-	println!("{stdout}");
+	stdout.into_owned()
 }
 
 /// Each construct outside the subset fails with its span, and nothing is written.

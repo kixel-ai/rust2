@@ -29,7 +29,3 @@ H.264 decoding is bit-exact, so the report hashes each frame's planes:
 
 High 10, 4:2:2 and 4:4:4 clips need `Frame` formats the crate does not have
 yet. Both backends report them unsupported.
-
-## Required
-
-- [Crate and types](/quest/m4/web-types/types.md) - `Chunk`, `Frame` and the harness

@@ -307,6 +307,11 @@ fn fix(repo: &Repo) -> Result<()> {
 		"rust2-step",
 		"-p",
 		"rust2-cancel",
+		"-p",
+		"rust2-web",
+		"-p",
+		"rust2-web-harness",
+		"-p",
 		"rust2-zlib",
 	]))?;
 	run(repo
@@ -317,7 +322,7 @@ fn fix(repo: &Repo) -> Result<()> {
 }
 
 /// Every workspace in the repository, by its root's directory.
-const WORKSPACES: [&str; 11] = [
+const WORKSPACES: [&str; 12] = [
 	".",
 	"xtask",
 	"nightly",
@@ -327,6 +332,7 @@ const WORKSPACES: [&str; 11] = [
 	"nightly/ts/fixtures/bindgen",
 	"nightly/ts/fixtures/encoder",
 	"nightly/ts/flate",
+	"nightly/ts/fixtures/web",
 	"nightly/ts/fixtures/zlib",
 	"web/zlib/wasm",
 ];
