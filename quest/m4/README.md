@@ -3,7 +3,7 @@
 ## Goal
 
 Ideas and additive stretch goals that no consumer needs before earlier milestones ship, each kept as a quest so its blockers, design, and evidence are not lost:
-- [rust2-ts](/nightly/ts/README.md) and the work it requires ([dom-boundary-bench](/quest/m4/wasm/dom-boundary-bench.md), [ts-simplify](/quest/m4/ts-simplify/README.md), [ts-release](/quest/m4/ts-release/README.md), [ts-model](/quest/m4/ts-model/README.md), [web-types](/quest/m4/web-types/README.md), [zlib](/quest/m4/zlib/README.md), [ts-configless](/quest/m4/ts-configless.md), [ts-tsrs](/quest/m4/ts-tsrs.md), [ts-fma-allowance](/quest/m4/ts-fma-allowance.md)), deprioritized so `moq` ships in browsers with `rust2-wasm` first.
+- [rust2-ts](/nightly/ts/README.md) and the work it requires ([ts-simplify](/quest/m4/ts-simplify/README.md), [ts-release](/quest/m4/ts-release/README.md), [ts-model](/quest/m4/ts-model/README.md), [web-types](/quest/m4/web-types/README.md), [zlib](/quest/m4/zlib/README.md), [ts-configless](/quest/m4/ts-configless.md), [ts-tsrs](/quest/m4/ts-tsrs.md), [ts-fma-allowance](/quest/m4/ts-fma-allowance.md)), deprioritized so `moq` ships in browsers with `rust2-wasm` first.
 - [The rustc fork ledger](/quest/m4/fork.md).
 
 ## Plan

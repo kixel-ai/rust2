@@ -51,45 +51,55 @@ of a subscriber, excluding session setup, congestion and playout buffering.
   separately at Brotli quality 11. Exclude the common timing page, server
   and test data. These are incremental standalone readers, not whole crates.
 
-## Results so far
+## Results
+
+Linux arm64 (Neoverse-V3), Chromium 158.0.8127.36 followed by Firefox
+160.0.1, headless. Each timing is the median [min, max] of six trials.
+Cold times come from the replay trials. No trace or profiler ran during
+measurement. The publisher uses stock aioquic 1.3.0 with a pinned ECDSA
+certificate whose subject alternative name includes the loopback IP.
 
 | Reader | JS Brotli bytes | WASM Brotli bytes | Total |
 | --- | ---: | ---: | ---: |
 | Hand-written with `@moq/net` | 798 | — | 798 |
-| rust2-ts | 2,197 | — | 2,197 |
-| rust2-wasm | 7,052 | 37,568 | 44,620 |
-
-Chromium 158 rejected the loopback WebTransport handshake before any
-frame arrived. This happened both with aioquic 1.3.0's draft-02 settings
-and with the newer session limits advertised. The partial comparison
-cannot settle the crate split.
-
-Linux x86-64, Chromium 158.0.8127.36 and Firefox 160.0.1. Each cell is
-the median [min, max] across six trials. The separate replay and Firefox
-pipeline runs overlapped on a shared host. Treat differences within the
-spread as inconclusive. No profiler was attached.
+| rust2-ts | 2,194 | — | 2,194 |
+| rust2-wasm | 7,052 | 37,558 | 44,610 |
 
 | Browser | Reader | Cold ms | Replay µs/frame |
 | --- | --- | ---: | ---: |
-| Chromium | @moq/net | 15.43 [6.88, 54.57] | 14.07 [9.41, 18.02] |
-| Chromium | rust2-ts | 19.13 [6.42, 25.55] | 33.64 [21.57, 67.77] |
-| Chromium | rust2-wasm | 44.21 [23.74, 62.69] | 36.43 [19.20, 65.00] |
-| Firefox | @moq/net | 116.29 [38.84, 171.78] | 11.23 [6.80, 19.84] |
-| Firefox | rust2-ts | 33.79 [10.52, 152.94] | 16.64 [10.83, 36.14] |
-| Firefox | rust2-wasm | 136.30 [69.68, 397.72] | 16.35 [12.20, 21.04] |
+| Chromium | @moq/net | 1.538 [1.055, 1.650] | 4.526 [4.247, 4.735] |
+| Chromium | rust2-ts | 1.802 [1.550, 1.965] | 15.685 [15.189, 15.876] |
+| Chromium | rust2-wasm | 5.060 [4.955, 5.370] | 8.331 [8.130, 8.446] |
+| Firefox | @moq/net | 39.830 [32.460, 47.180] | 4.449 [4.256, 4.500] |
+| Firefox | rust2-ts | 45.940 [40.580, 51.140] | 11.506 [11.180, 11.636] |
+| Firefox | rust2-wasm | 92.440 [79.880, 102.000] | 10.951 [10.858, 11.042] |
 
-| Firefox reader | Frame p50 ms | Frame p95 ms | CPU ms/frame |
-| --- | ---: | ---: | ---: |
-| @moq/net | 3.13 [1.60, 5.84] | 14.62 [9.26, 23.08] | 8.90 [7.23, 9.73] |
-| rust2-ts | 3.33 [2.10, 5.66] | 13.91 [8.42, 25.78] | 9.87 [6.83, 10.73] |
-| rust2-wasm | 4.76 [2.08, 6.56] | 20.86 [8.08, 29.62] | 9.12 [4.90, 9.93] |
+| Browser | Reader | Frame p50 ms | Frame p95 ms | CPU ms/frame |
+| --- | --- | ---: | ---: | ---: |
+| Chromium | @moq/net | 0.702 [0.695, 0.710] | 0.810 [0.785, 0.840] | 1.083 [0.667, 1.200] |
+| Chromium | rust2-ts | 0.718 [0.710, 0.755] | 0.893 [0.855, 0.950] | 1.133 [1.100, 1.200] |
+| Chromium | rust2-wasm | 0.730 [0.710, 0.760] | 0.905 [0.825, 1.020] | 1.133 [0.700, 1.167] |
+| Firefox | @moq/net | 1.020 [0.980, 1.600] | 2.710 [2.040, 6.680] | 5.317 [4.933, 7.167] |
+| Firefox | rust2-ts | 1.060 [0.940, 1.540] | 2.680 [2.440, 4.300] | 5.300 [4.933, 6.967] |
+| Firefox | rust2-wasm | 1.050 [0.900, 1.660] | 2.480 [2.040, 6.460] | 5.267 [4.633, 6.900] |
 
-All 360,000 replay frames and 5,400 timed Firefox frames passed validation.
-Firefox delivered 347–411 fragments per 300 frames. CPU sums browser
-threads across cores, so it can exceed elapsed time per frame. Firefox
-reported an SWGL default framebuffer warning but Canvas readback passed.
-Median three-fragment replay cost was 0.36%, 0.50% and 0.34% of the
-respective Firefox median frame latencies. The ranges overlap on each
-pipeline metric. Keep compute in WASM as planned. The smaller standalone
-translated reader warrants testing for DOM orchestration, but this data
-doesn't establish a latency advantage or price a shared WASM module.
+All 360,000 replay frames and 10,800 timed pipeline frames passed.
+Chromium delivered 329–333 fragments per 300 frames and Firefox 323–406.
+Firefox reported an SWGL default framebuffer warning but passed Canvas
+readback. CPU sums threads across cores and can exceed elapsed time.
+
+## Crate split
+
+Ship whole `moq-net` and compute or unsafe crates via `rust2-wasm` first.
+For a separately loaded safe Rust reader or DOM state machine, prefer
+`rust2-ts` when download size and startup matter. Here it saved 42,416
+compressed bytes and roughly 3 ms in Chromium and 47 ms in Firefox at
+cold start. A page already loading WASM may share those costs.
+
+WASM beat translated Rust on three-fragment replay in both browsers.
+The translated reader's replay took about 2.2% of its median live frame
+time in Chromium and 1.1% in Firefox. The two Rust routes' live latency
+and CPU ranges overlap in both browsers. Keep existing hand-written
+`@moq/net` glue where practical. It was smallest and fastest in replay.
+Measure a whole crate before moving it across the boundary, especially
+when its futures suspend or the browser can batch multiple frames.

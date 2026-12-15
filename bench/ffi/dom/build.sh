@@ -9,6 +9,8 @@ just ffi run --manifest-path "$src/Cargo.toml" --target wasm32-wasip1 --out "$ou
 just ffi run --std "$out/std"
 CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo build --locked --release --features web --target wasm32-wasip1 --manifest-path "$out/export/Cargo.toml" --target-dir "$out/target"
 just ts moq-pin
-bash "$src/bundle.sh" "$PWD/nightly/ts/.work/moq"
-python "$src/run.py" --replay-only
-python "$src/run.py"
+bash "$src/bundle.sh" "$PWD/.work/moq/ts"
+for browser in chromium firefox; do
+    python "$src/run.py" --browser "$browser" --replay-only
+    python "$src/run.py" --browser "$browser"
+done

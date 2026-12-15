@@ -1480,10 +1480,12 @@ leaves and drops what std's does.
 
 The [browser boundary benchmark](../../bench/ffi/dom/README.md) compares the
 same Rust group reader through this driver and the web binding with a
-hand-written `@moq/net` baseline. The translated reader ships 2,197 Brotli
-bytes including its runtime. This fixture uses one async call per fragment.
-Its three-fragment replay took a median 33.64 µs in Chromium and 16.64 µs
-in Firefox. The Chromium WebTransport run remains blocked.
+hand-written `@moq/net` baseline. The translated reader ships 2,194 Brotli
+bytes including its runtime. With one async call per fragment, its
+three-fragment replay took a median 15.68 µs in Chromium and 11.51 µs in
+Firefox. WASM ran replay faster. The translated reader started faster
+and shipped 42,416 fewer bytes, making it a candidate for standalone
+DOM glue. Live latency and CPU ranges overlapped on both Rust routes.
 
 ```bash
 nix develop .#bench --command just ts bench  # report to target/bench/report.md

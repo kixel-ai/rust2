@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import datetime
+import ipaddress
 import json
 import statistics
 import subprocess
@@ -35,13 +36,6 @@ def video():
     return (0x4000 | len(data)).to_bytes(2, "big") + data
 
 
-class WebTransportH3(H3Connection):
-    # aioquic advertises only the draft-02 enable bit. Match web-transport-proto's
-    # newer MAX_SESSIONS settings for browsers that have retired that draft.
-    def _get_local_settings(self):
-        return {**super()._get_local_settings(), 0x2B603743: 1, 0xC671706A: 1}
-
-
 class Publisher(QuicConnectionProtocol):
     """One credit requests one Lite-06 frame on the same bidirectional stream."""
 
@@ -52,7 +46,7 @@ class Publisher(QuicConnectionProtocol):
 
     def quic_event_received(self, event):
         if isinstance(event, ProtocolNegotiated):
-            self.http = WebTransportH3(self._quic, enable_webtransport=True)
+            self.http = H3Connection(self._quic, enable_webtransport=True)
         if isinstance(event, ConnectionTerminated):
             print(event)
         if self.http is None:
@@ -75,6 +69,7 @@ def certificate():
     name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, HOST)])
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
             .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(HOST))]), critical=False)
             .not_valid_before(now - datetime.timedelta(minutes=1))
             .not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
     return QuicConfiguration(is_client=False, alpn_protocols=H3_ALPN, max_datagram_frame_size=65536,
