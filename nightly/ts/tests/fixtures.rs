@@ -536,12 +536,11 @@ fn typecheck(out: &Path) {
 		true => ", \"compilerOptions\": { \"lib\": [\"es2024\", \"esnext.disposable\", \"dom\"] }",
 		false => "",
 	};
-	let config = format!(
-		"{{ \"extends\": {:?}, \"files\": [], \"include\": [\"**/*.ts\"]{lib} }}\n",
-		runtime.display().to_string()
-	);
+	step::copy(&runtime, &out.join("tsconfig.runtime.json"));
+	let config =
+		format!("{{ \"extends\": \"./tsconfig.runtime.json\", \"files\": [], \"include\": [\"**/*.ts\"]{lib} }}\n");
 	step::write(&out.join("tsconfig.json"), config);
-	let mut reads = vec![out.to_path_buf(), runtime];
+	let mut reads = vec![out.to_path_buf()];
 	reads.extend(out.ancestors().map(|up| up.join("node_modules").join("@types")));
 	let output = Step {
 		tests: &crate::TESTS,
@@ -549,11 +548,12 @@ fn typecheck(out: &Path) {
 		reads: &refs(&reads),
 		writes: &[],
 	}
-	.attempt(Command::new("tsc").arg("-p").arg(out));
+	.try_compile(Command::new("tsc").arg("-p").arg(out));
 	assert!(
 		output.status.success(),
-		"tsc rejected the output:\n{}",
-		String::from_utf8_lossy(&output.stdout)
+		"tsc rejected the output:\n{}{}",
+		String::from_utf8_lossy(&output.stdout),
+		String::from_utf8_lossy(&output.stderr)
 	);
 }
 
@@ -895,7 +895,7 @@ fn shake(out: &Path) {
 			reads: &[out],
 			writes: &[],
 		}
-		.attempt(Command::new(bundler).args(args).arg(out.join("shake.ts")));
+		.try_compile(Command::new(bundler).args(args).arg(out.join("shake.ts")));
 		let bundle = String::from_utf8_lossy(&output.stdout);
 		assert!(
 			output.status.success(),

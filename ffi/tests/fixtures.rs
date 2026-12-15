@@ -1240,9 +1240,9 @@ fn api_cpp() {
 				tests: &TESTS,
 				stamp: &step::stamp(&obj),
 				reads: &[&src, include],
-				writes: &[],
+				writes: &[&obj],
 			}
-			.run(&mut cxx_command(&[include], 17, true, &src, &obj, None));
+			.compile(&mut cxx_command(&[include], 17, true, &src, &obj, None));
 		}));
 	}
 
@@ -1519,7 +1519,7 @@ fn cpp_exe(include: &Path, generated: &Path, standard: u8, plain: bool) -> PathB
 		reads: &[&src, include, generated],
 		writes: &[&obj],
 	}
-	.run(&mut cxx_command(
+	.compile(&mut cxx_command(
 		&[include, generated],
 		standard,
 		plain,
@@ -1543,7 +1543,7 @@ fn cpp_exe(include: &Path, generated: &Path, standard: u8, plain: bool) -> PathB
 		reads: &[&obj, &api.staticlib],
 		writes: &[&exe],
 	}
-	.run(cmd.arg(&api.staticlib).args(&api.native));
+	.compile(cmd.arg(&api.staticlib).args(&api.native));
 	exe
 }
 
@@ -1719,20 +1719,14 @@ fn cpp_strict(include: &Path, generated: &Path) {
 	let api_dir = dir.clone();
 	let mut cmd = clang();
 	jobs.push(Box::new(move || {
+		let object = api_dir.join("api.o");
 		Step {
 			tests: &TESTS,
 			stamp: &api_dir.join("api.stamp"),
 			reads: &[&src, include, generated],
-			writes: &[],
+			writes: &[&object],
 		}
-		.run(
-			cmd.arg("-c")
-				.arg("-I")
-				.arg(generated)
-				.arg(&src)
-				.arg("-o")
-				.arg(api_dir.join("api.o")),
-		);
+		.compile(cmd.arg("-c").arg("-I").arg(generated).arg(&src).arg("-o").arg(&object));
 	}));
 	let src = tests.join("api_strict.cpp");
 	let mut compile = |case: u8, message: Option<&'static str>| {
@@ -1830,7 +1824,7 @@ fn cxx(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path) {
 		reads: &[src, &link.include, &link.staticlib],
 		writes: &[exe],
 	};
-	step.run(&mut cxx_command(&[], standard, plain, src, exe, Some(link)));
+	step.compile(&mut cxx_command(&[], standard, plain, src, exe, Some(link)));
 }
 
 /// Compile `src` to an object or, with `link`, build the executable in one command.
@@ -1997,7 +1991,7 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 		reads: &[classes, &manifest_dir().join("tests").join("Caller.java"), &stdlib],
 		writes: &[&callers],
 	}
-	.run(
+	.compile(
 		Command::new("javac")
 			.args(["-Werror", "-Xlint:all", "-cp"])
 			.arg(&classpath)
@@ -3328,7 +3322,11 @@ fn api_py_types() {
 	let std = dir.join("rust2_std");
 	let mut mypy = Command::new("mypy");
 	mypy.args(["--strict", "--python-version", "3.11", "--cache-dir"])
-		.arg(scratch().join("mypy"))
+		.arg(if cfg!(target_os = "linux") {
+			PathBuf::from("/dev/null")
+		} else {
+			scratch().join("mypy")
+		})
 		.args([&module, &caller, &std]);
 	// npm installs a batch launcher on Windows.
 	let mut pyright = Command::new(if cfg!(windows) { "pyright.cmd" } else { "pyright" });
@@ -3340,7 +3338,12 @@ fn api_py_types() {
 			reads: &[&module, &caller, &config, &std],
 			writes: &[],
 		};
-		step.run(&mut cmd);
+		if checker == "mypy" {
+			step.compile(&mut cmd);
+		} else {
+			// Node uses io_uring, which cannot supply a complete trace.
+			step.run(&mut cmd);
+		}
 	}
 }
 
@@ -3931,6 +3934,7 @@ fn replayed(name: &str, reads: &[&Path], cmd: &mut Command, success: bool, sched
 		step = step.scheduled();
 	}
 	match success {
+		true if !scheduled && cmd.get_program() == "tsc" => step.compile(cmd),
 		true => step.run(cmd),
 		false => step.output(cmd),
 	}
@@ -4920,7 +4924,8 @@ fn api_go() {
 		step.run(&mut go(root, &["vet", "./..."]));
 	};
 	// The export's vet and the contract's build share no work with the module's vet and
-	// build, which reuses what that vet compiled, so the three run beside each other.
+	// build, so the three run beside each other. Local builds reuse the vet cache.
+	// Vango builds isolate their cache and can replay the entire link.
 	step::parallel(vec![
 		Box::new(|| vet("vet-export", &module.join("export"))),
 		Box::new(|| {
@@ -4983,7 +4988,7 @@ fn go_script(dir: &Path, module: &Path) {
 		reads: &[module, api_go_staticlib()],
 		writes: &[&targets],
 	};
-	step.run(go(module, &["build", "-o"]).arg(&targets).arg("./targets"));
+	step.compile(go(module, &["build", "-o"]).arg(&targets).arg("./targets"));
 	run(&mut Command::new(&targets));
 	for (case, message) in [
 		("target", "api_wasm_only: it is not on this library's target"),
@@ -5123,7 +5128,7 @@ fn go_build(module: &Path, exe: &Path) {
 		reads: &[module, api_go_staticlib()],
 		writes: &[exe],
 	};
-	step.run(go(module, &["build", "-o"]).arg(exe));
+	step.compile(go(module, &["build", "-o"]).arg(exe));
 }
 
 /// Under a `go.mod`, the generated packages import each other by its module, as the go
@@ -5510,7 +5515,7 @@ fn go_library(lib: &Path, export: &Path) {
 		reads: &[lib, objcopy],
 		writes: &[&stripped],
 	}
-	.run(
+	.compile(
 		Command::new(objcopy)
 			.args(["--remove-section=.llvmbc", "--remove-section=.llvmcmd"])
 			.args(["--remove-section=__LLVM,__bitcode", "--remove-section=__LLVM,__cmdline"])

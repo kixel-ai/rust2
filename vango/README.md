@@ -65,9 +65,22 @@ The command receives the keyed environment without shell bookkeeping variables o
 paths, symlinks or empty output directories stay local. Hits restore files into staging before replacing
 the outputs and replay stdout and stderr. `--verbose` reports hits, misses and producer CPU time.
 
+For a read-only compiler, `--compiler` applies the file-producing compiler's input contract to
+its captured streams. Use it only when runtime probes of CPU and memory settings, link metadata
+and special files cannot affect the result. Vango rejects writes other than `/dev/null` in this mode.
+Incomplete traces (including `io_uring`) never publish. Ordinary checks retain the stricter
+replayable-trace requirement.
+
 With `vango` on PATH, `rust2_step::Step::compile` uses this path on eligible Linux stamp misses.
-Use it for successful compiles with absolute path operands and no additional validation. Scheduled
-resampling under `RUST2_FRESH`, arbitrary checks, in-place updates and expected failures stay local.
+`Step::try_compile` returns both streams and the status so the caller can check them on every replay.
+Eligible steps include C++ builds, javac, Go links with a private build cache, mypy, tsc and the
+tree-shaking bundles. Local stamps key tool bytes, version and environment including
+`SOURCE_DATE_EPOCH`. Missing TypeScript type roots participate in the stamp and lookup probes.
+Before isolating a Go build and stripping its checkout-dependent build ID, Step checks tracing
+and daemon access with `vango exec --probe`. Offline builds keep the cache warmed by Go vet.
+Go vet shares mutable compiler state, pyright uses Node's untraceable I/O, and the differential
+runner prints worker-dependent summaries. These stay local along with scheduled resampling under
+`RUST2_FRESH`, arbitrary checks, in-place updates and expected failures.
 The Swift library builder shares each module separately under its existing lock. Linked output
 parents and older CLIs without `exec` use the original command. Wrapped compilers receive Step's
 filtered search path and no account-specific home, user or cache variables.

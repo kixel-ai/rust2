@@ -231,3 +231,67 @@ fn step_child() {
 	step.scheduled().compile(Command::new("cp").arg(&source).arg(&output));
 	assert_eq!(fs::read(output).unwrap(), b"hello");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn compiler_streams_and_absent_type_roots() {
+	let (runtime, server) = daemon();
+	let probe = |dir: &std::path::Path| {
+		Command::new(env!("CARGO_BIN_EXE_vango"))
+			.env("XDG_RUNTIME_DIR", dir)
+			.args(["exec", "--probe"])
+			.output()
+			.unwrap()
+	};
+	let online = probe(runtime.path());
+	assert!(online.status.success(), "{online:?}");
+	let run = |tree: &str, filter: &str, script: &str, hit: bool| {
+		let root = runtime.path().join(tree);
+		fs::create_dir_all(&root).unwrap();
+		fs::write(root.join("source"), "fixture").unwrap();
+		let output = Command::new(env!("CARGO_BIN_EXE_vango"))
+			.current_dir(&root)
+			.env("XDG_RUNTIME_DIR", runtime.path())
+			.args([
+				"exec",
+				"--verbose",
+				"--compiler",
+				"--inputs",
+				"source",
+				"--",
+				"sh",
+				"-c",
+				script,
+				"sh",
+				filter,
+			])
+			.output()
+			.unwrap();
+		let diagnostics = String::from_utf8(output.stderr).unwrap();
+		assert!(output.status.success(), "{diagnostics}");
+		assert_eq!(diagnostics.contains("hit cpu="), hit, "{diagnostics}");
+		assert!(diagnostics.contains("note"), "{diagnostics}");
+		output.stdout
+	};
+	// Grouped siblings still invalidate independently.
+	for (tree, second, hit) in [("first", "b", false), ("second", "b", true), ("second", "c", false)] {
+		let dir = runtime.path().join(tree).join("imports");
+		fs::create_dir_all(&dir).unwrap();
+		fs::write(dir.join("one"), "a").unwrap();
+		fs::write(dir.join("two"), second).unwrap();
+		assert_eq!(
+			run(tree, "both", "echo note >&2; cat imports/one imports/two", hit),
+			format!("a{second}").as_bytes()
+		);
+	}
+	let check = r#"printf '%s' "$1"; echo note >&2; if test -d node_modules/@types; then printf types; fi"#;
+	assert_eq!(run("first", "a", check, false), b"a");
+	assert_eq!(run("second", "a", check, true), b"a");
+	assert_eq!(run("second", "b", check, false), b"b");
+	fs::create_dir_all(runtime.path().join("second/node_modules/@types")).unwrap();
+	assert_eq!(run("second", "a", check, false), b"atypes");
+	for tree in ["first", "second"] {
+		run(tree, "a", "echo note >&2; echo changed > undeclared", false);
+		assert!(runtime.path().join(tree).join("undeclared").exists());
+	}
+	server.abort();
+}

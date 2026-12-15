@@ -113,8 +113,7 @@ pub fn check(cmd: &Command, output: &Output) {
 fn foreign(cmd: &Command, root: &Path, reads: &[&Path], writes: &[&Path]) -> Option<Command> {
 	if !cfg!(target_os = "linux")
 		|| std::env::var_os("RUST2_FRESH").is_some()
-		|| cmd.get_current_dir().is_some()
-		|| cmd.get_envs().next().is_some()
+		|| (cmd.get_program() != "go" && (cmd.get_current_dir().is_some() || cmd.get_envs().next().is_some()))
 		|| reads.is_empty()
 		|| root.to_str().is_none()
 	{
@@ -137,12 +136,22 @@ fn foreign(cmd: &Command, root: &Path, reads: &[&Path], writes: &[&Path]) -> Opt
 			return None;
 		}
 	}
+	// The local stamp includes absent type roots. Their appearance also changes
+	// the declared set, and the compiler's failed lookups remain in the trace.
+	let mut inputs = Vec::new();
 	for input in reads {
+		if cmd.get_program() == "tsc" && input.ends_with("node_modules/@types") && !input.try_exists().ok()? {
+			continue;
+		}
+		inputs.push(*input);
 		input.to_str()?;
 		let path = input.canonicalize().ok()?;
 		if !input.is_absolute() || writes.iter().any(|out| path.starts_with(out) || out.starts_with(&path)) {
 			return None;
 		}
+	}
+	if inputs.is_empty() {
+		return None;
 	}
 	let exe = std::env::split_paths(&std::env::var_os("PATH")?)
 		.map(|p| p.join("vango"))
@@ -150,7 +159,21 @@ fn foreign(cmd: &Command, root: &Path, reads: &[&Path], writes: &[&Path]) -> Opt
 	// Probe before delegating. A compiler exit code can also be a CLI
 	// error code, so never retry a failed compile based on its status.
 	let help = Command::new(&exe).args(["exec", "--help"]).output().ok()?;
-	if !help.status.success() || !String::from_utf8_lossy(&help.stdout).contains("--inputs") {
+	if !help.status.success()
+		|| !String::from_utf8_lossy(&help.stdout).contains(if writes.is_empty() { "--compiler" } else { "--inputs" })
+	{
+		return None;
+	}
+	// A private GOCACHE is expensive on a miss. Keep the ordinary Go
+	// command and its warm cache unless tracing and the daemon are available.
+	if cmd.get_program() == "go"
+		&& !Command::new(&exe)
+			.args(["exec", "--probe"])
+			.output()
+			.ok()?
+			.status
+			.success()
+	{
 		return None;
 	}
 	let mut wrapped = Command::new(exe);
@@ -162,13 +185,14 @@ fn foreign(cmd: &Command, root: &Path, reads: &[&Path], writes: &[&Path]) -> Opt
 			wrapped.env(key, value);
 		}
 	}
-	for key in ["XDG_RUNTIME_DIR", "SOURCE_DATE_EPOCH"] {
-		if let Some(value) = std::env::var_os(key) {
-			wrapped.env(key, value);
-		}
+	if let Some(value) = std::env::var_os("XDG_RUNTIME_DIR") {
+		wrapped.env("XDG_RUNTIME_DIR", value);
 	}
 	wrapped.current_dir(root).arg("exec");
-	for input in reads {
+	if writes.is_empty() {
+		wrapped.arg("--compiler");
+	}
+	for input in inputs {
 		wrapped.arg("--inputs").arg(input.strip_prefix(root).unwrap_or(input));
 	}
 	for output in writes {
@@ -194,7 +218,43 @@ trap 'exit 1' HUP INT TERM
 			"sh",
 		]);
 	}
+	if cmd.get_program() == "go" {
+		let module = cmd.get_current_dir()?.strip_prefix(root).ok()?;
+		let [output] = writes else { return None };
+		let mut args = cmd.get_args();
+		if args.next()? != "build" || args.next()? != "-o" || args.next()? != output.as_os_str() {
+			return None;
+		}
+		for (key, value) in cmd.get_envs() {
+			wrapped.env(key, value?);
+		}
+		// The Go cache is mutable, and a traced hit must not depend on it.
+		// Use a private one and resolve -o before changing into the module.
+		wrapped
+			.args([
+				"sh",
+				"-ec",
+				r#"cache=$(mktemp -d)
+trap 'rm -rf "$cache"' EXIT
+trap 'exit 1' HUP INT TERM
+export GOCACHE="$cache"
+module=$1 out=$PWD/$2
+shift 2
+go -C "$module" build -trimpath -ldflags=-buildid= -o "$out" "$@""#,
+				"sh",
+			])
+			.arg(module)
+			.arg(output.strip_prefix(root).ok()?)
+			.args(args);
+		return Some(wrapped);
+	}
 	wrapped.arg(cmd.get_program());
+	if cmd.get_program() == "javac" {
+		wrapped.arg("-J-XX:-UsePerfData");
+	}
+	if cmd.get_program() == "mypy" {
+		wrapped.env("PYTHONDONTWRITEBYTECODE", "1");
+	}
 	for arg in cmd.get_args() {
 		let path = Path::new(arg);
 		wrapped.arg(path.strip_prefix(root).unwrap_or(path));
@@ -231,6 +291,13 @@ impl Step<'_> {
 
 	/// Run a relocatable compiler whose only effects are the declared outputs.
 	pub fn compile(&self, cmd: &mut Command) -> Output {
+		let output = self.try_compile(cmd);
+		check(cmd, &output);
+		output
+	}
+
+	/// Capture a relocatable compiler's streams for assertions, including on hits.
+	pub fn try_compile(&self, cmd: &mut Command) -> Output {
 		self.execute(cmd, Execution::Compile)
 	}
 
@@ -308,9 +375,6 @@ impl Step<'_> {
 		}
 		let cmd = wrapped.as_mut().unwrap_or(cmd);
 		let output = output(cmd);
-		if mode == Execution::Compile {
-			check(cmd, &output);
-		}
 		let ended = output.status.code().is_some() || (!success && aborted(output.status));
 		if output.status.success() == success && ended {
 			self.record(&key, &output);
@@ -511,7 +575,7 @@ fn status(raw: i64) -> ExitStatus {
 	ExitStatus::from_raw(raw as u32)
 }
 
-/// What a step's output depends on besides its own files: its program, by path and version
+/// What a step's output depends on besides its own files: its program, by path, bytes and version
 /// or, for one the tests built, its bytes, its arguments, directory, and environment, and
 /// the content of each file it `reads`.
 fn key(tests: &Tests, cmd: &Command, reads: &[&Path]) -> String {
@@ -527,7 +591,7 @@ fn key(tests: &Tests, cmd: &Command, reads: &[&Path]) -> String {
 		None if extract.is_some() && program.file_stem() == Some("rust2-ffi".as_ref()) => {
 			format!("bytes {:016x}", digest_once(&program))
 		}
-		None => format!("version {:?}", version(&found)),
+		None => format!("version {:?}\nbytes {:016x}", version(&found), digest_once(&program)),
 	};
 	let mut key = format!("program {program:?}\n{identity}\n");
 	if let Some(path) = extract {
@@ -676,6 +740,7 @@ fn version(found: &Path) -> String {
 /// that temporary directory, such as a Cargo shim's session, which is left out.
 fn inherited() -> &'static [(OsString, OsString)] {
 	const PREFIXES: &[&str] = &[
+		"SOURCE_DATE_EPOCH",
 		"PATH",
 		"NIX_",
 		"CC",

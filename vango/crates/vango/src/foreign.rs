@@ -22,12 +22,18 @@ use vango_cache::{
 
 #[derive(clap::Args)]
 pub struct Action {
+	/// Check tracing and local daemon access without executing an action.
+	#[arg(long, exclusive = true)]
+	probe: bool,
 	/// File or tree read by the action. Repeat for multiple inputs.
 	#[arg(long, required = true)]
 	inputs: Vec<PathBuf>,
 	/// Exclusive file or tree to replace, relative to the working directory. Repeat as needed.
 	#[arg(long)]
 	outputs: Vec<PathBuf>,
+	/// Apply the compiler input contract to a read-only lint or compilation.
+	#[arg(long, conflicts_with = "outputs")]
+	compiler: bool,
 	/// Report cache disposition and producer CPU time.
 	#[arg(long)]
 	verbose: bool,
@@ -37,6 +43,17 @@ pub struct Action {
 
 impl Action {
 	pub fn run(self) -> Result<ExitCode> {
+		if self.probe {
+			Trace::probe()?;
+			let cache = Cache::discover()?;
+			let reader = cache.readers().first().context("no readable cache")?;
+			// Role sockets need read access, not administrative status access.
+			tokio::runtime::Builder::new_current_thread()
+				.enable_all()
+				.build()?
+				.block_on(reader.input_sets_local(Hasher::new().finalize()))?;
+			return Ok(ExitCode::SUCCESS);
+		}
 		let root = env::current_dir()?;
 		for (i, path) in self.outputs.iter().enumerate() {
 			ensure!(
@@ -118,6 +135,9 @@ impl Action {
 		let mut hash = Hasher::new();
 		hash.update(b"vango-foreign-v2\0");
 		field(&mut hash, env::consts::ARCH.as_bytes());
+		if self.compiler {
+			field(&mut hash, b"compiler");
+		}
 		let program = vango_cache::which_in(&self.command[0], &[])?;
 		let mut names = BTreeSet::from([format!("fixture:{}", map.path(&map.workspace.join(program))?)]);
 		hash.update(&(self.command.len() as u64).to_le_bytes());
@@ -219,13 +239,18 @@ impl Action {
 		if status.success() {
 			let publish = async {
 				let reads = trace.finish()?;
-				let inputs = if self.outputs.is_empty() {
+				let inputs = if self.compiler {
+					reads.compiler_inputs()?
+				} else if self.outputs.is_empty() {
 					reads
 						.replayable_inputs(|p| p == Path::new("/dev/null"))
 						.map_err(anyhow::Error::msg)?
 				} else {
 					reads.inputs(&self.outputs.iter().map(|p| map.workspace.join(p)).collect::<Vec<_>>())?
 				};
+				// A Go link probes thousands of siblings under the toolchain.
+				// Send their common parent once so the observation fits an IPC frame.
+				let mut siblings = BTreeMap::<_, BTreeSet<_>>::new();
 				for input in inputs {
 					let kind = match input {
 						Input::File(_) => "fixture",
@@ -233,7 +258,19 @@ impl Action {
 						Input::Directory(_) => "directory",
 						Input::Absent(_) => "absent",
 					};
-					names.insert(format!("{kind}:{}", map.path(input.path())?));
+					let name = format!("{kind}:{}", map.path(input.path())?);
+					if let Some((parent, leaf)) = name.rsplit_once('/') {
+						siblings.entry(parent.to_owned()).or_default().insert(leaf.to_owned());
+					} else {
+						names.insert(name);
+					}
+				}
+				for (parent, leaves) in siblings {
+					if leaves.len() == 1 {
+						names.insert(format!("{parent}/{}", leaves.first().unwrap()));
+					} else {
+						names.insert(format!("siblings:{}", serde_json::to_string(&(parent, leaves))?));
+					}
 				}
 				let inputs = map.observe(names, started)?.context("unstable inputs")?;
 				let mut files = vec![];

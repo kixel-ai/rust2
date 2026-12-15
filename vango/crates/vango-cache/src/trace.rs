@@ -169,6 +169,21 @@ impl Reads {
 		Ok(inputs)
 	}
 
+	/// Compiler reads for a command whose result is its streams alone.
+	/// As with file-producing compilers, runtime hardware probes must not
+	/// affect the result. A read-only compiler may not leave side effects.
+	pub fn compiler_inputs(&self) -> io::Result<Vec<Input>> {
+		if let Some(path) = self
+			.written
+			.keys()
+			.chain(&self.created)
+			.find(|p| *p != Path::new("/dev/null"))
+		{
+			return Err(io::Error::other(format!("compiler write at {}", path.display())));
+		}
+		self.inputs(&[])
+	}
+
 	/// Inputs for a hit that restores only the given private paths. Refuse external mutations,
 	/// observations the key cannot express and paths that changed kind before submission.
 	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Result<Vec<Input>, String> {

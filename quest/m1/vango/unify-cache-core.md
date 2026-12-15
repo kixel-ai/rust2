@@ -10,7 +10,7 @@ Non-goals: retiring `vango-shim` (it continues serving arbitrary/Nix/exotic Carg
 
 Decided 2026-12-14 (maintainer, `/quest-plan` Vango audit, amended after `/quest-review` and `/quest-advice`): ✅ unify the caching and execution implementation across `vango` and `vango-shim` and fix `vango`-to-`vango` cross-host hits while keeping `vango`'s distinct `-C metadata` (`exec.rs:1415-1449`) and profile defaults (`profile.rs:291-295`) and keeping a slim `vango-shim` for Cargo builds (rejected: matching Cargo's `-C metadata` hash for cross-driver hits; freezing `vango-shim` and replacing Cargo everywhere; keeping duplicated caching engines).
 
-- **Split crate responsibilities cleanly:** separate `vango-cache`'s pure CAS/daemon/protocol core from OS process isolation/tracing (`trace`, `mounts`, `timed`) and the shared Rust execution/keying layer so [foreign-actions](/quest/m1/vango/foreign-actions.md) and both Rust drivers build on clean boundaries.
+- **Split crate responsibilities cleanly:** separate `vango-cache`'s pure CAS/daemon/protocol core from OS process isolation/tracing (`trace`, `mounts`, `timed`) and the shared Rust execution/keying layer so [foreign actions](/vango/README.md#foreign-actions) and both Rust drivers build on clean boundaries.
 - **Portable `vango`-to-`vango` action keys & toolchain identity:**
   - Replace `vango`'s literal `sysroot` path hash (`exec.rs:244-246`) with the shared content-hashed toolchain identity (`rustc`, chained wrappers, `librustc_driver`, target stdlib).
   - Add `cargo:` root normalization and normalize registry source paths and `-L native=<OUT_DIR>` (`vango/src/cache.rs:345-352, 381-399`) so two hosts or worktrees with different `CARGO_HOME` or Nix store paths share `vango` builds cleanly.

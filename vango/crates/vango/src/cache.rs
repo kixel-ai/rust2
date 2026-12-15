@@ -514,6 +514,20 @@ impl Inputs<'_> {
 			return Ok(env_digest(value.as_deref()));
 		}
 		let invalid = || io::Error::new(io::ErrorKind::InvalidData, format!("unknown input {name}"));
+		if let Some(group) = name.strip_prefix("siblings:") {
+			let (parent, leaves): (String, Vec<String>) = serde_json::from_str(group)?;
+			if !matches!(
+				parent.split_once(':'),
+				Some(("fixture" | "listing" | "directory" | "absent", _))
+			) {
+				return Err(invalid());
+			}
+			let mut hash = Hasher::new();
+			for leaf in leaves {
+				hash.update(self.rehash(&format!("{parent}/{leaf}"), latest)?.as_bytes());
+			}
+			return Ok(hash.finalize());
+		}
 		let (kind, path) = name.split_once(':').ok_or_else(invalid)?;
 		let (base, relative) = path.split_once(':').ok_or_else(invalid)?;
 		let path = match base {

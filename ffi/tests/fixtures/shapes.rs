@@ -3204,7 +3204,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&module, &lib],
 				writes: &[&exe],
 			};
-			step.run(super::go(&module, &["build", "-o"]).arg(&exe));
+			step.compile(super::go(&module, &["build", "-o"]).arg(&exe));
 			run(&mut Command::new(&exe))
 		}
 		"web" => {
@@ -3225,7 +3225,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&main, &web, &config, &std],
 				writes: &[],
 			};
-			step.run(Command::new("tsc").arg("-p").arg(&dir));
+			step.compile(Command::new("tsc").arg("-p").arg(&dir));
 			run(Command::new("node")
 				.arg("main.ts")
 				.current_dir(&dir)

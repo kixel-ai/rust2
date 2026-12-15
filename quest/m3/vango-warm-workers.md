@@ -22,4 +22,3 @@ Implementation (gated on post-CAS miss measurements):
 ## Required
 
 - [Fleet cutover](/quest/m0/vango-cache/rust2-cutover.md) - measure cold-worktree and queue misses before considering resident workers
-- [Remaining foreign actions](/quest/m1/vango/foreign-actions.md) - measure JVM and Node misses after lint and verdict adoption
