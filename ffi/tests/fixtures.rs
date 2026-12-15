@@ -1193,7 +1193,8 @@ fn api_cpp() {
 	}
 
 	if !cfg!(target_env = "msvc") {
-		jobs.extend(cpp_strict(&include, &generated));
+		// Only the diagnostic cases need the precompiled header.
+		jobs.push(Box::new(|| cpp_strict(&include, &generated)));
 	}
 
 	// Each crate's header builds alone, needing only the headers it includes.
@@ -1645,7 +1646,7 @@ int main() {{}}
 /// `RUST2_CLANG`, adds `-Wlifetime-safety`; Linux, where the merge gate runs, requires it,
 /// and elsewhere without it, as on the nightly's Apple Clang leg, the platform's `clang++`
 /// runs every check but that one.
-fn cpp_strict<'a>(include: &'a Path, generated: &'a Path) -> Vec<Box<dyn FnOnce() + Send + 'a>> {
+fn cpp_strict(include: &Path, generated: &Path) {
 	let clang23 = std::env::var_os("RUST2_CLANG");
 	assert!(
 		clang23.is_some() || !cfg!(target_os = "linux"),
@@ -1671,7 +1672,7 @@ fn cpp_strict<'a>(include: &'a Path, generated: &'a Path) -> Vec<Box<dyn FnOnce(
 		cmd.arg("-I").arg(include);
 		cmd
 	};
-	let mut jobs: Vec<Box<dyn FnOnce() + Send + 'a>> = Vec::new();
+	let mut jobs: Vec<Box<dyn FnOnce() + Send + '_>> = Vec::new();
 	// Parse the same headers once for all the independent diagnostic cases.
 	// Step keys their contents, so touching a header must not invalidate the PCH.
 	let pch = dir.join("api.pch");
@@ -1772,7 +1773,7 @@ fn cpp_strict<'a>(include: &'a Path, generated: &'a Path) -> Vec<Box<dyn FnOnce(
 		}
 		compile(case, Some(message));
 	}
-	jobs
+	step::parallel(jobs);
 }
 
 /// What a program links of an export: its headers, its static library, and what that
@@ -1918,18 +1919,24 @@ fn cpp_protocol(scripts: &[protocol::Script]) {
 }
 
 /// The generated Kotlin, compiled with `tests/api.kt` against the library's JNI
-/// functions, runs its script on the JVM, then refuses a library of another contract.
+/// functions, runs its script on the JVM and refuses a library of another contract.
 #[test]
 fn api_kotlin() {
-	// Packing needs only the library, so it can overlap the Kotlin compilation.
-	let (classes, packed) = std::thread::scope(|scope| {
+	// The script and protocol read the compiled classes in their own JVMs.
+	// Only the bundled caller needs to wait for compression.
+	std::thread::scope(|scope| {
 		let packed = scope.spawn(packed_library);
-		(kotlin_classes(), packed.join().unwrap())
+		let classes = kotlin_classes();
+		let api = api_host();
+		let script = classes.clone();
+		scope.spawn(move || kotlin_script(api, &script));
+		kotlin_callers(api, &classes, &packed.join().unwrap());
 	});
-	let api = api_host();
-	let java = |classpath: &[&Path], args: &[&str]| kotlin_vm(&api.lib, classpath, args);
+}
+
+fn kotlin_script(api: &HostGlue, classes: &Path) {
 	// Each run replays while what the JVM loads of the binding is unchanged.
-	let reads = kotlin_reads(&api.lib, &classes);
+	let reads = kotlin_reads(&api.lib, classes);
 	let reads = reads.each_ref().map(PathBuf::as_path);
 	kotlin(
 		native::transcript(),
@@ -1940,26 +1947,28 @@ fn api_kotlin() {
 			("outputs", native::outputs()),
 			("returns", native::returns()),
 		],
-		&|args| java(&[&classes], args),
+		&|args| kotlin_vm(&api.lib, &[classes], args),
 		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
 	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin"),
 		&protocol::scripts(0, KOTLIN_PROTOCOL_SEEDS, PROTOCOL_STEPS, protocol::Profile::KOTLIN),
-		&kotlin_reads(&api.lib, &classes).each_ref().map(PathBuf::as_path),
-		|| protocol_kotlin(api, &classes),
+		&reads,
+		|| protocol_kotlin(api, classes),
 	);
+}
 
+fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 	// Plain Java calls the same classes: javac refuses a `catch` of an exception no function
 	// declares, and a companion's function called on its class.
 	let callers = scratch().join("api").join("java");
 	let stdlib = kotlin_stdlib();
-	let classpath = std::env::join_paths([classes.as_path(), stdlib.as_path()]).unwrap();
+	let classpath = std::env::join_paths([classes, stdlib.as_path()]).unwrap();
 	Step {
 		tests: &crate::TESTS,
 		stamp: &step::stamp(&callers),
-		reads: &[&classes, &manifest_dir().join("tests").join("Caller.java"), &stdlib],
+		reads: &[classes, &manifest_dir().join("tests").join("Caller.java"), &stdlib],
 		writes: &[&callers],
 	}
 	.run(
@@ -1973,11 +1982,11 @@ fn api_kotlin() {
 	let caller = run(Command::new("java")
 		.arg(format!("-Djava.library.path={}", api.lib.display()))
 		.arg("-cp")
-		.arg(std::env::join_paths([callers.as_path(), classes.as_path(), stdlib.as_path()]).unwrap())
+		.arg(std::env::join_paths([callers.as_path(), classes, stdlib.as_path()]).unwrap())
 		.arg("Caller"));
 	assert_eq!(printed(&caller), "java\n", "plain Java calls the binding");
-	bundled_library(api, &packed, &[callers.as_path(), classes.as_path(), stdlib.as_path()]);
-	jvm_names_exist(api, &classes);
+	bundled_library(api, packed, &[callers.as_path(), classes, stdlib.as_path()]);
+	jvm_names_exist(api, classes);
 
 	let generated = std::fs::read_to_string(api.out.join("kotlin/api.kt")).expect("generated Kotlin");
 	for method in ["divide", "corner", "fingerprint", "return_values"] {
@@ -2002,7 +2011,7 @@ fn api_kotlin() {
 	mismatched[at[0]] ^= 0xff;
 	let shadow = scratch().join("api").join("kotlin-mismatched");
 	step::write(&shadow.join("api").join("_Native.class"), &mismatched);
-	let output = java(&[&shadow, &classes], &[]).output().unwrap();
+	let output = kotlin_vm(&api.lib, &[&shadow, classes], &[]).output().unwrap();
 	failed(&output, "a mismatched contract");
 	let stderr = String::from_utf8_lossy(&output.stderr);
 	assert!(
@@ -2834,6 +2843,11 @@ fn java_reaches(declared: &[(String, String, Vec<String>)]) {
 /// and `tests/protocol.kt` into `dest`.
 fn kotlinc(out: &Path, script: &Path, dest: &Path) -> Command {
 	let mut cmd = kotlin_tool("kotlinc");
+	// These short-lived compiler JVMs compete with Clang and Cargo for CPU on macOS.
+	// Use only the first JIT tier for the compiler, leaving the tested JVM unchanged.
+	if cfg!(target_os = "macos") {
+		cmd.arg("-J-XX:TieredStopAtLevel=1");
+	}
 	cmd.args(["-Werror", "-cp"])
 		.arg(coroutines())
 		// The generated Kotlin, `api.kt` and the `rust2.std` package beside it.

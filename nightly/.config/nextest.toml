@@ -89,3 +89,10 @@ max-threads = 4
 platform = 'cfg(target_os = "linux")'
 filter = "package(rust2-ffi-tests) & binary(fixtures) & !test(/^api_/) & !test(/^shapes::/) & !test(=two_exports_share_kotlin_std)"
 test-group = "ffi-exports"
+
+# On macOS the host fixtures share one export. Start them before lock's burst
+# of independent exports and the separate Android and Linux surface builds.
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = "package(rust2-ffi-tests) & binary(fixtures) & test(/^api_/) & !test(/^api_kotlin_android_/) & !test(=api_surface)"
+priority = 60

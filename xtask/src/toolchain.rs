@@ -1,9 +1,9 @@
 //! The one place a command learns which toolchain it runs on.
 
-use std::cell::OnceCell;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use crate::{Error, Result, run};
 
@@ -32,7 +32,7 @@ const INHERITED: [&str; 4] = [
 /// The checkout, and how each toolchain is reached from it.
 pub struct Repo {
 	root: PathBuf,
-	nightly: OnceCell<Nightly>,
+	nightly: OnceLock<Nightly>,
 }
 
 /// How a command reaches the nightly.
@@ -48,7 +48,7 @@ impl Repo {
 	pub fn new(root: PathBuf) -> Self {
 		Self {
 			root,
-			nightly: OnceCell::new(),
+			nightly: OnceLock::new(),
 		}
 	}
 

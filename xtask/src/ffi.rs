@@ -189,10 +189,14 @@ impl Task {
 			Self::CheckBoth | Self::Surface { .. } => {
 				let driver = exporter(repo)?;
 				write(repo, &driver, None)?;
+				// Finish pinning both facades before any parallel reader uses the checkout.
+				Facade::Web.write(repo, None)?;
+				let surfaces = || surface(repo, &driver, self != Self::Surface { check: false });
 				if self == Self::CheckBoth {
-					c::test(repo)?;
+					both(|| c::test(repo), surfaces)
+				} else {
+					surfaces()
 				}
-				surface(repo, &driver, self != Self::Surface { check: false })
 			}
 		}
 	}
@@ -304,7 +308,6 @@ const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
 
 fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 	let dir = repo.root().join("ffi");
-	Facade::Web.write(repo, None)?;
 	let native = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
 		let api: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("target/export/moq/api.json"))?)
 			.map_err(|err| Error::msg(format!("reading moq's API: {err}")))?;
@@ -337,30 +340,49 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 			"api_surface",
 		]))?;
 	}
-	run(export(repo, driver)?.args([
-		"--manifest-path",
-		".work/moq-ffi-web/Cargo.toml",
-		"--target",
-		"wasm32-wasip1",
-		"--out",
-		"target/surface/moq-web",
-	]))?;
 	let std = "target/surface/std";
 	clear(&dir.join(std))?;
 	run(export(repo, driver)?.args(["--std", std]))?;
-	for args in [
-		&[std, "surface/std"][..],
-		&["--std", std, native, "surface/moq"],
-		&["--std", std, "target/surface/moq-web", "surface/moq-web", "web.d.ts"],
-	] {
+	let render = |args: &[&str]| {
 		run(repo
 			.command(Nightly, PYTHON)?
 			.current_dir(&dir)
 			.args(["-I", "surface/surface.py"])
 			.args(check.then_some("--check"))
-			.args(args))?;
+			.args(args))
+	};
+	let web = || {
+		run(export(repo, driver)?.args([
+			"--manifest-path",
+			".work/moq-ffi-web/Cargo.toml",
+			"--target",
+			"wasm32-wasip1",
+			"--out",
+			"target/surface/moq-web",
+		]))
+	};
+	// The native render reads only its export and std. When updating snapshots,
+	// finish both exports before writing any of them.
+	let native_surfaces = || {
+		render(&[std, "surface/std"])?;
+		render(&["--std", std, native, "surface/moq"])
+	};
+	if check {
+		both(web, native_surfaces)?;
+	} else {
+		web()?;
+		native_surfaces()?;
 	}
-	Ok(())
+	render(&["--std", std, "target/surface/moq-web", "surface/moq-web", "web.d.ts"])
+}
+
+/// Wait for both checks, reporting the first in recipe order if both fail.
+fn both(first: impl FnOnce() -> Result<()> + Send, second: impl FnOnce() -> Result<()>) -> Result<()> {
+	std::thread::scope(|scope| {
+		let first = scope.spawn(first);
+		let second = second();
+		first.join().unwrap().and(second)
+	})
 }
 
 pub fn package(repo: &Repo, out: &Path) -> Result<()> {
