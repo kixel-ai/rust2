@@ -33,6 +33,8 @@ Follow the [maintainer decisions](https://github.com/kixel-ai/rust2/pull/1810#is
 
 Five matched GNU ld pairs after buffering gave median Vango/Cargo ratios of 1.228 on rust2 and 1.051 on moq. The script duration difference changed sign on both. On rust2 the required integration test took another 2.15 s after the binary, then links took 2.31 s.
 
-Measure the serial archive commands and the final linker separately from compiler work. Match child command lines and record CPU and elapsed time to distinguish extra work from contention. Keep the paired Cargo HTML reports and Vango JSON traces under `.tmp/vango-bench/cold-pairs/`, separate from default-profile warm results. Continue with GNU ld on both sides.
+[Serial archives and final links](/bench/build/README.md#serial-archives-and-final-links) on x86-64 showed no extra archive work. The longest GNU links were CPU-bound. Median Vango/Cargo ratios were 1.168 on rust2 and 1.059 on moq. Bundled LLD linked successfully and gave 1.129 and 1.015 respectively. With LLD on rust2, Vango finished its binary at 11.86 s, the dependent test at 12.74 s and spent 0.33 s linking tests. Cargo finished its binary at 11.67 s, after its concurrent test.
 
-Repeat the paired builds with bundled LLD after the [hidden symbol fix](https://github.com/kixel-ai/rust2/pull/1869). Keep those results separate from the GNU ld series.
+Decided 2026-12-15 (afk, /quest-afk): reuse the executable digest when writing the link stamp and launch table. One avoided read measured 35 ms on the largest moq unified link. This cannot close the wall-time gap.
+
+Look for compiler work that can finish earlier on the binary’s dependency chain. On moq, measure which test groups can be proven complete before the last compile without changing isolation, group membership or key order. Keep the binary dependency, compare GNU ld and bundled LLD separately with `--cold-pairs`, and retain Cargo HTML and Vango JSON reports under `.tmp/vango-bench/cold-pairs/`.

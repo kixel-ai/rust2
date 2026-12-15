@@ -628,7 +628,10 @@ static ANNOUNCE: extern "C" fn() = announce;
 	.into_iter()
 	.map(|(package, target)| launch(package, target))
 	.collect();
+	let bytes = fs::read(shared[0]["executable"].as_str().unwrap()).unwrap();
+	let binary = vango_cache::Hasher::new().update(&bytes).finalize();
 	for launch in &shared {
+		assert_eq!(launch["baseline_binary_digest"], binary.to_hex().as_str());
 		assert!(launch["isolated"].is_null(), "{launch:#}");
 		assert!(launch["test_id"].is_string(), "{launch:#}");
 		assert_eq!(launch["executable"], shared[0]["executable"]);
@@ -659,7 +662,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	let (_, cached, ran) = Harness::counts(&harness.vango(&["test", "--workspace", "--no-run", "-j1"]));
 	assert_eq!((cached, ran), (0, 0));
 	assert_eq!(
-		serde_json::from_slice::<serde_json::Value>(&fs::read(launches).unwrap()).unwrap(),
+		serde_json::from_slice::<serde_json::Value>(&fs::read(&launches).unwrap()).unwrap(),
 		table
 	);
 
@@ -668,6 +671,10 @@ static ANNOUNCE: extern "C" fn() = announce;
 	let restored = harness.vango(&["test", "--no-sandbox", "--real-time", "--workspace"]);
 	assert_eq!(Harness::counts(&restored).2, 0);
 	assert_eq!(results(&restored.stdout), results(&cargo.stdout));
+	assert_eq!(
+		serde_json::from_slice::<serde_json::Value>(&fs::read(launches).unwrap()).unwrap(),
+		table
+	);
 
 	// Recorded links name this checkout's files, so another worktree restores them after this one is gone.
 	let mut harness = harness;

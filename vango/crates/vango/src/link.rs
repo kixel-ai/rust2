@@ -29,7 +29,7 @@ use vango_cache::{Digest, Hasher, InputSet};
 use crate::{
 	Session,
 	cache::{Inputs, field},
-	exec::{Ambient, Built, Ctx, Origin, Stamp, ambient, file_outputs, files_digest},
+	exec::{Ambient, Built, Ctx, Origin, Stamp, ambient, digest_with, file_outputs},
 	layout::{Layout, Layouts},
 	rustc::{links, utf8},
 	toolchain::{Platform, Toolchain},
@@ -858,14 +858,13 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 					let mut action =
 						crate::explain::Action::link(session, index, group.iter().map(|m| m.unit).collect());
 					let linked = link(context, built, &group, name.as_deref(), &mut action);
-					context.record(action, linked.as_ref().map(|(_, origin)| *origin));
-					let (exe, origin) = linked?;
+					context.record(action, linked.as_ref().map(|result| result.origin));
+					let linked = linked?;
 					if session.verbose {
-						let file = exe.file_name().unwrap_or_default().display();
-						eprintln!("{:>9} linking {file}", origin.label());
+						let file = linked.exe.file_name().unwrap_or_default().display();
+						eprintln!("{:>9} linking {file}", linked.origin.label());
 					}
-					let digest = crate::cache::file_digest(&exe)?.to_hex().to_string();
-					Ok(Linked { exe, origin, digest })
+					Ok(linked)
 				})
 			})
 			.collect();
@@ -1225,7 +1224,7 @@ fn link(
 	group: &[&Member],
 	unified: Option<&str>,
 	action: &mut crate::explain::Action,
-) -> Result<(PathBuf, Origin)> {
+) -> Result<Linked> {
 	let session = context.session;
 	let kind = session.graph.units[group[0].unit].kind;
 	let layout = context.layouts.get(kind);
@@ -1290,17 +1289,39 @@ fn link(
 	};
 	let stamp = layout.stamp(&format!("link-{name}"));
 	if Stamp::fresh(context, &stamp, key, &inputs, deps)?.is_some_and(|s| s.files.first() == Some(&exe)) {
-		return Ok((exe, Origin::Fresh));
+		// A fresh stamp can describe a splice baseline. Launch the bytes on disk.
+		let digest = crate::cache::file_digest(&exe)?.to_hex().to_string();
+		return Ok(Linked {
+			exe,
+			origin: Origin::Fresh,
+			digest,
+		});
 	}
+	// The launch table needs the executable alone. Reuse its hash in the stamp,
+	// which also covers relative paths and any prelinked libraries.
+	let record = |files: &[PathBuf], origin| -> Result<Linked> {
+		let binary = crate::cache::file_digest(&exe)?;
+		let digest = digest_with(deps, files, |path| {
+			if path == exe {
+				Ok(binary)
+			} else {
+				crate::cache::file_digest(path)
+			}
+		})?;
+		Stamp::write(&stamp, key, InputSet::default(), files, digest, Vec::new())?;
+		Ok(Linked {
+			exe: exe.clone(),
+			origin,
+			digest: binary.to_hex().to_string(),
+		})
+	};
 	let reason = match context.cache.fetch(key, &inputs, deps, action)? {
 		Lookup::Hit(restored) => {
 			ensure!(
 				restored.files.first() == Some(&exe),
 				"a cached link restored unexpected files"
 			);
-			let digest = files_digest(deps, &restored.files)?;
-			Stamp::write(&stamp, key, InputSet::default(), &restored.files, digest, Vec::new())?;
-			return Ok((exe, Origin::Cache(restored.source)));
+			return record(&restored.files, Origin::Cache(restored.source));
 		}
 		Lookup::Miss(reason) => reason,
 	};
@@ -1402,14 +1423,13 @@ fn link(
 	args.extend(thread.map(String::from));
 	let _ = fs::remove_file(&exe);
 	cpu += run(context, action, Command::new(program).args(&args))?;
-	let digest = files_digest(deps, &files)?;
-	Stamp::write(&stamp, key, InputSet::default(), &files, digest, Vec::new())?;
+	let linked = record(&files, Origin::Ran(cpu, reason))?;
 	if context.cache.enabled() {
 		context
 			.cache
 			.commit(key, InputSet::default(), cpu, file_outputs(deps, &files)?);
 	}
-	Ok((exe, Origin::Ran(cpu, reason)))
+	Ok(linked)
 }
 
 /// Run a linker step as rustc runs its linker, with the toolchain's tools first on `PATH`.
