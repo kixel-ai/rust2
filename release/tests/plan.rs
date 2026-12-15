@@ -9,6 +9,15 @@ use std::process::Command;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+/// Keep Nix Cargo's curl override out of scratch tools, as in the release fixture.
+fn fixture_command(program: &str) -> Command {
+	let mut command = Command::new(program);
+	if cfg!(target_os = "macos") {
+		command.env_remove("DYLD_LIBRARY_PATH");
+	}
+	command
+}
+
 struct Fixture {
 	_dir: tempfile::TempDir,
 	root: PathBuf,
@@ -112,7 +121,7 @@ impl Fixture {
 	}
 
 	fn git_with(&self, env: &[(&str, &str)], args: &[&str]) -> String {
-		let output = Command::new("git")
+		let output = fixture_command("git")
 			.arg("-C")
 			.arg(&self.root)
 			.args([
@@ -140,7 +149,7 @@ impl Fixture {
 	}
 
 	fn lock(&self) {
-		let status = Command::new(env!("CARGO"))
+		let status = fixture_command(env!("CARGO"))
 			.args(["generate-lockfile", "--offline", "--quiet", "--manifest-path"])
 			.arg(self.root.join("Cargo.toml"))
 			.status()
@@ -175,7 +184,7 @@ impl Fixture {
 			return;
 		}
 		let packed = self.packed();
-		let mut cargo = Command::new(env!("CARGO"));
+		let mut cargo = fixture_command(env!("CARGO"));
 		cargo
 			.args([
 				"package",
@@ -222,7 +231,7 @@ impl Fixture {
 
 	/// Plan with `setup` adjusting the command, such as its environment.
 	fn run_with(&self, setup: impl FnOnce(&mut Command)) -> Result<Value, String> {
-		let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
+		let mut command = fixture_command(env!("CARGO_BIN_EXE_rust2-release"));
 		self.api(&mut command);
 		setup(&mut command);
 		if command.get_args().next().is_none() {
@@ -654,7 +663,7 @@ fn first_release_publishes_the_manifest_version() {
 	assert_eq!(krate(&plan, "delta")["next"], "0.3.0");
 	// A first release breaks no one.
 	assert_eq!(breaking(&plan), Vec::<&str>::new());
-	let output = Command::new(env!("CARGO_BIN_EXE_rust2-release"))
+	let output = fixture_command(env!("CARGO_BIN_EXE_rust2-release"))
 		.args(["plan", "--index"])
 		.arg(&fixture.index)
 		.arg("--manifest-path")
@@ -2009,7 +2018,7 @@ fn non_utf8_path_outside_the_workspace_is_ignored() {
 	let fixture = pair();
 	// Staged through Git's plumbing, since Windows has no file name that isn't Unicode.
 	let blob = fixture.git(&["hash-object", "-w", "alpha/src/lib.rs"]);
-	let mut index = Command::new("git")
+	let mut index = fixture_command("git")
 		.arg("-C")
 		.arg(&fixture.root)
 		.args(["update-index", "--index-info"])
@@ -2175,7 +2184,7 @@ fn a_crate_with_only_prereleases_published_needs_no_bootstrap() {
 	let plan = fixture.plan();
 	expect(&plan, &[("alpha", "1.0.0", "new")]);
 	assert_eq!(breaking(&plan), Vec::<&str>::new());
-	let output = Command::new(env!("CARGO_BIN_EXE_rust2-release"))
+	let output = fixture_command(env!("CARGO_BIN_EXE_rust2-release"))
 		.args(["plan", "--index"])
 		.arg(&fixture.index)
 		.arg("--manifest-path")

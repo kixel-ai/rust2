@@ -375,8 +375,9 @@ done
 /// Keep the user's configuration, credentials, and caches, and the harness's clippy wrapper,
 /// away from the scratch repositories.
 fn isolate(command: &mut Command, home: &Path) {
-	// The test runner's library overrides make dyld search for replacements on every
-	// Git and Cargo launch. The fixture's tools use their own linked libraries.
+	// Nix's Cargo wrapper exports a curl override that nextest passes through.
+	// Unlike SIP-protected system tools, Nix git, cargo, rustc and cargo-semver-checks
+	// all pay for dyld's extra library searches when they inherit it.
 	#[cfg(target_os = "macos")]
 	command.env_remove("DYLD_LIBRARY_PATH");
 	command
