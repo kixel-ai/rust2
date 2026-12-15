@@ -84,7 +84,7 @@ pub fn group<'a>(
 		_ => return Ok(None),
 	};
 	let mut hasher = Hasher::new();
-	field(&mut hasher, b"vango-prelink-v1");
+	field(&mut hasher, b"vango-prelink-v2");
 	// The linker and its environment, as the enclosing link keys them.
 	let scope = match linker.digest {
 		Some(digest) => {
@@ -106,6 +106,18 @@ pub fn group<'a>(
 	let mut crates = Vec::new();
 	for dep in super::closure(units, unit) {
 		let lib = &units[dep];
+		// An unbundled native library reaches the shared link via -L, outside the rlib.
+		if lib.mode == Mode::RunCustomBuild {
+			let output = built(dep);
+			if output
+				.script
+				.as_ref()
+				.is_some_and(|s| !s.directives.link_search.is_empty())
+			{
+				hasher.update(output.digest.as_bytes());
+			}
+			continue;
+		}
 		let rlib = lib.mode == Mode::Build
 			&& lib.kind == root.kind
 			&& lib
