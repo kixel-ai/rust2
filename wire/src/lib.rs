@@ -281,21 +281,76 @@ impl<'a> Scope<'a, '_> {
 		}
 	}
 
-	// Definitions are checked independently, but only their uses supply concrete
-	// arguments for generic flattened fields.
-	fn instances(&self, shape: &'a Shape, active: &mut BTreeSet<&'a str>) -> Result<(), String> {
-		let mut visit = |item| self.instances(item, active);
+	fn argument(&self, name: &str) -> Result<Option<(&'a Shape, &Self)>, String> {
+		let Some((params, args, parent)) = self.bindings else {
+			return Ok(None);
+		};
+		let (_, arg) = params
+			.iter()
+			.zip(args)
+			.find(|(p, _)| *p == name)
+			.ok_or_else(|| format!("missing argument for {name}"))?;
+		Ok(Some((arg, parent)))
+	}
+
+	// Key collection has already rejected cycles along flattened edges.
+	fn flattened_option(&self, shape: &'a Shape) -> Result<bool, String> {
 		match shape {
-			Shape::Reference(name, args) if !args.is_empty() => {
+			Shape::Nullable(_) => Ok(true),
+			Shape::Parameter(name) => match self.argument(name)? {
+				Some((arg, parent)) => parent.flattened_option(arg),
+				None => Ok(false),
+			},
+			Shape::Reference(name, args) => {
+				let target = self.types.get(name).ok_or_else(|| format!("missing type {name}"))?;
+				self.bind(target, args).flattened_option(&target.shape)
+			}
+			Shape::Newtype(inner) | Shape::From(inner) | Shape::TryFrom(inner) => self.flattened_option(inner),
+			_ => Ok(false),
+		}
+	}
+
+	// A trial reader can steal a request from a later alternative, or turn
+	// None into Some. Even a compatible widening of its dependencies matters.
+	fn instances(&self, shape: &'a Shape, trial: bool, graph: &mut Graph<'a>) -> Result<(), String> {
+		let trial = trial || matches!(shape, Shape::Untagged(_));
+		let mut visit = |item| self.instances(item, trial, graph);
+		match shape {
+			Shape::Parameter(name) if trial => {
+				if let Some((arg, parent)) = self.argument(name)? {
+					parent.instances(arg, true, graph)?;
+				}
+			}
+			Shape::Reference(name, args) => {
 				for arg in args {
 					visit(arg)?;
 				}
-				if active.insert(name) {
-					let target = self.types.get(name).ok_or_else(|| format!("missing type {name}"))?;
+				if !trial && args.is_empty() {
+					return Ok(());
+				}
+				let target = self.types.get(name).ok_or_else(|| format!("missing type {name}"))?;
+				if trial && graph.trials.insert(name, &target.shape).is_none() {
+					// Arguments were visited in the caller. Follow each definition once,
+					// even for recursive types whose arguments grow at every step.
+					Scope {
+						types: self.types,
+						bindings: None,
+					}
+					.instances(&target.shape, true, graph)?;
+				}
+				if !args.is_empty()
+					&& !graph
+						.path
+						.iter()
+						.any(|s| matches!(s, Shape::Reference(n, _) if n == name))
+				{
 					let scope = self.bind(target, args);
-					scope.objects(&target.shape)?;
-					scope.instances(&target.shape, active)?;
-					active.remove(name.as_str());
+					graph.path.push(shape);
+					graph
+						.objects
+						.push((graph.path.clone(), &target.shape, scope.objects(&target.shape)?));
+					scope.instances(&target.shape, false, graph)?;
+					graph.path.pop();
 				}
 			}
 			Shape::Record(record) | Shape::Flatten(record, _) => {
@@ -304,7 +359,7 @@ impl<'a> Scope<'a, '_> {
 				}
 				if let Shape::Flatten(_, fields) = shape {
 					for field in fields {
-						visit(&field.value)?;
+						self.instances(&field.value, trial || self.flattened_option(&field.value)?, graph)?;
 					}
 				}
 			}
@@ -351,23 +406,19 @@ impl<'a> Keys<'a> {
 		Ok(())
 	}
 
-	fn collect(
-		&mut self,
-		shape: &'a Shape,
-		scope: &Scope<'a, '_>,
-		stack: &mut BTreeSet<&'a str>,
-	) -> Result<(), String> {
+	fn collect(&mut self, shape: &'a Shape, scope: &Scope<'a, '_>, stack: &mut Vec<&'a str>) -> Result<(), String> {
 		match shape {
 			Shape::Reference(name, args) => {
-				if !stack.insert(name) {
+				if stack.contains(&name.as_str()) {
 					return Err(format!("recursive flatten through {name}"));
 				}
+				stack.push(name);
 				let target = scope
 					.types
 					.get(name)
 					.ok_or_else(|| format!("missing flattened type {name}"))?;
 				self.collect(&target.shape, &scope.bind(target, args), stack)?;
-				stack.remove(name.as_str());
+				stack.pop();
 			}
 			Shape::Newtype(inner)
 			| Shape::Nullable(inner)
@@ -403,14 +454,11 @@ impl<'a> Keys<'a> {
 			Shape::Untagged(items) => self.alternatives(items, scope, stack)?,
 			Shape::Unit => {}
 			Shape::Parameter(name) => {
-				if let Some((params, args, parent)) = scope.bindings {
-					let arg = params
-						.iter()
-						.zip(args)
-						.find(|(p, _)| *p == name)
-						.ok_or_else(|| format!("missing argument for {name}"))?
-						.1;
+				if let Some((arg, parent)) = scope.argument(name)? {
+					// Substitution returns to the caller. Wrap<Wrap<T>> is finite.
+					let callee = stack.pop();
 					self.collect(arg, parent, stack)?;
+					stack.extend(callee);
 				} else {
 					self.remainder = true;
 				}
@@ -427,7 +475,7 @@ impl<'a> Keys<'a> {
 		&mut self,
 		items: impl IntoIterator<Item = &'a Shape>,
 		scope: &Scope<'a, '_>,
-		stack: &mut BTreeSet<&'a str>,
+		stack: &mut Vec<&'a str>,
 	) -> Result<(), String> {
 		let mut union = BTreeSet::new();
 		for item in items {
@@ -443,18 +491,53 @@ impl<'a> Keys<'a> {
 	}
 }
 
-/// A key reserved by a named field instead of a flattened map, scoped to its variant.
-pub type ReservedKey<'a> = (Option<&'a str>, &'a str);
+type ReservedKey<'a> = (Option<&'a str>, &'a str);
+type Object<'a> = (Vec<&'a Shape>, &'a Shape, BTreeSet<ReservedKey<'a>>);
+
+/// Resolved object keys and dependencies of order-sensitive readers for one root.
+#[derive(Default)]
+pub struct Graph<'a> {
+	path: Vec<&'a Shape>,
+	objects: Vec<Object<'a>>,
+	trials: BTreeMap<&'a str, &'a Shape>,
+}
 
 impl Shape {
-	/// Validate flattened objects and report names diverted from each variant's catch-all.
-	pub fn flattened_keys<'a>(
-		&'a self,
-		types: &'a BTreeMap<String, Definition>,
-	) -> Result<BTreeSet<ReservedKey<'a>>, String> {
+	/// Check flattened objects, including concrete instantiations of generic fields.
+	pub fn graph<'a>(&'a self, types: &'a BTreeMap<String, Definition>) -> Result<Graph<'a>, String> {
 		let scope = Scope { types, bindings: None };
-		scope.instances(self, &mut BTreeSet::new())?;
-		scope.objects(self)
+		let mut graph = Graph::default();
+		graph.objects.push((vec![], self, scope.objects(self)?));
+		scope.instances(self, false, &mut graph)?;
+		Ok(graph)
+	}
+}
+
+impl Graph<'_> {
+	/// Compare the dependencies whose effect is invisible in a local shape diff.
+	pub fn changes(&self, new: &Self, direction: Direction) -> Vec<String> {
+		let mut breaks = BTreeSet::new();
+		if direction == Direction::Input {
+			for (name, shape) in &self.trials {
+				if new.trials.get(name) != Some(shape) {
+					breaks.insert(format!("trial input changed through {name}"));
+				}
+			}
+		}
+		for (path, shape, keys) in &self.objects {
+			let Some((_, _, next)) = new.objects.iter().find(|(p, _, _)| p == path) else {
+				continue;
+			};
+			for (variant, key) in next.difference(keys) {
+				if let (Some(variant), Shape::Enum(_, tagged)) = (variant, shape)
+					&& !tagged.variants.contains_key(*variant)
+				{
+					continue;
+				}
+				breaks.insert(format!("key {key} shadows flattened data"));
+			}
+		}
+		breaks.into_iter().collect()
 	}
 }
 
@@ -471,7 +554,7 @@ impl<'a> Scope<'a, '_> {
 				if let Some(tag) = tag {
 					keys.claim(tag)?;
 				}
-				keys.collect(shape, self, &mut BTreeSet::new())?;
+				keys.collect(shape, self, &mut Vec::new())?;
 				if keys.remainder {
 					diverted.extend(keys.names.into_iter().map(|key| (variant, key)));
 				}

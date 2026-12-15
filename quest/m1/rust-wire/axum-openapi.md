@@ -22,7 +22,7 @@ Implementation:
   - Extend `wire.json` and `rust2-wire check` to cover route removals, method/path changes, added required request parameters, and response/error schema breaks with directional variance.
 - **Verification and dogfooding:**
   - Differential test suite validating live fixture `axum` request/response JSON against emitted OpenAPI 3.1 schemas, plus compile-fail tests for dynamic routes and opaque extractors/responses.
-  - Dogfood against `moq.pro/rs/api` once [moq-dev/moq.pro#6406](https://github.com/moq-dev/moq.pro/issues/6406) lands: diff the generated OpenAPI 3.1 output against `openapi.public.json` (confirming parity across routes, operation names, schemas, and webhooks) and measure compile-CPU savings from dropping `utoipa` + `utoipa-axum` + `schemars`.
+  - Dogfood against `moq.pro/rs/api` once [moq-dev/moq.pro#6406](https://github.com/moq-dev/moq.pro/issues/6406) lands. Verify complete `rust2-wire lock` and `check` runs for JSON API and webhook payloads against native serde, including the event dependency once its handwritten codecs are resolved. Require spanned refusals until then. Diff the generated OpenAPI 3.1 output against `openapi.public.json` (confirming parity across routes, operation names, schemas, and webhooks) and measure compile-CPU savings from dropping `utoipa` + `utoipa-axum` + `schemars`.
 
 ## Waiting
 

@@ -140,7 +140,7 @@ pub fn definition<'tcx>(
 						ordered.push(body);
 						continue;
 					}
-					if a.other() {
+					if a.other() && !a.skip_deserializing() {
 						named.other = Some(name.clone());
 					}
 					let mut keys = BTreeSet::from([name]);
@@ -237,9 +237,23 @@ impl<'tcx> Lower<'_, 'tcx> {
 			};
 			let value = if let Some(adapter) = adapter {
 				let function = adapter.to_token_stream().to_string().replace(' ', "");
-				self.adapters
-					.resolve(self.tcx, id, &function, self.input)
-					.ok_or_else(|| format!("{}: unsupported serde adapter {function}", site(self.tcx, id)))?
+				// serde_derive_internals supplies this path for borrowed Cow<str>
+				// without a field codec. Never trust the spelling of a user adapter.
+				if self.input
+					&& function == "_serde::__private::de::borrow_cow_str"
+					&& f.original.attrs.iter().filter(|a| a.path().is_ident("serde")).all(|a| {
+						a.parse_args_with(syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
+							.is_ok_and(|args| {
+								args.iter()
+									.all(|m| !m.path().is_ident("with") && !m.path().is_ident("deserialize_with"))
+							})
+					}) {
+					Shape::Scalar("string".into())
+				} else {
+					self.adapters
+						.resolve(self.tcx, id, &function, self.input)
+						.ok_or_else(|| format!("{}: unsupported serde adapter {function}", site(self.tcx, id)))?
+				}
 			} else {
 				self.ty(self.tcx.type_of(id).instantiate_identity().skip_norm_wip(), id)?
 			};
@@ -295,6 +309,9 @@ impl<'tcx> Lower<'_, 'tcx> {
 		}
 		Ok(match style {
 			Style::Unit => Shape::Unit,
+			Style::Newtype if tuple.is_empty() && self.tcx.def_kind(def.def_id) == rustc_hir::def::DefKind::Variant => {
+				Shape::Unit
+			}
 			Style::Newtype => Shape::Newtype(Box::new(
 				tuple
 					.pop()

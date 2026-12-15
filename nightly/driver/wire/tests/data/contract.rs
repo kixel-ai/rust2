@@ -198,3 +198,28 @@ pub enum Webhook {
 		fields: serde_json::Map<String, serde_json::Value>,
 	},
 }
+
+#[derive(Serialize, Deserialize)]
+pub struct Token {
+	pub token: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Login<T> {
+	Token(T),
+	Password { password: String },
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Session<T> {
+	pub user: String,
+	#[serde(flatten)]
+	pub credentials: Option<T>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct LoginRequest(pub Login<Token>);
+
+#[derive(Serialize, Deserialize)]
+pub struct SessionRequest(pub Session<Token>);

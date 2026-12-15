@@ -15,7 +15,7 @@ mod lower;
 mod time;
 
 use rust2_driver::{cargo, rustc::Invocation};
-use rust2_wire::{Definition, Direction, Lock, Shape};
+use rust2_wire::{Definition, Direction, Lock};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -125,28 +125,19 @@ fn run(args: &[String]) -> Result<(), Error> {
 	if !status.success() {
 		return Err("cargo check failed".into());
 	}
-	let mut entries = BTreeMap::<_, Entry>::new();
-	let mut sources = BTreeSet::new();
+	// A build dependency can have a different feature set. Follow the compiler
+	// identity of each edge before coalescing the reachable wire names.
+	let mut entries = BTreeMap::new();
 	let mut roots = BTreeSet::new();
 	for file in fs::read_dir(run.path())? {
 		let side: Sidecar = serde_json::from_slice(&fs::read(file?.path())?)?;
 		for (dir, types) in side.types {
 			for (name, entry) in types {
-				let key = (dir, name);
-				sources.insert((side.krate, key.clone()));
+				let key = (side.krate, dir, name);
 				if side.primary {
 					roots.insert(key.clone());
 				}
-				if let Some(previous) = entries.get_mut(&key) {
-					if previous.site != entry.site || previous.schema != entry.schema {
-						return Err(format!("ambiguous workspace type {key:?}").into());
-					}
-					// Cargo may compile one definition for both host and target.
-					// Verify the dependencies of both copies, even when their IDs differ.
-					previous.dependencies.extend(entry.dependencies);
-					continue;
-				}
-				entries.insert(key, entry);
+				entries.entry(key).or_insert_with(Vec::new).push(entry);
 			}
 		}
 	}
@@ -156,65 +147,72 @@ fn run(args: &[String]) -> Result<(), Error> {
 	let mut lock = Lock::new();
 	let mut sites = BTreeMap::new();
 	let mut errors = BTreeSet::new();
-	while let Some((dir, name)) = roots.pop_first() {
-		let Some(entry) = entries.remove(&(dir, name.clone())) else {
-			continue;
-		};
-		sites.insert((dir, name.clone()), entry.site);
-		for (dep, Dependency { site, origin }) in entry.dependencies {
-			let key = (dir, dep.clone());
-			match origin {
-				Origin::External(id) if !sources.contains(&(id, key.clone())) => {
-					errors.insert(format!("{site}: no workspace {dir:?} schema for {dep}"));
+	let mut visited = BTreeSet::new();
+	while let Some(key) = roots.pop_first() {
+		visited.insert(key.clone());
+		let (krate, dir, name) = &key;
+		let dir = *dir;
+		for entry in entries.remove(&key).expect("only existing roots are queued") {
+			let wire = (dir, name.clone());
+			let schema = match entry.schema {
+				Ok(schema) => schema,
+				Err(e) => {
+					errors.insert(e);
 					continue;
 				}
-				Origin::Time(paths) => {
-					let schema = paths
-						.iter()
-						.find_map(|path| modes.get(path))
-						.and_then(|mode| time::definition(&dep, *mode));
-					let Some(schema) = schema else {
-						errors.insert(format!("{site}: no compiled time schema for {dep}"));
+			};
+			let types = lock.entry(dir).or_default();
+			if let Some(previous) = types.get(name)
+				&& (previous != &schema || sites[&wire] != entry.site)
+			{
+				errors.insert(format!("{}: ambiguous workspace type {wire:?}", entry.site));
+				continue;
+			}
+			types.insert(name.clone(), schema);
+			sites.insert(wire, entry.site);
+			for (dep, Dependency { site, origin }) in entry.dependencies {
+				let source = match origin {
+					Origin::Local => *krate,
+					Origin::External(id) => id,
+					Origin::Time(paths) => {
+						let schema = paths
+							.iter()
+							.find_map(|path| modes.get(path))
+							.and_then(|mode| time::definition(&dep, *mode));
+						let Some(schema) = schema else {
+							errors.insert(format!("{site}: no compiled time schema for {dep}"));
+							continue;
+						};
+						if types.get(&dep).is_some_and(|old| *old != schema) {
+							errors.insert(format!("{site}: conflicting representations of {dep}"));
+						} else {
+							types.insert(dep.clone(), schema);
+							sites.insert((dir, dep), site);
+						}
 						continue;
-					};
-					let types = lock.entry(dir).or_default();
-					if entries.contains_key(&key) || types.get(&dep).is_some_and(|old| *old != schema) {
-						errors.insert(format!("{site}: conflicting representations of {dep}"));
-					} else {
-						types.insert(dep, schema);
-						sites.insert(key, site);
 					}
-					continue;
+				};
+				let dependency = (source, dir, dep.clone());
+				if entries.contains_key(&dependency) {
+					roots.insert(dependency);
+				} else if !visited.contains(&dependency) {
+					errors.insert(format!("{site}: no workspace {dir:?} schema for {dep}"));
 				}
-				_ => {}
-			}
-			if entries.contains_key(&key) {
-				roots.insert(key);
-			} else if !sites.contains_key(&key) {
-				errors.insert(format!("{site}: no workspace {dir:?} schema for {dep}"));
-			}
-		}
-		match entry.schema {
-			Ok(schema) => {
-				lock.entry(dir).or_default().insert(name, schema);
-			}
-			Err(e) => {
-				errors.insert(e);
 			}
 		}
 	}
 	if !errors.is_empty() {
 		return Err(errors.into_iter().collect::<Vec<_>>().join("\n").into());
 	}
-	let mut diverted = BTreeMap::new();
+	let mut graphs = BTreeMap::new();
 	for (&dir, types) in &lock {
 		for (name, def) in types {
 			let key = (dir, name.clone());
-			let keys = def
+			let graph = def
 				.shape
-				.flattened_keys(types)
+				.graph(types)
 				.map_err(|e| format!("{}: {name} {dir:?} {e}", sites[&key]))?;
-			diverted.insert(key, keys);
+			graphs.insert(key, graph);
 		}
 	}
 	if check {
@@ -227,13 +225,9 @@ fn run(args: &[String]) -> Result<(), Error> {
 					continue;
 				};
 				let site = &sites[&(dir, name.clone())];
-				for (variant, key) in diverted[&(dir, name.clone())].difference(&old.shape.flattened_keys(&types)?) {
-					if let (Some(variant), Shape::Enum(_, tagged)) = (variant, &old.shape)
-						&& !tagged.variants.contains_key(*variant)
-					{
-						continue;
-					}
-					breaks.push(format!("{site}: {name} {dir:?} key {key} shadows flattened data"));
+				let graph = &graphs[&(dir, name.clone())];
+				for change in old.shape.graph(&types)?.changes(graph, dir) {
+					breaks.push(format!("{site}: {name} {dir:?} {change}"));
 				}
 				if old.parameters != new.parameters {
 					breaks.push(format!("{site}: {name} changed parameters"));
