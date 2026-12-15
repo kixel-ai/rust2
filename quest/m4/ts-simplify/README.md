@@ -12,9 +12,8 @@ Non-goals: automatic or CLI `--wasm` fallback inside `rust2-ts`, breaking safe-R
 
 Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
 - ✅ **Pure safe-Rust forcing function, separate binaries:** keep `rust2-ts` and `rust2-wasm` as separate binaries sharing `@rust2/std` at crate boundaries; unsupported raw-pointer dereference, `union`, and `std::alloc` stay compile errors at their spans.
-- ✅ **Defer `rust2-ts` to `m4` behind `moq`'s WASM shipment, keeping `dom-boundary-bench` first (updated 2026-12-12):** [dom-boundary-bench](/quest/m4/wasm/dom-boundary-bench.md), this epic, and [m4/ts-release](/quest/m4/ts-release/README.md) all live in `m4` as an additive stretch goal after `moq` ships on `rust2-wasm`, with [prune-std-and-boundary-ref](/quest/m4/ts-simplify/prune-std-and-boundary-ref.md) still gated on real browser boundary measurements.
+- ✅ **Defer `rust2-ts` to `m4` behind `moq`'s WASM shipment (updated 2026-12-12):** This epic and [m4/ts-release](/quest/m4/ts-release/README.md) live in `m4` as an additive stretch goal after `moq` ships on `rust2-wasm`, with [prune-std-and-boundary-ref](/quest/m4/ts-simplify/prune-std-and-boundary-ref.md) informed by [browser measurements](/bench/ffi/dom/README.md).
 
 ## Related
 
-- [rust2-wasm](/quest/m4/wasm/README.md) - holds `dom-boundary-bench`
 - [Prebuilt rust2-ts releases](/quest/m4/ts-release/README.md) - waits on this simplification epic

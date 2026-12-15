@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, interop, vango, lint quest sh package release driver ir c cpp swift go kt py cancel step zlib xtask]
+        modules: [ffi, ts, interop, vango, lint quest sh package release driver ir c cpp swift go kt py cancel step wire zlib xtask]
 
     steps:
       - name: Checkout

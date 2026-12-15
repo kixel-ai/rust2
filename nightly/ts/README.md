@@ -1478,6 +1478,14 @@ leaves and drops what std's does.
 
 ## Bench
 
+The [browser boundary benchmark](../../bench/ffi/dom/README.md) compares the
+same Rust group reader through this driver and the web binding with a
+hand-written `@moq/net` baseline. The translated reader ships 2,427 Brotli
+bytes including its runtime and Promise adapter. It awaits each read
+inside Rust and ships 43,049 fewer bytes than the standalone WASM route.
+Live latency and CPU ranges overlapped on both Rust routes in Chromium
+and Firefox. Consider translation for separately loaded browser glue.
+
 ```bash
 nix develop .#bench --command just ts bench  # report to target/bench/report.md
 ```
