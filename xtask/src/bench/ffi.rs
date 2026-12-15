@@ -232,9 +232,6 @@ fn build(repo: &Repo, checkout: &str, selection: Option<&str>) -> Result<()> {
 	if !hooks.is_empty() {
 		compile(repo, "hooks", &hooks)?;
 	}
-	if selection.is_none() {
-		run(command(repo, "cargo")?.args(["build", "--locked", "--quiet", "--release"]))?;
-	}
 	let dir = repo.root().join("ffi");
 	let hooks = dir.join("target/hooks");
 	for lang in langs {
@@ -406,9 +403,10 @@ fn rounds(repo: &Repo, n: usize, langs: &str, full: bool) -> Result<()> {
 	fs::create_dir_all(&dir)?;
 	let mut raw = fs::File::create(dir.join("raw.tsv"))?;
 	let mut builds = fs::File::create(dir.join("build.tsv"))?;
+	let exporter = full.then(|| crate::ffi::build_exporter(repo, true)).transpose()?;
 	for round in 1..=n {
-		if full {
-			measure_builds(repo, &dir, &mut builds, round)?;
+		if let Some(exporter) = &exporter {
+			measure_builds(repo, exporter, &dir, &mut builds, round)?;
 		}
 		for lang in langs.split_whitespace() {
 			cases(&mut raw, lang, round, &mut program(repo, lang)?)?;
@@ -458,7 +456,13 @@ fn android(repo: &Repo, n: usize) -> Result<()> {
 	report::render(repo, &dir, md, false)
 }
 
-fn measure_builds(repo: &Repo, dir: &Path, file: &mut fs::File, round: usize) -> Result<()> {
+fn measure_builds(
+	repo: &Repo,
+	exporter: &crate::driver::Driver<'_>,
+	dir: &Path,
+	file: &mut fs::File,
+	round: usize,
+) -> Result<()> {
 	let scratch = dir.join("scratch");
 	let target = scratch.join("target");
 	let wipe = || -> Result<()> {
@@ -496,7 +500,9 @@ fn measure_builds(repo: &Repo, dir: &Path, file: &mut fs::File, round: usize) ->
 		let out = scratch.join(format!("moq{suffix}"));
 		for (step, cache) in [(Some(name), None), (None, Some(store)), (Some(warm), Some(store))] {
 			clear(&out)?;
-			let mut cmd = command(repo, "../nightly/target/release/rust2-ffi")?;
+			let mut cmd = exporter.command()?;
+			cmd.current_dir(repo.root().join("ffi"))
+				.env("RUST2_STD", repo.root().join("ffi/std"));
 			cmd.arg("--manifest-path")
 				.arg(format!(".work/moq-ffi{suffix}/Cargo.toml"))
 				.arg("--out")
@@ -524,7 +530,7 @@ fn measure_builds(repo: &Repo, dir: &Path, file: &mut fs::File, round: usize) ->
 fn profile(repo: &Repo, checkout: &str) -> Result<()> {
 	recipe(repo, &["standin", checkout])?;
 	recipe(repo, &["standin", checkout, "web"])?;
-	run(command(repo, "cargo")?.args(["build", "--locked", "--quiet", "--release"]))?;
+	let exporter = crate::ffi::build_exporter(repo, true)?;
 	let dir = repo.root().join("ffi/target/self-profile");
 	clear(&dir)?;
 	for (name, manifest, flags) in [
@@ -543,7 +549,9 @@ fn profile(repo: &Repo, checkout: &str) -> Result<()> {
 		let dest = dir.join(name);
 		let profile = dest.join("profile");
 		fs::create_dir_all(&profile)?;
-		let mut cmd = command(repo, "../nightly/target/release/rust2-ffi")?;
+		let mut cmd = exporter.command()?;
+		cmd.current_dir(repo.root().join("ffi"))
+			.env("RUST2_STD", repo.root().join("ffi/std"));
 		uncached(&mut cmd)?;
 		let t = timed(
 			cmd.env("CARGO_TARGET_DIR", dest.join("target"))

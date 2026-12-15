@@ -6,15 +6,13 @@
 [profile.default]
 slow-timeout = { period = "30s", terminate-after = 2 }
 
-# An ffi fixture test builds bindings and runs their programs: about 80 seconds at most from
-# cold here, and its first test in a run builds the exporter and the api fixture's export and
-# glue, which takes minutes on a hosted runner without a cache. A ts fixture test translates
+# A ts fixture test translates
 # crates and runs their output: about 80 seconds idle, but nearly 4 minutes warm on a loaded
 # host and past 5 minutes cold, its first in a run building the driver too. ts's metadata
 # and launch tests build the driver themselves, and can wait on cargo's build lock behind the
 # fixtures' build.
 [[profile.default.overrides]]
-filter = "((package(rust2-ffi-tests) | package(rust2-ts-tests)) & binary(fixtures)) | (package(rust2-ts-tests) & (binary(metadata) | binary(launch)))"
+filter = "(package(rust2-ts-tests) & binary(fixtures)) | (package(rust2-ts-tests) & (binary(metadata) | binary(launch)))"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
 # The cancel driver's sweep tests build a Tokio fixture with the instrumented driver, then run
@@ -23,31 +21,10 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 filter = "package(rust2-cancel-driver) & binary(sweep)"
 slow-timeout = { period = "60s", terminate-after = 10 }
 
-# The longest of ffi's tests start first, so none begins after the rest have finished: the
-# loom models, up to 10 seconds each, would otherwise start last, behind every fixture test,
-# and lock, which launches a dozen exports at once.
-[[profile.default.overrides]]
-filter = "package(rust2-ffi-tests) & ((binary(loom) & (test(/^future::/) | test(/^hold::/) | test(/^thread::/) | test(/^borrow::/))) | test(=lock))"
-priority = 50
-
-# The slowest healthy ffi tests outside fixtures, the loom models, take up to 10 seconds on a
-# developer host, and longer under the coverage job's strace on a 4-vCPU hosted runner.
-[[profile.default.overrides]]
-filter = "package(rust2-ffi) | package(rust2-ffi-tests)"
-slow-timeout = { period = "60s", terminate-after = 2 }
-
-# The nightly's ignored runs, each its whole job, bounded below their job's timeout, so a
-# hang names its test. An ffi corpus shard has its 120-minute job to itself but for the dev
-# shell and its release build; every other run gets 50 minutes, which fits the shortest
-# job's 60 and the time protocol has left after `just ffi moq`.
-[[profile.nightly.overrides]]
-filter = "package(rust2-ffi-tests) & test(=corpus::nightly)"
-slow-timeout = { period = "60s", terminate-after = 100 }
-
 # Keep the seed range and replay command, or the fuzzer's salt and coverage, in the nightly
 # log even on a pass.
 [[profile.nightly.overrides]]
-filter = "(package(rust2-ffi-tests) & (test(=api_protocol_nightly) | test(=api_go_protocol_nightly))) | (package(rust2-ts-tests) & test(=codec_fuzz))"
+filter = "(package(rust2-ts-tests) & test(=codec_fuzz))"
 success-output = "immediate"
 
 [[profile.nightly.overrides]]
@@ -78,21 +55,3 @@ test-group = "ts-codec"
 [[profile.default.overrides]]
 filter = "package(rust2-ts-tests) & binary(fixtures) & (test(=zlib) | test(=zlib_chromium))"
 test-group = "ts-zlib"
-
-# A burst of independent Cargo exports stalls the two shared builds that most
-# language drivers wait for. Four concurrent fixtures kept both builds near
-# 22 s instead of 35 s on 64-core Linux while the rest ran alongside the drivers.
-[test-groups.ffi-exports]
-max-threads = 4
-
-[[profile.default.overrides]]
-platform = 'cfg(target_os = "linux")'
-filter = "package(rust2-ffi-tests) & binary(fixtures) & !test(/^api_/) & !test(/^shapes::/) & !test(=two_exports_share_kotlin_std)"
-test-group = "ffi-exports"
-
-# On macOS the host fixtures share one export. Start them before lock's burst
-# of independent exports and the separate Android and Linux surface builds.
-[[profile.default.overrides]]
-platform = 'cfg(target_os = "macos")'
-filter = "package(rust2-ffi-tests) & binary(fixtures) & test(/^api_/) & !test(/^api_kotlin_android_/) & !test(=api_surface)"
-priority = 60

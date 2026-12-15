@@ -96,6 +96,7 @@ fn go_target() -> &'static str {
 		static ADDED: OnceLock<()> = OnceLock::new();
 		TESTS.once(&ADDED, "go-target", || {
 			run(Command::new("rustup")
+				.env_remove("RUSTUP_TOOLCHAIN")
 				.args(["target", "add", target])
 				.current_dir(workspace_dir()));
 		});
@@ -124,9 +125,15 @@ fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: impl FnOnce() -> P
 /// scripts that read `PATH`, such as pyo3's, would otherwise run again each time, and
 /// rebuild the glue.
 fn cargo() -> Command {
-	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-	cmd.env("PATH", step::path())
-		.env_remove("RUSTC_WORKSPACE_WRAPPER")
+	// The outer mbx session already supplies RUSTC_WRAPPER. Re-entering its
+	// Cargo shim for "run" can restore the stable test runner's Clippy wrapper.
+	let mut cmd = Command::new(
+		std::env::var_os("RUST2_TOOLCHAIN")
+			.map(|root| PathBuf::from(root).join(format!("bin/cargo{EXE_SUFFIX}")))
+			.unwrap_or_else(|| "cargo".into()),
+	);
+	step::nightly_env(&mut cmd, &workspace_dir());
+	cmd.env_remove("RUSTC_WORKSPACE_WRAPPER")
 		.env_remove("CARGO_BUILD_WARNINGS");
 	cmd
 }
@@ -134,10 +141,29 @@ fn cargo() -> Command {
 /// The exporter, whose check inherits the test run's cache session. The glue builds with
 /// this checkout's runtime, not the `rust2-std` crates.io holds.
 fn rust2_ffi() -> Command {
-	let mut cmd = Command::new(TESTS.driver());
+	let mut cmd = TESTS.ffi(manifest_dir().parent().unwrap());
+	step::nightly_env(&mut cmd, &workspace_dir());
 	cmd.env("RUST2_STD", manifest_dir().join("std"))
 		.env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", WEB_RUSTFLAGS);
 	cmd
+}
+
+/// Cargo owns both public streams even when the private generator fails.
+#[cfg(unix)]
+#[test]
+fn callback() {
+	let export = rust2_ffi();
+	let mut cmd = Command::new("python3");
+	for (key, value) in export.get_envs() {
+		match value {
+			Some(value) => cmd.env(key, value),
+			None => cmd.env_remove(key),
+		};
+	}
+	run(cmd
+		.arg("-I")
+		.arg(manifest_dir().join("tests/callback.py"))
+		.arg(export.get_program()));
 }
 
 /// The shared library a crate of the lib `name` builds.
@@ -5498,8 +5524,9 @@ fn go_library(lib: &Path, export: &Path) {
 fn llvm_objcopy() -> &'static Path {
 	static OBJCOPY: OnceLock<PathBuf> = OnceLock::new();
 	OBJCOPY.get_or_init(|| {
-		let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-		let sysroot = run(Command::new(rustc).args(["--print", "sysroot"]));
+		let mut cmd = Command::new("rustc");
+		step::nightly_env(&mut cmd, &workspace_dir());
+		let sysroot = run(cmd.args(["--print", "sysroot"]));
 		let sysroot = PathBuf::from(String::from_utf8_lossy(&sysroot.stdout).trim());
 		let bin = sysroot.join("lib").join("rustlib").join(host()).join("bin");
 		bin.join(format!("llvm-objcopy{EXE_SUFFIX}"))
@@ -5928,8 +5955,7 @@ fn diagnostics(output: &Output, helps: bool) -> Vec<String> {
 			let error = errors.last_mut().expect("a note follows its error");
 			*error += &format!("\n\t{}: note: {note}", at(i));
 		} else if helps
-			&& ours
-			&& let Some(help) = line.trim_start().strip_prefix("= help: ")
+			&& ours && let Some(help) = line.trim_start().strip_prefix("= help: ")
 		{
 			let error = errors.last_mut().expect("a help follows its error");
 			*error += &format!("\n\thelp: {help}");
@@ -7281,19 +7307,29 @@ fn channel() {
 			),
 		],
 	);
-	let out = package.join("out");
-	run(rust2_ffi()
-		.arg("--manifest-path")
-		.arg(package.join("Cargo.toml"))
-		.arg("--out")
-		.arg(&out)
-		.env("RUSTC", stable_rustc())
-		.env("CARGO_TARGET_DIR", package.join("build")));
-	let header = std::fs::read_to_string(out.join("include/channel.h")).unwrap();
-	assert!(
-		header.contains("channel_stable(") && !header.contains("channel_nightly("),
-		"{header}"
-	);
+	let stable = stable_rustc();
+	for mode in ["explicit", "path"] {
+		let out = package.join(mode);
+		let mut cmd = rust2_ffi();
+		if mode == "explicit" {
+			cmd.env("RUSTC", &stable);
+		} else {
+			let path = step::path();
+			let dirs = std::iter::once(stable.parent().unwrap().to_owned()).chain(std::env::split_paths(&path));
+			cmd.env_remove("RUSTC").env("PATH", std::env::join_paths(dirs).unwrap());
+		}
+		run(cmd
+			.arg("--manifest-path")
+			.arg(package.join("Cargo.toml"))
+			.arg("--out")
+			.arg(&out)
+			.env("CARGO_TARGET_DIR", out.with_extension("build")));
+		let header = std::fs::read_to_string(out.join("include/channel.h")).unwrap();
+		assert!(
+			header.contains("channel_stable(") && !header.contains("channel_nightly("),
+			"{mode}: {header}"
+		);
+	}
 }
 
 /// A stable rustc from PATH, as the repository's root resolves it: the dev shell puts the

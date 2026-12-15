@@ -23,7 +23,6 @@ Implementation:
 
 ## Required
 
-- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - moves `rust2-ffi` and `ffi/tests` to stable before changing `@rust2/std` and `rust2-wasm`
 - [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m1/ffi-native-surfaces/ts.md) - lands ABI-2 `@rust2/std` surface first
 
 ## Related

@@ -145,7 +145,8 @@ pub fn prepare(repo: &Repo, packages: &[OsString], nextest: &mut Command, args: 
 		.as_nanos();
 	let id = format!("ts-{}-{started}", std::process::id());
 	for cmd in [&mut build, &mut *nextest] {
-		cmd.env("RUST2_STEP_RUN_ID", &id);
+		cmd.env("RUST2_STEP_RUN_ID", &id)
+			.env("RUST2_STABLE_PATH", std::env::var_os("PATH").unwrap_or_default());
 		if let [.., sep, exact, name] = args
 			&& sep == "--"
 			&& exact == "--exact"

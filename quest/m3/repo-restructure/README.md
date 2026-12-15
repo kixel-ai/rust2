@@ -8,7 +8,7 @@ Non-goals: duplicating `m0` target/driver deletions, duplicating `ffi-split` bac
 
 ## Plan
 
-This epic establishes the repository layout and Rust tooling foundation alongside [ffi-split](/quest/m1/ffi-split/README.md) once the `m0` cuts land:
+This epic establishes the repository layout and Rust tooling foundation alongside ffi-split once the `m0` cuts land:
 
 - Flip the workspace default so the root `Cargo.toml` and `rust-toolchain.toml` are stable Rust and only `rustc_private` crates live under `nightly/`, while keeping `release/` top-level inside the root stable workspace and extracting `step/` (`rust2-step`) to remove cross-project `#[path]` reach-ins.
 - Gate `ffi-split` only on `workspace-flip` (applying only path-only updates in `ffi/release/package.py` as runtime files move into `ffi/<target>/`), grow the `ffi/pack/` library (which holds `rust2-std`'s freeze and the `oxc` web ABI check), and then plug all 8 per-target Rust packagers and Rust surface checkers into the split `ffi/<target>/` vertical slices with the `rust2-pack` CLI binary wired above the target crates.
@@ -16,5 +16,4 @@ This epic establishes the repository layout and Rust tooling foundation alongsid
 
 ## Related
 
-- [Split rust2-ffi into stable per-language crates over rust2-ir](/quest/m1/ffi-split/README.md) - builds directly into the flipped stable workspace and vertical `ffi/<target>/` slices
 - [Replace static sh/dispatch.sh regexes with vangod traced dependency dispatch](/quest/m1/vango/traced-ci-dispatch.md) - retires `sh/dispatch.sh` and `sh/coverage.py`

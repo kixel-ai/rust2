@@ -69,31 +69,38 @@ pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 			incremental,
 			verify,
 		};
-		let mut build = route.cmd("cargo")?;
-		build.current_dir(&route.project).args([
-			"build",
-			"--release",
-			"--locked",
-			"--message-format=json-render-diagnostics",
-		]);
-		if kind == "ffi" {
-			build.args(["--bin", exe]);
+		let builds = if kind == "ffi" {
+			vec![(Stable, exe), (Nightly, "rust2-extract")]
 		} else {
-			build.arg("--bins");
-		}
-		// Keep both launcher and driver even if mbx evicts the original mid-run.
-		let mut found = false;
-		for line in text(&mut build)?.lines() {
-			let msg = json(line.as_bytes())?;
-			if let Some(path) = msg["executable"].as_str() {
-				let path = Path::new(path);
-				let dst = dir.join("bin").join(path.file_name().unwrap());
-				fs::copy(path, &dst)?;
-				found |= dst == route.exe;
+			vec![(Nightly, exe)]
+		};
+		for (toolchain, name) in builds {
+			let mut build = route.local(repo.cargo(toolchain)?);
+			build.args([
+				"build",
+				"--release",
+				"--locked",
+				"--message-format=json-render-diagnostics",
+			]);
+			if kind == "ffi" {
+				build.args(["--bin", name]);
+			} else {
+				build.args(["--package", "rust2-ts", "--bins"]);
 			}
-		}
-		if !found {
-			return Err(Error::msg(format!("cargo built no {exe}")));
+			// Keep both launcher and driver even if mbx evicts the original mid-run.
+			let mut found = false;
+			for line in text(&mut build)?.lines() {
+				let msg = json(line.as_bytes())?;
+				if let Some(path) = msg["executable"].as_str() {
+					let path = Path::new(path);
+					let dst = dir.join("bin").join(path.file_name().unwrap());
+					fs::copy(path, &dst)?;
+					found |= dst == dir.join("bin").join(name);
+				}
+			}
+			if !found {
+				return Err(Error::msg(format!("cargo built no {name}")));
+			}
 		}
 		clear(&route.out)?;
 		clear(&route.tree.join("target"))?;
@@ -162,7 +169,8 @@ impl Route<'_> {
 				.arg("--out")
 				.arg(out);
 		} else {
-			cmd.env("RUST2_STD", self.project.join("std"))
+			cmd.env("RUST2_EXTRACT", self.exe.with_file_name("rust2-extract"))
+				.env("RUST2_STD", self.project.join("std"))
 				.arg("--manifest-path")
 				.arg(Facade::Native.dir(self.repo).join("Cargo.toml"))
 				.arg("--out")

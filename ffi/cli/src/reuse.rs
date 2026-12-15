@@ -64,11 +64,14 @@ pub(crate) struct Reuse<S = Unchecked> {
 
 impl Reuse<Unchecked> {
 	/// The record at `path` for an export of `inputs`.
-	pub(crate) fn new(path: PathBuf, inputs: &Inputs<'_>) -> Result<Self, String> {
+	pub(crate) fn new(path: PathBuf, inputs: &Inputs<'_>, extract: &Path) -> Result<Self, String> {
 		let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
-		let exe = std::fs::read(&exe).map_err(|err| format!("reading {}: {err}", exe.display()))?;
 		let mut hasher = Hashing(StableHasher::new());
-		hasher.0.write(&exe);
+		for binary in [exe.as_path(), extract] {
+			let bytes = std::fs::read(binary).map_err(|err| format!("reading {}: {err}", binary.display()))?;
+			hasher.0.write_usize(bytes.len());
+			hasher.0.write(&bytes);
+		}
 		rust2_ir::span::blank(|| serde_json::to_writer(&mut hasher, inputs))
 			.map_err(|err| format!("keying the export: {err}"))?;
 		Ok(Self {

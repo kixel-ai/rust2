@@ -1,12 +1,13 @@
-//! The command line: run cargo on the package with this binary as rustc.
+//! The command line: run cargo on the package with rust2-extract as rustc.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use rust2_driver::cargo::{Args, Check, Output, Wrap};
+use rust2_driver_launch::cargo::{Args, Check, Output, Wrap};
 
-use rust2_extract::config;
+use rust2_driver_launch::Toolchain;
+use rust2_ir::extract::{self, CallbackContext, Mode, config};
 
 const USAGE: &str = "usage: rust2-ffi (--out <dir> | --census <dir> | --api <file>) [--manifest-path <Cargo.toml>] [--target <triple>]... [--with <file>]... [--baseline <api.json>] [-- <cargo args>]
 
@@ -49,6 +50,41 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
 	}
 }
 
+fn extractor() -> Result<PathBuf, String> {
+	match std::env::var_os("RUST2_EXTRACT") {
+		Some(path) => std::path::absolute(path),
+		None => std::env::current_exe()
+			.map(|exe| exe.with_file_name(format!("rust2-extract{}", std::env::consts::EXE_SUFFIX))),
+	}
+	.map_err(|e| format!("locating rust2-extract: {e}"))
+}
+
+/// Cargo resolves the consumer's compiler, including for build-script probes.
+/// The helper has an rpath on Unix. On Windows put its DLLs after the caller's
+/// tools so the helper's nightly cannot replace the consumer's cargo or rustc.
+fn cargo_command(toolchain: &Toolchain) -> std::process::Command {
+	let mut cmd = rust2_driver_launch::cargo::command();
+	cmd.env(rust2_driver_launch::TOOLCHAIN, toolchain.root());
+	#[cfg(windows)]
+	{
+		let path = std::env::var_os("PATH").unwrap_or_default();
+		let paths = std::env::split_paths(&path).chain([toolchain.root().join("bin")]);
+		cmd.env("PATH", std::env::join_paths(paths).expect("valid Windows search path"));
+	}
+	for name in [
+		config::env::CALLBACK,
+		config::env::CONTEXT,
+		config::env::API,
+		config::env::REFUSE,
+		config::env::RECORD,
+		config::env::PACKAGE,
+		crate::wasm::env::PACKAGE,
+	] {
+		cmd.env_remove(name);
+	}
+	cmd
+}
+
 fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	if args.first().is_some_and(|a| a == "--std") {
 		let [_, dir] = args else {
@@ -62,22 +98,37 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		return Ok(ExitCode::SUCCESS);
 	};
 	args.cargo = ungroup(&args.cargo);
+	let toolchain = Toolchain::resolve("rust2-ffi")?;
+	let exe = extractor()?;
 	let mut targets = own.targets;
 	if targets.is_empty() {
-		targets.push(rust2_extract::host_tuple().to_string());
+		let output = std::process::Command::new(toolchain.bin("rustc"))
+			.arg("-vV")
+			.output()
+			.map_err(|e| format!("running rustc -vV: {e}"))?;
+		if !output.status.success() {
+			return Err(format!("rustc -vV failed: {}", String::from_utf8_lossy(&output.stderr)));
+		}
+		let text = String::from_utf8_lossy(&output.stdout);
+		targets.push(
+			text.lines()
+				.find_map(|line| line.strip_prefix("host: "))
+				.ok_or("rustc -vV did not name its host")?
+				.to_owned(),
+		);
 	}
-	let output = match (&args.output, own.api) {
-		(Output::Dir(out), None) => (config::env::OUT, out.clone()),
-		(Output::Census(census), None) => (config::env::CENSUS, census.clone()),
-		(Output::Dir(_), Some(api)) => (config::env::API, api),
+	let exporting = matches!(args.output, Output::Dir(_)) && own.api.is_none();
+	let out = match (&args.output, &own.api) {
+		(Output::Dir(out), _) => out,
+		(Output::Census(dir), None) => dir,
 		(Output::Census(_), Some(_)) => return Err(format!("--api and --census are each an output\n\n{USAGE}")),
 	};
-	if output.0 != config::env::OUT && own.baseline.is_some() {
+	if !exporting && own.baseline.is_some() {
 		return Err(format!("--baseline checks an export: give it with --out\n\n{USAGE}"));
 	}
 	if let Some(baseline) = &own.baseline {
 		// The export's own api.json would silently replace the baseline it passed.
-		let api = output.1.join(rust2_ir::API_FILE);
+		let api = out.join(rust2_ir::API_FILE);
 		if same_file(baseline, &api) {
 			return Err(format!(
 				"--baseline {} is the api.json the export writes: commit the baseline outside --out\n\n{USAGE}",
@@ -85,7 +136,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			));
 		}
 	}
-	if output.0 != config::env::OUT && (targets.len() > 1 || !own.with.is_empty()) {
+	if !exporting && (targets.len() > 1 || !own.with.is_empty()) {
 		return Err(format!(
 			"--census and --api write one target's: give at most one --target and no --with\n\n{USAGE}"
 		));
@@ -108,104 +159,117 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	let cargo_home = std::env::var_os("CARGO_HOME")
 		.map(PathBuf::from)
 		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
-	let workspace = rust2_driver::cargo::workspace_root(Some(&args.manifest))?;
-	let roots = std::env::join_paths(std::iter::once(workspace).chain(cargo_home))
+	let workspace = &checked.metadata.workspace_root;
+	let roots = std::env::join_paths(std::iter::once(workspace.clone()).chain(cargo_home))
 		.map_err(|err| format!("joining the roots of spans: {err}"))?;
-	let baseline = own.baseline.unwrap_or_default();
-	// Kept beside the check's build, one file for each directory the export writes.
-	let reuse = match output.0 == config::env::OUT {
-		true => {
-			let mut hasher = rust2_ir::StableHasher::new();
-			std::hash::Hasher::write(&mut hasher, output.1.as_os_str().as_encoded_bytes());
-			let name = format!("{:016x}.json", std::hash::Hasher::finish(&hasher));
-			let dir = rust2_driver::cargo::target_dir("rust2-ffi", Some(&args.manifest))?;
-			dir.join("exports").join(name).into_os_string()
-		}
-		false => Default::default(),
+	let target_dir = match std::env::var_os("CARGO_TARGET_DIR") {
+		Some(dir) => std::path::absolute(dir).map_err(|err| format!("resolving CARGO_TARGET_DIR: {err}"))?,
+		None => workspace.join("target/rust2-ffi"),
 	};
-	// Where the wrapper writes each target's `cfg`s on cargo's query of it, which comes before
-	// cargo makes its target directory, and so outside it.
-	let queried = private_dir("cfgs")?;
+	let refusal = rust2_c::abi::prefix(&facade.lib).is_none().then(|| {
+		format!(
+			"the library `{}` names no C prefix: without its leading `_`s, its name starts with no letter",
+			facade.lib
+		)
+	});
+	let command = || {
+		let mut cmd = cargo_command(&toolchain);
+		if let Some(why) = &refusal {
+			cmd.env(config::env::REFUSE, why);
+		}
+		cmd
+	};
+	let queried = private_dir("callback")?;
 	// Each target's `cfg`s are written under its index, as a target may be a path.
-	let check =
-		|index: usize, target: &str, output: (&str, &std::ffi::OsStr), merge: &std::ffi::OsStr, baseline: &Path| {
-			let rustflags = Rustflags::of(&checked.targets[target], target)?;
-			let [flags, rustc, added] = rustflags.env();
-			Check {
-				tool: "rust2-ffi",
-				manifest: &args.manifest,
-				package: &facade.name,
-				root: None,
-				// Always named, so cargo's config never picks another: the exports are found on it.
-				target: Some(target),
-				args: &cargo,
-				target_dir: None,
-				dir: None,
-				wrap: Wrap::Workspace,
-				env: &[
-					// The wrapper writes the target's `cfg`s on cargo's query of it, which cargo
-					// would otherwise answer from its cache.
-					("CARGO_CACHE_RUSTC_INFO", "0".as_ref()),
-					flags,
-					rustc,
-					added,
-					(config::env::PACKAGE, line.as_ref()),
-					(config::env::PATCH, patch.as_ref()),
-					(config::env::CRATES, crates.as_ref()),
-					(config::env::MERGE, merge),
-					(config::env::BASELINE, baseline.as_os_str()),
-					(config::env::REUSE, reuse.as_os_str()),
-					(config::env::ROOTS, roots.as_ref()),
-					(config::env::PROFILE, profile.root.as_ref()),
-					(
-						config::env::PROFILE_DIR,
-						profile.dir.as_deref().unwrap_or_default().as_ref(),
-					),
-					(config::env::PROFILE_VARS, vars.as_ref()),
-					(config::env::CFGS, queried.join(index.to_string()).as_os_str()),
-					output,
-				],
-			}
-			.run()
-		};
+	let check = |index: usize, target: &str, output: (&str, &std::ffi::OsStr), merge: &std::ffi::OsStr| {
+		let rustflags = Rustflags::of(&checked.targets[target], target)?;
+		let [flags, rustc, added] = rustflags.env();
+		Check {
+			tool: "rust2-ffi",
+			manifest: &args.manifest,
+			package: &facade.name,
+			root: None,
+			// Always named, so cargo's config never picks another: the exports are found on it.
+			target: Some(target),
+			args: &cargo,
+			target_dir: Some(&target_dir),
+			dir: None,
+			wrap: Wrap::Workspace,
+			env: &[
+				// The wrapper writes the target's `cfg`s on cargo's query of it, which cargo
+				// would otherwise answer from its cache.
+				("CARGO_CACHE_RUSTC_INFO", "0".as_ref()),
+				flags,
+				rustc,
+				added,
+				(config::env::PACKAGE, line.as_ref()),
+				(config::env::CRATES, crates.as_ref()),
+				(config::env::MERGE, merge),
+				(config::env::ROOTS, roots.as_ref()),
+				(config::env::PROFILE, profile.root.as_ref()),
+				(
+					config::env::PROFILE_DIR,
+					profile.dir.as_deref().unwrap_or_default().as_ref(),
+				),
+				(config::env::PROFILE_VARS, vars.as_ref()),
+				(config::env::CFGS, queried.join(index.to_string()).as_os_str()),
+				output,
+			],
+		}
+		.run_using(&exe, command)
+	};
 	let (last, rest) = targets.split_last().expect("a target");
 	// Each target but the last stages its API for the last one's check to merge.
-	let stage =
-		rust2_driver::cargo::target_dir("rust2-ffi", Some(&args.manifest))?.join(format!("api-{}", std::process::id()));
+	let stage = queried.join("stage");
 	let run = || {
 		let mut merge = own.with.clone();
 		for (index, target) in rest.iter().enumerate() {
 			let staged = crate::merge::staged(&stage, target);
-			let code = check(
-				index,
-				target,
-				(config::env::API, staged.as_os_str()),
-				"".as_ref(),
-				"".as_ref(),
-			)?;
+			let code = check(index, target, (config::env::API, staged.as_os_str()), "".as_ref())?;
 			if code != ExitCode::SUCCESS {
 				return Ok(code);
 			}
 			merge.push(staged);
 		}
 		let merge = std::env::join_paths(&merge).map_err(|err| format!("joining the paths to merge: {err}"))?;
-		check(rest.len(), last, (output.0, output.1.as_os_str()), &merge, &baseline)
+		if let Some(api) = own.api {
+			return check(rest.len(), last, (config::env::API, api.as_os_str()), &merge);
+		}
+		let mode = match &args.output {
+			Output::Census(dir) => Mode::Census { dir: dir.clone() },
+			Output::Dir(out) => {
+				let mut hasher = rust2_ir::StableHasher::new();
+				std::hash::Hasher::write(&mut hasher, out.as_os_str().as_encoded_bytes());
+				let name = format!("{:016x}.json", std::hash::Hasher::finish(&hasher));
+				Mode::Export {
+					out: out.clone(),
+					reuse: target_dir.join("exports").join(name),
+					baseline: own.baseline,
+					patch,
+				}
+			}
+		};
+		let context = CallbackContext {
+			ffi_exe: std::env::current_exe().map_err(|e| format!("finding this executable: {e}"))?,
+			extract_exe: exe.clone(),
+			mode,
+		};
+		let path = queried.join("context.json");
+		let bytes = serde_json::to_vec(&context).map_err(|e| format!("serializing callback context: {e}"))?;
+		std::fs::write(&path, bytes).map_err(|e| format!("writing {}: {e}", path.display()))?;
+		check(rest.len(), last, (config::env::CONTEXT, path.as_os_str()), &merge)
 	};
 	let code = run();
-	for dir in [&stage, &queried] {
-		if dir.exists() {
-			std::fs::remove_dir_all(dir).map_err(|err| format!("removing {}: {err}", dir.display()))?;
-		}
-	}
+	std::fs::remove_dir_all(&queried).map_err(|err| format!("removing {}: {err}", queried.display()))?;
 	let code = code?;
-	if output.0 != config::env::OUT || code != ExitCode::SUCCESS {
+	if !exporting || code != ExitCode::SUCCESS {
 		return Ok(code);
 	}
-	lock(&checked, &output.1, &picks)?;
+	lock(&checked, out, &picks)?;
 	// The web binding is written when the export serves its target, whose host lacks what
 	// the generated crate may reach: walked in the facade's target directory, where cargo
 	// requests compilations beside the glue's, which mbx serves.
-	if !output.1.join("web").join("index.ts").exists() {
+	if !out.join("web").join("index.ts").exists() {
 		return Ok(code);
 	}
 	let glue = format!("{}-ffi", facade.name);
@@ -215,7 +279,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		.map(|t| t.name.replace('-', "_"))
 		.collect();
 	let own = own.join(",");
-	let target_dir = rust2_driver::cargo::target_dir("rust2-ffi", Some(&args.manifest))?;
+	let host = crate::wasm::host()?;
 	// Resolved as `lock` resolved it, under the check's profile, whose `cfg`s the glue was
 	// generated against.
 	let mut cargo = picks.resolving().args();
@@ -229,7 +293,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	let [flags, rustc, added] = rustflags.env();
 	Check {
 		tool: "rust2-ffi",
-		manifest: &output.1.join("Cargo.toml"),
+		manifest: &out.join("Cargo.toml"),
 		package: &glue,
 		root: None,
 		target: Some(rust2_wasm::TARGET),
@@ -243,10 +307,11 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			added,
 			(crate::wasm::env::PACKAGE, glue.as_ref()),
 			(crate::wasm::env::OWN, own.as_ref()),
+			(crate::wasm::env::HOST, host.as_ref()),
 			(config::env::ROOTS, roots.as_ref()),
 		],
 	}
-	.run()
+	.run_using(&exe, || cargo_command(&toolchain))
 }
 
 /// The environment cargo checks `target`'s crates in: as rustc, the executable compiles every
@@ -264,8 +329,8 @@ struct Rustflags {
 const ENV_MAX: usize = 32_000;
 
 impl Rustflags {
-	fn of(recorded: &rust2_extract::Recorded, target: &str) -> Result<Self, String> {
-		let mut added: Vec<String> = rust2_extract::leaf::FLAGS.map(str::to_string).to_vec();
+	fn of(recorded: &extract::Recorded, target: &str) -> Result<Self, String> {
+		let mut added: Vec<String> = extract::leaf::FLAGS.map(str::to_string).to_vec();
 		added.extend(crate::wasm::flags(target)?);
 		let encoded = [recorded.flags.clone(), added.clone()].concat().join("\x1f");
 		// Windows holds at most 32,767 characters in one environment variable, and Linux
@@ -455,7 +520,7 @@ struct Checked {
 	/// The facade's package id.
 	top: String,
 	/// What cargo passes each target's crates, by the target as the check names it.
-	targets: BTreeMap<String, rust2_extract::Recorded>,
+	targets: BTreeMap<String, extract::Recorded>,
 }
 
 /// The args rust2-ffi takes beyond the shared parser's.
@@ -527,7 +592,7 @@ fn absolute(path: &str) -> Result<PathBuf, String> {
 }
 
 /// The facade, the package of `manifest`, then the patches it resolved with, as
-/// [`config::env::PATCH`] has them.
+/// the callback context has them.
 fn facade(
 	manifest: &Path,
 	targets: &[String],
@@ -932,8 +997,8 @@ fn patch_key(source: &str) -> Result<String, String> {
 /// target: the consumer's rustflags, from wherever cargo reads them, which the check passes on
 /// with the export's own after them, and the rustc cargo resolved. One target a run, as cargo
 /// names it to rustc, which may not be as the export names it, such as a relative path.
-fn on_target(manifest: &Path, target: &str, picks: &Picks<'_>) -> Result<(Vec<u8>, rust2_extract::Recorded), String> {
-	let exe = rust2_driver::launch::exe().map_err(|err| format!("finding this executable: {err}"))?;
+fn on_target(manifest: &Path, target: &str, picks: &Picks<'_>) -> Result<(Vec<u8>, extract::Recorded), String> {
+	let exe = extractor()?;
 	let record = private_dir("record")?;
 	let env = [
 		("RUSTC_WORKSPACE_WRAPPER", exe.as_os_str()),
@@ -944,7 +1009,7 @@ fn on_target(manifest: &Path, target: &str, picks: &Picks<'_>) -> Result<(Vec<u8
 	];
 	let subcommand = ["metadata", "--format-version", "1", "--filter-platform", target];
 	let output = run_cargo(manifest, &subcommand, &env, picks).and_then(|output| {
-		let path = rust2_extract::Recorded::path(&record);
+		let path = extract::Recorded::path(&record);
 		let json = std::fs::read_to_string(&path).map_err(|err| {
 			format!(
 				"cargo never queried {target} through rust2-ffi ({}: {err})",
@@ -966,7 +1031,7 @@ fn run_cargo(
 	env: &[(&str, &std::ffi::OsStr)],
 	picks: &Picks<'_>,
 ) -> Result<Vec<u8>, String> {
-	let output = rust2_driver::cargo::command()
+	let output = cargo_command(&Toolchain::resolve("rust2-ffi")?)
 		.current_dir(picks.dir)
 		.envs(env.iter().copied())
 		.args(subcommand)
@@ -1349,12 +1414,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 	// of one file, through a hard link too, canonicalize apart.
 	#[cfg(windows)]
 	{
-		use std::os::windows::fs::MetadataExt;
-		let id = |path: &Path| {
-			let meta = std::fs::metadata(path).ok()?;
-			meta.volume_serial_number().zip(meta.file_index())
-		};
-		matches!((id(a), id(b)), (Some(a), Some(b)) if a == b)
+		same_file::is_same_file(a, b).unwrap_or(false)
 	}
 }
 

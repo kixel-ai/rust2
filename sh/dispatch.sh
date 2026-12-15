@@ -125,22 +125,21 @@ declare -A scope=(
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
     # front end. All four build xtask in its own workspace.
     # The VM compares codec with libtest, loading the ts fixture workspace.
-    [driver]="^(cancel/|wire/|nightly/driver/|nightly/ts/fixtures/(codec/|Cargo\.lock$)|xtask/|step/|vango/crates/vango-graph/|$nightly)"
-    # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
-    # and `--std` packs the licenses.
-    [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
+    [driver]="^(cancel/|wire/|ffi/ir/|nightly/(driver|extract)/|nightly/ts/fixtures/(codec/|Cargo\.lock$)|xtask/|step/|vango/crates/vango-graph/|$nightly)"
+    # The stable fixtures exercise the full export, including the nightly helper.
+    [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$stable|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(web/(src/|harness/|Cargo\.toml$|zlib/)|xtask/|vango/crates/vango-graph/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [ts]="^(web/(src/|harness/|Cargo\.toml$|zlib/)|xtask/|vango/crates/vango-graph/|nightly/(ts|driver)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
-    # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
-    [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|vango/crates/vango-graph/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    # the exporter and generated glue build, including runtime sources embedded by the generators.
+    [interop]="^(web/zlib/(src/|harness/|rustc$)|xtask/|vango/crates/vango-graph/|LICENSE-|ffi/((c|cli|cpp|go|ir|js|kt|node|py|std|swift|wasm)/|release/std\.json$|(hash_keys(_test)?|path_components)\.rs$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|nightly/(ts|driver|extract)/|step/|$stable|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release vango ir c cpp swift go kt py js wasm node cancel step wire web zlib xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go kt py js wasm node cancel step wire web zlib '
+stable_modules=' package release vango ir c cpp swift go kt py js wasm node cancel step wire web zlib ffi interop '
 # Vango's repository_workspaces_match_cargo compares metadata for both workspaces.
 nightly_modules=' vango driver ffi interop ts '
 
@@ -225,9 +224,8 @@ else
         # Cargo loads every member of a workspace to build any one: it reads each member's
         # manifest and looks for its targets and README, so a manifest's diff, or one of those
         # files added or removed, reaches every module on it. The nightly workspace loads the
-        # stable crates it depends on by path the same way, including the stable generators, but
-        # not rust2-pack or rust2-std. Members include the path dependencies cargo adds unlisted,
-        # so every crate under a workspace's directories counts but one in a standalone workspace, whose own
+        # stable crates it depends on by path the same way, including rust2-ir.
+        # Members include path dependencies cargo adds unlisted, except those in a standalone workspace whose own
         # manifest has `[workspace]`, such as a fixture with its own lockfile. The main.rs at a
         # standalone workspace's root is the exception, since one under a member's tests/,
         # examples/, benches/, or src/bin/ is that member's target.
@@ -244,14 +242,16 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|js|kt|node|pack|py|std|swift|wasm)|release|step|vango|web|wire)')
-        nightly_loads=$(loads '(nightly|ffi|step|web/zlib|wire)' | grep -vE '^ffi/(pack|std)/' || true)
+        stable_loads=$(loads '(cancel|nightly/driver/launch|ffi/(c|cli|cpp|go|ir|js|kt|node|pack|py|std|swift|tests|wasm)|release|step|vango|web|wire)')
+        nightly_loads=$(loads '(nightly|ffi/ir|step|web/zlib|wire)')
         fixture_loads=$(
             standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
             loads 'nightly/ts/fixtures' || true
         )
         # ffi, interop, and ts build the driver front end without the standalone tools beside it.
         front=$(grep -vE '^nightly/driver/(cancel|lite|pure|vango|vm|wire)/' <<<"$changed" || true)
+        # The flate build lists ffi/ but never reads the contents of unrelated files there.
+        ffi_entries=$(grep -E '^ffi/[^/]+$' <<<"$added" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -259,6 +259,7 @@ else
                 ours=$front
             fi
             if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
+                [[ "$module" == interop && -n "$ffi_entries" ]] ||
                 [[ "$module" == driver && -n "$fixture_loads" ]] ||
                 [[ "$stable_modules" == *" $module "* && -n "$stable_loads" ]] ||
                 [[ "$nightly_modules" == *" $module "* && -n "$nightly_loads" ]]; then
@@ -418,7 +419,7 @@ test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
-# tests' nightly/target/tmp, so they run beside the tests. Both build rust2-ffi into nightly/target/debug with
+# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug with
 # `cargo build --bin`, the tests from their fixtures, one unit, so neither relinks the binary
 # the other runs. One invocation, so the export both read runs once.
 test_ffi_exports() {

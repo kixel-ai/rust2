@@ -516,11 +516,23 @@ fn status(raw: i64) -> ExitStatus {
 /// the content of each file it `reads`.
 fn key(tests: &Tests, cmd: &Command, reads: &[&Path]) -> String {
 	let (found, program) = program(cmd);
+	let extract = cmd
+		.get_envs()
+		.find(|(key, _)| *key == "RUST2_EXTRACT")
+		.map(|(_, value)| value.map(PathBuf::from))
+		.unwrap_or_else(|| std::env::var_os("RUST2_EXTRACT").map(PathBuf::from));
 	let identity = match built(tests, &program) {
 		Some(bytes) => format!("bytes {bytes:016x}"),
+		// The TS tests run the stable exporter outside their own target directory.
+		None if extract.is_some() && program.file_stem() == Some("rust2-ffi".as_ref()) => {
+			format!("bytes {:016x}", digest_once(&program))
+		}
 		None => format!("version {:?}", version(&found)),
 	};
 	let mut key = format!("program {program:?}\n{identity}\n");
+	if let Some(path) = extract {
+		key += &format!("read {path:?} {:016x}\n", digest_once(&path));
+	}
 	for arg in cmd.get_args() {
 		key += &format!("arg {arg:?}\n");
 	}
@@ -862,14 +874,73 @@ impl Tests {
 	pub fn driver(&self) -> &'static Path {
 		static DRIVER: OnceLock<PathBuf> = OnceLock::new();
 		self.once(&DRIVER, "driver", || {
-			build(self.target(), self.driver, self.driver_dir())
+			let cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+			build(cmd, self.target(), self.driver, self.driver_dir())
 		})
 	}
 
-	/// The binary of `name`, another package of the driver's workspace, in `dir`, as
-	/// [`Tests::driver`] builds the driver's, kept in `cell`, a static of its own.
-	pub fn binary(&self, cell: &'static OnceLock<PathBuf>, name: &str, dir: &Path) -> &'static Path {
-		self.once(cell, name, || build(self.target(), name, dir))
+	/// Build both halves once per test run in their own workspaces.
+	pub fn ffi(&self, root: &Path) -> Command {
+		static PAIR: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+		let (ffi, extract) = self.once(&PAIR, "ffi-pair", || {
+			let mut stable = Command::new("cargo");
+			stable
+				.env_remove("RUSTUP_TOOLCHAIN")
+				.env_remove("CARGO")
+				.env_remove("RUSTC");
+			if let Some(path) = std::env::var_os("RUST2_STABLE_PATH") {
+				stable.env("PATH", &path);
+				if std::env::var_os("RUSTC_WORKSPACE_WRAPPER").is_some() {
+					let clippy = std::env::split_paths(&path)
+						.map(|dir| dir.join(format!("clippy-driver{}", std::env::consts::EXE_SUFFIX)))
+						.find(|p| p.is_file())
+						.expect("stable clippy-driver");
+					stable.env("RUSTC_WORKSPACE_WRAPPER", clippy);
+				}
+			}
+			let ffi = build(stable, &root.join("target"), "rust2-ffi", root);
+			let nightly = root.join("nightly");
+			let mut cargo = Command::new("cargo");
+			nightly_env(&mut cargo, &nightly);
+			// In nightly/ rustup must read the manifest, including rustc-dev,
+			// rust-src and the targets. A channel override only selects a version.
+			cargo.env_remove("RUSTUP_TOOLCHAIN");
+			let extract = build(cargo, &nightly.join("target"), "rust2-extract", &nightly);
+			(ffi, extract)
+		});
+		let mut cmd = Command::new(ffi);
+		cmd.env("RUST2_EXTRACT", extract);
+		cmd
+	}
+}
+
+/// Run a fixture or compiler build on the pinned nightly even from stable nextest.
+pub fn nightly_env(cmd: &mut Command, nightly: &Path) {
+	cmd.env_remove("CARGO").env_remove("RUSTC");
+	if let Some(root) = std::env::var_os("RUST2_TOOLCHAIN").filter(|p| !p.is_empty()) {
+		let bin = PathBuf::from(root).join("bin");
+		let shim = std::env::var_os("RUST2_CARGO_SHIM")
+			.filter(|p| !p.is_empty())
+			.map(PathBuf::from);
+		let path = path();
+		let paths = shim
+			.into_iter()
+			.chain([bin.clone()])
+			.chain(std::env::split_paths(&path));
+		cmd.env("PATH", std::env::join_paths(paths).unwrap());
+		if std::env::var_os("RUSTC_WORKSPACE_WRAPPER").is_some() {
+			cmd.env(
+				"RUSTC_WORKSPACE_WRAPPER",
+				bin.join(format!("clippy-driver{}", std::env::consts::EXE_SUFFIX)),
+			);
+		}
+	} else {
+		let pin = std::fs::read_to_string(nightly.join("rust-toolchain.toml")).unwrap();
+		let channel = pin
+			.lines()
+			.find_map(|l| l.strip_prefix("channel = \"")?.strip_suffix('"'))
+			.unwrap();
+		cmd.env("RUSTUP_TOOLCHAIN", channel).env("PATH", path());
 	}
 }
 
@@ -885,8 +956,7 @@ const PROFILE: &str = if cfg!(debug_assertions) { "dev" } else { "release" };
 /// tests' profile and `target` directory and in their environment, wrappers and toolchain
 /// included, so it reuses what another `cargo build --bins` of it there built, as
 /// xtask's exporter does.
-fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
-	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+fn build(mut cmd: Command, target: &Path, name: &str, dir: &Path) -> PathBuf {
 	cmd.args([
 		"build",
 		"--locked",

@@ -8,7 +8,7 @@ Non-goals: duplicating `quest`'s cross-repo polyglot blast-radius engine ([kixel
 
 ## Plan
 
-`sh/dispatch.sh` is 480 lines of static regexes audited nightly by a slow 90-minute cold `strace` job (`sh/coverage.py`). Coarse module regexes lack per-language FFI granularity (even after [ffi-split](/quest/m1/ffi-split/README.md)) and over-trigger unrelated suites whenever shared files move. Meanwhile, `vango-cache`'s Linux tracer and linker depfiles already capture the exact transitive files every compile and test action reads.
+`sh/dispatch.sh` is 480 lines of static regexes audited nightly by a slow 90-minute cold `strace` job (`sh/coverage.py`). Coarse module regexes lack per-language FFI granularity (even after ffi-split) and over-trigger unrelated suites whenever shared files move. Meanwhile, `vango-cache`'s Linux tracer and linker depfiles already capture the exact transitive files every compile and test action reads.
 
 Decided 2026-12-10 (maintainer `/quest-plan`, tightened in PR review):
 - ✅ Build traced dynamic CI dispatch over `vangod`'s observed input sets, replacing static `sh/dispatch.sh` path-to-lane regexes while keeping full untracked/rename change collection, ancestor/rolling baseline manifests for merge-group bases, and an untraced full nightly `RUST2_FRESH=1` gate replacing `sh/coverage.py` (rejected: keeping hand-maintained regexes and the 90-minute cold `strace` job permanently; requiring an exact-SHA full manifest on every merge-group base, which would fall back to running everything on almost every queue run; deleting the full nightly gate runs).
@@ -30,5 +30,4 @@ Implementation:
 
 ## Related
 
-- [Split rust2-ffi into stable per-language crates over rust2-ir](/quest/m1/ffi-split/README.md) - unlocks per-language FFI lane granularity once backends are separate crates
 - [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - opt-in inner-loop `sancov` function-entry filtering (never used in the merge queue)

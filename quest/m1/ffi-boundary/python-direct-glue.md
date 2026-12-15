@@ -30,7 +30,6 @@ Implementation:
 
 ## Required
 
-- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - moves `rust2-ffi` and `ffi/tests` to stable before rewriting `rust2-py`
 - [Python Ref/RefMut, Loan context managers, and direct owned-handle borrows](/quest/m1/ffi-native-surfaces/python.md) - migrates `rust2-py` onto `std_ref` so the direct-glue rewrite implements only `std_ref`
 
 ## Related

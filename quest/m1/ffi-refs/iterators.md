@@ -16,10 +16,6 @@ Implement the iterator design the [Ref and iterator spike](/bench/ffi/refs.md) s
 - Prove laziness, early drop, short-circuit panic avoidance, item validity across multiple `next()` calls (owned and borrowed), dropping a separately borrowed receiver while a yielded `&'b Entry` stays valid, `Outlived` invalidation when the item's own lender mutates or drops, borrow checks, and drop order differentially against native Rust in `ffi/fixtures/api` and on `moq`'s `Path::parts()` and catalog iterators across every binding.
 - Note (decided 2026-12-04, amended 2026-12-12): Python's borrowing iterators return the `Loan[T]` context manager established in [ffi-native-surfaces/python.md](/quest/m1/ffi-native-surfaces/python.md) directly here in `m1` so Python's v1 return shape never breaks; additive Go `iter.Seq2[Item, error]`, Kotlin `inline` `with*`, and TS `ScopedRef` `with*` wrappers build on top of this quest in [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md) in `m2`.
 
-## Required
-
-- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates each language backend before wiring lazy iterator support across bindings
-
 ## Closes
 
 - [#1173](https://github.com/kixel-ai/rust2/issues/1173)

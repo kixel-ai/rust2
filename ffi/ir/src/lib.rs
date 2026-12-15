@@ -3,6 +3,7 @@
 
 pub mod cargo;
 pub mod doc;
+pub mod extract;
 pub mod help;
 pub mod ir;
 pub mod merge;
@@ -57,6 +58,7 @@ impl Target {
 }
 
 /// An error an export reports: at its span, or at none, with its notes and help in order.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Diagnostic {
 	pub span: Option<SourceSpan>,
 	pub message: String,
@@ -64,6 +66,7 @@ pub struct Diagnostic {
 }
 
 /// What a [`Diagnostic`] adds below its message.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Child {
 	/// A note, at its span or at none.
 	Note(Option<SourceSpan>, String),

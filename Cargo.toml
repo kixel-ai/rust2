@@ -4,6 +4,7 @@
 members = [
     "cancel",
     "ffi/c",
+    "ffi/cli",
     "ffi/cpp",
     "ffi/go",
     "ffi/ir",
@@ -14,6 +15,7 @@ members = [
     "ffi/py",
     "ffi/std",
     "ffi/swift",
+    "ffi/tests",
     "ffi/wasm",
     "release",
     "step",
@@ -27,9 +29,7 @@ members = [
     "web/zlib",
     "wire",
 ]
-# rust2-ffi and its tests live under ffi/ but belong to nightly/'s workspace, which their
-# manifests name.
-exclude = ["ffi", "nightly", "xtask"]
+exclude = ["ffi/fixtures", "nightly", "xtask"]
 resolver = "3"
 
 [workspace.package]
@@ -42,6 +42,9 @@ repository = "https://github.com/kixel-ai/rust2"
 [workspace.metadata.release]
 check = ["cargo", "run", "--locked", "-q", "-p", "rust2-pack", "--bin", "rust2-pack-std", "--", "crate", "--json"]
 
+[workspace.metadata.cargo-shear]
+ignored-paths = ["**/ffi/tests/miri/*.rs"]
+
 [workspace.lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.
 allow_attributes_without_reason = "warn"
@@ -53,3 +56,23 @@ rust2-web = { path = "web" }
 wasm-bindgen = "0.2.129"
 wasm-bindgen-futures = "0.4.79"
 zlib-rs = { version = "=0.6.9", default-features = false, features = ["std"] }
+
+# The loom models spend their time in loom's scheduler: optimized, the slowest takes about
+# 4 seconds here rather than 20, which keeps it well inside its bound on a hosted runner
+# beside the fixtures' builds and the coverage job's strace. rust2-ffi-tests, which holds the
+# models and the runtime code they run, stays unoptimized: on the nightly, an edit to
+# fixtures.rs rebuilds in 3 CPU seconds rather than 32 at opt-level 1 and 48 at 3, while the
+# models take 21 CPU seconds in all rather than 17, their slowest still about 4 (medians of 5
+# alternating trials, bench/ffi/tests_opt_level.py). The warm ffi test phase moved within its
+# run-to-run noise (kixel-ai/rust2#1615).
+[profile.dev.package.loom]
+opt-level = 3
+
+# The tests' step digests hash every file a step reads or writes, and the loom models their own
+# binary, gigabytes a run: SipHash at 0 runs 16 times slower than at 3. Measured with the
+# debuginfo CI then built, one replayed api_cpp spent 16.5 CPU seconds at 0 rather than 4.4 at 3,
+# and 4.9 at 0 without debuginfo, which every fixture test pays, cold or warm, on the coverage
+# job's 4 vCPUs (kixel-ai/rust2#1640). It rarely changes,
+# so an edit to the tests rebuilds none of it.
+[profile.dev.package.rust2-step]
+opt-level = 3

@@ -15,8 +15,6 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use rust2_driver::launch::sysroot;
-
 use rust2_driver::reach::{self, Expansion, Node};
 use rustc_attr_parsing::eval_config_entry;
 use rustc_crate_store::NativeLib;
@@ -30,67 +28,24 @@ use rustc_middle::ty::{self, Instance, InstanceKind, TyCtxt};
 use rustc_span::Span;
 use rustc_structures::NativeLibKind;
 
-use crate::Backend;
 use crate::span::Spans;
-
-/// A target whose binding implements its module's imports, so the export refuses what its
-/// host lacks.
-pub struct Host {
-	pub target: &'static str,
-	/// What a refusal calls the target.
-	pub name: &'static str,
-	/// Whether the binding implements the function `name` the module imports from `module`.
-	pub implements: fn(&str, &str) -> bool,
-}
+use rust2_ir::extract::wasm::{Host, env};
 
 /// The module a binding implements the generated crate's imports from: what JavaScript
 /// implements, each beside its declaration, so another crate's import from it is one the
 /// host lacks, by any name.
 const GLUE_MODULE: &str = "rust2";
 
-/// The rustc flags of every crate compiled for a target with a host, beside the MIR
-/// [`crate::leaf::FLAGS`] has every crate encode: each call where the source makes it, as
-/// inlining would not keep it.
-const MIR: [&str; 1] = ["-Zinline-mir=no"];
-
-/// The MIR sysroot a crate for `target`, which has a host, compiles with: `RUST2_SYSROOT`'s,
-/// which must hold std for `target`, or else the user cache's, built once per toolchain.
-pub fn sysroot(target: &str) -> Result<String, String> {
-	sysroot::argument(sysroot::resolve("rust2-ffi", target)?)
-}
-
-/// What each crate for `target` adds to rustc's flags if the target has a host, as `hosted`
-/// says: its MIR, and std's from [`sysroot`]. Build scripts and proc macros run on the host,
-/// with its std, and cargo passes them none of a target's rustflags.
-pub fn flags(target: &str, hosted: bool) -> Result<Vec<String>, String> {
-	let mut flags = Vec::new();
-	if hosted {
-		flags.extend(MIR.map(str::to_string));
-		flags.extend(["--sysroot".to_string(), sysroot(target)?]);
-	}
-	Ok(flags)
-}
-
-/// What the CLI hands the wrapper for the check of the generated crate: its package, and
-/// the crates of the exported workspace's own packages, which a refusal points into.
-pub mod env {
-	/// The generated crate's package, whose library the wrapper walks.
-	pub const PACKAGE: &str = "RUST2_FFI_WALK";
-	/// The library crate names of every package of the export's own source, not a
-	/// registry's or git's, comma-separated.
-	pub const OWN: &str = "RUST2_FFI_OWN";
-}
-
 /// The walk of the generated crate's exports, after rustc checks it.
 pub(crate) struct Walk {
-	host: &'static Host,
+	host: Host,
 	own: FxHashSet<String>,
 }
 
 impl Walk {
 	/// The job for this rustc invocation, if it compiles the generated crate for a target
 	/// with a host.
-	pub(crate) fn for_args(args: &[String], backend: &dyn Backend) -> Result<Option<Self>, String> {
+	pub(crate) fn for_args(args: &[String]) -> Result<Option<Self>, String> {
 		let Ok(package) = std::env::var(env::PACKAGE) else {
 			return Ok(None);
 		};
@@ -101,7 +56,9 @@ impl Walk {
 			return Ok(None);
 		}
 		let target = args.windows(2).find(|w| w[0] == "--target").map(|w| w[1].as_str());
-		let Some(host) = target.and_then(|target| backend.host(target)) else {
+		let value = std::env::var(env::HOST).map_err(|_| format!("{} is unset", env::HOST))?;
+		let host = Host::parse(&value)?;
+		if target != Some(&host.target) {
 			return Err(format!(
 				"{package} is checked for {target:?}, whose host the export does not know"
 			));
@@ -129,9 +86,9 @@ impl Callbacks for Walk {
 			let own = |krate: CrateNum| krate != LOCAL_CRATE && self.own.contains(tcx.crate_name(krate).as_str());
 			let roots = crate::config::span_roots();
 			let spans = Spans::new(tcx.sess.source_map(), &roots);
-			let graph = Graph::walk(tcx, &spans, self.host);
-			let lacks = Lacks::find(&graph, self.host);
-			report(tcx, &spans, &graph, &lacks, &own, self.host);
+			let graph = Graph::walk(tcx, &spans, &self.host);
+			let lacks = Lacks::find(&graph, &self.host);
+			report(tcx, &spans, &graph, &lacks, &own, &self.host);
 		}
 		match tcx.dcx().has_errors() {
 			None => Compilation::Continue,
@@ -432,7 +389,8 @@ enum Lack {
 impl Lacks {
 	fn find(graph: &Graph<'_>, host: &Host) -> Self {
 		let import = |module: &str, name: &str| {
-			(!(host.implements)(module, name)).then(|| Lack::Import(format!("{module}.{name}")))
+			(!(module == "wasi_snapshot_preview1" && host.wasi.iter().any(|f| f == name)))
+				.then(|| Lack::Import(format!("{module}.{name}")))
 		};
 		let mut by_leaf = FxHashMap::default();
 		for (&at, leaf) in &graph.leaves {
@@ -470,7 +428,10 @@ impl Linker {
 		let sysroot = &tcx.sess.opts.sysroot.default;
 		let lld = rustc_session::filesearch::make_target_bin_path(sysroot, rustc_session::config::host_tuple())
 			.join("rust-lld");
-		let own = sysroot.join("lib/rustlib").join(host.target).join("lib/self-contained");
+		let own = sysroot
+			.join("lib/rustlib")
+			.join(&host.target)
+			.join("lib/self-contained");
 		let libc = own.join("libc.a");
 		let mut libs = Vec::new();
 		let search: Vec<PathBuf> = (tcx.sess.target_filesearch())

@@ -1,7 +1,8 @@
 [
   {"name": "rust2 stable workspace", "root": "rust2", "dirs": ["."]},
-  {"name": "rust2 nightly workspace, #[path]-mounted miri files, its ignored-paths dropped", "root": "rust2", "dirs": ["nightly"],
-   "edits": {"nightly/Cargo.toml": {"replace": ["[workspace.metadata.cargo-shear]\nignored-paths = [\"**/ffi/tests/miri/*.rs\"]\n", ""]}}},
+  {"name": "rust2 nightly workspace", "root": "rust2", "dirs": ["nightly"]},
+  {"name": "rust2 stable workspace, #[path]-mounted miri files, its ignored-paths dropped", "root": "rust2", "dirs": ["."],
+   "edits": {"Cargo.toml": {"replace": ["[workspace.metadata.cargo-shear]\nignored-paths = [\"**/ffi/tests/miri/*.rs\"]\n", ""]}}},
   {"name": "rust2 fixture workspaces", "root": "rust2",
    "dirs": ["ffi/fixtures", "nightly/ts/fixtures", "nightly/ts/fixtures/bindgen", "nightly/ts/fixtures/encoder", "nightly/ts/flate"]},
   {"name": "unused normal dependency", "root": "rust2", "dirs": ["."],

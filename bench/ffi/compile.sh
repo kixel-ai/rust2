@@ -3,7 +3,7 @@
 set -euo pipefail
 # Nested builds of the stable launcher need the PATH from before xtask selected nightly.
 ffi() {
-    PATH="$RUST2_STABLE_PATH" just --justfile ../justfile ffi "$@"
+    env -u RUSTUP_TOOLCHAIN PATH="$RUST2_STABLE_PATH" just --justfile ../justfile ffi "$@"
 }
 
 hooks() (

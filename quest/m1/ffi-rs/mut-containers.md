@@ -56,10 +56,6 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ in TypeScript, `std.Bytes` s
 
 Decided 2026-12-13 (maintainer, [PR #1717](https://github.com/kixel-ai/rust2/pull/1717#issuecomment-7674029534), splitting the finished `references` quest): ✅ this quest also applies Rust's region constraints to every argument's type, since a borrow stored into an argument has no carrier until it lands. Today `&mut Vec<&'a T>` is refused, and an object taking a lifetime is `'static` in every signature, so `Slot<'a>::set(&self, &'a T)` is refused as lending C's borrow for `'static`. Once either crosses, record the lenders a stored borrow adds to the argument holding it, and hold them before the call releases its locks.
 
-## Required
-
-- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates per-language backends before wiring container handles across bindings
-
 ## Related
 
 - [Frame delivery](/quest/m2/frame-delivery.md) - `read_batch` waits on this

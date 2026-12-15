@@ -1,6 +1,6 @@
-//! rust2-ffi's binary as rustc: plain for every crate but the facade, whose API it also
+//! rust2-extract as rustc: plain for every crate but the facade, whose API it also
 //! collects once rustc has checked it, following its re-exports into the crates it depends
-//! on, and hands to the [`Backend`].
+//! on, and hands to the generator child.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -18,11 +18,12 @@ use rustc_parse::parser::{AllowConstBlockItems, ForceCollect};
 use rustc_span::{FileName, Span};
 
 use crate::span::Spans;
-use crate::{Backend, Diagnostics, Job, collect, config};
+use crate::{callback, collect, config};
+use rust2_ir::extract::{CallbackContext, CallbackReply, CallbackRequest, Mode, Recorded};
 
 /// Run as cargo's rustc or its wrapper, as the environment the CLI gives cargo says, with
 /// `args` as cargo passed them; `None` when neither is set, as the CLI was run.
-pub fn run(args: &[String], backend: &'static dyn Backend) -> Option<ExitCode> {
+pub fn run(args: &[String]) -> Option<ExitCode> {
 	if let Some(dir) = std::env::var_os(config::env::RECORD) {
 		return Some(fail_loud(record(args, Path::new(&dir))));
 	}
@@ -44,10 +45,10 @@ pub fn run(args: &[String], backend: &'static dyn Backend) -> Option<ExitCode> {
 	}
 	Some(invocation.run("rust2-ffi", args.to_vec(), |args, _| {
 		record_cfgs(&args[1..], &rustc)?;
-		if let Some(walk) = crate::wasm::Walk::for_args(args, backend)? {
+		if let Some(walk) = crate::wasm::Walk::for_args(args)? {
 			return Ok(Some(Box::new(walk)));
 		}
-		Ok(Export::for_args(args, backend)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
+		Ok(Export::for_args(args)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
 	}))
 }
 
@@ -89,22 +90,6 @@ fn without(args: &[String], added: &[String]) -> Vec<String> {
 	match at {
 		Some(at) => [&args[..at], &args[at + added.len()..]].concat(),
 		None => args.to_vec(),
-	}
-}
-
-/// What cargo passes the crates of one target, as its query of that target shows it.
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-pub struct Recorded {
-	/// The rustc cargo resolved, which the glue builds with.
-	pub rustc: PathBuf,
-	/// The consumer's rustflags for the target, from wherever cargo read them.
-	pub flags: Vec<String>,
-}
-
-impl Recorded {
-	/// The file in `dir` [`record`] writes into.
-	pub fn path(dir: &Path) -> PathBuf {
-		dir.join("target.json")
 	}
 }
 
@@ -298,7 +283,6 @@ fn cfgs(printed: &str) -> Result<std::collections::BTreeMap<String, String>, Str
 
 /// Compiles the facade, exporting its API after analysis.
 struct Export {
-	backend: &'static dyn Backend,
 	output: Output,
 	/// The facade's package, with the features rustc compiles it with, and how the check
 	/// resolved it.
@@ -307,10 +291,6 @@ struct Export {
 	merge: Vec<PathBuf>,
 	/// The directories a staged API's spans are relative to.
 	roots: Vec<PathBuf>,
-	/// The API an earlier export wrote, which this one's must not break.
-	baseline: Option<PathBuf>,
-	/// Where the export records what it wrote, for the next one to reuse.
-	reuse: Option<PathBuf>,
 	/// The `PROFILE` cargo gives a build script of the check.
 	profile: String,
 	/// The directory cargo builds the check's profile in, unless another's could share it.
@@ -326,17 +306,14 @@ struct Export {
 
 /// What the job writes.
 enum Output {
-	/// The export, into this directory.
-	Dir(PathBuf),
-	/// A census, into this directory, instead of an export.
-	Census(PathBuf),
+	Callback(CallbackContext),
 	/// The target's API, into this file, for an export of several targets to merge.
 	Api(PathBuf),
 }
 
 impl Export {
 	/// The job for this rustc invocation, if it compiles the facade's library.
-	fn for_args(args: &[String], backend: &'static dyn Backend) -> Result<Option<Self>, String> {
+	fn for_args(args: &[String]) -> Result<Option<Self>, String> {
 		let Some(line) = std::env::var_os(config::env::PACKAGE) else {
 			return Ok(None);
 		};
@@ -346,21 +323,15 @@ impl Export {
 			return Ok(None);
 		}
 		let output = match (
-			std::env::var_os(config::env::OUT),
-			std::env::var_os(config::env::CENSUS),
 			std::env::var_os(config::env::API),
+			std::env::var_os(config::env::CONTEXT),
 		) {
-			(Some(out), None, None) => Output::Dir(out.into()),
-			(None, Some(census), None) => Output::Census(census.into()),
-			(None, None, Some(api)) => Output::Api(api.into()),
-			_ => {
-				return Err(format!(
-					"exactly one of {}, {}, and {} must be set",
-					config::env::OUT,
-					config::env::CENSUS,
-					config::env::API
-				));
+			(Some(path), None) => Output::Api(path.into()),
+			(None, Some(path)) => {
+				let bytes = std::fs::read(&path).map_err(|e| format!("reading callback context: {e}"))?;
+				Output::Callback(serde_json::from_slice(&bytes).map_err(|e| format!("invalid callback context: {e}"))?)
 			}
+			_ => return Err("expected exactly one of RUST2_FFI_API and RUST2_FFI_CONTEXT".into()),
 		};
 		let merge = std::env::var_os(config::env::MERGE).unwrap_or_default();
 		let merge = std::env::split_paths(&merge)
@@ -373,7 +344,13 @@ impl Export {
 			.filter_map(|f| f.strip_suffix('"'))
 			.map(str::to_string)
 			.collect();
-		let patch = std::env::var(config::env::PATCH).map_err(|_| format!("{} is unset", config::env::PATCH))?;
+		let patch = match &output {
+			Output::Callback(CallbackContext {
+				mode: Mode::Export { patch, .. },
+				..
+			}) => patch.clone(),
+			_ => String::new(),
+		};
 		let crates = std::env::var(config::env::CRATES).map_err(|_| format!("{} is unset", config::env::CRATES))?;
 		let crates: toml::Table = crates
 			.parse()
@@ -384,12 +361,6 @@ impl Export {
 				_ => Err(format!("{} is malformed: {lib}", config::env::CRATES)),
 			})
 			.collect::<Result<_, String>>()?;
-		let baseline = std::env::var_os(config::env::BASELINE)
-			.filter(|p| !p.is_empty())
-			.map(PathBuf::from);
-		let reuse = std::env::var_os(config::env::REUSE)
-			.filter(|p| !p.is_empty())
-			.map(PathBuf::from);
 		let profile = std::env::var(config::env::PROFILE).map_err(|_| format!("{} is unset", config::env::PROFILE))?;
 		let profile_dir =
 			std::env::var(config::env::PROFILE_DIR).map_err(|_| format!("{} is unset", config::env::PROFILE_DIR))?;
@@ -414,7 +385,6 @@ impl Export {
 			})
 			.collect::<Result<_, String>>()?;
 		Ok(Some(Self {
-			backend,
 			output,
 			cargo: Cargo {
 				facade,
@@ -424,8 +394,6 @@ impl Export {
 			},
 			merge,
 			roots: config::span_roots(),
-			baseline,
-			reuse,
 			profile,
 			profile_dir,
 			cfgs,
@@ -463,7 +431,7 @@ impl Callbacks for Export {
 			return Compilation::Stop;
 		}
 		let lib = &self.cargo.facade.lib;
-		if let Some(why) = self.backend.refuses(lib) {
+		if let Ok(why) = std::env::var(config::env::REFUSE) {
 			tcx.dcx().err(format!("rust2-ffi: {why}"));
 			return Compilation::Stop;
 		}
@@ -479,13 +447,37 @@ impl Callbacks for Export {
 		};
 		let spans = Spans::new(tcx.sess.source_map(), &self.roots);
 		let timer = tcx.sess.prof.generic_activity("rust2_ffi_collect");
-		let mut collected = collect::collect(tcx, &facade, &spans);
+		let collected = collect::collect(tcx, &facade, &spans);
 		drop(timer);
-		if let Output::Census(dir) = &self.output {
-			let report = &mut collected.report;
-			let text = self.backend.census(&collected.api, report, lib, &|span| {
-				at(tcx, spans.diagnostic(spans.span(span).source_callsite()))
-			});
+		if let Output::Callback(ctx) = &self.output
+			&& let Mode::Census { dir } = &ctx.mode
+		{
+			let report = &collected.report;
+			let mut locations = spans
+				.handles()
+				.into_iter()
+				.map(|span| {
+					(
+						span.session_id(),
+						at(tcx, spans.diagnostic(spans.span(span).source_callsite())),
+					)
+				})
+				.collect::<std::collections::BTreeMap<_, _>>();
+			locations.insert(0, "no location".into());
+			let request = CallbackRequest::Census {
+				api: collected.api,
+				report,
+				lib: lib.clone(),
+				locations,
+			};
+			let text = match callback::call(ctx, request, &spans) {
+				Ok(CallbackReply::Census { text }) => text,
+				reply => {
+					let err = reply.err().unwrap_or_else(|| "expected a census reply".into());
+					tcx.dcx().err(format!("rust2-ffi: {err}"));
+					return Compilation::Stop;
+				}
+			};
 			// A census reports what a crate uses, but a missed instance is the exporter's bug.
 			for refusal in &report.refusals {
 				if refusal.why.iter().any(|why| why.construct == NOT_INFERRED) {
@@ -513,11 +505,10 @@ impl Callbacks for Export {
 			api: collected.api,
 		};
 		let written = match &self.output {
-			Output::Census(_) => unreachable!("written above"),
 			Output::Api(_) if tcx.dcx().has_errors().is_some() => Ok(()),
 			Output::Api(path) => target.write(path),
-			Output::Dir(out) => match self.merged(tcx, &spans, target) {
-				Some(target) => self.export(tcx, &spans, target, out),
+			Output::Callback(ctx) => match self.merged(tcx, &spans, target) {
+				Some(target) => self.export(tcx, &spans, target, ctx),
 				_ => Ok(()),
 			},
 		};
@@ -602,26 +593,50 @@ impl Export {
 		differs.is_empty().then_some(Target { api, ..ours })
 	}
 
-	/// Hand the export of `target` into `out` to the backend, with the baseline it must not
-	/// break, and report what it found.
-	fn export(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, target: Target, out: &Path) -> Result<(), String> {
-		let baseline = (self.baseline.as_deref()).map(|path| (path, read(path, spans)));
-		let job = Job {
-			target,
-			out,
-			cargo: &self.cargo,
-			reuse: self.reuse.as_deref(),
+	/// Only the live compiler owns the locations that go in api.json.
+	fn export(
+		&self,
+		tcx: TyCtxt<'_>,
+		spans: &Spans<'_>,
+		mut target: Target,
+		ctx: &CallbackContext,
+	) -> Result<(), String> {
+		let Mode::Export { out, baseline, .. } = &ctx.mode else {
+			unreachable!("census handled above")
+		};
+		let baseline = baseline
+			.as_ref()
+			.map(|path| Box::new((path.clone(), read(path, spans))));
+		let has_errors = tcx.dcx().has_errors().is_some();
+		let request = CallbackRequest::Export {
+			target: &target,
+			cargo: self.cargo.clone(),
 			baseline,
+			has_errors,
 		};
-		let mut diagnostics = Diagnostics {
-			earlier: tcx.dcx().has_errors().is_some(),
-			list: Vec::new(),
+		let CallbackReply::Export {
+			diagnostics,
+			write_api,
+			error,
+		} = callback::call(ctx, request, spans)?
+		else {
+			return Err("expected an export reply".into());
 		};
-		let exported = self.backend.export(job, &mut diagnostics);
-		for diagnostic in diagnostics.list {
+		for diagnostic in diagnostics {
 			emit(tcx, spans, diagnostic);
 		}
-		exported
+		if let Some(err) = error {
+			return Err(err);
+		}
+		match (write_api, tcx.dcx().has_errors().is_some()) {
+			(Some(stamp), false) => {
+				target.names = Some(stamp.names);
+				target.rules = stamp.rules;
+				target.write(&out.join(rust2_ir::API_FILE))
+			}
+			(None, true) => Ok(()),
+			_ => Err("inconsistent callback API stamp".into()),
+		}
 	}
 }
 

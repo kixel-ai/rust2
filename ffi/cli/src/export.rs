@@ -3,201 +3,287 @@
 
 use std::path::Path;
 
-use rust2_extract::wasm::Host;
-use rust2_extract::{Backend, Diagnostics, Job};
+use rust2_ir::extract::{ApiStamp, CallbackContext, CallbackReply, CallbackRequest, Mode, ReportDto, config::env};
 use rust2_ir::ir::{self, Api};
-use rust2_ir::report::{Refusal, Report, Why};
+use rust2_ir::report::{Refusal, Why};
+use rust2_ir::span::{Session, session};
 use rust2_ir::{API_FILE, Diagnostic, Names, SourceSpan, Target};
 
 use crate::{census, glue};
 use rust2_c::abi::Abi;
 
-/// rust2-ffi's generators, as rust2-extract runs them.
-pub(crate) struct Ffi;
+struct Diagnostics {
+	earlier: bool,
+	list: Vec<Diagnostic>,
+}
 
-impl Backend for Ffi {
-	fn host(&self, target: &str) -> Option<&'static Host> {
-		crate::wasm::host(target)
+impl Diagnostics {
+	fn push(&mut self, diagnostic: Diagnostic) {
+		self.list.push(diagnostic);
 	}
-
-	fn refuses(&self, lib: &str) -> Option<String> {
-		rust2_c::abi::prefix(lib).is_none().then(|| {
-			format!("the library `{lib}` names no C prefix: without its leading `_`s, its name starts with no letter")
-		})
+	fn failed(&self) -> bool {
+		self.earlier || !self.list.is_empty()
 	}
+}
 
-	fn census(&self, api: &Api, report: &mut Report, lib: &str, at: &dyn Fn(SourceSpan) -> String) -> String {
-		let abi = Abi::new(api, lib);
-		// What only C's `std_ref` carries fails the export, as every other binding refuses it,
-		// so the census lists it with the rest, and not among what exports.
-		let lent: Vec<Refusal> = (lent_refusals(&abi).into_iter())
-			.map(|(kind, function, _)| Refusal {
-				path: function.shown[1..].join("::"),
-				kind,
-				span: function.span,
-				why: vec![Why {
-					construct: rust2_ir::help::STD_REF,
-					detail: String::new(),
-					note: None,
-				}],
-			})
-			.collect();
-		let mut carried = api.clone();
-		(carried.records.iter_mut().map(|r| &mut r.methods))
-			.chain(carried.enums.iter_mut().map(|e| &mut e.methods))
-			.chain(carried.objects.iter_mut().map(|o| &mut o.methods))
-			.chain([&mut carried.functions])
-			.for_each(|functions| functions.retain(|f| !f.strict));
-		// So does what Swift refuses.
-		let (api, swift) = swift_refused(&carried, lib);
-		report.refusals.extend(swift);
-		report.refusals.extend(lent);
-		census::render(&api, report, &abi.clashes, at)
-	}
-
-	/// Without a baseline or an error, an export of the same inputs as the last one into its
-	/// directory, whose files are all as it wrote them, writes only its API again: the checks
-	/// it skips passed on those inputs, as the last export recorded them only once all had.
-	fn export(&self, job: Job<'_>, diagnostics: &mut Diagnostics) -> Result<(), String> {
-		let Job {
-			mut target,
-			out,
-			cargo,
-			reuse,
-			baseline,
-		} = job;
-		target.rules = rust2_c::abi::RULES;
-		let lib = &cargo.facade.lib;
-		let prefix = rust2_c::abi::prefix(lib).expect("checked before collecting");
-		let (reuse, go) = match (reuse, &baseline) {
-			(Some(path), None) if !diagnostics.failed() => {
-				let go = glue::go_module(out, &prefix)?;
-				let inputs = crate::reuse::Inputs {
-					target: &target,
-					cargo,
-					out,
-					resolved: rust2_c::glue::resolve(out)?,
-					go: &go,
+/// The child never writes the final API. Only the extractor has its original spans.
+pub(crate) fn callback() -> Result<(), String> {
+	let path = std::env::var_os(env::CONTEXT).ok_or("missing callback context")?;
+	let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+	let ctx: CallbackContext = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+	session(Session::generator(), || {
+		let mut input = Vec::new();
+		std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut input).map_err(|e| e.to_string())?;
+		let request: CallbackRequest = serde_json::from_slice(&input).map_err(|e| e.to_string())?;
+		let reply = match (request, ctx.mode) {
+			(
+				CallbackRequest::Census {
+					api,
+					mut report,
+					lib,
+					locations,
+				},
+				Mode::Census { .. },
+			) => {
+				let at = |span: SourceSpan| {
+					let id = span.session_id();
+					locations
+						.get(&id)
+						.cloned()
+						.ok_or_else(|| format!("missing census location for session span {id}"))
 				};
-				match crate::reuse::Reuse::new(path.to_path_buf(), &inputs)?
-					.check(out, &glue::Owned::of(out, &prefix))?
-				{
-					crate::reuse::Checked::Reused(names) => {
-						target.names = Some(names);
-						return target.write(&out.join(API_FILE));
-					}
-					crate::reuse::Checked::Stale(reuse) => (Some(reuse), Some(go)),
+				CallbackReply::Census {
+					text: census_of(&api, &mut report, &lib, &at)?,
 				}
 			}
-			_ => (None, None),
-		};
-		let api = &target.api;
-		let abi = Abi::new(api, lib);
-		for (name, (first, first_span), (second, second_span)) in &abi.clashes {
-			let what = format!("rust2-ffi: {second} and {first} are both `{name}` in C");
-			diagnostics
-				.push(Diagnostic::new(Some(*second_span), what).note(Some(*first_span), format!("{first} is here")));
-		}
-		// Swift exports the API without what takes a JNI value, which only Kotlin passes.
-		let rest = api.without_jni();
-		for refusal in rust2_swift::refusals(&abi.without_jni(&rest)) {
-			let what = format!(
-				"rust2-ffi: cannot export {} `{}`: {}",
-				refusal.kind,
-				refusal.function.shown[1..].join("::"),
-				refusal.why
-			);
-			let mut err = Diagnostic::new(Some(refusal.function.span), what);
-			if let Some(help) = rust2_ir::help::of(refusal.construct) {
-				err = err.help(help);
+			(
+				CallbackRequest::Export {
+					target,
+					cargo,
+					baseline,
+					has_errors,
+				},
+				Mode::Export { out, reuse, .. },
+			) => {
+				let mut diagnostics = Diagnostics {
+					earlier: has_errors,
+					list: Vec::new(),
+				};
+				let job = Job {
+					target,
+					cargo: &cargo,
+					out: &out,
+					reuse: &reuse,
+					extract: &ctx.extract_exe,
+					baseline: baseline.map(|b| *b),
+				};
+				let (write_api, error) = match export(job, &mut diagnostics) {
+					Ok(stamp) => (stamp, None),
+					Err(err) => (None, Some(err)),
+				};
+				CallbackReply::Export {
+					diagnostics: diagnostics.list,
+					write_api,
+					error,
+				}
 			}
-			diagnostics.push(err);
-		}
-		for (kind, function, why) in lent_refusals(&abi) {
-			let what = format!(
-				"rust2-ffi: cannot export {kind} `{}`: {why}",
-				function.shown[1..].join("::")
-			);
-			let help = rust2_ir::help::of(rust2_ir::help::STD_REF).expect("a note for each construct");
-			diagnostics.push(Diagnostic::new(Some(function.span), what).help(help));
-		}
-		for (constant, why) in rust2_c::gate::refusals(api) {
-			let targets = api.named(constant.on).join(", ");
-			let what = format!(
-				"rust2-ffi: cannot export const `{}`, only on {targets}: {why}",
-				constant.path.join("::")
-			);
-			diagnostics.push(Diagnostic::new(Some(constant.span), what));
-		}
-		let can_generate = !diagnostics.failed();
-		// Read and validated once before comparing either compatibility layer.
-		let baseline = match baseline {
-			None => None,
-			Some((_, Err(err))) => {
-				diagnostics.push(Diagnostic::new(None, format!("rust2-ffi: the baseline: {err}")));
-				return Ok(());
-			}
-			Some((path, Ok(base))) if base.rules > target.rules => {
-				let what = format!(
-					"rust2-ffi: the baseline {} follows the C ABI's rules {}, which a later rust2-ffi wrote; this one follows {}",
-					path.display(),
-					base.rules,
-					target.rules
-				);
-				diagnostics.push(Diagnostic::new(None, what));
-				return Ok(());
-			}
-			Some((path, Ok(base))) if base.package != target.package => {
-				let what = format!(
-					"rust2-ffi: the baseline {} is package `{}`'s API, not `{}`'s",
-					path.display(),
-					base.package,
-					target.package
-				);
-				diagnostics.push(Diagnostic::new(None, what));
-				return Ok(());
-			}
-			Some((path, Ok(base))) => Some((path, base)),
+			_ => return Err("callback request does not match context".into()),
 		};
-		let structure_kept =
-			(baseline.as_ref()).is_none_or(|(path, base)| locked(diagnostics, lib, path, base, &abi, None));
-		// A baseline without names fails the export, but the generators still run, so their
-		// own refusals show now rather than after the baseline is exported again.
-		let names = baseline.as_ref().map(|(_, base)| baseline_names(diagnostics, base));
-		let names_complete = names.is_none_or(|names| names.is_some());
-		let baseline = baseline.as_ref().zip(names.flatten());
-		if !can_generate {
-			return Ok(());
+		let mut output = std::io::BufWriter::new(std::io::stdout().lock());
+		serde_json::to_writer(&mut output, &reply).map_err(|e| e.to_string())?;
+		std::io::Write::flush(&mut output).map_err(|e| e.to_string())
+	})
+}
+
+struct Job<'a> {
+	target: Target,
+	cargo: &'a rust2_ir::Cargo,
+	out: &'a Path,
+	reuse: &'a Path,
+	extract: &'a Path,
+	baseline: Option<rust2_ir::extract::Baseline>,
+}
+
+fn census_of(
+	api: &Api,
+	report: &mut ReportDto,
+	lib: &str,
+	at: &dyn Fn(SourceSpan) -> Result<String, String>,
+) -> Result<String, String> {
+	let abi = Abi::new(api, lib);
+	// What only C's `std_ref` carries fails the export, as every other binding refuses it,
+	// so the census lists it with the rest, and not among what exports.
+	let lent: Vec<Refusal<String>> = (lent_refusals(&abi).into_iter())
+		.map(|(kind, function, _)| Refusal {
+			path: function.shown[1..].join("::"),
+			kind: kind.into(),
+			span: function.span,
+			why: vec![Why {
+				construct: rust2_ir::help::STD_REF.into(),
+				detail: String::new(),
+				note: None,
+			}],
+		})
+		.collect();
+	let mut carried = api.clone();
+	(carried.records.iter_mut().map(|r| &mut r.methods))
+		.chain(carried.enums.iter_mut().map(|e| &mut e.methods))
+		.chain(carried.objects.iter_mut().map(|o| &mut o.methods))
+		.chain([&mut carried.functions])
+		.for_each(|functions| functions.retain(|f| !f.strict));
+	// So does what Swift refuses.
+	let (api, swift) = swift_refused(&carried, lib);
+	report.refusals.extend(swift);
+	report.refusals.extend(lent);
+	census::render(&api, report, &abi.clashes, at)
+}
+
+/// Without a baseline or an error, an export of the same inputs as the last one into its
+/// directory, whose files are all as it wrote them, writes only its API again: the checks
+/// it skips passed on those inputs, as the last export recorded them only once all had.
+fn export(job: Job<'_>, diagnostics: &mut Diagnostics) -> Result<Option<ApiStamp>, String> {
+	let Job {
+		mut target,
+		out,
+		cargo,
+		reuse,
+		extract,
+		baseline,
+	} = job;
+	target.rules = rust2_c::abi::RULES;
+	let lib = &cargo.facade.lib;
+	let prefix = rust2_c::abi::prefix(lib).expect("checked before collecting");
+	let (reuse, go) = match &baseline {
+		None if !diagnostics.failed() => {
+			let go = glue::go_module(out, &prefix)?;
+			let inputs = crate::reuse::Inputs {
+				target: &target,
+				cargo,
+				out,
+				resolved: rust2_c::glue::resolve(out)?,
+				go: &go,
+			};
+			match crate::reuse::Reuse::new(reuse.to_path_buf(), &inputs, extract)?
+				.check(out, &glue::Owned::of(out, &prefix))?
+			{
+				crate::reuse::Checked::Reused(names) => {
+					return Ok(Some(ApiStamp {
+						rules: target.rules,
+						names,
+					}));
+				}
+				crate::reuse::Checked::Stale(reuse) => (Some(reuse), Some(go)),
+			}
 		}
-		let go = match go {
-			Some(go) => go,
-			None => glue::go_module(out, &prefix)?,
-		};
-		let glue = glue::Crate {
-			abi: &abi,
-			cargo,
-			go: &go,
-		};
-		let generated = glue.generate(out)?;
-		if let Some(((path, _), _)) = &baseline {
-			generated.check_baseline(path)?;
-		}
-		let names_kept = baseline.is_none_or(|((path, base), names)| {
-			locked(diagnostics, lib, path, base, &abi, Some((names, &generated.names)))
-		});
-		if !structure_kept || !names_complete || !names_kept {
-			return Ok(());
-		}
-		let hashed = (reuse.as_ref())
-			.map(|_| crate::reuse::hashed(out, generated.files()))
-			.transpose()?;
-		let names = generated.write()?;
-		if let (Some(reuse), Some(files)) = (reuse, hashed) {
-			reuse.record(files, &names)?;
-		}
-		target.names = Some(names);
-		target.write(&out.join(API_FILE))
+		_ => (None, None),
+	};
+	let api = &target.api;
+	let abi = Abi::new(api, lib);
+	for (name, (first, first_span), (second, second_span)) in &abi.clashes {
+		let what = format!("rust2-ffi: {second} and {first} are both `{name}` in C");
+		diagnostics.push(Diagnostic::new(Some(*second_span), what).note(Some(*first_span), format!("{first} is here")));
 	}
+	// Swift exports the API without what takes a JNI value, which only Kotlin passes.
+	let rest = api.without_jni();
+	for refusal in rust2_swift::refusals(&abi.without_jni(&rest)) {
+		let what = format!(
+			"rust2-ffi: cannot export {} `{}`: {}",
+			refusal.kind,
+			refusal.function.shown[1..].join("::"),
+			refusal.why
+		);
+		let mut err = Diagnostic::new(Some(refusal.function.span), what);
+		if let Some(help) = rust2_ir::help::of(refusal.construct) {
+			err = err.help(help);
+		}
+		diagnostics.push(err);
+	}
+	for (kind, function, why) in lent_refusals(&abi) {
+		let what = format!(
+			"rust2-ffi: cannot export {kind} `{}`: {why}",
+			function.shown[1..].join("::")
+		);
+		let help = rust2_ir::help::of(rust2_ir::help::STD_REF).expect("a note for each construct");
+		diagnostics.push(Diagnostic::new(Some(function.span), what).help(help));
+	}
+	for (constant, why) in rust2_c::gate::refusals(api) {
+		let targets = api.named(constant.on).join(", ");
+		let what = format!(
+			"rust2-ffi: cannot export const `{}`, only on {targets}: {why}",
+			constant.path.join("::")
+		);
+		diagnostics.push(Diagnostic::new(Some(constant.span), what));
+	}
+	let can_generate = !diagnostics.failed();
+	// Read and validated once before comparing either compatibility layer.
+	let baseline = match baseline {
+		None => None,
+		Some((_, Err(err))) => {
+			diagnostics.push(Diagnostic::new(None, format!("rust2-ffi: the baseline: {err}")));
+			return Ok(None);
+		}
+		Some((path, Ok(base))) if base.rules > target.rules => {
+			let what = format!(
+				"rust2-ffi: the baseline {} follows the C ABI's rules {}, which a later rust2-ffi wrote; this one follows {}",
+				path.display(),
+				base.rules,
+				target.rules
+			);
+			diagnostics.push(Diagnostic::new(None, what));
+			return Ok(None);
+		}
+		Some((path, Ok(base))) if base.package != target.package => {
+			let what = format!(
+				"rust2-ffi: the baseline {} is package `{}`'s API, not `{}`'s",
+				path.display(),
+				base.package,
+				target.package
+			);
+			diagnostics.push(Diagnostic::new(None, what));
+			return Ok(None);
+		}
+		Some((path, Ok(base))) => Some((path, base)),
+	};
+	let structure_kept =
+		(baseline.as_ref()).is_none_or(|(path, base)| locked(diagnostics, lib, path, base, &abi, None));
+	// A baseline without names fails the export, but the generators still run, so their
+	// own refusals show now rather than after the baseline is exported again.
+	let names = baseline.as_ref().map(|(_, base)| baseline_names(diagnostics, base));
+	let names_complete = names.is_none_or(|names| names.is_some());
+	let baseline = baseline.as_ref().zip(names.flatten());
+	if !can_generate {
+		return Ok(None);
+	}
+	let go = match go {
+		Some(go) => go,
+		None => glue::go_module(out, &prefix)?,
+	};
+	let glue = glue::Crate {
+		abi: &abi,
+		cargo,
+		go: &go,
+	};
+	let generated = glue.generate(out)?;
+	if let Some(((path, _), _)) = &baseline {
+		generated.check_baseline(path)?;
+	}
+	let names_kept = baseline.is_none_or(|((path, base), names)| {
+		locked(diagnostics, lib, path, base, &abi, Some((names, &generated.names)))
+	});
+	if !structure_kept || !names_complete || !names_kept {
+		return Ok(None);
+	}
+	let hashed = (reuse.as_ref())
+		.map(|_| crate::reuse::hashed(out, generated.files()))
+		.transpose()?;
+	let names = generated.write()?;
+	if let (Some(reuse), Some(files)) = (reuse, hashed) {
+		reuse.record(files, &names)?;
+	}
+	Ok(Some(ApiStamp {
+		rules: target.rules,
+		names,
+	}))
 }
 
 /// The baseline's binding names, or an error if it lacks any language's. A baseline from
@@ -354,7 +440,7 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 /// point, since leaving out a function that throws an object bare can make that object
 /// noncopyable, refusing another that throws it inside a value. Swift exports the API
 /// without what takes a JNI value, as the export does.
-fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<Refusal>) {
+fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<Refusal<String>>) {
 	let mut api = api.clone();
 	let mut refused = Vec::new();
 	loop {
@@ -362,10 +448,10 @@ fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<Refusal>) {
 		let rest = api.without_jni();
 		// A function refused for each of several reasons is one refusal of them all, its
 		// reasons in a row. A field's accessors are apart from a method of its name.
-		let mut found: Vec<(bool, Refusal)> = Vec::new();
+		let mut found: Vec<(bool, Refusal<String>)> = Vec::new();
 		for r in rust2_swift::refusals(&abi.without_jni(&rest)) {
 			let why = Why {
-				construct: r.construct,
+				construct: r.construct.into(),
 				detail: String::new(),
 				note: None,
 			};
@@ -377,7 +463,7 @@ fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<Refusal>) {
 					field,
 					Refusal {
 						path,
-						kind: r.kind,
+						kind: r.kind.into(),
 						span: r.function.span,
 						why: vec![why],
 					},
@@ -482,8 +568,8 @@ mod tests {
 	fn every_refusal_has_help() {
 		let mut found = vec![BOTH.to_string(), rust2_ir::help::STD_REF.to_string()];
 		for source in [
-			include_str!("../../nightly/extract/src/collect.rs"),
-			include_str!("../swift/src/lib.rs"),
+			include_str!("../../../nightly/extract/src/collect.rs"),
+			include_str!("../../swift/src/lib.rs"),
 		] {
 			let stream: TokenStream = source.parse().expect("the source tokenizes");
 			constructs(stream, &mut found);

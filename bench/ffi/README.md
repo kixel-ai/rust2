@@ -1350,10 +1350,10 @@ for each mode. Fill mbx once per level before measuring. The script logs each st
 generator split. The script varies only `rust2-ffi`'s optimization level, so today's runs
 leave the separate C, C++, Go, Kotlin, Python and Swift crates at their dev defaults.
 
-- `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
+- `cold` clears the stable debug build and FFI test scratch, `nightly/target`, and `ffi/target`, retaining the shared mbx store, then runs
   the queue's `just test --only=ffi`.
 - `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/go.rs` for
-  the recorded trials (`ffi/src/glue.rs` today) and times the exporter build and the same
+  the recorded trials (`ffi/cli/src/glue.rs` today) and times the exporter build and the same
   phase separately. Sum them per trial. The binary
   contained each trial's unique string and all 53 fixture export stamps changed each time.
 - `export` prebuilds the exporter and removes the stand-in's generated `exports.txt` so

@@ -77,6 +77,11 @@ impl<'a> Spans<'a> {
 		handle
 	}
 
+	/// Every handle the compiler can resolve, including spans without a file.
+	pub(crate) fn handles(&self) -> Vec<SourceSpan> {
+		self.spans.borrow().keys().copied().collect()
+	}
+
 	/// The compiler span `span` stands for: its own, once [`Self::source`] or
 	/// [`Self::resolve`] made it, else none.
 	pub(crate) fn span(&self, span: SourceSpan) -> Span {

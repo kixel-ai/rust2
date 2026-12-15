@@ -5,6 +5,24 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
+/// The compiler path that marks calls from a workspace check.
+pub const RUSTC: &str = "RUST2_DRIVER_RUSTC";
+
+/// The cache [`crate::cargo::Wrap::All`] found in `RUSTC_WRAPPER` before it took that
+/// variable for the driver.
+pub const CACHE: &str = "RUST2_DRIVER_CACHE";
+
+/// Whether two compiler paths name the same executable.
+pub fn same_path(path: &Path, exe: &Path) -> bool {
+	path == exe
+		|| (path.is_absolute()
+			&& std::fs::canonicalize(path).is_ok_and(|path| std::fs::canonicalize(exe).is_ok_and(|exe| path == exe)))
+}
+
+/// The file the wrapper creates once it has run a job, so the CLI knows cargo compiled
+/// the configured library at all.
+pub const RAN: &str = "RUST2_DRIVER_RAN";
+
 /// The command line every driver takes:
 /// `--config <file> (--out <dir> | --census <path>) [--manifest-path <Cargo.toml>] [-- <cargo args>]`,
 /// or the same without `--config` for a driver that has none, as `Args<()>`.
@@ -184,10 +202,10 @@ impl Wrap {
 				// The driver takes cargo's wrapper, so it keeps a cache already there, such as
 				// vango-shim, to hand the crates it does not select.
 				match std::env::var_os("RUSTC_WRAPPER")
-					.filter(|cache| !cache.is_empty() && !crate::rustc::same_path(Path::new(cache), exe))
+					.filter(|cache| !cache.is_empty() && !same_path(Path::new(cache), exe))
 				{
-					Some(cache) => cmd.env(crate::rustc::CACHE, cache),
-					None => cmd.env_remove(crate::rustc::CACHE),
+					Some(cache) => cmd.env(CACHE, cache),
+					None => cmd.env_remove(CACHE),
 				};
 				cmd.env("RUSTC_WRAPPER", exe)
 			}
@@ -196,9 +214,9 @@ impl Wrap {
 			// such as the tests mbx runs, the session's wrapper stays, since a nested shim
 			// passes cargo through without setting one.
 			Wrap::Workspace => cmd
-				.env_remove(crate::rustc::CACHE)
+				.env_remove(CACHE)
 				.env("RUSTC", rustc(exe))
-				.env(crate::rustc::RUSTC, exe)
+				.env(RUSTC, exe)
 				.env("RUSTC_WORKSPACE_WRAPPER", exe)
 				.env("RUSTC_WRAPPER", std::env::var_os("RUSTC_WRAPPER").unwrap_or_default()),
 		};
@@ -211,7 +229,12 @@ impl Check<'_> {
 	/// then: an edit leaves the package stale, which cargo recompiles with its
 	/// incremental state, a clean would delete.
 	pub fn run(&self) -> Result<ExitCode, String> {
-		let exe = crate::launch::exe().map_err(|err| format!("finding this executable: {err}"))?;
+		let exe = crate::exe().map_err(|err| format!("finding this executable: {err}"))?;
+		self.run_using(&exe, command)
+	}
+
+	/// Run through a separate helper, with the caller's Cargo environment.
+	pub fn run_using(&self, exe: &Path, command: impl Fn() -> Command) -> Result<ExitCode, String> {
 		let target_dir = match self.target_dir {
 			Some(dir) => dir.to_path_buf(),
 			None => target_dir(self.tool, Some(self.manifest))?,
@@ -221,7 +244,7 @@ impl Check<'_> {
 			let mut cmd = command();
 			// Cargo reads its config from where it runs, so run where the package is.
 			cmd.current_dir(package_dir).envs(self.env.iter().copied());
-			self.wrap.apply(&mut cmd, &exe);
+			self.wrap.apply(&mut cmd, exe);
 			cmd.arg(subcommand)
 				.arg("--manifest-path")
 				.arg(self.root.unwrap_or(self.manifest))
@@ -247,7 +270,7 @@ impl Check<'_> {
 				_ => {}
 			}
 			let mut cmd = cargo("check");
-			cmd.arg("--lib").args(self.args).env(crate::rustc::RAN, &ran);
+			cmd.arg("--lib").args(self.args).env(RAN, &ran);
 			if first {
 				cmd.stdout(Stdio::piped());
 			}

@@ -6,8 +6,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-# nightly/'s, as rust2-ffi is.
-workspace = "../../nightly"
+workspace = "../.."
 
 [dev-dependencies]
 bytes = "1.12.1"

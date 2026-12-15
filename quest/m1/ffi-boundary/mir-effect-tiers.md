@@ -26,10 +26,6 @@ Implementation:
   - Add negative tests proving a function that reaches a foreign callback, lock, `join`, custom `#[global_allocator]`, or non-trivial `Drop` does *not* receive the corresponding tier, and positive differential tests exercising Python calls while a future is pending and Kotlin `@FastNative` on ART.
   - Record before/after `just ffi bench` and `just ffi bench-android` measurements in `bench/ffi/README.md`.
 
-## Required
-
-- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - lands the final `rust2-ir` / `rust2-extract` boundary before adding tiered MIR effect facts
-
 ## Related
 
 - [Rewrite rust2-node as a direct native Node-API binding](/quest/m1/node-native-api.md) - consumes `no_block` in native Node-API dispatch (preserving active-waiter dispatch)

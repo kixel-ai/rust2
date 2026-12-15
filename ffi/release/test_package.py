@@ -541,10 +541,23 @@ class Reproducible(unittest.TestCase):
 
     def test_the_exporter_builds_at_its_own_opt_level(self):
         with mock.patch.object(package, "run") as ran:
+            ran.return_value.stdout = b'{"target":{"name":"rust2-extract"},"executable":"/build/helper"}'
             package.rust2_ffi("--target", package.WEB_TARGET, env={"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"})
+        helper, cli = ran.call_args_list
+        self.assertEqual(helper.kwargs["cwd"], package.ROOT / "nightly")
+        self.assertIn("rust2-extract", helper.args)
+        self.assertEqual(cli.kwargs["cwd"], package.ROOT)
+        self.assertEqual(cli.kwargs["env"]["RUST2_EXTRACT"], "/build/helper")
         args = [str(a) for a in ran.call_args.args]
         self.assertIn("profile.release.opt-level=3", args[:args.index("--", args.index("rust2-ffi"))])
         self.assertEqual(ran.call_args.kwargs["env"]["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+
+    def test_std_only_runs_stable(self):
+        with mock.patch.object(package, "run") as ran:
+            package.rust2_ffi("--std", "std")
+        ran.assert_called_once()
+        self.assertEqual(ran.call_args.kwargs["cwd"], package.ROOT)
+        self.assertIn("rust2-ffi", ran.call_args.args)
 
     def test_licenses_fall_back_to_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:

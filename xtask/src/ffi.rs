@@ -1,4 +1,4 @@
-//! The nightly exporter and the gate's native and web checks.
+//! The stable exporter and the gate's native and web checks.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -226,8 +226,8 @@ fn runtime(repo: &Repo) -> OsString {
 }
 
 fn fixtures(repo: &Repo) -> Result<Command> {
-	let mut cmd = command(repo, "cargo")?;
-	repo.clippy(Nightly, &mut cmd)?;
+	let mut cmd = repo.cargo(Stable)?;
+	repo.clippy(Stable, &mut cmd)?;
 	cmd.args([
 		"nextest",
 		"run",
@@ -243,17 +243,27 @@ fn fixtures(repo: &Repo) -> Result<Command> {
 }
 
 pub fn exporter(repo: &Repo) -> Result<Driver<'_>> {
-	let mut build = repo.cargo(Nightly)?;
-	repo.clippy(Nightly, &mut build)?;
-	build.current_dir(repo.root().join("ffi")).args([
-		"build",
-		"--locked",
-		"--quiet",
-		"--bin",
-		"rust2-ffi",
-		"--message-format=json-render-diagnostics",
-	]);
-	Driver::build(repo, &mut build, "rust2-ffi")
+	build_exporter(repo, false)
+}
+
+pub(crate) fn build_exporter(repo: &Repo, release: bool) -> Result<Driver<'_>> {
+	let build = |toolchain, name: &str| {
+		let mut cmd = repo.cargo(toolchain)?;
+		if !release {
+			repo.clippy(toolchain, &mut cmd)?;
+		}
+		cmd.args([
+			"build",
+			"--locked",
+			"--quiet",
+			"--bin",
+			name,
+			"--message-format=json-render-diagnostics",
+		])
+		.args(release.then_some("--release"));
+		Driver::build(repo, &mut cmd, name)
+	};
+	Ok(build(Stable, "rust2-ffi")?.with_extractor(build(Nightly, "rust2-extract")?))
 }
 
 fn export(repo: &Repo, driver: &Driver<'_>) -> Result<Command> {
@@ -329,8 +339,8 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 		"target/surface/moq"
 	};
 	if !check {
-		let mut update = repo.cargo(Nightly)?;
-		repo.clippy(Nightly, &mut update)?;
+		let mut update = repo.cargo(Stable)?;
+		repo.clippy(Stable, &mut update)?;
 		run(update.current_dir(&dir).env("UPDATE_EXPECT", "1").args([
 			"nextest",
 			"run",

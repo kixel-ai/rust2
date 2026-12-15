@@ -2,7 +2,7 @@
 
 ## Goal
 
-Allow exported callback trait methods to take `&Object` and `&mut Object` parameters across all binding targets once [remove-legacy-lender](/quest/m1/ffi-refs/remove-legacy-lender.md) replaces `Object::lend` with `std_ref` and [ffi-split](/quest/m1/ffi-split/README.md) separates the backends, closing the refusal gap between callbacks and closures. Non-goal: implementing throwaway `Object::lend` callback paths before `ffi-refs`.
+Allow exported callback trait methods to take `&Object` and `&mut Object` parameters across all binding targets once [remove-legacy-lender](/quest/m1/ffi-refs/remove-legacy-lender.md) replaces `Object::lend` with `std_ref` and ffi-split separates the backends, closing the refusal gap between callbacks and closures. Non-goal: implementing throwaway `Object::lend` callback paths before `ffi-refs`.
 
 ## Plan
 
@@ -13,7 +13,6 @@ Allow exported callback trait methods to take `&Object` and `&mut Object` parame
 ## Required
 
 - [remove-legacy-lender](/quest/m1/ffi-refs/remove-legacy-lender.md) - replaces `Object::lend` with `std_ref` in every binding so callback borrows avoid throwaway `Object::lend` machinery
-- [Split rust2-ffi into per-language crates](/quest/m1/ffi-split/README.md) - avoids cross-backend churn across `ffi/src/`
 
 ## Closes
 

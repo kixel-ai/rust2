@@ -41,15 +41,34 @@ let
             ]
           );
     };
-  # The nightly workspace, with rust2-ffi under ffi/ and the stable crates it depends on
-  # by path. rust2-zlib inherits package fields and dependencies from the root.
+  # Cargo loads every member manifest and the stable launch library across workspaces.
+  stableSrc =
+    dirs:
+    workspaceSrc {
+      root = ../.;
+      members = [
+        ../cancel
+        ../ffi
+        ../release
+        ../step
+        ../vango
+        ../wire
+        ../nightly/driver/launch
+      ];
+      dirs = dirs ++ [
+        ../web/Cargo.toml
+        ../web/harness/Cargo.toml
+        ../web/zlib/Cargo.toml
+      ];
+    };
+  # The nightly workspace also resolves stable path dependencies.
   nightlySrc =
     dirs:
     workspaceSrc {
       root = ../nightly;
       members = [
         ../nightly
-        ../ffi
+        ../ffi/ir
         ../step
         ../wire
       ];
@@ -186,34 +205,7 @@ let
         pname = "rust2-release";
         version = "0.0.0";
         # The stable workspace, every member's manifest, and its own sources.
-        src = workspaceSrc {
-          root = ../.;
-          members = [
-            ../cancel
-            ../ffi/c
-            ../ffi/cpp
-            ../ffi/go
-            ../ffi/ir
-            ../ffi/js
-            ../ffi/kt
-            ../ffi/node
-            ../ffi/pack
-            ../ffi/py
-            ../ffi/std
-            ../ffi/swift
-            ../ffi/wasm
-            ../release
-            ../step
-            ../vango
-            ../wire
-          ];
-          dirs = [
-            ../release/src
-            ../web/Cargo.toml
-            ../web/harness/Cargo.toml
-            ../web/zlib/Cargo.toml
-          ];
-        };
+        src = stableSrc [ ../release/src ];
         postPatch = workspaceStubs;
         buildAndTestSubdir = "release";
         cargoLock.lockFile = ../Cargo.lock;
@@ -229,41 +221,57 @@ let
         # The tests build scratch workspaces with git and cargo: `just release test` runs them.
         doCheck = false;
       };
-  # The exporter, on the drivers' nightly, run by cargo as rustc under the caller's
-  # cargo, whose rustc the glue builds with.
-  rust2-ffi =
+  rust2-extract =
     (pkgs.makeRustPlatform {
       cargo = tsToolchain;
       rustc = tsToolchain;
     }).buildRustPackage
       {
-        pname = "rust2-ffi";
+        pname = "rust2-extract";
         version = "0.0.0";
-        # With the front end it shares, and the licenses `--std` packs.
         src = nightlySrc [
-          ../ffi
           ../nightly/driver
           ../nightly/extract
+          ../ffi/ir
+        ];
+        postPatch = workspaceStubs;
+        cargoRoot = "nightly";
+        buildAndTestSubdir = "nightly/extract";
+        cargoLock.lockFile = ../nightly/Cargo.lock;
+        cargoBuildFlags = [
+          "--bin"
+          "rust2-extract"
+        ];
+        buildInputs = driverLibs;
+        doCheck = false;
+      };
+  rust2-ffi =
+    (pkgs.makeRustPlatform {
+      cargo = toolchain;
+      rustc = toolchain;
+    }).buildRustPackage
+      {
+        pname = "rust2-ffi";
+        version = "0.0.0";
+        src = stableSrc [
+          ../ffi
+          ../nightly/driver/launch
           ../LICENSE-MIT
           ../LICENSE-APACHE
         ];
         postPatch = workspaceStubs;
-        cargoRoot = "nightly";
-        buildAndTestSubdir = "ffi";
-        cargoLock.lockFile = ../nightly/Cargo.lock;
+        buildAndTestSubdir = "ffi/cli";
+        cargoLock.lockFile = ../Cargo.lock;
         cargoBuildFlags = [
-          "--package"
+          "--bin"
           "rust2-ffi"
         ];
-        RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
         nativeBuildInputs = [ pkgs.makeWrapper ];
-        buildInputs = driverLibs;
-        # A wasm32-wasip1 export checks std's MIR from the sysroot, which a stable
-        # cargo could not build with -Zbuild-std.
         postInstall = ''
-          wrapProgram $out/bin/rust2-ffi --set-default RUST2_SYSROOT ${rust2-ts-std}
+          ln -s ${rust2-extract}/bin/rust2-extract $out/bin/rust2-extract
+          wrapProgram $out/bin/rust2-ffi --set-default RUST2_TOOLCHAIN ${tsToolchain} \
+            --set-default RUST2_SYSROOT ${rust2-ts-std}
         '';
-        # The tests build every language's binding: `just ffi test` runs them.
         doCheck = false;
       };
   # mise's own release, which `just fix-mise` refreshes mise.windows.lock with: nixpkgs'

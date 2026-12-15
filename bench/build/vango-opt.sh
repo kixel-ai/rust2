@@ -66,12 +66,9 @@ corpus() {
             hub=vango/crates/vango-cache/src/lib.rs
             ;;
         rust2-ffi)
-            # The exporter itself, on the nightly workspace's toolchain, whose rustc-dev it links.
+            # The stable exporter and its integration tests.
             copy_tree "$root" "$src"
             packages=(--package=rust2-ffi --package=rust2-ffi-tests)
-            workspace=nightly/Cargo.toml
-            manifest=(--manifest-path "$src/$workspace")
-            extra=(PATH="$RUST2_TOOLCHAIN/bin:$PATH")
             hub=ffi/ir/src/lib.rs
             ;;
         rind | moq-pro)

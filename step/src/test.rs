@@ -34,5 +34,13 @@ fn a_launcher_keys_on_its_driver() {
 		key(&tests, &check, &[&launcher]),
 		"an edit to the driver alone kept the key of a check reading its launcher"
 	);
+	// The stable exporter and nightly extractor need not share a target directory.
+	let helper = root.join(format!("rust2-extract{exe}"));
+	std::fs::write(&helper, "extract").unwrap();
+	let mut export = std::process::Command::new(&launcher);
+	export.env("RUST2_EXTRACT", &helper);
+	let before = key(&tests, &export, &[]);
+	std::fs::write(&helper, "edited extractor").unwrap();
+	assert_ne!(before, key(&tests, &export, &[]));
 	std::fs::remove_dir_all(root).unwrap();
 }

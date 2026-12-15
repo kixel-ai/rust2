@@ -2,7 +2,7 @@
 costs to rebuild, and the CPU each loom model and the runtime tests take to run.
 
 Rounds alternate the levels (3, 1, 0, 3, ...), so drift in the shared host's load spreads over
-all of them. Each trial sets the level in a table of nightly/Cargo.toml and builds untimed, then edits a
+all of them. Each trial sets the level in a table of Cargo.toml and builds untimed, then edits a
 string in fixtures.rs to a value no earlier build had, so mbx cannot serve it, and times
 `cargo test --no-run -p rust2-ffi-tests`. The loom models run straight from their binary, one
 process each, with their verdict stamps removed so none replays. CPU is getrusage's user plus
@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 LEVELS = (3, 1, 0)
-MANIFEST = Path("nightly/Cargo.toml")
+MANIFEST = Path("Cargo.toml")
 FIXTURES = Path("ffi/tests/fixtures.rs")
 NEEDLE = '"rustc -vV names the host'
 TABLE = re.compile(r"\[profile\.dev\.package\.rust2-ffi-tests\]\nopt-level = \d\n\n")
@@ -92,11 +92,6 @@ def loom(exe):
 
 
 def main():
-	# xtask's FFI recipes build on the nightly, mbx's Cargo shim ahead of it.
-	nightly = os.environ.get("RUST2_TOOLCHAIN")
-	assert nightly, "run inside the dev shell, which exports RUST2_TOOLCHAIN"
-	shim = os.environ.get("RUST2_CARGO_SHIM")
-	os.environ["PATH"] = os.pathsep.join([*([shim] if shim else []), f"{nightly}/bin", os.environ["PATH"]])
 	rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 5
 	manifest, fixtures = MANIFEST.read_text(), FIXTURES.read_text()
 	assert NEEDLE in fixtures
@@ -111,7 +106,10 @@ def main():
 				wall, cpu, exes = build()
 				models = loom(exes["loom"])
 				slow = max(models, key=models.get)
-				_, runtime_cpu, _ = run_tree([exes["runtime"], "--test-threads=1"], cwd="ffi/tests")
+				_, runtime_cpu, _ = run_tree(
+					[exes["runtime"], "--test-threads=1"], cwd="ffi/tests",
+					env={**os.environ, "CARGO_MANIFEST_DIR": str(Path("ffi/tests").resolve())},
+				)
 				row = (level, r, wall, cpu, sum(models.values()), models[slow], slow, runtime_cpu)
 				rows[level].append(row)
 				print("\t".join(f"{v:.2f}" if isinstance(v, float) else str(v) for v in row), flush=True)

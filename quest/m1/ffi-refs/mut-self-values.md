@@ -17,7 +17,6 @@ Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ split [#1530](
 ## Required
 
 - [values](/quest/m1/ffi-refs/values.md) - provides the value-node `RefMut<T>` runtime
-- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates each language backend before wiring per-language `RefMut<T>` methods
 
 ## Closes
 

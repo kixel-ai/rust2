@@ -53,8 +53,8 @@ pub const PROJECTS: [Project; 5] = [
 	},
 	Project {
 		name: "ffi",
-		toolchain: Toolchain::Nightly,
-		dir: "../ffi",
+		toolchain: Toolchain::Stable,
+		dir: "ffi",
 		test_args: &[],
 	},
 ];
@@ -176,7 +176,7 @@ impl Project {
 			let manifest = Path::new(fixture).join("Cargo.toml");
 			let workspace = fixture == "fixtures";
 			if !workspace {
-				let mut clippy = repo.cargo(self.toolchain)?;
+				let mut clippy = repo.cargo(Toolchain::Nightly)?;
 				clippy
 					.current_dir(&dir)
 					.args(["clippy", "--locked", "--manifest-path"])
@@ -197,7 +197,7 @@ impl Project {
 				run(&mut clippy)?;
 			}
 			run(repo
-				.cargo(self.toolchain)?
+				.cargo(Toolchain::Nightly)?
 				.current_dir(&dir)
 				.arg("fmt")
 				.args((!fix).then_some("--check"))
@@ -215,10 +215,8 @@ impl Project {
 	/// every member of its workspace.
 	fn packages(&self, repo: &Repo) -> Result<Vec<OsString>> {
 		if self.name == "ffi" {
-			// The exporter lives outside nightly/ and shares its checks with extract.
-			return Ok(["-p", "rust2-ffi", "-p", "rust2-extract", "-p", "rust2-ffi-tests"]
-				.map(OsString::from)
-				.into());
+			// The generators have their own stable lanes.
+			return Ok(["-p", "rust2-ffi", "-p", "rust2-ffi-tests"].map(OsString::from).into());
 		}
 		let output =
 			output(
@@ -226,7 +224,10 @@ impl Project {
 					.args(["metadata", "--no-deps", "--locked", "--format-version", "1"]),
 			)?;
 		let metadata = serde_json::from_slice(&output).map_err(|err| Error::msg(format!("cargo metadata: {err}")))?;
-		let names = packages_under(&metadata, Path::new(self.dir));
+		let mut names = packages_under(&metadata, Path::new(self.dir));
+		if self.name == "driver" {
+			names.push("rust2-extract".into());
+		}
 		if names.is_empty() {
 			return Err(Error::msg(format!(
 				"no package of {}'s workspace is under {}",

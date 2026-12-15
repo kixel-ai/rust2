@@ -32,6 +32,5 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 ## Related
 
 - [Ref and RefMut](/quest/m1/ffi-refs/README.md) - provides the underlying `rust2-std` `std_ref` ABI and lender-node runtime
-- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates each language backend so per-language surfaces stay cleanly separated
 - [Post-v1 per-language FFI ergonomics](/quest/m2/ffi-ergonomics/README.md) - additive scoped helpers, iterator adapters, typed throws, and TS sugar split out of `m1`
 - [Watch TypeScript ecosystem for Rust-like safety patterns](/quest/m3/ts-ecosystem-watch.md) - quarterly review of new TS releases and safety libraries

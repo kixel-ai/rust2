@@ -1988,7 +1988,7 @@ def msvc_c_config(info, manifest):
     lto = os.environ.get("CARGO_PROFILE_RELEASE_LTO", release.get("lto"))
     config = ["--config", 'profile.release.lto="off"'] if lto in (None, False, "false") else []
     # Cargo rejects two matching overrides. Reuse the exporter's spelling, including
-    # partial versions (see matches in ffi/src/cli.rs). The glue has its own version
+    # partial versions (see matches in ffi/cli/src/cli.rs). The glue has its own version
     # and the single runtime's resolved version can exceed its manifest floor.
     overrides = release.get("package", {})
     name = info["name"]
@@ -2315,12 +2315,17 @@ def rust2_ffi(*args, env=None):
     uncached = ["--config", "target.'cfg(all())'.runner=['env','-u','CARGO']"] if os.environ.get("RUST2_CARGO_SHIM") else []
     # A check's opt-level, such as the web module's, is the check's alone: `--config`, which
     # outranks the environment, keeps the exporter's own build at the one every job builds it at.
-    level = tomllib.loads((ROOT / "nightly" / "Cargo.toml").read_text(encoding="utf-8")).get("profile", {}) \
+    level = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8")).get("profile", {}) \
         .get("release", {}).get("opt-level", 3)
     pinned = ["--config", f"profile.release.opt-level={json.dumps(level)}"]
-    # From the nightly workspace's directory, whose toolchain rustup then resolves.
+    if args[0] != "--std":
+        helper = run("cargo", "build", "--locked", "--release", "--quiet", "--bin", "rust2-extract", *pinned,
+                     "--message-format=json-render-diagnostics", cwd=ROOT / "nightly", env=env, stdout=subprocess.PIPE)
+        artifacts = (json.loads(line) for line in helper.stdout.splitlines())
+        [extract] = [a["executable"] for a in artifacts if a.get("executable") and a["target"]["name"] == "rust2-extract"]
+        env = {**(os.environ if env is None else env), "RUST2_EXTRACT": extract}
     run("cargo", "run", "--locked", "--release", "--quiet", "--bin", "rust2-ffi", *uncached, *pinned, "--", *args,
-        cwd=ROOT / "nightly", env=env)
+        cwd=ROOT, env=env)
 
 
 # The npm package every web and Node binding imports what each export shares from,

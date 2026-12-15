@@ -42,6 +42,7 @@ pub fn run_driver(package: &str, binary: &str, repo: &Repo, cwd: &Path, args: &[
 pub struct Driver<'a> {
 	repo: &'a Repo,
 	exe: PathBuf,
+	extract: Option<PathBuf>,
 }
 
 impl<'a> Driver<'a> {
@@ -49,12 +50,21 @@ impl<'a> Driver<'a> {
 		Ok(Self {
 			repo,
 			exe: executable(&output(build)?, name)?,
+			extract: None,
 		})
+	}
+
+	pub fn with_extractor(mut self, helper: Self) -> Self {
+		self.extract = Some(helper.exe);
+		self
 	}
 
 	pub fn command(&self) -> Result<std::process::Command> {
 		let repo = self.repo;
 		let mut command = repo.command(Toolchain::Nightly, &self.exe)?;
+		if let Some(extract) = &self.extract {
+			command.env("RUST2_EXTRACT", extract);
+		}
 		if cfg!(windows) {
 			// Windows loads rustc's DLLs through PATH: the sysroot's, behind the caller's cargo.
 			let path = command

@@ -20,7 +20,7 @@ extern crate rustc_middle;
 extern crate rustc_session;
 extern crate rustc_span;
 
-pub mod cargo;
+pub use rust2_driver_launch::cargo;
 pub mod cfg;
 mod metadata;
 pub mod reach;

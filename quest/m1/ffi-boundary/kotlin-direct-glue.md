@@ -28,7 +28,6 @@ Implementation:
 
 ## Required
 
-- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - moves `rust2-ffi` and `ffi/tests` to stable before rewriting `rust2-kt`
 - [Kotlin core Ref/RefMut and capability interfaces](/quest/m1/ffi-native-surfaces/kotlin.md) - migrates `rust2-kt` onto `std_ref` so the direct-glue rewrite implements only `std_ref`
 
 ## Related

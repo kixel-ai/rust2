@@ -33,10 +33,6 @@ Design:
   - In every constructed binding (C++, Swift, Go, Python, Kotlin, Web WASM, Node-API): test that mutating the original byte buffer after constructing `StaticBytes` does not change what Rust receives, and where the language can represent invalid text, test that invalid text fails once at `StaticStr` construction.
   - Cross-export reuse: add assertions to the existing two-export harnesses (`ffi/tests/instances.ts` for separate web `WebAssembly.Memory` instances, and `ffi/tests/fixtures.rs`'s `two_exports_share_std`, `two_exports_share_std_swift`, and `two_exports_share_kotlin_std`) passing one `StaticStr` / `StaticBytes` into both exports.
 
-## Required
-
-- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - moves every backend's generator and `std` package assets into per-language crates so the eight-language wrapper changes land once in their final layout
-
 ## Closes
 
 - [#1606](https://github.com/kixel-ai/rust2/issues/1606)

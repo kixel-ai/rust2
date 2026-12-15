@@ -39,10 +39,6 @@ Decided 2026-12-03 (maintainer, in the post-merge re-review):
 
 - ✅ A target that cannot link a feature drops it through a per-target exclusion input to the release builder, layered over its one `features` input, so stock crates stay as they are (rejected: the facade owning a feature per platform floor; deciding when the quest starts).
 
-## Required
-
-- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - avoids rebasing multi-package generator and packager changes across the monolith split
-
 ## Related
 
 - [Binding package sizes](/bench/ffi/README.md#package-sizes) - a net-only variant is the largest single cut to a net-only package

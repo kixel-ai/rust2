@@ -16,7 +16,3 @@ Implementation:
 - Co-locate snapshots under `ffi/<target>/surface/` (`std`, `api`, `moq`, and `moq-web` for `ffi/wasm/`) so a single-language edit touches only `ffi/<target>/`.
 - Wire `surface --check` and `UPDATE_EXPECT=1` snapshot updates through the CLI above the target crates (`ffi/cli` / `ffi/pack-cli`, invoked by `xtask` / `just ci`) over shared helpers in `ffi/pack` (keeping `ffi/pack` acyclic), with Rust unit tests replacing `ffi/surface/test_surface.py`.
 - Verify every snapshot compares identically against the existing committed snapshots before deleting `ffi/surface/`.
-
-## Required
-
-- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - ensures all 8 vertical FFI target crates, `ffi/cli/`, and stable `ffi/tests/` exist before moving surfaces and wiring `surface --check`

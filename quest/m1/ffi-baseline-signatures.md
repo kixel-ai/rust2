@@ -23,11 +23,10 @@ Guidance:
 - Save a web API manifest artifact alongside each release in `.github/workflows/bindings.yml` (today the release `api.json` comes from the native export while the separate web export gets no `--baseline` and its manifest is deleted during packaging), and pass the previous compatible web release artifact to the web export's `--baseline` so TypeScript-only signature breaks cannot slip into npm.
 - Adding a new method/item adds a new key and passes; changing an existing item's rendered signature fails with language, item, old vs new signature, and Rust span. Degrade cleanly on older `api.json` baselines that predate the signature table, matching the existing missing-`names` path.
 - Update `ffi/src/lock.rs` to reject added variants on enums exposed exhaustively by generated bindings, with unit and fixture tests covering generator-only type changes and `#[non_exhaustive]` variant additions across languages.
-- Sequence after [m1/ffi-split](/quest/m1/ffi-split/README.md), [m1/ffi-rs](/quest/m1/ffi-rs/README.md), [m1/ffi-refs](/quest/m1/ffi-refs/README.md), and [m1/ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) settle so the backend generators aren't rebased mid-flight.
+- Sequence after m1/ffi-split, [m1/ffi-rs](/quest/m1/ffi-rs/README.md), [m1/ffi-refs](/quest/m1/ffi-refs/README.md), and [m1/ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) settle so the backend generators aren't rebased mid-flight.
 
 ## Required
 
-- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - avoids rebasing signature tables across moved backend crates
 - [m1/ffi-rs](/quest/m1/ffi-rs/README.md) - waits for active generator and `rust2-std` packaging churn to settle before adding per-generator signature tables
 - [Runtime-checked references and lazy iterators](/quest/m1/ffi-refs/README.md) - waits for `Ref<T>`/`RefMut<T>` and lazy iterator signature changes across bindings to land before locking baseline signatures
 - [Per-language native surfaces](/quest/m1/ffi-native-surfaces/README.md) - waits for per-language native borrow/iterator surfaces to settle before locking rendered signatures

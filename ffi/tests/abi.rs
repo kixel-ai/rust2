@@ -9,19 +9,20 @@ use std::path::{Path, PathBuf};
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
-// Mounted rather than depended on: rust2-std belongs to the stable workspace, and the test
-// reads its values alone, without linking its exports.
+// Mount the runtime to read its values without linking its exports.
 #[path = "../std/lib.rs"]
-#[allow(dead_code, unused_imports, reason = "the test reads its ABI's values alone")]
 #[allow(
 	clippy::all,
 	unexpected_cfgs,
 	reason = "the runtime is linted, and its features declared, as the glue's crate"
 )]
-mod rust2_std;
+pub mod rust2_std;
 
 fn runtime() -> PathBuf {
-	Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("std")
+	Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
+		.parent()
+		.unwrap()
+		.join("std")
 }
 
 fn sources(dir: &Path, files: &mut Vec<PathBuf>) {

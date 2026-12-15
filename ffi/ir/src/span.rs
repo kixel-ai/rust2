@@ -1,7 +1,7 @@
 //! Where an item is in its source, as the API holds it: a handle on its file and offsets,
 //! which api.json writes out and a later session loads that file for.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
@@ -93,66 +93,97 @@ impl std::fmt::Debug for SourceSpan {
 	}
 }
 
+/// The compiler sends its handles directly. The generator allocates a local handle per
+/// foreign ID so even sparse IDs are safe to debug and never index a foreign table.
+pub enum Session {
+	Compiler,
+	Generator {
+		local: HashMap<u32, SourceSpan>,
+		remote: HashMap<SourceSpan, u32>,
+	},
+}
+impl Session {
+	/// A new generator's empty correspondence.
+	pub fn generator() -> Self {
+		Self::Generator {
+			local: HashMap::new(),
+			remote: HashMap::new(),
+		}
+	}
+}
+
 thread_local! {
-	/// Whether spans are written as none, for a key that an edit moving them keeps.
+	static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
 	static BLANK: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Run `f` with every span written as none, as a dummy span is.
+/// Run the private request/reply codec in one session, restoring disk serde on unwind.
+pub fn session<R>(side: Session, f: impl FnOnce() -> R) -> R {
+	struct Restore(Option<Session>);
+	impl Drop for Restore {
+		fn drop(&mut self) {
+			SESSION.replace(self.0.take());
+		}
+	}
+	let _restore = Restore(SESSION.replace(Some(side)));
+	f()
+}
+
+/// Run `f` with every span written as none, even in the generator's session.
 pub fn blank<R>(f: impl FnOnce() -> R) -> R {
-	let previous = BLANK.replace(true);
-	let result = f();
-	BLANK.set(previous);
-	result
+	struct Restore(bool);
+	impl Drop for Restore {
+		fn drop(&mut self) {
+			BLANK.set(self.0);
+		}
+	}
+	let _restore = Restore(BLANK.replace(true));
+	f()
+}
+
+impl SourceSpan {
+	/// The handle the compiler sent, for census locations.
+	pub fn session_id(self) -> u32 {
+		SESSION.with_borrow(|side| match side {
+			Some(Session::Generator { remote, .. }) if !self.is_dummy() => remote[&self],
+			_ => self.0,
+		})
+	}
 }
 
 impl Serialize for SourceSpan {
 	fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-		match BLANK.get() {
-			true => None::<Location>.serialize(s),
-			false => self.location().serialize(s),
+		if BLANK.get() {
+			None::<Location>.serialize(s)
+		} else if SESSION.with_borrow(Option::is_some) {
+			self.session_id().serialize(s)
+		} else {
+			self.location().serialize(s)
 		}
 	}
 }
 
 impl<'de> Deserialize<'de> for SourceSpan {
 	fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-		Ok(Option::<Location>::deserialize(d)?.map_or(Self::DUMMY, Self::at))
+		if SESSION.with_borrow(Option::is_none) {
+			return Ok(Option::<Location>::deserialize(d)?.map_or(Self::DUMMY, Self::at));
+		}
+		let id = u32::deserialize(d)?;
+		if id == 0 {
+			return Ok(Self::DUMMY);
+		}
+		SESSION.with_borrow_mut(|side| match side {
+			Some(Session::Generator { local, remote }) => Ok(*local.entry(id).or_insert_with(|| {
+				let span = Self::fresh(None);
+				remote.insert(span, id);
+				span
+			})),
+			// The extractor additionally checks membership in its live rustc span map.
+			_ if (id as usize) < table().locations.len() => Ok(Self(id)),
+			_ => Err(serde::de::Error::custom(format!("unknown session span {id}"))),
+		})
 	}
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-
-	fn location(lo: u32) -> Location {
-		Location {
-			root: Some(0),
-			file: "src/lib.rs".into(),
-			lo,
-			hi: lo + 1,
-			len: 10,
-		}
-	}
-
-	/// A read span equals another at its location, a fresh one only itself, and each writes
-	/// its location, as api.json has always spelled it.
-	#[test]
-	fn spans_compare_and_round_trip() {
-		assert_eq!(SourceSpan::at(location(1)), SourceSpan::at(location(1)));
-		assert_ne!(SourceSpan::at(location(1)), SourceSpan::at(location(2)));
-		let fresh = SourceSpan::fresh(Some(location(1)));
-		assert_ne!(fresh, SourceSpan::at(location(1)));
-		assert!(!SourceSpan::fresh(None).is_dummy() && SourceSpan::DUMMY.is_dummy());
-
-		let json = serde_json::to_string(&fresh).unwrap();
-		assert_eq!(json, r#"{"root":0,"file":"src/lib.rs","lo":1,"hi":2,"len":10}"#);
-		assert_eq!(
-			serde_json::from_str::<SourceSpan>(&json).unwrap(),
-			SourceSpan::at(location(1))
-		);
-		assert_eq!(serde_json::to_string(&SourceSpan::fresh(None)).unwrap(), "null");
-		assert_eq!(blank(|| serde_json::to_string(&fresh).unwrap()), "null");
-		assert!(serde_json::from_str::<SourceSpan>("null").unwrap().is_dummy());
-	}
-}
+mod test;

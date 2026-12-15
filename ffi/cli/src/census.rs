@@ -8,18 +8,29 @@ use rust2_ir::SourceSpan;
 
 use crate::ir::{Access, Api, Function};
 use rust2_c::abi::Clash;
-use rust2_ir::report::{Refusal, Report};
+use rust2_ir::{extract::ReportDto, report::Refusal};
 
 /// The census of the facade as Markdown, Swift's refusals among the rest; `at` locates a
 /// span.
-pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn Fn(SourceSpan) -> String) -> String {
+pub(crate) fn render(
+	api: &Api,
+	collected: &ReportDto,
+	clashes: &[Clash],
+	at: &dyn Fn(SourceSpan) -> Result<String, String>,
+) -> Result<String, String> {
 	let records = &api.records;
 	let enums = &api.enums;
 	let objects: Vec<_> = api.objects.iter().filter(|o| !o.foreign).collect();
 	let functions = api.functions.len();
 	let callbacks = api.callbacks.len();
 	let constants = api.constants.len();
-	let refused = |kinds: &[&str]| collected.refusals.iter().filter(|r| kinds.contains(&r.kind)).count();
+	let refused = |kinds: &[&str]| {
+		collected
+			.refusals
+			.iter()
+			.filter(|r| kinds.contains(&r.kind.as_str()))
+			.count()
+	};
 	// A field counts once, by its getter, though it exports a setter too.
 	let items = |methods: &[Function]| {
 		(methods.iter())
@@ -66,19 +77,19 @@ pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn 
 	);
 
 	// Each item counts once per construct, however many times it hits it.
-	let mut constructs: BTreeMap<&str, Vec<&Refusal>> = BTreeMap::new();
-	let mut details: BTreeMap<(&str, &str), Vec<&Refusal>> = BTreeMap::new();
+	let mut constructs: BTreeMap<&str, Vec<&Refusal<String>>> = BTreeMap::new();
+	let mut details: BTreeMap<(&str, &str), Vec<&Refusal<String>>> = BTreeMap::new();
 	let mut occurrences: BTreeMap<&str, usize> = BTreeMap::new();
 	for refusal in &collected.refusals {
 		let mut seen = Vec::new();
 		for why in &refusal.why {
-			*occurrences.entry(why.construct).or_default() += 1;
-			if !seen.contains(&why.construct) {
-				seen.push(why.construct);
-				constructs.entry(why.construct).or_default().push(refusal);
+			*occurrences.entry(&why.construct).or_default() += 1;
+			if !seen.contains(&&why.construct) {
+				seen.push(&why.construct);
+				constructs.entry(&why.construct).or_default().push(refusal);
 			}
 			if !why.detail.is_empty() {
-				let list = details.entry((why.construct, &why.detail)).or_default();
+				let list = details.entry((&why.construct, &why.detail)).or_default();
 				if !list.iter().any(|r| std::ptr::eq(*r, refusal)) {
 					list.push(refusal);
 				}
@@ -99,7 +110,7 @@ pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn 
 			list.len(),
 			occurrences[construct],
 			construct,
-			at(list[0].span)
+			at(list[0].span)?
 		);
 	}
 
@@ -112,12 +123,12 @@ pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn 
 			list.len(),
 			construct,
 			detail.replace('|', "\\|"),
-			at(list[0].span)
+			at(list[0].span)?
 		);
 	}
 
 	let _ = writeln!(out, "\n## Refused items\n");
-	let mut refusals: Vec<&Refusal> = collected.refusals.iter().collect();
+	let mut refusals: Vec<&Refusal<String>> = collected.refusals.iter().collect();
 	refusals.sort_by(|a, b| a.path.cmp(&b.path));
 	for refusal in refusals {
 		let reasons: Vec<String> = refusal
@@ -133,7 +144,7 @@ pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn 
 			"- {} `{}` at {}: {}",
 			refusal.kind,
 			refusal.path,
-			at(refusal.span),
+			at(refusal.span)?,
 			reasons.join("; ")
 		);
 	}
@@ -141,7 +152,7 @@ pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn 
 	if !clashes.is_empty() {
 		let _ = writeln!(out, "\n## C names claimed twice\n");
 		for (name, (first, _), (second, span)) in clashes {
-			let _ = writeln!(out, "- `{name}`: {first}, and {second} at {}", at(*span));
+			let _ = writeln!(out, "- `{name}`: {first}, and {second} at {}", at(*span)?);
 		}
 	}
 	if !collected.opaque.is_empty() {
@@ -189,7 +200,7 @@ pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn 
 			let _ = writeln!(out, "- `{path}`");
 		}
 	}
-	out
+	Ok(out)
 }
 
 /// Groups by count, most first, then by key.

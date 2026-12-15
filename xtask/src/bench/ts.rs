@@ -34,6 +34,7 @@ const HANDOFF: &[&str] = &[
 
 struct Suite<'a> {
 	repo: &'a Repo,
+	exporter: crate::driver::Driver<'a>,
 	dir: PathBuf,
 	out: PathBuf,
 	rounds: usize,
@@ -111,7 +112,10 @@ impl Suite<'_> {
 		clear(&export)?;
 		step(
 			"rust2-ffi",
-			self.cmd("../target/release/rust2-ffi")?
+			self.exporter
+				.command()?
+				.current_dir(&self.dir)
+				.env("RUST2_STD", self.repo.root().join("ffi/std"))
 				.arg("--manifest-path")
 				.arg(self.dir.join(format!("fixtures/{name}/web/Cargo.toml")))
 				.args(["--target", "wasm32-wasip1", "--out"])
@@ -306,6 +310,7 @@ pub(crate) fn execute(repo: &Repo, src: &Path, options: Options) -> Result<()> {
 	let out = dir.join(if smoke { "target/bench-smoke" } else { "target/bench" });
 	fs::create_dir_all(out.join("build"))?;
 	let suite = Suite {
+		exporter: crate::ffi::build_exporter(repo, true)?,
 		repo,
 		dir,
 		out,
@@ -323,7 +328,6 @@ pub(crate) fn execute(repo: &Repo, src: &Path, options: Options) -> Result<()> {
 	}
 	for args in [
 		&["--bins"][..],
-		&["--manifest-path", "../../ffi/Cargo.toml"],
 		&[
 			"--manifest-path",
 			"fixtures/Cargo.toml",
@@ -358,10 +362,7 @@ pub(crate) fn execute(repo: &Repo, src: &Path, options: Options) -> Result<()> {
 		"@moq/net",
 	]))?;
 	clear(&out.join("std"))?;
-	run(suite
-		.cmd("../target/release/rust2-ffi")?
-		.arg("--std")
-		.arg(out.join("std")))?;
+	run(suite.exporter.command()?.arg("--std").arg(out.join("std")))?;
 	let seed = options.seed.unwrap_or(stamp()? as u32);
 	let build = json!({
 		"checkout": src,

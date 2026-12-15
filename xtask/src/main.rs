@@ -31,7 +31,7 @@ projects:
   release   rust2-release, on the stable workspace
   vango     vango, vango-cache, vango-graph, vango-shim, and vangod, on the stable workspace
   driver    the driver front end, rust2-lite, rust2-pure and rust2-cancel, on nightly/'s workspace
-  ffi       bindings exporter and fixtures, on nightly
+  ffi       stable bindings exporter and fixtures, with a nightly compiler helper
   ts        TypeScript driver and fixtures, on nightly
 
 recipes:

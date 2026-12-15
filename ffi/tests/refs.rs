@@ -4,13 +4,12 @@
 //! refuses. The Rust program each mirrors is in its comment.
 
 #[path = "../std/lib.rs"]
-#[allow(dead_code, unused_imports, reason = "the test drives the borrows alone")]
 #[allow(
 	clippy::all,
 	unexpected_cfgs,
 	reason = "the runtime is linted, and its features declared, as the glue's crate"
 )]
-mod rt;
+pub mod rt;
 
 mod oracle;
 

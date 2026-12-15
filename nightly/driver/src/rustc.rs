@@ -4,6 +4,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use crate::cargo::{CACHE, RAN, RUSTC, same_path};
 use rustc_ast as ast;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::{Compiler, Config};
@@ -21,13 +22,6 @@ fn wrapped(args: &[String]) -> bool {
 
 /// The callbacks for one rustc invocation.
 pub type Job = Box<dyn Callbacks + Send>;
-
-/// The compiler path that marks calls from a workspace check.
-pub(crate) const RUSTC: &str = "RUST2_DRIVER_RUSTC";
-
-/// The cache [`crate::cargo::Wrap::All`] found in `RUSTC_WRAPPER` before it took that
-/// variable for the driver.
-pub(crate) const CACHE: &str = "RUST2_DRIVER_CACHE";
 
 /// The driver path that marks a compile the driver handed to the cache in `RUSTC_WRAPPER`,
 /// which the cache runs with the driver as its compiler.
@@ -144,12 +138,6 @@ impl Invocation {
 	}
 }
 
-pub(crate) fn same_path(path: &Path, exe: &Path) -> bool {
-	path == exe
-		|| (path.is_absolute()
-			&& std::fs::canonicalize(path).is_ok_and(|path| std::fs::canonicalize(exe).is_ok_and(|exe| path == exe)))
-}
-
 /// Initialize rustc diagnostics once per driver process, before the first compile.
 pub fn init() -> EarlyDiagCtxt {
 	let early = EarlyDiagCtxt::new(ErrorOutputType::default());
@@ -179,10 +167,6 @@ fn compile(args: &[String], job: Option<Job>) -> ExitCode {
 		None => code,
 	}
 }
-
-/// The file the wrapper creates once it has run a job, so the CLI knows cargo compiled
-/// the configured library at all.
-pub(crate) const RAN: &str = "RUST2_DRIVER_RAN";
 
 /// Compiles a crate with a job's callbacks, or as rustc would without one, short of
 /// reusing metadata that names stale sources.

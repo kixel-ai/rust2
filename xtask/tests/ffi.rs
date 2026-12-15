@@ -50,7 +50,7 @@ fn transcripts_resolve_from_the_caller_and_corpus_alone_uses_release() {
 	tool(
 		root,
 		"cargo",
-		r#"printf '%s\n' "$RUSTUP_TOOLCHAIN" "${RUST2_TRANSCRIPTS-}" "$*""#,
+		r#"printf '%s\n' "${RUSTUP_TOOLCHAIN-stable}" "${RUST2_TRANSCRIPTS-}" "$*""#,
 	);
 	let out = ffi(root).args(["transcripts", "api checks"]).output().unwrap();
 	assert!(out.status.success(), "{out:?}");
@@ -60,7 +60,7 @@ fn transcripts_resolve_from_the_caller_and_corpus_alone_uses_release() {
 	assert_eq!(
 		text,
 		format!(
-			"nightly-2026-01-01\n{}\nnextest run --locked -p rust2-ffi-tests --run-ignored only --test fixtures -- --exact transcripts\n",
+			"stable\n{}\nnextest run --locked -p rust2-ffi-tests --run-ignored only --test fixtures -- --exact transcripts\n",
 			dest.display()
 		)
 	);

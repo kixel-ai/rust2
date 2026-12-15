@@ -2172,14 +2172,13 @@ fn flate_unset() {
 /// `RUST2_TS_FLATE` names. Beside it, `@rust2/std`, which the binding imports, installed where
 /// the translation's output resolves it.
 fn prepare_flate() {
-	static FFI: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 	let repo = manifest_dir().join("../..");
-	let ffi = TESTS.binary(&FFI, "rust2-ffi", &repo.join("ffi"));
+	let ffi = || TESTS.ffi(&repo);
 	let dir = scratch().join("flate");
 	let (export, module, std) = (dir.join("export"), dir.join("module"), dir.join("std"));
 	let facade = manifest_dir().join("flate");
 	let std_crate = repo.join("ffi").join("std");
-	let mut cmd = Command::new(ffi);
+	let mut cmd = ffi();
 	cmd.arg("--manifest-path")
 		.arg(facade.join("Cargo.toml"))
 		.args(["--target", "wasm32-wasip1", "--out"])
@@ -2230,7 +2229,7 @@ fn prepare_flate() {
 		&dir.join("target/wasm32-wasip1/release/rust2_ts_flate.wasm"),
 		&module.join("rust2_ts_flate.wasm"),
 	);
-	let mut std_cmd = Command::new(ffi);
+	let mut std_cmd = ffi();
 	std_cmd.arg("--std").arg(&std);
 	let made = step::output(&mut std_cmd);
 	step::check(&std_cmd, &made);
