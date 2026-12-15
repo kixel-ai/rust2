@@ -2,15 +2,15 @@
 
 ## Goal
 
-Eliminate the measured per-binding runtime and build-time regressions in `rust2-cpp`, `rust2-swift`, and `rust2-go` — C++ missing `<fn>_start` and `arena`/`c_buf_copy`/`std.hpp` bloat, Swift blanket `@inlinable` `.swiftmodule` bloat and `Handle`/`Arena`/`Pollable` heap allocations, and Go multi-cgo crossings, `defer` interface boxing, and batched `Bytes` cleanup contention — verified with before/after `bench/ffi` numbers and differential tests.
+Eliminate the measured per-binding runtime and build-time regressions in `rust2-cpp`, `rust2-swift`, and `rust2-go` — C++ lazy-poll ready-future allocations and `arena`/`c_buf_copy`/`std.hpp` bloat, Swift blanket `@inlinable` `.swiftmodule` bloat and `Handle`/`Arena`/`Pollable` heap allocations, and Go multi-cgo crossings, `defer` interface boxing, and `closeChecked` drain spinning — verified with before/after `bench/ffi` numbers and differential tests.
 
-Non-goals: changing public C++, Swift, or Go API signatures (covered by [cpp-go-check-once](/quest/m1/ffi-boundary/cpp-go-check-once.md) and [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md)), or adding unchecked-UTF-8 C symbols for public C archives.
+Non-goals: changing public C++, Swift, or Go API signatures (covered by [cpp-go-check-once](/quest/m1/ffi-boundary/cpp-go-check-once.md) and [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md)), eagerly polling C++ futures at construction (preserving laziness per `ffi/README.md:968-977`), reversing Go's measured `Bytes` cleanup batching / `lentFreeing_` lock without a benchmark proving a win, or adding unchecked-UTF-8 C symbols for public C archives.
 
 ## Plan
 
 Per-language fixes (all internal to generated glue/runtime, zero public API breaks):
 - **C++ (`ffi/cpp/src/lib.rs`, `ffi/c/runtime/std.hpp`):**
-  - Call `<fn>_start` for ready futures (`ffi/cpp/src/lib.rs:2305-2316,2568-2627`) and in `rs::future<Op>::get()` (`ffi/c/runtime/std.hpp:1671-1699`) allocate `parker` (mutex + condvar) and waker only if the first poll pends.
+  - **Preserve future laziness on construction** (`ffi/README.md:968-977` — never poll inside the future-returning function itself, so dropping or cancelling an unpolled future never consumes a queued payload). Instead, defer Rust future allocation/start until the caller actually polls (`.get()`, `.poll()`, or executor `await_suspend`), calling `<fn>_start` lazily on that first poll so immediately-ready futures avoid heap-allocating `parker` (mutex + condvar), waker, and the Rust future box (`ffi/cpp/src/lib.rs:2305-2316,2568-2627`, `ffi/c/runtime/std.hpp:1671-1699`).
   - Replace `std::vector<std::shared_ptr<void>>` in `rs::detail::arena` (`std.hpp:1391-1425`) with a bump buffer or `std::unique_ptr` entries (dropping per-list `shared_ptr` control blocks).
   - Collapse `rs::detail::c_buf_copy` (`std.hpp:127-170`) from 3 heap allocations to 1, and lift `[T; N]` directly into `std::array<T, N>` without allocating an intermediate `std::vector` (`std.hpp:253-263`).
   - Trim `std.hpp`'s 24 unconditional STL `#include`s (`std.hpp:16-45`) to only what each generated header uses.
@@ -21,9 +21,9 @@ Per-language fixes (all internal to generated glue/runtime, zero public API brea
 - **Go (`ffi/go/src/lib.rs`, `ffi/go/runtime/{rt.go,ffi_cgo.go}`, `ffi/runtime/go/std/bytes.go`):**
   - Coalesce `owners().share`, `_buf_free` (for immediately-copied `Str` and `<512 B` `Bytes`), and `_vec_free` into the primary `static inline` C preamble wrapper so calls cross cgo once instead of 2–N times (`ffi/go/src/lib.rs:874-994`, `ffi/go/runtime/ffi_cgo.go:85-89`, `ffi/runtime/go/std/bytes.go:215-242`).
   - Stop boxing `*Object` into `any` in `defer unhold_` (`ffi/go/runtime/ffi_cgo.go:344-352`) and avoid heap-escaping `arena_` on small calls (`ffi/go/src/lib.rs:2139,3715`).
-  - Replace `closeChecked`'s `cCloseDrain(nil)` cgo spin loop (`ffi/go/runtime/rt.go:347`) with a single parked/blocking wait, stop bundling 16 unrelated `Bytes` under one `AddCleanup` (`ffi/runtime/go/std/bytes.go:181-196`, where retaining 1 pins 15 others), and shard or remove the global `lentFreeing_` mutex (`bytes.go:58,200-206`).
+  - Replace `closeChecked`'s `cCloseDrain(nil)` cgo spin loop (`ffi/go/runtime/rt.go:347`) with a single parked/blocking wait that still drains queued home-thread work (matching `ffi/std/thread.rs:469-476`). Keep Go's measured 64 KiB `Bytes` cleanup batching and `lentFreeing_` lock (`bytes.go:48-57`) unless a benchmark proves an alternative wins.
 - **Verification:**
-  - Keep every C++, Swift, and Go differential, shapes, protocol, and sanitizer test green.
+  - Keep every C++, Swift, and Go differential, shapes, protocol, and sanitizer test green (including unpolled/dropped C++ future laziness tests).
   - Record before/after `just ffi bench` timings (and Swift `.swiftmodule` size + build time) in `bench/ffi/README.md`.
 
 ## Required
