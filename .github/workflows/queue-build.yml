@@ -1,7 +1,7 @@
 name: Queue build
 
-# The queue's build of a merge group or Kixel Quest candidate on main, on the
-# self-hosted `public` runners. Only queue.yml calls it, at main: the `public`
+# The queue's build of a release merge group or Kixel Quest candidate on main,
+# on the self-hosted `public` runners. Only queue.yml calls it, at main: the `public`
 # runner group admits only allowlisted workflows at refs/heads/main (dotfiles'
 # nixos/modules/ci-public-workflows.nix), so no other workflow can reach the
 # runners, an approved fork run's included, and a PR's edit to this file runs
@@ -18,15 +18,16 @@ jobs:
   # Its context, `Queue build / Build`, is the one main's and release's rulesets require.
   build:
     name: Build
-    # A caller's own event and ref decide this. On a pull request the job skips
-    # without a runner, which reports the required context as passed so GitHub
-    # admits the PR to the queue. The repository's `Queue candidate` ruleset
-    # (enforced by dotfiles' repo-settings) restricts creating, updating, and
-    # deleting `refs/heads/quest-queue/main/candidate` to `moq-bot` and admins.
-    # The `public` group is shared, and GitHub's workflow restriction matches
-    # this called workflow, not its caller, so the job admits only this
-    # repository's merge groups and protected `quest-queue/main/candidate`
-    # branch itself.
+    # A caller's own event and ref decide this. On a release pull request the
+    # job skips without a runner, which reports the required context as passed
+    # so GitHub admits the PR to release's merge queue. The repository's
+    # `Queue candidate` ruleset (enforced by dotfiles' repo-settings) restricts
+    # creating, updating, and deleting `refs/heads/quest-queue/main/candidate`
+    # to `moq-bot` and admins. The `public` group is shared, and GitHub's
+    # workflow restriction matches this called workflow, not its caller, so the
+    # job runs for this repository's merge groups (where the guard below fails
+    # closed on any non-release ref rather than skipping) and the protected
+    # `quest-queue/main/candidate` branch itself.
     if: >-
       github.repository == 'kixel-ai/rust2' &&
       (github.event_name == 'merge_group' ||
@@ -37,12 +38,12 @@ jobs:
     # before the candidate expires.
     timeout-minutes: 60
     steps:
-      # Only main's or release's queue may write the runner's persistent mbx
-      # store: a maintainer picked each group's or candidate's PR, so nothing
-      # unreviewed writes it. Actions expressions ignore case while Git refs and
-      # branch rulesets are case-sensitive, so verify the exact caller and ref
-      # in bash before checking out untrusted code.
-      - name: Require main's or release's queue
+      # Only main's candidate or release's merge queue may write the runner's
+      # persistent mbx store: a maintainer picked each group's or candidate's
+      # PR, so nothing unreviewed writes it. Actions expressions ignore case
+      # while Git refs and branch rulesets are case-sensitive, so verify the
+      # exact caller and ref in bash before checking out untrusted code.
+      - name: Require release's merge queue or main's candidate
         env:
           WORKFLOW: ${{ github.workflow }}
         run: |
@@ -51,8 +52,8 @@ jobs:
             exit 1
           fi
           if [[ "$GITHUB_EVENT_NAME" == 'merge_group' ]]; then
-            if [[ "$GITHUB_REF" != refs/heads/gh-readonly-queue/main/* && "$GITHUB_REF" != refs/heads/gh-readonly-queue/release/* ]]; then
-              echo "::error::The persistent mbx store requires main's or release's merge queue, got '$GITHUB_REF'." >&2
+            if [[ "$GITHUB_REF" != refs/heads/gh-readonly-queue/release/* ]]; then
+              echo "::error::The persistent mbx store requires release's merge queue, got '$GITHUB_REF'." >&2
               exit 1
             fi
           elif [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then

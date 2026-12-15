@@ -1,7 +1,7 @@
 # Commits
 
-PRs into `main` land as squash commits through GitHub's merge queue, so the PR title becomes the commit subject.
-PRs into `release` land as merge commits through its own merge queue (see Releases).
+PRs into `main` land as squash commits through Kixel Quest's queue (`quest-queue/main/candidate`), so the PR title becomes the commit subject.
+PRs into `release` land as merge commits through GitHub's merge queue (see Releases).
 
 - Use conventional-commit subjects (`feat(ts): ...`, `fix: ...`, `chore: ...`, `docs: ...`).
 - Never commit binaries or build artifacts.
@@ -20,7 +20,7 @@ Have at least these sections:
 # Landing
 
 Queue the reviewed head with `quest merge <pr> --land <sha>`.
-The queue's build is `.github/workflows/queue-build.yml` on the self-hosted `public` runners, which the merge group calls from `main`, so a PR's edit to it runs only after the PR lands. Pull requests run no CI.
+The queue's build is `.github/workflows/queue-build.yml` on the self-hosted `public` runners, which `queue.yml` calls from `main` for `main` candidates and `release` merge groups, so a PR's edit to it runs only after the PR lands. Pull requests run no CI.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
 Run `just ci` before every push, through `quest gate` when `quest` is installed. It selects what the diff touches by `sh/dispatch.sh`'s map; `just gate` runs the full suite; nightly, `sh/coverage.py` runs every module, failing where a module reads a path whose diff the map does not select it for.
