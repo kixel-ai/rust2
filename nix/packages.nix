@@ -188,8 +188,8 @@ let
             ../ffi/ir
             ../ffi/js
             ../ffi/kt
-            ../ffi/pack
             ../ffi/node
+            ../ffi/pack
             ../ffi/py
             ../ffi/std
             ../ffi/swift
