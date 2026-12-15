@@ -375,6 +375,11 @@ done
 /// Keep the user's configuration, credentials, and caches, and the harness's clippy wrapper,
 /// away from the scratch repositories.
 fn isolate(command: &mut Command, home: &Path) {
+	// Nix's Cargo wrapper exports a curl override that nextest passes through.
+	// Unlike SIP-protected system tools, Nix git, cargo, rustc and cargo-semver-checks
+	// all pay for dyld's extra library searches when they inherit it.
+	#[cfg(target_os = "macos")]
+	command.env_remove("DYLD_LIBRARY_PATH");
 	command
 		.env("CARGO_HOME", home)
 		.env("GIT_CONFIG_GLOBAL", "/dev/null")
