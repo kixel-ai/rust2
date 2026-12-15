@@ -9,7 +9,7 @@ Non-goals: adding standalone per-language CLI executables (`rust2-ffi` remains t
 ## Plan
 
 Decided 2026-12-13 (maintainer, `/quest-plan` and `/quest-run` in `rust2`):
-- ✅ Separate moving the `rust2-ffi` command and `ffi/tests` to stable into this quest after [js-bindings](/quest/m1/ffi-split/js-bindings.md) lands all remaining stable backend crates (rejected: bundling backend extraction and the CLI/test workspace move into one PR).
+- ✅ Separate moving the `rust2-ffi` command and `ffi/tests` to stable into this quest after js-bindings lands all remaining stable backend crates (rejected: bundling backend extraction and the CLI/test workspace move into one PR).
 - ✅ Only `rust2-ffi` is a command; no standalone per-language executables (rejected: standalone `rust2-wasm` or per-language CLIs).
 - ✅ Keep `api.json` schema unchanged (`Target`, `Api`, `SourceSpan`, `Names` keep their exact on-disk format so existing baselines remain valid without re-export).
 - ✅ Preserve the existing `rust2-ffi` contract for Cargo's `--message-format=json*` options (and human/short output) across the move to stable Rust — including source spans, notes, help, diagnostic ordering, stream routing, exit status, and fresh-package preliminary-output suppression ([PR #1818 decision](https://github.com/kixel-ai/rust2/pull/1818#issuecomment-7689365379); supersedes the earlier plan to reject `--message-format=json*`).
@@ -91,10 +91,6 @@ Decided 2026-12-13 (maintainer, `/quest-plan` and `/quest-run` in `rust2`):
   - Update `xtask/src/bench/{ffi,generation,ts}.rs`, `bench/ffi/*.sh` (`compile.sh`, `simd128.sh`, `opt-level.sh` per [PR #1808](https://github.com/kixel-ai/rust2/pull/1808)), `bench/ffi/tests_opt_level.py`, and `bench/build/vango-opt.sh` for the root stable workspace paths + `RUST2_EXTRACT`.
 - **Dispatch and `interop` narrowing:**
   - Update `sh/dispatch.sh` and `sh/dispatch.test.py` to place `ffi/cli` and `ffi/tests` in root stable workspace loads (`stable_loads`), track `nightly/extract/` cleanly, and narrow `interop` from all of `ffi/` (previously forced by `ffi/Cargo.toml` sitting at `ffi/`) to the exact paths `interop` reads, derived from and verified by `sh/coverage.py interop` (and `sh/coverage.py ffi`).
-
-## Required
-
-- [Split JS/TS backends into stable rust2-js, rust2-wasm, and rust2-node](/quest/m1/ffi-split/js-bindings.md) - extracts the final three language backends into stable libraries so `ffi/src/` holds only the umbrella CLI to move here
 
 ## Related
 
