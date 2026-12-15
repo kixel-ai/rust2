@@ -22,12 +22,12 @@ struct Strict {}
 #[derive(Deserialize)]
 struct Open {}
 
-fn record(required: bool) -> Record<&'static str> {
+fn record(required: bool) -> Record<Shape> {
 	Record {
 		fields: BTreeMap::from([(
 			"value".into(),
 			Field {
-				value: "u64",
+				value: Shape::Scalar("u64".into()),
 				required,
 				aliases: BTreeSet::new(),
 			},
@@ -144,4 +144,35 @@ fn removing_an_input_alias_breaks_old_requests() {
 	let new = record(true);
 	assert_eq!(old.changes(&new, Direction::Input), [Break::Alias("old")]);
 	assert!(old.changes(&new, Direction::Output).is_empty());
+}
+
+#[test]
+fn unions_are_directional_inside_containers_but_never_reorder_trials() {
+	use Shape::*;
+	let text = Scalar("string".into());
+	let bytes = Sequence(Box::new(Scalar("u8".into())));
+	let both = Union([text.clone(), bytes.clone()].into());
+	let wider = Union([text.clone(), bytes.clone(), Unit].into());
+	let nested = |value| {
+		let mut fields = record(true);
+		let tuple = Tuple {
+			items: vec![value],
+			required: 1,
+		};
+		let map = Map(Box::new(text.clone()), Box::new(tuple));
+		let list = Sequence(Box::new(Array(Box::new(map), 2)));
+		fields.fields.get_mut("value").unwrap().value = Newtype(Box::new(Nullable(Box::new(list))));
+		Record(fields)
+	};
+	for (small, large) in [(bytes.clone(), both.clone()), (both.clone(), wider)] {
+		let small = nested(small);
+		let large = nested(large);
+		assert!(small.changes(&large, Direction::Input).is_empty());
+		assert!(!large.changes(&small, Direction::Input).is_empty());
+		assert!(large.changes(&small, Direction::Output).is_empty());
+		assert!(!small.changes(&large, Direction::Output).is_empty());
+	}
+	let old = Untagged(vec![bytes.clone(), text.clone()]);
+	let new = Untagged(vec![both, text]);
+	assert!(!old.changes(&new, Direction::Input).is_empty());
 }

@@ -279,6 +279,8 @@ impl<'tcx> Lower<'_, 'tcx> {
 			} else {
 				BTreeSet::new()
 			};
+			// A with/deserialize_with field rejects a missing key before calling the adapter,
+			// even when the adapter accepts null through deserialize_option.
 			let required = if self.input {
 				container.default().is_none()
 					&& a.default().is_none()
@@ -359,9 +361,8 @@ impl<'tcx> Lower<'_, 'tcx> {
 					"serde_json::map::Map"
 					| "alloc::collections::btree::map::BTreeMap"
 					| "std::collections::hash::map::HashMap" => Shape::Map(arg(0)?, arg(1)?),
-					"bytes::bytes::Bytes" | "bytes::bytes_mut::BytesMut" => {
-						Shape::Sequence(Box::new(Shape::Scalar("u8".into())))
-					}
+					"bytes::bytes::Bytes" | "bytes::bytes_mut::BytesMut" => adapters::bytes(self.input, None),
+					"uuid::Uuid" if !self.input => adapters::uuid("hyphenated", false),
 					"uuid::Uuid"
 					| "url::Url"
 					| "chrono::datetime::DateTime"

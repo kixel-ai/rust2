@@ -1,6 +1,8 @@
 //! Exercise the installed command protocol, including Cargo freshness on repeated runs.
 #[path = "data/contract.rs"]
 pub mod contract;
+#[path = "lock/ecosystem.rs"]
+mod ecosystem;
 use contract::*;
 use rust2_wire::{Definition, Direction, Lock, Shape, Tag};
 use serde_json::{Value, json};
@@ -64,7 +66,9 @@ impl Schema<'_> {
 				.is_some_and(|map| map.iter().all(|(k, v)| check(&json!(k), key) && check(v, item))),
 			Shape::Encoded { encoding, bytes } => {
 				let Some(text) = v.as_str() else { return false };
-				let decoded = if encoding == "hex" || encoding.starts_with("serde_with::hex::Hex<") {
+				let decoded = if encoding == "utf8" {
+					Some(text.as_bytes().to_vec())
+				} else if encoding == "hex" || encoding.starts_with("serde_with::hex::Hex<") {
 					hex::decode(text).ok()
 				} else if encoding.starts_with("serde_with::base64::Base64<") {
 					<serde_with::base64::Base64 as serde_with::DeserializeAs<Vec<u8>>>::deserialize_as(v).ok()
@@ -83,6 +87,7 @@ impl Schema<'_> {
 						.filter_map(|k| rest.remove(k));
 					let first = values.next();
 					if values.next().is_some()
+						|| first.is_none() && field.required && matches!(field.value, Shape::Nullable(_))
 						|| (first.is_some() || field.required) && !self.validate(first.as_ref(), &field.value)
 					{
 						return false;
@@ -98,6 +103,7 @@ impl Schema<'_> {
 				}
 				(input && !record.deny_unknown_fields) || rest.is_empty()
 			}
+			Shape::Union(items) => items.iter().any(|item| check(v, item)),
 			Shape::Untagged(items) => items.iter().any(|item| check(v, item)),
 			Shape::Enum(tag, variants) => {
 				let variant = |name: &str| {
@@ -176,7 +182,7 @@ fn scalar(value: &Value, name: &str) -> bool {
 			let bound = 1i64 << (name[1..].parse::<u32>().unwrap() - 1);
 			value.as_i64().is_some_and(|n| (-bound..bound).contains(&n))
 		}
-		_ => panic!("untested scalar {name}"),
+		_ => ecosystem::scalar(value, name),
 	}
 }
 

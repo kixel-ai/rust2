@@ -178,7 +178,7 @@ fn run(args: &[String]) -> Result<(), Error> {
 						let schema = paths
 							.iter()
 							.find_map(|path| modes.get(path))
-							.and_then(|mode| time::definition(&dep, *mode));
+							.and_then(|mode| time::definition(&dep, *mode, dir));
 						let Some(schema) = schema else {
 							errors.insert(format!("{site}: no compiled time schema for {dep}"));
 							continue;
