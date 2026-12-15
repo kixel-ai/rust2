@@ -176,18 +176,22 @@ impl<'a> Target<'a> {
 		part: &super::batch::Part,
 	) -> Result<()> {
 		let lib = launch.library.as_ref().unwrap().path();
-		let Some(inputs) = reads.replayable_inputs(|path| {
+		let inputs = reads.replayable_inputs(|path| {
 			path.strip_prefix(batch).is_ok_and(private_path)
 				|| path
 					.strip_prefix(&self.outputs.layouts.host.tmp)
 					.is_ok_and(private_path)
 				|| path.strip_prefix(lib).is_ok_and(private_path)
 				|| path == Path::new("/dev/null")
-		}) else {
-			if self.session.verbose {
-				eprintln!("vango: incomplete runtime observations for {key}")
+		});
+		let inputs = match inputs {
+			Ok(inputs) => inputs,
+			Err(reason) => {
+				if self.session.verbose {
+					eprintln!("vango: incomplete runtime observations for {key}: {reason}")
+				}
+				return Ok(());
 			}
-			return Ok(());
 		};
 		let map = self.inputs(launch);
 		let mut names = BTreeSet::new();

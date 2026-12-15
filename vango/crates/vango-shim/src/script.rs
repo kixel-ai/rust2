@@ -532,7 +532,7 @@ impl Run<'_> {
 			!path.components().any(|part| part == Component::ParentDir)
 				&& untracked.iter().any(|dir| path.starts_with(dir))
 		};
-		let Some(observed) = reads.replayable_inputs(inside) else {
+		let Ok(observed) = reads.replayable_inputs(inside) else {
 			return Ok(false);
 		};
 		for input in observed {

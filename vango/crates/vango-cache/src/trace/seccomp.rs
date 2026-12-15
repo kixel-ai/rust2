@@ -468,7 +468,7 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>, test: bool) -> io::Result<
 								.entry(path)
 								.and_modify(|prior| {
 									if *prior != observed {
-										*prior = Observed::Unsupported;
+										*prior = Observed::Unsupported("inconsistent observations");
 									}
 								})
 								.or_insert(observed);
@@ -655,7 +655,7 @@ impl Slot {
 			Self::Read => Change::Read(Observed::at(path)),
 			Self::ReadLink if plain_entry(path) => Change::Probe(Observed::at(path)),
 			Self::LinkInfo if missing_entry(path) => Change::Probe(Observed::Absent),
-			Self::ReadLink | Self::LinkInfo => Change::Read(Observed::Unsupported),
+			Self::ReadLink | Self::LinkInfo => Change::Read(Observed::Unsupported("unsupported link probe")),
 			Self::Listed => Change::Listed,
 			Self::Created => Change::Created,
 			// Only an exclusive create on a missing entry establishes ownership.

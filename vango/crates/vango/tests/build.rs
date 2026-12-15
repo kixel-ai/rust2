@@ -3064,6 +3064,10 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 		h.root.join("dep/src/lib.rs"),
 		r#"
  #[test] fn sandbox(){
+ if std::env::var_os("VANGO_FIXTURE_CHILD").is_some(){
+ assert_eq!(std::fs::read("input").unwrap(),b"pass");
+ return;
+ }
  let env=std::env::vars_os().collect::<std::collections::BTreeMap<_,_>>();
  for name in ["CI_STRICT","KIO_LOCK_ORDER","KIO_DENY_HOST_TIMERS","PROPTEST_CASES"]{
  let value=env.get(std::ffi::OsStr::new(name)).unwrap();
@@ -3080,15 +3084,29 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
  assert_eq!(std::fs::read(link).unwrap(),b"pass");
  return;
  }
- let child=std::process::Command::new("cat").arg("input").output().unwrap();
- assert_eq!(child.stdout,b"pass");
+ if env.contains_key(std::ffi::OsStr::new("PROC_INPUT")){
+ std::fs::metadata("/proc/version").unwrap();
+ }
+ let child=std::process::Command::new(std::env::current_exe().unwrap())
+ .args(["--exact","sandbox"]).env("VANGO_FIXTURE_CHILD","1").output().unwrap();
+ assert!(child.status.success(),"{child:?}");
  }
  "#,
+	)
+	.unwrap();
+	// Searching the host PATH for a child can probe paths that cannot be replayed.
+	let path = std::env::join_paths(
+		std::iter::once(PathBuf::from("/proc/vango-missing"))
+			.chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
 	)
 	.unwrap();
 	let run = |metadata: &str, changed: &str| {
 		let out = h
 			.command(&["test", "-p", "dep", "-v"])
+			.env("PATH", &path)
+			.env_remove("VANGO_FIXTURE_CHILD")
+			.env_remove("PROC_INPUT")
+			.env_remove("LINK_INPUT")
 			.env("CI_STRICT", "1")
 			.env("KIO_LOCK_ORDER", "1")
 			.env("KIO_DENY_HOST_TIMERS", "1")
@@ -3109,13 +3127,18 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 		(out.status.success(), text.contains("Cached test verdict"), text)
 	};
 	let (ok, hit, log) = run("a", "GITHUB_REF");
-	assert!(ok && !hit, "{log}");
+	assert!(ok && !hit && log.contains("Stored test verdict"), "{log}");
 	let (ok, hit, log) = run("b", "GITHUB_REF");
 	assert!(ok && hit, "{log}");
 	for name in ["CI_STRICT", "KIO_LOCK_ORDER", "KIO_DENY_HOST_TIMERS", "PROPTEST_CASES"] {
 		let (ok, hit, log) = run("b", name);
 		assert!(ok && !hit, "{name}: {log}");
 	}
+	let (ok, hit, log) = run("b", "PROC_INPUT");
+	assert!(
+		ok && !hit && log.contains("virtual filesystem read at /proc/version"),
+		"{log}"
+	);
 	for _ in 0..2 {
 		let (ok, hit, log) = run("b", "LINK_INPUT");
 		assert!(ok && !hit, "{log}");
