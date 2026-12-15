@@ -1933,7 +1933,7 @@ impl Woken {
 	}
 }
 
-/// The first of two, lent from it alone, which is not `Send`, so not even C carries it yet.
+/// Only C carries this non-`Send` borrow from the first argument through a `std_ref`.
 pub fn first_homebound<'a>(a: &'a Homebound, _b: &Homebound) -> &'a Homebound {
 	a
 }

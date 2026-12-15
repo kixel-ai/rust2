@@ -18,7 +18,6 @@ Implement the iterator design the [Ref and iterator spike](/bench/ffi/refs.md) s
 
 ## Required
 
-- [non-send](/quest/m1/ffi-refs/non-send.md) - provides the `_homed` twins a non-`Send` borrowing struct lives on its home thread through
 - [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates each language backend before wiring lazy iterator support across bindings
 
 ## Closes

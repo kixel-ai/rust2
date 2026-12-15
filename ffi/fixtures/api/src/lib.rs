@@ -2986,6 +2986,7 @@ impl Tally {
 
 /// A count its handles share through an `Rc`, so not `Send`: it stays on the thread that
 /// made it, which alone calls, polls, and drops it, as each method checks.
+#[derive(Clone)]
 pub struct Local {
 	count: std::rc::Rc<std::cell::Cell<u32>>,
 	thread: std::thread::ThreadId,
@@ -2998,6 +2999,18 @@ impl Default for Local {
 }
 
 impl Local {
+	/// Lend this count without cloning its handle.
+	pub fn view(&self) -> &Self {
+		self.here();
+		self
+	}
+
+	/// Lend this count exclusively on its own thread.
+	pub fn view_mut(&mut self) -> &mut Self {
+		self.here();
+		self
+	}
+
 	pub fn new() -> Self {
 		Self {
 			count: std::rc::Rc::new(std::cell::Cell::new(0)),
@@ -3379,6 +3392,7 @@ impl Loose {
 pub struct Pinned {
 	pub value: u64,
 	part: Part,
+	tally: Tally,
 	_here: std::rc::Rc<()>,
 }
 
@@ -3388,11 +3402,17 @@ impl Pinned {
 		Self {
 			value,
 			part: Part { value, kept: 0 },
+			tally: Tally::new(),
 			_here: std::rc::Rc::new(()),
 		}
 	}
 
-	/// Its part, lent: a use of the handle borrows the [`Pinned`] on its thread too.
+	/// A shared borrow of the tally stays on this lender's thread.
+	pub fn tally(&self) -> &Tally {
+		&self.tally
+	}
+
+	/// Its part can be shared while the lender stays pinned.
 	pub fn part(&self) -> &Part {
 		&self.part
 	}

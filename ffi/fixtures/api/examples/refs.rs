@@ -7,6 +7,16 @@ use api::{
 };
 
 fn main() {
+	let pinned = api::Pinned::new(42);
+	let tally = pinned.tally();
+	println!("part {}", pinned.part().value);
+	println!("tally {} {}", tally.bump(), &api::Tally::new() == tally);
+	for _ in 0..2 {
+		let mut local = api::Local::new();
+		let view = local.view();
+		println!("local {} {}", view.bump(), api::bump_either(None, view));
+		println!("exclusive {}", local.view_mut().bump());
+	}
 	let mut left = Book::new("left", 10);
 	let right = Book::new("right", 20);
 	let (a, b, pages) = api::catalog(&left, &right, false).unwrap();

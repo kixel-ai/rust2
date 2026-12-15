@@ -777,6 +777,27 @@ impl Ref {
 		}
 	}
 
+	/// The thread a returned local borrow stays on, for dispatch before a use.
+	///
+	/// # Safety
+	/// As for [`Self::hold`]. Nodes and slots are never freed. A concurrent reuse
+	/// can only change where the use fails its generation or epoch check.
+	pub(super) unsafe fn slot(self) -> Option<&'static IdSlot> {
+		let slot = if let Some((node, generation)) = self.own() {
+			let slot = node.slot.load(Acquire);
+			(node.generation.load(Acquire) == generation).then_some(slot)?
+		} else {
+			let lend = self.lend()?;
+			let Lender::Through(node) = lender(lend) else {
+				return None;
+			};
+			let slot = node.slot.load(Acquire);
+			lend.stands().then_some(slot)?
+		};
+		// SAFETY: slots have static lifetime, including after thread exit.
+		unsafe { slot.as_ref() }
+	}
+
 	/// The derived node and generation of a `RefMut`, if this is one.
 	fn own(self) -> Option<(&'static Derived, u64)> {
 		let at = self.node;

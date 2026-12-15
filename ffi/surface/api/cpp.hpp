@@ -218,22 +218,6 @@ namespace api {
 		static ::api::Epilogue new_(::std::unique_ptr<::api::Log> sink, ::std::uint32_t id);
 		RUST2_FFI_CALLABLE void redirect(::std::unique_ptr<::api::Log> sink);
 	};
-	class RUST2_FFI_CONSUMABLE Local {
-		RUST2_FFI_UNCONSUMED Local(Local &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		Local &operator=(Local &&other) noexcept = default;
-		friend bool operator==(const Local &a_2, const Local &b_);
-		friend bool operator!=(const Local &a_2, const Local &b_);
-		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		static Local default_();
-		static ::api::Local new_();
-		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
-		RUST2_FFI_CALLABLE ::api::Local share() const;
-		RUST2_FFI_CALLABLE ::api::Local_later_future later() const;
-		template <class F0> RUST2_FFI_CALLABLE ::std::uint32_t visit(F0 &&f) const;
-		RUST2_FFI_CALLABLE ::api::Local_poll_count_future poll_count() const;
-		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
-		RUST2_FFI_CALLABLE bool on_own_thread() const;
-	};
 	class RUST2_FFI_CONSUMABLE Wrapped {
 		RUST2_FFI_UNCONSUMED Wrapped(Wrapped &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Wrapped &operator=(Wrapped &&other) noexcept = default;
@@ -631,6 +615,25 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Tally first() const;
 		RUST2_FFI_CALLABLE ::api::Meters meters() const;
 	};
+	class RUST2_FFI_CONSUMABLE Local {
+		RUST2_FFI_UNCONSUMED Local(Local &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Local &operator=(Local &&other) noexcept = default;
+		RUST2_FFI_CALLABLE Local clone() const;
+		friend bool operator==(const Local &a_2, const Local &b_);
+		friend bool operator!=(const Local &a_2, const Local &b_);
+		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
+		static Local default_();
+		RUST2_FFI_CALLABLE ::api::Local view() const;
+		RUST2_FFI_CALLABLE ::api::Local view_mut();
+		static ::api::Local new_();
+		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
+		RUST2_FFI_CALLABLE ::api::Local share() const;
+		RUST2_FFI_CALLABLE ::api::Local_later_future later() const;
+		template <class F0> RUST2_FFI_CALLABLE ::std::uint32_t visit(F0 &&f) const;
+		RUST2_FFI_CALLABLE ::api::Local_poll_count_future poll_count() const;
+		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
+		RUST2_FFI_CALLABLE bool on_own_thread() const;
+	};
 	class RUST2_FFI_CONSUMABLE Badge {
 		RUST2_FFI_UNCONSUMED Badge(Badge &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Badge &operator=(Badge &&other) noexcept = default;
@@ -909,6 +912,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t value_get() const;
 		RUST2_FFI_CALLABLE void value_set(::std::uint64_t value);
 		static ::api::Pinned new_(::std::uint64_t value);
+		RUST2_FFI_CALLABLE ::api::Tally tally() const;
 		RUST2_FFI_CALLABLE ::api::Part part() const;
 	};
 	class RUST2_FFI_CONSUMABLE Guarded {
@@ -2832,7 +2836,6 @@ namespace api {
 	class Logger;
 	class Journal;
 	class Epilogue;
-	class Local;
 	class Wrapped;
 	class Buffer;
 	class LocalWaiter;
@@ -2874,6 +2877,7 @@ namespace api {
 	class Node;
 	class Tally;
 	class Tallies;
+	class Local;
 	class Badge;
 	class Fudged;
 	class Plain;
@@ -3018,8 +3022,6 @@ namespace api {
 	using Feed_next_future = ::api::future<detail::Feed_next_future_op>;
 	using Countdown_next_future = ::api::future<detail::Countdown_next_future_op>;
 	using Retired_next_future = ::api::future<detail::Retired_next_future_op>;
-	using Local_later_future = ::api::future<detail::Local_later_future_op>;
-	using Local_poll_count_future = ::api::future<detail::Local_poll_count_future_op>;
 	using LocalWaiter_poll_ready_future = ::api::future<detail::LocalWaiter_poll_ready_future_op>;
 	using Handle_later_future = ::api::future<detail::Handle_later_future_op>;
 	using Counter_plus_later_future = ::api::future<detail::Counter_plus_later_future_op>;
@@ -3033,6 +3035,8 @@ namespace api {
 	using Channel_recv_sized_future = ::api::future<detail::Channel_recv_sized_future_op>;
 	using Channel_recv_nonempty_future = ::api::future<detail::Channel_recv_nonempty_future_op>;
 	using Tally_bump_later_future = ::api::future<detail::Tally_bump_later_future_op>;
+	using Local_later_future = ::api::future<detail::Local_later_future_op>;
+	using Local_poll_count_future = ::api::future<detail::Local_poll_count_future_op>;
 	using Gauge_later_future = ::api::future<detail::Gauge_later_future_op>;
 	using Gauge_reaches_future = ::api::future<detail::Gauge_reaches_future_op>;
 	using after_counter_future = ::api::future<detail::after_counter_future_op>;
