@@ -15,6 +15,7 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 	let panic = effect == Effect::Panic;
 	let verbose = check.key.contains("--verbose");
 	let closed = check.key.contains("--deny-impure") && tcx.entry_fn(()).is_some();
+	let mut values = FxHashSet::default();
 	let mut panics = FxHashMap::default();
 	let mut failures = FxHashMap::default();
 	let mut obligations = FxHashSet::default();
@@ -116,6 +117,11 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 			if instance.args.has_param() {
 				Expansion::Calls(scan.calls)
 			} else if !scan.calls.is_empty() {
+				// rustc collects direct calls in concrete bodies. The extra
+				// edges here are values, even if the same target is also called.
+				if panic {
+					values.extend(scan.calls.iter().map(|&(target, _)| (at, target)));
+				}
 				Expansion::MirAnd(scan.calls)
 			} else {
 				Expansion::Mir
@@ -169,14 +175,15 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 	};
 	let (opaque, other_steps) = witnesses(&|at| failures.contains_key(&at));
 	let (may_panic, panic_steps) = witnesses(&|at| panics.contains_key(&at));
-	// The emitted constructor need not call a returned closure or poll a
-	// future. Its IR cannot prove that deferred execution safe.
+	// A constructor can erase a zero-sized callable or copy a whole
+	// callback table without executing its contents. Only MIR sees these
+	// edges. Keep them local to the caller that exposed the value.
 	let (deferred, _) = witnesses(&|at| {
 		may_panic.contains(&at)
-			&& matches!(
-				tcx.def_kind(graph.nodes[at].def_id()),
-				DefKind::Closure | DefKind::SyntheticCoroutineBody
-			)
+			&& (matches!(graph.nodes[at], Node::Static(_))
+				|| graph.edges[at]
+					.iter()
+					.any(|&(target, _)| may_panic.contains(&target) && values.contains(&(at, graph.nodes[target]))))
 	});
 	for (root, paths) in roots.values().enumerate() {
 		let (next, sites) = if may_panic.contains(&root) {
@@ -382,8 +389,10 @@ impl<'tcx> Scan<'_, 'tcx> {
 							_ => self.failure = Some((span, "unresolved callable aggregate".into())),
 						}
 					}
-					// rustc collects these casts itself for monomorphic instances.
-					Rvalue::Cast(CastKind::PointerCoercion(coercion, _), op, to) if generic => {
+					// The collector does not distinguish vtable entries from calls.
+					Rvalue::Cast(CastKind::PointerCoercion(coercion, _), op, to)
+						if generic || self.effect == Effect::Panic =>
+					{
 						let source = self.subst(op.ty(body, tcx));
 						match (coercion, *source.kind()) {
 							(PointerCoercion::Unsize, _) => self.unsize(source, self.subst(*to), span),
@@ -565,7 +574,7 @@ impl<'tcx> Visitor<'tcx> for Scan<'_, 'tcx> {
 			}
 			_ => {}
 		}
-		if !self.instance.args.has_param() {
+		if !self.instance.args.has_param() && self.effect != Effect::Panic {
 			return;
 		}
 		let tcx = self.tcx;

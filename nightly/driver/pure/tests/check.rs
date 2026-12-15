@@ -214,6 +214,10 @@ fn panic_paths() {
 				"expect",
 				"via_helper",
 				"returned_pointer` reaches",
+				"returned_item` reaches",
+				"mapped_item` reaches",
+				"callback_table` reaches",
+				"vtable_table` reaches",
 			],
 		);
 	}

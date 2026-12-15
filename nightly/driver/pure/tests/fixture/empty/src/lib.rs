@@ -112,3 +112,30 @@ fn helper(bytes: &[u8]) -> u8 {
 pub fn returned_pointer() -> fn(&[u8]) -> u8 {
 	helper
 }
+
+#[cfg(feature = "panics")]
+#[unsafe(no_mangle)]
+pub fn returned_item(count: &mut usize) -> impl Fn(&[u8]) -> u8 {
+	*count = count.wrapping_add(1);
+	helper
+}
+
+#[cfg(feature = "panics")]
+#[unsafe(no_mangle)]
+pub fn mapped_item(bytes: &[u8]) -> impl Iterator<Item = u8> {
+	bytes.chunks(2).map(helper)
+}
+
+#[cfg(feature = "panics")]
+#[unsafe(no_mangle)]
+pub fn callback_table() -> [fn(&[u8]) -> u8; 64] {
+	const TABLE: [fn(&[u8]) -> u8; 64] = [helper; 64];
+	TABLE
+}
+
+#[cfg(feature = "panics")]
+#[unsafe(no_mangle)]
+pub fn vtable_table() -> [&'static (dyn Fn(&[u8]) -> u8 + Sync); 64] {
+	const TABLE: [&(dyn Fn(&[u8]) -> u8 + Sync); 64] = [&helper; 64];
+	TABLE
+}
