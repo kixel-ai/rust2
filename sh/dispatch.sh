@@ -131,7 +131,7 @@ declare -A scope=(
     [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(web/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [ts]="^(web/(src/|harness/|Cargo\.toml$|zlib/)|xtask/|vango/crates/vango-graph/|nightly/(ts|driver|extract)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.

@@ -74,6 +74,7 @@ pub struct FrameInit {
 }
 
 /// An owned frame. Clones remain usable independently.
+/// Browser frames must stay on the thread that owns the WebCodecs object.
 #[derive(Clone)]
 pub struct Frame {
 	storage: backend::Storage,
@@ -81,6 +82,8 @@ pub struct Frame {
 
 impl Frame {
 	/// Copy tightly packed planes, rounding chroma dimensions up to whole samples.
+	/// Trailing bytes are ignored. Repack padded rows before construction.
+	/// Browsers may reject dimensions beyond their implementation limits.
 	pub fn new(init: FrameInit, data: &[u8]) -> Result<Self, Error> {
 		let Size { width, height } = init.size;
 		if width == 0 || height == 0 {

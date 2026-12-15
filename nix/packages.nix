@@ -209,6 +209,8 @@ let
           ];
           dirs = [
             ../release/src
+            ../web/Cargo.toml
+            ../web/harness/Cargo.toml
             ../web/zlib/Cargo.toml
           ];
         };

@@ -14,7 +14,10 @@ export function clone$Clone(self: Frame): Frame {
 	return new Frame(Storage.clone$Clone(self.storage));
 }
 
-/** An owned frame. Clones remain usable independently. */
+/**
+ * An owned frame. Clones remain usable independently.
+ * Browser frames must stay on the thread that owns the WebCodecs object.
+ */
 export class Frame {
 	storage: Storage.Storage;
 
@@ -27,7 +30,11 @@ export class Frame {
 	}
 }
 
-/** Copy tightly packed planes, rounding chroma dimensions up to whole samples. */
+/**
+ * Copy tightly packed planes, rounding chroma dimensions up to whole samples.
+ * Trailing bytes are ignored. Repack padded rows before construction.
+ * Browsers may reject dimensions beyond their implementation limits.
+ */
 function new_(init: FrameInit.FrameInit, data: rs.ByteSlice): rs.Result<Frame, rust2_web_Error.Error> {
 	let _17!: rs.u32 | undefined;
 	const width: rs.u32 = init.size.width;
