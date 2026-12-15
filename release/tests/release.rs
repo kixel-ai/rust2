@@ -375,6 +375,10 @@ done
 /// Keep the user's configuration, credentials, and caches, and the harness's clippy wrapper,
 /// away from the scratch repositories.
 fn isolate(command: &mut Command, home: &Path) {
+	// The test runner's library overrides make dyld search for replacements on every
+	// Git and Cargo launch. The fixture's tools use their own linked libraries.
+	#[cfg(target_os = "macos")]
+	command.env_remove("DYLD_LIBRARY_PATH");
 	command
 		.env("CARGO_HOME", home)
 		.env("GIT_CONFIG_GLOBAL", "/dev/null")
