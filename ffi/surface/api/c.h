@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xbd586257bf966db1ULL)
+#define API_CONTRACT ((uint64_t)0x73062bbc44ee5015ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -2789,6 +2789,8 @@ API_MUST_USE api_Feed_next_future *api_Feed_next(api_Feed *self, std_status *sta
 API_MUST_USE std_poll api_Feed_next_start(api_Feed *self, std_buf *out, api_Error *err, api_Feed_next_future **future, std_status *status);
 API_MUST_USE std_poll api_Feed_next_poll(api_Feed_next_future *future, std_waker waker, std_buf *out, api_Error *err);
 void api_Feed_next_future_free(api_Feed_next_future *future);
+API_MUST_USE api_Feed_next_future *api_Feed_next_ref(api_Feed_mut self, std_status *status);
+API_MUST_USE std_poll api_Feed_next_start_ref(api_Feed_mut self, std_buf *out, api_Error *err, api_Feed_next_future **future, std_status *status);
 void api_Countdown_free(api_Countdown *self);
 void api_Countdown_drop(api_Countdown *self, std_status *status);
 static inline api_Countdown_ref api_Countdown_as_ref(const api_Countdown *self) {
@@ -2806,6 +2808,8 @@ API_MUST_USE api_Countdown_next_future *api_Countdown_next(api_Countdown *self, 
 API_MUST_USE std_poll api_Countdown_next_start(api_Countdown *self, api_option_u32 *out, api_Countdown_next_future **future, std_status *status);
 API_MUST_USE std_poll api_Countdown_next_poll(api_Countdown_next_future *future, std_waker waker, api_option_u32 *out);
 void api_Countdown_next_future_free(api_Countdown_next_future *future);
+API_MUST_USE api_Countdown_next_future *api_Countdown_next_ref(api_Countdown_mut self, std_status *status);
+API_MUST_USE std_poll api_Countdown_next_start_ref(api_Countdown_mut self, api_option_u32 *out, api_Countdown_next_future **future, std_status *status);
 void api_Retired_free(api_Retired *self);
 void api_Retired_drop(api_Retired *self, std_status *status);
 static inline api_Retired_ref api_Retired_as_ref(const api_Retired *self) {
@@ -2822,6 +2826,8 @@ API_MUST_USE api_Retired_next_future *api_Retired_next(api_Retired *self, std_st
 API_MUST_USE std_poll api_Retired_next_start(api_Retired *self, api_option_u32 *out, api_Retired_next_future **future, std_status *status);
 API_MUST_USE std_poll api_Retired_next_poll(api_Retired_next_future *future, std_waker waker, api_option_u32 *out);
 void api_Retired_next_future_free(api_Retired_next_future *future);
+API_MUST_USE api_Retired_next_future *api_Retired_next_ref(api_Retired_mut self, std_status *status);
+API_MUST_USE std_poll api_Retired_next_start_ref(api_Retired_mut self, api_option_u32 *out, api_Retired_next_future **future, std_status *status);
 void api_Folio_free(api_Folio *self);
 void api_Folio_drop(api_Folio *self, std_status *status);
 static inline api_Folio_ref api_Folio_as_ref(const api_Folio *self) {
@@ -3371,6 +3377,8 @@ API_MUST_USE api_Counter_plus_later_future *api_Counter_plus_later(const api_Cou
 API_MUST_USE std_poll api_Counter_plus_later_start(const api_Counter *self, const api_Counter *other, uint64_t *out, api_Counter_plus_later_future **future, std_status *status);
 API_MUST_USE std_poll api_Counter_plus_later_poll(api_Counter_plus_later_future *future, std_waker waker, uint64_t *out);
 void api_Counter_plus_later_future_free(api_Counter_plus_later_future *future);
+API_MUST_USE api_Counter_plus_later_future *api_Counter_plus_later_ref(api_Counter_ref self, const api_Counter *other, std_status *status);
+API_MUST_USE std_poll api_Counter_plus_later_start_ref(api_Counter_ref self, const api_Counter *other, uint64_t *out, api_Counter_plus_later_future **future, std_status *status);
 bool api_Counter_add_to(const api_Counter *self, api_Counter *other, std_status *status);
 bool api_Counter_add_to_ref(api_Counter_ref self, api_Counter *other, std_status *status);
 API_MUST_USE api_Label api_Counter_into_label(api_Counter *self, api_option_Point at, std_status *status);
@@ -3407,6 +3415,8 @@ API_MUST_USE api_Meter_sum_later_future *api_Meter_sum_later(const api_Meter *se
 API_MUST_USE std_poll api_Meter_sum_later_start(const api_Meter *self, const api_Meter *other, uint64_t *out, api_Meter_sum_later_future **future, std_status *status);
 API_MUST_USE std_poll api_Meter_sum_later_poll(api_Meter_sum_later_future *future, std_waker waker, uint64_t *out);
 void api_Meter_sum_later_future_free(api_Meter_sum_later_future *future);
+API_MUST_USE api_Meter_sum_later_future *api_Meter_sum_later_ref(api_Meter_ref self, api_Meter_ref other, std_status *status);
+API_MUST_USE std_poll api_Meter_sum_later_start_ref(api_Meter_ref self, api_Meter_ref other, uint64_t *out, api_Meter_sum_later_future **future, std_status *status);
 void api_Meter_reset(api_Meter *self, std_status *status);
 void api_Meter_reset_ref(api_Meter_mut self, std_status *status);
 void api_Meters_free(api_Meters *self);
@@ -3564,6 +3574,8 @@ API_MUST_USE api_Channel_recv_future *api_Channel_recv(const api_Channel *self, 
 API_MUST_USE std_poll api_Channel_recv_start(const api_Channel *self, std_buf *out, api_Channel_recv_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_poll(api_Channel_recv_future *future, std_waker waker, std_buf *out);
 void api_Channel_recv_future_free(api_Channel_recv_future *future);
+API_MUST_USE api_Channel_recv_future *api_Channel_recv_ref(api_Channel_ref self, std_status *status);
+API_MUST_USE std_poll api_Channel_recv_start_ref(api_Channel_ref self, std_buf *out, api_Channel_recv_future **future, std_status *status);
 void api_Channel_notify(const api_Channel *self, std_waker waker_, std_status *status);
 void api_Channel_notify_ref(api_Channel_ref self, std_waker waker_, std_status *status);
 typedef struct api_Channel_send_later_future api_Channel_send_later_future;
@@ -3571,37 +3583,52 @@ API_MUST_USE api_Channel_send_later_future *api_Channel_send_later(const api_Cha
 API_MUST_USE std_poll api_Channel_send_later_start(const api_Channel *self, std_buf payload, api_Channel_send_later_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_send_later_poll(api_Channel_send_later_future *future, std_waker waker);
 void api_Channel_send_later_future_free(api_Channel_send_later_future *future);
+API_MUST_USE api_Channel_send_later_future *api_Channel_send_later_ref(api_Channel_ref self, std_buf payload, std_status *status);
+API_MUST_USE std_poll api_Channel_send_later_start_ref(api_Channel_ref self, std_buf payload, api_Channel_send_later_future **future, std_status *status);
 typedef struct api_Channel_tagged_future api_Channel_tagged_future;
 API_MUST_USE api_Channel_tagged_future *api_Channel_tagged(const api_Channel *self, std_buf tag, std_status *status);
 API_MUST_USE std_poll api_Channel_tagged_start(const api_Channel *self, std_buf tag, std_buf *out, api_Channel_tagged_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_tagged_poll(api_Channel_tagged_future *future, std_waker waker, std_buf *out);
 void api_Channel_tagged_future_free(api_Channel_tagged_future *future);
+API_MUST_USE api_Channel_tagged_future *api_Channel_tagged_ref(api_Channel_ref self, std_buf tag, std_status *status);
+API_MUST_USE std_poll api_Channel_tagged_start_ref(api_Channel_ref self, std_buf tag, std_buf *out, api_Channel_tagged_future **future, std_status *status);
 typedef struct api_Channel_itemized_future api_Channel_itemized_future;
 API_MUST_USE api_Channel_itemized_future *api_Channel_itemized(const api_Channel *self, api_vec_u32 items, std_status *status);
 API_MUST_USE std_poll api_Channel_itemized_start(const api_Channel *self, api_vec_u32 items, size_t *out, api_Channel_itemized_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_itemized_poll(api_Channel_itemized_future *future, std_waker waker, size_t *out);
 void api_Channel_itemized_future_free(api_Channel_itemized_future *future);
+API_MUST_USE api_Channel_itemized_future *api_Channel_itemized_ref(api_Channel_ref self, api_vec_u32 items, std_status *status);
+API_MUST_USE std_poll api_Channel_itemized_start_ref(api_Channel_ref self, api_vec_u32 items, size_t *out, api_Channel_itemized_future **future, std_status *status);
 typedef struct api_Channel_poll_take_future api_Channel_poll_take_future;
 API_MUST_USE api_Channel_poll_take_future *api_Channel_poll_take(const api_Channel *self, std_status *status);
 API_MUST_USE std_poll api_Channel_poll_take_start(const api_Channel *self, std_buf *out, api_Channel_poll_take_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_poll_take_poll(api_Channel_poll_take_future *future, std_waker waker, std_buf *out);
 void api_Channel_poll_take_future_free(api_Channel_poll_take_future *future);
+API_MUST_USE api_Channel_poll_take_future *api_Channel_poll_take_ref(api_Channel_ref self, std_status *status);
+API_MUST_USE std_poll api_Channel_poll_take_start_ref(api_Channel_ref self, std_buf *out, api_Channel_poll_take_future **future, std_status *status);
 typedef struct api_Channel_poll_measure_future api_Channel_poll_measure_future;
 API_MUST_USE api_Channel_poll_measure_future *api_Channel_poll_measure(api_Channel *self, size_t extra, std_status *status);
 API_MUST_USE std_poll api_Channel_poll_measure_start(api_Channel *self, size_t extra, size_t *out, api_Error *err, api_Channel_poll_measure_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_poll_measure_poll(api_Channel_poll_measure_future *future, std_waker waker, size_t *out, api_Error *err);
 void api_Channel_poll_measure_future_free(api_Channel_poll_measure_future *future);
+API_MUST_USE api_Channel_poll_measure_future *api_Channel_poll_measure_ref(api_Channel_mut self, size_t extra, std_status *status);
+API_MUST_USE std_poll api_Channel_poll_measure_start_ref(api_Channel_mut self, size_t extra, size_t *out, api_Error *err, api_Channel_poll_measure_future **future, std_status *status);
 void api_Channel_listen(const api_Channel *self, std_waker cx, std_status *status);
+void api_Channel_listen_ref(api_Channel_ref self, std_waker cx, std_status *status);
 typedef struct api_Channel_recv_sized_future api_Channel_recv_sized_future;
 API_MUST_USE api_Channel_recv_sized_future *api_Channel_recv_sized(const api_Channel *self, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_sized_start(const api_Channel *self, std_buf *out0, size_t *out1, api_Channel_recv_sized_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_sized_poll(api_Channel_recv_sized_future *future, std_waker waker, std_buf *out0, size_t *out1);
 void api_Channel_recv_sized_future_free(api_Channel_recv_sized_future *future);
+API_MUST_USE api_Channel_recv_sized_future *api_Channel_recv_sized_ref(api_Channel_ref self, std_status *status);
+API_MUST_USE std_poll api_Channel_recv_sized_start_ref(api_Channel_ref self, std_buf *out0, size_t *out1, api_Channel_recv_sized_future **future, std_status *status);
 typedef struct api_Channel_recv_nonempty_future api_Channel_recv_nonempty_future;
 API_MUST_USE api_Channel_recv_nonempty_future *api_Channel_recv_nonempty(const api_Channel *self, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_nonempty_start(const api_Channel *self, std_buf *out, api_Error *err, api_Channel_recv_nonempty_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_nonempty_poll(api_Channel_recv_nonempty_future *future, std_waker waker, std_buf *out, api_Error *err);
 void api_Channel_recv_nonempty_future_free(api_Channel_recv_nonempty_future *future);
+API_MUST_USE api_Channel_recv_nonempty_future *api_Channel_recv_nonempty_ref(api_Channel_ref self, std_status *status);
+API_MUST_USE std_poll api_Channel_recv_nonempty_start_ref(api_Channel_ref self, std_buf *out, api_Error *err, api_Channel_recv_nonempty_future **future, std_status *status);
 API_MUST_USE api_Feed *api_Channel_feed(const api_Channel *self, std_status *status);
 API_MUST_USE api_Feed *api_Channel_feed_ref(api_Channel_ref self, std_status *status);
 void api_Channel_send_from_thread(const api_Channel *self, std_buf payload, std_status *status);
@@ -3829,11 +3856,15 @@ API_MUST_USE api_Gauge_later_future *api_Gauge_later(const api_Gauge *self, std_
 API_MUST_USE std_poll api_Gauge_later_start(const api_Gauge *self, uint64_t *out, api_Gauge_later_future **future, std_status *status);
 API_MUST_USE std_poll api_Gauge_later_poll(api_Gauge_later_future *future, std_waker waker, uint64_t *out);
 void api_Gauge_later_future_free(api_Gauge_later_future *future);
+API_MUST_USE api_Gauge_later_future *api_Gauge_later_ref(api_Gauge_ref self, std_status *status);
+API_MUST_USE std_poll api_Gauge_later_start_ref(api_Gauge_ref self, uint64_t *out, api_Gauge_later_future **future, std_status *status);
 typedef struct api_Gauge_reaches_future api_Gauge_reaches_future;
 API_MUST_USE api_Gauge_reaches_future *api_Gauge_reaches(const api_Gauge *self, uint64_t this_, std_status *status);
 API_MUST_USE std_poll api_Gauge_reaches_start(const api_Gauge *self, uint64_t this_, bool *out, api_Gauge_reaches_future **future, std_status *status);
 API_MUST_USE std_poll api_Gauge_reaches_poll(api_Gauge_reaches_future *future, std_waker waker, bool *out);
 void api_Gauge_reaches_future_free(api_Gauge_reaches_future *future);
+API_MUST_USE api_Gauge_reaches_future *api_Gauge_reaches_ref(api_Gauge_ref self, uint64_t this_, std_status *status);
+API_MUST_USE std_poll api_Gauge_reaches_start_ref(api_Gauge_ref self, uint64_t this_, bool *out, api_Gauge_reaches_future **future, std_status *status);
 void api_Latch_free(api_Latch *self);
 static inline api_Latch_ref api_Latch_as_ref(const api_Latch *self) {
 	api_Latch_ref borrowed = { { self, 0, NULL, 0 } };
@@ -4427,6 +4458,8 @@ API_MUST_USE api_after_counter_future *api_after_counter(const api_Counter *coun
 API_MUST_USE std_poll api_after_counter_start(const api_Counter *counter, std_foreign_future first, uint64_t *out, api_after_counter_future **future, std_status *status);
 API_MUST_USE std_poll api_after_counter_poll(api_after_counter_future *future, std_waker waker, uint64_t *out);
 void api_after_counter_future_free(api_after_counter_future *future);
+API_MUST_USE api_after_counter_future *api_after_counter_ref(api_Counter_ref counter, std_foreign_future first, std_status *status);
+API_MUST_USE std_poll api_after_counter_start_ref(api_Counter_ref counter, std_foreign_future first, uint64_t *out, api_after_counter_future **future, std_status *status);
 api_Stage api_advance(api_Stage stage);
 void api_names_sorted(api_tuple_Counter_vec_tuple_u32_string named, api_Counter **out0, api_vec_tuple_u32_string *out1, std_status *status);
 API_MUST_USE api_option_tuple_Counter_vec_tuple_u32_string api_names_listed(api_option_tuple_Counter_vec_tuple_u32_string named, std_status *status);
@@ -4481,11 +4514,15 @@ API_MUST_USE api_fill_4_future *api_fill_4(api_Batch *batch, uint32_t v, std_sta
 API_MUST_USE std_poll api_fill_4_start(api_Batch *batch, uint32_t v, api_vec_u32 *out, api_fill_4_future **future, std_status *status);
 API_MUST_USE std_poll api_fill_4_poll(api_fill_4_future *future, std_waker waker, api_vec_u32 *out);
 void api_fill_4_future_free(api_fill_4_future *future);
+API_MUST_USE api_fill_4_future *api_fill_4_ref(api_Batch_mut batch, uint32_t v, std_status *status);
+API_MUST_USE std_poll api_fill_4_start_ref(api_Batch_mut batch, uint32_t v, api_vec_u32 *out, api_fill_4_future **future, std_status *status);
 typedef struct api_fill_2_future api_fill_2_future;
 API_MUST_USE api_fill_2_future *api_fill_2(api_Batch_2 *batch, uint32_t v, std_status *status);
 API_MUST_USE std_poll api_fill_2_start(api_Batch_2 *batch, uint32_t v, api_vec_u32 *out, api_fill_2_future **future, std_status *status);
 API_MUST_USE std_poll api_fill_2_poll(api_fill_2_future *future, std_waker waker, api_vec_u32 *out);
 void api_fill_2_future_free(api_fill_2_future *future);
+API_MUST_USE api_fill_2_future *api_fill_2_ref(api_Batch_2_mut batch, uint32_t v, std_status *status);
+API_MUST_USE std_poll api_fill_2_start_ref(api_Batch_2_mut batch, uint32_t v, api_vec_u32 *out, api_fill_2_future **future, std_status *status);
 api_range_u64 api_widen(api_range_u64 range, uint64_t by);
 api_range_usize api_indices(size_t len);
 api_bound_isize api_beyond(ptrdiff_t n);
@@ -4994,6 +5031,17 @@ API_MUST_USE std_buf api_first_word(std_buf text);
 std_str_ref api_first_word_ref(std_str_ref text, std_status *status);
 API_MUST_USE std_buf api_head(std_buf bytes, uint32_t n);
 std_bytes_ref api_head_ref(std_bytes_ref bytes, uint32_t n, std_status *status);
+API_MUST_USE bool api_catalog(const api_Book *first, const api_Book *second, bool fail, api_Book **out0, api_Book **out1, uint32_t *out2, api_Book **err, std_status *status);
+API_MUST_USE bool api_catalog_ref(api_Book_ref first, api_Book_ref second, bool fail, api_Book_ref *out0, api_Book_ref *out1, uint32_t *out2, api_Book_ref *err, std_status *status);
+void api_pair_mut(api_Shelf *shelf, api_Book **out0, api_Book **out1, std_status *status);
+void api_pair_mut_ref(api_Shelf_mut shelf, api_Book_mut *out0, api_Book_mut *out1, std_status *status);
+typedef struct api_read_later_future api_read_later_future;
+API_MUST_USE api_read_later_future *api_read_later(api_Book *book, const api_Book *other, const api_Leaf *first, const api_Leaf *second, std_status *status);
+API_MUST_USE std_poll api_read_later_start(api_Book *book, const api_Book *other, const api_Leaf *first, const api_Leaf *second, uint32_t *out, api_read_later_future **future, std_status *status);
+API_MUST_USE std_poll api_read_later_poll(api_read_later_future *future, std_waker waker, uint32_t *out);
+void api_read_later_future_free(api_read_later_future *future);
+API_MUST_USE api_read_later_future *api_read_later_ref(api_Book_mut book, api_Book_ref other, api_Leaf_ref first, api_Leaf_ref second, std_status *status);
+API_MUST_USE std_poll api_read_later_start_ref(api_Book_mut book, api_Book_ref other, api_Leaf_ref first, api_Leaf_ref second, uint32_t *out, api_read_later_future **future, std_status *status);
 API_MUST_USE api_Book *api_thicker(const api_Book *a, const api_Book *b, std_status *status);
 api_Book_ref api_thicker_ref(api_Book_ref a, api_Book_ref b, std_status *status);
 API_MUST_USE api_Book *api_classic(void);

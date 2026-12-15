@@ -82,7 +82,11 @@ let
       printf '[package]\nname = "sysroot"\nversion = "0.0.0"\nedition = "2024"\n' > Cargo.toml
       touch src/lib.rs
       # The crates and profile nightly/driver/launch/src/sysroot.rs builds the user cache's with.
-      cargo check --offline --target ${host} --target wasm32-unknown-unknown --target wasm32-wasip1 -Zbuild-std=core,alloc,std,panic_abort \
+      cargo check --offline --target ${host} -Zbuild-std=core,alloc,std,panic_abort \
+        --config "source.crates-io.replace-with = 'vendored'" \
+        --config "source.vendored.directory = '${tsToolchain}/lib/rustlib/src/rust/library/vendor'" \
+        --config ${../nightly/driver/launch/src/pure.toml}
+      cargo check --offline --target wasm32-unknown-unknown --target wasm32-wasip1 -Zbuild-std=core,alloc,std,panic_abort \
         --config "source.crates-io.replace-with = 'vendored'" \
         --config "source.vendored.directory = '${tsToolchain}/lib/rustlib/src/rust/library/vendor'" \
         --config ${../nightly/driver/launch/src/profile.toml}
@@ -159,7 +163,11 @@ let
         # scripts run its nightly's rustc as `$RUSTC`, unless the caller names another.
         postInstall = ''
           wrapProgram $out/bin/rust2-${name} \
-            ${pkgs.lib.optionalString (name == "pure") "--set-default RUST2_SYSROOT ${rust2-ts-std}"} \
+            ${
+              pkgs.lib.optionalString (
+                name == "pure"
+              ) "--set-default RUST2_SYSROOT ${rust2-ts-std} --set-default RUST2_TOOLCHAIN ${tsToolchain}"
+            } \
             --suffix PATH : ${tsToolchain}/bin \
             --set-default RUSTC ${tsToolchain}/bin/rustc
         '';
@@ -186,11 +194,14 @@ let
             ../ffi/cpp
             ../ffi/go
             ../ffi/ir
+            ../ffi/js
             ../ffi/kt
+            ../ffi/node
             ../ffi/pack
             ../ffi/py
             ../ffi/std
             ../ffi/swift
+            ../ffi/wasm
             ../release
             ../step
             ../vango

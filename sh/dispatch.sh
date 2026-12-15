@@ -28,7 +28,7 @@ fi
 
 host=$(uname -sm)
 unset userns
-# Set reason in the caller so all three vango tests share one probe. Only a permission
+# Set reason in the caller so all vango tests share one probe. Only a permission
 # denial prints a reason. A missing interpreter or any other probe error fails dispatch.
 refusal() {
     reason=''
@@ -95,13 +95,13 @@ declare -A scope=(
     # checks, and the configs cargo, clippy, rustfmt, and git look for in rust2-std's directories
     # above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(release/|pack/|std/|runtime/(std|go/std)|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(release/|pack/|std/|runtime/go/std|js/runtime/std\.(ts|json)$|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
     # an edit anywhere in xtask or its rust2-step and vango-graph dependencies selects each.
     [release]="^(release/|xtask/|step/|vango/crates/vango-graph/|$stable)"
     # The build cache and daemon, on the stable workspace.
-    [vango]="^(sh/userns\.py$|vango/|xtask/|step/|$stable)"
+    [vango]="^(nightly/Cargo\.lock$|sh/userns\.py$|vango/|xtask/|step/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
@@ -111,6 +111,10 @@ declare -A scope=(
     [go]="^(ffi/go/|$c_abi|$stable)"
     [kt]="^(ffi/(kt/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
     [py]="^(ffi/(py/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
+    # Node splices its runtime over Web's. All three embed the npm package's licenses via rust2-js.
+    [js]="^(ffi/js/|LICENSE-|$c_abi|$stable)"
+    [wasm]="^(ffi/(wasm|js)/|LICENSE-|$c_abi|$stable)"
+    [node]="^(ffi/((node|wasm|js)/|std/(node|relay)\.rs$)|LICENSE-|$c_abi|$stable)"
     [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
     [wire]="^(wire/|$stable)"
@@ -133,10 +137,11 @@ declare -A scope=(
     [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|vango/crates/vango-graph/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go kt py cancel step wire zlib xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go kt py js wasm node cancel step wire zlib xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go kt py cancel step wire zlib '
-nightly_modules=' driver ffi interop ts '
+stable_modules=' package release vango ir c cpp swift go kt py js wasm node cancel step wire zlib '
+# Vango's repository_workspaces_match_cargo compares metadata for both workspaces.
+nightly_modules=' vango driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
@@ -238,7 +243,7 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|kt|pack|py|std|swift)|release|step|vango|web/zlib|wire)')
+        stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|js|kt|node|pack|py|std|swift|wasm)|release|step|vango|web/zlib|wire)')
         nightly_loads=$(loads '(nightly|ffi|step|web/zlib|wire)' | grep -vE '^ffi/(pack|std)/' || true)
         fixture_loads=$(
             standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
@@ -340,6 +345,9 @@ check_swift() { stable_check -p rust2-swift; }
 check_go() { stable_check -p rust2-go; }
 check_kt() { stable_check -p rust2-kt; }
 check_py() { stable_check -p rust2-py; }
+check_js() { stable_check -p rust2-js; }
+check_wasm() { stable_check -p rust2-wasm; }
+check_node() { stable_check -p rust2-node; }
 check_cancel() { stable_check -p rust2-cancel; }
 check_wire() { stable_check -p rust2-wire; }
 check_step() { stable_check -p rust2-step; }
@@ -363,6 +371,9 @@ test_swift() { stable_test -p rust2-swift; }
 test_go() { stable_test -p rust2-go; }
 test_kt() { stable_test -p rust2-kt; }
 test_py() { stable_test -p rust2-py; }
+test_js() { stable_test -p rust2-js; }
+test_wasm() { stable_test -p rust2-wasm; }
+test_node() { stable_test -p rust2-node; }
 test_cancel() { stable_test -p rust2-cancel; }
 test_wire() { stable_test -p rust2-wire; }
 test_step() { stable_test -p rust2-step; }
@@ -391,10 +402,13 @@ test_package_std() {
     "${pack[@]}" web --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
-# vango's canonical mounts enter an unprivileged user namespace.
+# vango's canonical mounts and test sandbox enter an unprivileged user namespace.
 needs test_vango:trace::test::mounted_reads_and_directory_descriptors_name_the_host userns
 needs test_vango:compile::test::artifact_notices_translate_before_eof_even_across_reads userns
 needs test_vango:incremental_seeds_survive_edits_and_keep_runtime_paths userns
+needs test_vango:runner_traces_child_fixtures_and_enumerated_environment userns
+needs test_vango:runner_pins_clock_and_randomness_and_refuses_sleep userns
+needs test_vango:runner_reuses_only_the_unaffected_sibling_after_a_splice userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }

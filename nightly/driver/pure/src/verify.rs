@@ -1,6 +1,6 @@
 //! Walk concrete and polymorphic bodies together. A conditional edge is never a leaf
 //! in a concrete caller's graph, which has its own instance of the generic function.
-use crate::roots::Roots;
+use crate::{audit::Effect, roots::Roots};
 use rust2_driver::reach::{self, Expansion, Graph, Node};
 use rustc_attr_ir::LangItem;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
@@ -11,7 +11,12 @@ use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::{self, Instance, InstanceKind, ShimKind, Ty, TyCtxt, TypeVisitableExt, TypingEnv};
 use rustc_span::{Span, def_id::DefId};
 
-pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, verbose: bool) {
+pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect, check: &crate::Check) {
+	let panic = effect == Effect::Panic;
+	let verbose = check.key.contains("--verbose");
+	let closed = check.key.contains("--deny-impure") && tcx.entry_fn(()).is_some();
+	let mut values = FxHashSet::default();
+	let mut panics = FxHashMap::default();
 	let mut failures = FxHashMap::default();
 	let mut obligations = FxHashSet::default();
 	let graph = Graph::walk(
@@ -24,6 +29,22 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, v
 			let leaf = Expansion::Resolved(Vec::new());
 			let kind = tcx.def_kind(id);
 			let function = matches!(kind, DefKind::Fn | DefKind::AssocFn);
+			// Core emits these helpers behind ub_checks(), which is false
+			// for this compilation but only folded during codegen.
+			if panic && function && id.krate == tcx.require_lang_item(LangItem::Sized, tcx.def_span(id)).krate {
+				let path = tcx.def_path_str(id);
+				if path.ends_with("::precondition_check") {
+					return leaf;
+				}
+				if path.starts_with("core::panicking::")
+					|| path.starts_with("core::slice::index::slice_") && path.ends_with("_fail")
+					|| path.ends_with("::unwrap_failed")
+					|| path.ends_with("::expect_failed")
+				{
+					panics.insert(at, (tcx.def_span(id), format!("panic via {path}")));
+					return leaf;
+				}
+			}
 			if function
 				&& rustc_attr_ir::find_attr!(
 					tcx,
@@ -36,6 +57,9 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, v
 							| LangItem::PanicNounwind
 					)
 				) {
+				if panic {
+					panics.insert(at, (tcx.def_span(id), format!("panic via {}", tcx.def_path_str(id))));
+				}
 				return leaf;
 			}
 			if tcx.is_foreign_item(id) {
@@ -43,7 +67,7 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, v
 					.codegen_fn_attrs(id)
 					.symbol_name
 					.unwrap_or_else(|| tcx.item_name(id));
-				if !allowed(name.as_str()) {
+				if panic || !allowed(name.as_str()) {
 					failures.insert(at, (tcx.def_span(id), format!("foreign import `{name}`")));
 				}
 				return leaf;
@@ -57,7 +81,7 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, v
 				if matches!(kind, DefKind::Ctor(..)) {
 					return leaf;
 				}
-				if function && let Some((span, reason)) = crate::audit::reason(tcx, id) {
+				if function && let Some((span, reason)) = crate::audit::reason(tcx, id, effect) {
 					if verbose {
 						tcx.dcx()
 							.span_note(span, format!("rust2-pure: trusting {instance}: {reason}"));
@@ -78,22 +102,33 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, v
 				env,
 				calls: vec![],
 				failure: None,
+				effect,
+				assertion: None,
 				promoted: FxHashSet::default(),
 				obligations: (!closed).then_some(&mut obligations),
 			};
 			scan.body();
+			if let Some(site) = scan.assertion {
+				panics.insert(at, site);
+			}
 			if let Some(failure) = scan.failure {
 				failures.insert(at, failure);
 			}
 			if instance.args.has_param() {
 				Expansion::Calls(scan.calls)
 			} else if !scan.calls.is_empty() {
+				// rustc collects direct calls in concrete bodies. The extra
+				// edges here are values, even if the same target is also called.
+				if panic {
+					values.extend(scan.calls.iter().map(|&(target, _)| (at, target)));
+				}
 				Expansion::MirAnd(scan.calls)
 			} else {
 				Expansion::Mir
 			}
 		},
 	);
+	let ir = std::cell::OnceCell::new();
 	let mut parents = vec![vec![]; graph.nodes.len()];
 	for (caller, edges) in graph.edges.iter().enumerate() {
 		for &(callee, span) in edges {
@@ -103,42 +138,61 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, v
 	// Propagate witnesses back to every exposing root once, in breadth-first
 	// order. Prefer a concrete host operation over error reporting on its
 	// failure path, and either over other refusals.
-	let mut next = FxHashMap::default();
-	let mut reached = FxHashSet::default();
-	for priority in 0..3 {
-		let mut queue = std::collections::VecDeque::new();
-		for (at, node) in graph.nodes.iter().enumerate() {
-			if !failures.contains_key(&at) {
-				continue;
+	let witnesses = |sites: &dyn Fn(usize) -> bool| {
+		let mut next = FxHashMap::default();
+		let mut reached = FxHashSet::default();
+		for priority in 0..3 {
+			let mut queue = std::collections::VecDeque::new();
+			for (at, node) in graph.nodes.iter().enumerate() {
+				if !sites(at) {
+					continue;
+				}
+				let id = node.def_id();
+				let rank = if panic || !tcx.is_foreign_item(id) {
+					2
+				} else if matches!(
+					tcx.item_name(id).as_str(),
+					"abort" | "write" | "__error" | "__errno_location"
+				) {
+					1
+				} else {
+					0
+				};
+				if rank == priority && reached.insert(at) {
+					queue.push_back(at);
+				}
 			}
-			let id = node.def_id();
-			let rank = if !tcx.is_foreign_item(id) {
-				2
-			} else if matches!(
-				tcx.item_name(id).as_str(),
-				"abort" | "write" | "__error" | "__errno_location"
-			) {
-				1
-			} else {
-				0
-			};
-			if rank == priority && reached.insert(at) {
-				queue.push_back(at);
-			}
-		}
-		while let Some(child) = queue.pop_front() {
-			for &(parent, call) in &parents[child] {
-				if reached.insert(parent) {
-					next.insert(parent, (child, call));
-					queue.push_back(parent);
+			while let Some(child) = queue.pop_front() {
+				for &(parent, call) in &parents[child] {
+					if reached.insert(parent) {
+						next.insert(parent, (child, call));
+						queue.push_back(parent);
+					}
 				}
 			}
 		}
-	}
+		(reached, next)
+	};
+	let (opaque, other_steps) = witnesses(&|at| failures.contains_key(&at));
+	let (may_panic, panic_steps) = witnesses(&|at| panics.contains_key(&at));
+	// A constructor can erase a zero-sized callable or copy a whole
+	// callback table without executing its contents. Only MIR sees these
+	// edges. Keep them local to the caller that exposed the value.
+	let (deferred, _) = witnesses(&|at| {
+		may_panic.contains(&at)
+			&& (matches!(graph.nodes[at], Node::Static(_))
+				|| graph.edges[at]
+					.iter()
+					.any(|&(target, _)| may_panic.contains(&target) && values.contains(&(at, graph.nodes[target]))))
+	});
 	for (root, paths) in roots.values().enumerate() {
-		if !reached.contains(&root) {
+		let (next, sites) = if may_panic.contains(&root) {
+			(&panic_steps, &panics)
+		} else if opaque.contains(&root) {
+			(&other_steps, &failures)
+		} else {
 			continue;
-		}
+		};
 		let mut at = root;
 		let mut path = vec![];
 		while let Some(&(child, call)) = next.get(&at) {
@@ -151,7 +205,23 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, v
 			));
 			at = child;
 		}
-		let (site, reason) = &failures[&at];
+		let node = graph.nodes[root];
+		let llvm = panic && (check.key.contains("--llvm-proof") || crate::roots::llvm(tcx, node.def_id()));
+		let (site, reason) = &sites[&at];
+		if llvm
+			&& !deferred.contains(&root)
+			&& !opaque.contains(&root)
+			&& let Node::Fn(instance) = node
+			&& instance.def_id().is_local()
+		{
+			match ir.get_or_init(|| crate::proof::compile(tcx, &check.args)) {
+				Ok(module) if module.proven(tcx.symbol_name(instance).name) => continue,
+				Err(error) => {
+					tcx.dcx().span_err(paths[0].1, error.clone());
+				}
+				_ => {}
+			}
+		}
 		for (name, span) in paths {
 			let mut err = tcx
 				.dcx()
@@ -160,6 +230,13 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, closed: bool, v
 				err.note(step.clone());
 			}
 			err.span_note(*site, reason.clone());
+			if may_panic.contains(&root) && !opaque.contains(&root) {
+				if llvm {
+					err.note("optimized LLVM IR did not prove this root panic-free");
+				} else {
+					err.help("try --llvm-proof for bounds checks eliminated in optimized code");
+				}
+			}
 			err.emit();
 		}
 	}
@@ -222,6 +299,8 @@ struct Scan<'a, 'tcx> {
 	promoted: FxHashSet<mir::UnevaluatedConst<'tcx>>,
 	calls: Vec<(Node<'tcx>, Span)>,
 	failure: Option<(Span, String)>,
+	effect: Effect,
+	assertion: Option<(Span, String)>,
 	env: TypingEnv<'tcx>,
 	obligations: Option<&'a mut FxHashSet<(Span, String)>>,
 }
@@ -235,7 +314,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 		let body = match instance.def {
 			InstanceKind::Shim(ShimKind::DropGlue(_, None)) => return,
 			InstanceKind::Shim(ShimKind::DropGlue(_, Some(ty))) if ty.is_trait() => {
-				self.obligation(tcx.def_span(instance.def_id()), format!("dynamic drop of {ty} is pure"));
+				self.obligation(tcx.def_span(instance.def_id()), format!("dynamic drop of {ty}"));
 				return;
 			}
 			InstanceKind::Shim(ShimKind::DropGlue(id, Some(ty))) if generic && !ty.is_coroutine() => {
@@ -261,6 +340,9 @@ impl<'tcx> Scan<'_, 'tcx> {
 			let term = data.terminator();
 			let span = term.source_info.span;
 			match &term.kind {
+				TerminatorKind::Assert { msg, .. } if self.effect == Effect::Panic => {
+					self.assertion = Some((span, format!("panic from {msg:?}")));
+				}
 				TerminatorKind::InlineAsm { .. } => self.failure = Some((span, "unaudited asm!".into())),
 				TerminatorKind::Call { func, .. } | TerminatorKind::TailCall { func, .. } => {
 					let ty = self.subst(func.ty(body, tcx));
@@ -274,7 +356,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 								self.edge(target, span);
 							}
 						}
-						ty::FnPtr(..) => self.obligation(span, format!("function pointer `{ty}` is pure")),
+						ty::FnPtr(..) => self.obligation(span, format!("function pointer `{ty}`")),
 						_ => self.failure = Some((span, format!("unresolved call to {ty}"))),
 					}
 				}
@@ -307,8 +389,10 @@ impl<'tcx> Scan<'_, 'tcx> {
 							_ => self.failure = Some((span, "unresolved callable aggregate".into())),
 						}
 					}
-					// rustc collects these casts itself for monomorphic instances.
-					Rvalue::Cast(CastKind::PointerCoercion(coercion, _), op, to) if generic => {
+					// The collector does not distinguish vtable entries from calls.
+					Rvalue::Cast(CastKind::PointerCoercion(coercion, _), op, to)
+						if generic || self.effect == Effect::Panic =>
+					{
 						let source = self.subst(op.ty(body, tcx));
 						match (coercion, *source.kind()) {
 							(PointerCoercion::Unsize, _) => self.unsize(source, self.subst(*to), span),
@@ -385,11 +469,15 @@ impl<'tcx> Scan<'_, 'tcx> {
 	}
 
 	fn obligation(&mut self, span: Span, what: String) {
-		if let Some(seen) = &mut self.obligations
+		if self.effect == Effect::Panic {
+			self.failure = Some((span, format!("unverified indirect operation: {what}")));
+		} else if let Some(seen) = &mut self.obligations
 			&& self.instance.def_id().is_local()
 			&& seen.insert((span, what.clone()))
 		{
-			self.tcx.dcx().span_note(span, format!("conditional: pure if {what}"));
+			self.tcx
+				.dcx()
+				.span_note(span, format!("conditional: pure if {what} is pure"));
 		}
 	}
 
@@ -427,7 +515,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 		};
 		match target {
 			Ok(Some(target)) => match target.def {
-				InstanceKind::Virtual(..) => self.obligation(span, format!("dynamic call `{target}` is pure")),
+				InstanceKind::Virtual(..) => self.obligation(span, format!("dynamic call `{target}`")),
 				InstanceKind::LlvmIntrinsic(_) => {
 					let name = tcx
 						.codegen_fn_attrs(id)
@@ -450,9 +538,9 @@ impl<'tcx> Scan<'_, 'tcx> {
 					.map(|id| tcx.item_name(id).to_string())
 					.unwrap_or_else(|| "Drop".into());
 				if ty.is_trait() {
-					self.obligation(span, format!("dynamic call `{ty}::{}` is pure", tcx.item_name(id)));
+					self.obligation(span, format!("dynamic call `{ty}::{}`", tcx.item_name(id)));
 				} else {
-					self.obligation(span, format!("`{ty}: {tr}` is pure ({ty}::{})", tcx.item_name(id)));
+					self.obligation(span, format!("`{ty}: {tr}` ({ty}::{})", tcx.item_name(id)));
 				}
 			}
 			_ => self.failure = Some((span, format!("unresolved call to {}", tcx.def_path_str(id)))),
@@ -486,7 +574,7 @@ impl<'tcx> Visitor<'tcx> for Scan<'_, 'tcx> {
 			}
 			_ => {}
 		}
-		if !self.instance.args.has_param() {
+		if !self.instance.args.has_param() && self.effect != Effect::Panic {
 			return;
 		}
 		let tcx = self.tcx;

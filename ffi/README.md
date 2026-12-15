@@ -530,6 +530,17 @@ in the [generation benchmark](../bench/generation/README.md).
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has no legacy form, and every other binding refuses it with a
   source span, so it fails the whole export until every binding takes a `std_ref`.
+  A top-level tuple writes each element through its own `out0`, `out1`, and so on.
+  Each borrow names its own lenders, including inside a successful `Result`. A borrowed
+  error crosses through `err` with its own lenders. Nested tuples keep their usual structs.
+- **Future twins** make an unpolled future with `<name>_ref` or poll once with
+  `<name>_start_ref`. Use the same future handle, `<name>_poll` and `<name>_future_free`
+  as for the original call. These twins cover `Send` async functions, returned futures
+  and poll functions. A shared object must be `Sync`. Text and byte slices still cross
+  as buffers. The future holds what it borrows until completion or cancellation, including
+  exclusive access to each `&mut`. An owned handle's borrow keeps the object alive by
+  `Arc`. For a borrow Rust lent, keep every root handle alive until the future releases
+  it. Freeing a held root aborts in `Object::drop`.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as
@@ -1980,7 +1991,10 @@ borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, de
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
 the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs),
-[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), and [`rust2-py`](py/src/lib.rs) agree.
+[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), [`rust2-py`](py/src/lib.rs),
+[`rust2-wasm`](wasm/src/lib.rs), and [`rust2-node`](node/src/lib.rs) agree.
+Web and Node share [`rust2-js`](js/src/lib.rs) for TypeScript, JavaScript, declarations,
+and the `@rust2/std` package.
 [`src/glue.rs`](src/glue.rs) writes them all into the export.
 
 The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
@@ -2058,7 +2072,7 @@ of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web and Node bindings
-import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
+import the same package, whose source is [`js/runtime/std.ts`](js/runtime/std.ts); each keeps
 its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
 `std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
 to a call into another export's web or Node library crosses as a copy into that library's

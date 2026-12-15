@@ -16,12 +16,9 @@ mod census;
 mod cli;
 mod export;
 mod glue;
-mod js;
 mod lock;
-mod node;
 mod reuse;
 mod wasm;
-mod web;
 
 use std::process::ExitCode;
 

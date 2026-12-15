@@ -686,6 +686,10 @@ pub fn doctest(
 	if let Some(mounts) = mounts {
 		mount_env(&mut env, mounts)?;
 	}
+	if let Some((tool, fixed)) = session.config.runner(&platform.triple, &platform.cfg)?.split_first() {
+		args.extend(["--test-runtool".into(), tool.clone()]);
+		args.extend(fixed.iter().map(|arg| format!("--test-runtool-arg={arg}")));
+	}
 	for arg in test_args {
 		args.extend(["--test-args".into(), arg.clone()]);
 	}

@@ -416,8 +416,8 @@ reject/src/lib.rs:963:1: rust2-ffi: cannot export fn `zero`: &mut of a slice `[u
 	help: take `&[u8]` and return the changed `Vec<u8>`, or hold the buffer in an object; C lends no buffer mutably
 reject/src/lib.rs:968:1: rust2-ffi: cannot export fn `reseat`: &mut of another crate's Arc `std::sync::Arc<dep::Size>`
 	help: take `&Arc<T>`, or the `Arc` by value, since an opaque handle cannot be replaced in place
-reject/src/lib.rs:981:2: rust2-ffi: cannot export method `Keeper::check`: borrowed return that is not Clone `Opaque`
-	help: return an owned value or a `Clone` type, since a borrowed return crosses as a clone
+reject/src/lib.rs:981:2: rust2-ffi: cannot export method `Keeper::check`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
 reject/src/lib.rs:992:9: rust2-ffi: cannot export use `dep`: re-export of a whole crate `dep`
 	help: re-export the crate's items with `pub use dep::*;`, or wrap the few types a signature needs in types of your own
 reject/src/lib.rs:995:9: rust2-ffi: cannot export use `renamed`: re-export of a whole crate `dep`

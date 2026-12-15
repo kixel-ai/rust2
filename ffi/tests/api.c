@@ -432,12 +432,74 @@ static void add_book(api_Shelf *shelf, const char *title, uint32_t pages) {
 	api_Book_free(book);
 }
 
+static void *cancel_read(void *future) {
+	api_read_later_future_free(future);
+	return NULL;
+}
+
 /* The borrows _ref functions return, used through other _ref functions: printing what
  * fixtures/api/examples/refs.rs prints natively, then failing each use Rust's borrow checker
  * refuses, as the comment beside it spells in Rust. */
 static int refs(void) {
 	int failed = 0;
 	std_status status = 0;
+	{
+		api_Book *left = api_Book_new(str("left"), 10), *right = api_Book_new(str("right"), 20);
+		api_Book_ref a, b, err;
+		uint32_t pages;
+		if (!api_catalog_ref(api_Book_as_ref(left), api_Book_as_ref(right), false, &a, &b, &pages, &err, &status)) return 1;
+		printf("catalog %u %u\n", api_Book_pages_ref(a, &status), pages);
+		api_Book_retitle_ref(api_Book_as_mut(left), str("changed"), &status);
+		DISCARD(api_Book_pages_ref(a, &status));
+		failed |= expect("first loan ended", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		printf("remaining %u\n", api_Book_pages_ref(b, &status));
+		if (api_catalog_ref(api_Book_as_ref(left), api_Book_as_ref(right), true, &a, &b, &pages, &err, &status)) return 1;
+		api_Book_free(left);
+		printf("error %u\n", api_Book_pages_ref(err, &status));
+		api_Book_free(right);
+		DISCARD(api_Book_pages_ref(err, &status));
+		failed |= expect("error loan ended", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		api_Shelf *pair = api_Shelf_new(str("pair"));
+		add_book(pair, "one", 1);
+		add_book(pair, "two", 2);
+		api_Book_mut x, y;
+		api_pair_mut_ref(api_Shelf_as_mut(pair), &x, &y, &status);
+		for (int poll = 0; poll < 2; ++poll) {
+			api_Leaf *one = api_Leaf_new(str("a")), *two = api_Leaf_new(str("bb"));
+			api_read_later_future *future;
+			if (poll) {
+				std_poll started = api_read_later_start_ref(
+					x, y.shared, api_Leaf_as_ref(one), api_Leaf_as_ref(two), &pages, &future, &status
+				);
+				if (started != STD_POLL_PENDING || !future) return 1;
+			} else {
+				future = api_read_later_ref(x, y.shared, api_Leaf_as_ref(one), api_Leaf_as_ref(two), &status);
+			}
+			api_Leaf_free(one);
+			api_Leaf_free(two);
+			DISCARD(api_Book_pages_ref(x.shared, &status));
+			failed |= expect("future holds mutable loan", status, STD_STATUS_EXCLUSIVE);
+			status = 0;
+			api_Book_retitle_ref(y, str("refused"), &status);
+			failed |= expect("future holds shared loan", status, STD_STATUS_BORROWED);
+			status = 0;
+			if (poll) {
+				if (api_read_later_poll(future, (std_waker){0}, &pages) != STD_POLL_PENDING) return 1;
+				if (api_read_later_poll(future, (std_waker){0}, &pages) != STD_POLL_READY || pages != 6) return 1;
+			} else {
+				pthread_t thread;
+				if (pthread_create(&thread, NULL, cancel_read, future) || pthread_join(thread, NULL)) return 1;
+			}
+			uint32_t first_pages = api_Book_pages_ref(x.shared, &status);
+			printf("released %u %u ", first_pages, api_Book_pages_ref(y.shared, &status));
+			print("", api_fallen(), "\n");
+			if (poll) api_read_later_future_free(future);
+			failed |= expect("future released both loans", status, 0);
+		}
+		api_Shelf_free(pair);
+	}
 	api_Shelf *shelf = api_Shelf_new(str("fiction"));
 	add_book(shelf, "dune", 412);
 	add_book(shelf, "emma", 474);

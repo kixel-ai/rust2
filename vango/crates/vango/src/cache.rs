@@ -342,7 +342,7 @@ pub struct Inputs<'a> {
 }
 
 impl Inputs<'_> {
-	fn path(&self, path: &Path) -> Result<String> {
+	pub(crate) fn path(&self, path: &Path) -> Result<String> {
 		for (name, base) in [("target", self.target), ("workspace", self.workspace)] {
 			if let Ok(relative) = path.strip_prefix(base) {
 				return Ok(format!("{name}:{}", utf8(relative)?));
@@ -406,8 +406,7 @@ impl Inputs<'_> {
 		hasher.update(&(env.clone().count() as u64).to_le_bytes());
 		for (name, value) in env {
 			field(&mut hasher, name.as_bytes());
-			// Keep dependency changes out of the incremental seed. The final key currently
-			// covers only direct dependencies, a limitation shared with static links.
+			// The final link keys its archive closure separately, after the incremental seed.
 			if name != crate::link::PRELINK {
 				field(&mut hasher, self.env_value(name, value)?.as_bytes());
 			}
@@ -509,12 +508,55 @@ impl Inputs<'_> {
 			_ => return Err(invalid()),
 		};
 		match kind {
+			"absent" => match fs::metadata(&path) {
+				Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+					Ok(digest_of(b"absent"))
+				}
+				Ok(_) => Err(io::ErrorKind::NotFound.into()),
+				Err(e) => Err(e),
+			},
+			"directory" | "listing" => {
+				if !path.is_dir() {
+					return Err(io::ErrorKind::NotFound.into());
+				}
+				let mut hash = Hasher::new();
+				if kind == "listing" {
+					*latest = (*latest).max(fs::metadata(&path)?.modified()?);
+					// A test can observe both iteration order and d_type without opening entries.
+					for entry in fs::read_dir(&path)? {
+						let entry = entry?;
+						field(&mut hash, entry.file_name().as_encoded_bytes());
+						#[cfg(unix)]
+						{
+							use std::os::unix::fs::MetadataExt;
+							hash.update(&(entry.metadata()?.mode() & 0o170000).to_le_bytes());
+						}
+					}
+				}
+				Ok(hash.finalize())
+			}
 			"file" => {
 				let digest = file_digest(&path)?;
 				*latest = (*latest)
 					.max(fs::metadata(&path)?.modified()?)
 					.max(fs::symlink_metadata(&path)?.modified()?);
 				Ok(digest)
+			}
+			#[cfg(unix)]
+			"fixture" => {
+				use std::os::unix::fs::MetadataExt;
+				let metadata = match fs::metadata(&path) {
+					Ok(meta) if meta.is_file() => meta,
+					Err(e) if e.kind() != io::ErrorKind::NotADirectory => return Err(e),
+					_ => return Err(io::ErrorKind::NotFound.into()),
+				};
+				*latest = (*latest)
+					.max(metadata.modified()?)
+					.max(fs::symlink_metadata(&path)?.modified()?);
+				let mut hash = Hasher::new();
+				hash.update(&metadata.mode().to_le_bytes());
+				hash.update_reader(fs::File::open(&path)?)?;
+				Ok(hash.finalize())
 			}
 			"tree" | "package" => {
 				let mut hasher = Hasher::new();
@@ -524,6 +566,20 @@ impl Inputs<'_> {
 			}
 			_ => Err(invalid()),
 		}
+	}
+
+	/// Link consumers still need the current inputs when the script itself cannot be cached.
+	pub fn link_inputs(&self, mut hash: Hasher, names: BTreeSet<String>) -> Result<Digest> {
+		let mut latest = SystemTime::UNIX_EPOCH;
+		for name in names {
+			field(&mut hash, name.as_bytes());
+			match self.rehash(&name, &mut latest) {
+				Ok(digest) => field(&mut hash, digest.as_bytes()),
+				Err(e) if e.kind() == io::ErrorKind::NotFound => field(&mut hash, &[]),
+				Err(e) => return Err(e).with_context(|| format!("hashing link input {name}")),
+			}
+		}
+		Ok(hash.finalize())
 	}
 
 	/// Discovery happens after execution. A concurrent save could pair old outputs with new inputs.

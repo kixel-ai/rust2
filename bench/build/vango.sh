@@ -8,7 +8,8 @@
 #        vango.sh --cold-pairs N [moq|rust2]... (alternate order at Cargo's dev opt-level)
 #
 # moq is moq.toml's build_rev with corpus.toml's test packages. rust2 is this checkout's vango crates. Results land in
-# .tmp/vango-bench/<name>/report.md. It enters the build-experiments shell itself.
+# .tmp/vango-bench/<name>/report.md or .tmp/vango-bench/cold-pairs/<name>/report.md.
+# It enters the build-experiments shell itself.
 set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -103,7 +104,9 @@ run_pairs() {
 
 run_corpus() {
     local name=$1
-    scratch=$root/.tmp/vango-bench/$name
+    local base=$root/.tmp/vango-bench
+    if ((pairs)); then base+=/cold-pairs; fi
+    scratch=$base/$name
     src=$scratch/src
     report=$scratch/report.md
     rm -rf "$scratch"

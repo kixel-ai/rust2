@@ -3064,6 +3064,91 @@ impl<T> Object<T> {
 	}
 }
 
+/// A future owns its handle guard or holds every root of a borrow Rust lent.
+enum FutureLoan<G, T> {
+	Owned(G),
+	Lent { _roots: Box<Roots>, ptr: *mut T },
+}
+
+// SAFETY: constructed only for a shared Sync referent or an exclusive Send one.
+// Both modes make Ref::hold pin local roots and enter ancestors with sync=true.
+// Drop uses the saved table column, atomic unshare/unpin, leave(true) or unlock,
+// never a thread-local release. Freeing a held root aborts before freeing its value.
+unsafe impl<G: Send, T: Send> Send for FutureLoan<G, T> {}
+
+impl<G: Deref<Target = T>, T> Deref for FutureLoan<G, T> {
+	type Target = T;
+	fn deref(&self) -> &T {
+		match self {
+			Self::Owned(g) => g,
+			// SAFETY: the roots keep this borrow valid.
+			Self::Lent { ptr, .. } => unsafe { &**ptr },
+		}
+	}
+}
+
+impl<G: DerefMut<Target = T>, T> DerefMut for FutureLoan<G, T> {
+	fn deref_mut(&mut self) -> &mut T {
+		match self {
+			Self::Owned(g) => g,
+			// SAFETY: only an exclusive loan has a DerefMut guard.
+			Self::Lent { ptr, .. } => unsafe { &mut **ptr },
+		}
+	}
+}
+
+impl<T: Send + 'static> Object<T> {
+	/// Hold a shared borrow until the future drops.
+	///
+	/// # Safety
+	/// As [`Self::used`].
+	pub unsafe fn used_arc(
+		r: Ref,
+		what: &str,
+		holder: &'static CStr,
+	) -> Result<impl Deref<Target = T> + Send + 'static, Status>
+	where
+		T: Sync,
+	{
+		Ok(if r.is_owned() {
+			// SAFETY: an owned borrow names a live handle of this type.
+			FutureLoan::Owned(unsafe { Self::borrow_arc(r.ptr, what) }?.held_by(holder))
+		} else {
+			// SAFETY: a lent borrow of this type, held shared across threads.
+			let roots = unsafe { r.hold(Use::Shared { sync: true }) }?;
+			FutureLoan::Lent {
+				_roots: Box::new(roots),
+				ptr: r.ptr.cast_mut().cast(),
+			}
+		})
+	}
+
+	/// Hold an exclusive borrow until the future drops.
+	///
+	/// # Safety
+	/// As [`Self::used_mut`].
+	pub unsafe fn used_mut_arc(
+		r: Ref,
+		what: &str,
+		holder: &'static CStr,
+	) -> Result<impl DerefMut<Target = T> + Send + 'static, Status> {
+		Ok(if r.is_owned() {
+			if !r.is_owned_mut() {
+				return Err(Status::Lent);
+			}
+			// SAFETY: an owned mutable borrow names a live handle of this type.
+			FutureLoan::Owned(unsafe { Self::borrow_mut_arc(r.ptr, what) }?.held_by(holder))
+		} else {
+			// SAFETY: hold checks it is a mutable loan and locks it exclusively.
+			let roots = unsafe { r.hold(Use::Exclusive) }?;
+			FutureLoan::Lent {
+				_roots: Box::new(roots),
+				ptr: r.ptr.cast_mut().cast(),
+			}
+		})
+	}
+}
+
 impl<T> Used<'_, T> {
 	/// The lender a `&T` this call returns lent from the value names.
 	pub fn lends(&self) -> Lend {

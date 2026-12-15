@@ -15,6 +15,7 @@ extern crate rustc_span;
 extern crate rustc_trait_selection;
 
 mod audit;
+mod proof;
 mod roots;
 mod verify;
 
@@ -30,8 +31,8 @@ use std::process::ExitCode;
 const TOOL: &str = "rust2-pure";
 const KEY: &str = "RUST2_PURE";
 const USAGE: &str =
-	"usage: rust2-pure [--deny-impure | --annotated-only] [--verbose] [--manifest-path PATH] [-- CARGO_ARGS...]
-Check public library APIs and binary entry points (default), or only rust_pure::pure roots.
+	"usage: rust2-pure [--deny-impure] [--deny-panic] [--llvm-proof] [--annotated-only] [--verbose] [--manifest-path PATH] [-- CARGO_ARGS...]
+Check public library APIs and binary entry points (default), or only rust_pure::pure and rust_pure::no_panic roots.
 Cargo selects packages as for cargo check, defaulting to --workspace.";
 
 /// Run Cargo, or check one crate when Cargo invokes the wrapper.
@@ -54,6 +55,8 @@ pub fn main() -> ExitCode {
 				[
 					"-Zalways-encode-mir",
 					"-Zinline-mir=no",
+					"-Zub-checks=no",
+					"-Cpanic=abort",
 					"--cfg=rust_pure",
 					"--check-cfg=cfg(rust_pure)",
 					"-Zcrate-attr=feature(register_tool)",
@@ -67,7 +70,11 @@ pub fn main() -> ExitCode {
 			if !primary && args.windows(2).any(|w| w[0] == "--cap-lints" && w[1] == "allow") {
 				return Ok(None);
 			}
-			Ok(Some(Box::new(Check { key, primary })))
+			Ok(Some(Box::new(Check {
+				key,
+				primary,
+				args: added[1..].to_vec(),
+			})))
 		});
 	}
 	match run(&args[1..]) {
@@ -81,12 +88,12 @@ pub fn main() -> ExitCode {
 
 fn run(mut args: &[String]) -> Result<(), String> {
 	let mut manifest = None;
-	let mut mode = None;
+	let mut flags = std::collections::BTreeSet::new();
 	let mut verbose = false;
 	while let [arg, rest @ ..] = args {
 		args = rest;
 		match arg.as_str() {
-			"--deny-impure" | "--annotated-only" if mode.is_none() => mode = Some(arg.as_str()),
+			"--deny-impure" | "--deny-panic" | "--annotated-only" | "--llvm-proof" if flags.insert(arg.as_str()) => {}
 			"--verbose" | "-v" => verbose = true,
 			"--manifest-path" if manifest.is_none() => {
 				let [path, rest @ ..] = args else {
@@ -106,7 +113,16 @@ fn run(mut args: &[String]) -> Result<(), String> {
 	if args.iter().any(|a| a == "--target" || a.starts_with("--target=")) {
 		return Err(format!("rust2-pure only checks the host target ({})", host_tuple()));
 	}
-	let annotated = mode == Some("--annotated-only");
+	let annotated = flags.contains("--annotated-only");
+	if annotated && (flags.contains("--deny-impure") || flags.contains("--deny-panic")) {
+		return Err(USAGE.into());
+	}
+	if !annotated && !flags.contains("--deny-panic") {
+		flags.insert("--deny-impure");
+	}
+	if verbose {
+		flags.insert("--verbose");
+	}
 	let exe = std::env::current_exe().map_err(|e| e.to_string())?;
 	let mut hash = DefaultHasher::new();
 	(manifest, args, std::fs::read(&exe).map_err(|e| e.to_string())?).hash(&mut hash);
@@ -114,7 +130,11 @@ fn run(mut args: &[String]) -> Result<(), String> {
 	cargo::Wrap::All.apply(&mut cmd, &exe);
 	cmd.env(
 		KEY,
-		format!("{}:{}:{:x}", mode.unwrap_or("--deny-impure"), verbose, hash.finish()),
+		format!(
+			"{}:{:x}",
+			flags.into_iter().collect::<Vec<_>>().join(","),
+			hash.finish()
+		),
 	)
 	.env(sysroot::VAR, sysroot::resolve(TOOL, host_tuple())?)
 	.args([
@@ -171,6 +191,7 @@ fn run(mut args: &[String]) -> Result<(), String> {
 struct Check {
 	key: String,
 	primary: bool,
+	args: Vec<String>,
 }
 impl Callbacks for Check {
 	fn config(&mut self, config: &mut Config) {
@@ -189,12 +210,15 @@ impl Callbacks for Check {
 	}
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		if self.primary {
-			let annotated = self.key.starts_with("--annotated-only:");
-			let roots = roots::collect(tcx, annotated);
-			if !roots.is_empty() {
+			let pure = roots::collect(tcx, !self.key.contains("--deny-impure"), "pure");
+			let panic = roots::collect(tcx, !self.key.contains("--deny-panic"), "no_panic");
+			if !pure.is_empty() || !panic.is_empty() {
 				tcx.dcx().note("rust2-pure: checked roots");
-				let closed = !annotated && tcx.entry_fn(()).is_some();
-				verify::check(tcx, roots, closed, self.key.contains(":true:"));
+				for (effect, roots) in [(audit::Effect::Impure, pure), (audit::Effect::Panic, panic)] {
+					if !roots.is_empty() {
+						verify::check(tcx, roots, effect, self);
+					}
+				}
 			} else {
 				tcx.dcx().note("rust2-pure: empty crate");
 			}

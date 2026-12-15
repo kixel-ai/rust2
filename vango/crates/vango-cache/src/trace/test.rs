@@ -87,10 +87,10 @@ fn ordinary_reads_do_not_erase_a_failed_link_probe() {
 	assert!(child.wait().unwrap().0.success());
 	let reads = trace.finish().unwrap();
 	let inputs = || reads.replayable_inputs(|other| other != path);
-	assert_eq!(inputs(), Some(vec![Input::File(path.clone())]));
+	assert_eq!(inputs().unwrap(), vec![Input::File(path.clone())]);
 	fs::rename(&path, dir.join("target")).unwrap();
 	std::os::unix::fs::symlink("target", &path).unwrap();
-	assert_eq!(inputs(), None);
+	assert!(inputs().is_err());
 }
 
 #[test]

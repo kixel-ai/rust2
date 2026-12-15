@@ -1,7 +1,12 @@
 //! Run built test binaries and doctests in Cargo's order and environment.
 
 mod batch;
+#[cfg(unix)]
+pub(crate) mod native;
 mod report;
+#[cfg(target_os = "linux")]
+mod sandbox;
+mod verdict;
 
 use std::{
 	env,
@@ -27,6 +32,15 @@ use report::Suite;
 
 #[derive(clap::Args)]
 pub struct Options {
+	/// Delegate the build and execution to cross with a container init process.
+	#[arg(long,conflicts_with_all=["socket","explain","clippy","deny_warnings","junit","timeout"])]
+	pub cross: bool,
+	/// Run native Linux tests without filesystem and network isolation.
+	#[arg(long)]
+	no_sandbox: bool,
+	/// Allow host clocks, randomness and timed waits.
+	#[arg(long)]
+	real_time: bool,
 	/// Limit time to the first libtest completion (including startup), between
 	/// observed completions (including setup), and from the last to exit.
 	/// Custom harnesses and doctest runs each get one interval.
@@ -111,6 +125,7 @@ pub fn run(
 			break;
 		}
 	}
+	outputs.cache.drain()?;
 	if let Some(path) = &options.junit {
 		report::write(path, &suites)?;
 	}
@@ -121,6 +136,12 @@ pub fn run(
 }
 
 struct Launch<'a> {
+	verdict: Option<verdict::Target<'a>>,
+	runner: &'a [String],
+	#[cfg(unix)]
+	target_tmp: PathBuf,
+	workspace: Option<&'a std::path::Path>,
+	library: Option<tempfile::TempDir>,
 	invocation: Invocation,
 	libraries: OsString,
 	mounts: Option<&'a Mounts>,
@@ -128,14 +149,82 @@ struct Launch<'a> {
 }
 
 impl Launch<'_> {
-	fn command(&self) -> Command {
-		let mut command = Command::new(&self.invocation.program);
+	fn command(&self, batch: &std::path::Path) -> Result<Command> {
+		let mut command = if let Some((program, args)) = self.runner.split_first() {
+			let mut cmd = Command::new(program);
+			cmd.args(args).arg(&self.invocation.program);
+			cmd
+		} else if self.workspace.is_some() || self.library.is_some() {
+			#[cfg(unix)]
+			{
+				let mut cmd = Command::new(env::current_exe()?);
+				cmd.arg(native::HELPER)
+					.arg(batch)
+					.arg(&self.target_tmp)
+					.arg(self.workspace.unwrap_or(std::path::Path::new("")))
+					.arg(
+						self.library
+							.as_ref()
+							.map(|dir| dir.path().join("preload"))
+							.unwrap_or_default(),
+					)
+					.arg(&self.invocation.program);
+				cmd
+			}
+			#[cfg(not(unix))]
+			unreachable!()
+		} else {
+			Command::new(&self.invocation.program)
+		};
 		command
 			.current_dir(&self.invocation.cwd)
 			.envs(&self.invocation.env)
 			.env_remove("VANGO_SUMMARY_DIR")
 			.env(library_path_var(), &self.libraries);
-		command
+		#[cfg(unix)]
+		{
+			for key in ["VANGO_TEST_SEED", "VANGO_TEST_WARP", "VANGO_TEST_LOADED_FD"] {
+				command.env_remove(key);
+			}
+			if self.workspace.is_some() {
+				let tmp = batch.join("tmp");
+				std::fs::create_dir(&tmp)?;
+				for key in env::vars_os()
+					.map(|(k, _)| k)
+					.chain(self.invocation.env.keys().map(OsString::from))
+					.filter(|k| native::ephemeral(k))
+				{
+					command.env_remove(key);
+				}
+				for key in ["TMPDIR", "TEMP", "TMP", "HOME"] {
+					command.env(key, &tmp);
+				}
+			}
+		}
+		Ok(command)
+	}
+
+	fn execute(
+		&self,
+		command: Command,
+		batch: &std::path::Path,
+		capture: Option<vango_cache::Capture<'_>>,
+		trace: Option<&mut Option<vango_cache::Reads>>,
+	) -> Result<(vango_cache::Timed, Duration)> {
+		let result = vango_cache::timed(command, self.mounts, self.timeout, capture, trace).with_context(|| {
+			if self.runner.is_empty() {
+				format!("running {}", self.invocation.program.display())
+			} else {
+				format!("launching test runner {:?}", self.runner)
+			}
+		})?;
+		if self.library.is_some() && matches!(result.0,vango_cache::Timed::Exited(status) if status.success()) {
+			anyhow::ensure!(
+				std::fs::read(batch.join("loaded")).is_ok_and(|v| v == b"1"),
+				"test did not load the deterministic preload, pass --real-time for static executables"
+			);
+		}
+		Ok(result)
 	}
 }
 
@@ -211,7 +300,41 @@ fn run_one(
 		)
 	};
 	action.command(&session.trace, &invocation, vec![], if doc { &deps } else { &[] }, None)?;
+	let platform = session.toolchain.platform(unit.kind);
+	let runner = if doc {
+		&[][..]
+	} else {
+		session.config.runner(&platform.triple, &platform.cfg)?
+	};
+	let native = !doc && runner.is_empty() && platform.triple == session.toolchain.host.triple;
+	#[cfg(unix)]
+	let library = if native {
+		native::library(options.real_time)?
+	} else {
+		None
+	};
+	#[cfg(not(unix))]
+	let library = None;
+	let sandbox = native && cfg!(target_os = "linux") && !options.no_sandbox;
+	let verdict = if sandbox
+		&& outputs.cache.enabled()
+		&& let Some(lib) = &library
+		&& vango_cache::Trace::probe().is_ok()
+	{
+		verdict::Target::new(session, outputs, root, lib.path())?
+	} else {
+		None
+	};
 	let launch = Launch {
+		verdict,
+		#[cfg(unix)]
+		target_tmp: mounts.map_or_else(
+			|| outputs.layouts.host.tmp.clone(),
+			|m| m.guest(&outputs.layouts.host.tmp),
+		),
+		runner,
+		library,
+		workspace: sandbox.then_some(&session.workspace.root),
 		invocation,
 		mounts,
 		timeout: options.timeout,
@@ -294,4 +417,44 @@ fn library_path(
 		paths.extend(env::split_paths(&existing));
 	}
 	Ok(env::join_paths(paths)?)
+}
+
+/// Cross owns both the toolchain in its image and the runner it configures.
+/// Keep all Cargo arguments, including an argument named --cross after --.
+pub fn cross() -> Result<ExitCode> {
+	let mut command = Command::new("cross");
+	let mut cargo = true;
+	for arg in env::args_os().skip(1) {
+		if arg == "--" {
+			cargo = false
+		}
+		if cargo
+			&& matches!(
+				arg.to_str(),
+				Some("--cross" | "--no-cache" | "--no-sandbox" | "--real-time")
+			) {
+			continue;
+		}
+		command.arg(arg);
+	}
+	let mut opts = env::var_os("CROSS_CONTAINER_OPTS").unwrap_or_default();
+	if !opts
+		.as_encoded_bytes()
+		.split(u8::is_ascii_whitespace)
+		.any(|word| word == b"--init")
+	{
+		if !opts.is_empty() {
+			opts.push(" ")
+		}
+		opts.push("--init");
+	}
+	let status = command
+		.env("CROSS_CONTAINER_OPTS", opts)
+		.status()
+		.context("running cross test")?;
+	Ok(if status.success() {
+		ExitCode::SUCCESS
+	} else {
+		ExitCode::FAILURE
+	})
 }

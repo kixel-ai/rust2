@@ -936,6 +936,7 @@ mod tests {
 			leaf: true,
 			ties: false,
 			lenders: Vec::new(),
+			loans: Vec::new(),
 			strict: false,
 			access: Access::Field {
 				set: false,

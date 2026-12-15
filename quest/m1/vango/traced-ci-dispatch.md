@@ -28,10 +28,6 @@ Implementation:
   - Run `vango affected` in shadow mode alongside `sh/dispatch.sh` + `sh/coverage.py` across a full week of `main` commits, asserting zero false negatives and measuring CPU saved by per-language/per-target selection.
   - Once shadow verification passes, wire `just ci` to traced dispatch, retire `sh/coverage.py` (`strace`), and replace the `coverage` job in `.github/workflows/nightly.yml` with an untraced full gate under `RUST2_FRESH=1` (preserving fresh nightly scheduling samples like Kotlin's `owned` thread case and refreshing the baseline manifest daily).
 
-## Required
-
-- [Linux Landlock sandbox, deterministic preload, per-target vangod verdict cache, and foreign runners in vango test](/quest/m1/vango/test-sandbox-and-preload.md) - tracks per-target test runtime inputs in `vangod`
-
 ## Related
 
 - [Split rust2-ffi into stable per-language crates over rust2-ir](/quest/m1/ffi-split/README.md) - unlocks per-language FFI lane granularity once backends are separate crates

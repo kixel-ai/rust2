@@ -7373,6 +7373,39 @@ pub fn head(bytes: &[u8], n: u32) -> &[u8] {
 	&bytes[..bytes.len().min(n as usize)]
 }
 
+/// Two independent loans, or the second book alone on failure.
+pub fn catalog<'a, 'b>(
+	first: &'a Book,
+	second: &'b Book,
+	fail: bool,
+) -> Result<(&'a Book, Option<&'b Book>, u32), &'b Book> {
+	if fail {
+		Err(second)
+	} else {
+		Ok((first, Some(second), first.pages()))
+	}
+}
+
+/// Two disjoint mutable loans from one shelf.
+pub fn pair_mut(shelf: &mut Shelf) -> (&mut Book, &mut Book) {
+	let (a, b) = shelf.books.split_at_mut(1);
+	(&mut a[0], &mut b[0])
+}
+
+/// The future borrows both books until dropped.
+#[expect(clippy::manual_async_fn, reason = "exercise an eager future borrowing its arguments")]
+pub fn read_later<'a>(
+	book: &'a mut Book,
+	other: &'a Book,
+	first: &'a Leaf,
+	second: &'a Leaf,
+) -> impl Future<Output = u32> + 'a {
+	async move {
+		book.pages += yielded(other.pages).await + (first.name.len() + second.name.len()) as u32;
+		book.pages
+	}
+}
+
 /// The thicker of `a` and `b`, lent from both.
 pub fn thicker<'a>(a: &'a Book, b: &'a Book) -> &'a Book {
 	if b.pages > a.pages { b } else { a }

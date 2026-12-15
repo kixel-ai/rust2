@@ -7,6 +7,7 @@ pub struct Suite {
 	pub cases: Vec<Case>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Case {
 	pub should_panic: bool,
 	pub name: String,
@@ -14,6 +15,7 @@ pub struct Case {
 	pub verdict: Verdict,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Verdict {
 	Passed,
 	Ignored,

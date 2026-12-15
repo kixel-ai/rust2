@@ -54,7 +54,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		let [_, dir] = args else {
 			return Err(format!("--std takes a directory and nothing else\n\n{USAGE}"));
 		};
-		crate::web::write_std(&absolute(dir)?.join("web"))?;
+		rust2_js::write_std(&absolute(dir)?.join("web"))?;
 		return Ok(ExitCode::SUCCESS);
 	}
 	let (own, args) = Own::parse(args)?;
@@ -221,18 +221,18 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	let mut cargo = picks.resolving().args();
 	cargo.extend(profile.args);
 	cargo.extend(["--features".to_string(), "web".to_string()]);
-	let walked = match checked.targets.get(crate::web::TARGET) {
+	let walked = match checked.targets.get(rust2_wasm::TARGET) {
 		Some(recorded) => recorded.clone(),
-		None => on_target(&args.manifest, crate::web::TARGET, &picks)?.1,
+		None => on_target(&args.manifest, rust2_wasm::TARGET, &picks)?.1,
 	};
-	let rustflags = Rustflags::of(&walked, crate::web::TARGET)?;
+	let rustflags = Rustflags::of(&walked, rust2_wasm::TARGET)?;
 	let [flags, rustc, added] = rustflags.env();
 	Check {
 		tool: "rust2-ffi",
 		manifest: &output.1.join("Cargo.toml"),
 		package: &glue,
 		root: None,
-		target: Some(crate::web::TARGET),
+		target: Some(rust2_wasm::TARGET),
 		args: &cargo,
 		target_dir: Some(&target_dir),
 		dir: Some(picks.dir),

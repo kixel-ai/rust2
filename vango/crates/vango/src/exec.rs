@@ -3,6 +3,7 @@
 
 use std::{
 	env, fs,
+	io::BufWriter,
 	path::{Path, PathBuf},
 	sync::{
 		Arc, Mutex,
@@ -94,6 +95,7 @@ pub struct ScriptRun {
 
 /// The finished graph.
 pub struct Outputs {
+	pub cache: Cache,
 	_lock: fs::File,
 	pub layouts: Layouts,
 	pub mounts: Option<Mounts>,
@@ -191,7 +193,7 @@ impl Ctx<'_> {
 pub fn run(session: &Session, common: &crate::Common) -> Result<Outputs> {
 	let summary = Summary::enabled().then(|| Mutex::new(Summary::default()));
 	let result = Cache::connect(common.no_cache, common.socket.as_deref())
-		.and_then(|cache| schedule_graph(session, &cache, summary.as_ref()));
+		.and_then(|cache| schedule_graph(session, cache, summary.as_ref()));
 	if let Some(summary) = summary {
 		let mut summary = summary.into_inner().expect("summary lock poisoned");
 		summary.incomplete |= result.is_err();
@@ -200,7 +202,7 @@ pub fn run(session: &Session, common: &crate::Common) -> Result<Outputs> {
 	result
 }
 
-fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summary>>) -> Result<Outputs> {
+fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summary>>) -> Result<Outputs> {
 	let target_dir = session
 		.config
 		.target_dir
@@ -251,7 +253,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		mounts,
 		summary,
 		session,
-		cache,
+		cache: &cache,
 		metas: metas(session)?,
 		layouts,
 		jobserver,
@@ -326,6 +328,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		mounts: context.mounts,
 		built,
 		tests,
+		cache,
 	})
 }
 
@@ -541,7 +544,8 @@ fn compile(
 		&& session.workspace.is_member(&unit.package);
 	let mounts = context.mounts_for(unit);
 	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, mounts)?;
-	if let link::Plan::Exec = link::plan(session, index)?
+	let link_plan = link::plan(session, index)?;
+	if let link::Plan::Exec = link_plan
 		&& let Some(group) = link::prelink_group(session, index, |dep| {
 			reached[dep]
 				.as_deref()
@@ -609,9 +613,29 @@ fn compile(
 	} else {
 		None
 	};
+	// A final link reads archives beyond --extern, even when their metadata stayed
+	// identical. Captured tests key those inputs at the separate link instead.
+	let mut transitive = Vec::new();
+	if links(unit) && !matches!(link_plan, link::Plan::Capture) {
+		for (index, output) in reached.iter().enumerate() {
+			let Some(output) = output else { continue };
+			let dep = &session.graph.units[index];
+			let library = dep.mode == Mode::Build
+				&& (rustc::emits_rlib(dep) || dep.target.crate_types.contains(&CrateType::DyLib));
+			if (!library && dep.mode != Mode::RunCustomBuild) || action.deps.contains(&index) {
+				continue;
+			}
+			let digest = output.digest;
+			transitive.push(digest);
+			action.invocation.dependencies.insert(
+				session.trace.units[index].clone(),
+				crate::explain::Dependency { unit: index, digest },
+			);
+		}
+	}
 	extra.splice(
 		dependency_offset..dependency_offset,
-		deps.iter().map(|d| d.built.digest),
+		deps.iter().map(|d| d.built.digest).chain(transitive),
 	);
 	let key = inputs.invocation(kind, &invocation, &ambient, &extra)?;
 	action.invocation.driver = extra[1..dependency_offset].to_vec();
@@ -1050,9 +1074,25 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 	let mut hasher = Hasher::new();
 	field(&mut hasher, &stdout);
 	hasher.update(digest.as_bytes());
+	// External native libraries can change without touching stdout or OUT_DIR.
+	// Keep ordinary script reruns with identical outputs transparent to consumers.
+	let external = directives.link_search.iter().any(|search| {
+		let path = search.split_once('=').map_or(search.as_str(), |(_, path)| path);
+		let path = Path::new(path);
+		!path.starts_with(&out_dir) || path.components().any(|c| c == std::path::Component::ParentDir)
+	});
+	let digest = if external || !directives.link_args.is_empty() {
+		if let Some(observed) = &action.inputs {
+			cache::action_key(hasher.finalize(), observed)
+		} else {
+			inputs.link_inputs(hasher, inputs.script(&invocation.cwd, &directives)?)?
+		}
+	} else {
+		hasher.finalize()
+	};
 	Ok(Built {
 		files: Vec::new(),
-		digest: hasher.finalize(),
+		digest,
 		script: Some(ScriptRun { directives, out_dir }),
 		native_dirs: Vec::new(),
 		dylib_dirs: Vec::new(),
@@ -1115,9 +1155,11 @@ impl Stamp {
 			digest,
 			output,
 		};
-		let mut staged = tempfile::NamedTempFile::new_in(path.parent().context("missing stamp directory")?)?;
-		serde_json::to_writer(&mut staged, &stamp)?;
-		staged.persist(path)?;
+		// JSON emits each byte of a build script's stdout as a separate number.
+		let staged = tempfile::NamedTempFile::new_in(path.parent().context("missing stamp directory")?)?;
+		let mut writer = BufWriter::new(staged);
+		serde_json::to_writer(&mut writer, &stamp)?;
+		writer.into_inner()?.persist(path)?;
 		Ok(())
 	}
 }

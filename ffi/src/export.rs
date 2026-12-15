@@ -288,9 +288,11 @@ fn lent_refusals<'a>(abi: &Abi<'a>) -> Vec<(&'static str, &'a ir::Function, Stri
 /// of the borrow it returns, if it does not: the first of what [`Abi::twin`] requires that
 /// it lacks.
 fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi::Ty>) -> Option<String> {
-	if (abi.twin(function, owner)).is_some_and(|twin| twin.returns.is_some()) {
-		return None;
-	}
+	let twin = abi.twin(function, owner);
+	let (_, (returned, lenders, _)) = function
+		.slots()
+		.enumerate()
+		.find(|(n, (_, _, strict))| *strict && !twin.as_ref().is_some_and(|t| t.returns[*n].is_some()))?;
 	// Why a borrow of `ty` crosses as no `std_ref`, if it does not.
 	let unref = |ty: &ir::Type| match ty {
 		ir::Type::Ref(m, inner) => match **inner {
@@ -303,7 +305,7 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 		},
 		_ => Some("only an object's borrow does".to_string()),
 	};
-	for lender in &function.lenders {
+	for lender in lenders {
 		let (name, why) = match lender {
 			ir::Arg::Receiver => {
 				let object = match owner {
@@ -338,7 +340,7 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 			return Some(format!("it borrows `{name}`, which crosses as no `std_ref`: {why}"));
 		}
 	}
-	let returned = match &function.ok {
+	let returned = match returned {
 		ir::Type::Option(inner) => inner,
 		ok => ok,
 	};
