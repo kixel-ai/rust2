@@ -1202,7 +1202,12 @@ pub(crate) fn files_digest(root: &Path, files: &[PathBuf]) -> Result<Digest> {
 	digest_with(root, files, cache::file_digest)
 }
 
-fn digest_with(root: &Path, files: &[PathBuf], digest: impl Fn(&Path) -> std::io::Result<Digest>) -> Result<Digest> {
+/// Hash output paths and symlink targets with the supplied content digest for each regular file.
+pub(crate) fn digest_with(
+	root: &Path,
+	files: &[PathBuf],
+	digest: impl Fn(&Path) -> std::io::Result<Digest>,
+) -> Result<Digest> {
 	let mut hasher = Hasher::new();
 	for file in files {
 		field(&mut hasher, file.strip_prefix(root)?.as_os_str().as_encoded_bytes());

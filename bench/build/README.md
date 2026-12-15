@@ -554,7 +554,35 @@ Five alternating pairs per corpus with buffering and no probe used the same GNU 
 
 The script difference changed sign on both corpora. On rust2, Vango started the `build` integration test within 4 ms of binary completion. The test took 2.15 s (1.53–2.19) before the separate links. Cargo overlapped its test with the binary for 4.12 s (3.23–6.23), including linking. On moq the `moq-net` test duration difference ranged from -25.15 to +2.67 s. The small fingerprint saving is below whole-build variation. Vango remained slower in all five rust2 pairs.
 
-The previous LLD series is not a baseline for these GNU ld runs. With bundled LLD, `vangod` failed to link against prelinked Zstandard both with and without the probe. GNU ld leaves those crates static. The uninstrumented LLD reproduction overlapped part of the third rust2 pair on this shared host.
+The previous LLD series is not a baseline for these GNU ld runs. With bundled LLD, `vangod` failed to link against prelinked Zstandard both with and without the probe. GNU ld leaves those crates static. The uninstrumented LLD reproduction overlapped part of the third rust2 pair on this shared host. The [hidden symbol fix](https://github.com/kixel-ai/rust2/pull/1869) cleared that failure before the x86-64 series below.
+
+#### Serial archives and final links
+
+On 2026-12-15 UTC, five alternating cold pairs per corpus and linker on an Intel Core Ultra 7 Linux x86-64 host used rustc 1.98.1 at dev opt-level 0. These are baselines before reusing the executable hash. For GNU ld 2.46 set `RUSTFLAGS="-C linker-features=-lld -C link-arg=-fuse-ld=bfd"`. For bundled LLD use the flags above. Keep each series in its own directory under `.tmp/vango-bench/cold-pairs/`. All builds succeeded with complete, cold Vango traces. Times are seconds, median (range). CPU excludes the daemon.
+
+| Linker | Corpus | Cargo wall | Vango wall | Vango / Cargo | Cargo CPU | Vango CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| GNU | rust2 | 12.90 (12.87–13.23) | 15.09 (14.89–15.20) | 1.168 (1.147–1.181) | 118.0 (117.0–119.8) | 111.5 (111.0–113.2) |
+| GNU | moq | 40.23 (39.35–40.71) | 42.64 (42.10–43.19) | 1.059 (1.034–1.086) | 369.6 (362.8–373.5) | 347.3 (344.8–352.5) |
+| LLD | rust2 | 11.71 (11.65–11.89) | 13.26 (13.13–13.36) | 1.129 (1.115–1.147) | 108.0 (107.8–108.6) | 105.9 (105.3–106.1) |
+| LLD | moq | 37.97 (37.13–38.05) | 38.46 (37.68–38.71) | 1.015 (0.990–1.042) | 327.8 (321.7–329.6) | 317.7 (314.6–320.3) |
+
+A temporary `cc` wrapper timed the real driver from fork to wait with a monotonic clock and summed user and system CPU from `wait4`. Match by `-o`, checking the final `-fuse-ld` and excluding `-c`, build scripts and prelink probes. Cargo links each test individually. Vango's longest unified links include seven test targets on rust2 and the moq-crypto group on moq. The inputs differ, so compare their contributions to the critical path. Link phase spans the first through last Vango link action.
+
+| Linker | Corpus | Cargo test driver wall / CPU | Vango longest unified driver wall / CPU | Vango link phase |
+| --- | --- | ---: | ---: | ---: |
+| GNU | rust2 | build 0.956 / 0.956 | 1.334 / 1.334 | 1.402 (1.358–1.423) |
+| GNU | moq | moq_net 1.688 / 1.667 | 4.865 / 4.823 | 5.037 (5.024–5.174) |
+| LLD | rust2 | build 0.186 / 0.288 | 0.276 / 0.276 | 0.333 (0.331–0.350) |
+| LLD | moq | moq_net 0.255 / 0.501 | 0.950 / 0.950 | 1.219 (1.195–1.242) |
+
+With GNU ld the rust2 binary link took 0.945 s wall / 0.941 CPU under Cargo and 0.957 / 0.944 under Vango. Cargo's binary ran from 9.10 to 12.83 s and its build integration test from 9.09 to 11.27 s. Vango's binary ran from 9.12 to 12.60 s, then the test compiled until 13.49 s. It belongs to the longest link. On moq the moq_net test ran from 14.65 to 40.06 s including linking under Cargo and 13.89 to 36.63 s before linking under Vango. The longest GNU links spend almost all their elapsed time on CPU.
+
+With bundled LLD on rust2, Cargo's binary ran from 8.86 to 11.67 s and its integration test from 8.86 to 10.21 s. Vango's binary ran from 8.97 to 11.86 s, then the test compiled until 12.74 s. The binary dependency still accounts for most of the gap even with the shorter final link phase.
+
+For archives, set `AR` explicitly inside the measured command because Nix's perf prepends binutils to PATH. Time `ar cqD` and `ar sD` on aws-lc-sys's crypto archive with the same wrapper. A separate GNU pair per corpus had identical ordered lists of 393 object basenames. Cargo's longer target paths in this checkout required more batches. On rust2 its 21 calls totaled 0.389 s wall / 0.370 CPU against Vango's 18 at 0.329 / 0.322. On moq its 20 calls totaled 0.390 / 0.385 against 17 at 0.304 / 0.301. The five LLD pairs also ran 18 versus 21 and 17 versus 20 calls. Median wall / CPU seconds for Vango versus Cargo were 0.326 / 0.320 versus 0.392 / 0.370 on rust2 and 0.314 / 0.307 versus 0.392 / 0.375 on moq. These samples show no extra archive work under Vango.
+
+New and restored links now share one executable hash between the launch table and link stamp. A fresh build still hashes the on-disk executable separately because its stamp can describe a splice baseline. On the 180,423,680-byte GNU moq executable, five alternating release-mode trials with `blake3::Hasher::update_reader(File::open(path)?)` measured 69.2 ms (69.0–71.1) for two reads and 34.7 ms (34.6–35.3) for one, with identical digests. Sharing the hash saves one pass, at most about 0.08% of this build on the critical path before overlap with cache uploads. Whole-build variation exceeds that saving.
 
 ### Cold builds with normal defaults
 
