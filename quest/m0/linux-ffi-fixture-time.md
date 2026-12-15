@@ -11,6 +11,10 @@ Thirteen exceeded 60 seconds, including `api_kotlin` (108 s), `two_exports_share
 Measure the fixtures alone and alongside the export lane, separating shared build waits from compilation and consumer execution.
 Fix the measured bottleneck and compare full-lane times on the same host.
 
+## Hosts
+
+- linux - reproduce on azure-arm (aarch64)
+
 ## Related
 
 - [macOS fixture time](/quest/m0/macos-ffi-fixture-time.md) - compare shared build and export costs across hosts
