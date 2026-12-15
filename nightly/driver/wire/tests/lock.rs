@@ -3,6 +3,8 @@
 pub mod contract;
 #[path = "lock/ecosystem.rs"]
 mod ecosystem;
+#[path = "lock/moq.rs"]
+mod moq;
 use contract::*;
 use rust2_wire::{Definition, Direction, Lock, Shape, Tag};
 use serde_json::{Value, json};
@@ -78,6 +80,15 @@ impl Schema<'_> {
 				decoded.is_some_and(|data| check(&json!(data), bytes))
 			}
 			Shape::Record(record) | Shape::Flatten(record, _) => {
+				if let (rust2_wire::Layout::ObjectOrArray { fields, required }, Value::Array(values)) =
+					(&record.layout, v)
+				{
+					return (*required..=fields.len()).contains(&values.len())
+						&& values
+							.iter()
+							.zip(fields)
+							.all(|(v, key)| check(v, &record.fields[key].value));
+				}
 				let Some(mut rest) = v.as_object().cloned() else {
 					return false;
 				};
@@ -127,6 +138,16 @@ impl Schema<'_> {
 						variant(name).is_some_and(|s| (input || *s != Shape::Unit) && check(data, s))
 					}
 					Tag::Internal(key) => {
+						if input && let Value::Array(items) = v {
+							let [Value::String(name), rest @ ..] = items.as_slice() else {
+								return false;
+							};
+							return match variant(name) {
+								Some(Shape::Unit) => rest.is_empty(),
+								Some(s) => check(&Value::Array(rest.to_vec()), s),
+								None => false,
+							};
+						}
 						let Some(mut body) = v.as_object().cloned() else {
 							return false;
 						};
@@ -240,7 +261,7 @@ fn differential(lock: &Lock) {
 	cases!(both Header<u32>, "Header", vec![Shape::Scalar("u32".into())],
 		[header.clone(), json!({"firstRecord":1,"end":null,"offset":3})],
 		[missing.clone(), json!({"firstRecord":1,"start":1,"old":2,"offset":3}), json!({"firstRecord":-1,"offset":0})]);
-	cases!(both Extra, [json!({"offset":1})], [json!({})]);
+	cases!(both Extra, [json!({"offset":1}), json!([1])], [json!({}), json!([])]);
 	cases!(both Op, [json!({"kind":"push","data":header}), json!({"kind":"pop","data":0,"ignored":true})],
 		[json!({"kind":"push","data":missing}), json!({"kind":"pop"}), json!({"kind":"future"})]);
 	cases!(both Either, [json!("x"), json!(u32::MAX)], [json!(-1), json!(1u64<<32), json!(true)]);
@@ -257,8 +278,8 @@ fn differential(lock: &Lock) {
 	assert!(!validate(Direction::Output, "Output", vec![], &json!("B")));
 	cases!(both Rate, [json!(1), json!((1u64<<53)-1)], [json!(-1)]);
 	cases!(both Count, [json!(0),json!(u64::MAX)], [json!(false)]);
-	cases!(both Event, [json!({"type":"Start","streamId":65535}),json!({"type":"future","payload":0})],
-		[json!({"type":"Start","streamId":65536}),json!({"type":"Start"})]);
+	cases!(both Event, [json!({"type":"Start","streamId":65535}),json!(["Start",1]),json!(["future"]),json!({"type":"future","payload":0})],
+		[json!({"type":"Start","streamId":65536}),json!({"type":"Start"}),json!(["Start"]),json!(["future",1])]);
 	cases!(both Signed, [json!(-32768),json!(32767)], [json!(-32769),json!(32768)]);
 	cases!(input Pair, [json!([1]),json!([1,2])], [json!([]),json!([1,2,3])]);
 	let hex = "ff".repeat(16);
@@ -268,7 +289,7 @@ fn differential(lock: &Lock) {
 		[json!({"hex":"f","base64":"AA=="}),json!({"hex":"ff","base64":"!"})]);
 	cases!(input TaggedStruct, [json!({"id":1})], [json!({"kind":"TaggedStruct"})]);
 	cases!(both Adjacent, [json!({"kind":"A"}),json!({"kind":"future"})], [json!({"kind":"future","data":7})]);
-	cases!(input OpenMap, [json!({"key":"value"})], [json!({"key":7})]);
+	cases!(input OpenMap, [json!({"key":"value"})], [json!({"key":7}),json!([])]);
 	cases!(both Positive, [json!(u64::MAX)], [json!(0),json!(-1)]);
 	cases!(input Limit, [json!(null),json!(0)], [json!(-1)]);
 	cases!(input CheckedLimit, [json!(null),json!(1)], [json!(true)]);
@@ -768,7 +789,7 @@ dep={{path="dep",features=["build-only"]}}
 		&src,
 		format!(
 			r#"{fixture}
- pub struct Claims;
+ struct Claims;
  impl serde::Serialize for Claims {{
      fn serialize<S: serde::Serializer>(&self,s:S)->Result<S::Ok,S::Error>{{s.serialize_unit()}}
  }}"#
@@ -777,9 +798,10 @@ dep={{path="dep",features=["build-only"]}}
 	.unwrap();
 	let err = run("lock", false);
 	assert!(
-		err.contains("src/lib.rs:") && err.contains("opaque manual") && err.contains("Claims"),
+		err.contains("src/lib.rs:") && err.contains("opaque manual Output codec for fixture::Claims"),
 		"{err}"
 	);
+	assert_eq!(first, fs::read(&file).unwrap());
 	fs::write(
 		dir.join("dep/src/lib.rs"),
 		r#"

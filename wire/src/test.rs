@@ -24,6 +24,7 @@ struct Open {}
 
 fn record(required: bool) -> Record<Shape> {
 	Record {
+		layout: Layout::Object,
 		fields: BTreeMap::from([(
 			"value".into(),
 			Field {

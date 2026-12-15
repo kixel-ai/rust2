@@ -3,7 +3,7 @@
 use super::*;
 use collect::{path, site};
 use quote::ToTokens;
-use rust2_wire::{Field, Record, Shape, Tag, Tagged};
+use rust2_wire::{Field, Layout, Record, Shape, Tag, Tagged};
 use rustc_middle::ty::{self, AdtDef, Ty, TyCtxt};
 use rustc_span::def_id::DefId;
 use serde_derive_internals::{
@@ -208,10 +208,12 @@ impl<'tcx> Lower<'_, 'tcx> {
 		container: &serde_derive_internals::attr::Container,
 	) -> Result<Shape, String> {
 		let mut record = Record {
+			layout: Layout::Object,
 			fields: BTreeMap::new(),
 			deny_unknown_fields: container.deny_unknown_fields(),
 		};
 		let mut flattened = Vec::new();
+		let mut positions = Vec::new();
 		let mut tuple = Vec::new();
 		let mut required_items = 0;
 		let mut keys = BTreeSet::new();
@@ -260,11 +262,14 @@ impl<'tcx> Lower<'_, 'tcx> {
 			if container.transparent() {
 				return Ok(value);
 			}
+			// An absent Option key can become None, but a missing array
+			// element needs an explicit field or container default.
+			let needs_slot = container.default().is_none() && a.default().is_none();
 			if !matches!(style, Style::Struct) {
 				if !self.input && a.skip_serializing_if().is_some() {
 					return Err(format!("{}: conditional tuple field", site(self.tcx, id)));
 				}
-				if !self.input || (container.default().is_none() && a.default().is_none()) {
+				if !self.input || needs_slot {
 					required_items = tuple.len() + 1;
 				}
 				tuple.push(value);
@@ -282,9 +287,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 			// A with/deserialize_with field rejects a missing key before calling the adapter,
 			// even when the adapter accepts null through deserialize_option.
 			let required = if self.input {
-				container.default().is_none()
-					&& a.default().is_none()
-					&& (adapter.is_some() || !matches!(value, Shape::Nullable(_)))
+				needs_slot && (adapter.is_some() || !matches!(value, Shape::Nullable(_)))
 			} else {
 				a.skip_serializing_if().is_none()
 			};
@@ -301,6 +304,12 @@ impl<'tcx> Lower<'_, 'tcx> {
 			if a.flatten() {
 				flattened.push(field);
 			} else {
+				if self.input {
+					positions.push(name.clone());
+					if needs_slot {
+						required_items = positions.len();
+					}
+				}
 				for key in field.aliases.iter().chain([&name]) {
 					if !keys.insert(key.clone()) {
 						return Err(format!("{}: duplicate key {key}", site(self.tcx, id)));
@@ -323,7 +332,21 @@ impl<'tcx> Lower<'_, 'tcx> {
 				items: tuple,
 				required: required_items,
 			},
-			Style::Struct if flattened.is_empty() => Shape::Record(record),
+			Style::Struct if flattened.is_empty() => {
+				// Adjacent and untagged struct variants use Serde's untagged
+				// visitor, which has no visit_seq. An internal tag consumes
+				// the first element and forwards the remaining sequence.
+				if self.input
+					&& (self.tcx.def_kind(def.def_id) == rustc_hir::def::DefKind::Struct
+						|| matches!(container.tag(), TagType::External | TagType::Internal { .. }))
+				{
+					record.layout = Layout::ObjectOrArray {
+						fields: positions,
+						required: required_items,
+					};
+				}
+				Shape::Record(record)
+			}
 			Style::Struct => Shape::Flatten(record, flattened),
 		})
 	}

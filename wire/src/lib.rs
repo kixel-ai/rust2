@@ -28,10 +28,27 @@ pub struct Field<T> {
 	pub aliases: BTreeSet<String>,
 }
 
+/// A derived struct may also accept an array in declaration order.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Layout {
+	/// Writers, flattened structs and map-only readers.
+	Object,
+	/// Readers accepting both JSON objects and positional arrays.
+	ObjectOrArray {
+		/// Keys into the record, excluding skipped fields.
+		fields: Vec<String>,
+		/// Minimum length, including every slot through the last field without a default.
+		required: usize,
+	},
+}
+
 /// The named fields of a JSON object, separate from flattened contributions.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record<T> {
+	/// Representations accepted or emitted in this direction.
+	pub layout: Layout,
 	/// Keys indexed by wire name.
 	pub fields: BTreeMap<String, Field<T>>,
 	/// Whether an unrecognized key fails deserialization.
@@ -61,6 +78,15 @@ impl Record<Shape> {
 	/// Compare resolved fields in canonical name order. The caller maps breaks to source spans.
 	pub fn changes<'a>(&'a self, new: &'a Self, direction: Direction) -> Vec<Break<'a>> {
 		let mut breaks = Vec::new();
+		// Comparing the named values below covers each preserved slot. Even
+		// equally typed fields cannot trade places without rerouting a value.
+		if direction == Direction::Input
+			&& let Layout::ObjectOrArray { fields, required } = &self.layout
+			&& !matches!(&new.layout, Layout::ObjectOrArray { fields: next, required: min }
+				if next.starts_with(fields) && min <= required)
+		{
+			breaks.push(Break::Value("positional fields"));
+		}
 		if direction == Direction::Input && !self.deny_unknown_fields && new.deny_unknown_fields {
 			breaks.push(Break::UnknownFields);
 		}
