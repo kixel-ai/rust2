@@ -31,6 +31,7 @@ struct Daemon {
 	root: TempDir,
 	endpoint: Endpoint,
 	hub: Option<String>,
+	_tokens: Option<tempfile::NamedTempFile>,
 }
 
 impl Drop for Daemon {
@@ -87,6 +88,7 @@ impl Daemon {
 		}
 		Self {
 			child,
+			_tokens: None,
 			root,
 			endpoint: Endpoint::at(socket).unwrap(),
 			hub,
@@ -121,10 +123,11 @@ fn hub() -> Daemon {
 		format!(r#"{{"{digest}": {{"read": ["local","public","private"], "write": ["local"]}}}}"#),
 	)
 	.unwrap();
-	let hub = Daemon::start(
+	let mut hub = Daemon::start(
 		&["--hub", "127.0.0.1:0", "--hub-tokens", tokens.path().to_str().unwrap()],
 		&[],
 	);
+	hub._tokens = Some(tokens);
 	fs::write(hub.path("token"), "secret\n").unwrap();
 	hub
 }
@@ -745,6 +748,19 @@ fn hub_and_remote_flags_are_checked() {
 		assert!(output.stdout.is_empty() && !output.status.success());
 		String::from_utf8(output.stderr).unwrap()
 	};
+	assert!(error(&["--hub", "127.0.0.1:0", "--hub-cert", "cert"]).contains("--hub-key"));
+	assert!(error(&["--hub", "127.0.0.1:0", "--hub-ca", "ca"]).contains("--hub-cert"));
+	assert!(
+		error(&[
+			"--remote",
+			"http://localhost",
+			"--remote-token",
+			"token",
+			"--remote-ca",
+			"roots"
+		])
+		.contains("require https://")
+	);
 	assert!(error(&["--hub", "127.0.0.1:0"]).contains("the hub needs bearer tokens or OIDC owners"));
 	assert!(error(&["--remote", "http://127.0.0.1:1"]).contains("needs --remote-token"));
 	assert!(error(&["--remote", "ftp://cache", "--remote-token", "/dev/null"]).contains("http:// or https://"));
@@ -790,4 +806,138 @@ async fn local_only_results_never_cross_the_hub() {
 	assert!(cold.client().lookup_local(key).await.unwrap().is_none());
 	assert!(cold.client().input_sets_local(invocation).await.unwrap().is_empty());
 	assert_eq!(restore(&cold, key).await.unwrap(), b"shared");
+}
+
+#[tokio::test]
+async fn hub_tls_and_mutual_tls() {
+	let root = tempfile::tempdir().unwrap();
+	let file = |name: &str, data: &str| {
+		let path = root.path().join(name);
+		fs::write(&path, data).unwrap();
+		path.to_str().unwrap().to_owned()
+	};
+	let server = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+	let cert = file("server.pem", &server.cert.pem());
+	let key = file("key.pem", &server.signing_key.serialize_pem());
+	let client = rcgen::generate_simple_self_signed(vec!["peer".into()]).unwrap();
+	let ca = file("client.pem", &client.cert.pem());
+	let identity = file(
+		"identity.pem",
+		&(client.cert.pem() + &client.signing_key.serialize_pem()),
+	);
+	let tokens = file("tokens", &format!(r#"{{"{}":{{"write":["local"]}}}}"#, hash("secret")));
+	let token = file("token", "secret");
+	for mutual in [false, true] {
+		let mut args = vec![
+			"--hub",
+			"127.0.0.1:0",
+			"--hub-tokens",
+			&tokens,
+			"--hub-cert",
+			&cert,
+			"--hub-key",
+			&key,
+		];
+		if mutual {
+			args.extend(["--hub-ca", &ca]);
+		}
+		let hub = Daemon::start(&args, &[]);
+		let url = hub.hub.as_ref().unwrap().replace("http:", "https:");
+		let mut args = vec!["--remote", &url, "--remote-token", &token, "--remote-ca", &cert];
+		if mutual {
+			args.extend(["--remote-identity", &identity]);
+		}
+		let peer = Daemon::start(&args, &[]);
+		peer.client()
+			.commit(submission(hash("tls"), b"data", None))
+			.await
+			.unwrap();
+		assert_eq!(peer.client().flush().await.unwrap().stored, 1);
+		if mutual {
+			let stranger = rcgen::generate_simple_self_signed(vec!["other".into()]).unwrap();
+			let pem = stranger.cert.pem() + &stranger.signing_key.serialize_pem();
+			for identity in [None, Some(reqwest::Identity::from_pem(pem.as_bytes()).unwrap())] {
+				let mut builder = reqwest::Client::builder()
+					.http2_prior_knowledge()
+					.tls_certs_only([reqwest::Certificate::from_der(server.cert.der()).unwrap()]);
+				if let Some(identity) = identity {
+					builder = builder.identity(identity);
+				}
+				assert!(
+					builder
+						.build()
+						.unwrap()
+						.get(format!("{url}/v1/health"))
+						.send()
+						.await
+						.is_err()
+				);
+			}
+		}
+	}
+}
+
+#[tokio::test]
+async fn rotating_hub_tokens_preserves_a_live_lease() {
+	let root = tempfile::tempdir().unwrap();
+	let path = root.path().join("tokens");
+	let grants = |token: &str| format!(r#"{{"{}":{{"read":["local"]}}}}"#, hash(token));
+	fs::write(&path, "{}").unwrap();
+	let hub = Daemon::start(&["--hub", "127.0.0.1:0", "--hub-tokens", path.to_str().unwrap()], &[]);
+	let key = hash("leased");
+	hub.client()
+		.commit(submission(key, &blob(7, 1024 * 1024), None))
+		.await
+		.unwrap();
+	let http = reqwest::Client::builder().http2_prior_knowledge().build().unwrap();
+	let base = format!("{}/v1/local", hub.hub.as_ref().unwrap());
+	let get = |token: &str, path: &str| http.get(format!("{base}/{path}")).bearer_auth(token).send();
+	let action = format!("ac/{key}");
+	assert_eq!(get("old", &action).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+	fs::write(&path, grants("old")).unwrap();
+	let wait_for = async |resource: &str, token: &str, expected: StatusCode| {
+		tokio::time::timeout(Duration::from_secs(5), async {
+			loop {
+				let response = get(token, resource).await.unwrap();
+				let status = response.status();
+				assert!(matches!(status, StatusCode::OK | StatusCode::UNAUTHORIZED));
+				if status == expected {
+					return response;
+				}
+				tokio::time::sleep(Duration::from_millis(25)).await;
+			}
+		})
+		.await
+		.unwrap()
+	};
+	let hit = wait_for(&action, "old", StatusCode::OK).await;
+	let lease = hit.headers()["x-vango-lease"].to_str().unwrap().to_owned();
+	hit.bytes().await.unwrap();
+	let output = format!("lease/{lease}/1");
+	assert_eq!(get("new", &output).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+	let next = root.path().join("next");
+	fs::write(&next, grants("new")).unwrap();
+	fs::File::options()
+		.write(true)
+		.open(&next)
+		.unwrap()
+		.set_modified(path.metadata().unwrap().modified().unwrap())
+		.unwrap();
+	fs::rename(next, &path).unwrap();
+	let response = wait_for(&output, "new", StatusCode::OK).await;
+	assert!(!response.bytes().await.unwrap().is_empty());
+	assert_eq!(get("old", &output).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+	#[cfg(unix)]
+	{
+		fs::write(&path, "{}").unwrap();
+		assert!(
+			Command::new("kill")
+				.arg("-HUP")
+				.arg(hub.child.id().to_string())
+				.status()
+				.unwrap()
+				.success()
+		);
+		wait_for(&output, "new", StatusCode::UNAUTHORIZED).await;
+	}
 }

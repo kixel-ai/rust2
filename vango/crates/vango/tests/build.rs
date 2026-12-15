@@ -78,7 +78,8 @@ edition = "2024"
 			|config| {
 				config.hub = Some(vango_cache::Hub {
 					listen: "127.0.0.1:0".parse().unwrap(),
-					tokens: vango_cache::Hub::tokens(&grants).unwrap(),
+					tls: None,
+					tokens: Some(tokio::sync::watch::channel(vango_cache::Hub::tokens(&grants).unwrap()).1),
 					oidc: None,
 				});
 			},
@@ -1487,7 +1488,7 @@ fn remote_restores_path_keyed_actions_for_successive_worktrees() {
 
 	let token = hub.root.parent().unwrap().join("token");
 	fs::write(&token, "secret").unwrap();
-	let remote = vango_cache::Remote::hub(&url, token).unwrap();
+	let remote = vango_cache::Remote::hub(&url, token, None, None).unwrap();
 	let mut peer = Harness::with_config(|config| config.remote = Some(remote));
 	for root in [first, second] {
 		peer.root = root;
@@ -1515,7 +1516,7 @@ fn builds_sharing_a_cold_daemon_restore_the_whole_graph_from_its_remote() {
 	// restores queue for the daemon's remote restore slots, and none compiles.
 	let token = hub.root.parent().unwrap().join("token");
 	fs::write(&token, "secret").unwrap();
-	let remote = vango_cache::Remote::hub(&url, token).unwrap();
+	let remote = vango_cache::Remote::hub(&url, token, None, None).unwrap();
 	let peer = Harness::with_config(|config| config.remote = Some(remote));
 	fs::remove_dir_all(hub.root.join("target/vango")).unwrap();
 	let worktree = fixture::write(&hub.root.with_file_name("worktree"));

@@ -56,8 +56,9 @@ pub(crate) enum Kind {
 impl Remote {
 	/// A `vangod` hub at an `http://` (tailnet) or `https://` URL, authenticating with the bearer token
 	/// in `token`, reloaded when its modification time changes.
-	pub fn hub(url: &str, token: PathBuf) -> Result<Self> {
-		Ok(Self(Kind::Hub(hub::Client::new(url, token)?)))
+	/// Optional PEM files replace platform roots and supply a client certificate chain and key.
+	pub fn hub(url: &str, token: PathBuf, ca: Option<&Path>, identity: Option<&Path>) -> Result<Self> {
+		Ok(Self(Kind::Hub(hub::Client::new(url, token, ca, identity)?)))
 	}
 
 	/// An immutable S3-compatible bucket at `s3://bucket/prefix`. The standard `AWS_ACCESS_KEY_ID`,

@@ -28,13 +28,27 @@ pub(crate) struct Client {
 }
 
 impl Client {
-	pub fn new(url: &str, token: PathBuf) -> Result<Self> {
+	pub fn new(url: &str, token: PathBuf, ca: Option<&Path>, identity: Option<&Path>) -> Result<Self> {
 		let base = url.trim_end_matches('/');
 		if !(base.starts_with("http://") || base.starts_with("https://")) {
 			return Err(Error::Invalid("hub URL must be http:// or https://"));
 		}
 		let keepalive = Duration::from_secs(10);
-		let http = reqwest::Client::builder()
+		let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+		if (ca.is_some() || identity.is_some()) && !base.starts_with("https://") {
+			return Err(Error::Invalid("remote TLS credentials require https://"));
+		}
+		if let Some(path) = ca {
+			let roots = reqwest::Certificate::from_pem_bundle(&std::fs::read(path)?).map_err(io::Error::other)?;
+			if roots.is_empty() {
+				return Err(Error::Invalid("empty remote CA bundle"));
+			}
+			builder = builder.tls_certs_only(roots);
+		}
+		if let Some(path) = identity {
+			builder = builder.identity(reqwest::Identity::from_pem(&std::fs::read(path)?).map_err(io::Error::other)?);
+		}
+		let http = builder
 			.http2_prior_knowledge()
 			.connect_timeout(CONNECT)
 			.http2_keep_alive_interval(keepalive)

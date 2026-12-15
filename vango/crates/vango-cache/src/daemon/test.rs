@@ -627,7 +627,7 @@ async fn stalled_remote() -> (crate::Remote, TempDir, tokio::sync::mpsc::Unbound
 	});
 	let root = tempfile::tempdir().unwrap();
 	std::fs::write(root.path().join("token"), "token").unwrap();
-	let remote = crate::Remote::hub(&url, root.path().join("token")).unwrap();
+	let remote = crate::Remote::hub(&url, root.path().join("token"), None, None).unwrap();
 	(remote, root, lookups)
 }
 
@@ -801,6 +801,8 @@ async fn a_local_commit_winning_during_fetch_is_a_local_hit() {
 	let remote = crate::Remote::hub(
 		&format!("http://{}", listener.local_addr().unwrap()),
 		root.path().join("token"),
+		None,
+		None,
 	)
 	.unwrap();
 	let fixture = serve_with(1, Some(remote));
