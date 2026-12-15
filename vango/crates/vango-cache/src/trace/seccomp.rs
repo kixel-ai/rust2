@@ -24,7 +24,7 @@ use rustix::{
 	net::{AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SocketFlags, SocketType},
 };
 
-use super::{Mutation, Observed, Reads, absent, missing_entry, plain_entry};
+use super::{Mutation, Observed, Read, Reads, absent, missing_entry};
 use crate::{Child, Mounts};
 
 mod reaper;
@@ -433,20 +433,19 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 				// `SEND` succeeds only while the process is still stopped in this syscall, so what `record`
 				// read was this process's, not one that reused its id.
 				for (change, path) in found {
-					if matches!(change, Change::Probe(_)) {
-						reads.probes.insert(path.clone());
-					}
+					let probe = matches!(change, Change::Probe(_));
 					match change {
 						Change::Read(observed) | Change::Probe(observed) => {
 							reads
 								.read
 								.entry(path)
 								.and_modify(|prior| {
-									if *prior != observed {
-										*prior = Observed::Unsupported;
+									prior.probe |= probe;
+									if prior.observed != observed {
+										prior.observed = Observed::Unsupported;
 									}
 								})
-								.or_insert(observed);
+								.or_insert(Read { observed, probe });
 						}
 						Change::Listed => {
 							reads.listed.insert(path);
@@ -616,9 +615,9 @@ impl Slot {
 		}
 		Some(match self {
 			Self::Read => Change::Read(Observed::at(path)),
-			Self::ReadLink if plain_entry(path) => Change::Probe(Observed::at(path)),
+			Self::ReadLink => Change::Probe(Observed::classify(path, true)),
 			Self::LinkInfo if missing_entry(path) => Change::Probe(Observed::Absent),
-			Self::ReadLink | Self::LinkInfo => Change::Read(Observed::Unsupported),
+			Self::LinkInfo => Change::Read(Observed::Unsupported),
 			Self::Listed => Change::Listed,
 			Self::Created => Change::Created,
 			// Only an exclusive create on a missing entry establishes ownership.

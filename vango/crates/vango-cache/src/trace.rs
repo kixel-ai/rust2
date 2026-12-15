@@ -47,8 +47,7 @@ impl Trace {
 /// paths component by component.
 #[derive(Debug, Default)]
 pub struct Reads {
-	read: HashMap<PathBuf, Observed>,
-	probes: HashSet<PathBuf>,
+	read: HashMap<PathBuf, Read>,
 	pub(crate) listed: HashSet<PathBuf>,
 	written: HashMap<PathBuf, Mutation>,
 	/// Directories the tree made, whose contents are its own.
@@ -64,6 +63,13 @@ enum Mutation {
 	Removed,
 }
 
+#[derive(Debug)]
+struct Read {
+	observed: Observed,
+	// A failed readlink or no-follow stat must still see a plain entry or an absent path.
+	probe: bool,
+}
+
 /// What the supervisor saw before letting the path syscall proceed.
 #[derive(Debug, PartialEq)]
 enum Observed {
@@ -75,13 +81,24 @@ enum Observed {
 
 impl Observed {
 	fn at(path: &Path) -> Self {
+		Self::classify(path, false)
+	}
+
+	fn classify(path: &Path, probe: bool) -> Self {
 		if ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root)) {
 			return Self::Unsupported;
 		}
-		match fs::metadata(path) {
+		// A single lstat identifies a plain entry and rejects symlinks, including dangling ones.
+		let metadata = if probe {
+			fs::symlink_metadata(path)
+		} else {
+			fs::metadata(path)
+		};
+		match metadata {
 			Ok(meta) if meta.is_file() => Self::File,
 			Ok(meta) if meta.is_dir() => Self::Directory,
-			Err(error) if absent(&error) => Self::Absent,
+			Err(error) if error.kind() == io::ErrorKind::NotFound => Self::Absent,
+			Err(error) if !probe && error.kind() == io::ErrorKind::NotADirectory => Self::Absent,
 			_ => Self::Unsupported,
 		}
 	}
@@ -156,11 +173,11 @@ impl Reads {
 			}
 			inputs.push(Input::Absent(path.clone()));
 		}
-		for (path, observed) in &self.read {
+		for (path, Read { observed, probe }) in &self.read {
 			if private(path) || process_local(path) {
 				continue;
 			}
-			if *observed != Observed::at(path) || (self.probes.contains(path) && !plain_entry(path)) {
+			if *observed != Observed::classify(path, *probe) {
 				return None;
 			}
 			inputs.push(match observed {
@@ -190,13 +207,6 @@ fn process_local(path: &Path) -> bool {
 				.components()
 				.all(|part| matches!(part, std::path::Component::Normal(_)))
 	})
-}
-
-fn plain_entry(path: &Path) -> bool {
-	match fs::symlink_metadata(path) {
-		Ok(meta) => meta.is_file() || meta.is_dir(),
-		Err(error) => error.kind() == io::ErrorKind::NotFound,
-	}
 }
 
 fn missing_entry(path: &Path) -> bool {
