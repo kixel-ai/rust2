@@ -4,6 +4,9 @@ import { op } from "./lang.ts";
 
 export { ops, run } from "./lang.ts";
 
+// Each input is independent. Split the cost of fresh wasm instances after panics.
+export const workers = 2;
+
 /**
  * `ends::ends`: each kind of iterator, and boxes and borrows of the crate's own, through
  * every consumer, fold, find, collection, and comparison and either end's bits, of runs
