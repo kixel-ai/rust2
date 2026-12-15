@@ -605,7 +605,18 @@ One run per row on Fedora (Ryzen 9 9950X) on 2026-12-13. Instructions are in bil
 
 Both tools passed all 1457 rind tests. On the local checkout both passed all 78 unit tests and 8 integration tests. The same 146 integration tests failed without PostgreSQL. Neither arm filtered tests.
 
-The first unchanged moq-pro rebuild reran 49 of 599 actions. The next build, with the target wiped, restored all 599. The cold row alone therefore understates the cost of reaching a fully warm cache on this checkout.
+The first unchanged moq-pro rebuild above reran 49 of 599 actions (390G, 11.2 s). The next build restored all 599 after a target wipe. That run recorded neither job counts nor a miss trace, so its exact trigger remains unknown.
+
+On 2026-12-15, changing only parallelism reproduced the same 49 misses on a matching 599-action checkout. The stock command omits `-j`, so vango queries available parallelism on each invocation. On the [pre-fix revision](https://github.com/kixel-ai/rust2/commit/79bce48f24d8b56d39cd777063bcb5b3c50cd74a), repeating the command with 32 CPUs available kept all actions fresh. Restricting the next invocation to 30 CPUs with `taskset -c 0-29` changed the default job count and reran all 46 scripts, both `aws-lc-sys` compiles and the test link. All 46 scripts reported `env:NUM_JOBS`.
+
+For a controlled comparison, pass `-j32` on the cold build and `-j31` on the first unchanged rebuild of `vango test --no-run --package=api`. Capture `vango explain --last --json` in the scratch source directory before wiping the target. The [fix](https://github.com/kixel-ai/rust2/pull/1785) still passes `NUM_JOBS` to scripts but excludes it from the invocation key.
+
+| First unchanged rebuild | Reran | Raw instructions | Counter coverage | Wall s |
+| --- | ---: | ---: | ---: | ---: |
+| Before the fix | 49/599 | 199G | 50% | 34.9 |
+| Main with the fix | 0/599 | 2.9G | 51% | 1.3 |
+
+These `perf --no-scale` counts cover only the time the counter ran. At full coverage they would correspond to roughly 399G before and 5.7G after.
 
 ### Unified test binaries
 
