@@ -11,6 +11,10 @@ Non-goals: duplicating [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces
 Decided 2026-12-07 and amended 2026-12-10 (maintainer, `/quest-plan` in `rust2`):
 - ✅ Keep core consumer-facing web runtime and TypeScript DX work in `m1` (`unload()`, `+simd128`, `kio-timers`, `@rust2/std` ergonomics, and Web Streams adapters) and cut `worker-proxy`, `devtools`, template-literal parsers, and the four speculative `m2/web-spike-*` quests (callers who want off-main-thread WASM run the web module directly inside their own Worker; `.toString()`/`Debug` covers debugging; rejected: keeping `worker-proxy`, `devtools`, template-literal parsers, or the four WASM feature spikes; adopting `exnref` unwinding).
 
+The shipping `wasm32-wasip1` route answers WASI imports in `rt.ts` with Web APIs.
+Keep per-crate packages. Caller-sized relinking was dropped. The choice of a
+JS WebTransport bridge or sans-I/O adapter for `moq-net` belongs in `moq`.
+
 ## Related
 
 - [TypeScript 7.0 native surface](/quest/m1/ffi-native-surfaces/ts.md) - shared `@rust2/std` boundary contract

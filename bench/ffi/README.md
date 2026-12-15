@@ -538,15 +538,17 @@ handle call 6.4.
    library 11.6 to 11.8 MB against 11.5; the bench program's own build is unchanged, 1.2 to
    2.1 s.
 
-## Frame delivery
+## Browser frame delivery (Linux arm64)
 
 The [browser pipeline](dom/README.md) measures a separate untimed MoQ Lite
 reader with WebTransport, WebCodecs and Canvas. Its standalone WASM reader
-ships 44,610 Brotli bytes including glue, against 2,194 for translated Rust
-and 798 for the hand-written reader using `@moq/net`'s QUIC decoder.
+ships 45,476 Brotli bytes including glue, against 2,427 for translated Rust
+and 807 for the hand-written reader using `@moq/net`'s QUIC decoder.
 The Rust routes had overlapping latency and CPU ranges in Chromium and
 Firefox. Keep compute in WASM and consider translated Rust for standalone
 browser glue where cold start and size matter.
+
+## Frame delivery
 
 What a caller pays to hand moq a frame and read it back, by the API's shape rather than by
 binding. Measured 2026-11-29 on **desktop**, an Intel Core Ultra 7 270K Plus (24 threads),
@@ -1169,6 +1171,39 @@ nothing measurable, and the 9 CPU seconds leaves cost ([above](#the-exports-buil
 are `-Zalways-encode-mir`'s, which every crate pays when it compiles, before any proof
 reads it. The web walk is the export's one large pass, 18 s run alone after every crate is
 checked, a quarter of the web export's wall time.
+
+#### Web walk
+
+On **mini** (macOS arm64, 2026-12-14, moq `ad55afde`), the pinned stand-in's
+`just ffi self-profile` walk took 35.79 s of 80.9 s before and 7.54 s of 37.2 s after.
+Those single cold runs saw very different contention. In the first, temporary activities
+around symbol discovery, C links and reporting measured 0.32, 0.67 and 0.04 s.
+Rustc's `items_of_instance` took 32.88 s, including 10.48 s in `check_mono_item`.
+Decoding external optimized MIR took just 1.31 s across the glue crate.
+
+The generated crate's check now skips backend optimization. Rustc still computes
+403,348 base ABIs and checks all 386,742 instances. It skips 386,769 queries to add
+optimization attributes to ABIs, and pointer layout no longer needs `Unpin` and
+`UnsafeUnpin` proofs (42,900 and 41,722 queries to zero). The export already sets
+MIR optimization and inlining separately. A build of the bindings keeps its own profile.
+
+For a warm comparison, save each recipe's release binary, alternate them five times
+on the recipe's `moq-web` command with the same target directory, deleting only
+`out` between exports. Summarize each new glue profile separately. Median seconds
+(range), including profiling overhead:
+
+| measure | before | after |
+|---|---:|---:|
+| walk | 17.66 (14.80–63.32) | 11.15 (9.26–72.59) |
+| of which mono checks | 4.84 (4.09–19.50) | 2.32 (1.94–15.96) |
+| export wall | 48.70 (25.25–101.71) | 40.73 (28.09–160.76) |
+| export CPU | 24.20 (20.40–25.20) | 21.22 (20.58–24.61) |
+
+The walk took 36% of the original median export wall time and was faster in four
+pairs. The ranges overlap, so the size of the speedup is uncertain, particularly
+end to end where Cargo also waited on package cache locks. All ten exports succeeded
+and matched the original output tree byte for byte, including IR and bindings.
+The `lacks` fixture's `undefined` and `recursion` diagnostics also matched.
 
 ### The export's cache
 

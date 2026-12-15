@@ -1544,6 +1544,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-cancel"
+version = "0.0.0"
+
+[[package]]
 name = "rust2-cpp"
 version = "0.0.0"
 dependencies = [
@@ -1636,6 +1640,22 @@ version = "0.0.0"
 dependencies = [
  "rust2-c",
  "rust2-ir",
+]
+
+[[package]]
+name = "rust2-wire"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rust2-zlib"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+ "zlib-rs",
 ]
 
 [[package]]
@@ -2398,7 +2418,6 @@ dependencies = [
  "anyhow",
  "cargo-platform",
  "clap",
- "glob",
  "jobserver",
  "libc",
  "memchr",
@@ -2407,7 +2426,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "rustc-hash",
- "rustc-stable-hash",
  "semver",
  "serde",
  "serde_json",
@@ -2418,6 +2436,7 @@ dependencies = [
  "toml",
  "url",
  "vango-cache",
+ "vango-graph",
 ]
 
 [[package]]
@@ -2445,6 +2464,24 @@ dependencies = [
  "tokio",
  "windows-sys 0.101.0",
  "zstd",
+]
+
+[[package]]
+name = "vango-graph"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cargo-platform",
+ "glob",
+ "proc-macro2",
+ "rustc-stable-hash",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+ "toml_edit",
+ "url",
 ]
 
 [[package]]

@@ -117,6 +117,10 @@ impl Walk {
 impl Callbacks for Walk {
 	fn config(&mut self, config: &mut Config) {
 		reach::configure(config);
+		// Only checking the generated glue. MIR optimization and inlining are pinned
+		// separately. Keep rustc's ABI checks, but skip computing LLVM pointer attributes
+		// (including Freeze and Unpin proofs) for every reachable instance.
+		config.opts.optimize = rustc_session::config::OptLevel::No;
 	}
 
 	fn after_analysis<'tcx>(&mut self, _compiler: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
@@ -873,7 +877,7 @@ fn describe<'tcx>(tcx: TyCtxt<'tcx>, graph: &Graph<'tcx>, at: usize) -> Option<S
 		None => {}
 	}
 	match graph.mir.nodes[at] {
-		Node::Fn(instance) => match instance.def {
+		Node::Fn(instance) | Node::Generic(instance, _) => match instance.def {
 			InstanceKind::Item(def_id) => Some(format!("`{}`", tcx.def_path_str(def_id))),
 			InstanceKind::Shim(ty::ShimKind::DropGlue(_, Some(ty))) => Some(format!("the drop of `{ty}`")),
 			_ => None,

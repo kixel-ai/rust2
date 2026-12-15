@@ -5,7 +5,7 @@ await load();
 
 export function begin() {
 	const state = group.begin();
-	return async (part: Uint8Array) => {
+	return async (part: Promise<Uint8Array>) => {
 		using bytes = await group.push(state, part);
 		return bytes.slice();
 	};

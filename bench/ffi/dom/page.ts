@@ -1,7 +1,5 @@
 declare const config: { url: string; hash: number[]; packet: number[]; route: string; replayOnly: boolean };
 
-const cpu = async () => (await (await fetch("/cpu")).json()) as number;
-
 async function run() {
 	const packet = Uint8Array.from(config.packet);
 	const payload = packet.subarray(2);
@@ -11,8 +9,8 @@ async function run() {
 	const start = performance.now();
 	const url = `./${config.route}.js`;
 	const { begin } = await import(url);
-	const push: (data: Uint8Array) => Promise<Uint8Array> = begin();
-	const first = await push(packet);
+	const push: (data: Promise<Uint8Array>) => Promise<Uint8Array> = begin();
+	const first = await push(Promise.resolve(packet));
 	const cold = performance.now() - start;
 	check(first);
 
@@ -23,7 +21,7 @@ async function run() {
 		const then = performance.now();
 		for (let i = 0; i < count; i++) {
 			for (const [j, part] of parts.entries()) {
-				const data = await push(part);
+				const data = await push(Promise.resolve(part));
 				if (j === 2) {
 					const index = i % payload.length;
 					if (data.length !== payload.length || data[index] !== payload[index]) throw Error("bad replay");
@@ -59,11 +57,13 @@ async function run() {
 		let size = 0;
 		let data: Uint8Array;
 		do {
-			const { value, done } = await reader.read();
-			if (done) throw Error("early EOF");
-			reads++;
-			size += value.length;
-			data = await push(value);
+			const fragment = reader.read().then(({ value, done }) => {
+				if (done) throw Error("early EOF");
+				reads++;
+				size += value.length;
+				return value;
+			});
+			data = await push(fragment);
 			if ((size === packet.length) !== (data.length !== 0) || size > packet.length) throw Error("framing");
 		} while (!data.length);
 		output = Promise.withResolvers();
@@ -81,10 +81,10 @@ async function run() {
 	for (let i = 0; i < 20; i++) await frame(i);
 	reads = 0;
 	const frames = 300;
-	const before = await cpu();
+	await fetch("/start");
 	const times = [];
 	for (let i = 0; i < frames; i++) times.push(await frame((i + 20) * 33333));
-	const cpuMs = ((await cpu()) - before) / frames;
+	const cpuMs = (await (await fetch("/cpu")).json()) / frames;
 	times.sort((a, b) => a - b);
 	decoder.close();
 	transport.close();

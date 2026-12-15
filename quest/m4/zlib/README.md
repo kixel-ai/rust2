@@ -18,8 +18,7 @@ Non-goals:
 - Shipping a plain `zlib-rs` wrapper crate (its `unsafe` internals cannot translate
   through `rust2-ts`).
 - Shipping `zlib-rs`'s WASM as a `rust2-ts`-only npm package for stock `flate2`
-  ([PR #1764](https://github.com/kixel-ai/rust2/pull/1764), parked as a draft and to be
-  closed once this plan lands).
+  ([closed PR #1764](https://github.com/kixel-ai/rust2/pull/1764)).
 - Gzip framing (`Format::Gzip`): `moq-net` uses raw DEFLATE only, and `zlib-rs` writes
   host-specific `OS_CODE` into gzip header byte 9 (3 on Linux/wasm32, 10 on Windows, 19
   on macOS), breaking cross-OS byte-exactness; defer until a consumer needs gzip and
@@ -42,7 +41,7 @@ behind its own `#[wasm_bindgen]` imports, then switch `moq-net` from `flate2`'s
 [PR #1774](https://github.com/kixel-ai/rust2/pull/1774#issuecomment-7680977591)):
 - Crate placement: a sibling crate `rust2-zlib` at `web/zlib/`, so `moq-net` takes no
   `kodecs`/`kio`/WebCodecs dependencies or `rust2-web` feature flags, the work is not
-  gated on `dom-boundary-bench`, and it graduates without splitting `web-codecs`.
+  gated on the [browser benchmark](/bench/ffi/dom/README.md), and it graduates without splitting `web-codecs`.
   Rejected: a feature-gated `rust2_web::zlib` module.
 - Browser WASM delivery: embed a generated `cfg`-gated base64 file
   (`src/web/zlib.wasm.b64`, gitignored, packed into the `.crate` tarball on `release`)

@@ -3,12 +3,13 @@ import { decode } from "net/varint.ts";
 // Untimed Lite-06, as in Group::push. Keep an unsplit packet as a view.
 export function begin() {
 	let pending = new Uint8Array();
-	return async (part: Uint8Array) => {
-		let bytes = part;
+	return async (part: Promise<Uint8Array>) => {
+		const fragment = await part;
+		let bytes = fragment;
 		if (pending.length) {
-			bytes = new Uint8Array(pending.length + part.length);
+			bytes = new Uint8Array(pending.length + fragment.length);
 			bytes.set(pending);
-			bytes.set(part, pending.length);
+			bytes.set(fragment, pending.length);
 		}
 		pending = bytes;
 		if (bytes.length >= 2) {

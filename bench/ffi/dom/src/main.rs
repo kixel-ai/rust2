@@ -15,8 +15,18 @@ fn main() {
 		packet.chunks(1024).collect(),
 	] {
 		for (index, part) in parts.iter().enumerate() {
-			let call = group.push(part.to_vec());
-			let Poll::Ready(frame) = std::pin::pin!(call).poll(&mut context) else {
+			let mut fragment = Some(part.to_vec());
+			let mut pending = true;
+			let input = std::future::poll_fn(move |cx| {
+				if std::mem::take(&mut pending) {
+					cx.waker().wake_by_ref();
+					return Poll::Pending;
+				}
+				Poll::Ready(fragment.take().unwrap())
+			});
+			let mut call = std::pin::pin!(group.push(Box::pin(input)));
+			assert!(call.as_mut().poll(&mut context).is_pending());
+			let Poll::Ready(frame) = call.poll(&mut context) else {
 				panic!("framing waited for external input");
 			};
 			if index + 1 == parts.len() {

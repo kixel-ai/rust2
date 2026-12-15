@@ -10,7 +10,7 @@ Non-goals: replacing `rust2-lite` (which stays the compile-CPU linter), guarante
 
 - Separate from [rust2-lite](/nightly/driver/lite/README.md) so compile-CPU linting (`rust_lite::*`) and MIR purity/no-panic verification (`rust_pure::*`) keep clean responsibilities and CLI contracts.
 - Reuse the shared host-target MIR sysroot (`nightly/driver/launch/`) and parameterized whole-program MIR reachability walker (`nightly/driver/src/reach.rs`) so `std`/`core`/`alloc` bodies are inspected transparently by their leaf foreign imports rather than a fragile `std::sys` path denylist.
-- Ship [pure-crates](/quest/m1/rust-pure/pure-crates.md) first as the core driver + purity verifier (eliminating OS I/O, clocks/timers, and OS RNG/random-seeded `HashMap` at compile time), then layer [no-panic](/quest/m1/rust-pure/no-panic.md) (`--deny-panic` + optional LLVM-IR proof pass) over the same reachability engine.
+- Layer [no-panic](/quest/m1/rust-pure/no-panic.md) (`--deny-panic` + optional LLVM-IR proof pass) over [rust2-pure](/nightly/driver/pure/README.md)'s reachability engine.
 
 ## Related
 

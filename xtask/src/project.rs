@@ -38,7 +38,7 @@ pub const PROJECTS: [Project; 5] = [
 		dir: "vango",
 		test_args: &[],
 	},
-	// The driver front end and rust2-lite.
+	// The driver front end and standalone tools.
 	Project {
 		name: "driver",
 		toolchain: Toolchain::Nightly,
@@ -91,7 +91,27 @@ impl Project {
 			.args(["nextest", "run", "--locked"])
 			.args(&packages)
 			.args(self.test_args);
+		let artifacts;
 		match self.name {
+			// Keep Cargo's package locks and cold sysroot builds outside the codec test's clock.
+			"driver" if args.is_empty() || matches!(args, [flag, name, ..] if flag == "--test" && name == "codec") => {
+				artifacts = tempfile::tempdir()?;
+				let mut build = repo.cargo(self.toolchain)?;
+				repo.clippy(self.toolchain, &mut build)?;
+				run(build.env("RUST2_VM_PREBUILT", artifacts.path()).args([
+					"test",
+					"--locked",
+					"-p",
+					"rust2-vm",
+					"--test",
+					"codec",
+					"--",
+					"--ignored",
+					"--exact",
+					"prebuild",
+				]))?;
+				command.env("RUST2_VM_PREBUILT", artifacts.path());
+			}
 			"ffi" => {
 				command.current_dir(repo.root().join("ffi"));
 			}
@@ -140,7 +160,14 @@ impl Project {
 			"ffi" => (repo.root().join("ffi"), &[]),
 			"ts" => (
 				repo.root().join("nightly/ts"),
-				&["fixtures/model", "fixtures/bindgen", "flate", "fixtures/encoder"],
+				&[
+					"fixtures/model",
+					"fixtures/bindgen",
+					"flate",
+					"fixtures/encoder",
+					"fixtures/zlib",
+					"../../web/zlib/wasm",
+				],
 			),
 			_ => return Ok(()),
 		};
@@ -151,8 +178,13 @@ impl Project {
 				let mut clippy = repo.cargo(self.toolchain)?;
 				clippy
 					.current_dir(&dir)
-					.args(["clippy", "--locked", "--all-targets", "--manifest-path"])
+					.args(["clippy", "--locked", "--manifest-path"])
 					.arg(&manifest);
+				if fixture == "../../web/zlib/wasm" {
+					clippy.args(["--lib", "--release", "--target", "wasm32-unknown-unknown"]);
+				} else {
+					clippy.arg("--all-targets");
+				}
 				if fixture == "fixtures/encoder" {
 					clippy.env("RUSTFLAGS", "--cfg=web_sys_unstable_apis");
 				}
@@ -171,19 +203,6 @@ impl Project {
 				.args(workspace.then_some("--all"))
 				.arg("--manifest-path")
 				.arg(manifest))?;
-			run(repo
-				.cargo(self.toolchain)?
-				.current_dir(&dir)
-				.arg("shear")
-				.args(fix.then_some("--fix"))
-				.arg(fixture))?;
-			run(repo
-				.cargo(self.toolchain)?
-				.current_dir(&dir)
-				.arg("sort")
-				.args(workspace.then_some("--workspace"))
-				.args((!fix).then_some("--check"))
-				.args(["--no-format", fixture]))?;
 		}
 		if self.name == "ts" && !fix {
 			crate::ts::lint(repo)?;

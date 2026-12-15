@@ -78,18 +78,20 @@ def certificate():
 
 def cpu(pid):
     parent = psutil.Process(pid)
-    total = 0
+    snapshot = {}
     for process in [parent, *parent.children(recursive=True)]:
         try:
             times = process.cpu_times()
-            total += times.user + times.system
+            snapshot[process] = times.user + times.system
         except psutil.NoSuchProcess:
             continue
-    return total * 1000
+    return snapshot
 
 
 async def trial(browser, route, config, assets):
     done = asyncio.get_running_loop().create_future()
+
+    baseline = {}  # psutil.Process identity includes creation time, even if a PID is reused.
 
     async def handle(request):
         path = request.path[1:]
@@ -100,8 +102,12 @@ async def trial(browser, route, config, assets):
             }, text=(
                 f'<script>const config={json.dumps(dict(config, route=route))}</script>'
                 '<script type="module" src="/page.js"></script>'))
+        if path == "start":
+            baseline.update(cpu(proc.pid))
+            return web.Response()
         if path == "cpu":
-            return web.json_response(cpu(proc.pid))
+            sample = cpu(proc.pid)
+            return web.json_response(1000 * sum(t - baseline.get(p, 0) for p, t in sample.items()))
         if path == "done":
             done.set_result(await request.json())
             return web.Response()

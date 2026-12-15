@@ -707,6 +707,16 @@ impl Drop for Roots {
 }
 
 impl Ref {
+	/// `None` of an `Option<&T>` a `_ref` function returns: a null `ptr`, which no use takes.
+	pub fn none() -> Self {
+		Self {
+			ptr: std::ptr::null(),
+			len: 0,
+			node: std::ptr::null(),
+			epoch_and_kind: 0,
+		}
+	}
+
 	/// A `&T` of `ptr`, `len` long, lent from `lends`: from none, a `'static` one; from more
 	/// than one, through a join.
 	pub fn new(ptr: *const c_void, len: usize, lends: &[Lend]) -> Self {

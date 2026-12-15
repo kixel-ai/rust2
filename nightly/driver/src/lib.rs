@@ -25,6 +25,9 @@ pub mod cfg;
 mod metadata;
 pub mod reach;
 pub mod rustc;
+mod vec;
+
+pub use vec::normalize_vec_literals;
 
 pub use rust2_driver_launch as launch;
 

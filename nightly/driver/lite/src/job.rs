@@ -7,6 +7,7 @@ use rust2_driver::rustc::Invocation;
 use rustc_ast as ast;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::{Compiler, Config};
+use rustc_middle::ty::TyCtxt;
 use rustc_span::Symbol;
 
 /// The variable the CLI passes the wrapper its mode in, with its own identity.
@@ -22,6 +23,8 @@ pub(crate) enum Mode {
 	Boundary,
 	/// Those, and the async rules of a poll-first crate.
 	DenyAsync,
+	/// No rules: report what the crate monomorphizes instead.
+	Profile,
 }
 
 impl Mode {
@@ -29,6 +32,7 @@ impl Mode {
 		match self {
 			Mode::Boundary => "boundary",
 			Mode::DenyAsync => "deny-async",
+			Mode::Profile => "profile",
 		}
 	}
 }
@@ -42,6 +46,7 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 		let mode = match key.split_once(':').map(|(mode, _)| mode) {
 			Some("boundary") => Mode::Boundary,
 			Some("deny-async") => Mode::DenyAsync,
+			Some("profile") => Mode::Profile,
 			_ => return Err(format!("{KEY} is malformed: {key}")),
 		};
 		// Never tests, harnessless ones (`--cfg test`) included, or build scripts.
@@ -52,9 +57,15 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 		if test || build_script {
 			return Ok(None);
 		}
-		// Only what cargo was asked for. Cargo's fingerprint omits the selection, which the key
+		// Cargo's fingerprint omits the selection, which the key
 		// holds, so every member records it, and a member compiled unselected compiles again
 		// once a run selects it.
+		// Even unselected members report their crate ID to identify workspace call sites.
+		if mode == Mode::Profile {
+			return Ok(Some(
+				Box::new(Lint { key, mode: Some(mode) }) as rust2_driver::rustc::Job
+			));
+		}
 		if std::env::var_os("CARGO_PRIMARY_PACKAGE").is_none() {
 			return Ok(Some(Box::new(Lint { key, mode: None }) as rust2_driver::rustc::Job));
 		}
@@ -87,7 +98,8 @@ struct Lint {
 
 impl Callbacks for Lint {
 	fn config(&mut self, config: &mut Config) {
-		let Some(mode) = self.mode else {
+		// A profile registers no lints, as stock rustc does not.
+		let Some(mode @ (Mode::Boundary | Mode::DenyAsync)) = self.mode else {
 			return;
 		};
 		config.register_lints = Some(Box::new(move |_, store| {
@@ -103,6 +115,15 @@ impl Callbacks for Lint {
 			.env_depinfo
 			.lock()
 			.insert((Symbol::intern(KEY), Some(Symbol::intern(&self.key))));
+		Compilation::Continue
+	}
+
+	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		if self.mode == Some(Mode::Profile) {
+			let profile = crate::profile::collect(tcx);
+			let json = serde_json::to_string(&profile).expect("a profile serializes");
+			tcx.dcx().note(format!("{}{json}", crate::profile::NOTE));
+		}
 		Compilation::Continue
 	}
 }

@@ -1,5 +1,8 @@
 //! Untimed MoQ Lite group, with a two-byte QUIC frame length in this trace.
 
+use std::future::Future;
+use std::pin::Pin;
+
 /// One group stream, split anywhere inside a length or payload.
 pub struct Group {
 	pending: Vec<u8>,
@@ -12,8 +15,8 @@ impl Group {
 	}
 
 	/// Consume one fragment ending at or before the current frame boundary.
-	pub async fn push(&mut self, fragment: Vec<u8>) -> Vec<u8> {
-		self.pending.extend_from_slice(&fragment);
+	pub async fn push(&mut self, fragment: Pin<Box<dyn Future<Output = Vec<u8>> + Send>>) -> Vec<u8> {
+		self.pending.extend_from_slice(&fragment.await);
 		if self.pending.len() < 2 {
 			return Vec::new();
 		}
