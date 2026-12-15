@@ -3085,7 +3085,7 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
  return;
  }
  if env.contains_key(std::ffi::OsStr::new("PROC_INPUT")){
- std::fs::metadata("/proc/version").unwrap();
+ assert_eq!(std::fs::read("/proc/sys/vm/overcommit_memory").unwrap_err().kind(),std::io::ErrorKind::PermissionDenied);
  }
  let child=std::process::Command::new(std::env::current_exe().unwrap())
  .args(["--exact","sandbox"]).env("VANGO_FIXTURE_CHILD","1").output().unwrap();
@@ -3104,6 +3104,9 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 		let out = h
 			.command(&["test", "-p", "dep", "-v"])
 			.env("PATH", &path)
+			// Shrinking a secondary glibc arena can probe /proc/sys/vm/overcommit_memory.
+			// Keep that uncacheable read exclusive to the explicit PROC_INPUT case.
+			.env("GLIBC_TUNABLES", "glibc.malloc.arena_max=1")
 			.env_remove("VANGO_FIXTURE_CHILD")
 			.env_remove("PROC_INPUT")
 			.env_remove("LINK_INPUT")
@@ -3136,7 +3139,7 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 	}
 	let (ok, hit, log) = run("b", "PROC_INPUT");
 	assert!(
-		ok && !hit && log.contains("virtual filesystem read at /proc/version"),
+		ok && !hit && log.contains("virtual filesystem read at /proc/sys/vm/overcommit_memory"),
 		"{log}"
 	);
 	for _ in 0..2 {
