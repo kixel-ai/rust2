@@ -7,7 +7,7 @@ use rustc_hir::{
 	self as hir,
 	intravisit::{self, Visitor},
 };
-use rustc_middle::ty::{self, TyCtxt};
+use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{Span, def_id::DefId};
 
 #[derive(Default)]
@@ -99,30 +99,109 @@ impl Adapters {
 					Some(Owner::Direct(adt, dir)) => dir == direction && adt == tcx.parent(id),
 					Some(Owner::Helper(span, dir)) => dir == direction && tcx.def_span(id).contains(span),
 					None => false,
-				}
-				&& attrs
-					.iter()
-					.any(|attr| matches!(attr, Attribute::DeriveHelper(attr) if attr.span.contains(call.span)))
+				} && attrs
+				.iter()
+				.any(|attr| matches!(attr, Attribute::DeriveHelper(attr) if attr.span.contains(call.span)))
 		});
 		let resolved = &matches.next()?.resolved;
 		if matches.any(|call| call.resolved != *resolved) {
 			return None;
 		}
-		let shape = match resolved.as_str() {
-			"time::serde::rfc3339::serialize" | "time::serde::rfc3339::deserialize" => Shape::Scalar("rfc3339".into()),
-			"time::serde::rfc3339::option::serialize" | "time::serde::rfc3339::option::deserialize" => {
-				Shape::Nullable(Box::new(Shape::Scalar("rfc3339".into())))
-			}
-			"http_serde::status_code::serialize" | "http_serde::status_code::deserialize" => {
-				Shape::Scalar("http-status-u16".into())
-			}
-			"hex::serde::serialize" | "hex::serde::deserialize" => return encoded(tcx, id, "hex"),
-			name if name.starts_with("serde_with::base64::Base64<") || name.starts_with("serde_with::hex::Hex<") => {
-				return encoded(tcx, id, name);
+		if resolved.starts_with("serde_with::base64::Base64<") || resolved.starts_with("serde_with::hex::Hex<") {
+			return encoded(tcx, id, resolved);
+		}
+		let module = resolved.strip_suffix(if input { "::deserialize" } else { "::serialize" })?;
+		match module {
+			"http_serde::status_code" => Some(Shape::Scalar("http-status-u16".into())),
+			"hex::serde" => encoded(tcx, id, "hex"),
+			"serde_bytes" => byte_adapter(tcx, tcx.type_of(id).instantiate_identity().skip_norm_wip(), input),
+			"uuid::external::serde_support::compact" => Some(Shape::Array(Box::new(Shape::Scalar("u8".into())), 16)),
+			"uuid::external::serde_support::simple" => Some(uuid("simple", input)),
+			"uuid::external::serde_support::braced" => Some(uuid("braced", input)),
+			"uuid::external::serde_support::urn" => Some(uuid("urn", input)),
+			_ => temporal(module),
+		}
+	}
+}
+
+pub fn uuid(format: &str, input: bool) -> Shape {
+	let suffix = if input { "parse" } else { "lower" };
+	Shape::Scalar(format!("uuid::{format}::{suffix}"))
+}
+
+fn temporal(module: &str) -> Option<Shape> {
+	let (name, optional) = if let Some(path) = module.strip_prefix("chrono::datetime::serde::ts_") {
+		let unit = path.strip_suffix("_option").unwrap_or(path);
+		match unit {
+			"seconds" | "milliseconds" | "microseconds" | "nanoseconds" => (format!("chrono::ts_{unit}"), unit != path),
+			_ => return None,
+		}
+	} else if let Some(path) = module.strip_prefix("jiff::fmt::serde::timestamp::") {
+		let (unit, mode) = path.split_once("::")?;
+		match (unit, mode) {
+			("second" | "millisecond" | "microsecond" | "nanosecond", "required" | "optional") => {
+				(format!("jiff::timestamp::{unit}"), mode == "optional")
 			}
 			_ => return None,
+		}
+	} else {
+		let path = module.strip_prefix("time::serde::")?;
+		let kind = path.strip_suffix("::option").unwrap_or(path);
+		let name = match kind {
+			"rfc3339" => "rfc3339".into(),
+			"iso8601"
+			| "timestamp"
+			| "timestamp::milliseconds"
+			| "timestamp::microseconds"
+			| "timestamp::nanoseconds" => format!("time::{kind}"),
+			_ => return None,
 		};
-		Some(shape)
+		(name, kind != path)
+	};
+	let shape = Shape::Scalar(name);
+	Some(if optional {
+		Shape::Nullable(Box::new(shape))
+	} else {
+		shape
+	})
+}
+
+pub fn bytes(input: bool, length: Option<u64>) -> Shape {
+	let byte = Box::new(Shape::Scalar("u8".into()));
+	let array = match length {
+		Some(n) => Shape::Array(byte, n),
+		None => Shape::Sequence(byte),
+	};
+	if !input {
+		return array;
+	}
+	let text = match length {
+		Some(_) => Shape::Encoded {
+			encoding: "utf8".into(),
+			bytes: Box::new(array.clone()),
+		},
+		None => Shape::Scalar("string".into()),
+	};
+	Shape::Union([text, array].into())
+}
+
+fn byte_adapter<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, input: bool) -> Option<Shape> {
+	let slice = |t: Ty<'tcx>| matches!(t.kind(), ty::Slice(byte) if *byte == tcx.types.u8);
+	match ty.kind() {
+		// Borrowed data must come directly from the JSON input buffer.
+		ty::Ref(_, t, _) if input && slice(*t) => Some(Shape::Scalar("borrowed-bytes".into())),
+		ty::Ref(_, t, _) if !input => byte_adapter(tcx, *t, input),
+		ty::Slice(t) if *t == tcx.types.u8 => Some(bytes(input, None)),
+		ty::Array(t, n) if *t == tcx.types.u8 => Some(bytes(input, Some(n.try_to_target_usize(tcx)?))),
+		ty::Adt(adt, args) => match path(tcx, adt.did()).as_str() {
+			"core::option::Option" => Some(Shape::Nullable(Box::new(byte_adapter(tcx, args.type_at(0), input)?))),
+			"alloc::vec::Vec" if args.type_at(0) == tcx.types.u8 => Some(bytes(input, None)),
+			"alloc::boxed::Box" if slice(args.type_at(0)) => Some(bytes(input, None)),
+			"alloc::borrow::Cow" if slice(args.type_at(1)) => Some(bytes(input, None)),
+			"bytes::bytes::Bytes" | "bytes::bytes_mut::BytesMut" => Some(bytes(input, None)),
+			_ => None,
+		},
+		_ => None,
 	}
 }
 

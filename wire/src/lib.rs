@@ -17,7 +17,7 @@ pub enum Direction {
 }
 
 /// A key in one direction, after serde renames, skips and defaults.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Field<T> {
 	/// The shape of a present value, including whether it can be null.
@@ -29,7 +29,7 @@ pub struct Field<T> {
 }
 
 /// The named fields of a JSON object, separate from flattened contributions.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record<T> {
 	/// Keys indexed by wire name.
@@ -57,7 +57,7 @@ pub enum Break<'a> {
 	Alias(&'a str),
 }
 
-impl<T: PartialEq> Record<T> {
+impl Record<Shape> {
 	/// Compare resolved fields in canonical name order. The caller maps breaks to source spans.
 	pub fn changes<'a>(&'a self, new: &'a Self, direction: Direction) -> Vec<Break<'a>> {
 		let mut breaks = Vec::new();
@@ -69,7 +69,7 @@ impl<T: PartialEq> Record<T> {
 				breaks.push(Break::Removed(name));
 				continue;
 			};
-			if old.value != field.value {
+			if !old.value.changes(&field.value, direction).is_empty() {
 				breaks.push(Break::Value(name));
 			}
 			let (writer, reader) = match direction {
@@ -97,7 +97,7 @@ impl<T: PartialEq> Record<T> {
 }
 
 /// Named alternatives of a tagged enum. Untagged enums additionally depend on trial order.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tagged<T> {
 	/// Variants by wire name, including the unit variant used as a fallback.
@@ -156,7 +156,7 @@ pub struct Definition {
 }
 
 /// JSON representation, retaining named references so recursive types have finite locks.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Shape {
 	Unit,
@@ -186,10 +186,12 @@ pub enum Shape {
 	TryFrom(Box<Shape>),
 	/// Serde output conversion into this schema.
 	Into(Box<Shape>),
+	/// Unordered alternatives with no trial-reader precedence.
+	Union(BTreeSet<Shape>),
 }
 
 /// How a tagged enum identifies its variant.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Tag {
 	External,
 	Internal(String),
@@ -248,7 +250,21 @@ impl Shape {
 		}
 		match (self, new) {
 			(Self::Record(a), Self::Record(b)) => a.changes(b, direction),
-			(Self::Flatten(a, x), Self::Flatten(b, y)) if x == y => a.changes(b, direction),
+			(Self::Nullable(a), Self::Nullable(b))
+			| (Self::Sequence(a), Self::Sequence(b))
+			| (Self::Newtype(a), Self::Newtype(b)) => a.changes(b, direction),
+			(Self::Array(a, n), Self::Array(b, m)) if n == m => a.changes(b, direction),
+			(Self::Map(k, a), Self::Map(l, b)) if k.changes(l, direction).is_empty() => a.changes(b, direction),
+			(Self::Union(a), Self::Union(b))
+				if match direction {
+					Direction::Input => a.is_subset(b),
+					Direction::Output => b.is_subset(a),
+				} =>
+			{
+				vec![]
+			}
+			(a, Self::Union(b)) if direction == Direction::Input && b.contains(a) => vec![],
+			(Self::Union(a), b) if direction == Direction::Output && a.contains(b) => vec![],
 			(Self::Enum(t, a), Self::Enum(u, b)) if t.compatible(u, direction) => a.changes(b, direction, t),
 			(
 				Self::Tuple {
@@ -259,7 +275,12 @@ impl Shape {
 					items: b,
 					required: new,
 				},
-			) if a == b && direction == Direction::Input && new <= old => vec![],
+			) if a.len() == b.len()
+				&& (old == new || direction == Direction::Input && new <= old)
+				&& a.iter().zip(b).all(|(a, b)| a.changes(b, direction).is_empty()) =>
+			{
+				vec![]
+			}
 			_ if self == new => vec![],
 			_ => vec![Break::Value("representation")],
 		}
@@ -365,6 +386,11 @@ impl<'a> Scope<'a, '_> {
 			}
 			Shape::Enum(_, tagged) => {
 				for item in tagged.variants.values() {
+					visit(item)?;
+				}
+			}
+			Shape::Union(items) => {
+				for item in items {
 					visit(item)?;
 				}
 			}
