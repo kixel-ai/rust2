@@ -435,7 +435,7 @@ To repeat, build separate release binaries for each revision (use separate Cargo
 
 Run `nix develop .#build-experiments --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
 
-The private scratch directory holds Cargo’s `--timings` report as `cargo-<round>.html` for each pair and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
+The private directory `.tmp/vango-bench/cold-pairs/<corpus>/` survives ordinary benchmark runs. It holds Cargo’s `--timings` report as `cargo-<round>.html` for each pair and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
 
 On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-experiments shell, set:
 
@@ -473,7 +473,7 @@ The savings amount to roughly 0.3% and 0.5% of the respective cold builds. To me
 ```bash
 jq '([.actions[] | select(.kind == "link").start_ns] | min) as $start |
     ($start - ([.actions[] | select(.kind != "link").end_ns] | max)) / 1e6' \
-    .tmp/vango-bench/{rust2,moq}/cold-*.json
+    .tmp/vango-bench/cold-pairs/{rust2,moq}/cold-*.json
 ```
 
 Five alternating cold pairs with parallel inspection, matched LLD and no timers on 2026-12-14 UTC had zero build failures, incomplete traces or cache hits. Each row gives medians and ranges. The phase improvement is too small to establish an end-to-end speedup or parity. On rust2, the integration test still took 1.00–1.22 s after the binary finished.
@@ -527,6 +527,34 @@ On rust2, the `aws-lc-sys` script started within 0.18 s of Cargo in each trace b
 On moq, the same script also ran longer in all five pairs. Its downstream `object_store` library released the `workspace-hack` build script immediately on completion in both tools. The `moq-net` test started between 0.62 s earlier and 1.04 s later under Vango, and its duration varied by more than the whole link phase. The paired ratios straddle parity. Neither this result nor the change from the preceding batch establishes a whole-build win.
 
 In a separate diagnostic pair on moq, the script ran from 3.14 to 9.09 s under Cargo and 2.81 to 13.08 s under Vango. Both output directories had 390 object files. Sorting their modification times, the interval between the 20th and 30th percentiles was 0.41 s for Cargo and 4.03 s for Vango. That puts much of this outlier inside native compilation. It does not identify the source of the stall.
+
+#### Native children and fingerprint writes
+
+On 2026-12-15 UTC on shared 64-CPU aarch64 Linux, one diagnostic cold pair per corpus used stock rustc 1.98.1 and the shell's GNU ld 2.46. A temporary Linux preload probe in the `aws-lc-sys` build script timestamped successful fork and spawn calls, matching waits, and single-byte reads and writes on the pipe identified by `CARGO_MAKEFLAGS`. Count live direct children from creation to reap, including probes and archiving. Count borrowed tokens by subtracting successful writes from successful reads. Each script also has one implicit token. The last column runs from the final token return to process exit.
+
+| Corpus | Tool | Script process s | Children | Peak live | Tokens borrowed / returned | Peak borrowed | After return s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 | Cargo | 4.64 | 422 | 59 | 376 / 376 | 58 | 0.56 |
+| rust2 | Vango | 6.10 | 423 | 60 | 376 / 376 | 59 | 2.26 |
+| moq | Cargo | 4.20 | 425 | 49 | 349 / 349 | 48 | 0.88 |
+| moq | Vango | 17.84 | 425 | 60 | 379 / 379 | 59 | 6.17 |
+
+Every spawn had a matching wait. Vango reached at least Cargo's peak concurrency. After returning its last token each script still ran 20 or 21 serial children. The `cc` crate batches object paths into archive commands of roughly 4,000 bytes. The longer serial phase accounts for most of the rust2 process difference in this sample. These probes do not measure all time waiting for pipe readiness or establish a scheduling win.
+
+The Vango script actions took another 685 ms on rust2 and 692 ms on moq outside the child. One cost was writing the local JSON fingerprint. The moq script printed 312,051 bytes, serialized as individual numbers in a 1,203,889-byte stamp. Five alternating replays took 230 ms (221–289) writing directly and 14 ms (7–23) buffered, including reading and decoding the input. All ten files matched the original byte for byte. Buffering saves about 0.2 seconds here, a fraction of a percent of the moq build. It cannot close a multi-second gap alone.
+
+To repeat, save the `aws-lc-sys` run's JSON from `target/vango/debug/.fingerprint/` before the benchmark removes the target. Identify it by the script's output paths. In a release build, deserialize it as `exec::Stamp`, then serialize to a fresh temporary file with `serde_json::to_writer`, directly or through `BufWriter`. Flush before persisting. Alternate the order with `hyperfine --runs 1 --shell none` and compare each result with `cmp`.
+
+Five alternating pairs per corpus with buffering and no probe used the same GNU linker and matched dev opt-level 0. All 20 builds succeeded. All ten Vango traces were complete with no reuse. Times are seconds, median (range). The final column is the paired difference in `aws-lc-sys` run duration including fingerprinting.
+
+| Corpus | Actions | Cargo | Vango | Vango / Cargo | Vango links | Script Δ s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 | 241 | 25.34 (21.75–33.63) | 32.98 (26.78–38.47) | 1.228 (1.144–1.395) | 2.31 (2.20–4.00) | -0.20 (-1.87 to +3.44) |
+| moq | 558 | 53.57 (46.95–109.31) | 56.96 (48.76–80.39) | 1.051 (0.721–1.202) | 6.80 (5.76–8.55) | -0.54 (-8.58 to +0.72) |
+
+The script difference changed sign on both corpora. On rust2, Vango started the `build` integration test within 4 ms of binary completion. The test took 2.15 s (1.53–2.19) before the separate links. Cargo overlapped its test with the binary for 4.12 s (3.23–6.23), including linking. On moq the `moq-net` test duration difference ranged from -25.15 to +2.67 s. The small fingerprint saving is below whole-build variation. Vango remained slower in all five rust2 pairs.
+
+The previous LLD series is not a baseline for these GNU ld runs. With bundled LLD, `vangod` failed to link against prelinked Zstandard both with and without the probe. GNU ld leaves those crates static. The uninstrumented LLD reproduction overlapped part of the third rust2 pair on this shared host.
 
 ### Cold builds with normal defaults
 
