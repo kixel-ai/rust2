@@ -170,7 +170,8 @@ fn matrix() -> Fixture {
 		json!("é"),
 		json!("abc"),
 		json!("\n"),
-		json!([0, 255]),
+		json!(bytes::Bytes::from_static(&[0, 255])),
+		json!(serde_bytes::Bytes::new(&[255, 0, 1])),
 		json!([256]),
 		json!([-1, 0]),
 	];
@@ -296,12 +297,16 @@ fn native_ecosystem() {
 		String::from_utf8(command(env!("CARGO_BIN_EXE_rust2-wire"), &[action, "--", "--offline"], ok).stderr).unwrap()
 	};
 	let deps = include_str!("../../Cargo.toml")
-		.split_once("# Offline ecosystem fixture dependencies")
+		.split_once("[dev-dependencies]")
 		.unwrap()
 		.1
 		.split_once("[lints]")
 		.unwrap()
-		.0;
+		.0
+		.lines()
+		.filter(|line| !line.starts_with("hex =") && !line.starts_with("serde_with ="))
+		.collect::<Vec<_>>()
+		.join("\n");
 	let setup = |human: bool| {
 		let deps = if human {
 			deps.to_owned()
