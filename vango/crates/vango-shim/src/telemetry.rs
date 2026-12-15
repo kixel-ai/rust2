@@ -1,5 +1,5 @@
-//! Each wrapper process serves one action on its current-thread runtime. Only that thread
-//! decides the outcome, including after a fork and before returning control to Cargo.
+//! Each wrapper owns its action on the current-thread runtime. Concurrent compiler requests
+//! have task-local outcomes so their hits and misses never change the enclosing script's record.
 use std::{cell::Cell, process::ExitCode};
 use vango_cache::{
 	Error, Source,
@@ -29,7 +29,43 @@ pub fn run(action: impl FnOnce() -> ExitCode) -> ExitCode {
 	code
 }
 
+#[cfg(target_os = "linux")]
+tokio::task_local! {static COMPILER: Cell<Attempt>;}
+
+#[cfg(target_os = "linux")]
+/// Publish one compiler outcome on behalf of the waiting trampoline.
+pub async fn broker<T>(job: impl Future<Output = Result<(u8, T), String>>) -> Result<(u8, T), String> {
+	COMPILER
+		.scope(
+			Cell::new(Attempt {
+				outcome: Outcome::Bypassed,
+				incomplete: false,
+			}),
+			async {
+				let result = job.await;
+				if Summary::enabled() {
+					publish(
+						COMPILER.with(Cell::get),
+						if matches!(result, Ok((0, _))) {
+							ExitCode::SUCCESS
+						} else {
+							ExitCode::FAILURE
+						},
+					);
+				}
+				result
+			},
+		)
+		.await
+}
+
 fn update(change: impl FnOnce(&mut Attempt)) {
+	#[cfg(target_os = "linux")]
+	if let Ok(mut attempt) = COMPILER.try_with(Cell::get) {
+		change(&mut attempt);
+		COMPILER.with(|cell| cell.set(attempt));
+		return;
+	}
 	if let Some(mut attempt) = ATTEMPT.get() {
 		change(&mut attempt);
 		ATTEMPT.set(Some(attempt));
@@ -84,6 +120,10 @@ pub fn bypass() {
 /// The uploader can outlive Cargo. Taking the attempt here prevents a second record at exit.
 pub fn finish(code: ExitCode) {
 	let Some(attempt) = ATTEMPT.take() else { return };
+	publish(attempt, code);
+}
+
+fn publish(attempt: Attempt, code: ExitCode) {
 	let mut summary = Summary::default();
 	summary.incomplete = attempt.incomplete || matches!(attempt.outcome, Outcome::Bypassed);
 	summary.record(if code == ExitCode::SUCCESS {

@@ -1,0 +1,273 @@
+//! One connection per compiler. The trampoline stays alive until the compiler has finished.
+use super::*;
+use std::os::unix::{fs::PermissionsExt, net::UnixStream, process::CommandExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use vango_cache::Producer;
+
+#[derive(Serialize, Deserialize)]
+struct Request {
+	chosen: String,
+	args: Vec<String>,
+	cwd: PathBuf,
+	env: Vec<(OsString, OsString)>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Response {
+	Local,
+	Done {
+		code: u8,
+		files: Inputs,
+		stdout: Vec<u8>,
+		stderr: Vec<u8>,
+	},
+}
+
+fn inside(out: &Path, output: &Path) -> bool {
+	let (Ok(root), Some(parent)) = (out.canonicalize(), output.parent()) else {
+		return false;
+	};
+	if output.file_name().is_none() || !parent.canonicalize().is_ok_and(|dir| dir.starts_with(root)) {
+		return false;
+	}
+	match output.symlink_metadata() {
+		Ok(meta) => {
+			use std::os::unix::fs::MetadataExt;
+			meta.is_file() && meta.nlink() == 1
+		}
+		Err(error) => error.kind() == io::ErrorKind::NotFound,
+	}
+}
+
+pub(super) fn request(socket: &OsStr, chosen: &str, args: &[String], output: &str) -> io::Result<Option<(u8, Inputs)>> {
+	let cwd = env::current_dir()?;
+	// Reject obvious external writes here. Resolve all components in the parent,
+	// where canonicalization does not add a trace stop for every directory.
+	if !env::var_os("OUT_DIR").is_some_and(|out| cwd.join(output).starts_with(cwd.join(out))) {
+		return Ok(None);
+	}
+	let mut client = UnixStream::connect(socket)?;
+	let mut data = serde_json::to_vec(&Request {
+		chosen: chosen.to_owned(),
+		args: args.to_vec(),
+		cwd,
+		env: env::vars_os().collect(),
+	})?;
+	data.push(b'\n');
+	client.write_all(&data)?;
+	let mut bytes = Vec::new();
+	io::Read::read_to_end(&mut client, &mut bytes)?;
+	match serde_json::from_slice(&bytes)? {
+		Response::Local => Ok(None),
+		Response::Done {
+			code,
+			files,
+			stdout,
+			stderr,
+		} => {
+			io::stdout().write_all(&stdout)?;
+			io::stderr().write_all(&stderr)?;
+			Ok(Some((code, files)))
+		}
+	}
+}
+
+pub(super) struct Reply {
+	socket: tokio::net::UnixStream,
+	pub(super) stdout: Vec<u8>,
+	pub(super) stderr: Vec<u8>,
+	upload: Option<(Option<Producer>, Submission)>,
+}
+
+impl Reply {
+	pub(super) fn stage(
+		&mut self,
+		producer: Option<Producer>,
+		mut submission: Submission,
+		object: Vec<u8>,
+	) -> Result<(), String> {
+		// The script can rename or overwrite the object the moment it gets the response.
+		let payload = &mut submission.outputs[0].payload;
+		let Payload::File(path) = payload else {
+			unreachable!("object is first")
+		};
+		let mode = fs::metadata(path)
+			.map_err(|error| error.to_string())?
+			.permissions()
+			.mode();
+		*payload = Payload::Bytes {
+			data: object,
+			mode: Mode::new(mode & 0o777).map_err(|error| error.to_string())?,
+		};
+		self.upload = Some((producer, submission));
+		Ok(())
+	}
+
+	pub(super) async fn run(
+		&mut self,
+		mut command: Command,
+	) -> io::Result<(std::process::ExitStatus, std::time::Duration, Vec<u8>, Vec<u8>)> {
+		use rustix::process::{Pid, PidfdFlags, Signal, kill_process_group, pidfd_open};
+		let mut child = command
+			.process_group(0)
+			.stdin(Stdio::null())
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped())
+			.spawn()?;
+		let pid = Pid::from_child(&child);
+		let stdout = compile::tee(child.stdout.take().expect("piped"), io::sink());
+		let stderr = compile::tee(child.stderr.take().expect("piped"), io::sink());
+		// Keep the group leader unreaped until cancellation is decided, so its PID cannot be recycled.
+		let completed = async {
+			let pidfd = pidfd_open(pid, PidfdFlags::empty())?;
+			// SAFETY: AsyncFd owns the descriptor until deregistration.
+			let fd = unsafe { tokio::io::unix::AsyncFd::register(pidfd) }?;
+			fd.readable().await.map(drop)
+		};
+		let result = tokio::select! {
+			result = completed => result,
+			_ = self.socket.read_u8() => Err(io::Error::new(io::ErrorKind::ConnectionAborted, "compiler client disconnected")),
+		};
+		if result.is_err() {
+			let _ = kill_process_group(pid, Signal::KILL);
+		}
+		let (status, cpu) = vango_cache::wait(&mut child)?;
+		result?;
+		Ok((
+			status,
+			cpu,
+			stdout.join().expect("compiler stdout")?,
+			stderr.join().expect("compiler stderr")?,
+		))
+	}
+}
+
+pub(super) fn command(compile: &Compile<'_>) -> Command {
+	let mut command = Command::new(compile.action.cwd.join(&compile.identity[0]));
+	command
+		.current_dir(&compile.action.cwd)
+		.env_clear()
+		.envs(&compile.action.env)
+		.args(&compile.invocation.programs[1..])
+		.args(&compile.invocation.args);
+	for name in [COMPILERS, REPORT, ROOTS, SOCKET, BROKER] {
+		command.env_remove(name);
+	}
+	command
+}
+
+pub async fn handle(
+	mut socket: tokio::net::UnixStream,
+	parent: Arc<Action>,
+	cache: Arc<Cache>,
+	compilers: &BTreeMap<String, String>,
+) -> io::Result<()> {
+	use tokio::io::AsyncBufReadExt;
+	let mut buf = Vec::new();
+	// Linux execve bounds argv and envp. Allow for JSON byte-array encoding.
+	// SAFETY: sysconf reads a process limit and takes no pointers.
+	let max = u64::try_from(unsafe { libc::sysconf(libc::_SC_ARG_MAX) }).map_err(io::Error::other)?;
+	let mut reader = tokio::io::BufReader::new((&mut socket).take(max * 8));
+	reader.read_until(b'\n', &mut buf).await?;
+	let Request { chosen, args, cwd, env } = serde_json::from_slice(&buf)?;
+	let action = Arc::new(Action {
+		cwd,
+		env: env.into_iter().collect(),
+		state: parent.state.clone(),
+		roots: parent.roots.clone(),
+		script: parent.script.clone(),
+	});
+	let local = serde_json::to_vec(&Response::Local)?;
+	if !compilers.values().any(|value| value == &chosen)
+		|| !action.cwd.is_absolute()
+		|| action.var("DEPENDENCIES_OUTPUT").is_some()
+		|| action.var("SUNPRO_DEPENDENCIES").is_some()
+	{
+		return socket.write_all(&local).await;
+	}
+	let mut invocation = Invocation::parse(&chosen, &action.cwd);
+	invocation.args.extend(args);
+	let Some(compiler) = invocation.programs.last() else {
+		return socket.write_all(&local).await;
+	};
+	let driver = Driver::of(compiler);
+	let Plan::Compile { source, output, debug } = Plan::of(driver, &invocation.args) else {
+		return socket.write_all(&local).await;
+	};
+	if driver != Driver::Gnu
+		|| !parent
+			.var("OUT_DIR")
+			.is_some_and(|dir| inside(&parent.cwd.join(dir), &action.cwd.join(&output)))
+	{
+		return socket.write_all(&local).await;
+	}
+	// Resolve the chosen compiler in the caller's directory and PATH, never the broker's.
+	let Some(identity) = invocation
+		.programs
+		.iter()
+		.map(|program| {
+			let path = Path::new(program);
+			if path.components().count() > 1 {
+				return Some(action.cwd.join(path));
+			}
+			env::split_paths(action.var("PATH")?)
+				.map(|dir| action.cwd.join(dir).join(path))
+				.find(|path| path.is_file())
+		})
+		.collect::<Option<Vec<_>>>()
+	else {
+		return socket.write_all(&local).await;
+	};
+	let keyed = action
+		.env
+		.keys()
+		.filter_map(|name| name.to_str())
+		.filter(|name| keyed_env(name).is_some())
+		.map(str::to_owned)
+		.collect::<Vec<_>>();
+	let roots = invocation.roots(&action, &output, debug);
+	let compile = Compile {
+		action,
+		invocation: &invocation,
+		driver,
+		source: source.into(),
+		output: output.clone().into(),
+		identity: &identity,
+		roots,
+	};
+	let key = compile.key(&keyed).map_err(io::Error::other)?;
+	let mut delivery = Delivery::Broker(Box::new(Reply {
+		socket,
+		stdout: Vec::new(),
+		stderr: Vec::new(),
+		upload: None,
+	}));
+	let (code, mut files) = crate::telemetry::broker(compile.serve(key, &cache, &mut delivery))
+		.await
+		.map_err(io::Error::other)?;
+	if let Ok((paths, _)) = &mut files {
+		paths.extend(identity);
+	}
+	let Delivery::Broker(reply) = delivery else {
+		unreachable!()
+	};
+	let Reply {
+		mut socket,
+		stdout,
+		stderr,
+		upload,
+	} = *reply;
+	socket
+		.write_all(&serde_json::to_vec(&Response::Done {
+			code,
+			files,
+			stdout,
+			stderr,
+		})?)
+		.await?;
+	drop(socket);
+	if let Some((producer, submission)) = upload {
+		native::store(&cache, producer, submission, &output).await;
+	}
+	Ok(())
+}

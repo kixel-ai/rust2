@@ -190,13 +190,15 @@ pub fn run(real: PathBuf) -> ExitCode {
 			return uncached();
 		}
 	};
-	runtime.block_on(serve(action, real, interposed, chose))
+	tokio::task::LocalSet::new().block_on(&runtime, serve(action, real, interposed, chose))
 }
 
 /// The environment as the build gave it, the one the script runs in, its compilers interposed, and the
 /// variables that chose them. A compiler variable an outer build script's run pointed at a trampoline, as a
 /// nested `cargo` inherits, maps back to the command it stands for.
 fn environments(mut given: Env) -> (Env, Env, Vec<String>) {
+	given.remove(std::ffi::OsStr::new(cc::BROKER));
+	given.remove(std::ffi::OsStr::new(cc::REPORT));
 	given.remove(std::ffi::OsStr::new(cc::ROOTS));
 	given.remove(std::ffi::OsStr::new(cc::SOCKET));
 	let compilers: BTreeMap<String, String> = given
@@ -226,7 +228,7 @@ fn command(real: &Path, env: &Env) -> Command {
 
 async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>) -> ExitCode {
 	let cache = match Cache::discover() {
-		Ok(cache) => cache,
+		Ok(cache) => Arc::new(cache),
 		Err(error) => {
 			compile::warn(&error);
 			return replace(command(&real, &env));
@@ -260,7 +262,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		}
 	};
 	let mut run = command(&real, &env);
-	let roots = match serde_json::to_string(&action.script) {
+	let roots = match serde_json::to_string(&*action.script) {
 		Ok(roots) => roots,
 		Err(error) => {
 			eprintln!("vango-shim: running the build script uncached: encoding roots: {error}");
@@ -270,6 +272,18 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	run.env(cc::REPORT, &report)
 		.env(cc::ROOTS, roots)
 		.env(cc::SOCKET, cache.endpoint.path());
+	#[cfg(target_os = "linux")]
+	let broker = if let Some(compilers) = env.get(std::ffi::OsStr::new(cc::COMPILERS)) {
+		match Broker::bind(&mut run, compilers) {
+			Ok(broker) => Some(broker),
+			Err(error) => {
+				eprintln!("vango-shim: starting the compiler broker: {error}");
+				return ExitCode::FAILURE;
+			}
+		}
+	} else {
+		None
+	};
 	crate::telemetry::executing();
 	let started = SystemTime::now();
 	run.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -278,18 +292,58 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		Ok(()) => Trace::spawn(run).map(|(child, trace)| (child, Ok(trace))),
 		Err(error) => run.spawn().map(|child| (child.into(), Err(error))),
 	};
-	let ran = spawned.and_then(|(mut child, trace)| {
-		let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
-		let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
-		let (status, cpu) = child.wait()?;
-		Ok((
-			status,
-			cpu,
-			stdout.join().expect("tee thread")?,
-			stderr.join().expect("tee thread")?,
-			trace.and_then(Trace::finish),
-		))
-	});
+	let wait = move || {
+		spawned.and_then(|(mut child, trace)| {
+			let stdout = compile::tee(child.stdout.take().expect("piped"), io::stdout());
+			let stderr = compile::tee(child.stderr.take().expect("piped"), io::stderr());
+			let (status, cpu) = child.wait()?;
+			Ok((
+				status,
+				cpu,
+				stdout.join().expect("tee thread")?,
+				stderr.join().expect("tee thread")?,
+				trace.and_then(Trace::finish),
+			))
+		})
+	};
+	#[cfg(target_os = "linux")]
+	let ran = match broker {
+		Some(broker) => {
+			let mut wait = tokio::task::spawn_blocking(wait);
+			let mut jobs = tokio::task::JoinSet::new();
+			let result = loop {
+				tokio::select! {
+					result = &mut wait => break result.expect("script wait"),
+					accepted = broker.listener.accept() => {
+						let (socket, _) = accepted.expect("accepting compiler");
+						let action = action.clone();
+						let cache = cache.clone();
+						let compilers = broker.compilers.clone();
+						jobs.spawn_local(async move { cc::handle(socket, action, cache, &compilers).await });
+					}
+				}
+			};
+			drop(broker);
+			// Each client receives the result before its upload. Keep the runtime alive for all stores.
+			let mut failed = false;
+			while let Some(job) = jobs.join_next().await {
+				if let Err(error) = job.expect("compiler broker") {
+					eprintln!("vango-shim: serving compiler: {error}");
+					failed = true;
+				}
+			}
+			// A script may deliberately cancel a compiler. Its own status still stands,
+			// but the missing report rules out caching even with explicit rerun directives.
+			if failed && let Ok((status, ..)) = &result {
+				crate::telemetry::incomplete();
+				return exit(*status);
+			}
+			result
+		}
+		None => wait(),
+	};
+	#[cfg(not(target_os = "linux"))]
+	let ran = wait();
 	let (status, cpu, stdout, stderr, reads) = match ran {
 		Ok(ran) => ran,
 		Err(error) => {
@@ -453,6 +507,13 @@ impl Run<'_> {
 		}
 
 		let files = native::files(&out_dir)?;
+		// Every translation unit reports its whole include tree.
+		paths.sort_unstable();
+		paths.dedup();
+		vars.sort_unstable();
+		vars.dedup();
+		tied.sort_unstable();
+		tied.dedup();
 		for path in paths {
 			if path.starts_with(&out_dir) {
 				continue;
@@ -693,3 +754,28 @@ fn default_compiler(triple: &str, env: &Env, read: &mut Vec<String>) -> Option<D
 
 #[cfg(test)]
 mod test;
+
+#[cfg(target_os = "linux")]
+struct Broker {
+	listener: tokio::net::UnixListener,
+	_dir: tempfile::TempDir,
+	compilers: Arc<BTreeMap<String, String>>,
+}
+
+#[cfg(target_os = "linux")]
+impl Broker {
+	fn bind(run: &mut Command, compilers: &std::ffi::OsStr) -> io::Result<Self> {
+		use std::os::unix::fs::PermissionsExt;
+		let dir = tempfile::Builder::new()
+			.permissions(fs::Permissions::from_mode(0o700))
+			.tempdir_in("/tmp")?;
+		let path = dir.path().join("cc");
+		let listener = tokio::net::UnixListener::bind(&path)?;
+		run.env(cc::BROKER, path);
+		Ok(Self {
+			listener,
+			_dir: dir,
+			compilers: Arc::new(serde_json::from_slice(compilers.as_encoded_bytes())?),
+		})
+	}
+}

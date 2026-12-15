@@ -128,6 +128,10 @@ fn refuses_what_it_cannot_observe() {
 		// Links, and compiles of more or less than one source to one object.
 		&["a.o", "-o", "a"][..],
 		&["-c", "a.c", "b.c", "-o", "a.o"],
+		// GCC -MD omits assembler .include and .incbin inputs.
+		&["-c", "a.S", "-o", "a.o"],
+		&["-c", "a.s", "-o", "a.o"],
+		&["-x", "assembler-with-cpp", "-c", "a.c", "-o", "a.o"],
 		&["-c", "a.c"],
 		&["-c", "a.c", "-o", "-"],
 		// Files of their own, beside the object.
