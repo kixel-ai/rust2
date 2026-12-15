@@ -449,18 +449,23 @@ fn api_export() -> &'static Path {
 	})
 }
 
-fn build_glue(out: &Path, target: &Path, feature: &str) -> Output {
-	run(cargo()
-		.args(["build", "--quiet", "--locked", "--manifest-path"])
+fn glue(out: &Path, target: &Path) -> Command {
+	let mut cmd = cargo();
+	cmd.args(["rustc", "--lib", "--quiet", "--locked", "--manifest-path"])
 		.arg(out.join("Cargo.toml"))
 		.arg("--target-dir")
 		.arg(target)
-		.args(["--features", feature])
-		.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
+		.env("RUSTFLAGS", "-D warnings");
+	cmd
+}
+
+fn python_glue(out: &Path, target: &Path) {
+	run(glue(out, target).args(["--features", "python", "--crate-type", "cdylib"]));
 }
 
 fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
-	let built = build_glue(out, target, "kotlin,c");
+	// A --print in RUSTFLAGS makes mbx bypass every dependency. Only the static library needs it.
+	let built = run(glue(out, target).args(["--features", "kotlin,c", "--", "--print=native-static-libs"]));
 	let lib = target.join("debug");
 	let staticlib = lib.join(if cfg!(target_env = "msvc") {
 		format!("{name}.lib")
@@ -489,7 +494,7 @@ fn api_python_dir() -> &'static Path {
 	TESTS.once(&PYTHON, "api-python", || {
 		let out = api_export();
 		let target = scratch().join("api/glue-python");
-		build_glue(out, &target, "python");
+		python_glue(out, &target);
 		let lib = target.join("debug").join(PYTHON_LIB);
 		assert_only_entries(&lib, &["PyInit__api", "PyModExport__api"]);
 		let dir = scratch().join("api/python");
