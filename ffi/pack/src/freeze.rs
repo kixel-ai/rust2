@@ -17,6 +17,7 @@ use crate::git::{GENERATED, parse};
 
 #[cfg(test)]
 mod test;
+mod workspace;
 
 /// The crate's directory, relative to the repository's root.
 pub const CRATE: &str = "ffi/std";
@@ -217,6 +218,7 @@ pub fn packaged(path: &str) -> bool {
 /// `targets`, read in order; failing if `cargo-semver-checks` itself fails. `--release-type
 /// minor` fails only the lints that need an incompatible release.
 pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Option<Break>> {
+	let root = root.canonicalize()?;
 	let crate_dir = root.join(CRATE);
 	let features = |manifest: &[u8], what: &str| -> Result<BTreeSet<String>> {
 		let manifest = parse(manifest, what)?;
@@ -242,8 +244,8 @@ pub fn api(root: &Path, baseline: &Baseline, targets: &[Target]) -> Result<Optio
 		std::env::var("CARGO_ENCODED_RUSTFLAGS").ok(),
 		std::env::var("RUSTFLAGS").ok(),
 	);
-	let scratch = tempfile::tempdir().context("creating the baseline's directory")?;
-	let baseline_root = materialize(baseline, root, scratch.path())?;
+	let scratch = workspace::create(&root, "baseline").context("creating the baseline's directory")?;
+	let baseline_root = materialize(baseline, &root, scratch.path())?;
 	let check = |target: &Target| -> Result<Output> {
 		// From the crate's directory, so rustup builds with its own toolchain's rustdoc.
 		Command::new("cargo")

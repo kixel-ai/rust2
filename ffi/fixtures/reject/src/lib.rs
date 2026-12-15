@@ -969,16 +969,16 @@ pub fn reseat(size: &mut std::sync::Arc<dep::Size>) {
 	*size = std::sync::Arc::new(**size);
 }
 
-/// Holds a value it lends only as an error, which crosses as a clone, never lent.
-pub struct Keeper(Opaque);
+/// Holds a value it lends only as an error, which only C's twin carries.
+pub struct Keeper(Lone);
 
 impl Keeper {
 	pub fn new() -> Self {
-		Self(Opaque(0))
+		Self(Lone(0))
 	}
 
-	/// Its value, lent as an error: only the value returned itself is lent.
-	pub fn check(&self) -> Result<u8, &Opaque> {
+	/// Its value, lent as an error: the legacy form cannot clone it.
+	pub fn check(&self) -> Result<u8, &Lone> {
 		Err(&self.0)
 	}
 }

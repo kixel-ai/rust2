@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x455e563f843217a6ULL)
+#define MOQ_CONTRACT ((uint64_t)0xb08b9bdae820066aULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)2)
@@ -4076,6 +4076,7 @@ MOQ_MUST_USE std_buf moq_Park_debug_ref(moq_Park_ref self, std_status *status);
 MOQ_MUST_USE moq_Park *moq_Park_default(void);
 MOQ_MUST_USE moq_Park *moq_Park_new(moq_Waiter *waiter, std_status *status);
 MOQ_MUST_USE moq_Waiter *moq_Park_hold(moq_Park *self, std_waker cx, std_status *status);
+moq_Waiter_ref moq_Park_hold_ref(moq_Park_mut self, std_waker cx, std_status *status);
 void moq_Waiter_free(moq_Waiter *self);
 void moq_Waiter_drop(moq_Waiter *self, std_status *status);
 static inline moq_Waiter_ref moq_Waiter_as_ref(const moq_Waiter *self) {
@@ -4350,11 +4351,15 @@ MOQ_MUST_USE moq_Server_accept_Session_future *moq_Server_accept_Session(const m
 MOQ_MUST_USE std_poll moq_Server_accept_Session_start(const moq_Server *self, moq_clock_Instant now, moq_transport_memory_Session *session, moq_Session **out0, moq_Driver **out1, moq_Error **err, moq_Server_accept_Session_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_Server_accept_Session_poll(moq_Server_accept_Session_future *future, std_waker waker, moq_Session **out0, moq_Driver **out1, moq_Error **err);
 void moq_Server_accept_Session_future_free(moq_Server_accept_Session_future *future);
+MOQ_MUST_USE moq_Server_accept_Session_future *moq_Server_accept_Session_ref(moq_Server_ref self, moq_clock_Instant now, moq_transport_memory_Session *session, std_status *status);
+MOQ_MUST_USE std_poll moq_Server_accept_Session_start_ref(moq_Server_ref self, moq_clock_Instant now, moq_transport_memory_Session *session, moq_Session **out0, moq_Driver **out1, moq_Error **err, moq_Server_accept_Session_future **future, std_status *status);
 typedef struct moq_Server_handshake_Session_future moq_Server_handshake_Session_future;
 MOQ_MUST_USE moq_Server_handshake_Session_future *moq_Server_handshake_Session(const moq_Server *self, moq_clock_Instant now, moq_transport_memory_Session *session, std_status *status);
 MOQ_MUST_USE std_poll moq_Server_handshake_Session_start(const moq_Server *self, moq_clock_Instant now, moq_transport_memory_Session *session, moq_server_Handshake **out, moq_Error **err, moq_Server_handshake_Session_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_Server_handshake_Session_poll(moq_Server_handshake_Session_future *future, std_waker waker, moq_server_Handshake **out, moq_Error **err);
 void moq_Server_handshake_Session_future_free(moq_Server_handshake_Session_future *future);
+MOQ_MUST_USE moq_Server_handshake_Session_future *moq_Server_handshake_Session_ref(moq_Server_ref self, moq_clock_Instant now, moq_transport_memory_Session *session, std_status *status);
+MOQ_MUST_USE std_poll moq_Server_handshake_Session_start_ref(moq_Server_ref self, moq_clock_Instant now, moq_transport_memory_Session *session, moq_server_Handshake **out, moq_Error **err, moq_Server_handshake_Session_future **future, std_status *status);
 void moq_Session_free(moq_Session *self);
 void moq_Session_drop(moq_Session *self, std_status *status);
 static inline moq_Session_ref moq_Session_as_ref(const moq_Session *self) {
@@ -4378,6 +4383,8 @@ MOQ_MUST_USE moq_Session_peer_implementation_future *moq_Session_peer_implementa
 MOQ_MUST_USE std_poll moq_Session_peer_implementation_start(const moq_Session *self, std_buf *out, moq_Session_peer_implementation_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_Session_peer_implementation_poll(moq_Session_peer_implementation_future *future, std_waker waker, std_buf *out);
 void moq_Session_peer_implementation_future_free(moq_Session_peer_implementation_future *future);
+MOQ_MUST_USE moq_Session_peer_implementation_future *moq_Session_peer_implementation_ref(moq_Session_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_Session_peer_implementation_start_ref(moq_Session_ref self, std_buf *out, moq_Session_peer_implementation_future **future, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Consumer *moq_Session_send_bandwidth(const moq_Session *self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Consumer *moq_Session_send_bandwidth_ref(moq_Session_ref self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Allocator *moq_Session_allocator(const moq_Session *self, std_status *status);
@@ -4400,6 +4407,8 @@ MOQ_MUST_USE moq_Session_closed_future *moq_Session_closed(const moq_Session *se
 MOQ_MUST_USE std_poll moq_Session_closed_start(const moq_Session *self, moq_Error **out, moq_Session_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_Session_closed_poll(moq_Session_closed_future *future, std_waker waker, moq_Error **out);
 void moq_Session_closed_future_free(moq_Session_closed_future *future);
+MOQ_MUST_USE moq_Session_closed_future *moq_Session_closed_ref(moq_Session_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_Session_closed_start_ref(moq_Session_ref self, moq_Error **out, moq_Session_closed_future **future, std_status *status);
 MOQ_MUST_USE bool moq_Session_goaway(const moq_Session *self, moq_goaway_Goaway *goaway, moq_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_Session_goaway_ref(moq_Session_ref self, moq_goaway_Goaway *goaway, moq_Error **err, std_status *status);
 MOQ_MUST_USE moq_goaway_Consumer *moq_Session_draining(const moq_Session *self, std_status *status);
@@ -4409,6 +4418,8 @@ MOQ_MUST_USE moq_Session_idle_future *moq_Session_idle(const moq_Session *self, 
 MOQ_MUST_USE std_poll moq_Session_idle_start(const moq_Session *self, moq_Session_idle_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_Session_idle_poll(moq_Session_idle_future *future, std_waker waker);
 void moq_Session_idle_future_free(moq_Session_idle_future *future);
+MOQ_MUST_USE moq_Session_idle_future *moq_Session_idle_ref(moq_Session_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_Session_idle_start_ref(moq_Session_ref self, moq_Session_idle_future **future, std_status *status);
 moq_option_transport_Liveness moq_Session_liveness(const moq_Session *self, std_status *status);
 moq_option_transport_Liveness moq_Session_liveness_ref(moq_Session_ref self, std_status *status);
 typedef struct moq_Session_liveness_changed_future moq_Session_liveness_changed_future;
@@ -4416,6 +4427,8 @@ MOQ_MUST_USE moq_Session_liveness_changed_future *moq_Session_liveness_changed(c
 MOQ_MUST_USE std_poll moq_Session_liveness_changed_start(const moq_Session *self, moq_transport_Liveness last, moq_option_transport_Liveness *out, moq_Session_liveness_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_Session_liveness_changed_poll(moq_Session_liveness_changed_future *future, std_waker waker, moq_option_transport_Liveness *out);
 void moq_Session_liveness_changed_future_free(moq_Session_liveness_changed_future *future);
+MOQ_MUST_USE moq_Session_liveness_changed_future *moq_Session_liveness_changed_ref(moq_Session_ref self, moq_transport_Liveness last, std_status *status);
+MOQ_MUST_USE std_poll moq_Session_liveness_changed_start_ref(moq_Session_ref self, moq_transport_Liveness last, moq_option_transport_Liveness *out, moq_Session_liveness_changed_future **future, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_Session_auth(const moq_Session *self, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_Session_auth_ref(moq_Session_ref self, std_status *status);
 void moq_Client_free(moq_Client *self);
@@ -4455,6 +4468,8 @@ MOQ_MUST_USE moq_Client_connect_Session_future *moq_Client_connect_Session(const
 MOQ_MUST_USE std_poll moq_Client_connect_Session_start(const moq_Client *self, moq_clock_Instant now, moq_transport_memory_Session *session, moq_Session **out0, moq_Driver **out1, moq_Error **err, moq_Client_connect_Session_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_Client_connect_Session_poll(moq_Client_connect_Session_future *future, std_waker waker, moq_Session **out0, moq_Driver **out1, moq_Error **err);
 void moq_Client_connect_Session_future_free(moq_Client_connect_Session_future *future);
+MOQ_MUST_USE moq_Client_connect_Session_future *moq_Client_connect_Session_ref(moq_Client_ref self, moq_clock_Instant now, moq_transport_memory_Session *session, std_status *status);
+MOQ_MUST_USE std_poll moq_Client_connect_Session_start_ref(moq_Client_ref self, moq_clock_Instant now, moq_transport_memory_Session *session, moq_Session **out0, moq_Driver **out1, moq_Error **err, moq_Client_connect_Session_future **future, std_status *status);
 void moq_Error_free(moq_Error *self);
 void moq_Error_drop(moq_Error *self, std_status *status);
 bool moq_Error_borrowed(const moq_Error *self);
@@ -4566,6 +4581,8 @@ MOQ_MUST_USE moq_clock_Deadline_poll_future *moq_clock_Deadline_poll(moq_clock_D
 MOQ_MUST_USE std_poll moq_clock_Deadline_poll_start(moq_clock_Deadline *self, moq_clock_Deadline_poll_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_clock_Deadline_poll_poll(moq_clock_Deadline_poll_future *future, std_waker waker);
 void moq_clock_Deadline_poll_future_free(moq_clock_Deadline_poll_future *future);
+MOQ_MUST_USE moq_clock_Deadline_poll_future *moq_clock_Deadline_poll_ref(moq_clock_Deadline_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_clock_Deadline_poll_start_ref(moq_clock_Deadline_mut self, moq_clock_Deadline_poll_future **future, std_status *status);
 void moq_clock_Deadlines_free(moq_clock_Deadlines *self);
 bool moq_clock_Deadlines_borrowed(const moq_clock_Deadlines *self);
 static inline moq_clock_Deadlines_ref moq_clock_Deadlines_as_ref(const moq_clock_Deadlines *self) {
@@ -4640,6 +4657,8 @@ MOQ_MUST_USE moq_clock_Interval_tick_future *moq_clock_Interval_tick(moq_clock_I
 MOQ_MUST_USE std_poll moq_clock_Interval_tick_start(moq_clock_Interval *self, moq_clock_Instant *out, moq_clock_Interval_tick_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_clock_Interval_tick_poll(moq_clock_Interval_tick_future *future, std_waker waker, moq_clock_Instant *out);
 void moq_clock_Interval_tick_future_free(moq_clock_Interval_tick_future *future);
+MOQ_MUST_USE moq_clock_Interval_tick_future *moq_clock_Interval_tick_ref(moq_clock_Interval_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_clock_Interval_tick_start_ref(moq_clock_Interval_mut self, moq_clock_Instant *out, moq_clock_Interval_tick_future **future, std_status *status);
 void moq_clock_Interval_set_missed_tick_behavior(moq_clock_Interval *self, moq_clock_MissedTickBehavior missed, std_status *status);
 void moq_clock_Interval_set_missed_tick_behavior_ref(moq_clock_Interval_mut self, moq_clock_MissedTickBehavior missed, std_status *status);
 std_duration moq_clock_Interval_period(const moq_clock_Interval *self, std_status *status);
@@ -4672,6 +4691,8 @@ MOQ_MUST_USE moq_coop_Budget_poll_yield_future *moq_coop_Budget_poll_yield(moq_c
 MOQ_MUST_USE std_poll moq_coop_Budget_poll_yield_start(moq_coop_Budget *self, moq_coop_Budget_poll_yield_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_coop_Budget_poll_yield_poll(moq_coop_Budget_poll_yield_future *future, std_waker waker);
 void moq_coop_Budget_poll_yield_future_free(moq_coop_Budget_poll_yield_future *future);
+MOQ_MUST_USE moq_coop_Budget_poll_yield_future *moq_coop_Budget_poll_yield_ref(moq_coop_Budget_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_coop_Budget_poll_yield_start_ref(moq_coop_Budget_mut self, moq_coop_Budget_poll_yield_future **future, std_status *status);
 void moq_hang_Catalog_free(moq_hang_Catalog *self);
 void moq_hang_Catalog_drop(moq_hang_Catalog *self, std_status *status);
 static inline moq_hang_Catalog_ref moq_hang_Catalog_as_ref(const moq_hang_Catalog *self) {
@@ -5023,6 +5044,8 @@ MOQ_MUST_USE moq_mux_Binding_broadcast_future *moq_mux_Binding_broadcast(const m
 MOQ_MUST_USE std_poll moq_mux_Binding_broadcast_start(const moq_mux_Binding *self, moq_broadcast_Consumer **out, moq_mux_Error **err, moq_mux_Binding_broadcast_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_Binding_broadcast_poll(moq_mux_Binding_broadcast_future *future, std_waker waker, moq_broadcast_Consumer **out, moq_mux_Error **err);
 void moq_mux_Binding_broadcast_future_free(moq_mux_Binding_broadcast_future *future);
+MOQ_MUST_USE moq_mux_Binding_broadcast_future *moq_mux_Binding_broadcast_ref(moq_mux_Binding_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_Binding_broadcast_start_ref(moq_mux_Binding_ref self, moq_broadcast_Consumer **out, moq_mux_Error **err, moq_mux_Binding_broadcast_future **future, std_status *status);
 void moq_mux_Source_free(moq_mux_Source *self);
 void moq_mux_Source_drop(moq_mux_Source *self, std_status *status);
 static inline moq_mux_Source_ref moq_mux_Source_as_ref(const moq_mux_Source *self) {
@@ -5045,16 +5068,22 @@ MOQ_MUST_USE moq_mux_Source_catalog_Extra_future *moq_mux_Source_catalog_Extra(c
 MOQ_MUST_USE std_poll moq_mux_Source_catalog_Extra_start(const moq_mux_Source *self, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer_Extra **out, moq_mux_Error **err, moq_mux_Source_catalog_Extra_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_Source_catalog_Extra_poll(moq_mux_Source_catalog_Extra_future *future, std_waker waker, moq_mux_catalog_Consumer_Extra **out, moq_mux_Error **err);
 void moq_mux_Source_catalog_Extra_future_free(moq_mux_Source_catalog_Extra_future *future);
+MOQ_MUST_USE moq_mux_Source_catalog_Extra_future *moq_mux_Source_catalog_Extra_ref(moq_mux_Source_ref self, moq_mux_catalog_CatalogFormat format, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_Source_catalog_Extra_start_ref(moq_mux_Source_ref self, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer_Extra **out, moq_mux_Error **err, moq_mux_Source_catalog_Extra_future **future, std_status *status);
 typedef struct moq_mux_Source_catalog_Ext_future moq_mux_Source_catalog_Ext_future;
 MOQ_MUST_USE moq_mux_Source_catalog_Ext_future *moq_mux_Source_catalog_Ext(const moq_mux_Source *self, moq_mux_catalog_CatalogFormat format, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_Source_catalog_Ext_start(const moq_mux_Source *self, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer_Ext **out, moq_mux_Error **err, moq_mux_Source_catalog_Ext_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_Source_catalog_Ext_poll(moq_mux_Source_catalog_Ext_future *future, std_waker waker, moq_mux_catalog_Consumer_Ext **out, moq_mux_Error **err);
 void moq_mux_Source_catalog_Ext_future_free(moq_mux_Source_catalog_Ext_future *future);
+MOQ_MUST_USE moq_mux_Source_catalog_Ext_future *moq_mux_Source_catalog_Ext_ref(moq_mux_Source_ref self, moq_mux_catalog_CatalogFormat format, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_Source_catalog_Ext_start_ref(moq_mux_Source_ref self, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer_Ext **out, moq_mux_Error **err, moq_mux_Source_catalog_Ext_future **future, std_status *status);
 typedef struct moq_mux_Source_catalog_unit_future moq_mux_Source_catalog_unit_future;
 MOQ_MUST_USE moq_mux_Source_catalog_unit_future *moq_mux_Source_catalog_unit(const moq_mux_Source *self, moq_mux_catalog_CatalogFormat format, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_Source_catalog_unit_start(const moq_mux_Source *self, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer **out, moq_mux_Error **err, moq_mux_Source_catalog_unit_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_Source_catalog_unit_poll(moq_mux_Source_catalog_unit_future *future, std_waker waker, moq_mux_catalog_Consumer **out, moq_mux_Error **err);
 void moq_mux_Source_catalog_unit_future_free(moq_mux_Source_catalog_unit_future *future);
+MOQ_MUST_USE moq_mux_Source_catalog_unit_future *moq_mux_Source_catalog_unit_ref(moq_mux_Source_ref self, moq_mux_catalog_CatalogFormat format, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_Source_catalog_unit_start_ref(moq_mux_Source_ref self, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer **out, moq_mux_Error **err, moq_mux_Source_catalog_unit_future **future, std_status *status);
 MOQ_MUST_USE moq_Path *moq_mux_Source_resolve_reference(const moq_mux_Source *self, const moq_path_Relative *rel, std_status *status);
 MOQ_MUST_USE moq_Path *moq_mux_Source_resolve_reference_ref(moq_mux_Source_ref self, const moq_path_Relative *rel, std_status *status);
 typedef struct moq_mux_Source_resolve_future moq_mux_Source_resolve_future;
@@ -5062,6 +5091,8 @@ MOQ_MUST_USE moq_mux_Source_resolve_future *moq_mux_Source_resolve(const moq_mux
 MOQ_MUST_USE std_poll moq_mux_Source_resolve_start(const moq_mux_Source *self, const moq_path_Relative *rel, moq_broadcast_Consumer **out, moq_mux_Error **err, moq_mux_Source_resolve_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_Source_resolve_poll(moq_mux_Source_resolve_future *future, std_waker waker, moq_broadcast_Consumer **out, moq_mux_Error **err);
 void moq_mux_Source_resolve_future_free(moq_mux_Source_resolve_future *future);
+MOQ_MUST_USE moq_mux_Source_resolve_future *moq_mux_Source_resolve_ref(moq_mux_Source_ref self, const moq_path_Relative *rel, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_Source_resolve_start_ref(moq_mux_Source_ref self, const moq_path_Relative *rel, moq_broadcast_Consumer **out, moq_mux_Error **err, moq_mux_Source_resolve_future **future, std_status *status);
 MOQ_MUST_USE bool moq_mux_Source_bind(const moq_mux_Source *self, const moq_path_Relative *rel, moq_mux_Binding **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_Source_bind_ref(moq_mux_Source_ref self, const moq_path_Relative *rel, moq_mux_Binding **out, moq_mux_Error **err, std_status *status);
 typedef struct moq_mux_Source_subscribe_track_future moq_mux_Source_subscribe_track_future;
@@ -5069,6 +5100,8 @@ MOQ_MUST_USE moq_mux_Source_subscribe_track_future *moq_mux_Source_subscribe_tra
 MOQ_MUST_USE std_poll moq_mux_Source_subscribe_track_start(const moq_mux_Source *self, const moq_path_Relative *rel, std_buf name, moq_track_Subscriber **out, moq_mux_Error **err, moq_mux_Source_subscribe_track_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_Source_subscribe_track_poll(moq_mux_Source_subscribe_track_future *future, std_waker waker, moq_track_Subscriber **out, moq_mux_Error **err);
 void moq_mux_Source_subscribe_track_future_free(moq_mux_Source_subscribe_track_future *future);
+MOQ_MUST_USE moq_mux_Source_subscribe_track_future *moq_mux_Source_subscribe_track_ref(moq_mux_Source_ref self, const moq_path_Relative *rel, std_buf name, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_Source_subscribe_track_start_ref(moq_mux_Source_ref self, const moq_path_Relative *rel, std_buf name, moq_track_Subscriber **out, moq_mux_Error **err, moq_mux_Source_subscribe_track_future **future, std_status *status);
 MOQ_MUST_USE bool moq_mux_Source_follow(const moq_mux_Source *self, const moq_path_Relative *rel, moq_mux_follow_Identities **out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_Source_follow_ref(moq_mux_Source_ref self, const moq_path_Relative *rel, moq_mux_follow_Identities **out, moq_mux_Error **err, std_status *status);
 void moq_mux_Error_free(moq_mux_Error *self);
@@ -5190,6 +5223,8 @@ MOQ_MUST_USE moq_tokio_Connecting_poll_established_future *moq_tokio_Connecting_
 MOQ_MUST_USE std_poll moq_tokio_Connecting_poll_established_start(const moq_tokio_Connecting *self, moq_tokio_Connection **out, moq_tokio_Error **err, moq_tokio_Connecting_poll_established_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_Connecting_poll_established_poll(moq_tokio_Connecting_poll_established_future *future, std_waker waker, moq_tokio_Connection **out, moq_tokio_Error **err);
 void moq_tokio_Connecting_poll_established_future_free(moq_tokio_Connecting_poll_established_future *future);
+MOQ_MUST_USE moq_tokio_Connecting_poll_established_future *moq_tokio_Connecting_poll_established_ref(moq_tokio_Connecting_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_Connecting_poll_established_start_ref(moq_tokio_Connecting_ref self, moq_tokio_Connection **out, moq_tokio_Error **err, moq_tokio_Connecting_poll_established_future **future, std_status *status);
 void moq_tokio_Connecting_abort(const moq_tokio_Connecting *self, moq_Error *err_, std_status *status);
 void moq_tokio_Connecting_abort_ref(moq_tokio_Connecting_ref self, moq_Error *err_, std_status *status);
 typedef struct moq_tokio_Connecting_close_future moq_tokio_Connecting_close_future;
@@ -5197,6 +5232,8 @@ MOQ_MUST_USE moq_tokio_Connecting_close_future *moq_tokio_Connecting_close(const
 MOQ_MUST_USE std_poll moq_tokio_Connecting_close_start(const moq_tokio_Connecting *self, moq_tokio_Error **err, moq_tokio_Connecting_close_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_Connecting_close_poll(moq_tokio_Connecting_close_future *future, std_waker waker, moq_tokio_Error **err);
 void moq_tokio_Connecting_close_future_free(moq_tokio_Connecting_close_future *future);
+MOQ_MUST_USE moq_tokio_Connecting_close_future *moq_tokio_Connecting_close_ref(moq_tokio_Connecting_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_Connecting_close_start_ref(moq_tokio_Connecting_ref self, moq_tokio_Error **err, moq_tokio_Connecting_close_future **future, std_status *status);
 MOQ_MUST_USE moq_tokio_connection_Monitor *moq_tokio_Connecting_monitor(const moq_tokio_Connecting *self, std_status *status);
 MOQ_MUST_USE moq_tokio_connection_Monitor *moq_tokio_Connecting_monitor_ref(moq_tokio_Connecting_ref self, std_status *status);
 MOQ_MUST_USE moq_bandwidth_Allocator *moq_tokio_Connecting_allocator(const moq_tokio_Connecting *self, std_status *status);
@@ -5262,6 +5299,8 @@ MOQ_MUST_USE moq_tokio_Connection_closed_future *moq_tokio_Connection_closed(con
 MOQ_MUST_USE std_poll moq_tokio_Connection_closed_start(const moq_tokio_Connection *self, moq_tokio_Error **err, moq_tokio_Connection_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_Connection_closed_poll(moq_tokio_Connection_closed_future *future, std_waker waker, moq_tokio_Error **err);
 void moq_tokio_Connection_closed_future_free(moq_tokio_Connection_closed_future *future);
+MOQ_MUST_USE moq_tokio_Connection_closed_future *moq_tokio_Connection_closed_ref(moq_tokio_Connection_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_Connection_closed_start_ref(moq_tokio_Connection_ref self, moq_tokio_Error **err, moq_tokio_Connection_closed_future **future, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_tokio_Connection_auth(const moq_tokio_Connection *self, std_status *status);
 MOQ_MUST_USE moq_auth_Handle *moq_tokio_Connection_auth_ref(moq_tokio_Connection_ref self, std_status *status);
 MOQ_MUST_USE moq_auth_Tokens *moq_tokio_Connection_tokens(const moq_tokio_Connection *self, std_status *status);
@@ -5368,6 +5407,8 @@ MOQ_MUST_USE moq_auth_Watch_changed_future *moq_auth_Watch_changed(moq_auth_Watc
 MOQ_MUST_USE std_poll moq_auth_Watch_changed_start(moq_auth_Watch *self, moq_auth_Grant **out, moq_Error **err, moq_auth_Watch_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_auth_Watch_changed_poll(moq_auth_Watch_changed_future *future, std_waker waker, moq_auth_Grant **out, moq_Error **err);
 void moq_auth_Watch_changed_future_free(moq_auth_Watch_changed_future *future);
+MOQ_MUST_USE moq_auth_Watch_changed_future *moq_auth_Watch_changed_ref(moq_auth_Watch_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_auth_Watch_changed_start_ref(moq_auth_Watch_mut self, moq_auth_Grant **out, moq_Error **err, moq_auth_Watch_changed_future **future, std_status *status);
 void moq_auth_Requests_free(moq_auth_Requests *self);
 void moq_auth_Requests_drop(moq_auth_Requests *self, std_status *status);
 static inline moq_auth_Requests_ref moq_auth_Requests_as_ref(const moq_auth_Requests *self) {
@@ -5383,6 +5424,8 @@ MOQ_MUST_USE moq_auth_Requests_next_future *moq_auth_Requests_next(moq_auth_Requ
 MOQ_MUST_USE std_poll moq_auth_Requests_next_start(moq_auth_Requests *self, moq_auth_Request **out, moq_auth_Requests_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_auth_Requests_next_poll(moq_auth_Requests_next_future *future, std_waker waker, moq_auth_Request **out);
 void moq_auth_Requests_next_future_free(moq_auth_Requests_next_future *future);
+MOQ_MUST_USE moq_auth_Requests_next_future *moq_auth_Requests_next_ref(moq_auth_Requests_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_auth_Requests_next_start_ref(moq_auth_Requests_mut self, moq_auth_Request **out, moq_auth_Requests_next_future **future, std_status *status);
 void moq_auth_Request_free(moq_auth_Request *self);
 void moq_auth_Request_drop(moq_auth_Request *self, std_status *status);
 static inline moq_auth_Request_ref moq_auth_Request_as_ref(const moq_auth_Request *self) {
@@ -5400,6 +5443,8 @@ MOQ_MUST_USE moq_auth_Request_closed_future *moq_auth_Request_closed(const moq_a
 MOQ_MUST_USE std_poll moq_auth_Request_closed_start(const moq_auth_Request *self, moq_Error **out, moq_auth_Request_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_auth_Request_closed_poll(moq_auth_Request_closed_future *future, std_waker waker, moq_Error **out);
 void moq_auth_Request_closed_future_free(moq_auth_Request_closed_future *future);
+MOQ_MUST_USE moq_auth_Request_closed_future *moq_auth_Request_closed_ref(moq_auth_Request_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_auth_Request_closed_start_ref(moq_auth_Request_ref self, moq_Error **out, moq_auth_Request_closed_future **future, std_status *status);
 MOQ_MUST_USE moq_auth_Issued *moq_auth_Request_accept(moq_auth_Request *self, moq_auth_Grant *grant, std_status *status);
 void moq_auth_Request_reject(moq_auth_Request *self, moq_SessionError code, std_buf reason, std_status *status);
 void moq_auth_Issued_free(moq_auth_Issued *self);
@@ -5420,6 +5465,8 @@ MOQ_MUST_USE moq_auth_Issued_closed_future *moq_auth_Issued_closed(const moq_aut
 MOQ_MUST_USE std_poll moq_auth_Issued_closed_start(const moq_auth_Issued *self, moq_Error **out, moq_auth_Issued_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_auth_Issued_closed_poll(moq_auth_Issued_closed_future *future, std_waker waker, moq_Error **out);
 void moq_auth_Issued_closed_future_free(moq_auth_Issued_closed_future *future);
+MOQ_MUST_USE moq_auth_Issued_closed_future *moq_auth_Issued_closed_ref(moq_auth_Issued_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_auth_Issued_closed_start_ref(moq_auth_Issued_ref self, moq_Error **out, moq_auth_Issued_closed_future **future, std_status *status);
 void moq_auth_Grant_free(moq_auth_Grant *self);
 void moq_auth_Grant_drop(moq_auth_Grant *self, std_status *status);
 static inline moq_auth_Grant_ref moq_auth_Grant_as_ref(const moq_auth_Grant *self) {
@@ -5496,11 +5543,15 @@ MOQ_MUST_USE moq_auth_Credential_closed_future *moq_auth_Credential_closed(const
 MOQ_MUST_USE std_poll moq_auth_Credential_closed_start(const moq_auth_Credential *self, moq_Error **out, moq_auth_Credential_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_auth_Credential_closed_poll(moq_auth_Credential_closed_future *future, std_waker waker, moq_Error **out);
 void moq_auth_Credential_closed_future_free(moq_auth_Credential_closed_future *future);
+MOQ_MUST_USE moq_auth_Credential_closed_future *moq_auth_Credential_closed_ref(moq_auth_Credential_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_auth_Credential_closed_start_ref(moq_auth_Credential_ref self, moq_Error **out, moq_auth_Credential_closed_future **future, std_status *status);
 typedef struct moq_auth_Credential_answered_future moq_auth_Credential_answered_future;
 MOQ_MUST_USE moq_auth_Credential_answered_future *moq_auth_Credential_answered(const moq_auth_Credential *self, std_status *status);
 MOQ_MUST_USE std_poll moq_auth_Credential_answered_start(const moq_auth_Credential *self, moq_Error **err, moq_auth_Credential_answered_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_auth_Credential_answered_poll(moq_auth_Credential_answered_future *future, std_waker waker, moq_Error **err);
 void moq_auth_Credential_answered_future_free(moq_auth_Credential_answered_future *future);
+MOQ_MUST_USE moq_auth_Credential_answered_future *moq_auth_Credential_answered_ref(moq_auth_Credential_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_auth_Credential_answered_start_ref(moq_auth_Credential_ref self, moq_Error **err, moq_auth_Credential_answered_future **future, std_status *status);
 void moq_auth_Token_free(moq_auth_Token *self);
 void moq_auth_Token_drop(moq_auth_Token *self, std_status *status);
 bool moq_auth_Token_borrowed(const moq_auth_Token *self);
@@ -5541,6 +5592,8 @@ MOQ_MUST_USE moq_auth_Tokens_answered_future *moq_auth_Tokens_answered(const moq
 MOQ_MUST_USE std_poll moq_auth_Tokens_answered_start(const moq_auth_Tokens *self, moq_Error **err, moq_auth_Tokens_answered_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_auth_Tokens_answered_poll(moq_auth_Tokens_answered_future *future, std_waker waker, moq_Error **err);
 void moq_auth_Tokens_answered_future_free(moq_auth_Tokens_answered_future *future);
+MOQ_MUST_USE moq_auth_Tokens_answered_future *moq_auth_Tokens_answered_ref(moq_auth_Tokens_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_auth_Tokens_answered_start_ref(moq_auth_Tokens_ref self, moq_Error **err, moq_auth_Tokens_answered_future **future, std_status *status);
 void moq_goaway_Goaway_free(moq_goaway_Goaway *self);
 void moq_goaway_Goaway_drop(moq_goaway_Goaway *self, std_status *status);
 bool moq_goaway_Goaway_borrowed(const moq_goaway_Goaway *self);
@@ -5582,6 +5635,8 @@ MOQ_MUST_USE moq_goaway_Consumer_poll_future *moq_goaway_Consumer_poll(const moq
 MOQ_MUST_USE std_poll moq_goaway_Consumer_poll_start(const moq_goaway_Consumer *self, moq_goaway_Goaway **out, moq_Error **err, moq_goaway_Consumer_poll_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_goaway_Consumer_poll_poll(moq_goaway_Consumer_poll_future *future, std_waker waker, moq_goaway_Goaway **out, moq_Error **err);
 void moq_goaway_Consumer_poll_future_free(moq_goaway_Consumer_poll_future *future);
+MOQ_MUST_USE moq_goaway_Consumer_poll_future *moq_goaway_Consumer_poll_ref(moq_goaway_Consumer_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_goaway_Consumer_poll_start_ref(moq_goaway_Consumer_ref self, moq_goaway_Goaway **out, moq_Error **err, moq_goaway_Consumer_poll_future **future, std_status *status);
 void moq_path_Relative_free(moq_path_Relative *self);
 void moq_path_Relative_drop(moq_path_Relative *self, std_status *status);
 bool moq_path_Relative_borrowed(const moq_path_Relative *self);
@@ -5693,6 +5748,8 @@ MOQ_MUST_USE moq_reconnect_Dials_Error_next_future *moq_reconnect_Dials_Error_ne
 MOQ_MUST_USE std_poll moq_reconnect_Dials_Error_next_start(const moq_reconnect_Dials_Error *self, moq_reconnect_Dial_Error **out, moq_reconnect_Dials_Error_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_reconnect_Dials_Error_next_poll(moq_reconnect_Dials_Error_next_future *future, std_waker waker, moq_reconnect_Dial_Error **out);
 void moq_reconnect_Dials_Error_next_future_free(moq_reconnect_Dials_Error_next_future *future);
+MOQ_MUST_USE moq_reconnect_Dials_Error_next_future *moq_reconnect_Dials_Error_next_ref(moq_reconnect_Dials_Error_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_reconnect_Dials_Error_next_start_ref(moq_reconnect_Dials_Error_ref self, moq_reconnect_Dial_Error **out, moq_reconnect_Dials_Error_next_future **future, std_status *status);
 void moq_server_Handshake_free(moq_server_Handshake *self);
 void moq_server_Handshake_drop(moq_server_Handshake *self, std_status *status);
 static inline moq_server_Handshake_ref moq_server_Handshake_as_ref(const moq_server_Handshake *self) {
@@ -5732,6 +5789,8 @@ MOQ_MUST_USE moq_server_Handshake_expired_future *moq_server_Handshake_expired(m
 MOQ_MUST_USE std_poll moq_server_Handshake_expired_start(moq_server_Handshake *self, moq_server_Handshake_expired_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_server_Handshake_expired_poll(moq_server_Handshake_expired_future *future, std_waker waker);
 void moq_server_Handshake_expired_future_free(moq_server_Handshake_expired_future *future);
+MOQ_MUST_USE moq_server_Handshake_expired_future *moq_server_Handshake_expired_ref(moq_server_Handshake_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_server_Handshake_expired_start_ref(moq_server_Handshake_mut self, moq_server_Handshake_expired_future **future, std_status *status);
 typedef struct moq_server_Handshake_ok_future moq_server_Handshake_ok_future;
 MOQ_MUST_USE moq_server_Handshake_ok_future *moq_server_Handshake_ok(moq_server_Handshake *self, std_status *status);
 MOQ_MUST_USE std_poll moq_server_Handshake_ok_start(moq_server_Handshake *self, moq_Session **out0, moq_Driver **out1, moq_Error **err, moq_server_Handshake_ok_future **future, std_status *status);
@@ -6189,6 +6248,8 @@ MOQ_MUST_USE moq_bandwidth_Limit_changed_future *moq_bandwidth_Limit_changed(moq
 MOQ_MUST_USE std_poll moq_bandwidth_Limit_changed_start(moq_bandwidth_Limit *self, moq_bandwidth_Cap **out, moq_bandwidth_Limit_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_bandwidth_Limit_changed_poll(moq_bandwidth_Limit_changed_future *future, std_waker waker, moq_bandwidth_Cap **out);
 void moq_bandwidth_Limit_changed_future_free(moq_bandwidth_Limit_changed_future *future);
+MOQ_MUST_USE moq_bandwidth_Limit_changed_future *moq_bandwidth_Limit_changed_ref(moq_bandwidth_Limit_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_bandwidth_Limit_changed_start_ref(moq_bandwidth_Limit_mut self, moq_bandwidth_Cap **out, moq_bandwidth_Limit_changed_future **future, std_status *status);
 void moq_bandwidth_Demand_free(moq_bandwidth_Demand *self);
 void moq_bandwidth_Demand_drop(moq_bandwidth_Demand *self, std_status *status);
 static inline moq_bandwidth_Demand_ref moq_bandwidth_Demand_as_ref(const moq_bandwidth_Demand *self) {
@@ -6208,6 +6269,8 @@ MOQ_MUST_USE moq_bandwidth_Demand_wanted_changed_future *moq_bandwidth_Demand_wa
 MOQ_MUST_USE std_poll moq_bandwidth_Demand_wanted_changed_start(moq_bandwidth_Demand *self, bool *out, moq_Error **err, moq_bandwidth_Demand_wanted_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_bandwidth_Demand_wanted_changed_poll(moq_bandwidth_Demand_wanted_changed_future *future, std_waker waker, bool *out, moq_Error **err);
 void moq_bandwidth_Demand_wanted_changed_future_free(moq_bandwidth_Demand_wanted_changed_future *future);
+MOQ_MUST_USE moq_bandwidth_Demand_wanted_changed_future *moq_bandwidth_Demand_wanted_changed_ref(moq_bandwidth_Demand_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_bandwidth_Demand_wanted_changed_start_ref(moq_bandwidth_Demand_mut self, bool *out, moq_Error **err, moq_bandwidth_Demand_wanted_changed_future **future, std_status *status);
 void moq_bandwidth_Reservation_free(moq_bandwidth_Reservation *self);
 static inline moq_bandwidth_Reservation_ref moq_bandwidth_Reservation_as_ref(const moq_bandwidth_Reservation *self) {
 	moq_bandwidth_Reservation_ref borrowed = { { self, 0, NULL, 0 } };
@@ -6348,6 +6411,8 @@ MOQ_MUST_USE moq_bandwidth_Consumer_changed_future *moq_bandwidth_Consumer_chang
 MOQ_MUST_USE std_poll moq_bandwidth_Consumer_changed_start(moq_bandwidth_Consumer *self, moq_option_bandwidth_Rate *out, moq_Error **err, moq_bandwidth_Consumer_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_bandwidth_Consumer_changed_poll(moq_bandwidth_Consumer_changed_future *future, std_waker waker, moq_option_bandwidth_Rate *out, moq_Error **err);
 void moq_bandwidth_Consumer_changed_future_free(moq_bandwidth_Consumer_changed_future *future);
+MOQ_MUST_USE moq_bandwidth_Consumer_changed_future *moq_bandwidth_Consumer_changed_ref(moq_bandwidth_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_bandwidth_Consumer_changed_start_ref(moq_bandwidth_Consumer_mut self, moq_option_bandwidth_Rate *out, moq_Error **err, moq_bandwidth_Consumer_changed_future **future, std_status *status);
 void moq_broadcast_DatagramRequests_free(moq_broadcast_DatagramRequests *self);
 void moq_broadcast_DatagramRequests_drop(moq_broadcast_DatagramRequests *self, std_status *status);
 static inline moq_broadcast_DatagramRequests_ref moq_broadcast_DatagramRequests_as_ref(const moq_broadcast_DatagramRequests *self) {
@@ -6365,6 +6430,8 @@ MOQ_MUST_USE moq_broadcast_DatagramRequests_requested_future *moq_broadcast_Data
 MOQ_MUST_USE std_poll moq_broadcast_DatagramRequests_requested_start(moq_broadcast_DatagramRequests *self, moq_datagram_Request **out, moq_Error **err, moq_broadcast_DatagramRequests_requested_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_DatagramRequests_requested_poll(moq_broadcast_DatagramRequests_requested_future *future, std_waker waker, moq_datagram_Request **out, moq_Error **err);
 void moq_broadcast_DatagramRequests_requested_future_free(moq_broadcast_DatagramRequests_requested_future *future);
+MOQ_MUST_USE moq_broadcast_DatagramRequests_requested_future *moq_broadcast_DatagramRequests_requested_ref(moq_broadcast_DatagramRequests_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_broadcast_DatagramRequests_requested_start_ref(moq_broadcast_DatagramRequests_mut self, moq_datagram_Request **out, moq_Error **err, moq_broadcast_DatagramRequests_requested_future **future, std_status *status);
 void moq_broadcast_Consumer_free(moq_broadcast_Consumer *self);
 void moq_broadcast_Consumer_drop(moq_broadcast_Consumer *self, std_status *status);
 static inline moq_broadcast_Consumer_ref moq_broadcast_Consumer_as_ref(const moq_broadcast_Consumer *self) {
@@ -6394,6 +6461,8 @@ MOQ_MUST_USE moq_broadcast_Consumer_closed_future *moq_broadcast_Consumer_closed
 MOQ_MUST_USE std_poll moq_broadcast_Consumer_closed_start(const moq_broadcast_Consumer *self, moq_broadcast_Consumer_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_Consumer_closed_poll(moq_broadcast_Consumer_closed_future *future, std_waker waker);
 void moq_broadcast_Consumer_closed_future_free(moq_broadcast_Consumer_closed_future *future);
+MOQ_MUST_USE moq_broadcast_Consumer_closed_future *moq_broadcast_Consumer_closed_ref(moq_broadcast_Consumer_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_broadcast_Consumer_closed_start_ref(moq_broadcast_Consumer_ref self, moq_broadcast_Consumer_closed_future **future, std_status *status);
 bool moq_broadcast_Consumer_is_clone(const moq_broadcast_Consumer *self, const moq_broadcast_Consumer *other, std_status *status);
 bool moq_broadcast_Consumer_is_clone_ref(moq_broadcast_Consumer_ref self, moq_broadcast_Consumer_ref other, std_status *status);
 void moq_broadcast_Demand_free(moq_broadcast_Demand *self);
@@ -6415,6 +6484,8 @@ MOQ_MUST_USE moq_broadcast_Demand_wanted_changed_future *moq_broadcast_Demand_wa
 MOQ_MUST_USE std_poll moq_broadcast_Demand_wanted_changed_start(moq_broadcast_Demand *self, bool *out, moq_Error **err, moq_broadcast_Demand_wanted_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_Demand_wanted_changed_poll(moq_broadcast_Demand_wanted_changed_future *future, std_waker waker, bool *out, moq_Error **err);
 void moq_broadcast_Demand_wanted_changed_future_free(moq_broadcast_Demand_wanted_changed_future *future);
+MOQ_MUST_USE moq_broadcast_Demand_wanted_changed_future *moq_broadcast_Demand_wanted_changed_ref(moq_broadcast_Demand_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_broadcast_Demand_wanted_changed_start_ref(moq_broadcast_Demand_mut self, bool *out, moq_Error **err, moq_broadcast_Demand_wanted_changed_future **future, std_status *status);
 void moq_broadcast_Info_free(moq_broadcast_Info *self);
 void moq_broadcast_Info_drop(moq_broadcast_Info *self, std_status *status);
 static inline moq_broadcast_Info_ref moq_broadcast_Info_as_ref(const moq_broadcast_Info *self) {
@@ -6504,6 +6575,8 @@ MOQ_MUST_USE moq_broadcast_Requests_requested_track_future *moq_broadcast_Reques
 MOQ_MUST_USE std_poll moq_broadcast_Requests_requested_track_start(moq_broadcast_Requests *self, moq_track_Request **out, moq_Error **err, moq_broadcast_Requests_requested_track_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_Requests_requested_track_poll(moq_broadcast_Requests_requested_track_future *future, std_waker waker, moq_track_Request **out, moq_Error **err);
 void moq_broadcast_Requests_requested_track_future_free(moq_broadcast_Requests_requested_track_future *future);
+MOQ_MUST_USE moq_broadcast_Requests_requested_track_future *moq_broadcast_Requests_requested_track_ref(moq_broadcast_Requests_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_broadcast_Requests_requested_track_start_ref(moq_broadcast_Requests_mut self, moq_track_Request **out, moq_Error **err, moq_broadcast_Requests_requested_track_future **future, std_status *status);
 MOQ_MUST_USE moq_broadcast_Consumer *moq_broadcast_Requests_consume(const moq_broadcast_Requests *self, std_status *status);
 MOQ_MUST_USE moq_broadcast_Consumer *moq_broadcast_Requests_consume_ref(moq_broadcast_Requests_ref self, std_status *status);
 MOQ_MUST_USE moq_broadcast_DatagramRequests *moq_broadcast_Requests_datagrams(const moq_broadcast_Requests *self, std_status *status);
@@ -6515,6 +6588,8 @@ MOQ_MUST_USE moq_broadcast_Requests_closed_future *moq_broadcast_Requests_closed
 MOQ_MUST_USE std_poll moq_broadcast_Requests_closed_start(const moq_broadcast_Requests *self, moq_broadcast_Requests_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_Requests_closed_poll(moq_broadcast_Requests_closed_future *future, std_waker waker);
 void moq_broadcast_Requests_closed_future_free(moq_broadcast_Requests_closed_future *future);
+MOQ_MUST_USE moq_broadcast_Requests_closed_future *moq_broadcast_Requests_closed_ref(moq_broadcast_Requests_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_broadcast_Requests_closed_start_ref(moq_broadcast_Requests_ref self, moq_broadcast_Requests_closed_future **future, std_status *status);
 bool moq_broadcast_Requests_is_clone(const moq_broadcast_Requests *self, const moq_broadcast_Requests *other, std_status *status);
 bool moq_broadcast_Requests_is_clone_ref(moq_broadcast_Requests_ref self, moq_broadcast_Requests_ref other, std_status *status);
 void moq_broadcast_Lister_free(moq_broadcast_Lister *self);
@@ -6531,11 +6606,15 @@ MOQ_MUST_USE moq_broadcast_Lister_poll_wanted_future *moq_broadcast_Lister_poll_
 MOQ_MUST_USE std_poll moq_broadcast_Lister_poll_wanted_start(const moq_broadcast_Lister *self, moq_Error **err, moq_broadcast_Lister_poll_wanted_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_Lister_poll_wanted_poll(moq_broadcast_Lister_poll_wanted_future *future, std_waker waker, moq_Error **err);
 void moq_broadcast_Lister_poll_wanted_future_free(moq_broadcast_Lister_poll_wanted_future *future);
+MOQ_MUST_USE moq_broadcast_Lister_poll_wanted_future *moq_broadcast_Lister_poll_wanted_ref(moq_broadcast_Lister_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_broadcast_Lister_poll_wanted_start_ref(moq_broadcast_Lister_ref self, moq_Error **err, moq_broadcast_Lister_poll_wanted_future **future, std_status *status);
 typedef struct moq_broadcast_Lister_poll_unwanted_future moq_broadcast_Lister_poll_unwanted_future;
 MOQ_MUST_USE moq_broadcast_Lister_poll_unwanted_future *moq_broadcast_Lister_poll_unwanted(const moq_broadcast_Lister *self, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_Lister_poll_unwanted_start(const moq_broadcast_Lister *self, moq_Error **err, moq_broadcast_Lister_poll_unwanted_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_Lister_poll_unwanted_poll(moq_broadcast_Lister_poll_unwanted_future *future, std_waker waker, moq_Error **err);
 void moq_broadcast_Lister_poll_unwanted_future_free(moq_broadcast_Lister_poll_unwanted_future *future);
+MOQ_MUST_USE moq_broadcast_Lister_poll_unwanted_future *moq_broadcast_Lister_poll_unwanted_ref(moq_broadcast_Lister_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_broadcast_Lister_poll_unwanted_start_ref(moq_broadcast_Lister_ref self, moq_Error **err, moq_broadcast_Lister_poll_unwanted_future **future, std_status *status);
 MOQ_MUST_USE bool moq_broadcast_Lister_add(const moq_broadcast_Lister *self, std_buf name, moq_track_Info *info, moq_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_broadcast_Lister_add_ref(moq_broadcast_Lister_ref self, std_buf name, moq_track_Info *info, moq_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_broadcast_Lister_remove(const moq_broadcast_Lister *self, moq_broadcast_Kind kind, std_buf name, moq_Error **err, std_status *status);
@@ -6565,6 +6644,8 @@ MOQ_MUST_USE moq_broadcast_Tracks_next_future *moq_broadcast_Tracks_next(moq_bro
 MOQ_MUST_USE std_poll moq_broadcast_Tracks_next_start(moq_broadcast_Tracks *self, moq_broadcast_TracksEvent **out, moq_Error **err, moq_broadcast_Tracks_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_broadcast_Tracks_next_poll(moq_broadcast_Tracks_next_future *future, std_waker waker, moq_broadcast_TracksEvent **out, moq_Error **err);
 void moq_broadcast_Tracks_next_future_free(moq_broadcast_Tracks_next_future *future);
+MOQ_MUST_USE moq_broadcast_Tracks_next_future *moq_broadcast_Tracks_next_ref(moq_broadcast_Tracks_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_broadcast_Tracks_next_start_ref(moq_broadcast_Tracks_mut self, moq_broadcast_TracksEvent **out, moq_Error **err, moq_broadcast_Tracks_next_future **future, std_status *status);
 MOQ_MUST_USE moq_broadcast_Consumer *moq_broadcast_Tracks_broadcast(const moq_broadcast_Tracks *self, std_status *status);
 moq_broadcast_Consumer_ref moq_broadcast_Tracks_broadcast_ref(moq_broadcast_Tracks_ref self, std_status *status);
 void moq_broadcast_TracksEvent_free(moq_broadcast_TracksEvent *self);
@@ -6676,6 +6757,8 @@ MOQ_MUST_USE moq_datagram_Producer_priority_changed_future *moq_datagram_Produce
 MOQ_MUST_USE std_poll moq_datagram_Producer_priority_changed_start(moq_datagram_Producer *self, moq_option_i8 *out, moq_datagram_Producer_priority_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_datagram_Producer_priority_changed_poll(moq_datagram_Producer_priority_changed_future *future, std_waker waker, moq_option_i8 *out);
 void moq_datagram_Producer_priority_changed_future_free(moq_datagram_Producer_priority_changed_future *future);
+MOQ_MUST_USE moq_datagram_Producer_priority_changed_future *moq_datagram_Producer_priority_changed_ref(moq_datagram_Producer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_datagram_Producer_priority_changed_start_ref(moq_datagram_Producer_mut self, moq_option_i8 *out, moq_datagram_Producer_priority_changed_future **future, std_status *status);
 void moq_datagram_Request_free(moq_datagram_Request *self);
 void moq_datagram_Request_drop(moq_datagram_Request *self, std_status *status);
 static inline moq_datagram_Request_ref moq_datagram_Request_as_ref(const moq_datagram_Request *self) {
@@ -6711,11 +6794,15 @@ MOQ_MUST_USE moq_datagram_Consumer_info_future *moq_datagram_Consumer_info(const
 MOQ_MUST_USE std_poll moq_datagram_Consumer_info_start(const moq_datagram_Consumer *self, moq_datagram_Info **out, moq_Error **err, moq_datagram_Consumer_info_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_datagram_Consumer_info_poll(moq_datagram_Consumer_info_future *future, std_waker waker, moq_datagram_Info **out, moq_Error **err);
 void moq_datagram_Consumer_info_future_free(moq_datagram_Consumer_info_future *future);
+MOQ_MUST_USE moq_datagram_Consumer_info_future *moq_datagram_Consumer_info_ref(moq_datagram_Consumer_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_datagram_Consumer_info_start_ref(moq_datagram_Consumer_ref self, moq_datagram_Info **out, moq_Error **err, moq_datagram_Consumer_info_future **future, std_status *status);
 typedef struct moq_datagram_Consumer_recv_future moq_datagram_Consumer_recv_future;
 MOQ_MUST_USE moq_datagram_Consumer_recv_future *moq_datagram_Consumer_recv(moq_datagram_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_datagram_Consumer_recv_start(moq_datagram_Consumer *self, moq_option_datagram_Datagram *out, moq_Error **err, moq_datagram_Consumer_recv_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_datagram_Consumer_recv_poll(moq_datagram_Consumer_recv_future *future, std_waker waker, moq_option_datagram_Datagram *out, moq_Error **err);
 void moq_datagram_Consumer_recv_future_free(moq_datagram_Consumer_recv_future *future);
+MOQ_MUST_USE moq_datagram_Consumer_recv_future *moq_datagram_Consumer_recv_ref(moq_datagram_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_datagram_Consumer_recv_start_ref(moq_datagram_Consumer_mut self, moq_option_datagram_Datagram *out, moq_Error **err, moq_datagram_Consumer_recv_future **future, std_status *status);
 int8_t moq_datagram_Consumer_priority(const moq_datagram_Consumer *self, std_status *status);
 int8_t moq_datagram_Consumer_priority_ref(moq_datagram_Consumer_ref self, std_status *status);
 void moq_datagram_Consumer_set_priority(moq_datagram_Consumer *self, int8_t priority, std_status *status);
@@ -6772,11 +6859,15 @@ MOQ_MUST_USE moq_frame_Consumer_read_chunk_future *moq_frame_Consumer_read_chunk
 MOQ_MUST_USE std_poll moq_frame_Consumer_read_chunk_start(moq_frame_Consumer *self, std_buf *out, moq_Error **err, moq_frame_Consumer_read_chunk_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_frame_Consumer_read_chunk_poll(moq_frame_Consumer_read_chunk_future *future, std_waker waker, std_buf *out, moq_Error **err);
 void moq_frame_Consumer_read_chunk_future_free(moq_frame_Consumer_read_chunk_future *future);
+MOQ_MUST_USE moq_frame_Consumer_read_chunk_future *moq_frame_Consumer_read_chunk_ref(moq_frame_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_frame_Consumer_read_chunk_start_ref(moq_frame_Consumer_mut self, std_buf *out, moq_Error **err, moq_frame_Consumer_read_chunk_future **future, std_status *status);
 typedef struct moq_frame_Consumer_read_all_future moq_frame_Consumer_read_all_future;
 MOQ_MUST_USE moq_frame_Consumer_read_all_future *moq_frame_Consumer_read_all(moq_frame_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_frame_Consumer_read_all_start(moq_frame_Consumer *self, std_buf *out, moq_Error **err, moq_frame_Consumer_read_all_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_frame_Consumer_read_all_poll(moq_frame_Consumer_read_all_future *future, std_waker waker, std_buf *out, moq_Error **err);
 void moq_frame_Consumer_read_all_future_free(moq_frame_Consumer_read_all_future *future);
+MOQ_MUST_USE moq_frame_Consumer_read_all_future *moq_frame_Consumer_read_all_ref(moq_frame_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_frame_Consumer_read_all_start_ref(moq_frame_Consumer_mut self, std_buf *out, moq_Error **err, moq_frame_Consumer_read_all_future **future, std_status *status);
 uint64_t moq_frame_Consumer_size_get(const moq_frame_Consumer *self, std_status *status);
 uint64_t moq_frame_Consumer_size_get_ref(moq_frame_Consumer_ref self, std_status *status);
 moq_Timestamp moq_frame_Consumer_timestamp_get(const moq_frame_Consumer *self, std_status *status);
@@ -6805,6 +6896,8 @@ MOQ_MUST_USE moq_group_Producer_ready_future *moq_group_Producer_ready(const moq
 MOQ_MUST_USE std_poll moq_group_Producer_ready_start(const moq_group_Producer *self, moq_frame_Info frame, moq_group_Producer_ready_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Producer_ready_poll(moq_group_Producer_ready_future *future, std_waker waker);
 void moq_group_Producer_ready_future_free(moq_group_Producer_ready_future *future);
+MOQ_MUST_USE moq_group_Producer_ready_future *moq_group_Producer_ready_ref(moq_group_Producer_ref self, moq_frame_Info frame, std_status *status);
+MOQ_MUST_USE std_poll moq_group_Producer_ready_start_ref(moq_group_Producer_ref self, moq_frame_Info frame, moq_group_Producer_ready_future **future, std_status *status);
 size_t moq_group_Producer_frame_count(const moq_group_Producer *self, std_status *status);
 size_t moq_group_Producer_frame_count_ref(moq_group_Producer_ref self, std_status *status);
 moq_option_Timestamp moq_group_Producer_latest(const moq_group_Producer *self, std_status *status);
@@ -6816,6 +6909,8 @@ MOQ_MUST_USE moq_group_Producer_closed_future *moq_group_Producer_closed(const m
 MOQ_MUST_USE std_poll moq_group_Producer_closed_start(const moq_group_Producer *self, moq_Error **err, moq_group_Producer_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Producer_closed_poll(moq_group_Producer_closed_future *future, std_waker waker, moq_Error **err);
 void moq_group_Producer_closed_future_free(moq_group_Producer_closed_future *future);
+MOQ_MUST_USE moq_group_Producer_closed_future *moq_group_Producer_closed_ref(moq_group_Producer_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_group_Producer_closed_start_ref(moq_group_Producer_ref self, moq_Error **err, moq_group_Producer_closed_future **future, std_status *status);
 MOQ_MUST_USE moq_group_Demand *moq_group_Producer_demand(const moq_group_Producer *self, std_status *status);
 MOQ_MUST_USE moq_group_Demand *moq_group_Producer_demand_ref(moq_group_Producer_ref self, std_status *status);
 uint64_t moq_group_Producer_start_get(const moq_group_Producer *self, std_status *status);
@@ -6856,11 +6951,15 @@ MOQ_MUST_USE moq_group_Demand_wanted_changed_future *moq_group_Demand_wanted_cha
 MOQ_MUST_USE std_poll moq_group_Demand_wanted_changed_start(moq_group_Demand *self, bool *out, moq_Error **err, moq_group_Demand_wanted_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Demand_wanted_changed_poll(moq_group_Demand_wanted_changed_future *future, std_waker waker, bool *out, moq_Error **err);
 void moq_group_Demand_wanted_changed_future_free(moq_group_Demand_wanted_changed_future *future);
+MOQ_MUST_USE moq_group_Demand_wanted_changed_future *moq_group_Demand_wanted_changed_ref(moq_group_Demand_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_group_Demand_wanted_changed_start_ref(moq_group_Demand_mut self, bool *out, moq_Error **err, moq_group_Demand_wanted_changed_future **future, std_status *status);
 typedef struct moq_group_Demand_closed_future moq_group_Demand_closed_future;
 MOQ_MUST_USE moq_group_Demand_closed_future *moq_group_Demand_closed(const moq_group_Demand *self, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Demand_closed_start(const moq_group_Demand *self, moq_Error **err, moq_group_Demand_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Demand_closed_poll(moq_group_Demand_closed_future *future, std_waker waker, moq_Error **err);
 void moq_group_Demand_closed_future_free(moq_group_Demand_closed_future *future);
+MOQ_MUST_USE moq_group_Demand_closed_future *moq_group_Demand_closed_ref(moq_group_Demand_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_group_Demand_closed_start_ref(moq_group_Demand_ref self, moq_Error **err, moq_group_Demand_closed_future **future, std_status *status);
 void moq_group_Consumer_free(moq_group_Consumer *self);
 void moq_group_Consumer_drop(moq_group_Consumer *self, std_status *status);
 static inline moq_group_Consumer_ref moq_group_Consumer_as_ref(const moq_group_Consumer *self) {
@@ -6891,16 +6990,22 @@ MOQ_MUST_USE moq_group_Consumer_next_frame_future *moq_group_Consumer_next_frame
 MOQ_MUST_USE std_poll moq_group_Consumer_next_frame_start(moq_group_Consumer *self, moq_frame_Consumer **out, moq_Error **err, moq_group_Consumer_next_frame_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Consumer_next_frame_poll(moq_group_Consumer_next_frame_future *future, std_waker waker, moq_frame_Consumer **out, moq_Error **err);
 void moq_group_Consumer_next_frame_future_free(moq_group_Consumer_next_frame_future *future);
+MOQ_MUST_USE moq_group_Consumer_next_frame_future *moq_group_Consumer_next_frame_ref(moq_group_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_group_Consumer_next_frame_start_ref(moq_group_Consumer_mut self, moq_frame_Consumer **out, moq_Error **err, moq_group_Consumer_next_frame_future **future, std_status *status);
 typedef struct moq_group_Consumer_read_frame_future moq_group_Consumer_read_frame_future;
 MOQ_MUST_USE moq_group_Consumer_read_frame_future *moq_group_Consumer_read_frame(moq_group_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Consumer_read_frame_start(moq_group_Consumer *self, moq_option_frame_Frame *out, moq_Error **err, moq_group_Consumer_read_frame_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Consumer_read_frame_poll(moq_group_Consumer_read_frame_future *future, std_waker waker, moq_option_frame_Frame *out, moq_Error **err);
 void moq_group_Consumer_read_frame_future_free(moq_group_Consumer_read_frame_future *future);
+MOQ_MUST_USE moq_group_Consumer_read_frame_future *moq_group_Consumer_read_frame_ref(moq_group_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_group_Consumer_read_frame_start_ref(moq_group_Consumer_mut self, moq_option_frame_Frame *out, moq_Error **err, moq_group_Consumer_read_frame_future **future, std_status *status);
 typedef struct moq_group_Consumer_finished_future moq_group_Consumer_finished_future;
 MOQ_MUST_USE moq_group_Consumer_finished_future *moq_group_Consumer_finished(moq_group_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Consumer_finished_start(moq_group_Consumer *self, uint64_t *out, moq_Error **err, moq_group_Consumer_finished_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_group_Consumer_finished_poll(moq_group_Consumer_finished_future *future, std_waker waker, uint64_t *out, moq_Error **err);
 void moq_group_Consumer_finished_future_free(moq_group_Consumer_finished_future *future);
+MOQ_MUST_USE moq_group_Consumer_finished_future *moq_group_Consumer_finished_ref(moq_group_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_group_Consumer_finished_start_ref(moq_group_Consumer_mut self, uint64_t *out, moq_Error **err, moq_group_Consumer_finished_future **future, std_status *status);
 uint64_t moq_group_Consumer_start_get(const moq_group_Consumer *self, std_status *status);
 uint64_t moq_group_Consumer_start_get_ref(moq_group_Consumer_ref self, std_status *status);
 void moq_group_Fetch_free(moq_group_Fetch *self);
@@ -6946,11 +7051,15 @@ MOQ_MUST_USE moq_meta_Subscriber_recv_group_future *moq_meta_Subscriber_recv_gro
 MOQ_MUST_USE std_poll moq_meta_Subscriber_recv_group_start(moq_meta_Subscriber *self, moq_meta_Group **out, moq_Error **err, moq_meta_Subscriber_recv_group_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_meta_Subscriber_recv_group_poll(moq_meta_Subscriber_recv_group_future *future, std_waker waker, moq_meta_Group **out, moq_Error **err);
 void moq_meta_Subscriber_recv_group_future_free(moq_meta_Subscriber_recv_group_future *future);
+MOQ_MUST_USE moq_meta_Subscriber_recv_group_future *moq_meta_Subscriber_recv_group_ref(moq_meta_Subscriber_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_meta_Subscriber_recv_group_start_ref(moq_meta_Subscriber_mut self, moq_meta_Group **out, moq_Error **err, moq_meta_Subscriber_recv_group_future **future, std_status *status);
 typedef struct moq_meta_Subscriber_finished_future moq_meta_Subscriber_finished_future;
 MOQ_MUST_USE moq_meta_Subscriber_finished_future *moq_meta_Subscriber_finished(moq_meta_Subscriber *self, std_status *status);
 MOQ_MUST_USE std_poll moq_meta_Subscriber_finished_start(moq_meta_Subscriber *self, moq_track_Position *out, moq_Error **err, moq_meta_Subscriber_finished_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_meta_Subscriber_finished_poll(moq_meta_Subscriber_finished_future *future, std_waker waker, moq_track_Position *out, moq_Error **err);
 void moq_meta_Subscriber_finished_future_free(moq_meta_Subscriber_finished_future *future);
+MOQ_MUST_USE moq_meta_Subscriber_finished_future *moq_meta_Subscriber_finished_ref(moq_meta_Subscriber_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_meta_Subscriber_finished_start_ref(moq_meta_Subscriber_mut self, moq_track_Position *out, moq_Error **err, moq_meta_Subscriber_finished_future **future, std_status *status);
 MOQ_MUST_USE bool moq_meta_Subscriber_update(moq_meta_Subscriber *self, moq_track_Subscription *subscription, moq_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_meta_Subscriber_update_ref(moq_meta_Subscriber_mut self, moq_track_Subscription *subscription, moq_Error **err, std_status *status);
 void moq_meta_Group_free(moq_meta_Group *self);
@@ -6972,6 +7081,8 @@ MOQ_MUST_USE moq_meta_Group_next_header_future *moq_meta_Group_next_header(moq_m
 MOQ_MUST_USE std_poll moq_meta_Group_next_header_start(moq_meta_Group *self, moq_option_frame_Info *out, moq_Error **err, moq_meta_Group_next_header_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_meta_Group_next_header_poll(moq_meta_Group_next_header_future *future, std_waker waker, moq_option_frame_Info *out, moq_Error **err);
 void moq_meta_Group_next_header_future_free(moq_meta_Group_next_header_future *future);
+MOQ_MUST_USE moq_meta_Group_next_header_future *moq_meta_Group_next_header_ref(moq_meta_Group_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_meta_Group_next_header_start_ref(moq_meta_Group_mut self, moq_option_frame_Info *out, moq_Error **err, moq_meta_Group_next_header_future **future, std_status *status);
 uint64_t moq_meta_Group_start_get(const moq_meta_Group *self, std_status *status);
 uint64_t moq_meta_Group_start_get_ref(moq_meta_Group_ref self, std_status *status);
 void moq_meta_Consumer_free(moq_meta_Consumer *self);
@@ -6994,6 +7105,8 @@ MOQ_MUST_USE moq_meta_Consumer_subscribe_future *moq_meta_Consumer_subscribe(con
 MOQ_MUST_USE std_poll moq_meta_Consumer_subscribe_start(const moq_meta_Consumer *self, moq_track_Subscription *subscription, moq_meta_Subscriber **out, moq_Error **err, moq_meta_Consumer_subscribe_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_meta_Consumer_subscribe_poll(moq_meta_Consumer_subscribe_future *future, std_waker waker, moq_meta_Subscriber **out, moq_Error **err);
 void moq_meta_Consumer_subscribe_future_free(moq_meta_Consumer_subscribe_future *future);
+MOQ_MUST_USE moq_meta_Consumer_subscribe_future *moq_meta_Consumer_subscribe_ref(moq_meta_Consumer_ref self, moq_track_Subscription *subscription, std_status *status);
+MOQ_MUST_USE std_poll moq_meta_Consumer_subscribe_start_ref(moq_meta_Consumer_ref self, moq_track_Subscription *subscription, moq_meta_Subscriber **out, moq_Error **err, moq_meta_Consumer_subscribe_future **future, std_status *status);
 void moq_track_Finished_free(moq_track_Finished *self);
 void moq_track_Finished_drop(moq_track_Finished *self, std_status *status);
 static inline moq_track_Finished_ref moq_track_Finished_as_ref(const moq_track_Finished *self) {
@@ -7018,6 +7131,8 @@ MOQ_MUST_USE moq_track_Finished_closed_future *moq_track_Finished_closed(const m
 MOQ_MUST_USE std_poll moq_track_Finished_closed_start(const moq_track_Finished *self, moq_Error **err, moq_track_Finished_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Finished_closed_poll(moq_track_Finished_closed_future *future, std_waker waker, moq_Error **err);
 void moq_track_Finished_closed_future_free(moq_track_Finished_closed_future *future);
+MOQ_MUST_USE moq_track_Finished_closed_future *moq_track_Finished_closed_ref(moq_track_Finished_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Finished_closed_start_ref(moq_track_Finished_ref self, moq_Error **err, moq_track_Finished_closed_future **future, std_status *status);
 MOQ_MUST_USE moq_track_Consumer *moq_track_Finished_consume(const moq_track_Finished *self, std_status *status);
 MOQ_MUST_USE moq_track_Consumer *moq_track_Finished_consume_ref(moq_track_Finished_ref self, std_status *status);
 MOQ_MUST_USE moq_track_Subscriber *moq_track_Finished_subscribe(const moq_track_Finished *self, moq_track_Subscription *subscription, std_status *status);
@@ -7040,6 +7155,8 @@ MOQ_MUST_USE moq_track_Requests_requested_fill_future *moq_track_Requests_reques
 MOQ_MUST_USE std_poll moq_track_Requests_requested_fill_start(const moq_track_Requests *self, moq_track_FillGroups **out, moq_Error **err, moq_track_Requests_requested_fill_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Requests_requested_fill_poll(moq_track_Requests_requested_fill_future *future, std_waker waker, moq_track_FillGroups **out, moq_Error **err);
 void moq_track_Requests_requested_fill_future_free(moq_track_Requests_requested_fill_future *future);
+MOQ_MUST_USE moq_track_Requests_requested_fill_future *moq_track_Requests_requested_fill_ref(moq_track_Requests_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Requests_requested_fill_start_ref(moq_track_Requests_ref self, moq_track_FillGroups **out, moq_Error **err, moq_track_Requests_requested_fill_future **future, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_track_Requests_demand(const moq_track_Requests *self, std_status *status);
 MOQ_MUST_USE moq_track_Demand *moq_track_Requests_demand_ref(moq_track_Requests_ref self, std_status *status);
 MOQ_MUST_USE bool moq_track_Requests_create_group(const moq_track_Requests *self, moq_frame_Frame frame, moq_group_Producer **out, moq_Error **err, std_status *status);
@@ -7075,16 +7192,22 @@ MOQ_MUST_USE moq_track_Demand_wanted_changed_future *moq_track_Demand_wanted_cha
 MOQ_MUST_USE std_poll moq_track_Demand_wanted_changed_start(moq_track_Demand *self, bool *out, moq_Error **err, moq_track_Demand_wanted_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Demand_wanted_changed_poll(moq_track_Demand_wanted_changed_future *future, std_waker waker, bool *out, moq_Error **err);
 void moq_track_Demand_wanted_changed_future_free(moq_track_Demand_wanted_changed_future *future);
+MOQ_MUST_USE moq_track_Demand_wanted_changed_future *moq_track_Demand_wanted_changed_ref(moq_track_Demand_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Demand_wanted_changed_start_ref(moq_track_Demand_mut self, bool *out, moq_Error **err, moq_track_Demand_wanted_changed_future **future, std_status *status);
 typedef struct moq_track_Demand_refresh_future moq_track_Demand_refresh_future;
 MOQ_MUST_USE moq_track_Demand_refresh_future *moq_track_Demand_refresh(const moq_track_Demand *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Demand_refresh_start(const moq_track_Demand *self, moq_Error **err, moq_track_Demand_refresh_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Demand_refresh_poll(moq_track_Demand_refresh_future *future, std_waker waker, moq_Error **err);
 void moq_track_Demand_refresh_future_free(moq_track_Demand_refresh_future *future);
+MOQ_MUST_USE moq_track_Demand_refresh_future *moq_track_Demand_refresh_ref(moq_track_Demand_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Demand_refresh_start_ref(moq_track_Demand_ref self, moq_Error **err, moq_track_Demand_refresh_future **future, std_status *status);
 typedef struct moq_track_Demand_closed_future moq_track_Demand_closed_future;
 MOQ_MUST_USE moq_track_Demand_closed_future *moq_track_Demand_closed(const moq_track_Demand *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Demand_closed_start(const moq_track_Demand *self, moq_Error **err, moq_track_Demand_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Demand_closed_poll(moq_track_Demand_closed_future *future, std_waker waker, moq_Error **err);
 void moq_track_Demand_closed_future_free(moq_track_Demand_closed_future *future);
+MOQ_MUST_USE moq_track_Demand_closed_future *moq_track_Demand_closed_ref(moq_track_Demand_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Demand_closed_start_ref(moq_track_Demand_ref self, moq_Error **err, moq_track_Demand_closed_future **future, std_status *status);
 void moq_track_Subscriber_free(moq_track_Subscriber *self);
 void moq_track_Subscriber_drop(moq_track_Subscriber *self, std_status *status);
 static inline moq_track_Subscriber_ref moq_track_Subscriber_as_ref(const moq_track_Subscriber *self) {
@@ -7110,6 +7233,8 @@ MOQ_MUST_USE moq_track_Subscriber_recv_group_future *moq_track_Subscriber_recv_g
 MOQ_MUST_USE std_poll moq_track_Subscriber_recv_group_start(moq_track_Subscriber *self, moq_group_Consumer **out, moq_Error **err, moq_track_Subscriber_recv_group_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Subscriber_recv_group_poll(moq_track_Subscriber_recv_group_future *future, std_waker waker, moq_group_Consumer **out, moq_Error **err);
 void moq_track_Subscriber_recv_group_future_free(moq_track_Subscriber_recv_group_future *future);
+MOQ_MUST_USE moq_track_Subscriber_recv_group_future *moq_track_Subscriber_recv_group_ref(moq_track_Subscriber_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Subscriber_recv_group_start_ref(moq_track_Subscriber_mut self, moq_group_Consumer **out, moq_Error **err, moq_track_Subscriber_recv_group_future **future, std_status *status);
 MOQ_MUST_USE moq_track_Ordered *moq_track_Subscriber_ordered(moq_track_Subscriber *self, std_status *status);
 bool moq_track_Subscriber_is_clone(const moq_track_Subscriber *self, const moq_track_Subscriber *other, std_status *status);
 bool moq_track_Subscriber_is_clone_ref(moq_track_Subscriber_ref self, moq_track_Subscriber_ref other, std_status *status);
@@ -7122,6 +7247,8 @@ MOQ_MUST_USE moq_track_Subscriber_finished_future *moq_track_Subscriber_finished
 MOQ_MUST_USE std_poll moq_track_Subscriber_finished_start(moq_track_Subscriber *self, moq_track_Position *out, moq_Error **err, moq_track_Subscriber_finished_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Subscriber_finished_poll(moq_track_Subscriber_finished_future *future, std_waker waker, moq_track_Position *out, moq_Error **err);
 void moq_track_Subscriber_finished_future_free(moq_track_Subscriber_finished_future *future);
+MOQ_MUST_USE moq_track_Subscriber_finished_future *moq_track_Subscriber_finished_ref(moq_track_Subscriber_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Subscriber_finished_start_ref(moq_track_Subscriber_mut self, moq_track_Position *out, moq_Error **err, moq_track_Subscriber_finished_future **future, std_status *status);
 MOQ_MUST_USE moq_track_Subscriber *moq_track_Subscriber_with_range(moq_track_Subscriber *self, moq_bounds_u64 groups, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Subscriber_subscription(const moq_track_Subscriber *self, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Subscriber_subscription_ref(moq_track_Subscriber_ref self, std_status *status);
@@ -7132,16 +7259,22 @@ MOQ_MUST_USE moq_track_Subscriber_largest_future *moq_track_Subscriber_largest(m
 MOQ_MUST_USE std_poll moq_track_Subscriber_largest_start(moq_track_Subscriber *self, moq_option_track_Position *out, moq_track_Subscriber_largest_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Subscriber_largest_poll(moq_track_Subscriber_largest_future *future, std_waker waker, moq_option_track_Position *out);
 void moq_track_Subscriber_largest_future_free(moq_track_Subscriber_largest_future *future);
+MOQ_MUST_USE moq_track_Subscriber_largest_future *moq_track_Subscriber_largest_ref(moq_track_Subscriber_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Subscriber_largest_start_ref(moq_track_Subscriber_mut self, moq_option_track_Position *out, moq_track_Subscriber_largest_future **future, std_status *status);
 typedef struct moq_track_Subscriber_newest_group_future moq_track_Subscriber_newest_group_future;
 MOQ_MUST_USE moq_track_Subscriber_newest_group_future *moq_track_Subscriber_newest_group(moq_track_Subscriber *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Subscriber_newest_group_start(moq_track_Subscriber *self, moq_group_Consumer **out, moq_Error **err, moq_track_Subscriber_newest_group_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Subscriber_newest_group_poll(moq_track_Subscriber_newest_group_future *future, std_waker waker, moq_group_Consumer **out, moq_Error **err);
 void moq_track_Subscriber_newest_group_future_free(moq_track_Subscriber_newest_group_future *future);
+MOQ_MUST_USE moq_track_Subscriber_newest_group_future *moq_track_Subscriber_newest_group_ref(moq_track_Subscriber_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Subscriber_newest_group_start_ref(moq_track_Subscriber_mut self, moq_group_Consumer **out, moq_Error **err, moq_track_Subscriber_newest_group_future **future, std_status *status);
 typedef struct moq_track_Subscriber_refresh_future moq_track_Subscriber_refresh_future;
 MOQ_MUST_USE moq_track_Subscriber_refresh_future *moq_track_Subscriber_refresh(const moq_track_Subscriber *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Subscriber_refresh_start(const moq_track_Subscriber *self, moq_Error **err, moq_track_Subscriber_refresh_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Subscriber_refresh_poll(moq_track_Subscriber_refresh_future *future, std_waker waker, moq_Error **err);
 void moq_track_Subscriber_refresh_future_free(moq_track_Subscriber_refresh_future *future);
+MOQ_MUST_USE moq_track_Subscriber_refresh_future *moq_track_Subscriber_refresh_ref(moq_track_Subscriber_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Subscriber_refresh_start_ref(moq_track_Subscriber_ref self, moq_Error **err, moq_track_Subscriber_refresh_future **future, std_status *status);
 void moq_track_Ordered_free(moq_track_Ordered *self);
 void moq_track_Ordered_drop(moq_track_Ordered *self, std_status *status);
 static inline moq_track_Ordered_ref moq_track_Ordered_as_ref(const moq_track_Ordered *self) {
@@ -7163,11 +7296,15 @@ MOQ_MUST_USE moq_track_Ordered_next_group_future *moq_track_Ordered_next_group(m
 MOQ_MUST_USE std_poll moq_track_Ordered_next_group_start(moq_track_Ordered *self, moq_group_Consumer **out, moq_Error **err, moq_track_Ordered_next_group_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Ordered_next_group_poll(moq_track_Ordered_next_group_future *future, std_waker waker, moq_group_Consumer **out, moq_Error **err);
 void moq_track_Ordered_next_group_future_free(moq_track_Ordered_next_group_future *future);
+MOQ_MUST_USE moq_track_Ordered_next_group_future *moq_track_Ordered_next_group_ref(moq_track_Ordered_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Ordered_next_group_start_ref(moq_track_Ordered_mut self, moq_group_Consumer **out, moq_Error **err, moq_track_Ordered_next_group_future **future, std_status *status);
 typedef struct moq_track_Ordered_next_item_future moq_track_Ordered_next_item_future;
 MOQ_MUST_USE moq_track_Ordered_next_item_future *moq_track_Ordered_next_item(moq_track_Ordered *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Ordered_next_item_start(moq_track_Ordered *self, moq_track_Item **out, moq_Error **err, moq_track_Ordered_next_item_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Ordered_next_item_poll(moq_track_Ordered_next_item_future *future, std_waker waker, moq_track_Item **out, moq_Error **err);
 void moq_track_Ordered_next_item_future_free(moq_track_Ordered_next_item_future *future);
+MOQ_MUST_USE moq_track_Ordered_next_item_future *moq_track_Ordered_next_item_ref(moq_track_Ordered_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Ordered_next_item_start_ref(moq_track_Ordered_mut self, moq_track_Item **out, moq_Error **err, moq_track_Ordered_next_item_future **future, std_status *status);
 MOQ_MUST_USE moq_track_Control *moq_track_Ordered_control(const moq_track_Ordered *self, std_status *status);
 MOQ_MUST_USE moq_track_Control *moq_track_Ordered_control_ref(moq_track_Ordered_ref self, std_status *status);
 typedef struct moq_track_Ordered_refresh_future moq_track_Ordered_refresh_future;
@@ -7175,6 +7312,8 @@ MOQ_MUST_USE moq_track_Ordered_refresh_future *moq_track_Ordered_refresh(const m
 MOQ_MUST_USE std_poll moq_track_Ordered_refresh_start(const moq_track_Ordered *self, moq_Error **err, moq_track_Ordered_refresh_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Ordered_refresh_poll(moq_track_Ordered_refresh_future *future, std_waker waker, moq_Error **err);
 void moq_track_Ordered_refresh_future_free(moq_track_Ordered_refresh_future *future);
+MOQ_MUST_USE moq_track_Ordered_refresh_future *moq_track_Ordered_refresh_ref(moq_track_Ordered_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Ordered_refresh_start_ref(moq_track_Ordered_ref self, moq_Error **err, moq_track_Ordered_refresh_future **future, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Ordered_subscription(const moq_track_Ordered *self, std_status *status);
 MOQ_MUST_USE moq_track_Subscription *moq_track_Ordered_subscription_ref(moq_track_Ordered_ref self, std_status *status);
 MOQ_MUST_USE bool moq_track_Ordered_update(moq_track_Ordered *self, moq_track_Subscription *subscription, moq_Error **err, std_status *status);
@@ -7184,11 +7323,15 @@ MOQ_MUST_USE moq_track_Ordered_finished_future *moq_track_Ordered_finished(moq_t
 MOQ_MUST_USE std_poll moq_track_Ordered_finished_start(moq_track_Ordered *self, moq_track_Position *out, moq_Error **err, moq_track_Ordered_finished_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Ordered_finished_poll(moq_track_Ordered_finished_future *future, std_waker waker, moq_track_Position *out, moq_Error **err);
 void moq_track_Ordered_finished_future_free(moq_track_Ordered_finished_future *future);
+MOQ_MUST_USE moq_track_Ordered_finished_future *moq_track_Ordered_finished_ref(moq_track_Ordered_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Ordered_finished_start_ref(moq_track_Ordered_mut self, moq_track_Position *out, moq_Error **err, moq_track_Ordered_finished_future **future, std_status *status);
 typedef struct moq_track_Ordered_largest_future moq_track_Ordered_largest_future;
 MOQ_MUST_USE moq_track_Ordered_largest_future *moq_track_Ordered_largest(moq_track_Ordered *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Ordered_largest_start(moq_track_Ordered *self, moq_option_track_Position *out, moq_track_Ordered_largest_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Ordered_largest_poll(moq_track_Ordered_largest_future *future, std_waker waker, moq_option_track_Position *out);
 void moq_track_Ordered_largest_future_free(moq_track_Ordered_largest_future *future);
+MOQ_MUST_USE moq_track_Ordered_largest_future *moq_track_Ordered_largest_ref(moq_track_Ordered_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Ordered_largest_start_ref(moq_track_Ordered_mut self, moq_option_track_Position *out, moq_track_Ordered_largest_future **future, std_status *status);
 bool moq_track_Ordered_is_skipped(const moq_track_Ordered *self, moq_range_u64 groups, std_status *status);
 bool moq_track_Ordered_is_skipped_ref(moq_track_Ordered_ref self, moq_range_u64 groups, std_status *status);
 bool moq_track_Ordered_is_clone(const moq_track_Ordered *self, const moq_track_Ordered *other, std_status *status);
@@ -7229,6 +7372,8 @@ MOQ_MUST_USE moq_track_Request_subscription_changed_future *moq_track_Request_su
 MOQ_MUST_USE std_poll moq_track_Request_subscription_changed_start(moq_track_Request *self, moq_track_Subscription **out, moq_track_Request_subscription_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Request_subscription_changed_poll(moq_track_Request_subscription_changed_future *future, std_waker waker, moq_track_Subscription **out);
 void moq_track_Request_subscription_changed_future_free(moq_track_Request_subscription_changed_future *future);
+MOQ_MUST_USE moq_track_Request_subscription_changed_future *moq_track_Request_subscription_changed_ref(moq_track_Request_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Request_subscription_changed_start_ref(moq_track_Request_mut self, moq_track_Subscription **out, moq_track_Request_subscription_changed_future **future, std_status *status);
 void moq_track_Info_free(moq_track_Info *self);
 void moq_track_Info_drop(moq_track_Info *self, std_status *status);
 static inline moq_track_Info_ref moq_track_Info_as_ref(const moq_track_Info *self) {
@@ -7325,6 +7470,8 @@ MOQ_MUST_USE moq_track_Producer_closed_future *moq_track_Producer_closed(const m
 MOQ_MUST_USE std_poll moq_track_Producer_closed_start(const moq_track_Producer *self, moq_Error **err, moq_track_Producer_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Producer_closed_poll(moq_track_Producer_closed_future *future, std_waker waker, moq_Error **err);
 void moq_track_Producer_closed_future_free(moq_track_Producer_closed_future *future);
+MOQ_MUST_USE moq_track_Producer_closed_future *moq_track_Producer_closed_ref(moq_track_Producer_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Producer_closed_start_ref(moq_track_Producer_ref self, moq_Error **err, moq_track_Producer_closed_future **future, std_status *status);
 bool moq_track_Producer_is_closed(const moq_track_Producer *self, std_status *status);
 bool moq_track_Producer_is_closed_ref(moq_track_Producer_ref self, std_status *status);
 moq_option_track_Position moq_track_Producer_largest(const moq_track_Producer *self, std_status *status);
@@ -7346,6 +7493,8 @@ MOQ_MUST_USE moq_track_Producer_subscription_changed_future *moq_track_Producer_
 MOQ_MUST_USE std_poll moq_track_Producer_subscription_changed_start(moq_track_Producer *self, moq_track_Subscription **out, moq_Error **err, moq_track_Producer_subscription_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Producer_subscription_changed_poll(moq_track_Producer_subscription_changed_future *future, std_waker waker, moq_track_Subscription **out, moq_Error **err);
 void moq_track_Producer_subscription_changed_future_free(moq_track_Producer_subscription_changed_future *future);
+MOQ_MUST_USE moq_track_Producer_subscription_changed_future *moq_track_Producer_subscription_changed_ref(moq_track_Producer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Producer_subscription_changed_start_ref(moq_track_Producer_mut self, moq_track_Subscription **out, moq_Error **err, moq_track_Producer_subscription_changed_future **future, std_status *status);
 MOQ_MUST_USE moq_track_Requests *moq_track_Producer_requests(const moq_track_Producer *self, std_status *status);
 MOQ_MUST_USE moq_track_Requests *moq_track_Producer_requests_ref(moq_track_Producer_ref self, std_status *status);
 void moq_track_AbortHandle_free(moq_track_AbortHandle *self);
@@ -7386,21 +7535,29 @@ MOQ_MUST_USE moq_track_Consumer_subscribe_future *moq_track_Consumer_subscribe(c
 MOQ_MUST_USE std_poll moq_track_Consumer_subscribe_start(const moq_track_Consumer *self, moq_track_Subscription *subscription, moq_track_Subscriber **out, moq_Error **err, moq_track_Consumer_subscribe_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Consumer_subscribe_poll(moq_track_Consumer_subscribe_future *future, std_waker waker, moq_track_Subscriber **out, moq_Error **err);
 void moq_track_Consumer_subscribe_future_free(moq_track_Consumer_subscribe_future *future);
+MOQ_MUST_USE moq_track_Consumer_subscribe_future *moq_track_Consumer_subscribe_ref(moq_track_Consumer_ref self, moq_track_Subscription *subscription, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Consumer_subscribe_start_ref(moq_track_Consumer_ref self, moq_track_Subscription *subscription, moq_track_Subscriber **out, moq_Error **err, moq_track_Consumer_subscribe_future **future, std_status *status);
 typedef struct moq_track_Consumer_fetch_group_future moq_track_Consumer_fetch_group_future;
 MOQ_MUST_USE moq_track_Consumer_fetch_group_future *moq_track_Consumer_fetch_group(const moq_track_Consumer *self, uint64_t key, moq_group_Fetch *options, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Consumer_fetch_group_start(const moq_track_Consumer *self, uint64_t key, moq_group_Fetch *options, moq_group_Consumer **out, moq_Error **err, moq_track_Consumer_fetch_group_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Consumer_fetch_group_poll(moq_track_Consumer_fetch_group_future *future, std_waker waker, moq_group_Consumer **out, moq_Error **err);
 void moq_track_Consumer_fetch_group_future_free(moq_track_Consumer_fetch_group_future *future);
+MOQ_MUST_USE moq_track_Consumer_fetch_group_future *moq_track_Consumer_fetch_group_ref(moq_track_Consumer_ref self, uint64_t key, moq_group_Fetch *options, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Consumer_fetch_group_start_ref(moq_track_Consumer_ref self, uint64_t key, moq_group_Fetch *options, moq_group_Consumer **out, moq_Error **err, moq_track_Consumer_fetch_group_future **future, std_status *status);
 typedef struct moq_track_Consumer_info_future moq_track_Consumer_info_future;
 MOQ_MUST_USE moq_track_Consumer_info_future *moq_track_Consumer_info(const moq_track_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Consumer_info_start(const moq_track_Consumer *self, moq_track_Info **out, moq_Error **err, moq_track_Consumer_info_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Consumer_info_poll(moq_track_Consumer_info_future *future, std_waker waker, moq_track_Info **out, moq_Error **err);
 void moq_track_Consumer_info_future_free(moq_track_Consumer_info_future *future);
+MOQ_MUST_USE moq_track_Consumer_info_future *moq_track_Consumer_info_ref(moq_track_Consumer_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Consumer_info_start_ref(moq_track_Consumer_ref self, moq_track_Info **out, moq_Error **err, moq_track_Consumer_info_future **future, std_status *status);
 typedef struct moq_track_Consumer_largest_future moq_track_Consumer_largest_future;
 MOQ_MUST_USE moq_track_Consumer_largest_future *moq_track_Consumer_largest(moq_track_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Consumer_largest_start(moq_track_Consumer *self, moq_option_track_Position *out, moq_track_Consumer_largest_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Consumer_largest_poll(moq_track_Consumer_largest_future *future, std_waker waker, moq_option_track_Position *out);
 void moq_track_Consumer_largest_future_free(moq_track_Consumer_largest_future *future);
+MOQ_MUST_USE moq_track_Consumer_largest_future *moq_track_Consumer_largest_ref(moq_track_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Consumer_largest_start_ref(moq_track_Consumer_mut self, moq_option_track_Position *out, moq_track_Consumer_largest_future **future, std_status *status);
 void moq_track_Control_free(moq_track_Control *self);
 static inline moq_track_Control_ref moq_track_Control_as_ref(const moq_track_Control *self) {
 	moq_track_Control_ref borrowed = { { self, 0, NULL, 0 } };
@@ -7421,6 +7578,8 @@ MOQ_MUST_USE moq_track_Control_refresh_future *moq_track_Control_refresh(const m
 MOQ_MUST_USE std_poll moq_track_Control_refresh_start(const moq_track_Control *self, moq_Error **err, moq_track_Control_refresh_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_Control_refresh_poll(moq_track_Control_refresh_future *future, std_waker waker, moq_Error **err);
 void moq_track_Control_refresh_future_free(moq_track_Control_refresh_future *future);
+MOQ_MUST_USE moq_track_Control_refresh_future *moq_track_Control_refresh_ref(moq_track_Control_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_Control_refresh_start_ref(moq_track_Control_ref self, moq_Error **err, moq_track_Control_refresh_future **future, std_status *status);
 void moq_track_Subscription_free(moq_track_Subscription *self);
 void moq_track_Subscription_drop(moq_track_Subscription *self, std_status *status);
 static inline moq_track_Subscription_ref moq_track_Subscription_as_ref(const moq_track_Subscription *self) {
@@ -7482,6 +7641,8 @@ MOQ_MUST_USE moq_track_FillGroups_unwanted_future *moq_track_FillGroups_unwanted
 MOQ_MUST_USE std_poll moq_track_FillGroups_unwanted_start(const moq_track_FillGroups *self, uint64_t key, moq_track_FillGroups_unwanted_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_FillGroups_unwanted_poll(moq_track_FillGroups_unwanted_future *future, std_waker waker);
 void moq_track_FillGroups_unwanted_future_free(moq_track_FillGroups_unwanted_future *future);
+MOQ_MUST_USE moq_track_FillGroups_unwanted_future *moq_track_FillGroups_unwanted_ref(moq_track_FillGroups_ref self, uint64_t key, std_status *status);
+MOQ_MUST_USE std_poll moq_track_FillGroups_unwanted_start_ref(moq_track_FillGroups_ref self, uint64_t key, moq_track_FillGroups_unwanted_future **future, std_status *status);
 moq_option_u64 moq_track_FillGroups_wanted(const moq_track_FillGroups *self, std_status *status);
 moq_option_u64 moq_track_FillGroups_wanted_ref(moq_track_FillGroups_ref self, std_status *status);
 typedef struct moq_track_FillGroups_wanted_changed_future moq_track_FillGroups_wanted_changed_future;
@@ -7489,6 +7650,8 @@ MOQ_MUST_USE moq_track_FillGroups_wanted_changed_future *moq_track_FillGroups_wa
 MOQ_MUST_USE std_poll moq_track_FillGroups_wanted_changed_start(moq_track_FillGroups *self, moq_option_u64 *out, moq_track_FillGroups_wanted_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_track_FillGroups_wanted_changed_poll(moq_track_FillGroups_wanted_changed_future *future, std_waker waker, moq_option_u64 *out);
 void moq_track_FillGroups_wanted_changed_future_free(moq_track_FillGroups_wanted_changed_future *future);
+MOQ_MUST_USE moq_track_FillGroups_wanted_changed_future *moq_track_FillGroups_wanted_changed_ref(moq_track_FillGroups_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_track_FillGroups_wanted_changed_start_ref(moq_track_FillGroups_mut self, moq_option_u64 *out, moq_track_FillGroups_wanted_changed_future **future, std_status *status);
 void moq_origin_Following_free(moq_origin_Following *self);
 void moq_origin_Following_drop(moq_origin_Following *self, std_status *status);
 static inline moq_origin_Following_ref moq_origin_Following_as_ref(const moq_origin_Following *self) {
@@ -7504,6 +7667,8 @@ MOQ_MUST_USE moq_origin_Following_available_future *moq_origin_Following_availab
 MOQ_MUST_USE std_poll moq_origin_Following_available_start(moq_origin_Following *self, moq_broadcast_Consumer **out, moq_Error **err, moq_origin_Following_available_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_origin_Following_available_poll(moq_origin_Following_available_future *future, std_waker waker, moq_broadcast_Consumer **out, moq_Error **err);
 void moq_origin_Following_available_future_free(moq_origin_Following_available_future *future);
+MOQ_MUST_USE moq_origin_Following_available_future *moq_origin_Following_available_ref(moq_origin_Following_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_origin_Following_available_start_ref(moq_origin_Following_mut self, moq_broadcast_Consumer **out, moq_Error **err, moq_origin_Following_available_future **future, std_status *status);
 void moq_origin_Claim_free(moq_origin_Claim *self);
 static inline moq_origin_Claim_ref moq_origin_Claim_as_ref(const moq_origin_Claim *self) {
 	moq_origin_Claim_ref borrowed = { { self, 0, NULL, 0 } };
@@ -7532,6 +7697,8 @@ MOQ_MUST_USE moq_origin_Claim_requested_future *moq_origin_Claim_requested(const
 MOQ_MUST_USE std_poll moq_origin_Claim_requested_start(const moq_origin_Claim *self, moq_origin_Request **out, moq_origin_Claim_requested_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_origin_Claim_requested_poll(moq_origin_Claim_requested_future *future, std_waker waker, moq_origin_Request **out);
 void moq_origin_Claim_requested_future_free(moq_origin_Claim_requested_future *future);
+MOQ_MUST_USE moq_origin_Claim_requested_future *moq_origin_Claim_requested_ref(moq_origin_Claim_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_origin_Claim_requested_start_ref(moq_origin_Claim_ref self, moq_origin_Request **out, moq_origin_Claim_requested_future **future, std_status *status);
 void moq_origin_Config_free(moq_origin_Config *self);
 void moq_origin_Config_drop(moq_origin_Config *self, std_status *status);
 static inline moq_origin_Config_ref moq_origin_Config_as_ref(const moq_origin_Config *self) {
@@ -7598,6 +7765,8 @@ MOQ_MUST_USE moq_origin_Consumer_request_future *moq_origin_Consumer_request(con
 MOQ_MUST_USE std_poll moq_origin_Consumer_request_start(const moq_origin_Consumer *self, std_buf path, moq_Identity *identity, moq_broadcast_Consumer **out, moq_Error **err, moq_origin_Consumer_request_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_origin_Consumer_request_poll(moq_origin_Consumer_request_future *future, std_waker waker, moq_broadcast_Consumer **out, moq_Error **err);
 void moq_origin_Consumer_request_future_free(moq_origin_Consumer_request_future *future);
+MOQ_MUST_USE moq_origin_Consumer_request_future *moq_origin_Consumer_request_ref(moq_origin_Consumer_ref self, std_buf path, moq_Identity *identity, std_status *status);
+MOQ_MUST_USE std_poll moq_origin_Consumer_request_start_ref(moq_origin_Consumer_ref self, std_buf path, moq_Identity *identity, moq_broadcast_Consumer **out, moq_Error **err, moq_origin_Consumer_request_future **future, std_status *status);
 MOQ_MUST_USE moq_Path *moq_origin_Consumer_root(const moq_origin_Consumer *self, std_status *status);
 moq_Path_ref moq_origin_Consumer_root_ref(moq_origin_Consumer_ref self, std_status *status);
 MOQ_MUST_USE moq_Prefixes *moq_origin_Consumer_allowed(const moq_origin_Consumer *self, std_status *status);
@@ -7679,6 +7848,8 @@ MOQ_MUST_USE moq_origin_Request_unwanted_future *moq_origin_Request_unwanted(con
 MOQ_MUST_USE std_poll moq_origin_Request_unwanted_start(const moq_origin_Request *self, moq_origin_Request_unwanted_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_origin_Request_unwanted_poll(moq_origin_Request_unwanted_future *future, std_waker waker);
 void moq_origin_Request_unwanted_future_free(moq_origin_Request_unwanted_future *future);
+MOQ_MUST_USE moq_origin_Request_unwanted_future *moq_origin_Request_unwanted_ref(moq_origin_Request_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_origin_Request_unwanted_start_ref(moq_origin_Request_ref self, moq_origin_Request_unwanted_future **future, std_status *status);
 void moq_origin_Route_free(moq_origin_Route *self);
 static inline moq_origin_Route_ref moq_origin_Route_as_ref(const moq_origin_Route *self) {
 	moq_origin_Route_ref borrowed = { { self, 0, NULL, 0 } };
@@ -7786,6 +7957,8 @@ MOQ_MUST_USE moq_origin_Routes_next_future *moq_origin_Routes_next(moq_origin_Ro
 MOQ_MUST_USE std_poll moq_origin_Routes_next_start(moq_origin_Routes *self, moq_origin_RouteEvent **out, moq_origin_Routes_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_origin_Routes_next_poll(moq_origin_Routes_next_future *future, std_waker waker, moq_origin_RouteEvent **out);
 void moq_origin_Routes_next_future_free(moq_origin_Routes_next_future *future);
+MOQ_MUST_USE moq_origin_Routes_next_future *moq_origin_Routes_next_ref(moq_origin_Routes_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_origin_Routes_next_start_ref(moq_origin_Routes_mut self, moq_origin_RouteEvent **out, moq_origin_Routes_next_future **future, std_status *status);
 MOQ_MUST_USE moq_origin_RouteEvent *moq_origin_Routes_try_next(moq_origin_Routes *self, std_status *status);
 MOQ_MUST_USE moq_origin_RouteEvent *moq_origin_Routes_try_next_ref(moq_origin_Routes_mut self, std_status *status);
 bool moq_origin_Routes_is_closed(const moq_origin_Routes *self, std_status *status);
@@ -7795,6 +7968,8 @@ MOQ_MUST_USE moq_origin_Routes_poll_synced_future *moq_origin_Routes_poll_synced
 MOQ_MUST_USE std_poll moq_origin_Routes_poll_synced_start(const moq_origin_Routes *self, moq_origin_Routes_poll_synced_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_origin_Routes_poll_synced_poll(moq_origin_Routes_poll_synced_future *future, std_waker waker);
 void moq_origin_Routes_poll_synced_future_free(moq_origin_Routes_poll_synced_future *future);
+MOQ_MUST_USE moq_origin_Routes_poll_synced_future *moq_origin_Routes_poll_synced_ref(moq_origin_Routes_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_origin_Routes_poll_synced_start_ref(moq_origin_Routes_ref self, moq_origin_Routes_poll_synced_future **future, std_status *status);
 MOQ_MUST_USE moq_Path *moq_origin_Routes_root(const moq_origin_Routes *self, std_status *status);
 moq_Path_ref moq_origin_Routes_root_ref(moq_origin_Routes_ref self, std_status *status);
 MOQ_MUST_USE bool moq_origin_Routes_absolute(const moq_origin_Routes *self, std_buf prefix, moq_Path **out, moq_Error **err, std_status *status);
@@ -7814,6 +7989,8 @@ MOQ_MUST_USE moq_announce_Consumer_next_future *moq_announce_Consumer_next(moq_a
 MOQ_MUST_USE std_poll moq_announce_Consumer_next_start(moq_announce_Consumer *self, moq_announce_Event **out, moq_announce_Consumer_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_announce_Consumer_next_poll(moq_announce_Consumer_next_future *future, std_waker waker, moq_announce_Event **out);
 void moq_announce_Consumer_next_future_free(moq_announce_Consumer_next_future *future);
+MOQ_MUST_USE moq_announce_Consumer_next_future *moq_announce_Consumer_next_ref(moq_announce_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_announce_Consumer_next_start_ref(moq_announce_Consumer_mut self, moq_announce_Event **out, moq_announce_Consumer_next_future **future, std_status *status);
 MOQ_MUST_USE moq_announce_Event *moq_announce_Consumer_try_next(moq_announce_Consumer *self, std_status *status);
 MOQ_MUST_USE moq_announce_Event *moq_announce_Consumer_try_next_ref(moq_announce_Consumer_mut self, std_status *status);
 bool moq_announce_Consumer_is_closed(const moq_announce_Consumer *self, std_status *status);
@@ -7823,6 +8000,8 @@ MOQ_MUST_USE moq_announce_Consumer_poll_synced_future *moq_announce_Consumer_pol
 MOQ_MUST_USE std_poll moq_announce_Consumer_poll_synced_start(const moq_announce_Consumer *self, moq_announce_Consumer_poll_synced_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_announce_Consumer_poll_synced_poll(moq_announce_Consumer_poll_synced_future *future, std_waker waker);
 void moq_announce_Consumer_poll_synced_future_free(moq_announce_Consumer_poll_synced_future *future);
+MOQ_MUST_USE moq_announce_Consumer_poll_synced_future *moq_announce_Consumer_poll_synced_ref(moq_announce_Consumer_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_announce_Consumer_poll_synced_start_ref(moq_announce_Consumer_ref self, moq_announce_Consumer_poll_synced_future **future, std_status *status);
 MOQ_MUST_USE moq_Path *moq_announce_Consumer_root(const moq_announce_Consumer *self, std_status *status);
 moq_Path_ref moq_announce_Consumer_root_ref(moq_announce_Consumer_ref self, std_status *status);
 MOQ_MUST_USE bool moq_announce_Consumer_absolute(const moq_announce_Consumer *self, std_buf prefix, moq_Path **out, moq_Error **err, std_status *status);
@@ -8507,11 +8686,15 @@ MOQ_MUST_USE moq_hang_catalog_Consumer_poll_info_future *moq_hang_catalog_Consum
 MOQ_MUST_USE std_poll moq_hang_catalog_Consumer_poll_info_start(moq_hang_catalog_Consumer *self, moq_track_Info **out, moq_hang_Error **err, moq_hang_catalog_Consumer_poll_info_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_hang_catalog_Consumer_poll_info_poll(moq_hang_catalog_Consumer_poll_info_future *future, std_waker waker, moq_track_Info **out, moq_hang_Error **err);
 void moq_hang_catalog_Consumer_poll_info_future_free(moq_hang_catalog_Consumer_poll_info_future *future);
+MOQ_MUST_USE moq_hang_catalog_Consumer_poll_info_future *moq_hang_catalog_Consumer_poll_info_ref(moq_hang_catalog_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_hang_catalog_Consumer_poll_info_start_ref(moq_hang_catalog_Consumer_mut self, moq_track_Info **out, moq_hang_Error **err, moq_hang_catalog_Consumer_poll_info_future **future, std_status *status);
 typedef struct moq_hang_catalog_Consumer_poll_next_future moq_hang_catalog_Consumer_poll_next_future;
 MOQ_MUST_USE moq_hang_catalog_Consumer_poll_next_future *moq_hang_catalog_Consumer_poll_next(moq_hang_catalog_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_hang_catalog_Consumer_poll_next_start(moq_hang_catalog_Consumer *self, moq_moq_json_Timed_Catalog **out, moq_hang_Error **err, moq_hang_catalog_Consumer_poll_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_hang_catalog_Consumer_poll_next_poll(moq_hang_catalog_Consumer_poll_next_future *future, std_waker waker, moq_moq_json_Timed_Catalog **out, moq_hang_Error **err);
 void moq_hang_catalog_Consumer_poll_next_future_free(moq_hang_catalog_Consumer_poll_next_future *future);
+MOQ_MUST_USE moq_hang_catalog_Consumer_poll_next_future *moq_hang_catalog_Consumer_poll_next_ref(moq_hang_catalog_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_hang_catalog_Consumer_poll_next_start_ref(moq_hang_catalog_Consumer_mut self, moq_moq_json_Timed_Catalog **out, moq_hang_Error **err, moq_hang_catalog_Consumer_poll_next_future **future, std_status *status);
 void moq_hang_catalog_Audio_free(moq_hang_catalog_Audio *self);
 void moq_hang_catalog_Audio_drop(moq_hang_catalog_Audio *self, std_status *status);
 static inline moq_hang_catalog_Audio_ref moq_hang_catalog_Audio_as_ref(const moq_hang_catalog_Audio *self) {
@@ -9197,6 +9380,8 @@ MOQ_MUST_USE moq_mux_catalog_Consumer_new_future *moq_mux_catalog_Consumer_new(c
 MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_new_start(const moq_broadcast_Consumer *broadcast, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer **out, moq_mux_Error **err, moq_mux_catalog_Consumer_new_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_new_poll(moq_mux_catalog_Consumer_new_future *future, std_waker waker, moq_mux_catalog_Consumer **out, moq_mux_Error **err);
 void moq_mux_catalog_Consumer_new_future_free(moq_mux_catalog_Consumer_new_future *future);
+MOQ_MUST_USE moq_mux_catalog_Consumer_new_future *moq_mux_catalog_Consumer_new_ref(moq_broadcast_Consumer_ref broadcast, moq_mux_catalog_CatalogFormat format, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_new_start_ref(moq_broadcast_Consumer_ref broadcast, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer **out, moq_mux_Error **err, moq_mux_catalog_Consumer_new_future **future, std_status *status);
 void moq_mux_catalog_Consumer_Extra_free(moq_mux_catalog_Consumer_Extra *self);
 static inline moq_mux_catalog_Consumer_Extra_ref moq_mux_catalog_Consumer_Extra_as_ref(const moq_mux_catalog_Consumer_Extra *self) {
 	moq_mux_catalog_Consumer_Extra_ref borrowed = { { self, 0, NULL, 0 } };
@@ -9211,6 +9396,8 @@ MOQ_MUST_USE moq_mux_catalog_Consumer_Extra_new_future *moq_mux_catalog_Consumer
 MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_Extra_new_start(const moq_broadcast_Consumer *broadcast, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer_Extra **out, moq_mux_Error **err, moq_mux_catalog_Consumer_Extra_new_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_Extra_new_poll(moq_mux_catalog_Consumer_Extra_new_future *future, std_waker waker, moq_mux_catalog_Consumer_Extra **out, moq_mux_Error **err);
 void moq_mux_catalog_Consumer_Extra_new_future_free(moq_mux_catalog_Consumer_Extra_new_future *future);
+MOQ_MUST_USE moq_mux_catalog_Consumer_Extra_new_future *moq_mux_catalog_Consumer_Extra_new_ref(moq_broadcast_Consumer_ref broadcast, moq_mux_catalog_CatalogFormat format, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_Extra_new_start_ref(moq_broadcast_Consumer_ref broadcast, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer_Extra **out, moq_mux_Error **err, moq_mux_catalog_Consumer_Extra_new_future **future, std_status *status);
 void moq_mux_catalog_Consumer_Ext_free(moq_mux_catalog_Consumer_Ext *self);
 static inline moq_mux_catalog_Consumer_Ext_ref moq_mux_catalog_Consumer_Ext_as_ref(const moq_mux_catalog_Consumer_Ext *self) {
 	moq_mux_catalog_Consumer_Ext_ref borrowed = { { self, 0, NULL, 0 } };
@@ -9225,6 +9412,8 @@ MOQ_MUST_USE moq_mux_catalog_Consumer_Ext_new_future *moq_mux_catalog_Consumer_E
 MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_Ext_new_start(const moq_broadcast_Consumer *broadcast, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer_Ext **out, moq_mux_Error **err, moq_mux_catalog_Consumer_Ext_new_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_Ext_new_poll(moq_mux_catalog_Consumer_Ext_new_future *future, std_waker waker, moq_mux_catalog_Consumer_Ext **out, moq_mux_Error **err);
 void moq_mux_catalog_Consumer_Ext_new_future_free(moq_mux_catalog_Consumer_Ext_new_future *future);
+MOQ_MUST_USE moq_mux_catalog_Consumer_Ext_new_future *moq_mux_catalog_Consumer_Ext_new_ref(moq_broadcast_Consumer_ref broadcast, moq_mux_catalog_CatalogFormat format, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_Consumer_Ext_new_start_ref(moq_broadcast_Consumer_ref broadcast, moq_mux_catalog_CatalogFormat format, moq_mux_catalog_Consumer_Ext **out, moq_mux_Error **err, moq_mux_catalog_Consumer_Ext_new_future **future, std_status *status);
 void moq_mux_catalog_Estimate_free(moq_mux_catalog_Estimate *self);
 void moq_mux_catalog_Estimate_drop(moq_mux_catalog_Estimate *self, std_status *status);
 static inline moq_mux_catalog_Estimate_ref moq_mux_catalog_Estimate_as_ref(const moq_mux_catalog_Estimate *self) {
@@ -10362,6 +10551,8 @@ MOQ_MUST_USE moq_mux_container_Consumer_hang_Wire_read_future *moq_mux_container
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_hang_Wire_read_start(moq_mux_container_Consumer_hang_Wire *self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_hang_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_hang_Wire_read_poll(moq_mux_container_Consumer_hang_Wire_read_future *future, std_waker waker, moq_mux_container_Read **out, moq_mux_Error **err);
 void moq_mux_container_Consumer_hang_Wire_read_future_free(moq_mux_container_Consumer_hang_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_Consumer_hang_Wire_read_future *moq_mux_container_Consumer_hang_Wire_read_ref(moq_mux_container_Consumer_hang_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Consumer_hang_Wire_read_start_ref(moq_mux_container_Consumer_hang_Wire_mut self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_hang_Wire_read_future **future, std_status *status);
 bool moq_mux_container_Consumer_hang_Wire_is_skipped(const moq_mux_container_Consumer_hang_Wire *self, moq_range_u64 groups, std_status *status);
 bool moq_mux_container_Consumer_hang_Wire_is_skipped_ref(moq_mux_container_Consumer_hang_Wire_ref self, moq_range_u64 groups, std_status *status);
 void moq_mux_container_Consumer_hang_Wire_set_delay(moq_mux_container_Consumer_hang_Wire *self, moq_mux_container_Delay delay, std_status *status);
@@ -10386,6 +10577,8 @@ MOQ_MUST_USE moq_mux_container_Consumer_cts_Wire_read_future *moq_mux_container_
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_cts_Wire_read_start(moq_mux_container_Consumer_cts_Wire *self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_cts_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_cts_Wire_read_poll(moq_mux_container_Consumer_cts_Wire_read_future *future, std_waker waker, moq_mux_container_Read **out, moq_mux_Error **err);
 void moq_mux_container_Consumer_cts_Wire_read_future_free(moq_mux_container_Consumer_cts_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_Consumer_cts_Wire_read_future *moq_mux_container_Consumer_cts_Wire_read_ref(moq_mux_container_Consumer_cts_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Consumer_cts_Wire_read_start_ref(moq_mux_container_Consumer_cts_Wire_mut self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_cts_Wire_read_future **future, std_status *status);
 bool moq_mux_container_Consumer_cts_Wire_is_skipped(const moq_mux_container_Consumer_cts_Wire *self, moq_range_u64 groups, std_status *status);
 bool moq_mux_container_Consumer_cts_Wire_is_skipped_ref(moq_mux_container_Consumer_cts_Wire_ref self, moq_range_u64 groups, std_status *status);
 void moq_mux_container_Consumer_cts_Wire_set_delay(moq_mux_container_Consumer_cts_Wire *self, moq_mux_container_Delay delay, std_status *status);
@@ -10410,6 +10603,8 @@ MOQ_MUST_USE moq_mux_container_Consumer_fmp4_Wire_read_future *moq_mux_container
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_fmp4_Wire_read_start(moq_mux_container_Consumer_fmp4_Wire *self, moq_mux_container_Read **out, moq_mux_container_fmp4_Error **err, moq_mux_container_Consumer_fmp4_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_fmp4_Wire_read_poll(moq_mux_container_Consumer_fmp4_Wire_read_future *future, std_waker waker, moq_mux_container_Read **out, moq_mux_container_fmp4_Error **err);
 void moq_mux_container_Consumer_fmp4_Wire_read_future_free(moq_mux_container_Consumer_fmp4_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_Consumer_fmp4_Wire_read_future *moq_mux_container_Consumer_fmp4_Wire_read_ref(moq_mux_container_Consumer_fmp4_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Consumer_fmp4_Wire_read_start_ref(moq_mux_container_Consumer_fmp4_Wire_mut self, moq_mux_container_Read **out, moq_mux_container_fmp4_Error **err, moq_mux_container_Consumer_fmp4_Wire_read_future **future, std_status *status);
 bool moq_mux_container_Consumer_fmp4_Wire_is_skipped(const moq_mux_container_Consumer_fmp4_Wire *self, moq_range_u64 groups, std_status *status);
 bool moq_mux_container_Consumer_fmp4_Wire_is_skipped_ref(moq_mux_container_Consumer_fmp4_Wire_ref self, moq_range_u64 groups, std_status *status);
 void moq_mux_container_Consumer_fmp4_Wire_set_delay(moq_mux_container_Consumer_fmp4_Wire *self, moq_mux_container_Delay delay, std_status *status);
@@ -10434,6 +10629,8 @@ MOQ_MUST_USE moq_mux_container_Consumer_legacy_Wire_read_future *moq_mux_contain
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_legacy_Wire_read_start(moq_mux_container_Consumer_legacy_Wire *self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_legacy_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_legacy_Wire_read_poll(moq_mux_container_Consumer_legacy_Wire_read_future *future, std_waker waker, moq_mux_container_Read **out, moq_mux_Error **err);
 void moq_mux_container_Consumer_legacy_Wire_read_future_free(moq_mux_container_Consumer_legacy_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_Consumer_legacy_Wire_read_future *moq_mux_container_Consumer_legacy_Wire_read_ref(moq_mux_container_Consumer_legacy_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Consumer_legacy_Wire_read_start_ref(moq_mux_container_Consumer_legacy_Wire_mut self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_legacy_Wire_read_future **future, std_status *status);
 bool moq_mux_container_Consumer_legacy_Wire_is_skipped(const moq_mux_container_Consumer_legacy_Wire *self, moq_range_u64 groups, std_status *status);
 bool moq_mux_container_Consumer_legacy_Wire_is_skipped_ref(moq_mux_container_Consumer_legacy_Wire_ref self, moq_range_u64 groups, std_status *status);
 void moq_mux_container_Consumer_legacy_Wire_set_delay(moq_mux_container_Consumer_legacy_Wire *self, moq_mux_container_Delay delay, std_status *status);
@@ -10458,6 +10655,8 @@ MOQ_MUST_USE moq_mux_container_Consumer_loc_Wire_read_future *moq_mux_container_
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_loc_Wire_read_start(moq_mux_container_Consumer_loc_Wire *self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_loc_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_loc_Wire_read_poll(moq_mux_container_Consumer_loc_Wire_read_future *future, std_waker waker, moq_mux_container_Read **out, moq_mux_Error **err);
 void moq_mux_container_Consumer_loc_Wire_read_future_free(moq_mux_container_Consumer_loc_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_Consumer_loc_Wire_read_future *moq_mux_container_Consumer_loc_Wire_read_ref(moq_mux_container_Consumer_loc_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Consumer_loc_Wire_read_start_ref(moq_mux_container_Consumer_loc_Wire_mut self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_loc_Wire_read_future **future, std_status *status);
 bool moq_mux_container_Consumer_loc_Wire_is_skipped(const moq_mux_container_Consumer_loc_Wire *self, moq_range_u64 groups, std_status *status);
 bool moq_mux_container_Consumer_loc_Wire_is_skipped_ref(moq_mux_container_Consumer_loc_Wire_ref self, moq_range_u64 groups, std_status *status);
 void moq_mux_container_Consumer_loc_Wire_set_delay(moq_mux_container_Consumer_loc_Wire *self, moq_mux_container_Delay delay, std_status *status);
@@ -10482,6 +10681,8 @@ MOQ_MUST_USE moq_mux_container_Consumer_raw_Wire_read_future *moq_mux_container_
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_raw_Wire_read_start(moq_mux_container_Consumer_raw_Wire *self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_raw_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Consumer_raw_Wire_read_poll(moq_mux_container_Consumer_raw_Wire_read_future *future, std_waker waker, moq_mux_container_Read **out, moq_mux_Error **err);
 void moq_mux_container_Consumer_raw_Wire_read_future_free(moq_mux_container_Consumer_raw_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_Consumer_raw_Wire_read_future *moq_mux_container_Consumer_raw_Wire_read_ref(moq_mux_container_Consumer_raw_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Consumer_raw_Wire_read_start_ref(moq_mux_container_Consumer_raw_Wire_mut self, moq_mux_container_Read **out, moq_mux_Error **err, moq_mux_container_Consumer_raw_Wire_read_future **future, std_status *status);
 bool moq_mux_container_Consumer_raw_Wire_is_skipped(const moq_mux_container_Consumer_raw_Wire *self, moq_range_u64 groups, std_status *status);
 bool moq_mux_container_Consumer_raw_Wire_is_skipped_ref(moq_mux_container_Consumer_raw_Wire_ref self, moq_range_u64 groups, std_status *status);
 void moq_mux_container_Consumer_raw_Wire_set_delay(moq_mux_container_Consumer_raw_Wire *self, moq_mux_container_Delay delay, std_status *status);
@@ -10504,6 +10705,8 @@ MOQ_MUST_USE moq_mux_container_GroupConsumer_hang_Wire_read_future *moq_mux_cont
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_hang_Wire_read_start(moq_mux_container_GroupConsumer_hang_Wire *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_hang_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_hang_Wire_read_poll(moq_mux_container_GroupConsumer_hang_Wire_read_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_GroupConsumer_hang_Wire_read_future_free(moq_mux_container_GroupConsumer_hang_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_GroupConsumer_hang_Wire_read_future *moq_mux_container_GroupConsumer_hang_Wire_read_ref(moq_mux_container_GroupConsumer_hang_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_hang_Wire_read_start_ref(moq_mux_container_GroupConsumer_hang_Wire_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_hang_Wire_read_future **future, std_status *status);
 void moq_mux_container_GroupConsumer_cts_Wire_free(moq_mux_container_GroupConsumer_cts_Wire *self);
 void moq_mux_container_GroupConsumer_cts_Wire_drop(moq_mux_container_GroupConsumer_cts_Wire *self, std_status *status);
 static inline moq_mux_container_GroupConsumer_cts_Wire_ref moq_mux_container_GroupConsumer_cts_Wire_as_ref(const moq_mux_container_GroupConsumer_cts_Wire *self) {
@@ -10522,6 +10725,8 @@ MOQ_MUST_USE moq_mux_container_GroupConsumer_cts_Wire_read_future *moq_mux_conta
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_cts_Wire_read_start(moq_mux_container_GroupConsumer_cts_Wire *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_cts_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_cts_Wire_read_poll(moq_mux_container_GroupConsumer_cts_Wire_read_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_GroupConsumer_cts_Wire_read_future_free(moq_mux_container_GroupConsumer_cts_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_GroupConsumer_cts_Wire_read_future *moq_mux_container_GroupConsumer_cts_Wire_read_ref(moq_mux_container_GroupConsumer_cts_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_cts_Wire_read_start_ref(moq_mux_container_GroupConsumer_cts_Wire_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_cts_Wire_read_future **future, std_status *status);
 void moq_mux_container_GroupConsumer_fmp4_Wire_free(moq_mux_container_GroupConsumer_fmp4_Wire *self);
 void moq_mux_container_GroupConsumer_fmp4_Wire_drop(moq_mux_container_GroupConsumer_fmp4_Wire *self, std_status *status);
 static inline moq_mux_container_GroupConsumer_fmp4_Wire_ref moq_mux_container_GroupConsumer_fmp4_Wire_as_ref(const moq_mux_container_GroupConsumer_fmp4_Wire *self) {
@@ -10540,6 +10745,8 @@ MOQ_MUST_USE moq_mux_container_GroupConsumer_fmp4_Wire_read_future *moq_mux_cont
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_fmp4_Wire_read_start(moq_mux_container_GroupConsumer_fmp4_Wire *self, moq_option_mux_container_Frame *out, moq_mux_container_fmp4_Error **err, moq_mux_container_GroupConsumer_fmp4_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_fmp4_Wire_read_poll(moq_mux_container_GroupConsumer_fmp4_Wire_read_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_container_fmp4_Error **err);
 void moq_mux_container_GroupConsumer_fmp4_Wire_read_future_free(moq_mux_container_GroupConsumer_fmp4_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_GroupConsumer_fmp4_Wire_read_future *moq_mux_container_GroupConsumer_fmp4_Wire_read_ref(moq_mux_container_GroupConsumer_fmp4_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_fmp4_Wire_read_start_ref(moq_mux_container_GroupConsumer_fmp4_Wire_mut self, moq_option_mux_container_Frame *out, moq_mux_container_fmp4_Error **err, moq_mux_container_GroupConsumer_fmp4_Wire_read_future **future, std_status *status);
 void moq_mux_container_GroupConsumer_legacy_Wire_free(moq_mux_container_GroupConsumer_legacy_Wire *self);
 void moq_mux_container_GroupConsumer_legacy_Wire_drop(moq_mux_container_GroupConsumer_legacy_Wire *self, std_status *status);
 static inline moq_mux_container_GroupConsumer_legacy_Wire_ref moq_mux_container_GroupConsumer_legacy_Wire_as_ref(const moq_mux_container_GroupConsumer_legacy_Wire *self) {
@@ -10558,6 +10765,8 @@ MOQ_MUST_USE moq_mux_container_GroupConsumer_legacy_Wire_read_future *moq_mux_co
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_legacy_Wire_read_start(moq_mux_container_GroupConsumer_legacy_Wire *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_legacy_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_legacy_Wire_read_poll(moq_mux_container_GroupConsumer_legacy_Wire_read_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_GroupConsumer_legacy_Wire_read_future_free(moq_mux_container_GroupConsumer_legacy_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_GroupConsumer_legacy_Wire_read_future *moq_mux_container_GroupConsumer_legacy_Wire_read_ref(moq_mux_container_GroupConsumer_legacy_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_legacy_Wire_read_start_ref(moq_mux_container_GroupConsumer_legacy_Wire_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_legacy_Wire_read_future **future, std_status *status);
 void moq_mux_container_GroupConsumer_loc_Wire_free(moq_mux_container_GroupConsumer_loc_Wire *self);
 void moq_mux_container_GroupConsumer_loc_Wire_drop(moq_mux_container_GroupConsumer_loc_Wire *self, std_status *status);
 static inline moq_mux_container_GroupConsumer_loc_Wire_ref moq_mux_container_GroupConsumer_loc_Wire_as_ref(const moq_mux_container_GroupConsumer_loc_Wire *self) {
@@ -10576,6 +10785,8 @@ MOQ_MUST_USE moq_mux_container_GroupConsumer_loc_Wire_read_future *moq_mux_conta
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_loc_Wire_read_start(moq_mux_container_GroupConsumer_loc_Wire *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_loc_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_loc_Wire_read_poll(moq_mux_container_GroupConsumer_loc_Wire_read_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_GroupConsumer_loc_Wire_read_future_free(moq_mux_container_GroupConsumer_loc_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_GroupConsumer_loc_Wire_read_future *moq_mux_container_GroupConsumer_loc_Wire_read_ref(moq_mux_container_GroupConsumer_loc_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_loc_Wire_read_start_ref(moq_mux_container_GroupConsumer_loc_Wire_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_loc_Wire_read_future **future, std_status *status);
 void moq_mux_container_GroupConsumer_raw_Wire_free(moq_mux_container_GroupConsumer_raw_Wire *self);
 void moq_mux_container_GroupConsumer_raw_Wire_drop(moq_mux_container_GroupConsumer_raw_Wire *self, std_status *status);
 static inline moq_mux_container_GroupConsumer_raw_Wire_ref moq_mux_container_GroupConsumer_raw_Wire_as_ref(const moq_mux_container_GroupConsumer_raw_Wire *self) {
@@ -10594,6 +10805,8 @@ MOQ_MUST_USE moq_mux_container_GroupConsumer_raw_Wire_read_future *moq_mux_conta
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_raw_Wire_read_start(moq_mux_container_GroupConsumer_raw_Wire *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_raw_Wire_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_raw_Wire_read_poll(moq_mux_container_GroupConsumer_raw_Wire_read_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_GroupConsumer_raw_Wire_read_future_free(moq_mux_container_GroupConsumer_raw_Wire_read_future *future);
+MOQ_MUST_USE moq_mux_container_GroupConsumer_raw_Wire_read_future *moq_mux_container_GroupConsumer_raw_Wire_read_ref(moq_mux_container_GroupConsumer_raw_Wire_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_GroupConsumer_raw_Wire_read_start_ref(moq_mux_container_GroupConsumer_raw_Wire_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_GroupConsumer_raw_Wire_read_future **future, std_status *status);
 void moq_mux_container_Join_free(moq_mux_container_Join *self);
 void moq_mux_container_Join_drop(moq_mux_container_Join *self, std_status *status);
 MOQ_MUST_USE moq_mux_container_Join *moq_mux_container_Join_clone(const moq_mux_container_Join *self, std_status *status);
@@ -11570,6 +11783,8 @@ MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_AudioConfig_closed_future *moq
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_AudioConfig_closed_start(const moq_mux_container_Producer_hang_Wire_AudioConfig *self, moq_Error **err, moq_mux_container_Producer_hang_Wire_AudioConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_AudioConfig_closed_poll(moq_mux_container_Producer_hang_Wire_AudioConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_hang_Wire_AudioConfig_closed_future_free(moq_mux_container_Producer_hang_Wire_AudioConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_AudioConfig_closed_future *moq_mux_container_Producer_hang_Wire_AudioConfig_closed_ref(moq_mux_container_Producer_hang_Wire_AudioConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_AudioConfig_closed_start_ref(moq_mux_container_Producer_hang_Wire_AudioConfig_ref self, moq_Error **err, moq_mux_container_Producer_hang_Wire_AudioConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_AudioConfig_is_closed(const moq_mux_container_Producer_hang_Wire_AudioConfig *self, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_AudioConfig_is_closed_ref(moq_mux_container_Producer_hang_Wire_AudioConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_hang_Wire_AudioConfig_largest(const moq_mux_container_Producer_hang_Wire_AudioConfig *self, std_status *status);
@@ -11649,6 +11864,8 @@ MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_future *mo
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_start(const moq_mux_container_Producer_hang_Wire_BinaryConfig *self, moq_Error **err, moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_poll(moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_future_free(moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_future *moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_ref(moq_mux_container_Producer_hang_Wire_BinaryConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_start_ref(moq_mux_container_Producer_hang_Wire_BinaryConfig_ref self, moq_Error **err, moq_mux_container_Producer_hang_Wire_BinaryConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_BinaryConfig_is_closed(const moq_mux_container_Producer_hang_Wire_BinaryConfig *self, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_BinaryConfig_is_closed_ref(moq_mux_container_Producer_hang_Wire_BinaryConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_hang_Wire_BinaryConfig_largest(const moq_mux_container_Producer_hang_Wire_BinaryConfig *self, std_status *status);
@@ -11728,6 +11945,8 @@ MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_JsonConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_JsonConfig_closed_start(const moq_mux_container_Producer_hang_Wire_JsonConfig *self, moq_Error **err, moq_mux_container_Producer_hang_Wire_JsonConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_JsonConfig_closed_poll(moq_mux_container_Producer_hang_Wire_JsonConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_hang_Wire_JsonConfig_closed_future_free(moq_mux_container_Producer_hang_Wire_JsonConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_JsonConfig_closed_future *moq_mux_container_Producer_hang_Wire_JsonConfig_closed_ref(moq_mux_container_Producer_hang_Wire_JsonConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_JsonConfig_closed_start_ref(moq_mux_container_Producer_hang_Wire_JsonConfig_ref self, moq_Error **err, moq_mux_container_Producer_hang_Wire_JsonConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_JsonConfig_is_closed(const moq_mux_container_Producer_hang_Wire_JsonConfig *self, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_JsonConfig_is_closed_ref(moq_mux_container_Producer_hang_Wire_JsonConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_hang_Wire_JsonConfig_largest(const moq_mux_container_Producer_hang_Wire_JsonConfig *self, std_status *status);
@@ -11807,6 +12026,8 @@ MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_TextConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_TextConfig_closed_start(const moq_mux_container_Producer_hang_Wire_TextConfig *self, moq_Error **err, moq_mux_container_Producer_hang_Wire_TextConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_TextConfig_closed_poll(moq_mux_container_Producer_hang_Wire_TextConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_hang_Wire_TextConfig_closed_future_free(moq_mux_container_Producer_hang_Wire_TextConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_TextConfig_closed_future *moq_mux_container_Producer_hang_Wire_TextConfig_closed_ref(moq_mux_container_Producer_hang_Wire_TextConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_TextConfig_closed_start_ref(moq_mux_container_Producer_hang_Wire_TextConfig_ref self, moq_Error **err, moq_mux_container_Producer_hang_Wire_TextConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_TextConfig_is_closed(const moq_mux_container_Producer_hang_Wire_TextConfig *self, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_TextConfig_is_closed_ref(moq_mux_container_Producer_hang_Wire_TextConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_hang_Wire_TextConfig_largest(const moq_mux_container_Producer_hang_Wire_TextConfig *self, std_status *status);
@@ -11886,6 +12107,8 @@ MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_VideoConfig_closed_future *moq
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_VideoConfig_closed_start(const moq_mux_container_Producer_hang_Wire_VideoConfig *self, moq_Error **err, moq_mux_container_Producer_hang_Wire_VideoConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_VideoConfig_closed_poll(moq_mux_container_Producer_hang_Wire_VideoConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_hang_Wire_VideoConfig_closed_future_free(moq_mux_container_Producer_hang_Wire_VideoConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_VideoConfig_closed_future *moq_mux_container_Producer_hang_Wire_VideoConfig_closed_ref(moq_mux_container_Producer_hang_Wire_VideoConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_VideoConfig_closed_start_ref(moq_mux_container_Producer_hang_Wire_VideoConfig_ref self, moq_Error **err, moq_mux_container_Producer_hang_Wire_VideoConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_VideoConfig_is_closed(const moq_mux_container_Producer_hang_Wire_VideoConfig *self, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_VideoConfig_is_closed_ref(moq_mux_container_Producer_hang_Wire_VideoConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_hang_Wire_VideoConfig_largest(const moq_mux_container_Producer_hang_Wire_VideoConfig *self, std_status *status);
@@ -11966,6 +12189,8 @@ MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_closed_future *moq_mux_contain
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_closed_start(const moq_mux_container_Producer_hang_Wire *self, moq_Error **err, moq_mux_container_Producer_hang_Wire_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_closed_poll(moq_mux_container_Producer_hang_Wire_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_hang_Wire_closed_future_free(moq_mux_container_Producer_hang_Wire_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_hang_Wire_closed_future *moq_mux_container_Producer_hang_Wire_closed_ref(moq_mux_container_Producer_hang_Wire_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_hang_Wire_closed_start_ref(moq_mux_container_Producer_hang_Wire_ref self, moq_Error **err, moq_mux_container_Producer_hang_Wire_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_is_closed(const moq_mux_container_Producer_hang_Wire *self, std_status *status);
 bool moq_mux_container_Producer_hang_Wire_is_closed_ref(moq_mux_container_Producer_hang_Wire_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_hang_Wire_largest(const moq_mux_container_Producer_hang_Wire *self, std_status *status);
@@ -12045,6 +12270,8 @@ MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_AudioConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_AudioConfig_closed_start(const moq_mux_container_Producer_cts_Wire_AudioConfig *self, moq_Error **err, moq_mux_container_Producer_cts_Wire_AudioConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_AudioConfig_closed_poll(moq_mux_container_Producer_cts_Wire_AudioConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_cts_Wire_AudioConfig_closed_future_free(moq_mux_container_Producer_cts_Wire_AudioConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_AudioConfig_closed_future *moq_mux_container_Producer_cts_Wire_AudioConfig_closed_ref(moq_mux_container_Producer_cts_Wire_AudioConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_AudioConfig_closed_start_ref(moq_mux_container_Producer_cts_Wire_AudioConfig_ref self, moq_Error **err, moq_mux_container_Producer_cts_Wire_AudioConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_AudioConfig_is_closed(const moq_mux_container_Producer_cts_Wire_AudioConfig *self, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_AudioConfig_is_closed_ref(moq_mux_container_Producer_cts_Wire_AudioConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_cts_Wire_AudioConfig_largest(const moq_mux_container_Producer_cts_Wire_AudioConfig *self, std_status *status);
@@ -12124,6 +12351,8 @@ MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_future *moq
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_start(const moq_mux_container_Producer_cts_Wire_BinaryConfig *self, moq_Error **err, moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_poll(moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_future_free(moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_future *moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_ref(moq_mux_container_Producer_cts_Wire_BinaryConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_start_ref(moq_mux_container_Producer_cts_Wire_BinaryConfig_ref self, moq_Error **err, moq_mux_container_Producer_cts_Wire_BinaryConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_BinaryConfig_is_closed(const moq_mux_container_Producer_cts_Wire_BinaryConfig *self, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_BinaryConfig_is_closed_ref(moq_mux_container_Producer_cts_Wire_BinaryConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_cts_Wire_BinaryConfig_largest(const moq_mux_container_Producer_cts_Wire_BinaryConfig *self, std_status *status);
@@ -12203,6 +12432,8 @@ MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_JsonConfig_closed_future *moq_m
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_JsonConfig_closed_start(const moq_mux_container_Producer_cts_Wire_JsonConfig *self, moq_Error **err, moq_mux_container_Producer_cts_Wire_JsonConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_JsonConfig_closed_poll(moq_mux_container_Producer_cts_Wire_JsonConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_cts_Wire_JsonConfig_closed_future_free(moq_mux_container_Producer_cts_Wire_JsonConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_JsonConfig_closed_future *moq_mux_container_Producer_cts_Wire_JsonConfig_closed_ref(moq_mux_container_Producer_cts_Wire_JsonConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_JsonConfig_closed_start_ref(moq_mux_container_Producer_cts_Wire_JsonConfig_ref self, moq_Error **err, moq_mux_container_Producer_cts_Wire_JsonConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_JsonConfig_is_closed(const moq_mux_container_Producer_cts_Wire_JsonConfig *self, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_JsonConfig_is_closed_ref(moq_mux_container_Producer_cts_Wire_JsonConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_cts_Wire_JsonConfig_largest(const moq_mux_container_Producer_cts_Wire_JsonConfig *self, std_status *status);
@@ -12282,6 +12513,8 @@ MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_TextConfig_closed_future *moq_m
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_TextConfig_closed_start(const moq_mux_container_Producer_cts_Wire_TextConfig *self, moq_Error **err, moq_mux_container_Producer_cts_Wire_TextConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_TextConfig_closed_poll(moq_mux_container_Producer_cts_Wire_TextConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_cts_Wire_TextConfig_closed_future_free(moq_mux_container_Producer_cts_Wire_TextConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_TextConfig_closed_future *moq_mux_container_Producer_cts_Wire_TextConfig_closed_ref(moq_mux_container_Producer_cts_Wire_TextConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_TextConfig_closed_start_ref(moq_mux_container_Producer_cts_Wire_TextConfig_ref self, moq_Error **err, moq_mux_container_Producer_cts_Wire_TextConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_TextConfig_is_closed(const moq_mux_container_Producer_cts_Wire_TextConfig *self, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_TextConfig_is_closed_ref(moq_mux_container_Producer_cts_Wire_TextConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_cts_Wire_TextConfig_largest(const moq_mux_container_Producer_cts_Wire_TextConfig *self, std_status *status);
@@ -12361,6 +12594,8 @@ MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_VideoConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_VideoConfig_closed_start(const moq_mux_container_Producer_cts_Wire_VideoConfig *self, moq_Error **err, moq_mux_container_Producer_cts_Wire_VideoConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_VideoConfig_closed_poll(moq_mux_container_Producer_cts_Wire_VideoConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_cts_Wire_VideoConfig_closed_future_free(moq_mux_container_Producer_cts_Wire_VideoConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_VideoConfig_closed_future *moq_mux_container_Producer_cts_Wire_VideoConfig_closed_ref(moq_mux_container_Producer_cts_Wire_VideoConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_VideoConfig_closed_start_ref(moq_mux_container_Producer_cts_Wire_VideoConfig_ref self, moq_Error **err, moq_mux_container_Producer_cts_Wire_VideoConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_VideoConfig_is_closed(const moq_mux_container_Producer_cts_Wire_VideoConfig *self, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_VideoConfig_is_closed_ref(moq_mux_container_Producer_cts_Wire_VideoConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_cts_Wire_VideoConfig_largest(const moq_mux_container_Producer_cts_Wire_VideoConfig *self, std_status *status);
@@ -12441,6 +12676,8 @@ MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_closed_future *moq_mux_containe
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_closed_start(const moq_mux_container_Producer_cts_Wire *self, moq_Error **err, moq_mux_container_Producer_cts_Wire_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_closed_poll(moq_mux_container_Producer_cts_Wire_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_cts_Wire_closed_future_free(moq_mux_container_Producer_cts_Wire_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_cts_Wire_closed_future *moq_mux_container_Producer_cts_Wire_closed_ref(moq_mux_container_Producer_cts_Wire_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_cts_Wire_closed_start_ref(moq_mux_container_Producer_cts_Wire_ref self, moq_Error **err, moq_mux_container_Producer_cts_Wire_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_is_closed(const moq_mux_container_Producer_cts_Wire *self, std_status *status);
 bool moq_mux_container_Producer_cts_Wire_is_closed_ref(moq_mux_container_Producer_cts_Wire_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_cts_Wire_largest(const moq_mux_container_Producer_cts_Wire *self, std_status *status);
@@ -12520,6 +12757,8 @@ MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_future *moq
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_start(const moq_mux_container_Producer_fmp4_Wire_AudioConfig *self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_poll(moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_future_free(moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_future *moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_ref(moq_mux_container_Producer_fmp4_Wire_AudioConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_start_ref(moq_mux_container_Producer_fmp4_Wire_AudioConfig_ref self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_AudioConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_AudioConfig_is_closed(const moq_mux_container_Producer_fmp4_Wire_AudioConfig *self, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_AudioConfig_is_closed_ref(moq_mux_container_Producer_fmp4_Wire_AudioConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_fmp4_Wire_AudioConfig_largest(const moq_mux_container_Producer_fmp4_Wire_AudioConfig *self, std_status *status);
@@ -12599,6 +12838,8 @@ MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future *mo
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_start(const moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_poll(moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future_free(moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future *moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_ref(moq_mux_container_Producer_fmp4_Wire_BinaryConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_start_ref(moq_mux_container_Producer_fmp4_Wire_BinaryConfig_ref self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_BinaryConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_BinaryConfig_is_closed(const moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_BinaryConfig_is_closed_ref(moq_mux_container_Producer_fmp4_Wire_BinaryConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_fmp4_Wire_BinaryConfig_largest(const moq_mux_container_Producer_fmp4_Wire_BinaryConfig *self, std_status *status);
@@ -12678,6 +12919,8 @@ MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_start(const moq_mux_container_Producer_fmp4_Wire_JsonConfig *self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_poll(moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_future_free(moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_future *moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_ref(moq_mux_container_Producer_fmp4_Wire_JsonConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_start_ref(moq_mux_container_Producer_fmp4_Wire_JsonConfig_ref self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_JsonConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_JsonConfig_is_closed(const moq_mux_container_Producer_fmp4_Wire_JsonConfig *self, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_JsonConfig_is_closed_ref(moq_mux_container_Producer_fmp4_Wire_JsonConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_fmp4_Wire_JsonConfig_largest(const moq_mux_container_Producer_fmp4_Wire_JsonConfig *self, std_status *status);
@@ -12757,6 +13000,8 @@ MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_start(const moq_mux_container_Producer_fmp4_Wire_TextConfig *self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_poll(moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_future_free(moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_future *moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_ref(moq_mux_container_Producer_fmp4_Wire_TextConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_start_ref(moq_mux_container_Producer_fmp4_Wire_TextConfig_ref self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_TextConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_TextConfig_is_closed(const moq_mux_container_Producer_fmp4_Wire_TextConfig *self, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_TextConfig_is_closed_ref(moq_mux_container_Producer_fmp4_Wire_TextConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_fmp4_Wire_TextConfig_largest(const moq_mux_container_Producer_fmp4_Wire_TextConfig *self, std_status *status);
@@ -12836,6 +13081,8 @@ MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_future *moq
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_start(const moq_mux_container_Producer_fmp4_Wire_VideoConfig *self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_poll(moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_future_free(moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_future *moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_ref(moq_mux_container_Producer_fmp4_Wire_VideoConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_start_ref(moq_mux_container_Producer_fmp4_Wire_VideoConfig_ref self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_VideoConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_VideoConfig_is_closed(const moq_mux_container_Producer_fmp4_Wire_VideoConfig *self, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_VideoConfig_is_closed_ref(moq_mux_container_Producer_fmp4_Wire_VideoConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_fmp4_Wire_VideoConfig_largest(const moq_mux_container_Producer_fmp4_Wire_VideoConfig *self, std_status *status);
@@ -12916,6 +13163,8 @@ MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_closed_future *moq_mux_contain
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_closed_start(const moq_mux_container_Producer_fmp4_Wire *self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_closed_poll(moq_mux_container_Producer_fmp4_Wire_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_fmp4_Wire_closed_future_free(moq_mux_container_Producer_fmp4_Wire_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_fmp4_Wire_closed_future *moq_mux_container_Producer_fmp4_Wire_closed_ref(moq_mux_container_Producer_fmp4_Wire_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_fmp4_Wire_closed_start_ref(moq_mux_container_Producer_fmp4_Wire_ref self, moq_Error **err, moq_mux_container_Producer_fmp4_Wire_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_is_closed(const moq_mux_container_Producer_fmp4_Wire *self, std_status *status);
 bool moq_mux_container_Producer_fmp4_Wire_is_closed_ref(moq_mux_container_Producer_fmp4_Wire_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_fmp4_Wire_largest(const moq_mux_container_Producer_fmp4_Wire *self, std_status *status);
@@ -12995,6 +13244,8 @@ MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_future *m
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_start(const moq_mux_container_Producer_legacy_Wire_AudioConfig *self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_poll(moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_future_free(moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_future *moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_ref(moq_mux_container_Producer_legacy_Wire_AudioConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_start_ref(moq_mux_container_Producer_legacy_Wire_AudioConfig_ref self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_AudioConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_AudioConfig_is_closed(const moq_mux_container_Producer_legacy_Wire_AudioConfig *self, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_AudioConfig_is_closed_ref(moq_mux_container_Producer_legacy_Wire_AudioConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_legacy_Wire_AudioConfig_largest(const moq_mux_container_Producer_legacy_Wire_AudioConfig *self, std_status *status);
@@ -13074,6 +13325,8 @@ MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_future *
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_start(const moq_mux_container_Producer_legacy_Wire_BinaryConfig *self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_poll(moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_future_free(moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_future *moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_ref(moq_mux_container_Producer_legacy_Wire_BinaryConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_start_ref(moq_mux_container_Producer_legacy_Wire_BinaryConfig_ref self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_BinaryConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_BinaryConfig_is_closed(const moq_mux_container_Producer_legacy_Wire_BinaryConfig *self, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_BinaryConfig_is_closed_ref(moq_mux_container_Producer_legacy_Wire_BinaryConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_legacy_Wire_BinaryConfig_largest(const moq_mux_container_Producer_legacy_Wire_BinaryConfig *self, std_status *status);
@@ -13153,6 +13406,8 @@ MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_future *mo
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_start(const moq_mux_container_Producer_legacy_Wire_JsonConfig *self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_poll(moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_future_free(moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_future *moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_ref(moq_mux_container_Producer_legacy_Wire_JsonConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_start_ref(moq_mux_container_Producer_legacy_Wire_JsonConfig_ref self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_JsonConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_JsonConfig_is_closed(const moq_mux_container_Producer_legacy_Wire_JsonConfig *self, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_JsonConfig_is_closed_ref(moq_mux_container_Producer_legacy_Wire_JsonConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_legacy_Wire_JsonConfig_largest(const moq_mux_container_Producer_legacy_Wire_JsonConfig *self, std_status *status);
@@ -13232,6 +13487,8 @@ MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_TextConfig_closed_future *mo
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_TextConfig_closed_start(const moq_mux_container_Producer_legacy_Wire_TextConfig *self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_TextConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_TextConfig_closed_poll(moq_mux_container_Producer_legacy_Wire_TextConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_legacy_Wire_TextConfig_closed_future_free(moq_mux_container_Producer_legacy_Wire_TextConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_TextConfig_closed_future *moq_mux_container_Producer_legacy_Wire_TextConfig_closed_ref(moq_mux_container_Producer_legacy_Wire_TextConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_TextConfig_closed_start_ref(moq_mux_container_Producer_legacy_Wire_TextConfig_ref self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_TextConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_TextConfig_is_closed(const moq_mux_container_Producer_legacy_Wire_TextConfig *self, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_TextConfig_is_closed_ref(moq_mux_container_Producer_legacy_Wire_TextConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_legacy_Wire_TextConfig_largest(const moq_mux_container_Producer_legacy_Wire_TextConfig *self, std_status *status);
@@ -13311,6 +13568,8 @@ MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_future *m
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_start(const moq_mux_container_Producer_legacy_Wire_VideoConfig *self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_poll(moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_future_free(moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_future *moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_ref(moq_mux_container_Producer_legacy_Wire_VideoConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_start_ref(moq_mux_container_Producer_legacy_Wire_VideoConfig_ref self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_VideoConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_VideoConfig_is_closed(const moq_mux_container_Producer_legacy_Wire_VideoConfig *self, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_VideoConfig_is_closed_ref(moq_mux_container_Producer_legacy_Wire_VideoConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_legacy_Wire_VideoConfig_largest(const moq_mux_container_Producer_legacy_Wire_VideoConfig *self, std_status *status);
@@ -13391,6 +13650,8 @@ MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_closed_future *moq_mux_conta
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_closed_start(const moq_mux_container_Producer_legacy_Wire *self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_closed_poll(moq_mux_container_Producer_legacy_Wire_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_legacy_Wire_closed_future_free(moq_mux_container_Producer_legacy_Wire_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_legacy_Wire_closed_future *moq_mux_container_Producer_legacy_Wire_closed_ref(moq_mux_container_Producer_legacy_Wire_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_legacy_Wire_closed_start_ref(moq_mux_container_Producer_legacy_Wire_ref self, moq_Error **err, moq_mux_container_Producer_legacy_Wire_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_is_closed(const moq_mux_container_Producer_legacy_Wire *self, std_status *status);
 bool moq_mux_container_Producer_legacy_Wire_is_closed_ref(moq_mux_container_Producer_legacy_Wire_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_legacy_Wire_largest(const moq_mux_container_Producer_legacy_Wire *self, std_status *status);
@@ -13470,6 +13731,8 @@ MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_AudioConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_AudioConfig_closed_start(const moq_mux_container_Producer_loc_Wire_AudioConfig *self, moq_Error **err, moq_mux_container_Producer_loc_Wire_AudioConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_AudioConfig_closed_poll(moq_mux_container_Producer_loc_Wire_AudioConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_loc_Wire_AudioConfig_closed_future_free(moq_mux_container_Producer_loc_Wire_AudioConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_AudioConfig_closed_future *moq_mux_container_Producer_loc_Wire_AudioConfig_closed_ref(moq_mux_container_Producer_loc_Wire_AudioConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_AudioConfig_closed_start_ref(moq_mux_container_Producer_loc_Wire_AudioConfig_ref self, moq_Error **err, moq_mux_container_Producer_loc_Wire_AudioConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_AudioConfig_is_closed(const moq_mux_container_Producer_loc_Wire_AudioConfig *self, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_AudioConfig_is_closed_ref(moq_mux_container_Producer_loc_Wire_AudioConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_loc_Wire_AudioConfig_largest(const moq_mux_container_Producer_loc_Wire_AudioConfig *self, std_status *status);
@@ -13549,6 +13812,8 @@ MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_future *moq
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_start(const moq_mux_container_Producer_loc_Wire_BinaryConfig *self, moq_Error **err, moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_poll(moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_future_free(moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_future *moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_ref(moq_mux_container_Producer_loc_Wire_BinaryConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_start_ref(moq_mux_container_Producer_loc_Wire_BinaryConfig_ref self, moq_Error **err, moq_mux_container_Producer_loc_Wire_BinaryConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_BinaryConfig_is_closed(const moq_mux_container_Producer_loc_Wire_BinaryConfig *self, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_BinaryConfig_is_closed_ref(moq_mux_container_Producer_loc_Wire_BinaryConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_loc_Wire_BinaryConfig_largest(const moq_mux_container_Producer_loc_Wire_BinaryConfig *self, std_status *status);
@@ -13628,6 +13893,8 @@ MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_JsonConfig_closed_future *moq_m
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_JsonConfig_closed_start(const moq_mux_container_Producer_loc_Wire_JsonConfig *self, moq_Error **err, moq_mux_container_Producer_loc_Wire_JsonConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_JsonConfig_closed_poll(moq_mux_container_Producer_loc_Wire_JsonConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_loc_Wire_JsonConfig_closed_future_free(moq_mux_container_Producer_loc_Wire_JsonConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_JsonConfig_closed_future *moq_mux_container_Producer_loc_Wire_JsonConfig_closed_ref(moq_mux_container_Producer_loc_Wire_JsonConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_JsonConfig_closed_start_ref(moq_mux_container_Producer_loc_Wire_JsonConfig_ref self, moq_Error **err, moq_mux_container_Producer_loc_Wire_JsonConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_JsonConfig_is_closed(const moq_mux_container_Producer_loc_Wire_JsonConfig *self, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_JsonConfig_is_closed_ref(moq_mux_container_Producer_loc_Wire_JsonConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_loc_Wire_JsonConfig_largest(const moq_mux_container_Producer_loc_Wire_JsonConfig *self, std_status *status);
@@ -13707,6 +13974,8 @@ MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_TextConfig_closed_future *moq_m
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_TextConfig_closed_start(const moq_mux_container_Producer_loc_Wire_TextConfig *self, moq_Error **err, moq_mux_container_Producer_loc_Wire_TextConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_TextConfig_closed_poll(moq_mux_container_Producer_loc_Wire_TextConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_loc_Wire_TextConfig_closed_future_free(moq_mux_container_Producer_loc_Wire_TextConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_TextConfig_closed_future *moq_mux_container_Producer_loc_Wire_TextConfig_closed_ref(moq_mux_container_Producer_loc_Wire_TextConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_TextConfig_closed_start_ref(moq_mux_container_Producer_loc_Wire_TextConfig_ref self, moq_Error **err, moq_mux_container_Producer_loc_Wire_TextConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_TextConfig_is_closed(const moq_mux_container_Producer_loc_Wire_TextConfig *self, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_TextConfig_is_closed_ref(moq_mux_container_Producer_loc_Wire_TextConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_loc_Wire_TextConfig_largest(const moq_mux_container_Producer_loc_Wire_TextConfig *self, std_status *status);
@@ -13786,6 +14055,8 @@ MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_VideoConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_VideoConfig_closed_start(const moq_mux_container_Producer_loc_Wire_VideoConfig *self, moq_Error **err, moq_mux_container_Producer_loc_Wire_VideoConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_VideoConfig_closed_poll(moq_mux_container_Producer_loc_Wire_VideoConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_loc_Wire_VideoConfig_closed_future_free(moq_mux_container_Producer_loc_Wire_VideoConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_VideoConfig_closed_future *moq_mux_container_Producer_loc_Wire_VideoConfig_closed_ref(moq_mux_container_Producer_loc_Wire_VideoConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_VideoConfig_closed_start_ref(moq_mux_container_Producer_loc_Wire_VideoConfig_ref self, moq_Error **err, moq_mux_container_Producer_loc_Wire_VideoConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_VideoConfig_is_closed(const moq_mux_container_Producer_loc_Wire_VideoConfig *self, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_VideoConfig_is_closed_ref(moq_mux_container_Producer_loc_Wire_VideoConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_loc_Wire_VideoConfig_largest(const moq_mux_container_Producer_loc_Wire_VideoConfig *self, std_status *status);
@@ -13866,6 +14137,8 @@ MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_closed_future *moq_mux_containe
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_closed_start(const moq_mux_container_Producer_loc_Wire *self, moq_Error **err, moq_mux_container_Producer_loc_Wire_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_closed_poll(moq_mux_container_Producer_loc_Wire_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_loc_Wire_closed_future_free(moq_mux_container_Producer_loc_Wire_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_loc_Wire_closed_future *moq_mux_container_Producer_loc_Wire_closed_ref(moq_mux_container_Producer_loc_Wire_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_loc_Wire_closed_start_ref(moq_mux_container_Producer_loc_Wire_ref self, moq_Error **err, moq_mux_container_Producer_loc_Wire_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_is_closed(const moq_mux_container_Producer_loc_Wire *self, std_status *status);
 bool moq_mux_container_Producer_loc_Wire_is_closed_ref(moq_mux_container_Producer_loc_Wire_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_loc_Wire_largest(const moq_mux_container_Producer_loc_Wire *self, std_status *status);
@@ -13945,6 +14218,8 @@ MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_AudioConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_AudioConfig_closed_start(const moq_mux_container_Producer_raw_Wire_AudioConfig *self, moq_Error **err, moq_mux_container_Producer_raw_Wire_AudioConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_AudioConfig_closed_poll(moq_mux_container_Producer_raw_Wire_AudioConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_raw_Wire_AudioConfig_closed_future_free(moq_mux_container_Producer_raw_Wire_AudioConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_AudioConfig_closed_future *moq_mux_container_Producer_raw_Wire_AudioConfig_closed_ref(moq_mux_container_Producer_raw_Wire_AudioConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_AudioConfig_closed_start_ref(moq_mux_container_Producer_raw_Wire_AudioConfig_ref self, moq_Error **err, moq_mux_container_Producer_raw_Wire_AudioConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_AudioConfig_is_closed(const moq_mux_container_Producer_raw_Wire_AudioConfig *self, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_AudioConfig_is_closed_ref(moq_mux_container_Producer_raw_Wire_AudioConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_raw_Wire_AudioConfig_largest(const moq_mux_container_Producer_raw_Wire_AudioConfig *self, std_status *status);
@@ -14024,6 +14299,8 @@ MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_future *moq
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_start(const moq_mux_container_Producer_raw_Wire_BinaryConfig *self, moq_Error **err, moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_poll(moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_future_free(moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_future *moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_ref(moq_mux_container_Producer_raw_Wire_BinaryConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_start_ref(moq_mux_container_Producer_raw_Wire_BinaryConfig_ref self, moq_Error **err, moq_mux_container_Producer_raw_Wire_BinaryConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_BinaryConfig_is_closed(const moq_mux_container_Producer_raw_Wire_BinaryConfig *self, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_BinaryConfig_is_closed_ref(moq_mux_container_Producer_raw_Wire_BinaryConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_raw_Wire_BinaryConfig_largest(const moq_mux_container_Producer_raw_Wire_BinaryConfig *self, std_status *status);
@@ -14103,6 +14380,8 @@ MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_JsonConfig_closed_future *moq_m
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_JsonConfig_closed_start(const moq_mux_container_Producer_raw_Wire_JsonConfig *self, moq_Error **err, moq_mux_container_Producer_raw_Wire_JsonConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_JsonConfig_closed_poll(moq_mux_container_Producer_raw_Wire_JsonConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_raw_Wire_JsonConfig_closed_future_free(moq_mux_container_Producer_raw_Wire_JsonConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_JsonConfig_closed_future *moq_mux_container_Producer_raw_Wire_JsonConfig_closed_ref(moq_mux_container_Producer_raw_Wire_JsonConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_JsonConfig_closed_start_ref(moq_mux_container_Producer_raw_Wire_JsonConfig_ref self, moq_Error **err, moq_mux_container_Producer_raw_Wire_JsonConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_JsonConfig_is_closed(const moq_mux_container_Producer_raw_Wire_JsonConfig *self, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_JsonConfig_is_closed_ref(moq_mux_container_Producer_raw_Wire_JsonConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_raw_Wire_JsonConfig_largest(const moq_mux_container_Producer_raw_Wire_JsonConfig *self, std_status *status);
@@ -14182,6 +14461,8 @@ MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_TextConfig_closed_future *moq_m
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_TextConfig_closed_start(const moq_mux_container_Producer_raw_Wire_TextConfig *self, moq_Error **err, moq_mux_container_Producer_raw_Wire_TextConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_TextConfig_closed_poll(moq_mux_container_Producer_raw_Wire_TextConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_raw_Wire_TextConfig_closed_future_free(moq_mux_container_Producer_raw_Wire_TextConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_TextConfig_closed_future *moq_mux_container_Producer_raw_Wire_TextConfig_closed_ref(moq_mux_container_Producer_raw_Wire_TextConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_TextConfig_closed_start_ref(moq_mux_container_Producer_raw_Wire_TextConfig_ref self, moq_Error **err, moq_mux_container_Producer_raw_Wire_TextConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_TextConfig_is_closed(const moq_mux_container_Producer_raw_Wire_TextConfig *self, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_TextConfig_is_closed_ref(moq_mux_container_Producer_raw_Wire_TextConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_raw_Wire_TextConfig_largest(const moq_mux_container_Producer_raw_Wire_TextConfig *self, std_status *status);
@@ -14261,6 +14542,8 @@ MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_VideoConfig_closed_future *moq_
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_VideoConfig_closed_start(const moq_mux_container_Producer_raw_Wire_VideoConfig *self, moq_Error **err, moq_mux_container_Producer_raw_Wire_VideoConfig_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_VideoConfig_closed_poll(moq_mux_container_Producer_raw_Wire_VideoConfig_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_raw_Wire_VideoConfig_closed_future_free(moq_mux_container_Producer_raw_Wire_VideoConfig_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_VideoConfig_closed_future *moq_mux_container_Producer_raw_Wire_VideoConfig_closed_ref(moq_mux_container_Producer_raw_Wire_VideoConfig_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_VideoConfig_closed_start_ref(moq_mux_container_Producer_raw_Wire_VideoConfig_ref self, moq_Error **err, moq_mux_container_Producer_raw_Wire_VideoConfig_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_VideoConfig_is_closed(const moq_mux_container_Producer_raw_Wire_VideoConfig *self, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_VideoConfig_is_closed_ref(moq_mux_container_Producer_raw_Wire_VideoConfig_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_raw_Wire_VideoConfig_largest(const moq_mux_container_Producer_raw_Wire_VideoConfig *self, std_status *status);
@@ -14341,6 +14624,8 @@ MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_closed_future *moq_mux_containe
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_closed_start(const moq_mux_container_Producer_raw_Wire *self, moq_Error **err, moq_mux_container_Producer_raw_Wire_closed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_closed_poll(moq_mux_container_Producer_raw_Wire_closed_future *future, std_waker waker, moq_Error **err);
 void moq_mux_container_Producer_raw_Wire_closed_future_free(moq_mux_container_Producer_raw_Wire_closed_future *future);
+MOQ_MUST_USE moq_mux_container_Producer_raw_Wire_closed_future *moq_mux_container_Producer_raw_Wire_closed_ref(moq_mux_container_Producer_raw_Wire_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_Producer_raw_Wire_closed_start_ref(moq_mux_container_Producer_raw_Wire_ref self, moq_Error **err, moq_mux_container_Producer_raw_Wire_closed_future **future, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_is_closed(const moq_mux_container_Producer_raw_Wire *self, std_status *status);
 bool moq_mux_container_Producer_raw_Wire_is_closed_ref(moq_mux_container_Producer_raw_Wire_ref self, std_status *status);
 moq_option_track_Position moq_mux_container_Producer_raw_Wire_largest(const moq_mux_container_Producer_raw_Wire *self, std_status *status);
@@ -14370,6 +14655,8 @@ MOQ_MUST_USE moq_mux_follow_Identities_next_future *moq_mux_follow_Identities_ne
 MOQ_MUST_USE std_poll moq_mux_follow_Identities_next_start(moq_mux_follow_Identities *self, moq_broadcast_Consumer **out, moq_mux_Error **err, moq_mux_follow_Identities_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_follow_Identities_next_poll(moq_mux_follow_Identities_next_future *future, std_waker waker, moq_broadcast_Consumer **out, moq_mux_Error **err);
 void moq_mux_follow_Identities_next_future_free(moq_mux_follow_Identities_next_future *future);
+MOQ_MUST_USE moq_mux_follow_Identities_next_future *moq_mux_follow_Identities_next_ref(moq_mux_follow_Identities_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_follow_Identities_next_start_ref(moq_mux_follow_Identities_mut self, moq_broadcast_Consumer **out, moq_mux_Error **err, moq_mux_follow_Identities_next_future **future, std_status *status);
 void moq_mux_import_Demuxer_free(moq_mux_import_Demuxer *self);
 void moq_mux_import_Demuxer_drop(moq_mux_import_Demuxer *self, std_status *status);
 static inline moq_mux_import_Demuxer_ref moq_mux_import_Demuxer_as_ref(const moq_mux_import_Demuxer *self) {
@@ -14660,6 +14947,8 @@ MOQ_MUST_USE moq_mux_json_Snapshot_Json_refresh_future *moq_mux_json_Snapshot_Js
 MOQ_MUST_USE std_poll moq_mux_json_Snapshot_Json_refresh_start(const moq_mux_json_Snapshot_Json *self, moq_mux_Error **err, moq_mux_json_Snapshot_Json_refresh_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_json_Snapshot_Json_refresh_poll(moq_mux_json_Snapshot_Json_refresh_future *future, std_waker waker, moq_mux_Error **err);
 void moq_mux_json_Snapshot_Json_refresh_future_free(moq_mux_json_Snapshot_Json_refresh_future *future);
+MOQ_MUST_USE moq_mux_json_Snapshot_Json_refresh_future *moq_mux_json_Snapshot_Json_refresh_ref(moq_mux_json_Snapshot_Json_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_json_Snapshot_Json_refresh_start_ref(moq_mux_json_Snapshot_Json_ref self, moq_mux_Error **err, moq_mux_json_Snapshot_Json_refresh_future **future, std_status *status);
 MOQ_MUST_USE bool moq_mux_json_Snapshot_Json_update(moq_mux_json_Snapshot_Json *self, const moq_Json *value, moq_Timestamp timestamp, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_json_Snapshot_Json_update_ref(moq_mux_json_Snapshot_Json_mut self, moq_Json_ref value, moq_Timestamp timestamp, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_json_Snapshot_Json_finish(moq_mux_json_Snapshot_Json *self, moq_mux_Error **err, std_status *status);
@@ -14699,6 +14988,8 @@ MOQ_MUST_USE moq_mux_json_Consumer_Json_from_track_future *moq_mux_json_Consumer
 MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_from_track_start(moq_track_Consumer *track, const moq_hang_catalog_JsonConfig *config, moq_mux_json_Consumer_Json **out, moq_mux_Error **err, moq_mux_json_Consumer_Json_from_track_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_from_track_poll(moq_mux_json_Consumer_Json_from_track_future *future, std_waker waker, moq_mux_json_Consumer_Json **out, moq_mux_Error **err);
 void moq_mux_json_Consumer_Json_from_track_future_free(moq_mux_json_Consumer_Json_from_track_future *future);
+MOQ_MUST_USE moq_mux_json_Consumer_Json_from_track_future *moq_mux_json_Consumer_Json_from_track_ref(moq_track_Consumer *track, moq_hang_catalog_JsonConfig_ref config, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_from_track_start_ref(moq_track_Consumer *track, moq_hang_catalog_JsonConfig_ref config, moq_mux_json_Consumer_Json **out, moq_mux_Error **err, moq_mux_json_Consumer_Json_from_track_future **future, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Mode moq_mux_json_Consumer_Json_mode(const moq_mux_json_Consumer_Json *self, std_status *status);
 MOQ_MUST_USE moq_hang_catalog_Mode moq_mux_json_Consumer_Json_mode_ref(moq_mux_json_Consumer_Json_ref self, std_status *status);
 typedef struct moq_mux_json_Consumer_Json_next_future moq_mux_json_Consumer_Json_next_future;
@@ -14706,11 +14997,15 @@ MOQ_MUST_USE moq_mux_json_Consumer_Json_next_future *moq_mux_json_Consumer_Json_
 MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_next_start(moq_mux_json_Consumer_Json *self, moq_moq_json_Timed_Json **out, moq_mux_Error **err, moq_mux_json_Consumer_Json_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_next_poll(moq_mux_json_Consumer_Json_next_future *future, std_waker waker, moq_moq_json_Timed_Json **out, moq_mux_Error **err);
 void moq_mux_json_Consumer_Json_next_future_free(moq_mux_json_Consumer_Json_next_future *future);
+MOQ_MUST_USE moq_mux_json_Consumer_Json_next_future *moq_mux_json_Consumer_Json_next_ref(moq_mux_json_Consumer_Json_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_next_start_ref(moq_mux_json_Consumer_Json_mut self, moq_moq_json_Timed_Json **out, moq_mux_Error **err, moq_mux_json_Consumer_Json_next_future **future, std_status *status);
 typedef struct moq_mux_json_Consumer_Json_latest_future moq_mux_json_Consumer_Json_latest_future;
 MOQ_MUST_USE moq_mux_json_Consumer_Json_latest_future *moq_mux_json_Consumer_Json_latest(moq_mux_json_Consumer_Json *self, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_latest_start(moq_mux_json_Consumer_Json *self, moq_moq_json_Timed_Json **out, moq_mux_Error **err, moq_mux_json_Consumer_Json_latest_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_latest_poll(moq_mux_json_Consumer_Json_latest_future *future, std_waker waker, moq_moq_json_Timed_Json **out, moq_mux_Error **err);
 void moq_mux_json_Consumer_Json_latest_future_free(moq_mux_json_Consumer_Json_latest_future *future);
+MOQ_MUST_USE moq_mux_json_Consumer_Json_latest_future *moq_mux_json_Consumer_Json_latest_ref(moq_mux_json_Consumer_Json_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_json_Consumer_Json_latest_start_ref(moq_mux_json_Consumer_Json_mut self, moq_moq_json_Timed_Json **out, moq_mux_Error **err, moq_mux_json_Consumer_Json_latest_future **future, std_status *status);
 void moq_mux_json_Config_free(moq_mux_json_Config *self);
 void moq_mux_json_Config_drop(moq_mux_json_Config *self, std_status *status);
 static inline moq_mux_json_Config_ref moq_mux_json_Config_as_ref(const moq_mux_json_Config *self) {
@@ -14773,6 +15068,8 @@ MOQ_MUST_USE moq_mux_rate_Grant_next_future *moq_mux_rate_Grant_next(moq_mux_rat
 MOQ_MUST_USE std_poll moq_mux_rate_Grant_next_start(moq_mux_rate_Grant *self, moq_mux_rate_Target *out, moq_Error **err, moq_mux_rate_Grant_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_rate_Grant_next_poll(moq_mux_rate_Grant_next_future *future, std_waker waker, moq_mux_rate_Target *out, moq_Error **err);
 void moq_mux_rate_Grant_next_future_free(moq_mux_rate_Grant_next_future *future);
+MOQ_MUST_USE moq_mux_rate_Grant_next_future *moq_mux_rate_Grant_next_ref(moq_mux_rate_Grant_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_rate_Grant_next_start_ref(moq_mux_rate_Grant_mut self, moq_mux_rate_Target *out, moq_Error **err, moq_mux_rate_Grant_next_future **future, std_status *status);
 void moq_mux_rate_Grant_failed(moq_mux_rate_Grant *self, std_status *status);
 void moq_mux_rate_Grant_failed_ref(moq_mux_rate_Grant_mut self, std_status *status);
 void moq_mux_rate_Policy_free(moq_mux_rate_Policy *self);
@@ -14909,6 +15206,8 @@ MOQ_MUST_USE moq_mux_sync_Track_delay_changed_future *moq_mux_sync_Track_delay_c
 MOQ_MUST_USE std_poll moq_mux_sync_Track_delay_changed_start(const moq_mux_sync_Track *self, std_duration seen, std_duration *out, moq_mux_sync_Track_delay_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_sync_Track_delay_changed_poll(moq_mux_sync_Track_delay_changed_future *future, std_waker waker, std_duration *out);
 void moq_mux_sync_Track_delay_changed_future_free(moq_mux_sync_Track_delay_changed_future *future);
+MOQ_MUST_USE moq_mux_sync_Track_delay_changed_future *moq_mux_sync_Track_delay_changed_ref(moq_mux_sync_Track_ref self, std_duration seen, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_sync_Track_delay_changed_start_ref(moq_mux_sync_Track_ref self, std_duration seen, std_duration *out, moq_mux_sync_Track_delay_changed_future **future, std_status *status);
 void moq_mux_sync_Schedule_free(moq_mux_sync_Schedule *self);
 bool moq_mux_sync_Schedule_borrowed(const moq_mux_sync_Schedule *self);
 MOQ_MUST_USE moq_mux_sync_Schedule *moq_mux_sync_Schedule_clone(const moq_mux_sync_Schedule *self, std_status *status);
@@ -14962,6 +15261,8 @@ MOQ_MUST_USE moq_mux_sync_Consumer_changed_future *moq_mux_sync_Consumer_changed
 MOQ_MUST_USE std_poll moq_mux_sync_Consumer_changed_start(const moq_mux_sync_Consumer *self, const moq_mux_sync_Schedule *seen, moq_mux_sync_Schedule **out, moq_mux_sync_Consumer_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_sync_Consumer_changed_poll(moq_mux_sync_Consumer_changed_future *future, std_waker waker, moq_mux_sync_Schedule **out);
 void moq_mux_sync_Consumer_changed_future_free(moq_mux_sync_Consumer_changed_future *future);
+MOQ_MUST_USE moq_mux_sync_Consumer_changed_future *moq_mux_sync_Consumer_changed_ref(moq_mux_sync_Consumer_ref self, const moq_mux_sync_Schedule *seen, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_sync_Consumer_changed_start_ref(moq_mux_sync_Consumer_ref self, const moq_mux_sync_Schedule *seen, moq_mux_sync_Schedule **out, moq_mux_sync_Consumer_changed_future **future, std_status *status);
 moq_option_usize moq_mux_sync_Consumer_present(const moq_mux_sync_Consumer *self, moq_vec_Timestamp timestamps, moq_clock_Instant now, std_status *status);
 moq_option_usize moq_mux_sync_Consumer_present_ref(moq_mux_sync_Consumer_ref self, moq_vec_Timestamp timestamps, moq_clock_Instant now, std_status *status);
 void moq_tokio_tls_Error_free(moq_tokio_tls_Error *self);
@@ -15282,6 +15583,8 @@ MOQ_MUST_USE moq_tokio_connection_Monitor_state_changed_future *moq_tokio_connec
 MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_state_changed_start(const moq_tokio_connection_Monitor *self, uint64_t after, moq_moq_tokio_connection_Observation **out, moq_tokio_Error **err, moq_tokio_connection_Monitor_state_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_state_changed_poll(moq_tokio_connection_Monitor_state_changed_future *future, std_waker waker, moq_moq_tokio_connection_Observation **out, moq_tokio_Error **err);
 void moq_tokio_connection_Monitor_state_changed_future_free(moq_tokio_connection_Monitor_state_changed_future *future);
+MOQ_MUST_USE moq_tokio_connection_Monitor_state_changed_future *moq_tokio_connection_Monitor_state_changed_ref(moq_tokio_connection_Monitor_ref self, uint64_t after, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_state_changed_start_ref(moq_tokio_connection_Monitor_ref self, uint64_t after, moq_moq_tokio_connection_Observation **out, moq_tokio_Error **err, moq_tokio_connection_Monitor_state_changed_future **future, std_status *status);
 moq_stats_Presence moq_tokio_connection_Monitor_presence(const moq_tokio_connection_Monitor *self, std_status *status);
 moq_stats_Presence moq_tokio_connection_Monitor_presence_ref(moq_tokio_connection_Monitor_ref self, std_status *status);
 typedef struct moq_tokio_connection_Monitor_poll_presence_future moq_tokio_connection_Monitor_poll_presence_future;
@@ -15289,11 +15592,15 @@ MOQ_MUST_USE moq_tokio_connection_Monitor_poll_presence_future *moq_tokio_connec
 MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_poll_presence_start(moq_tokio_connection_Monitor *self, moq_stats_Presence *out, moq_tokio_Error **err, moq_tokio_connection_Monitor_poll_presence_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_poll_presence_poll(moq_tokio_connection_Monitor_poll_presence_future *future, std_waker waker, moq_stats_Presence *out, moq_tokio_Error **err);
 void moq_tokio_connection_Monitor_poll_presence_future_free(moq_tokio_connection_Monitor_poll_presence_future *future);
+MOQ_MUST_USE moq_tokio_connection_Monitor_poll_presence_future *moq_tokio_connection_Monitor_poll_presence_ref(moq_tokio_connection_Monitor_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_poll_presence_start_ref(moq_tokio_connection_Monitor_mut self, moq_stats_Presence *out, moq_tokio_Error **err, moq_tokio_connection_Monitor_poll_presence_future **future, std_status *status);
 typedef struct moq_tokio_connection_Monitor_presence_changed_future moq_tokio_connection_Monitor_presence_changed_future;
 MOQ_MUST_USE moq_tokio_connection_Monitor_presence_changed_future *moq_tokio_connection_Monitor_presence_changed(moq_tokio_connection_Monitor *self, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_presence_changed_start(moq_tokio_connection_Monitor *self, moq_stats_Presence *out, moq_tokio_Error **err, moq_tokio_connection_Monitor_presence_changed_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_presence_changed_poll(moq_tokio_connection_Monitor_presence_changed_future *future, std_waker waker, moq_stats_Presence *out, moq_tokio_Error **err);
 void moq_tokio_connection_Monitor_presence_changed_future_free(moq_tokio_connection_Monitor_presence_changed_future *future);
+MOQ_MUST_USE moq_tokio_connection_Monitor_presence_changed_future *moq_tokio_connection_Monitor_presence_changed_ref(moq_tokio_connection_Monitor_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_connection_Monitor_presence_changed_start_ref(moq_tokio_connection_Monitor_mut self, moq_stats_Presence *out, moq_tokio_Error **err, moq_tokio_connection_Monitor_presence_changed_future **future, std_status *status);
 MOQ_MUST_USE moq_session_Stats *moq_tokio_connection_Monitor_stats(const moq_tokio_connection_Monitor *self, std_status *status);
 MOQ_MUST_USE moq_session_Stats *moq_tokio_connection_Monitor_stats_ref(moq_tokio_connection_Monitor_ref self, std_status *status);
 MOQ_MUST_USE moq_tokio_Error *moq_tokio_connection_Monitor_failure(const moq_tokio_connection_Monitor *self, std_status *status);
@@ -15508,6 +15815,8 @@ MOQ_MUST_USE moq_tokio_server_Listener_accept_future *moq_tokio_server_Listener_
 MOQ_MUST_USE std_poll moq_tokio_server_Listener_accept_start(moq_tokio_server_Listener *self, moq_tokio_server_Request **out, moq_tokio_Error **err, moq_tokio_server_Listener_accept_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_server_Listener_accept_poll(moq_tokio_server_Listener_accept_future *future, std_waker waker, moq_tokio_server_Request **out, moq_tokio_Error **err);
 void moq_tokio_server_Listener_accept_future_free(moq_tokio_server_Listener_accept_future *future);
+MOQ_MUST_USE moq_tokio_server_Listener_accept_future *moq_tokio_server_Listener_accept_ref(moq_tokio_server_Listener_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_server_Listener_accept_start_ref(moq_tokio_server_Listener_mut self, moq_tokio_server_Request **out, moq_tokio_Error **err, moq_tokio_server_Listener_accept_future **future, std_status *status);
 typedef struct moq_tokio_server_Listener_close_future moq_tokio_server_Listener_close_future;
 MOQ_MUST_USE moq_tokio_server_Listener_close_future *moq_tokio_server_Listener_close(moq_tokio_server_Listener *self, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_server_Listener_close_start(moq_tokio_server_Listener *self, moq_tokio_server_Listener_close_future **future, std_status *status);
@@ -15518,6 +15827,8 @@ MOQ_MUST_USE moq_tokio_server_Listener_close_streams_future *moq_tokio_server_Li
 MOQ_MUST_USE std_poll moq_tokio_server_Listener_close_streams_start(moq_tokio_server_Listener *self, moq_tokio_server_Listener_close_streams_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_server_Listener_close_streams_poll(moq_tokio_server_Listener_close_streams_future *future, std_waker waker);
 void moq_tokio_server_Listener_close_streams_future_free(moq_tokio_server_Listener_close_streams_future *future);
+MOQ_MUST_USE moq_tokio_server_Listener_close_streams_future *moq_tokio_server_Listener_close_streams_ref(moq_tokio_server_Listener_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_server_Listener_close_streams_start_ref(moq_tokio_server_Listener_mut self, moq_tokio_server_Listener_close_streams_future **future, std_status *status);
 moq_option_socket_addr moq_tokio_server_Listener_local_addr(const moq_tokio_server_Listener *self, std_status *status);
 moq_option_socket_addr moq_tokio_server_Listener_local_addr_ref(moq_tokio_server_Listener_ref self, std_status *status);
 moq_option_socket_addr moq_tokio_server_Listener_websocket_local_addr(const moq_tokio_server_Listener *self, std_status *status);
@@ -15555,6 +15866,8 @@ MOQ_MUST_USE moq_tokio_server_Request_expired_future *moq_tokio_server_Request_e
 MOQ_MUST_USE std_poll moq_tokio_server_Request_expired_start(moq_tokio_server_Request *self, moq_tokio_server_Request_expired_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_server_Request_expired_poll(moq_tokio_server_Request_expired_future *future, std_waker waker);
 void moq_tokio_server_Request_expired_future_free(moq_tokio_server_Request_expired_future *future);
+MOQ_MUST_USE moq_tokio_server_Request_expired_future *moq_tokio_server_Request_expired_ref(moq_tokio_server_Request_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_tokio_server_Request_expired_start_ref(moq_tokio_server_Request_mut self, moq_tokio_server_Request_expired_future **future, std_status *status);
 typedef struct moq_tokio_server_Request_ok_future moq_tokio_server_Request_ok_future;
 MOQ_MUST_USE moq_tokio_server_Request_ok_future *moq_tokio_server_Request_ok(moq_tokio_server_Request *self, std_status *status);
 MOQ_MUST_USE std_poll moq_tokio_server_Request_ok_start(moq_tokio_server_Request *self, moq_Session **out, moq_tokio_Error **err, moq_tokio_server_Request_ok_future **future, std_status *status);
@@ -15674,11 +15987,15 @@ MOQ_MUST_USE moq_mux_catalog_hang_Consumer_info_future *moq_mux_catalog_hang_Con
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_info_start(moq_mux_catalog_hang_Consumer *self, moq_track_Info **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_info_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_info_poll(moq_mux_catalog_hang_Consumer_info_future *future, std_waker waker, moq_track_Info **out, moq_mux_Error **err);
 void moq_mux_catalog_hang_Consumer_info_future_free(moq_mux_catalog_hang_Consumer_info_future *future);
+MOQ_MUST_USE moq_mux_catalog_hang_Consumer_info_future *moq_mux_catalog_hang_Consumer_info_ref(moq_mux_catalog_hang_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_info_start_ref(moq_mux_catalog_hang_Consumer_mut self, moq_track_Info **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_info_future **future, std_status *status);
 typedef struct moq_mux_catalog_hang_Consumer_next_future moq_mux_catalog_hang_Consumer_next_future;
 MOQ_MUST_USE moq_mux_catalog_hang_Consumer_next_future *moq_mux_catalog_hang_Consumer_next(moq_mux_catalog_hang_Consumer *self, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_next_start(moq_mux_catalog_hang_Consumer *self, moq_moq_json_Timed_Catalog **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_next_poll(moq_mux_catalog_hang_Consumer_next_future *future, std_waker waker, moq_moq_json_Timed_Catalog **out, moq_mux_Error **err);
 void moq_mux_catalog_hang_Consumer_next_future_free(moq_mux_catalog_hang_Consumer_next_future *future);
+MOQ_MUST_USE moq_mux_catalog_hang_Consumer_next_future *moq_mux_catalog_hang_Consumer_next_ref(moq_mux_catalog_hang_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_next_start_ref(moq_mux_catalog_hang_Consumer_mut self, moq_moq_json_Timed_Catalog **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_next_future **future, std_status *status);
 void moq_mux_catalog_hang_Consumer_Extra_free(moq_mux_catalog_hang_Consumer_Extra *self);
 void moq_mux_catalog_hang_Consumer_Extra_drop(moq_mux_catalog_hang_Consumer_Extra *self, std_status *status);
 static inline moq_mux_catalog_hang_Consumer_Extra_ref moq_mux_catalog_hang_Consumer_Extra_as_ref(const moq_mux_catalog_hang_Consumer_Extra *self) {
@@ -15695,11 +16012,15 @@ MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Extra_info_future *moq_mux_catalog_ha
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Extra_info_start(moq_mux_catalog_hang_Consumer_Extra *self, moq_track_Info **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_Extra_info_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Extra_info_poll(moq_mux_catalog_hang_Consumer_Extra_info_future *future, std_waker waker, moq_track_Info **out, moq_mux_Error **err);
 void moq_mux_catalog_hang_Consumer_Extra_info_future_free(moq_mux_catalog_hang_Consumer_Extra_info_future *future);
+MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Extra_info_future *moq_mux_catalog_hang_Consumer_Extra_info_ref(moq_mux_catalog_hang_Consumer_Extra_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Extra_info_start_ref(moq_mux_catalog_hang_Consumer_Extra_mut self, moq_track_Info **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_Extra_info_future **future, std_status *status);
 typedef struct moq_mux_catalog_hang_Consumer_Extra_next_future moq_mux_catalog_hang_Consumer_Extra_next_future;
 MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Extra_next_future *moq_mux_catalog_hang_Consumer_Extra_next(moq_mux_catalog_hang_Consumer_Extra *self, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Extra_next_start(moq_mux_catalog_hang_Consumer_Extra *self, moq_moq_json_Timed_Catalog_Extra **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_Extra_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Extra_next_poll(moq_mux_catalog_hang_Consumer_Extra_next_future *future, std_waker waker, moq_moq_json_Timed_Catalog_Extra **out, moq_mux_Error **err);
 void moq_mux_catalog_hang_Consumer_Extra_next_future_free(moq_mux_catalog_hang_Consumer_Extra_next_future *future);
+MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Extra_next_future *moq_mux_catalog_hang_Consumer_Extra_next_ref(moq_mux_catalog_hang_Consumer_Extra_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Extra_next_start_ref(moq_mux_catalog_hang_Consumer_Extra_mut self, moq_moq_json_Timed_Catalog_Extra **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_Extra_next_future **future, std_status *status);
 void moq_mux_catalog_hang_Consumer_Ext_free(moq_mux_catalog_hang_Consumer_Ext *self);
 void moq_mux_catalog_hang_Consumer_Ext_drop(moq_mux_catalog_hang_Consumer_Ext *self, std_status *status);
 static inline moq_mux_catalog_hang_Consumer_Ext_ref moq_mux_catalog_hang_Consumer_Ext_as_ref(const moq_mux_catalog_hang_Consumer_Ext *self) {
@@ -15716,11 +16037,15 @@ MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Ext_info_future *moq_mux_catalog_hang
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Ext_info_start(moq_mux_catalog_hang_Consumer_Ext *self, moq_track_Info **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_Ext_info_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Ext_info_poll(moq_mux_catalog_hang_Consumer_Ext_info_future *future, std_waker waker, moq_track_Info **out, moq_mux_Error **err);
 void moq_mux_catalog_hang_Consumer_Ext_info_future_free(moq_mux_catalog_hang_Consumer_Ext_info_future *future);
+MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Ext_info_future *moq_mux_catalog_hang_Consumer_Ext_info_ref(moq_mux_catalog_hang_Consumer_Ext_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Ext_info_start_ref(moq_mux_catalog_hang_Consumer_Ext_mut self, moq_track_Info **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_Ext_info_future **future, std_status *status);
 typedef struct moq_mux_catalog_hang_Consumer_Ext_next_future moq_mux_catalog_hang_Consumer_Ext_next_future;
 MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Ext_next_future *moq_mux_catalog_hang_Consumer_Ext_next(moq_mux_catalog_hang_Consumer_Ext *self, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Ext_next_start(moq_mux_catalog_hang_Consumer_Ext *self, moq_moq_json_Timed_Catalog_Ext **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_Ext_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Ext_next_poll(moq_mux_catalog_hang_Consumer_Ext_next_future *future, std_waker waker, moq_moq_json_Timed_Catalog_Ext **out, moq_mux_Error **err);
 void moq_mux_catalog_hang_Consumer_Ext_next_future_free(moq_mux_catalog_hang_Consumer_Ext_next_future *future);
+MOQ_MUST_USE moq_mux_catalog_hang_Consumer_Ext_next_future *moq_mux_catalog_hang_Consumer_Ext_next_ref(moq_mux_catalog_hang_Consumer_Ext_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_hang_Consumer_Ext_next_start_ref(moq_mux_catalog_hang_Consumer_Ext_mut self, moq_moq_json_Timed_Catalog_Ext **out, moq_mux_Error **err, moq_mux_catalog_hang_Consumer_Ext_next_future **future, std_status *status);
 void moq_mux_catalog_hang_Wire_free(moq_mux_catalog_hang_Wire *self);
 void moq_mux_catalog_hang_Wire_drop(moq_mux_catalog_hang_Wire *self, std_status *status);
 static inline moq_mux_catalog_hang_Wire_ref moq_mux_catalog_hang_Wire_as_ref(const moq_mux_catalog_hang_Wire *self) {
@@ -15754,6 +16079,8 @@ MOQ_MUST_USE moq_mux_catalog_msf_Consumer_next_future *moq_mux_catalog_msf_Consu
 MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_next_start(moq_mux_catalog_msf_Consumer *self, moq_moq_json_Timed_Catalog **out, moq_mux_Error **err, moq_mux_catalog_msf_Consumer_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_next_poll(moq_mux_catalog_msf_Consumer_next_future *future, std_waker waker, moq_moq_json_Timed_Catalog **out, moq_mux_Error **err);
 void moq_mux_catalog_msf_Consumer_next_future_free(moq_mux_catalog_msf_Consumer_next_future *future);
+MOQ_MUST_USE moq_mux_catalog_msf_Consumer_next_future *moq_mux_catalog_msf_Consumer_next_ref(moq_mux_catalog_msf_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_next_start_ref(moq_mux_catalog_msf_Consumer_mut self, moq_moq_json_Timed_Catalog **out, moq_mux_Error **err, moq_mux_catalog_msf_Consumer_next_future **future, std_status *status);
 void moq_mux_catalog_msf_Consumer_Extra_free(moq_mux_catalog_msf_Consumer_Extra *self);
 void moq_mux_catalog_msf_Consumer_Extra_drop(moq_mux_catalog_msf_Consumer_Extra *self, std_status *status);
 static inline moq_mux_catalog_msf_Consumer_Extra_ref moq_mux_catalog_msf_Consumer_Extra_as_ref(const moq_mux_catalog_msf_Consumer_Extra *self) {
@@ -15770,6 +16097,8 @@ MOQ_MUST_USE moq_mux_catalog_msf_Consumer_Extra_next_future *moq_mux_catalog_msf
 MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_Extra_next_start(moq_mux_catalog_msf_Consumer_Extra *self, moq_moq_json_Timed_Catalog_Extra **out, moq_mux_Error **err, moq_mux_catalog_msf_Consumer_Extra_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_Extra_next_poll(moq_mux_catalog_msf_Consumer_Extra_next_future *future, std_waker waker, moq_moq_json_Timed_Catalog_Extra **out, moq_mux_Error **err);
 void moq_mux_catalog_msf_Consumer_Extra_next_future_free(moq_mux_catalog_msf_Consumer_Extra_next_future *future);
+MOQ_MUST_USE moq_mux_catalog_msf_Consumer_Extra_next_future *moq_mux_catalog_msf_Consumer_Extra_next_ref(moq_mux_catalog_msf_Consumer_Extra_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_Extra_next_start_ref(moq_mux_catalog_msf_Consumer_Extra_mut self, moq_moq_json_Timed_Catalog_Extra **out, moq_mux_Error **err, moq_mux_catalog_msf_Consumer_Extra_next_future **future, std_status *status);
 void moq_mux_catalog_msf_Consumer_Ext_free(moq_mux_catalog_msf_Consumer_Ext *self);
 void moq_mux_catalog_msf_Consumer_Ext_drop(moq_mux_catalog_msf_Consumer_Ext *self, std_status *status);
 static inline moq_mux_catalog_msf_Consumer_Ext_ref moq_mux_catalog_msf_Consumer_Ext_as_ref(const moq_mux_catalog_msf_Consumer_Ext *self) {
@@ -15786,6 +16115,8 @@ MOQ_MUST_USE moq_mux_catalog_msf_Consumer_Ext_next_future *moq_mux_catalog_msf_C
 MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_Ext_next_start(moq_mux_catalog_msf_Consumer_Ext *self, moq_moq_json_Timed_Catalog_Ext **out, moq_mux_Error **err, moq_mux_catalog_msf_Consumer_Ext_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_Ext_next_poll(moq_mux_catalog_msf_Consumer_Ext_next_future *future, std_waker waker, moq_moq_json_Timed_Catalog_Ext **out, moq_mux_Error **err);
 void moq_mux_catalog_msf_Consumer_Ext_next_future_free(moq_mux_catalog_msf_Consumer_Ext_next_future *future);
+MOQ_MUST_USE moq_mux_catalog_msf_Consumer_Ext_next_future *moq_mux_catalog_msf_Consumer_Ext_next_ref(moq_mux_catalog_msf_Consumer_Ext_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_catalog_msf_Consumer_Ext_next_start_ref(moq_mux_catalog_msf_Consumer_Ext_mut self, moq_moq_json_Timed_Catalog_Ext **out, moq_mux_Error **err, moq_mux_catalog_msf_Consumer_Ext_next_future **future, std_status *status);
 void moq_mux_codec_aac_Config_free(moq_mux_codec_aac_Config *self);
 void moq_mux_codec_aac_Config_drop(moq_mux_codec_aac_Config *self, std_status *status);
 static inline moq_mux_codec_aac_Config_ref moq_mux_codec_aac_Config_as_ref(const moq_mux_codec_aac_Config *self) {
@@ -16548,6 +16879,8 @@ MOQ_MUST_USE moq_mux_container_fmp4_Muxer_read_future *moq_mux_container_fmp4_Mu
 MOQ_MUST_USE std_poll moq_mux_container_fmp4_Muxer_read_start(moq_mux_container_fmp4_Muxer *self, moq_group_Consumer *group, moq_vec_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_fmp4_Muxer_read_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_fmp4_Muxer_read_poll(moq_mux_container_fmp4_Muxer_read_future *future, std_waker waker, moq_vec_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_fmp4_Muxer_read_future_free(moq_mux_container_fmp4_Muxer_read_future *future);
+MOQ_MUST_USE moq_mux_container_fmp4_Muxer_read_future *moq_mux_container_fmp4_Muxer_read_ref(moq_mux_container_fmp4_Muxer_mut self, moq_group_Consumer_mut group, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_fmp4_Muxer_read_start_ref(moq_mux_container_fmp4_Muxer_mut self, moq_group_Consumer_mut group, moq_vec_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_fmp4_Muxer_read_future **future, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_fmp4_Muxer_picture_size(moq_mux_container_fmp4_Muxer *self, moq_mux_container_Frame keyframe, moq_option_tuple_u32_u32 *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_fmp4_Muxer_picture_size_ref(moq_mux_container_fmp4_Muxer_mut self, moq_mux_container_Frame keyframe, moq_option_tuple_u32_u32 *out, moq_mux_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_container_fmp4_Muxer_init(const moq_mux_container_fmp4_Muxer *self, std_buf *out, moq_mux_Error **err, std_status *status);
@@ -16915,6 +17248,8 @@ MOQ_MUST_USE moq_mux_container_ts_Export_Consumer_next_future *moq_mux_container
 MOQ_MUST_USE std_poll moq_mux_container_ts_Export_Consumer_next_start(moq_mux_container_ts_Export_Consumer *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_ts_Export_Consumer_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_ts_Export_Consumer_next_poll(moq_mux_container_ts_Export_Consumer_next_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_ts_Export_Consumer_next_future_free(moq_mux_container_ts_Export_Consumer_next_future *future);
+MOQ_MUST_USE moq_mux_container_ts_Export_Consumer_next_future *moq_mux_container_ts_Export_Consumer_next_ref(moq_mux_container_ts_Export_Consumer_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_ts_Export_Consumer_next_start_ref(moq_mux_container_ts_Export_Consumer_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_ts_Export_Consumer_next_future **future, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Export *moq_mux_container_ts_Export_Consumer_stats(const moq_mux_container_ts_Export_Consumer *self, std_status *status);
 MOQ_MUST_USE moq_mux_container_ts_stats_Export *moq_mux_container_ts_Export_Consumer_stats_ref(moq_mux_container_ts_Export_Consumer_ref self, std_status *status);
 uint64_t moq_mux_container_ts_Export_Consumer_discontinuity(const moq_mux_container_ts_Export_Consumer *self, std_status *status);
@@ -16940,6 +17275,8 @@ MOQ_MUST_USE moq_mux_container_ts_Follower_next_future *moq_mux_container_ts_Fol
 MOQ_MUST_USE std_poll moq_mux_container_ts_Follower_next_start(moq_mux_container_ts_Follower *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_ts_Follower_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_ts_Follower_next_poll(moq_mux_container_ts_Follower_next_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_ts_Follower_next_future_free(moq_mux_container_ts_Follower_next_future *future);
+MOQ_MUST_USE moq_mux_container_ts_Follower_next_future *moq_mux_container_ts_Follower_next_ref(moq_mux_container_ts_Follower_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_ts_Follower_next_start_ref(moq_mux_container_ts_Follower_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_ts_Follower_next_future **future, std_status *status);
 void moq_mux_container_ts_Follower_Release_free(moq_mux_container_ts_Follower_Release *self);
 void moq_mux_container_ts_Follower_Release_drop(moq_mux_container_ts_Follower_Release *self, std_status *status);
 static inline moq_mux_container_ts_Follower_Release_ref moq_mux_container_ts_Follower_Release_as_ref(const moq_mux_container_ts_Follower_Release *self) {
@@ -16960,6 +17297,8 @@ MOQ_MUST_USE moq_mux_container_ts_Follower_Release_next_future *moq_mux_containe
 MOQ_MUST_USE std_poll moq_mux_container_ts_Follower_Release_next_start(moq_mux_container_ts_Follower_Release *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_ts_Follower_Release_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_ts_Follower_Release_next_poll(moq_mux_container_ts_Follower_Release_next_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_ts_Follower_Release_next_future_free(moq_mux_container_ts_Follower_Release_next_future *future);
+MOQ_MUST_USE moq_mux_container_ts_Follower_Release_next_future *moq_mux_container_ts_Follower_Release_next_ref(moq_mux_container_ts_Follower_Release_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_ts_Follower_Release_next_start_ref(moq_mux_container_ts_Follower_Release_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_ts_Follower_Release_next_future **future, std_status *status);
 void moq_mux_container_ts_Passthrough_free(moq_mux_container_ts_Passthrough *self);
 void moq_mux_container_ts_Passthrough_drop(moq_mux_container_ts_Passthrough *self, std_status *status);
 static inline moq_mux_container_ts_Passthrough_ref moq_mux_container_ts_Passthrough_as_ref(const moq_mux_container_ts_Passthrough *self) {
@@ -17062,6 +17401,8 @@ MOQ_MUST_USE moq_mux_container_ts_Release_next_future *moq_mux_container_ts_Rele
 MOQ_MUST_USE std_poll moq_mux_container_ts_Release_next_start(moq_mux_container_ts_Release *self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_ts_Release_next_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_mux_container_ts_Release_next_poll(moq_mux_container_ts_Release_next_future *future, std_waker waker, moq_option_mux_container_Frame *out, moq_mux_Error **err);
 void moq_mux_container_ts_Release_next_future_free(moq_mux_container_ts_Release_next_future *future);
+MOQ_MUST_USE moq_mux_container_ts_Release_next_future *moq_mux_container_ts_Release_next_ref(moq_mux_container_ts_Release_mut self, std_status *status);
+MOQ_MUST_USE std_poll moq_mux_container_ts_Release_next_start_ref(moq_mux_container_ts_Release_mut self, moq_option_mux_container_Frame *out, moq_mux_Error **err, moq_mux_container_ts_Release_next_future **future, std_status *status);
 void moq_mux_container_ts_Republish_free(moq_mux_container_ts_Republish *self);
 void moq_mux_container_ts_Republish_drop(moq_mux_container_ts_Republish *self, std_status *status);
 static inline moq_mux_container_ts_Republish_ref moq_mux_container_ts_Republish_as_ref(const moq_mux_container_ts_Republish *self) {
@@ -18271,6 +18612,8 @@ MOQ_MUST_USE moq_kuic_sock_admission_Admission_close_future *moq_kuic_sock_admis
 MOQ_MUST_USE std_poll moq_kuic_sock_admission_Admission_close_start(const moq_kuic_sock_admission_Admission *self, moq_clock_Instant *out, moq_kuic_sock_admission_Admission_close_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_kuic_sock_admission_Admission_close_poll(moq_kuic_sock_admission_Admission_close_future *future, std_waker waker, moq_clock_Instant *out);
 void moq_kuic_sock_admission_Admission_close_future_free(moq_kuic_sock_admission_Admission_close_future *future);
+MOQ_MUST_USE moq_kuic_sock_admission_Admission_close_future *moq_kuic_sock_admission_Admission_close_ref(moq_kuic_sock_admission_Admission_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_kuic_sock_admission_Admission_close_start_ref(moq_kuic_sock_admission_Admission_ref self, moq_clock_Instant *out, moq_kuic_sock_admission_Admission_close_future **future, std_status *status);
 void moq_moq_tokio_websocket_Listener_free(moq_moq_tokio_websocket_Listener *self);
 void moq_moq_tokio_websocket_Listener_drop(moq_moq_tokio_websocket_Listener *self, std_status *status);
 static inline moq_moq_tokio_websocket_Listener_ref moq_moq_tokio_websocket_Listener_as_ref(const moq_moq_tokio_websocket_Listener *self) {
@@ -18623,6 +18966,8 @@ MOQ_MUST_USE moq_moq_tokio_quic_demux_WebRtc_recv_future *moq_moq_tokio_quic_dem
 MOQ_MUST_USE std_poll moq_moq_tokio_quic_demux_WebRtc_recv_start(const moq_moq_tokio_quic_demux_WebRtc *self, moq_moq_tokio_quic_demux_Datagram **out, moq_moq_tokio_quic_demux_WebRtc_recv_future **future, std_status *status);
 MOQ_MUST_USE std_poll moq_moq_tokio_quic_demux_WebRtc_recv_poll(moq_moq_tokio_quic_demux_WebRtc_recv_future *future, std_waker waker, moq_moq_tokio_quic_demux_Datagram **out);
 void moq_moq_tokio_quic_demux_WebRtc_recv_future_free(moq_moq_tokio_quic_demux_WebRtc_recv_future *future);
+MOQ_MUST_USE moq_moq_tokio_quic_demux_WebRtc_recv_future *moq_moq_tokio_quic_demux_WebRtc_recv_ref(moq_moq_tokio_quic_demux_WebRtc_ref self, std_status *status);
+MOQ_MUST_USE std_poll moq_moq_tokio_quic_demux_WebRtc_recv_start_ref(moq_moq_tokio_quic_demux_WebRtc_ref self, moq_moq_tokio_quic_demux_Datagram **out, moq_moq_tokio_quic_demux_WebRtc_recv_future **future, std_status *status);
 MOQ_MUST_USE moq_kuic_sock_demux_Pin *moq_moq_tokio_quic_demux_WebRtc_pin(const moq_moq_tokio_quic_demux_WebRtc *self, std_socket_addr remote, std_status *status);
 MOQ_MUST_USE moq_kuic_sock_demux_Pin *moq_moq_tokio_quic_demux_WebRtc_pin_ref(moq_moq_tokio_quic_demux_WebRtc_ref self, std_socket_addr remote, std_status *status);
 void moq_rustls_pki_types_Der_free(moq_rustls_pki_types_Der *self);

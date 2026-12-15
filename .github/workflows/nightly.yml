@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, interop, lint quest sh package release driver vango ir c cpp swift go kt py js wasm node cancel step wire zlib xtask]
+        modules: [ffi, ts, interop, vango, lint quest sh package release driver ir c cpp swift go kt py js wasm node cancel step wire zlib xtask]
 
     steps:
       - name: Checkout
@@ -58,6 +58,14 @@ jobs:
           MODULES: ${{ matrix.modules }}
         # The flake's strace, patched for a race 7.3 aborts the trace on.
         run: |
+          # Ubuntu 24.04 restricts the user namespaces Vango needs for canonical mounts.
+          # Lift only that restriction on the disposable runner for the Vango shard.
+          key=kernel/apparmor_restrict_unprivileged_userns
+          if [[ "$MODULES" == vango && -e /proc/sys/$key ]]; then
+            previous=$(sysctl -n "$key")
+            sudo sysctl -w "$key=0"
+            trap 'sudo sysctl -w "$key=$previous"' EXIT
+          fi
           read -ra modules <<<"$MODULES"
           nix develop --command nix shell .#strace --command python3 -I sh/coverage.py "${modules[@]}"
 

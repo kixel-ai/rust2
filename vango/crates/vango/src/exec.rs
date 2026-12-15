@@ -3,6 +3,7 @@
 
 use std::{
 	env, fs,
+	io::BufWriter,
 	path::{Path, PathBuf},
 	sync::{
 		Arc, Mutex,
@@ -1154,9 +1155,11 @@ impl Stamp {
 			digest,
 			output,
 		};
-		let mut staged = tempfile::NamedTempFile::new_in(path.parent().context("missing stamp directory")?)?;
-		serde_json::to_writer(&mut staged, &stamp)?;
-		staged.persist(path)?;
+		// JSON emits each byte of a build script's stdout as a separate number.
+		let staged = tempfile::NamedTempFile::new_in(path.parent().context("missing stamp directory")?)?;
+		let mut writer = BufWriter::new(staged);
+		serde_json::to_writer(&mut writer, &stamp)?;
+		writer.into_inner()?.persist(path)?;
 		Ok(())
 	}
 }

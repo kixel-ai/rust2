@@ -2278,6 +2278,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					leaf: false,
 					ties: false,
 					lenders: Vec::new(),
+					loans: Vec::new(),
 					strict: false,
 					access,
 					instance: None,
@@ -3214,6 +3215,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						leaf: copied,
 						ties,
 						lenders: Vec::new(),
+						loans: Vec::new(),
 						strict: false,
 						access: Access::Field {
 							set,
@@ -4250,7 +4252,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
 			_ => unbound.output(),
 		};
-		let lenders: Vec<Arg> = match future {
+		let related = match future {
 			true => Vec::new(),
 			false => {
 				let mut related = [&outlives[..], &self.well_formed(unbound)].concat();
@@ -4269,37 +4271,44 @@ impl<'tcx> Collector<'_, 'tcx> {
 							.flat_map(|&long| named.iter().map(move |&short| (long, short))),
 					);
 				}
-				let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
-					.filter(|region| !region.is_static())
-					.collect();
-				while let Some(&(long, _)) = (related.iter())
-					.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
-				{
-					outliving.push(long);
-				}
-				let mut lenders: Vec<Arg> = (unbound.inputs().iter().enumerate())
-					.filter(|(_, input)| {
-						let (held, lent) = self.lifetimes(**input);
-						held.iter().chain(&lent).any(|r| outliving.contains(r))
-					})
-					.map(|(n, _)| match (n, receiver.is_some()) {
-						(0, true) => Arg::Receiver,
-						(n, _) => (places.iter())
-							.find(|&&(at, _)| at == n)
-							.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
-					})
-					.collect();
-				// And `'static`, which no argument lends: a borrow of `'static` itself, or of a
-				// lifetime nothing it takes names, which its caller may take as `'static`.
-				let lent = self.lifetimes(returned).1;
-				if lent.iter().any(|r| r.is_static()) || (!lent.is_empty() && lenders.is_empty()) {
-					lenders.push(Arg::Static);
-				}
-				lenders
+				related
 			}
+		};
+		let lenders_of = |returned: Ty<'tcx>| {
+			if future {
+				return Vec::new();
+			}
+			let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
+				.filter(|region| !region.is_static())
+				.collect();
+			while let Some(&(long, _)) = (related.iter())
+				.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
+			{
+				outliving.push(long);
+			}
+			let mut lenders: Vec<Arg> = (unbound.inputs().iter().enumerate())
+				.filter(|(_, input)| {
+					let (held, lent) = self.lifetimes(**input);
+					held.iter().chain(&lent).any(|r| outliving.contains(r))
+				})
+				.map(|(n, _)| match (n, receiver.is_some()) {
+					(0, true) => Arg::Receiver,
+					(n, _) => (places.iter())
+						.find(|&&(at, _)| at == n)
+						.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
+				})
+				.collect();
+			// And `'static`, which no argument lends: a borrow of `'static` itself, or of a
+			// lifetime nothing it takes names, which its caller may take as `'static`.
+			let lent = self.lifetimes(returned).1;
+			if lent.iter().any(|r| r.is_static()) || (!lent.is_empty() && lenders.is_empty()) {
+				lenders.push(Arg::Static);
+			}
+			lenders
 		};
 		// A lent handle stands for a borrow of its receiver alone, which another lender, as
 		// `other: &'b T` with `'b: 'a` is, would widen.
+		let lenders = lenders_of(returned);
 		let lendable = lendable && lenders == [Arg::Receiver];
 		// Only a bare borrow or an `Option` of one may be strict, as [`Self::ty`] decides at
 		// that borrow alone.
@@ -4310,12 +4319,47 @@ impl<'tcx> Collector<'_, 'tcx> {
 		};
 		// Only the returned value itself, a bare `&Object`, is lent: not one inside it, nor
 		// the error.
-		let ret = |ty: Ty<'tcx>| {
+		let mut loans = Vec::new();
+		let mut strict = false;
+		let mut ret = |ty: Ty<'tcx>| {
+			if let ty::Tuple(fields) = ty.kind()
+				&& !fields.is_empty()
+				&& !future
+			{
+				let elements = fields
+					.iter()
+					.enumerate()
+					.map(|(n, element)| {
+						let original = match returned.kind() {
+							ty::Tuple(elements) => elements[n],
+							// An associated type can normalize to a tuple. Its projection names the bounds of every element.
+							_ => returned,
+						};
+						self.strict.set(bare(element).then_some(false));
+						let mapped = self.ty(element, Pos::Returned);
+						let required = self.strict.take().unwrap_or(false);
+						strict |= required;
+						loans.push(crate::ir::Loan {
+							lenders: lenders_of(original),
+							strict: required,
+						});
+						mapped
+					})
+					.collect::<Result<Vec<_>, _>>()?;
+				return Ok(Type::Tuple(elements));
+			}
 			self.lending
 				.set(lendable && !future && matches!(ty.kind(), ty::Ref(_, _, ty::Mutability::Not)));
 			self.strict.set(bare(ty).then_some(false));
 			let mapped = self.ret(ty);
 			self.lending.set(false);
+			strict = self.strict.take().unwrap_or(false);
+			if matches!(output.kind(), ty::Adt(adt, _) if tcx.is_diagnostic_item(sym::Result, adt.did())) && !future {
+				loans.push(crate::ir::Loan {
+					lenders: lenders.clone(),
+					strict,
+				});
+			}
 			mapped
 		};
 		let (ok, err) = match output.kind() {
@@ -4327,6 +4371,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				// `io::Error` maps by its role, so it crosses whole.
 				// A `()` error has no value, so C passes none, and a language raises or
 				// returns its runtime's unit error.
+				self.strict.set(bare(error).then_some(false));
 				let err = match error.is_unit() {
 					true => Ok(Type::Unit),
 					false => {
@@ -4346,7 +4391,20 @@ impl<'tcx> Collector<'_, 'tcx> {
 					}
 					err => err,
 				};
-				(ret(args.type_at(0)), Some(err))
+				let required = self.strict.take().unwrap_or(false) && !matches!(err, Ok(Type::String));
+				let ok = ret(args.type_at(0));
+				strict |= required;
+				if !future {
+					let original = match unbound.output().kind() {
+						ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(1),
+						_ => unbound.output(),
+					};
+					loans.push(crate::ir::Loan {
+						lenders: lenders_of(original),
+						strict: required,
+					});
+				}
+				(ok, Some(err))
 			}
 			_ => (ret(output), None),
 		};
@@ -4407,7 +4465,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// A borrowed object that is not `Clone`, which no lent handle stands for, crosses as a
 		// `std_ref` alone, from a synchronous call returning it bare or in an `Option`. A
 		// binding still on lent handles refuses it, as `rust2-ffi`'s export says.
-		let strict = self.strict.take().unwrap_or(false) && ok.is_ok();
+		let strict = strict && ok.is_ok();
+
 		if strict && (future || callback || collect) {
 			errs.push(why("borrowed return that is not Clone", ok_ty.peel_refs().to_string()));
 		}
@@ -4484,6 +4543,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				leaf,
 				ties,
 				lenders,
+				loans,
 				strict,
 				access: Access::Call,
 				instance,
@@ -6692,6 +6752,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				leaf: false,
 				ties: false,
 				lenders: Vec::new(),
+				loans: Vec::new(),
 				strict: false,
 				access: Access::Const,
 				instance: None,

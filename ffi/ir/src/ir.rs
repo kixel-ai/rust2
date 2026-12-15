@@ -573,6 +573,14 @@ pub enum Order {
 	Total,
 }
 
+/// The borrow in one top-level return slot, independent of its siblings.
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Loan {
+	pub lenders: Vec<Arg>,
+	/// Whether the legacy form cannot clone this borrow.
+	pub strict: bool,
+}
+
 /// A function or method.
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Function {
@@ -650,6 +658,10 @@ pub struct Function {
 	/// borrowing nothing, a future's, and a constant's. A baseline written before it has none.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub lenders: Vec<Arg>,
+	/// For a tuple or Result, one entry per success element (one for a scalar),
+	/// followed by the error, if present. Older baselines have no slot information.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub loans: Vec<Loan>,
 	/// Whether only C's `std_ref` carries it: it returns a borrow of an object that is not
 	/// `Clone` that no handle lent from its receiver alone stands for, so a binding still on
 	/// lent handles refuses it. A baseline written before it has none.
@@ -736,6 +748,23 @@ impl Read {
 }
 
 impl Function {
+	/// The success slots in order, followed by the error, with their own lenders.
+	pub fn slots(&self) -> impl Iterator<Item = (&Type, &[Arg], bool)> {
+		let ok = match &self.ok {
+			Type::Tuple(fields) => fields.as_slice(),
+			ty => std::slice::from_ref(ty),
+		};
+		ok.iter().chain(&self.err).enumerate().map(move |(n, ty)| {
+			if let Some(loan) = self.loans.get(n) {
+				(ty, loan.lenders.as_slice(), loan.strict)
+			} else if n == 0 && !matches!(self.ok, Type::Tuple(_)) {
+				(ty, self.lenders.as_slice(), self.strict)
+			} else {
+				(ty, &[][..], false)
+			}
+		})
+	}
+
 	pub fn name(&self) -> &str {
 		self.path.last().expect("a function has a name")
 	}
@@ -1233,6 +1262,7 @@ impl Function {
 			derefs: 0,
 			ties: false,
 			lenders: Vec::new(),
+			loans: Vec::new(),
 			strict: false,
 			access: Access::Call,
 			instance: None,

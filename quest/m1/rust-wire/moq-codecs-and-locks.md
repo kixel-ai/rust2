@@ -29,5 +29,4 @@ Implementation:
 
 ## Related
 
-- [Support ecosystem serde adapters and verify external leaf schemas](/quest/m1/rust-wire/ecosystem-adapters-and-leaves.md) - shared rust2-wire adapter resolution and differential validator
 - [Extract axum routes to OpenAPI 3.1 with differential parity](/quest/m1/rust-wire/axum-openapi.md) - downstream HTTP/OpenAPI consumer over the same wire IR

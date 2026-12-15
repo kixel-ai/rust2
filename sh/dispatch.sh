@@ -101,7 +101,7 @@ declare -A scope=(
     # an edit anywhere in xtask or its rust2-step and vango-graph dependencies selects each.
     [release]="^(release/|xtask/|step/|vango/crates/vango-graph/|$stable)"
     # The build cache and daemon, on the stable workspace.
-    [vango]="^(sh/userns\.py$|vango/|xtask/|step/|$stable)"
+    [vango]="^(nightly/Cargo\.lock$|sh/userns\.py$|vango/|xtask/|step/|$stable)"
     # rust2-ir, the API the generators share, and rust2-step, the drivers' tests' steps, on the
     # stable workspace, which the drivers build by path besides.
     [ir]="^(ffi/(ir/|\.?(clippy|rustfmt)\.toml$)|$stable)"
@@ -140,7 +140,8 @@ declare -A scope=(
 modules=(lint quest sh package release vango ir c cpp swift go kt py js wasm node cancel step wire zlib xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
 stable_modules=' package release vango ir c cpp swift go kt py js wasm node cancel step wire zlib '
-nightly_modules=' driver ffi interop ts '
+# Vango's repository_workspaces_match_cargo compares metadata for both workspaces.
+nightly_modules=' vango driver ffi interop ts '
 
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks, but for one a module's pattern claims too: among them the quests, and prose no build
