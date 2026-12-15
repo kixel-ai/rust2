@@ -30,13 +30,13 @@ Implementation:
 
 ## Waiting
 
-- Maintainer: after [vango-surgical-overlay-bloat](/quest/m2/vango-surgical-overlay-bloat.md) and [affected-tests](/quest/m1/vango/affected-tests.md) land and record post-overlay edit-to-test numbers on `moq-net`, decide whether maintaining custom `kio` and `tokio::sync` async shims in `mir-vm` still pays for itself over native surgical splice + `--affected`
-  - Drop async shims and keep mir-vm pure/sync (Recommended) - if native surgical splice + `--affected` reaches sub-second edit-to-test-verdict on real `moq-net --features async` tests, avoid maintaining a parallel custom async runtime
-  - Build async shims in mir-vm - proceed if `mir-vm` still delivers a clear multiplier on async edit-to-verdict CPU over native surgical splice + `--affected`
+- Maintainer: after [vango-surgical-overlay-bloat](/quest/m2/vango-surgical-overlay-bloat.md) and [affected-tests](/quest/m1/vango/affected-tests.md) land and record the `moq-net --features async` edit-to-verdict benchmark (covering both eligible sync edits and non-spliceable `async fn` rebuilds), decide whether maintaining custom `kio` and `tokio::sync` async shims in `mir-vm` still pays for itself over native surgical splice + `--affected`
+  - Drop async shims and keep mir-vm pure/sync (Recommended) - if native surgical splice/rebuilds + `--affected` already deliver fast edit-to-test-verdict on real `moq-net --features async` tests, avoid maintaining a parallel custom async runtime
+  - Build async shims in mir-vm - proceed if `mir-vm` still delivers a clear multiplier on async edit-to-verdict CPU (especially for non-spliceable `async fn` edits) over native `vango`
 
 ## Required
 
 - [Lower MIR to flat bytecode, pass kla and moq-net pure tests, and benchmark CPU](/quest/m2/mir-vm/bytecode-and-std.md) - provides the flat bytecode VM, shim dispatch table, and `bench/build` harness
 - [Wire mir-vm into vango as vango test --yolo and --mir](/quest/m2/mir-vm/vango-integration.md) - integrates `driver/vm` into `vango`'s DAG and `.r2ir` cache
-- [Eliminate surgical-overlay binary bloat in vango-driver](/quest/m2/vango-surgical-overlay-bloat.md) - establishes the native surgical-splice latency floor on `moq-net`
-- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - establishes the native inner-loop `test-run` floor on `moq`
+- [Profile and cut surgical-overlay splice latency, binary bloat, and async edit baseline](/quest/m2/vango-surgical-overlay-bloat.md) - establishes the native sync-splice and `async fn` rebuild edit-to-verdict baseline on `moq-net --features async`
+- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - establishes the native local-only inner-loop `test-run` floor on `moq`

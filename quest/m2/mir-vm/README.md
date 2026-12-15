@@ -2,7 +2,7 @@
 
 ## Goal
 
-Build a configless, zero-LLVM direct MIR VM (`driver/vm`) with a safe opt-in no-borrowck Tier 0 (`--yolo`) that plugs into `vango` (`vango test --yolo` and `vango test --mir`) to cut agentic Rust edit-to-test-verdict CPU by 10 to 100x on pure/sync and deterministic single-threaded async crates (`codec-fixture`, `kla` serial unit tests, `moq-net` pure and `--features async` modules, `moq.pro` async unit tests via [async-shims](/quest/m2/mir-vm/async-shims.md)), leaving final CI, release builds, and `unsafe`/FFI/multi-threaded suites to `vango`'s native `rustc` lane and stock Cargo.
+Build a configless, zero-LLVM direct MIR VM (`driver/vm`) with a safe opt-in no-borrowck Tier 0 (`--yolo`) that plugs into `vango` (`vango test --yolo` and `vango test --mir`) to cut agentic Rust edit-to-test-verdict CPU by 10 to 100x on pure/sync crates (`codec-fixture`, `kla` serial unit tests, `moq-net` pure modules) — and conditionally on deterministic single-threaded async crates (`moq-net --features async`, `moq.pro` async unit tests) if [async-shims](/quest/m2/mir-vm/async-shims.md) clears its post-overlay measurement gate — leaving final CI, release builds, and `unsafe`/FFI/multi-threaded suites to `vango`'s native `rustc` lane and stock Cargo.
 
 ## Plan
 
@@ -20,7 +20,7 @@ Settled with the maintainer on 2026-12-09 in the post-`#1554` reconciliation `/q
 
 Settled with the maintainer on 2026-12-09 in the post-PR `#1554` to `#1559` consolidation `/quest-plan`:
 
-- ✅ **Keep `mir-vm` free of native `.so` bridges and Cranelift JIT, adding deterministic single-threaded async shims (amended 2026-12-12):** keep `driver/vm`'s generational slot-arena free of native `.so` FFI bridges, real OS threads, and in-process `cranelift-jit` (leaving native I/O, FFI, and multi-threaded suites to native `vango test` / [vango's ELF splicer](/vango/README.md#splice-body-only-edits)), while adding deterministic single-threaded `kio` + `tokio::sync` + virtual-clock shims in [async-shims](/quest/m2/mir-vm/async-shims.md) so `vango test --yolo` / `--mir` also covers `moq-net --features async` and `moq.pro` async unit tests (rejected: native `.so` FFI bridge; in-process `cranelift-jit`; `mir-vm`-based model checking duplicating `klaw`).
+- ✅ **Keep `mir-vm` free of native `.so` bridges and Cranelift JIT, gating deterministic single-threaded async shims on native measurements (amended 2026-12-12 and 2026-12-14):** keep `driver/vm`'s generational slot-arena free of native `.so` FFI bridges, real OS threads, and in-process `cranelift-jit` (leaving native I/O, FFI, and multi-threaded suites to native `vango test` / [vango's ELF splicer](/vango/README.md#splice-body-only-edits)); keep [async-shims](/quest/m2/mir-vm/async-shims.md) gated on `moq-net --features async` measurements from [vango-surgical-overlay-bloat](/quest/m2/vango-surgical-overlay-bloat.md) and [affected-tests](/quest/m1/vango/affected-tests.md) before committing to maintaining a custom `kio`/`tokio::sync` runtime inside `driver/vm` (rejected: native `.so` FFI bridge; in-process `cranelift-jit`; `mir-vm`-based model checking duplicating `klaw`; building async shims ahead of native overlay/affected-test measurements).
 
 Spike baseline (2026-12-09, `nightly-2026-11-12`, `perf stat -e instructions:u` + `user+sys` CPU):
 

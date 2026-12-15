@@ -21,4 +21,4 @@ Decided 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ add essential Ca
 
 ## Required
 
-- [Fix Cargo manifest, feature, lint, and config bugs in vango-graph and vango](/quest/m2/vango-ecosystem/cargo-graph-fixes.md) - ensures target selection and CLI commands run on a sound manifest/feature model
+- [Fix verified Cargo manifest, feature, lint, and config bugs in vango-graph and vango](/quest/m2/vango-ecosystem/cargo-graph-fixes.md) - ensures target selection and CLI commands run on a sound manifest/feature model

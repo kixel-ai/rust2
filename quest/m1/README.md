@@ -7,7 +7,7 @@ Work that `moq`, `moq.pro`, `rind`, and `kixel-ai/code` are waiting on now:
 - [rust-wire](/quest/m1/rust-wire/README.md): zero-config `serde` extraction + directional `wire.json` backward-compatibility lock first, followed by `axum` route extraction to OpenAPI 3.1 JSON (replacing `utoipa`/`schemars` in `moq.pro/rs/api` once runtime RBAC/audit policy decouples).
 - [web](/quest/m1/web/README.md): `rust2-wasm` runtime (`unload()`, `+simd128`), `@rust2/std` Web Platform ergonomics, and Web Streams adapters so `moq` ships in browsers on WASM first (`rust2-ts` sits in [m4](/quest/m4/README.md) as an additive stretch goal).
 - [rust2-release](/release/README.md): PR-based `fix`/`additive`/`breaking` release flows replacing `release-plz`.
-- [vango](/quest/m1/vango/README.md): shared caching/execution core with `vango-shim`, parallel & affected test execution, `opt-level = 1` unit dedup, prelink/splice hardening, foreign-action CAS caching, traced CI dispatch, and merge-queue verdict reuse.
+- [vango](/quest/m1/vango/README.md): shared caching/execution core with `vango-shim`, parallel & affected test execution, `moq-pro` no-op miss fix, prelink/splice hardening, foreign-action CAS caching, traced CI dispatch, and merge-queue verdict reuse.
 - Staggered recurring repository audits ([audit-tests](/quest/m1/audit-tests.md), [audit-tree](/quest/m1/audit-tree.md)).
 
 ## Plan

@@ -2,26 +2,25 @@
 
 ## Goal
 
-Extract one shared action-key, toolchain-identity, tracing, C/C++ compiler, digest-memoization, and role-socket core used by both `vango` and `vango-shim` so builds run through either tool share 100% of cached Rust actions, closing `vango`'s cross-host cache misses, untraced proc-macro/build-script gaps, missing C/C++ caching, and warm no-op rehash overhead while keeping `vango-shim` slim for stock Cargo workspaces.
+Extract one shared caching, toolchain-identity, tracing, linker-depfile, C/C++ compiler, and digest-memoization implementation used by both `vango` and `vango-shim` so `vango` gains reliable `vango`-to-`vango` cross-host cache hits, traced proc-macro/build-script soundness, C/C++ caching, and fast memoized warm no-op builds without duplicating `vango-shim`'s engine, while retaining `vango`'s distinct `-C metadata` and profile defaults and keeping `vango-shim` slim for stock Cargo workspaces.
 
-Non-goals: retiring `vango-shim` (it continues serving arbitrary/Nix/exotic Cargo repos), reimplementing Cargo's version solver, or modifying the `vangod` wire protocol beyond existing v2 fields.
+Non-goals: retiring `vango-shim` (it continues serving arbitrary/Nix/exotic Cargo repos), forcing `vango` to reproduce Cargo's internal `-C metadata` algorithm for cross-driver (`vango` <-> Cargo) artifact sharing, duplicating socket/namespace discovery already moved into `vango-cache` by [security-and-namespaces](/quest/m0/vango-cache/security-and-namespaces.md), or reimplementing Cargo's version solver.
 
 ## Plan
 
-Decided 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ unify the caching/execution core across `vango` and `vango-shim`, keeping a slim `vango-shim` for Cargo builds and focusing `vango` on DAG/test/splicing/foreign-actions (rejected: committing to `vango` replacing Cargo everywhere and freezing `vango-shim`; keeping both drivers separate with 0% cache sharing).
+Decided 2026-12-14 (maintainer, `/quest-plan` Vango audit, amended after `/quest-review` and `/quest-advice`): ✅ unify the caching and execution implementation across `vango` and `vango-shim` and fix `vango`-to-`vango` cross-host hits while keeping `vango`'s distinct `-C metadata` (`exec.rs:1415-1449`) and profile defaults (`profile.rs:291-295`) and keeping a slim `vango-shim` for Cargo builds (rejected: matching Cargo's `-C metadata` hash for cross-driver hits; freezing `vango-shim` and replacing Cargo everywhere; keeping duplicated caching engines).
 
 - **Split crate responsibilities cleanly:** separate `vango-cache`'s pure CAS/daemon/protocol core from OS process isolation/tracing (`trace`, `mounts`, `timed`) and the shared Rust execution/keying layer so [foreign-actions](/quest/m1/vango/foreign-actions.md) and both Rust drivers build on clean boundaries.
-- **Canonical shared key & toolchain identity:**
-  - Replace `vango`'s `vango-invocation-v3` (which hashes literal `sysroot` paths in `exec.rs:244-246`, omits a `cargo:` root in `cache.rs:345-352`, and leaves registry sources and `-L native=<OUT_DIR>` unnormalized) with one shared key format and content-hashed toolchain identity (`rustc`, chained wrappers, `librustc_driver`, target stdlib) used identically by `vango` and `vango-shim`.
+- **Portable `vango`-to-`vango` action keys & toolchain identity:**
+  - Replace `vango`'s literal `sysroot` path hash (`exec.rs:244-246`) with the shared content-hashed toolchain identity (`rustc`, chained wrappers, `librustc_driver`, target stdlib).
+  - Add `cargo:` root normalization and normalize registry source paths and `-L native=<OUT_DIR>` (`vango/src/cache.rs:345-352, 381-399`) so two hosts or worktrees with different `CARGO_HOME` or Nix store paths share `vango` builds cleanly.
 - **Shared caching & execution primitives in `vango`:**
-  - Discover Linux `/run/vango/<role>.sock` system role sockets and multi-namespace read chains identically to `vango-shim` (removing `vango/src/cache.rs:57-61`'s `Namespace::Local`-only hardcoding).
   - Share `state.rs`'s lockless mtime+size file-digest memo (eliminating `vango`'s full BLAKE3 rehash of every input and output `.rlib`/binary on warm no-op builds) and cold-dependency `Client::claim` deduplication.
   - Share `vango-shim`'s seccomp compile/build-script read tracing, multi-OS linker depfile collection, build-script `CC`/`CXX`/`CFLAGS`/`PKG_CONFIG_PATH` keying, and C/C++ compiler caching/brokering (`cc.rs`, `cc/broker.rs`).
 - **Verify & benchmark:**
-  - Add differential cross-driver integration tests confirming a cold build via `vango-shim` (Cargo) restores 100% of matching library/dependency/script actions in `vango` (and vice versa) across different worktrees and `CARGO_HOME` paths.
-  - Record before/after warm no-op wall time, instructions, and cross-driver hit rate on `moq` and `rust2` in [bench/build/README.md](/bench/build/README.md).
+  - Add integration tests confirming a cold `vango` build in one checkout/host layout restores 100% of matching actions in a second checkout with different workspace, target, `CARGO_HOME`, and sysroot paths on matching toolchains.
+  - Record before/after warm no-op wall time, instructions, and cross-root hit rate on `moq` and `rust2` in [bench/build/README.md](/bench/build/README.md).
 
 ## Required
 
-- [Harden vangod namespace isolation, OIDC policy, and trace/report soundness](/quest/m0/vango-cache/security-and-namespaces.md) - settles shared role/read-namespace semantics and seccomp mutation rules first
-- [Remove hardcoded rustdoc 1.98.1 HTML caching from vango-shim](/quest/m0/vango-cache/drop-rustdoc-html.md) - trims `vango-shim` before extracting the shared execution core
+- [Harden vangod namespace isolation, OIDC policy, and trace/report soundness](/quest/m0/vango-cache/security-and-namespaces.md) - centralizes endpoint discovery and namespace selection in `vango-cache` and settles seccomp mutation rules first
