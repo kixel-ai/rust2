@@ -541,7 +541,8 @@ fn compile(
 		&& session.workspace.is_member(&unit.package);
 	let mounts = context.mounts_for(unit);
 	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, mounts)?;
-	if let link::Plan::Exec = link::plan(session, index)?
+	let link_plan = link::plan(session, index)?;
+	if let link::Plan::Exec = link_plan
 		&& let Some(group) = link::prelink_group(session, index, |dep| {
 			reached[dep]
 				.as_deref()
@@ -609,9 +610,29 @@ fn compile(
 	} else {
 		None
 	};
+	// A final link reads archives beyond --extern, even when their metadata stayed
+	// identical. Captured tests key those inputs at the separate link instead.
+	let mut transitive = Vec::new();
+	if links(unit) && !matches!(link_plan, link::Plan::Capture) {
+		for (index, output) in reached.iter().enumerate() {
+			let Some(output) = output else { continue };
+			let dep = &session.graph.units[index];
+			let library = dep.mode == Mode::Build
+				&& (rustc::emits_rlib(dep) || dep.target.crate_types.contains(&CrateType::DyLib));
+			if (!library && dep.mode != Mode::RunCustomBuild) || action.deps.contains(&index) {
+				continue;
+			}
+			let digest = output.digest;
+			transitive.push(digest);
+			action.invocation.dependencies.insert(
+				session.trace.units[index].clone(),
+				crate::explain::Dependency { unit: index, digest },
+			);
+		}
+	}
 	extra.splice(
 		dependency_offset..dependency_offset,
-		deps.iter().map(|d| d.built.digest),
+		deps.iter().map(|d| d.built.digest).chain(transitive),
 	);
 	let key = inputs.invocation(kind, &invocation, &ambient, &extra)?;
 	action.invocation.driver = extra[1..dependency_offset].to_vec();
@@ -1050,9 +1071,28 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 	let mut hasher = Hasher::new();
 	field(&mut hasher, &stdout);
 	hasher.update(digest.as_bytes());
+	// External native libraries can change without touching stdout or OUT_DIR.
+	// Keep ordinary script reruns with identical outputs transparent to consumers.
+	let external = directives.link_search.iter().any(|search| {
+		let path = search.split_once('=').map_or(search.as_str(), |(_, path)| path);
+		let path = Path::new(path);
+		!path.starts_with(&out_dir) || path.components().any(|c| c == std::path::Component::ParentDir)
+	});
+	let digest = if external || !directives.link_args.is_empty() {
+		if let Some(observed) = &action.inputs {
+			cache::action_key(hasher.finalize(), observed)
+		} else {
+			// A concurrent edit or an uncacheable script leaves no stable observation.
+			use std::hash::{BuildHasher, RandomState};
+			hasher.update(&RandomState::new().hash_one(key).to_le_bytes());
+			hasher.finalize()
+		}
+	} else {
+		hasher.finalize()
+	};
 	Ok(Built {
 		files: Vec::new(),
-		digest: hasher.finalize(),
+		digest,
 		script: Some(ScriptRun { directives, out_dir }),
 		native_dirs: Vec::new(),
 		dylib_dirs: Vec::new(),
