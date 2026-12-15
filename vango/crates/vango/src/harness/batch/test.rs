@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn runner_only_complete_private_results_renew_the_deadline() {
 	let names = ["a".into(), "b".into(), "c".into()];
-	let mut log = Log::attach(&mut std::process::Command::new("unused"), &names).unwrap();
+	let mut log = Log::attach(&mut std::process::Command::new("unused"), &names, &std::env::temp_dir()).unwrap();
 	let mut writer = std::fs::File::create(log.results.get_ref().path()).unwrap();
 	assert!(!log.observe().unwrap());
 	write!(writer, "ok c").unwrap();
@@ -23,7 +23,7 @@ fn runner_only_complete_private_results_renew_the_deadline() {
 #[test]
 fn runner_multiline_failure_does_not_complete_a_name_in_the_message() {
 	let names = ["a".into(), "string".into()];
-	let mut log = Log::attach(&mut std::process::Command::new("unused"), &names).unwrap();
+	let mut log = Log::attach(&mut std::process::Command::new("unused"), &names, &std::env::temp_dir()).unwrap();
 	let mut writer = std::fs::File::create(log.results.get_ref().path()).unwrap();
 	writeln!(writer, "failed: panic did not contain expected string").unwrap();
 	assert!(!log.observe().unwrap());

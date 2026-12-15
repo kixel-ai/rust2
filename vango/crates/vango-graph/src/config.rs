@@ -58,6 +58,26 @@ fn resolve_paths(table: &mut Table, base: &Path) {
 	}
 	if let Some(Value::Table(targets)) = table.get_mut("target") {
 		for (_, target) in targets.iter_mut() {
+			// Resolve just the executable, preserving array arguments with spaces.
+			if let Some(runner) = target.get_mut("runner") {
+				if let Value::String(s) = runner
+					&& s.split_whitespace()
+						.next()
+						.is_some_and(|exe| exe.contains(std::path::MAIN_SEPARATOR))
+				{
+					*runner = Value::Array(
+						s.split_whitespace()
+							.map(|word| Value::String(word.to_owned()))
+							.collect(),
+					);
+				}
+				if let Value::Array(args) = runner
+					&& let Some(Value::String(exe)) = args.first_mut()
+					&& exe.contains(std::path::MAIN_SEPARATOR)
+				{
+					*exe = base.join(&*exe).to_string_lossy().into_owned();
+				}
+			}
 			// A linker with a separator is a path; a bare name is looked up on `PATH`.
 			if let Value::Table(target) = target
 				&& let Some(Value::String(linker)) = target.get_mut("linker")

@@ -19,7 +19,7 @@ use super::{
 	report::{Case, Verdict},
 };
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Run {
 	pub cases: Vec<Case>,
 	pub cpu: Duration,
@@ -50,10 +50,11 @@ fn failure(status: Timed, timeout: Duration) -> Option<String> {
 }
 
 pub(super) fn whole(launch: &Launch, name: Option<&str>) -> Result<Run> {
-	let mut command = launch.command();
+	let batch = tempfile::tempdir()?;
+	let mut command = launch.command(batch.path())?;
 	command.args(&launch.invocation.args);
 	let start = Instant::now();
-	let (status, cpu) = vango_cache::timed(command, launch.mounts, launch.timeout, None)?;
+	let (status, cpu) = launch.execute(command, batch.path(), None, None)?;
 	let failure = failure(status, launch.timeout);
 	if name.is_none() && failure.is_none() {
 		return Ok(Run { cpu, ..Run::default() });
@@ -71,18 +72,19 @@ pub(super) fn whole(launch: &Launch, name: Option<&str>) -> Result<Run> {
 }
 
 fn list(launch: &Launch, args: &[String], run: &mut Run) -> Result<Vec<String>> {
-	let mut command = launch.command();
+	let batch = tempfile::tempdir()?;
+	let mut command = launch.command(batch.path())?;
 	command.args(args).arg("--list");
 	let mut output = Vec::new();
 	let start = Instant::now();
-	let (status, cpu) = vango_cache::timed(
+	let (status, cpu) = launch.execute(
 		command,
-		launch.mounts,
-		launch.timeout,
+		batch.path(),
 		Some(Capture {
 			stdout: &mut output,
 			progress: None,
 		}),
+		None,
 	)?;
 	run.cpu += cpu;
 	if let Some(why) = failure(status, launch.timeout) {
@@ -279,9 +281,9 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 	Ok(run)
 }
 
-#[derive(Default)]
-struct Part {
-	run: Run,
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub(super) struct Part {
+	pub(super) run: Run,
 	extra: String,
 	records: HashMap<String, Vec<u8>>,
 }
@@ -354,8 +356,8 @@ struct Log<'a> {
 }
 
 impl<'a> Log<'a> {
-	fn attach(command: &mut std::process::Command, names: &'a [String]) -> io::Result<Self> {
-		let results = tempfile::NamedTempFile::new()?;
+	fn attach(command: &mut std::process::Command, names: &'a [String], dir: &std::path::Path) -> io::Result<Self> {
+		let results = tempfile::NamedTempFile::new_in(dir)?;
 		let stderr = tempfile::tempfile()?;
 		command.arg("--logfile").arg(results.path()).stderr(stderr.try_clone()?);
 		Ok(Self {
@@ -419,7 +421,7 @@ impl<'a> Log<'a> {
 		Ok(before != self.missing.len())
 	}
 
-	fn forward_stderr(&mut self) -> io::Result<()> {
+	fn forward_stderr(&mut self) -> io::Result<u64> {
 		// The pinned libtest emits this prefix without a newline. Forward every
 		// other byte, including diagnostics produced before libtest starts.
 		self.stderr.rewind()?;
@@ -429,8 +431,7 @@ impl<'a> Log<'a> {
 		if stderr.fill_buf()?.starts_with(warning) {
 			stderr.consume(warning.len());
 		}
-		io::copy(&mut stderr, &mut io::stderr().lock())?;
-		Ok(())
+		io::copy(&mut stderr, &mut io::stderr().lock())
 	}
 }
 
@@ -451,23 +452,53 @@ fn shuffled(launch: &Launch, flags: &[String]) -> bool {
 }
 
 fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) -> Result<(Part, Option<Case>)> {
-	let mut command = launch.command();
+	let batch = tempfile::tempdir()?;
+	let mut command = launch.command(batch.path())?;
 	command.args(flags).args(["--test-threads=1", "--exact"]).args(names);
-	let mut log = Log::attach(&mut command, names)?;
+	let cache = launch
+		.verdict
+		.as_ref()
+		.filter(|_| !native)
+		.map(|v| v.key(launch, &command, names).map(|key| (v, key)))
+		.transpose()?;
+	if let Some((target, key)) = cache
+		&& let Some(bytes) = target.fetch(launch, key, batch.path())?
+	{
+		let mut part: Part = serde_json::from_slice(&bytes)?;
+		anyhow::ensure!(
+			part.run.success()
+				&& part.run.cases.len() == names.len()
+				&& names.iter().all(|n| part.records.contains_key(n)),
+			"invalid cached test verdict"
+		);
+		part.run.cpu = Duration::ZERO;
+		return Ok((part, None));
+	}
+	let started = std::time::SystemTime::now();
+	let mut reads = None;
+	let mut log = Log::attach(
+		&mut command,
+		names,
+		&if launch.workspace.is_some() {
+			batch.path().join("tmp")
+		} else {
+			batch.path().to_owned()
+		},
+	)?;
 	let mut raw = Vec::new();
-	let result = vango_cache::timed(
+	let result = launch.execute(
 		command,
-		launch.mounts,
-		launch.timeout,
+		batch.path(),
 		Some(Capture {
 			stdout: &mut raw,
 			progress: Some(&mut || log.observe()),
 		}),
+		cache.map(|_| &mut reads),
 	);
 	// Replay even when interrupted. A broken stderr must not mask cancellation.
 	let replay = log.forward_stderr();
 	let (status, cpu) = result?;
-	replay?;
+	let stderr_bytes = replay?;
 	if matches!(status, Timed::Exited(_)) {
 		// Exit can win the wakeup before we see the last write. Expiry,
 		// in contrast, already took a final snapshot before killing the tree.
@@ -528,6 +559,15 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 			why.push('\n');
 			why.push_str(detail.trim());
 		}
+	}
+	if stderr_bytes == 0
+		&& part.run.success()
+		&& interrupted.is_none()
+		&& part.extra.trim().is_empty()
+		&& let Some((target, key)) = cache
+		&& let Some(reads) = reads
+	{
+		target.store(launch, key, batch.path(), reads, started, &part)?;
 	}
 	Ok((part, interrupted))
 }

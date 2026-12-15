@@ -342,7 +342,7 @@ pub struct Inputs<'a> {
 }
 
 impl Inputs<'_> {
-	fn path(&self, path: &Path) -> Result<String> {
+	pub(crate) fn path(&self, path: &Path) -> Result<String> {
 		for (name, base) in [("target", self.target), ("workspace", self.workspace)] {
 			if let Ok(relative) = path.strip_prefix(base) {
 				return Ok(format!("{name}:{}", utf8(relative)?));
@@ -509,6 +509,26 @@ impl Inputs<'_> {
 			_ => return Err(invalid()),
 		};
 		match kind {
+			"absent" => match fs::metadata(&path) {
+				Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+					Ok(digest_of(b"absent"))
+				}
+				Ok(_) => Err(io::ErrorKind::NotFound.into()),
+				Err(e) => Err(e),
+			},
+			"directory" | "listing" => {
+				if !path.is_dir() {
+					return Err(io::ErrorKind::NotFound.into());
+				}
+				let mut hash = Hasher::new();
+				if kind == "listing" {
+					*latest = (*latest).max(fs::metadata(&path)?.modified()?);
+					for entry in fs::read_dir(&path)? {
+						field(&mut hash, entry?.file_name().as_encoded_bytes())
+					}
+				}
+				Ok(hash.finalize())
+			}
 			"file" => {
 				let digest = file_digest(&path)?;
 				*latest = (*latest)

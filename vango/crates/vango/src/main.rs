@@ -165,7 +165,15 @@ fn main() -> ExitCode {
 	if let Some(code) = link::trampoline() {
 		return code;
 	}
-	match run(Cli::parse()) {
+	#[cfg(unix)]
+	let result = if env::args_os().nth(1).is_some_and(|arg| arg == harness::native::HELPER) {
+		harness::native::exec().map(|()| ExitCode::SUCCESS)
+	} else {
+		run(Cli::parse())
+	};
+	#[cfg(not(unix))]
+	let result = run(Cli::parse());
+	match result {
 		Ok(code) => code,
 		Err(error) => {
 			eprintln!("error: {error:#}");
@@ -192,6 +200,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
 			filter,
 			args,
 		} => {
+			if options.cross {
+				return harness::cross();
+			}
 			let session = load(&common, UnitCommand::Test, Some(&options))?;
 			if !no_run {
 				// Only the platforms tests run on can need a runner; a proc macro's tests run on the host.
@@ -199,7 +210,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 					let unit = &session.graph.units[root];
 					if matches!(unit.mode, unit::Mode::Test | unit::Mode::Doctest) {
 						let platform = session.toolchain.platform(unit.kind);
-						session.config.validate_runner(&platform.triple, &platform.cfg)?;
+						session.config.runner(&platform.triple, &platform.cfg)?;
 					}
 				}
 			}

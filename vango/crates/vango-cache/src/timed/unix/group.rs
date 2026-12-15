@@ -4,8 +4,11 @@ use std::{os::unix::process::CommandExt, process::ChildStdout, thread};
 
 pub(super) fn supervise(
 	mut command: Command,
+	trace: Option<&mut Option<crate::Reads>>,
+	mounts: Option<&Mounts>,
 	watch: impl FnOnce(Option<ChildStdout>, &UnixStream) -> io::Result<bool>,
 ) -> io::Result<(Timed, Duration)> {
+	let _ = (trace, mounts);
 	let (exit, notify) = UnixStream::pair()?;
 	// SAFETY: setsid is async-signal-safe. A private session also identifies
 	// descendants which establish their own process groups.

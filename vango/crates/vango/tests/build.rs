@@ -460,7 +460,7 @@ fn platform() {
 	]);
 
 	// A runner matters only on a platform whose tests run: `RUSTFLAGS` keeps the target off this
-	// host-only runner, so `app`'s tests run directly while a proc macro's, which run on the host, refuse.
+	// host-only runner, so `app`'s tests run directly while a proc macro's, which run on the host, try the missing runner.
 	fs::create_dir(harness.root.join(".cargo")).unwrap();
 	fs::write(
 		harness.root.join(".cargo/config.toml"),
@@ -562,7 +562,9 @@ static ANNOUNCE: extern "C" fn() = announce;
 	] {
 		fs::write(tests.join(format!("{name}.rs")), source).unwrap();
 	}
-	let output = harness.vango(&["test", "--workspace", "-j3"]);
+	// Compare actual execution of each restored link with Cargo. A verdict
+	// hit would skip exactly the executable this test needs to exercise.
+	let output = harness.vango(&["test", "--real-time", "--workspace", "-j3"]);
 	let cargo = fixture::cargo()
 		.args(["test", "--locked", "--workspace"])
 		.current_dir(&harness.root)
@@ -663,7 +665,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 
 	// A wiped target restores the links from the daemon.
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
-	let restored = harness.vango(&["test", "--workspace"]);
+	let restored = harness.vango(&["test", "--real-time", "--workspace"]);
 	assert_eq!(Harness::counts(&restored).2, 0);
 	assert_eq!(results(&restored.stdout), results(&cargo.stdout));
 
@@ -680,7 +682,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	assert!(copied.success());
 	fs::remove_dir_all(&harness.root).unwrap();
 	harness.root = second;
-	let moved = harness.vango(&["test", "--workspace", "-v"]);
+	let moved = harness.vango(&["test", "--real-time", "--workspace", "-v"]);
 	let stderr = String::from_utf8_lossy(&moved.stderr);
 	assert!(
 		stderr.contains("Cached compiling test `linked_a` of helper"),
@@ -1738,7 +1740,7 @@ fn paths() {
 	}
 	let test = |h: &Harness, expected: &[u8]| {
 		let output = h
-			.command(&["test", "-p", "helper", "-v"])
+			.command(&["test", "--no-sandbox", "-p", "helper", "-v"])
 			.env("CARGO_INCREMENTAL", "1")
 			.env("RUSTC_BOOTSTRAP", "1")
 			.env("RUSTFLAGS", "-Zincremental-info")
@@ -2237,7 +2239,7 @@ static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 	)
 	.unwrap();
 	let out = h
-		.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+		.command(&["test", "--no-sandbox", "-p", "dep", "-j1", "--junit", "results.xml"])
 		.output()
 		.unwrap();
 	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
@@ -2368,7 +2370,7 @@ fn runner_uses_launch_capture_settings() {
 		)
 		.unwrap();
 		let out = h
-			.command(&["test", "-p", "dep", "-j1"])
+			.command(&["test", "--no-sandbox", "-p", "dep", "-j1"])
 			.env("RUST_TEST_NOCAPTURE", ambient)
 			.output()
 			.unwrap();
@@ -2468,7 +2470,17 @@ fn runner_times_out_a_case_and_its_descendant() {
 		assert!(listing.status.success(), "{}", String::from_utf8_lossy(&listing.stderr));
 	}
 	let out = h
-		.command(&["test", "-p", "dep", "-j1", "--timeout", "1s", "--junit", "results.xml"])
+		.command(&[
+			"test",
+			"--no-sandbox",
+			"-p",
+			"dep",
+			"-j1",
+			"--timeout",
+			"1s",
+			"--junit",
+			"results.xml",
+		])
 		.env("READY", ready.local_addr().unwrap().to_string())
 		.output()
 		.unwrap();
@@ -2664,7 +2676,7 @@ fn runner_shards_filters_and_names_suites() {
 	.unwrap();
 	fs::create_dir_all(h.root.join("dep/tests")).unwrap();
 	fs::write(h.root.join("dep/tests/doctests.rs"), "").unwrap();
-	let out = h.vango(&["test", "-p", "dep", "-j2", "--junit", "results.xml"]);
+	let out = h.vango(&["test", "--no-sandbox", "-p", "dep", "-j2", "--junit", "results.xml"]);
 	let text = String::from_utf8_lossy(&out.stdout);
 	assert!(text.contains("test third - should panic ... ok"), "{text}");
 	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
@@ -2680,7 +2692,7 @@ fn runner_shards_filters_and_names_suites() {
 	);
 	assert_eq!(results(&out.stdout), cargo_results(&h.root, &["-p", "dep"]));
 	let out = h
-		.command(&["test", "-p", "dep", "-j1", "--junit", "quiet.xml"])
+		.command(&["test", "--no-sandbox", "-p", "dep", "-j1", "--junit", "quiet.xml"])
 		.args(["--", "-q", "--nocapture"])
 		.output()
 		.unwrap();
@@ -2698,7 +2710,7 @@ fn runner_shards_filters_and_names_suites() {
 		1
 	);
 	let out = h
-		.command(&["test", "-p", "dep", "--junit", "results.xml"])
+		.command(&["test", "--no-sandbox", "-p", "dep", "--junit", "results.xml"])
 		.args(["--", "--ignored", "--exact", "fourth"])
 		.output()
 		.unwrap();
@@ -2732,5 +2744,226 @@ fn runner_opts_into_clippy_and_denied_warnings() {
 		String::from_utf8_lossy(&out.stderr).contains("--clippy"),
 		"{}",
 		String::from_utf8_lossy(&out.stderr)
+	);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn runner_traces_child_fixtures_and_enumerated_environment() {
+	let h = Harness::new();
+	fs::write(h.root.join("dep/input"), "pass").unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+ #[test] fn sandbox(){
+ let env=std::env::vars_os().collect::<std::collections::BTreeMap<_,_>>();
+ for name in ["CI_STRICT","KIO_LOCK_ORDER","KIO_DENY_HOST_TIMERS","PROPTEST_CASES"]{
+ let value=env.get(std::ffi::OsStr::new(name)).unwrap();
+ assert!(value=="1"||value=="11");
+ }
+ for name in ["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_REF","RUNNER_NAME","ACTIONS_ID"]{
+ assert!(!env.contains_key(std::ffi::OsStr::new(name)));
+ }
+ std::fs::write(std::env::temp_dir().join("scratch"),"ok").unwrap();
+ assert_eq!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),1767225600);
+ if env.contains_key(std::ffi::OsStr::new("LINK_INPUT")){
+ let link=std::env::temp_dir().join("alias");
+ std::os::unix::fs::symlink(std::env::current_dir().unwrap().join("input"),&link).unwrap();
+ assert_eq!(std::fs::read(link).unwrap(),b"pass");
+ return;
+ }
+ let child=std::process::Command::new("cat").arg("input").output().unwrap();
+ assert_eq!(child.stdout,b"pass");
+ }
+ "#,
+	)
+	.unwrap();
+	let run = |metadata: &str, changed: &str| {
+		let out = h
+			.command(&["test", "-p", "dep", "-v"])
+			.env("CI_STRICT", "1")
+			.env("KIO_LOCK_ORDER", "1")
+			.env("KIO_DENY_HOST_TIMERS", "1")
+			.env("PROPTEST_CASES", "1")
+			.env(changed, "11")
+			.env("GITHUB_RUN_ID", metadata)
+			.env("GITHUB_SHA", metadata)
+			.env("GITHUB_REF", metadata)
+			.env("RUNNER_NAME", metadata)
+			.env("ACTIONS_ID", metadata)
+			.output()
+			.unwrap();
+		let text = format!(
+			"{}\n{}",
+			String::from_utf8_lossy(&out.stderr),
+			String::from_utf8_lossy(&out.stdout)
+		);
+		(out.status.success(), text.contains("Cached test verdict"), text)
+	};
+	let (ok, hit, log) = run("a", "GITHUB_REF");
+	assert!(ok && !hit, "{log}");
+	let (ok, hit, log) = run("b", "GITHUB_REF");
+	assert!(ok && hit, "{log}");
+	for name in ["CI_STRICT", "KIO_LOCK_ORDER", "KIO_DENY_HOST_TIMERS", "PROPTEST_CASES"] {
+		let (ok, hit, log) = run("b", name);
+		assert!(ok && !hit, "{name}: {log}");
+	}
+	for _ in 0..2 {
+		let (ok, hit, log) = run("b", "LINK_INPUT");
+		assert!(ok && !hit, "{log}");
+	}
+	fs::write(h.root.join("dep/input"), "fail").unwrap();
+	let (ok, hit, log) = run("b", "GITHUB_REF");
+	assert!(!ok && !hit, "{log}");
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn runner_pins_clock_and_randomness_and_refuses_sleep() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+ #[test] fn sample(){
+ unsafe extern "C"{fn getentropy(buf:*mut u8,n:usize)->i32;}
+ let mut bytes=[0u8;16];
+ assert_eq!(unsafe{getentropy(bytes.as_mut_ptr(),16)},0);
+ println!("sample={bytes:?}");
+ let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+ assert_eq!(now.as_secs(),1767225600);
+ #[cfg(target_os="linux")]{
+ assert!(std::fs::write("escape","").is_err());
+ assert!(std::fs::read("/etc/passwd").is_err());
+ std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+ }
+ }
+ #[test] fn sleeps(){std::thread::sleep(std::time::Duration::from_millis(1));}
+ "#,
+	)
+	.unwrap();
+	let sample = || {
+		let out = h
+			.command(&["test", "-p", "dep", "sample"])
+			.args(["--", "--nocapture"])
+			.output()
+			.unwrap();
+		let text = String::from_utf8_lossy(&out.stdout);
+		assert!(out.status.success(), "{text} {}", String::from_utf8_lossy(&out.stderr));
+		text.lines().find(|l| l.contains("sample=")).unwrap().to_owned()
+	};
+	assert_eq!(sample(), sample());
+	let out = h.command(&["test", "-p", "dep", "sleeps"]).output().unwrap();
+	assert!(!out.status.success());
+	assert!(
+		String::from_utf8_lossy(&out.stderr).contains("waited on real time"),
+		"{}",
+		String::from_utf8_lossy(&out.stderr)
+	);
+	h.vango(&["test", "--real-time", "-p", "dep", "sleeps"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn runner_chains_cargo_arguments_without_preload() {
+	use std::os::unix::fs::PermissionsExt;
+	let h = Harness::new();
+	let script = h.root.join("test runner");
+	fs::write(
+		&script,
+		r#"#!/bin/sh
+test "$1" = "two words" || exit 31
+test -z "$VANGO_TEST_LOADED_FD" || exit 32
+shift
+echo "$@" >>ran
+exec "$@"
+"#,
+	)
+	.unwrap();
+	fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+	fs::create_dir_all(h.root.join(".cargo")).unwrap();
+	fs::write(
+		h.root.join(".cargo/config.toml"),
+		format!(
+			"[target.'cfg(unix)']\nrunner='unused'\n[target.{}]\nrunner=['./test runner','two words']\n",
+			fixture::host()
+		),
+	)
+	.unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		"#[test] fn runs() { assert!(std::env::var_os(\"LD_PRELOAD\").is_none()); }",
+	)
+	.unwrap();
+	h.vango(&["test", "-p", "dep"]);
+	let log = fs::read_to_string(h.root.join("dep/ran")).unwrap();
+	assert!(log.contains("--list") && log.contains("--exact runs"), "{log}");
+}
+
+#[cfg(unix)]
+#[test]
+fn runner_cross_preserves_container_options_and_test_arguments() {
+	use std::os::unix::fs::PermissionsExt;
+	let dir = tempfile::tempdir().unwrap();
+	let cross = dir.path().join("cross");
+	fs::write(
+		&cross,
+		r#"#!/bin/sh
+printf '%s\n' "$CROSS_CONTAINER_OPTS" "$@"
+"#,
+	)
+	.unwrap();
+	fs::set_permissions(&cross, fs::Permissions::from_mode(0o755)).unwrap();
+	for opts in ["--network none", "--network none --init"] {
+		let out = Command::new(env!("CARGO_BIN_EXE_vango"))
+			.env("PATH", dir.path())
+			.env("CROSS_CONTAINER_OPTS", opts)
+			.args(["test", "--cross", "--target", "aarch64-linux-android", "--", "--cross"])
+			.output()
+			.unwrap();
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		assert_eq!(
+			out.stdout,
+			b"--network none --init\ntest\n--target\naarch64-linux-android\n--\n--cross\n"
+		);
+	}
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64")))]
+#[test]
+fn runner_reuses_only_the_unaffected_sibling_after_a_splice() {
+	let h = Harness::test_workspace(|_| {});
+	let tests = h.root.join("dep/tests");
+	fs::create_dir_all(tests.join("inner")).unwrap();
+	let inner = tests.join("inner/mod.rs");
+	fs::write(&inner, "pub fn value()->u32 { std::hint::black_box(42) }\n").unwrap();
+	let source = |n| format!("mod inner; #[test] fn check() {{ assert_eq!(inner::value(),{n}); }}\n");
+	for name in ["alpha", "beta"] {
+		fs::write(tests.join(format!("{name}.rs")), source(42)).unwrap();
+	}
+	let run = || {
+		let out = h
+			.command(&["test", "-p", "dep", "-v", "--no-fail-fast", "check"])
+			.output()
+			.unwrap();
+		let log = String::from_utf8_lossy(&out.stderr).into_owned();
+		(out.status.success(), log.matches("Cached test verdict").count(), log)
+	};
+	let (ok, hits, log) = run();
+	assert!(ok && hits == 0, "{log}");
+	let (ok, hits, log) = run();
+	assert!(ok && hits == 2, "{log}");
+	fs::write(tests.join("alpha.rs"), source(43)).unwrap();
+	let (ok, hits, log) = run();
+	assert!(
+		!ok && hits == 1 && log.contains("Spliced") && log.contains("dep::alpha"),
+		"{log}"
+	);
+	let (ok, hits, log) = run();
+	assert!(!ok && hits == 1 && log.contains("dep::alpha"), "{log}");
+	fs::write(&inner, "pub fn value()->u32 { std::hint::black_box(44) }\n").unwrap();
+	let (ok, hits, log) = run();
+	assert!(
+		!ok && hits == 0 && log.contains("dep::alpha") && log.contains("dep::beta"),
+		"{log}"
 	);
 }

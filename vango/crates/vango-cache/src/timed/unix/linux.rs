@@ -19,6 +19,8 @@ use std::{
 
 pub(super) fn supervise(
 	mut command: Command,
+	trace: Option<&mut Option<crate::Reads>>,
+	mounts: Option<&Mounts>,
 	watch: impl FnOnce(Option<ChildStdout>, &UnixStream) -> io::Result<bool>,
 ) -> io::Result<(Timed, Duration)> {
 	let (mut parent, relay) = UnixStream::pair()?;
@@ -26,14 +28,27 @@ pub(super) fn supervise(
 	unsafe {
 		command.process_group(0).pre_exec(move || start(&relay));
 	}
-	let mut child = command.spawn()?;
+	#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+	let tracing = trace
+		.map(|slot| crate::Trace::test(&mut command, mounts.cloned()).map(|t| (slot, t)))
+		.transpose()?;
+	#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+	let _ = (trace, mounts);
+	let mut child = crate::Child::from(command.spawn()?);
 	drop(command);
 	let result = watch(child.stdout.take(), &parent);
 	// A timeout, cancellation or disappearance of the runner wakes the reaper too.
 	if !matches!(result, Ok(true)) {
 		parent.shutdown(std::net::Shutdown::Write)?;
 	}
-	let (status, cpu) = crate::wait(&mut child)?;
+	let (status, cpu) = child.wait()?;
+	#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+	if let Some((slot, tracer)) = tracing {
+		match tracer.finish() {
+			Ok(reads) => *slot = Some(reads),
+			Err(error) => eprintln!("vango: test verdict uncached: {error}"),
+		}
+	}
 	if !status.success() {
 		return Err(match status.code() {
 			Some(errno) => io::Error::from_raw_os_error(errno),

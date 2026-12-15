@@ -94,6 +94,7 @@ pub struct ScriptRun {
 
 /// The finished graph.
 pub struct Outputs {
+	pub cache: Cache,
 	_lock: fs::File,
 	pub layouts: Layouts,
 	pub mounts: Option<Mounts>,
@@ -191,7 +192,7 @@ impl Ctx<'_> {
 pub fn run(session: &Session, common: &crate::Common) -> Result<Outputs> {
 	let summary = Summary::enabled().then(|| Mutex::new(Summary::default()));
 	let result = Cache::connect(common.no_cache, common.socket.as_deref())
-		.and_then(|cache| schedule_graph(session, &cache, summary.as_ref()));
+		.and_then(|cache| schedule_graph(session, cache, summary.as_ref()));
 	if let Some(summary) = summary {
 		let mut summary = summary.into_inner().expect("summary lock poisoned");
 		summary.incomplete |= result.is_err();
@@ -200,7 +201,7 @@ pub fn run(session: &Session, common: &crate::Common) -> Result<Outputs> {
 	result
 }
 
-fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summary>>) -> Result<Outputs> {
+fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summary>>) -> Result<Outputs> {
 	let target_dir = session
 		.config
 		.target_dir
@@ -251,7 +252,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		mounts,
 		summary,
 		session,
-		cache,
+		cache: &cache,
 		metas: metas(session)?,
 		layouts,
 		jobserver,
@@ -326,6 +327,7 @@ fn schedule_graph(session: &Session, cache: &Cache, summary: Option<&Mutex<Summa
 		mounts: context.mounts,
 		built,
 		tests,
+		cache,
 	})
 }
 
