@@ -1082,10 +1082,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 		if let Some(observed) = &action.inputs {
 			cache::action_key(hasher.finalize(), observed)
 		} else {
-			// A concurrent edit or an uncacheable script leaves no stable observation.
-			use std::hash::{BuildHasher, RandomState};
-			hasher.update(&RandomState::new().hash_one(key).to_le_bytes());
-			hasher.finalize()
+			inputs.link_inputs(hasher, inputs.script(&invocation.cwd, &directives)?)?
 		}
 	} else {
 		hasher.finalize()

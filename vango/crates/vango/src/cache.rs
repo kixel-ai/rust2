@@ -525,6 +525,20 @@ impl Inputs<'_> {
 		}
 	}
 
+	/// Link consumers still need the current inputs when the script itself cannot be cached.
+	pub fn link_inputs(&self, mut hash: Hasher, names: BTreeSet<String>) -> Result<Digest> {
+		let mut latest = SystemTime::UNIX_EPOCH;
+		for name in names {
+			field(&mut hash, name.as_bytes());
+			match self.rehash(&name, &mut latest) {
+				Ok(digest) => field(&mut hash, digest.as_bytes()),
+				Err(e) if e.kind() == io::ErrorKind::NotFound => field(&mut hash, &[]),
+				Err(e) => return Err(e).with_context(|| format!("hashing link input {name}")),
+			}
+		}
+		Ok(hash.finalize())
+	}
+
 	/// Discovery happens after execution. A concurrent save could pair old outputs with new inputs.
 	pub fn observe(&self, names: BTreeSet<String>, started: SystemTime) -> Result<Option<InputSet>> {
 		let mut latest = SystemTime::UNIX_EPOCH;

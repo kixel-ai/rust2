@@ -2130,6 +2130,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 		for (fresh, cached, ran) in build(true, 2) {
 			assert!(fresh > 0 && cached + ran == 0, "{fresh} {cached} {ran}");
 		}
+		if external {
+			// A missing watch forces the script to run, but the native inputs remain stable.
+			let script = leaf.join("build.rs");
+			let source = fs::read_to_string(&script).unwrap();
+			fs::write(
+				script,
+				source.replace(
+					"fn main() {",
+					r#"fn main() {
+    println!("cargo::rerun-if-changed=missing");"#,
+				),
+			)
+			.unwrap();
+			build(true, 2);
+			for (fresh, cached, ran) in build(true, 2) {
+				assert!(fresh > 0 && cached == 0 && ran == 1, "{fresh} {cached} {ran}");
+			}
+		}
 		// Cargo can use the same unpacked sources offline via a path dependency.
 		middle(&local);
 		fixture::run(fixture::cargo().current_dir(&root).args(["build", "--offline"]));
