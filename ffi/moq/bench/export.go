@@ -1,6 +1,6 @@
 // bench/export.c's cases through the generated Go, so the two differ by what cgo and the
 // Go wrapper add. Each round runs twice, the first to warm up. Each case prints its wall
-// time and the process's CPU time, the GC's threads included, or under Valgrind, runs once
+// time and the process's CPU time, the GC's threads included, or under SwoleSim, runs once
 // for swole to count.
 package main
 
@@ -29,7 +29,7 @@ const (
 	threads = 4
 )
 
-// groups is a tenth under Valgrind, which counts every call exactly, and n the
+// groups is a tenth under SwoleSim, which counts every call exactly, and n the
 // calls a case makes.
 var (
 	groups = 10000
@@ -61,7 +61,7 @@ func per(start span, calls float64) span {
 	return span{(end.wall - start.wall) / calls, (end.cpu - start.cpu) / calls}
 }
 
-// begin is a case's start: now, and Valgrind counting from here.
+// begin is a case's start: now, and SwoleSim counting from here.
 func begin() span {
 	start := now()
 	C.hooks_start()
@@ -233,8 +233,8 @@ func round(measured bool) []result {
 	out = append(out, result{"getter", end(start, "getter", n)})
 
 	// The handle call and the getter from threads goroutines: on one shared handle, then on
-	// a clone each, a handle of its own to the same value. Valgrind runs one
-	// thread at a time, which contends for nothing, so it skips them.
+	// a clone each, a handle of its own to the same value. Only timed rounds measure
+	// contention, which depends on thread scheduling.
 	if !measured {
 		isClosed := func(t *net.TrackProducer) func() int {
 			return func() int {
@@ -432,7 +432,7 @@ func main() {
 	bench := C.CString("ffi/moq/bench/export.go::go")
 	measured := bool(C.hooks_init(bench))
 	C.free(unsafe.Pointer(bench))
-	// Under Valgrind, one round, which prints nothing: swole counts each case.
+	// Under SwoleSim, one round, which prints nothing: swole counts each case.
 	if measured {
 		groups /= 10
 		n = groups * frames

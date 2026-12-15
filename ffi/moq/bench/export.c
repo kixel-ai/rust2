@@ -1,7 +1,7 @@
 /* Every case bench/ffi/README.md lists, through the exported C ABI: the floor every other
  * language's binding builds on. bench/export.rs times the same in Rust, and
  * bench/export.cpp through the C++ header. Futures are polled by hand with a null waker.
- * Each case prints its wall time and the process's CPU time, or under Valgrind, runs once
+ * Each case prints its wall time and the process's CPU time, or under SwoleSim, runs once
  * for swole to count. */
 
 #define _POSIX_C_SOURCE 200112L
@@ -17,7 +17,7 @@
 #include "hooks.h"
 #include "moq.h"
 
-/* A tenth under Valgrind, which counts every call exactly. */
+/* A tenth under SwoleSim, which counts every call exactly. */
 static int GROUPS = 10000;
 #define FRAMES 100
 #define N (GROUPS * FRAMES)
@@ -46,10 +46,10 @@ static span per(span start, double n) {
 	return (span){(end.wall - start.wall) / n, (end.cpu - start.cpu) / n};
 }
 
-/* Whether Valgrind counts this run, which then skips the warm-up and the threaded cases. */
+/* Whether SwoleSim counts this run, which then skips the warm-up and the threaded cases. */
 static bool measured;
 
-/* A case's start: now, and Valgrind counting from here. */
+/* A case's start: now, and SwoleSim counting from here. */
 static span begin(void) {
 	span start = now();
 	hooks_start();
@@ -291,8 +291,8 @@ static void round_(int print) {
 	span getter = end(start, N, "getter");
 
 	/* The handle call and the getter from THREADS threads: on one shared handle, then on a
-	 * clone each, a handle of its own to the same value. Valgrind runs one
-	 * thread at a time, which contends for nothing, so it skips them. */
+	 * clone each, a handle of its own to the same value. Only timed rounds measure
+	 * contention, which depends on thread scheduling. */
 	span shared_call = {0}, own_call = {0}, shared_getter = {0}, own_getter = {0};
 	if (!measured) {
 		const void *shared_track[THREADS], *shared_demand[THREADS], *own_track[THREADS], *own_demand[THREADS];
@@ -458,7 +458,7 @@ static void round_(int print) {
 
 int main(void) {
 	zero = moq_clock_Instant_ZERO();
-	/* Under Valgrind, one round, which prints nothing: swole counts each case. */
+	/* Under SwoleSim, one round, which prints nothing: swole counts each case. */
 	measured = hooks_init("ffi/moq/bench/export.c::c");
 	if (measured) {
 		GROUPS /= 10;

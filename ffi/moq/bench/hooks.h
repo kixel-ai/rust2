@@ -1,6 +1,6 @@
 /* The binding benchmark's hooks into Callgrind: each program but the Rust floor, which counts
  * through swole's harness, calls them through its own FFI around each case it times, so
- * Valgrind counts that case alone. Outside Valgrind they do nothing. */
+ * SwoleSim counts that case alone. Outside SwoleSim they do nothing. */
 
 #ifndef HOOKS_H
 #define HOOKS_H
@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-/* Whether Valgrind measures this process, naming its cases `<bench>::<case>`, such as
+/* Whether SwoleSim measures this process, naming its cases `<bench>::<case>`, such as
  * `ffi/moq/bench/export.kt::kotlin`: the file, then the language. Call it once, first. */
 bool hooks_init(const char *bench);
 

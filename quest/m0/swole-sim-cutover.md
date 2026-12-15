@@ -24,6 +24,10 @@ Non-goals: renaming [.github/workflows/valgrind.yml](/.github/workflows/valgrind
   - Run a paired-run stability check on the same build under SwoleSim for the 6 `RUST2_COUNT_LANGS` programs and record the refreshed stability measurement in [bench/ffi/README.md](/bench/ffi/README.md).
   - If any runtime hits an unsupported SwoleSim syscall or divergence, file an upstream `kixel-ai/swole` issue and add a `## Waiting` item rather than dropping the runtime from `RUST2_COUNT_LANGS`.
 
+## Waiting
+
+- kixel-ai/swole: [Support chdir in the just launcher](https://github.com/kixel-ai/swole/issues/384) and [run Python and Node past sysinfo and capget](https://github.com/kixel-ai/swole/issues/385). Update only the swole input after the fixes land, verify all six programs through `just ffi count run`, and repeat the paired measurement before finishing.
+
 ## Hosts
 
 - linux - `swole sim` counts instructions on x86_64 Linux only

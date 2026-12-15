@@ -1,6 +1,6 @@
 // bench/export.c's cases through the generated C++ header, so the two differ by what the
 // C++ wrapper adds. Futures are polled by hand with a waker that does nothing. Each case
-// prints its wall time and the process's CPU time, or under Valgrind, runs once for swole
+// prints its wall time and the process's CPU time, or under SwoleSim, runs once for swole
 // to count.
 
 #include <algorithm>
@@ -19,7 +19,7 @@
 
 namespace {
 
-// A tenth under Valgrind, which counts every call exactly.
+// A tenth under SwoleSim, which counts every call exactly.
 int groups = 10000;
 constexpr int frames = 100;
 int n = groups * frames;
@@ -50,10 +50,10 @@ span per(span start, double calls = n) {
 	return {(end.wall - start.wall) / calls, (end.cpu - start.cpu) / calls};
 }
 
-// Whether Valgrind counts this run, which then skips the warm-up and the threaded cases.
+// Whether SwoleSim counts this run, which then skips the warm-up and the threaded cases.
 bool measured;
 
-// A case's start: now, and Valgrind counting from here.
+// A case's start: now, and SwoleSim counting from here.
 span begin() {
 	span start = now();
 	hooks_start();
@@ -205,8 +205,8 @@ void round(bool print) {
 		getter = end(start, "getter");
 
 		// The handle call and the getter from `threads` threads: on one shared handle, then
-		// on a clone each, a handle of its own to the same value. Valgrind runs
-		// one thread at a time, which contends for nothing, so it skips them.
+		// on a clone each, a handle of its own to the same value. Only timed rounds measure
+		// contention, which depends on thread scheduling.
 		if (!measured) {
 			auto is_closed = [](const moq::track_Producer &t) { return static_cast<unsigned>(t.is_closed()); };
 			auto sequence = [](const moq::group_Demand &d) { return static_cast<unsigned>(d.start()); };
@@ -361,7 +361,7 @@ void round(bool print) {
 } // namespace
 
 int main() {
-	// Under Valgrind, one round, which prints nothing: swole counts each case.
+	// Under SwoleSim, one round, which prints nothing: swole counts each case.
 	measured = hooks_init("ffi/moq/bench/export.cpp::cpp");
 	if (measured) {
 		groups /= 10;
