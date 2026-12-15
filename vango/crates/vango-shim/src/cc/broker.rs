@@ -92,6 +92,20 @@ pub(super) fn request(socket: &OsStr, chosen: &str, args: &[String], output: &st
 	}
 }
 
+// Cancelling a broker task must terminate the entire compiler group before reaping
+// its leader. Only a completed wait for the pipes and pidfd disarms this guard.
+struct Group(Option<std::process::Child>);
+
+impl Drop for Group {
+	fn drop(&mut self) {
+		use rustix::process::{Pid, Signal, kill_process_group};
+		if let Some(child) = &mut self.0 {
+			let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
+			let _ = child.wait();
+		}
+	}
+}
+
 enum Execution {
 	Pending,
 	Started,
@@ -134,8 +148,8 @@ impl Reply {
 		&mut self,
 		mut command: Command,
 	) -> io::Result<(std::process::ExitStatus, std::time::Duration, Vec<u8>, Vec<u8>)> {
-		use rustix::process::{Pid, PidfdFlags, Signal, kill_process_group, pidfd_open};
-		let mut child = command
+		use rustix::process::{Pid, PidfdFlags, pidfd_open};
+		let child = command
 			.process_group(0)
 			.stdin(Stdio::null())
 			.stdout(Stdio::piped())
@@ -143,12 +157,14 @@ impl Reply {
 			.spawn()?;
 		self.execution = Execution::Started;
 		let pid = Pid::from_child(&child);
+		let mut group = Group(Some(child));
 		let mut stdout = Vec::new();
 		let mut stderr = Vec::new();
 		// A helper can keep the pipes open after the leader exits. Keep watching for
 		// disconnects, and keep the group ID reserved, until both pipes reach EOF.
 		let completed = async {
 			use tokio::net::unix::pipe::Receiver;
+			let child = group.0.as_mut().expect("running compiler");
 			let mut out = Receiver::from_owned_fd(child.stdout.take().expect("piped").into())?;
 			let mut err = Receiver::from_owned_fd(child.stderr.take().expect("piped").into())?;
 			let pidfd = pidfd_open(pid, PidfdFlags::empty())?;
@@ -165,11 +181,8 @@ impl Reply {
 			result = completed => result,
 			_ = self.socket.read_u8() => Err(io::Error::new(io::ErrorKind::ConnectionAborted, "compiler client disconnected")),
 		};
-		if result.is_err() {
-			let _ = kill_process_group(pid, Signal::KILL);
-		}
-		let (status, cpu) = vango_cache::wait(&mut child)?;
 		result?;
+		let (status, cpu) = vango_cache::wait(&mut group.0.take().expect("running compiler"))?;
 		self.execution = Execution::Finished(cpu);
 		Ok((status, cpu, stdout, stderr))
 	}
@@ -205,7 +218,7 @@ pub async fn handle(
 	// Linux execve bounds argv and envp. Allow for JSON byte-array encoding.
 	// SAFETY: sysconf reads a process limit and takes no pointers.
 	let max = u64::try_from(unsafe { libc::sysconf(libc::_SC_ARG_MAX) }).map_err(io::Error::other)?;
-	let mut reader = tokio::io::BufReader::new((&mut socket).take(max * 8));
+	let mut reader = tokio::io::BufReader::new((&mut socket).take(max.saturating_mul(8)));
 	reader.read_until(b'\n', &mut buf).await?;
 	let Ok(Request {
 		umask: mask,

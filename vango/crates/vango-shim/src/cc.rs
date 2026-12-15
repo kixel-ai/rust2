@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-cc/1";
+const VERSION: &str = "vango-shim-cc/2";
 
 /// A JSON map from each compiler trampoline the build script's run placed to the command it stands for.
 pub const COMPILERS: &str = "VANGO_SHIM_CC";
@@ -665,6 +665,7 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 				return replace(invocation.command());
 			}
 			Err(error) => {
+				tell(report.as_deref(), &Report::Unsupported(error.to_string()));
 				let _ = writeln!(io::stderr(), "vango-shim: requesting compiler: {error}");
 				return ExitCode::FAILURE;
 			}
@@ -806,7 +807,7 @@ fn names_file(text: &[u8]) -> bool {
 		}
 		rest = tail;
 	}
-	[&b"include"[..], b"import", b"embed", b"dependency"]
+	[&b"include"[..], b"import", b"embed", b"dependency", b"incbin"]
 		.iter()
 		.any(|word| squeezed.windows(word.len()).any(|window| window == *word))
 }
@@ -1029,7 +1030,7 @@ impl Compile<'_> {
 		};
 		// GCC and Clang omit assembler file directives embedded in C, including in headers.
 		// Do not publish an object or script known to have an incomplete depfile.
-		if self.driver == Driver::Gnu
+		if matches!(self.driver, Driver::Gnu | Driver::Msvc { clang: true })
 			&& read.iter().any(|path| {
 				fs::read_to_string(path)
 					.ok()

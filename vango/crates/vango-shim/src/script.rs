@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-script/5";
+const VERSION: &str = "vango-shim-script/6";
 
 /// The suffix of the build script's own binary, which the trampoline in its place runs.
 const REAL: &str = "real";
@@ -190,7 +190,48 @@ pub fn run(real: PathBuf) -> ExitCode {
 			return uncached();
 		}
 	};
-	tokio::task::LocalSet::new().block_on(&runtime, serve(action, real, interposed, chose))
+	let jobs = tokio::task::LocalSet::new();
+	let serving = serve(action, real, interposed, chose);
+	#[cfg(target_os = "linux")]
+	{
+		// Compiler groups do not receive the terminal's signals. Drop the local tasks
+		// to kill and reap their groups even if the script's blocking wait is still live.
+		let result = runtime.block_on(async {
+			tokio::select! {
+				biased;
+				signal = termination(libc::SIGINT) => signal,
+				signal = termination(libc::SIGTERM) => signal,
+				signal = termination(libc::SIGHUP) => signal,
+				code = jobs.run_until(serving) => return Ok(code),
+			}
+			.map(|signal| ExitCode::from(128 + signal as u8))
+		});
+		drop(jobs);
+		runtime.shutdown_background();
+		result.unwrap_or_else(|error| {
+			eprintln!("vango-shim: installing compiler cancellation: {error}");
+			ExitCode::FAILURE
+		})
+	}
+	#[cfg(not(target_os = "linux"))]
+	jobs.block_on(&runtime, serving)
+}
+
+#[cfg(target_os = "linux")]
+async fn termination(number: libc::c_int) -> io::Result<libc::c_int> {
+	use tokio::signal::unix::{SignalKind, signal};
+	// Preserve ignored dispositions from nohup and background shells across exec.
+	let mut action = std::mem::MaybeUninit::uninit();
+	// SAFETY: a null new action queries the disposition and initializes action on success.
+	if unsafe { libc::sigaction(number, std::ptr::null(), action.as_mut_ptr()) } != 0 {
+		return Err(io::Error::last_os_error());
+	}
+	// SAFETY: sigaction succeeded above.
+	if unsafe { action.assume_init().sa_sigaction } == libc::SIG_IGN {
+		return std::future::pending().await;
+	}
+	signal(SignalKind::from_raw(number))?.recv().await;
+	Ok(number)
 }
 
 /// The environment as the build gave it, the one the script runs in, its compilers interposed, and the

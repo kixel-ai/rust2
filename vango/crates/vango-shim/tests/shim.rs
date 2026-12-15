@@ -2530,3 +2530,58 @@ fn broker_counts_a_compile_once_when_stream_replay_fails() {
 	assert!(out.join("object.o").exists());
 	assert_eq!(fs::read_dir(attempt.path()).unwrap().count(), 2);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn interrupting_the_script_reaps_its_brokered_compiler() {
+	use rustix::process::{Pid, Signal, kill_process_group};
+	use std::{
+		io::{BufRead, BufReader},
+		os::unix::process::CommandExt,
+		process::Stdio,
+	};
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("interrupt");
+	let compiler = fixture.path("compiler");
+	let out = ws.join("out");
+	fs::create_dir(&out).unwrap();
+	run(Command::new("mkfifo").current_dir(&ws).args(["ready", "block"]));
+	// Dropping the writer also releases the compiler if the assertion fails.
+	let _block = fs::OpenOptions::new()
+		.read(true)
+		.write(true)
+		.open(ws.join("block"))
+		.unwrap();
+	script(&compiler, "#!/bin/sh\nexec 3<block\necho $$ > ready\nread line <&3\n");
+	write(&ws.join("native.c"), "int value;");
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+"$CC" -c native.c -o "$OUT_DIR/object.o" &
+read compiler < ready
+echo "$compiler"
+wait
+"#,
+	);
+	let mut broker = fixture
+		.command(&ws, SHIM)
+		.arg("--vango-build-script")
+		.arg(ws.join("build-script-build"))
+		.env("OUT_DIR", out)
+		.env("CC", compiler)
+		.env("HOST", "x86_64-unknown-linux-gnu")
+		.env("TARGET", "x86_64-unknown-linux-gnu")
+		.process_group(0)
+		.stdout(Stdio::piped())
+		.spawn()
+		.unwrap();
+	let mut pid = String::new();
+	BufReader::new(broker.stdout.take().unwrap())
+		.read_line(&mut pid)
+		.unwrap();
+	let pid = pid.trim().parse::<u32>().unwrap();
+	kill_process_group(Pid::from_child(&broker), Signal::TERM).unwrap();
+	assert!(!broker.wait().unwrap().success());
+	let alive = Path::new("/proc").join(pid.to_string()).exists();
+	assert!(!alive, "compiler {pid} survived the interrupted build");
+}
