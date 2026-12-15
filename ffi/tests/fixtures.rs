@@ -6911,6 +6911,8 @@ fn census_std_ref_only() {
 	let lib = "pub struct Lone(u32);\n\n\
 		pub fn lone() -> Lone {\n\tLone(1)\n}\n\n\
 		pub fn first<'a>(a: &'a Lone, _b: &Lone) -> &'a Lone {\n\ta\n}\n\n\
+		pub fn split(a: &Lone) -> (Option<&Lone>, u32) { (Some(a), 1) }\n\n\
+		pub fn problem(a: &Lone) -> Result<u32, &Lone> { Err(a) }\n\n\
 		impl Lone {\n\tpub fn id(&self) -> u32 {\n\t\tself.0\n\t}\n\n\t\
 		pub fn either<'a>(&'a self, other: &'a Lone) -> &'a Lone {\n\t\tif other.0 > self.0 { other } else { self }\n\t}\n}\n";
 	let package = package("census_std_ref_only", &[("src/lib.rs", lib)]);
@@ -6921,7 +6923,7 @@ fn census_std_ref_only() {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	let report = std::fs::read_to_string(package.join("census/census_std_ref_only.md")).unwrap();
-	assert!(report.contains("| Functions | 1 | 1 |"), "{report}");
+	assert!(report.contains("| Functions | 1 | 3 |"), "{report}");
 	assert!(
 		report.contains("| Methods and fields of exported types | 1 | 1 |"),
 		"{report}"

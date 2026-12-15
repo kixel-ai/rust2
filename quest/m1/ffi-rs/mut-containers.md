@@ -58,7 +58,6 @@ Decided 2026-12-13 (maintainer, [PR #1717](https://github.com/kixel-ai/rust2/pul
 
 ## Required
 
-- [tuples-results-futures](/quest/m1/ffi-refs/tuples-results-futures.md) - gives a future's start the twin that holds a `RefMut` of the handle across polls
 - [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates per-language backends before wiring container handles across bindings
 
 ## Related

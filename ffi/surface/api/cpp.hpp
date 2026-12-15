@@ -2454,6 +2454,9 @@ namespace api {
 	inline ::api::buf interned_name(::api::input name);
 	inline ::api::buf first_word(::api::input text);
 	inline ::api::buf head(::api::input bytes, ::std::uint32_t n);
+	inline ::api::result<::std::tuple<::api::Book, ::std::optional<::api::Book>, ::std::uint32_t>, ::api::Book> catalog(const ::api::Book &first, const ::api::Book &second, bool fail);
+	inline ::std::tuple<::api::Book, ::api::Book> pair_mut(::api::Shelf &shelf);
+	inline ::api::read_later_future read_later(::api::Book &book, const ::api::Book &other, const ::api::Leaf &first, const ::api::Leaf &second);
 	inline ::api::Book thicker(const ::api::Book &a_2, const ::api::Book &b_);
 	inline ::api::Book classic();
 	inline ::api::Book first_over(const ::api::Shelf &shelf, const ::api::Book &than);
@@ -3076,6 +3079,7 @@ namespace api {
 	using lettered_soon_future = ::api::future<detail::lettered_soon_future_op>;
 	using lettered_later_future = ::api::future<detail::lettered_later_future_op>;
 	using lettered_with_local_future = ::api::future<detail::lettered_with_local_future_op>;
+	using read_later_future = ::api::future<detail::read_later_future_op>;
 	using emit_later_future = ::api::future<detail::emit_later_future_op>;
 	using log_on_drop_future = ::api::future<detail::log_on_drop_future_op>;
 	using pend_holding_future = ::api::future<detail::pend_holding_future_op>;
