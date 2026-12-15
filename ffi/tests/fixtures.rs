@@ -1014,12 +1014,7 @@ fn api_go_checked() {
 fn api_valgrind() {
 	let api = api_host();
 	let c = api_c_exe(api);
-	let cpp = scratch().join("api").join(format!("api-c++17{EXE_SUFFIX}"));
-	let link = Link {
-		generated: Some(cpp_transcript()),
-		..api.link()
-	};
-	cxx(&link, 17, true, &manifest_dir().join("tests").join("api.cpp"), &cpp);
+	let cpp = cpp_exe(&api.out.join("include"), &cpp_transcript(), 17, true);
 	for (exe, cases) in [
 		(&c, &["statuses", "threads", "outputs", "refs"][..]),
 		(&cpp, &["futures", "lifetimes", "checks", "outputs"]),
@@ -1183,46 +1178,43 @@ fn api_miri() {
 /// runs the same script, then checks its futures' semantics and who owns each handle.
 #[test]
 fn api_cpp() {
-	let api = api_host();
-	let link = Link {
-		generated: Some(cpp_transcript()),
-		..api.link()
-	};
+	let include = api_export().join("include");
+	let generated = cpp_transcript();
 	// Each build below is its own, so they run beside each other.
 	let mut jobs: Vec<Box<dyn FnOnce() + Send + '_>> = Vec::new();
 	for (standard, plain) in [(17, true), (20, false), (23, true)] {
-		let link = &link;
-		jobs.push(Box::new(move || cpp_standard(link, standard, plain)));
+		let (include, generated) = (&include, &generated);
+		jobs.push(Box::new(move || cpp_standard(include, generated, standard, plain)));
 	}
 
 	if !cfg!(target_env = "msvc") {
-		jobs.extend(cpp_strict(&link));
+		jobs.extend(cpp_strict(&include, &generated));
 	}
 
 	// Each crate's header builds alone, needing only the headers it includes.
-	let headers = std::fs::read_dir(api.out.join("include").join("api")).unwrap();
+	let headers = std::fs::read_dir(include.join("api")).unwrap();
 	let mut headers: Vec<String> = headers
 		.map(|entry| entry.unwrap().file_name().into_string().unwrap())
 		.collect();
 	headers.sort();
 	assert!(headers.len() > 2, "the api fixture has a header per crate: {headers:?}");
 	for header in headers {
+		let include = &include;
 		jobs.push(Box::new(move || {
 			let src = scratch().join("api").join(format!("alone-{header}.cpp"));
 			step::write(&src, format!("#include \"api/{header}\"\nint main() {{}}\n"));
-			let include = api.out.join("include");
 			let obj = src.with_extension("obj");
 			Step {
 				tests: &TESTS,
 				stamp: &step::stamp(&obj),
-				reads: &[&src, &include],
+				reads: &[&src, include],
 				writes: &[],
 			}
-			.run(&mut cxx_command(&[&include], 17, true, &src, &obj, None));
+			.run(&mut cxx_command(&[include], 17, true, &src, &obj, None));
 		}));
 	}
 
-	jobs.push(Box::new(|| cpp_contract(api)));
+	jobs.push(Box::new(|| cpp_contract(api_host())));
 	step::parallel(jobs);
 }
 
@@ -1362,7 +1354,7 @@ fn two_exports_share_std_swift() {
 /// only its own frees take bytes off its budget, and the second still lends after them all.
 #[test]
 fn two_exports_share_kotlin_std() {
-	let api = api_host();
+	let api = api_export();
 	let twin = package(
 		"twin",
 		&[(
@@ -1398,18 +1390,14 @@ fn two_exports_share_kotlin_std() {
 		files.sort();
 		files
 	};
-	assert_eq!(
-		std(&api.out),
-		std(&out),
-		"the two exports write other rust2.std packages"
-	);
+	assert_eq!(std(api), std(&out), "the two exports write other rust2.std packages");
 	let dir = scratch().join("twin").join("kotlin");
 	let main = dir.join("main.kt");
 	step::write(&main, TWIN_KOTLIN);
 	let classes = dir.join("classes");
 	let jar = PathBuf::from(coroutines());
 	// The api export's every part and its copy of the package, the one an app holds.
-	let sources = [api.out.join("kotlin"), out.join("kotlin").join("twin.kt"), main.clone()];
+	let sources = [api.join("kotlin"), out.join("kotlin").join("twin.kt"), main.clone()];
 	let reads: Vec<&Path> = sources.iter().map(PathBuf::as_path).chain([jar.as_path()]).collect();
 	Step {
 		tests: &crate::TESTS,
@@ -1425,7 +1413,7 @@ fn two_exports_share_kotlin_std() {
 			.arg("-d")
 			.arg(&classes),
 	);
-	let libs = std::env::join_paths([api.lib.as_path(), &glue.join("debug")]).unwrap();
+	let libs = std::env::join_paths([api_host().lib.as_path(), &glue.join("debug")]).unwrap();
 	run(kotlin_run()
 		.arg("-J-Xcheck:jni")
 		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
@@ -1488,17 +1476,49 @@ fun main() {
 }
 "#;
 
-/// `tests/api.cpp` at C++`standard`, with exceptions and RTTI off if `plain`: its transcript
-/// matches the native one, and each broken contract aborts with its message.
-fn cpp_standard(link: &Link, standard: u8, plain: bool) {
+/// Compile the transcript while Cargo builds the host library. Only the link needs it.
+fn cpp_exe(include: &Path, generated: &Path, standard: u8, plain: bool) -> PathBuf {
 	let exe = scratch().join("api").join(format!("api-c++{standard}{EXE_SUFFIX}"));
-	cxx(
-		link,
+	let obj = exe.with_extension("obj");
+	let src = manifest_dir().join("tests").join("api.cpp");
+	Step {
+		tests: &TESTS,
+		stamp: &step::stamp(&obj),
+		reads: &[&src, include, generated],
+		writes: &[&obj],
+	}
+	.run(&mut cxx_command(
+		&[include, generated],
 		standard,
 		plain,
-		&manifest_dir().join("tests").join("api.cpp"),
-		&exe,
-	);
+		&src,
+		&obj,
+		None,
+	));
+
+	let api = api_host();
+	let mut cmd = step::cxx().unwrap();
+	if cfg!(target_env = "msvc") {
+		let mut out = OsString::from("-Fe");
+		out.push(&exe);
+		cmd.arg("-nologo").arg(&obj).arg(out).arg("-link");
+	} else {
+		cmd.arg(&obj).arg("-o").arg(&exe);
+	}
+	Step {
+		tests: &TESTS,
+		stamp: &step::stamp(&exe),
+		reads: &[&obj, &api.staticlib],
+		writes: &[&exe],
+	}
+	.run(cmd.arg(&api.staticlib).args(&api.native));
+	exe
+}
+
+/// `tests/api.cpp` at C++`standard`, with exceptions and RTTI off if `plain`: its transcript
+/// matches the native one, and each broken contract aborts with its message.
+fn cpp_standard(include: &Path, generated: &Path, standard: u8, plain: bool) {
+	let exe = cpp_exe(include, generated, standard, plain);
 	let cpp = native_case(&exe, None, true);
 	assert_eq!(
 		String::from_utf8_lossy(&cpp.stdout),
@@ -1620,7 +1640,7 @@ int main() {{}}
 /// `RUST2_CLANG`, adds `-Wlifetime-safety`; Linux, where the merge gate runs, requires it,
 /// and elsewhere without it, as on the nightly's Apple Clang leg, the platform's `clang++`
 /// runs every check but that one.
-fn cpp_strict<'a>(link: &'a Link) -> Vec<Box<dyn FnOnce() + Send + 'a>> {
+fn cpp_strict<'a>(include: &'a Path, generated: &'a Path) -> Vec<Box<dyn FnOnce() + Send + 'a>> {
 	let clang23 = std::env::var_os("RUST2_CLANG");
 	assert!(
 		clang23.is_some() || !cfg!(target_os = "linux"),
@@ -1629,7 +1649,6 @@ fn cpp_strict<'a>(link: &'a Link) -> Vec<Box<dyn FnOnce() + Send + 'a>> {
 	let lifetimes = clang23.is_some();
 	let compiler = clang23.unwrap_or_else(|| "clang++".into());
 	let tests = manifest_dir().join("tests");
-	let include = &link.include;
 	let dir = scratch().join("api").join("strict");
 	std::fs::create_dir_all(&dir).unwrap();
 	let clang = || {
@@ -1665,10 +1684,6 @@ fn cpp_strict<'a>(link: &'a Link) -> Vec<Box<dyn FnOnce() + Send + 'a>> {
 			.arg(&pch),
 	);
 	let src = tests.join("api.cpp");
-	let generated = link
-		.generated
-		.as_deref()
-		.expect("tests/api.cpp includes its transcript");
 	let api_dir = dir.clone();
 	let mut cmd = clang();
 	jobs.push(Box::new(move || {
@@ -1761,8 +1776,6 @@ struct Link<'a> {
 	include: PathBuf,
 	staticlib: PathBuf,
 	native: &'a [String],
-	/// A directory of headers written for the program, such as its transcript.
-	generated: Option<PathBuf>,
 }
 
 impl HostGlue {
@@ -1771,7 +1784,6 @@ impl HostGlue {
 			include: self.out.join("include"),
 			staticlib: self.staticlib.clone(),
 			native: &self.native,
-			generated: None,
 		}
 	}
 }
@@ -1780,19 +1792,16 @@ impl HostGlue {
 /// exceptions and RTTI off if `plain`, and warnings as errors: by `CXX` or the platform's
 /// compiler, given MSVC's flags where the target is MSVC's.
 fn cxx(link: &Link, standard: u8, plain: bool, src: &Path, exe: &Path) {
-	let mut reads = vec![src, &link.include, &link.staticlib];
-	reads.extend(link.generated.as_deref());
 	let step = Step {
 		tests: &crate::TESTS,
 		stamp: &step::stamp(exe),
-		reads: &reads,
+		reads: &[src, &link.include, &link.staticlib],
 		writes: &[exe],
 	};
 	step.run(&mut cxx_command(&[], standard, plain, src, exe, Some(link)));
 }
 
-/// The C++ compile of `src` against `link` into `exe`, linked or, for a library
-/// whose host lacks the symbols it calls, compiled to an object nothing links.
+/// Compile `src` to an object or, with `link`, build the executable in one command.
 fn cxx_command(
 	extra_includes: &[&Path],
 	standard: u8,
@@ -1803,7 +1812,7 @@ fn cxx_command(
 ) -> Command {
 	let headers = || {
 		link.into_iter()
-			.flat_map(|l| std::iter::once(l.include.as_path()).chain(l.generated.as_deref()))
+			.map(|l| l.include.as_path())
 			.chain(extra_includes.iter().copied())
 	};
 	let mut cmd = step::cxx().unwrap();
@@ -1907,7 +1916,11 @@ fn cpp_protocol(scripts: &[protocol::Script]) {
 /// functions, runs its script on the JVM, then refuses a library of another contract.
 #[test]
 fn api_kotlin() {
-	let classes = kotlin_classes();
+	// Packing needs only the library, so it can overlap the Kotlin compilation.
+	let (classes, packed) = std::thread::scope(|scope| {
+		let packed = scope.spawn(packed_library);
+		(kotlin_classes(), packed.join().unwrap())
+	});
 	let api = api_host();
 	let java = |classpath: &[&Path], args: &[&str]| kotlin_vm(&api.lib, classpath, args);
 	// Each run replays while what the JVM loads of the binding is unchanged.
@@ -1958,7 +1971,7 @@ fn api_kotlin() {
 		.arg(std::env::join_paths([callers.as_path(), classes.as_path(), stdlib.as_path()]).unwrap())
 		.arg("Caller"));
 	assert_eq!(printed(&caller), "java\n", "plain Java calls the binding");
-	bundled_library(api, &[callers.as_path(), classes.as_path(), stdlib.as_path()]);
+	bundled_library(api, &packed, &[callers.as_path(), classes.as_path(), stdlib.as_path()]);
 	jvm_names_exist(api, &classes);
 
 	let generated = std::fs::read_to_string(api.out.join("kotlin/api.kt")).expect("generated Kotlin");
@@ -2452,13 +2465,45 @@ fn kotlin_classes() -> PathBuf {
 	classes
 }
 
+fn packed_library() -> PathBuf {
+	let api = api_host();
+	let file = shared("api");
+	// The library XZ-compressed as release/package.py's `xz` packs it, behind the x86 branch
+	// filter on x86_64, whose decoding XZ for Java must match. Packed outside the jar's
+	// directory, which each run clears, and replayed while the library is unchanged: XZ's
+	// strongest preset takes seconds.
+	let library = api.lib.join(&file);
+	let packed = scratch().join("api").join("bundled-xz").join(format!("{file}.xz"));
+	std::fs::create_dir_all(packed.parent().unwrap()).unwrap();
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&packed),
+		reads: &[&library],
+		writes: &[&packed],
+	}
+	.run(
+		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
+			.args(["-I", "-c"])
+			.arg(
+				"import lzma, sys; data = open(sys.argv[1], 'rb').read(); \
+			filters = [{'id': lzma.FILTER_LZMA2, 'preset': 9 | lzma.PRESET_EXTREME, 'dict_size': min(max(len(data), 4096), 64 << 20)}]; \
+			filters[:0] = [{'id': lzma.FILTER_X86}] if sys.argv[3].startswith('x86_64-') else []; \
+			open(sys.argv[2], 'wb').write(lzma.compress(data, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=filters))",
+			)
+			.arg(&library)
+			.arg(&packed)
+			.arg(host()),
+	);
+	packed
+}
+
 /// The classes on `classpath` load the library a desktop jar bundles, as the release's jar
 /// does, with no library path and a relative temporary directory, leaving no copy behind
 /// where the system lets it go, nor of a copy that fails to load, and refuse a jar bundling
 /// none for this host. A library the release XZ-compresses loads through XZ for Java, and
 /// without it fails naming the dependency.
-fn bundled_library(api: &HostGlue, classpath: &[&Path]) {
-	let file = format!("{}api{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
+fn bundled_library(api: &HostGlue, packed: &Path, classpath: &[&Path]) {
+	let file = shared("api");
 	let bundled = scratch().join("api").join("bundled");
 	let temp = scratch().join("api").join("bundled-temp");
 	for dir in [&bundled, &temp] {
@@ -2505,34 +2550,8 @@ fn bundled_library(api: &HostGlue, classpath: &[&Path]) {
 		left
 	};
 	left();
-	// The library XZ-compressed as release/package.py's `xz` packs it, behind the x86 branch
-	// filter on x86_64, whose decoding XZ for Java must match. Packed outside the jar's
-	// directory, which each run clears, and replayed while the library is unchanged: XZ's
-	// strongest preset takes seconds.
-	let library = api.lib.join(&file);
-	let packed = scratch().join("api").join("bundled-xz").join(format!("{file}.xz"));
-	std::fs::create_dir_all(packed.parent().unwrap()).unwrap();
-	Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&packed),
-		reads: &[&library],
-		writes: &[&packed],
-	}
-	.run(
-		Command::new(std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into()))
-			.args(["-I", "-c"])
-			.arg(
-				"import lzma, sys; data = open(sys.argv[1], 'rb').read(); \
-			filters = [{'id': lzma.FILTER_LZMA2, 'preset': 9 | lzma.PRESET_EXTREME, 'dict_size': min(max(len(data), 4096), 64 << 20)}]; \
-			filters[:0] = [{'id': lzma.FILTER_X86}] if sys.argv[3].startswith('x86_64-') else []; \
-			open(sys.argv[2], 'wb').write(lzma.compress(data, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, filters=filters))",
-			)
-			.arg(&library)
-			.arg(&packed)
-			.arg(host()),
-	);
 	std::fs::copy(
-		&packed,
+		packed,
 		bundled
 			.join("api")
 			.join("native")

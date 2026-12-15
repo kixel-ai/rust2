@@ -3096,7 +3096,6 @@ fn round_trip(built: &Built, language: &str) {
 				include: built.out().join("include"),
 				staticlib: built.host().staticlib.clone(),
 				native: &built.host().native,
-				generated: None,
 			};
 			super::cxx(&link, 17, false, &main, &exe);
 			run(&mut Command::new(&exe))
