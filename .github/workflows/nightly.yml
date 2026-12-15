@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, interop, lint quest sh package release driver vango ir c cpp swift go kt py cancel step zlib xtask]
+        modules: [ffi, ts, interop, vango, lint quest sh package release driver ir c cpp swift go kt py cancel step zlib xtask]
 
     steps:
       - name: Checkout
@@ -60,11 +60,15 @@ jobs:
         run: |
           # Ubuntu 24.04 restricts the user namespaces Vango needs for canonical mounts.
           # Lift only that restriction on the disposable runner for the Vango shard.
-          key=kernel/apparmor_restrict_unprivileged_userns
-          if [[ " $MODULES " == *" vango "* && -e /proc/sys/$key ]]; then
-            previous=$(sysctl -n "$key")
-            sudo sysctl -w "$key=0"
-            trap 'sudo sysctl -w "$key=$previous"' EXIT
+          if [[ "$MODULES" == vango ]]; then
+            key=kernel/apparmor_restrict_unprivileged_userns
+            if [[ -e /proc/sys/$key ]]; then
+              previous=$(sysctl -n "$key")
+              sudo sysctl -w "$key=0"
+              trap 'sudo sysctl -w "$key=$previous"' EXIT
+            fi
+            # One strace services every compiler. Parallel builds can exhaust nextest's timeout.
+            export NEXTEST_TEST_THREADS=1
           fi
           read -ra modules <<<"$MODULES"
           nix develop --command nix shell .#strace --command python3 -I sh/coverage.py "${modules[@]}"
