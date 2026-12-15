@@ -163,3 +163,8 @@ pub fn guarded(x: u32) -> Option<u32> {
 pub fn spin() {
 	std::hint::spin_loop()
 }
+
+#[cfg_attr(rust_pure, allow(rust_pure::panic, reason = "audited dependency"))]
+pub fn audited(bytes: &[u8]) -> u8 {
+	bytes[0]
+}

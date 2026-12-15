@@ -23,4 +23,4 @@ Implementation:
 
 ## Related
 
-- [Add --deny-panic and rust_pure::no_panic to rust-pure](/quest/m1/rust-pure/no-panic.md) - sibling `rust2-pure` check over the same walker
+- [Panic checks](/nightly/driver/pure/README.md) - sibling `rust2-pure` check over the same walker
