@@ -1,4 +1,4 @@
-# [S] Scheduled CI on main passes every run
+# Scheduled CI on main passes every run
 
 ## Goal
 
@@ -8,7 +8,9 @@ Every job of rust2's scheduled workflows on `main` (`nightly.yml` and `valgrind.
 
 Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or job is fixed or deliberately removed; releases do not wait on a green nightly, and this epic works on today's schedules independent of paused [nightly-batch](/quest/m3/nightly-batch.md).
 
-No known failures remain. Verify both scheduled workflows on `main` after the [MSVC rebuild](https://github.com/kixel-ai/rust2/pull/1719), [Valgrind](https://github.com/kixel-ai/rust2/pull/1767) and [bindgen](https://github.com/kixel-ai/rust2/pull/1768) fixes land.
+Recheck [Nightly on 2026-12-13](https://github.com/kixel-ai/rust2/actions/runs/49168141962) on current `main`. The [MSVC rebuild](https://github.com/kixel-ai/rust2/pull/1719), [Valgrind](https://github.com/kixel-ai/rust2/pull/1767), [bindgen](https://github.com/kixel-ai/rust2/pull/1768), [web clock](https://github.com/kixel-ai/rust2/pull/1825), [Windows nextest installation](https://github.com/kixel-ai/rust2/pull/1808) and [Linux fixture contention](https://github.com/kixel-ai/rust2/pull/1816) changes landed afterward.
+
+After the Windows GNU Go link fix lands, verify both Windows packages and their consumers. Check that [FFI coverage](https://github.com/kixel-ai/rust2/actions/runs/49168141962/job/151252380999) completes under strace including `api_go` (previously timed out after 600 seconds), and that [Vango coverage](https://github.com/kixel-ai/rust2/actions/runs/49168141962/job/151252381381) runs all three namespace tests on Ubuntu without a refusal or a dispatch map gap.
 
 The `nix.kixel.quest` downloads that answered a resumed `Range` request with 200 ([kixel-ai/quest#1625](https://github.com/kixel-ai/quest/issues/1625), moved from [kixel-ai/dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736), both closed) last failed a job on 2026-12-09: the two NARs that failed then answer 206 as of 2026-12-11.
 

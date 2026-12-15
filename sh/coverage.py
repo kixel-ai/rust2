@@ -159,13 +159,16 @@ def resolve(traces, root):
 def trace(module, root, scratch):
     """The absolute paths `module`'s checks and tests name, which must pass."""
     prefix = scratch / "trace"
-    # One strace services every compiler and linker. Run the driver's tests one at a time
-    # so the overlay cases don't spend their nextest timeout waiting on each other's file probes.
+    # One strace services every compiler and linker. Serialize compiler-heavy tests so they
+    # don't spend their nextest timeout waiting on each other's file probes.
     env = os.environ.copy()
-    if module == "driver":
+    if module in ("driver", "vango"):
         env["NEXTEST_TEST_THREADS"] = "1"
+    # Vango's seccomp user notifications take precedence over strace's SECCOMP_RET_TRACE,
+    # hiding path and exec calls. Trace every syscall entry with ptrace for this module.
+    acceleration = [] if module == "vango" else ["--seccomp-bpf"]
     result = subprocess.run(
-        ["strace", "-f", "-ff", "-qq", "-y", "--seccomp-bpf", "-e", f"trace={SYSCALLS}", "-o", str(prefix),
+        ["strace", "-f", "-ff", "-qq", "-y", *acceleration, "-e", f"trace={SYSCALLS}", "-o", str(prefix),
          "sh/dispatch.sh", "ci", f"--only={module}"],
         cwd=root, env=env)
     if result.returncode != 0:
