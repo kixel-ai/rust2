@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0xb08b9bdae820066aULL)
+#define MOQ_CONTRACT ((uint64_t)0x13b6153427763340ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)2)
@@ -97,10 +97,14 @@ typedef struct moq_clock_Deadlines moq_clock_Deadlines;
 typedef struct moq_clock_Deadlines_ref { std_ref raw; } moq_clock_Deadlines_ref;
 typedef struct moq_clock_Deadlines_mut { moq_clock_Deadlines_ref shared; } moq_clock_Deadlines_mut;
 typedef struct moq_clock_Entered moq_clock_Entered;
+typedef struct moq_clock_Entered_ref { std_ref raw; } moq_clock_Entered_ref;
+typedef struct moq_clock_Entered_mut { moq_clock_Entered_ref shared; } moq_clock_Entered_mut;
 typedef struct moq_clock_Manual moq_clock_Manual;
 typedef struct moq_clock_Manual_ref { std_ref raw; } moq_clock_Manual_ref;
 typedef struct moq_clock_Manual_mut { moq_clock_Manual_ref shared; } moq_clock_Manual_mut;
 typedef struct moq_clock_Rng moq_clock_Rng;
+typedef struct moq_clock_Rng_ref { std_ref raw; } moq_clock_Rng_ref;
+typedef struct moq_clock_Rng_mut { moq_clock_Rng_ref shared; } moq_clock_Rng_mut;
 typedef struct moq_clock_Interval moq_clock_Interval;
 typedef struct moq_clock_Interval_ref { std_ref raw; } moq_clock_Interval_ref;
 typedef struct moq_clock_Interval_mut { moq_clock_Interval_ref shared; } moq_clock_Interval_mut;
@@ -4606,9 +4610,21 @@ moq_clock_Instant moq_clock_Deadlines_now(const moq_clock_Deadlines *self, std_s
 moq_clock_Instant moq_clock_Deadlines_now_ref(moq_clock_Deadlines_ref self, std_status *status);
 MOQ_MUST_USE moq_clock_Entered *moq_clock_Deadlines_enter(const moq_clock_Deadlines *self, std_status *status);
 MOQ_MUST_USE moq_clock_Entered *moq_clock_Deadlines_enter_homed(const moq_clock_Deadlines *self, std_status *status);
+MOQ_MUST_USE moq_clock_Entered *moq_clock_Deadlines_enter_ref(moq_clock_Deadlines_ref self, std_status *status);
+MOQ_MUST_USE moq_clock_Entered *moq_clock_Deadlines_enter_ref_homed(moq_clock_Deadlines_ref self, std_status *status);
 void moq_clock_Entered_free(moq_clock_Entered *self);
 void moq_clock_Entered_drop(moq_clock_Entered *self, std_status *status);
+static inline moq_clock_Entered_ref moq_clock_Entered_as_ref(const moq_clock_Entered *self) {
+	moq_clock_Entered_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline moq_clock_Entered_mut moq_clock_Entered_as_mut(moq_clock_Entered *self) {
+	moq_clock_Entered_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
 MOQ_MUST_USE std_buf moq_clock_Entered_debug(const moq_clock_Entered *self, std_status *status);
+MOQ_MUST_USE std_buf moq_clock_Entered_debug_ref(moq_clock_Entered_ref self, std_status *status);
+MOQ_MUST_USE std_buf moq_clock_Entered_debug_ref_homed(moq_clock_Entered_ref self, std_status *status);
 void moq_clock_Manual_free(moq_clock_Manual *self);
 void moq_clock_Manual_drop(moq_clock_Manual *self, std_status *status);
 static inline moq_clock_Manual_ref moq_clock_Manual_as_ref(const moq_clock_Manual *self) {
@@ -4642,6 +4658,14 @@ void moq_clock_Manual_suspend(moq_clock_Manual *self, std_duration duration, std
 void moq_clock_Manual_suspend_ref(moq_clock_Manual_mut self, std_duration duration, std_status *status);
 void moq_clock_Rng_free(moq_clock_Rng *self);
 void moq_clock_Rng_drop(moq_clock_Rng *self, std_status *status);
+static inline moq_clock_Rng_ref moq_clock_Rng_as_ref(const moq_clock_Rng *self) {
+	moq_clock_Rng_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline moq_clock_Rng_mut moq_clock_Rng_as_mut(moq_clock_Rng *self) {
+	moq_clock_Rng_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
 void moq_clock_Interval_free(moq_clock_Interval *self);
 void moq_clock_Interval_drop(moq_clock_Interval *self, std_status *status);
 static inline moq_clock_Interval_ref moq_clock_Interval_as_ref(const moq_clock_Interval *self) {
