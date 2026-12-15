@@ -484,7 +484,11 @@ impl Header<'_> {
 				for (t, suffix, ret, alone) in members {
 					let f = self.member(&ty, &format!("{t} std_ref"), &name, &format!("{suffix}_ref"));
 					let ret = format!("{ret}{f}");
-					self.line(if alone { one(&ret) } else { two(&ret) });
+					let prototype = |ret: &str| if alone { one(ret) } else { two(ret) };
+					self.line(prototype(&ret));
+					if !object.send {
+						self.line(prototype(&format!("{ret}_homed")));
+					}
 				}
 			}
 			if t.default {
@@ -926,8 +930,10 @@ typedef struct {future} {{
 			self.out.push_str(&comment(&docs, ""));
 			// A returned `std_ref` owns nothing; any other return is the function's own.
 			let owns = !function.future && twin.returns[0].is_none() && self.abi.returns_owned(&function.ok);
-			let prototype = self.prototype(&twin.export.call, owns, !function.future && function.err.is_some());
-			self.line(prototype);
+			for sig in std::iter::once(twin.export.call.clone()).chain(twin.export.homed_call()) {
+				let prototype = self.prototype(&sig, owns, !function.future && function.err.is_some());
+				self.line(prototype);
+			}
 			if let Some(future) = twin.export.future {
 				let prototype = self.prototype(&future.start, false, false);
 				self.line(prototype);

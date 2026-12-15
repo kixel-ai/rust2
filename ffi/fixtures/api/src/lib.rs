@@ -2986,6 +2986,7 @@ impl Tally {
 
 /// A count its handles share through an `Rc`, so not `Send`: it stays on the thread that
 /// made it, which alone calls, polls, and drops it, as each method checks.
+#[derive(Clone)]
 pub struct Local {
 	count: std::rc::Rc<std::cell::Cell<u32>>,
 	thread: std::thread::ThreadId,
@@ -2998,6 +2999,18 @@ impl Default for Local {
 }
 
 impl Local {
+	/// Lend this count without cloning its handle.
+	pub fn view(&self) -> &Self {
+		self.here();
+		self
+	}
+
+	/// Lend this count exclusively on its own thread.
+	pub fn view_mut(&mut self) -> &mut Self {
+		self.here();
+		self
+	}
+
 	pub fn new() -> Self {
 		Self {
 			count: std::rc::Rc::new(std::cell::Cell::new(0)),

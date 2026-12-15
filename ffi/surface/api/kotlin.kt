@@ -1018,22 +1018,6 @@ class Epilogue internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(sink: api.Log, id: kotlin.UInt): api.Epilogue
 	}
 }
-class Local internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
-	override fun close()
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
-	@kotlin.jvm.JvmName("bump") fun bump(): kotlin.UInt
-	fun share(): api.Local
-	@kotlin.jvm.JvmName("later") suspend fun later(): kotlin.UInt
-	@kotlin.jvm.JvmName("visit") fun visit(f: () -> kotlin.UInt): kotlin.UInt
-	@kotlin.jvm.JvmName("pollCount") suspend fun pollCount(): kotlin.UInt
-	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
-	fun onOwnThread(): kotlin.Boolean
-	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Local
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Local
-	}
-}
 class Wrapped internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getNGet") val nGet: kotlin.ULong
@@ -1481,6 +1465,25 @@ class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Tallies
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tallies
+	}
+}
+class Local internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
+	override fun close()
+	fun clone(): api.Local
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	fun view(): api.Local
+	fun viewMut(): api.Local
+	@kotlin.jvm.JvmName("bump") fun bump(): kotlin.UInt
+	fun share(): api.Local
+	@kotlin.jvm.JvmName("later") suspend fun later(): kotlin.UInt
+	@kotlin.jvm.JvmName("visit") fun visit(f: () -> kotlin.UInt): kotlin.UInt
+	@kotlin.jvm.JvmName("pollCount") suspend fun pollCount(): kotlin.UInt
+	@kotlin.jvm.JvmName("threadNumber") fun threadNumber(): kotlin.ULong
+	fun onOwnThread(): kotlin.Boolean
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Local
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Local
 	}
 }
 class Badge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {

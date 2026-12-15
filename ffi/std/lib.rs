@@ -1686,6 +1686,12 @@ fn id_slot() -> &'static IdSlot {
 			let mine = &chunk[*used];
 			*used += 1;
 			id.set(Some(mine));
+			if Thread::homed() {
+				let home = Thread::here();
+				// SAFETY: Thread::serve keeps its record forever. A borrow must not
+				// add a strong count, which would keep the home out of the idle pool.
+				let _ = mine.home.set(unsafe { &*Arc::as_ptr(&home) });
+			}
 			// The thread's record marks the slot exited as it drops.
 			Thread::watch_exit();
 			mine
@@ -1698,6 +1704,8 @@ fn id_slot() -> &'static IdSlot {
 #[derive(Default)]
 #[repr(align(2))]
 pub(crate) struct IdSlot {
+	/// The home serving this slot, if Rust owns the thread.
+	home: OnceLock<&'static Thread>,
 	/// Set once the thread's record ran what other threads queued for it, in its thread
 	/// locals' teardown.
 	exited: AtomicBool,
@@ -2730,6 +2738,22 @@ impl<T> Object<T> {
 		// SAFETY: the caller's contract; `owner` never changes while the handle lives.
 		let object = unsafe { &*handle.cast::<Self>() };
 		object.node.made().owner.as_deref()
+	}
+}
+
+impl<T> Object<Unsent<T>> {
+	/// The home of a typed borrow, if any. The actual use still checks the loan and thread.
+	///
+	/// # Safety
+	/// As for [`Object::used_local`].
+	pub unsafe fn ref_owner<'a>(r: Ref) -> Option<&'a Thread> {
+		if r.is_owned() {
+			// SAFETY: the caller keeps this handle alive during dispatch.
+			unsafe { Self::owner(r.ptr) }
+		} else {
+			// SAFETY: the caller passes a borrow Rust made.
+			unsafe { r.slot() }?.home.get().copied()
+		}
 	}
 }
 

@@ -437,6 +437,18 @@ static void *cancel_read(void *future) {
 	return NULL;
 }
 
+typedef struct {
+	api_Local_ref view;
+	std_status status;
+	uint32_t count;
+} local_view;
+
+static void *use_view(void *data) {
+	local_view *v = data;
+	v->count = api_Local_bump_ref_homed(v->view, &v->status);
+	return NULL;
+}
+
 /* The borrows _ref functions return, used through other _ref functions: printing what
  * fixtures/api/examples/refs.rs prints natively, then failing each use Rust's borrow checker
  * refuses, as the comment beside it spells in Rust. */
@@ -444,6 +456,32 @@ static int refs(void) {
 	int failed = 0;
 	std_status status = 0;
 	{
+		for (int home = 0; home < 2; ++home) {
+			api_Local *local = home ? api_Local_new_homed() : api_Local_new();
+			api_Local_ref owned = api_Local_as_ref(local);
+			api_Local_ref view = api_Local_view_ref_homed(owned, &status);
+			if (status || !api_Local_eq_ref(view, owned, &status) || status) return 1;
+			api_Local *other = api_Local_new_homed();
+			DISCARD(api_Local_eq_ref_homed(view, api_Local_as_ref(other), &status));
+			failed |= expect("different homes", status, STD_STATUS_NOT_SEND);
+			api_Local_free(other);
+			status = 0;
+			local_view v = {.view = view};
+			pthread_t worker;
+			if (pthread_create(&worker, NULL, use_view, &v) || pthread_join(worker, NULL)) return 1;
+			failed |= expect("thread of returned borrow", v.status, home ? 0 : STD_STATUS_NOT_SEND);
+			uint32_t count = home ? v.count : api_Local_bump_ref(view, &status);
+			printf("local %u %u\n", count, api_bump_either_ref_homed(NULL, view, &status));
+			if (status) return 1;
+			api_Local_mut exclusive = api_Local_view_mut_ref_homed(api_Local_as_mut(local), &status);
+			if (status) return 1;
+			printf("exclusive %u\n", api_Local_bump_ref(exclusive.shared, &status));
+			if (status) return 1;
+			api_Local_free(local);
+			DISCARD(api_Local_bump_ref(view, &status));
+			failed |= expect("ended local loan", status, STD_STATUS_OUTLIVED);
+			status = 0;
+		}
 		api_Book *left = api_Book_new(str("left"), 10), *right = api_Book_new(str("right"), 20);
 		api_Book_ref a, b, err;
 		uint32_t pages;

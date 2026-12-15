@@ -347,7 +347,7 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 	if let Some(why) = unref(returned) {
 		return Some(format!("what it returns crosses as no `std_ref`: {why}"));
 	}
-	Some("it has no `_ref` twin, which only a synchronous call on its caller's thread has".to_string())
+	Some("it has no `_ref` twin that can return this borrow".to_string())
 }
 
 /// `api` without what Swift refuses, and each it refuses as a census refusal: to a fixed

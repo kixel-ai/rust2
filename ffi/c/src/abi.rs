@@ -1980,7 +1980,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// Whether a borrow of object `i` crosses a `_ref` twin as a `std_ref`: its value is
-	/// Rust's own, not another crate's held erased, and `Send`; it lends no value holding an
+	/// Rust's own, not another crate's held erased; it lends no value holding an
 	/// exclusive lend, whose handle alone gives it back; and it is not `Copy`, whose borrow
 	/// crosses as its copy.
 	pub fn refable(&self, i: usize) -> bool {
@@ -1993,7 +1993,6 @@ impl<'a> Abi<'a> {
 		let object = &self.api.objects[i];
 		match () {
 			_ if object.opaque.is_some() => Some("another crate's value held erased"),
-			_ if !object.send => Some("not Send"),
 			_ if object.copy => Some("Copy, so its borrow crosses as its copy"),
 			_ if self.held[i] => Some("a lender of a value holding an exclusive lend"),
 			_ => None,
@@ -2001,13 +2000,13 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
-	/// it takes or returns a borrow a `std_ref` carries: a synchronous call on its caller’s thread or a Send future.
+	/// it takes or returns a borrow a `std_ref` carries: a synchronous call or a Send future.
 	pub fn twin(&self, function: &Function, owner: Option<&Ty>) -> Option<Twin> {
 		if self.unsent_future(function) || function.jni() || function.lends_mut {
 			return None;
 		}
 		let mut export = self.export(function, owner);
-		if export.homed {
+		if function.future && export.homed {
 			return None;
 		}
 		let receiver = match (function.receiver, owner) {
@@ -2101,6 +2100,16 @@ impl<'a> Abi<'a> {
 		{
 			return None;
 		}
+		let local = receiver
+			.into_iter()
+			.map(Lent::Object)
+			.chain(params.iter().flatten().copied())
+			.chain(returns.iter().flatten().map(|back| back.lent))
+			.any(|lent| matches!(lent, Lent::Object(i) if !self.api.objects[i].send));
+		if local && function.future {
+			return None;
+		}
+		export.homed |= local;
 		let call = &mut export.call;
 		call.name = join(&call.name, "ref");
 		let ref_ty = |m: Mutability, lent: Lent| match lent {
@@ -2660,6 +2669,18 @@ impl<'a> Abi<'a> {
 					(t.display, "to_string_ref"),
 					(t.debug, "debug_ref"),
 				];
+				if !object.send {
+					for (has, suffix) in traits {
+						if has {
+							self.claim(
+								join(&name, &format!("{suffix}_homed")),
+								what.clone(),
+								object.span,
+								Self::made(&item),
+							);
+						}
+					}
+				}
 				let made = ["ref", "mut", "as_ref", "as_mut"]
 					.into_iter()
 					.chain(traits.into_iter().filter_map(|(has, f)| has.then_some(f)));
@@ -2750,6 +2771,9 @@ impl<'a> Abi<'a> {
 					own: true,
 					spelled: false,
 				});
+				if let Some(homed) = twin.export.homed_call() {
+					self.claim(homed.name, what.clone(), function.span, respelled.clone());
+				}
 				if let Some(future) = twin.export.future {
 					self.claim(future.start.name, what.clone(), function.span, respelled.clone());
 				}

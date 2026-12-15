@@ -1194,22 +1194,6 @@ public struct Epilogue: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ sink: any Log, _ id: Swift.UInt32) -> Epilogue
 	@inlinable public mutating func redirect(_ sink: any Log) throws
 }
-public struct Local: ~Copyable {
-	@inlinable public static func == (a: borrowing Local, b: borrowing Local) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
-	@inlinable public static func `default`() -> Local
-	@inlinable public static func new() -> Local
-	@inlinable public func bump() throws -> Swift.UInt32
-	@inlinable public func share() throws -> Local
-	@inlinable nonisolated(nonsending) public func later() async throws -> Swift.UInt32
-	@inlinable public func visit(_ f: @Sendable () -> Swift.UInt32) throws -> Swift.UInt32
-	@inlinable nonisolated(nonsending) public func pollCount() async throws -> Swift.UInt32
-	@inlinable public func threadNumber() throws -> Swift.UInt64
-	@inlinable public func onOwnThread() throws -> Swift.Bool
-}
-#if compiler(>=6.4)
-extension Local: Hashable {}
-#endif
 public struct Wrapped: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ n: Swift.UInt64) -> Wrapped
 	@inlinable public var nGet: Swift.UInt64 { get }
@@ -1540,6 +1524,25 @@ public struct Tallies: ~Copyable, @unchecked Sendable {
 	@inlinable public func first() throws -> Tally
 	@inlinable public func meters() throws -> Meters
 }
+public struct Local: ~Copyable {
+	@inlinable public func clone() throws -> Local
+	@inlinable public static func == (a: borrowing Local, b: borrowing Local) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public static func `default`() -> Local
+	@inlinable public func view() throws -> Local
+	@inlinable public mutating func viewMut() throws -> Local
+	@inlinable public static func new() -> Local
+	@inlinable public func bump() throws -> Swift.UInt32
+	@inlinable public func share() throws -> Local
+	@inlinable nonisolated(nonsending) public func later() async throws -> Swift.UInt32
+	@inlinable public func visit(_ f: @Sendable () -> Swift.UInt32) throws -> Swift.UInt32
+	@inlinable nonisolated(nonsending) public func pollCount() async throws -> Swift.UInt32
+	@inlinable public func threadNumber() throws -> Swift.UInt64
+	@inlinable public func onOwnThread() throws -> Swift.Bool
+}
+#if compiler(>=6.4)
+extension Local: Hashable {}
+#endif
 public final class Badge: Equatable {
 	@inlinable public func clone() throws -> Badge
 	@inlinable public static func == (a: Badge, b: Badge) -> Swift.Bool

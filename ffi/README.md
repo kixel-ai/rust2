@@ -503,7 +503,7 @@ in the [generation benchmark](../bench/generation/README.md).
   `STD_STATUS_LENT`, as Rust lent it.
 - **`_ref` twins**: beside each sync function taking or returning a borrow, C has
   `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
-  `Send` object handle as a `<T>_ref` or `<T>_mut`, and each `&str` or `&[u8]` the return borrows too
+  non-`Copy` object handle as a `<T>_ref` or `<T>_mut`, and each `&str` or `&[u8]` the return borrows too
   (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
   and returns a borrow of such an object, a `str`, or a slice, or an `Option` of one, as one,
   lent from those arguments its signature ties to the return, through its bounds and those its
@@ -512,6 +512,11 @@ in the [generation benchmark](../bench/generation/README.md).
   lifetime; a null pointer in its `std_ref` is `None`. A `'static` borrow of an object names no lender,
   so it outlives every value, as a field's `&'static` read through a getter does; a
   `&'static mut` field's is lent from its holder, which may write through it.
+  A twin borrowing or returning a borrow of an object that is not `Send` also has
+  `<name>_ref_homed`, including for traits. Both follow the first such input to its home,
+  even through a returned borrow. A borrow made on a caller-owned thread fails elsewhere
+  with `STD_STATUS_NOT_SEND`. With no such input, only the homed form makes the borrow
+  on a Rust-owned thread, as described under Threads.
   Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
   Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
   `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x73062bbc44ee5015ULL)
+#define API_CONTRACT ((uint64_t)0xa3af7fb808b4b487ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -96,7 +96,6 @@ typedef struct api_Journal_mut { api_Journal_ref shared; } api_Journal_mut;
 typedef struct api_Epilogue api_Epilogue;
 typedef struct api_Epilogue_ref { std_ref raw; } api_Epilogue_ref;
 typedef struct api_Epilogue_mut { api_Epilogue_ref shared; } api_Epilogue_mut;
-typedef struct api_Local api_Local;
 typedef struct api_Wrapped api_Wrapped;
 typedef struct api_Wrapped_ref { std_ref raw; } api_Wrapped_ref;
 typedef struct api_Wrapped_mut { api_Wrapped_ref shared; } api_Wrapped_mut;
@@ -104,6 +103,8 @@ typedef struct api_Buffer api_Buffer;
 typedef struct api_Buffer_ref { std_ref raw; } api_Buffer_ref;
 typedef struct api_Buffer_mut { api_Buffer_ref shared; } api_Buffer_mut;
 typedef struct api_LocalWaiter api_LocalWaiter;
+typedef struct api_LocalWaiter_ref { std_ref raw; } api_LocalWaiter_ref;
+typedef struct api_LocalWaiter_mut { api_LocalWaiter_ref shared; } api_LocalWaiter_mut;
 typedef struct api_Retry api_Retry;
 typedef struct api_Retry_ref { std_ref raw; } api_Retry_ref;
 typedef struct api_Retry_mut { api_Retry_ref shared; } api_Retry_mut;
@@ -210,6 +211,9 @@ typedef struct api_Tally_mut { api_Tally_ref shared; } api_Tally_mut;
 typedef struct api_Tallies api_Tallies;
 typedef struct api_Tallies_ref { std_ref raw; } api_Tallies_ref;
 typedef struct api_Tallies_mut { api_Tallies_ref shared; } api_Tallies_mut;
+typedef struct api_Local api_Local;
+typedef struct api_Local_ref { std_ref raw; } api_Local_ref;
+typedef struct api_Local_mut { api_Local_ref shared; } api_Local_mut;
 typedef struct api_Badge api_Badge;
 typedef struct api_Fudged api_Fudged;
 typedef struct api_Fudged_ref { std_ref raw; } api_Fudged_ref;
@@ -306,6 +310,8 @@ typedef struct api_LogKeeper api_LogKeeper;
 typedef struct api_LogKeeper_ref { std_ref raw; } api_LogKeeper_ref;
 typedef struct api_LogKeeper_mut { api_LogKeeper_ref shared; } api_LogKeeper_mut;
 typedef struct api_Pinned api_Pinned;
+typedef struct api_Pinned_ref { std_ref raw; } api_Pinned_ref;
+typedef struct api_Pinned_mut { api_Pinned_ref shared; } api_Pinned_mut;
 typedef struct api_Guarded api_Guarded;
 typedef struct api_Guarded_ref { std_ref raw; } api_Guarded_ref;
 typedef struct api_Guarded_mut { api_Guarded_ref shared; } api_Guarded_mut;
@@ -2916,29 +2922,6 @@ static inline api_Epilogue_mut api_Epilogue_as_mut(api_Epilogue *self) {
 API_MUST_USE api_Epilogue *api_Epilogue_new(api_Log sink, uint32_t id);
 void api_Epilogue_redirect(api_Epilogue *self, api_Log sink, std_status *status);
 void api_Epilogue_redirect_ref(api_Epilogue_mut self, api_Log sink, std_status *status);
-void api_Local_free(api_Local *self);
-void api_Local_drop(api_Local *self, std_status *status);
-bool api_Local_eq(const api_Local *a, const api_Local *b, std_status *status);
-uint64_t api_Local_hash(const api_Local *self, std_status *status);
-API_MUST_USE api_Local *api_Local_default(void);
-API_MUST_USE api_Local *api_Local_default_homed(void);
-API_MUST_USE api_Local *api_Local_new(void);
-API_MUST_USE api_Local *api_Local_new_homed(void);
-uint32_t api_Local_bump(const api_Local *self, std_status *status);
-API_MUST_USE api_Local *api_Local_share(const api_Local *self, std_status *status);
-typedef struct api_Local_later_future api_Local_later_future;
-API_MUST_USE api_Local_later_future *api_Local_later(const api_Local *self, std_status *status);
-API_MUST_USE std_poll api_Local_later_start(const api_Local *self, uint32_t *out, api_Local_later_future **future, std_status *status);
-API_MUST_USE std_poll api_Local_later_poll(api_Local_later_future *future, std_waker waker, uint32_t *out, std_status *status);
-void api_Local_later_future_free(api_Local_later_future *future);
-uint32_t api_Local_visit(const api_Local *self, uint32_t (*f)(void *data), void *f_data, std_status *status);
-typedef struct api_Local_poll_count_future api_Local_poll_count_future;
-API_MUST_USE api_Local_poll_count_future *api_Local_poll_count(const api_Local *self, std_status *status);
-API_MUST_USE std_poll api_Local_poll_count_start(const api_Local *self, uint32_t *out, api_Local_poll_count_future **future, std_status *status);
-API_MUST_USE std_poll api_Local_poll_count_poll(api_Local_poll_count_future *future, std_waker waker, uint32_t *out, std_status *status);
-void api_Local_poll_count_future_free(api_Local_poll_count_future *future);
-uint64_t api_Local_thread_number(const api_Local *self, std_status *status);
-bool api_Local_on_own_thread(const api_Local *self, std_status *status);
 void api_Wrapped_free(api_Wrapped *self);
 void api_Wrapped_drop(api_Wrapped *self, std_status *status);
 static inline api_Wrapped_ref api_Wrapped_as_ref(const api_Wrapped *self) {
@@ -2983,6 +2966,14 @@ bool api_Buffer_zeroed(const api_Buffer *self, std_status *status);
 bool api_Buffer_zeroed_ref(api_Buffer_ref self, std_status *status);
 void api_LocalWaiter_free(api_LocalWaiter *self);
 void api_LocalWaiter_drop(api_LocalWaiter *self, std_status *status);
+static inline api_LocalWaiter_ref api_LocalWaiter_as_ref(const api_LocalWaiter *self) {
+	api_LocalWaiter_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_LocalWaiter_mut api_LocalWaiter_as_mut(api_LocalWaiter *self) {
+	api_LocalWaiter_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
 API_MUST_USE api_LocalWaiter *api_LocalWaiter_new(std_waker waker_);
 API_MUST_USE api_LocalWaiter *api_LocalWaiter_new_homed(std_waker waker_);
 typedef struct api_LocalWaiter_poll_ready_future api_LocalWaiter_poll_ready_future;
@@ -3760,6 +3751,60 @@ API_MUST_USE api_Tally *api_Tallies_first(const api_Tallies *self, std_status *s
 api_Tally_ref api_Tallies_first_ref(api_Tallies_ref self, std_status *status);
 API_MUST_USE api_Meters *api_Tallies_meters(const api_Tallies *self, std_status *status);
 api_Meters_ref api_Tallies_meters_ref(api_Tallies_ref self, std_status *status);
+void api_Local_free(api_Local *self);
+void api_Local_drop(api_Local *self, std_status *status);
+static inline api_Local_ref api_Local_as_ref(const api_Local *self) {
+	api_Local_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Local_mut api_Local_as_mut(api_Local *self) {
+	api_Local_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Local *api_Local_clone(const api_Local *self, std_status *status);
+bool api_Local_eq(const api_Local *a, const api_Local *b, std_status *status);
+uint64_t api_Local_hash(const api_Local *self, std_status *status);
+API_MUST_USE api_Local *api_Local_clone_ref(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_clone_ref_homed(api_Local_ref self, std_status *status);
+bool api_Local_eq_ref(api_Local_ref a, api_Local_ref b, std_status *status);
+bool api_Local_eq_ref_homed(api_Local_ref a, api_Local_ref b, std_status *status);
+uint64_t api_Local_hash_ref(api_Local_ref self, std_status *status);
+uint64_t api_Local_hash_ref_homed(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_default(void);
+API_MUST_USE api_Local *api_Local_default_homed(void);
+API_MUST_USE api_Local *api_Local_view(const api_Local *self, std_status *status);
+api_Local_ref api_Local_view_ref(api_Local_ref self, std_status *status);
+api_Local_ref api_Local_view_ref_homed(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_view_mut(api_Local *self, std_status *status);
+api_Local_mut api_Local_view_mut_ref(api_Local_mut self, std_status *status);
+api_Local_mut api_Local_view_mut_ref_homed(api_Local_mut self, std_status *status);
+API_MUST_USE api_Local *api_Local_new(void);
+API_MUST_USE api_Local *api_Local_new_homed(void);
+uint32_t api_Local_bump(const api_Local *self, std_status *status);
+uint32_t api_Local_bump_ref(api_Local_ref self, std_status *status);
+uint32_t api_Local_bump_ref_homed(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_share(const api_Local *self, std_status *status);
+API_MUST_USE api_Local *api_Local_share_ref(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_share_ref_homed(api_Local_ref self, std_status *status);
+typedef struct api_Local_later_future api_Local_later_future;
+API_MUST_USE api_Local_later_future *api_Local_later(const api_Local *self, std_status *status);
+API_MUST_USE std_poll api_Local_later_start(const api_Local *self, uint32_t *out, api_Local_later_future **future, std_status *status);
+API_MUST_USE std_poll api_Local_later_poll(api_Local_later_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_Local_later_future_free(api_Local_later_future *future);
+uint32_t api_Local_visit(const api_Local *self, uint32_t (*f)(void *data), void *f_data, std_status *status);
+uint32_t api_Local_visit_ref(api_Local_ref self, uint32_t (*f)(void *data), void *f_data, std_status *status);
+uint32_t api_Local_visit_ref_homed(api_Local_ref self, uint32_t (*f)(void *data), void *f_data, std_status *status);
+typedef struct api_Local_poll_count_future api_Local_poll_count_future;
+API_MUST_USE api_Local_poll_count_future *api_Local_poll_count(const api_Local *self, std_status *status);
+API_MUST_USE std_poll api_Local_poll_count_start(const api_Local *self, uint32_t *out, api_Local_poll_count_future **future, std_status *status);
+API_MUST_USE std_poll api_Local_poll_count_poll(api_Local_poll_count_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_Local_poll_count_future_free(api_Local_poll_count_future *future);
+uint64_t api_Local_thread_number(const api_Local *self, std_status *status);
+uint64_t api_Local_thread_number_ref(api_Local_ref self, std_status *status);
+uint64_t api_Local_thread_number_ref_homed(api_Local_ref self, std_status *status);
+bool api_Local_on_own_thread(const api_Local *self, std_status *status);
+bool api_Local_on_own_thread_ref(api_Local_ref self, std_status *status);
+bool api_Local_on_own_thread_ref_homed(api_Local_ref self, std_status *status);
 void api_Badge_free(api_Badge *self);
 void api_Badge_drop(api_Badge *self, std_status *status);
 API_MUST_USE api_Badge *api_Badge_clone(const api_Badge *self, std_status *status);
@@ -4349,11 +4394,25 @@ static inline api_LogKeeper_mut api_LogKeeper_as_mut(api_LogKeeper *self) {
 API_MUST_USE api_LogKeeper *api_LogKeeper_new(api_Log log);
 void api_Pinned_free(api_Pinned *self);
 void api_Pinned_drop(api_Pinned *self, std_status *status);
+static inline api_Pinned_ref api_Pinned_as_ref(const api_Pinned *self) {
+	api_Pinned_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Pinned_mut api_Pinned_as_mut(api_Pinned *self) {
+	api_Pinned_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
 uint64_t api_Pinned_value_get(const api_Pinned *self, std_status *status);
+uint64_t api_Pinned_value_get_ref(api_Pinned_ref self, std_status *status);
+uint64_t api_Pinned_value_get_ref_homed(api_Pinned_ref self, std_status *status);
 void api_Pinned_value_set(api_Pinned *self, uint64_t value, std_status *status);
+void api_Pinned_value_set_ref(api_Pinned_mut self, uint64_t value, std_status *status);
+void api_Pinned_value_set_ref_homed(api_Pinned_mut self, uint64_t value, std_status *status);
 API_MUST_USE api_Pinned *api_Pinned_new(uint64_t value);
 API_MUST_USE api_Pinned *api_Pinned_new_homed(uint64_t value);
 API_MUST_USE api_Part *api_Pinned_part(const api_Pinned *self, std_status *status);
+api_Part_ref api_Pinned_part_ref(api_Pinned_ref self, std_status *status);
+api_Part_ref api_Pinned_part_ref_homed(api_Pinned_ref self, std_status *status);
 void api_Guarded_free(api_Guarded *self);
 static inline api_Guarded_ref api_Guarded_as_ref(const api_Guarded *self) {
 	api_Guarded_ref borrowed = { { self, 0, NULL, 0 } };
@@ -4700,6 +4759,8 @@ void api_local_or_new_later_future_free(api_local_or_new_later_future *future);
 API_MUST_USE api_local_or_new_later_future *api_local_or_new_later_homed(const api_Local *local, std_status *status);
 API_MUST_USE std_poll api_local_or_new_later_start_homed(const api_Local *local, api_Local **out, api_local_or_new_later_future **future, std_status *status);
 uint32_t api_bump_either(const api_Local *first, const api_Local *second, std_status *status);
+uint32_t api_bump_either_ref(const api_Local *first, api_Local_ref second, std_status *status);
+uint32_t api_bump_either_ref_homed(const api_Local *first, api_Local_ref second, std_status *status);
 uint32_t api_with_local(uint32_t (*f)(void *data, const api_Local *), void *f_data);
 uint32_t api_with_local_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data);
 uint32_t api_with_mark(uint32_t mark, uint32_t (*f)(void *data), void *f_data);

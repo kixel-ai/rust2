@@ -24,4 +24,3 @@ Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.m
 - [Kotlin](/quest/m1/ffi-native-surfaces/kotlin.md) - moves Kotlin off `Object::lent`/`Lender`
 - [values](/quest/m1/ffi-refs/values.md) - gives a borrowed value a `std_ref` form to keep
 - [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md) - gives a borrowed value holding handles a `std_ref` form to keep
-- [non-send](/quest/m1/ffi-refs/non-send.md) - gives a borrow of a non-`Send` object a `std_ref` form to keep
