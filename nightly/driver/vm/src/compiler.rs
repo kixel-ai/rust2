@@ -9,12 +9,16 @@ use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::def_id::LocalDefId;
 use rustc_span::sym;
 
-use crate::{Mode, vm};
+use crate::{
+	Mode,
+	cache::{Cache, Image},
+	vm,
+};
 
 pub struct Test {
 	pub id: LocalDefId,
 	pub name: String,
-	pub panic: bool,
+	pub panic: Option<Option<String>>,
 }
 
 impl Test {
@@ -32,6 +36,9 @@ pub struct Report {
 impl Report {
 	pub fn error(&mut self, tcx: TyCtxt<'_>, span: rustc_span::Span, kind: &str, message: &str) {
 		let span = tcx.sess.source_map().span_to_diagnostic_string(span.source_callsite());
+		self.failure(&span, kind, message);
+	}
+	pub fn failure(&mut self, span: &str, kind: &str, message: &str) {
 		self.error = Some(serde_json::json!({"kind":kind,"message":message,"span":span}));
 	}
 
@@ -44,18 +51,29 @@ impl Report {
 struct Session<'a> {
 	mode: Mode,
 	report: Report,
-	filter: &'a str,
+	filter: &'a crate::Selection<'a>,
 	tier: &'static str,
 	count: usize,
 	passed: bool,
+	cache: Option<Cache>,
+	image: Option<Image>,
 }
 
-pub fn run(args: &[String], mode: Mode, filter: &str, json: bool) -> ExitCode {
+pub fn run(args: &[String], mode: Mode, filter: &crate::Selection<'_>, json: bool) -> ExitCode {
 	if !args.iter().any(|arg| arg == "--test") {
 		eprintln!("rust2-vm: expected a --test invocation");
 		return ExitCode::FAILURE;
 	}
+	let cache = match Cache::new(args, mode, filter) {
+		Ok(c) => c,
+		Err(e) => {
+			eprintln!("rust2-vm: {e}");
+			return ExitCode::FAILURE;
+		}
+	};
 	let mut session = Session {
+		cache,
+		image: None,
 		mode,
 		filter,
 		count: 0,
@@ -67,8 +85,13 @@ pub fn run(args: &[String], mode: Mode, filter: &str, json: bool) -> ExitCode {
 			"mir"
 		},
 	};
-	let code = rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(args, &mut session));
-	let pass = code == ExitCode::SUCCESS && session.passed;
+	let pass = match session.run(args) {
+		Ok(pass) => pass,
+		Err(e) => {
+			eprintln!("rust2-vm: {e}");
+			false
+		}
+	};
 	let verdict = if pass { "pass" } else { "fail" };
 	if json {
 		println!(
@@ -87,6 +110,9 @@ pub fn run(args: &[String], mode: Mode, filter: &str, json: bool) -> ExitCode {
 
 impl Callbacks for Session<'_> {
 	fn config(&mut self, config: &mut Config) {
+		if let Some(cache) = &self.cache {
+			config.file_loader = Some(Box::new(cache.sources.clone()));
+		}
 		config.opts.output_types =
 			rustc_session::config::OutputTypes::new(&[(rustc_session::config::OutputType::Metadata, None)]);
 		if self.mode == Mode::Yolo {
@@ -125,6 +151,14 @@ impl Callbacks for Session<'_> {
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		self.tier = "mir";
 		if self.mode == Mode::Prove {
+			if let (Some(cache), Some(image)) = (&self.cache, self.image.take()) {
+				match cache.prove(tcx, image) {
+					Ok(image) => self.image = image,
+					Err(e) => {
+						tcx.dcx().err(format!("cannot validate bytecode: {e}"));
+					}
+				}
+			}
 			self.passed = tcx.dcx().has_errors().is_none();
 		} else {
 			self.evaluate(tcx);
@@ -138,6 +172,25 @@ impl Callbacks for Session<'_> {
 }
 
 impl Session<'_> {
+	fn run(&mut self, args: &[String]) -> crate::Result<bool> {
+		if let Some(cache) = &self.cache
+			&& let Some(program) = cache.load()?
+		{
+			let passed = program.execute(self.mode, &mut self.report);
+			self.count = self.report.outcomes.len();
+			if self.mode == Mode::Prove && passed {
+				self.tier = "mir";
+			}
+			return Ok(passed);
+		}
+		let code = rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(args, self));
+		let passed = code == ExitCode::SUCCESS && self.passed;
+		if passed && let (Some(cache), Some(image)) = (&self.cache, self.image.take()) {
+			cache.save(image)?;
+		}
+		Ok(passed)
+	}
+
 	fn evaluate(&mut self, tcx: TyCtxt<'_>) {
 		let mut functions = HashMap::new();
 		let mut markers = Vec::new();
@@ -145,7 +198,7 @@ impl Session<'_> {
 			if tcx.def_kind(def) == DefKind::Fn {
 				functions.insert((tcx.parent(def.to_def_id()), tcx.item_name(def.to_def_id())), def);
 			} else if let Some(name) = find_attr!(tcx, def, RustcTestMarker(name) => name.to_string())
-				&& name.contains(self.filter)
+				&& self.filter.matches(&name)
 			{
 				markers.push((def, name));
 			}
@@ -162,12 +215,10 @@ impl Session<'_> {
 				let test = Test {
 					id,
 					name,
-					panic: find_attr!(tcx, id, ShouldPanic { .. }),
+					panic: find_attr!(tcx, id, ShouldPanic { reason } => reason.map(|s|s.to_string())),
 				};
 				let output = test.output(tcx);
-				let reason = if find_attr!(tcx, id, ShouldPanic { reason: Some(_) }) {
-					Some("unsupported #[should_panic(expected = ...)]")
-				} else if !(output.is_unit()
+				let reason = if !(output.is_unit()
 					|| output.is_never()
 					|| matches!(output.kind(),ty::Adt(adt,args) if tcx.is_diagnostic_item(sym::Result,adt.did()) && args.type_at(0).is_unit()))
 				{
@@ -184,7 +235,20 @@ impl Session<'_> {
 			}
 		}
 		tests.sort_by(|a, b| a.name.cmp(&b.name));
-		self.passed = vm::evaluate(tcx, &tests, self.mode, &mut self.report) && tcx.dcx().has_errors().is_none();
+		let Some(program) = vm::lower(tcx, &tests, self.mode, &mut self.report) else {
+			return;
+		};
+		if let Some(cache) = &self.cache {
+			match cache.encode(tcx, &program) {
+				Ok(image) => self.image = image,
+				Err(e) => {
+					tcx.dcx().err(format!("cannot encode bytecode: {e}"));
+					return;
+				}
+			}
+		}
+		self.passed = tcx.dcx().has_errors().is_none()
+			&& (self.mode == Mode::Check || program.execute(self.mode, &mut self.report));
 		self.count = if self.mode == Mode::Check {
 			tests.len()
 		} else {

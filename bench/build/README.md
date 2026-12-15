@@ -265,6 +265,78 @@ Lift `splice.rs` and `splice/debug.rs` (and `macho.rs` and `pe.rs` when vango sp
 
 Reported upstream: the kla miscompile as [DioxusLabs/rustd#29](https://github.com/DioxusLabs/rustd/issues/29) and the moq-relay refusal as [DioxusLabs/rustd#30](https://github.com/DioxusLabs/rustd/issues/30).
 
+## MIR VM edit to verdict
+
+After a warm dependency build, the VM wins on a single test and on the 25 pure moq-net tests.
+Keep long searches native. On the 27 serial kla tests even replaying the bytecode takes 39 CPU-s.
+The randomized oracles include 10,000 graphs and 5,000 networks with repeated searches, each safety search constructing 1,024 mutex-protected shards.
+
+[mir-vm.py](mir-vm.py) rotates the order each round, writes the same fixed-width marker edit to the package root for each variant and checks the sorted passing test names and VM proof tier.
+It uses the codec fixture in this checkout, kla 0.4.0 from rust2 `652fdf13` (before extraction), and the [corpus](corpus.toml) hub at [moq.toml](/moq.toml)'s `build_rev` (`142b03bd`).
+Selections are `test::zigzag`, all eight codec tests, `visits_each_state_once`, kla excluding `threads_`, and moq-net's 21 `coding::` plus four `route::view::` algebra tests.
+Use `rust2-vm test coding:: route::view::` for the moq-net selection. Positional substrings match any part of a test name, and each test runs once. Repeat `--skip <substring>` to exclude matches, as in `rust2-vm test --skip threads_` for serial kla.
+Both tiers also have to refuse each of the five threaded kla tests with a source span before running any test.
+The moq-net selection excludes crypto proofs and router simulations.
+
+Measured 2026-12-14–15 on desktop, pinned to a P-core, nightly 2026-11-12.
+The interleaved runs used the release driver at `4b6d706be`. Both tiers and replay passed the same selections again after review fixes at `8beca4a9c`.
+Cells give **user + system CPU seconds / billions of retired user instructions**, medians of three edits.
+The serial kla row uses one edit per variant, with Miri from a separate run on the same host.
+Cargo builds the library test with incremental forced on or off, including in mbx.
+The codec Cargo baseline varied across runs. An earlier three-edit trial on the same host measured 0.194 s / 1.268G incremental for codec-one, so treat the codec ratios as specific to this run.
+Miri and Cargo run with one test thread. Both VM tiers reuse the captured Cargo invocation and lower the edited source.
+Replay repeats YOLO with no edit and checks identical JSON. Empty selects zero tests on the edit, including process startup, frontend, input hashing and cache publication.
+
+| selection | incremental | non-incremental | Miri | mir-vm-yolo | mir-vm-checked | replay | empty |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| codec-one | 0.656 / 4.563 | 1.770 / 13.930 | 1.215 / 8.628 | 0.077 / 0.431 | 0.103 / 0.545 | 0.045 / 0.287 | 0.079 / 0.420 |
+| codec-all | 0.671 / 4.686 | 1.817 / 13.953 | 3.484 / 30.685 | 0.179 / 0.985 | 0.147 / 0.973 | 0.066 / 0.566 | 0.084 / 0.420 |
+| kla-one | 0.376 / 1.749 | 1.334 / 10.637 | 1.016 / 9.468 | 0.108 / 0.658 | 0.142 / 0.775 | 0.042 / 0.292 | 0.069 / 0.426 |
+| kla-serial | 1.163 / 12.388 | 2.259 / 21.509 | 7575.073 / 101044.274 | 42.747 / 643.141 | 39.952 / 647.995 | 39.099 / 642.177 | 0.074 / 0.426 |
+| moq-hub | 2.430 / 14.576 | 12.725 / 95.015 | 12.571 / 129.525 | 0.964 / 5.337 | 1.474 / 8.756 | 0.083 / 0.753 | 0.839 / 4.659 |
+
+Speedups divide each baseline by the corresponding VM median before rounding, in **CPU / instructions** order.
+
+| selection | incremental / yolo | incremental / checked | non-incr. / yolo | non-incr. / checked | Miri / yolo | Miri / checked |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| codec-one | 8.55× / 10.58× | 6.34× / 8.37× | 23.06× / 32.29× | 17.11× / 25.56× | 15.83× / 20.00× | 11.74× / 15.83× |
+| codec-all | 3.75× / 4.76× | 4.55× / 4.81× | 10.17× / 14.16× | 12.33× / 14.34× | 19.50× / 31.15× | 23.65× / 31.53× |
+| kla-one | 3.49× / 2.66× | 2.66× / 2.26× | 12.39× / 16.18× | 9.42× / 13.73× | 9.44× / 14.40× | 7.17× / 12.22× |
+| kla-serial | 0.027× / 0.019× | 0.029× / 0.019× | 0.053× / 0.033× | 0.057× / 0.033× | 177.21× / 157.11× | 189.61× / 155.93× |
+| moq-hub | 2.52× / 2.73× | 1.65× / 1.66× | 13.19× / 17.80× | 8.63× / 10.85× | 13.03× / 24.27× | 8.53× / 14.79× |
+
+Separate [workspace rebuild reference](#dev-dynamic-linking-and-mbxs-uncached-compilations), measured on nixos on 2026-11-27 without execution or a same-test ratio.
+
+| scenario | non-incremental CPU-s / G instructions |
+| --- | ---: |
+| moq test-edit, cargo nextest run --no-run | 526 / 1021 |
+
+**Stage 2.** Prototype a persistent frontend for small selections and hub edits.
+The empty-selection floor accounts for 4.66 of 5.34G instructions on moq-net and 0.42 of 0.43G on one codec test.
+Measure dependency hashing separately before attributing all of this to rustc. Even a replay reads the full dependency artifacts.
+On serial kla, execution dominates at 642 to 643G instructions with or without the frontend.
+
+**Execution cost.** For the 1,000-varint loop, subtract the empty selection in each pair, then take the median of seven warm pairs.
+The previous driver took 48.25 ms / 0.543G and bytecode replay took 15.30 ms / 0.267G, a **3.15× CPU / 2.03× instruction** improvement on this host.
+The [original spike](/quest/m2/mir-vm/README.md) reported 613k steps at about 6M/s, implying 102 ms or about 6.7× relative to that estimate.
+Only the first comparison is a paired measurement. It includes test-specific lowering on the old driver and decoding on replay.
+The [maintainer decision](https://github.com/kixel-ai/rust2/pull/1866#issuecomment-7749127020) closes the bytecode work at the measured 3.15×. The original 5–10× execution target remains unproven.
+
+Reproduce from the repository root with full git history, a local moq checkout containing the pin, and access to perf counters.
+Use `instructions:u` on a non-hybrid CPU. For the last command, save the previous release driver before rebuilding.
+
+```sh
+nix develop .#sanitize
+unset CARGO_PROFILE_DEV_DEBUG
+export PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TOOLCHAIN/bin:$PATH"
+quest gate cargo build --release --manifest-path nightly/Cargo.toml -p rust2-vm
+quest gate cargo miri setup
+quest gate python3 bench/build/mir-vm.py --cpu 2 --event cpu_core/instructions/u --diagnostics --runs 3 \
+  --case codec-one --case codec-all --case kla-one --case moq-hub
+quest gate --timeout 8h python3 bench/build/mir-vm.py --cpu 3 --event cpu_core/instructions/u --diagnostics --runs 1 --case kla-serial
+quest gate python3 bench/build/mir-vm.py --cpu 4 --event cpu_core/instructions/u --runs 7 --varints --baseline .tmp/baseline
+```
+
 ## Edit to run
 
 Measured on 2026-11-29 for the edit-to-run baseline: how long after a moq-net body edit moq-relay runs the changed code.

@@ -5,9 +5,11 @@ use std::rc::Rc;
 
 use super::*;
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) enum Op {
 	Argument(usize),
+	PanicDisplay(usize),
+	Assert(usize, usize),
 	Arguments(Rc<[Piece]>),
 	Literal,
 	ToString(usize),
@@ -18,65 +20,143 @@ pub(super) enum Op {
 	FromUtf8,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub(super) enum Piece {
 	Text(String),
-	Arg(usize, FormattingOptions),
+	Arg(usize, Options),
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct Method<'tcx> {
-	ty: ty::Ty<'tcx>,
-	guest: Option<Instance<'tcx>>,
+#[derive(Serialize, Deserialize)]
+pub(super) struct Method {
+	depth: usize,
+	kind: Kind,
+	shapes: Vec<Vec<Variant>>,
 	debug: bool,
 }
 
-fn method<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>, debug: bool) -> Option<Method<'tcx>> {
-	let base = ty.peel_refs();
-	let guest = if base.is_integral()
-		|| base.is_bool()
-		|| base.is_str()
-		|| is_string(tcx, base)
-		|| matches!(base.kind(), ty::Float(ty::FloatTy::F32 | ty::FloatTy::F64))
-	{
-		None
-	} else {
-		let trait_id = tcx.get_diagnostic_item(rustc_span::Symbol::intern(if debug { "Debug" } else { "Display" }))?;
-		let fmt = tcx
-			.associated_items(trait_id)
-			.in_definition_order()
-			.find(|item| item.is_fn())?;
-		let instance = Instance::try_resolve(
-			tcx,
-			TypingEnv::fully_monomorphized(),
-			fmt.def_id,
-			tcx.mk_args(&[base.into()]),
-		)
-		.ok()??;
-		if debug && native_debug(tcx, base, instance) {
-			None
-		} else if matches!(instance.def, ty::InstanceKind::Item(_)) && tcx.is_mir_available(instance.def_id()) {
-			Some(instance)
-		} else {
-			return None;
-		}
-	};
-	Some(Method { ty, guest, debug })
+#[derive(Serialize, Deserialize)]
+enum Kind {
+	Number(scalar::Number),
+	Bool,
+	Str,
+	Utf8,
+	Poison,
+	Map(Box<Kind>, Box<Kind>),
+	Sequence(Box<Kind>),
+	Ref(Box<Kind>),
+	Adt(usize),
+	Guest(usize),
 }
 
-// A derived formatter can use the host's builders only when every field can
-// too. A user-written implementation must run from its own validated MIR.
-fn native_debug<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>, instance: Instance<'tcx>) -> bool {
-	let ty::Adt(adt, args) = *ty.kind() else { return false };
-	if utf8_error(tcx, adt) {
-		return true;
+#[derive(Serialize, Deserialize)]
+struct Variant {
+	name: String,
+	tuple: bool,
+	fields: Vec<(String, Kind)>,
+}
+
+fn native<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	ty: ty::Ty<'tcx>,
+	debug: bool,
+	shapes: &mut Vec<(ty::Ty<'tcx>, Vec<Variant>)>,
+) -> Option<Kind> {
+	if let ty::Ref(_, inner, _) = *ty.kind() {
+		let kind = native(tcx, inner, debug, shapes)?;
+		return Some(if inner.is_str() || inner.is_slice() {
+			kind
+		} else {
+			Kind::Ref(Box::new(kind))
+		});
 	}
-	tcx.impl_of_assoc(instance.def_id())
-		.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp))
-		&& adt.all_fields().all(|field| {
+	if ty.is_bool() {
+		return Some(Kind::Bool);
+	}
+	if ty.is_str() || is_string(tcx, ty) {
+		return Some(Kind::Str);
+	}
+	if !ty.is_char()
+		&& let Some(number) = scalar::Number::new(tcx, ty)
+	{
+		return Some(Kind::Number(number));
+	}
+	if !debug {
+		return None;
+	}
+	if let ty::Array(t, _) | ty::Slice(t) = *ty.kind() {
+		return Some(Kind::Sequence(Box::new(native(tcx, t, true, shapes)?)));
+	}
+	if let Some(id) = shapes.iter().position(|(t, _)| *t == ty) {
+		return Some(Kind::Adt(id));
+	}
+	if let ty::Tuple(items) = *ty.kind() {
+		let fields = items
+			.iter()
+			.map(|t| Some((String::new(), native(tcx, t, true, shapes)?)))
+			.collect::<Option<_>>()?;
+		let id = shapes.len();
+		shapes.push((
+			ty,
+			vec![Variant {
+				name: String::new(),
+				tuple: true,
+				fields,
+			}],
+		));
+		return Some(Kind::Adt(id));
+	}
+	let ty::Adt(adt, args) = *ty.kind() else { return None };
+	if map::family(tcx, ty) == Some(map::Family::Map) {
+		return Some(Kind::Map(
+			Box::new(native(tcx, args.type_at(0), true, shapes)?),
+			Box::new(native(tcx, args.type_at(1), true, shapes)?),
+		));
+	}
+	if shared::family(tcx, ty) == Some(shared::Family::Poison) {
+		return Some(Kind::Poison);
+	}
+	if utf8_error(tcx, adt) {
+		return Some(Kind::Utf8);
+	}
+	if tcx.is_diagnostic_item(sym::Vec, adt.did()) {
+		return Some(Kind::Sequence(Box::new(native(tcx, args.type_at(0), true, shapes)?)));
+	}
+	let instance = formatter(tcx, ty, true)?;
+	if !rust2_driver::builtin_derived(tcx, tcx.impl_of_assoc(instance.def_id())?) {
+		return None;
+	}
+	// Reserve the shape before walking fields. A Vec of the same
+	// derived type refers back to this entry.
+	let id = shapes.len();
+	shapes.push((ty, vec![]));
+	for v in adt.variants() {
+		let mut fields = Vec::new();
+		for field in &v.fields {
 			let ty = tcx.normalize_erasing_regions(TypingEnv::fully_monomorphized(), field.ty(tcx, args));
-			!ty.is_ref() && method(tcx, ty, true).is_some_and(|m| m.guest.is_none())
-		})
+			fields.push((field.name.to_string(), native(tcx, ty, true, shapes)?));
+		}
+		shapes[id].1.push(Variant {
+			name: v.name.to_string(),
+			tuple: v.ctor.is_some(),
+			fields,
+		});
+	}
+	Some(Kind::Adt(id))
+}
+
+fn formatter<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>, debug: bool) -> Option<Instance<'tcx>> {
+	let trait_id = tcx.get_diagnostic_item(rustc_span::Symbol::intern(if debug { "Debug" } else { "Display" }))?;
+	let fmt = tcx
+		.associated_items(trait_id)
+		.in_definition_order()
+		.find(|item| item.is_fn())?;
+	Instance::try_resolve(
+		tcx,
+		TypingEnv::fully_monomorphized(),
+		fmt.def_id,
+		tcx.mk_args(&[ty.into()]),
+	)
+	.ok()?
 }
 
 pub(super) fn utf8_error(tcx: TyCtxt<'_>, adt: ty::AdtDef<'_>) -> bool {
@@ -87,34 +167,71 @@ pub(super) fn utf8_error(tcx: TyCtxt<'_>, adt: ty::AdtDef<'_>) -> bool {
 
 pub(super) type Site<'a, 'tcx> = (&'a Body<'tcx>, &'a [rustc_span::Spanned<Operand<'tcx>>]);
 
+pub(super) fn method<'tcx>(
+	lower: &mut Lower<'tcx>,
+	mut ty: ty::Ty<'tcx>,
+	debug: bool,
+) -> std::result::Result<usize, &'static str> {
+	let tcx = lower.tcx;
+	let mut depth = 0;
+	while let ty::Ref(_, inner, _) = *ty.kind() {
+		if !inner.is_str() && !inner.is_slice() {
+			depth += 1;
+		}
+		ty = inner;
+	}
+	let mut shapes = vec![];
+	let kind = if let Some(kind) = native(tcx, ty, debug, &mut shapes) {
+		kind
+	} else {
+		let instance = formatter(tcx, ty, debug).ok_or("unsupported formatting method")?;
+		shapes.clear();
+		Kind::Guest(lower.register(instance))
+	};
+	lower.methods.push(Method {
+		kind,
+		depth,
+		debug,
+		shapes: shapes.into_iter().map(|(_, v)| v).collect(),
+	});
+	Ok(lower.methods.len() - 1)
+}
+
 pub(super) fn resolve<'tcx>(
-	tcx: TyCtxt<'tcx>,
+	lower: &mut Lower<'tcx>,
 	site: Option<Site<'_, 'tcx>>,
 	id: rustc_span::def_id::DefId,
 	args: ty::GenericArgs<'tcx>,
-	methods: &mut Vec<Method<'tcx>>,
-	mut enqueue: impl FnMut(Instance<'tcx>),
-) -> std::result::Result<Option<Call<'tcx>>, &'static str> {
+) -> std::result::Result<Option<Call>, &'static str> {
 	if id.is_local() {
 		return Ok(None);
 	}
+	let tcx = lower.tcx;
 	let name = tcx.item_name(id);
 	let diagnostic = |item| tcx.is_diagnostic_item(rustc_span::Symbol::intern(item), id);
-	let mut register = |debug| -> std::result::Result<usize, &'static str> {
-		let m = method(tcx, args.types().next().ok_or("missing formatting type")?, debug)
-			.ok_or("unsupported formatting method")?;
-		if let Some(target) = m.guest {
-			enqueue(target);
-		}
-		methods.push(m);
-		Ok(methods.len() - 1)
-	};
+	if tcx.lang_items().panic_display() == Some(id) {
+		return Ok(Some(Call::Format(Op::PanicDisplay(method(
+			lower,
+			args.type_at(0),
+			false,
+		)?))));
+	}
+	if lower.observe_message
+		&& name.as_str() == "assert_failed"
+		&& rustc_middle::ty::print::with_no_visible_paths!(tcx.def_path_str(id)) == "core::panicking::assert_failed"
+	{
+		return Ok(Some(Call::Format(Op::Assert(
+			method(lower, args.type_at(0), true)?,
+			method(lower, args.type_at(1), true)?,
+		))));
+	}
+	let mut register = |debug| method(lower, args.types().next().ok_or("missing formatting type")?, debug);
 	let owner = tcx
 		.inherent_impl_of_assoc(id)
 		.map(|imp| tcx.type_of(imp).instantiate_identity().skip_norm_wip());
 	let op = if diagnostic("to_string_method") {
 		if args.type_at(0).is_str() || is_string(tcx, args.type_at(0)) {
-			return Ok(Some(Call::ToVec(tcx.types.u8, None)));
+			return Ok(Some(Call::ToVec(None, None)));
 		}
 		Op::ToString(register(false)?)
 	} else if diagnostic("string_from_utf8") {
@@ -231,38 +348,16 @@ fn decode(mut bytes: &[u8], count: usize) -> Option<Vec<Piece>> {
 				));
 			}
 			0xc0..=0xcf => {
-				let mut options = FormattingOptions::new();
+				let mut options = Options::default();
 				if tag & 1 != 0 {
-					let flags = u32::from_le_bytes(bytes.split_off(..4)?.try_into().ok()?);
-					options
-						.fill(char::from_u32(flags & 0x1fffff)?)
-						.sign(match (flags >> 21) & 3 {
-							0 => None,
-							1 => Some(fmt::Sign::Plus),
-							2 => Some(fmt::Sign::Minus),
-							_ => return None,
-						})
-						.alternate(flags & (1 << 23) != 0)
-						.sign_aware_zero_pad(flags & (1 << 24) != 0)
-						.debug_as_hex(match (flags >> 25) & 3 {
-							0 => None,
-							1 => Some(fmt::DebugAsHex::Lower),
-							2 => Some(fmt::DebugAsHex::Upper),
-							_ => return None,
-						})
-						.align(match flags >> 29 {
-							0 => Some(fmt::Alignment::Left),
-							1 => Some(fmt::Alignment::Right),
-							2 => Some(fmt::Alignment::Center),
-							3 => None,
-							_ => return None,
-						});
+					options.flags = Some(u32::from_le_bytes(bytes.split_off(..4)?.try_into().ok()?));
+					options.decode()?;
 				}
 				if tag & 2 != 0 {
-					options.width(Some(u16::from_le_bytes(bytes.split_off(..2)?.try_into().ok()?)));
+					options.width = Some(u16::from_le_bytes(bytes.split_off(..2)?.try_into().ok()?));
 				}
 				if tag & 4 != 0 {
-					options.precision(Some(u16::from_le_bytes(bytes.split_off(..2)?.try_into().ok()?)));
+					options.precision = Some(u16::from_le_bytes(bytes.split_off(..2)?.try_into().ok()?));
 				}
 				if tag & 8 != 0 {
 					next = u16::from_le_bytes(bytes.split_off(..2)?.try_into().ok()?) as usize;
@@ -278,23 +373,71 @@ fn decode(mut bytes: &[u8], count: usize) -> Option<Vec<Piece>> {
 	}
 }
 
-// Host debug builders supply field punctuation and pretty indentation.
-struct Native<'a, 'tcx> {
-	vm: &'a Machine<'tcx>,
-	at: Address,
-	ty: ty::Ty<'tcx>,
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub(super) struct Options {
+	flags: Option<u32>,
+	width: Option<u16>,
+	precision: Option<u16>,
+}
+impl Options {
+	fn decode(&self) -> Option<FormattingOptions> {
+		let mut options = FormattingOptions::new();
+		if let Some(flags) = self.flags {
+			options
+				.fill(char::from_u32(flags & 0x1fffff)?)
+				.sign(match (flags >> 21) & 3 {
+					0 => None,
+					1 => Some(fmt::Sign::Plus),
+					2 => Some(fmt::Sign::Minus),
+					_ => return None,
+				})
+				.alternate(flags & (1 << 23) != 0)
+				.sign_aware_zero_pad(flags & (1 << 24) != 0)
+				.debug_as_hex(match (flags >> 25) & 3 {
+					0 => None,
+					1 => Some(fmt::DebugAsHex::Lower),
+					2 => Some(fmt::DebugAsHex::Upper),
+					_ => return None,
+				})
+				.align(match flags >> 29 {
+					0 => Some(fmt::Alignment::Left),
+					1 => Some(fmt::Alignment::Right),
+					2 => Some(fmt::Alignment::Center),
+					3 => None,
+					_ => return None,
+				});
+		}
+		options.width(self.width).precision(self.precision);
+		Some(options)
+	}
 }
 
-impl Debug for Native<'_, '_> {
+struct Native<'a> {
+	vm: &'a Program,
+	shapes: &'a [Vec<Variant>],
+	at: Address,
+	kind: &'a Kind,
+}
+
+impl Debug for Native<'_> {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		let value = self.vm.arena.read(self.at).map_err(|_| fmt::Error)?;
-		match value {
-			Value::Bits(n) => match self.ty.kind() {
-				ty::Float(ty::FloatTy::F32) => Debug::fmt(&f32::from_bits(*n as u32), f),
-				ty::Float(ty::FloatTy::F64) => Debug::fmt(&f64::from_bits(*n as u64), f),
-				ty::Bool => Debug::fmt(&(*n != 0), f),
-				ty::Uint(_) => Debug::fmt(n, f),
-				ty::Int(_) => match self.vm.width(self.ty).map_err(|_| fmt::Error)? {
+		match (self.kind, value) {
+			(Kind::Ref(kind), Value::Ref(at)) => Debug::fmt(
+				&Native {
+					vm: self.vm,
+					shapes: self.shapes,
+					at: *at,
+					kind,
+				},
+				f,
+			),
+			(Kind::Bool, Value::Bits(n)) => Debug::fmt(&(*n != 0), f),
+			(Kind::Number(number), Value::Bits(n)) => match number {
+				scalar::Number::F32 => Debug::fmt(&f32::from_bits(*n as u32), f),
+				scalar::Number::F64 => Debug::fmt(&f64::from_bits(*n as u64), f),
+				scalar::Number::Int(i) if !i.signed => Debug::fmt(n, f),
+				scalar::Number::Int(i) => match i.width {
 					8 => Debug::fmt(&(*n as i8), f),
 					16 => Debug::fmt(&(*n as i16), f),
 					32 => Debug::fmt(&(*n as i32), f),
@@ -302,37 +445,73 @@ impl Debug for Native<'_, '_> {
 					128 => Debug::fmt(&(*n as i128), f),
 					_ => Err(fmt::Error),
 				},
-				_ => Err(fmt::Error),
 			},
-			Value::Vector(_) if is_string(self.vm.tcx, self.ty) => {
+			(Kind::Str, _) => {
 				let bytes = self.vm.bytes(&Value::Ref(self.at)).map_err(|_| fmt::Error)?;
 				Debug::fmt(&String::from_utf8(bytes).map_err(|_| fmt::Error)?, f)
 			}
-			Value::Utf8Error(error) => Debug::fmt(error, f),
-			Value::Fields(fields) | Value::Enum(_, fields) => {
-				let ty::Adt(adt, args) = *self.ty.kind() else {
-					return Err(fmt::Error);
-				};
-				let variant = match value {
-					Value::Enum(index, _) => adt.variant(*index),
-					_ => adt.non_enum_variant(),
-				};
-				let name = variant.name.as_str();
-				let items = variant.fields.iter().zip(fields).map(|(field, &at)| {
-					let tcx = self.vm.tcx;
-					let ty = tcx.normalize_erasing_regions(TypingEnv::fully_monomorphized(), field.ty(tcx, args));
-					(field.name, Native { vm: self.vm, at, ty })
+			(Kind::Map(k, v), Value::Map(nodes)) => {
+				let mut builder = f.debug_map();
+				for node in nodes {
+					builder.entry(
+						&Native {
+							vm: self.vm,
+							shapes: self.shapes,
+							at: node.key,
+							kind: k,
+						},
+						&Native {
+							vm: self.vm,
+							shapes: self.shapes,
+							at: node.value.ok_or(fmt::Error)?,
+							kind: v,
+						},
+					);
+				}
+				builder.finish()
+			}
+			(Kind::Sequence(kind), _) => {
+				let view = self.vm.view(&Value::Ref(self.at)).map_err(|_| fmt::Error)?;
+				let fields = self.vm.elements(view).map_err(|_| fmt::Error)?;
+				f.debug_list()
+					.entries(fields.iter().map(|&at| Native {
+						vm: self.vm,
+						shapes: self.shapes,
+						at,
+						kind,
+					}))
+					.finish()
+			}
+			(Kind::Poison, _) => f.debug_struct("PoisonError").finish_non_exhaustive(),
+			(Kind::Utf8, Value::Utf8Error(error)) => Debug::fmt(error, f),
+			(Kind::Adt(id), Value::Fields(fields) | Value::Enum(_, fields)) => {
+				let variants = &self.shapes[*id];
+				let index = if let Value::Enum(i, _) = value { i.0 } else { 0 };
+				let v = variants.get(index).ok_or(fmt::Error)?;
+				let items = v.fields.iter().zip(fields).map(|((name, kind), &at)| {
+					(
+						name,
+						Native {
+							vm: self.vm,
+							shapes: self.shapes,
+							at,
+							kind,
+						},
+					)
 				});
-				if variant.ctor.is_some() {
-					let mut builder = f.debug_tuple(name);
-					for (_, v) in items {
-						builder.field(&v);
+				if v.tuple {
+					if v.name.is_empty() && fields.is_empty() {
+						return f.write_str("()");
+					}
+					let mut builder = f.debug_tuple(&v.name);
+					for (_, item) in items {
+						builder.field(&item);
 					}
 					builder.finish()
 				} else {
-					let mut builder = f.debug_struct(name);
-					for (key, v) in items {
-						builder.field(key.as_str(), &v);
+					let mut builder = f.debug_struct(&v.name);
+					for (name, item) in items {
+						builder.field(name, &item);
 					}
 					builder.finish()
 				}
@@ -342,8 +521,8 @@ impl Debug for Native<'_, '_> {
 	}
 }
 
-impl<'tcx> Machine<'tcx> {
-	fn bytes(&self, value: &Value) -> Result<Vec<u8>> {
+impl Program {
+	pub(super) fn bytes(&self, value: &Value) -> Result<Vec<u8>> {
 		self.elements(self.view(value)?)?
 			.iter()
 			.map(|&at| Ok(self.arena.read(at)?.clone().bits()? as u8))
@@ -358,28 +537,20 @@ impl<'tcx> Machine<'tcx> {
 		)
 	}
 
-	fn render(&mut self, index: usize, mut at: Address, options: FormattingOptions) -> Result<String> {
-		let Method { mut ty, guest, debug } = self.methods[index];
-		while let ty::Ref(_, inner, _) = *ty.kind() {
-			if inner.is_str() {
-				let s = String::from_utf8(self.bytes(self.arena.read(at)?)?).map_err(|_| Failure::InvalidMir)?;
-				let mut text = String::new();
-				let mut f = options.create_formatter(&mut text);
-				if debug {
-					Debug::fmt(&s, &mut f)
-				} else {
-					Display::fmt(&s, &mut f)
-				}
-				.map_err(|_| Failure::InvalidMir)?;
-				return Ok(text);
-			}
+	pub(super) fn render(&mut self, index: usize, mut at: Address, options: FormattingOptions) -> Result<String> {
+		let Method {
+			depth,
+			ref kind,
+			debug,
+			ref shapes,
+		} = self.methods[index];
+		for _ in 0..depth {
 			let Value::Ref(next) = self.arena.read(at)? else {
 				return Err(Failure::InvalidMir);
 			};
 			at = *next;
-			ty = inner;
 		}
-		if let Some(target) = guest {
+		if let Kind::Guest(target) = *kind {
 			let out = self.arena.alloc(Some(Value::Writer(String::new())));
 			let result = self.call(target, vec![Value::Ref(at), Value::Ref(out)])?;
 			let Some(Value::Writer(s)) = self.arena.end(out)? else {
@@ -399,20 +570,30 @@ impl<'tcx> Machine<'tcx> {
 		let mut text = String::new();
 		let mut f = options.create_formatter(&mut text);
 		if debug {
-			Debug::fmt(&Native { vm: self, at, ty }, &mut f)
-		} else if is_string(self.tcx, ty) {
+			Debug::fmt(
+				&Native {
+					vm: self,
+					at,
+					kind,
+					shapes,
+				},
+				&mut f,
+			)
+		} else if matches!(kind, Kind::Str) {
 			let text = String::from_utf8(self.bytes(&Value::Ref(at))?).map_err(|_| Failure::InvalidMir)?;
 			Display::fmt(&text, &mut f)
 		} else {
 			let n = self.arena.read(at)?.clone().bits()?;
-			if ty == self.tcx.types.f32 {
+			if matches!(kind, Kind::Number(scalar::Number::F32)) {
 				Display::fmt(&f32::from_bits(n as u32), &mut f)
-			} else if ty == self.tcx.types.f64 {
+			} else if matches!(kind, Kind::Number(scalar::Number::F64)) {
 				Display::fmt(&f64::from_bits(n as u64), &mut f)
-			} else if ty.is_bool() {
+			} else if matches!(kind, Kind::Bool) {
 				Display::fmt(&(n != 0), &mut f)
-			} else if ty.is_signed() {
-				let shift = 128 - self.width(ty)?;
+			} else if let Kind::Number(scalar::Number::Int(i)) = kind
+				&& i.signed
+			{
+				let shift = 128 - i.width;
 				Display::fmt(&(((n << shift) as i128) >> shift), &mut f)
 			} else {
 				Display::fmt(&n, &mut f)
@@ -422,7 +603,19 @@ impl<'tcx> Machine<'tcx> {
 		Ok(text)
 	}
 
-	fn format_args(&mut self, value: &Value) -> Result<String> {
+	fn render_operand(&mut self, method: usize, value: &Value) -> Result<String> {
+		match value {
+			Value::Ref(at) => self.render(method, *at, FormattingOptions::new()),
+			Value::Slice(_) => {
+				let at = self.arena.alloc(Some(value.clone()));
+				let result = self.render(method, at, FormattingOptions::new());
+				self.arena.release(at)?;
+				result
+			}
+			_ => Err(Failure::InvalidMir),
+		}
+	}
+	pub(super) fn format_args(&mut self, value: &Value) -> Result<String> {
 		let Value::Arguments(pieces, args) = value else {
 			return Err(Failure::InvalidMir);
 		};
@@ -434,7 +627,7 @@ impl<'tcx> Machine<'tcx> {
 					let Some(Value::Argument(method, at)) = args.get(*index) else {
 						return Err(Failure::InvalidMir);
 					};
-					out.push_str(&self.render(*method, *at, *options)?);
+					out.push_str(&self.render(*method, *at, options.decode().ok_or(Failure::InvalidMir)?)?);
 				}
 			}
 		}
@@ -476,6 +669,33 @@ impl<'tcx> Machine<'tcx> {
 			(Op::Literal, [s]) => {
 				let text = String::from_utf8(self.bytes(s)?).map_err(|_| Failure::InvalidMir)?;
 				Value::Arguments(Rc::from([Piece::Text(text)]), vec![])
+			}
+			(Op::PanicDisplay(method), [value]) => {
+				let site = self.span;
+				self.panic_message = Some(self.render_operand(method, value)?);
+				self.span = site;
+				return Err(Failure::Panic);
+			}
+			(Op::Assert(left, right), [Value::Enum(kind, _), a, b, Value::Enum(_, message)]) => {
+				let site = self.span;
+				let op = match kind.0 {
+					0 => "==",
+					1 => "!=",
+					_ => return Err(Failure::InvalidMir),
+				};
+				let mut out = format!("assertion `left {op} right` failed");
+				if let Some(&at) = message.first() {
+					let arguments = self.arena.read(at)?.clone();
+					out.push_str(": ");
+					out.push_str(&self.format_args(&arguments)?);
+				}
+				out.push_str("\n  left: ");
+				out.push_str(&self.render_operand(left, a)?);
+				out.push_str("\n right: ");
+				out.push_str(&self.render_operand(right, b)?);
+				self.span = site;
+				self.panic_message = Some(out);
+				return Err(Failure::Panic);
 			}
 			(Op::ToString(method), [Value::Ref(at)]) => {
 				let text = self.render(method, *at, FormattingOptions::new())?;

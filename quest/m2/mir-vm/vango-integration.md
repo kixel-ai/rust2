@@ -14,16 +14,12 @@ Settled in [mir-vm epic](/quest/m2/mir-vm/README.md): ✅ drop the separate `war
   - Preserve explicit proof-tier boundaries: pre-execution static refusal rejects unsupported `unsafe`/FFI/threaded constructs with source spans and never silently falls back to native execution behind `--yolo` or `--mir`.
   - Retire `driver/vm`'s temporary `--save-args` / `--args-file` runner once `vango test --yolo` and `vango test --mir` pass, keeping `driver/vm` focused on its library API and single-crate `rustc_driver` CLI.
 - **Verification and benchmark:**
-  - Verify automatic cache invalidation (both `.rmeta` and `.r2ir`) across body edits, transitive hub-to-downstream edits, `include_str!`/`env!` changes, added/removed modules, feature flag changes, `Cargo.toml`/`Cargo.lock` edits, `build.rs` edits, proc-macro edits, `--filter` selection changes, and `driver/vm` rebuilds; verify a `yolo`-only `.r2ir` entry is treated as a cache miss for `--yolo --prove` and `--mir`; and verify compiler warnings stored with a `.r2ir` entry replay on cache hits with warn-to-deny promotion.
+  - Verify automatic cache invalidation (both `.rmeta` and `.r2ir`) across body edits, transitive hub-to-downstream edits, `include_str!`/`env!` changes, added/removed modules, feature flag changes, `Cargo.toml`/`Cargo.lock` edits, `build.rs` edits, proc-macro edits, positional filter and `--skip` changes, and `driver/vm` rebuilds; verify a `yolo`-only `.r2ir` entry is treated as a cache miss for `--yolo --prove` and `--mir`; and verify compiler warnings stored with a `.r2ir` entry replay on cache hits with warn-to-deny promotion.
   - Extend [the build-speed benchmark](/bench/build/README.md) with end-to-end same-test edit-to-verdict `perf stat` retired instructions and CPU-seconds for `vango test --yolo`, `vango test --yolo --prove`, and `vango test --mir` vs native `vango test` and `cargo test` on `codec-fixture`, `kla` (27 serial unit tests), and `moq-net` hub edits.
 
 ## Hosts
 
 - linux - [the build-speed benchmark](/bench/build/README.md) runs in a Linux Nix dev shell that reads perf counters
-
-## Required
-
-- [Lower MIR to flat bytecode, pass kla and moq-net pure tests, and benchmark CPU](/quest/m2/mir-vm/bytecode-and-std.md) - supplies the fast `.r2ir` bytecode backend, `kla`/`moq-net` shims, and `bench/build` variants that this quest extends
 
 ## Related
 

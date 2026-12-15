@@ -16,6 +16,7 @@ extern crate rustc_span;
 extern crate rustc_trait_selection;
 
 mod arena;
+mod cache;
 mod compiler;
 mod tracing;
 mod vm;
@@ -27,7 +28,7 @@ use std::process::{Command, ExitCode};
 use rust2_driver::{launch, rustc};
 use rustc_session::config::host_tuple;
 
-const USAGE: &str = "rust2-vm test [--yolo [--prove]] [--filter <substr>] [--json] [--save-args <path> | --args-file <path>]\nrust2-vm check [--json]\nCargo capture selects the package’s library unit tests.";
+const USAGE: &str = "rust2-vm test [--yolo [--prove]] [<substr>]... [--skip <substr>]... [--json] [--save-args <path> | --args-file <path>]\nrust2-vm check [--json]\nCargo capture selects the package’s library unit tests.";
 
 /// Which analysis must finish before reporting success.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,7 +45,15 @@ pub enum Mode {
 
 /// Run a single test crate with rustc arguments, including argv[0].
 pub fn run(args: &[String], mode: Mode, filter: &str, json: bool) -> ExitCode {
-	compiler::run(args, mode, filter, json)
+	compiler::run(
+		args,
+		mode,
+		&Selection {
+			include: vec![filter],
+			exclude: vec![],
+		},
+		json,
+	)
 }
 
 /// Run the CLI, Cargo wrapper, or vango version probe.
@@ -85,6 +94,18 @@ pub fn main() -> ExitCode {
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+#[derive(Default, serde::Serialize)]
+struct Selection<'a> {
+	include: Vec<&'a str>,
+	exclude: Vec<&'a str>,
+}
+impl Selection<'_> {
+	fn matches(&self, name: &str) -> bool {
+		(self.include.is_empty() || self.include.iter().any(|s| name.contains(s)))
+			&& !self.exclude.iter().any(|s| name.contains(s))
+	}
+}
+
 fn cli(args: &[String]) -> Result<ExitCode> {
 	let mut args = args.iter().map(String::as_str);
 	let mut mode = match args.next() {
@@ -96,7 +117,7 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 		}
 		_ => return Err(USAGE.into()),
 	};
-	let mut filter = "";
+	let mut filter = Selection::default();
 	let mut json = false;
 	let mut save = None;
 	let mut replay = None;
@@ -105,13 +126,14 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 			"--json" => json = true,
 			"--yolo" if mode == Mode::Test => mode = Mode::Yolo,
 			"--prove" if mode == Mode::Yolo => mode = Mode::Prove,
-			"--filter" if mode != Mode::Check => filter = args.next().ok_or(USAGE)?,
+			_ if mode != Mode::Check && !arg.starts_with('-') => filter.include.push(arg),
+			"--skip" if mode != Mode::Check => filter.exclude.push(args.next().ok_or(USAGE)?),
 			"--save-args" if replay.is_none() && save.is_none() => save = Some(args.next().ok_or(USAGE)?),
 			"--args-file" if save.is_none() && replay.is_none() => replay = Some(args.next().ok_or(USAGE)?),
 			"--" if save.is_none() && replay.is_none() => {
 				let mut direct = vec!["rustc".to_owned()];
 				direct.extend(args.map(String::from));
-				return Ok(run(&direct, mode, filter, json));
+				return Ok(compiler::run(&direct, mode, &filter, json));
 			}
 			_ => return Err(USAGE.into()),
 		}
@@ -143,8 +165,9 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 		if json {
 			child.arg("--json");
 		}
-		if !filter.is_empty() {
-			child.args(["--filter", filter]);
+		child.args(filter.include);
+		for item in filter.exclude {
+			child.args(["--skip", item]);
 		}
 		return Ok(if child.arg("--").args(&argv[1..]).status()?.success() {
 			ExitCode::SUCCESS
@@ -152,7 +175,7 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 			ExitCode::FAILURE
 		});
 	}
-	Ok(run(&argv, mode, filter, json))
+	Ok(compiler::run(&argv, mode, &filter, json))
 }
 
 // Cargo can reuse a checked dependency. It must never consider the intercepted

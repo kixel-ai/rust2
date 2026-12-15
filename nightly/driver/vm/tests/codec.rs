@@ -39,6 +39,9 @@ rustflags = ["--cfg", "vm_config", "--check-cfg=cfg(vm_config)"]
 name="vm-capture"
 version="0.1.0"
 edition="2024"
+[dependencies]
+bytes="=1.12.1"
+hashbrown="=0.17.2"
 "#,
 	)
 	.unwrap();
@@ -54,6 +57,48 @@ fn captured() {
 	assert!(cfg!(vm_config));
 	assert!(env!("CARGO_PKG_NAME") == "vm-capture");
 	assert!(option_env!("VM_TEST_VALUE") == Some("from-script"));
+    use bytes::{Buf, BufMut, Bytes, BytesMut};
+    let mut b = BytesMut::new();
+    b.put_u8(1);
+    b.extend_from_slice(&[2,3,4]);
+    let mut packet = b.freeze();
+    let saved = packet.clone();
+    packet.advance(1);
+    assert_eq!(packet.split_to(2).chunk(), &[2,3]);
+    assert_eq!(packet.remaining(), 1);
+    assert_eq!(saved.chunk(), Bytes::from_static(&[1,2,3,4]).chunk());
+    let mut map = hashbrown::HashMap::new();
+    map.insert(7u32, 3);
+    assert_eq!(map.get(&7), Some(&3));
+    let mut set = hashbrown::HashSet::new();
+    assert!(set.insert(8u32));
+    assert!(!set.insert(8));
+    assert!(set.contains(&8));
+    let mut table = hashbrown::HashTable::new();
+    if let hashbrown::hash_table::Entry::Vacant(slot) = table.entry(1, |_: &u32| false, |_| 1) {
+        slot.insert(7);
+    }
+    assert_eq!(table.find(1, |_| table.find(1, |_| true).is_some()), Some(&7));
+}
+
+#[test]
+#[should_panic(expected = "cannot advance past `remaining`: 3 <= 2")]
+fn captured_advance() {
+    use bytes::{Buf, Bytes};
+    Bytes::from_static(b"ab").advance(3);
+}
+
+#[test]
+#[should_panic(expected = "split_to out of bounds: 4 <= 2")]
+fn captured_split() {
+    let _ = bytes::BytesMut::from(&b"ab"[..]).split_to(4);
+}
+
+#[test]
+#[should_panic(expected = "split_to out of bounds: 3 <= 2")]
+fn captured_copy() {
+    use bytes::{Buf, Bytes};
+    let _ = Bytes::from_static(b"ab").copy_to_bytes(3);
 }"#,
 	)
 	.unwrap();
@@ -63,18 +108,20 @@ fn captured() {
 		.env_remove("CARGO_BUILD_WARNINGS")
 		.env_remove("RUSTFLAGS")
 		.env_remove("CARGO_ENCODED_RUSTFLAGS");
-	assert!(run(cmd.args(["test", "--lib"])).contains("1 passed"));
+	assert!(run(cmd.args(["test", "--lib"])).contains("4 passed"));
 	for args in [
 		&["check", "--save-args", "args.json"][..],
 		&["test"],
-		&["test", "--args-file", "args.json"],
+		&["test", "--yolo", "--args-file", "args.json"],
+		&["test", "--yolo", "--prove", "--args-file", "args.json"],
+		&["test", "capt", "--args-file", "args.json", "captured", "--skip", "slow"],
 	] {
 		let text = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
 			.current_dir(dir)
 			.env_remove("RUSTFLAGS")
 			.env_remove("CARGO_ENCODED_RUSTFLAGS")
 			.args(args));
-		assert!(text.contains("pass tests=1"), "{text}");
+		assert!(text.contains("pass tests=4"), "{text}");
 	}
 }
 

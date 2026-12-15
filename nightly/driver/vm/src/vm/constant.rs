@@ -22,7 +22,10 @@ impl<'tcx> Lower<'tcx> {
 		if matches!(ty.kind(),ty::Adt(adt,_) if adt.is_union()) || ty.is_raw_ptr() {
 			return None;
 		}
-		if matches!(ty.kind(), ty::Array(..) | ty::Adt(..) | ty::Tuple(_)) && atomic::integer(tcx, ty).is_none() {
+		if matches!(ty.kind(), ty::Array(..) | ty::Adt(..) | ty::Tuple(_))
+			&& atomic::integer(tcx, ty).is_none()
+			&& !nonzero(tcx, ty)
+		{
 			if lower::opaque(tcx, ty) {
 				return None;
 			}
@@ -33,7 +36,7 @@ impl<'tcx> Lower<'tcx> {
 				fields.push(self.arena.alloc(Some(field)));
 			}
 			return Some(match (ty.kind(), data.variant) {
-				(ty::Adt(adt, _), Some(variant)) if adt.is_enum() => Value::Enum(variant, fields),
+				(ty::Adt(adt, _), Some(variant)) if adt.is_enum() => Value::Enum(variant.into(), fields),
 				_ => Value::Fields(fields),
 			});
 		}
@@ -116,7 +119,9 @@ impl<'tcx> Lower<'tcx> {
 				let (prov, offset) = ptr.prov_and_relative_offset();
 				Some(Value::Ref(self.reference(prov.alloc_id(), offset, inner)?))
 			}
-			(Scalar::Int(bits), _) if scalar::Number::new(tcx, ty).is_some() || atomic::integer(tcx, ty).is_some() => {
+			(Scalar::Int(bits), _)
+				if scalar::Number::new(tcx, ty).is_some() || atomic::integer(tcx, ty).is_some() || nonzero(tcx, ty) =>
+			{
 				Some(Value::Bits(bits.to_bits(layout.size)))
 			}
 			_ => None,
@@ -136,7 +141,7 @@ impl<'tcx> Lower<'tcx> {
 		let tcx = self.tcx;
 		let env = TypingEnv::fully_monomorphized();
 		let value = if matches!(ty.kind(), ty::Array(..) | ty::Tuple(_))
-			|| matches!(ty.kind(), ty::Adt(adt, _) if adt.is_struct() && atomic::integer(tcx, ty).is_none())
+			|| matches!(ty.kind(), ty::Adt(adt, _) if adt.is_struct() && atomic::integer(tcx, ty).is_none() && !nonzero(tcx,ty))
 		{
 			if lower::opaque(tcx, ty) {
 				return None;

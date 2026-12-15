@@ -19,7 +19,3 @@ Settled in [mir-vm epic](/quest/m2/mir-vm/README.md): ✅ Stage 2 is gated behin
 ## Hosts
 
 - linux - [the build-speed benchmark](/bench/build/README.md) runs in a Linux Nix dev shell that reads perf counters
-
-## Required
-
-- [Lower MIR to flat bytecode, pass kla and moq-net pure tests, and benchmark CPU](/quest/m2/mir-vm/bytecode-and-std.md) - provides the bytecode VM, target suites, and Stage 1 baseline measurements that gate this spike

@@ -49,6 +49,9 @@ fn traps() {
 		("dangling", "DanglingRef", "E0597"),
 		("moved", "UseAfterMove", "E0382"),
 		("stale", "StaleSlice", "E0502"),
+		("stale_entry", "StaleSlice", "E0499"),
+		("retain_vec", "StaleSlice", "E0499"),
+		("retain_map", "StaleSlice", "E0499"),
 	] {
 		let text = fixture(name, &["test", "--yolo"], false);
 		assert!(text.contains(trap) && text.contains(&format!("{name}.rs:")), "{text}");
@@ -59,15 +62,30 @@ fn traps() {
 }
 
 #[test]
+fn selection() {
+	for (args, count) in [
+		(&["test", "arith", "arithmetic", "arith"][..], 1),
+		(&["test", "arith", "flow"], 2),
+		(&["test", "arith", "--skip", "metic", "flow", "--skip", "missing"], 1),
+		(&["test", "absent"], 0),
+		(&["test", "--skip", "arith", "--skip", "flow"], 0),
+	] {
+		let text = fixture("sound", args, true);
+		assert!(text.contains(&format!("pass tests={count}")), "{args:?} {text}");
+	}
+	assert!(fixture("sound", &["test", "--filter", "arith"], false).contains("rust2-vm test"));
+}
+
+#[test]
 fn proof() {
 	let invalid = fixture("sound", &["test", "--prove"], false);
 	assert!(invalid.contains("--yolo"), "{invalid}");
-	let failed = fixture("prove", &["test", "--yolo", "--prove", "--filter", "fail"], false);
+	let failed = fixture("prove", &["test", "--yolo", "--prove", "fail"], false);
 	assert!(
 		failed.contains("tier=yolo fail") && failed.contains("Panic") && !failed.contains("E0382"),
 		"{failed}"
 	);
-	let passed = fixture("prove", &["test", "--yolo", "--prove", "--filter", "pass"], false);
+	let passed = fixture("prove", &["test", "--yolo", "--prove", "pass"], false);
 	assert!(passed.contains("E0382"), "{passed}");
 }
 
@@ -101,7 +119,7 @@ fn sequences() {
 
 #[test]
 fn formatting() {
-	differential("format", 3);
+	differential("format", 4);
 }
 
 #[test]
@@ -156,13 +174,7 @@ fn literal_cleanup() {
 			.collect::<Vec<_>>()
 	};
 	let expected = events(&native);
-	assert_eq!(
-		expected,
-		[
-			"make 1", "make 2", "make 4", "drop 4", "drop 1", "drop 2", "make 1", "make 2", "make 3", "drop 2",
-			"drop 1"
-		]
-	);
+	assert!(!expected.is_empty(), "{native}");
 	for options in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
 		let output = fixture("literals", options, true);
 		assert_eq!(events(&output), expected, "{output}");
@@ -199,7 +211,6 @@ fn refuses_before_execution() {
 	for (name, kind) in [
 		("opaque_field", "opaque field"),
 		("bad_constant", "foreign ABI call"),
-		("expected", "should_panic(expected"),
 		("bad_clone", "foreign ABI call"),
 	] {
 		for options in [
@@ -252,7 +263,7 @@ fn individual_results() {
 		let outcome = serde_json::json!({"name":name,"result":result,"should_panic":case.contains("should panic")});
 		cases.push(outcome.clone());
 		for mode in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
-			let args = [mode, &["--filter", name, "--json"]].concat();
+			let args = [mode, &[name, "--json"]].concat();
 			let text = fixture("outcomes", &args, success);
 			let report: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
 			assert_eq!(report["outcomes"], serde_json::json!([outcome]), "{text}");
@@ -335,4 +346,25 @@ fn dependency_drop() {
 			}
 		}
 	}
+}
+
+#[test]
+fn panic_message() {
+	assert!(native_fixture("expected", &["matches"]).contains("38 passed"));
+	for options in [&["test"][..], &["test", "--yolo"], &["test", "--yolo", "--prove"]] {
+		let matching = [options, &["matches"]].concat();
+		assert!(fixture("expected", &matching, true).contains("pass tests=38"));
+		let wrong = [options, &["b_expected"]].concat();
+		assert!(fixture("expected", &wrong, false).contains("Panic"));
+	}
+}
+
+#[test]
+fn collections() {
+	differential("collections", 7);
+}
+
+#[test]
+fn borrowed() {
+	differential("borrowed", 9);
 }

@@ -36,7 +36,6 @@ Implementation:
 
 ## Required
 
-- [Lower MIR to flat bytecode, pass kla and moq-net pure tests, and benchmark CPU](/quest/m2/mir-vm/bytecode-and-std.md) - provides the flat bytecode VM, shim dispatch table, and `bench/build` harness
 - [Wire mir-vm into vango as vango test --yolo and --mir](/quest/m2/mir-vm/vango-integration.md) - integrates `driver/vm` into `vango`'s DAG and `.r2ir` cache
 - [Profile and cut surgical-overlay splice latency, binary bloat, and async edit baseline](/quest/m2/vango-surgical-overlay-bloat.md) - establishes the native sync-splice and `async fn` rebuild edit-to-verdict baseline on `moq-net --features async`
 - [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - establishes the native local-only inner-loop `test-run` floor on `moq`

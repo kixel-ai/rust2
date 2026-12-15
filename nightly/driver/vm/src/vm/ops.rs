@@ -2,42 +2,56 @@
 use super::*;
 use scalar::{Binary, Int, Number};
 
-pub(super) struct Function<'tcx> {
+#[derive(Serialize, Deserialize)]
+pub(super) struct Function {
 	pub locals: usize,
 	pub unit: bool,
-	pub blocks: Vec<Block<'tcx>>,
+	pub output: DropId,
+	pub code: Vec<Op>,
+	pub assignments: Vec<(Path, Expr)>,
+	pub ends: Vec<End>,
 }
 
-pub(super) struct Block<'tcx> {
-	pub statements: Vec<(Span, Statement)>,
-	pub span: Span,
-	pub end: End<'tcx>,
-	pub cleanup: Option<usize>,
+#[derive(Serialize, Deserialize)]
+pub(super) struct Op {
+	pub span: usize,
+	pub kind: Instruction,
 }
 
-pub(super) enum Statement {
-	Assign(Path, Expr),
+#[derive(Serialize, Deserialize)]
+pub(super) enum Instruction {
+	Move(usize, usize),
+	Borrow(usize, usize),
+	Assign(usize),
 	Reset(usize),
-	Assume(Input),
+	Assume(Box<Input>),
+	End(usize, Option<usize>),
 }
 
-pub(super) enum End<'tcx> {
+#[derive(Serialize, Deserialize)]
+pub(super) enum Assertion {
+	Bounds(Input, Input),
+	Message(String),
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) enum End {
 	Jump(usize),
 	Switch(Input, Vec<(u128, usize)>, usize),
-	Assert(Input, bool, usize),
-	Drop(Path, ty::Ty<'tcx>, usize),
-	Call(Call<'tcx>, Vec<Input>, Option<(Path, usize)>),
+	Assert(Input, bool, usize, Box<Assertion>),
+	Drop(Path, DropId, usize),
+	Call(Call, Vec<Input>, Option<(Path, usize)>),
 	Return,
 	Abort,
 }
 
-#[derive(Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub(super) struct Path {
 	pub local: usize,
 	pub steps: Vec<Step>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone, Copy)]
 pub(super) enum Step {
 	Deref,
 	Field(usize),
@@ -47,13 +61,14 @@ pub(super) enum Step {
 	Subslice(usize, usize, bool),
 }
 
-#[derive(Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub(super) enum Input {
 	Copy(Path),
 	Move(Path),
 	Constant(Address),
 }
 
+#[derive(Serialize, Deserialize)]
 pub(super) enum Expr {
 	Read(Input),
 	Borrow(Path),
@@ -62,6 +77,7 @@ pub(super) enum Expr {
 	Function(Input, usize),
 	Cast(Input, Number, Number),
 	Unsize(Input),
+	Dynamic(Input, usize, DropId),
 	Repeat(Input, usize),
 	Aggregate(Option<VariantIdx>, Vec<Input>),
 	Binary(Binary, Input, Input),
@@ -70,13 +86,13 @@ pub(super) enum Expr {
 	Length(Input),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone, Copy)]
 pub(super) enum Location {
 	Slot(Address),
 	View(Slice),
 }
 
-impl Machine<'_> {
+impl Program {
 	pub(super) fn locate(&self, locals: &[Address], path: &Path) -> Result<Location> {
 		use Location::*;
 		let mut loc = Slot(locals[path.local]);
@@ -140,12 +156,31 @@ impl Machine<'_> {
 		Ok(loc)
 	}
 
+	pub(super) fn scalar(&mut self, locals: &[Address], input: &Input) -> Result<u128> {
+		let at = match input {
+			Input::Constant(at) => *at,
+			Input::Copy(p) | Input::Move(p) if p.steps.is_empty() => locals[p.local],
+			_ => return self.operand(locals, input)?.bits(),
+		};
+		if matches!(input, Input::Move(_)) {
+			return self.arena.take(at)?.bits();
+		}
+		match self.arena.read(at)? {
+			Value::Bits(n) => Ok(*n),
+			_ => Err(Failure::InvalidMir),
+		}
+	}
+
 	pub(super) fn operand(&mut self, locals: &[Address], op: &Input) -> Result<Value> {
 		let path = match op {
 			Input::Constant(at) => return self.copy(*at),
 			Input::Copy(path) | Input::Move(path) => path,
 		};
 		let take = matches!(op, Input::Move(_));
+		if path.steps.is_empty() {
+			let at = locals[path.local];
+			return if take { Ok(self.arena.take(at)?) } else { self.copy(at) };
+		}
 		let read = |vm: &mut Self, at| if take { Ok(vm.arena.take(at)?) } else { vm.copy(at) };
 		match self.locate(locals, path)? {
 			Location::Slot(at) => read(self, at),
@@ -157,7 +192,11 @@ impl Machine<'_> {
 		}
 	}
 
+	#[inline]
 	pub(super) fn write(&mut self, locals: &[Address], path: &Path, value: Value) -> Result<()> {
+		if path.steps.is_empty() {
+			return self.arena.store(locals[path.local], value);
+		}
 		match self.locate(locals, path)? {
 			Location::Slot(at) => self.arena.store(at, value),
 			Location::View(slice) => {
@@ -207,7 +246,13 @@ impl Machine<'_> {
 				};
 				Value::Bits(tags[variant.as_usize()])
 			}
-			Expr::Cast(input, src, dst) => Value::Bits(src.cast(*dst, self.operand(locals, input)?.bits()?)),
+			Expr::Cast(input, src, dst) => Value::Bits(src.cast(*dst, self.scalar(locals, input)?)),
+			Expr::Dynamic(input, target, drop) => {
+				let Value::Boxed(address) = self.operand(locals, input)? else {
+					return Err(Failure::InvalidMir);
+				};
+				Value::Boxed(self.arena.alloc(Some(Value::Dyn(*target, address, *drop))))
+			}
 			Expr::Unsize(input) => {
 				let value = self.operand(locals, input)?;
 				Value::Slice(self.view(&value)?)
@@ -231,12 +276,12 @@ impl Machine<'_> {
 				}
 			}
 			Expr::Binary(op, a, b) => {
-				let a = self.operand(locals, a)?.bits()?;
-				let b = self.operand(locals, b)?.bits()?;
+				let a = self.scalar(locals, a)?;
+				let b = self.scalar(locals, b)?;
 				op.eval(self, a, b)?
 			}
-			Expr::Neg(ty, input) => Value::Bits(ty.negate(self.operand(locals, input)?.bits()?)),
-			Expr::Not(ty, input) => Value::Bits(ty.truncate(!self.operand(locals, input)?.bits()?)),
+			Expr::Neg(ty, input) => Value::Bits(ty.negate(self.scalar(locals, input)?)),
+			Expr::Not(ty, input) => Value::Bits(ty.truncate(!self.scalar(locals, input)?)),
 			Expr::Length(input) => {
 				let v = self.operand(locals, input)?;
 				Value::Bits(self.view(&v)?.len as u128)

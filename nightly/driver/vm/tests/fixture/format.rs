@@ -54,3 +54,12 @@ fn owned_elements() {
 	assert_eq!(copied[0], "ab");
 	assert_eq!(copied[1], "a");
 }
+
+#[test]
+fn recursive() {
+ #[derive(Debug)]
+ struct Node(Vec<Node>);
+ let tree = Node(vec![Node(vec![])]);
+ assert_eq!(tree.0.len(),1);
+ assert_eq!(format!("{tree:?}"),"Node([Node([])])");
+}

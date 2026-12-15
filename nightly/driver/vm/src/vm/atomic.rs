@@ -11,7 +11,7 @@ pub(super) fn integer<'tcx>(tcx: TyCtxt<'tcx>, ty: ty::Ty<'tcx>) -> Option<Int> 
 	Int::new(tcx, args.type_at(0))
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 pub(super) enum Op {
 	Load,
 	Store,
@@ -31,7 +31,7 @@ pub(super) enum Op {
 }
 
 impl Op {
-	pub fn resolve<'tcx>(ty: Int, name: &str) -> Option<Call<'tcx>> {
+	pub fn resolve(ty: Int, name: &str) -> Option<Call> {
 		Some(Call::Atomic(
 			ty,
 			match name {
@@ -56,7 +56,7 @@ impl Op {
 	}
 }
 
-impl Machine<'_> {
+impl Program {
 	pub(super) fn atomic(&mut self, int: Int, op: Op, args: &[Value]) -> Result<Value> {
 		let Some(Value::Enum(order, _)) = args.last() else {
 			if matches!(op, Op::GetMut) {
@@ -67,11 +67,21 @@ impl Machine<'_> {
 		use std::sync::atomic::Ordering::*;
 		let order = order.as_usize();
 		match op {
-			Op::Load | Op::Compare if order == Release as usize || order == AcqRel as usize => {
-				return Err(Failure::Panic);
+			Op::Load if order == Release as usize => return self.panic("there is no such thing as a release load"),
+			Op::Load if order == AcqRel as usize => {
+				return self.panic("there is no such thing as an acquire-release load");
 			}
-			Op::Store if order == Acquire as usize || order == AcqRel as usize => return Err(Failure::Panic),
-			Op::Fence if order == Relaxed as usize => return Err(Failure::Panic),
+			Op::Compare if order == Release as usize => {
+				return self.panic("there is no such thing as a release failure ordering");
+			}
+			Op::Compare if order == AcqRel as usize => {
+				return self.panic("there is no such thing as an acquire-release failure ordering");
+			}
+			Op::Store if order == Acquire as usize => return self.panic("there is no such thing as an acquire store"),
+			Op::Store if order == AcqRel as usize => {
+				return self.panic("there is no such thing as an acquire-release store");
+			}
+			Op::Fence if order == Relaxed as usize => return self.panic("there is no such thing as a relaxed fence"),
 			Op::Fence => return Ok(Value::Fields(vec![])),
 			_ => (),
 		}

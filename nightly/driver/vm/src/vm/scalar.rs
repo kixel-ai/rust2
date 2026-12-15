@@ -1,7 +1,7 @@
 //! Select scalar semantics at lowering time. Float operations run at the source precision.
 use super::*;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 pub(super) struct Int {
 	pub width: u32,
 	pub signed: bool,
@@ -35,7 +35,7 @@ impl Int {
 	}
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 pub(super) enum Number {
 	Int(Int),
 	F32,
@@ -88,11 +88,9 @@ impl Number {
 	}
 }
 
-pub(super) enum Binary {
-	Float(fn(u128, u128) -> u128),
-	Integer(Int, Integer),
-}
-
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(super) struct Binary(Number, Integer);
+#[derive(Clone, Copy, Serialize, Deserialize)]
 pub(super) enum Integer {
 	Eq,
 	Ne,
@@ -119,65 +117,74 @@ pub(super) enum Integer {
 impl Binary {
 	pub fn new(ty: Number, op: mir::BinOp) -> Option<Self> {
 		use mir::BinOp::*;
-		macro_rules! float {
-			($t:ty, $e:expr) => {
-				Self::Float(|a, b| ($e)(<$t>::from_bits(a as _), <$t>::from_bits(b as _)))
-			};
-		}
-		macro_rules! operation {
-			($t:ty) => {
-				match op {
-					Eq => float!($t, |a, b| u128::from(a == b)),
-					Ne => float!($t, |a, b| u128::from(a != b)),
-					Lt => float!($t, |a, b| u128::from(a < b)),
-					Le => float!($t, |a, b| u128::from(a <= b)),
-					Gt => float!($t, |a, b| u128::from(a > b)),
-					Ge => float!($t, |a, b| u128::from(a >= b)),
-					Add => float!($t, |a: $t, b: $t| (a + b).to_bits().into()),
-					Sub => float!($t, |a: $t, b: $t| (a - b).to_bits().into()),
-					Mul => float!($t, |a: $t, b: $t| (a * b).to_bits().into()),
-					Div => float!($t, |a: $t, b: $t| (a / b).to_bits().into()),
-					Rem => float!($t, |a: $t, b: $t| (a % b).to_bits().into()),
-					_ => return None,
-				}
-			};
-		}
-		Some(match ty {
-			Number::F32 => operation!(f32),
-			Number::F64 => operation!(f64),
-			Number::Int(int) => Self::Integer(
-				int,
-				match op {
-					Eq => Integer::Eq,
-					Ne => Integer::Ne,
-					Lt => Integer::Lt,
-					Le => Integer::Le,
-					Gt => Integer::Gt,
-					Ge => Integer::Ge,
-					Cmp => Integer::Cmp,
-					BitAnd => Integer::BitAnd,
-					BitOr => Integer::BitOr,
-					BitXor => Integer::BitXor,
-					Shl | ShlUnchecked => Integer::Shl,
-					Shr | ShrUnchecked => Integer::Shr,
-					Add | AddUnchecked => Integer::Add,
-					Sub | SubUnchecked => Integer::Sub,
-					Mul | MulUnchecked => Integer::Mul,
-					Div => Integer::Div,
-					Rem => Integer::Rem,
-					AddWithOverflow => Integer::AddWithOverflow,
-					SubWithOverflow => Integer::SubWithOverflow,
-					MulWithOverflow => Integer::MulWithOverflow,
-					_ => return None,
-				},
-			),
-		})
-	}
-	pub fn eval(&self, vm: &mut Machine<'_>, a: u128, b: u128) -> Result<Value> {
-		let (int, op) = match self {
-			Self::Float(f) => return Ok(Value::Bits(f(a, b))),
-			Self::Integer(int, op) => (*int, op),
+		let op = match op {
+			Eq => Integer::Eq,
+			Ne => Integer::Ne,
+			Lt => Integer::Lt,
+			Le => Integer::Le,
+			Gt => Integer::Gt,
+			Ge => Integer::Ge,
+			Cmp => Integer::Cmp,
+			BitAnd => Integer::BitAnd,
+			BitOr => Integer::BitOr,
+			BitXor => Integer::BitXor,
+			Shl | ShlUnchecked => Integer::Shl,
+			Shr | ShrUnchecked => Integer::Shr,
+			Add | AddUnchecked => Integer::Add,
+			Sub | SubUnchecked => Integer::Sub,
+			Mul | MulUnchecked => Integer::Mul,
+			Div => Integer::Div,
+			Rem => Integer::Rem,
+			AddWithOverflow => Integer::AddWithOverflow,
+			SubWithOverflow => Integer::SubWithOverflow,
+			MulWithOverflow => Integer::MulWithOverflow,
+			_ => return None,
 		};
+		if !matches!(ty, Number::Int(_))
+			&& !matches!(
+				op,
+				Integer::Eq
+					| Integer::Ne
+					| Integer::Lt
+					| Integer::Le
+					| Integer::Gt
+					| Integer::Ge
+					| Integer::Add
+					| Integer::Sub
+					| Integer::Mul
+					| Integer::Div
+					| Integer::Rem
+			) {
+			return None;
+		}
+		Some(Self(ty, op))
+	}
+	pub fn eval(&self, vm: &mut Program, a: u128, b: u128) -> Result<Value> {
+		macro_rules! float {
+			($t:ty) => {{
+				let (a, b) = (<$t>::from_bits(a as _), <$t>::from_bits(b as _));
+				return Ok(Value::Bits(match self.1 {
+					Eq => (a == b).into(),
+					Ne => (a != b).into(),
+					Lt => (a < b).into(),
+					Le => (a <= b).into(),
+					Gt => (a > b).into(),
+					Ge => (a >= b).into(),
+					Add => (a + b).to_bits().into(),
+					Sub => (a - b).to_bits().into(),
+					Mul => (a * b).to_bits().into(),
+					Div => (a / b).to_bits().into(),
+					Rem => (a % b).to_bits().into(),
+					_ => return Err(Failure::InvalidMir),
+				}));
+			}};
+		}
+		let int = match self.0 {
+			Number::F32 => float!(f32),
+			Number::F64 => float!(f64),
+			Number::Int(i) => i,
+		};
+		let op = self.1;
 		use Integer::*;
 		let width = int.width;
 		let signed = int.signed;
