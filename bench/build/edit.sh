@@ -22,7 +22,7 @@ if [[ -z $line ]]; then
 fi
 # A statement, not a binding, so an async body holds nothing new across an await.
 # It prints, so a run can tell this edit's code from an earlier build's.
-awk -v line="$line" -v stmt="eprintln!(\"rust2 bench edit ${EPOCHREALTIME/./}\"); // __rust2_bench_edit" '
+awk -v line="$line" -v stmt="::std::eprintln!(\"rust2 bench edit ${EPOCHREALTIME/./}\"); // __rust2_bench_edit" '
         { print; text = $0; sub(/^[ \t]+/, "", text) }
         text == line { found++; print stmt }
         END { exit found != 1 }' "$file" >"$file.rust2-bench" ||

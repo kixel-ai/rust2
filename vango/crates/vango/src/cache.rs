@@ -270,6 +270,7 @@ pub(crate) async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) ->
 		inputs,
 	};
 	let outputs = hit.result().outputs.clone();
+	let mut prelinks = BTreeMap::new();
 	for (index, output) in outputs.iter().enumerate() {
 		match &output.artifact {
 			Artifact::File(name) => {
@@ -284,7 +285,17 @@ pub(crate) async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) ->
 				if let Some(parent) = path.parent() {
 					fs::create_dir_all(parent)?;
 				}
-				hit.restore(index, path.clone()).await?;
+				// Finish transfers before taking a filesystem lock. A hit may list JSON first.
+				let destination = if let Some(decision) = crate::link::prelink::decision_path(&path) {
+					let stage = match prelinks.entry(decision) {
+						std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+						std::collections::btree_map::Entry::Vacant(e) => e.insert(tempfile::tempdir_in(root)?),
+					};
+					stage.path().join(path.file_name().context("missing prelink name")?)
+				} else {
+					path.clone()
+				};
+				hit.restore(index, destination).await?;
 				restored.files.push(path);
 			}
 			artifact => {
@@ -304,7 +315,11 @@ pub(crate) async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) ->
 			}
 		}
 	}
+	// Do not leave the daemon lease idle while waiting for another linker.
 	hit.finish(true).await?;
+	for (decision, stage) in prelinks {
+		crate::link::prelink::publish(&decision, stage.path())?;
+	}
 	Ok(restored)
 }
 

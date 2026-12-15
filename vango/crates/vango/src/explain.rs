@@ -248,21 +248,8 @@ impl Action {
 	}
 
 	pub fn record_seed(&mut self, incremental: Option<&(Digest, PathBuf)>) {
-		let Some((id, dir)) = incremental else { return };
-		// Only finalized sessions are candidates. Rustc chooses which queries to reuse.
-		let available = || -> Result<bool> {
-			Ok(dir.try_exists()?
-				&& vango_cache::Seed::new(dir.clone())
-					.snapshot(
-						*id,
-						vango_cache::Observation {
-							invocation: *id,
-							inputs: InputSet::default(),
-						},
-					)?
-					.is_some())
-		};
-		match available() {
+		let Some((_, dir)) = incremental else { return };
+		match vango_cache::Seed::new(dir.clone()).available() {
 			Ok(seed) => self.seed = Some(seed),
 			Err(error) => self.diagnostic(format!("cannot inspect incremental seed for {}: {error:#}", self.name)),
 		}

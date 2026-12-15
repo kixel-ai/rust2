@@ -607,3 +607,64 @@ fn doctests_run_the_spliced_edit() {
 	);
 	assert_eq!(origin(&output, MID_LIB), "Ran");
 }
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn running_hard_link_keeps_its_baseline() {
+	let ws = Workspace::new();
+	ws.edit(
+		"app/src/main.rs",
+		"fn main() {",
+		"fn main() { let mut s=String::new(); std::io::stdin().read_line(&mut s).unwrap();",
+	);
+	ws.vango(&["build"]);
+	let mut child = Command::new(ws.root.join("target/vango/debug/app"))
+		.stdin(std::process::Stdio::piped())
+		.stdout(std::process::Stdio::piped())
+		.spawn()
+		.unwrap();
+	ws.edit("hub/src/lib.rs", "41", "42");
+	let output = ws.vango(&["build"]);
+	drop(child.stdin.take());
+	let old = child.wait_with_output().unwrap();
+	assert!(stderr(&output).contains("1 spliced"), "{}", stderr(&output));
+	assert_eq!(String::from_utf8(old.stdout).unwrap().trim(), "hello 1 41 <7> 1");
+	assert_eq!(origin(&output, HUB_LIB), "Spliced", "{}", stderr(&output));
+	assert_eq!(ws.app(), "hello 1 42 <7> 1");
+}
+
+#[cfg(unix)]
+#[test]
+fn explain_last_checks_finalized_sessions_without_reading_their_files() {
+	use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+	let ws = Workspace::new();
+	let seed = || {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut cmd);
+		let output = cmd
+			.current_dir(&ws.root)
+			.args(["explain", "--last", "--json"])
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", stderr(&output));
+		let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+		report["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|a| a["name"] == APP_BIN)
+			.unwrap()["seed"]
+			.clone()
+	};
+	ws.vango(&["build"]);
+	assert_eq!(seed(), false);
+	// A snapshot would try to encode this filename for publication. Availability needs no payload.
+	for unit in fs::read_dir(ws.root.join("target/vango/debug/incremental")).unwrap() {
+		let session = unit.unwrap().path().join("unused/s-abc-def-ghi");
+		fs::create_dir_all(&session).unwrap();
+		fs::write(session.join(OsStr::from_bytes(b"\xff")), []).unwrap();
+	}
+	ws.edit("app/src/main.rs", "println!(\"{}", "println!(\"edited {}");
+	ws.vango(&["build"]);
+	assert_eq!(seed(), true);
+}

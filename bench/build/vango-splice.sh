@@ -65,6 +65,12 @@ for arm in head base; do
         # shellcheck disable=SC2016
         measure "$arm $i" sh -c '"$1" build --no-cache -v -p moq-relay && "$2" target/vango "$3" "$4"' sh \
             "$vango" "$bench/moq-relay.sh" "$src/${edit[0]}" "$ran"
+        if [[ $arm == head ]]; then
+            grep -Eq 'Spliced [0-9]+ into moq_relay-.*: [1-9][0-9]* functions redirected' "$scratch/$arm $i.log" ||
+                die "$arm run $i: no functions redirected in moq-relay"
+            jq -e 'any(.actions[]; .invocation.args[1] == "moq_net" and .spliced)' "$src/target/vango/.explain/build-dev.json" >/dev/null ||
+                die "$arm run $i: moq-net did not splice into moq-relay"
+        fi
         [[ $(jq -r .result "$ran") == ok ]] || die "$arm run $i: moq-relay ran $(jq -r .result "$ran") code"
     done
 done

@@ -2286,6 +2286,21 @@ fn only_proven_safe_third_party_crates_prelink() {
 		.unwrap();
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 	check();
+	// Two new binaries and a restored one share one prelink key across parallel links.
+	let bins = root.join("other/src/bin");
+	fs::create_dir_all(&bins).unwrap();
+	for name in ["alpha", "beta"] {
+		fs::copy(root.join("other/src/main.rs"), bins.join(format!("{name}.rs"))).unwrap();
+	}
+	fs::remove_dir_all(root.join("target/vango")).unwrap();
+	let (_, cached, ran) = Harness::counts(&vango(&["build", "-p", "other", "-j3"]));
+	assert!(cached > 0);
+	assert_eq!(ran, 2);
+	for name in ["alpha", "beta", "other"] {
+		assert_eq!(run(&profile.join(name)), "near 1\n");
+		assert_eq!(prelinked(&profile.join(name)), lld);
+	}
+	fs::remove_dir_all(bins).unwrap();
 	// A test target linked alone prelinks too.
 	let output = vango(&["test", "--no-sandbox", "-p", "other"]);
 	let stdout = String::from_utf8_lossy(&output.stdout);
@@ -3431,7 +3446,7 @@ fn runner_reuses_only_the_unaffected_sibling_after_a_splice() {
 	fs::create_dir_all(tests.join("inner")).unwrap();
 	let inner = tests.join("inner/mod.rs");
 	fs::write(&inner, "pub fn value()->u32 { std::hint::black_box(42) }\n").unwrap();
-	let source = |n| format!("mod inner; #[test] fn check() {{ assert_eq!(inner::value(),{n}); }}\n");
+	let source = |n| format!("mod inner; #[test] fn check() {{ ::std::assert_eq!(inner::value(),{n}); }}\n");
 	for name in ["alpha", "beta"] {
 		fs::write(tests.join(format!("{name}.rs")), source(42)).unwrap();
 	}
@@ -3527,4 +3542,47 @@ fn runner_resolves_overrides_from_their_defining_directory() {
 		assert!(!ran.is_empty() && ran.lines().all(|line| line.ends_with(name)), "{ran}");
 		fs::remove_file(log).unwrap();
 	}
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64")))]
+#[test]
+fn newly_linked_baseline_survives_a_splice_in_the_cache() {
+	let lib = |n| format!("pub fn number()->u32 {{ std::hint::black_box({n}) }}");
+	let h = Harness::small_app("", &lib(41), |root| {
+		fs::remove_file(root.join("app/build.rs")).unwrap();
+		fs::write(
+			root.join("app/src/main.rs"),
+			"fn main(){ println!(\"{}\",app::number()); }",
+		)
+		.unwrap();
+	});
+	h.vango(&["build", "-p", "app"]);
+	fs::write(
+		h.root.join("app/src/main.rs"),
+		"fn main(){ println!(\"{}\",std::hint::black_box(app::number())); }",
+	)
+	.unwrap();
+	let source = h.root.join("app/src/lib.rs");
+	fs::write(&source, lib(42)).unwrap();
+	let build = || h.vango(&["build", "-p", "app", "-v"]);
+	let run = || {
+		Command::new(h.root.join("target/vango/debug/app"))
+			.output()
+			.unwrap()
+			.stdout
+	};
+	let edited = build();
+	let log = String::from_utf8_lossy(&edited.stderr);
+	assert!(log.contains("1 spliced"), "{log}");
+	assert_eq!(run(), b"42\n");
+	fs::write(&source, lib(41)).unwrap();
+	fs::remove_dir_all(h.root.join("target/vango")).unwrap();
+	let restored = build();
+	assert_eq!(
+		Harness::counts(&restored).2,
+		0,
+		"{}",
+		String::from_utf8_lossy(&restored.stderr)
+	);
+	assert_eq!(run(), b"41\n");
 }

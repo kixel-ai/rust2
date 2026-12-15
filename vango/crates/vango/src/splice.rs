@@ -367,9 +367,13 @@ fn state(layout: &Layout) -> PathBuf {
 	layout.dest.join(STATE)
 }
 
+const RECORD_VERSION: u32 = 2;
+
 /// What a splice changed of an executable, so a later build can undo it.
 #[derive(Deserialize, Serialize)]
 struct Record {
+	#[serde(default)]
+	version: u32,
 	exe: PathBuf,
 	/// The `-C metadata` of each unit that links or launches it: only a build of one of them
 	/// relinks or splices it, so only such a build undoes it.
@@ -440,6 +444,7 @@ pub fn restore(context: &mut Ctx, reuse: bool) -> Result<()> {
 						.is_none_or(|p| cache::file_digest(&record.exe).ok() == Some(p.spliced))
 				{
 					if reuse
+						&& record.version == RECORD_VERSION
 						&& let Some(patch) = record.patch.take()
 						&& patch.edits.iter().all(|(meta, edit)| {
 							ours.contains(meta.as_str())
@@ -551,11 +556,11 @@ impl Edit<'_> {
 		let mapped = |p: &Path| mounts.map_or_else(|| p.to_owned(), |m| m.guest(p));
 		let mut invocation = self.invocation.clone();
 		invocation.program.clone_from(&driver.program);
-		let args = &mut invocation.args;
-		if matches!(args.as_slice(), [.., flag, dir] if flag == "-C" && dir.starts_with("incremental=")) {
-			// exec appends these last. Never share the library's incremental state.
-			args.truncate(args.len() - 2);
+		// Never share the library's incremental state.
+		if let Some(at) = invocation.incremental() {
+			invocation.args.drain(at..at + 2);
 		}
+		let args = &mut invocation.args;
 		let out = args
 			.iter()
 			.position(|a| a == "--out-dir")
@@ -710,7 +715,14 @@ pub fn attempt(
 		let Ok(new) = fs::read_to_string(&path) else {
 			return refuse(&format!("{shown} is gone"));
 		};
-		target = match classify::compare(&old, &new) {
+		let standard = unit.target.edition.as_str() != "2015"
+			&& !unit.deps.iter().any(|dep| dep.extern_name.as_deref() == Some("std"))
+			&& !edit
+				.invocation
+				.args
+				.iter()
+				.any(|arg| arg.strip_prefix("--extern=").unwrap_or(arg).starts_with("std="));
+		target = match classify::compare(&old, &new, &read, standard) {
 			Ok(target) => target,
 			Err(why) => return refuse(&format!("{shown} {why}")),
 		};
@@ -1120,6 +1132,7 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 		let spliced = elf::splice(&exe, &patch).with_context(|| format!("splicing into {}", exe.display()))?;
 		let metadata = fs::metadata(&exe)?;
 		let record = Record {
+			version: RECORD_VERSION,
 			exe: exe.clone(),
 			owners,
 			len: metadata.len(),

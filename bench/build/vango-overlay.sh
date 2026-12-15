@@ -104,7 +104,7 @@ TOML
     sed -n '110,184p' src/liveness.rs | sed 's|^\s*///||'
     echo '}'
 } >app/src/main.rs
-git show HEAD:src/liveness.rs | sed 's/self.0.get() as usize - 1/{ eprintln!("class 1"); self.0.get() as usize - 1 }/' >src/liveness.rs
+git show HEAD:src/liveness.rs | sed 's/self.0.get() as usize - 1/{ ::std::eprintln!("class 1"); self.0.get() as usize - 1 }/' >src/liveness.rs
 cargo build -q -p example
 "$vango" build --no-cache -p example
 sed -i 's/class 1/class 2/' src/liveness.rs

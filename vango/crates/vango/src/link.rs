@@ -49,7 +49,9 @@ const SPEC: &str = ".vlink.json";
 /// The directory under the profile holding the trampolines.
 const TRAMPOLINES: &str = ".vango-link";
 
-mod prelink;
+pub(crate) mod prelink;
+/// Version both rustc-linked and separately linked executable cache entries together.
+pub const LINK_VERSION: &[u8] = b"vango-link-v3\0";
 pub use prelink::{GROUP as PRELINK, SIDECAR as PRELINK_SIDECAR, outputs as prelink_outputs};
 
 /// The third-party crates a link of `unit` through the trampoline may prelink.
@@ -1238,7 +1240,7 @@ fn link(
 	// Key: the toolchain, the linker and its environment, each target's recorded link and objects,
 	// and everything each target depends on.
 	let mut hasher = Hasher::new();
-	hasher.update(b"vango-link-v2\0");
+	hasher.update(LINK_VERSION);
 	hasher.update(context.toolchain.as_bytes());
 	let scope = match linker.digest {
 		Some(linker) => {

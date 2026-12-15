@@ -32,6 +32,15 @@ pub struct Invocation {
 	pub cwd: PathBuf,
 }
 
+impl Invocation {
+	/// Locate the incremental directory vango supplied, even after adding other flags.
+	pub fn incremental(&self) -> Option<usize> {
+		self.args
+			.windows(2)
+			.rposition(|pair| pair[0] == "-C" && pair[1].starts_with("incremental="))
+	}
+}
+
 /// A dependency's available outputs, as a dependent sees it.
 pub struct DepView<'a> {
 	pub unit: &'a Unit,

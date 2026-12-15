@@ -38,7 +38,7 @@
 //! Anything the splice has no answer for is an error, and the caller links in full.
 
 use std::{
-	fs::{File, OpenOptions},
+	fs::{self, File},
 	mem::offset_of,
 	path::Path,
 };
@@ -81,19 +81,17 @@ pub struct Spliced {
 }
 
 /// Bring the executable at `path`, as the linker wrote it, to one with `patch` in place of the
-/// functions it defines. On an error after writing began the file may be neither: it has to be
-/// linked again.
+/// functions it defines. Patch a private copy so running hard links and failed writes leave the
+/// original untouched. The same-filesystem copy can share blocks on reflink filesystems.
 pub fn splice(path: &Path, patch: &[u8]) -> anyhow::Result<Spliced> {
-	let file = OpenOptions::new()
-		.read(true)
-		.write(true)
-		.open(path)
-		.with_context(|| format!("opening {}", path.display()))?;
+	let staged = tempfile::NamedTempFile::new_in(path.parent().context("missing executable directory")?)?;
+	fs::copy(path, staged.path())?;
+	let file = staged.as_file();
 	let (image, addition) = {
 		// SAFETY: vango holds the output directory's lock, so no other vango process writes the
 		// executable while it is mapped, and the map is dropped before this writes it. A process
 		// outside vango writing it is a race any build tool has with its outputs.
-		let bytes = unsafe { memmap2::Mmap::map(&file)? };
+		let bytes = unsafe { memmap2::Mmap::map(file)? };
 		let image = Image::read(&bytes)?;
 		let patch = Patch::read(patch, &image, &bytes)?;
 		let addition = patch.place(&image)?;
@@ -104,25 +102,26 @@ pub fn splice(path: &Path, patch: &[u8]) -> anyhow::Result<Spliced> {
 		len,
 		overwritten: Vec::new(),
 	};
-	write_all_at(&file, &addition.appended, addition.offset)?;
-	write_all_at(&file, &addition.headers, addition.headers_offset)?;
+	write_all_at(file, &addition.appended, addition.offset)?;
+	write_all_at(file, &addition.headers, addition.headers_offset)?;
 	let mut end =
 		(addition.offset + addition.appended.len() as u64).max(addition.headers_offset + addition.headers.len() as u64);
 	for run in &addition.described.moved {
-		copy_within(&file, run)?;
+		copy_within(file, run)?;
 		end = end.max(run.to + run.len);
 	}
 	for (offset, bytes) in &addition.described.written {
-		write_all_at(&file, bytes, *offset)?;
+		write_all_at(file, bytes, *offset)?;
 		end = end.max(*offset + bytes.len() as u64);
 	}
 	file.set_len(end.max(len))?;
 	for (offset, bytes) in addition.overwritten {
 		let mut old = vec![0; bytes.len()];
-		read_exact_at(&file, &mut old, offset)?;
+		read_exact_at(file, &mut old, offset)?;
 		undo.overwritten.push((offset, old));
-		write_all_at(&file, &bytes, offset)?;
+		write_all_at(file, &bytes, offset)?;
 	}
+	staged.persist(path)?;
 	Ok(Spliced {
 		redirected: addition.redirected,
 		appended: addition.appended.len(),

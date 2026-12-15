@@ -270,6 +270,8 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 			reuse = false;
 			let built = schedule(&context)?;
 			let (mut tests, links) = link::tests(&context, &built)?;
+			// A queued upload may still open a baseline by name. Finish before any replacement or retry.
+			cache.drain()?;
 			match splice::apply(&context, &built, &mut tests) {
 				Ok(splice::Applied::Done) => break Ok((built, tests, links)),
 				Ok(splice::Applied::Retry) => (),
@@ -617,6 +619,8 @@ fn compile(
 	// identical. Captured tests key those inputs at the separate link instead.
 	let mut transitive = Vec::new();
 	if links(unit) && !matches!(link_plan, link::Plan::Capture) {
+		// Invalidate executables uploaded after a splice, without invalidating incremental seeds.
+		extra.push(cache::digest_of(link::LINK_VERSION));
 		for (index, output) in reached.iter().enumerate() {
 			let Some(output) = output else { continue };
 			let dep = &session.graph.units[index];
@@ -855,11 +859,10 @@ fn compile(
 					publish = None;
 					let mut stock_invocation = dedup::stock(&invocation);
 					if incremental.is_some() {
-						stock_invocation
-							.args
-							.last_mut()
-							.expect("incremental flag")
-							.push_str("-stock");
+						let at = stock_invocation
+							.incremental()
+							.context("missing incremental directory")?;
+						stock_invocation.args[at + 1].push_str("-stock");
 					}
 					let mut stock = process::run(&stock_invocation, &context.jobserver, mounts, |line| {
 						render(line);
