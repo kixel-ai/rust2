@@ -33,5 +33,5 @@ Implementation:
 
 ## Related
 
-- [Warm foreign compiler daemons and cross-worktree action CAS in vangod](/quest/m1/vango/foreign-actions.md) - extends trusted verdict replay to foreign-language FFI/TS test suites
-- [Per-test affected selection in vango test](/quest/m3/vango-affected-tests.md) - opt-in inner-loop `sancov` filtering (never used in the merge queue)
+- [Cross-worktree foreign-action CAS in vangod](/quest/m1/vango/foreign-actions.md) - extends trusted verdict replay to foreign-language FFI/TS test suites
+- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - opt-in inner-loop `sancov` filtering (never used in the merge queue)

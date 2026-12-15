@@ -31,4 +31,4 @@ Implementation:
 ## Related
 
 - [Split rust2-ffi into stable per-language crates over rust2-ir](/quest/m1/ffi-split/README.md) - unlocks per-language FFI lane granularity once backends are separate crates
-- [Per-test affected selection in vango test](/quest/m3/vango-affected-tests.md) - opt-in inner-loop `sancov` function-entry filtering (never used in the merge queue)
+- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - opt-in inner-loop `sancov` function-entry filtering (never used in the merge queue)
