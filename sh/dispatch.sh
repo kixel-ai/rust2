@@ -118,6 +118,7 @@ declare -A scope=(
     [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
     [wire]="^(wire/|$stable)"
+    [web]="^(web/(src/|harness/|Cargo\.toml$)|$stable)"
     [zlib]="^(web/zlib/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|vango/crates/vango-graph/|Cargo\.toml$)'
@@ -130,16 +131,16 @@ declare -A scope=(
     [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(web/zlib/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver|extract)/|step/|$nightly)"
+    [ts]="^(web/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver|extract)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # ffi's builds read, for cargo fingerprints all of ffi's package, and `--std` packs the licenses.
     [interop]="^(web/zlib/(src/|harness/report\.rs$)|xtask/|vango/crates/vango-graph/|LICENSE-|ffi/|nightly/(ts|driver|extract)/|step/|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go kt py js wasm node cancel step wire zlib xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go kt py js wasm node cancel step wire web zlib xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go kt py js wasm node cancel step wire zlib '
+stable_modules=' package release vango ir c cpp swift go kt py js wasm node cancel step wire web zlib '
 # Vango's repository_workspaces_match_cargo compares metadata for both workspaces.
 nightly_modules=' vango driver ffi interop ts '
 
@@ -243,7 +244,7 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|js|kt|node|pack|py|std|swift|wasm)|release|step|vango|web/zlib|wire)')
+        stable_loads=$(loads '(cancel|ffi/(c|cpp|go|ir|js|kt|node|pack|py|std|swift|wasm)|release|step|vango|web|wire)')
         nightly_loads=$(loads '(nightly|ffi|step|web/zlib|wire)' | grep -vE '^ffi/(pack|std)/' || true)
         fixture_loads=$(
             standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
@@ -351,6 +352,7 @@ check_node() { stable_check -p rust2-node; }
 check_cancel() { stable_check -p rust2-cancel; }
 check_wire() { stable_check -p rust2-wire; }
 check_step() { stable_check -p rust2-step; }
+check_web() { stable_check -p rust2-web -p rust2-web-harness; }
 check_zlib() { stable_check -p rust2-zlib; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -377,6 +379,7 @@ test_node() { stable_test -p rust2-node; }
 test_cancel() { stable_test -p rust2-cancel; }
 test_wire() { stable_test -p rust2-wire; }
 test_step() { stable_test -p rust2-step; }
+test_web() { stable_test -p rust2-web -p rust2-web-harness; }
 test_zlib() { stable_test -p rust2-zlib; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {

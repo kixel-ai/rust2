@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "wire", "zlib", "xtask", "driver", "ffi", "interop", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "wire", "web", "zlib", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "wire", "zlib"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "wire", "web", "zlib"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
 NIGHTLY_LOADS = ["vango", *NIGHTLY]
 XTASK = ["release", "vango", "xtask", *NIGHTLY]
@@ -144,6 +144,7 @@ class SelectTests(unittest.TestCase):
             (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),
             (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
+            (["web/src/video.rs"], ["lint", "quest", "web", "ts"]),
             (["web/zlib/src/native.rs"], ["lint", "quest", "zlib", "interop", "ts"]),
             (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "zlib", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),

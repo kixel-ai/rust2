@@ -162,6 +162,8 @@ jobs:
       # carries, against the same build and user cache as the step before.
       - name: Encoder in Chromium
         run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact encoder
+      - name: Web video frames in Chromium
+        run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact web_chromium
       - name: Zlib in Chromium
         run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact zlib_chromium
 

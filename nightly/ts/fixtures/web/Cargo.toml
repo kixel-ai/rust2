@@ -1,0 +1,24 @@
+[package]
+name = "web-fixture"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+js-sys = "0.3.106"
+rust2-web-harness = { path = "../../../../web/harness" }
+wasm-bindgen = "=0.2.129"
+wasm-bindgen-futures = "0.4.79"
+
+[profile.differential]
+inherits = "dev"
+opt-level = 1
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust2_ts)"] }
