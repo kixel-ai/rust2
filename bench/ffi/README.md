@@ -44,7 +44,7 @@ borrows and lazy borrowing iterators against today's lent handles and eager coll
 | shared getter, own getter | the u64 getter the same way | none |
 | record return | `track.largest()`: an `Option` of two `u64`s, copied across | `track.info()`, a record |
 | object return | `track.info()`: a new handle, freed | none |
-| field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, and Python alone | none |
+| field | `info.priority`: an `i8` `pub` field read, which no user code reaches, a leaf in Python | none |
 | write | a group of 100 B `Frame` records with one `Timestamp`: `track.append_group` writes the first and `group.write_frame` writes the rest | `write_frame` |
 | stamped write | the same with a new `Timestamp` per frame, as a caller holding a `u64` must | none |
 | ready read | a 100 B frame written, then read through a new future ready at its first poll | `await noop_async()`, plus a write |
@@ -276,7 +276,7 @@ A leaf is a call the export proves runs no code but std's and the glue's, waits 
 lock, and calls no binding: a method or `pub` field of a `Send` object, taking and returning
 scalars, whose body and each `Deref`'s on the way its MIR proves so, or a `PartialEq` or
 `Hash` derived down to primitives ([`Abi::leaf`](../../ffi/c/src/abi.rs)).
-Python keeps the GIL across one, and Kotlin marks its native method `@FastNative` ([Kotlin on ART](#kotlin-on-art)).
+Python keeps the GIL across one. Kotlin also checks the JNI glue for upcalls ([Kotlin on ART](#kotlin-on-art)).
 The `field` case reads `track::Info::priority`, a field; the u64 getter, `demand.start()`,
 a method returning one, is a leaf since the export reads its body ([below](#leaf-bodies)).
 
@@ -318,6 +318,42 @@ round trip, as `rt::call` does more around it: it may look for the event loop ru
 after the call drains what other threads freed and resumes what the call woke, all of which
 a leaf skips. A call that is no leaf, such as `track.is_closed()`, which takes moq's lock,
 still pays it.
+
+### MIR effect tiers
+
+On azure-x64 (2026-12-15), the pinned moq facade exported 5,034 functions and methods.
+1,673 proved callback-free and 1,673 proved nonblocking. The sets need not coincide:
+a loop can be callback-free without a bound. Of 492 objects, 56 proved trivial to
+drop. Kotlin registered 189 fast methods, down from 333. The old set included handle
+checks whose failure constructs a Kotlin exception. The new set includes bounded
+primitive calls and fixed-size slot returns but excludes those upcalls, even for field getters.
+
+Both all-language `nix develop .#bench --command quest gate just ffi bench` runs
+ended with signal 15 before completing all languages. For the affected rows, I ran its
+Python and Kotlin programs directly with the same release profiles, shared hooks
+and inputs against the base (`f89cab0518`) and revised exports of moq `ad55afde`.
+Each program ran three times per side in ABBAAB order. Median wall ns per call on
+the shared host with concurrent builds:
+
+| case | Python before | Python after | HotSpot before | HotSpot after |
+|---|---:|---:|---:|---:|
+| handle call | 168.5 | 170.6 | 50.1 | 58.2 |
+| u64 getter | 72.3 | 67.3 | 41.7 | 44.8 |
+| record return | 264.7 | 303.8 | 101.3 | 120.5 |
+| object return | 373.4 | 412.4 | 211.9 | 257.9 |
+| field | 69.9 | 78.5 | 43.8 | 45.2 |
+| ready read | 3,065 | 2,373 | 1,450 | 1,781 |
+| woken read | 28,088 | 24,008 | 4,212 | 4,917 |
+| reader loop | 19,107 | 21,318 | 3,811 | 4,405 |
+
+Python results were mixed and the HotSpot medians rose. Individual runs varied
+substantially (the revised HotSpot object return ranged from 191 to 279 ns).
+HotSpot does not implement ART's fast transition. The object case returns `track::Info`, whose
+drop did not qualify. The Python fixture isolates the changed paths by counting
+`asyncio._get_running_loop` calls with a pending receive. A scalar call, a loop and
+a temporary handle together made zero lookups, and the waking send made one.
+`just ffi bench-android` could not run on this host (`ANDROID_HOME` unset, no SDK or
+device available), so there is no new ART measurement.
 
 ### Leaf bodies
 
@@ -374,12 +410,12 @@ tick:
 
 1. **A plain JNI call costs ART about 9 ns more than HotSpot.** The handle call and the
    getter run the same Kotlin and the same Rust on both.
-2. **A leaf is `@FastNative`, which keeps ART's thread runnable across the call instead of
-   switching its state there and back.** Each leaf's native method takes it, as
-   `_Native.track_Info_priority_get` does, and `_Native`'s first call registers each through
+2. **The spike marked leaves `@FastNative`, keeping ART's thread runnable across the call.**
+   It included `_Native.track_Info_priority_get`, now excluded because a failed borrow
+   calls Kotlin. The first call to `_Native` registers marked methods through
    `RegisterNatives` from the library's one exported `__contract`, since ART binds such a
    method by its name only from Android 12. The annotation blocks the collector for the
-   call, so only a leaf takes it: a call that may wait on a lock, as `is_closed()` waits on
+   call. A call that may wait on a lock, as `is_closed()` waits on
    moq's, or call back into Kotlin, could stall every thread's collection behind it.
 3. **Throughput falls off from 16 KiB on ART alone**, near 650 MB/s against HotSpot's 6.7 to
    9.3 GB/s, while 100 B and 1 KiB frames stay within 3x. These rounds kept every case's

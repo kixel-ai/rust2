@@ -102,9 +102,6 @@ pub unsafe fn load(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod])
 			}
 		}
 	}
-	// Looked up now, before a leaf can run: a `@FastNative` call refusing its borrow must not
-	// wait on another thread's lookup, which a collection pending on the leaf would stall.
-	method(env, &REFUSED, REFUSED_METHOD.0, REFUSED_METHOD.1);
 	true
 }
 

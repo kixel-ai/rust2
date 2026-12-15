@@ -29,7 +29,3 @@ Implementation:
 ## Required
 
 - [Kotlin core Ref/RefMut and capability interfaces](/quest/m1/ffi-native-surfaces/kotlin.md) - migrates `rust2-kt` onto `std_ref` so the direct-glue rewrite implements only `std_ref`
-
-## Related
-
-- [Generalize MIR leaf proofs into tiered effect facts for Node, Python, and Kotlin](/quest/m1/ffi-boundary/mir-effect-tiers.md) - expands `@FastNative` to all `no_block` JNI methods

@@ -2056,6 +2056,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let copy = implements(tcx, self.answers, ty, def_id, sym::Copy);
 						let lifetimes = tcx.generics_of(def_id).own_counts().lifetimes;
 						api.objects.push(Object {
+							trivial_drop: self.leaves.trivial_drop(ty),
 							path,
 							home: home.clone(),
 							shown,
@@ -2205,6 +2206,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				false => vec![krate.to_string(), name.to_string()],
 			};
 			return Object {
+				trivial_drop: false,
 				home: Home {
 					krate: self.keys[&def_id.krate].clone(),
 					outside: 2,
@@ -2276,6 +2278,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 					lends_mut: false,
 					derefs: 0,
 					leaf: false,
+					no_foreign_callback: false,
+					no_block: false,
 					ties: false,
 					lenders: Vec::new(),
 					loans: Vec::new(),
@@ -2374,6 +2378,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		};
 		let self_ty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
 		Object {
+			trivial_drop: self.leaves.trivial_drop(self_ty),
 			path: own,
 			home: Home {
 				krate: self.keys[&def_id.krate].clone(),
@@ -2959,7 +2964,12 @@ impl<'tcx> Collector<'_, 'tcx> {
 				.map(|mut m| {
 					// The glue reaches a `&mut self` member, a setter's too, through `DerefMut`.
 					let exclusive = m.receiver == Some(Receiver::Mut);
-					m.leaf &= froms.iter().all(|&ty| self.leaves.deref(ty, exclusive));
+					for &ty in &froms {
+						let effects = self.leaves.deref(ty, exclusive);
+						m.leaf &= effects.leaf;
+						m.no_block &= effects.no_block;
+						m.no_foreign_callback &= effects.no_foreign_callback;
+					}
 					let name = |p: &Path| p.last().expect("a method has a name").clone();
 					m.path = [&path[..], &[name(&m.path)]].concat();
 					m.shown = [&shown[..], &[name(&m.shown)]].concat();
@@ -3213,6 +3223,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 						lends_mut: false,
 						derefs: 0,
 						leaf: copied,
+						no_foreign_callback: copied,
+						no_block: copied,
 						ties,
 						lenders: Vec::new(),
 						loans: Vec::new(),
@@ -4511,13 +4523,19 @@ impl<'tcx> Collector<'_, 'tcx> {
 				),
 			);
 		}
-		// Proven only where the rest of a leaf holds, which costs nothing to check.
+		// A future's constructor says nothing about polling it. Collecting an iterator
+		// runs code outside the body as well.
+		let effects = if future || collect || !errs.is_empty() {
+			Default::default()
+		} else {
+			self.leaves.call(def_id, args)
+		};
 		let leaf = matches!(receiver, Some(Receiver::Ref | Receiver::Mut))
 			&& !future
 			&& err.is_none()
 			&& ok.as_ref().is_some_and(|ok| ok.scalar() || matches!(ok, Type::Unit))
 			&& params.iter().all(|p| p.ty.scalar())
-			&& self.leaves.call(def_id, args);
+			&& effects.leaf;
 		match (errs.is_empty(), ok) {
 			(true, Some(ok)) => Ok(Function {
 				path,
@@ -4541,6 +4559,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 				lends_mut,
 				derefs: 0,
 				leaf,
+				no_block: effects.no_block,
+				no_foreign_callback: effects.no_foreign_callback,
 				ties,
 				lenders,
 				loans,
@@ -6750,6 +6770,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 				lends_mut: false,
 				derefs: 0,
 				leaf: false,
+				no_foreign_callback: false,
+				no_block: false,
 				ties: false,
 				lenders: Vec::new(),
 				loans: Vec::new(),

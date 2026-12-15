@@ -31,7 +31,3 @@ Implementation:
 ## Required
 
 - [Python Ref/RefMut, Loan context managers, and direct owned-handle borrows](/quest/m1/ffi-native-surfaces/python.md) - migrates `rust2-py` onto `std_ref` so the direct-glue rewrite implements only `std_ref`
-
-## Related
-
-- [Generalize MIR leaf proofs into tiered effect facts for Node, Python, and Kotlin](/quest/m1/ffi-boundary/mir-effect-tiers.md) - supplies `no_foreign_callback` and `trivial_drop` facts to skip `WAITS` loop checks and trivial `handle_dealloc` GIL transitions

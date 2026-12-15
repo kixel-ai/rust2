@@ -1209,6 +1209,7 @@ fun owned() {
 	reads(Bytes(ByteArray(1025) { 9 }), 9, "Kotlin's bytes")
 	reads(Bytes(window(java.nio.ByteBuffer.allocateDirect(1031).also { b -> repeat(1031) { b.put(it, 9) } }, 3, 1025)), 9, "a direct buffer's bytes")
 	buffers()
+	check(sameU64(ULong.MAX_VALUE) == ULong.MAX_VALUE, "a fast native preserves all bits")
 	check(Point.getX() == 0 && Point(3, 4).x == 3, "a companion's getX keeps its Kotlin name beside x's getter")
 	check(Shape.Companion.valueOf(Str("square")) == Shape.SQUARE && Shape.valueOf("SQUARE") == Shape.SQUARE, "a companion's valueOf keeps its Kotlin name beside the enum's own")
 

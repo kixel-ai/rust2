@@ -47,7 +47,6 @@ Update every harness and surface check that currently assumes `node/*.ts` / `nod
 ## Required
 
 - [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m1/ffi-native-surfaces/ts.md) - migrates Node off legacy `Object::lent`/`Lender` onto `std_ref` first so the native Node-API rewrite implements only `std_ref`
-- [Generalize MIR leaf proofs into tiered effect facts for Node, Python, and Kotlin](/quest/m1/ffi-boundary/mir-effect-tiers.md) - supplies `no_block` so native Node-API skips the 20 µs worker-thread spin relay on non-blocking sync calls (preserving active-waiter dispatch)
 
 ## Related
 

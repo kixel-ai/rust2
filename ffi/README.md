@@ -311,9 +311,13 @@ may set apart from the profile. A package override or `build-override` that carg
 config files or a `--config` set, which a build script cannot see, is the one setting the
 guard misses: build with the export's config. A build
 under another profile may run code the proof never saw, such as a body under
-`cfg(debug_assertions)`, so each binding makes every leaf as any other call instead:
-Python releases the GIL, and Kotlin calls a plain native method
-in place of the `@FastNative` one.
+`cfg(debug_assertions)`, so each binding ignores the MIR proofs in that build.
+Python releases the GIL and checks for a waiting event loop as usual. Kotlin calls
+the plain native method. In a proven build Python skips the loop lookup for
+`no_foreign_callback` calls unless the glue may drain thread-bound drops, release
+a loan, convert a box or clone a borrowed non-scalar result. It keeps the GIL for leaves and for `trivial_drop` handles with no possible lender or thread affinity.
+Even a handle with no Rust destructor needs deallocation, so a custom global allocator
+anywhere in the crate graph disables the latter proof.
 `<prefix>_target()` returns the library's target as its index among the header's,
 listed in its comment, which each binding reads once when it loads.
 
@@ -1022,9 +1026,10 @@ the load naming the targets it has. A file ending in `.xz` is decompressed as it
 (`org.tukaani:xz`), which the loader reaches by reflection, so the Kotlin compiles without it, and whose
 absence fails the load naming it. It needs
 kotlinx-coroutines. It is not Kotlin Multiplatform, since Swift has its own binding and
-Kotlin's Swift export is Alpha in 2.4. A leaf's native method, a primitive field read or write or a derived
-`equals` or `hashCode` the export proves waits on nothing and walks no value of a size the
-caller sets ([`Abi::leaf`](c/src/abi.rs)), takes ART's `@FastNative`, so ART keeps the thread runnable across the call;
+Kotlin's Swift export is Alpha in 2.4. ART keeps the thread runnable across an `@FastNative`
+call. The export requires both a bounded, nonblocking Rust body (`no_block`) and
+bounded JNI glue without Kotlin calls. Even a primitive getter that can throw a
+borrow error needs a Kotlin exception factory, so it uses ordinary JNI.
 `_Native`'s first call registers each through `RegisterNatives`, since ART binds such a
 method by its name only from Android 12, and the rules keep each. `rust2/std/FastNative.kt`
 declares the annotation for a build whose classpath lacks it: the JVM, or an Android SDK

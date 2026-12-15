@@ -25,7 +25,16 @@ import types
 import typing
 import weakref
 
-import api
+# The extension caches the lookup during import. Count only its calls, leaving
+# asyncio's own loop checks untouched and the leak test free of mock call records.
+if sys.argv[1:] == ["futures"]:
+	from unittest.mock import patch
+
+	with patch.object(asyncio, "_get_running_loop", wraps=vars(asyncio)["_get_running_loop"]) as lookups:
+		import api
+else:
+	lookups = None
+	import api
 import rust2_std
 
 # The transcript's lines end and encode as Rust's do, which Windows' text mode and code
@@ -723,7 +732,21 @@ def futures():
 	task = loop.create_task(recv())
 	step(loop)
 	check(got is None, "recv waits for a send")
+
+	async def while_waiting():
+		if lookups is not None:
+			lookups.reset_mock()
+		check(api.same_u64(2**64 - 1) == 2**64 - 1, "a callback-free call while recv waits")
+		check(api.Plain.new(7, True).steps() == 7, "a callback-free loop and a trivial drop")
+		if lookups is not None:
+			lookups.assert_not_called()
+
+	loop.run_until_complete(while_waiting())
+	if lookups is not None:
+		lookups.reset_mock()
 	channel.send(b"then")
+	if lookups is not None:
+		lookups.assert_called()
 	check(got is None, "recv never polls inside the wake")
 	loop.run_until_complete(asyncio.wait_for(task, HANG))
 	check(got == "then", "recv resumes with the payload")

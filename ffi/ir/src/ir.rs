@@ -437,6 +437,9 @@ impl Enum {
 /// an `Arc`, whose receivers borrow it as Rust's do, checked at run time.
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Object {
+	/// Drop glue is bounded and callback-free, with only system deallocation.
+	#[serde(default)]
+	pub trivial_drop: bool,
 	pub path: Path,
 	pub home: Home,
 	pub shown: Path,
@@ -646,6 +649,12 @@ pub struct Function {
 	/// baseline written before it has none.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub leaf: bool,
+	/// No reachable MIR can invoke foreign code, including indirectly.
+	#[serde(default)]
+	pub no_foreign_callback: bool,
+	/// Bounded MIR with no blocking or foreign calls. Glue needs its own proof.
+	#[serde(default)]
+	pub no_block: bool,
 	/// Whether a lifetime of an object it takes is `'static`, or names something else in the
 	/// signature, so the value may outlive the call or carry its borrow out of it: a handle an
 	/// exclusive lend returned fails it, since its borrow is the lend's.
@@ -1259,6 +1268,8 @@ impl Function {
 			lends: false,
 			lends_mut: false,
 			leaf: false,
+			no_foreign_callback: false,
+			no_block: false,
 			derefs: 0,
 			ties: false,
 			lenders: Vec::new(),

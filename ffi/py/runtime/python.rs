@@ -240,9 +240,17 @@ pub unsafe fn params<const N: usize>(
 /// Call into the C ABI detached, the GIL released, so Rust may call Python back from any
 /// thread while this one waits, then resume what it woke on this thread's loop.
 pub fn call<T>(f: impl FnOnce() -> T) -> T {
+	detached(false, f)
+}
+
+/// Callback-free calls still release the GIL, but cannot wake a waiter inline.
+pub fn detached<T>(no_foreign_callback: bool, f: impl FnOnce() -> T) -> T {
 	// A call inside another keeps its loop: none starts on a thread one runs on.
 	let outer = RUNNING.get();
-	if outer == 0 && WAITS.with_borrow(|waits| waits.as_ref().is_some_and(|w| w.load(Ordering::Relaxed) != 0)) {
+	if !(crate::PROVEN && no_foreign_callback)
+		&& outer == 0
+		&& WAITS.with_borrow(|waits| waits.as_ref().is_some_and(|w| w.load(Ordering::Relaxed) != 0))
+	{
 		RUNNING.set(waited_loop());
 	}
 	// SAFETY: this thread is attached, and touches no Python object until it attaches again.
@@ -2283,7 +2291,11 @@ unsafe extern "C" fn handle_dealloc(obj: *mut PyObject) {
 		let handle = handle_of(obj);
 		if let Some(free) = (*handle).free.take() {
 			let raw = std::mem::replace(&mut (*handle).raw, null());
-			call(|| free(raw));
+			if crate::PROVEN && super::trivial_drop((*handle).index) {
+				free(raw);
+			} else {
+				call(|| free(raw));
+			}
 		}
 		dealloc(obj);
 	}

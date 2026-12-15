@@ -489,6 +489,7 @@ fn object(name: &str, send: bool) -> crate::ir::Object {
 		send,
 		copy: false,
 		shared: false,
+		trivial_drop: false,
 		lifetimes: 0,
 		methods: vec![],
 		traits: Traits::default(),

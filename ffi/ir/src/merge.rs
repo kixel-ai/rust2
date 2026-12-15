@@ -205,6 +205,8 @@ pub fn bare_function(f: &Function) -> Function {
 		f.on = On::ALL;
 		// Merged apart, as a trait's leaves are.
 		f.leaf = false;
+		f.no_block = false;
+		f.no_foreign_callback = false;
 		// Merged to the greatest, as a target's layout may decide it.
 		if let Access::Field {
 			read, unfrozen, copy, ..
@@ -271,6 +273,7 @@ pub fn bare_object(o: &Object) -> Object {
 		o.on = On::ALL;
 		o.methods.clear();
 		o.variants.clear();
+		o.trivial_drop = false;
 		unleaf(&mut o.traits);
 	})
 }
@@ -538,6 +541,7 @@ impl Merged {
 					}
 				}
 			}
+			self.api.objects[at].trivial_drop &= object.trivial_drop;
 			leaves(&mut self.api.objects[at].traits, object.traits);
 			let methods = std::mem::take(&mut self.api.objects[at].methods);
 			self.api.objects[at].methods = self.functions(methods, object.methods);
@@ -642,6 +646,8 @@ impl Merged {
 			}
 			ours[at].on.0 |= function.on.0;
 			ours[at].leaf &= function.leaf;
+			ours[at].no_block &= function.no_block;
+			ours[at].no_foreign_callback &= function.no_foreign_callback;
 			linked(&mut ours[at].docs, function.docs);
 		}
 		ours
@@ -934,6 +940,8 @@ mod tests {
 			lends_mut: false,
 			derefs: 0,
 			leaf: true,
+			no_foreign_callback: true,
+			no_block: true,
 			ties: false,
 			lenders: Vec::new(),
 			loans: Vec::new(),

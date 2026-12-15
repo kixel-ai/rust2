@@ -2309,11 +2309,35 @@ impl<'a> Abi<'a> {
 		self.holds_handles(ty)
 	}
 
+	/// Whether conversions can allocate boxes, clone a borrowed value, drain thread-bound drops or release a loan.
+	pub fn effectful_glue(&self, function: &Function, owner: Option<&Type>) -> bool {
+		let mut handles = Vec::new();
+		for ty in owner
+			.filter(|_| function.receiver.is_some())
+			.into_iter()
+			.chain(function.params.iter().map(|p| &p.ty))
+			.chain([&function.ok])
+			.chain(&function.err)
+		{
+			let mut boxed = false;
+			crate::ir::each(ty, &mut |t| boxed |= matches!(t, Type::Box(_)));
+			if boxed {
+				return true;
+			}
+			self.api.handles(ty, &mut handles, &mut Vec::new());
+		}
+		let mut cloned = false;
+		for ty in std::iter::once(&function.ok).chain(&function.err) {
+			crate::ir::each(ty, &mut |t| {
+				cloned |= matches!(t, Type::Ref(_, inner) if !inner.scalar())
+			});
+		}
+		cloned || handles.into_iter().any(|i| self.affine[i] || self.held[i])
+	}
+
 	/// Whether a call of `function`, a method of `owner` if it has one, is a leaf: proven to
 	/// run no code but the glue's, its runtime's, and std's, to wait on no lock, and to call
-	/// into no binding. Python then keeps the GIL across it, and Kotlin marks it
-	/// `@FastNative`, which ART's collector waits on, so its bound keeps a collection from
-	/// stalling behind it. It is a `&self` or
+	/// into no binding. Python then keeps the GIL across it. It is a `&self` or
 	/// `&mut self` method, or the read or write of a `pub` field, of a `Send` object, which no
 	/// object that is not `Send` may lend, taking only scalars and returning one or nothing,
 	/// whose Rust [`Function::leaf`] proves: each body it runs, the method's and each

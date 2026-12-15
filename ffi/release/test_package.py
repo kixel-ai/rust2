@@ -215,10 +215,12 @@ class Changes(unittest.TestCase):
                       "access": accessor}
             open_track = function("open", {"Record": 0})
             if proven:
-                getter["leaf"] = open_track["leaf"] = True
+                getter.update(leaf=True, no_block=True, no_foreign_callback=True)
+                open_track.update(leaf=True, no_block=False, no_foreign_callback=False)
             track = {**record("Track"), "methods": [getter], "traits": {"eq": True, "hash": True},
                      "opaque": {"size": 16, "align": 8, "dense": proven, "lifetimes": 0, "foreign": False}}
             if proven:
+                track["trivial_drop"] = True
                 track["traits"].update(leaf_eq=True, leaf_hash=True, leaf_sized=True)
                 track["sizes"] = {"x86_64-unknown-linux-gnu": 16}
             return api([track], [open_track])

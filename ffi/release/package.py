@@ -2458,7 +2458,8 @@ def api_items(api):
                 if key == "Field":
                     return {key: {k: resolve(v) for k, v in inner.items() if k not in ("read", "unfrozen", "copy")}}
             return {k: resolve(v) for k, v in value.items()
-                    if k not in ("docs", "span", "methods", "leaf", "leaf_eq", "leaf_hash", "leaf_sized", "sizes")}
+                    if k not in ("docs", "span", "methods", "leaf", "leaf_eq", "leaf_hash", "leaf_sized", "sizes",
+                                 "no_block", "no_foreign_callback", "trivial_drop")}
         if isinstance(value, list):
             return [resolve(v) for v in value]
         return value

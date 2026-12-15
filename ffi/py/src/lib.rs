@@ -639,7 +639,26 @@ impl<'a> Gen<'a> {
 	}
 
 	fn index_consts(&self) -> String {
-		let mut out = String::new();
+		// A lent handle can release the last reference to its lender, whose
+		// destructor is independent of the type exposed to Python.
+		let api = self.abi.api;
+		let mut lent = Vec::new();
+		for f in api.objects.iter().flat_map(|o| &o.methods).filter(|f| f.lends) {
+			api.handles(&f.ok, &mut lent, &mut Vec::new());
+		}
+		let trivial: Vec<_> = api
+			.objects
+			.iter()
+			.enumerate()
+			.filter(|(i, o)| o.trivial_drop && o.send && !self.abi.held[*i] && !lent.contains(i))
+			.map(|(i, _)| self.t(&self.abi.object(i)))
+			.collect();
+		let test = if trivial.is_empty() {
+			"false".to_string()
+		} else {
+			format!("matches!(index, {})", trivial.join(" | "))
+		};
+		let mut out = format!("fn trivial_drop(index: usize) -> bool {{ {test} }}\n\n");
 		for (key, n) in &self.index {
 			let _ = writeln!(out, "const T_{key}: usize = {n};");
 		}
@@ -2759,6 +2778,9 @@ impl<'a> Gen<'a> {
 			// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
 			let call = match abi.leaf(function, owner_ty) {
 				true => format!("rt::leaf(|| {call})"),
+				false if function.no_foreign_callback && !abi.effectful_glue(function, owner_ty) => {
+					format!("rt::detached(true, || {call})")
+				}
 				false => format!("rt::call(|| {call})"),
 			};
 			stmts.push(format!(

@@ -2279,13 +2279,13 @@ fn api_android() {
 		usage.lines().any(|line| line.starts_with("api.")),
 		"R8 stripped none of the generated Kotlin:\n{usage}"
 	);
-	// And keeps every leaf's `@FastNative`, which ART reads off the dex, and the method
+	// And keeps every `@FastNative` annotation, which ART reads off the dex, and the method
 	// itself, which `__contract` registers.
 	let marked = std::fs::read_to_string(out.join("kotlin").join("api.kt"))
 		.unwrap()
 		.matches("@dalvik.annotation.optimization.FastNative\n")
 		.count();
-	assert!(marked > 0, "the api fixture has no leaf to mark");
+	assert!(marked > 0, "the api fixture has no fast method");
 	let dump = run(Command::new(newest(&sdk.join("build-tools"), "dexdump"))
 		.arg("-a")
 		.arg(dex.join("classes.dex")));
@@ -7917,6 +7917,78 @@ fn config_patched() {
 	);
 	// Built from here, where none of that config is read.
 	build_offline(&out, &root.join("glue"));
+}
+
+/// Inspect the exported facts and the JNI methods selected from them, including
+/// the failure path of a handle check and the factory for a Result.
+#[test]
+fn mir_effects() {
+	let source = r#"
+pub struct Plain(u64);
+impl Plain {
+    pub fn new(n: u64) -> Self { Self(n) }
+    pub fn read(&self) -> u64 { self.0 }
+}
+pub struct Buffer(Box<u64>);
+impl Buffer { pub fn new(n: u64) -> Self { Self(Box::new(n)) } }
+pub struct Locked(u64);
+impl Locked { pub fn new(n: u64) -> Self { Self(n) } }
+impl Drop for Locked { fn drop(&mut self) { lock(); } }
+pub fn lock() { static M: std::sync::Mutex<()> = std::sync::Mutex::new(()); drop(M.lock()); }
+pub fn join() { std::thread::spawn(|| {}).join().unwrap(); }
+pub fn callback(f: impl Fn()) { f(); }
+pub fn invert(x: u64) -> u64 { !x }
+pub struct Pair { pub a: u64, pub b: u64 }
+pub fn pair(a: u64, b: u64) -> Pair { Pair { a, b } }
+pub enum Mode { First, Second }
+impl Clone for Mode { fn clone(&self) -> Self { lock(); Mode::First } }
+pub fn mode() -> &'static Mode { &Mode::First }
+pub fn boxed(v: Box<u64>) -> Box<u64> { v }
+pub fn walk(mut x: u64) -> u64 { while x != 0 { x = x.wrapping_sub(1); } x }
+pub fn result(x: u64) -> Result<u64, u64> { Ok(x) }
+"#;
+	for (name, allocator) in [
+		("effects", ""),
+		(
+			"allocated",
+			"#[global_allocator] static CUSTOM: std::alloc::System = std::alloc::System;",
+		),
+	] {
+		let dir = package(name, &[("src/lib.rs", &format!("{source}\n{allocator}\n"))]);
+		let out = dir.join("out");
+		let mut cmd = rust2_ffi();
+		cmd.arg("--manifest-path")
+			.arg(dir.join("Cargo.toml"))
+			.arg("--out")
+			.arg(&out);
+		package_exported(&mut cmd, &dir, &out);
+		let json: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("api.json")).unwrap()).unwrap();
+		let api = &json["api"];
+		let item = |kind: &str, key: &str| {
+			api[kind]
+				.as_array()
+				.unwrap()
+				.iter()
+				.find(|f| f["path"][1] == key)
+				.unwrap()
+		};
+		assert_eq!(item("objects", "Plain")["trivial_drop"], allocator.is_empty());
+		assert_eq!(item("objects", "Buffer")["trivial_drop"], allocator.is_empty());
+		assert_eq!(item("objects", "Locked")["trivial_drop"], false);
+		for key in ["lock", "join", "callback", "walk"] {
+			assert_eq!(item("functions", key)["no_block"], false, "{key}");
+		}
+		assert_eq!(item("functions", "callback")["no_foreign_callback"], false);
+		assert_eq!(item("functions", "walk")["no_foreign_callback"], true);
+		for key in ["invert", "result"] {
+			assert_eq!(item("functions", key)["no_block"], true, "{key}");
+		}
+		let jni = std::fs::read_to_string(out.join("src/jni/mod.rs")).unwrap();
+		assert!(jni.contains("invert$fast"));
+		assert!(!jni.contains("mode$fast") && !jni.contains("boxed$fast"));
+		assert!(jni.contains("pair$fast"));
+		assert_eq!(jni.matches("$fast").count(), 2);
+	}
 }
 
 /// A leaf is proven against the profile the export checks, release unless its cargo args pick

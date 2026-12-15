@@ -56,7 +56,7 @@ pub const GLUE_RUNTIME: &str = concat!(
 );
 /// The `rust2.std` package's files, by their path below the export's `kotlin/`, which it
 /// writes for rust2's tests and a build from source, as its Maven package requires the
-/// published one: `Bytes`, `Waker`, and `Mut`; the std values; and the annotation a leaf's
+/// published one: `Bytes`, `Waker`, and `Mut`; the std values; and the annotation a fast
 /// native method takes, for a build without it.
 pub const STD: [(&str, &str); 3] = [
 	("rust2/std/std.kt", include_str!("../runtime/std.kt")),
@@ -280,7 +280,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		);
 	}
 	if !g.fast.is_empty() {
-		helpers.push_str("\t/** Whether the library runs the bodies its leaves were proven against, which a `@FastNative` call needs: else each is made as any other. */\n\tprivate val proven = __proven()\n\n\t@kotlin.jvm.JvmStatic external fun __proven(): Boolean\n\n");
+		helpers.push_str("\t/** Whether the library runs the bodies checked for blocking, which a `@FastNative` call needs: else each is made as any other. */\n\tprivate val proven = __proven()\n\n\t@kotlin.jvm.JvmStatic external fun __proven(): Boolean\n\n");
 		let _ = write!(
 			g.glue,
 			"#[unsafe(no_mangle)]\npub extern \"system\" fn Java_{}__1Native__1_1proven(_: *mut JNIEnv, _: jclass) -> jboolean {{\n\tcrate::PROVEN as jboolean\n}}\n\n",
@@ -1950,11 +1950,7 @@ impl<'a> Gen<'a> {
 			}
 			let call = format!("crate::{u_}_hash({rust_self})");
 			let body = checked(&call, &format!("{shown_class}.hashCode"), "ret as jlong");
-			// Bounded too, so the collector never waits on a walk the value's size sets.
-			match object && g.abi.leaf_trait(ty, true) && t.leaf_sized {
-				true => g.leaf_native(&format!("{bare}_hash"), &params, ("jlong", "Long"), &body),
-				false => g.native(&format!("{bare}_hash"), &params, ("jlong", "Long"), &body),
-			}
+			g.native(&format!("{bare}_hash"), &params, ("jlong", "Long"), &body);
 			format!(
 				"\t/** Rust's `Hash`, as `Long.hashCode` folds it. */\n\toverride fun hashCode(): kotlin.Int = {open}\n\t\t_Native.{bare}_hash({arg}).hashCode()\n\t}}\n"
 			)
@@ -2077,10 +2073,7 @@ impl<'a> Gen<'a> {
 				"ret",
 			);
 			let params = [("jlong", "Long"), ("jlong", "Long")];
-			match self.abi.leaf_trait(ty, false) && t.leaf_sized {
-				true => self.leaf_native(&format!("{bare}_eq"), &params, ("jboolean", "Boolean"), &rust),
-				false => self.native(&format!("{bare}_eq"), &params, ("jboolean", "Boolean"), &rust),
-			}
+			self.native(&format!("{bare}_eq"), &params, ("jboolean", "Boolean"), &rust);
 			let hash = hash_code(self);
 			body.push(format!(
 				"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean =\n\t\tother is {class} && handle.hold {{ a -> other.handle.hold {{ b -> _Native.{bare}_eq(a, b) }} }}\n\n{hash}"
@@ -3276,16 +3269,6 @@ impl<'a> Gen<'a> {
 		self.declare(bare, params, ret, body, false);
 	}
 
-	/// [`Self::native`] for a leaf, as [`Abi::leaf`] proves: `@FastNative`, so ART keeps
-	/// the thread runnable across it rather than switching its state twice, which a call
-	/// that ends in a bounded number of steps and waits on no lock allows. ART binds such a
-	/// method by its name only from Android 12, so `__contract` registers it instead. Where
-	/// the library runs other bodies than the proof saw, a plain native method bound to the
-	/// same function makes the call.
-	fn leaf_native(&mut self, bare: &str, params: &[(&str, &str)], ret: (&str, &str), body: &str) {
-		self.declare(bare, params, ret, body, true);
-	}
-
 	fn declare(&mut self, bare: &str, params: &[(&str, &str)], ret: (&str, &str), body: &str, fast: bool) {
 		let kt: Vec<String> = params
 			.iter()
@@ -3796,6 +3779,20 @@ impl<'a> Gen<'a> {
 			.flat_map(|a| a.jni.iter().copied().zip(a.native.iter().cloned()))
 			.collect();
 		let mut exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
+		// Even a failed borrow calls a Kotlin factory. A primitive JNI
+		// signature alone cannot exclude Box allocation or a borrowed return's
+		// user-defined Clone. Only the flat output path can add an array: its
+		// SetLongArrayRegion writes a fixed number of words without an upcall.
+		let primitive = |ty: &str| {
+			matches!(
+				ty,
+				"()" | "jboolean" | "jbyte" | "jshort" | "jint" | "jlong" | "jfloat" | "jdouble"
+			)
+		};
+		let fast_inputs = function.no_block
+			&& !status
+			&& native_params.iter().all(|(ty, _)| primitive(ty))
+			&& !abi.effectful_glue(function, owner_ty);
 		// A future's call also takes the signal its waker parks, if its first poll pends.
 		let signal = export.future.is_some().then(|| self.fresh("s"));
 		exprs.extend(signal.clone());
@@ -4273,7 +4270,7 @@ impl<'a> Gen<'a> {
 				(true, false) => ("jbyteArray", "ByteArray"),
 				(true, true) => ("jbyteArray", "ByteArray?"),
 			};
-			self.native(&bare, &params, ret, &body.join("\n\t\t"));
+			self.declare(&bare, &params, ret, &body.join("\n\t\t"), fast_inputs && !rest);
 			let (make, r) = (&flat.make, &flat.r);
 			let made = match (rest, flat.option) {
 				(false, false) => format!("{call}.let {{ {make} }}"),
@@ -4333,10 +4330,8 @@ impl<'a> Gen<'a> {
 				rust_pre.join("\n\t\t"),
 				rust_call(&[])
 			);
-			match abi.leaf(function, owner_ty) {
-				true => self.leaf_native(&bare, &params, (jni, native), &body),
-				false => self.native(&bare, &params, (jni, native), &body),
-			}
+			let fast = fast_inputs && !matches!(c_ret, Ty::Handle { .. } | Ty::Waker) && primitive(jni);
+			self.declare(&bare, &params, (jni, native), &body, fast);
 			value = match (&ok, &returned) {
 				(Type::Unit, _) => call,
 				(_, Some(b)) => b.unsigned(&call),
