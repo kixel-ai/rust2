@@ -255,7 +255,7 @@ impl Crate<'_> {
 	/// `swift/<prefix>.swift` with the clang module it imports the header through, and
 	/// `go/<prefix>.go`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
-		let manifest = rust2_c::glue::manifest(self.abi, self.cargo, out, crate::web::TARGET)?;
+		let manifest = rust2_c::glue::manifest(self.abi, self.cargo, out, rust2_wasm::TARGET)?;
 		// Only Kotlin passes a JNI value, so every other language exports the rest.
 		let rest = self.abi.api.without_jni();
 		let rest = self.abi.without_jni(&rest);
@@ -273,8 +273,8 @@ impl Crate<'_> {
 			let python = s.spawn(|| rust2_py::generate(rest, packages, contract));
 			let swift = s.spawn(|| rust2_swift::generate(rest, packages, contract));
 			let go = s.spawn(|| rust2_go::generate(rest, packages, contract, module));
-			let web = s.spawn(|| crate::web::generate(rest, facade, contract, kio.as_deref()));
-			let node = s.spawn(|| crate::web::node(rest, facade, contract));
+			let web = s.spawn(|| rust2_wasm::generate(rest, facade, contract, kio.as_deref()));
+			let node = s.spawn(|| rust2_node::generate(rest, facade, contract));
 			Ok::<_, String>((
 				join(cpp)?,
 				join(kotlin)?,
@@ -358,9 +358,9 @@ impl Crate<'_> {
 		);
 		if let Some(web) = web {
 			output.file(&out.join("src/web/mod.rs"), &web.glue);
-			output.file(&out.join("src/web/runtime.rs"), crate::web::GLUE_RUNTIME);
+			output.file(&out.join("src/web/runtime.rs"), rust2_wasm::GLUE_RUNTIME);
 			if kio.is_some() {
-				output.file(&out.join("src/web/clock.rs"), crate::web::CLOCK_RUNTIME);
+				output.file(&out.join("src/web/clock.rs"), rust2_wasm::CLOCK_RUNTIME);
 			}
 			for (path, text) in &web.files {
 				output.file(&out.join("web").join(path), text);

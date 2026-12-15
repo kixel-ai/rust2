@@ -31,9 +31,8 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
 - ✅ Keep the independent model pin (`log.md`, waiting on `moq-dev/moq#11389`) and
   [comparison](/quest/m4/ts-model/routes.md) in `m4` alongside the rest of `rust2-ts`.
   Whole `moq-net` ships via `rust2-wasm` first. Amended 2026-12-12 (maintainer):
-  `rust2-ts` and [DOM benchmark](/quest/m4/wasm/dom-boundary-bench.md) are deferred to
-  `m4` as an additive stretch goal; within `m4`, `dom-boundary-bench` still runs first
-  and gates [ts-simplify](/quest/m4/ts-simplify/README.md) and therefore the
+  The [browser measurements](/bench/ffi/dom/README.md) inform
+  [ts-simplify](/quest/m4/ts-simplify/README.md), which gates the
   [comparison](/quest/m4/ts-model/routes.md) (superseding the December 11 "neither
   effort gates the other" rule for `routes.md`, while keeping `log.md`'s upstream
   safe-storage pin independent). Moq considers translation only where it measures
@@ -59,7 +58,3 @@ Refuse any unsupported operation at its Rust span. For each newly reached
 dependency, translate safe code, cover its generic safe API like std with a
 Rust differential, or keep the unsafe path behind the upstream feature.
 Never exempt a whole crate by name.
-
-## Related
-
-- [rust2-wasm](/quest/m4/wasm/README.md) - browser delivery and crate-split measurements

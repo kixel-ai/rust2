@@ -157,6 +157,12 @@ rec {
           pkgs.chromium
           pkgs.firefox
           webkit-headless
+          pkgs.ffmpeg
+          (pkgs.python3.withPackages (p: [
+            p.aiohttp
+            p.aioquic
+            p.psutil
+          ]))
         ]
         # `just ffi count` counts the programs' instructions with swole, on x86_64 Linux only.
         ++ pkgs.lib.optionals (pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isx86_64) [

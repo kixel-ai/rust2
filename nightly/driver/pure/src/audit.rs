@@ -7,7 +7,20 @@ use rustc_middle::ty::TyCtxt;
 use rustc_span::{Span, Symbol, def_id::DefId};
 
 // A single path segment containing punctuation cannot be written as a Rust attribute.
-const MARKER: &str = "rust_pure::impure";
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Effect {
+	Impure,
+	Panic,
+}
+
+impl Effect {
+	fn marker(self) -> &'static str {
+		match self {
+			Self::Impure => "rust_pure::impure",
+			Self::Panic => "rust_pure::panic",
+		}
+	}
+}
 
 pub(super) struct Encode;
 impl rustc_driver::Callbacks for Encode {
@@ -22,7 +35,7 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 	};
 	let original = &info.attrs;
 	// Validate at the owner, even for attributes on items that contribute no roots.
-	let mut audit = None;
+	let mut audits = Vec::new();
 	for &(local, attrs) in original.map.iter() {
 		if let Some(checks) = find_attr!(attrs, LintCheck(checks) => checks) {
 			for lint in checks {
@@ -30,20 +43,27 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 					continue;
 				}
 				let span = lint.attr_span;
-				if lint.lint_name.name.as_str() != "impure" {
-					tcx.dcx().span_err(span, "unknown rust_pure lint");
-				} else if !matches!(lint.kind, LintCheckKind::Allow) {
-					tcx.dcx().span_err(span, "rust_pure::impure requires allow");
+				let effect = match lint.lint_name.name.as_str() {
+					"impure" => Effect::Impure,
+					"panic" => Effect::Panic,
+					_ => {
+						tcx.dcx().span_err(span, "unknown rust_pure lint");
+						continue;
+					}
+				};
+				let name = effect.marker();
+				if !matches!(lint.kind, LintCheckKind::Allow) {
+					tcx.dcx().span_err(span, format!("{name} requires allow"));
 				} else if local != ItemLocalId::ZERO
 					|| !matches!(tcx.def_kind(owner.def_id), DefKind::Fn | DefKind::AssocFn)
 				{
 					tcx.dcx()
-						.span_err(span, "allow(rust_pure::impure) requires a function body");
+						.span_err(span, format!("allow({name}) requires a function body"));
 				} else if let Some(reason) = lint.reason.filter(|s| !s.as_str().trim().is_empty()) {
-					audit = Some((span, reason));
+					audits.push((effect, span, reason));
 				} else {
 					tcx.dcx()
-						.span_err(span, "allow(rust_pure::impure) requires a nonempty reason");
+						.span_err(span, format!("allow({name}) requires a nonempty reason"));
 				}
 			}
 		}
@@ -55,37 +75,47 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 			if prefix.as_str() != "rust_pure" {
 				continue;
 			}
-			if !matches!(rest, [name] if name.as_str()=="pure") {
+			let panic = matches!(rest, [name] if name.as_str()=="no_panic");
+			if !panic && !matches!(rest, [name] if name.as_str()=="pure") {
 				tcx.dcx().span_err(tool.span, "unknown rust_pure attribute");
 			} else if local != ItemLocalId::ZERO
 				|| !matches!(
 					tcx.def_kind(owner.def_id),
 					DefKind::Fn | DefKind::AssocFn | DefKind::Mod | DefKind::Impl { .. } | DefKind::Trait
 				) {
-				tcx.dcx()
-					.span_err(tool.span, "rust_pure::pure requires a function, module, impl or trait");
+				tcx.dcx().span_err(
+					tool.span,
+					format!("rust_pure::{} requires a function, module, impl or trait", rest[0]),
+				);
+			} else if panic {
+				if !matches!(&tool.args, AttrArgs::Empty) && !llvm(tool) {
+					tcx.dcx()
+						.span_err(tool.span, "expected rust_pure::no_panic or rust_pure::no_panic(llvm)");
+				}
 			} else if !matches!(tool.args, AttrArgs::Empty) {
 				tcx.dcx().span_err(tool.span, "rust_pure::pure takes no arguments");
 			}
 		}
 	}
 	let attrs = original.get(ItemLocalId::ZERO);
-	let Some((span, reason)) = audit else {
+	if audits.is_empty() {
 		return original;
 	};
-	let marker = Attribute::Tool(Box::new(AttrItem {
-		path: AttrPath {
-			segments: Box::new([Symbol::intern(MARKER), reason]),
+	let markers = audits.into_iter().map(|(effect, span, reason)| {
+		Attribute::Tool(Box::new(AttrItem {
+			path: AttrPath {
+				segments: Box::new([Symbol::intern(effect.marker()), reason]),
+				span,
+			},
+			args: AttrArgs::Empty,
+			style: rustc_ast::AttrStyle::Outer,
 			span,
-		},
-		args: AttrArgs::Empty,
-		style: rustc_ast::AttrStyle::Outer,
-		span,
-	}));
+		}))
+	});
 	let mut map = original.map.clone();
 	map.insert(
 		ItemLocalId::ZERO,
-		tcx.arena.alloc_from_iter(attrs.iter().cloned().chain([marker])),
+		tcx.arena.alloc_from_iter(attrs.iter().cloned().chain(markers)),
 	);
 	// One compiler process per crate. AttributeMap itself isn't arena-allocatable.
 	Box::leak(Box::new(AttributeMap {
@@ -95,16 +125,27 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 	}))
 }
 
-pub(crate) fn reason(tcx: TyCtxt<'_>, id: DefId) -> Option<(Span, Symbol)> {
+pub(crate) fn reason(tcx: TyCtxt<'_>, id: DefId, effect: Effect) -> Option<(Span, Symbol)> {
 	#[expect(deprecated, reason = "the marker carries the reason in its second path segment")]
 	tcx.get_all_attrs(id).iter().find_map(|attr| {
 		if let Attribute::Tool(tool) = attr
 			&& let [key, reason] = *tool.path.segments
-			&& key.as_str() == MARKER
+			&& key.as_str() == effect.marker()
 		{
 			Some((tool.span, reason))
 		} else {
 			None
 		}
 	})
+}
+
+pub(crate) fn llvm(attr: &AttrItem) -> bool {
+	use rustc_ast::{token::Delimiter, tokenstream::TokenTree};
+	let AttrArgs::Delimited(args) = &attr.args else {
+		return false;
+	};
+	let mut tokens = args.tokens.iter();
+	args.delim == Delimiter::Parenthesis
+		&& matches!(tokens.next(), Some(TokenTree::Token(token, _)) if token.ident().is_some_and(|(ident,_)| ident.name.as_str()=="llvm"))
+		&& tokens.next().is_none()
 }

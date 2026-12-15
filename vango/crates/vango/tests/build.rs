@@ -1861,7 +1861,300 @@ fn third_party(dir: &Path) -> (PathBuf, PathBuf) {
 #[cfg(target_os = "linux")]
 fn prelinked(exe: &Path) -> bool {
 	let data = fs::read(exe).unwrap();
-	data.windows(b"libvango-3p-".len()).any(|w| w == b"libvango-3p-")
+	// Inspect the dynamic table, since a file name alone could also occur in debug information.
+	fn needed<Elf: object::read::elf::FileHeader<Endian = object::Endianness>>(data: &[u8]) -> bool {
+		let header = Elf::parse(data).unwrap();
+		let endian = header.endian().unwrap();
+		let table = header
+			.sections(endian, data)
+			.unwrap()
+			.dynamic_table(endian, data)
+			.unwrap();
+		table.iter().any(|entry| {
+			entry.tag == object::elf::DT_NEEDED && table.string(entry).unwrap().starts_with(b"libvango-3p-")
+		})
+	}
+	match object::FileKind::parse(&*data).unwrap() {
+		object::FileKind::Elf64 => needed::<object::elf::FileHeader64<object::Endianness>>(&data),
+		object::FileKind::Elf32 => needed::<object::elf::FileHeader32<object::Endianness>>(&data),
+		_ => panic!("expected ELF"),
+	}
+}
+
+#[cfg(target_os = "linux")]
+mod native_link {
+	use super::*;
+
+	#[test]
+	fn static_bundled() {
+		check(false, Archive::Bundled);
+	}
+
+	#[test]
+	fn prelinked_bundled() {
+		check(true, Archive::Bundled);
+	}
+
+	#[test]
+	fn prelinked_unbundled() {
+		check(true, Archive::Unbundled);
+	}
+
+	#[test]
+	fn external_archive() {
+		check(false, Archive::External);
+	}
+
+	enum Archive {
+		Bundled,
+		Unbundled,
+		External,
+	}
+
+	fn check(registry: bool, archive: Archive) {
+		let external = matches!(archive, Archive::External);
+		let kind = match archive {
+			Archive::Bundled => "static",
+			Archive::Unbundled | Archive::External => "static:-bundle",
+		};
+		let harness = Harness::new();
+		let dir = harness.root.parent().unwrap();
+		let root = dir.join("native");
+		let home = dir.join("home");
+		let leaf = if registry {
+			home.join("registry/src/index.crates.io-1949cf8c6b5b557f/leaf-1.0.0")
+		} else {
+			dir.join("leaf")
+		};
+		for path in [&leaf, &root, &root.join("middle")] {
+			fs::create_dir_all(path.join("src")).unwrap();
+		}
+		let manifest = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n");
+		fs::write(leaf.join("Cargo.toml"), manifest("leaf")).unwrap();
+		fs::write(leaf.join(".cargo-ok"), "{\"v\":1}").unwrap();
+		fs::write(
+			leaf.join("src/lib.rs"),
+			r#"unsafe extern "C" { fn native_value() -> i32; }
+pub fn value() -> i32 { unsafe { native_value() } }
+"#,
+		)
+		.unwrap();
+		fs::write(
+			leaf.join("build.rs"),
+			format!(
+				r#"fn main() {{
+    println!("cargo::rerun-if-changed=libvalue.a");
+    let dir = if {external} {{
+        std::env::current_dir().unwrap()
+    }} else {{
+        let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+        std::fs::copy("libvalue.a", out.join("libvalue.a")).unwrap();
+        out
+    }};
+    println!("cargo::rustc-link-search=native={{}}", dir.display());
+    println!("cargo::rustc-link-lib={kind}=value");
+}}"#
+			),
+		)
+		.unwrap();
+		let middle = |dep: &str| {
+			fs::write(
+				root.join("middle/Cargo.toml"),
+				format!("{}[dependencies]\nleaf = {dep}\n", manifest("middle")),
+			)
+			.unwrap();
+		};
+		let local = format!("{{ path = {:?} }}", leaf);
+		middle(if registry { "\"1\"" } else { &local });
+		fs::write(
+			root.join("middle/src/lib.rs"),
+			"pub fn value() -> i32 { leaf::value() }",
+		)
+		.unwrap();
+		fs::write(
+			root.join("Cargo.toml"),
+			format!(
+				"{}[dependencies]\nmiddle = {{ path = \"middle\" }}\n[profile.dev]\ndebug = false\n",
+				manifest("app")
+			),
+		)
+		.unwrap();
+		fs::write(
+			root.join("src/main.rs"),
+			r#"fn main() { println!("{}", middle::value()); }
+#[test] fn value() { println!("native={}", middle::value()); }
+"#,
+		)
+		.unwrap();
+		if registry {
+			fs::write(
+				root.join("Cargo.lock"),
+				r#"version = 4
+[[package]]
+name = "app"
+version = "1.0.0"
+dependencies = ["middle"]
+[[package]]
+name = "middle"
+version = "1.0.0"
+dependencies = ["leaf"]
+[[package]]
+name = "leaf"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"#,
+			)
+			.unwrap();
+		} else {
+			fixture::run(
+				fixture::cargo()
+					.current_dir(&root)
+					.args(["generate-lockfile", "--offline"]),
+			);
+		}
+		let archive = |value| {
+			fs::write(
+				dir.join("value.c"),
+				format!("int native_value(void) {{ return {value}; }}"),
+			)
+			.unwrap();
+			fixture::run(Command::new("cc").current_dir(dir).args(["-fPIC", "-c", "value.c"]));
+			fixture::run(
+				Command::new("ar")
+					.current_dir(dir)
+					.arg("crs")
+					.arg(leaf.join("libvalue.a"))
+					.arg("value.o"),
+			);
+		};
+		let profile = root.join("target/vango/debug");
+		let host = fixture::host();
+		let prelink = registry && matches!(host.as_str(), "x86_64-unknown-linux-gnu" | "aarch64-unknown-linux-gnu");
+		let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output().unwrap();
+		let sysroot = String::from_utf8(sysroot.stdout).unwrap();
+		let build = |cache: bool, value: i32| {
+			let mut counts = Vec::new();
+			for args in [&["build", "--explain"][..], &["test", "--no-run"]] {
+				let mut command = if cache {
+					harness.command(args)
+				} else {
+					let mut cmd = Command::new(env!("CARGO_BIN_EXE_vango"));
+					fixture::scrub(&mut cmd);
+					cmd.args(args).arg("--no-cache");
+					cmd
+				};
+				// On ARM Linux rustc ships lld but does not select it by default.
+				if prelink && host == "aarch64-unknown-linux-gnu" {
+					command.env(
+						"RUSTFLAGS",
+						format!(
+							"-C link-arg=-B{}/lib/rustlib/{host}/bin/gcc-ld -C link-arg=-fuse-ld=lld",
+							sysroot.trim()
+						),
+					);
+				}
+				let out = command.current_dir(&root).env("CARGO_HOME", &home).output().unwrap();
+				assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+				counts.push(Harness::counts(&out));
+			}
+			let app = profile.join("app");
+			assert_eq!(prelinked(&app), prelink);
+			assert_eq!(run(&app), format!("{value}\n"));
+			let tests: serde_json::Value =
+				serde_json::from_slice(&fs::read(profile.join("vango-tests.json")).unwrap()).unwrap();
+			let exe = Path::new(tests[0]["executable"].as_str().unwrap());
+			assert_eq!(prelinked(exe), prelink);
+			let out = Command::new(exe).arg("--nocapture").output().unwrap();
+			assert!(
+				out.status.success() && String::from_utf8_lossy(&out.stdout).contains(&format!("native={value}\n"))
+			);
+			counts
+		};
+		let outputs = || {
+			[
+				("leaf", "rlib"),
+				("leaf", "rmeta"),
+				("middle", "rlib"),
+				("middle", "rmeta"),
+			]
+			.map(|(name, ext)| {
+				let file = fs::read_dir(profile.join("deps"))
+					.unwrap()
+					.map(|e| e.unwrap().path())
+					.find(|p| {
+						p.file_name()
+							.unwrap()
+							.to_str()
+							.unwrap()
+							.starts_with(&format!("lib{name}-"))
+							&& p.extension().unwrap() == ext
+					})
+					.unwrap();
+				fs::read(file).unwrap()
+			})
+		};
+		archive(1);
+		build(true, 1);
+		let before = outputs();
+		archive(2);
+		// Keep the warm stamps aside while the empty target sees only version 1 in the daemon.
+		let warm = dir.join("warm");
+		fs::rename(&profile, &warm).unwrap();
+		build(true, 2);
+		let report: serde_json::Value =
+			serde_json::from_slice(&fs::read(root.join("target/vango/.explain/build-dev.json")).unwrap()).unwrap();
+		let app = report["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|a| a["name"].as_str().unwrap().contains("bin `app`"))
+			.unwrap();
+		assert!(
+			app["roots"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.any(|r| r.as_str().unwrap().contains("libvalue.a")),
+			"changes: {}, roots: {}",
+			app["changes"],
+			app["roots"]
+		);
+		fs::remove_dir_all(&profile).unwrap();
+		fs::rename(warm, &profile).unwrap();
+		build(false, 2);
+		let after = outputs();
+		assert_eq!(before[0] != after[0], kind == "static");
+		assert!(before[1..] == after[1..]);
+		fs::remove_dir_all(&profile).unwrap();
+		for (fresh, cached, ran) in build(true, 2) {
+			assert!(cached > 0 && ran == 0, "{fresh} {cached} {ran}");
+		}
+		for (fresh, cached, ran) in build(true, 2) {
+			assert!(fresh > 0 && cached + ran == 0, "{fresh} {cached} {ran}");
+		}
+		if external {
+			// A missing watch forces the script to run, but the native inputs remain stable.
+			let script = leaf.join("build.rs");
+			let source = fs::read_to_string(&script).unwrap();
+			fs::write(
+				script,
+				source.replace(
+					"fn main() {",
+					r#"fn main() {
+    println!("cargo::rerun-if-changed=missing");"#,
+				),
+			)
+			.unwrap();
+			build(true, 2);
+			for (fresh, cached, ran) in build(true, 2) {
+				assert!(fresh > 0 && cached == 0 && ran == 1, "{fresh} {cached} {ran}");
+			}
+		}
+		// Cargo can use the same unpacked sources offline via a path dependency.
+		middle(&local);
+		fixture::run(fixture::cargo().current_dir(&root).args(["build", "--offline"]));
+		assert_eq!(run(&root.join("target/debug/app")), run(&profile.join("app")));
+	}
 }
 
 #[cfg(target_os = "linux")]

@@ -15,7 +15,3 @@ The [sandbox and preload decision](https://github.com/kixel-ai/rust2/pull/1850#i
 ## Waiting
 
 - moq-dev/moq: [Isolate intentional kio host-timer waits](https://github.com/moq-dev/moq/issues/11968) and confirm the affected tests pass with Vango’s default preload on Linux and macOS.
-
-## Required
-
-- [Transitive native link inputs](/quest/m0/vango-transitive-link-inputs.md) - supplies the link evidence for verdict keys

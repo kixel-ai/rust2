@@ -22,3 +22,8 @@ impl Number {
 pub fn call_dependency() {
 	good::barrier()
 }
+
+#[cfg_attr(rust_pure, rust_pure::no_panic)]
+pub fn forwarded(bytes: &[u8]) -> u8 {
+	good::audited(bytes)
+}
