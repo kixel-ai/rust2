@@ -99,9 +99,10 @@ impl Adapters {
 					Some(Owner::Direct(adt, dir)) => dir == direction && adt == tcx.parent(id),
 					Some(Owner::Helper(span, dir)) => dir == direction && tcx.def_span(id).contains(span),
 					None => false,
-				} && attrs
-				.iter()
-				.any(|attr| matches!(attr, Attribute::DeriveHelper(attr) if attr.span.contains(call.span)))
+				}
+				&& attrs
+					.iter()
+					.any(|attr| matches!(attr, Attribute::DeriveHelper(attr) if attr.span.contains(call.span)))
 		});
 		let resolved = &matches.next()?.resolved;
 		if matches.any(|call| call.resolved != *resolved) {
