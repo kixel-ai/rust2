@@ -358,7 +358,7 @@ The run is the [exercise](#scenarios), timed inside the edit's wall time.
   Run alone, after one build, the same edit ran correctly in 74 ms, so it is the earlier hub and leaf edits the daemon patched in that break it.
   Every async edit went to cargo for the `parsed_values_given` reason under [Blaze before its rename](#blaze-before-its-rename), and then took 25% longer than plain Cargo.
 
-On `mini` (M5 Pro, 15 CPUs, aarch64-darwin, load 15 to 18 from agents), Cargo on blaze's own compiler (`rustc 1.101.0-nightly (16d1ffac1 2026-10-26)`) built each body edit in 5.1 to 5.9 s, then took 0.92 to 0.98 s to reach the edit: macOS spends about 0.8 s on the first start of a newly linked binary, against 15 ms for a second start of the same one ([macOS first launch](#macos-first-launch) breaks that down).
+On `mini` (M5 Pro, 15 CPUs, aarch64-darwin, load 15 to 18 from agents), Cargo on blaze's own compiler (`rustc 1.101.0-nightly (16d1ffac1 2026-10-26)`) built each body edit in 5.1 to 5.9 s, then took 0.92 to 0.98 s to reach the edit. Without the [Developer Tools exemption](#developer-tools-exemption), macOS took about 0.8 s to start a newly linked binary and 15 ms to start it again.
 
 Current Blaze builds no moq-relay, so no edit of it is supported:
 
@@ -419,9 +419,9 @@ Arms, every one linked fresh per run:
 - `a0`, `a150`: a static executable, empty or carrying a 150 MB random `__TEXT` section.
 - `b0`, `b5`: a small executable (empty, or 5 MB) dynamically linked to a warm, already-launched 150 MB `libwarm.dylib`, by normal `exec`.
 - `c0`, `c5`: a warm host linked to `libwarm.dylib` that `fork()`s a child to `dlopen` a fresh patch dylib (33 KB, or 5 MB) linked against it and call it; `c-fork` is the fork with no `dlopen`.
-- `real`: a copy of a moq-relay debug build (128 MB, run with `--help`), re-signed ad hoc under a fresh identifier.
+- `real`: a copy of a moq-relay debug build (128 MB in the baseline, run with `--help`), re-signed ad hoc under a fresh identifier.
 
-On `mini` (M5 Pro, 15 CPUs, macOS 27.2.1, SIP on, Developer Tools security disabled, load 19 to 28 from agents), medians of 10 runs; min and max wall in brackets:
+The non-exempt baseline on `mini` (M5 Pro, 15 CPUs, macOS 27.2.1, SIP on, `DevToolsSecurity` disabled, load 19 to 28 from agents) shows medians of 10 runs with min and max wall in brackets.
 
 | arm | first launch | second launch | own CPU | syspolicyd CPU | XProtect CPU |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -436,11 +436,31 @@ On `mini` (M5 Pro, 15 CPUs, macOS 27.2.1, SIP on, Developer Tools security disab
 
 Daemon CPU is the change in `ps` time over the launch, at 10 ms resolution, so it includes other agents' launches; the first-launch columns sit well above the second-launch ones regardless.
 
-- The first launch of every newly signed Mach-O pays about 80 ms, mostly waiting rather than CPU: `syspolicyd` holds the launch for a Gatekeeper assessment (its log shows the CloudKit notarization-ticket lookup for unsigned code, then `Doing an XProtect scan b/c not exempt`).
+- Without the exemption, the first launch of every newly signed Mach-O spends about 80 ms waiting for a Gatekeeper assessment. The `syspolicyd` log shows the CloudKit notarization-ticket lookup for ad hoc code, then `Doing an XProtect scan b/c not exempt`.
 - On top of that, XProtect scans the whole file at about 5 ms per MB, which is the rest of `a150`'s and moq-relay's cost.
 - `fork()` + `dlopen` pays exactly what `exec` does: `c0` matches `b0` and `c5` matches `b5`. The assessment is per new file, not per process, so a warm host saves nothing over a small executable linked to a warm dependency dylib, and the [warm-host spike](https://github.com/kixel-ai/rust2/pull/1760) stopped here without building one.
-- Splitting the size away from what each edit relinks is what cuts the scan: `b0` reaches 85 ms against `a150`'s 859 ms. No split gets under the fixed 80 ms.
-- `syspolicyd` asks TCC whether the launching process is a Developer Tool (`kTCCServiceDeveloperTool`) before scanning; the exemption is set only in System Settings, so [its effect](/quest/m0/macos-developer-tools-exemption.md) is unmeasured.
+- Moving the 150 MB into a warm dependency dylib cuts first launch from 859 ms (`a150`) to 85 ms (`b0`). Both split variants still pay the fixed delay without the exemption.
+
+### Developer Tools exemption
+
+On 2026-12-15, exempting `/usr/libexec/sshd-keygen-wrapper` in System Settings → Privacy & Security → Developer Tools removed both the fixed delay and the size-dependent scan over SSH on `mini`.
+The relay launched in 14.1 ms over SSH, down from 732 ms in the non-exempt baseline.
+The agent launched by the T3 service (`launchd → t3 → t3 → codex`) still paid both costs even with T3 Code enabled in Settings.
+Gatekeeper assessments stayed enabled and `DevToolsSecurity` stayed disabled.
+
+We ran the script above five times from each session, alternating SSH and T3 with `RUNS=2`, using the same [moq-relay](https://github.com/moq-dev/moq/commit/7491f0bfacc51bdeba5b60c56292e8bcdd5ad505) debug build (139 MB, up from 128 MB in the baseline).
+The table shows median wall time in ms across ten fresh signatures per arm and launcher, with first-launch ranges in brackets. All 320 timed operations succeeded.
+
+| arm | SSH first | SSH second | T3 first | T3 second |
+| --- | ---: | ---: | ---: | ---: |
+| `a0` | 2.3 [1.4, 4.1] | 2.1 | 87.4 [81.4, 94.9] | 2.0 |
+| `a150` | 4.6 [2.7, 7.6] | 3.2 | 895.3 [866.5, 966.9] | 3.5 |
+| `real` | 14.1 [12.2, 20.4] | 10.2 | 792.3 [781.5, 814.3] | 9.6 |
+
+The relay used a median of 10.4 ms of its own CPU on first launch in both sessions. Median XProtect CPU fell from 640 ms under T3 to 0 ms over SSH.
+`syspolicyd` logged XProtect scans for the T3 relay copies. TCC attributed agent work to the versioned `t3` service when checking `kTCCServiceDeveloperTool`.
+[Verify each agent launcher](https://github.com/kixel-ai/dotfiles/issues/1189) with a fresh signature after setup and after T3 updates.
+A dependency dylib could still help non-exempt launchers like this T3 service. Over exempt SSH, only about 4 ms separates a fresh relay launch from a warm one.
 
 ## vango against cargo
 
