@@ -104,9 +104,9 @@ fn fixture_reads(name: &str, inputs: &[&Path]) -> Vec<PathBuf> {
 		}
 	}
 	if name == "web" {
-		let web = lexical(&manifest_dir().join("../../web"));
+		let web = lexical(&manifest_dir().join("../../web/kodecs"));
 		reads.extend(["src", "Cargo.toml", "harness/src", "harness/Cargo.toml"].map(|path| web.join(path)));
-		reads.push(lexical(&web.join("../Cargo.toml")));
+		reads.push(lexical(&web.join("../../Cargo.toml")));
 	}
 	if name == "zlib" {
 		let dir = zlib_dir();
@@ -1389,7 +1389,7 @@ fn web_chromium() {
 	}
 	let report = browser_report("web", || translated("web"));
 	let builds: [Report; 2] = serde_json::from_str(&report).unwrap();
-	let golden = std::fs::read_to_string(manifest_dir().join("../../web/harness/expected/report.txt")).unwrap();
+	let golden = std::fs::read_to_string(manifest_dir().join("../../web/kodecs/harness/expected/report.txt")).unwrap();
 	let dir = scratch().join("web");
 	let reference = dir.join("reference.sw");
 	let actual = dir.join("browser.sw");

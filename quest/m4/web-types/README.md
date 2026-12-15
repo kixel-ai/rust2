@@ -33,7 +33,7 @@ another option that is Rust native. Like we would have a native
 implementation for all of these, instead of being web only." The rejected
 options were dropping the crate and keeping the web-only wrapper.
 
-**Crate.** Put `rust2-web` at `web/` in the stable root workspace, not under
+**Crate.** Put `rust2-web` at `web/kodecs/` in the stable root workspace, not under
 `nightly/`, because consumers build it with stable Rust. It is
 `#![forbid(unsafe_code)]`. It follows the pattern of
 [moq-dev/web-transport](https://github.com/moq-dev/web-transport): one
@@ -46,15 +46,12 @@ platform-selected API.
 - Each backend's dependencies are target-gated, so a native build never pulls in
   wasm-bindgen and a browser build never pulls in a codec.
 
-✅ Decided 2026-12-12 by the maintainer: build the crate in rust2 now, and
-move it into [web-rs](https://github.com/kixelated/web-rs) as `web-codecs`
-0.4 once it is stable, following the charter in
-[the questline](/quest/README.md). Here, a crate change and the rust2-ts
-gaps it exposes land in one PR, gated by the native report and the
-TypeScript snapshot. Rejected: adding native backends to `web-codecs`
-directly, where each rust2-ts fix needs a cross-repo pin bump and web-rs's CI
-cannot run the translated build. Web APIs beyond WebCodecs become sibling
-web-rs crates once they graduate.
+✅ Amended 2026-12-15 by the maintainer. Incubate the crate at `web/kodecs/`
+in rust2 so a crate change and the rust2-ts gaps it exposes can land in one
+PR, gated by the native report and the TypeScript snapshot. Once stable,
+move it to [moq-dev/kodecs](https://github.com/moq-dev/kodecs) as
+`kodecs-web`. This replaces the plan to ship it as web-rs's `web-codecs` 0.4.
+Web APIs beyond WebCodecs become sibling web-rs crates once they graduate.
 
 **Shape.** Use short module-scoped names:
 `video::{Chunk, Frame, Decoder, Decoded, DecoderConfig, Encoder, Encoded, EncoderConfig}`
@@ -120,9 +117,9 @@ until a caller holds `web-sys` objects, since they would bring back the
 unstable cfg.
 
 **Differential harness.** `rust2-web-harness` is a `publish = false` crate at
-`web/harness/`. It runs scripted cases and prints one report:
+`web/kodecs/harness/`. It runs scripted cases and prints one report:
 - Merge gate: `cargo test` runs it natively and compares the report with
-  `web/harness/expected/`.
+  `web/kodecs/harness/expected/`.
 - Nightly Chromium (the bench shell): `nightly/ts/fixtures/web` runs the same
   harness in the browser, both translated by rust2-ts and as a wasm-bindgen
   cdylib. Both builds must print the same expected report. The fixture has a

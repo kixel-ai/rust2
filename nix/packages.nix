@@ -56,8 +56,8 @@ let
         ../nightly/driver/launch
       ];
       dirs = dirs ++ [
-        ../web/Cargo.toml
-        ../web/harness/Cargo.toml
+        ../web/kodecs/Cargo.toml
+        ../web/kodecs/harness/Cargo.toml
         ../web/zlib/Cargo.toml
       ];
     };
@@ -74,6 +74,8 @@ let
       ];
       dirs = dirs ++ [
         ../Cargo.toml
+        ../web/kodecs/Cargo.toml
+        ../web/kodecs/harness/Cargo.toml
         ../web/zlib/Cargo.toml
       ];
     };

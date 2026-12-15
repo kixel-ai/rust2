@@ -22,4 +22,4 @@ LICENSE-* text eol=lf
 # the output to match every other host's.
 nightly/ts/fixtures/** text eol=lf
 nightly/ts/runtime/** text eol=lf
-web/harness/expected/** text eol=lf
+web/kodecs/harness/expected/** text eol=lf

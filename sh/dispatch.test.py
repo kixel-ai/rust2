@@ -144,7 +144,8 @@ class SelectTests(unittest.TestCase):
             (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),
             (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
-            (["web/src/video.rs"], ["lint", "quest", "web", "ts"]),
+            (["web/kodecs/src/video.rs"], ["lint", "quest", "web", "ts"]),
+            (["web/kodecs/harness/src/audio.rs"], ["lint", "quest", "web", "ts"]),
             (["web/rustfmt.toml"], EVERYTHING),
             (["web/zlib/src/native.rs"], ["lint", "quest", "zlib", "interop", "ts"]),
             (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "zlib", "ts"]),
@@ -249,7 +250,7 @@ class SelectTests(unittest.TestCase):
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace also loads the stable crates its members depend on by path.
-        for directory in ("ffi/ir", "nightly/driver/launch", "step", "web/zlib", "wire"):
+        for directory in ("ffi/ir", "nightly/driver/launch", "step", "web/kodecs", "web/kodecs/harness", "web/zlib", "wire"):
             path = f"{directory}/Cargo.toml"
             with self.subTest(path=path):
                 self.change(path)

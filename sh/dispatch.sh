@@ -118,7 +118,7 @@ declare -A scope=(
     [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
     [wire]="^(wire/|$stable)"
-    [web]="^(web/(src/|harness/|Cargo\.toml$)|$stable)"
+    [web]="^(web/kodecs/|$stable)"
     [zlib]="^(web/zlib/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|vango/crates/vango-graph/|Cargo\.toml$)'
@@ -130,7 +130,7 @@ declare -A scope=(
     [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$stable|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(web/(src/|harness/|Cargo\.toml$|zlib/)|xtask/|vango/crates/vango-graph/|nightly/(ts|driver)/|step/|$nightly)"
+    [ts]="^(web/(kodecs|zlib)/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver)/|step/|$nightly)"
     # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
     # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
     # the exporter and generated glue build, including runtime sources embedded by the generators.
@@ -243,7 +243,7 @@ else
             done | grep . || true
         }
         stable_loads=$(loads '(cancel|nightly/driver/launch|ffi/(c|cli|cpp|go|ir|js|kt|node|pack|py|std|swift|tests|wasm)|release|step|vango|web|wire)')
-        nightly_loads=$(loads '(nightly|ffi/ir|step|web/zlib|wire)')
+        nightly_loads=$(loads '(nightly|ffi/ir|step|web/(kodecs|zlib)|wire)')
         fixture_loads=$(
             standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
             loads 'nightly/ts/fixtures' || true
