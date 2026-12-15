@@ -538,6 +538,16 @@ handle call 6.4.
    library 11.6 to 11.8 MB against 11.5; the bench program's own build is unchanged, 1.2 to
    2.1 s.
 
+## Browser frame delivery (Linux arm64)
+
+The [browser pipeline](dom/README.md) measures a separate untimed MoQ Lite
+reader with WebTransport, WebCodecs and Canvas. Its standalone WASM reader
+ships 45,476 Brotli bytes including glue, against 2,427 for translated Rust
+and 807 for the hand-written reader using `@moq/net`'s QUIC decoder.
+The Rust routes had overlapping latency and CPU ranges in Chromium and
+Firefox. Keep compute in WASM and consider translated Rust for standalone
+browser glue where cold start and size matter.
+
 ## Frame delivery
 
 What a caller pays to hand moq a frame and read it back, by the API's shape rather than by

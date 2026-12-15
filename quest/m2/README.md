@@ -10,4 +10,4 @@ Research with a named consumer and non-blocking post-v1 improvements:
 ## Plan
 
 - Measure before building or committing to new ABI/compiler machinery: each spike records its evidence in `bench/ffi/` or `bench/build/` and rescopes or drops follow-up work.
-- `rust2-ts` (along with `dom-boundary-bench`, `ts-simplify`, and `ts-release`) lives in [m4](/quest/m4/README.md) as an additive stretch goal behind shipping `moq` with `rust2-wasm` first.
+- `rust2-ts` (along with `ts-simplify` and `ts-release`) lives in [m4](/quest/m4/README.md) as an additive stretch goal behind shipping `moq` with `rust2-wasm` first.

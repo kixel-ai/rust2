@@ -41,7 +41,7 @@ behind its own `#[wasm_bindgen]` imports, then switch `moq-net` from `flate2`'s
 [PR #1774](https://github.com/kixel-ai/rust2/pull/1774#issuecomment-7680977591)):
 - Crate placement: a sibling crate `rust2-zlib` at `web/zlib/`, so `moq-net` takes no
   `kodecs`/`kio`/WebCodecs dependencies or `rust2-web` feature flags, the work is not
-  gated on `dom-boundary-bench`, and it graduates without splitting `web-codecs`.
+  gated on the [browser benchmark](/bench/ffi/dom/README.md), and it graduates without splitting `web-codecs`.
   Rejected: a feature-gated `rust2_web::zlib` module.
 - Browser WASM delivery: embed a generated `cfg`-gated base64 file
   (`src/web/zlib.wasm.b64`, gitignored, packed into the `.crate` tarball on `release`)
