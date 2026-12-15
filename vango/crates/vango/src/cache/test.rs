@@ -72,3 +72,39 @@ fn a_removed_variable_reads_as_unset() {
 	});
 	assert_eq!(path, unset);
 }
+
+#[cfg(unix)]
+#[test]
+fn runtime_observations_detect_mode_and_kind_changes() {
+	use std::os::unix::fs::PermissionsExt;
+	let dir = tempfile::tempdir().unwrap();
+	let map = Inputs {
+		workspace: dir.path(),
+		target: dir.path(),
+		env: &BTreeMap::new(),
+		removed: &[],
+	};
+	let fixture = dir.path().join("fixture");
+	fs::write(&fixture, "same bytes").unwrap();
+	let observe = |name: &str| {
+		map.observe(
+			[name.to_owned()].into(),
+			std::time::SystemTime::now() + std::time::Duration::from_secs(1),
+		)
+		.unwrap()
+		.unwrap()
+	};
+	let listing = observe("listing:workspace:");
+	let file = observe("fixture:workspace:fixture");
+	fs::set_permissions(&fixture, fs::Permissions::from_mode(0o755)).unwrap();
+	assert!(!map.matches(&file).unwrap());
+	fs::remove_file(&fixture).unwrap();
+	fs::create_dir(&fixture).unwrap();
+	assert!(!map.matches(&file).unwrap());
+	assert!(!map.matches(&listing).unwrap());
+	fs::write(fixture.join("child"), "").unwrap();
+	let child = observe("fixture:workspace:fixture/child");
+	fs::remove_dir_all(&fixture).unwrap();
+	fs::write(fixture, "").unwrap();
+	assert!(!map.matches(&child).unwrap());
+}

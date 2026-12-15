@@ -522,17 +522,37 @@ impl Inputs<'_> {
 				let mut hash = Hasher::new();
 				if kind == "listing" {
 					*latest = (*latest).max(fs::metadata(&path)?.modified()?);
+					// A test can observe both iteration order and d_type without opening entries.
 					for entry in fs::read_dir(&path)? {
-						field(&mut hash, entry?.file_name().as_encoded_bytes())
+						let entry = entry?;
+						field(&mut hash, entry.file_name().as_encoded_bytes());
+						#[cfg(unix)]
+						{
+							use std::os::unix::fs::MetadataExt;
+							hash.update(&(entry.metadata()?.mode() & 0o170000).to_le_bytes());
+						}
 					}
 				}
 				Ok(hash.finalize())
 			}
-			"file" => {
-				let digest = file_digest(&path)?;
+			"file" | "fixture" => {
+				let metadata = match fs::metadata(&path) {
+					Ok(meta) if meta.is_file() => meta,
+					Err(e) if e.kind() != io::ErrorKind::NotADirectory => return Err(e),
+					_ => return Err(io::ErrorKind::NotFound.into()),
+				};
 				*latest = (*latest)
-					.max(fs::metadata(&path)?.modified()?)
+					.max(metadata.modified()?)
 					.max(fs::symlink_metadata(&path)?.modified()?);
+				let digest = file_digest(&path)?;
+				#[cfg(unix)]
+				if kind == "fixture" {
+					use std::os::unix::fs::MetadataExt;
+					let mut hash = Hasher::new();
+					hash.update(digest.as_bytes());
+					hash.update(&metadata.mode().to_le_bytes());
+					return Ok(hash.finalize());
+				}
 				Ok(digest)
 			}
 			"tree" | "package" => {

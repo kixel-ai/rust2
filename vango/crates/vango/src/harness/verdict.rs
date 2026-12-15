@@ -29,8 +29,25 @@ impl<'a> Target<'a> {
 	pub fn new(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Option<Self>> {
 		let launch = outputs.tests.iter().find(|t| t.unit == root).unwrap();
 		let mut hash = Hasher::new();
-		hash.update(b"vango-test-v1");
+		hash.update(b"vango-test-v2");
 		let unit = &session.graph.units[root];
+		// Captured links omit the unified executable digest. A literal linker
+		// argument can name an object whose bytes change without changing its path.
+		if !launch.objects.is_empty()
+			&& session.toolchain.platform(unit.kind).rustflags.iter().any(|flag| {
+				let option = flag
+					.strip_prefix("-C")
+					.or_else(|| flag.strip_prefix("--codegen="))
+					.unwrap_or(flag);
+				matches!(
+					option.split('=').next(),
+					Some("link-arg" | "link-args" | "link_arg" | "link_args")
+				) || flag.starts_with("-l")
+					|| flag.starts_with("-L")
+					|| flag.starts_with('@')
+			}) {
+			return Ok(None);
+		}
 		let Some(linker) = link::linker(session, unit.kind)?.digest else {
 			return Ok(None);
 		};
@@ -176,7 +193,7 @@ impl<'a> Target<'a> {
 		let mut names = BTreeSet::new();
 		for input in inputs {
 			let kind = match input {
-				Input::File(_) => "file",
+				Input::File(_) => "fixture",
 				Input::Absent(_) => "absent",
 				Input::Directory(_) => "directory",
 				Input::Listing(_) => "listing",

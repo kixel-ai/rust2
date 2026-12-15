@@ -63,7 +63,7 @@ fn resolve_paths(table: &mut Table, base: &Path) {
 				if let Value::String(s) = runner
 					&& s.split_whitespace()
 						.next()
-						.is_some_and(|exe| exe.contains(std::path::MAIN_SEPARATOR))
+						.is_some_and(|exe| exe.contains(std::path::is_separator))
 				{
 					*runner = Value::Array(
 						s.split_whitespace()
@@ -73,7 +73,7 @@ fn resolve_paths(table: &mut Table, base: &Path) {
 				}
 				if let Value::Array(args) = runner
 					&& let Some(Value::String(exe)) = args.first_mut()
-					&& exe.contains(std::path::MAIN_SEPARATOR)
+					&& exe.contains(std::path::is_separator)
 				{
 					*exe = base.join(&*exe).to_string_lossy().into_owned();
 				}
@@ -110,12 +110,13 @@ fn resolve_paths(table: &mut Table, base: &Path) {
 	}
 }
 
-/// Merge `over` into `base` as Cargo does: tables recursively, arrays appended, and scalars replaced.
+/// Merge tables recursively, appending arrays and replacing scalars and runner commands.
 pub fn merge(base: &mut Table, over: Table) {
 	for (key, value) in over {
 		match (base.get_mut(&key), value) {
 			(Some(Value::Table(base)), Value::Table(over)) => merge(base, over),
-			(Some(Value::Array(base)), Value::Array(over)) => base.extend(over),
+			// A resolved runner string is an argv array so a base path can contain spaces.
+			(Some(Value::Array(base)), Value::Array(over)) if key != "runner" => base.extend(over),
 			(_, value) => {
 				base.insert(key, value);
 			}

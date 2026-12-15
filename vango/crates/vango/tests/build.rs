@@ -344,7 +344,7 @@ fn cargo_results(root: &Path, args: &[&str]) -> Vec<String> {
 #[test]
 fn tests_run_like_cargo() {
 	let harness = Harness::new();
-	let output = harness.vango(&["test", "--workspace"]);
+	let output = harness.vango(&["test", "--no-sandbox", "--workspace"]);
 	let stdout = String::from_utf8_lossy(&output.stdout);
 	assert_eq!(results(&output.stdout), cargo_results(&harness.root, &["--workspace"]));
 	assert!(stdout.contains("test test::doubles ... ok"));
@@ -415,9 +415,9 @@ fn platform() {
 	harness.vango(&["build", "-p", "app", "--target", "host-tuple"]);
 	let line = run(&harness.root.join(format!("target/vango/{host}/debug/app")));
 	assert!(line.contains(&format!("target={host} host={host} arch=")), "{line}");
-	let tests = ["test", "-p", "app", "-p", "macros", "--target", &host];
+	let tests = ["test", "--no-sandbox", "-p", "app", "-p", "macros", "--target", &host];
 	let output = harness.vango(&tests);
-	assert_eq!(results(&output.stdout), cargo_results(&harness.root, &tests[1..]));
+	assert_eq!(results(&output.stdout), cargo_results(&harness.root, &tests[2..]));
 	// Target tests link together in the target's directory, and the proc macro's host tests apart in
 	// the host's, so no group mixes the two sides.
 	if cfg!(target_os = "linux") {
@@ -469,7 +469,7 @@ fn platform() {
 	.unwrap();
 	let test = |package: &str| {
 		harness
-			.command(&["test", "-p", package, "--target", &host])
+			.command(&["test", "--no-sandbox", "-p", package, "--target", &host])
 			.env("RUSTFLAGS", "--cfg my_platform")
 			.output()
 			.unwrap()
@@ -564,7 +564,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	}
 	// Compare actual execution of each restored link with Cargo. A verdict
 	// hit would skip exactly the executable this test needs to exercise.
-	let output = harness.vango(&["test", "--real-time", "--workspace", "-j3"]);
+	let output = harness.vango(&["test", "--no-sandbox", "--real-time", "--workspace", "-j3"]);
 	let cargo = fixture::cargo()
 		.args(["test", "--locked", "--workspace"])
 		.current_dir(&harness.root)
@@ -665,7 +665,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 
 	// A wiped target restores the links from the daemon.
 	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
-	let restored = harness.vango(&["test", "--real-time", "--workspace"]);
+	let restored = harness.vango(&["test", "--no-sandbox", "--real-time", "--workspace"]);
 	assert_eq!(Harness::counts(&restored).2, 0);
 	assert_eq!(results(&restored.stdout), results(&cargo.stdout));
 
@@ -682,7 +682,7 @@ static ANNOUNCE: extern "C" fn() = announce;
 	assert!(copied.success());
 	fs::remove_dir_all(&harness.root).unwrap();
 	harness.root = second;
-	let moved = harness.vango(&["test", "--real-time", "--workspace", "-v"]);
+	let moved = harness.vango(&["test", "--no-sandbox", "--real-time", "--workspace", "-v"]);
 	let stderr = String::from_utf8_lossy(&moved.stderr);
 	assert!(
 		stderr.contains("Cached compiling test `linked_a` of helper"),
@@ -734,8 +734,8 @@ fn abort_tests_run_like_cargo_and_reuse_the_build() {
 			output
 		};
 		vango(&["build", "-p", "dep"]);
-		let test = vango(&["test", "-p", "dep"]);
-		let macros = vango(&["test", "-p", "macros"]);
+		let test = vango(&["test", "--no-sandbox", "-p", "dep"]);
+		let macros = vango(&["test", "--no-sandbox", "-p", "macros"]);
 		assert!(String::from_utf8_lossy(&macros.stdout).contains("test expands ... ok"));
 		let mut cargo = fixture::cargo();
 		cargo
@@ -949,7 +949,7 @@ fn uplifted_dylib_loads_by_its_own_name() {
 		.output()
 		.unwrap();
 	assert!(app.status.success(), "{}", String::from_utf8_lossy(&app.stderr));
-	vango(&["test", "-p", "app"]);
+	vango(&["test", "--no-sandbox", "-p", "app"]);
 }
 
 #[test]
@@ -1111,7 +1111,7 @@ fn with_stub(driver: &Path, vars: &[&str]) -> (String, String) {
 		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
 	)
 	.unwrap();
-	let mut command = harness.command(&["test", "-p", "app", "-v"]);
+	let mut command = harness.command(&["test", "--no-sandbox", "-p", "app", "-v"]);
 	command.env("PATH", &path);
 	for var in vars {
 		command.env(var, "1");
@@ -2224,7 +2224,7 @@ fn only_proven_safe_third_party_crates_prelink() {
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 	check();
 	// A test target linked alone prelinks too.
-	let output = vango(&["test", "-p", "other"]);
+	let output = vango(&["test", "--no-sandbox", "-p", "other"]);
 	let stdout = String::from_utf8_lossy(&output.stdout);
 	assert!(stdout.contains("test greets ... ok"), "{stdout}");
 	let tests: serde_json::Value =
@@ -2425,7 +2425,7 @@ helper = { workspace = true }
 			.iter()
 			.any(|a| a["outcome"] == "disabled")
 	);
-	local(&["test", "-p", "dep", "--no-cache", "--explain"]);
+	local(&["test", "--no-sandbox", "-p", "dep", "--no-cache", "--explain"]);
 	let tests = last();
 	for kind in ["test", "doctest"] {
 		assert!(
@@ -2448,7 +2448,10 @@ fn explain_storage_preserves_results() {
 	assert!(String::from_utf8_lossy(&out.stderr).contains("cannot publish"));
 	let source = h.root.join("dep/src/lib.rs");
 	fs::write(&source, "#[test] fn broken() { panic!(\"test sentinel\"); }").unwrap();
-	let out = h.command(&["test", "-p", "dep", "--explain"]).output().unwrap();
+	let out = h
+		.command(&["test", "--no-sandbox", "-p", "dep", "--explain"])
+		.output()
+		.unwrap();
 	assert_eq!(out.status.code(), Some(1));
 	assert!(String::from_utf8_lossy(&out.stdout).contains("test sentinel"));
 	let stderr = String::from_utf8_lossy(&out.stderr);
@@ -2556,7 +2559,7 @@ fn runner_requires_native_completion_and_skips_information_requests() {
 	.unwrap();
 	for arg in ["--color=always", "--list", "--help"] {
 		let out = h
-			.command(&["test", "-p", "dep", "--junit", "results.xml"])
+			.command(&["test", "--no-sandbox", "-p", "dep", "--junit", "results.xml"])
 			.args(["--", arg])
 			.output()
 			.unwrap();
@@ -2586,7 +2589,7 @@ fn runner_writes_the_whole_log() {
 	.unwrap();
 	for jobs in ["-j1", "-j2"] {
 		let out = h
-			.command(&["test", "-p", "dep", jobs])
+			.command(&["test", "--no-sandbox", "-p", "dep", jobs])
 			.args(["--", "--logfile", "results.log"])
 			.output()
 			.unwrap();
@@ -2620,7 +2623,7 @@ fn runner_handles_multiline_ignore_reasons() {
 		(&[], 1, both.as_str()),
 	] {
 		let out = h
-			.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+			.command(&["test", "--no-sandbox", "-p", "dep", "-j1", "--junit", "results.xml"])
 			.args(["--", "--logfile", "probe.log", "--exact"])
 			.args(filters)
 			.output()
@@ -2699,9 +2702,21 @@ fn runner_bounds_completion_gaps_and_teardown_despite_stdout() {
 "#,
 	)
 	.unwrap();
-	let command = || h.command(&["test", "-p", "dep", "-j1", "--timeout", "1s", "--junit", "results.xml"]);
+	let command = || {
+		h.command(&[
+			"test",
+			"--no-sandbox",
+			"-p",
+			"dep",
+			"-j1",
+			"--timeout",
+			"1s",
+			"--junit",
+			"results.xml",
+		])
+	};
 	let list = h
-		.command(&["test", "-p", "dep"])
+		.command(&["test", "--no-sandbox", "-p", "dep"])
 		.args(["--", "--list"])
 		.output()
 		.unwrap();
@@ -2756,7 +2771,7 @@ fn runner_times_out_a_case_and_its_descendant() {
 	#[cfg(windows)]
 	{
 		let listing = h
-			.command(&["test", "-p", "dep", "-j1"])
+			.command(&["test", "--no-sandbox", "-p", "dep", "-j1"])
 			.args(["--", "--list"])
 			.output()
 			.unwrap();
@@ -2842,7 +2857,7 @@ fn worker() {
 		(libc::SIGHUP, libc::SIG_IGN),
 	] {
 		fs::write(h.root.join("results.xml"), "stale").unwrap();
-		let mut command = h.command(&["test", "-p", "dep", "-j2", "--junit", "results.xml"]);
+		let mut command = h.command(&["test", "--no-sandbox", "-p", "dep", "-j2", "--junit", "results.xml"]);
 		// Exercise both ordinary and nohup launches regardless of the test runner's shell.
 		// SAFETY: signal is async-signal-safe and only changes the child.
 		unsafe {
@@ -2917,7 +2932,7 @@ fn runner_verdicts_ignore_test_output() {
 		(&["--color", "always", "--ignored"], "0"),
 	] {
 		let out = h
-			.command(&["test", "-p", "dep", "-j1", "--junit", "results.xml"])
+			.command(&["test", "--no-sandbox", "-p", "dep", "-j1", "--junit", "results.xml"])
 			.arg("--")
 			.args(args)
 			.env("RUST_TEST_NOCAPTURE", nocapture)
@@ -3017,9 +3032,9 @@ fn runner_shards_filters_and_names_suites() {
 fn runner_opts_into_clippy_and_denied_warnings() {
 	let h = Harness::new();
 	fs::write(h.root.join("dep/src/lib.rs"), "pub fn one() -> u32 { return 1; }").unwrap();
-	h.vango(&["test", "-p", "dep", "--deny-warnings"]);
+	h.vango(&["test", "--no-sandbox", "-p", "dep", "--deny-warnings"]);
 	let out = h
-		.command(&["test", "-p", "dep", "--clippy", "--deny-warnings"])
+		.command(&["test", "--no-sandbox", "-p", "dep", "--clippy", "--deny-warnings"])
 		.output()
 		.unwrap();
 	assert!(!out.status.success());
@@ -3029,7 +3044,7 @@ fn runner_opts_into_clippy_and_denied_warnings() {
 		String::from_utf8_lossy(&out.stderr)
 	);
 	let out = h
-		.command(&["test", "-p", "dep", "--release", "--clippy"])
+		.command(&["test", "--no-sandbox", "-p", "dep", "--release", "--clippy"])
 		.output()
 		.unwrap();
 	assert!(!out.status.success());
@@ -3259,4 +3274,70 @@ fn runner_reuses_only_the_unaffected_sibling_after_a_splice() {
 		!ok && hits == 0 && log.contains("dep::alpha") && log.contains("dep::beta"),
 		"{log}"
 	);
+	fs::write(&inner, "pub fn value()->u32 { std::hint::black_box(42) }\n").unwrap();
+	fs::write(tests.join("alpha.rs"), source(42)).unwrap();
+	// A linker argument can change its meaning without changing its spelling.
+	let object = h.root.join("marker.o");
+	assert!(
+		Command::new("cc")
+			.args(["-c", "-x", "c", "/dev/null", "-o"])
+			.arg(&object)
+			.status()
+			.unwrap()
+			.success()
+	);
+	for _ in 0..2 {
+		let out = h
+			.command(&["test", "-p", "dep", "-v", "check"])
+			.env("RUSTFLAGS", format!("-Clink-arg={}", object.display()))
+			.output()
+			.unwrap();
+		let log = String::from_utf8_lossy(&out.stderr);
+		assert!(
+			out.status.success() && !log.contains("Cached test verdict") && !log.contains("Stored test verdict"),
+			"{log}"
+		);
+	}
+}
+
+#[cfg(unix)]
+#[test]
+fn runner_resolves_overrides_from_their_defining_directory() {
+	use std::os::unix::fs::PermissionsExt;
+	let h = Harness::new();
+	let parent = h.root.parent().unwrap();
+	let host = fixture::host();
+	for (base, name) in [(parent, "wrong"), (&h.root, "local")] {
+		fs::create_dir_all(base.join(".cargo")).unwrap();
+		fs::write(
+			base.join(".cargo/config.toml"),
+			format!("[target.{host}]\nrunner='./{name} fixed'\n"),
+		)
+		.unwrap();
+	}
+	for name in ["local", "override"] {
+		let path = h.root.join(name);
+		fs::write(
+			&path,
+			"#!/bin/sh\ntest \"$1\" = fixed || exit 1\nshift\necho \"$0\" >> ran\nexec \"$@\"\n",
+		)
+		.unwrap();
+		fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+	}
+	fs::write(h.root.join("dep/src/lib.rs"), "#[test] fn runs() {}").unwrap();
+	for name in ["local", "override"] {
+		let mut command = h.command(&["test", "-p", "dep"]);
+		if name == "override" {
+			command.env(
+				format!("CARGO_TARGET_{}_RUNNER", host.to_uppercase().replace('-', "_")),
+				"./override fixed",
+			);
+		}
+		let out = command.output().unwrap();
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		let log = h.root.join("dep/ran");
+		let ran = fs::read_to_string(&log).unwrap();
+		assert!(!ran.is_empty() && ran.lines().all(|line| line.ends_with(name)), "{ran}");
+		fs::remove_file(log).unwrap();
+	}
 }

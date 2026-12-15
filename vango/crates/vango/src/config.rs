@@ -104,7 +104,7 @@ impl Config {
 				key => bail!("vango does not support the `{key}` configuration table"),
 			}
 		}
-		config.environment()?;
+		config.environment(cwd)?;
 		Ok(config)
 	}
 
@@ -179,7 +179,7 @@ impl Config {
 	}
 
 	/// Apply `CARGO_*` variables, which take precedence over every file.
-	fn environment(&mut self) -> Result<()> {
+	fn environment(&mut self, cwd: &Path) -> Result<()> {
 		if let Some(protocol) = var("CARGO_REGISTRIES_CRATES_IO_PROTOCOL") {
 			sparse(&protocol)?;
 		}
@@ -257,7 +257,15 @@ impl Config {
 			match key {
 				"rustflags" => target.rustflags = Some(value.split_whitespace().map(String::from).collect()),
 				"linker" => target.linker = Some(value.into()),
-				_ => target.runner = Some(value.split_whitespace().map(String::from).collect()),
+				_ => {
+					let mut args: Vec<_> = value.split_whitespace().map(String::from).collect();
+					if let Some(exe) = args.first_mut()
+						&& exe.contains(std::path::is_separator)
+					{
+						*exe = cwd.join(&*exe).to_string_lossy().into_owned();
+					}
+					target.runner = Some(args);
+				}
 			}
 		}
 		Ok(())
