@@ -77,7 +77,7 @@ struct TomlManifest {
 	replace: Option<Spanned<Table>>,
 	profile: Option<Table>,
 	workspace: Option<TomlWorkspace>,
-	lints: Option<Value>,
+	lints: Option<Spanned<Value>>,
 	badges: Option<Value>,
 	cargo_features: Option<Spanned<Vec<String>>>,
 	hints: Option<Spanned<Table>>,
@@ -104,7 +104,7 @@ struct TomlPackage {
 	rust_version: Field<String>,
 	authors: Field<Vec<String>>,
 	build: Option<Spanned<Value>>,
-	links: Option<String>,
+	links: Option<Spanned<String>>,
 	description: Field<String>,
 	homepage: Field<String>,
 	documentation: Field<Value>,
@@ -204,7 +204,7 @@ struct TomlWorkspace {
 	resolver: Option<Spanned<String>>,
 	package: Option<Table>,
 	dependencies: Option<DepTable>,
-	lints: Option<Value>,
+	lints: Option<Spanned<Value>>,
 	metadata: Option<Value>,
 }
 
@@ -285,6 +285,39 @@ impl Manifest {
 		{
 			return Err(self.error(hints.span(), format!("vango does not support `hints.{key}`")));
 		}
+		if let Some(lints) = &self.toml.lints
+			&& let Some(table) = lints.get_ref().as_table()
+			&& table.get("workspace").and_then(Value::as_bool) == Some(true)
+			&& table.len() != 1
+		{
+			return Err(self.error(
+				lints.span(),
+				"`lints.workspace` cannot be combined with other lint tables",
+			));
+		}
+		for lints in [
+			self.toml.lints.as_ref(),
+			self.toml.workspace.as_ref().and_then(|w| w.lints.as_ref()),
+		]
+		.into_iter()
+		.flatten()
+		{
+			if let Some(tools) = lints.get_ref().as_table() {
+				for (tool, entries) in tools {
+					let Some(entries) = entries.as_table() else { continue };
+					for (name, entry) in entries {
+						if let Some(priority) = entry.get("priority")
+							&& priority.as_integer().and_then(|n| i8::try_from(n).ok()).is_none()
+						{
+							return Err(self.error(
+								lints.span(),
+								format!("`{tool}.{name}.priority` must be an integer in -128..=127"),
+							));
+						}
+					}
+				}
+			}
+		}
 		let _ = &self.toml.badges;
 		Ok(())
 	}
@@ -343,16 +376,20 @@ impl Manifest {
 		}
 	}
 
+	pub(crate) fn links(&self) -> Option<&Spanned<String>> {
+		self.toml.package.as_ref()?.links.as_ref()
+	}
+
 	pub fn profiles(&self) -> Table {
 		self.toml.profile.clone().unwrap_or_default()
 	}
 
 	pub fn lints(&self) -> Option<&Value> {
-		self.toml.lints.as_ref()
+		self.toml.lints.as_ref().map(Spanned::get_ref)
 	}
 
 	pub fn workspace_lints(&self) -> Option<&Value> {
-		self.toml.workspace.as_ref()?.lints.as_ref()
+		self.toml.workspace.as_ref()?.lints.as_ref().map(Spanned::get_ref)
 	}
 
 	/// The workspace root's `[patch.<source>]` entries, with paths resolved against `self`'s
@@ -633,7 +670,7 @@ impl Manifest {
 			license_file,
 			readme,
 			rust_version: self.field(workspace, &package.rust_version, "rust-version")?,
-			links: package.links.clone(),
+			links: package.links.as_ref().map(|links| links.get_ref().clone()),
 			targets: self.targets(package, edition)?,
 			features,
 			dependencies,
@@ -661,12 +698,30 @@ impl Manifest {
 		let mut base = self.dir().to_owned();
 		if detail.workspace == Some(true) {
 			let DetailedDep {
+				workspace: _,
 				features,
 				optional,
 				default_features,
 				public,
-				..
-			} = detail;
+				version: None,
+				path: None,
+				git: None,
+				branch: None,
+				tag: None,
+				rev: None,
+				registry: None,
+				registry_index: None,
+				package: None,
+				artifact: None,
+				lib: None,
+				target: None,
+				base: None,
+			} = detail
+			else {
+				return Err(error(format!(
+					"`{key}` cannot override a dependency source or artifact with `workspace = true`"
+				)));
+			};
 			let root = workspace
 				.and_then(|w| w.toml.workspace.as_ref().map(|t| (w, t)))
 				.ok_or_else(|| error(format!("`{key}` inherits from a workspace this package is not in")))?;

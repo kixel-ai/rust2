@@ -535,3 +535,63 @@ fn wildcard_override_skips_host_units() {
 	// The host unit keeps `build-override`'s level; the target unit takes the wildcard.
 	assert_eq!(levels, ["1", "2"]);
 }
+
+#[test]
+fn cargo_feature_activation() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write_with(dir.path(), |root| {
+		let dep = root.join("dep/Cargo.toml");
+		let text = fs::read_to_string(&dep).unwrap();
+		fs::write(
+			dep,
+			format!(
+				r#"{text}
+[build-dependencies]
+codegen = {{ path = "../codegen", features = ["shared"] }}
+[target.'cfg(any())'.dependencies]
+optional-pkg = {{ path = "../optional", optional = true }}
+"#
+			),
+		)
+		.unwrap();
+		let codegen = root.join("codegen/Cargo.toml");
+		let text = fs::read_to_string(&codegen).unwrap();
+		fs::write(codegen, format!("{text}\n[features]\nshared = []\n")).unwrap();
+	});
+	assert_cases(
+		&root,
+		&[("build", &["-p", "app", "-p", "dep", "-F", "optional-pkg/extra"])],
+		&[],
+	);
+}
+
+#[test]
+fn cargo_hidden_features() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write_with(dir.path(), |root| {
+		let dep = root.join("dep/Cargo.toml");
+		let text = fs::read_to_string(&dep).unwrap();
+		fs::write(dep, text.replace("[features]", "[features]\nenable = [\"dep:helper\"]")).unwrap();
+	});
+	for feature in ["renamed", "app/renamed", "dep/helper"] {
+		let mut cargo = fixture::cargo();
+		cargo
+			.args(["build", "--locked", "--unit-graph", "-Zunstable-options"])
+			.env("RUSTC_BOOTSTRAP", "1");
+		let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut vango);
+		vango.arg("units");
+		for command in [&mut cargo, &mut vango] {
+			let output = command
+				.args(["-p", "app", "-F", feature])
+				.current_dir(&root)
+				.output()
+				.unwrap();
+			let error = String::from_utf8_lossy(&output.stderr);
+			assert!(
+				!output.status.success() && error.contains(feature.split('/').next_back().unwrap()),
+				"{command:?}: {error}"
+			);
+		}
+	}
+}

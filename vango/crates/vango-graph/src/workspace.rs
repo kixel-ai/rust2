@@ -293,6 +293,7 @@ impl<'a> Loader<'a> {
 		let resolver = self.locked(&root_manifest, &members)?;
 		let lock = &resolver.lock;
 		let mut packages: HashMap<PackageId, Package> = HashMap::new();
+		let mut links = HashMap::new();
 		let mut lints = HashMap::new();
 		let mut check_cfg = HashMap::new();
 		let mut member_ids = Vec::new();
@@ -324,6 +325,14 @@ impl<'a> Loader<'a> {
 		while let Some((id, entry, member)) = queue.pop_front() {
 			let (manifest, workspace) = self.manifest_for(&lock.entries[entry], &id)?;
 			let mut package = self.package(&lock.entries[entry], id.clone(), &manifest, workspace.as_deref())?;
+			if let Some(link) = manifest.links()
+				&& let Some(other) = links.insert(link.get_ref().clone(), id.clone())
+			{
+				return Err(manifest.error(
+					link.span(),
+					format!("{id} and {other} both link to `{}`", link.get_ref()),
+				));
+			}
 			for dep in &mut package.dependencies {
 				let required = member || !(dep.optional || dep.kind == DependencyKind::Development);
 				if dep.kind == DependencyKind::Development && !member {

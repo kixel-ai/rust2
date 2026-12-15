@@ -236,17 +236,15 @@ impl Resolver<'_> {
 		{
 			return Ok(());
 		}
-		match package.features.get(value) {
-			Some(values) => {
-				for value in values {
-					self.value(id, for_, value)?;
-				}
-				Ok(())
-			}
-			// Before `dep:` existed, an optional dependency was its own implicit feature.
-			None if optional_named(package, value) => self.optional(id, for_, value),
-			None => bail!("no feature named `{value}`"),
+		// Normalization already adds implicit features unless suppressed by `dep:`.
+		let values = package
+			.features
+			.get(value)
+			.with_context(|| format!("no feature named `{value}`"))?;
+		for value in values {
+			self.value(id, for_, value)?;
 		}
+		Ok(())
 	}
 
 	fn optional(&mut self, id: &PackageId, for_: For, name: &str) -> Result<()> {

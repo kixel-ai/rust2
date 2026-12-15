@@ -3586,3 +3586,68 @@ fn newly_linked_baseline_survives_a_splice_in_the_cache() {
 	);
 	assert_eq!(run(), b"41\n");
 }
+
+#[cfg(unix)]
+#[test]
+fn cargo_target_config() {
+	let harness = Harness::new();
+	let root = &harness.root;
+	fs::create_dir(root.join(".cargo")).unwrap();
+	fs::write(
+		root.join(".cargo/config.toml"),
+		format!(
+			r#"
+[build]
+rustflags = ["--cfg", "configured"]
+rustc-workspace-wrapper = "clippy-driver"
+[target.'cfg(all())']
+linker = "missing-linker"
+[target.{}]
+linker = "cc"
+rustflags = []
+"#,
+			fixture::host()
+		),
+	)
+	.unwrap();
+	for (variable, condition) in [
+		("RUSTFLAGS", "configured"),
+		("CARGO_BUILD_RUSTFLAGS", "not(configured)"),
+	] {
+		fs::write(
+			root.join("helper/src/main.rs"),
+			format!(
+				r#"#![allow(unexpected_cfgs)]
+#[cfg({condition})]
+compile_error!("wrong flags");
+fn main() {{ return; }}
+"#
+			),
+		)
+		.unwrap();
+		if variable == "CARGO_BUILD_RUSTFLAGS" {
+			std::os::unix::fs::symlink(clippy_driver_path(), root.join("clippy-driver")).unwrap();
+			let config = root.join(".cargo/config.toml");
+			let text = fs::read_to_string(&config).unwrap();
+			fs::write(config, text.replace("clippy-driver", "./clippy-driver")).unwrap();
+		}
+		let mut cargo = fixture::cargo();
+		cargo.arg("build");
+		let mut vango = harness.command(&["build"]);
+		for command in [&mut cargo, &mut vango] {
+			let output = command
+				.args(["-p", "helper"])
+				.current_dir(root.join("helper"))
+				.env(variable, "")
+				.env("CARGO_TARGET_TMPDIR", root)
+				.env("CARGO_TARGET_APPLIES_TO_HOST", "true")
+				.output()
+				.unwrap();
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			assert!(
+				output.status.success() && stderr.contains("clippy::needless_return"),
+				"{command:?}: {stderr}"
+			);
+		}
+	}
+}

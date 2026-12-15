@@ -2,7 +2,7 @@
 //! those directories, so vango reads the exact tree Cargo would build.
 
 use std::{
-	collections::{BTreeMap, HashMap},
+	collections::{BTreeMap, HashMap, HashSet, VecDeque},
 	fs,
 	hash::{Hash, Hasher},
 	path::{Path, PathBuf},
@@ -502,6 +502,38 @@ pub fn git_checkout(cargo_home: &Path, source: &GitSource) -> Result<PathBuf> {
 pub fn git_packages(checkout: &Path) -> Result<HashMap<String, Vec<PathBuf>>> {
 	let mut found: HashMap<String, Vec<PathBuf>> = HashMap::new();
 	walk(checkout, checkout, &mut found)?;
+	// Cargo also follows declared paths, even into directories excluded from its walk.
+	// Only visit the referenced manifest, never the rest of a submodule.
+	let mut pending: VecDeque<_> = found.values().flatten().cloned().collect();
+	pending.make_contiguous().sort();
+	let mut seen: HashSet<_> = pending.iter().cloned().collect();
+	let mut roots = crate::discover::Roots::default();
+	let boundary = checkout.canonicalize()?;
+	while let Some(path) = pending.pop_front() {
+		let Ok(manifest) = roots.manifest(&path) else { continue };
+		let workspace = roots
+			.find(&path, Some(checkout))
+			.ok()
+			.flatten()
+			.filter(|root| root.starts_with(checkout))
+			.and_then(|root| roots.manifest(&root).ok());
+		for dir in manifest.path_dependencies(workspace.as_deref(), true) {
+			let path = dir.join("Cargo.toml");
+			if !path.starts_with(checkout) || !seen.insert(path.clone()) || !path.is_file() {
+				continue;
+			}
+			let canonical = path.canonicalize()?;
+			if canonical != boundary.join(path.strip_prefix(checkout)?) {
+				continue;
+			}
+			if let Ok(dep) = roots.manifest(&path)
+				&& let Some(name) = dep.package_name()
+			{
+				found.entry(name.to_owned()).or_default().push(path.clone());
+				pending.push_back(path);
+			}
+		}
+	}
 	Ok(found)
 }
 

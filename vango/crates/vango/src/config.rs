@@ -117,6 +117,9 @@ impl Config {
 				"jobs" => self.jobs = Some(jobs(&value)?),
 				"warnings" => self.deny_warnings = warnings(&string_of(value, "build.warnings")?)?,
 				"rustc" => self.rustc = string_of(value, "build.rustc")?.into(),
+				"rustc-workspace-wrapper" => {
+					self.lint_driver = Some(string_of(value, "build.rustc-workspace-wrapper")?.into())
+				}
 				"rustdoc" => self.rustdoc = string_of(value, "build.rustdoc")?.into(),
 				"target" => self.target = targets(value)?,
 				key => bail!("vango does not support `build.{key}`"),
@@ -189,8 +192,13 @@ impl Config {
 		if let Some(value) = var("RUSTDOC").or_else(|| var("CARGO_BUILD_RUSTDOC")) {
 			self.rustdoc = value.into();
 		}
-		if let Some(value) = var("RUSTC_WORKSPACE_WRAPPER").or_else(|| var("CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER")) {
-			let path = PathBuf::from(value);
+		if let Some(value) =
+			env::var_os("RUSTC_WORKSPACE_WRAPPER").or_else(|| env::var_os("CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"))
+		{
+			self.lint_driver = Some(value.into());
+		}
+		self.lint_driver = self.lint_driver.take().filter(|path| !path.as_os_str().is_empty());
+		if let Some(path) = &self.lint_driver {
 			// Another wrapper could write files or change results in ways no key can see.
 			if path.file_stem().and_then(|stem| stem.to_str()) != Some("clippy-driver") {
 				bail!(
@@ -198,7 +206,6 @@ impl Config {
 					path.display()
 				);
 			}
-			self.lint_driver = Some(path);
 		}
 		for name in ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"] {
 			if var(name).is_some() {
@@ -240,7 +247,7 @@ impl Config {
 				(triple, "linker")
 			} else if let Some(triple) = rest.strip_suffix("_RUNNER") {
 				(triple, "runner")
-			} else if rest == "DIR" {
+			} else if matches!(rest, "DIR" | "TMPDIR" | "APPLIES_TO_HOST") {
 				continue;
 			} else {
 				bail!("vango does not support `{name}`");
@@ -283,25 +290,37 @@ impl Config {
 		Ok(())
 	}
 
-	/// An exact triple takes priority over any matching cfg expressions.
-	pub fn runner(&self, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<&[String]> {
+	/// An exact triple takes priority even when several cfg expressions match.
+	fn target_tool<'a, T: ?Sized>(
+		&'a self,
+		triple: &str,
+		cfg: &[cargo_platform::Cfg],
+		key: &str,
+		get: impl Fn(&'a TargetConfig) -> Option<&'a T>,
+	) -> Result<Option<&'a T>> {
 		let mut matches = Vec::new();
 		for (name, target) in &self.targets {
-			if let Some(args) = &target.runner
+			if let Some(tool) = get(target)
 				&& target_matches(name, triple, cfg)?
 			{
 				if !name.starts_with("cfg(") {
-					matches = vec![args];
-					break;
+					return Ok(Some(tool));
 				}
-				matches.push(args);
+				matches.push(tool);
 			}
 		}
 		match matches.as_slice() {
-			[] => Ok(&[]),
-			[args] if args.first().is_none_or(String::is_empty) => bail!("empty runner for {triple}"),
-			[args] => Ok(args),
-			_ => bail!("several target cfg tables set a runner for {triple}"),
+			[] => Ok(None),
+			[tool] => Ok(Some(*tool)),
+			_ => bail!("several target cfg tables set a {key} for {triple}"),
+		}
+	}
+
+	pub fn runner(&self, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<&[String]> {
+		match self.target_tool(triple, cfg, "runner", |target| target.runner.as_deref())? {
+			None => Ok(&[]),
+			Some(args) if args.first().is_none_or(String::is_empty) => bail!("empty runner for {triple}"),
+			Some(args) => Ok(args),
 		}
 	}
 
@@ -318,7 +337,8 @@ impl Config {
 				.map(String::from)
 				.collect());
 		}
-		if let Some(value) = var("RUSTFLAGS") {
+		if let Some(value) = env::var_os("RUSTFLAGS") {
+			let value = value.to_str().context("RUSTFLAGS is not UTF-8")?;
 			return Ok(value.split_whitespace().map(String::from).collect());
 		}
 		// Target triple flags precede matching cfg tables, regardless of their lexical order.
@@ -350,18 +370,7 @@ impl Config {
 
 	/// The linker configured for `triple`, by triple or `cfg(..)`.
 	pub fn linker(&self, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<Option<&Path>> {
-		let mut found = None;
-		for (name, target) in &self.targets {
-			if let Some(linker) = &target.linker
-				&& target_matches(name, triple, cfg)?
-			{
-				if found.is_some() {
-					bail!("several `[target]` tables set a linker for {triple}");
-				}
-				found = Some(linker.as_path());
-			}
-		}
-		Ok(found)
+		self.target_tool(triple, cfg, "linker", |target| target.linker.as_deref())
 	}
 }
 

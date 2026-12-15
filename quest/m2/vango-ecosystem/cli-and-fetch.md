@@ -18,7 +18,3 @@ Decided 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ add essential Ca
   - When `Cargo.lock` is missing or a locked registry/git package is not yet unpacked under `CARGO_HOME` (and `--offline`/`--frozen` is not set), run `cargo fetch` once (or `cargo generate-lockfile` + `cargo fetch` when unlocked) and proceed directly with `vango`'s native graph load.
   - Keep zero Cargo subprocesses on every subsequent build once packages are unpacked.
 - **Verify:** differential-test target selection (`--lib`, `--test`, `--bin`, `--example`, `--exclude`, `run`, `clippy`) against `cargo --unit-graph` and test a lockfile-less workspace end-to-end.
-
-## Required
-
-- [Fix verified Cargo manifest, feature, lint, and config bugs in vango-graph and vango](/quest/m2/vango-ecosystem/cargo-graph-fixes.md) - ensures target selection and CLI commands run on a sound manifest/feature model

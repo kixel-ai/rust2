@@ -51,10 +51,15 @@ pub fn load(cwd: &Path, cargo_home: Option<&Path>) -> Result<Table> {
 }
 
 fn resolve_paths(table: &mut Table, base: &Path) {
-	if let Some(Value::Table(build)) = table.get_mut("build")
-		&& let Some(Value::String(dir)) = build.get_mut("target-dir")
-	{
-		*dir = base.join(&*dir).to_string_lossy().into_owned();
+	if let Some(Value::Table(build)) = table.get_mut("build") {
+		if let Some(Value::String(dir)) = build.get_mut("target-dir") {
+			*dir = base.join(&*dir).to_string_lossy().into_owned();
+		}
+		if let Some(Value::String(wrapper)) = build.get_mut("rustc-workspace-wrapper")
+			&& wrapper.contains(std::path::is_separator)
+		{
+			*wrapper = base.join(&*wrapper).to_string_lossy().into_owned();
+		}
 	}
 	if let Some(Value::Table(targets)) = table.get_mut("target") {
 		for (_, target) in targets.iter_mut() {
