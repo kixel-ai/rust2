@@ -1,4 +1,4 @@
-# [S] Cut vango-shim's cold wall time from 1.76× to at most 1.05× uncached
+# [S] Cut vango-shim's cold wall time from 1.09× to at most 1.05× uncached
 
 ## Goal
 
@@ -7,18 +7,21 @@ Bound the overhead in total CPU time and retired instructions across the whole b
 
 ## Plan
 
-Every quiet-host pair exceeded the 1.05× budget. The median of `cold wall − 1.05 × uncached wall` was **11.83 s**. Investigate lost parallelism alongside the extra CPU work. Median busy cores (total CPU divided by wall plus drain per leg) fell from 6.23 uncached to 4.13 cold. Median drain was only 1.9 ms uncached and 1.7 ms cold. Daemon CPU rose from 0.034 s to 1.476 s.
+[The parent-side C compiler broker](https://github.com/kixel-ai/rust2/pull/1859) cut warm wall time from [1.7564×](https://github.com/kixel-ai/rust2/commit/1efc6ff5a49a14181b1977f71a2e9829ac6578f8) to 1.0909× uncached. Eight warm and all ten empty pairs exceeded 1.05×. The median warm excess (`cold − 1.05 × uncached`) was 0.697 s. Median uncached/cold drain was 1.90/6.95 ms warm and 1.55/12.75 ms empty.
 
-On [the measured revision](https://github.com/kixel-ai/rust2/commit/1efc6ff5a49a14181b1977f71a2e9829ac6578f8), `desktop` ran `nix develop .#build-bench --command quest gate bench/build/vango-shim.sh --pairs 10 --jobs 8` on 2026-12-14 (Intel Core Ultra 7 270K Plus, 24 cores, x86_64 Linux 7.0.0-44-generic). Load averages went from 0.92 / 0.74 / 0.86 to 6.28 / 5.63 / 3.41 including the benchmark. After one warmup, ten alternating pairs used warm tool memos and a clean target, store and daemon per leg. No leg had a cache hit. Each cold leg stored 535 actions and 289 blobs. Ratios pair cold with uncached before taking medians.
+On 2026-12-14, `desktop` (Intel Core Ultra 7 270K Plus, x86_64 Linux) ran `nix develop .#build-bench --command quest gate bench/build/vango-shim.sh --pairs 10 --jobs 8` on [the broker revision](https://github.com/kixel-ai/rust2/commit/f98a3e0779cf944192a6f00699dca997f127f988), then repeated it with `--empty-memos`. Each series alternated build order and reset the target, store and daemon per leg. Warm memos had one untimed warmup. Every cold leg stored 529 actions and 289 blobs with zero hits. Ratios are paired before taking medians. CPU and instructions include detached work and the daemon.
 
-| Measure | Uncached median | Cold median | Median ratio | Middle 50% | Range |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Cargo wall | 16.85 s | 29.54 s | 1.7564× | 1.7024–1.7602× | 1.6798–1.7976× |
-| Total CPU | 104.91 s | 121.81 s | 1.1615× | 1.1595–1.1657× | 1.1558–1.1682× |
-| Retired instructions | 815.81 G | 920.60 G | 1.1284× | 1.1283–1.1285× | 1.1271–1.1285× |
+| Memos | Measure | Uncached median | Cold median | Median ratio | Middle 50% | Range |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Warm | Cargo wall | 17.019 s | 18.549 s | 1.0909× | 1.0691–1.1014× | 1.0207–1.1137× |
+| Warm | Total CPU | 105.164 s | 114.108 s | 1.0848× | 1.0796–1.0882× | 1.0700–1.0930× |
+| Warm | Retired instructions | 820.434 G | 871.808 G | 1.0625× | 1.0624–1.0628× | 1.0616–1.0629× |
+| Empty | Cargo wall | 16.755 s | 18.657 s | 1.1172× | 1.1039–1.1503× | 1.0939–1.1724× |
+| Empty | Total CPU | 104.989 s | 113.850 s | 1.0852× | 1.0836–1.0867× | 1.0763–1.0899× |
+| Empty | Retired instructions | 820.316 G | 875.229 G | 1.0669× | 1.0668–1.0670× | 1.0666–1.0677× |
 
-Wall ratios were similar in both orders (1.7594× median with Cargo first, 1.7553× with the shim first).
-
-1. Locate the critical path on desktop. Add `--timings` to the benchmark's Cargo build and `context-switches` to build-side perf events. Save each leg's `target/cargo-timings/cargo-timing.html` and `build.perf` before the next leg. On [shared ARM Linux](https://github.com/kixel-ai/rust2/commit/abeaffbd7e3ed8bf08c9b93b86082b11440e2ed0) the ten-pair wall median was 2.3096×. In a separate diagnostic pair, the `aws-lc-sys` build script took 33.26 s cold versus 8.81 s uncached and the `vango-cache` library took 11.50 s versus 2.32 s. Check whether those units still dominate here.
-2. Separate time the script's C compiler children spend waiting on their shared trace supervisor from compilation, lookups and publishing. Aggregate switch counts cannot assign blame. [Earlier work](https://github.com/kixel-ai/rust2/pull/1754) identified tracing as the main cost and moved SQLite checkpoints off the lookup path. Remove measured hot-path work first. Preserve symlink tracking (`readlinkat` on ARM64, both `readlink` and `readlinkat` on x86_64) and keep detached uploads from starving foreground lookups.
-3. Compare both versions on the same quiet host and workload with the command above, reporting the paired spread and whole-build counters. Measure first builds separately with `--empty-memos`. Use retired instructions under shared load and keep the quiet-host wall target as the prerequisite for [fleet comparison](/quest/m0/vango-cache/parity-and-cutover.md).
+1. Profile the `vango` binary first. In a separate instrumented empty pair it took 3.05 s uncached and 4.15 s cold. Split the extra 1.10 s among rustc seccomp stops, the `link.rs` trampoline and GCC stops, per-unit `Trace::probe()` and `Mounts::probe()` forks, and hashing in `compile.rs`'s `submission()` before `background.detach()`. Correlate Cargo timings with per-unit elapsed time. Build-wide counts (381,346 rustc stops and 214,672 GCC stops) cannot attribute that delay.
+2. Broker rustc's linker from `compile.rs` and `link.rs` outside the trace. Use the existing GNU `--dependency-file` report and check that edits to linked files invalidate hits. Keep unsupported or incomplete reports uncacheable.
+3. Skip seccomp for plain rustc units with no proc-macro `--extern` dependencies once dep-info and link inputs cover their reads. Retain full tracing, including `readlink` and `readlinkat` where available, for proc macros, their consumers and build scripts. Verify undeclared reads and symlink changes still invalidate hits.
+4. Deduplicate repeated `stat` and `lstat` work in `trace/seccomp.rs` and `compile.rs` before detaching. Preserve the distinction between following a link and observing the link itself.
+5. Repeat both series on the same quiet host and report the paired spread and whole-build counters. Keep the warm wall goal as the prerequisite for [fleet comparison](/quest/m0/vango-cache/parity-and-cutover.md).
