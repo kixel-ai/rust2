@@ -8,7 +8,7 @@ Non-goals: weakening pre-merge CI coverage (the merge queue and final `just ci` 
 
 ## Plan
 
-Decided 2026-12-09 and 2026-12-10 (maintainer, `/quest-plan`): ✅ keep `vango test --affected` using `sancov-module` / `trace-pc-guard` bitset indexing, moved to `m2` on 2026-12-10 so optional inner-loop test filtering does not block `m1/vango/` core completion.
+Decided 2026-12-09, 2026-12-10, and 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ promote `vango test --affected` (using `sancov-module` / `trace-pc-guard` bitset indexing) into `m1/vango/` ahead of `m2/mir-vm/async-shims.md` and `m3/vango-wasm-proc-macros.md` because `test-run` accounts for 43% of warm `moq` CI (`281.6 CPU-s` / `774.5G`) (rejected: leaving `--affected` deferred in `m3`).
 
 - **Lightweight `sancov-module` / `trace-pc-guard` bitset indexing on `main`:**
   - Even with a `<100 ms` compile+splice, running all 6,447 `moq` tests burns `281.6 CPU-s`.

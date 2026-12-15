@@ -28,3 +28,5 @@ Implementation:
 ## Required
 
 - [Cut vango-shim's remaining cold-build overhead](/quest/m0/vango-cache/cold-overhead.md) - removes the cold-build overhead parity measures
+- [Harden vangod namespace isolation, OIDC policy, and trace/report soundness](/quest/m0/vango-cache/security-and-namespaces.md) - closes remote agent poisoning, OIDC write scoping, and single-user CI-cache reads before Hub deployment
+- [Fix vangod lock contention, single-thread reactor, and remote pipelining](/quest/m0/vango-cache/daemon-concurrency.md) - ensures the Hub and local daemons scale cleanly under fleet and CI concurrency

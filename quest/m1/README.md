@@ -7,11 +7,11 @@ Work that `moq`, `moq.pro`, `rind`, and `kixel-ai/code` are waiting on now:
 - [rust-wire](/quest/m1/rust-wire/README.md): zero-config `serde` extraction + directional `wire.json` backward-compatibility lock first, followed by `axum` route extraction to OpenAPI 3.1 JSON (replacing `utoipa`/`schemars` in `moq.pro/rs/api` once runtime RBAC/audit policy decouples).
 - [web](/quest/m1/web/README.md): `rust2-wasm` runtime (`unload()`, `+simd128`), `@rust2/std` Web Platform ergonomics, and Web Streams adapters so `moq` ships in browsers on WASM first (`rust2-ts` sits in [m4](/quest/m4/README.md) as an additive stretch goal).
 - [rust2-release](/release/README.md): PR-based `fix`/`additive`/`breaking` release flows replacing `release-plz`.
-- [vango](/quest/m1/vango/README.md): stock-`rustc` Cargo replacement, custom `--profile` support, miss/critical-path `vango explain`, consumer benchmarks, local canonical-mount seeded incremental, single-binary test linking, `vango test` (folding in `swole test`), foreign-action CAS caching, traced CI dispatch, and merge-queue verdict reuse.
+- [vango](/quest/m1/vango/README.md): shared caching/execution core with `vango-shim`, parallel & affected test execution, `opt-level = 1` unit dedup, prelink/splice hardening, foreign-action CAS caching, traced CI dispatch, and merge-queue verdict reuse.
 - Staggered recurring repository audits ([audit-tests](/quest/m1/audit-tests.md), [audit-tree](/quest/m1/audit-tree.md)).
 
 ## Plan
 
 - **FFI sequencing:** land [ffi-split](/quest/m1/ffi-split/README.md) first (in parallel with [ffi-refs](/quest/m1/ffi-refs/README.md)'s C `std_ref` twins) so per-language `Ref`/`RefMut`, [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md), `mut-containers`, `moq-packages`, and `ffi-baseline-signatures` land directly on stable per-language crates without rewriting the 50k-LOC nightly monolith twice.
 - **`std` packages and ABI 2:** the per-language `std` packages are in the tree (`std-packages` retired); `main` is on unreleased ABI 2 (`0.2.0`), so breaking `@rust2/std` and binding surface changes land in place ahead of [verify-first-release-cut](/quest/m3/verify-first-release-cut.md).
-- **`vango` scope:** nightly `rustc_private`, binary-rewriting, `sancov`, and lower-ROI `vango` tracks live in `m2`/`m3` so `m1` stays focused on consumer blockers and stock-`rustc` fleet-CPU wins.
+- **`vango` scope:** `m1` holds stock-`rustc` fleet-CPU wins (including `vango test --affected`); nightly `rustc_private` tracks (`vango-surgical-overlay-bloat`, `mir-vm`) and external-ecosystem parity (`vango-ecosystem`) live in `m2`, while upstream-blocked and warm-worker tracks live in `m3`.
