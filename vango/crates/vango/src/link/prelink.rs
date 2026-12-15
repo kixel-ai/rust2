@@ -84,7 +84,7 @@ pub fn group<'a>(
 		_ => return Ok(None),
 	};
 	let mut hasher = Hasher::new();
-	field(&mut hasher, b"vango-prelink-v2");
+	field(&mut hasher, b"vango-prelink-v3");
 	// The linker and its environment, as the enclosing link keys them.
 	let scope = match linker.digest {
 		Some(digest) => {
@@ -437,15 +437,18 @@ impl<'a> Line<'a> {
 	/// the native libraries and flags, `main`, and rustc's allocator shim, which every executable
 	/// defines. lld refuses an executable whose shared libraries leave a symbol undefined, so every
 	/// reference the library keeps then resolves against what the real executable exports, as it would
-	/// in a static link that kept that code. The program's own code only adds definitions. A library
-	/// that fails to build keeps the group static too.
+	/// in a static link that kept that code. The stub cannot check references in the other direction:
+	/// an executable edit can add a call to a hidden native definition without changing the key.
+	/// Keep those archives and their dependents static too.
 	fn decide(&self, program: &Path, group: &Group, name: &str, library: &Path, run: &mut Run) -> Result<Decision> {
-		// A crate absent from the line stays out of the library without keeping its dependents static;
-		// only a crate with sections does.
+		// Absence from the line alone does not keep a crate's dependents static.
 		let mut excluded = vec![false; group.crates.len()];
 		for (index, krate) in group.crates.iter().enumerate() {
 			excluded[index] = krate.deps.iter().any(|d| excluded[*d])
-				|| (self.present.contains(krate.file.as_str()) && inspect_rlib(&self.deps.join(&krate.file))?.section);
+				|| (self.present.contains(krate.file.as_str()) && {
+					let rlib = inspect_rlib(&self.deps.join(&krate.file))?;
+					rlib.section || rlib.hidden_native
+				});
 		}
 		let chosen: Vec<&str> = group
 			.crates

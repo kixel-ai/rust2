@@ -1145,18 +1145,21 @@ fn collisions(members: &[Member], group: Vec<usize>, rlibs: &HashMap<PathBuf, Rl
 
 /// What a crate's objects carry, inspected once per run.
 struct Rlib {
+	/// A bundled native definition that cannot be exported by a shared library.
+	hidden_native: bool,
 	/// A constructor or linker-collected section.
 	section: bool,
 	/// Strong global symbols.
 	defines: HashSet<String>,
 }
 
-/// Whether a crate's objects carry a collected section, and the strong globals they define.
+/// Inspect the crate for test grouping and prelink eligibility.
 fn inspect_rlib(path: &Path) -> Result<Rlib> {
 	let file = fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
 	let cache = object::ReadCache::new(file);
 	let archive = ArchiveFile::parse(&cache).with_context(|| format!("parsing {}", path.display()))?;
 	let mut section = false;
+	let mut hidden_native = false;
 	let mut defines = HashSet::new();
 	for member in archive.members() {
 		let member = member?;
@@ -1167,11 +1170,26 @@ fn inspect_rlib(path: &Path) -> Result<Rlib> {
 		let (offset, size) = member.file_range();
 		let object = object::File::parse(cache.range(offset, size))
 			.with_context(|| format!("parsing member {} of {}", String::from_utf8_lossy(name), path.display()))?;
+		// rustc hides private items shared between its own codegen units. Bundled
+		// native objects can instead satisfy extern declarations in any downstream
+		// crate, even with weak binding or a symbol type such as TLS.
+		if !name.ends_with(b".rcgu.o") && !hidden_native {
+			hidden_native = object.symbols().any(|symbol| {
+				!symbol.is_local()
+					&& !symbol.is_undefined()
+					&& matches!(symbol.flags(), object::SymbolFlags::Elf { st_other, .. }
+						if matches!(st_other.visibility(), object::elf::STV_HIDDEN | object::elf::STV_INTERNAL))
+			});
+		}
 		let object = Object::from_file(&object)?;
 		section |= object.section;
 		defines.extend(object.defines);
 	}
-	Ok(Rlib { section, defines })
+	Ok(Rlib {
+		section,
+		hidden_native,
+		defines,
+	})
 }
 
 /// Keep each archive in the last member that links it, including any repeats there.

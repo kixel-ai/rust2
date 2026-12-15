@@ -35,6 +35,4 @@ Five matched GNU ld pairs after buffering gave median Vango/Cargo ratios of 1.22
 
 Measure the serial archive commands and the final linker separately from compiler work. Match child command lines and record CPU and elapsed time to distinguish extra work from contention. Keep the paired Cargo HTML reports and Vango JSON traces under `.tmp/vango-bench/cold-pairs/`, separate from default-profile warm results. Continue with GNU ld on both sides.
 
-## Related
-
-- [Hidden native symbols in prelinked dependencies](/quest/m0/vango-prelink-hidden-symbols.md) - Repeat the paired builds with bundled LLD once `vangod` links again. Keep those results separate from the GNU ld series.
+Repeat the paired builds with bundled LLD after the [hidden symbol fix](https://github.com/kixel-ai/rust2/pull/1869). Keep those results separate from the GNU ld series.

@@ -1896,6 +1896,11 @@ mod native_link {
 	}
 
 	#[test]
+	fn hidden_bundled() {
+		check(true, Archive::Hidden);
+	}
+
+	#[test]
 	fn prelinked_unbundled() {
 		check(true, Archive::Unbundled);
 	}
@@ -1907,14 +1912,16 @@ mod native_link {
 
 	enum Archive {
 		Bundled,
+		Hidden,
 		Unbundled,
 		External,
 	}
 
 	fn check(registry: bool, archive: Archive) {
 		let external = matches!(archive, Archive::External);
+		let hidden = matches!(archive, Archive::Hidden);
 		let kind = match archive {
-			Archive::Bundled => "static",
+			Archive::Bundled | Archive::Hidden => "static",
 			Archive::Unbundled | Archive::External => "static:-bundle",
 		};
 		let harness = Harness::new();
@@ -2018,7 +2025,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 				format!("int native_value(void) {{ return {value}; }}"),
 			)
 			.unwrap();
-			fixture::run(Command::new("cc").current_dir(dir).args(["-fPIC", "-c", "value.c"]));
+			let mut cc = Command::new("cc");
+			if hidden {
+				cc.arg("-fvisibility=hidden");
+			}
+			fixture::run(cc.current_dir(dir).args(["-fPIC", "-c", "value.c"]));
 			fixture::run(
 				Command::new("ar")
 					.current_dir(dir)
@@ -2058,12 +2069,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 				counts.push(Harness::counts(&out));
 			}
 			let app = profile.join("app");
-			assert_eq!(prelinked(&app), prelink);
+			assert_eq!(prelinked(&app), prelink && !hidden);
 			assert_eq!(run(&app), format!("{value}\n"));
 			let tests: serde_json::Value =
 				serde_json::from_slice(&fs::read(profile.join("vango-tests.json")).unwrap()).unwrap();
 			let exe = Path::new(tests[0]["executable"].as_str().unwrap());
-			assert_eq!(prelinked(exe), prelink);
+			assert_eq!(prelinked(exe), prelink && !hidden);
 			let out = Command::new(exe).arg("--nocapture").output().unwrap();
 			assert!(
 				out.status.success() && String::from_utf8_lossy(&out.stdout).contains(&format!("native={value}\n"))
@@ -2093,8 +2104,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 				fs::read(file).unwrap()
 			})
 		};
+		let compare_cargo = || {
+			// Cargo can use the same unpacked sources offline via a path dependency.
+			middle(&local);
+			fixture::run(fixture::cargo().current_dir(&root).args(["build", "--offline"]));
+			assert_eq!(run(&root.join("target/debug/app")), run(&profile.join("app")));
+		};
 		archive(1);
 		build(true, 1);
+		if hidden {
+			// Only the executable gains a reference. Reuse the decision made when
+			// the call was internal to the candidate shared library.
+			let decisions = || {
+				fs::read_dir(profile.join("deps"))
+					.unwrap()
+					.map(|entry| entry.unwrap().file_name())
+					.filter(|name| name.to_str().unwrap().starts_with("libvango-3p-"))
+					.collect::<std::collections::BTreeSet<_>>()
+			};
+			let before = decisions();
+			assert_eq!(!before.is_empty(), prelink);
+			fs::write(
+				root.join("src/main.rs"),
+				r#"unsafe extern "C" { fn native_value() -> i32; }
+fn sum() -> i32 { middle::value() + unsafe { native_value() } }
+fn main() { println!("{}", sum()); }
+#[test] fn value() { println!("native={}", sum()); }
+"#,
+			)
+			.unwrap();
+			build(true, 2);
+			assert_eq!(decisions(), before);
+			fs::remove_dir_all(&profile).unwrap();
+			build(false, 2);
+			compare_cargo();
+			return;
+		}
 		let before = outputs();
 		archive(2);
 		// Keep the warm stamps aside while the empty target sees only version 1 in the daemon.
@@ -2150,10 +2195,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 				assert!(fresh > 0 && cached == 0 && ran == 1, "{fresh} {cached} {ran}");
 			}
 		}
-		// Cargo can use the same unpacked sources offline via a path dependency.
-		middle(&local);
-		fixture::run(fixture::cargo().current_dir(&root).args(["build", "--offline"]));
-		assert_eq!(run(&root.join("target/debug/app")), run(&profile.join("app")));
+		compare_cargo();
 	}
 }
 
