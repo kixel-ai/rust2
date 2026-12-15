@@ -1574,7 +1574,7 @@ impl Built {
 		let name = self.name();
 		TESTS.once(&self.steps.python, &format!("{name}-python"), || {
 			let target = self.targets.join("glue-python");
-			super::build_glue(self.out(), &target, "python");
+			super::python_glue(self.out(), &target);
 			let lib = super::shared(&name);
 			let python = self.krate.dir.join("python");
 			step::copy(&target.join("debug").join(&lib), &python.join(&lib));
