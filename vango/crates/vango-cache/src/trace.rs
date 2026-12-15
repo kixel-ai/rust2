@@ -70,19 +70,21 @@ enum Observed {
 	File,
 	Directory,
 	Absent,
-	Unsupported,
+	Unsupported(&'static str),
+	MetadataError(io::ErrorKind),
 }
 
 impl Observed {
 	fn at(path: &Path) -> Self {
 		if ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root)) {
-			return Self::Unsupported;
+			return Self::Unsupported("virtual filesystem read");
 		}
 		match fs::metadata(path) {
 			Ok(meta) if meta.is_file() => Self::File,
 			Ok(meta) if meta.is_dir() => Self::Directory,
 			Err(error) if absent(&error) => Self::Absent,
-			_ => Self::Unsupported,
+			Ok(_) => Self::Unsupported("special file read"),
+			Err(error) => Self::MetadataError(error.kind()),
 		}
 	}
 }
@@ -144,7 +146,7 @@ impl Reads {
 
 	/// Inputs for a hit that restores only the given private paths. Refuse external mutations,
 	/// observations the key cannot express and paths that changed kind before submission.
-	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Option<Vec<Input>> {
+	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Result<Vec<Input>, String> {
 		let mut inputs = Vec::new();
 		for (path, mutation) in &self.written {
 			if private(path) {
@@ -152,7 +154,7 @@ impl Reads {
 			}
 			// A compiler scratch file must start and finish absent, including a dangling link.
 			if *mutation != Mutation::Removed || !missing_entry(path) {
-				return None;
+				return Err(format!("external write ({mutation:?}) at {}", path.display()));
 			}
 			inputs.push(Input::Absent(path.clone()));
 		}
@@ -160,25 +162,34 @@ impl Reads {
 			if private(path) || process_local(path) {
 				continue;
 			}
-			if *observed != Observed::at(path) || (self.probes.contains(path) && !plain_entry(path)) {
-				return None;
-			}
-			inputs.push(match observed {
+			let input = match observed {
 				Observed::File => Input::File(path.clone()),
 				Observed::Directory => Input::Directory(path.clone()),
 				Observed::Absent => Input::Absent(path.clone()),
-				Observed::Unsupported => return None,
-			});
+				Observed::Unsupported(reason) => return Err(format!("{reason} at {}", path.display())),
+				Observed::MetadataError(kind) => return Err(format!("reading metadata at {}: {kind}", path.display())),
+			};
+			let current = Observed::at(path);
+			if *observed != current {
+				return Err(format!("{} changed from {observed:?} to {current:?}", path.display()));
+			}
+			if self.probes.contains(path) && !plain_entry(path) {
+				return Err(format!(
+					"link probe no longer names a plain entry at {}",
+					path.display()
+				));
+			}
+			inputs.push(input);
 		}
 		for path in &self.listed {
 			if !private(path) {
 				if Observed::at(path) != Observed::Directory {
-					return None;
+					return Err(format!("listed directory no longer accessible at {}", path.display()));
 				}
 				inputs.push(Input::Listing(path.clone()));
 			}
 		}
-		Some(inputs)
+		Ok(inputs)
 	}
 }
 

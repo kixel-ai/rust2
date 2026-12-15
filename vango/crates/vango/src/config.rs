@@ -68,8 +68,8 @@ pub struct EnvValue {
 pub struct TargetConfig {
 	pub rustflags: Option<Vec<String>>,
 	pub linker: Option<PathBuf>,
-	/// The key that sets a runner, which only running tests needs.
-	runner: Option<String>,
+	/// The program and fixed arguments Cargo puts before a test executable.
+	runner: Option<Vec<String>>,
 	unsupported: Vec<String>,
 }
 
@@ -104,7 +104,7 @@ impl Config {
 				key => bail!("vango does not support the `{key}` configuration table"),
 			}
 		}
-		config.environment()?;
+		config.environment(cwd)?;
 		Ok(config)
 	}
 
@@ -169,7 +169,7 @@ impl Config {
 				match key.as_str() {
 					"rustflags" => target.rustflags = Some(flags(value, "target.rustflags")?),
 					"linker" => target.linker = Some(string_of(value, "target.linker")?.into()),
-					"runner" => target.runner = Some(format!("target.{name}.runner")),
+					"runner" => target.runner = Some(flags(value, "target.runner")?),
 					key => target.unsupported.push(format!("target.{name}.{key}")),
 				}
 			}
@@ -179,7 +179,7 @@ impl Config {
 	}
 
 	/// Apply `CARGO_*` variables, which take precedence over every file.
-	fn environment(&mut self) -> Result<()> {
+	fn environment(&mut self, cwd: &Path) -> Result<()> {
 		if let Some(protocol) = var("CARGO_REGISTRIES_CRATES_IO_PROTOCOL") {
 			sparse(&protocol)?;
 		}
@@ -257,7 +257,15 @@ impl Config {
 			match key {
 				"rustflags" => target.rustflags = Some(value.split_whitespace().map(String::from).collect()),
 				"linker" => target.linker = Some(value.into()),
-				_ => target.runner = Some(name.clone()),
+				_ => {
+					let mut args: Vec<_> = value.split_whitespace().map(String::from).collect();
+					if let Some(exe) = args.first_mut()
+						&& exe.contains(std::path::is_separator)
+					{
+						*exe = cwd.join(&*exe).to_string_lossy().into_owned();
+					}
+					target.runner = Some(args);
+				}
 			}
 		}
 		Ok(())
@@ -275,16 +283,26 @@ impl Config {
 		Ok(())
 	}
 
-	/// A runner changes no build, only how tests run, which vango always does directly.
-	pub fn validate_runner(&self, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<()> {
+	/// An exact triple takes priority over any matching cfg expressions.
+	pub fn runner(&self, triple: &str, cfg: &[cargo_platform::Cfg]) -> Result<&[String]> {
+		let mut matches = Vec::new();
 		for (name, target) in &self.targets {
-			if let Some(key) = &target.runner
+			if let Some(args) = &target.runner
 				&& target_matches(name, triple, cfg)?
 			{
-				bail!("vango does not support '{key}' for running tests; build them with `--no-run`");
+				if !name.starts_with("cfg(") {
+					matches = vec![args];
+					break;
+				}
+				matches.push(args);
 			}
 		}
-		Ok(())
+		match matches.as_slice() {
+			[] => Ok(&[]),
+			[args] if args.first().is_none_or(String::is_empty) => bail!("empty runner for {triple}"),
+			[args] => Ok(args),
+			_ => bail!("several target cfg tables set a runner for {triple}"),
+		}
 	}
 
 	/// The rustflags for units built for `triple`, in Cargo's precedence order.

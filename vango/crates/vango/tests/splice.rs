@@ -149,6 +149,7 @@ fn command(root: &Path, args: &[&str]) -> Command {
 	};
 	command
 		.args(args)
+		.args((args.first() == Some(&"test")).then_some("--no-sandbox"))
 		.args(["--no-cache", "-v"])
 		.args(rest)
 		.current_dir(root);

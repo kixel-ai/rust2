@@ -28,7 +28,7 @@ fi
 
 host=$(uname -sm)
 unset userns
-# Set reason in the caller so all three vango tests share one probe. Only a permission
+# Set reason in the caller so all vango tests share one probe. Only a permission
 # denial prints a reason. A missing interpreter or any other probe error fails dispatch.
 refusal() {
     reason=''
@@ -402,10 +402,13 @@ test_package_std() {
     "${pack[@]}" web --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"
 }
-# vango's canonical mounts enter an unprivileged user namespace.
+# vango's canonical mounts and test sandbox enter an unprivileged user namespace.
 needs test_vango:trace::test::mounted_reads_and_directory_descriptors_name_the_host userns
 needs test_vango:compile::test::artifact_notices_translate_before_eof_even_across_reads userns
 needs test_vango:incremental_seeds_survive_edits_and_keep_runtime_paths userns
+needs test_vango:runner_traces_child_fixtures_and_enumerated_environment userns
+needs test_vango:runner_pins_clock_and_randomness_and_refuses_sleep userns
+needs test_vango:runner_reuses_only_the_unaffected_sibling_after_a_splice userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }

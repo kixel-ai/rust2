@@ -342,7 +342,7 @@ pub struct Inputs<'a> {
 }
 
 impl Inputs<'_> {
-	fn path(&self, path: &Path) -> Result<String> {
+	pub(crate) fn path(&self, path: &Path) -> Result<String> {
 		for (name, base) in [("target", self.target), ("workspace", self.workspace)] {
 			if let Ok(relative) = path.strip_prefix(base) {
 				return Ok(format!("{name}:{}", utf8(relative)?));
@@ -508,12 +508,55 @@ impl Inputs<'_> {
 			_ => return Err(invalid()),
 		};
 		match kind {
+			"absent" => match fs::metadata(&path) {
+				Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+					Ok(digest_of(b"absent"))
+				}
+				Ok(_) => Err(io::ErrorKind::NotFound.into()),
+				Err(e) => Err(e),
+			},
+			"directory" | "listing" => {
+				if !path.is_dir() {
+					return Err(io::ErrorKind::NotFound.into());
+				}
+				let mut hash = Hasher::new();
+				if kind == "listing" {
+					*latest = (*latest).max(fs::metadata(&path)?.modified()?);
+					// A test can observe both iteration order and d_type without opening entries.
+					for entry in fs::read_dir(&path)? {
+						let entry = entry?;
+						field(&mut hash, entry.file_name().as_encoded_bytes());
+						#[cfg(unix)]
+						{
+							use std::os::unix::fs::MetadataExt;
+							hash.update(&(entry.metadata()?.mode() & 0o170000).to_le_bytes());
+						}
+					}
+				}
+				Ok(hash.finalize())
+			}
 			"file" => {
 				let digest = file_digest(&path)?;
 				*latest = (*latest)
 					.max(fs::metadata(&path)?.modified()?)
 					.max(fs::symlink_metadata(&path)?.modified()?);
 				Ok(digest)
+			}
+			#[cfg(unix)]
+			"fixture" => {
+				use std::os::unix::fs::MetadataExt;
+				let metadata = match fs::metadata(&path) {
+					Ok(meta) if meta.is_file() => meta,
+					Err(e) if e.kind() != io::ErrorKind::NotADirectory => return Err(e),
+					_ => return Err(io::ErrorKind::NotFound.into()),
+				};
+				*latest = (*latest)
+					.max(metadata.modified()?)
+					.max(fs::symlink_metadata(&path)?.modified()?);
+				let mut hash = Hasher::new();
+				hash.update(&metadata.mode().to_le_bytes());
+				hash.update_reader(fs::File::open(&path)?)?;
+				Ok(hash.finalize())
 			}
 			"tree" | "package" => {
 				let mut hasher = Hasher::new();

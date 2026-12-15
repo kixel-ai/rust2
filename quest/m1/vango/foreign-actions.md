@@ -22,10 +22,6 @@ Implementation:
   - Back `step/` (`rust2-step`, used by `ffi` tests and `nightly/ts/tests/fixtures.rs`) `Step` checks with `vango` foreign actions when `vangod` is active, keeping local stamp files as the offline/unmanaged fallback.
   - Measure cold-worktree and merge-queue `just ffi test` and `just ts test` CPU and CAS miss rates before and after (establishing whether [vango-warm-workers](/quest/m3/vango-warm-workers.md) is still needed), plus verify trust-tier isolation boundaries with adversarial tests.
 
-## Required
-
-- [Linux Landlock sandbox, deterministic preload, per-target vangod verdict cache, and foreign runners in vango test](/quest/m1/vango/test-sandbox-and-preload.md) - establishes the verdict-caching contract and traced input-set schema in `vangod`
-
 ## Related
 
 - [Principal-isolated warm foreign compiler workers in vangod](/quest/m3/vango-warm-workers.md) - deferred resident JVM/Node compiler daemons gated on post-CAS miss rates

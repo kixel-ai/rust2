@@ -188,7 +188,7 @@ impl Trace {
 		if pid < 0 {
 			return Err(io::Error::last_os_error());
 		}
-		let supervisor = thread::spawn(move || supervise(parent, None));
+		let supervisor = thread::spawn(move || supervise(parent, None, false));
 		let mut status = 0;
 		loop {
 			// SAFETY: `pid` is this process's own unreaped child, and `status` is a valid out pointer.
@@ -227,7 +227,7 @@ impl Trace {
 		// afterwards so even a dropped trace leaves no zombie.
 		let (send, receive) = std::sync::mpsc::channel::<std::process::Child>();
 		let supervisor = thread::spawn(move || {
-			let reads = supervise(parent, mounts);
+			let reads = supervise(parent, mounts, false);
 			if let Ok(mut reaper) = receive.recv() {
 				let status = reaper.wait()?;
 				if !status.success() {
@@ -262,6 +262,19 @@ impl Trace {
 				Err(error)
 			}
 		}
+	}
+
+	/// Timed tests already have a private subreaper. Install the filter
+	/// after its fork so timeout and cancellation still reach the whole tree.
+	pub(crate) fn test(command: &mut Command, mounts: Option<Mounts>) -> io::Result<Self> {
+		let filter = filter();
+		let (parent, child) = pair()?;
+		let supervisor = thread::spawn(move || supervise(parent, mounts, true));
+		// SAFETY: install uses only preallocated storage and raw syscalls.
+		unsafe {
+			command.pre_exec(move || install(&filter, child.as_raw_fd()));
+		}
+		Ok(Self { supervisor })
 	}
 
 	/// Wait for this tree's reaper and return what the tree touched. A tree that reached files
@@ -373,7 +386,7 @@ fn install(filter: &[libc::sock_filter], socket: RawFd) -> io::Result<()> {
 }
 
 /// Receive the listener, then answer every stopped syscall until no process holding the filter remains.
-fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
+fn supervise(socket: OwnedFd, mounts: Option<Mounts>, test: bool) -> io::Result<Reads> {
 	let listener = receive(&socket)?;
 	drop(socket);
 	// Since Linux 6.6, a stopped process and this thread hand the CPU straight to each other rather than
@@ -384,6 +397,7 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 		libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SET_FLAGS, SYNC_WAKE_UP);
 	}
 	let mut reads = Reads::default();
+	let mut execs = if test { 2usize } else { 0 };
 	let mut untraceable = None;
 	loop {
 		let mut fds = [PollFd::new(&listener, PollFlags::IN)];
@@ -414,14 +428,25 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 			}
 			// SAFETY: `RECV` succeeded, so it initialized the notification.
 			let notification = unsafe { notification.assume_init() };
-			let found: Vec<_> = record(&notification, mounts.as_ref())
-				.unwrap_or_else(|reason| {
-					untraceable.get_or_insert(reason);
-					Vec::new()
-				})
-				.into_iter()
-				.filter_map(|(slot, path)| slot.observe(&path, &reads).map(|change| (change, path)))
-				.collect();
+			// The timed supervisor starts one single-threaded sandbox helper.
+			// Start recording at its exec of the test. The executable is a declared
+			// input, so only subsequent opens of it are runtime dependencies.
+			let skip = execs != 0;
+			if skip && notification.data.nr as libc::c_long == libc::SYS_execve {
+				execs -= 1;
+			}
+			let found: Vec<_> = if skip {
+				Ok(Vec::new())
+			} else {
+				record(&notification, mounts.as_ref(), test)
+			}
+			.unwrap_or_else(|reason| {
+				untraceable.get_or_insert(reason);
+				Vec::new()
+			})
+			.into_iter()
+			.filter_map(|(slot, path)| slot.observe(&path, &reads).map(|change| (change, path)))
+			.collect();
 			let response = libc::seccomp_notif_resp {
 				id: notification.id,
 				val: 0,
@@ -443,7 +468,7 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 								.entry(path)
 								.and_modify(|prior| {
 									if *prior != observed {
-										*prior = Observed::Unsupported;
+										*prior = Observed::Unsupported("inconsistent observations");
 									}
 								})
 								.or_insert(observed);
@@ -470,6 +495,9 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>) -> io::Result<Reads> {
 		} else if events.intersects(PollFlags::HUP | PollFlags::ERR) {
 			break;
 		}
+	}
+	if execs != 0 {
+		return Err(io::Error::other("test did not exec"));
 	}
 	match untraceable {
 		Some(reason) => Err(io::Error::other(reason)),
@@ -503,7 +531,11 @@ fn receive(socket: &OwnedFd) -> io::Result<OwnedFd> {
 }
 
 /// One stopped syscall's paths, or why the trace cannot be whole.
-fn record(notification: &libc::seccomp_notif, mounts: Option<&Mounts>) -> Result<Vec<(Slot, PathBuf)>, String> {
+fn record(
+	notification: &libc::seccomp_notif,
+	mounts: Option<&Mounts>,
+	test: bool,
+) -> Result<Vec<(Slot, PathBuf)>, String> {
 	let data = &notification.data;
 	if data.arch != ARCH {
 		return Err(format!(
@@ -511,11 +543,16 @@ fn record(notification: &libc::seccomp_notif, mounts: Option<&Mounts>) -> Result
 			data.arch
 		));
 	}
-	let Some(effect) = SYSCALLS
-		.iter()
-		.find(|(number, _)| *number == libc::c_long::from(data.nr))
-		.map(|(_, effect)| *effect)
-	else {
+	// A scratch symlink can point at a real fixture and disappear before replay.
+	// The tracer records names, so it cannot prove the target of that read.
+	let number = libc::c_long::from(data.nr);
+	let symlink = number == libc::SYS_symlinkat;
+	#[cfg(target_arch = "x86_64")]
+	let symlink = symlink || number == libc::SYS_symlink;
+	if test && symlink {
+		return Err("test created a symbolic link".into());
+	}
+	let Some(effect) = SYSCALLS.iter().find(|(nr, _)| *nr == number).map(|(_, effect)| *effect) else {
 		return Err(format!("a traced process made an x32 syscall ({:#x})", data.nr));
 	};
 	let pid = notification.pid as libc::pid_t;
@@ -618,7 +655,7 @@ impl Slot {
 			Self::Read => Change::Read(Observed::at(path)),
 			Self::ReadLink if plain_entry(path) => Change::Probe(Observed::at(path)),
 			Self::LinkInfo if missing_entry(path) => Change::Probe(Observed::Absent),
-			Self::ReadLink | Self::LinkInfo => Change::Read(Observed::Unsupported),
+			Self::ReadLink | Self::LinkInfo => Change::Read(Observed::Unsupported("unsupported link probe")),
 			Self::Listed => Change::Listed,
 			Self::Created => Change::Created,
 			// Only an exclusive create on a missing entry establishes ownership.

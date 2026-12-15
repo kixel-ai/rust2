@@ -1,4 +1,4 @@
-//! Bounded, untraced test processes with per-command descendant cleanup.
+//! Bounded test processes with per-command descendant cleanup.
 
 use std::{
 	io::{self, Read},
@@ -55,6 +55,7 @@ pub fn timed(
 	mounts: Option<&Mounts>,
 	timeout: Duration,
 	capture: Option<Capture<'_>>,
+	trace: Option<&mut Option<crate::Reads>>,
 ) -> io::Result<(Timed, Duration)> {
 	if let Some(mounts) = mounts {
 		let cwd = command.get_current_dir().ok_or(io::ErrorKind::InvalidInput)?.to_owned();
@@ -73,9 +74,12 @@ pub fn timed(
 		progress,
 	};
 	#[cfg(unix)]
-	return unix::run(command, deadline, stdout);
+	return unix::run(command, deadline, stdout, trace, mounts);
 	#[cfg(windows)]
-	return windows::run(command, deadline, stdout);
+	{
+		let _ = trace;
+		return windows::run(command, deadline, stdout);
+	}
 }
 
 #[cfg(windows)]
