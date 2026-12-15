@@ -2195,7 +2195,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let stem = crate::abi::stem(&name);
 		let holder = self.object_path(i);
 		let path = self.rust(&Type::Object(i));
-		let send = self.abi.api.objects[i].send;
+		let object = &self.abi.api.objects[i];
+		let send = object.send;
+		let sync = object.sync;
 		let handle = "*const ::std::ffi::c_void";
 		let [this, a, b] = borrow else {
 			unreachable!("three handles")
@@ -2206,16 +2208,19 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			false => "&**",
 		};
 		let param = status.map(|s| format!(", {s}: *mut i32")).unwrap_or_default();
-		// Each runs on the home of its first handle's value, if that is elsewhere.
+		// A trait call follows the first operand that selects a thread.
 		// `unwind` names the body of an exported C function, which a crate helper has none of.
 		let away_by = |function: &str, handles: &[&str], taken: &str, unwind: Option<&str>| {
-			if send {
+			if send && (taken == handle || sync) {
 				return String::new();
 			}
 			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: {taken}")).collect();
 			params.extend(status.map(|s| format!("{s}: *mut i32")));
 			let homes = if taken == handle {
 				handles.iter().map(|h| owner(&holder, h)).collect::<Vec<_>>()
+			} else if send {
+				// An ordinary Send handle has no home. Either operand may be a local borrow.
+				handles.iter().map(|h| ref_owner(&holder, h)).collect()
 			} else {
 				vec![ref_owner(&holder, handles[0])]
 			};
@@ -3764,23 +3769,25 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			));
 		}
 		let body = stmts.join("\n\t");
-		// The threads the values that are not `Send` it takes stay on, at its top or nested
-		// in a record, enum, list, or tuple, the first present of which decides the thread
-		// it runs on; a JNI env is its thread's, so a call taking one stays on that thread.
+		// The first thread-bound input decides where the call runs. This includes
+		// non-Send values nested in aggregates and shared borrows with a recorded home.
+		// A JNI env belongs to its thread, so a call taking one stays there.
 		let mut unsent = Vec::new();
 		let mut required = false;
 		if !function.jni() {
-			// A typed local borrow is always present. Even if its thread is caller-owned
+			// A non-Send typed input is always present. Even on a caller-owned thread
 			// (no dispatch), a later argument cannot choose a different home.
 			let mut add = |ty: &Type, lent: Option<abi::Lent>, e: &str| {
 				if required {
 					return;
 				}
-				if let Some(abi::Lent::Object(i)) = lent
-					&& !self.abi.api.objects[i].send
-				{
-					unsent.push(ref_owner(&self.object_path(i), e));
-					required = true;
+				if let Some(abi::Lent::Object(i)) = lent {
+					let object = &self.abi.api.objects[i];
+					if !object.send || !object.sync {
+						unsent.push(ref_owner(&self.object_path(i), e));
+						// A Send referent only selects the thread if its borrow records a home.
+						required = !object.send;
+					}
 				} else {
 					unsent.extend(self.home(ty, e));
 				}

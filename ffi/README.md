@@ -517,6 +517,9 @@ in the [generation benchmark](../bench/generation/README.md).
   even through a returned borrow. A borrow made on a caller-owned thread fails elsewhere
   with `STD_STATUS_NOT_SEND`. With no such input, only the homed form makes the borrow
   on a Rust-owned thread, as described under Threads.
+  A shared borrow of a `Send` but non-`Sync` part follows its recorded home too, even
+  for trait calls. A `Sync` part can be read from any thread. Reading it pins the lender
+  against moves and exclusive access without touching the lender's other fields.
   Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
   Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
   `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.

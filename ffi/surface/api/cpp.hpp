@@ -912,6 +912,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t value_get() const;
 		RUST2_FFI_CALLABLE void value_set(::std::uint64_t value);
 		static ::api::Pinned new_(::std::uint64_t value);
+		RUST2_FFI_CALLABLE ::api::Tally tally() const;
 		RUST2_FFI_CALLABLE ::api::Part part() const;
 	};
 	class RUST2_FFI_CONSUMABLE Guarded {

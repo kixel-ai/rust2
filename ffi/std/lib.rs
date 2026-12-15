@@ -1822,7 +1822,10 @@ impl Node {
 	/// cross threads: no reference to this value is made, so pins from any threads coexist, and
 	/// with one thread's local borrows.
 	fn acquire_pin(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
-		self.own()?;
+		// Only the owner drains queued drops. A pin elsewhere touches no value.
+		if self.made().owner.as_ref().is_some_and(|owner| owner.is_here()) {
+			Thread::drain_here();
+		}
 		self.borrow.pin().map_err(|status| self.met(status))?;
 		self.hold_lender(column, level + 1, true)
 			.inspect_err(|_| self.borrow.unpin())
@@ -2739,9 +2742,7 @@ impl<T> Object<T> {
 		let object = unsafe { &*handle.cast::<Self>() };
 		object.node.made().owner.as_deref()
 	}
-}
 
-impl<T> Object<Unsent<T>> {
 	/// The home of a typed borrow, if any. The actual use still checks the loan and thread.
 	///
 	/// # Safety

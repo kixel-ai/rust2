@@ -3392,6 +3392,7 @@ impl Loose {
 pub struct Pinned {
 	pub value: u64,
 	part: Part,
+	tally: Tally,
 	_here: std::rc::Rc<()>,
 }
 
@@ -3401,11 +3402,17 @@ impl Pinned {
 		Self {
 			value,
 			part: Part { value, kept: 0 },
+			tally: Tally::new(),
 			_here: std::rc::Rc::new(()),
 		}
 	}
 
-	/// Its part, lent: a use of the handle borrows the [`Pinned`] on its thread too.
+	/// A shared borrow of the tally stays on this lender's thread.
+	pub fn tally(&self) -> &Tally {
+		&self.tally
+	}
+
+	/// Its part can be shared while the lender stays pinned.
 	pub fn part(&self) -> &Part {
 		&self.part
 	}

@@ -7,6 +7,10 @@ use api::{
 };
 
 fn main() {
+	let pinned = api::Pinned::new(42);
+	let tally = pinned.tally();
+	println!("part {}", pinned.part().value);
+	println!("tally {} {}", tally.bump(), &api::Tally::new() == tally);
 	for _ in 0..2 {
 		let mut local = api::Local::new();
 		let view = local.view();

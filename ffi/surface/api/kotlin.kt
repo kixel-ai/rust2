@@ -1821,6 +1821,7 @@ class Pinned internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	override fun close()
 	@get:kotlin.jvm.JvmName("getValueGet") val valueGet: kotlin.ULong
 	@kotlin.jvm.JvmName("valueSet") fun valueSet(value: kotlin.ULong)
+	fun tally(): api.Tally
 	fun part(): api.Part
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: kotlin.ULong): api.Pinned

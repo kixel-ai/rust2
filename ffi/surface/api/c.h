@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xa3af7fb808b4b487ULL)
+#define API_CONTRACT ((uint64_t)0xc0bcfdded1b39abfULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -4410,6 +4410,9 @@ void api_Pinned_value_set_ref(api_Pinned_mut self, uint64_t value, std_status *s
 void api_Pinned_value_set_ref_homed(api_Pinned_mut self, uint64_t value, std_status *status);
 API_MUST_USE api_Pinned *api_Pinned_new(uint64_t value);
 API_MUST_USE api_Pinned *api_Pinned_new_homed(uint64_t value);
+API_MUST_USE api_Tally *api_Pinned_tally(const api_Pinned *self, std_status *status);
+api_Tally_ref api_Pinned_tally_ref(api_Pinned_ref self, std_status *status);
+api_Tally_ref api_Pinned_tally_ref_homed(api_Pinned_ref self, std_status *status);
 API_MUST_USE api_Part *api_Pinned_part(const api_Pinned *self, std_status *status);
 api_Part_ref api_Pinned_part_ref(api_Pinned_ref self, std_status *status);
 api_Part_ref api_Pinned_part_ref_homed(api_Pinned_ref self, std_status *status);

@@ -1984,6 +1984,7 @@ type Pinned struct {
 func NewPinned(value uint64) (*Pinned, error)
 func (self *Pinned) Close() error
 func (self *Pinned) Part() (*Part, error)
+func (self *Pinned) Tally() (*Tally, error)
 func (self *Pinned) ValueGet() (uint64, error)
 func (self *Pinned) ValueSet(value uint64) error
 type Placement interface {

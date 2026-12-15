@@ -1824,6 +1824,7 @@ public struct Pinned: ~Copyable {
 	@inlinable public func valueGet() throws -> Swift.UInt64
 	@inlinable public mutating func valueSet(_ value: Swift.UInt64) throws
 	@inlinable public static func new(_ value: Swift.UInt64) throws -> Pinned
+	@inlinable public func tally() throws -> Tally
 	@inlinable public func part() throws -> Part
 }
 public struct Guarded: ~Copyable, @unchecked Sendable {

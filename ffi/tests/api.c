@@ -456,6 +456,25 @@ static int refs(void) {
 	int failed = 0;
 	std_status status = 0;
 	{
+		api_Pinned *pinned = api_Pinned_new_homed(42);
+		api_Pinned_ref root = api_Pinned_as_ref(pinned);
+		api_Part_ref part = api_Pinned_part_ref_homed(root, &status);
+		if (status) return 1;
+		printf("part %llu\n", (unsigned long long)api_Part_value_get_ref(part, &status));
+		failed |= expect("shared part", status, 0);
+		status = 0;
+		api_Tally_ref tally = api_Pinned_tally_ref(root, &status);
+		if (status) return 1;
+		uint32_t bumps = api_Tally_bump_ref(tally, &status);
+		failed |= expect("homed tally method", status, 0);
+		status = 0;
+		api_Tally *fresh = api_Tally_new();
+		bool equal = api_Tally_eq_ref(api_Tally_as_ref(fresh), tally, &status);
+		printf("tally %u %s\n", bumps, equal ? "true" : "false");
+		api_Tally_free(fresh);
+		failed |= expect("homed tally comparison", status, 0);
+		api_Pinned_free(pinned);
+		status = 0;
 		for (int home = 0; home < 2; ++home) {
 			api_Local *local = home ? api_Local_new_homed() : api_Local_new();
 			api_Local_ref owned = api_Local_as_ref(local);

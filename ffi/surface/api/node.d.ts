@@ -1696,10 +1696,12 @@ export { default$ as default, new$ as new };
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { Part } from "./Part.ts";
+import type { Tally } from "./Tally.ts";
 export type Pinned = rt.Handle<"Pinned">;
 export declare function valueGet(self: Pinned): std.u64;
 export declare function valueSet(self: Pinned, value: std.u64): void;
 export declare function new$(value: std.u64): Pinned;
+export declare function tally(self: Pinned): Tally;
 export declare function part(self: Pinned): Part;
 export { new$ as new };
 
