@@ -21,6 +21,10 @@ pub enum Namespace {
 }
 
 impl Namespace {
+	pub(crate) fn remote(self) -> bool {
+		self != Self::Agent
+	}
+
 	/// The name used in remote paths, object keys, and grant files.
 	pub fn as_str(self) -> &'static str {
 		match self {

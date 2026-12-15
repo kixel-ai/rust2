@@ -48,6 +48,7 @@ impl Issuer {
 		let verifier = Verifier::new(Oidc {
 			issuer,
 			owners: vec![1234],
+			workflows: vec!["kixel-ai/rust2/.github/workflows/queue.yml".into()],
 		})
 		.unwrap();
 		Self { key, verifier }
@@ -89,6 +90,12 @@ impl Issuer {
 		for (name, value) in changes.as_object().unwrap() {
 			claims[name] = value.clone();
 		}
+		if claims.get("workflow_ref").is_none() {
+			claims["workflow_ref"] = json!(format!(
+				"kixel-ai/rust2/.github/workflows/queue.yml@{}",
+				claims["ref"].as_str().unwrap()
+			));
+		}
 		claims
 	}
 
@@ -121,6 +128,12 @@ async fn trusted_runs_write_and_others_only_read() {
 		);
 	}
 	for untrusted in [
+		json!({"workflow_ref":null}),
+		json!({"ref":"refs/heads/main"}),
+		json!({"repository":"kixel-ai/other","workflow_ref":"kixel-ai/other/.github/workflows/queue.yml@refs/heads/gh-readonly-queue/main/pr-1-abc"}),
+		json!({"repository":"kixel-ai/other"}),
+		json!({"workflow_ref":"kixel-ai/rust2/.github/workflows/other.yml@refs/heads/gh-readonly-queue/main/pr-1-abc"}),
+		json!({"workflow_ref":"kixel-ai/rust2/.github/workflows/queue.yml@refs/heads/other"}),
 		json!({"event_name": "pull_request", "ref": "refs/pull/1/merge"}),
 		json!({"event_name": "pull_request_target", "ref": "refs/heads/main"}),
 		json!({"event_name": "push", "ref": "refs/heads/feature"}),
@@ -140,6 +153,16 @@ async fn trusted_runs_write_and_others_only_read() {
 			grants(&[Private, ReleasePrivate], &[Private])
 		);
 	}
+}
+
+#[tokio::test]
+async fn owner_alone_only_reads() {
+	let mut issuer = Issuer::new().await;
+	issuer.verifier.workflows.clear();
+	assert_eq!(
+		issuer.grants(json!({})).await,
+		grants(&[Namespace::Public, Namespace::ReleasePublic], &[])
+	);
 }
 
 #[tokio::test]

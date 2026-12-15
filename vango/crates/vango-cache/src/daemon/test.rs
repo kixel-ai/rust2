@@ -82,6 +82,52 @@ fn serve_with(sockets: usize, remote: Option<crate::Remote>) -> Fixture {
 	}
 }
 
+#[test]
+fn reopened_agent_results_are_per_uid_and_ignore_legacy_imports() {
+	use crate::store::Scope;
+	let root = tempfile::tempdir().unwrap();
+	let path = root.path().join("store");
+	let scope = |uid| Scope {
+		namespace: Namespace::Agent,
+		uid,
+		local_only: false,
+	};
+	let key = blake3::hash(b"key");
+	let record = serde_json::to_vec(&ActionResult {
+		key,
+		observation: Some(Observation {
+			invocation: key,
+			inputs: InputSet(BTreeMap::new()),
+		}),
+		cpu_time: Duration::ZERO,
+		outputs: vec![],
+	})
+	.unwrap();
+	{
+		let store = Store::open(&path, BUDGET).unwrap();
+		store.commit(scope(1), store.begin(&record).unwrap()).unwrap();
+	}
+	{
+		let db = rusqlite::Connection::open(path.join("index.sqlite")).unwrap();
+		db.execute_batch("PRAGMA defer_foreign_keys=ON; BEGIN; UPDATE actions SET scope='agent/1'; UPDATE observations SET scope='agent/1'; COMMIT;").unwrap();
+	}
+	let store = Arc::new(Store::open(&path, BUDGET).unwrap());
+	for uid in [1, 2] {
+		assert!(!store.observed(scope(uid), key).unwrap());
+		assert!(store.resolve(scope(uid), key).unwrap().is_none());
+		assert_eq!(
+			store.commit(scope(uid), store.begin(&record).unwrap()).unwrap(),
+			CommitOutcome::Stored
+		);
+	}
+	drop(store);
+	let store = Arc::new(Store::open(&path, BUDGET).unwrap());
+	for uid in [1, 2] {
+		assert!(store.observed(scope(uid), key).unwrap());
+		assert!(store.resolve(scope(uid), key).unwrap().is_some());
+	}
+}
+
 fn action(key: &str, observation: Option<Observation>) -> Submission {
 	Submission {
 		local_only: false,

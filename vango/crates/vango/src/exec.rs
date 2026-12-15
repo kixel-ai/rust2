@@ -1012,11 +1012,6 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 				(restored.stdout, directives, digest, Origin::Cache(restored.source))
 			}
 			Lookup::Miss(reason) => {
-				// A restore a busy or damaged cache cut short can leave some of the hit's outputs behind.
-				if context.cache.enabled() {
-					fs::remove_dir_all(&out_dir)?;
-					fs::create_dir_all(&out_dir)?;
-				}
 				let token = context.token(action)?;
 				let started = SystemTime::now();
 				let finished = process::run(&invocation, &context.jobserver, None, |_| {})?;

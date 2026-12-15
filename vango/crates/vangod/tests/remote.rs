@@ -112,13 +112,13 @@ impl Daemon {
 	}
 }
 
-/// A hub granting the token in its `token` file the local namespace.
+/// A workstation token reads shared results and publishes only to local.
 fn hub() -> Daemon {
 	let tokens = tempfile::NamedTempFile::new().unwrap();
 	let digest = vango_cache::Hasher::new().update(b"secret").finalize();
 	fs::write(
 		tokens.path(),
-		format!(r#"{{"{digest}": {{"read": ["local"], "write": ["local"]}}}}"#),
+		format!(r#"{{"{digest}": {{"read": ["local","public","private"], "write": ["local"]}}}}"#),
 	)
 	.unwrap();
 	let hub = Daemon::start(
@@ -183,6 +183,39 @@ async fn restore(daemon: &Daemon, key: Digest) -> Option<Vec<u8>> {
 	hit.restore(1, dest.clone()).await.unwrap();
 	hit.finish(true).await.unwrap();
 	Some(fs::read(dest).unwrap())
+}
+
+#[tokio::test]
+async fn workstation_reads_shared_results_and_only_publishes_local() {
+	let hub = hub();
+	let daemon = hub_client(&hub);
+	let clients = vango_cache::cache::Cache::at(daemon.endpoint.path()).unwrap();
+	for namespace in [Namespace::Public, Namespace::Private] {
+		let key = hash(namespace.as_str());
+		let observation = Observation {
+			invocation: key,
+			inputs: InputSet(BTreeMap::new()),
+		};
+		Client::new(hub.endpoint.clone(), namespace)
+			.commit(submission(key, b"bytes", Some(observation)))
+			.await
+			.unwrap();
+		let hit = clients.find(key, async |_| Ok(Some(key))).await.unwrap();
+		let vango_cache::telemetry::Lookup::Hit(hit) = hit else {
+			panic!("missing {namespace:?}")
+		};
+		hit.finish(true).await.unwrap();
+	}
+	let key = hash("local result");
+	clients
+		.writer()
+		.unwrap()
+		.commit(submission(key, b"result", None))
+		.await
+		.unwrap();
+	let uploads = daemon.client().flush().await.unwrap();
+	assert_eq!((uploads.stored, uploads.denied, uploads.failed), (1, 0, 0));
+	assert!(hub.client().lookup(key).await.unwrap().is_some());
 }
 
 #[tokio::test]
@@ -286,6 +319,7 @@ async fn flush_reports_failed_uploads_and_an_unreachable_remote_misses_fast() {
 /// An in-memory S3-compatible bucket named `bucket`, counting the objects each `PUT` writes.
 #[derive(Default)]
 struct Bucket {
+	requests: AtomicUsize,
 	lists: AtomicUsize,
 	objects: Mutex<BTreeMap<String, Bytes>>,
 	puts: Mutex<HashMap<String, usize>>,
@@ -293,6 +327,8 @@ struct Bucket {
 	/// Answer a missing object's `GET` or `HEAD` with `403`, as AWS does for a credential whose
 	/// `s3:ListBucket` is conditioned on `s3:prefix`.
 	scoped: AtomicBool,
+	/// The next GET misses just before another runner publishes the object.
+	publishing: AtomicBool,
 	/// Conditional writes still to refuse with `409`, as AWS does while another is in flight.
 	conflicts: AtomicUsize,
 }
@@ -327,6 +363,7 @@ impl Bucket {
 			*response.status_mut() = status;
 			response
 		};
+		self.requests.fetch_add(1, Ordering::Relaxed);
 		let signed = request
 			.headers()
 			.get("authorization")
@@ -352,6 +389,12 @@ impl Bucket {
 				.filter_map(|pair| pair.split_once('='))
 				.map(|(name, value)| (name.to_owned(), unescape(value)))
 				.collect();
+			if query["prefix"].starts_with("ci/private/") {
+				return reply(
+					StatusCode::FORBIDDEN,
+					Bytes::from_static(b"<Error><Code>AccessDenied</Code></Error>"),
+				);
+			}
 			let limit: usize = query["max-keys"].parse().unwrap();
 			let objects = self.objects.lock().unwrap();
 			let keys: String = objects
@@ -370,6 +413,10 @@ impl Bucket {
 		};
 		match *request.method() {
 			Method::HEAD | Method::GET => match self.objects.lock().unwrap().get(&key) {
+				Some(_) if request.method() == Method::GET && self.publishing.swap(false, Ordering::Relaxed) => reply(
+					StatusCode::FORBIDDEN,
+					Bytes::from_static(b"<Error><Code>AccessDenied</Code></Error>"),
+				),
 				Some(body) if request.method() == Method::GET => reply(StatusCode::OK, body.clone()),
 				Some(_) => reply(StatusCode::OK, Bytes::new()),
 				None if self.scoped.load(Ordering::Relaxed) && request.method() == Method::HEAD => {
@@ -444,6 +491,49 @@ fn s3_daemon(endpoint: &str) -> Daemon {
 			("AWS_ENDPOINT_URL", endpoint),
 		],
 	)
+}
+
+#[tokio::test]
+async fn denied_reads_are_remembered_only_for_that_namespace() {
+	let (bucket, endpoint) = Bucket::serve().await;
+	let daemon = s3_daemon(&endpoint);
+	let private = Client::new(daemon.endpoint.clone(), Namespace::Private);
+	assert!(private.input_sets(hash("first")).await.unwrap().is_empty());
+	let requests = bucket.requests.load(Ordering::Relaxed);
+	assert!(requests > 0);
+	assert!(private.lookup(hash("other")).await.unwrap().is_none());
+	assert!(private.input_sets(hash("other")).await.unwrap().is_empty());
+	assert_eq!(bucket.requests.load(Ordering::Relaxed), requests);
+	assert!(daemon.client().input_sets(hash("other")).await.unwrap().is_empty());
+	assert!(bucket.requests.load(Ordering::Relaxed) > requests);
+}
+
+#[tokio::test]
+async fn agent_actions_observations_and_claims_never_contact_s3() {
+	let (bucket, endpoint) = Bucket::serve().await;
+	let daemon = s3_daemon(&endpoint);
+	let agent = Client::new(daemon.endpoint.clone(), Namespace::Agent);
+	let key = hash("agent");
+	assert!(agent.lookup(key).await.unwrap().is_none());
+	assert!(agent.input_sets(key).await.unwrap().is_empty());
+	let vango_cache::Claim::Produce(producer) = agent.claim(key).await.unwrap() else {
+		panic!()
+	};
+	producer
+		.publish(submission(
+			key,
+			b"agent",
+			Some(Observation {
+				invocation: key,
+				inputs: InputSet(BTreeMap::new()),
+			}),
+		))
+		.await
+		.unwrap();
+	agent.commit(submission(hash("other"), b"agent", None)).await.unwrap();
+	daemon.client().flush().await.unwrap();
+	assert!(agent.lookup(key).await.unwrap().is_some());
+	assert_eq!(bucket.requests.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]
@@ -568,7 +658,10 @@ async fn a_prefix_scoped_credential_misses_and_writes_cleanly() {
 	let uploads = daemon.client().flush().await.unwrap();
 	assert_eq!((uploads.stored, uploads.denied, uploads.failed), (1, 0, 0));
 	assert_eq!(bucket.conflicts.load(Ordering::Relaxed), 0);
-	assert_eq!(restore(&s3_daemon(&endpoint), hash("action")).await.unwrap(), bytes);
+	let consumer = s3_daemon(&endpoint);
+	bucket.publishing.store(true, Ordering::Relaxed);
+	assert!(restore(&consumer, hash("action")).await.is_none());
+	assert_eq!(restore(&consumer, hash("action")).await.unwrap(), bytes);
 }
 
 #[tokio::test]

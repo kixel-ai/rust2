@@ -13,7 +13,3 @@ Non-goals: bundling a reverse proxy or ACME client inside `vangod`, or removing 
 - **Live token rotation (`vangod/src/main.rs:135`, `daemon/hub.rs`):**
   - Reload `--hub-tokens` on file change / SIGHUP instead of loading only at startup so operators can rotate or revoke tokens without restarting the Hub and dropping active leases or upload queues.
 - **Verify:** integration tests covering TLS/mTLS Hub handshake (including untrusted client rejection) and live token revocation/addition without daemon restart.
-
-## Required
-
-- [Harden vangod namespace isolation, OIDC policy, and trace/report soundness](/quest/m0/vango-cache/security-and-namespaces.md) - builds on the hardened OIDC and namespace policy

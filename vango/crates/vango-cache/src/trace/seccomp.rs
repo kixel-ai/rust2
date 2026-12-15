@@ -91,6 +91,9 @@ enum Effect {
 	List(usize),
 	/// Creates, removes, or truncates the path.
 	Write(Arg),
+	InPlace(Arg),
+	WriteFd,
+	WriteAt,
 	/// Creates a directory at the path.
 	MakeDir(Arg),
 	/// Moves the first path to the second.
@@ -135,7 +138,33 @@ const SYSCALLS: &[(libc::c_long, Effect)] = &[
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_unlink, Effect::Unlink(cwd(0))),
 	(libc::SYS_unlinkat, Effect::Unlink(at(0, 1))),
-	(libc::SYS_truncate, Effect::Write(cwd(0))),
+	(libc::SYS_truncate, Effect::InPlace(cwd(0))),
+	(libc::SYS_ftruncate, Effect::WriteFd),
+	(libc::SYS_fchmod, Effect::WriteFd),
+	(libc::SYS_fchown, Effect::WriteFd),
+	(libc::SYS_fallocate, Effect::WriteFd),
+	(libc::SYS_fsetxattr, Effect::WriteFd),
+	(libc::SYS_fremovexattr, Effect::WriteFd),
+	(libc::SYS_setxattr, Effect::InPlace(cwd(0))),
+	(libc::SYS_lsetxattr, Effect::InPlace(cwd(0))),
+	(libc::SYS_removexattr, Effect::InPlace(cwd(0))),
+	(libc::SYS_lremovexattr, Effect::InPlace(cwd(0))),
+	(libc::SYS_fchmodat, Effect::WriteAt),
+	(libc::SYS_fchmodat2, Effect::WriteAt),
+	(libc::SYS_fchownat, Effect::WriteAt),
+	(libc::SYS_utimensat, Effect::WriteAt),
+	#[cfg(target_arch = "x86_64")]
+	(libc::SYS_chmod, Effect::InPlace(cwd(0))),
+	#[cfg(target_arch = "x86_64")]
+	(libc::SYS_chown, Effect::InPlace(cwd(0))),
+	#[cfg(target_arch = "x86_64")]
+	(libc::SYS_lchown, Effect::InPlace(cwd(0))),
+	#[cfg(target_arch = "x86_64")]
+	(libc::SYS_utime, Effect::InPlace(cwd(0))),
+	#[cfg(target_arch = "x86_64")]
+	(libc::SYS_utimes, Effect::InPlace(cwd(0))),
+	#[cfg(target_arch = "x86_64")]
+	(libc::SYS_futimesat, Effect::WriteAt),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_rename, Effect::Rename(cwd(0), cwd(1))),
 	(libc::SYS_renameat, Effect::Rename(at(0, 1), at(2, 3))),
@@ -478,6 +507,9 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>, test: bool) -> io::Result<
 						Change::Created => {
 							reads.created.insert(path);
 						}
+						Change::InPlace => {
+							reads.in_place.insert(path);
+						}
 						Change::Write(mutation) => {
 							reads.written.insert(path, mutation);
 						}
@@ -576,17 +608,24 @@ fn record(
 				},
 			} as libc::c_int;
 			if let Some(path) = named(arg)? {
-				// A file that exists and keeps its content may be read whatever else the open allows, such as
-				// a database opened read-write and create; a write to it then fails the result as a change
-				// during the compile.
-				let reads = flags & libc::O_ACCMODE != libc::O_WRONLY
-					&& flags & libc::O_TRUNC == 0
-					&& (flags & (libc::O_ACCMODE | libc::O_CREAT) == libc::O_RDONLY || fs::metadata(&path).is_ok());
+				// A read-write open is both a compiler dependency and a possible replay side effect.
+				let read_only = flags & (libc::O_ACCMODE | libc::O_CREAT) == libc::O_RDONLY;
+				let existing = (!read_only && flags & libc::O_ACCMODE != libc::O_WRONLY && flags & libc::O_TRUNC == 0)
+					.then(|| fs::metadata(&path).ok())
+					.flatten();
 				let exclusive = libc::O_CREAT | libc::O_EXCL;
 				let slot = if flags & exclusive == exclusive && missing_entry(&path) {
 					Slot::Exclusive
-				} else if reads {
+				} else if read_only && flags & libc::O_TRUNC == 0 || existing.is_some() {
+					// Shells probe their controlling terminal with O_RDWR. Only regular files
+					// can hold persistent build inputs whose contents this open could replace.
+					if flags & libc::O_ACCMODE == libc::O_RDWR && existing.is_some_and(|meta| meta.is_file()) {
+						found.push((Slot::Possible, path.clone()));
+					}
 					Slot::Read
+				} else if path == Path::new("/dev/null") {
+					// Discarding output has no replay effect. Metadata changes are traced separately.
+					return Ok(Vec::new());
 				} else {
 					Slot::OpenWrite
 				};
@@ -601,6 +640,26 @@ fn record(
 			found.extend(named(arg)?.map(|path| (if link { Slot::LinkInfo } else { Slot::Read }, path)));
 		}
 		Effect::Write(arg) => found.extend(named(arg)?.map(|path| (Slot::Written, path))),
+		Effect::InPlace(arg) => found.extend(named(arg)?.map(|path| (Slot::Possible, path))),
+		Effect::WriteFd | Effect::WriteAt => {
+			// futimens passes NULL to utimensat. AT_EMPTY_PATH also names the descriptor.
+			let path = if matches!(effect, Effect::WriteAt) && data.args[1] != 0 {
+				named(at(0, 1))?
+			} else {
+				None
+			};
+			if let Some(path) = path {
+				found.push((Slot::Possible, path));
+			} else {
+				let fd = data.args[0] as libc::c_int;
+				let path = if fd == libc::AT_FDCWD {
+					link(&format!("/proc/{pid}/cwd"))?
+				} else {
+					descriptor(pid, fd)?
+				};
+				found.extend(path.map(|path| (Slot::Possible, host(path))));
+			}
+		}
 		Effect::MakeDir(arg) => {
 			if let Some(path) = named(arg)? {
 				// A path that is already there fails `mkdir`, which then only looked at it, and a directory there
@@ -632,6 +691,7 @@ fn record(
 
 // Sample while the syscall is still stopped. Only commit observations once SEND validates its id.
 enum Change {
+	InPlace,
 	Read(Observed),
 	Probe(Observed),
 	Write(Mutation),
@@ -645,12 +705,13 @@ impl Slot {
 			&& fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
 		{
 			match self {
-				Self::Read | Self::ReadLink | Self::LinkInfo | Self::OpenWrite => return None,
+				Self::Read | Self::ReadLink | Self::LinkInfo | Self::OpenWrite | Self::Possible => return None,
 				Self::Unlink => return Some(Change::Write(Mutation::Removed)),
 				_ => {}
 			}
 		}
 		Some(match self {
+			Self::Possible => Change::InPlace,
 			Self::Read => Change::Read(Observed::at(path)),
 			Self::ReadLink => Change::Probe(Observed::classify(path, true)),
 			Self::LinkInfo if missing_entry(path) => Change::Probe(Observed::Absent),
@@ -671,6 +732,7 @@ impl Slot {
 }
 
 enum Slot {
+	Possible,
 	ReadLink,
 	Exclusive,
 	OpenWrite,

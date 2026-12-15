@@ -1163,7 +1163,9 @@ fn out_dir(ws: &Path, package: &str) -> Vec<(String, Vec<u8>)> {
 /// A compiler wrapper that logs each run, as a build script's chosen `CC`, and a count of its compiles.
 #[cfg(unix)]
 fn logcc(fixture: &Fixture) -> (PathBuf, impl Fn() -> usize) {
-	let log = fixture.path("cc.log");
+	// The counter belongs to the observer. An external log is itself an unreplayable script effect.
+	let log = fixture.path("xdg-cache/vango-shim/cc.log");
+	fs::create_dir_all(log.parent().unwrap()).unwrap();
 	let logcc = fixture.path("bin/logcc");
 	script(
 		&logcc,
@@ -1300,6 +1302,15 @@ fn build_script_shares_results_across_tracer_modes() {
 	assert_eq!(run(false).0["compiled"], 1);
 	assert_eq!(run(true).0["local_hit"], 1);
 
+	for directive in ["", "echo cargo::rerun-if-changed=data"] {
+		for operation in ["exec 3<>data", "chmod 600 data"] {
+			script(&real, &format!("#!/bin/sh\n{directive}\n{operation}\n"));
+			for _ in 0..2 {
+				assert_eq!(run(false).0["compiled"], 1, "{directive} {operation}");
+			}
+		}
+	}
+
 	// Invoke cat directly. A shell may probe /dev/tty and some hosts' env reads /proc/filesystems.
 	let cat = self::run(Command::new("sh").args(["-c", "command -v cat"]));
 	let cat = std::str::from_utf8(&cat.stdout).unwrap().trim_end();
@@ -1420,6 +1431,36 @@ fn build_script_reading_cpuinfo_reruns() {
 		app(&ws)
 	};
 	assert_ne!(build("a"), build("b"));
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn declared_script_rechecks_scratch_absence() {
+	let fixture = Fixture::new();
+	let build = |name, occupied| {
+		let ws = undeclared_workspace(
+			&fixture,
+			name,
+			"one",
+			"x",
+			r#"
+			println!("cargo::rerun-if-changed=build.rs");
+			fs::write("/dev/null", b"discard").unwrap();
+			if fs::File::create_new("scratch").is_ok() {
+				fs::remove_file("scratch").unwrap();
+			} else {
+				println!("cargo::rustc-env=VANGO_FIXTURE=occupied");
+			}
+		"#,
+		);
+		if occupied {
+			write(&ws.join("app/scratch"), "keep");
+		}
+		fixture.cargo(&ws, &["build"]);
+		app(&ws)
+	};
+	assert_eq!(build("a", false), build("b", false));
+	assert_eq!(build("c", true), "42 occupied\n");
 }
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
@@ -1983,7 +2024,17 @@ fn rustdoc_html_restores_and_merges() {
 fn rustdoc_html_keys_local_links() {
 	let fixture = Fixture::new();
 	let render = |name: &str, local: bool, sibling: bool| {
-		let ws = fixture.workspace(name);
+		// Only the util dependency and rustdoc actions belong in the hit counts. The general
+		// workspace also builds an unrelated dependency and runs a build script.
+		let ws = fixture.path(name);
+		write(
+			&ws.join("app/Cargo.toml"),
+			"[package]\nname='app'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nutil={path='../util'}\n",
+		);
+		write(
+			&ws.join("util/Cargo.toml"),
+			"[package]\nname='util'\nversion='0.1.0'\nedition='2024'\n",
+		);
 		write(
 			&ws.join("Cargo.toml"),
 			"[workspace]\nmembers=['app','util','other']\nresolver='3'\n",
@@ -2018,11 +2069,15 @@ fn rustdoc_html_keys_local_links() {
 		assert_eq!(page.contains("../util/struct.Item.html"), local);
 	};
 	render("remote", false, false);
+	assert_eq!(fixture.stats().actions, 2); // util metadata and app docs
 	render("local", true, false);
-	let actions = fixture.stats().actions;
+	assert_eq!(fixture.stats().actions, 4); // util docs and app docs with a local link
+	let hits = fixture.stats().local_hits;
 	// Only the unrelated sibling should miss.
 	render("restored", true, true);
-	assert_eq!(fixture.stats().actions, actions + 1);
+	let restored = fixture.stats();
+	assert_eq!(restored.actions, 5);
+	assert_eq!(restored.local_hits, hits + 3);
 }
 
 #[cfg(target_os = "linux")]
@@ -2236,7 +2291,11 @@ fn broker_refuses_external_outputs() {
 		let mut cmd = fixture.command(&ws, &env::var("CARGO").unwrap());
 		fixture.run(cmd.env("CC", &cc).arg("build"));
 		// Only the broker adds a depfile for a cacheable compile.
-		assert!(!fs::read_to_string(fixture.path("cc.log")).unwrap().contains(" -MD "));
+		assert!(
+			!fs::read_to_string(fixture.path("xdg-cache/vango-shim/cc.log"))
+				.unwrap()
+				.contains(" -MD ")
+		);
 		assert!(ws.join("app/external.o").is_file());
 		assert!(ws.join("app/other.o").is_file());
 		app(&ws)
@@ -2340,7 +2399,7 @@ fn broker_setup_and_key_failures_run_the_compiler_once() {
 			.env("TARGET", "x86_64-unknown-linux-gnu");
 		fixture.run(cmd);
 		assert!(out.join("object.o").is_file());
-		let log = fs::read_to_string(fixture.path("cc.log")).unwrap();
+		let log = fs::read_to_string(fixture.path("xdg-cache/vango-shim/cc.log")).unwrap();
 		assert_eq!(log.lines().count(), 1);
 		if !setup {
 			assert!(!log.contains(" -MD "));

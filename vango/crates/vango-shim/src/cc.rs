@@ -818,14 +818,7 @@ fn tell(report: Option<&Path>, line: &Report) {
 	let Some(report) = report else {
 		return;
 	};
-	let mut line = serde_json::to_vec(line).expect("a report serializes");
-	line.push(b'\n');
-	let written = fs::OpenOptions::new()
-		.append(true)
-		.create(true)
-		.open(report)
-		.and_then(|mut file| file.write_all(&line));
-	if let Err(error) = written {
+	if let Err(error) = crate::report::append(report, line) {
 		eprintln!("vango-shim: reporting a compile to its build script: {error}");
 		std::process::exit(1);
 	}

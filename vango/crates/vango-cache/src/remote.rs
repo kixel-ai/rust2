@@ -402,6 +402,7 @@ impl RemoteCas for Kind {
 pub(crate) struct Link {
 	pub remote: Kind,
 	state: Mutex<State>,
+	read_denied: Mutex<BTreeSet<Namespace>>,
 	/// Restores share this budget. Uploads run on their own workers.
 	pub restores: Arc<Semaphore>,
 	queue: Mutex<Queue>,
@@ -444,6 +445,7 @@ impl Link {
 		Self {
 			remote: remote.0,
 			state: Mutex::new(State::Healthy),
+			read_denied: Mutex::default(),
 			restores: Arc::new(Semaphore::new(RESTORES)),
 			queue: Mutex::new(Queue::default()),
 			wake: Notify::new(),
@@ -457,6 +459,27 @@ impl Link {
 
 	fn queue(&self) -> std::sync::MutexGuard<'_, Queue> {
 		self.queue.lock().expect("upload queue lock poisoned")
+	}
+
+	/// Read and write grants differ. Remember only namespace denials, never expired tokens.
+	pub fn can_read(&self, scope: Scope) -> bool {
+		scope.remote()
+			&& !self
+				.read_denied
+				.lock()
+				.expect("read grants lock poisoned")
+				.contains(&scope.namespace)
+	}
+
+	pub fn read_failed(self: &Arc<Self>, namespace: Namespace, fault: &Fault) {
+		if matches!(fault, Fault::Denied) {
+			self.read_denied
+				.lock()
+				.expect("read grants lock poisoned")
+				.insert(namespace);
+		} else {
+			self.note(fault);
+		}
 	}
 
 	pub fn gate(&self) -> Gate {

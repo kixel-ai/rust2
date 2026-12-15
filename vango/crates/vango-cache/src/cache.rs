@@ -7,7 +7,21 @@ use crate::{
 	CacheHit, Claim, Client, Commit, Digest, Endpoint, Error, InputSearch, InputSet, Namespace, Result, Submission,
 };
 
-/// The authenticated daemon clients available to the current process.
+#[cfg(target_os = "linux")]
+use crate::Role;
+
+#[cfg(target_os = "linux")]
+const ROLES: [Role; 7] = [
+	Role::Agent,
+	Role::CiPrivate,
+	Role::CiPublic,
+	Role::ReleasePrivate,
+	Role::ReleasePublic,
+	Role::NixPrivate,
+	Role::NixPublic,
+];
+
+/// Ordered readers and the optional writer selected for one daemon.
 pub struct Cache {
 	pub endpoint: Endpoint,
 	reads: Vec<Client>,
@@ -28,44 +42,34 @@ impl Cache {
 	/// A traced compiler inherits the socket already selected by its script. Probing a socket
 	/// inside the trace would make the run unreplayable. Connections still authenticate the peer.
 	pub fn select(inherited: Option<&Path>) -> Result<Self> {
-		let local = Endpoint::local();
+		Self::choose(Endpoint::local(), |endpoint| {
+			if let Some(path) = inherited {
+				return path == endpoint.path();
+			}
+			#[cfg(target_os = "linux")]
+			if endpoint.path().parent() == Some(Path::new("/run/vango")) {
+				return rustix::fs::access(
+					endpoint.path(),
+					rustix::fs::Access::READ_OK | rustix::fs::Access::WRITE_OK,
+				)
+				.is_ok();
+			}
+			cfg!(windows) || endpoint.path().exists()
+		})
+	}
+
+	fn choose(local: Result<Endpoint>, usable: impl Fn(&Endpoint) -> bool) -> Result<Self> {
 		if let Ok(endpoint) = &local
-			&& inherited.map_or_else(
-				|| cfg!(windows) || endpoint.path().exists(),
-				|path| path == endpoint.path(),
-			) {
-			let client = Client::new(endpoint.clone(), Namespace::Local);
-			return Ok(Self {
-				endpoint: endpoint.clone(),
-				reads: vec![client.clone()],
-				write: Some(client),
-			});
+			&& usable(endpoint)
+		{
+			return Ok(Self::workstation(endpoint.clone()));
 		}
 		#[cfg(target_os = "linux")]
 		{
-			use crate::Role;
-			let roles = [
-				Role::Agent,
-				Role::CiPrivate,
-				Role::CiPublic,
-				Role::ReleasePrivate,
-				Role::ReleasePublic,
-				Role::NixPrivate,
-				Role::NixPublic,
-			];
-			let mut usable = roles
+			let mut usable = ROLES
 				.into_iter()
 				.map(|role| (role, Endpoint::system(role)))
-				.filter(|(_, endpoint)| {
-					if let Some(path) = inherited {
-						return path == endpoint.path();
-					}
-					rustix::fs::access(
-						endpoint.path(),
-						rustix::fs::Access::READ_OK | rustix::fs::Access::WRITE_OK,
-					)
-					.is_ok()
-				});
+				.filter(|(_, endpoint)| usable(endpoint));
 			if let Some((role, endpoint)) = usable.next() {
 				if let Some((other, _)) = usable.next() {
 					return Err(Error::Refused(format!(
@@ -80,14 +84,41 @@ impl Cache {
 		Err(local.err().unwrap_or(Error::Invalid("no cache daemon socket exists")))
 	}
 
+	/// Select an explicit user socket or a fixed Linux role socket without probing it.
+	pub fn at(path: &Path) -> Result<Self> {
+		#[cfg(target_os = "linux")]
+		if let Some(role) = ROLES.into_iter().find(|role| Endpoint::system(*role).path() == path) {
+			return Ok(Self::role(Endpoint::system(role), role));
+		}
+		Ok(Self::workstation(Endpoint::at(path)?))
+	}
+
+	fn workstation(endpoint: Endpoint) -> Self {
+		use Namespace::*;
+		let reads = [Local, Private, Public, ReleasePrivate, ReleasePublic]
+			.into_iter()
+			.map(|ns| Client::new(endpoint.clone(), ns))
+			.collect();
+		Self {
+			reads,
+			write: Some(Client::new(endpoint.clone(), Local)),
+			endpoint,
+		}
+	}
+
 	#[cfg(target_os = "linux")]
-	fn role(endpoint: Endpoint, role: crate::Role) -> Self {
+	fn role(endpoint: Endpoint, role: Role) -> Self {
 		let client = |namespace| Client::new(endpoint.clone(), namespace);
 		Self {
 			reads: role.reads().iter().copied().map(client).collect(),
 			write: role.writes().map(client),
 			endpoint,
 		}
+	}
+
+	/// The only client that may publish results, absent for read-only sockets.
+	pub fn writer(&self) -> Option<&Client> {
+		self.write.as_ref()
 	}
 
 	/// Try every observation and readable namespace before deciding why the action missed.

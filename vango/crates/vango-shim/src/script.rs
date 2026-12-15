@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim-script/6";
+const VERSION: &str = "vango-shim-script/7";
 
 /// The suffix of the build script's own binary, which the trampoline in its place runs.
 const REAL: &str = "real";
@@ -343,7 +343,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 				cpu,
 				stdout.join().expect("tee thread")?,
 				stderr.join().expect("tee thread")?,
-				trace.and_then(Trace::finish),
+				trace.map(Trace::finish),
 			))
 		})
 	};
@@ -404,6 +404,16 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 	if !status.success() {
 		return exit(status);
 	}
+	// A failed supervisor lost observations, including possible external writes.
+	let reads = match reads {
+		Ok(Ok(reads)) => Ok(reads),
+		Ok(Err(error)) => {
+			crate::telemetry::incomplete();
+			eprintln!("vango-shim: not caching the build script: tracing the run: {error}");
+			return ExitCode::SUCCESS;
+		}
+		Err(unavailable) => Err(unavailable),
+	};
 	let observed = Run {
 		action: &action,
 		started,
@@ -560,17 +570,20 @@ impl Run<'_> {
 		}
 
 		// Neither Cargo directives nor a preprocessor depfile cover assembler .include or .incbin.
-		if needs_trace {
-			let reads = self.reads.as_ref().map_err(|error| {
+		match &self.reads {
+			Ok(reads) => {
+				if !self.traced(reads, &out_dir, &mut inputs, needs_trace)? {
+					return Ok(None);
+				}
+			}
+			Err(error) if needs_trace => {
 				crate::telemetry::miss(vango_cache::telemetry::Miss::TraceUnavailable);
 				if error.kind() != io::ErrorKind::Unsupported {
 					crate::telemetry::incomplete();
 				}
-				format!("tracing the run: {error}")
-			})?;
-			if !self.traced(reads, &out_dir, &mut inputs)? {
-				return Ok(None);
+				return Err(format!("tracing the run: {error}"));
 			}
+			Err(_) => {}
 		}
 		let files = native::files(&out_dir)?;
 		// Every translation unit reports its whole include tree.
@@ -644,7 +657,13 @@ impl Run<'_> {
 impl Run<'_> {
 	/// Add what a traced run read to its inputs, leaving out what it wrote to `OUT_DIR` and the shim's own
 	/// files its C compiles touched. False when a hit cannot replay the run safely.
-	fn traced(&self, reads: &Reads, out_dir: &Path, inputs: &mut BTreeMap<String, Digest>) -> Result<bool, String> {
+	fn traced(
+		&self,
+		reads: &Reads,
+		out_dir: &Path,
+		inputs: &mut BTreeMap<String, Digest>,
+		collect: bool,
+	) -> Result<bool, String> {
 		let action = self.action;
 		// A traced path may name a directory through a symlink this spelling resolves, or the reverse.
 		let mut untracked = vec![out_dir.to_path_buf(), action.state.dir().to_path_buf()];
@@ -659,7 +678,12 @@ impl Run<'_> {
 			!path.components().any(|part| part == Component::ParentDir)
 				&& untracked.iter().any(|dir| path.starts_with(dir))
 		};
-		let Ok(observed) = reads.replayable_inputs(inside) else {
+		let observations = if collect {
+			reads.replayable_inputs(inside)
+		} else {
+			reads.check_mutations(inside)
+		};
+		let Ok(observed) = observations else {
 			return Ok(false);
 		};
 		for input in observed {

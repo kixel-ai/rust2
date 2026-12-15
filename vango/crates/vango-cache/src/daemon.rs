@@ -418,7 +418,7 @@ impl Server {
 				let found = self.work(move || store.resolve(scope, key)).await?;
 				let (held, found, imported) = match found {
 					Some(found) => (held, Some(found), None),
-					None if local_only => return peer.send(Reply::Miss).await,
+					None if !scope.remote() => return peer.send(Reply::Miss).await,
 					None => {
 						// A remote fetch waits on the network, so it holds none of this socket's buffers.
 						drop(held);
@@ -480,7 +480,11 @@ impl Server {
 						sent += 1;
 					}
 				}
-				let Some(link) = self.link.as_ref().filter(|_| !local_only && sent < RECENT_SETS) else {
+				let Some(link) = self
+					.link
+					.as_ref()
+					.filter(|link| sent < RECENT_SETS && link.can_read(scope))
+				else {
 					return peer.send(Reply::Ready).await;
 				};
 				let mut seen = match query {
@@ -495,7 +499,7 @@ impl Server {
 				let sets = match link.remote.get_input_sets(namespace, invocation).await {
 					Ok(sets) => sets,
 					Err(fault) => {
-						link.note(&fault);
+						link.read_failed(namespace, &fault);
 						return peer.send(Reply::Ready).await;
 					}
 				};
@@ -735,7 +739,7 @@ impl Server {
 			})
 			.await?;
 		drop(staging);
-		if !scope.local_only
+		if scope.remote()
 			&& let (Some(link), CommitOutcome::Stored) = (&self.link, outcome)
 		{
 			link.enqueue(scope, key);
@@ -751,12 +755,12 @@ impl Server {
 	/// overflow as misses that each compile locally.
 	async fn import(&self, scope: Scope, key: Digest) -> Option<i64> {
 		let link = self.link.as_ref()?;
-		if !matches!(link.gate(), Gate::Open) {
+		if !link.can_read(scope) || !matches!(link.gate(), Gate::Open) {
 			return None;
 		}
 		let _restore = link.restores.clone().acquire_owned().await.ok()?;
-		// The breaker may have tripped while this fetch queued.
-		if !matches!(link.gate(), Gate::Open) {
+		// A queued fetch may have learned the namespace is denied or tripped the breaker.
+		if !link.can_read(scope) || !matches!(link.gate(), Gate::Open) {
 			return None;
 		}
 		let fetched = match link.remote.get_action(scope.namespace, key).await {
@@ -773,8 +777,10 @@ impl Server {
 			// The remote collected or expired it since the lookup.
 			Err(Fault::Gone) => None,
 			Err(fault) => {
-				link.note(&fault);
-				eprintln!("vangod: remote lookup failed: {fault}");
+				link.read_failed(scope.namespace, &fault);
+				if !matches!(fault, Fault::Denied) {
+					eprintln!("vangod: remote lookup failed: {fault}");
+				}
 				None
 			}
 		}

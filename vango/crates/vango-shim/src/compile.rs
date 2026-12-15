@@ -36,7 +36,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim/3";
+const VERSION: &str = "vango-shim/4";
 
 /// How the key hashes an environment variable rustc, a proc macro, or, for a crate that `links`, a linker
 /// driver may read without a dep-info record, or `None` for one it ignores.

@@ -8,6 +8,7 @@ mod cc;
 mod compile;
 mod link;
 mod native;
+mod report;
 mod roots;
 mod rustc;
 mod rustdoc;

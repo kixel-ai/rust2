@@ -133,7 +133,7 @@ impl Action {
 		environment: &BTreeMap<OsString, OsString>,
 	) -> Result<(Digest, BTreeSet<String>)> {
 		let mut hash = Hasher::new();
-		hash.update(b"vango-foreign-v2\0");
+		hash.update(b"vango-foreign-v3\0");
 		field(&mut hash, env::consts::ARCH.as_bytes());
 		if self.compiler {
 			field(&mut hash, b"compiler");

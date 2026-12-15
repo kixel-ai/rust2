@@ -94,6 +94,42 @@ fn ordinary_reads_do_not_erase_a_failed_link_probe() {
 }
 
 #[test]
+fn metadata_and_timestamp_preserving_writes_prevent_replay() {
+	let dir = tempfile::tempdir().unwrap();
+	let path = dir.path().canonicalize().unwrap().join("data");
+	for operation in [
+		"os.fchmod(0, 0o600)",
+		"os.ftruncate(0, 2)",
+		"os.utime(0, ns=(stamp,stamp))",
+		"os.chmod('data', 0o600)",
+		"os.truncate('data', 2)",
+		"os.utime('data', ns=(stamp,stamp))",
+		"f=open('data','r+b',buffering=0); f.write(b'new'); os.utime(f.fileno(), ns=(stamp,stamp))",
+	] {
+		fs::write(&path, "old").unwrap();
+		let file = fs::OpenOptions::new().read(true).write(true).open(&path).unwrap();
+		let before = file.metadata().unwrap().modified().unwrap();
+		// Inherit a writable descriptor so the open itself cannot account for fd-only mutations.
+		let mut cmd = Command::new("python3");
+		cmd.current_dir(dir.path()).stdin(file).args([
+			"-S",
+			"-c",
+			&format!("import os; stamp=os.fstat(0).st_mtime_ns; {operation}"),
+		]);
+		let (child, trace) = Trace::spawn(cmd).unwrap();
+		assert!(child.wait().unwrap().0.success());
+		let reads = trace.finish().unwrap();
+		assert!(reads.check_mutations(|p| p != path).is_err(), "{operation}");
+		assert!(reads.compiler_inputs().is_err(), "{operation}");
+		if operation.starts_with("f=") {
+			assert!(reads.inputs(&[]).unwrap().contains(&Input::File(path.clone())));
+			assert_eq!(fs::read(&path).unwrap(), b"new");
+			assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), before);
+		}
+	}
+}
+
+#[test]
 fn classifies_what_the_tree_touched() {
 	let dir = tempfile::tempdir().unwrap();
 	let dir = dir.path().canonicalize().unwrap();
@@ -112,7 +148,9 @@ fn classifies_what_the_tree_touched() {
 	))
 	.unwrap();
 	assert!(child.wait().unwrap().0.success());
-	let inputs = trace.finish().unwrap().inputs(&[]).unwrap();
+	let reads = trace.finish().unwrap();
+	assert!(reads.replayable_inputs(|p| p != dir.join("opened")).is_err());
+	let inputs = reads.inputs(&[]).unwrap();
 	for expected in [
 		Input::File(dir.join("read")),
 		Input::Listing(dir.join("listed")),

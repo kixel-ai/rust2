@@ -27,6 +27,7 @@ const TRUSTED_BRANCHES: [&str; 2] = ["refs/heads/main", "refs/heads/release"];
 pub(super) struct Verifier {
 	issuer: String,
 	owners: Vec<u64>,
+	workflows: Vec<String>,
 	http: reqwest::Client,
 	keys: Mutex<Keys>,
 	/// Held for each fetch, so requests that arrive meanwhile wait for its keys rather than refetching.
@@ -79,6 +80,8 @@ pub(super) struct Claims {
 	/// The owner's numeric ID, which a rename or a new account reusing the name never changes. GitHub sends
 	/// it as a decimal string.
 	repository_owner_id: String,
+	repository: String,
+	workflow_ref: Option<String>,
 	repository_visibility: String,
 	event_name: String,
 	#[serde(rename = "ref")]
@@ -98,6 +101,7 @@ impl Verifier {
 		Ok(Self {
 			issuer: oidc.issuer.trim_end_matches('/').into(),
 			owners: oidc.owners,
+			workflows: oidc.workflows,
 			http,
 			keys: Mutex::new(Keys::default()),
 			fetching: tokio::sync::Mutex::new(()),
@@ -108,7 +112,7 @@ impl Verifier {
 	pub async fn grants(&self, token: &str) -> Option<Grants> {
 		let claims = self.verify(token, SystemTime::now()).await?;
 		let owner: u64 = claims.repository_owner_id.parse().ok()?;
-		self.owners.contains(&owner).then(|| grants(&claims))
+		self.owners.contains(&owner).then(|| grants(&claims, &self.workflows))
 	}
 
 	async fn verify(&self, token: &str, now: SystemTime) -> Option<Claims> {
@@ -208,16 +212,26 @@ fn header_len(token: &str) -> Option<usize> {
 /// A repository's visibility namespace and release namespace are readable. Only a merge queue run or
 /// a push to `main` or `release` writes, and only the visibility namespace. GitHub's tokens carry no
 /// branch protection claim, so the trusted branches are named exactly.
-pub(super) fn grants(claims: &Claims) -> Grants {
+fn grants(claims: &Claims, workflows: &[String]) -> Grants {
 	let (namespace, release) = match claims.repository_visibility.as_str() {
 		"public" => (Namespace::Public, Namespace::ReleasePublic),
 		_ => (Namespace::Private, Namespace::ReleasePrivate),
 	};
-	let trusted = claims.event_name == "merge_group"
+	let allowed = claims.workflow_ref.as_deref().is_some_and(|workflow| {
+		let Some((path, reference)) = workflow.split_once('@') else {
+			return false;
+		};
+		reference == claims.reference
+			&& path
+				.strip_prefix(&claims.repository)
+				.is_some_and(|rest| rest.starts_with("/.github/workflows/"))
+			&& workflows.iter().any(|allowed| allowed == path)
+	});
+	let trusted = claims.event_name == "merge_group" && claims.reference.starts_with("refs/heads/gh-readonly-queue/")
 		|| claims.event_name == "push" && TRUSTED_BRANCHES.contains(&claims.reference.as_str());
 	Grants {
 		read: BTreeSet::from([namespace, release]),
-		write: if trusted {
+		write: if allowed && trusted {
 			BTreeSet::from([namespace])
 		} else {
 			BTreeSet::new()

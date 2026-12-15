@@ -104,6 +104,8 @@ pub struct Oidc {
 	pub issuer: String,
 	/// Repository owners' numeric GitHub IDs, which survive a rename.
 	pub owners: Vec<u64>,
+	/// Exact OWNER/REPO/.github/workflows/FILE paths permitted to publish on trusted refs.
+	pub workflows: Vec<String>,
 }
 
 impl Oidc {
@@ -300,7 +302,7 @@ impl Service {
 		let namespace: Namespace = namespace.parse().map_err(|_| not_found())?;
 		let scope = |write: bool| {
 			let granted = grants.write.contains(&namespace) || !write && grants.read.contains(&namespace);
-			if !granted {
+			if !namespace.remote() || !granted {
 				return Err(Reject::Status(StatusCode::FORBIDDEN, "namespace not granted"));
 			}
 			Ok(Scope {

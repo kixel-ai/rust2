@@ -11,15 +11,15 @@ use anyhow::{Context, Result, bail};
 use tokio::runtime::Runtime;
 use vango_cache::telemetry::{Lookup, Miss};
 use vango_cache::{
-	Artifact, CacheHit, Client, Depfile, Digest, Endpoint, Error, Escaping, Hasher, InputSearch, InputSet, Namespace,
-	Observation, Output, Submission,
+	Artifact, CacheHit, Depfile, Digest, Error, Escaping, Hasher, InputSearch, InputSet, Observation, Output,
+	Submission, cache::Cache as Clients,
 };
 
 use crate::rustc::{Invocation, utf8};
 
 /// The daemon connection, or none when the user opted out.
 pub struct Cache {
-	client: Option<Client>,
+	clients: Option<Clients>,
 	runtime: Runtime,
 	uploads: std::sync::Mutex<Vec<tokio::task::JoinHandle<Result<()>>>>,
 	/// Daemon connections that lookups hold until their restores end. A wave of restored units can start
@@ -48,30 +48,27 @@ impl Cache {
 		let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
 		if disabled {
 			return Ok(Self {
-				client: None,
+				clients: None,
 				runtime,
 				connections: tokio::sync::Semaphore::new(CONNECTIONS),
 				uploads: Default::default(),
 			});
 		}
-		let endpoint = match socket {
-			Some(socket) => Endpoint::at(socket)?,
-			None => Endpoint::local()?,
+		let clients = match socket {
+			Some(path) => Clients::at(path)?,
+			None => Clients::discover()
+				.context("no Vango cache daemon found; start one with `vangod serve` or pass --no-cache")?,
 		};
-		let client = Client::new(endpoint.clone(), Namespace::Local);
 		runtime
-			.block_on(InputSearch::new(
-				std::slice::from_ref(&client),
-				digest_of(b"vango-probe"),
-			))
+			.block_on(InputSearch::new(clients.readers(), digest_of(b"vango-probe")))
 			.with_context(|| {
 				format!(
 					"no Vango cache daemon answers at {}; start one with `vangod serve` or pass --no-cache",
-					endpoint.path().display()
+					clients.endpoint.path().display()
 				)
 			})?;
 		Ok(Self {
-			client: Some(client),
+			clients: Some(clients),
 			runtime,
 			connections: tokio::sync::Semaphore::new(CONNECTIONS),
 			uploads: Default::default(),
@@ -79,7 +76,7 @@ impl Cache {
 	}
 
 	pub fn enabled(&self) -> bool {
-		self.client.is_some()
+		self.clients.is_some()
 	}
 
 	/// Find a result whose recorded inputs still match this worktree, and restore it.
@@ -90,14 +87,11 @@ impl Cache {
 		root: &Path,
 		action: &mut crate::explain::Action,
 	) -> Result<Lookup<Restored>> {
-		let Some(client) = &self.client else {
+		let Some(clients) = &self.clients else {
 			return Ok(Lookup::Miss(Miss::Disabled));
 		};
 		let connection = self.runtime.block_on(self.connections.acquire())?;
-		let mut search = match self
-			.runtime
-			.block_on(InputSearch::new(std::slice::from_ref(client), invocation))
-		{
+		let mut search = match self.runtime.block_on(InputSearch::new(clients.readers(), invocation)) {
 			Ok(search) => search,
 			Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
 			Err(error) => return Err(error.into()),
@@ -129,30 +123,32 @@ impl Cache {
 			}
 			search.matched();
 			let key = action_key(invocation, &set);
-			let hit = match self.runtime.block_on(client.lookup(key)) {
-				Ok(Some(hit)) => hit,
-				Ok(None) => {
-					reason = reason.max(Miss::ResultUnavailable);
-					continue;
+			for client in clients.readers() {
+				let hit = match self.runtime.block_on(client.lookup(key)) {
+					Ok(Some(hit)) => hit,
+					Ok(None) => {
+						reason = reason.max(Miss::ResultUnavailable);
+						continue;
+					}
+					Err(Error::Busy) => {
+						reason = reason.max(Miss::Busy);
+						continue;
+					}
+					Err(error) => return Err(error.into()),
+				};
+				match self.runtime.block_on(restore(hit, set.clone(), root)) {
+					Ok(restored) => return Ok(Lookup::Hit(restored)),
+					// The daemon invalidated the damaged result, so building locally repairs it.
+					Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
+						reason = Miss::Corrupt;
+						eprintln!("warning: discarding a damaged cache result: {error:#}");
+					}
+					// A daemon too busy to serve the outputs is a miss, as a busy lookup is.
+					Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {
+						reason = reason.max(Miss::Busy);
+					}
+					Err(error) => return Err(error),
 				}
-				Err(Error::Busy) => {
-					reason = reason.max(Miss::Busy);
-					continue;
-				}
-				Err(error) => return Err(error.into()),
-			};
-			match self.runtime.block_on(restore(hit, set, root)) {
-				Ok(restored) => return Ok(Lookup::Hit(restored)),
-				// The daemon invalidated the damaged result, so building locally repairs it.
-				Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
-					reason = Miss::Corrupt;
-					eprintln!("warning: discarding a damaged cache result: {error:#}");
-				}
-				// A daemon too busy to serve the outputs is a miss, as a busy lookup is.
-				Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {
-					reason = reason.max(Miss::Busy);
-				}
-				Err(error) => return Err(error),
 			}
 		}
 		drop(connection);
@@ -190,7 +186,7 @@ impl Cache {
 		inputs: &Inputs,
 		deps: &InputSet,
 	) -> Result<bool> {
-		let Some(client) = &self.client else {
+		let Some(clients) = &self.clients else {
 			return Ok(false);
 		};
 		let _connection = self.runtime.block_on(self.connections.acquire())?;
@@ -201,7 +197,7 @@ impl Cache {
 		};
 		match self
 			.runtime
-			.block_on(seed.start(std::slice::from_ref(client), invocation, resolve, action_key))
+			.block_on(seed.start(clients.readers(), invocation, resolve, action_key))
 		{
 			Ok(publish) => Ok(publish),
 			Err(Error::Busy) => Ok(false),
@@ -216,7 +212,7 @@ impl Cache {
 	/// The layout lock protects these paths until drain, so even opening the outputs
 	/// can wait for a transfer slot without stalling dependent units.
 	pub fn upload(&self, submission: Submission) {
-		let Some(client) = &self.client else {
+		let Some(client) = self.clients.as_ref().and_then(Clients::writer) else {
 			return;
 		};
 		let client = client.clone();
@@ -270,7 +266,9 @@ pub(crate) async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) ->
 		inputs,
 	};
 	let outputs = hit.result().outputs.clone();
-	let mut prelinks = BTreeMap::new();
+	// A busy or corrupt reader can lose its lease mid-transfer. Keep its files
+	// out of the next reader's result until the whole transfer succeeds.
+	let stage = tempfile::tempdir_in(root)?;
 	for (index, output) in outputs.iter().enumerate() {
 		match &output.artifact {
 			Artifact::File(name) => {
@@ -282,19 +280,10 @@ pub(crate) async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) ->
 					bail!("invalid cache artifact name {name:?}");
 				}
 				let path = root.join(name);
-				if let Some(parent) = path.parent() {
+				let destination = stage.path().join(name);
+				if let Some(parent) = destination.parent() {
 					fs::create_dir_all(parent)?;
 				}
-				// Finish transfers before taking a filesystem lock. A hit may list JSON first.
-				let destination = if let Some(decision) = crate::link::prelink::decision_path(&path) {
-					let stage = match prelinks.entry(decision) {
-						std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-						std::collections::btree_map::Entry::Vacant(e) => e.insert(tempfile::tempdir_in(root)?),
-					};
-					stage.path().join(path.file_name().context("missing prelink name")?)
-				} else {
-					path.clone()
-				};
 				hit.restore(index, destination).await?;
 				restored.files.push(path);
 			}
@@ -317,8 +306,20 @@ pub(crate) async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) ->
 	}
 	// Do not leave the daemon lease idle while waiting for another linker.
 	hit.finish(true).await?;
-	for (decision, stage) in prelinks {
-		crate::link::prelink::publish(&decision, stage.path())?;
+	let mut prelinks = BTreeMap::new();
+	for path in &restored.files {
+		let staged = stage.path().join(path.strip_prefix(root)?);
+		if let Some(parent) = path.parent() {
+			fs::create_dir_all(parent)?;
+		}
+		if let Some(decision) = crate::link::prelink::decision_path(path) {
+			prelinks.insert(decision, staged);
+		} else {
+			fs::rename(staged, path)?;
+		}
+	}
+	for (decision, staged) in prelinks {
+		crate::link::prelink::publish(&decision, staged.parent().context("missing prelink directory")?)?;
 	}
 	Ok(restored)
 }

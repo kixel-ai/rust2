@@ -46,6 +46,9 @@ enum Command {
 		/// as `gh api users/OWNER --jq .id` prints it. Repeatable.
 		#[arg(long = "hub-oidc-owner", requires = "hub")]
 		hub_oidc_owners: Vec<u64>,
+		/// Permit trusted runs of OWNER/REPO/.github/workflows/FILE to write. Repeatable.
+		#[arg(long = "hub-oidc-workflow", requires = "hub_oidc_owners")]
+		hub_oidc_workflows: Vec<String>,
 		/// Fetch misses from, and upload commits to, a remote cache: a hub's http:// or https:// URL, or
 		/// s3://bucket/prefix configured by the standard AWS environment variables.
 		#[arg(long)]
@@ -108,6 +111,7 @@ async fn run(cli: Cli) -> Result<()> {
 			hub,
 			hub_tokens,
 			hub_oidc_owners,
+			hub_oidc_workflows,
 			remote,
 			remote_token,
 		} => {
@@ -138,6 +142,7 @@ async fn run(cli: Cli) -> Result<()> {
 				let oidc = (!hub_oidc_owners.is_empty()).then(|| Oidc {
 					issuer: Oidc::GITHUB.into(),
 					owners: hub_oidc_owners,
+					workflows: hub_oidc_workflows,
 				});
 				config.hub = Some(Hub { listen, tokens, oidc });
 			}

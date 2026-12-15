@@ -186,7 +186,7 @@ mod traced {
 		if disappear {
 			fs::remove_file(file).unwrap();
 		}
-		run.traced(&reads, &out, &mut BTreeMap::new()).unwrap()
+		run.traced(&reads, &out, &mut BTreeMap::new(), true).unwrap()
 	}
 
 	#[test]

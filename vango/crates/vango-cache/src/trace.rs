@@ -50,6 +50,8 @@ pub struct Reads {
 	read: HashMap<PathBuf, Read>,
 	pub(crate) listed: HashSet<PathBuf>,
 	written: HashMap<PathBuf, Mutation>,
+	/// In-place changes and read-write opens prohibit replay without claiming a compiler output.
+	in_place: HashSet<PathBuf>,
 	/// Directories the tree made, whose contents are its own.
 	pub(crate) created: HashSet<PathBuf>,
 }
@@ -177,6 +179,7 @@ impl Reads {
 			.written
 			.keys()
 			.chain(&self.created)
+			.chain(&self.in_place)
 			.find(|p| *p != Path::new("/dev/null"))
 		{
 			return Err(io::Error::other(format!("compiler write at {}", path.display())));
@@ -184,10 +187,14 @@ impl Reads {
 		self.inputs(&[])
 	}
 
-	/// Inputs for a hit that restores only the given private paths. Refuse external mutations,
-	/// observations the key cannot express and paths that changed kind before submission.
-	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Result<Vec<Input>, String> {
+	/// Reject effects outside restored paths and return scratch paths that must stay absent.
+	pub fn check_mutations(&self, private: impl Fn(&Path) -> bool) -> Result<Vec<Input>, String> {
 		let mut inputs = Vec::new();
+		for path in &self.in_place {
+			if !private(path) {
+				return Err(format!("possible in-place write at {}", path.display()));
+			}
+		}
 		for (path, mutation) in &self.written {
 			if private(path) {
 				continue;
@@ -198,6 +205,13 @@ impl Reads {
 			}
 			inputs.push(Input::Absent(path.clone()));
 		}
+		Ok(inputs)
+	}
+
+	/// Inputs for a hit that restores only the given private paths. Refuse external mutations,
+	/// observations the key cannot express and paths that changed kind before submission.
+	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Result<Vec<Input>, String> {
+		let mut inputs = self.check_mutations(&private)?;
 		for (path, Read { observed, probe }) in &self.read {
 			if private(path) || process_local(path) {
 				continue;

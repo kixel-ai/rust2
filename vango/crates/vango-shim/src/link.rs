@@ -212,13 +212,7 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		Err(reason) => Report::Unsupported(reason),
 	};
 	// A lost report would leave the wrapper another link's inputs alone, so failing to write it fails.
-	let mut line = serde_json::to_vec(&line)?;
-	line.push(b'\n');
-	fs::OpenOptions::new()
-		.append(true)
-		.create(true)
-		.open(&report)?
-		.write_all(&line)?;
+	crate::report::append(&report, &line)?;
 	Ok(ExitCode::SUCCESS)
 }
 

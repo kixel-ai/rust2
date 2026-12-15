@@ -38,10 +38,14 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
+	pub(crate) fn remote(self) -> bool {
+		!self.local_only && self.namespace.remote()
+	}
+
 	fn name(self) -> String {
 		let name: String = match self.namespace {
 			Namespace::Local => "local".into(),
-			Namespace::Agent => format!("agent/{}", self.uid),
+			Namespace::Agent => format!("agent-v2/{}", self.uid),
 			Namespace::Public => "public".into(),
 			Namespace::Private => "private".into(),
 			Namespace::ReleasePublic => "release/public".into(),

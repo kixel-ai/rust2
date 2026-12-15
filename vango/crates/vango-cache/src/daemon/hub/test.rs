@@ -240,7 +240,7 @@ async fn concurrent_restores_and_collections_never_lose_a_leased_blob() {
 async fn grants_isolate_namespaces() {
 	use Namespace::*;
 	let fixture = Fixture::new(&[
-		("public-ci", grants(&[], &[Public])),
+		("public-ci", grants(&[], &[Public, Agent])),
 		("public-reader", grants(&[Public, ReleasePublic], &[])),
 		("private-ci", grants(&[], &[Private])),
 	])
@@ -248,6 +248,11 @@ async fn grants_isolate_namespaces() {
 	let blob = vec![5; INLINE as usize];
 	let key = blake3::hash(b"public");
 	let public_ci = fixture.hub("public-ci");
+	assert!(matches!(public_ci.get_action(Agent, key).await, Err(Fault::Denied)));
+	assert!(matches!(
+		public_ci.put(Agent, &publication(&fixture, key, &blob)).await,
+		Err(Fault::Denied)
+	));
 	assert_eq!(
 		public_ci.put(Public, &publication(&fixture, key, &blob)).await.unwrap(),
 		CommitOutcome::Stored

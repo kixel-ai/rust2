@@ -195,7 +195,12 @@ impl Client {
 	async fn get(&self, key: &str) -> std::result::Result<Response, Fault> {
 		let response = check(send(self.request(Method::GET, Some(key), &[], EMPTY), &Progress::new()).await?).await;
 		match response {
-			Err(Fault::Denied) if !self.listed(key).await? => Err(Fault::Gone),
+			Err(Fault::Denied) => {
+				// A successful listing proves access to the prefix. Even if the key is now
+				// present, it may have appeared after GET. Only a denied list rules out the namespace.
+				self.list(key, 1).await?;
+				Err(Fault::Gone)
+			}
 			response => response,
 		}
 	}
@@ -229,7 +234,7 @@ impl Client {
 			.collect()
 	}
 
-	/// Whether a listing finds exactly `key`, which settles a `403` on reading it.
+	/// Whether a listing finds exactly `key`, which settles a `403` on HEAD.
 	async fn listed(&self, key: &str) -> std::result::Result<bool, Fault> {
 		Ok(self.list(key, 1).await?.iter().any(|listed| listed == key))
 	}

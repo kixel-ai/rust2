@@ -47,3 +47,23 @@ async fn agent_observation_and_result_cannot_satisfy_ci() {
 	}
 	server.abort();
 }
+
+#[test]
+fn discover_and_inherit_role_sockets() {
+	for role in ROLES {
+		let endpoint = Endpoint::system(role);
+		for clients in [
+			Cache::choose(Err(Error::Invalid("no runtime dir")), |candidate| {
+				candidate.path() == endpoint.path()
+			})
+			.unwrap(),
+			Cache::select(Some(endpoint.path())).unwrap(),
+			Cache::at(endpoint.path()).unwrap(),
+		] {
+			assert_eq!(clients.endpoint.path(), endpoint.path());
+			assert_eq!(clients.readers().len(), role.reads().len());
+			assert_eq!(clients.writer().is_some(), role.writes().is_some());
+		}
+	}
+	assert!(Cache::choose(Err(Error::Invalid("no runtime dir")), |_| true).is_err());
+}

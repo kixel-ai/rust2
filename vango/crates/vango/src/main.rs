@@ -139,7 +139,7 @@ struct Common {
 	/// Concurrent actions, by default the available parallelism.
 	#[arg(short, long)]
 	jobs: Option<std::num::NonZeroUsize>,
-	/// The daemon's socket or named pipe, by default the single-user endpoint.
+	/// The daemon's socket or named pipe, by default the user endpoint then an accessible Linux role socket.
 	#[arg(long, conflicts_with = "no_cache")]
 	socket: Option<PathBuf>,
 	/// Build without the Vango cache daemon.
