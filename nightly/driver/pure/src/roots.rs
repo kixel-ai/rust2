@@ -217,14 +217,3 @@ fn alias_args<'tcx>(tcx: TyCtxt<'tcx>, alias: DefId, ty: ty::Ty<'tcx>, imp: DefI
 	let args = tcx.erase_and_anonymize_regions(infcx.deeply_resolve_ignoring_regions(args));
 	(!tcx.instantiate_and_check_impossible_clauses((imp, args))).then_some(args)
 }
-
-pub(crate) fn llvm(tcx: TyCtxt<'_>, mut id: DefId) -> bool {
-	let path = [Symbol::intern("rust_pure"), Symbol::intern("no_panic")];
-	loop {
-		if tcx.tool_attrs(id, &path).any(crate::audit::llvm) {
-			return true;
-		}
-		let Some(parent) = tcx.opt_parent(id) else { return false };
-		id = parent;
-	}
-}

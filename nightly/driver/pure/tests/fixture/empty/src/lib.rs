@@ -54,7 +54,7 @@ pub fn unwrap(value: Option<u8>) -> u8 {
 }
 
 #[cfg(feature = "item")]
-#[cfg_attr(rust_pure, rust_pure::no_panic(llvm))]
+#[cfg_attr(rust_pure, rust_pure::no_panic)]
 pub fn prefix(bytes: &[u8]) -> Option<u8> {
 	if bytes.is_empty() { None } else { Some(bytes[0]) }
 }
@@ -74,7 +74,7 @@ pub fn callback(f: fn()) {
 	f()
 }
 
-#[cfg_attr(all(rust_pure, feature = "invalid"), rust_pure::no_panic(other))]
+#[cfg_attr(all(rust_pure, feature = "invalid"), rust_pure::no_panic(llvm))]
 pub fn invalid_proof() {}
 
 #[cfg_attr(all(rust_pure, feature = "invalid"), allow(rust_pure::panic))]
@@ -144,3 +144,66 @@ pub fn vtable_table() -> [&'static (dyn Fn(&[u8]) -> u8 + Sync); 64] {
 pub mod resources;
 #[cfg(feature = "violations")]
 pub mod violations;
+
+#[cfg(feature = "panics")]
+pub fn several(bytes: &[u8], i: usize, n: u32) -> (u8, u8, u32, u32) {
+	if i == 7 {
+		panic!("seven");
+	}
+	(bytes[i], bytes[4], n + 1, 10 / n)
+}
+
+#[cfg(feature = "panics")]
+pub fn sliced(bytes: &[u8], end: usize) -> &[u8] {
+	&bytes[..end]
+}
+
+#[cfg(feature = "panics")]
+pub fn partial(bytes: &[u8], i: usize) -> Option<(u8, u8)> {
+	if bytes.is_empty() {
+		None
+	} else {
+		Some((bytes[0], bytes[i]))
+	}
+}
+
+#[cfg(feature = "panics")]
+pub fn alternatives(i: usize) {
+	if i == 1 {
+		panic!("first");
+	}
+	if i == 2 {
+		panic!("second");
+	}
+}
+
+#[cfg(feature = "panics")]
+pub fn pair(a: Option<u8>, b: Option<u8>) -> (u8, u8) {
+	(a.unwrap(), b.unwrap())
+}
+
+#[cfg(feature = "panics")]
+pub fn string(text: &str, end: usize) -> &str {
+	&text[..end]
+}
+
+#[cfg(feature = "panics")]
+pub fn strict(n: u8) -> u8 {
+	n.strict_add(1)
+}
+
+#[cfg(feature = "panics")]
+pub fn generated(n: u8) -> u8 {
+	macro_rules! increment {
+		() => {
+			n + 1
+		};
+	}
+	increment!()
+}
+
+#[cfg(feature = "panics")]
+pub fn comparisons(a: u8, b: u8) {
+	assert_eq!(a, 3);
+	assert_eq!(b, 4);
+}

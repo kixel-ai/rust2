@@ -1,7 +1,7 @@
 # rust2-pure
 
-Check whether Rust code can reach I/O, clocks, OS randomness or other host
-calls. The driver runs Cargo for the host with a MIR sysroot, following calls
+Check whether Rust code can panic or reach I/O, clocks, OS randomness or
+other host calls. The driver runs Cargo for the host with a MIR sysroot, following calls
 through dependencies and the standard library. A failure names a root and a
 chain of source locations to an untrusted operation.
 
@@ -17,8 +17,12 @@ checks the workspace. Cargo builds in `target/rust2-pure` unless you supply
 
 ## Roots
 
-The default (`--deny-impure`) checks public library APIs and binary entry
-points. A public re-export exposes the dependency's public methods and
+By default, public library APIs and binary entry points must be pure and
+panic-free. Use `--allow-panic` for purity alone or `--allow-impure` for
+panic-freedom alone. To disable both public checks, select at least one
+resource check with `--deny-alloc` or `--deny-lock`.
+
+A public re-export exposes the dependency's public methods and
 associated functions as independent roots. For example, a crate consisting
 of `pub use std::time::Instant as Clock;` fails at that export because
 `Clock::now` reads the host clock. The check includes applicable trait implementations,
@@ -59,7 +63,8 @@ reports the reason under `--verbose`. Argument evaluation stays in the caller.
 
 ## Caller-supplied capabilities
 
-A library or an independently selected binary helper passes **conditionally**
+The default panic check rejects unknown callbacks and trait calls. With
+`--allow-panic`, a library or independently selected binary helper can pass **conditionally**
 on the purity of the operations its caller supplies. Reading the clock
 directly fails. Calling a supplied callback, trait implementation or
 formatting sink can pass.
@@ -86,10 +91,10 @@ caller obligations.
 
 Use `--deny-alloc` to reject heap allocation, reallocation and deallocation,
 including drops, and `--deny-lock` to reject OS locks, condition variables,
-parking, wakes and scheduler yields. For real-time roots, use both flags together because an allocator can lock internally. Any explicit
-`--deny-*` selection replaces the default public purity check. Annotated roots
+parking, wakes and scheduler yields. For real-time roots, use both flags together because an allocator can lock internally. These flags add to
+the default checks. Annotated roots
 always count for their own effect, even on private items. Use `--annotated-only`
-without deny flags to restrict all checks to those roots.
+without any allow or deny flags to restrict all checks to those roots.
 
 ```rust
 #[cfg_attr(rust_pure, rust_pure::no_alloc, rust_pure::no_lock)]
@@ -102,8 +107,7 @@ These are MIR reachability checks. A spare-capacity invariant can keep
 `Vec::push` from allocating at runtime while its growth path still fails.
 Atomics and computation are allowed. A spin loop can pass, so this does
 not prove bounded latency. The checker stops at panic entry points in the
-aborting build and excludes panic hooks and runtime internals. Add
-`--deny-panic` to check panic paths too.
+aborting build and excludes panic hooks and runtime internals.
 
 The boundary is the imported operation. Rust allocator shims, C allocators
 and Windows heap calls count as allocation. POSIX, Darwin and Windows
@@ -146,8 +150,7 @@ can write to stderr even when the checked code passes.
 
 ## Proving a parser cannot panic
 
-Run `just driver pure --deny-panic -- -p my-library` for public roots.
-Combine it with `--deny-impure` to check both properties. An annotation
+Run `just driver pure -- -p my-library` for public roots. An annotation
 selects its own property even without a flag. Use `--annotated-only` to
 skip public roots and check just the annotations.
 
@@ -157,28 +160,37 @@ fn byte(input: &[u8]) -> Option<u8> {
     input.first().copied()
 }
 
-#[cfg_attr(rust_pure, rust_pure::no_panic(llvm))]
+#[cfg_attr(rust_pure, rust_pure::no_panic)]
 fn prefix(input: &[u8]) -> Option<&[u8]> {
     if input.len() >= 4 { Some(&input[..4]) } else { None }
 }
 ```
 
 The first pass follows optimized MIR, including dependencies and drops.
-It reports a chain to a reachable assertion or panic call. A chain shows
+It collects reachable assertions and panic calls. A chain shows
 what the compiler could not rule out. It does not establish that any
 particular input triggers it. The check uses the selected Cargo profile's
 overflow and debug assertions, with aborting panics, optional UB
 instrumentation disabled and optimized standard library MIR. The guarantee
 assumes valid Rust, including the safety contracts of unsafe operations.
 
-`--llvm-proof` enables the second example's proof for all panic roots.
-On a MIR refusal it emits optimized LLVM IR once for the crate at
-`-Copt-level=3`, retaining overflow and debug checks. It follows calls from
-the exact local symbol. Surviving panic calls, missing definitions, indirect
-calls and unrecognized symbols leave the MIR refusal in place. Generic
-roots without a concrete instance and deferred calls through function items,
-closures, futures, callback tables or vtables need a MIR proof.
-The LLVM result covers that optimized build only.
+When MIR finds a panic path on an eligible local root, the driver emits
+LLVM IR once for the crate at `-Copt-level=3`, retaining overflow and debug
+checks. MIR success costs no second compilation. Both examples get this
+proof by default, including under `--annotated-only`. Use `--no-llvm-proof`
+to require a MIR proof. Remove the former `(llvm)` argument on `no_panic`
+and the old `--llvm-proof`, `--deny-panic` and `--deny-impure` flags.
+
+The driver follows calls from the exact local symbol. The LLVM result
+covers that optimized build only. A report such as
+`3 surviving traps: 2 bounds, 1 overflow` lists the optimized calls with
+source locations and call chains, including inlined frames. Other classes
+are `slice`, `div-by-zero`, `unwrap/expect`, `explicit-panic`, `alloc-capacity`
+and `other`. Missing definitions, indirect calls and unrecognized symbols
+leave the proof incomplete. MIR reports list possible traps separately.
+Generic roots without a concrete instance and deferred calls through
+function items, closures, futures, callback tables or vtables need a MIR
+proof. Opaque operations also block discharge.
 
 Unknown callbacks, foreign calls and assembly require an audit. Allocation
 is strict too. `Vec::reserve` can panic on capacity overflow. Even
@@ -190,7 +202,7 @@ This covers only that body, independently of any purity audit.
 
 ### Decoder checks
 
-Ran `--deny-panic -- --locked --lib -p PACKAGE` on [moq](https://github.com/moq-dev/moq/commit/eecd03aef772ae26028dc05e01ec269ad996512a) with `--features _fuzz` and [rind](https://github.com/kixel-ai/rind/commit/185f97a4452d1ac4db8e32971e0357ed3e8442f6). All three refused. These are MIR witnesses, including deliberate harness assertions and constant shifts. No malformed input was shown to panic a production decoder.
+The original MIR-only pilot used the equivalent of `--allow-impure --no-llvm-proof -- --locked --lib -p PACKAGE` on [moq](https://github.com/moq-dev/moq/commit/eecd03aef772ae26028dc05e01ec269ad996512a) with `--features _fuzz` and [rind](https://github.com/kixel-ai/rind/commit/185f97a4452d1ac4db8e32971e0357ed3e8442f6). All three refused. These are MIR witnesses, including deliberate harness assertions and constant shifts. No malformed input was shown to panic a production decoder.
 
 - moq-net — QUIC width shift in coding/varint.rs:246, short input length increment in coding/decode.rs:249, announce counter in lite/compress.rs:80. Harness indexing, arithmetic, expect and assertions in fuzz.rs at 483, 1263, 1385, 1419, 1496, 1646, 1665, 1704 and 1771.
 - kuic — transport parameter shift at transport_parameters.rs:554, skipped packet indexing and ACK increment at fuzz.rs:159 and 360, mux indexing at connection/mux/fuzz.rs:19, benchmark arithmetic and indexing at fuzz/bench.rs:63, 100, 117 and 144.

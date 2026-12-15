@@ -30,8 +30,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::process::ExitCode;
 
 const EFFECTS: [(Effect, &str, &str); 4] = [
-	(Effect::Impure, "--deny-impure", "pure"),
-	(Effect::Panic, "--deny-panic", "no_panic"),
+	(Effect::Impure, "--allow-impure", "pure"),
+	(Effect::Panic, "--allow-panic", "no_panic"),
 	(Effect::Alloc, "--deny-alloc", "no_alloc"),
 	(Effect::Lock, "--deny-lock", "no_lock"),
 ];
@@ -39,8 +39,8 @@ const EFFECTS: [(Effect, &str, &str); 4] = [
 const TOOL: &str = "rust2-pure";
 const KEY: &str = "RUST2_PURE";
 const USAGE: &str =
-	"usage: rust2-pure [--deny-impure] [--deny-panic] [--deny-alloc] [--deny-lock] [--llvm-proof] [--annotated-only] [--verbose] [--manifest-path PATH] [-- CARGO_ARGS...]
-Check public library APIs and binary entry points (default), or only annotated rust_pure roots.
+	"usage: rust2-pure [--allow-impure] [--allow-panic] [--deny-alloc] [--deny-lock] [--no-llvm-proof] [--annotated-only] [--verbose] [--manifest-path PATH] [-- CARGO_ARGS...]
+Check purity and panic-freedom of public library APIs and binary entry points (default), or only annotated rust_pure roots.
 Cargo selects packages as for cargo check, defaulting to --workspace.";
 
 /// Run Cargo, or check one crate when Cargo invokes the wrapper.
@@ -101,8 +101,8 @@ fn run(mut args: &[String]) -> Result<(), String> {
 	while let [arg, rest @ ..] = args {
 		args = rest;
 		match arg.as_str() {
-			flag if (matches!(flag, "--annotated-only" | "--llvm-proof")
-				|| EFFECTS.iter().any(|&(_, deny, _)| flag == deny))
+			flag if (matches!(flag, "--annotated-only" | "--no-llvm-proof")
+				|| EFFECTS.iter().any(|&(_, flag_name, _)| flag == flag_name))
 				&& flags.insert(flag) => {}
 			"--verbose" | "-v" => verbose = true,
 			"--manifest-path" if manifest.is_none() => {
@@ -124,12 +124,14 @@ fn run(mut args: &[String]) -> Result<(), String> {
 		return Err(format!("rust2-pure only checks the host target ({})", host_tuple()));
 	}
 	let annotated = flags.contains("--annotated-only");
-	let explicit = EFFECTS.iter().any(|&(_, deny, _)| flags.contains(deny));
-	if annotated && explicit {
+	let explicit = EFFECTS.iter().any(|&(_, flag_name, _)| flags.contains(flag_name));
+	if annotated && explicit
+		|| !annotated
+			&& !EFFECTS
+				.iter()
+				.any(|&(effect, flag, _)| public(effect, flags.contains(flag)))
+	{
 		return Err(USAGE.into());
-	}
-	if !annotated && !explicit {
-		flags.insert("--deny-impure");
 	}
 	if verbose {
 		flags.insert("--verbose");
@@ -199,6 +201,13 @@ fn run(mut args: &[String]) -> Result<(), String> {
 	Ok(())
 }
 
+fn public(effect: Effect, specified: bool) -> bool {
+	match effect {
+		Effect::Impure | Effect::Panic => !specified,
+		Effect::Alloc | Effect::Lock => specified,
+	}
+}
+
 struct Check {
 	key: String,
 	primary: bool,
@@ -223,7 +232,8 @@ impl Callbacks for Check {
 		if self.primary {
 			let mut found = false;
 			for (effect, flag, attribute) in EFFECTS {
-				let roots = roots::collect(tcx, !self.key.contains(flag), attribute);
+				let annotated = self.key.contains("--annotated-only") || !public(effect, self.key.contains(flag));
+				let roots = roots::collect(tcx, annotated, attribute);
 				if !roots.is_empty() {
 					found = true;
 					verify::check(tcx, roots, effect, self);

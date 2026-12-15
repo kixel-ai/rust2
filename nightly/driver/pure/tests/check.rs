@@ -28,7 +28,7 @@ fn check(args: &[&str], pass: bool, expected: &[&str]) -> String {
 #[test]
 fn workspace() {
 	check(
-		&["--verbose", "--", "--locked", "-p", "good"],
+		&["--allow-panic", "--verbose", "--", "--locked", "-p", "good"],
 		true,
 		&[
 			"conditional: pure if `R: Read` (R::chunk) is pure",
@@ -51,7 +51,7 @@ fn workspace() {
 		],
 	);
 	check(
-		&["--deny-impure", "--", "--locked", "-p", "bad"],
+		&["--allow-panic", "--", "--locked", "-p", "bad"],
 		false,
 		&[
 			"bad::map",
@@ -157,7 +157,7 @@ fn workspace() {
 		&[
 			"unknown rust_pure attribute",
 			"requires a nonempty reason",
-			"expected rust_pure::no_panic",
+			"rust_pure::no_panic takes no arguments",
 			"rust_pure::pure requires",
 			"unknown rust_pure lint",
 			"requires a function body",
@@ -177,26 +177,42 @@ fn panic_paths() {
 			.concat(),
 			pass,
 			expected,
-		);
+		)
 	};
-	run(
-		&["--deny-panic", "--verbose"],
-		"parsers",
-		true,
-		&["caller validates length"],
-	);
+	run(&["--verbose"], "parsers", true, &["caller validates length"]);
 	run(&["--annotated-only"], "parsers", true, &[]);
 	run(&["--annotated-only"], "item", true, &[]);
-	run(&["--deny-panic"], "guard", false, &["guarded", "--llvm-proof"]);
-	run(&["--deny-panic", "--llvm-proof"], "guard", true, &[]);
+	run(&["--no-llvm-proof"], "guard", false, &["guarded", "MIR", "slice"]);
+	run(&[], "guard", true, &[]);
+	run(
+		&["--annotated-only", "--no-llvm-proof"],
+		"item",
+		false,
+		&["prefix", "bounds"],
+	);
+	run(&["--allow-panic"], "guard", true, &[]);
 	run(
 		&["--annotated-only"],
 		"panics",
 		false,
 		&["decode", "lib.rs:38:2", "first", "lib.rs:43:2"],
 	);
-	for flags in [&["--deny-panic"][..], &["--deny-panic", "--llvm-proof"]] {
-		run(
+	check(
+		&[
+			"--",
+			"--release",
+			"--locked",
+			"-p",
+			"empty",
+			"--lib",
+			"--features",
+			"panics",
+		],
+		false,
+		&["divide` reaches 1 surviving trap: 1 div-by-zero"],
+	);
+	for flags in [&[][..], &["--no-llvm-proof"]] {
+		let report = run(
 			flags,
 			"panics",
 			false,
@@ -205,7 +221,7 @@ fn panic_paths() {
 				"overflow",
 				"unwrap",
 				"lib.rs:48:2",
-				"lib.rs:53:2",
+				"lib.rs:53:",
 				"divide",
 				"explicit",
 				"callback",
@@ -219,8 +235,77 @@ fn panic_paths() {
 				"mapped_item` reaches",
 				"callback_table` reaches",
 				"vtable_table` reaches",
+				"unwrap/expect",
+				"alloc-capacity",
+				"slice",
+				"div-by-zero",
+				"explicit-panic",
 			],
 		);
+		let label = if flags.is_empty() { "surviving" } else { "MIR" };
+		assert!(
+			report.contains(&format!(
+				"several` reaches 5 {label} traps: 2 bounds, 1 overflow, 1 div-by-zero, 1 explicit-panic"
+			)),
+			"{report}"
+		);
+		assert!(
+			report.contains(&format!("alternatives` reaches 2 {label} traps: 2 explicit-panic")),
+			"{report}"
+		);
+		assert!(
+			report.contains(&format!("overflow` reaches 1 {label} trap: 1 overflow")),
+			"{report}"
+		);
+		assert!(
+			report.contains(&format!("divide` reaches 1 {label} trap: 1 div-by-zero")),
+			"{report}"
+		);
+		for (root, expected) in [
+			("pair", format!("2 {label} traps: 2 unwrap/expect")),
+			("strict", format!("1 {label} trap: 1 overflow")),
+			// is_char_boundary also indexes a byte until LLVM folds its guard.
+			(
+				"string",
+				if flags.is_empty() {
+					"1 surviving trap: 1 slice"
+				} else {
+					"2 MIR traps: 1 bounds, 1 slice"
+				}
+				.into(),
+			),
+			("generated", format!("1 {label} trap: 1 overflow")),
+			("comparisons", format!("2 {label} traps: 2 explicit-panic")),
+		] {
+			assert!(report.contains(&format!("{root}` reaches {expected}")), "{report}");
+		}
+		if !flags.is_empty() {
+			let boundary = report
+				.lines()
+				.find(|line| line.contains("is_char_boundary ->") && line.contains("MIR bounds"))
+				.unwrap();
+			assert!(
+				boundary.split_once("is_char_boundary ->").unwrap().1.contains(".rs:"),
+				"{boundary}"
+			);
+		}
+		let partial = if flags.is_empty() {
+			"1 surviving trap"
+		} else {
+			"2 MIR traps"
+		};
+		assert!(report.contains(&format!("partial` reaches {partial}")), "{report}");
+	}
+}
+
+#[test]
+fn contradictory_flags() {
+	for flag in ["--allow-impure", "--allow-panic", "--deny-alloc", "--deny-lock"] {
+		check(&["--annotated-only", flag], false, &["usage:"]);
+	}
+	check(&["--allow-impure", "--allow-panic"], false, &["usage:"]);
+	for flag in ["--deny-impure", "--deny-panic", "--llvm-proof"] {
+		check(&[flag], false, &["unexpected argument"]);
 	}
 }
 
@@ -238,7 +323,13 @@ fn resource_paths() {
 		)
 	};
 	run(
-		&["--deny-alloc", "--deny-lock", "--verbose"],
+		&[
+			"--allow-impure",
+			"--allow-panic",
+			"--deny-alloc",
+			"--deny-lock",
+			"--verbose",
+		],
 		"resources",
 		true,
 		&["startup storage", "setup synchronization"],
@@ -250,7 +341,7 @@ fn resource_paths() {
 		&["tick` reaches", "mutex` reaches"],
 	);
 	let alloc = run(
-		&["--deny-alloc"],
+		&["--allow-impure", "--allow-panic", "--deny-alloc"],
 		"violations",
 		false,
 		&[
@@ -268,7 +359,7 @@ fn resource_paths() {
 		],
 	);
 	let locks = run(
-		&["--deny-lock"],
+		&["--allow-impure", "--allow-panic", "--deny-lock"],
 		"violations",
 		false,
 		&[

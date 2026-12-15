@@ -81,8 +81,7 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 			if prefix.as_str() != "rust_pure" {
 				continue;
 			}
-			let panic = matches!(rest, [name] if name.as_str()=="no_panic");
-			if !panic && !matches!(rest, [name] if matches!(name.as_str(), "pure" | "no_alloc" | "no_lock")) {
+			if !matches!(rest, [name] if matches!(name.as_str(), "pure" | "no_panic" | "no_alloc" | "no_lock")) {
 				tcx.dcx().span_err(tool.span, "unknown rust_pure attribute");
 			} else if local != ItemLocalId::ZERO
 				|| !matches!(
@@ -93,11 +92,6 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 					tool.span,
 					format!("rust_pure::{} requires a function, module, impl or trait", rest[0]),
 				);
-			} else if panic {
-				if !matches!(&tool.args, AttrArgs::Empty) && !llvm(tool) {
-					tcx.dcx()
-						.span_err(tool.span, "expected rust_pure::no_panic or rust_pure::no_panic(llvm)");
-				}
 			} else if !matches!(tool.args, AttrArgs::Empty) {
 				tcx.dcx()
 					.span_err(tool.span, format!("rust_pure::{} takes no arguments", rest[0]));
@@ -144,15 +138,4 @@ pub(crate) fn reason(tcx: TyCtxt<'_>, id: DefId, effect: Effect) -> Option<(Span
 			None
 		}
 	})
-}
-
-pub(crate) fn llvm(attr: &AttrItem) -> bool {
-	use rustc_ast::{token::Delimiter, tokenstream::TokenTree};
-	let AttrArgs::Delimited(args) = &attr.args else {
-		return false;
-	};
-	let mut tokens = args.tokens.iter();
-	args.delim == Delimiter::Parenthesis
-		&& matches!(tokens.next(), Some(TokenTree::Token(token, _)) if token.ident().is_some_and(|(ident,_)| ident.name.as_str()=="llvm"))
-		&& tokens.next().is_none()
 }
