@@ -2268,6 +2268,92 @@ fn nested_script_drops_outer_broker() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn broker_script_hit_saves_the_executed_compiler_cpu() {
+	let fixture = Fixture::new();
+	let ws = fixture.workspace("cpu");
+	let out = ws.join("out");
+	write(&ws.join("native.c"), "int value;");
+	write(&ws.join("trigger"), "one");
+	script(
+		&ws.join("build_script_build.real"),
+		r#"#!/bin/sh
+set -e
+test -n "$VANGO_SHIM_CC_BROKER"
+echo cargo:rerun-if-changed=trigger
+"$CC" -c native.c -o "$OUT_DIR/object.o"
+"#,
+	);
+	let build = || {
+		fs::create_dir_all(&out).unwrap();
+		let mut cmd = fixture.command(&ws, SHIM);
+		cmd.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("CC", "cc")
+			.env("HOST", "x86_64-unknown-linux-gnu")
+			.env("TARGET", "x86_64-unknown-linux-gnu");
+		fixture.run(cmd);
+		fs::remove_file(out.join("object.o")).unwrap();
+		fixture.stats().compile_cpu_ns_saved
+	};
+	let cold = build();
+	let script = build();
+	// Invalidate only the script to measure the very same compiler action separately.
+	write(&ws.join("trigger"), "two");
+	let compiler = build() - script;
+	assert!(compiler > 0);
+	assert!(
+		script - cold >= compiler,
+		"script saved {} ns, compiler saved {compiler} ns",
+		script - cold
+	);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn broker_setup_and_key_failures_run_the_compiler_once() {
+	for setup in [false, true] {
+		let fixture = Fixture::new();
+		let ws = fixture.workspace("fallback");
+		let (cc, _) = logcc(&fixture);
+		let out = ws.join("out");
+		fs::create_dir(&out).unwrap();
+		write(&ws.join("native.c"), "int value;");
+		let body = if setup {
+			// A usable temporary directory whose socket path exceeds sockaddr_un.
+			"test -z \"$VANGO_SHIM_CC_BROKER\""
+		} else {
+			// A path token collision prevents keying this invocation.
+			"test -n \"$VANGO_SHIM_CC_BROKER\"; export INCLUDE=\x01"
+		};
+		script(
+			&ws.join("build_script_build.real"),
+			&format!("#!/bin/sh\nset -e\n{body}\n\"$CC\" -c native.c -o \"$OUT_DIR/object.o\"\n"),
+		);
+		let mut cmd = fixture.command(&ws, SHIM);
+		if setup {
+			let tmp = ws.join("t".repeat(108));
+			fs::create_dir(&tmp).unwrap();
+			cmd.env("TMPDIR", tmp);
+		}
+		cmd.arg("--vango-build-script")
+			.arg(ws.join("build-script-build"))
+			.env("OUT_DIR", &out)
+			.env("CC", cc)
+			.env("HOST", "x86_64-unknown-linux-gnu")
+			.env("TARGET", "x86_64-unknown-linux-gnu");
+		fixture.run(cmd);
+		assert!(out.join("object.o").is_file());
+		let log = fs::read_to_string(fixture.path("cc.log")).unwrap();
+		assert_eq!(log.lines().count(), 1);
+		if !setup {
+			assert!(!log.contains(" -MD "));
+		}
+	}
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn broker_returns_failed_compiler_output() {
 	let fixture = Fixture::new();
 	let ws = fixture.workspace("failed");

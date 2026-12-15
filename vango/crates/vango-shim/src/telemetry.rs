@@ -43,10 +43,13 @@ pub async fn broker<T>(job: impl Future<Output = Result<(u8, T), String>>) -> Re
 			}),
 			async {
 				let result = job.await;
-				if Summary::enabled() {
+				// On a handler error the trampoline owns the fallback or the failure.
+				if Summary::enabled()
+					&& let Ok((code, _)) = &result
+				{
 					publish(
 						COMPILER.with(Cell::get),
-						if matches!(result, Ok((0, _))) {
+						if *code == 0 {
 							ExitCode::SUCCESS
 						} else {
 							ExitCode::FAILURE

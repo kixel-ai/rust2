@@ -277,8 +277,8 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		match Broker::bind(&mut run, compilers) {
 			Ok(broker) => Some(broker),
 			Err(error) => {
-				eprintln!("vango-shim: starting the compiler broker: {error}");
-				return ExitCode::FAILURE;
+				eprintln!("vango-shim: running the build script without the compiler broker: {error}");
+				None
 			}
 		}
 	} else {
@@ -311,7 +311,7 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 		Some(broker) => {
 			let mut wait = tokio::task::spawn_blocking(wait);
 			let mut jobs = tokio::task::JoinSet::new();
-			let result = loop {
+			let mut result = loop {
 				tokio::select! {
 					result = &mut wait => break result.expect("script wait"),
 					accepted = broker.listener.accept() => {
@@ -327,9 +327,17 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 			// Each client receives the result before its upload. Keep the runtime alive for all stores.
 			let mut failed = false;
 			while let Some(job) = jobs.join_next().await {
-				if let Err(error) = job.expect("compiler broker") {
-					eprintln!("vango-shim: serving compiler: {error}");
-					failed = true;
+				match job.expect("compiler broker") {
+					Ok(executed) => {
+						// The script's wait includes local children, but broker children are ours.
+						if let Ok((_, cpu, ..)) = &mut result {
+							*cpu += executed;
+						}
+					}
+					Err(error) => {
+						eprintln!("vango-shim: serving compiler: {error}");
+						failed = true;
+					}
 				}
 			}
 			// A script may deliberately cancel a compiler. Its own status still stands,
@@ -772,14 +780,15 @@ impl Broker {
 		use std::os::unix::fs::PermissionsExt;
 		let dir = tempfile::Builder::new()
 			.permissions(fs::Permissions::from_mode(0o700))
-			.tempdir_in("/tmp")?;
+			.tempdir()?;
+		let compilers = Arc::new(serde_json::from_slice(compilers.as_encoded_bytes())?);
 		let path = dir.path().join("cc");
 		let listener = tokio::net::UnixListener::bind(&path)?;
 		run.env(cc::BROKER, path);
 		Ok(Self {
 			listener,
 			_dir: dir,
-			compilers: Arc::new(serde_json::from_slice(compilers.as_encoded_bytes())?),
+			compilers,
 		})
 	}
 }

@@ -1,6 +1,7 @@
 //! One connection per compiler. The trampoline stays alive until the compiler has finished.
 use super::*;
 use std::os::unix::{fs::PermissionsExt, net::UnixStream, process::CommandExt};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use vango_cache::Producer;
 
@@ -46,13 +47,17 @@ pub(super) fn request(socket: &OsStr, chosen: &str, args: &[String], output: &st
 	if !env::var_os("OUT_DIR").is_some_and(|out| cwd.join(output).starts_with(cwd.join(out))) {
 		return Ok(None);
 	}
-	let mut client = UnixStream::connect(socket)?;
-	let mut data = serde_json::to_vec(&Request {
+	let Ok(mut data) = serde_json::to_vec(&Request {
 		chosen: chosen.to_owned(),
 		args: args.to_vec(),
 		cwd,
 		env: env::vars_os().collect(),
-	})?;
+	}) else {
+		return Ok(None);
+	};
+	let Ok(mut client) = UnixStream::connect(socket) else {
+		return Ok(None);
+	};
 	data.push(b'\n');
 	client.write_all(&data)?;
 	let mut bytes = Vec::new();
@@ -72,7 +77,14 @@ pub(super) fn request(socket: &OsStr, chosen: &str, args: &[String], output: &st
 	}
 }
 
+enum Execution {
+	Pending,
+	Started,
+	Finished(Duration),
+}
+
 pub(super) struct Reply {
+	execution: Execution,
 	socket: tokio::net::UnixStream,
 	pub(super) stdout: Vec<u8>,
 	pub(super) stderr: Vec<u8>,
@@ -114,6 +126,7 @@ impl Reply {
 			.stdout(Stdio::piped())
 			.stderr(Stdio::piped())
 			.spawn()?;
+		self.execution = Execution::Started;
 		let pid = Pid::from_child(&child);
 		let stdout = compile::tee(child.stdout.take().expect("piped"), io::sink());
 		let stderr = compile::tee(child.stderr.take().expect("piped"), io::sink());
@@ -133,6 +146,7 @@ impl Reply {
 		}
 		let (status, cpu) = vango_cache::wait(&mut child)?;
 		result?;
+		self.execution = Execution::Finished(cpu);
 		Ok((
 			status,
 			cpu,
@@ -156,12 +170,17 @@ pub(super) fn command(compile: &Compile<'_>) -> Command {
 	command
 }
 
+async fn local(socket: &mut tokio::net::UnixStream) -> io::Result<Duration> {
+	socket.write_all(&serde_json::to_vec(&Response::Local)?).await?;
+	Ok(Duration::ZERO)
+}
+
 pub async fn handle(
 	mut socket: tokio::net::UnixStream,
 	parent: Arc<Action>,
 	cache: Arc<Cache>,
 	compilers: &BTreeMap<String, String>,
-) -> io::Result<()> {
+) -> io::Result<Duration> {
 	use tokio::io::AsyncBufReadExt;
 	let mut buf = Vec::new();
 	// Linux execve bounds argv and envp. Allow for JSON byte-array encoding.
@@ -169,7 +188,9 @@ pub async fn handle(
 	let max = u64::try_from(unsafe { libc::sysconf(libc::_SC_ARG_MAX) }).map_err(io::Error::other)?;
 	let mut reader = tokio::io::BufReader::new((&mut socket).take(max * 8));
 	reader.read_until(b'\n', &mut buf).await?;
-	let Request { chosen, args, cwd, env } = serde_json::from_slice(&buf)?;
+	let Ok(Request { chosen, args, cwd, env }) = serde_json::from_slice(&buf) else {
+		return local(&mut socket).await;
+	};
 	let action = Arc::new(Action {
 		cwd,
 		env: env.into_iter().collect(),
@@ -177,29 +198,28 @@ pub async fn handle(
 		roots: parent.roots.clone(),
 		script: parent.script.clone(),
 	});
-	let local = serde_json::to_vec(&Response::Local)?;
 	if !compilers.values().any(|value| value == &chosen)
 		|| !action.cwd.is_absolute()
 		|| action.var("DEPENDENCIES_OUTPUT").is_some()
 		|| action.var("SUNPRO_DEPENDENCIES").is_some()
 	{
-		return socket.write_all(&local).await;
+		return local(&mut socket).await;
 	}
 	let mut invocation = Invocation::parse(&chosen, &action.cwd);
 	invocation.args.extend(args);
 	let Some(compiler) = invocation.programs.last() else {
-		return socket.write_all(&local).await;
+		return local(&mut socket).await;
 	};
 	let driver = Driver::of(compiler);
 	let Plan::Compile { source, output, debug } = Plan::of(driver, &invocation.args) else {
-		return socket.write_all(&local).await;
+		return local(&mut socket).await;
 	};
 	if driver != Driver::Gnu
 		|| !parent
 			.var("OUT_DIR")
 			.is_some_and(|dir| inside(&parent.cwd.join(dir), &action.cwd.join(&output)))
 	{
-		return socket.write_all(&local).await;
+		return local(&mut socket).await;
 	}
 	// Resolve the chosen compiler in the caller's directory and PATH, never the broker's.
 	let Some(identity) = invocation
@@ -216,7 +236,7 @@ pub async fn handle(
 		})
 		.collect::<Option<Vec<_>>>()
 	else {
-		return socket.write_all(&local).await;
+		return local(&mut socket).await;
 	};
 	let keyed = action
 		.env
@@ -235,28 +255,36 @@ pub async fn handle(
 		identity: &identity,
 		roots,
 	};
-	let key = compile.key(&keyed).map_err(io::Error::other)?;
+	let Ok(key) = compile.key(&keyed) else {
+		return local(&mut socket).await;
+	};
 	let mut delivery = Delivery::Broker(Box::new(Reply {
+		execution: Execution::Pending,
 		socket,
 		stdout: Vec::new(),
 		stderr: Vec::new(),
 		upload: None,
 	}));
-	let (code, mut files) = crate::telemetry::broker(compile.serve(key, &cache, &mut delivery))
-		.await
-		.map_err(io::Error::other)?;
-	if let Ok((paths, _)) = &mut files {
-		paths.extend(identity);
-	}
+	let result = crate::telemetry::broker(compile.serve(key, &cache, &mut delivery)).await;
 	let Delivery::Broker(reply) = delivery else {
 		unreachable!()
 	};
 	let Reply {
+		execution,
 		mut socket,
 		stdout,
 		stderr,
 		upload,
 	} = *reply;
+	// Only an explicit Local response permits a retry. A lost reply might follow a completed compile.
+	let (code, mut files) = match result {
+		Ok(done) => done,
+		Err(_) if matches!(execution, Execution::Pending) => return local(&mut socket).await,
+		Err(error) => return Err(io::Error::other(error)),
+	};
+	if let Ok((paths, _)) = &mut files {
+		paths.extend(identity);
+	}
 	socket
 		.write_all(&serde_json::to_vec(&Response::Done {
 			code,
@@ -269,5 +297,9 @@ pub async fn handle(
 	if let Some((producer, submission)) = upload {
 		native::store(&cache, producer, submission, &output).await;
 	}
-	Ok(())
+	Ok(match execution {
+		Execution::Pending => Duration::ZERO, // cache hit
+		Execution::Finished(cpu) => cpu,
+		Execution::Started => unreachable!("compiler returned without waiting"),
+	})
 }

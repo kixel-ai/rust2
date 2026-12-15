@@ -661,7 +661,7 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 			Ok(None) => {
 				tell(
 					report.as_deref(),
-					&Report::Unsupported(format!("output {output} outside the script or unsupported compiler")),
+					&Report::Unsupported(format!("broker declined {output}")),
 				);
 				return replace(invocation.command());
 			}
@@ -1045,7 +1045,11 @@ impl Compile<'_> {
 			Ok(submission) => match delivery {
 				Delivery::Local => native::store(cache, producer, submission, &self.output.display().to_string()).await,
 				#[cfg(target_os = "linux")]
-				Delivery::Broker(reply) => reply.stage(producer, submission, object)?,
+				Delivery::Broker(reply) => {
+					if let Err(error) = reply.stage(producer, submission, object) {
+						return Ok((0, Err(error)));
+					}
+				}
 			},
 			Err(error) => eprintln!("vango-shim: not caching {}: {error}", self.output.display()),
 		}
