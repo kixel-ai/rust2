@@ -6407,8 +6407,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> deadline(const ::moq::clock_Instant &arrived) const;
 		RUST2_FFI_CONSUMES ::moq::Server with_receive_window(::std::uint64_t window) &&;
 		RUST2_FFI_CONSUMES ::moq::Server with_cost(const ::moq::origin_Cost &cost) &&;
-		RUST2_FFI_CALLABLE ::moq::Server_accept_Session_future accept_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
-		RUST2_FFI_CALLABLE ::moq::Server_handshake_Session_future handshake_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
+		RUST2_FFI_CALLABLE ::moq::net_Server_accept_Session_future accept_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
+		RUST2_FFI_CALLABLE ::moq::net_Server_handshake_Session_future handshake_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
 	};
 	class RUST2_FFI_CONSUMABLE Session {
 		RUST2_FFI_UNCONSUMED Session(Session &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6418,20 +6418,20 @@ namespace moq {
 		friend bool operator!=(const Session &a, const Session &b);
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::Version version() const;
-		RUST2_FFI_CALLABLE ::moq::Session_peer_implementation_future peer_implementation() const;
+		RUST2_FFI_CALLABLE ::moq::net_Session_peer_implementation_future peer_implementation() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::bandwidth_Consumer> send_bandwidth() const;
 		RUST2_FFI_CALLABLE ::moq::bandwidth_Allocator allocator() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::bandwidth_Consumer> recv_bandwidth() const;
 		RUST2_FFI_CALLABLE ::moq::bandwidth_Viewers viewers() const;
 		RUST2_FFI_CALLABLE ::moq::session_Stats stats() const;
 		RUST2_FFI_CALLABLE void abort(::moq::Error err) const;
-		RUST2_FFI_CONSUMES ::moq::Session_close_future close() &&;
-		RUST2_FFI_CALLABLE ::moq::Session_closed_future closed() const;
+		RUST2_FFI_CONSUMES ::moq::net_Session_close_future close() &&;
+		RUST2_FFI_CALLABLE ::moq::net_Session_closed_future closed() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> goaway(::moq::goaway_Goaway goaway) const;
 		RUST2_FFI_CALLABLE ::moq::goaway_Consumer draining() const;
-		RUST2_FFI_CALLABLE ::moq::Session_idle_future idle() const;
+		RUST2_FFI_CALLABLE ::moq::net_Session_idle_future idle() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::transport_Liveness> liveness() const;
-		RUST2_FFI_CALLABLE ::moq::Session_liveness_changed_future liveness_changed(::moq::transport_Liveness last) const;
+		RUST2_FFI_CALLABLE ::moq::net_Session_liveness_changed_future liveness_changed(::moq::transport_Liveness last) const;
 		RUST2_FFI_CALLABLE ::moq::auth_Handle auth() const;
 	};
 	class RUST2_FFI_CONSUMABLE Client {
@@ -6455,7 +6455,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::Client with_implementation(::moq::input implementation) &&;
 		RUST2_FFI_CONSUMES ::moq::Client with_cost(const ::moq::origin_Cost &cost) &&;
 		RUST2_FFI_CONSUMES ::moq::Client with_peer_node(::std::uint64_t node) &&;
-		RUST2_FFI_CALLABLE ::moq::Client_connect_Session_future connect_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
+		RUST2_FFI_CALLABLE ::moq::net_Client_connect_Session_future connect_Session(const ::moq::clock_Instant &now, ::moq::transport_memory_Session session) const;
 	};
 	class RUST2_FFI_CONSUMABLE Error {
 		RUST2_FFI_UNCONSUMED Error(Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6503,18 +6503,18 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED auth_Watch(auth_Watch &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		auth_Watch &operator=(auth_Watch &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::auth_Grant> peek() const;
-		RUST2_FFI_CALLABLE ::moq::auth_Watch_changed_future changed();
+		RUST2_FFI_CALLABLE ::moq::net_auth_Watch_changed_future changed();
 	};
 	class RUST2_FFI_CONSUMABLE auth_Requests {
 		RUST2_FFI_UNCONSUMED auth_Requests(auth_Requests &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		auth_Requests &operator=(auth_Requests &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::auth_Requests_next_future next();
+		RUST2_FFI_CALLABLE ::moq::net_auth_Requests_next_future next();
 	};
 	class RUST2_FFI_CONSUMABLE auth_Request {
 		RUST2_FFI_UNCONSUMED auth_Request(auth_Request &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		auth_Request &operator=(auth_Request &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf token() const;
-		RUST2_FFI_CALLABLE ::moq::auth_Request_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_auth_Request_closed_future closed() const;
 		RUST2_FFI_CONSUMES ::moq::auth_Issued accept(::moq::auth_Grant grant) &&;
 		RUST2_FFI_CONSUMES void reject(const ::moq::SessionError &code, ::moq::input reason) &&;
 	};
@@ -6523,7 +6523,7 @@ namespace moq {
 		auth_Issued &operator=(auth_Issued &&other) noexcept = default;
 		RUST2_FFI_CALLABLE void update(::moq::auth_Grant grant) const;
 		RUST2_FFI_CONSUMES void revoke(const ::moq::SessionError &code, ::moq::input reason) &&;
-		RUST2_FFI_CALLABLE ::moq::auth_Issued_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_auth_Issued_closed_future closed() const;
 	};
 	class RUST2_FFI_CONSUMABLE auth_Grant {
 		RUST2_FFI_UNCONSUMED auth_Grant(auth_Grant &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6561,8 +6561,8 @@ namespace moq {
 		friend bool operator!=(const auth_Credential &a, const auth_Credential &b);
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::moq::auth_Watch grant() const;
-		RUST2_FFI_CALLABLE ::moq::auth_Credential_closed_future closed() const;
-		RUST2_FFI_CALLABLE ::moq::auth_Credential_answered_future answered() const;
+		RUST2_FFI_CALLABLE ::moq::net_auth_Credential_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_auth_Credential_answered_future answered() const;
 	};
 	class RUST2_FFI_CONSUMABLE auth_Token {
 		RUST2_FFI_UNCONSUMED auth_Token(auth_Token &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6581,7 +6581,7 @@ namespace moq {
 		static ::moq::auth_Tokens new_(::std::vector<::moq::auth_Token> tokens);
 		RUST2_FFI_CALLABLE ::moq::auth_Handle handle() const;
 		RUST2_FFI_CALLABLE void set(::std::vector<::moq::auth_Token> tokens) const;
-		RUST2_FFI_CALLABLE ::moq::auth_Tokens_answered_future answered() const;
+		RUST2_FFI_CALLABLE ::moq::net_auth_Tokens_answered_future answered() const;
 	};
 	class RUST2_FFI_CONSUMABLE goaway_Goaway {
 		RUST2_FFI_UNCONSUMED goaway_Goaway(goaway_Goaway &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6602,7 +6602,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED goaway_Consumer(goaway_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		goaway_Consumer &operator=(goaway_Consumer &&other) noexcept = default;
 		RUST2_FFI_CALLABLE goaway_Consumer clone() const;
-		RUST2_FFI_CALLABLE ::moq::goaway_Consumer_poll_future poll() const;
+		RUST2_FFI_CALLABLE ::moq::net_goaway_Consumer_poll_future poll() const;
 	};
 	class RUST2_FFI_CONSUMABLE path_Relative {
 		RUST2_FFI_UNCONSUMED path_Relative(path_Relative &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -6692,8 +6692,8 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_limits(const ::moq::session_Limits &limits) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_cost(const ::moq::origin_Cost &cost) &&;
 		RUST2_FFI_CONSUMES ::moq::server_Handshake with_receive_window(::std::uint64_t window) &&;
-		RUST2_FFI_CALLABLE ::moq::server_Handshake_expired_future expired();
-		RUST2_FFI_CONSUMES ::moq::server_Handshake_ok_future ok() &&;
+		RUST2_FFI_CALLABLE ::moq::net_server_Handshake_expired_future expired();
+		RUST2_FFI_CONSUMES ::moq::net_server_Handshake_ok_future ok() &&;
 		RUST2_FFI_CONSUMES void close(::moq::Error err) &&;
 	};
 	class RUST2_FFI_CONSUMABLE session_Stats {
@@ -6958,14 +6958,14 @@ namespace moq {
 		static ::moq::bandwidth_Limit new_(const ::moq::bandwidth_Cap *cap);
 		RUST2_FFI_CALLABLE void set(const ::moq::bandwidth_Cap *cap) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::bandwidth_Cap> get();
-		RUST2_FFI_CALLABLE ::moq::bandwidth_Limit_changed_future changed();
+		RUST2_FFI_CALLABLE ::moq::net_bandwidth_Limit_changed_future changed();
 	};
 	class RUST2_FFI_CONSUMABLE bandwidth_Demand {
 		RUST2_FFI_UNCONSUMED bandwidth_Demand(bandwidth_Demand &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		bandwidth_Demand &operator=(bandwidth_Demand &&other) noexcept = default;
 		RUST2_FFI_CALLABLE bandwidth_Demand clone() const;
 		RUST2_FFI_CALLABLE bool wanted() const;
-		RUST2_FFI_CALLABLE ::moq::bandwidth_Demand_wanted_changed_future wanted_changed();
+		RUST2_FFI_CALLABLE ::moq::net_bandwidth_Demand_wanted_changed_future wanted_changed();
 	};
 	class RUST2_FFI_CONSUMABLE bandwidth_Reservation {
 		RUST2_FFI_UNCONSUMED bandwidth_Reservation(bandwidth_Reservation &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7041,13 +7041,13 @@ namespace moq {
 		RUST2_FFI_CALLABLE bandwidth_Consumer clone() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::bandwidth_Rate> peek() const;
 		RUST2_FFI_CALLABLE bool probed() const;
-		RUST2_FFI_CALLABLE ::moq::bandwidth_Consumer_changed_future changed();
+		RUST2_FFI_CALLABLE ::moq::net_bandwidth_Consumer_changed_future changed();
 	};
 	class RUST2_FFI_CONSUMABLE broadcast_DatagramRequests {
 		RUST2_FFI_UNCONSUMED broadcast_DatagramRequests(broadcast_DatagramRequests &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		broadcast_DatagramRequests &operator=(broadcast_DatagramRequests &&other) noexcept = default;
 		RUST2_FFI_CALLABLE broadcast_DatagramRequests clone() const;
-		RUST2_FFI_CALLABLE ::moq::broadcast_DatagramRequests_requested_future requested();
+		RUST2_FFI_CALLABLE ::moq::net_broadcast_DatagramRequests_requested_future requested();
 	};
 	class RUST2_FFI_CONSUMABLE broadcast_Consumer {
 		RUST2_FFI_UNCONSUMED broadcast_Consumer(broadcast_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7059,7 +7059,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::result<::moq::meta_Consumer, ::moq::Error> meta(::moq::input name) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::datagram_Consumer, ::moq::Error> datagrams(::moq::input name) const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
-		RUST2_FFI_CALLABLE ::moq::broadcast_Consumer_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_broadcast_Consumer_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::broadcast_Consumer &other) const;
 	};
 	class RUST2_FFI_CONSUMABLE broadcast_Demand {
@@ -7067,7 +7067,7 @@ namespace moq {
 		broadcast_Demand &operator=(broadcast_Demand &&other) noexcept = default;
 		RUST2_FFI_CALLABLE broadcast_Demand clone() const;
 		RUST2_FFI_CALLABLE bool wanted() const;
-		RUST2_FFI_CALLABLE ::moq::broadcast_Demand_wanted_changed_future wanted_changed();
+		RUST2_FFI_CALLABLE ::moq::net_broadcast_Demand_wanted_changed_future wanted_changed();
 	};
 	class RUST2_FFI_CONSUMABLE broadcast_Info {
 		RUST2_FFI_UNCONSUMED broadcast_Info(broadcast_Info &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7109,18 +7109,18 @@ namespace moq {
 		broadcast_Requests &operator=(broadcast_Requests &&other) noexcept = default;
 		RUST2_FFI_CALLABLE broadcast_Requests clone() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info info() const;
-		RUST2_FFI_CALLABLE ::moq::broadcast_Requests_requested_track_future requested_track();
+		RUST2_FFI_CALLABLE ::moq::net_broadcast_Requests_requested_track_future requested_track();
 		RUST2_FFI_CALLABLE ::moq::broadcast_Consumer consume() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_DatagramRequests datagrams() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::broadcast_Lister, ::moq::Error> lister() const;
-		RUST2_FFI_CALLABLE ::moq::broadcast_Requests_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_broadcast_Requests_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::broadcast_Requests &other) const;
 	};
 	class RUST2_FFI_CONSUMABLE broadcast_Lister {
 		RUST2_FFI_UNCONSUMED broadcast_Lister(broadcast_Lister &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		broadcast_Lister &operator=(broadcast_Lister &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::broadcast_Lister_poll_wanted_future poll_wanted() const;
-		RUST2_FFI_CALLABLE ::moq::broadcast_Lister_poll_unwanted_future poll_unwanted() const;
+		RUST2_FFI_CALLABLE ::moq::net_broadcast_Lister_poll_wanted_future poll_wanted() const;
+		RUST2_FFI_CALLABLE ::moq::net_broadcast_Lister_poll_unwanted_future poll_unwanted() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> add(::moq::input name, ::moq::track_Info info) const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> remove(::moq::broadcast_Kind kind, ::moq::input name) const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> finish(::moq::broadcast_Kind kind, ::moq::input name) const;
@@ -7132,7 +7132,7 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE broadcast_Tracks {
 		RUST2_FFI_UNCONSUMED broadcast_Tracks(broadcast_Tracks &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		broadcast_Tracks &operator=(broadcast_Tracks &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::broadcast_Tracks_next_future next();
+		RUST2_FFI_CALLABLE ::moq::net_broadcast_Tracks_next_future next();
 		RUST2_FFI_CALLABLE ::moq::broadcast_Consumer broadcast() const;
 	};
 	class RUST2_FFI_CONSUMABLE broadcast_TracksEvent {
@@ -7188,7 +7188,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES void finish() &&;
 		RUST2_FFI_CONSUMES void abort(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::std::optional<::std::int8_t> priority() const;
-		RUST2_FFI_CALLABLE ::moq::datagram_Producer_priority_changed_future priority_changed();
+		RUST2_FFI_CALLABLE ::moq::net_datagram_Producer_priority_changed_future priority_changed();
 	};
 	class RUST2_FFI_CONSUMABLE datagram_Request {
 		RUST2_FFI_UNCONSUMED datagram_Request(datagram_Request &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7203,8 +7203,8 @@ namespace moq {
 		datagram_Consumer &operator=(datagram_Consumer &&other) noexcept = default;
 		RUST2_FFI_CALLABLE datagram_Consumer clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
-		RUST2_FFI_CALLABLE ::moq::datagram_Consumer_info_future info() const;
-		RUST2_FFI_CALLABLE ::moq::datagram_Consumer_recv_future recv();
+		RUST2_FFI_CALLABLE ::moq::net_datagram_Consumer_info_future info() const;
+		RUST2_FFI_CALLABLE ::moq::net_datagram_Consumer_recv_future recv();
 		RUST2_FFI_CALLABLE ::std::int8_t priority() const;
 		RUST2_FFI_CALLABLE void set_priority(::std::int8_t priority);
 	};
@@ -7239,8 +7239,8 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED frame_Consumer(frame_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		frame_Consumer &operator=(frame_Consumer &&other) noexcept = default;
 		RUST2_FFI_CALLABLE frame_Consumer clone() const;
-		RUST2_FFI_CALLABLE ::moq::frame_Consumer_read_chunk_future read_chunk();
-		RUST2_FFI_CALLABLE ::moq::frame_Consumer_read_all_future read_all();
+		RUST2_FFI_CALLABLE ::moq::net_frame_Consumer_read_chunk_future read_chunk();
+		RUST2_FFI_CALLABLE ::moq::net_frame_Consumer_read_all_future read_all();
 		RUST2_FFI_CALLABLE ::std::uint64_t size_get() const;
 		RUST2_FFI_CALLABLE ::moq::Timestamp timestamp_get() const;
 	};
@@ -7254,11 +7254,11 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::result<::moq::group_Finished, ::moq::Error> finish() &&;
 		RUST2_FFI_CONSUMES void abort() &&;
 		RUST2_FFI_CONSUMES void skip() &&;
-		RUST2_FFI_CALLABLE ::moq::group_Producer_ready_future ready(const ::moq::frame_Info &frame) const;
+		RUST2_FFI_CALLABLE ::moq::net_group_Producer_ready_future ready(const ::moq::frame_Info &frame) const;
 		RUST2_FFI_CALLABLE ::std::size_t frame_count() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Timestamp> latest() const;
 		RUST2_FFI_CALLABLE ::moq::group_Consumer consume() const;
-		RUST2_FFI_CALLABLE ::moq::group_Producer_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_group_Producer_closed_future closed() const;
 		RUST2_FFI_CALLABLE ::moq::group_Demand demand() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t start_get() const;
 	};
@@ -7275,8 +7275,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE group_Demand clone() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t start() const;
 		RUST2_FFI_CALLABLE bool wanted() const;
-		RUST2_FFI_CALLABLE ::moq::group_Demand_wanted_changed_future wanted_changed();
-		RUST2_FFI_CALLABLE ::moq::group_Demand_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_group_Demand_wanted_changed_future wanted_changed();
+		RUST2_FFI_CALLABLE ::moq::net_group_Demand_closed_future closed() const;
 	};
 	class RUST2_FFI_CONSUMABLE group_Consumer {
 		RUST2_FFI_UNCONSUMED group_Consumer(group_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7289,9 +7289,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE void skip_to(::std::uint64_t index);
 		RUST2_FFI_CALLABLE ::std::size_t frame_count() const;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> end() const;
-		RUST2_FFI_CALLABLE ::moq::group_Consumer_next_frame_future next_frame();
-		RUST2_FFI_CALLABLE ::moq::group_Consumer_read_frame_future read_frame();
-		RUST2_FFI_CALLABLE ::moq::group_Consumer_finished_future finished();
+		RUST2_FFI_CALLABLE ::moq::net_group_Consumer_next_frame_future next_frame();
+		RUST2_FFI_CALLABLE ::moq::net_group_Consumer_read_frame_future read_frame();
+		RUST2_FFI_CALLABLE ::moq::net_group_Consumer_finished_future finished();
 		RUST2_FFI_CALLABLE ::std::uint64_t start_get() const;
 	};
 	class RUST2_FFI_CONSUMABLE group_Fetch {
@@ -7311,8 +7311,8 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Control control() const;
-		RUST2_FFI_CALLABLE ::moq::meta_Subscriber_recv_group_future recv_group();
-		RUST2_FFI_CALLABLE ::moq::meta_Subscriber_finished_future finished();
+		RUST2_FFI_CALLABLE ::moq::net_meta_Subscriber_recv_group_future recv_group();
+		RUST2_FFI_CALLABLE ::moq::net_meta_Subscriber_finished_future finished();
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> update(::moq::track_Subscription subscription);
 	};
 	class RUST2_FFI_CONSUMABLE meta_Group {
@@ -7320,7 +7320,7 @@ namespace moq {
 		meta_Group &operator=(meta_Group &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t index() const;
-		RUST2_FFI_CALLABLE ::moq::meta_Group_next_header_future next_header();
+		RUST2_FFI_CALLABLE ::moq::net_meta_Group_next_header_future next_header();
 		RUST2_FFI_CALLABLE ::std::uint64_t start_get() const;
 	};
 	class RUST2_FFI_CONSUMABLE meta_Consumer {
@@ -7329,7 +7329,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE meta_Consumer clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
-		RUST2_FFI_CALLABLE ::moq::meta_Consumer_subscribe_future subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::moq::net_meta_Consumer_subscribe_future subscribe(::std::optional<::moq::track_Subscription> subscription) const;
 	};
 	class RUST2_FFI_CONSUMABLE track_Finished {
 		RUST2_FFI_UNCONSUMED track_Finished(track_Finished &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7339,7 +7339,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::Error> abort(::moq::Error err) &&;
-		RUST2_FFI_CALLABLE ::moq::track_Finished_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Finished_closed_future closed() const;
 		RUST2_FFI_CALLABLE ::moq::track_Consumer consume() const;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
 	};
@@ -7348,7 +7348,7 @@ namespace moq {
 		track_Requests &operator=(track_Requests &&other) noexcept = default;
 		RUST2_FFI_CALLABLE track_Requests clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
-		RUST2_FFI_CALLABLE ::moq::track_Requests_requested_fill_future requested_fill() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Requests_requested_fill_future requested_fill() const;
 		RUST2_FFI_CALLABLE ::moq::track_Demand demand() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::group_Producer, ::moq::Error> create_group(const ::moq::frame_Frame &frame) const;
 		RUST2_FFI_CALLABLE ::moq::result<::std::optional<::moq::group_Producer>, ::moq::Error> claim_group(const ::moq::frame_Frame &frame) const;
@@ -7363,9 +7363,9 @@ namespace moq {
 		RUST2_FFI_CALLABLE track_Demand clone() const;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE bool wanted() const;
-		RUST2_FFI_CALLABLE ::moq::track_Demand_wanted_changed_future wanted_changed();
-		RUST2_FFI_CALLABLE ::moq::track_Demand_refresh_future refresh() const;
-		RUST2_FFI_CALLABLE ::moq::track_Demand_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Demand_wanted_changed_future wanted_changed();
+		RUST2_FFI_CALLABLE ::moq::net_track_Demand_refresh_future refresh() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Demand_closed_future closed() const;
 	};
 	class RUST2_FFI_CONSUMABLE track_Subscriber {
 		RUST2_FFI_UNCONSUMED track_Subscriber(track_Subscriber &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7375,18 +7375,18 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
 		RUST2_FFI_CALLABLE ::moq::track_Control control() const;
-		RUST2_FFI_CALLABLE ::moq::track_Subscriber_recv_group_future recv_group();
+		RUST2_FFI_CALLABLE ::moq::net_track_Subscriber_recv_group_future recv_group();
 		RUST2_FFI_CONSUMES ::moq::track_Ordered ordered() &&;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Subscriber &other) const;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> floor() const;
 		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
-		RUST2_FFI_CALLABLE ::moq::track_Subscriber_finished_future finished();
+		RUST2_FFI_CALLABLE ::moq::net_track_Subscriber_finished_future finished();
 		RUST2_FFI_CONSUMES ::moq::track_Subscriber with_range(const ::moq::bounds_u64 &groups) &&;
 		RUST2_FFI_CALLABLE ::moq::track_Subscription subscription() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> update(::moq::track_Subscription subscription);
-		RUST2_FFI_CALLABLE ::moq::track_Subscriber_largest_future largest();
-		RUST2_FFI_CALLABLE ::moq::track_Subscriber_newest_group_future newest_group();
-		RUST2_FFI_CALLABLE ::moq::track_Subscriber_refresh_future refresh() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Subscriber_largest_future largest();
+		RUST2_FFI_CALLABLE ::moq::net_track_Subscriber_newest_group_future newest_group();
+		RUST2_FFI_CALLABLE ::moq::net_track_Subscriber_refresh_future refresh() const;
 	};
 	class RUST2_FFI_CONSUMABLE track_Ordered {
 		RUST2_FFI_UNCONSUMED track_Ordered(track_Ordered &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7394,14 +7394,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::track_Info info() const;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
-		RUST2_FFI_CALLABLE ::moq::track_Ordered_next_group_future next_group();
-		RUST2_FFI_CALLABLE ::moq::track_Ordered_next_item_future next_item();
+		RUST2_FFI_CALLABLE ::moq::net_track_Ordered_next_group_future next_group();
+		RUST2_FFI_CALLABLE ::moq::net_track_Ordered_next_item_future next_item();
 		RUST2_FFI_CALLABLE ::moq::track_Control control() const;
-		RUST2_FFI_CALLABLE ::moq::track_Ordered_refresh_future refresh() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Ordered_refresh_future refresh() const;
 		RUST2_FFI_CALLABLE ::moq::track_Subscription subscription() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> update(::moq::track_Subscription subscription);
-		RUST2_FFI_CALLABLE ::moq::track_Ordered_finished_future finished();
-		RUST2_FFI_CALLABLE ::moq::track_Ordered_largest_future largest();
+		RUST2_FFI_CALLABLE ::moq::net_track_Ordered_finished_future finished();
+		RUST2_FFI_CALLABLE ::moq::net_track_Ordered_largest_future largest();
 		RUST2_FFI_CALLABLE bool is_skipped(const ::moq::range_u64 &groups) const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Ordered &other) const;
 	};
@@ -7419,7 +7419,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::track_Producer accept(::std::optional<::moq::track_Info> info) &&;
 		RUST2_FFI_CONSUMES void reject(::moq::Error err) &&;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
-		RUST2_FFI_CALLABLE ::moq::track_Request_subscription_changed_future subscription_changed();
+		RUST2_FFI_CALLABLE ::moq::net_track_Request_subscription_changed_future subscription_changed();
 	};
 	class RUST2_FFI_CONSUMABLE track_Info {
 		RUST2_FFI_UNCONSUMED track_Info(track_Info &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7479,7 +7479,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> finished() const;
 		RUST2_FFI_CONSUMES ::moq::result<void, ::moq::Error> abort(::moq::Error err) &&;
 		RUST2_FFI_CONSUMES void abandon() &&;
-		RUST2_FFI_CALLABLE ::moq::track_Producer_closed_future closed() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Producer_closed_future closed() const;
 		RUST2_FFI_CALLABLE bool is_closed() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Position> largest() const;
 		RUST2_FFI_CALLABLE bool is_clone(const ::moq::track_Producer &other) const;
@@ -7488,7 +7488,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::track_Consumer consume() const;
 		RUST2_FFI_CALLABLE ::moq::track_Subscriber subscribe(::std::optional<::moq::track_Subscription> subscription) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::track_Subscription> subscription() const;
-		RUST2_FFI_CALLABLE ::moq::track_Producer_subscription_changed_future subscription_changed();
+		RUST2_FFI_CALLABLE ::moq::net_track_Producer_subscription_changed_future subscription_changed();
 		RUST2_FFI_CALLABLE ::moq::track_Requests requests() const;
 	};
 	class RUST2_FFI_CONSUMABLE track_AbortHandle {
@@ -7506,10 +7506,10 @@ namespace moq {
 		RUST2_FFI_CONSUMES ::moq::track_Consumer unmetered() &&;
 		RUST2_FFI_CALLABLE ::moq::buf name() const;
 		RUST2_FFI_CALLABLE ::moq::broadcast_Info broadcast() const;
-		RUST2_FFI_CALLABLE ::moq::track_Consumer_subscribe_future subscribe(::std::optional<::moq::track_Subscription> subscription) const;
-		RUST2_FFI_CALLABLE ::moq::track_Consumer_fetch_group_future fetch_group(::std::uint64_t key, ::std::optional<::moq::group_Fetch> options) const;
-		RUST2_FFI_CALLABLE ::moq::track_Consumer_info_future info() const;
-		RUST2_FFI_CALLABLE ::moq::track_Consumer_largest_future largest();
+		RUST2_FFI_CALLABLE ::moq::net_track_Consumer_subscribe_future subscribe(::std::optional<::moq::track_Subscription> subscription) const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Consumer_fetch_group_future fetch_group(::std::uint64_t key, ::std::optional<::moq::group_Fetch> options) const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Consumer_info_future info() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Consumer_largest_future largest();
 	};
 	class RUST2_FFI_CONSUMABLE track_Control {
 		RUST2_FFI_UNCONSUMED track_Control(track_Control &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7517,7 +7517,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE track_Control clone() const;
 		RUST2_FFI_CALLABLE ::moq::track_Subscription subscription() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> update(::moq::track_Subscription subscription) const;
-		RUST2_FFI_CALLABLE ::moq::track_Control_refresh_future refresh() const;
+		RUST2_FFI_CALLABLE ::moq::net_track_Control_refresh_future refresh() const;
 	};
 	class RUST2_FFI_CONSUMABLE track_Subscription {
 		RUST2_FFI_UNCONSUMED track_Subscription(track_Subscription &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7546,14 +7546,14 @@ namespace moq {
 		RUST2_FFI_CALLABLE void drop_groups(const ::moq::range_u64 &groups) const;
 		RUST2_FFI_CALLABLE void refuse_groups(const ::moq::range_u64 &groups, ::moq::Error err) const;
 		RUST2_FFI_CALLABLE bool is_wanted(::std::uint64_t key) const;
-		RUST2_FFI_CALLABLE ::moq::track_FillGroups_unwanted_future unwanted(::std::uint64_t key) const;
+		RUST2_FFI_CALLABLE ::moq::net_track_FillGroups_unwanted_future unwanted(::std::uint64_t key) const;
 		RUST2_FFI_CALLABLE ::std::optional<::std::uint64_t> wanted() const;
-		RUST2_FFI_CALLABLE ::moq::track_FillGroups_wanted_changed_future wanted_changed();
+		RUST2_FFI_CALLABLE ::moq::net_track_FillGroups_wanted_changed_future wanted_changed();
 	};
 	class RUST2_FFI_CONSUMABLE origin_Following {
 		RUST2_FFI_UNCONSUMED origin_Following(origin_Following &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		origin_Following &operator=(origin_Following &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::origin_Following_available_future available();
+		RUST2_FFI_CALLABLE ::moq::net_origin_Following_available_future available();
 	};
 	class RUST2_FFI_CONSUMABLE origin_Claim {
 		RUST2_FFI_UNCONSUMED origin_Claim(origin_Claim &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7565,7 +7565,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE bool is_announced() const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> set_cost(const ::moq::origin_Cost &cost) const;
 		RUST2_FFI_CALLABLE ::moq::result<void, ::moq::Error> set_auth(::std::optional<::moq::auth_Credential> auth) const;
-		RUST2_FFI_CALLABLE ::moq::origin_Claim_requested_future requested() const;
+		RUST2_FFI_CALLABLE ::moq::net_origin_Claim_requested_future requested() const;
 	};
 	class RUST2_FFI_CONSUMABLE origin_Config {
 		RUST2_FFI_UNCONSUMED origin_Config(origin_Config &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7597,7 +7597,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::origin_Consumer consume() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Following, ::moq::Error> follow(::moq::input path, ::std::optional<::moq::Identity> identity) const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::origin_Consumer, ::moq::Error> scope(::moq::input root, const ::moq::Prefixes &prefixes) const;
-		RUST2_FFI_CALLABLE ::moq::origin_Consumer_request_future request(::moq::input path, ::std::optional<::moq::Identity> identity) const;
+		RUST2_FFI_CALLABLE ::moq::net_origin_Consumer_request_future request(::moq::input path, ::std::optional<::moq::Identity> identity) const;
 		RUST2_FFI_CALLABLE ::moq::Path root() const;
 		RUST2_FFI_CALLABLE ::moq::Prefixes allowed() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input path) const;
@@ -7636,7 +7636,7 @@ namespace moq {
 		RUST2_FFI_CONSUMES void serve_Producer(const ::moq::broadcast_Producer &broadcast) &&;
 		RUST2_FFI_CONSUMES void serve_Consumer(const ::moq::broadcast_Consumer &broadcast) &&;
 		RUST2_FFI_CONSUMES void reject(::moq::Error err) &&;
-		RUST2_FFI_CALLABLE ::moq::origin_Request_unwanted_future unwanted() const;
+		RUST2_FFI_CALLABLE ::moq::net_origin_Request_unwanted_future unwanted() const;
 	};
 	class RUST2_FFI_CONSUMABLE origin_Route {
 		RUST2_FFI_UNCONSUMED origin_Route(origin_Route &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -7688,20 +7688,20 @@ namespace moq {
 	class RUST2_FFI_CONSUMABLE origin_Routes {
 		RUST2_FFI_UNCONSUMED origin_Routes(origin_Routes &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		origin_Routes &operator=(origin_Routes &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::origin_Routes_next_future next();
+		RUST2_FFI_CALLABLE ::moq::net_origin_Routes_next_future next();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::origin_RouteEvent> try_next();
 		RUST2_FFI_CALLABLE bool is_closed() const;
-		RUST2_FFI_CALLABLE ::moq::origin_Routes_poll_synced_future poll_synced() const;
+		RUST2_FFI_CALLABLE ::moq::net_origin_Routes_poll_synced_future poll_synced() const;
 		RUST2_FFI_CALLABLE ::moq::Path root() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input prefix) const;
 	};
 	class RUST2_FFI_CONSUMABLE announce_Consumer {
 		RUST2_FFI_UNCONSUMED announce_Consumer(announce_Consumer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		announce_Consumer &operator=(announce_Consumer &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::moq::announce_Consumer_next_future next();
+		RUST2_FFI_CALLABLE ::moq::net_announce_Consumer_next_future next();
 		RUST2_FFI_CALLABLE ::std::optional<::moq::announce_Event> try_next();
 		RUST2_FFI_CALLABLE bool is_closed() const;
-		RUST2_FFI_CALLABLE ::moq::announce_Consumer_poll_synced_future poll_synced() const;
+		RUST2_FFI_CALLABLE ::moq::net_announce_Consumer_poll_synced_future poll_synced() const;
 		RUST2_FFI_CALLABLE ::moq::Path root() const;
 		RUST2_FFI_CALLABLE ::moq::result<::moq::Path, ::moq::Error> absolute(::moq::input prefix) const;
 	};
@@ -9364,14 +9364,14 @@ namespace moq {
 	struct rustls_ProtocolVersion_Unknown;
 	using rustls_ProtocolVersion = ::std::variant<rustls_ProtocolVersion_SSLv2, rustls_ProtocolVersion_SSLv3, rustls_ProtocolVersion_TLSv1_0, rustls_ProtocolVersion_TLSv1_1, rustls_ProtocolVersion_TLSv1_2, rustls_ProtocolVersion_TLSv1_3, rustls_ProtocolVersion_DTLSv1_0, rustls_ProtocolVersion_DTLSv1_2, rustls_ProtocolVersion_DTLSv1_3, rustls_ProtocolVersion_Unknown>;
 	using Waiter_poll_future_future = ::moq::future<detail::Waiter_poll_future_future_op>;
-	using Server_accept_Session_future = ::moq::future<detail::Server_accept_Session_future_op>;
-	using Server_handshake_Session_future = ::moq::future<detail::Server_handshake_Session_future_op>;
-	using Session_peer_implementation_future = ::moq::future<detail::Session_peer_implementation_future_op>;
-	using Session_close_future = ::moq::future<detail::Session_close_future_op>;
-	using Session_closed_future = ::moq::future<detail::Session_closed_future_op>;
-	using Session_idle_future = ::moq::future<detail::Session_idle_future_op>;
-	using Session_liveness_changed_future = ::moq::future<detail::Session_liveness_changed_future_op>;
-	using Client_connect_Session_future = ::moq::future<detail::Client_connect_Session_future_op>;
+	using net_Server_accept_Session_future = ::moq::future<detail::net_Server_accept_Session_future_op>;
+	using net_Server_handshake_Session_future = ::moq::future<detail::net_Server_handshake_Session_future_op>;
+	using net_Session_peer_implementation_future = ::moq::future<detail::net_Session_peer_implementation_future_op>;
+	using net_Session_close_future = ::moq::future<detail::net_Session_close_future_op>;
+	using net_Session_closed_future = ::moq::future<detail::net_Session_closed_future_op>;
+	using net_Session_idle_future = ::moq::future<detail::net_Session_idle_future_op>;
+	using net_Session_liveness_changed_future = ::moq::future<detail::net_Session_liveness_changed_future_op>;
+	using net_Client_connect_Session_future = ::moq::future<detail::net_Client_connect_Session_future_op>;
 	using clock_Deadline_poll_future = ::moq::future<detail::clock_Deadline_poll_future_op>;
 	using clock_Interval_tick_future = ::moq::future<detail::clock_Interval_tick_future_op>;
 	using coop_Budget_poll_yield_future = ::moq::future<detail::coop_Budget_poll_yield_future_op>;
@@ -9391,77 +9391,77 @@ namespace moq {
 	using tokio_Server_serve_publish_future = ::moq::future<detail::tokio_Server_serve_publish_future_op>;
 	using tokio_Server_bind_future = ::moq::future<detail::tokio_Server_bind_future_op>;
 	using tokio_Server_listen_future = ::moq::future<detail::tokio_Server_listen_future_op>;
-	using auth_Watch_changed_future = ::moq::future<detail::auth_Watch_changed_future_op>;
-	using auth_Requests_next_future = ::moq::future<detail::auth_Requests_next_future_op>;
-	using auth_Request_closed_future = ::moq::future<detail::auth_Request_closed_future_op>;
-	using auth_Issued_closed_future = ::moq::future<detail::auth_Issued_closed_future_op>;
-	using auth_Credential_closed_future = ::moq::future<detail::auth_Credential_closed_future_op>;
-	using auth_Credential_answered_future = ::moq::future<detail::auth_Credential_answered_future_op>;
-	using auth_Tokens_answered_future = ::moq::future<detail::auth_Tokens_answered_future_op>;
-	using goaway_Consumer_poll_future = ::moq::future<detail::goaway_Consumer_poll_future_op>;
-	using reconnect_Dials_Error_next_future = ::moq::future<detail::reconnect_Dials_Error_next_future_op>;
-	using server_Handshake_expired_future = ::moq::future<detail::server_Handshake_expired_future_op>;
-	using server_Handshake_ok_future = ::moq::future<detail::server_Handshake_ok_future_op>;
-	using bandwidth_Limit_changed_future = ::moq::future<detail::bandwidth_Limit_changed_future_op>;
-	using bandwidth_Demand_wanted_changed_future = ::moq::future<detail::bandwidth_Demand_wanted_changed_future_op>;
-	using bandwidth_Consumer_changed_future = ::moq::future<detail::bandwidth_Consumer_changed_future_op>;
-	using broadcast_DatagramRequests_requested_future = ::moq::future<detail::broadcast_DatagramRequests_requested_future_op>;
-	using broadcast_Consumer_closed_future = ::moq::future<detail::broadcast_Consumer_closed_future_op>;
-	using broadcast_Demand_wanted_changed_future = ::moq::future<detail::broadcast_Demand_wanted_changed_future_op>;
-	using broadcast_Requests_requested_track_future = ::moq::future<detail::broadcast_Requests_requested_track_future_op>;
-	using broadcast_Requests_closed_future = ::moq::future<detail::broadcast_Requests_closed_future_op>;
-	using broadcast_Lister_poll_wanted_future = ::moq::future<detail::broadcast_Lister_poll_wanted_future_op>;
-	using broadcast_Lister_poll_unwanted_future = ::moq::future<detail::broadcast_Lister_poll_unwanted_future_op>;
-	using broadcast_Tracks_next_future = ::moq::future<detail::broadcast_Tracks_next_future_op>;
-	using datagram_Producer_priority_changed_future = ::moq::future<detail::datagram_Producer_priority_changed_future_op>;
-	using datagram_Consumer_info_future = ::moq::future<detail::datagram_Consumer_info_future_op>;
-	using datagram_Consumer_recv_future = ::moq::future<detail::datagram_Consumer_recv_future_op>;
-	using frame_Consumer_read_chunk_future = ::moq::future<detail::frame_Consumer_read_chunk_future_op>;
-	using frame_Consumer_read_all_future = ::moq::future<detail::frame_Consumer_read_all_future_op>;
-	using group_Producer_ready_future = ::moq::future<detail::group_Producer_ready_future_op>;
-	using group_Producer_closed_future = ::moq::future<detail::group_Producer_closed_future_op>;
-	using group_Demand_wanted_changed_future = ::moq::future<detail::group_Demand_wanted_changed_future_op>;
-	using group_Demand_closed_future = ::moq::future<detail::group_Demand_closed_future_op>;
-	using group_Consumer_next_frame_future = ::moq::future<detail::group_Consumer_next_frame_future_op>;
-	using group_Consumer_read_frame_future = ::moq::future<detail::group_Consumer_read_frame_future_op>;
-	using group_Consumer_finished_future = ::moq::future<detail::group_Consumer_finished_future_op>;
-	using meta_Subscriber_recv_group_future = ::moq::future<detail::meta_Subscriber_recv_group_future_op>;
-	using meta_Subscriber_finished_future = ::moq::future<detail::meta_Subscriber_finished_future_op>;
-	using meta_Group_next_header_future = ::moq::future<detail::meta_Group_next_header_future_op>;
-	using meta_Consumer_subscribe_future = ::moq::future<detail::meta_Consumer_subscribe_future_op>;
-	using track_Finished_closed_future = ::moq::future<detail::track_Finished_closed_future_op>;
-	using track_Requests_requested_fill_future = ::moq::future<detail::track_Requests_requested_fill_future_op>;
-	using track_Demand_wanted_changed_future = ::moq::future<detail::track_Demand_wanted_changed_future_op>;
-	using track_Demand_refresh_future = ::moq::future<detail::track_Demand_refresh_future_op>;
-	using track_Demand_closed_future = ::moq::future<detail::track_Demand_closed_future_op>;
-	using track_Subscriber_recv_group_future = ::moq::future<detail::track_Subscriber_recv_group_future_op>;
-	using track_Subscriber_finished_future = ::moq::future<detail::track_Subscriber_finished_future_op>;
-	using track_Subscriber_largest_future = ::moq::future<detail::track_Subscriber_largest_future_op>;
-	using track_Subscriber_newest_group_future = ::moq::future<detail::track_Subscriber_newest_group_future_op>;
-	using track_Subscriber_refresh_future = ::moq::future<detail::track_Subscriber_refresh_future_op>;
-	using track_Ordered_next_group_future = ::moq::future<detail::track_Ordered_next_group_future_op>;
-	using track_Ordered_next_item_future = ::moq::future<detail::track_Ordered_next_item_future_op>;
-	using track_Ordered_refresh_future = ::moq::future<detail::track_Ordered_refresh_future_op>;
-	using track_Ordered_finished_future = ::moq::future<detail::track_Ordered_finished_future_op>;
-	using track_Ordered_largest_future = ::moq::future<detail::track_Ordered_largest_future_op>;
-	using track_Request_subscription_changed_future = ::moq::future<detail::track_Request_subscription_changed_future_op>;
-	using track_Producer_closed_future = ::moq::future<detail::track_Producer_closed_future_op>;
-	using track_Producer_subscription_changed_future = ::moq::future<detail::track_Producer_subscription_changed_future_op>;
-	using track_Consumer_subscribe_future = ::moq::future<detail::track_Consumer_subscribe_future_op>;
-	using track_Consumer_fetch_group_future = ::moq::future<detail::track_Consumer_fetch_group_future_op>;
-	using track_Consumer_info_future = ::moq::future<detail::track_Consumer_info_future_op>;
-	using track_Consumer_largest_future = ::moq::future<detail::track_Consumer_largest_future_op>;
-	using track_Control_refresh_future = ::moq::future<detail::track_Control_refresh_future_op>;
-	using track_FillGroups_unwanted_future = ::moq::future<detail::track_FillGroups_unwanted_future_op>;
-	using track_FillGroups_wanted_changed_future = ::moq::future<detail::track_FillGroups_wanted_changed_future_op>;
-	using origin_Following_available_future = ::moq::future<detail::origin_Following_available_future_op>;
-	using origin_Claim_requested_future = ::moq::future<detail::origin_Claim_requested_future_op>;
-	using origin_Consumer_request_future = ::moq::future<detail::origin_Consumer_request_future_op>;
-	using origin_Request_unwanted_future = ::moq::future<detail::origin_Request_unwanted_future_op>;
-	using origin_Routes_next_future = ::moq::future<detail::origin_Routes_next_future_op>;
-	using origin_Routes_poll_synced_future = ::moq::future<detail::origin_Routes_poll_synced_future_op>;
-	using announce_Consumer_next_future = ::moq::future<detail::announce_Consumer_next_future_op>;
-	using announce_Consumer_poll_synced_future = ::moq::future<detail::announce_Consumer_poll_synced_future_op>;
+	using net_auth_Watch_changed_future = ::moq::future<detail::net_auth_Watch_changed_future_op>;
+	using net_auth_Requests_next_future = ::moq::future<detail::net_auth_Requests_next_future_op>;
+	using net_auth_Request_closed_future = ::moq::future<detail::net_auth_Request_closed_future_op>;
+	using net_auth_Issued_closed_future = ::moq::future<detail::net_auth_Issued_closed_future_op>;
+	using net_auth_Credential_closed_future = ::moq::future<detail::net_auth_Credential_closed_future_op>;
+	using net_auth_Credential_answered_future = ::moq::future<detail::net_auth_Credential_answered_future_op>;
+	using net_auth_Tokens_answered_future = ::moq::future<detail::net_auth_Tokens_answered_future_op>;
+	using net_goaway_Consumer_poll_future = ::moq::future<detail::net_goaway_Consumer_poll_future_op>;
+	using tokio_reconnect_Dials_Error_next_future = ::moq::future<detail::tokio_reconnect_Dials_Error_next_future_op>;
+	using net_server_Handshake_expired_future = ::moq::future<detail::net_server_Handshake_expired_future_op>;
+	using net_server_Handshake_ok_future = ::moq::future<detail::net_server_Handshake_ok_future_op>;
+	using net_bandwidth_Limit_changed_future = ::moq::future<detail::net_bandwidth_Limit_changed_future_op>;
+	using net_bandwidth_Demand_wanted_changed_future = ::moq::future<detail::net_bandwidth_Demand_wanted_changed_future_op>;
+	using net_bandwidth_Consumer_changed_future = ::moq::future<detail::net_bandwidth_Consumer_changed_future_op>;
+	using net_broadcast_DatagramRequests_requested_future = ::moq::future<detail::net_broadcast_DatagramRequests_requested_future_op>;
+	using net_broadcast_Consumer_closed_future = ::moq::future<detail::net_broadcast_Consumer_closed_future_op>;
+	using net_broadcast_Demand_wanted_changed_future = ::moq::future<detail::net_broadcast_Demand_wanted_changed_future_op>;
+	using net_broadcast_Requests_requested_track_future = ::moq::future<detail::net_broadcast_Requests_requested_track_future_op>;
+	using net_broadcast_Requests_closed_future = ::moq::future<detail::net_broadcast_Requests_closed_future_op>;
+	using net_broadcast_Lister_poll_wanted_future = ::moq::future<detail::net_broadcast_Lister_poll_wanted_future_op>;
+	using net_broadcast_Lister_poll_unwanted_future = ::moq::future<detail::net_broadcast_Lister_poll_unwanted_future_op>;
+	using net_broadcast_Tracks_next_future = ::moq::future<detail::net_broadcast_Tracks_next_future_op>;
+	using net_datagram_Producer_priority_changed_future = ::moq::future<detail::net_datagram_Producer_priority_changed_future_op>;
+	using net_datagram_Consumer_info_future = ::moq::future<detail::net_datagram_Consumer_info_future_op>;
+	using net_datagram_Consumer_recv_future = ::moq::future<detail::net_datagram_Consumer_recv_future_op>;
+	using net_frame_Consumer_read_chunk_future = ::moq::future<detail::net_frame_Consumer_read_chunk_future_op>;
+	using net_frame_Consumer_read_all_future = ::moq::future<detail::net_frame_Consumer_read_all_future_op>;
+	using net_group_Producer_ready_future = ::moq::future<detail::net_group_Producer_ready_future_op>;
+	using net_group_Producer_closed_future = ::moq::future<detail::net_group_Producer_closed_future_op>;
+	using net_group_Demand_wanted_changed_future = ::moq::future<detail::net_group_Demand_wanted_changed_future_op>;
+	using net_group_Demand_closed_future = ::moq::future<detail::net_group_Demand_closed_future_op>;
+	using net_group_Consumer_next_frame_future = ::moq::future<detail::net_group_Consumer_next_frame_future_op>;
+	using net_group_Consumer_read_frame_future = ::moq::future<detail::net_group_Consumer_read_frame_future_op>;
+	using net_group_Consumer_finished_future = ::moq::future<detail::net_group_Consumer_finished_future_op>;
+	using net_meta_Subscriber_recv_group_future = ::moq::future<detail::net_meta_Subscriber_recv_group_future_op>;
+	using net_meta_Subscriber_finished_future = ::moq::future<detail::net_meta_Subscriber_finished_future_op>;
+	using net_meta_Group_next_header_future = ::moq::future<detail::net_meta_Group_next_header_future_op>;
+	using net_meta_Consumer_subscribe_future = ::moq::future<detail::net_meta_Consumer_subscribe_future_op>;
+	using net_track_Finished_closed_future = ::moq::future<detail::net_track_Finished_closed_future_op>;
+	using net_track_Requests_requested_fill_future = ::moq::future<detail::net_track_Requests_requested_fill_future_op>;
+	using net_track_Demand_wanted_changed_future = ::moq::future<detail::net_track_Demand_wanted_changed_future_op>;
+	using net_track_Demand_refresh_future = ::moq::future<detail::net_track_Demand_refresh_future_op>;
+	using net_track_Demand_closed_future = ::moq::future<detail::net_track_Demand_closed_future_op>;
+	using net_track_Subscriber_recv_group_future = ::moq::future<detail::net_track_Subscriber_recv_group_future_op>;
+	using net_track_Subscriber_finished_future = ::moq::future<detail::net_track_Subscriber_finished_future_op>;
+	using net_track_Subscriber_largest_future = ::moq::future<detail::net_track_Subscriber_largest_future_op>;
+	using net_track_Subscriber_newest_group_future = ::moq::future<detail::net_track_Subscriber_newest_group_future_op>;
+	using net_track_Subscriber_refresh_future = ::moq::future<detail::net_track_Subscriber_refresh_future_op>;
+	using net_track_Ordered_next_group_future = ::moq::future<detail::net_track_Ordered_next_group_future_op>;
+	using net_track_Ordered_next_item_future = ::moq::future<detail::net_track_Ordered_next_item_future_op>;
+	using net_track_Ordered_refresh_future = ::moq::future<detail::net_track_Ordered_refresh_future_op>;
+	using net_track_Ordered_finished_future = ::moq::future<detail::net_track_Ordered_finished_future_op>;
+	using net_track_Ordered_largest_future = ::moq::future<detail::net_track_Ordered_largest_future_op>;
+	using net_track_Request_subscription_changed_future = ::moq::future<detail::net_track_Request_subscription_changed_future_op>;
+	using net_track_Producer_closed_future = ::moq::future<detail::net_track_Producer_closed_future_op>;
+	using net_track_Producer_subscription_changed_future = ::moq::future<detail::net_track_Producer_subscription_changed_future_op>;
+	using net_track_Consumer_subscribe_future = ::moq::future<detail::net_track_Consumer_subscribe_future_op>;
+	using net_track_Consumer_fetch_group_future = ::moq::future<detail::net_track_Consumer_fetch_group_future_op>;
+	using net_track_Consumer_info_future = ::moq::future<detail::net_track_Consumer_info_future_op>;
+	using net_track_Consumer_largest_future = ::moq::future<detail::net_track_Consumer_largest_future_op>;
+	using net_track_Control_refresh_future = ::moq::future<detail::net_track_Control_refresh_future_op>;
+	using net_track_FillGroups_unwanted_future = ::moq::future<detail::net_track_FillGroups_unwanted_future_op>;
+	using net_track_FillGroups_wanted_changed_future = ::moq::future<detail::net_track_FillGroups_wanted_changed_future_op>;
+	using net_origin_Following_available_future = ::moq::future<detail::net_origin_Following_available_future_op>;
+	using net_origin_Claim_requested_future = ::moq::future<detail::net_origin_Claim_requested_future_op>;
+	using net_origin_Consumer_request_future = ::moq::future<detail::net_origin_Consumer_request_future_op>;
+	using net_origin_Request_unwanted_future = ::moq::future<detail::net_origin_Request_unwanted_future_op>;
+	using net_origin_Routes_next_future = ::moq::future<detail::net_origin_Routes_next_future_op>;
+	using net_origin_Routes_poll_synced_future = ::moq::future<detail::net_origin_Routes_poll_synced_future_op>;
+	using net_announce_Consumer_next_future = ::moq::future<detail::net_announce_Consumer_next_future_op>;
+	using net_announce_Consumer_poll_synced_future = ::moq::future<detail::net_announce_Consumer_poll_synced_future_op>;
 	using hang_catalog_Consumer_poll_info_future = ::moq::future<detail::hang_catalog_Consumer_poll_info_future_op>;
 	using hang_catalog_Consumer_poll_next_future = ::moq::future<detail::hang_catalog_Consumer_poll_next_future_op>;
 	using mux_catalog_Consumer_new_future = ::moq::future<detail::mux_catalog_Consumer_new_future_op>;
@@ -10028,7 +10028,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE reconnect_Dials_Error clone() const;
 		static reconnect_Dials_Error default_();
 		static ::moq::reconnect_Dials_Error new_();
-		RUST2_FFI_CALLABLE ::moq::reconnect_Dials_Error_next_future next() const;
+		RUST2_FFI_CALLABLE ::moq::tokio_reconnect_Dials_Error_next_future next() const;
 	};
 	class RUST2_FFI_CONSUMABLE tokio_tls_Error {
 		RUST2_FFI_UNCONSUMED tokio_tls_Error(tokio_tls_Error &&other RUST2_FFI_MOVED_FROM) noexcept = default;

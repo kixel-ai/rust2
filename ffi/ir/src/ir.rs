@@ -81,6 +81,30 @@ pub struct Reached {
 }
 
 impl Api {
+	/// Use a second availability bit for a staged default build. Every target-indexed
+	/// proof must follow it so no build borrows a different variant's layout or leaves.
+	pub fn mark_default(&mut self) {
+		let target = &mut self.targets[0];
+		let name = format!("{target}@default");
+		if let Some(profile) = self.profiles.remove(target) {
+			self.profiles.insert(name.clone(), profile);
+		}
+		if let Some(links) = self.links.remove(target) {
+			self.links.insert(name.clone(), links);
+		}
+		for record in &mut self.records {
+			if let Some(size) = record.sizes.remove(target) {
+				record.sizes.insert(name.clone(), size);
+			}
+		}
+		for reached in &mut self.reached {
+			for t in &mut reached.targets {
+				t.clone_from(&name);
+			}
+		}
+		*target = name;
+	}
+
 	/// Every span its items hold, each item's and each method's.
 	pub fn spans_mut(&mut self) -> impl Iterator<Item = &mut SourceSpan> {
 		fn methods(methods: &mut [Function]) -> impl Iterator<Item = &mut SourceSpan> {
@@ -218,6 +242,14 @@ impl Api {
 	/// Whether an item on `on` is on every target the API serves.
 	pub fn everywhere(&self, on: On) -> bool {
 		on.0 & self.all().0 == self.all().0
+	}
+
+	/// A static consumer always links the full archive for its platform.
+	pub fn on_all_static_targets(&self, on: On) -> bool {
+		self.targets
+			.iter()
+			.enumerate()
+			.all(|(i, target)| target.ends_with("@default") || on.0 & (1 << i) != 0)
 	}
 
 	/// Every target the API serves.

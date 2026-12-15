@@ -344,6 +344,11 @@ impl Export {
 			.filter_map(|f| f.strip_suffix('"'))
 			.map(str::to_string)
 			.collect();
+		if let Ok(forwarded) = std::env::var(config::env::FORWARDED) {
+			facade
+				.features
+				.extend(forwarded.split(',').filter(|s| !s.is_empty()).map(str::to_string));
+		}
 		let patch = match &output {
 			Output::Callback(CallbackContext {
 				mode: Mode::Export { patch, .. },
@@ -387,6 +392,7 @@ impl Export {
 		Ok(Some(Self {
 			output,
 			cargo: Cargo {
+				target_features: Default::default(),
 				facade,
 				patch,
 				crates,
@@ -501,6 +507,7 @@ impl Callbacks for Export {
 			names: None,
 			package: self.cargo.facade.name.clone(),
 			features: self.cargo.facade.features.clone(),
+			target_features: Default::default(),
 			rules: 0,
 			api: collected.api,
 		};
@@ -522,14 +529,15 @@ impl Callbacks for Export {
 impl Export {
 	/// This target's API merged with the other targets', or none once a difference
 	/// between two of them is an error.
-	fn merged(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, ours: Target) -> Option<Target> {
+	fn merged(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, mut ours: Target) -> Option<Target> {
 		if self.merge.is_empty() {
 			return Some(ours);
 		}
 		let mut apis = vec![ours.api.clone()];
+		let mut features = std::collections::BTreeMap::from([(ours.api.targets[0].clone(), ours.features.clone())]);
 		let mut unmergeable = false;
 		for path in &self.merge {
-			let theirs = match read(path, spans) {
+			let mut theirs = match read(path, spans) {
 				Ok(theirs) => theirs,
 				Err(err) => {
 					tcx.dcx().err(format!("rust2-ffi: {err}"));
@@ -546,15 +554,19 @@ impl Export {
 				));
 				continue;
 			}
+			if let Output::Callback(CallbackContext {
+				mode: Mode::Export { defaults, .. },
+				..
+			}) = &self.output
+				&& defaults.contains(path)
+			{
+				theirs.api.mark_default();
+			}
 			let target = &theirs.api.targets[0];
-			let differs = [
-				("package", theirs.package != ours.package),
-				("features", theirs.features != ours.features),
-			];
-			for (what, _) in differs.iter().filter(|(_, differs)| *differs) {
+			if theirs.package != ours.package {
 				unmergeable = true;
 				tcx.dcx().err(format!(
-					"rust2-ffi: {target}'s API, from {}, has another {what} than this export's",
+					"rust2-ffi: {target}'s API, from {}, has another package than this export's",
 					path.display()
 				));
 			}
@@ -562,7 +574,22 @@ impl Export {
 				unmergeable = true;
 				tcx.dcx().err(format!("rust2-ffi: {target} is exported twice"));
 			}
+			if !theirs.target_features.is_empty() {
+				tcx.dcx().err(format!(
+					"rust2-ffi: {} is not a single target's feature set",
+					path.display()
+				));
+				return None;
+			}
+			features.insert(target.clone(), theirs.features);
 			apis.push(theirs.api);
+		}
+		for target in features.keys().filter_map(|name| name.strip_suffix("@default")) {
+			if !features.contains_key(target) {
+				unmergeable = true;
+				tcx.dcx()
+					.err(format!("rust2-ffi: {target} has a default variant without a full API"));
+			}
 		}
 		if apis.len() > 64 {
 			unmergeable = true;
@@ -570,6 +597,14 @@ impl Export {
 		}
 		if unmergeable {
 			return None;
+		}
+		ours.features
+			.retain(|f| features.values().all(|enabled| enabled.contains(f)));
+		for (target, mut enabled) in features {
+			enabled.retain(|f| !ours.features.contains(f));
+			if !enabled.is_empty() {
+				ours.target_features.insert(target, enabled);
+			}
 		}
 		let (api, differs) = rust2_ir::merge::merge(apis);
 		for differs in &differs {
@@ -608,9 +643,12 @@ impl Export {
 			.as_ref()
 			.map(|path| Box::new((path.clone(), read(path, spans))));
 		let has_errors = tcx.dcx().has_errors().is_some();
+		let mut cargo = self.cargo.clone();
+		cargo.facade.features.clone_from(&target.features);
+		cargo.target_features.clone_from(&target.target_features);
 		let request = CallbackRequest::Export {
 			target: &target,
-			cargo: self.cargo.clone(),
+			cargo,
 			baseline,
 			has_errors,
 		};

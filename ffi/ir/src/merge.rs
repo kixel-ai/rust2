@@ -338,7 +338,7 @@ impl Merged {
 	/// Refuse each item whose path's second segment names a reached crate on a target that
 	/// does not reach it: there it is a facade module of the same name, which the glue
 	/// would route to the reached crate, a dependency of the other targets only.
-	fn collisions(&mut self) {
+	fn check_paths(&mut self) {
 		let api = &self.api;
 		let mut items: Vec<(&Vec<String>, On, SourceSpan)> = Vec::new();
 		fn functions<'a>(fs: &'a [Function], items: &mut Vec<(&'a Vec<String>, On, SourceSpan)>) {
@@ -379,6 +379,43 @@ impl Merged {
 				}
 			}
 		}
+		// A default-only item has no definition for a static consumer. Check each
+		// platform separately, even when another platform supplies that item.
+		for (i, target) in api.targets.iter().enumerate() {
+			let Some(full) = target.strip_suffix("@default") else {
+				continue;
+			};
+			let Some(j) = api.targets.iter().position(|t| t == full) else {
+				continue;
+			};
+			let mut check = |path: &[String], variant: Option<&str>, on: On, span| {
+				if on.0 & (1 << i) != 0 && on.0 & (1 << j) == 0 {
+					let mut name = path.join("::");
+					if let Some(v) = variant {
+						name.push_str("::");
+						name.push_str(v);
+					}
+					differs.push(Differs {
+						what: format!("`{name}` (only in the default API)"),
+						first: (target.clone(), span),
+						second: (full.to_owned(), SourceSpan::DUMMY),
+					});
+				}
+			};
+			for &(path, on, span) in &items {
+				check(path, None, on, span);
+			}
+			for (path, variants, span) in api
+				.enums
+				.iter()
+				.map(|e| (&e.path, &e.variants, e.span))
+				.chain(api.objects.iter().map(|o| (&o.path, &o.variants, o.span)))
+			{
+				for v in variants {
+					check(path, Some(&v.name), v.on, span);
+				}
+			}
+		}
 		self.differs.extend(differs);
 	}
 
@@ -404,7 +441,7 @@ impl Merged {
 				}
 			}
 		}
-		self.collisions();
+		self.check_paths();
 		match order_crates(&self.api) {
 			Ok(crates) => self.api.crates = crates,
 			Err(cycle) => {

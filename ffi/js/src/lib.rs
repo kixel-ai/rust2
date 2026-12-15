@@ -413,8 +413,8 @@ pub fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, binding: Binding<'_>
 		),
 		Mode::Web { target, .. } => write!(
 			out,
-			"\n/**\n * Compile and instantiate the module `cargo build --target {target} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, target: {}, imports: g.imports, holders: {{{holders}}} }});\n}}\n\n/**\n * Tear down the loaded module, as after a panic aborted it, so `load` may load it again: every\n * object, `std.Bytes`, and `std.Waker` it returned throws once used, and each pending call\n * rejects. It throws while a call into the module, or out of it into JavaScript, runs.\n */\nexport function unload(): void {{\n\trt.unload();\n}}\n\n{}",
-			mask.trailing_zeros(),
+			"\n/**\n * Compile and instantiate the module `cargo build --target {target} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports, holders: {{{holders}}} }});\n}}\n\n/**\n * Tear down the loaded module, as after a panic aborted it, so `load` may load it again: every\n * object, `std.Bytes`, and `std.Waker` it returned throws once used, and each pending call\n * rejects. It throws while a call into the module, or out of it into JavaScript, runs.\n */\nexport function unload(): void {{\n\trt.unload();\n}}\n\n{}",
+			indices(mask).join(", "),
 			index.body
 		),
 	};
@@ -836,11 +836,11 @@ impl<'a> Gen<'a> {
 		on.0 & self.mask != 0
 	}
 
-	/// Node's check that the library's target has `what`, an item on `on`, where its one
+	/// The binding's check that the library's target has `what`, an item on `on`, where its one
 	/// package serves a target that lacks it: it throws there before the call reaches Rust,
 	/// whose glue would abort.
 	fn lacks(&self, on: rust2_ir::ir::On, what: &str) -> Option<String> {
-		(self.node && on.0 & self.mask != self.mask).then(|| format!("rt.on(0x{:x}n, \"{what}\");", on.0 & self.mask))
+		(on.0 & self.mask != self.mask).then(|| format!("rt.on(0x{:x}n, \"{what}\");", on.0 & self.mask))
 	}
 
 	fn out(&mut self) -> &mut Module {
@@ -3025,18 +3025,28 @@ impl Gen<'_> {
 				.insert("unload".to_string(), "the binding's unload".to_string());
 		}
 		self.module = "index".to_string();
+		// Constants are part of the compiled binding. A package using one missing
+		// from the reduced build already requires the full library. The value
+		// must still be present across every platform the binding serves.
+		let platforms = api.targets.iter().enumerate().fold(self.mask, |mask, (i, target)| {
+			if target.ends_with("@default") {
+				mask & !(1 << i)
+			} else {
+				mask
+			}
+		});
 		for constant in &api.constants {
-			if !self.here(constant.on) {
+			if constant.on.0 & platforms == 0 {
 				continue;
 			}
 			// Node's one package serves each of its targets, and a constant compiles into its
 			// TypeScript, so one only some have, or whose value differs by target, has no form
 			// there yet.
-			if self.node && constant.on.0 & self.mask != self.mask {
+			if self.node && constant.on.0 & platforms != platforms {
 				self.errors.push(format!(
 					"const `{}` is missing on the Node target(s) {}, so the one package serving every target has no form for it yet, which rust2-ffi should give it",
 					constant.path.join("::"),
-					api.named(rust2_ir::ir::On(self.mask & !constant.on.0)).join(", "),
+					api.named(rust2_ir::ir::On(platforms & !constant.on.0)).join(", "),
 				));
 				continue;
 			}

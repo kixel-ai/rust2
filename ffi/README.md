@@ -11,13 +11,14 @@ be refused, and the census also lists API items left out by those rules.
 what each refusal asks you to change.
 
 ```bash
-rust2-ffi (--out dir | --census dir | --api file) [--manifest-path Cargo.toml] [--target triple]... [--with file]... [--baseline api.json] [-- cargo args]
+rust2-ffi (--out dir | --census dir | --api file) [--manifest-path Cargo.toml] [--target triple]... [--with file]... [--with-default file]... [--import api.json]... [--baseline api.json] [-- cargo args]
 nix run github:kixel-ai/rust2/<rev>#ffi -- --out ffi   # pinned to a revision, under the caller's cargo
 ```
 
 It runs `cargo check` on the package for each `--target`
 or else the host, whatever cargo's config names, under the release profile unless the cargo
-args pick another, as a library ships, through
+args pick another. It enables all features unless the caller passes
+`--features`, `-F`, or `--no-default-features`. The check uses
 the front end it shares with [rust2-ts](../nightly/ts/README.md) in [`nightly/driver/`](../nightly/driver): with
 itself as `RUSTC_WORKSPACE_WRAPPER` for the workspace's own crates, and as `RUSTC` for every
 other crate, which it compiles as rustc would. So a compiler cache in `RUSTC_WRAPPER`, as
@@ -52,8 +53,8 @@ layouts, `usize` included, are the target's the crate builds for. It builds `--l
 the manifest: the facade's, with what the crate adds of its own resolved in. If that moves
 any package the exports build with from the version the check resolved, the export fails.
 Its manifest declares the facade's `rust-version`, raised to the runtime's. That crate enables the facade's features as the check did;
-a feature named in a dependency, `--features <dependency>/<feature>`, is an error, since
-the facade enables what its dependencies build with. It resolves them as the check did,
+the release builder can also forward explicit `--features <dependency>/<feature>`
+selections when staging a reduced API with `--api`. It resolves them as the check did,
 wherever it is built: its manifest carries, as a `[patch]`, each patch or `[replace]` cargo applied
 to what the library builds with on any platform, read off cargo's resolution, wherever
 it was declared (the manifest, cargo's config, `--config`, or the environment), keyed by
@@ -76,8 +77,9 @@ web's TypeScript over a Node-API addon the crate builds with `--features node`.
 An export again rewrites only the files whose content changed, and removes from
 `include/<prefix>/`, `include/rust2/`, `go/`, `web/`, and `node/` but Node's addon,
 `node/<prefix>.node`, which the consumer stages there, only what it no longer writes, so a
-build of an unchanged
-export stays fresh. An export whose bindings are generated from what the last one into the
+build of an unchanged export stays fresh. In `python/packages/`, `swift/packages/`,
+`kotlin/packages/` and `default/` it removes only obsolete generated files, keeps
+handwritten siblings and refuses conflicting destinations or symlinks before cleanup. An export whose bindings are generated from what the last one into the
 same directory had, as after an edit inside a function body, which moves only spans, generates
 none of them again: it keeps a record of each file it wrote in the check's target directory,
 and once each is still as written, writes only `api.json` again. A `--baseline`, or a
@@ -198,7 +200,8 @@ never adds an instance. An instance that holds an instance of a type inside it, 
 A field holding a reference, as `&'a mut ClientConfig` in rustls's
 `DangerousClientConfig` is, is read through it, lent where it is not `Clone`, and has no
 setter, since no borrow C holds outlives a call. A returned `Cow<'_, str>` or
-`Cow<'_, [u8]>` crosses as the string or bytes it owns, a copy C would make of a borrow
+`Cow<'_, [T]>` for supported fixed-width numeric elements crosses as an owned
+string or vector, a copy C would make of a borrow
 anyway; a `Cow` anywhere else is refused, as C would hand Rust its form. A future owns
 its output before it ends, so it may return a `Cow` only on its own, in an `Option`, or
 as a tuple's element, and an error's only as `Cow<str>`, whose message crosses. Another crate's
@@ -325,9 +328,31 @@ A target's check may need its own C toolchain, as moq's `aws-lc-sys` and `ring` 
 for a check, which only its own host may have. `--api file` writes one target's API, with
 the spans of its items, instead of exporting; an export elsewhere adds it with
 `--with file`, as though it had checked that target too. Both must check the same
-package and features, from the same sources: a staged span's file is relative
+package from the same sources. The generated manifest enables common features on
+every target and each target's additional features in its own dependency table.
+A staged span's file is relative
 to the workspace's root or cargo's home, so a checkout at another path keeps it, and is
 dropped for the other target's span where the file differs.
+
+### Crate families
+
+Export the facade once for the whole family. The C umbrella also splits into
+`include/<prefix>/<crate>.h` headers sharing `rt.h`. Each package exposes its
+own items and uses the same handles as its siblings. Swift, Kotlin and Python
+write the per-crate entry points under their respective `packages/` directories.
+The [release builder](release/README.md#crate-families) assembles the packages.
+
+For separate roots, export the lower crate first, then pass its output
+as `--import lower/api.json` when exporting its dependent. Repeat for other
+owners. The exporter resolves each imported package in the upper crate's Cargo
+graph, creates a family facade under the output directory, and checks the lower
+contract against the unified export. A changed signature fails the import.
+
+`--with-default file` pairs a staged reduced API with its full target. The
+generated `default/Cargo.toml` compiles only the available items at the same
+indices and with the same contract hash as the full build. The merged
+`api.json` records this availability as a separate `<triple>@default` bit.
+The release builder preserves shared features when staging that API.
 
 ## The API lock
 
@@ -1742,7 +1767,11 @@ winapi links the system's; Linux and macOS lines exclude Android
 and iOS, which Go also counts as `linux` and `darwin`. The export puts no library there:
 copy it in, as [the release builder](release/README.md) does, without the LLVM bitcode
 (`.llvmbc`, `__LLVM`) that Go refuses, from 1.26.11 and 1.27.4, in an archive a `#cgo` line
-names. A crate's package is its name without the prefix and its
+names. To strip unused functions from the linked executable, pass
+`-ldflags=-extldflags=-Wl,-dead_strip` on Apple platforms or
+`-ldflags=-extldflags=-Wl,--gc-sections` on ELF and Windows MinGW GNU ld.
+See the [Apple measurements](/bench/ffi/multi-package.md#apple-codecs) for how the
+archive build affects what remains. A crate's package is its name without the prefix and its
 `_`: moq-mux's is `mux`, and serde_json's `serdejson`, but keeps the prefix where its
 strip leaves no leading letter (`moq_2d` is `moq2d`). One that a Go keyword, `C`, `main`,
 the runtime, rust2-std's `std`, or an earlier crate's package takes gains a trailing `_`,

@@ -380,7 +380,7 @@ fn expected(caller: Option<&str>, stdout: &str, stderr: &str) -> Result<bool> {
 	let mut errors = stderr.lines().filter(|s| s.contains("error:"));
 	Ok(errors.next().is_some_and(|e| e.contains("too few arguments"))
 		&& errors.next().is_none()
-		&& stderr.contains("moq_stats_Traffic_active_broadcasts"))
+		&& stderr.contains("moq_net_stats_Traffic_active_broadcasts"))
 }
 
 fn generated(root: &Path, ts: bool) -> Result<BTreeMap<PathBuf, Vec<u8>>> {

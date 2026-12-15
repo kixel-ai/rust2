@@ -1718,6 +1718,14 @@ function instance(prefix: string, space: string, holders: Readonly<Record<string
 /** The loaded instance's state, or with none loaded, an empty one. */
 let inst = instance("", "", {});
 
+/** The library's target, by its index in the API's targets. */
+let target = 0n;
+
+/** Throw unless the library's target has `name`, which the targets of `mask` have. */
+export function on(mask: bigint, name: string): void {
+	if (((mask >> target) & 1n) === 0n) throw new Error(`${name}: the library's target lacks it`);
+}
+
 // #region web natives
 // #endregion web natives
 
@@ -1831,7 +1839,7 @@ export type Glue = {
 	readonly contract: bigint;
 	readonly glue: bigint;
 	readonly stdAbi: number;
-	readonly target: number;
+	readonly targets: readonly number[];
 	readonly imports: Record<string, (...args: never[]) => unknown>;
 	readonly holders: Readonly<Record<string, string>>;
 };
@@ -1929,9 +1937,11 @@ function install(exports: Exports, glue: Glue): void {
 	if (exports[`${glue.prefix}_std_abi`]() !== glue.stdAbi) {
 		throw new Error(`${glue.file} and the module use different std ABIs`);
 	}
-	if (exports[`${glue.prefix}_target`]() !== glue.target) {
+	const targetIndex = exports[`${glue.prefix}_target`]() as number;
+	if (!glue.targets.includes(targetIndex)) {
 		throw new Error(`${glue.file}: the module was built for another target than wasm32-wasip1`);
 	}
+	target = BigInt(targetIndex);
 	base = exports[`${glue.space}_alloc`](STACK, 16);
 	const p = exports[`${glue.space}_fns`]();
 	const d = dv();

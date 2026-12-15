@@ -1619,7 +1619,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// Each module with its path, and the module each segment of it names.
 		let root = LOCAL_CRATE.as_def_id();
 		let mut queue = VecDeque::from([(root, vec![self.report.root.clone()], vec![root])]);
-		while let Some((module, path, modules)) = queue.pop_front() {
+		// In a generated family, finish the breadth-first walk of each lower
+		// crate before a shorter upper re-export can claim the same DefId.
+		let family = std::env::var(crate::config::env::FAMILY).as_deref() == Ok("1");
+		let mut members = VecDeque::new();
+		while let Some((module, path, modules)) = queue.pop_front().or_else(|| members.pop_front()) {
 			let children = match module.as_local() {
 				Some(local) => tcx.module_children_local(local),
 				None => tcx.module_children(module),
@@ -1681,6 +1685,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					continue;
 				}
 				match kind {
+					DefKind::Mod if family && module == root => members.push_back((def_id, path, modules)),
 					DefKind::Mod => queue.push_back((def_id, path, modules)),
 					DefKind::TyAlias => {
 						let (report, rest) = self.report(&path);
@@ -7102,7 +7107,19 @@ impl<'tcx> Collector<'_, 'tcx> {
 					match (pos, args.type_at(1).kind()) {
 						(Pos::Return | Pos::Returned, ty::Str) => Type::String,
 						(Pos::Return | Pos::Returned, ty::Slice(byte)) if *byte == tcx.types.u8 => Type::Vec,
-						_ => return Err(why("Cow other than a returned string or bytes", ty.to_string())),
+						(Pos::Return | Pos::Returned, ty::Slice(elem))
+							if matches!(
+								elem.kind(),
+								ty::Float(ty::FloatTy::F32 | ty::FloatTy::F64) | ty::Int(_) | ty::Uint(_)
+							) =>
+						{
+							let list = Type::List(Collection::Vec, Box::new(self.ty(*elem, pos.inner())?));
+							if list.block().is_none() {
+								return Err(why("Cow other than a returned string or numeric slice", ty.to_string()));
+							}
+							list
+						}
+						_ => return Err(why("Cow other than a returned string or numeric slice", ty.to_string())),
 					}
 				} else if tcx.is_diagnostic_item(rustc_span::Symbol::intern("Duration"), did) {
 					Type::Duration

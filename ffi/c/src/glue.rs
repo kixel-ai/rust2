@@ -97,7 +97,8 @@ fn provens(api: &crate::ir::Api) -> Vec<(String, &crate::ir::Profile)> {
 /// as [`PROVEN`]. On Android, it aligns the library to 16 KB pages. On Apple systems, it
 /// sets the install name a package gives the library. On macOS, a CPython extension leaves
 /// Python's symbols for the interpreter that loads it to resolve.
-pub fn build(api: &crate::ir::Api) -> String {
+pub fn build(api: &crate::ir::Api, default: bool) -> String {
+	let suffix = if default { "@default" } else { "" };
 	let targets = &api.targets;
 	let list: Vec<String> = targets.iter().map(|t| format!("{t:?}")).collect();
 	let list = list.join(", ");
@@ -157,7 +158,7 @@ pub fn build(api: &crate::ir::Api) -> String {
 		\t// What it prints depends on this script alone, and on what cargo passes it, not on\n\
 		\t// the other files beside it, such as the Python extension a build copies there.\n\
 		\tprintln!(\"cargo::rerun-if-changed=build.rs\");\n\
-		\tlet target = std::env::var(\"TARGET\").expect(\"cargo sets TARGET\");\n\
+		\tlet target = std::env::var(\"TARGET\").expect(\"cargo sets TARGET\") + \"{suffix}\";\n\
 		\tprintln!(\"cargo::rustc-check-cfg=cfg({CFG}, values({}))\");\n\
 		\tif ![{list}].contains(&target.as_str()) {{\n\
 		\t\tpanic!(\"exported for {names}, not {{target}}: export again with --target {{target}}\");\n\
@@ -560,24 +561,34 @@ impl Manifest {
 /// The manifest of the crate of `abi` written into `out`, with the facade and its
 /// dependencies as `cargo` resolved them, each path relative to `out`.
 /// `web` is the web module's target.
-pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<Manifest, String> {
+pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str, default: bool) -> Result<Manifest, String> {
 	// Cargo unifies in what the facade enables in its dependencies.
 	let facade = &cargo.facade;
 	let paths = Paths::of(out)?;
-	let mut features: Vec<String> = facade.features.iter().map(|f| format!("{f:?}")).collect();
-	features.sort();
-	let dependencies = format!(
-		"{} = {{ package = {:?}, path = {:?}, default-features = false, features = [{}] }}\n",
-		dependency(&facade.lib),
-		facade.name,
-		paths.to(&facade.dir)?,
-		features.join(", ")
-	);
+	let facade_path = paths.to(&facade.dir)?;
+	fn platform(name: &str, default: bool) -> Option<&str> {
+		match name.strip_suffix("@default") {
+			Some(target) => default.then_some(target),
+			None => (!default).then_some(name),
+		}
+	}
+	let facade_dependency = |enabled: &[String]| {
+		let mut features: Vec<String> = enabled.iter().map(|f| format!("{f:?}")).collect();
+		features.sort();
+		format!(
+			"{} = {{ package = {:?}, path = {:?}, default-features = false, features = [{}] }}\n",
+			dependency(&facade.lib),
+			facade.name,
+			facade_path,
+			features.join(", ")
+		)
+	};
+	let dependencies = facade_dependency(&facade.features);
 	// A foreign type, exported as an object when no export is its crate, resolves to the
 	// version the exports build with, as `bytes` does: one per major version per
 	// resolution. Its features are the ones the exports enable, so the glue adds none.
 	let api = abi.api;
-	let foreign: String = [
+	let adapters = [
 		("url", "url", "2"),
 		("serde_json", "serde_json", "1"),
 		("tracing_core", "tracing-core", "0.1"),
@@ -587,18 +598,62 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 		(api.objects.iter()).any(|o| o.foreign && o.path[0] == *krate)
 			|| (api.enums.iter()).any(|e| e.foreign && e.path[0] == *krate)
 	})
-	.map(|(krate, package, version)| {
-		format!(
-			"{} = {{ package = \"{package}\", version = \"{version}\", default-features = false }}\n",
-			foreign(krate)
-		)
-	})
-	.collect();
+	.collect::<Vec<_>>();
+	let foreign_dependencies: String = adapters
+		.iter()
+		.map(|(krate, package, version)| {
+			format!(
+				"{} = {{ package = \"{package}\", version = \"{version}\", default-features = false }}\n",
+				foreign(krate)
+			)
+		})
+		.collect();
 	// A crate the facade does not re-export, whose types an export names, as the facade
 	// resolves it, so they are the facade's types.
 	// One only some targets' APIs name builds on those alone, as the facade's does.
 	let mut every = String::new();
-	let mut targeted: std::collections::BTreeMap<&str, String> = Default::default();
+	let mut targeted: std::collections::BTreeMap<&str, std::collections::BTreeMap<String, String>> = Default::default();
+	for (target, enabled) in &cargo.target_features {
+		let Some(target) = platform(target, default) else {
+			continue;
+		};
+		let lines = targeted.entry(target).or_default();
+		let mut forwarded = std::collections::BTreeMap::<&str, Vec<&str>>::new();
+		let mut own = Vec::new();
+		for feature in enabled {
+			if let Some((lib, name)) = feature.split_once('/') {
+				forwarded.entry(lib).or_default().push(name);
+			} else {
+				own.push(feature.clone());
+			}
+		}
+		if !own.is_empty() {
+			lines.insert(dependency(&facade.lib), facade_dependency(&own));
+		}
+		for (lib, features) in forwarded {
+			let keys = cargo
+				.crates
+				.get(lib)
+				.ok_or_else(|| format!("cannot forward features to {lib}"))?;
+			let mut dep = dependency_keys(keys)?;
+			paths.relocate(&mut dep)?;
+			dep.insert("default-features".into(), false.into());
+			dep.insert(
+				"features".into(),
+				toml::Value::Array(features.into_iter().map(Into::into).collect()),
+			);
+			// Cargo rejects two names for one package, even across target tables.
+			let alias = match dep.get("package").and_then(toml::Value::as_str) {
+				Some(package @ ("bytes" | "smallvec" | "jni-sys" | "pyo3-ffi" | "pyo3-build-config" | "rust2-std")) => {
+					package.to_owned()
+				}
+				_ if adapters.iter().any(|(krate, ..)| *krate == lib) => foreign(lib),
+				_ => reached(lib),
+			};
+			let line = format!("{alias} = {}\n", toml::Value::Table(dep));
+			lines.insert(alias, line);
+		}
+	}
 	// jni, on the targets of the functions that take its values, which the glue names
 	// through it. It routes no facade path, since a facade item may be named `jni`.
 	let methods = (api.records.iter().flat_map(|r| &r.methods))
@@ -627,14 +682,17 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 	} else {
 		None
 	};
-	let clock = (kio == Some(reached("kio"))
-		&& !api
-			.reached
-			.iter()
-			.any(|r| r.krate == "kio" && r.targets.iter().any(|t| t == web)))
-	.then(|| crate::ir::Reached {
+	// Both web builds share the generated clock code. A platform that
+	// already reaches kio through a signature needs only one dependency.
+	let clock = (kio == Some(reached("kio"))).then(|| crate::ir::Reached {
 		krate: "kio".to_string(),
-		targets: vec![web.to_string()],
+		targets: api
+			.targets
+			.iter()
+			.filter(|t| platform(t, default) == Some(web))
+			.filter(|t| !api.reached.iter().any(|r| r.krate == "kio" && r.targets.contains(t)))
+			.cloned()
+			.collect(),
 	});
 	for r in api.reached.iter().chain(&jni).chain(&clock) {
 		let Some(keys) = cargo.crates.get(&r.krate) else {
@@ -653,18 +711,28 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 		// from two sources, and a `path` or `git` source has one for all targets.
 		match r.targets == api.targets || r.krate == "bytes" {
 			true => every.push_str(&line),
-			false => (r.targets.iter()).for_each(|t| targeted.entry(t).or_default().push_str(&line)),
+			false => r.targets.iter().filter_map(|t| platform(t, default)).for_each(|t| {
+				// Forwarded features above already declare this dependency.
+				targeted
+					.entry(t)
+					.or_default()
+					.entry(reached(&r.krate))
+					.or_insert_with(|| line.clone());
+			}),
 		}
 	}
 	let targeted: String = (targeted.into_iter())
-		.map(|(target, lines)| format!("[target.{target:?}.dependencies]\n{lines}\n"))
+		.map(|(target, lines)| {
+			let lines: String = lines.into_values().collect();
+			format!("[target.{target:?}.dependencies]\n{lines}\n")
+		})
 		.collect();
 	// The crate's own `bytes`, unless the facade's stands for it. Its floor is the runtime's.
 	let own = match api.reached.iter().any(|r| r.krate == "bytes") {
 		true => "",
 		false => "bytes = \"1\"\n",
 	};
-	let dependencies = format!("{dependencies}{foreign}{every}{own}");
+	let dependencies = format!("{dependencies}{foreign_dependencies}{every}{own}");
 	// The facade's oldest toolchain is the crate's, which cargo sets as rustc compiles it,
 	// though no older than its runtime needs; cargo checks the value's form.
 	let rust_version = match cargo.rust_version.as_deref() {
@@ -694,6 +762,7 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 		packages = facade.name,
 		package = facade.name,
 	);
+	let source = if default { "path = \"../src/lib.rs\"\n" } else { "" };
 	let tail = format!(
 		"\"\n\
 		edition = \"2024\"\n\
@@ -701,7 +770,7 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 		publish = false\n\
 		\n\
 		[lib]\n\
-		name = \"{lib}\"\n\
+		{source}name = \"{lib}\"\n\
 		crate-type = [\"staticlib\", \"cdylib\"]\n\
 		\n\
 		[dependencies]\n\
@@ -731,6 +800,7 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str) -> Result<M
 		\n\
 		{targeted}\
 		[workspace]\n\
+		exclude = [\"family\", \"default\"]\n\
 		{patch}",
 		// Python's extension uses smallvec, which an API taking a `SmallVec` needs always.
 		smallvec_optional = if abi.small_vec { "" } else { ", optional = true" },
@@ -1683,9 +1753,14 @@ impl Gen<'_> {
 			Type::List(Collection::SmallVec(_), _) if ty.block().is_some() => {
 				format!("rt::List::owned({e}.into_vec())")
 			}
-			Type::List(Collection::Box | Collection::Array(_) | Collection::VecDeque | Collection::BinaryHeap, _)
-				if ty.block().is_some() =>
-			{
+			Type::List(
+				Collection::Vec
+				| Collection::Box
+				| Collection::Array(_)
+				| Collection::VecDeque
+				| Collection::BinaryHeap,
+				_,
+			) if ty.block().is_some() => {
 				format!("rt::List::owned(::std::vec::Vec::from({e}))")
 			}
 			Type::List(..) if ty.block().is_some() => format!("rt::List::owned({e})"),
@@ -4402,7 +4477,19 @@ fn owned(ok: &Type) -> (Type, Option<String>) {
 			)),
 			Type::String => Some((Type::String, format!("::std::string::String::from({v})"))),
 			Type::Vec => Some((Type::Vec, format!("::std::vec::Vec::<u8>::from({v})"))),
-			Type::Option(inner) if matches!(**inner, Type::String | Type::Vec) => {
+			Type::List(Collection::Vec, item) if ty.block().is_some() => {
+				let elem = match &**item {
+					Type::F32 => "f32",
+					Type::F64 => "f64",
+					Type::Int(int) => int.rust(),
+					_ => unreachable!(),
+				};
+				Some((ty.clone(), format!("::std::vec::Vec::<{elem}>::from({v})")))
+			}
+			Type::Option(inner)
+				if matches!(**inner, Type::String | Type::Vec)
+					|| matches!(&**inner,Type::List(Collection::Vec,_) if inner.block().is_some()) =>
+			{
 				let (ty, own) = one(inner, "v")?;
 				Some((Type::Option(Box::new(ty)), format!("{v}.map(|v| {own})")))
 			}

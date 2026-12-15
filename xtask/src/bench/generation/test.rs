@@ -8,7 +8,7 @@ fn stale_caller_accepts_only_the_intended_arity_error() {
 	assert!(!expected(base, &ts.replace("(2,3)", "(2,4)"), "").unwrap());
 	assert!(!expected(base, &ts.repeat(2), "").unwrap());
 	assert!(!expected(base, ts, "other").unwrap());
-	let c = "base.c:10: error: too few arguments\nnote: moq_stats_Traffic_active_broadcasts declared here\n";
+	let c = "base.c:10: error: too few arguments\nnote: moq_net_stats_Traffic_active_broadcasts declared here\n";
 	assert!(expected(None, "", c).unwrap());
 	assert!(!expected(None, "", &c.repeat(2)).unwrap());
 	assert!(!expected(None, "", &c.replace("active_broadcasts", "other")).unwrap());

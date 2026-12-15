@@ -411,7 +411,7 @@ impl<'a> Gen<'a> {
 			true => "try Native.on",
 			false => "Native.onOrTrap",
 		};
-		match api.everywhere(on) {
+		match api.on_all_static_targets(on) {
 			true => then.to_string(),
 			false => format!("{check}({}, \"{what}\"){then}", on.0 & api.all().0),
 		}
@@ -1449,7 +1449,7 @@ impl<'a> Gen<'a> {
 				_ => format!("{name}._lift({c_}_default())"),
 			};
 			// A constructor the target lacks throws, as a function's call does.
-			let limited = !self.abi.api.everywhere(self.on);
+			let limited = !self.abi.api.on_all_static_targets(self.on);
 			let throws = match limited {
 				true => " throws",
 				false => "",
@@ -2379,7 +2379,7 @@ impl<'a> Gen<'a> {
 			Some(Receiver::Mut) => unique || value,
 			_ => false,
 		};
-		let everywhere = abi.api.everywhere(function.on);
+		let everywhere = abi.api.on_all_static_targets(function.on);
 		let throws = function.future || function.err.is_some() || export.call.status().is_some() || !everywhere;
 		// A field read stays a property though a check of its handle may fail, which throws
 		// from its getter, unless Swift cannot copy its value, whose getter cannot throw.
@@ -2475,7 +2475,7 @@ impl<'a> Gen<'a> {
 		};
 		// A call taking a handle throws, as a check of it may fail, as do a future and a `Result`.
 		let status = export.call.status().is_some();
-		let everywhere = abi.api.everywhere(function.on);
+		let everywhere = abi.api.on_all_static_targets(function.on);
 		let throws = function.future || function.err.is_some() || status || !everywhere;
 		// A future's error throws from the call that starts it, as from its polls.
 		// So does a payload handed back, which may rethrow what its input threw.

@@ -22,9 +22,9 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ widen this benchm
 - **`lto = "thin"` (with ThinLTO cache) vs fat LTO:** benchmark build CPU, wall time, shipped binary size, and microbenchmark/frame-delivery throughput on `moq`'s release glue across Linux, macOS, and Windows to see whether `lto = "thin"` eliminates the 367 s single-threaded fat-LTO floor with negligible size/speed trade-off.
 - **Shared-core LTO across per-language shims:** measure compiling and LTO-optimizing the core Rust library once (as a shared LTO-optimized static core / object) and linking the thin per-language shims (Python, C, JVM, static) against it rather than re-running full-crate LTO four times per host.
 
-## Required
+## Related
 
-- [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md) - provides the real `default` and `all` dynamic builds to measure
+- [MoQ package measurements](/bench/ffi/multi-package.md) - the `default` and `all` dynamic builds to measure
 
 ## Closes
 

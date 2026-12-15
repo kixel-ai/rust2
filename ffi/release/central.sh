@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signs the Maven repository the builder wrote, one version of one artifact, and uploads it to
+# Signs the Maven repository the builder wrote, all coordinates of one release, and uploads it to
 # the Central Portal: `publish` publishes it, and `validate` waits for the Portal's validation,
 # then drops the deployment, publishing nothing.
 #
@@ -37,39 +37,46 @@ cleanup() {
 trap cleanup EXIT
 cd "$repo"
 mapfile -t poms < <(find . -name '*.pom')
-if [[ ${#poms[@]} -ne 1 ]]; then
-    echo "::error::$repo holds ${#poms[@]} POMs, not one version of one artifact" >&2
+if [[ ${#poms[@]} -eq 0 ]]; then
+    echo "::error::$repo holds no POM" >&2
     exit 1
 fi
-dir=$(dirname "${poms[0]#./}")
-version=$(basename "$dir")
-artifact=$(basename "$(dirname "$dir")")
-group=$(dirname "$(dirname "$dir")" | tr / .)
 api=https://central.sonatype.com/api/v1/publisher
 auth="Authorization: Bearer $(printf '%s:%s' "$USERNAME" "$PASSWORD" | base64 -w0)"
-mapfile -t files < <(find "$dir" -type f ! -name '*.md5' ! -name '*.sha1' ! -name '*.asc' | sort)
-
-# A rerun of a release uploads nothing once Central has published the version, and fails on a
-# file it serves with other bytes. A validation uploads regardless: the Portal refuses a
-# published version, which is its answer.
-if [[ "$mode" == publish ]]; then
-    published=$(curl -sSf -H "$auth" "$api/published?namespace=$group&name=$artifact&version=$version")
-    published=$(jq -r '.published | if type == "boolean" then . else error("no published flag") end' <<<"$published")
-    if [[ "$published" == true ]]; then
-        for file in "${files[@]}"; do
-            if ! curl -sSfLo "$tmp/hosted" "https://repo1.maven.org/maven2/$file"; then
-                echo "::error::Central published $group:$artifact:$version but does not serve $file yet: rerun once it does"
-                exit 1
-            fi
-            cmp "$tmp/hosted" "$file" || {
-                echo "::error::Central hosts another $file"
-                exit 1
-            }
-        done
-        echo "Central already hosts $group:$artifact:$version"
-        exit 0
+files=()
+# An earlier run may have published only part of the family. Compare each
+# published coordinate byte for byte and sign only the missing ones.
+mkdir "$tmp/release"
+for pom in "${poms[@]}"; do
+    dir=$(dirname "${pom#./}")
+    version=$(basename "$dir")
+    artifact=$(basename "$(dirname "$dir")")
+    group=$(dirname "$(dirname "$dir")" | tr / .)
+    mapfile -t members < <(find "$dir" -type f ! -name '*.md5' ! -name '*.sha1' ! -name '*.asc' | sort)
+    if [[ "$mode" == publish ]]; then
+        published=$(curl -sSf -H "$auth" "$api/published?namespace=$group&name=$artifact&version=$version")
+        published=$(jq -r '.published | if type == "boolean" then . else error("no published flag") end' <<<"$published")
+        if [[ "$published" == true ]]; then
+            for file in "${members[@]}"; do
+                curl -sSfLo "$tmp/hosted" "https://repo1.maven.org/maven2/$file" || {
+                    echo "::error::Central lists $group:$artifact:$version as published. Rerun once the CDN serves $file."
+                    exit 1
+                }
+                cmp "$tmp/hosted" "$file" || {
+                    echo "::error::Central hosts another $file"
+                    exit 1
+                }
+            done
+            echo "Central already hosts $group:$artifact:$version"
+            continue
+        fi
     fi
-fi
+    mkdir -p "$tmp/release/$dir"
+    cp -R "$dir/." "$tmp/release/$dir/"
+    files+=("${members[@]}")
+done
+if [[ ${#files[@]} -eq 0 ]]; then exit 0; fi
+cd "$tmp/release"
 
 export GNUPGHOME="$tmp/gnupg"
 mkdir -m 700 "$GNUPGHOME"

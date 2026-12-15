@@ -290,14 +290,6 @@ function fresh(): number {
 // #endregion node token
 
 // #region node natives
-/** The library's target, by its index in the API's targets. */
-let target = 0n;
-
-/** Throw unless the library's target has `name`, which the targets of `mask` have. */
-export function on(mask: bigint, name: string): void {
-	if (((mask >> target) & 1n) === 0n) throw new Error(`${name}: the library's target lacks it`);
-}
-
 /** The word at `p`: a list's length, at `p + 8` of the list. */
 export function lenAt(p: number): number {
 	return lenGet(p);

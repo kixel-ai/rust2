@@ -74,6 +74,7 @@ pub fn generate(abi: &Abi<'_>, facade: &Package, contract: u64, kio: Option<&str
 	let Some(web) = abi.api.targets.iter().position(|t| t == TARGET) else {
 		return Ok(None);
 	};
+	let reduced = format!("{TARGET}@default");
 	let runtimes: &[&str] = match kio {
 		Some(_) => &[GLUE_RUNTIME, CLOCK_RUNTIME],
 		None => &[GLUE_RUNTIME],
@@ -83,7 +84,13 @@ pub fn generate(abi: &Abi<'_>, facade: &Package, contract: u64, kio: Option<&str
 		facade,
 		contract,
 		Binding {
-			mask: 1 << web,
+			mask: abi
+				.api
+				.targets
+				.iter()
+				.enumerate()
+				.filter(|(i, t)| *i == web || *t == &reduced)
+				.fold(0, |mask, (i, _)| mask | 1 << i),
 			runtime: RUNTIME.to_owned(),
 			runtimes,
 			mode: Mode::Web {

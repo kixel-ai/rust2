@@ -90,18 +90,20 @@ def seal(path, files, stamp):
 
 
 
-def write_wheel(out, metadata, tag, lib, module, library, target, licenses, stamp, sbom=None):
+def write_wheel(out, metadata, tag, lib, module, library, target, licenses, stamp, sbom=None, *, native=None):
     """A wheel holding the generated module as the typed package `lib` beside its library,
     and the SBOM of what the library was built from, if given, stamped `stamp`."""
     meta = email.parser.HeaderParser().parsestr(metadata)
     base = f"{dist_name(meta['Name'])}-{meta['Version']}"
     info = f"{base}.dist-info"
-    files = {
-        f"{lib}/__init__.py": (module, 0o644),
-        # PEP 561's marker, without which mypy and pyright skip an installed package.
-        f"{lib}/py.typed": (b"", 0o644),
-        f"{lib}/{library_name(lib, target)}": (library, 0o755),
-    }
+    files = {}
+    if module is not None:
+        files[f"{lib}/__init__.py"] = (module, 0o644)
+        files[f"{lib}/py.typed"] = (b"", 0o644)
+    if native or (module is not None and library is None):
+        files[f"{native or lib}/_release"] = (meta["Version"].encode(), 0o644)
+    if library is not None:
+        files[f"{native or lib}/{library_name(lib, target)}"] = (library, 0o755)
     for name, data in licenses.items():
         files[f"{info}/licenses/{name}"] = (data, 0o644)
     if sbom is not None:
@@ -109,7 +111,7 @@ def write_wheel(out, metadata, tag, lib, module, library, target, licenses, stam
         files[f"{info}/sboms/{meta['Name']}.cdx.json"] = (sbom, 0o644)
     files[f"{info}/METADATA"] = (metadata.encode(), 0o644)
     files[f"{info}/WHEEL"] = (
-        f"Wheel-Version: 1.0\nGenerator: rust2-ffi\nRoot-Is-Purelib: false\nTag: {tag}\n".encode(), 0o644)
+        f"Wheel-Version: 1.0\nGenerator: rust2-ffi\nRoot-Is-Purelib: {str(library is None).lower()}\nTag: {tag}\n".encode(), 0o644)
     path = Path(out) / f"{base}-{tag}.whl"
     seal(path, files, stamp)
     return path
@@ -289,10 +291,11 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
         raise SystemExit(f"cargo built {len(found)} files named {want}")
     meta = email.parser.HeaderParser().parsestr(metadata)
     licenses = {name: (root / name).read_bytes() for name in meta.get_all("License-File", [])}
-    module = (crate / "python" / f"{lib}.py").read_bytes()
+    native = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["rust2-ffi"].get("native")
+    module = None if native else (crate / "python" / f"{lib}.py").read_bytes()
     sbom = root / "rust2" / "sbom.cdx.json"
     path = write_wheel(wheel_directory, metadata, tag, lib, module, Path(found[0]).read_bytes(), target, licenses,
-                       stamp(root), sbom.read_bytes() if sbom.is_file() else None)
+                       stamp(root), sbom.read_bytes() if sbom.is_file() else None, native=native)
     return path.name
 
 

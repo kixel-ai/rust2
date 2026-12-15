@@ -50,6 +50,10 @@ pub mod env {
 	pub const API: &str = "RUST2_FFI_API";
 	/// The other targets' APIs the export merges with its own, as a list of paths.
 	pub const MERGE: &str = "RUST2_FFI_MERGE";
+	/// A synthesized import facade lists the lower package modules first.
+	pub const FAMILY: &str = "RUST2_FFI_FAMILY";
+	/// Extra features of direct dependencies unified in a staged check.
+	pub const FORWARDED: &str = "RUST2_FFI_FORWARDED";
 	/// The directories a staged API's spans are relative to, as a list of paths: the
 	/// workspace's root, first, and cargo's home, so an API staged on another host keeps them.
 	pub const ROOTS: &str = "RUST2_FFI_ROOTS";

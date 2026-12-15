@@ -819,7 +819,7 @@ impl<'a> Gen<'a> {
 	/// item `what` is, or none if it is on every target.
 	fn on(&mut self, on: On, what: &str) -> Option<String> {
 		let api = self.abi.api;
-		if api.everywhere(on) {
+		if api.on_all_static_targets(on) {
 			return None;
 		}
 		let check = self.qualify(Packages::RT, "On_");
@@ -2118,7 +2118,7 @@ impl<'a> Gen<'a> {
 		let closable = object || self.fails(ty);
 		// On a target the type is not on, only the binding makes a value of it, and each
 		// trait fails as a function the target lacks does.
-		let limited = !self.abi.api.everywhere(self.abi.on(ty));
+		let limited = !self.abi.api.on_all_static_targets(self.abi.on(ty));
 		// Qualified only where a call holds a handle, which imports the runtime's package.
 		let slot = match object {
 			true => self.qualify(Packages::RT, "Slot_"),
@@ -3460,7 +3460,7 @@ impl<'a> Gen<'a> {
 		// returns an error once that object is closed, as one taking text or a char does
 		// once Rust's type does not hold it.
 		let status = export.call.status().is_some();
-		let everywhere = abi.api.everywhere(function.on);
+		let everywhere = abi.api.on_all_static_targets(function.on);
 		let closable = receiver.is_some() && owner_ty.is_some_and(|ty| self.fails(ty))
 			|| function.params.iter().any(|p| self.fails(&p.ty))
 			|| status || !everywhere;

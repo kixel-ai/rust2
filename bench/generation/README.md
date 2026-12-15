@@ -28,7 +28,7 @@ each warm round:
 Each consumer prints the edited function's result for fixed inputs. After each timed run,
 a native binary built from the same moq-net sources makes the same calls. Its crate root
 includes moq-net's modules to reach the crate-private functions. Its target directory is
-separate from the timed build. A difference fails the run. The unchanged caller must build immediately before `sig`. Afterward C must report only the missing argument for `moq_stats_Traffic_active_broadcasts`, and TypeScript only TS2554 at the old `zigzag` call. Every edit but `null` also appends a comment no
+separate from the timed build. A difference fails the run. The unchanged caller must build immediately before `sig`. Afterward C must report only the missing argument for `moq_net_stats_Traffic_active_broadcasts`, and TypeScript only TS2554 at the old `zigzag` call. Every edit but `null` also appends a comment no
 earlier run wrote to the edited file, so no compiler cache serves a state an earlier round
 built. The runs use mbx's local store alone, with its remote unset.
 

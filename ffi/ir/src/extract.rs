@@ -53,6 +53,8 @@ pub enum Mode {
 		out: PathBuf,
 		reuse: PathBuf,
 		baseline: Option<PathBuf>,
+		defaults: Vec<PathBuf>,
+		imports: Vec<PathBuf>,
 		patch: String,
 	},
 }

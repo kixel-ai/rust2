@@ -1,7 +1,12 @@
 use super::*;
 
 fn export(name: &str, lib: &str, keys: Option<&str>) -> Manifest {
+	export_variant(name, lib, keys, false)
+}
+
+fn export_variant(name: &str, lib: &str, keys: Option<&str>, default: bool) -> Manifest {
 	let cargo = Cargo {
+		target_features: Default::default(),
 		facade: Package {
 			name: name.into(),
 			lib: lib.into(),
@@ -16,7 +21,10 @@ fn export(name: &str, lib: &str, keys: Option<&str>) -> Manifest {
 	let mut api = crate::ir::Api::of(vec![]);
 	let web = "wasm32-wasip1";
 	api.targets = vec![web.into()];
-	manifest(&Abi::new(&api, lib), &cargo, Path::new("export"), web).unwrap()
+	if default {
+		api.targets.push(format!("{web}@default"));
+	}
+	manifest(&Abi::new(&api, lib), &cargo, Path::new("export"), web, default).unwrap()
 }
 
 #[test]
@@ -32,6 +40,8 @@ fn clock_dependency() {
 		let real = export("app", "app", Some(keys));
 		assert_eq!(real.kio.as_deref(), Some("kio_reached"));
 		assert!(real.at("0.1.0").contains("kio_reached = "));
+		let reduced = export_variant("app", "app", Some(keys), true);
+		assert!(reduced.at("0.1.0").contains("kio_reached = "));
 	}
 }
 

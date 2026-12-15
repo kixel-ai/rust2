@@ -20,6 +20,10 @@ on:
         description: Cargo features the export and every build turn on, space-separated
         default: ''
         type: string
+      exclude-features:
+        description: JSON object mapping target triples to arrays of facade features to omit
+        default: '{}'
+        type: string
       example:
         description: An example of the package whose stdout every check program must print
         default: ''
@@ -115,6 +119,7 @@ env:
   CARGO_TERM_COLOR: always
   MANIFEST: ${{ inputs.manifest-path }}
   FEATURES: ${{ inputs.features }}
+  EXCLUDE_FEATURES: ${{ inputs.exclude-features }}
   SIZE_LIMIT_PERCENT: ${{ inputs.size-limit-percent }}
   # The NDK the Android libraries build with: the Android Gradle Plugin's default.
   NDK: 28.2.13676358
@@ -283,7 +288,7 @@ jobs:
           TARGETS: ${{ matrix.targets }}
         run: |
           read -ra targets <<< "$TARGETS"
-          python3 -I rust2/ffi/release/package.py api --manifest-path "source/$MANIFEST" --features "$FEATURES" --out api "${targets[@]}"
+          python3 -I rust2/ffi/release/package.py api --manifest-path "source/$MANIFEST" --features "$FEATURES" --exclude-features "$EXCLUDE_FEATURES" --out api "${targets[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.facts.outputs.name }}-api-${{ matrix.host }}
@@ -417,7 +422,7 @@ jobs:
           read -ra targets <<< "$TARGETS"
           baseline=()
           if [[ -n "$BASELINE" ]]; then baseline=(--baseline previous/baseline/api.json); fi
-          python3 -I rust2/ffi/release/package.py export --manifest-path "source/$MANIFEST" --features "$FEATURES" --api api "${baseline[@]}" --go-module "$GO_MODULE" --out export "${targets[@]}"
+          python3 -I rust2/ffi/release/package.py export --manifest-path "source/$MANIFEST" --features "$FEATURES" --exclude-features "$EXCLUDE_FEATURES" --api api "${baseline[@]}" --go-module "$GO_MODULE" --out export "${targets[@]}"
       - name: Build
         env:
           TARGETS: ${{ matrix.targets }}
@@ -432,7 +437,7 @@ jobs:
           # The Kotlin binding's libraries, for the jar and the AAR, only for a Maven release.
           kotlin=()
           if [[ -n "$GROUP" ]]; then kotlin=(--kotlin); fi
-          python -I rust2/ffi/release/package.py build --manifest-path "source/$MANIFEST" --features "$FEATURES" --export export --out dist --example "$EXAMPLE" "${kotlin[@]}" "${targets[@]}"
+          python -I rust2/ffi/release/package.py build --manifest-path "source/$MANIFEST" --features "$FEATURES" --exclude-features "$EXCLUDE_FEATURES" --export export --out dist --example "$EXAMPLE" "${kotlin[@]}" "${targets[@]}"
       - name: Wheel host build timings
         if: matrix.host == 'apple-darwin' || matrix.host == 'windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -469,8 +474,8 @@ jobs:
           read -ra targets <<< "$TARGETS"
           kotlin=()
           if [[ -n "$GROUP" ]]; then kotlin=(--kotlin); fi
-          python3 -I ../rust2/ffi/release/package.py export --manifest-path "source/$MANIFEST" --features "$FEATURES" --api ../api --go-module "$GO_MODULE" --out export "${targets[@]}"
-          python -I ../rust2/ffi/release/package.py build --manifest-path "source/$MANIFEST" --features "$FEATURES" --export export --out dist "${kotlin[@]}" "${targets[@]}"
+          python3 -I ../rust2/ffi/release/package.py export --manifest-path "source/$MANIFEST" --features "$FEATURES" --exclude-features "$EXCLUDE_FEATURES" --api ../api --go-module "$GO_MODULE" --out export "${targets[@]}"
+          python -I ../rust2/ffi/release/package.py build --manifest-path "source/$MANIFEST" --features "$FEATURES" --exclude-features "$EXCLUDE_FEATURES" --export export --out dist "${kotlin[@]}" "${targets[@]}"
           if [[ "$HOST" == linux-x64 ]]; then
             python3 -I ../rust2/ffi/release/package.py sdist --manifest-path "source/$MANIFEST" --export export --out dist
           fi
@@ -671,12 +676,15 @@ jobs:
         id: floor
         run: |
           shopt -s nullglob
-          wheels=(dist/wheels/*.whl)
-          [[ ${#wheels[@]} == 1 ]] || { echo "::error::expected one wheel, found ${wheels[*]}"; exit 1; }
+          wheels=(dist/wheels/*-cp3*-abi3-*.whl)
+          [[ ${#wheels[@]} -gt 0 ]] || { echo "::error::expected a native wheel"; exit 1; }
           tag=$(basename "${wheels[0]}" .whl | cut -d- -f3)
           [[ "$tag" =~ ^cp3([0-9]+)$ ]] || { echo "::error::no CPython floor in ${wheels[0]}"; exit 1; }
           echo "version=3.${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-          echo "wheel=${wheels[0]}" >> "$GITHUB_OUTPUT"
+          project=$(jq -r '.package | ascii_downcase | gsub("[-_.]+"; "_")' dist/export/api.json)
+          entry=(dist/wheels/"$project"-*.whl)
+          [[ ${#entry[@]} == 1 ]] || { echo "::error::expected one $project wheel"; exit 1; }
+          echo "wheel=${entry[0]}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ steps.floor.outputs.version }}
@@ -688,7 +696,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then py="$RUNNER_TEMP/env/Scripts/python.exe"; else py="$RUNNER_TEMP/env/bin/python"; fi
           # Without --no-deps, so the wheel's requirement on the std package must take this one.
           "$py" -I rust2/ffi/release/package.py std --language python --out "$RUNNER_TEMP/std"
-          "$py" -m pip install --no-index --find-links "$RUNNER_TEMP/std/python" "$WHEEL"
+          "$py" -m pip install --no-index --find-links "$RUNNER_TEMP/std/python" --find-links dist/wheels "$WHEEL"
           args=()
           if [[ -f dist/native.txt ]]; then args+=(--native dist/native.txt); fi
           if [[ -d dist/checks/python ]]; then
@@ -881,7 +889,7 @@ jobs:
           else
             features=$WEB_FEATURES example=$WEB_EXAMPLE
           fi
-          python3 -I rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "$example" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --exclude-features "$EXCLUDE_FEATURES" --scope "$SCOPE" --version "$VERSION" --example "$example" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT" >> "$GITHUB_STEP_SUMMARY"
           # A directory whole, or a file copied into one as check.ts.
           if [[ -n "$WEB_CHECK" && -d "source/$WEB_CHECK" ]]; then
             cp -R "source/$WEB_CHECK" web/check
@@ -891,7 +899,7 @@ jobs:
           # The build again, from the second checkout, which must pack the same tarball.
           if [[ "$REPRODUCE" == true ]]; then
             cd again
-            RUST2_STD=$AGAIN_STD python3 -I ../rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT"
+            RUST2_STD=$AGAIN_STD python3 -I ../rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --exclude-features "$EXCLUDE_FEATURES" --scope "$SCOPE" --version "$VERSION" --example "" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT"
             python3 -I ../rust2/ffi/release/package.py same ../web web
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -934,7 +942,7 @@ jobs:
           if [[ -f web/native.txt ]]; then args+=(--native web/native.txt); fi
           python3 -I rust2/ffi/release/package.py consume-web --dist web --chrome "$(command -v google-chrome)" "${args[@]}"
 
-  # The export's binding module and one archive module per target, as a GOPROXY serves them.
+  # The export's Go module with every target's archive, as a GOPROXY serves them.
   go:
     needs: [facts, build, agree]
     runs-on: ubuntu-24.04
@@ -1123,6 +1131,12 @@ jobs:
           cp -R builds/"$NAME"-build-android-*/android libs/
           cp -R builds/"$NAME"-build-android-*/android-symbols libs/
           cp -R builds/*/jvm/* libs/jvm/
+          for variant in builds/*/default; do
+            if [[ -d "$variant" ]]; then
+              mkdir -p libs/default
+              cp -R "$variant"/. libs/default/
+            fi
+          done
           maven() {
             (cd source && python3 -I ../rust2/ffi/release/package.py maven --manifest-path "$MANIFEST" --export "$1" --libs ../libs --sbom "../builds/$NAME-build-android-x86/kotlin.cdx.json" --group "$GROUP" --out "$2/maven" --symbols "$2/symbols")
           }
@@ -1294,7 +1308,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Arguments
         run: |
-          args=(--repo maven --std-repo maven-std --symbols symbols/*.zip)
+          args=(--repo maven --std-repo maven-std --symbols symbols/*-android-symbols.zip)
           if [[ -d dist/checks/kotlin ]]; then args+=(--check dist/checks/kotlin); fi
           if [[ -d dist/android-example ]]; then args+=(--native dist/android-example); fi
           echo "ARGS=${args[*]}" >> "$GITHUB_ENV"

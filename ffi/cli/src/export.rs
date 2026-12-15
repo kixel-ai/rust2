@@ -31,6 +31,14 @@ pub(crate) fn callback() -> Result<(), String> {
 	let path = std::env::var_os(env::CONTEXT).ok_or("missing callback context")?;
 	let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
 	let ctx: CallbackContext = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+	// Imports carry on-disk source locations. Read them before switching the
+	// request codec to the live compiler's span handles.
+	let mut imported = Vec::new();
+	if let Mode::Export { imports, .. } = &ctx.mode {
+		for path in imports {
+			imported.push((path.clone(), Target::read(path)?));
+		}
+	}
 	session(Session::generator(), || {
 		let mut input = Vec::new();
 		std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut input).map_err(|e| e.to_string())?;
@@ -76,6 +84,7 @@ pub(crate) fn callback() -> Result<(), String> {
 					reuse: &reuse,
 					extract: &ctx.extract_exe,
 					baseline: baseline.map(|b| *b),
+					imports: imported,
 				};
 				let (write_api, error) = match export(job, &mut diagnostics) {
 					Ok(stamp) => (stamp, None),
@@ -102,6 +111,7 @@ struct Job<'a> {
 	reuse: &'a Path,
 	extract: &'a Path,
 	baseline: Option<rust2_ir::extract::Baseline>,
+	imports: Vec<(std::path::PathBuf, Target)>,
 }
 
 fn census_of(
@@ -149,10 +159,90 @@ fn export(job: Job<'_>, diagnostics: &mut Diagnostics) -> Result<Option<ApiStamp
 		reuse,
 		extract,
 		baseline,
+		imports,
 	} = job;
 	target.rules = rust2_c::abi::RULES;
 	let lib = &cargo.facade.lib;
 	let prefix = rust2_c::abi::prefix(lib).expect("checked before collecting");
+	for (path, mut lower) in imports {
+		let owner = lower
+			.names
+			.as_ref()
+			.and_then(|n| n.get("C"))
+			.and_then(|n| n.get("prefix"))
+			.ok_or_else(|| format!("{} has no C prefix", path.display()))?;
+		let local = owner.strip_prefix(&format!("{prefix}_")).unwrap_or(owner);
+		// Check the imported contract at the path the generated facade assigned it.
+		// Indices stay local to each API. The baseline checker maps them by name.
+		let api = &mut lower.api;
+		let methods = api
+			.records
+			.iter_mut()
+			.flat_map(|r| &mut r.methods)
+			.chain(api.enums.iter_mut().flat_map(|e| &mut e.methods))
+			.chain(api.objects.iter_mut().flat_map(|o| &mut o.methods))
+			.chain(api.callbacks.iter_mut().flat_map(|c| &mut c.methods));
+		let rebase = |item: &mut Vec<String>| {
+			if item.first() == Some(owner) {
+				item.splice(..1, [prefix.clone(), local.to_owned()]);
+			}
+			// Concrete generic arguments in shown paths are qualified Rust
+			// names, including nested arguments and method instantiations.
+			let root = format!("{owner}::");
+			for segment in item.iter_mut().filter(|s| s.contains('<')) {
+				let mut rebased = String::new();
+				let mut rest = segment.as_str();
+				while let Some((before, after)) = rest.split_once(&root) {
+					rebased.push_str(before);
+					if before.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | ':')) {
+						rebased.push_str(&root);
+					} else {
+						rebased.push_str(&format!("{prefix}::{local}::"));
+					}
+					rest = after;
+				}
+				rebased.push_str(rest);
+				*segment = rebased;
+			}
+		};
+		for f in api.functions.iter_mut().chain(methods) {
+			rebase(&mut f.path);
+			rebase(&mut f.shown);
+			f.home.outside += 1;
+		}
+		for (path, shown) in api
+			.records
+			.iter_mut()
+			.map(|r| (&mut r.path, &mut r.shown))
+			.chain(api.enums.iter_mut().map(|e| (&mut e.path, &mut e.shown)))
+			.chain(api.objects.iter_mut().map(|o| (&mut o.path, &mut o.shown)))
+		{
+			rebase(path);
+			rebase(shown);
+		}
+		for path in api
+			.constants
+			.iter_mut()
+			.map(|c| &mut c.path)
+			.chain(api.callbacks.iter_mut().map(|c| &mut c.path))
+		{
+			rebase(path);
+		}
+		for home in api
+			.records
+			.iter_mut()
+			.map(|r| &mut r.home)
+			.chain(api.enums.iter_mut().map(|e| &mut e.home))
+			.chain(api.objects.iter_mut().map(|o| &mut o.home))
+			.chain(api.callbacks.iter_mut().map(|c| &mut c.home))
+			.chain(api.constants.iter_mut().map(|c| &mut c.home))
+		{
+			home.outside += 1;
+		}
+		if let Some(change) = crate::lock::breaks(api, lower.rules, &target.api, &prefix).first() {
+			return Err(format!("--import {}: {}", path.display(), change.what));
+		}
+	}
 	let (reuse, go) = match &baseline {
 		None if !diagnostics.failed() => {
 			let go = glue::go_module(out, &prefix)?;

@@ -852,7 +852,7 @@ namespace api {
 		RUST2_FFI_UNCONSUMED clash_Store(clash_Store &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		clash_Store &operator=(clash_Store &&other) noexcept = default;
 		static ::api::clash_Store new_(::std::uint32_t count);
-		RUST2_FFI_CALLABLE ::std::uint32_t free_() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t free() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t close() const;
 		RUST2_FFI_CALLABLE void wait() const;
 		RUST2_FFI_CALLABLE void finalize() const;
@@ -1231,7 +1231,7 @@ namespace api {
 		void misses_set(::std::uint64_t value);
 		static ::api::Hits of(::std::uint64_t hits, ::std::uint64_t misses);
 		void add(const ::api::Hits &other);
-		bool eq_(const ::api::Hits &other);
+		bool eq(const ::api::Hits &other);
 	};
 	class Regs {
 		friend bool operator==(const Regs &a_2, const Regs &b_);

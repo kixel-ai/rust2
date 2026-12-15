@@ -112,13 +112,15 @@ impl Reuse<Unchecked> {
 		if stamp.key != self.key || owned.linked(&files) {
 			return Ok(None);
 		}
+		let keep = files.iter().map(PathBuf::as_path).collect::<HashSet<_>>();
+		let obsolete = owned.individual(&keep)?;
 		for (path, hash) in &stamp.files {
 			match std::fs::read(out.join(path)) {
 				Ok(text) if hash_of(&text) == *hash => {}
 				_ => return Ok(None),
 			}
 		}
-		owned.prune(&files.iter().map(PathBuf::as_path).collect::<HashSet<_>>())?;
+		owned.prune(&keep, obsolete)?;
 		Ok(Some(stamp.names))
 	}
 }

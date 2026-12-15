@@ -1295,7 +1295,26 @@ impl<'a> Abi<'a> {
 	pub(crate) fn function_name(&self, function: &Function, owner: Option<&Ty>) -> String {
 		// An item of the API it is, which outlives this, so its address names it.
 		let item = Item::Function(function as *const Function as usize);
-		self.renamed(item, || self.unrenamed_function(function, owner))
+		self.renamed(item, || {
+			let name = self.unrenamed_function(function, owner);
+			// The C namespace belongs to the defining crate even if the facade
+			// glob-exported it at the root. Other languages use their own package.
+			match self.function_namespace(function) {
+				Some(stem) => format!("{}_{stem}{}", self.prefix, &name[self.prefix.len()..]),
+				None => name,
+			}
+		})
+	}
+
+	/// The defining crate segment added only to the C linkage name.
+	pub fn function_namespace<'f>(&self, function: &'f Function) -> Option<&'f str> {
+		let owner = &function.home;
+		let stem = owner.krate.strip_prefix(&self.prefix)?.strip_prefix('_')?;
+		(owner.outside == 1
+			&& !stem.is_empty()
+			&& !stem.contains('#')
+			&& function.shown.get(1).is_none_or(|s| s != stem))
+		.then_some(stem)
 	}
 
 	fn unrenamed_function(&self, function: &Function, owner: Option<&Ty>) -> String {
@@ -2770,6 +2789,9 @@ impl<'a> Abi<'a> {
 					.and_then(|s| s.strip_prefix('_'))
 					.map(str::to_string),
 			);
+			if let Some(stem) = self.function_namespace(function) {
+				segments.insert(0, stem.to_owned());
+			}
 			let own = self.own(&item, &name, segments);
 			self.claim(name.clone(), what.clone(), function.span, own);
 			if let Some(Future {

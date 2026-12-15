@@ -377,7 +377,27 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		\t\t\tf\"{{_sys.implementation.name}} {{_sys.version.partition(' ')[0]}}, free-threaded\"\n\
 		\t\t)\n\n\
 		\tname = {{\"win32\": \"{p}.dll\", \"darwin\": \"lib{p}.dylib\"}}.get(_sys.platform, \"lib{p}.so\")\n\
-		\tpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)\n\
+		\tbase = os.path.dirname(os.path.abspath(__file__))\n\
+		\tpath = os.path.join(base, name)\n\
+		\tif not os.path.isfile(path):\n\
+		\t\tfrom pathlib import Path\n\
+		\t\trelease = Path(base, \"_release\")\n\
+		\t\tfor variant in (\"all\", \"default\"):\n\
+		\t\t\tspec = importlib.util.find_spec(\"{p}_native_\" + variant)\n\
+		\t\t\tif spec is None:\n\
+		\t\t\t\tcontinue\n\
+		\t\t\tfor root in spec.submodule_search_locations or ():\n\
+		\t\t\t\tdirectory = Path(root)\n\
+		\t\t\t\tcandidate = directory / name\n\
+		\t\t\t\tversion = directory / \"_release\"\n\
+		\t\t\t\tif candidate.is_file() and release.is_file() and version.is_file() and version.read_bytes() == release.read_bytes():\n\
+		\t\t\t\t\tpath = _str(candidate)\n\
+		\t\t\t\t\tbreak\n\
+		\t\t\telse:\n\
+		\t\t\t\tcontinue\n\
+		\t\t\tbreak\n\
+		\t\telse:\n\
+		\t\t\traise _ImportError(\"no matching release of the {p} native library\")\n\
 		\tloader = importlib.machinery.ExtensionFileLoader(\"_{p}\", path)\n\
 		\tmodule = importlib.util.module_from_spec(importlib.machinery.ModuleSpec(\"_{p}\", loader, origin=path))\n\
 		\tloader.exec_module(module)\n\

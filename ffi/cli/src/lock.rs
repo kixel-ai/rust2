@@ -1551,16 +1551,18 @@ mod tests {
 		debug.receiver = Some(crate::ir::Receiver::Ref);
 		logger.methods.push(debug);
 		api.objects.push(logger);
-		let abi = Abi::new(&api, "lock");
-		assert_eq!(abi.object(0), "lock_Logger");
+		// Use the owning crate's prefix so its method and the generated
+		// trait helper compete for the same name.
+		let abi = Abi::new(&api, "lock_a");
+		assert_eq!(abi.object(0), "lock_a_Logger");
 		let owner = Ty::Handle {
 			name: abi.object(0),
 			constant: false,
 		};
 		let method = &api.objects[0].methods[0];
 		let twin = abi.twin(method, Some(&owner)).expect("a twin of a `&self` method");
-		assert_eq!(abi.export(method, Some(&owner)).call.name, "lock_Logger_debug_2");
-		assert_eq!(twin.export.call.name, "lock_Logger_debug_2_ref");
+		assert_eq!(abi.export(method, Some(&owner)).call.name, "lock_a_Logger_debug_2");
+		assert_eq!(twin.export.call.name, "lock_a_Logger_debug_2_ref");
 	}
 
 	#[test]

@@ -4385,6 +4385,7 @@ export declare function payloadGet(p: number): unknown;
 export declare function readyWith<T>(value: () => T): Call<T>;
 export declare function readerOf(dst: number, reader: Reader): void;
 export declare function pending<T>(f: number, poll: (f: number, waker: number) => [boolean, T], free: string): Call<T>;
+export declare function on(mask: bigint, name: string): void;
 export type Source = WebAssembly.Module | BufferSource | Response | PromiseLike<Response> | URL;
 export type Glue = {
     readonly prefix: string;
@@ -4393,7 +4394,7 @@ export type Glue = {
     readonly contract: bigint;
     readonly glue: bigint;
     readonly stdAbi: number;
-    readonly target: number;
+    readonly targets: readonly number[];
     readonly imports: Record<string, (...args: never[]) => unknown>;
     readonly holders: Readonly<Record<string, string>>;
 };

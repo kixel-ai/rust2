@@ -397,6 +397,7 @@ fn node_mask(abi: &Abi<'_>) -> u64 {
 /// architecture's family, less the ABIs of 32-bit pointers on a 64-bit one, on a kernel whose
 /// scratch reservation the addon knows.
 fn node_target(target: &str) -> bool {
+	let target = target.strip_suffix("@default").unwrap_or(target);
 	let mut parts = target.split('-');
 	let arch = parts.next().unwrap_or_default();
 	let kernel = [

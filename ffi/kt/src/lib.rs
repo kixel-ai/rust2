@@ -151,6 +151,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		classes: abi.classes(|_| (String::new(), 0), taken),
 		types: String::new(),
 		top: Vec::new(),
+		by_crate: BTreeMap::new(),
 		natives: String::new(),
 		glue: String::new(),
 		exceptions: BTreeMap::new(),
@@ -401,6 +402,36 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	let mut kotlin = vec![(format!("{p}.kt"), kotlin)];
 	for (n, part) in parts.into_iter().enumerate().skip(1) {
 		kotlin.push((format!("{p}_{}.kt", n + 1), head.clone() + &part.concat()));
+	}
+	if abi.api.crates.len() > 1 {
+		let api = abi.api;
+		for (owner, stem) in abi.packages(&["rt", "std"]) {
+			let mut source = head
+				.replace(
+					&format!("package {p}\n"),
+					&format!("package {p}.{stem}\n\nimport {p}.*\n"),
+				)
+				.replace(&multifile, "");
+			for (home, path) in api
+				.records
+				.iter()
+				.map(|r| (&r.home, &r.shown))
+				.chain(api.enums.iter().map(|e| (&e.home, &e.shown)))
+				.chain(api.objects.iter().map(|o| (&o.home, &o.shown)))
+				.chain(api.callbacks.iter().map(|c| (&c.home, &c.path)))
+			{
+				if home.krate == owner {
+					let name = &g.locked[&rust2_c::keys::type_key(path)];
+					let _ = writeln!(source, "typealias {name} = {p}.{name}");
+				}
+			}
+			if let Some(indices) = g.by_crate.get(&owner) {
+				for &i in indices {
+					source.push_str(&top[i]);
+				}
+			}
+			kotlin.push((format!("packages/{stem}.kt"), source));
+		}
 	}
 	Ok(Output {
 		names: g.locked,
@@ -656,6 +687,8 @@ struct Gen<'a> {
 	/// native methods.
 	types: String,
 	top: Vec<String>,
+	/// Top-level functions and constants, by their owning crate.
+	by_crate: BTreeMap<String, Vec<usize>>,
 	natives: String,
 	glue: String,
 	/// What holds a borrow each function's call takes past it, as an error names it, by
@@ -1698,6 +1731,10 @@ impl<'a> Gen<'a> {
 					"\n\n/** [{name}] as Java reads it, as its class. */\n@get:kotlin.jvm.JvmName(\"{getter}\")\ninternal val `{name}-java`: {ty}?\n\tget() = {name}"
 				);
 			}
+			self.by_crate
+				.entry(constant.home.krate.clone())
+				.or_default()
+				.push(self.top.len());
 			self.top.push(format!(
 				"{}{declared}\n\n",
 				docs(&constant.docs, constant.deprecated.as_deref(), "")
@@ -1726,8 +1763,13 @@ impl<'a> Gen<'a> {
 		let jvm = self.jvm_named(&api.functions, (None, None), &named, &getters);
 		for ((function, name), jvm) in api.functions.iter().zip(&named).zip(&jvm) {
 			if let Some((code, bridge)) = self.function(function, (None, None), Place::Static, (name, jvm), &[]) {
+				let start = self.top.len();
 				self.top
 					.extend([code].into_iter().chain(bridge).map(|code| code + "\n"));
+				self.by_crate
+					.entry(function.home.krate.clone())
+					.or_default()
+					.extend(start..self.top.len());
 			}
 		}
 		for (name, ty) in &self.exceptions.clone() {
@@ -2570,6 +2612,12 @@ impl<'a> Gen<'a> {
 			for (f, field) in variant.fields.iter().zip(&names) {
 				write.push(self.write_value(&f.ty, "w", &format!("v.{field}")));
 			}
+			let pattern = if variant.fields.is_empty() { "" } else { "is " };
+			let branch = match write.as_slice() {
+				[one] => one.clone(),
+				_ => format!("{{\n\t\t\t{}\n\t\t}}", write.join("\n\t\t\t")),
+			};
+			writes.push(format!("\t\t{pattern}{name}.{vname} -> {branch}"));
 			let read: Vec<String> = variant.fields.iter().map(|f| self.read_value(&f.ty, "r")).collect();
 			match variant.fields.is_empty() {
 				true => {
@@ -2579,7 +2627,6 @@ impl<'a> Gen<'a> {
 						String::new()
 					};
 					variants.push(format!("\tdata object {vname} : {name}(){body}\n"));
-					writes.push(format!("\t\t{name}.{vname} -> {}", write.join("\n\t\t")));
 					reads.push(format!("\t\t{n} -> {name}.{vname}"));
 					glue_reads.push(format!(
 						"\t\t\t{n} => Self {{ tag, u: unsafe {{ std::mem::zeroed() }} }},"
@@ -2605,10 +2652,6 @@ impl<'a> Gen<'a> {
 					variants.push(format!(
 						"\tdata class {vname}({}) : {name}(){body}\n",
 						fields.join(", ")
-					));
-					writes.push(format!(
-						"\t\tis {name}.{vname} -> {{\n\t\t\t{}\n\t\t}}",
-						write.join("\n\t\t\t")
 					));
 					reads.push(format!("\t\t{n} -> {name}.{vname}({})", read.join(", ")));
 					let payload = abi::payload(&c, &variant.name);

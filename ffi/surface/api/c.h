@@ -18,8 +18,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xc0bcfdded1b39abfULL)
+#define API_CONTRACT ((uint64_t)0xd79995a003794a69ULL)
 uint64_t api_contract(void);
+#ifndef API_H_TYPES
+#define API_H_TYPES
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
 uint32_t api_std_abi(void);
@@ -2126,6 +2128,12 @@ typedef struct api_vec_u8_future {
 	void *data;
 } api_vec_u8_future;
 void api_vec_u8_slot_set(api_vec_u8_slot *slot, std_buf value);
+#endif
+#ifndef API_H_CRATE_API
+#define API_H_CRATE_API
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define API_LIMIT ((uint64_t)1000ULL)
 #define API_FAR ((int64_t)9223372036854775807LL)
 #if UINTPTR_MAX == 0xFFFFFFFFu
@@ -2151,9 +2159,6 @@ void api_Hasher_free(api_Hasher *self);
 void api_IdKey_free(api_IdKey *self);
 bool api_IdKey_eq(const api_IdKey *a, const api_IdKey *b, std_status *status);
 uint64_t api_IdKey_hash(const api_IdKey *self, std_status *status);
-void api_Size_free(api_Size *self);
-bool api_Size_eq(const api_Size *a, const api_Size *b);
-API_MUST_USE std_buf api_Size_debug(const api_Size *self);
 void api_Point_free(api_Point *self);
 bool api_Point_eq(const api_Point *a, const api_Point *b);
 API_MUST_USE std_buf api_Point_debug(const api_Point *self);
@@ -2489,15 +2494,6 @@ void api_clash_Underscored_free(api_clash_Underscored *self);
 bool api_clash_Underscored_eq(const api_clash_Underscored *a, const api_clash_Underscored *b);
 API_MUST_USE std_buf api_clash_Underscored_debug(const api_clash_Underscored *self);
 api_clash_Underscored api_clash_Underscored_default(void);
-void api_tls_policy_Lifetime_free(api_tls_policy_Lifetime *self);
-bool api_tls_policy_Lifetime_eq(const api_tls_policy_Lifetime *a, const api_tls_policy_Lifetime *b);
-API_MUST_USE std_buf api_tls_policy_Lifetime_debug(const api_tls_policy_Lifetime *self);
-bool api_IoErrorKind_eq(const api_IoErrorKind *a, const api_IoErrorKind *b);
-uint64_t api_IoErrorKind_hash(const api_IoErrorKind *self);
-int8_t api_IoErrorKind_partial_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
-int8_t api_IoErrorKind_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
-API_MUST_USE std_buf api_IoErrorKind_to_string(const api_IoErrorKind *self);
-API_MUST_USE std_buf api_IoErrorKind_debug(const api_IoErrorKind *self);
 void api_Core_free(api_Core *self);
 void api_Choice_free(api_Choice *self);
 void api_Array_free(api_Array *self);
@@ -2612,11 +2608,6 @@ void api_clash_Tank_awaited_future_free(api_clash_Tank_awaited_future *future);
 void api_clash_Shift_free(api_clash_Shift_ *self);
 bool api_clash_Shift_eq(const api_clash_Shift_ *a, const api_clash_Shift_ *b);
 API_MUST_USE std_buf api_clash_Shift_debug(const api_clash_Shift_ *self);
-bool api_Level_eq(const api_Level *a, const api_Level *b);
-uint64_t api_Level_hash(const api_Level *self);
-int8_t api_Level_partial_cmp(const api_Level *a, const api_Level *b);
-int8_t api_Level_cmp(const api_Level *a, const api_Level *b);
-API_MUST_USE std_buf api_Level_to_string(const api_Level *self);
 void api_Board_free(api_Board *self);
 void api_Board_drop(api_Board *self, std_status *status);
 static inline api_Board_ref api_Board_as_ref(const api_Board *self) {
@@ -3309,27 +3300,6 @@ static inline api_KeyIndex_mut api_KeyIndex_as_mut(api_KeyIndex *self) {
 API_MUST_USE api_KeyIndex *api_KeyIndex_new(api_vec_Key keys, std_status *status);
 bool api_KeyIndex_contains(const api_KeyIndex *self, const api_Key *key, std_status *status);
 bool api_KeyIndex_contains_ref(api_KeyIndex_ref self, api_Key_ref key, std_status *status);
-void api_Area_free(api_Area *self);
-bool api_Area_borrowed(const api_Area *self);
-static inline api_Area_ref api_Area_as_ref(const api_Area *self) {
-	api_Area_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_Area_mut api_Area_as_mut(api_Area *self) {
-	api_Area_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE api_Area *api_Area_clone(const api_Area *self, std_status *status);
-API_MUST_USE std_buf api_Area_debug(const api_Area *self, std_status *status);
-API_MUST_USE api_Area *api_Area_clone_ref(api_Area_ref self, std_status *status);
-API_MUST_USE std_buf api_Area_debug_ref(api_Area_ref self, std_status *status);
-API_MUST_USE api_Area *api_Area_new(api_Size size);
-api_Size api_Area_size(const api_Area *self, std_status *status);
-api_Size api_Area_size_ref(api_Area_ref self, std_status *status);
-uint64_t api_Area_pixels(const api_Area *self, std_status *status);
-uint64_t api_Area_pixels_ref(api_Area_ref self, std_status *status);
-uint64_t api_Area_scaled_Point(const api_Area *self, api_Point by, std_status *status);
-uint64_t api_Area_scaled_Point_ref(api_Area_ref self, api_Point by, std_status *status);
 void api_Counter_free(api_Counter *self);
 void api_Counter_drop(api_Counter *self, std_status *status);
 static inline api_Counter_ref api_Counter_as_ref(const api_Counter *self) {
@@ -4266,98 +4236,6 @@ API_MUST_USE api_clash_Notch_ *api_clash_Notch_default(void);
 API_MUST_USE api_clash_Notch_ *api_clash_Notch_new(uint32_t count);
 uint32_t api_clash_Notch_count(const api_clash_Notch_ *self, std_status *status);
 uint32_t api_clash_Notch_count_ref(api_clash_Notch_ref self, std_status *status);
-void api_tls_Session_free(api_tls_Session *self);
-static inline api_tls_Session_ref api_tls_Session_as_ref(const api_tls_Session *self) {
-	api_tls_Session_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_tls_Session_mut api_tls_Session_as_mut(api_tls_Session *self) {
-	api_tls_Session_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE std_buf api_tls_Session_alpn(const api_tls_Session *self, std_status *status);
-API_MUST_USE std_buf api_tls_Session_alpn_ref(api_tls_Session_ref self, std_status *status);
-api_tls_policy_Lifetime api_tls_Session_lifetime(const api_tls_Session *self, std_status *status);
-api_tls_policy_Lifetime api_tls_Session_lifetime_ref(api_tls_Session_ref self, std_status *status);
-void api_Url_free(api_Url *self);
-void api_Url_drop(api_Url *self, std_status *status);
-bool api_Url_borrowed(const api_Url *self);
-static inline api_Url_ref api_Url_as_ref(const api_Url *self) {
-	api_Url_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_Url_mut api_Url_as_mut(api_Url *self) {
-	api_Url_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE api_Url *api_Url_clone(const api_Url *self, std_status *status);
-bool api_Url_eq(const api_Url *a, const api_Url *b, std_status *status);
-uint64_t api_Url_hash(const api_Url *self, std_status *status);
-int8_t api_Url_partial_cmp(const api_Url *a, const api_Url *b, std_status *status);
-int8_t api_Url_cmp(const api_Url *a, const api_Url *b, std_status *status);
-API_MUST_USE std_buf api_Url_to_string(const api_Url *self, std_status *status);
-API_MUST_USE std_buf api_Url_debug(const api_Url *self, std_status *status);
-API_MUST_USE api_Url *api_Url_clone_ref(api_Url_ref self, std_status *status);
-bool api_Url_eq_ref(api_Url_ref a, api_Url_ref b, std_status *status);
-uint64_t api_Url_hash_ref(api_Url_ref self, std_status *status);
-int8_t api_Url_partial_cmp_ref(api_Url_ref a, api_Url_ref b, std_status *status);
-int8_t api_Url_cmp_ref(api_Url_ref a, api_Url_ref b, std_status *status);
-API_MUST_USE std_buf api_Url_to_string_ref(api_Url_ref self, std_status *status);
-API_MUST_USE std_buf api_Url_debug_ref(api_Url_ref self, std_status *status);
-API_MUST_USE bool api_Url_parse(std_buf input, api_Url **out, std_buf *err);
-void api_Json_free(api_Json *self);
-void api_Json_drop(api_Json *self, std_status *status);
-static inline api_Json_ref api_Json_as_ref(const api_Json *self) {
-	api_Json_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_Json_mut api_Json_as_mut(api_Json *self) {
-	api_Json_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE bool api_Json_parse(std_buf input, api_Json **out, std_buf *err);
-API_MUST_USE std_buf api_Json_to_text(const api_Json *self, std_status *status);
-API_MUST_USE std_buf api_Json_to_text_ref(api_Json_ref self, std_status *status);
-void api_Instant_free(api_Instant *self);
-bool api_Instant_borrowed(const api_Instant *self);
-API_MUST_USE api_Instant *api_Instant_clone(const api_Instant *self, std_status *status);
-bool api_Instant_eq(const api_Instant *a, const api_Instant *b, std_status *status);
-uint64_t api_Instant_hash(const api_Instant *self, std_status *status);
-int8_t api_Instant_partial_cmp(const api_Instant *a, const api_Instant *b, std_status *status);
-int8_t api_Instant_cmp(const api_Instant *a, const api_Instant *b, std_status *status);
-API_MUST_USE std_buf api_Instant_debug(const api_Instant *self, std_status *status);
-void api_IoError_free(api_IoError *self);
-void api_IoError_drop(api_IoError *self, std_status *status);
-static inline api_IoError_ref api_IoError_as_ref(const api_IoError *self) {
-	api_IoError_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_IoError_mut api_IoError_as_mut(api_IoError *self) {
-	api_IoError_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE std_buf api_IoError_to_string(const api_IoError *self, std_status *status);
-API_MUST_USE std_buf api_IoError_debug(const api_IoError *self, std_status *status);
-API_MUST_USE std_buf api_IoError_to_string_ref(api_IoError_ref self, std_status *status);
-API_MUST_USE std_buf api_IoError_debug_ref(api_IoError_ref self, std_status *status);
-api_IoErrorKind api_IoError_kind(const api_IoError *self, std_status *status);
-api_IoErrorKind api_IoError_kind_ref(api_IoError_ref self, std_status *status);
-api_option_i32 api_IoError_raw_os_error(const api_IoError *self, std_status *status);
-api_option_i32 api_IoError_raw_os_error_ref(api_IoError_ref self, std_status *status);
-void api_std_num_ParseIntError_free(api_std_num_ParseIntError *self);
-void api_std_num_ParseIntError_drop(api_std_num_ParseIntError *self, std_status *status);
-void api_tls_Config_free(api_tls_Config *self);
-void api_tls_Config_drop(api_tls_Config *self, std_status *status);
-bool api_tls_Config_borrowed(const api_tls_Config *self);
-API_MUST_USE api_tls_Config *api_tls_Config_clone(const api_tls_Config *self, std_status *status);
-void api_tls_Cert_free(api_tls_Cert *self);
-void api_tls_Cert_drop(api_tls_Cert *self, std_status *status);
-void api_tls_Resolver_free(api_tls_Resolver *self);
-void api_tls_Resolver_drop(api_tls_Resolver *self, std_status *status);
-bool api_tls_Resolver_borrowed(const api_tls_Resolver *self);
-API_MUST_USE api_tls_Resolver *api_tls_Resolver_clone(const api_tls_Resolver *self, std_status *status);
-void api_tls_Codec_free(api_tls_Codec *self);
-void api_tls_Codec_drop(api_tls_Codec *self, std_status *status);
 void api_Spawned_free(api_Spawned *self);
 void api_Spawned_drop(api_Spawned *self, std_status *status);
 static inline api_Spawned_ref api_Spawned_as_ref(const api_Spawned *self) {
@@ -5206,6 +5084,203 @@ void api_pend_holding_future_free(api_pend_holding_future *future);
 API_MUST_USE std_waker api_log_waker(api_Log log);
 void api_hook(void (*f)(void *data), void *f_data, void (*f_free)(void *data));
 void api_unhook(void);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_CORE
+#define API_H_CRATE_CORE
+#ifdef __cplusplus
+extern "C" {
+#endif
+bool api_IoErrorKind_eq(const api_IoErrorKind *a, const api_IoErrorKind *b);
+uint64_t api_IoErrorKind_hash(const api_IoErrorKind *self);
+int8_t api_IoErrorKind_partial_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
+int8_t api_IoErrorKind_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
+API_MUST_USE std_buf api_IoErrorKind_to_string(const api_IoErrorKind *self);
+API_MUST_USE std_buf api_IoErrorKind_debug(const api_IoErrorKind *self);
+void api_IoError_free(api_IoError *self);
+void api_IoError_drop(api_IoError *self, std_status *status);
+static inline api_IoError_ref api_IoError_as_ref(const api_IoError *self) {
+	api_IoError_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_IoError_mut api_IoError_as_mut(api_IoError *self) {
+	api_IoError_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE std_buf api_IoError_to_string(const api_IoError *self, std_status *status);
+API_MUST_USE std_buf api_IoError_debug(const api_IoError *self, std_status *status);
+API_MUST_USE std_buf api_IoError_to_string_ref(api_IoError_ref self, std_status *status);
+API_MUST_USE std_buf api_IoError_debug_ref(api_IoError_ref self, std_status *status);
+api_IoErrorKind api_IoError_kind(const api_IoError *self, std_status *status);
+api_IoErrorKind api_IoError_kind_ref(api_IoError_ref self, std_status *status);
+api_option_i32 api_IoError_raw_os_error(const api_IoError *self, std_status *status);
+api_option_i32 api_IoError_raw_os_error_ref(api_IoError_ref self, std_status *status);
+void api_std_num_ParseIntError_free(api_std_num_ParseIntError *self);
+void api_std_num_ParseIntError_drop(api_std_num_ParseIntError *self, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_DEP
+#define API_H_CRATE_DEP
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_Size_free(api_Size *self);
+bool api_Size_eq(const api_Size *a, const api_Size *b);
+API_MUST_USE std_buf api_Size_debug(const api_Size *self);
+void api_Area_free(api_Area *self);
+bool api_Area_borrowed(const api_Area *self);
+static inline api_Area_ref api_Area_as_ref(const api_Area *self) {
+	api_Area_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Area_mut api_Area_as_mut(api_Area *self) {
+	api_Area_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Area *api_Area_clone(const api_Area *self, std_status *status);
+API_MUST_USE std_buf api_Area_debug(const api_Area *self, std_status *status);
+API_MUST_USE api_Area *api_Area_clone_ref(api_Area_ref self, std_status *status);
+API_MUST_USE std_buf api_Area_debug_ref(api_Area_ref self, std_status *status);
+API_MUST_USE api_Area *api_Area_new(api_Size size);
+api_Size api_Area_size(const api_Area *self, std_status *status);
+api_Size api_Area_size_ref(api_Area_ref self, std_status *status);
+uint64_t api_Area_pixels(const api_Area *self, std_status *status);
+uint64_t api_Area_pixels_ref(api_Area_ref self, std_status *status);
+uint64_t api_Area_scaled_Point(const api_Area *self, api_Point by, std_status *status);
+uint64_t api_Area_scaled_Point_ref(api_Area_ref self, api_Point by, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_SERDEJSON
+#define API_H_CRATE_SERDEJSON
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_Json_free(api_Json *self);
+void api_Json_drop(api_Json *self, std_status *status);
+static inline api_Json_ref api_Json_as_ref(const api_Json *self) {
+	api_Json_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Json_mut api_Json_as_mut(api_Json *self) {
+	api_Json_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE bool api_Json_parse(std_buf input, api_Json **out, std_buf *err);
+API_MUST_USE std_buf api_Json_to_text(const api_Json *self, std_status *status);
+API_MUST_USE std_buf api_Json_to_text_ref(api_Json_ref self, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_STD_
+#define API_H_CRATE_STD_
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_Instant_free(api_Instant *self);
+bool api_Instant_borrowed(const api_Instant *self);
+API_MUST_USE api_Instant *api_Instant_clone(const api_Instant *self, std_status *status);
+bool api_Instant_eq(const api_Instant *a, const api_Instant *b, std_status *status);
+uint64_t api_Instant_hash(const api_Instant *self, std_status *status);
+int8_t api_Instant_partial_cmp(const api_Instant *a, const api_Instant *b, std_status *status);
+int8_t api_Instant_cmp(const api_Instant *a, const api_Instant *b, std_status *status);
+API_MUST_USE std_buf api_Instant_debug(const api_Instant *self, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_TLS
+#define API_H_CRATE_TLS
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_tls_policy_Lifetime_free(api_tls_policy_Lifetime *self);
+bool api_tls_policy_Lifetime_eq(const api_tls_policy_Lifetime *a, const api_tls_policy_Lifetime *b);
+API_MUST_USE std_buf api_tls_policy_Lifetime_debug(const api_tls_policy_Lifetime *self);
+void api_tls_Session_free(api_tls_Session *self);
+static inline api_tls_Session_ref api_tls_Session_as_ref(const api_tls_Session *self) {
+	api_tls_Session_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_tls_Session_mut api_tls_Session_as_mut(api_tls_Session *self) {
+	api_tls_Session_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE std_buf api_tls_Session_alpn(const api_tls_Session *self, std_status *status);
+API_MUST_USE std_buf api_tls_Session_alpn_ref(api_tls_Session_ref self, std_status *status);
+api_tls_policy_Lifetime api_tls_Session_lifetime(const api_tls_Session *self, std_status *status);
+api_tls_policy_Lifetime api_tls_Session_lifetime_ref(api_tls_Session_ref self, std_status *status);
+void api_tls_Config_free(api_tls_Config *self);
+void api_tls_Config_drop(api_tls_Config *self, std_status *status);
+bool api_tls_Config_borrowed(const api_tls_Config *self);
+API_MUST_USE api_tls_Config *api_tls_Config_clone(const api_tls_Config *self, std_status *status);
+void api_tls_Cert_free(api_tls_Cert *self);
+void api_tls_Cert_drop(api_tls_Cert *self, std_status *status);
+void api_tls_Resolver_free(api_tls_Resolver *self);
+void api_tls_Resolver_drop(api_tls_Resolver *self, std_status *status);
+bool api_tls_Resolver_borrowed(const api_tls_Resolver *self);
+API_MUST_USE api_tls_Resolver *api_tls_Resolver_clone(const api_tls_Resolver *self, std_status *status);
+void api_tls_Codec_free(api_tls_Codec *self);
+void api_tls_Codec_drop(api_tls_Codec *self, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_TRACINGCORE
+#define API_H_CRATE_TRACINGCORE
+#ifdef __cplusplus
+extern "C" {
+#endif
+bool api_Level_eq(const api_Level *a, const api_Level *b);
+uint64_t api_Level_hash(const api_Level *self);
+int8_t api_Level_partial_cmp(const api_Level *a, const api_Level *b);
+int8_t api_Level_cmp(const api_Level *a, const api_Level *b);
+API_MUST_USE std_buf api_Level_to_string(const api_Level *self);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_URL
+#define API_H_CRATE_URL
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_Url_free(api_Url *self);
+void api_Url_drop(api_Url *self, std_status *status);
+bool api_Url_borrowed(const api_Url *self);
+static inline api_Url_ref api_Url_as_ref(const api_Url *self) {
+	api_Url_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Url_mut api_Url_as_mut(api_Url *self) {
+	api_Url_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Url *api_Url_clone(const api_Url *self, std_status *status);
+bool api_Url_eq(const api_Url *a, const api_Url *b, std_status *status);
+uint64_t api_Url_hash(const api_Url *self, std_status *status);
+int8_t api_Url_partial_cmp(const api_Url *a, const api_Url *b, std_status *status);
+int8_t api_Url_cmp(const api_Url *a, const api_Url *b, std_status *status);
+API_MUST_USE std_buf api_Url_to_string(const api_Url *self, std_status *status);
+API_MUST_USE std_buf api_Url_debug(const api_Url *self, std_status *status);
+API_MUST_USE api_Url *api_Url_clone_ref(api_Url_ref self, std_status *status);
+bool api_Url_eq_ref(api_Url_ref a, api_Url_ref b, std_status *status);
+uint64_t api_Url_hash_ref(api_Url_ref self, std_status *status);
+int8_t api_Url_partial_cmp_ref(api_Url_ref a, api_Url_ref b, std_status *status);
+int8_t api_Url_cmp_ref(api_Url_ref a, api_Url_ref b, std_status *status);
+API_MUST_USE std_buf api_Url_to_string_ref(api_Url_ref self, std_status *status);
+API_MUST_USE std_buf api_Url_debug_ref(api_Url_ref self, std_status *status);
+API_MUST_USE bool api_Url_parse(std_buf input, api_Url **out, std_buf *err);
+#ifdef __cplusplus
+}
+#endif
+#endif
 #ifdef __cplusplus
 }
 #endif

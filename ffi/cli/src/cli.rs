@@ -9,14 +9,15 @@ use rust2_driver_launch::cargo::{Args, Check, Output, Wrap};
 use rust2_driver_launch::Toolchain;
 use rust2_ir::extract::{self, CallbackContext, Mode, config};
 
-const USAGE: &str = "usage: rust2-ffi (--out <dir> | --census <dir> | --api <file>) [--manifest-path <Cargo.toml>] [--target <triple>]... [--with <file>]... [--baseline <api.json>] [-- <cargo args>]
+const USAGE: &str = "usage: rust2-ffi (--out <dir> | --census <dir> | --api <file>) [--manifest-path <Cargo.toml>] [--target <triple>]... [--with <file>]... [--with-default <file>]... [--import <api.json>]... [--baseline <api.json>] [-- <cargo args>]
 
 Exports the pub API of the package's library, following its `pub use` re-exports into
 other crates, as one library: a crate in <dir> that builds the C ABI, with its C header
 in <dir>/include, every C name prefixed by the library's crate name. An item that cannot
 export fails the export. The package's Cargo.toml is in the current directory unless
 --manifest-path says where. Cargo args, such as --features, are passed to `cargo check`,
-which checks the release profile unless they pick another, as a library ships.
+which checks the release profile unless they pick another. An export enables all features
+unless given --features, -F or --no-default-features.
 
 --target exports the API the package has on that target, the host by default, whatever
 cargo's config names: its `cfg`s and its layouts. Given several times, it exports each
@@ -26,6 +27,10 @@ alone.
 
 --api writes one target's API to <file> instead of exporting, for an export on another
 host, whose C toolchain the check of a target may need, to add with --with <file>.
+--with-default adds a second check of a target with its default features. The two
+builds share one binding and contract. The reduced crate is in <dir>/default.
+--import adds a dependency's exported API as a lower package of this family.
+Pass the resulting family library to every package in the app.
 
 Each export writes its API, of every target it serves, to <dir>/api.json. --baseline
 fails the export where its API breaks the one an earlier export wrote there: an item
@@ -98,6 +103,17 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		return Ok(ExitCode::SUCCESS);
 	};
 	args.cargo = ungroup(&args.cargo);
+	let original = args.manifest.clone();
+	let dir = original.parent().expect("a manifest path has a parent");
+	let requested = Picks::parse(&args.cargo, dir)?;
+	if requested.named.is_empty()
+		&& !requested
+			.flags
+			.iter()
+			.any(|f| matches!(*f, "--no-default-features" | "--all-features"))
+	{
+		args.cargo.insert(0, "--all-features".into());
+	}
 	let toolchain = Toolchain::resolve("rust2-ffi")?;
 	let exe = extractor()?;
 	let mut targets = own.targets;
@@ -136,14 +152,29 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			));
 		}
 	}
-	if !exporting && (targets.len() > 1 || !own.with.is_empty()) {
+	if !exporting && (targets.len() > 1 || !own.with.is_empty() || !own.defaults.is_empty()) {
 		return Err(format!(
 			"--census and --api write one target's: give at most one --target and no --with\n\n{USAGE}"
 		));
 	}
-	let dir = args.manifest.parent().expect("a manifest path has a parent");
+	if !own.imports.is_empty() {
+		if !exporting {
+			return Err("--import needs --out".into());
+		}
+		let mut platforms = targets.clone();
+		for path in &own.with {
+			platforms.extend(rust2_ir::Target::read(path)?.api.targets);
+		}
+		args.manifest = family(
+			&args.manifest,
+			out,
+			&own.imports,
+			&platforms,
+			&Picks::parse(&args.cargo, dir)?,
+		)?;
+	}
 	let picks = Picks::parse(&args.cargo, dir)?;
-	let (facade, patch, checked) = facade(&args.manifest, &targets, &picks)?;
+	let (facade, patch, checked) = facade(&args.manifest, &targets, &picks, &own.with, own.api.is_some())?;
 	let crates = crates(&checked.metadata, &checked.top)?;
 	let profile = check_profile(&args.cargo, &checked.metadata.workspace_root)?;
 	// The check's cargo args, with `--release` first where they pick no profile, so as not to
@@ -153,7 +184,37 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		false => [profile.args.clone(), args.cargo.clone()].concat(),
 	};
 	let line = config::line(&facade);
-	let vars = profile.vars.join(",");
+	let mut forwarded = Vec::new();
+	for selection in &picks.named {
+		let Some((dep, feature)) = selection.split_once('/') else {
+			continue;
+		};
+		if dep == facade.name {
+			continue;
+		}
+		let packages = &checked.metadata.packages;
+		let top = packages.iter().find(|p| p.id == checked.top).expect("checked package");
+		let name = top
+			.dependencies
+			.iter()
+			.find(|d| d.kind.is_none() && d.rename.as_ref().unwrap_or(&d.name) == dep)
+			.ok_or_else(|| format!("unknown dependency {dep}"))?;
+		let node = checked
+			.metadata
+			.resolve
+			.nodes
+			.iter()
+			.find(|n| n.id == checked.top)
+			.expect("checked package");
+		let lib = node
+			.deps
+			.iter()
+			.filter_map(|edge| packages.iter().find(|p| p.id == edge.pkg && p.name == name.name))
+			.flat_map(|p| &p.targets)
+			.find(|t| t.kind.iter().any(|k| k.contains("lib")))
+			.ok_or_else(|| format!("could not resolve {dep}'s library"))?;
+		forwarded.push(format!("{}/{}", lib.name.replace('-', "_"), feature));
+	}
 	// A staged API's spans are relative to the workspace and cargo's home, which hold the
 	// same files at other paths on another host.
 	let cargo_home = std::env::var_os("CARGO_HOME")
@@ -180,6 +241,56 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		cmd
 	};
 	let queried = private_dir("callback")?;
+	// Cargo CLI features can name only direct dependencies. For a reduced check
+	// resolve the actual facade under the same extra dependencies as its glue.
+	let mut cargo = cargo;
+	let unified = if own.api.is_some()
+		&& let Some(input) = std::env::var_os("RUST2_FFI_UNIFY")
+	{
+		let extras: Vec<(String, String, Vec<String>)> =
+			serde_json::from_str(&input.to_string_lossy()).map_err(|e| format!("reading unified features: {e}"))?;
+		let packages = &checked.metadata.packages;
+		let top = packages.iter().find(|p| p.id == checked.top).expect("checked package");
+		let keys = dependency(top).ok_or("cannot name the facade")?;
+		let mut text = format!(
+			"[workspace]\n[package]\nname = \"rust2-unify\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[dependencies]\nfacade = {{ {keys}, default-features = false, features = {:?} }}\n",
+			picks.named
+		);
+		for (i, (name, version, features)) in extras.into_iter().enumerate() {
+			let matches: Vec<_> = packages
+				.iter()
+				.filter(|p| p.name == name && p.version == version)
+				.collect();
+			let [package] = matches.as_slice() else {
+				return Err(format!("cannot identify {name} {version} in the default resolution"));
+			};
+			let keys = dependency(package).ok_or_else(|| format!("cannot forward features to {name}"))?;
+			let lib = package
+				.targets
+				.iter()
+				.find(|t| t.kind.iter().any(|k| k.contains("lib")))
+				.ok_or_else(|| format!("{name} has no library"))?
+				.name
+				.replace('-', "_");
+			forwarded.extend(features.iter().map(|f| format!("{lib}/{f}")));
+			text.push_str(&format!(
+				"shared_{i} = {{ {keys}, default-features = false, features = {features:?} }}\n"
+			));
+		}
+		let mut settings = toml::from_str::<toml::Table>(&patch).map_err(|e| e.to_string())?;
+		settings.remove("checkout-runtime");
+		text.push_str(&toml::to_string(&settings).map_err(|e| e.to_string())?);
+		let path = queried.join("Cargo.toml");
+		rust2_ir::write(&path, &text)?;
+		rust2_ir::write(&queried.join("src/lib.rs"), "// Feature unification root.\n")?;
+		std::fs::copy(workspace.join("Cargo.lock"), queried.join("Cargo.lock")).map_err(|e| e.to_string())?;
+		cargo = profile.args.clone();
+		Some(path)
+	} else {
+		None
+	};
+	let vars = profile.vars.join(",");
+	let forwarded = forwarded.join(",");
 	// Each target's `cfg`s are written under its index, as a target may be a path.
 	let check = |index: usize, target: &str, output: (&str, &std::ffi::OsStr), merge: &std::ffi::OsStr| {
 		let rustflags = Rustflags::of(&checked.targets[target], target)?;
@@ -188,13 +299,13 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			tool: "rust2-ffi",
 			manifest: &args.manifest,
 			package: &facade.name,
-			root: None,
+			root: unified.as_deref(),
 			// Always named, so cargo's config never picks another: the exports are found on it.
 			target: Some(target),
 			args: &cargo,
 			target_dir: Some(&target_dir),
 			dir: None,
-			wrap: Wrap::Workspace,
+			wrap: if unified.is_some() { Wrap::All } else { Wrap::Workspace },
 			env: &[
 				// The wrapper writes the target's `cfg`s on cargo's query of it, which cargo
 				// would otherwise answer from its cache.
@@ -203,6 +314,11 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 				rustc,
 				added,
 				(config::env::PACKAGE, line.as_ref()),
+				(config::env::FORWARDED, forwarded.as_ref()),
+				(
+					config::env::FAMILY,
+					if own.imports.is_empty() { "0" } else { "1" }.as_ref(),
+				),
 				(config::env::CRATES, crates.as_ref()),
 				(config::env::MERGE, merge),
 				(config::env::ROOTS, roots.as_ref()),
@@ -223,6 +339,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	let stage = queried.join("stage");
 	let run = || {
 		let mut merge = own.with.clone();
+		merge.extend(own.defaults.iter().cloned());
 		for (index, target) in rest.iter().enumerate() {
 			let staged = crate::merge::staged(&stage, target);
 			let code = check(index, target, (config::env::API, staged.as_os_str()), "".as_ref())?;
@@ -245,6 +362,8 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 					out: out.clone(),
 					reuse: target_dir.join("exports").join(name),
 					baseline: own.baseline,
+					defaults: own.defaults.clone(),
+					imports: own.imports.clone(),
 					patch,
 				}
 			}
@@ -266,11 +385,21 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		return Ok(code);
 	}
 	lock(&checked, out, &picks)?;
+	if !own.defaults.is_empty() {
+		lock(&checked, &out.join("default"), &picks)?;
+	}
 	// The web binding is written when the export serves its target, whose host lacks what
 	// the generated crate may reach: walked in the facade's target directory, where cargo
 	// requests compilations beside the glue's, which mbx serves.
 	if !out.join("web").join("index.ts").exists() {
 		return Ok(code);
+	}
+	let mut manifests = vec![out.join("Cargo.toml")];
+	for path in &own.defaults {
+		let staged = rust2_ir::Target::read(path)?;
+		if staged.api.targets.iter().any(|t| t == rust2_wasm::TARGET) {
+			manifests.push(out.join("default/Cargo.toml"));
+		}
 	}
 	let glue = format!("{}-ffi", facade.name);
 	let own: Vec<String> = (checked.metadata.packages.iter())
@@ -290,28 +419,34 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		None => on_target(&args.manifest, rust2_wasm::TARGET, &picks)?.1,
 	};
 	let rustflags = Rustflags::of(&walked, rust2_wasm::TARGET)?;
-	let [flags, rustc, added] = rustflags.env();
-	Check {
-		tool: "rust2-ffi",
-		manifest: &out.join("Cargo.toml"),
-		package: &glue,
-		root: None,
-		target: Some(rust2_wasm::TARGET),
-		args: &cargo,
-		target_dir: Some(&target_dir),
-		dir: Some(picks.dir),
-		wrap: Wrap::Workspace,
-		env: &[
-			flags,
-			rustc,
-			added,
-			(crate::wasm::env::PACKAGE, glue.as_ref()),
-			(crate::wasm::env::OWN, own.as_ref()),
-			(crate::wasm::env::HOST, host.as_ref()),
-			(config::env::ROOTS, roots.as_ref()),
-		],
+	for manifest in manifests {
+		let [flags, rustc, added] = rustflags.env();
+		let code = Check {
+			tool: "rust2-ffi",
+			manifest: &manifest,
+			package: &glue,
+			root: None,
+			target: Some(rust2_wasm::TARGET),
+			args: &cargo,
+			target_dir: Some(&target_dir),
+			dir: Some(picks.dir),
+			wrap: Wrap::Workspace,
+			env: &[
+				flags,
+				rustc,
+				added,
+				(crate::wasm::env::PACKAGE, glue.as_ref()),
+				(crate::wasm::env::OWN, own.as_ref()),
+				(crate::wasm::env::HOST, host.as_ref()),
+				(config::env::ROOTS, roots.as_ref()),
+			],
+		}
+		.run_using(&exe, || cargo_command(&toolchain))?;
+		if code != ExitCode::SUCCESS {
+			return Ok(code);
+		}
 	}
-	.run_using(&exe, || cargo_command(&toolchain))
+	Ok(code)
 }
 
 /// The environment cargo checks `target`'s crates in: as rustc, the executable compiles every
@@ -529,6 +664,8 @@ struct Own {
 	targets: Vec<String>,
 	/// Each `--with`: another target's API, as `--api` wrote it.
 	with: Vec<PathBuf>,
+	defaults: Vec<PathBuf>,
+	imports: Vec<PathBuf>,
 	/// `--api`: write the target's API here instead of exporting.
 	api: Option<PathBuf>,
 	/// `--baseline`: the API an earlier export wrote, which this one's must not break.
@@ -542,6 +679,8 @@ impl Own {
 		let mut own = Self {
 			targets: Vec::new(),
 			with: Vec::new(),
+			defaults: Vec::new(),
+			imports: Vec::new(),
 			api: None,
 			baseline: None,
 		};
@@ -549,7 +688,10 @@ impl Own {
 		let mut args = args.iter();
 		while let Some(arg) = args.next() {
 			let flag = arg.as_str();
-			if !matches!(flag, "--target" | "--with" | "--api" | "--baseline") {
+			if !matches!(
+				flag,
+				"--target" | "--with" | "--with-default" | "--import" | "--api" | "--baseline"
+			) {
 				// The cargo args, and the rest after them, are cargo's.
 				if flag == "--" {
 					rest.push(arg.clone());
@@ -568,6 +710,8 @@ impl Own {
 				}
 				"--target" => own.targets.push(value.clone()),
 				"--with" => own.with.push(absolute(value)?),
+				"--with-default" => own.defaults.push(absolute(value)?),
+				"--import" => own.imports.push(absolute(value)?),
 				"--baseline" if own.baseline.is_some() => {
 					return Err(format!("--baseline is given twice\n\n{USAGE}"));
 				}
@@ -591,12 +735,183 @@ fn absolute(path: &str) -> Result<PathBuf, String> {
 	std::path::absolute(path).map_err(|err| format!("resolving {path}: {err}"))
 }
 
+/// Give the collector one root with the lower crates exposed at their own paths.
+/// rustc resolves re-exports by DefId, so a type in two signatures is collected
+/// only once, even if the upper crate uses a different name for it.
+fn family(
+	manifest: &Path,
+	out: &Path,
+	imports: &[PathBuf],
+	platforms: &[String],
+	picks: &Picks<'_>,
+) -> Result<PathBuf, String> {
+	let bytes = run_cargo(manifest, &["metadata", "--format-version", "1"], &[], picks)?;
+	let metadata: Metadata = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+	let source = manifest.canonicalize().map_err(|e| e.to_string())?;
+	let top = metadata
+		.packages
+		.iter()
+		.find(|p| p.manifest_path.canonicalize().is_ok_and(|path| path == source))
+		.ok_or_else(|| format!("{} is no package's manifest", manifest.display()))?;
+	// Cargo metadata also lists unrelated workspace members. Resolve by package ID
+	// through normal edges on every requested platform, independent of local aliases.
+	let mut reachable = Vec::new();
+	for target in platforms {
+		let bytes = run_cargo(
+			manifest,
+			&["metadata", "--format-version", "1", "--filter-platform", target],
+			&[],
+			picks,
+		)?;
+		let filtered: Metadata = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+		let graph: BTreeMap<_, _> = filtered.resolve.nodes.iter().map(|n| (&n.id, n)).collect();
+		let mut seen = BTreeSet::new();
+		let mut pending = vec![&top.id];
+		while let Some(id) = pending.pop() {
+			if !seen.insert(id.clone()) {
+				continue;
+			}
+			if let Some(node) = graph.get(id) {
+				pending.extend(
+					node.deps
+						.iter()
+						.filter(|d| d.dep_kinds.iter().any(|k| k.kind.is_none()))
+						.map(|d| &d.pkg),
+				);
+			}
+		}
+		seen.remove(&top.id);
+		reachable.push(seen);
+	}
+	let library = |p: &Package| {
+		p.targets
+			.iter()
+			.find(|t| t.kind.iter().any(|k| k.contains("lib")))
+			.map(|t| t.name.replace('-', "_"))
+	};
+	let upper = library(top).ok_or_else(|| format!("{} has no library", top.name))?;
+	let mut members = Vec::new();
+	let mut used = BTreeSet::from([upper.clone()]);
+	let mut prefix = upper.clone();
+	for path in imports {
+		let lower = rust2_ir::Target::read(path)?;
+		let name = lower
+			.names
+			.as_ref()
+			.and_then(|n| n.get("C"))
+			.and_then(|n| n.get("prefix"))
+			.ok_or_else(|| format!("{} is not an exported API", path.display()))?;
+		let matches: Vec<_> = metadata
+			.packages
+			.iter()
+			.filter(|p| {
+				p.name == lower.package
+					&& library(p).as_ref() == Some(name)
+					&& reachable.iter().all(|ids| ids.contains(&p.id))
+			})
+			.collect();
+		let [package] = matches.as_slice() else {
+			return Err(format!(
+				"--import {}: expected one resolved dependency named {}",
+				path.display(),
+				lower.package
+			));
+		};
+		if !used.insert(name.clone()) {
+			return Err(format!("--import {}: duplicate owner {name}", path.display()));
+		}
+		while !name.starts_with(&format!("{prefix}_")) {
+			let Some((shorter, _)) = prefix.rsplit_once('_') else {
+				prefix.clear();
+				break;
+			};
+			prefix = shorter.to_owned();
+		}
+		members.push((name.clone(), *package, lower.features, lower.target_features));
+	}
+	members.push((upper, top, Vec::new(), BTreeMap::new()));
+	let module = if prefix.is_empty() {
+		format!("{}_family", top.name.replace('-', "_"))
+	} else {
+		prefix.clone()
+	};
+	let mut text = format!(
+		"# Generated by rust2-ffi.\n[workspace]\n[package]\nname = \"{module}-family\"\nversion = {:?}\nedition = \"2024\"\n[lib]\nname = {module:?}\n[dependencies]\n",
+		top.version
+	);
+	let mut rust = String::from("// Generated by rust2-ffi.\n");
+	let mut targeted = BTreeMap::<String, String>::new();
+	let mut features = String::new();
+	for (i, (name, package, enabled, targets)) in members.iter().enumerate() {
+		let alias = format!("member_{i}");
+		let keys = dependency(package).ok_or_else(|| format!("cannot import {}", package.name))?;
+		text.push_str(&format!(
+			"{alias} = {{ {keys}, default-features = false, features = {enabled:?} }}\n"
+		));
+		for (target, extra) in targets {
+			if !target.ends_with("@default") {
+				targeted.entry(target.clone()).or_default().push_str(&format!(
+					"{alias} = {{ {keys}, default-features = false, features = {extra:?} }}\n"
+				));
+			}
+		}
+		let local = name.strip_prefix(&format!("{prefix}_")).unwrap_or(name);
+		rust.push_str(&format!("pub mod r#{local} {{ pub use {alias}::*; }}\n"));
+		if package.id == top.id {
+			for f in top.features.keys() {
+				features.push_str(&format!("{f:?} = [\"{alias}/{f}\"]\n"));
+			}
+		}
+	}
+	text.push_str(&format!("[features]\n{features}"));
+	for (target, lines) in targeted {
+		text.push_str(&format!("[target.{target:?}.dependencies]\n{lines}"));
+	}
+	let (patch, built) = patch(&metadata, top)?;
+	let manifest = metadata.workspace_root.join("Cargo.toml");
+	let source = std::fs::read_to_string(&manifest).map_err(|e| e.to_string())?;
+	if let Some(profile) = profile(&manifest, &source, &metadata.packages, top, &built)? {
+		text.push_str(
+			&toml::to_string(&toml::Table::from_iter([("profile".to_string(), profile.into())]))
+				.map_err(|e| e.to_string())?,
+		);
+	}
+	if !patch.is_empty() {
+		text.push_str(
+			&toml::to_string(&toml::Table::from_iter([("patch".to_owned(), patch.into())]))
+				.map_err(|e| e.to_string())?,
+		);
+	}
+	let root = out.join("family");
+	let path = root.join("Cargo.toml");
+	for file in [
+		&root,
+		&root.join("src"),
+		&path,
+		&root.join("src/lib.rs"),
+		&root.join("Cargo.lock"),
+	] {
+		if file.is_symlink() {
+			return Err(format!("--import: {} is a symlink", file.display()));
+		}
+	}
+	if root.exists() && !std::fs::read_to_string(&path).is_ok_and(|s| s.starts_with("# Generated by rust2-ffi.")) {
+		return Err(format!("--import: {} is not a generated family", root.display()));
+	}
+	rust2_ir::write(&path, &text)?;
+	rust2_ir::write(&root.join("src/lib.rs"), &rust)?;
+	std::fs::copy(metadata.workspace_root.join("Cargo.lock"), root.join("Cargo.lock")).map_err(|e| e.to_string())?;
+	Ok(path)
+}
+
 /// The facade, the package of `manifest`, then the patches it resolved with, as
 /// the callback context has them.
 fn facade(
 	manifest: &Path,
 	targets: &[String],
 	picks: &Picks<'_>,
+	staged: &[PathBuf],
+	staging: bool,
 ) -> Result<(rust2_ir::Package, String, Checked), String> {
 	// On the first target, which records what cargo passes its crates; each other's then.
 	let (output, first) = on_target(manifest, &targets[0], picks)?;
@@ -619,7 +934,9 @@ fn facade(
 	let Some(lib) = lib else {
 		return Err(format!("{} has no library", top.name));
 	};
-	picks.of_facade(top)?;
+	if !staging {
+		picks.of_facade(top)?;
+	}
 	let facade = rust2_ir::Package {
 		name: top.name.clone(),
 		lib: lib.name.replace('-', "_"),
@@ -627,8 +944,24 @@ fn facade(
 		dir: manifest.parent().expect("a manifest path has a parent").into(),
 		features: Vec::new(),
 	};
-	// Every platform's dependencies, which cargo resolves wherever the glue builds.
-	let output = run_cargo(manifest, &["metadata", "--format-version", "1"], &[], picks)?;
+	// The lockfile covers the union. An optional crate a staged target alone enables
+	// must be resolved here too, with its path on this host.
+	#[derive(serde::Deserialize)]
+	struct Selection {
+		features: Vec<String>,
+	}
+	let mut extra = BTreeSet::new();
+	if !picks.flags.contains(&"--all-features") {
+		for path in staged {
+			let data = std::fs::read(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+			let selection: Selection =
+				serde_json::from_slice(&data).map_err(|e| format!("reading {}: {e}", path.display()))?;
+			extra.extend(selection.features);
+		}
+	}
+	let mut union = picks.clone();
+	union.named.extend(extra.iter().map(String::as_str));
+	let output = run_cargo(manifest, &["metadata", "--format-version", "1"], &[], &union)?;
 	let resolved: Metadata = serde_json::from_slice(&output).map_err(|err| format!("reading cargo metadata: {err}"))?;
 	let patch = overrides(&resolved, top)?;
 	let checked = Checked {
@@ -1239,6 +1572,7 @@ fn profile_args(cargo: &[String]) -> Vec<String> {
 }
 
 /// What the cargo args pick for how the check resolves its dependencies.
+#[derive(Clone)]
 struct Picks<'a> {
 	/// Where cargo runs, which its config and a `--config` path are read from: the facade's.
 	dir: &'a Path,
@@ -1370,6 +1704,8 @@ struct Package {
 	manifest_path: PathBuf,
 	targets: Vec<Target>,
 	dependencies: Vec<Dependency>,
+	#[serde(default)]
+	features: BTreeMap<String, Vec<String>>,
 }
 
 impl Package {
@@ -1438,6 +1774,7 @@ mod tests {
 			manifest_path: manifest,
 			targets: Vec::new(),
 			dependencies: Vec::new(),
+			features: Default::default(),
 		};
 		let dep = |name: &str, pkg: &str| Dep {
 			name: name.into(),
@@ -1498,6 +1835,7 @@ mod tests {
 			manifest_path: PathBuf::new(),
 			targets: Vec::new(),
 			dependencies: Vec::new(),
+			features: Default::default(),
 		};
 		for (spec, version, want) in [
 			("foo", "1.0.0-alpha", true),

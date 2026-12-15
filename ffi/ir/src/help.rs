@@ -78,8 +78,8 @@ pub fn of(construct: &str) -> Option<&'static str> {
 			"export a `bool` or an integer below 128 bits, a value that evaluates at compile time, or a function returning the value"
 		}
 		"type" => "use a type the README's rules table maps, or wrap it in one of your own",
-		"Cow other than a returned string or bytes" => {
-			"take `&str`, `&[u8]`, or an owned value instead, and return `Cow` only as a whole `Cow<str>` or `Cow<[u8]>`"
+		"Cow other than a returned string or numeric slice" => {
+			"take a reference or an owned value instead, and return `Cow` only for `str` or slices of fixed-width numbers"
 		}
 		"Cow a future returns inside a collection" => {
 			"return the `Cow` itself, in an `Option`, or in a tuple, or collect owned `String`s or `Vec<u8>`s instead"

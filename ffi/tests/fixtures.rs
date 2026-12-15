@@ -327,6 +327,12 @@ fn cargo_config(dir: &Path) -> Vec<PathBuf> {
 /// time, and a test that clears the tree around `out` leaves it warm.
 fn exporter(name: &str, out: &Path, targets: &[&str], args: &[&std::ffi::OsStr], cargo: &[&str]) -> Command {
 	let fixture = fixtures_dir().join(name);
+	// These fixtures enable their deliberate breakages and refusals only for negative cases.
+	let cargo = if matches!(name, "lock" | "lacks") && cargo.is_empty() {
+		&["--no-default-features"][..]
+	} else {
+		cargo
+	};
 	let scratch = scratch();
 	let rel = out
 		.strip_prefix(&scratch)
@@ -4590,6 +4596,11 @@ fn api_node() {
 		// Replayed while the staged directory, which holds all they load, is unchanged.
 		let ran = |name: &str, args: &[&str], success: bool| {
 			let mut cmd = Command::new(runtime);
+			// The broken cases deliberately abort the addon. Bun's crash reporter
+			// otherwise starts a network request inheriting the test's output pipes.
+			if runtime == "bun" {
+				cmd.env("BUN_ENABLE_CRASH_REPORTING", "0");
+			}
 			if runtime == "deno" {
 				cmd.args(["run", "--allow-read", "--allow-env", "--allow-ffi"])
 					.env("DENO_DIR", scratch().join("deno"))
@@ -5364,6 +5375,7 @@ fn unreached_types() {
 		.arg(package.join("Cargo.toml"))
 		.arg("--out")
 		.arg(&out)
+		.args(["--", "--no-default-features"])
 		.env("CARGO_TARGET_DIR", package.join("build")));
 	let glue = std::fs::read_to_string(out.join("src/lib.rs")).unwrap();
 	// An `impl Iterator + '_` collected at the call holds no borrow past it.
@@ -5395,6 +5407,7 @@ fn unreached_types() {
 		.arg("--manifest-path")
 		.arg(package.join("Cargo.toml"))
 		.args(["--api", staged.to_str().unwrap(), "--target", WASM])
+		.args(["--", "--no-default-features"])
 		.env("CARGO_TARGET_DIR", package.join("build")));
 	let moved = scratch().join("unreached_types-moved");
 	let _ = std::fs::remove_dir_all(&moved);
@@ -5413,6 +5426,7 @@ fn unreached_types() {
 		.arg(moved.join("out"))
 		.arg("--with")
 		.arg(&staged)
+		.args(["--", "--no-default-features"])
 		.env("CARGO_TARGET_DIR", moved.join("build")));
 	let manifest = std::fs::read_to_string(moved.join("out/Cargo.toml")).unwrap();
 	// Relative to the export, or absolute where the scratch path holds a symlink.
@@ -6680,7 +6694,7 @@ fn remapped_spans() {
 	};
 	let spans = |name: &str, workspace: &Path, cache: Cache| {
 		let mut export = exporter(name, workspace, cache);
-		run(&mut export);
+		run(export.args(["--", "--no-default-features"]));
 		let api: serde_json::Value =
 			serde_json::from_slice(&std::fs::read(root.join(name).join("api.json")).unwrap()).unwrap();
 		let mut spans = Vec::new();
@@ -7194,7 +7208,7 @@ fn foreign_lib_name() {
 			(
 				"Cargo.toml",
 				"[package]\nname = \"foreign_lib_name\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"url\"\n\n\
-				[dependencies]\nurl_dep = { package = \"url\", version = \"2\" }\n\n[workspace]\n",
+				[dependencies]\nurl_dep = { package = \"url\", version = \"2\" }\nsmallvec = \"1.16\"\n[features]\nmedia = [\"url_dep/serde\", \"smallvec/serde\"]\n\n[workspace]\n",
 			),
 			(
 				"src/lib.rs",
@@ -7202,7 +7216,25 @@ fn foreign_lib_name() {
 			),
 		],
 	);
-	export_and_build(&package, &[]);
+	// Forwarded features must reuse both the adapter's and the runtime's dependency names.
+	let export = || {
+		let mut cmd = rust2_ffi();
+		cmd.arg("--manifest-path")
+			.arg(package.join("Cargo.toml"))
+			.env("CARGO_TARGET_DIR", package.join("build"));
+		cmd
+	};
+	let reduced = package.join("reduced.json");
+	run(export()
+		.arg("--api")
+		.arg(&reduced)
+		.args(["--", "--features", "url_dep/serde,smallvec/serde"]));
+	run(export()
+		.arg("--out")
+		.arg(package.join("out"))
+		.arg("--with-default")
+		.arg(reduced));
+	build_offline(&package.join("out/default"), &package.join("glue"));
 }
 
 /// A facade's own types keep their names, even where a foreign type's path and role name
@@ -7523,6 +7555,31 @@ fn target() {
 	let (_, joined) = export("joined", &["--with", staged.to_str().unwrap()]);
 	assert_eq!(joined, header);
 
+	// The full host API needs the optional feature. The limited target cannot even compile it.
+	let manifest = package.join("Cargo.toml");
+	let contents = std::fs::read_to_string(&manifest).unwrap();
+	std::fs::write(manifest, format!("{contents}\n[features]\nextra = []\n")).unwrap();
+	write_all(
+		&package,
+		&[(
+			"src/lib.rs",
+			"#[cfg(feature = \"extra\")] pub fn extra() -> u32 { 3 }\n\
+		#[cfg(all(feature = \"extra\", target_arch = \"wasm32\"))] compile_error!(\"unavailable\");\n",
+		)],
+	);
+	run(&mut exporter(&[
+		"--api",
+		staged.to_str().unwrap(),
+		"--target",
+		WASM,
+		"--",
+		"--no-default-features",
+	]));
+	let (limited, header) = export("limited", &["--with", staged.to_str().unwrap()]);
+	assert!(header.contains("targeted_extra("), "{header}");
+	run(&mut glue(&limited, &["--target", WASM]));
+	run(&mut glue(&limited, &[]));
+
 	// A census or a staged API is of one target.
 	for output in ["--census", "--api"] {
 		let out = package.join("one");
@@ -7532,6 +7589,308 @@ fn target() {
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(!output.status.success() && stderr.contains("one --target"), "{stderr}");
 	}
+}
+
+/// One generated Python file must accept either build and keep class registration
+/// stable even when the optional crate precedes a shared class in export order.
+#[test]
+fn family_variants() {
+	let dir = package(
+		"family",
+		&[
+			(
+				"Cargo.toml",
+				r#"[workspace]
+[package]
+name = "family"
+version = "0.1.0"
+edition = "2024"
+[features]
+media = ["dep:family-mux"]
+[dependencies]
+family-net = { path = "net" }
+family-mux = { path = "mux", optional = true }
+"#,
+			),
+			(
+				"net/Cargo.toml",
+				"[package]\nname='family-net'\nversion='0.1.0'\nedition='2024'\n[features]\nasync=[]\n",
+			),
+			(
+				"net/src/lib.rs",
+				r#"pub struct Client(u32);
+impl Client {
+    #[cfg(feature = "async")]
+    pub fn new(x: u32) -> Self { Self(x) }
+    pub fn value(&self) -> u32 { self.0 }
+    pub async fn later(&self, borrow: bool) -> std::borrow::Cow<'_, [f32]> {
+        self.samples(borrow)
+    }
+    pub fn samples(&self, borrow: bool) -> std::borrow::Cow<'_, [f32]> {
+        if borrow { std::borrow::Cow::Borrowed(&[-0.5]) }
+        else { std::borrow::Cow::Owned(vec![self.0 as f32]) }
+    }
+}"#,
+			),
+			(
+				"src/main.rs",
+				r#"use std::future::Future;
+use std::task::{Context, Waker};
+fn main() {
+    let client = family_net::Client::new(42);
+    for borrow in [true, false] {
+        let mut future = std::pin::pin!(client.later(borrow));
+        let result = future.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+        println!("{:?} {:?}", client.samples(borrow), match result { std::task::Poll::Ready(v) => v, _ => unreachable!() });
+    }
+}"#,
+			),
+			(
+				"mux/Cargo.toml",
+				"[package]\nname='family-mux'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nfamily-net={path='../net',features=['async']}\n",
+			),
+			(
+				"mux/src/lib.rs",
+				"pub const MEDIA: u32 = 1; pub fn read(c: &family_net::Client) -> u32 { c.value() }",
+			),
+			(
+				"src/lib.rs",
+				r#"#[cfg(feature = "media")]
+pub mod mux { pub use family_mux::*; }
+pub mod net { pub use family_net::*; }"#,
+			),
+		],
+	);
+	let export = |output: &str, path: &str| {
+		let mut cmd = rust2_ffi();
+		cmd.arg("--manifest-path")
+			.arg(dir.join("Cargo.toml"))
+			.arg(output)
+			.arg(dir.join(path))
+			.env("CARGO_TARGET_DIR", dir.join("build"));
+		cmd
+	};
+	run(export("--api", "net.json")
+		.env("RUST2_FFI_UNIFY", r#"[["family-net","0.1.0",["async"]]]"#)
+		.args(["--", "--no-default-features"]));
+	run(export("--out", "out").arg("--with-default").arg(dir.join("net.json")));
+	let out = dir.join("out");
+	let lib = PYTHON_LIB.replace("api", "family");
+	let include = out.join("include/family");
+	let net = std::fs::read_to_string(include.join("net.h")).unwrap();
+	let mux = std::fs::read_to_string(include.join("mux.h")).unwrap();
+	assert!(net.contains("family_net_Client_new") && !net.contains("family_mux_read"));
+	assert!(mux.contains("family_mux_read") && !mux.contains("family_net_Client_new"));
+	let python = dir.join("variants");
+	if python.exists() {
+		std::fs::remove_dir_all(&python).unwrap();
+	}
+	copy_python(&out, "family", &python);
+	for name in ["family_net.py", "family_mux.py"] {
+		step::copy(&out.join("python/packages").join(name), &python.join(name));
+	}
+	let core = python.join("family");
+	std::fs::create_dir_all(&core).unwrap();
+	std::fs::rename(python.join("family.py"), core.join("__init__.py")).unwrap();
+	step::write(&core.join("_release"), "0.1.0");
+	let platform = dir.join("platform");
+	if platform.exists() {
+		std::fs::remove_dir_all(&platform).unwrap();
+	}
+	let reference = run(cargo()
+		.current_dir(&dir)
+		.args(["run", "--quiet", "--features", "family-net/async"])
+		.env("CARGO_TARGET_DIR", dir.join("build")));
+	let stale = platform.join("family_native_all");
+	std::fs::create_dir_all(&stale).unwrap();
+	step::write(&stale.join("_release"), "0.0.1");
+	step::write(&stale.join(&lib), "wrong release");
+	for (source, variant, test) in [
+		(out.join("default"), "default", "assert c.value() == 42"),
+		(
+			out.clone(),
+			"all",
+			"import family_mux; assert family_mux.mux_read(c) == 42",
+		),
+	] {
+		let target = dir.join("glue");
+		python_glue(&source, &target);
+		let native = platform.join(format!("family_native_{variant}"));
+		std::fs::create_dir_all(&native).unwrap();
+		step::write(&native.join("_release"), "0.1.0");
+		step::copy(&target.join("debug").join(&lib), &native.join(&lib));
+		let actual = run(Command::new("python3")
+			.current_dir(&python)
+			.env("PYTHONPATH", &platform)
+			.arg("-c")
+			.arg(format!(
+				r#"import asyncio, family_net
+c = family_net.NetClient.new(42)
+async def check():
+    for borrow in (True, False):
+        print(c.samples(borrow).tolist(), (await c.later(borrow)).tolist())
+asyncio.run(check())
+{test}"#
+			)));
+		assert_eq!(printed(&actual), printed(&reference));
+	}
+	let generated = [
+		"python/packages/family_mux.py",
+		"swift/packages/FamilyMux.swift",
+		"kotlin/packages/mux.kt",
+		"default/build.rs",
+		"default/Cargo.toml",
+		"default/Cargo.lock",
+	];
+	let siblings = [
+		"python/packages/app.py",
+		"swift/packages/App.swift",
+		"kotlin/packages/app.kt",
+		"default/app.rs",
+	];
+	for path in siblings {
+		step::write(&out.join(path), "my code");
+	}
+	let full = || {
+		let mut cmd = export("--out", "out");
+		cmd.arg("--with-default").arg(dir.join("net.json"));
+		cmd
+	};
+	let stray = out.join("python/packages/old.py");
+	step::write(&stray, "# Generated by rust2-ffi.\n");
+	run(&mut full());
+	assert!(!stray.exists());
+	// A conflict on a cache hit must be detected before pruning the stray file.
+	let file = out.join("python/packages/family_mux.py");
+	let before = std::fs::read(&file).unwrap();
+	step::write(&file, "my code");
+	step::write(&stray, "# Generated by rust2-ffi.\n");
+	let result = full().output().unwrap();
+	failed(&result, "handwritten destination");
+	assert!(String::from_utf8_lossy(&result.stderr).contains("refusing to overwrite"));
+	assert!(stray.exists());
+	assert_eq!(std::fs::read_to_string(&file).unwrap(), "my code");
+	std::fs::write(file, before).unwrap();
+	run(export("--out", "out").args(["--", "--no-default-features"]));
+	for path in generated {
+		assert!(!out.join(path).exists(), "{path}");
+	}
+	for path in siblings {
+		assert_eq!(std::fs::read_to_string(out.join(path)).unwrap(), "my code");
+	}
+}
+
+#[test]
+fn default_only_item() {
+	let dir = package(
+		"default-only",
+		&[
+			(
+				"Cargo.toml",
+				"[workspace]\n[package]\nname='subset'\nversion='0.1.0'\nedition='2024'\n[features]\nmedia=[]\n",
+			),
+			(
+				"src/lib.rs",
+				"#[cfg(not(feature = \"media\"))]\npub const ONLY: u32 = 3;\npub fn both() {}\n",
+			),
+		],
+	);
+	let mut command = rust2_ffi();
+	command.current_dir(&dir);
+	run(command.args(["--api", "default.json", "--", "--no-default-features"]));
+	let output = rust2_ffi()
+		.current_dir(&dir)
+		.args(["--out", "out", "--with-default", "default.json"])
+		.output()
+		.unwrap();
+	failed(&output, "default-only constant");
+	let err = String::from_utf8_lossy(&output.stderr);
+	assert!(
+		err.contains("only in the default API") && err.contains("ONLY") && err.contains("lib.rs:2"),
+		"{err}"
+	);
+}
+
+#[test]
+fn family_imports() {
+	// The lower crate's public path wins even when mux shortens it.
+	let dir = package(
+		"family-imports",
+		&[
+			("Cargo.toml", "[workspace]\nmembers=['net','mux']\n"),
+			(
+				"net/Cargo.toml",
+				"[package]\nname='family-net'\nversion='0.1.0'\nedition='2024'\n",
+			),
+			(
+				"mux/Cargo.toml",
+				"[package]\nname='family-mux'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nrenamed={package='family-net',path='../net'}\n",
+			),
+		],
+	);
+	step::write(
+		&dir.join("net/src/lib.rs"),
+		"pub mod path { pub struct Client(u32); impl Client { pub fn new(x: u32) -> Self { Self(x) } pub fn value(&self) -> u32 { self.0 } } } pub struct Wrapper<T>(T); pub fn wrap(c: path::Client) -> Wrapper<path::Client> { Wrapper(c) }",
+	);
+	step::write(
+		&dir.join("mux/src/lib.rs"),
+		"pub use renamed::path::Client; pub fn read(c: &Client) -> u32 { c.value() }",
+	);
+	let mut lower = rust2_ffi();
+	lower
+		.arg("--manifest-path")
+		.arg(dir.join("net/Cargo.toml"))
+		.arg("--out")
+		.arg(dir.join("lower"));
+	run(&mut lower);
+	let mut upper = rust2_ffi();
+	upper
+		.arg("--manifest-path")
+		.arg(dir.join("mux/Cargo.toml"))
+		.arg("--out")
+		.arg(dir.join("upper"))
+		.arg("--import")
+		.arg(dir.join("lower/api.json"));
+	let manifest = dir.join("mux/Cargo.toml");
+	let original = std::fs::read_to_string(&manifest).unwrap();
+	for section in [
+		None,
+		Some("dev-dependencies"),
+		Some("build-dependencies"),
+		Some("target.'cfg(any())'.dependencies"),
+	] {
+		let (package, edge) = original.split_once("[dependencies]").unwrap();
+		let deps = section.map(|s| format!("[{s}]{edge}")).unwrap_or_default();
+		step::write(&manifest, format!("{package}{deps}"));
+		let output = upper.output().unwrap();
+		failed(&output, "unreachable import");
+		let error = String::from_utf8_lossy(&output.stderr);
+		assert!(error.contains("expected one resolved dependency"), "{error}");
+	}
+	step::write(
+		&manifest,
+		original.replace("[dependencies]", "[target.'cfg(all())'.dependencies]"),
+	);
+	run(&mut upper);
+	let header = std::fs::read_to_string(dir.join("upper/include/family.h")).unwrap();
+	assert_eq!(header.matches("family_net_path_Client_new(").count(), 1);
+	assert!(header.contains("family_mux_read(const family_net_path_Client *"));
+	assert!(!header.contains("family_mux_family_net"));
+	// A stale contract fails even when the upper crate's export is cached.
+	let path = dir.join("lower/api.json");
+	let mut abi: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+	let client = abi["api"]["objects"]
+		.as_array_mut()
+		.unwrap()
+		.iter_mut()
+		.find(|o| o["path"].as_array().unwrap().last().unwrap() == "Client")
+		.unwrap();
+	client["methods"][0]["params"][0]["ty"]["Int"] = "U64".into();
+	std::fs::write(path, serde_json::to_vec(&abi).unwrap()).unwrap();
+	let output = upper.output().unwrap();
+	failed(&output, "changed import");
+	let error = String::from_utf8(output.stderr).unwrap();
+	assert!(error.contains("--import") && error.contains("new"), "{error}");
 }
 
 /// Writes each `(path, text)` into `dir`, leaving a file that already holds its text alone,
