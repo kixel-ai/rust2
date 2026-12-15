@@ -15,6 +15,7 @@ EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "
 # The modules a load of each workspace reaches.
 STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "cancel", "step", "wire", "zlib"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
+NIGHTLY_LOADS = ["vango", *NIGHTLY]
 XTASK = ["release", "vango", "xtask", *NIGHTLY]
 # A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
 BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
@@ -205,7 +206,7 @@ class SelectTests(unittest.TestCase):
         for path in ("nightly/ts/Cargo.toml", "ffi/Cargo.toml", "nightly/driver/lite/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
-                self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
+                self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY_LOADS])
         for path in (
             "nightly/ts/src/bin/tool.rs",
             "nightly/ts/benches/new.rs",
@@ -216,7 +217,7 @@ class SelectTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.add(path)
-                self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY])
+                self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY_LOADS])
 
     def test_cargo_discovery_paths_select_the_stable_workspace(self):
         for path in ("release/Cargo.toml", "vango/crates/vangod/Cargo.toml"):
@@ -299,7 +300,7 @@ class SelectTests(unittest.TestCase):
             ("nightly/ts/fixtures/bindgen/tests/new.rs", ["lint", "quest", "interop", "ts"]),
             ("ffi/tests/fixture/build.rs", ["lint", "quest", "ffi", "interop"]),
             # But for the main.rs at its root, which cargo takes as rust2-ffi's test target.
-            ("ffi/tests/fixture/main.rs", ["lint", "quest", "driver", "ffi", "interop", "ts"]),
+            ("ffi/tests/fixture/main.rs", ["lint", "quest", *NIGHTLY_LOADS]),
         ):
             with self.subTest(path=path):
                 self.add(path)
@@ -309,7 +310,7 @@ class SelectTests(unittest.TestCase):
         # Cargo makes a path dependency within the workspace a member, though the root
         # manifest never lists it.
         self.change("nightly/ts/dep/Cargo.toml")
-        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "interop", "ts"])
+        self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY_LOADS])
 
     def test_a_member_s_sources_select_only_its_module(self):
         # Their content is the member's own: only adding or removing one reaches the others.
@@ -325,8 +326,8 @@ class SelectTests(unittest.TestCase):
         for line, expected in (
             ("nightly/extract/src/lib.rs", ["lint", "quest", "ffi", "interop", "ts"]),
             ("M\tnightly/extract/src/lib.rs", ["lint", "quest", "ffi", "interop", "ts"]),
-            ("A\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "interop", "ts"]),
-            ("D\tnightly/extract/src/lib.rs", ["lint", "quest", "driver", "ffi", "interop", "ts"]),
+            ("A\tnightly/extract/src/lib.rs", ["lint", "quest", *NIGHTLY_LOADS]),
+            ("D\tnightly/extract/src/lib.rs", ["lint", "quest", *NIGHTLY_LOADS]),
         ):
             with self.subTest(line=line):
                 result = subprocess.run(
@@ -343,7 +344,8 @@ class SelectTests(unittest.TestCase):
                 self.change(path)
                 # dispatch's own tests copy the manifest.
                 sh = ["sh"] if path == "nightly/Cargo.toml" else []
-                self.assertEqual(self.select(), ["lint", "quest", *sh, *NIGHTLY])
+                modules = NIGHTLY_LOADS if path in ("nightly/Cargo.toml", "nightly/Cargo.lock") else NIGHTLY
+                self.assertEqual(self.select(), ["lint", "quest", *sh, *modules])
         for path in ("Cargo.lock", ".config/nextest.toml"):
             with self.subTest(path=path):
                 self.change(path)
@@ -505,7 +507,7 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(self.select(), ["lint", "quest", "interop", "ts"])
         # A crate root's deletion is a target cargo stops finding, in every module's load.
         (self.repo / "nightly/ts/src/lib.rs").unlink()
-        self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "interop", "ts"])
+        self.assertEqual(self.select(), ["lint", "quest", *NIGHTLY_LOADS])
 
     def test_base_changes_since_the_branch_do_not_count(self):
         branch = self.git("rev-parse", "HEAD")
