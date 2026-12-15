@@ -9,10 +9,13 @@ mod sandbox;
 mod verdict;
 
 use std::{
+	collections::BTreeMap,
 	env,
 	ffi::OsString,
+	io::{self, Seek, Write},
 	path::PathBuf,
 	process::{Command, ExitCode},
+	sync::{Arc, Mutex, mpsc},
 	time::{Duration, Instant},
 };
 
@@ -35,6 +38,9 @@ pub struct Options {
 	/// Delegate the build and execution to cross with a container init process.
 	#[arg(long,conflicts_with_all=["socket","explain","clippy","deny_warnings","junit","timeout"])]
 	pub cross: bool,
+	/// Run with --no-sandbox and --real-time, without test verdict caching.
+	#[arg(long)]
+	host: bool,
 	/// Run native Linux tests without filesystem and network isolation.
 	#[arg(long)]
 	no_sandbox: bool,
@@ -88,54 +94,252 @@ pub fn run(
 	});
 	let mut suites = Vec::new();
 	let mut failed = false;
-	let mut error = None;
-	for root in roots {
-		let unit = &graph.units[root];
-		let doc = unit.mode == Mode::Doctest;
-		let package = session.workspace.package(&unit.package);
-		let mut name = package.name.clone();
-		if doc {
-			name.push_str("::doctests");
-		} else if !crate::unit::is_lib(&unit.target) {
-			name.push_str(&format!("::{}", unit.target.name));
-		}
-		if suites.iter().any(|s: &Suite| s.name == name) {
-			name.push_str(&format!("::{root}"));
-		}
-		let mut action = crate::explain::Action::test(session, root, doc);
-		let result = run_one(session, outputs, root, args, options, &mut action);
-		let success = result.as_ref().is_ok_and(|run| run.success());
-		if let Ok(run) = &result {
-			action.cpu(run.cpu);
-		}
-		action.finish(session, if success { Outcome::Bypassed } else { Outcome::Failed });
-		let run = match result {
-			Ok(run) => run,
-			Err(e) => {
-				error = Some(e);
-				break;
+	let result = schedule(
+		session,
+		outputs,
+		&roots,
+		args,
+		options,
+		no_fail_fast,
+		|root, target, finished| {
+			let unit = &graph.units[root];
+			let doc = unit.mode == Mode::Doctest;
+			let package = session.workspace.package(&unit.package);
+			let mut name = package.name.clone();
+			if doc {
+				name.push_str("::doctests");
+			} else if !crate::unit::is_lib(&unit.target) {
+				name.push_str(&format!("::{}", unit.target.name));
 			}
-		};
-		if !success {
-			failed = true;
-			eprintln!("error: test `{name}` failed with {}", run.reason());
-		}
-		suites.push(Suite { name, cases: run.cases });
-		if failed && !no_fail_fast {
-			break;
-		}
-	}
+			if suites.iter().any(|s: &Suite| s.name == name) {
+				name.push_str(&format!("::{root}"));
+			}
+			let run = target.report(session, finished)?;
+			if !run.success() {
+				failed = true;
+				eprintln!("error: test `{name}` failed with {}", run.reason());
+			}
+			suites.push(Suite { name, cases: run.cases });
+			Ok(())
+		},
+	);
 	outputs.cache.drain()?;
 	if let Some(path) = &options.junit {
 		report::write(path, &suites)?;
 	}
-	if let Some(error) = error {
-		return Err(error);
-	}
+	result?;
 	Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
 }
 
+enum Job<'a> {
+	Discover(usize),
+	Shard(usize, Arc<Target<'a>>, usize),
+}
+
+enum Completion<'a> {
+	Discovered(usize, Result<Arc<Target<'a>>>),
+	Shard(usize, Option<bool>),
+}
+
+// Only the coordinator admits work and reports results. A sliding window
+// bounds both speculative targets and buffered output behind a slow test.
+fn schedule<'a>(
+	session: &'a Session,
+	outputs: &'a Outputs,
+	roots: &[usize],
+	args: &[String],
+	options: &Options,
+	no_fail_fast: bool,
+	mut report: impl FnMut(usize, Target<'a>, Instant) -> Result<()>,
+) -> Result<()> {
+	let (send, receive) = mpsc::channel::<Job>();
+	let receive = Mutex::new(receive);
+	let (done, events) = mpsc::channel();
+	std::thread::scope(|scope| {
+		for _ in 0..session.jobs {
+			let done = done.clone();
+			let receive = &receive;
+			scope.spawn(move || {
+				loop {
+					let Ok(job) = receive.lock().unwrap().recv() else { break };
+					let event = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
+						Job::Discover(i) => Completion::Discovered(
+							i,
+							Target::start(session, outputs, roots[i], args, options).map(Arc::new),
+						),
+						Job::Shard(i, target, shard) => {
+							let plan = target.plan.as_ref().unwrap().as_ref().unwrap();
+							Completion::Shard(i, plan.execute(&target.launch, shard))
+						}
+					}));
+					done.send((event, Instant::now())).unwrap();
+				}
+			});
+		}
+		let mut pending = BTreeMap::new();
+		let mut active = BTreeMap::new();
+		let mut next = 0;
+		let mut first = 0;
+		let mut running = 0;
+		let mut end = roots.len();
+		let mut abort = None;
+		loop {
+			while abort.is_none() && running < session.jobs {
+				let job = if let Some((_, job)) = pending.pop_first() {
+					job
+				} else if next < end && next - first < session.jobs {
+					next += 1;
+					Job::Discover(next - 1)
+				} else {
+					break;
+				};
+				send.send(job).unwrap();
+				running += 1;
+			}
+			if running == 0 {
+				break;
+			}
+			running -= 1;
+			let (event, finished) = events.recv().unwrap();
+			let event = event.unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+			if abort.is_some() {
+				continue;
+			}
+			let (index, outcome) = match event {
+				Completion::Discovered(i, result) => {
+					if i >= end {
+						continue;
+					}
+					let mut count = 0;
+					let success = result.as_ref().ok().and_then(|target| {
+						let plan = target.plan.as_ref().ok()?;
+						if let Some(plan) = plan {
+							count = plan.len();
+							// Give each discovered target a first shard before any second shard.
+							pending.extend((0..count).map(|n| ((n, i), Job::Shard(i, target.clone(), n))));
+						}
+						Some(target.run.success())
+					});
+					active.insert(i, (result, count, finished));
+					(i, success)
+				}
+				Completion::Shard(i, success) => {
+					if i >= end {
+						continue;
+					}
+					let (_, left, last) = active.get_mut(&i).unwrap();
+					*left -= 1;
+					*last = (*last).max(finished);
+					(i, success)
+				}
+			};
+			if outcome.is_none() {
+				// A supervisor error (including cancellation) stops the whole
+				// run. Drop queued work and let active children flush stderr.
+				pending.clear();
+				abort = Some(index);
+				continue;
+			}
+			if !no_fail_fast && outcome == Some(false) {
+				// Drain in-flight jobs, but never launch another shard beyond
+				// the earliest failed target. Finish the failed suite itself.
+				end = end.min(index + 1);
+				pending.retain(|&(_, i), _| i < end);
+			}
+			while first < end && active.get(&first).is_some_and(|(_, left, _)| *left == 0) {
+				let (result, _, finished) = active.remove(&first).unwrap();
+				report(
+					roots[first],
+					Arc::into_inner(result?).expect("all shards returned"),
+					finished,
+				)?;
+				first += 1;
+			}
+		}
+		drop(send);
+		if let Some(i) = abort {
+			let (result, _, finished) = active.remove(&i).unwrap();
+			report(
+				roots[i],
+				Arc::into_inner(result?).expect("all shards drained"),
+				finished,
+			)?;
+		}
+		Ok(())
+	})
+}
+
+struct Target<'a> {
+	action: crate::explain::Action,
+	header: String,
+	run: batch::Run,
+	stdout: Vec<u8>,
+	launch: Launch<'a>,
+	plan: Result<Option<batch::Plan>>,
+}
+
+impl<'a> Target<'a> {
+	fn start(
+		session: &'a Session,
+		outputs: &'a Outputs,
+		root: usize,
+		args: &[String],
+		options: &Options,
+	) -> Result<Self> {
+		let unit = &session.graph.units[root];
+		let doc = unit.mode == Mode::Doctest;
+		let mut action = crate::explain::Action::test(session, root, doc);
+		let mut header = String::new();
+		let mut stdout = Vec::new();
+		let mut run = batch::Run::default();
+		let launch = prepare(session, outputs, root, args, options, &mut action, &mut header)?;
+		let info = args.iter().any(|a| matches!(a.as_str(), "--list" | "--help" | "-h"));
+		let plan = if doc || !unit.target.harness || info {
+			batch::whole(&launch, (!info).then_some(&unit.target.name), &mut stdout).map(|whole| {
+				run = whole;
+				None
+			})
+		} else {
+			batch::discover(&launch, session.jobs, &mut run, &mut stdout)
+		};
+		Ok(Self {
+			action,
+			header,
+			run,
+			stdout,
+			launch,
+			plan,
+		})
+	}
+
+	fn report(mut self, session: &Session, finished: Instant) -> Result<batch::Run> {
+		eprintln!("{}", self.header);
+		let mut stderr = self.launch.stderr.into_inner().unwrap();
+		stderr.rewind()?;
+		io::copy(&mut stderr, &mut io::stderr().lock())?;
+		io::stdout().write_all(&self.stdout)?;
+		let result = self.plan.and_then(|plan| match plan {
+			None => Ok(self.run),
+			Some(plan) => plan.report(self.run),
+		});
+		if let Ok(run) = &result {
+			self.action.cpu(run.cpu);
+		}
+		self.action.finish_at(
+			session,
+			finished,
+			if result.as_ref().is_ok_and(batch::Run::success) {
+				Outcome::Bypassed
+			} else {
+				Outcome::Failed
+			},
+		);
+		result
+	}
+}
+
 struct Launch<'a> {
+	stderr: Mutex<std::fs::File>,
 	verdict: Option<verdict::Target<'a>>,
 	runner: &'a [String],
 	#[cfg(unix)]
@@ -143,7 +347,7 @@ struct Launch<'a> {
 	workspace: Option<&'a std::path::Path>,
 	library: Option<tempfile::TempDir>,
 	invocation: Invocation,
-	libraries: OsString,
+	environment: BTreeMap<OsString, OsString>,
 	mounts: Option<&'a Mounts>,
 	timeout: Duration,
 }
@@ -177,28 +381,15 @@ impl Launch<'_> {
 			Command::new(&self.invocation.program)
 		};
 		command
+			.stderr(self.stderr.lock().unwrap().try_clone()?)
 			.current_dir(&self.invocation.cwd)
-			.envs(&self.invocation.env)
-			.env_remove("VANGO_SUMMARY_DIR")
-			.env(library_path_var(), &self.libraries);
-		#[cfg(unix)]
-		{
-			for key in ["VANGO_TEST_SEED", "VANGO_TEST_WARP", "VANGO_TEST_LOADED_FD"] {
-				command.env_remove(key);
-			}
-			if self.workspace.is_some() {
-				let tmp = batch.join("tmp");
-				std::fs::create_dir(&tmp)?;
-				for key in env::vars_os()
-					.map(|(k, _)| k)
-					.chain(self.invocation.env.keys().map(OsString::from))
-					.filter(|k| native::ephemeral(k))
-				{
-					command.env_remove(key);
-				}
-				for key in ["TMPDIR", "TEMP", "TMP", "HOME"] {
-					command.env(key, &tmp);
-				}
+			.env_clear()
+			.envs(&self.environment);
+		if self.workspace.is_some() {
+			std::fs::create_dir(batch.join("tmp"))?;
+			if self.library.is_some() {
+				// Only the final exec may load the library and signal the witness.
+				command.env_remove("LD_PRELOAD").env_remove("VANGO_TEST_LOADED_FD");
 			}
 		}
 		Ok(command)
@@ -228,19 +419,20 @@ impl Launch<'_> {
 	}
 }
 
-fn run_one(
-	session: &Session,
-	outputs: &Outputs,
+fn prepare<'a>(
+	session: &'a Session,
+	outputs: &'a Outputs,
 	root: usize,
 	args: &[String],
 	options: &Options,
 	action: &mut crate::explain::Action,
-) -> Result<batch::Run> {
+	header: &mut String,
+) -> Result<Launch<'a>> {
 	let unit = &session.graph.units[root];
 	let deps = views(session, outputs, unit);
 	let doc = unit.mode == Mode::Doctest;
 	let (invocation, mounts) = if doc {
-		eprintln!("   Doc-tests {}", unit.target.name.replace('-', "_"));
+		*header = format!("   Doc-tests {}", unit.target.name.replace('-', "_"));
 		let mounts = outputs
 			.mounts
 			.as_ref()
@@ -271,7 +463,7 @@ fn run_one(
 		} else {
 			"unittests "
 		};
-		eprintln!(
+		*header = format!(
 			"     Running {kind}{} ({})",
 			src.strip_prefix(package_dir).unwrap_or(src).display(),
 			exe.display()
@@ -309,13 +501,13 @@ fn run_one(
 	let native = !doc && runner.is_empty() && platform.triple == session.toolchain.host.triple;
 	#[cfg(unix)]
 	let library = if native {
-		native::library(options.real_time)?
+		native::library(options.real_time || options.host)?
 	} else {
 		None
 	};
 	#[cfg(not(unix))]
-	let library = None;
-	let sandbox = native && cfg!(target_os = "linux") && !options.no_sandbox;
+	let library: Option<tempfile::TempDir> = None;
+	let sandbox = native && cfg!(target_os = "linux") && !options.no_sandbox && !options.host;
 	let verdict = if sandbox
 		&& outputs.cache.enabled()
 		&& let Some(lib) = &library
@@ -325,27 +517,63 @@ fn run_one(
 	} else {
 		None
 	};
-	let launch = Launch {
+	let mut environment: BTreeMap<_, _> = env::vars_os().collect();
+	// Windows matches variable names without regard to case. Do not let
+	// inherited Path overwrite the generated PATH when installing the map.
+	#[cfg(windows)]
+	environment.retain(|name, _| !name.as_encoded_bytes().eq_ignore_ascii_case(b"PATH"));
+	environment.extend(
+		invocation
+			.env
+			.iter()
+			.map(|(k, v)| (OsString::from(k), OsString::from(v))),
+	);
+	environment.remove(std::ffi::OsStr::new("VANGO_SUMMARY_DIR"));
+	environment.insert(
+		library_path_var().into(),
+		library_path(session, outputs, unit, &deps, mounts)?,
+	);
+	#[cfg(unix)]
+	let target_tmp = mounts.map_or_else(
+		|| outputs.layouts.host.tmp.clone(),
+		|m| m.guest(&outputs.layouts.host.tmp),
+	);
+	#[cfg(unix)]
+	{
+		for key in ["VANGO_TEST_SEED", "VANGO_TEST_WARP", "VANGO_TEST_LOADED_FD"] {
+			environment.remove(std::ffi::OsStr::new(key));
+		}
+		if sandbox {
+			environment.retain(|key, _| !native::ephemeral(key));
+			if let Some(mounts) = mounts {
+				for key in ["PATH", "LD_LIBRARY_PATH"] {
+					if let Some(value) = environment.get_mut(std::ffi::OsStr::new(key)) {
+						*value = env::join_paths(env::split_paths(value).map(|path| mounts.guest(&path)))?;
+					}
+				}
+			}
+			for key in ["TMPDIR", "TEMP", "TMP", "HOME"] {
+				environment.insert(key.into(), target_tmp.clone().into_os_string());
+			}
+			if library.is_some() {
+				environment.insert("LD_PRELOAD".into(), target_tmp.join("preload").into_os_string());
+				environment.insert("VANGO_TEST_LOADED_FD".into(), native::WITNESS.to_string().into());
+			}
+		}
+	}
+	Ok(Launch {
+		stderr: Mutex::new(tempfile::tempfile()?),
 		verdict,
 		#[cfg(unix)]
-		target_tmp: mounts.map_or_else(
-			|| outputs.layouts.host.tmp.clone(),
-			|m| m.guest(&outputs.layouts.host.tmp),
-		),
+		target_tmp,
 		runner,
 		library,
 		workspace: sandbox.then_some(&session.workspace.root),
 		invocation,
 		mounts,
 		timeout: options.timeout,
-		libraries: library_path(session, outputs, unit, &deps, mounts)?,
-	};
-	let info = args.iter().any(|a| matches!(a.as_str(), "--list" | "--help" | "-h"));
-	if doc || !unit.target.harness || info {
-		batch::whole(&launch, (!info).then_some(&unit.target.name))
-	} else {
-		batch::shard(&launch, session.jobs)
-	}
+		environment,
+	})
 }
 
 fn order(unit: &Unit) -> u8 {
@@ -431,7 +659,7 @@ pub fn cross() -> Result<ExitCode> {
 		if cargo
 			&& matches!(
 				arg.to_str(),
-				Some("--cross" | "--no-cache" | "--no-sandbox" | "--real-time")
+				Some("--cross" | "--host" | "--no-cache" | "--no-sandbox" | "--real-time")
 			) {
 			continue;
 		}

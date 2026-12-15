@@ -64,7 +64,7 @@ fn namespaces() -> io::Result<()> {
 
 /// Protects metadata operations outside scratch, including chmod and utimensat, which Landlock
 /// does not mediate. Every inherited submount and every alias must be read-only too.
-fn private_mounts(tmp: &Path, target_tmp: &Path) -> io::Result<()> {
+fn private_mounts(tmp: &Path, target_tmp: &Path, preload: &Path) -> io::Result<()> {
 	fn attributes(path: &CStr, flags: u32, set: u64, clear: u64) -> io::Result<()> {
 		let attr = libc::mount_attr {
 			attr_set: set,
@@ -88,6 +88,7 @@ fn private_mounts(tmp: &Path, target_tmp: &Path) -> io::Result<()> {
 		}
 		Ok(())
 	}
+	let guest = target_tmp.join("preload");
 	let tmp = CString::new(tmp.as_os_str().as_bytes())?;
 	let target_tmp = CString::new(target_tmp.as_os_str().as_bytes())?;
 	let recursive = libc::AT_RECURSIVE as u32;
@@ -133,6 +134,26 @@ fn private_mounts(tmp: &Path, target_tmp: &Path) -> io::Result<()> {
 	} < 0
 	{
 		return Err(io::Error::last_os_error());
+	}
+	if !preload.as_os_str().is_empty() {
+		// Keep LD_PRELOAD stable for descendants. The recursive read-only
+		// remount below protects the library even inside writable scratch.
+		fs::File::create_new(&guest)?;
+		let source = CString::new(preload.as_os_str().as_bytes())?;
+		let dest = CString::new(guest.as_os_str().as_bytes())?;
+		// SAFETY: both paths are live and the bind is private to this batch.
+		if unsafe {
+			libc::mount(
+				source.as_ptr(),
+				dest.as_ptr(),
+				std::ptr::null(),
+				libc::MS_BIND,
+				std::ptr::null(),
+			)
+		} < 0
+		{
+			return Err(io::Error::last_os_error());
+		}
 	}
 	attributes(c"/", recursive, libc::MOUNT_ATTR_RDONLY, 0)?;
 	attributes(&tmp, 0, 0, libc::MOUNT_ATTR_RDONLY)?;
@@ -225,7 +246,7 @@ fn filesystem(
 pub(super) fn enter(workspace: &Path, exe: &Path, library: &Path, tmp: &Path, target_tmp: &Path) -> anyhow::Result<()> {
 	use anyhow::Context;
 	namespaces().context("creating test namespaces (requires unprivileged user namespaces, or pass --no-sandbox)")?;
-	private_mounts(tmp, target_tmp).context("making mounts read-only outside test scratch")?;
+	private_mounts(tmp, target_tmp, library).context("making mounts read-only outside test scratch")?;
 	filesystem(
 		workspace,
 		exe,

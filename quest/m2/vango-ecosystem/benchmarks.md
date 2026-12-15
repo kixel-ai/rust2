@@ -26,6 +26,5 @@ Non-goals: tuning `tokio` or `quinn` source code, measuring `vango` <-> Cargo cr
 ## Required
 
 - [Unify vango and vango-shim on one shared caching and execution core](/quest/m1/vango/unify-cache-core.md) - enables C/C++ caching in `vango` (`quinn`'s `-sys` deps) and cross-root `vango`-to-`vango` cache hits
-- [Parallelize vango test targets, fix verdict env keys, and add --host mode](/quest/m1/vango/parallel-tests-and-verdicts.md) - provides cross-target test parallelism (`tokio`'s 187 targets) and `--host` mode
 - [Fix verified Cargo manifest, feature, lint, and config bugs in vango-graph and vango](/quest/m2/vango-ecosystem/cargo-graph-fixes.md) - unblocks feature/config resolution on `tokio` and `quinn`
 - [Add Cargo CLI target selectors, subcommands, and lockfile-less fetch handoff](/quest/m2/vango-ecosystem/cli-and-fetch.md) - unblocks lockfile-less fetching and target selection on `tokio` and `quinn`

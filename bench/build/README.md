@@ -677,6 +677,20 @@ Measured on 2026-12-13 at the corpus pin on a shared 32-CPU x86_64 host, main at
 - Each relink takes 0.5 to 1.1 CPU-s less, 11% to 22% of the edit, and about a third less wall time. The bin crate's own compile, about 3 CPU-s, stays.
 - The cold build pays about 4 CPU-s once per group key, to build the library and link the proof executable. Its wall time moved more than that with the host's load.
 
+## Parallel test targets in vango
+
+On 2026-12-15 on Fedora x86-64 (32 logical CPUs), sharing eight workers across targets let the long `moq-audio` and `moq-json` shards overlap. Wall time fell 45% there while CPU time stayed within 2%. The smaller rust2 run spent less time waiting for separate harnesses to start and exit.
+
+| Warm `vango test` | Wall before | Wall after | CPU before | CPU after |
+| --- | ---: | ---: | ---: | ---: |
+| moq, default isolation | 8.11 s | 4.42 s | 21.41 s | 21.64 s |
+| rust2, host execution | 0.29 s | 0.19 s | 0.47 s | 0.44 s |
+
+Build `cargo build --release --locked -p vango` in the rust2 dev shell at [the baseline](https://github.com/kixel-ai/rust2/commit/83e01e8ea03d02d3baf1394b663489aee0441d0f) and with this change. In that shell unset `RUSTC_WRAPPER` and `RUSTC_WORKSPACE_WRAPPER`, give each workspace its own unchanged `CARGO_TARGET_DIR`, and run each command once to warm the build, then three times with each binary. Use the median wall and median user plus system seconds from `/usr/bin/time -f '%e %U %S'`. All timed builds had only fresh actions and `--no-cache` forced real test execution.
+
+- In [moq](https://github.com/moq-dev/moq/commit/ba3ee366bb223ebe83987ab2d02ebce0a0187bc9), run `vango test --no-cache -j8 -p moq-json -p moq-audio`.
+- In rust2, run `vango test --no-cache -j8 -p rust2-ir -p rust2-c -p rust2-cpp --host`. Use `--no-sandbox --real-time` before the change. Two rust2-c path tests write into the checkout, which the default sandbox mounts read-only.
+
 ## Third-party opt-level in vango
 
 On [2026-12-13 the maintainer chose level 1](https://github.com/kixel-ai/rust2/pull/1726#issuecomment-7675026381) for registry and git target dependencies under `dev`, `test`, and profiles inheriting `dev`. The quest's “combined cost falls” criterion counts all runs sharing a lockfile because the shared cache makes nearly every later run warm.

@@ -3032,6 +3032,76 @@ fn runner_verdicts_ignore_test_output() {
 	}
 }
 
+#[cfg(unix)]
+#[test]
+fn runner_shares_jobs_across_targets_and_reports_in_order() {
+	use std::os::unix::ffi::OsStrExt;
+	let h = Harness::new();
+	let pipe = std::ffi::CString::new(h.root.join("dep/rendezvous").as_os_str().as_bytes()).unwrap();
+	// SAFETY: the path is a live, nul-terminated name in this fixture.
+	assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+	fs::create_dir_all(h.root.join("dep/tests")).unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test] fn first() {
+    assert_eq!(std::fs::read("rendezvous").unwrap(),b"ready");
+    assert_ne!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),1767225600);
+}"#,
+	)
+	.unwrap();
+	fs::write(
+		h.root.join("dep/tests/second.rs"),
+		r#"
+#[test] fn second() { std::fs::write("rendezvous",b"ready").unwrap(); }
+"#,
+	)
+	.unwrap();
+	let out = h.vango(&[
+		"test",
+		"--host",
+		"-v",
+		"-p",
+		"dep",
+		"-j2",
+		"--timeout",
+		"10s",
+		"--junit",
+		"order.xml",
+	]);
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(
+		text.find("test first ... ok").unwrap() < text.find("test second ... ok").unwrap(),
+		"{text}"
+	);
+	let xml = fs::read_to_string(h.root.join("order.xml")).unwrap();
+	assert!(xml.find("name=\"first\"").unwrap() < xml.find("name=\"second\"").unwrap());
+	assert!(!String::from_utf8_lossy(&out.stderr).contains("test verdict"));
+
+	fs::write(h.root.join("dep/src/lib.rs"), "#[test] fn first(){panic!()}").unwrap();
+	fs::write(
+		h.root.join("dep/tests/second.rs"),
+		r#"#[test] fn second(){std::fs::write("ran","").unwrap()}"#,
+	)
+	.unwrap();
+	let out = h
+		.command(&["test", "--host", "-p", "dep", "-j1", "--no-fail-fast"])
+		.args(["--", "--logfile", "missing/results.log"])
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+	assert!(!h.root.join("dep/ran").exists());
+	for keep_going in [false, true] {
+		let mut command = h.command(&["test", "--host", "-p", "dep", "-j1"]);
+		if keep_going {
+			command.arg("--no-fail-fast");
+		}
+		let out = command.output().unwrap();
+		assert!(!out.status.success());
+		assert_eq!(h.root.join("dep/ran").exists(), keep_going);
+	}
+}
+
 #[test]
 fn runner_shards_filters_and_names_suites() {
 	let h = Harness::new();
@@ -3132,11 +3202,11 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
  return;
  }
  let env=std::env::vars_os().collect::<std::collections::BTreeMap<_,_>>();
- for name in ["CI_STRICT","KIO_LOCK_ORDER","KIO_DENY_HOST_TIMERS","PROPTEST_CASES"]{
+ for name in ["CI_STRICT","KIO_LOCK_ORDER","KIO_DENY_HOST_TIMERS","PROPTEST_CASES","CUSTOM_TEST_SETTING"]{
  let value=env.get(std::ffi::OsStr::new(name)).unwrap();
  assert!(value=="1"||value=="11");
  }
- for name in ["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_REF","RUNNER_NAME","ACTIONS_ID"]{
+ for name in ["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_REF","RUNNER_NAME","ACTIONS_ID","USER","SSH_AUTH_SOCK","XDG_CONFIG_HOME","CARGO_HOME","PWD","NIX_LOG_FD","NIX_BUILD_TOP","TEMPDIR","out","DIRENV_DIR","CARGO_BUILD_TARGET_DIR"]{
  assert!(!env.contains_key(std::ffi::OsStr::new(name)));
  }
  std::fs::write(std::env::temp_dir().join("scratch"),"ok").unwrap();
@@ -3163,10 +3233,27 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 			.chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
 	)
 	.unwrap();
-	let run = |metadata: &str, changed: &str| {
+	let run = |root: &Path, metadata: &str, changed: &str| {
 		let out = h
 			.command(&["test", "-p", "dep", "-v"])
-			.env("PATH", &path)
+			.current_dir(root)
+			.env("USER", metadata)
+			.env("SSH_AUTH_SOCK", metadata)
+			.env("XDG_CONFIG_HOME", metadata)
+			.env("PWD", root)
+			.env("CARGO_HOME", root.join("target/cargo-home"))
+			.env("CUSTOM_TEST_SETTING", "1")
+			.env("NIX_LOG_FD", metadata)
+			.env("NIX_BUILD_TOP", root)
+			.env("TEMPDIR", root)
+			.env("DIRENV_DIR", root)
+			.env("out", root.join("outputs/out"))
+			.env("CARGO_BUILD_TARGET_DIR", root.join("target"))
+			.env(
+				"PATH",
+				std::env::join_paths(std::iter::once(root.join(".direnv/bin")).chain(std::env::split_paths(&path)))
+					.unwrap(),
+			)
 			// Shrinking a secondary glibc arena can probe /proc/sys/vm/overcommit_memory.
 			// Keep that uncacheable read exclusive to the explicit PROC_INPUT case.
 			.env("GLIBC_TUNABLES", "glibc.malloc.arena_max=1")
@@ -3192,25 +3279,35 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 		);
 		(out.status.success(), text.contains("Cached test verdict"), text)
 	};
-	let (ok, hit, log) = run("a", "GITHUB_REF");
+	let (ok, hit, log) = run(&h.root, "a", "GITHUB_REF");
 	assert!(ok && !hit && log.contains("Stored test verdict"), "{log}");
-	let (ok, hit, log) = run("b", "GITHUB_REF");
+	let other = fixture::write(&h._dir.path().join("other"));
+	for file in ["dep/input", "dep/src/lib.rs"] {
+		fs::copy(h.root.join(file), other.join(file)).unwrap();
+	}
+	let (ok, hit, log) = run(&other, "b", "GITHUB_REF");
 	assert!(ok && hit, "{log}");
-	for name in ["CI_STRICT", "KIO_LOCK_ORDER", "KIO_DENY_HOST_TIMERS", "PROPTEST_CASES"] {
-		let (ok, hit, log) = run("b", name);
+	for name in [
+		"CI_STRICT",
+		"KIO_LOCK_ORDER",
+		"KIO_DENY_HOST_TIMERS",
+		"PROPTEST_CASES",
+		"CUSTOM_TEST_SETTING",
+	] {
+		let (ok, hit, log) = run(&other, "b", name);
 		assert!(ok && !hit, "{name}: {log}");
 	}
-	let (ok, hit, log) = run("b", "PROC_INPUT");
+	let (ok, hit, log) = run(&other, "b", "PROC_INPUT");
 	assert!(
 		ok && !hit && log.contains("virtual filesystem read at /proc/sys/vm/overcommit_memory"),
 		"{log}"
 	);
 	for _ in 0..2 {
-		let (ok, hit, log) = run("b", "LINK_INPUT");
+		let (ok, hit, log) = run(&other, "b", "LINK_INPUT");
 		assert!(ok && !hit, "{log}");
 	}
-	fs::write(h.root.join("dep/input"), "fail").unwrap();
-	let (ok, hit, log) = run("b", "GITHUB_REF");
+	fs::write(other.join("dep/input"), "fail").unwrap();
+	let (ok, hit, log) = run(&other, "b", "GITHUB_REF");
 	assert!(!ok && !hit, "{log}");
 }
 
@@ -3291,9 +3388,10 @@ exec "$@"
 		"#[test] fn runs() { assert!(std::env::var_os(\"LD_PRELOAD\").is_none()); }",
 	)
 	.unwrap();
-	h.vango(&["test", "-p", "dep"]);
+	h.vango(&["test", "-p", "dep", "run"]);
 	let log = fs::read_to_string(h.root.join("dep/ran")).unwrap();
-	assert!(log.contains("--list") && log.contains("--exact runs"), "{log}");
+	assert_eq!(log.matches("--list").count(), 1, "{log}");
+	assert!(log.contains("--exact runs"), "{log}");
 }
 
 #[cfg(unix)]

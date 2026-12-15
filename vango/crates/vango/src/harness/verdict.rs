@@ -9,13 +9,7 @@ use crate::{
 	link,
 };
 use anyhow::Result;
-use std::{
-	collections::{BTreeMap, BTreeSet},
-	env, fs,
-	path::Path,
-	process::Command,
-	time::SystemTime,
-};
+use std::{collections::BTreeSet, fs, io::Write, path::Path, time::SystemTime};
 use vango_cache::{Artifact, Digest, Hasher, Input, Output, Payload, Reads, telemetry::Lookup};
 
 pub(super) struct Target<'a> {
@@ -29,7 +23,7 @@ impl<'a> Target<'a> {
 	pub fn new(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Option<Self>> {
 		let launch = outputs.tests.iter().find(|t| t.unit == root).unwrap();
 		let mut hash = Hasher::new();
-		hash.update(b"vango-test-v2");
+		hash.update(b"vango-test-v2-env");
 		let unit = &session.graph.units[root];
 		// Captured links omit the unified executable digest. A literal linker
 		// argument can name an object whose bytes change without changing its path.
@@ -110,36 +104,28 @@ impl<'a> Target<'a> {
 		}))
 	}
 
-	pub fn key(&self, launch: &Launch, command: &Command, names: &[String]) -> Result<Digest> {
+	pub fn key(&self, launch: &Launch, names: &[String]) -> Result<Option<Digest>> {
 		let mut hash = Hasher::new();
 		hash.update(self.key.as_bytes());
 		field(
 			&mut hash,
 			&serde_json::to_vec(&(&launch.invocation.args, names, launch.timeout))?,
 		);
-		let mut effective: BTreeMap<_, _> = env::vars_os().collect();
-		for (name, value) in command.get_envs() {
-			if let Some(value) = value {
-				effective.insert(name.to_owned(), value.to_owned());
-			} else {
-				effective.remove(name);
-			}
-		}
-		for (key, value) in effective {
+		for (key, value) in &launch.environment {
 			let name = key.as_encoded_bytes();
 			field(&mut hash, name);
-			if matches!(name, b"TMPDIR" | b"HOME" | b"TMP" | b"TEMP") {
-				continue;
-			}
 			field(&mut hash, value.as_encoded_bytes());
 			if name.starts_with(b"CARGO_BIN_EXE_") {
 				let path = launch
 					.mounts
 					.map_or_else(|| value.clone().into(), |m| m.host(value.clone().into()));
-				hash.update(file_digest(&path)?.as_bytes());
+				let Ok(digest) = file_digest(&path) else {
+					return Ok(None);
+				};
+				hash.update(digest.as_bytes());
 			}
 		}
-		Ok(hash.finalize())
+		Ok(Some(hash.finalize()))
 	}
 
 	fn inputs<'b>(&'b self, launch: &'b Launch) -> Inputs<'b> {
@@ -159,7 +145,7 @@ impl<'a> Target<'a> {
 			.fetch(key, &self.inputs(launch), batch, &mut action)?
 		{
 			if self.session.verbose {
-				eprintln!("      Cached test verdict {key}")
+				writeln!(launch.stderr.lock().unwrap(), "      Cached test verdict {key}")?
 			}
 			return Ok(Some(hit.stdout));
 		}
@@ -188,7 +174,10 @@ impl<'a> Target<'a> {
 			Ok(inputs) => inputs,
 			Err(reason) => {
 				if self.session.verbose {
-					eprintln!("vango: incomplete runtime observations for {key}: {reason}")
+					writeln!(
+						launch.stderr.lock().unwrap(),
+						"vango: incomplete runtime observations for {key}: {reason}"
+					)?
 				}
 				return Ok(());
 			}
@@ -221,7 +210,7 @@ impl<'a> Target<'a> {
 				}],
 			);
 			if self.session.verbose {
-				eprintln!("      Stored test verdict {key}")
+				writeln!(launch.stderr.lock().unwrap(), "      Stored test verdict {key}")?
 			}
 		}
 		Ok(())

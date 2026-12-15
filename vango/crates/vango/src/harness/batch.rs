@@ -4,7 +4,7 @@
 use std::{
 	collections::{HashMap, HashSet},
 	io::{self, BufRead, Read, Seek, Write},
-	thread,
+	sync::OnceLock,
 	time::{Duration, Instant},
 };
 
@@ -49,12 +49,12 @@ fn failure(status: Timed, timeout: Duration) -> Option<String> {
 	}
 }
 
-pub(super) fn whole(launch: &Launch, name: Option<&str>) -> Result<Run> {
+pub(super) fn whole(launch: &Launch, name: Option<&str>, stdout: &mut Vec<u8>) -> Result<Run> {
 	let batch = tempfile::tempdir()?;
 	let mut command = launch.command(batch.path())?;
 	command.args(&launch.invocation.args);
 	let start = Instant::now();
-	let (status, cpu) = launch.execute(command, batch.path(), None, None)?;
+	let (status, cpu) = launch.execute(command, batch.path(), Some(Capture { stdout, progress: None }), None)?;
 	let failure = failure(status, launch.timeout);
 	if name.is_none() && failure.is_none() {
 		return Ok(Run { cpu, ..Run::default() });
@@ -111,22 +111,38 @@ fn list(launch: &Launch, args: &[String], run: &mut Run) -> Result<Vec<String>> 
 	Ok(names)
 }
 
-pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
+pub(super) struct Plan {
+	names: Vec<String>,
+	flags: Vec<String>,
+	ignored: HashSet<String>,
+	width: usize,
+	native: bool,
+	quiet: bool,
+	filtered: usize,
+	logfile: Option<std::path::PathBuf>,
+	start: Instant,
+	parts: Vec<OnceLock<(Result<Part>, Duration)>>,
+}
+
+pub(super) fn discover(launch: &Launch, jobs: usize, run: &mut Run, stdout: &mut Vec<u8>) -> Result<Option<Plan>> {
 	let args = &launch.invocation.args;
-	let mut run = Run::default();
-	// Let libtest resolve substring, exact, ignored and skip filters before replacing them
-	// with each shard's names. Preserve options whose values would otherwise look like filters.
+
+	// Preserve options whose values would otherwise look like filters.
 	let mut flags = Vec::new();
 	let mut discovery = Vec::new();
+	let mut unfiltered = Vec::new();
 	let mut native = false;
 	let mut run_ignored = false;
-	let mut uncaptured = launch.invocation.env.get("RUST_TEST_NOCAPTURE").map_or_else(
-		|| std::env::var("RUST_TEST_NOCAPTURE").is_ok_and(|v| v != "0"),
-		|v| v != "0",
-	);
+	let mut uncaptured = launch
+		.environment
+		.get(std::ffi::OsStr::new("RUST_TEST_NOCAPTURE"))
+		.is_some_and(|v| v != "0");
 	let mut logfile = None;
 	let mut quiet = false;
-	let mut selected = false;
+	let mut filters = Vec::new();
+	let mut skips = Vec::new();
+	let mut exact = false;
+	let mut special = false;
 	let mut iter = args.iter();
 	while let Some(arg) = iter.next() {
 		let key = arg.split('=').next().unwrap();
@@ -141,9 +157,15 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 		};
 		run_ignored |= matches!(key, "--ignored" | "--include-ignored");
 		uncaptured |= matches!(key, "--nocapture" | "--no-capture");
-		selected |= !arg.starts_with('-') || matches!(key, "--skip" | "--ignored" | "--exclude-should-panic");
+		exact |= key == "--exact";
+		special |= matches!(key, "--ignored" | "--exclude-should-panic" | "--");
 		let option = std::iter::once(arg).chain(value);
 		let setting = arg.split_once('=').map(|(_, v)| v).or(value.map(String::as_str));
+		if key == "--skip" {
+			skips.push(setting.context("missing skip filter")?);
+		} else if !arg.starts_with('-') {
+			filters.push(arg.as_str());
+		}
 		if key == "--logfile" {
 			anyhow::ensure!(logfile.is_none(), "option logfile given more than once");
 			logfile = Some(launch.invocation.cwd.join(setting.context("missing logfile path")?));
@@ -160,29 +182,40 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 			native = true;
 		} else {
 			discovery.extend(option.clone().cloned());
+			if arg.starts_with('-') && key != "--skip" {
+				unfiltered.extend(option.clone().cloned());
+			}
 		}
 		if arg.starts_with('-') && !matches!(key, "--exact" | "--skip" | "--test-threads") {
 			flags.extend(option.cloned());
 		}
 	}
-	let names = list(launch, &discovery, &mut run)?;
+	// A plain listing contains the total as well as all names. Resolve ordinary
+	// name filters against that one snapshot. Only libtest knows panic/ignore metadata.
+	let mut names = list(launch, if special || native { &discovery } else { &unfiltered }, run)?;
 	if !run.success() {
-		return Ok(run);
+		return Ok(None);
 	}
-	// Even an empty harness can have startup and teardown effects. Keep its real
-	// output, including the number filtered out, without inventing a JUnit case.
-	if names.is_empty() {
-		let mut empty = whole(launch, None)?;
-		empty.cpu += run.cpu;
-		return Ok(empty);
-	}
-	let filtered = if !selected || native {
-		0
+	let total = if special && !native {
+		list(launch, &[], run)?.len()
 	} else {
-		list(launch, &[], &mut run)?.len().saturating_sub(names.len())
+		names.len()
 	};
 	if !run.success() {
-		return Ok(run);
+		return Ok(None);
+	}
+	if !special && !native {
+		names.retain(|name| {
+			let matches = |filter: &&str| if exact { name == *filter } else { name.contains(*filter) };
+			(filters.is_empty() || filters.iter().any(matches)) && !skips.iter().any(matches)
+		});
+	}
+	let filtered = total.saturating_sub(names.len());
+	if names.is_empty() {
+		let mut empty = whole(launch, None, stdout)?;
+		empty.cpu += run.cpu;
+		*run = empty;
+		return Ok(None);
 	}
 	// Leave room for the executable and options under CreateProcess's 32K limit.
 	let longest = names.iter().map(|name| name.len() + 3).max().unwrap_or(1);
@@ -196,35 +229,74 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 	let ignored: HashSet<_> = if width == 1 || run_ignored {
 		HashSet::new()
 	} else {
-		list(launch, &["--ignored".into()], &mut run)?.into_iter().collect()
+		list(launch, &["--ignored".into()], run)?.into_iter().collect()
 	};
 	if !run.success() {
-		return Ok(run);
+		return Ok(None);
 	}
-	let start = Instant::now();
-	if !native {
-		println!(
-			"\nrunning {} test{}",
-			names.len(),
-			if names.len() == 1 { "" } else { "s" }
-		);
+	let parts = names.chunks(width).map(|_| OnceLock::new()).collect();
+	Ok(Some(Plan {
+		names,
+		flags,
+		ignored,
+		width,
+		native,
+		quiet,
+		filtered,
+		logfile,
+		start: Instant::now(),
+		parts,
+	}))
+}
+
+impl Plan {
+	pub fn len(&self) -> usize {
+		self.parts.len()
 	}
-	// libtest truncates --logfile on open. Publish primary attempts in shard
-	// order through a single handle, omitting diagnostic reruns.
-	let mut logfile = logfile.map(std::fs::File::create).transpose()?;
-	let shards: Vec<_> = names.chunks(width).collect();
-	for group in shards.chunks(jobs) {
-		let parts = thread::scope(|scope| {
-			let handles = group
-				.iter()
-				.map(|chunk| scope.spawn(|| batch(launch, &flags, chunk, native, &ignored)))
-				.collect::<Vec<_>>();
-			handles
-				.into_iter()
-				.map(|h| h.join().expect("test worker panicked"))
-				.collect::<Result<Vec<_>>>()
-		})?;
+
+	pub fn execute(&self, launch: &Launch, index: usize) -> Option<bool> {
+		let start = index * self.width;
+		let names = &self.names[start..self.names.len().min(start + self.width)];
+		let part = batch(launch, &self.flags, names, self.native, &self.ignored);
+		let success = part.as_ref().ok().map(|part| part.run.success());
+		self.parts[index]
+			.set((part, self.start.elapsed()))
+			.unwrap_or_else(|_| unreachable!());
+		success
+	}
+
+	pub fn report(mut self, mut run: Run) -> Result<Run> {
+		// A supervisor error cancels unstarted shards; propagate that error
+		// before requiring a complete set of libtest records.
+		for slot in &mut self.parts {
+			if slot.get().is_some_and(|(part, _)| part.is_err()) {
+				slot.take().unwrap().0?;
+			}
+		}
+		let Self {
+			native,
+			quiet,
+			names,
+			filtered,
+			logfile,
+			parts,
+			..
+		} = self;
+		if !native {
+			println!(
+				"\nrunning {} test{}",
+				names.len(),
+				if names.len() == 1 { "" } else { "s" }
+			);
+		}
+		// libtest truncates --logfile on open. Publish primary attempts in shard
+		// order through a single handle, omitting diagnostic reruns.
+		let mut logfile = logfile.map(std::fs::File::create).transpose()?;
+		let mut elapsed = Duration::ZERO;
 		for part in parts {
+			let (result, duration) = part.into_inner().expect("completed shard");
+			elapsed = elapsed.max(duration);
+			let part = result?;
 			if let Some(file) = &mut logfile {
 				for case in &part.run.cases {
 					if let Some(bytes) = part.records.get(&case.name) {
@@ -236,49 +308,49 @@ pub(super) fn shard(launch: &Launch, jobs: usize) -> Result<Run> {
 			io::stdout().write_all(part.extra.as_bytes())?;
 			run.cases.extend(part.run.cases);
 		}
-	}
-	if !native {
-		let mut failed = 0;
-		let mut ignored = 0;
-		for case in &run.cases {
-			let status = match &case.verdict {
-				Verdict::Passed => "ok",
-				Verdict::Ignored => {
-					ignored += 1;
-					"ignored"
-				}
-				Verdict::Failed(_) => {
-					failed += 1;
-					"FAILED"
-				}
-			};
-			if quiet {
-				print!(
-					"{}",
-					match case.verdict {
-						Verdict::Passed => '.',
-						Verdict::Ignored => 'i',
-						Verdict::Failed(_) => 'F',
+		if !native {
+			let mut failed = 0;
+			let mut ignored = 0;
+			for case in &run.cases {
+				let status = match &case.verdict {
+					Verdict::Passed => "ok",
+					Verdict::Ignored => {
+						ignored += 1;
+						"ignored"
 					}
-				);
-			} else {
-				let label = if case.should_panic { " - should panic" } else { "" };
-				println!("test {}{label} ... {status}", case.name);
+					Verdict::Failed(_) => {
+						failed += 1;
+						"FAILED"
+					}
+				};
+				if quiet {
+					print!(
+						"{}",
+						match case.verdict {
+							Verdict::Passed => '.',
+							Verdict::Ignored => 'i',
+							Verdict::Failed(_) => 'F',
+						}
+					);
+				} else {
+					let label = if case.should_panic { " - should panic" } else { "" };
+					println!("test {}{label} ... {status}", case.name);
+				}
 			}
-		}
-		for case in &run.cases {
-			if let Verdict::Failed(why) = &case.verdict {
-				println!("\n---- {} stdout ----\n{why}", case.name);
+			for case in &run.cases {
+				if let Verdict::Failed(why) = &case.verdict {
+					println!("\n---- {} stdout ----\n{why}", case.name);
+				}
 			}
+			let passed = run.cases.len() - failed - ignored;
+			let result = if failed == 0 { "ok" } else { "FAILED" };
+			println!(
+				"\ntest result: {result}. {passed} passed; {failed} failed; {ignored} ignored; 0 measured; {filtered} filtered out; finished in {:.2}s\n",
+				elapsed.as_secs_f64()
+			);
 		}
-		let passed = run.cases.len() - failed - ignored;
-		let result = if failed == 0 { "ok" } else { "FAILED" };
-		println!(
-			"\ntest result: {result}. {passed} passed; {failed} failed; {ignored} ignored; 0 measured; {filtered} filtered out; finished in {:.2}s\n",
-			start.elapsed().as_secs_f64()
-		);
+		Ok(run)
 	}
-	Ok(run)
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -421,7 +493,7 @@ impl<'a> Log<'a> {
 		Ok(before != self.missing.len())
 	}
 
-	fn forward_stderr(&mut self) -> io::Result<u64> {
+	fn forward_stderr(&mut self, mut destination: &std::fs::File) -> io::Result<u64> {
 		// The pinned libtest emits this prefix without a newline. Forward every
 		// other byte, including diagnostics produced before libtest starts.
 		self.stderr.rewind()?;
@@ -431,19 +503,12 @@ impl<'a> Log<'a> {
 		if stderr.fill_buf()?.starts_with(warning) {
 			stderr.consume(warning.len());
 		}
-		io::copy(&mut stderr, &mut io::stderr().lock())
+		io::copy(&mut stderr, &mut destination)
 	}
 }
 
 fn shuffled(launch: &Launch, flags: &[String]) -> bool {
-	let env = |key: &str| {
-		launch
-			.invocation
-			.env
-			.get(key)
-			.cloned()
-			.or_else(|| std::env::var(key).ok())
-	};
+	let env = |key: &str| launch.environment.get(std::ffi::OsStr::new(key));
 	flags
 		.iter()
 		.any(|flag| matches!(flag.split('=').next(), Some("--shuffle" | "--shuffle-seed")))
@@ -459,8 +524,9 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 		.verdict
 		.as_ref()
 		.filter(|_| !native)
-		.map(|v| v.key(launch, &command, names).map(|key| (v, key)))
-		.transpose()?;
+		.map(|v| v.key(launch, names).map(|key| key.map(|key| (v, key))))
+		.transpose()?
+		.flatten();
 	if let Some((target, key)) = cache
 		&& let Some(bytes) = target.fetch(launch, key, batch.path())?
 	{
@@ -496,7 +562,7 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 		cache.map(|_| &mut reads),
 	);
 	// Replay even when interrupted. A broken stderr must not mask cancellation.
-	let replay = log.forward_stderr();
+	let replay = log.forward_stderr(&launch.stderr.lock().unwrap());
 	let (status, cpu) = result?;
 	let stderr_bytes = replay?;
 	if matches!(status, Timed::Exited(_)) {

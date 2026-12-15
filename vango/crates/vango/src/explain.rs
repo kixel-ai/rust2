@@ -117,7 +117,9 @@ impl Action {
 		let actions = session.trace.actions.lock().expect("trace");
 		let mut action = Self::new(
 			session,
-			session.graph.units.len() + actions.len(),
+			// Compile and link IDs each occupy at most one range of unit IDs.
+			// Concurrent tests cannot allocate by counting completed actions.
+			2 * session.graph.units.len() + root,
 			root,
 			if doc { "doctest" } else { "test" },
 		);
@@ -289,7 +291,12 @@ impl Action {
 		self.cpu_ns = nanos(cpu);
 	}
 
-	pub fn finish(mut self, session: &Session, outcome: Outcome) {
+	pub fn finish(self, session: &Session, outcome: Outcome) {
+		self.finish_at(session, Instant::now(), outcome);
+	}
+
+	/// Ordered reporting can lag behind the last worker completing the action.
+	pub fn finish_at(mut self, session: &Session, finished: Instant, outcome: Outcome) {
 		self.outcome = match outcome {
 			Outcome::Hit(Some(Source::Local)) => "local_hit".into(),
 			Outcome::Hit(Some(Source::Remote)) => "remote_hit".into(),
@@ -314,7 +321,7 @@ impl Action {
 			Outcome::Bypassed => "bypassed".into(),
 			Outcome::Failed => "failed".into(),
 		};
-		self.end_ns = nanos(session.trace.start.elapsed());
+		self.end_ns = nanos(finished.duration_since(session.trace.start));
 		session.trace.actions.lock().expect("trace").push(self);
 	}
 }

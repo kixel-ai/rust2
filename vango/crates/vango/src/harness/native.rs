@@ -8,6 +8,7 @@ use std::{
 	process::Command,
 };
 
+pub(super) const WITNESS: i32 = 3;
 pub(crate) const HELPER: &str = "__vango_test";
 #[cfg(any(
 	target_os = "macos",
@@ -32,7 +33,7 @@ pub(super) fn library(real_time: bool) -> Result<Option<tempfile::TempDir>> {
 		)
 	))]
 	{
-		let dir = tempfile::tempdir_in("/tmp")?;
+		let dir = tempfile::tempdir_in(env::temp_dir())?;
 		fs::write(dir.path().join("preload"), LIBRARY)?;
 		Ok(Some(dir))
 	}
@@ -71,6 +72,11 @@ pub(crate) fn exec() -> Result<()> {
 		anyhow::bail!("test namespaces require Linux")
 	}
 	if let Some(marker) = &marker {
+		let library = if workspace.as_os_str().is_empty() {
+			library
+		} else {
+			target_tmp.join("preload")
+		};
 		if workspace.as_os_str().is_empty() {
 			use std::hash::{DefaultHasher, Hash, Hasher};
 			let mut seed = DefaultHasher::new();
@@ -80,7 +86,15 @@ pub(crate) fn exec() -> Result<()> {
 			}
 			command.env("VANGO_TEST_SEED", seed.finish().to_string());
 		}
-		let fd = marker.as_raw_fd();
+		let mut fd = marker.as_raw_fd();
+		if !workspace.as_os_str().is_empty() {
+			// SAFETY: sandbox setup marked all non-stdio descriptors close-on-exec.
+			// Reserve the same witness number in every private launcher.
+			fd = unsafe { libc::dup2(fd, WITNESS) };
+			if fd < 0 {
+				return Err(std::io::Error::last_os_error().into());
+			}
+		}
 		// SAFETY: only this single-threaded helper's next exec inherits the witness.
 		if unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } == -1 {
 			return Err(std::io::Error::last_os_error().into());
@@ -101,9 +115,18 @@ pub(crate) fn exec() -> Result<()> {
 
 pub(super) fn ephemeral(key: &std::ffi::OsStr) -> bool {
 	let key = key.as_encoded_bytes();
-	[b"GITHUB_".as_slice(), b"ACTIONS_", b"RUNNER_"]
-		.iter()
-		.any(|prefix| key.starts_with(prefix))
+	[
+		b"GITHUB_".as_slice(),
+		b"ACTIONS_",
+		b"RUNNER_",
+		b"XDG_",
+		b"DIRENV_",
+		b"SSH_",
+		b"CI_JOB_",
+		b"CI_PIPELINE_",
+	]
+	.iter()
+	.any(|prefix| key.starts_with(prefix))
 		|| matches!(
 			key,
 			b"PWD"
@@ -113,10 +136,16 @@ pub(super) fn ephemeral(key: &std::ffi::OsStr) -> bool {
 				| b"TERM_PROGRAM_VERSION"
 				| b"COLORTERM"
 				| b"TMUX" | b"TMUX_PANE"
-				| b"SSH_TTY" | b"SSH_CLIENT"
-				| b"SSH_CONNECTION"
 				| b"SESSION_MANAGER"
-				| b"XDG_SESSION_ID"
+				| b"USER" | b"LOGNAME"
+				| b"CARGO_HOME"
+				| b"CARGO_TARGET_DIR"
+				| b"CARGO_BUILD_TARGET_DIR"
+				| b"NIX_BUILD_TOP"
+				| b"NIX_LOG_FD"
+				| b"TEMPDIR" | b"out"
+				| b"SHELL" | b"HOSTNAME"
+				| b"CI_RUN_ID"
 				| b"WINDOWID"
 		)
 }

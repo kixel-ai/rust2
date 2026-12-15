@@ -278,17 +278,7 @@ pub fn compile(
 	if test && let Some(mounts) = mounts {
 		mount_env(&mut env, mounts)?;
 	}
-	for mut dir in native_dirs(deps) {
-		if let Some(mounts) = mounts {
-			let path = dir
-				.split_once('=')
-				.filter(|(kind, _)| matches!(*kind, "native" | "crate" | "dependency" | "framework" | "all"))
-				.map_or(dir.as_str(), |(_, path)| path);
-			let guest = mounts.guest(Path::new(path));
-			dir.replace_range(dir.len() - path.len().., utf8(&guest)?);
-		}
-		args.extend(["-L".into(), dir]);
-	}
+	add_native_dirs(&mut args, deps, mounts)?;
 	// rustc hashes every remap for incremental reuse, even an unused host prefix.
 	let flags = &platform.rustflags;
 	if !flags.iter().any(|f| f.starts_with("--remap-path-")) {
@@ -414,6 +404,21 @@ pub fn native_dirs(deps: &[DepView]) -> Vec<String> {
 		}
 	}
 	dirs
+}
+
+fn add_native_dirs(args: &mut Vec<String>, deps: &[DepView], mounts: Option<&vango_cache::Mounts>) -> Result<()> {
+	for mut dir in native_dirs(deps) {
+		if let Some(mounts) = mounts {
+			let path = dir
+				.split_once('=')
+				.filter(|(kind, _)| matches!(*kind, "native" | "crate" | "dependency" | "framework" | "all"))
+				.map_or(dir.as_str(), |(_, path)| path);
+			let guest = mounts.guest(Path::new(path));
+			dir.replace_range(dir.len() - path.len().., utf8(&guest)?);
+		}
+		args.extend(["-L".into(), dir]);
+	}
+	Ok(())
 }
 
 fn link_arg_applies(kind: &LinkArgs, unit: &Unit) -> bool {
@@ -671,9 +676,7 @@ pub fn doctest(
 			env.insert(name.clone(), value.clone());
 		}
 	}
-	for dir in native_dirs(deps) {
-		args.extend(["-L".into(), dir]);
-	}
+	add_native_dirs(&mut args, deps, mounts)?;
 	for lint in session.workspace.lints(&unit.package) {
 		args.push(format!("--{}={}", lint.level, lint.name));
 	}

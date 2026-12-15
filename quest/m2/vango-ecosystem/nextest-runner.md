@@ -13,7 +13,3 @@ Non-goals: duplicating `nextest`'s TOML config file format, or weakening `vango 
 - **`nextest`-class CLI ergonomics (`vango/src/harness/`):**
   - Add filterset expressions (`-E`), opt-in `--retries <N>` for flaky external suites, CI partitioning (`--partition count:M/N` and `hash:M/N`), and slow-test warnings distinct from hard `--timeout` termination.
 - **Verify:** integration tests checking filterset, retry, partition, and slow-warning parity against `cargo nextest` on multi-target fixture suites.
-
-## Required
-
-- [Parallelize vango test targets, fix verdict env keys, and add --host mode](/quest/m1/vango/parallel-tests-and-verdicts.md) - builds on the parallel cross-target scheduler and canonical test environment
