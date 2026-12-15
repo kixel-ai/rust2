@@ -52,6 +52,11 @@ pub(super) fn compile(tcx: TyCtxt<'_>, args: &[String]) -> Result<Module, String
 				.split_whitespace()
 				.any(|word| matches!(word, "call" | "invoke" | "callbr"))
 			{
+				// A returned function pointer or vtable can expose a panic
+				// without ever calling it in the constructor's own IR.
+				if op.contains('@') {
+					calls = None;
+				}
 				continue;
 			}
 			match symbol(op) {

@@ -213,6 +213,7 @@ fn panic_paths() {
 				"capacity",
 				"expect",
 				"via_helper",
+				"returned_pointer` reaches",
 			],
 		);
 	}

@@ -106,3 +106,9 @@ pub fn via_helper(bytes: &[u8]) -> u8 {
 fn helper(bytes: &[u8]) -> u8 {
 	bytes[1]
 }
+
+#[cfg(feature = "panics")]
+#[unsafe(no_mangle)]
+pub fn returned_pointer() -> fn(&[u8]) -> u8 {
+	helper
+}
