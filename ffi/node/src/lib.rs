@@ -3,36 +3,38 @@
 //! the addon, and each JavaScript implements a C function calling it, each value crossing
 //! as [`Cross`] says, so no call makes a JavaScript object.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::ir::Int;
-use crate::web::{Cross, NodeSig};
-use rust2_c::abi::{Ty, is_status};
+use rust2_c::abi::{Abi, Ty, is_status};
 use rust2_c::glue::rs;
+use rust2_ir::Package;
+use rust2_ir::ir::Int;
+use rust2_js::{Binding, Cross, Mode, NodeGlue, NodeSig, Output, emit};
+use rust2_wasm::RUNTIME;
 
 /// rust2-std's Node-API runtime, which the addon links, and whose natives Node's runtime calls.
-pub(crate) const STD: &str = include_str!("../std/node.rs");
+const STD: &str = include_str!("../../std/node.rs");
 
 /// The relay `STD` calls through, which the glue contract covers with it.
-pub(crate) const RELAY: &str = include_str!("../std/relay.rs");
+const RELAY: &str = include_str!("../../std/relay.rs");
 
 /// The addon's glue, `src/node/mod.rs`, of the TypeScript's `calls` and `externs` and the
 /// Rust `rust` the web's generator wrote for them, its `holder` among them; `frees` free the
 /// future each takes first, `kinds` are each object type's and future's free, which the addon
 /// calls by its index plus one, and `handles` that index of each handle type's free, by its C
 /// type.
-#[allow(clippy::too_many_arguments, reason = "the parts of one generator's output")]
-pub(crate) fn glue(
-	prefix: &str,
-	space: &str,
-	rust: &str,
-	calls: &BTreeMap<String, NodeSig>,
-	externs: &BTreeMap<String, NodeSig>,
-	frees: &BTreeSet<String>,
-	kinds: &[String],
-	handles: &BTreeMap<String, usize>,
-) -> String {
+fn glue(input: NodeGlue<'_>) -> String {
+	let NodeGlue {
+		prefix,
+		space,
+		rust,
+		calls,
+		externs,
+		frees,
+		kinds,
+		handles,
+	} = input;
 	// The glue's own C functions, `{space}_*`, which the web's wasm exports for its host to
 	// call, are reached here through the tables below, so the addon exports none of them.
 	let rust = &rust.replace("#[unsafe(no_mangle)]\n", "");
@@ -354,4 +356,107 @@ fn import(out: &mut String, i: usize, name: &str, sig: &NodeSig, handles: &BTree
 		"unsafe extern \"C\" fn {name}(data: *mut c_void{params}) -> {t} {{\n\t// SAFETY: Rust calls it as the header's C function, with `data` JavaScript's token: each handle is live, each pointer null or a place of its type, and each raw value an initialized C value. Each value `out.invoke` takes `out` made, and the import's result is one it returned. The closure captures only those arguments and returns a C value, each of which JavaScript's thread may use while this one waits, and this thread may use and drop once returned.\n\tunsafe {{\n\t\truntime::call(data, \"{name}\", |out| {{\n\t\t\t{}\n\t\t}})\n\t}}\n}}\n\n",
 		lines.join("\n\t\t\t")
 	);
+}
+
+#[cfg(test)]
+mod test;
+
+const NODE_RUNTIME: &str = include_str!("../runtime/rt.node.ts");
+
+/// Node's TypeScript for `abi`'s items: the web's API, over the Node-API addon the crate's
+/// `node` feature builds, serving every 64-bit little-endian target but wasm32's; or none if
+/// the API serves no such target.
+pub fn generate(abi: &Abi<'_>, facade: &Package, contract: u64) -> Result<Option<Output>, String> {
+	let mask = node_mask(abi);
+	if mask == 0 {
+		return Ok(None);
+	}
+	emit(
+		abi,
+		facade,
+		contract,
+		Binding {
+			mask,
+			runtime: node_runtime(),
+			runtimes: &[STD, RELAY],
+			mode: Mode::Node(glue),
+		},
+	)
+	.map(Some)
+}
+
+/// The targets Node's binding serves, one bit each: each native one whose pointer is 64 bits
+/// and little-endian, which lays out the C ABI's structs as its TypeScript reads them.
+fn node_mask(abi: &Abi<'_>) -> u64 {
+	(abi.api.targets.iter().enumerate())
+		.filter(|(_, target)| node_target(target))
+		.fold(0u64, |mask, (i, _)| mask | 1 << i)
+}
+
+/// Whether the target triple `target` has 64-bit pointers and is little-endian, by its
+/// architecture's family, less the ABIs of 32-bit pointers on a 64-bit one, on a kernel whose
+/// scratch reservation the addon knows.
+fn node_target(target: &str) -> bool {
+	let mut parts = target.split('-');
+	let arch = parts.next().unwrap_or_default();
+	let kernel = [
+		"linux",
+		"apple",
+		"windows",
+		"freebsd",
+		"netbsd",
+		"openbsd",
+		"dragonfly",
+		"illumos",
+		"solaris",
+	];
+	if !parts.any(|part| kernel.contains(&part)) {
+		return false;
+	}
+	let narrow = target.ends_with("x32") || target.contains("ilp32") || arch == "arm64_32";
+	let wide = arch.starts_with("x86_64")
+		|| (arch.starts_with("aarch64") && !arch.ends_with("_be"))
+		|| arch.starts_with("arm64")
+		|| arch.starts_with("riscv64")
+		|| arch.starts_with("loongarch64")
+		|| arch == "powerpc64le"
+		|| (arch.starts_with("mips") && arch.contains("64") && arch.ends_with("el"));
+	wide && !narrow
+}
+
+/// Node's runtime: the web's, with each region `// #region web <name>` in place of the one
+/// of that name `rt.node.ts` holds.
+fn node_runtime() -> String {
+	let mut out = String::new();
+	let mut rest = RUNTIME;
+	let mut used = 0;
+	while let Some(at) = rest.find("// #region web ") {
+		out.push_str(&rest[..at]);
+		let line = &rest[at..rest[at..].find('\n').map_or(rest.len(), |n| at + n)];
+		let name = &line["// #region web ".len()..];
+		let close = format!("// #endregion web {name}\n");
+		let end = rest[at..].find(&close).expect("rt.ts closes each web region") + at + close.len();
+		let open = format!("// #region node {name}\n");
+		let start = NODE_RUNTIME
+			.find(&open)
+			.unwrap_or_else(|| panic!("rt.node.ts has no region {name}"))
+			+ open.len();
+		let stop = NODE_RUNTIME[start..]
+			.find(&format!("// #endregion node {name}\n"))
+			.expect("rt.node.ts closes each region")
+			+ start;
+		out.push_str(&NODE_RUNTIME[start..stop]);
+		used += 1;
+		rest = &rest[end..];
+	}
+	out.push_str(rest);
+	assert_eq!(
+		used,
+		NODE_RUNTIME
+			.lines()
+			.filter(|l| l.starts_with("// #region node "))
+			.count(),
+		"rt.node.ts replaces only rt.ts's web regions"
+	);
+	out
 }

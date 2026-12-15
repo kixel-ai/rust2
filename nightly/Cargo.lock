@@ -1279,7 +1279,6 @@ dependencies = [
 name = "rust2-ffi"
 version = "0.0.0"
 dependencies = [
- "oxc",
  "proc-macro2",
  "rust2-c",
  "rust2-cpp",
@@ -1287,9 +1286,12 @@ dependencies = [
  "rust2-extract",
  "rust2-go",
  "rust2-ir",
+ "rust2-js",
  "rust2-kt",
+ "rust2-node",
  "rust2-py",
  "rust2-swift",
+ "rust2-wasm",
  "serde",
  "serde_json",
  "toml",
@@ -1331,6 +1333,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-js"
+version = "0.0.0"
+dependencies = [
+ "oxc",
+ "rust2-c",
+ "rust2-ir",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-kt"
 version = "0.0.0"
 dependencies = [
@@ -1345,6 +1357,16 @@ dependencies = [
  "rust2-driver",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rust2-node"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+ "rust2-js",
+ "rust2-wasm",
 ]
 
 [[package]]
@@ -1407,6 +1429,15 @@ version = "0.0.0"
 dependencies = [
  "rust2-driver",
  "serde_json",
+]
+
+[[package]]
+name = "rust2-wasm"
+version = "0.0.0"
+dependencies = [
+ "rust2-c",
+ "rust2-ir",
+ "rust2-js",
 ]
 
 [[package]]

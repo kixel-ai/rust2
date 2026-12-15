@@ -335,8 +335,8 @@ fn sizes(repo: &Repo, md: &mut String, sample: &mut Sample) -> Result<()> {
 		("Python", "python/moq.py", "src/python"),
 		("Swift", "swift @swift/runtime/std.swift", ""),
 		("Go", "go", ""),
-		("Node", "node @runtime/std.ts", "src/node @std/node.rs @std/relay.rs"),
-		("TypeScript", "web @runtime/std.ts", "src/lib.rs src/web"),
+		("Node", "node @js/runtime/std.ts", "src/node @std/node.rs @std/relay.rs"),
+		("TypeScript", "web @js/runtime/std.ts", "src/lib.rs src/web"),
 	] {
 		let root = if lang == "TypeScript" { &web } else { &export };
 		let paths = |s: &str| {

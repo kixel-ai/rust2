@@ -5,10 +5,10 @@ pub(crate) use rust2_extract::wasm::{Host, env};
 
 /// Each target the export knows the host of.
 const HOSTS: &[Host] = &[Host {
-	target: crate::web::TARGET,
+	target: rust2_wasm::TARGET,
 	name: "the web target",
 	implements: |module, name| match module {
-		"wasi_snapshot_preview1" => crate::web::wasi().contains(&name),
+		"wasi_snapshot_preview1" => rust2_wasm::wasi().contains(&name),
 		_ => false,
 	},
 }];

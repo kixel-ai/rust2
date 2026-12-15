@@ -444,8 +444,8 @@ each language, published once by rust2, so two exports in one program share it: 
 ([TypeScript (web)](/ffi/README.md#typescript-web)), differs where the exporter
 compiles it:
 
-- **Writing it.** `rust2-ffi --std <dir>` writes it from [`std.ts`](../runtime/std.ts) and
-  its manifest, [`runtime/std.json`](../runtime/std.json), and `package.py std --web <dir>`
+- **Writing it.** `rust2-ffi --std <dir>` writes it from [`std.ts`](../js/runtime/std.ts) and
+  its manifest, [`js/runtime/std.json`](../js/runtime/std.json), and `package.py std --web <dir>`
   packs that with npm, apart from `std --out`, which needs no exporter.
 - **Checking it.** Only the base's exporter could write the base's package again, so
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256

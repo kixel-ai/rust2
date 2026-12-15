@@ -82,31 +82,3 @@ pub(crate) fn emit(name: &str, ts: &str) -> Result<(String, String), String> {
 	};
 	Ok((js, dts))
 }
-
-#[cfg(test)]
-mod tests {
-	use super::emit;
-
-	#[test]
-	fn strips_and_rewrites() {
-		let ts = "// Generated.\n\nimport * as rt from \"./rt.ts\";\nimport type { A } from \"./A.ts\";\n\n/** Doc. */\nexport function f(a: A, n: number): rt.u64 {\n\treturn rt.u64(n as number);\n}\n";
-		let (js, dts) = emit("f.ts", ts).unwrap();
-		assert_eq!(
-			js,
-			"// Generated.\n\nimport * as rt from \"./rt.js\";\n/** Doc. */\nexport function f(a, n) {\n\treturn rt.u64(n);\n}\n"
-		);
-		assert!(dts.starts_with("// Generated.\n"), "{dts}");
-		assert!(dts.contains("import * as rt from \"./rt.js\";"), "{dts}");
-		assert!(dts.contains("import type { A } from \"./A.js\";"), "{dts}");
-		assert!(
-			dts.contains("export declare function f(a: A, n: number): rt.u64;"),
-			"{dts}"
-		);
-	}
-
-	#[test]
-	fn refuses_an_inferred_export() {
-		let err = emit("g.ts", "declare function f(): number;\nexport const g = f();\n").unwrap_err();
-		assert!(err.contains("g.ts"), "{err}");
-	}
-}
