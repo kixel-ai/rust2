@@ -221,6 +221,10 @@ fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf
 	let inputs = match method {
 		Method::DepFile { .. } => {
 			let text = String::from_utf8(read(listing)?).map_err(|_| "the linker's depfile is not UTF-8")?;
+			// A partial final rule can parse as a shorter, valid list of inputs.
+			if !text.ends_with('\n') || text.lines().next_back().is_some_and(|line| line.ends_with('\\')) {
+				return Err("truncated linker depfile".into());
+			}
 			Depfile::parse(&text, Escaping::Make)
 				.map_err(|error| error.to_string())?
 				.inputs

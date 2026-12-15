@@ -183,6 +183,13 @@ pub struct Trace {
 	supervisor: thread::JoinHandle<io::Result<Reads>>,
 }
 
+#[derive(Clone, Copy)]
+enum Mode {
+	Replay,
+	Compiler,
+	Test,
+}
+
 impl Trace {
 	/// Check that this process can trace a child here: the kernel supports seccomp user notification, no
 	/// filter already on this process holds a listener, and the supervisor may read a child's memory. A
@@ -217,7 +224,7 @@ impl Trace {
 		if pid < 0 {
 			return Err(io::Error::last_os_error());
 		}
-		let supervisor = thread::spawn(move || supervise(parent, None, false));
+		let supervisor = thread::spawn(move || supervise(parent, None, Mode::Replay));
 		let mut status = 0;
 		loop {
 			// SAFETY: `pid` is this process's own unreaped child, and `status` is a valid out pointer.
@@ -247,7 +254,19 @@ impl Trace {
 		Self::spawn_in(command, None)
 	}
 
-	pub(crate) fn spawn_in(mut command: Command, mounts: Option<Mounts>) -> io::Result<(Child, Self)> {
+	pub(crate) fn spawn_in(command: Command, mounts: Option<Mounts>) -> io::Result<(Child, Self)> {
+		Self::start(command, mounts, Mode::Replay)
+	}
+
+	/// Trace a compiler whose inputs are classified at submission, never replayed as a script or test.
+	pub fn compiler(mut command: Command, mounts: Option<Mounts>) -> io::Result<(Child, Self)> {
+		if let Some(mounts) = &mounts {
+			mounts.configure_cwd(&mut command)?;
+		}
+		Self::start(command, mounts, Mode::Compiler)
+	}
+
+	fn start(mut command: Command, mounts: Option<Mounts>, mode: Mode) -> io::Result<(Child, Self)> {
 		let filter = filter();
 		let (parent, child) = pair()?;
 		let child_fd = child.as_raw_fd();
@@ -256,7 +275,7 @@ impl Trace {
 		// afterwards so even a dropped trace leaves no zombie.
 		let (send, receive) = std::sync::mpsc::channel::<std::process::Child>();
 		let supervisor = thread::spawn(move || {
-			let reads = supervise(parent, mounts, false);
+			let reads = supervise(parent, mounts, mode);
 			if let Ok(mut reaper) = receive.recv() {
 				let status = reaper.wait()?;
 				if !status.success() {
@@ -298,7 +317,7 @@ impl Trace {
 	pub(crate) fn test(command: &mut Command, mounts: Option<Mounts>) -> io::Result<Self> {
 		let filter = filter();
 		let (parent, child) = pair()?;
-		let supervisor = thread::spawn(move || supervise(parent, mounts, true));
+		let supervisor = thread::spawn(move || supervise(parent, mounts, Mode::Test));
 		// SAFETY: install uses only preallocated storage and raw syscalls.
 		unsafe {
 			command.pre_exec(move || install(&filter, child.as_raw_fd()));
@@ -415,7 +434,8 @@ fn install(filter: &[libc::sock_filter], socket: RawFd) -> io::Result<()> {
 }
 
 /// Receive the listener, then answer every stopped syscall until no process holding the filter remains.
-fn supervise(socket: OwnedFd, mounts: Option<Mounts>, test: bool) -> io::Result<Reads> {
+fn supervise(socket: OwnedFd, mounts: Option<Mounts>, mode: Mode) -> io::Result<Reads> {
+	let test = matches!(mode, Mode::Test);
 	let listener = receive(&socket)?;
 	drop(socket);
 	// Since Linux 6.6, a stopped process and this thread hand the CPU straight to each other rather than
@@ -474,7 +494,7 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>, test: bool) -> io::Result<
 				Vec::new()
 			})
 			.into_iter()
-			.filter_map(|(slot, path)| slot.observe(&path, &reads).map(|change| (change, path)))
+			.filter_map(|(slot, path)| slot.observe(&path, &reads, mode).map(|change| (change, path)))
 			.collect();
 			let response = libc::seccomp_notif_resp {
 				id: notification.id,
@@ -700,7 +720,20 @@ enum Change {
 }
 
 impl Slot {
-	fn observe(self, path: &Path, reads: &Reads) -> Option<Change> {
+	fn observe(self, path: &Path, reads: &Reads, mode: Mode) -> Option<Change> {
+		// Compiles only consume Reads::inputs. Avoid statting every occurrence here and again
+		// after rustc exits. Still preserve a no-follow probe even after an ordinary read.
+		if matches!(mode, Mode::Compiler) {
+			let deferred = Observed::Unsupported("compiler-only observation");
+			return match self {
+				Self::Possible => Some(Change::InPlace),
+				Self::Read => (!reads.read.contains_key(path)).then_some(Change::Read(deferred)),
+				Self::ReadLink | Self::LinkInfo => (!reads.probed(path)).then_some(Change::Probe(deferred)),
+				Self::Created => Some(Change::Created),
+				Self::Listed => Some(Change::Listed),
+				_ => Some(Change::Write(Mutation::External)),
+			};
+		}
 		if reads.written.get(path) == Some(&Mutation::Temporary)
 			&& fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
 		{

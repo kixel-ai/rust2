@@ -367,25 +367,33 @@ async fn serve(action: Arc<Action>, real: PathBuf, env: Env, chose: Vec<String>)
 			drop(broker);
 			// Each client receives the result before its upload. Keep the runtime alive for all stores.
 			let brokered = !jobs.is_empty();
-			let mut failed = false;
+			let mut publish = true;
 			while let Some(job) = jobs.join_next().await {
 				match job.expect("compiler broker") {
-					Ok(executed) => {
+					Ok(outcome) => {
+						let executed = match outcome {
+							cc::Outcome::Reported(cpu) => cpu,
+							cc::Outcome::Uncacheable(cpu) => {
+								// Never depend on a client writing its report after an untraced assembly.
+								publish = false;
+								cpu
+							}
+						};
 						// The script's wait includes local children, but broker children are ours.
 						if let Ok((_, cpu, ..)) = &mut result {
 							*cpu += executed;
 						}
 					}
 					Err(error) => {
+						crate::telemetry::incomplete();
 						eprintln!("vango-shim: serving compiler: {error}");
-						failed = true;
+						publish = false;
 					}
 				}
 			}
-			// A script may deliberately cancel a compiler. Its own status still stands,
-			// but the missing report rules out caching even with explicit rerun directives.
-			if failed && let Ok((status, ..)) = &result {
-				crate::telemetry::incomplete();
+			// Cancellation and untraced assembly leave the script status intact but
+			// preclude publication even with explicit rerun directives.
+			if !publish && let Ok((status, ..)) = &result {
 				return exit(*status);
 			}
 			(result, brokered)

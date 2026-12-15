@@ -128,8 +128,14 @@ fn refuses_what_it_cannot_observe() {
 		assert_eq!(plan(&["-c", source, "-o", "a.o"]), Plan::Assembly);
 	}
 	for args in [
+		&["-c", "a.c", "-o", "a.o", "-Wa,--noexecstack"][..],
+		&["-c", "a.S", "-o", "a.o", "-Wa,--noexecstack", "-x", "c"],
+		&["-c", "a.S", "-o", "a.o", "-Wa,--noexecstack", "-E"],
+		&["-c", "a.S", "-o", "a.o", "-Wa,--noexecstack", "-o", "b.o"],
+		&["-c", "a.S", "-o", "a.o", "-Wa,--noexecstack", "-Wa,-al=lst"],
+		&["-c", "a.S", "-o", "a.o", "--include=forced.h"],
 		// Links, and compiles of more or less than one source to one object.
-		&["a.o", "-o", "a"][..],
+		&["a.o", "-o", "a"],
 		&["-c", "a.c", "b.c", "-o", "a.o"],
 		&["-x", "assembler-with-cpp", "-c", "a.c", "-o", "a.o"],
 		&["-c", "a.c"],

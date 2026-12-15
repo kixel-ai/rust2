@@ -36,7 +36,7 @@ use crate::{
 };
 
 /// Bumped when the key or stored layout changes meaning.
-const VERSION: &str = "vango-shim/4";
+const VERSION: &str = "vango-shim/6";
 
 /// How the key hashes an environment variable rustc, a proc macro, or, for a crate that `links`, a linker
 /// driver may read without a dep-info record, or `None` for one it ignores.
@@ -206,6 +206,15 @@ impl Resolver {
 pub fn traced_digest(state: &State, kind: &str, path: &Path) -> io::Result<Digest> {
 	match kind {
 		"file" => state.digest(path),
+		"link" => match fs::read_link(path) {
+			Ok(target) => Ok(Hasher::new()
+				.update(b"link")
+				.update(target.as_os_str().as_encoded_bytes())
+				.finalize()),
+			Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(marker(b"plain")),
+			Err(error) if absent(&error) => Ok(marker(b"missing")),
+			Err(error) => Err(error),
+		},
 		"dir" => match fs::metadata(path) {
 			Ok(metadata) if metadata.is_dir() => Ok(marker(b"dir")),
 			Ok(_) => Err(io::ErrorKind::NotFound.into()),
@@ -1182,17 +1191,22 @@ impl<'a> Session<'a> {
 			if outputs.contains(&path) {
 				continue;
 			}
-			let modified = fs::metadata(&path)
-				.and_then(|metadata| metadata.modified())
-				.map_err(|error| format!("reading input {}: {error}", path.display()))?;
-			if modified > compiled.started {
-				return Err(format!("input {} changed during the compile", path.display()).into());
-			}
 			let name = self
 				.resolver
 				.name("file", &path)
 				.ok_or("an input path is not UTF-8 or holds a token")?;
-			let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
+			if inputs.contains_key(&name) {
+				continue;
+			}
+			let metadata = fs::metadata(&path).map_err(|error| format!("reading input {}: {error}", path.display()))?;
+			if metadata.modified().map_err(|error| error.to_string())? > compiled.started {
+				return Err(format!("input {} changed during the compile", path.display()).into());
+			}
+			let digest = self
+				.resolver
+				.state
+				.digest_file(&path, &metadata)
+				.map_err(|error| error.to_string())?;
 			inputs.insert(name, digest);
 		}
 		for var in &make.env {
@@ -1214,6 +1228,13 @@ impl<'a> Session<'a> {
 					continue;
 				}
 				let (kind, path) = traced_kind(&input);
+				if reads.probed(path) {
+					let link = self.resolver.name("link", path).ok_or("invalid link path")?;
+					inputs.insert(
+						link,
+						traced_digest(&self.resolver.state, "link", path).map_err(|error| error.to_string())?,
+					);
+				}
 				let name = self
 					.resolver
 					.name(kind, path)
@@ -1322,21 +1343,22 @@ impl Launch {
 			None => None,
 		};
 		self.command.stdout(Stdio::piped()).stderr(Stdio::piped());
-		let (mut child, trace) = if let Some(mounts) = &self.mounts {
-			match mounts.spawn(self.command, self.traced) {
-				Ok(started) => started,
-				// A mount may have disappeared or become unavailable since the probe. No compiler
-				// started, so run the original command and never publish under the mounted key.
-				Err(error) => {
-					eprintln!("vango-shim: starting the namespaced compiler: {error}");
-					return Ok(None);
-				}
-			}
-		} else if self.traced {
-			let (child, trace) = Trace::spawn(self.command)?;
-			(child, Some(trace))
+		let spawned = if self.traced {
+			Trace::compiler(self.command, self.mounts.clone()).map(|(child, trace)| (child, Some(trace)))
+		} else if let Some(mounts) = &self.mounts {
+			mounts.spawn(self.command, false)
 		} else {
-			(self.command.spawn()?.into(), None)
+			self.command.spawn().map(|child| (child.into(), None))
+		};
+		let (mut child, trace) = match spawned {
+			Ok(started) => started,
+			// A mount can disappear after the probe. No compiler started, so retry only
+			// the original invocation and never publish under the mounted key.
+			Err(error) if self.mounts.is_some() => {
+				eprintln!("vango-shim: starting the namespaced compiler: {error}");
+				return Ok(None);
+			}
+			Err(error) => return Err(error),
 		};
 		let stdout = translate::stream(child.stdout.take().expect("piped"), io::stdout(), self.mounts.as_ref());
 		let stderr = translate::stream(child.stderr.take().expect("piped"), io::stderr(), self.mounts.as_ref());

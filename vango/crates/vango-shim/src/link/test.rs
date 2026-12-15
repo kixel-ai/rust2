@@ -71,3 +71,18 @@ fn coff_requires_a_complete_absolute_input_list() {
 	assert!(coff_inputs(b"\"relative.lib\"").is_err());
 	assert!(coff_inputs(b"").is_err());
 }
+
+#[test]
+fn truncated_link_reports_are_not_inputs() {
+	let listing = tempfile::NamedTempFile::new().unwrap();
+	let parse = |text: &str| {
+		fs::write(listing.path(), text).unwrap();
+		inputs(Method::DepFile { driver: true }, listing.path(), Vec::new())
+	};
+	assert!(parse("app: a.o \\\n").is_err());
+	assert!(parse("app: a.o b").is_err());
+	assert_eq!(
+		parse("app: a.o \\\n b.o\n").unwrap(),
+		[PathBuf::from("a.o"), PathBuf::from("b.o")]
+	);
+}

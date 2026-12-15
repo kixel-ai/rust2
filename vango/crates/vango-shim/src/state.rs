@@ -21,6 +21,13 @@ const SLOTS: u64 = 1 << 17;
 /// wrote, or two processes' interleaved writes, never read back as this file's digest.
 const SLOT: usize = 64;
 
+/// A source scan and a plain hash give different guarantees for the same bytes.
+#[derive(Clone, Copy)]
+pub enum Content {
+	File,
+	CSource,
+}
+
 pub struct State {
 	dir: PathBuf,
 	memo: fs::File,
@@ -90,31 +97,59 @@ impl State {
 
 	/// The content digest of a regular file, memoized by its path, identity, and change times.
 	pub fn digest(&self, path: &Path) -> io::Result<Digest> {
-		let metadata = fs::metadata(path)?;
+		self.digest_file(path, &fs::metadata(path)?)
+	}
+
+	/// Hash a file using the same metadata that checked its modification time.
+	pub fn digest_file(&self, path: &Path, metadata: &fs::Metadata) -> io::Result<Digest> {
+		self.digest_input(path, metadata, Content::File)
+	}
+
+	/// Memoize only files that passed the requested check, binding the check to the digest.
+	pub fn digest_input(&self, path: &Path, metadata: &fs::Metadata, content: Content) -> io::Result<Digest> {
 		if !metadata.is_file() {
 			return Err(io::Error::new(
 				io::ErrorKind::InvalidInput,
 				format!("{} is not a file", path.display()),
 			));
 		}
-		let settled = changed(&metadata).is_some_and(|time| time <= (self.now)() - RACY);
+		let settled = changed(metadata).is_some_and(|time| time <= (self.now)() - RACY);
 		let offset = slot(path);
 		if settled {
 			let mut bytes = [0; SLOT];
 			if read_at(&self.memo, &mut bytes, offset).is_ok() {
 				let digest = Digest::from_bytes(bytes[..32].try_into().expect("32 bytes"));
-				if tag(path, &metadata, &digest) == bytes[32..] {
+				// A checked source also certifies the plain digest of the same bytes.
+				if tag(path, metadata, &digest, content) == bytes[32..]
+					|| (matches!(content, Content::File)
+						&& tag(path, metadata, &digest, Content::CSource) == bytes[32..])
+				{
 					return Ok(digest);
 				}
 			}
 		}
 		let mut hasher = Hasher::new();
-		hasher.update_reader(fs::File::open(path)?)?;
+		match content {
+			Content::File => {
+				hasher.update_reader(fs::File::open(path)?)?;
+			}
+			Content::CSource => {
+				// GCC and Clang omit inline assembler file directives from depfiles.
+				let text = fs::read_to_string(path)?;
+				if text.contains(".incbin") || text.contains(".include") {
+					return Err(io::Error::new(
+						io::ErrorKind::InvalidData,
+						"possible assembler file input",
+					));
+				}
+				hasher.update(text.as_bytes());
+			}
+		}
 		let digest = hasher.finalize();
 		if settled {
 			let mut bytes = [0; SLOT];
 			bytes[..32].copy_from_slice(digest.as_bytes());
-			bytes[32..].copy_from_slice(&tag(path, &metadata, &digest));
+			bytes[32..].copy_from_slice(&tag(path, metadata, &digest, content));
 			// A memo that cannot be written only costs the next caller a rehash.
 			let _ = write_at(&self.memo, &bytes, offset);
 		}
@@ -278,13 +313,16 @@ fn slot(path: &Path) -> u64 {
 	(index % SLOTS) * SLOT as u64
 }
 
-fn tag(path: &Path, metadata: &fs::Metadata, digest: &Digest) -> [u8; 32] {
+fn tag(path: &Path, metadata: &fs::Metadata, digest: &Digest, content: Content) -> [u8; 32] {
 	let mut hasher = Hasher::new();
 	hasher
 		.update(&(path.as_os_str().len() as u64).to_le_bytes())
 		.update(path.as_os_str().as_encoded_bytes());
 	identity(&mut hasher, metadata);
 	hasher.update(digest.as_bytes());
+	if matches!(content, Content::CSource) {
+		hasher.update(b"c-source/1");
+	}
 	*hasher.finalize().as_bytes()
 }
 

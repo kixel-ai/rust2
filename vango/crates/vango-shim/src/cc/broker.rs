@@ -1,6 +1,10 @@
 //! One connection per compiler. The trampoline stays alive until the compiler has finished.
 use super::*;
-use std::os::unix::{fs::PermissionsExt, net::UnixStream, process::CommandExt};
+use std::os::unix::{
+	fs::PermissionsExt,
+	net::UnixStream,
+	process::{CommandExt, ExitStatusExt},
+};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use vango_cache::Producer;
@@ -17,6 +21,11 @@ struct Request {
 #[derive(Serialize, Deserialize)]
 enum Response {
 	Local,
+	Assembly {
+		status: i32,
+		stdout: Vec<u8>,
+		stderr: Vec<u8>,
+	},
 	Done {
 		code: u8,
 		files: Inputs,
@@ -77,6 +86,28 @@ pub(super) fn request(socket: &OsStr, chosen: &str, args: &[String], output: &st
 	io::Read::read_to_end(&mut client, &mut bytes)?;
 	match serde_json::from_slice(&bytes)? {
 		Response::Local => Ok(None),
+		Response::Assembly { status, stdout, stderr } => {
+			// Like a local exec, count this as a bypass and preserve termination by signal.
+			let status = std::process::ExitStatus::from_raw(status);
+			crate::telemetry::finish(crate::exit(status));
+			io::stdout().write_all(&stdout)?;
+			io::stderr().write_all(&stderr)?;
+			if let Some(signal) = status.signal() {
+				// SAFETY: the wait status supplies a signal number, and this single-threaded
+				// trampoline is about to terminate. Exec would reset caught dispositions.
+				unsafe {
+					libc::signal(signal, libc::SIG_DFL);
+					libc::raise(signal);
+				}
+				return Err(io::Error::other("could not forward compiler signal"));
+			}
+			Ok(Some((
+				status
+					.code()
+					.ok_or_else(|| io::Error::other("invalid compiler status"))? as u8,
+				Err("uncacheable assembly".into()),
+			)))
+		}
 		Response::Done {
 			code,
 			files,
@@ -202,9 +233,14 @@ pub(super) fn command(compile: &Compile<'_>) -> Command {
 	command
 }
 
-async fn local(socket: &mut tokio::net::UnixStream) -> io::Result<Duration> {
+pub(crate) enum Outcome {
+	Reported(Duration),
+	Uncacheable(Duration),
+}
+
+async fn local(socket: &mut tokio::net::UnixStream) -> io::Result<Outcome> {
 	socket.write_all(&serde_json::to_vec(&Response::Local)?).await?;
-	Ok(Duration::ZERO)
+	Ok(Outcome::Reported(Duration::ZERO))
 }
 
 pub async fn handle(
@@ -212,7 +248,7 @@ pub async fn handle(
 	parent: Arc<Action>,
 	cache: Arc<Cache>,
 	compilers: &BTreeMap<String, String>,
-) -> io::Result<Duration> {
+) -> io::Result<Outcome> {
 	use tokio::io::AsyncBufReadExt;
 	let mut buf = Vec::new();
 	// Linux execve bounds argv and envp. Allow for JSON byte-array encoding.
@@ -251,8 +287,10 @@ pub async fn handle(
 		return local(&mut socket).await;
 	};
 	let driver = Driver::of(compiler);
-	let Plan::Compile { source, output, debug } = Plan::of(driver, &invocation.args) else {
-		return local(&mut socket).await;
+	let (source, output, debug, assembly) = match Plan::of(driver, &invocation.args) {
+		Plan::Compile { source, output, debug } => (source, output, debug, false),
+		Plan::UncachedAssembly { source, output } => (source, output, false, true),
+		_ => return local(&mut socket).await,
 	};
 	if driver != Driver::Gnu
 		|| !parent
@@ -295,16 +333,33 @@ pub async fn handle(
 		identity: &identity,
 		roots,
 	};
-	let Ok(key) = compile.key(&keyed) else {
-		return local(&mut socket).await;
-	};
-	let mut delivery = Delivery::Broker(Box::new(Reply {
+	let mut reply = Reply {
 		execution: Execution::Pending,
 		socket,
 		stdout: Vec::new(),
 		stderr: Vec::new(),
 		upload: None,
-	}));
+	};
+	if assembly {
+		let (status, cpu, stdout, stderr) = match reply.run(command(&compile)).await {
+			Ok(done) => done,
+			Err(_) if matches!(reply.execution, Execution::Pending) => return local(&mut reply.socket).await,
+			Err(error) => return Err(error),
+		};
+		reply
+			.socket
+			.write_all(&serde_json::to_vec(&Response::Assembly {
+				status: status.into_raw(),
+				stdout,
+				stderr,
+			})?)
+			.await?;
+		return Ok(Outcome::Uncacheable(cpu));
+	}
+	let Ok(key) = compile.key(&keyed) else {
+		return local(&mut reply.socket).await;
+	};
+	let mut delivery = Delivery::Broker(Box::new(reply));
 	let result = crate::telemetry::broker(compile.serve(key, &cache, &mut delivery)).await;
 	let Delivery::Broker(reply) = delivery else {
 		unreachable!()
@@ -337,9 +392,9 @@ pub async fn handle(
 	if let Some((producer, submission)) = upload {
 		native::store(&cache, producer, submission, &output).await;
 	}
-	Ok(match execution {
+	Ok(Outcome::Reported(match execution {
 		Execution::Pending => Duration::ZERO, // cache hit
 		Execution::Finished(cpu) => cpu,
 		Execution::Started => unreachable!("compiler returned without waiting"),
-	})
+	}))
 }

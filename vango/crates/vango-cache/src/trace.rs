@@ -29,6 +29,11 @@ impl Trace {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 
+	/// Tracing is unsupported on this platform.
+	pub fn compiler(_: std::process::Command, _: Option<crate::Mounts>) -> io::Result<(crate::Child, Self)> {
+		Err(io::ErrorKind::Unsupported.into())
+	}
+
 	#[cfg(target_os = "linux")]
 	pub(crate) fn spawn_in(
 		_command: std::process::Command,
@@ -131,6 +136,11 @@ impl Input {
 }
 
 impl Reads {
+	/// Whether a syscall inspected the entry itself, even if other reads followed it.
+	pub fn probed(&self, path: &Path) -> bool {
+		self.read.get(path).is_some_and(|read| read.probe)
+	}
+
 	/// Every path the tree read or listed but neither wrote nor created inside a directory it made,
 	/// classified by its state now, after the tree exited. Paths under `/proc`, `/sys`, `/dev`, and
 	/// `untracked`, and paths that are neither files nor directories, are left out before any is examined.

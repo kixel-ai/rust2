@@ -26,6 +26,7 @@ use crate::{
 	native::{self, Action, Found},
 	replace,
 	rustc::Keying,
+	state::Content,
 	which,
 };
 
@@ -49,7 +50,7 @@ pub const BROKER: &str = "VANGO_SHIM_CC_BROKER";
 #[cfg(target_os = "linux")]
 mod broker;
 #[cfg(target_os = "linux")]
-pub(crate) use broker::{handle, umask};
+pub(crate) use broker::{Outcome, handle, umask};
 
 /// What one compiler run read, which the build script's run adds to its own inputs.
 #[derive(Debug, Deserialize, Serialize)]
@@ -198,6 +199,11 @@ enum Plan {
 		debug: bool,
 	},
 	Assembly,
+	/// Already refused by the script cache. Only these assembly jobs may leave the trace.
+	UncachedAssembly {
+		source: String,
+		output: String,
+	},
 	/// Ask the compiler about itself, naming no source, as `cc` does with `-?`, which reads only the
 	/// compiler.
 	Probe,
@@ -311,6 +317,9 @@ impl Plan {
 					.and_then(|ext| ext.to_str())
 					.is_some_and(|ext| SOURCES.contains(&ext) || matches!(ext, "s" | "S"))
 		};
+		let mut language_override = false;
+		let mut noexecstack = false;
+		let mut forced = false;
 		let mut query = false;
 		let mut unsupported = None;
 		let mut compile = false;
@@ -329,11 +338,12 @@ impl Plan {
 					},
 					joined => joined,
 				};
+				language_override |= *flag == "-x";
 				if *flag == "-x" && value.starts_with("assembler") {
 					return Self::Unsupported("assembler inputs are absent from the depfile".into());
 				}
-				if *flag == "-o" {
-					output = Some(value.to_owned());
+				if *flag == "-o" && output.replace(value.to_owned()).is_some() {
+					return Self::Unsupported("multiple output options".into());
 				}
 			} else if QUERIES.contains(&arg.as_str()) || arg.starts_with("-print-") {
 				query = true;
@@ -345,6 +355,10 @@ impl Plan {
 				preprocess = true;
 			} else if PLAIN.contains(&arg.as_str()) {
 				compile |= arg == "-c";
+			} else if arg == "-Wa,--noexecstack" {
+				noexecstack = true;
+			} else if arg.strip_prefix("--include=").is_some_and(|name| !name.is_empty()) {
+				forced = true;
 			} else if FLAGS.iter().any(|prefix| arg.starts_with(prefix)) {
 				if SIDE_FILES.iter().any(|prefix| arg.starts_with(prefix)) {
 					return Self::Unsupported(format!("{arg} reads or writes a file of its own"));
@@ -360,6 +374,22 @@ impl Plan {
 			} else {
 				return Self::Unsupported(format!("argument {arg}"));
 			}
+		}
+		if noexecstack || forced {
+			if noexecstack
+				&& !language_override
+				&& compile && !preprocess
+				&& unsupported.is_none()
+				&& let [source] = sources.as_slice()
+				&& (source.ends_with(".S") || source.ends_with(".s"))
+				&& let Some(output) = output.filter(|name| name != "-" && !name.is_empty())
+			{
+				return Self::UncachedAssembly {
+					source: source.clone(),
+					output,
+				};
+			}
+			return Self::Unsupported("unsupported assembler or forced include option".into());
 		}
 		if query && sources.is_empty() {
 			return Self::Probe;
@@ -622,29 +652,11 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 		Driver::Msvc { .. } if set(&["CL", "_CL_"]) => Plan::Unsupported("the environment adds cl arguments".into()),
 		_ => Plan::of(driver, &invocation.args),
 	};
-	let (source, output, debug) = match plan {
-		Plan::Compile { source, output, debug } => (source, output, debug),
-		Plan::Assembly => {
-			tell(report.as_deref(), &Report::Assembly { env: keyed });
-			return replace(invocation.command());
-		}
-		Plan::Probe => {
-			crate::telemetry::probe();
-			tell(report.as_deref(), &read(Ok(Default::default())));
-			return replace(invocation.command());
-		}
-		Plan::Preprocess { source } => {
-			tell(report.as_deref(), &read(unlisted(Path::new(&source), &invocation.args)));
-			return replace(invocation.command());
-		}
-		Plan::Unsupported(reason) => {
-			tell(report.as_deref(), &Report::Unsupported(reason));
-			return replace(invocation.command());
-		}
-	};
 	#[cfg(target_os = "linux")]
-	if let Some(socket) = env::var_os(BROKER) {
-		match broker::request(&socket, &chosen, &invocation.args[offset..], &output) {
+	if let Plan::Compile { output, .. } | Plan::UncachedAssembly { output, .. } = &plan
+		&& let Some(socket) = env::var_os(BROKER)
+	{
+		match broker::request(&socket, &chosen, &invocation.args[offset..], output) {
 			Ok(Some((code, files))) => {
 				let report_line = match files {
 					Ok((files, roots)) => Report::Read {
@@ -671,6 +683,30 @@ pub fn run(chosen: String, args: Vec<OsString>) -> ExitCode {
 			}
 		}
 	}
+	let (source, output, debug) = match plan {
+		Plan::Compile { source, output, debug } => (source, output, debug),
+		Plan::UncachedAssembly { .. } => {
+			tell(report.as_deref(), &Report::Unsupported("uncacheable assembly".into()));
+			return replace(invocation.command());
+		}
+		Plan::Assembly => {
+			tell(report.as_deref(), &Report::Assembly { env: keyed });
+			return replace(invocation.command());
+		}
+		Plan::Probe => {
+			crate::telemetry::probe();
+			tell(report.as_deref(), &read(Ok(Default::default())));
+			return replace(invocation.command());
+		}
+		Plan::Preprocess { source } => {
+			tell(report.as_deref(), &read(unlisted(Path::new(&source), &invocation.args)));
+			return replace(invocation.command());
+		}
+		Plan::Unsupported(reason) => {
+			tell(report.as_deref(), &Report::Unsupported(reason));
+			return replace(invocation.command());
+		}
+	};
 
 	let action = Action::new(env::vars_os().collect()).map(Arc::new);
 	let mut roots = Vec::new();
@@ -1021,16 +1057,10 @@ impl Compile<'_> {
 			Ok(_) => return Ok((0, Err("the compiler wrote no depfile".into()))),
 			Err(error) => return Ok((0, Err(error))),
 		};
-		// GCC and Clang omit assembler file directives embedded in C, including in headers.
-		// Do not publish an object or script known to have an incomplete depfile.
-		if matches!(self.driver, Driver::Gnu | Driver::Msvc { clang: true })
-			&& read.iter().any(|path| {
-				fs::read_to_string(path)
-					.ok()
-					.is_none_or(|text| text.contains(".incbin") || text.contains(".include"))
-			}) {
-			return Ok((0, Err("possible assembler file input".into())));
-		}
+		let inputs = match self.inputs(&read, started) {
+			Ok(inputs) => inputs,
+			Err(reason) => return Ok((0, Err(reason))),
+		};
 		// An object can still name a root the arguments did not tie, as a path map left out.
 		let object = match fs::read(action.cwd.join(&self.output)) {
 			Ok(object) => object,
@@ -1041,12 +1071,11 @@ impl Compile<'_> {
 		roots.sort();
 		roots.dedup();
 		let ran = Ran {
-			started,
 			cpu,
 			stdout: &stdout,
 			stderr: &stderr,
 		};
-		match self.submission(invocation, &read, &roots, ran) {
+		match self.submission(invocation, inputs, &roots, ran) {
 			Ok(submission) => match delivery {
 				Delivery::Local => native::store(cache, producer, submission, &self.output.display().to_string()).await,
 				#[cfg(target_os = "linux")]
@@ -1172,31 +1201,41 @@ impl Compile<'_> {
 		Ok(())
 	}
 
-	fn submission(&self, invocation: Digest, read: &[PathBuf], roots: &[&str], ran: Ran) -> Result<Submission, String> {
-		let Ran {
-			started,
-			cpu,
-			stdout,
-			stderr,
-		} = ran;
+	fn inputs(&self, read: &[PathBuf], started: SystemTime) -> Result<BTreeMap<String, Digest>, String> {
 		let action = &self.action;
-		let object = action.cwd.join(&self.output);
+		let content = match self.driver {
+			Driver::Gnu | Driver::Msvc { clang: true } => Content::CSource,
+			Driver::Msvc { clang: false } => Content::File,
+		};
 		let mut inputs = BTreeMap::new();
 		for path in read {
-			let modified = fs::metadata(path)
-				.and_then(|metadata| metadata.modified())
-				.map_err(|error| format!("reading input {}: {error}", path.display()))?;
-			if modified > started {
+			let metadata = fs::metadata(path).map_err(|error| format!("reading input {}: {error}", path.display()))?;
+			if metadata.modified().map_err(|error| error.to_string())? > started {
 				return Err(format!("input {} changed during the compile", path.display()));
 			}
 			let name = action
-				.file_name(path)
-				.ok_or("an input path is not UTF-8 or holds a token")?;
+				.roots
+				.normalize_str(path.to_str().ok_or("input path is not UTF-8")?)
+				.map_err(|_| "input path holds a token")?;
 			let digest = action
-				.digest(&name)
-				.map_err(|error| format!("hashing input {}: {error}", path.display()))?;
-			inputs.insert(name, digest);
+				.state
+				.digest_input(path, &metadata, content)
+				.map_err(|error| format!("checking input {}: {error}", path.display()))?;
+			inputs.insert(format!("file:{name}"), digest);
 		}
+		Ok(inputs)
+	}
+
+	fn submission(
+		&self,
+		invocation: Digest,
+		mut inputs: BTreeMap<String, Digest>,
+		roots: &[&str],
+		ran: Ran,
+	) -> Result<Submission, String> {
+		let Ran { cpu, stdout, stderr } = ran;
+		let action = &self.action;
+		let object = action.cwd.join(&self.output);
 		action
 			.tie(roots.iter().copied(), &mut inputs)
 			.map_err(|error| error.to_string())?;
@@ -1249,7 +1288,6 @@ fn joined(arg: &str, clang: bool) -> (&str, &str) {
 
 /// What a compile that ran left.
 struct Ran<'a> {
-	started: SystemTime,
 	cpu: std::time::Duration,
 	stdout: &'a [u8],
 	stderr: &'a [u8],

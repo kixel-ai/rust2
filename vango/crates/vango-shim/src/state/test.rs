@@ -132,3 +132,22 @@ fn concurrent_cold_requests_compute_once_and_reject_torn_writes() {
 	fs::write(&memo.path, [0; 72]).unwrap();
 	assert_eq!(memo.get(|| Ok(vec![2])).unwrap(), [2]);
 }
+
+#[test]
+fn plain_digest_does_not_certify_c_inputs() {
+	let dir = tempfile::tempdir().unwrap();
+	let mut state = State::at(dir.path().join("state")).unwrap();
+	state.settle();
+	let file = dir.path().join("shared.h");
+	let scan = || state.digest_input(&file, &fs::metadata(&file).unwrap(), Content::CSource);
+	for bytes in [b"int x;".as_slice(), b".incbin", b".include", b"\xff"] {
+		fs::write(&file, bytes).unwrap();
+		let digest = state.digest(&file).unwrap();
+		if bytes == b"int x;" {
+			assert_eq!(scan().unwrap(), digest);
+			assert_eq!(scan().unwrap(), digest);
+		} else {
+			assert_eq!(scan().unwrap_err().kind(), io::ErrorKind::InvalidData);
+		}
+	}
+}

@@ -65,10 +65,16 @@ impl Mounts {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 
+	/// The prepared working directory is already a guest path.
+	#[cfg(target_os = "linux")]
+	pub(crate) fn configure_cwd(&self, command: &mut Command) -> io::Result<()> {
+		self.plan.configure(command, &self.cwd)
+	}
+
 	/// Start the command in the workspace, installing the read tracer after the mounts if requested.
 	#[cfg(target_os = "linux")]
 	pub fn spawn(&self, mut command: Command, traced: bool) -> io::Result<(Child, Option<Trace>)> {
-		self.plan.configure(&mut command, &self.cwd)?;
+		self.configure_cwd(&mut command)?;
 		if traced {
 			let (child, trace) = Trace::spawn_in(command, Some(self.clone()))?;
 			Ok((child, Some(trace)))
