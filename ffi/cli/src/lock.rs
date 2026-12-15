@@ -193,7 +193,7 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 			what: format!("library `{root}`: it is now `{prefix}`, which every path and C name starts with"),
 		}];
 	}
-	let base = Index::new(base, prefix);
+	let base = Index::with(&Abi::baseline(base, prefix, rules));
 	let now = Index::new(now, prefix);
 	let mut breaks = Vec::new();
 	let dropped: Vec<&String> = base
@@ -1494,24 +1494,31 @@ mod tests {
 		base.objects.push(book);
 		let whats = |found: Vec<Break>| found.into_iter().map(|b| b.what).collect::<Vec<_>>();
 		assert!(whats(breaks(&base, rust2_c::abi::RULES, &base, "lock")).is_empty());
+		let old = whats(breaks(&base, 1, &base, "lock"));
+		assert!(
+			old.iter()
+				.any(|w| w
+					.contains("what crosses as a std_ref: self, what it returns, and now self, key, what it returns")),
+			"{old:?}"
+		);
 
 		let mut copied = base.clone();
 		copied.objects[0].copy = true;
 		let found = whats(breaks(&base, rust2_c::abi::RULES, &copied, "lock"));
 		for lost in [
 			"fn `as_ref` of type `lock::Book`: it is removed",
-			"the `_ref` twin of fn `lock::Book::pick`: it is removed",
+			"what crosses as a std_ref: self, key, what it returns, and now key",
 		] {
 			assert!(found.iter().any(|w| w.contains(lost)), "{found:?}");
 		}
 
 		let mut widened = base.clone();
-		widened.objects[0].methods[0].lenders.push(crate::ir::Arg::Param(0));
+		widened.objects[0].methods[0].lenders.push(crate::ir::Arg::Unpassed);
 		let found = whats(breaks(&base, rust2_c::abi::RULES, &widened, "lock"));
 		assert!(
 			found
 				.iter()
-				.any(|w| w.contains("what crosses as a std_ref: self, what it returns, and now self")),
+				.any(|w| w.contains("what crosses as a std_ref: self, key, what it returns, and now self, key")),
 			"{found:?}"
 		);
 	}
@@ -1525,10 +1532,12 @@ mod tests {
 		f.loans = vec![
 			Loan {
 				lenders: vec![Arg::Param(0)],
+				converted: false,
 				strict: false,
 			},
 			Loan {
 				lenders: vec![Arg::Param(1)],
+				converted: false,
 				strict: false,
 			},
 		];

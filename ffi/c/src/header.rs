@@ -247,7 +247,7 @@ impl<'a> Header<'a> {
 			"/** Free a buffer, any rust2 library's, through its owner's vtable. */\nvoid {p}_buf_free(std_buf buf);\n\n/** An owned copy of view's bytes: what a closure or reader C implements returns Rust,\n * which then owns it. */\n{upper}_MUST_USE std_buf {p}_buf_copy(std_buf view);\n\n/** A second owned buffer of an owned buffer's bytes, shared through its owner's vtable. */\n{upper}_MUST_USE std_buf {p}_buf_clone(std_buf buf);\n"
 		));
 		self.line(format!(
-			"/** An owned copy of the bytes a std_bytes_ref, or a std_str_ref's bytes, borrows, as\n * Rust's to_vec or to_string makes: fails with STD_STATUS_OUTLIVED once what lent it moved\n * on. Read raw.ptr and raw.len directly only while the lender is live and unchanged. */\n{upper}_MUST_USE std_buf {p}_ref_bytes(std_bytes_ref borrowed, std_status *status);\n\n/** A std_bytes_ref of an owned buffer's bytes, of any range of them, for a _ref function taking a\n * [u8] the borrow it returns is lent from: a use of it, or of that borrow, fails with\n * STD_STATUS_OUTLIVED once the buffer is freed or moved into a call. A view, or a buffer\n * another library made, lends none: copy it with {p}_buf_copy first. */\n{upper}_MUST_USE std_bytes_ref {p}_buf_as_ref(std_buf buf);\n\n/** A std_str_ref of an owned buffer's bytes, of any range of them, as {p}_buf_as_ref makes a\n * std_bytes_ref, for a _ref function taking a str: it checks them to be UTF-8 here, once, and aborts\n * where they are not, so no use checks them again. */\n{upper}_MUST_USE std_str_ref {p}_str_as_ref(std_buf buf);\n"
+			"/** An owned copy of the bytes a std_bytes_ref, or a std_str_ref's bytes, borrows, as\n * Rust's to_vec or to_string makes: fails with STD_STATUS_OUTLIVED once what lent it moved\n * on. Read raw.ptr and raw.len directly only while the lender is live and unchanged. */\n{upper}_MUST_USE std_buf {p}_ref_bytes(std_bytes_ref borrowed, std_status *status);\n\n/** A std_bytes_ref of an owned buffer's bytes, of any range of them, for a _ref function taking a\n * [u8]. A use of it or a borrow returned from it fails with\n * STD_STATUS_OUTLIVED once the buffer is freed or moved into a call. A view, or a buffer\n * another library made, lends none: copy it with {p}_buf_copy first. */\n{upper}_MUST_USE std_bytes_ref {p}_buf_as_ref(std_buf buf);\n\n/** A std_str_ref of an owned buffer's bytes, of any range of them, as {p}_buf_as_ref makes a\n * std_bytes_ref, for a _ref function taking a str: it checks them to be UTF-8 here, once, and aborts\n * where they are not, so no use checks them again. */\n{upper}_MUST_USE std_str_ref {p}_str_as_ref(std_buf buf);\n"
 		));
 		if api.unsent() {
 			self.line(format!(
@@ -360,6 +360,28 @@ impl<'a> Header<'a> {
 				comment(docs.trim(), ""),
 				table.join("\n")
 			));
+		}
+
+		for (stem, ty) in &abi.values {
+			let value = self.decl(&abi.ty(ty), "value");
+			self.line(format!("typedef struct {stem}_ref {{ std_ref raw; }} {stem}_ref;"));
+			self.line(format!("/** Copy value once into Rust storage. Release the original borrow once with {stem}_ref_free. */\n{upper}_MUST_USE {stem}_ref {stem}_as_ref({value});"));
+			if abi.clone_value(ty) {
+				let result = self.decl(
+					&abi.ty(ty),
+					&format!("{stem}_clone_ref({stem}_ref value, std_status *status)"),
+				);
+				self.line(format!(
+					"/** Read an owned copy through a checked borrow. */\n{upper}_MUST_USE {result};"
+				));
+			}
+			if abi::mutable_value(ty) {
+				self.line(format!(
+					"typedef struct {stem}_mut {{ {stem}_ref shared; }} {stem}_mut;"
+				));
+				self.line(format!("/** Mutate the Rust copy in place. Release its shared field with {stem}_ref_free. */\n{upper}_MUST_USE {stem}_mut {stem}_as_mut({value});"));
+			}
+			self.line(format!("/** Free only an owning conversion, never a borrow returned by a call. */\nvoid {stem}_ref_free({stem}_ref value);\n"));
 		}
 
 		for (stem, output) in &abi.outputs {
@@ -957,21 +979,22 @@ typedef struct {future} {{
 		}
 		if let Some(twin) = self.abi.twin(function, owner) {
 			let mut docs = format!(
-				"As {}, taking each borrowed object as a typed borrow, which <T>_as_ref or <T>_as_mut makes of a handle, or a _ref function returned.",
+				"As {}, taking typed borrows from <T>_as_ref, <T>_as_mut or another _ref function.",
 				export.call.name
 			);
 			if (twin.params.iter()).any(|lent| matches!(lent, Some(abi::Lent::Str | abi::Lent::Bytes))) {
 				docs.push_str(&format!(
-					" It takes each str what it returns borrows as a std_str_ref, which {p}_str_as_ref makes of an owned buffer, and each [u8] as a std_bytes_ref, which {p}_buf_as_ref makes, or either as a _ref function returned it.",
+					" It takes str as a std_str_ref, which {p}_str_as_ref makes of an owned buffer, and each [u8] as a std_bytes_ref, which {p}_buf_as_ref makes, or either as a _ref function returned it.",
 					p = self.abi.prefix
 				));
 			}
 			for ((_, lenders, _), back) in function.slots().zip(&twin.returns) {
-				let Some(abi::Back { m, lent, optional }) = *back else {
+				let Some(abi::Back { m, lent, optional }) = back else {
 					continue;
 				};
 				let what = match lent {
-					abi::Lent::Object(i) => self.abi.object(i).to_string(),
+					abi::Lent::Object(i) => self.abi.object(*i),
+					abi::Lent::Value(ty) => self.abi.value_stem(ty),
 					abi::Lent::Str => format!(
 						"text as a std_str_ref, whose bytes {}_ref_bytes copies,",
 						self.abi.prefix
@@ -990,7 +1013,7 @@ typedef struct {future} {{
 						" Returns {how} {what} lent from what it borrows: a later call through it fails with STD_STATUS_OUTLIVED once that moved on."
 					),
 				});
-				if optional {
+				if *optional {
 					docs.push_str(" A null std_ref ptr is None.");
 				}
 			}

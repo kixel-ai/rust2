@@ -175,6 +175,36 @@ impl Api {
 		}
 	}
 
+	/// Whether a shared borrow may cross by copying its referent, provided no escaping loan needs its storage.
+	pub fn auto_copy(&self, ty: &Type) -> bool {
+		match ty {
+			Type::Record(i) => self.records[*i].traits.auto_copy(),
+			Type::Enum(i) => self.enums[*i].traits.auto_copy(),
+			Type::Object(i) => self.objects[*i].copy && !self.objects[*i].traits.borrows,
+			Type::List(Collection::Array(_), inner) | Type::Option(inner) => self.auto_copy(inner),
+			Type::Tuple(fields) => fields.iter().all(|ty| self.auto_copy(ty)),
+			Type::Result(ok, err) => self.auto_copy(ok) && self.auto_copy(err),
+			Type::Unit
+			| Type::Bool
+			| Type::Int(_)
+			| Type::NonZero(_)
+			| Type::U128
+			| Type::I128
+			| Type::NonZeroU128
+			| Type::NonZeroI128
+			| Type::F32
+			| Type::F64
+			| Type::Char
+			| Type::Duration
+			| Type::Array(_)
+			| Type::SocketAddr(_)
+			| Type::IpAddr(_)
+			| Type::Bound(_)
+			| Type::Bounds(_) => true,
+			_ => false,
+		}
+	}
+
 	/// Whether a value of `ty` holds a float anywhere, its records' and enums' included, so a
 	/// language comparing it itself must use IEEE `==`, as Rust does: NaN unequal even to
 	/// itself, and -0.0 equal to 0.0.
@@ -563,6 +593,12 @@ pub struct Callback {
 /// The std traits a type's impls export.
 #[derive(Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Traits {
+	/// rustc proved Copy for this instance. Clone alone can run arbitrary code.
+	#[serde(default)]
+	pub copy: bool,
+	/// A lifetime or a reference field, including one hidden in a private Copy value.
+	#[serde(default)]
+	pub borrows: bool,
 	pub clone: bool,
 	pub eq: bool,
 	/// `Hash`, which a language hashes a value by where its equality is Rust's `PartialEq`.
@@ -595,6 +631,12 @@ pub struct Traits {
 	pub leaf_sized: bool,
 }
 
+impl Traits {
+	fn auto_copy(self) -> bool {
+		self.copy && !self.borrows
+	}
+}
+
 /// How a type orders its values.
 #[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Order {
@@ -612,6 +654,9 @@ pub enum Order {
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Loan {
 	pub lenders: Vec<Arg>,
+	/// The exported referent needs a conversion, so its storage cannot be lent as the mapped type.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub converted: bool,
 	/// Whether the legacy form cannot clone this borrow.
 	pub strict: bool,
 }

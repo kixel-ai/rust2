@@ -471,15 +471,14 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 		.find(|(n, (_, _, strict))| *strict && !twin.as_ref().is_some_and(|t| t.returns[*n].is_some()))?;
 	// Why a borrow of `ty` crosses as no `std_ref`, if it does not.
 	let unref = |ty: &ir::Type| match ty {
-		ir::Type::Ref(m, inner) => match **inner {
+		ir::Type::Ref(m, inner) if abi.referent(inner, *m).is_some() => None,
+		ir::Type::Ref(_, inner) => match **inner {
 			ir::Type::Object(i) => {
 				(abi.unrefable(i)).map(|why| format!("`{}` is {why}", abi.api.objects[i].shown[1..].join("::")))
 			}
-			ir::Type::Str | ir::Type::Slice if *m == ir::Mutability::Not => None,
-			ir::Type::Str | ir::Type::Slice => Some("a buffer lends no `&mut`".to_string()),
-			_ => Some("only an object's, a `&str`'s, or a `&[u8]`'s does".to_string()),
+			_ => Some("this type has no checked borrow conversion".to_string()),
 		},
-		_ => Some("only an object's borrow does".to_string()),
+		_ => Some("it is not a top-level reference".to_string()),
 	};
 	for lender in lenders {
 		let (name, why) = match lender {
@@ -495,7 +494,9 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 				};
 				let why = match object {
 					Some(i) => unref(&ir::Type::Ref(ir::Mutability::Not, Box::new(ir::Type::Object(i)))),
-					None => Some("it is a value C copies".to_string()),
+					None => owner
+						.and_then(|owner| abi.value_named(owner))
+						.and_then(|value| unref(&ir::Type::Ref(ir::Mutability::Not, Box::new(value)))),
 				};
 				("self", why)
 			}

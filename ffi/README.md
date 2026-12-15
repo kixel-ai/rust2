@@ -530,15 +530,16 @@ in the [generation benchmark](../bench/generation/README.md).
   thread at a time, as Rust allows, while borrowing the lender exclusively, moving it out,
   or closing it fails with `STD_STATUS_BORROWED`. Borrowing a lent handle exclusively, or moving it out, fails with
   `STD_STATUS_LENT`, as Rust lent it.
-- **`_ref` twins**: beside each sync function taking or returning a borrow, C has
-  `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
-  non-`Copy` object handle as a `<T>_ref` or `<T>_mut`, and each `&str` or `&[u8]` the return borrows too
-  (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
-  and returns a borrow of such an object, a `str`, or a slice, or an `Option` of one, as one,
+- **`_ref` twins** give C a checked form of a call, `<name>_ref`. A borrowed receiver
+  or top-level `&T` or `&mut T` crosses as a typed `<T>_ref` or `<T>_mut`. The types
+  distinguish Rust referents even when their C values look alike. For example,
+  `&String`, `&Vec<u8>`, `&Bytes`, `&str`, and `&[u8]` use distinct wrappers.
+  An interned input keeps its buffer form. A returned borrow or an `Option` of one
+  passes directly to another twin without a copy,
   lent from those arguments its signature ties to the return, through its bounds and those its
   types imply too (`&'b Tag<'a>` implies `'a: 'b`), from an object taking a lifetime the return
   names, whose handle holds it, and from every argument naming a generic instance's erased
-  lifetime; a null pointer in its `std_ref` is `None`. A `'static` borrow of an object names no lender,
+  lifetime; a null pointer in its `std_ref` is `None`. A `'static` borrow names no lender,
   so it outlives every value, as a field's `&'static` read through a getter does; a
   `&'static mut` field's is lent from its holder, which may write through it.
   A twin borrowing or returning a borrow of an object that is not `Send` also has
@@ -552,6 +553,20 @@ in the [generation benchmark](../bench/generation/README.md).
   Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
   Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
   `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.
+  For a record, scalar or list, `<T>_as_ref(value)` copies the value into Rust storage
+  once. The caller keeps the original C value and its buffers and can free them
+  immediately. Reuse the conversion across calls. For a non-container value,
+  `<T>_as_mut(value)` gives exclusive access to that Rust copy. Mutations persist
+  there with no write-back to C. Read it back explicitly with
+  `<T>_clone_ref(mut.shared, &status)` where `T: Clone`. For slices of cloneable
+  elements the same helper returns an owned list. Release the conversion exactly once with
+  `<T>_ref_free(ref)` or `<T>_ref_free(mut.shared)`. Never use the conversion after
+  release or free a borrow returned by a twin.
+  Shared borrows of sized `Copy + 'static` values without embedded borrows cross
+  automatically by copy, without calling `Clone`. Address identity is the one
+  observable difference. A value lending storage to a returned borrow still needs
+  a stable address, even a `Copy` array lending a slice. A `Copy` wrapper holding
+  a reference always uses a checked borrow.
   `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` of an owned
   handle, `<prefix>_buf_as_ref(buf)` a `std_bytes_ref` of an owned buffer's bytes, or any range of
   them, which a `buf_free` or a move into a call ends (a view first takes an owner through
@@ -561,9 +576,11 @@ in the [generation benchmark](../bench/generation/README.md).
   into a buffer, and each std trait's function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`,
   `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
   `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free. A twin
-  returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`
-  does, where a `str` or slice borrow is `'static`, naming none, or where a packed struct's
-  getter reads an unaligned field out into a temporary; a lent handle's twin exists only where it returns a
+  keeps the legacy form where a lender has no `std_ref` representation, including
+  values holding object handles and mutable containers, or where a packed struct's
+  getter reads an unaligned field into a temporary. A return whose referent changes
+  type still crosses by owned conversion. For example, a slice of `Cow<str>` becomes
+  a list of owned strings. A lent handle's twin exists only where it returns a
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has no legacy form, and every other binding refuses it with a
   source span, so it fails the whole export until every binding takes a `std_ref`.
@@ -573,8 +590,8 @@ in the [generation benchmark](../bench/generation/README.md).
 - **Future twins** make an unpolled future with `<name>_ref` or poll once with
   `<name>_start_ref`. Use the same future handle, `<name>_poll` and `<name>_future_free`
   as for the original call. These twins cover `Send` async functions, returned futures
-  and poll functions. A shared object must be `Sync`. Text and byte slices still cross
-  as buffers. The future holds what it borrows until completion or cancellation, including
+  and poll functions. A shared object must be `Sync`. Text and byte slices use the same checked
+  borrows as synchronous twins. The future holds what it borrows until completion or cancellation, including
   exclusive access to each `&mut`. An owned handle's borrow keeps the object alive by
   `Arc`. For a borrow Rust lent, keep every root handle alive until the future releases
   it. Freeing a held root aborts in `Object::drop`.
@@ -1036,7 +1053,7 @@ operations carry what the executor needs of its library's threads.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
   languages' libraries are built with no binding feature, and export all of it but what only
-  C calls: each `_ref` twin taking a `std_ref`, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and
+  C calls: the `_ref` twins, their value conversions and release functions, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and
   `<prefix>_str_as_ref`, which `--features c`
   builds, as the C and C++ library is built.
 

@@ -7709,3 +7709,77 @@ pub fn shared_key_map() -> HashMap<Arc<Key>, u32> {
 pub fn has_entry(keys: &HashSet<PathEntry>, key: PathEntry) -> bool {
 	keys.contains(&key)
 }
+
+/// A single borrowed word, even though the wrapper is Copy.
+#[derive(Clone, Copy)]
+pub struct Word<'a>(&'a u32);
+
+impl Word<'static> {
+	pub fn fixed() -> Self {
+		Self(&37)
+	}
+}
+
+/// Read the borrowed word.
+pub fn read_word(word: &Word<'_>) -> u32 {
+	*word.0
+}
+
+/// The same view, for passing a checked borrow straight on.
+pub fn word_view<'a>(word: &'a Word<'static>) -> &'a Word<'static> {
+	word
+}
+
+/// Borrow the label's name without allocating.
+pub fn label_name(label: &Label) -> &String {
+	&label.name
+}
+
+/// A string's text.
+#[expect(clippy::ptr_arg, reason = "a borrow of a String has its own C type")]
+pub fn text_of(name: &String) -> &str {
+	name.as_str()
+}
+
+/// The suffix after the first point.
+pub fn suffix(points: &[Point]) -> &[Point] {
+	points.get(1..).unwrap_or_default()
+}
+
+/// A slice borrowed from a vector with the same C layout.
+#[expect(clippy::ptr_arg, reason = "distinguish a Vec from a slice")]
+pub fn points_view(points: &Vec<Point>) -> &[Point] {
+	points.as_slice()
+}
+
+/// A Cow must become a String before C can read the list as strings.
+pub fn cow_words(label: &Label) -> &'static [Cow<'static, str>] {
+	static WORDS: [Cow<'static, str>; 1] = [Cow::Borrowed("cedar")];
+	if label.name.is_empty() { &[] } else { &WORDS }
+}
+
+/// Copying the chosen ticket must not call its custom Clone.
+pub fn first_ticket<'a>(items: &'a [Ticket], fallback: &'a Ticket) -> &'a Ticket {
+	items.first().unwrap_or(fallback)
+}
+
+/// Replace the label's name, invalidating any loan of the old string.
+pub fn rename_label(label: &mut Label, name: String) {
+	label.name = name;
+}
+
+/// Lend a slice of a Copy array, which needs a stable address until the slice expires.
+pub fn array_view(input: &[u8; 3]) -> &[u8] {
+	&input[1..]
+}
+
+/// Read the original byte vector.
+#[expect(clippy::ptr_arg, reason = "a borrow of a Vec has its own C type")]
+pub fn vec_view(input: &Vec<u8>) -> &[u8] {
+	input.as_slice()
+}
+
+/// Read shared bytes.
+pub fn bytes_view(input: &Bytes) -> &[u8] {
+	input.as_ref()
+}

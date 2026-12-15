@@ -57,6 +57,26 @@ const FOREIGN: [(&str, &str, &str); 5] = [
 const UNALIGNED: &str = "lent unaligned field";
 const RACY: &str = "unaligned interior-mutable field";
 
+/// Copy does not imply that copying a value preserves its lenders. Look through
+/// private fields too, including a static reference with no lifetime on the wrapper.
+fn holds_reference<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, seen: &mut std::collections::HashSet<Ty<'tcx>>) -> bool {
+	if !seen.insert(ty) {
+		return false;
+	}
+	match ty.kind() {
+		ty::Ref(..) => true,
+		ty::Tuple(fields) => fields.iter().any(|field| holds_reference(tcx, field, seen)),
+		ty::Array(item, _) => holds_reference(tcx, *item, seen),
+		ty::Adt(adt, args) => {
+			args.regions().next().is_some()
+				|| adt
+					.all_fields()
+					.any(|field| holds_reference(tcx, field.ty(tcx, *args).skip_norm_wip(), seen))
+		}
+		_ => false,
+	}
+}
+
 fn why(construct: &'static str, detail: impl Into<String>) -> Why {
 	Why {
 		construct,
@@ -2121,7 +2141,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 						fields: Vec::new(),
 						tuple: false,
 						methods: object.methods,
-						traits: object.traits,
+						traits: Traits {
+							copy: object.copy,
+							..object.traits
+						},
 						opaque: Some(opaque),
 						sizes: [(target(tcx), opaque.size)].into(),
 					});
@@ -2166,6 +2189,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				// Its `Debug` is left out: it prints only what `Display` and the variant's
 				// name already say.
 				traits: Traits {
+					copy: true,
 					clone: true,
 					eq: true,
 					hash: true,
@@ -3263,6 +3287,13 @@ impl<'tcx> Collector<'_, 'tcx> {
 							} else {
 								Arg::Static
 							}];
+							if self.converted_borrow(read) {
+								getter.loans.push(crate::ir::Loan {
+									lenders: getter.lenders.clone(),
+									converted: true,
+									strict: false,
+								});
+							}
 						}
 						accessors.push(getter);
 					}
@@ -3446,7 +3477,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// `PartialOrd` with itself, as `PartialEq` is.
 		let partial_ord = (tcx.lang_items().partial_ord_trait())
 			.is_some_and(|tr| self.answers.implements(tcx, env, tr, [self_ty, self_ty]));
+		let copy = implements(sym::Copy);
 		let mut traits = Traits {
+			copy,
+			borrows: copy && holds_reference(tcx, self_ty, &mut Default::default()),
 			clone: implements(sym::Clone),
 			eq: (tcx.lang_items().eq_trait())
 				.is_some_and(|tr| self.answers.implements(tcx, env, tr, [self_ty, self_ty])),
@@ -4358,6 +4392,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						strict |= required;
 						loans.push(crate::ir::Loan {
 							lenders: lenders_of(original),
+							converted: self.converted_borrow(element),
 							strict: required,
 						});
 						mapped
@@ -4371,9 +4406,14 @@ impl<'tcx> Collector<'_, 'tcx> {
 			let mapped = self.ret(ty);
 			self.lending.set(false);
 			strict = self.strict.take().unwrap_or(false);
-			if matches!(output.kind(), ty::Adt(adt, _) if tcx.is_diagnostic_item(sym::Result, adt.did())) && !future {
+			let converted = self.converted_borrow(ty);
+			if !future
+				&& (converted
+					|| matches!(output.kind(), ty::Adt(adt, _) if tcx.is_diagnostic_item(sym::Result, adt.did())))
+			{
 				loans.push(crate::ir::Loan {
 					lenders: lenders.clone(),
+					converted,
 					strict,
 				});
 			}
@@ -4418,6 +4458,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					};
 					loans.push(crate::ir::Loan {
 						lenders: lenders_of(original),
+						converted: self.converted_borrow(error),
 						strict: required,
 					});
 				}
@@ -6828,6 +6869,20 @@ impl<'tcx> Collector<'_, 'tcx> {
 			ty::Adt(adt, _) if adt.did() == jni.object => Some(Jni::Object),
 			_ => None,
 		}
+	}
+
+	/// These mappings change the actual Rust type, even inside a slice. A pointer to
+	/// a Cow cannot be used as a pointer to a String, nor a LevelFilter as Option<Level>.
+	fn converted_borrow(&self, ty: Ty<'tcx>) -> bool {
+		let ty = match ty.kind() {
+			ty::Adt(adt, args) if self.tcx.is_diagnostic_item(sym::Option, adt.did()) => args.type_at(0),
+			_ => ty,
+		};
+		ty.is_ref()
+			&& ty.walk().filter_map(|arg| arg.as_type()).any(|part| {
+				part.ty_adt_def()
+					.is_some_and(|adt| cow(self.tcx, adt.did()) || self.level.is_some_and(|l| l.filter == adt.did()))
+			})
 	}
 
 	/// The exported form of `ty` where it appears.

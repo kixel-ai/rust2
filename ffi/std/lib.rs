@@ -3229,6 +3229,60 @@ impl<T> DerefMut for UsedMut<'_, T> {
 	}
 }
 
+/// A checked slice of a converted vector or of storage lent by another call.
+pub struct UsedSlice<T>(SliceLoan<T>);
+
+#[expect(
+	clippy::large_enum_variant,
+	reason = "keep synchronous slice reborrows allocation-free like Used"
+)]
+enum SliceLoan<T> {
+	Owned(SharedArc<Vec<T>>),
+	Lent(Roots, *const [T]),
+}
+
+// SAFETY: only shared Sync uses enter these roots, which can release on any thread.
+// The owned case additionally needs Send to drop the last vector.
+unsafe impl<T: Send + Sync> Send for UsedSlice<T> {}
+
+impl<T: Send + Sync + 'static> UsedSlice<T> {
+	/// Hold a slice and its lenders until the call or future ends.
+	///
+	/// # Safety
+	/// The conversion owns a live Object<Vec<T>>, or the borrow names a slice of
+	/// exactly T with the lifetime and free rules of [Ref::hold].
+	pub unsafe fn of(r: Ref, what: &str) -> Result<Self, Status> {
+		Ok(Self(if r.is_owned() {
+			// SAFETY: the owning conversion made a vector of this exact type.
+			SliceLoan::Owned(unsafe { Object::borrow_arc(r.ptr, what) }?)
+		} else {
+			// SAFETY: the caller supplies a slice from a checked borrow of T.
+			let roots = unsafe { r.hold(Use::Shared { sync: true }) }?;
+			SliceLoan::Lent(roots, std::ptr::slice_from_raw_parts(r.ptr.cast(), r.len))
+		}))
+	}
+
+	/// The lender of a borrow returned from this slice.
+	pub fn lends(&self) -> Lend {
+		match &self.0 {
+			SliceLoan::Owned(shared) => Lend::owned(shared.object.node, false),
+			SliceLoan::Lent(roots, _) => roots.lends(),
+		}
+	}
+}
+
+impl<T> Deref for UsedSlice<T> {
+	type Target = [T];
+
+	fn deref(&self) -> &[T] {
+		match &self.0 {
+			SliceLoan::Owned(shared) => shared,
+			// SAFETY: the guard keeps the slice live and immutable.
+			SliceLoan::Lent(_, ptr) => unsafe { &**ptr },
+		}
+	}
+}
+
 /// A call's shared borrow of the bytes of a `&str` or `&[u8]` C passes as a `std_ref`, whose
 /// lenders it holds.
 pub struct UsedBytes<'a> {
@@ -3241,6 +3295,12 @@ pub struct UsedStr<'a> {
 	roots: Roots,
 	text: &'a str,
 }
+
+// SAFETY: both constructors hold only shared Sync roots and immutable bytes.
+// The roots release through the saved table column even on a different thread.
+unsafe impl Send for UsedBytes<'_> {}
+// SAFETY: UsedStr takes the same guard as UsedBytes and borrows UTF-8 bytes.
+unsafe impl Send for UsedStr<'_> {}
 
 impl UsedBytes<'_> {
 	/// Borrow the bytes `r` names for a call.

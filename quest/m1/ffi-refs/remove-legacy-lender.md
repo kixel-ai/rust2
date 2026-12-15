@@ -22,5 +22,4 @@ Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.m
 - [TypeScript](/quest/m1/ffi-native-surfaces/ts.md) - moves web off C's legacy forms and Node off `Object::lent`/`Lender`
 - [Python](/quest/m1/ffi-native-surfaces/python.md) - moves Python off `Object::lent`/`Lender`
 - [Kotlin](/quest/m1/ffi-native-surfaces/kotlin.md) - moves Kotlin off `Object::lent`/`Lender`
-- [values](/quest/m1/ffi-refs/values.md) - gives a borrowed value a `std_ref` form to keep
 - [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md) - gives a borrowed value holding handles a `std_ref` form to keep

@@ -281,6 +281,8 @@ pub fn bare_object(o: &Object) -> Object {
 /// `traits` without derivation and leaf flags, which merge separately. A leaf on every target is
 /// one, as a binding calls it the same on each.
 fn unleaf(traits: &mut Traits) {
+	traits.copy = false;
+	traits.borrows = false;
 	traits.derived_eq = false;
 	traits.derived_hash = false;
 	traits.leaf_eq = false;
@@ -290,6 +292,8 @@ fn unleaf(traits: &mut Traits) {
 
 /// Merge into `ours` whether `theirs`, another target's, are also derived or leaves.
 fn leaves(ours: &mut Traits, theirs: Traits) {
+	ours.copy &= theirs.copy;
+	ours.borrows |= theirs.borrows;
 	ours.derived_eq &= theirs.derived_eq;
 	ours.derived_hash &= theirs.derived_hash;
 	ours.leaf_eq &= theirs.leaf_eq;

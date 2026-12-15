@@ -21,6 +21,7 @@ func ApplyNonZeroU16(pair PairNonZeroU16, f func(p_std.NonZero[uint16]) uint32) 
 func ApplyU32(pair PairU32, f func(uint32) uint32) uint32
 func Area(size p_dep.Size) uint64
 func AreaScaledPoint(self *p_dep.Area, by Point) (uint64, error)
+func ArrayView(input [3]byte) p_std.Bytes
 func Assert(holds bool) bool
 func Attempt(check func() error) error
 func AttemptFuturesIo(code int32) (uint32, error)
@@ -44,6 +45,7 @@ func BumpBoth(a *Tally, b *Tally) (uint32, error)
 func BumpEither(first *Local, second *Local) (uint32, error)
 func Bumped(n *uint32, f func() p_std.Scalar) p_std.Scalar
 func ByteLen(ctx context.Context, bytes p_std.Bytes) (uint, error)
+func BytesView(input p_std.Bytes) p_std.Bytes
 func CallBatch(make_ func(uint32) (*PacketBatch, error)) uint
 func CallPacket(make_ func() Packet) uint
 func CallParcel(make_ func() Parcel) uint64
@@ -91,6 +93,7 @@ func CornerLater(ctx context.Context) (p_rt.Tuple2[uint32, uint32], error)
 func Count(range_ p_rt.BoundsU64) uint
 func CountOf(counts map[p_std.Str]uint32, word p_std.Str) uint32
 func Counted(ctx context.Context, n uint32, count func(uint32)) (uint32, error)
+func CowWords(label Label) []p_std.Str
 func Crammed(a Moment, b Moment, n0 uint64, n1 uint64, n2 uint64, n3 uint64, n4 uint64, n5 uint64, n6 uint64, n7 uint64, n8 uint64, n9 uint64, n10 uint64, n11 uint64, n12 uint64, n13 uint64, n14 uint64, n15 uint64, n16 uint64, n17 uint64, n18 uint64, n19 uint64, n20 uint64, n21 uint64, n22 uint64, n23 uint64, n24 uint64, n25 uint64, n26 uint64, n27 uint64, n28 uint64, n29 uint64, n30 uint64, n31 uint64, n32 uint64, n33 uint64, n34 uint64, n35 uint64, n36 uint64, n37 uint64, n38 uint64, n39 uint64, n40 uint64, n41 uint64, n42 uint64, n43 uint64, n44 uint64, n45 uint64, n46 uint64, n47 uint64, n48 uint64, n49 uint64, n50 uint64, n51 uint64, n52 uint64, n53 uint64, n54 uint64, n55 uint64, n56 uint64, n57 uint64, n58 uint64, n59 uint64, n60 uint64, n61 uint64, n62 uint64, n63 uint64, n64 uint64, n65 uint64, n66 uint64, n67 uint64, n68 uint64, n69 uint64, n70 uint64, n71 uint64, n72 uint64, n73 uint64, n74 uint64, n75 uint64, n76 uint64, n77 uint64, n78 uint64, n79 uint64, n80 uint64, n81 uint64, n82 uint64, n83 uint64, n84 uint64, n85 uint64, n86 uint64, n87 uint64, n88 uint64, n89 uint64, n90 uint64, n91 uint64, n92 uint64, n93 uint64, n94 uint64, n95 uint64, n96 uint64, n97 uint64, n98 uint64, n99 uint64, n100 uint64, n101 uint64, n102 uint64, n103 uint64, n104 uint64, n105 uint64, n106 uint64, n107 uint64, n108 uint64, n109 uint64, n110 uint64, n111 uint64, n112 uint64, n113 uint64, n114 uint64, n115 uint64, n116 uint64, n117 uint64, n118 uint64, n119 uint64, n120 uint64, n121 uint64, n122 uint64, n123 uint64) uint64
 func Cross(left LeftRightU8, right RightLeftU8) uint8
 func Crowded(reading Reading, a Stamp, b Stamp, n0 uint64, n1 uint64, n2 uint64, n3 uint64, n4 uint64, n5 uint64, n6 uint64, n7 uint64, n8 uint64, n9 uint64, n10 uint64, n11 uint64, n12 uint64, n13 uint64, n14 uint64, n15 uint64, n16 uint64, n17 uint64, n18 uint64, n19 uint64, n20 uint64, n21 uint64, n22 uint64, n23 uint64, n24 uint64, n25 uint64, n26 uint64, n27 uint64, n28 uint64, n29 uint64, n30 uint64, n31 uint64, n32 uint64, n33 uint64, n34 uint64, n35 uint64, n36 uint64, n37 uint64, n38 uint64, n39 uint64, n40 uint64, n41 uint64, n42 uint64, n43 uint64, n44 uint64, n45 uint64, n46 uint64, n47 uint64, n48 uint64, n49 uint64, n50 uint64, n51 uint64, n52 uint64, n53 uint64, n54 uint64, n55 uint64, n56 uint64, n57 uint64, n58 uint64, n59 uint64, n60 uint64, n61 uint64, n62 uint64, n63 uint64, n64 uint64, n65 uint64, n66 uint64, n67 uint64, n68 uint64, n69 uint64, n70 uint64, n71 uint64, n72 uint64, n73 uint64, n74 uint64, n75 uint64, n76 uint64, n77 uint64, n78 uint64, n79 uint64, n80 uint64, n81 uint64, n82 uint64, n83 uint64, n84 uint64, n85 uint64, n86 uint64, n87 uint64, n88 uint64, n89 uint64, n90 uint64, n91 uint64, n92 uint64, n93 uint64, n94 uint64, n95 uint64, n96 uint64, n97 uint64, n98 uint64, n99 uint64, n100 uint64, n101 uint64, n102 uint64, n103 uint64, n104 uint64, n105 uint64, n106 uint64, n107 uint64, n108 uint64, n109 uint64, n110 uint64, n111 uint64, n112 uint64, n113 uint64, n114 uint64, n115 uint64, n116 uint64, n117 uint64, n118 uint64) uint64
@@ -198,6 +201,7 @@ func KeySocketsV6(keys []p_std.SocketAddrV6) []p_std.SocketAddrV6
 func KeyTrees(keys [][][]uint32) [][][]uint32
 func KeyTuple(keys []p_rt.Tuple4[[]uint32, *p_std.Option[uint32], p_std.Result[uint32, p_std.Str], p_std.SocketAddr]) []p_rt.Tuple4[[]uint32, *p_std.Option[uint32], p_std.Result[uint32, p_std.Str], p_std.SocketAddr]
 func KeyVectors(keys [][][]uint32) [][][]uint32
+func LabelName(label Label) p_std.Str
 func Labeled_[T any](ctx context.Context, label p_std.Str, future func(context.Context) T) (T, error)
 func LampToggle(self *Lamp) bool
 func Lasting(draft *Draft) (bool, error)
@@ -273,12 +277,14 @@ func Reach(start uint32, end uint32) uint32
 func ReadField(read func([]byte, *p_std.Option[p_std.Bytes]) uint) uint
 func ReadLater(ctx context.Context, book *Book, other_ *Book, first *Leaf, second *Leaf) (uint32, error)
 func ReadLen(reader p_std.Bytes) uint64
+func ReadWord(word Word) uint32
 func ReadingBump(reading **Reading)
 func ReadingDebug(n uint32) p_std.Str
 func Reasons(pairs []p_rt.Tuple2[*Counter, *Refusal], last *p_rt.Tuple2[*Counter, *Refusal]) (p_std.Str, error)
 func Refuse(reason p_std.Str) (uint32, error)
 func Relay(log Log, refusals []*Refusal) (uint32, error)
 func ReleaseLogs() error
+func RenameLabel(label *Label, name p_std.Str)
 func ReportNonZeroU16(pair PairNonZeroU16, log Log) uint32
 func ReportU32(pair PairU32, log Log) uint32
 func Resolve(base *p_url.Url, path p_std.Str) (*p_url.Url, error)
@@ -358,6 +364,7 @@ func Tagged_(doc *p_serdejson.Json, tag p_std.Str) (*p_serdejson.Json, error)
 func Tail(file io.ReadSeeker, len_ uint64) (p_std.Bytes, uint64, error)
 func Tallied(receipt *Receipt) (uint32, error)
 func TallyLogCount(log Log) uint32
+func TextOf(name p_std.Str) p_std.Str
 func ThreadMark() uint32
 func TickName(tick Label) p_std.Str
 func TicketClones() uint32
@@ -382,6 +389,7 @@ func UnparsedKind(error_ *p_core.NumParseIntError) (p_std.Str, error)
 func UnparsedMessage(error_ *p_core.NumParseIntError) (p_std.Str, error)
 func Unwound() uint32
 func Unzeroed(bytes p_std.Bytes) p_std.Bytes
+func VecView(input p_std.Bytes) p_std.Bytes
 func Verified(ctx context.Context, future func(context.Context) error) (uint32, error)
 func Verify(cert *p_tls.Cert) (uint32, error)
 func VisitChunks(payload p_std.Bytes, size uint, visit func(*[]byte) uint64) []uint64
@@ -2024,6 +2032,8 @@ type Point struct {
 	Y int32
 }
 func PointDefault() Point
+func PointsView(points []Point) []Point
+func Suffix(points []Point) []Point
 func Summed(points []Point) Point
 func (self Point) Equal(other Point) bool
 func (self Point) GoString() string
@@ -2449,6 +2459,7 @@ type Ticket struct {
 	Bytes_ [1]uint32
 	Made_ bool
 }
+func FirstTicket(items []Ticket, fallback Ticket) Ticket
 func NewTicket(number uint32) Ticket
 func Reissue(ticket Ticket, swap func(Ticket) Ticket) Ticket
 func ReissueLent(ticket Ticket, swap func(Ticket) Ticket) Ticket
@@ -2568,6 +2579,12 @@ type Window struct {
 func (self Window) Contains(n uint64) bool
 func (self Window) Equal(other Window) bool
 func (self Window) GoString() string
+type Word struct {
+	Bytes_ [1]uint64
+	Made_ bool
+}
+func WordFixed() Word
+func WordView(word Word) Word
 type Worker struct {
 	Handle_ *p_rt.Handle_
 }

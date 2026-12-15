@@ -12,7 +12,3 @@ Split out of the finished `references` quest by the maintainer's decision on [PR
 
 - Reuse `rt::Object::reserve_ending`'s reserve-then-commit shape: reserve every handle, and commit their moves only once all succeeded, releasing the reservations otherwise.
 - Update `ffi/README.md` and the `surface/` snapshots.
-
-## Required
-
-- [values](/quest/m1/ffi-refs/values.md) - provides the value node a converted list or record lives in

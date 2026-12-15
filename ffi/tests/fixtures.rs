@@ -867,18 +867,29 @@ fn typed_refs(api: &HostGlue) {
 	));
 	for (i, (call, expected)) in [
 		("api_first_word_ref(api_buf_as_ref(buf), &status)", "std_str_ref"),
+		("api_vec_view_ref(api_bytes_as_ref(buf), &status)", "api_vec_u8_ref"),
+		("api_bytes_view_ref(api_buf_as_ref(buf), &status)", "api_bytes_ref"),
+		("api_text_of_ref(api_str_as_ref(buf), &status)", "api_string_ref"),
+		(
+			"api_points_view_ref(api_slice_Point_as_ref((api_vec_Point){0}), &status)",
+			"api_vec_Point_ref",
+		),
+		(
+			"api_Score_take_ref(api_Score_as_ref(api_Score_of(1)), &status)",
+			"api_Score_mut",
+		),
 		("api_Book_pages_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
 		("api_Book_pages_ref(api_buf_as_ref(buf), &status)", "api_Book_ref"),
 		(
-			"api_Book_retitle_ref(api_Book_as_ref(book), buf, &status)",
+			"api_Book_retitle_ref(api_Book_as_ref(book), api_str_as_ref(buf), &status)",
 			"api_Book_mut",
 		),
 		(
-			"api_Book_retitle_ref(api_Shelf_as_mut(shelf), buf, &status)",
+			"api_Book_retitle_ref(api_Shelf_as_mut(shelf), api_str_as_ref(buf), &status)",
 			"api_Book_mut",
 		),
 		(
-			"api_Book_retitle_ref(api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status), buf, &status)",
+			"api_Book_retitle_ref(api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status), api_str_as_ref(buf), &status)",
 			"api_Book_mut",
 		),
 		("api_Book_clone_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
@@ -6270,7 +6281,7 @@ impl LockBase {
 		} = self;
 		let targets: &[&str] = targets;
 		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
-		assert_eq!(json["rules"], 1, "the baseline is stamped");
+		assert_eq!(json["rules"], 2, "the baseline is stamped");
 		json.as_object_mut().unwrap().remove("rules");
 		let path = dir.join("unstamped.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -6288,7 +6299,7 @@ impl LockBase {
 		// `Meter::add` borrows a meter exclusively, so each call took a status already.
 		assert!(!predates("lock::Meter"), "{stderr}");
 		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
-		json["rules"] = 2.into();
+		json["rules"] = 3.into();
 		let path = dir.join("later.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
 		let args = ["--baseline".as_ref(), path.as_os_str()];
@@ -6297,7 +6308,7 @@ impl LockBase {
 		assert!(!output.status.success(), "a later baseline passed");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(
-			stderr.contains("follows the C ABI's rules 2, which a later rust2-ffi wrote"),
+			stderr.contains("follows the C ABI's rules 3, which a later rust2-ffi wrote"),
 			"{stderr}"
 		);
 	}

@@ -7,6 +7,30 @@ use api::{
 };
 
 fn main() {
+	let mut label = api::Label {
+		name: "cedar".into(),
+		at: None,
+		ttl: None,
+	};
+	let name = api::label_name(&label);
+	println!("label name {} {}", api::text_of(name), api::text_of(name));
+	println!("cow {}", api::cow_words(&label)[0]);
+	api::rename_label(&mut label, "ash".into());
+	println!("renamed {}", api::label_name(&label));
+	let ticket = *api::first_ticket(&[api::Ticket::new(7)], &api::Ticket::new(5));
+	println!("ticket {} clones {}", ticket.number(), api::Ticket::clones());
+	let word = api::Word::fixed();
+	println!("word view {}", api::read_word(api::word_view(&word)));
+	let points = vec![api::Point { x: 1, y: 2 }, api::Point { x: 3, y: 4 }];
+	let tail = api::suffix(api::points_view(&points));
+	println!("points {} {} {}", tail.len(), api::suffix(tail).len(), tail[0].x);
+	println!("array {:?}", api::array_view(&[5, 6, 7]));
+	println!("vec {:?}", api::vec_view(&vec![8, 9]));
+	println!("shared {:?}", api::bytes_view(&bytes::Bytes::from_static(&[10, 11])));
+	let mut a = api::Score::of(13);
+	let mut b = api::Score::of(17);
+	let before = a.absorb(&mut b);
+	println!("absorb {before:?} {} {}", a.count(), b.count());
 	let pinned = api::Pinned::new(42);
 	let tally = pinned.tally();
 	println!("part {}", pinned.part().value);

@@ -21,8 +21,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use rust2_ir::SourceSpan;
 
 use crate::ir::{
-	Access, Api, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability, On,
-	Order, Param, Read, Receiver, Type,
+	Access, Api, Arg, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability,
+	On, Order, Param, Read, Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
@@ -40,6 +40,7 @@ enum Item {
 	Function(usize),
 	Constant(Vec<String>),
 	Tuple(Vec<Type>),
+	Value(Type),
 }
 
 /// The item a claimed name belongs to: whether the claimed name is its own C name rather
@@ -273,39 +274,31 @@ pub fn holder(function: &Function, name: &str) -> String {
 	}
 }
 
-/// What a `_ref` twin takes or returns as a `std_ref`: a borrow of object `i`'s value, of a
-/// `str`, as a `std_str_ref`, or of a `[u8]`, as a `std_bytes_ref`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// The Rust referent of a typed C borrow. Its C value layout alone is ambiguous.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Lent {
 	Object(usize),
 	Str,
 	Bytes,
+	Value(Type),
 }
 
-/// The borrow a `&str` or `&[u8]` crosses as.
-fn bytes(ty: &Type) -> Lent {
-	match ty {
-		Type::Str => Lent::Str,
-		_ => Lent::Bytes,
-	}
+/// Mutable containers need their own owning conversion.
+pub(crate) fn mutable_value(ty: &Type) -> bool {
+	matches!(ty, Type::List(Collection::Array(_), _))
+		|| !matches!(ty, Type::Vec | Type::String | Type::Bytes | Type::List(_, _))
 }
 
-/// A function's `_ref` twin, `<name>_ref`: its C form taking a `std_ref` for each borrow of
-/// an object it takes, its receiver's included, and for each `&str` or `&[u8]` the borrow it
-/// returns is lent from, and returning one for the borrow it returns, so it takes the borrows
-/// other calls returned. Every other argument crosses as the function's own form passes it.
+/// A C entry point taking and returning checked borrows.
 pub struct Twin {
 	pub export: Export,
-	/// The object of its receiver, if that crosses as a `std_ref`.
-	pub receiver: Option<usize>,
-	/// What each parameter that crosses as a `std_ref` borrows, by its place.
+	pub receiver: Option<Lent>,
 	pub params: Vec<Option<Lent>>,
-	/// What it returns as a `std_ref`, if it does.
 	pub returns: Vec<Option<Back>>,
 }
 
 /// A borrow a `_ref` twin returns as a `std_ref`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Back {
 	/// Whether it is a `&mut`.
 	pub m: crate::ir::Mutability,
@@ -430,9 +423,9 @@ pub struct Future {
 }
 
 /// The revision of the rules this C ABI follows, which an export stamps its `api.json` with
-/// so a later `--baseline` tells a rule's change from an API's: 1 since each call taking a
-/// handle takes a `status`, where before only one taking a handle [`checked`] at run time did.
-pub const RULES: u32 = 1;
+/// so a later `--baseline` tells a rule's change from an API's. Revision 1 added a
+/// status to every call taking a handle. Revision 2 added strict value borrows.
+pub const RULES: u32 = 2;
 
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.
@@ -679,6 +672,9 @@ type SuffixKey = (bool, Option<String>, Vec<String>);
 pub(crate) const CFG: &str = "rust2_ffi_target";
 
 pub struct Abi<'a> {
+	rules: u32,
+	/// The value types a twin borrows, keyed by the stem of their C helpers.
+	pub(crate) values: BTreeMap<String, Type>,
 	pub api: &'a Api,
 	/// The library's name as [`prefix`] makes it a C name's first segment.
 	pub prefix: String,
@@ -804,7 +800,14 @@ impl<'a> Abi<'a> {
 
 	/// The C ABI of `api`, exported by the library `lib`, which [`prefix`] must name a prefix.
 	pub fn new(api: &'a Api, lib: &str) -> Self {
+		Self::baseline(api, lib, RULES)
+	}
+
+	/// Reconstruct the names and signatures recorded by an earlier exporter.
+	pub fn baseline(api: &'a Api, lib: &str, rules: u32) -> Self {
 		let mut abi = Self {
+			rules,
+			values: BTreeMap::new(),
 			api,
 			prefix: prefix(lib).expect("the driver refuses a library that names no prefix"),
 			suffixes: Default::default(),
@@ -870,7 +873,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The first record or enum whose C type is `owner`.
-	fn value_named(&self, owner: &Ty) -> Option<Type> {
+	pub fn value_named(&self, owner: &Ty) -> Option<Type> {
 		let (Ty::Struct(name) | Ty::Enum(name)) = owner else {
 			return None;
 		};
@@ -937,7 +940,9 @@ impl<'a> Abi<'a> {
 			.collect();
 		Abi {
 			api,
+			rules: self.rules,
 			prefix: self.prefix.clone(),
+			values: self.values.clone(),
 			suffixes: std::sync::Mutex::new(self.suffixes.lock().expect("no generator panicked holding it").clone()),
 			options: self.options.clone(),
 			ranges: self.ranges.clone(),
@@ -1540,7 +1545,9 @@ impl<'a> Abi<'a> {
 					Collection::HashMap => "hash_map",
 					Collection::VecDeque => "deque",
 					Collection::BinaryHeap => "heap",
-					Collection::SmallVec(_) => "small_vec",
+					Collection::SmallVec(n) => return format!("small_vec_{n}_{}", self.exact(inner)),
+					Collection::Array(n) => return format!("array_{n}_{}", self.exact(inner)),
+					Collection::Slice => "slice",
 					Collection::JsonMap => "json_map",
 					_ => "vec",
 				};
@@ -2012,10 +2019,56 @@ impl<'a> Abi<'a> {
 		let object = &self.api.objects[i];
 		match () {
 			_ if object.opaque.is_some() => Some("another crate's value held erased"),
-			_ if object.copy => Some("Copy, so its borrow crosses as its copy"),
+			_ if self.api.auto_copy(&Type::Object(i)) => Some("Copy, so its borrow crosses as its copy"),
 			_ if self.held[i] => Some("a lender of a value holding an exclusive lend"),
 			_ => None,
 		}
+	}
+
+	/// Each Rust type needs its own wrapper, even where C uses a single struct for several.
+	pub(crate) fn value_stem(&self, ty: &Type) -> String {
+		let name = self.renamed(Item::Value(ty.clone()), || self.rt(&self.exact(ty)));
+		stem(&name).to_owned()
+	}
+
+	/// Whether a checked value can be read back with ToOwned (a slice yields a Vec).
+	pub(crate) fn clone_value(&self, ty: &Type) -> bool {
+		let mut clone = true;
+		crate::ir::each(ty, &mut |part| match part {
+			Type::Record(i) => clone &= self.api.records[*i].traits.clone,
+			Type::Enum(i) => clone &= self.api.enums[*i].traits.clone,
+			_ => {}
+		});
+		clone
+	}
+
+	/// What can carry a borrow of `ty` when it needs a stable address.
+	pub fn referent(&self, ty: &Type, m: Mutability) -> Option<Lent> {
+		match ty {
+			Type::Object(i) => return self.refable(*i).then_some(Lent::Object(*i)),
+			Type::Str => return Some(Lent::Str),
+			Type::Slice => return Some(Lent::Bytes),
+			_ if self.rules < 2 => return None,
+			// Mutable containers and values holding a handle need a consuming conversion.
+			_ if m == Mutability::Mut && !mutable_value(ty) => return None,
+			_ => {}
+		}
+		let mut handles = Vec::new();
+		self.api.handles(ty, &mut handles, &mut Vec::new());
+		let mut value = handles.is_empty();
+		crate::ir::each(ty, &mut |part| {
+			value &= !matches!(
+				part,
+				Type::Ref(..)
+					| Type::Reader | Type::Waker
+					| Type::Path | Type::Callback(..)
+					| Type::Closure(_)
+					| Type::Future | Type::ValueFuture(_)
+					| Type::PayloadFuture(_)
+					| Type::List(Collection::Iter | Collection::IterRef, _)
+			);
+		});
+		value.then(|| Lent::Value(ty.clone()))
 	}
 
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
@@ -2028,34 +2081,34 @@ impl<'a> Abi<'a> {
 		if function.future && export.homed {
 			return None;
 		}
-		let receiver = match (function.receiver, owner) {
-			(Some(Receiver::Ref | Receiver::Mut), Some(Ty::Handle { name, .. })) => (self.types_named(name).iter())
-				.find_map(|ty| match ty {
-					Type::Object(i) if self.refable(*i) => Some(*i),
+		let mut receiver = match (function.receiver, owner) {
+			(Some(Receiver::Ref | Receiver::Mut), Some(Ty::Handle { name, .. })) => {
+				self.types_named(name).iter().find_map(|ty| match ty {
+					Type::Object(i) if self.refable(*i) => Some(Lent::Object(*i)),
 					_ => None,
-				}),
+				})
+			}
+			(Some(r @ (Receiver::Ref | Receiver::Mut)), Some(owner)) => self.value_named(owner).and_then(|ty| {
+				self.referent(
+					&ty,
+					if r == Receiver::Mut {
+						Mutability::Mut
+					} else {
+						Mutability::Not
+					},
+				)
+			}),
 			_ => None,
 		};
-		// A `&str` or `&[u8]` crosses as a `std_ref` only where what it returns borrows it:
-		// any other is used for the call alone, as the buffer its own form takes is. An
-		// interned one is `'static`, a leaked copy, which no buffer's borrow ends.
-		let mut params: Vec<Option<Lent>> = (function.params.iter())
+		let mut params: Vec<_> = function
+			.params
+			.iter()
 			.map(|param| match &param.ty {
-				Type::Ref(m, inner) => match **inner {
-					Type::Object(i) if self.refable(i) => Some(Lent::Object(i)),
-					Type::Str | Type::Slice if *m == Mutability::Not && !param.interned && !function.future => {
-						Some(bytes(inner))
-					}
-					_ => None,
-				},
+				Type::Ref(m, inner) if !param.interned => self.referent(inner, *m),
 				_ => None,
 			})
 			.collect();
-		// A borrow it returns is a `std_ref` where it borrows from arguments and each is one,
-		// whose lender it names, or from `'static`, which names none: an object's, as no
-		// handle would stand for it, but not a `str`'s or a slice's, which crosses as before
-		// unless an argument lends it. So does a packed struct's unaligned field, which its
-		// getter reads out into a temporary no borrow outlives.
+		// A packed field read into a temporary has no address the caller can borrow.
 		let unaligned = matches!(
 			function.access,
 			Access::Field {
@@ -2066,7 +2119,8 @@ impl<'a> Abi<'a> {
 		);
 		if function.future {
 			let shared_local = |i: usize| !self.api.objects[i].sync;
-			if (function.receiver == Some(Receiver::Ref) && receiver.is_some_and(shared_local))
+			if (function.receiver == Some(Receiver::Ref)
+				&& matches!(receiver, Some(Lent::Object(i)) if shared_local(i)))
 				|| function.params.iter().any(
 					|p| matches!(&p.ty, Type::Ref(Mutability::Not, inner) if matches!(**inner, Type::Object(i) if shared_local(i))),
 				) {
@@ -2075,8 +2129,10 @@ impl<'a> Abi<'a> {
 		}
 		let returns: Vec<_> = function
 			.slots()
-			.map(|(ty, lenders, _)| {
+			.enumerate()
+			.map(|(n, (ty, lenders, _))| {
 				let lent = !function.future
+					&& !function.loans.get(n).is_some_and(|loan| loan.converted)
 					&& !unaligned && !lenders.is_empty()
 					&& (lenders.iter()).all(|arg| match arg {
 						crate::ir::Arg::Receiver => receiver.is_some(),
@@ -2089,25 +2145,35 @@ impl<'a> Abi<'a> {
 					ok => (ok, false),
 				};
 				match borrow {
-					Type::Ref(m, inner) if lent => match **inner {
-						Type::Object(i) if self.refable(i) => Some((*m, Lent::Object(i))),
-						Type::Str | Type::Slice if !lenders.contains(&crate::ir::Arg::Static) => {
-							Some((*m, bytes(inner)))
-						}
-						_ => None,
-					},
+					Type::Ref(_, inner)
+						if self.rules < 2
+							&& matches!(**inner, Type::Str | Type::Slice)
+							&& lenders.contains(&Arg::Static) =>
+					{
+						None
+					}
+					Type::Ref(m, inner) if lent && (*m == Mutability::Mut || !self.api.auto_copy(inner)) => {
+						self.referent(inner, *m).map(|lent| Back { m: *m, lent, optional })
+					}
 					_ => None,
 				}
-				.map(|(m, lent)| Back { m, lent, optional })
 			})
 			.collect();
-		for (n, param) in params.iter_mut().enumerate() {
-			if matches!(param, Some(Lent::Str | Lent::Bytes))
+		// Even a Copy array must stay in place if a returned slice can point into it.
+		let copies = |lent: &Option<Lent>, arg| {
+			// Before revision 2 only escaping text and byte inputs used a checked borrow.
+			(matches!(lent, Some(Lent::Value(ty)) if self.api.auto_copy(ty))
+				|| (self.rules < 2 && matches!(lent, Some(Lent::Str | Lent::Bytes))))
 				&& !function
 					.slots()
 					.zip(&returns)
-					.any(|((_, lenders, _), back)| back.is_some() && lenders.contains(&crate::ir::Arg::Param(n)))
-			{
+					.any(|((_, lenders, _), back)| back.is_some() && lenders.contains(&arg))
+		};
+		if function.receiver == Some(Receiver::Ref) && copies(&receiver, Arg::Receiver) {
+			receiver = None;
+		}
+		for (n, param) in params.iter_mut().enumerate() {
+			if matches!(function.params[n].ty, Type::Ref(Mutability::Not, _)) && copies(param, Arg::Param(n)) {
 				*param = None;
 			}
 		}
@@ -2120,29 +2186,32 @@ impl<'a> Abi<'a> {
 			return None;
 		}
 		let local = receiver
-			.into_iter()
-			.map(Lent::Object)
-			.chain(params.iter().flatten().copied())
-			.chain(returns.iter().flatten().map(|back| back.lent))
-			.any(|lent| matches!(lent, Lent::Object(i) if !self.api.objects[i].send));
+			.iter()
+			.chain(params.iter().flatten())
+			.chain(returns.iter().flatten().map(|back| &back.lent))
+			.any(|lent| matches!(lent, Lent::Object(i) if !self.api.objects[*i].send));
 		if local && function.future {
 			return None;
 		}
 		export.homed |= local;
 		let call = &mut export.call;
 		call.name = join(&call.name, "ref");
-		let ref_ty = |m: Mutability, lent: Lent| match lent {
-			Lent::Object(i) => Ty::Ref(join(&self.object(i), if m == Mutability::Mut { "mut" } else { "ref" })),
-			Lent::Str => Ty::StrRef,
-			Lent::Bytes => Ty::BytesRef,
-		};
-		if let Some(i) = receiver {
-			let suffix = if function.receiver == Some(Receiver::Mut) {
-				"mut"
-			} else {
-				"ref"
+		let ref_ty = |m: Mutability, lent: &Lent| {
+			let name = match lent {
+				Lent::Object(i) => self.object(*i),
+				Lent::Value(ty) => self.value_stem(ty),
+				Lent::Str => return Ty::StrRef,
+				Lent::Bytes => return Ty::BytesRef,
 			};
-			call.params[0].1 = Ty::Ref(join(&self.object(i), suffix));
+			Ty::Ref(join(&name, if m == Mutability::Mut { "mut" } else { "ref" }))
+		};
+		if let Some(lent) = &receiver {
+			let m = if function.receiver == Some(Receiver::Mut) {
+				Mutability::Mut
+			} else {
+				Mutability::Not
+			};
+			call.params[0].1 = ref_ty(m, lent);
 		}
 		for (param, lent) in (function.params.iter()).zip(&params) {
 			let (Type::Ref(m, _), Some(lent)) = (&param.ty, lent) else {
@@ -2152,11 +2221,15 @@ impl<'a> Abi<'a> {
 			let at = (call.params.iter())
 				.position(|(n, _)| *n == name)
 				.expect("a C parameter for each");
-			call.params[at].1 = ref_ty(*m, *lent);
+			call.params[at].1 = ref_ty(*m, lent);
+			if param.ty.written() {
+				let written = Self::written(function, &name);
+				call.params.retain(|(n, _)| *n != written);
+			}
 		}
 		for (n, back) in returns.iter().enumerate() {
-			let Some(Back { m, lent, .. }) = *back else { continue };
-			let ty = ref_ty(m, lent);
+			let Some(Back { m, lent, .. }) = back else { continue };
+			let ty = ref_ty(*m, lent);
 			let name = match &function.ok {
 				_ if function.err.is_some() && n + 1 == returns.len() => "err".to_string(),
 				Type::Tuple(_) => format!("out{n}"),
@@ -2761,6 +2834,8 @@ impl<'a> Abi<'a> {
 			}
 		}
 		functions.extend(api.functions.iter().map(|f| (f, None, Vec::new())));
+		self.values.clear();
+		let mut seen = HashSet::new();
 		for (function, owner, mut segments) in functions {
 			let item = Item::Function(function as *const Function as usize);
 			let export = self.export(function, owner.as_ref());
@@ -2812,6 +2887,32 @@ impl<'a> Abi<'a> {
 			// from its type, as a trait's twin is, keeps the name, and the function steps,
 			// moving its twin with it.
 			if let Some(twin) = self.twin(function, owner.as_ref()) {
+				for lent in twin
+					.receiver
+					.iter()
+					.chain(twin.params.iter().flatten())
+					.chain(twin.returns.iter().flatten().map(|back| &back.lent))
+				{
+					let Lent::Value(ty) = lent else { continue };
+					if !seen.insert(ty.clone()) {
+						continue;
+					}
+					let stem = self.value_stem(ty);
+					let item = Item::Value(ty.clone());
+					for suffix in ["ref", "as_ref", "ref_free"]
+						.into_iter()
+						.chain(self.clone_value(ty).then_some("clone_ref"))
+						.chain(mutable_value(ty).then_some(["mut", "as_mut"]).into_iter().flatten())
+					{
+						self.claim(
+							join(&stem, suffix),
+							format!("borrow of {ty:?}"),
+							function.span,
+							Self::made(&item),
+						);
+					}
+					self.values.insert(stem, ty.clone());
+				}
 				let respelled = Some(Owner {
 					item: item.clone(),
 					own: true,
