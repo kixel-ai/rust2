@@ -8,11 +8,11 @@ Non-goals: changing Web (`rust2-wasm`) bindings or `@rust2/std`'s Web semantics,
 
 ## Plan
 
-Decided 2026-12-13 (maintainer, `/quest-plan` in `rust2`, carried from [js-bindings](/quest/m1/ffi-split/js-bindings.md)):
+Decided 2026-12-13 (maintainer, `/quest-plan` in `rust2`, carried from js-bindings):
 - ✅ Rewrite `rust2-node` as a direct native Node-API C binding separate from Web, with no forced Web runtime or JS lowering/wrappers on Node. Node does not have to share the exact same JS API shape as Web where native Node-API performance or design evidence warrants differences, while still generating complete public bindings and accurate TypeScript declarations preserving Rust semantics, safety, and full functionality.
 - ✅ Write only a minimal ESM `createRequire(import.meta.url)` loader (with zero JS call wrappers, conversions, handle/lifetime logic, or Web runtime), accurate generated `.d.ts` TypeScript declarations, and `package.json` (`"type": "module"`, `"exports"` with `types` before `default`) beside the consumer-staged `<lib>.node` (which `Owned` pruning spares). Probing a compiled `napi_register_module_v1` addon on ARM Linux showed that pointing `package.json` `exports` directly at `./<lib>.node` works only experimentally on Node and is rejected by Bun 1.4.4 and Deno, whereas the minimal ESM `createRequire` loader works on all three.
 
-Decided 2026-12-14 (afk, `/quest-afk`, `AFK (unsure)`): split out of [js-bindings](/quest/m1/ffi-split/js-bindings.md) and placed at `quest/m1/node-native-api.md` (outside `ffi-split/`) after pre-start `quest advise` flagged throwaway legacy-borrow work, measured 2.5–7× N-API crossing-cost tradeoffs (already recorded in `bench/ffi/README.md:1449-1510` before the 2026-12-13 decision), unspecified `@rust2/std` `#private`-field/`cancelSibling` interop, and missed test/bench harnesses. Placing this quest outside `ffi-split/` lets `ffi-split` finish cleanly at [stable-umbrella](/quest/m1/ffi-split/stable-umbrella.md) without stalling `m1` quests that require the `ffi-split` epic, while sequencing this rewrite after `stable-umbrella` and [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md) so it builds on stable Rust directly over `std_ref` once its three `## Waiting` design forks below are settled.
+Decided 2026-12-14 (afk, `/quest-afk`, `AFK (unsure)`): split out of js-bindings and placed at `quest/m1/node-native-api.md` (outside `ffi-split/`) after pre-start `quest advise` flagged throwaway legacy-borrow work, measured 2.5–7× N-API crossing-cost tradeoffs (already recorded in `bench/ffi/README.md:1449-1510` before the 2026-12-13 decision), unspecified `@rust2/std` `#private`-field/`cancelSibling` interop, and missed test/bench harnesses. Placing this quest outside `ffi-split/` lets `ffi-split` finish cleanly at [stable-umbrella](/quest/m1/ffi-split/stable-umbrella.md) without stalling `m1` quests that require the `ffi-split` epic, while sequencing this rewrite after `stable-umbrella` and [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md) so it builds on stable Rust directly over `std_ref` once its three `## Waiting` design forks below are settled.
 
 ### Architecture and runtime boundaries
 
@@ -60,5 +60,4 @@ Update every harness and surface check that currently assumes `node/*.ts` / `nod
 
 ## Related
 
-- [Split JS/TS backends into stable rust2-js, rust2-wasm, and rust2-node](/quest/m1/ffi-split/js-bindings.md) - performs the mechanical stable crate extraction ahead of this rewrite
 - [Intern 'static strings and bytes explicitly through std.StaticStr and std.StaticBytes](/quest/m1/ffi-static-wrappers.md) - adds `StaticStr`/`StaticBytes` wrappers across bindings once `ffi-split` settles

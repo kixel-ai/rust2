@@ -186,11 +186,14 @@ let
             ../ffi/cpp
             ../ffi/go
             ../ffi/ir
+            ../ffi/js
             ../ffi/kt
             ../ffi/pack
+            ../ffi/node
             ../ffi/py
             ../ffi/std
             ../ffi/swift
+            ../ffi/wasm
             ../release
             ../step
             ../vango
