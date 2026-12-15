@@ -19,6 +19,7 @@ mod proof;
 mod roots;
 mod verify;
 
+use audit::Effect;
 use rust2_driver::{cargo, launch::sysroot, reach, rustc::Invocation};
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::{Compiler, Config};
@@ -28,11 +29,18 @@ use rustc_span::Symbol;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::process::ExitCode;
 
+const EFFECTS: [(Effect, &str, &str); 4] = [
+	(Effect::Impure, "--deny-impure", "pure"),
+	(Effect::Panic, "--deny-panic", "no_panic"),
+	(Effect::Alloc, "--deny-alloc", "no_alloc"),
+	(Effect::Lock, "--deny-lock", "no_lock"),
+];
+
 const TOOL: &str = "rust2-pure";
 const KEY: &str = "RUST2_PURE";
 const USAGE: &str =
-	"usage: rust2-pure [--deny-impure] [--deny-panic] [--llvm-proof] [--annotated-only] [--verbose] [--manifest-path PATH] [-- CARGO_ARGS...]
-Check public library APIs and binary entry points (default), or only rust_pure::pure and rust_pure::no_panic roots.
+	"usage: rust2-pure [--deny-impure] [--deny-panic] [--deny-alloc] [--deny-lock] [--llvm-proof] [--annotated-only] [--verbose] [--manifest-path PATH] [-- CARGO_ARGS...]
+Check public library APIs and binary entry points (default), or only annotated rust_pure roots.
 Cargo selects packages as for cargo check, defaulting to --workspace.";
 
 /// Run Cargo, or check one crate when Cargo invokes the wrapper.
@@ -93,7 +101,9 @@ fn run(mut args: &[String]) -> Result<(), String> {
 	while let [arg, rest @ ..] = args {
 		args = rest;
 		match arg.as_str() {
-			"--deny-impure" | "--deny-panic" | "--annotated-only" | "--llvm-proof" if flags.insert(arg.as_str()) => {}
+			flag if (matches!(flag, "--annotated-only" | "--llvm-proof")
+				|| EFFECTS.iter().any(|&(_, deny, _)| flag == deny))
+				&& flags.insert(flag) => {}
 			"--verbose" | "-v" => verbose = true,
 			"--manifest-path" if manifest.is_none() => {
 				let [path, rest @ ..] = args else {
@@ -114,10 +124,11 @@ fn run(mut args: &[String]) -> Result<(), String> {
 		return Err(format!("rust2-pure only checks the host target ({})", host_tuple()));
 	}
 	let annotated = flags.contains("--annotated-only");
-	if annotated && (flags.contains("--deny-impure") || flags.contains("--deny-panic")) {
+	let explicit = EFFECTS.iter().any(|&(_, deny, _)| flags.contains(deny));
+	if annotated && explicit {
 		return Err(USAGE.into());
 	}
-	if !annotated && !flags.contains("--deny-panic") {
+	if !annotated && !explicit {
 		flags.insert("--deny-impure");
 	}
 	if verbose {
@@ -210,18 +221,19 @@ impl Callbacks for Check {
 	}
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		if self.primary {
-			let pure = roots::collect(tcx, !self.key.contains("--deny-impure"), "pure");
-			let panic = roots::collect(tcx, !self.key.contains("--deny-panic"), "no_panic");
-			if !pure.is_empty() || !panic.is_empty() {
-				tcx.dcx().note("rust2-pure: checked roots");
-				for (effect, roots) in [(audit::Effect::Impure, pure), (audit::Effect::Panic, panic)] {
-					if !roots.is_empty() {
-						verify::check(tcx, roots, effect, self);
-					}
+			let mut found = false;
+			for (effect, flag, attribute) in EFFECTS {
+				let roots = roots::collect(tcx, !self.key.contains(flag), attribute);
+				if !roots.is_empty() {
+					found = true;
+					verify::check(tcx, roots, effect, self);
 				}
-			} else {
-				tcx.dcx().note("rust2-pure: empty crate");
 			}
+			tcx.dcx().note(if found {
+				"rust2-pure: checked roots"
+			} else {
+				"rust2-pure: empty crate"
+			});
 		}
 		Compilation::Continue
 	}

@@ -1,5 +1,6 @@
 //! Walk concrete and polymorphic bodies together. A conditional edge is never a leaf
 //! in a concrete caller's graph, which has its own instance of the generic function.
+mod resource;
 use crate::{audit::Effect, roots::Roots};
 use rust2_driver::reach::{self, Expansion, Graph, Node};
 use rustc_attr_ir::LangItem;
@@ -16,8 +17,9 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 	let verbose = check.key.contains("--verbose");
 	let closed = check.key.contains("--deny-impure") && tcx.entry_fn(()).is_some();
 	let mut values = FxHashSet::default();
-	let mut panics = FxHashMap::default();
+	let mut violations = FxHashMap::default();
 	let mut failures = FxHashMap::default();
+	let mut syscalls = FxHashSet::default();
 	let mut obligations = FxHashSet::default();
 	let graph = Graph::walk(
 		tcx,
@@ -31,7 +33,10 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 			let function = matches!(kind, DefKind::Fn | DefKind::AssocFn);
 			// Core emits these helpers behind ub_checks(), which is false
 			// for this compilation but only folded during codegen.
-			if panic && function && id.krate == tcx.require_lang_item(LangItem::Sized, tcx.def_span(id)).krate {
+			if effect != Effect::Impure
+				&& function
+				&& id.krate == tcx.require_lang_item(LangItem::Sized, tcx.def_span(id)).krate
+			{
 				let path = tcx.def_path_str(id);
 				if path.ends_with("::precondition_check") {
 					return leaf;
@@ -41,7 +46,9 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 					|| path.ends_with("::unwrap_failed")
 					|| path.ends_with("::expect_failed")
 				{
-					panics.insert(at, (tcx.def_span(id), format!("panic via {path}")));
+					if panic {
+						violations.insert(at, (tcx.def_span(id), format!("panic via {path}")));
+					}
 					return leaf;
 				}
 			}
@@ -51,6 +58,7 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 					id,
 					Lang(
 						LangItem::BeginPanic
+							| LangItem::PanicBoundsCheck
 							| LangItem::PanicImpl
 							| LangItem::PanicFmt
 							| LangItem::PanicDisplay
@@ -58,16 +66,25 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 					)
 				) {
 				if panic {
-					panics.insert(at, (tcx.def_span(id), format!("panic via {}", tcx.def_path_str(id))));
+					violations.insert(at, (tcx.def_span(id), format!("panic via {}", tcx.def_path_str(id))));
 				}
 				return leaf;
 			}
 			if tcx.is_foreign_item(id) {
-				let name = tcx
-					.codegen_fn_attrs(id)
-					.symbol_name
-					.unwrap_or_else(|| tcx.item_name(id));
-				if panic || !allowed(name.as_str()) {
+				let name = symbol_name(tcx, id);
+				let symbol = name.as_str();
+				if matches!(effect, Effect::Alloc | Effect::Lock) {
+					if let Some(resource) = resource::import(symbol) {
+						if effect == resource {
+							violations.insert(at, (tcx.def_span(id), format!("foreign import `{name}`")));
+						}
+						return leaf;
+					}
+					if matches!(symbol, "__errno_location" | "__error") {
+						return leaf;
+					}
+				}
+				if panic || !allowed(symbol) {
 					failures.insert(at, (tcx.def_span(id), format!("foreign import `{name}`")));
 				}
 				return leaf;
@@ -103,13 +120,15 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 				calls: vec![],
 				failure: None,
 				effect,
-				assertion: None,
+				violation: None,
 				promoted: FxHashSet::default(),
+				syscalls: vec![],
 				obligations: (!closed).then_some(&mut obligations),
 			};
 			scan.body();
-			if let Some(site) = scan.assertion {
-				panics.insert(at, site);
+			syscalls.extend(scan.syscalls.into_iter().map(|(id, span)| (at, id, span)));
+			if let Some(site) = scan.violation {
+				violations.insert(at, site);
 			}
 			if let Some(failure) = scan.failure {
 				failures.insert(at, failure);
@@ -132,7 +151,11 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 	let mut parents = vec![vec![]; graph.nodes.len()];
 	for (caller, edges) in graph.edges.iter().enumerate() {
 		for &(callee, span) in edges {
-			parents[callee].push((caller, span));
+			// A direct syscall has a caller-local verdict. Keep the shared
+			// foreign node opaque for re-exports and address-taken uses.
+			if !syscalls.contains(&(caller, graph.nodes[callee].def_id(), span)) {
+				parents[callee].push((caller, span));
+			}
 		}
 	}
 	// Propagate witnesses back to every exposing root once, in breadth-first
@@ -152,7 +175,7 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 					2
 				} else if matches!(
 					tcx.item_name(id).as_str(),
-					"abort" | "write" | "__error" | "__errno_location"
+					"abort" | "write" | "__error" | "__errno_location" | "__rust_alloc_error_handler"
 				) {
 					1
 				} else {
@@ -174,20 +197,20 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 		(reached, next)
 	};
 	let (opaque, other_steps) = witnesses(&|at| failures.contains_key(&at));
-	let (may_panic, panic_steps) = witnesses(&|at| panics.contains_key(&at));
+	let (violated, violation_steps) = witnesses(&|at| violations.contains_key(&at));
 	// A constructor can erase a zero-sized callable or copy a whole
 	// callback table without executing its contents. Only MIR sees these
 	// edges. Keep them local to the caller that exposed the value.
 	let (deferred, _) = witnesses(&|at| {
-		may_panic.contains(&at)
+		violated.contains(&at)
 			&& (matches!(graph.nodes[at], Node::Static(_))
 				|| graph.edges[at]
 					.iter()
-					.any(|&(target, _)| may_panic.contains(&target) && values.contains(&(at, graph.nodes[target]))))
+					.any(|&(target, _)| violated.contains(&target) && values.contains(&(at, graph.nodes[target]))))
 	});
 	for (root, paths) in roots.values().enumerate() {
-		let (next, sites) = if may_panic.contains(&root) {
-			(&panic_steps, &panics)
+		let (next, sites) = if violated.contains(&root) {
+			(&violation_steps, &violations)
 		} else if opaque.contains(&root) {
 			(&other_steps, &failures)
 		} else {
@@ -226,11 +249,14 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 			let mut err = tcx
 				.dcx()
 				.struct_span_err(*span, format!("rust2-pure: `{name}` reaches {reason}"));
+			if matches!(effect, Effect::Alloc | Effect::Lock) {
+				err.note(format!("checking {}", effect.marker()));
+			}
 			for step in &path {
 				err.note(step.clone());
 			}
 			err.span_note(*site, reason.clone());
-			if may_panic.contains(&root) && !opaque.contains(&root) {
+			if panic && violated.contains(&root) && !opaque.contains(&root) {
 				if llvm {
 					err.note("optimized LLVM IR did not prove this root panic-free");
 				} else {
@@ -242,65 +268,67 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 	}
 }
 
+fn symbol_name(tcx: TyCtxt<'_>, id: DefId) -> rustc_span::Symbol {
+	tcx.codegen_fn_attrs(id)
+		.symbol_name
+		.unwrap_or_else(|| tcx.item_name(id))
+}
+
 fn allowed(name: &str) -> bool {
-	matches!(
-		name,
-		"__rust_panic_cleanup"
-			| "__rust_start_panic"
-			| "__rust_alloc"
-			| "__rust_alloc_zeroed"
-			| "__rust_dealloc"
-			| "__rust_realloc"
-			| "__rust_alloc_error_handler"
-			| rustc_ast::expand::allocator::NO_ALLOC_SHIM_IS_UNSTABLE
-	) || matches!(
-		name.strip_suffix('f').unwrap_or(name),
-		"sin"
-			| "cos"
-			| "tan"
-			| "asin"
-			| "acos"
-			| "atan"
-			| "atan2"
-			| "sinh"
-			| "cosh"
-			| "tanh"
-			| "asinh"
-			| "acosh"
-			| "atanh"
-			| "sqrt"
-			| "cbrt"
-			| "exp"
-			| "exp2"
-			| "expm1"
-			| "log"
-			| "log10"
-			| "log2"
-			| "log1p"
-			| "pow"
-			| "hypot"
-			| "_hypot"
-			| "fmod"
-			| "floor"
-			| "ceil"
-			| "round"
-			| "trunc"
-			| "fabs"
-			| "copysign"
-			| "fma"
-			| "fmin"
-			| "fmax"
-	)
+	resource::allocator(name)
+		|| matches!(
+			name,
+			"__rust_panic_cleanup" | "__rust_start_panic" | rustc_ast::expand::allocator::NO_ALLOC_SHIM_IS_UNSTABLE
+		)
+		|| matches!(
+			name.strip_suffix('f').unwrap_or(name),
+			"sin"
+				| "cos"
+				| "tan"
+				| "asin"
+				| "acos"
+				| "atan"
+				| "atan2"
+				| "sinh"
+				| "cosh"
+				| "tanh"
+				| "asinh"
+				| "acosh"
+				| "atanh"
+				| "sqrt"
+				| "cbrt"
+				| "exp"
+				| "exp2"
+				| "expm1"
+				| "log"
+				| "log10"
+				| "log2"
+				| "log1p"
+				| "pow"
+				| "hypot"
+				| "_hypot"
+				| "fmod"
+				| "floor"
+				| "ceil"
+				| "round"
+				| "trunc"
+				| "fabs"
+				| "copysign"
+				| "fma"
+				| "fmin"
+				| "fmax"
+		)
 }
 
 struct Scan<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
 	instance: Instance<'tcx>,
 	promoted: FxHashSet<mir::UnevaluatedConst<'tcx>>,
+	syscalls: Vec<(DefId, Span)>,
 	calls: Vec<(Node<'tcx>, Span)>,
 	failure: Option<(Span, String)>,
 	effect: Effect,
-	assertion: Option<(Span, String)>,
+	violation: Option<(Span, String)>,
 	env: TypingEnv<'tcx>,
 	obligations: Option<&'a mut FxHashSet<(Span, String)>>,
 }
@@ -341,13 +369,40 @@ impl<'tcx> Scan<'_, 'tcx> {
 			let span = term.source_info.span;
 			match &term.kind {
 				TerminatorKind::Assert { msg, .. } if self.effect == Effect::Panic => {
-					self.assertion = Some((span, format!("panic from {msg:?}")));
+					self.violation = Some((span, format!("panic from {msg:?}")));
 				}
 				TerminatorKind::InlineAsm { .. } => self.failure = Some((span, "unaudited asm!".into())),
-				TerminatorKind::Call { func, .. } | TerminatorKind::TailCall { func, .. } => {
+				TerminatorKind::Call {
+					func, args: _operands, ..
+				}
+				| TerminatorKind::TailCall {
+					func, args: _operands, ..
+				} => {
 					let ty = self.subst(func.ty(body, tcx));
 					match *ty.kind() {
 						ty::FnDef(id, args) => {
+							#[cfg(target_os = "linux")]
+							if matches!(self.effect, Effect::Alloc | Effect::Lock)
+								&& tcx.is_foreign_item(id)
+								&& symbol_name(tcx, id).as_str() == "syscall"
+							{
+								self.syscalls.push((id, span));
+								let number = _operands.first().and_then(|arg| {
+									let mir::Operand::Constant(c) = &arg.node else {
+										return None;
+									};
+									let value = instance.instantiate_mir(tcx, ty::EarlyBinder::bind(tcx, c.const_));
+									let scalar = value.try_eval_scalar_int(tcx, self.env)?;
+									libc::c_long::try_from(scalar.to_int(scalar.size())).ok()
+								});
+								match resource::syscall(number) {
+									Ok(Some(name)) if self.effect == Effect::Lock => {
+										self.violation = Some((span, format!("locking syscall {name}")))
+									}
+									Err(reason) => self.failure = Some((span, reason)),
+									_ => {}
+								}
+							}
 							// rustc already follows direct concrete calls. Still classify
 							// virtual calls and LLVM intrinsics at their use site.
 							if let Some(target) = self.resolve(id, args.skip_binder(), span)
@@ -391,7 +446,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 					}
 					// The collector does not distinguish vtable entries from calls.
 					Rvalue::Cast(CastKind::PointerCoercion(coercion, _), op, to)
-						if generic || self.effect == Effect::Panic =>
+						if generic || self.effect != Effect::Impure =>
 					{
 						let source = self.subst(op.ty(body, tcx));
 						match (coercion, *source.kind()) {
@@ -469,7 +524,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 	}
 
 	fn obligation(&mut self, span: Span, what: String) {
-		if self.effect == Effect::Panic {
+		if self.effect != Effect::Impure {
 			self.failure = Some((span, format!("unverified indirect operation: {what}")));
 		} else if let Some(seen) = &mut self.obligations
 			&& self.instance.def_id().is_local()
@@ -517,10 +572,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 			Ok(Some(target)) => match target.def {
 				InstanceKind::Virtual(..) => self.obligation(span, format!("dynamic call `{target}`")),
 				InstanceKind::LlvmIntrinsic(_) => {
-					let name = tcx
-						.codegen_fn_attrs(id)
-						.symbol_name
-						.unwrap_or_else(|| tcx.item_name(id));
+					let name = symbol_name(tcx, id);
 					if !simd(name.as_str()) {
 						self.failure = Some((span, format!("LLVM import {name}")));
 					}
@@ -574,7 +626,7 @@ impl<'tcx> Visitor<'tcx> for Scan<'_, 'tcx> {
 			}
 			_ => {}
 		}
-		if !self.instance.args.has_param() && self.effect != Effect::Panic {
+		if !self.instance.args.has_param() && self.effect == Effect::Impure {
 			return;
 		}
 		let tcx = self.tcx;

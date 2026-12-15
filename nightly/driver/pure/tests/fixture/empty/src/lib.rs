@@ -139,3 +139,8 @@ pub fn vtable_table() -> [&'static (dyn Fn(&[u8]) -> u8 + Sync); 64] {
 	const TABLE: [&(dyn Fn(&[u8]) -> u8 + Sync); 64] = [&helper; 64];
 	TABLE
 }
+
+#[cfg(feature = "resources")]
+pub mod resources;
+#[cfg(feature = "violations")]
+pub mod violations;

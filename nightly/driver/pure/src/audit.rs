@@ -11,13 +11,17 @@ use rustc_span::{Span, Symbol, def_id::DefId};
 pub(crate) enum Effect {
 	Impure,
 	Panic,
+	Alloc,
+	Lock,
 }
 
 impl Effect {
-	fn marker(self) -> &'static str {
+	pub(crate) fn marker(self) -> &'static str {
 		match self {
 			Self::Impure => "rust_pure::impure",
 			Self::Panic => "rust_pure::panic",
+			Self::Alloc => "rust_pure::alloc",
+			Self::Lock => "rust_pure::lock",
 		}
 	}
 }
@@ -46,6 +50,8 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 				let effect = match lint.lint_name.name.as_str() {
 					"impure" => Effect::Impure,
 					"panic" => Effect::Panic,
+					"alloc" => Effect::Alloc,
+					"lock" => Effect::Lock,
 					_ => {
 						tcx.dcx().span_err(span, "unknown rust_pure lint");
 						continue;
@@ -76,7 +82,7 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 				continue;
 			}
 			let panic = matches!(rest, [name] if name.as_str()=="no_panic");
-			if !panic && !matches!(rest, [name] if name.as_str()=="pure") {
+			if !panic && !matches!(rest, [name] if matches!(name.as_str(), "pure" | "no_alloc" | "no_lock")) {
 				tcx.dcx().span_err(tool.span, "unknown rust_pure attribute");
 			} else if local != ItemLocalId::ZERO
 				|| !matches!(
@@ -93,7 +99,8 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 						.span_err(tool.span, "expected rust_pure::no_panic or rust_pure::no_panic(llvm)");
 				}
 			} else if !matches!(tool.args, AttrArgs::Empty) {
-				tcx.dcx().span_err(tool.span, "rust_pure::pure takes no arguments");
+				tcx.dcx()
+					.span_err(tool.span, format!("rust_pure::{} takes no arguments", rest[0]));
 			}
 		}
 	}

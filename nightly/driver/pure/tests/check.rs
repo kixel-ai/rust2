@@ -1,7 +1,7 @@
 //! Run the Cargo surface, including selection changes with shared build artifacts.
 use std::{path::PathBuf, process::Command};
 
-fn check(args: &[&str], pass: bool, expected: &[&str]) {
+fn check(args: &[&str], pass: bool, expected: &[&str]) -> String {
 	let fixture = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("tests/fixture/Cargo.toml");
 	let output = Command::new(env!("CARGO_BIN_EXE_rust2-pure"))
 		.arg("--manifest-path")
@@ -22,6 +22,7 @@ fn check(args: &[&str], pass: bool, expected: &[&str]) {
 	for pattern in expected {
 		assert!(stderr.contains(pattern), "missing {pattern:?} for {args:?}\n{stderr}");
 	}
+	stderr
 }
 
 #[test]
@@ -221,4 +222,93 @@ fn panic_paths() {
 			],
 		);
 	}
+}
+
+#[test]
+fn resource_paths() {
+	let run = |flags: &[&str], feature, pass, expected: &[&str]| {
+		check(
+			&[
+				flags,
+				&["--", "--locked", "-p", "empty", "--lib", "--features", feature],
+			]
+			.concat(),
+			pass,
+			expected,
+		)
+	};
+	run(
+		&["--deny-alloc", "--deny-lock", "--verbose"],
+		"resources",
+		true,
+		&["startup storage", "setup synchronization"],
+	);
+	run(
+		&["--annotated-only"],
+		"violations",
+		false,
+		&["tick` reaches", "mutex` reaches"],
+	);
+	let alloc = run(
+		&["--deny-alloc"],
+		"violations",
+		false,
+		&[
+			"tick` reaches",
+			"violations.rs:5:2",
+			"violations.rs:9:2",
+			"render` reaches",
+			"argument` reaches foreign import `__rust_",
+			"release` reaches foreign import `__rust_dealloc`",
+			"system` reaches foreign import",
+			"audited_lock` reaches",
+			"callback` reaches",
+			"opaque` reaches",
+			"dynamic` reaches",
+		],
+	);
+	let locks = run(
+		&["--deny-lock"],
+		"violations",
+		false,
+		&[
+			"mutex` reaches",
+			"read` reaches",
+			"park` reaches",
+			"audited_alloc` reaches",
+			"callback` reaches",
+			"opaque` reaches",
+			"dynamic` reaches",
+		],
+	);
+
+	for report in [&alloc, &locks] {
+		assert!(!report.contains("pid` reaches"), "{report}");
+		#[cfg(target_os = "linux")]
+		for reason in [
+			"unknown` reaches unresolved syscall number",
+			"invalid_number` reaches unknown syscall number -1",
+		] {
+			assert!(report.contains(reason), "{report}");
+		}
+	}
+	#[cfg(target_os = "linux")]
+	assert!(
+		locks.contains("give_way` reaches locking syscall SYS_sched_yield"),
+		"{locks}"
+	);
+	#[cfg(target_os = "linux")]
+	for root in ["mutex", "read", "park"] {
+		assert!(
+			locks.contains(&format!("{root}` reaches locking syscall SYS_futex")),
+			"{locks}"
+		);
+	}
+	#[cfg(target_os = "macos")]
+	assert!(locks.contains("dispatch_semaphore_wait"), "{locks}");
+	#[cfg(windows)]
+	assert!(
+		alloc.contains("HeapAlloc") && locks.contains("WaitOnAddress"),
+		"{alloc}\n{locks}"
+	);
 }

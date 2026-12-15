@@ -1451,6 +1451,7 @@ dependencies = [
 name = "rust2-pure"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "rust2-driver",
  "serde_json",
 ]

@@ -82,6 +82,56 @@ does I/O fails too. The check can reject a target that is built but never
 called. A binary checked from `main` supplies its own targets and has no
 caller obligations.
 
+## Resource checks
+
+Use `--deny-alloc` to reject heap allocation, reallocation and deallocation,
+including drops, and `--deny-lock` to reject OS locks, condition variables,
+parking, wakes and scheduler yields. For real-time roots, use both flags together because an allocator can lock internally. Any explicit
+`--deny-*` selection replaces the default public purity check. Annotated roots
+always count for their own effect, even on private items. Use `--annotated-only`
+without deny flags to restrict all checks to those roots.
+
+```rust
+#[cfg_attr(rust_pure, rust_pure::no_alloc, rust_pure::no_lock)]
+fn tick(samples: &mut [f32]) {
+    samples.fill(0.0);
+}
+```
+
+These are MIR reachability checks. A spare-capacity invariant can keep
+`Vec::push` from allocating at runtime while its growth path still fails.
+Atomics and computation are allowed. A spin loop can pass, so this does
+not prove bounded latency. The checker stops at panic entry points in the
+aborting build and excludes panic hooks and runtime internals. Add
+`--deny-panic` to check panic paths too.
+
+The boundary is the imported operation. Rust allocator shims, C allocators
+and Windows heap calls count as allocation. POSIX, Darwin and Windows
+synchronization imports and Linux futex calls count as locking. Neither
+check looks inside the other category's imports, including a custom global
+allocator behind a Rust shim. Linux syscall numbers are checked at each call
+site. Raw identity and clock syscalls on the allowlist can pass, while unknown or nonconstant
+numbers fail. Other opaque imports require an audit, except for the purity
+check's trusted math and runtime symbols and platform errno accessors.
+Unknown callbacks, virtual calls, drops and assembly also fail.
+Audit only the reviewed function with a reason, independently per effect,
+using `#[cfg_attr(rust_pure, allow(rust_pure::alloc, reason = "preallocated capacity"))]`
+or `#[cfg_attr(rust_pure, allow(rust_pure::lock, reason = "setup only"))]`.
+
+### Linux pilot
+
+In [moq](https://github.com/moq-dev/moq/commit/14436ecfce05f062ad5656f41836840d9170b14b),
+checking the playback callback body with f32 samples reaches `Mixer::fill`'s
+vector growth path and channel backoff through `try_recv` to `sched_yield`.
+Checking `Mixer::retire` separately finds the free on failed handoff and
+the yield through `try_send`. These are possible paths, not observations
+of a running audio device.
+
+Keep kuic's `sh/rs/frame-drop.sh` check. It rules out non-cleanup drops
+rooted in a decoded frame. The receive loop legitimately copies incoming
+datagrams into owned storage, and a resource check cannot distinguish
+that allocation from an unwanted frame drop.
+
 ## Panic boundary
 
 Purity checks argument evaluation and explicit I/O up to the panic runtime.
