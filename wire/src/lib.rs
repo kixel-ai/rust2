@@ -250,6 +250,7 @@ impl Shape {
 		}
 		match (self, new) {
 			(Self::Record(a), Self::Record(b)) => a.changes(b, direction),
+			(Self::Flatten(a, x), Self::Flatten(b, y)) if x == y => a.changes(b, direction),
 			(Self::Nullable(a), Self::Nullable(b))
 			| (Self::Sequence(a), Self::Sequence(b))
 			| (Self::Newtype(a), Self::Newtype(b)) => a.changes(b, direction),
