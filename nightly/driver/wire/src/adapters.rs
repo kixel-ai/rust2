@@ -116,10 +116,20 @@ impl Adapters {
 			"http_serde::status_code" => Some(Shape::Scalar("http-status-u16".into())),
 			"hex::serde" => encoded(tcx, id, "hex"),
 			"serde_bytes" => byte_adapter(tcx, tcx.type_of(id).instantiate_identity().skip_norm_wip(), input),
-			"uuid::external::serde_support::compact" => Some(Shape::Array(Box::new(Shape::Scalar("u8".into())), 16)),
-			"uuid::external::serde_support::simple" => Some(uuid("simple", input)),
-			"uuid::external::serde_support::braced" => Some(uuid("braced", input)),
-			"uuid::external::serde_support::urn" => Some(uuid("urn", input)),
+			module if let Some(path) = module.strip_prefix("uuid::external::serde_support::") => {
+				let format = path.strip_suffix("::option").unwrap_or(path);
+				let shape = match format {
+					"compact" => bytes(false, Some(16)),
+					"bytes" => bytes(input, Some(16)),
+					"simple" | "braced" | "urn" | "hyphenated" => uuid(format, input),
+					_ => return None,
+				};
+				Some(if path == format {
+					shape
+				} else {
+					Shape::Nullable(Box::new(shape))
+				})
+			}
 			_ => temporal(module),
 		}
 	}
@@ -150,6 +160,7 @@ fn temporal(module: &str) -> Option<Shape> {
 		let kind = path.strip_suffix("::option").unwrap_or(path);
 		let name = match kind {
 			"rfc3339" => "rfc3339".into(),
+			"timestamp::milliseconds_i64" => "time::timestamp::milliseconds".into(),
 			"iso8601"
 			| "timestamp"
 			| "timestamp::milliseconds"

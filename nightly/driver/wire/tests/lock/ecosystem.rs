@@ -31,6 +31,7 @@ pub(super) fn scalar(v: &Value, name: &str) -> bool {
 		_ => text.is_some_and(|s| match name {
 			"borrowed-bytes" => !s.contains(['"', '\\']) && !s.chars().any(|c| c < ' '),
 			"uuid::Uuid" => uuid::Uuid::parse_str(s).is_ok(),
+			"uuid::hyphenated::parse" => s.parse::<uuid::fmt::Hyphenated>().is_ok(),
 			"uuid::simple::parse" => s.parse::<uuid::fmt::Simple>().is_ok(),
 			"uuid::urn::parse" => s.parse::<uuid::fmt::Urn>().is_ok(),
 			"uuid::braced::parse" => s.parse::<uuid::fmt::Braced>().is_ok(),
@@ -148,6 +149,7 @@ fn matrix() -> Fixture {
 		json!("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"),
 		json!("{ffffffff-ffff-ffff-ffff-ffffffffffff}"),
 		json!("urn:uuid:ffffffff-ffff-ffff-ffff-ffffffffffff"),
+		json!("0123456789abcdef"),
 		json!(vec![255; 16]),
 		json!(vec![0; 15]),
 	];
@@ -157,8 +159,13 @@ fn matrix() -> Fixture {
 		"uuid::serde::braced",
 		"uuid::serde::urn",
 		"uuid::serde::compact",
+		"uuid::serde::hyphenated",
+		"uuid::serde::bytes",
 	] {
 		f.field("uuid::Uuid", module, &uuid);
+		if !module.is_empty() {
+			f.field("Option<uuid::Uuid>", &format!("{module}::option"), &uuid);
+		}
 	}
 	f.field(
 		"url::Url",
@@ -236,6 +243,17 @@ fn matrix() -> Fixture {
 		f.field("time::OffsetDateTime", &time, &numbers);
 		f.field("Option<time::OffsetDateTime>", &format!("{time}::option"), &numbers);
 	}
+	f.field(
+		"time::OffsetDateTime",
+		"time::serde::timestamp::milliseconds_i64",
+		&numbers,
+	);
+	f.field(
+		"Option<time::OffsetDateTime>",
+		"time::serde::timestamp::milliseconds_i64::option",
+		&numbers,
+	);
+	f.field("time::UtcOffset", "", &[json!([5]), json!([5, 30])]);
 	f.field("time::OffsetDateTime", "time::serde::iso8601", &stamp);
 	f.field("Option<time::OffsetDateTime>", "time::serde::iso8601::option", &stamp);
 	for (ty, tuple, text) in [

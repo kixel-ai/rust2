@@ -47,7 +47,12 @@ pub fn definition(name: &str, human: bool, direction: Direction) -> Option<Defin
 	};
 	let tuple = Shape::Tuple {
 		items: components.iter().map(|t| Shape::Scalar((*t).into())).collect(),
-		required: components.len(),
+		// The offset visitor defaults omitted minutes and seconds to zero.
+		required: if direction == Direction::Input && name == "time::utc_offset::UtcOffset" {
+			1
+		} else {
+			components.len()
+		},
 	};
 	let shape = match (human, direction) {
 		(false, _) => tuple,
