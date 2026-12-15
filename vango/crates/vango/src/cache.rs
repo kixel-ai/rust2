@@ -535,7 +535,16 @@ impl Inputs<'_> {
 				}
 				Ok(hash.finalize())
 			}
-			"file" | "fixture" => {
+			"file" => {
+				let digest = file_digest(&path)?;
+				*latest = (*latest)
+					.max(fs::metadata(&path)?.modified()?)
+					.max(fs::symlink_metadata(&path)?.modified()?);
+				Ok(digest)
+			}
+			#[cfg(unix)]
+			"fixture" => {
+				use std::os::unix::fs::MetadataExt;
 				let metadata = match fs::metadata(&path) {
 					Ok(meta) if meta.is_file() => meta,
 					Err(e) if e.kind() != io::ErrorKind::NotADirectory => return Err(e),
@@ -544,16 +553,10 @@ impl Inputs<'_> {
 				*latest = (*latest)
 					.max(metadata.modified()?)
 					.max(fs::symlink_metadata(&path)?.modified()?);
-				let digest = file_digest(&path)?;
-				#[cfg(unix)]
-				if kind == "fixture" {
-					use std::os::unix::fs::MetadataExt;
-					let mut hash = Hasher::new();
-					hash.update(digest.as_bytes());
-					hash.update(&metadata.mode().to_le_bytes());
-					return Ok(hash.finalize());
-				}
-				Ok(digest)
+				let mut hash = Hasher::new();
+				hash.update(&metadata.mode().to_le_bytes());
+				hash.update_reader(fs::File::open(&path)?)?;
+				Ok(hash.finalize())
 			}
 			"tree" | "package" => {
 				let mut hasher = Hasher::new();
