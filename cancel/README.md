@@ -5,7 +5,7 @@ checkout, select a Cargo workspace and pass test build arguments after `--`.
 
 ```sh
 just driver cancel --manifest-path ../moq/Cargo.toml --filter stalled_setup -- -p moq-tokio --lib
-just driver cancel --exhaustive --max-boundaries 20 -- -p my-package --test integration
+just driver cancel --first-only --max-boundaries 20 -- -p my-package --test integration
 ```
 
 The driver builds native libtest binaries in an isolated `rust2-cancel` directory
@@ -40,9 +40,12 @@ A spawned task running between polls contributes no sites.
 A line such as `transfer boundary 2 Poll::Pending … -> Yield …` identifies
 the third pending poll (counting from zero). The root site comes last. Inner
 sites are sorted so sibling polling order does not affect replay. By default
-only the first occurrence of each chain is replayed, including an empty chain.
-`--exhaustive` replays every occurrence. `--max-boundaries N` limits the
-replays per test and per semantic check.
+the driver replays every pending poll up to 64 per test and separately
+up to 64 per semantic check. Repeated polls at the same site can expose
+different teardown bugs. Use `--max-boundaries N` with a positive integer
+to raise or lower the cap. For a quicker sweep, `--first-only` selects only
+the first occurrence of each chain, including the empty chain, before
+applying the cap.
 A shorter run or changed chain fails as a divergent replay.
 
 At the chosen boundary the guard drops its owned future and returns success.
@@ -73,7 +76,7 @@ poll it creates fresh state, drops the operation there and awaits the check
 on that state. A synchronous `#[kio::machine]` can expose its polls through
 `std::future::poll_fn` inside the target closure. Under stock `cargo test`
 there are no probes, so every pending poll is checked. The driver adds
-source spans and site deduplication. Suspensions inside `check` belong to
+source spans and applies the replay options above. Suspensions inside `check` belong to
 that check and do not trigger additional teardown replays. This exercises
 the schedules observed during discovery. It cannot infer a missing invariant
 or ensure progress for an operation that never completes.

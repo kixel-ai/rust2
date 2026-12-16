@@ -34,7 +34,7 @@ async fn silent() {
 
 #[tokio::test]
 async fn safe() -> Result<(), ()> {
-	for _ in 0..3 {
+	for _ in 0..65 {
 		Permit(&mut false).await;
 	}
 	Ok(())
@@ -169,5 +169,14 @@ async fn inherited_output() {
 			.spawn().unwrap();
 		tokio::task::yield_now().await;
 		assert!(worker.wait().unwrap().success());
+	}
+}
+
+#[tokio::test]
+async fn second_poll() {
+	for i in 0..2 {
+		let mut bomb = Bomb(i == 1);
+		Permit(&mut false).await;
+		bomb.0 = false;
 	}
 }

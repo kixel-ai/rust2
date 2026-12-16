@@ -4,6 +4,7 @@ use std::error::Error;
 use std::fs;
 use std::hash::{BuildHasher, DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
@@ -12,26 +13,30 @@ use serde_json::Value;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const USAGE: &str = "rust2-cancel [--manifest-path PATH] [--filter SUBSTRING] [--exhaustive] [--max-boundaries N] [-- CARGO_TEST_ARGS...]
-Replay the first pending poll per span chain, or every pending poll with --exhaustive.";
+const USAGE: &str = "rust2-cancel [--manifest-path PATH] [--filter SUBSTRING] [--first-only] [--max-boundaries N] [-- CARGO_TEST_ARGS...]
+Replay every pending poll, or just the first per span chain with --first-only.
+--max-boundaries N caps replays per test and per semantic check (default 64, minimum 1).";
 
-#[derive(Default)]
 struct Sweep<'a> {
 	filter: Option<&'a str>,
-	exhaustive: bool,
-	max: Option<usize>,
+	first_only: bool,
+	max: NonZeroUsize,
 }
 
 pub fn run(args: &[String]) -> Result<()> {
 	let mut args = args.iter().map(String::as_str);
-	let mut sweep = Sweep::default();
+	let mut sweep = Sweep {
+		filter: None,
+		first_only: false,
+		max: NonZeroUsize::new(64).unwrap(),
+	};
 	let mut manifest = None;
 	while let Some(arg) = args.next() {
 		match arg {
 			"--manifest-path" => manifest = Some(Path::new(args.next().ok_or(USAGE)?)),
 			"--filter" => sweep.filter = Some(args.next().ok_or(USAGE)?),
-			"--exhaustive" => sweep.exhaustive = true,
-			"--max-boundaries" => sweep.max = Some(args.next().ok_or(USAGE)?.parse::<std::num::NonZeroUsize>()?.get()),
+			"--first-only" => sweep.first_only = true,
+			"--max-boundaries" => sweep.max = args.next().ok_or(USAGE)?.parse()?,
 			"--" => break,
 			"--help" | "-h" => {
 				println!("{USAGE}");
@@ -230,13 +235,11 @@ impl Sweep<'_> {
 					.env("RUST2_CANCEL_TRACE", trace)
 					.env("RUST2_CANCEL_TEST", name)
 					.env_remove("RUST2_CANCEL_TARGET")
-					.env_remove("RUST2_CANCEL_EXHAUSTIVE")
-					.env_remove("RUST2_CANCEL_LIMIT");
-				if self.exhaustive {
+					.env("RUST2_CANCEL_LIMIT", self.max.to_string());
+				if self.first_only {
+					test.env_remove("RUST2_CANCEL_EXHAUSTIVE");
+				} else {
 					test.env("RUST2_CANCEL_EXHAUSTIVE", "1");
-				}
-				if let Some(max) = self.max {
-					test.env("RUST2_CANCEL_LIMIT", max.to_string());
 				}
 				ran += 1;
 				match self.sweep(&mut test, name, trace, &seed)? {
@@ -269,7 +272,7 @@ impl Sweep<'_> {
 		let boundaries = fs::read_to_string(trace)?;
 		let mut count = 0;
 		let mut success = true;
-		for line in boundaries.lines().take(self.max.unwrap_or(usize::MAX)) {
+		for line in boundaries.lines().take(self.max.get()) {
 			let (key, _) = line.split_once(' ').ok_or("invalid boundary trace")?;
 			println!("{name} boundary {line} (seed {seed})");
 			fs::write(trace, "")?;

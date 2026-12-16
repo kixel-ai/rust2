@@ -54,26 +54,27 @@ fn replay() {
 		"build_env boundary 0",
 		"script_named_target boundary 0",
 		"helper_named_target boundary 0",
-		"18 tests, 5 failed",
+		"19 tests, 6 failed",
 	] {
 		assert!(log.contains(message), "missing {message}: {log}");
 	}
+	assert!(
+		log.lines()
+			.any(|l| l.starts_with("second_poll boundary 1 ") && l.contains("teardown failed")),
+		"{log}"
+	);
 	assert!(!log.contains("safe_check boundary"), "{log}");
 	assert_eq!(log.matches("calls_test boundary").count(), 1, "{log}");
 	assert_eq!(log.matches("nested boundary").count(), 1, "{log}");
-	assert_eq!(log.matches("safe boundary").count(), 1, "{log}");
+	assert_eq!(log.matches("safe boundary").count(), 64, "{log}");
 	assert!(
 		!log.lines()
 			.any(|l| l.starts_with("local_set boundary") && l.contains("Permit")),
 		"{log}"
 	);
-	let log = sweep(&["--exhaustive", "--filter", "safe"], &[], true);
-	assert_eq!(log.matches("safe boundary").count(), 3, "{log}");
-	let log = sweep(
-		&["--exhaustive", "--max-boundaries", "2", "--filter", "safe"],
-		&[],
-		true,
-	);
+	let log = sweep(&["--first-only", "--filter", "second_poll"], &[], true);
+	assert!(log.contains("1 successful teardown replays"), "{log}");
+	let log = sweep(&["--max-boundaries", "2", "--filter", "safe"], &[], true);
 	assert_eq!(log.matches("safe boundary").count(), 2, "{log}");
 }
 
