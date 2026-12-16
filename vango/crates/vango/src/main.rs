@@ -174,7 +174,7 @@ pub struct Session {
 }
 
 fn main() -> ExitCode {
-	if let Some(code) = link::trampoline() {
+	if let Some(code) = vango_exec::trampoline().or_else(link::trampoline) {
 		return code;
 	}
 	#[cfg(unix)]

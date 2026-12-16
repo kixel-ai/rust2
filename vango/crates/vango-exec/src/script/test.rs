@@ -47,7 +47,8 @@ fn keys_cargos_variables_but_not_its_jobserver() {
 	assert_eq!(keyed_env("OPT_LEVEL"), Some(Keying::Embedded));
 	assert_eq!(keyed_env("CARGO_MAKEFLAGS"), None);
 	assert_eq!(keyed_env("NUM_JOBS"), None);
-	assert_eq!(keyed_env("CC"), None, "left to the script's rerun-if-env-changed");
+	assert_eq!(keyed_env("CC"), Some(Keying::Embedded));
+	assert_eq!(keyed_env("CPATH"), Some(Keying::Embedded));
 }
 
 fn env(vars: &[(&str, &str)]) -> Env {
@@ -186,7 +187,7 @@ mod traced {
 		if disappear {
 			fs::remove_file(file).unwrap();
 		}
-		run.traced(&reads, &out, &mut BTreeMap::new(), true).unwrap()
+		run.traced(&reads, &out, &mut BTreeMap::new(), true).unwrap() == Some(true)
 	}
 
 	#[test]
@@ -218,4 +219,100 @@ mod traced {
 	fn link_metadata() {
 		assert!(!cacheable("test", &["-L", "alias"], false));
 	}
+}
+
+#[test]
+fn directory_observation_rejects_concurrent_edits_and_pins_literal_urls() {
+	let dir = tempfile::tempdir().unwrap();
+	let out = dir.path().join("out");
+	let src = dir.path().join("src");
+	fs::create_dir(&out).unwrap();
+	fs::create_dir(&src).unwrap();
+	let input = src.join("input");
+	fs::write(&input, "first").unwrap();
+	let report = dir.path().join("report");
+	fs::write(&report, "").unwrap();
+	let action = Script::scheduled(
+		dir.path(),
+		dir.path(),
+		&out,
+		&dir.path().join("tools"),
+		env(&[("OUT_DIR", out.to_str().unwrap())]),
+	)
+	.unwrap();
+	let stdout = format!(
+		"cargo::rerun-if-changed=src\ncargo::rustc-env=URL=file://{}/asset\n",
+		dir.path().display()
+	);
+	let run = Run {
+		action: &action.action,
+		started: SystemTime::now() + std::time::Duration::from_secs(1),
+		stdout: stdout.as_bytes(),
+		stderr: &[],
+		report: &report,
+		chose: &[],
+		reads: Ok(Reads::default()),
+	};
+	let submit = || run.submission(Hasher::new().finalize(), std::time::Duration::ZERO, false);
+	let Reuse::Shared(submission) = submit().unwrap() else {
+		panic!("expected portable script")
+	};
+	let observation = submission.observation.unwrap();
+	assert!(observation.inputs.0.contains_key("root:cwd"));
+	fs::File::options()
+		.write(true)
+		.open(&input)
+		.unwrap()
+		.set_modified(run.started + std::time::Duration::from_secs(1))
+		.unwrap();
+	assert!(submit().is_err());
+}
+
+#[test]
+fn untraced_script_retains_compiler_inputs_and_rejects_unsupported_runs() {
+	let dir = tempfile::tempdir().unwrap();
+	let package = dir.path().join("package");
+	let out = dir.path().join("out");
+	let header = dir.path().join("external.h");
+	let report = dir.path().join("report");
+	fs::create_dir(&package).unwrap();
+	fs::create_dir(&out).unwrap();
+	fs::write(&header, "one").unwrap();
+	let script = Script::scheduled(
+		&package,
+		&package,
+		&out,
+		&dir.path().join("tools"),
+		env(&[("OUT_DIR", out.to_str().unwrap())]),
+	)
+	.unwrap();
+	let run = Run {
+		action: &script.action,
+		started: SystemTime::now() + std::time::Duration::from_secs(1),
+		stdout: b"cargo::rerun-if-env-changed=VAR\n",
+		stderr: &[],
+		report: &report,
+		chose: &[],
+		reads: Err(io::ErrorKind::Unsupported.into()),
+	};
+	let submit = |line| {
+		fs::write(&report, serde_json::to_vec(&line).unwrap()).unwrap();
+		run.submission(Hasher::new().finalize(), std::time::Duration::ZERO, false)
+			.unwrap()
+	};
+	let Reuse::Local(inputs) = submit(cc::Report::Read {
+		files: vec![header.clone()],
+		env: vec![],
+		roots: vec![],
+	}) else {
+		panic!("expected a local stamp")
+	};
+	assert!(inputs.matches(|name| script.digest(name)).unwrap());
+	fs::write(&header, "two").unwrap();
+	assert!(!inputs.matches(|name| script.digest(name)).unwrap());
+	assert!(matches!(
+		submit(cc::Report::Unsupported("unknown".into())),
+		Reuse::Unsafe
+	));
+	assert!(matches!(submit(cc::Report::Assembly { env: vec![] }), Reuse::Unsafe));
 }

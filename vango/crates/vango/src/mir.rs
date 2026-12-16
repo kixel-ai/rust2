@@ -125,6 +125,8 @@ impl Driver {
 	) -> Result<Built> {
 		let layout = context.layouts.get(crate::unit::CompileKind::Target);
 		let inputs = Inputs {
+			sysroot: Some(&self.root),
+			script: None,
 			workspace: &invocation.cwd,
 			target: &layout.root,
 			env: &invocation.env,

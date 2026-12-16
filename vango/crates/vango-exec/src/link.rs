@@ -55,6 +55,46 @@ pub enum Method {
 	Unsupported(String),
 }
 
+/// Outside a developer shell rustc can choose a different linker through the registry.
+pub fn discoverable(target: &str) -> bool {
+	!target.ends_with("-msvc")
+		|| crate::native::msvc_arch(target)
+			.is_some_and(|arch| env::var_os("VSCMD_ARG_TGT_ARCH").is_some_and(|value| value == arch))
+}
+
+/// Key the library search order as well as the files selected by the linker.
+pub fn msvc_libraries(state: &crate::State, mut field: impl FnMut(&[u8])) -> Result<(), String> {
+	// A new library earlier in LIB can shadow a previously selected one.
+	let lib = env::var_os("LIB").ok_or("unsupported MSVC library path")?;
+	let mut dirs = env::split_paths(&lib)
+		.filter(|dir| !dir.as_os_str().is_empty())
+		.peekable();
+	if dirs.peek().is_none() {
+		return Err("unsupported MSVC library path".into());
+	}
+	for dir in dirs {
+		if !dir.is_absolute() {
+			return Err("unsupported MSVC library path".into());
+		}
+		field(dir.as_os_str().as_encoded_bytes());
+		if !dir.try_exists().map_err(|error| error.to_string())? {
+			field(b"absent");
+			continue;
+		}
+		field(b"present");
+		for name in crate::native::files(&dir)? {
+			field(name.as_bytes());
+			field(
+				state
+					.digest(&dir.join(name))
+					.map_err(|error| error.to_string())?
+					.as_bytes(),
+			);
+		}
+	}
+	Ok(())
+}
+
 impl Method {
 	/// Pick from the linker's name, an lld `-flavor` argument, and the target, as rustc does.
 	pub fn detect(linker: &str, args: &[OsString], target: &str) -> Self {
@@ -162,12 +202,18 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		.env_remove(REPORT)
 		.env_remove(TARGET)
 		.env_remove(PROC_MACRO);
+	configure(&mut command, &method, &listing)?;
+	finish(command, method, &listing, &report)
+}
+
+/// Attach the selected linker's input-listing flags to an existing command.
+pub fn configure(command: &mut Command, method: &Method, listing: &Path) -> io::Result<()> {
 	let listed = listing.as_os_str();
 	// ld64 otherwise puts absolute object paths in the Mach-O debug map, even when
 	// rustc remaps source paths. Resolve the objects from the restoring workspace.
 	if let Method::DependencyInfo { driver } = method {
 		let prefix = env::current_dir()?.join("");
-		if driver {
+		if *driver {
 			command.args(["-Xlinker", "-oso_prefix", "-Xlinker"]);
 		} else {
 			command.arg("-oso_prefix");
@@ -175,7 +221,7 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 		command.arg(prefix);
 	}
 	// `-Xlinker` forwards one argument whole, where `-Wl,` would split a path at its commas.
-	match &method {
+	match method {
 		Method::DepFile { driver: true } => command.arg("-Xlinker").arg(concat_os("--dependency-file=", listed)),
 		Method::DepFile { driver: false } => command.arg(concat_os("--dependency-file=", listed)),
 		Method::DependencyInfo { driver: true } => {
@@ -189,8 +235,13 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 			command.arg(concat_os("/LINKREPROFULLPATHRSP:", listed))
 		}
 		Method::Trace => command.arg("--trace").stdout(Stdio::piped()),
-		Method::Unsupported(_) => &mut command,
+		Method::Unsupported(_) => command,
 	};
+	Ok(())
+}
+
+/// Run an already configured linker and append its inputs to the enclosing compile's report.
+pub fn finish(mut command: Command, method: Method, listing: &Path, report: &Path) -> io::Result<ExitCode> {
 	let mut child = command.spawn()?;
 	let mut traced = Vec::new();
 	let read = match child.stdout.take() {
@@ -205,18 +256,19 @@ fn link(args: Vec<OsString>) -> io::Result<ExitCode> {
 	// The link succeeded, so nothing past here fails it: a report it cannot read makes it uncacheable.
 	let line = match read
 		.map_err(|error| error.to_string())
-		.and_then(|()| inputs(method, &listing, traced))
+		.and_then(|()| inputs(method, listing, traced))
 	{
 		Ok(inputs) if inputs.is_empty() => Report::Unsupported("the linker reported no inputs".into()),
 		Ok(inputs) => Report::Inputs(inputs),
 		Err(reason) => Report::Unsupported(reason),
 	};
 	// A lost report would leave the wrapper another link's inputs alone, so failing to write it fails.
-	crate::report::append(&report, &line)?;
+	crate::report::append(report, &line)?;
 	Ok(ExitCode::SUCCESS)
 }
 
-fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf>, String> {
+/// Parse a completed linker listing or trace.
+pub fn inputs(method: Method, listing: &Path, traced: Vec<u8>) -> Result<Vec<PathBuf>, String> {
 	let read = |listing| fs::read(listing).map_err(|error| format!("reading the linker's report: {error}"));
 	let inputs = match method {
 		Method::DepFile { .. } => {

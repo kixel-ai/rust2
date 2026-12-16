@@ -417,6 +417,8 @@ pub fn restore(context: &mut Ctx, reuse: bool) -> Result<()> {
 	let ours: HashSet<&str> = context.metas.iter().map(String::as_str).collect();
 	for layout in context.layouts.all() {
 		let inputs = Inputs {
+			sysroot: Some(&context.session.toolchain.sysroot),
+			script: None,
 			workspace: &context.session.workspace.root,
 			target: &layout.root,
 			env: &BTreeMap::new(),
@@ -819,6 +821,17 @@ pub fn attempt(
 	let mut names = edit
 		.inputs
 		.dep_info(&fs::read_to_string(dep_info)?, &edit.invocation.cwd, mounts)?;
+	if !edit.inputs.compiler_reads(
+		finished.reads,
+		&mut names,
+		&context.layouts,
+		incremental.map(|(_, dir)| dir.as_path()),
+	)? {
+		if let Some(aside) = &mut aside {
+			aside.put_back()?;
+		}
+		return refuse("its compiler reads could not be traced");
+	}
 	// A cut reads only ancestors. Any other baseline input invalidates the splice too.
 	if aside.is_none() {
 		names.extend(stamp.inputs.0.keys().cloned());

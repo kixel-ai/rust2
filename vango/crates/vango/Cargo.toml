@@ -30,6 +30,7 @@ tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "process", "rt-multi-thread", "sync"] }
 toml = "1.2.3"
 vango-cache = { path = "../vango-cache" }
+vango-exec = { workspace = true }
 vango-graph = { path = "../vango-graph" }
 xxhash-rust = { version = "0.8.21", features = ["xxh64"] }
 

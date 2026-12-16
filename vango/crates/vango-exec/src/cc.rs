@@ -50,7 +50,9 @@ pub const BROKER: &str = "VANGO_SHIM_CC_BROKER";
 #[cfg(target_os = "linux")]
 mod broker;
 #[cfg(target_os = "linux")]
-pub(crate) use broker::{Outcome, handle, umask};
+pub use broker::umask;
+#[cfg(target_os = "linux")]
+pub(crate) use broker::{Outcome, handle};
 
 /// What one compiler run read, which the build script's run adds to its own inputs.
 #[derive(Debug, Deserialize, Serialize)]
@@ -74,7 +76,7 @@ pub fn invoked(args: &[OsString]) -> Option<String> {
 }
 
 /// How the key hashes a variable a C compiler driver reads, or `None` for one it ignores.
-fn keyed_env(name: &str) -> Option<Keying> {
+pub(crate) fn keyed_env(name: &str) -> Option<Keying> {
 	const READ: &[&str] = &[
 		"CPATH",
 		"C_INCLUDE_PATH",

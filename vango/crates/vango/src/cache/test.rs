@@ -13,6 +13,8 @@ fn dep_info_hashes_sources_and_env() {
 	let env = BTreeMap::from([("KEY".to_owned(), "v".to_owned())]);
 	let target = dir.path().join("target");
 	let current = Inputs {
+		sysroot: None,
+		script: None,
 		workspace: dir.path(),
 		target: &target,
 		env: &env,
@@ -46,6 +48,12 @@ fn dep_info_hashes_sources_and_env() {
 	fs::write(dir.path().join("src/lib.rs"), "a").unwrap();
 	let other = BTreeMap::from([("KEY".to_owned(), "w".to_owned())]);
 	assert!(!Inputs { env: &other, ..current }.matches(&inputs).unwrap());
+	fs::remove_file(dir.path().join("src/lib.rs")).unwrap();
+	fs::create_dir(dir.path().join("src/lib.rs")).unwrap();
+	assert!(!current.matches(&inputs).unwrap());
+	fs::remove_dir_all(dir.path().join("src")).unwrap();
+	fs::write(dir.path().join("src"), "").unwrap();
+	assert!(!current.matches(&inputs).unwrap());
 }
 
 #[test]
@@ -54,6 +62,8 @@ fn a_removed_variable_reads_as_unset() {
 	let dir = tempfile::tempdir().unwrap();
 	let env = BTreeMap::new();
 	let inherits = Inputs {
+		sysroot: None,
+		script: None,
 		workspace: dir.path(),
 		target: dir.path(),
 		env: &env,
@@ -79,6 +89,8 @@ fn runtime_observations_detect_mode_and_kind_changes() {
 	use std::os::unix::fs::PermissionsExt;
 	let dir = tempfile::tempdir().unwrap();
 	let map = Inputs {
+		sysroot: None,
+		script: None,
 		workspace: dir.path(),
 		target: dir.path(),
 		env: &BTreeMap::new(),

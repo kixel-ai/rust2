@@ -61,7 +61,7 @@ corpus() {
             ;;
         rust2)
             copy_tree "$root" "$src"
-            packages=(--package=vango --package=vango-cache --package=vango-shim --package=vangod
+            packages=(--package=vango --package=vango-cache --package=vango-exec --package=vango-shim --package=vangod
                 --package=rust2-ir --package=rust2-c --package=rust2-std --package=rust2-pack)
             hub=vango/crates/vango-cache/src/lib.rs
             ;;

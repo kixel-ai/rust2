@@ -35,7 +35,7 @@ enum Response {
 }
 
 // Reading procfs leaves the shared broker process's creation mask untouched.
-pub(crate) fn umask() -> Result<u32, String> {
+pub fn umask() -> Result<u32, String> {
 	let status = fs::read_to_string("/proc/self/status").map_err(|error| error.to_string())?;
 	status
 		.lines()

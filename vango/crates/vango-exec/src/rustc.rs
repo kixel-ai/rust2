@@ -153,10 +153,7 @@ impl Unit {
 		let mut relative_source = false;
 		let mut args = args.into_iter();
 		while let Some(arg) = args.next() {
-			let Some((flag, joined)) = VALUED
-				.iter()
-				.find_map(|flag| split(&arg, flag).map(|value| (*flag, value.map(str::to_owned))))
-			else {
+			let Some((flag, joined)) = valued(&arg) else {
 				match arg.as_str() {
 					"--test" => test = true,
 					"-" => return Err("reads stdin".into()),
@@ -167,8 +164,8 @@ impl Unit {
 				keyed.push((Keying::Located, arg));
 				continue;
 			};
-			let value = match &joined {
-				Some(value) => value.clone(),
+			let value = match joined {
+				Some(value) => value.to_owned(),
 				None => args.next().ok_or(format!("{flag} needs a value"))?,
 			};
 			// Rustc spells `-C` and `-Z` options with `_` and accepts `-` for it.
@@ -203,11 +200,9 @@ impl Unit {
 					}
 				}
 				"-L" => {
-					let (kind, dir) = value.split_once('=').unwrap_or(("all", &value));
-					if matches!(kind, "native" | "all") {
-						search.push(PathBuf::from(dir));
-					}
-					if matches!(kind, "dependency" | "crate") {
+					if let Some(dir) = native_dir(&value) {
+						search.push(dir);
+					} else if let Some(("dependency" | "crate", dir)) = value.split_once('=') {
 						crates.push(PathBuf::from(dir));
 					}
 				}
@@ -298,6 +293,34 @@ pub fn split<'a>(arg: &'a str, flag: &str) -> Option<Option<&'a str>> {
 	(!flag.starts_with("--")).then_some(Some(rest))
 }
 
+fn valued(arg: &str) -> Option<(&'static str, Option<&str>)> {
+	VALUED
+		.iter()
+		.find_map(|flag| split(arg, flag).map(|value| (*flag, value)))
+}
+
+fn native_dir(value: &str) -> Option<PathBuf> {
+	let (kind, path) = value.split_once('=').unwrap_or(("all", value));
+	matches!(kind, "native" | "all").then(|| PathBuf::from(path))
+}
+
+/// Native search directories from build scripts and the platform's effective rustflags.
+pub fn native_search<'a>(dirs: &'a [String], rustflags: &'a [String]) -> impl Iterator<Item = PathBuf> + 'a {
+	let mut args = rustflags.iter();
+	let flags = std::iter::from_fn(move || {
+		loop {
+			let Some((flag, joined)) = valued(args.next()?) else {
+				continue;
+			};
+			let value = joined.or_else(|| args.next().map(String::as_str))?;
+			if flag == "-L" {
+				return Some(value);
+			}
+		}
+	});
+	dirs.iter().map(String::as_str).chain(flags).filter_map(native_dir)
+}
+
 /// Read `@path` argfiles, one argument per line, as rustc does.
 pub fn expand(args: &[OsString]) -> Result<Vec<String>, String> {
 	let mut out = Vec::with_capacity(args.len());
@@ -330,24 +353,42 @@ fn find_static(search: &[PathBuf], name: &str) -> Result<PathBuf, String> {
 		.ok_or(format!("static library {name} is not in a search path"))
 }
 
-/// Every archive in the search directories, sorted so the list does not depend on the directory order.
+/// Libraries in one native search directory, in deterministic order.
+pub fn libraries(dir: &Path, dynamic: bool) -> std::io::Result<Vec<PathBuf>> {
+	let entries = match fs::read_dir(dir) {
+		Ok(entries) => entries,
+		Err(error)
+			if matches!(
+				error.kind(),
+				std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+			) =>
+		{
+			return Ok(Vec::new());
+		}
+		Err(error) => return Err(error),
+	};
+	let mut found = Vec::new();
+	for entry in entries {
+		let path = entry?.path();
+		let archive = path.extension().is_some_and(|ext| ext == "a" || ext == "lib");
+		if (archive
+			|| dynamic
+				&& path
+					.extension()
+					.is_some_and(|ext| ext == "so" || ext == "dylib" || ext == "dll"))
+			&& path.is_file()
+		{
+			found.push(path);
+		}
+	}
+	found.sort();
+	Ok(found)
+}
+
 fn archives(search: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 	let mut found = Vec::new();
 	for dir in search {
-		let entries = match fs::read_dir(dir) {
-			Ok(entries) => entries,
-			// Rustc ignores a search directory that does not exist.
-			Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-			Err(error) => return Err(format!("listing {}: {error}", dir.display())),
-		};
-		for entry in entries {
-			let path = entry
-				.map_err(|error| format!("listing {}: {error}", dir.display()))?
-				.path();
-			if path.extension().is_some_and(|ext| ext == "a" || ext == "lib") && path.is_file() {
-				found.push(path);
-			}
-		}
+		found.extend(libraries(dir, false).map_err(|error| format!("listing {}: {error}", dir.display()))?);
 	}
 	found.sort();
 	found.dedup();
@@ -360,15 +401,12 @@ impl Unit {
 		let mut args: Vec<_> = self.args.iter().map(|(_, arg)| arg.clone()).collect();
 		let mut iter = args.iter_mut();
 		while let Some(arg) = iter.next() {
-			let Some((flag, joined)) = VALUED
-				.iter()
-				.find_map(|flag| split(arg, flag).map(|value| (*flag, value.map(str::len))))
-			else {
+			let Some((flag, joined)) = valued(arg) else {
 				continue;
 			};
 			let (arg, offset) = match joined {
-				Some(len) => {
-					let offset = arg.len() - len;
+				Some(value) => {
+					let offset = arg.len() - value.len();
 					(arg, offset)
 				}
 				None => (iter.next().expect("planned argument"), 0),

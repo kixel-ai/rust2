@@ -19,8 +19,8 @@ use std::{
 
 use vango_cache::telemetry::Lookup;
 use vango_cache::{
-	Artifact, CacheHit, Claim, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode,
-	Observation, Output, Payload, Reads, Submission, Trace,
+	Artifact, CacheHit, CommitOutcome, Depfile, Digest, Error, Escaping, Hasher, Input, InputSet, Mode, Observation,
+	Output, Payload, Reads, Submission, Trace,
 };
 
 use crate::{
@@ -111,7 +111,7 @@ pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
 		Ok(session) => session,
 		Err(Uncached::Unsupported) => return uncached(call, unit),
 		Err(Uncached::Failed(error)) => {
-			eprintln!("vango-shim: compiling without the cache: {error}");
+			eprintln!("vango: compiling without the cache: {error}");
 			return uncached(call, unit);
 		}
 	};
@@ -120,7 +120,7 @@ pub fn cached(call: &Call, unit: &Unit) -> ExitCode {
 	match background {
 		Ok(background) => session.run(background),
 		Err(error) => {
-			eprintln!("vango-shim: compiling without the cache: starting its uploader: {error}");
+			eprintln!("vango: compiling without the cache: starting its uploader: {error}");
 			session.uncached()
 		}
 	}
@@ -339,6 +339,34 @@ fn toolchain(state: &State, probe: &Path) -> io::Result<(PathBuf, String)> {
 	}
 }
 
+/// Key the entire wrapper chain, driver and target libraries by name and contents.
+pub fn identity(
+	key: &mut Hasher,
+	state: &State,
+	programs: &[PathBuf],
+	sysroot: &Path,
+	libraries: &Path,
+	target: &str,
+	tool: Tool,
+) -> io::Result<()> {
+	let mut context = vec![tool as u8];
+	context.extend_from_slice(target.as_bytes());
+	for path in programs {
+		let digest = state.digest(path)?;
+		for bytes in [
+			path.file_name().unwrap_or_default().as_encoded_bytes(),
+			digest.as_bytes(),
+		] {
+			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
+		}
+		context.extend_from_slice(digest.as_bytes());
+	}
+	let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
+	let target_libdir = libraries.join("lib/rustlib").join(target).join("lib");
+	key.update(&library_identity(state, libdir, target_libdir, &context)?);
+	Ok(())
+}
+
 /// The aggregate contains only filenames and content hashes. Directory and file stamps
 /// decide whether to reuse it locally and never enter the portable action key.
 fn library_identity(state: &State, libdir: PathBuf, target: PathBuf, context: &[u8]) -> io::Result<Vec<u8>> {
@@ -455,13 +483,7 @@ impl<'a> Session<'a> {
 		// library search path through Visual Studio's registry entries.
 		let linker = match &unit.link {
 			None => None,
-			Some(_)
-				if target.ends_with("-msvc")
-					&& !crate::native::msvc_arch(&target)
-						.is_some_and(|arch| env::var_os("VSCMD_ARG_TGT_ARCH").is_some_and(|value| value == arch)) =>
-			{
-				return Err(Uncached::Unsupported);
-			}
+			Some(_) if !crate::link::discoverable(&target) => return Err(Uncached::Unsupported),
 			Some(linker) => {
 				let name = match linker {
 					Some(linker) => linker.as_str(),
@@ -513,34 +535,7 @@ impl<'a> Session<'a> {
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
 		if linker.is_some() && target.ends_with("-msvc") {
-			// A new library earlier in LIB can shadow a previously selected one.
-			let lib = env::var_os("LIB").ok_or(Uncached::Unsupported)?;
-			let mut dirs = env::split_paths(&lib)
-				.filter(|dir| !dir.as_os_str().is_empty())
-				.peekable();
-			if dirs.peek().is_none() {
-				return Err(Uncached::Unsupported);
-			}
-			for dir in dirs {
-				if !dir.is_absolute() {
-					return Err(Uncached::Unsupported);
-				}
-				field(dir.as_os_str().as_encoded_bytes());
-				if !dir.try_exists().map_err(|error| error.to_string())? {
-					field(b"absent");
-					continue;
-				}
-				field(b"present");
-				for name in crate::native::files(&dir)? {
-					field(name.as_bytes());
-					field(
-						state
-							.digest(&dir.join(name))
-							.map_err(|error| error.to_string())?
-							.as_bytes(),
-					);
-				}
-			}
+			crate::link::msvc_libraries(&state, &mut field).map_err(|_| Uncached::Unsupported)?;
 		}
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
 		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,
@@ -556,27 +551,16 @@ impl<'a> Session<'a> {
 				programs.push(rustdoc);
 			}
 		}
-		let mut context = vec![unit.tool as u8];
-		context.extend_from_slice(target.as_bytes());
-		for path in programs {
-			let digest = state
-				.digest(&path)
-				.map_err(|error| format!("hashing {}: {error}", path.display()))?;
-			field(path.file_name().unwrap_or_default().as_encoded_bytes());
-			field(digest.as_bytes());
-			context.extend_from_slice(digest.as_bytes());
-		}
-		let libdir = sysroot.join(if cfg!(windows) { "bin" } else { "lib" });
-		let target_libdir = unit
-			.sysroot
-			.as_ref()
-			.unwrap_or(&sysroot)
-			.join("lib/rustlib")
-			.join(&target)
-			.join("lib");
-		let libraries = library_identity(&state, libdir, target_libdir, &context)
-			.map_err(|error| format!("identifying compiler libraries: {error}"))?;
-		key.update(&libraries);
+		identity(
+			&mut key,
+			&state,
+			&programs,
+			&sysroot,
+			unit.sysroot.as_deref().unwrap_or(&sysroot),
+			&target,
+			unit.tool,
+		)
+		.map_err(|error| format!("identifying compiler: {error}"))?;
 		let mut field = |bytes: &[u8]| {
 			key.update(&(bytes.len() as u64).to_le_bytes()).update(bytes);
 		};
@@ -755,7 +739,7 @@ impl<'a> Session<'a> {
 		let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
 			Ok(runtime) => runtime,
 			Err(error) => {
-				eprintln!("vango-shim: compiling without the cache: starting a runtime: {error}");
+				eprintln!("vango: compiling without the cache: starting a runtime: {error}");
 				return self.uncached();
 			}
 		};
@@ -820,29 +804,24 @@ impl<'a> Session<'a> {
 			Ok(Lookup::Miss(reason)) => crate::telemetry::miss(reason),
 			Err(error) => lookup_error(&error),
 		}
-		let claim = if self.cold {
-			cache.claim(self.invocation).await.unwrap_or_else(|error| {
-				warn(&error);
-				None
+		let producer = if self.cold {
+			match native::claim(&cache, self.invocation, || {
+				let resolver = self.resolver.clone();
+				move |name: &str| resolver.digest(name)
 			})
+			.await
+			{
+				native::Found::Hit(hit) => match self.restore(hit).await {
+					Ok(code) => return Some(code),
+					Err(error) => {
+						lookup_error(&error);
+						None
+					}
+				},
+				native::Found::Miss(producer) => producer,
+			}
 		} else {
 			None
-		};
-		let producer = match claim {
-			Some(Claim::Wait(waiter)) => {
-				let resolver = self.resolver.clone();
-				match waiter.wait(move |name| resolver.digest(name)).await {
-					Ok(Some(hit)) => match self.restore(hit).await {
-						Ok(code) => return Some(code),
-						Err(error) => lookup_error(&error),
-					},
-					Ok(None) => {}
-					Err(error) => warn(&error),
-				}
-				None
-			}
-			Some(Claim::Produce(producer)) => Some(producer),
-			None => None,
 		};
 		let publish = match &self.incremental {
 			Some(inc) => match inc
@@ -867,7 +846,7 @@ impl<'a> Session<'a> {
 		let launch = match self.launch() {
 			Ok(launch) => launch,
 			Err(error) => {
-				eprintln!("vango-shim: compiling without the cache: {error}");
+				eprintln!("vango: compiling without the cache: {error}");
 				return None;
 			}
 		};
@@ -1524,7 +1503,7 @@ pub fn lookup_error(error: &Error) {
 /// Report a cache failure the build survives by compiling. A busy daemon is routine.
 pub fn warn(error: &Error) {
 	if !matches!(error, Error::Busy) {
-		eprintln!("vango-shim: compiling without the cache: {error}");
+		eprintln!("vango: compiling without the cache: {error}");
 	}
 }
 

@@ -9,27 +9,16 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-serde = { version = "1.0.230", features = ["derive"] }
+vango-exec = { workspace = true }
+
+[dev-dependencies]
 serde_json = "1.0.157"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt"] }
 vango-cache = { path = "../vango-cache" }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-tokio = { version = "1.54.1", features = ["signal"] }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2.191"
-rustix = { version = "1.1.6", features = ["fs", "process", "stdio"] }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.101.0", features = [
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_System_Console",
-    "Win32_System_Environment",
-    "Win32_System_Threading",
-] }
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1.1.6", features = ["process"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 rust2-step = { path = "../../../step" }

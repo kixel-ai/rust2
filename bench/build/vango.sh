@@ -65,7 +65,7 @@ corpus() {
             ;;
         rust2)
             copy_tree "$root" "$src"
-            packages=(--package=vango --package=vango-cache --package=vango-shim --package=vangod)
+            packages=(--package=vango --package=vango-cache --package=vango-exec --package=vango-shim --package=vangod)
             ;;
         rind | moq-pro)
             consumer_corpus "$1"
@@ -93,7 +93,9 @@ run_pairs() {
             else
                 measure "vango $round" "${vango[@]}" --socket "$sockets/cold-$round.sock"
                 (cd "$src" && "$release/vango" explain --last --json) >"$scratch/cold-$round.json"
-                jq -e '(.incomplete == false) and (.actions | length > 0) and all(.actions[]; .outcome == "no_observation")' \
+                jq -e '(.incomplete == false) and (.actions | length > 0) and
+                    all(.actions[]; .outcome == "no_observation" or
+                        (.kind == "script" and .outcome == "trace_unavailable"))' \
                     "$scratch/cold-$round.json" >/dev/null || die "expected a complete, cold vango trace"
             fi
         done
@@ -165,7 +167,7 @@ links_arm() {
     # vango shares a binary only among links through a C compiler driver it recognizes by name, so a
     # wrapper under another name links each target alone, as before unified binaries, with the same
     # single-threaded lld.
-    [[ $arm == per-target ]] && linker=(env "$link_var=$scratch/bin/cc-alone")
+    [[ $arm == per-target ]] && linker=(env "$link_var=$scratch/bin/bench-g++")
     local vango=("${linker[@]}" "$release/vango" test "${packages[@]}" --socket "$sockets/$arm.sock")
     git -C "$src" checkout -q -- .
     rm -rf "$src/target/vango"
@@ -187,8 +189,8 @@ run_links() {
     rm -rf "$scratch"
     mkdir -p "$scratch/bin"
     corpus moq
-    printf '#!/bin/sh\nexec cc "$@"\n' >"$scratch/bin/cc-alone"
-    chmod +x "$scratch/bin/cc-alone"
+    printf '#!/bin/sh\nexec cc "$@"\n' >"$scratch/bin/bench-g++"
+    chmod +x "$scratch/bin/bench-g++"
     local triple
     triple=$(rustc -vV | sed -n 's/^host: //p')
     triple=${triple^^}

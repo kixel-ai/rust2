@@ -6,7 +6,7 @@ use vango_cache::Hasher;
 
 const SOURCE: &str = include_str!("adapter.rs");
 
-pub(crate) fn install(session: &Session, layouts: &mut Layouts) -> Result<()> {
+pub(crate) fn install(session: &Session, layouts: &mut Layouts, toolchain: &[u8]) -> Result<()> {
 	if session.mir.is_some() || env::var("RUSTC_BOOTSTRAP").as_deref() == Ok("-1") {
 		return Ok(());
 	}
@@ -26,7 +26,7 @@ pub(crate) fn install(session: &Session, layouts: &mut Layouts) -> Result<()> {
 		let platform = session.toolchain.platform(kind);
 		let mut hash = Hasher::new();
 		hash.update(SOURCE.as_bytes());
-		hash.update(session.toolchain.version.as_bytes());
+		hash.update(toolchain);
 		hash.update(platform.triple.as_bytes());
 		hash.update(&serde_json::to_vec(&platform.rustflags)?);
 		let output = layout.build.join(format!("libvango_adapter-{}.rlib", hash.finalize()));
@@ -47,6 +47,12 @@ pub(crate) fn install(session: &Session, layouts: &mut Layouts) -> Result<()> {
 						"--cfg",
 						api,
 					])
+					// The adapter is an observed input of every harness. Even inlined std
+					// functions can embed the producer's sysroot when rust-src is installed.
+					.arg("--remap-path-prefix")
+					.arg(format!("{}=.", rustc::utf8(&session.workspace.root)?))
+					.arg("--remap-path-prefix")
+					.arg(format!("{}=/rust", rustc::utf8(&session.toolchain.sysroot)?))
 					.args(&platform.rustflags)
 					.arg("-o")
 					.arg(&file)

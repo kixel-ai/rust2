@@ -50,6 +50,9 @@ async fn agent_observation_and_result_cannot_satisfy_ci() {
 
 #[test]
 fn discover_and_inherit_role_sockets() {
+	let dir = tempfile::tempdir().unwrap();
+	let socket = dir.path().join("custom.sock");
+	assert_eq!(Cache::select(Some(&socket)).unwrap().endpoint.path(), socket);
 	for role in ROLES {
 		let endpoint = Endpoint::system(role);
 		for clients in [

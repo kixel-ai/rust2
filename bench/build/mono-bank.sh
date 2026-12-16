@@ -68,7 +68,7 @@ corpus() {
             git -C "$2" init -q
             git -C "$2" add -A
             git -C "$2" -c user.name=bench -c user.email=bench@localhost commit -q -m corpus
-            packages=(--package=vango --package=vango-cache --package=vango-shim --package=vangod)
+            packages=(--package=vango --package=vango-cache --package=vango-exec --package=vango-shim --package=vangod)
             build=("${packages[@]}")
             leaf=vango/crates/vangod/src/main.rs
             hub=vango/crates/vango-cache/src/lib.rs

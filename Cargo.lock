@@ -3558,6 +3558,7 @@ dependencies = [
  "toml",
  "url",
  "vango-cache",
+ "vango-exec",
  "vango-graph",
  "xxhash-rust",
 ]
@@ -3591,6 +3592,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "vango-exec"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "vango-cache",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "vango-graph"
 version = "0.1.0"
 dependencies = [
@@ -3612,15 +3627,13 @@ dependencies = [
 name = "vango-shim"
 version = "0.1.0"
 dependencies = [
- "libc",
  "rust2-step",
  "rustix",
- "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "vango-cache",
- "windows-sys 0.101.0",
+ "vango-exec",
 ]
 
 [[package]]

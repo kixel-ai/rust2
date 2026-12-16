@@ -313,3 +313,23 @@ fn long_paths_read_whole() {
 	let inputs = trace.finish().unwrap().inputs(&[]).unwrap();
 	assert!(inputs.contains(&Input::File(file.clone())), "{inputs:#?}");
 }
+
+#[test]
+fn a_read_through_an_untracked_root_keeps_parent_components() {
+	let dir = tempfile::tempdir().unwrap();
+	let dir = dir.path().canonicalize().unwrap();
+	let tools = dir.join("tools");
+	fs::create_dir(&tools).unwrap();
+	fs::write(dir.join("source"), "input").unwrap();
+	let (child, trace) = Trace::spawn(shell(&dir, "cat tools/../source >/dev/null")).unwrap();
+	assert!(child.wait().unwrap().0.success());
+	let path = tools.join("../source");
+	assert!(
+		trace
+			.finish()
+			.unwrap()
+			.inputs(&[tools])
+			.unwrap()
+			.contains(&Input::File(path))
+	);
+}

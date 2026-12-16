@@ -43,7 +43,15 @@ async fn affected_unified_tests() {
 	fs::create_dir(root.join("tests")).unwrap();
 	fs::write(root.join("fixture"), "first").unwrap();
 	let source = root.join("src/lib.rs");
-	let baseline = "pub mod a{pub fn hot(x:u32)->u32{x+123}}\npub mod b{pub fn other(x:u32)->u32{x+321}}\n";
+	let baseline = r#"pub mod a{pub fn hot(x:u32)->u32{x+123}}
+pub mod b{pub fn other(x:u32)->u32{x+321}}
+#[test] fn direct_read(){assert!(std::fs::read("fixture").is_ok())}
+#[test] fn alias_read(){
+    let alias = std::env::temp_dir().join("alias");
+    std::os::unix::fs::symlink(std::env::current_dir().unwrap().join("fixture"), &alias).unwrap();
+    assert_eq!(std::fs::read(alias).unwrap(), b"first");
+}
+"#;
 	fs::write(&source, baseline).unwrap();
 	fs::write(
 		root.join("tests/child.rs"),
@@ -99,6 +107,10 @@ unsafe extern "C" { fn fork()->i32; fn _exit(code:i32)->!; fn waitpid(pid:i32,st
 	let table: serde_json::Value =
 		serde_json::from_slice(&fs::read(root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
 	assert!(table.as_array().unwrap().iter().all(|t| t["test_id"].is_string()));
+	fs::write(root.join("fixture"), "second").unwrap();
+	let log = run("--affected", false);
+	assert!(log.contains("test alias_read ... FAILED"), "{log}");
+	fs::write(root.join("fixture"), "first").unwrap();
 	fs::write(&source, baseline.replace("123", "124")).unwrap();
 	for _ in 0..2 {
 		let log = run("--affected", false);

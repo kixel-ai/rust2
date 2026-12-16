@@ -97,7 +97,11 @@ impl State {
 
 	/// The content digest of a regular file, memoized by its path, identity, and change times.
 	pub fn digest(&self, path: &Path) -> io::Result<Digest> {
-		self.digest_file(path, &fs::metadata(path)?)
+		match fs::metadata(path) {
+			Ok(meta) if meta.is_file() => self.digest_file(path, &meta),
+			Err(error) if error.kind() != io::ErrorKind::NotADirectory => Err(error),
+			_ => Err(io::ErrorKind::NotFound.into()),
+		}
 	}
 
 	/// Hash a file using the same metadata that checked its modification time.

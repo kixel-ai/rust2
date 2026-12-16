@@ -21,6 +21,7 @@ members = [
     "step",
     "vango/crates/vango",
     "vango/crates/vango-cache",
+    "vango/crates/vango-exec",
     "vango/crates/vango-graph",
     "vango/crates/vango-shim",
     "vango/crates/vangod",
@@ -61,6 +62,7 @@ rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "rustls"] }
 rust2-web = { path = "web/kodecs" }
 tokio-rustls = "0.26.6"
+vango-exec = { path = "vango/crates/vango-exec" }
 wasm-bindgen = "0.2.129"
 wasm-bindgen-futures = "0.4.79"
 zlib-rs = { version = "=0.6.9", default-features = false, features = ["std"] }

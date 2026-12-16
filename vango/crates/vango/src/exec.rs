@@ -248,13 +248,33 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 	let jobserver = jobserver::Client::new(session.jobs).context("creating the jobserver")?;
 	let mut toolchain = Hasher::new();
 	field(&mut toolchain, session.toolchain.version.as_bytes());
-	field(&mut toolchain, session.toolchain.sysroot.as_os_str().as_encoded_bytes());
+	let tools = &session.toolchain;
+	let compiler = vango_cache::which_in(tools.rustc.as_os_str(), &[])?;
+	let compiler = session.workspace.root.join(compiler);
+	let mut chain = vec![compiler];
+	let direct = tools.sysroot.join("bin").join(tools.host.exe("rustc"));
+	if direct.is_file() && direct != chain[0] {
+		chain.push(direct);
+	}
+	for platform in std::iter::once(&tools.host).chain(&tools.target) {
+		vango_exec::identity(
+			&mut toolchain,
+			cache::state()?,
+			&chain,
+			&tools.sysroot,
+			&tools.sysroot,
+			&platform.triple,
+			vango_exec::Tool::Rustc,
+		)?;
+	}
+	toolchain.update(&[u8::from(process::traced())]);
 	let mounts = if session.graph.units.iter().any(|u| mountable(session, u)) {
 		Mounts::build(&session.workspace.root, &host.root).ok()
 	} else {
 		None
 	};
-	crate::harness::bridge::install(session, &mut layouts)?;
+	let toolchain = toolchain.finalize();
+	crate::harness::bridge::install(session, &mut layouts, toolchain.as_bytes())?;
 	let mut context = Ctx {
 		mounts,
 		summary,
@@ -263,7 +283,7 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 		metas: metas(session)?,
 		layouts,
 		jobserver,
-		toolchain: toolchain.finalize(),
+		toolchain,
 		failed: AtomicBool::new(false),
 		splicer: Splicer::new(session)?,
 	};
@@ -592,17 +612,25 @@ fn compile(
 	let lint = rustc::lint_driver(session, unit);
 	if let Some(lint) = lint {
 		extra.push(cache::digest_of(lint.version.as_bytes()));
+		extra.push(cache::file_digest(
+			&session
+				.workspace
+				.root
+				.join(vango_cache::which_in(lint.path.as_os_str(), &[])?),
+		)?);
 		let package_dir = package.manifest_path.parent().context("manifest has no directory")?;
 		extra.push(clippy_config(&invocation, package_dir)?);
 	}
 	let dependency_offset = extra.len();
 	let inputs = Inputs {
+		sysroot: Some(&session.toolchain.sysroot),
+		script: None,
 		workspace: &session.workspace.root,
 		target: &layout.root,
 		env: &invocation.env,
 		removed: invocation.removed,
 	};
-	let scope = if links(unit) {
+	let scope = if rustc::external_link(unit) {
 		match link::linker(session, unit.kind)?.digest {
 			Some(linker) => {
 				action.invocation.linker = Some(linker);
@@ -783,15 +811,23 @@ fn compile(
 			}
 		}
 	}
-	let reason = match context.cache.fetch(key, &inputs, out_dir, action)? {
+	let (lookup, producer) = context.cache.acquire(
+		key,
+		&inputs,
+		out_dir,
+		action,
+		!session.workspace.is_local(&unit.package),
+	)?;
+	let reason = match lookup {
 		Lookup::Hit(restored) => {
 			action.inputs = Some(restored.inputs.clone());
-			let warned = replay(&restored.diagnostics, mounts)?;
+			let diagnostics = inputs.roots().expand(&restored.diagnostics);
+			let warned = replay(&diagnostics, mounts)?;
 			publish_metadata(action)?;
 			let files = restored.files;
 			let digest = files_digest(out_dir, &files)?;
 			splice::remember(context, index, meta, &inputs, &restored.inputs)?;
-			Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.diagnostics)?;
+			Stamp::write(&stamp, key, restored.inputs, &files, digest, diagnostics)?;
 			return Ok(Built {
 				digest,
 				files,
@@ -823,6 +859,34 @@ fn compile(
 	action.record_seed(incremental.as_ref());
 	let token = context.token(action)?;
 	let started = SystemTime::now();
+	// A private report per invocation keeps concurrent links independent. Linux still
+	// applies prelinking inside its trampoline, and capture waits for the separate link.
+	let mut invocation = invocation.clone();
+	let linking = rustc::external_link(unit) && !matches!(link_plan, link::Plan::Capture);
+	let report = if linking
+		&& link::linker(session, unit.kind)?.digest.is_some()
+		&& let Some(linker) = &link::linker(session, unit.kind)?.program
+	{
+		use vango_exec::link as shared;
+		let triple = &session.toolchain.platform(unit.kind).triple;
+		let file = tempfile::NamedTempFile::new_in(cache::state()?.dir())?.into_temp_path();
+		invocation.env.insert(shared::REPORT.into(), utf8(&file)?.into());
+		invocation.env.insert(shared::TARGET.into(), triple.clone());
+		if matches!(link_plan, link::Plan::Rustc) {
+			let actual = vango_cache::which_in(linker.as_os_str(), &link::tool_dirs(&session.toolchain))?;
+			let trampoline = cache::state()?.trampoline(utf8(linker)?)?;
+			invocation
+				.args
+				.extend(["-C".into(), format!("linker={}", utf8(&trampoline)?)]);
+			invocation
+				.env
+				.insert(shared::TRAMPOLINE.into(), utf8(&trampoline)?.into());
+			invocation.env.insert(shared::LINKER.into(), utf8(&actual)?.into());
+		}
+		Some(file)
+	} else {
+		None
+	};
 	// Drain and reap rustc even when reading the announced file fails.
 	let mut announced = Ok(());
 	let mut on_line = |line: &str| {
@@ -915,7 +979,7 @@ fn compile(
 		let path = entry.path();
 		if entry.file_type()?.is_dir() && name.ends_with(".dSYM") {
 			// Packed Apple debug information is a bundle alongside the executable.
-			files.extend(walk(&path)?);
+			files.extend(walk(&path, false)?);
 		} else if !entry.file_type()?.is_file() {
 			bail!("rustc wrote {}, which is not a regular file", path.display());
 		} else if !name.ends_with(".d") {
@@ -936,6 +1000,33 @@ fn compile(
 	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
 	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;
 	let mut names = inputs.dep_info(&text, &invocation.cwd, mounts)?;
+	let replayable = inputs.compiler_reads(
+		finished.reads,
+		&mut names,
+		&context.layouts,
+		incremental.as_ref().map(|(_, dir)| dir.as_path()),
+	)?;
+	let linked = if let Some(report) = report {
+		let text = fs::read_to_string(report)?;
+		let mut linked = !text.is_empty();
+		for line in text.lines() {
+			match serde_json::from_str(line)? {
+				vango_exec::link::Report::Inputs(paths) => {
+					for path in paths {
+						let path = mounts.map_or_else(|| invocation.cwd.join(&path), |m| m.host(m.cwd().join(&path)));
+						if files.contains(&path) || path.starts_with(out_dir) && !path.exists() {
+							continue;
+						}
+						names.insert(format!("file:{}", inputs.path(&path)?));
+					}
+				}
+				vango_exec::link::Report::Unsupported(_) => linked = false,
+			}
+		}
+		linked
+	} else {
+		!linking
+	};
 	if session.mir.is_some() && session.workspace.is_local(&unit.package) {
 		// rustc records the chosen module but adding the other candidate makes
 		// the crate ambiguous even when no previously read file changed.
@@ -959,20 +1050,34 @@ fn compile(
 		names.extend(probes);
 	}
 	// A proc macro can embed a path via std::env::var without an env-dep in dep-info.
-	if inputs.embedded(&[], &files)? {
-		names.insert("location".into());
+	for root in inputs.embedded_roots(&[], &files)? {
+		names.insert(format!("location:{root}"));
 	}
 	let digest = files_digest(out_dir, &files)?;
-	if let Some(observed) = inputs.observe(names, started)? {
+	let search = || vango_exec::native_search(&native_dirs, &session.toolchain.platform(unit.kind).rustflags);
+	// Rustc bundles native archives into libraries without invoking the linker.
+	if unit.mode == Mode::Build && (rustc::emits_rlib(unit) || unit.target.crate_types.contains(&CrateType::StaticLib))
+	{
+		for dir in search() {
+			names.insert(format!("archives:{}", inputs.path(&invocation.cwd.join(dir))?));
+		}
+	}
+	if !linked {
+		inputs.local_link(&mut names, search())?;
+	}
+	if replayable && let Some(observed) = inputs.observe(names, started)? {
 		action.inputs = Some(observed.clone());
 		splice::remember(context, index, meta, &inputs, &observed)?;
 		Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stderr.clone())?;
-		if context.cache.enabled() {
+		if linked
+			&& context.cache.enabled()
+			&& let Ok(diagnostics) = inputs.roots().normalize(&finished.stderr)
+		{
 			let mut outputs = file_outputs(out_dir, &files)?;
 			outputs.push(Output {
 				artifact: Artifact::Diagnostics,
 				payload: Payload::Bytes {
-					data: finished.stderr,
+					data: diagnostics,
 					mode: vango_cache::Mode::READ_ONLY,
 				},
 			});
@@ -985,7 +1090,9 @@ fn compile(
 			} else {
 				None
 			};
-			context.cache.commit(key, observed, finished.cpu_time, outputs);
+			context
+				.cache
+				.publish(cache::submission(key, observed, finished.cpu_time, outputs), producer);
 			if let Some(seed) = seed {
 				context.cache.upload(seed);
 			}
@@ -1019,9 +1126,30 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 	let run_dir = layout.script_dir(&package.name, &context.metas[index]);
 	let out_dir = run_dir.join("out");
 	let invocation = rustc::script_run(session, unit, program, &out_dir, deps)?;
-	let mut extra = vec![context.toolchain];
+	let mut extra = vec![
+		context.toolchain,
+		cache::digest_of(&[u8::from(context.cache.enabled())]),
+	];
+	#[cfg(target_os = "linux")]
+	extra.push(cache::digest_of(
+		&vango_exec::umask().map_err(anyhow::Error::msg)?.to_le_bytes(),
+	));
 	extra.extend(deps.iter().map(|d| d.built.digest));
+	let mut env: std::collections::BTreeMap<_, _> = env::vars_os().collect();
+	for &name in invocation.removed {
+		env.remove(std::ffi::OsStr::new(name));
+	}
+	env.extend(invocation.env.iter().map(|(name, value)| (name.into(), value.into())));
+	let script = vango_exec::Script::scheduled(
+		&invocation.cwd,
+		&session.workspace.root,
+		&layout.root,
+		&session.toolchain.sysroot,
+		env,
+	)?;
 	let inputs = Inputs {
+		sysroot: Some(&session.toolchain.sysroot),
+		script: Some(&script),
 		workspace: &session.workspace.root,
 		target: &layout.root,
 		env: &invocation.env,
@@ -1034,30 +1162,52 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 	let stamp = layout.stamp(&context.metas[index]);
 
 	let fresh = Stamp::fresh(context, &stamp, key, &inputs, &out_dir)?;
-	let (stdout, directives, digest, origin) = if let Some(fresh) = fresh {
-		action.inputs = Some(fresh.inputs.clone());
-		let directives = parse_script(&fresh.output)?;
-		(fresh.output, directives, fresh.digest, Origin::Fresh)
+	let mut literal = false;
+	let (stdout, digest, origin) = if let Some(fresh) = fresh {
+		action.inputs = Some(fresh.inputs);
+		(fresh.output, fresh.digest, Origin::Fresh)
 	} else {
 		if out_dir.exists() {
 			fs::remove_dir_all(&out_dir)?;
 		}
 		fs::create_dir_all(&out_dir)?;
-		match context.cache.fetch(key, &inputs, &out_dir, action)? {
+		let (lookup, producer) = context.cache.acquire(key, &inputs, &out_dir, action, !local)?;
+		match lookup {
 			Lookup::Hit(restored) => {
 				action.inputs = Some(restored.inputs.clone());
-				let directives = parse_script(&restored.stdout)?;
-				let files = restored.files;
+				let files = walk(&out_dir, true)?;
 				let digest = files_digest(&out_dir, &files)?;
 				Stamp::write(&stamp, key, restored.inputs, &files, digest, restored.stdout.clone())?;
-				(restored.stdout, directives, digest, Origin::Cache(restored.source))
+				(restored.stdout, digest, Origin::Cache(restored.source))
 			}
 			Lookup::Miss(reason) => {
+				// A failed or unstampable rerun can leave the same files but different directives.
+				match fs::remove_file(&stamp) {
+					Ok(()) => {}
+					Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+					Err(error) => return Err(error.into()),
+				}
 				let token = context.token(action)?;
-				let started = SystemTime::now();
-				let finished = process::run(&invocation, &context.jobserver, None, |_| {})?;
+				let run = script.run(
+					program,
+					context.cache.clients.clone(),
+					key,
+					&context.cache.runtime,
+					|command| context.jobserver.configure(command),
+				)?;
 				drop(token);
-				action.cpu(finished.cpu_time);
+				action.cpu(run.cpu);
+				if run.trace.incomplete()
+					&& let Some(summary) = context.summary
+				{
+					summary.lock().expect("summary lock poisoned").incomplete = true;
+				}
+				let reason = if run.trace.unavailable() {
+					Miss::TraceUnavailable
+				} else {
+					reason
+				};
+				let finished = run.output;
 				if !finished.status.success() {
 					bail!(
 						"the build script failed with {}\n--- stdout\n{}\n--- stderr\n{}",
@@ -1066,44 +1216,45 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 						String::from_utf8_lossy(&finished.stderr)
 					);
 				}
-				let directives = parse_script(&finished.stdout)?;
-				let files = walk(&out_dir)?;
+				parse_script(&finished.stdout)?;
+				let files = walk(&out_dir, true)?;
 				let digest = files_digest(&out_dir, &files)?;
-				// The file cache has no symlink artifact. Preserve the live tree for consumers.
-				if !files.iter().any(|p| p.is_symlink()) {
-					let mut names = inputs.script(&invocation.cwd, &directives)?;
-					if inputs.embedded(&finished.stdout, &files)? {
-						names.insert("location".into());
+				let stdout = script.roots().normalize(&finished.stdout);
+				if let Ok(stdout) = &stdout {
+					action.inputs = match &run.reuse {
+						vango_exec::Reuse::Unsafe => None,
+						vango_exec::Reuse::Local(inputs) => Some(inputs.clone()),
+						vango_exec::Reuse::Shared(submission) => Some(
+							submission
+								.observation
+								.as_ref()
+								.expect("script observation")
+								.inputs
+								.clone(),
+						),
+					};
+					if let Some(observed) = &action.inputs {
+						Stamp::write(&stamp, key, observed.clone(), &files, digest, stdout.clone())?;
 					}
-					if let Some(observed) = inputs.observe(names, started)? {
-						action.inputs = Some(observed.clone());
-						Stamp::write(&stamp, key, observed.clone(), &files, digest, finished.stdout.clone())?;
-						if context.cache.enabled() {
-							let mut outputs = file_outputs(&out_dir, &files)?;
-							for (artifact, data) in [
-								(Artifact::Stdout, finished.stdout.clone()),
-								(Artifact::Stderr, finished.stderr),
-							] {
-								outputs.push(Output {
-									artifact,
-									payload: Payload::Bytes {
-										data,
-										mode: vango_cache::Mode::READ_ONLY,
-									},
-								});
-							}
-							context.cache.commit(key, observed, finished.cpu_time, outputs);
-						}
+					if let vango_exec::Reuse::Shared(submission) = run.reuse {
+						context.cache.publish(submission, producer);
 					}
 				}
 				(
-					finished.stdout,
-					directives,
+					stdout.unwrap_or_else(|_| {
+						literal = true;
+						finished.stdout
+					}),
 					digest,
-					Origin::Ran(finished.cpu_time, reason),
+					Origin::Ran(run.cpu, reason),
 				)
 			}
 		}
+	};
+	let directives = if literal {
+		parse_script(&stdout)?
+	} else {
+		parse_script(&script.roots().expand(&stdout))?
 	};
 	if local {
 		for warning in &directives.warnings {
@@ -1125,7 +1276,8 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 		if let Some(observed) = &action.inputs {
 			cache::action_key(hasher.finalize(), observed)
 		} else {
-			inputs.link_inputs(hasher, inputs.script(&invocation.cwd, &directives)?)?
+			let ordinary = Inputs { script: None, ..inputs };
+			ordinary.link_inputs(hasher, ordinary.script(&invocation.cwd, &directives)?)?
 		}
 	} else {
 		hasher.finalize()
@@ -1177,6 +1329,11 @@ impl Stamp {
 		if stamp.invocation != invocation || !inputs.matches(&stamp.inputs)? {
 			return Ok(None);
 		}
+		// Scripts own the complete tree, including empty directories. An extra
+		// file left there can also change a later native library search.
+		if inputs.script.is_some() && !walk(root, true).is_ok_and(|files| files == stamp.files) {
+			return Ok(None);
+		}
 		Ok(stamp.intact(context, root).then_some(stamp))
 	}
 
@@ -1209,7 +1366,7 @@ impl Stamp {
 }
 
 /// Collect a bundle or build-script tree without following links out of it.
-fn walk(root: &Path) -> Result<Vec<PathBuf>> {
+fn walk(root: &Path, directories: bool) -> Result<Vec<PathBuf>> {
 	let mut files = Vec::new();
 	let mut stack = vec![root.to_owned()];
 	while let Some(dir) = stack.pop() {
@@ -1218,6 +1375,9 @@ fn walk(root: &Path) -> Result<Vec<PathBuf>> {
 			let kind = entry.file_type()?;
 			let path = entry.path();
 			if kind.is_dir() {
+				if directories {
+					files.push(path.clone());
+				}
 				stack.push(path);
 			} else if kind.is_file() || kind.is_symlink() {
 				files.push(path);
@@ -1258,6 +1418,8 @@ pub(crate) fn digest_with(
 		if file.is_symlink() {
 			hasher.update(b"link");
 			field(&mut hasher, fs::read_link(file)?.as_os_str().as_encoded_bytes());
+		} else if file.is_dir() {
+			hasher.update(b"dir");
 		} else {
 			hasher.update(b"file");
 			hasher.update(digest(file)?.as_bytes());
@@ -1300,7 +1462,9 @@ pub(crate) fn ambient(scope: Ambient) -> Vec<(String, String)> {
 					Ambient::Compile => false,
 					Ambient::Link => sdk || vango_cache::linker_var(name),
 					Ambient::Script => {
-						sdk || SEARCH.contains(&name.as_str())
+						sdk || vango_cache::linker_var(name)
+							|| vango_exec::native_env(name)
+							|| SEARCH.contains(&name.as_str())
 							|| (name.starts_with("NIX_") && name != "NIX_BUILD_TOP" && name != "NIX_LOG_FD")
 					}
 				}

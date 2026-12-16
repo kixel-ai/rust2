@@ -262,16 +262,26 @@ fn job_count_does_not_invalidate_build_scripts() {
 	println!("cargo::rerun-if-env-changed=APP_GREETING");
 	let jobs = std::env::var("NUM_JOBS").unwrap();
 	let greeting = std::env::var("APP_GREETING").unwrap();
-	std::fs::write("observed", format!("{greeting} {jobs}")).unwrap();
+	std::fs::write(std::path::Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("observed"), format!("{greeting} {jobs}")).unwrap();
 }"#,
 	)
 	.unwrap();
 	fs::write(harness.root.join("sys/src/lib.rs"), "").unwrap();
-	let observed = harness.root.join("sys/observed");
+	// The script owns only OUT_DIR. A side effect elsewhere would forbid replay.
+	let target = harness.root.join("target");
 	let build = |command: &mut Command, greeting: &str, expected: &str| {
 		let output = command.env("APP_GREETING", greeting).output().unwrap();
 		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-		assert_eq!(fs::read_to_string(&observed).unwrap(), expected, "{command:?}");
+		let dir = if command.get_program() == env!("CARGO_BIN_EXE_vango") {
+			target.join("vango")
+		} else {
+			target.clone()
+		};
+		let observed = fs::read_dir(dir.join("debug/build"))
+			.unwrap()
+			.find_map(|entry| fs::read_to_string(entry.unwrap().path().join("out/observed")).ok())
+			.unwrap();
+		assert_eq!(observed, expected, "{command:?}");
 		output
 	};
 	let one = ["build", "-p", "sys", "-j1"];
@@ -2573,7 +2583,11 @@ fn explain_rehash_after_first_mismatch_is_optional() {
 	// lib.rs already invalidates the observation. Only the diagnostic reads the obsolete file.
 	fs::write(source, "pub const NEW: u8 = 1;").unwrap();
 	fs::remove_file(&obsolete).unwrap();
-	fs::create_dir(obsolete).unwrap();
+	// A kind change is a normal miss. A symlink loop still fails to read metadata.
+	#[cfg(unix)]
+	std::os::unix::fs::symlink("zzz.txt", &obsolete).unwrap();
+	#[cfg(windows)]
+	std::os::windows::fs::symlink_file("zzz.txt", &obsolete).unwrap();
 	let out = h.vango(&args);
 	let stderr = String::from_utf8_lossy(&out.stderr);
 	assert!(
@@ -3663,6 +3677,282 @@ fn main() {{ return; }}
 			);
 		}
 	}
+}
+
+/// The compiler wrapper has identical contents but reports a different, real sysroot
+/// in each layout. Neither source files nor native search paths survive the move.
+#[cfg(target_os = "linux")]
+#[test]
+fn portable_registry_script_and_native_link() {
+	let harness = Harness::new();
+	let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output().unwrap();
+	assert!(sysroot.status.success());
+	let toolchain = PathBuf::from(String::from_utf8(sysroot.stdout).unwrap().trim());
+	let build = |name: &str| {
+		let dir = harness._dir.path().join(name);
+		let (root, home) = third_party(&dir);
+		let compiler = dir.join("tools/bin/rustc");
+		script(
+			&compiler,
+			"#!/bin/sh\ncase \" $* \" in *' --crate-name app '*) echo \"compiling $PWD with $0\" >&2;; esac\nexec rustc --sysroot \"${0%/bin/rustc}\" \"$@\"\n",
+		);
+		std::os::unix::fs::symlink(toolchain.join("lib"), dir.join("tools/lib")).unwrap();
+		let target = dir.join("artifacts");
+		fs::write(root.join("app/value.c"), "int value(void) { return NUMBER; }").unwrap();
+		fs::write(root.join("app/build.rs"), r#"
+fn main() {
+	let out = std::env::var("OUT_DIR").unwrap();
+	let object = format!("{out}/value.o");
+	// rustc reopens both jobserver descriptors through /dev/fd.
+	assert!(std::process::Command::new(std::env::var("RUSTC").unwrap())
+		.arg("--version").output().unwrap().status.success());
+	assert!(std::process::Command::new(std::env::var("CC").unwrap_or_else(|_| "cc".into()))
+		.arg(std::env::var("CFLAGS").unwrap()).args(["-c","value.c","-o",&object]).status().unwrap().success());
+	assert!(std::process::Command::new("ar").args(["rcs",&format!("{out}/libvalue.a"),&object]).status().unwrap().success());
+	println!("cargo::rerun-if-changed=value.c");
+	println!("cargo::rustc-link-search=native={out}");
+	println!("cargo::rustc-link-lib=static=value");
+}
+"#).unwrap();
+		fs::write(
+			root.join("app/src/main.rs"),
+			r#"unsafe extern "C" { fn value() -> i32; }
+fn main() { println!("{} {}", far::value(), unsafe { value() }); }"#,
+		)
+		.unwrap();
+		let mut command = harness.command(&["build", "-p", "app", "-v", "--explain"]);
+		let output = command
+			.env("CFLAGS", "-DNUMBER=71")
+			.current_dir(&root)
+			.env("CARGO_HOME", &home)
+			.env("CARGO_TARGET_DIR", &target)
+			.env("RUSTC", &compiler)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		assert_eq!(run(&target.join("vango/debug/app")).trim(), "42 71");
+		let diagnostics = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			diagnostics.contains(&format!("compiling {} with {}", root.display(), compiler.display())),
+			"{diagnostics}"
+		);
+		if name == "second-layout" {
+			let changed = command.env("CFLAGS", "-DNUMBER=91").output().unwrap();
+			assert!(changed.status.success(), "{}", String::from_utf8_lossy(&changed.stderr));
+			assert_eq!(run(&target.join("vango/debug/app")).trim(), "42 91");
+		}
+		output
+	};
+	let cold = build("first");
+	let (fresh, cached, ran) = Harness::counts(&cold);
+	assert_eq!((fresh, cached), (0, 0));
+	fs::remove_dir_all(harness._dir.path().join("first")).unwrap();
+	let restored = build("second-layout");
+	assert_eq!(
+		Harness::counts(&restored),
+		(0, ran, 0),
+		"{}",
+		String::from_utf8_lossy(&restored.stderr)
+	);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn undeclared_script_and_macro_reads_invalidate_their_actions() {
+	let harness = Harness::small_app("[dependencies]\nmacros = { path = \"../macros\" }\n", "", |root| {
+		fs::write(
+			root.join("macros/src/lib.rs"),
+			r#"
+#[proc_macro]
+pub fn number(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
+	std::fs::read_to_string("macro-input").unwrap().parse().unwrap()
+}
+"#,
+		)
+		.unwrap();
+		fs::write(
+			root.join("app/build.rs"),
+			r#"
+fn main() {
+	let value = std::fs::read_to_string("../script-input").unwrap();
+	println!("cargo::rustc-env=VALUE={value}");
+}
+"#,
+		)
+		.unwrap();
+		fs::write(
+			root.join("app/src/main.rs"),
+			r#"
+fn main() { println!("{} {}", macros::number!(), env!("VALUE")); }
+"#,
+		)
+		.unwrap();
+	});
+	let check = |expected: &str| {
+		let counts = Harness::counts(&harness.vango(&["build", "-p", "app"]));
+		assert_eq!(harness.app().trim(), expected);
+		counts
+	};
+	fs::write(harness.root.join("macro-input"), "1").unwrap();
+	fs::write(harness.root.join("script-input"), "2").unwrap();
+	let cold = check("1 2");
+	assert_eq!(check("1 2"), (cold.2, 0, 0));
+	fs::write(harness.root.join("macro-input"), "3").unwrap();
+	assert_eq!(check("3 2").2, 1);
+	fs::write(harness.root.join("script-input"), "4").unwrap();
+	check("3 4");
+	fs::write(harness.root.join("script-input"), "2").unwrap();
+	assert!(check("3 2").1 >= 2);
+}
+
+#[test]
+fn staticlib_needs_no_link_report() {
+	let harness = Harness::small_app("[lib]\ncrate-type = [\"staticlib\"]\n", "pub fn value() {}", |root| {
+		fs::remove_file(root.join("app/build.rs")).unwrap();
+		fs::remove_file(root.join("app/src/main.rs")).unwrap();
+	});
+	let build = || Harness::counts(&harness.vango(&["build", "-p", "app"]));
+	assert_eq!(build(), (0, 0, 1));
+	assert_eq!(build(), (1, 0, 0));
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	assert_eq!(build(), (0, 1, 0));
+}
+
+#[cfg(unix)]
+fn answer_archive(dir: &Path, value: i32) {
+	fs::write(dir.join("answer.c"), format!("int answer(void) {{ return {value}; }}")).unwrap();
+	fixture::run(Command::new("cc").current_dir(dir).args(["-c", "answer.c"]));
+	fixture::run(
+		Command::new("ar")
+			.current_dir(dir)
+			.args(["rcs", "libanswer.a", "answer.o"]),
+	);
+}
+
+#[cfg(unix)]
+#[test]
+fn staticlib_tracks_rustflags_archive_replacement() {
+	let harness = Harness::small_app(
+		"[lib]\ncrate-type = [\"staticlib\"]\n",
+		r#"#[link(name="answer", kind="static")] unsafe extern "C" { pub fn answer() -> i32; }"#,
+		|root| {
+			fs::remove_file(root.join("app/build.rs")).unwrap();
+			fs::remove_file(root.join("app/src/main.rs")).unwrap();
+		},
+	);
+	// Compiler tracing excludes deps, so it cannot mask a missing archive observation on Linux.
+	let vendor = harness.root.join("target/vango/debug/deps/vendor");
+	fs::create_dir_all(&vendor).unwrap();
+	let build = || {
+		let output = harness
+			.command(&["build", "-p", "app"])
+			.env("RUSTFLAGS", "-Lnative=target/vango/debug/deps/vendor")
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	answer_archive(&vendor, 42);
+	assert_eq!(build(), (0, 0, 1));
+	assert_eq!(build(), (1, 0, 0));
+	answer_archive(&vendor, 43);
+	assert_eq!(build(), (0, 0, 1));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn incomplete_link_reports_only_allow_local_freshness() {
+	let harness = Harness::new();
+	let driver = harness.root.join("custom-driver");
+	script(&driver, "#!/bin/sh\nexec cc \"$@\"\n");
+	let build = |run_path: &str| {
+		let output = harness
+			.command(&["build", "-p", "macros"])
+			.env("RUSTFLAGS", "-Clinker=./custom-driver")
+			.env("LD_RUN_PATH", run_path)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		Harness::counts(&output)
+	};
+	assert_eq!(build("/first"), (0, 0, 1));
+	assert_eq!(build("/first"), (1, 0, 0));
+	assert_eq!(build("/second"), (0, 0, 1));
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	assert_eq!(build("/second"), (0, 0, 1));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn script_with_kernel_probe_keeps_only_a_local_stamp() {
+	let harness = Harness::small_app("", "pub const VALUE: &str = env!(\"VALUE\");", |root| {
+		fs::remove_file(root.join("app/src/main.rs")).unwrap();
+		fs::write(root.join("app/build.rs"), r#"
+fn main() {
+	let _ = std::fs::read_to_string("/sys/devices/system/cpu/online");
+	assert!(std::process::Command::new(std::env::var_os("RUSTC").unwrap()).arg("--version").output().unwrap().status.success());
+	println!("cargo::rerun-if-env-changed=APP_GREETING");
+	println!("cargo::rustc-env=VALUE={}", std::fs::read_to_string("../external").unwrap());
+}
+"#).unwrap();
+		fs::write(root.join("external"), "one").unwrap();
+	});
+	let build = |greeting: &str| {
+		let mut command = harness.command(&["build", "-p", "app", "-v"]);
+		command.env("APP_GREETING", greeting);
+		let (output, summary) = measured(command);
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(output.status.success(), "{stderr}");
+		let ran = stderr.contains("Ran running the build script of app");
+		if ran {
+			assert_eq!(summary["misses"]["trace_unavailable"], 1, "{summary}");
+		}
+		ran
+	};
+	assert!(build("a"));
+	assert!(!build("a"));
+	fs::write(harness.root.join("app/new"), "package edit").unwrap();
+	assert!(build("a"));
+	assert!(build("b"));
+	fs::write(harness.root.join("external"), "two").unwrap();
+	assert!(build("b"));
+	fs::remove_dir_all(harness.root.join("target/vango")).unwrap();
+	assert!(build("b"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn runner_verdict_tracks_native_link_inputs() {
+	let h = Harness::test_workspace(|_| {});
+	let dir = h.root.join("native");
+	fs::create_dir(&dir).unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[cfg(test)]
+#[link(name="answer", kind="static")]
+unsafe extern "C" { fn answer() -> i32; }
+#[test] fn check() { assert_eq!(unsafe { answer() }, 42); }
+"#,
+	)
+	.unwrap();
+	let test = || {
+		let out = h
+			.command(&["test", "-p", "dep", "-v", "check"])
+			.env("LIBRARY_PATH", &dir)
+			.output()
+			.unwrap();
+		let log = String::from_utf8_lossy(&out.stderr).into_owned();
+		(out.status.success(), log.contains("Cached test verdict"), log)
+	};
+	answer_archive(&dir, 42);
+	let (ok, hit, log) = test();
+	assert!(ok && !hit, "{log}");
+	let (ok, hit, log) = test();
+	assert!(ok && hit, "{log}");
+	answer_archive(&dir, 43);
+	let (ok, hit, log) = test();
+	assert!(!ok && !hit, "{log}");
 }
 
 #[test]

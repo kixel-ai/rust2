@@ -149,13 +149,15 @@ impl Reads {
 
 	/// Every path the tree read or listed but neither wrote nor created inside a directory it made,
 	/// classified by its state now, after the tree exited. Paths under `/proc`, `/sys`, `/dev`, and
-	/// `untracked`, and paths that are neither files nor directories, are left out before any is examined.
+	/// `untracked`, and paths that are neither files nor directories, are left out. A path
+	/// with `..` can escape an untracked root, so observe it with its original spelling.
 	pub fn inputs(&self, untracked: &[PathBuf]) -> io::Result<Vec<Input>> {
 		let own = |path: &Path| {
 			self.written.contains_key(path)
 				|| path.ancestors().any(|dir| self.created.contains(dir))
 				|| ["/proc", "/sys", "/dev"].iter().any(|root| path.starts_with(root))
-				|| untracked.iter().any(|dir| path.starts_with(dir))
+				|| (!path.components().any(|part| part == std::path::Component::ParentDir)
+					&& untracked.iter().any(|dir| path.starts_with(dir)))
 		};
 		// A lexical prefix does not establish ownership through '..'. Resolving
 		// it after exit is unsafe too, since scratch directories may be gone.
@@ -227,9 +229,19 @@ impl Reads {
 	/// Inputs for a hit that restores only the given private paths. Refuse external mutations,
 	/// observations the key cannot express and paths that changed kind before submission.
 	pub fn replayable_inputs(&self, private: impl Fn(&Path) -> bool) -> Result<Vec<Input>, String> {
+		self.checked_inputs(private, |_| false)
+	}
+
+	/// Allow callers to account for additional read-only probes separately.
+	/// This predicate never exempts writes from mutation checks.
+	pub fn checked_inputs(
+		&self,
+		private: impl Fn(&Path) -> bool,
+		mut local: impl FnMut(&Path) -> bool,
+	) -> Result<Vec<Input>, String> {
 		let mut inputs = self.check_mutations(&private)?;
 		for (path, Read { observed, probe }) in &self.read {
-			if private(path) || process_local(path) {
+			if private(path) || process_local(path) || local(path) {
 				continue;
 			}
 			let input = match observed {

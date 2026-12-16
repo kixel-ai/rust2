@@ -29,7 +29,7 @@ checkout's root, passing the caller's directory as RUST2_INVOCATION_DIR.
 
 projects:
   release   rust2-release, on the stable workspace
-  vango     vango, vango-cache, vango-graph, vango-shim, and vangod, on the stable workspace
+  vango     vango, vango-cache, vango-exec, vango-graph, vango-shim, and vangod, on the stable workspace
   driver    the driver front end, rust2-lite, rust2-pure and rust2-cancel, on nightly/'s workspace
   ffi       stable bindings exporter and fixtures, with a nightly compiler helper
   ts        TypeScript driver and fixtures, on nightly

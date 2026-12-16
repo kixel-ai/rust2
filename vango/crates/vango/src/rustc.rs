@@ -48,15 +48,20 @@ pub struct DepView<'a> {
 	pub extern_name: Option<&'a str>,
 }
 
-/// Whether the unit's rustc runs a linker.
+/// Static archives need the same dependency closure as final links.
 pub fn links(unit: &Unit) -> bool {
+	external_link(unit) || unit.mode == Mode::Build && unit.target.crate_types.contains(&CrateType::StaticLib)
+}
+
+/// Whether rustc invokes a linker rather than its internal archiver.
+pub fn external_link(unit: &Unit) -> bool {
 	match unit.mode {
 		Mode::Check | Mode::RunCustomBuild | Mode::Doctest => false,
 		Mode::Test => true,
 		Mode::Build => unit.target.crate_types.iter().any(|t| {
 			matches!(
 				t,
-				CrateType::Bin | CrateType::DyLib | CrateType::CDyLib | CrateType::ProcMacro | CrateType::StaticLib
+				CrateType::Bin | CrateType::DyLib | CrateType::CDyLib | CrateType::ProcMacro
 			)
 		}),
 	}
@@ -192,12 +197,7 @@ pub fn compile(
 	if let OutDir::Hashed { suffix, .. } = &out_dir {
 		args.extend(["-C".into(), format!("extra-filename={suffix}")]);
 	}
-	if links(unit) && platform.triple.contains("-apple-") && crate::link::linker(session, unit.kind)?.is_cc() {
-		// ld64 expands "." to the workspace. Relative debug-map paths only relocate
-		// within the same layout, and the cache key abstracts away the target directory.
-		if layout.root == workspace.root.join("target/vango") {
-			args.extend(["-C".into(), "link-arg=-Wl,-oso_prefix,.".into()]);
-		}
+	if external_link(unit) && platform.triple.contains("-apple-") && crate::link::linker(session, unit.kind)?.is_cc() {
 		// rustc loads proc macros by path, but ld64 also records the output path as their ID.
 		if !test && unit.target.is_proc_macro() && !profile.rpath {
 			args.extend([
@@ -296,6 +296,14 @@ pub fn compile(
 	// rustc hashes every remap for incremental reuse, even an unused host prefix.
 	let flags = &platform.rustflags;
 	if !flags.iter().any(|f| f.starts_with("--remap-path-")) {
+		// With rust-src installed, even inlined core functions carry a sysroot path.
+		args.extend([
+			"--remap-path-prefix".into(),
+			format!("{}=/rust", utf8(&session.toolchain.sysroot)?),
+		]);
+		if !local && let Some(home) = crate::cache::cargo_home() {
+			args.extend(["--remap-path-prefix".into(), format!("{}=/cargo", utf8(home)?)]);
+		}
 		let root = mounts.map_or(workspace.root.as_path(), vango_cache::Mounts::cwd);
 		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(root)?)]);
 	}

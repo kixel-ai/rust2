@@ -33,7 +33,7 @@ impl<'a> Target<'a> {
 	pub fn new(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Option<Self>> {
 		let launch = outputs.tests.iter().find(|t| t.unit == root).unwrap();
 		let mut hash = Hasher::new();
-		hash.update(b"vango-test-v4-events");
+		hash.update(b"vango-test-v5-events-native");
 		let unit = &session.graph.units[root];
 		hash.update(include_bytes!("adapter.rs"));
 		// Captured links omit the unified executable digest. A literal linker
@@ -66,6 +66,10 @@ impl<'a> Target<'a> {
 				return Ok(None);
 			}
 			field(&mut hash, launch.baseline_binary_digest.as_bytes());
+		} else if let Some(native) = launch.native {
+			field(&mut hash, native.as_bytes());
+		} else {
+			return Ok(None);
 		}
 		// The launch table records every patch on the shared executable.
 		// Only a patch to this target or its linked closure affects this verdict.
@@ -150,6 +154,8 @@ impl<'a> Target<'a> {
 
 	pub(super) fn inputs<'b>(&'b self, launch: &'b Launch) -> Inputs<'b> {
 		Inputs {
+			sysroot: None,
+			script: None,
 			workspace: &self.session.workspace.root,
 			target: &self.outputs.layouts.host.root,
 			env: &launch.invocation.env,

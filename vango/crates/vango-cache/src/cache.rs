@@ -42,10 +42,10 @@ impl Cache {
 	/// A traced compiler inherits the socket already selected by its script. Probing a socket
 	/// inside the trace would make the run unreplayable. Connections still authenticate the peer.
 	pub fn select(inherited: Option<&Path>) -> Result<Self> {
+		if let Some(path) = inherited {
+			return Self::at(path);
+		}
 		Self::choose(Endpoint::local(), |endpoint| {
-			if let Some(path) = inherited {
-				return path == endpoint.path();
-			}
 			#[cfg(target_os = "linux")]
 			if endpoint.path().parent() == Some(Path::new("/run/vango")) {
 				return rustix::fs::access(

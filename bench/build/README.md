@@ -1232,6 +1232,51 @@ mbx 1.31.0, with a fresh cache of its own and no remote, in moq's own target:
 - `eager_incremental` writes private state up front: a new worktree's build costs 738G more and its first edit 970G less, 13% less for both together, but a checkout that never edits pays the 738G for nothing.
 - 5 moq test targets miss mbx's cache in every new worktree because they read `env!("CARGO_MANIFEST_DIR")`, an absolute path. Reading it with `std::env::var` at run time, as nextest and cargo set it for tests, cuts that build 469G (68%), which leaves the default 1373G for the build and first edit against `eager_incremental`'s 1610G, so the fix belongs in moq.
 
+### Vango across checkout and toolchain roots
+
+On Fedora x86-64 (32 logical CPUs, rustc 1.98.1), the shared execution core restored
+every matching action in these two graphs. A changed `env!("OUT_DIR")` still
+invalidates the compile and a changed artifact invalidates its consumers. The
+denominators below include those misses. The native-link integration test deletes
+the producer before restoring all five actions and running the executable.
+
+| Dev build | Cross-root hits before → after | Warm wall ms before → after | Warm user instructions, millions before → after |
+| --- | ---: | ---: | ---: |
+| rust2 `vango-graph` | 0/78 → 69/78 (88.5%) | 71 (69–72) → 72 (69–73) | 590.1 → 540.2 |
+| moq `moq-net` | 0/103 → 96/103 (93.2%) | 138 (135–139) → 145 (139–147) | 1,372.0 → 1,241.7 |
+
+Medians of five alternating fresh builds after one primer per arm, ranges in
+parentheses. Both ran zero actions in every measured trial. The digest memo cut
+work by 8% and 9% respectively. Wall time was flat on rust2 and rose 5% on moq.
+Each build now also checks the paths that compilers probed beyond dep-info.
+An intermediate `perf record -e instructions:u` profile showed JSON array and
+integer decoding dominating stamp and trace handling. Grouping the loader probes
+under one digest cut the rust2 warm run from 778 to 540 million instructions
+while still checking each path. Before local stamps were separated from daemon publication, a separate `moq-relay` run rebuilt the
+`httparse` script on every invocation because its rustc probe read a kernel
+setting under `/sys`. That graph did not qualify as a warm no-op.
+
+To reproduce, build release `vango` and `vangod` at
+[the baseline](https://github.com/kixel-ai/rust2/commit/973b6bfd0bfd10aed90e7e3a73a3eb9881d2390e)
+and release `vango` at the revision under test. Keep those binaries in separate
+directories. Prepare `a` and `b` beneath a corpus directory, each with four children.
+
+- `rust2` and `moq` contain tracked files at the baseline and
+  [the moq pin](https://github.com/moq-dev/moq/commit/142b03bd5c8360444750872223b03db04b106978).
+- `cargo` contains links to the populated Cargo `registry` and `git` directories.
+- `toolchain` contains copies of `bin` and `lib` from one relocatable rustup toolchain
+  with rust-src. Check that each `bin/rustc --print sysroot` names its own copy.
+
+Run the following from the repository root. The script disables incremental
+compilation, uses a new baseline daemon for each project and arm, checks the
+libraries, and writes the verbose build logs and perf counters under the printed
+run directory. Wall time includes the perf launcher. Inspect the second target's
+`vango/.explain/build-dev.json` for input changes and their downstream effects.
+
+```sh
+nix develop .#build-experiments --command quest gate bash bench/build/vango-roots.sh CORPUS BEFORE_BIN AFTER_BIN
+```
+
 ### Incremental seeds in vango
 
 On 2026-12-13 the first moq-net marker edit after restoring a second checkout took **206G instructions** with 38 local seed hits. The next edit took 188G. The historical Cargo + mbx measurements above were 1157G and 170G.

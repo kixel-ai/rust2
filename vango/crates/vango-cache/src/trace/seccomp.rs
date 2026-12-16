@@ -197,10 +197,37 @@ pub struct Trace {
 
 #[derive(Clone, Copy)]
 enum Mode {
-	Replay,
+	Replay(Option<u64>),
 	Compiler,
 	Test,
 	Coverage,
+}
+
+impl Mode {
+	fn is_test(self) -> bool {
+		matches!(self, Self::Test | Self::Coverage)
+	}
+}
+
+// The jobserver crate reopens the inherited pipe at /dev/fd/N for an independent
+// file description. Check both ends here and the tracee's pipe again at open,
+// since a child may already have reused that descriptor for a regular file.
+fn pipe(path: &Path) -> Option<u64> {
+	let link = fs::read_link(path).ok()?;
+	link.to_str()?.strip_prefix("pipe:[")?.strip_suffix(']')?.parse().ok()
+}
+
+fn jobserver(command: &Command) -> Option<u64> {
+	let flags = command.get_envs().find(|(name, _)| *name == "CARGO_MAKEFLAGS")?.1?;
+	let auth = flags
+		.to_str()?
+		.split_whitespace()
+		.rev()
+		.find_map(|arg| arg.strip_prefix("--jobserver-auth="))?;
+	let (read, write) = auth.split_once(',')?;
+	let end = |fd: &str| pipe(Path::new(&format!("/proc/self/fd/{}", fd.parse::<u32>().ok()?)));
+	let id = end(read)?;
+	(end(write)? == id).then_some(id)
 }
 
 impl Trace {
@@ -221,7 +248,7 @@ impl Trace {
 				format!("Linux {release} predates seccomp listeners that report an unused filter (5.8)"),
 			));
 		}
-		let filter = filter(Mode::Replay);
+		let filter = filter(Mode::Replay(None));
 		let (parent, child) = pair()?;
 		let child_fd = child.as_raw_fd();
 		// SAFETY: the forked child makes only raw syscalls on memory allocated before the fork, then `_exit`s
@@ -237,7 +264,7 @@ impl Trace {
 		if pid < 0 {
 			return Err(io::Error::last_os_error());
 		}
-		let supervisor = thread::spawn(move || supervise(parent, None, Mode::Replay));
+		let supervisor = thread::spawn(move || supervise(parent, None, Mode::Replay(None)));
 		let mut status = 0;
 		loop {
 			// SAFETY: `pid` is this process's own unreaped child, and `status` is a valid out pointer.
@@ -268,7 +295,8 @@ impl Trace {
 	}
 
 	pub(crate) fn spawn_in(command: Command, mounts: Option<Mounts>) -> io::Result<(Child, Self)> {
-		Self::start(command, mounts, Mode::Replay)
+		let pipe = jobserver(&command);
+		Self::start(command, mounts, Mode::Replay(pipe))
 	}
 
 	/// Trace a compiler whose inputs are classified at submission, never replayed as a script or test.
@@ -458,7 +486,6 @@ fn install(filter: &[libc::sock_filter], socket: RawFd) -> io::Result<()> {
 
 /// Receive the listener, then answer every stopped syscall until no process holding the filter remains.
 fn supervise(socket: OwnedFd, mounts: Option<Mounts>, mode: Mode) -> io::Result<Reads> {
-	let test = matches!(mode, Mode::Test | Mode::Coverage);
 	let listener = receive(&socket)?;
 	drop(socket);
 	// Since Linux 6.6, a stopped process and this thread hand the CPU straight to each other rather than
@@ -469,7 +496,7 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>, mode: Mode) -> io::Result<
 		libc::ioctl(listener.as_raw_fd(), libc::SECCOMP_IOCTL_NOTIF_SET_FLAGS, SYNC_WAKE_UP);
 	}
 	let mut reads = Reads::default();
-	let mut execs = if test { 2usize } else { 0 };
+	let mut execs = if mode.is_test() { 2usize } else { 0 };
 	let mut untraceable = None;
 	loop {
 		let mut fds = [PollFd::new(&listener, PollFlags::IN)];
@@ -524,7 +551,7 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>, mode: Mode) -> io::Result<
 			let found: Vec<_> = if skip {
 				Ok(Vec::new())
 			} else {
-				record(&notification, mounts.as_ref(), test)
+				record(&notification, mounts.as_ref(), mode)
 			}
 			.unwrap_or_else(|reason| {
 				untraceable.get_or_insert(reason);
@@ -622,7 +649,7 @@ fn receive(socket: &OwnedFd) -> io::Result<OwnedFd> {
 fn record(
 	notification: &libc::seccomp_notif,
 	mounts: Option<&Mounts>,
-	test: bool,
+	mode: Mode,
 ) -> Result<Vec<(Slot, PathBuf)>, String> {
 	let data = &notification.data;
 	if data.arch != ARCH {
@@ -637,7 +664,7 @@ fn record(
 	let symlink = number == libc::SYS_symlinkat;
 	#[cfg(target_arch = "x86_64")]
 	let symlink = symlink || number == libc::SYS_symlink;
-	if test && symlink {
+	if mode.is_test() && symlink {
 		return Err("test created a symbolic link".into());
 	}
 	let Some(effect) = SYSCALLS.iter().find(|(nr, _)| *nr == number).map(|(_, effect)| *effect) else {
@@ -666,6 +693,13 @@ fn record(
 				},
 			} as libc::c_int;
 			if let Some(path) = named(arg)? {
+				if let Mode::Replay(Some(id)) = mode
+					&& let Ok(fd) = path.strip_prefix("/dev/fd")
+					&& let Some(fd) = fd.to_str().and_then(|fd| fd.parse::<u32>().ok())
+					&& pipe(Path::new(&format!("/proc/{pid}/fd/{fd}"))) == Some(id)
+				{
+					return Ok(Vec::new());
+				}
 				// A read-write open is both a compiler dependency and a possible replay side effect.
 				let read_only = flags & (libc::O_ACCMODE | libc::O_CREAT) == libc::O_RDONLY;
 				let existing = (!read_only && flags & libc::O_ACCMODE != libc::O_WRONLY && flags & libc::O_TRUNC == 0)

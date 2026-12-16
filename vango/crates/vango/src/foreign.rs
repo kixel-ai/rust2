@@ -93,6 +93,8 @@ impl Action {
 			cmd
 		};
 		let map = Inputs {
+			sysroot: None,
+			script: None,
 			workspace: &root,
 			target: &root,
 			env: &BTreeMap::new(),
@@ -278,7 +280,8 @@ impl Action {
 					collect(path, &mut files)?;
 				}
 				ensure!(
-					!map.embedded(&output.stdout, &files)? && !map.embedded(&output.stderr, &[])?,
+					map.embedded_roots(&output.stdout, &files)?.is_empty()
+						&& map.embedded_roots(&output.stderr, &[])?.is_empty(),
 					"embedded checkout path"
 				);
 				let mut outputs = Vec::new();

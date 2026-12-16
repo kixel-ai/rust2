@@ -74,9 +74,9 @@ pub(crate) fn build(session: &mut Session, common: &Common, ordinary: &Outputs) 
 			}
 		}
 	}
-	// Include the callback object's content in the compile key. Capture
-	// keeps .o inputs under the profile alongside rustc's own objects.
-	let dir = scratch.path().join("vango").join(&session.profile_dir);
+	// The digest in the linker argument keys the runtime. Keep it with rustc's
+	// private objects so tracing compares the same source inputs in both builds.
+	let dir = scratch.path().join("vango").join(&session.profile_dir).join("deps");
 	fs::create_dir_all(&dir)?;
 	let runtime = dir.join(format!("coverage-{}.o", cache::digest_of(bytes)));
 	fs::write(&runtime, bytes)?;
