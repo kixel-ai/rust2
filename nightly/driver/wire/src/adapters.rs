@@ -1,6 +1,6 @@
 //! Match the function rustc resolved in the derive expansion. The attribute's text
 //! may use a Cargo alias, a local import, or a module shadowing a known adapter.
-use crate::{auth, collect::path};
+use crate::{collect::path, verify::Verified};
 use rust2_wire::{Direction, Shape};
 use rustc_attr_ir::Attribute;
 use rustc_hir::{
@@ -12,7 +12,8 @@ use rustc_span::{Span, def_id::DefId};
 
 pub struct Adapters<'a> {
 	calls: Vec<Call>,
-	pub auth: Option<&'a auth::Verified>,
+	pub auth: Option<&'a Verified>,
+	pub hang: Option<&'a Verified>,
 }
 
 struct Call {
@@ -62,8 +63,12 @@ fn owner(tcx: TyCtxt<'_>, id: DefId) -> Option<Owner> {
 }
 
 impl<'a> Adapters<'a> {
-	pub fn collect(tcx: TyCtxt<'_>, auth: Option<&'a auth::Verified>) -> Self {
-		let mut calls = Self { auth, calls: vec![] };
+	pub fn collect(tcx: TyCtxt<'_>, auth: Option<&'a Verified>, hang: Option<&'a Verified>) -> Self {
+		let mut calls = Self {
+			auth,
+			hang,
+			calls: vec![],
+		};
 		for id in tcx.hir_body_owners() {
 			let expansion = tcx.def_span(id).ctxt().outer_expn_data();
 			if expansion
@@ -86,9 +91,17 @@ impl<'a> Adapters<'a> {
 		tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local()))
 			.iter()
 			.any(|attr| {
-				matches!(attr, Attribute::DeriveHelper(attr) if self.calls.iter().any(|call| {
-					call.resolved == "core::option::is_none" && attr.span.contains(call.span)
-				}))
+				let Attribute::DeriveHelper(attr) = attr else {
+					return false;
+				};
+				self.calls.iter().any(|call| {
+					attr.span.contains(call.span)
+						&& match call.resolved.as_str() {
+							"core::option::is_none" => true,
+							"hang::catalog::millis::absent" => self.hang.is_some_and(|v| v.0.contains("numbers")),
+							_ => false,
+						}
+				})
 			})
 	}
 
@@ -112,6 +125,11 @@ impl<'a> Adapters<'a> {
 		let resolved = &first.resolved;
 		if matches.any(|call| call.def != first.def || call.resolved != *resolved) {
 			return None;
+		}
+		if let Some(verified) = self.hang
+			&& let Some(adapter) = crate::hang::adapter(tcx, id, verified, resolved, input)
+		{
+			return Some(adapter);
 		}
 		if first.def.is_local() {
 			if input && matches!(tcx.def_kind(first.def), hir::def::DefKind::Fn) && present(tcx, first.def) {
@@ -166,6 +184,11 @@ fn present(tcx: TyCtxt<'_>, def: DefId) -> bool {
 pub enum Adapter {
 	Shape(Shape),
 	Present,
+	Identity,
+	Object,
+	OptionalObject,
+	Entries,
+	Contract(&'static str, DefId, Shape),
 	Field(&'static str),
 }
 

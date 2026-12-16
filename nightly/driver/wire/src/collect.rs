@@ -21,6 +21,14 @@ fn module(items: &[Box<ast::Item>], path: &str, out: &mut BTreeMap<String, Strin
 		let name = format!("{path}::{}", id.name);
 		match &item.kind {
 			ItemKind::Mod(_, _, ModKind::Loaded(children, ..)) => module(children, &name, out),
+			ItemKind::MacroDef(..) | ItemKind::Trait(..)
+				if matches!(
+					name.as_str(),
+					"hang::catalog::reference::reference" | "hang::catalog::Entry"
+				) =>
+			{
+				out.insert(name, pprust::item_to_string(item));
+			}
 			ItemKind::Struct(..) | ItemKind::Enum(..) => {
 				out.insert(name, pprust::item_to_string(item));
 			}
@@ -79,9 +87,27 @@ impl Callbacks for Collector {
 			krate: tcx.stable_crate_id(LOCAL_CRATE).as_u64(),
 			primary: env::var_os("CARGO_PRIMARY_PACKAGE").is_some(),
 			types: BTreeMap::new(),
+			contracts: BTreeSet::new(),
 		};
-		let auth = auth::Verified::resolve(tcx, &self.items);
-		let adapters = adapters::Adapters::collect(tcx, auth.as_ref());
+		let krate = tcx.crate_name(LOCAL_CRATE);
+		let auth = (krate.as_str() == "moq_auth")
+			.then(|| verify::Verified::resolve(tcx, &self.items, auth::group, auth::expected))
+			.flatten();
+		let hang = match krate.as_str() {
+			"hang" => verify::Verified::resolve(tcx, &self.items, hang::group, hang::expected),
+			"moq_msf" => verify::Verified::resolve(
+				tcx,
+				&self.items,
+				|n| (n == "reserved_root").then_some("msf"),
+				hang::expected,
+			),
+			"kixel_net" => verify::Verified::resolve(tcx, &self.items, hang::net_group, hang::expected),
+			_ => None,
+		};
+		if let Some(verified) = &hang {
+			side.contracts.extend(verified.0.iter().map(|k| k.to_string()));
+		}
+		let adapters = adapters::Adapters::collect(tcx, auth.as_ref(), hang.as_ref());
 		for (trait_id, impls) in tcx.all_local_trait_impls(()) {
 			let direction = match path(tcx, *trait_id).as_str() {
 				"serde_core::ser::Serialize" | "serde::ser::Serialize" => Direction::Output,
@@ -98,16 +124,29 @@ impl Callbacks for Collector {
 				}
 				let name = path(tcx, id);
 				let source = self.items.get(&name);
-				let expn = tcx.def_span(imp).ctxt().outer_expn_data();
+
 				let mut deps = BTreeMap::new();
 				let schema = if let Some(source) = source
 					&& tcx.is_automatically_derived(imp)
-					&& matches!(expn.kind, ExpnKind::Macro(MacroKind::Derive, _))
-					&& expn
-						.macro_def_id
-						.is_some_and(|m| tcx.crate_name(m.krate).as_str() == "serde_derive")
+					&& serde_derive(tcx, imp)
 				{
 					lower::definition(tcx, adt, imp, direction, source, &mut deps, &adapters)
+				} else if let Some((wire, implementation)) = remote(tcx, imp, direction, &name, hang.as_ref())
+					&& let Some(source) = self.items.get(&path(tcx, wire.did()))
+				{
+					lower::definition(tcx, adt, implementation, direction, source, &mut deps, &adapters).and_then(
+						|mut def| {
+							if name == "hang::catalog::root::Catalog" {
+								def.shape = hang::catalog(def.shape, direction)
+									.ok_or_else(|| format!("{}: unsupported catalog layout", site(tcx, id)))?;
+							}
+							Ok(def)
+						},
+					)
+				} else if let Some(verified) = &hang
+					&& let Some(def) = hang::manual(tcx, verified, &name, direction, &mut deps, site(tcx, imp))
+				{
+					Ok(def)
 				} else if direction == Direction::Input
 					&& let Some(def) = object::reader(tcx, imp)
 				{
@@ -143,4 +182,158 @@ impl Callbacks for Collector {
 		}
 		Compilation::Continue
 	}
+}
+
+fn serde_derive(tcx: TyCtxt<'_>, imp: DefId) -> bool {
+	let expn = tcx.def_span(imp).ctxt().outer_expn_data();
+	matches!(expn.kind, ExpnKind::Macro(MacroKind::Derive, _))
+		&& expn
+			.macro_def_id
+			.is_some_and(|m| tcx.crate_name(m.krate).as_str() == "serde_derive")
+}
+
+// A remote derive creates inherent functions, never a trait impl. Start at
+// the actual trait method so an unused or shadowed mirror cannot claim a root.
+fn remote<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	imp: DefId,
+	dir: Direction,
+	name: &str,
+	verified: Option<&verify::Verified>,
+) -> Option<(rustc_middle::ty::AdtDef<'tcx>, DefId)> {
+	use rustc_hir::{self as hir, ExprKind};
+	use rustc_middle::ty;
+	let input = dir == Direction::Input;
+	let method = if input { "deserialize" } else { "serialize" };
+	let local = tcx
+		.associated_items(imp)
+		.in_definition_order()
+		.find(|m| m.is_fn() && tcx.item_name(m.def_id).as_str() == method)?
+		.def_id
+		.expect_local();
+	let types = tcx.typeck(local);
+	let body = tcx.hir_body_owned_by(local);
+	let ty::Adt(target, target_args) = tcx.type_of(imp).instantiate_identity().skip_norm_wip().kind() else {
+		return None;
+	};
+	let catalog = name == "hang::catalog::root::Catalog";
+	if catalog && !verified?.0.contains("catalog") {
+		return None;
+	}
+	let function =
+		if catalog && input {
+			// The verified reader runs the strict visitor, then delegates from from_value.
+			let from = local_function(tcx, local, "from_value")?;
+			if tcx
+				.type_of(tcx.inherent_impl_of_assoc(from)?)
+				.instantiate_identity()
+				.skip_norm_wip()
+				.ty_adt_def()
+				!= Some(*target)
+			{
+				return None;
+			}
+			local_function(tcx, from.expect_local(), method)?
+		} else {
+			let ExprKind::Block(
+				hir::Block {
+					stmts: [],
+					expr: Some(tail),
+					..
+				},
+				_,
+			) = body.value.kind
+			else {
+				return None;
+			};
+			let ExprKind::Call(callee, args) = tail.kind else {
+				return None;
+			};
+			if !matches!(callee.kind, ExprKind::Path(_))
+				|| args.len() != body.params.len()
+				|| !args.iter().zip(body.params).all(|(arg, param)| {
+					object::forwarded(arg, param) && types.expr_ty_adjusted(arg) == types.expr_ty(arg)
+				}) {
+				return None;
+			}
+			let ty::FnDef(id, _) = types.expr_ty(callee).kind() else {
+				return None;
+			};
+			*id
+		};
+	let implementation = tcx.inherent_impl_of_assoc(function)?;
+	if !implementation.is_local() || tcx.item_name(function).as_str() != method || !serde_derive(tcx, implementation) {
+		return None;
+	}
+	// A specialized or reordered instantiation cannot stand in for the
+	// definition's type parameters. Compare the resolved remote signature.
+	let ty::Adt(wire, wire_args) = tcx
+		.type_of(implementation)
+		.instantiate_identity()
+		.skip_norm_wip()
+		.kind()
+	else {
+		return None;
+	};
+
+	let sig = tcx
+		.fn_sig(function)
+		.instantiate_identity()
+		.skip_norm_wip()
+		.skip_binder();
+	let remote = if input {
+		let ty::Adt(_, args) = sig.output().kind() else {
+			return None;
+		};
+		args.types().next()?
+	} else {
+		sig.inputs().first()?.peel_refs()
+	};
+	let ty::Adt(actual, args) = remote.kind() else {
+		return None;
+	};
+	if wire.is_enum() != target.is_enum()
+		|| target != actual
+		|| args != wire_args
+		|| !target_args.types().all(|t| matches!(t.kind(), ty::Param(_)))
+	{
+		return None;
+	}
+	// Serde matches on the target enum. It can serialize the bound field
+	// even when the mirror declares a different type for that variant.
+	if !input && wire.is_enum() {
+		for variant in wire.variants() {
+			let actual = target.variants().iter().find(|v| v.name == variant.name)?;
+			for field in &variant.fields {
+				let bound = actual.fields.iter().find(|f| f.name == field.name)?;
+				if field.ty(tcx, *wire_args).skip_norm_wip() != bound.ty(tcx, *args).skip_norm_wip() {
+					return None;
+				}
+			}
+		}
+	}
+	if catalog && path(tcx, wire.did()) != "hang::catalog::root::Wire" {
+		return None;
+	}
+	Some((*wire, implementation))
+}
+
+// The body fingerprint establishes the control flow. Resolve the callee
+// separately so changing an import cannot silently redirect delegation.
+fn local_function(tcx: TyCtxt<'_>, owner: rustc_span::def_id::LocalDefId, name: &str) -> Option<DefId> {
+	let mut functions = tcx
+		.typeck(owner)
+		.node_types()
+		.items_in_stable_order()
+		.into_iter()
+		.filter_map(|(_, t)| match t.kind() {
+			rustc_middle::ty::FnDef(id, _)
+				if id.is_local() && tcx.opt_item_name(*id).is_some_and(|n| n.as_str() == name) =>
+			{
+				Some(*id)
+			}
+			_ => None,
+		});
+	let first = functions.next()?;
+	functions.all(|id| id == first).then_some(first)
 }

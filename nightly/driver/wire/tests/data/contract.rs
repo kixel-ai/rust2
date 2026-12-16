@@ -256,3 +256,26 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for MapReader<T> {
 		d.deserialize_map(Forward(std::marker::PhantomData))
 	}
 }
+
+pub struct Delegated<T> {
+	pub payload: T,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Delegated")]
+struct Mirror<T> {
+	#[serde(rename(serialize = "reply", deserialize = "request"))]
+	payload: T,
+}
+
+impl<T: Serialize> Serialize for Delegated<T> {
+	fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+		Mirror::serialize(self, s)
+	}
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Delegated<T> {
+	fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+		Mirror::deserialize(d)
+	}
+}

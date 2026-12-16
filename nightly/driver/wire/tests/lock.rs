@@ -5,6 +5,8 @@ mod auth;
 pub mod contract;
 #[path = "lock/ecosystem.rs"]
 mod ecosystem;
+#[path = "lock/hang.rs"]
+mod hang;
 #[path = "lock/moq.rs"]
 mod moq;
 use contract::*;
@@ -59,6 +61,9 @@ impl Schema<'_> {
 				v.get("oth").is_none()
 					&& (["d", "p", "q", "dp", "dq", "qi"].iter().all(|k| v.get(k).is_none()) || check(v, value))
 			}
+			Shape::Checked { predicate, value } if predicate.starts_with("hang-") => {
+				check(v, value) && hang::predicate(v, predicate)
+			}
 			Shape::Checked { predicate, value } => check(v, value) && auth::predicate(v, predicate),
 			Shape::Unit => v.is_null(),
 			Shape::Newtype(inner) | Shape::Into(inner) => check(v, inner),
@@ -78,6 +83,11 @@ impl Schema<'_> {
 				let Some(text) = v.as_str() else { return false };
 				let decoded = if encoding == "utf8" {
 					Some(text.as_bytes().to_vec())
+				} else if encoding == "hex-lower" {
+					if text.bytes().any(|b| b.is_ascii_uppercase()) {
+						return false;
+					}
+					hex::decode(text).ok()
 				} else if encoding == "hex" || encoding.starts_with("serde_with::hex::Hex<") {
 					hex::decode(text).ok()
 				} else if encoding.starts_with("serde_with::base64::Base64<") {
@@ -220,6 +230,7 @@ fn scalar(value: &Value, name: &str) -> bool {
 	}
 	match name {
 		"serde_json::value::Value" => true,
+		name if name.starts_with("hang-") || name.starts_with("kixel-") => hang::scalar(value, name),
 		"socket-address" => value
 			.as_str()
 			.is_some_and(|s| s.parse::<std::net::SocketAddr>().is_ok()),
@@ -309,6 +320,8 @@ fn differential(lock: &Lock) {
 		};
 	}
 	let reference = |name| vec![Shape::Reference(format!("fixture::{name}"), vec![])];
+	cases!(both Delegated<u8>, "Delegated", vec![Shape::Scalar("u8".into())],
+ [json!({"request":9}),json!([7])], [json!({"payload":1}),json!({"request":256})]);
 	cases!(both Presence, [json!({}), json!({"value":1,"metadata":{"any":[null,false]}})], [json!({"value":null}), json!({"value":-1})]);
 	let header = json!({"firstRecord":1,"old":2,"offset":3});
 	let missing = json!({"firstRecord":1});
@@ -455,6 +468,29 @@ serde={version="1",features=["derive"]}
 	run("lock", true);
 	let file = dir.join("wire.json");
 	let first = fs::read(&file).unwrap();
+	// A remote derive in scope does not justify a handwritten transformation.
+	fs::write(
+		&src,
+		fixture.replace("Mirror::serialize(self, s)", "s.serialize_unit()")
+			+ r#"
+ pub enum Target { Item(String) }
+ #[derive(Serialize)]
+ #[serde(remote = "Target")]
+ enum Stale { Item(u32) }
+ impl Serialize for Target {
+     fn serialize<S: serde::Serializer>(&self,s:S)->Result<S::Ok,S::Error>{ Stale::serialize(self,s) }
+ }
+ "#,
+	)
+	.unwrap();
+	let err = run("lock", false);
+	assert!(
+		err.contains("src/lib.rs:")
+			&& err.contains("opaque manual Output codec for fixture::Delegated")
+			&& err.contains("opaque manual Output codec for fixture::Target"),
+		"{err}"
+	);
+	assert_eq!(first, fs::read(&file).unwrap());
 	fs::write(
 		&src,
 		fixture.replace("T::deserialize(d).map(Some)", "Option::<T>::deserialize(d)"),

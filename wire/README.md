@@ -58,3 +58,18 @@ export PATH="$RUST2_CARGO_SHIM:$RUST2_TOOLCHAIN/bin:$PATH"
 quest gate cargo build -p rust2-wire-driver
 quest gate python3 driver/wire/tests/data/moq-auth/verify.py ../.tmp/moq.tar target/debug/rust2-wire
 ```
+
+## hang
+
+The [full library lock](../nightly/driver/wire/tests/data/hang/wire.json) covers [hang at the moq wire pin](https://github.com/moq-dev/moq/tree/8f593eeda5f735f53eddd199c9e4b163beea3aa7/rs/hang) and its reachable path codecs. The fixture includes the MIT license.
+
+- A direct call to a Serde remote derive uses the mirror’s field attributes under the target’s name. The collector follows the resolved inherent method. For `Catalog<E>` it also verifies the strict reader and follows `from_value` to the mirror. A second mirror in scope has no effect.
+- Catalog input rejects duplicate keys at any depth and root versions above 4. Sections and entries require objects. Absent optional fields can have defaults even when their adapters reject explicit null.
+- Each entry reader accepts either a current object with its derived payload or a future object with a version above 4 and arbitrary other members. Only current entries participate in rendition checks. Writers compute version 4 when the track differs from the map key. They reject caller-supplied entry versions and extensions that claim reserved root keys.
+- [Handwritten contracts](../nightly/driver/wire/src/hang.rs) use the [same fingerprint verifier](../nightly/driver/wire/src/verify.rs) as moq-auth. Verify the helpers and pinned dependencies again when changing the pin. These contracts describe Serde, independent of playback and path resolution.
+
+CI [replays the native results](../nightly/driver/wire/tests/lock/hang.rs) offline. The [probe](../nightly/driver/wire/tests/data/hang/native.rs) records raw JSON, read success, skipped IDs and versions, and successful writes or writer errors. Writer-only rows construct extension and entry collisions directly. To regenerate the observations and compare them and two fresh locks byte for byte, use the archive and driver built above, from `nightly` in the same shell. This also tests incompatible mirror and payload edits in each direction and verifies that changing a handwritten helper preserves the previous lock.
+
+```sh
+quest gate python3 driver/wire/tests/data/hang/verify.py ../.tmp/moq.tar target/debug/rust2-wire
+```

@@ -13,9 +13,11 @@ extern crate rustc_span;
 mod adapters;
 mod auth;
 mod collect;
+mod hang;
 mod lower;
 mod object;
 mod time;
+mod verify;
 
 use rust2_driver::{cargo, rustc::Invocation};
 use rust2_wire::{Definition, Direction, Lock};
@@ -46,6 +48,7 @@ struct Dependency {
 enum Origin {
 	Local,
 	External(u64),
+	Contract(u64),
 	Time(Vec<PathBuf>),
 }
 
@@ -53,6 +56,7 @@ enum Origin {
 struct Sidecar {
 	krate: u64,
 	primary: bool,
+	contracts: BTreeSet<String>,
 	types: BTreeMap<Direction, BTreeMap<String, Entry>>,
 }
 
@@ -131,9 +135,11 @@ fn run(args: &[String]) -> Result<(), Error> {
 	// A build dependency can have a different feature set. Follow the compiler
 	// identity of each edge before coalescing the reachable wire names.
 	let mut entries = BTreeMap::new();
+	let mut contracts = BTreeSet::new();
 	let mut roots = BTreeSet::new();
 	for file in fs::read_dir(run.path())? {
 		let side: Sidecar = serde_json::from_slice(&fs::read(file?.path())?)?;
+		contracts.extend(side.contracts.into_iter().map(|name| (side.krate, name)));
 		for (dir, types) in side.types {
 			for (name, entry) in types {
 				let key = (side.krate, dir, name);
@@ -177,6 +183,12 @@ fn run(args: &[String]) -> Result<(), Error> {
 				let source = match origin {
 					Origin::Local => *krate,
 					Origin::External(id) => id,
+					Origin::Contract(id) => {
+						if !contracts.contains(&(id, dep.clone())) {
+							errors.insert(format!("{site}: unverified workspace codec {dep}"));
+						}
+						continue;
+					}
 					Origin::Time(paths) => {
 						let schema = paths
 							.iter()

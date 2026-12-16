@@ -6,7 +6,7 @@ use rustc_hir::{self as hir, ExprKind};
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::def_id::DefId;
 
-fn forwarded(arg: &hir::Expr<'_>, param: &hir::Param<'_>) -> bool {
+pub fn forwarded(arg: &hir::Expr<'_>, param: &hir::Param<'_>) -> bool {
 	matches!(param.pat.kind, hir::PatKind::Binding(_, id, _, None)
 		if matches!(arg.kind, ExprKind::Path(hir::QPath::Resolved(_, p)) if p.res == hir::def::Res::Local(id)))
 }
@@ -147,17 +147,21 @@ pub fn reader(tcx: TyCtxt<'_>, imp: DefId) -> Option<Definition> {
 	Some(Definition {
 		parameters: vec![param.name.to_string()],
 		docs: BTreeMap::new(),
-		shape: Shape::Flatten(
-			Record {
-				layout: Layout::Object,
-				fields: BTreeMap::new(),
-				deny_unknown_fields: false,
-			},
-			vec![Field {
-				value: Shape::Parameter(param.name.to_string()),
-				required: true,
-				aliases: BTreeSet::new(),
-			}],
-		),
+		shape: only(Shape::Parameter(param.name.to_string())),
 	})
+}
+
+pub fn only(value: Shape) -> Shape {
+	Shape::Flatten(
+		Record {
+			layout: Layout::Object,
+			fields: BTreeMap::new(),
+			deny_unknown_fields: false,
+		},
+		vec![Field {
+			value,
+			required: true,
+			aliases: BTreeSet::new(),
+		}],
+	)
 }

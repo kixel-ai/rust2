@@ -23,14 +23,20 @@ struct Lower<'a, 'tcx> {
 
 pub fn definition<'tcx>(
 	tcx: TyCtxt<'tcx>,
-	adt: AdtDef<'tcx>,
+	target: AdtDef<'tcx>,
 	imp: DefId,
 	dir: Direction,
 	source: &str,
 	deps: &mut BTreeMap<String, Dependency>,
 	adapters: &adapters::Adapters,
 ) -> Result<Definition, String> {
-	let id = adt.did();
+	let id = target.did();
+	let adt = tcx
+		.type_of(imp)
+		.instantiate_identity()
+		.skip_norm_wip()
+		.ty_adt_def()
+		.expect("collected ADT");
 	let error = |msg: &str| format!("{}: {}: {msg}", site(tcx, id), path(tcx, id));
 	let item = syn::parse_str::<syn::DeriveInput>(source).map_err(|e| error(&e.to_string()))?;
 	let input = dir == Direction::Input;
@@ -52,8 +58,8 @@ pub fn definition<'tcx>(
 	};
 	lower.document(id, String::new());
 	let attrs = &data.attrs;
-	if attrs.remote().is_some() || !matches!(attrs.identifier(), serde_derive_internals::attr::Identifier::No) {
-		return Err(error("unsupported serde remote or identifier"));
+	if !matches!(attrs.identifier(), serde_derive_internals::attr::Identifier::No) {
+		return Err(error("unsupported serde identifier"));
 	}
 	let shape = if if input {
 		attrs.type_from().is_some() || attrs.type_try_from().is_some()
@@ -96,7 +102,7 @@ pub fn definition<'tcx>(
 	} else {
 		match data.data {
 			ast::Data::Struct(style, fields) => {
-				let body = lower.fields(adt.non_enum_variant(), style, &fields, attrs)?;
+				let body = lower.fields(adt.non_enum_variant(), target.non_enum_variant(), style, &fields, attrs)?;
 				match attrs.tag() {
 					TagType::External => body,
 					TagType::Internal { .. } if input => body,
@@ -134,8 +140,17 @@ pub fn definition<'tcx>(
 						return Err(format!("{}: unsupported variant codec", site(tcx, def.def_id)));
 					}
 					let name = lower.name(a.name());
-					lower.document(def.def_id, name.clone());
-					let body = lower.fields(def, variant.style, &variant.fields, attrs)?;
+					let target = if adt == target {
+						def
+					} else {
+						target
+							.variants()
+							.iter()
+							.find(|v| v.name == def.name)
+							.ok_or_else(|| error("unknown remote variant"))?
+					};
+					lower.document(target.def_id, name.clone());
+					let body = lower.fields(def, target, variant.style, &variant.fields, attrs)?;
 					if matches!(attrs.tag(), TagType::None) {
 						ordered.push(body);
 						continue;
@@ -207,6 +222,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 	fn fields(
 		&mut self,
 		def: &ty::VariantDef,
+		target: &ty::VariantDef,
 		style: Style,
 		fields: &[ast::Field<'_>],
 		container: &serde_derive_internals::attr::Container,
@@ -235,7 +251,15 @@ impl<'tcx> Lower<'_, 'tcx> {
 				continue;
 			}
 			let name = self.name(a.name());
-			self.document(id, format!("{}.{name}", def.name));
+			// Attributes and adapter spans belong to the mirror, public docs to the target.
+			let documented = if def.def_id == target.def_id {
+				Some(field)
+			} else {
+				target.fields.iter().find(|f| f.name == field.name)
+			};
+			if let Some(field) = documented {
+				self.document(field.did, format!("{}.{name}", target.name));
+			}
 			let adapter = if self.input {
 				a.deserialize_with()
 			} else {
@@ -263,11 +287,30 @@ impl<'tcx> Lower<'_, 'tcx> {
 					let ty = self.tcx.type_of(id).instantiate_identity().skip_norm_wip();
 					match adapter {
 						adapters::Adapter::Shape(value) => value,
-						adapters::Adapter::Present => {
+						adapters::Adapter::Object => object::only(self.ty(ty, id)?),
+						adapters::Adapter::Entries => hang::entries(self.ty(ty, id)?, self.input)
+							.ok_or_else(|| format!("{}: unsupported entry map", site(self.tcx, id)))?,
+						adapters::Adapter::Contract(key, def, contract) => {
+							let krate = def.krate;
+							self.deps.insert(
+								key.into(),
+								Dependency {
+									site: site(self.tcx, id),
+									origin: Origin::Contract(self.tcx.stable_crate_id(krate).as_u64()),
+								},
+							);
+							contract
+						}
+						adapters::Adapter::Identity => self.ty(ty, id)?,
+						adapters::Adapter::Present | adapters::Adapter::OptionalObject => {
 							let Shape::Nullable(inner) = self.ty(ty, id)? else {
 								return Err(format!("{}: expected Option for present", site(self.tcx, id)));
 							};
-							*inner
+							if matches!(adapter, adapters::Adapter::OptionalObject) {
+								object::only(*inner)
+							} else {
+								*inner
+							}
 						}
 						adapters::Adapter::Field(predicate) => Shape::Checked {
 							predicate: predicate.into(),
