@@ -140,7 +140,7 @@ pub struct Config {
 	/// An external semver checker.
 	pub check: Option<Vec<String>>,
 	/// The highest level each crate or group may release at, and `default` for the rest, which
-	/// `plan --check` enforces.
+	/// `plan` enforces by default.
 	#[serde(default)]
 	pub policy: BTreeMap<String, Ceiling>,
 }

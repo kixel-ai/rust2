@@ -27,7 +27,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 
-const USAGE: &str = "usage: rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
+const USAGE: &str = "usage: rust2-release plan [--json] [--no-check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
        rust2-release bump [--unit SLUG] [--json] [--manifest-path PATH] [--index URL|DIR]
        rust2-release publish [--archive FILE] [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
        rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
@@ -42,7 +42,7 @@ verify   in the merge queue: fail unless HEAD's release record and bump match a 
          its unit on HEAD's first parent
 
   --json                print the plan as JSON (run: nothing when HEAD is behind the branch)
-  --check               fail if any crate's level exceeds its [workspace.metadata.release] policy
+  --no-check            ignore [workspace.metadata.release] policy ceilings (still enforce --max)
   --max LEVEL           fail if any crate's level exceeds LEVEL: fix, additive, or breaking
   --candidate REV       plan a trial merge of REV into HEAD, as promoting REV would leave it
   --unit SLUG           bump and verify one unblocked release unit from the plan
@@ -84,7 +84,7 @@ fn run(args: Vec<String>) -> Result<()> {
 	let (mut json, mut manifest, mut index) = (false, None, index::CRATES_IO.to_string());
 	let (mut commit, mut notes, mut batch) = (None, None, Vec::new());
 	let (mut bot, mut dry_run, mut candidate) = (None, false, None);
-	let (mut check, mut max) = (false, None);
+	let (mut check, mut max) = (command == "plan", None);
 	let mut unit = None;
 	let mut archive = None;
 	while let Some(arg) = args.next() {
@@ -94,7 +94,7 @@ fn run(args: Vec<String>) -> Result<()> {
 			("run", "--dry-run") => dry_run = true,
 			("bump", "--unit") => unit = Some(args.next().context("--unit takes a release unit slug")?),
 			("plan", "--candidate") => candidate = Some(args.next().context("--candidate takes a revision")?),
-			("plan", "--check") => check = true,
+			("plan", "--no-check") => check = false,
 			("plan", "--max") => {
 				max = Some(
 					args.next()

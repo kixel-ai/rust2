@@ -9,7 +9,7 @@ crates, [`run`](#run) drives all three through release pull requests as a releas
 step, and [`verify`](#verify) holds each release pull request to a fresh plan in the merge queue.
 
 ```bash
-rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
+rust2-release plan [--json] [--no-check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
 rust2-release bump [--unit SLUG] [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release publish [--archive FILE] [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
@@ -183,7 +183,7 @@ groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] 
 post-bump = ["just", "rs", "cargo-nix"]
 # An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
-# The highest level each crate or group may release at, which `plan --check` enforces.
+# The highest level each crate or group may release at, which `plan` enforces by default.
 policy = { default = "breaking", kuic = "fix", moq-relay = "additive" }
 ```
 
@@ -313,15 +313,16 @@ no PR number. Its `additions` and `breaks` gather those findings from its member
   that needs a breaking bump on `0.0.x` and depends only on fixes ships with those fixes in a
   gated unit. Cargo constraints that require crates to move together still apply.
 
-## `plan --check` and `--max`
+## Plan ceilings
 
-`--check` fails the plan when any crate's `level` exceeds its `policy` ceiling, and `--max
-<fix|additive|breaking>` when any exceeds that branch-wide ceiling; with both, each crate is held
-to the stricter. They work with `--candidate` too, so a promotion's PR can be held to its target
-branch's ceiling before it lands: the ceilings and groups `--check` reads come from the branch
-checked out at `HEAD`, not from the promotion, so it cannot loosen its own policy. The plan prints first, then the run exits nonzero naming each
-offending crate, its move and level, and its breaks or additions (its reasons when it lists
-neither, such as a breaking commit or a group lift).
+`plan` prints the full plan (also with `--json`), then exits nonzero if any crate's `level`
+exceeds its `policy` ceiling. It names each offending crate, its version change and level, and
+its breaks or additions, or the reasons for the change when neither is listed.
+
+Use `--no-check` to ignore policy ceilings. An explicit `--max <fix|additive|breaking>` always
+applies to every crate, even with `--no-check`. When both ceilings apply, the stricter one wins.
+With `--candidate`, the policy and groups come from the target branch at `HEAD`, so a promotion
+cannot loosen its own policy.
 
 ## `plan --candidate`
 

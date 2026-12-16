@@ -2446,7 +2446,7 @@ fn plan_with(fixture: &Fixture, args: &[&str]) -> Result<Value, String> {
 }
 
 #[test]
-fn check_and_max_enforce_ceilings() {
+fn policy_and_max_enforce_ceilings() {
 	let fixture = Fixture::new(
 		"[workspace.metadata.release]\ngroups = { pair = [\"left\", \"right\"] }\npolicy = { default = \"breaking\", pair = \"fix\", solo = \"additive\" }\n",
 		&[("left", "1.0.0", ""), ("right", "1.0.0", ""), ("solo", "0.4.0", "")],
@@ -2458,12 +2458,12 @@ fn check_and_max_enforce_ceilings() {
 		fixture.edit(&format!("{name}/src/lib.rs"), "pub fn f() {\n    let _ = 1;\n}\n");
 	}
 	fixture.commit("fix: internals", "");
-	plan_with(&fixture, &["--check", "--max", "fix"]).unwrap();
+	plan_with(&fixture, &["--max", "fix"]).unwrap();
 
-	// An addition to the fix-only pair fails `--check`, naming the crate and what it added.
+	// An addition to the fix-only pair fails by default, naming the crate and what it added.
 	fixture.edit("left/src/lib.rs", "pub fn f() {}\npub fn g() {}\n");
 	fixture.commit("fix(left): g", "");
-	let err = plan_with(&fixture, &["--check"]).unwrap_err();
+	let err = fixture.run().unwrap_err();
 	assert!(
 		err.contains(
 			"left 1.0.0 -> 1.1.0 is additive, above its fix ceiling: additions: function added or changed (function left::g)"
@@ -2476,10 +2476,9 @@ fn check_and_max_enforce_ceilings() {
 		"{err}"
 	);
 	assert!(!err.contains("solo"), "{err}");
-	// Without --check, the plan passes; --max applies alone, and its stricter ceiling wins.
-	plan_with(&fixture, &[]).unwrap();
-	plan_with(&fixture, &["--max", "additive"]).unwrap();
-	let err = plan_with(&fixture, &["--max", "fix"]).unwrap_err();
+	// Opting out leaves --max in force.
+	plan_with(&fixture, &["--no-check"]).unwrap();
+	let err = plan_with(&fixture, &["--no-check", "--max", "fix"]).unwrap_err();
 	assert!(
 		err.contains("left 1.0.0 -> 1.1.0 is additive, above its fix ceiling"),
 		"{err}"
@@ -2494,7 +2493,7 @@ fn check_and_max_enforce_ceilings() {
 	fixture.edit("left/src/lib.rs", "pub fn f() {}\n");
 	fixture.edit("solo/src/lib.rs", "pub fn g() {}\n");
 	fixture.commit("fix(solo): rename f", "");
-	let err = plan_with(&fixture, &["--check"]).unwrap_err();
+	let err = fixture.run().unwrap_err();
 	assert!(
 		err.contains(
 			"solo 0.4.0 -> 0.5.0 is breaking, above its additive ceiling: breaks: pub fn removed or renamed (function solo::f"
@@ -2507,8 +2506,7 @@ fn check_and_max_enforce_ceilings() {
 	let err = plan_with(&fixture, &["--max", "fix"]).unwrap_err();
 	assert!(err.contains("above its fix ceiling: reasons: breaking commit"), "{err}");
 
-	// --max holds a promotion's candidate to the ceiling too, and --check to the policy of the
-	// branch it promotes into, not the one it brings.
+	// A promotion uses the target branch's policy even if the candidate loosens it.
 	fixture.edit("solo/src/lib.rs", "pub fn f() {\n    let _ = 2;\n}\n");
 	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
 	fixture.edit(
@@ -2516,9 +2514,9 @@ fn check_and_max_enforce_ceilings() {
 		&root.replace("solo = \"additive\"", "solo = \"breaking\""),
 	);
 	fixture.commit("fix(solo): f", "");
-	plan_with(&fixture, &["--check"]).unwrap();
+	fixture.run().unwrap();
 	fixture.git(&["checkout", "-q", "-b", "release", "HEAD~1"]);
-	let err = plan_with(&fixture, &["--check", "--candidate", "main"]).unwrap_err();
+	let err = plan_with(&fixture, &["--candidate", "main"]).unwrap_err();
 	assert!(
 		err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its additive ceiling"),
 		"{err}"
@@ -2528,7 +2526,7 @@ fn check_and_max_enforce_ceilings() {
 		err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its fix ceiling"),
 		"{err}"
 	);
-	assert!(plan_with(&fixture, &["--max", "breaking", "--candidate", "main"]).is_ok());
+	plan_with(&fixture, &["--no-check", "--max", "breaking", "--candidate", "main"]).unwrap();
 }
 
 #[test]
@@ -2537,14 +2535,38 @@ fn first_release_is_additive_and_fails_a_fix_ceiling() {
 		"[workspace.metadata.release]\npolicy = { fresh = \"fix\" }\n",
 		&[("fresh", "0.1.0", "")],
 	);
-	let plan = fixture.plan();
-	assert_eq!(krate(&plan, "fresh")["level"], "additive");
-	let err = plan_with(&fixture, &["--check"]).unwrap_err();
+	let err = plan_with(&fixture, &["--max", "additive"]).unwrap_err();
 	assert!(
 		err.contains("fresh - -> 0.1.0 is additive, above its fix ceiling: first release"),
 		"{err}"
 	);
-	plan_with(&fixture, &["--max", "additive"]).unwrap();
+
+	let plan = plan_with(&fixture, &["--no-check"]).unwrap();
+	assert_eq!(krate(&plan, "fresh")["level"], "additive");
+	let mut command = fixture_command(env!("CARGO_BIN_EXE_rust2-release"));
+	fixture.api(&mut command);
+	command
+		.current_dir(&fixture.root)
+		.args(["plan", "--index"])
+		.arg(&fixture.index);
+	let output = command.output().unwrap();
+	assert!(!output.status.success());
+	assert!(String::from_utf8(output.stdout).unwrap().contains("fresh"));
+	assert_eq!(String::from_utf8(output.stderr).unwrap(), err);
+
+	let output = command.arg("--json").output().unwrap();
+	assert!(!output.status.success());
+	assert_eq!(serde_json::from_slice::<Value>(&output.stdout).unwrap(), plan);
+}
+
+#[test]
+fn no_policy_leaves_only_an_explicit_max() {
+	let fixture = Fixture::new("", &[("fresh", "0.1.0", "")]);
+	assert_eq!(krate(&fixture.plan(), "fresh")["level"], "additive");
+	let err = plan_with(&fixture, &["--max", "fix"]).unwrap_err();
+	assert!(err.contains("above its fix ceiling"), "{err}");
+	let err = plan_with(&fixture, &["--check"]).unwrap_err();
+	assert!(err.contains("unknown argument --check"), "{err}");
 }
 
 #[test]
