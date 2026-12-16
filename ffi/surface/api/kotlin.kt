@@ -2162,6 +2162,7 @@ fun localByBadges(badges: kotlin.collections.List<api.Badged>): api.Local
 fun localByBadging(badging: api.Badging): api.Local
 fun localByMaybe(maybe: api.MaybeBadged): api.Local
 fun localByPair(pair: kotlin.Pair<kotlin.UInt, api.Badge?>): api.Local
+fun fudgedSlice(): kotlin.collections.List<api.Fudged>
 fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt

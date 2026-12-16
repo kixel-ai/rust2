@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x4f9c08f03479a07bULL)
+#define API_CONTRACT ((uint64_t)0x392672e068101fd7ULL)
 uint64_t api_contract(void);
 #ifndef API_H_TYPES
 #define API_H_TYPES
@@ -425,6 +425,12 @@ typedef struct api_vec_Counter {
 	void *owner;
 } api_vec_Counter;
 void api_vec_Counter_free(api_vec_Counter vec);
+typedef struct api_vec_Fudged {
+	api_Fudged *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Fudged;
+void api_vec_Fudged_free(api_vec_Fudged vec);
 typedef struct api_IdKey {
 	uint32_t id;
 	double ignored;
@@ -2103,6 +2109,11 @@ API_MUST_USE api_Packet_ref api_Packet_as_ref(api_Packet value);
 typedef struct api_Packet_mut { api_Packet_ref shared; } api_Packet_mut;
 API_MUST_USE api_Packet_mut api_Packet_as_mut(api_Packet value);
 void api_Packet_ref_free(api_Packet_ref value);
+typedef struct api_Parcel_ref { std_ref raw; } api_Parcel_ref;
+API_MUST_USE api_Parcel_ref api_Parcel_into_ref(api_Parcel value, std_status *status);
+typedef struct api_Parcel_mut { api_Parcel_ref shared; } api_Parcel_mut;
+API_MUST_USE api_Parcel_mut api_Parcel_into_mut(api_Parcel value, std_status *status);
+void api_Parcel_ref_free(api_Parcel_ref value);
 typedef struct api_Peer_ref { std_ref raw; } api_Peer_ref;
 API_MUST_USE api_Peer_ref api_Peer_as_ref(api_Peer value);
 API_MUST_USE api_Peer api_Peer_clone_ref(api_Peer_ref value, std_status *status);
@@ -2133,6 +2144,12 @@ API_MUST_USE api_Score api_Score_clone_ref(api_Score_ref value, std_status *stat
 typedef struct api_Score_mut { api_Score_ref shared; } api_Score_mut;
 API_MUST_USE api_Score_mut api_Score_as_mut(api_Score value);
 void api_Score_ref_free(api_Score_ref value);
+typedef struct api_Seat_ref { std_ref raw; } api_Seat_ref;
+API_MUST_USE api_Seat_ref api_Seat_into_ref(api_Seat value, std_status *status);
+API_MUST_USE api_Seat api_Seat_clone_ref(api_Seat_ref value, std_status *status);
+typedef struct api_Seat_mut { api_Seat_ref shared; } api_Seat_mut;
+API_MUST_USE api_Seat_mut api_Seat_into_mut(api_Seat value, std_status *status);
+void api_Seat_ref_free(api_Seat_ref value);
 typedef struct api_Span_ref { std_ref raw; } api_Span_ref;
 API_MUST_USE api_Span_ref api_Span_as_ref(api_Span value);
 API_MUST_USE api_Span api_Span_clone_ref(api_Span_ref value, std_status *status);
@@ -2190,6 +2207,10 @@ typedef struct api_slice_ByteFields_ref { std_ref raw; } api_slice_ByteFields_re
 API_MUST_USE api_slice_ByteFields_ref api_slice_ByteFields_as_ref(api_vec_ByteFields value);
 API_MUST_USE api_vec_ByteFields api_slice_ByteFields_clone_ref(api_slice_ByteFields_ref value, std_status *status);
 void api_slice_ByteFields_ref_free(api_slice_ByteFields_ref value);
+typedef struct api_slice_Fudged_ref { std_ref raw; } api_slice_Fudged_ref;
+API_MUST_USE api_slice_Fudged_ref api_slice_Fudged_into_ref(api_vec_Fudged value, std_status *status);
+API_MUST_USE api_vec_Fudged api_slice_Fudged_clone_ref(api_slice_Fudged_ref value, std_status *status);
+void api_slice_Fudged_ref_free(api_slice_Fudged_ref value);
 typedef struct api_slice_Label_ref { std_ref raw; } api_slice_Label_ref;
 API_MUST_USE api_slice_Label_ref api_slice_Label_as_ref(api_vec_Label value);
 API_MUST_USE api_vec_Label api_slice_Label_clone_ref(api_slice_Label_ref value, std_status *status);
@@ -2412,6 +2433,7 @@ void api_Seat_free(api_Seat *self);
 bool api_Seat_eq(const api_Seat *a, const api_Seat *b, std_status *status);
 API_MUST_USE std_buf api_Seat_debug(const api_Seat *self, std_status *status);
 uint64_t api_Seat_count(const api_Seat *self, std_status *status);
+uint64_t api_Seat_count_ref(api_Seat_ref self, std_status *status);
 bool api_Stamp_eq(const api_Stamp *a, const api_Stamp *b);
 int8_t api_Stamp_partial_cmp(const api_Stamp *a, const api_Stamp *b);
 int8_t api_Stamp_cmp(const api_Stamp *a, const api_Stamp *b);
@@ -4035,6 +4057,7 @@ API_MUST_USE api_Badge *api_Badge_default(void);
 API_MUST_USE api_Badge *api_Badge_default_homed(void);
 bool api_Badge_on_own_thread(const api_Badge *self, std_status *status);
 void api_Fudged_free(api_Fudged *self);
+void api_Fudged_drop(api_Fudged *self, std_status *status);
 static inline api_Fudged_ref api_Fudged_as_ref(const api_Fudged *self) {
 	api_Fudged_ref borrowed = { { self, 0, NULL, 0 } };
 	return borrowed;
@@ -4744,6 +4767,7 @@ API_MUST_USE api_Seat api_seat(const api_Mark *mark, uint32_t row, std_status *s
 uint64_t api_admit(api_tuple_Counter_Mark_Seat_Choice entry, std_status *status);
 uint64_t api_choose(api_Choice choice, std_status *status);
 uint64_t api_heft(api_tuple_Mark_bytes marked, api_Parcel lent, api_tuple_Counter_bytes moved, std_status *status);
+uint64_t api_heft_ref(api_tuple_Mark_bytes marked, api_Parcel_ref lent, api_tuple_Counter_bytes moved, std_status *status);
 API_MUST_USE bool api_spend(api_Counter *e, api_Counter *it, uint64_t *out, std_buf *err, std_status *status);
 bool api_is_kept(api_Status_2 status);
 API_MUST_USE bool api_attempt(bool (*check)(void *data, std_buf *), void *check_data, std_buf *err);
@@ -4893,6 +4917,8 @@ API_MUST_USE api_Local *api_local_by_maybe(api_MaybeBadged maybe, std_status *st
 API_MUST_USE api_Local *api_local_by_maybe_homed(api_MaybeBadged maybe, std_status *status);
 API_MUST_USE api_Local *api_local_by_pair(api_tuple_u32_option_Badge pair, std_status *status);
 API_MUST_USE api_Local *api_local_by_pair_homed(api_tuple_u32_option_Badge pair, std_status *status);
+API_MUST_USE api_vec_Fudged api_fudged_slice(void);
+api_slice_Fudged_ref api_fudged_slice_ref(std_status *status);
 API_MUST_USE api_Local *api_local_or_new(const api_Local *local, std_status *status);
 API_MUST_USE api_Local *api_local_or_new_homed(const api_Local *local, std_status *status);
 typedef struct api_local_or_new_later_future api_local_or_new_later_future;

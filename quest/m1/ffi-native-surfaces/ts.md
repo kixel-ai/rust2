@@ -28,7 +28,6 @@ Implementation:
 ## Required
 
 - [non-escaping-spike](/quest/m1/ffi-refs/non-escaping-spike.md) - settles whether non-escaping sync `&T` value parameters use call-scoped views or value-node `.as_ref()` before TypeScript locks its surface
-- [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md) - provides the consuming conversion of a value holding handles
 
 ## Related
 

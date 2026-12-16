@@ -2069,6 +2069,7 @@ public let WORD: Swift.UInt
 @inlinable public func localByBadging(_ badging: Badging) throws -> Local
 @inlinable public func localByMaybe(_ maybe: MaybeBadged) throws -> Local
 @inlinable public func localByPair(_ pair: (Swift.UInt32, Badge?)) throws -> Local
+@inlinable public func fudgedSlice() -> UniqueArray<Fudged>
 @inlinable public func localOrNew() throws -> Local
 @inlinable public func localOrNew(local: borrowing Local) throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local

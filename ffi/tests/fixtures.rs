@@ -6281,7 +6281,7 @@ impl LockBase {
 		} = self;
 		let targets: &[&str] = targets;
 		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
-		assert_eq!(json["rules"], 2, "the baseline is stamped");
+		assert_eq!(json["rules"], 3, "the baseline is stamped");
 		json.as_object_mut().unwrap().remove("rules");
 		let path = dir.join("unstamped.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -6299,7 +6299,7 @@ impl LockBase {
 		// `Meter::add` borrows a meter exclusively, so each call took a status already.
 		assert!(!predates("lock::Meter"), "{stderr}");
 		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
-		json["rules"] = 3.into();
+		json["rules"] = 4.into();
 		let path = dir.join("later.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
 		let args = ["--baseline".as_ref(), path.as_os_str()];
@@ -6308,7 +6308,7 @@ impl LockBase {
 		assert!(!output.status.success(), "a later baseline passed");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(
-			stderr.contains("follows the C ABI's rules 3, which a later rust2-ffi wrote"),
+			stderr.contains("follows the C ABI's rules 4, which a later rust2-ffi wrote"),
 			"{stderr}"
 		);
 	}

@@ -3360,6 +3360,11 @@ impl Fudged {
 	}
 }
 
+/// A borrowed list whose element exposes every clone by incrementing its number.
+pub fn fudged_slice() -> &'static [Fudged] {
+	&[Fudged { n: 1 }]
+}
+
 /// A `Copy` value whose `PartialEq`, written by hand, claims to be derived and ignores its
 /// tag: what claims it proves nothing, so a binding compares it through Rust, never by its
 /// bytes.

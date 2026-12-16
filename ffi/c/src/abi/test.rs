@@ -500,6 +500,17 @@ fn object(name: &str, send: bool) -> crate::ir::Object {
 }
 
 #[test]
+fn read_back_clones_the_arc_without_cloning_its_contents() {
+	let mut api = crate::ir::Api::of(vec![]);
+	api.objects.push(object("Book", true));
+	let abi = super::Abi::new(&api, "ns");
+	let book = Type::Object(0);
+	let shared = Type::Arc(Box::new(book.clone()));
+	assert!(abi.clone_value(&Type::Option(Box::new(shared.clone()))));
+	assert!(!abi.clone_value(&Type::Tuple(vec![shared, book])));
+}
+
+#[test]
 fn object_borrows_keep_their_names() {
 	let mut api = crate::ir::Api::of(vec![Function::bare("Book_ref"), Function::bare("Book_mut")]);
 	api.objects.push(object("Book", true));

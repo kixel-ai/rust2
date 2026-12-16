@@ -509,6 +509,27 @@ int main(void) {
 	CHECK(contains(back.json, "\"status\""));
 	moq_buf_free(back.json);
 	CHECK(is(back.app, "{\"v\":[1,true]}"));
+	/* Read each borrowed extra map explicitly. The copy outlives the config. */
+	moq_hang_catalog_Mode mode = {.tag = MOQ_HANG_CATALOG_MODE_SNAPSHOT};
+	moq_hang_catalog_BinaryConfig *binary = moq_hang_catalog_BinaryConfig_new(mode);
+	CHECK(moq_Json_parse(str("[1,true]"), &app, &json_err));
+	moq_tuple_string_Json entry = {str("app"), app};
+	moq_hang_catalog_BinaryConfig_extra_set(binary, (moq_vec_tuple_string_Json){.ptr = &entry, .len = 1}, NULL);
+	moq_Json_free(app);
+	moq_json_map_tuple_string_Json_ref map = moq_hang_catalog_BinaryConfig_extra_get_ref(
+	    moq_hang_catalog_BinaryConfig_as_ref(binary), NULL);
+	moq_vec_tuple_string_Json entries = moq_json_map_tuple_string_Json_clone_ref(map, NULL);
+	moq_hang_catalog_BinaryConfig_free(binary);
+
+	moq_hang_catalog_JsonConfig *json = moq_hang_catalog_JsonConfig_new(mode);
+	moq_hang_catalog_JsonConfig_extra_set(json, entries, NULL);
+	moq_vec_tuple_string_Json_free(entries);
+	map = moq_hang_catalog_JsonConfig_extra_get_ref(moq_hang_catalog_JsonConfig_as_ref(json), NULL);
+	entries = moq_json_map_tuple_string_Json_clone_ref(map, NULL);
+	moq_hang_catalog_JsonConfig_free(json);
+	CHECK(entries.len == 1 && entries.ptr[0]._0.len == 3 && !memcmp(entries.ptr[0]._0.ptr, "app", 3) &&
+	      is(moq_Json_to_text(entries.ptr[0]._1, NULL), "[1,true]"));
+	moq_vec_tuple_string_Json_free(entries);
 	/* Malformed text fails to parse, and a reserved section is hang's error. */
 	CHECK(!moq_Json_parse(str("{\"v\":"), &app, &json_err));
 	CHECK(is(json_err, "EOF while parsing a value at line 1 column 5"));

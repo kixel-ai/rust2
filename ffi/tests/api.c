@@ -462,6 +462,43 @@ static int refs(void) {
 	int failed = 0;
 	std_status status = 0;
 	{
+		api_Fudged *left = api_Fudged_new(7), *right = api_Fudged_new(11);
+		api_Fudged *items[] = {left, right, left};
+		api_vec_Fudged list = {.ptr = items, .len = 3};
+		api_slice_Fudged_ref values = api_slice_Fudged_into_ref(list, &status);
+		failed |= expect("duplicate move", status, STD_STATUS_BORROWED);
+		if (values.raw.ptr) return 1;
+		printf("duplicate %s retained %llu %llu\n", status == STD_STATUS_BORROWED ? "true" : "false",
+		       (unsigned long long)api_Fudged_n(left, NULL),
+		       (unsigned long long)api_Fudged_n(right, NULL));
+		status = 0;
+		list.len = 2;
+		values = api_slice_Fudged_into_ref(list, &status);
+		if (status) return 1;
+		(void)api_Fudged_n(left, &status);
+		failed |= expect("moved left", status, STD_STATUS_MOVED);
+		status = 0;
+		(void)api_Fudged_n(right, &status);
+		failed |= expect("moved right", status, STD_STATUS_MOVED);
+		api_Fudged_free(left);
+		api_Fudged_free(right);
+		api_vec_Fudged copies = api_slice_Fudged_clone_ref(values, NULL);
+		api_slice_Fudged_ref_free(values);
+		if (copies.len != 2) return 1;
+		printf("copies %llu %llu\n", (unsigned long long)api_Fudged_n(copies.ptr[0], NULL),
+		       (unsigned long long)api_Fudged_n(copies.ptr[1], NULL));
+		api_vec_Fudged_free(copies);
+		api_Seat seat = {api_Mark_of(3), 5};
+		api_Seat_ref one = api_Seat_into_ref(seat, NULL);
+		status = 0;
+		(void)api_Mark_count(seat.mark, &status);
+		failed |= expect("moved mark", status, STD_STATUS_MOVED);
+		api_Seat_free(&seat);
+		printf("seat %llu\n", (unsigned long long)api_Seat_count_ref(one, NULL));
+		api_Seat_ref_free(one);
+		status = 0;
+	}
+	{
 		api_Label label = {.name = api_buf_copy(str("cedar"))};
 		api_Label_mut owned = api_Label_as_mut(label);
 		api_Label_ref root = owned.shared;

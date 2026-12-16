@@ -19,4 +19,3 @@ Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan
 ## Required
 
 - [non-escaping-spike](/quest/m1/ffi-refs/non-escaping-spike.md) - settles whether non-escaping sync `&T` value parameters use call-scoped views or value-node `.as_ref()` before Swift locks its surface
-- [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md) - provides the consuming conversion of a value holding handles

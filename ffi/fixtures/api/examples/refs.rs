@@ -7,6 +7,14 @@ use api::{
 };
 
 fn main() {
+	let mut values = [api::Fudged::new(7), api::Fudged::new(11)];
+	// Reserve the same slots as C. A duplicate prevents taking ownership of any.
+	let duplicate = values.get_disjoint_mut([0, 1, 0]).is_err();
+	println!("duplicate {duplicate} retained {} {}", values[0].n(), values[1].n());
+	let copies = values.to_vec();
+	println!("copies {} {}", copies[0].n(), copies[1].n());
+	let seat = api::seat(api::Mark::of(3), 5);
+	println!("seat {}", seat.count());
 	let mut label = api::Label {
 		name: "cedar".into(),
 		at: None,

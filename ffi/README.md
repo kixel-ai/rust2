@@ -553,11 +553,19 @@ in the [generation benchmark](../bench/generation/README.md).
   Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
   Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
   `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.
-  For a record, scalar or list, `<T>_as_ref(value)` copies the value into Rust storage
+  For a record, scalar or list without handles, `<T>_as_ref(value)` copies it into Rust storage
   once. The caller keeps the original C value and its buffers and can free them
-  immediately. Reuse the conversion across calls. For a non-container value,
+  immediately. For a non-container value,
   `<T>_as_mut(value)` gives exclusive access to that Rust copy. Mutations persist
-  there with no write-back to C. Read it back explicitly with
+  there with no write-back to C.
+  For a value holding object handles, use `<T>_into_ref(value, &status)` or, where
+  mutable access is available, `<T>_into_mut(value, &status)`. These reserve every
+  handle before moving any, including handles to `Copy` objects. A failed check
+  (for example, the same handle twice) returns a null borrow and leaves every live
+  handle usable. Success moves the objects without calling `Clone`. Free the
+  original handles and C storage as usual. The conversion owns the Rust values,
+  and the caller keeps the original buffers.
+  Reuse the conversion across calls. Read it back explicitly with
   `<T>_clone_ref(mut.shared, &status)` where `T: Clone`. For slices of cloneable
   elements the same helper returns an owned list. Release the conversion exactly once with
   `<T>_ref_free(ref)` or `<T>_ref_free(mut.shared)`. Never use the conversion after
@@ -577,7 +585,8 @@ in the [generation benchmark](../bench/generation/README.md).
   `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
   `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free. A twin
   keeps the legacy form where a lender has no `std_ref` representation, including
-  values holding object handles and mutable containers, or where a packed struct's
+  mutable containers and values holding thread-bound, non-`Sync`, erased or
+  borrowing objects, or where a packed struct's
   getter reads an unaligned field into a temporary. A return whose referent changes
   type still crosses by owned conversion. For example, a slice of `Cow<str>` becomes
   a list of owned strings. A lent handle's twin exists only where it returns a

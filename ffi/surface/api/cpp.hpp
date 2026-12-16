@@ -2215,6 +2215,7 @@ namespace api {
 	inline ::api::Local local_by_badging(const ::api::Badging &badging);
 	inline ::api::Local local_by_maybe(const ::api::MaybeBadged &maybe);
 	inline ::api::Local local_by_pair(const ::std::tuple<::std::uint32_t, ::std::optional<::api::Badge>> &pair);
+	inline ::std::vector<::api::Fudged> fudged_slice();
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);

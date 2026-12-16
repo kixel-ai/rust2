@@ -235,10 +235,10 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      moved handle then fails with `STD_STATUS_MOVED`, and no object is cloned implicitly.
      A list of `Ref<T>` that converts into a Rust-owned `Vec<&T>` names the union of its
      elements' lenders, through a join node, and is a borrowing struct under the rules
-     above, so an element whose lender has closed fails with `Outlived`. How a borrow a
-     later call stores into such a value adds its lender, and what a failed consuming
-     conversion leaves, are open questions in [ffi-stored-arg-borrows](/quest/m2/ffi-stored-arg-borrows.md)
-     and [reserve-commit](/quest/m1/ffi-refs/reserve-commit.md).
+     above, so an element whose lender has closed fails with `Outlived`. A consuming
+     conversion reserves all handles before committing any moves. A failed reservation
+     leaves every live handle usable. How a borrow a later call stores into such a value
+     adds its lender remains open in [ffi-stored-arg-borrows](/quest/m2/ffi-stored-arg-borrows.md).
    - Receivers are the exception, auto-ref'd as in Rust: an owned `T`, a `Ref<T>`, and a
      `RefMut<T>` each expose `T`'s `&self` methods directly, and an owned `T` and a
      `RefMut<T>` its `&mut self` methods.

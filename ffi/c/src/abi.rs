@@ -425,7 +425,8 @@ pub struct Future {
 /// The revision of the rules this C ABI follows, which an export stamps its `api.json` with
 /// so a later `--baseline` tells a rule's change from an API's. Revision 1 added a
 /// status to every call taking a handle. Revision 2 added strict value borrows.
-pub const RULES: u32 = 2;
+/// Revision 3 adds consuming conversions for values holding handles.
+pub const RULES: u32 = 3;
 
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.
@@ -836,7 +837,20 @@ impl<'a> Abi<'a> {
 			abi.types = abi.types();
 			abi.claims.clear();
 			abi.claim_all();
-			if !abi.rename() {
+			// Even a handle otherwise only borrowed shared can now move into a
+			// value node. Claim its drop symbol and check every subsequent use.
+			let mut handles = Vec::new();
+			for ty in abi.values.values() {
+				api.handles(ty, &mut handles, &mut Vec::new());
+			}
+			let mut changed = false;
+			for i in handles {
+				if !abi.checked[i] {
+					abi.checked[i] = true;
+					changed = true;
+				}
+			}
+			if !changed && !abi.rename() {
 				break;
 			}
 		}
@@ -2031,15 +2045,32 @@ impl<'a> Abi<'a> {
 		stem(&name).to_owned()
 	}
 
+	/// Shared and exclusive conversions must advertise when they consume handles.
+	pub(crate) fn value_conversions(&self, ty: &Type) -> (&'static str, &'static str) {
+		if self.holds_handles(ty) {
+			("into_ref", "into_mut")
+		} else {
+			("as_ref", "as_mut")
+		}
+	}
+
 	/// Whether a checked value can be read back with ToOwned (a slice yields a Vec).
 	pub(crate) fn clone_value(&self, ty: &Type) -> bool {
-		let mut clone = true;
-		crate::ir::each(ty, &mut |part| match part {
-			Type::Record(i) => clone &= self.api.records[*i].traits.clone,
-			Type::Enum(i) => clone &= self.api.enums[*i].traits.clone,
-			_ => {}
-		});
-		clone
+		match ty {
+			Type::Object(i) => {
+				let object = &self.api.objects[*i];
+				// The JSON facade exposes parse and text, but the Rust value also implements Clone.
+				object.traits.clone || (object.foreign && object.path == ["serde_json", "Value"])
+			}
+			Type::Record(i) => self.api.records[*i].traits.clone,
+			Type::Enum(i) => self.api.enums[*i].traits.clone,
+			// Cloning an Arc shares its allocation regardless of the pointee's traits.
+			Type::Arc(_) => true,
+			Type::List(_, inner) | Type::Option(inner) | Type::Box(inner) => self.clone_value(inner),
+			Type::Result(ok, err) => self.clone_value(ok) && self.clone_value(err),
+			Type::Tuple(parts) => parts.iter().all(|part| self.clone_value(part)),
+			_ => true,
+		}
 	}
 
 	/// What can carry a borrow of `ty` when it needs a stable address.
@@ -2049,13 +2080,23 @@ impl<'a> Abi<'a> {
 			Type::Str => return Some(Lent::Str),
 			Type::Slice => return Some(Lent::Bytes),
 			_ if self.rules < 2 => return None,
-			// Mutable containers and values holding a handle need a consuming conversion.
+			// Mutable containers need a consuming conversion.
 			_ if m == Mutability::Mut && !mutable_value(ty) => return None,
 			_ => {}
 		}
 		let mut handles = Vec::new();
 		self.api.handles(ty, &mut handles, &mut Vec::new());
-		let mut value = handles.is_empty();
+		// A value node lives independently on any thread. Erased handles and
+		// objects carrying loans require their own storage and lender guards.
+		let mut value = handles.into_iter().all(|i| {
+			let object = &self.api.objects[i];
+			self.rules >= 3
+				&& object.send
+				&& object.sync
+				&& object.opaque.is_none()
+				&& !object.traits.borrows
+				&& !self.held[i]
+		});
 		crate::ir::each(ty, &mut |part| {
 			value &= !matches!(
 				part,
@@ -2899,10 +2940,11 @@ impl<'a> Abi<'a> {
 					}
 					let stem = self.value_stem(ty);
 					let item = Item::Value(ty.clone());
-					for suffix in ["ref", "as_ref", "ref_free"]
+					let (shared, exclusive) = self.value_conversions(ty);
+					for suffix in ["ref", shared, "ref_free"]
 						.into_iter()
 						.chain(self.clone_value(ty).then_some("clone_ref"))
-						.chain(mutable_value(ty).then_some(["mut", "as_mut"]).into_iter().flatten())
+						.chain(mutable_value(ty).then_some(["mut", exclusive]).into_iter().flatten())
 					{
 						self.claim(
 							join(&stem, suffix),

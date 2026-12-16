@@ -979,6 +979,9 @@ struct Gen<'a> {
 	/// Whether the argument being lifted had its moved handles reserved, so its lift moves
 	/// their values out unchecked.
 	reserved: Cell<bool>,
+	/// Value-node conversions consume even Copy handles. Aggregate helpers
+	/// forward this choice through nested records and enums.
+	move_copies: &'static str,
 	/// Whether the API serves the web, whose glue the crate's `web` feature builds.
 	web: bool,
 	/// Whether the API serves Node, whose addon the crate's `node` feature builds.
@@ -1030,6 +1033,7 @@ impl Lib<'_> {
 			out: String::new(),
 			checking: Cell::new(false),
 			reserved: Cell::new(false),
+			move_copies: "false",
 			web: self.web,
 			node: self.node,
 			variants: String::new(),
@@ -1236,6 +1240,7 @@ impl Gen<'_> {
 	/// out, and borrowing each checked `Copy` one it copies, so the move happens only once
 	/// every check passed, and no check after it can fail.
 	fn reserve(&self, ty: &Type, e: &str) -> String {
+		let move_copies = self.move_copies;
 		match ty {
 			Type::Object(i) if !self.abi.api.objects[*i].copy => {
 				self.checked(&format!(
@@ -1249,13 +1254,23 @@ impl Gen<'_> {
 					false => "hold_local",
 				};
 				self.checked(&format!(
-					"unsafe {{ rt::Object::<{}>::{hold}({e}, takes, w) }}",
-					self.object_path(*i)
+					"unsafe {{ if {move_copies} {{ rt::Object::<{path}>::reserve({e}, takes, w) }} else {{ rt::Object::<{path}>::{hold}({e}, takes, w) }} }}",
+					path = self.object_path(*i)
 				)) + ";"
 			}
 			Type::Object(_) => String::new(),
-			Type::Record(i) => self.checked(&format!("reserve_{}(&{e}, takes, w)", self.abi.record(*i))) + ";",
-			Type::Enum(i) => self.checked(&format!("reserve_{}(&{e}, takes, w)", self.abi.enumeration(*i))) + ";",
+			Type::Record(i) => {
+				self.checked(&format!(
+					"reserve_{}::<{move_copies}>(&{e}, takes, w)",
+					self.abi.record(*i)
+				)) + ";"
+			}
+			Type::Enum(i) => {
+				self.checked(&format!(
+					"reserve_{}::<{move_copies}>(&{e}, takes, w)",
+					self.abi.enumeration(*i)
+				)) + ";"
+			}
 			// A borrowed record is lifted from its C value as an owned one is.
 			Type::Box(inner) | Type::Ref(_, inner) => self.reserve(inner, e),
 			Type::Arc(inner) => {
@@ -1408,6 +1423,7 @@ impl Gen<'_> {
 	/// owner is taken without a copy; else what it holds is copied out, and it stays the
 	/// caller's.
 	fn lift(&self, ty: &Type, e: &str, take: &str) -> String {
+		let move_copies = self.move_copies;
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Unit => e.to_string(),
@@ -1550,10 +1566,13 @@ impl Gen<'_> {
 			Type::Ref(_, inner) => self.lift(inner, e, take),
 			// Reserved, its checked copies passed their checks.
 			Type::Record(i) if self.reserved.get() && self.reserves(ty) => {
-				format!("lift_{}_taken(&{e}, w, {take})", self.abi.record(*i))
+				format!("lift_{}_taken::<{move_copies}>(&{e}, w, {take})", self.abi.record(*i))
 			}
 			Type::Enum(i) if self.reserved.get() && self.reserves(ty) => {
-				format!("lift_{}_taken(&{e}, w, {take})", self.abi.enumeration(*i))
+				format!(
+					"lift_{}_taken::<{move_copies}>(&{e}, w, {take})",
+					self.abi.enumeration(*i)
+				)
 			}
 			Type::Record(i) => match self.checks(ty) {
 				true => self.checked(&format!("lift_{}(&{e}, w, {take})", self.abi.record(*i))),
@@ -1575,7 +1594,9 @@ impl Gen<'_> {
 					// One no export can misuse is copied out uncounted, as it is borrowed.
 					(true, _) if !self.abi.checked[*i] => format!("*unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
 					// Reserved, it is borrowed until the call's moves are made.
-					(true, true) => format!("unsafe {{ rt::Object::<{path}>::held({e}) }}"),
+					(true, true) => format!(
+						"unsafe {{ if {move_copies} {{ rt::Object::<{path}>::taken({e}) }} else {{ rt::Object::<{path}>::held({e}) }} }}"
+					),
 					(true, _) => format!(
 						"*{}",
 						self.checked(&format!(
@@ -2148,7 +2169,24 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				Type::List(Collection::Slice, item) => self.rust(&Type::List(Collection::Vec, item.clone())),
 				_ => self.rust(ty),
 			};
+			let consume = self.abi.value_status(ty);
+			let (shared, exclusive) = self.abi.value_conversions(ty);
+			let (reserve, status) = if consume {
+				self.move_copies = "true";
+				self.checking.set(true);
+				let reserve = self.reserve(ty, "value");
+				self.checking.set(false);
+				(
+					format!("let takes = &mut rt::Takes::default();\n\t{reserve}\n\ttakes.commit();\n\t"),
+					", status: *mut i32",
+				)
+			} else {
+				(String::new(), "")
+			};
+			self.reserved.set(consume);
 			let lifted = self.lift(ty, "value", "false");
+			self.reserved.set(false);
+			self.move_copies = "false";
 			if self.abi.clone_value(ty) {
 				self.checking.set(true);
 				let (_, hold, pass) = self.held_value(ty, Mutability::Not, "value", "v", false);
@@ -2159,12 +2197,16 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_clone_ref(value: rt::Ref, status: *mut i32) -> {c} {{\n\tlet w = \"{stem}_clone_ref\";\n\t{body}\n}}\n"
 				));
 			}
-			for (suffix, kind) in [("ref", "0"), ("mut", "rt::OWNED_MUT")] {
-				if suffix == "mut" && !abi::mutable_value(ty) {
+			for (suffix, kind) in [(shared, "0"), (exclusive, "rt::OWNED_MUT")] {
+				if suffix == exclusive && !abi::mutable_value(ty) {
 					continue;
 				}
+				let body = format!(
+					"{reserve}let ptr = rt::Object::<{storage}>::new({lifted});\n\trt::Ref {{ ptr, epoch_and_kind: {kind}, ..rt::Ref::none() }}"
+				);
+				let body = wrap(consume.then_some("status"), "rt::Ref", &body);
 				self.export(format!(
-					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_as_{suffix}(value: {c}) -> rt::Ref {{\n\tlet w = \"{stem}_as_{suffix}\";\n\tlet _ = w;\n\tlet ptr = rt::Object::<{storage}>::new({lifted});\n\trt::Ref {{ ptr, epoch_and_kind: {kind}, ..rt::Ref::none() }}\n}}\n"
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(value: {c}{status}) -> rt::Ref {{\n\tlet w = \"{stem}_{suffix}\";\n\tlet _ = w;\n\t{body}\n}}\n"
 				));
 			}
 			self.export(format!(
@@ -2670,6 +2712,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			self.homes(&name, &first(&homes));
 		}
 		if self.reserves(&ty) {
+			self.move_copies = "MOVE";
 			self.checking.set(true);
 			let reserves: Vec<String> = (record.fields.iter().enumerate())
 				.filter(|(_, f)| self.reserves(&f.ty))
@@ -2690,6 +2733,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					format!("{path} {{ {} }}", fields.join(", "))
 				}
 			};
+			self.move_copies = "false";
 			self.reserved_helpers(&name, &path, &reserves.join("\n\t"), &build);
 		}
 		self.value_traits(&name, &path, &ty, record.traits);
@@ -2946,6 +2990,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 		}
 		if !e.plain() && self.reserves(&ty) {
+			self.move_copies = "MOVE";
 			let mut reserve = String::new();
 			let mut lift = String::new();
 			for (n, variant) in e.variants.iter().enumerate() {
@@ -2997,6 +3042,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 			let reserve = format!("match c.tag {{{reserve}\n\t\t_ => {{}}\n\t}}");
 			let build = format!("match c.tag {{{lift}\n\t\t_ => rt::fail(w, \"an enum tag is invalid\"),\n\t}}");
+			self.move_copies = "false";
 			self.reserved_helpers(&name, &path, &reserve, &build);
 		}
 		self.value_traits(&name, &path, &ty, e.traits);
@@ -3020,10 +3066,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	/// copies, and `lift_<name>_taken`, which makes `build` of what was reserved, unchecked.
 	fn reserved_helpers(&mut self, name: &str, path: &str, reserve: &str, build: &str) {
 		self.item(format!(
-			"fn reserve_{name}(c: &{name}, takes: &mut rt::Takes<'_>, w: &str) -> ::std::result::Result<(), rt::Status> {{\n\tlet _ = (c, &takes, w);\n\t{reserve}\n\tOk(())\n}}\n"
+			"fn reserve_{name}<const MOVE: bool>(c: &{name}, takes: &mut rt::Takes<'_>, w: &str) -> ::std::result::Result<(), rt::Status> {{\n\tlet _ = (c, &takes, w);\n\t{reserve}\n\tOk(())\n}}\n"
 		));
 		self.item(format!(
-			"fn lift_{name}_taken(c: &{name}, w: &str, take: bool) -> {path} {{\n\tlet _ = (w, take);\n\t{build}\n}}\n"
+			"fn lift_{name}_taken<const MOVE: bool>(c: &{name}, w: &str, take: bool) -> {path} {{\n\tlet _ = (w, take);\n\t{build}\n}}\n"
 		));
 	}
 

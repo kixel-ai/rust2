@@ -365,7 +365,16 @@ impl<'a> Header<'a> {
 		for (stem, ty) in &abi.values {
 			let value = self.decl(&abi.ty(ty), "value");
 			self.line(format!("typedef struct {stem}_ref {{ std_ref raw; }} {stem}_ref;"));
-			self.line(format!("/** Copy value once into Rust storage. Release the original borrow once with {stem}_ref_free. */\n{upper}_MUST_USE {stem}_ref {stem}_as_ref({value});"));
+			let (shared, exclusive) = abi.value_conversions(ty);
+			let (action, status) = if abi.value_status(ty) {
+				(
+					"Move handles into Rust storage only on success. Keep and free the C storage.",
+					", std_status *status",
+				)
+			} else {
+				("Copy value once into Rust storage.", "")
+			};
+			self.line(format!("/** {action} Release the original borrow once with {stem}_ref_free. */\n{upper}_MUST_USE {stem}_ref {stem}_{shared}({value}{status});"));
 			if abi.clone_value(ty) {
 				let result = self.decl(
 					&abi.ty(ty),
@@ -379,7 +388,7 @@ impl<'a> Header<'a> {
 				self.line(format!(
 					"typedef struct {stem}_mut {{ {stem}_ref shared; }} {stem}_mut;"
 				));
-				self.line(format!("/** Mutate the Rust copy in place. Release its shared field with {stem}_ref_free. */\n{upper}_MUST_USE {stem}_mut {stem}_as_mut({value});"));
+				self.line(format!("/** {action} Release its shared field with {stem}_ref_free. */\n{upper}_MUST_USE {stem}_mut {stem}_{exclusive}({value}{status});"));
 			}
 			self.line(format!("/** Free only an owning conversion, never a borrow returned by a call. */\nvoid {stem}_ref_free({stem}_ref value);\n"));
 		}
@@ -979,7 +988,7 @@ typedef struct {future} {{
 		}
 		if let Some(twin) = self.abi.twin(function, owner) {
 			let mut docs = format!(
-				"As {}, taking typed borrows from <T>_as_ref, <T>_as_mut or another _ref function.",
+				"As {}, taking typed borrows from <T>_as_ref, <T>_as_mut, <T>_into_ref, <T>_into_mut or another _ref function.",
 				export.call.name
 			);
 			if (twin.params.iter()).any(|lent| matches!(lent, Some(abi::Lent::Str | abi::Lent::Bytes))) {
