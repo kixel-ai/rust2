@@ -2,7 +2,7 @@
 
 ## Goal
 
-Add a deterministic single-threaded async executor, virtual clock/timer queue, and native shims for `kio` and `tokio::sync` primitives (`mpsc`, `oneshot`, `watch`, `broadcast`, `Notify`, `Mutex`, `RwLock`, `Semaphore`) inside `driver/vm`, expanding `vango test --yolo` and `vango test --mir` beyond pure sync crates to cover `moq-net --features async` and `moq.pro` async unit tests with zero OS threads and zero LLVM codegen.
+Add a deterministic single-threaded async executor, virtual clock/timer queue, and native shims for `kio` and `tokio::sync` primitives (`mpsc`, `oneshot`, `watch`, `broadcast`, `Notify`, `Mutex`, `RwLock`, `Semaphore`) inside `driver/vm`, expanding `vango test --mir` beyond pure sync crates to cover `moq-net --features async` and `moq.pro` async unit tests with zero OS threads and zero LLVM codegen.
 
 Non-goals: emulating real OS networking sockets, real-time OS timers, or multi-threaded `tokio` work-stealing inside `driver/vm` (those stay on native `vango test`), or introducing a native `.so` FFI bridge or Cranelift JIT.
 
@@ -11,6 +11,8 @@ Non-goals: emulating real OS networking sockets, real-time OS timers, or multi-t
 Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ extend `mir-vm` with deterministic single-threaded `kio` + `tokio::sync` shims so `vango test --yolo` / `--mir` covers `moq-net --features async` and `moq.pro` async unit tests (while keeping `mir-vm` free of native `.so` bridges and OS threads; rejected: keeping `mir-vm` strictly sync forever; adding `mir-vm`-based model checking duplicating `klaw`).
 
 Amended 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ gate this quest on the [native edit measurements](/bench/build/README.md#native-edit-to-verdict) and [affected-tests](/bench/build/README.md#affected-tests) before investing in a custom async runtime inside `mir-vm` (rejected: keeping `async-shims` unblocked ahead of overlay bloat and affected-test wins).
+
+Amended 2026-12-15 (maintainer, `/quest-plan` opt-in audit, [drop-yolo](/quest/m2/mir-vm/drop-yolo.md)): ✅ drop `--yolo` and `--yolo --prove`; target checked `vango test --mir` as the sole VM tier here.
 
 Implementation:
 - **Single-threaded deterministic async runtime in `driver/vm`:**
@@ -21,8 +23,8 @@ Implementation:
   - Shim `kio` runtime/clock/task hooks used by `moq-net --features async`.
   - Guarantee exact Rust drop order, wake semantics, and closed-channel errors by differential testing every primitive against native `cargo test`.
 - **Verification and benchmark:**
-  - Prove differential equivalence against native `cargo test` on `moq-net --features async` unit tests (at `moq.toml`'s `build_rev`) and a `tokio::sync` + virtual-timer fixture under both `--yolo` and `--mir`.
-  - Add an `moq-net --features async` row to [the build-speed benchmark](/bench/build/README.md) comparing `vango test --yolo` / `--mir` vs native `vango test` and `cargo test`.
+  - Prove differential equivalence against native `cargo test` on `moq-net --features async` unit tests (at `moq.toml`'s `build_rev`) and a `tokio::sync` + virtual-timer fixture under `--mir`.
+  - Add an `moq-net --features async` row to [the build-speed benchmark](/bench/build/README.md) comparing `vango test --mir` vs native `vango test` and `cargo test`.
 
 ## Hosts
 

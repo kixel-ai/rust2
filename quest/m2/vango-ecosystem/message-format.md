@@ -2,7 +2,7 @@
 
 ## Goal
 
-Support Cargo's `--message-format` for Vango build, check, test, bench, run and clippy commands, including cached actions.
+Support Cargo's `--message-format` for Vango build, check, test, bench, and run commands (including Clippy diagnostics through `check` and `test` once [opt-out-defaults](/quest/m2/vango-ecosystem/opt-out-defaults.md) folds `vango clippy` into them), including cached actions.
 
 ## Plan
 
