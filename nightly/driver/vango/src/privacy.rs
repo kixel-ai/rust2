@@ -3,10 +3,12 @@
 //!
 //! Test code then reaches exactly what it reached inside the library.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::OnceLock;
 
+use rustc_hir::definitions::DefPathData;
 use rustc_middle::middle::resolve::ModChild;
 use rustc_middle::ty::{AdtDef, TyCtxt, Visibility};
 use rustc_middle::util::Providers;
@@ -90,42 +92,45 @@ fn same(path: &Path, rlib: &Path) -> bool {
 	path == rlib || std::fs::canonicalize(path).is_ok_and(|path| path == rlib)
 }
 
-/// The overlay's module of the same path as the library's `module`, once the overlay defines it.
-///
-/// A path's `DefPathHash` hashes its crate's id into every segment, so the overlay's module is
-/// found by walking its definitions from the root, segment by segment. Each segment carries its
-/// disambiguator, which a module, unique by name in the type namespace, keeps at 0 in both.
-fn mirror(tcx: TyCtxt<'_>, module: DefId) -> Option<DefId> {
-	let mut mirrors = MIRRORS.lock().expect("not poisoned");
-	if let Some(local) = mirrors.get(&module) {
-		return Some(*local);
-	}
-	let path = tcx.def_path(module).data;
-	let defs = tcx.definitions_untracked();
-	let mut parent = CRATE_DEF_INDEX;
-	'segments: for segment in path {
-		for index in 0..defs.num_definitions() {
-			let id = LocalDefId {
-				local_def_index: DefIndex::from_usize(index),
-			};
-			let key = defs.def_key(id);
-			if key.parent == Some(parent) && key.disambiguated_data == segment {
-				parent = id.local_def_index;
-				continue 'segments;
-			}
-		}
-		return None;
-	}
-	let local = LocalDefId {
-		local_def_index: parent,
-	}
-	.to_def_id();
-	mirrors.insert(module, local);
-	Some(local)
+/// Resolution can ask before all modules exist. Index each new definition once per
+/// worker and retry missing paths as expansion adds definitions.
+#[derive(Default)]
+struct Modules {
+	indexed: usize,
+	children: HashMap<(DefIndex, DefPathData, u32), DefIndex>,
 }
 
-/// Each library module's overlay module, found once each exists.
-static MIRRORS: LazyLock<Mutex<HashMap<DefId, DefId>>> = LazyLock::new(Mutex::default);
+fn mirror(tcx: TyCtxt<'_>, module: DefId) -> Option<DefId> {
+	thread_local! {
+		static MODULES: RefCell<Modules> = RefCell::default();
+	}
+	// DefPathHash includes the crate id. Match the path from the overlay root instead.
+	let path = tcx.def_path(module).data;
+	let defs = tcx.definitions_untracked();
+	MODULES.with_borrow_mut(|modules| {
+		for index in modules.indexed..defs.num_definitions() {
+			let local_def_index = DefIndex::from_usize(index);
+			let key = defs.def_key(LocalDefId { local_def_index });
+			let segment = key.disambiguated_data;
+			if let Some(parent) = key.parent {
+				modules
+					.children
+					.insert((parent, segment.data, segment.disambiguator), local_def_index);
+			}
+		}
+		modules.indexed = defs.num_definitions();
+		let mut parent = CRATE_DEF_INDEX;
+		for segment in path {
+			parent = *modules.children.get(&(parent, segment.data, segment.disambiguator))?;
+		}
+		Some(
+			LocalDefId {
+				local_def_index: parent,
+			}
+			.to_def_id(),
+		)
+	})
+}
 
 fn map(tcx: TyCtxt<'_>, vis: Visibility<ModId>) -> Visibility<ModId> {
 	match vis {

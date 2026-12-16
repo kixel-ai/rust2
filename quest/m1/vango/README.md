@@ -21,6 +21,5 @@ This epic completes when all child quests land and `vango` builds and tests `moq
 ## Related
 
 - [vango-ecosystem: external Rust workspace parity and benchmarks](/quest/m2/vango-ecosystem/README.md) - Cargo compatibility, CLI/fetch, Hub TLS, `nextest` ergonomics, and pinned `tokio`/`quinn` benchmarks
-- [Profile and cut surgical-overlay splice latency, binary bloat, and async edit baseline](/quest/m2/vango-surgical-overlay-bloat.md) - nightly `rustc_private` overlay profiling and async baseline
 - [mir-vm: direct MIR VM and safe no-borrowck tier for vango](/quest/m2/mir-vm/README.md) - sibling nightly `rustc_private` epic plugging `vango test --yolo` and `vango test --mir` into `vango`'s DAG
 - [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - body-only edits spliced into linked binaries

@@ -322,9 +322,22 @@ fn a_body_edit_rebuilds_in_full_without_elf_splicing() {
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
+	use object::{Object, ObjectSection};
+
+	fn info(bytes: &[u8]) -> &[u8] {
+		object::read::elf::ElfFile64::<object::Endianness>::parse(bytes)
+			.unwrap()
+			.section_by_name(".debug_info")
+			.unwrap()
+			.data()
+			.unwrap()
+	}
+
 	let workspace = Workspace::new();
 	workspace.vango(&["build"]);
 	assert_eq!(workspace.app(), "hello 1 41 <7> 1");
+	let exe = workspace.root.join("target/vango/debug/app");
+	let baseline = fs::read(&exe).unwrap();
 
 	workspace.edit("hub/src/lib.rs", "format!(\"hello {}\", 1)", "format!(\"hi {}\", 2)");
 	let output = workspace.vango(&["build", "--explain"]);
@@ -332,6 +345,15 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(origin(&output, MID_LIB), "Fresh");
 	assert_eq!(origin(&output, APP_BIN), "Fresh");
 	assert!(stderr(&output).contains("1 spliced"), "{}", stderr(&output));
+	// The new compilation unit follows the linked DWARF without duplicating it.
+	let patched = fs::read(&exe).unwrap();
+	let original = info(&baseline);
+	assert!(
+		info(&patched)
+			.strip_prefix(original)
+			.is_some_and(|extra| !extra.is_empty())
+	);
+	assert_eq!(memchr::memmem::find_iter(&patched, original).count(), 1);
 	let trace = stderr(&output).replace('\\', "/");
 	assert!(
 		trace
@@ -409,6 +431,7 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(origin(&output, HUB_LIB), "Fresh");
 	assert_eq!(origin(&output, APP_BIN), "Fresh");
 	assert_eq!(workspace.app(), "hello 1 41 <7> 1");
+	assert!(fs::read(exe).unwrap() == baseline, "undo must restore every byte");
 }
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]

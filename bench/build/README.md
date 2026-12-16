@@ -405,6 +405,48 @@ Compiler time includes starting the process and loading metadata. The overlay re
 
 Splice time includes recording the patched executable. The driver exposes private items for tests, and the relay executable here grew from 524 to 977 MB. The total also includes starting Vango, checking inputs and executable digests, restoring the previous patch, and launching the relay through the first marker. See [how Vango keeps a splice](/vango/README.md#splice-body-only-edits).
 
+### Native edit to verdict
+
+On WSL (Linux x86-64, 20 CPUs, XFS, 2026-12-15), the one-definition edit reached the relay marker in **1.64 s**, down from **2.65 s**. The splicer used to append a second copy of each growing debug section. Both arms used the same prelinked third-party library (`readelf -d`), and the linked files were 362.53 MB stock and 362.96 MB with the driver. The earlier AArch64 size difference did not reproduce between compilers here. Private exports and the shared rlib stay intact.
+
+The command above alternates stock and overlay five times each. Before and after are separate series on a shared host. Times are median [range] in seconds, sizes are decimal MB after splicing. All 20 markers matched. The stock compile time also varied, so the total change includes host effects.
+
+| relay build | MB | compiler CPU / wall | splice wall | edit to marker |
+| --- | ---: | ---: | ---: | ---: |
+| stock before | 665.56 | 3.34 / 3.35 | 1.15 [0.67–1.29] | 7.44 [6.85–9.19] |
+| stock after | 369.56 | 2.59 / 2.63 | 0.42 [0.34–0.43] | 5.07 [4.68–5.77] |
+| overlay before | 667.67 | 0.059 / 0.065 | 1.01 [0.79–1.48] | 2.65 [2.40–2.96] |
+| overlay after | 371.03 | 0.055 / 0.063 | 0.34 [0.27–0.47] | 1.64 [1.16–1.93] |
+
+A separate five-edit overlay profile used temporary `Instant` and `CLOCK_THREAD_CPUTIME_ID` probes around the operations below. The first edit had no previous patch, leaving four restores. Medians in ms, wall / CPU, exclude concurrent work on other threads.
+
+| before | wall / CPU |
+| --- | ---: |
+| validate patched executable | 201 / 191 |
+| check changed inputs | 0.29 / 0.29 |
+| undo on private copy | 9.7 / 8.5 |
+| hash linked executable before splice timer | 90 / 90 |
+| stage copy | 8.7 / 8.7 |
+| parse ELF and place patch | 66 / 61 |
+| write patch and move sections | 316 / 288 |
+| hash patched executable | 165 / 161 |
+| serialize and write record | 1.2 / 1.2 |
+
+Hashing scaled from 90 ms for 363 MB to 165 ms for 668 MB (about 4 GB/s). The patch added 5.25 MB of loadable data. `readelf -SW` showed the old splicer also moved about 295 MB of DWARF beyond the linked file, including 178 MB of `.debug_info` and 85 MB of `.debug_str`. Packing into the old ranges left those two sections in place and moved about 32 MB. The timed splice fell from 38% to 21% of the overlay loop. Verification, undo, dependency and baseline hashing, compilation and launch still run outside it.
+
+The [verdict harness](vango-verdict.py) uses a separate pinned checkout. It warms each edit once, then measures five changes to `Producer::send` and five to `Session::closed` with `vango test --no-cache -p moq-net --features async goaway_send_receive_all_versions -- --nocapture`. Each run checks the new marker, the named test result and the compile path. The integration test calls both functions. Its executable includes the unit tests. Doctests require a library archive, so the sync edit compiles the whole library incrementally, compiles unit tests independently with `--test`, relinks the group and splices the library change into two executables. The async edit rebuilds the library and all four test targets and links both executables.
+
+Library and build times come from the action trace. Build CPU sums compile and link actions, wall spans the first through last active build action. Splice sums both executable timers. Verdict covers the entire command, including doctests, with child user plus system CPU and monotonic wall time. These intervals overlap, so don't add the columns.
+
+| edit | integration MB | library CPU / wall | build CPU / wall | splice wall | verdict CPU | verdict wall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| sync before | 1006.12 | 2.83 / 3.88 | 10.71 / 12.58 | 1.31 [1.08–1.71] | 18.55 | 16.39 [15.66–17.49] |
+| sync after | 601.30 | 2.45 / 3.46 | 9.76 / 11.52 | 0.55 [0.51–0.65] | 15.82 | 14.18 [13.99–15.95] |
+| async before | 565.18 | 2.81 / 3.15 | 29.61 / 18.32 | — | 34.19 | 19.81 [16.20–24.71] |
+| async after | 565.18 | 2.79 / 3.05 | 25.03 / 15.31 | — | 29.40 | 16.66 [16.26–17.61] |
+
+All 20 measured verdicts passed with the expected marker. Sync splice time fell from 8% to 4% of the loop. Building the independent unit tests and linking the group still dominate. The verdict ranges overlap between series, and the async path never spliced. Its change illustrates host variability. These numbers give the native baseline for the async VM decision before affected-test selection.
+
 ## macOS first launch
 
 [macos-first-launch.sh](macos-first-launch.sh) builds fresh, linker-signed (ad hoc) code each run and times its first and second launch, sampling the CPU of `syspolicyd`, XProtect, and `amfid` around each.

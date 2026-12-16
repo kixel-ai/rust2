@@ -39,6 +39,7 @@ for arm in stock overlay; do
     (cd "$src" && cargo fetch --locked -q)
     "$bench/edit.sh" "$src/${edit[0]}" "${edit[1]}"
     build "$arm" 2>"$scratch/$arm.warm.log"
+    stat -c "$arm warm_bytes=%s" "$src/target/vango/debug/moq-relay"
 done
 
 for ((i = 1; i <= ${1:-5}; i++)); do
@@ -49,6 +50,7 @@ for ((i = 1; i <= ${1:-5}; i++)); do
         start=$EPOCHREALTIME
         build "$arm" 2>"$run.build"
         end=$EPOCHREALTIME
+        stat -c "$arm spliced_bytes=%s" "$src/target/vango/debug/moq-relay"
         "$bench/moq-relay.sh" "$src/target/vango" "$src/${edit[0]}" "$run.json"
         [[ $(jq -r .result "$run.json") == ok ]] || die "wrong marker in $run.log"
         if [[ $arm == overlay ]]; then
@@ -117,3 +119,12 @@ diff -u "$scratch/kla.cargo" "$scratch/kla.vango"
 grep -c 'class 2' "$scratch/kla.vango"
 cargo test --workspace
 "$vango" test --no-cache
+
+# A separate graph with doctests and independent unit tests. Check the marker in
+# the integration binary rather than inferring a test splice from the library.
+src=$scratch/verdict
+if [[ ! -d $src ]]; then checkout_moq "$spec" "$src"; fi
+cd "$src"
+[[ $(git rev-parse HEAD) == "$(jq -r .rev <<<"$spec")" ]] || die "wrong verdict corpus"
+cargo fetch --locked -q
+python3 "$bench/vango-verdict.py" "$vango" "$spec" "${1:-5}"

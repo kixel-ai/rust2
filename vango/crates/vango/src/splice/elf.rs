@@ -33,7 +33,7 @@
 //!    whatever the headers say, so they are loaded exactly there: behind everything else,
 //!    where nothing has to reach them.
 //!
-//! Behind those, not loaded, is what a debugger reads of the new code: see [`debug`].
+//! The non-loaded debug sections grow into one another or follow the new headers: see [`debug`].
 //!
 //! Anything the splice has no answer for is an error, and the caller links in full.
 
@@ -60,11 +60,16 @@ mod tls;
 pub struct Undo {
 	pub len: u64,
 	pub overwritten: Vec<(u64, Vec<u8>)>,
+	#[serde(default)]
+	moved: Vec<debug::Moved>,
 }
 
 impl Undo {
 	/// Bring the file back to what the linker wrote.
-	pub fn apply(&self, file: &File) -> std::io::Result<()> {
+	pub fn apply(&self, source: &File, file: &File) -> std::io::Result<()> {
+		for run in &self.moved {
+			copy_range(source, file, run.to, run.from, run.len)?;
+		}
 		for (offset, bytes) in self.overwritten.iter().rev() {
 			write_all_at(file, bytes, *offset)?;
 		}
@@ -101,13 +106,15 @@ pub fn splice(path: &Path, patch: &[u8]) -> anyhow::Result<Spliced> {
 	let mut undo = Undo {
 		len,
 		overwritten: Vec::new(),
+		moved: addition.described.moved,
 	};
 	write_all_at(file, &addition.appended, addition.offset)?;
 	write_all_at(file, &addition.headers, addition.headers_offset)?;
 	let mut end =
 		(addition.offset + addition.appended.len() as u64).max(addition.headers_offset + addition.headers.len() as u64);
-	for run in &addition.described.moved {
-		copy_within(file, run)?;
+	let source = File::open(path)?;
+	for run in &undo.moved {
+		copy_range(&source, file, run.from, run.to, run.len)?;
 		end = end.max(run.to + run.len);
 	}
 	for (offset, bytes) in &addition.described.written {
@@ -154,15 +161,14 @@ fn read_exact_at(mut file: &File, bytes: &mut [u8], offset: u64) -> std::io::Res
 	file.read_exact(bytes)
 }
 
-/// Writes a run of the file again behind where it is.
-fn copy_within(file: &File, moved: &debug::Moved) -> std::io::Result<()> {
-	let mut buffer = vec![0; moved.len.min(1 << 20) as usize];
-	let mut done = 0;
-	while done < moved.len {
-		let part = &mut buffer[..(moved.len - done).min(1 << 20) as usize];
-		read_exact_at(file, part, moved.from + done)?;
-		write_all_at(file, part, moved.to + done)?;
-		done += part.len() as u64;
+/// Source and destination are different files even when the ranges overlap.
+/// Let std use copy_file_range where the filesystem supports it.
+fn copy_range(mut source: &File, mut dest: &File, from: u64, to: u64, len: u64) -> std::io::Result<()> {
+	use std::io::{self, Read, Seek, SeekFrom};
+	source.seek(SeekFrom::Start(from))?;
+	dest.seek(SeekFrom::Start(to))?;
+	if io::copy(&mut source.take(len), &mut dest)? != len {
+		return Err(io::ErrorKind::UnexpectedEof.into());
 	}
 	Ok(())
 }

@@ -476,7 +476,7 @@ fn undo(record: &Record) -> Result<()> {
 	fs::copy(&record.exe, staged.path())?;
 	record
 		.undo
-		.apply(staged.as_file())
+		.apply(&fs::File::open(&record.exe)?, staged.as_file())
 		.with_context(|| format!("undoing the splice of {}", record.exe.display()))?;
 	staged.persist(&record.exe)?;
 	Ok(())
