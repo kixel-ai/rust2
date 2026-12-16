@@ -3832,9 +3832,16 @@ pub fn check_fields(value: ByteFields, borrowed: &ByteFields, batch: Vec<ByteFie
 			panic!("missing bytes")
 		};
 		for bytes in [&fields.payload, fields.extra.as_ref().unwrap(), &fields.parts[0], item] {
-			assert_eq!(bytes.as_ref(), &FIELD[..bytes.len()]);
-			if bytes.len() == FIELD.len() {
-				assert_eq!(bytes.as_ptr(), FIELD.as_ptr(), "a lent field was copied");
+			// Go copies small returns. Its fixture supplies the same large Rust
+			// subrange in every position, including behind both list pointers.
+			if value.payload.len() > FIELD.len() {
+				assert_eq!(bytes.as_ptr(), value.payload.as_ptr(), "a lent range was copied");
+				assert_eq!(bytes.len(), value.payload.len());
+			} else {
+				assert_eq!(bytes.as_ref(), &FIELD[..bytes.len()]);
+				if bytes.len() == FIELD.len() {
+					assert_eq!(bytes.as_ptr(), FIELD.as_ptr(), "a lent field was copied");
+				}
 			}
 			total += bytes.len();
 		}

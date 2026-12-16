@@ -705,6 +705,8 @@ extension Native {
 		private var held: [(Handle, Int)] = []
 		/// Each buffer given Rust to take, which the call frees unless it reached C.
 		private var given: [Buf] = []
+		/// Second owners borrowed by C, including elements of nested lists.
+		private var shared: [Buf] = []
 		private var reached = false
 		private let what: StaticString
 
@@ -712,9 +714,10 @@ extension Native {
 			self.what = what
 		}
 
-		/// Whether bytes lowered now are passed by value, which Rust takes: set once the
-		/// receiver, which Rust only reads, is lowered, and unset inside an array.
-		var take = false
+		/// Writeback frees old receiver fields. Only array elements borrow
+		/// a second owner until arena cleanup.
+		enum Mode { case receiver, argument, element }
+		var mode = Mode.receiver
 
 		func copy(_ bytes: UnsafeRawBufferPointer) -> Buf {
 			guard bytes.count > 0 else {
@@ -726,12 +729,16 @@ extension Native {
 			return Buf(ptr: block.assumingMemoryBound(to: UInt8.self), len: bytes.count, owner: nil)
 		}
 
-		/// `bytes` for Rust to read, copied here, or where `take`, Rust's own: a second owner
-		/// of a buffer it returned, else a copy it owns, which it takes without another.
+		/// Share Rust storage for immutable bytes and copy receiver views.
 		func buf(_ bytes: Bytes) -> Buf {
 			bytes.unsafeStorage.withUnsafeBytes { raw in
-				guard take else { return copy(raw) }
-				if let owner = bytes.unsafeOwner, raw.count > 0 { return give(owner.unsafeShare(raw)) }
+				if mode != .receiver, let owner = bytes.unsafeOwner, raw.count > 0 {
+					let buf = owner.unsafeShare(raw)
+					if mode == .argument { return give(buf) }
+					shared.append(buf)
+					return buf
+				}
+				guard mode == .argument else { return copy(raw) }
 				return give(Native.copy(view(raw)))
 			}
 		}
@@ -739,7 +746,7 @@ extension Native {
 		func buf(_ text: Swift.String) -> Buf {
 			var text = text
 			return text.withUTF8 { utf8 in
-				guard take else { return copy(UnsafeRawBufferPointer(utf8)) }
+				guard mode == .argument else { return copy(UnsafeRawBufferPointer(utf8)) }
 				return give(Native.copy(view(UnsafeRawBufferPointer(utf8))))
 			}
 		}
@@ -805,9 +812,9 @@ extension Native {
 			let array = UnsafeMutablePointer<C>.allocate(capacity: Swift.max(items.count, 1))
 			blocks.append(UnsafeMutableRawPointer(array))
 			// Rust only reads an array's items.
-			let take = self.take
-			self.take = false
-			defer { self.take = take }
+			let previous = mode
+			mode = .element
+			defer { mode = previous }
 			for (i, item) in items.enumerated() {
 				(array + i).initialize(to: try lower(item))
 			}
@@ -829,9 +836,9 @@ extension Native {
 			let array = UnsafeMutablePointer<C>.allocate(capacity: Swift.max(items.count, 1))
 			blocks.append(UnsafeMutableRawPointer(array))
 			// Rust only reads an array's items.
-			let take = self.take
-			self.take = false
-			defer { self.take = take }
+			let previous = mode
+			mode = .element
+			defer { mode = previous }
 			for i in 0..<items.count {
 				(array + i).initialize(to: try lower(items[i]))
 			}
@@ -843,6 +850,9 @@ extension Native {
 		func finish() {
 			for (handle, slot) in held {
 				handle.release(slot)
+			}
+			for buf in shared {
+				Native.free(buf)
 			}
 			if !reached {
 				for buf in given {

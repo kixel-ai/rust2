@@ -358,16 +358,24 @@ type held_ struct {
 	o any
 }
 
+// A receiver can be overwritten by Rust, which frees its old fields.
+// Only list elements borrow a second owner until arena cleanup.
+type bufferMode_ uint8
+
+const (
+	receiver_ bufferMode_ = iota
+	argument_
+	element_
+)
+
 // arena_ is what a call lowers nested values into, kept until it returns: the Go memory C
 // reads through it, pinned, and the objects whose handles it holds, kept reachable.
 type arena_ struct {
-	pins runtime.Pinner
-	held []held_
-	// The owners of Rust's buffers C reads.
-	kept []any
-	// Whether a buffer lowered now is passed by value, which Rust takes: set once the
-	// receiver, which Rust only reads, is lowered, and unset inside an array.
-	take bool
+	pins   runtime.Pinner
+	held   []held_
+	mode   bufferMode_
+	kept   []any
+	shared []cBuf
 	// Second owners of Rust's buffers lowered for Rust to take, freed here unless the
 	// call was made.
 	taken []cBuf
@@ -378,6 +386,9 @@ type arena_ struct {
 }
 
 func (a *arena_) finish() {
+	for _, buf := range a.shared {
+		cBufFree(buf)
+	}
 	if !a.made {
 		for _, buf := range a.taken {
 			cBufFree(buf)
@@ -427,26 +438,31 @@ func (a *arena_) fail(err error) {
 	}
 }
 
-// bufView is the buffer of b, which C reads during the call: Go's memory pinned, and
-// Rust's kept reachable, or where a.take, a second owner of it, which Rust takes.
+// bufView pins Go memory or shares a Rust range. Inside an array C borrows
+// that owner, so finish releases it even when the call succeeded.
 func (a *arena_) bufView(b std.Bytes) cBuf {
-	if a.take && b.Len() != 0 {
-		if ptr, n, owner := std.BytesTake_(b); owner != nil {
-			buf := cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n), owner: owner}
-			a.taken = append(a.taken, buf)
-			return buf
-		}
-	}
-	ptr, n, owner := std.BytesBuf_(b)
-	if n == 0 {
+	if b.Len() == 0 {
 		return cBuf{ptr: (*C.uint8_t)(emptyPtr_())}
 	}
+	if a.mode == receiver_ {
+		ptr, n, owner := std.BytesBuf_(b)
+		if owner == nil {
+			a.pins.Pin(ptr)
+		} else {
+			a.kept = append(a.kept, owner)
+		}
+		return cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n)}
+	}
+	ptr, n, owner := std.BytesTake_(b)
+	buf := cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n), owner: owner}
 	if owner == nil {
 		a.pins.Pin(ptr)
+	} else if a.mode == argument_ {
+		a.taken = append(a.taken, buf)
 	} else {
-		a.kept = append(a.kept, owner)
+		a.shared = append(a.shared, buf)
 	}
-	return cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n)}
+	return buf
 }
 
 func (a *arena_) bufStrOption(s *std.Str) cBuf {
@@ -509,12 +525,12 @@ func list_[T, CT any](a *arena_, items []T, lower func(T) CT) (*CT, C.size_t) {
 	}
 	out := make([]CT, len(items))
 	// Rust only reads an array's items.
-	take := a.take
-	a.take = false
+	mode := a.mode
+	a.mode = element_
 	for i, item := range items {
 		out[i] = lower(item)
 	}
-	a.take = take
+	a.mode = mode
 	a.pins.Pin(&out[0])
 	return &out[0], C.size_t(len(items))
 }
@@ -527,12 +543,12 @@ func map_[K comparable, V, CT any](a *arena_, m map[K]V, lower func(K, V) CT) (*
 	}
 	out := make([]CT, 0, len(m))
 	// Rust only reads an array's items.
-	take := a.take
-	a.take = false
+	mode := a.mode
+	a.mode = element_
 	for k, v := range m {
 		out = append(out, lower(k, v))
 	}
-	a.take = take
+	a.mode = mode
 	a.pins.Pin(&out[0])
 	return &out[0], C.size_t(len(out))
 }

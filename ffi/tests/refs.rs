@@ -1348,3 +1348,22 @@ fn buffer_taken_ends_its_borrows() {
 	// SAFETY: a borrow `lend` made, whose node outlives the buffer.
 	assert!(matches!(unsafe { rt::UsedBytes::of(r, WHAT) }, Err(Status::Outlived)));
 }
+
+/// A copy-only handle returned as an Arc must keep that allocation alive, even
+/// though a call only peeks at its value and never takes a checked borrow.
+#[test]
+fn plain_handle_keeps_the_returned_arc() {
+	use std::sync::Arc;
+	let value = Arc::new(42_u32);
+	let weak = Arc::downgrade(&value);
+	let handle = rt::Plain::of_arc(value);
+	// SAFETY: the handle holds the returned count until the one free below.
+	unsafe {
+		let peek = rt::Plain::<u32>::peek(handle, WHAT);
+		assert_eq!(*peek, 42);
+		assert_eq!(std::ptr::from_ref(&*peek), weak.as_ptr());
+		assert!(!rt::Plain::<u32>::borrowed(handle, WHAT));
+		rt::Plain::<u32>::free(handle);
+	}
+	assert!(weak.upgrade().is_none());
+}

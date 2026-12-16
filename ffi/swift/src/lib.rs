@@ -2622,7 +2622,7 @@ impl<'a> Gen<'a> {
 				format!("let a_ = Native.Arena(\"{host}\")\ndefer {{ a_.finish() }}"),
 			);
 			// Past the receiver, which Rust only reads, Rust takes each value passed.
-			prelude.push("a_.take = true".to_string());
+			prelude.push("a_.mode = .argument".to_string());
 		}
 		let after: Vec<String> = args.iter().flat_map(|a| a.after.clone()).collect();
 		if !after.is_empty() {
@@ -3161,7 +3161,7 @@ impl<'a> Gen<'a> {
 		if arena {
 			lines.insert(
 				0,
-				format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}\na_.take = true"),
+				format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}\na_.mode = .argument"),
 			);
 		}
 		lines.join("\n")

@@ -3713,7 +3713,7 @@ impl<'a> Gen<'a> {
 		let mut body = nils;
 		if arena {
 			body.push("a_ := &arena_{}\ndefer a_.finish()".to_string());
-			prelude.insert(take_at, "a_.take = true".to_string());
+			prelude.insert(take_at, "a_.mode = argument_".to_string());
 		}
 		body.extend(prelude);
 		// Converted first, as a conversion may panic or fail the call: then the arena frees
@@ -4122,7 +4122,7 @@ impl<'a> Gen<'a> {
 		let mut lines = Vec::new();
 		let mut after = String::new();
 		if *ty != Type::Unit {
-			lines.push("a_ := &arena_{}\ndefer a_.finish()\na_.take = true".to_string());
+			lines.push("a_ := &arena_{}\ndefer a_.finish()\na_.mode = argument_".to_string());
 			lines.push(format!("l_ := {}", self.lower(ty, e)));
 			lines.push("if a_.err != nil {\n\tpanic(a_.err)\n}\na_.made = true".to_string());
 			args.push("l_".to_string());

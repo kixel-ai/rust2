@@ -21,10 +21,9 @@
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
 //! returns, or once the thread it stays on exits, unless a borrow another thread may use is
-//! lent through it. No value owns one and none is freed by C: a
-//! scan of every derived node gives the dead ones back once the free ones run out, and the
-//! pool doubles whenever a scan frees fewer than half, when more than half are live, so past
-//! its first batch it holds fewer than four times as many as ever lived at once. A thread
+//! lent through it. No value owns one and none is freed by C: the pool
+//! visits one fixed-size chunk at a time, scanning ahead of demand so a live chunk
+//! does not force growth while earlier scans left spares. A thread
 //! making the same join or `&T` of a value that is not `Sync` again, as a getter polled in a
 //! loop does, gets the node it made before while that stands. A use may read a derived node as the scan frees it, so a node's fields
 //! are atomics, read as a sequence lock is: a read stands only if the node's state, which its
@@ -197,11 +196,16 @@ const BATCH: usize = super::NODES;
 struct Pool {
 	chunks: Vec<&'static [Derived]>,
 	free: Vec<&'static Derived>,
+	/// Next chunk in the sweep, and allocations left before its turn.
+	next: usize,
+	remaining: usize,
 }
 
 static POOL: StaticMutex<Pool> = StaticMutex::new(Pool {
 	chunks: Vec::new(),
 	free: Vec::new(),
+	next: 0,
+	remaining: 0,
 });
 
 /// The pool, whose lock no code holding it can poison.
@@ -210,22 +214,24 @@ fn pool() -> impl std::ops::DerefMut<Target = Pool> {
 }
 
 impl Pool {
-	/// Free every dead node, then make more if fewer than half of them were: under the pool's
-	/// lock, which a thread wanting a node meanwhile waits on, as it would for the scan.
-	fn refill(&mut self) {
-		let made: usize = self.chunks.iter().map(|chunk| chunk.len()).sum();
-		let dead = self
-			.chunks
-			.iter()
-			.flat_map(|chunk| chunk.iter())
-			.filter(|node| node.reclaim());
-		self.free.extend(dead);
-		if self.free.len() < made / 2 || self.free.is_empty() {
+	/// Scan twice as fast as we consume nodes, while fewer than half are free.
+	/// Each visit is bounded even after a large burst. An odd generation excludes
+	/// both free nodes and nodes still being initialized outside the pool lock.
+	fn take(&mut self) -> &'static Derived {
+		if self.remaining == 0 && self.free.len() * 2 < self.chunks.len() * BATCH {
+			let chunk = self.chunks[self.next];
+			self.free.extend(chunk.iter().filter(|node| node.reclaim()));
+			self.next = (self.next + 1) % self.chunks.len();
+			self.remaining = BATCH / 2;
+		}
+		if self.free.is_empty() {
 			// Nodes are never freed to the allocator, so their memory stays a node's.
-			let chunk: &'static [Derived] = Box::leak((0..made.max(BATCH)).map(|_| Derived::new()).collect());
+			let chunk: &'static [Derived] = Box::leak((0..BATCH).map(|_| Derived::new()).collect());
 			self.chunks.push(chunk);
 			self.free.extend(chunk);
 		}
+		self.remaining = self.remaining.saturating_sub(1);
+		self.free.pop().expect("a fresh chunk is nonempty")
 	}
 }
 
@@ -247,13 +253,7 @@ impl Derived {
 	/// names, and no use holds it. Its generation and borrow are read before it goes live,
 	/// as once it is, a parent moving on lets a scan free it and another thread reuse it.
 	fn make(parents: [Option<Lend>; 2], thread: usize) -> Made {
-		let node = {
-			let mut pool = pool();
-			if pool.free.is_empty() {
-				pool.refill();
-			}
-			pool.free.pop().expect("a refill leaves a free node")
-		};
+		let node = pool().take();
 		// A use reading these past its first check of the state, which this node's free moved
 		// on before, sees that free by its fence, so its second check fails.
 		fence(Release);
@@ -673,7 +673,7 @@ impl Roots {
 			.filter(|own| own.how == Use::Exclusive)
 			.expect("only a `RefMut`'s `&mut` use lends mutably");
 		let node = own.node;
-		let state = *own.loan.get_or_insert_with(|| lend::bump(&node.state, true));
+		let state = *own.loan.get_or_insert_with(|| lend::lend_derived(&node.state));
 		Lend {
 			state,
 			..node.lend(MUT)
@@ -1102,5 +1102,5 @@ fn home() -> Lend {
 /// How many derived nodes the pool has made, which a test reads to see it reclaim them.
 #[cfg(test)]
 pub fn made() -> usize {
-	pool().chunks.iter().map(|chunk| chunk.len()).sum()
+	pool().chunks.len() * BATCH
 }

@@ -1455,6 +1455,55 @@ fn column() -> usize {
 		.unwrap_or(0)
 }
 
+/// An unchecked Copy handle with no escaping borrows. Keep even a returned
+/// Arc's allocation alive while skipping the lender and its synchronization.
+pub struct Plain<T>(std::marker::PhantomData<T>);
+
+impl<T: Copy + Send + Sync + 'static> Plain<T> {
+	/// Own a copy until the caller frees its handle.
+	pub fn new(value: T) -> *const c_void {
+		Self::of_arc(Arc::new(value))
+	}
+
+	/// Transfer one strong count to the caller.
+	pub fn of_arc(value: Arc<T>) -> *const c_void {
+		Arc::into_raw(value).cast()
+	}
+
+	/// Read a live handle for this call.
+	///
+	/// # Safety
+	/// The handle came from this type and stays live for the borrow.
+	pub unsafe fn peek<'a>(handle: *const c_void, what: &str) -> Peek<'a, T> {
+		if handle.is_null() {
+			fail(what, "a handle is null");
+		}
+		// SAFETY: the caller keeps this Arc count alive.
+		Peek(unsafe { &*handle.cast::<T>() })
+	}
+
+	/// No operation holds a conflicting borrow of this type.
+	///
+	/// # Safety
+	/// As [`Self::peek`].
+	pub unsafe fn borrowed(handle: *const c_void, what: &str) -> bool {
+		// SAFETY: the caller's contract.
+		let _ = unsafe { Self::peek(handle, what) };
+		false
+	}
+
+	/// Release the caller's count.
+	///
+	/// # Safety
+	/// The handle is null or a live handle of this type, released once.
+	pub unsafe fn free(handle: *const c_void) {
+		if !handle.is_null() {
+			// SAFETY: the caller returns the count from of_arc exactly once.
+			drop(unsafe { Arc::from_raw(handle.cast::<T>()) });
+		}
+	}
+}
+
 /// A value behind a handle: shared through an `Arc`, and borrowed as Rust borrows it, with
 /// the borrow checked at run time by its [`Node`], which says how. A value that is not
 /// `Sync` is shared on one thread at a time: its lock is that thread's id, and the node's
@@ -2151,7 +2200,7 @@ impl<T> Object<T> {
 	/// [`Self::lender`] of a value that is not `Sync`, held on one thread at a time.
 	///
 	/// # Safety
-	/// As [`Self::lender`].
+	/// As [`Self::lender`]. The local borrow being lent is held until publication.
 	pub unsafe fn lender_local(handle: *const c_void, what: &str) -> Lender
 	where
 		T: Send + 'static,

@@ -43,6 +43,9 @@ pub(crate) const USER: u64 = 8;
 pub(crate) const USERS: u64 = 0x3FF * USER;
 /// The bits of a state saying who holds the node now, which a borrow lent from it never names.
 pub(crate) const HELD: u64 = EXCL | ONE | USERS;
+/// On a value's own node (never held exclusively through this word), a shared
+/// loan names this epoch. Like EXCL, this is invisible to borrowers.
+const PUBLISHED: u64 = EXCL;
 /// One epoch, in a node's state, where the epoch sits above the rest: 51 bits, which no
 /// process bumps one node through.
 pub(crate) const EPOCH: u64 = USERS + USER;
@@ -84,7 +87,7 @@ impl Lend {
 			at: std::ptr::from_ref(node)
 				.cast::<()>()
 				.map_addr(|at| at | if local { LOCAL } else { 0 }),
-			state: node.state(),
+			state: node.publish(local),
 		}
 	}
 
@@ -114,9 +117,8 @@ impl Lend {
 /// The borrow state of one value, an owned handle's or a lent one's.
 #[repr(C)]
 pub struct Node {
-	/// The epoch, shifted above [`LENT_MUT`] and the count of [`USERS`]: bumped each time the
-	/// value is changed through an exclusive borrow, moved out, or dropped, or the handle is
-	/// freed, so no borrow lent from it outlives any of them, and again as the node is reused.
+	/// The epoch, shifted above [`LENT_MUT`] and the count of [`USERS`]. A published
+	/// epoch ends on mutation, move, drop, handle release or node recycling.
 	/// First, as a derived node's is, so a [`Lend`] reads either alike.
 	state: AtomicU64,
 	/// The value's lock.
@@ -216,6 +218,7 @@ impl Node {
 			*node.depth.get() = depth;
 		}
 		node.holder.store(std::ptr::null_mut(), Relaxed);
+		node.borrow.pinnable.store(false, Relaxed);
 		node.borrow.set(lock);
 		node
 	}
@@ -287,17 +290,33 @@ impl Node {
 		lent(self.state.load(Acquire))
 	}
 
-	/// Move to the next epoch, ending every borrow lent from the value and its mutable loan.
+	/// Only a local lender can be pinned. Publish that fact under its lock, before
+	/// the loan escapes. Even a handle release with a future still holding the
+	/// value must not clear it: it lasts until the node is recycled.
+	fn publish(&self, local: bool) -> u64 {
+		if local {
+			self.borrow.pinnable.store(true, Relaxed);
+		}
+		let now = self.state.load(Acquire);
+		if now & (PUBLISHED | LENT_MUT) != 0 {
+			return lent(now);
+		}
+		lent(self.state.fetch_or(PUBLISHED, AcqRel))
+	}
+
+	/// End the current epoch only if a borrow could still name it.
 	#[inline]
 	pub fn bump(&self) {
-		bump(&self.state, false);
+		if self.state.load(Acquire) & (PUBLISHED | LENT_MUT) != 0 {
+			advance(&self.state, false, PUBLISHED);
+		}
 	}
 
 	/// Move to the next epoch lent mutably, as a call lending the value as `&mut` does: the
 	/// state a borrow of that loan names.
 	#[inline]
 	pub fn lend_mut(&self) -> u64 {
-		bump(&self.state, true)
+		advance(&self.state, true, PUBLISHED)
 	}
 
 	/// Whether the value is lent mutably now, which [`Self::touch`] would end.
@@ -338,15 +357,21 @@ impl Node {
 	}
 }
 
-/// Move `state` to its next epoch, lent mutably if `lent_mut`, keeping who holds it: what a
-/// borrow lent after names. Whoever bumps holds the node alone, so no use is in progress.
-/// Out of line: every export changing a value through `&mut` ends with one, and a copy of the
-/// loop in each would grow the module more than the call costs beside its atomics.
+/// Publish a derived mutable loan without clearing its exclusive hold.
+pub fn lend_derived(state: &AtomicU64) -> u64 {
+	advance(state, true, 0)
+}
+
 #[inline(never)]
-pub fn bump(state: &AtomicU64, lent_mut: bool) -> u64 {
+fn advance(state: &AtomicU64, lent_mut: bool, clear: u64) -> u64 {
 	let mut now = state.load(Relaxed);
 	loop {
-		let next = ((now & !LENT_MUT) + EPOCH) | if lent_mut { LENT_MUT } else { 0 };
+		// Handle release and a future finishing a write can both pass the
+		// fast check. Only the first to retire their publication advances it.
+		if !lent_mut && now & (PUBLISHED | LENT_MUT) == 0 {
+			return lent(now);
+		}
+		let next = ((now & !(LENT_MUT | clear)) + EPOCH) | if lent_mut { LENT_MUT } else { 0 };
 		match state.compare_exchange_weak(now, next, Release, Relaxed) {
 			Ok(_) => return lent(next),
 			Err(was) => now = was,

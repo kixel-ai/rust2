@@ -1689,6 +1689,56 @@ generator changes prevent attributing every difference to LTO alone.
 | `libmoq.so`, with the Kotlin and Dart glue | 39,847 KiB | 39,847 KiB |
 | `python/libmoq.so`, the CPython extension | 35,277 KiB | 35,277 KiB |
 
+## Runtime and async construction, 2026-12-16
+
+Compared d087fa8a7e with e0de6bdd19 on azure-x64, Linux x86_64, using the pinned
+MoQ C export. The subsequent publication retry guard and explicit Send eligibility
+check are outside this measurement. Run `RUST2_COUNT_LANGS=c nix develop .#bench
+--command quest gate just ffi count run`, then `nix develop .#bench --command
+quest gate just ffi bench-program c`. Counts cover the entire case. Times are
+one warm sample on a shared host, so use the instruction counts for comparisons.
+
+| C case | instructions before | after | wall ns before | after |
+|---|---:|---:|---:|---:|
+| call | 10,200,025 | 10,200,025 | 30.4 | 25.2 |
+| getter | 6,800,027 | 6,800,027 | 19.0 | 15.9 |
+| object | 47,200,027 | 44,900,027 | 111.9 | 74.2 |
+| stamped | 187,052,398 | 185,807,398 | 424.2 | 401.5 |
+| write | 173,013,811 | 171,768,811 | 368.3 | 290.9 |
+| ready | 353,281,901 | 352,921,901 | 637.1 | 522.9 |
+| woken | 517,291,211 | 516,782,211 | 1011.7 | 679.4 |
+| shared:call | — | — | 592.4 | 738.4 |
+| own:call | — | — | 397.9 | 746.2 |
+
+The generated `ffi/target/export/moq/src/lib.rs` shrank from 10,235,374 to
+10,107,259 bytes. Counting `rt::Future::{new,unsent,lending}(async move` sites
+gives 726 → 363. Each pair now constructs the same future type.
+With `nm -S -C --defined-only` on the release `libmoq.so`, sum unique
+addresses matching the generated constructor names (strip `moq_make_`),
+their `_start` entries and the private `moq::moq_make_*` functions themselves.
+Those entry bodies plus helpers grew slightly, 269,172 → 269,776 bytes.
+The whole library's `.text` (`size -A`) fell 36,363,063 → 35,952,951 bytes
+across all changes. The smaller source does not imply smaller entry points.
+The object case saved 23 instructions per iteration. The concurrent call
+timings went up despite the unchanged single-thread call count. The single
+samples cannot isolate contention from host noise.
+
+Two focused controls measure the work directly.
+
+- Count entries to `Derived::reclaim` in a fresh process. Keep 4,097 independent
+  `Object<u32>` handles alive, each lending once via `borrow_mut`, `lends_mut(false)`
+  and `Ref::new_mut`. Reset the counter after each allocation. Both runs visited
+  8,160 nodes, but the busiest allocation visited 4,096 → 32. Scanning one chunk
+  every 16 allocations spreads that work across calls. This bounds the scan,
+  not the time waiting for the pool lock.
+- In the Go API fixture, count ownerless `arena_.bufView` results while lowering
+  the four `CheckFields` arguments with the same 1,022-byte Rust subrange in
+  each field. Ten → zero ownerless views means 10,220 → zero payload bytes
+  copied by `bytes_in` on those paths. Go checks the original subrange address
+  before lowering. Rust checks that all 16 pointers from Go match each other,
+  so a shared copy could pass. For Swift, Rust checks all 16 pointers against
+  the original 128-byte range. Host-owned inputs still require copies.
+
 ## Glue size levers
 
 Measured on fedora on 2026-11-29, through `quest gate`, at the pinned moq stand-in with

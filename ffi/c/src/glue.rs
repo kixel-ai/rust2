@@ -955,6 +955,8 @@ pub fn resolve(path: &Path) -> Result<PathBuf, String> {
 
 struct Gen<'a> {
 	abi: &'a Abi<'a>,
+	/// Copy handles used only by value or peeked at during a call.
+	plain: Vec<bool>,
 	/// The exported packages, for the docs.
 	packages: String,
 	/// The header's contract, which `<prefix>_contract` returns.
@@ -991,6 +993,8 @@ struct Gen<'a> {
 	/// Where each C function's `C-unwind` body is named under `kotlin`: no C name is it or
 	/// starts with it and a `_`.
 	unwind: String,
+	/// Namespace of private future constructors.
+	make: String,
 	/// Whether the C functions being written are ones only C calls, which [`C_ONLY`] gates.
 	c_only: bool,
 }
@@ -1021,7 +1025,44 @@ pub struct Glue {
 impl Lib<'_> {
 	/// Generate the crate's C functions.
 	pub fn generate(&self) -> Glue {
+		// Even an unchecked object may lend through a twin or a legacy
+		// receiver, or be held by a future. Exclude all their inputs.
+		let api = self.abi.api;
+		let mut plain: Vec<_> = (0..api.objects.len())
+			.map(|i| {
+				!self.abi.checked[i]
+					&& api.auto_copy(&Type::Object(i))
+					&& api.objects[i].send
+					&& !self.abi.held[i]
+					&& api.objects[i].opaque.is_none()
+			})
+			.collect();
+		let mut held = Vec::new();
+		let functions = api
+			.functions
+			.iter()
+			.chain(api.records.iter().flat_map(|r| &r.methods))
+			.chain(api.enums.iter().flat_map(|e| &e.methods))
+			.map(|f| (None, f))
+			.chain(
+				api.objects
+					.iter()
+					.enumerate()
+					.flat_map(|(i, o)| o.methods.iter().map(move |f| (Some(i), f))),
+			);
+		for (owner, f) in functions {
+			if f.future || f.lends || f.lends_mut || !f.lenders.is_empty() || !f.loans.is_empty() {
+				held.extend(owner);
+				for param in &f.params {
+					api.handles(&param.ty, &mut held, &mut Vec::new());
+				}
+			}
+		}
+		for i in held {
+			plain[i] = false;
+		}
 		let mut generator = Gen {
+			plain,
 			abi: self.abi,
 			packages: self.facade.name.clone(),
 			contract: self.contract,
@@ -1038,6 +1079,7 @@ impl Lib<'_> {
 			node: self.node,
 			variants: String::new(),
 			unwind: self.abi.space("unwind"),
+			make: self.abi.space("make"),
 			c_only: false,
 		};
 		generator.lib();
@@ -1322,9 +1364,16 @@ impl Gen<'_> {
 		}
 	}
 
+	/// One representation for all producers and consumers of this handle.
+	fn handle(&self, i: usize) -> String {
+		let kind = if self.plain[i] { "Plain" } else { "Object" };
+		format!("rt::{kind}::<{}>", self.object_path(i))
+	}
+
 	/// A new handle owning `e`, a value of object `i`'s type.
 	fn new_object(&self, i: usize, e: &str) -> String {
 		match self.abi.api.objects[i].send {
+			true if self.plain[i] => format!("rt::Plain::new({e})"),
 			true => format!("rt::Object::new({e})"),
 			false => format!("rt::Object::unsent({e})"),
 		}
@@ -1592,7 +1641,7 @@ impl Gen<'_> {
 				};
 				let value = match (object.copy, self.reserved.get()) {
 					// One no export can misuse is copied out uncounted, as it is borrowed.
-					(true, _) if !self.abi.checked[*i] => format!("*unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
+					(true, _) if !self.abi.checked[*i] => format!("*unsafe {{ {}::peek({e}, w) }}", self.handle(*i)),
 					// Reserved, it is borrowed until the call's moves are made.
 					(true, true) => format!(
 						"unsafe {{ if {move_copies} {{ rt::Object::<{path}>::taken({e}) }} else {{ rt::Object::<{path}>::held({e}) }} }}"
@@ -1829,7 +1878,7 @@ impl Gen<'_> {
 				let Type::Object(i) = **inner else {
 					unreachable!("an Arc is of an object")
 				};
-				format!("rt::Object::<{}>::of_arc({e})", self.object_path(i))
+				format!("{}::of_arc({e})", self.handle(i))
 			}
 			Type::Ref(_, inner) => match &**inner {
 				Type::Str | Type::Slice | Type::Path => self.lower(inner, e),
@@ -1921,10 +1970,7 @@ impl Gen<'_> {
 					.collect();
 				(!frees.is_empty()).then(|| frees.join(" "))
 			}
-			Type::Object(i) => Some(format!(
-				"unsafe {{ rt::Object::<{}>::free({e}) }};",
-				self.object_path(*i)
-			)),
+			Type::Object(i) => Some(format!("unsafe {{ {}::free({e}) }};", self.handle(*i))),
 			Type::Record(i) if self.abi.owns(ty) => Some(format!("free_{}({e});", self.abi.record(*i))),
 			Type::Enum(i) if self.abi.owns(ty) => Some(format!("free_{}({e});", self.abi.enumeration(*i))),
 			_ => None,
@@ -2222,8 +2268,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			let name = self.abi.object(i);
 			let stem = crate::abi::stem(&name);
 			let path = self.object_path(i);
+			let handle = self.handle(i);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_free(this: *const ::std::ffi::c_void) {{\n\tunsafe {{ rt::Object::<{path}>::free(this) }}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_free(this: *const ::std::ffi::c_void) {{\n\tunsafe {{ {handle}::free(this) }}\n}}\n"
 			));
 			// `_drop_signal`, Go's and Kotlin's, which the header leaves out, calls `commit`
 			// with `data`, if any, once the drop can no longer fail, before the value's `Drop`.
@@ -2250,7 +2297,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 			if object.shared {
 				self.export(format!(
-					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_borrowed(this: *const ::std::ffi::c_void) -> bool {{\n\tunsafe {{ rt::Object::<{path}>::borrowed(this, \"{stem}_borrowed\") }}\n}}\n"
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_borrowed(this: *const ::std::ffi::c_void) -> bool {{\n\tunsafe {{ {handle}::borrowed(this, \"{stem}_borrowed\") }}\n}}\n"
 				));
 			}
 			let borrow = self.shared(i);
@@ -2260,7 +2307,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			self.checking.set(true);
 			let borrowing = |e: &str| match self.abi.checked[i] {
 				true => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
-				false => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
+				false => format!("unsafe {{ {handle}::peek({e}, w) }}"),
 			};
 			let borrowing: Vec<String> = ["this", "a", "b"].into_iter().map(borrowing).collect();
 			self.checking.set(false);
@@ -3334,10 +3381,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		// A type no export can misuse is borrowed shared for a call uncounted.
 		if !exclusive && !future && !self.abi.checked[i] {
-			return (
-				binding,
-				format!("unsafe {{ rt::Object::<{}>::peek({c}, w) }}", self.object_path(i)),
-			);
+			return (binding, format!("unsafe {{ {}::peek({c}, w) }}", self.handle(i)));
 		}
 		// A borrow that excludes writes past a shared call names the function holding it,
 		// for a check it refuses meanwhile to report.
@@ -4004,8 +4048,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				.enumerate()
 				.map(|(n, out)| format!("let {out} = outs[{n}];\n\t\t\t"))
 				.collect();
-			// The make's body, emitted again inside `<fn>_start` so its aborts name the
-			// function C called.
+			// One async block gives both entries the same future and lowering types.
+			// Pass the entry's name through for failures and retain its own home dispatch.
 			let make = format!(
 				"{body}{now}\n\trt::Future::{}(async move {{ {later} }}, move |result, outs: &[*mut ::std::ffi::c_void], err: *mut ::std::ffi::c_void| -> i32 {{\n\t\tlet _ = (outs, err);\n\t\t{bind}{}\n\t}})",
 				match (function.send, self.abi.unsent_future(function)) {
@@ -4016,6 +4060,23 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				self.finish(function, &ok, ("v", "rt::READY", "rt::ERROR"))
 			);
 			self.checking.set(false);
+			let helper = format!("{}_{name}", self.make);
+			let (ret, body, propagate) = match status {
+				Some(_) => (
+					"::std::result::Result<*mut rt::Future, rt::Status>",
+					format!("Ok({{\n\t{make}\n\t}})"),
+					"?",
+				),
+				None => ("*mut rt::Future", make, ""),
+			};
+			if self.c_only {
+				self.out.push_str(C_ONLY);
+			}
+			self.item(format!(
+				"unsafe fn {helper}(w: &'static str, {}) -> {ret} {{\n\tlet _ = w;\n\t{body}\n}}\n",
+				params.join(", ")
+			));
+			let make = format!("unsafe {{ {helper}(w, {}) }}{propagate}", names(&params));
 			let status_param = status.map(|status| format!("{status}: *mut i32"));
 			let make_params: Vec<String> = params.iter().chain(&status_param).cloned().collect();
 			self.export(format!(
@@ -4060,9 +4121,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				.chain(["future: *mut *mut rt::Future".to_string()])
 				.chain(status_param)
 				.collect();
-			let started = format!(
-				"let made = {{\n\t{make}\n\t}};\n\tunsafe {{ rt::Future::start(made, &[{outs}], {err}, future, w) }}"
-			);
+			let started =
+				format!("let made = {make};\n\tunsafe {{ rt::Future::start(made, &[{outs}], {err}, future, w) }}");
 			self.export(format!(
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}({}) -> i32 {{\n\tlet w = \"{}\";\n\tlet _ = w;\n\t{}{}\n}}\n",
 				start.name,

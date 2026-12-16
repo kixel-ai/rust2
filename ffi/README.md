@@ -783,12 +783,12 @@ in the [generation benchmark](../bench/generation/README.md).
 
 The glue depends on the runtime, [`rust2-std`](std/lib.rs), from crates.io, so every
 glue crate one library links, such as each of a family's crates', shares one borrow table,
-one set of thread ids, one pool of lender nodes, and one future executor. A handle's borrow
-state lives in a [node](std/lend.rs) of that pool, whose memory never returns to the
-allocator: a borrow lent from the handle names the node and its epoch, which moves on as the
-value changes through `&mut`, moves out, or drops, and again before the node holds another
-value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. A
-node goes free only as its handle's last free, which no use may race. A borrow Rust returns,
+one set of thread ids, one pool of lender nodes, and one future executor. Unchecked `Copy + Send + Sync`
+handles that cannot lend or be held across a call can use a plain `Arc`. Other handles
+keep a stable [node](std/lend.rs) whose memory never returns to the allocator. Each
+loan names a node and its epoch. Mutation, move, drop, handle release or recycling
+ends a published epoch once, so a stale borrow fails with `STD_STATUS_OUTLIVED`.
+A node goes free only at its handle's last free, which no use may race. A borrow Rust returns,
 a [`Ref`](std/refs.rs), names its lender and the state it was lent at: a handle's
 node, or a derived node of a second pool, which a `&mut`, a borrow of more than one lender,
 or a `&T` of a value that is not `Sync` takes, and which names its own lenders in turn. A use
@@ -800,8 +800,9 @@ own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, a
 once a state it names moves on, which never moves back, or once the thread it stays on exits
 (a `&T` of a value that is not `Sync`, or a `RefMut` of one that is not `Send`, unless that
 `RefMut` lent a borrow another thread may use), after which a use fails with
-`STD_STATUS_OUTLIVED`; a scan frees dead ones no use holds when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
-past its first batch, under four times the most ever live.
+`STD_STATUS_OUTLIVED`. When fewer than half the nodes are free, allocation scans one
+chunk every half chunk of allocations under the pool lock, reclaiming dead nodes no
+use holds. An empty free list grows by one chunk.
 
 The runtime's version is
 `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
@@ -1668,8 +1669,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   once Rust ran.
 - **Bytes** are the runtime's `Bytes`, a `RandomAccessCollection` of `UInt8` whose slices
   are `Bytes` too. Bytes Rust returns lend its buffer until Swift releases the last `Bytes`
-  or slice reading it, and pass back to Rust as a second owner of it, with no copy, except
-  as an array's items or behind a pointer, which Rust only reads and so copies. Swift's
+  or slice reading it. An immutable buffer can pass back as a second owner even in
+  an array, where the call releases that owner after Rust reads it. Direct receiver
+  fields and conversions requiring mutable storage still copy. Swift's
   own, made with `Bytes(data)` or from any sequence of bytes, Rust copies once where it
   keeps them. `bytes.data` is a `Data`: Swift's as they are, and Rust's copied, so nothing
   writes into a buffer Rust shares, and `bytes.withSpan` lends them in place as a
