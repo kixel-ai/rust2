@@ -202,6 +202,15 @@ impl Resolver {
 	}
 }
 
+/// A file or listing changed during the compile may differ from what the compiler read.
+fn unchanged(path: &Path, started: SystemTime) -> Result<fs::Metadata, String> {
+	let metadata = fs::metadata(path).map_err(|error| format!("reading input {}: {error}", path.display()))?;
+	if metadata.modified().map_err(|error| error.to_string())? > started {
+		return Err(format!("input {} changed during the compile", path.display()));
+	}
+	Ok(metadata)
+}
+
 /// The current digest of a traced input of `kind`, `NotFound` when it no longer exists as that kind.
 pub fn traced_digest(state: &State, kind: &str, path: &Path) -> io::Result<Digest> {
 	match kind {
@@ -525,7 +534,8 @@ impl<'a> Session<'a> {
 		}
 		// An untraced result may have read a file the key never names, so it never serves a traced compile.
 		// Where a filter cannot install, such as under another tracer, compiles run untraced.
-		let traced = Trace::probe()
+		let traced = state
+			.probe_trace()
 			.inspect_err(|error| {
 				if error.kind() != io::ErrorKind::Unsupported {
 					crate::telemetry::incomplete();
@@ -703,7 +713,7 @@ impl<'a> Session<'a> {
 		// A caller remap or an absolute source already pins the host cwd in the key. Keep
 		// that cwd for rustc too, including its debug info and the caller's remap rules.
 		let incremental = (!cold && remap.is_some())
-			.then(|| seed::Incremental::prepare(&cwd, &out_dir, unit, &mut key))
+			.then(|| seed::Incremental::prepare(&state, &cwd, &out_dir, unit, &mut key))
 			.flatten();
 		let out_dir = html.as_ref().map_or(out_dir, |html| html.0.path().to_owned());
 		Ok(Self {
@@ -1177,14 +1187,10 @@ impl<'a> Session<'a> {
 			if inputs.contains_key(&name) {
 				continue;
 			}
-			let metadata = fs::metadata(&path).map_err(|error| format!("reading input {}: {error}", path.display()))?;
-			if metadata.modified().map_err(|error| error.to_string())? > compiled.started {
-				return Err(format!("input {} changed during the compile", path.display()).into());
-			}
 			let digest = self
 				.resolver
 				.state
-				.digest_file(&path, &metadata)
+				.digest_file(&path, &unchanged(&path, compiled.started)?)
 				.map_err(|error| error.to_string())?;
 			inputs.insert(name, digest);
 		}
@@ -1222,16 +1228,21 @@ impl<'a> Session<'a> {
 				if inputs.contains_key(&name) {
 					continue;
 				}
-				// A file's content or a directory's entries that changed during the compile may not be what it read.
-				if let Input::File(path) | Input::Listing(path) = &input {
-					let modified = fs::metadata(path)
-						.and_then(|metadata| metadata.modified())
-						.map_err(|error| format!("reading input {}: {error}", path.display()))?;
-					if modified > compiled.started {
-						return Err(format!("input {} changed during the compile", path.display()).into());
+				// Reads::inputs already classified these paths. Reuse the timestamp check's
+				// metadata for files and keep no-follow observations keyed separately above.
+				let digest = match &input {
+					Input::File(path) => self
+						.resolver
+						.state
+						.digest_file(path, &unchanged(path, compiled.started)?),
+					Input::Listing(path) => {
+						unchanged(path, compiled.started)?;
+						traced_digest(&self.resolver.state, kind, path)
 					}
+					Input::Directory(_) => Ok(marker(b"dir")),
+					Input::Absent(_) => Ok(marker(b"absent")),
 				}
-				let digest = self.resolver.digest(&name).map_err(|error| error.to_string())?;
+				.map_err(|error| error.to_string())?;
 				inputs.insert(name, digest);
 			}
 		}

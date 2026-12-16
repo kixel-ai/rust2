@@ -254,7 +254,7 @@ fn mounted_reads_and_directory_descriptors_name_the_host() {
 	fs::create_dir(&inc).unwrap();
 	fs::write(ws.join("relative"), "read").unwrap();
 	fs::write(out.join("opened"), "read").unwrap();
-	let mounts = crate::Mounts::probe(&ws, &out, &inc, Some(&ws)).unwrap();
+	let mounts = crate::Mounts::incremental(&ws, &out, &inc, Some(&ws)).unwrap();
 	let mut command = Command::new("sh");
 	command.arg("-c").arg(format!(
 		"test \"$(pwd)\" = /vango/ws && test $(id -u) = {} && test $(id -g) = {} && cat relative >/dev/null && cat <>/vango/out/opened >/dev/null && ls /vango/inc >/dev/null && ! test -e /vango/target/missing",

@@ -7,7 +7,7 @@ pub(super) struct Incremental {
 }
 
 impl Incremental {
-	pub fn prepare(cwd: &Path, out: &Path, unit: &Unit, key: &mut Hasher) -> Option<Self> {
+	pub fn prepare(state: &State, cwd: &Path, out: &Path, unit: &Unit, key: &mut Hasher) -> Option<Self> {
 		let parent = unit.incremental.as_ref()?;
 		// Replaying an expanded @ argument would expand it a second time. Rustc's own
 		// rpath calculation also needs the original layout between outputs and dylibs.
@@ -18,7 +18,8 @@ impl Incremental {
 		mounted.update(b"vango-mounts/2");
 		let dir = cwd.join(parent).join(format!("vango-{}", mounted.finalize().to_hex()));
 		fs::create_dir_all(&dir).ok()?;
-		let mounts = vango_cache::Mounts::probe(cwd, out, &dir, target_dir(out, unit.target.as_deref())).ok()?;
+		let mounts = vango_cache::Mounts::incremental(cwd, out, &dir, target_dir(out, unit.target.as_deref())).ok()?;
+		state.probe_mounts(&mounts).ok()?;
 		mounted.update(mounts.cwd().as_os_str().as_encoded_bytes());
 		*key = mounted;
 		Some(Self {

@@ -151,3 +151,22 @@ fn plain_digest_does_not_certify_c_inputs() {
 		}
 	}
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn replacing_a_mount_source_with_a_file_invalidates_the_probe() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path();
+	let state = State::at(root.join("state")).unwrap();
+	let out = root.join("out");
+	fs::create_dir(&out).unwrap();
+	let plan = || vango_cache::Mounts::incremental(root, &out, root, None).unwrap();
+	// Seed a success even on hosts that deny unprivileged user namespaces.
+	let mounts = plan();
+	if let Some(memo) = state.probe_memo(Some(&mounts)) {
+		memo.write(&[]).unwrap();
+	}
+	fs::remove_dir(&out).unwrap();
+	fs::write(&out, "").unwrap();
+	assert!(state.probe_mounts(&plan()).is_err());
+}

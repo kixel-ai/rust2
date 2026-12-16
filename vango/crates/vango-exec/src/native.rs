@@ -226,7 +226,7 @@ impl Action {
 			.owned()
 			.filter(|(_, path)| {
 				let raw = path.as_os_str().as_encoded_bytes();
-				!raw.is_empty() && bytes.windows(raw.len()).any(|window| window == raw)
+				!raw.is_empty() && memchr::memmem::find(bytes, raw).is_some()
 			})
 			.map(|(name, _)| name)
 			.collect()

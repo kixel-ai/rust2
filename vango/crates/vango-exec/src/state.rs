@@ -95,6 +95,74 @@ impl State {
 		Ok(Some(Memo { path, key }))
 	}
 
+	/// A successful probe only selects the traced key. Every miss still installs its
+	/// own listener and must finish tracing before it can publish.
+	pub(crate) fn probe_trace(&self) -> io::Result<()> {
+		self.probe(None)
+	}
+
+	/// Only skip the disposable child. The compiler still enters the actual plan
+	/// before exec, and a failed entry cannot publish under the mounted key.
+	pub(crate) fn probe_mounts(&self, mounts: &vango_cache::Mounts) -> io::Result<()> {
+		self.probe(Some(mounts))
+	}
+
+	fn probe(&self, mounts: Option<&vango_cache::Mounts>) -> io::Result<()> {
+		let check = || mounts.map_or_else(vango_cache::Trace::probe, vango_cache::Mounts::probe);
+		#[cfg(target_os = "linux")]
+		if let Some(memo) = self.probe_memo(mounts) {
+			if memo.read().as_deref() == Some(&[]) {
+				return Ok(());
+			}
+			check()?;
+			let _ = memo.write(&[]);
+			return Ok(());
+		}
+		check()
+	}
+
+	#[cfg(target_os = "linux")]
+	fn probe_memo(&self, mounts: Option<&vango_cache::Mounts>) -> Option<Memo> {
+		// An inherited filter can already have a listener. Its policy is per thread
+		// and cannot be inferred from the namespace identities or filter count.
+		let status = fs::read_to_string("/proc/thread-self/status").ok()?;
+		if !status.lines().any(|line| line == "Seccomp:\t0") {
+			return None;
+		}
+		let mut key = fs::read("/proc/sys/kernel/random/boot_id").ok()?;
+		key.extend_from_slice(status.lines().find(|line| line.starts_with("Uid:"))?.as_bytes());
+		// nsfs can recreate the inode with fresh timestamps at each stat. Only
+		// its device and inode number identify the namespace for this boot.
+		for name in ["user", "mnt", "pid"] {
+			use std::os::unix::fs::MetadataExt;
+			let ns = fs::metadata(Path::new("/proc/thread-self/ns").join(name)).ok()?;
+			key.extend_from_slice(&ns.dev().to_le_bytes());
+			key.extend_from_slice(&ns.ino().to_le_bytes());
+		}
+		let Some(mounts) = mounts else {
+			return self.tool_memo("trace", &[], &key).ok().flatten();
+		};
+		key.extend_from_slice(status.lines().find(|line| line.starts_with("Gid:"))?.as_bytes());
+		// The same namespace can acquire new submounts. Bind the guest layout
+		// to the resolved directories, including the parent of the pivot root.
+		key.extend_from_slice(&fs::read("/proc/thread-self/mountinfo").ok()?);
+		let mut path = |p: &Path| {
+			key.push(0);
+			key.extend_from_slice(p.as_os_str().as_encoded_bytes());
+		};
+		path(mounts.cwd());
+		path(&env::temp_dir().canonicalize().ok()?);
+		for (guest, host) in mounts.paths() {
+			if !host.is_dir() {
+				return None;
+			}
+			path(Path::new(guest));
+			path(host);
+			path(&host.canonicalize().ok()?);
+		}
+		self.tool_memo("mount", &[], &key).ok().flatten()
+	}
+
 	/// The content digest of a regular file, memoized by its path, identity, and change times.
 	pub fn digest(&self, path: &Path) -> io::Result<Digest> {
 		match fs::metadata(path) {
@@ -140,7 +208,9 @@ impl State {
 			Content::CSource => {
 				// GCC and Clang omit inline assembler file directives from depfiles.
 				let text = fs::read_to_string(path)?;
-				if text.contains(".incbin") || text.contains(".include") {
+				if memchr::memmem::find(text.as_bytes(), b".incbin").is_some()
+					|| memchr::memmem::find(text.as_bytes(), b".include").is_some()
+				{
 					return Err(io::Error::new(
 						io::ErrorKind::InvalidData,
 						"possible assembler file input",

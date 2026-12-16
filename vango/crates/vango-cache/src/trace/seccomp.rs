@@ -895,8 +895,8 @@ pub(super) fn normal(path: PathBuf) -> PathBuf {
 	let bytes = path.as_os_str().as_bytes();
 	let messy = bytes.len() > 1 && bytes.ends_with(b"/")
 		|| bytes.ends_with(b"/.")
-		|| bytes.windows(2).any(|pair| pair == b"//")
-		|| bytes.windows(3).any(|triple| triple == b"/./");
+		|| memchr::memmem::find(bytes, b"//").is_some()
+		|| memchr::memmem::find(bytes, b"/./").is_some();
 	if !messy {
 		return path;
 	}
@@ -915,7 +915,7 @@ fn read_path(pid: libc::pid_t, mut address: u64) -> io::Result<OsString> {
 		let len = (PAGE - address % PAGE).min(chunk) as usize;
 		chunk = PAGE;
 		let read = read_memory(pid, address, &mut buffer[..len])?;
-		if let Some(end) = buffer[..read].iter().position(|&byte| byte == 0) {
+		if let Some(end) = memchr::memchr(0, &buffer[..read]) {
 			path.extend_from_slice(&buffer[..end]);
 			return Ok(OsString::from_vec(path));
 		}

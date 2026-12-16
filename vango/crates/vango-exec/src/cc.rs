@@ -847,7 +847,7 @@ fn names_file(text: &[u8]) -> bool {
 	}
 	[&b"include"[..], b"import", b"embed", b"dependency", b"incbin"]
 		.iter()
-		.any(|word| squeezed.windows(word.len()).any(|window| window == *word))
+		.any(|word| memchr::memmem::find(&squeezed, word).is_some())
 }
 
 /// Append a line to the build script run's report, when one is being observed. A lost line would leave

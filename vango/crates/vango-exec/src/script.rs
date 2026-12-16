@@ -459,7 +459,7 @@ impl Script {
 		let started = SystemTime::now();
 		run.stdout(Stdio::piped()).stderr(Stdio::piped());
 		// A hit rechecks the stored inputs regardless of how the producer learned them.
-		let spawned = match Trace::probe() {
+		let spawned = match action.state.probe_trace() {
 			Ok(()) => Trace::spawn(run).map(|(child, trace)| (child, Ok(trace))),
 			Err(error) => run.spawn().map(|child| (child.into(), Err(error))),
 		};

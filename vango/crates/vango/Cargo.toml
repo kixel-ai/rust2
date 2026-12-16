@@ -16,7 +16,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 glob = { workspace = true }
 guppy = "0.19.1"
 jobserver = "0.1.35"
-memchr = "2.8.4"
+memchr = { workspace = true }
 memmap2 = "0.9.10"
 nextest-filtering = "0.23.0"
 nextest-metadata = "0.15.3"

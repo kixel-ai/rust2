@@ -101,7 +101,7 @@ fn artifact_notices_translate_before_eof_even_across_reads() {
 	let root = tempfile::tempdir().unwrap();
 	let out = root.path().join("dir with \"quotes\"");
 	fs::create_dir(&out).unwrap();
-	let mounts = vango_cache::Mounts::probe(root.path(), &out, root.path(), None).unwrap();
+	let mounts = vango_cache::Mounts::incremental(root.path(), &out, root.path(), None).unwrap();
 	let (child, mut input) = io::pipe().unwrap();
 	let (cargo, output) = io::pipe().unwrap();
 	let stream = translate::stream(child, output, Some(&mounts));

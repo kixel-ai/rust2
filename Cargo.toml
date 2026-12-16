@@ -59,6 +59,7 @@ js-sys = "0.3.106"
 kio = "0.7.2"
 kodecs-h264 = { version = "0.5.0", default-features = false, features = ["decode"] }
 kodecs-opus = "0.1.9"
+memchr = "2.8.4"
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "rustls"] }
 rust2-web = { path = "web/kodecs" }

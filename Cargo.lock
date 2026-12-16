@@ -3578,6 +3578,7 @@ dependencies = [
  "hyper-util",
  "libc",
  "lz4_flex",
+ "memchr",
  "reflink-copy",
  "reqwest",
  "rusqlite",
@@ -3597,6 +3598,7 @@ name = "vango-exec"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "memchr",
  "rustix",
  "serde",
  "serde_json",
