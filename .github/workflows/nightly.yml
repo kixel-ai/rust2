@@ -104,7 +104,7 @@ jobs:
         with:
           tool: just,cargo-nextest
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -138,7 +138,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -185,7 +185,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -218,7 +218,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -269,7 +269,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -333,7 +333,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -396,7 +396,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -454,7 +454,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -483,7 +483,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -532,7 +532,7 @@ jobs:
         with:
           tool: just,cargo-nextest
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -580,7 +580,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -714,7 +714,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
