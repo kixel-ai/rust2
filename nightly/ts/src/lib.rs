@@ -7,6 +7,7 @@
 //! rustc would, through the cache that was cargo's wrapper before, if any.
 
 #![feature(rustc_private)]
+#![cfg_attr(windows, feature(rename_noreplace))]
 
 extern crate rustc_abi;
 extern crate rustc_ast;

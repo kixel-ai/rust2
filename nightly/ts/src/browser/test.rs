@@ -29,7 +29,7 @@ fn cargo_publishes_first() {
 		},
 		|from, to| {
 			assert_eq!(fs::read_to_string(from.join("CACHEDIR.TAG")).unwrap(), CACHEDIR_TAG);
-			fs::rename(from, to)
+			publish_target(from, to)
 		},
 	)
 	.unwrap();
@@ -49,7 +49,7 @@ fn rust2_ts_publishes_first() {
 		&dir,
 		|path| fs::create_dir_all(path),
 		|from, to| {
-			fs::rename(from, to).unwrap();
+			publish_target(from, to).unwrap();
 			assert_eq!(fs::read_to_string(dir.join("CACHEDIR.TAG")).unwrap(), CACHEDIR_TAG);
 			assert!(fs::rename(&cargo, &dir).is_err());
 			fs::remove_dir_all(&cargo).unwrap();
@@ -63,6 +63,36 @@ fn rust2_ts_publishes_first() {
 }
 
 #[test]
+fn preserves_existing_target_file() {
+	let root = scratch("existing-file");
+	let dir = root.join("build");
+	fs::write(&dir, b"original").unwrap();
+	let result = target_dir(&dir);
+	assert!(result.is_err(), "{result:?}");
+	assert_eq!(fs::read(&dir).unwrap(), b"original");
+	fs::remove_file(dir).unwrap();
+	fs::remove_dir(root).unwrap();
+}
+
+#[test]
+fn preserves_racing_target_file() {
+	let root = scratch("racing-file");
+	let dir = root.join("build");
+	let result = make_target_dir(
+		&dir,
+		|path| fs::create_dir_all(path),
+		|from, to| {
+			fs::write(to, b"original").unwrap();
+			publish_target(from, to)
+		},
+	);
+	assert!(result.is_err(), "{result:?}");
+	assert_eq!(fs::read(&dir).unwrap(), b"original");
+	fs::remove_file(dir).unwrap();
+	fs::remove_dir(root).unwrap();
+}
+
+#[test]
 fn propagates_an_unrelated_rename_failure() {
 	let root = scratch("missing");
 	let dir = root.join("build");
@@ -71,7 +101,7 @@ fn propagates_an_unrelated_rename_failure() {
 		|path| fs::create_dir_all(path),
 		|from, to| {
 			fs::remove_dir_all(from).unwrap();
-			fs::rename(from, to)
+			publish_target(from, to)
 		},
 	);
 	assert!(result.is_err());
