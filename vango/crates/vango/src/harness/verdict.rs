@@ -14,7 +14,7 @@ use vango_cache::{Artifact, Digest, Hasher, Input, Output, Payload, Reads, telem
 
 pub(super) struct Target<'a> {
 	session: &'a Session,
-	outputs: &'a Outputs,
+	pub(super) outputs: &'a Outputs,
 	root: usize,
 	key: Digest,
 }
@@ -258,3 +258,18 @@ fn private_path(relative: &Path) -> bool {
 		.components()
 		.all(|part| matches!(part, std::path::Component::Normal(_)))
 }
+
+pub(super) fn write_error(
+	clients: Option<&vango_cache::cache::Cache>,
+	error: anyhow::Error,
+	mut stderr: impl Write,
+) -> Result<()> {
+	if clients.and_then(vango_cache::cache::Cache::local_tests).is_none() {
+		return Err(error.context("cannot store test verdict"));
+	}
+	writeln!(stderr, "vango: cannot store test verdict: {error:#}")?;
+	Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod test;

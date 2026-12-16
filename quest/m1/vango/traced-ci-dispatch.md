@@ -4,7 +4,7 @@
 
 Use `vangod`'s per-action observed input sets (recorded by `vango-shim` and `vango test` read tracing) to drive `just ci` target selection directly from the existing changed-path collector (including untracked files and both sides of renames), selecting exact test binaries and per-language FFI lanes instead of coarse hand-maintained regexes in `sh/dispatch.sh` while replacing the 90-minute cold `strace` coverage job with an untraced full nightly `RUST2_FRESH=1` gate that refreshes the baseline manifest.
 
-Non-goals: duplicating `quest`'s cross-repo polyglot blast-radius engine ([kixel-ai/quest#1784](https://github.com/kixel-ai/quest/issues/1784), [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787)), dropping the nightly full `RUST2_FRESH=1` gate runs, applying intra-crate `sancov` function-entry filtering (`vango test --affected`) to the merge queue, or allowing a silent false-negative skip when a file is new, deleted, or untraced.
+Non-goals: duplicating `quest`'s cross-repo polyglot blast-radius engine ([kixel-ai/quest#1784](https://github.com/kixel-ai/quest/issues/1784), [kixel-ai/quest#1787](https://github.com/kixel-ai/quest/issues/1787)), dropping the nightly full `RUST2_FRESH=1` gate runs, applying intra-crate `sancov` function-entry filtering (local `vango test`) to the merge queue, or allowing a silent false-negative skip when a file is new, deleted, or untraced.
 
 ## Plan
 
@@ -37,4 +37,4 @@ Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`): ✅ s
 
 ## Related
 
-- [Per-test affected selection in vango test](/bench/build/README.md#affected-tests) - opt-in inner-loop `sancov` function-entry filtering (never used in the merge queue)
+- [Per-test affected selection in vango test](/bench/build/README.md#affected-tests) - local default `sancov` function-entry filtering (never used in the merge queue)

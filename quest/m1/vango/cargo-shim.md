@@ -31,5 +31,4 @@ Decided 2026-12-15 (maintainer, `/quest-plan`): ✅ unify `vango-shim`'s `cargo`
 
 ## Related
 
-- [Default vango test to affected selection and cache per-test verdicts](/quest/m1/vango/affected-default-and-verdict-cache.md) - agents invoking `cargo test` through `vango shim` automatically inherit default-on affected selection
 - [Flip vango check, test, warnings, fail-fast, and explain to opt-out defaults](/quest/m2/vango-ecosystem/opt-out-defaults.md) - shimmed `cargo` preserves Cargo warning and non-clippy defaults while mapping `cargo clippy` to `vango check`

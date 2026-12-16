@@ -3454,7 +3454,15 @@ printf '%s\n' "$CROSS_CONTAINER_OPTS" "$@"
 		let out = Command::new(env!("CARGO_BIN_EXE_vango"))
 			.env("PATH", dir.path())
 			.env("CROSS_CONTAINER_OPTS", opts)
-			.args(["test", "--cross", "--target", "aarch64-linux-android", "--", "--cross"])
+			.args([
+				"test",
+				"--all-tests",
+				"--cross",
+				"--target",
+				"aarch64-linux-android",
+				"--",
+				"--cross",
+			])
 			.output()
 			.unwrap();
 		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));

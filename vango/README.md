@@ -121,27 +121,31 @@ With the sandbox, preload and daemon enabled, Vango can replay successful libtes
 
 ## Affected tests for local edits
 
-Use `vango test --affected` for local edits on native x86-64 or AArch64 GNU/Linux. It cannot be combined with `--mir`. It looks up coverage from the merge base with `origin/main` (local `main` in a repository without that remote ref). Commits on a topic branch, staged changes and unstaged edits all count. A miss explains why and runs ordinary tests, including eligible full-verdict replay. No test invocation creates coverage on a miss. Filtered and instrumented executions never publish trusted verdicts.
+`vango test` selects affected tests by default for local edits on native x86-64 or AArch64 GNU/Linux. Use `--all-tests` to run the full requested suite. Setting `CI` or `GITHUB_ACTIONS`, using a trusted cache socket, `--host` or `--no-cache` also disables selection. MIR runs are unchanged. It looks up coverage from the merge base with `origin/main` (local `main` in a repository without that remote ref). Commits on a topic branch, staged changes and unstaged edits all count. A miss explains why and runs ordinary tests, including eligible full-verdict replay. No test invocation creates coverage on a miss. Filtered and instrumented executions never publish trusted verdicts.
 
 Vango applies nextest filtersets and partitions before narrowing the requested cases to affected tests. The coverage producer requires a full run without filtersets, partitions or retries.
 
-Package selection still applies. With `-p` or default members, fallback covers the owner and its reverse dependents among the requested tests, or all requested tests when the dependency closure is uncertain. Use `--workspace` for the whole workspace. Keep CI and merge gates on ordinary `vango test`.
+Package selection still applies. With `-p` or default members, fallback covers the owner and its reverse dependents among the requested tests, or all requested tests when the dependency closure is uncertain. Use `--workspace` for the whole workspace.
 
 ### Background coverage
 
-Run the [producer](coverage-main.sh) on a separate schedule on the developer host, in the same toolchain and test environment as consumers. For example, with `vangod` running, schedule this user timer from the trusted consumer checkout (here, moq). Its first run starts immediately. The developer's usual fetch updates `origin/main`.
+For development in **linked worktrees**, run the [producer](coverage-main.sh) on a separate schedule with the same toolchain and test environment as consumers. With `vangod` running, schedule this user timer from a trusted linked worktree (here, moq). Its first run starts immediately. The developer's usual fetch updates `origin/main`.
 
 ```sh
 systemd-run --user --unit=vango-moq-coverage --working-directory="$PWD" \
   --on-active=1s --on-calendar=daily "$(command -v quest)" gate \
   env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$HOME/work/rust2/vango/coverage-main.sh" -p moq-net -F async
-# From any worktree, with the same sandbox environment
-env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" vango test --affected -p moq-net -F async
+# From a linked worktree, with the same sandbox environment
+env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" vango test -p moq-net -F async
 ```
 
-The producer creates a temporary sibling worktree at the fetched main tip (or local main without that remote ref) and removes it on exit. It disables splices, pairs each pristine executable with an isolated LLVM SanCov build, compares libtest listings and runs each case in its own process. The local-only store in `vangod` holds the versioned, checksummed index and its pristine digest. Eviction only costs a hit. Use the same package, profile, features and runtime environment across worktrees. Paths actually embedded in evidence can prevent sharing.
+For development in a **regular clone**, run `quest gate vango __vango_coverage --no-fail-fast -p moq-net -F async` in that clone on a clean main tip before editing. The scheduled script always indexes a linked worktree, where `.git` is a file. If Cargo observes it as a directory in the clone, compile inputs differ and Vango runs the full target.
 
-After a splice or a relink, Vango validates the linked inputs and matches function edits by crate, module, type, name and source range. It runs cases that hit an edited entry or a moved span (which can change `line!()`), changed tests, and cases with stale or incomplete fixture observations. A proven unrelated crate can skip its tests.
+The scheduled producer creates a temporary sibling worktree at the fetched main tip (or local main without that remote ref) and removes it on exit. It disables splices, pairs each pristine executable with an isolated LLVM SanCov build, compares libtest listings and runs each case in its own process. The local-only store in `vangod` holds the versioned, checksummed index and its pristine digest. Eviction only costs a hit. Use the same package, profile, features and runtime environment across worktrees. Paths actually embedded in evidence can prevent sharing.
+
+After a splice or a relink, Vango validates the linked inputs and matches function edits by crate, module, type, name and source range. It runs cases that hit an edited entry or a moved span (which can change `line!()`), changed tests, and cases with incomplete fixture observations. A changed fixture forces a full run. A proven unrelated crate can skip its tests.
+
+Selected cases run on the ordinary executable. Narrowing a batch disables verdict reuse. If every requested case is selected, ordinary batch verdicts remain eligible. Coverage indexes stay in the writer’s local or agent namespace. If storing an ordinary verdict fails unexpectedly, local and agent writers warn on stderr and preserve the test result. Trusted writers fail the run.
 
 Vango prints why it leaves a target unfiltered. Examples include an unobserved or ambiguous edited symbol, unsupported inline copies, optimized or LTO workspace code, structural changes, untracked fixtures, subprocesses, abort tests and explicit libtest arguments. Custom harnesses and doctests run normally. A static call graph cannot recover indirect calls, inlined copies or observed fixture reads reliably enough to replace missing evidence. Coverage describes one execution and cannot predict another schedule or shared test state. See the [measurements](/bench/build/README.md#affected-tests).
 

@@ -4,7 +4,7 @@
 
 Make `vango`'s CLI defaults match AI-native opt-out ergonomics: run `clippy-driver` by default on `vango check` and `vango test` (opt-out `--no-clippy`, removing `vango clippy` and `--clippy`), deny warnings on workspace crates by default across `build`/`check`/`test` (opt-out `--allow-warnings`, removing `--deny-warnings`), run all failing test binaries by default in `vango test` (opt-out `--fail-fast`, removing `--no-fail-fast`), and drop the required `--last` flag from `vango explain`.
 
-Non-goals: changing default-on local affected test selection (owned by [affected-default-and-verdict-cache](/quest/m1/vango/affected-default-and-verdict-cache.md)), making `--retries` non-zero by default, denying warnings on third-party dependencies (they keep `--cap-lints=allow`), or changing `vango test --mir` to invoke `clippy-driver`.
+Non-goals: changing default-on local affected test selection, making `--retries` non-zero by default, denying warnings on third-party dependencies (they keep `--cap-lints=allow`), or changing `vango test --mir` to invoke `clippy-driver`.
 
 ## Plan
 
@@ -32,4 +32,3 @@ Implementation (`vango/crates/vango/`):
 ## Related
 
 - [Unify vango and vango-shim into a drop-in cargo PATH shim](/quest/m1/vango/cargo-shim.md) - maps shimmed `cargo clippy` to `vango check` and passes `--allow-warnings` / `--no-clippy` for raw `cargo` invocations where Cargo expects them
-- [Default vango test to affected selection and cache per-test verdicts](/quest/m1/vango/affected-default-and-verdict-cache.md) - companion opt-out default for local `vango test`

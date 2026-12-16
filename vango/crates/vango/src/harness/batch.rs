@@ -722,8 +722,9 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 		&& part.extra.trim().is_empty()
 		&& let Some((target, key)) = cache
 		&& let Some(reads) = reads
+		&& let Err(error) = target.store(launch, key, batch.path(), reads, started, &part)
 	{
-		target.store(launch, key, batch.path(), reads, started, &part)?;
+		super::verdict::write_error(target.outputs.cache.clients.as_deref(), error, io::stderr())?;
 	}
 	Ok((part, interruption))
 }

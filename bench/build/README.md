@@ -904,50 +904,54 @@ On Fedora x86-64, use a local moq clone containing the history of
 ```sh
 nix develop --command quest gate cargo build --release --locked -p vango -p vangod
 nix develop .#build-experiments --command quest gate bench/build/vango-affected.sh ~/work/moq
-nix develop .#build-experiments --command quest gate --timeout 2h bench/build/vango-affected.sh ~/work/moq --history
+nix develop .#build-experiments --command quest gate bench/build/vango-affected.sh ~/work/moq --history
 ```
 
 Each invocation creates a disposable shared clone and leaves logs under `.tmp/`.
 The history run needs space for a pristine copy of the build tree (uses reflinks
-when available). The performance run counts retired userspace instructions for
-Vango and its children, excluding the separate daemon. These are single
-measurements in billions of instructions on Fedora x86-64 with incremental
-compilation. Both configurations share one daemon. The async build runs second.
+when available). The performance run measures CPU seconds
+(`task-clock`) and billions of retired userspace instructions for Vango
+and its children, excluding the separate daemon. Each row is one sample
+with incremental compilation. Both builds share a daemon, default first.
+The producer runs in the pristine clone so Cargo sees the same `.git`
+directory as the consumer. The first edit rewrites the millisecond divisor
+in `Goaway::with_timeout` as a product. The second also binds a reference
+before cloning in `Handle::consumer`.
 
-| Step | moq-net | moq-net --features async |
-| --- | ---: | ---: |
-| Build without running | 2550.33 | 462.95 |
-| Splice GOAWAY edit and miss | 186.57 | 445.37 |
-| Repeat miss | 163.32 | 355.95 |
-| Produce from clean main in another worktree | 2486.05 | 3164.77 |
-| Hit from dirty worktree | 103.16 | 208.96 |
-| Ordinary full run | 158.77 | 355.90 |
-| Ordinary repeat with verdict replay enabled | 158.79 | 355.89 |
+| Step | Default CPU s | Default G instructions | Async CPU s | Async G instructions |
+| --- | ---: | ---: | ---: | ---: |
+| Build without running | 537.43 | 2593.53 | 67.93 | 537.64 |
+| First edit without an index | 30.51 | 261.13 | 75.62 | 511.64 |
+| Repeat without an index | 39.38 | 336.34 | 86.52 | 584.08 |
+| Index pristine main | 229.69 | 1273.23 | 485.80 | 1957.83 |
+| First edit with an index | 22.32 | 193.71 | 58.58 | 473.50 |
+| First edit with `--all-tests` | 36.07 | 330.39 | 83.37 | 584.10 |
+| Repeat with `--all-tests` | 37.09 | 331.90 | 83.06 | 584.04 |
+| Add the second edit | 21.94 | 194.58 | 57.31 | 475.15 |
+| Repeat both edits | 30.89 | 271.81 | 66.79 | 553.72 |
+| Both edits with `--all-tests` | 36.86 | 331.88 | 84.33 | 584.04 |
 
-Wrapping the timeout in `black_box` in `Goaway::with_timeout` saved 35.0%
-and 41.3% against ordinary repeats on a hit. Recovering production alone takes
-about 45 and 22 comparable hits respectively. The default build ran 12/1348
-unit cases and all 58 integration cases (missing guard). Async ran 16/3009
-unit cases, 210/591 integration cases and all five other cases. Doctests ran
-normally. Native link directives prevented trusted verdict hits in both builds.
+On the unchanged two-edit tree, local selection ran 14 of 1,348 default
+unit cases and saved 16.2% CPU and 18.1% of instructions over `--all-tests`.
+The integration suite lacked a guard for the timeout method and ran in full.
+The default build still spent about 10 CPU-seconds compiling and splicing
+in either mode.
 
-Editing `async fn add` in `auth.rs` required a rebuild (92.43G) and unfiltered
-fallback (375.75G), versus 355.20G for either ordinary execution after
-rebuilding. A small native-free control built for 0.314G, missed coverage
-after an edit for 0.124G and replayed both trusted verdicts for 0.068G.
+With async, selection ran 218 of 591 integration cases and saved 20.8% CPU
+and 5.2% of instructions. All 3,009 unit cases ran because compile inputs
+changed. The two smaller suites lacked the edited guard. Both comparisons
+include discovery, fallback targets and doctests.
+The one-time index cost only pays off over multiple hits.
 
-**The short campaign cost 7582.53G, including 5650.83G for production.**
-This counts the two misses and one hit per configuration, the async rebuild
-and fallback, and both control executions. It excludes initial builds and
-extra comparison runs. The estimated ordinary cost was 2104.52G. For each
-configuration, charge three ordinary repeats and estimate splice cost by
-subtracting the second miss from the first. Add the same async rebuild,
-its ordinary repeat and the control executions. The producer only pays off
-when enough edits share its results before the base or build inputs change.
+An earlier experiment replayed individual cases but required a second
+instrumented build whenever a case lacked a usable trace. That raised
+default repeat CPU by 19.1% (44.55 vs 37.41 seconds). Local selection uses
+the ordinary executable while [instrumented splicing](https://github.com/kixel-ai/rust2/issues/1951)
+remains open.
 
 The history script reverses production hunks against the pinned async suite,
 retains the regression tests and restores pristine artifacts between edits.
-Selection uses the local daemon. Each independent full run uses `--no-cache`.
+Selection uses the local daemon. Each independent full run uses `--no-cache --all-tests`.
 For each edit the script prints JSON with selected and total cases per JUnit suite, reasons for
 fallback, counts of failing cases on filtered and all targets, and the exact
 missing or extra failures. It checks case inventories and fails on any

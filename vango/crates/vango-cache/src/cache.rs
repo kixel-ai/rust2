@@ -121,6 +121,12 @@ impl Cache {
 		self.write.as_ref()
 	}
 
+	/// The private client allowed to read and write local test evidence.
+	pub fn local_tests(&self) -> Option<&Client> {
+		self.writer()
+			.filter(|c| matches!(c.namespace, Namespace::Local | Namespace::Agent))
+	}
+
 	/// Try every observation and readable namespace before deciding why the action missed.
 	pub async fn find(
 		&self,

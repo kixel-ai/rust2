@@ -12,6 +12,11 @@ async fn agent_observation_and_result_cannot_satisfy_ci() {
 	let daemon = Daemon::bind(Config::local(dir.path().join("store"), 1 << 20, endpoint.clone())).unwrap();
 	let server = tokio::spawn(daemon.serve());
 	let agent = Cache::role(endpoint.clone(), Role::Agent);
+	assert!(agent.local_tests().is_some());
+	assert!(Cache::workstation(endpoint.clone()).local_tests().is_some());
+	for role in ROLES.into_iter().filter(|r| *r != Role::Agent) {
+		assert!(Cache::role(endpoint.clone(), role).local_tests().is_none());
+	}
 	let invocation = blake3::hash(b"foreign");
 	let key = blake3::hash(b"poison");
 	let submission = Submission {

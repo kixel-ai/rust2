@@ -38,9 +38,9 @@ use report::Suite;
 
 #[derive(clap::Args)]
 pub struct Options {
-	/// Select native tests using coverage from a clean main build.
-	#[arg(long, conflicts_with_all=["cross","no_run","mir"])]
-	pub affected: bool,
+	/// Run all requested tests without local coverage selection.
+	#[arg(long)]
+	pub all_tests: bool,
 	#[command(flatten)]
 	pub vm: crate::mir::Options,
 	/// Delegate the build and execution to cross with a container init process.
@@ -98,7 +98,7 @@ fn duration(text: &str) -> Result<Duration> {
 impl Options {
 	pub fn can_index(&self) -> bool {
 		!self.cross
-			&& !self.affected
+			&& !self.all_tests
 			&& !self.vm.enabled()
 			&& self.filterset.is_empty()
 			&& self.partition.is_none()
@@ -127,7 +127,7 @@ pub fn run(
 	options: &Options,
 	paired: Option<&affected::Build>,
 ) -> Result<ExitCode> {
-	let mode = affected::Mode::new(session, options, paired)?;
+	let mode = affected::Mode::new(session, outputs, options, paired)?;
 	let mut published = 0;
 	let graph = &session.graph;
 	let mut roots: Vec<usize> = graph
@@ -175,7 +175,9 @@ pub fn run(
 			Ok(())
 		},
 	);
-	outputs.cache.drain()?;
+	if let Err(error) = outputs.cache.drain() {
+		verdict::write_error(outputs.cache.clients.as_deref(), error, io::stderr())?;
+	}
 	if let Some(path) = &options.junit {
 		report::write(path, &suites)?;
 	}
@@ -735,7 +737,7 @@ pub fn cross() -> Result<ExitCode> {
 		if cargo
 			&& matches!(
 				arg.to_str(),
-				Some("--cross" | "--host" | "--no-cache" | "--no-sandbox" | "--real-time")
+				Some("--cross" | "--all-tests" | "--host" | "--no-cache" | "--no-sandbox" | "--real-time")
 			) {
 			continue;
 		}

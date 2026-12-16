@@ -25,6 +25,7 @@ export PATH="$release:$PATH"
 while IFS= read -r name; do
     unset "$name"
 done < <(env | grep -oE '^(CARGO|RUSTC|RUSTDOC|RUSTFLAGS|MBX)[^=]*' || true)
+unset CI GITHUB_ACTIONS
 export CARGO_INCREMENTAL=1
 cargo fetch --locked -q
 init_daemons
@@ -36,7 +37,7 @@ fi
 measure_case() {
     local label=$1
     shift
-    perf stat --no-scale -e instructions:u -x , -o "$scratch/$label.perf" "$@" \
+    perf stat --no-scale -e instructions:u,task-clock -x , -o "$scratch/$label.perf" "$@" \
         >"$scratch/$label.out" 2>"$scratch/$label.err" || {
         tail -40 "$scratch/$label.err" >&2
         exit 1
@@ -44,6 +45,7 @@ measure_case() {
     local count
     count=$(counted "$label")
     echo "$label $count" | tee -a "$scratch/instructions"
+    awk -F, '$3 ~ /task-clock/ {print $1, $2, $3}' "$scratch/$label.perf"
     grep -E 'vango: affected:|Cached test verdict' "$scratch/$label.err" || :
 }
 for mode in core async; do
@@ -52,24 +54,34 @@ for mode in core async; do
     test_cmd=(vango test "${args[@]}")
     measure_case "$mode-build" "${test_cmd[@]}" --no-run
     source=rs/moq-net/src/goaway.rs
-    sed -i 's/let millis = timeout.as_nanos()/let millis = std::hint::black_box(timeout).as_nanos()/' "$source"
+    sed -i 's/div_ceil(1_000_000)/div_ceil(1000 * 1000)/' "$source"
     git diff --quiet && die "missing sync edit"
-    measure_case "$mode-miss" "${test_cmd[@]}" --affected
-    measure_case "$mode-miss-replay" "${test_cmd[@]}" --affected
-    measure_case "$mode-produce" "$root/vango/coverage-main.sh" "${args[@]}"
-    measure_case "$mode-hit" "${test_cmd[@]}" --affected
+    measure_case "$mode-miss" "${test_cmd[@]}"
+    measure_case "$mode-miss-replay" "${test_cmd[@]}"
+    # Cargo metadata reads .git as a directory in this clone and a file in a
+    # linked worktree. Keep the producer and consumer on identical inputs.
+    git restore "$source"
+    measure_case "$mode-produce" vango __vango_coverage --no-fail-fast "${args[@]}"
+    sed -i 's/div_ceil(1_000_000)/div_ceil(1000 * 1000)/' "$source"
+    measure_case "$mode-hit" "${test_cmd[@]}"
     grep -q 'affected: selected' "$scratch/$mode-hit.err" || die "no coverage hit"
-    measure_case "$mode-full" "${test_cmd[@]}"
-    measure_case "$mode-replay" "${test_cmd[@]}"
+    measure_case "$mode-full" "${test_cmd[@]}" --all-tests
+    measure_case "$mode-replay" "${test_cmd[@]}" --all-tests
+    sed -i 's/self.consumer.clone()$/let consumer = \&self.consumer; consumer.clone()/' "$source"
+    grep -q 'let consumer = &self.consumer;' "$source" || die "missing second edit"
+    measure_case "$mode-second" "${test_cmd[@]}"
+    grep -q 'affected: selected' "$scratch/$mode-second.err" || die "no second coverage hit"
+    measure_case "$mode-repeat" "${test_cmd[@]}"
+    measure_case "$mode-second-full" "${test_cmd[@]}" --all-tests
     git restore "$source"
 done
 source=rs/moq-net/src/auth.rs
 sed -i 's/let auth = self.present(token.into())?;/let auth = self.present(std::hint::black_box(token.into()))?;/' "$source"
 git diff --quiet && die "missing async edit"
 measure_case async-rebuild "${test_cmd[@]}" --no-run
-measure_case async-fallback "${test_cmd[@]}" --affected
-measure_case async-fallback-full "${test_cmd[@]}"
-measure_case async-fallback-replay "${test_cmd[@]}"
+measure_case async-fallback "${test_cmd[@]}"
+measure_case async-fallback-full "${test_cmd[@]}" --all-tests
+measure_case async-fallback-replay "${test_cmd[@]}" --all-tests
 git restore "$source"
 
 # Positive replay control. moq-net's native build scripts can disable verdicts.
@@ -85,20 +97,6 @@ git -c user.name=bench -c user.email=bench@example.org -c commit.gpgsign=false c
 test_cmd=(vango test --socket "$sockets/local.sock" -v)
 measure_case control-build "${test_cmd[@]}" --no-run
 sed -i 's/{ 1 }/{ 2 }/' src/lib.rs
-measure_case control-miss "${test_cmd[@]}" --affected
-measure_case control-replay "${test_cmd[@]}" --affected
+measure_case control-miss "${test_cmd[@]}"
+measure_case control-replay "${test_cmd[@]}"
 grep -q 'Cached test verdict' "$scratch/control-replay.err" || die "expected a replay on fallback"
-
-# Estimate the ordinary splice overhead from the difference between misses.
-awk '
-    { cost[$1] = $2 }
-    END {
-        for (i = 1; i <= 2; i++) {
-            mode = (i == 1 ? "core" : "async")
-            affected += cost[mode "-produce"] + cost[mode "-miss"] + cost[mode "-miss-replay"] + cost[mode "-hit"]
-            ordinary += cost[mode "-miss"] - cost[mode "-miss-replay"] + 3 * cost[mode "-replay"]
-        }
-        common = cost["async-rebuild"] + cost["control-miss"] + cost["control-replay"]
-        printf "Affected %.2fG, estimated ordinary %.2fG\n", (affected + common + cost["async-fallback"]) / 1e9, (ordinary + common + cost["async-fallback-replay"]) / 1e9
-    }
-' "$scratch/instructions"

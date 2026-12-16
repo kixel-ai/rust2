@@ -18,7 +18,7 @@ use std::{
 fn coverage_requires_native_tests() {
 	let dir = tempfile::tempdir().unwrap();
 	for (args, message) in [
-		(&["test", "--affected", "--mir"][..], "cannot be used with"),
+		(&["test", "--affected", "--mir"][..], "unexpected argument"),
 		(
 			&["__vango_coverage", "--mir"],
 			"coverage producer requires a complete native test run",
@@ -106,12 +106,12 @@ unsafe extern "C" { fn fork()->i32; fn _exit(code:i32)->!; fn waitpid(pid:i32,st
 		serde_json::from_slice(&fs::read(root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
 	assert!(table.as_array().unwrap().iter().all(|t| t["test_id"].is_string()));
 	fs::write(root.join("fixture"), "second").unwrap();
-	let log = run("--affected", false);
+	let log = run("", false);
 	assert!(log.contains("test alias_read ... FAILED"), "{log}");
 	fs::write(root.join("fixture"), "first").unwrap();
 	fs::write(&source, baseline.replace("123", "124")).unwrap();
 	for _ in 0..2 {
-		let log = run("--affected", false);
+		let log = run("", false);
 		assert_eq!(log.matches("selected 1 of 3").count(), 2, "{log}");
 		assert_eq!(log.matches("test left ... FAILED").count(), 2, "{log}");
 		assert!(!log.contains("test right ..."), "{log}");
@@ -122,20 +122,24 @@ unsafe extern "C" { fn fork()->i32; fn _exit(code:i32)->!; fn waitpid(pid:i32,st
 		);
 	}
 	fs::write(root.join("fixture"), "second").unwrap();
-	let log = run("--affected", false);
+	let log = run("", false);
 	assert_eq!(log.matches("test reads ... ok").count(), 2, "{log}");
-	assert!(!log.contains("test right ..."), "{log}");
+	assert!(
+		log.contains("fixture or other non-source change") && log.contains("test right ... ok"),
+		"{log}"
+	);
 	fs::write(&source, baseline.replace("123", "124").replace("321", "322")).unwrap();
 	fs::write(root.join("fixture"), "first").unwrap();
-	let log = run("--affected", false);
+	let log = run("", false);
 	assert_eq!(log.matches("selected 2 of 3").count(), 2, "{log}");
 	assert_eq!(log.matches("test right ... FAILED").count(), 2, "{log}");
 	assert_eq!(log.matches("test left ... FAILED").count(), 2, "{log}");
 	fs::write(&source, baseline.replace("123", "124")).unwrap();
 	let log = run("", false);
-	assert_eq!(log.matches("test right ... ok").count(), 2, "{log}");
+	assert_eq!(log.matches("selected 1 of 3").count(), 2, "{log}");
+	assert!(!log.contains("test right ..."), "{log}");
 	fs::write(root.join("untracked"), "unclassified").unwrap();
-	let log = run("--affected", false);
+	let log = run("", false);
 	assert!(
 		log.contains("untracked workspace inputs") && log.contains("test right ... ok"),
 		"{log}"
@@ -208,20 +212,20 @@ fn run(root: &Path, mode: &str, success: bool) -> String {
 	let mut cmd = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut cmd);
 	let mut args = mode.split_whitespace().peekable();
+	cmd.env_remove("CI").env_remove("GITHUB_ACTIONS");
+	if let Some(key) = args.next_if(|s| matches!(*s, "CI" | "GITHUB_ACTIONS")) {
+		cmd.env(key, "1");
+	}
 	let producer = args.next_if_eq(&"produce").is_some();
-	let out = cmd
-		.current_dir(root)
-		.env("CARGO_INCREMENTAL", "1")
-		.args([
-			if producer { "__vango_coverage" } else { "test" },
-			"--no-fail-fast",
-			"-v",
-			"--socket",
-		])
-		.arg(root.parent().unwrap().join("vango.sock"))
-		.args(args)
-		.output()
-		.unwrap();
+	cmd.current_dir(root).env("CARGO_INCREMENTAL", "1").args([
+		if producer { "__vango_coverage" } else { "test" },
+		"--no-fail-fast",
+		"-v",
+	]);
+	if args.peek() != Some(&"--no-cache") {
+		cmd.arg("--socket").arg(root.parent().unwrap().join("vango.sock"));
+	}
+	let out = cmd.args(args).output().unwrap();
 	let log = format!(
 		"{}\n{}",
 		String::from_utf8_lossy(&out.stdout),
@@ -298,7 +302,7 @@ pub fn unused()->u32 { 60 }
 	assert!(none.contains("no coverage baseline published"), "{none}");
 	let index = run("produce --workspace", true);
 	assert!(index.contains("indexed 8 tests"), "{index}");
-	let select = "--workspace --affected";
+	let select = "--workspace";
 	fs::write(&source, baseline.replace(" 10 ", " 11 ")).unwrap();
 	let dirty = run("produce", false);
 	assert!(
@@ -375,17 +379,17 @@ pub fn unused()->u32 { 60 }
 	);
 
 	fs::write(&source, baseline.replace(" 10 ", " 12 ")).unwrap();
-	let log = run("--affected", false);
+	let log = run("", false);
 	assert!(
 		log.contains("test owner ... FAILED") && !log.contains("test indirect ..."),
 		"{log}"
 	);
-	let log = run("-p client --affected", false);
+	let log = run("-p client", false);
 	assert!(
 		log.contains("test indirect ... FAILED") && !log.contains("test owner ..."),
 		"{log}"
 	);
-	let log = run("-p client --profile opt --affected", false);
+	let log = run("-p client --profile opt", false);
 	assert!(
 		log.contains("optimized or LTO workspace unit ")
 			&& log.contains("test indirect ... FAILED")
@@ -416,13 +420,13 @@ async fn affected_after_main_advances() {
 	let log = run(root, "produce", true);
 	assert!(log.contains("indexed 2 tests"), "{log}");
 	fs::write(source, baseline.replacen("10", "11", 1)).unwrap();
-	let log = run(root, "--affected", false);
+	let log = run(root, "", false);
 	assert!(
 		log.contains("selected 1 of 2") && log.contains("test checks ... FAILED"),
 		"{log}"
 	);
 	// The second partition requests only the unaffected control.
-	let log = run(root, "--affected --partition count:2/2", true);
+	let log = run(root, "--partition count:2/2", true);
 	assert!(
 		log.contains("selected 0 of 1") && !log.contains("test control ..."),
 		"{log}"
@@ -446,11 +450,23 @@ async fn affected_reindex() {
 	commit(root);
 	run("produce");
 	write(11);
-	let log = run("--affected");
+	let log = run("");
 	assert!(log.contains("Spliced") && log.contains("selected 1 of 2"), "{log}");
-	let log = run("--affected");
+	let log = run("");
 	assert!(log.contains("Spliced") && log.contains("selected 1 of 2"), "{log}");
-	// Selecting the complete inventory can use the ordinary verdict cache.
+	assert!(
+		!log.contains("Cached test verdict") && !log.contains("Stored test verdict"),
+		"{log}"
+	);
+	for mode in ["CI", "GITHUB_ACTIONS", "--all-tests", "--host", "--no-cache"] {
+		let log = run(mode);
+		let reason = if mode == "GITHUB_ACTIONS" { "CI" } else { mode };
+		assert!(
+			log.contains(&format!("unfiltered requested roots: {reason}")) && log.contains("test control ... ok"),
+			"{log}"
+		);
+	}
+	// A complete selection has exactly the ordinary batch keys.
 	fs::write(
 		&source,
 		fs::read_to_string(&source)
@@ -458,12 +474,12 @@ async fn affected_reindex() {
 			.replace("control(){}", "control(){value();}"),
 	)
 	.unwrap();
-	let log = run("--affected");
+	let log = run("");
 	assert!(
 		log.contains("selected 2 of 2") && log.contains("Stored test verdict"),
 		"{log}"
 	);
-	let log = run("--affected");
+	let log = run("");
 	assert!(log.contains("Cached test verdict"), "{log}");
 	write(11);
 	// A different checkout and a commit on its branch must not invalidate main.
@@ -480,13 +496,13 @@ async fn affected_reindex() {
 	);
 	let file = topic.join("src/lib.rs");
 	fs::write(&file, fs::read(&source).unwrap()).unwrap();
-	let log = self::run(&topic, "--affected", true);
+	let log = self::run(&topic, "", true);
 	assert!(
-		log.contains("selected 1 of 2") && !log.contains("Stored test verdict"),
+		log.contains("selected 1 of 2") && log.contains("test checks ... ok"),
 		"{log}"
 	);
 	commit(&topic);
-	let log = self::run(&topic, "--affected", true);
+	let log = self::run(&topic, "", true);
 	assert!(log.contains("selected 1 of 2"), "{log}");
 	commit(root);
 	for n in [12, 13] {
@@ -496,12 +512,12 @@ async fn affected_reindex() {
 		commit(root);
 	}
 	write(14);
-	let log = run("--affected");
+	let log = run("");
 	assert!(
 		log.contains("Stored test verdict") && !log.contains("indexed "),
 		"{log}"
 	);
-	let log = run("--affected");
+	let log = run("");
 	assert!(
 		log.contains("Cached test verdict") && !log.contains("indexed "),
 		"{log}"
@@ -525,7 +541,7 @@ extern "C" fn finish(){ if ARMED.load(Ordering::Relaxed) { std::hint::black_box(
 	commit(root);
 	run("produce");
 	fs::write(&source, teardown.replace(" 10 ", " 11 ")).unwrap();
-	let log = run("--affected");
+	let log = run("");
 	assert!(
 		log.contains("selected 2 of 3") && log.contains("test teardown ... ok"),
 		"{log}"
@@ -561,6 +577,6 @@ extern "C" fn finish(){
 		"{log}"
 	);
 	fs::write(&source, types.replace("{}", "{\n}")).unwrap();
-	let log = self::run(root, "--affected", false);
+	let log = self::run(root, "", false);
 	assert!(log.contains("test discriminant ... FAILED"), "{log}");
 }

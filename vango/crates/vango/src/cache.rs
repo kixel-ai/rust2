@@ -81,37 +81,37 @@ impl Cache {
 
 	/// Local-only observations keep the index and its pristine identity under one lease.
 	pub fn local_artifact(&self, invocation: Digest, commit: Digest, pristine: Option<Digest>) -> Result<Vec<u8>> {
-		let clients = self.clients.as_ref().context("cache disabled")?;
+		let client = self
+			.clients
+			.as_deref()
+			.and_then(Clients::local_tests)
+			.context("local test cache unavailable")?;
 		self.runtime.block_on(async {
 			let _connection = self.connections.acquire().await?;
-			for client in clients.readers() {
-				for set in client.input_sets_local(invocation).await? {
-					if set.0.get("base") != Some(&commit)
-						|| pristine.is_some_and(|d| set.0.get("executable") != Some(&d))
-					{
-						continue;
-					}
-					let Some(mut hit) = client.lookup_local(action_key(invocation, &set)).await? else {
-						continue;
-					};
-					anyhow::ensure!(
-						hit.result().outputs.len() == 1 && hit.result().outputs[0].artifact == Artifact::Stdout,
-						"invalid coverage artifact"
-					);
-					let bytes = hit
-						.read(0, |r| {
-							let mut bytes = Vec::new();
-							r.read_to_end(&mut bytes)?;
-							Ok(bytes)
-						})
-						.await?;
-					hit.finish(true).await?;
-					anyhow::ensure!(
-						set.0.get("coverage") == Some(&digest_of(&bytes)) && set.0.contains_key("executable"),
-						"damaged coverage index"
-					);
-					return Ok(bytes);
+			for set in client.input_sets_local(invocation).await? {
+				if set.0.get("base") != Some(&commit) || pristine.is_some_and(|d| set.0.get("executable") != Some(&d)) {
+					continue;
 				}
+				let Some(mut hit) = client.lookup_local(action_key(invocation, &set)).await? else {
+					continue;
+				};
+				anyhow::ensure!(
+					hit.result().outputs.len() == 1 && hit.result().outputs[0].artifact == Artifact::Stdout,
+					"invalid coverage artifact"
+				);
+				let bytes = hit
+					.read(0, |r| {
+						let mut bytes = Vec::new();
+						r.read_to_end(&mut bytes)?;
+						Ok(bytes)
+					})
+					.await?;
+				hit.finish(true).await?;
+				anyhow::ensure!(
+					set.0.get("coverage") == Some(&digest_of(&bytes)) && set.0.contains_key("executable"),
+					"damaged coverage index"
+				);
+				return Ok(bytes);
 			}
 			bail!("missing matching baseline")
 		})
@@ -121,7 +121,7 @@ impl Cache {
 		let client = self
 			.clients
 			.as_deref()
-			.and_then(Clients::writer)
+			.and_then(Clients::local_tests)
 			.context("coverage requires a writable cache")?;
 		self.runtime.block_on(client.commit(submission))?;
 		Ok(())
@@ -506,7 +506,10 @@ impl Inputs<'_> {
 		// Canonicalization probes the parents of the supplied roots too. Preserve
 		// their kind and link observations without referring to the old checkout.
 		if self.sysroot.is_some() {
-			for (name, base) in self.bases() {
+			// A nested scratch target changes depth between paired builds.
+			for (name, base) in std::iter::once(("workspace", self.workspace))
+				.chain(self.bases().filter(|(name, _)| *name != "workspace"))
+			{
 				for (depth, parent) in base.ancestors().enumerate().skip(1) {
 					if path == parent || (name == "workspace" && path == parent.join(".git")) {
 						return Ok(format!("parent:{name}:{depth}:{}", utf8(path.strip_prefix(parent)?)?));

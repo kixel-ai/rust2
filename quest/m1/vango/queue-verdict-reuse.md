@@ -33,4 +33,4 @@ Implementation:
 
 ## Related
 
-- [Per-test affected selection in vango test](/bench/build/README.md#affected-tests) - opt-in inner-loop `sancov` filtering (never used in the merge queue)
+- [Per-test affected selection in vango test](/bench/build/README.md#affected-tests) - local default `sancov` filtering (never used in the merge queue)

@@ -125,9 +125,27 @@ fn git(session: &Session, args: &[&str]) -> Result<String> {
 }
 
 impl<'a> Mode<'a> {
-	pub fn new(session: &Session, options: &Options, paired: Option<&'a Build>) -> Result<Self> {
-		if !options.affected && paired.is_none() {
-			return Ok(Self::Ordinary);
+	pub fn new(session: &Session, outputs: &Outputs, options: &Options, paired: Option<&'a Build>) -> Result<Self> {
+		if paired.is_none() {
+			let reason = if options.all_tests {
+				Some("--all-tests")
+			} else if std::env::var_os("CI").is_some() || std::env::var_os("GITHUB_ACTIONS").is_some() {
+				Some("CI")
+			} else if options.host {
+				Some("--host")
+			} else if !outputs.cache.enabled() {
+				Some("--no-cache")
+			} else if outputs.cache.clients.as_ref().and_then(|c| c.local_tests()).is_none() {
+				Some("trusted or read-only cache")
+			} else if options.retries != 0 {
+				Some("retries")
+			} else {
+				None
+			};
+			if let Some(reason) = reason {
+				eprintln!("vango: affected: unfiltered requested roots: {reason}");
+				return Ok(Self::Ordinary);
+			}
 		}
 		match Checkout::read(session, paired.is_some()) {
 			Ok(checkout) => {
@@ -151,7 +169,6 @@ impl<'a> Mode<'a> {
 		let base = outputs.tests.iter().find(|l| l.unit == root).unwrap();
 		let unit = &session.graph.units[root];
 		let prepare = || -> Result<Coverage<'b>> {
-			ensure!(outputs.cache.enabled(), "coverage cache disabled");
 			ensure!(launch.invocation.args.is_empty(), "explicit libtest arguments");
 			ensure!(
 				unit.profile.panic == Panic::Unwind
@@ -196,13 +213,6 @@ impl<'a> Mode<'a> {
 				Coverage::recorder(target, launch, baseline, &instrumented.executable, evidence)
 			} else {
 				let index = baseline.load(!base.applied_patch_digests.is_empty())?;
-				ensure!(
-					checkout
-						.fixtures
-						.iter()
-						.all(|f| index.inputs.values().any(|set| set.0.contains_key(f))),
-					"change outside traced fixtures"
-				);
 				let changes = index.evidence.changes(&evidence, checkout, session, outputs)?;
 				index.select(&target.inputs(launch), changes)
 			}
@@ -293,14 +303,11 @@ impl Index {
 			}
 		}
 		selected.extend(tests);
-		let fresh: HashSet<_> = self
-			.inputs
-			.iter()
-			.filter(|(_, set)| map.matches(set).unwrap_or(false))
-			.map(|(key, _)| key)
-			.collect();
+		for inputs in self.inputs.values() {
+			ensure!(map.matches(inputs)?, "traced fixture changed");
+		}
 		for (name, inputs) in &self.cases {
-			if !inputs.as_ref().is_some_and(|key| fresh.contains(key)) {
+			if inputs.is_none() {
 				selected.insert(name.clone());
 			}
 		}

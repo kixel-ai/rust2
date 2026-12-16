@@ -60,7 +60,7 @@ impl Commit {
 #[derive(Clone, Debug)]
 pub struct Client {
 	endpoint: Endpoint,
-	namespace: Namespace,
+	pub(crate) namespace: Namespace,
 }
 
 /// Recent observations across readable namespaces, local before remote.

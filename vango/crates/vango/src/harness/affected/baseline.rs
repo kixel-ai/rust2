@@ -26,7 +26,6 @@ pub(super) struct Source {
 pub(in crate::harness) struct Checkout {
 	pub commit: String,
 	sources: BTreeMap<String, Source>,
-	pub fixtures: Vec<String>,
 	inputs: BTreeMap<usize, InputSet>,
 }
 
@@ -81,7 +80,6 @@ impl Checkout {
 			ensure!(!files.is_empty(), "no edit relative to main");
 		}
 		let mut sources = BTreeMap::new();
-		let mut fixtures = Vec::new();
 		for file in files.split_terminator('\0') {
 			if file.ends_with(".rs") {
 				let old = git(session, &["show", &format!("{commit}:./{file}")])?;
@@ -92,7 +90,7 @@ impl Checkout {
 					!file.ends_with(".toml") && !file.ends_with("Cargo.lock"),
 					"manifest or dependency change"
 				);
-				fixtures.push(format!("fixture:workspace:{file}"));
+				anyhow::bail!("fixture or other non-source change: {file}");
 			}
 		}
 		let inputs = session.trace.build_inputs();
@@ -105,7 +103,6 @@ impl Checkout {
 		Ok(Self {
 			commit,
 			sources,
-			fixtures,
 			inputs,
 		})
 	}

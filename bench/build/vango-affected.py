@@ -70,8 +70,8 @@ def run(cmd, log, *args):
 
 def compare(cmd, scratch, rev, baseline):
     args, socket = cmd
-    selected, found = run(args, scratch / (rev + "-selected"), "--socket", socket, "--affected")
-    full, failures = run(args, scratch / (rev + "-full"), "--no-cache")
+    selected, found = run(args, scratch / (rev + "-selected"), "--socket", socket)
+    full, failures = run(args, scratch / (rev + "-full"), "--no-cache", "--all-tests")
     if full.keys() != selected.keys() or full.keys() != baseline.keys():
         raise RuntimeError(f"target list changed at {rev}")
     log = (scratch / (rev + "-selected.err")).read_text()

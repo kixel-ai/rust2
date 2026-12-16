@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Scheduled separately from builds and tests. Use the caller's daemon and toolchain.
+# Use this for linked worktree consumers. In a regular clone, .git can be a
+# directory input. Index clean main in place with vango __vango_coverage instead.
 set -euo pipefail
 prefix=$(git rev-parse --show-prefix)
 cd "$(git rev-parse --show-toplevel)"

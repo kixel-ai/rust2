@@ -120,3 +120,25 @@ fn runtime_observations_detect_mode_and_kind_changes() {
 	fs::write(fixture, "").unwrap();
 	assert!(!map.matches(&child).unwrap());
 }
+
+#[test]
+fn workspace_parent_probe_is_independent_of_target_depth() {
+	let dir = tempfile::tempdir().unwrap();
+	let env = BTreeMap::new();
+	let workspace = dir.path().join("ws");
+	let target = workspace.join("target/vango");
+	let ordinary = Inputs {
+		workspace: &workspace,
+		target: &target,
+		sysroot: Some(&workspace),
+		env: &env,
+		removed: &[],
+		script: None,
+	};
+	let scratch = target.join("scratch/vango");
+	let paired = Inputs {
+		target: &scratch,
+		..ordinary
+	};
+	assert_eq!(ordinary.path(dir.path()).unwrap(), paired.path(dir.path()).unwrap());
+}
