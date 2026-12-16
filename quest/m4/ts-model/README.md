@@ -25,7 +25,7 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
 - ✅ Beyond [standard library and common crate support](/quest/m4/README.md),
   allow bindings only for generic types with web or JS equivalents: stock
   `web-sys`/`js-sys` imports translated from source, or the Rust-native
-  [rust2-web](/quest/m4/web-types/README.md) crate. Reject application
+  rust2-web crate. Reject application
   bindings, including substitutes for moq's clock, tasks or storage.
 - ✅ Amended 2026-12-13 by the maintainer (comment on [PR #1764](https://github.com/kixel-ai/rust2/pull/1764#issuecomment-7680108030)): supersede the stock `flate2` lowering and npm-package-only approach with a `rust2-web`-style [zlib crate](/quest/m4/zlib/README.md) (`zlib-rs` natively, standalone `zlib-rs` WASM behind `#[wasm_bindgen]` global imports on `wasm32-unknown-unknown`) and switch `moq-net` to it ([moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)). Preserves synchronous flush with zero environment variables or translator config. Reject browser `CompressionStream`, plain `zlib-rs` wrappers, and automatic WASM fallback for unsupported Rust.
 - ✅ Keep the independent model pin (`log.md`, waiting on `moq-dev/moq#11389`) and

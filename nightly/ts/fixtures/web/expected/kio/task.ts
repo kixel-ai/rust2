@@ -3,8 +3,9 @@
 import * as rs from "../rs.ts";
 import type * as Waiter from "../kio/waiter.Waiter.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
-import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as audio_Packet from "../rust2_web/audio.Packet.ts";
 import type * as Frame from "../rust2_web/video.Frame.ts";
+import type * as video_Packet from "../rust2_web/video.Packet.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 
 /**
@@ -19,7 +20,7 @@ export function poll$kio_task_Task_rust2_web_output_Output_T_next_closure0_closu
  * Poll for the output, registering `waiter` with the relevant channels if not
  * yet ready.
  */
-export function poll$kio_task_Task_rust2_web_output_Output_T_next_closure0_closure0_rust2_web_audio_Packet(self: (a0: Waiter.Waiter) => rs.Poll<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>>, waiter: Waiter.Waiter): rs.Poll<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> {
+export function poll$kio_task_Task_rust2_web_output_Output_T_next_closure0_closure0_rust2_web_audio_Packet(self: (a0: Waiter.Waiter) => rs.Poll<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>>, waiter: Waiter.Waiter): rs.Poll<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> {
 	return self(waiter);
 }
 
@@ -28,6 +29,14 @@ export function poll$kio_task_Task_rust2_web_output_Output_T_next_closure0_closu
  * yet ready.
  */
 export function poll$kio_task_Task_rust2_web_output_Output_T_next_closure0_closure0_rust2_web_video_Frame(self: (a0: Waiter.Waiter) => rs.Poll<rs.Result<Frame.Frame | undefined, rust2_web_Error.Error>>, waiter: Waiter.Waiter): rs.Poll<rs.Result<Frame.Frame | undefined, rust2_web_Error.Error>> {
+	return self(waiter);
+}
+
+/**
+ * Poll for the output, registering `waiter` with the relevant channels if not
+ * yet ready.
+ */
+export function poll$kio_task_Task_rust2_web_output_Output_T_next_closure0_closure0_rust2_web_video_Packet(self: (a0: Waiter.Waiter) => rs.Poll<rs.Result<video_Packet.Packet | undefined, rust2_web_Error.Error>>, waiter: Waiter.Waiter): rs.Poll<rs.Result<video_Packet.Packet | undefined, rust2_web_Error.Error>> {
 	return self(waiter);
 }
 

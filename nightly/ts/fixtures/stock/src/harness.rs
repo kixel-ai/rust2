@@ -151,6 +151,9 @@ fn made(data: &[u8], out: &mut Vec<u8>) {
 	source.push(0);
 	out.extend_from_slice(format!("{copied:?}").as_bytes());
 	for bytes in made {
+		let candidate = Some(bytes.clone());
+		out.push(u8::from(candidate == Some(copied.clone())));
+		out.push(u8::from(candidate != Some(Bytes::copy_from_slice(&bytes))));
 		out.extend_from_slice(format!("{bytes:?} {}\n", bytes.len()).as_bytes());
 	}
 }

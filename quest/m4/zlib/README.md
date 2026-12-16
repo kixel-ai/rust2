@@ -3,7 +3,7 @@
 ## Goal
 
 Give safe Rust an idiomatic, streaming DEFLATE/zlib compression API following the
-[rust2-web](/quest/m4/web-types/README.md) pattern: no `JsValue`, no JS-shaped calls,
+rust2-web pattern: no `JsValue`, no JS-shaped calls,
 no environment variables, and no translator config. On native targets (including WASI
 and `rust2-wasm`), it runs `zlib-rs` directly. On browser targets
 (`wasm32-unknown-unknown`), it calls a standalone `zlib-rs` WASM module behind its own
@@ -48,7 +48,7 @@ behind its own `#[wasm_bindgen]` imports, then switch `moq-net` from `flate2`'s
   instantiated lazily and synchronously, so native and browser APIs are identical.
   Rejected: an external `@rust2/zlib-wasm` npm asset with `pub async fn init(source)`.
 
-**Platform selection and safety.** Follows [rust2-web](/quest/m4/web-types/README.md):
+**Platform selection and safety.** Follows rust2-web:
 - Lives in the root stable workspace (`#![forbid(unsafe_code)]` on the public crate).
 - `cfg(all(target_family = "wasm", target_os = "unknown"))` selects the browser backend;
   `rust2-ts` compiles for `wasm32-unknown-unknown`, so both `wasm-bindgen` and `rust2-ts`
@@ -124,6 +124,5 @@ instantiation and execution.
 
 ## Related
 
-- [Rust-native web types](/quest/m4/web-types/README.md) - shared `rust2-web` pattern for native and browser backends
 - [Model translation](/quest/m4/ts-model/README.md) - consumes this crate once `moq-net` switches from `flate2`
 - [moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623) - cross-repo migration of `moq-net`'s DEFLATE framing

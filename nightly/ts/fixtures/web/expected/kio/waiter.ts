@@ -6,8 +6,9 @@ import * as Pending from "../kio/pending.Pending.ts";
 import * as Held from "../kio/waiter.Held.ts";
 import type * as Waiter from "../kio/waiter.Waiter.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
-import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as audio_Packet from "../rust2_web/audio.Packet.ts";
 import type * as Frame from "../rust2_web/video.Frame.ts";
+import type * as video_Packet from "../rust2_web/video.Packet.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 
 export function serial(): rs.u64 {
@@ -66,7 +67,7 @@ export function wait$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_
  * The waiter is kept alive between polls so its registration in a
  * [`WaiterList`] remains valid until the next poll replaces it.
  */
-export function wait$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_audio_Packet_Result_Option_rust2_web_audio_Packet_rust2_web_Error(poll: (a0: Waiter.Waiter) => rs.Poll<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>>): Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>>> {
+export function wait$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_audio_Packet_Result_Option_rust2_web_audio_Packet_rust2_web_Error(poll: (a0: Waiter.Waiter) => rs.Poll<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>>): Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>>> {
 	return Pending.new$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_audio_Packet(poll);
 }
 
@@ -78,6 +79,16 @@ export function wait$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_
  */
 export function wait$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_video_Frame_Result_Option_rust2_web_video_Frame_rust2_web_Error(poll: (a0: Waiter.Waiter) => rs.Poll<rs.Result<Frame.Frame | undefined, rust2_web_Error.Error>>): Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.Result<Frame.Frame | undefined, rust2_web_Error.Error>>> {
 	return Pending.new$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_video_Frame(poll);
+}
+
+/**
+ * Create a [`Future`] from a poll function that receives a [`Waiter`].
+ *
+ * The waiter is kept alive between polls so its registration in a
+ * [`WaiterList`] remains valid until the next poll replaces it.
+ */
+export function wait$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_video_Packet_Result_Option_rust2_web_video_Packet_rust2_web_Error(poll: (a0: Waiter.Waiter) => rs.Poll<rs.Result<video_Packet.Packet | undefined, rust2_web_Error.Error>>): Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.Result<video_Packet.Packet | undefined, rust2_web_Error.Error>>> {
+	return Pending.new$rust2_web_output_Output_T_next_closure0_closure0_rust2_web_video_Packet(poll);
 }
 
 //# sourceMappingURL=waiter.ts.map

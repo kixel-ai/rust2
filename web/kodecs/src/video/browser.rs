@@ -1,5 +1,5 @@
 use super::*;
-use crate::browser::{Failure, callbacks, error, set};
+use crate::browser::{Failure, callbacks, error, get, set};
 use js_sys::{Array, Object, Promise, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -22,6 +22,30 @@ extern "C" {
 	type EncodedVideoChunk;
 	#[wasm_bindgen(constructor, catch)]
 	fn new(init: &Object) -> Result<EncodedVideoChunk, JsValue>;
+	#[wasm_bindgen(method,getter,js_name=byteLength)]
+	fn len(this: &EncodedVideoChunk) -> u32;
+	#[wasm_bindgen(method, getter)]
+	fn timestamp(this: &EncodedVideoChunk) -> f64;
+	#[wasm_bindgen(method, getter)]
+	fn duration(this: &EncodedVideoChunk) -> Option<f64>;
+	#[wasm_bindgen(method,getter,js_name=type)]
+	fn kind(this: &EncodedVideoChunk) -> String;
+	#[wasm_bindgen(method,catch,js_name=copyTo)]
+	fn copy(this: &EncodedVideoChunk, dst: &Uint8Array) -> Result<(), JsValue>;
+
+	type VideoEncoder;
+	#[wasm_bindgen(static_method_of=VideoEncoder,catch,js_name=isConfigSupported)]
+	fn supported(config: &Object) -> Result<Promise, JsValue>;
+	#[wasm_bindgen(constructor, catch)]
+	fn new(init: &Object) -> Result<VideoEncoder, JsValue>;
+	#[wasm_bindgen(method, catch)]
+	fn configure(this: &VideoEncoder, config: &Object) -> Result<(), JsValue>;
+	#[wasm_bindgen(method, catch)]
+	fn encode(this: &VideoEncoder, data: &VideoFrame, options: &Object) -> Result<(), JsValue>;
+	#[wasm_bindgen(method, catch)]
+	fn flush(this: &VideoEncoder) -> Result<Promise, JsValue>;
+	#[wasm_bindgen(method, catch)]
+	fn close(this: &VideoEncoder) -> Result<(), JsValue>;
 
 	type VideoFrame;
 	#[wasm_bindgen(method, getter)]
@@ -217,6 +241,104 @@ impl Decoder {
 		set(&init, "data", &Uint8Array::from(&chunk.data[..]));
 		let encoded = EncodedVideoChunk::new(&init).map_err(error)?;
 		self.codec.decode(&encoded).map_err(error)
+	}
+	pub(super) async fn flush(&mut self) -> Result<(), Error> {
+		JsFuture::from(self.codec.flush().map_err(error)?)
+			.await
+			.map_err(error)?;
+		Ok(())
+	}
+}
+
+fn encoding(c: &EncoderConfig) -> Object {
+	let dict = Object::new();
+	set(&dict, "codec", &c.codec.to_string().into());
+	set(&dict, "width", &c.size.width.into());
+	set(&dict, "height", &c.size.height.into());
+	set(&dict, "framerate", &(c.fps.0 as f64 / c.fps.1 as f64).into());
+	if let Some(bits) = c.bitrate {
+		set(&dict, "bitrate", &bits.into());
+	}
+	// AVC (the default) puts SPS/PPS in decoderConfig.description.
+	dict
+}
+pub(super) async fn encoder_supported(c: &EncoderConfig) -> bool {
+	crate::browser::supported(VideoEncoder::supported(&encoding(c))).await
+}
+
+pub(super) struct Encoder {
+	codec: VideoEncoder,
+	_output: Closure<dyn FnMut(EncodedVideoChunk, JsValue)>,
+	_error: Failure,
+}
+impl Drop for Encoder {
+	fn drop(&mut self) {
+		let _ = self.codec.close();
+	}
+}
+
+fn packet(chunk: EncodedVideoChunk, meta: JsValue, active: &mut Option<DecoderConfig>) -> Result<Packet, Error> {
+	let dc = get(&meta, "decoderConfig");
+	let mut config = None;
+	if !dc.is_undefined() {
+		let next = DecoderConfig {
+			codec: get(&dc, "codec").as_string().ok_or(Error::Data)?.parse()?,
+			description: Some(Uint8Array::new(&get(&dc, "description")).to_vec().into()),
+		};
+		h264::config(&next)?;
+		if active.as_ref() != Some(&next) {
+			*active = Some(next.clone());
+			config = Some(next);
+		}
+	}
+	if active.is_none() {
+		return Err(Error::Data);
+	}
+	let buffer = Uint8Array::new_with_length(chunk.len());
+	chunk.copy(&buffer).map_err(error)?;
+	let kind = match chunk.kind().as_str() {
+		"key" => ChunkType::Key,
+		"delta" => ChunkType::Delta,
+		_ => return Err(Error::Data),
+	};
+	let chunk = Chunk {
+		kind,
+		timestamp: Timestamp::from_micros(chunk.timestamp() as i64)?,
+		duration: match chunk.duration() {
+			Some(us) => Some(Duration::from_micros(us as u64)?),
+			None => None,
+		},
+		data: buffer.to_vec().into(),
+	};
+	Ok(Packet { config, chunk })
+}
+impl Encoder {
+	pub(super) fn new(c: &EncoderConfig, queue: Sink<Packet>) -> Result<Self, Error> {
+		let sink = queue.clone();
+		let mut active = None;
+		let output = Closure::<dyn FnMut(EncodedVideoChunk, JsValue)>::new(move |chunk, meta| {
+			match packet(chunk, meta, &mut active) {
+				Ok(packet) => {
+					let _ = sink.try_push(Ok(packet));
+				}
+				Err(e) => {
+					fail(&sink, e);
+				}
+			}
+		});
+		let (init, failure) = callbacks(queue, output.as_ref());
+		let encoder = Self {
+			codec: VideoEncoder::new(&init).map_err(error)?,
+			_output: output,
+			_error: failure,
+		};
+		encoder.codec.configure(&encoding(c)).map_err(error)?;
+		Ok(encoder)
+	}
+	pub(super) fn encode(&mut self, frame: &Frame, key: bool) -> Result<(), Error> {
+		let options = Object::new();
+		set(&options, "keyFrame", &key.into());
+		self.codec.encode(&frame.storage.0, &options).map_err(error)
 	}
 	pub(super) async fn flush(&mut self) -> Result<(), Error> {
 		JsFuture::from(self.codec.flush().map_err(error)?)

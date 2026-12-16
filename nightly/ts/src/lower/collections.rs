@@ -3004,10 +3004,11 @@ fn elements_of<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
 	(!super::byte(elem)).then_some(elem)
 }
 
-/// Whether `ty` is a `Vec`, a slice, an array, or a `Cow` of bytes: a typed array, an
+/// Whether `ty` is `Bytes`, a `Vec`, a slice, an array, or a `Cow` of bytes: a typed array, an
 /// `rs.ByteSlice` behind a reference, or an `rs.ByteVec`, or either of the last two.
 fn bytes<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> bool {
 	let elem = match ty.kind() {
+		ty::Adt(..) if b.t.std_of(ty) == Some(Std::Bytes) => return true,
 		ty::Slice(elem) | ty::Array(elem, _) => *elem,
 		ty::Adt(..) if b.t.std_of(ty) == Some(Std::Vec) => arg(ty, 0),
 		_ if let Some(elem) = library::cow_slice(b.t.tcx, ty) => elem,

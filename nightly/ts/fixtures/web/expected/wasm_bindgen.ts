@@ -23,6 +23,19 @@ export function fromF64$wasm_bindgen_JsValue(n: rs.f64): rs.JsValue {
 }
 
 /**
+ * Creates a new JS value which is a boolean.
+ *
+ * This function creates a JS object representing a boolean (a heap
+ * allocated boolean) and returns a handle to the JS version of it.
+ */
+export function fromBool$wasm_bindgen_JsValue(b: boolean): rs.JsValue {
+	if (!b) {
+		return false;
+	}
+	return true;
+}
+
+/**
  * Returns the `f64` value of this JS value if it's an instance of a
  * number.
  *
@@ -92,6 +105,10 @@ export function from$convert_From_ref_str_wasm_bindgen_JsValue(s: string): rs.Js
 export function from$convert_From_String_wasm_bindgen_JsValue(s: rs.String): rs.JsValue {
 	const _2: string = s.v;
 	return fromStr$wasm_bindgen_JsValue(_2);
+}
+
+export function from$convert_From_bool_wasm_bindgen_JsValue(s: boolean): rs.JsValue {
+	return fromBool$wasm_bindgen_JsValue(s);
 }
 
 export function from$convert_From_u32_wasm_bindgen_JsValue(n: rs.u32): rs.JsValue {

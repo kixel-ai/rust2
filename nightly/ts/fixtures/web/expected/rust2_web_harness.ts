@@ -14,8 +14,9 @@ import * as rust2_web_Duration from "./rust2_web.Duration.ts";
 import * as rust2_web_Error from "./rust2_web.Error.ts";
 import * as Timestamp from "./rust2_web.Timestamp.ts";
 import { exerciseFuture as audio_exerciseFuture } from "./rust2_web_harness/audio.ts";
-import type * as Run from "./rust2_web_harness/audio.Run.ts";
-import { exerciseFuture as video_exerciseFuture } from "./rust2_web_harness/video.ts";
+import type * as audio_Run from "./rust2_web_harness/audio.Run.ts";
+import { exerciseFuture as video_exerciseFuture, encodeFuture } from "./rust2_web_harness/video.ts";
+import type * as video_Run from "./rust2_web_harness/video.Run.ts";
 
 export class reportFuture {
 	#state: number = 0;
@@ -33,7 +34,9 @@ export class reportFuture {
 	#copied!: rs.Vec<Plane.Plane>;
 	#short!: rs.ByteVec;
 	#awaitee$2!: rs.Future<undefined>;
-	#awaitee$3!: rs.Future<rs.Vec<Run.Run>>;
+	#runs!: rs.Vec<audio_Run.Run>;
+	#awaitee$3!: rs.Future<rs.Vec<audio_Run.Run>>;
+	#awaitee$4!: rs.Future<rs.Vec<video_Run.Run>>;
 
 	[Symbol.dispose](): void {
 		b0: {
@@ -52,13 +55,18 @@ export class reportFuture {
 					rs.drop(this.#awaitee$3);
 					break b0;
 				}
+				if (this.#state === 8) {
+					rs.drop(this.#awaitee$4);
+					rs.dropVec(this.#runs);
+					break b0;
+				}
 				return;
 			}
 			this.#frame[Symbol.dispose]();
 		}
 	}
 
-	poll(_2: rs.Context): rs.Poll<[rs.String, rs.Vec<Run.Run>]> {
+	poll(_2: rs.Context): rs.Poll<[rs.String, rs.Vec<audio_Run.Run>, rs.Vec<video_Run.Run>]> {
 		let iter!: rs.Iter<rs.i64>;
 		let iter2!: rs.Iter<rs.u64>;
 		let iter3!: rs.Iter<[ChunkType.ChunkType, rust2_web_Duration.Duration | undefined]>;
@@ -96,7 +104,11 @@ export class reportFuture {
 							bb0 = 162;
 							continue;
 						}
-						bb0 = 170;
+						if (this.#state === 7) {
+							bb0 = 170;
+							continue;
+						}
+						bb0 = 178;
 						continue;
 					}
 				case 7:
@@ -307,7 +319,7 @@ export class reportFuture {
 					const _269: rs.Poll<undefined> = _270.poll(_272);
 					if (_269 !== rs.Pending) {
 						rs.drop(this.#awaitee$2);
-						const _278: rs.Future<rs.Vec<Run.Run>> = new audio_exerciseFuture(this.#out);
+						const _278: rs.Future<rs.Vec<audio_Run.Run>> = new audio_exerciseFuture(this.#out);
 						this.#awaitee$3 = _278;
 						bb0 = 170;
 						continue;
@@ -315,17 +327,31 @@ export class reportFuture {
 					this.#state = 6;
 					return rs.Pending;
 				case 170:
-					const _281: rs.Future<rs.Vec<Run.Run>> = this.#awaitee$3;
+					const _281: rs.Future<rs.Vec<audio_Run.Run>> = this.#awaitee$3;
 					const _283: rs.Context = _2;
-					const _280: rs.Poll<rs.Vec<Run.Run>> = _281.poll(_283);
+					const _280: rs.Poll<rs.Vec<audio_Run.Run>> = _281.poll(_283);
 					if (_280 !== rs.Pending) {
-						const runs: rs.Vec<Run.Run> = _280;
+						this.#runs = _280;
 						rs.drop(this.#awaitee$3);
-						const _0: rs.Poll<[rs.String, rs.Vec<Run.Run>]> = [this.#out, runs];
+						const _289: rs.Future<rs.Vec<video_Run.Run>> = new encodeFuture(this.#out);
+						this.#awaitee$4 = _289;
+						bb0 = 178;
+						continue;
+					}
+					this.#state = 7;
+					return rs.Pending;
+				case 178:
+					const _292: rs.Future<rs.Vec<video_Run.Run>> = this.#awaitee$4;
+					const _294: rs.Context = _2;
+					const _291: rs.Poll<rs.Vec<video_Run.Run>> = _292.poll(_294);
+					if (_291 !== rs.Pending) {
+						const video: rs.Vec<video_Run.Run> = _291;
+						rs.drop(this.#awaitee$4);
+						const _0: rs.Poll<[rs.String, rs.Vec<audio_Run.Run>, rs.Vec<video_Run.Run>]> = [this.#out, this.#runs, video];
 						this.#state = 1;
 						return _0;
 					}
-					this.#state = 7;
+					this.#state = 8;
 					return rs.Pending;
 			}
 		}

@@ -5,22 +5,22 @@ import { copy$Option_rust2_web_Timestamp as lib_copy$Option_rust2_web_Timestamp,
 import { unwrapOr$07l1jkq as option_unwrapOr$07l1jkq } from "../core/option.ts";
 import { mapErr$0upyz4i as result_mapErr$0upyz4i } from "../core/result.ts";
 import * as kio_queue_Queue from "../kio/queue.Queue.ts";
-import * as backend_Encoder from "../rust2_web/audio/backend.Encoder.ts";
+import * as audio_backend_Encoder from "../rust2_web/audio/backend.Encoder.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
-import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as audio_Packet from "../rust2_web/audio.Packet.ts";
 import { fail$rust2_web_audio_Packet } from "../rust2_web/output.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 import * as Timestamp from "../rust2_web.Timestamp.ts";
 
 /** Input side of one contiguous PCM stream. */
 export class Encoder {
-	inner: backend_Encoder.Encoder;
-	queue: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>>;
+	inner: audio_backend_Encoder.Encoder;
+	queue: kio_queue_Queue.Queue<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>;
 	channels: rs.u8;
 	start: Timestamp.Timestamp | undefined;
 	frames: rs.u64;
 
-	constructor(inner: backend_Encoder.Encoder, queue: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>>, channels: rs.u8, start: Timestamp.Timestamp | undefined, frames: rs.u64) {
+	constructor(inner: audio_backend_Encoder.Encoder, queue: kio_queue_Queue.Queue<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>, channels: rs.u8, start: Timestamp.Timestamp | undefined, frames: rs.u64) {
 		this.inner = inner;
 		this.queue = queue;
 		this.channels = channels;
@@ -57,7 +57,7 @@ export function encode(self: Encoder, data: Data.Data): rs.Result<undefined, rus
 				const _38: rs.Result<Timestamp.Timestamp, rust2_web_Error.Error> = Timestamp.fromMicros(_39);
 				const _37: rs.Result<Timestamp.Timestamp, rust2_web_Error.Error> = _38;
 				if (_37.ok) {
-					const _52: rs.Result<undefined, rust2_web_Error.Error> = backend_Encoder.encode(self.inner, data);
+					const _52: rs.Result<undefined, rust2_web_Error.Error> = audio_backend_Encoder.encode(self.inner, data);
 					const _54: (a0: rust2_web_Error.Error) => rust2_web_Error.Error = (e: rust2_web_Error.Error): rust2_web_Error.Error => {
 						return fail$rust2_web_audio_Packet(self.queue, e);
 					};

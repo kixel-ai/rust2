@@ -162,3 +162,17 @@ packet Key Timestamp(25000) Some(Duration(20000))
 opus 1ch 1440 frames 2 packets
 pcm Timestamp(5000) 648 48000Hz 1ch F32
 pcm Timestamp(18500) 960 48000Hz 1ch F32
+avc Key Timestamp(5000) Some(Duration(33000)) config=true
+avc Delta Timestamp(38333) Some(Duration(33001)) config=false
+avc Delta Timestamp(71666) None config=false
+avc Key Timestamp(104999) Some(Duration(33003)) config=false
+avc Delta Timestamp(138332) Some(Duration(33004)) config=false
+h264 None 5 packets
+size Err(Data) after Err(InvalidState)
+avc Key Timestamp(5000) Some(Duration(33000)) config=true
+avc Delta Timestamp(38333) Some(Duration(33001)) config=false
+avc Delta Timestamp(71666) None config=false
+avc Key Timestamp(104999) Some(Duration(33003)) config=false
+avc Delta Timestamp(138332) Some(Duration(33004)) config=false
+h264 Some(200000) 5 packets
+size Err(Data) after Err(InvalidState)

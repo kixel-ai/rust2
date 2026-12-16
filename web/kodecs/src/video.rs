@@ -270,3 +270,93 @@ impl Drop for Decoder {
 
 #[cfg(all(test, not(all(target_family = "wasm", target_os = "unknown"))))]
 mod test;
+
+/// H.264 encoding parameters.
+#[derive(Clone, Copy, Debug)]
+pub struct EncoderConfig {
+	/// Requested profile and maximum level. The output reports the actual codec.
+	pub codec: Codec,
+	/// Visible dimensions in pixels.
+	pub size: Size,
+	/// Frames per second as a numerator and denominator.
+	pub fps: (u32, u32),
+	/// Variable-rate target in bits per second, or the encoder default.
+	pub bitrate: Option<u32>,
+}
+
+impl EncoderConfig {
+	/// Check the configuration against the platform encoder.
+	pub async fn is_supported(&self) -> bool {
+		self.size.width != 0
+			&& self.size.height != 0
+			&& self.fps.0 != 0
+			&& self.fps.1 != 0
+			&& self.bitrate != Some(0)
+			&& backend::encoder_supported(self).await
+	}
+
+	/// Open the encoder and its single output reader.
+	pub async fn build(&self) -> Result<(Encoder, Encoded), Error> {
+		if !self.is_supported().await {
+			return Err(Error::NotSupported);
+		}
+		let queue = Queue::new();
+		let inner = backend::Encoder::new(self, queue.clone())?;
+		Ok((
+			Encoder {
+				inner,
+				queue: queue.clone(),
+				size: self.size,
+			},
+			Output(queue),
+		))
+	}
+}
+
+/// One AVC access unit with any change to the decoder configuration.
+pub struct Packet {
+	/// Present on the first output and whenever the configuration changes.
+	pub config: Option<DecoderConfig>,
+	/// Length-prefixed H.264 data.
+	pub chunk: Chunk,
+}
+
+/// Encoded access units, then any terminal failure once, then EOF.
+pub type Encoded = Output<Packet>;
+
+/// Dropping the encoder cancels outstanding work.
+pub struct Encoder {
+	inner: backend::Encoder,
+	queue: Sink<Packet>,
+	size: Size,
+}
+
+impl Encoder {
+	/// Submit one frame, optionally requesting a key frame. A size mismatch is terminal.
+	pub fn encode(&mut self, frame: &Frame, key: bool) -> Result<(), Error> {
+		if self.queue.is_closed() {
+			return Err(Error::InvalidState);
+		}
+		if frame.visible_rect().size != self.size {
+			return Err(fail(&self.queue, Error::Data));
+		}
+		self.inner.encode(frame, key).map_err(|e| fail(&self.queue, e))
+	}
+
+	/// Publish pending chunks and finish the stream.
+	pub async fn flush(mut self) -> Result<(), Error> {
+		if self.queue.is_closed() {
+			return Err(Error::InvalidState);
+		}
+		self.inner.flush().await.map_err(|e| fail(&self.queue, e))?;
+		if self.queue.is_closed() {
+			return Err(Error::InvalidState);
+		}
+		Ok(())
+	}
+}
+impl Drop for Encoder {
+	fn drop(&mut self) {
+		self.queue.close();
+	}
+}

@@ -5,13 +5,13 @@ import { copy$rust2_web_Timestamp as lib_copy$rust2_web_Timestamp, drop$Result_u
 import { asDeref$11nuum9 as option_asDeref$11nuum9, clone$10b25lu as option_clone$10b25lu } from "../../core/option.ts";
 import { mapErr$1ou4jd9 as result_mapErr$1ou4jd9, mapErr$1tlr1oc as result_mapErr$1tlr1oc } from "../../core/result.ts";
 import * as kio_queue_Queue from "../../kio/queue.Queue.ts";
-import { encoding } from "../../rust2_web/audio/backend.ts";
+import { encoding as audio_backend_encoding } from "../../rust2_web/audio/backend.ts";
 import * as audio_Chunk from "../../rust2_web/audio.Chunk.ts";
 import * as audio_Codec from "../../rust2_web/audio.Codec.ts";
 import type * as Data from "../../rust2_web/audio.Data.ts";
 import * as audio_DecoderConfig from "../../rust2_web/audio.DecoderConfig.ts";
-import type * as EncoderConfig from "../../rust2_web/audio.EncoderConfig.ts";
-import * as Packet from "../../rust2_web/audio.Packet.ts";
+import type * as audio_EncoderConfig from "../../rust2_web/audio.EncoderConfig.ts";
+import * as audio_Packet from "../../rust2_web/audio.Packet.ts";
 import { error, get as browser_get, callbacks$rust2_web_audio_Packet } from "../../rust2_web/browser.ts";
 import { fail$rust2_web_audio_Packet } from "../../rust2_web/output.ts";
 import type * as ChunkType from "../../rust2_web.ChunkType.ts";
@@ -43,11 +43,11 @@ export function drop$ops_Drop(self: Encoder): void {
 	rs.jsCatch(() => rs.jsAny(self.codec).close(), (_item: unknown) => undefined, false) as rs.Result<undefined, rs.JsValue>;
 }
 
-function new_(c: EncoderConfig.EncoderConfig, queue: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>>): rs.Result<Encoder, rust2_web_Error.Error> {
+function new_(c: audio_EncoderConfig.EncoderConfig, queue: kio_queue_Queue.Queue<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>): rs.Result<Encoder, rust2_web_Error.Error> {
 	let _0!: rs.Result<Encoder, rust2_web_Error.Error>;
 	let _34: boolean = false;
 	let _33: boolean = false;
-	const sink: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>> = kio_queue_Queue.clone$Clone_Result_rust2_web_audio_Packet_rust2_web_Error(queue);
+	const sink: kio_queue_Queue.Queue<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>> = kio_queue_Queue.clone$Clone_Result_rust2_web_audio_Packet_rust2_web_Error(queue);
 	const captured = c.channels;
 	const captured2 = sink;
 	let captured3: audio_DecoderConfig.DecoderConfig | undefined = undefined as audio_DecoderConfig.DecoderConfig | undefined;
@@ -115,7 +115,7 @@ function new_(c: EncoderConfig.EncoderConfig, queue: kio_queue_Queue.Queue<rs.Re
 										const _103: ChunkType.ChunkType = "Key";
 										const _104: rust2_web_Duration.Duration | undefined = { _0: 20000 };
 										const _105: rs.ByteSlice = rs.bytesFromVec(_106);
-										const _99: rs.Result<Packet.Packet, rust2_web_Error.Error> = rs.Ok(new Packet.Packet(_101, new audio_Chunk.Chunk(_103, lib_copy$rust2_web_Timestamp(timestamp), _104, _105)));
+										const _99: rs.Result<audio_Packet.Packet, rust2_web_Error.Error> = rs.Ok(new audio_Packet.Packet(_101, new audio_Chunk.Chunk(_103, lib_copy$rust2_web_Timestamp(timestamp), _104, _105)));
 										lib_drop$Result_unit_kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(kio_queue_Queue.tryPush$Result_rust2_web_audio_Packet_rust2_web_Error(captured2, _99));
 										break b0;
 									}
@@ -152,7 +152,7 @@ function new_(c: EncoderConfig.EncoderConfig, queue: kio_queue_Queue.Queue<rs.Re
 		const _22: rs.JsClosure = output;
 		_33 = false;
 		const encoder: Encoder = new Encoder(val, _22, failure);
-		const _29: rs.JsValue = encoding(c);
+		const _29: rs.JsValue = audio_backend_encoding(c);
 		const _26: rs.Result<undefined, rs.JsValue> = rs.jsCatch(() => rs.jsAny(encoder.codec).configure(_29), (_item3: unknown) => undefined, false) as rs.Result<undefined, rs.JsValue>;
 		const _25: rs.Result<undefined, rust2_web_Error.Error> = result_mapErr$1tlr1oc(_26, error);
 		const _24: rs.Result<undefined, rust2_web_Error.Error> = _25;

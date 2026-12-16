@@ -6,10 +6,10 @@ import { mapErr$1ou4jd9 as result_mapErr$1ou4jd9 } from "../../core/result.ts";
 import { from$convert_From_ref_slice_u8_js_sys_Uint8Array as js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array } from "../../js_sys.ts";
 import * as JsFuture from "../../js_sys/futures.JsFuture.ts";
 import type * as audio_backend_Decoder from "../../rust2_web/audio/backend.Decoder.ts";
-import type * as backend_Encoder from "../../rust2_web/audio/backend.Encoder.ts";
+import type * as audio_backend_Encoder from "../../rust2_web/audio/backend.Encoder.ts";
 import * as audio_Codec from "../../rust2_web/audio.Codec.ts";
 import type * as audio_DecoderConfig from "../../rust2_web/audio.DecoderConfig.ts";
-import type * as EncoderConfig from "../../rust2_web/audio.EncoderConfig.ts";
+import type * as audio_EncoderConfig from "../../rust2_web/audio.EncoderConfig.ts";
 import { error, set as browser_set, supportedFuture } from "../../rust2_web/browser.ts";
 import type * as rust2_web_Error from "../../rust2_web.Error.ts";
 import { from$convert_From_ref_str_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_ref_str_wasm_bindgen_JsValue, from$convert_From_u32_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue, from$convert_From_u8_wasm_bindgen_JsValue as wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue } from "../../wasm_bindgen.ts";
@@ -26,7 +26,7 @@ export function config(_1: audio_Codec.Codec, channels: rs.u8): rs.JsValue {
 	return dict;
 }
 
-export function encoding(c: EncoderConfig.EncoderConfig): rs.JsValue {
+export function encoding(c: audio_EncoderConfig.EncoderConfig): rs.JsValue {
 	const _2: rs.u8 = c.channels;
 	const dict: rs.JsValue = config("Opus", _2);
 	const _7: rs.JsValue = wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(128000);
@@ -55,11 +55,11 @@ export function decoding(c: audio_DecoderConfig.DecoderConfig): rs.JsValue {
 
 export class encoderSupportedFuture {
 	#state: number = 0;
-	#c: EncoderConfig.EncoderConfig;
+	#c: audio_EncoderConfig.EncoderConfig;
 	#saved!: rs.JsValue;
 	#awaitee!: rs.Future<boolean>;
 
-	constructor(c: EncoderConfig.EncoderConfig) {
+	constructor(c: audio_EncoderConfig.EncoderConfig) {
 		this.#c = c;
 	}
 
@@ -71,7 +71,7 @@ export class encoderSupportedFuture {
 
 	poll(_2: rs.Context): rs.Poll<boolean> {
 		if (this.#state === 0) {
-			const c: EncoderConfig.EncoderConfig = this.#c;
+			const c: audio_EncoderConfig.EncoderConfig = this.#c;
 			this.#saved = encoding(c);
 			const _6: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsGlobal("AudioEncoder").isConfigSupported(this.#saved), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
 			const _5: rs.Future<boolean> = new supportedFuture(_6);
@@ -133,10 +133,10 @@ export class decoderSupportedFuture {
 
 export class flushFuture$rust2_web_audio_backend_Encoder {
 	#state: number = 0;
-	#self: backend_Encoder.Encoder;
+	#self: audio_backend_Encoder.Encoder;
 	#awaitee!: JsFuture.JsFuture<rs.JsValue>;
 
-	constructor(self: backend_Encoder.Encoder) {
+	constructor(self: audio_backend_Encoder.Encoder) {
 		this.#self = self;
 	}
 
@@ -150,7 +150,7 @@ export class flushFuture$rust2_web_audio_backend_Encoder {
 		let _28!: rs.Result<undefined, rust2_web_Error.Error>;
 		b0: {
 			if (this.#state === 0) {
-				const self: backend_Encoder.Encoder = this.#self;
+				const self: audio_backend_Encoder.Encoder = this.#self;
 				const _11: rs.Result<rs.JsValue, rs.JsValue> = rs.jsCatch(() => rs.jsAny(self.codec).flush(), (item: unknown) => item as rs.JsValue, false) as rs.Result<rs.JsValue, rs.JsValue>;
 				const _10: rs.Result<rs.JsValue, rust2_web_Error.Error> = result_mapErr$1ou4jd9(_11, error);
 				const _9: rs.Result<rs.JsValue, rust2_web_Error.Error> = _10;

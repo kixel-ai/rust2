@@ -10,12 +10,14 @@ import type * as kio_queue_Queue from "./kio/queue.Queue.ts";
 import type * as queue_State from "./kio/queue.State.ts";
 import type * as Closed from "./kio.Closed.ts";
 import type * as Data from "./rust2_web/audio.Data.ts";
-import type * as Packet from "./rust2_web/audio.Packet.ts";
+import type * as audio_Packet from "./rust2_web/audio.Packet.ts";
 import * as Output from "./rust2_web/output.Output.ts";
 import type * as video_Codec from "./rust2_web/video.Codec.ts";
 import type * as video_Decoder from "./rust2_web/video.Decoder.ts";
 import type * as Frame from "./rust2_web/video.Frame.ts";
+import type * as video_Packet from "./rust2_web/video.Packet.ts";
 import type * as Plane from "./rust2_web/video.Plane.ts";
+import type * as Size from "./rust2_web/video.Size.ts";
 import type * as rust2_web_Duration from "./rust2_web.Duration.ts";
 import type * as rust2_web_Error from "./rust2_web.Error.ts";
 import type * as Timestamp from "./rust2_web.Timestamp.ts";
@@ -51,6 +53,10 @@ export function copy$rust2_web_video_Plane(v: Plane.Plane): Plane.Plane {
 	return { offset: v.offset, stride: v.stride };
 }
 
+export function copy$rust2_web_video_Size(v: Size.Size): Size.Size {
+	return { width: v.width, height: v.height };
+}
+
 export function copy$tuple2_u64_u64(v: [rs.u64, rs.u64]): [rs.u64, rs.u64] {
 	return [v[0], v[1]];
 }
@@ -67,13 +73,19 @@ export function drop$Option_tuple2_wasm_bindgen_prelude_ScopedClosure_dyn_ops_Fn
 	}
 }
 
+export function drop$Result_Option_rust2_web_video_Packet_rust2_web_Error(_1: rs.Result<video_Packet.Packet | undefined, rust2_web_Error.Error>): void {
+	if (_1.ok) {
+		rs.drop(_1.value);
+	}
+}
+
 export function drop$Result_Result_rust2_web_audio_Data_rust2_web_Error_kio_Closed(_1: rs.Result<rs.Result<Data.Data, rust2_web_Error.Error>, Closed.Closed>): void {
 	if (_1.ok) {
 		drop$Result_rust2_web_audio_Data_rust2_web_Error(_1.value);
 	}
 }
 
-export function drop$Result_Result_rust2_web_audio_Packet_rust2_web_Error_kio_Closed(_1: rs.Result<rs.Result<Packet.Packet, rust2_web_Error.Error>, Closed.Closed>): void {
+export function drop$Result_Result_rust2_web_audio_Packet_rust2_web_Error_kio_Closed(_1: rs.Result<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>, Closed.Closed>): void {
 	if (_1.ok) {
 		drop$Result_rust2_web_audio_Packet_rust2_web_Error(_1.value);
 	}
@@ -85,19 +97,31 @@ export function drop$Result_Result_rust2_web_video_Frame_rust2_web_Error_kio_Clo
 	}
 }
 
+export function drop$Result_Result_rust2_web_video_Packet_rust2_web_Error_kio_Closed(_1: rs.Result<rs.Result<video_Packet.Packet, rust2_web_Error.Error>, Closed.Closed>): void {
+	if (_1.ok) {
+		drop$Result_rust2_web_video_Packet_rust2_web_Error(_1.value);
+	}
+}
+
 export function drop$Result_rust2_web_audio_Data_rust2_web_Error(_1: rs.Result<Data.Data, rust2_web_Error.Error>): void {
 	if (_1.ok) {
 		_1.value[Symbol.dispose]();
 	}
 }
 
-export function drop$Result_rust2_web_audio_Packet_rust2_web_Error(_1: rs.Result<Packet.Packet, rust2_web_Error.Error>): void {
+export function drop$Result_rust2_web_audio_Packet_rust2_web_Error(_1: rs.Result<audio_Packet.Packet, rust2_web_Error.Error>): void {
 	if (_1.ok) {
 		_1.value[Symbol.dispose]();
 	}
 }
 
 export function drop$Result_rust2_web_video_Frame_rust2_web_Error(_1: rs.Result<Frame.Frame, rust2_web_Error.Error>): void {
+	if (_1.ok) {
+		_1.value[Symbol.dispose]();
+	}
+}
+
+export function drop$Result_rust2_web_video_Packet_rust2_web_Error(_1: rs.Result<video_Packet.Packet, rust2_web_Error.Error>): void {
 	if (_1.ok) {
 		_1.value[Symbol.dispose]();
 	}
@@ -115,7 +139,7 @@ export function drop$Result_unit_kio_queue_PushError_Result_rust2_web_audio_Data
 	}
 }
 
-export function drop$Result_unit_kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(_1: rs.Result<undefined, PushError.PushError<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): void {
+export function drop$Result_unit_kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(_1: rs.Result<undefined, PushError.PushError<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>>): void {
 	if (!_1.ok) {
 		drop$kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(_1.error);
 	}
@@ -124,6 +148,12 @@ export function drop$Result_unit_kio_queue_PushError_Result_rust2_web_audio_Pack
 export function drop$Result_unit_kio_queue_PushError_Result_rust2_web_video_Frame_rust2_web_Error(_1: rs.Result<undefined, PushError.PushError<rs.Result<Frame.Frame, rust2_web_Error.Error>>>): void {
 	if (!_1.ok) {
 		drop$kio_queue_PushError_Result_rust2_web_video_Frame_rust2_web_Error(_1.error);
+	}
+}
+
+export function drop$Result_unit_kio_queue_PushError_Result_rust2_web_video_Packet_rust2_web_Error(_1: rs.Result<undefined, PushError.PushError<rs.Result<video_Packet.Packet, rust2_web_Error.Error>>>): void {
+	if (!_1.ok) {
+		drop$kio_queue_PushError_Result_rust2_web_video_Packet_rust2_web_Error(_1.error);
 	}
 }
 
@@ -140,7 +170,7 @@ export function drop$kio_lock_LockGuard_kio_queue_State_Result_rust2_web_audio_D
 	rs.mutexUnlock(_1.inner);
 }
 
-export function drop$kio_lock_LockGuard_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: LockGuard.LockGuard<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): void {
+export function drop$kio_lock_LockGuard_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: LockGuard.LockGuard<queue_State.State<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>>): void {
 	rs.mutexUnlock(_1.inner);
 }
 
@@ -148,16 +178,24 @@ export function drop$kio_lock_LockGuard_kio_queue_State_Result_rust2_web_video_F
 	rs.mutexUnlock(_1.inner);
 }
 
+export function drop$kio_lock_LockGuard_kio_queue_State_Result_rust2_web_video_Packet_rust2_web_Error(_1: LockGuard.LockGuard<queue_State.State<rs.Result<video_Packet.Packet, rust2_web_Error.Error>>>): void {
+	rs.mutexUnlock(_1.inner);
+}
+
 export function drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(_1: Lock.Lock<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>>): void {
 	rs.arcDrop(_1.inner, drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error);
 }
 
-export function drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: Lock.Lock<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): void {
+export function drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: Lock.Lock<queue_State.State<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>>): void {
 	rs.arcDrop(_1.inner, drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error);
 }
 
 export function drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(_1: Lock.Lock<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>): void {
 	rs.arcDrop(_1.inner, drop$sync_Mutex_kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error);
+}
+
+export function drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_video_Packet_rust2_web_Error(_1: Lock.Lock<queue_State.State<rs.Result<video_Packet.Packet, rust2_web_Error.Error>>>): void {
+	rs.arcDrop(_1.inner, drop$sync_Mutex_kio_queue_State_Result_rust2_web_video_Packet_rust2_web_Error);
 }
 
 export function drop$kio_queue_PushError_Result_rust2_web_audio_Data_rust2_web_Error(_1: PushError.PushError<rs.Result<Data.Data, rust2_web_Error.Error>>): void {
@@ -168,7 +206,7 @@ export function drop$kio_queue_PushError_Result_rust2_web_audio_Data_rust2_web_E
 	}
 }
 
-export function drop$kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(_1: PushError.PushError<rs.Result<Packet.Packet, rust2_web_Error.Error>>): void {
+export function drop$kio_queue_PushError_Result_rust2_web_audio_Packet_rust2_web_Error(_1: PushError.PushError<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>): void {
 	if (_1.tag === "Full") {
 		drop$Result_rust2_web_audio_Packet_rust2_web_Error(_1._0);
 	} else {
@@ -184,16 +222,28 @@ export function drop$kio_queue_PushError_Result_rust2_web_video_Frame_rust2_web_
 	}
 }
 
+export function drop$kio_queue_PushError_Result_rust2_web_video_Packet_rust2_web_Error(_1: PushError.PushError<rs.Result<video_Packet.Packet, rust2_web_Error.Error>>): void {
+	if (_1.tag === "Full") {
+		drop$Result_rust2_web_video_Packet_rust2_web_Error(_1._0);
+	} else {
+		drop$Result_rust2_web_video_Packet_rust2_web_Error(_1._0);
+	}
+}
+
 export function drop$kio_queue_Queue_Result_rust2_web_audio_Data_rust2_web_Error(_1: kio_queue_Queue.Queue<rs.Result<Data.Data, rust2_web_Error.Error>>): void {
 	drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(_1.state);
 }
 
-export function drop$kio_queue_Queue_Result_rust2_web_audio_Packet_rust2_web_Error(_1: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>>): void {
+export function drop$kio_queue_Queue_Result_rust2_web_audio_Packet_rust2_web_Error(_1: kio_queue_Queue.Queue<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>): void {
 	drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1.state);
 }
 
 export function drop$kio_queue_Queue_Result_rust2_web_video_Frame_rust2_web_Error(_1: kio_queue_Queue.Queue<rs.Result<Frame.Frame, rust2_web_Error.Error>>): void {
 	drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(_1.state);
+}
+
+export function drop$kio_queue_Queue_Result_rust2_web_video_Packet_rust2_web_Error(_1: kio_queue_Queue.Queue<rs.Result<video_Packet.Packet, rust2_web_Error.Error>>): void {
+	drop$kio_lock_Lock_kio_queue_State_Result_rust2_web_video_Packet_rust2_web_Error(_1.state);
 }
 
 export function drop$kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(_1: queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>): void {
@@ -202,7 +252,7 @@ export function drop$kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error
 	_1.waitersPush[Symbol.dispose]();
 }
 
-export function drop$kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>): void {
+export function drop$kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(_1: queue_State.State<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>): void {
 	rs.dequeDrop(_1.queue, drop$Result_rust2_web_audio_Packet_rust2_web_Error);
 	_1.waitersPop[Symbol.dispose]();
 	_1.waitersPush[Symbol.dispose]();
@@ -214,12 +264,18 @@ export function drop$kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Erro
 	_1.waitersPush[Symbol.dispose]();
 }
 
+export function drop$kio_queue_State_Result_rust2_web_video_Packet_rust2_web_Error(_1: queue_State.State<rs.Result<video_Packet.Packet, rust2_web_Error.Error>>): void {
+	rs.dequeDrop(_1.queue, drop$Result_rust2_web_video_Packet_rust2_web_Error);
+	_1.waitersPop[Symbol.dispose]();
+	_1.waitersPush[Symbol.dispose]();
+}
+
 export function drop$rust2_web_output_Output_rust2_web_audio_Data(_1: Output.Output<Data.Data>): void {
 	Output.drop$ops_Drop_rust2_web_audio_Data(_1);
 	drop$kio_queue_Queue_Result_rust2_web_audio_Data_rust2_web_Error(_1._0);
 }
 
-export function drop$rust2_web_output_Output_rust2_web_audio_Packet(_1: Output.Output<Packet.Packet>): void {
+export function drop$rust2_web_output_Output_rust2_web_audio_Packet(_1: Output.Output<audio_Packet.Packet>): void {
 	Output.drop$ops_Drop_rust2_web_audio_Packet(_1);
 	drop$kio_queue_Queue_Result_rust2_web_audio_Packet_rust2_web_Error(_1._0);
 }
@@ -229,16 +285,25 @@ export function drop$rust2_web_output_Output_rust2_web_video_Frame(_1: Output.Ou
 	drop$kio_queue_Queue_Result_rust2_web_video_Frame_rust2_web_Error(_1._0);
 }
 
+export function drop$rust2_web_output_Output_rust2_web_video_Packet(_1: Output.Output<video_Packet.Packet>): void {
+	Output.drop$ops_Drop_rust2_web_video_Packet(_1);
+	drop$kio_queue_Queue_Result_rust2_web_video_Packet_rust2_web_Error(_1._0);
+}
+
 export function drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(value: rs.Mutex<queue_State.State<rs.Result<Data.Data, rust2_web_Error.Error>>>): void {
 	drop$kio_queue_State_Result_rust2_web_audio_Data_rust2_web_Error(value.value);
 }
 
-export function drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(value: rs.Mutex<queue_State.State<rs.Result<Packet.Packet, rust2_web_Error.Error>>>): void {
+export function drop$sync_Mutex_kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(value: rs.Mutex<queue_State.State<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>>): void {
 	drop$kio_queue_State_Result_rust2_web_audio_Packet_rust2_web_Error(value.value);
 }
 
 export function drop$sync_Mutex_kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(value: rs.Mutex<queue_State.State<rs.Result<Frame.Frame, rust2_web_Error.Error>>>): void {
 	drop$kio_queue_State_Result_rust2_web_video_Frame_rust2_web_Error(value.value);
+}
+
+export function drop$sync_Mutex_kio_queue_State_Result_rust2_web_video_Packet_rust2_web_Error(value: rs.Mutex<queue_State.State<rs.Result<video_Packet.Packet, rust2_web_Error.Error>>>): void {
+	drop$kio_queue_State_Result_rust2_web_video_Packet_rust2_web_Error(value.value);
 }
 
 export function drop$tuple2_rust2_web_video_Decoder_rust2_web_output_Output_rust2_web_video_Frame(_1: [video_Decoder.Decoder, Output.Output<Frame.Frame>]): void {

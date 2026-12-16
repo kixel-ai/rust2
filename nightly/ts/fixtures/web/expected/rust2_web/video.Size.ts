@@ -8,6 +8,13 @@ export function fmt$fmt_Debug(self: Size, f: rs.Formatter): rs.Result<undefined,
 	return rs.fmtDebugFields(f, "Size width height", [_4, _6]);
 }
 
+export function eq$cmp_PartialEq(self: Size, other: Size): boolean {
+	if (!(self.width === other.width)) {
+		return false;
+	}
+	return self.height === other.height;
+}
+
 /** Dimensions in pixels. */
 export interface Size {
 	/** Pixels across. */

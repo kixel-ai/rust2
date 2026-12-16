@@ -4,25 +4,25 @@ import * as rs from "../rs.ts";
 import { drop$kio_queue_Queue_Result_rust2_web_audio_Data_rust2_web_Error as lib_drop$kio_queue_Queue_Result_rust2_web_audio_Data_rust2_web_Error, drop$kio_queue_Queue_Result_rust2_web_audio_Packet_rust2_web_Error as lib_drop$kio_queue_Queue_Result_rust2_web_audio_Packet_rust2_web_Error } from "../lib.ts";
 import { mapErr$0upyz4i as result_mapErr$0upyz4i } from "../core/result.ts";
 import * as kio_queue_Queue from "../kio/queue.Queue.ts";
-import { encoderSupportedFuture, decoderSupportedFuture, flushFuture$rust2_web_audio_backend_Encoder as audio_backend_flushFuture$rust2_web_audio_backend_Encoder, flushFuture$rust2_web_audio_backend_Decoder as audio_backend_flushFuture$rust2_web_audio_backend_Decoder } from "../rust2_web/audio/backend.ts";
+import { encoderSupportedFuture as audio_backend_encoderSupportedFuture, decoderSupportedFuture, flushFuture$rust2_web_audio_backend_Encoder as audio_backend_flushFuture$rust2_web_audio_backend_Encoder, flushFuture$rust2_web_audio_backend_Decoder as audio_backend_flushFuture$rust2_web_audio_backend_Decoder } from "../rust2_web/audio/backend.ts";
 import * as audio_backend_Decoder from "../rust2_web/audio/backend.Decoder.ts";
-import * as backend_Encoder from "../rust2_web/audio/backend.Encoder.ts";
+import * as audio_backend_Encoder from "../rust2_web/audio/backend.Encoder.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
 import * as audio_Decoder from "../rust2_web/audio.Decoder.ts";
 import * as audio_DecoderConfig from "../rust2_web/audio.DecoderConfig.ts";
 import * as audio_Encoder from "../rust2_web/audio.Encoder.ts";
-import type * as EncoderConfig from "../rust2_web/audio.EncoderConfig.ts";
-import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as audio_EncoderConfig from "../rust2_web/audio.EncoderConfig.ts";
+import type * as audio_Packet from "../rust2_web/audio.Packet.ts";
 import { fail$rust2_web_audio_Data, fail$rust2_web_audio_Packet } from "../rust2_web/output.ts";
 import * as Output from "../rust2_web/output.Output.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 
 export class isSupportedFuture$rust2_web_audio_EncoderConfig {
 	#state: number = 0;
-	#self: EncoderConfig.EncoderConfig;
+	#self: audio_EncoderConfig.EncoderConfig;
 	#awaitee!: rs.Future<boolean>;
 
-	constructor(self: EncoderConfig.EncoderConfig) {
+	constructor(self: audio_EncoderConfig.EncoderConfig) {
 		this.#self = self;
 	}
 
@@ -36,12 +36,12 @@ export class isSupportedFuture$rust2_web_audio_EncoderConfig {
 		let _17!: boolean;
 		b0: {
 			if (this.#state === 0) {
-				const self: EncoderConfig.EncoderConfig = this.#self;
+				const self: audio_EncoderConfig.EncoderConfig = this.#self;
 				if (!rs.rangeInclusiveContains(new rs.RangeInclusive(1, 2, rs.u8Step), self.channels)) {
 					_17 = false;
 					break b0;
 				}
-				const _8: rs.Future<boolean> = new encoderSupportedFuture(self);
+				const _8: rs.Future<boolean> = new audio_backend_encoderSupportedFuture(self);
 				this.#awaitee = _8;
 			} else if (this.#state === 1) {
 				rs.asyncFnResumed();
@@ -64,10 +64,10 @@ export class isSupportedFuture$rust2_web_audio_EncoderConfig {
 
 export class buildFuture$rust2_web_audio_EncoderConfig {
 	#state: number = 0;
-	#self: EncoderConfig.EncoderConfig;
+	#self: audio_EncoderConfig.EncoderConfig;
 	#awaitee!: rs.Future<boolean>;
 
-	constructor(self: EncoderConfig.EncoderConfig) {
+	constructor(self: audio_EncoderConfig.EncoderConfig) {
 		this.#self = self;
 	}
 
@@ -77,10 +77,10 @@ export class buildFuture$rust2_web_audio_EncoderConfig {
 		}
 	}
 
-	poll(_2: rs.Context): rs.Poll<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> {
-		let _30!: rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>;
+	poll(_2: rs.Context): rs.Poll<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> {
+		let _30!: rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>;
 		if (this.#state === 0) {
-			const _35: EncoderConfig.EncoderConfig = this.#self;
+			const _35: audio_EncoderConfig.EncoderConfig = this.#self;
 			const _4: rs.Future<boolean> = new isSupportedFuture$rust2_web_audio_EncoderConfig(_35);
 			this.#awaitee = _4;
 		} else if (this.#state === 1) {
@@ -95,15 +95,15 @@ export class buildFuture$rust2_web_audio_EncoderConfig {
 			if (!result) {
 				_30 = rs.Err("NotSupported" as rust2_web_Error.Error);
 			} else {
-				const queue: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>> = kio_queue_Queue.new$Result_rust2_web_audio_Packet_rust2_web_Error();
-				const _33: EncoderConfig.EncoderConfig = this.#self;
-				const _17: kio_queue_Queue.Queue<rs.Result<Packet.Packet, rust2_web_Error.Error>> = kio_queue_Queue.clone$Clone_Result_rust2_web_audio_Packet_rust2_web_Error(queue);
-				const _16: rs.Result<backend_Encoder.Encoder, rust2_web_Error.Error> = backend_Encoder.new(_33, _17);
-				const _15: rs.Result<backend_Encoder.Encoder, rust2_web_Error.Error> = _16;
+				const queue: kio_queue_Queue.Queue<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>> = kio_queue_Queue.new$Result_rust2_web_audio_Packet_rust2_web_Error();
+				const _33: audio_EncoderConfig.EncoderConfig = this.#self;
+				const _17: kio_queue_Queue.Queue<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>> = kio_queue_Queue.clone$Clone_Result_rust2_web_audio_Packet_rust2_web_Error(queue);
+				const _16: rs.Result<audio_backend_Encoder.Encoder, rust2_web_Error.Error> = audio_backend_Encoder.new(_33, _17);
+				const _15: rs.Result<audio_backend_Encoder.Encoder, rust2_web_Error.Error> = _16;
 				if (_15.ok) {
-					const inner: backend_Encoder.Encoder = _15.value;
+					const inner: audio_backend_Encoder.Encoder = _15.value;
 					const _24: rs.u8 = this.#self.channels;
-					_30 = rs.Ok([new audio_Encoder.Encoder(inner, kio_queue_Queue.clone$Clone_Result_rust2_web_audio_Packet_rust2_web_Error(queue), _24, undefined, 0), new Output.Output(queue)] as [audio_Encoder.Encoder, Output.Output<Packet.Packet>]);
+					_30 = rs.Ok([new audio_Encoder.Encoder(inner, kio_queue_Queue.clone$Clone_Result_rust2_web_audio_Packet_rust2_web_Error(queue), _24, undefined, 0), new Output.Output(queue)] as [audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>]);
 				} else {
 					const residual: rs.Result<never, rust2_web_Error.Error> = _15;
 					_30 = residual;

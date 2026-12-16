@@ -3,8 +3,9 @@
 import * as rs from "../../rs.ts";
 import type * as Closed from "../../kio.Closed.ts";
 import type * as Data from "../../rust2_web/audio.Data.ts";
-import type * as Packet from "../../rust2_web/audio.Packet.ts";
+import type * as audio_Packet from "../../rust2_web/audio.Packet.ts";
 import type * as Frame from "../../rust2_web/video.Frame.ts";
+import type * as video_Packet from "../../rust2_web/video.Packet.ts";
 import type * as rust2_web_Error from "../../rust2_web.Error.ts";
 
 export function map$1gpxsfl(self: rs.Poll<rs.Result<rs.Result<Data.Data, rust2_web_Error.Error>, Closed.Closed>>, f: (a0: rs.Result<rs.Result<Data.Data, rust2_web_Error.Error>, Closed.Closed>) => rs.Result<Data.Data | undefined, rust2_web_Error.Error>): rs.Poll<rs.Result<Data.Data | undefined, rust2_web_Error.Error>> {
@@ -15,9 +16,9 @@ export function map$1gpxsfl(self: rs.Poll<rs.Result<rs.Result<Data.Data, rust2_w
 	return rs.Pending;
 }
 
-export function map$0ttz6ru(self: rs.Poll<rs.Result<rs.Result<Packet.Packet, rust2_web_Error.Error>, Closed.Closed>>, f: (a0: rs.Result<rs.Result<Packet.Packet, rust2_web_Error.Error>, Closed.Closed>) => rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>): rs.Poll<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> {
+export function map$0ttz6ru(self: rs.Poll<rs.Result<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>, Closed.Closed>>, f: (a0: rs.Result<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>, Closed.Closed>) => rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>): rs.Poll<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> {
 	if (self !== rs.Pending) {
-		const t: rs.Result<rs.Result<Packet.Packet, rust2_web_Error.Error>, Closed.Closed> = self;
+		const t: rs.Result<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>, Closed.Closed> = self;
 		return f(t);
 	}
 	return rs.Pending;
@@ -26,6 +27,14 @@ export function map$0ttz6ru(self: rs.Poll<rs.Result<rs.Result<Packet.Packet, rus
 export function map$0w2yrt0(self: rs.Poll<rs.Result<rs.Result<Frame.Frame, rust2_web_Error.Error>, Closed.Closed>>, f: (a0: rs.Result<rs.Result<Frame.Frame, rust2_web_Error.Error>, Closed.Closed>) => rs.Result<Frame.Frame | undefined, rust2_web_Error.Error>): rs.Poll<rs.Result<Frame.Frame | undefined, rust2_web_Error.Error>> {
 	if (self !== rs.Pending) {
 		const t: rs.Result<rs.Result<Frame.Frame, rust2_web_Error.Error>, Closed.Closed> = self;
+		return f(t);
+	}
+	return rs.Pending;
+}
+
+export function map$0xo9bz5(self: rs.Poll<rs.Result<rs.Result<video_Packet.Packet, rust2_web_Error.Error>, Closed.Closed>>, f: (a0: rs.Result<rs.Result<video_Packet.Packet, rust2_web_Error.Error>, Closed.Closed>) => rs.Result<video_Packet.Packet | undefined, rust2_web_Error.Error>): rs.Poll<rs.Result<video_Packet.Packet | undefined, rust2_web_Error.Error>> {
+	if (self !== rs.Pending) {
+		const t: rs.Result<rs.Result<video_Packet.Packet, rust2_web_Error.Error>, Closed.Closed> = self;
 		return f(t);
 	}
 	return rs.Pending;

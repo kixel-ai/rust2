@@ -1379,6 +1379,13 @@ fn web_chromium() {
 	struct Report {
 		report: String,
 		audio: Vec<Audio>,
+		video: Vec<Video>,
+	}
+	#[derive(serde::Deserialize)]
+	struct Video {
+		codec: String,
+		description: Vec<u8>,
+		packets: Vec<Vec<u8>>,
 	}
 	#[derive(serde::Deserialize)]
 	struct Audio {
@@ -1395,6 +1402,22 @@ fn web_chromium() {
 	let actual = dir.join("browser.sw");
 	for build in &builds {
 		assert_eq!(build.report, golden);
+		assert_eq!(build.video.len(), golden.matches("h264 ").count());
+		for (run, wasm) in build.video.iter().zip(&builds[0].video) {
+			assert_eq!(run.description, wasm.description);
+			assert_eq!(run.codec, wasm.codec);
+			let mut replay = std::pin::pin!(rust2_web_harness::video::reference(
+				&run.codec,
+				run.description.clone(),
+				run.packets.clone()
+			));
+			assert!(
+				replay
+					.as_mut()
+					.poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+					.is_ready()
+			);
+		}
 		assert_eq!(build.audio.len(), golden.matches("opus ").count());
 		for (run, wasm) in build.audio.iter().zip(&builds[0].audio) {
 			assert_eq!(run.description, wasm.description);

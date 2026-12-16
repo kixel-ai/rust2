@@ -10,16 +10,16 @@ import * as Data from "../rust2_web/audio.Data.ts";
 import * as audio_Decoder from "../rust2_web/audio.Decoder.ts";
 import * as audio_DecoderConfig from "../rust2_web/audio.DecoderConfig.ts";
 import * as audio_Encoder from "../rust2_web/audio.Encoder.ts";
-import type * as EncoderConfig from "../rust2_web/audio.EncoderConfig.ts";
+import type * as audio_EncoderConfig from "../rust2_web/audio.EncoderConfig.ts";
 import * as audio_Format from "../rust2_web/audio.Format.ts";
-import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as audio_Packet from "../rust2_web/audio.Packet.ts";
 import { nextFuture$rust2_web_output_Output_rust2_web_audio_Data, nextFuture$rust2_web_output_Output_rust2_web_audio_Packet } from "../rust2_web/output.ts";
 import type * as Output from "../rust2_web/output.Output.ts";
 import * as ChunkType from "../rust2_web.ChunkType.ts";
 import * as rust2_web_Duration from "../rust2_web.Duration.ts";
 import * as rust2_web_Error from "../rust2_web.Error.ts";
 import * as Timestamp from "../rust2_web.Timestamp.ts";
-import * as Run from "../rust2_web_harness/audio.Run.ts";
+import * as audio_Run from "../rust2_web_harness/audio.Run.ts";
 
 export function layouts(): void {
 	let planes!: rs.usize;
@@ -136,17 +136,17 @@ export function tone(i: rs.usize, hz: rs.f32): rs.f32 {
 export class exerciseFuture {
 	#state: number = 0;
 	#out: rs.String;
-	#runs!: rs.Vec<Run.Run>;
+	#runs!: rs.Vec<audio_Run.Run>;
 	#iter!: rs.Iter<[rs.u8, rs.usize]>;
 	#channels!: rs.u8;
 	#count!: rs.usize;
-	#encoder!: EncoderConfig.EncoderConfig;
+	#encoder!: audio_EncoderConfig.EncoderConfig;
 	#input!: audio_Encoder.Encoder;
-	#packets!: Output.Output<Packet.Packet>;
-	#awaitee!: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>>;
+	#packets!: Output.Output<audio_Packet.Packet>;
+	#awaitee!: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>>;
 	#awaitee$2!: rs.Future<rs.Result<undefined, rust2_web_Error.Error>>;
 	#config!: audio_DecoderConfig.DecoderConfig;
-	#awaitee$3!: rs.Future<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>>;
+	#awaitee$3!: rs.Future<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>>;
 	#chunks!: rs.Vec<audio_Chunk.Chunk>;
 	#alternate!: audio_DecoderConfig.DecoderConfig;
 	#header!: rs.ByteVec;
@@ -240,7 +240,7 @@ export class exerciseFuture {
 		rs.dropVec(this.#runs);
 	}
 
-	poll(_2: rs.Context): rs.Poll<rs.Vec<Run.Run>> {
+	poll(_2: rs.Context): rs.Poll<rs.Vec<audio_Run.Run>> {
 		let iter!: rs.Iter<rs.usize>;
 		let start!: rs.usize;
 		let bytes!: rs.ByteVec;
@@ -324,7 +324,7 @@ export class exerciseFuture {
 				case 4:
 					const _10: [rs.u8, rs.usize] | rs.Done = this.#iter.next();
 					if (_10 === rs.DONE) {
-						const _350: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = new audio_buildFuture$rust2_web_audio_EncoderConfig({ codec: "Opus" as audio_Codec.Codec, channels: 1 });
+						const _350: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = new audio_buildFuture$rust2_web_audio_EncoderConfig({ codec: "Opus" as audio_Codec.Codec, channels: 1 });
 						this.#awaitee = _350;
 						bb0 = 221;
 						continue;
@@ -332,18 +332,18 @@ export class exerciseFuture {
 					this.#channels = _10[0];
 					this.#count = _10[1];
 					this.#encoder = { codec: "Opus" as audio_Codec.Codec, channels: this.#channels };
-					const _17: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = new audio_buildFuture$rust2_web_audio_EncoderConfig(this.#encoder);
+					const _17: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = new audio_buildFuture$rust2_web_audio_EncoderConfig(this.#encoder);
 					this.#awaitee = _17;
 					bb0 = 11;
 					continue;
 				case 11:
-					const _20: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = this.#awaitee;
+					const _20: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = this.#awaitee;
 					const _22: rs.Context = _2;
-					const _19: rs.Poll<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = _20.poll(_22);
+					const _19: rs.Poll<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = _20.poll(_22);
 					if (_19 !== rs.Pending) {
-						const result: rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error> = _19;
+						const result: rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error> = _19;
 						rs.drop(this.#awaitee);
-						const _15: [audio_Encoder.Encoder, Output.Output<Packet.Packet>] = rs.resultUnwrap(result, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
+						const _15: [audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>] = rs.resultUnwrap(result, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
 						this.#input = _15[0];
 						this.#packets = _15[1];
 						const _29: rs.Range<rs.usize> = new rs.Range(0, this.#count);
@@ -408,7 +408,7 @@ export class exerciseFuture {
 						const result2: rs.Result<undefined, rust2_web_Error.Error> = _85;
 						rs.drop(this.#awaitee$2);
 						rs.resultUnwrap(result2, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
-						const _97: rs.Future<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = new nextFuture$rust2_web_output_Output_rust2_web_audio_Packet(this.#packets);
+						const _97: rs.Future<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = new nextFuture$rust2_web_output_Output_rust2_web_audio_Packet(this.#packets);
 						this.#awaitee$3 = _97;
 						bb0 = 64;
 						continue;
@@ -416,14 +416,14 @@ export class exerciseFuture {
 					this.#state = 4;
 					return rs.Pending;
 				case 64:
-					const _100: rs.Future<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = this.#awaitee$3;
+					const _100: rs.Future<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = this.#awaitee$3;
 					const _102: rs.Context = _2;
-					const _99: rs.Poll<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = _100.poll(_102);
+					const _99: rs.Poll<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = _100.poll(_102);
 					if (_99 !== rs.Pending) {
-						const result3: rs.Result<Packet.Packet | undefined, rust2_web_Error.Error> = _99;
+						const result3: rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error> = _99;
 						rs.drop(this.#awaitee$3);
-						const _95: Packet.Packet | undefined = rs.resultUnwrap(result3, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
-						const _94: Packet.Packet = rs.optionUnwrap(_95);
+						const _95: audio_Packet.Packet | undefined = rs.resultUnwrap(result3, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
+						const _94: audio_Packet.Packet = rs.optionUnwrap(_95);
 						this.#config = _94.config;
 						const _107: audio_Chunk.Chunk[] = [_94.chunk];
 						this.#chunks = rs.vecFrom(_107);
@@ -433,20 +433,20 @@ export class exerciseFuture {
 					this.#state = 5;
 					return rs.Pending;
 				case 74:
-					const _110: rs.Future<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = new nextFuture$rust2_web_output_Output_rust2_web_audio_Packet(this.#packets);
+					const _110: rs.Future<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = new nextFuture$rust2_web_output_Output_rust2_web_audio_Packet(this.#packets);
 					this.#awaitee$3 = _110;
 					bb0 = 77;
 					continue;
 				case 77:
-					const _113: rs.Future<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = this.#awaitee$3;
+					const _113: rs.Future<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = this.#awaitee$3;
 					const _115: rs.Context = _2;
-					const _112: rs.Poll<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = _113.poll(_115);
+					const _112: rs.Poll<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = _113.poll(_115);
 					if (_112 !== rs.Pending) {
-						const result4: rs.Result<Packet.Packet | undefined, rust2_web_Error.Error> = _112;
+						const result4: rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error> = _112;
 						rs.drop(this.#awaitee$3);
-						const _108: Packet.Packet | undefined = rs.resultUnwrap(result4, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
+						const _108: audio_Packet.Packet | undefined = rs.resultUnwrap(result4, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
 						if (_108 !== undefined) {
-							const packet: Packet.Packet = _108;
+							const packet: audio_Packet.Packet = _108;
 							if (!audio_DecoderConfig.eq$cmp_PartialEq(packet.config, this.#config)) {
 								rs.assertFailed("==", (f: rs.Formatter) => audio_DecoderConfig.fmt$fmt_Debug(packet.config, f), (f: rs.Formatter) => audio_DecoderConfig.fmt$fmt_Debug(this.#config, f), undefined as rs.Arguments | undefined);
 							} else {
@@ -665,7 +665,7 @@ export class exerciseFuture {
 					if (_334 !== rs.Pending) {
 						const pcm: rs.ByteVec = _334;
 						rs.drop(this.#awaitee$6);
-						const _344: Run.Run = new Run.Run(this.#config, this.#chunks, pcm);
+						const _344: audio_Run.Run = new audio_Run.Run(this.#config, this.#chunks, pcm);
 						this.#runs.items.push(_344);
 						lib_drop$rust2_web_output_Output_rust2_web_audio_Packet(this.#packets);
 						bb0 = 4;
@@ -674,17 +674,17 @@ export class exerciseFuture {
 					this.#state = 12;
 					return rs.Pending;
 				case 221:
-					const _353: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = this.#awaitee;
+					const _353: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = this.#awaitee;
 					const _355: rs.Context = _2;
-					const _352: rs.Poll<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = _353.poll(_355);
+					const _352: rs.Poll<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = _353.poll(_355);
 					if (_352 !== rs.Pending) {
-						const result10: rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error> = _352;
+						const result10: rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error> = _352;
 						rs.drop(this.#awaitee);
-						const _348: [audio_Encoder.Encoder, Output.Output<Packet.Packet>] = rs.resultUnwrap(result10, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
+						const _348: [audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>] = rs.resultUnwrap(result10, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
 						const input: audio_Encoder.Encoder = _348[0];
 						this.#packets = _348[1];
 						input[Symbol.dispose]();
-						const _365: rs.Future<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = new nextFuture$rust2_web_output_Output_rust2_web_audio_Packet(this.#packets);
+						const _365: rs.Future<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = new nextFuture$rust2_web_output_Output_rust2_web_audio_Packet(this.#packets);
 						this.#awaitee$3 = _365;
 						bb0 = 231;
 						continue;
@@ -692,19 +692,19 @@ export class exerciseFuture {
 					this.#state = 13;
 					return rs.Pending;
 				case 231:
-					const _368: rs.Future<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = this.#awaitee$3;
+					const _368: rs.Future<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = this.#awaitee$3;
 					const _370: rs.Context = _2;
-					const _367: rs.Poll<rs.Result<Packet.Packet | undefined, rust2_web_Error.Error>> = _368.poll(_370);
+					const _367: rs.Poll<rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error>> = _368.poll(_370);
 					if (_367 !== rs.Pending) {
-						const result11: rs.Result<Packet.Packet | undefined, rust2_web_Error.Error> = _367;
+						const result11: rs.Result<audio_Packet.Packet | undefined, rust2_web_Error.Error> = _367;
 						rs.drop(this.#awaitee$3);
-						const _363: Packet.Packet | undefined = rs.resultUnwrap(result11, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
+						const _363: audio_Packet.Packet | undefined = rs.resultUnwrap(result11, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
 						if (!(_363 === undefined)) {
 							rs.drop(_363);
 							rs.panic("assertion failed: stream.next().await.unwrap().is_none()");
 						} else {
 							rs.drop(_363);
-							const _379: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = new audio_buildFuture$rust2_web_audio_EncoderConfig({ codec: "Opus" as audio_Codec.Codec, channels: 1 });
+							const _379: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = new audio_buildFuture$rust2_web_audio_EncoderConfig({ codec: "Opus" as audio_Codec.Codec, channels: 1 });
 							this.#awaitee = _379;
 							bb0 = 245;
 							continue;
@@ -714,15 +714,15 @@ export class exerciseFuture {
 						return rs.Pending;
 					}
 				case 245:
-					const _382: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = this.#awaitee;
+					const _382: rs.Future<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = this.#awaitee;
 					const _384: rs.Context = _2;
-					const _381: rs.Poll<rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error>> = _382.poll(_384);
+					const _381: rs.Poll<rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error>> = _382.poll(_384);
 					if (_381 !== rs.Pending) {
-						const result12: rs.Result<[audio_Encoder.Encoder, Output.Output<Packet.Packet>], rust2_web_Error.Error> = _381;
+						const result12: rs.Result<[audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>], rust2_web_Error.Error> = _381;
 						rs.drop(this.#awaitee);
-						const _377: [audio_Encoder.Encoder, Output.Output<Packet.Packet>] = rs.resultUnwrap(result12, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
+						const _377: [audio_Encoder.Encoder, Output.Output<audio_Packet.Packet>] = rs.resultUnwrap(result12, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
 						this.#input = _377[0];
-						const stream: Output.Output<Packet.Packet> = _377[1];
+						const stream: Output.Output<audio_Packet.Packet> = _377[1];
 						const _397: rs.Result<Timestamp.Timestamp, rust2_web_Error.Error> = Timestamp.fromMicros(0);
 						const _396: Timestamp.Timestamp = rs.resultUnwrap(_397, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f));
 						const _394: rs.Result<Data.Data, rust2_web_Error.Error> = Data.new("I16" as audio_Format.Format, 1, _396, rs.byteSliceFrom(Uint8Array.of(0, 0)));
@@ -750,7 +750,7 @@ export class exerciseFuture {
 						if (!result_eq$1pzlg0h(_403, _415)) {
 							rs.assertFailed("==", (f: rs.Formatter) => rs.fmtResult(_403, f, rs.fmtUnit, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f)), (f: rs.Formatter) => rs.fmtResult(_415, f, rs.fmtUnit, (value: rust2_web_Error.Error, f: rs.Formatter) => rust2_web_Error.fmt$fmt_Debug(value, f)), undefined as rs.Arguments | undefined);
 						} else {
-							const _429: rs.Vec<Run.Run> = this.#runs;
+							const _429: rs.Vec<audio_Run.Run> = this.#runs;
 							lib_drop$rust2_web_output_Output_rust2_web_audio_Packet(this.#packets);
 							this.#state = 1;
 							return _429;

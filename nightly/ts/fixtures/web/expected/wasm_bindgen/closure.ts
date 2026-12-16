@@ -131,8 +131,52 @@ export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_was
  * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
  * an associated lifetime (defaults to immutable `Fn`).
  */
+export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_video_Packet(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_video_Packet(t);
+}
+
+/**
+ * Alias for [`Closure::own`].
+ *
+ * Creates a new static owned `ScopedClosure<'static, T>` from the provided
+ * Rust function, with panic unwind support.
+ *
+ * The type parameter `T` determines whether the closure is `Fn` or `FnMut`.
+ *
+ * Supports unwind via its UnwindSafe bound when building with panic=unwind.
+ * Alternatively, pass `Closure::own(AssertUnwindSafe(...))` to assert unwind
+ * safety, or use [`own_assert_unwind_safe`](Self::own_assert_unwind_safe) or
+ * [`own_aborting`](Self::own_aborting).
+ *
+ * When provided to a JS function as an own value, to be managed by the JS GC.
+ *
+ * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
+ * an associated lifetime (defaults to immutable `Fn`).
+ */
 export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple2_rust2_web_audio_backend_EncodedAudioChunk_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_Encoder_new_closure0(t: (a0: rs.JsValue, a1: rs.JsValue) => undefined): rs.JsClosure {
 	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple2_rust2_web_audio_backend_EncodedAudioChunk_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_Encoder_new_closure0(t);
+}
+
+/**
+ * Alias for [`Closure::own`].
+ *
+ * Creates a new static owned `ScopedClosure<'static, T>` from the provided
+ * Rust function, with panic unwind support.
+ *
+ * The type parameter `T` determines whether the closure is `Fn` or `FnMut`.
+ *
+ * Supports unwind via its UnwindSafe bound when building with panic=unwind.
+ * Alternatively, pass `Closure::own(AssertUnwindSafe(...))` to assert unwind
+ * safety, or use [`own_assert_unwind_safe`](Self::own_assert_unwind_safe) or
+ * [`own_aborting`](Self::own_aborting).
+ *
+ * When provided to a JS function as an own value, to be managed by the JS GC.
+ *
+ * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
+ * an associated lifetime (defaults to immutable `Fn`).
+ */
+export function new_$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple2_rust2_web_video_backend_EncodedVideoChunk_wasm_bindgen_JsValue_unit_rust2_web_video_backend_Encoder_new_closure0(t: (a0: rs.JsValue, a1: rs.JsValue) => undefined): rs.JsClosure {
+	return own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple2_rust2_web_video_backend_EncodedVideoChunk_wasm_bindgen_JsValue_unit_rust2_web_video_backend_Encoder_new_closure0(t);
 }
 
 /**
@@ -256,7 +300,49 @@ export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm
  * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
  * an associated lifetime (defaults to immutable `Fn`).
  */
+export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple1_wasm_bindgen_JsValue_unit_rust2_web_browser_callbacks_closure0_rust2_web_video_Packet(t: (a0: rs.JsValue) => undefined): rs.JsClosure {
+	const _2: (a0: rs.JsValue) => undefined = t;
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue) => undefined, args: unknown[]) => f(args[0] as rs.JsValue), rs.drop);
+}
+
+/**
+ * Creates a new static owned `ScopedClosure<'static, T>` from the provided
+ * Rust function, with panic unwind support.
+ *
+ * The type parameter `T` determines whether the closure is `Fn` or `FnMut`.
+ *
+ * Supports unwind via its UnwindSafe bound when building with panic=unwind.
+ * Alternatively, pass `Closure::own(AssertUnwindSafe(...))` to assert unwind
+ * safety, or use [`own_assert_unwind_safe`](Self::own_assert_unwind_safe) or
+ * [`own_aborting`](Self::own_aborting).
+ *
+ * When provided to a JS function as an own value, to be managed by the JS GC.
+ *
+ * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
+ * an associated lifetime (defaults to immutable `Fn`).
+ */
 export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple2_rust2_web_audio_backend_EncodedAudioChunk_wasm_bindgen_JsValue_unit_rust2_web_audio_backend_Encoder_new_closure0(t: (a0: rs.JsValue, a1: rs.JsValue) => undefined): rs.JsClosure {
+	const _2: (a0: rs.JsValue, a1: rs.JsValue) => undefined = t;
+	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue, a1: rs.JsValue) => undefined, args: unknown[]) => f(args[0] as rs.JsValue, args[1] as rs.JsValue), rs.drop);
+}
+
+/**
+ * Creates a new static owned `ScopedClosure<'static, T>` from the provided
+ * Rust function, with panic unwind support.
+ *
+ * The type parameter `T` determines whether the closure is `Fn` or `FnMut`.
+ *
+ * Supports unwind via its UnwindSafe bound when building with panic=unwind.
+ * Alternatively, pass `Closure::own(AssertUnwindSafe(...))` to assert unwind
+ * safety, or use [`own_assert_unwind_safe`](Self::own_assert_unwind_safe) or
+ * [`own_aborting`](Self::own_aborting).
+ *
+ * When provided to a JS function as an own value, to be managed by the JS GC.
+ *
+ * See [`borrow`](Self::borrow) for creating a borrowed `ScopedClosure` with
+ * an associated lifetime (defaults to immutable `Fn`).
+ */
+export function own$wasm_bindgen_prelude_ScopedClosure_dyn_ops_FnMut_tuple2_rust2_web_video_backend_EncodedVideoChunk_wasm_bindgen_JsValue_unit_rust2_web_video_backend_Encoder_new_closure0(t: (a0: rs.JsValue, a1: rs.JsValue) => undefined): rs.JsClosure {
 	const _2: (a0: rs.JsValue, a1: rs.JsValue) => undefined = t;
 	return rs.jsClosure(_2, true, (f: (a0: rs.JsValue, a1: rs.JsValue) => undefined, args: unknown[]) => f(args[0] as rs.JsValue, args[1] as rs.JsValue), rs.drop);
 }

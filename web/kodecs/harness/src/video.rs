@@ -151,3 +151,120 @@ pub(super) async fn exercise(out: &mut String) {
 		}
 	}
 }
+
+/// A stream for host-side decoding and browser payload comparison.
+pub struct Run {
+	/// Initial AVC configuration.
+	pub config: DecoderConfig,
+	/// One access unit per submitted frame.
+	pub packets: Vec<Chunk>,
+}
+
+const SIZE: Size = Size { width: 64, height: 64 };
+const KEYS: [bool; 5] = [true, false, false, true, false];
+
+fn frame(size: Size, i: usize) -> Frame {
+	let mut data = vec![128; 64 * 64 * 3 / 2];
+	data[i * 64..i * 64 + 256].fill(32);
+	Frame::new(
+		FrameInit {
+			format: Format::I420,
+			size,
+			timestamp: Timestamp::from_micros(5000 + 33333 * i as i64).unwrap(),
+			duration: if i == 2 {
+				None
+			} else {
+				Some(Duration::from_micros(33000 + i as u64).unwrap())
+			},
+		},
+		&data,
+	)
+	.unwrap()
+}
+
+pub(super) async fn encode(out: &mut String) -> Vec<Run> {
+	let mut runs = Vec::new();
+	for bitrate in [None, Some(200000)] {
+		let c = EncoderConfig {
+			codec: "avc1.42e01f".parse().unwrap(),
+			size: SIZE,
+			fps: (30, 1),
+			bitrate,
+		};
+		assert!(c.is_supported().await);
+		let (mut encoder, mut reader) = c.build().await.unwrap();
+		for (i, key) in KEYS.into_iter().enumerate() {
+			encoder.encode(&frame(SIZE, i), key).unwrap();
+		}
+		encoder.flush().await.unwrap();
+		let mut config = None;
+		let mut packets = Vec::new();
+		while let Some(packet) = reader.next().await.unwrap() {
+			let i = packets.len();
+			let chunk = packet.chunk;
+			assert_eq!(chunk.kind == ChunkType::Key, KEYS[i]);
+			assert_eq!(packet.config.is_some(), i == 0);
+			writeln!(
+				out,
+				"avc {:?} {:?} {:?} config={}",
+				chunk.kind,
+				chunk.timestamp,
+				chunk.duration,
+				packet.config.is_some()
+			)
+			.unwrap();
+			if i == 0 {
+				config = packet.config;
+			}
+			packets.push(chunk);
+		}
+		writeln!(out, "h264 {bitrate:?} {} packets", packets.len()).unwrap();
+		assert_eq!(packets.len(), KEYS.len());
+		runs.push(Run {
+			config: config.unwrap(),
+			packets,
+		});
+
+		let (mut encoder, mut reader) = c.build().await.unwrap();
+		let wrong = frame(Size { width: 32, height: 64 }, 0);
+		writeln!(
+			out,
+			"size {:?} after {:?}",
+			encoder.encode(&wrong, true),
+			encoder.encode(&frame(SIZE, 0), true)
+		)
+		.unwrap();
+		assert!(matches!(reader.next().await, Err(Error::Data)));
+		assert!(reader.next().await.unwrap().is_none());
+	}
+	runs
+}
+
+/// Decode every access unit on the host, checking frame count and visible dimensions.
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+pub async fn reference(codec: &str, description: Vec<u8>, packets: Vec<Vec<u8>>) {
+	let config = DecoderConfig {
+		codec: codec.parse().unwrap(),
+		description: Some(description.into()),
+	};
+	let (mut decoder, mut reader) = config.build().await.unwrap();
+	assert_eq!(packets.len(), KEYS.len());
+	for (i, data) in packets.into_iter().enumerate() {
+		decoder
+			.decode(&Chunk {
+				kind: if KEYS[i] { ChunkType::Key } else { ChunkType::Delta },
+				timestamp: Timestamp::from_micros(i as i64).unwrap(),
+				duration: None,
+				data: data.into(),
+			})
+			.unwrap();
+	}
+	decoder.flush().await.unwrap();
+	drop(decoder);
+	for i in 0..KEYS.len() {
+		let frame = reader.next().await.unwrap().unwrap();
+		assert_eq!(frame.visible_rect().size, SIZE);
+		assert_eq!(frame.timestamp().as_micros(), i as i64);
+	}
+	assert!(reader.next().await.unwrap().is_none());
+}

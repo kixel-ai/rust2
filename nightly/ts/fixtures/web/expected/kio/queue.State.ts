@@ -4,8 +4,9 @@ import * as rs from "../rs.ts";
 import { isNoneOr$1r1kkg9 } from "../core/option.ts";
 import type * as WaiterList from "../kio/waiter.WaiterList.ts";
 import type * as Data from "../rust2_web/audio.Data.ts";
-import type * as Packet from "../rust2_web/audio.Packet.ts";
+import type * as audio_Packet from "../rust2_web/audio.Packet.ts";
 import type * as Frame from "../rust2_web/video.Frame.ts";
+import type * as video_Packet from "../rust2_web/video.Packet.ts";
 import type * as rust2_web_Error from "../rust2_web.Error.ts";
 
 export class State<T> {
@@ -37,7 +38,7 @@ export function hasSpace$Result_rust2_web_audio_Data_rust2_web_Error(self: State
 	});
 }
 
-export function hasSpace$Result_rust2_web_audio_Packet_rust2_web_Error(self: State<rs.Result<Packet.Packet, rust2_web_Error.Error>>): boolean {
+export function hasSpace$Result_rust2_web_audio_Packet_rust2_web_Error(self: State<rs.Result<audio_Packet.Packet, rust2_web_Error.Error>>): boolean {
 	const _2: rs.usize | undefined = self.capacity;
 	return isNoneOr$1r1kkg9(_2, (capacity: rs.usize): boolean => {
 		return self.queue.n < capacity;
@@ -45,6 +46,13 @@ export function hasSpace$Result_rust2_web_audio_Packet_rust2_web_Error(self: Sta
 }
 
 export function hasSpace$Result_rust2_web_video_Frame_rust2_web_Error(self: State<rs.Result<Frame.Frame, rust2_web_Error.Error>>): boolean {
+	const _2: rs.usize | undefined = self.capacity;
+	return isNoneOr$1r1kkg9(_2, (capacity: rs.usize): boolean => {
+		return self.queue.n < capacity;
+	});
+}
+
+export function hasSpace$Result_rust2_web_video_Packet_rust2_web_Error(self: State<rs.Result<video_Packet.Packet, rust2_web_Error.Error>>): boolean {
 	const _2: rs.usize | undefined = self.capacity;
 	return isNoneOr$1r1kkg9(_2, (capacity: rs.usize): boolean => {
 		return self.queue.n < capacity;
