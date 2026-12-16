@@ -101,7 +101,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
 
 - **Forking `rustc` to skip borrow checking or execute MIR**, measured 2026-12-09:
   - Unconditionally skipping `mir_borrowck` for native `dev build` ICEs in `rustc_hir_analysis::collect::type_of::opaque` because `mir_borrowck` resolves `DefinitionSiteHiddenType` for every `async fn` and RPIT opaque, and smart skipping (keeping opaque-defining fns: 241 in `moq-net` async = **35.6%** of borrowck / `1.40s`, or 33 in `--no-default-features` = `46ms`) cuts `check` CPU by only **15.8–20.1%** and native `dev build` CPU by `<8%` (swamped by LLVM and monomorphization).
-  - [Checked MIR execution](/quest/m2/mir-vm/README.md) runs after full analysis on stock nightly `rustc_driver` and requires no fork.
+  - [Checked MIR execution](/vango/README.md#mir-library-tests) runs after full analysis on stock nightly `rustc_driver` and requires no fork.
 
 - **Forking `rustc` for dev-to-release `TypedMIR` / bitcode reuse**, measured 2026-12-09:
   - Release CPU is overwhelmingly LLVM `-O3` and LTO: `moq-net --no-default-features --release` (`28.93s` / `256.2G`, `lto="fat"`, `cgu=1`) spends ~92% in backend and only ~8% (`2.4s`) in frontend (`moq-net --features async --release`: `48.71s` / `376.9G`); `rust2-ffi` (`opt-level=3`) spends 80% (`22.3s` of `28.5s`) in backend vs 17% (`4.9s`) in frontend.
@@ -139,7 +139,3 @@ combining `vango` and a `rustc` fork from day one).
 
 - [Benchmark vango-cache parity against mbx 2.0 and file fleet cutover issues](/quest/m0/vango-cache/parity-and-cutover.md) - establishes stock-`rustc` fleet cache hit rates across Linux, macOS, and Windows
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
-
-## Related
-
-- [Checked MIR VM](/quest/m2/mir-vm/README.md) - `vango test --mir` and `.r2ir` caching on stock nightly `rustc_driver`

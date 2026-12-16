@@ -4,7 +4,7 @@
 
 Replace Cargo with `vango`, a workspace build orchestrator and content-addressed cache driving stock `rustc` directly, cutting fleet-wide agentic dev/test compile CPU across `moq` and `rust2` without forking `rustc` or migrating existing `Cargo.toml` / `Cargo.lock` manifests.
 
-Non-goals: replacing `rustc` itself (tracked in [the rustc fork ledger](/quest/m4/fork.md)), linking `rustc_private` into the core stock-`rustc` `vango` binary (nightly `rustc_private` overlays and MIR VM stay in `m2`), or re-implementing crates.io version resolution while `Cargo.lock` exists.
+Non-goals: replacing `rustc` itself (tracked in [the rustc fork ledger](/quest/m4/fork.md)), linking `rustc_private` into the core stock-`rustc` `vango` binary, or re-implementing crates.io version resolution while `Cargo.lock` exists.
 
 ## Plan
 
@@ -21,5 +21,4 @@ This epic completes when all child quests land and `vango` builds and tests `moq
 ## Related
 
 - [vango-ecosystem: external Rust workspace parity and benchmarks](/quest/m2/vango-ecosystem/README.md) - Cargo compatibility, CLI/fetch, Hub TLS, `nextest` ergonomics, and pinned `tokio`/`quinn` benchmarks
-- [Checked MIR VM](/quest/m2/mir-vm/README.md) - sibling nightly `rustc_private` epic plugging `vango test --mir` into Vango’s DAG
 - [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - body-only edits spliced into linked binaries

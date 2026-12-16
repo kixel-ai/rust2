@@ -2,11 +2,11 @@
 
 ## Goal
 
-Evaluate and prototype a persistent frontend daemon for `mir-vm` / `vango` to eliminate the ~0.21 to 0.25G cold one-shot `rustc_driver` startup, `.rmeta` load, and crate re-expansion floor measured in the spike, benchmark same-test edit-to-verdict CPU-seconds and retired instructions on `codec-fixture`, `kla` (serial unit tests), and `moq-net` pure tests against Stage 1 and `cargo test`, and decide whether to adopt the daemon or stop at Stage 1.
+Evaluate and prototype a persistent frontend daemon for `mir-vm` / `vango` to eliminate the ~0.21 to 0.25G cold one-shot `rustc_driver` startup, `.rmeta` load, and crate re-expansion floor measured in the [original spike](/bench/build/README.md#original-mir-vm-spike), benchmark same-test edit-to-verdict CPU-seconds and retired instructions on `codec-fixture`, `kla` (serial unit tests), and `moq-net` pure tests against Stage 1 and `cargo test`, and decide whether to adopt the daemon or stop at Stage 1.
 
 ## Plan
 
-Settled in [mir-vm epic](/quest/m2/mir-vm/README.md): ✅ Stage 2 is gated behind Stage 1's bytecode VM and benchmarks so we only pay the upkeep cost of a persistent frontend daemon if Stage 1 measurements leave a worthwhile gap on small/medium crates (rejected: building a persistent `ra_ap_*` daemon from day one or in parallel with Stage 1; dropping Stage 2 upfront).
+Stage 2 is gated behind the [Stage 1 bytecode VM](/vango/README.md#mir-library-tests) and benchmarks so we only pay the upkeep cost of a persistent frontend daemon if Stage 1 measurements leave a worthwhile gap on small/medium crates (rejected: building a persistent `ra_ap_*` daemon from day one or in parallel with Stage 1; dropping Stage 2 upfront).
 
 - **Decision gate from Stage 1:** read [the build-speed benchmark report](/bench/build/README.md)'s measured frontend floor vs Stage 1's total same-test edit-to-verdict CPU on `codec-fixture`, `kla`, and `moq-net`.
 - **Candidate architectures to prototype and compare:** Both candidates must complete full Rust analysis, including borrow checking, before executing MIR.
