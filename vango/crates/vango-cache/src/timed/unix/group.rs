@@ -4,7 +4,7 @@ use std::{os::unix::process::CommandExt, process::ChildStdout, thread};
 
 pub(super) fn supervise(
 	mut command: Command,
-	trace: Option<&mut Option<crate::Reads>>,
+	trace: Option<TestTrace<'_>>,
 	mounts: Option<&Mounts>,
 	watch: impl FnOnce(Option<ChildStdout>, &UnixStream) -> io::Result<bool>,
 ) -> io::Result<(Timed, Duration)> {

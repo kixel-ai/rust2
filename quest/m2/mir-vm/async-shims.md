@@ -10,7 +10,7 @@ Non-goals: emulating real OS networking sockets, real-time OS timers, or multi-t
 
 Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ extend `mir-vm` with deterministic single-threaded `kio` + `tokio::sync` shims so `vango test --yolo` / `--mir` covers `moq-net --features async` and `moq.pro` async unit tests (while keeping `mir-vm` free of native `.so` bridges and OS threads; rejected: keeping `mir-vm` strictly sync forever; adding `mir-vm`-based model checking duplicating `klaw`).
 
-Amended 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ gate this quest on the [native edit measurements](/bench/build/README.md#native-edit-to-verdict) and [affected-tests](/quest/m1/vango/affected-tests.md) before investing in a custom async runtime inside `mir-vm` (rejected: keeping `async-shims` unblocked ahead of overlay bloat and affected-test wins).
+Amended 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ gate this quest on the [native edit measurements](/bench/build/README.md#native-edit-to-verdict) and [affected-tests](/bench/build/README.md#affected-tests) before investing in a custom async runtime inside `mir-vm` (rejected: keeping `async-shims` unblocked ahead of overlay bloat and affected-test wins).
 
 Implementation:
 - **Single-threaded deterministic async runtime in `driver/vm`:**
@@ -30,10 +30,6 @@ Implementation:
 
 ## Waiting
 
-- Maintainer: after [affected-tests](/quest/m1/vango/affected-tests.md) lands, use its results and the [native sync and async edit-to-verdict measurements](/bench/build/README.md#native-edit-to-verdict) for `moq-net --features async` to decide whether maintaining custom `kio` and `tokio::sync` async shims in `mir-vm` still pays for itself over native surgical splice + `--affected`
+- Maintainer: use the [affected-test results](/bench/build/README.md#affected-tests) and the [native sync and async edit-to-verdict measurements](/bench/build/README.md#native-edit-to-verdict) for `moq-net --features async` to decide whether maintaining custom `kio` and `tokio::sync` async shims in `mir-vm` still pays for itself over native surgical splice + `--affected`
   - Drop async shims and keep mir-vm pure/sync (Recommended) - if native surgical splice/rebuilds + `--affected` already deliver fast edit-to-test-verdict on real `moq-net --features async` tests, avoid maintaining a parallel custom async runtime
   - Build async shims in mir-vm - proceed if `mir-vm` still delivers a clear multiplier on async edit-to-verdict CPU (especially for non-spliceable `async fn` edits) over native `vango`
-
-## Required
-
-- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - establishes the native local-only inner-loop `test-run` floor on `moq`

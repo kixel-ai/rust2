@@ -151,8 +151,15 @@ struct Common {
 	verbose: bool,
 }
 
+enum Build {
+	Ordinary,
+	Pristine(String),
+	Instrumented(harness::affected::Instrumentation),
+}
+
 /// Everything a command needs after loading the workspace.
 pub struct Session {
+	build: Build,
 	mir: Option<mir::Driver>,
 	trace: explain::Trace,
 	pub workspace: Workspace,
@@ -173,11 +180,16 @@ fn main() -> ExitCode {
 	#[cfg(unix)]
 	let result = if env::args_os().nth(1).is_some_and(|arg| arg == harness::native::HELPER) {
 		harness::native::exec().map(|()| ExitCode::SUCCESS)
+	} else if env::args_os().nth(1).is_some_and(|arg| arg == "__vango_coverage") {
+		let args = [std::ffi::OsString::from("vango"), "test".into()]
+			.into_iter()
+			.chain(env::args_os().skip(2));
+		run(Cli::parse_from(args), true)
 	} else {
-		run(Cli::parse())
+		run(Cli::parse(), false)
 	};
 	#[cfg(not(unix))]
-	let result = run(Cli::parse());
+	let result = run(Cli::parse(), false);
 	match result {
 		Ok(code) => code,
 		Err(error) => {
@@ -187,7 +199,7 @@ fn main() -> ExitCode {
 	}
 }
 
-fn run(cli: Cli) -> Result<ExitCode> {
+fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 	match cli.command {
 		Command::Exec(action) => action.run(),
 		Command::Explain {
@@ -211,11 +223,17 @@ fn run(cli: Cli) -> Result<ExitCode> {
 				"pass additional native test filters after --"
 			);
 			let args: Vec<_> = filter.into_iter().chain(args).collect();
+			if producer {
+				anyhow::ensure!(
+					options.can_index() && !common.no_cache && !no_run && args.is_empty(),
+					"coverage producer requires a complete native test run with vangod"
+				);
+			}
 			options.vm.select(&args)?;
 			if options.cross {
 				return harness::cross();
 			}
-			let session = load(&common, UnitCommand::Test, Some(&options))?;
+			let mut session = load(&common, UnitCommand::Test, Some(&options))?;
 			options.compile(&session)?;
 			if !no_run && session.mir.is_none() {
 				// Only the platforms tests run on can need a runner; a proc macro's tests run on the host.
@@ -227,11 +245,19 @@ fn run(cli: Cli) -> Result<ExitCode> {
 					}
 				}
 			}
+			if producer {
+				session.build = Build::Pristine(harness::affected::clean(&session)?);
+			}
 			let result = exec::run(&session, &common).and_then(|outputs| {
 				if no_run || session.mir.is_some() {
 					return Ok(ExitCode::SUCCESS);
 				}
-				harness::run(&session, &outputs, &args, no_fail_fast, &options)
+				let paired = if producer {
+					Some(harness::affected::build(&mut session, &common, &outputs)?)
+				} else {
+					None
+				};
+				harness::run(&session, &outputs, &args, no_fail_fast, &options, paired.as_ref())
 			});
 			session.trace.publish(
 				&session,
@@ -389,6 +415,7 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 		None => std::thread::available_parallelism()?.get(),
 	};
 	Ok(Session {
+		build: Build::Ordinary,
 		mir,
 		trace: explain::Trace::new(&graph),
 		workspace,

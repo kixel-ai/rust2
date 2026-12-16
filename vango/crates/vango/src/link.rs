@@ -1406,9 +1406,13 @@ fn link(
 	args.push(utf8(&exe)?.to_owned());
 	let thread = single_thread(program, &args);
 	let mut files = vec![exe.clone()];
+	// An isolated indexing link runs under the ordinary target's library
+	// search path. Keep its private third-party objects in the executable.
 	let prelinked = match unified {
-		None => prelink::group(session, group[0].unit, linker, |dep| &built[dep])?,
-		Some(_) => None,
+		None if !matches!(session.build, crate::Build::Instrumented(_)) => {
+			prelink::group(session, group[0].unit, linker, |dep| &built[dep])?
+		}
+		_ => None,
 	};
 	if let Some(prelinked) = prelinked {
 		let mut link = |args: &[String], quiet: bool| {

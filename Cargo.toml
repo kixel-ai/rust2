@@ -50,6 +50,7 @@ ignored-paths = ["**/ffi/tests/miri/*.rs"]
 allow_attributes_without_reason = "warn"
 
 [workspace.dependencies]
+addr2line = { version = "0.27.1", default-features = false, features = ["std", "rustc-demangle"] }
 bytes = "1"
 getrandom = "0.4"
 js-sys = "0.3.106"

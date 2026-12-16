@@ -36,6 +36,22 @@ fn a_body_edit_may_move_plain_items_below_it() {
 }
 
 #[test]
+fn only_macro_bangs_pin_declarations() {
+	for item in [
+		"fn diverge() -> ! { loop {} }",
+		"type Flag = [(); (1 != 2) as usize];",
+		"struct S; impl !Send for S {}",
+	] {
+		judge(&format!("fn a() {{}}\n{item}"), &format!("fn a() {{\n}}\n{item}")).unwrap();
+	}
+	refused(
+		"fn a() {}\ntype Size = [u8; std::line!() as usize];",
+		"fn a() {\n}\ntype Size = [u8; std::line!() as usize];",
+		"changed the type `Size`",
+	);
+}
+
+#[test]
 fn moving_what_downstream_crates_compile_is_refused() {
 	let tail = [
 		(

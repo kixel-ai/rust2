@@ -52,6 +52,7 @@ impl Trace {
 /// paths component by component.
 #[derive(Debug, Default)]
 pub struct Reads {
+	subprocess: bool,
 	read: HashMap<PathBuf, Read>,
 	pub(crate) listed: HashSet<PathBuf>,
 	written: HashMap<PathBuf, Mutation>,
@@ -136,6 +137,11 @@ impl Input {
 }
 
 impl Reads {
+	/// Whether a coverage test tried to spawn a process or replace its own executable.
+	pub fn subprocess(&self) -> bool {
+		self.subprocess
+	}
+
 	/// Whether a syscall inspected the entry itself, even if other reads followed it.
 	pub fn probed(&self, path: &Path) -> bool {
 		self.read.get(path).is_some_and(|read| read.probe)

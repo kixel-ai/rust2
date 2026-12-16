@@ -364,6 +364,16 @@ impl Trace {
 		}
 	}
 
+	/// Read the completed build actions before the harness appends its own.
+	pub fn build_inputs(&self) -> BTreeMap<usize, InputSet> {
+		self.actions
+			.lock()
+			.expect("trace")
+			.iter()
+			.filter_map(|a| Some((a.id, a.inputs.clone()?)))
+			.collect()
+	}
+
 	pub fn reset(&self) {
 		self.actions.lock().expect("trace").clear();
 	}

@@ -300,6 +300,24 @@ pub fn compile(
 		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(root)?)]);
 	}
 	args.extend_from_slice(flags);
+	if let crate::Build::Instrumented(coverage) = &session.build
+		&& coverage.units.contains(&index)
+	{
+		args.extend(
+			[
+				"-Cdebuginfo=line-tables-only",
+				"-Cstrip=none",
+				"-Cpasses=sancov-module",
+				"-Cllvm-args=-sanitizer-coverage-level=1",
+				"-Cllvm-args=-sanitizer-coverage-trace-pc-guard",
+				"-Cllvm-args=-sanitizer-coverage-pc-table",
+			]
+			.map(String::from),
+		);
+		if test {
+			args.push(format!("-Clink-arg={}", utf8(&mapped(&coverage.runtime))?));
+		}
+	}
 	// After the rustflags, whose own `-C linker` the trampoline runs in their place.
 	if let Some(linker) = trampoline {
 		args.extend(["-C".into(), format!("linker={}", utf8(&mapped(&linker))?)]);

@@ -13,10 +13,11 @@ mod events;
 mod test;
 
 use anyhow::{Context, Result};
-use vango_cache::{Capture, Timed};
+use vango_cache::{Capture, TestTrace, Timed};
 
 use super::{
 	Launch,
+	affected::Coverage,
 	report::{Case, Verdict},
 };
 
@@ -213,7 +214,7 @@ pub(super) struct Plan {
 }
 
 pub(super) fn discover(
-	launch: &Launch,
+	launch: &mut Launch,
 	jobs: usize,
 	run: &mut Run,
 	stdout: &mut Vec<u8>,
@@ -309,6 +310,14 @@ pub(super) fn discover(
 			(filters.is_empty() || filters.iter().any(matches)) && !skips.iter().any(matches)
 		});
 	}
+	// Validate the complete inventory before nextest restricts it. Intersect
+	// afterwards so affected edits never change a case's partition.
+	if let Some(Coverage::Select { cases, .. }) = &launch.coverage
+		&& (names.len() != cases.len() || names.iter().any(|n| !cases.contains(n)))
+	{
+		eprintln!("vango: affected: unfiltered: libtest listing changed");
+		launch.coverage = None;
+	}
 	if selection.active() {
 		let ignored: HashSet<_> = list(launch, &["--ignored".into()], run)?.into_iter().collect();
 		if !run.success() {
@@ -339,10 +348,30 @@ pub(super) fn discover(
 		*run = empty;
 		return Ok(None);
 	}
+	let indexing = matches!(launch.coverage, Some(Coverage::Record { .. }));
+	match &launch.coverage {
+		Some(Coverage::Record { program, .. }) => {
+			launch.invocation.program.clone_from(program);
+			launch.environment.remove(std::ffi::OsStr::new(crate::link::TEST_ID));
+			anyhow::ensure!(
+				list(launch, &discovery, run)? == names && run.success(),
+				"paired libtest listing changed"
+			);
+		}
+		Some(Coverage::Select { selected, .. }) => {
+			let requested = names.len();
+			names.retain(|n| selected.contains(n));
+			if names.len() != requested {
+				launch.verdict = None;
+			}
+			eprintln!("vango: affected: selected {} of {requested} tests", names.len());
+		}
+		None => {}
+	}
 	let filtered = total.saturating_sub(names.len());
 	// Leave room for the executable and options under CreateProcess's 32K limit.
 	let longest = names.iter().map(|name| name.len() + 3).max().unwrap_or(1);
-	let width = if !launch.adapted || native || uncaptured {
+	let width = if indexing || native || uncaptured {
 		1
 	} else {
 		names.len().div_ceil(jobs).min(24 * 1024 / longest).max(1)
@@ -377,7 +406,7 @@ impl Plan {
 		success
 	}
 
-	pub fn report(mut self, mut run: Run) -> Result<Run> {
+	pub fn report(mut self, mut run: Run, coverage: Option<&Coverage>, published: &mut usize) -> Result<Run> {
 		// A supervisor error cancels unstarted shards; propagate that error
 		// before requiring a complete set of libtest records.
 		for slot in &mut self.parts {
@@ -419,6 +448,12 @@ impl Plan {
 			run.cpu += part.run.cpu;
 			io::stdout().write_all(part.extra.as_bytes())?;
 			run.cases.extend(part.run.cases);
+		}
+		if run.success()
+			&& let Some(c) = coverage
+			&& c.save(&names)?
+		{
+			*published += 1;
 		}
 		if !native {
 			let mut failed = 0;
@@ -547,6 +582,10 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 	let batch = tempfile::tempdir()?;
 	let mut command = launch.command(batch.path())?;
 	command.args(flags).args(["--test-threads=1", "--exact"]).args(names);
+	let indexing = matches!(launch.coverage, Some(Coverage::Record { .. }));
+	if indexing {
+		command.env("VANGO_COVERAGE", batch.path().join("tmp/coverage"));
+	}
 	if !launch.adapted {
 		return Ok((isolated(launch, command, batch.path(), &names[0])?, None));
 	}
@@ -602,7 +641,11 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 			stdout: &mut raw,
 			progress: Some(&mut || log.observe(&launch.label, launch.slow_timeout)),
 		}),
-		cache.map(|_| &mut reads),
+		if indexing {
+			Some(TestTrace::Coverage(&mut reads))
+		} else {
+			cache.map(|_| TestTrace::Verdict(&mut reads))
+		},
 	);
 	// Replay even when interrupted. A broken stderr must not mask cancellation.
 	stderr.rewind()?;
@@ -667,7 +710,13 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 	if !part.extra.is_empty() && !part.extra.ends_with('\n') {
 		part.extra.push('\n');
 	}
-	if interruption.is_none()
+	if indexing && part.run.success() && interruption.is_none() {
+		launch
+			.coverage
+			.as_ref()
+			.unwrap()
+			.record(launch, batch.path(), reads, started, &part)?;
+	} else if interruption.is_none()
 		&& stderr_bytes == 0
 		&& part.run.success()
 		&& part.extra.trim().is_empty()
@@ -683,6 +732,8 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 // renew a deadline from stdout. Require exit success AND a complete footer.
 fn isolated(launch: &Launch, command: std::process::Command, dir: &std::path::Path, name: &str) -> Result<Part> {
 	let mut raw = vec![];
+	let mut reads = None;
+	let started = std::time::SystemTime::now();
 	let start = Instant::now();
 	let (status, cpu) = launch.execute(
 		command,
@@ -691,7 +742,7 @@ fn isolated(launch: &Launch, command: std::process::Command, dir: &std::path::Pa
 			stdout: &mut raw,
 			progress: Some(&mut warning(launch, name)),
 		}),
-		None,
+		matches!(launch.coverage, Some(Coverage::Record { .. })).then_some(TestTrace::Coverage(&mut reads)),
 	)?;
 	let text = String::from_utf8_lossy(&raw);
 	let verdict = if let Some(why) = failure(status, launch.timeout) {
@@ -704,7 +755,7 @@ fn isolated(launch: &Launch, command: std::process::Command, dir: &std::path::Pa
 		Verdict::Ignored => "ignored",
 		Verdict::Failed(_) => "failed",
 	};
-	Ok(Part {
+	let part = Part {
 		run: Run {
 			cpu,
 			cases: vec![Case {
@@ -716,7 +767,13 @@ fn isolated(launch: &Launch, command: std::process::Command, dir: &std::path::Pa
 		},
 		extra: text.into_owned(),
 		records: HashMap::from([(name.into(), format!("{record} {name}\n").into_bytes())]),
-	})
+	};
+	if part.run.success()
+		&& let Some(c) = &launch.coverage
+	{
+		c.record(launch, dir, reads, started, &part)?;
+	}
+	Ok(part)
 }
 
 // Only a successful one-case process gets here. The counts, unlike the

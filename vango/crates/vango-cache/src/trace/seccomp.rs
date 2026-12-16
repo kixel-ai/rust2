@@ -25,7 +25,7 @@ use rustix::{
 };
 
 use super::{Mutation, Observed, Read, Reads, absent, missing_entry};
-use crate::{Child, Mounts};
+use crate::{Child, Mounts, TestTrace};
 
 mod reaper;
 #[cfg(test)]
@@ -84,6 +84,7 @@ enum Flags {
 /// What a traced syscall does with its paths.
 #[derive(Clone, Copy)]
 enum Effect {
+	Spawn,
 	/// Opens the path, which writes it when the flags ask to.
 	Open(Arg, Flags),
 	/// Reads the path or its metadata, or runs it.
@@ -111,6 +112,12 @@ enum Effect {
 
 /// Every syscall the filter stops, with what it does. Anything else runs untraced.
 const SYSCALLS: &[(libc::c_long, Effect)] = &[
+	#[cfg(target_arch = "x86_64")]
+	(libc::SYS_fork, Effect::Spawn),
+	#[cfg(target_arch = "x86_64")]
+	(libc::SYS_vfork, Effect::Spawn),
+	(libc::SYS_clone, Effect::Spawn),
+	(libc::SYS_clone3, Effect::Spawn),
 	#[cfg(target_arch = "x86_64")]
 	(libc::SYS_open, Effect::Open(cwd(0), Flags::Arg(1))),
 	(libc::SYS_openat, Effect::Open(at(0, 1), Flags::Arg(2))),
@@ -193,6 +200,7 @@ enum Mode {
 	Replay,
 	Compiler,
 	Test,
+	Coverage,
 }
 
 impl Trace {
@@ -213,7 +221,7 @@ impl Trace {
 				format!("Linux {release} predates seccomp listeners that report an unused filter (5.8)"),
 			));
 		}
-		let filter = filter();
+		let filter = filter(Mode::Replay);
 		let (parent, child) = pair()?;
 		let child_fd = child.as_raw_fd();
 		// SAFETY: the forked child makes only raw syscalls on memory allocated before the fork, then `_exit`s
@@ -272,7 +280,7 @@ impl Trace {
 	}
 
 	fn start(mut command: Command, mounts: Option<Mounts>, mode: Mode) -> io::Result<(Child, Self)> {
-		let filter = filter();
+		let filter = filter(mode);
 		let (parent, child) = pair()?;
 		let child_fd = child.as_raw_fd();
 		let (reader, writer) = std::os::unix::net::UnixStream::pair()?;
@@ -319,15 +327,23 @@ impl Trace {
 
 	/// Timed tests already have a private subreaper. Install the filter
 	/// after its fork so timeout and cancellation still reach the whole tree.
-	pub(crate) fn test(command: &mut Command, mounts: Option<Mounts>) -> io::Result<Self> {
-		let filter = filter();
+	pub(crate) fn test<'a>(
+		command: &mut Command,
+		mounts: Option<Mounts>,
+		trace: TestTrace<'a>,
+	) -> io::Result<(&'a mut Option<Reads>, Self)> {
+		let (slot, mode) = match trace {
+			TestTrace::Verdict(slot) => (slot, Mode::Test),
+			TestTrace::Coverage(slot) => (slot, Mode::Coverage),
+		};
+		let filter = filter(mode);
 		let (parent, child) = pair()?;
-		let supervisor = thread::spawn(move || supervise(parent, mounts, Mode::Test));
+		let supervisor = thread::spawn(move || supervise(parent, mounts, mode));
 		// SAFETY: install uses only preallocated storage and raw syscalls.
 		unsafe {
 			command.pre_exec(move || install(&filter, child.as_raw_fd()));
 		}
-		Ok(Self { supervisor })
+		Ok((slot, Self { supervisor }))
 	}
 
 	/// Wait for this tree's reaper and return what the tree touched. A tree that reached files
@@ -348,9 +364,8 @@ fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
 	)?)
 }
 
-/// A classic BPF program that stops every syscall in `SYSCALLS`, and every syscall of a foreign ABI, for
-/// the supervisor, and allows the rest.
-fn filter() -> Vec<libc::sock_filter> {
+/// Stop path operations and foreign ABIs. Only coverage needs process creation events.
+fn filter(mode: Mode) -> Vec<libc::sock_filter> {
 	let op = |code: u32, k: u32, jt: u8, jf: u8| libc::sock_filter {
 		code: code as u16,
 		jt,
@@ -370,7 +385,10 @@ fn filter() -> Vec<libc::sock_filter> {
 	];
 	#[cfg(target_arch = "x86_64")]
 	program.extend([op(libc::BPF_JMP | libc::BPF_JGE | libc::BPF_K, X32, 0, 1), notify]);
-	for (number, _) in SYSCALLS {
+	for (number, effect) in SYSCALLS {
+		if !matches!(mode, Mode::Coverage) && matches!(effect, Effect::Spawn) {
+			continue;
+		}
 		program.extend([
 			op(libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K, *number as u32, 0, 1),
 			notify,
@@ -440,7 +458,7 @@ fn install(filter: &[libc::sock_filter], socket: RawFd) -> io::Result<()> {
 
 /// Receive the listener, then answer every stopped syscall until no process holding the filter remains.
 fn supervise(socket: OwnedFd, mounts: Option<Mounts>, mode: Mode) -> io::Result<Reads> {
-	let test = matches!(mode, Mode::Test);
+	let test = matches!(mode, Mode::Test | Mode::Coverage);
 	let listener = receive(&socket)?;
 	drop(socket);
 	// Since Linux 6.6, a stopped process and this thread hand the CPU straight to each other rather than
@@ -488,6 +506,20 @@ fn supervise(socket: OwnedFd, mounts: Option<Mounts>, mode: Mode) -> io::Result<
 			let skip = execs != 0;
 			if skip && notification.data.nr as libc::c_long == libc::SYS_execve {
 				execs -= 1;
+			}
+			if matches!(mode, Mode::Coverage) && !skip {
+				// Only a thread shares the parent's guard updates until process exit.
+				let flags = notification.data.args[0];
+				reads.subprocess |= match libc::c_long::from(notification.data.nr) {
+					libc::SYS_execve | libc::SYS_execveat => true,
+					#[cfg(target_arch = "x86_64")]
+					libc::SYS_fork | libc::SYS_vfork => true,
+					libc::SYS_clone => flags & libc::CLONE_THREAD as u64 == 0,
+					libc::SYS_clone3 => {
+						!read_u64(notification.pid as _, flags).is_ok_and(|f| f & libc::CLONE_THREAD as u64 != 0)
+					}
+					_ => false,
+				};
 			}
 			let found: Vec<_> = if skip {
 				Ok(Vec::new())
@@ -619,6 +651,7 @@ fn record(
 	let named = |arg: Arg| resolve(pid, &data.args, arg).map(|path| path.map(host));
 	let mut found: Vec<(Slot, PathBuf)> = Vec::new();
 	match effect {
+		Effect::Spawn => {}
 		Effect::Untraceable(what) => return Err(format!("a traced process used {what}")),
 		Effect::Open(arg, flags) => {
 			let flags = match flags {

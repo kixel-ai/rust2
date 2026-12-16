@@ -115,6 +115,32 @@ Native Linux test executables get private user, network, IPC and mount namespace
 
 With the sandbox, preload and daemon enabled, Vango can replay successful libtest batches whose target inputs and traced file observations match. Discovery runs every time. The key covers the exact selection, target objects, dependency and splice digests, package executables, CPU flags, preload and effective environment. Sandbox setup removes CI run metadata (`GITHUB_*`, `ACTIONS_*`, `RUNNER_*`) and host settings such as `USER`, `SSH_*`, `XDG_*` and `CARGO_HOME` before launch and hashing. The home and temporary directories point at private scratch. Every remaining environment name and value enters the key. Missing evidence, including unresolved native build-script inputs, disables replay. `--no-cache` disables the daemon for both builds and tests. Doctests remain uncached.
 
+## Affected tests for local edits
+
+Use `vango test --affected` for local edits on native x86-64 or AArch64 GNU/Linux. It cannot be combined with `--mir` or `--yolo`. It looks up coverage from the merge base with `origin/main` (local `main` in a repository without that remote ref). Commits on a topic branch, staged changes and unstaged edits all count. A miss explains why and runs ordinary tests, including eligible full-verdict replay. No test invocation creates coverage on a miss. Filtered and instrumented executions never publish trusted verdicts.
+
+Vango applies nextest filtersets and partitions before narrowing the requested cases to affected tests. The coverage producer requires a full run without filtersets, partitions or retries.
+
+Package selection still applies. With `-p` or default members, fallback covers the owner and its reverse dependents among the requested tests, or all requested tests when the dependency closure is uncertain. Use `--workspace` for the whole workspace. Keep CI and merge gates on ordinary `vango test`.
+
+### Background coverage
+
+Run the [producer](coverage-main.sh) on a separate schedule on the developer host, in the same toolchain and test environment as consumers. For example, with `vangod` running, schedule this user timer from the trusted consumer checkout (here, moq). Its first run starts immediately. The developer's usual fetch updates `origin/main`.
+
+```sh
+systemd-run --user --unit=vango-moq-coverage --working-directory="$PWD" \
+  --on-active=1s --on-calendar=daily "$(command -v quest)" gate \
+  env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$HOME/work/rust2/vango/coverage-main.sh" -p moq-net -F async
+# From any worktree, with the same sandbox environment
+env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" vango test --affected -p moq-net -F async
+```
+
+The producer creates a temporary sibling worktree at the fetched main tip (or local main without that remote ref) and removes it on exit. It disables splices, pairs each pristine executable with an isolated LLVM SanCov build, compares libtest listings and runs each case in its own process. The local-only store in `vangod` holds the versioned, checksummed index and its pristine digest. Eviction only costs a hit. Use the same package, profile, features and runtime environment across worktrees. Paths actually embedded in evidence can prevent sharing.
+
+After a splice or a relink, Vango validates the linked inputs and matches function edits by crate, module, type, name and source range. It runs cases that hit an edited entry or a moved span (which can change `line!()`), changed tests, and cases with stale or incomplete fixture observations. A proven unrelated crate can skip its tests.
+
+Vango prints why it leaves a target unfiltered. Examples include an unobserved or ambiguous edited symbol, unsupported inline copies, optimized or LTO workspace code, structural changes, untracked fixtures, subprocesses, abort tests and explicit libtest arguments. Custom harnesses and doctests run normally. A static call graph cannot recover indirect calls, inlined copies or observed fixture reads reliably enough to replace missing evidence. Coverage describes one execution and cannot predict another schedule or shared test state. See the [measurements](/bench/build/README.md#affected-tests).
+
 ## Unit tests over the library
 
 On a toolchain that ships `rustc-dev`, such as `nightly/`'s, install the matching driver from `nightly/` with `cargo install --path driver/vango --locked`. `vango` uses the `vango-driver` on `PATH` whose `-vV` matches the toolchain's `rustc -vV`, and plain `rustc` otherwise, as on a stock stable toolchain. Each workspace member's unoptimized plain library with libtest unit tests then compiles through it in `build` and `test` alike, so both share its result: every private item is exported and a `.vango` file beside the rlib records its structs, enums, unions and original function positions and, when library code ran `include!` or a macro from a crate besides `std`, a hash of each library item as expansion left it. When `vango test` builds that library anyway, for an integration test, binary, doctest, or dependent, the library's unit tests compile as an overlay crate over its rlib ([`nightly/driver/vango`](/nightly/driver/vango/src/lib.rs)) instead of compiling the whole library again with `--test`. A library only its unit tests need keeps the single `--test` compile, which builds only what the tests reach. The driver refuses a crate whose non-test code `cfg(test)` could change, whose library code expands differently under `cfg(test)` than those hashes, or whose overlay would not list exactly the tests the crate does, and a refused or failed overlay compiles with `--test` in the same action, as `-v` reports. A `RUSTC_WORKSPACE_WRAPPER`, such as `clippy-driver`, turns the driver off, so the wrapper still lints every member.

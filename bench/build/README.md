@@ -821,6 +821,157 @@ Measured on 2026-12-13 at the corpus pin on a shared 32-CPU x86_64 host, main at
 - Each relink takes 0.5 to 1.1 CPU-s less, 11% to 22% of the edit, and about a third less wall time. The bin crate's own compile, about 3 CPU-s, stays.
 - The cold build pays about 4 CPU-s once per group key, to build the library and link the proof executable. Its wall time moved more than that with the host's load.
 
+## Affected tests
+
+On Fedora x86-64, use a local moq clone containing the history of
+`142b03bd5c8360444750872223b03db04b106978` (the measured `moq.toml` build revision).
+
+```sh
+nix develop --command quest gate cargo build --release --locked -p vango -p vangod
+nix develop .#build-experiments --command quest gate bench/build/vango-affected.sh ~/work/moq
+nix develop .#build-experiments --command quest gate --timeout 2h bench/build/vango-affected.sh ~/work/moq --history
+```
+
+Each invocation creates a disposable shared clone and leaves logs under `.tmp/`.
+The history run needs space for a pristine copy of the build tree (uses reflinks
+when available). The performance run counts retired userspace instructions for
+Vango and its children, excluding the separate daemon. These are single
+measurements in billions of instructions on Fedora x86-64 with incremental
+compilation. Both configurations share one daemon. The async build runs second.
+
+| Step | moq-net | moq-net --features async |
+| --- | ---: | ---: |
+| Build without running | 2550.33 | 462.95 |
+| Splice GOAWAY edit and miss | 186.57 | 445.37 |
+| Repeat miss | 163.32 | 355.95 |
+| Produce from clean main in another worktree | 2486.05 | 3164.77 |
+| Hit from dirty worktree | 103.16 | 208.96 |
+| Ordinary full run | 158.77 | 355.90 |
+| Ordinary repeat with verdict replay enabled | 158.79 | 355.89 |
+
+Wrapping the timeout in `black_box` in `Goaway::with_timeout` saved 35.0%
+and 41.3% against ordinary repeats on a hit. Recovering production alone takes
+about 45 and 22 comparable hits respectively. The default build ran 12/1348
+unit cases and all 58 integration cases (missing guard). Async ran 16/3009
+unit cases, 210/591 integration cases and all five other cases. Doctests ran
+normally. Native link directives prevented trusted verdict hits in both builds.
+
+Editing `async fn add` in `auth.rs` required a rebuild (92.43G) and unfiltered
+fallback (375.75G), versus 355.20G for either ordinary execution after
+rebuilding. A small native-free control built for 0.314G, missed coverage
+after an edit for 0.124G and replayed both trusted verdicts for 0.068G.
+
+**The short campaign cost 7582.53G, including 5650.83G for production.**
+This counts the two misses and one hit per configuration, the async rebuild
+and fallback, and both control executions. It excludes initial builds and
+extra comparison runs. The estimated ordinary cost was 2104.52G. For each
+configuration, charge three ordinary repeats and estimate splice cost by
+subtracting the second miss from the first. Add the same async rebuild,
+its ordinary repeat and the control executions. The producer only pays off
+when enough edits share its results before the base or build inputs change.
+
+The history script reverses production hunks against the pinned async suite,
+retains the regression tests and restores pristine artifacts between edits.
+Selection uses the local daemon. Each independent full run uses `--no-cache`.
+For each edit the script prints JSON with selected and total cases per JUnit suite, reasons for
+fallback, counts of failing cases on filtered and all targets, and the exact
+missing or extra failures. It checks case inventories and fails on any
+discrepancy or a campaign with no failure on a filtered target. The scratch
+directory retains the individual JUnit reports.
+
+The 20 original reversions reproduced 43 failures across 19 commits.
+Selection caught all 43, including one in a filtered target. The remaining
+19 reversions ran in full, mostly because of structural changes. Keep these
+as fallback controls.
+
+The 37 supplemental edits reverse only executable statements from real
+fixes, keeping helpers, documentation and later line positions intact.
+Nine revisit commits from the original series. GOAWAY uses default features,
+the others use `async`. Of these edits, 25 filtered at least one target,
+29 reproduced failures, and eight stayed green. Selection caught 62/62
+failures, 41 on filtered targets. Three more attempted body reversions
+(`37b49d8042`, `07127f8f5b`, `10dd1d7556`) no longer compiled at the pin
+because an argument, field or type had changed. They are excluded.
+
+**Filtered recall was 42/42 failing cases across 21 distinct fixes** over
+both series. Count a failure here only when its own target skipped cases.
+The other 63/63 failures exercised full execution. These are observations on
+the pinned tests and chosen hunks, including a reproduced timeout. They do
+not establish recall for other edits or thread schedules.
+
+<details>
+<summary>Case counts and fallback by production reversion</summary>
+
+Each cell gives selected/total cases. A reason after a count explains full
+fallback. The last column counts full-run failures caught on targets that
+skipped at least one case, over all full-run failures. The JUnit difference
+was empty in both directions on every row. The single doctest ran every time.
+
+| Original hunks | Unit | group_charge | Integration | send | Filtered failures |
+| --- | --- | --- | --- | --- | --- |
+| [6700de153e](https://github.com/moq-dev/moq/commit/6700de153e) changed declaration of `retry_interval` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [a34b8c594a](https://github.com/moq-dev/moq/commit/a34b8c594a) changed impl `DatagramServe` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [e4b1aa0eeb](https://github.com/moq-dev/moq/commit/e4b1aa0eeb) changed impl `GroupState` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [1ae5c5f808](https://github.com/moq-dev/moq/commit/1ae5c5f808) added or removed an item | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/4 |
+| [81ef766b10](https://github.com/moq-dev/moq/commit/81ef766b10) generic `Buffer<N>` | 3009/3009 | 2/2 | 591/591 | 3/3 | green |
+| [6ca2ed5e35](https://github.com/moq-dev/moq/commit/6ca2ed5e35) moved the type `Output` in the impl of `FrontServe` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [e419224dca](https://github.com/moq-dev/moq/commit/e419224dca) changed declaration of `follow_demand` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/3 |
+| [5c3a8c02a6](https://github.com/moq-dev/moq/commit/5c3a8c02a6) unsupported function `poll` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/4 |
+| [2969ee47b5](https://github.com/moq-dev/moq/commit/2969ee47b5) changed impl `Cursor` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [8d3a0c54dc](https://github.com/moq-dev/moq/commit/8d3a0c54dc) changed the struct `Answered` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [2fc1cf19c9](https://github.com/moq-dev/moq/commit/2fc1cf19c9) changed impl `TrackState` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/6 |
+| [35aa8663eb](https://github.com/moq-dev/moq/commit/35aa8663eb) moved potential copy of `poll_drop` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [2ebcea5749](https://github.com/moq-dev/moq/commit/2ebcea5749) | 42/3009 | 2/2 no hits | 591/591 no hits | 3/3 no guard | 1/1 |
+| [41118d073d](https://github.com/moq-dev/moq/commit/41118d073d) generic `poll_header_varint` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [2f84a97be1](https://github.com/moq-dev/moq/commit/2f84a97be1) moved the type `Output` in the impl of `AnnouncePrefix` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [dffb2a43ba](https://github.com/moq-dev/moq/commit/dffb2a43ba) changed impl `Slot` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/3 |
+| [d6e175f8e1](https://github.com/moq-dev/moq/commit/d6e175f8e1) moved potential copy of `poll_ready` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [2832aeb7b6](https://github.com/moq-dev/moq/commit/2832aeb7b6) moved the const `POLL_INTERVAL` in the impl of `Supervisor` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [5e6c452305](https://github.com/moq-dev/moq/commit/5e6c452305) moved potential copy of `poll_drop` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [36f82ac450](https://github.com/moq-dev/moq/commit/36f82ac450) changed declaration of `encode_start_group` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/6 |
+
+| Body-only hunks | Unit | group_charge | Integration | send | Filtered failures |
+| --- | --- | --- | --- | --- | --- |
+| [248054c847](https://github.com/moq-dev/moq/commit/248054c847) | 12/1348 | 0/0 no index | 58/58 no guard | 0/0 no index | 1/1 |
+| [e4b1aa0eeb](https://github.com/moq-dev/moq/commit/e4b1aa0eeb) | 478/3009 | 2/2 no hits | 326/591 | 3/3 no guard | 2/2 |
+| [35aa8663eb](https://github.com/moq-dev/moq/commit/35aa8663eb) `matches!` in `sync` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [d6e175f8e1](https://github.com/moq-dev/moq/commit/d6e175f8e1) potentially shadowed `debug_assert!` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [2832aeb7b6](https://github.com/moq-dev/moq/commit/2832aeb7b6) | 64/3009 | 2/2 no guard | 533/591 | 3/3 no guard | 1/1 |
+| [2f84a97be1](https://github.com/moq-dev/moq/commit/2f84a97be1) `ready!` in `poll` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [36f82ac450](https://github.com/moq-dev/moq/commit/36f82ac450) | 51/3009 | 2/2 no guard | 339/591 | 3/3 no guard | 6/6 |
+| [2fc1cf19c9](https://github.com/moq-dev/moq/commit/2fc1cf19c9) | 123/3009 | 2/2 no guard | 217/591 | 3/3 no guard | 4/4 |
+| [6ca2ed5e35](https://github.com/moq-dev/moq/commit/6ca2ed5e35) | 293/3009 | 2/2 no guard | 488/591 | 3/3 no guard | 1/1 |
+| [dffb2a43ba](https://github.com/moq-dev/moq/commit/dffb2a43ba) `matches!` in `poll_outcome` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/3 |
+| [04c1fcfd39](https://github.com/moq-dev/moq/commit/04c1fcfd39) | 46/3009 | 2/2 no guard | 261/591 | 3/3 no guard | 3/3 |
+| [73f0082bfa](https://github.com/moq-dev/moq/commit/73f0082bfa) | 30/3009 | 2/2 no guard | 207/591 | 3/3 no guard | 2/2 |
+| [d140840f86](https://github.com/moq-dev/moq/commit/d140840f86) | 14/3009 | 2/2 no guard | 230/591 | 3/3 no guard | 1/1 |
+| [a1195a5800](https://github.com/moq-dev/moq/commit/a1195a5800) | 212/3009 | 2/2 no guard | 340/591 | 3/3 no guard | 3/3 |
+| [359dac9163](https://github.com/moq-dev/moq/commit/359dac9163) | 157/3009 | 2/2 no guard | 311/591 | 3/3 no guard | 4/4 |
+| [0f4f81f9ed](https://github.com/moq-dev/moq/commit/0f4f81f9ed) | 352/3009 | 2/2 no guard | 494/591 | 3/3 no guard | 1/1 |
+| [9d5cf8d0a3](https://github.com/moq-dev/moq/commit/9d5cf8d0a3) | 1210/3009 | 2/2 | 493/591 | 3/3 no guard | green |
+| [1fdd840c80](https://github.com/moq-dev/moq/commit/1fdd840c80) attribute on `session_code` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [166f9e87bc](https://github.com/moq-dev/moq/commit/166f9e87bc) | 43/3009 | 2/2 no guard | 273/591 | 3/3 no guard | 3/3 |
+| [0513c07369](https://github.com/moq-dev/moq/commit/0513c07369) potentially shadowed `unreachable!` | 3009/3009 | 2/2 | 591/591 | 3/3 | green |
+| [eb6ac57cb7](https://github.com/moq-dev/moq/commit/eb6ac57cb7) | 934/3009 | 2/2 | 489/591 | 3/3 no guard | 2/2 |
+| [3f3b061a99](https://github.com/moq-dev/moq/commit/3f3b061a99) | 42/3009 | 2/2 no hits | 591/591 no hits | 3/3 no guard | green |
+| [e33fe24cc3](https://github.com/moq-dev/moq/commit/e33fe24cc3) attribute on `answered` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/5 |
+| [0672ad56ce](https://github.com/moq-dev/moq/commit/0672ad56ce) | 16/3009 | 2/2 no guard | 207/591 | 3/3 no guard | 2/2 |
+| [1d407691a4](https://github.com/moq-dev/moq/commit/1d407691a4) generic `poll` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [d43ff4394b](https://github.com/moq-dev/moq/commit/d43ff4394b) | 23/3009 | 2/2 no guard | 238/591 | 3/3 no guard | 1/1 |
+| [eb2c51738a](https://github.com/moq-dev/moq/commit/eb2c51738a) | 68/3009 | 2/2 no guard | 257/591 | 3/3 no guard | 1/1 |
+| [fb9a4fbb00](https://github.com/moq-dev/moq/commit/fb9a4fbb00) | 68/3009 | 2/2 no guard | 257/591 | 3/3 no guard | green |
+| [f0b8053d36](https://github.com/moq-dev/moq/commit/f0b8053d36) | 317/3009 | 2/2 no guard | 488/591 | 3/3 no guard | 1/1 |
+| [51836997ce](https://github.com/moq-dev/moq/commit/51836997ce) `ready!` in `poll_next_with` | 3009/3009 | 2/2 | 591/591 | 3/3 | green |
+| [e7a37f7859](https://github.com/moq-dev/moq/commit/e7a37f7859) | 44/3009 | 2/2 no guard | 425/591 | 3/3 no guard | 1/2 |
+| [6556faf923](https://github.com/moq-dev/moq/commit/6556faf923) unsupported function `demand` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [4beebf33be](https://github.com/moq-dev/moq/commit/4beebf33be) | 42/3009 | 2/2 no hits | 591/591 no hits | 3/3 no guard | green |
+| [0382d309f4](https://github.com/moq-dev/moq/commit/0382d309f4) | 243/3009 | 2/2 no guard | 486/591 | 3/3 no guard | green |
+| [6704fa5f00](https://github.com/moq-dev/moq/commit/6704fa5f00) the body of `poll` invokes `wait!` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/4 |
+| [0a0c530c1c](https://github.com/moq-dev/moq/commit/0a0c530c1c) `ready!` in `poll_session_stream` | 3009/3009 | 2/2 | 591/591 | 3/3 | green |
+| [3164bce00a](https://github.com/moq-dev/moq/commit/3164bce00a) | 68/3009 | 2/2 no guard | 462/591 | 3/3 no guard | 1/1 |
+
+</details>
+
 ## Parallel test targets in vango
 
 On 2026-12-15 on Fedora x86-64 (32 logical CPUs), sharing eight workers across targets let the long `moq-audio` and `moq-json` shards overlap. Wall time fell 45% there while CPU time stayed within 2%. The smaller rust2 run spent less time waiting for separate harnesses to start and exit.

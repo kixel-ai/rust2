@@ -89,12 +89,16 @@ impl Origin {
 
 #[derive(Debug)]
 pub struct ScriptRun {
+	/// Output tree alone, excluding build-script stdout with checkout-specific search paths.
+	pub files_digest: Digest,
 	pub directives: Directives,
 	pub out_dir: PathBuf,
 }
 
 /// The finished graph.
 pub struct Outputs {
+	/// Workspace-relative unit identities used for rustc metadata.
+	pub metas: Vec<String>,
 	pub cache: Cache,
 	_lock: fs::File,
 	pub layouts: Layouts,
@@ -266,7 +270,10 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 	// A splice that fails leaves its edited units stale, so building again without splicing
 	// rebuilds them and everything that depends on them.
 	let scheduled = (|| -> Result<_> {
-		let mut reuse = true;
+		let mut reuse = matches!(session.build, crate::Build::Ordinary);
+		if !reuse {
+			context.splicer.disable();
+		}
 		loop {
 			splice::restore(&mut context, reuse)?;
 			reuse = false;
@@ -330,6 +337,7 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 		bail!("warnings are denied by `build.warnings = \"deny\"`");
 	}
 	Ok(Outputs {
+		metas: context.metas,
 		_lock: lock,
 		layouts: context.layouts,
 		mounts: context.mounts,
@@ -1102,6 +1110,7 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 			eprintln!("warning: {}@{}: {warning}", package.name, package.version);
 		}
 	}
+	let files_digest = digest;
 	let mut hasher = Hasher::new();
 	field(&mut hasher, &stdout);
 	hasher.update(digest.as_bytes());
@@ -1124,7 +1133,11 @@ fn run_script(context: &Ctx, index: usize, deps: &[DepView], action: &mut Action
 	Ok(Built {
 		files: Vec::new(),
 		digest,
-		script: Some(ScriptRun { directives, out_dir }),
+		script: Some(ScriptRun {
+			directives,
+			out_dir,
+			files_digest,
+		}),
 		native_dirs: Vec::new(),
 		dylib_dirs: Vec::new(),
 		warned: false,

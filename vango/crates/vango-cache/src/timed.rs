@@ -25,6 +25,14 @@ pub struct Capture<'a> {
 	pub progress: Option<Progress<'a>>,
 }
 
+/// Runtime inputs to collect for a test batch.
+pub enum TestTrace<'a> {
+	/// Track paths for verdict replay.
+	Verdict(&'a mut Option<crate::Reads>),
+	/// Also detect processes whose guard updates would be lost.
+	Coverage(&'a mut Option<crate::Reads>),
+}
+
 struct Deadline<'a> {
 	until: Instant,
 	timeout: Duration,
@@ -55,7 +63,7 @@ pub fn timed(
 	mounts: Option<&Mounts>,
 	timeout: Duration,
 	capture: Option<Capture<'_>>,
-	trace: Option<&mut Option<crate::Reads>>,
+	trace: Option<TestTrace<'_>>,
 ) -> io::Result<(Timed, Duration)> {
 	if let Some(mounts) = mounts {
 		let cwd = command.get_current_dir().ok_or(io::ErrorKind::InvalidInput)?.to_owned();

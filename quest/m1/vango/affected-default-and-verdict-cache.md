@@ -28,10 +28,6 @@ Decided 2026-12-15 (maintainer, `/quest-plan`): ✅ make affected selection the 
 
 - linux - relies on Linux `sancov` unified-ELF coverage indexing and sandboxed test tracing
 
-## Required
-
-- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - supplies the clean-`main` `sancov` per-case coverage index and conservative fallback boundary this builds on
-
 ## Related
 
 - [Replay trusted merge-queue verdicts and pre-warm disjoint merge groups via vangod](/quest/m1/vango/queue-verdict-reuse.md) - keeps merge-queue CI strictly on full-target `trusted-ci` verdicts

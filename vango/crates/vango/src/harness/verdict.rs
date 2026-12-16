@@ -20,6 +20,16 @@ pub(super) struct Target<'a> {
 }
 
 impl<'a> Target<'a> {
+	// Coverage keys include the complete executable, including native objects
+	// that the per-target batch verdict cannot account for.
+	pub(super) fn coverage(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Self> {
+		let mut hash = Hasher::new();
+		if outputs.layouts.get(session.graph.units[root].kind).adapter.is_some() {
+			hash.update(include_bytes!("adapter.rs"));
+		}
+		Self::runtime(session, outputs, root, library, hash)?.ok_or_else(|| anyhow::anyhow!("missing CPU flags"))
+	}
+
 	pub fn new(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Option<Self>> {
 		let launch = outputs.tests.iter().find(|t| t.unit == root).unwrap();
 		let mut hash = Hasher::new();
@@ -83,6 +93,15 @@ impl<'a> Target<'a> {
 			&[]
 		};
 		field(&mut hash, &serde_json::to_vec(patches)?);
+		Self::runtime(session, outputs, root, library, hash)
+	}
+	fn runtime(
+		session: &'a Session,
+		outputs: &'a Outputs,
+		root: usize,
+		library: &Path,
+		mut hash: Hasher,
+	) -> Result<Option<Self>> {
 		hash.update(file_digest(&library.join("preload"))?.as_bytes());
 		let Ok(cpu) = fs::read_to_string("/proc/cpuinfo") else {
 			return Ok(None);
@@ -129,7 +148,7 @@ impl<'a> Target<'a> {
 		Ok(Some(hash.finalize()))
 	}
 
-	fn inputs<'b>(&'b self, launch: &'b Launch) -> Inputs<'b> {
+	pub(super) fn inputs<'b>(&'b self, launch: &'b Launch) -> Inputs<'b> {
 		Inputs {
 			workspace: &self.session.workspace.root,
 			target: &self.outputs.layouts.host.root,
@@ -162,42 +181,7 @@ impl<'a> Target<'a> {
 		started: SystemTime,
 		part: &super::batch::Part,
 	) -> Result<()> {
-		let lib = launch.library.as_ref().unwrap().path();
-		let inputs = reads.replayable_inputs(|path| {
-			path.strip_prefix(batch).is_ok_and(private_path)
-				|| path
-					.strip_prefix(&self.outputs.layouts.host.tmp)
-					.is_ok_and(private_path)
-				|| path.strip_prefix(lib).is_ok_and(private_path)
-				|| path == Path::new("/dev/null")
-		});
-		let inputs = match inputs {
-			Ok(inputs) => inputs,
-			Err(reason) => {
-				if self.session.verbose {
-					writeln!(
-						launch.stderr.lock().unwrap(),
-						"vango: incomplete runtime observations for {key}: {reason}"
-					)?
-				}
-				return Ok(());
-			}
-		};
-		let map = self.inputs(launch);
-		let mut names = BTreeSet::new();
-		for input in inputs {
-			let kind = match input {
-				Input::File(_) => "fixture",
-				Input::Absent(_) => "absent",
-				Input::Directory(_) => "directory",
-				Input::Listing(_) => "listing",
-			};
-			let Ok(path) = map.path(input.path()) else {
-				return Ok(());
-			};
-			names.insert(format!("{kind}:{path}"));
-		}
-		if let Some(inputs) = map.observe(names, started)? {
+		if let Some(inputs) = self.observations(launch, batch, reads, started)? {
 			self.outputs.cache.commit(
 				key,
 				inputs,
@@ -215,6 +199,50 @@ impl<'a> Target<'a> {
 			}
 		}
 		Ok(())
+	}
+	pub(super) fn observations(
+		&self,
+		launch: &Launch,
+		batch: &Path,
+		reads: Reads,
+		started: SystemTime,
+	) -> Result<Option<vango_cache::InputSet>> {
+		let lib = launch.library.as_ref().unwrap().path();
+		let inputs = reads.replayable_inputs(|path| {
+			path.strip_prefix(batch).is_ok_and(private_path)
+				|| path
+					.strip_prefix(&self.outputs.layouts.host.tmp)
+					.is_ok_and(private_path)
+				|| path.strip_prefix(lib).is_ok_and(private_path)
+				|| path == Path::new("/dev/null")
+		});
+		let inputs = match inputs {
+			Ok(inputs) => inputs,
+			Err(reason) => {
+				if self.session.verbose {
+					writeln!(
+						launch.stderr.lock().unwrap(),
+						"vango: incomplete runtime observations for test: {reason}"
+					)?
+				}
+				return Ok(None);
+			}
+		};
+		let map = self.inputs(launch);
+		let mut names = BTreeSet::new();
+		for input in inputs {
+			let kind = match input {
+				Input::File(_) => "fixture",
+				Input::Absent(_) => "absent",
+				Input::Directory(_) => "directory",
+				Input::Listing(_) => "listing",
+			};
+			let Ok(path) = map.path(input.path()) else {
+				return Ok(None);
+			};
+			names.insert(format!("{kind}:{path}"));
+		}
+		map.observe(names, started)
 	}
 }
 

@@ -44,10 +44,49 @@ enum Changes {
 	None,
 	One(Target),
 	Archive,
+	Coverage(Edits),
+}
+
+/// Definitions in the original file. A moved span may affect every entry in
+/// the range, including closures and monomorphizations, even without a body edit.
+#[derive(Default)]
+pub struct Edits {
+	scope: Vec<String>,
+	owner: Option<String>,
+	pub bodies: Vec<Definition>,
+	pub moved: Vec<std::ops::RangeInclusive<usize>>,
+	pub tests: BTreeSet<String>,
+}
+
+pub struct Definition {
+	pub path: String,
+	pub lines: std::ops::RangeInclusive<usize>,
+}
+
+/// Compare independently of whether a splice could replace the old machine code.
+pub fn edited(
+	old: &str,
+	new: &str,
+	module: Vec<String>,
+	sources: &[PathBuf],
+	standard: bool,
+) -> Result<Edits, Refusal> {
+	let mut changes = Walk {
+		changes: Changes::Coverage(Edits {
+			scope: module,
+			..Edits::default()
+		}),
+		..Walk::default()
+	};
+	walk(old, new, &mut changes, sources, standard)?;
+	let Changes::Coverage(edits) = changes.changes else {
+		unreachable!()
+	};
+	Ok(edits)
 }
 
 #[derive(Default)]
-struct Edits {
+struct Walk {
 	changes: Changes,
 	bare: BTreeSet<String>,
 	invoked: bool,
@@ -55,13 +94,21 @@ struct Edits {
 
 /// Compare a file's text as it was last compiled with its text now.
 pub fn compare(old: &str, new: &str, sources: &[PathBuf], standard: bool) -> Result<Option<Target>, Refusal> {
+	let mut changes = Walk::default();
+	walk(old, new, &mut changes, sources, standard)?;
+	Ok(match changes.changes {
+		Changes::One(target) => Some(target),
+		_ => None,
+	})
+}
+
+fn walk(old: &str, new: &str, edits: &mut Walk, sources: &[PathBuf], standard: bool) -> Result<(), Refusal> {
 	let old: File = syn::parse_file(old).map_err(|error| format!("its old text does not parse: {error}"))?;
 	let new: File = syn::parse_file(new).map_err(|error| format!("it does not parse: {error}"))?;
 	if old.shebang != new.shebang || !same_list(&old.attrs, &new.attrs) {
 		return Err("changed its inner attributes".into());
 	}
-	let mut edits = Edits::default();
-	items(&old.items, &new.items, &mut edits)?;
+	items(&old.items, &new.items, edits)?;
 	if edits.invoked && !standard {
 		return Err("the standard library macro path is ambiguous".into());
 	}
@@ -87,10 +134,7 @@ pub fn compare(old: &str, new: &str, sources: &[PathBuf], standard: bool) -> Res
 			return Err(format!("invokes `{name}!` in a potentially shadowed scope"));
 		}
 	}
-	Ok(match edits.changes {
-		Changes::One(target) => Some(target),
-		Changes::None | Changes::Archive => None,
-	})
+	Ok(())
 }
 
 /// Why a changed file of the crate rooted at `root` is not one a splice compares as Rust, if it is
@@ -111,6 +155,45 @@ pub fn module(root: &Path, file: &Path, sources: &[PathBuf]) -> Result<(), Refus
 		return Err("is not a module the crate declares, so it may be read as data".into());
 	}
 	unembedded(&file, sources)
+}
+
+/// Follow declarations, including inline parents and #[path]. A single
+/// source can define two modules, in which case one symbol is not enough.
+pub fn module_path(root: &Path, file: &Path, sources: &[PathBuf]) -> Result<Vec<String>, Refusal> {
+	unembedded(file, sources)?;
+	if file == root {
+		return Ok(Vec::new());
+	}
+	let compiled: BTreeSet<_> = sources.iter().collect();
+	let mut pending = vec![(root.to_owned(), None::<String>, Vec::<String>::new())];
+	let mut modules = BTreeMap::new();
+	while let Some((path, named, scope)) = pending.pop() {
+		if let Some(previous) = modules.insert(path.clone(), scope.clone()) {
+			if previous != scope {
+				return Err(format!("ambiguous module {}", path.display()));
+			}
+			continue;
+		}
+		// Only modules can have child declarations. Avoid tokenizing leaf
+		// files (large test suites often live beside the implementation).
+		let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+		if !text.contains("mod") {
+			continue;
+		}
+		for child in children(&path, named.as_deref())? {
+			let Ok(path) = fs::canonicalize(child.file) else {
+				continue;
+			};
+			if compiled.contains(&path) {
+				let mut module = scope.clone();
+				module.extend(child.module);
+				pending.push((path, child.named, module));
+			}
+		}
+	}
+	modules
+		.remove(file)
+		.ok_or_else(|| format!("no module for {}", file.display()))
 }
 
 /// A test-only source may also embed the edited module as data.
@@ -142,6 +225,7 @@ fn lex(file: &Path, text: &str) -> Result<TokenStream, Refusal> {
 
 /// A file a `mod` declaration names.
 struct Child {
+	module: Vec<String>,
 	file: PathBuf,
 	/// Whether a plain `mod x;` names it rather than a `#[path]`.
 	plain: bool,
@@ -273,6 +357,7 @@ fn declared(tokens: TokenStream, children: &Path, paths: &Path, files: &mut Vec<
 					}
 				});
 				let name = name.unraw().to_string();
+				let first = files.len();
 				match (body, path) {
 					// An inline module's `#[path]` names its directory.
 					(TokenTree::Group(group), Some(path)) if group.delimiter() == Delimiter::Brace => {
@@ -282,6 +367,7 @@ fn declared(tokens: TokenStream, children: &Path, paths: &Path, files: &mut Vec<
 						declared(group.stream(), &children.join(&name), &children.join(&name), files);
 					}
 					(TokenTree::Punct(semi), Some(path)) if semi.as_char() == ';' => files.push(Child {
+						module: vec![],
 						file: paths.join(path),
 						plain: false,
 						named: None,
@@ -290,12 +376,14 @@ fn declared(tokens: TokenStream, children: &Path, paths: &Path, files: &mut Vec<
 						let flat = children.join(format!("{name}.rs"));
 						files.push(if flat.exists() {
 							Child {
+								module: vec![],
 								file: flat,
 								plain: true,
-								named: Some(name),
+								named: Some(name.clone()),
 							}
 						} else {
 							Child {
+								module: vec![],
 								file: children.join(&name).join("mod.rs"),
 								plain: true,
 								named: None,
@@ -303,6 +391,9 @@ fn declared(tokens: TokenStream, children: &Path, paths: &Path, files: &mut Vec<
 						});
 					}
 					_ => {}
+				}
+				for child in &mut files[first..] {
+					child.module.insert(0, name.clone());
 				}
 			}
 			// What ends an item, whose attributes the next item does not take.
@@ -343,7 +434,7 @@ fn embedded(tokens: TokenStream, dir: &Path, found: &mut BTreeSet<PathBuf>) -> R
 	Ok(())
 }
 
-fn items(old: &[Item], new: &[Item], changes: &mut Edits) -> Result<(), Refusal> {
+fn items(old: &[Item], new: &[Item], changes: &mut Walk) -> Result<(), Refusal> {
 	if old.len() != new.len() {
 		return Err("added or removed an item".into());
 	}
@@ -353,7 +444,7 @@ fn items(old: &[Item], new: &[Item], changes: &mut Edits) -> Result<(), Refusal>
 	Ok(())
 }
 
-fn item(old: &Item, new: &Item, changes: &mut Edits) -> Result<(), Refusal> {
+fn item(old: &Item, new: &Item, changes: &mut Walk) -> Result<(), Refusal> {
 	match (old, new) {
 		(Item::Fn(old), Item::Fn(new)) => function(
 			Function::new(&old.attrs, &old.vis, &old.sig, &old.block),
@@ -378,7 +469,7 @@ fn item(old: &Item, new: &Item, changes: &mut Edits) -> Result<(), Refusal> {
 				i.self_ty.to_tokens(&mut tokens);
 				tokens
 			};
-			if !same(header(old), header(new)) {
+			if !same_declaration(header(old), header(new)) {
 				return Err(format!("changed the impl of `{}`", text(&new.self_ty)));
 			}
 			// Every member of a generic impl is generic.
@@ -390,6 +481,9 @@ fn item(old: &Item, new: &Item, changes: &mut Edits) -> Result<(), Refusal> {
 				return Err(format!("added or removed an item of the impl of `{ty}`"));
 			}
 			let inherent = new.trait_.is_none() && inert(&new.attrs);
+			if let Changes::Coverage(edits) = &mut changes.changes {
+				edits.owner = Some(ty.clone());
+			}
 			for (old, new) in old.items.iter().zip(&new.items) {
 				match (old, new) {
 					(ImplItem::Fn(old), ImplItem::Fn(new)) => function(
@@ -406,6 +500,9 @@ fn item(old: &Item, new: &Item, changes: &mut Edits) -> Result<(), Refusal> {
 					)?,
 				}
 			}
+			if let Changes::Coverage(edits) = &mut changes.changes {
+				edits.owner = None;
+			}
 			Ok(())
 		}
 		(Item::Mod(old), Item::Mod(new)) => match (&old.content, &new.content) {
@@ -417,7 +514,14 @@ fn item(old: &Item, new: &Item, changes: &mut Edits) -> Result<(), Refusal> {
 				{
 					return Err(format!("changed the module `{}`", new.ident));
 				}
-				items(old_items, new_items, changes)
+				if let Changes::Coverage(edits) = &mut changes.changes {
+					edits.scope.push(old.ident.to_string());
+				}
+				items(old_items, new_items, changes)?;
+				if let Changes::Coverage(edits) = &mut changes.changes {
+					edits.scope.pop();
+				}
+				Ok(())
 			}
 			_ => unmoved(old, new, &format!("module `{}`", new.ident)),
 		},
@@ -425,12 +529,41 @@ fn item(old: &Item, new: &Item, changes: &mut Edits) -> Result<(), Refusal> {
 		// to no other crate.
 		(Item::Use(old), Item::Use(new)) => unmoved(old, new, "`use`"),
 		(Item::ExternCrate(old), Item::ExternCrate(new)) => unmoved(old, new, "`extern crate`"),
+		(Item::Struct(o), Item::Struct(n))
+			if matches!(changes.changes, Changes::Coverage(_))
+				&& n.attrs.iter().all(|attr| {
+					inert(std::slice::from_ref(attr))
+						|| (attr.path().is_ident("derive")
+							&& attr
+								.parse_args_with(
+									syn::punctuated::Punctuated::<syn::Ident, syn::Token![,]>::parse_terminated,
+								)
+								.is_ok_and(|traits| {
+									traits.iter().all(|t| {
+										matches!(
+											t.to_string().as_str(),
+											"Clone"
+												| "Copy" | "Debug" | "Default" | "PartialEq"
+												| "Eq" | "Hash" | "PartialOrd" | "Ord"
+										)
+									})
+								}))
+				}) =>
+		{
+			unmoved(o, n, &format!("struct `{}`", n.ident))
+		}
 		(Item::Struct(o), Item::Struct(n)) if inert(&n.attrs) => unmoved(o, n, &format!("struct `{}`", n.ident)),
 		(Item::Enum(o), Item::Enum(n)) if inert(&n.attrs) => unmoved(o, n, &format!("enum `{}`", n.ident)),
 		(Item::Union(o), Item::Union(n)) if inert(&n.attrs) => unmoved(o, n, &format!("union `{}`", n.ident)),
 		(Item::Type(o), Item::Type(n)) if inert(&n.attrs) => unmoved(o, n, &format!("type `{}`", n.ident)),
 		// A `macro_rules!` expands where it is invoked, whose position its spans resolve to.
-		(Item::Macro(o), Item::Macro(n)) if n.ident.is_some() => unmoved(o, n, &format!("macro `{}`", text(&n.ident))),
+		(Item::Macro(o), Item::Macro(n)) if n.ident.is_some() => {
+			if same(o.to_token_stream(), n.to_token_stream()) {
+				Ok(())
+			} else {
+				Err(format!("changed the macro `{}`", text(&n.ident)))
+			}
+		}
 		_ if std::mem::discriminant(old) != std::mem::discriminant(new) => {
 			Err("added, removed, or reordered an item".into())
 		}
@@ -478,6 +611,10 @@ impl<'a> Function<'a> {
 		Self { attrs, vis, sig, block }
 	}
 
+	fn lines(&self) -> std::ops::RangeInclusive<usize> {
+		self.sig.fn_token.span.start().line..=self.block.brace_token.span.close().end().line
+	}
+
 	fn whole(&self) -> TokenStream {
 		let mut tokens = self.skeleton();
 		self.block.to_tokens(&mut tokens);
@@ -496,13 +633,31 @@ impl<'a> Function<'a> {
 	}
 }
 
-fn function(old: Function, new: Function, changes: &mut Edits, inherent: bool) -> Result<(), Refusal> {
+fn function(old: Function, new: Function, changes: &mut Walk, inherent: bool) -> Result<(), Refusal> {
 	let name = &new.sig.ident;
+	if let Changes::Coverage(edits) = &mut changes.changes
+		&& same(old.whole(), new.whole())
+	{
+		if flatten(old.whole(), true) != flatten(new.whole(), true) {
+			// These can affect callers without leaving a guarded entry behind.
+			if !same_declaration(old.skeleton(), new.skeleton())
+				|| old.sig.constness.is_some()
+				|| old
+					.attrs
+					.iter()
+					.any(|a| !INERT_FN.contains(&attribute(a).as_str()) && !tool(&attribute(a)))
+			{
+				return Err(format!("moved a potentially copied function `{name}`"));
+			}
+			edits.moved.push(old.lines());
+		}
+		return Ok(());
+	}
 	if let Some(why) = shared(new.attrs, new.sig) {
 		let what = format!("function `{name}`");
 		return placed_tokens(old.whole(), new.whole(), &what, why);
 	}
-	if !same(old.skeleton(), new.skeleton()) {
+	if !same_declaration(old.skeleton(), new.skeleton()) {
 		return Err(format!("changed the signature or attributes of `{name}`"));
 	}
 	if same(old.block.to_token_stream(), new.block.to_token_stream()) {
@@ -525,6 +680,31 @@ fn function(old: Function, new: Function, changes: &mut Edits, inherent: bool) -
 	}
 	changes.invoked |= body.invoked;
 	changes.bare.extend(body.bare);
+	if let Changes::Coverage(edits) = &mut changes.changes {
+		if !inherent
+			|| body.nested
+			|| body.attr
+			|| new
+				.attrs
+				.iter()
+				.any(|a| matches!(attribute(a).as_str(), "no_mangle" | "export_name"))
+		{
+			return Err(format!(
+				"cannot resolve exported, nested or generated function `{name}`"
+			));
+		}
+		let mut path = edits.scope.clone();
+		path.extend(edits.owner.iter().cloned());
+		path.push(name.to_string());
+		if new.attrs.iter().any(|a| attribute(a) == "test") {
+			edits.tests.insert(path[1..].join("::"));
+		}
+		edits.bodies.push(Definition {
+			path: path.join("::"),
+			lines: old.lines(),
+		});
+		return Ok(());
+	}
 	let start = name.span().start();
 	if !matches!(changes.changes, Changes::None)
 		|| !inherent
@@ -875,9 +1055,32 @@ fn placed_tokens(old: TokenStream, new: TokenStream, what: &str, why: &str) -> R
 	}
 }
 
-/// Compare two items' tokens, wherever they are.
+/// A macro in a declaration can bake its position into downstream code,
+/// e.g. an enum discriminant or array length computed with line!().
+fn same_declaration(old: TokenStream, new: TokenStream) -> bool {
+	fn has_macro(tokens: TokenStream) -> bool {
+		let mut tokens = tokens.into_iter().peekable();
+		let mut ident = false;
+		while let Some(token) = tokens.next() {
+			match &token {
+				TokenTree::Group(group) if has_macro(group.stream()) => return true,
+				TokenTree::Punct(p)
+					if ident && p.as_char() == '!' && matches!(tokens.peek(), Some(TokenTree::Group(_))) =>
+				{
+					return true;
+				}
+				_ => {}
+			}
+			ident = matches!(token, TokenTree::Ident(_));
+		}
+		false
+	}
+	let positions = has_macro(old.clone());
+	flatten(old, positions) == flatten(new, positions)
+}
+
 fn unmoved(old: &impl ToTokens, new: &impl ToTokens, what: &str) -> Result<(), Refusal> {
-	if same(old.to_token_stream(), new.to_token_stream()) {
+	if same_declaration(old.to_token_stream(), new.to_token_stream()) {
 		Ok(())
 	} else {
 		Err(format!("changed the {what}"))

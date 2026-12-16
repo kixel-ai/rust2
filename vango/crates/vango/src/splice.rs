@@ -17,7 +17,7 @@
 //! classifier refuses, a dependent that would run or copy the unit's code itself, or an object the
 //! splicer refuses, says why on stderr and builds in full.
 
-mod classify;
+pub(crate) mod classify;
 mod elf;
 
 use std::{

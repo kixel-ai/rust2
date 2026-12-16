@@ -19,7 +19,7 @@ use std::{
 
 pub(super) fn supervise(
 	mut command: Command,
-	trace: Option<&mut Option<crate::Reads>>,
+	trace: Option<TestTrace<'_>>,
 	mounts: Option<&Mounts>,
 	watch: impl FnOnce(Option<ChildStdout>, &UnixStream) -> io::Result<bool>,
 ) -> io::Result<(Timed, Duration)> {
@@ -30,7 +30,7 @@ pub(super) fn supervise(
 	}
 	#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 	let tracing = trace
-		.map(|slot| crate::Trace::test(&mut command, mounts.cloned()).map(|t| (slot, t)))
+		.map(|trace| crate::Trace::test(&mut command, mounts.cloned(), trace))
 		.transpose()?;
 	#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 	let _ = (trace, mounts);

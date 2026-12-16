@@ -1,5 +1,6 @@
 //! Run built test binaries and doctests in Cargo's order and environment.
 
+pub(crate) mod affected;
 mod batch;
 pub(crate) mod bridge;
 mod filter;
@@ -37,6 +38,9 @@ use report::Suite;
 
 #[derive(clap::Args)]
 pub struct Options {
+	/// Select native tests using coverage from a clean main build.
+	#[arg(long, conflicts_with_all=["cross","no_run","mir","yolo"])]
+	pub affected: bool,
 	#[command(flatten)]
 	pub vm: crate::mir::Options,
 	/// Delegate the build and execution to cross with a container init process.
@@ -92,6 +96,15 @@ fn duration(text: &str) -> Result<Duration> {
 }
 
 impl Options {
+	pub fn can_index(&self) -> bool {
+		!self.cross
+			&& !self.affected
+			&& !self.vm.enabled()
+			&& self.filterset.is_empty()
+			&& self.partition.is_none()
+			&& self.retries == 0
+	}
+
 	pub fn compile(&mut self, session: &Session) -> Result<()> {
 		self.compiled = filter::compile(session, &self.filterset)?;
 		Ok(())
@@ -112,7 +125,10 @@ pub fn run(
 	args: &[String],
 	no_fail_fast: bool,
 	options: &Options,
+	paired: Option<&affected::Build>,
 ) -> Result<ExitCode> {
+	let mode = affected::Mode::new(session, options, paired)?;
+	let mut published = 0;
 	let graph = &session.graph;
 	let mut roots: Vec<usize> = graph
 		.roots
@@ -133,11 +149,9 @@ pub fn run(
 	let mut suites = Vec::new();
 	let mut failed = false;
 	let result = schedule(
-		session,
-		outputs,
+		session.jobs,
 		&roots,
-		args,
-		options,
+		&|root| Target::start(session, outputs, root, args, options, &mode),
 		no_fail_fast,
 		|root, target, finished| {
 			let unit = &graph.units[root];
@@ -152,7 +166,7 @@ pub fn run(
 			if suites.iter().any(|s: &Suite| s.name == name) {
 				name.push_str(&format!("::{root}"));
 			}
-			let run = target.report(session, finished)?;
+			let run = target.report(session, finished, &mut published)?;
 			if !run.success() {
 				failed = true;
 				eprintln!("error: test `{name}` failed with {}", run.reason());
@@ -166,6 +180,10 @@ pub fn run(
 		report::write(path, &suites)?;
 	}
 	result?;
+	anyhow::ensure!(
+		paired.is_none() || failed || published > 0,
+		"no coverage baseline published"
+	);
 	Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
 }
 
@@ -182,11 +200,9 @@ enum Completion<'a> {
 // Only the coordinator admits work and reports results. A sliding window
 // bounds both speculative targets and buffered output behind a slow test.
 fn schedule<'a>(
-	session: &'a Session,
-	outputs: &'a Outputs,
+	jobs: usize,
 	roots: &[usize],
-	args: &[String],
-	options: &Options,
+	discover: &(impl Fn(usize) -> Result<Target<'a>> + Sync),
 	no_fail_fast: bool,
 	mut report: impl FnMut(usize, Target<'a>, Instant) -> Result<()>,
 ) -> Result<()> {
@@ -194,17 +210,14 @@ fn schedule<'a>(
 	let receive = Mutex::new(receive);
 	let (done, events) = mpsc::channel();
 	std::thread::scope(|scope| {
-		for _ in 0..session.jobs {
+		for _ in 0..jobs {
 			let done = done.clone();
 			let receive = &receive;
 			scope.spawn(move || {
 				loop {
 					let Ok(job) = receive.lock().unwrap().recv() else { break };
 					let event = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
-						Job::Discover(i) => Completion::Discovered(
-							i,
-							Target::start(session, outputs, roots[i], args, options).map(Arc::new),
-						),
+						Job::Discover(i) => Completion::Discovered(i, discover(roots[i]).map(Arc::new)),
 						Job::Shard(i, target, shard) => {
 							let plan = target.plan.as_ref().unwrap().as_ref().unwrap();
 							Completion::Shard(i, plan.execute(&target.launch, shard))
@@ -222,10 +235,10 @@ fn schedule<'a>(
 		let mut end = roots.len();
 		let mut abort = None;
 		loop {
-			while abort.is_none() && running < session.jobs {
+			while abort.is_none() && running < jobs {
 				let job = if let Some((_, job)) = pending.pop_first() {
 					job
-				} else if next < end && next - first < session.jobs {
+				} else if next < end && next - first < jobs {
 					next += 1;
 					Job::Discover(next - 1)
 				} else {
@@ -323,6 +336,7 @@ impl<'a> Target<'a> {
 		root: usize,
 		args: &[String],
 		options: &Options,
+		mode: &affected::Mode,
 	) -> Result<Self> {
 		let unit = &session.graph.units[root];
 		let doc = unit.mode == Mode::Doctest;
@@ -330,7 +344,7 @@ impl<'a> Target<'a> {
 		let mut header = String::new();
 		let mut stdout = Vec::new();
 		let mut run = batch::Run::default();
-		let launch = prepare(session, outputs, root, args, options, &mut action, &mut header)?;
+		let mut launch = prepare(session, outputs, root, args, options, &mut action, &mut header)?;
 		let help = args.iter().any(|a| matches!(a.as_str(), "--help" | "-h"));
 		let info = help || args.iter().any(|a| a == "--list");
 		let selection = options.selection(session, unit);
@@ -348,7 +362,8 @@ impl<'a> Target<'a> {
 				None
 			})
 		} else {
-			batch::discover(&launch, session.jobs, &mut run, &mut stdout, &selection)
+			mode.prepare(session, outputs, root, &mut launch);
+			batch::discover(&mut launch, session.jobs, &mut run, &mut stdout, &selection)
 		};
 		Ok(Self {
 			action,
@@ -360,7 +375,7 @@ impl<'a> Target<'a> {
 		})
 	}
 
-	fn report(mut self, session: &Session, finished: Instant) -> Result<batch::Run> {
+	fn report(mut self, session: &Session, finished: Instant, published: &mut usize) -> Result<batch::Run> {
 		eprintln!("{}", self.header);
 		let mut stderr = self.launch.stderr.into_inner().unwrap();
 		stderr.rewind()?;
@@ -368,7 +383,7 @@ impl<'a> Target<'a> {
 		io::stdout().write_all(&self.stdout)?;
 		let result = self.plan.and_then(|plan| match plan {
 			None => Ok(self.run),
-			Some(plan) => plan.report(self.run),
+			Some(plan) => plan.report(self.run, self.launch.coverage.as_ref(), published),
 		});
 		if let Ok(run) = &result {
 			self.action.cpu(run.cpu);
@@ -387,6 +402,7 @@ impl<'a> Target<'a> {
 }
 
 struct Launch<'a> {
+	coverage: Option<affected::Coverage<'a>>,
 	stderr: Mutex<std::fs::File>,
 	verdict: Option<verdict::Target<'a>>,
 	runner: &'a [String],
@@ -452,7 +468,7 @@ impl Launch<'_> {
 		command: Command,
 		batch: &std::path::Path,
 		capture: Option<vango_cache::Capture<'_>>,
-		trace: Option<&mut Option<vango_cache::Reads>>,
+		trace: Option<vango_cache::TestTrace<'_>>,
 	) -> Result<(vango_cache::Timed, Duration)> {
 		let result = vango_cache::timed(command, self.mounts, self.timeout, capture, trace).with_context(|| {
 			if self.runner.is_empty() {
@@ -560,7 +576,8 @@ fn prepare<'a>(
 	#[cfg(not(unix))]
 	let library: Option<tempfile::TempDir> = None;
 	let sandbox = native && cfg!(target_os = "linux") && !options.no_sandbox && !options.host;
-	let verdict = if sandbox
+	let verdict = if matches!(session.build, crate::Build::Ordinary)
+		&& sandbox
 		&& outputs.cache.enabled()
 		&& let Some(lib) = &library
 		&& vango_cache::Trace::probe().is_ok()
@@ -616,6 +633,7 @@ fn prepare<'a>(
 		}
 	}
 	Ok(Launch {
+		coverage: None,
 		stderr: Mutex::new(tempfile::tempfile()?),
 		verdict,
 		#[cfg(unix)]

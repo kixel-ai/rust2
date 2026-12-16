@@ -59,7 +59,7 @@ pub(super) fn run(
 	command: Command,
 	mut deadline: Deadline<'_>,
 	mut output: Option<&mut Vec<u8>>,
-	trace: Option<&mut Option<crate::Reads>>,
+	trace: Option<TestTrace<'_>>,
 	mounts: Option<&Mounts>,
 ) -> io::Result<(Timed, Duration)> {
 	let cancel = CANCEL

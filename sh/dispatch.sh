@@ -311,7 +311,7 @@ needs check_lint:nixfmt nixfmt '^(flake\.(nix|lock)|nix/[^/]+\.nix|bench/build/n
 # it evaluates nixpkgs and asks GitHub for quest's release tag.
 needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|nix/[^/]+\.nix|nix/windows-overrides\.toml|xtask/.*)$'
 check_lint() {
-    local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh)
+    local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh vango/coverage-main.sh)
     actionlint
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"
@@ -417,6 +417,10 @@ needs test_vango:incremental_seeds_survive_edits_and_keep_runtime_paths userns
 needs test_vango:runner_traces_child_fixtures_and_enumerated_environment userns
 needs test_vango:runner_pins_clock_and_randomness_and_refuses_sleep userns
 needs test_vango:runner_reuses_only_the_unaffected_sibling_after_a_splice userns
+needs test_vango:affected_unified_tests userns
+needs test_vango:affected_scope_and_relinks userns
+needs test_vango:affected_after_main_advances userns
+needs test_vango:affected_reindex userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }

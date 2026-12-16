@@ -37,4 +37,4 @@ Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`): ✅ s
 
 ## Related
 
-- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - opt-in inner-loop `sancov` function-entry filtering (never used in the merge queue)
+- [Per-test affected selection in vango test](/bench/build/README.md#affected-tests) - opt-in inner-loop `sancov` function-entry filtering (never used in the merge queue)

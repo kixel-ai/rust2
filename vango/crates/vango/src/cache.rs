@@ -79,6 +79,54 @@ impl Cache {
 		self.clients.is_some()
 	}
 
+	/// Local-only observations keep the index and its pristine identity under one lease.
+	pub fn local_artifact(&self, invocation: Digest, commit: Digest, pristine: Option<Digest>) -> Result<Vec<u8>> {
+		let clients = self.clients.as_ref().context("cache disabled")?;
+		self.runtime.block_on(async {
+			let _connection = self.connections.acquire().await?;
+			for client in clients.readers() {
+				for set in client.input_sets_local(invocation).await? {
+					if set.0.get("base") != Some(&commit)
+						|| pristine.is_some_and(|d| set.0.get("executable") != Some(&d))
+					{
+						continue;
+					}
+					let Some(mut hit) = client.lookup_local(action_key(invocation, &set)).await? else {
+						continue;
+					};
+					anyhow::ensure!(
+						hit.result().outputs.len() == 1 && hit.result().outputs[0].artifact == Artifact::Stdout,
+						"invalid coverage artifact"
+					);
+					let bytes = hit
+						.read(0, |r| {
+							let mut bytes = Vec::new();
+							r.read_to_end(&mut bytes)?;
+							Ok(bytes)
+						})
+						.await?;
+					hit.finish(true).await?;
+					anyhow::ensure!(
+						set.0.get("coverage") == Some(&digest_of(&bytes)) && set.0.contains_key("executable"),
+						"damaged coverage index"
+					);
+					return Ok(bytes);
+				}
+			}
+			bail!("missing matching baseline")
+		})
+	}
+
+	pub fn publish_local(&self, submission: Submission) -> Result<()> {
+		let client = self
+			.clients
+			.as_ref()
+			.and_then(Clients::writer)
+			.context("coverage requires a writable cache")?;
+		self.runtime.block_on(client.commit(submission))?;
+		Ok(())
+	}
+
 	/// Find a result whose recorded inputs still match this worktree, and restore it.
 	pub fn fetch(
 		&self,
