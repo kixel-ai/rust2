@@ -1432,7 +1432,7 @@ fn link(
 	};
 
 	// As with compiles, only a local run waits for a job token.
-	let _token = action.acquire(&context.jobserver)?;
+	let _token = action.acquire(|_| context.jobserver.acquire())?;
 	let scratch = tempfile::tempdir_in(&layout.tmp)?;
 	let mut cpu = Duration::ZERO;
 	let mut objects: Vec<PathBuf> = Vec::new();

@@ -255,9 +255,12 @@ impl Action {
 		}
 	}
 
-	pub fn acquire(&mut self, jobs: &jobserver::Client) -> Result<jobserver::Acquired> {
+	pub fn acquire(
+		&mut self,
+		acquire: impl FnOnce(usize) -> std::io::Result<jobserver::Acquired>,
+	) -> Result<jobserver::Acquired> {
 		let start = Instant::now();
-		let result = jobs.acquire();
+		let result = acquire(self.id);
 		self.wait_ns += nanos(start.elapsed());
 		result.context("acquiring a jobserver token")
 	}

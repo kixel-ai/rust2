@@ -116,6 +116,7 @@ pub(crate) struct Ctx<'a> {
 	pub mounts: Option<Mounts>,
 	pub metas: Vec<String>,
 	pub jobserver: jobserver::Client,
+	requests: mpsc::Sender<Request>,
 	pub toolchain: Digest,
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
@@ -166,7 +167,11 @@ impl Ctx<'_> {
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
-		let token = action.acquire(&self.jobserver)?;
+		let token = action.acquire(|index| {
+			let (send, receive) = mpsc::channel();
+			self.requests.send((index, send)).expect("token dispatcher alive");
+			receive.recv().expect("token dispatcher alive")
+		})?;
 		if self.failed.load(Ordering::Acquire) {
 			return Err(Cancelled.into());
 		}
@@ -197,8 +202,14 @@ impl Ctx<'_> {
 /// Build every unit, in dependency order and up to `session.jobs` at once.
 pub fn run(session: &Session, common: &crate::Common) -> Result<Outputs> {
 	let summary = Summary::enabled().then(|| Mutex::new(Summary::default()));
-	let result = Cache::connect(common.no_cache, common.socket.as_deref())
-		.and_then(|cache| schedule_graph(session, cache, summary.as_ref()));
+	let result = Cache::connect(common.no_cache, common.socket.as_deref()).and_then(|cache| {
+		let jobserver = jobserver::Client::new(session.jobs).context("creating the jobserver")?;
+		let (requests, pending) = mpsc::channel();
+		std::thread::scope(|scope| {
+			scope.spawn(|| dispatch(pending, &depths(&session.graph.units), || jobserver.acquire()));
+			schedule_graph(session, cache, summary.as_ref(), jobserver.clone(), requests)
+		})
+	});
 	if let Some(summary) = summary {
 		let mut summary = summary.into_inner().expect("summary lock poisoned");
 		summary.incomplete |= result.is_err();
@@ -207,7 +218,51 @@ pub fn run(session: &Session, common: &crate::Common) -> Result<Outputs> {
 	result
 }
 
-fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summary>>) -> Result<Outputs> {
+type Request<T = std::io::Result<jobserver::Acquired>> = (usize, mpsc::Sender<T>);
+
+/// Number of downstream steps on each unit's longest path to a root.
+fn depths(units: &[Unit]) -> Vec<usize> {
+	// Dependencies precede their users, as in metas().
+	let mut depth = vec![0; units.len()];
+	for (index, unit) in units.iter().enumerate().rev() {
+		for dep in &unit.deps {
+			depth[dep.unit] = depth[dep.unit].max(depth[index] + 1);
+		}
+	}
+	depth
+}
+
+/// Wait for a real jobserver token before choosing a compile. New misses can then
+/// overtake queued leaves while rustc and native children still share the pipe.
+fn dispatch<T>(requests: mpsc::Receiver<Request<T>>, depth: &[usize], mut acquire: impl FnMut() -> T) {
+	use std::{cmp::Reverse, collections::BTreeMap};
+
+	// A unit runs once per schedule and waits for at most one token at a time.
+	let key = |index: usize| (depth[index], Reverse(index));
+	let mut pending = BTreeMap::new();
+	while let Ok((index, send)) = requests.recv() {
+		pending.insert(key(index), send);
+		while !pending.is_empty() {
+			let token = acquire();
+			for (index, send) in requests.try_iter() {
+				pending.insert(key(index), send);
+			}
+			let (_, send) = pending.pop_last().expect("at least one request");
+			let _ = send.send(token);
+		}
+	}
+}
+
+#[cfg(test)]
+mod test;
+
+fn schedule_graph(
+	session: &Session,
+	cache: Cache,
+	summary: Option<&Mutex<Summary>>,
+	jobserver: jobserver::Client,
+	requests: mpsc::Sender<Request>,
+) -> Result<Outputs> {
 	let target_dir = session
 		.config
 		.target_dir
@@ -244,9 +299,6 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 	}
 	link::install(session, &layouts)?;
 
-	// Every token sits in the pipe: a unit takes one only to run locally, so cache lookups never wait
-	// behind compiles.
-	let jobserver = jobserver::Client::new(session.jobs).context("creating the jobserver")?;
 	let mut toolchain = Hasher::new();
 	field(&mut toolchain, session.toolchain.version.as_bytes());
 	let tools = &session.toolchain;
@@ -286,6 +338,7 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 		metas: metas(session)?,
 		layouts,
 		jobserver,
+		requests,
 		toolchain,
 		failed: AtomicBool::new(false),
 		splicer: Splicer::new(session)?,

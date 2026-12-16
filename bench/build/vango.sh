@@ -93,6 +93,7 @@ run_pairs() {
             else
                 measure "vango $round" "${vango[@]}" --socket "$sockets/cold-$round.sock"
                 (cd "$src" && "$release/vango" explain --last --json) >"$scratch/cold-$round.json"
+                cp "$src/target/vango/debug/vango-tests.json" "$scratch/launch-$round.json"
                 jq -e '(.incomplete == false) and (.actions | length > 0) and
                     all(.actions[]; .outcome == "no_observation" or
                         (.kind == "script" and .outcome == "trace_unavailable"))' \

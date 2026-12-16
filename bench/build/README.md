@@ -592,7 +592,7 @@ To repeat, build separate release binaries for each revision (use separate Cargo
 
 Run `nix develop .#build-experiments --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
 
-The private directory `.tmp/vango-bench/cold-pairs/<corpus>/` survives ordinary benchmark runs. It holds Cargo’s `--timings` report as `cargo-<round>.html` for each pair and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
+The private directory `.tmp/vango-bench/cold-pairs/<corpus>/` survives ordinary benchmark runs. It holds Cargo’s `--timings` report as `cargo-<round>.html` for each pair and the launch table as `launch-<round>.json` alongside `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
 
 On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-experiments shell, set:
 
@@ -740,6 +740,29 @@ With bundled LLD on rust2, Cargo's binary ran from 8.86 to 11.67 s and its integ
 For archives, set `AR` explicitly inside the measured command because Nix's perf prepends binutils to PATH. Time `ar cqD` and `ar sD` on aws-lc-sys's crypto archive with the same wrapper. A separate GNU pair per corpus had identical ordered lists of 393 object basenames. Cargo's longer target paths in this checkout required more batches. On rust2 its 21 calls totaled 0.389 s wall / 0.370 CPU against Vango's 18 at 0.329 / 0.322. On moq its 20 calls totaled 0.390 / 0.385 against 17 at 0.304 / 0.301. The five LLD pairs also ran 18 versus 21 and 17 versus 20 calls. Median wall / CPU seconds for Vango versus Cargo were 0.326 / 0.320 versus 0.392 / 0.370 on rust2 and 0.314 / 0.307 versus 0.392 / 0.375 on moq. These samples show no extra archive work under Vango.
 
 New and restored links now share one executable hash between the launch table and link stamp. A fresh build still hashes the on-disk executable separately because its stamp can describe a splice baseline. On the 180,423,680-byte GNU moq executable, five alternating release-mode trials with `blake3::Hasher::update_reader(File::open(path)?)` measured 69.2 ms (69.0–71.1) for two reads and 34.7 ms (34.6–35.3) for one, with identical digests. Sharing the hash saves one pass, at most about 0.08% of this build on the critical path before overlap with cache uploads. Whole-build variation exceeds that saving.
+
+#### Jobserver priority and test group readiness
+
+On 2026-12-16 UTC on a shared Ryzen 9 9950X Linux host, the path to the rust2 binary ran through libc, jobserver, cc, cmake, aws-lc-sys, rustls, reqwest, vango-cache and vango-exec. When a token becomes available, Vango now chooses the waiting miss with the most steps left on any path to a root. Cache lookups still run immediately. Depth counts edges and gives every step equal weight.
+
+Run `--cold-pairs 2 rust2 moq` with the [separate linker flags](#serial-archives-and-final-links) above. Each cell shows the Vango-first / Cargo-first pair in order. Wall times and the start of the aws-lc-sys build script are seconds. Sum `wait_ns` on the libc build script run and library compile for the wait column. Both unblock the native build. Each ratio uses the unrounded times from its own pair.
+
+| Linker and policy | Corpus | Cargo | Vango | Vango / Cargo | libc wait (ms) | aws-lc-sys start |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| GNU before | rust2 | 17.48 / 19.15 | 20.12 / 20.42 | 1.151 / 1.066 | 376.5 / 255.1 | 3.48 / 3.18 |
+| GNU before | moq | 46.17 / 40.91 | 44.75 / 44.90 | 0.969 / 1.098 | 970.3 / 527.1 | 4.52 / 4.39 |
+| GNU priority | rust2 | 15.71 / 16.07 | 19.60 / 19.69 | 1.248 / 1.225 | 24.7 / 4.8 | 3.02 / 2.90 |
+| GNU priority | moq | 41.20 / 39.97 | 46.54 / 44.81 | 1.130 / 1.121 | 28.9 / 11.4 | 3.96 / 4.00 |
+| LLD priority | rust2 | 15.09 / 15.17 | 17.76 / 18.29 | 1.177 / 1.206 | 10.5 / 17.9 | 2.92 / 3.00 |
+| LLD priority | moq | 38.89 / 37.48 | 40.88 / 40.57 | 1.051 / 1.082 | 11.7 / 25.0 | 4.04 / 3.98 |
+
+Priority cut libc's wait in all four GNU comparisons and advanced the native script by 0.28–0.56 s. On rust2 the binary finished at 16.55 / 16.61 s, down from 17.00 / 17.37 s. Cargo's binary also moved, from 17.38 / 19.07 s to 15.68 / 16.04 s. The ratios got worse. These pairs show less queuing, without establishing a whole-build speedup. Cargo still started the integration test alongside its binary. Vango waited for the binary digest, compiled the test for another 1.18 / 1.21 s and took 1.76 / 1.75 s from the last compile through the final link.
+
+On moq, trace back from the last compile (`moq_net` tests) through the dependency with the latest release, using `metadata_ns` for metadata edges and `end_ns` otherwise. Both GNU series went through object_store and reqwest, then through hyper-util in pair one and tokio-rustls in pair two. Advancing aws-lc-sys helps only the latter path. The last compile started at 16.14 / 15.67 s with priority, against 15.94 / 16.10 s before.
+
+For each link action, subtract the largest `end_ns` of its direct members (`deps`) from the last compile finish. This gives an upper bound on overlap. Check `isolated` in `launch-<round>.json` and the target's own objects before treating a group as final. Five moq tests define global allocators (kio waiter_allocs, moq-congestion, moq-json integration, moq-net group_charge and moq-stats). Two use current_exe (moq-relay and moq-tokio integration). Each must link alone regardless of later inputs. The last of these seven finished compiling 4.18 / 4.61 s early with GNU ld, and its link took 3.37 / 3.31 s.
+
+The remaining groups had 4, 8 and 9 members. The nine-member group finished compiling 7.02 / 6.88 s early and had the longest GNU link at 4.75 / 4.69 s. Membership still depends on later captured flags, constructor-bearing archives and symbol collisions. A matching member can join, split the group or change its name. Starting only the seven proven links early would leave the longest link after compilation, even before considering competition for CPU.
 
 ### Cold builds with normal defaults
 
