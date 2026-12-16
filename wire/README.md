@@ -14,7 +14,7 @@ The guarantee covers wire structure. A change inside a `TryFrom` body, such as t
 
 `Union` records unordered alternatives. Input can gain alternatives and output can lose them. For example, `bytes::Bytes` accepts a string or an array of bytes and emits an array. Replacing it with `Vec<u8>` narrows input. Enabling `time/serde-human-readable` adds string input alongside tuple input and changes output to strings.
 
-The driver resolves adapters in Serde's generated calls. It distinguishes chrono, jiff and time timestamp units, time ISO 8601, UUID text formats and compact arrays, and `serde_bytes` containers. An adapter on an optional field accepts null, but omitting the key still requires `#[serde(default)]` or a container default. Regenerate older locks with `rust2-wire lock` to capture these distinctions.
+The driver resolves adapters in Serde's generated calls. It distinguishes chrono, jiff and time timestamp units, time ISO 8601, UUID text formats and compact arrays, and `serde_bytes` containers. A resolved `T::deserialize(d).map(Some)` takes the inner shape and rejects null unless that inner type accepts it. Other optional adapters may accept null. Omitting an adapted key still requires `#[serde(default)]` or a container default. Socket addresses are strings. Fractional seconds for standard-library durations are nonnegative. Regenerate older locks with `rust2-wire lock` to capture these distinctions.
 
 ## Struct inputs
 
@@ -37,4 +37,24 @@ sed '/^#\[cfg(test)\]/,$d' "$crate/src/window/op.rs" | sed '$d' | cmp - "$fixtur
 rust2-wire lock --manifest-path "$crate/Cargo.toml" -- --lib --locked
 cmp "$crate/wire.json" "$fixture/wire.json"
 rust2-wire check --manifest-path "$crate/Cargo.toml" -- --lib --locked
+```
+
+## moq-auth
+
+The [library lock](../nightly/driver/wire/tests/data/moq-auth/wire.json) covers the default library at [the same moq pin](https://github.com/moq-dev/moq/tree/8f593eeda5f735f53eddd199c9e4b163beea3aa7/rs/moq-auth). The lock and native samples are distributed under the included MIT license.
+
+- `Ignored` consumes any present JSON input. A skipped output field contributes no key.
+- A resolved `deserialize_map` visitor forwarding through `MapAccessDeserializer` becomes a fieldless object with the payload flattened into it. This preserves the positional input of the private derived records while refusing arrays at the public boundary.
+- `Checked` attaches a named predicate to a structural shape. A change of predicate breaks compatibility. The [differential tests](../nightly/driver/wire/tests/lock/auth.rs) exercise the document predicates, including mutually exclusive legacy and current keys, canonical prefix lists, and link/peer consistency. The reader accepts bare prefixes and subtree patterns. The writer uses subtree patterns except at maximum depth. A capped role always includes both path and rate. A Grant publish object can instead carry hidden-path exclusions.
+- The driver identifies handwritten implementations and local field calls through rustc and verifies the resolved moq-auth codec items and delegated helpers against separate SHA-256 digests in [auth.rs](../nightly/driver/wire/src/auth.rs). Fingerprints exclude comments, whitespace, and unrelated functions. A changed handwritten codec needs re-verification. The digests cover local source, with external leaf semantics established at the dependency versions in moq's lockfile. Inspect changes to helpers and dependencies before updating the pin. No application-level authorization or key validity is inferred from a passing structural check.
+
+CI replays [native samples](../nightly/driver/wire/tests/data/moq-auth/samples.jsonl) offline. Four-column rows hold the input and native outputs for Claims, Scope and Grant. Three-column rows hold a type name, input and native output for other codecs. Null denotes rejection. CI does not regenerate the full lock, so rerun the archive comparison after driver changes. To verify a pin, run the following from the repository root in the dev shell. The script builds the native probe in a scratch copy, compares its output and both generated locks byte for byte, checks the unchanged library and each direction of request and grant field renames, then changes a delegated writer and checks atomic refusal.
+
+```sh
+mkdir -p .tmp
+git -C ~/work/moq archive 8f593eeda5f735f53eddd199c9e4b163beea3aa7 --output="$PWD/.tmp/moq.tar"
+cd nightly
+export PATH="$RUST2_CARGO_SHIM:$RUST2_TOOLCHAIN/bin:$PATH"
+quest gate cargo build -p rust2-wire-driver
+quest gate python3 driver/wire/tests/data/moq-auth/verify.py ../.tmp/moq.tar target/debug/rust2-wire
 ```

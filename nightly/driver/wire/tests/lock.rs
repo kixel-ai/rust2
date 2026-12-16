@@ -1,4 +1,6 @@
 //! Exercise the installed command protocol, including Cargo freshness on repeated runs.
+#[path = "lock/auth.rs"]
+mod auth;
 #[path = "data/contract.rs"]
 pub mod contract;
 #[path = "lock/ecosystem.rs"]
@@ -52,6 +54,12 @@ impl Schema<'_> {
 		let check = |v: &Value, s: &Shape| self.validate_shape(v, s);
 		match shape {
 			Shape::Reference(..) | Shape::Parameter(_) | Shape::From(_) | Shape::TryFrom(_) => unreachable!(),
+			Shape::Ignored => input,
+			Shape::Checked { predicate, value } if predicate == "rsa-private-all-or-none-no-oth" => {
+				v.get("oth").is_none()
+					&& (["d", "p", "q", "dp", "dq", "qi"].iter().all(|k| v.get(k).is_none()) || check(v, value))
+			}
+			Shape::Checked { predicate, value } => check(v, value) && auth::predicate(v, predicate),
 			Shape::Unit => v.is_null(),
 			Shape::Newtype(inner) | Shape::Into(inner) => check(v, inner),
 			Shape::Nullable(inner) => v.is_null() || check(v, inner),
@@ -105,6 +113,29 @@ impl Schema<'_> {
 					}
 				}
 				if let Shape::Flatten(_, fields) = shape {
+					// Project each required or optional flattened writer onto its own keys.
+					if !input
+						&& fields.len() > 1
+						&& fields.iter().all(|field| matches!(field.value, Shape::Reference(..)))
+					{
+						for field in fields {
+							let Shape::Reference(name, _) = &field.value else {
+								unreachable!()
+							};
+							let Shape::Record(part) = &self.types[name].shape else {
+								panic!("{name}")
+							};
+							let keys = part
+								.fields
+								.keys()
+								.filter_map(|k| rest.remove(k).map(|v| (k.clone(), v)))
+								.collect::<serde_json::Map<_, _>>();
+							if (field.required || !keys.is_empty()) && !check(&Value::Object(keys), &field.value) {
+								return false;
+							}
+						}
+						return rest.is_empty();
+					}
 					let rest = Value::Object(rest);
 					return fields.iter().all(|field| match &field.value {
 						// Serde's flat-map deserializer treats a failed option as None.
@@ -189,6 +220,28 @@ fn scalar(value: &Value, name: &str) -> bool {
 	}
 	match name {
 		"serde_json::value::Value" => true,
+		"socket-address" => value
+			.as_str()
+			.is_some_and(|s| s.parse::<std::net::SocketAddr>().is_ok()),
+		"duration-seconds-f64" => value
+			.as_f64()
+			.is_some_and(|s| std::time::Duration::try_from_secs_f64(s).is_ok()),
+		"base64url-unpadded" | "base64url-nonempty" => {
+			use serde_with::{
+				DeserializeAs,
+				base64::{Base64, UrlSafe},
+				formats::Unpadded,
+			};
+			value.as_str().is_some_and(|s| {
+				if name == "base64url-nonempty" {
+					!s.is_empty()
+				} else {
+					!s.contains('=')
+				}
+			}) && <Base64<UrlSafe, Unpadded> as DeserializeAs<Vec<u8>>>::deserialize_as(value).is_ok()
+		}
+		"unix-seconds-wall" | "unix-seconds-rounded" => auth::scalar(value, name),
+		name if name.starts_with("moq-") => auth::scalar(value, name),
 		"string" => value.is_string(),
 		"bool" => value.is_boolean(),
 		"char" => value.as_str().is_some_and(|s| s.chars().count() == 1),
@@ -256,6 +309,7 @@ fn differential(lock: &Lock) {
 		};
 	}
 	let reference = |name| vec![Shape::Reference(format!("fixture::{name}"), vec![])];
+	cases!(both Presence, [json!({}), json!({"value":1,"metadata":{"any":[null,false]}})], [json!({"value":null}), json!({"value":-1})]);
 	let header = json!({"firstRecord":1,"old":2,"offset":3});
 	let missing = json!({"firstRecord":1});
 	cases!(both Header<u32>, "Header", vec![Shape::Scalar("u32".into())],
@@ -294,6 +348,7 @@ fn differential(lock: &Lock) {
 	cases!(input Limit, [json!(null),json!(0)], [json!(-1)]);
 	cases!(input CheckedLimit, [json!(null),json!(1)], [json!(true)]);
 	cases!(input PlainLimit, [json!(null),json!(0)], [json!("1")]);
+	cases!(input MapReader<Presence>, "MapReader", reference("Presence"), [json!({}),json!({"value":1})], [json!([]),json!([1]),json!({"value":null})]);
 	cases!(input Request<Limit>, "Request", reference("Limit"), [json!({}),json!({"limit":null})], [json!({"limit":-1})]);
 	cases!(input Request<CheckedLimit>, "Request", reference("CheckedLimit"), [json!({})], [json!({"limit":false})]);
 	cases!(input Request<PlainLimit>, "Request", reference("PlainLimit"), [json!({"limit":null})], [json!({})]);
@@ -327,6 +382,12 @@ fn differential(lock: &Lock) {
 			&invalid
 		));
 	}
+	assert!(!validate(
+		Direction::Output,
+		"Presence",
+		vec![],
+		&json!({"metadata":true})
+	));
 	assert!(remaining.is_empty(), "untested schemas: {remaining:?}");
 }
 
@@ -394,6 +455,18 @@ serde={version="1",features=["derive"]}
 	run("lock", true);
 	let file = dir.join("wire.json");
 	let first = fs::read(&file).unwrap();
+	fs::write(
+		&src,
+		fixture.replace("T::deserialize(d).map(Some)", "Option::<T>::deserialize(d)"),
+	)
+	.unwrap();
+	let err = run("lock", false);
+	assert!(
+		err.contains("src/lib.rs:") && err.contains("unsupported serde adapter some"),
+		"{err}"
+	);
+	assert_eq!(first, fs::read(&file).unwrap());
+	fs::write(&src, &fixture).unwrap();
 	run("lock", true);
 	assert_eq!(first, fs::read(&file).unwrap());
 	let lock: Lock = serde_json::from_slice(&first).unwrap();

@@ -80,7 +80,8 @@ impl Callbacks for Collector {
 			primary: env::var_os("CARGO_PRIMARY_PACKAGE").is_some(),
 			types: BTreeMap::new(),
 		};
-		let adapters = adapters::Adapters::collect(tcx);
+		let auth = auth::Verified::resolve(tcx, &self.items);
+		let adapters = adapters::Adapters::collect(tcx, auth.as_ref());
 		for (trait_id, impls) in tcx.all_local_trait_impls(()) {
 			let direction = match path(tcx, *trait_id).as_str() {
 				"serde_core::ser::Serialize" | "serde::ser::Serialize" => Direction::Output,
@@ -107,6 +108,14 @@ impl Callbacks for Collector {
 						.is_some_and(|m| tcx.crate_name(m.krate).as_str() == "serde_derive")
 				{
 					lower::definition(tcx, adt, imp, direction, source, &mut deps, &adapters)
+				} else if direction == Direction::Input
+					&& let Some(def) = object::reader(tcx, imp)
+				{
+					Ok(def)
+				} else if let Some(auth) = &auth
+					&& let Some(def) = auth.manual(&name, direction, &mut deps, site(tcx, imp))
+				{
+					Ok(def)
 				} else if source.is_none() {
 					Err(format!(
 						"{}: cannot locate module-level serde source for {name}",

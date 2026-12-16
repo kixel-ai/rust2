@@ -6,12 +6,15 @@ extern crate rustc_attr_ir;
 extern crate rustc_driver;
 extern crate rustc_hir;
 extern crate rustc_interface;
+extern crate rustc_lexer;
 extern crate rustc_middle;
 extern crate rustc_span;
 
 mod adapters;
+mod auth;
 mod collect;
 mod lower;
+mod object;
 mod time;
 
 use rust2_driver::{cargo, rustc::Invocation};

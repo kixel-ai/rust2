@@ -16,7 +16,7 @@ use serde_derive_internals::{
 struct Lower<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
 	input: bool,
-	adapters: &'a adapters::Adapters,
+	adapters: &'a adapters::Adapters<'a>,
 	deps: &'a mut BTreeMap<String, Dependency>,
 	docs: BTreeMap<String, String>,
 }
@@ -169,6 +169,10 @@ pub fn definition<'tcx>(
 			}
 		}
 	};
+	let shape = match adapters.auth {
+		Some(auth) => auth.refine(&path(tcx, id), dir, shape).map_err(|e| error(&e))?,
+		None => shape,
+	};
 	Ok(Definition {
 		parameters: item.generics.type_params().map(|p| p.ident.to_string()).collect(),
 		docs: lower.docs,
@@ -252,9 +256,24 @@ impl<'tcx> Lower<'_, 'tcx> {
 					}) {
 					Shape::Scalar("string".into())
 				} else {
-					self.adapters
+					let adapter = self
+						.adapters
 						.resolve(self.tcx, id, &function, self.input)
-						.ok_or_else(|| format!("{}: unsupported serde adapter {function}", site(self.tcx, id)))?
+						.ok_or_else(|| format!("{}: unsupported serde adapter {function}", site(self.tcx, id)))?;
+					let ty = self.tcx.type_of(id).instantiate_identity().skip_norm_wip();
+					match adapter {
+						adapters::Adapter::Shape(value) => value,
+						adapters::Adapter::Present => {
+							let Shape::Nullable(inner) = self.ty(ty, id)? else {
+								return Err(format!("{}: expected Option for present", site(self.tcx, id)));
+							};
+							*inner
+						}
+						adapters::Adapter::Field(predicate) => Shape::Checked {
+							predicate: predicate.into(),
+							value: Box::new(self.ty(ty, id)?),
+						},
+					}
 				}
 			} else {
 				self.ty(self.tcx.type_of(id).instantiate_identity().skip_norm_wip(), id)?
@@ -370,8 +389,13 @@ impl<'tcx> Lower<'_, 'tcx> {
 			},
 			ty::Adt(adt, args) => {
 				let name = path(tcx, adt.did());
+				let input = self.input;
 				let mut arg = |index| self.ty(args.type_at(index), id).map(Box::new);
 				match name.as_str() {
+					"serde_core::de::ignored_any::IgnoredAny" | "serde::de::ignored_any::IgnoredAny" if input => {
+						Shape::Ignored
+					}
+					"core::net::socket_addr::SocketAddr" => Shape::Scalar("socket-address".into()),
 					"alloc::string::String" => Shape::Scalar("string".into()),
 					"core::num::nonzero::NonZero" => Shape::Scalar(format!("NonZero<{}>", args.type_at(0))),
 					"core::option::Option" => Shape::Nullable(arg(0)?),

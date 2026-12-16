@@ -1,6 +1,6 @@
 //! Match the function rustc resolved in the derive expansion. The attribute's text
 //! may use a Cargo alias, a local import, or a module shadowing a known adapter.
-use crate::collect::path;
+use crate::{auth, collect::path};
 use rust2_wire::{Direction, Shape};
 use rustc_attr_ir::Attribute;
 use rustc_hir::{
@@ -10,10 +10,13 @@ use rustc_hir::{
 use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{Span, def_id::DefId};
 
-#[derive(Default)]
-pub struct Adapters(Vec<Call>);
+pub struct Adapters<'a> {
+	calls: Vec<Call>,
+	pub auth: Option<&'a auth::Verified>,
+}
 
 struct Call {
+	def: DefId,
 	span: Span,
 	owner: Option<Owner>,
 	called: String,
@@ -58,9 +61,9 @@ fn owner(tcx: TyCtxt<'_>, id: DefId) -> Option<Owner> {
 	}
 }
 
-impl Adapters {
-	pub fn collect(tcx: TyCtxt<'_>) -> Self {
-		let mut calls = Self::default();
+impl<'a> Adapters<'a> {
+	pub fn collect(tcx: TyCtxt<'_>, auth: Option<&'a auth::Verified>) -> Self {
+		let mut calls = Self { auth, calls: vec![] };
 		for id in tcx.hir_body_owners() {
 			let expansion = tcx.def_span(id).ctxt().outer_expn_data();
 			if expansion
@@ -70,7 +73,7 @@ impl Adapters {
 				let mut visitor = Calls {
 					tcx,
 					types: tcx.typeck(id),
-					calls: &mut calls,
+					calls: &mut calls.calls,
 					owner: owner(tcx, id.to_def_id()),
 				};
 				visitor.visit_body(tcx.hir_body_owned_by(id));
@@ -83,55 +86,132 @@ impl Adapters {
 		tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local()))
 			.iter()
 			.any(|attr| {
-				matches!(attr, Attribute::DeriveHelper(attr) if self.0.iter().any(|call| {
+				matches!(attr, Attribute::DeriveHelper(attr) if self.calls.iter().any(|call| {
 					call.resolved == "core::option::is_none" && attr.span.contains(call.span)
 				}))
 			})
 	}
 
-	pub fn resolve(&self, tcx: TyCtxt<'_>, id: DefId, function: &str, input: bool) -> Option<Shape> {
+	pub fn resolve(&self, tcx: TyCtxt<'_>, id: DefId, function: &str, input: bool) -> Option<Adapter> {
 		let direction = if input { Direction::Input } else { Direction::Output };
 		let ident = function.rsplit("::").next()?;
 		let attrs = tcx.hir_attrs(tcx.local_def_id_to_hir_id(id.expect_local()));
-		let mut matches = self.0.iter().filter(|call| {
+		let mut matches = self.calls.iter().filter(|call| {
 			call.called == ident
 				&& match call.owner {
 					Some(Owner::Direct(adt, dir)) => dir == direction && adt == tcx.parent(id),
 					Some(Owner::Helper(span, dir)) => dir == direction && tcx.def_span(id).contains(span),
-					None => false,
+					// Flattened fields call a local decoder directly in visit_map.
+					None => input && self.auth.is_some() && call.resolved == "moq_auth::key::deserialize_rsa_private",
 				}
 				&& attrs
 					.iter()
 					.any(|attr| matches!(attr, Attribute::DeriveHelper(attr) if attr.span.contains(call.span)))
 		});
-		let resolved = &matches.next()?.resolved;
-		if matches.any(|call| call.resolved != *resolved) {
+		let first = matches.next()?;
+		let resolved = &first.resolved;
+		if matches.any(|call| call.def != first.def || call.resolved != *resolved) {
 			return None;
 		}
-		if resolved.starts_with("serde_with::base64::Base64<") || resolved.starts_with("serde_with::hex::Hex<") {
-			return encoded(tcx, id, resolved);
-		}
-		let module = resolved.strip_suffix(if input { "::deserialize" } else { "::serialize" })?;
-		match module {
-			"http_serde::status_code" => Some(Shape::Scalar("http-status-u16".into())),
-			"hex::serde" => encoded(tcx, id, "hex"),
-			"serde_bytes" => byte_adapter(tcx, tcx.type_of(id).instantiate_identity().skip_norm_wip(), input),
-			module if let Some(path) = module.strip_prefix("uuid::external::serde_support::") => {
-				let format = path.strip_suffix("::option").unwrap_or(path);
-				let shape = match format {
-					"compact" => bytes(false, Some(16)),
-					"bytes" => bytes(input, Some(16)),
-					"simple" | "braced" | "urn" | "hyphenated" => uuid(format, input),
-					_ => return None,
-				};
-				Some(if path == format {
-					shape
-				} else {
-					Shape::Nullable(Box::new(shape))
-				})
+		if first.def.is_local() {
+			if input && matches!(tcx.def_kind(first.def), hir::def::DefKind::Fn) && present(tcx, first.def) {
+				return Some(Adapter::Present);
 			}
-			_ => temporal(module),
+			return self.auth?.adapter(resolved);
 		}
+		external(tcx, id, resolved, input).map(Adapter::Shape)
+	}
+}
+
+// Only the exact tail expression T::deserialize(d).map(Some), with no
+// preceding statements, forwards the original deserializer unconditionally.
+fn present(tcx: TyCtxt<'_>, def: DefId) -> bool {
+	use hir::ExprKind;
+	let local = def.expect_local();
+	let Some(body) = tcx.hir_maybe_body_owned_by(local) else {
+		return false;
+	};
+	let [param] = body.params else { return false };
+	let hir::PatKind::Binding(_, binding, _, None) = param.pat.kind else {
+		return false;
+	};
+	let ExprKind::Block(
+		hir::Block {
+			stmts: [],
+			expr: Some(tail),
+			..
+		},
+		_,
+	) = body.value.kind
+	else {
+		return false;
+	};
+	let ExprKind::MethodCall(method, recv, [some], _) = tail.kind else {
+		return false;
+	};
+	let ExprKind::Call(function, [arg]) = recv.kind else {
+		return false;
+	};
+	let types = tcx.typeck(local);
+	method.ident.name.as_str() == "map"
+		&& matches!(function.kind, ExprKind::Path(_))
+		&& matches!(some.kind, ExprKind::Path(_))
+		&& types.expr_adjustments(arg).is_empty()
+		&& matches!(arg.kind, ExprKind::Path(hir::QPath::Resolved(_, p)) if p.res == hir::def::Res::Local(binding))
+		&& matches!(types.expr_ty(function).kind(), ty::FnDef(id, _) if !id.is_local() && matches!(path(tcx, *id).as_str(),
+			"serde_core::de::Deserialize::deserialize" | "serde::de::Deserialize::deserialize"))
+		&& matches!(types.expr_ty(some).kind(), ty::FnDef(id, _) if tcx.opt_parent(*id) == tcx.lang_items().option_some_variant())
+}
+
+pub enum Adapter {
+	Shape(Shape),
+	Present,
+	Field(&'static str),
+}
+
+fn external(tcx: TyCtxt<'_>, id: DefId, resolved: &str, input: bool) -> Option<Shape> {
+	if resolved.starts_with("serde_with::base64::Base64<") || resolved.starts_with("serde_with::hex::Hex<") {
+		return encoded(tcx, id, resolved);
+	}
+	let ty = tcx.type_of(id).instantiate_identity().skip_norm_wip();
+	match resolved {
+		"serde_with::DurationSecondsWithFrac<f64,serde_with::formats::Strict>" => {
+			return (path(tcx, ty.ty_adt_def()?.did()) == "core::time::Duration")
+				.then(|| Shape::Scalar("duration-seconds-f64".into()));
+		}
+		"core::option::Option<kio::clock::serde::UnixSeconds>" => {
+			let ty::Adt(adt, args) = ty.kind() else { return None };
+			if path(tcx, adt.did()) != "core::option::Option"
+				|| path(tcx, args.type_at(0).ty_adt_def()?.did()) != "kio::clock::wall::Wall"
+			{
+				return None;
+			}
+			return Some(Shape::Nullable(Box::new(Shape::Scalar(
+				if input { "i64" } else { "unix-seconds-rounded" }.into(),
+			))));
+		}
+		_ => {}
+	}
+	let module = resolved.strip_suffix(if input { "::deserialize" } else { "::serialize" })?;
+	match module {
+		"http_serde::status_code" => Some(Shape::Scalar("http-status-u16".into())),
+		"hex::serde" => encoded(tcx, id, "hex"),
+		"serde_bytes" => byte_adapter(tcx, tcx.type_of(id).instantiate_identity().skip_norm_wip(), input),
+		module if let Some(path) = module.strip_prefix("uuid::external::serde_support::") => {
+			let format = path.strip_suffix("::option").unwrap_or(path);
+			let shape = match format {
+				"compact" => bytes(false, Some(16)),
+				"bytes" => bytes(input, Some(16)),
+				"simple" | "braced" | "urn" | "hyphenated" => uuid(format, input),
+				_ => return None,
+			};
+			Some(if path == format {
+				shape
+			} else {
+				Shape::Nullable(Box::new(shape))
+			})
+		}
+		_ => temporal(module),
 	}
 }
 
@@ -245,14 +325,13 @@ fn encoded(tcx: TyCtxt<'_>, id: DefId, encoding: &str) -> Option<Shape> {
 struct Calls<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
 	types: &'tcx ty::TypeckResults<'tcx>,
-	calls: &'a mut Adapters,
+	calls: &'a mut Vec<Call>,
 	owner: Option<Owner>,
 }
 impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
 	fn visit_expr(&mut self, expr: &'tcx hir::Expr<'tcx>) {
 		if let hir::ExprKind::Path(qpath) = &expr.kind
 			&& let ty::FnDef(def, args) = self.types.expr_ty(expr).kind()
-			&& !def.is_local()
 		{
 			let seg = match qpath {
 				hir::QPath::Resolved(_, p) => p.segments.last(),
@@ -267,13 +346,17 @@ impl<'tcx> Visitor<'tcx> for Calls<'_, 'tcx> {
 					let name = path(self.tcx, adt.did());
 					let formats = params
 						.types()
-						.map(|t| t.ty_adt_def().map(|d| path(self.tcx, d.did())))
+						.map(|t| match t.kind() {
+							ty::Float(_) => Some(t.to_string()),
+							_ => t.ty_adt_def().map(|d| path(self.tcx, d.did())),
+						})
 						.collect::<Option<Vec<_>>>();
 					if let Some(formats) = formats {
 						resolved = format!("{name}<{}>", formats.join(","));
 					}
 				}
-				self.calls.0.push(Call {
+				self.calls.push(Call {
+					def: *def,
 					span: seg.ident.span,
 					owner: self.owner,
 					called: seg.ident.name.to_string(),

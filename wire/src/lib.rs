@@ -185,6 +185,13 @@ pub struct Definition {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Shape {
+	/// An input consumed by Serde without interpreting its JSON value.
+	Ignored,
+	/// A verified codec narrows this shape with a named value predicate.
+	Checked {
+		predicate: String,
+		value: Box<Shape>,
+	},
 	Unit,
 	Scalar(String),
 	Parameter(String),
@@ -275,6 +282,17 @@ impl Shape {
 			return self.representation().changes(new.representation(), direction);
 		}
 		match (self, new) {
+			(_, Self::Ignored) if direction == Direction::Input => vec![],
+			(
+				Self::Checked {
+					predicate: a,
+					value: old,
+				},
+				Self::Checked {
+					predicate: b,
+					value: new,
+				},
+			) if a == b => old.changes(new, direction),
 			(Self::Record(a), Self::Record(b)) => a.changes(b, direction),
 			(Self::Flatten(a, x), Self::Flatten(b, y)) if x == y => a.changes(b, direction),
 			(Self::Nullable(a), Self::Nullable(b))
@@ -353,7 +371,10 @@ impl<'a> Scope<'a, '_> {
 				let target = self.types.get(name).ok_or_else(|| format!("missing type {name}"))?;
 				self.bind(target, args).flattened_option(&target.shape)
 			}
-			Shape::Newtype(inner) | Shape::From(inner) | Shape::TryFrom(inner) => self.flattened_option(inner),
+			Shape::Checked { value: inner, .. }
+			| Shape::Newtype(inner)
+			| Shape::From(inner)
+			| Shape::TryFrom(inner) => self.flattened_option(inner),
 			_ => Ok(false),
 		}
 	}
@@ -430,7 +451,8 @@ impl<'a> Scope<'a, '_> {
 				visit(key)?;
 				visit(value)?;
 			}
-			Shape::Newtype(inner)
+			Shape::Checked { value: inner, .. }
+			| Shape::Newtype(inner)
 			| Shape::Nullable(inner)
 			| Shape::From(inner)
 			| Shape::TryFrom(inner)
@@ -473,7 +495,8 @@ impl<'a> Keys<'a> {
 				self.collect(&target.shape, &scope.bind(target, args), stack)?;
 				stack.pop();
 			}
-			Shape::Newtype(inner)
+			Shape::Checked { value: inner, .. }
+			| Shape::Newtype(inner)
 			| Shape::Nullable(inner)
 			| Shape::From(inner)
 			| Shape::TryFrom(inner)
@@ -596,6 +619,9 @@ impl Graph<'_> {
 
 impl<'a> Scope<'a, '_> {
 	fn objects(&self, root: &'a Shape) -> Result<BTreeSet<ReservedKey<'a>>, String> {
+		if let Shape::Checked { value: inner, .. } = root {
+			return self.objects(inner);
+		}
 		let tag = match root {
 			Shape::Enum(Tag::Internal(tag), _) => Some(tag.as_str()),
 			_ => None,

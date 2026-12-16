@@ -2,7 +2,7 @@
 
 ## Goal
 
-Add targeted `rust2-wire` support for the reusable codec patterns used by `moq`'s `hang` (`Catalog<E>`) and `moq-auth` (`Claims`, `Scope`, `Grant`), then generate and differentially verify complete directional `wire.json` locks for both remaining pinned crates against native Serde without regressing wire validation invariants.
+Finish the `hang` slice. Support the reusable codec patterns used by `Catalog<E>`, then generate and differentially verify the complete directional `wire.json` lock for pinned `hang` against native Serde without regressing wire validation invariants.
 
 Non-goals: guessing arbitrary handwritten `Visitor` bodies (keep source-spanned refusals and atomic lock preservation while any required codec is opaque), rewriting `Catalog` or `Claims` in `moq` to plain derives at the cost of duplicate-key/version/map-only/pattern checks, or `axum` OpenAPI extraction (tracked in [axum-openapi](/quest/m1/rust-wire/axum-openapi.md)).
 
@@ -16,16 +16,12 @@ Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`):
 
 Completed the `moq-json` slice. The [pinned lock](/nightly/driver/wire/tests/data/moq-json/wire.json) covers `Header<T>` and `Op<T>` in both directions. [Native Serde tests](/nightly/driver/wire/tests/lock/moq.rs) cover positional input, omitted and null fields, generic payloads and compatibility edits. [The upstream fix](https://github.com/moq-dev/moq/pull/11973) uses `DeserializeSeed` for `strict::Key`, so module-level manual codecs still fail extraction.
 
-Remaining implementation for `hang` and `moq-auth`:
-- **Reusable codec patterns in [wire](/wire/src/lib.rs) and [the wire driver](/nightly/driver/wire/src/lower.rs):**
-  - Support `#[serde(remote = "...")]` in `lower.rs` so remote derives like `hang`'s `Wire<E>` lower cleanly for their target `Catalog<E>` when delegated by `Serialize`/`Deserialize`.
-  - Recognize `serde::de::IgnoredAny` in `lower.rs` (used by `moq-auth`'s `Claims::{iss, sub}` under `#[serde(skip_serializing)]`) as an input-only ignored-value schema without affecting emitted output.
-  - Model map-only struct decoding (such as `moq-auth`'s `wire::Object<T>` using `deserialize_map` + `MapAccessDeserializer` and `hang`'s `deserialize_object`/`deserialize_some` rejecting positional arrays) and non-null present-option adapters (`moq-auth`'s `present`, `hang`'s `NotNull<T>`), using `Layout::Object` for map-only readers and distinguishing absent keys from explicit `null`.
-  - Add a compiler-resolved inline verified-contract boundary for the remaining handwritten codecs (`Catalog<E>` version-probed decoding and `serialize_ext` reserved-key checks; `hang`'s `deserialize_entries`/`serialize_entries`; `moq-auth`'s `seconds`, `revalidate`, and `alias::{Role, List, Publish}` subtree-pattern and rate-object codecs) so emitted and accepted shapes are modeled explicitly rather than guessed, while unverified manual impls still fail with source spans and leave existing locks untouched.
-- **Pinned `moq` end-to-end locks and differential verification:**
-  - Generate complete `wire.json` locks for pinned `hang` and `moq-auth`, rerun `rust2-wire lock` to confirm deterministic output, and run `rust2-wire check` on unchanged crates and deliberately incompatible request and response edits in both directions.
-  - Independently cross-check serialized outputs and accepted/rejected inputs against native Serde for both crates, covering `Catalog<E>` root and entry version dispatch, duplicate-key rejection, and extension fields, plus `Claims`, `Scope`, and `Grant` legacy `put`/`get` vs `publish`/`subscribe`, array-vs-object rejection, and explicit `null` rejection, without treating input aliases or legacy forms as emitted shapes.
-  - Keep negative tests verifying source-spanned refusals and atomic lock preservation whenever any required codec is opaque.
+Completed the `moq-auth` slice. The [full library lock](/nightly/driver/wire/tests/data/moq-auth/wire.json) and [native differential](/nightly/driver/wire/tests/lock/auth.rs) cover `Claims`, `Scope`, and `Grant`, including legacy input, subtree patterns, rate objects, map-only decoding and present options. [Regeneration instructions](/wire/README.md) include the pinned source checks and incompatible edits.
+
+Remaining implementation for `hang`:
+- Support `#[serde(remote = "...")]` in [the driver](/nightly/driver/wire/src/lower.rs) so remote derives like `Wire<E>` lower for their target `Catalog<E>` when delegated by `Serialize`/`Deserialize`.
+- Model `deserialize_object`, `deserialize_some`, and `NotNull<T>` with object-only input and absent versus explicit null. Extend the verified contract boundary to version-probed decoding, `serialize_ext` reserved-key checks and `deserialize_entries`/`serialize_entries`.
+- Generate the complete pinned library lock twice, check unchanged and incompatible edits in both directions, and compare to native Serde for root and entry version dispatch, duplicate keys and extension fields. Keep opaque codec failures source-spanned and existing locks intact.
 
 ## Closes
 

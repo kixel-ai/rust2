@@ -223,3 +223,36 @@ pub struct LoginRequest(pub Login<Token>);
 
 #[derive(Serialize, Deserialize)]
 pub struct SessionRequest(pub Session<Token>);
+
+#[derive(Serialize, Deserialize)]
+pub struct Presence {
+	#[serde(default, deserialize_with = "some", skip_serializing_if = "Option::is_none")]
+	pub value: Option<u8>,
+	#[serde(default, skip_serializing)]
+	pub metadata: Option<serde::de::IgnoredAny>,
+}
+
+fn some<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+	T::deserialize(d).map(Some)
+}
+
+pub struct MapReader<T>(pub T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for MapReader<T> {
+	fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+		struct Forward<U>(std::marker::PhantomData<U>);
+
+		impl<'de, U: Deserialize<'de>> serde::de::Visitor<'de> for Forward<U> {
+			type Value = MapReader<U>;
+
+			fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+				f.write_str("a map")
+			}
+
+			fn visit_map<A: serde::de::MapAccess<'de>>(self, m: A) -> Result<Self::Value, A::Error> {
+				U::deserialize(serde::de::value::MapAccessDeserializer::new(m)).map(MapReader)
+			}
+		}
+		d.deserialize_map(Forward(std::marker::PhantomData))
+	}
+}

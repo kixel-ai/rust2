@@ -177,3 +177,21 @@ fn unions_are_directional_inside_containers_but_never_reorder_trials() {
 	let new = Untagged(vec![both, text]);
 	assert!(!old.changes(&new, Direction::Input).is_empty());
 }
+
+#[test]
+fn map_and_ignored_readers_are_directional() {
+	let mut both = record(true);
+	both.layout = Layout::ObjectOrArray {
+		fields: vec!["value".into()],
+		required: 1,
+	};
+	let both = Shape::Record(both);
+	let object = Shape::Record(record(true));
+	assert!(serde_json::from_str::<Required>("[1]").is_ok());
+	assert!(!both.changes(&object, Direction::Input).is_empty());
+	assert!(object.changes(&both, Direction::Input).is_empty());
+	assert!(serde_json::from_str::<serde::de::IgnoredAny>("false").is_ok());
+	assert!(object.changes(&Shape::Ignored, Direction::Input).is_empty());
+	assert!(!Shape::Ignored.changes(&object, Direction::Input).is_empty());
+	assert!(!object.changes(&Shape::Ignored, Direction::Output).is_empty());
+}
