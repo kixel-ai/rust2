@@ -2,7 +2,7 @@
 
 ## Goal
 
-Drop C++17 and C++20 support from `rust2-cpp` and its package metadata in favor of a C++23 consumer floor, wire `rs::ref<T>` and `rs::ref_mut<T>` directly with single-signature implicit owned-handle conversions (migrating off legacy `Object::lent`/`Lender` and skipping throwaway strict `.as_ref()`/`.as_mut()` on owned handles), and add `lifetimebound` annotations.
+Drop C++17 and C++20 support from `rust2-cpp` and its package metadata in favor of a C++23 consumer floor, wire `rs::ref<T>` and `rs::ref_mut<T>` directly with single-signature implicit owned-handle conversions (migrating off legacy `Object::lent`/`Lender` and skipping throwaway strict `.as_ref()`/`.as_mut()` on owned handles), add `lifetimebound` annotations, and forward eligible values and checked references through the shared C adapter.
 
 Non-goals: C++23 `rs::result` monadic combinators and `std::expected<T, E>` interop (split to [cpp-swift-ergonomics](/quest/m2/ffi-ergonomics/cpp-swift-ergonomics.md)), bumping C11 past its existing floor, replacing `rs::result`'s checked accessors with unchecked `std::expected::operator*`, or changing `rust2-std`'s `std_ref` C ABI.
 
@@ -16,10 +16,10 @@ Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan
   - Accept owned object handles directly in single-signature `rs::ref<T>` (`&T`) and `rs::ref_mut<T>` (`&mut T`) parameters via non-explicit converting constructors `rs::ref<T>(const T&)` and `rs::ref_mut<T>(T&)`, plus reborrow `rs::ref<T>(rs::ref_mut<T>)`.
   - Delete rvalue overloads (`ref(const T&&) = delete;` and `ref_mut(T&&) = delete;`) so temporary owners fail to compile on GCC, Clang, and MSVC alike.
   - Capture an epoch-checked lender node from the owned handle in storable conversions (`rs::ref<T>(const T&)` and `rs::ref_mut<T>(T&)`), never a null-lender `std_ref`; for `rs::ref<T>(rs::ref_mut<T>)`, create a shared reborrow through the `rust2-std` runtime (capturing the node's current loan state/epoch rather than forwarding the `RefMut`'s node generation, which survives mutation) so mutating through the parent `rs::ref_mut<T>` invalidates the stored `rs::ref<T>` with `Outlived`. Reserve null-lender `std_ref` strictly for call-scoped receiver calls where the caller keeps the owner alive for the call's duration.
-  - Keep [PR #1322](https://github.com/kixel-ai/rust2/pull/1322)'s round-3 strict `.as_ref()` for escaping shared value/container parameters (`record`, `Copy` scalars, `std.Str`, `&Vec<T>`, `&[u8]`, `&[T]`, `&Bytes`; non-escaping sync `&T` value parameters follow the outcome of [non-escaping-spike](/quest/m1/ffi-refs/non-escaping-spike.md)) and `.as_mut()` for non-container `&mut` values, leaving `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles to [mut-containers](/quest/m1/ffi-rs/mut-containers.md).
+  - Keep [PR #1322](https://github.com/kixel-ai/rust2/pull/1322)'s round-3 strict `.as_ref()` for shared value/container parameters outside the view and automatic-copy rules (`record`, `std.Str`, `&Vec<T>`, `&[u8]`, `&[T]`, `&Bytes`; non-escaping sync `&T` value parameters follow [the call-scoped view rule](/bench/ffi/views.md#parameter-rule)) and `.as_mut()` for non-container `&mut` values, leaving `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles to [mut-containers](/quest/m1/ffi-rs/mut-containers.md).
 - Guard `[[clang::lifetimebound]]` / `[[msvc::lifetimebound]]` via `__has_cpp_attribute(...)` so Clang and MSVC diagnose dangling borrows while GCC, Clang, and MSVC all pass `-Wall -Wextra -Werror`.
 - Update C++ surface snapshots, `ffi/README.md`, `ffi/release/README.md`, and differential/compile-fail tests (including rvalue-owner rejection on GCC/Clang/MSVC and `Outlived` on stored `rs::ref<Foo>` after destroying its lvalue owner).
 
 ## Required
 
-- [non-escaping-spike](/quest/m1/ffi-refs/non-escaping-spike.md) - settles whether non-escaping sync `&T` value parameters use call-scoped views or value-node `.as_ref()` before C++ locks its surface
+- [shared C adapter](/quest/m1/ffi-refs/non-escaping-spike.md) - supplies per-argument view and checked-reference tags
