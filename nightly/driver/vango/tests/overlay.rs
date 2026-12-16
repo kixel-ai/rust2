@@ -150,14 +150,39 @@ fn overlay_with(name: &str, edition: &str, args: &[&str]) -> Result<PathBuf, Out
 		.concat(),
 	));
 	let lib = out.join(format!("lib{name}-lib.rlib"));
+	let mut harness = vec!["--test"];
+	let adapter_arg;
+	if name == "shared" {
+		let adapter = out.join("libvango_adapter-fixture.rlib");
+		let source = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
+			.join("../../../vango/crates/vango/src/harness/adapter.rs");
+		success(
+			Command::new(env!("CARGO_BIN_EXE_vango-driver"))
+				.args([
+					"--crate-name",
+					"vango_adapter",
+					"--crate-type=rlib",
+					"--edition=2024",
+					"--cfg",
+					"borrowed",
+				])
+				.arg(source)
+				.arg("-o")
+				.arg(&adapter)
+				.output()
+				.unwrap(),
+		);
+		adapter_arg = format!("test={}", adapter.display());
+		harness.extend(["--extern", &adapter_arg]);
+	}
 	let output = driver(
 		&["test"],
 		name,
 		edition,
 		&out,
 		&[
+			&harness[..],
 			&[
-				"--test",
 				"-C",
 				"metadata=overlay",
 				"-C",

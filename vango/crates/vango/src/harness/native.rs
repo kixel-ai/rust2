@@ -81,7 +81,7 @@ pub(crate) fn exec() -> Result<()> {
 			use std::hash::{DefaultHasher, Hash, Hasher};
 			let mut seed = DefaultHasher::new();
 			exe.file_name().hash(&mut seed);
-			for arg in command.get_args().take_while(|arg| *arg != "--logfile") {
+			for arg in command.get_args() {
 				arg.hash(&mut seed)
 			}
 			command.env("VANGO_TEST_SEED", seed.finish().to_string());

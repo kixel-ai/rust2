@@ -209,7 +209,7 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 		.clone()
 		.unwrap_or_else(|| session.workspace.root.join("target"));
 	let triple = session.toolchain.target.as_ref().map(|t| t.triple.as_str());
-	let layouts = Layouts::new(&target_dir, &session.profile_dir, triple);
+	let mut layouts = Layouts::new(&target_dir, &session.profile_dir, triple);
 	// Every command writes the host's directory, so its lock covers a target's too.
 	let host = &layouts.host;
 	fs::create_dir_all(&host.dest)?;
@@ -238,6 +238,7 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 		}
 	}
 	link::install(session, &layouts)?;
+
 	// Every token sits in the pipe: a unit takes one only to run locally, so cache lookups never wait
 	// behind compiles.
 	let jobserver = jobserver::Client::new(session.jobs).context("creating the jobserver")?;
@@ -249,6 +250,7 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 	} else {
 		None
 	};
+	crate::harness::bridge::install(session, &mut layouts)?;
 	let mut context = Ctx {
 		mounts,
 		summary,

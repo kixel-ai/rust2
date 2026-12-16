@@ -1,6 +1,8 @@
 //! Run built test binaries and doctests in Cargo's order and environment.
 
 mod batch;
+pub(crate) mod bridge;
+mod filter;
 #[cfg(unix)]
 pub(crate) mod native;
 mod report;
@@ -38,7 +40,7 @@ pub struct Options {
 	#[command(flatten)]
 	pub vm: crate::mir::Options,
 	/// Delegate the build and execution to cross with a container init process.
-	#[arg(long,conflicts_with_all=["socket","explain","clippy","deny_warnings","junit","timeout"])]
+	#[arg(long,conflicts_with_all=["socket","explain","clippy","deny_warnings","junit","timeout","slow_timeout","filterset","partition","retries"])]
 	pub cross: bool,
 	/// Run with --no-sandbox and --real-time, without test verdict caching.
 	#[arg(long)]
@@ -54,6 +56,20 @@ pub struct Options {
 	/// Custom harnesses and doctest runs each get one interval.
 	#[arg(long, default_value = "60s", value_parser = duration)]
 	timeout: Duration,
+	/// Warn when a test runs this long, without interrupting it.
+	#[arg(long,default_value="30s",value_parser=duration)]
+	slow_timeout: Duration,
+	/// Select tests matching any nextest filterset.
+	#[arg(short = 'E', long)]
+	filterset: Vec<String>,
+	#[arg(skip)]
+	compiled: Vec<nextest_filtering::Filterset>,
+	/// Run one partition of each binary (count:M/N or hash:M/N).
+	#[arg(long)]
+	partition: Option<filter::Partition>,
+	/// Retry failed tests in fresh processes.
+	#[arg(long, default_value_t = 0)]
+	retries: u32,
 	/// Write JUnit XML to this file.
 	#[arg(long)]
 	junit: Option<PathBuf>,
@@ -75,6 +91,21 @@ fn duration(text: &str) -> Result<Duration> {
 	Ok(duration)
 }
 
+impl Options {
+	pub fn compile(&mut self, session: &Session) -> Result<()> {
+		self.compiled = filter::compile(session, &self.filterset)?;
+		Ok(())
+	}
+	fn selection<'a>(&'a self, session: &'a Session, unit: &'a Unit) -> filter::Selection<'a> {
+		filter::Selection {
+			filters: &self.compiled,
+			partition: self.partition,
+			unit,
+			package: &session.workspace.package(&unit.package).name,
+		}
+	}
+}
+
 pub fn run(
 	session: &Session,
 	outputs: &Outputs,
@@ -88,6 +119,11 @@ pub fn run(
 		.iter()
 		.copied()
 		.filter(|r| matches!(graph.units[*r].mode, Mode::Test | Mode::Doctest))
+		.filter(|r| {
+			let unit = &graph.units[*r];
+			let selection = options.selection(session, unit);
+			!selection.active() || (unit.mode != Mode::Doctest && selection.matches(None))
+		})
 		.collect();
 	roots.sort_by_key(|r| {
 		let unit = &graph.units[*r];
@@ -295,14 +331,24 @@ impl<'a> Target<'a> {
 		let mut stdout = Vec::new();
 		let mut run = batch::Run::default();
 		let launch = prepare(session, outputs, root, args, options, &mut action, &mut header)?;
-		let info = args.iter().any(|a| matches!(a.as_str(), "--list" | "--help" | "-h"));
-		let plan = if doc || !unit.target.harness || info {
-			batch::whole(&launch, (!info).then_some(&unit.target.name), &mut stdout).map(|whole| {
+		let help = args.iter().any(|a| matches!(a.as_str(), "--help" | "-h"));
+		let info = help || args.iter().any(|a| a == "--list");
+		let selection = options.selection(session, unit);
+		let plan = if !unit.target.harness && selection.active() {
+			anyhow::bail!("cannot select individual tests in custom harness {}", unit.target.name)
+		} else if doc || !unit.target.harness || help || info && !selection.active() {
+			batch::whole(
+				&launch,
+				&launch.invocation.args,
+				(!info).then_some(&unit.target.name),
+				&mut stdout,
+			)
+			.map(|whole| {
 				run = whole;
 				None
 			})
 		} else {
-			batch::discover(&launch, session.jobs, &mut run, &mut stdout)
+			batch::discover(&launch, session.jobs, &mut run, &mut stdout, &selection)
 		};
 		Ok(Self {
 			action,
@@ -352,6 +398,10 @@ struct Launch<'a> {
 	environment: BTreeMap<OsString, OsString>,
 	mounts: Option<&'a Mounts>,
 	timeout: Duration,
+	slow_timeout: Duration,
+	retries: u32,
+	label: String,
+	adapted: bool,
 }
 
 impl Launch<'_> {
@@ -530,7 +580,9 @@ fn prepare<'a>(
 			.iter()
 			.map(|(k, v)| (OsString::from(k), OsString::from(v))),
 	);
-	environment.remove(std::ffi::OsStr::new("VANGO_SUMMARY_DIR"));
+	for key in ["VANGO_SUMMARY_DIR", "VANGO_EVENTS", "VANGO_NATIVE_FORMAT"] {
+		environment.remove(std::ffi::OsStr::new(key));
+	}
 	environment.insert(
 		library_path_var().into(),
 		library_path(session, outputs, unit, &deps, mounts)?,
@@ -574,6 +626,10 @@ fn prepare<'a>(
 		invocation,
 		mounts,
 		timeout: options.timeout,
+		slow_timeout: options.slow_timeout,
+		retries: options.retries,
+		label: unit.target.name.clone(),
+		adapted: outputs.layouts.get(unit.kind).adapter.is_some(),
 		environment,
 	})
 }

@@ -68,7 +68,7 @@ enum Command {
 		#[command(flatten)]
 		common: Common,
 		#[command(flatten)]
-		options: harness::Options,
+		options: Box<harness::Options>,
 		/// Run every test binary even after one fails.
 		#[arg(long)]
 		no_fail_fast: bool,
@@ -216,6 +216,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
 				return harness::cross();
 			}
 			let session = load(&common, UnitCommand::Test, Some(&options))?;
+			options.compile(&session)?;
 			if !no_run && session.mir.is_none() {
 				// Only the platforms tests run on can need a runner; a proc macro's tests run on the host.
 				for &root in &session.graph.roots {

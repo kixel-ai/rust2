@@ -23,8 +23,9 @@ impl<'a> Target<'a> {
 	pub fn new(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Option<Self>> {
 		let launch = outputs.tests.iter().find(|t| t.unit == root).unwrap();
 		let mut hash = Hasher::new();
-		hash.update(b"vango-test-v3-env");
+		hash.update(b"vango-test-v4-events");
 		let unit = &session.graph.units[root];
+		hash.update(include_bytes!("adapter.rs"));
 		// Captured links omit the unified executable digest. A literal linker
 		// argument can name an object whose bytes change without changing its path.
 		if !launch.objects.is_empty()

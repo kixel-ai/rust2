@@ -659,6 +659,9 @@ fn running_hard_link_keeps_its_baseline() {
 #[cfg(unix)]
 #[test]
 fn explain_last_checks_finalized_sessions_without_reading_their_files() {
+	#[cfg(target_os = "macos")]
+	use std::os::unix::fs::PermissionsExt;
+	#[cfg(not(target_os = "macos"))]
 	use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 	let ws = Workspace::new();
 	let seed = || {
@@ -681,13 +684,31 @@ fn explain_last_checks_finalized_sessions_without_reading_their_files() {
 	};
 	ws.vango(&["build"]);
 	assert_eq!(seed(), false);
-	// A snapshot would try to encode this filename for publication. Availability needs no payload.
+	// A snapshot would read the directory and encode its filenames. APFS
+	// rejects invalid UTF-8, so deny the directory read there instead.
+	#[cfg(target_os = "macos")]
+	let mut locked = Vec::new();
 	for unit in fs::read_dir(ws.root.join("target/vango/debug/incremental")).unwrap() {
 		let session = unit.unwrap().path().join("unused/s-abc-def-ghi");
 		fs::create_dir_all(&session).unwrap();
+		#[cfg(target_os = "macos")]
+		{
+			let permissions = fs::metadata(&session).unwrap().permissions();
+			fs::set_permissions(&session, fs::Permissions::from_mode(0o000)).unwrap();
+			assert_eq!(
+				fs::read_dir(&session).unwrap_err().kind(),
+				std::io::ErrorKind::PermissionDenied
+			);
+			locked.push((session, permissions));
+		}
+		#[cfg(not(target_os = "macos"))]
 		fs::write(session.join(OsStr::from_bytes(b"\xff")), []).unwrap();
 	}
 	ws.edit("app/src/main.rs", "println!(\"{}", "println!(\"edited {}");
 	ws.vango(&["build"]);
+	#[cfg(target_os = "macos")]
+	for (path, permissions) in locked {
+		fs::set_permissions(path, permissions).unwrap();
+	}
 	assert_eq!(seed(), true);
 }

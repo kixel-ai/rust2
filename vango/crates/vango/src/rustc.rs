@@ -106,6 +106,10 @@ pub fn compile(
 			args.extend(["--cfg".into(), "test".into()]);
 		} else {
 			args.push("--test".into());
+			if let Some(adapter) = &layout.adapter {
+				let adapter = mounts.map_or_else(|| adapter.clone(), |m| m.guest(adapter));
+				args.extend(["--extern".into(), format!("test={}", utf8(&adapter)?)]);
+			}
 		}
 	} else {
 		for crate_type in &unit.target.crate_types {

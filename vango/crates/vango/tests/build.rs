@@ -3408,6 +3408,18 @@ exec "$@"
 	let log = fs::read_to_string(h.root.join("dep/ran")).unwrap();
 	assert_eq!(log.matches("--list").count(), 1, "{log}");
 	assert!(log.contains("--exact runs"), "{log}");
+	let listed = h
+		.command(&["test", "-p", "dep", "-E", "all()"])
+		.args(["--", "--list"])
+		.output()
+		.unwrap();
+	assert!(listed.status.success());
+	let log = fs::read_to_string(h.root.join("dep/ran")).unwrap();
+	assert!(
+		!log.lines()
+			.any(|line| line.contains("--list") && line.contains("--exact runs")),
+		"{log}"
+	);
 }
 
 #[cfg(unix)]
@@ -3651,4 +3663,297 @@ fn main() {{ return; }}
 			);
 		}
 	}
+}
+
+#[test]
+fn mir_rejects_native_runner_options() {
+	for mode in ["--mir", "--yolo"] {
+		for option in [
+			"--filterset=all()",
+			"--partition=count:1/2",
+			"--retries=1",
+			"--slow-timeout=1s",
+		] {
+			let output = Command::new(env!("CARGO_BIN_EXE_vango"))
+				.args(["test", mode, option])
+				.output()
+				.unwrap();
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			assert_eq!(output.status.code(), Some(2), "{mode} {option}: {stderr}");
+			assert!(stderr.contains("cannot be used with"), "{stderr}");
+		}
+	}
+}
+
+#[test]
+fn runner_matches_nextest_across_targets() {
+	let h = Harness::new();
+	fs::create_dir_all(h.root.join("dep/tests")).unwrap();
+	for (file, prefix) in [("src/lib.rs", "unit"), ("tests/other.rs", "integration")] {
+		fs::write(
+			h.root.join("dep").join(file),
+			format!(
+				r#"
+fn mark(name: &str) {{ std::fs::write(format!("ran-{prefix}-{{name}}"), "").unwrap(); }}
+#[test] fn alpha() {{ mark("alpha"); }}
+#[test] fn beta() {{ mark("beta"); }}
+#[test] fn gamma() {{ mark("gamma"); }}
+#[test] fn delta() {{ mark("delta"); }}
+#[test] #[ignore] fn ignored() {{ mark("ignored"); }}
+#[test] fn flaky() {{
+    let marker = "ran-{prefix}-flaky";
+    if std::fs::File::create_new(marker).is_ok() {{ panic!("first attempt") }}
+}}
+#[test] fn slow() {{ std::thread::sleep(std::time::Duration::from_millis(80)); mark("slow"); }}
+"#
+			),
+		)
+		.unwrap();
+	}
+	fs::create_dir_all(h.root.join(".config")).unwrap();
+	fs::write(
+		h.root.join(".config/nextest.toml"),
+		"[profile.default]\nslow-timeout = '20ms'\n",
+	)
+	.unwrap();
+	let run = |nextest: bool, args: &[&str]| {
+		let mut command = if nextest {
+			let mut command = Command::new("cargo");
+			fixture::scrub(&mut command);
+			command
+				.current_dir(&h.root)
+				.args(["nextest", "run", "-p", "dep", "--no-tests=pass"]);
+			command
+		} else {
+			h.command(&[
+				"test",
+				"--host",
+				"-p",
+				"dep",
+				"--slow-timeout",
+				"20ms",
+				"--timeout",
+				"10s",
+			])
+		};
+		command.args(args);
+		if args.contains(&"test(/^(alpha|ignored)$/)") {
+			if nextest {
+				command.args(["--run-ignored", "all"]);
+			} else {
+				command.args(["--", "--include-ignored"]);
+			}
+		}
+		let out = command.output().unwrap();
+		let stderr = String::from_utf8_lossy(&out.stderr);
+		assert!(
+			out.status.success(),
+			"{args:?} {stderr} {}",
+			String::from_utf8_lossy(&out.stdout)
+		);
+		if args.contains(&"test(slow)") {
+			assert!(stderr.contains("SLOW") && stderr.contains("slow"), "{stderr}");
+		}
+		let mut ran = Vec::new();
+		for file in fs::read_dir(h.root.join("dep")).unwrap() {
+			let file = file.unwrap();
+			if file.file_name().to_string_lossy().starts_with("ran-") {
+				ran.push(file.file_name());
+				fs::remove_file(file.path()).unwrap();
+			}
+		}
+		ran.sort();
+		ran
+	};
+	for args in [
+		&[
+			"-E",
+			"package(dep) & (kind(lib) & test(=alpha) | binary(other) & test(/^(beta|gamma)$/))",
+		][..],
+		&["-E", "test(slow)"],
+		&["-E", "test(/^(alpha|ignored)$/)", "--partition", "count:1/2"],
+		&["-E", "test(flaky)", "--retries", "1"],
+		&["-E", "none()"],
+	] {
+		assert_eq!(run(true, args), run(false, args), "{args:?}");
+	}
+	for partition in ["count:1/2", "count:2/2", "hash:1/2", "hash:2/2"] {
+		let args = ["-E", "not test(/^(flaky|slow|alpha)$/)", "--partition", partition];
+		assert_eq!(run(true, &args), run(false, &args), "{partition}");
+	}
+}
+
+#[test]
+fn runner_selects_before_custom_harness_and_retries_whole_cases() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("app/tests/custom.rs"),
+		r#"
+fn main(){
+    if std::fs::File::create_new("attempted").is_ok(){std::process::exit(1)}
+    std::thread::sleep(std::time::Duration::from_millis(80));
+}"#,
+	)
+	.unwrap();
+	h.vango(&["test", "--host", "-p", "app", "-E", "kind(lib)"]);
+	assert!(!h.root.join("app/attempted").exists());
+	let out = h.vango(&[
+		"test",
+		"--host",
+		"-p",
+		"app",
+		"--retries",
+		"1",
+		"--slow-timeout",
+		"20ms",
+	]);
+	let stderr = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		stderr.contains("FLAKY custom") && stderr.lines().any(|l| l.contains("SLOW") && l.contains("custom")),
+		"{stderr}"
+	);
+}
+
+#[test]
+fn runner_bench_marks_ordinary_cases_ignored() {
+	let h = Harness::new();
+	fs::write(h.root.join("dep/src/lib.rs"), "#[test] fn ordinary(){panic!()}").unwrap();
+	let out = h
+		.command(&["test", "--host", "-p", "dep", "--junit", "bench.xml", "-E", "all()"])
+		.args(["--", "--bench"])
+		.output()
+		.unwrap();
+	assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+	let xml = fs::read_to_string(h.root.join("bench.xml")).unwrap();
+	assert!(
+		xml.lines().any(|l| l.contains("ordinary") && l.contains("<skipped/>")),
+		"{xml}"
+	);
+}
+
+#[test]
+fn runner_stock_completion_handles_native_formats() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		"#[test] fn passes(){} #[test] #[ignore] fn skipped(){panic!()}",
+	)
+	.unwrap();
+	for format in ["--color=always", "--format=json", "--format=junit"] {
+		let output = h
+			.command(&["test", "--host", "-p", "dep", "-E", "all()", "--junit", "stock.xml"])
+			.args([
+				"--",
+				"-Z",
+				"unstable-options",
+				"--include-ignored",
+				"--skip",
+				"skipped",
+				format,
+			])
+			.env("RUSTC_BOOTSTRAP", "-1")
+			.env("TERM", "xterm-256color")
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("stock.xml")).unwrap();
+		assert!(
+			output.status.success() && xml.contains("name=\"passes\"") && !xml.contains("<failure "),
+			"{format} {xml} {}",
+			String::from_utf8_lossy(&output.stdout)
+		);
+	}
+}
+
+#[cfg(unix)]
+#[test]
+fn runner_preserves_batch_teardown_and_retries_named_startup_failures() {
+	use std::os::unix::fs::PermissionsExt;
+	let h = Harness::new();
+	let runner = h.root.join("runner");
+	fs::write(
+		&runner,
+		r#"#!/bin/sh
+case "$*" in
+    *--list*) exec "$@" ;;
+    *"--exact a b") "$@" || exit 2; exit 17 ;;
+    *"--exact a") echo attempt >> attempts; exit 18 ;;
+    *) exec "$@" ;;
+esac
+"#,
+	)
+	.unwrap();
+	fs::set_permissions(&runner, fs::Permissions::from_mode(0o755)).unwrap();
+	fs::write(h.root.join("dep/src/lib.rs"), "#[test] fn a() {} #[test] fn b() {}").unwrap();
+	let run = |filter: &str| {
+		let out = h
+			.command(&[
+				"test",
+				"-p",
+				"dep",
+				"-j1",
+				"--retries",
+				"1",
+				"--junit",
+				"results.xml",
+				"-E",
+				filter,
+			])
+			.env(
+				format!(
+					"CARGO_TARGET_{}_RUNNER",
+					fixture::host().to_uppercase().replace('-', "_")
+				),
+				&runner,
+			)
+			.output()
+			.unwrap();
+		let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+		assert_eq!(out.status.code(), Some(1), "{xml}");
+		xml
+	};
+	let xml = run("test(=a)");
+	assert!(
+		xml.contains("name=\"a\"") && xml.contains("before the first completion"),
+		"{xml}"
+	);
+	assert_eq!(
+		fs::read_to_string(h.root.join("dep/attempts")).unwrap().lines().count(),
+		2
+	);
+	let xml = run("all()");
+	assert!(xml.contains("during teardown") && xml.contains("17"), "{xml}");
+}
+
+#[test]
+fn runner_selected_listing_and_native_failure_keep_libtest_output() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		"#[test] fn a(){panic!(\"native detail\")} #[test] fn b(){}",
+	)
+	.unwrap();
+	let command = || h.command(&["test", "--host", "-p", "dep", "-E", "test(=a)"]);
+	let out = command().args(["--", "--list", "--format=terse"]).output().unwrap();
+	assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "a: test");
+	let out = command()
+		.env("RUSTC_BOOTSTRAP", "-1")
+		.args(["--", "--list", "-Z", "unstable-options", "--format=json"])
+		.output()
+		.unwrap();
+	assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+	let events: Vec<serde_json::Value> = String::from_utf8(out.stdout)
+		.unwrap()
+		.lines()
+		.map(|line| serde_json::from_str(line).unwrap())
+		.collect();
+	assert_eq!(events.len(), 3);
+	assert_eq!(events[1]["name"], "a");
+	assert_eq!(events[2]["total"], 1);
+	let out = command()
+		.args(["--junit", "failed.xml", "--", "--color=always"])
+		.output()
+		.unwrap();
+	assert_eq!(out.status.code(), Some(1));
+	let xml = fs::read_to_string(h.root.join("failed.xml")).unwrap();
+	assert!(xml.contains("native detail"), "{xml}");
 }

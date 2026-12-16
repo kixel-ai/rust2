@@ -15,13 +15,13 @@ use vango_cache::telemetry::{Lookup, Miss};
 #[group(id = "vm_options", multiple = true)]
 pub struct Options {
 	/// Run library unit tests before full Rust analysis.
-	#[arg(long,conflicts_with_all=["mir","cross","clippy","no_run","no_fail_fast","host","no_sandbox","real_time","junit","timeout"])]
+	#[arg(long,conflicts_with_all=["mir","cross","clippy","no_run","no_fail_fast","host","no_sandbox","real_time","junit","timeout","filterset","partition","retries","slow_timeout"])]
 	yolo: bool,
 	/// Finish full analysis in the same session after early success.
 	#[arg(long, requires = "yolo")]
 	prove: bool,
 	/// Run library unit tests in the MIR VM after full analysis.
-	#[arg(long,conflicts_with_all=["cross","clippy","no_run","no_fail_fast","host","no_sandbox","real_time","junit","timeout"])]
+	#[arg(long,conflicts_with_all=["cross","clippy","no_run","no_fail_fast","host","no_sandbox","real_time","junit","timeout","filterset","partition","retries","slow_timeout"])]
 	mir: bool,
 	/// Exclude library tests whose names contain this substring.
 	#[arg(long)]
