@@ -52,6 +52,19 @@ platform = 'cfg(target_os = "macos")'
 filter = "package(rust2-ffi-tests) & binary(fixtures) & test(/^api_/) & !test(/^api_kotlin_android_/) & !test(=api_surface)"
 priority = 60
 
+# On Windows, start the independent shapes export and its MinGW build before
+# the API waiters fill the pool. Kotlin, Go, Python, Node and Web can each
+# start their own glue build while the other API checks wait in the queue.
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "windows")'
+filter = "package(rust2-ffi-tests) & binary(fixtures) & test(=shapes::gate::go)"
+priority = 60
+
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "windows")'
+filter = "package(rust2-ffi-tests) & binary(fixtures) & test(/^api_(c|exports|free_threaded|py_types|.*protocol|web_package)$/)"
+priority = -1
+
 # The stable workspace's tests; the drivers' are nightly/'s, with nightly/.config/nextest.toml.
 
 # Keep the test bound from vango, rust2-std and the driver's shared crates.

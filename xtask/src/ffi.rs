@@ -249,18 +249,17 @@ pub fn exporter(repo: &Repo) -> Result<Driver<'_>> {
 pub(crate) fn build_exporter(repo: &Repo, release: bool) -> Result<Driver<'_>> {
 	let build = |toolchain, name: &str| {
 		let mut cmd = repo.cargo(toolchain)?;
-		if !release {
+		cmd.args(["build", "--locked", "--quiet"]);
+		if release {
+			// Keep the benchmark build identical to the package and generation recipes.
+			cmd.arg("--release");
+		} else {
+			// Match Tests::ffi. With --bin alone Cargo unifies workspace features,
+			// so the fixtures rebuild the extractor behind their lock.
+			cmd.args(["--package", name]);
 			repo.clippy(toolchain, &mut cmd)?;
 		}
-		cmd.args([
-			"build",
-			"--locked",
-			"--quiet",
-			"--bin",
-			name,
-			"--message-format=json-render-diagnostics",
-		])
-		.args(release.then_some("--release"));
+		cmd.args(["--bin", name, "--message-format=json-render-diagnostics"]);
 		Driver::build(repo, &mut cmd, name)
 	};
 	Ok(build(Stable, "rust2-ffi")?.with_extractor(build(Nightly, "rust2-extract")?))

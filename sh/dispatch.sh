@@ -428,9 +428,9 @@ test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
 # ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
-# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug with
-# `cargo build --bin`, the tests from their fixtures, one unit, so neither relinks the binary
-# the other runs. One invocation, so the export both read runs once.
+# tests' target/tmp, so they run beside the tests. Both lanes select each exporter with
+# --package so Cargo resolves the same features and neither relinks the other's binary.
+# One invocation, so the export both read runs once.
 test_ffi_exports() {
     "$python" -I ffi/surface/test_surface.py
     just ffi moq-c --check-surface
