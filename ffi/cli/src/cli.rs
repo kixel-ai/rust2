@@ -9,7 +9,7 @@ use rust2_driver_launch::cargo::{Args, Check, Output, Wrap};
 use rust2_driver_launch::Toolchain;
 use rust2_ir::extract::{self, CallbackContext, Mode, config};
 
-const USAGE: &str = "usage: rust2-ffi (--out <dir> | --census <dir> | --api <file>) [--manifest-path <Cargo.toml>] [--target <triple>]... [--with <file>]... [--with-default <file>]... [--import <api.json>]... [--baseline <api.json>] [-- <cargo args>]
+const USAGE: &str = "usage: rust2-ffi (--out <dir> | --census <dir> | --api <file>) [--manifest-path <Cargo.toml>] [--target <triple>]... [--with <file>]... [--with-default <file>]... [--import <api.json>]... [--baseline <api.json> | --no-baseline] [-- <cargo args>]
 
 Exports the pub API of the package's library, following its `pub use` re-exports into
 other crates, as one library: a crate in <dir> that builds the C ABI, with its C header
@@ -32,11 +32,11 @@ builds share one binding and contract. The reduced crate is in <dir>/default.
 --import adds a dependency's exported API as a lower package of this family.
 Pass the resulting family library to every package in the app.
 
-Each export writes its API, of every target it serves, to <dir>/api.json. --baseline
-fails the export where its API breaks the one an earlier export wrote there: an item
-removed, or no longer on a target; a signature, field, or variant changed; or a C name
-that now names another item. Commit api.json beside Cargo.lock as the baseline, and
-replace it to accept a break.
+Each export writes its API across all targets to <dir>/api.json. Commit it beside
+the package's Cargo.toml and --out will check it automatically, refusing breaks
+such as a removed item, changed signature or reused C name. Keep it outside --out.
+Use --baseline <file> to check another file instead, or --no-baseline to skip the
+check and replace the committed copy with the new export's api.json.
 
 --census writes a Markdown report, <dir>/<package>.md, of what exports and of every
 construct the export refuses, instead of exporting.
@@ -46,7 +46,14 @@ rust2-ffi holds them, instead: <dir>/web, the npm package @rust2/std, which the 
 bindings import.";
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
-	match try_run(args) {
+	let mut previous = Vec::new();
+	let result = try_run(args, &mut previous);
+	for (path, text) in previous {
+		if let Err(err) = rust2_ir::write(&path, &text) {
+			eprintln!("rust2-ffi: restoring the previous family: {err}");
+		}
+	}
+	match result {
 		Ok(code) => code,
 		Err(err) => {
 			eprintln!("rust2-ffi: {err}");
@@ -90,7 +97,7 @@ fn cargo_command(toolchain: &Toolchain) -> std::process::Command {
 	cmd
 }
 
-fn try_run(args: &[String]) -> Result<ExitCode, String> {
+fn try_run(args: &[String], previous: &mut Vec<(PathBuf, String)>) -> Result<ExitCode, String> {
 	if args.first().is_some_and(|a| a == "--std") {
 		let [_, dir] = args else {
 			return Err(format!("--std takes a directory and nothing else\n\n{USAGE}"));
@@ -139,11 +146,23 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		(Output::Census(dir), None) => dir,
 		(Output::Census(_), Some(_)) => return Err(format!("--api and --census are each an output\n\n{USAGE}")),
 	};
-	if !exporting && own.baseline.is_some() {
-		return Err(format!("--baseline checks an export: give it with --out\n\n{USAGE}"));
-	}
-	if let Some(baseline) = &own.baseline {
-		// The export's own api.json would silently replace the baseline it passed.
+	let adjacent = original.with_file_name(rust2_ir::API_FILE);
+	let baseline = match own.baseline {
+		Baseline::Auto if exporting => match std::fs::symlink_metadata(&adjacent) {
+			Ok(_) => Some(adjacent),
+			Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+			Err(e) => return Err(format!("checking {}: {e}", adjacent.display())),
+		},
+		Baseline::Auto => None,
+		_ if !exporting => return Err(format!("give --baseline or --no-baseline only with --out\n\n{USAGE}")),
+		// An override changes what we compare, but must not overwrite the package's copy.
+		Baseline::File(_) if same_file(&adjacent, &out.join(rust2_ir::API_FILE)) => {
+			return Err(format!("--out would overwrite {}\n\n{USAGE}", adjacent.display()));
+		}
+		Baseline::File(path) => Some(path),
+		Baseline::Disabled => None,
+	};
+	if let Some(baseline) = &baseline {
 		let api = out.join(rust2_ir::API_FILE);
 		if same_file(baseline, &api) {
 			return Err(format!(
@@ -171,6 +190,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 			&own.imports,
 			&platforms,
 			&Picks::parse(&args.cargo, dir)?,
+			previous,
 		)?;
 	}
 	let picks = Picks::parse(&args.cargo, dir)?;
@@ -361,7 +381,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 				Mode::Export {
 					out: out.clone(),
 					reuse: target_dir.join("exports").join(name),
-					baseline: own.baseline,
+					baseline,
 					defaults: own.defaults.clone(),
 					imports: own.imports.clone(),
 					patch,
@@ -379,6 +399,9 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		check(rest.len(), last, (config::env::CONTEXT, path.as_os_str()), &merge)
 	};
 	let code = run();
+	if matches!(code, Ok(ExitCode::SUCCESS)) {
+		previous.clear();
+	}
 	std::fs::remove_dir_all(&queried).map_err(|err| format!("removing {}: {err}", queried.display()))?;
 	let code = code?;
 	if !exporting || code != ExitCode::SUCCESS {
@@ -658,6 +681,12 @@ struct Checked {
 	targets: BTreeMap<String, extract::Recorded>,
 }
 
+enum Baseline {
+	Auto,
+	File(PathBuf),
+	Disabled,
+}
+
 /// The args rust2-ffi takes beyond the shared parser's.
 struct Own {
 	/// Each `--target`, in order.
@@ -668,8 +697,7 @@ struct Own {
 	imports: Vec<PathBuf>,
 	/// `--api`: write the target's API here instead of exporting.
 	api: Option<PathBuf>,
-	/// `--baseline`: the API an earlier export wrote, which this one's must not break.
-	baseline: Option<PathBuf>,
+	baseline: Baseline,
 }
 
 impl Own {
@@ -682,12 +710,21 @@ impl Own {
 			defaults: Vec::new(),
 			imports: Vec::new(),
 			api: None,
-			baseline: None,
+			baseline: Baseline::Auto,
 		};
 		let mut rest = Vec::new();
 		let mut args = args.iter();
 		while let Some(arg) = args.next() {
 			let flag = arg.as_str();
+			if matches!(flag, "--no-baseline" | "--baseline") && !matches!(own.baseline, Baseline::Auto) {
+				return Err(format!(
+					"--baseline and --no-baseline are mutually exclusive and cannot be repeated\n\n{USAGE}"
+				));
+			}
+			if flag == "--no-baseline" {
+				own.baseline = Baseline::Disabled;
+				continue;
+			}
 			if !matches!(
 				flag,
 				"--target" | "--with" | "--with-default" | "--import" | "--api" | "--baseline"
@@ -712,10 +749,7 @@ impl Own {
 				"--with" => own.with.push(absolute(value)?),
 				"--with-default" => own.defaults.push(absolute(value)?),
 				"--import" => own.imports.push(absolute(value)?),
-				"--baseline" if own.baseline.is_some() => {
-					return Err(format!("--baseline is given twice\n\n{USAGE}"));
-				}
-				"--baseline" => own.baseline = Some(absolute(value)?),
+				"--baseline" => own.baseline = Baseline::File(absolute(value)?),
 				_ if own.api.is_some() => return Err(format!("--api is given twice\n\n{USAGE}")),
 				_ => {
 					let api = absolute(value)?;
@@ -744,6 +778,7 @@ fn family(
 	imports: &[PathBuf],
 	platforms: &[String],
 	picks: &Picks<'_>,
+	previous: &mut Vec<(PathBuf, String)>,
 ) -> Result<PathBuf, String> {
 	let bytes = run_cargo(manifest, &["metadata", "--format-version", "1"], &[], picks)?;
 	let metadata: Metadata = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
@@ -897,6 +932,18 @@ fn family(
 	}
 	if root.exists() && !std::fs::read_to_string(&path).is_ok_and(|s| s.starts_with("# Generated by rust2-ffi.")) {
 		return Err(format!("--import: {} is not a generated family", root.display()));
+	}
+	// Cargo identifies path packages by directory. Check in place, keeping the
+	// three generated inputs until the callback accepts the new bindings.
+	if root.exists() {
+		for file in ["Cargo.toml", "src/lib.rs", "Cargo.lock"] {
+			let path = root.join(file);
+			match std::fs::read_to_string(&path) {
+				Ok(text) => previous.push((path, text)),
+				Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+				Err(e) => return Err(format!("reading {}: {e}", path.display())),
+			}
+		}
 	}
 	rust2_ir::write(&path, &text)?;
 	rust2_ir::write(&root.join("src/lib.rs"), &rust)?;

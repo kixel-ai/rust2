@@ -144,10 +144,12 @@ The individual package descriptions below cover the standalone layout.
 1. Finds the earlier releases among the `<crate>-v<version>` GitHub releases, and their
    `api.json` assets: the newest below the crate's version, which the changelog follows,
    and the newest below it Cargo treats as compatible (the same leftmost nonzero part,
-   neither a prerelease), which each export passes as `--baseline`, so a release that
+   neither a prerelease), which each native export passes as `--baseline`, so a release that
    breaks its API without a breaking version fails
    ([The API lock](/ffi/README.md#the-api-lock)). A release without the asset fails the
-   build.
+   build. With no compatible predecessor, native exports pass `--no-baseline`. The web-only
+   export always passes it. Neither uses a local `api.json` that may cover different targets
+   or features.
 2. Stages each target's API on the host whose C toolchain its build scripts need: each
    package's below, and those the sdist builds on, `x86_64-unknown-linux-musl`,
    `aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, and `aarch64-pc-windows-msvc`, since

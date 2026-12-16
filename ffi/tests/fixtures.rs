@@ -5995,6 +5995,53 @@ fn diagnostics(output: &Output, helps: bool) -> Vec<String> {
 	errors
 }
 
+#[test]
+fn auto_baseline() {
+	let dir = package("auto_baseline", &[]);
+	let baseline = dir.join("api.json");
+	let _ = std::fs::remove_file(&baseline);
+	let cli = |mode: &str, path: &Path| {
+		let mut cmd = rust2_ffi();
+		cmd.arg("--manifest-path")
+			.arg(dir.join("Cargo.toml"))
+			.arg(mode)
+			.arg(path)
+			.env("CARGO_TARGET_DIR", dir.join("build"));
+		cmd
+	};
+	let out = dir.join("out");
+	run(&mut cli("--out", &out));
+	let api = out.join("api.json");
+	let before = std::fs::read(&api).unwrap();
+	std::fs::write(&baseline, &before).unwrap();
+	write_all(&dir, &[("src/lib.rs", "pub fn two() -> u32 { 2 }\n")]);
+	let fails = |cmd: &mut Command, message: &str| {
+		let output = output(cmd);
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			!output.status.success() && stderr.contains(message),
+			"{cmd:?}: {stderr}"
+		);
+	};
+	fails(
+		&mut cli("--out", &out),
+		"the API breaks the baseline at fn `auto_baseline::one`",
+	);
+	assert_eq!(std::fs::read(&api).unwrap(), before);
+	fails(&mut cli("--out", &dir), "the api.json the export writes");
+	run(cli("--out", &out).arg("--no-baseline"));
+	fails(cli("--out", &dir).arg("--baseline").arg(&api), "would overwrite");
+	run(cli("--out", &dir.join("other")).arg("--baseline").arg(&api));
+	assert_eq!(std::fs::read(&baseline).unwrap(), before);
+	fails(
+		cli("--out", &out).arg("--baseline").arg(&api).arg("--no-baseline"),
+		"mutually exclusive",
+	);
+	for mode in ["--census", "--api"] {
+		fails(cli(mode, &out).arg("--no-baseline"), "with --out");
+	}
+}
+
 /// Cleanup must refuse a baseline anywhere below a replaced directory, and adding a thrown
 /// type can remove a Swift overload without changing its Rust function.
 fn lock_host() {
@@ -7887,6 +7934,35 @@ fn family_imports() {
 	assert_eq!(header.matches("family_net_path_Client_new(").count(), 1);
 	assert!(header.contains("family_mux_read(const family_net_path_Client *"));
 	assert!(!header.contains("family_mux_family_net"));
+	// A rejected re-export must leave the facade that the old bindings depend on intact.
+	let baseline = dir.join("mux/api.json");
+	std::fs::copy(dir.join("upper/api.json"), &baseline).unwrap();
+	let facade = dir.join("upper/family/Cargo.toml");
+	let previous = std::fs::read_to_string(&facade).unwrap();
+	let lock = dir.join("upper/family/Cargo.lock");
+	let locked = std::fs::read(&lock).unwrap();
+	step::write(&manifest, original.replace("0.1.0", "0.2.0"));
+	let source = dir.join("mux/src/lib.rs");
+	let before = std::fs::read_to_string(&source).unwrap();
+	step::write(&source, "pub use renamed::path::Client;");
+	let output = upper.output().unwrap();
+	failed(&output, "removed family function");
+	let error = String::from_utf8(output.stderr).unwrap();
+	assert!(
+		error.contains("breaks the baseline") && error.contains("read"),
+		"{error}"
+	);
+	assert_eq!(std::fs::read_to_string(&facade).unwrap(), previous);
+	assert_eq!(std::fs::read(&lock).unwrap(), locked);
+	step::write(&source, before);
+	run(&mut upper);
+	assert!(
+		std::fs::read_to_string(&facade)
+			.unwrap()
+			.contains("version = \"0.2.0\"")
+	);
+	std::fs::remove_file(baseline).unwrap();
+	run(&mut upper);
 	// A stale contract fails even when the upper crate's export is cached.
 	let path = dir.join("lower/api.json");
 	let mut abi: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();

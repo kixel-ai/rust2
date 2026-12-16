@@ -2785,7 +2785,7 @@ def export(args):
         # The export keeps a go.mod in go/, whose module its packages import each other by.
         (out / "go").mkdir(parents=True, exist_ok=True)
         (out / "go" / "go.mod").write_text(f"module {args.go_module}\n\ngo 1.24\n", newline="\n", encoding="utf-8")
-    baseline = ["--baseline", Path(args.baseline).resolve()] if args.baseline else []
+    baseline = ["--baseline", Path(args.baseline).resolve()] if args.baseline else ["--no-baseline"]
     exporter(args.manifest_path, args.features, "--target", live, *withs, *baseline, "--out", out,
              limits=args.exclude_features)
 
@@ -4710,8 +4710,8 @@ def web(args):
         out.mkdir(parents=True, exist_ok=True)
         exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--api", staged, flags=flags, env=profile)
         variant = ["--with-default", staged]
-    exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir, *variant, env=profile,
-             limits=args.exclude_features)
+    exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir, *variant,
+             "--no-baseline", env=profile, limits=args.exclude_features)
     for flag in WEB_RUSTFLAGS:
         feature = flag.removeprefix("-Ctarget-feature=+")
         if not proves(export_dir, feature):

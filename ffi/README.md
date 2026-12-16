@@ -11,7 +11,7 @@ be refused, and the census also lists API items left out by those rules.
 what each refusal asks you to change.
 
 ```bash
-rust2-ffi (--out dir | --census dir | --api file) [--manifest-path Cargo.toml] [--target triple]... [--with file]... [--with-default file]... [--import api.json]... [--baseline api.json] [-- cargo args]
+rust2-ffi (--out dir | --census dir | --api file) [--manifest-path Cargo.toml] [--target triple]... [--with file]... [--with-default file]... [--import api.json]... [--baseline api.json | --no-baseline] [-- cargo args]
 nix run github:kixel-ai/rust2/<rev>#ffi -- --out ffi   # pinned to a revision, under the caller's cargo
 ```
 
@@ -82,7 +82,7 @@ build of an unchanged export stays fresh. In `python/packages/`, `swift/packages
 handwritten siblings and refuses conflicting destinations or symlinks before cleanup. An export whose bindings are generated from what the last one into the
 same directory had, as after an edit inside a function body, which moves only spans, generates
 none of them again: it keeps a record of each file it wrote in the check's target directory,
-and once each is still as written, writes only `api.json` again. A `--baseline`, or a
+and once each is still as written, writes only `api.json` again. A baseline check, or a
 target directory emptied, generates every file. The crate's version, `0.0.0+<hash>`, hashes its Rust sources and
 manifest, so exports that differ build apart in a target directory they share.
 
@@ -357,8 +357,10 @@ The release builder preserves shared features when staging that API.
 ## The API lock
 
 Each export writes its API, merged across every target it serves, to `api.json` in `--out`,
-with the staged API and each binding's name table. `--baseline file` fails the export, writing nothing, where its
-API breaks the one in `file`, with an error at each item that names how:
+with the staged API and each binding's name table. Commit that file beside the package's
+`Cargo.toml` to check it automatically on future exports. With no file there, the first export
+needs no baseline. Use `--baseline file` to check a different baseline instead. A break fails
+the export before it writes the bindings, with an error at each affected item:
 
 - an item removed, or no longer on one of the baseline's targets, and a target the baseline
   serves that the export does not;
@@ -398,10 +400,9 @@ structure checked, reporting each break before the error that it lacks names, so
 re-export with this version accepts no break that check would have caught. A binding
 rename that follows from a C rename is reported once, as the C rename.
 
-The baseline is a lockfile, not config: the consumer commits it beside `Cargo.lock`, the
-export reads it only to compare, and the export is the same with or without it. It refuses a
-baseline that is the `api.json` it would write. To accept a
-break, export without `--baseline` and commit the `api.json` it writes. Its spans are relative
+Keep the baseline outside `--out`. The exporter refuses to overwrite a baseline it checks.
+To accept a break, export with `--no-baseline` and replace the committed `api.json` with
+the new export's copy. Only `--out` accepts either baseline flag. The API's spans are relative
 to the workspace and cargo's home, as a staged API's are, so a removed item's error points
 where it was while its file is unchanged.
 

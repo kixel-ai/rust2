@@ -411,7 +411,7 @@ fn locked(
 		Some((then, now)) => crate::lock::name_breaks(then, now, &base.api, abi),
 	};
 	let help = format!(
-		"to accept the break, export without --baseline and replace {} with the export's {API_FILE}",
+		"to accept the break, export with --no-baseline and replace {} with the export's {API_FILE}",
 		path.display()
 	);
 	for b in &breaks {
