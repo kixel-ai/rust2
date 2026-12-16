@@ -3535,6 +3535,7 @@ dependencies = [
  "anyhow",
  "cargo-platform",
  "clap",
+ "glob",
  "guppy",
  "jobserver",
  "landlock",

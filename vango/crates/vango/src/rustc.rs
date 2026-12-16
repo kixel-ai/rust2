@@ -56,7 +56,7 @@ pub fn links(unit: &Unit) -> bool {
 /// Whether rustc invokes a linker rather than its internal archiver.
 pub fn external_link(unit: &Unit) -> bool {
 	match unit.mode {
-		Mode::Check | Mode::RunCustomBuild | Mode::Doctest => false,
+		Mode::Check | Mode::CheckTest | Mode::RunCustomBuild | Mode::Doctest => false,
 		Mode::Test => true,
 		Mode::Build => unit.target.crate_types.iter().any(|t| {
 			matches!(
@@ -105,7 +105,7 @@ pub fn compile(
 		.map(String::from),
 	);
 
-	let test = unit.mode == Mode::Test;
+	let test = matches!(unit.mode, Mode::Test | Mode::CheckTest);
 	if test {
 		if !unit.target.harness {
 			args.extend(["--cfg".into(), "test".into()]);
@@ -123,8 +123,8 @@ pub fn compile(
 	}
 	args.push(
 		match unit.mode {
+			Mode::Check | Mode::CheckTest => "--emit=dep-info,metadata",
 			Mode::Test if session.mir.is_some() => "--emit=metadata",
-			Mode::Check => "--emit=dep-info,metadata",
 			Mode::Build if emits_rlib(unit) => "--emit=dep-info,metadata,link",
 			_ => "--emit=dep-info,link",
 		}
@@ -256,8 +256,16 @@ pub fn compile(
 			.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
 	{
 		env.insert("CARGO_TARGET_TMPDIR".into(), utf8(&layout.tmp)?.into());
+		// Checks declare every path, even when a feature gate prevents building the binary.
+		if unit.mode == Mode::CheckTest {
+			for bin in package.targets.iter().filter(|t| t.kind.contains(&TargetKind::Bin)) {
+				env.insert(
+					format!("CARGO_BIN_EXE_{}", bin.name),
+					utf8(&layout.dest.join(platform.exe(&bin.name)))?.into(),
+				);
+			}
+		}
 	}
-
 	bin_exes(session, deps, &mut env)?;
 
 	// The package's own build script applies to every one of its targets.

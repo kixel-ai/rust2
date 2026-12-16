@@ -596,12 +596,7 @@ impl Manifest {
 			&package.categories,
 			&package.exclude,
 		);
-		let _ = (
-			&package.include,
-			&package.publish,
-			&package.default_run,
-			&package.metadata,
-		);
+		let _ = (&package.include, &package.publish, &package.metadata);
 		let edition = self.edition(workspace)?;
 		let readme = match self.path_field(workspace, &package.readme, "readme")? {
 			None => ["README.md", "README.txt", "README"]
@@ -658,6 +653,7 @@ impl Manifest {
 		}
 		Ok(Package {
 			id: context.id,
+			default_run: package.default_run.clone(),
 			name: package.name.clone(),
 			version: self.version(workspace)?,
 			source: context.source,
@@ -956,6 +952,7 @@ impl Manifest {
 				edition: edition_name,
 				required_features: Vec::new(),
 				test: false,
+				bench: false,
 				doctest: false,
 				harness: true,
 			});
@@ -1051,10 +1048,13 @@ impl Manifest {
 		if toml.plugin.is_some() {
 			bail!("{}: target `{name}` sets the removed `plugin` key", self.path.display());
 		}
-		let _ = (toml.bench, toml.doc, toml.doc_scrape_examples);
+		let _ = (toml.doc, toml.doc_scrape_examples);
 		let path = toml.path.as_deref().expect("paths are inferred first");
 		Ok(Target {
 			name: name.to_owned(),
+			bench: toml
+				.bench
+				.unwrap_or(!kind.contains(&TargetKind::Example) && !kind.contains(&TargetKind::Test)),
 			kind,
 			crate_types,
 			src_path: self.dir().join(normalize(Path::new(path))),

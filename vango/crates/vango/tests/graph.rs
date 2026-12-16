@@ -135,10 +135,123 @@ fn assert_cases_with(root: &Path, cases: &[(&str, &[&str])], env: &[(&str, &str)
 }
 
 #[test]
+fn default_run_graph_matches_selected_binary() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write_with(dir.path(), |root| {
+		let manifest = root.join("tools/gen/Cargo.toml");
+		let text = fs::read_to_string(&manifest).unwrap();
+		fs::write(manifest, text.replace("[package]", "[package]\ndefault-run='explicit'")).unwrap();
+	});
+	// Cargo run panics after printing its unit graph when it tries to launch a nonexistent artifact.
+	// Compare against the same build and exercise actual launching separately.
+	let mut cargo = fixture::cargo();
+	cargo.current_dir(&root).env("RUSTC_BOOTSTRAP", "1").args([
+		"build",
+		"-p",
+		"tools-gen",
+		"--bin",
+		"explicit",
+		"--unit-graph",
+		"-Zunstable-options",
+		"--locked",
+	]);
+	let mut vango = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut vango);
+	vango.current_dir(&root).args(["units", "--of", "run"]);
+	assert_eq!(normalize(&graph(cargo)), normalize(&graph(vango)));
+
+	// A default selects a name across the workspace, which must still be unambiguous.
+	fs::create_dir_all(root.join("app/src/bin")).unwrap();
+	fs::write(root.join("app/src/bin/explicit.rs"), "fn main() {}").unwrap();
+	let mut run = Command::new(env!("CARGO_BIN_EXE_vango"));
+	fixture::scrub(&mut run);
+	let output = run.current_dir(&root).args(["units", "--of", "run"]).output().unwrap();
+	assert!(!output.status.success());
+}
+
+#[test]
+fn explicit_doctests_override_discovery() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write_with(dir.path(), |root| {
+		let path = root.join("tools/gen/Cargo.toml");
+		let text = fs::read_to_string(&path).unwrap();
+		fs::write(path, format!("{text}\n[lib]\ndoctest=false\n")).unwrap();
+	});
+	assert_cases(
+		&root,
+		&[("test", &["-p", "tools-gen", "--doc"]), ("test", &["-p", "tools-gen"])],
+		&[],
+	);
+}
+
+#[test]
+fn dependency_features_gate_named_targets_and_integration_binaries() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write_with(dir.path(), |root| {
+		let path = root.join("tools/gen/Cargo.toml");
+		let text = fs::read_to_string(&path).unwrap();
+		fs::write(
+			path,
+			format!(
+				r#"{text}
+required-features = ["my-helper/extra"]
+[dependencies]
+my-helper = {{ package = "helper", path = "../../helper" }}
+"#
+			),
+		)
+		.unwrap();
+	});
+	assert_cases(
+		&root,
+		&[
+			("test", &["-p", "tools-gen", "--test", "check"]),
+			("test", &["-p", "tools-gen", "--test", "check", "-F", "my-helper/extra"]),
+			(
+				"build",
+				&["-p", "tools-gen", "--bin", "explicit", "-F", "my-helper/extra"],
+			),
+		],
+		&[],
+	);
+}
+
+#[test]
+fn target_patterns_and_workspace_exclusions_match_cargo() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	assert_cases(
+		&root,
+		&[
+			(
+				"build",
+				&["--workspace", "--exclude", "tools-*", "--exclude", "app@0.1.0"],
+			),
+			("test", &["--test", "c*"]),
+			("check", &["--bin", "[fd]i*", "--example", "d?mo"]),
+		],
+		&[],
+	);
+}
+
+#[test]
 fn unit_graph_matches_cargo() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = fixture::write(dir.path());
 	let cases: &[(&str, &[&str])] = &[
+		("build", &["-p", "dep", "-F", "helper/extra"]),
+		("test", &["-p", "tools-gen", "--lib"]),
+		("test", &["-p", "tools-gen", "--test", "check"]),
+		("test", &["--doc", "-p", "app"]),
+		("test", &["-p", "tools-gen", "--examples"]),
+		("build", &["--bin", "explicit"]),
+		("build", &["--example", "demo"]),
+		("build", &["--workspace", "--exclude", "tools-gen"]),
+		("build", &["-p", "tools-gen", "--all-targets"]),
+		("check", &["-p", "app", "--tests"]),
+		("clippy", &["-p", "tools-gen", "--all-targets"]),
+		("bench", &["-p", "tools-gen"]),
+		("bench", &["--bench", "speed"]),
 		("build", &["--workspace"]),
 		("build", &["--workspace", "-F", "extra"]),
 		("build", &["--workspace", "-F", "renamed/extra"]),

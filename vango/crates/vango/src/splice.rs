@@ -210,7 +210,8 @@ impl Splicer {
 			});
 		}
 		Ok(Self {
-			enabled: AtomicBool::new(true),
+			// Keep-going publishes independent outputs even if the whole-graph splice phase cannot run.
+			enabled: AtomicBool::new(!session.keep_going),
 			archive,
 			own,
 			refusals,
@@ -314,7 +315,7 @@ fn refuse_dependents(session: &Session, index: usize, dependents: &[Vec<usize>])
 			let unit = &units[dependent];
 			let name = || describe(session, unit);
 			match unit.mode {
-				Mode::Check => continue,
+				Mode::Check | Mode::CheckTest => continue,
 				// Doctests compile against the edit itself (see [`archive`]), which only works when
 				// nothing else they link was compiled against the library as it last built.
 				Mode::Doctest => {

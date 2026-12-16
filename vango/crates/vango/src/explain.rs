@@ -457,9 +457,12 @@ fn directory(config: &crate::Config, root: &Path) -> PathBuf {
 		.join("vango/.explain")
 }
 
-pub fn last(manifest: Option<PathBuf>, json: bool) -> Result<()> {
+pub fn last(manifest: Option<PathBuf>, target_dir: Option<PathBuf>, json: bool) -> Result<()> {
 	let cwd = std::env::current_dir()?;
-	let config = crate::Config::load(&cwd)?;
+	let mut config = crate::Config::load(&cwd)?;
+	if let Some(dir) = target_dir {
+		config.target_dir = Some(cwd.join(dir));
+	}
 	let workspace = crate::Workspace::load(manifest.as_deref(), &cwd, &config.sources)?;
 	let dir = directory(&config, &workspace.root);
 	let key = fs::read_to_string(dir.join("last")).context("no local vango build trace")?;

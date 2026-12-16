@@ -75,6 +75,14 @@ impl Layout {
 		}
 	}
 
+	pub fn published(&self, unit: &Unit) -> PathBuf {
+		if unit.target.is_example() {
+			self.dest.join("examples")
+		} else {
+			self.dest.clone()
+		}
+	}
+
 	pub fn stamp(&self, meta: &str) -> PathBuf {
 		self.stamps.join(format!("{meta}.json"))
 	}

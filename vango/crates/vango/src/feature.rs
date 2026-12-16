@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use anyhow::{Context, Result, bail};
 
 use crate::{
-	package::{Dependency, DependencyKind, Package, PackageId, TargetKind},
+	package::{Dependency, DependencyKind, Package, PackageId, Target, TargetKind},
 	toolchain::Platform,
 	workspace::Workspace,
 };
@@ -23,6 +23,7 @@ pub enum For {
 pub struct Edge {
 	pub kind: Kind,
 	pub package: PackageId,
+	manifest_name: String,
 	pub extern_name: String,
 	pub for_: For,
 }
@@ -45,6 +46,23 @@ pub struct Resolved {
 impl Resolved {
 	pub fn features(&self, package: &PackageId, for_: For) -> Option<&BTreeSet<String>> {
 		self.features.get(&(package.clone(), for_))
+	}
+
+	/// Dependency-qualified requirements use the manifest key, before rustc crate-name normalization.
+	pub fn enabled(&self, id: &PackageId, for_: For, target: &Target) -> bool {
+		target
+			.required_features
+			.iter()
+			.all(|required| match required.split_once('/') {
+				Some((name, feature)) => self.edges(id, for_).any(|edge| {
+					edge.manifest_name == name
+						&& self
+							.features(&edge.package, edge.for_)
+							.expect("resolved dependency")
+							.contains(feature)
+				}),
+				None => self.features(id, for_).expect("resolved root").contains(required),
+			})
 	}
 
 	pub fn edges(&self, package: &PackageId, for_: For) -> impl Iterator<Item = &Edge> {
@@ -81,6 +99,7 @@ pub fn resolve(
 		resolved: Resolved::default(),
 		active: HashSet::new(),
 		weak: HashMap::new(),
+		member_features: HashMap::new(),
 	};
 	let mut requested: BTreeMap<&PackageId, Vec<String>> = BTreeMap::new();
 	for root in roots {
@@ -119,6 +138,23 @@ pub fn resolve(
 				matched = true;
 			}
 		}
+		// Prefer dependency edges: they activate optional dependencies and choose the host
+		// graph for build dependencies. An unrelated member must not become a build root.
+		if !matched
+			&& let Some((name, value)) = feature.split_once('/')
+			&& let Some(member) = workspace.members.iter().find(|id| workspace.package(id).name == name)
+		{
+			anyhow::ensure!(
+				workspace.package(member).features.contains_key(value),
+				"no feature named `{value}` on {name}"
+			);
+			resolver
+				.member_features
+				.entry(member.clone())
+				.or_default()
+				.push(value.into());
+			continue;
+		}
 		if !matched {
 			bail!("no selected package has feature '{feature}'");
 		}
@@ -140,6 +176,8 @@ struct Resolver<'a> {
 	/// The selected packages, whose dev-dependencies a test build uses.
 	dev: HashSet<PackageId>,
 	resolved: Resolved,
+	/// Apply member-qualified features only where the dependency graph reaches that member.
+	member_features: HashMap<PackageId, Vec<String>>,
 	/// Optional dependencies enabled by name, per `(package, For)`.
 	active: HashSet<(PackageId, For, String)>,
 	/// `dep?/feature` values waiting for `dep` to be enabled.
@@ -150,6 +188,11 @@ impl Resolver<'_> {
 	fn package(&mut self, id: &PackageId, for_: For, features: &[String]) -> Result<()> {
 		if let std::collections::hash_map::Entry::Vacant(entry) = self.resolved.features.entry((id.clone(), for_)) {
 			entry.insert(BTreeSet::new());
+			if let Some(values) = self.member_features.get(id).cloned() {
+				for value in values {
+					self.value(id, for_, &value)?;
+				}
+			}
 			for index in self.applicable(id, for_) {
 				if !self.workspace.package(id).dependencies[index].optional {
 					self.dependency(id, for_, index, &[])?;
@@ -289,6 +332,7 @@ impl Resolver<'_> {
 		self.resolved.edges.entry((id.clone(), for_)).or_default().insert(Edge {
 			kind,
 			package: target.clone(),
+			manifest_name: dep.toml_name().to_owned(),
 			extern_name,
 			for_: dep_for,
 		});

@@ -1,12 +1,14 @@
-# [M] Add Cargo CLI target selectors, subcommands, and lockfile-less fetch handoff
+# [M] Emit Cargo-compatible Vango diagnostics and artifact messages
 
 ## Goal
 
-Give `vango` the Cargo target selection flags, core subcommands, and seamless lockfile-less fetch workflow required to develop and test large external workspaces (`tokio`, `quinn`, `hyper`, `bevy`) without compiling every example or integration test unconditionally or manually pre-running `cargo fetch --locked`.
-
-Non-goals: reimplementing crates.io version resolution inside `vango-graph` (use `cargo generate-lockfile` / `cargo fetch` handoff only when `Cargo.lock` or unpacked crates are missing), or adding `cargo publish` / `cargo add`.
+Support Cargo's `--message-format` for Vango build, check, test, bench, run and clippy commands, including cached actions.
 
 ## Plan
+
+Keep this separate from target selection. Cargo's JSON protocol reports artifacts per target, while Vango can link several test targets into one executable. Preserve the target identity and launch information for each artifact independently of rendering or replaying compiler diagnostics. Differential-test JSON streams against Cargo, including failed builds and warm cache hits.
+
+The original CLI decisions below define the existing commands to cover. Only message formatting remains.
 
 Decided 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ add essential Cargo CLI selectors and lockfile-less `cargo fetch` handoff to `vango` so external library repos (`tokio`, `quinn`, `hyper`, `serde`) work smoothly without a permanent Cargo subprocess on hot builds (rejected: requiring manual `cargo fetch --locked` and committed lockfiles forever; adding `cargo --unit-graph` fallback).
 
@@ -17,4 +19,3 @@ Decided 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ add essential Ca
 - **Seamless fetch & daemon UX:**
   - When `Cargo.lock` is missing or a locked registry/git package is not yet unpacked under `CARGO_HOME` (and `--offline`/`--frozen` is not set), run `cargo fetch` once (or `cargo generate-lockfile` + `cargo fetch` when unlocked) and proceed directly with `vango`'s native graph load.
   - Keep zero Cargo subprocesses on every subsequent build once packages are unpacked.
-- **Verify:** differential-test target selection (`--lib`, `--test`, `--bin`, `--example`, `--exclude`, `run`, `clippy`) against `cargo --unit-graph` and test a lockfile-less workspace end-to-end.

@@ -4247,3 +4247,258 @@ fn runner_selected_listing_and_native_failure_keep_libtest_output() {
 	let xml = fs::read_to_string(h.root.join("failed.xml")).unwrap();
 	assert!(xml.contains("native detail"), "{xml}");
 }
+
+#[test]
+fn integration_checks_load_the_packages_own_proc_macro() {
+	let harness = Harness::new();
+	for command in ["check", "clippy"] {
+		harness.vango(&[command, "-p", "macros", "--test", "expand"]);
+	}
+}
+
+#[test]
+fn gated_binaries_are_declared_during_checks_and_count_for_run() {
+	let harness = Harness::small_app(
+		r#"[features]
+extra = []
+[[bin]]
+name = "gated"
+required-features = ["extra"]
+"#,
+		"",
+		|root| {
+			fs::remove_file(root.join("app/build.rs")).unwrap();
+			fs::create_dir_all(root.join("app/src/bin")).unwrap();
+			fs::write(root.join("app/src/bin/gated.rs"), "compile_error!(\"gated\");").unwrap();
+			fs::write(root.join("app/src/main.rs"), "fn main() {}").unwrap();
+			fs::write(
+				root.join("app/tests/run.rs"),
+				"const _: &str = env!(\"CARGO_BIN_EXE_gated\");",
+			)
+			.unwrap();
+		},
+	);
+	harness.vango(&["check", "-p", "app", "--test", "run"]);
+	let reject = |args: &[&str], reason: &str| {
+		let output = harness.command(args).output().unwrap();
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			!output.status.success() && stderr.contains(reason),
+			"{args:?}: {stderr}"
+		);
+	};
+	reject(&["units", "--of", "run", "-p", "app"], "one executable");
+	reject(&["units", "--of", "run", "-p", "app", "--bin", "a*"], "glob");
+	reject(&["units", "-p", "app", "--bin", "gat*"], "extra");
+}
+
+#[test]
+fn invalid_selectors_never_expand_to_all_or_pass_vacuously() {
+	let harness = Harness::new();
+	for option in ["--no-run", "--filterset=all()", "--partition=count:1/2"] {
+		let out = harness.command(&["test", "--doc", option]).output().unwrap();
+		assert_eq!(out.status.code(), Some(2), "{option}");
+		assert!(String::from_utf8_lossy(&out.stderr).contains("cannot be used with"));
+	}
+	fs::remove_file(harness.root.join("tools/gen/src/lib.rs")).unwrap();
+	for args in [
+		&["units", "--test"][..],
+		&["units", "--bin"],
+		&["units", "--example"],
+		&["units", "--bench"],
+		&["units", "--bin", "file", "--bin"],
+		&["units", "--of", "test", "-p", "tools-gen", "--doc"],
+		&["units", "--test", "unknown*"],
+	] {
+		let out = harness.command(args).output().unwrap();
+		assert!(!out.status.success(), "{args:?}");
+	}
+}
+
+#[test]
+fn lockless_commands_and_selectors() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path();
+	for (path, text) in [
+		(
+			"Cargo.toml",
+			r#"[workspace]
+members=["app","dep"]
+resolver="3"
+"#,
+		),
+		(
+			"app/Cargo.toml",
+			r#"[package]
+name="app"
+version="0.1.0"
+edition="2024"
+default-run="chosen"
+[dependencies]
+alias={package="dep",path="../dep"}
+[[bench]]
+name="measure"
+harness=false
+"#,
+		),
+		(
+			"dep/Cargo.toml",
+			"[package]\nname='dep'\nversion='0.1.0'\nedition='2024'\n[features]\nextra=[]\n",
+		),
+		("dep/src/lib.rs", "#[cfg(feature=\"extra\")] pub fn answer()->u8 {42}"),
+		(
+			"app/src/bin/chosen.rs",
+			r#"fn main(){
+ let exe=std::env::current_exe().unwrap();
+ assert_eq!(exe.file_stem().unwrap(),"chosen");
+ std::fs::File::options().write(true).open(exe.with_file_name(".lock")).unwrap().try_lock().unwrap();
+ println!("{} {}",alias::answer(),std::env::args().nth(1).unwrap())
+}"#,
+		),
+		("app/src/main.rs", "fn main(){}"),
+		("app/src/lib.rs", "#[test] fn works(){assert_eq!(2+2,4)}"),
+		("app/examples/broken.rs", "compile_error!(\"unselected example\");"),
+		(
+			"app/tests/it.rs",
+			"#[test] fn check(){let _=env!(\"CARGO_BIN_EXE_chosen\");}",
+		),
+		(
+			"app/benches/measure.rs",
+			r#"fn main(){println!("measure {:?}",std::env::args().skip(1).collect::<Vec<_>>())}"#,
+		),
+	] {
+		let path = root.join(path);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, text).unwrap();
+	}
+	let cmd = |name: &str| {
+		let mut c = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut c);
+		c.current_dir(root).args([
+			name,
+			"-p",
+			"app",
+			"--target-dir",
+			"out",
+			"--no-cache",
+			"-F",
+			"dep/extra",
+		]);
+		c
+	};
+	for flag in ["--offline", "--frozen", "--locked"] {
+		assert!(!cmd("check").arg(flag).output().unwrap().status.success());
+		assert!(!root.join("Cargo.lock").exists());
+	}
+	fixture::run(cmd("check").args(["--tests"]));
+	assert!(root.join("Cargo.lock").is_file());
+	let dest = root.join("out/vango/debug");
+	assert!(dest.is_dir());
+	assert!(!dest.join(format!("chosen{}", std::env::consts::EXE_SUFFIX)).exists());
+	let hot = |name: &str, args: &[&str]| {
+		let output = cmd(name)
+			.env("CARGO", root.join("must-not-run"))
+			.args(args)
+			.output()
+			.unwrap();
+		assert!(
+			output.status.success(),
+			"{name} {args:?}: {}",
+			String::from_utf8_lossy(&output.stderr)
+		);
+		String::from_utf8(output.stdout).unwrap()
+	};
+	assert_eq!(hot("run", &["--", "hello"]).trim(), "42 hello");
+	hot("test", &["--lib", "--no-run", "--frozen"]);
+	hot("test", &["--test", "it", "--no-run"]);
+	hot("check", &["--tests", "--clippy"]);
+	hot("clippy", &["--lib"]);
+	assert!(hot("bench", &["filter", "--bench", "measure", "--no-run"]).is_empty());
+	let bench = ["filter", "--bench", "measure", "--", "extra"];
+	let cargo = fixture::cargo()
+		.current_dir(root)
+		.args(["bench", "-p", "app", "-F", "alias/extra"])
+		.args(bench)
+		.output()
+		.unwrap();
+	assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
+	assert_eq!(hot("bench", &bench).as_bytes(), cargo.stdout);
+	fs::write(root.join("app/src/main.rs"), "compile_error!(\"broken main\");").unwrap();
+	let published = dest.join(format!("chosen{}", std::env::consts::EXE_SUFFIX));
+	fs::remove_file(&published).unwrap();
+	let failed = cmd("build")
+		.args(["-j1", "--keep-going", "--bins", "--examples"])
+		.output()
+		.unwrap();
+	assert!(published.is_file());
+	let stderr = String::from_utf8_lossy(&failed.stderr);
+	assert!(
+		!failed.status.success() && stderr.contains("broken main") && stderr.contains("unselected example"),
+		"{stderr}"
+	);
+}
+
+#[cfg(unix)]
+#[test]
+fn fetches_missing_git_checkout_once() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path();
+	let dep = root.join("dep");
+	fs::create_dir_all(dep.join("src")).unwrap();
+	fs::write(
+		dep.join("Cargo.toml"),
+		"[package]\nname='dep'\nversion='1.0.0'\nedition='2024'",
+	)
+	.unwrap();
+	fs::write(dep.join("src/lib.rs"), "pub fn call() {}").unwrap();
+	for args in [
+		&["init", "-q"][..],
+		&["add", "."],
+		&[
+			"-c",
+			"user.name=Fixture",
+			"-c",
+			"user.email=fixture@example.org",
+			"commit",
+			"--no-gpg-sign",
+			"-qm",
+			"fixture",
+		],
+	] {
+		fixture::run(
+			Command::new("git")
+				.current_dir(&dep)
+				.args(args)
+				.env("GIT_CONFIG_GLOBAL", "/dev/null"),
+		);
+	}
+	let url = url::Url::from_directory_path(&dep).unwrap();
+	fs::create_dir(root.join("src")).unwrap();
+	fs::write(root.join("src/lib.rs"), "pub fn call(){dep::call()}").unwrap();
+	fs::write(
+		root.join("Cargo.toml"),
+		format!("[package]\nname='app'\nversion='0.1.0'\nedition='2024'\n[dependencies]\ndep={{git='{url}'}}"),
+	)
+	.unwrap();
+	let cargo = root.join("fetch");
+	script(&cargo, "#!/bin/sh\necho \"$@\" >> calls\nexec \"$REAL_CARGO\" \"$@\"\n");
+	let command = || {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut cmd);
+		cmd.current_dir(root)
+			.env("REAL_CARGO", fixture::cargo().get_program())
+			.env("CARGO", &cargo)
+			.env("CARGO_HOME", root.join("home"))
+			.args(["check", "--no-cache"]);
+		cmd
+	};
+	fixture::run(&mut command());
+	fs::remove_dir_all(root.join("home/git/checkouts")).unwrap();
+	assert!(!command().arg("--offline").output().unwrap().status.success());
+	fixture::run(command().arg("--locked"));
+	fixture::run(&mut command());
+	assert_eq!(
+		fs::read_to_string(root.join("calls")).unwrap(),
+		"fetch\nfetch --locked\n"
+	);
+}

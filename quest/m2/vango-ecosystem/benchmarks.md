@@ -22,7 +22,3 @@ Non-goals: tuning `tokio` or `quinn` source code, measuring `vango` <-> Cargo cr
 ## Hosts
 
 - linux - `bench/build/vango.sh` reads Linux perf counters in the `build-experiments` Nix dev shell
-
-## Required
-
-- [Add Cargo CLI target selectors, subcommands, and lockfile-less fetch handoff](/quest/m2/vango-ecosystem/cli-and-fetch.md) - unblocks lockfile-less fetching and target selection on `tokio` and `quinn`

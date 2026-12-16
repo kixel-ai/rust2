@@ -10,7 +10,7 @@ publish = false
 [dependencies]
 anyhow = "1.0.105"
 cargo-platform = "0.3.3"
-glob = "0.3.3"
+glob = { workspace = true }
 proc-macro2 = { version = "1.0.107", default-features = false }
 rustc-stable-hash = "0.1.2"
 semver = "1.0.28"

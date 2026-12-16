@@ -16,6 +16,7 @@ mod profile;
 mod rustc;
 mod script;
 mod splice;
+mod targets;
 mod toolchain;
 mod unit;
 
@@ -31,7 +32,6 @@ use vango_graph::{package, source, workspace};
 
 use crate::{
 	config::Config,
-	feature::Request,
 	package::PackageId,
 	profile::Profiles,
 	toolchain::Toolchain,
@@ -55,6 +55,8 @@ enum Command {
 		#[arg(long, required = true)]
 		last: bool,
 		#[arg(long)]
+		target_dir: Option<PathBuf>,
+		#[arg(long)]
 		json: bool,
 		#[arg(long)]
 		manifest_path: Option<PathBuf>,
@@ -62,7 +64,32 @@ enum Command {
 	/// Compile the selected packages' libraries and binaries.
 	Build(Common),
 	/// Type-check the selected packages' libraries and binaries.
-	Check(Common),
+	Check {
+		#[command(flatten)]
+		common: Common,
+		#[arg(long)]
+		clippy: bool,
+	},
+	/// Check workspace targets with clippy-driver.
+	Clippy(Common),
+	/// Run a binary or example.
+	Run {
+		#[command(flatten)]
+		common: Common,
+		#[arg(trailing_var_arg = true)]
+		args: Vec<std::ffi::OsString>,
+	},
+	/// Build and run benchmarks sequentially.
+	Bench {
+		#[command(flatten)]
+		common: Common,
+		#[arg(long)]
+		no_run: bool,
+		/// Only run benchmarks whose names contain this filter.
+		filter: Option<std::ffi::OsString>,
+		#[arg(last = true)]
+		args: Vec<std::ffi::OsString>,
+	},
 	/// Build and run the selected packages' tests.
 	Test {
 		#[command(flatten)]
@@ -73,7 +100,7 @@ enum Command {
 		#[arg(long)]
 		no_fail_fast: bool,
 		/// Build the test binaries without running them.
-		#[arg(long)]
+		#[arg(long, conflicts_with = "doc")]
 		no_run: bool,
 		/// Only run tests whose names contain this filter.
 		filter: Vec<String>,
@@ -85,7 +112,7 @@ enum Command {
 	Units {
 		#[command(flatten)]
 		common: Common,
-		/// The command whose graph to print: `build`, `check`, or `test`.
+		/// The command whose graph to print.
 		#[arg(long, default_value = "build")]
 		of: String,
 	},
@@ -109,6 +136,20 @@ enum Command {
 
 #[derive(Args)]
 struct Common {
+	#[command(flatten)]
+	targets: targets::Targets,
+	#[arg(long, requires = "workspace", value_name = "SPEC")]
+	exclude: Vec<String>,
+	#[arg(long)]
+	target_dir: Option<PathBuf>,
+	#[arg(long)]
+	keep_going: bool,
+	#[arg(long)]
+	frozen: bool,
+	#[arg(long)]
+	offline: bool,
+	#[arg(long)]
+	locked: bool,
 	/// Print cache causes and the critical path after the command.
 	#[arg(long)]
 	explain: bool,
@@ -159,6 +200,8 @@ enum Build {
 
 /// Everything a command needs after loading the workspace.
 pub struct Session {
+	keep_going: bool,
+	command: UnitCommand,
 	build: Build,
 	mir: Option<mir::Driver>,
 	trace: explain::Trace,
@@ -203,13 +246,28 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 	match cli.command {
 		Command::Exec(action) => action.run(),
 		Command::Explain {
-			manifest_path, json, ..
+			manifest_path,
+			json,
+			target_dir,
+			..
 		} => {
-			explain::last(manifest_path, json)?;
+			explain::last(manifest_path, target_dir, json)?;
 			Ok(ExitCode::SUCCESS)
 		}
-		Command::Build(common) => build(common, UnitCommand::Build),
-		Command::Check(common) => build(common, UnitCommand::Check),
+		Command::Build(common) => execute(common, UnitCommand::Build, None),
+		Command::Check { common, clippy: false } => execute(common, UnitCommand::Check, None),
+		Command::Clippy(common) | Command::Check { common, clippy: true } => execute(common, UnitCommand::Clippy, None),
+		Command::Run { common, args } => execute(common, UnitCommand::Run, Some(args)),
+		Command::Bench {
+			common,
+			no_run,
+			filter,
+			args,
+		} => execute(
+			common,
+			UnitCommand::Bench,
+			(!no_run).then(|| filter.into_iter().chain(args).collect()),
+		),
 		Command::Test {
 			common,
 			mut options,
@@ -272,9 +330,12 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 				"build" => UnitCommand::Build,
 				"check" => UnitCommand::Check,
 				"test" => UnitCommand::Test,
+				"clippy" => UnitCommand::Clippy,
+				"run" => UnitCommand::Run,
+				"bench" => UnitCommand::Bench,
 				of => anyhow::bail!("unknown command `{of}`"),
 			};
-			anyhow::ensure!(!common.explain, "--explain requires build, check or test");
+			anyhow::ensure!(!common.explain, "--explain requires executing a build");
 			let session = load(&common, command, None)?;
 			println!("{}", serde_json::to_string(&exec::unit_graph(&session))?);
 			Ok(ExitCode::SUCCESS)
@@ -299,28 +360,60 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 	}
 }
 
-fn build(common: Common, command: UnitCommand) -> Result<ExitCode> {
+fn execute(common: Common, command: UnitCommand, args: Option<Vec<std::ffi::OsString>>) -> Result<ExitCode> {
 	let session = load(&common, command, None)?;
-	let result = exec::run(&session, &common);
-	session
-		.trace
-		.publish(&session, command, result.is_err(), common.explain);
-	result.map(|_| ExitCode::SUCCESS)
+	let result = exec::run(&session, &common).and_then(|outputs| match args {
+		Some(args) => harness::direct(&session, outputs, &args),
+		None => Ok(ExitCode::SUCCESS),
+	});
+	session.trace.publish(
+		&session,
+		command,
+		!result.as_ref().is_ok_and(|code| *code == ExitCode::SUCCESS),
+		common.explain,
+	);
+	result
 }
 
 fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options>) -> Result<Session> {
 	let cwd = env::current_dir()?;
 	let mut config = Config::load(&cwd)?;
-	if let Some(options) = options {
-		config.deny_warnings |= options.deny_warnings;
-		if options.clippy {
-			config.lint_driver.get_or_insert_with(|| "clippy-driver".into());
-		}
+	if let Some(dir) = &common.target_dir {
+		config.target_dir = Some(cwd.join(dir));
 	}
-	let workspace = Workspace::load(common.manifest_path.as_deref(), &cwd, &config.sources)?;
+	let clippy = command == UnitCommand::Clippy || options.is_some_and(|options| options.clippy);
+	if clippy {
+		config.lint_driver.get_or_insert_with(|| "clippy-driver".into());
+	}
+	config.deny_warnings |= options.is_some_and(|options| options.deny_warnings);
+	let read = || Workspace::load(common.manifest_path.as_deref(), &cwd, &config.sources);
+	let workspace = match read() {
+		Err(error)
+			if !common.offline
+				&& !common.frozen
+				&& error
+					.downcast_ref::<source::Missing>()
+					.is_some_and(|missing| !common.locked || matches!(missing, source::Missing::Package)) =>
+		{
+			let mut cargo = std::process::Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+			cargo.arg("fetch");
+			if common.locked {
+				cargo.arg("--locked");
+			}
+			if let Some(path) = &common.manifest_path {
+				cargo.arg("--manifest-path").arg(path);
+			}
+			let status = cargo.status().context("running cargo fetch")?;
+			anyhow::ensure!(status.success(), "cargo fetch failed with {status}");
+			read()?
+		}
+		result => result?,
+	};
 	let profiles = Profiles::new(&workspace.profiles, &config.profiles, config.incremental)?;
 	let requested = if common.release {
 		Some("release")
+	} else if command == UnitCommand::Bench && common.profile.is_none() {
+		Some("bench")
 	} else {
 		common.profile.as_deref()
 	};
@@ -329,7 +422,7 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 		&& config.lint_driver.is_some()
 		&& profiles.inherits_release(name)?
 	{
-		if options.is_some_and(|options| options.clippy) {
+		if clippy {
 			anyhow::bail!("--clippy cannot run on profile `{name}`, which builds as `release`; omit --clippy");
 		}
 		anyhow::bail!(
@@ -360,7 +453,8 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 		driver.configure(&mut toolchain)?;
 	}
 	let roots = select(&workspace, common, &cwd)?;
-	let request = Request {
+	let requests = common.targets.requests(command, &workspace, &roots, mir.is_some())?;
+	let features = feature::Request {
 		features: common.features.clone(),
 		all_features: common.all_features,
 		no_default_features: common.no_default_features,
@@ -370,8 +464,8 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 		&toolchain.host,
 		toolchain.platform(unit::CompileKind::Target),
 		&roots,
-		&request,
-		command == UnitCommand::Test,
+		&features,
+		requests.iter().any(|r| r.mode.dev(r.target)),
 	)?;
 	let build = |overlay: &std::collections::HashSet<crate::package::PackageId>| {
 		let options = unit::Options {
@@ -383,7 +477,7 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 			abort_tests: config.panic_abort_tests && toolchain.unstable,
 			overlay,
 		};
-		unit::build(&workspace, &resolved, &profiles, &options, &roots)
+		unit::build(&workspace, &resolved, &profiles, &options, &requests)
 	};
 	let mut graph = build(&Default::default())?;
 	let driver = if mir.is_some() {
@@ -415,6 +509,8 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 		None => std::thread::available_parallelism()?.get(),
 	};
 	Ok(Session {
+		command,
+		keep_going: common.keep_going,
 		build: Build::Ordinary,
 		mir,
 		trace: explain::Trace::new(&graph),
@@ -432,7 +528,30 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 /// Packages to build: `-p`, `--workspace`, the member containing `cwd`, or the default members.
 fn select(workspace: &Workspace, common: &Common, cwd: &Path) -> Result<Vec<PackageId>> {
 	if common.workspace {
-		return Ok(workspace.members.clone());
+		let mut exclude = std::collections::HashSet::new();
+		for spec in &common.exclude {
+			if spec.contains(['*', '?', '[']) {
+				let pattern =
+					glob::Pattern::new(spec).with_context(|| format!("invalid --exclude pattern `{spec}`"))?;
+				exclude.extend(
+					workspace
+						.members
+						.iter()
+						.filter(|id| pattern.matches(&workspace.package(id).name))
+						.cloned(),
+				);
+			} else {
+				exclude.extend(workspace.select(std::slice::from_ref(spec))?);
+			}
+		}
+		let selected: Vec<_> = workspace
+			.members
+			.iter()
+			.filter(|id| !exclude.contains(*id))
+			.cloned()
+			.collect();
+		anyhow::ensure!(!selected.is_empty(), "all workspace members excluded");
+		return Ok(selected);
 	}
 	if !common.packages.is_empty() {
 		return workspace.select(&common.packages);

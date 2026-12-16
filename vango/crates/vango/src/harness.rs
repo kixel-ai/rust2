@@ -64,12 +64,12 @@ pub struct Options {
 	#[arg(long,default_value="30s",value_parser=duration)]
 	slow_timeout: Duration,
 	/// Select tests matching any nextest filterset.
-	#[arg(short = 'E', long)]
+	#[arg(short = 'E', long, conflicts_with = "doc")]
 	filterset: Vec<String>,
 	#[arg(skip)]
 	compiled: Vec<nextest_filtering::Filterset>,
 	/// Run one partition of each binary (count:M/N or hash:M/N).
-	#[arg(long)]
+	#[arg(long, conflicts_with = "doc")]
 	partition: Option<filter::Partition>,
 	/// Retry failed tests in fresh processes.
 	#[arg(long, default_value_t = 0)]
@@ -761,4 +761,55 @@ pub fn cross() -> Result<ExitCode> {
 	} else {
 		ExitCode::FAILURE
 	})
+}
+
+/// Launch programs with the caller's streams and clocks. Benchmarks run one at a time.
+pub fn direct(session: &Session, outputs: Outputs, args: &[OsString]) -> Result<ExitCode> {
+	let mut commands = Vec::new();
+	for &root in &session.graph.roots {
+		let unit = &session.graph.units[root];
+		let platform = session.toolchain.platform(unit.kind);
+		let runner = session.config.runner(&platform.triple, &platform.cfg)?;
+		let exe = if unit.mode == Mode::Build {
+			outputs
+				.layouts
+				.get(unit.kind)
+				.published(unit)
+				.join(platform.exe(&unit.target.name))
+		} else {
+			platform
+				.find_exe(&outputs.built[root].files)
+				.context("no benchmark executable")?
+				.clone()
+		};
+		let mut cmd = if let Some((program, flags)) = runner.split_first() {
+			let mut cmd = Command::new(program);
+			cmd.args(flags).arg(&exe);
+			cmd
+		} else {
+			Command::new(&exe)
+		};
+		let package = session.workspace.package(&unit.package);
+		let deps = views(session, &outputs, unit);
+		cmd.args(args)
+			.envs(rustc::runtime_env(session, package, unit, &deps)?)
+			.env(library_path_var(), library_path(session, &outputs, unit, &deps, None)?);
+		if unit.mode == Mode::Test {
+			cmd.current_dir(package.manifest_path.parent().context("missing package directory")?)
+				.arg("--bench");
+		}
+		commands.push((cmd, exe));
+	}
+	// A program can invoke Vango recursively or stay alive across subsequent builds.
+	drop(outputs);
+	for (mut cmd, exe) in commands {
+		let status = cmd.status().with_context(|| format!("running {}", exe.display()))?;
+		if !status.success() {
+			return Ok(status
+				.code()
+				.and_then(|code| u8::try_from(code).ok())
+				.map_or(ExitCode::FAILURE, ExitCode::from));
+		}
+	}
+	Ok(ExitCode::SUCCESS)
 }

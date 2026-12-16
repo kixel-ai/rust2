@@ -473,6 +473,22 @@ pub fn git_ident(url: &Url) -> Result<String> {
 	Ok(format!("{name}-{}", short_hash(canonical.as_str())))
 }
 
+/// A missing input that Cargo can supply with a single fetch.
+#[derive(Debug)]
+pub enum Missing {
+	Lock,
+	Package,
+}
+impl std::fmt::Display for Missing {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str(match self {
+			Self::Lock => "missing Cargo.lock, run `cargo generate-lockfile` to create it",
+			Self::Package => "missing package source",
+		})
+	}
+}
+impl std::error::Error for Missing {}
+
 /// The checkout of `source`'s locked commit, which Cargo names by an abbreviation of it.
 pub fn git_checkout(cargo_home: &Path, source: &GitSource) -> Result<PathBuf> {
 	let dir = cargo_home.join("git").join("checkouts").join(git_ident(&source.url)?);
@@ -487,12 +503,14 @@ pub fn git_checkout(cargo_home: &Path, source: &GitSource) -> Result<PathBuf> {
 		.collect();
 	match found.as_slice() {
 		[one] if one.join(".cargo-ok").is_file() => Ok(one.clone()),
-		[] | [_] => bail!(
-			"{} at {} is not checked out under {}; run `cargo fetch --locked`",
-			source.url,
-			source.commit,
-			dir.display()
-		),
+		[] | [_] => Err(Missing::Package).with_context(|| {
+			format!(
+				"{} at {} is not checked out under {}; run `cargo fetch --locked`",
+				source.url,
+				source.commit,
+				dir.display()
+			)
+		}),
 		_ => bail!("several checkouts in {} abbreviate {}", dir.display(), source.commit),
 	}
 }

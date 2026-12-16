@@ -121,7 +121,15 @@ pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	if linker.program.is_none() {
 		return Ok(Plan::Rustc);
 	}
-	if unit.mode == Mode::Test && shared_objects && !split && host && linker.is_cc() {
+	// Keep-going must finish independent links even if another root never compiles.
+	if !session.keep_going
+		&& session.command != crate::unit::Command::Bench
+		&& unit.mode == Mode::Test
+		&& shared_objects
+		&& !split
+		&& host
+		&& linker.is_cc()
+	{
 		Ok(Plan::Capture)
 	} else {
 		Ok(Plan::Exec)

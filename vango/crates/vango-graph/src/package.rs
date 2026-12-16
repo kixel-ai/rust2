@@ -41,6 +41,7 @@ pub struct Package {
 	/// As the manifest spells it, which is what `CARGO_PKG_RUST_VERSION` carries.
 	pub rust_version: Option<String>,
 	pub links: Option<String>,
+	pub default_run: Option<String>,
 	pub targets: Vec<Target>,
 	/// Explicit features plus the implicit feature of each optional dependency no `dep:` names.
 	pub features: BTreeMap<String, Vec<String>>,
@@ -58,6 +59,8 @@ pub struct Target {
 	#[serde(rename = "required-features", skip_serializing_if = "Vec::is_empty")]
 	pub required_features: Vec<String>,
 	pub test: bool,
+	#[serde(skip)]
+	pub bench: bool,
 	pub doctest: bool,
 	/// `false` for `harness = false`, which Cargo's metadata omits.
 	#[serde(skip)]

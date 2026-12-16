@@ -10,3 +10,4 @@ Non-goals: adding a `cargo --unit-graph` fallback inside `vango` (`vango-shim` c
 
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - core workspace orchestrator and shared caching core that this epic builds on
 - [Build-speed benchmark](/bench/build/README.md) - records the pinned `tokio` and `quinn` benchmark baselines alongside `moq` and `rust2`
+- [Cargo message formats](/quest/m2/vango-ecosystem/message-format.md) - handle diagnostics and unified test executables separately

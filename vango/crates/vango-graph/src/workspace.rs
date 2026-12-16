@@ -443,7 +443,11 @@ impl<'a> Loader<'a> {
 			}
 		}
 
-		let lock = Lock::read(&root_manifest.dir().join("Cargo.lock"))?;
+		let path = root_manifest.dir().join("Cargo.lock");
+		if !path.try_exists()? {
+			return Err(source::Missing::Lock).with_context(|| path.display().to_string());
+		}
+		let lock = Lock::read(&path)?;
 		Ok(Resolver {
 			lock,
 			path_index,
@@ -517,12 +521,14 @@ impl<'a> Loader<'a> {
 			Origin::Unpacked(registry) => {
 				let dir = registry.join(format!("{}-{}", entry.name, entry.version));
 				if !dir.join(".cargo-ok").is_file() {
-					bail!(
-						"{} v{} is not unpacked in {}; run `cargo fetch --locked`",
-						entry.name,
-						entry.version,
-						registry.display()
-					);
+					return Err(source::Missing::Package).with_context(|| {
+						format!(
+							"{} v{} is not unpacked in {}; run `cargo fetch --locked`",
+							entry.name,
+							entry.version,
+							registry.display()
+						)
+					});
 				}
 				Ok((self.roots.manifest(&dir.join("Cargo.toml"))?, None))
 			}

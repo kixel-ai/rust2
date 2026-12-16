@@ -139,7 +139,8 @@ pub fn mountable(session: &Session, unit: &Unit) -> bool {
 	let flags = &session.toolchain.platform(unit.kind).rustflags;
 	let rustdoc = (unit.mode == Mode::Doctest).then(|| env::var("RUSTDOCFLAGS").unwrap_or_default());
 	// User remaps and rustc's relative rpaths need the original directory layout.
-	(unit.profile.incremental || matches!(unit.mode, Mode::Test | Mode::Doctest))
+	session.command != crate::unit::Command::Bench
+		&& (unit.profile.incremental || matches!(unit.mode, Mode::Test | Mode::Doctest))
 		&& session.workspace.is_local(&unit.package)
 		&& !unit.profile.rpath
 		&& !flags
@@ -274,7 +275,9 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 		None
 	};
 	let toolchain = toolchain.finalize();
-	crate::harness::bridge::install(session, &mut layouts, toolchain.as_bytes())?;
+	if session.command != crate::unit::Command::Bench {
+		crate::harness::bridge::install(session, &mut layouts, toolchain.as_bytes())?;
+	}
 	let mut context = Ctx {
 		mounts,
 		summary,
@@ -290,7 +293,7 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 	// A splice that fails leaves its edited units stale, so building again without splicing
 	// rebuilds them and everything that depends on them.
 	let scheduled = (|| -> Result<_> {
-		let mut reuse = matches!(session.build, crate::Build::Ordinary);
+		let mut reuse = !session.keep_going && matches!(session.build, crate::Build::Ordinary);
 		if !reuse {
 			context.splicer.disable();
 		}
@@ -320,7 +323,7 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 		}
 	})()
 	.and_then(|(built, tests, links)| {
-		uplift(&context, &built)?;
+		uplift(&context, |root| Some(&built[root]))?;
 		Ok((built, tests, links))
 	});
 	let uploads = cache.drain();
@@ -411,7 +414,7 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 		let (sender, receiver) = mpsc::channel();
 		let mut running = 0;
 		loop {
-			if failure.is_none() {
+			if failure.is_none() || context.session.keep_going {
 				for index in ready.drain(..) {
 					let deps: Vec<_> = units[index]
 						.deps
@@ -477,7 +480,11 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 				Err(error) => {
 					running -= 1;
 					if !error.root_cause().is::<Cancelled>() {
-						context.failed.store(true, Ordering::Release);
+						if !context.session.keep_going {
+							context.failed.store(true, Ordering::Release);
+						} else if failure.is_some() {
+							eprintln!("error: {error:#}");
+						}
 						failure.get_or_insert(error);
 					}
 					continue;
@@ -493,6 +500,18 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 	});
 
 	if let Some(failure) = failure {
+		if context.session.keep_going {
+			// A pipelined library can finish before a dependency fails during codegen.
+			if let Err(error) = uplift(context, |root| {
+				let output = built[root].as_deref()?;
+				link::closure(units, root)
+					.iter()
+					.all(|&dep| built[dep].is_some())
+					.then_some(output)
+			}) {
+				eprintln!("error: {error:#}");
+			}
+		}
 		return Err(failure);
 	}
 	built
@@ -513,7 +532,7 @@ pub(crate) fn describe(session: &Session, unit: &Unit) -> String {
 
 fn kind_name(unit: &Unit) -> &'static str {
 	let kind = &unit.target.kind;
-	if unit.mode == Mode::Test {
+	if matches!(unit.mode, Mode::Test | Mode::CheckTest) {
 		"test"
 	} else if kind.contains(&TargetKind::Bin) {
 		"bin"
@@ -1561,7 +1580,7 @@ pub(crate) fn warned(diagnostics: &[u8]) -> Result<bool> {
 
 /// Copy root binaries and libraries out of `deps/` to `<profile>/` (examples to `examples/`) under
 /// their unhashed names, as Cargo's uplift does.
-fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
+fn uplift<'a>(context: &Ctx, built: impl Fn(usize) -> Option<&'a Built>) -> Result<()> {
 	let session = context.session;
 	for root in &session.graph.roots {
 		let unit = &session.graph.units[*root];
@@ -1569,14 +1588,12 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 			continue;
 		}
 		let layout = context.layouts.get(unit.kind);
-		let dest = &layout.dest;
-		let dir = if unit.target.kind.contains(&TargetKind::Example) {
-			dest.join("examples")
-		} else {
-			dest.clone()
+		let Some(completed) = built(*root) else {
+			continue;
 		};
+		let dir = layout.published(unit);
 		let platform = session.toolchain.platform(unit.kind);
-		let files = &built[*root].files;
+		let files = &completed.files;
 		let mut copies = Vec::new();
 		if unit.target.crate_types.contains(&CrateType::Bin)
 			&& let Some(exe) = platform.find_exe(files)
@@ -1602,7 +1619,7 @@ fn uplift(context: &Ctx, built: &[Arc<Built>]) -> Result<()> {
 			// `dylib` on wasm, and the linker may write no import or export file.
 			for (prefix, suffix) in platform.lib_files(*crate_type) {
 				if let Some(from) = output(prefix, suffix) {
-					let source = splice::archive(layout, built[*root].origin, from);
+					let source = splice::archive(layout, completed.origin, from);
 					copies.push((source, format!("{prefix}{name}{suffix}")));
 				}
 			}
@@ -1728,7 +1745,7 @@ pub fn unit_graph(session: &Session) -> serde_json::Value {
 					CompileKind::Host => None,
 					CompileKind::Target => Some(&session.toolchain.platform(unit.kind).triple),
 				},
-				"mode": unit.mode,
+				"mode": if unit.mode == Mode::CheckTest { Mode::Check } else { unit.mode },
 				"features": unit.features,
 				"dependencies": unit.deps.iter().map(|d| serde_json::json!({
 					"index": d.unit,
