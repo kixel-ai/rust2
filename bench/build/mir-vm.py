@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 MOQ = next(c for c in tomllib.loads((HERE / "corpus.toml").read_text())["corpus"] if c["name"] == "moq")
 KLA_REV = "652fdf13c563e8192013ae74f99a9f864c224595"
-VM = ROOT / "nightly/target/release/rust2-vm"
+VANGO = ROOT / "target/release/vango"
 CASES = {
     "codec-one": ("codec", ["test::zigzag"], 1),
     "codec-all": ("codec", [], 8),
@@ -23,7 +23,7 @@ CASES = {
     "kla-serial": ("kla", ["--skip", "threads_"], 27),
     "moq-hub": ("moq", ["coding::", "route::view::"], 25),
 }
-VARIANTS = ["incremental", "non-incremental", "miri", "mir-vm-yolo", "mir-vm-checked"]
+VARIANTS = ["incremental", "non-incremental", "miri", "vango", "mir-vm-yolo", "mir-vm-prove", "mir-vm-checked"]
 
 
 def archive(repo, revision, dest):
@@ -68,7 +68,6 @@ def compare(case, cwd, opts):
     name, selection, count = CASES[case]
     variants = opts.variant or VARIANTS
     native = ["--locked", "--lib"]
-    args = cwd / "args.json"
     perf = cwd / "perf.csv"
     source = cwd / "src/lib.rs"
     original = source.read_text()
@@ -78,13 +77,11 @@ def compare(case, cwd, opts):
     for variant in variants:
         env = os.environ.copy()
         if variant.startswith("mir-vm"):
-            if not args.exists():
-                subprocess.run([VM, "test", "--yolo", "no_such_test", "--save-args", args],
-                               cwd=cwd, check=True, stdout=subprocess.DEVNULL)
-            flags = ["--yolo"] if variant == "mir-vm-yolo" else []
-            cmd = [VM, "test", "--args-file", args, "--json", *flags, *selection]
-            warm = [VM, "test", "--args-file", args, *flags, "no_such_test"]
-            subprocess.run(warm, cwd=cwd, check=True, stdout=subprocess.DEVNULL)
+            flags = {"mir-vm-yolo": ["--yolo"], "mir-vm-prove": ["--yolo", "--prove"],
+                     "mir-vm-checked": ["--mir"]}[variant]
+            cmd = [VANGO, "test", "--no-cache", *flags, "--json", "--", *selection]
+            subprocess.run([VANGO, "test", "--no-cache", *flags, "no_such_test"], cwd=cwd, check=True,
+                           stdout=subprocess.DEVNULL)
             if case == "kla-serial":
                 threaded = re.findall(r"fn ((?:canonical_)?threads_\w+)\(\)", original)
                 if len(threaded) != 5:
@@ -96,6 +93,10 @@ def compare(case, cwd, opts):
                     if (refusal.returncode != 1 or report["tests"] or report["error"]["kind"] != "Refusal"
                             or not report["error"]["span"].startswith("src/")):
                         raise SystemExit(refusal.stdout + refusal.stderr)
+        elif variant == "vango":
+            cmd = [VANGO, "test", "--no-cache", "--host"]
+            subprocess.run([*cmd, "--no-run"], cwd=cwd, env=env, check=True)
+            cmd.extend(["--", *selection])
         else:
             cargo = ["cargo"]
             if variant == "miri":
@@ -121,10 +122,11 @@ def compare(case, cwd, opts):
         for variant in order:
             cmd, env = commands[variant]
             source.write_bytes(edited)
+            # perf prepends its helpers to PATH, which would invalidate every build script.
             timed = ["taskset", "-c", str(opts.cpu), "perf", "stat", "-x,", "--no-scale",
-                     "-e", opts.event, "-o", perf, "--", *cmd]
+                     "-e", opts.event, "-o", perf, "--", "env", "PATH=" + env["PATH"], *cmd]
             if opts.diagnostics and variant == "mir-vm-yolo":
-                floor = [*timed[:-len(cmd)], *cmd[:4], "--yolo", "no_such_test"]
+                floor = [*timed[:-len(cmd)], *cmd[:4], "no_such_test"]
                 out, seconds, instructions = run(floor, cwd, env, perf)
                 if "tier=yolo pass tests=0" not in out:
                     raise SystemExit(out)
@@ -151,27 +153,18 @@ def compare(case, cwd, opts):
 
 def varints(opts, work):
     # Pair the loop with an empty selection to factor out dependency checks,
-    # process startup and (on the old driver) the common frontend.
+    # process startup and workspace discovery.
     cwd = prepare("codec", work, opts.moq)
-    args = cwd / "args.json"
     perf = cwd / "perf.csv"
-    subprocess.run([VM, "test", "--yolo", "--save-args", args], cwd=cwd,
-                   check=True, stdout=subprocess.DEVNULL)
-    drivers = {"replay": VM}
-    if opts.baseline:
-        drivers["baseline"] = opts.baseline.resolve()
     for i in range(opts.runs + 1):
-        for variant, binary in drivers.items():
-            for count, selection in enumerate(["no_such_test", "test::varints"]):
-                cmd = ["taskset", "-c", str(opts.cpu), "perf", "stat", "-x,", "--no-scale",
-                       "-e", opts.event, "-o", perf, "--", binary, "test", "--yolo", "--args-file", args,
-                       # The pinned pre-bytecode driver requires its old flag.
-                       *(["--filter"] if variant == "baseline" else []), selection]
-                out, seconds, instructions = run(cmd, cwd, os.environ, perf)
-                if f"tier=yolo pass tests={count}" not in out:
-                    raise SystemExit(out)
-                if i:
-                    print(f"varints-{count},{i},{variant},{seconds:.6f},{instructions}", flush=True)
+        for count, selection in enumerate(["no_such_test", "test::varints"]):
+            cmd = ["taskset", "-c", str(opts.cpu), "perf", "stat", "-x,", "--no-scale",
+                   "-e", opts.event, "-o", perf, "--", "env", "PATH=" + os.environ["PATH"], VANGO, "test", "--no-cache", "--yolo", selection]
+            out, seconds, instructions = run(cmd, cwd, os.environ, perf)
+            if f"tier=yolo pass tests={count}" not in out:
+                raise SystemExit(out)
+            if i:
+                print(f"varints-{count},{i},replay,{seconds:.6f},{instructions}", flush=True)
 
 
 def main():
@@ -181,11 +174,11 @@ def main():
     p.add_argument("--variant", choices=VARIANTS, action="append")
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--varints", action="store_true")
-    p.add_argument("--baseline", type=Path)
     p.add_argument("--diagnostics", action="store_true")
     p.add_argument("--cpu", type=int, default=0)
     p.add_argument("--event", default="instructions:u")
     opts = p.parse_args()
+    os.environ["PATH"] = str(ROOT / "nightly/target/release") + os.pathsep + os.environ["PATH"]
     print("case,round,variant,cpu_seconds,instructions", flush=True)
     (ROOT / ".tmp").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
@@ -196,6 +189,12 @@ def main():
             name = CASES[case][0]
             if name not in paths:
                 paths[name] = prepare(name, Path(tmp), opts.moq)
+                # Match cargo test --lib even on vango's native lane.
+                manifest = paths[name] / "Cargo.toml"
+                text = manifest.read_text().replace("[package]", "[package]\nautotests = false")
+                if "[lib]" not in text:
+                    text += "\n[lib]\n"
+                manifest.write_text(text.replace("[lib]", "[lib]\ndoctest = false"))
             compare(case, paths[name], opts)
 
 

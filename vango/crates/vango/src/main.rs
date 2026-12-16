@@ -10,6 +10,7 @@ mod foreign;
 mod harness;
 mod layout;
 mod link;
+mod mir;
 mod process;
 mod profile;
 mod rustc;
@@ -75,7 +76,7 @@ enum Command {
 		#[arg(long)]
 		no_run: bool,
 		/// Only run tests whose names contain this filter.
-		filter: Option<String>,
+		filter: Vec<String>,
 		/// Arguments passed to each test binary.
 		#[arg(last = true)]
 		args: Vec<String>,
@@ -152,6 +153,7 @@ struct Common {
 
 /// Everything a command needs after loading the workspace.
 pub struct Session {
+	mir: Option<mir::Driver>,
 	trace: explain::Trace,
 	pub workspace: Workspace,
 	pub config: Config,
@@ -198,17 +200,23 @@ fn run(cli: Cli) -> Result<ExitCode> {
 		Command::Check(common) => build(common, UnitCommand::Check),
 		Command::Test {
 			common,
-			options,
+			mut options,
 			no_fail_fast,
 			no_run,
 			filter,
 			args,
 		} => {
+			anyhow::ensure!(
+				options.vm.enabled() || filter.len() <= 1,
+				"pass additional native test filters after --"
+			);
+			let args: Vec<_> = filter.into_iter().chain(args).collect();
+			options.vm.select(&args)?;
 			if options.cross {
 				return harness::cross();
 			}
 			let session = load(&common, UnitCommand::Test, Some(&options))?;
-			if !no_run {
+			if !no_run && session.mir.is_none() {
 				// Only the platforms tests run on can need a runner; a proc macro's tests run on the host.
 				for &root in &session.graph.roots {
 					let unit = &session.graph.units[root];
@@ -219,12 +227,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
 				}
 			}
 			let result = exec::run(&session, &common).and_then(|outputs| {
-				if no_run {
+				if no_run || session.mir.is_some() {
 					return Ok(ExitCode::SUCCESS);
-				}
-				let mut args = args;
-				if let Some(filter) = filter {
-					args.insert(0, filter);
 				}
 				harness::run(&session, &outputs, &args, no_fail_fast, &options)
 			});
@@ -305,8 +309,29 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 			"vango does not run `RUSTC_WORKSPACE_WRAPPER` on profile `{name}`, which builds as `release`; unset it for release builds"
 		);
 	}
-	let target = config::select_target(common.target.as_deref(), &config.target)?;
-	let toolchain = Toolchain::probe(&config, &workspace.root, target)?;
+	let target = config::select_target(common.target.as_deref(), &config.target)?.map(str::to_owned);
+	let mir = options
+		.filter(|o| o.vm.enabled())
+		.map(|o| mir::Driver::find(&o.vm, &mut config))
+		.transpose()?;
+	let mut toolchain = Toolchain::probe(
+		&config,
+		&workspace.root,
+		if mir.is_some() {
+			Some("host-tuple")
+		} else {
+			target.as_deref()
+		},
+	)?;
+	if let Some(driver) = &mir {
+		anyhow::ensure!(
+			target
+				.as_deref()
+				.is_none_or(|t| t == "host-tuple" || t == toolchain.host.triple),
+			"MIR tests require the host target"
+		);
+		driver.configure(&mut toolchain)?;
+	}
 	let roots = select(&workspace, common, &cwd)?;
 	let request = Request {
 		features: common.features.clone(),
@@ -326,6 +351,7 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 			command,
 			profile: requested,
 			cross: toolchain.target.is_some(),
+			mir: mir.is_some(),
 			// Cargo's own switch, which takes effect only where rustc accepts `-Z` flags.
 			abort_tests: config.panic_abort_tests && toolchain.unstable,
 			overlay,
@@ -333,7 +359,12 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 		unit::build(&workspace, &resolved, &profiles, &options, &roots)
 	};
 	let mut graph = build(&Default::default())?;
-	let driver = dedup::Driver::find(&toolchain)?;
+	let driver = if mir.is_some() {
+		anyhow::ensure!(!graph.roots.is_empty(), "no library unit tests selected for the MIR VM");
+		None
+	} else {
+		dedup::Driver::find(&toolchain)?
+	};
 	if driver.is_some() {
 		let overlay = dedup::overlays(&workspace, &graph);
 		if !overlay.is_empty() {
@@ -345,11 +376,19 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 		.first()
 		.map(|u| Profiles::dir_name(&u.profile.name).to_owned())
 		.unwrap_or_else(|| "debug".into());
+	// The explicit host target gives build scripts different flags and paths.
+	// Keep their fingerprints warm when alternating native and VM tests.
+	let profile_dir = if mir.is_some() {
+		format!("mir-{profile_dir}")
+	} else {
+		profile_dir
+	};
 	let jobs = match common.jobs.map(std::num::NonZeroUsize::get).or(config.jobs) {
 		Some(jobs) => jobs,
 		None => std::thread::available_parallelism()?.get(),
 	};
 	Ok(Session {
+		mir,
 		trace: explain::Trace::new(&graph),
 		workspace,
 		config,

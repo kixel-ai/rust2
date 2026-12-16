@@ -4,7 +4,7 @@ use rustc_span::source_map::{FileLoader, RealFileLoader};
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -61,9 +61,17 @@ impl FileLoader for Sources {
 	}
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Proof {
+	Yolo,
+	Checked,
+}
+
 pub struct Cache {
+	required: Proof,
 	pub sources: Sources,
 	started: SystemTime,
+	diagnostics: Option<PathBuf>,
 	path: PathBuf,
 	invocation: [u8; 32],
 }
@@ -157,6 +165,8 @@ impl Inputs {
 
 #[derive(Serialize, Deserialize)]
 struct Header {
+	proof: Proof,
+	diagnostics: Vec<u8>,
 	inputs: Inputs,
 	sources: [u8; 32],
 	key: [u8; 32],
@@ -205,18 +215,30 @@ impl Cache {
 		};
 		let mut hash = blake3::Hasher::new();
 		hash.update_reader(fs::File::open(env::current_exe()?)?)?;
+
 		hash.update(&postcard::to_allocvec(&(
 			rustc_interface::util::version_str!(),
+			filter.vango.map(|(key, _)| key),
 			env::current_dir()?,
 			args,
 			filter,
 			tier,
 		))?);
 		let invocation = hash.finalize();
-		let path = PathBuf::from(&dir[1]).join(format!("{tier}-{invocation}.r2ir"));
+		let name = match filter.vango {
+			Some((key, _)) => format!("{}.r2ir", blake3::Hash::from_hex(key)?),
+			None => format!("{tier}-{invocation}.r2ir"),
+		};
+		let path = PathBuf::from(&dir[1]).join(name);
 		Ok(Some(Self {
+			required: if mode == Mode::Yolo {
+				Proof::Yolo
+			} else {
+				Proof::Checked
+			},
 			sources: Sources::default(),
 			started: SystemTime::now(),
+			diagnostics: filter.vango.map(|(_, path)| path.into()),
 			path,
 			invocation: *invocation.as_bytes(),
 		}))
@@ -229,7 +251,8 @@ impl Cache {
 			Err(e) => return Err(e.into()),
 		};
 		let (header, bytes) = postcard::take_from_bytes::<Header>(&data)?;
-		if header.valid(&self.invocation, bytes)? {
+		if header.proof == self.required && header.valid(&self.invocation, bytes)? {
+			io::stderr().write_all(&header.diagnostics)?;
 			Ok(Some(postcard::from_bytes(bytes)?))
 		} else {
 			Ok(None)
@@ -248,6 +271,7 @@ impl Cache {
 		let Some(proven) = self.image(tcx, image.bytes)? else {
 			return Ok(None);
 		};
+
 		Ok(image.header.valid(&self.invocation, &proven.bytes)?.then_some(proven))
 	}
 
@@ -268,12 +292,34 @@ impl Cache {
 			}
 		}
 		Ok(Some(Image {
-			header: Header { inputs, sources, key },
+			header: Header {
+				proof: Proof::Yolo,
+				inputs,
+				sources,
+				key,
+				diagnostics: Vec::new(),
+			},
 			bytes,
 		}))
 	}
 
-	pub fn save(&self, image: Image) -> Result<()> {
+	pub fn save(&self, mut image: Image, proof: Proof) -> Result<()> {
+		if proof != self.required {
+			return Err("missing analysis for the requested proof tier".into());
+		}
+		image.header.proof = proof;
+		// Vango directs compiler stderr to this file. Publish it atomically with
+		// the image, so even interrupted builds cannot drop a warning on replay.
+		if let Some(path) = &self.diagnostics {
+			image.header.diagnostics = fs::read(path)?;
+			// The scheduler uses these observations to find candidates in vangod.
+			// The VM still validates the exact compiler snapshot before every replay.
+			let inputs = &image.header.inputs;
+			fs::write(
+				path.with_extension("inputs"),
+				serde_json::to_vec(&(&inputs.files, &inputs.probes, &inputs.vars))?,
+			)?;
+		}
 		let mut data = postcard::to_allocvec(&image.header)?;
 		data.extend(image.bytes);
 		let temp = self.path.with_extension(format!("{}.tmp", std::process::id()));

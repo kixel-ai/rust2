@@ -28,7 +28,7 @@ use std::process::{Command, ExitCode};
 use rust2_driver::{launch, rustc};
 use rustc_session::config::host_tuple;
 
-const USAGE: &str = "rust2-vm test [--yolo [--prove]] [<substr>]... [--skip <substr>]... [--json] [--save-args <path> | --args-file <path>]\nrust2-vm check [--json]\nCargo capture selects the package’s library unit tests.";
+const USAGE: &str = "rust2-vm test [--yolo [--prove]] [<substr>]... [--skip <substr>]... [--json]\nrust2-vm check [--json]\nCargo capture selects the package’s library unit tests.";
 
 /// Which analysis must finish before reporting success.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -50,7 +50,7 @@ pub fn run(args: &[String], mode: Mode, filter: &str, json: bool) -> ExitCode {
 		mode,
 		&Selection {
 			include: vec![filter],
-			exclude: vec![],
+			..Selection::default()
 		},
 		json,
 	)
@@ -98,6 +98,8 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 struct Selection<'a> {
 	include: Vec<&'a str>,
 	exclude: Vec<&'a str>,
+	#[serde(skip)]
+	vango: Option<(&'a str, &'a str)>,
 }
 impl Selection<'_> {
 	fn matches(&self, name: &str) -> bool {
@@ -108,7 +110,19 @@ impl Selection<'_> {
 
 fn cli(args: &[String]) -> Result<ExitCode> {
 	let mut args = args.iter().map(String::as_str);
-	let mut mode = match args.next() {
+	let mut filter = Selection::default();
+	let mut command = args.next();
+	if command == Some("--vango") {
+		filter.vango = Some((args.next().ok_or(USAGE)?, args.next().ok_or(USAGE)?));
+		command = args.next();
+	}
+	let mut mode = match command {
+		Some("--print-mir-toolchain") if args.len() == 0 => {
+			let rustc = launch::Toolchain::resolve("rust2-vm")?.bin("rustc");
+			let root = launch::sysroot::test_sysroot("rust2-vm", host_tuple())?;
+			println!("{}", serde_json::to_string(&(rustc, root))?);
+			return Ok(ExitCode::SUCCESS);
+		}
 		Some("test") => Mode::Test,
 		Some("check") => Mode::Check,
 		Some("--help" | "-h") => {
@@ -117,10 +131,8 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 		}
 		_ => return Err(USAGE.into()),
 	};
-	let mut filter = Selection::default();
 	let mut json = false;
-	let mut save = None;
-	let mut replay = None;
+
 	while let Some(arg) = args.next() {
 		match arg {
 			"--json" => json = true,
@@ -128,9 +140,7 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 			"--prove" if mode == Mode::Yolo => mode = Mode::Prove,
 			_ if mode != Mode::Check && !arg.starts_with('-') => filter.include.push(arg),
 			"--skip" if mode != Mode::Check => filter.exclude.push(args.next().ok_or(USAGE)?),
-			"--save-args" if replay.is_none() && save.is_none() => save = Some(args.next().ok_or(USAGE)?),
-			"--args-file" if save.is_none() && replay.is_none() => replay = Some(args.next().ok_or(USAGE)?),
-			"--" if save.is_none() && replay.is_none() => {
+			"--" => {
 				let mut direct = vec!["rustc".to_owned()];
 				direct.extend(args.map(String::from));
 				return Ok(compiler::run(&direct, mode, &filter, json));
@@ -138,15 +148,10 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 			_ => return Err(USAGE.into()),
 		}
 	}
-	let (dir, argv, vars): Captured = if let Some(path) = replay {
-		serde_json::from_slice(&std::fs::read(path)?)?
-	} else {
-		let invocation = prepare()?;
-		if let Some(path) = save {
-			std::fs::write(path, serde_json::to_vec(&invocation)?)?;
-		}
-		invocation
-	};
+	if filter.vango.is_some() {
+		return Err(USAGE.into());
+	}
+	let (dir, argv, vars) = prepare()?;
 	if argv.is_empty() {
 		return Err("empty rustc invocation".into());
 	}

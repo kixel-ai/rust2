@@ -267,17 +267,40 @@ Reported upstream: the kla miscompile as [DioxusLabs/rustd#29](https://github.co
 
 ## MIR VM edit to verdict
 
-After a warm dependency build, the VM wins on a single test and on the 25 pure moq-net tests.
-Keep long searches native. On the 27 serial kla tests even replaying the bytecode takes 39 CPU-s.
-The randomized oracles include 10,000 graphs and 5,000 networks with repeated searches, each safety search constructing 1,024 mutex-protected shards.
-
 [mir-vm.py](mir-vm.py) rotates the order each round, writes the same fixed-width marker edit to the package root for each variant and checks the sorted passing test names and VM proof tier.
 It uses the codec fixture in this checkout, kla 0.4.0 from rust2 `652fdf13` (before extraction), and the [corpus](corpus.toml) hub at [moq.toml](/moq.toml)'s `build_rev` (`142b03bd`).
-Selections are `test::zigzag`, all eight codec tests, `visits_each_state_once`, kla excluding `threads_`, and moq-net's 21 `coding::` plus four `route::view::` algebra tests.
-Use `rust2-vm test coding:: route::view::` for the moq-net selection. Positional substrings match any part of a test name, and each test runs once. Repeat `--skip <substring>` to exclude matches, as in `rust2-vm test --skip threads_` for serial kla.
-Both tiers also have to refuse each of the five threaded kla tests with a source span before running any test.
-The moq-net selection excludes crypto proofs and router simulations.
+The timed selections are all eight codec tests, kla excluding `threads_`, and moq-net's 21 `coding::` plus four `route::view::` algebra tests. The moq-net selection excludes crypto proofs and router simulations.
+Each VM mode must also refuse each of the five threaded kla tests with a source span before running any test.
 
+### Vango workspace runs
+
+One warm edit per cell on desktop, pinned to a P-core with nightly 2026-11-12. Cells show **user + system CPU seconds / billions of retired user instructions** for the whole command.
+The temporary manifests disable integration tests and doctests so native vango runs the same library tests as Cargo and the VM. Native vango uses `--host` because this host lacks unprivileged user namespaces. All vango runs use local fingerprints with the daemon disabled. The harness restores the original `PATH` inside `perf stat` so perf's helper directory cannot invalidate build scripts.
+
+| selection | incremental Cargo | native vango | --yolo | --yolo --prove | --mir |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| codec-all | 0.112 / 0.734 | 0.592 / 4.527 | 0.156 / 1.218 | 0.257 / 2.146 | 0.180 / 1.417 |
+| moq-hub | 2.089 / 13.363 | 11.518 / 99.108 | 1.441 / 11.333 | 5.171 / 34.496 | 1.911 / 15.027 |
+| kla-serial | 1.012 / 12.177 | 1.924 / 21.324 | 38.966 / 650.682 | 39.220 / 652.006 | 40.069 / 656.133 |
+
+On the moq-net hub edit, all 692 dependency actions stayed fresh in each VM run. YOLO used less CPU than incremental Cargo, and completing analysis after early execution cost more than checking first. The checked lane can reuse rustc incremental state. The early lanes disable it.
+Keep the serial kla searches native. The randomized oracles include 10,000 graphs and 5,000 networks with repeated searches, each safety search constructing 1,024 mutex-protected shards.
+
+From the repository root with full history, the moq pin in `~/work/moq`, and hardware counters available, run the following in `nix develop`. Use `instructions:u` on a non-hybrid CPU.
+
+```sh
+quest gate cargo build --release -p vango -p vangod
+export PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TOOLCHAIN/bin:$PATH"
+quest gate cargo build --release --manifest-path nightly/Cargo.toml -p rust2-vm
+quest gate python3 bench/build/mir-vm.test.py
+quest gate python3 bench/build/mir-vm.py --cpu 2 --event cpu_core/instructions/u --runs 1 \
+  --variant incremental --variant vango --variant mir-vm-yolo --variant mir-vm-prove --variant mir-vm-checked \
+  --case codec-all --case moq-hub --case kla-serial
+```
+
+### Historical standalone driver runs
+
+The earlier benchmark also selected `test::zigzag` and `visits_each_state_once` individually.
 Measured 2026-12-14–15 on desktop, pinned to a P-core, nightly 2026-11-12.
 The interleaved runs used the release driver at `4b6d706be`. Both tiers and replay passed the same selections again after review fixes at `8beca4a9c`.
 Cells give **user + system CPU seconds / billions of retired user instructions**, medians of three edits.
@@ -322,20 +345,7 @@ The [original spike](/quest/m2/mir-vm/README.md) reported 613k steps at about 6M
 Only the first comparison is a paired measurement. It includes test-specific lowering on the old driver and decoding on replay.
 The [maintainer decision](https://github.com/kixel-ai/rust2/pull/1866#issuecomment-7749127020) closes the bytecode work at the measured 3.15×. The original 5–10× execution target remains unproven.
 
-Reproduce from the repository root with full git history, a local moq checkout containing the pin, and access to perf counters.
-Use `instructions:u` on a non-hybrid CPU. For the last command, save the previous release driver before rebuilding.
-
-```sh
-nix develop .#sanitize
-unset CARGO_PROFILE_DEV_DEBUG
-export PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TOOLCHAIN/bin:$PATH"
-quest gate cargo build --release --manifest-path nightly/Cargo.toml -p rust2-vm
-quest gate cargo miri setup
-quest gate python3 bench/build/mir-vm.py --cpu 2 --event cpu_core/instructions/u --diagnostics --runs 3 \
-  --case codec-one --case codec-all --case kla-one --case moq-hub
-quest gate --timeout 8h python3 bench/build/mir-vm.py --cpu 3 --event cpu_core/instructions/u --diagnostics --runs 1 --case kla-serial
-quest gate python3 bench/build/mir-vm.py --cpu 4 --event cpu_core/instructions/u --runs 7 --varints --baseline .tmp/baseline
-```
+The captured-argument benchmark and its baseline option are preserved in the earlier revision. The current `--varints` command measures paired replay through vango.
 
 ## Edit to run
 

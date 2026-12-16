@@ -36,5 +36,4 @@ Implementation:
 
 ## Required
 
-- [Wire mir-vm into vango as vango test --yolo and --mir](/quest/m2/mir-vm/vango-integration.md) - integrates `driver/vm` into `vango`'s DAG and `.r2ir` cache
 - [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - establishes the native local-only inner-loop `test-run` floor on `moq`

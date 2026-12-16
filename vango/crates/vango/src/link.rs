@@ -104,7 +104,7 @@ fn trampolined(platform: &Platform) -> bool {
 pub fn plan(session: &Session, index: usize) -> Result<Plan> {
 	let unit = &session.graph.units[index];
 	let platform = session.toolchain.platform(unit.kind);
-	if !links(unit) || !trampolined(platform) {
+	if (session.mir.is_some() && unit.mode == Mode::Test) || !links(unit) || !trampolined(platform) {
 		return Ok(Plan::Rustc);
 	}
 	let shared_objects = matches!(

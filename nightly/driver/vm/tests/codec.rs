@@ -110,11 +110,11 @@ fn captured_copy() {
 		.env_remove("CARGO_ENCODED_RUSTFLAGS");
 	assert!(run(cmd.args(["test", "--lib"])).contains("4 passed"));
 	for args in [
-		&["check", "--save-args", "args.json"][..],
+		&["check"][..],
 		&["test"],
-		&["test", "--yolo", "--args-file", "args.json"],
-		&["test", "--yolo", "--prove", "--args-file", "args.json"],
-		&["test", "capt", "--args-file", "args.json", "captured", "--skip", "slow"],
+		&["test", "--yolo"],
+		&["test", "--yolo", "--prove"],
+		&["test", "capt", "captured", "--skip", "slow"],
 	] {
 		let text = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
 			.current_dir(dir)
@@ -125,7 +125,7 @@ fn captured_copy() {
 	}
 }
 
-fn prepare(args: &Path) -> String {
+fn prepare() -> String {
 	capture_environment(&PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("capture"));
 	let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../ts/fixtures/codec");
 	let native = run(Command::new("cargo")
@@ -135,8 +135,7 @@ fn prepare(args: &Path) -> String {
 		.args(["test", "--locked", "--lib", "--", "--test-threads=1"]));
 	run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
 		.current_dir(&dir)
-		.args(["check", "--save-args"])
-		.arg(args));
+		.arg("check"));
 	native
 }
 
@@ -144,22 +143,16 @@ fn prepare(args: &Path) -> String {
 #[ignore = "just driver test builds both Cargo graphs before nextest"]
 fn prebuild() {
 	let dir = PathBuf::from(std::env::var_os("RUST2_VM_PREBUILT").unwrap());
-	let native = prepare(&dir.join("args.json"));
+	let native = prepare();
 	std::fs::write(dir.join("native"), native).unwrap();
 }
 
 #[test]
 fn codec() {
-	let (args, native) = if let Some(dir) = std::env::var_os("RUST2_VM_PREBUILT") {
-		let dir = PathBuf::from(dir);
-		(
-			dir.join("args.json"),
-			std::fs::read_to_string(dir.join("native")).unwrap(),
-		)
+	let native = if let Some(dir) = std::env::var_os("RUST2_VM_PREBUILT") {
+		std::fs::read_to_string(PathBuf::from(dir).join("native")).unwrap()
 	} else {
-		let args = std::env::temp_dir().join(format!("rust2-vm-codec-{}.json", std::process::id()));
-		let native = prepare(&args);
-		(args, native)
+		prepare()
 	};
 	let outcomes: Vec<_> = native
 		.lines()
@@ -171,20 +164,17 @@ fn codec() {
 		.collect();
 	assert_eq!(outcomes.len(), 8, "{native}");
 	assert!(native.contains("test::truncated - should panic ... ok"), "{native}");
-	for (options, tier) in [
-		(&["--args-file"][..], "mir"),
-		(&["--yolo", "--args-file"], "yolo"),
-		(&["--yolo", "--prove", "--args-file"], "mir"),
-	] {
+	for (options, tier) in [(&[][..], "mir"), (&["--yolo"], "yolo"), (&["--yolo", "--prove"], "mir")] {
 		let output = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
 			.args(["test", "--json"])
 			.args(options)
-			.arg(&args));
+			.current_dir(
+				PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../ts/fixtures/codec"),
+			));
 		let report: serde_json::Value = serde_json::from_str(&output).unwrap();
 		assert_eq!(
 			report,
 			serde_json::json!({"tier":tier,"tests":8,"result":"pass","outcomes":outcomes,"error":null})
 		);
 	}
-	std::fs::remove_file(args).unwrap();
 }

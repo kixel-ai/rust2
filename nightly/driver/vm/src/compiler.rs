@@ -11,7 +11,7 @@ use rustc_span::sym;
 
 use crate::{
 	Mode,
-	cache::{Cache, Image},
+	cache::{Cache, Image, Proof},
 	vm,
 };
 
@@ -49,10 +49,11 @@ impl Report {
 }
 
 struct Session<'a> {
+	output: Option<std::fs::File>,
 	mode: Mode,
 	report: Report,
 	filter: &'a crate::Selection<'a>,
-	tier: &'static str,
+	tier: Proof,
 	count: usize,
 	passed: bool,
 	cache: Option<Cache>,
@@ -72,6 +73,7 @@ pub fn run(args: &[String], mode: Mode, filter: &crate::Selection<'_>, json: boo
 		}
 	};
 	let mut session = Session {
+		output: None,
 		cache,
 		image: None,
 		mode,
@@ -80,9 +82,9 @@ pub fn run(args: &[String], mode: Mode, filter: &crate::Selection<'_>, json: boo
 		report: Report::default(),
 		passed: false,
 		tier: if matches!(mode, Mode::Yolo | Mode::Prove) {
-			"yolo"
+			Proof::Yolo
 		} else {
-			"mir"
+			Proof::Checked
 		},
 	};
 	let pass = match session.run(args) {
@@ -92,18 +94,28 @@ pub fn run(args: &[String], mode: Mode, filter: &crate::Selection<'_>, json: boo
 			false
 		}
 	};
+	let tier = match session.tier {
+		Proof::Yolo => "yolo",
+		Proof::Checked => "mir",
+	};
 	let verdict = if pass { "pass" } else { "fail" };
-	if json {
-		println!(
-			"{}",
-			serde_json::json!({"tier": session.tier, "result": verdict, "tests": session.count,"outcomes":session.report.outcomes,"error":session.report.error})
-		);
+	let report = if json {
+		serde_json::json!({"tier": tier, "result": verdict, "tests": session.count,"outcomes":session.report.outcomes,"error":session.report.error}).to_string()
 	} else {
-		print!("tier={} {verdict} tests={}", session.tier, session.count);
+		let mut text = format!("tier={tier} {verdict} tests={}", session.count);
 		if let Some(error) = session.report.error {
-			print!(" kind={} span={}", error["kind"], error["span"])
+			text.push_str(&format!(" kind={} span={}", error["kind"], error["span"]));
 		}
-		println!();
+		text
+	};
+	if let Some((_, log)) = filter.vango {
+		// Procedural macros may write arbitrary bytes to the compiler's stdout.
+		if let Err(error) = std::fs::write(std::path::Path::new(log).with_extension("report"), report) {
+			eprintln!("rust2-vm: writing test report: {error}");
+			return ExitCode::FAILURE;
+		}
+	} else {
+		println!("{report}");
 	}
 	if pass { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
@@ -149,7 +161,7 @@ impl Callbacks for Session<'_> {
 	}
 
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-		self.tier = "mir";
+		self.tier = Proof::Checked;
 		if self.mode == Mode::Prove {
 			if let (Some(cache), Some(image)) = (&self.cache, self.image.take()) {
 				match cache.prove(tcx, image) {
@@ -173,20 +185,26 @@ impl Callbacks for Session<'_> {
 
 impl Session<'_> {
 	fn run(&mut self, args: &[String]) -> crate::Result<bool> {
+		// Keep guest prints out of rustc's JSON stream, even without a trailing newline.
+		if let Some((_, log)) = self.filter.vango {
+			self.output = Some(std::fs::File::create(
+				std::path::Path::new(log).with_extension("guest"),
+			)?);
+		}
 		if let Some(cache) = &self.cache
 			&& let Some(program) = cache.load()?
 		{
-			let passed = program.execute(self.mode, &mut self.report);
+			let passed = program.execute(self.mode, &mut self.report, self.output.take());
 			self.count = self.report.outcomes.len();
 			if self.mode == Mode::Prove && passed {
-				self.tier = "mir";
+				self.tier = Proof::Checked;
 			}
 			return Ok(passed);
 		}
 		let code = rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(args, self));
 		let passed = code == ExitCode::SUCCESS && self.passed;
 		if passed && let (Some(cache), Some(image)) = (&self.cache, self.image.take()) {
-			cache.save(image)?;
+			cache.save(image, self.tier)?;
 		}
 		Ok(passed)
 	}
@@ -247,8 +265,9 @@ impl Session<'_> {
 				}
 			}
 		}
+
 		self.passed = tcx.dcx().has_errors().is_none()
-			&& (self.mode == Mode::Check || program.execute(self.mode, &mut self.report));
+			&& (self.mode == Mode::Check || program.execute(self.mode, &mut self.report, self.output.take()));
 		self.count = if self.mode == Mode::Check {
 			tests.len()
 		} else {

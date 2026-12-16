@@ -706,7 +706,12 @@ impl Program {
 				self.string(text)
 			}
 			(Op::Print, [arguments]) => {
-				eprint!("{}", self.format_args(arguments)?);
+				let text = self.format_args(arguments)?;
+				if let Some(output) = &mut self.output {
+					std::io::Write::write_all(output, text.as_bytes()).map_err(|_| Failure::Output)?;
+				} else {
+					eprint!("{text}");
+				}
 				Value::Fields(vec![])
 			}
 			(op @ (Op::WriteStr | Op::WriteFmt), [Value::Ref(at), value]) => {

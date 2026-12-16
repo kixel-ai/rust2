@@ -35,6 +35,8 @@ use report::Suite;
 
 #[derive(clap::Args)]
 pub struct Options {
+	#[command(flatten)]
+	pub vm: crate::mir::Options,
 	/// Delegate the build and execution to cross with a container init process.
 	#[arg(long,conflicts_with_all=["socket","explain","clippy","deny_warnings","junit","timeout"])]
 	pub cross: bool,

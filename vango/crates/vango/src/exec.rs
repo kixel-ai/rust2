@@ -269,6 +269,9 @@ fn schedule_graph(session: &Session, cache: Cache, summary: Option<&Mutex<Summar
 			splice::restore(&mut context, reuse)?;
 			reuse = false;
 			let built = schedule(&context)?;
+			if session.mir.is_some() {
+				break Ok((built, Vec::new(), Vec::new()));
+			}
 			let (mut tests, links) = link::tests(&context, &built)?;
 			// A queued upload may still open a baseline by name. Finish before any replacement or retry.
 			cache.drain()?;
@@ -544,6 +547,12 @@ fn compile(
 		.iter()
 		.any(|r| session.graph.units[*r].package == unit.package)
 		&& session.workspace.is_member(&unit.package);
+	if unit.mode == Mode::Test
+		&& let Some(driver) = &session.mir
+	{
+		let invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, None)?;
+		return driver.run(context, action, invocation, deps, unit);
+	}
 	let mounts = context.mounts_for(unit);
 	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, mounts)?;
 	let link_plan = link::plan(session, index)?;
@@ -917,6 +926,28 @@ fn compile(
 	let dep_info = out_dir.join(format!("{}{suffix}.d", crate_name(unit)));
 	let text = fs::read_to_string(&dep_info).with_context(|| format!("reading {}", dep_info.display()))?;
 	let mut names = inputs.dep_info(&text, &invocation.cwd, mounts)?;
+	if session.mir.is_some() && session.workspace.is_local(&unit.package) {
+		// rustc records the chosen module but adding the other candidate makes
+		// the crate ambiguous even when no previously read file changed.
+		let mut probes = Vec::new();
+		for path in names.iter().filter_map(|name| inputs.file(name)) {
+			if path.extension().is_none_or(|ext| ext != "rs") {
+				continue;
+			}
+			let other = if path.ends_with("mod.rs") {
+				path.parent().context("missing module directory")?.with_extension("rs")
+			} else {
+				path.with_extension("").join("mod.rs")
+			};
+			if !other.try_exists().or_else(|err| match err.kind() {
+				std::io::ErrorKind::NotADirectory => Ok(false),
+				_ => Err(err),
+			})? {
+				probes.push(format!("absent:{}", inputs.path(&other)?));
+			}
+		}
+		names.extend(probes);
+	}
 	// A proc macro can embed a path via std::env::var without an env-dep in dep-info.
 	if inputs.embedded(&[], &files)? {
 		names.insert("location".into());
@@ -1425,6 +1456,15 @@ fn metas(session: &Session) -> Result<Vec<String>> {
 			field(&mut hasher, path.as_os_str().as_encoded_bytes());
 			field(&mut hasher, package.name.as_bytes());
 			field(&mut hasher, package.version.to_string().as_bytes());
+			if session.mir.is_some() {
+				for path in [
+					&package.manifest_path,
+					&session.workspace.root.join("Cargo.toml"),
+					&session.workspace.root.join("Cargo.lock"),
+				] {
+					field(&mut hasher, cache::file_digest(path)?.as_bytes());
+				}
+			}
 		} else {
 			field(&mut hasher, unit.package.repr.as_bytes());
 		}

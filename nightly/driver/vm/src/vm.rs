@@ -552,6 +552,7 @@ pub fn lower(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode, report: &mut crate::co
 		spans[index] = tcx.sess.source_map().span_to_diagnostic_string(span.source_callsite());
 	}
 	Some(Program {
+		output: None,
 		graph,
 		entries,
 		spans,
@@ -580,7 +581,8 @@ impl Program {
 		Err(Failure::Panic)
 	}
 
-	pub fn execute(mut self, mode: Mode, report: &mut crate::compiler::Report) -> bool {
+	pub fn execute(mut self, mode: Mode, report: &mut crate::compiler::Report, output: Option<std::fs::File>) -> bool {
+		self.output = output;
 		let mut passed = true;
 		let machine = &mut self;
 		for test in std::mem::take(&mut machine.entries) {
@@ -649,6 +651,7 @@ fn body<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>, mode: Mode) -> Body<'
 
 #[derive(Debug)]
 enum Failure {
+	Output,
 	Panic,
 	DoublePanic,
 	Trap(Trap),
@@ -707,6 +710,8 @@ enum Value {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Program {
+	#[serde(skip)]
+	output: Option<std::fs::File>,
 	graph: Vec<std::rc::Rc<Function>>,
 	entries: Vec<Entry>,
 	drops: Vec<DropPlan>,

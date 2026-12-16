@@ -102,6 +102,7 @@ type Candidate = (
 );
 
 struct Builder<'a> {
+	mir: bool,
 	workspace: &'a Workspace,
 	resolved: &'a Resolved,
 	profiles: &'a Profiles,
@@ -117,6 +118,7 @@ struct Builder<'a> {
 
 /// What graph [`build`] makes.
 pub struct Options<'a> {
+	pub mir: bool,
 	pub command: Command,
 	/// The `--release` or `--profile` name, else `dev`, or `test` for `Command::Test`.
 	pub profile: Option<&'a str>,
@@ -138,6 +140,7 @@ pub fn build(
 	roots: &[PackageId],
 ) -> Result<Graph> {
 	let &Options {
+		mir,
 		command,
 		profile,
 		cross,
@@ -150,6 +153,7 @@ pub fn build(
 		(_, None) => "dev",
 	};
 	let mut builder = Builder {
+		mir,
 		workspace,
 		resolved,
 		profiles,
@@ -170,6 +174,12 @@ pub fn build(
 			if !target.required_features.iter().all(|f| features.contains(f)) {
 				continue;
 			}
+			if mir && (!lib || !target.test) {
+				continue;
+			}
+			if mir && (!target.harness || is_proc_macro(package)) {
+				bail!("MIR tests require a library with the standard test harness");
+			}
 			let bin = target.kind.contains(&TargetKind::Bin);
 			let mode = match command {
 				Command::Build if lib || bin => Mode::Build,
@@ -182,7 +192,8 @@ pub fn build(
 			};
 			root_units.push(builder.root(id, target, mode, for_)?);
 		}
-		if command == Command::Test
+		if !mir
+			&& command == Command::Test
 			&& let Some(lib) = package.targets.iter().find(|t| is_lib(t))
 			&& lib.doctest
 			&& lib
@@ -357,7 +368,7 @@ impl Builder<'_> {
 			});
 		}
 		let dev = matches!(mode, Mode::Test | Mode::Doctest) || target.kind.contains(&TargetKind::Example);
-		let check = mode == Mode::Check;
+		let check = mode == Mode::Check || (self.mir && mode == Mode::Test);
 		let edges: Vec<_> = self
 			.resolved
 			.edges(id, for_)

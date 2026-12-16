@@ -114,6 +114,7 @@ pub fn compile(
 	}
 	args.push(
 		match unit.mode {
+			Mode::Test if session.mir.is_some() => "--emit=metadata",
 			Mode::Check => "--emit=dep-info,metadata",
 			Mode::Build if emits_rlib(unit) => "--emit=dep-info,metadata,link",
 			_ => "--emit=dep-info,link",
