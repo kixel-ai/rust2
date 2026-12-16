@@ -267,10 +267,12 @@ Reported upstream: the kla miscompile as [DioxusLabs/rustd#29](https://github.co
 
 ## MIR VM edit to verdict
 
-[mir-vm.py](mir-vm.py) rotates the order each round, writes the same fixed-width marker edit to the package root for each variant and checks the sorted passing test names and VM proof tier.
+[mir-vm.py](mir-vm.py) rotates the order each round, writes the same fixed-width marker edit to the package root for each variant and checks the sorted passing test names and `tier=mir`.
 It uses the codec fixture in this checkout, kla 0.4.0 from rust2 `652fdf13` (before extraction), and the [corpus](corpus.toml) hub at [moq.toml](/moq.toml)'s `build_rev` (`142b03bd`).
 The timed selections are all eight codec tests, kla excluding `threads_`, and moq-net's 21 `coding::` plus four `route::view::` algebra tests. The moq-net selection excludes crypto proofs and router simulations.
-Each VM mode must also refuse each of the five threaded kla tests with a source span before running any test.
+The VM must also refuse each of the five threaded kla tests with a source span before running any test.
+
+The tables retain historical measurements for the removed `--yolo` and `--yolo --prove` modes. Current VM runs, including replay and empty selections, use checked `--mir` only.
 
 ### Vango workspace runs
 
@@ -283,7 +285,7 @@ The temporary manifests disable integration tests and doctests so native vango r
 | moq-hub | 2.089 / 13.363 | 11.518 / 99.108 | 1.441 / 11.333 | 5.171 / 34.496 | 1.911 / 15.027 |
 | kla-serial | 1.012 / 12.177 | 1.924 / 21.324 | 38.966 / 650.682 | 39.220 / 652.006 | 40.069 / 656.133 |
 
-On the moq-net hub edit, all 692 dependency actions stayed fresh in each VM run. YOLO used less CPU than incremental Cargo, and completing analysis after early execution cost more than checking first. The checked lane can reuse rustc incremental state. The early lanes disable it.
+On the moq-net hub edit, all 692 dependency actions stayed fresh in each VM run. YOLO used less CPU than incremental Cargo, and completing analysis after early execution cost more than checking first. The checked lane can reuse rustc incremental state. The early lanes disabled it.
 Keep the serial kla searches native. The randomized oracles include 10,000 graphs and 5,000 networks with repeated searches, each safety search constructing 1,024 mutex-protected shards.
 
 From the repository root with full history, the moq pin in `~/work/moq`, and hardware counters available, run the following in `nix develop`. Use `instructions:u` on a non-hybrid CPU.
@@ -294,9 +296,20 @@ export PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TOOLCHAIN/bin:$PATH"
 quest gate cargo build --release --manifest-path nightly/Cargo.toml -p rust2-vm
 quest gate python3 bench/build/mir-vm.test.py
 quest gate python3 bench/build/mir-vm.py --cpu 2 --event cpu_core/instructions/u --runs 1 \
-  --variant incremental --variant vango --variant mir-vm-yolo --variant mir-vm-prove --variant mir-vm-checked \
+  --variant incremental --variant vango --variant mir-vm-checked \
   --case codec-all --case moq-hub --case kla-serial
 ```
+
+### Original MIR VM spike
+
+These prototype measurements predate the checked-only VM.
+
+Spike baseline (2026-12-09, `nightly-2026-11-12`, `perf stat -e instructions:u` + `user+sys` CPU):
+
+- On a temporary copy of `nightly/ts/fixtures/codec` with 8 added sync codec `#[test]` functions (2,816 LOC, including a 1,000-varint loop = 613k MIR steps, trimmed mean over 5 rounds after real body edits): one-shot `yolo-lazy` direct used 17.8x fewer instructions than `cargo miri test` on all 8 tests (`0.845G` vs `15.040G`) and 15.5x fewer on 1 test (`0.317G` vs `4.914G`), 17.9x fewer than `rust2-ts` + Bun (`5.676G`) on 1 test, and 2.7x fewer instructions (`0.317G` vs `0.849G`) and 3.0x less CPU (`0.083s` vs `0.247s`) than incremental `cargo test` on 1 test.
+- On `kla` (`kla/src/lib.rs` + `kla/src/liveness.rs`, 4,457 LOC, 32 unit tests, heavy generics, trimmed mean over 5 rounds after real body edits): the `yolo-lazy` expand+HIR **frontend floor** (parse, expand, resolve, HIR only, with no MIR execution) measured `0.245G` instructions (`0.060s` CPU), vs full incremental `cargo test` (1 test) at `1.404G` (`0.400s` CPU; 5.7x instruction / 6.7x CPU headroom) and non-incremental `cargo test` at `10.418G` (`2.000s` CPU; 42.5x instruction / 33.3x CPU headroom). Skipping `mir_borrowck` alone saved 18.3% (`codec-fixture`) to 22.4% (`kla`) of full analysis.
+- On `moq-net` (deps pre-warmed, `CARGO_INCREMENTAL=0`, `r2tier` spike pinned to 1 P-core via `taskset -c 0`): on `--no-default-features` (6,863 bodies), Tier 0 (`expand + typeck + mir_built`, no `analysis`/LLVM) took `9.757G` instructions / `2.131s` CPU (`21.1 ms` extra to serialize a `9.38 MB` `.r2ir`), stock `rustc --emit=metadata` took `14.931G` / `2.967s`, and monotonic in-process Tier 0 -> full `tcx.analysis(())` (`Compilation::Continue` on the same `TyCtxt` with stock `mir_borrowck`) took `15.788G` / `3.461s` (**-36.0%** instructions and **-32.1%** CPU vs separate Tier 0 + stock `rustc` check at `24.688G` / `5.098s`). On `--features async` (9,999 bodies), Tier 0 took `17.739G` / `3.838s`, stock `rustc --emit=metadata` took `27.404G` / `6.148s`, and monotonic Tier 0 -> full `tcx.analysis(())` took `28.868G` / `7.342s` (**-36.1%** instructions and **-26.5%** CPU vs separate `45.143G` / `9.986s`). On a 6-test poll-first state-machine and varint fixture (`poll_bench`, 101k MIR steps), cached `.r2ir` -> VM ran in `0.006s` / `0.035G` (21.2x less CPU than warm `cargo test`) and one-shot Tier 0 VM ran in `0.023s` / `0.095G` (5.5x less CPU than warm `cargo test`).
+- Zero native UB in Tier 0: generational slot epochs caught dangling stack/box refs (`DanglingRef`), move-state tracking caught `UseAfterMove`, and container mutation versions caught slice invalidation (`StaleSlice`).
 
 ### Historical standalone driver runs
 
@@ -341,7 +354,7 @@ On serial kla, execution dominates at 642 to 643G instructions with or without t
 
 **Execution cost.** For the 1,000-varint loop, subtract the empty selection in each pair, then take the median of seven warm pairs.
 The previous driver took 48.25 ms / 0.543G and bytecode replay took 15.30 ms / 0.267G, a **3.15× CPU / 2.03× instruction** improvement on this host.
-The [original spike](/quest/m2/mir-vm/README.md) reported 613k steps at about 6M/s, implying 102 ms or about 6.7× relative to that estimate.
+The [original spike](#original-mir-vm-spike) reported 613k steps at about 6M/s, implying 102 ms or about 6.7× relative to that estimate.
 Only the first comparison is a paired measurement. It includes test-specific lowering on the old driver and decoding on replay.
 The [maintainer decision](https://github.com/kixel-ai/rust2/pull/1866#issuecomment-7749127020) closes the bytecode work at the measured 3.15×. The original 5–10× execution target remains unproven.
 

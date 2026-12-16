@@ -8,11 +8,11 @@ Non-goals: emulating real OS networking sockets, real-time OS timers, or multi-t
 
 ## Plan
 
-Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ extend `mir-vm` with deterministic single-threaded `kio` + `tokio::sync` shims so `vango test --yolo` / `--mir` covers `moq-net --features async` and `moq.pro` async unit tests (while keeping `mir-vm` free of native `.so` bridges and OS threads; rejected: keeping `mir-vm` strictly sync forever; adding `mir-vm`-based model checking duplicating `klaw`).
+Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ extend `mir-vm` with deterministic single-threaded `kio` + `tokio::sync` shims so `vango test --mir` covers `moq-net --features async` and `moq.pro` async unit tests (while keeping `mir-vm` free of native `.so` bridges and OS threads; rejected: keeping `mir-vm` strictly sync forever; adding `mir-vm`-based model checking duplicating `klaw`).
 
 Amended 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ gate this quest on the [native edit measurements](/bench/build/README.md#native-edit-to-verdict) and [affected-tests](/bench/build/README.md#affected-tests) before investing in a custom async runtime inside `mir-vm` (rejected: keeping `async-shims` unblocked ahead of overlay bloat and affected-test wins).
 
-Amended 2026-12-15 (maintainer, `/quest-plan` opt-in audit, [drop-yolo](/quest/m2/mir-vm/drop-yolo.md)): ✅ drop `--yolo` and `--yolo --prove`; target checked `vango test --mir` as the sole VM tier here.
+Amended 2026-12-15 (maintainer, `/quest-plan` opt-in audit): ✅ target checked `vango test --mir` as the sole VM tier.
 
 Implementation:
 - **Single-threaded deterministic async runtime in `driver/vm`:**

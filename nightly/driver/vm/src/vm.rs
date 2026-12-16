@@ -11,7 +11,6 @@ use rustc_middle::ty::{self, Instance, TyCtxt, TypingEnv};
 use rustc_span::{Span, sym};
 use serde::{Deserialize, Serialize};
 
-use crate::Mode;
 use crate::arena::{Address, Arena, Slice, Trap};
 use crate::compiler::Test;
 
@@ -469,7 +468,7 @@ fn shim<'tcx>(lower: &mut Lower<'tcx>, id: rustc_span::def_id::DefId, args: ty::
 	}
 }
 
-pub fn lower(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode, report: &mut crate::compiler::Report) -> Option<Program> {
+pub fn lower(tcx: TyCtxt<'_>, tests: &[Test], report: &mut crate::compiler::Report) -> Option<Program> {
 	let mut graph = Vec::new();
 	let mut lower = Lower::new(tcx);
 	let mut parents: HashMap<_, Option<(Instance<'_>, Span)>> = HashMap::new();
@@ -491,7 +490,7 @@ pub fn lower(tcx: TyCtxt<'_>, tests: &[Test], mode: Mode, report: &mut crate::co
 				if !matches!(instance.def, ty::InstanceKind::Item(_)) || !tcx.is_mir_available(instance.def_id()) {
 					return Err(format!("unsupported call {instance}"));
 				}
-				let mut body = body(tcx, instance, mode);
+				let mut body = body(tcx, instance);
 				if let Err(span) = rust2_driver::normalize_vec_literals(tcx, &mut body) {
 					lower.span = span;
 					return Err("unrecognized vector literal".into());
@@ -581,7 +580,7 @@ impl Program {
 		Err(Failure::Panic)
 	}
 
-	pub fn execute(mut self, mode: Mode, report: &mut crate::compiler::Report, output: Option<std::fs::File>) -> bool {
+	pub fn execute(mut self, report: &mut crate::compiler::Report, output: Option<std::fs::File>) -> bool {
 		self.output = output;
 		let mut passed = true;
 		let machine = &mut self;
@@ -620,28 +619,13 @@ impl Program {
 					passed = false;
 				}
 				eprintln!("{}: {}: {kind}", machine.spans[span], test.name);
-				if mode == Mode::Prove {
-					break;
-				}
 			}
 		}
 		passed
 	}
 }
-fn body<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>, mode: Mode) -> Body<'tcx> {
-	let id = instance.def_id();
-	// Promotion extends the lifetime of rvalue borrows. CTFE or opaque type inference
-	// can already have consumed this body, in which case rustc owns its runtime MIR.
-	let body = if matches!(mode, Mode::Yolo | Mode::Prove)
-		&& let Some(local) = id.as_local()
-		&& !tcx.is_constructor(id)
-		&& let (promoted, _) = tcx.mir_promoted(local)
-		&& !promoted.is_stolen()
-	{
-		promoted.borrow().clone()
-	} else {
-		tcx.instance_mir(instance.def).clone()
-	};
+fn body<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> Body<'tcx> {
+	let body = tcx.instance_mir(instance.def).clone();
 	instance.instantiate_mir_and_normalize_erasing_regions(
 		tcx,
 		TypingEnv::fully_monomorphized(),

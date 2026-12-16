@@ -73,24 +73,20 @@ class Integration(unittest.TestCase):
         self.assertNotIn("internal compiler error", text)
         return text
 
-    def test_tiers(self):
+    def test_analysis_and_diagnostic_replay(self):
         self.assertIn("macro output", self.check_vm("--mir", "selected", "--json"))
         self.write("app/src/lib.rs", (ROOT / "nightly/driver/vm/tests/fixture/alias.rs").read_text())
-        self.assertIn("tier=yolo pass tests=1", self.check_vm("--yolo"))
-        for args in [("--yolo", "--prove"), ("--mir",)]:
-            self.assertIn("E0499", self.check_vm(*args, ok=False))
+        self.assertIn("E0499", self.check_vm("--mir", ok=False))
         self.write("app/src/lib.rs", SOURCE + "\nfn unused() {}")
-        self.assertIn("tier=yolo fail", self.check_vm("--yolo", "--prove", "other", ok=False))
-        for args in [("--mir",), ("--yolo", "--prove")]:
-            first = self.check_vm(*args, "selected")
-            self.assertIn("tier=mir pass tests=1", first)
-            self.assertIn("never used", first)
-            images = self.images()
-            second = self.check_vm(*args, "selected", "--deny-warnings", ok=False)
-            self.assertIn("never used", second)
-            self.assertIn("warnings are denied", second)
-            self.assertEqual(second.count("guest executed"), 1)
-            self.assertEqual(images, self.images())
+        first = self.check_vm("--mir", "selected")
+        self.assertIn("tier=mir pass tests=1", first)
+        self.assertIn("never used", first)
+        images = self.images()
+        second = self.check_vm("--mir", "selected", "--deny-warnings", ok=False)
+        self.assertIn("never used", second)
+        self.assertIn("warnings are denied", second)
+        self.assertEqual(second.count("guest executed"), 1)
+        self.assertEqual(images, self.images())
 
     def images(self):
         # Retain open file descriptors so replacing an image cannot reuse its inode.
@@ -135,15 +131,15 @@ class Integration(unittest.TestCase):
                          [("app", "app"), ("side", "side")])
 
     def test_graph(self):
-        args = ("--yolo", "selected")
-        self.assertIn("tier=yolo pass tests=1", self.check_vm(*args))
+        args = ("--mir", "selected")
+        self.assertIn("tier=mir pass tests=1", self.check_vm(*args))
         images = self.images()
         self.assertIn("guest executed", self.check_vm(*args))
         self.assertEqual(images, self.images())
         self.assertFalse(list(self.root.rglob("libhub*.rlib")))
         side = next(self.root.rglob("libside*.rmeta")).stat()
         self.write("hub/src/part.rs", "pub fn answer()->u8{41}")
-        self.assertIn("tier=yolo fail", self.check_vm(*args, ok=False))
+        self.assertIn("tier=mir fail", self.check_vm(*args, ok=False))
         self.assertEqual(next(self.root.rglob("libside*.rmeta")).stat().st_mtime_ns, side.st_mtime_ns)
         self.write("hub/src/part.rs", "pub fn answer()->u8{42}")
         self.check_vm(*args)
@@ -161,12 +157,12 @@ class Integration(unittest.TestCase):
             ("derive/src/lib.rs", MACRO, MACRO.replace("42", "41")),
         ]:
             self.write(name, changed)
-            self.assertIn("tier=yolo fail", self.check_vm(*args, ok=False))
+            self.assertIn("tier=mir fail", self.check_vm(*args, ok=False))
             self.write(name, original)
             self.check_vm(*args)
-        self.assertIn("tier=yolo fail", self.check_vm(*args, ok=False, VALUE="y"))
-        self.assertIn("tier=yolo fail", self.check_vm(*args, "--features", "changed", ok=False))
-        self.assertIn("tier=yolo fail", self.check_vm("--yolo", "other", ok=False))
+        self.assertIn("tier=mir fail", self.check_vm(*args, ok=False, VALUE="y"))
+        self.assertIn("tier=mir fail", self.check_vm(*args, "--features", "changed", ok=False))
+        self.assertIn("tier=mir fail", self.check_vm("--mir", "other", ok=False))
         self.assertIn("pass tests=0", self.check_vm(*args, "--skip", "selected"))
         for name in ["Cargo.lock", "hub/Cargo.toml", "app/Cargo.toml", VM.name]:
             images = self.images()

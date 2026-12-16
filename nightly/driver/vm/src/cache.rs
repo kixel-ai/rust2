@@ -61,14 +61,7 @@ impl FileLoader for Sources {
 	}
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Proof {
-	Yolo,
-	Checked,
-}
-
 pub struct Cache {
-	required: Proof,
 	pub sources: Sources,
 	started: SystemTime,
 	diagnostics: Option<PathBuf>,
@@ -165,7 +158,6 @@ impl Inputs {
 
 #[derive(Serialize, Deserialize)]
 struct Header {
-	proof: Proof,
 	diagnostics: Vec<u8>,
 	inputs: Inputs,
 	sources: [u8; 32],
@@ -207,12 +199,9 @@ impl Cache {
 		let Some(dir) = args.windows(2).find(|w| w[0] == "--out-dir") else {
 			return Ok(None);
 		};
-		let tier = match mode {
-			Mode::Check => return Ok(None),
-			Mode::Test => "mir",
-			Mode::Yolo => "yolo",
-			Mode::Prove => "prove",
-		};
+		if mode == Mode::Check {
+			return Ok(None);
+		}
 		let mut hash = blake3::Hasher::new();
 		hash.update_reader(fs::File::open(env::current_exe()?)?)?;
 
@@ -222,20 +211,14 @@ impl Cache {
 			env::current_dir()?,
 			args,
 			filter,
-			tier,
 		))?);
 		let invocation = hash.finalize();
 		let name = match filter.vango {
 			Some((key, _)) => format!("{}.r2ir", blake3::Hash::from_hex(key)?),
-			None => format!("{tier}-{invocation}.r2ir"),
+			None => format!("mir-{invocation}.r2ir"),
 		};
 		let path = PathBuf::from(&dir[1]).join(name);
 		Ok(Some(Self {
-			required: if mode == Mode::Yolo {
-				Proof::Yolo
-			} else {
-				Proof::Checked
-			},
 			sources: Sources::default(),
 			started: SystemTime::now(),
 			diagnostics: filter.vango.map(|(_, path)| path.into()),
@@ -251,7 +234,7 @@ impl Cache {
 			Err(e) => return Err(e.into()),
 		};
 		let (header, bytes) = postcard::take_from_bytes::<Header>(&data)?;
-		if header.proof == self.required && header.valid(&self.invocation, bytes)? {
+		if header.valid(&self.invocation, bytes)? {
 			io::stderr().write_all(&header.diagnostics)?;
 			Ok(Some(postcard::from_bytes(bytes)?))
 		} else {
@@ -262,20 +245,7 @@ impl Cache {
 	// Snapshot before running the guest. An edit during a long test must
 	// never give an old program the key of the edited source.
 	pub fn encode(&self, tcx: TyCtxt<'_>, program: &Program) -> Result<Option<Image>> {
-		self.image(tcx, postcard::to_allocvec(program)?)
-	}
-
-	pub fn prove(&self, tcx: TyCtxt<'_>, image: Image) -> Result<Option<Image>> {
-		// Full analysis may track extra inputs beyond the reached bodies.
-		// An edit invalidates publication, not the verdict on rustc's snapshot.
-		let Some(proven) = self.image(tcx, image.bytes)? else {
-			return Ok(None);
-		};
-
-		Ok(image.header.valid(&self.invocation, &proven.bytes)?.then_some(proven))
-	}
-
-	fn image(&self, tcx: TyCtxt<'_>, bytes: Vec<u8>) -> Result<Option<Image>> {
+		let bytes = postcard::to_allocvec(program)?;
 		let inputs = Inputs::collect(tcx, &self.sources);
 		let sources = inputs.sources(&self.invocation, Some(&self.sources))?;
 		let key = inputs.key(&sources, &bytes)?;
@@ -293,7 +263,6 @@ impl Cache {
 		}
 		Ok(Some(Image {
 			header: Header {
-				proof: Proof::Yolo,
 				inputs,
 				sources,
 				key,
@@ -303,11 +272,7 @@ impl Cache {
 		}))
 	}
 
-	pub fn save(&self, mut image: Image, proof: Proof) -> Result<()> {
-		if proof != self.required {
-			return Err("missing analysis for the requested proof tier".into());
-		}
-		image.header.proof = proof;
+	pub fn save(&self, mut image: Image) -> Result<()> {
 		// Vango directs compiler stderr to this file. Publish it atomically with
 		// the image, so even interrupted builds cannot drop a warning on replay.
 		if let Some(path) = &self.diagnostics {
@@ -323,10 +288,6 @@ impl Cache {
 		let mut data = postcard::to_allocvec(&image.header)?;
 		data.extend(image.bytes);
 		let temp = self.path.with_extension(format!("{}.tmp", std::process::id()));
-		// YOLO stops after expansion, before rustc creates the output directory.
-		if let Some(dir) = self.path.parent() {
-			fs::create_dir_all(dir)?;
-		}
 		fs::write(&temp, data)?;
 		fs::rename(temp, &self.path)?;
 		Ok(())

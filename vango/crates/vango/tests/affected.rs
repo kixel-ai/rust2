@@ -17,22 +17,20 @@ use std::{
 #[test]
 fn coverage_requires_native_tests() {
 	let dir = tempfile::tempdir().unwrap();
-	for vm in ["--mir", "--yolo"] {
-		for (args, message) in [
-			(&["test", "--affected", vm][..], "cannot be used with"),
-			(
-				&["__vango_coverage", vm],
-				"coverage producer requires a complete native test run",
-			),
-		] {
-			let output = Command::new(env!("CARGO_BIN_EXE_vango"))
-				.current_dir(dir.path())
-				.args(args)
-				.output()
-				.unwrap();
-			let error = String::from_utf8_lossy(&output.stderr);
-			assert!(!output.status.success() && error.contains(message), "{args:?}: {error}");
-		}
+	for (args, message) in [
+		(&["test", "--affected", "--mir"][..], "cannot be used with"),
+		(
+			&["__vango_coverage", "--mir"],
+			"coverage producer requires a complete native test run",
+		),
+	] {
+		let output = Command::new(env!("CARGO_BIN_EXE_vango"))
+			.current_dir(dir.path())
+			.args(args)
+			.output()
+			.unwrap();
+		let error = String::from_utf8_lossy(&output.stderr);
+		assert!(!output.status.success() && error.contains(message), "{args:?}: {error}");
 	}
 }
 

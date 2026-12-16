@@ -1,4 +1,4 @@
-//! Run the same Cargo test crate through libtest and all three VM modes.
+//! Run the same Cargo test crate through libtest and the checked MIR VM.
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -112,8 +112,6 @@ fn captured_copy() {
 	for args in [
 		&["check"][..],
 		&["test"],
-		&["test", "--yolo"],
-		&["test", "--yolo", "--prove"],
 		&["test", "capt", "captured", "--skip", "slow"],
 	] {
 		let text = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
@@ -164,17 +162,12 @@ fn codec() {
 		.collect();
 	assert_eq!(outcomes.len(), 8, "{native}");
 	assert!(native.contains("test::truncated - should panic ... ok"), "{native}");
-	for (options, tier) in [(&[][..], "mir"), (&["--yolo"], "yolo"), (&["--yolo", "--prove"], "mir")] {
-		let output = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
-			.args(["test", "--json"])
-			.args(options)
-			.current_dir(
-				PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../ts/fixtures/codec"),
-			));
-		let report: serde_json::Value = serde_json::from_str(&output).unwrap();
-		assert_eq!(
-			report,
-			serde_json::json!({"tier":tier,"tests":8,"result":"pass","outcomes":outcomes,"error":null})
-		);
-	}
+	let output = run(Command::new(env!("CARGO_BIN_EXE_rust2-vm"))
+		.args(["test", "--json"])
+		.current_dir(PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../ts/fixtures/codec")));
+	let report: serde_json::Value = serde_json::from_str(&output).unwrap();
+	assert_eq!(
+		report,
+		serde_json::json!({"tier":"mir","tests":8,"result":"pass","outcomes":outcomes,"error":null})
+	);
 }

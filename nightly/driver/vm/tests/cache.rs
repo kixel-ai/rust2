@@ -95,14 +95,12 @@ fn replay() {
 		assert_eq!(err.contains("parse_crate"), !hit, "{cmd:?} {err}");
 		assert!(err.contains("guest ran"), "{err}");
 	};
-	let yolo = &["run", "--yolo"][..];
+	let selected = &["run"][..];
 	for flags in [
-		yolo,
-		&["run"],
-		&["--yolo", "--prove", "run"],
-		&["--yolo", "ru"],
-		&["--yolo", "ru", "--skip", "other"],
-		&["--yolo", "ru", "--skip", "absent"],
+		selected,
+		&["ru"],
+		&["ru", "--skip", "other"],
+		&["ru", "--skip", "absent"],
 	] {
 		run(exe, flags, "x", false, true, false);
 		run(exe, flags, "x", false, true, true);
@@ -115,34 +113,34 @@ fn replay() {
 		"{ambiguous:?}"
 	);
 	fs::remove_file(dir.join("part/mod.rs")).unwrap();
-	run(exe, &["--yolo"], "x", false, false, false);
-	run(exe, yolo, "x", true, false, false);
-	run(exe, yolo, "y", false, false, false);
+	run(exe, &[], "x", false, false, false);
+	run(exe, selected, "x", true, false, false);
+	run(exe, selected, "y", false, false, false);
 	fs::write(dir.join("input"), "y").unwrap();
-	run(exe, yolo, "x", false, false, false);
+	run(exe, selected, "x", false, false, false);
 	fs::write(dir.join("input"), "x").unwrap();
 	fs::write(dir.join("binary"), [8]).unwrap();
-	run(exe, yolo, "x", false, false, false);
+	run(exe, selected, "x", false, false, false);
 	fs::write(dir.join("binary"), [7]).unwrap();
 	fs::write(dir.join("output"), "cargo::rerun-if-changed=input").unwrap();
-	run(exe, yolo, "x", false, true, false);
+	run(exe, selected, "x", false, true, false);
 	fs::write(dir.join("lib.rs"), SOURCE.replace("==42", "==41")).unwrap();
-	run(exe, yolo, "x", false, false, false);
+	run(exe, selected, "x", false, false, false);
 	fs::write(dir.join("lib.rs"), SOURCE).unwrap();
 	// Change only the transitive artifact, leaving the direct dependency
 	// byte-for-byte identical. A hit here would hide rustc's SVH mismatch.
-	run(exe, yolo, "x", false, true, true);
+	run(exe, selected, "x", false, true, true);
 	leaf(&dir, 41);
-	let stale = command(exe, yolo, "x", false).output().unwrap();
+	let stale = command(exe, selected, "x", false).output().unwrap();
 	assert!(!stale.status.success());
 	assert!(String::from_utf8_lossy(&stale.stderr).contains("E0460"), "{stale:?}");
 	dependency(&dir, 41);
-	run(exe, yolo, "x", false, false, false);
+	run(exe, selected, "x", false, false, false);
 	#[cfg(target_os = "linux")]
 	{
 		use std::io::Write;
 		dependency(&dir, 42);
-		run(exe, yolo, "x", false, true, true);
+		run(exe, selected, "x", false, true, true);
 		let rebuilt = dir.join("rebuilt");
 		fs::copy(exe, &rebuilt).unwrap();
 		fs::OpenOptions::new()
@@ -151,7 +149,7 @@ fn replay() {
 			.unwrap()
 			.write_all(b"different producer")
 			.unwrap();
-		run(&rebuilt, yolo, "x", false, true, false);
+		run(&rebuilt, selected, "x", false, true, false);
 	}
 	fs::remove_dir_all(dir).unwrap();
 }
@@ -183,26 +181,24 @@ pub fn edit(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
 			.unwrap()
 			.success()
 	);
-	for flags in [&[][..], &["--yolo", "--prove"]] {
-		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-vm"));
-		cmd.current_dir(&dir).arg("test").args(flags).args([
-			"--",
-			"--test",
-			"--edition=2024",
-			"--out-dir",
-			".",
-			"--extern",
-			&format!("editor={lib}"),
-			"edit.rs",
-		]);
-		fs::write(dir.join("edit.rs"), "editor::edit!(); #[test] fn original() {}").unwrap();
-		let first = cmd.output().unwrap();
-		assert!(first.status.success(), "{first:?}");
-		let edited = cmd.output().unwrap();
-		assert!(
-			!edited.status.success() && String::from_utf8_lossy(&edited.stderr).contains("edited: Panic"),
-			"{edited:?}"
-		);
-	}
+	let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-vm"));
+	cmd.current_dir(&dir).arg("test").args([
+		"--",
+		"--test",
+		"--edition=2024",
+		"--out-dir",
+		".",
+		"--extern",
+		&format!("editor={lib}"),
+		"edit.rs",
+	]);
+	fs::write(dir.join("edit.rs"), "editor::edit!(); #[test] fn original() {}").unwrap();
+	let first = cmd.output().unwrap();
+	assert!(first.status.success(), "{first:?}");
+	let edited = cmd.output().unwrap();
+	assert!(
+		!edited.status.success() && String::from_utf8_lossy(&edited.stderr).contains("edited: Panic"),
+		"{edited:?}"
+	);
 	fs::remove_dir_all(dir).unwrap();
 }

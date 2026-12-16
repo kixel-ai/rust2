@@ -39,7 +39,7 @@ use report::Suite;
 #[derive(clap::Args)]
 pub struct Options {
 	/// Select native tests using coverage from a clean main build.
-	#[arg(long, conflicts_with_all=["cross","no_run","mir","yolo"])]
+	#[arg(long, conflicts_with_all=["cross","no_run","mir"])]
 	pub affected: bool,
 	#[command(flatten)]
 	pub vm: crate::mir::Options,

@@ -23,7 +23,7 @@ CASES = {
     "kla-serial": ("kla", ["--skip", "threads_"], 27),
     "moq-hub": ("moq", ["coding::", "route::view::"], 25),
 }
-VARIANTS = ["incremental", "non-incremental", "miri", "vango", "mir-vm-yolo", "mir-vm-prove", "mir-vm-checked"]
+VARIANTS = ["incremental", "non-incremental", "miri", "vango", "mir-vm-checked"]
 
 
 def archive(repo, revision, dest):
@@ -76,11 +76,9 @@ def compare(case, cwd, opts):
     commands = {}
     for variant in variants:
         env = os.environ.copy()
-        if variant.startswith("mir-vm"):
-            flags = {"mir-vm-yolo": ["--yolo"], "mir-vm-prove": ["--yolo", "--prove"],
-                     "mir-vm-checked": ["--mir"]}[variant]
-            cmd = [VANGO, "test", "--no-cache", *flags, "--json", "--", *selection]
-            subprocess.run([VANGO, "test", "--no-cache", *flags, "no_such_test"], cwd=cwd, check=True,
+        if variant == "mir-vm-checked":
+            cmd = [VANGO, "test", "--no-cache", "--mir", "--json", "--", *selection]
+            subprocess.run([VANGO, "test", "--no-cache", "--mir", "no_such_test"], cwd=cwd, check=True,
                            stdout=subprocess.DEVNULL)
             if case == "kla-serial":
                 threaded = re.findall(r"fn ((?:canonical_)?threads_\w+)\(\)", original)
@@ -125,17 +123,11 @@ def compare(case, cwd, opts):
             # perf prepends its helpers to PATH, which would invalidate every build script.
             timed = ["taskset", "-c", str(opts.cpu), "perf", "stat", "-x,", "--no-scale",
                      "-e", opts.event, "-o", perf, "--", "env", "PATH=" + env["PATH"], *cmd]
-            if opts.diagnostics and variant == "mir-vm-yolo":
-                floor = [*timed[:-len(cmd)], *cmd[:4], "no_such_test"]
-                out, seconds, instructions = run(floor, cwd, env, perf)
-                if "tier=yolo pass tests=0" not in out:
-                    raise SystemExit(out)
-                print(f"{case},{i},empty-yolo,{seconds:.6f},{instructions}", flush=True)
             output, seconds, instructions = run(timed, cwd, env, perf)
-            if variant.startswith("mir-vm"):
+            if variant == "mir-vm-checked":
                 result = json.loads(output)
                 tests = sorted(t["name"] for t in result["outcomes"] if t["result"] == "pass")
-                if result["tier"] != ("yolo" if variant == "mir-vm-yolo" else "mir"):
+                if result["tier"] != "mir":
                     raise SystemExit(output)
             else:
                 tests = sorted(re.findall(r"^test (\S+) (?:- should panic )?\.\.\. ok$", output, re.M))
@@ -143,11 +135,19 @@ def compare(case, cwd, opts):
                 raise SystemExit(f"wrong tests: {case} {variant} {tests} vs {expected}\n{output}")
             expected = tests
             print(f"{case},{i},{variant},{seconds:.6f},{instructions}", flush=True)
-            if opts.diagnostics and variant == "mir-vm-yolo":
+            if opts.diagnostics and variant == "mir-vm-checked":
                 replay, seconds, instructions = run(timed, cwd, env, perf)
                 if replay != output:
                     raise SystemExit("bytecode replay diverged")
-                print(f"{case},{i},replay-yolo,{seconds:.6f},{instructions}", flush=True)
+                print(f"{case},{i},replay-mir,{seconds:.6f},{instructions}", flush=True)
+                # The empty selection also saves rustc incremental state. Give it
+                # its own edit so it cannot prewarm the timed selection.
+                subprocess.run(edit, check=True)
+                floor = [*timed[:-len(cmd)], *cmd[:4], "no_such_test"]
+                out, seconds, instructions = run(floor, cwd, env, perf)
+                if "tier=mir pass tests=0" not in out:
+                    raise SystemExit(out)
+                print(f"{case},{i},empty-mir,{seconds:.6f},{instructions}", flush=True)
     source.write_text(original)
 
 
@@ -159,9 +159,9 @@ def varints(opts, work):
     for i in range(opts.runs + 1):
         for count, selection in enumerate(["no_such_test", "test::varints"]):
             cmd = ["taskset", "-c", str(opts.cpu), "perf", "stat", "-x,", "--no-scale",
-                   "-e", opts.event, "-o", perf, "--", "env", "PATH=" + os.environ["PATH"], VANGO, "test", "--no-cache", "--yolo", selection]
+                   "-e", opts.event, "-o", perf, "--", "env", "PATH=" + os.environ["PATH"], VANGO, "test", "--no-cache", "--mir", selection]
             out, seconds, instructions = run(cmd, cwd, os.environ, perf)
-            if f"tier=yolo pass tests={count}" not in out:
+            if f"tier=mir pass tests={count}" not in out:
                 raise SystemExit(out)
             if i:
                 print(f"varints-{count},{i},replay,{seconds:.6f},{instructions}", flush=True)

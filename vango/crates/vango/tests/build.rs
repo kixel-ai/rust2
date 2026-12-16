@@ -3957,21 +3957,31 @@ unsafe extern "C" { fn answer() -> i32; }
 
 #[test]
 fn mir_rejects_native_runner_options() {
-	for mode in ["--mir", "--yolo"] {
-		for option in [
-			"--filterset=all()",
-			"--partition=count:1/2",
-			"--retries=1",
-			"--slow-timeout=1s",
-		] {
-			let output = Command::new(env!("CARGO_BIN_EXE_vango"))
-				.args(["test", mode, option])
-				.output()
-				.unwrap();
-			let stderr = String::from_utf8_lossy(&output.stderr);
-			assert_eq!(output.status.code(), Some(2), "{mode} {option}: {stderr}");
-			assert!(stderr.contains("cannot be used with"), "{stderr}");
-		}
+	for option in [
+		"--filterset=all()",
+		"--partition=count:1/2",
+		"--retries=1",
+		"--slow-timeout=1s",
+	] {
+		let output = Command::new(env!("CARGO_BIN_EXE_vango"))
+			.args(["test", "--mir", option])
+			.output()
+			.unwrap();
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert_eq!(output.status.code(), Some(2), "--mir {option}: {stderr}");
+		assert!(stderr.contains("cannot be used with"), "{stderr}");
+	}
+	for flag in ["--yolo", "--prove"] {
+		let output = Command::new(env!("CARGO_BIN_EXE_vango"))
+			.args(["test", flag])
+			.output()
+			.unwrap();
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert_eq!(output.status.code(), Some(2), "{stderr}");
+		assert!(
+			stderr.contains("unexpected argument") && stderr.contains(flag),
+			"{stderr}"
+		);
 	}
 }
 

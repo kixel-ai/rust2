@@ -11,7 +11,7 @@ use rustc_span::sym;
 
 use crate::{
 	Mode,
-	cache::{Cache, Image, Proof},
+	cache::{Cache, Image},
 	vm,
 };
 
@@ -53,7 +53,6 @@ struct Session<'a> {
 	mode: Mode,
 	report: Report,
 	filter: &'a crate::Selection<'a>,
-	tier: Proof,
 	count: usize,
 	passed: bool,
 	cache: Option<Cache>,
@@ -81,11 +80,6 @@ pub fn run(args: &[String], mode: Mode, filter: &crate::Selection<'_>, json: boo
 		count: 0,
 		report: Report::default(),
 		passed: false,
-		tier: if matches!(mode, Mode::Yolo | Mode::Prove) {
-			Proof::Yolo
-		} else {
-			Proof::Checked
-		},
 	};
 	let pass = match session.run(args) {
 		Ok(pass) => pass,
@@ -94,15 +88,11 @@ pub fn run(args: &[String], mode: Mode, filter: &crate::Selection<'_>, json: boo
 			false
 		}
 	};
-	let tier = match session.tier {
-		Proof::Yolo => "yolo",
-		Proof::Checked => "mir",
-	};
 	let verdict = if pass { "pass" } else { "fail" };
 	let report = if json {
-		serde_json::json!({"tier": tier, "result": verdict, "tests": session.count,"outcomes":session.report.outcomes,"error":session.report.error}).to_string()
+		serde_json::json!({"tier": "mir", "result": verdict, "tests": session.count,"outcomes":session.report.outcomes,"error":session.report.error}).to_string()
 	} else {
-		let mut text = format!("tier={tier} {verdict} tests={}", session.count);
+		let mut text = format!("tier=mir {verdict} tests={}", session.count);
 		if let Some(error) = session.report.error {
 			text.push_str(&format!(" kind={} span={}", error["kind"], error["span"]));
 		}
@@ -127,57 +117,16 @@ impl Callbacks for Session<'_> {
 		}
 		config.opts.output_types =
 			rustc_session::config::OutputTypes::new(&[(rustc_session::config::OutputType::Metadata, None)]);
-		if self.mode == Mode::Yolo {
-			config.override_queries = Some(|_, providers| {
-				providers.queries.mir_borrowck = |tcx, def| {
-					if tcx.opaque_types_defined_by(def).is_empty() {
-						Ok(tcx.arena.alloc(Default::default()))
-					} else {
-						let mut stock = rustc_middle::query::Providers::default();
-						rustc_borrowck::provide(&mut stock);
-						(stock.mir_borrowck)(tcx, def)
-					}
-				};
-			});
-		}
-		if matches!(self.mode, Mode::Yolo | Mode::Prove) {
-			config.opts.incremental = None;
-		} else if let Some(out) = &config.output_dir {
+		if let Some(out) = &config.output_dir {
 			config.opts.incremental = Some(out.join("rust2-vm-incremental"));
 		}
 	}
 
-	fn after_expansion<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-		if matches!(self.mode, Mode::Check | Mode::Test) {
-			return Compilation::Continue;
-		}
-		self.evaluate(tcx);
-		if self.mode == Mode::Prove && self.passed {
-			self.passed = false;
-			Compilation::Continue
-		} else {
-			Compilation::Stop
-		}
-	}
-
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-		self.tier = Proof::Checked;
-		if self.mode == Mode::Prove {
-			if let (Some(cache), Some(image)) = (&self.cache, self.image.take()) {
-				match cache.prove(tcx, image) {
-					Ok(image) => self.image = image,
-					Err(e) => {
-						tcx.dcx().err(format!("cannot validate bytecode: {e}"));
-					}
-				}
-			}
-			self.passed = tcx.dcx().has_errors().is_none();
-		} else {
-			self.evaluate(tcx);
-			// Only the metadata-only backend finalizes the incremental session.
-			if self.passed {
-				return Compilation::Continue;
-			}
+		self.evaluate(tcx);
+		// Only the metadata-only backend finalizes the incremental session.
+		if self.passed {
+			return Compilation::Continue;
 		}
 		Compilation::Stop
 	}
@@ -194,17 +143,14 @@ impl Session<'_> {
 		if let Some(cache) = &self.cache
 			&& let Some(program) = cache.load()?
 		{
-			let passed = program.execute(self.mode, &mut self.report, self.output.take());
+			let passed = program.execute(&mut self.report, self.output.take());
 			self.count = self.report.outcomes.len();
-			if self.mode == Mode::Prove && passed {
-				self.tier = Proof::Checked;
-			}
 			return Ok(passed);
 		}
 		let code = rustc_driver::catch_with_exit_code(|| rustc_driver::compiler_entrypoint(args, self));
 		let passed = code == ExitCode::SUCCESS && self.passed;
 		if passed && let (Some(cache), Some(image)) = (&self.cache, self.image.take()) {
-			cache.save(image, self.tier)?;
+			cache.save(image)?;
 		}
 		Ok(passed)
 	}
@@ -253,7 +199,7 @@ impl Session<'_> {
 			}
 		}
 		tests.sort_by(|a, b| a.name.cmp(&b.name));
-		let Some(program) = vm::lower(tcx, &tests, self.mode, &mut self.report) else {
+		let Some(program) = vm::lower(tcx, &tests, &mut self.report) else {
 			return;
 		};
 		if let Some(cache) = &self.cache {
@@ -267,7 +213,7 @@ impl Session<'_> {
 		}
 
 		self.passed = tcx.dcx().has_errors().is_none()
-			&& (self.mode == Mode::Check || program.execute(self.mode, &mut self.report, self.output.take()));
+			&& (self.mode == Mode::Check || program.execute(&mut self.report, self.output.take()));
 		self.count = if self.mode == Mode::Check {
 			tests.len()
 		} else {

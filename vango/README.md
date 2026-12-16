@@ -17,13 +17,11 @@
 
 Put the pinned nightly's `rust2-vm` on `PATH` alongside `vango`. The first run prepares the host test sysroot. Vango resolves the test workspace without calling Cargo, builds host tools natively, and compiles target dependencies to MIR-bearing metadata. Only enabled library unit tests with the standard harness run. Select packages with `-p` to exclude proc-macro and custom-harness suites. Use native `vango test` for integration tests, doctests, custom harnesses and threaded tests.
 
-- `vango test --yolo` checks and executes the selected call graph before full analysis. A pass reports `tier=yolo` and can miss a borrow error.
-- `vango test --yolo --prove` stops at the first VM failure with `tier=yolo`. After a pass, it finishes analysis in the same compiler session before reporting `tier=mir`.
-- `vango test --mir` completes Rust analysis before executing the selected tests. Unsupported operations fail with a source span before execution.
+`vango test --mir` and standalone `rust2-vm test` complete Rust analysis before executing the selected tests and report `tier=mir`. Unsupported operations fail with a source span before execution.
 
 Select packages with `-p`, pass any number of name substrings and exclude matches with repeated `--skip`. For example, `vango test --mir -p moq-net coding:: route::view:: --json` emits one JSON line per library with its package, target and test outcomes. Each matching test runs once.
 
-The local `mir-<profile>` directories keep host tools and target metadata separate from native builds. The driver validates the inputs of each `.r2ir` candidate from the target's `deps/` directory or the daemon before executing it. Each mode has its own cache key and only checked images satisfy either checked mode. Hits replay compiler diagnostics under the current warning policy and execute the bytecode again. `--no-cache` disables daemon access while retaining local reuse. The temporary `rust2-vm` argument capture flags have been removed. Use the vango commands for repeated runs.
+The local `mir-<profile>` directories keep host tools and target metadata separate from native builds. The driver validates the inputs of each `.r2ir` candidate from the target's `deps/` directory or the daemon before executing it. Hits replay compiler diagnostics under the current warning policy and execute the bytecode again. `--no-cache` disables daemon access while retaining local reuse. The temporary `rust2-vm` argument capture flags have been removed. Use the vango commands for repeated runs.
 
 ## Build with vango
 
@@ -123,7 +121,7 @@ With the sandbox, preload and daemon enabled, Vango can replay successful libtes
 
 ## Affected tests for local edits
 
-Use `vango test --affected` for local edits on native x86-64 or AArch64 GNU/Linux. It cannot be combined with `--mir` or `--yolo`. It looks up coverage from the merge base with `origin/main` (local `main` in a repository without that remote ref). Commits on a topic branch, staged changes and unstaged edits all count. A miss explains why and runs ordinary tests, including eligible full-verdict replay. No test invocation creates coverage on a miss. Filtered and instrumented executions never publish trusted verdicts.
+Use `vango test --affected` for local edits on native x86-64 or AArch64 GNU/Linux. It cannot be combined with `--mir`. It looks up coverage from the merge base with `origin/main` (local `main` in a repository without that remote ref). Commits on a topic branch, staged changes and unstaged edits all count. A miss explains why and runs ordinary tests, including eligible full-verdict replay. No test invocation creates coverage on a miss. Filtered and instrumented executions never publish trusted verdicts.
 
 Vango applies nextest filtersets and partitions before narrowing the requested cases to affected tests. The coverage producer requires a full run without filtersets, partitions or retries.
 

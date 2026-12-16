@@ -14,12 +14,6 @@ use vango_cache::telemetry::{Lookup, Miss};
 #[derive(clap::Args)]
 #[group(id = "vm_options", multiple = true)]
 pub struct Options {
-	/// Run library unit tests before full Rust analysis.
-	#[arg(long,conflicts_with_all=["mir","cross","clippy","no_run","no_fail_fast","host","no_sandbox","real_time","junit","timeout","filterset","partition","retries","slow_timeout"])]
-	yolo: bool,
-	/// Finish full analysis in the same session after early success.
-	#[arg(long, requires = "yolo")]
-	prove: bool,
 	/// Run library unit tests in the MIR VM after full analysis.
 	#[arg(long,conflicts_with_all=["cross","clippy","no_run","no_fail_fast","host","no_sandbox","real_time","junit","timeout","filterset","partition","retries","slow_timeout"])]
 	mir: bool,
@@ -35,12 +29,12 @@ pub struct Options {
 
 impl Options {
 	pub fn enabled(&self) -> bool {
-		self.yolo || self.mir
+		self.mir
 	}
 	pub fn select(&mut self, args: &[String]) -> Result<()> {
 		ensure!(
 			self.enabled() || (self.skip.is_empty() && !self.json),
-			"--skip and --json require --mir or --yolo"
+			"--skip and --json require --mir"
 		);
 		if !self.enabled() {
 			return Ok(());
@@ -82,12 +76,6 @@ impl Driver {
 		let (rustc, root) = serde_json::from_slice(&output.stdout)?;
 		config.rustc = rustc;
 		let mut args = vec!["test".to_owned()];
-		if options.yolo {
-			args.push("--yolo".into());
-		}
-		if options.prove {
-			args.push("--prove".into());
-		}
 		if options.json {
 			args.push("--json".into());
 		}

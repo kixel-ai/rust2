@@ -5,7 +5,6 @@
 
 extern crate rustc_abi;
 extern crate rustc_attr_ir;
-extern crate rustc_borrowck;
 extern crate rustc_driver;
 extern crate rustc_hir;
 extern crate rustc_infer;
@@ -28,19 +27,15 @@ use std::process::{Command, ExitCode};
 use rust2_driver::{launch, rustc};
 use rustc_session::config::host_tuple;
 
-const USAGE: &str = "rust2-vm test [--yolo [--prove]] [<substr>]... [--skip <substr>]... [--json]\nrust2-vm check [--json]\nCargo capture selects the package’s library unit tests.";
+const USAGE: &str = "rust2-vm test [<substr>]... [--skip <substr>]... [--json]\nrust2-vm check [--json]\nCargo capture selects the package’s library unit tests.";
 
-/// Which analysis must finish before reporting success.
+/// Whether to execute the validated tests.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
 	/// Validate all tests without executing them.
 	Check,
 	/// Execute after full Rust analysis.
 	Test,
-	/// Execute only the selected call graph, skipping borrow checking where possible.
-	Yolo,
-	/// Run tests first and finish full analysis on the same compiler session on success.
-	Prove,
 }
 
 /// Run a single test crate with rustc arguments, including argv[0].
@@ -116,7 +111,7 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 		filter.vango = Some((args.next().ok_or(USAGE)?, args.next().ok_or(USAGE)?));
 		command = args.next();
 	}
-	let mut mode = match command {
+	let mode = match command {
 		Some("--print-mir-toolchain") if args.len() == 0 => {
 			let rustc = launch::Toolchain::resolve("rust2-vm")?.bin("rustc");
 			let root = launch::sysroot::test_sysroot("rust2-vm", host_tuple())?;
@@ -136,8 +131,6 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 	while let Some(arg) = args.next() {
 		match arg {
 			"--json" => json = true,
-			"--yolo" if mode == Mode::Test => mode = Mode::Yolo,
-			"--prove" if mode == Mode::Yolo => mode = Mode::Prove,
 			_ if mode != Mode::Check && !arg.starts_with('-') => filter.include.push(arg),
 			"--skip" if mode != Mode::Check => filter.exclude.push(args.next().ok_or(USAGE)?),
 			"--" => {
@@ -161,12 +154,6 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 			.current_dir(dir)
 			.envs(vars)
 			.arg(if mode == Mode::Check { "check" } else { "test" });
-		if matches!(mode, Mode::Yolo | Mode::Prove) {
-			child.arg("--yolo");
-		}
-		if mode == Mode::Prove {
-			child.arg("--prove");
-		}
 		if json {
 			child.arg("--json");
 		}
