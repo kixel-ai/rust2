@@ -798,6 +798,45 @@ For a controlled comparison, pass `-j32` on the cold build and `-j31` on the fir
 
 These `perf --no-scale` counts cover only the time the counter ran. At full coverage they would correspond to roughly 399G before and 5.7G after.
 
+### Tokio and Quinn
+
+Run the three-driver matrix on Linux with hardware instruction counters. Both commands use [the same pins](consumers.toml) and verify each lockfile’s SHA-256 before fetching dependencies. Tokio 1.54.1 has no committed lockfile, so Cargo resolves it as of 2026-12-13 00:00 UTC. Quinn 0.11.12 ships its lockfile.
+
+```sh
+nix develop .#build-experiments --command quest gate bench/build/vango.sh quinn tokio
+# Optional dependency optimization sweep
+nix develop .#build-experiments --command quest gate bench/build/vango-opt.sh quinn tokio
+```
+
+One run per row on 2026-12-16, bare-metal Ubuntu 26.04 x86_64, Intel Core Ultra 7 270K Plus (24 cores), rustc 1.98.1. Each driver uses its default test profile with incremental compilation off. Vango optimizes registry target dependencies at level 1, Cargo at 0. Shim means Cargo with `RUSTC_WRAPPER=vango-shim`. CPU seconds come from perf’s inherited task clock, which counts detached shim children. G counts billions of user-mode instructions summed across both core types. Both exclude the daemon, whose CPU seconds are separate. Wall time includes waiting for it.
+
+| Run | Tokio wall s | CPU-s | Daemon CPU-s | G | Quinn wall s | CPU-s | Daemon CPU-s | G |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| vango cold | 13.8 | 89.4 | 1.07 | 454 | 19.5 | 78.7 | 0.52 | 436 |
+| vango no-op | 0.5 | 0.7 | 0.01 | 3 | 1.1 | 0.6 | 0.02 | 4 |
+| vango wiped | 1.1 | 1.7 | 0.43 | 6 | 2 | 1.2 | 0.2 | 6 |
+| vango test-run | 30.7 | 80.9 | 0.01 | 329 | 1.9 | 0.9 | 0.02 | 5 |
+| vango edit | 9.1 | 46.9 | 0.53 | 243 | 3.3 | 5.3 | 0.08 | 30 |
+| vango cross-root | 1.2 | 2.1 | 0.53 | 7 | 12.9 | 23.8 | 0.29 | 132 |
+| cargo cold | 10.3 | 76.4 | 0 | 405 | 12.3 | 41.6 | 0 | 207 |
+| cargo no-op | 0.2 | 0.2 | 0 | 2 | 0.6 | 0.1 | 0 | 1 |
+| cargo wiped | 12.1 | 76.8 | 0 | 405 | 10.7 | 38.9 | 0 | 207 |
+| cargo test-run | 38.8 | 73.1 | 0 | 328 | 0.9 | 0.4 | 0 | 2 |
+| cargo edit | 7.1 | 51.3 | 0 | 273 | 1.6 | 5 | 0 | 27 |
+| shim cold | 10.7 | 83.5 | 1.69 | 423 | 10.1 | 41.3 | 0.68 | 213 |
+| shim no-op | 0.2 | 0.2 | 0 | 2 | 0.2 | 0.1 | 0 | 1 |
+| shim wiped | 0.9 | 3.3 | 0.87 | 13 | 1 | 1.8 | 0.29 | 7 |
+| shim test-run | 37.2 | 76.8 | 0 | 329 | 0.8 | 0.4 | 0 | 2 |
+| shim edit | 8.3 | 58.4 | 1.5 | 289 | 1.5 | 5.4 | 0.1 | 29 |
+
+Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with `--no-fail-fast` and Vango’s `--host` for real clocks and networking. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
+
+[Parity](vango-parity.py) matched every target, test name and outcome for all three drivers. Tokio with `full` covered 187 integration targets, 2,331 passes and 69 ignored tests overall. Quinn with default features built ring and recorded 23 passes and four ignored tests. Reports, logs and parity diffs are in `.tmp/vango-bench/<corpus>/`.
+
+Vango restored 299 of 300 Tokio actions and 157 of 158 Quinn actions after a target wipe. Across roots, Tokio reused 286 actions, rerunning 13 build scripts and recompiling `cpufeatures` after `OUT_DIR` changed. The Tokio body edit still ran 193 actions and cost 243 G. Running tests also cost about 330 G on every driver, even though Vango finished sooner.
+
+Quinn’s cross-root build reused 130 actions and spent 132 G on the remaining 28. Run `vango explain --last --json` in the relocated checkout to inspect the misses. Six compiles saw changed ring archives, including rustls and quinn-proto, and thiserror saw a changed `OUT_DIR`. The same-root edit ran only ten actions.
+
 ### Unified test binaries
 
 `vango.sh links` runs the build benchmark's test scenarios on moq with `vango test`, without incremental compilation as CI builds: `test-build` cold on an empty daemon and target, `test-run` running every test already built, and `test-edit` rebuilding after the hub edit (a marker appended to moq-net's crate root). It runs them once with vango's [unified test binaries](/vango/README.md) and once with each test target linked alone, which a linker wrapper under a name vango does not recognize as a C compiler driver forces with the same vango and the same single-threaded lld; each arm gets its own daemon and starts from a wiped target directory, unified first. The arms must run the same tests with the same outcomes, and the report counts each arm's test executables from `vango-tests.json`.

@@ -3,8 +3,8 @@
 
 Usage: vango-parity.py [--labels LEFT RIGHT] --diff FILE LEFT_LOG LEFT_STATUS RIGHT_LOG RIGHT_STATUS
 
-The runs are `cargo test` and `vango test` unless `--labels` names two runs of vango, such as its unified
-and per-target links.
+The runs are `cargo test` and `vango test` unless `--labels` names another pairing, such as Cargo with
+its shim or vango with unified and per-target links.
 
 Each test is keyed by its target, its name, and its outcome. A target is the `Running` or `Doc-tests` header
 above the test, which `vango test` prints as cargo does (`unittests src/lib.rs`, `tests/x.rs`), plus how many
@@ -32,7 +32,7 @@ TEST = re.compile(r"^test (?P<name>.*) \.\.\. (?P<outcome>ok|FAILED|ignored)(?:,
 RUNNING = re.compile(r"^running \d+ tests?$")
 RESULT = re.compile(r"^test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed; (?P<ignored>\d+) ignored;")
 # The exits for passing or failing tests: cargo's 101, and vango's 1 for anything its harness failed.
-PASS_OR_FAIL = {"cargo": (0, 101), "vango": (0, 1)}
+PASS_OR_FAIL = {"cargo": (0, 101), "shim": (0, 101), "vango": (0, 1)}
 
 
 class Parsed:

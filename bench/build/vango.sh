@@ -4,7 +4,8 @@
 # one's hub, and clippy-driver lint runs warning and then denying warnings. Then checks that `vango test`
 # passes and fails exactly the tests `cargo test` does, exiting non-zero when it does not. `links` instead
 # measures moq's test-build, test-run, and test-edit with unified test binaries against per-target links.
-# Usage: vango.sh [moq|rust2|rind|moq-pro|links]... (default: moq rust2)
+# tokio and quinn compare cargo, cargo with vango-shim, and vango, including cross-root vango reuse.
+# Usage: vango.sh [moq|rust2|rind|tokio|quinn|moq-pro|links]... (default: moq rust2)
 #        vango.sh --cold-pairs N [moq|rust2]... (alternate order at Cargo's dev opt-level)
 #
 # moq is moq.toml's build_rev with corpus.toml's test packages. rust2 is this checkout's vango crates. Results land in
@@ -42,13 +43,13 @@ for name in "${corpora[@]}"; do
         die "--cold-pairs supports moq and rust2"
     fi
     case $name in
-        moq | rust2 | links | rind) ;;
+        moq | rust2 | links | rind | tokio | quinn) ;;
         moq-pro) require_moq_pro ;;
         *) die "unknown corpus $name" ;;
     esac
 done
 
-cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p vangod
+cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p vangod -p vango-shim
 release=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)/release
 clippy=$(command -v clippy-driver) || die "no clippy-driver on PATH"
 ticks=$(getconf CLK_TCK)
@@ -67,7 +68,7 @@ corpus() {
             copy_tree "$root" "$src"
             packages=(--package=vango --package=vango-cache --package=vango-exec --package=vango-shim --package=vangod)
             ;;
-        rind | moq-pro)
+        rind | tokio | quinn | moq-pro)
             consumer_corpus "$1"
             if [[ $1 == rind ]]; then
                 packages+=(--profile test-fast)
@@ -105,10 +106,71 @@ run_pairs() {
     done
 }
 
+# Each driver starts with an empty target and its own cache. Only vango relocates.
+run_consumer() {
+    local driver
+    # Hyperfine misses CPU time of detached shim children. Inherit perf's
+    # task clock alongside the instruction counters for all three drivers.
+    local perf_events=instructions:u,task-clock
+    local -x CARGO_INCREMENTAL=0 XDG_RUNTIME_DIR=$sockets XDG_CACHE_HOME=$scratch/xdg
+    local -a command
+    cp "$src/$hub" "$scratch/original"
+    cp "$scratch/original" "$scratch/edited"
+    "$bench/edit.sh" "$scratch/edited" "$body"
+    for driver in vango cargo shim; do
+        case $driver in
+            vango)
+                start native
+                command=("$release/vango" test --host --socket "$sockets/native.sock")
+                ;;
+            cargo) command=(cargo test --locked) ;;
+            shim)
+                start vango
+                command=(env RUSTC_WRAPPER="$release/vango-shim" cargo test --locked)
+                ;;
+        esac
+        command+=("${packages[@]}")
+        measure "$driver cold" "${command[@]}" --no-run
+        measure "$driver no-op" "${command[@]}" --no-run
+        rm -rf "$src/target"
+        measure "$driver wiped" "${command[@]}" --no-run
+        if [[ $driver == shim ]]; then
+            # The wrapper can compile locally if it cannot reach the daemon.
+            "$release/vangod" --socket "$sockets/vango.sock" stats --json >"$scratch/shim-stats.json"
+            jq -e '.local_hits > 0' "$scratch/shim-stats.json" >/dev/null || die "shim restored no actions"
+        fi
+        # Keep the real test status for parity, including failures.
+        # shellcheck disable=SC2016
+        measure "$driver test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$driver.status" "${command[@]}" --no-fail-fast
+        cp "$scratch/edited" "$src/$hub"
+        measure "$driver edit" "${command[@]}" --no-run
+        rm -rf "$src/target"
+        cp "$scratch/original" "$src/$hub"
+        if [[ $driver == vango ]]; then
+            cp -a "$src" "$scratch/relocated"
+            (
+                src=$scratch/relocated
+                export CARGO_HOME=$scratch/home
+                (cd "$src" && cargo fetch --locked -q)
+                measure "vango cross-root" "${command[@]}" --no-run
+            )
+        fi
+        stop_daemons
+    done
+    echo >>"$report"
+    for driver in shim vango; do
+        python3 -I "$bench/vango-parity.py" --labels cargo "$driver" --diff "$scratch/$driver.diff" \
+            "$scratch/cargo test-run.log" "$(cat "$scratch/cargo.status")" \
+            "$scratch/$driver test-run.log" "$(cat "$scratch/$driver.status")" |
+            tee -a "$report" || diverged+=("$name/$driver")
+    done
+}
+
 run_corpus() {
     local name=$1
     local base=$root/.tmp/vango-bench
     if ((pairs)); then base+=/cold-pairs; fi
+    local store_root
     scratch=$base/$name
     src=$scratch/src
     report=$scratch/report.md
@@ -127,6 +189,10 @@ run_corpus() {
     } >"$report"
     if ((pairs)); then
         run_pairs
+        return
+    fi
+    if [[ $name == tokio || $name == quinn ]]; then
+        run_consumer
         return
     fi
     start_peers

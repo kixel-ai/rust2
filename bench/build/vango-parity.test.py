@@ -41,6 +41,12 @@ class ParityTests(unittest.TestCase):
         same, out = self.check(log(*failing), 101, log(*failing), 1)
         self.assertTrue(same, out)
 
+    def test_shim_uses_cargos_failure_status(self):
+        failing = log(("tests/x.rs", [("a", "FAILED")]))
+        with tempfile.TemporaryDirectory() as temp:
+            out, same = parity.compare(failing, 101, failing, 101, f"{temp}/d", ("cargo", "shim"))
+        self.assertTrue(same, out)
+
     def test_two_empty_logs_fail(self):
         same, out = self.check("", 0, "", 0)
         self.assertFalse(same)

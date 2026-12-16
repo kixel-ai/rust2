@@ -34,16 +34,6 @@ BENCH = Path(__file__).resolve().parent
 RUN_BOUND = 600
 ROOT = BENCH.parent.parent
 
-TOKIO = {
-    "git": "https://github.com/tokio-rs/tokio",
-    "rev": "b53b2001ed2ccfd9b87e32a0c6da1a1eebdc80b8",  # tokio-1.54.1
-    "publish_time": "2026-12-13T00:00:00Z",
-    "lock_sha256": "a0db0b740bcb622b499676fdf01d565dd6e4ec72fa6d1ed5d9d6a4a36e6980e7",
-    # The feature set tokio's own CI tests with; without it most targets compile to an empty harness.
-    "cargo": ["--package=tokio", "--features=full"],
-    "exclude": {},
-}
-
 # Inner attributes that mean the same on a module as on a crate root.
 MODULE_ATTRS = {"cfg", "allow", "warn", "deny", "forbid", "expect", "doc"}
 BLOCKERS = {
@@ -57,7 +47,7 @@ BLOCKERS = {
 
 def corpus(name: str) -> dict:
     if name == "tokio":
-        return TOKIO
+        return tomllib.loads((BENCH / "consumers.toml").read_text())["tokio"] | {"exclude": {}}
     if name != "moq":
         sys.exit(f"unknown corpus {name}")
     spec = next(c for c in tomllib.loads((BENCH / "corpus.toml").read_text())["corpus"] if c["name"] == "moq")

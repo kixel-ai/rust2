@@ -1,0 +1,12 @@
+[tokio] # tokio-1.54.1, no committed lockfile
+git = "https://github.com/tokio-rs/tokio"
+rev = "b53b2001ed2ccfd9b87e32a0c6da1a1eebdc80b8"
+publish_time = "2026-12-13T00:00:00Z"
+lock_sha256 = "a0db0b740bcb622b499676fdf01d565dd6e4ec72fa6d1ed5d9d6a4a36e6980e7"
+cargo = ["--package=tokio", "--features=full"]
+
+[quinn] # quinn-0.11.12
+git = "https://github.com/quinn-rs/quinn"
+rev = "eaec0db4bcb698f76df736d89938743c88a2ad5f"
+lock_sha256 = "edfa98762914163c7d66210dd535a96541b869662ec74cbef8f776786bfc0832"
+cargo = ["--package=quinn"]
