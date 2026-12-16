@@ -2718,7 +2718,12 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 	fixture.check_api();
 	let run = || {
 		fixture.run_with(|cmd| {
-			cmd.env("PATH", std::env::join_paths(fixture_path()).unwrap());
+			// The recipe's absolute clippy-driver proxy bypasses PATH. Keep rustup empty
+			// and offline so an installed fixture pin can't hide a proxy lookup.
+			cmd.env("PATH", std::env::join_paths(fixture_path()).unwrap())
+				.env_remove("RUSTC_WORKSPACE_WRAPPER")
+				.env("RUSTUP_HOME", fixture.index.parent().unwrap().join("rustup"))
+				.env("RUSTUP_AUTO_INSTALL", "0");
 		})
 	};
 
