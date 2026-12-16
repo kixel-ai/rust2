@@ -549,6 +549,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 	}
 	let answers = Answers::default();
 	let futures = Futures::new(tcx);
+	let native = links(tcx);
 	let pass = |orphans: &rustc_data_structures::fx::FxHashSet<Key<'tcx>>, reach: &[DefId], barred: &[DefId]| {
 		let mut c = Collector {
 			spans,
@@ -613,7 +614,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 				crates: Vec::new(),
 				reached: Vec::new(),
 				targets: vec![target(tcx)],
-				links: [(target(tcx), links(tcx))].into(),
+				links: [(target(tcx), native.clone())].into(),
 				profiles: [(target(tcx), profile(tcx, facade))].into(),
 			},
 		};
@@ -8094,6 +8095,16 @@ fn links(tcx: TyCtxt<'_>) -> Vec<String> {
 		.filter(|&krate| !tcx.crate_dep_kind(krate).macros_only())
 		.collect();
 	crates.sort_by_key(|&krate| tcx.is_compiler_builtins(krate));
+	// MinGW's std names different import libraries across Rust releases. Keep the
+	// facade and its dependencies, but take std's contribution from the glue's rustc.
+	let mingw = target(tcx) == "x86_64-pc-windows-gnu";
+	if mingw {
+		crates.retain(|&krate| {
+			!tcx.used_crate_source(krate)
+				.paths()
+				.any(|p| p.starts_with(sess.opts.sysroot.path()))
+		});
+	}
 	crates.insert(0, LOCAL_CRATE);
 	let mut out: Vec<String> = Vec::new();
 	let libs = crates.into_iter().flat_map(|krate| tcx.native_libraries(krate));
@@ -8121,12 +8132,45 @@ fn links(tcx: TyCtxt<'_>) -> Vec<String> {
 			| NativeLibKind::WasmImportModule
 			| NativeLibKind::RawDylib { .. } => continue,
 		};
-		// rustc drops a library repeated right after itself, and only then.
-		if out.last() != Some(&arg) {
-			out.push(arg);
-		}
+		out.push(arg);
 	}
+	if mingw {
+		out.extend(
+			mingw_std(&target(tcx))
+				.unwrap_or_else(|err| tcx.dcx().span_fatal(tcx.def_span(LOCAL_CRATE.as_def_id()), err)),
+		);
+	}
+	// rustc drops adjacent duplicates only, including at the boundary with std.
+	out.dedup();
 	out
+}
+
+/// An empty static library links just std. Its archive lives beside this check's private cfgs.
+fn mingw_std(target: &str) -> Result<Vec<String>, String> {
+	use crate::config::env::{CFGS, RUSTC};
+	let rustc = std::env::var_os(RUSTC).ok_or_else(|| format!("{RUSTC} is unset"))?;
+	let cfgs = std::env::var_os(CFGS).ok_or_else(|| format!("{CFGS} is unset"))?;
+	let output = std::process::Command::new(rustc)
+		.args([
+			"--target",
+			target,
+			"--crate-type=staticlib",
+			"--print=native-static-libs",
+			"-",
+			"-o",
+		])
+		.arg(std::path::PathBuf::from(cfgs).with_extension("a"))
+		.output()
+		.map_err(|err| format!("querying MinGW std's native libraries: {err}"))?;
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	if output.status.success()
+		&& let Some(libs) = stderr
+			.lines()
+			.find_map(|line| line.strip_prefix("note: native-static-libs: "))
+	{
+		return Ok(libs.split_whitespace().map(str::to_owned).collect());
+	}
+	Err(format!("rustc did not report MinGW std's native libraries: {stderr}"))
 }
 
 /// Whether every byte of `ty` is initialized, whatever its value and whatever layout a

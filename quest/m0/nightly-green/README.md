@@ -1,10 +1,12 @@
-# Scheduled CI on main passes every run
+# [M] Scheduled CI on main passes every run
 
 ## Goal
 
 Every job of rust2's scheduled workflows on `main` (`nightly.yml` and `valgrind.yml`) passes on every run, so a red run means a new break. Each red job is fixed at its root cause or deliberately removed: there is no quarantine list. Non-goals: making the suites faster or cheaper, and the schedule itself.
 
 ## Plan
+
+Decided 2026-12-16 (afk, /quest-afk): keep the remaining scheduled-run verification as a medium quest after the last child finishes.
 
 Decided 2026-11-30 and 2026-12-01 (maintainer): every red scheduled workflow or job is fixed or deliberately removed; releases do not wait on a green nightly, and this epic works on today's schedules independent of paused [nightly-batch](/quest/m3/nightly-batch.md).
 
