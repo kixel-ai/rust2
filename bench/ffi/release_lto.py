@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,10 @@ def facade(work):
     (dest / "src").mkdir(parents=True)
     shutil.copyfile(source / "Cargo.lock", dest / "Cargo.lock")
     manifest = (source / "Cargo.toml").read_text()
+    # Absolute dependencies disable the packager's stable checkout path.
+    package = runpy.run_path("ffi/release/package.py")
+    paths = package["manifest_paths"](tomllib.loads(manifest))
+    manifest = package["relocate"](manifest, {p: os.path.relpath(p, dest) for p in paths}, strict=True)
     lib = (source / "src/lib.rs").read_text()
     dep = "[dependencies.moq-mux]"
     module = "pub mod mux {"

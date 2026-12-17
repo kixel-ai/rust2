@@ -24,7 +24,11 @@ Decided 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ widen this benchm
 
 Decided 2026-12-17 (afk, /quest-afk): Measure the mixed baseline, ordinary ThinLTO and independent job splits first on a feature-split copy of the pinned stand-in. Defer the shared-core prototype to a follow-up unless residual costs justify a new compilation boundary. One object cannot span the feature and target combinations, and the planned Python and Kotlin direct glue changes those boundaries. Claim cache savings only from observed reuse.
 
-[Apple M5 Pro results](/bench/ffi/release-lto.md) cover both profiles and variants locally. Remaining work includes Windows and Linux, hosted critical paths through the last consumer, independent byte comparisons and a shipping decision.
+Decided 2026-12-17 (afk, /quest-afk): Keep the mixed profile and layout. The [two-variant measurements](/bench/ffi/release-lto.md) put the two hosted jobs at 86m46s and 99m51s. Thin grew all measured native wheels and JVM libraries. Independent Linux mixed builds matched across 22 files. After the hosts agree, rerun both matrices to measure complete runner totals and elapsed time through the last required consumer.
+
+## Waiting
+
+- kixel-ai/rust2: [Windows and other hosts must export identical binding contracts](https://github.com/kixel-ai/rust2/issues/1993). Both benchmark runs failed agreement before the native consumers could run.
 
 ## Related
 
