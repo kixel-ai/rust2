@@ -9,7 +9,7 @@ Keep the repository's living work organized as visible, versioned quests, groupe
 - **m0** holds urgent fixes, red nightlies, and immediate velocity wins paid on every run (caching and per-build telemetry including [vango-cache](/quest/m0/vango-cache/README.md) replacing `mbx`/`mbx-cache` with hardened namespaces/OIDC and daemon scalability, CI dispatch decoupling, test/CI CPU, toolchain bumps).
 - **m1** holds work with a consumer waiting on it now:
   - [rust2-ffi](/ffi/README.md) (`ffi-refs`, `ffi-native-surfaces` core `std_ref` migration, `ffi-boundary` direct glue / check-once parity / runtime perf, `ffi-rs`, `ffi-release-lto-time`, and v1 fixes) for `moq`'s binding switch (including `rust2-wasm`) and `kixel-ai/code`,
-  - [rust-wire](/quest/m1/rust-wire/README.md) (zero-config `serde` + directional `wire.json` lock first, then `axum` -> OpenAPI 3.1 once `moq.pro` decouples runtime RBAC/audit policy),
+  - [rust-wire](/quest/m1/rust-wire/README.md) (zero-config `serde` + directional `wire.json` lock first, then `axum` -> OpenAPI 3.1 with typed replay contracts and publication parity in `moq.pro`),
   - [web](/quest/m1/web/README.md) (`unload()`, `+simd128`, `@rust2/std` Web Platform ergonomics, and Web Streams) for shipping `moq` in browsers via `rust2-wasm`,
   - [rust2-release](/release/README.md) (fast Rust workspace releaser replacing `release-plz`), and
   - [vango](/quest/m1/vango/README.md) (unified caching core with `vango-shim`, parallel & affected test execution, foreign-action CAS, traced CI dispatch, merge-queue verdict reuse, and prelink/splice hardening).

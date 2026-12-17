@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+pub mod http;
+
 #[cfg(test)]
 mod test;
 
@@ -55,6 +57,16 @@ pub struct Record<T> {
 	pub deny_unknown_fields: bool,
 }
 
+impl<T> Default for Record<T> {
+	fn default() -> Self {
+		Self {
+			layout: Layout::Object,
+			fields: BTreeMap::new(),
+			deny_unknown_fields: false,
+		}
+	}
+}
+
 /// A structural break, relative to the live enclosing type.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Break<'a> {
@@ -77,6 +89,15 @@ pub enum Break<'a> {
 impl Record<Shape> {
 	/// Compare resolved fields in canonical name order. The caller maps breaks to source spans.
 	pub fn changes<'a>(&'a self, new: &'a Self, direction: Direction) -> Vec<Break<'a>> {
+		self.changes_by(new, direction, |a, b| a.changes(b, direction).is_empty())
+	}
+
+	fn changes_by<'a>(
+		&'a self,
+		new: &'a Self,
+		direction: Direction,
+		compatible: impl Fn(&Shape, &Shape) -> bool,
+	) -> Vec<Break<'a>> {
 		let mut breaks = Vec::new();
 		// Comparing the named values below covers each preserved slot. Even
 		// equally typed fields cannot trade places without rerouting a value.
@@ -95,7 +116,7 @@ impl Record<Shape> {
 				breaks.push(Break::Removed(name));
 				continue;
 			};
-			if !old.value.changes(&field.value, direction).is_empty() {
+			if !compatible(&old.value, &field.value) {
 				breaks.push(Break::Value(name));
 			}
 			let (writer, reader) = match direction {

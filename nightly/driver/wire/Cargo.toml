@@ -15,6 +15,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+heck = { workspace = true }
 quote = "1"
 rust2-driver = { path = ".." }
 rust2-wire = { path = "../../../wire" }
@@ -25,6 +26,7 @@ syn = "3"
 tempfile = "3"
 
 [dev-dependencies]
+axum = { workspace = true }
 bytes = { version = "=1.12.1", features = ["serde"] }
 chrono = { version = "=0.4.46", default-features = false, features = ["std", "serde"] }
 hex = { version = "0.4.3", features = ["serde"] }
@@ -32,6 +34,8 @@ jiff = { version = "=0.2.46", default-features = false, features = ["std", "serd
 serde_bytes = "=0.11.19"
 serde_with = { version = "3.25.0", default-features = false, features = ["alloc", "base64", "hex", "macros"] }
 time = { version = "=0.3.55", features = ["serde-human-readable", "serde-well-known"] }
+tokio = { workspace = true }
+tower = { workspace = true }
 url = { version = "=2.5.9", features = ["serde"] }
 uuid = { version = "=1.29.3", features = ["serde"] }
 

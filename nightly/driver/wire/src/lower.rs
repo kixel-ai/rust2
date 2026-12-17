@@ -131,12 +131,11 @@ pub fn definition<'tcx>(
 					} {
 						continue;
 					}
-					if a.untagged()
-						|| if input {
-							a.deserialize_with().is_some()
-						} else {
-							a.serialize_with().is_some()
-						} {
+					if if input {
+						a.deserialize_with().is_some()
+					} else {
+						a.serialize_with().is_some()
+					} {
 						return Err(format!("{}: unsupported variant codec", site(tcx, def.def_id)));
 					}
 					let name = lower.name(a.name());
@@ -151,7 +150,10 @@ pub fn definition<'tcx>(
 					};
 					lower.document(target.def_id, name.clone());
 					let body = lower.fields(def, target, variant.style, &variant.fields, attrs)?;
-					if matches!(attrs.tag(), TagType::None) {
+					if a.untagged() && !matches!(variant.style, Style::Newtype) {
+						return Err(format!("{}: unsupported untagged variant", site(tcx, def.def_id)));
+					}
+					if a.untagged() || matches!(attrs.tag(), TagType::None) {
 						ordered.push(body);
 						continue;
 					}
@@ -168,7 +170,7 @@ pub fn definition<'tcx>(
 						}
 					}
 				}
-				match attrs.tag() {
+				let tagged = match attrs.tag() {
 					TagType::External => Shape::Enum(Tag::External, named),
 					TagType::Internal { tag } => Shape::Enum(Tag::Internal(tag.clone()), named),
 					TagType::Adjacent { tag, content } => Shape::Enum(
@@ -179,7 +181,13 @@ pub fn definition<'tcx>(
 						},
 						named,
 					),
-					TagType::None => Shape::Untagged(ordered),
+					TagType::None => Shape::Untagged(std::mem::take(&mut ordered)),
+				};
+				if ordered.is_empty() {
+					tagged
+				} else {
+					ordered.insert(0, tagged);
+					Shape::Untagged(ordered)
 				}
 			}
 		}
@@ -446,6 +454,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 					| "alloc::collections::vec_deque::VecDeque"
 					| "alloc::collections::btree::set::BTreeSet"
 					| "std::collections::hash::set::HashSet" => Shape::Sequence(arg(0)?),
+					"sqlx_core::types::json::Json" if !adt.did().is_local() => *arg(0)?,
 					"alloc::boxed::Box" | "alloc::sync::Arc" | "alloc::rc::Rc" => *arg(0)?,
 					"alloc::borrow::Cow" => *arg(1)?,
 					"serde_json::map::Map"
@@ -487,4 +496,22 @@ impl<'tcx> Lower<'_, 'tcx> {
 			_ => return Err(unsupported()),
 		})
 	}
+}
+
+pub fn boundary<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	ty: Ty<'tcx>,
+	id: DefId,
+	dir: Direction,
+	deps: &mut BTreeMap<String, Dependency>,
+	adapters: &adapters::Adapters,
+) -> Result<Shape, String> {
+	Lower {
+		tcx,
+		input: dir == Direction::Input,
+		adapters,
+		deps,
+		docs: BTreeMap::new(),
+	}
+	.ty(ty, id)
 }
