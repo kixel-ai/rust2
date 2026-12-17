@@ -92,6 +92,7 @@ class Features(unittest.TestCase):
                                  ["--config", 'profile.release.lto="thin"', "--config", "profile.release.codegen-units=16"])
             self.assertEqual(package.apple_archive_config(root, "aarch64-linux-android"), [])
 
+    @mock.patch.dict(os.environ, {"CARGO_TERM_COLOR": "always"})
     def test_unified_dependencies_and_default_completeness(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
