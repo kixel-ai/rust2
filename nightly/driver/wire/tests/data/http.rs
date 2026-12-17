@@ -55,6 +55,11 @@ struct Failure {
 	message: String,
 }
 
+#[derive(Serialize)]
+struct Unavailable {
+	message: String,
+}
+
 enum AppError {
 	Empty,
 	Busy,
@@ -72,7 +77,7 @@ impl IntoResponse for AppError {
 				.into_response(),
 			Self::Busy => (
 				StatusCode::SERVICE_UNAVAILABLE,
-				Json(Failure { message: "busy".into() }),
+				Json(Unavailable { message: "busy".into() }),
 			)
 				.into_response(),
 		}
@@ -256,4 +261,39 @@ pub fn sample() -> serde_json::Value {
 		scope: Scope::Selected(vec!["a".into()]),
 	})
 	.unwrap()
+}
+
+pub fn transport() -> Router {
+	Router::new()
+		.nest(
+			"/api",
+			Router::new().nest("/users", Router::new().route("/v{version}/{id}", get(find))),
+		)
+		.route("/ready/{id}", axum::routing::head(probe))
+		.route("/echo", axum::routing::post(echo))
+}
+
+async fn probe(Path(id): Path<u32>) -> Result<Json<Private>, AppError> {
+	if id == 0 {
+		return Err(AppError::Busy);
+	}
+	Ok(Json(Private))
+}
+
+async fn echo(Json(value): Json<f32>) -> Json<f64> {
+	Json(value.into())
+}
+
+#[derive(Deserialize)]
+struct Filters {
+	#[serde(default)]
+	tags: Vec<String>,
+}
+
+async fn filter(Query(_): Query<Filters>) -> StatusCode {
+	StatusCode::OK
+}
+
+pub fn invalid_query() -> Router {
+	Router::new().route("/filter", get(filter))
 }

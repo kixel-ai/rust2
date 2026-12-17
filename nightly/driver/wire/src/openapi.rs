@@ -6,10 +6,9 @@ use rust2_wire::{
 };
 use serde_json::{Value, json};
 
-pub fn document(api: &Api, lock: &Lock, sites: &BTreeMap<String, String>) -> Result<Value, String> {
+pub fn document(api: &Api, lock: &Lock, inputs: &BTreeMap<String, http::Extractors>) -> Result<Value, String> {
 	let mut doc =
 		json!({"openapi":"3.1.0","info":{"title":"API","version":"1"},"paths":{},"components":{"schemas":{}}});
-	let mut ids = BTreeSet::new();
 	let mut schemas = Schemas {
 		lock,
 		components: &mut doc["components"]["schemas"],
@@ -23,12 +22,9 @@ pub fn document(api: &Api, lock: &Lock, sites: &BTreeMap<String, String>) -> Res
 		let mut paths = json!({});
 		for (path, methods) in routes {
 			for (method, op) in methods {
-				let site = &sites[&op.id];
-				if !ids.insert(&op.id) {
-					return Err(format!("{site}: duplicate operationId {}", op.id));
-				}
+				let site = &inputs[&op.id].site;
 				paths[path][method] = schemas
-					.operation(path, op, request, response)
+					.operation(op, request, response)
 					.map_err(|e| format!("{site}: {method} {path}: {e}"))?;
 			}
 		}
@@ -49,13 +45,7 @@ struct Schemas<'a> {
 }
 
 impl Schemas<'_> {
-	fn operation(
-		&mut self,
-		path: &str,
-		op: &Operation,
-		request: Direction,
-		response: Direction,
-	) -> Result<Value, String> {
+	fn operation(&mut self, op: &Operation, request: Direction, response: Direction) -> Result<Value, String> {
 		let mut out = json!({"operationId":op.id,"tags":[op.tag],"responses":{}});
 		let mut paragraphs = op.docs.splitn(2, "\n\n");
 		if let Some(summary) = paragraphs.next().filter(|s| !s.is_empty()) {
@@ -65,66 +55,12 @@ impl Schemas<'_> {
 			out["description"] = json!(details);
 		}
 		let mut params = vec![];
-		let captures = path
-			.split('/')
-			.filter_map(|segment| segment.strip_prefix('{')?.strip_suffix('}'))
-			.collect::<Vec<_>>();
-		let lock = self.lock;
-		let mut parameter = |at: &str, key: &str, required: bool, shape: &Shape| -> Result<(), String> {
-			let shape = match shape {
-				Shape::Nullable(inner) => inner,
-				_ => shape,
-			};
-			let schema = self.schema(shape, request)?;
-			params.push(json!({"in":at,"name":key,"required":required,"schema":schema}));
-			Ok(())
-		};
-		for (at, root) in [("path", op.path.as_ref()), ("query", op.query.as_ref())] {
-			let Some(shape) = root else {
-				if at == "path" {
-					for key in &captures {
-						parameter(at, key, true, &verify::scalar("string"))?;
-					}
-				}
-				continue;
-			};
-			let resolved = match shape {
-				Shape::Reference(name, args) if args.is_empty() => &lock[&request][name].shape,
-				_ => shape,
-			};
-			match resolved {
-				Shape::Record(record) => {
-					if at == "path" {
-						if record.fields.keys().any(|k| !captures.contains(&k.as_str())) {
-							return Err("path extractor fields do not match template".into());
-						}
-						// Axum also exposes raw captures to middleware. A derived
-						// struct ignores the captures it doesn't bind by default.
-						for key in captures.iter().filter(|k| !record.fields.contains_key(**k)) {
-							if record.deny_unknown_fields {
-								return Err("unbound path capture".into());
-							}
-							parameter(at, key, true, &verify::scalar("string"))?;
-						}
-					}
-					for (key, field) in &record.fields {
-						if !field.aliases.is_empty() {
-							return Err(format!("parameter aliases for {key}"));
-						}
-						parameter(at, key, at == "path" || field.required, &field.value)?;
-					}
-				}
-				Shape::Tuple { items, .. } if at == "path" && items.len() == captures.len() => {
-					for (key, shape) in captures.iter().zip(items) {
-						parameter(at, key, true, shape)?;
-					}
-				}
-				Shape::Scalar(_) if at == "path" && captures.len() == 1 => parameter(at, captures[0], true, shape)?,
-				_ => return Err(format!("unsupported {at} extractor shape")),
+		for (at, record) in [("path", &op.path), ("query", &op.query), ("header", &op.headers)] {
+			for (key, field) in &record.fields {
+				// URL values use a single textual representation even on a webhook writer.
+				let schema = self.schema(&field.value, Direction::Input)?;
+				params.push(json!({"in":at,"name":key,"required":field.required,"schema":schema}));
 			}
-		}
-		for (key, field) in &op.headers {
-			parameter("header", key, field.required, &field.value)?;
 		}
 		if !params.is_empty() {
 			out["parameters"] = json!(params);
@@ -169,7 +105,7 @@ impl Schemas<'_> {
 			{
 				self.patch(target)?
 			}
-			Shape::Scalar(name) => scalar(name)?,
+			Shape::Scalar(name) => scalar(name, dir)?,
 			Shape::Checked { predicate, value }
 				if predicate == "positive-safe-integer"
 					&& matches!(value.as_ref(), Shape::TryFrom(_) | Shape::Into(_)) =>
@@ -326,7 +262,7 @@ impl Schemas<'_> {
 		if !required.is_empty() {
 			object["required"] = json!(required);
 		}
-		if record.deny_unknown_fields || dir == Direction::Output {
+		if record.deny_unknown_fields {
 			object["additionalProperties"] = json!(false);
 		}
 		if let Layout::ObjectOrArray { fields, required } = &record.layout {
@@ -348,21 +284,18 @@ fn tuple(items: Vec<Value>, required: usize) -> Value {
 	schema
 }
 
-fn scalar(name: &str) -> Result<Value, String> {
+fn scalar(name: &str, dir: Direction) -> Result<Value, String> {
 	Ok(match name {
 		"serde_json::value::Value" => json!({}),
 		"string" => json!({"type":"string"}),
 		"rfc3339" => json!({"type":"string","format":"date-time"}),
 		"char" => json!({"type":"string","minLength":1,"maxLength":1}),
 		"bool" => json!({"type":"boolean"}),
+		// serde_json writes NaN and infinities as null.
+		"f32" | "f64" if dir == Direction::Output => json!({"anyOf":[{"type":"number"},{"type":"null"}]}),
 		"f32" | "f64" => json!({"type":"number"}),
-		"u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" => {
-			let bits = name[1..].parse::<u32>().map_err(|e| e.to_string())?;
-			if name.starts_with('u') {
-				json!({"type":"integer","minimum":0,"maximum":u64::MAX>>(64-bits)})
-			} else {
-				json!({"type":"integer","minimum":i64::MIN>>(64-bits),"maximum":i64::MAX>>(64-bits)})
-			}
+		_ if let Some((min, max)) = rust2_wire::http::integer_bounds(name) => {
+			json!({"type":"integer","minimum":min,"maximum":max})
 		}
 		_ => return Err(format!("unsupported OpenAPI scalar {name}")),
 	})

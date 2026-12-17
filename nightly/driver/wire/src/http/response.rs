@@ -181,7 +181,14 @@ impl<'tcx> Lower<'_, 'tcx> {
 						.is_some_and(|d| path(tcx, d) == "http::header::name::CONTENT_TYPE")
 					&& name(tcx, types.expr_ty(payload)) == "alloc::string::String" =>
 			{
+				if self.response.is_none() {
+					return insert(tcx, op, 200, None, e.span);
+				}
 				let media = literal(tcx, value)?;
+				match media.to_ascii_lowercase().as_str() {
+					"text/plain" | "text/plain; charset=utf-8" | "text/vtt" | "text/vtt; charset=utf-8" => {}
+					_ => return Err(format!("{}: opaque response media {media}", location(tcx, value.span))),
+				}
 				insert(
 					tcx,
 					op,
@@ -207,17 +214,17 @@ impl<'tcx> Lower<'_, 'tcx> {
 		ty: Ty<'tcx>,
 		span: Span,
 	) -> Result<(), String> {
-		let body = match ty.kind() {
+		let payload = match ty.kind() {
 			ty::Adt(adt, args) if !adt.did().is_local() && path(self.tcx, adt.did()) == "axum::json::Json" => {
-				Some(json(self.shape(args.type_at(0), id.to_def_id(), self.response)?))
+				args.type_at(0)
 			}
 			ty::Adt(adt, _)
 				if let Some(inner) = wrapper::payload(self.tcx, ty)
 					&& wrapper::response(self.tcx, adt.did()) =>
 			{
-				Some(json(self.shape(inner, id.to_def_id(), self.response)?))
+				inner
 			}
-			ty::Tuple(fields) if fields.is_empty() => None,
+			ty::Tuple(fields) if fields.is_empty() => return insert(self.tcx, op, status, None, span),
 			ty::Adt(adt, _) if path(self.tcx, adt.did()) == "api::v1::receipt::Replayed" => {
 				return Err(format!(
 					"{}: untyped stored replay status and body",
@@ -226,6 +233,10 @@ impl<'tcx> Lower<'_, 'tcx> {
 			}
 			_ => return Err(format!("{}: opaque response {ty}", location(self.tcx, span))),
 		};
+		let body = self
+			.response
+			.map(|dir| self.shape(payload, id.to_def_id(), dir).map(json))
+			.transpose()?;
 		insert(self.tcx, op, status, body, span)
 	}
 }

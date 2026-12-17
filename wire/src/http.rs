@@ -26,12 +26,12 @@ pub struct Operation {
 	pub tag: String,
 	/// Handler documentation, first paragraph followed by details.
 	pub docs: String,
-	/// Capture values in extractor order.
-	pub path: Option<Shape>,
+	/// Required captures, including any left to middleware.
+	pub path: Record<Shape>,
 	/// URL query record.
-	pub query: Option<Shape>,
+	pub query: Record<Shape>,
 	/// Lowercase header names and their presence requirements.
-	pub headers: BTreeMap<String, Field<Shape>>,
+	pub headers: Record<Shape>,
 	/// The body the extractor accepts, when present.
 	pub body: Option<Body>,
 	/// Success and failure cases by HTTP status.
@@ -58,6 +58,35 @@ impl Body {
 	}
 }
 
+/// Integer ranges shared by HTTP parameter compatibility and OpenAPI.
+pub fn integer_bounds(name: &str) -> Option<(i128, i128)> {
+	let bits = match name {
+		"u8" | "i8" => 8,
+		"u16" | "i16" => 16,
+		"u32" | "i32" => 32,
+		"u64" | "i64" => 64,
+		_ => return None,
+	};
+	Some(if name.starts_with('u') {
+		(0, (1_i128 << bits) - 1)
+	} else {
+		let limit = 1_i128 << (bits - 1);
+		(-limit, limit - 1)
+	})
+}
+
+fn parameter(old: &Shape, new: &Shape, direction: Direction) -> bool {
+	if let (Shape::Scalar(a), Shape::Scalar(b)) = (old, new)
+		&& let (Some((lo, hi)), Some((next_lo, next_hi))) = (integer_bounds(a), integer_bounds(b))
+	{
+		return match direction {
+			Direction::Input => next_lo <= lo && hi <= next_hi,
+			Direction::Output => lo <= next_lo && next_hi <= hi,
+		};
+	}
+	old.changes(new, direction).is_empty()
+}
+
 impl Api {
 	/// Compare operation boundaries. Check the referenced definitions separately.
 	pub fn changes(&self, new: &Self) -> Vec<String> {
@@ -77,29 +106,25 @@ impl Api {
 					if a.id != b.id {
 						breaks.push(format!("{key} changed operationId"));
 					}
-					for (label, x, y) in [("path", &a.path, &b.path), ("query", &a.query, &b.query)] {
-						if x != y {
-							breaks.push(format!("{key} changed {label} parameters"));
+					for (label, x, y) in [
+						("path", &a.path, &b.path),
+						("query", &a.query, &b.query),
+						("header", &a.headers, &b.headers),
+					] {
+						for change in x.changes_by(y, request, |a, b| parameter(a, b, request)) {
+							breaks.push(format!("{key} {label} {change:?}"));
 						}
 					}
 					if !Body::compatible(a.body.as_ref(), b.body.as_ref(), request) {
 						breaks.push(format!("{key} changed body"));
 					}
-					let headers = |op: &Operation| Record {
-						layout: Layout::Object,
-						fields: op.headers.clone(),
-						deny_unknown_fields: false,
-					};
-					for change in headers(a).changes(&headers(b), request) {
-						breaks.push(format!("{key} header {change:?}"));
-					}
 					for (status, body) in &a.responses {
-						if !b
-							.responses
-							.get(status)
-							.is_some_and(|other| Body::compatible(body.as_ref(), other.as_ref(), response))
-						{
-							breaks.push(format!("{key} changed response {status}"));
+						match b.responses.get(status) {
+							None if response == Input => breaks.push(format!("{key} removed response {status}")),
+							Some(other) if !Body::compatible(body.as_ref(), other.as_ref(), response) => {
+								breaks.push(format!("{key} changed response {status}"));
+							}
+							_ => {}
 						}
 					}
 					if response == Output {

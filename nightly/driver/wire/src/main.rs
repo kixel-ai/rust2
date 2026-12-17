@@ -65,7 +65,8 @@ struct Boundary {
 	errors: BTreeSet<String>,
 	routes: Routes,
 	deps: BTreeMap<Direction, BTreeMap<String, Dependency>>,
-	sites: BTreeMap<String, String>,
+	url_deps: BTreeMap<String, Dependency>,
+	extractors: BTreeMap<String, http::Extractors>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -197,7 +198,8 @@ fn run(args: &[String]) -> Result<(), Error> {
 	let mut roots = BTreeSet::new();
 	let mut api = Api::default();
 	let mut boundaries = BTreeMap::new();
-	let mut route_sites = BTreeMap::new();
+	let mut extractors = BTreeMap::new();
+	let mut url_pending = vec![];
 	let mut pending = vec![];
 	let mut errors = BTreeSet::new();
 	for file in fs::read_dir(run.path())? {
@@ -218,16 +220,23 @@ fn run(args: &[String]) -> Result<(), Error> {
 			}
 		}
 	}
-	for (kind, selected, routes) in [
-		(ROUTER, router, &mut api.paths),
-		(WEBHOOKS, webhooks, &mut api.webhooks),
+	for (kind, selected, routes, dir) in [
+		(ROUTER, router, &mut api.paths, Direction::Input),
+		(WEBHOOKS, webhooks, &mut api.webhooks, Direction::Output),
 	] {
 		if let Some(name) = selected {
 			let (krate, boundary) = boundaries
 				.remove(kind)
 				.ok_or_else(|| format!("no selected router function {name}"))?;
 			*routes = boundary.routes;
-			route_sites.extend(boundary.sites);
+			for (id, input) in boundary.extractors {
+				if let Some(prev) = extractors.insert(id.clone(), input) {
+					return Err(format!("{}: duplicate operationId {id}", prev.site).into());
+				}
+			}
+			if !boundary.url_deps.is_empty() {
+				url_pending.push((krate, dir, boundary.url_deps.into_iter().collect()));
+			}
 			errors.extend(boundary.errors);
 			for (dir, deps) in boundary.deps {
 				pending.push((krate, dir, deps.into_iter().collect::<Vec<_>>()));
@@ -240,6 +249,7 @@ fn run(args: &[String]) -> Result<(), Error> {
 	let mut lock = Lock::new();
 	let mut sites = BTreeMap::new();
 	let mut visited = BTreeSet::new();
+	let mut body_types = None;
 	loop {
 		if let Some((krate, dir, dependencies)) = pending.pop() {
 			let types = lock.entry(dir).or_default();
@@ -280,7 +290,15 @@ fn run(args: &[String]) -> Result<(), Error> {
 			}
 			continue;
 		}
-		let Some(key) = roots.pop_first() else { break };
+		let Some(key) = roots.pop_first() else {
+			if url_pending.is_empty() {
+				break;
+			}
+			// Retain JSON layouts only for definitions also reachable from a body.
+			body_types = Some(sites.keys().cloned().collect::<BTreeSet<_>>());
+			pending = std::mem::take(&mut url_pending);
+			continue;
+		};
 		visited.insert(key.clone());
 		let (krate, dir, name) = &key;
 		let dir = *dir;
@@ -308,6 +326,13 @@ fn run(args: &[String]) -> Result<(), Error> {
 	if !errors.is_empty() {
 		return Err(errors.into_iter().collect::<Vec<_>>().join("\n").into());
 	}
+	http::resolve(&mut api, &lock, &extractors)?;
+	if let Some(body_types) = body_types {
+		for (&dir, types) in &mut lock {
+			types.retain(|name, _| body_types.contains(&(dir, name.clone())));
+		}
+		lock.retain(|_, types| !types.is_empty());
+	}
 	let mut graphs = BTreeMap::new();
 	for (&dir, types) in &lock {
 		for (name, def) in types {
@@ -320,7 +345,7 @@ fn run(args: &[String]) -> Result<(), Error> {
 		}
 	}
 	let document = router
-		.map(|_| openapi::document(&api, &lock, &route_sites))
+		.map(|_| openapi::document(&api, &lock, &extractors))
 		.transpose()?;
 	if action == "openapi" {
 		println!("{}", serde_json::to_string_pretty(&document)?);
@@ -341,7 +366,11 @@ fn run(args: &[String]) -> Result<(), Error> {
 		for (dir, types) in old {
 			for (name, old) in &types {
 				let Some(new) = lock.get(&dir).and_then(|m| m.get(name)) else {
-					breaks.push(format!("{}: removed {dir:?} {name}", path.display()));
+					// HTTP roots are operations. Dropping a possible status can
+					// make a whole response graph unreachable without a break.
+					if router.is_none() {
+						breaks.push(format!("{}: removed {dir:?} {name}", path.display()));
+					}
 					continue;
 				};
 				let site = &sites[&(dir, name.clone())];

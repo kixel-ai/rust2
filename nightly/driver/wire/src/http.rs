@@ -17,6 +17,8 @@ use rustc_span::{
 	def_id::{DefId, LocalDefId},
 };
 
+mod parameters;
+pub(super) use parameters::{Extractors, resolve};
 mod response;
 pub(super) mod verified;
 mod wrapper;
@@ -247,7 +249,7 @@ impl<'tcx> Builder<'tcx> {
 							} else {
 								format!("{prefix}{}", r.path)
 							};
-							r.tag = Some(prefix.trim_matches('/').to_owned());
+							r.tag.get_or_insert_with(|| prefix.trim_matches('/').to_owned());
 							routes.push(r);
 						}
 					}
@@ -332,9 +334,10 @@ struct Lower<'a, 'tcx> {
 	helpers: std::collections::HashSet<LocalDefId>,
 	tcx: TyCtxt<'tcx>,
 	adapters: &'a adapters::Adapters<'a>,
-	deps: BTreeMap<Direction, BTreeMap<String, Dependency>>,
+	deps: &'a mut BTreeMap<Direction, BTreeMap<String, Dependency>>,
+	url_deps: &'a mut BTreeMap<String, Dependency>,
 	request: Direction,
-	response: Direction,
+	response: Option<Direction>,
 }
 
 fn extract(
@@ -391,22 +394,26 @@ fn extract(
 	} else {
 		(Direction::Input, Direction::Output)
 	};
-	let mut lower = Lower {
-		tcx,
-		adapters,
-		helpers: Default::default(),
-		deps: BTreeMap::new(),
-		request,
-		response,
-	};
+	let mut deps = BTreeMap::new();
+	let mut url_deps = BTreeMap::new();
 	let mut names = BTreeMap::new();
 	for r in &routes {
 		*names.entry(tcx.item_name(r.handler.to_def_id())).or_insert(0) += 1;
 	}
 	let mut out = Routes::new();
-	let mut sites = BTreeMap::new();
+	let mut extractors = BTreeMap::new();
 	let mut errors = BTreeSet::new();
 	for r in &routes {
+		let mut lower = Lower {
+			tcx,
+			adapters,
+			helpers: Default::default(),
+			deps: &mut deps,
+			url_deps: &mut url_deps,
+			request,
+			// Axum strips both success and error bodies on HEAD.
+			response: (r.method != "head").then_some(response),
+		};
 		let handler = r.handler.to_def_id();
 		let name = tcx.item_name(handler);
 		let module = path(tcx, tcx.parent(handler));
@@ -440,16 +447,21 @@ fn extract(
 			id: id.clone(),
 			docs,
 			tag,
-			path: None,
-			query: None,
-			headers: BTreeMap::new(),
+			path: Default::default(),
+			query: Default::default(),
+			headers: Default::default(),
 			body: None,
 			responses: BTreeMap::new(),
+		};
+		let mut url = Extractors {
+			site: site(tcx, handler),
+			path: None,
+			query: None,
 		};
 		let sig = tcx.fn_sig(handler).instantiate_identity().skip_norm_wip().skip_binder();
 		let body = tcx.hir_body_owned_by(r.handler);
 		for (ty, param) in sig.inputs().iter().zip(body.params) {
-			if let Err(e) = lower.parameter(*ty, handler, &mut op) {
+			if let Err(e) = lower.parameter(*ty, handler, param.span, &mut op, &mut url) {
 				errors.insert(format!("{}: {} {}: {e}", location(tcx, param.span), r.method, key));
 			}
 		}
@@ -459,7 +471,7 @@ fn extract(
 		if let Err(e) = lower.responses(r.handler, &mut op) {
 			errors.insert(format!("{e} ({} {key})", r.method));
 		}
-		if sites.insert(id.clone(), site(tcx, handler)).is_some()
+		if extractors.insert(id.clone(), url).is_some()
 			|| out
 				.entry(key.clone())
 				.or_default()
@@ -482,8 +494,9 @@ fn extract(
 	}
 	Ok(Boundary {
 		routes: out,
-		deps: lower.deps,
-		sites,
+		deps,
+		url_deps,
+		extractors,
 		errors,
 	})
 }
@@ -493,7 +506,14 @@ impl<'tcx> Lower<'_, 'tcx> {
 		lower::boundary(self.tcx, ty, id, dir, self.deps.entry(dir).or_default(), self.adapters)
 	}
 
-	fn parameter(&mut self, ty: Ty<'tcx>, id: DefId, op: &mut Operation) -> Result<(), String> {
+	fn parameter(
+		&mut self,
+		ty: Ty<'tcx>,
+		id: DefId,
+		span: Span,
+		op: &mut Operation,
+		url: &mut Extractors,
+	) -> Result<(), String> {
 		let ty::Adt(adt, args) = ty.kind() else {
 			return Err(format!("opaque extractor {ty}"));
 		};
@@ -510,7 +530,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 		if extractor == "http::header::map::HeaderMap" {
 			match path(tcx, id).as_str() {
 				"api::v1::access::check" if verified.contains("media") => {
-					op.headers.insert(
+					op.headers.fields.insert(
 						"x-moq-token".into(),
 						rust2_wire::Field {
 							value: verify::checked("ascii-header-1-16384", verify::scalar("string")),
@@ -534,21 +554,34 @@ impl<'tcx> Lower<'_, 'tcx> {
 			) {
 			return Ok(());
 		}
-		let mut shape = || {
-			let inner = if adt.did().is_local() {
-				wrapper::payload(tcx, ty).ok_or_else(|| format!("opaque wrapper {ty}"))?
+		let inner = || {
+			if adt.did().is_local() {
+				wrapper::payload(tcx, ty).ok_or_else(|| format!("opaque wrapper {ty}"))
 			} else {
-				args.type_at(0)
-			};
-			self.shape(inner, id, self.request)
+				Ok(args.type_at(0))
+			}
 		};
 		match target.as_deref() {
 			Some("axum::extract::state::State" | "axum::extension::Extension") => {}
-			Some("axum::extract::path::Path") if op.path.is_none() => op.path = Some(shape()?),
-			Some("axum::extract::query::Query") if op.query.is_none() => op.query = Some(shape()?),
-			_ if object_only && op.body.is_none() => op.body = Some(json(object::only(shape()?))),
+			Some(kind @ ("axum::extract::path::Path" | "axum::extract::query::Query")) => {
+				let slot = if kind == "axum::extract::path::Path" {
+					&mut url.path
+				} else {
+					&mut url.query
+				};
+				if slot.is_some() {
+					return Err(format!("repeated extractor {extractor}"));
+				}
+				*slot = Some(parameters::Extractor {
+					site: location(tcx, span),
+					shape: lower::boundary(tcx, inner()?, id, self.request, self.url_deps, self.adapters)?,
+				});
+			}
+			_ if object_only && op.body.is_none() => {
+				op.body = Some(json(object::only(self.shape(inner()?, id, self.request)?)))
+			}
 			_ if receipt => {
-				op.headers.insert(
+				op.headers.fields.insert(
 					"idempotency-key".into(),
 					rust2_wire::Field {
 						value: verify::checked("visible-ascii-1-255", Shape::Scalar("string".into())),
@@ -557,7 +590,9 @@ impl<'tcx> Lower<'_, 'tcx> {
 					},
 				);
 			}
-			Some("axum::json::Json") if op.body.is_none() => op.body = Some(json(shape()?)),
+			Some("axum::json::Json") if op.body.is_none() => {
+				op.body = Some(json(self.shape(inner()?, id, self.request)?))
+			}
 			_ if let Some(parts) = wrapper::parts(tcx, adt.did()) => {
 				if let wrapper::Parts::Header(key) = parts {
 					let header = rust2_wire::Field {
@@ -565,7 +600,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 						required: true,
 						aliases: BTreeSet::new(),
 					};
-					if op.headers.insert(key.clone(), header).is_some() {
+					if op.headers.fields.insert(key.clone(), header).is_some() {
 						return Err(format!("duplicate header {key}"));
 					}
 				}

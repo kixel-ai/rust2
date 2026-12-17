@@ -64,10 +64,91 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 			err
 		}
 	};
+	for (url, status) in [("/filter", 200), ("/filter?tags=a&tags=b", 400)] {
+		let response = fixture::invalid_query()
+			.oneshot(Request::get(url).body(Body::empty()).unwrap())
+			.await
+			.unwrap();
+		assert_eq!(response.status(), status);
+	}
+	let error = run("lock", "fixture::invalid_query", false);
+	assert!(error.contains("src/lib.rs:") && error.contains("tags"), "{error}");
+
+	let transport = "fixture::transport";
+	run("lock", transport, true);
+	let probe_lock = fs::read_to_string(root.join("wire.json")).unwrap();
+	assert!(!probe_lock.contains("Private") && !probe_lock.contains("Failure") && !probe_lock.contains("Unavailable"));
+	let http: Value = serde_json::from_str(&run("openapi", transport, true)).unwrap();
+	let find = &http["paths"]["/api/users/v{version}/{id}"]["get"];
+	assert_eq!(find["tags"], json!(["users"]));
+	assert!(
+		find["parameters"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|p| p["name"] == "version" && p["required"] == true)
+	);
+	let router = fixture::transport();
+	let found = router
+		.clone()
+		.oneshot(Request::get("/api/users/v2/7").body(Body::empty()).unwrap())
+		.await
+		.unwrap();
+	assert_eq!(to_bytes(found.into_body(), usize::MAX).await.unwrap(), "7");
+	for (id, status) in [(1, 200), (0, 503)] {
+		let response = router
+			.clone()
+			.oneshot(Request::head(format!("/ready/{id}")).body(Body::empty()).unwrap())
+			.await
+			.unwrap();
+		assert_eq!(response.status(), status);
+		assert!(to_bytes(response.into_body(), usize::MAX).await.unwrap().is_empty());
+		let case = &http["paths"]["/ready/{id}"]["head"]["responses"][status.to_string()];
+		assert!(case.is_object() && case.get("content").is_none());
+	}
+	let echo = &http["paths"]["/echo"]["post"];
+	for (body, status) in [("1e39", 200), ("2", 200), ("null", 422)] {
+		let input = &echo["requestBody"]["content"]["application/json"]["schema"];
+		assert_eq!(
+			accepts(&http, input, &serde_json::from_str(body).unwrap()),
+			status == 200
+		);
+		let response = router
+			.clone()
+			.oneshot(
+				Request::post("/echo")
+					.header("content-type", "application/json")
+					.body(Body::from(body))
+					.unwrap(),
+			)
+			.await
+			.unwrap();
+		assert_eq!(response.status(), status);
+		if status == 200 {
+			let output = &echo["responses"]["200"]["content"]["application/json"]["schema"];
+			let value: Value =
+				serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+			assert_eq!(value.is_null(), body == "1e39");
+			assert!(accepts(&http, output, &value));
+		}
+	}
+	for (width, compatible) in [("u64", true), ("u16", false)] {
+		fs::write(
+			&src,
+			source.replace("probe(Path(id): Path<u32>", &format!("probe(Path(id): Path<{width}>")),
+		)
+		.unwrap();
+		let result = run("check", transport, compatible);
+		if !compatible {
+			assert!(result.contains("path Value") && result.contains("id"), "{result}");
+		}
+	}
+	fs::write(&src, source).unwrap();
 	let routes = "fixture::routes";
 	run("lock", routes, true);
 	let lock = fs::read_to_string(root.join("wire.json")).unwrap();
 	assert!(!lock.contains("Private"));
+	assert!(!lock.contains("fixture::Search"));
 	run("check", routes, true);
 	let generated = run("openapi", routes, true);
 	assert_eq!(generated, run("openapi", routes, true));
@@ -91,6 +172,11 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 		webhook["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
 		"#/components/schemas/fixture.Ack.Input"
 	);
+	assert!(accepts(
+		&doc,
+		&webhook["requestBody"]["content"]["application/json"]["schema"],
+		&json!({"count":1,"extra":true})
+	));
 	let table = fixture::routes();
 	assert_eq!(table.registry.len(), doc["paths"].as_object().unwrap().len());
 	let mut published = doc.clone();
@@ -124,6 +210,9 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 			let schema = &op["responses"][status.to_string()]["content"]["application/json"]["schema"];
 			assert!(accepts(&doc, schema, &value), "{status} {value}");
 			assert!(!accepts(&doc, schema, &json!({})));
+			let mut extended = value;
+			extended["new"] = json!(true);
+			assert!(accepts(&doc, schema, &extended));
 		}
 	}
 	let nested: Value = serde_json::from_str(&run("openapi", "fixture::nested", true)).unwrap();
@@ -138,9 +227,10 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 	let path = "/orgs/{org}/items/{id}";
 	let update = &updates["paths"][path]["post"];
 	assert!(update["responses"]["202"].is_object());
-	assert_eq!(updates["paths"][path]["get"]["parameters"][0]["name"], "org");
+	let parameters = updates["paths"][path]["get"]["parameters"].as_array().unwrap();
+	assert!(parameters.iter().any(|p| p["name"] == "org"));
 	assert_eq!(
-		updates["paths"][path]["get"]["parameters"][1]["schema"]["maximum"],
+		parameters.iter().find(|p| p["name"] == "id").unwrap()["schema"]["maximum"],
 		u32::MAX
 	);
 	let delivered = &updates["webhooks"]["item.published"]["post"];
@@ -180,8 +270,59 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 			"{input}"
 		);
 	}
+	let compatible = source
+		.replace("verbose: Option<bool>", "limit: Option<u32>, verbose: Option<bool>")
+		.replace("async fn ping()", "async fn ping(_: Query<Search>)")
+		.replace("StatusCode::SERVICE_UNAVAILABLE", "StatusCode::BAD_REQUEST")
+		.replace("Json(Unavailable {", "Json(Failure {")
+		.replace("verbose: bool", "verbose: bool, extra: bool")
+		.replace("verbose: search.verbose", "extra: true, verbose: search.verbose");
+	fs::write(&src, &compatible).unwrap();
+	run("check", routes, true);
+	run("lock", routes, true);
+	fs::write(
+		&src,
+		compatible.replace(
+			"limit: Option<u32>, verbose: Option<bool>",
+			"verbose: Option<bool>, limit: Option<u32>",
+		),
+	)
+	.unwrap();
+	run("check", routes, true);
+	// A sender may learn to accept a new acknowledgement, but not forget one.
+	let more_acks = source
+		.replace(
+			"Json(_): Json<Notice>) -> Json<Ack> {",
+			"Json(notice): Json<Notice>) -> Response { if notice.count == 0 { return StatusCode::NO_CONTENT.into_response(); }",
+		)
+		.replace(
+			"Json(Ack { accepted: true })",
+			"Json(Ack { accepted: true }).into_response()",
+		);
+	fs::write(&src, more_acks).unwrap();
+	fs::write(root.join("wire.json"), &lock).unwrap();
+	run("check", routes, true);
+	run("lock", routes, true);
+	fs::write(&src, source).unwrap();
+	assert!(run("check", routes, false).contains("removed response 204"));
+	// A query also used in a JSON body must keep its positional checks there.
+	let shared = source.replace("async fn ping()", "async fn ping(_: Json<Search>)");
+	fs::write(&src, &shared).unwrap();
+	run("lock", routes, true);
+	fs::write(
+		&src,
+		shared.replace("verbose: Option<bool>", "verbose: Option<bool>, limit: Option<u32>"),
+	)
+	.unwrap();
+	assert!(run("check", routes, false).contains("positional fields"));
+	fs::write(root.join("wire.json"), &lock).unwrap();
 	for (from, to, reason) in [
 		("verbose: Option<bool>", "verbose: Option<bool>, limit: u32", "limit"),
+		(
+			"StatusCode::SERVICE_UNAVAILABLE",
+			"StatusCode::NOT_FOUND",
+			"added response 404",
+		),
 		("dashboard POST", "dashboard PUT", "removed"),
 		("items/{id}", "things/{id}", "removed"),
 		("verbose: bool", "#[serde(rename=\"details\")] verbose: bool", "verbose"),
@@ -215,6 +356,11 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 			r#"parts.headers.get("x-identity")"#,
 			"opaque or repeated extractor",
 		),
+		(
+			"Path(item): Path<ItemId>",
+			"Path((_, item)): Path<(String, ItemId)>",
+			"unsupported path parameter id",
+		),
 		("Json<Published>", "Json<Private>", "opaque manual Output codec"),
 		(
 			"Ok(StatusCode::ACCEPTED)",
@@ -232,6 +378,13 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 		assert_eq!(lock, fs::read_to_string(root.join("wire.json")).unwrap());
 	}
 	for (from, to, reason) in [
+		("text/vtt; charset=utf-8", "application/json", "opaque response media"),
+		(
+			"text/vtt; charset=utf-8",
+			"application/problem+json",
+			"opaque response media",
+		),
+		("/ping", "/{{ping}}", "template"),
 		(
 			"async fn ready() -> StatusCode {\n\tStatusCode::NO_CONTENT",
 			"async fn ready() -> Response { let stored = StatusCode::ACCEPTED.into_response(); stored",
@@ -315,6 +468,8 @@ fn accepts(doc: &Value, schema: &Value, value: &Value) -> bool {
 			.is_some_and(|v| (schema["minimum"].as_i64().unwrap()..=schema["maximum"].as_i64().unwrap()).contains(&v)),
 		"string" => value.is_string(),
 		"boolean" => value.is_boolean(),
+		"null" => value.is_null(),
+		"number" => value.is_number(),
 		other => panic!("unverified keyword {other}"),
 	}
 }
