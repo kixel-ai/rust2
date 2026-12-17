@@ -825,8 +825,9 @@ The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` 
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
-The crate belongs to the root stable workspace, on its stable toolchain rather than the
-exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
+The runtime and the `rust2-ffi` CLI share the root workspace's stable toolchain.
+This lets `just ci` lint the same runtime build that crates.io users make.
+The separate `rust2-extract` driver uses the pinned nightly.
 
 [`std.yml`](/.github/workflows/std.yml) publishes the `release` branch's version through
 crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it new, on each

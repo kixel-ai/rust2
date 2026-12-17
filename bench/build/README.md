@@ -1077,7 +1077,9 @@ MOQ_PRO_DIR=~/work/moq.pro bench/build/vango-opt.sh moq-pro  # a local checkout;
 VANGO_OPT_LEVELS="0 default" bench/build/vango-opt.sh moq
 ```
 
-The corpora: `moq` is moq.toml's build pin and its test packages; `rust2` is this checkout's vango and stable rust2-ffi crates; `rust2-ffi` is the exporter and its integration tests on the nightly workspace, which export fixtures and drive them from every language the host has; `rind` pins `kixel-ai/rind` at `70c73267` (its core, digest, AEAD, KEM, signature, and rustls crates); `moq-pro` is moq.pro's `rs/api` at `5990b97a`.
+Today `vango-opt.sh rust2-ffi` selects `rust2-ffi` and `rust2-ffi-tests` from the stable root workspace. The integration tests export fixtures and exercise them from each language the host supports. When we measured them below, both packages still belonged to the nightly workspace.
+
+For the other corpora in that run, `moq` used moq.toml's build pin and test packages, `rust2` covered vango and the stable rust2-ffi crates, `rind` used `kixel-ai/rind` at `70c73267` (its core, digest, AEAD, KEM, signature, and rustls crates), and `moq-pro` used moq.pro's `rs/api` at `5990b97a`.
 
 Measured on 2026-12-13 on `fedora` (Ryzen 9 9950X, 32 CPUs, load 6 to 20), one run each, in billions of retired instructions against stock `dev` (level 0). `default` is vango's built-in `opt-level = 1`, run on this change's tree; it measured within 1% of the explicit level 1 on every corpus, though it leaves moq-pro's `moq` submodule crates, path dependencies, at 0:
 
