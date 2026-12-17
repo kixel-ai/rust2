@@ -17,6 +17,5 @@ rust2-ir = { path = "../ir" }
 rust2-js = { path = "../js" }
 rust2-wasm = { path = "../wasm" }
 
-# The nightly workspace builds this crate by path.
 [lints.clippy]
 allow_attributes_without_reason = "warn"
