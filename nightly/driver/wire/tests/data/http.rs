@@ -271,6 +271,8 @@ pub fn transport() -> Router {
 		)
 		.route("/ready/{id}", axum::routing::head(probe))
 		.route("/echo", axum::routing::post(echo))
+		.route("/page", get(page))
+		.route("/strict", get(strict))
 }
 
 async fn probe(Path(id): Path<u32>) -> Result<Json<Private>, AppError> {
@@ -296,4 +298,35 @@ async fn filter(Query(_): Query<Filters>) -> StatusCode {
 
 pub fn invalid_query() -> Router {
 	Router::new().route("/filter", get(filter))
+}
+
+#[derive(Deserialize)]
+#[serde(from = "Option<u64>")]
+struct Limit(Option<u64>);
+
+impl From<Option<u64>> for Limit {
+	fn from(value: Option<u64>) -> Self {
+		Self(value)
+	}
+}
+
+#[derive(Deserialize)]
+struct PlainLimit(Option<u64>);
+
+#[derive(Deserialize)]
+struct Page {
+	limit: Limit,
+}
+
+#[derive(Deserialize)]
+struct StrictPage {
+	limit: PlainLimit,
+}
+
+async fn page(_: Query<Page>) -> StatusCode {
+	StatusCode::OK
+}
+
+async fn strict(_: Query<StrictPage>) -> StatusCode {
+	StatusCode::OK
 }

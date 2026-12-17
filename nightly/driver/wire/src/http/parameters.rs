@@ -76,16 +76,12 @@ impl Parameters<'_> {
 			}
 			Some(Shape::Tuple { items, .. }) if items.len() == captures.len() => {
 				for (name, item) in captures.iter().zip(items) {
-					record
-						.fields
-						.insert((*name).into(), required(self.value(item, "path", name)?));
+					record.fields.insert((*name).into(), self.field(item, "path", name)?);
 				}
 			}
 			Some(value) if captures.len() == 1 && !matches!(value, Shape::Nullable(_)) => {
 				let name = captures[0];
-				record
-					.fields
-					.insert(name.into(), required(self.value(value, "path", name)?));
+				record.fields.insert(name.into(), self.field(value, "path", name)?);
 			}
 			Some(_) => return Err("unsupported path extractor shape".into()),
 			None => {}
@@ -112,21 +108,28 @@ impl Parameters<'_> {
 			if !field.aliases.is_empty() {
 				return Err(format!("parameter aliases for {key}"));
 			}
-			field.value = self.value(&field.value, at, key)?;
+			let resolved = self.field(&field.value, at, key)?;
+			field.required &= resolved.required;
+			field.value = resolved.value;
 		}
 		Ok(result)
 	}
 
-	fn value(&self, shape: &Shape, at: &str, key: &str) -> Result<Shape, String> {
+	fn field(&self, shape: &Shape, at: &str, key: &str) -> Result<Field<Shape>, String> {
+		// A missing key passes through From/TryFrom and references. Serde
+		// supplies None only if deserialize_option precedes any newtype.
+		let mut first_wrapper = None;
 		let mut value = shape;
 		let mut seen = BTreeSet::new();
 		let mut checked = false;
 		loop {
 			match value {
 				Shape::Reference(name, args) if args.is_empty() && seen.insert(name) => value = self.root(value),
-				Shape::Nullable(inner) | Shape::Newtype(inner) | Shape::From(inner) | Shape::Into(inner) => {
-					value = inner
+				Shape::Nullable(inner) | Shape::Newtype(inner) => {
+					first_wrapper.get_or_insert(value);
+					value = inner;
 				}
+				Shape::From(inner) | Shape::Into(inner) => value = inner,
 				Shape::TryFrom(inner) => {
 					checked = true;
 					value = inner;
@@ -144,11 +147,20 @@ impl Parameters<'_> {
 				}
 			}
 		}
-		Ok(if checked {
+		let mut field = required(if checked {
 			Shape::TryFrom(Box::new(value.clone()))
 		} else {
 			value.clone()
-		})
+		});
+		// Direct Option fields already carry the derive's presence rule,
+		// including deserialize_with adapters that require a key.
+		if self.dir == Direction::Input
+			&& matches!(shape, Shape::Reference(..))
+			&& matches!(first_wrapper, Some(Shape::Nullable(_)))
+		{
+			field.required = false;
+		}
+		Ok(field)
 	}
 }
 

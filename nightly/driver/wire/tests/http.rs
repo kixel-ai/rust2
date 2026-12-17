@@ -89,6 +89,17 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 			.any(|p| p["name"] == "version" && p["required"] == true)
 	);
 	let router = fixture::transport();
+	for (uri, status) in [("/page", 200), ("/strict", 400)] {
+		let response = router
+			.clone()
+			.oneshot(Request::get(uri).body(Body::empty()).unwrap())
+			.await
+			.unwrap();
+		assert_eq!(response.status(), status);
+		assert_eq!(http["paths"][uri]["get"]["parameters"][0]["required"], status == 400);
+	}
+	fs::write(&src, source.replace(r#"#[serde(from = "Option<u64>")]"#, "")).unwrap();
+	assert!(run("check", transport, false).contains("Presence(\"limit\")"));
 	let found = router
 		.clone()
 		.oneshot(Request::get("/api/users/v2/7").body(Body::empty()).unwrap())
