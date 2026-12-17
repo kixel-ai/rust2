@@ -26,9 +26,11 @@ for one binding and run its tests with `just ffi test -- --exact api_python`.
 Run project commands from the repository root, such as `just ts test` or `just ffi check`.
 `just xtask --help` lists the TS, release, Vango, driver and FFI recipes, including nightly checks and benchmarks.
 
-Two toolchain files pin Rust, for Nix and rustup alike: the root `rust-toolchain.toml` pins
-the stable that the root workspace builds with, and `nightly/rust-toolchain.toml` pins the
-nightly that the `rustc_private` crates in `nightly/` and `ffi/` link.
+Nix and rustup both use the root `rust-toolchain.toml` for the stable workspace,
+including the `rust2-ffi` CLI and generators. `nightly/rust-toolchain.toml` pins the
+compiler for the `rustc_private` crates in `nightly/`, including `rust2-extract`.
+Cargo runs that helper as a compiler wrapper. It calls back into the stable CLI
+and waits for generator diagnostics while rustc can still render them.
 The flake follows Quest's nixpkgs pin so mbx can reuse Rust artifacts built with
 the same C compiler across repositories. A Quest update that moves nixpkgs can
 also rebuild language tools. Focused shells only fetch the ones they use.

@@ -11,6 +11,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
+#[cfg(unix)]
 use object::read::elf::FileHeader;
 use serde::{Deserialize, Serialize};
 use vango_cache::Hasher;
@@ -178,6 +179,7 @@ pub fn outputs(deps: &Path, name: &str) -> Vec<PathBuf> {
 }
 
 /// The prelinked libraries `exe` loads, found where its run path looks.
+#[cfg(unix)]
 pub fn libraries(exe: &Path) -> Result<Vec<PathBuf>> {
 	let data = fs::read(exe)?;
 	let needed = match object::FileKind::parse(&*data)? {
@@ -200,6 +202,7 @@ pub fn libraries(exe: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// The names in an ELF file's `DT_NEEDED` entries.
+#[cfg(unix)]
 fn needed<Elf: FileHeader<Endian = object::Endianness>>(data: &[u8]) -> Result<Vec<String>> {
 	let header = Elf::parse(data)?;
 	let endian = header.endian()?;

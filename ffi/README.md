@@ -1,7 +1,7 @@
 # rust2-ffi
 
-A rustc driver that exports a crate's `pub` API as a C ABI and a C header, with no
-attributes in the Rust source.
+A stable Rust CLI that exports a crate's `pub` API as a C ABI and a C header, with no
+attributes in the Rust source. It runs a separate nightly rustc driver, `rust2-extract`.
 Every language's generator but Python's builds on the C ABI.
 
 It targets facades written for the exporter's mapping rules. A stock crate's
@@ -19,9 +19,10 @@ It runs `cargo check` on the package for each `--target`
 or else the host, whatever cargo's config names, under the release profile unless the cargo
 args pick another. It enables all features unless the caller passes
 `--features`, `-F`, or `--no-default-features`. The check uses
-the front end it shares with [rust2-ts](../nightly/ts/README.md) in [`nightly/driver/`](../nightly/driver): with
-itself as `RUSTC_WORKSPACE_WRAPPER` for the workspace's own crates, and as `RUSTC` for every
-other crate, which it compiles as rustc would. So a compiler cache in `RUSTC_WRAPPER`, as
+the front end it shares with [rust2-ts](../nightly/ts/README.md) in [`nightly/driver/`](../nightly/driver).
+By default Cargo runs `rust2-extract` as `RUSTC_WORKSPACE_WRAPPER` for the workspace's
+own crates and as `RUSTC` for every other crate, which it compiles as rustc would.
+So a compiler cache in `RUSTC_WRAPPER`, as
 mbx's Cargo shim sets, serves every crate the workspace does not own, and every crate of
 its own the export does not analyze, which the wrapper hands back to `RUSTC_WRAPPER` as cargo
 would run a crate outside the workspace: each carries on its
@@ -2050,13 +2051,17 @@ decided: records, enums, objects, callbacks, functions, and constants of every e
 by its Rust path, its span, and its docs. It is the crate `rust2-ir`, which builds on stable
 Rust with what the generators share of it: `api.json`'s schema, each span as its file and
 offsets, the merge of several targets' APIs, the docs' canonical Markdown, each refusal's
-help, and the Cargo resolution the glue builds the facade with. Only
-[`nightly/extract/`](../nightly/extract/src/lib.rs), the crate `rust2-extract`, uses rustc's internals (the
-`rust2-ffi` binary links it, so it still builds on the nightly): run as
-cargo's rustc, it collects the API, merges it with the other targets' and checks it against
-the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs), turning
-each error they report into rustc's at its span; it also walks a wasm32 glue crate for what
-its host lacks. A type is in the exact form Rust takes or returns it
+help, and the Cargo resolution the glue builds the facade with.
+
+The `rust2-ffi` CLI and generators build on stable Rust. Cargo runs the nightly
+[`rust2-extract`](../nightly/extract/src/lib.rs) as a compiler wrapper to collect and
+merge the targets' APIs. The extractor [calls back](../nightly/extract/src/callback.rs)
+into the CLI synchronously over private pipes. [`cli/src/export.rs`](cli/src/export.rs)
+checks the baseline, runs the generators and returns diagnostics while rustc still
+has their source spans.
+The extractor also walks a wasm32 glue crate for what its host lacks.
+
+A type is in the exact form Rust takes or returns it
 (`&str` apart from `String`, `Box<dyn Trait>` apart from `impl Trait`), so a generator can
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
@@ -2066,7 +2071,7 @@ the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/l
 [`rust2-wasm`](wasm/src/lib.rs), and [`rust2-node`](node/src/lib.rs) agree.
 Web and Node share [`rust2-js`](js/src/lib.rs) for TypeScript, JavaScript, declarations,
 and the `@rust2/std` package.
-[`src/glue.rs`](src/glue.rs) writes them all into the export.
+[`cli/src/glue.rs`](cli/src/glue.rs) writes them all into the export.
 
 The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
 [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp).

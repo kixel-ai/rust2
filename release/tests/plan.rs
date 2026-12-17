@@ -232,6 +232,8 @@ impl Fixture {
 	/// Plan with `setup` adjusting the command, such as its environment.
 	fn run_with(&self, setup: impl FnOnce(&mut Command)) -> Result<Value, String> {
 		let mut command = fixture_command(env!("CARGO_BIN_EXE_rust2-release"));
+		// The recipe's absolute clippy-driver proxy can select the fixture's synthetic toolchain.
+		command.env_remove("RUSTC_WORKSPACE_WRAPPER");
 		self.api(&mut command);
 		setup(&mut command);
 		if command.get_args().next().is_none() {
@@ -1876,9 +1878,7 @@ fn baseline_builds_under_target_rustflags_and_chatty_macros() {
 	let probe = probe(&fixture);
 	let plan = fixture
 		.run_with(|command| {
-			command
-				.env_remove("RUSTC_WORKSPACE_WRAPPER")
-				.env("RUSTC_WRAPPER", &probe);
+			command.env("RUSTC_WRAPPER", &probe);
 		})
 		.unwrap_or_else(|e| panic!("plan failed: {e}"));
 	expect(
@@ -1935,10 +1935,7 @@ fn baseline_keeps_the_configured_workspace_wrapper() {
 	fixture.commit("fix: more", "");
 	let plan = fixture
 		.run_with(|command| {
-			// The configuration's wrapper, not one from the environment, as the test runner sets.
-			command
-				.env_remove("RUSTC_WORKSPACE_WRAPPER")
-				.env("RUSTC_WRAPPER", &probe);
+			command.env("RUSTC_WRAPPER", &probe);
 		})
 		.unwrap_or_else(|e| panic!("plan failed: {e}"));
 	expect(&plan, &[("alpha", "0.1.1", "patch"), ("beta", "0.1.1", "patch")]);
@@ -2718,10 +2715,8 @@ fn nightly_bump_skips_api_checks_of_breaking_crates() {
 	fixture.check_api();
 	let run = || {
 		fixture.run_with(|cmd| {
-			// The recipe's absolute clippy-driver proxy bypasses PATH. Keep rustup empty
-			// and offline so an installed fixture pin can't hide a proxy lookup.
+			// An installed fixture pin mustn't hide a proxy lookup.
 			cmd.env("PATH", std::env::join_paths(fixture_path()).unwrap())
-				.env_remove("RUSTC_WORKSPACE_WRAPPER")
 				.env("RUSTUP_HOME", fixture.index.parent().unwrap().join("rustup"))
 				.env("RUSTUP_AUTO_INSTALL", "0");
 		})
@@ -2848,6 +2843,8 @@ fn compiler_probe_follows_cargos_override_across_channels() {
 		.run_with(|cmd| {
 			cmd.env("PATH", path)
 				.env("RUSTUP_TOOLCHAIN", "stable")
+				.env("RUSTUP_HOME", fixture.index.parent().unwrap().join("rustup"))
+				.env("RUSTUP_AUTO_INSTALL", "0")
 				.env("RUSTC", rustc);
 		})
 		.unwrap();
