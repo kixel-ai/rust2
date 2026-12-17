@@ -93,7 +93,7 @@ fn arg(stmt: &hir::Stmt<'_>) -> Option<hir::HirId> {
 }
 
 // A lowered ? or .await starts with a lang-item call on the operand.
-fn operand<'tcx>(expr: &'tcx Expr<'tcx>) -> Option<&'tcx Expr<'tcx>> {
+pub(super) fn operand<'tcx>(expr: &'tcx Expr<'tcx>) -> Option<&'tcx Expr<'tcx>> {
 	let E::Match(scrutinee, _, hir::MatchSource::TryDesugar(_) | hir::MatchSource::AwaitDesugar) = expr.kind else {
 		return None;
 	};
@@ -185,6 +185,15 @@ pub(super) enum Parts {
 
 pub(super) fn parts(tcx: TyCtxt<'_>, owner: DefId) -> Option<Parts> {
 	let id = implementation(tcx, owner, "axum_core::extract::FromRequestParts")?;
+	parts_method(tcx, id)
+}
+
+pub(super) fn optional_parts(tcx: TyCtxt<'_>, owner: DefId) -> Option<Parts> {
+	let id = implementation(tcx, owner, "axum_core::extract::option::OptionalFromRequestParts")?;
+	parts_method(tcx, id)
+}
+
+fn parts_method(tcx: TyCtxt<'_>, id: LocalDefId) -> Option<Parts> {
 	let (args, body) = method_body(tcx, id)?;
 	let param = arg(args.first()?)?;
 	let mut visitor = Uses {

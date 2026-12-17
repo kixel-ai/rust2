@@ -26,6 +26,7 @@ version="0.0.0"
 [workspace]
 [dependencies]
 serde={version="1",features=["derive"]}
+serde_json="1"
 axum={version="0.8",default-features=false,features=["json","query"]}
 "#,
 	)
@@ -45,7 +46,11 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 				"--router",
 				router,
 				"--webhooks",
-				"fixture::deliveries",
+				if router == "fixture::updates" {
+					"fixture::outgoing"
+				} else {
+					"fixture::deliveries"
+				},
 				"--",
 				"--offline",
 			])
@@ -129,6 +134,52 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 		"string"
 	);
 	assert_eq!(nested["paths"]["/ready"]["put"]["parameters"][0]["name"], "x-token");
+	let updates: Value = serde_json::from_str(&run("openapi", "fixture::updates", true)).unwrap();
+	let path = "/orgs/{org}/items/{id}";
+	let update = &updates["paths"][path]["post"];
+	assert!(update["responses"]["202"].is_object());
+	assert_eq!(updates["paths"][path]["get"]["parameters"][0]["name"], "org");
+	assert_eq!(
+		updates["paths"][path]["get"]["parameters"][1]["schema"]["maximum"],
+		u32::MAX
+	);
+	let delivered = &updates["webhooks"]["item.published"]["post"];
+	let schema = &delivered["requestBody"]["content"]["application/json"]["schema"];
+	assert!(accepts(&updates, schema, &fixture::sample()));
+	assert!(!accepts(&updates, schema, &json!({"scope":"all"})));
+	assert!(!accepts(&updates, schema, &json!({"count":4,"scope":"unknown"})));
+	assert_eq!(
+		delivered["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+		"#/components/schemas/fixture.Accepted.Input"
+	);
+	for (input, status) in [
+		(json!({"kind":"notify","scope":"all"}), 202),
+		(json!({"kind":"notify","scope":["example"]}), 202),
+		(json!({"kind":"notify","scope":"none"}), 422),
+		(json!({"kind":"other","scope":"all"}), 422),
+		(json!({"kind":"notify","scope":"all","other":true}), 422),
+		(json!(["notify", "all"]), 202),
+	] {
+		let response = fixture::updates()
+			.oneshot(
+				Request::post("/orgs/demo/items/4")
+					.header("content-type", "application/json")
+					.body(Body::from(input.to_string()))
+					.unwrap(),
+			)
+			.await
+			.unwrap();
+		assert_eq!(response.status(), status, "{input}");
+		assert_eq!(
+			accepts(
+				&updates,
+				&update["requestBody"]["content"]["application/json"]["schema"],
+				&input
+			),
+			status == 202,
+			"{input}"
+		);
+	}
 	for (from, to, reason) in [
 		("verbose: Option<bool>", "verbose: Option<bool>, limit: u32", "limit"),
 		("dashboard POST", "dashboard PUT", "removed"),
@@ -159,6 +210,38 @@ axum={version="0.8",default-features=false,features=["json","query"]}
 		);
 	}
 	for (from, to, reason) in [
+		(
+			"parts.extensions.get::<Self>()",
+			r#"parts.headers.get("x-identity")"#,
+			"opaque or repeated extractor",
+		),
+		("Json<Published>", "Json<Private>", "opaque manual Output codec"),
+		(
+			"Ok(StatusCode::ACCEPTED)",
+			"Ok(StatusCode::from_u16(202).unwrap())",
+			"constant HTTP status",
+		),
+	] {
+		assert!(source.contains(from));
+		fs::write(&src, source.replace(from, to)).unwrap();
+		let err = run("lock", "fixture::updates", false);
+		assert!(
+			err.contains("src/lib.rs:") && err.contains(reason) && !err.contains("cargo check failed"),
+			"{err}"
+		);
+		assert_eq!(lock, fs::read_to_string(root.join("wire.json")).unwrap());
+	}
+	for (from, to, reason) in [
+		(
+			"async fn ready() -> StatusCode {\n\tStatusCode::NO_CONTENT",
+			"async fn ready() -> Response { let stored = StatusCode::ACCEPTED.into_response(); stored",
+			"opaque response",
+		),
+		(
+			"async fn ping()",
+			"async fn ping(_: axum::http::HeaderMap)",
+			"opaque HeaderMap",
+		),
 		("route(\"/ping\",", "route(&format!(\"/{}\", 1),", "literal"),
 		(
 			"let Json(value) =",
@@ -200,6 +283,12 @@ fn accepts(doc: &Value, schema: &Value, value: &Value) -> bool {
 	if let Some(cases) = schema["anyOf"].as_array() {
 		return cases.iter().any(|s| accepts(doc, s, value));
 	}
+	if let Some(tag) = schema.get("const") {
+		return tag == value;
+	}
+	if let Some(values) = schema["enum"].as_array() {
+		return values.contains(value);
+	}
 	match schema["type"].as_str().unwrap() {
 		"object" => value.as_object().is_some_and(|map| {
 			schema["required"]
@@ -214,12 +303,12 @@ fn accepts(doc: &Value, schema: &Value, value: &Value) -> bool {
 				})
 		}),
 		"array" => value.as_array().is_some_and(|items| {
-			(schema["minItems"].as_u64().unwrap()..=schema["maxItems"].as_u64().unwrap())
+			(schema["minItems"].as_u64().unwrap_or(0)..=schema["maxItems"].as_u64().unwrap_or(u64::MAX))
 				.contains(&(items.len() as u64))
 				&& items
 					.iter()
 					.enumerate()
-					.all(|(i, v)| accepts(doc, &schema["prefixItems"][i], v))
+					.all(|(i, v)| accepts(doc, schema.get("items").unwrap_or(&schema["prefixItems"][i]), v))
 		}),
 		"integer" => value
 			.as_i64()

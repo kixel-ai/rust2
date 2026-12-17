@@ -18,7 +18,7 @@ use rustc_span::{
 };
 
 mod response;
-mod verified;
+pub(super) mod verified;
 mod wrapper;
 
 pub fn collect(tcx: TyCtxt<'_>, adapters: &adapters::Adapters) -> BTreeMap<String, Result<Boundary, String>> {
@@ -329,7 +329,7 @@ impl<'tcx> Visitor<'tcx> for RouterUse<'_, 'tcx> {
 }
 
 struct Lower<'a, 'tcx> {
-	verified: verify::Verified,
+	helpers: std::collections::HashSet<LocalDefId>,
 	tcx: TyCtxt<'tcx>,
 	adapters: &'a adapters::Adapters<'a>,
 	deps: BTreeMap<Direction, BTreeMap<String, Dependency>>,
@@ -343,7 +343,46 @@ fn extract(
 	webhook: bool,
 	adapters: &adapters::Adapters,
 ) -> Result<Boundary, String> {
-	let routes = Builder::root(tcx, root, vec![])?;
+	// A sender's payload need only implement Serialize. A tuple of named
+	// POST functions declares the same boundary without Axum's Handler
+	// bound, which would additionally require a request reader.
+	let routes = if webhook
+		&& let E::Block(
+			hir::Block {
+				stmts: [],
+				expr: Some(tail),
+				..
+			},
+			_,
+		) = tcx.hir_body_owned_by(root).value.kind
+		&& let E::Tup(items) = tail.kind
+		&& matches!(items.first().map(|item| item.kind), Some(E::Tup(_)))
+	{
+		let types = tcx.typeck(root);
+		let mut routes = vec![];
+		for item in items {
+			let invalid = || format!("{}: expected (event name, webhook function)", location(tcx, item.span));
+			let E::Tup([key, handler]) = item.kind else {
+				return Err(invalid());
+			};
+			if !matches!(handler.kind, E::Path(_)) {
+				return Err(invalid());
+			}
+			let handler = function(types, handler)
+				.and_then(DefId::as_local)
+				.filter(|id| tcx.def_kind(*id) == DefKind::Fn && tcx.generics_of(*id).count() == 0)
+				.ok_or_else(invalid)?;
+			routes.push(Route {
+				path: format!("/{}", literal(tcx, key)?),
+				method: "post".into(),
+				handler,
+				tag: None,
+			});
+		}
+		routes
+	} else {
+		Builder::root(tcx, root, vec![])?
+	};
 	if routes.is_empty() {
 		return Err(format!("{}: empty router", site(tcx, root.to_def_id())));
 	}
@@ -355,7 +394,7 @@ fn extract(
 	let mut lower = Lower {
 		tcx,
 		adapters,
-		verified: verified::contracts(tcx),
+		helpers: Default::default(),
 		deps: BTreeMap::new(),
 		request,
 		response,
@@ -414,6 +453,9 @@ fn extract(
 				errors.insert(format!("{}: {} {}: {e}", location(tcx, param.span), r.method, key));
 			}
 		}
+		if webhook && op.body.is_none() {
+			errors.insert(format!("{}: missing typed webhook body for {key}", site(tcx, handler)));
+		}
 		if let Err(e) = lower.responses(r.handler, &mut op) {
 			errors.insert(format!("{e} ({} {key})", r.method));
 		}
@@ -462,8 +504,36 @@ impl<'tcx> Lower<'_, 'tcx> {
 		} else {
 			Some(extractor.clone())
 		};
-		let object_only = self.verified.0.contains("object") && extractor == "api::v1::Json";
-		let receipt = self.verified.0.contains("header") && extractor == "api::v1::receipt::IdempotencyKey";
+		let object_only = self.adapters.http.0.contains("object") && extractor == "api::v1::Json";
+		let receipt = self.adapters.http.0.contains("header") && extractor == "api::v1::receipt::IdempotencyKey";
+		let verified = &self.adapters.http.0;
+		if extractor == "http::header::map::HeaderMap" {
+			match path(tcx, id).as_str() {
+				"api::v1::access::check" if verified.contains("media") => {
+					op.headers.insert(
+						"x-moq-token".into(),
+						rust2_wire::Field {
+							value: verify::checked("ascii-header-1-16384", verify::scalar("string")),
+							required: false,
+							aliases: BTreeSet::new(),
+						},
+					);
+					return Ok(());
+				}
+				// The cookie policy checks authorization and origin. It declares
+				// no application header parameter on this operation.
+				"api::v1::tokens::sign_out" if verified.contains("signout") => return Ok(()),
+				_ => return Err("opaque HeaderMap access".into()),
+			}
+		}
+		if extractor == "core::option::Option"
+			&& let Some(inner) = args.type_at(0).ty_adt_def()
+			&& matches!(
+				wrapper::optional_parts(tcx, inner.did()),
+				Some(wrapper::Parts::Extension)
+			) {
+			return Ok(());
+		}
 		let mut shape = || {
 			let inner = if adt.did().is_local() {
 				wrapper::payload(tcx, ty).ok_or_else(|| format!("opaque wrapper {ty}"))?

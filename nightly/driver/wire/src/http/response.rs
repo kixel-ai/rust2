@@ -43,7 +43,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 				})?;
 			let mut nested = std::collections::HashSet::new();
 			let body = tcx.hir_body_owned_by(method);
-			if self.verified.0.contains("error") && path(tcx, error) == "api::v1::error::Error" {
+			if self.adapters.http.0.contains("error") && path(tcx, error) == "api::v1::error::Error" {
 				self.verified_error(method, op)?;
 				continue;
 			}
@@ -97,6 +97,13 @@ impl<'tcx> Lower<'_, 'tcx> {
 			{
 				return recurse(self, recv, op, errors);
 			}
+			E::Call(f, [response, _])
+				if function(types, f)
+					.is_some_and(|d| d.is_local() && path(tcx, d) == "api::auth::routes::with_cookies")
+					&& self.adapters.http.0.contains("cookies") =>
+			{
+				return recurse(self, response, op, errors);
+			}
 			_ if ty.is_never() => return Ok(()),
 			_ => {}
 		}
@@ -113,7 +120,48 @@ impl<'tcx> Lower<'_, 'tcx> {
 				}
 				return recurse(self, value, op, errors);
 			}
-			return self.add(id, op, 200, args.type_at(0), e.span);
+			let success = args.type_at(0);
+			if name(tcx, success) == "http::status::StatusCode" {
+				let call = if matches!(e.kind, E::Match(_, _, hir::MatchSource::AwaitDesugar)) {
+					wrapper::operand(e).ok_or_else(opaque)?
+				} else {
+					e
+				};
+				if let E::Call(f, params) = call.kind
+					&& let Some(def) = function(types, f).and_then(DefId::as_local)
+				{
+					if path(tcx, def.to_def_id()) == "api::v1::change::write"
+						&& self.adapters.http.0.contains("write")
+						&& let [_, _, closure] = params
+						&& let E::Closure(c) = closure.kind
+					{
+						let mut value = tcx.hir_body(c.body).value;
+						if let E::Closure(c) = value.kind {
+							value = tcx.hir_body(c.body).value;
+						}
+						let mut returned = Returns::default();
+						returned.visit_expr(value);
+						returned.0.push(value);
+						for expr in returned.0 {
+							recurse(self, expr, op, errors)?;
+						}
+						return Ok(());
+					}
+					if tcx.generics_of(def).count() == 0 && self.helpers.insert(def) {
+						let result = self.responses(def, op);
+						self.helpers.remove(&def);
+						return result;
+					}
+				}
+				return Err(format!("{}: opaque status helper", location(tcx, e.span)));
+			}
+			if name(tcx, success) == "http::response::Response" {
+				return Err(format!(
+					"{}: opaque response {success}: need a typed status and body for every branch, including stored replays",
+					location(tcx, e.span)
+				));
+			}
+			return self.add(id, op, 200, success, e.span);
 		}
 		match e.kind {
 			E::Tup([status, payload]) if name(tcx, types.expr_ty(status)) == "http::status::StatusCode" => self.add(
@@ -170,6 +218,12 @@ impl<'tcx> Lower<'_, 'tcx> {
 				Some(json(self.shape(inner, id.to_def_id(), self.response)?))
 			}
 			ty::Tuple(fields) if fields.is_empty() => None,
+			ty::Adt(adt, _) if path(self.tcx, adt.did()) == "api::v1::receipt::Replayed" => {
+				return Err(format!(
+					"{}: untyped stored replay status and body",
+					location(self.tcx, span)
+				));
+			}
 			_ => return Err(format!("{}: opaque response {ty}", location(self.tcx, span))),
 		};
 		insert(self.tcx, op, status, body, span)

@@ -92,6 +92,15 @@ fn main() -> ExitCode {
 			if build_script || !args.iter().any(|a| a == "--crate-name") {
 				return Ok(None);
 			}
+			if env::var_os(ROUTER).is_some()
+				&& env::var_os("CARGO_PRIMARY_PACKAGE").is_none()
+				&& !args.windows(2).any(|a| a == ["--crate-name", "moq_auth"])
+				&& !env::var_os("CARGO_MANIFEST_DIR")
+					.zip(env::var_os("RUST2_WIRE_WORKSPACE"))
+					.is_some_and(|(dir, root)| PathBuf::from(dir).starts_with(root))
+			{
+				return Ok(None);
+			}
 			Ok(Some(Box::new(collect::Collector::default())))
 		});
 	}
@@ -144,7 +153,13 @@ fn run(args: &[String]) -> Result<(), Error> {
 	let path = manifest.with_file_name("wire.json");
 	let run = tempfile::tempdir()?;
 	let mut cmd = cargo::command();
-	cargo::Wrap::Workspace.apply(&mut cmd, &rust2_driver::launch::exe()?);
+	if router.is_some() {
+		// HTTP contracts can refer to path dependencies outside the selected workspace.
+		cargo::Wrap::All.apply(&mut cmd, &rust2_driver::launch::exe()?);
+		cmd.env("RUST2_WIRE_WORKSPACE", cargo::workspace_root(Some(&manifest))?);
+	} else {
+		cargo::Wrap::Workspace.apply(&mut cmd, &rust2_driver::launch::exe()?);
+	}
 	for (key, name) in [(ROUTER, router), (WEBHOOKS, webhooks)] {
 		cmd.env_remove(key);
 		if let Some(name) = name {
@@ -156,7 +171,14 @@ fn run(args: &[String]) -> Result<(), Error> {
 		.arg("--manifest-path")
 		.arg(&manifest)
 		.arg("--target-dir")
-		.arg(cargo::target_dir("rust2-wire", Some(&manifest))?)
+		.arg(cargo::target_dir(
+			if router.is_some() {
+				"rust2-wire-http"
+			} else {
+				"rust2-wire"
+			},
+			Some(&manifest),
+		)?)
 		.args(extra)
 		.env(KEY, run.path())
 		.arg("--message-format=json-render-diagnostics")

@@ -81,8 +81,10 @@ impl Schemas<'_> {
 		};
 		for (at, root) in [("path", op.path.as_ref()), ("query", op.query.as_ref())] {
 			let Some(shape) = root else {
-				if at == "path" && !captures.is_empty() {
-					return Err("missing path extractor".into());
+				if at == "path" {
+					for key in &captures {
+						parameter(at, key, true, &verify::scalar("string"))?;
+					}
 				}
 				continue;
 			};
@@ -92,11 +94,18 @@ impl Schemas<'_> {
 			};
 			match resolved {
 				Shape::Record(record) => {
-					if at == "path"
-						&& (record.fields.len() != captures.len()
-							|| captures.iter().any(|k| !record.fields.contains_key(*k)))
-					{
-						return Err("path extractor fields do not match template".into());
+					if at == "path" {
+						if record.fields.keys().any(|k| !captures.contains(&k.as_str())) {
+							return Err("path extractor fields do not match template".into());
+						}
+						// Axum also exposes raw captures to middleware. A derived
+						// struct ignores the captures it doesn't bind by default.
+						for key in captures.iter().filter(|k| !record.fields.contains_key(**k)) {
+							if record.deny_unknown_fields {
+								return Err("unbound path capture".into());
+							}
+							parameter(at, key, true, &verify::scalar("string"))?;
+						}
 					}
 					for (key, field) in &record.fields {
 						if !field.aliases.is_empty() {
@@ -152,7 +161,24 @@ impl Schemas<'_> {
 				}
 				json!({"$ref":format!("#/components/schemas/{key}")})
 			}
+			Shape::Reference(name, args)
+				if let [target] = args.as_slice()
+					&& dir == Direction::Input
+					&& let Shape::Checked { predicate, .. } = &self.lock[&dir][name].shape
+					&& predicate == "rfc7386-declared-fields" =>
+			{
+				self.patch(target)?
+			}
 			Shape::Scalar(name) => scalar(name)?,
+			Shape::Checked { predicate, value }
+				if predicate == "positive-safe-integer"
+					&& matches!(value.as_ref(), Shape::TryFrom(_) | Shape::Into(_)) =>
+			{
+				json!({"type":"integer","minimum":1,"maximum":9007199254740991u64})
+			}
+			Shape::Checked { predicate, .. } if predicate == "ascii-header-1-16384" => {
+				json!({"type":"string","minLength":1,"maxLength":16384,"pattern":"^[\\t -~]+$"})
+			}
 			Shape::Ignored => json!({}),
 			Shape::Checked { predicate, value }
 				if predicate == "visible-ascii-1-255" && matches!(value.as_ref(),Shape::Scalar(s) if s=="string") =>
@@ -161,6 +187,26 @@ impl Schemas<'_> {
 			}
 			Shape::Flatten(record, fields) if record.fields.is_empty() && fields.len() == 1 && fields[0].required => {
 				json!({"type":"object","allOf":[self.schema(&fields[0].value,dir)?]})
+			}
+			Shape::Flatten(record, fields) if dir == Direction::Output => {
+				let mut combined = record.clone();
+				for field in fields {
+					let Shape::Reference(name, args) = &field.value else {
+						return Err("expected a flattened record".into());
+					};
+					let Shape::Record(inner) = &self.lock[&dir][name].shape else {
+						return Err(format!("unsupported flattened type {name}"));
+					};
+					if !args.is_empty() || !field.required {
+						return Err(format!("unsupported conditional or generic flatten {name}"));
+					}
+					for (key, value) in &inner.fields {
+						if combined.fields.insert(key.clone(), value.clone()).is_some() {
+							return Err(format!("duplicate flattened key {key}"));
+						}
+					}
+				}
+				self.record(&combined, dir)?
 			}
 			Shape::Unit => json!({"type":"null"}),
 			Shape::Nullable(inner) => json!({"anyOf":[{"type":"null"},self.schema(inner,dir)?]}),
@@ -182,6 +228,39 @@ impl Schemas<'_> {
 			{
 				json!({"type":"string","enum":variants.variants.keys().collect::<Vec<_>>()})
 			}
+			Shape::Enum(Tag::Internal(tag), variants) if variants.other.is_none() => {
+				let mut branches = vec![];
+				for (key, body) in &variants.variants {
+					let mut object = match body {
+						Shape::Unit if dir == Direction::Output => {
+							json!({"type":"object","additionalProperties":false})
+						}
+						Shape::Record(record) => {
+							let mut record = record.clone();
+							if let Layout::ObjectOrArray { fields, required } = &record.layout {
+								let mut items = vec![json!({"const":key})];
+								for name in fields {
+									items.push(self.schema(&record.fields[name].value, dir)?);
+								}
+								branches.push(tuple(items, required + 1));
+							}
+							record.layout = Layout::Object;
+							self.record(&record, dir)?
+						}
+						_ => return Err(format!("unsupported internal tag {tag} variant {key}")),
+					};
+					object["properties"][tag] = json!({"type":"string","const":key});
+					if object.get("required").is_none() {
+						object["required"] = json!([]);
+					}
+					object["required"]
+						.as_array_mut()
+						.expect("record requirements")
+						.push(json!(tag));
+					branches.push(object);
+				}
+				json!({"anyOf":branches})
+			}
 			Shape::Untagged(items) => {
 				json!({"anyOf":items.iter().map(|s|self.schema(s,dir)).collect::<Result<Vec<_>,_>>()?})
 			}
@@ -190,6 +269,46 @@ impl Schemas<'_> {
 			}
 			_ => return Err(format!("unsupported OpenAPI shape {shape:?}")),
 		})
+	}
+
+	fn patch(&mut self, target: &Shape) -> Result<Value, String> {
+		let dir = Direction::Input;
+		let Shape::Reference(name, args) = target else {
+			return Err("expected a named merge target".into());
+		};
+		let Shape::Record(record) = &self.lock[&dir][name].shape else {
+			return Err(format!("expected a record merge target {name}"));
+		};
+		if !args.is_empty() {
+			return Err(format!("generic merge target {name}"));
+		}
+		let mut patch = record.clone();
+		patch.layout = Layout::Object;
+		patch.deny_unknown_fields = true;
+		for (key, field) in &mut patch.fields {
+			let value = match &field.value {
+				Shape::Nullable(inner) => inner.as_ref(),
+				other => other,
+			};
+			// Arrays replace wholesale. Nested objects instead depend on the
+			// current document, so a create schema would reject valid patches.
+			match value {
+				Shape::Scalar(s) if s != "serde_json::value::Value" => {}
+				Shape::Sequence(_) | Shape::Array(..) => {}
+				Shape::Reference(n, args)
+					if args.is_empty()
+						&& let Shape::Enum(Tag::External, variants) = &self.lock[&dir][n].shape
+						&& variants.variants.values().all(|s| matches!(s, Shape::Unit)) => {}
+				_ => return Err(format!("unsupported nested merge for {name}.{key}")),
+			}
+			field.value = if field.required {
+				value.clone()
+			} else {
+				Shape::Nullable(Box::new(value.clone()))
+			};
+			field.required = false;
+		}
+		self.record(&patch, dir)
 	}
 
 	fn record(&mut self, record: &Record<Shape>, dir: Direction) -> Result<Value, String> {
@@ -233,6 +352,7 @@ fn scalar(name: &str) -> Result<Value, String> {
 	Ok(match name {
 		"serde_json::value::Value" => json!({}),
 		"string" => json!({"type":"string"}),
+		"rfc3339" => json!({"type":"string","format":"date-time"}),
 		"char" => json!({"type":"string","minLength":1,"maxLength":1}),
 		"bool" => json!({"type":"boolean"}),
 		"f32" | "f64" => json!({"type":"number"}),

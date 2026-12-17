@@ -12,6 +12,7 @@ use rustc_span::{Span, def_id::DefId};
 
 pub struct Adapters<'a> {
 	calls: Vec<Call>,
+	pub http: Verified,
 	pub auth: Option<&'a Verified>,
 	pub hang: Option<&'a Verified>,
 }
@@ -65,6 +66,7 @@ fn owner(tcx: TyCtxt<'_>, id: DefId) -> Option<Owner> {
 impl<'a> Adapters<'a> {
 	pub fn collect(tcx: TyCtxt<'_>, auth: Option<&'a Verified>, hang: Option<&'a Verified>) -> Self {
 		let mut calls = Self {
+			http: Verified(Default::default()),
 			auth,
 			hang,
 			calls: vec![],
@@ -132,6 +134,17 @@ impl<'a> Adapters<'a> {
 			return Some(adapter);
 		}
 		if first.def.is_local() {
+			if !input
+				&& resolved == "api::v1::notices::date_string"
+				&& self.http.0.contains("date")
+				&& let ty::Adt(option, args) = tcx.type_of(id).instantiate_identity().skip_norm_wip().kind()
+				&& path(tcx, option.did()) == "core::option::Option"
+				&& path(tcx, args.type_at(0).ty_adt_def()?.did()) == "time::date::Date"
+			{
+				return Some(Adapter::Shape(Shape::Nullable(Box::new(crate::verify::scalar(
+					"string",
+				)))));
+			}
 			if input && matches!(tcx.def_kind(first.def), hir::def::DefKind::Fn) && present(tcx, first.def) {
 				return Some(Adapter::Present);
 			}

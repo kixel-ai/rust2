@@ -181,3 +181,79 @@ impl axum::extract::FromRequestParts<()> for Token {
 async fn wrapped(Token(token): Token, Wrapped(input): Wrapped<Input>) -> Wrapped<String> {
 	Wrapped(format!("{token}{}", input.count))
 }
+
+// A delivery writer does not have to implement Deserialize.
+#[derive(Serialize)]
+struct Published {
+	#[serde(flatten)]
+	notice: Notice,
+	scope: Scope,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Scope {
+	All,
+	#[serde(untagged)]
+	Selected(Vec<String>),
+}
+
+#[derive(Deserialize)]
+struct Accepted {
+	received: bool,
+}
+
+pub fn outgoing() -> impl Sized {
+	(("item.published", publish),)
+}
+
+fn publish(_: Json<Published>) -> Json<Accepted> {
+	Json(Accepted { received: true })
+}
+
+struct Identity;
+
+impl axum::extract::OptionalFromRequestParts<()> for Identity {
+	type Rejection = std::convert::Infallible;
+	async fn from_request_parts(
+		parts: &mut axum::http::request::Parts,
+		_: &(),
+	) -> Result<Option<Self>, Self::Rejection> {
+		Ok(parts.extensions.get::<Self>().map(|_| Self))
+	}
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+enum Update {
+	Notify { scope: Scope },
+}
+
+async fn update(_: Option<Identity>, Json(_): Json<Update>) -> Result<StatusCode, AppError> {
+	committed().await
+}
+
+async fn committed() -> Result<StatusCode, AppError> {
+	Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+struct ItemId {
+	id: u32,
+}
+
+async fn find(Path(item): Path<ItemId>) -> Json<u32> {
+	Json(item.id)
+}
+
+pub fn updates() -> Router {
+	Router::new().route("/orgs/{org}/items/{id}", get(find).post(update))
+}
+
+pub fn sample() -> serde_json::Value {
+	serde_json::to_value(Published {
+		notice: Notice { count: 4 },
+		scope: Scope::Selected(vec!["a".into()]),
+	})
+	.unwrap()
+}

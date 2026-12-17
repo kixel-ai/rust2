@@ -111,7 +111,10 @@ impl Callbacks for Collector {
 		if let Some(verified) = &hang {
 			side.contracts.extend(verified.0.iter().map(|k| k.to_string()));
 		}
-		let adapters = adapters::Adapters::collect(tcx, auth.as_ref(), hang.as_ref());
+		let mut adapters = adapters::Adapters::collect(tcx, auth.as_ref(), hang.as_ref());
+		if env::var_os(ROUTER).is_some() {
+			adapters.http = http::verified::contracts(tcx);
+		}
 		if side.primary {
 			side.boundaries = http::collect(tcx, &adapters);
 		}
@@ -166,6 +169,15 @@ impl Callbacks for Collector {
 					&& let Some(def) = names::definition(tcx, verified, adt, imp, direction)
 				{
 					Ok(def)
+				} else if direction == Direction::Input && name == "api::v1::Patch" && adapters.http.0.contains("patch")
+				{
+					// Keep the argument in the lock. The accepted keys and null semantics
+					// come from applying the patch to the concrete target.
+					Ok(Definition {
+						parameters: vec!["T".into()],
+						docs: BTreeMap::new(),
+						shape: verify::checked("rfc7386-declared-fields", rust2_wire::Shape::Parameter("T".into())),
+					})
 				} else if source.is_none() {
 					Err(format!(
 						"{}: cannot locate module-level serde source for {name}",

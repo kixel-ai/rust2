@@ -29,8 +29,20 @@ def contracts(directory, filename):
         raise ValueError(f"{directory / filename}: no extensible error codes")
     print(directory / filename, len(ids), "operations,", len(schemas), "schemas,", len(doc["webhooks"]),
           "webhooks,", len(session), "session,", len(bearer), "bearer,", len(mcp), "MCP")
+    for event, item in doc["webhooks"].items():
+        envelope = item["post"]["requestBody"]["content"]["application/json"]["schema"]
+        properties = envelope["properties"]
+        if properties["type"].get("const") != event or "data" not in properties:
+            raise ValueError(f"{directory / filename}: wrong envelope for {event}")
     return {
+        "routes": set(ids),
         "operation IDs": ids,
+        "credentials": {key: op.get("security") for key, op in operations.items()},
+        "success statuses": {
+            key: {status for status in op["responses"] if status.startswith("2")}
+            for key, op in operations.items()
+        },
+        "event names": set(doc["webhooks"]),
         "session": session,
         "bearer": bearer,
         "MCP": mcp,
@@ -47,7 +59,12 @@ def compare(reference, candidate):
         old, new = (contracts(directory, filename) for directory in (reference, candidate))
         for field, value in old.items():
             if new[field] != value:
-                failed.append(f"{filename}: {field} changed")
+                if isinstance(value, dict):
+                    keys = value.keys() | new[field].keys()
+                    count = sum(value.get(key) != new[field].get(key) for key in keys)
+                    failed.append(f"{filename}: {field} changed on {count} of {len(keys)} entries")
+                else:
+                    failed.append(f"{filename}: {field} changed")
     if failed:
         raise SystemExit("\n".join(failed))
 

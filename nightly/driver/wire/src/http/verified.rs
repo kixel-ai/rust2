@@ -2,7 +2,7 @@
 //! Pin the named helpers too, so changes to a constant or arm fail closed.
 use super::*;
 
-pub(super) fn contracts(tcx: TyCtxt<'_>) -> verify::Verified {
+pub(crate) fn contracts(tcx: TyCtxt<'_>) -> verify::Verified {
 	if tcx.crate_name(rustc_span::def_id::LOCAL_CRATE).as_str() == "api"
 		&& let Some(verified) = verify::Verified::resolve(tcx, &BTreeMap::new(), group, expected)
 	{
@@ -14,6 +14,12 @@ pub(super) fn contracts(tcx: TyCtxt<'_>) -> verify::Verified {
 fn group(name: &str) -> Option<&'static str> {
 	Some(match name {
 		"v1::Json::from_request" => "object",
+		"v1::notices::date_string" => "date",
+		"v1::Patch::deserialize" | "v1::Patch::apply" | "v1::serde_fields" => "patch",
+		"v1::access::check" | "v1::access::TOKEN_HEADER" => "media",
+		"v1::tokens::sign_out" => "signout",
+		"auth::routes::with_cookies" => "cookies",
+		"v1::change::write" | "v1::change::transaction" => "write",
 		"v1::receipt::IdempotencyKey::from_request_parts" | "v1::receipt::HEADER" | "v1::receipt::MAX_KEY" => "header",
 		"v1::error::Error::into_response" | "v1::error::Error::status" => "error",
 		_ => return None,
@@ -25,6 +31,12 @@ fn expected(key: &str) -> &'static str {
 		"error" => "sha256=7566ddaecd866259de4d958259224292822bf7ac87af9d14f96a23ed9ed6bd67",
 		"header" => "sha256=719715898b1bd892b47a45b9c23f4a70c4b97d9dcd3647240d1e0802b671668f",
 		"object" => "sha256=dcff4692c15063d5b0ccb3be09228eda497e31eec8b83eeb0739e69e9283215f",
+		"date" => "sha256=ec108d59f922cf1e69b7955fca4d8abaff295ad0b3319403b52ce607db10bb5c",
+		"patch" => "sha256=debad7ec77518295f5e9442dd8612bd7fa95d456c6bf3514580f2b0b84ca58b3",
+		"media" => "sha256=0bc3b3fff5e1fa8188c00b8e41a2ee67614c7eb4de94ae52bcd1029232e2c2ee",
+		"signout" => "sha256=ecbc1a9c749eeddb0d9c0f5620baf2ddb3ff0e0a9e3bba19fb12779c5b37fc01",
+		"cookies" => "sha256=96f435fe8288b9cc27fc4ddc136b3d1db2878c304a34a1301dcd8ab7502fee05",
+		"write" => "sha256=c6d170e01da3c6178cba54278b3ea7530a862638cc068c343b633ae875bff2b2",
 		_ => unreachable!(),
 	}
 }

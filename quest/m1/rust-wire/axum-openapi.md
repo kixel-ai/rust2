@@ -15,7 +15,7 @@ Decided 2026-12-17 (afk, /quest-afk): Keep publication policy (unpublished-route
 
 Decided 2026-12-17 (afk, /quest-afk): Add `--router` and optional `--webhooks` to select fully qualified constructors on `lock`, `check` and `openapi`. Keep standalone Serde locking unchanged. Verify consumer-specific handwritten behavior with resolved implementation fingerprints and live differential probes. The matching [139-route snapshot](https://github.com/moq-dev/moq.pro/commit/c7a376893791f5a28b34a0fbe6ea136002d3a25b) regenerates both reference documents byte for byte. Refresh them when moving to a newer consumer revision.
 
-Remaining verification includes typed replay, merge-patch application semantics, opaque header and response helpers, reachable adapters and the consumer webhook integration. Operator-only codecs are reachable when selecting the complete registration table. Compare both assembled documents before measuring a cutover.
+The complete registration now resolves the status and cookie helpers, raw header access, optional identity, flat merge-patch applications, external rate, and notice codecs. The snapshot refuses 19 untyped receipt responses. In a throwaway copy, typed signatures for those responses and seven selected webhook data writers exercised lock, check and emission. The assembled full and public documents matched route sets and success statuses. Operation IDs differed on 130 of 139 full and 108 of 114 public operations. Schema and webhook representations differed too. Repeat the comparison on real consumer declarations before measuring a cutover.
 
 Implementation:
 - **HTTP endpoint IR and `axum::Router` extraction:**
