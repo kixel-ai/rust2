@@ -8,9 +8,9 @@ Non-goals: supporting custom handwritten `Serialize`/`Deserialize` impls by gues
 
 ## Plan
 
-- Replace macro-heavy schema derivation (`utoipa`, `utoipa-axum`, `schemars` in `moq.pro/rs/api/Cargo.toml`) with compiler-driven extraction over `rust2-driver` / `rust2-driver-launch`, cutting macro compile CPU and eliminating schema drift between Rust handlers and published contracts.
+- Replace macro-heavy schema derivation (`utoipa`, `utoipa-axum` in `moq.pro/rs/api/Cargo.toml`) with compiler-driven extraction over `rust2-driver` / `rust2-driver-launch`, cutting macro compile CPU and eliminating schema drift between Rust handlers and published contracts.
 - ✅ [Maintainer decision on conversions](https://github.com/kixel-ai/rust2/pull/1712#issuecomment-7675098876) Lock the intermediate schema and conversion kind. Adding `try_from` narrows input, removing it relaxes input, and output is independent. Rejected refusing all unproven predicates because the guarantee covers wire structure. Changes inside a validator need application tests.
-- Extend the [wire checker](/wire/README.md) with [axum-openapi](/quest/m1/rust-wire/axum-openapi.md) (after `moq.pro` decouples runtime RBAC/audit policy from `utoipa` extensions in [moq-dev/moq.pro#6406](https://github.com/moq-dev/moq.pro/issues/6406)) and direct TypeScript client generation in [rust-wire-ts-client](/quest/m2/rust-wire-ts-client.md).
+- Extend the [wire checker](/wire/README.md) with [axum-openapi](/quest/m1/rust-wire/axum-openapi.md) and direct TypeScript client generation in [rust-wire-ts-client](/quest/m2/rust-wire-ts-client.md).
 
 ## Related
 

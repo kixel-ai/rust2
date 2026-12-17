@@ -14,13 +14,19 @@ mod adapters;
 mod auth;
 mod collect;
 mod hang;
+mod http;
 mod lower;
+mod names;
 mod object;
+mod openapi;
 mod time;
 mod verify;
 
 use rust2_driver::{cargo, rustc::Invocation};
-use rust2_wire::{Definition, Direction, Lock};
+use rust2_wire::{
+	Definition, Direction, Lock,
+	http::{Api, Routes},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -28,7 +34,9 @@ use std::process::ExitCode;
 use std::{env, fs, io::Write};
 
 const KEY: &str = "RUST2_WIRE_RUN";
-const USAGE: &str = "usage: rust2-wire (lock|check) [--manifest-path Cargo.toml] [-- <cargo check arguments>]";
+const ROUTER: &str = "RUST2_WIRE_ROUTER";
+const WEBHOOKS: &str = "RUST2_WIRE_WEBHOOKS";
+const USAGE: &str = "usage: rust2-wire (lock|check|openapi) [--manifest-path Cargo.toml] [--router crate::routes [--webhooks crate::deliveries]] [-- <cargo check arguments>]";
 
 #[derive(PartialEq, Serialize, Deserialize)]
 struct Entry {
@@ -53,7 +61,16 @@ enum Origin {
 }
 
 #[derive(Serialize, Deserialize)]
+struct Boundary {
+	errors: BTreeSet<String>,
+	routes: Routes,
+	deps: BTreeMap<Direction, BTreeMap<String, Dependency>>,
+	sites: BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize)]
 struct Sidecar {
+	boundaries: BTreeMap<String, Result<Boundary, String>>,
 	krate: u64,
 	primary: bool,
 	contracts: BTreeSet<String>,
@@ -94,27 +111,46 @@ fn run(args: &[String]) -> Result<(), Error> {
 	};
 	let check = match action.as_str() {
 		"check" => true,
-		"lock" => false,
+		"lock" | "openapi" => false,
 		"--help" | "-h" => {
 			println!("{USAGE}");
 			return Ok(());
 		}
 		_ => return Err(USAGE.into()),
 	};
-	let (manifest, rest) = match rest {
-		[flag, file, tail @ ..] if flag == "--manifest-path" => (PathBuf::from(file), tail),
-		_ => (PathBuf::from("Cargo.toml"), rest),
-	};
-	let extra = match rest {
-		[] => rest,
-		[sep, tail @ ..] if sep == "--" => tail,
-		_ => return Err(USAGE.into()),
-	};
+	let (mut manifest, mut router, mut webhooks) = (None, None, None);
+	let mut extra = rest;
+	while let [flag, tail @ ..] = extra {
+		if flag == "--" {
+			extra = tail;
+			break;
+		}
+		let [value, tail @ ..] = tail else {
+			return Err(USAGE.into());
+		};
+		match flag.as_str() {
+			"--manifest-path" if manifest.is_none() => manifest = Some(PathBuf::from(value)),
+			"--router" if router.is_none() => router = Some(value),
+			"--webhooks" if webhooks.is_none() => webhooks = Some(value),
+			_ => return Err(USAGE.into()),
+		}
+		extra = tail;
+	}
+	if router.is_none() && (webhooks.is_some() || action == "openapi") {
+		return Err(USAGE.into());
+	}
+	let manifest = manifest.unwrap_or_else(|| PathBuf::from("Cargo.toml"));
 	let manifest = manifest.canonicalize()?;
 	let path = manifest.with_file_name("wire.json");
 	let run = tempfile::tempdir()?;
 	let mut cmd = cargo::command();
 	cargo::Wrap::Workspace.apply(&mut cmd, &rust2_driver::launch::exe()?);
+	for (key, name) in [(ROUTER, router), (WEBHOOKS, webhooks)] {
+		cmd.env_remove(key);
+		if let Some(name) = name {
+			cmd.env(key, name);
+		}
+	}
 	let mut child = cmd
 		.arg("check")
 		.arg("--manifest-path")
@@ -137,51 +173,57 @@ fn run(args: &[String]) -> Result<(), Error> {
 	let mut entries = BTreeMap::new();
 	let mut contracts = BTreeSet::new();
 	let mut roots = BTreeSet::new();
+	let mut api = Api::default();
+	let mut boundaries = BTreeMap::new();
+	let mut route_sites = BTreeMap::new();
+	let mut pending = vec![];
+	let mut errors = BTreeSet::new();
 	for file in fs::read_dir(run.path())? {
 		let side: Sidecar = serde_json::from_slice(&fs::read(file?.path())?)?;
+		for (kind, boundary) in side.boundaries {
+			if boundaries.insert(kind.clone(), (side.krate, boundary?)).is_some() {
+				return Err(format!("ambiguous constructor {kind}").into());
+			}
+		}
 		contracts.extend(side.contracts.into_iter().map(|name| (side.krate, name)));
 		for (dir, types) in side.types {
 			for (name, entry) in types {
 				let key = (side.krate, dir, name);
-				if side.primary {
+				if side.primary && router.is_none() {
 					roots.insert(key.clone());
 				}
 				entries.entry(key).or_insert_with(Vec::new).push(entry);
 			}
 		}
 	}
-	if roots.is_empty() {
+	for (kind, selected, routes) in [
+		(ROUTER, router, &mut api.paths),
+		(WEBHOOKS, webhooks, &mut api.webhooks),
+	] {
+		if let Some(name) = selected {
+			let (krate, boundary) = boundaries
+				.remove(kind)
+				.ok_or_else(|| format!("no selected router function {name}"))?;
+			*routes = boundary.routes;
+			route_sites.extend(boundary.sites);
+			errors.extend(boundary.errors);
+			for (dir, deps) in boundary.deps {
+				pending.push((krate, dir, deps.into_iter().collect::<Vec<_>>()));
+			}
+		}
+	}
+	if router.is_none() && roots.is_empty() {
 		return Err("no serde roots in the selected targets".into());
 	}
 	let mut lock = Lock::new();
 	let mut sites = BTreeMap::new();
-	let mut errors = BTreeSet::new();
 	let mut visited = BTreeSet::new();
-	while let Some(key) = roots.pop_first() {
-		visited.insert(key.clone());
-		let (krate, dir, name) = &key;
-		let dir = *dir;
-		for entry in entries.remove(&key).expect("only existing roots are queued") {
-			let wire = (dir, name.clone());
-			let schema = match entry.schema {
-				Ok(schema) => schema,
-				Err(e) => {
-					errors.insert(e);
-					continue;
-				}
-			};
+	loop {
+		if let Some((krate, dir, dependencies)) = pending.pop() {
 			let types = lock.entry(dir).or_default();
-			if let Some(previous) = types.get(name)
-				&& (previous != &schema || sites[&wire] != entry.site)
-			{
-				errors.insert(format!("{}: ambiguous workspace type {wire:?}", entry.site));
-				continue;
-			}
-			types.insert(name.clone(), schema);
-			sites.insert(wire, entry.site);
-			for (dep, Dependency { site, origin }) in entry.dependencies {
+			for (dep, Dependency { site, origin }) in dependencies {
 				let source = match origin {
-					Origin::Local => *krate,
+					Origin::Local => krate,
 					Origin::External(id) => id,
 					Origin::Contract(id) => {
 						if !contracts.contains(&(id, dep.clone())) {
@@ -214,6 +256,31 @@ fn run(args: &[String]) -> Result<(), Error> {
 					errors.insert(format!("{site}: no workspace {dir:?} schema for {dep}"));
 				}
 			}
+			continue;
+		}
+		let Some(key) = roots.pop_first() else { break };
+		visited.insert(key.clone());
+		let (krate, dir, name) = &key;
+		let dir = *dir;
+		for entry in entries.remove(&key).expect("only existing roots are queued") {
+			let wire = (dir, name.clone());
+			let schema = match entry.schema {
+				Ok(schema) => schema,
+				Err(e) => {
+					errors.insert(e);
+					continue;
+				}
+			};
+			let types = lock.entry(dir).or_default();
+			if let Some(previous) = types.get(name)
+				&& (previous != &schema || sites[&wire] != entry.site)
+			{
+				errors.insert(format!("{}: ambiguous workspace type {wire:?}", entry.site));
+				continue;
+			}
+			types.insert(name.clone(), schema);
+			sites.insert(wire, entry.site);
+			pending.push((*krate, dir, entry.dependencies));
 		}
 	}
 	if !errors.is_empty() {
@@ -230,9 +297,25 @@ fn run(args: &[String]) -> Result<(), Error> {
 			graphs.insert(key, graph);
 		}
 	}
-	if check {
-		let old: Lock = serde_json::from_slice(&fs::read(&path)?)?;
+	let document = router
+		.map(|_| openapi::document(&api, &lock, &route_sites))
+		.transpose()?;
+	if action == "openapi" {
+		println!("{}", serde_json::to_string_pretty(&document)?);
+	} else if check {
+		let bytes = fs::read(&path)?;
 		let mut breaks = Vec::new();
+		let old: Lock = if router.is_some() {
+			let old: Api = serde_json::from_slice(&bytes)?;
+			breaks.extend(
+				old.changes(&api)
+					.into_iter()
+					.map(|change| format!("{}: {change}", path.display())),
+			);
+			old.schemas
+		} else {
+			serde_json::from_slice(&bytes)?
+		};
 		for (dir, types) in old {
 			for (name, old) in &types {
 				let Some(new) = lock.get(&dir).and_then(|m| m.get(name)) else {
@@ -257,7 +340,12 @@ fn run(args: &[String]) -> Result<(), Error> {
 		}
 	} else {
 		let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or("missing manifest directory")?)?;
-		serde_json::to_writer_pretty(&mut file, &lock)?;
+		if router.is_some() {
+			api.schemas = lock;
+			serde_json::to_writer_pretty(&mut file, &api)?;
+		} else {
+			serde_json::to_writer_pretty(&mut file, &lock)?;
+		}
 		writeln!(file)?;
 		file.persist(path)?;
 	}

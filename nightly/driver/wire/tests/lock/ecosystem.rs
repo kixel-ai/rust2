@@ -322,7 +322,13 @@ fn native_ecosystem() {
 		.unwrap()
 		.0
 		.lines()
-		.filter(|line| !line.starts_with("hex =") && !line.starts_with("serde_with ="))
+		// The standalone probe has no parent workspace to supply the HTTP fixture's dependencies.
+		.filter(|line| {
+			matches!(
+				line.split_whitespace().next(),
+				Some("bytes" | "chrono" | "jiff" | "serde_bytes" | "time" | "url" | "uuid")
+			)
+		})
 		.collect::<Vec<_>>()
 		.join("\n");
 	let setup = |human: bool| {

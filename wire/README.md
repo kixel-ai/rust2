@@ -4,6 +4,22 @@ Run `rust2-wire lock --manifest-path path/to/Cargo.toml` to write `wire.json` be
 
 The wrapper reads module-level serde impls, including private and generic types. It follows references into workspace dependencies compiled in the same run. An opaque codec or unresolved reference fails the command and leaves the previous lock intact. The lock has separate input and output graphs. A nullable value can still have a required key. Untagged alternatives and flattened fields retain declaration order. For untagged inputs and flattened options, `check` also requires referenced input shapes to stay unchanged. A broader reader can capture a request that used to reach another variant or make a missing option appear present.
 
+## Axum routers
+
+Select a fully qualified constructor in the primary crate. Use the same roots for all three commands. The optional second constructor declares receiving routes for outgoing webhooks. A route such as `/item.created` supplies the webhook key `item.created`. Only declarations selected by these constructors contribute schemas.
+
+```sh
+rust2-wire lock --router service::routes --webhooks service::deliveries -- --lib
+rust2-wire check --router service::routes --webhooks service::deliveries -- --lib
+rust2-wire openapi --router service::routes --webhooks service::deliveries -- --lib
+```
+
+`openapi` prints OpenAPI 3.1 JSON to stdout. In router mode `wire.json` contains `paths`, `webhooks` and their directional `schemas`. A handler reads the request and writes the response. A webhook writes the delivery and reads the acknowledgement. The standalone Serde lock keeps its existing format. Operation IDs come from lower camel case handler names, qualified by module on collisions. Publication filters, credentials, default failures and open response enums belong to the application assembling the final document.
+
+The driver evaluates expanded Axum builder chains and assignments to router fields in a derived-default table. Select the registration function before middleware wraps it. It follows literal routes, nesting, merging, method chains and single-method filters. It resolves path and query parameters, direct header reads, JSON bodies, thin wrappers, explicit statuses, JSON error arms and literal text content types. A dynamic route, unverified codec, unknown wrapper, erased reply or unsupported OpenAPI representation fails extraction before the lock is replaced. In particular, a replayed response read from untyped storage cannot inherit the schema of a new write. A merge patch cannot inherit the create schema without proving how omission, clearing, nested merges and validation work.
+
+The [HTTP fixture](../nightly/driver/wire/tests/http.rs) runs requests against a live router and compares them with emitted schemas. The [publication comparison](../nightly/driver/wire/tests/data/parity.py) takes two directories containing `openapi.json` and `openapi.public.json`. Run it after application assembly to compare both documents, including operation IDs, session and bearer selection, MCP selection, error codes, schemas and webhook declarations. The full consumer comparison is still pending.
+
 ## Conversions
 
 The input graph records `From` or `TryFrom` around the intermediate type’s schema. The output graph records `Into` or the ordinary derived representation independently. For the same wire type, adding `try_from` to a bare or infallible reader fails `check` because it can reject old values. Removing it passes. Changing the intermediate from `u64` to `u32` or a string fails even if the conversion kind stays the same.

@@ -24,7 +24,7 @@ fn module(items: &[Box<ast::Item>], path: &str, out: &mut BTreeMap<String, Strin
 			ItemKind::MacroDef(..) | ItemKind::Trait(..)
 				if matches!(
 					name.as_str(),
-					"hang::catalog::reference::reference" | "hang::catalog::Entry"
+					"hang::catalog::reference::reference" | "hang::catalog::Entry" | "model::names::names"
 				) =>
 			{
 				out.insert(name, pprust::item_to_string(item));
@@ -84,12 +84,16 @@ impl Callbacks for Collector {
 			return Compilation::Continue;
 		};
 		let mut side = Sidecar {
+			boundaries: BTreeMap::new(),
 			krate: tcx.stable_crate_id(LOCAL_CRATE).as_u64(),
 			primary: env::var_os("CARGO_PRIMARY_PACKAGE").is_some(),
 			types: BTreeMap::new(),
 			contracts: BTreeSet::new(),
 		};
 		let krate = tcx.crate_name(LOCAL_CRATE);
+		let names = (krate.as_str() == "model" && env::var_os(ROUTER).is_some())
+			.then(|| verify::Verified::resolve(tcx, &self.items, names::group, names::expected))
+			.flatten();
 		let auth = (krate.as_str() == "moq_auth")
 			.then(|| verify::Verified::resolve(tcx, &self.items, auth::group, auth::expected))
 			.flatten();
@@ -108,6 +112,9 @@ impl Callbacks for Collector {
 			side.contracts.extend(verified.0.iter().map(|k| k.to_string()));
 		}
 		let adapters = adapters::Adapters::collect(tcx, auth.as_ref(), hang.as_ref());
+		if side.primary {
+			side.boundaries = http::collect(tcx, &adapters);
+		}
 		for (trait_id, impls) in tcx.all_local_trait_impls(()) {
 			let direction = match path(tcx, *trait_id).as_str() {
 				"serde_core::ser::Serialize" | "serde::ser::Serialize" => Direction::Output,
@@ -153,6 +160,10 @@ impl Callbacks for Collector {
 					Ok(def)
 				} else if let Some(auth) = &auth
 					&& let Some(def) = auth.manual(&name, direction, &mut deps, site(tcx, imp))
+				{
+					Ok(def)
+				} else if let Some(verified) = &names
+					&& let Some(def) = names::definition(tcx, verified, adt, imp, direction)
 				{
 					Ok(def)
 				} else if source.is_none() {

@@ -446,6 +446,7 @@ impl<'tcx> Lower<'_, 'tcx> {
 					| "alloc::collections::vec_deque::VecDeque"
 					| "alloc::collections::btree::set::BTreeSet"
 					| "std::collections::hash::set::HashSet" => Shape::Sequence(arg(0)?),
+					"sqlx_core::types::json::Json" if !adt.did().is_local() => *arg(0)?,
 					"alloc::boxed::Box" | "alloc::sync::Arc" | "alloc::rc::Rc" => *arg(0)?,
 					"alloc::borrow::Cow" => *arg(1)?,
 					"serde_json::map::Map"
@@ -487,4 +488,22 @@ impl<'tcx> Lower<'_, 'tcx> {
 			_ => return Err(unsupported()),
 		})
 	}
+}
+
+pub fn boundary<'tcx>(
+	tcx: TyCtxt<'tcx>,
+	ty: Ty<'tcx>,
+	id: DefId,
+	dir: Direction,
+	deps: &mut BTreeMap<String, Dependency>,
+	adapters: &adapters::Adapters,
+) -> Result<Shape, String> {
+	Lower {
+		tcx,
+		input: dir == Direction::Input,
+		adapters,
+		deps,
+		docs: BTreeMap::new(),
+	}
+	.ty(ty, id)
 }
