@@ -146,7 +146,8 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128`, and TypeScript's `std.NonZero<T>` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
-| `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
+| [Interned inputs](#interned-inputs) of `&str` or `&[u8]` | `std_static_str` or `std_static_bytes`, borrowed for each call |
+| Other `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
 | `&Path`, `PathBuf` | `std_buf` of the path's bytes as the OS holds them: on Unix any, on Windows WTF-8, which holds a name that is not UTF-16, else UTF-8 |
 | `Duration` | `std_duration`: its seconds and nanoseconds; a billion nanoseconds or more passed in aborts |
 | `SocketAddrV4`, `SocketAddrV6` | `std_socket_addr_v4`, `std_socket_addr_v6`: its IP, port, and for IPv6 its flow label and scope, so each holds its family alone |
@@ -539,7 +540,7 @@ in the [generation benchmark](../bench/generation/README.md).
   or top-level `&T` or `&mut T` crosses as a typed `<T>_ref` or `<T>_mut`. The types
   distinguish Rust referents even when their C values look alike. For example,
   `&String`, `&Vec<u8>`, `&Bytes`, `&str`, and `&[u8]` use distinct wrappers.
-  An interned input keeps its buffer form.
+  An interned input takes a static view.
 - **Call-scoped views** let each eligible argument of a synchronous `_ref` call
   take either a temporary value or the same checked loan as before. For example,
   `api_find_ref((api_bytes_arg){.is_view = true, .view = haystack}, (api_bytes_arg){.loan = needle}, &status)`
@@ -636,9 +637,16 @@ in the [generation benchmark](../bench/generation/README.md).
   object whose lifetime is `'static`, or ties it to another argument or the return, itself
   or through the signature's bounds, and a field's getter or setter where the field holds
   what borrows.
-- **Interned strings**: a `&str` or `&[u8]` a function needs for `'static`, as
-  `Path::from_static` and `CertificateDer::from_slice` do, is leaked once per distinct content and reused for every later equal one, so a
-  caller passing ever-new strings grows the set without bound.
+- <a id="interned-inputs"></a>**Interned strings and bytes**. A function that needs `&str` or `&[u8]` for
+  `'static`, including `Path::from_static` and `CertificateDer::from_slice`, takes
+  `StaticStr` or `StaticBytes` from the language's std package. Construct these
+  explicitly from text or bytes (`rs::static_str` and `rs::static_bytes` in C++,
+  `std.StaticStrOf` or `std.NewStaticStr` and `std.NewStaticBytes` in Go). Construction
+  checks text and snapshots mutable input. C lends `std_static_str` or
+  `std_static_bytes` with `reserved = NULL`, keeping the bytes live and unchanged
+  during each call. Reuse a wrapper across calls and exports. Each library or Wasm
+  instance permanently interns each distinct value on first use, so passing
+  unbounded input grows memory without bound.
 - **Arrays** of a `Vec` are a pointer, a length, and an owner, as a buffer is: passed
   in, Rust copies each element out of C's array, or for a slice of a fixed-width integer
   other than `u8`, which is bytes, or `u128`, or of a float, borrows C's array in place for the call, and a binding passes its language's
@@ -729,7 +737,7 @@ in the [generation benchmark](../bench/generation/README.md).
   through that vtable once its last `Bytes` drops. A vtable of another number aborts.
 - **rust2-std's C types** are the same in every export's header, whatever its prefix:
   [`c/runtime/std.h`](c/runtime/std.h), which the export writes as `include/rust2/std.h` and
-  each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
+  each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_static_str`, `std_static_bytes`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
   `std_ref`, the layout of a borrow C holds between calls, `std_bytes_ref`, one of a byte slice, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
@@ -998,6 +1006,7 @@ operations carry what the executor needs of its library's threads.
   copyable class holding its C struct, with no public constructor, so only Rust makes one;
   a `&mut self` method of it or of a record is not `const`, and assigns `*this` what Rust
   wrote back; an enum's takes `E &self`, which it assigns likewise.
+- [Interned inputs](#interned-inputs) take `rs::static_str` and `rs::static_bytes` instead of the ordinary text and byte types below.
 - **Bytes** are passed as a `view`, which any contiguous bytes convert to, and returned as
   a `buf`, which owns Rust's buffer without a copy, so it outlives the object it came
   from. From C++20, either converts to `std::span<const std::uint8_t>`. A `view` or span
@@ -1207,6 +1216,7 @@ the rest cross encoded.
   it counts against. `_Native` refuses to load beside a package of another std ABI, its
   `rust2.std.ABI`. What only a generated binding uses, such as `Bytes.lent`, is opt-in under
   `rust2.std.RuntimeApi` and hidden from Java.
+- [Interned inputs](#interned-inputs) take `rust2.std.StaticStr` and `rust2.std.StaticBytes` instead of the ordinary text and byte types below.
 - **Bytes** are a `Bytes`. Passed in, Rust's own are shared with no copy, and Kotlin's,
   which `Bytes(ByteArray)` and `Bytes(ByteBuffer)` hold without a copy, are copied once
   into a buffer Rust takes, at a call's top level or in a record; those Rust lends a
@@ -1475,6 +1485,7 @@ caller imports it with no ignores.
   `tuple`, with each element of a tuple Rust returns, `x, n = x.take()`. A record's or an
   enum's `&mut self` method returns it alike, leaving the caller's as it was:
   `walk, before = walk.step(2)`.
+- [Interned inputs](#interned-inputs) take `StaticStr` and `StaticBytes` instead of the ordinary text and byte types below.
 - **Bytes** passed in are any buffer, `bytes | bytearray | memoryview`: `bytes` is read in
   place, and others, which Python may change while Rust reads, are copied. Bytes Rust
   returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
@@ -1699,6 +1710,7 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   keeps them. `bytes.data` is a `Data`: Swift's as they are, and Rust's copied, so nothing
   writes into a buffer Rust shares, and `bytes.withSpan` lends them in place as a
   `Span<UInt8>`.
+- [Interned inputs](#interned-inputs) take `StaticStr` and `StaticBytes` instead of the ordinary text and byte types below.
 - **Slices** a call borrows, `&[u8]` and `&[T]` of a fixed-width integer or float, are
   `borrowing Swift.Span<T>`, which Rust reads in place: an array's `span`, or before
   Apple's 26 releases its slice's (`array[...]`), or `Bytes` lent by `withSpan`, whose
@@ -1937,6 +1949,7 @@ take this one through a `go.work`.
   record has a pointer receiver, which it assigns what Rust wrote back; of a data enum, whose
   interface's methods cannot change the variant, it is a function of the package taking a
   pointer to it (`LampToggle(&lamp)`).
+- [Interned inputs](#interned-inputs) take `std.StaticStr` and `std.StaticBytes` instead of the ordinary text and byte types below.
 - **Bytes** a call takes are a `[]byte`, and text a `std.Str`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
@@ -2167,7 +2180,7 @@ was generated with. A peer asks for one copy, but does not guarantee it: npm res
 conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
 parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
 reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
-of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Str`, `std.Char`, `std.NonZero`, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.StaticStr`, `std.StaticBytes`, `std.Str`, `std.Char`, `std.NonZero`, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web and Node bindings
@@ -2274,7 +2287,8 @@ consumers, so neither waits on a registry.
   getter 9% over returning that `bigint` as it is. A `NonZero<T>` is a `std.NonZero` of its
   integer's type, made by `std.nonZero(v)`, which throws a `RangeError` for a zero or a
   fraction and keeps a frozen copy of limbs, each read once, and read by `value`; its width is
-  checked where a call takes it, as its integer's is. `String` and `&str` are a `std.Str`,
+  checked where a call takes it, as its integer's is. [Interned text](#interned-inputs) takes `new std.StaticStr(text)`.
+  Other `String` and `&str` values are a `std.Str`,
   Rust's UTF-8 held by the runtime, made by `std.str(text)`, which throws a `RangeError` for a
   lone surrogate, or `std.strFromUtf8(bytes)`, which copies them and throws a `TypeError`
   unless they are UTF-8, and read by `toString()` or `utf8()`, a copy; text Rust returns is a
@@ -2312,7 +2326,8 @@ consumers, so neither waits on a registry.
   enum payload, list item, or `Option<Bytes>`. A directly returned byte vector or slice
   also uses this type. Read it with `length`, `at(i)`, iteration, or `slice()`, which copies
   into a `Uint8Array`. Make a field with `std.bytes(data)`, which copies a `Uint8Array`.
-  A direct byte argument also accepts a `Uint8Array`. Past 64 bytes a return lends Rust's buffer
+  [Interned bytes](#interned-inputs) take `new std.StaticBytes(data)`.
+  Other direct byte arguments also accept a `Uint8Array`. Past 64 bytes a return lends Rust's buffer
   in place, read through memory as it is at each read, so a growth detaches nothing a
   caller holds; up to 64 it holds a copy, since an engine keeps a typed array that short
   in its own heap, which costs less than a lend. Disposing it, as `using` does, frees Rust's

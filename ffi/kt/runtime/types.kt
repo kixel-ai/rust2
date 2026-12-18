@@ -481,6 +481,24 @@ class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Compara
 	}
 }
 
+/** Text to intern permanently in each receiving library. */
+class StaticStr(text: Str) {
+	/** The checked text's UTF-8 for the binding. */
+	@RuntimeApi
+	@get:kotlin.jvm.JvmSynthetic
+	val bytes: ByteArray = text.bytes
+
+	constructor(text: String) : this(Str(text))
+}
+
+/** An immutable snapshot for permanent interning in each receiving library. */
+class StaticBytes(bytes: ByteArray) {
+	/** The private snapshot for the binding. */
+	@RuntimeApi
+	@get:kotlin.jvm.JvmSynthetic
+	val bytes: ByteArray = bytes.copyOf()
+}
+
 /**
  * A Rust `char`: a Unicode scalar value, a code point that is no surrogate, which a Kotlin
  * `Char` cannot hold past the BMP. Made, it throws `IllegalArgumentException` for any other.

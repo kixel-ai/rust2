@@ -512,7 +512,7 @@ pub fn rs(ty: &Ty) -> String {
 		Ty::F32 => "f32".to_string(),
 		Ty::F64 => "f64".to_string(),
 		Ty::Char => "u32".to_string(),
-		Ty::Buf => "rt::Buf".to_string(),
+		Ty::StaticStr | Ty::StaticBytes | Ty::Buf => "rt::Buf".to_string(),
 		Ty::U128 => "rt::U128".to_string(),
 		Ty::Duration => "rt::Duration".to_string(),
 		Ty::SocketAddr(Family::Any) => "rt::SocketAddr".to_string(),
@@ -549,7 +549,14 @@ pub fn rs(ty: &Ty) -> String {
 pub fn rust_c(ty: &Ty) -> String {
 	match ty {
 		Ty::Void | Ty::Bool | Ty::Int(_) | Ty::F32 | Ty::F64 | Ty::Char | Ty::Enum(_) => rs(ty),
-		Ty::Buf | Ty::U128 | Ty::Duration | Ty::SocketAddr(_) | Ty::IpAddr(_) | Ty::Struct(_) => {
+		Ty::StaticStr
+		| Ty::StaticBytes
+		| Ty::Buf
+		| Ty::U128
+		| Ty::Duration
+		| Ty::SocketAddr(_)
+		| Ty::IpAddr(_)
+		| Ty::Struct(_) => {
 			format!("crate::{}", rs(ty))
 		}
 		Ty::Handle { .. } => "*const std::ffi::c_void".to_string(),
@@ -3785,12 +3792,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				),
 				_ if param.interned && *param.ty.base() == Type::Slice => (
 					String::new(),
-					format!("let a{n} = rt::intern_bytes(unsafe {{ p{n}.hold(w) }}.bytes());"),
+					format!("let a{n} = rt::intern_bytes(unsafe {{ p{n}.bytes(w) }});"),
 					format!("a{n}"),
 				),
 				_ if param.interned => (
 					String::new(),
-					format!("let a{n} = rt::intern(unsafe {{ p{n}.hold(w) }}.str(w));"),
+					format!("let a{n} = rt::intern(unsafe {{ p{n}.str(w) }});"),
 					format!("a{n}"),
 				),
 				// A future made of a `Poll` owns a future C implements, and lends it pinned to

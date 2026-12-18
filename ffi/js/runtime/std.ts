@@ -667,6 +667,8 @@ function copyOf(v: Uint8Array, what: string): Uint8Array<ArrayBuffer> {
 const checked: unique symbol = Symbol("checked");
 let strMade: (utf8: Uint8Array<ArrayBuffer>, text: string) => Str;
 let strUtf8Of: (s: Str) => Uint8Array<ArrayBuffer>;
+let staticStrBytesOf: (v: StaticStr) => Uint8Array<ArrayBuffer>;
+let staticBytesOf: (v: StaticBytes) => Uint8Array<ArrayBuffer>;
 let charMade: (code: number) => Char;
 let charCodeOf: (c: Char) => number;
 let nonZeroMade: <T extends Integer>(v: T) => NonZero<T>;
@@ -752,10 +754,65 @@ export function strUtf8Length(s: Str): number {
  * a view of the bytes `s` holds, so every `Str` stays UTF-8.
  */
 export function strUtf8Into(s: Str, into: Uint8Array, at: number): void {
-	const utf8 = strUtf8Of(s);
-	if (kindOf(into) !== "Uint8Array") throw new TypeError("a Str's UTF-8 is copied into a Uint8Array");
+	copyInto(strUtf8Of(s), into, at);
+}
+
+function copyInto(bytes: Uint8Array, into: Uint8Array, at: number): void {
+	if (kindOf(into) !== "Uint8Array") throw new TypeError("expected a Uint8Array destination");
 	if (!Number.isSafeInteger(at) || at < 0) throw new RangeError(`${shown(at)} is no offset`);
-	setInto(into, utf8, at);
+	setInto(into, bytes, at);
+}
+
+/** Text to intern permanently in each export that receives it. */
+export class StaticStr {
+	readonly #bytes: Uint8Array<ArrayBuffer>;
+
+	constructor(text: string | Str) {
+		this.#bytes = strUtf8Of(typeof text === "string" ? str(text) : text);
+	}
+
+	static {
+		staticStrBytesOf = (v) => {
+			if (!isObject(v) || !(#bytes in v)) throw new TypeError(`${shown(v)} is no std.StaticStr`);
+			return v.#bytes;
+		};
+	}
+}
+
+/** A binding runtime's only: the byte length of a StaticStr snapshot. */
+export function staticStrLength(v: StaticStr): number {
+	return lengthOf(staticStrBytesOf(v));
+}
+
+/** A binding runtime's only: copy a StaticStr snapshot into Rust memory. */
+export function staticStrInto(v: StaticStr, into: Uint8Array, at: number): void {
+	copyInto(staticStrBytesOf(v), into, at);
+}
+
+/** An immutable byte snapshot to intern permanently in each receiving export. */
+export class StaticBytes {
+	readonly #bytes: Uint8Array<ArrayBuffer>;
+
+	constructor(bytes: Uint8Array) {
+		this.#bytes = copyOf(bytes, "StaticBytes");
+	}
+
+	static {
+		staticBytesOf = (v) => {
+			if (!isObject(v) || !(#bytes in v)) throw new TypeError(`${shown(v)} is no std.StaticBytes`);
+			return v.#bytes;
+		};
+	}
+}
+
+/** A binding runtime's only: the byte length of a StaticBytes snapshot. */
+export function staticBytesLength(v: StaticBytes): number {
+	return lengthOf(staticBytesOf(v));
+}
+
+/** A binding runtime's only: copy a StaticBytes snapshot into Rust memory. */
+export function staticBytesInto(v: StaticBytes, into: Uint8Array, at: number): void {
+	copyInto(staticBytesOf(v), into, at);
 }
 
 /** Whether `v` is an object, which a private field's `in` takes: it throws for anything else. */

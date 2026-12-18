@@ -2605,7 +2605,7 @@ import type { MoqTokioAcceptFailure } from "./MoqTokioAcceptFailure.ts";
 export type MoqTokioAcceptHealth = rt.Handle<"MoqTokioAcceptHealth">;
 export declare function debug(self: std.Ref<MoqTokioAcceptHealth>): string;
 export declare function clone(self: std.Ref<MoqTokioAcceptHealth>): MoqTokioAcceptHealth;
-export declare function new$(listener: std.Str): MoqTokioAcceptHealth;
+export declare function new$(listener: std.StaticStr): MoqTokioAcceptHealth;
 export declare function listener(self: std.Ref<MoqTokioAcceptHealth>): std.StrRef;
 export declare function accepted(self: std.Ref<MoqTokioAcceptHealth>): void;
 export declare function failed(self: std.Ref<MoqTokioAcceptHealth>, err: std.Ref<IoError>): std.Duration | undefined;
@@ -10182,7 +10182,7 @@ export declare function partialCmp(a: std.Ref<Path>, b: std.Ref<Path>): number |
 export declare function cmp(a: std.Ref<Path>, b: std.Ref<Path>): number;
 export declare function default$(): Path;
 export declare function new$(s: std.Str | std.StrRef): std.Result<Path, PathError>;
-export declare function fromStatic(s: std.Str): Path;
+export declare function fromStatic(s: std.StaticStr): Path;
 export declare function hasPrefix(self: std.Ref<Path>, prefix: std.Ref<Path>): boolean;
 export declare function stripPrefix(self: std.Ref<Path>, prefix: std.Ref<Path>): Path | undefined;
 export declare function head(self: std.Ref<Path>, n: std.u64): Path | undefined;
@@ -10497,7 +10497,7 @@ export declare function debug(self: std.Ref<RustlsPkiTypesCertificateDer>): stri
 export declare function clone(self: std.Ref<RustlsPkiTypesCertificateDer>): RustlsPkiTypesCertificateDer;
 export declare function eq(a: std.Ref<RustlsPkiTypesCertificateDer>, b: std.Ref<RustlsPkiTypesCertificateDer>): boolean;
 export declare function hash(self: std.Ref<RustlsPkiTypesCertificateDer>): std.u64;
-export declare function fromSlice(bytes: Uint8Array | std.Bytes): RustlsPkiTypesCertificateDer;
+export declare function fromSlice(bytes: std.StaticBytes): RustlsPkiTypesCertificateDer;
 export declare function intoOwned(self: RustlsPkiTypesCertificateDer): RustlsPkiTypesCertificateDer;
 
 // RustlsPkiTypesDer.ts
@@ -10508,7 +10508,7 @@ export declare function debug(self: std.Ref<RustlsPkiTypesDer>): string;
 export declare function clone(self: std.Ref<RustlsPkiTypesDer>): RustlsPkiTypesDer;
 export declare function eq(a: std.Ref<RustlsPkiTypesDer>, b: std.Ref<RustlsPkiTypesDer>): boolean;
 export declare function hash(self: std.Ref<RustlsPkiTypesDer>): std.u64;
-export declare function fromSlice(der: Uint8Array | std.Bytes): RustlsPkiTypesDer;
+export declare function fromSlice(der: std.StaticBytes): RustlsPkiTypesDer;
 
 // RustlsPkiTypesTrustAnchor.ts
 import * as rt from "./rt.ts";
@@ -14516,7 +14516,7 @@ export declare function strAsRef(text: std.Str): std.OwnedStrRef;
 export declare function bufAsRef(data: Uint8Array | std.Bytes): std.OwnedReadonlyBytes;
 
 // rt.ts
-import { Bytes, type Owned, type OwnedReadonlyBytes, type OwnedRef, type OwnedRefMut, type OwnedSlice, type OwnedStrRef, type ReadonlyBytes, type Ref, type RefMut, type Slice, type SliceMut, type StrRef, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type Str, type u128, type u64, type Waker } from "@rust2/std";
+import { Bytes, type Owned, type OwnedReadonlyBytes, type OwnedRef, type OwnedRefMut, type OwnedSlice, type OwnedStrRef, type ReadonlyBytes, type Ref, type RefMut, type Slice, type SliceMut, type StrRef, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type StaticBytes, type StaticStr, type Str, type u128, type u64, type Waker } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
@@ -14585,6 +14585,8 @@ export declare function items<T>(v: readonly T[]): readonly T[];
 export declare function typedBytes(v: unknown, kind: string, size: number): Uint8Array;
 export declare function encoded(text: string): Uint8Array;
 export declare function putStr(dst: number, text: Str): void;
+export declare function putStaticStr(dst: number, text: StaticStr): void;
+export declare function putStaticBytes(dst: number, bytes: StaticBytes): void;
 export declare function putBytes(dst: number, data: Uint8Array | Bytes, share?: boolean): void;
 export declare function shareAll(): void;
 export declare function putNone(dst: number): void;

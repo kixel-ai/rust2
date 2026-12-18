@@ -1302,6 +1302,8 @@ fn two_exports_share_std() {
 	step::write(
 		&src,
 		"#include \"api.hpp\"\n#include \"edge.hpp\"\n\n#include <type_traits>\n\n\
+		inline bool both(const rs::static_str &s, const rs::static_bytes &b) {\n\
+			(void)api::Name::borrowed(s); (void)api::Der::from_slice(b); return edge::intern(s, b);\n}\n\
 		static_assert(std::is_same_v<api::buf, edge::buf>, \"one rs::buf\");\n\
 		static_assert(std::is_same_v<api::duration, ::std_duration>, \"one std_duration\");\n\
 		static_assert(api::detail::thread::drains != edge::detail::thread::drains, \"each drains its own threads\");\n",
@@ -1405,7 +1407,7 @@ fn two_exports_share_std_swift() {
 	let main = dir.join("main.swift");
 	step::write(
 		&main,
-		"import Api\nimport Edge\n\nlet bytes: Edge.Bytes = Api.Bytes([1, 2, 3])\nlet duration: Api.RustDuration = Edge.RustDuration.seconds(1)\n",
+		"import Api\nimport Edge\n\nlet bytes: Edge.Bytes = Api.Bytes([1, 2, 3])\nlet duration: Api.RustDuration = Edge.RustDuration.seconds(1)\nlet text = Api.StaticStr(\"x\")\nlet data = Edge.StaticBytes([1 as UInt8])\nlet _ = Api.Name.borrowed(text)\nlet _ = Api.Der.fromSlice(data)\nlet _ = Edge.intern(text, data)\n",
 	);
 	run(swiftc(&api_export().join("swift"), 13)
 		.args(["-swift-version", "6", "-typecheck", "-I"])
@@ -1432,7 +1434,8 @@ fn two_exports_share_kotlin_std() {
 		"twin",
 		&[(
 			"src/lib.rs",
-			"/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
+			"pub fn intern(text: &'static str, bytes: &'static [u8]) -> bool { text.as_bytes() == bytes }\n\n\
+			/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
 			/// `len` bytes of `byte`.\npub fn fill(byte: u8, len: u32) -> Vec<u8> {\n\tvec![byte; len as usize]\n}\n",
 		)],
 	);
@@ -1538,6 +1541,11 @@ fun main() {
 	// The api fixture's library loads first, so the twin's registers the Bytes natives last.
 	val before = api.dropped()
 	check(twin.fill(1u, 0u).size == 0, "the twin loads")
+	val text = rust2.std.StaticStr("abc")
+	val bytes = rust2.std.StaticBytes("abc".encodeToByteArray())
+	check(api.internedName(text).toString() == "abc", "api reads shared text")
+	api.Der.fromSlice(bytes).use { check(it.bytes().toByteArray().decodeToString() == "abc", "api reads shared bytes") }
+	check(twin.intern(text, bytes), "the twin interns both snapshots")
 	shared()
 	collected(before + 1u, "the GC frees the bytes the two exports shared")
 	for (round in 1..66) {
@@ -1630,6 +1638,7 @@ fn cpp_standard(include: &Path, generated: &Path, standard: u8, plain: bool) {
 	assert_eq!(String::from_utf8_lossy(&rehomed.stdout), "scaled by 7\n");
 	for (case, message) in [
 		("moved", "Counter::get: a handle's value was moved out"),
+		("static utf8", "static_str: invalid UTF-8"),
 		("moved from", "api_Counter_get: a handle is null"),
 		("shared moved from", "api_Gauge_into_level: a handle is null"),
 		("payload moved from", "api_awaited_poll: a future is null"),
@@ -6851,7 +6860,19 @@ impl LockBase {
 		} = self;
 		let targets: &[&str] = targets;
 		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
-		assert_eq!(json["rules"], 5, "the baseline is stamped");
+		assert_eq!(json["rules"], 6, "the baseline is stamped");
+		json["rules"] = 5.into();
+		let path = dir.join("pre-static.json");
+		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("pre-static");
+		let output = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&path]);
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			stderr.contains("lock::intern") && stderr.contains("predates StaticStr"),
+			"{stderr}"
+		);
+
 		json["rules"] = 3.into();
 		let path = dir.join("checked.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -6881,7 +6902,7 @@ impl LockBase {
 		// `Meter::add` borrows a meter exclusively, so each call took a status already.
 		assert!(!predates("lock::Meter"), "{stderr}");
 		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
-		json["rules"] = 6.into();
+		json["rules"] = 7.into();
 		let path = dir.join("later.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
 		let args = ["--baseline".as_ref(), path.as_os_str()];
@@ -6890,7 +6911,7 @@ impl LockBase {
 		assert!(!output.status.success(), "a later baseline passed");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(
-			stderr.contains("follows the C ABI's rules 6, which a later rust2-ffi wrote"),
+			stderr.contains("follows the C ABI's rules 7, which a later rust2-ffi wrote"),
 			"{stderr}"
 		);
 	}

@@ -1129,9 +1129,10 @@ class Codecs internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 }
 class Der internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
 	override fun close()
+	fun shares(other: api.Der): kotlin.Boolean
 	fun bytes(): rust2.std.Bytes
 	companion object {
-		@kotlin.jvm.JvmStatic fun fromSlice(bytes: rust2.std.Bytes): api.Der
+		@kotlin.jvm.JvmStatic fun fromSlice(bytes: rust2.std.StaticBytes): api.Der
 	}
 }
 class Verbosity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
@@ -1367,7 +1368,7 @@ class Name internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun rename(text: rust2.std.Str)
 	companion object {
 		@kotlin.jvm.JvmStatic fun owned(text: rust2.std.Str): api.Name
-		@kotlin.jvm.JvmStatic fun borrowed(text: rust2.std.Str): api.Name
+		@kotlin.jvm.JvmStatic fun borrowed(text: rust2.std.StaticStr): api.Name
 	}
 }
 class Channel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
@@ -2406,7 +2407,7 @@ fun countOf(counts: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, word: ru
 fun sameGrid(a: api.Grid, b: api.Grid): kotlin.Boolean
 fun doubledCounts(counts: kotlin.collections.Map<kotlin.UInt, kotlin.UInt>): kotlin.collections.Map<kotlin.UInt, kotlin.UInt>
 fun fallen(): rust2.std.Str
-fun internedName(name: rust2.std.Str): rust2.std.Str
+fun internedName(name: rust2.std.StaticStr): rust2.std.Str
 fun firstWord(text: rust2.std.Str): rust2.std.Str
 @kotlin.jvm.JvmName("head") fun head(bytes: rust2.std.Bytes, n: kotlin.UInt): rust2.std.Bytes
 @kotlin.jvm.Throws(BookException::class) fun catalog(first: api.Book, second: api.Book, fail: kotlin.Boolean): kotlin.Triple<api.Book, api.Book?, kotlin.UInt>
@@ -2663,6 +2664,13 @@ class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Compara
 	companion object {
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(bytes: ByteArray): Str
 	}
+}
+class StaticStr(text: Str) {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val bytes: ByteArray
+	constructor(text: String)
+}
+class StaticBytes(bytes: ByteArray) {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val bytes: ByteArray
 }
 @kotlin.jvm.JvmInline value class Scalar(val value: Int) : kotlin.Comparable<Scalar> {
 	constructor(char: Char)

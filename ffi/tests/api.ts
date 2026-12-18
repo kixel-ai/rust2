@@ -28,6 +28,7 @@ import * as ClashNotch from "./web/ClashNotch.ts";
 import * as ClashShift from "./web/ClashShift.ts";
 import * as Counter from "./web/Counter.ts";
 import * as Countdown from "./web/Countdown.ts";
+import * as Der from "./web/Der.ts";
 import * as Digest from "./web/Digest.ts";
 import * as Error_ from "./web/Error_.ts";
 import * as Feed from "./web/Feed.ts";
@@ -547,6 +548,31 @@ export function numbers(what: std.Str, n: Numbers.Numbers): void {
 
 /** What the transcript's script says only in Rust: the binding's own errors. */
 export function checks(): void {
+	{
+		const source = Uint8Array.of(1, 2);
+		const snapshot = new std.StaticBytes(source);
+		source[0] = 9;
+		const out = new Uint8Array(4);
+		std.staticBytesInto(snapshot, out, 1);
+		check(out[1] === 1 && out[2] === 2, "StaticBytes copies at the requested offset");
+		out[1] = 8;
+		const der = Der.fromSlice(snapshot);
+		const bytes = Der.bytes(der);
+		check(bytes.at(0) === 1, "StaticBytes snapshots its input");
+		close(bytes);
+		close(der);
+		const str = std.str("abc");
+		const text = new std.StaticStr(str);
+		std.staticStrInto(text, out, 1);
+		check(out[1] === 97 && out[3] === 99, "StaticStr copies at the requested offset");
+		out[1] = 0xff;
+		throws(() => api.internedName(str as unknown as std.StaticStr), TypeError, "only explicit text is interned");
+		check(String(api.internedName(text)) === "abc", "StaticStr snapshots a Str");
+		throws(() => new std.StaticStr({} as std.Str), TypeError, "StaticStr requires a genuine Str");
+		throws(() => new std.StaticStr("\ud800"), RangeError, "StaticStr rejects lone surrogates");
+		throws(() => Der.fromSlice(source as unknown as std.StaticBytes), TypeError, "only explicit bytes are interned");
+	}
+
 	check(`${std.i64ToBig(api.FAR)}` === "9223372036854775807", "a constant past a safe integer keeps its type");
 	// Only Rust makes an opaque value: a caller's throws, and so does a lookalike passed in.
 	const Forged = rt.Opaque as unknown as new (bytes: Uint8Array) => Moment.Moment;
@@ -2524,7 +2550,7 @@ export async function refs(pinned?: () => void): Promise<void> {
 	const bytesOwned = api.bufAsRef(bytes(1, 2, 3));
 	const headView = api.head(bytesOwned, 2);
 	print(`head ${list(headView)}`);
-	print(`interned ${api.internedName(std.str("kept"))}`);
+	print(`interned ${api.internedName(new std.StaticStr("kept"))}`);
 	print(`bytes ${list(api.head(word.asBytes(), 3))}`);
 	// Disposing OwnedStrRef / OwnedReadonlyBytes invalidates derived views & closes the owned ref.
 	const wordSub = word.asBytes().subarray(1, 4);

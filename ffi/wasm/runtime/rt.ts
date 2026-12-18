@@ -65,6 +65,12 @@ import {
 	type SocketAddr,
 	type SocketAddrV4,
 	type SocketAddrV6,
+	type StaticBytes,
+	staticBytesInto,
+	staticBytesLength,
+	type StaticStr,
+	staticStrInto,
+	staticStrLength,
 	type Str,
 	strFromUtf8,
 	strUtf8Into,
@@ -799,9 +805,22 @@ export function encoded(text: string): Uint8Array {
 
 /** Write a view of a copy of `text`'s UTF-8 on the stack into the buffer at `dst`: checked as it was made, so no check here. */
 export function putStr(dst: number, text: Str): void {
-	const n = strUtf8Length(text);
+	putSnapshot(dst, text, strUtf8Length(text), strUtf8Into);
+}
+
+/** Copy checked text into the stack for interning. */
+export function putStaticStr(dst: number, text: StaticStr): void {
+	putSnapshot(dst, text, staticStrLength(text), staticStrInto);
+}
+
+/** Copy a byte snapshot into the stack for interning. */
+export function putStaticBytes(dst: number, bytes: StaticBytes): void {
+	putSnapshot(dst, bytes, staticBytesLength(bytes), staticBytesInto);
+}
+
+function putSnapshot<T>(dst: number, value: T, n: number, copy: (v: T, into: Uint8Array, at: number) => void): void {
 	const p = alloc(n, 1);
-	strUtf8Into(text, mem(), p);
+	copy(value, mem(), p);
 	placePut(dst, p);
 	lenPut(dst + WORD, n);
 	lenPut(dst + 2 * WORD, 0);

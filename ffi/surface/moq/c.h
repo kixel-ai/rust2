@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x3a87d78bb2ad935bULL)
+#define MOQ_CONTRACT ((uint64_t)0x06544a6d551845b0ULL)
 uint64_t moq_contract(void);
 #ifndef MOQ_H_TYPES
 #define MOQ_H_TYPES
@@ -14968,7 +14968,7 @@ MOQ_MUST_USE std_buf moq_Path_debug_ref(moq_Path_ref self, std_status *status);
 MOQ_MUST_USE moq_Path *moq_Path_default(void);
 MOQ_MUST_USE bool moq_net_Path_new(std_buf s, moq_Path **out, moq_path_Error *err);
 MOQ_MUST_USE bool moq_net_Path_new_ref(moq_str_arg s, moq_Path **out, moq_path_Error *err, std_status *status);
-MOQ_MUST_USE moq_Path *moq_net_Path_from_static(std_buf s);
+MOQ_MUST_USE moq_Path *moq_net_Path_from_static(std_static_str s);
 bool moq_net_Path_has_prefix(const moq_Path *self, const moq_Path *prefix, std_status *status);
 bool moq_net_Path_has_prefix_ref(moq_Path_ref self, moq_Path_ref prefix, std_status *status);
 MOQ_MUST_USE moq_Path *moq_net_Path_strip_prefix(const moq_Path *self, const moq_Path *prefix, std_status *status);
@@ -19072,7 +19072,7 @@ MOQ_MUST_USE moq_moq_tokio_accept_Health *moq_moq_tokio_accept_Health_clone(cons
 MOQ_MUST_USE std_buf moq_moq_tokio_accept_Health_debug(const moq_moq_tokio_accept_Health *self, std_status *status);
 MOQ_MUST_USE moq_moq_tokio_accept_Health *moq_moq_tokio_accept_Health_clone_ref(moq_moq_tokio_accept_Health_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_accept_Health_debug_ref(moq_moq_tokio_accept_Health_ref self, std_status *status);
-MOQ_MUST_USE moq_moq_tokio_accept_Health *moq_moq_tokio_accept_Health_new(std_buf listener);
+MOQ_MUST_USE moq_moq_tokio_accept_Health *moq_moq_tokio_accept_Health_new(std_static_str listener);
 MOQ_MUST_USE std_buf moq_moq_tokio_accept_Health_listener(const moq_moq_tokio_accept_Health *self, std_status *status);
 std_str_ref moq_moq_tokio_accept_Health_listener_ref(moq_moq_tokio_accept_Health_ref self, std_status *status);
 void moq_moq_tokio_accept_Health_accepted(const moq_moq_tokio_accept_Health *self, std_status *status);
@@ -19899,7 +19899,7 @@ MOQ_MUST_USE moq_rustls_pki_types_CertificateDer *moq_rustls_pki_types_Certifica
 bool moq_rustls_pki_types_CertificateDer_eq_ref(moq_rustls_pki_types_CertificateDer_ref a, moq_rustls_pki_types_CertificateDer_ref b, std_status *status);
 uint64_t moq_rustls_pki_types_CertificateDer_hash_ref(moq_rustls_pki_types_CertificateDer_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_pki_types_CertificateDer_debug_ref(moq_rustls_pki_types_CertificateDer_ref self, std_status *status);
-MOQ_MUST_USE moq_rustls_pki_types_CertificateDer *moq_rustls_pki_types_CertificateDer_from_slice(std_buf bytes);
+MOQ_MUST_USE moq_rustls_pki_types_CertificateDer *moq_rustls_pki_types_CertificateDer_from_slice(std_static_bytes bytes);
 MOQ_MUST_USE moq_rustls_pki_types_CertificateDer *moq_rustls_pki_types_CertificateDer_into_owned(moq_rustls_pki_types_CertificateDer *self, std_status *status);
 void moq_rustls_pki_types_TrustAnchor_free(moq_rustls_pki_types_TrustAnchor *self);
 void moq_rustls_pki_types_TrustAnchor_drop(moq_rustls_pki_types_TrustAnchor *self, std_status *status);
@@ -19952,7 +19952,7 @@ MOQ_MUST_USE moq_rustls_pki_types_Der *moq_rustls_pki_types_Der_clone_ref(moq_ru
 bool moq_rustls_pki_types_Der_eq_ref(moq_rustls_pki_types_Der_ref a, moq_rustls_pki_types_Der_ref b, std_status *status);
 uint64_t moq_rustls_pki_types_Der_hash_ref(moq_rustls_pki_types_Der_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_rustls_pki_types_Der_debug_ref(moq_rustls_pki_types_Der_ref self, std_status *status);
-MOQ_MUST_USE moq_rustls_pki_types_Der *moq_rustls_pki_types_Der_from_slice(std_buf der);
+MOQ_MUST_USE moq_rustls_pki_types_Der *moq_rustls_pki_types_Der_from_slice(std_static_bytes der);
 #ifdef __cplusplus
 }
 #endif
@@ -20067,6 +20067,16 @@ typedef struct std_buf {
 	size_t len;
 	void *owner;
 } std_buf;
+typedef struct std_static_str {
+	const uint8_t *ptr;
+	size_t len;
+	void *reserved;
+} std_static_str;
+typedef struct std_static_bytes {
+	const uint8_t *ptr;
+	size_t len;
+	void *reserved;
+} std_static_bytes;
 typedef struct std_vtable {
 	uint32_t abi;
 	void (*free)(void *owner);

@@ -309,7 +309,8 @@ namespace api {
 	class RUST2_FFI_CONSUMABLE Der {
 		RUST2_FFI_UNCONSUMED Der(Der &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Der &operator=(Der &&other) noexcept = default;
-		static ::api::Der from_slice(::api::input bytes);
+		static ::api::Der from_slice(const ::rs::static_bytes &bytes);
+		RUST2_FFI_CALLABLE bool shares(const ::api::Der &other) const;
 		RUST2_FFI_CALLABLE ::api::buf bytes() const;
 	};
 	class RUST2_FFI_CONSUMABLE Verbosity {
@@ -509,7 +510,7 @@ namespace api {
 		static ::api::Name owned(::api::input text);
 		RUST2_FFI_CALLABLE ::api::buf as_str() const;
 		RUST2_FFI_CALLABLE ::api::Name join(const ::api::Name &other) const;
-		static ::api::Name borrowed(::api::input text);
+		static ::api::Name borrowed(const ::rs::static_str &text);
 		RUST2_FFI_CALLABLE bool shares(const ::api::Name &other) const;
 		RUST2_FFI_CALLABLE void rename(::api::input text);
 	};
@@ -2459,7 +2460,7 @@ namespace api {
 	inline bool same_grid(const ::api::Grid &a_2, const ::api::Grid &b_);
 	inline ::std::unordered_map<::std::uint32_t, ::std::uint32_t> doubled_counts(const ::std::unordered_map<::std::uint32_t, ::std::uint32_t> &counts);
 	inline ::api::buf fallen();
-	inline ::api::buf interned_name(::api::input name);
+	inline ::api::buf interned_name(const ::rs::static_str &name);
 	inline ::api::buf first_word(::api::input text);
 	inline ::api::buf head(::api::input bytes, ::std::uint32_t n);
 	inline ::api::result<::std::tuple<::api::Book, ::std::optional<::api::Book>, ::std::uint32_t>, ::api::Book> catalog(const ::api::Book &first, const ::api::Book &second, bool fail);
@@ -3401,6 +3402,14 @@ namespace rs {
 		const ::std::uint8_t *begin() const noexcept;
 		const ::std::uint8_t *end() const noexcept;
 		::std::string_view str() const noexcept;
+	};
+	class static_bytes {
+		explicit static_bytes(view bytes) : bytes_(bytes.begin(), bytes.end());
+		::std_static_bytes raw() const noexcept;
+	};
+	class static_str {
+		explicit static_str(view text) : bytes_(text);
+		::std_static_str raw() const noexcept;
 	};
 	#if defined(__GNUC__) && !defined(__clang__)
 	#pragma GCC diagnostic push

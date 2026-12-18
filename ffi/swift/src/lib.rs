@@ -285,6 +285,8 @@ const TAKEN: &[&str] = &[
 	"AsyncIterator",
 	"Bool",
 	"Bytes",
+	"StaticStr",
+	"StaticBytes",
 	"CancellationError",
 	"CheckError",
 	"Comparable",
@@ -632,6 +634,8 @@ impl<'a> Gen<'a> {
 			Ty::F32 => "Swift.Float".to_string(),
 			Ty::F64 => "Swift.Double".to_string(),
 			Ty::Char => "Swift.UInt32".to_string(),
+			Ty::StaticStr => abi::std_c("static_str"),
+			Ty::StaticBytes => abi::std_c("static_bytes"),
 			Ty::Buf => abi::std_c("buf"),
 			Ty::U128 => abi::std_c("u128"),
 			Ty::Duration => abi::std_c("duration"),
@@ -2126,6 +2130,12 @@ impl<'a> Gen<'a> {
 				arg.exprs.push(self.value_future(output, c_future, e));
 				arg.gives = true;
 			}
+			(_, Ty::StaticStr | Ty::StaticBytes) => {
+				let b = format!("b{k}_");
+				arg.open = Some((format!("{tr}Native.view({e}.value) {{ {b} in"), "}".to_string()));
+				arg.exprs
+					.push(format!(".init(ptr: {b}.ptr, len: {b}.len, reserved: nil)"));
+			}
 			// A span is a view of Swift's memory, which Rust borrows in place.
 			(ty, _) if self.spanned(unoption(ty)).is_some() => {
 				let b = format!("b{k}_");
@@ -2580,7 +2590,12 @@ impl<'a> Gen<'a> {
 			{
 				self.thrown(err);
 			}
-			params.push(format!("_ {name}: {ownership}{}", self.param(&param.ty)));
+			let ty = match c {
+				Ty::StaticStr => "StaticStr".to_string(),
+				Ty::StaticBytes => "StaticBytes".to_string(),
+				_ => self.param(&param.ty),
+			};
+			params.push(format!("_ {name}: {ownership}{ty}"));
 			let (arg, needs) = self.arg(&param.ty, c, name, k, tr, &what);
 			arena |= needs;
 			args.push(arg);

@@ -1272,7 +1272,8 @@ public struct Codecs: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func ids() throws -> Swift.UInt32
 }
 public struct Der: ~Copyable, @unchecked Sendable {
-	@inlinable public static func fromSlice(_ bytes: borrowing Swift.Span<Swift.UInt8>) -> Der
+	@inlinable public static func fromSlice(_ bytes: borrowing StaticBytes) -> Der
+	@inlinable public func shares(_ other: borrowing Der) throws -> Swift.Bool
 	@inlinable public func bytes() throws -> Bytes
 }
 public struct Verbosity: ~Copyable, @unchecked Sendable {
@@ -1446,7 +1447,7 @@ public struct Name: ~Copyable, @unchecked Sendable {
 	@inlinable public static func owned(_ text: Swift.String) -> Name
 	@inlinable public func asStr() throws -> Swift.String
 	@inlinable public func join(_ other: borrowing Name) throws -> Name
-	@inlinable public static func borrowed(_ text: Swift.String) -> Name
+	@inlinable public static func borrowed(_ text: StaticStr) -> Name
 	@inlinable public func shares(_ other: borrowing Name) throws -> Swift.Bool
 	@inlinable public mutating func rename(_ text: Swift.String) throws
 }
@@ -2318,7 +2319,7 @@ public let WORD: Swift.UInt
 @inlinable public func sameGrid(_ a: Grid, _ b: Grid) -> Swift.Bool
 @inlinable public func doubledCounts(_ counts: [Swift.UInt32: Swift.UInt32]) -> [Swift.UInt32: Swift.UInt32]
 @inlinable public func fallen() -> Swift.String
-@inlinable public func internedName(_ name: Swift.String) -> Swift.String
+@inlinable public func internedName(_ name: StaticStr) -> Swift.String
 @inlinable public func firstWord(_ text: Swift.String) -> Swift.String
 @inlinable public func head(_ bytes: borrowing Swift.Span<Swift.UInt8>, _ n: Swift.UInt32) -> Bytes
 @inlinable public func catalog(_ first: Book, _ second: Book, _ fail: Swift.Bool) throws -> (Book, Book?, Swift.UInt32)
@@ -2570,4 +2571,12 @@ extension SeekableReader {
 public final class _BufOwner: @unchecked Swift.Sendable {
 	@unsafe @inlinable public init(unsafeBuf buf: std_buf)
 	@unsafe @inlinable public func unsafeShare(_ raw: UnsafeRawBufferPointer) -> std_buf
+}
+public struct StaticStr: Swift.Sendable {
+	public let value: Swift.String
+	@inlinable public init(_ text: Swift.String)
+}
+public struct StaticBytes: Swift.Sendable {
+	public let value: Bytes
+	@inlinable public init(_ bytes: some Swift.Sequence<Swift.UInt8>)
 }

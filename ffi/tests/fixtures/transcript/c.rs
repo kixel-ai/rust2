@@ -1464,6 +1464,18 @@ impl Emitter<'_> {
 		}
 		let mut written = Vec::new();
 		for (a, param) in args.iter().zip(&f.params) {
+			if param.interned {
+				let kind = if *param.ty.base() == Type::Str {
+					"std_static_str"
+				} else {
+					"std_static_bytes"
+				};
+				let v = self.arg(a, &param.ty);
+				let view = self.fresh("view");
+				self.line(&format!("std_buf {view} = {v};"));
+				cargs.push(format!("({kind}){{{view}.ptr, {view}.len, NULL}}"));
+				continue;
+			}
 			match &param.ty {
 				Type::Closure(closure) => {
 					let (function, data) = self.closure(a, closure);

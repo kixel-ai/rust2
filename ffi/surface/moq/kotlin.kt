@@ -1590,7 +1590,7 @@ class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Path
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Str): moq.Path
-		@kotlin.jvm.JvmStatic fun fromStatic(s: rust2.std.Str): moq.Path
+		@kotlin.jvm.JvmStatic fun fromStatic(s: rust2.std.StaticStr): moq.Path
 		@kotlin.jvm.JvmStatic fun empty(): moq.Path
 	}
 }
@@ -8467,7 +8467,7 @@ class MoqTokioAcceptHealth internal constructor(raw: Long, lent: Boolean = false
 	@kotlin.jvm.JvmName("failures") fun failures(failure: moq.MoqTokioAcceptFailure): kotlin.ULong
 	fun stalled(): rust2.std.Duration?
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(listener: rust2.std.Str): moq.MoqTokioAcceptHealth
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(listener: rust2.std.StaticStr): moq.MoqTokioAcceptHealth
 	}
 }
 class MoqJsonTimedCatalogExtra internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
@@ -8587,7 +8587,7 @@ class RustlsPkiTypesCertificateDer internal constructor(raw: Long, lent: Boolean
 	override fun hashCode(): kotlin.Int
 	fun intoOwned(): moq.RustlsPkiTypesCertificateDer
 	companion object {
-		@kotlin.jvm.JvmStatic fun fromSlice(bytes: rust2.std.Bytes): moq.RustlsPkiTypesCertificateDer
+		@kotlin.jvm.JvmStatic fun fromSlice(bytes: rust2.std.StaticBytes): moq.RustlsPkiTypesCertificateDer
 	}
 }
 class MoqTokioConnectResolved internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
@@ -8951,7 +8951,7 @@ class RustlsPkiTypesDer internal constructor(raw: Long, lent: Boolean = false) :
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	companion object {
-		@kotlin.jvm.JvmStatic fun fromSlice(der: rust2.std.Bytes): moq.RustlsPkiTypesDer
+		@kotlin.jvm.JvmStatic fun fromSlice(der: rust2.std.StaticBytes): moq.RustlsPkiTypesDer
 	}
 }
 class MoqTokioQuicDemuxDatagram internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing {
@@ -9320,6 +9320,13 @@ class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Compara
 	companion object {
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(bytes: ByteArray): Str
 	}
+}
+class StaticStr(text: Str) {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val bytes: ByteArray
+	constructor(text: String)
+}
+class StaticBytes(bytes: ByteArray) {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val bytes: ByteArray
 }
 @kotlin.jvm.JvmInline value class Scalar(val value: Int) : kotlin.Comparable<Scalar> {
 	constructor(char: Char)

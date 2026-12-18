@@ -1369,7 +1369,9 @@ impl<'a> Gen<'a> {
 			| Ty::Fn(..)
 			| Ty::Data
 			| Ty::Jni(_) => l(word, word),
-			Ty::Buf
+			Ty::StaticStr
+			| Ty::StaticBytes
+			| Ty::Buf
 			| Ty::Waker
 			| Ty::ForeignFuture
 			| Ty::PayloadFuture
@@ -1541,7 +1543,9 @@ impl<'a> Gen<'a> {
 			| Ty::Slot(_)
 			| Ty::Data
 			| Ty::Jni(_) => Some(Wasm::I32),
-			Ty::Buf
+			Ty::StaticStr
+			| Ty::StaticBytes
+			| Ty::Buf
 			| Ty::Waker
 			| Ty::ForeignFuture
 			| Ty::PayloadFuture
@@ -1627,8 +1631,10 @@ impl<'a> Gen<'a> {
 		!matches!(
 			ty,
 			Ty::F32
-				| Ty::F64 | Ty::Buf
-				| Ty::U128 | Ty::Duration
+				| Ty::F64 | Ty::StaticStr
+				| Ty::StaticBytes
+				| Ty::Buf | Ty::U128
+				| Ty::Duration
 				| Ty::SocketAddr(_)
 				| Ty::IpAddr(_)
 				| Ty::Struct(_)
@@ -4580,6 +4586,21 @@ impl Gen<'_> {
 				let out = Abi::written(function, &abi::escape(&param.name));
 				let read = self.get(inner, &format!("o_{out}"), true);
 				writes.push(format!("{value} = {read};"));
+				continue;
+			}
+			if matches!(c, Ty::StaticStr | Ty::StaticBytes) {
+				let kind = if *c == Ty::StaticStr {
+					"StaticStr"
+				} else {
+					"StaticBytes"
+				};
+				params.push(format!("{name}: std.{kind}"));
+				let l = self.layout(c);
+				lines.push(format!(
+					"const {a} = rt.alloc({}, {});\nrt.put{kind}({a}, {name});",
+					l.size, l.align
+				));
+				args.push(a);
 				continue;
 			}
 			let t = self.param_t(&param.ty);

@@ -1062,6 +1062,8 @@ pub fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 		Ty::F32 => space("float"),
 		Ty::F64 => space("double"),
 		Ty::Char => space("uint32_t"),
+		Ty::StaticStr => space(&abi::std_c("static_str")),
+		Ty::StaticBytes => space(&abi::std_c("static_bytes")),
 		Ty::Buf => space(&abi::std_c("buf")),
 		Ty::U128 => space(&abi::std_c("u128")),
 		Ty::Duration => space(&abi::std_c("duration")),

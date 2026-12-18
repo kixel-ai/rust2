@@ -34,6 +34,21 @@ typedef struct std_buf {
 	void *owner;
 } std_buf;
 
+/** UTF-8 the library interns permanently by content. Keep the bytes live and unchanged
+ * during each call. The view is reusable and reserved must be NULL. */
+typedef struct std_static_str {
+	const uint8_t *ptr;
+	size_t len;
+	void *reserved;
+} std_static_str;
+
+/** Bytes interned like std_static_str, with the same lifetime and NULL reserved field. */
+typedef struct std_static_bytes {
+	const uint8_t *ptr;
+	size_t len;
+	void *reserved;
+} std_static_bytes;
+
 /** What every owner of an owned buffer points at first: the functions of the library that
  * made it, which free it, make a second owner of the same bytes, and view all of its bytes.
  * Each may be called from any thread. A library of another ABI reads only abi. */

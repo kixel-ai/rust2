@@ -338,6 +338,24 @@ export declare function strUtf8Length(s: Str): number;
 * a view of the bytes `s` holds, so every `Str` stays UTF-8.
 */
 export declare function strUtf8Into(s: Str, into: Uint8Array, at: number): void;
+/** Text to intern permanently in each export that receives it. */
+export declare class StaticStr {
+	#private;
+	constructor(text: string | Str);
+}
+/** A binding runtime's only: the byte length of a StaticStr snapshot. */
+export declare function staticStrLength(v: StaticStr): number;
+/** A binding runtime's only: copy a StaticStr snapshot into Rust memory. */
+export declare function staticStrInto(v: StaticStr, into: Uint8Array, at: number): void;
+/** An immutable byte snapshot to intern permanently in each receiving export. */
+export declare class StaticBytes {
+	#private;
+	constructor(bytes: Uint8Array);
+}
+/** A binding runtime's only: the byte length of a StaticBytes snapshot. */
+export declare function staticBytesLength(v: StaticBytes): number;
+/** A binding runtime's only: copy a StaticBytes snapshot into Rust memory. */
+export declare function staticBytesInto(v: StaticBytes, into: Uint8Array, at: number): void;
 /**
 * Rust's `char`: a Unicode scalar value, checked once as it is made, by [char] of a string of
 * one, or by [charCode] of its code point. `codePoint` gives the number, and `toString()` the

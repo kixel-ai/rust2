@@ -1630,6 +1630,12 @@ impl Emitter<'_> {
 				continue;
 			}
 			let v = self.value(arg, &param.ty, out);
+			if let Some(kind) = param.wrapper() {
+				let std = self.rs_std();
+				let copy = if kind == "StaticBytes" { ".Copy()" } else { "" };
+				values.push(format!("{std}.New{kind}({v}{copy})"));
+				continue;
+			}
 			match param.ty {
 				Type::Ref(..) => self.lent(&v),
 				_ => self.moved(&v),

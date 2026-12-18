@@ -173,6 +173,18 @@ export declare function str(text: string): Str;
 export declare function strFromUtf8(utf8: Uint8Array): Str;
 export declare function strUtf8Length(s: Str): number;
 export declare function strUtf8Into(s: Str, into: Uint8Array, at: number): void;
+export declare class StaticStr {
+    #private;
+    constructor(text: string | Str);
+}
+export declare function staticStrLength(v: StaticStr): number;
+export declare function staticStrInto(v: StaticStr, into: Uint8Array, at: number): void;
+export declare class StaticBytes {
+    #private;
+    constructor(bytes: Uint8Array);
+}
+export declare function staticBytesLength(v: StaticBytes): number;
+export declare function staticBytesInto(v: StaticBytes, into: Uint8Array, at: number): void;
 export declare class Char {
     #private;
     private constructor();
