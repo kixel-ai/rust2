@@ -65,6 +65,16 @@ platform = 'cfg(target_os = "windows")'
 filter = "package(rust2-ffi-tests) & binary(fixtures) & test(/^api_(c|exports|free_threaded|py_types|.*protocol|web_package)$/)"
 priority = -1
 
+# Each of these Windows comparisons launches fresh test binaries under both
+# runners. Bursts of simultaneous first launches can stall each for seconds.
+[test-groups.vango-windows]
+max-threads = 2
+
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "windows")'
+filter = "package(vango) & binary(build) & test(/^(a_matching_driver_|abort_tests_|cross_compiles_|test_targets_share_|tests_run_like_)/)"
+test-group = "vango-windows"
+
 # The stable workspace's tests; the drivers' are nightly/'s, with nightly/.config/nextest.toml.
 
 # Keep the test bound from vango, rust2-std and the driver's shared crates.

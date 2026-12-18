@@ -85,16 +85,19 @@ fn discover() -> io::Result<Msvc> {
 			"Install Visual Studio or Build Tools with the MSVC x64/x86 tools and a Windows SDK",
 		));
 	}
+	developer_shell(Command::new("cmd.exe").current_dir(PathBuf::from(dir.trim()).join("Common7/Tools")))
+}
+
+fn developer_shell(cmd: &mut Command) -> io::Result<Msvc> {
 	// Only fixed arguments reach cmd. /u makes the built-in set emit UTF-16LE even for
 	// installations and user directories outside the current code page.
-	let output = Command::new("cmd.exe")
-		.current_dir(PathBuf::from(dir.trim()).join("Common7/Tools"))
+	let output = cmd
 		.args([
 			"/d",
 			"/u",
 			"/c",
 			"call",
-			"VsDevCmd.bat",
+			r".\VsDevCmd.bat",
 			"-arch=amd64",
 			"-host_arch=amd64",
 			">nul",
@@ -103,17 +106,9 @@ fn discover() -> io::Result<Msvc> {
 		])
 		.output()?;
 	if !output.status.success() {
-		return Err(Error::other(format!(
-			"VsDevCmd failed: {}",
-			String::from_utf8_lossy(&output.stderr)
-		)));
+		return Err(Error::other(format!("VsDevCmd failed: {}", diagnostic(&output.stderr))));
 	}
-	let (pairs, tail) = output.stdout.as_chunks::<2>();
-	if !tail.is_empty() {
-		return Err(Error::other("VsDevCmd emitted truncated UTF-16"));
-	}
-	let units = pairs.iter().copied().map(u16::from_le_bytes).collect::<Vec<_>>();
-	let settings = String::from_utf16(&units).map_err(Error::other)?;
+	let settings = utf16(&output.stdout)?;
 	let get = |key: &str| {
 		settings
 			.lines()
@@ -136,3 +131,25 @@ fn discover() -> io::Result<Msvc> {
 		libpath: get("LIBPATH")?,
 	})
 }
+
+fn utf16(bytes: &[u8]) -> io::Result<String> {
+	let (pairs, tail) = bytes.as_chunks::<2>();
+	if !tail.is_empty() {
+		return Err(Error::other("VsDevCmd emitted truncated UTF-16"));
+	}
+	let units = pairs.iter().copied().map(u16::from_le_bytes).collect::<Vec<_>>();
+	String::from_utf16(&units).map_err(Error::other)
+}
+
+// External tools launched by the script can still write narrow diagnostics under cmd /u.
+fn diagnostic(bytes: &[u8]) -> String {
+	if (bytes.contains(&0) || std::str::from_utf8(bytes).is_err())
+		&& let Ok(message) = utf16(bytes)
+	{
+		return message;
+	}
+	String::from_utf8_lossy(bytes).replace('\0', "")
+}
+
+#[cfg(all(test, windows))]
+mod test;

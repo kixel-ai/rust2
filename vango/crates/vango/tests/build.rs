@@ -11,6 +11,30 @@ use std::{
 
 use vango_cache::{Config, Daemon, Endpoint};
 
+// The cache needs a discoverable MSVC toolchain and complete link reports.
+// Rust's LLD avoids link.exe's path-bearing .exp files. Suppress the PDB too,
+// keeping debuginfo in the rlibs the relocation test inspects.
+fn configure(command: &mut Command) {
+	command.env_remove("APP_GREETING");
+	#[cfg(all(target_env = "msvc", target_arch = "x86_64"))]
+	{
+		rust2_step::msvc().unwrap().configure(command);
+		command
+			.env("VSCMD_ARG_TGT_ARCH", "x64")
+			.env("CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER", "rust-lld.exe")
+			.env(
+				"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS",
+				"-Clink-arg=/DEBUG:NONE",
+			);
+	}
+}
+
+fn cargo() -> Command {
+	let mut command = fixture::cargo();
+	configure(&mut command);
+	command
+}
+
 struct Harness {
 	_dir: tempfile::TempDir,
 	root: PathBuf,
@@ -136,11 +160,11 @@ edition = "2024"
 	fn command(&self, args: &[&str]) -> Command {
 		let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
 		fixture::scrub(&mut command);
+		configure(&mut command);
 		command
 			.args(args)
 			.arg("--socket")
 			.arg(&self.socket)
-			.env_remove("APP_GREETING")
 			.current_dir(&self.root);
 		command
 	}
@@ -221,7 +245,7 @@ fn builds_like_cargo_and_reuses_results() {
 
 	// The binary behaves exactly as Cargo's build of the same workspace.
 	fixture::run(
-		fixture::cargo()
+		cargo()
 			.args(["build", "--locked", "--workspace"])
 			.current_dir(&harness.root),
 	);
@@ -287,7 +311,7 @@ fn job_count_does_not_invalidate_build_scripts() {
 	let one = ["build", "-p", "sys", "-j1"];
 	let two = ["build", "-p", "sys", "-j2"];
 	let cargo = |args: &[&str]| {
-		let mut command = fixture::cargo();
+		let mut command = cargo();
 		command.current_dir(&harness.root).args(args);
 		command
 	};
@@ -321,13 +345,9 @@ fn build_script_inputs_key_the_cache() {
 	let (_, _, ran) = Harness::counts(&harness.vango(&["build", "-p", "app"]));
 
 	// `rerun-if-env-changed` makes the variable an input of the script's run.
-	let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
-	fixture::scrub(&mut command);
-	let output = command
-		.args(["build", "-p", "app", "--socket"])
-		.arg(&harness.socket)
+	let output = harness
+		.command(&["build", "-p", "app"])
 		.env("APP_GREETING", "howdy")
-		.current_dir(&harness.root)
 		.output()
 		.unwrap();
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -356,7 +376,7 @@ fn results(stdout: &[u8]) -> Vec<String> {
 
 /// Run `cargo test` with `args` and return its results.
 fn cargo_results(root: &Path, args: &[&str]) -> Vec<String> {
-	let cargo = fixture::cargo()
+	let cargo = cargo()
 		.args(["test", "--locked"])
 		.args(args)
 		.current_dir(root)
@@ -427,10 +447,19 @@ fn platform() {
 	};
 	let host_deps = names("target/vango/debug/deps");
 	let target_deps = names("target/vango/wasm32-wasip1/debug/deps");
-	assert!(host_deps.iter().any(|n| n.starts_with("libmacros-")));
+	let macros = format!("{}macros-", std::env::consts::DLL_PREFIX);
+	assert!(
+		host_deps
+			.iter()
+			.any(|n| n.starts_with(&macros) && n.ends_with(std::env::consts::DLL_SUFFIX))
+	);
 	assert!(host_deps.iter().all(|n| !n.starts_with("libapp-")));
 	assert!(target_deps.iter().any(|n| n.starts_with("libapp-")));
-	assert!(target_deps.iter().all(|n| !n.starts_with("libmacros-")));
+	assert!(
+		target_deps
+			.iter()
+			.all(|n| !n.starts_with("libmacros-") && !n.starts_with(&macros))
+	);
 	// A build script compiles for the host, and its run for the target writes beside the target's units.
 	assert!(names("target/vango/debug/build").iter().any(|n| n.starts_with("sys-")));
 	let runs = names("target/vango/wasm32-wasip1/debug/build");
@@ -507,38 +536,32 @@ fn platform() {
 	assert!(stderr.contains("runner"), "{stderr}");
 }
 
-#[test]
-fn test_targets_share_one_binary_unless_they_would_differ() {
-	let harness = Harness::test_workspace(|_| {});
+fn prepare_shared_tests(root: &Path) {
 	// A crate with a constructor that only some targets link.
-	fs::create_dir_all(harness.root.join("announcer/src")).unwrap();
+	fs::create_dir_all(root.join("announcer/src")).unwrap();
 	fs::write(
-		harness.root.join("announcer/Cargo.toml"),
+		root.join("announcer/Cargo.toml"),
 		"[package]\nname = \"announcer\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
 	)
 	.unwrap();
 	fs::write(
-		harness.root.join("announcer/src/lib.rs"),
+		root.join("announcer/src/lib.rs"),
 		r#"
 extern "C" fn announce() { println!("crate constructor ran"); }
 #[used]
 #[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
-#[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
+#[cfg_attr(windows, unsafe(link_section = ".CRT$XCU"))]
+#[cfg_attr(not(any(windows, target_os = "macos")), unsafe(link_section = ".init_array"))]
 static ANNOUNCE: extern "C" fn() = announce;
 pub fn linked() {}
 "#,
 	)
 	.unwrap();
-	let helper = harness.root.join("helper/Cargo.toml");
+	let helper = root.join("helper/Cargo.toml");
 	let manifest =
 		fs::read_to_string(&helper).unwrap() + "\n[dev-dependencies]\nannouncer = { path = \"../announcer\" }\n";
 	fs::write(&helper, manifest).unwrap();
-	fixture::run(
-		fixture::cargo()
-			.args(["generate-lockfile", "--offline"])
-			.current_dir(&harness.root),
-	);
-	let tests = harness.root.join("helper/tests");
+	let tests = root.join("helper/tests");
 	fs::create_dir_all(&tests).unwrap();
 	for (name, source) in [
 		("plain", "#[test] fn plain() { let _ = helper::testing(); }"),
@@ -571,7 +594,8 @@ static GLOBAL: Counting = Counting;
 extern "C" fn announce() { println!("test constructor ran"); }
 #[used]
 #[cfg_attr(target_os = "macos", unsafe(link_section = "__DATA,__mod_init_func"))]
-#[cfg_attr(not(target_os = "macos"), unsafe(link_section = ".init_array"))]
+#[cfg_attr(windows, unsafe(link_section = ".CRT$XCU"))]
+#[cfg_attr(not(any(windows, target_os = "macos")), unsafe(link_section = ".init_array"))]
 static ANNOUNCE: extern "C" fn() = announce;
 #[test] fn constructed() {}
 "#,
@@ -587,23 +611,68 @@ static ANNOUNCE: extern "C" fn() = announce;
 	] {
 		fs::write(tests.join(format!("{name}.rs")), source).unwrap();
 	}
+}
+
+#[cfg(not(windows))]
+#[test]
+fn test_targets_share_one_binary_unless_they_would_differ() {
+	let (harness, cargo) = compare_shared_tests(&[]);
+	check_launches(harness, cargo);
+}
+
+#[cfg(windows)]
+#[test]
+fn test_targets_share_integration() {
+	compare_shared_tests(&["--test", "*"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn test_targets_share_units() {
+	compare_shared_tests(&["--lib", "--bins"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn test_targets_share_doctests_and_workspace_launches() {
+	let (harness, cargo) = compare_shared_tests(&["--doc"]);
+	harness.vango(&["test", "--workspace", "--no-run", "-j3"]);
+	check_launches(harness, cargo);
+}
+
+fn compare_shared_tests(selectors: &[&str]) -> (Harness, Output) {
+	let harness = Harness::test_workspace(prepare_shared_tests);
 	// Compare actual execution of each restored link with Cargo. A verdict
 	// hit would skip exactly the executable this test needs to exercise.
-	let output = harness.vango(&["test", "--no-sandbox", "--real-time", "--workspace", "-j3"]);
-	let cargo = fixture::cargo()
+	let mut args = vec!["test", "--no-sandbox", "--real-time", "--workspace", "-j3"];
+	args.extend_from_slice(selectors);
+	let output = harness.vango(&args);
+	let cargo = cargo()
 		.args(["test", "--locked", "--workspace"])
+		.args(selectors)
 		.current_dir(&harness.root)
 		.output()
 		.unwrap();
 	assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
 	assert_eq!(results(&output.stdout), results(&cargo.stdout));
+	let integrations = selectors.is_empty() || selectors.contains(&"--test");
+	if integrations {
+		for stdout in [&cargo.stdout, &output.stdout] {
+			assert!(String::from_utf8_lossy(stdout).contains("custom harness ran"));
+		}
+	}
 	for line in ["test constructor ran", "crate constructor ran"] {
 		let count = |stdout: &[u8]| String::from_utf8_lossy(stdout).matches(line).count();
 		let expected = count(&cargo.stdout);
-		assert!(expected > 0, "Cargo never printed {line}");
+		if integrations {
+			assert!(expected > 0, "Cargo never printed {line}");
+		}
 		assert_eq!(count(&output.stdout), expected, "{line}");
 	}
+	(harness, cargo)
+}
 
+fn check_launches(harness: Harness, cargo: Output) {
 	let launches = harness.root.join("target/vango/debug/vango-tests.json");
 	let deps = harness.root.join("target/vango/debug/deps");
 	let table: serde_json::Value = serde_json::from_slice(&fs::read(&launches).unwrap()).unwrap();
@@ -624,9 +693,39 @@ static ANNOUNCE: extern "C" fn() = announce;
 			assert!(entry["objects"].as_array().unwrap().is_empty(), "{entry:#}");
 			assert!(executables.insert(entry["executable"].as_str().unwrap()), "{entry:#}");
 		}
-		for target in ["plain", "other", "linked_a", "linked_b", "ctor"] {
-			launch("helper", target);
-		}
+		let mut actual: Vec<_> = table
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|entry| (entry["package"].as_str().unwrap(), entry["target"].as_str().unwrap()))
+			.collect();
+		actual.sort_unstable();
+		assert_eq!(
+			actual,
+			[
+				("announcer", "announcer"),
+				("app", "app"), // library
+				("app", "app"), // binary
+				("app", "custom"),
+				("app", "run"),
+				("codegen", "codegen"),
+				("dep", "dep"),
+				("helper", "alloc"),
+				("helper", "ctor"),
+				("helper", "dup_a"),
+				("helper", "dup_b"),
+				("helper", "exe"),
+				("helper", "helper"),
+				("helper", "linked_a"),
+				("helper", "linked_b"),
+				("helper", "other"),
+				("helper", "plain"),
+				("macros", "expand"),
+				("macros", "macros"),
+				("optional-pkg", "optional_lib"),
+				("sys", "sys"),
+			]
+		);
 		return;
 	}
 	for (target, reason) in [
@@ -769,7 +868,7 @@ fn abort_tests_run_like_cargo_and_reuse_the_build() {
 		let test = vango(&["test", "--no-sandbox", "-p", "dep"]);
 		let macros = vango(&["test", "--no-sandbox", "-p", "macros"]);
 		assert!(String::from_utf8_lossy(&macros.stdout).contains("test expands ... ok"));
-		let mut cargo = fixture::cargo();
+		let mut cargo = cargo();
 		cargo
 			.args(["test", "--locked", "-p", "dep"])
 			.env("CARGO_PROFILE_DEV_PANIC", "abort")
@@ -917,7 +1016,7 @@ fn root_libraries_uplift_like_cargo() {
 		let mut args = vec!["build", "-p", "dep"];
 		args.extend(target.iter().flat_map(|t| ["--target", t]));
 		harness.vango(&args);
-		let cargo = fixture::cargo()
+		let cargo = cargo()
 			.args(&args)
 			.arg("--locked")
 			.current_dir(&harness.root)
@@ -1139,11 +1238,12 @@ fn with_stub(driver: &Path, vars: &[&str]) -> (String, String) {
 	fs::create_dir_all(&bin).unwrap();
 	// The stub records modes beside its executable, so each run needs its own directory.
 	fs::hard_link(driver, bin.join(driver.file_name().unwrap())).unwrap();
-	let path = std::env::join_paths(
-		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-	)
-	.unwrap();
 	let mut command = harness.command(&["test", "--no-sandbox", "-p", "app", "-v"]);
+	let search = command
+		.get_envs()
+		.find_map(|(name, value)| (name == "PATH").then_some(value?).map(|v| v.to_owned()))
+		.unwrap_or_else(|| std::env::var_os("PATH").unwrap());
+	let path = std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(&search))).unwrap();
 	command.env("PATH", &path);
 	for var in vars {
 		command.env(var, "1");
@@ -1396,6 +1496,7 @@ fn clippy_wraps_only_workspace_members() {
 	fs::write(
 		outside.join("build.rs"),
 		r#"fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
 	println!("cargo::rerun-if-env-changed=RUSTC_WORKSPACE_WRAPPER");
 	assert!(std::env::var_os("RUSTC_WORKSPACE_WRAPPER").is_none());
 }"#,
@@ -2346,6 +2447,7 @@ helper = { workspace = true }
 			fs::write(
 				root.join("app/build.rs"),
 				r#"fn main() {
+	println!("cargo::rerun-if-changed=build.rs");
 	println!("cargo::rerun-if-env-changed=APP_GREETING");
 	let greeting = std::env::var("APP_GREETING").unwrap_or_else(|_| "hello".into());
 	println!("cargo::rustc-env=APP_GREETING={greeting}");

@@ -33,7 +33,12 @@ fn findings(dir: &Path, fix: bool) -> Vec<String> {
 		.map(|d| {
 			format!(
 				"{}:{}: {:?}",
-				d.path.strip_prefix(dir).unwrap().display(),
+				d.path
+					.strip_prefix(dir)
+					.unwrap()
+					.to_str()
+					.unwrap()
+					.replace(std::path::MAIN_SEPARATOR, "/"),
 				d.line,
 				d.kind
 			)
@@ -376,12 +381,12 @@ fn path_and_publish_boundaries_hold() {
 	assert_eq!(
 		findings(dir.path(), false),
 		[
-			"app/Cargo.toml:8: MissingPath { key: \"gone\", path: \"PATH/gone\" }",
+			"app/Cargo.toml:8: MissingPath { key: \"gone\", path: PATH }",
 			"app/Cargo.toml:9: Unpublished { key: \"private\" }",
 			"app/Cargo.toml:11: WrongName { key: \"renamed\", found: \"private\" }",
 			"app/Cargo.toml:12: VersionOnly { key: \"sibling\" }",
 		]
-		.map(|line| line.replace("PATH", &dir.path().display().to_string()))
+		.map(|line| line.replace("PATH", &format!("{:?}", dir.path().join("gone"))))
 	);
 }
 
