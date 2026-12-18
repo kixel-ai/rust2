@@ -18,7 +18,8 @@ Decided 2026-12-15 (afk, /quest-afk): Use each binding's native `RefMut<T>` for 
 
 ## Required
 
-- [Native Ref and RefMut surfaces](/quest/m1/ffi-native-surfaces/README.md) - supplies the value-node conversions and borrow lifetimes for all non-C bindings, including Kotlin for JNI
+- [Native Ref and RefMut surfaces](/quest/m1/ffi-native-surfaces/README.md) - supplies the value-node conversions and borrow lifetimes for non-web bindings, including Kotlin for JNI
+- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m0/web/ts-surface.md) - supplies the value-node conversions and borrow lifetimes for TypeScript
 
 ## Closes
 
