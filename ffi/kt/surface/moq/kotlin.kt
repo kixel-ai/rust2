@@ -1575,8 +1575,12 @@ class WaiterList internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun clone(): DecodeError
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface DecodeErrorRefMut : DecodeErrorRef {}
-class BorrowedDecodeError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedDecodeErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedDecodeError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<DecodeError>(ptr, len, node, epoch), DecodeErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedDecodeErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<DecodeError>(ptr, len, node, epoch), DecodeErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class DecodeError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, DecodeErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -1599,8 +1603,12 @@ class Driver internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun isMinted(): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface IdentityRefMut : IdentityRef {}
-class BorrowedIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedIdentityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<Identity>(ptr, len, node, epoch), IdentityRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedIdentityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<Identity>(ptr, len, node, epoch), IdentityRefMut {
+	override fun toString(): kotlin.String
+}
 class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, IdentityRefMut, kotlin.Comparable<Identity> {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -1629,8 +1637,12 @@ class Identity internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	fun relative(base: moq.PathRef): moq.PathRelative?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PathRefMut : PathRef {}
-class BorrowedPath internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedPathMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedPath internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<Path>(ptr, len, node, epoch), PathRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedPathMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<Path>(ptr, len, node, epoch), PathRefMut {
+	override fun toString(): kotlin.String
+}
 class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PathRefMut, kotlin.Comparable<Path> {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -1652,8 +1664,12 @@ class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun isEmpty(): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PrefixRefMut : PrefixRef {}
-class BorrowedPrefix internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedPrefixMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedPrefix internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<Prefix>(ptr, len, node, epoch), PrefixRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedPrefixMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<Prefix>(ptr, len, node, epoch), PrefixRefMut {
+	override fun toString(): kotlin.String
+}
 class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PrefixRefMut, kotlin.Comparable<Prefix> {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -1793,8 +1809,12 @@ class Client internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun retry(): moq.Retry
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ErrorRefMut : ErrorRef {}
-class BorrowedError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<Error>(ptr, len, node, epoch), ErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<Error>(ptr, len, node, epoch), ErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -2115,8 +2135,12 @@ class HangCatalogExt internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun clone(): HangError
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangErrorRefMut : HangErrorRef {}
-class BorrowedHangError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedHangErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedHangError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<HangError>(ptr, len, node, epoch), HangErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedHangErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<HangError>(ptr, len, node, epoch), HangErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class HangError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, HangErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -2177,7 +2201,7 @@ class BorrowedMuxLingerUnit internal constructor(ptr: Long, len: Long, node: Lon
 class BorrowedMuxLingerUnitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
 class MuxLingerUnit internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxLingerUnitRefMut {
 	override fun close()
-	suspend fun wait()
+	suspend fun wait_()
 	companion object {
 		@kotlin.jvm.JvmStatic val DEFAULT: rust2.std.Duration
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcasts: kotlin.collections.List<moq.BroadcastProducer>, duration: rust2.std.Duration): moq.MuxLingerUnit
@@ -2241,8 +2265,12 @@ class MuxSource internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun clone(): MuxError
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxErrorRefMut : MuxErrorRef {}
-class BorrowedMuxError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedMuxErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedMuxError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<MuxError>(ptr, len, node, epoch), MuxErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedMuxErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<MuxError>(ptr, len, node, epoch), MuxErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class MuxError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -2369,8 +2397,12 @@ class TokioConnection internal constructor(raw: Long, lent: Boolean = false) : A
 	@kotlin.jvm.JvmName("status") fun status(): kotlin.UShort?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioErrorRefMut : TokioErrorRef {}
-class BorrowedTokioError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedTokioErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedTokioError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<TokioError>(ptr, len, node, epoch), TokioErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedTokioErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<TokioError>(ptr, len, node, epoch), TokioErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class TokioError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -2579,8 +2611,12 @@ class GoawayConsumer internal constructor(raw: Long, lent: Boolean = false) : Au
 	@kotlin.jvm.JvmName("len") fun `len-java`(): rust2.std.USize?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PathRelativeRefMut : PathRelativeRef {}
-class BorrowedPathRelative internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedPathRelativeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedPathRelative internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<PathRelative>(ptr, len, node, epoch), PathRelativeRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedPathRelativeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<PathRelative>(ptr, len, node, epoch), PathRelativeRefMut {
+	override fun toString(): kotlin.String
+}
 class PathRelative internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PathRelativeRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -2760,8 +2796,12 @@ class SessionLimits internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun asStr(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsTierRefMut : StatsTierRef {}
-class BorrowedStatsTier internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedStatsTierMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedStatsTier internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<StatsTier>(ptr, len, node, epoch), StatsTierRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedStatsTierMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<StatsTier>(ptr, len, node, epoch), StatsTierRefMut {
+	override fun toString(): kotlin.String
+}
 class StatsTier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StatsTierRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -9348,8 +9388,12 @@ class MuxCodecAacConfig internal constructor(raw: Long, lent: Boolean = false) :
 	fun clone(): MuxCodecAacError
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAacErrorRefMut : MuxCodecAacErrorRef {}
-class BorrowedMuxCodecAacError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedMuxCodecAacErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedMuxCodecAacError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<MuxCodecAacError>(ptr, len, node, epoch), MuxCodecAacErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedMuxCodecAacErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<MuxCodecAacError>(ptr, len, node, epoch), MuxCodecAacErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class MuxCodecAacError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecAacErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -9380,8 +9424,12 @@ class MuxCodecAacImport internal constructor(raw: Long, lent: Boolean = false) :
 	fun clone(): MuxCodecAnnexbError
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAnnexbErrorRefMut : MuxCodecAnnexbErrorRef {}
-class BorrowedMuxCodecAnnexbError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedMuxCodecAnnexbErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedMuxCodecAnnexbError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<MuxCodecAnnexbError>(ptr, len, node, epoch), MuxCodecAnnexbErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedMuxCodecAnnexbErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<MuxCodecAnnexbError>(ptr, len, node, epoch), MuxCodecAnnexbErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class MuxCodecAnnexbError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecAnnexbErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -9463,8 +9511,12 @@ class MuxCodecH264Avc1 internal constructor(raw: Long, lent: Boolean = false) : 
 	fun clone(): MuxCodecH264Error
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264ErrorRefMut : MuxCodecH264ErrorRef {}
-class BorrowedMuxCodecH264Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedMuxCodecH264ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedMuxCodecH264Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<MuxCodecH264Error>(ptr, len, node, epoch), MuxCodecH264ErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedMuxCodecH264ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<MuxCodecH264Error>(ptr, len, node, epoch), MuxCodecH264ErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class MuxCodecH264Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH264ErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -9564,8 +9616,12 @@ class MuxCodecH265Hvc1 internal constructor(raw: Long, lent: Boolean = false) : 
 	fun clone(): MuxCodecH265Error
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265ErrorRefMut : MuxCodecH265ErrorRef {}
-class BorrowedMuxCodecH265Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedMuxCodecH265ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedMuxCodecH265Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<MuxCodecH265Error>(ptr, len, node, epoch), MuxCodecH265ErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedMuxCodecH265ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<MuxCodecH265Error>(ptr, len, node, epoch), MuxCodecH265ErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class MuxCodecH265Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxCodecH265ErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -9829,8 +9885,12 @@ class MuxContainerFmp4Wire internal constructor(raw: Long, lent: Boolean = false
 	fun clone(): MuxContainerFmp4Error
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ErrorRefMut : MuxContainerFmp4ErrorRef {}
-class BorrowedMuxContainerFmp4Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedMuxContainerFmp4ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedMuxContainerFmp4Error internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<MuxContainerFmp4Error>(ptr, len, node, epoch), MuxContainerFmp4ErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedMuxContainerFmp4ErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<MuxContainerFmp4Error>(ptr, len, node, epoch), MuxContainerFmp4ErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class MuxContainerFmp4Error internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4ErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -10200,8 +10260,12 @@ class MuxContainerTsVerbatim internal constructor(raw: Long, lent: Boolean = fal
 	fun clone(): MuxContainerTsError
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsErrorRefMut : MuxContainerTsErrorRef {}
-class BorrowedMuxContainerTsError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedMuxContainerTsErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedMuxContainerTsError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<MuxContainerTsError>(ptr, len, node, epoch), MuxContainerTsErrorRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedMuxContainerTsErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<MuxContainerTsError>(ptr, len, node, epoch), MuxContainerTsErrorRefMut {
+	override fun toString(): kotlin.String
+}
 class MuxContainerTsError internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerTsErrorRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -10755,8 +10819,12 @@ class MoqTokioAddrs internal constructor(raw: Long, lent: Boolean = false) : Aut
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioCliDeprecatedRefMut : MoqTokioCliDeprecatedRef {
 	fun extend(other: moq.MoqTokioCliDeprecated)
 }
-class BorrowedMoqTokioCliDeprecated internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedMoqTokioCliDeprecatedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedMoqTokioCliDeprecated internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<MoqTokioCliDeprecated>(ptr, len, node, epoch), MoqTokioCliDeprecatedRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedMoqTokioCliDeprecatedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<MoqTokioCliDeprecated>(ptr, len, node, epoch), MoqTokioCliDeprecatedRefMut {
+	override fun toString(): kotlin.String
+}
 class MoqTokioCliDeprecated internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoqTokioCliDeprecatedRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -11534,8 +11602,12 @@ class KuicSockDemuxPin internal constructor(raw: Long, lent: Boolean = false) : 
 	fun clone(): Url
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UrlRefMut : UrlRef {}
-class BorrowedUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedUrlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<Url>(ptr, len, node, epoch), UrlRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedUrlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<Url>(ptr, len, node, epoch), UrlRefMut {
+	override fun toString(): kotlin.String
+}
 class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, UrlRefMut, kotlin.Comparable<Url> {
 	override fun close()
 	final override fun toString(): kotlin.String

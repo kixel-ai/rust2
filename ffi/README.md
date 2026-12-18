@@ -1,5 +1,9 @@
 # rust2-ffi
 
+Kotlin borrowed object returns use checked `Ref<T>` and `RefMut<T>` handles. Their
+capability interfaces are accepted directly by `&T` and `&mut T` parameters, and a
+borrowed displayable object is rendered while its lender remains live.
+
 A stable Rust CLI that exports a crate's `pub` API as a C ABI and a C header, with no
 attributes in the Rust source. It runs a separate nightly rustc driver, `rust2-extract`.
 Every language's generator but Python's builds on the C ABI.

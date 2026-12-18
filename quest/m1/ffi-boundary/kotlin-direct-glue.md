@@ -25,7 +25,3 @@ Implementation:
 - **Verification:**
   - Verify on both HotSpot and Android ART (API 24+ through API 35, `just ffi android`, `just ffi bench-android`), keeping `ffi/kt/surface/{api,moq}/kotlin.kt`, R8/ProGuard rules, and all Kotlin differential/shapes/protocol tests green.
   - Record before/after HotSpot and ART timings (including 16 KiB–1 MiB throughput and record returns) in `bench/ffi/README.md`.
-
-## Required
-
-- [Kotlin core Ref/RefMut and capability interfaces](/quest/m1/ffi-native-surfaces/kotlin.md) - migrates `rust2-kt` onto `std_ref` so the direct-glue rewrite implements only `std_ref`

@@ -2121,8 +2121,8 @@ class ClashEmptyString internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashStoreRef {
 	@kotlin.jvm.JvmName("free") fun free(): kotlin.UInt
 	@kotlin.jvm.JvmName("close_") fun close_(): kotlin.UInt
-	@kotlin.jvm.JvmName("wait_") fun wait()
-	@kotlin.jvm.JvmName("finalize_") fun finalize()
+	fun wait_()
+	fun finalize_()
 	@kotlin.jvm.JvmName("take-kotlin") fun take(ticket: api.Ticket): kotlin.UInt
 	@kotlin.jvm.JvmName("take") fun `take-java`(_0: api.Ticket?): kotlin.UInt
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
@@ -2160,8 +2160,12 @@ class ClashReader internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashNotchRefMut : ClashNotchRef {}
-class BorrowedClashNotch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedClashNotchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedClashNotch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<ClashNotch>(ptr, len, node, epoch), ClashNotchRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedClashNotchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<ClashNotch>(ptr, len, node, epoch), ClashNotchRefMut {
+	override fun toString(): kotlin.String
+}
 class ClashNotch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClashNotchRefMut, kotlin.Comparable<ClashNotch> {
 	override fun close()
 	final override fun toString(): kotlin.String
@@ -2189,8 +2193,12 @@ class TlsSession internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun clone(): Url
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UrlRefMut : UrlRef {}
-class BorrowedUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
-class BorrowedUrlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long)
+class BorrowedUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : Ref<Url>(ptr, len, node, epoch), UrlRef {
+	override fun toString(): kotlin.String
+}
+class BorrowedUrlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : RefMut<Url>(ptr, len, node, epoch), UrlRefMut {
+	override fun toString(): kotlin.String
+}
 class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, UrlRefMut, kotlin.Comparable<Url> {
 	override fun close()
 	final override fun toString(): kotlin.String

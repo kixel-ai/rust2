@@ -1,5 +1,8 @@
 # Binding releases
 
+Kotlin artifacts include the checked `Ref<T>` and `RefMut<T>` borrow surfaces generated
+by `rust2-kt`, including their capability interfaces and explicit copy operations.
+
 A crate's [rust2-ffi](/ffi/README.md) export, released as Python wheels and an sdist, a Swift package,
 C and C++ archives, a Go module, a Kotlin library for desktop JVMs and Android on Maven
 Central, and a web package on npm. Two halves, split where Cargo's knowledge ends:

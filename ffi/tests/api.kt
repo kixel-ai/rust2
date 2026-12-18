@@ -546,8 +546,8 @@ fun checks() {
 	// Methods named as `java.lang.Object`'s, apart from them on the JVM, or in Kotlin too where
 	// an interface's would override them.
 	ClashStore.new(1u).use { store ->
-		store.wait()
-		store.finalize()
+		store.wait_()
+		store.finalize_()
 		check(store.free() == 1u, "methods named as java.lang.Object's")
 	}
 	var waits = 0
@@ -1321,10 +1321,10 @@ fun owned() {
 		false
 	}
 
-	// Bytes outlive the object that returned them and the record that held them.
+	// Explicit copies outlive the object that returned them and the record that held them.
 	val body = ByteArray(2048) { 'b'.code.toByte() }
 	val message = Message.new(Stamp.fromMillis(1u), Bytes(body))
-	val payload = message.payloadGet
+	val payload = message.payloadGet.copy()
 	message.close()
 	val carried = nextPacket(Packet(1u, Bytes(body))).payload
 	uncollected(before + 1u, "the GC frees nothing still reachable")

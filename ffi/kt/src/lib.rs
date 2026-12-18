@@ -2910,7 +2910,11 @@ impl<'a> Gen<'a> {
 				exclusive.join("\n")
 			);
 			for (class, base, cap) in [(b, "Ref", r), (bm, "RefMut", m)] {
-				let clone = String::new();
+				let clone = if object.traits.display && object.traits.clone {
+					" {\n\toverride fun toString(): kotlin.String = clone().toString()\n}"
+				} else {
+					""
+				};
 				let _ = writeln!(
 					self.types,
 					"/** A checked borrow of [{name}]. */\nclass {class} internal constructor(ptr: Long, len: Long, node: Long, epoch: Long) : {base}<{name}>(ptr, len, node, epoch), {cap}{clone}\n"
@@ -3766,8 +3770,14 @@ impl<'a> Gen<'a> {
 		};
 		// Named as Rust's path is, whatever C's clashes rename.
 		let rust = own.unwrap_or_else(|| self.bare(&export.named)).to_string();
-		let member = member(&rust, reserved);
-		let member = member.trim_matches('`');
+		let mut member = member(&rust, reserved).trim_matches('`').to_string();
+		if owner_ty.is_some_and(|ty| matches!(ty, Type::Object(_)))
+			&& function.params.iter().all(|p| p.ty == Type::Jni(Jni::Env))
+			&& matches!(member.as_str(), "wait" | "finalize")
+		{
+			member.push('_');
+		}
+		let member = member.as_str();
 		let receiver = function.receiver.filter(|_| owner.is_some());
 		let property = matches!(
 			(function.access, place, receiver),
