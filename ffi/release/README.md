@@ -259,7 +259,9 @@ The individual package descriptions below cover the standalone layout.
    libraries can stand in for each other. A build-time request is another matter, as header
    and library come together: the CMake version accepts one within Cargo's
    compatible line, 0.4 for 0.4.12, and a prerelease only by a request naming no version.
-   Both targets require C11 and C++17 of what links them, the headers' floor.
+   Both targets require C11 and C++23 of what links them, the headers' floor. C++ borrowed
+   object methods use checked `_ref` twins through proxy `operator->()` calls and never cast
+   a Rust handle's storage to a native pointer.
    On Windows it is `bin/<lib>.dll` with `lib/<lib>.dll.lib`, beside the static `lib/<lib>.lib`.
 
    The static library is hidden, as every static library the builder ships but Windows'

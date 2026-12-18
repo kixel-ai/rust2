@@ -1095,7 +1095,7 @@ fn api_go_checked() {
 fn api_valgrind() {
 	let api = api_host();
 	let c = api_c_exe(api);
-	let cpp = cpp_exe(&api.out.join("include"), &cpp_transcript(), 17, true);
+	let cpp = cpp_exe(&api.out.join("include"), &cpp_transcript(), 23, true);
 	for (exe, cases) in [
 		(&c, &["statuses", "threads", "outputs", "refs"][..]),
 		(&cpp, &["futures", "lifetimes", "checks", "outputs"]),
@@ -1183,7 +1183,7 @@ fn sanitized(sanitizer: &str) {
 		("clang", "-std=c11", "api.c", &["threads", "outputs"][..]),
 		(
 			"clang++",
-			"-std=c++17",
+			"-std=c++23",
 			"api.cpp",
 			&["futures", "lifetimes", "checks", "outputs"][..],
 		),
@@ -1255,7 +1255,7 @@ fn api_miri() {
 		.env("MIRIFLAGS", "-Zmiri-strict-provenance"));
 }
 
-/// The C++ header at each standard, with exceptions and RTTI on and off between them,
+/// The C++ header with exceptions and RTTI both enabled and disabled,
 /// runs the same script, then checks its futures' semantics and who owns each handle.
 #[test]
 fn api_cpp() {
@@ -1263,7 +1263,7 @@ fn api_cpp() {
 	let generated = cpp_transcript();
 	// Each build below is its own, so they run beside each other.
 	let mut jobs: Vec<Box<dyn FnOnce() + Send + '_>> = Vec::new();
-	for (standard, plain) in [(17, true), (20, false), (23, true)] {
+	for (standard, plain) in [(23, true), (23, false)] {
 		let (include, generated) = (&include, &generated);
 		jobs.push(Box::new(move || cpp_standard(include, generated, standard, plain)));
 	}
@@ -1292,7 +1292,7 @@ fn api_cpp() {
 				reads: &[&src, include],
 				writes: &[&obj],
 			}
-			.compile(&mut cxx_command(&[include], 17, true, &src, &obj, None));
+			.compile(&mut cxx_command(&[include], 23, true, &src, &obj, None));
 		}));
 	}
 
@@ -1319,7 +1319,7 @@ fn two_exports_share_std() {
 	);
 	run(&mut cxx_command(
 		&[&api_export().join("include"), &out.join("include")],
-		17,
+		23,
 		true,
 		&src,
 		&out.join("both.o"),
@@ -1568,7 +1568,9 @@ fun main() {
 
 /// Compile the transcript while Cargo builds the host library. Only the link needs it.
 fn cpp_exe(include: &Path, generated: &Path, standard: u8, plain: bool) -> PathBuf {
-	let exe = scratch().join("api").join(format!("api-c++{standard}{EXE_SUFFIX}"));
+	let exe = scratch()
+		.join("api")
+		.join(format!("api-c++{standard}-{plain}{EXE_SUFFIX}"));
 	let obj = exe.with_extension("obj");
 	let src = manifest_dir().join("tests").join("api.cpp");
 	Step {
@@ -1666,6 +1668,8 @@ fn cpp_standard(include: &Path, generated: &Path, standard: u8, plain: bool) {
 		("overread", "api_tail: a reader read more than it was asked"),
 		("null view", "a view of null bytes has a length"),
 		("outlived", outlived!("Meter::count")),
+		("owner destroyed", outlived!("Counter")),
+		("parent mutated", outlived!("Counter")),
 		(
 			"lent ledger",
 			"Ledger::published: a handle is borrowed exclusively by the value Ledger::edit returned",
@@ -1717,7 +1721,7 @@ int main() {{}}
 			),
 		);
 		let exe = scratch().join("api").join(format!("{name}{EXE_SUFFIX}"));
-		cxx(&api.link(), 17, false, &mismatched, &exe);
+		cxx(&api.link(), 23, false, &mismatched, &exe);
 		let output = native_case(&exe, None, false);
 		failed(&output, &format!("a mismatched {name}"));
 		let stderr = String::from_utf8_lossy(&output.stderr);
@@ -1745,7 +1749,7 @@ fn cpp_strict(include: &Path, generated: &Path) {
 	let clang = || {
 		let mut cmd = Command::new(&compiler);
 		cmd.args([
-			"-std=c++17",
+			"-std=c++23",
 			"-Wconsumed",
 			"-Wdangling",
 			"-Wreserved-identifier",
@@ -1989,7 +1993,7 @@ fn cpp_protocol(scripts: &[protocol::Script]) {
 	let exe = dir.join(format!("protocol{EXE_SUFFIX}"));
 	cxx(
 		&api.link(),
-		17,
+		23,
 		true,
 		&manifest_dir().join("tests").join("protocol.cpp"),
 		&exe,

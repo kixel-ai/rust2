@@ -18,6 +18,7 @@ namespace moq {
 		friend bool operator<=(const IoErrorKind &a, const IoErrorKind &b);
 		friend bool operator>(const IoErrorKind &a, const IoErrorKind &b);
 		friend bool operator>=(const IoErrorKind &a, const IoErrorKind &b);
+		friend ::std::weak_ordering operator<=>(const IoErrorKind &a, const IoErrorKind &b);
 		::moq::buf to_string() const;
 		::moq::buf debug() const;
 	};
@@ -26,9 +27,7 @@ namespace moq {
 	inline bool operator<=(const IoErrorKind &a, const IoErrorKind &b);
 	inline bool operator>(const IoErrorKind &a, const IoErrorKind &b);
 	inline bool operator>=(const IoErrorKind &a, const IoErrorKind &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const IoErrorKind &a, const IoErrorKind &b);
-	#endif
 }
 #endif
 
@@ -1115,9 +1114,7 @@ namespace moq {
 	inline bool operator<=(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
 	inline bool operator>(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
 	inline bool operator>=(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(::moq::hang_health_Verdict a, ::moq::hang_health_Verdict b);
-	#endif
 	inline ::moq::buf hang_health_Verdict_debug(::moq::hang_health_Verdict self);
 	inline hang_health_Verdict hang_health_Verdict_default();
 	inline bool operator==(::moq::hang_health_Role a, ::moq::hang_health_Role b);
@@ -1269,7 +1266,7 @@ namespace moq {
 		clock_Deadline &operator=(clock_Deadline &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static ::moq::clock_Deadline new_(const ::moq::clock_Deadlines &deadlines);
-		static ::moq::clock_Deadline after(const ::moq::clock_Deadlines &deadlines, ::moq::duration duration_);
+		static ::moq::clock_Deadline after(const ::moq::clock_Deadlines &deadlines, ::moq::duration duration);
 		RUST2_FFI_CALLABLE void set(const ::std::optional<::moq::clock_Instant> &at);
 		RUST2_FFI_CALLABLE ::std::optional<::moq::clock_Instant> deadline() const;
 		RUST2_FFI_CALLABLE ::moq::clock_Deadline_poll_future poll();
@@ -1302,10 +1299,10 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::clock_Instant now() const;
 		RUST2_FFI_CALLABLE ::moq::clock_Wall wall() const;
 		RUST2_FFI_CALLABLE ::moq::duration suspended() const;
-		RUST2_FFI_CALLABLE void advance(::moq::duration duration_);
+		RUST2_FFI_CALLABLE void advance(::moq::duration duration);
 		RUST2_FFI_CALLABLE void step_wall(const ::moq::clock_Wall &wall);
 		RUST2_FFI_CALLABLE void set_drift(::std::int32_t ppm);
-		RUST2_FFI_CALLABLE void suspend(::moq::duration duration_);
+		RUST2_FFI_CALLABLE void suspend(::moq::duration duration);
 	};
 	class RUST2_FFI_CONSUMABLE clock_Rng {
 		RUST2_FFI_UNCONSUMED clock_Rng(clock_Rng &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1343,6 +1340,7 @@ namespace moq {
 		friend bool operator<=(const clock_Instant &a, const clock_Instant &b);
 		friend bool operator>(const clock_Instant &a, const clock_Instant &b);
 		friend bool operator>=(const clock_Instant &a, const clock_Instant &b);
+		friend ::std::weak_ordering operator<=>(const clock_Instant &a, const clock_Instant &b);
 		::moq::buf debug() const;
 		static ::moq::clock_Instant ZERO();
 		static ::moq::clock_Instant now();
@@ -1350,10 +1348,10 @@ namespace moq {
 		::moq::duration duration_since(const ::moq::clock_Instant &earlier) const;
 		::std::optional<::moq::duration> checked_duration_since(const ::moq::clock_Instant &earlier) const;
 		::moq::duration saturating_duration_since(const ::moq::clock_Instant &earlier) const;
-		::std::optional<::moq::clock_Instant> checked_add(::moq::duration duration_) const;
-		::std::optional<::moq::clock_Instant> checked_sub(::moq::duration duration_) const;
-		::moq::clock_Instant saturating_add(::moq::duration duration_) const;
-		::moq::clock_Instant saturating_sub(::moq::duration duration_) const;
+		::std::optional<::moq::clock_Instant> checked_add(::moq::duration duration) const;
+		::std::optional<::moq::clock_Instant> checked_sub(::moq::duration duration) const;
+		::moq::clock_Instant saturating_add(::moq::duration duration) const;
+		::moq::clock_Instant saturating_sub(::moq::duration duration) const;
 		::moq::Instant into_std() const;
 		static ::moq::clock_Instant from_std(const ::moq::Instant &at);
 	};
@@ -1370,33 +1368,30 @@ namespace moq {
 		friend bool operator<=(const clock_Wall &a, const clock_Wall &b);
 		friend bool operator>(const clock_Wall &a, const clock_Wall &b);
 		friend bool operator>=(const clock_Wall &a, const clock_Wall &b);
+		friend ::std::weak_ordering operator<=>(const clock_Wall &a, const clock_Wall &b);
 		::moq::buf debug() const;
 		static ::moq::clock_Wall UNIX_EPOCH();
 		static ::moq::clock_Wall from_unix_secs(::std::uint64_t secs);
 		static ::moq::clock_Wall now();
 		::std::optional<::moq::duration> checked_duration_since(const ::moq::clock_Wall &earlier) const;
 		::moq::duration saturating_duration_since(const ::moq::clock_Wall &earlier) const;
-		::std::optional<::moq::clock_Wall> checked_add(::moq::duration duration_) const;
-		::moq::clock_Wall saturating_add(::moq::duration duration_) const;
-		::std::optional<::moq::clock_Wall> checked_sub(::moq::duration duration_) const;
+		::std::optional<::moq::clock_Wall> checked_add(::moq::duration duration) const;
+		::moq::clock_Wall saturating_add(::moq::duration duration) const;
+		::std::optional<::moq::clock_Wall> checked_sub(::moq::duration duration) const;
 	};
 	inline bool operator==(const clock_Instant &a, const clock_Instant &b);
 	inline bool operator<(const clock_Instant &a, const clock_Instant &b);
 	inline bool operator<=(const clock_Instant &a, const clock_Instant &b);
 	inline bool operator>(const clock_Instant &a, const clock_Instant &b);
 	inline bool operator>=(const clock_Instant &a, const clock_Instant &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const clock_Instant &a, const clock_Instant &b);
-	#endif
 	inline bool operator==(const clock_Elapsed &a, const clock_Elapsed &b);
 	inline bool operator==(const clock_Wall &a, const clock_Wall &b);
 	inline bool operator<(const clock_Wall &a, const clock_Wall &b);
 	inline bool operator<=(const clock_Wall &a, const clock_Wall &b);
 	inline bool operator>(const clock_Wall &a, const clock_Wall &b);
 	inline bool operator>=(const clock_Wall &a, const clock_Wall &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const clock_Wall &a, const clock_Wall &b);
-	#endif
 	inline bool operator==(::moq::clock_MissedTickBehavior a, ::moq::clock_MissedTickBehavior b);
 	inline bool operator!=(::moq::clock_MissedTickBehavior a, ::moq::clock_MissedTickBehavior b);
 	inline ::moq::buf clock_MissedTickBehavior_debug(::moq::clock_MissedTickBehavior self);
@@ -1410,9 +1405,9 @@ namespace moq {
 	template <class F0> inline ::moq::clock_drive_future clock_drive(F0 &&poll);
 	inline ::moq::clock_Interval clock_interval(::moq::duration period);
 	inline ::moq::clock_Interval clock_interval_at(const ::moq::clock_Instant &start, ::moq::duration period);
-	inline ::moq::clock_sleep_future clock_sleep(::moq::duration duration_);
+	inline ::moq::clock_sleep_future clock_sleep(::moq::duration duration);
 	inline ::moq::clock_sleep_until_future clock_sleep_until(const ::moq::clock_Instant &at);
-	template <class F0> inline ::moq::clock_timeout_future<::moq::detail::payload_t<F0>, (::moq::detail::payload_throws<F0>)> clock_timeout(::moq::duration duration_, F0 future_);
+	template <class F0> inline ::moq::clock_timeout_future<::moq::detail::payload_t<F0>, (::moq::detail::payload_throws<F0>)> clock_timeout(::moq::duration duration, F0 future_);
 	template <class F0> inline ::moq::clock_timeout_at_future<::moq::detail::payload_t<F0>, (::moq::detail::payload_throws<F0>)> clock_timeout_at(const ::moq::clock_Instant &deadline, F0 future_);
 }
 #endif
@@ -1670,7 +1665,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED mux_Linger_unit(mux_Linger_unit &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		mux_Linger_unit &operator=(mux_Linger_unit &&other) noexcept = default;
 		static ::moq::duration DEFAULT();
-		static ::moq::mux_Linger_unit new_(::std::vector<::moq::broadcast_Producer> broadcasts, ::moq::duration duration_);
+		static ::moq::mux_Linger_unit new_(::std::vector<::moq::broadcast_Producer> broadcasts, ::moq::duration duration);
 		RUST2_FFI_CONSUMES ::moq::mux_Linger_unit_wait_future wait() &&;
 	};
 	class RUST2_FFI_CONSUMABLE mux_Pacer {
@@ -2984,7 +2979,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_AudioConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3024,7 +3019,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_BinaryConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3064,7 +3059,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_JsonConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3104,7 +3099,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_TextConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3144,7 +3139,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_VideoConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3185,7 +3180,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_hang_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3225,7 +3220,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_AudioConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3265,7 +3260,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_BinaryConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3305,7 +3300,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_JsonConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3345,7 +3340,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_TextConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3385,7 +3380,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_VideoConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3426,7 +3421,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_cts_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3466,7 +3461,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_AudioConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3506,7 +3501,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_BinaryConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3546,7 +3541,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_JsonConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3586,7 +3581,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_TextConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3626,7 +3621,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_VideoConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3667,7 +3662,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_fmp4_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3707,7 +3702,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_AudioConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3747,7 +3742,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_BinaryConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3787,7 +3782,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_JsonConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3827,7 +3822,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_TextConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3867,7 +3862,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_VideoConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3908,7 +3903,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_legacy_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3948,7 +3943,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_AudioConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -3988,7 +3983,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_BinaryConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4028,7 +4023,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_JsonConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4068,7 +4063,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_TextConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4108,7 +4103,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_VideoConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4149,7 +4144,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_loc_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4189,7 +4184,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_AudioConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_AudioConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_AudioConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4229,7 +4224,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_BinaryConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_BinaryConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_BinaryConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4269,7 +4264,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_JsonConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_JsonConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_JsonConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4309,7 +4304,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_TextConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_TextConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_TextConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4349,7 +4344,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_VideoConfig with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_VideoConfig with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire_VideoConfig with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -4390,7 +4385,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE void reorder(::moq::duration delay);
 		RUST2_FFI_CALLABLE void history(const ::moq::Timestamp &until);
 		RUST2_FFI_CALLABLE bool needs_keyframe() const;
-		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire with_buffer(::moq::duration duration_) &&;
+		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire with_buffer(::moq::duration duration) &&;
 		RUST2_FFI_CONSUMES ::moq::mux_container_Producer_raw_Wire with_bandwidth(::moq::bandwidth_Allocator allocator) &&;
 		RUST2_FFI_CALLABLE void report_skipped(::std::uint64_t frames) const;
 		RUST2_FFI_CALLABLE void report_bitrate(const ::moq::bandwidth_Rate &bitrate) const;
@@ -6308,6 +6303,7 @@ namespace moq {
 		friend bool operator<=(const Identity &a, const Identity &b);
 		friend bool operator>(const Identity &a, const Identity &b);
 		friend bool operator>=(const Identity &a, const Identity &b);
+		friend ::std::weak_ordering operator<=>(const Identity &a, const Identity &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
@@ -6326,6 +6322,7 @@ namespace moq {
 		friend bool operator<=(const Path &a, const Path &b);
 		friend bool operator>(const Path &a, const Path &b);
 		friend bool operator>=(const Path &a, const Path &b);
+		friend ::std::weak_ordering operator<=>(const Path &a, const Path &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
@@ -6355,6 +6352,7 @@ namespace moq {
 		friend bool operator<=(const Prefix &a, const Prefix &b);
 		friend bool operator>(const Prefix &a, const Prefix &b);
 		friend bool operator>=(const Prefix &a, const Prefix &b);
+		friend ::std::weak_ordering operator<=>(const Prefix &a, const Prefix &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
@@ -7770,6 +7768,7 @@ namespace moq {
 		friend bool operator<=(const Timescale &a, const Timescale &b);
 		friend bool operator>(const Timescale &a, const Timescale &b);
 		friend bool operator>=(const Timescale &a, const Timescale &b);
+		friend ::std::weak_ordering operator<=>(const Timescale &a, const Timescale &b);
 		::moq::buf to_string() const;
 		::moq::buf debug() const;
 		static ::moq::Timescale SECOND();
@@ -7786,6 +7785,7 @@ namespace moq {
 		friend bool operator<=(const Timestamp &a, const Timestamp &b);
 		friend bool operator>(const Timestamp &a, const Timestamp &b);
 		friend bool operator>=(const Timestamp &a, const Timestamp &b);
+		friend ::std::partial_ordering operator<=>(const Timestamp &a, const Timestamp &b);
 		::moq::buf debug() const;
 		static ::moq::Timestamp ZERO();
 		static ::moq::result<::moq::Timestamp, ::moq::TimeOverflow> new_(::std::uint64_t value, const ::moq::Timescale &scale);
@@ -8070,6 +8070,7 @@ namespace moq {
 		friend bool operator<=(const bandwidth_Rate &a, const bandwidth_Rate &b);
 		friend bool operator>(const bandwidth_Rate &a, const bandwidth_Rate &b);
 		friend bool operator>=(const bandwidth_Rate &a, const bandwidth_Rate &b);
+		friend ::std::weak_ordering operator<=>(const bandwidth_Rate &a, const bandwidth_Rate &b);
 		::moq::buf debug() const;
 		static bandwidth_Rate default_();
 		static ::moq::bandwidth_Rate ZERO();
@@ -8108,6 +8109,7 @@ namespace moq {
 		friend bool operator<=(const group_Info &a, const group_Info &b);
 		friend bool operator>(const group_Info &a, const group_Info &b);
 		friend bool operator>=(const group_Info &a, const group_Info &b);
+		friend ::std::weak_ordering operator<=>(const group_Info &a, const group_Info &b);
 		::moq::buf debug() const;
 	};
 	class track_Position {
@@ -8117,6 +8119,7 @@ namespace moq {
 		friend bool operator<=(const track_Position &a, const track_Position &b);
 		friend bool operator>(const track_Position &a, const track_Position &b);
 		friend bool operator>=(const track_Position &a, const track_Position &b);
+		friend ::std::weak_ordering operator<=>(const track_Position &a, const track_Position &b);
 		::moq::buf debug() const;
 		static track_Position default_();
 		::std::uint64_t group_get() const;
@@ -8146,6 +8149,7 @@ namespace moq {
 		friend bool operator<=(const track_Range &a, const track_Range &b);
 		friend bool operator>(const track_Range &a, const track_Range &b);
 		friend bool operator>=(const track_Range &a, const track_Range &b);
+		friend ::std::weak_ordering operator<=>(const track_Range &a, const track_Range &b);
 		::moq::buf debug() const;
 		static track_Range default_();
 		::moq::track_Range with_priority(::std::int8_t priority_) const;
@@ -8159,6 +8163,7 @@ namespace moq {
 		friend bool operator<=(const origin_Cost &a, const origin_Cost &b);
 		friend bool operator>(const origin_Cost &a, const origin_Cost &b);
 		friend bool operator>=(const origin_Cost &a, const origin_Cost &b);
+		friend ::std::weak_ordering operator<=>(const origin_Cost &a, const origin_Cost &b);
 		::moq::buf debug() const;
 		static origin_Cost default_();
 		static ::moq::origin_Cost new_(::std::uint64_t cost);
@@ -8171,6 +8176,7 @@ namespace moq {
 		friend bool operator<=(const origin_Priority &a, const origin_Priority &b);
 		friend bool operator>(const origin_Priority &a, const origin_Priority &b);
 		friend bool operator>=(const origin_Priority &a, const origin_Priority &b);
+		friend ::std::weak_ordering operator<=>(const origin_Priority &a, const origin_Priority &b);
 		::moq::buf debug() const;
 		static origin_Priority default_();
 		static ::moq::origin_Priority new_(::std::int8_t priority);
@@ -8276,32 +8282,19 @@ namespace moq {
 	};
 	struct transport_memory_Error_Closed {
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Identity &a, const Identity &b);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Path &a, const Path &b);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Prefix &a, const Prefix &b);
-	#endif
 	inline bool operator==(const TimeOverflow &a, const TimeOverflow &b);
 	inline bool operator==(const Timescale &a, const Timescale &b);
 	inline bool operator<(const Timescale &a, const Timescale &b);
 	inline bool operator<=(const Timescale &a, const Timescale &b);
 	inline bool operator>(const Timescale &a, const Timescale &b);
 	inline bool operator>=(const Timescale &a, const Timescale &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Timescale &a, const Timescale &b);
-	#endif
 	inline bool operator==(const Timestamp &a, const Timestamp &b);
 	inline bool operator<(const Timestamp &a, const Timestamp &b);
 	inline bool operator<=(const Timestamp &a, const Timestamp &b);
 	inline bool operator>(const Timestamp &a, const Timestamp &b);
 	inline bool operator>=(const Timestamp &a, const Timestamp &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::partial_ordering operator<=>(const Timestamp &a, const Timestamp &b);
-	#endif
 	inline bool operator==(const setup_Token &a, const setup_Token &b);
 	inline bool operator==(const stats_Content &a, const stats_Content &b);
 	inline bool operator==(const stats_Traffic &a, const stats_Traffic &b);
@@ -8321,35 +8314,27 @@ namespace moq {
 	inline bool operator<=(const bandwidth_Rate &a, const bandwidth_Rate &b);
 	inline bool operator>(const bandwidth_Rate &a, const bandwidth_Rate &b);
 	inline bool operator>=(const bandwidth_Rate &a, const bandwidth_Rate &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const bandwidth_Rate &a, const bandwidth_Rate &b);
-	#endif
 	inline bool operator==(const datagram_Datagram &a, const datagram_Datagram &b);
 	inline bool operator==(const group_Info &a, const group_Info &b);
 	inline bool operator<(const group_Info &a, const group_Info &b);
 	inline bool operator<=(const group_Info &a, const group_Info &b);
 	inline bool operator>(const group_Info &a, const group_Info &b);
 	inline bool operator>=(const group_Info &a, const group_Info &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const group_Info &a, const group_Info &b);
-	#endif
 	inline bool operator==(const track_Position &a, const track_Position &b);
 	inline bool operator<(const track_Position &a, const track_Position &b);
 	inline bool operator<=(const track_Position &a, const track_Position &b);
 	inline bool operator>(const track_Position &a, const track_Position &b);
 	inline bool operator>=(const track_Position &a, const track_Position &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const track_Position &a, const track_Position &b);
-	#endif
 	inline bool operator==(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	inline bool operator!=(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	inline bool operator<(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	inline bool operator<=(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	inline bool operator>(const ::moq::track_Start &a, const ::moq::track_Start &b);
 	inline bool operator>=(const ::moq::track_Start &a, const ::moq::track_Start &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const ::moq::track_Start &a, const ::moq::track_Start &b);
-	#endif
 	inline ::moq::buf track_Start_debug(const ::moq::track_Start &self);
 	inline ::moq::track_Start track_Start_LATEST();
 	inline bool operator==(const track_Range &a, const track_Range &b);
@@ -8357,25 +8342,19 @@ namespace moq {
 	inline bool operator<=(const track_Range &a, const track_Range &b);
 	inline bool operator>(const track_Range &a, const track_Range &b);
 	inline bool operator>=(const track_Range &a, const track_Range &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const track_Range &a, const track_Range &b);
-	#endif
 	inline bool operator==(const origin_Cost &a, const origin_Cost &b);
 	inline bool operator<(const origin_Cost &a, const origin_Cost &b);
 	inline bool operator<=(const origin_Cost &a, const origin_Cost &b);
 	inline bool operator>(const origin_Cost &a, const origin_Cost &b);
 	inline bool operator>=(const origin_Cost &a, const origin_Cost &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const origin_Cost &a, const origin_Cost &b);
-	#endif
 	inline bool operator==(const origin_Priority &a, const origin_Priority &b);
 	inline bool operator<(const origin_Priority &a, const origin_Priority &b);
 	inline bool operator<=(const origin_Priority &a, const origin_Priority &b);
 	inline bool operator>(const origin_Priority &a, const origin_Priority &b);
 	inline bool operator>=(const origin_Priority &a, const origin_Priority &b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const origin_Priority &a, const origin_Priority &b);
-	#endif
 	inline ::moq::buf EncodeError_to_string(::moq::EncodeError self);
 	inline ::moq::buf EncodeError_debug(::moq::EncodeError self);
 	inline bool operator==(const ::moq::InvalidPrefix &a, const ::moq::InvalidPrefix &b);
@@ -8482,9 +8461,7 @@ namespace moq {
 	inline bool operator<=(::moq::track_Order a, ::moq::track_Order b);
 	inline bool operator>(::moq::track_Order a, ::moq::track_Order b);
 	inline bool operator>=(::moq::track_Order a, ::moq::track_Order b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(::moq::track_Order a, ::moq::track_Order b);
-	#endif
 	inline ::moq::buf track_Order_debug(::moq::track_Order self);
 	inline track_Order track_Order_default();
 	inline bool operator==(::moq::origin_Link a, ::moq::origin_Link b);
@@ -8557,6 +8534,915 @@ namespace std {
 #include <android/log.h>
 #include <android/set_abort_message.h>
 #endif
+extern "C" ::std_ref moq_reborrow(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Park_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Park_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Waiter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Waiter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_WaiterList_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_WaiterList_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_DecodeError_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_DecodeError_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Driver_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Driver_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Identity_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Identity_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Path_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Path_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Prefix_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Prefix_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Prefixes_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Prefixes_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Server_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Server_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Session_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Session_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Client_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Client_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Versions_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Versions_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Clock_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Clock_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Deadline_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Deadline_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Deadlines_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Deadlines_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Entered_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Entered_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Manual_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Manual_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Rng_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Rng_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Interval_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_clock_Interval_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_coop_Budget_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_coop_Budget_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_Catalog_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_Catalog_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_Catalog_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_Catalog_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_Catalog_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_Catalog_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Clock_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Clock_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Ingest_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Ingest_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Linger_unit_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Linger_unit_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Pacer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Pacer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Binding_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Binding_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Source_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Source_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Backoff_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Backoff_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Client_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Client_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Connecting_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Connecting_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Connection_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Connection_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Log_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Log_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Server_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_Server_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Watch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Watch_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Requests_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Requests_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Request_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Request_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Issued_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Issued_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Grant_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Grant_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Handle_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Handle_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Credential_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Credential_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Token_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Token_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Tokens_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_auth_Tokens_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_goaway_Goaway_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_goaway_Goaway_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_goaway_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_goaway_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_path_Relative_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_path_Relative_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_reconnect_Dial_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_reconnect_Dial_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_reconnect_Dials_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_reconnect_Dials_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_server_Handshake_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_server_Handshake_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Tier_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Tier_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Snapshot_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Snapshot_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Report_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Report_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_TrafficEntry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_TrafficEntry_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_SessionEntry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_SessionEntry_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Registry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Registry_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Handle_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Handle_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Refusal_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Refusal_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_SessionInfo_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_SessionInfo_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Session_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Session_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Bill_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_stats_Bill_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_Probe_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_Probe_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Limit_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Limit_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Demand_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Demand_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Reservation_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Reservation_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Viewer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Viewer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Weak_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Weak_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Allocator_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Allocator_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Viewers_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Viewers_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_bandwidth_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_DatagramRequests_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_DatagramRequests_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Demand_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Demand_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Info_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Info_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Requests_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Requests_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Lister_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Lister_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Tracks_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_Tracks_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_TracksEvent_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_broadcast_TracksEvent_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_cache_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_cache_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_cache_Pool_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_cache_Pool_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_cache_PoolWeak_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_cache_PoolWeak_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_datagram_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_datagram_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_datagram_Request_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_datagram_Request_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_datagram_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_datagram_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_frame_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_frame_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_frame_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_frame_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Demand_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Demand_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Fetch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_group_Fetch_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_meta_Subscriber_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_meta_Subscriber_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_meta_Group_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_meta_Group_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_meta_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_meta_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Requests_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Requests_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Demand_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Demand_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Subscriber_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Subscriber_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Ordered_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Ordered_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Item_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Item_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Request_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Request_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Info_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Info_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_AbortHandle_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_AbortHandle_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Control_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Control_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Subscription_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_Subscription_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_FillGroups_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_track_FillGroups_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Following_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Following_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Claim_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Claim_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Driver_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Driver_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Request_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Request_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Route_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Route_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_RouteInfo_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_RouteInfo_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_RouteOptions_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_RouteOptions_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_RouteEvent_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_RouteEvent_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Routes_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_origin_Routes_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_announce_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_announce_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_announce_Event_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_announce_Event_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_announce_Announce_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_announce_Announce_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_stats_Snapshot_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_stats_Snapshot_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_stats_Snapshot_string_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_stats_Snapshot_string_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_stats_Rendition_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_stats_Rendition_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_stats_Transport_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_stats_Transport_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_echo_Snapshot_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_echo_Snapshot_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_echo_Snapshot_string_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_echo_Snapshot_string_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_echo_Rendition_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_echo_Rendition_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_echo_Arrival_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_echo_Arrival_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Observer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Observer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Report_echo_Snapshot_string_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Report_echo_Snapshot_string_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Report_stats_Snapshot_string_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Report_stats_Snapshot_string_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Thresholds_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Thresholds_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_TransportThresholds_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_TransportThresholds_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_PublisherThresholds_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_PublisherThresholds_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_ViewerThresholds_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_ViewerThresholds_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Evidence_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Evidence_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Connection_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Connection_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Rendition_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_health_Rendition_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Skipped_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Skipped_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Audio_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Audio_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Binary_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Binary_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Container_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Container_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Echo_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Echo_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Include_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Include_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Json_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Json_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Stats_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Stats_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Text_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Text_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Color_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Color_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Projection_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Projection_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Video_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_Video_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_VideoProperties_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_VideoProperties_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_hang_catalog_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Consumer_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Consumer_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Consumer_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Consumer_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Estimate_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Estimate_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Config_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Config_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Config_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Config_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Producer_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Producer_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Producer_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Producer_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Timebase_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Timebase_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Timebase_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Timebase_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Timebase_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Timebase_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Reserved_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Reserved_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Reserved_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Reserved_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Reserved_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_Reserved_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_VideoHint_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_VideoHint_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Read_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Read_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_hang_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_hang_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_cts_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_cts_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_fmp4_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_fmp4_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_legacy_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_legacy_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_loc_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_loc_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_raw_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Consumer_raw_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_hang_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_hang_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_cts_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_cts_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_fmp4_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_fmp4_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_legacy_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_legacy_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_loc_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_loc_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_raw_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_GroupConsumer_raw_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_hang_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_cts_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_fmp4_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_legacy_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_loc_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Finished_raw_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_hang_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_cts_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_fmp4_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_legacy_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_loc_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_AudioConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_AudioConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_BinaryConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_BinaryConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_JsonConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_JsonConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_TextConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_TextConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_VideoConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_VideoConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_Producer_raw_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_follow_Identities_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_follow_Identities_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_Demuxer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_Demuxer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_Demuxer_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_Demuxer_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_Demuxer_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_Demuxer_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_AudioInit_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_AudioInit_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_ContainerInit_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_ContainerInit_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_ContainerInit_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_ContainerInit_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_ContainerInit_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_ContainerInit_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_VideoInit_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_VideoInit_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_Track_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_Track_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_TrackStream_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_TrackStream_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Snapshot_Json_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Snapshot_Json_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Stream_Json_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Stream_Json_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Consumer_Json_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Consumer_Json_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Options_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_json_Options_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_rate_Grant_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_rate_Grant_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_rate_Policy_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_rate_Policy_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_rate_Control_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_rate_Control_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_select_Broadcast_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_select_Broadcast_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_select_Video_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_select_Video_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_select_Audio_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_select_Audio_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_sync_Track_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_sync_Track_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_sync_Producer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_sync_Producer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_sync_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_sync_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Identity_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Identity_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Connect_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Connect_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Listen_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Listen_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Serve_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Serve_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_PeerIdentity_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_PeerIdentity_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Certificates_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_Certificates_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_KeyLog_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_tls_KeyLog_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_client_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_client_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_connect_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_connect_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_connection_Monitor_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_connection_Monitor_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_listen_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_listen_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_quic_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_quic_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_server_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_server_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_server_Listener_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_server_Listener_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_server_Request_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_tokio_server_Request_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_memory_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_memory_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_memory_Session_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_memory_Session_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_memory_Closer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_transport_memory_Closer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_hang_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_hang_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_hang_Consumer_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_hang_Consumer_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_hang_Consumer_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_hang_Consumer_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_hang_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_hang_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_msf_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_msf_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_msf_Consumer_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_msf_Consumer_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_msf_Consumer_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_catalog_msf_Consumer_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_aac_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_aac_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_aac_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_aac_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_aac_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_aac_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_annexb_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_annexb_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_av1_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_av1_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_av1_Split_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_av1_Split_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_flac_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_flac_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Avc1_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Avc1_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Avcc_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Avcc_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Split_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h264_Split_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Hvc1_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Hvc1_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Hvcc_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Hvcc_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Split_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_h265_Split_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_mp3_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_mp3_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_opus_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_opus_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_vp8_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_vp8_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_vp9_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_codec_vp9_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Import_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Import_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Import_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Import_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Finished_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Finished_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Finished_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_flv_Finished_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Wire_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Wire_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Import_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Import_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Import_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Import_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Finished_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Finished_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Finished_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Finished_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Muxer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_fmp4_Muxer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Import_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Import_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Import_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Import_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Finished_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Finished_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Finished_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mkv_Finished_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mp4_Finish_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_mp4_Finish_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Mpegts_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Mpegts_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_PassthroughTrack_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_PassthroughTrack_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_PesPacket_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_PesPacket_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Program_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Program_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_SiEntry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_SiEntry_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Track_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Track_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Verbatim_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Verbatim_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Export_Consumer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Export_Consumer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Follower_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Follower_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Follower_Release_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Follower_Release_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Passthrough_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Passthrough_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Passthrough_unit_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Passthrough_unit_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Passthrough_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Passthrough_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Programs_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Programs_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Release_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Release_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Republish_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Republish_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Republished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Republished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Import_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Import_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Import_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Import_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Import_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Import_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Finished_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Finished_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Finished_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_Finished_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_container_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_container_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_container_Finished_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_container_Finished_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_container_Finished_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_container_Finished_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_track_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_import_track_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_passthrough_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_passthrough_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_passthrough_Finished_unit_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_passthrough_Finished_unit_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_passthrough_Finished_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_passthrough_Finished_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_programs_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_programs_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_republish_Finished_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_republish_Finished_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Report_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Report_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Snapshot_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Snapshot_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Stream_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Stream_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Export_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Export_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Release_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Release_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Log_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_mux_container_ts_stats_Log_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_Addrs_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_Addrs_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_cli_Deprecated_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_cli_Deprecated_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_Hold_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_Hold_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_tcp_TlsAcceptor_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_tcp_TlsAcceptor_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_accept_Health_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_accept_Health_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_json_Timed_Catalog_Extra_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_json_Timed_Catalog_Extra_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_json_Timed_Catalog_Ext_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_json_Timed_Catalog_Ext_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_json_Timed_Catalog_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_json_Timed_Catalog_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_json_Timed_Json_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_json_Timed_Json_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_ClientConfig_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_ClientConfig_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_RootCertStore_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_RootCertStore_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_pki_types_CertificateDer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_pki_types_CertificateDer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connect_Resolved_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connect_Resolved_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connection_Handover_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connection_Handover_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_websocket_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_websocket_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connection_Observation_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connection_Observation_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connection_Snapshot_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connection_Snapshot_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_listen_Resolved_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_listen_Resolved_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_tcp_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_tcp_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_unix_Config_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_unix_Config_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_listen_LoadBalancer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_listen_LoadBalancer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_listen_Reset_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_listen_Reset_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_Resolved_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_Resolved_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_kuic_sock_admission_Admission_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_kuic_sock_admission_Admission_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_websocket_Listener_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_websocket_Listener_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_demux_Demux_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_demux_Demux_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_server_Streams_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_server_Streams_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_server_QuicLimits_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_server_QuicLimits_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connect_Addr_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connect_Addr_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_pki_types_TrustAnchor_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_pki_types_TrustAnchor_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connection_Phase_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_connection_Phase_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_ServerId_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_ServerId_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_listen_Forward_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_listen_Forward_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_client_Resumption_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_client_Resumption_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_DistinguishedName_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_DistinguishedName_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_websocket_Resolved_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_websocket_Resolved_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_unix_Allow_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_unix_Allow_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_kuic_sock_admission_Admitted_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_kuic_sock_admission_Admitted_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_websocket_Error_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_websocket_Error_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_kuic_sock_demux_Counters_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_kuic_sock_demux_Counters_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_demux_WebRtc_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_demux_WebRtc_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_pki_types_Der_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_rustls_pki_types_Der_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_demux_Datagram_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_moq_tokio_quic_demux_Datagram_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_kuic_sock_demux_Pin_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_kuic_sock_demux_Pin_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Url_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Url_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Json_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_Json_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_IoError_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref moq_IoError_lend_mut(::std_ref, ::std_status *);
 namespace moq {
 	using namespace ::rs;
 	using bound = ::std_bound;
@@ -9826,12 +10712,10 @@ namespace moq {
 		friend bool operator<=(const Instant &a, const Instant &b);
 		friend bool operator>(const Instant &a, const Instant &b);
 		friend bool operator>=(const Instant &a, const Instant &b);
+		friend ::std::weak_ordering operator<=>(const Instant &a, const Instant &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Instant &a, const Instant &b);
-	#endif
 }
 namespace std {
 	template <> struct hash<::moq::Instant> {
@@ -9892,6 +10776,7 @@ namespace moq {
 		friend bool operator<=(const tokio_Duration &a, const tokio_Duration &b);
 		friend bool operator>(const tokio_Duration &a, const tokio_Duration &b);
 		friend bool operator>=(const tokio_Duration &a, const tokio_Duration &b);
+		friend ::std::weak_ordering operator<=>(const tokio_Duration &a, const tokio_Duration &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
@@ -10687,9 +11572,6 @@ namespace moq {
 	};
 	struct moq_tokio_connect_Error_MissingHost {
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const tokio_Duration &a, const tokio_Duration &b);
-	#endif
 	inline bool operator==(::moq::tokio_ConnectError a, ::moq::tokio_ConnectError b);
 	inline bool operator!=(::moq::tokio_ConnectError a, ::moq::tokio_ConnectError b);
 	inline ::moq::buf tokio_ConnectError_to_string(::moq::tokio_ConnectError self);
@@ -10762,9 +11644,7 @@ namespace moq {
 	inline bool operator<=(::moq::Level a, ::moq::Level b);
 	inline bool operator>(::moq::Level a, ::moq::Level b);
 	inline bool operator>=(::moq::Level a, ::moq::Level b);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(::moq::Level a, ::moq::Level b);
-	#endif
 	inline ::moq::buf Level_to_string(::moq::Level self);
 }
 #endif
@@ -10785,14 +11665,12 @@ namespace moq {
 		friend bool operator<=(const Url &a, const Url &b);
 		friend bool operator>(const Url &a, const Url &b);
 		friend bool operator>=(const Url &a, const Url &b);
+		friend ::std::weak_ordering operator<=>(const Url &a, const Url &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf to_string() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static ::moq::result<::moq::Url, ::moq::buf> parse(::moq::input input_);
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Url &a, const Url &b);
-	#endif
 }
 namespace std {
 	template <> struct hash<::moq::Url> {
@@ -10805,6 +11683,11 @@ namespace std {
 #ifndef RUST2_STD_HPP_
 #define RUST2_STD_HPP_
 #include "std.h"
+#if (defined(_MSVC_LANG) && _MSVC_LANG <= 202002L) || (!defined(_MSVC_LANG) && __cplusplus <= 202002L)
+#error "rust2 requires C++23 or later"
+#endif
+#include <span>
+#include <ranges>
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -10829,16 +11712,11 @@ namespace std {
 #include <utility>
 #include <variant>
 #include <vector>
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 #include <coroutine>
-#endif
-#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
 #include <compare>
-#endif
 #if defined(__clang__)
 #define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
 #define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
-#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
 #define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
 #define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
 #define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
@@ -10847,14 +11725,33 @@ namespace std {
 #else
 #define RUST2_FFI_OWNER(T)
 #define RUST2_FFI_POINTER(T)
-#define RUST2_FFI_LIFETIMEBOUND
 #define RUST2_FFI_CONSUMABLE
 #define RUST2_FFI_CALLABLE
 #define RUST2_FFI_CONSUMES
 #define RUST2_FFI_UNCONSUMED
 #define RUST2_FFI_MOVED_FROM
 #endif
+#if __has_cpp_attribute(clang::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
+#elif __has_cpp_attribute(msvc::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[msvc::lifetimebound]]
+#else
+#define RUST2_FFI_LIFETIMEBOUND
+#endif
 namespace rs {
+	template <class T> class ref;
+	template <class T> class ref_mut {
+		ref_mut(T &owner RUST2_FFI_LIFETIMEBOUND) requires requires;
+		: raw_(owner.lend_mut_());
+		ref_mut(T &&) = delete;
+	};
+	template <class T> class ref {
+		ref(const T &owner RUST2_FFI_LIFETIMEBOUND) requires requires;
+		: raw_(owner.lend_ref_());
+		ref(const T &&) = delete;
+		ref(ref_mut<T> parent) : raw_(T::reborrow_(parent.raw_));
+		T clone() const requires requires;
+	};
 	using u128 = ::std_u128;
 	using duration = ::std_duration;
 	using ipv4_addr = ::std_ipv4_addr;

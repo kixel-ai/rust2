@@ -37,15 +37,9 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#if __has_include(<version>)
 #include <version>
-#endif
-#ifdef __cpp_lib_span
 #include <span>
-#endif
-#ifdef __cpp_lib_ranges
 #include <ranges>
-#endif
 
 #include "api.hpp"
 
@@ -675,14 +669,12 @@ int checks() {
 		check(again.size() == 1 && std::get<0>(again[0]).str() == "a" && std::get<1>(again[0]).number() == 1,
 			"returned tickets pass back");
 	}
-#ifdef __cpp_lib_ranges
 	// A range whose end is a sentinel of another type than its begin.
 	{
 		std::vector<std::string> letters{"p", "q", "r"};
 		auto taken = api::counters(letters | std::views::take_while([](const std::string &n) { return n != "r"; }));
 		check(taken.size() == 2 && taken[1].name().str() == "q", "a sentinel range passes");
 	}
-#endif
 	// A kept closure, called on another thread after the call that took it returned.
 	check(api::Spawned::new_([] { return 7; }).join() == 7, "a kept closure runs on another thread");
 	// A returned `Vec<&Token>` holds clones, which the vector drops.
@@ -1040,7 +1032,6 @@ int futures() {
 		check(channel.recv().get().str() == "raced", "a task destroyed mid-post loses nothing");
 	}
 
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 	// Awaited in a coroutine, resumed on the executor.
 	{
 		struct detached {
@@ -1061,31 +1052,31 @@ int futures() {
 			};
 			std::coroutine_handle<promise_type> handle;
 		};
-		std::string got;
-		auto read = [&](api::Channel &ch) -> detached {
+		struct received { std::string text; std::uint32_t number = 0; };
+		received got;
+		auto read = [&q](api::Channel &ch, received &output) -> detached {
 			api::buf payload = co_await ch.recv().via(q.executor());
-			got = payload.str();
+			output.text = payload.str();
 			std::uint32_t value = co_await api::yielded(3).via(q.executor());
-			got += std::to_string(value);
+			output.number = value;
 		};
-		detached coroutine = read(channel);
+		detached coroutine = read(channel, got);
 		channel.send("awaited");
 		q.drain();
-		check(coroutine.handle.done() && got == "awaited3", "co_await resumes with each output");
+		check(coroutine.handle.done() && got.text == "awaited" && got.number == 3, "co_await resumes with each output");
 		coroutine.handle.destroy();
 
 		// Destroyed while suspended, the coroutine cancels its receive, which loses nothing.
-		got.clear();
-		detached cancelled = read(channel);
+		received discarded;
+		detached cancelled = read(channel, discarded);
 		q.drain();
 		channel.send("again");
 		cancelled.handle.destroy();
 		q.drain();
-		check(got.empty(), "a destroyed coroutine never resumes");
+		check(discarded.text.empty() && discarded.number == 0, "a destroyed coroutine never resumes");
 		auto payload = channel.recv().get();
 		check(payload.str() == "again", "a destroyed coroutine's receive loses nothing");
 	}
-#endif
 	std::printf("futures ok\n");
 	return 0;
 }
@@ -1255,12 +1246,10 @@ int lifetimes() {
 		{
 			api::buf bytes = api::token_bytes(9, 3);
 			check(api::dropped() == before && bytes.size() == 3 && bytes.data()[2] == 9, "bytes hold their owner");
-#ifdef __cpp_lib_span
 			// From C++20, a view is a contiguous range: a span of it, and a view of a span.
 			std::span<const std::uint8_t> span = api::view(bytes);
 			check(span.size() == 3 && span[0] == 9, "a view converts to a span");
 			check(api::len(span) == 3, "a span converts to a view");
-#endif
 		}
 		check(api::dropped() == before + 1, "bytes free their owner");
 	}
@@ -1279,12 +1268,10 @@ int lifetimes() {
 		check(api::sum_lists(owned, std::nullopt, std::vector<std::int32_t>{4}) == 7 &&
 		          api::sum_lists({}, api::slice<std::int32_t>(owned), std::nullopt) == 3,
 		      "a slice stands in for an owned Vec and in an option");
-#ifdef __cpp_lib_span
 		std::span<const std::uint32_t> span = vector;
 		check(api::sum_u32(span) == 6, "a span is a slice");
 		std::span<const std::uint32_t> back = api::slice<std::uint32_t>(vector);
 		check(back.size() == 3 && back[2] == 3, "a slice converts to a span");
-#endif
 	}
 
 	forwarding();
@@ -1361,6 +1348,21 @@ int broken(const char *which) {
 		api::Ledger ledger = api::Ledger::new_();
 		api::Draft draft = ledger.edit().value();
 		ledger.published();
+	} else if (std::strcmp(which, "owner destroyed") == 0) {
+		std::optional<rs::ref<api::Counter>> saved;
+		{
+			auto owner = api::Counter::new_("c", 42);
+			saved.emplace(owner);
+			check(saved->clone().get() == 42, "stored borrow reads its live owner");
+		}
+		(void)saved->clone();
+	} else if (std::strcmp(which, "parent mutated") == 0) {
+		auto owner = api::Counter::new_("c", 42);
+		rs::ref_mut<api::Counter> parent = owner;
+		rs::ref<api::Counter> saved = parent;
+		check(saved->get() == 42, "a shared reborrow reads its parent through a proxy");
+		parent->rename("renamed");
+		(void)saved.clone();
 	} else if (std::strcmp(which, "outlived") == 0) {
 		api::Meters meters = api::Meters::new_();
 		api::Meter first = meters.first();
@@ -1703,6 +1705,11 @@ void operator delete(void *p, std::size_t) noexcept {
 	std::free(p);
 }
 #endif
+
+static_assert(std::is_convertible_v<const api::Counter &, rs::ref<api::Counter>>);
+static_assert(std::is_convertible_v<api::Counter &, rs::ref_mut<api::Counter>>);
+static_assert(!std::is_convertible_v<api::Counter &&, rs::ref<api::Counter>>);
+static_assert(!std::is_convertible_v<api::Counter &&, rs::ref_mut<api::Counter>>);
 
 int main(int argc, char **argv) {
 #ifdef _WIN32

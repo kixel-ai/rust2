@@ -13,6 +13,12 @@
 
 #include "std.h"
 
+#if (defined(_MSVC_LANG) && _MSVC_LANG <= 202002L) || (!defined(_MSVC_LANG) && __cplusplus <= 202002L)
+#error "rust2 requires C++23 or later"
+#endif
+
+#include <span>
+#include <ranges>
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -37,12 +43,8 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 #include <coroutine>
-#endif
-#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
 #include <compare>
-#endif
 
 // Clang's checks of ownership, which a caller enables with `-Wconsumed -Wdangling`, and
 // from Clang 23 `-Wlifetime-safety`: an object is used after a move, or a view outlives
@@ -52,7 +54,6 @@
 #if defined(__clang__)
 #define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
 #define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
-#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
 #define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
 #define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
 #define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
@@ -61,7 +62,6 @@
 #else
 #define RUST2_FFI_OWNER(T)
 #define RUST2_FFI_POINTER(T)
-#define RUST2_FFI_LIFETIMEBOUND
 #define RUST2_FFI_CONSUMABLE
 #define RUST2_FFI_CALLABLE
 #define RUST2_FFI_CONSUMES
@@ -69,7 +69,83 @@
 #define RUST2_FFI_MOVED_FROM
 #endif
 
+#if __has_cpp_attribute(clang::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
+#elif __has_cpp_attribute(msvc::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[msvc::lifetimebound]]
+#else
+#define RUST2_FFI_LIFETIMEBOUND
+#endif
+
 namespace rs {
+
+namespace detail {
+struct access;
+
+template <class T>
+struct ref_proxy;
+
+template <class T>
+struct ref_mut_proxy;
+
+template <class T>
+struct ref_proxy {
+	::std_ref raw_;
+	explicit ref_proxy(::std_ref raw) noexcept : raw_(raw) {}
+};
+
+template <class T>
+struct ref_mut_proxy {
+	::std_ref raw_;
+	explicit ref_mut_proxy(::std_ref raw) noexcept : raw_(raw) {}
+};
+}
+
+template <class T>
+class ref;
+
+// A mutable Rust loan. Copies name the same checked loan.
+template <class T>
+class ref_mut {
+	friend struct detail::access;
+	friend class ref<T>;
+	::std_ref raw_;
+	explicit ref_mut(::std_ref raw) noexcept : raw_(raw) {}
+
+public:
+	ref_mut(T &owner RUST2_FFI_LIFETIMEBOUND) requires requires { owner.lend_mut_(); }
+	    : raw_(owner.lend_mut_()) {}
+	ref_mut(T &&) = delete;
+
+	detail::ref_mut_proxy<T> operator->() noexcept {
+		return detail::ref_mut_proxy<T>{raw_};
+	}
+	const detail::ref_mut_proxy<T> operator->() const noexcept {
+		return detail::ref_mut_proxy<T>{raw_};
+	}
+};
+
+// A shared Rust loan, invalidated by mutation or destruction of any lender.
+template <class T>
+class ref {
+	friend struct detail::access;
+	::std_ref raw_;
+	explicit ref(::std_ref raw) noexcept : raw_(raw) {}
+
+public:
+	ref(const T &owner RUST2_FFI_LIFETIMEBOUND) requires requires { owner.lend_ref_(); }
+	    : raw_(owner.lend_ref_()) {}
+	ref(const T &&) = delete;
+	ref(ref_mut<T> parent) : raw_(T::reborrow_(parent.raw_)) {}
+
+	detail::ref_proxy<T> operator->() const noexcept {
+		return detail::ref_proxy<T>{raw_};
+	}
+
+	T clone() const requires requires { T::clone_ref_(raw_); } {
+		return T::clone_ref_(raw_);
+	}
+};
 
 // std.h's plain values, which C++ takes as they are.
 using u128 = ::std_u128;
@@ -195,7 +271,6 @@ inline bool greater_equal(::std::int8_t c) noexcept {
 	return c == 0 || c == 1;
 }
 
-#if defined(__cpp_lib_three_way_comparison)
 // A `partial_cmp`'s result as C++20's ordering of it.
 inline ::std::partial_ordering partial_ordering(::std::int8_t c) noexcept {
 	switch (c) {
@@ -215,7 +290,6 @@ inline ::std::partial_ordering partial_ordering(::std::int8_t c) noexcept {
 inline ::std::weak_ordering weak_ordering(::std::int8_t c) noexcept {
 	return c < 0 ? ::std::weak_ordering::less : c > 0 ? ::std::weak_ordering::greater : ::std::weak_ordering::equivalent;
 }
-#endif
 
 // A `[u8; N]`'s C struct, of its bytes, and back.
 template <class C, ::std::size_t N> C lower_array(const ::std::array<::std::uint8_t, N> &a) noexcept {
@@ -1284,6 +1358,11 @@ namespace detail {
 
 // What generated classes keep private, for the generated code.
 struct access {
+	template <class T>
+	static ::std_ref loan(const T &r) noexcept {
+		return r.raw_;
+	}
+
 	static c_buf raw(const view &v) noexcept {
 		return c_buf{v.data_, v.size_, nullptr};
 	}
@@ -1342,6 +1421,15 @@ struct access {
 	template <class T, class R>
 	static T wrap(R *raw) {
 		return T(decltype(T::raw_)(raw));
+	}
+	// A checked borrow returned by a C `_ref` twin.
+	template <class T>
+	static ::rs::ref<T> borrow(::std_ref raw) noexcept {
+		return ::rs::ref<T>(raw);
+	}
+	template <class T>
+	static ::rs::ref_mut<T> borrow_mut(::std_ref raw) noexcept {
+		return ::rs::ref_mut<T>(raw);
 	}
 	// The handle `raw` of an `Arc` Rust returned, owned by a `T` whose copies share it.
 	template <class T, class R>
@@ -1756,7 +1844,6 @@ task future<Op>::then(Exec exec, F f, E on_error) && {
 	return t;
 }
 
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 namespace detail {
 
 template <class Op, class Exec>
@@ -1812,7 +1899,6 @@ template <class Exec>
 auto future<Op>::via(Exec exec) && {
 	return detail::awaiter<Op, Exec>(::std::exchange(raw_, nullptr), ::std::move(exec));
 }
-#endif
 
 } // namespace rs
 
