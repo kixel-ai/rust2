@@ -11,3 +11,8 @@ pub fn reversed(mut bytes: Vec<u8>) -> Vec<u8> {
 pub fn doubled(duration: std::time::Duration) -> std::time::Duration {
 	duration * 2
 }
+
+/// Accept both kinds of permanent borrow from a second export.
+pub fn intern(text: &'static str, bytes: &'static [u8]) -> bool {
+	text.as_bytes() == bytes
+}

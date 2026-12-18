@@ -187,7 +187,7 @@ def main(exe, socket):
         raise RuntimeError("run through vango-affected.sh in its temporary checkout")
     base = scratch / "pristine"
     # Only selection needs the daemon. Every independent full run disables it.
-    core = [exe, "test", "-p", "moq-net", "--no-fail-fast", "-v"]
+    core = [exe, "test", "--no-clippy", "--allow-warnings", "-p", "moq-net", "-v"]
     index = ["--socket", socket]
     baseline, failures = run([exe, "__vango_coverage", *core[2:]], scratch / "core-index", *index)
     if failures:

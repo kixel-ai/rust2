@@ -1,0 +1,18 @@
+[package]
+name = "codecs-fixture"
+description = "Browser WebCodecs a crate drives through rust2-web-codecs, which only the web binding exports, its frames crossing by token"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# The export's prefix.
+[lib]
+name = "codecs"
+
+[dependencies]
+rust2-web-codecs = { path = "../../../web/codecs" }
+rust2-web-host = { path = "../../../web/host" }
+
+[lints]
+workspace = true

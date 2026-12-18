@@ -594,3 +594,21 @@ public final class _BufOwner: @unchecked Swift.Sendable {
 		return vtable.load(as: std_vtable.self)
 	}
 }
+
+/// Text to intern permanently in each receiving library.
+public struct StaticStr: Swift.Sendable {
+	public let value: Swift.String
+
+	@inlinable public init(_ text: Swift.String) {
+		value = text
+	}
+}
+
+/// A snapshot to intern permanently in each receiving library.
+public struct StaticBytes: Swift.Sendable {
+	public let value: Bytes
+
+	@inlinable public init(_ bytes: some Swift.Sequence<Swift.UInt8>) {
+		value = Bytes(bytes)
+	}
+}

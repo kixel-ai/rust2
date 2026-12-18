@@ -569,6 +569,14 @@ int check(bool ok, const char *what) {
 // What the transcript's script says only in Rust: C++'s own copies, hashes, ranges, and
 // operators, each checked by an assertion.
 int checks() {
+	{
+		std::vector<std::uint8_t> source{1, 2};
+		rs::static_bytes snapshot(source);
+		source[0] = 9;
+		auto der = api::Der::from_slice(snapshot);
+		check(der.bytes().data()[0] == 1, "static_bytes snapshots its input");
+	}
+
 	// Names of the macros `<cassert>`, `<cerrno>`, and `<cstddef>` define, and a field and a
 	// parameter of `errno`'s name, which each take a trailing `_` rather than expand.
 	{
@@ -1284,7 +1292,9 @@ int broken(const char *which) {
 		return 1;
 	}
 #endif
-	if (std::strcmp(which, "moved") == 0) {
+	if (std::strcmp(which, "static utf8") == 0) {
+		(void)rs::static_str("\xed\xa0\x80");
+	} else if (std::strcmp(which, "moved") == 0) {
 		api::Counter c = api::Counter::new_("c", 0);
 		api::Counter &same = c;
 		api::Label label = std::move(c).into_label(std::nullopt);

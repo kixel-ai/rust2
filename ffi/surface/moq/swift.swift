@@ -1667,7 +1667,7 @@ public struct Path: ~Copyable, @unchecked Sendable {
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> Path
 	@inlinable public static func new(_ s: Swift.String) throws -> Path
-	@inlinable public static func fromStatic(_ s: Swift.String) -> Path
+	@inlinable public static func fromStatic(_ s: StaticStr) -> Path
 	@inlinable public func hasPrefix(_ prefix: borrowing Path) throws -> Swift.Bool
 	@inlinable public func stripPrefix(_ prefix: borrowing Path) throws -> Path?
 	@inlinable public func head(_ n: Swift.UInt) throws -> Path?
@@ -7834,7 +7834,7 @@ public struct MoqTokioTcpTlsAcceptor: ~Copyable, @unchecked Sendable {
 public struct MoqTokioAcceptHealth: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> MoqTokioAcceptHealth
-	@inlinable public static func new(_ listener: Swift.String) -> MoqTokioAcceptHealth
+	@inlinable public static func new(_ listener: StaticStr) -> MoqTokioAcceptHealth
 	@inlinable public func listener() throws -> Swift.String
 	@inlinable public func accepted() throws
 	@inlinable public func failed(_ err: IoError) throws -> RustDuration?
@@ -7947,7 +7947,7 @@ public struct RustlsPkiTypesCertificateDer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> RustlsPkiTypesCertificateDer
 	@inlinable public static func == (a: borrowing RustlsPkiTypesCertificateDer, b: borrowing RustlsPkiTypesCertificateDer) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
-	@inlinable public static func fromSlice(_ bytes: borrowing Swift.Span<Swift.UInt8>) -> RustlsPkiTypesCertificateDer
+	@inlinable public static func fromSlice(_ bytes: borrowing StaticBytes) -> RustlsPkiTypesCertificateDer
 	@inlinable public consuming func intoOwned() throws -> RustlsPkiTypesCertificateDer
 }
 #if compiler(>=6.4)
@@ -8252,7 +8252,7 @@ public struct RustlsPkiTypesDer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> RustlsPkiTypesDer
 	@inlinable public static func == (a: borrowing RustlsPkiTypesDer, b: borrowing RustlsPkiTypesDer) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
-	@inlinable public static func fromSlice(_ der: borrowing Swift.Span<Swift.UInt8>) -> RustlsPkiTypesDer
+	@inlinable public static func fromSlice(_ der: borrowing StaticBytes) -> RustlsPkiTypesDer
 }
 #if compiler(>=6.4)
 extension RustlsPkiTypesDer: Hashable {}
@@ -8557,4 +8557,12 @@ extension SeekableReader {
 public final class _BufOwner: @unchecked Swift.Sendable {
 	@unsafe @inlinable public init(unsafeBuf buf: std_buf)
 	@unsafe @inlinable public func unsafeShare(_ raw: UnsafeRawBufferPointer) -> std_buf
+}
+public struct StaticStr: Swift.Sendable {
+	public let value: Swift.String
+	@inlinable public init(_ text: Swift.String)
+}
+public struct StaticBytes: Swift.Sendable {
+	public let value: Bytes
+	@inlinable public init(_ bytes: some Swift.Sequence<Swift.UInt8>)
 }

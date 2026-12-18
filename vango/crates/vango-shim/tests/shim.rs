@@ -1,9 +1,6 @@
 //! Stock Cargo builds through the shim against a live daemon, compared with what an uncached build does.
 #![cfg(any(target_os = "linux", target_os = "macos", windows))]
 
-#[cfg(windows)]
-use rust2_step::msvc;
-
 use std::{
 	env, fs,
 	path::{Path, PathBuf},
@@ -16,6 +13,24 @@ use tempfile::TempDir;
 use vango_cache::{Client, Config, Daemon, Endpoint, Namespace, Stats};
 
 const SHIM: &str = env!("CARGO_BIN_EXE_vango-shim");
+
+#[cfg(windows)]
+const TESTS: rust2_step::Tests = rust2_step::tests!("vango-shim");
+
+#[cfg(windows)]
+fn msvc() -> &'static std::collections::BTreeMap<String, String> {
+	use std::{collections::BTreeMap, sync::OnceLock};
+	static TOOLS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+	TESTS.once(&TOOLS, "msvc", || {
+		let tools = rust2_step::msvc().unwrap();
+		BTreeMap::from([
+			("PATH".into(), tools.path.clone()),
+			("INCLUDE".into(), tools.include.clone()),
+			("LIB".into(), tools.lib.clone()),
+			("LIBPATH".into(), tools.libpath.clone()),
+		])
+	})
+}
 
 struct Fixture {
 	root: TempDir,
@@ -127,11 +142,11 @@ impl Fixture {
 		command.env_remove("LD_LIBRARY_PATH");
 		#[cfg(windows)]
 		{
-			let tools = msvc().unwrap();
-			tools.configure(&mut command);
+			let tools = msvc();
+			command.envs(tools);
 			// Outside the checkout rustup has no override, and may have no default toolchain.
 			let cargo = PathBuf::from(env::var_os("CARGO").unwrap());
-			let search = &tools.path;
+			let search = &tools["PATH"];
 			let path =
 				env::join_paths(std::iter::once(cargo.parent().unwrap().to_owned()).chain(env::split_paths(search)))
 					.unwrap();
@@ -182,7 +197,7 @@ impl Fixture {
 		}
 		let real = PathBuf::from(env::var("CARGO").unwrap());
 		#[cfg(windows)]
-		let search = std::ffi::OsString::from(&msvc().unwrap().path);
+		let search = &msvc()["PATH"];
 		#[cfg(unix)]
 		let search = env::var_os("PATH").unwrap();
 		let path = env::join_paths(
@@ -390,7 +405,7 @@ fn developer_shell_selects_only_its_target() {
 		fixture.run(command);
 		fixture.cargo(&ws, &["clean"]);
 	};
-	let lib = &msvc().unwrap().lib;
+	let lib = &msvc()["LIB"];
 	build("arm64", lib);
 	assert_eq!(fixture.stats().actions, 0);
 	let missing = fixture.path("missing");
@@ -400,6 +415,59 @@ fn developer_shell_selects_only_its_target() {
 	fs::create_dir(missing).unwrap();
 	build("x64", &search);
 	assert_eq!(fixture.stats().actions, 2);
+}
+
+#[cfg(windows)]
+#[test]
+fn msvc_library_contents_and_shadowing() {
+	let fixture = Fixture::new();
+	let ws = fixture.path("linked");
+	write(
+		&ws.join("Cargo.toml"),
+		"[package]\nname = \"linked\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+	);
+	write(
+		&ws.join("src/main.rs"),
+		"unsafe extern \"C\" { fn marker() -> i32; }\nfn main() { println!(\"{}\", unsafe { marker() }); }\n",
+	);
+	let early = fixture.path("early");
+	let late = fixture.path("late");
+	fs::create_dir(&early).unwrap();
+	fs::create_dir(&late).unwrap();
+	let lib = format!("{};{};{}", early.display(), late.display(), msvc()["LIB"]);
+	let archive = |dir: &Path, value: u32| {
+		write(
+			&ws.join("marker.c"),
+			&format!("int marker(void) {{ return {value}; }}\n"),
+		);
+		run(fixture.command(&ws, "cl.exe").args(["/nologo", "/c", "marker.c"]));
+		run(fixture
+			.command(&ws, "lib.exe")
+			.args(["/nologo", "marker.obj"])
+			.arg(format!("/out:{}", dir.join("marker.lib").display())));
+	};
+	let build = || {
+		let mut command = fixture.command(&ws, &env::var("CARGO").unwrap());
+		command
+			.arg("build")
+			.env("LIB", &lib)
+			.env("RUSTFLAGS", "-Clink-arg=marker.lib");
+		fixture.run(command);
+		let output = run(Command::new(ws.join("target/debug/linked.exe")));
+		fixture.cargo(&ws, &["clean"]);
+		String::from_utf8(output.stdout).unwrap()
+	};
+	archive(&late, 1);
+	write(&early.join("unused.lib"), "unused");
+	assert_eq!(build(), "1\n");
+	write(&early.join("unused.lib"), "changed");
+	assert_eq!(build(), "1\n");
+	assert_eq!(fixture.stats().local_hits, 1);
+	archive(&late, 2);
+	assert_eq!(build(), "2\n");
+	archive(&early, 3);
+	assert_eq!(build(), "3\n");
+	assert_eq!(fixture.stats().local_hits, 1);
 }
 
 #[cfg(windows)]
@@ -1018,14 +1086,14 @@ fn unwritable_cache_home_still_caches() {
 fn inherited_linker_variables_leave_other_children_alone() {
 	// A proc macro or build step that rustc starts inherits the variables the trampoline reads, and may run
 	// the shim again, such as through `cargo`. Only the trampoline itself links.
-	let fixture = Fixture::new();
+	let root = tempfile::tempdir().unwrap();
 	let rustc = env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
 	let mut command = Command::new(SHIM);
 	command
 		.args([&rustc, "--version"])
-		.env("VANGO_SHIM_TRAMPOLINE", fixture.path("link/cc"))
-		.env("VANGO_SHIM_LINKER", fixture.path("missing-linker"))
-		.env("VANGO_SHIM_LINK_REPORT", fixture.path("report"))
+		.env("VANGO_SHIM_TRAMPOLINE", root.path().join("link/cc"))
+		.env("VANGO_SHIM_LINKER", root.path().join("missing-linker"))
+		.env("VANGO_SHIM_LINK_REPORT", root.path().join("report"))
 		.env("VANGO_SHIM_TARGET", "x86_64-unknown-linux-gnu");
 	let output = String::from_utf8(run(command).stdout).unwrap();
 	assert!(output.starts_with("rustc "), "{output}");

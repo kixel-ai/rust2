@@ -7183,7 +7183,7 @@ type Path struct {
 func NewPath(s p_std.Str) (*Path, error)
 func PathDefault() *Path
 func PathEmpty() *Path
-func PathFromStatic(s p_std.Str) *Path
+func PathFromStatic(s p_std.StaticStr) *Path
 func (self *Path) AsStr() (p_std.Str, error)
 func (self *Path) Clone() (*Path, error)
 func (self *Path) Close() error
@@ -8981,7 +8981,7 @@ TYPES
 type CertificateDer struct {
 	Handle_ *p_rt.Handle_
 }
-func CertificateDerFromSlice(bytes p_std.Bytes) *CertificateDer
+func CertificateDerFromSlice(bytes p_std.StaticBytes) *CertificateDer
 func (self *CertificateDer) Clone() (*CertificateDer, error)
 func (self *CertificateDer) Close() error
 func (self *CertificateDer) Equal(other *CertificateDer) (bool, error)
@@ -8990,7 +8990,7 @@ func (self *CertificateDer) IntoOwned() (*CertificateDer, error)
 type Der struct {
 	Handle_ *p_rt.Handle_
 }
-func DerFromSlice(der p_std.Bytes) *Der
+func DerFromSlice(der p_std.StaticBytes) *Der
 func (self *Der) Clone() (*Der, error)
 func (self *Der) Close() error
 func (self *Der) Equal(other *Der) (bool, error)
@@ -9055,7 +9055,7 @@ func (self AcceptFailure) String() string
 type AcceptHealth struct {
 	Handle_ *p_rt.Handle_
 }
-func NewAcceptHealth(listener p_std.Str) *AcceptHealth
+func NewAcceptHealth(listener p_std.StaticStr) *AcceptHealth
 func (self *AcceptHealth) Accepted() error
 func (self *AcceptHealth) Clone() (*AcceptHealth, error)
 func (self *AcceptHealth) Close() error
@@ -10067,6 +10067,15 @@ type StartSeeker interface {
 	io.ReadSeeker
 	SeekStart(offset uint64) (uint64, error)
 }
+type StaticBytes struct {
+}
+func NewStaticBytes(data []byte) StaticBytes
+func (b StaticBytes) Data() string
+type StaticStr struct {
+}
+func NewStaticStr(text Str) StaticStr
+func StaticStrOf(text string) (StaticStr, error)
+func (s StaticStr) String() string
 type Str struct {
 }
 func StrOf(s string) (Str, error)

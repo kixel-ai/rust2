@@ -2585,6 +2585,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-web-codecs"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-web-harness"
 version = "0.1.0"
 dependencies = [
@@ -2595,6 +2604,43 @@ dependencies = [
 [[package]]
 name = "rust2-web-host"
 version = "0.0.0"
+
+[[package]]
+name = "rust2-web-message"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "rust2-web-message-derive",
+]
+
+[[package]]
+name = "rust2-web-message-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "rust2-web-streams"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "rust2-web-host",
+]
+
+[[package]]
+name = "rust2-web-transport"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "http",
+ "kio",
+ "rust2-web-host",
+ "rust2-web-streams",
+ "url",
+]
 
 [[package]]
 name = "rust2-wire"

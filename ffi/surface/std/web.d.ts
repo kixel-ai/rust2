@@ -107,6 +107,7 @@ export interface Reader {
 }
 export type Call<T> = Promise<T> & {
     cancel(): void;
+    withSignal(signal: AbortSignal): Call<T>;
 };
 export declare class Cancelled extends Error {
     constructor();
@@ -139,6 +140,7 @@ export declare function i128Words(v: i128): [number, number, number, number];
 export interface Lender {
     at(lent: unknown, b: Bytes, i: number): number;
     slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+    copyInto?(lent: unknown, b: Bytes, from: number, into: Uint8Array): void;
     clone(lent: unknown, b: Bytes): Bytes;
     free(lent: unknown, b: Bytes): void;
 }
@@ -169,8 +171,20 @@ export declare class Str {
 }
 export declare function str(text: string): Str;
 export declare function strFromUtf8(utf8: Uint8Array): Str;
-export declare function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str;
-export declare function strUtf8(s: Str): Uint8Array<ArrayBuffer>;
+export declare function strUtf8Length(s: Str): number;
+export declare function strUtf8Into(s: Str, into: Uint8Array, at: number): void;
+export declare class StaticStr {
+    #private;
+    constructor(text: string | Str);
+}
+export declare function staticStrLength(v: StaticStr): number;
+export declare function staticStrInto(v: StaticStr, into: Uint8Array, at: number): void;
+export declare class StaticBytes {
+    #private;
+    constructor(bytes: Uint8Array);
+}
+export declare function staticBytesLength(v: StaticBytes): number;
+export declare function staticBytesInto(v: StaticBytes, into: Uint8Array, at: number): void;
 export declare class Char {
     #private;
     private constructor();
@@ -193,7 +207,7 @@ export declare function nonZero(v: number): NonZero<number>;
 export declare function nonZero<T extends Integer>(v: T): NonZero<T>;
 export declare function nonZeroGet<T extends Integer>(n: NonZero<T>): T;
 export declare function statusError(n: number, what: string, holder?: string): Error;
-export declare function registerCall(call: Call<unknown>, cancel: () => void): void;
+export declare function registerCall(call: Call<unknown>, cancel: (reason: unknown) => void): () => void;
 export declare function callCancel(promise: Promise<unknown>): (() => void) | undefined;
 export declare function ready<T>(value: T): Call<T>;
 export declare function failed<T>(error: unknown): Call<T>;
@@ -280,4 +294,13 @@ export declare function refRead(v: unknown, ops: RefOps, tag?: string): RawRef |
 export declare function isRef(v: unknown): boolean;
 export type Stream<T> = AsyncIterableIterator<T>;
 export declare function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T>;
+export declare function readableStream<T>(items: AsyncIterable<T>): ReadableStream<T>;
+export type ByteChunk = Bytes | Uint8Array;
+export declare function readableByteStream(chunks: AsyncIterable<ByteChunk | Result<ByteChunk, unknown>>): ReadableStream<Uint8Array<ArrayBuffer>>;
+export interface ByteSink {
+    write(chunk: Uint8Array, signal?: AbortSignal): unknown;
+    close?(signal?: AbortSignal): unknown;
+    abort?(reason: unknown): unknown;
+}
+export declare function writableByteStream(sink: ByteSink): WritableStream<Uint8Array>;
 export {};

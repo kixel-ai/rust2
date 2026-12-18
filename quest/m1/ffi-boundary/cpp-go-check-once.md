@@ -18,19 +18,16 @@ Implementation:
     - `rs::scalar` validating Unicode scalar values (`0..=0x10FFFF` excluding surrogates `0xD800..=0xDFFF`), replacing raw `char32_t` (`ffi/cpp/src/lib.rs:338`).
     - `rs::duration` enforcing `nanos < 1_000_000_000` with checked accessors, replacing raw `::std_duration` (`ffi/c/runtime/std.hpp:76`).
     - `rs::str` validating UTF-8 once at construction and `rs::path` validating OS/Windows WTF-8 once at construction, replacing raw unvalidated `rs::buf`/`rs::input` on string and path parameters (`ffi/cpp/src/lib.rs:339-341`).
+    - Migrate `rs::static_str` from aborting on invalid UTF-8 to `try_from` for dynamic input, a C++23 `consteval` constructor for literals, and infallible `static_str(const rs::str &)` for checked text.
   - Keep `from_utf8` and scalar range checks on public C ABI entry points so arbitrary C callers remain memory-safe.
 - **Go (`ffi/go/src/lib.rs`, `ffi/go/runtime/ffi_cgo.go`, `ffi/runtime/go/std/`):**
   - Map `[T; N]` to fixed-length Go arrays `[N]T` instead of `[]T`, deleting per-call `fixed_` length checks (`ffi/go/runtime/ffi_cgo.go:417-422`, `ffi/go/src/lib.rs:1374-1377`).
   - Add check-once `std.Path` (with `std.PathOf(s string) (std.Path, error)` validating Windows WTF-8 once at construction and infallibly passing on Unix) so calls taking `&Path`/`PathBuf` stop running `checkPath_` (`ffi/go/runtime/ffi_cgo.go:285-305`) and stop adding spurious `error` returns where Rust is infallible.
 - **Baseline lock & verification:**
-  - Bump `abi::RULES` and extend `lock.rs::breaks` so pre-change baselines report breaks on affected C++ and Go signatures (matching `ffi-static-wrappers.md`'s pattern).
+  - Bump `abi::RULES` and extend `lock.rs::breaks` so pre-change baselines report breaks on affected C++ and Go signatures (as rules 6 does for interned inputs).
   - Update `ffi/README.md`, `ffi/surface/`, and differential/compile-fail tests in C++ (GCC, Clang, MSVC, including `-fno-exceptions -fno-rtti`) and Go proving invalid inputs fail at wrapper construction and valid wrappers round-trip losslessly.
 
 ## Required
 
 - [C++23 floor, Ref/RefMut, and implicit owned-handle borrows](/quest/m1/ffi-native-surfaces/cpp23.md) - lands the C++23 floor and `std_ref` migration in `rust2-cpp` before adding C++23 `consteval` check-once wrappers
 - [Go core concrete Ref/RefMut](/quest/m1/ffi-native-surfaces/go.md) - lands the `std_ref` migration in `rust2-go` before updating Go's `[T; N]` and `Path` surfaces
-
-## Related
-
-- [Intern 'static strings and bytes explicitly through std.StaticStr and std.StaticBytes](/quest/m1/ffi-static-wrappers.md) - sibling check-once wrappers in `std` packages

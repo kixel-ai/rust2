@@ -423,6 +423,12 @@ struct Count: ClashCount {
 /// What the transcript's script says only in Rust, or Swift alone has: its own types'
 /// conversions, the errors and checks it throws, and its protocols.
 func checks() {
+	var source: [Swift.UInt8] = [1, 2]
+	let snapshot = StaticBytes(source)
+	source[0] = 9
+	let der = Der.fromSlice(snapshot)
+	check(try! der.bytes().first == 1, "StaticBytes snapshots its input")
+
 	check(WORD == UInt.max, "a 64-bit host has WORD")
 	check(U128(high: .max, low: .max).description == "340282366920938463463374607431768211455", "a u128's decimal digits")
 	check(ArrayU8x4([1, 2, 3]) == nil, "3 bytes are no [u8; 4]")

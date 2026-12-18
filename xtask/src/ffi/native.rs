@@ -105,10 +105,12 @@ impl Caller {
 		let dir = repo.root().join("ffi");
 		if let Self::Static(program) = self {
 			// Separate from the full export so both builds stay fresh.
-			c::native(
-				cargo(repo, "rustc")?.args(["--target-dir", STATIC, "--lib", "--crate-type", "staticlib"]),
-				Some(&dir.join(STATIC)),
-			)?;
+			let mut cmd = cargo(repo, "rustc")?;
+			cmd.args(["--target-dir", STATIC, "--lib", "--crate-type", "staticlib"]);
+			if program == Program::Cpp {
+				cmd.args(["--features", "c"]);
+			}
+			c::native(&mut cmd, Some(&dir.join(STATIC)))?;
 			return program.run(repo, Path::new(STATIC));
 		}
 		build(repo, &[Feature::Python, Feature::C, Feature::Kotlin, Feature::Node])?;

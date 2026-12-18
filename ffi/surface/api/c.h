@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xa28e38c2e143bdfdULL)
+#define API_CONTRACT ((uint64_t)0x3aa902a881645fbdULL)
 uint64_t api_contract(void);
 #ifndef API_H_TYPES
 #define API_H_TYPES
@@ -3457,7 +3457,9 @@ static inline api_Der_mut api_Der_as_mut(api_Der *self) {
 	api_Der_mut borrowed = { { { self, 0, NULL, 1 } } };
 	return borrowed;
 }
-API_MUST_USE api_Der *api_Der_from_slice(std_buf bytes);
+API_MUST_USE api_Der *api_Der_from_slice(std_static_bytes bytes);
+bool api_Der_shares(const api_Der *self, const api_Der *other, std_status *status);
+bool api_Der_shares_ref(api_Der_ref self, api_Der_ref other, std_status *status);
 API_MUST_USE std_buf api_Der_bytes(const api_Der *self, std_status *status);
 API_MUST_USE std_buf api_Der_bytes_ref(api_Der_ref self, std_status *status);
 void api_Verbosity_free(api_Verbosity *self);
@@ -3858,7 +3860,7 @@ API_MUST_USE std_buf api_Name_as_str(const api_Name *self, std_status *status);
 std_str_ref api_Name_as_str_ref(api_Name_ref self, std_status *status);
 API_MUST_USE api_Name *api_Name_join(const api_Name *self, const api_Name *other, std_status *status);
 API_MUST_USE api_Name *api_Name_join_ref(api_Name_ref self, api_Name_ref other, std_status *status);
-API_MUST_USE api_Name *api_Name_borrowed(std_buf text);
+API_MUST_USE api_Name *api_Name_borrowed(std_static_str text);
 bool api_Name_shares(const api_Name *self, const api_Name *other, std_status *status);
 bool api_Name_shares_ref(api_Name_ref self, api_Name_ref other, std_status *status);
 void api_Name_rename(api_Name *self, std_buf text, std_status *status);
@@ -5377,7 +5379,7 @@ API_MUST_USE api_Grid api_grid(uint32_t n);
 bool api_same_grid(api_Grid a, api_Grid b);
 API_MUST_USE api_vec_tuple_u32_u32 api_doubled_counts(api_vec_tuple_u32_u32 counts);
 API_MUST_USE std_buf api_fallen(void);
-API_MUST_USE std_buf api_interned_name(std_buf name);
+API_MUST_USE std_buf api_interned_name(std_static_str name);
 API_MUST_USE std_buf api_first_word(std_buf text);
 std_str_ref api_first_word_ref(std_str_ref text, std_status *status);
 API_MUST_USE std_buf api_head(std_buf bytes, uint32_t n);
@@ -5737,6 +5739,16 @@ typedef struct std_buf {
 	size_t len;
 	void *owner;
 } std_buf;
+typedef struct std_static_str {
+	const uint8_t *ptr;
+	size_t len;
+	void *reserved;
+} std_static_str;
+typedef struct std_static_bytes {
+	const uint8_t *ptr;
+	size_t len;
+	void *reserved;
+} std_static_bytes;
 typedef struct std_vtable {
 	uint32_t abi;
 	void (*free)(void *owner);

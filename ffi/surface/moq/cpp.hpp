@@ -6328,7 +6328,7 @@ namespace moq {
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
 		static Path default_();
 		static ::moq::result<::moq::Path, ::moq::path_Error> new_(::moq::input s);
-		static ::moq::Path from_static(::moq::input s);
+		static ::moq::Path from_static(const ::rs::static_str &s);
 		RUST2_FFI_CALLABLE bool has_prefix(const ::moq::Path &prefix) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Path> strip_prefix(const ::moq::Path &prefix) const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::Path> head(::std::size_t n) const;
@@ -10634,7 +10634,7 @@ namespace moq {
 		friend bool operator!=(const rustls_pki_types_CertificateDer &a, const rustls_pki_types_CertificateDer &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::moq::rustls_pki_types_CertificateDer from_slice(::moq::input bytes);
+		static ::moq::rustls_pki_types_CertificateDer from_slice(const ::rs::static_bytes &bytes);
 		RUST2_FFI_CONSUMES ::moq::rustls_pki_types_CertificateDer into_owned() &&;
 	};
 	class RUST2_FFI_CONSUMABLE rustls_pki_types_TrustAnchor {
@@ -10662,7 +10662,7 @@ namespace moq {
 		friend bool operator!=(const rustls_pki_types_Der &a, const rustls_pki_types_Der &b);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::moq::rustls_pki_types_Der from_slice(::moq::input der);
+		static ::moq::rustls_pki_types_Der from_slice(const ::rs::static_bytes &der);
 	};
 }
 namespace std {
@@ -11272,7 +11272,7 @@ namespace moq {
 		RUST2_FFI_UNCONSUMED moq_tokio_accept_Health(const moq_tokio_accept_Health &other) = default;
 		moq_tokio_accept_Health &operator=(const moq_tokio_accept_Health &other) = default;
 		RUST2_FFI_CALLABLE ::moq::buf debug() const;
-		static ::moq::moq_tokio_accept_Health new_(::moq::input listener);
+		static ::moq::moq_tokio_accept_Health new_(const ::rs::static_str &listener);
 		RUST2_FFI_CALLABLE ::moq::buf listener() const;
 		RUST2_FFI_CALLABLE void accepted() const;
 		RUST2_FFI_CALLABLE ::std::optional<::moq::duration> failed(const ::moq::IoError &err) const;
@@ -11785,6 +11785,14 @@ namespace rs {
 		const ::std::uint8_t *begin() const noexcept;
 		const ::std::uint8_t *end() const noexcept;
 		::std::string_view str() const noexcept;
+	};
+	class static_bytes {
+		explicit static_bytes(view bytes) : bytes_(bytes.begin(), bytes.end());
+		::std_static_bytes raw() const noexcept;
+	};
+	class static_str {
+		explicit static_str(view text) : bytes_(text);
+		::std_static_str raw() const noexcept;
 	};
 	#if defined(__GNUC__) && !defined(__clang__)
 	#pragma GCC diagnostic push

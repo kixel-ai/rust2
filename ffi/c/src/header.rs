@@ -84,7 +84,7 @@ pub fn header(abi: &Abi<'_>, packages: &str) -> Headers {
 		#endif\n\
 		#endif\n\n\
 		#ifdef __cplusplus\nextern \"C\" {{\n#endif\n\n\
-		/** A hash of everything below, which {p}_contract returns from a library built with\n * this header. Check it before any other call: a header and a library that declare\n * different APIs must not mix. */\n\
+		/** C and C++ require --features c. Check that {p}_contract returns this hash\n * before any other call. A copy-only library returns its complement and cannot\n * serve callers that retain strings. */\n\
 		#define {upper}_CONTRACT ((uint64_t)0x{contract:016x}ULL)\n\
 		uint64_t {p}_contract(void);\n\n\
 		{body}\n\
@@ -1062,6 +1062,8 @@ pub fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 		Ty::F32 => space("float"),
 		Ty::F64 => space("double"),
 		Ty::Char => space("uint32_t"),
+		Ty::StaticStr => space(&abi::std_c("static_str")),
+		Ty::StaticBytes => space(&abi::std_c("static_bytes")),
 		Ty::Buf => space(&abi::std_c("buf")),
 		Ty::U128 => space(&abi::std_c("u128")),
 		Ty::Duration => space(&abi::std_c("duration")),

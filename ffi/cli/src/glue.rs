@@ -282,10 +282,17 @@ impl Owned {
 }
 
 impl Output {
-	/// One set of Python classes and one Swift implementation, shared by each
+	/// One set of Python classes, one Swift implementation, and one web module, shared by each
 	/// crate's public module. Importing a handle through a second module must
 	/// preserve its native owner, move state and dynamic type.
-	fn packages(&mut self, out: &Path, abi: &Abi<'_>) -> Result<(), String> {
+	/// `web` pairs the web binding with its ABI's free functions, which keep what takes or
+	/// returns a JavaScript object that `abi`'s drop.
+	fn packages(
+		&mut self,
+		out: &Path,
+		abi: &Abi<'_>,
+		web: Option<(&[Function], &rust2_js::Output)>,
+	) -> Result<(), String> {
 		let api = abi.api;
 		let prefix = &abi.prefix;
 		let module = rust2_c::abi::pascal(prefix);
@@ -332,11 +339,12 @@ impl Output {
 				.or_default()
 				.push((format!("const {}", c.path.join("::")), "let"));
 		}
+		let web_functions = web.map_or(&[][..], |(functions, _)| functions);
 		let mut modules = HashSet::new();
 		for (krate, stem) in abi.packages(&["rt", "std"]) {
 			// Sysroot and opaque foreign adapters belong to the shared implementation.
 			if matches!(krate.as_str(), "std" | "core" | "alloc")
-				|| !api.functions.iter().any(|f| f.home.krate == krate)
+				|| !api.functions.iter().chain(web_functions).any(|f| f.home.krate == krate)
 					&& !api.records.iter().any(|r| r.home.krate == krate)
 					&& !api.callbacks.iter().any(|c| c.home.krate == krate)
 					&& !api.enums.iter().any(|e| !e.foreign && e.home.krate == krate)
@@ -345,14 +353,42 @@ impl Output {
 			{
 				continue;
 			}
-			let Some(items) = keys.get(krate.as_str()) else {
-				continue;
-			};
+			let items = keys.get(krate.as_str()).map_or(&[][..], Vec::as_slice);
 			let name = if krate.starts_with(&format!("{prefix}_")) && !krate.contains('#') {
 				krate.clone()
 			} else {
 				format!("{prefix}_{stem}")
 			};
+			if let Some((functions, web)) = web {
+				// The native keys' types and constants, and every function the web exports,
+				// including those of a JavaScript object no native binding has.
+				let functions = (functions.iter())
+					.filter(|f| f.home.krate == krate)
+					.map(rust2_c::keys::function_key);
+				let types = (items.iter())
+					.filter(|(_, kind)| !matches!(*kind, "func" | "var"))
+					.map(|(key, _)| key.clone());
+				let keys: Vec<String> = types.chain(functions).collect();
+				let symbols = keys.iter().filter_map(|key| {
+					let symbol = web.names.get(key)?;
+					Some((symbol.as_str(), key.starts_with("type ")))
+				});
+				let files = rust2_js::entry(symbols, web)?;
+				if !files.is_empty() {
+					// npm's spelling of the crate's Python module, which the release builder scopes.
+					let entry = name.replace('_', "-");
+					self.names
+						.get_mut("TypeScript")
+						.unwrap()
+						.insert(format!("crate {krate}"), entry.clone());
+					for (file, text) in files {
+						self.file(&out.join("web/packages").join(&entry).join(file), &text);
+					}
+				}
+			}
+			if items.is_empty() {
+				continue;
+			}
 			let product = rust2_c::abi::pascal(&name);
 			for (lang, value) in [("Swift", &product), ("Python", &name), ("Kotlin", &stem)] {
 				self.names
@@ -553,7 +589,7 @@ impl Crate<'_> {
 			owned: Owned::of(out, &self.abi.prefix),
 		};
 		if rest.api.crates.len() > 1 {
-			output.packages(out, rest)?;
+			output.packages(out, rest, web.as_ref().map(|web| (&js.api.functions[..], web)))?;
 		}
 		let glue = rust2_c::glue::Lib {
 			abi: self.abi,

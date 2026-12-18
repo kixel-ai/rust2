@@ -260,7 +260,7 @@ Rows give a cold run, then the median of three edits, as wall seconds / CPU seco
 
 Borrow the splicer only.
 Do not adopt rustd: it refuses moq-relay, miscompiles one of kla's tests with no error, costs more CPU than warm incremental cargo on rust2-ir, rust2-release, and moq-net's async edit (it wins only on kla and on an edit no test reaches), pins Rust 1.99.0 against moq's 1.98.1, checks no borrows, and carries a rust-analyzer fork.
-Where it builds, its compile step is cheap and its shared worktree database works, which bears on the [persistent frontend spike](/quest/m3/mir-vm-persistent-frontend.md) as evidence, not as a dependency.
+Its cheap compile step and shared worktree database informed the [persistent frontend spike](#persistent-frontend-spike).
 Lift `splice.rs` and `splice/debug.rs` (and `macho.rs` and `pe.rs` when vango splices there) into vango under their MIT license with attribution, dropping the first-patch assumption; write vango's edit classifier against rustc's rules rather than port `outline.rs`.
 
 Reported upstream: the kla miscompile as [DioxusLabs/rustd#29](https://github.com/DioxusLabs/rustd/issues/29) and the moq-relay refusal as [DioxusLabs/rustd#30](https://github.com/DioxusLabs/rustd/issues/30).
@@ -298,6 +298,68 @@ quest gate python3 bench/build/mir-vm.test.py
 quest gate python3 bench/build/mir-vm.py --cpu 2 --event cpu_core/instructions/u --runs 1 \
   --variant incremental --variant vango --variant mir-vm-checked \
   --case codec-all --case moq-hub --case kla-serial
+```
+
+### Persistent frontend spike
+
+**Stop at checked, one-shot Vango.** Keeping rustc loaded saved a median 9 ms [7–14] per paired codec-one edit and 15 ms [4–21] on kla-one. The worker retained 105–118 MiB between these requests. On moq-net it retained 798 MiB and still spent 1.27 CPU-s reaching checked MIR. More importantly, it **passed a test that should fail** after a proc-macro edit. No daemon or second frontend ships.
+
+#### What stayed expensive
+
+The historical 0.21–0.25G instruction estimate came from an early frontend that stopped before full analysis. We first profiled checked workspace edits, empty selections and replay. The checked driver already sets an incremental directory and finalizes it after passing tests. On the first codec-one edit, 48 ms went to rustc through analysis, 83 ms to hashing dependencies and 109 ms to work outside the driver. The moq-net edit spent 1.40 s through analysis. That justified trying repeated compiler sessions.
+
+These are **median CPU milliseconds** from the five paired trials below. Workspace is the whole command less the terminal driver action in Vango's trace. It includes toolchain discovery, dependency checks, build scripts, reporting and perf overhead. Hash times the reads and BLAKE3 updates for dependency artifacts. Analysis runs from compiler entry to `after_analysis`, including parsing, expansion and borrow checking. Lower includes test discovery through bytecode construction. Guest times `Program::execute`. Driver startup, image encoding, cache I/O and incremental finalization account for the remainder. The first five columns cover one-shot Vango. Each column takes its own median.
+
+| selection | workspace | hash | analysis | lower | guest | resident analysis |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| codec-one | 93.02 | 82.58 | 42.13 | 0.63 | 0.04 | 40.14 |
+| codec-all | 101.75 | 83.44 | 45.03 | 21.18 | 27.23 | 43.09 |
+| kla-one | 81.80 | 77.04 | 66.87 | 19.74 | 2.26 | 62.00 |
+| moq-hub | 1556.79 | 173.11 | 1314.29 | 42.47 | 17.51 | 1273.81 |
+| kla-serial | 80.54 | 76.84 | 64.75 | 142.41 | 68969.85 | 60.32 |
+
+This prototype reuses the process, while each session creates a new `TyCtxt`, loads metadata and runs expansion. On codec-one, eliminating even *all* checked analysis would save only 18% of the command. On moq-net, analysis accounted for 39%. All five paired CPU differences favored persistence (median 107 ms [67–318]), although workspace variation obscures how much came from the compiler. The instruction difference changed sign. On codec-all the CPU result was inconclusive (7 ms saved [−4 to 17]). On serial kla, guest execution consumed over 99% of checked CPU. Keep those searches native.
+
+#### Same-edit results
+
+Linux AArch64 Neoverse V3, 2026-12-17 UTC, pinned nightly 2026-11-12, release Vango and VM, incremental test profile. Each cell shows **CPU seconds / billions of retired user instructions**, median [min–max] over five rotating rounds. Empty and replay are single observations. Empty measures a separate edit selecting no tests. Replay repeated the same report without invoking rustc on the test crate. The replay still hashed dependencies (83 ms for codec-one and 169 ms for moq-net).
+
+| selection | incremental Cargo | checked | resident | empty | replay |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| codec-one | 0.307 [0.304–0.314] / 1.618 [1.618–1.618] | 0.238 [0.236–0.249] / 0.882 [0.882–0.941] | 0.228 [0.224–0.242] / 0.876 [0.876–0.935] | 0.228 / 0.879 | 0.184 / 0.627 |
+| codec-all | 0.327 [0.307–0.335] / 1.624 [1.623–1.624] | 0.307 [0.301–0.339] / 1.315 [1.315–1.520] | 0.298 [0.291–0.343] / 1.310 [1.310–1.513] | 0.241 / 0.880 | 0.217 / 0.913 |
+| kla-one | 0.527 [0.519–0.534] / 2.557 [2.557–2.558] | 0.278 [0.268–0.302] / 0.986 [0.985–1.078] | 0.264 [0.262–0.281] / 0.980 [0.979–1.072] | 0.239 / 0.846 | 0.171 / 0.508 |
+| moq-hub | 4.190 [3.988–4.498] / 20.421 [20.410–20.654] | 3.386 [2.997–3.703] / 14.845 [14.777–17.786] | 3.156 [2.895–3.596] / 14.531 [14.424–17.820] | 3.117 / 14.427 | 1.553 / 6.672 |
+| kla-serial | 1.777 [1.748–1.951] / 15.117 [15.116–15.494] | 69.362 [68.870–70.281] / 646.055 [645.846–647.236] | 69.706 [68.931–70.318] / 646.436 [646.264–647.095] | 0.282 / 0.850 | 67.214 / 643.985 |
+
+| selection | Cargo peak MiB | checked peak MiB | worker retained MiB |
+| --- | ---: | ---: | ---: |
+| codec-one | 141 [140–141] | 117 [117–124] | 105 [105–105] |
+| codec-all | 140 [140–140] | 139 [139–155] | 112 [112–112] |
+| kla-one | 184 [183–185] | 145 [145–153] | 114 [114–118] |
+| moq-hub | 884 [884–894] | 581 [581–604] | 798 [798–798] |
+| kla-serial | 184 [179–185] | 210 [210–220] | 180 [176–180] |
+
+Peak is the largest child high-water mark from Linux `wait4`. Retained is the idle worker's `VmRSS` after each request. One worker serves each selection, including warm-up. Only the terminal driver runs in it. Vango still resolves the toolchain, schedules the workspace and invokes a small local client. Both arms use the same instrumented VM binary. Each variant has its own target directory because `--no-cache` still permits local bytecode images. All timed commands and the worker ran on core 2. The harness adds the worker's process CPU clock and inherited user-instruction counter deltas around each request to the waited-for command's user + system CPU and `perf stat` count. Worker startup and dependency warm-up are outside the measurements.
+
+**Parity.** The five selections had zero timed mismatches. Each edit reached analysis and matched Cargo's passing test names. Both VM variants refused all five threaded kla tests with spans. Warm-up adds the uncalled marker function. Each timed edit changes its fixed-width return literal in place, so [check.py](mir-frontend/check.py) also changes a reachable assertion. One worker passed, failed, rejected an unselected double borrow with E0499 before guest output, then passed. Diagnostic replay and the existing graph invalidations passed, including dependency, included file, environment, feature and filter changes.
+
+**One false pass in a separate invalidation probe.** The worker re-execs in place for changed fixture environments. In the graph test the build-script change and revert restart the worker. The revert can replay bytecode without loading the macro, so the subsequent failure does not establish macro invalidation. Editing the macro directly after a pass instead changed its return value from 42 to 41 and its printed marker. Cargo and a fresh checked VM failed the assertion. The resident compiler printed the **old** macro marker and the guest passed. The probe verifies that exact counterexample. A production design would need to invalidate loaded macros and isolate their process state as well as validating bytecode. The prototype also retains forwarded variables if a later request omits them.
+
+#### Alternatives and reproduction
+
+[Vango's one-definition overlay](#compiling-one-definition) cut compiler CPU from 2.34 s to 53.4 ms on a different AArch64 relay edit by compiling less code. That downstream binary measurement doesn't demonstrate a full checked library-test verdict. The historical one-function kla overlay took 28.5 ms. A resident full session still spent 62 ms on kla-one analysis alone.
+
+Salsa could keep IDE queries warm, but rust-analyzer has [its own MIR and types](https://github.com/rust-lang/rust-analyzer/blob/85a3e054730de1d669602680aa1d380d005ae5ff/crates/hir-ty/src/mir.rs#L1017) and its [lowering rejects `include_bytes!`](https://github.com/rust-lang/rust-analyzer/blob/85a3e054730de1d669602680aa1d380d005ae5ff/crates/hir-ty/src/mir/lower.rs#L1254). [The VM](/nightly/driver/vm/src/vm.rs) needs rustc's checked instances, normalized MIR, layouts and trait answers. Keeping rustc for full analysis and lowering would retain the cost being targeted. Replacing it would need another lowering implementation and evidence of equivalent borrow checking. The [rustd experiment](#rustd) paid 52–424 CPU-s for initial workspace loads and silently miscompiled a kla test. We stopped at this feasibility assessment because neither path justified building an `ra_ap_*` prototype.
+
+Run from the repository root inside `nix develop` with full history, the pinned moq checkout and Linux hardware counters. The [build script](mir-frontend/build.py) instruments a temporary copy. Use this private-socket worker only with the trusted fixtures. It forwards only the compile-time variables these cases need. [run.py](mir-frontend/run.py) emits one JSON object per measurement.
+
+```sh
+quest gate python3 bench/build/mir-frontend/build.py
+export PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TOOLCHAIN/bin:$PATH"
+quest gate python3 bench/build/mir-frontend/check.py
+nix shell nixpkgs#perf --command quest gate python3 bench/build/mir-frontend/run.py \
+  --cpu 2 --runs 5 --case codec-one --case codec-all --case moq-hub --case kla-one --case kla-serial
 ```
 
 ### Original MIR VM spike
@@ -347,10 +409,7 @@ Separate [workspace rebuild reference](#dev-dynamic-linking-and-mbxs-uncached-co
 | --- | ---: |
 | moq test-edit, cargo nextest run --no-run | 526 / 1021 |
 
-**Stage 2.** Prototype a persistent frontend for small selections and hub edits.
-The empty-selection floor accounts for 4.66 of 5.34G instructions on moq-net and 0.42 of 0.43G on one codec test.
-Measure dependency hashing separately before attributing all of this to rustc. Even a replay reads the full dependency artifacts.
-On serial kla, execution dominates at 642 to 643G instructions with or without the frontend.
+**Stage 2.** The large empty-selection share motivated the [checked frontend experiment](#persistent-frontend-spike) above. Its phase timings separate dependency hashing from rustc.
 
 **Execution cost.** For the 1,000-varint loop, subtract the empty selection in each pair, then take the median of seven warm pairs.
 The previous driver took 48.25 ms / 0.543G and bytecode replay took 15.30 ms / 0.267G, a **3.15× CPU / 2.03× instruction** improvement on this host.
@@ -789,7 +848,7 @@ The first unchanged moq-pro rebuild above reran 49 of 599 actions (390G, 11.2 s)
 
 On 2026-12-15, changing only parallelism reproduced the same 49 misses on a matching 599-action checkout. The stock command omits `-j`, so vango queries available parallelism on each invocation. On the [pre-fix revision](https://github.com/kixel-ai/rust2/commit/79bce48f24d8b56d39cd777063bcb5b3c50cd74a), repeating the command with 32 CPUs available kept all actions fresh. Restricting the next invocation to 30 CPUs with `taskset -c 0-29` changed the default job count and reran all 46 scripts, both `aws-lc-sys` compiles and the test link. All 46 scripts reported `env:NUM_JOBS`.
 
-For a controlled comparison, pass `-j32` on the cold build and `-j31` on the first unchanged rebuild of `vango test --no-run --package=api`. Capture `vango explain --last --json` in the scratch source directory before wiping the target. The [fix](https://github.com/kixel-ai/rust2/pull/1785) still passes `NUM_JOBS` to scripts but excludes it from the invocation key.
+For a controlled comparison, pass `-j32` on the cold build and `-j31` on the first unchanged rebuild of `vango test --no-clippy --allow-warnings --no-run --package=api`. Capture `vango explain --json` in the scratch source directory before wiping the target. The [fix](https://github.com/kixel-ai/rust2/pull/1785) still passes `NUM_JOBS` to scripts but excludes it from the invocation key.
 
 | First unchanged rebuild | Reran | Raw instructions | Counter coverage | Wall s |
 | --- | ---: | ---: | ---: | ---: |
@@ -829,13 +888,13 @@ One run per row on 2026-12-16, bare-metal Ubuntu 26.04 x86_64, Intel Core Ultra 
 | shim test-run | 37.2 | 76.8 | 0 | 329 | 0.8 | 0.4 | 0 | 2 |
 | shim edit | 8.3 | 58.4 | 1.5 | 289 | 1.5 | 5.4 | 0.1 | 29 |
 
-Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with `--no-fail-fast` and Vango’s `--host` for real clocks and networking. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
+Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with Cargo’s `--no-fail-fast` and Vango’s `--no-clippy --allow-warnings --host` for real clocks and networking. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
 
 [Parity](vango-parity.py) matched every target, test name and outcome for all three drivers. Tokio with `full` covered 187 integration targets, 2,331 passes and 69 ignored tests overall. Quinn with default features built ring and recorded 23 passes and four ignored tests. Reports, logs and parity diffs are in `.tmp/vango-bench/<corpus>/`.
 
 Vango restored 299 of 300 Tokio actions and 157 of 158 Quinn actions after a target wipe. Across roots, Tokio reused 286 actions, rerunning 13 build scripts and recompiling `cpufeatures` after `OUT_DIR` changed. The Tokio body edit still ran 193 actions and cost 243 G. Running tests also cost about 330 G on every driver, even though Vango finished sooner.
 
-Quinn’s cross-root build reused 130 actions and spent 132 G on the remaining 28. Run `vango explain --last --json` in the relocated checkout to inspect the misses. Six compiles saw changed ring archives, including rustls and quinn-proto, and thiserror saw a changed `OUT_DIR`. The same-root edit ran only ten actions.
+Quinn’s cross-root build reused 130 actions and spent 132 G on the remaining 28. Run `vango explain --json` in the relocated checkout to inspect the misses. Six compiles saw changed ring archives, including rustls and quinn-proto, and thiserror saw a changed `OUT_DIR`. The same-root edit ran only ten actions.
 
 ### Unified test binaries
 

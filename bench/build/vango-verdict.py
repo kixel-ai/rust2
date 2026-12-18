@@ -33,7 +33,7 @@ for mode in ("sync", "async"):
                 start, used = time.monotonic(), cpu()
                 subprocess.run(
                     [
-                        vango, "test", "-v", "--no-cache", "-p", "moq-net",
+                        vango, "test", "--no-clippy", "-v", "--no-cache", "-p", "moq-net",
                         "--features", "async", test, "--", "--nocapture",
                     ],
                     stdout=out,

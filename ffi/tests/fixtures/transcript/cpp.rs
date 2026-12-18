@@ -1463,14 +1463,21 @@ impl Emitter<'_> {
 			panic!("a call of {}, a future, which only a hook awaits", self.t.key(id));
 		}
 		let name = self.t.name(LANGUAGE, id).to_string();
-		let params: Vec<Type> = f.params.iter().map(|p| p.ty.clone()).collect();
+		let params: Vec<_> = f.params.iter().map(|p| (p.ty.clone(), p.wrapper())).collect();
 		let receives = f.receiver;
 		// C++ takes no unit.
 		let args: Vec<String> = args
 			.iter()
 			.zip(&params)
-			.filter(|(_, ty)| **ty != Type::Unit)
-			.map(|(a, ty)| self.value(a, ty, Place::Arg))
+			.filter(|(_, (ty, _))| *ty != Type::Unit)
+			.map(|(a, (ty, wrapper))| {
+				let v = self.value(a, ty, Place::Arg);
+				match wrapper {
+					Some("StaticStr") => format!("rs::static_str({v})"),
+					Some(_) => format!("rs::static_bytes({v})"),
+					None => v,
+				}
+			})
 			.collect();
 		let args = args.join(", ");
 		let owner = self.t.owner(id);
