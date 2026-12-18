@@ -23,10 +23,6 @@ Implementation:
 - **Verification:**
   - Run automated tests in headless Chromium and Firefox against local WebTransport, WebSocket, and HTTP servers exercising uni/bi streams, datagrams, reset/stop codes, cert-hash pinning, WebSocket subprotocols and binary backpressure, fetch abort-on-drop, and clean teardown on `Drop`/`unload()`.
 
-## Required
-
-- [Browser ReadableStream and WritableStream crate](/quest/m0/web/host-streams.md) - provides stream readers/writers for WebTransport uni/bi streams and datagrams
-
 ## Related
 
 - [moq-dev/moq#12466](https://github.com/moq-dev/moq/issues/12466) - downstream `moq` crate adapters (`kixel-net::transport::poll` and `qmux::transport`) over this crate

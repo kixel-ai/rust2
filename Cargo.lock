@@ -2614,6 +2614,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-web-streams"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "rust2-web-host",
+]
+
+[[package]]
 name = "rust2-wire"
 version = "0.0.0"
 dependencies = [

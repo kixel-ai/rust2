@@ -2224,7 +2224,8 @@ consumers, so neither waits on a registry.
   releases the token, or calls `close()` for a class whose `Class::CLOSE` is set, such as
   `VideoFrame`; a lent `&Js<C>` releases its token without closing the caller's object.
   A crate reaching a Web API imports it from a host module, named `rust2-web/<name>@<ABI
-  version>`, which [`wasm/runtime/host.ts`](wasm/runtime/host.ts) implements, a region each.
+  version>`, which [`wasm/runtime/host.ts`](wasm/runtime/host.ts) implements, a region each,
+  as [`rust2-web-streams`](../web/streams/README.md) imports `rust2-web/streams@1`.
   The walk records the host modules the module reaches and refuses an import none
   implements at the span of the call reaching it, and the binding's `host.ts` carries only
   the regions reached, so a module reaching none ships none of their JavaScript. A host

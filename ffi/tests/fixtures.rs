@@ -247,8 +247,10 @@ fn fixture_reads() -> Vec<PathBuf> {
 		.filter(|path| !path.ends_with("target"))
 		.collect();
 	reads.push(workspace_dir().join("rust-toolchain.toml"));
-	// rust2-web-host, which the host fixture depends on by path from outside the fixtures.
-	reads.push(manifest_dir().parent().unwrap().join("web").join("host"));
+	// rust2-web-host and rust2-web-streams, which the host fixture depends on by path from
+	// outside the fixtures.
+	let web = manifest_dir().parent().unwrap().join("web");
+	reads.extend(["host", "streams"].map(|name| web.join(name)));
 	reads.extend(cargo_config(&fixtures_dir()));
 	reads.sort();
 	reads
@@ -4429,20 +4431,28 @@ fn web_clock() {
 	}
 }
 
-/// A fixture's web binding, beside a copy of its `tests/<fixture>.ts` type-checked by `tsc`,
-/// and its module, as [`clock_web`] builds the clock fixture's.
+/// The scripts that run the host fixture's web module: `tests/host.ts` its objects and
+/// promises, and `tests/streams.ts` its streams.
+const HOST_SCRIPTS: [&str; 2] = ["host", "streams"];
+
+/// A fixture's web binding, beside a copy of each of its scripts under `tests/` type-checked
+/// by `tsc`, and its module, as [`clock_web`] builds the clock fixture's.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct HostWeb {
 	dir: PathBuf,
 	wasm: PathBuf,
 }
 
-/// The host fixture's [`HostWeb`]: it reaches the handle and promise host modules, through
-/// `Js`'s drop and `JsPromise`.
+/// The host fixture's [`HostWeb`]: it reaches the handle, promise, and streams host modules,
+/// through `Js`'s drop, `JsPromise`, and rust2-web-streams.
 fn host_web() -> &'static HostWeb {
 	static BUILT: OnceLock<HostWeb> = OnceLock::new();
 	TESTS.once(&BUILT, "host-web", || {
-		fixture_web("host", &["rust2-web/handle@1", "rust2-web/promise@1"])
+		fixture_web(
+			"host",
+			&HOST_SCRIPTS,
+			&["rust2-web/handle@1", "rust2-web/promise@1", "rust2-web/streams@1"],
+		)
 	})
 }
 
@@ -4451,13 +4461,13 @@ fn host_web() -> &'static HostWeb {
 fn message_web() -> &'static HostWeb {
 	static BUILT: OnceLock<HostWeb> = OnceLock::new();
 	TESTS.once(&BUILT, "message-web", || {
-		fixture_web("message", &["rust2-web/handle@1", "rust2-web/message@1"])
+		fixture_web("message", &["message"], &["rust2-web/handle@1", "rust2-web/message@1"])
 	})
 }
 
 /// Export `fixture` for the web, checking its binding's `host.ts` carries each host module
-/// of `reached` once and no other, and build its module and glue.
-fn fixture_web(fixture: &str, reached: &[&str]) -> HostWeb {
+/// of `reached` once and no other, and build its module and glue beside `scripts`.
+fn fixture_web(fixture: &str, scripts: &[&str], reached: &[&str]) -> HostWeb {
 	let root = scratch().join(fixture);
 	let out = root.join("out");
 	export(fixture, &out, &[WEB], &[]);
@@ -4481,13 +4491,17 @@ fn fixture_web(fixture: &str, reached: &[&str]) -> HostWeb {
 	let dir = root.join("web");
 	step::mirror(&out.join("web"), &dir.join("web"));
 	install_std(&dir);
-	let script = format!("{fixture}.ts");
-	step::copy(&manifest_dir().join("tests").join(&script), &dir.join(&script));
+	let mut include = String::new();
+	for script in scripts {
+		let file = format!("{script}.ts");
+		step::copy(&manifest_dir().join("tests").join(&file), &dir.join(&file));
+		include.push_str(&format!(r#""{file}", "#));
+	}
 	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],"#;
 	assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
 	step::write(
 		&dir.join("tsconfig.json"),
-		TSCONFIG.replace(files, &format!(r#""include": ["{script}", "web/*.ts"],"#)),
+		TSCONFIG.replace(files, &format!(r#""include": [{include}"web/*.ts"],"#)),
 	);
 	replayed(
 		&format!("tsc/web-{fixture}"),
@@ -4549,6 +4563,22 @@ fn host_modules() -> Vec<String> {
 /// module never wakes.
 #[test]
 fn web_host() {
+	host_script("host");
+}
+
+/// Streams a crate reads and writes through rust2-web-streams, on Node, Deno, and Bun, by
+/// `tests/streams.ts`: bytes through a reader and a writer, each copied
+/// once; whole chunks and objects; backpressure through `ready`; a read a cancelled call
+/// leaves in flight, which the next takes; errors by their class; and a drop that cancels or
+/// closes the stream, releases its lock, and leaves no token behind.
+#[test]
+fn web_streams() {
+	host_script("streams");
+}
+
+/// Run `script`, one of [`HOST_SCRIPTS`], against the host fixture's web module on Node,
+/// Deno, and Bun.
+fn host_script(script: &str) {
 	let web = host_web();
 	for runtime in ["node", "deno", "bun"] {
 		let mut cmd = Command::new(runtime);
@@ -4558,8 +4588,11 @@ fn web_host() {
 				.env("DENO_NO_UPDATE_CHECK", "1")
 				.env("NO_COLOR", "1");
 		}
-		let ran = run(cmd.arg("host.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
-		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s host");
+		let ran = run(cmd
+			.arg(format!("{script}.ts"))
+			.current_dir(&web.dir)
+			.env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s {script}");
 	}
 }
 
@@ -5005,9 +5038,9 @@ fn clock_browsers() {
 	}
 }
 
-/// `web_host`'s check in headless Chromium, Firefox, and WebKit, as `clock_browsers` runs
-/// `web_clock`'s: Firefox and WebKit expose no garbage collector, so the script skips what
-/// only a collection shows there.
+/// `web_host`'s and `web_streams`' checks in headless Chromium, Firefox, and WebKit, as
+/// `clock_browsers` runs `web_clock`'s: Firefox and WebKit expose no garbage collector, so
+/// the scripts skip what only a collection shows there.
 #[test]
 #[ignore = "the nightly's, in the bench shell: just ffi browsers"]
 fn host_browsers() {
@@ -5016,17 +5049,22 @@ fn host_browsers() {
 		.into_iter()
 		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
 	{
-		let output = run(Command::new("bun")
-			.arg(manifest_dir().join("tests").join("browser.ts"))
-			.args([browser, lowering])
-			.arg(&web.dir)
-			.arg("host")
-			.arg(&web.wasm)
-			.arg(scratch().join("host").join(format!("{browser}-{lowering}")))
-			.arg("-"));
-		let line = String::from_utf8_lossy(&output.stdout);
-		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
-		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s host: {ran}");
+		for script in HOST_SCRIPTS {
+			let output = run(Command::new("bun")
+				.arg(manifest_dir().join("tests").join("browser.ts"))
+				.args([browser, lowering])
+				.arg(&web.dir)
+				.arg(script)
+				.arg(&web.wasm)
+				.arg(scratch().join("host").join(format!("{browser}-{lowering}-{script}")))
+				.arg("-"));
+			let line = String::from_utf8_lossy(&output.stdout);
+			let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+			assert!(
+				ran["ok"] == true && ran["stdout"] == "ok\n",
+				"{browser}'s {script}: {ran}"
+			);
+		}
 	}
 }
 

@@ -171,8 +171,10 @@ dependencies = [
 name = "host-fixture"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "kio",
  "rust2-web-host",
+ "rust2-web-streams",
 ]
 
 [[package]]
@@ -488,6 +490,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "rust2-web-streams"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "rust2-web-host",
 ]
 
 [[package]]

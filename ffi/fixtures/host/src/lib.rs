@@ -1,12 +1,13 @@
 //! JavaScript objects and promises a crate holds through rust2-web-host, which the web
 //! binding passes and returns by token: each checked against its class as it crosses in,
 //! released or closed as Rust drops it, and a promise awaited as a cancel-safe future on the
-//! module's own clock.
+//! module's own clock. Streams it reads and writes through rust2-web-streams.
 
 use std::sync::Mutex;
 use std::time::Duration;
 
-use rust2_web_host::{Js, JsPromise, Promise, ReadableStream, WritableStream};
+use rust2_web_host::{Js, JsHandle, JsPromise, Promise, ReadableStream, WritableStream};
+use rust2_web_streams::{ByteReader, Reader, Writer};
 
 use crate::class::{Frame, Item};
 
@@ -125,5 +126,161 @@ impl Frames {
 	/// Whether `promise` fulfilled, once it settles, borrowing these until then.
 	pub async fn wait(&self, promise: Js<Promise>) -> bool {
 		JsPromise::new(promise).await.is_ok()
+	}
+}
+
+/// What a stream failed with, as `streams.ts` checks it: its class, and what it says.
+fn said(error: rust2_web_streams::Error) -> String {
+	use rust2_web_streams::Error;
+	match error {
+		Error::Type(reason) => format!("type: {}", reason.message()),
+		Error::Abort(reason) => format!("abort: {}", reason.message()),
+		Error::Stream {
+			code: Some(code),
+			reason,
+		} => format!("stream {code}: {}", reason.message()),
+		Error::Stream { code: None, reason } => format!("stream: {}", reason.message()),
+		Error::Session(reason) => format!("session: {}", reason.message()),
+		Error::Other(reason) => format!("other: {}", reason.message()),
+		Error::Chunk { expected, .. } => format!("chunk: no {expected}"),
+		Error::Closed => "closed".to_string(),
+		other => format!("unknown: {other}"),
+	}
+}
+
+/// Every byte `stream` yields, read into a buffer of `max` bytes at a time.
+pub async fn read_all(stream: Js<ReadableStream>, max: u32) -> Result<Vec<u8>, String> {
+	let mut reader = ByteReader::new(&stream).map_err(said)?;
+	let mut all = Vec::new();
+	let mut buf = vec![0; max as usize];
+	while let Some(n) = reader.read(&mut buf).await.map_err(said)? {
+		all.extend_from_slice(&buf[..n]);
+	}
+	Ok(all)
+}
+
+/// The length of each chunk `stream` yields, each whole, as a datagram is.
+pub async fn chunk_lengths(stream: Js<ReadableStream>) -> Result<Vec<u32>, String> {
+	let mut reader = Reader::<bytes::Bytes>::new(&stream).map_err(said)?;
+	let mut lengths = Vec::new();
+	while let Some(chunk) = reader.next().await.map_err(said)? {
+		lengths.push(chunk.len() as u32);
+	}
+	Ok(lengths)
+}
+
+/// How many items `stream` yields, each an `Item`.
+pub async fn count_items(stream: Js<ReadableStream>) -> Result<u32, String> {
+	let mut reader = Reader::<Js<Item>>::new(&stream).map_err(said)?;
+	let mut n = 0;
+	while reader.next().await.map_err(said)?.is_some() {
+		n += 1;
+	}
+	Ok(n)
+}
+
+/// The item `stream` failed with, the same object, which a read returns as its reason.
+pub async fn failed_with(stream: Js<ReadableStream>) -> Result<Js<Item>, String> {
+	let mut reader = Reader::<JsHandle>::new(&stream).map_err(said)?;
+	loop {
+		match reader.next().await {
+			Ok(Some(_)) => {}
+			Ok(None) => return Err("the stream ended".to_string()),
+			Err(error) => {
+				let Some(reason) = error.reason() else {
+					return Err(said(error));
+				};
+				return (reason.value().clone().cast()).map_err(|_| "it failed with no Item".to_string());
+			}
+		}
+	}
+}
+
+/// Write `data` to `stream` in chunks of at most `chunk` bytes, then close it.
+pub async fn write_all(stream: Js<WritableStream>, data: Vec<u8>, chunk: u32) -> Result<(), String> {
+	let mut writer = Writer::new(&stream).map_err(said)?;
+	for part in data.chunks(chunk as usize) {
+		writer.write(part).await.map_err(said)?;
+	}
+	writer.close().await.map_err(said)
+}
+
+/// Write `item` to `stream` `n` times, then close it.
+pub async fn write_items(stream: Js<WritableStream>, item: Js<Item>, n: u32) -> Result<(), String> {
+	let mut writer = Writer::new(&stream).map_err(said)?;
+	for _ in 0..n {
+		writer.write_value(item.as_ref()).await.map_err(said)?;
+	}
+	writer.close().await.map_err(said)
+}
+
+/// A stream of bytes JavaScript reads through Rust across calls, whose drop cancels it.
+pub struct Chunks {
+	reader: ByteReader,
+}
+
+impl Chunks {
+	/// Lock `stream` to a reader.
+	pub fn new(stream: Js<ReadableStream>) -> Result<Self, String> {
+		Ok(Self {
+			reader: ByteReader::new(&stream).map_err(said)?,
+		})
+	}
+
+	/// The next bytes, at most `max`, or none once the stream is done, polled through a
+	/// `kio::Waiter` as kio's own poll functions are. A call cancelled before it resolves
+	/// leaves its read in flight for the next.
+	pub async fn read(&mut self, max: u32) -> Result<Option<Vec<u8>>, String> {
+		let reader = &mut self.reader;
+		let chunk = kio::wait(|waiter: &kio::Waiter| reader.poll_read_chunk(&mut waiter.context(), max as usize)).await;
+		Ok(chunk.map_err(said)?.map(Vec::from))
+	}
+
+	/// Once the stream closes.
+	pub async fn closed(&mut self) -> Result<(), String> {
+		self.reader.closed().await.map_err(said)
+	}
+
+	/// Cancel the stream with `reason`, as dropping it does with none.
+	pub fn cancel(self, reason: Js<Item>) {
+		self.reader.cancel(Some(reason.as_ref()));
+	}
+}
+
+/// A stream JavaScript writes bytes to through Rust across calls, whose drop closes it.
+pub struct Sink {
+	writer: Writer,
+}
+
+impl Sink {
+	/// Lock `stream` to a writer.
+	pub fn new(stream: Js<WritableStream>) -> Result<Self, String> {
+		Ok(Self {
+			writer: Writer::new(&stream).map_err(said)?,
+		})
+	}
+
+	/// Write `data` once the stream is ready.
+	pub async fn write(&mut self, data: Vec<u8>) -> Result<(), String> {
+		self.writer.write(&data).await.map_err(said)
+	}
+
+	/// Close the stream once it wrote every chunk.
+	pub async fn close(&mut self) -> Result<(), String> {
+		self.writer.close().await.map_err(said)
+	}
+
+	/// Abort the stream with `reason`.
+	pub fn abort(self, reason: Js<Item>) {
+		self.writer.abort(Some(reason.as_ref()));
+	}
+}
+
+/// Lock `stream` to a reader and fail: the reader a second lock refuses.
+pub fn lock_twice(stream: Js<ReadableStream>) -> String {
+	let _first = ByteReader::new(&stream);
+	match ByteReader::new(&stream) {
+		Ok(_) => "locked twice".to_string(),
+		Err(error) => said(error),
 	}
 }

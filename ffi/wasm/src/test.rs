@@ -25,6 +25,27 @@ fn host_lists_each_module_and_its_functions() {
 		["promise_watch", "promise_poll", "promise_cancel"]
 	);
 	assert_eq!(
+		imports["rust2-web/streams@1"],
+		[
+			"stream_reader",
+			"reader_read",
+			"read_result",
+			"reader_closed",
+			"reader_cancel",
+			"bytes_len",
+			"bytes_copy",
+			"stream_writer",
+			"writer_ready",
+			"writer_write",
+			"writer_write_value",
+			"writer_close",
+			"writer_closed",
+			"writer_abort",
+			"writer_release",
+			"error_info"
+		]
+	);
+	assert_eq!(
 		imports["rust2-web/message@1"],
 		[
 			"message_post",

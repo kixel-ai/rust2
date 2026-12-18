@@ -114,6 +114,150 @@ const promise = {
 };
 // #endregion host rust2-web/promise@1
 
+// #region host rust2-web/streams@1
+const utf8 = new TextEncoder();
+
+/** Write at `out` the token of what `f` returns, then 0, or of what it throws, then 1. */
+function attempt(out: number, f: () => unknown): number {
+	let value: unknown;
+	let threw = 0;
+	try {
+		value = f();
+	} catch (e) {
+		value = e;
+		threw = 1;
+	}
+	rt.put32(out, rt.give(value));
+	return threw;
+}
+
+/** Leave `p`'s rejection handled: what it fails with reaches Rust through another promise. */
+function quiet(p: Promise<unknown>): void {
+	Promise.prototype.then.call(p, undefined, () => {});
+}
+
+/** The value of the token `t`, or none for 0. */
+function reasonOf(t: number): unknown {
+	return t === 0 ? undefined : rt.find(t);
+}
+
+/** What `e` says: an error's `message`, or any other value as a string. */
+function said(e: unknown): string {
+	try {
+		if (e instanceof Error || rt.isInstance(e, "DOMException")) return String((e as { message: unknown }).message);
+		return String(e);
+	} catch {
+		return "a value no string shows";
+	}
+}
+
+/** What `rust2-web-streams`'s readers and writers do with the streams, readers, and writers tokens hold. */
+const streams = {
+	stream_reader(t: number, out: number): number {
+		return rt.out("a ReadableStream's getReader()", () => attempt(out, () => rt.find<ReadableStream>(t).getReader()));
+	},
+	reader_read(t: number): number {
+		return rt.out("a reader's read()", () => rt.give(rt.find<ReadableStreamDefaultReader<unknown>>(t).read()));
+	},
+	read_result(t: number, out: number): number {
+		return rt.out("a read's result", () => {
+			const result = rt.find<ReadableStreamReadResult<unknown>>(t);
+			if (result.done) return 1;
+			rt.put32(out, rt.give(result.value));
+			return 0;
+		});
+	},
+	reader_closed(t: number): number {
+		return rt.out("a reader's closed", () => rt.give(rt.find<ReadableStreamDefaultReader<unknown>>(t).closed));
+	},
+	reader_cancel(t: number, reason: number): void {
+		rt.out("a reader's cancel()", () => {
+			const reader = rt.find<ReadableStreamDefaultReader<unknown>>(t);
+			// The cancel settles each pending read first, so the release rejects none.
+			quiet(reader.cancel(reasonOf(reason)));
+			reader.releaseLock();
+		});
+	},
+	bytes_len(t: number, out: number): number {
+		return rt.out("a chunk's length", () => {
+			const value = rt.find(t);
+			if (!(value instanceof Uint8Array)) return 0;
+			// What a wasm32 module cannot hold, no copy into its memory can.
+			if (value.length > 0xffffffff) throw new RangeError(`a Uint8Array of ${value.length} bytes outgrows wasm32's memory`);
+			rt.put32(out, value.length);
+			return 1;
+		});
+	},
+	bytes_copy(t: number, offset: number, dst: number, len: number): void {
+		rt.out("a chunk's copy", () => {
+			const from = offset >>> 0;
+			const n = len >>> 0;
+			const bytes = rt.find<Uint8Array>(t).subarray(from, from + n);
+			// Rust exposes all `len` bytes as written, so a chunk JavaScript shrank since must not copy short.
+			if (bytes.length !== n) throw new RangeError(`a chunk shrank to ${bytes.length} of the ${n} bytes it held`);
+			rt.mem().set(bytes, dst >>> 0);
+		});
+	},
+	stream_writer(t: number, out: number): number {
+		return rt.out("a WritableStream's getWriter()", () => attempt(out, () => rt.find<WritableStream>(t).getWriter()));
+	},
+	writer_ready(t: number): number {
+		return rt.out("a writer's ready", () => {
+			const writer = rt.find<WritableStreamDefaultWriter>(t);
+			const size = writer.desiredSize;
+			// `ready` is pending exactly while the size is 0 or less, and rejected once it is null.
+			return size !== null && size > 0 ? 0 : rt.give(writer.ready);
+		});
+	},
+	writer_write(t: number, data: number, len: number): void {
+		rt.out("a writer's write()", () => {
+			const at = data >>> 0;
+			quiet(rt.find<WritableStreamDefaultWriter>(t).write(rt.mem().slice(at, at + (len >>> 0))));
+		});
+	},
+	writer_write_value(t: number, value: number): void {
+		rt.out("a writer's write()", () => quiet(rt.find<WritableStreamDefaultWriter>(t).write(rt.find(value))));
+	},
+	writer_close(t: number): number {
+		return rt.out("a writer's close()", () => rt.give(rt.find<WritableStreamDefaultWriter>(t).close()));
+	},
+	writer_closed(t: number): number {
+		return rt.out("a writer's closed", () => rt.give(rt.find<WritableStreamDefaultWriter>(t).closed));
+	},
+	writer_abort(t: number, reason: number): void {
+		rt.out("a writer's abort()", () => {
+			const writer = rt.find<WritableStreamDefaultWriter>(t);
+			quiet(writer.abort(reasonOf(reason)));
+			writer.releaseLock();
+		});
+	},
+	writer_release(t: number, close: number): void {
+		rt.out("a writer's release", () => {
+			const writer = rt.find<WritableStreamDefaultWriter>(t);
+			if (close !== 0) quiet(writer.close());
+			writer.releaseLock();
+		});
+	},
+	error_info(t: number, out: number): number {
+		return rt.out("a stream's error", () => {
+			const e = rt.find(t);
+			rt.put32(out, rt.give(utf8.encode(said(e))));
+			if (rt.isInstance(e, "WebTransportError")) {
+				const { source, streamErrorCode: code } = e as { source?: unknown; streamErrorCode?: unknown };
+				if (source === "session") return 4;
+				if (typeof code === "number" && Number.isInteger(code) && code >= 0 && code <= 0xffffffff) {
+					rt.put32(out + 4, 1);
+					rt.put32(out + 8, code);
+				}
+				return 3;
+			}
+			if (rt.isInstance(e, "DOMException") && (e as DOMException).name === "AbortError") return 2;
+			return rt.isInstance(e, "TypeError") ? 1 : 0;
+		});
+	},
+};
+// #endregion host rust2-web/streams@1
+
 // #region host rust2-web/message@1
 // A message crosses as bytes `rust2-web-message`'s value.rs reads and writes: each value is
 // a tag, then a number's f64, a bigint's sign byte and u128 magnitude, a string's u32 length
@@ -542,5 +686,6 @@ const message = {
 export const imports: Record<string, Record<string, (...args: never[]) => unknown>> = {
 	"rust2-web/handle@1": handle,
 	"rust2-web/promise@1": promise,
+	"rust2-web/streams@1": streams,
 	"rust2-web/message@1": message,
 };
