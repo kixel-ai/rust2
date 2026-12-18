@@ -27,7 +27,3 @@ Implementation:
 - **Verification:**
   - Keep `ffi/py/surface/{api,moq}/python.pyi`, `mypy`/`pyright` type checks, `cp311-abi3` wheel checks, and every Python differential/shapes/protocol test green.
   - Record before/after `just ffi bench`, `just ffi count`, and stripped `.so` sizes in `bench/ffi/README.md`.
-
-## Required
-
-- [Python Ref/RefMut, Loan context managers, and direct owned-handle borrows](/quest/m1/ffi-native-surfaces/python.md) - migrates `rust2-py` onto `std_ref` so the direct-glue rewrite implements only `std_ref`

@@ -4,7 +4,7 @@
 
 Add the purely additive scoped-borrow and native-iterator ergonomics deferred from `m1` across `rust2-kt` and `rust2-go`: zero-allocation Kotlin `inline` `with*` scoped helpers with `contract { callsInPlace(..., EXACTLY_ONCE) }`, and Go 1.23+ `iter.Seq2[Item, error]` lazy iterators alongside `With*` scoped helpers.
 
-Non-goals: enabling Kotlin's beta `-Xcontext-parameters` flag, changing existing Python return shapes (Python's `Loan[T]` return shape stays in [ffi-native-surfaces/python.md](/quest/m1/ffi-native-surfaces/python.md) and [iterators.md](/quest/m1/ffi-refs/iterators.md)), dropping Go's manual `Next()`/`Close()` stepping or synthesizing `collect()`, or changing `rust2-std`'s `std_ref` ABI.
+Non-goals: enabling Kotlin's beta `-Xcontext-parameters` flag, changing existing Python return shapes (Python's `Loan[T]` return shape stays in ffi-native-surfaces/python.md and [iterators.md](/quest/m1/ffi-refs/iterators.md)), dropping Go's manual `Next()`/`Close()` stepping or synthesizing `collect()`, or changing `rust2-std`'s `std_ref` ABI.
 
 ## Plan
 
