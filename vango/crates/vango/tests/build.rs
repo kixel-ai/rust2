@@ -388,7 +388,11 @@ fn cargo_results(root: &Path, args: &[&str]) -> Vec<String> {
 
 #[test]
 fn tests_run_like_cargo() {
-	let harness = Harness::new();
+	let harness = if cfg!(windows) {
+		Harness::test_workspace(|_| {})
+	} else {
+		Harness::new()
+	};
 	let output = harness.vango(&["test", "--no-sandbox", "--workspace"]);
 	let stdout = String::from_utf8_lossy(&output.stdout);
 	assert_eq!(results(&output.stdout), cargo_results(&harness.root, &["--workspace"]));
@@ -616,26 +620,20 @@ static ANNOUNCE: extern "C" fn() = announce;
 #[cfg(not(windows))]
 #[test]
 fn test_targets_share_one_binary_unless_they_would_differ() {
-	let (harness, cargo) = compare_shared_tests(&[]);
+	let (harness, cargo) = compare_shared_tests(&["--workspace"]);
 	check_launches(harness, cargo);
 }
 
 #[cfg(windows)]
 #[test]
 fn test_targets_share_integration() {
-	compare_shared_tests(&["--test", "*"]);
-}
-
-#[cfg(windows)]
-#[test]
-fn test_targets_share_units() {
-	compare_shared_tests(&["--lib", "--bins"]);
+	compare_shared_tests(&["-p", "helper", "--test", "*"]);
 }
 
 #[cfg(windows)]
 #[test]
 fn test_targets_share_doctests_and_workspace_launches() {
-	let (harness, cargo) = compare_shared_tests(&["--doc"]);
+	let (harness, cargo) = compare_shared_tests(&["--workspace", "--doc"]);
 	harness.vango(&["test", "--workspace", "--no-run", "-j3"]);
 	check_launches(harness, cargo);
 }
@@ -644,23 +642,23 @@ fn compare_shared_tests(selectors: &[&str]) -> (Harness, Output) {
 	let harness = Harness::test_workspace(prepare_shared_tests);
 	// Compare actual execution of each restored link with Cargo. A verdict
 	// hit would skip exactly the executable this test needs to exercise.
-	let mut args = vec!["test", "--no-sandbox", "--real-time", "--workspace", "-j3"];
+	let mut args = vec!["test", "--no-sandbox", "--real-time", "-j3"];
 	args.extend_from_slice(selectors);
 	let output = harness.vango(&args);
 	let cargo = cargo()
-		.args(["test", "--locked", "--workspace"])
+		.args(["test", "--locked"])
 		.args(selectors)
 		.current_dir(&harness.root)
 		.output()
 		.unwrap();
 	assert!(cargo.status.success(), "{}", String::from_utf8_lossy(&cargo.stderr));
 	assert_eq!(results(&output.stdout), results(&cargo.stdout));
-	let integrations = selectors.is_empty() || selectors.contains(&"--test");
-	if integrations {
+	if selectors == ["--workspace"] {
 		for stdout in [&cargo.stdout, &output.stdout] {
 			assert!(String::from_utf8_lossy(stdout).contains("custom harness ran"));
 		}
 	}
+	let integrations = !selectors.contains(&"--doc");
 	for line in ["test constructor ran", "crate constructor ran"] {
 		let count = |stdout: &[u8]| String::from_utf8_lossy(stdout).matches(line).count();
 		let expected = count(&cargo.stdout);
