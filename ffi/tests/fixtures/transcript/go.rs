@@ -829,6 +829,7 @@ impl Emitter<'_> {
 
 	/// `v`, a value of `ty`, as a string the way Rust formats it with `spec`.
 	fn show(&mut self, v: &str, ty: &Type, spec: Spec, out: &mut String) -> String {
+		let borrowed = matches!(ty, Type::Ref(..));
 		let ty = unref(ty).base().clone();
 		let fmt = self.std("fmt");
 		match spec {
@@ -852,7 +853,14 @@ impl Emitter<'_> {
 		}
 		match &ty {
 			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({})", plain(v, &ty)),
-			Type::String | Type::Str | Type::Char => format!("{}.String()", receiver(v)),
+			Type::String | Type::Str => {
+				let v = match borrowed {
+					true => format!("must_({MODULE}.StrCloneRef({v}))"),
+					false => v.to_string(),
+				};
+				format!("{}.String()", receiver(&v))
+			}
+			Type::Char => format!("{}.String()", receiver(v)),
 			Type::Path | Type::PathBuf => v.to_string(),
 			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
 			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
@@ -876,12 +884,19 @@ impl Emitter<'_> {
 
 	/// `v` as Rust's `Debug` prints a value of `ty`.
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
+		let borrowed = matches!(ty, Type::Ref(..));
 		let fmt = self.std("fmt");
 		match unref(ty).base() {
 			ty @ (Type::Bool | Type::Int(_) | Type::NonZero(_)) => format!("{fmt}.Sprint({})", plain(v, ty)),
 			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
 			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
-			Type::String | Type::Str => format!("debugString_({}.String())", receiver(v)),
+			Type::String | Type::Str => {
+				let v = match borrowed {
+					true => format!("must_({MODULE}.StrCloneRef({v}))"),
+					false => v.to_string(),
+				};
+				format!("debugString_({}.String())", receiver(&v))
+			}
 			Type::Path | Type::PathBuf => format!("debugString_({v})"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
@@ -1637,7 +1652,7 @@ impl Emitter<'_> {
 				continue;
 			}
 			if let Type::Ref(_, inner) = &param.ty {
-				if matches!(inner.base(), Type::Str | Type::Bytes | Type::Slice | Type::Vec) {
+				if !matches!(inner.base(), Type::Object(_) | Type::Reader) {
 					values.push(format!("{}.View({v})", self.rt()));
 					continue;
 				}
@@ -1918,9 +1933,12 @@ fn fails(t: &Transcript, ty: &Type) -> bool {
 	match ty {
 		Type::Object(_) | Type::Path | Type::PathBuf => true,
 		Type::List(Collection::Array(_), _) => true,
-		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+		Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) | Type::Arc(inner) => {
 			fails(t, inner)
 		}
+		// Go's checked view arguments return a status alongside the call, including text
+		// and other values that are valid after their conversion.
+		Type::Ref(..) => true,
 		Type::Result(ok, err) => fails(t, ok) || fails(t, err),
 		Type::Tuple(elements) => elements.iter().any(|e| fails(t, e)),
 		Type::Record(i) => api.records[*i].fields.iter().any(|f| fails(t, &f.ty)),

@@ -2691,6 +2691,18 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		let line = &source[at + 7 + function.len()..];
 		line[..line.find(") ").unwrap()].to_string()
 	};
+	let argument = |function: &str, index: usize, value: String| {
+		let parameters = params(function);
+		let parameter_list = go_params(&parameters);
+		let parameter = parameter_list
+			.get(index)
+			.unwrap_or_else(|| panic!("{function} has no parameter {index}"));
+		if parameter.split_once(' ').is_some_and(|(_, ty)| ty.starts_with("p_rt.Arg[")) {
+			format!("rt.View({value})")
+		} else {
+			value
+		}
+	};
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
@@ -2699,7 +2711,25 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		let other = call.other();
 		let label = call.label();
 		let made = |seed: u64| value(&format!("Make{n}"), format!("s.Make{n}({seed})"));
-		let digest = |v: &str| format!("one(s.Digest{n}({v}))");
+		let digest = |v: &str| {
+			format!(
+				"one(s.Digest{n}({}))",
+				argument(&format!("Digest{n}"), 0, v.to_string())
+			)
+		};
+		let digest_function = || {
+			let parameters = params(&format!("Digest{n}"));
+			let parameter_list = go_params(&parameters);
+			let parameter = parameter_list.first().unwrap();
+			if let Some(ty) = parameter.strip_prefix("v ").and_then(|p| p.strip_prefix("p_rt.Arg[")) {
+				let ty = ty.strip_suffix(']').unwrap();
+				format!("func(v {ty}) uint64 {{ return {} }}", digest("v"))
+			} else if results(&format!("Digest{n}")).1 {
+				format!("liftErr(s.Digest{n})")
+			} else {
+				format!("lift(s.Digest{n})")
+			}
+		};
 		// The parameter `v` of `function` takes a value where `Digest` takes it as is: an
 		// object's handle, which it borrows.
 		let handle = |function: &str| {
@@ -2707,6 +2737,25 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			go_params(&params(function))
 				.into_iter()
 				.any(|p| p.starts_with("v ") && p == digested)
+		};
+		// A mutable value uses a checked RefMut surface. Find the generated conversion
+		// helpers by the value type so this remains valid for every shape.
+		let ref_mut_helpers = |function: &str| {
+			let parameters = params(function);
+			let parameter = go_params(&parameters).into_iter().next()?;
+			let parameter = parameter.strip_prefix("v ")?;
+			if !parameter.starts_with("p_rt.RefMut[") {
+				return None;
+			}
+			let value = result_types(&format!("Make{n}")).0.into_iter().next()?;
+			let helper = source.lines().find_map(|line| {
+				let rest = line.strip_prefix("func ")?;
+				let (name, signature) = rest.split_once("(")?;
+				let (argument, result) = signature.strip_prefix("v ")?.split_once(") ")?;
+				(argument == value && result.trim_end_matches(" {") == parameter).then(|| name.to_string())
+			})?;
+			let clone = format!("{}CloneRef", helper.strip_suffix("AsMut")?);
+			Some((helper, clone))
 		};
 		let printed = match call.kind {
 			Kind::Try => {
@@ -2718,27 +2767,40 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 						(names.join(", "), format!("tuple{k}({})", names.join(", ")))
 					}
 				};
-				let lift = if results(&format!("Digest{n}")).1 {
-					"liftErr"
-				} else {
-					"lift"
-				};
 				return format!(
 					"\t{{\n\t\t{values}, err := s.Try{n}({seed})\n\t\tif err == nil {{\n\
 					\t\t\tfmt.Println(\"{label} ok\", {})\n\t\t}} else {{\n\
-					\t\t\tfmt.Println(\"{label} err\", failed({lift}(s.Digest{n}), err))\n\t\t}}\n\t}}",
-					digest(&v)
+					\t\t\tfmt.Println(\"{label} err\", failed({}, err))\n\t\t}}\n\t}}",
+					digest(&v),
+					digest_function()
 				);
 			}
 			Kind::Swap => {
-				let arg = if handle(&format!("Swap{n}")) { "v" } else { "&v" };
+				if handle(&format!("Swap{n}")) {
+					return format!(
+						"\t{{\n\t\tv := {}\n\t\td := one(s.Swap{n}(v, {other}))\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
+						made(seed),
+						digest("v")
+					);
+				}
+				if let Some((as_mut, clone_ref)) = ref_mut_helpers(&format!("Swap{n}")) {
+					return format!(
+						"\t{{\n\t\tv := {}\n\t\tm := s.{as_mut}(v)\n\t\td := one(s.Swap{n}(m, {other}))\n\t\tv = one(s.{clone_ref}(m.AsRef()))\n\t\tif err := m.Close(); err != nil {{ panic(err) }}\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
+						made(seed),
+						digest("v")
+					);
+				}
 				return format!(
-					"\t{{\n\t\tv := {}\n\t\td := one(s.Swap{n}({arg}, {other}))\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
+					"\t{{\n\t\tv := {}\n\t\td := one(s.Swap{n}(&v, {other}))\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
 					made(seed),
 					digest("v")
 				);
 			}
-			Kind::Pair => format!("one(s.Pair{n}({}, {seed}, {}))", made(seed), made(other)),
+			Kind::Pair => format!(
+				"one(s.Pair{n}({}, {seed}, {}))",
+				made(seed),
+				argument(&format!("Pair{n}"), 2, made(other)),
+			),
 			Kind::Maybe => match (seed % 2, handle(&format!("Maybe{n}"))) {
 				(0, _) => format!("one(s.Maybe{n}(nil))"),
 				(_, true) => format!("one(s.Maybe{n}({}))", made(seed)),
@@ -2807,15 +2869,10 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			Kind::Echo => {
 				let made = value(&format!("Make{n}"), format!("s.Make{n}({seed})"));
 				let echoed = value(&format!("Echo{n}"), format!("s.Echo{n}({made})"));
-				format!("one(s.Digest{n}({echoed}))")
+				format!("{}", digest(&echoed))
 			}
 			Kind::Lent | Kind::Peek => {
 				let item = if call.kind == Kind::Lent { "Lent" } else { "Peek" };
-				let lift = if results(&format!("Digest{n}")).1 {
-					"liftErr"
-				} else {
-					"lift"
-				};
 				// A callback takes the bytes Rust lends it as a `[]byte`, which `Digest` takes
 				// as a `std.Bytes`.
 				let at = source.find(&format!("\nfunc {item}{n}(")).unwrap();
@@ -2825,7 +2882,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					_ if line.contains("func(*[]byte)") => "bytesOptIn",
 					_ => "",
 				};
-				format!("s.{item}{n}({seed}, {adapt}({lift}(s.Digest{n})))")
+				format!("s.{item}{n}({seed}, {adapt}({}))", digest_function())
 			}
 			Kind::Made => {
 				let lift = if results(&format!("Make{n}")).1 {
@@ -2838,7 +2895,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			Kind::Later => {
 				let made = value(&format!("Make{n}"), format!("s.Make{n}({seed})"));
 				let later = value(&format!("Later{n}"), format!("s.Later{n}(ctx, {made})"));
-				format!("one(s.Digest{n}({later}))")
+				format!("{}", digest(&later))
 			}
 		};
 		format!("\tfmt.Println(\"{label}\", {printed})")
