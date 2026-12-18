@@ -43,6 +43,9 @@ mod host {
 		pub(crate) fn handle_drop(token: u32);
 		/// Call the value's `close()`, then release `token`.
 		pub(crate) fn handle_close(token: u32);
+		/// Call the value's `close()` if the module unloads while Rust still holds `token`,
+		/// as dropping a [`super::Js`] of a [`super::Class`] that closes would have.
+		pub(crate) fn handle_close_on_unload(token: u32);
 		/// Whether the value is an instance of the global constructor named by the UTF-8 at
 		/// `name`, 1 or 0.
 		pub(crate) fn handle_is(token: u32, name: *const u8, len: usize) -> u32;
@@ -84,6 +87,9 @@ mod host {
 	pub(crate) unsafe fn handle_close(_: u32) {
 		none()
 	}
+	pub(crate) unsafe fn handle_close_on_unload(_: u32) {
+		none()
+	}
 	pub(crate) unsafe fn handle_is(_: u32, _: *const u8, _: usize) -> u32 {
 		none()
 	}
@@ -109,8 +115,9 @@ pub trait Class: 'static {
 	/// TypeScript names the type by.
 	const NAME: &'static str;
 	/// Whether an object holds what the garbage collector frees late, such as a
-	/// `VideoFrame`'s media memory: dropping a [`Js`] of it calls its `close()`, and
-	/// cloning one calls its `clone()`, so each handle owns an object of its own.
+	/// `VideoFrame`'s media memory: dropping a [`Js`] of it calls its `close()`, as the
+	/// module unloading while Rust holds one does, and cloning one calls its `clone()`, so
+	/// each handle owns an object of its own.
 	const CLOSE: bool = false;
 }
 
@@ -204,13 +211,19 @@ impl JsHandle {
 		self.as_ref().is::<C>()
 	}
 
-	/// The value as an object of `C`, or itself if it is no instance of it.
+	/// The value as an object of `C`, or itself if it is no instance of it: one of a class
+	/// that closes closes as the module unloads while Rust still holds it, as its drop does.
 	pub fn cast<C: Class>(self) -> Result<Js<C>, Self> {
 		match self.is::<C>() {
-			true => Ok(Js {
-				token: self.into_raw(),
-				class: PhantomData,
-			}),
+			true => {
+				if C::CLOSE {
+					// SAFETY: the handle keeps its token live across the call, of an instance
+					// of `C`, which has `close()`.
+					unsafe { host::handle_close_on_unload(self.token.get()) }
+				}
+				// SAFETY: the handle owns its token, of an instance of `C`.
+				Ok(unsafe { Js::from_raw(self.into_raw()) })
+			}
 			false => Err(self),
 		}
 	}
@@ -271,7 +284,7 @@ impl<C: Class> Js<C> {
 		}
 	}
 
-	/// The object as a value of any type, which never closes it.
+	/// The object as a value of any type, whose drop never closes it.
 	pub fn into_handle(self) -> JsHandle {
 		JsHandle { token: self.into_raw() }
 	}
@@ -333,7 +346,9 @@ impl<C: Class> JsLent<C> {
 		}
 	}
 
-	/// The object, which Rust now owns: dropping it closes a class that closes.
+	/// The object, which Rust now owns, as a parameter taking `Js<C>` by value does:
+	/// dropping it closes a class that closes, as the binding, which gave its token for
+	/// Rust to own, does if the module unloads while Rust holds it.
 	pub fn into_owned(self) -> Js<C> {
 		let token = self.js.token;
 		std::mem::forget(self);

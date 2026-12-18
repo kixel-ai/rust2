@@ -247,8 +247,9 @@ fn fixture_reads() -> Vec<PathBuf> {
 		.filter(|path| !path.ends_with("target"))
 		.collect();
 	reads.push(workspace_dir().join("rust-toolchain.toml"));
-	// rust2-web-host, which the host fixture depends on by path from outside the fixtures.
-	reads.push(manifest_dir().parent().unwrap().join("web").join("host"));
+	// The web crates the fixtures depend on by path from outside the fixtures.
+	let web = manifest_dir().parent().unwrap().join("web");
+	reads.extend(["host", "codecs", "message", "streams", "transport"].map(|name| web.join(name)));
 	reads.extend(cargo_config(&fixtures_dir()));
 	reads.sort();
 	reads
@@ -369,7 +370,7 @@ fn api_go_staticlib() -> &'static Path {
 	static LIB: OnceLock<PathBuf> = OnceLock::new();
 	TESTS.once(&LIB, "api-go", || {
 		go_staticlib(api_export(), &scratch().join("api/glue-go"), "api", || {
-			api_host().staticlib.clone()
+			api_copy_host().staticlib.clone()
 		})
 	})
 }
@@ -427,7 +428,7 @@ fn transcripts() {
 	}
 }
 
-/// The api fixture's surface files, `surface/api`, each binding's API as its language
+/// Each target's `surface/api` files, each binding's API as its language
 /// renders it, match the export its tests make, or with `UPDATE_EXPECT` are written from it.
 /// They are x86_64 Linux's, whose targets they name: another host exports for it by name.
 #[test]
@@ -442,14 +443,23 @@ fn api_surface() {
 		}
 	};
 	let check = std::env::var_os("UPDATE_EXPECT").is_none().then_some("--check");
-	run(Command::new("python3")
-		.arg("-I")
-		.arg(manifest_dir().join("surface").join("surface.py"))
+	run(Command::new("cargo")
+		.args([
+			"run",
+			"--locked",
+			"--quiet",
+			"-p",
+			"rust2-pack-cli",
+			"--bin",
+			"rust2-pack",
+			"--",
+		])
+		.current_dir(manifest_dir())
+		.arg("surface")
 		.args(check)
-		.arg("--std")
-		.arg(std_web().parent().unwrap())
+		.arg("api")
 		.arg(&out)
-		.arg(manifest_dir().join("surface").join("api")));
+		.arg(std_web().parent().unwrap()));
 }
 
 /// `contents` written as `file` in a scratch directory of `language`'s, which the
@@ -497,9 +507,13 @@ fn python_glue(out: &Path, target: &Path) {
 	run(glue(out, target).args(["--features", "python", "--crate-type", "cdylib"]));
 }
 
-fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
+fn glue_staticlib(name: &str, out: &Path, target: &Path, features: Option<&str>) -> HostGlue {
 	// A --print in RUSTFLAGS makes mbx bypass every dependency. Only the static library needs it.
-	let built = run(glue(out, target).args(["--features", "kotlin,c", "--", "--print=native-static-libs"]));
+	let mut cmd = glue(out, target);
+	if let Some(features) = features {
+		cmd.args(["--features", features]);
+	}
+	let built = run(cmd.args(["--", "--print=native-static-libs"]));
 	let lib = target.join("debug");
 	let staticlib = lib.join(if cfg!(target_env = "msvc") {
 		format!("{name}.lib")
@@ -514,10 +528,22 @@ fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
 	}
 }
 
+fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
+	glue_staticlib(name, out, target, Some("kotlin,c"))
+}
+
 fn api_host() -> &'static HostGlue {
 	static HOST: OnceLock<HostGlue> = OnceLock::new();
 	TESTS.once(&HOST, "api-host", || {
 		host_glue("api", api_export(), &scratch().join("api/glue"))
+	})
+}
+
+/// The no-feature static library Go and Swift ship with, exercising copy-only string returns.
+fn api_copy_host() -> &'static HostGlue {
+	static HOST: OnceLock<HostGlue> = OnceLock::new();
+	TESTS.once(&HOST, "api-copy-host", || {
+		glue_staticlib("api", api_export(), &scratch().join("api/glue-copy"), None)
 	})
 }
 
@@ -1285,6 +1311,8 @@ fn two_exports_share_std() {
 	step::write(
 		&src,
 		"#include \"api.hpp\"\n#include \"edge.hpp\"\n\n#include <type_traits>\n\n\
+		inline bool both(const rs::static_str &s, const rs::static_bytes &b) {\n\
+			(void)api::Name::borrowed(s); (void)api::Der::from_slice(b); return edge::intern(s, b);\n}\n\
 		static_assert(std::is_same_v<api::buf, edge::buf>, \"one rs::buf\");\n\
 		static_assert(std::is_same_v<api::duration, ::std_duration>, \"one std_duration\");\n\
 		static_assert(api::detail::thread::drains != edge::detail::thread::drains, \"each drains its own threads\");\n",
@@ -1388,7 +1416,7 @@ fn two_exports_share_std_swift() {
 	let main = dir.join("main.swift");
 	step::write(
 		&main,
-		"import Api\nimport Edge\n\nlet bytes: Edge.Bytes = Api.Bytes([1, 2, 3])\nlet duration: Api.RustDuration = Edge.RustDuration.seconds(1)\n",
+		"import Api\nimport Edge\n\nlet bytes: Edge.Bytes = Api.Bytes([1, 2, 3])\nlet duration: Api.RustDuration = Edge.RustDuration.seconds(1)\nlet text = Api.StaticStr(\"x\")\nlet data = Edge.StaticBytes([1 as UInt8])\nlet _ = Api.Name.borrowed(text)\nlet _ = Api.Der.fromSlice(data)\nlet _ = Edge.intern(text, data)\n",
 	);
 	run(swiftc(&api_export().join("swift"), 13)
 		.args(["-swift-version", "6", "-typecheck", "-I"])
@@ -1415,7 +1443,8 @@ fn two_exports_share_kotlin_std() {
 		"twin",
 		&[(
 			"src/lib.rs",
-			"/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
+			"pub fn intern(text: &'static str, bytes: &'static [u8]) -> bool { text.as_bytes() == bytes }\n\n\
+			/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
 			/// `len` bytes of `byte`.\npub fn fill(byte: u8, len: u32) -> Vec<u8> {\n\tvec![byte; len as usize]\n}\n",
 		)],
 	);
@@ -1521,6 +1550,11 @@ fun main() {
 	// The api fixture's library loads first, so the twin's registers the Bytes natives last.
 	val before = api.dropped()
 	check(twin.fill(1u, 0u).size == 0, "the twin loads")
+	val text = rust2.std.StaticStr("abc")
+	val bytes = rust2.std.StaticBytes("abc".encodeToByteArray())
+	check(api.internedName(text).toString() == "abc", "api reads shared text")
+	api.Der.fromSlice(bytes).use { check(it.bytes().toByteArray().decodeToString() == "abc", "api reads shared bytes") }
+	check(twin.intern(text, bytes), "the twin interns both snapshots")
 	shared()
 	collected(before + 1u, "the GC frees the bytes the two exports shared")
 	for (round in 1..66) {
@@ -1613,6 +1647,7 @@ fn cpp_standard(include: &Path, generated: &Path, standard: u8, plain: bool) {
 	assert_eq!(String::from_utf8_lossy(&rehomed.stdout), "scaled by 7\n");
 	for (case, message) in [
 		("moved", "Counter::get: a handle's value was moved out"),
+		("static utf8", "static_str: invalid UTF-8"),
 		("moved from", "api_Counter_get: a handle is null"),
 		("shared moved from", "api_Gauge_into_level: a handle is null"),
 		("payload moved from", "api_awaited_poll: a future is null"),
@@ -3399,7 +3434,7 @@ fn api_swift() {
 		swiftmodule,
 		lib,
 	} = swift_api();
-	let api = api_host();
+	let api = api_copy_host();
 	// The Clang module the test and the contract program import on Linux.
 	let nodump = manifest_dir().join("tests").join("nodump");
 	step::parallel(vec![
@@ -3524,9 +3559,9 @@ fn api_swift() {
 			// it at the first call.
 			let generated = std::fs::read_to_string(&source).unwrap();
 			let at = generated
-				.find("api_contract() == 0x")
+				.find("let expected: Swift.UInt64 = 0x")
 				.expect("the Swift checks its contract")
-				+ "api_contract() == 0x".len();
+				+ "let expected: Swift.UInt64 = 0x".len();
 			let mut mismatched = generated.clone();
 			let digit = if &generated[at..at + 1] == "0" { "1" } else { "0" };
 			mismatched.replace_range(at..at + 1, digit);
@@ -3750,7 +3785,7 @@ fn api_swift_protocol_nightly() {
 }
 
 fn swift_protocol(scripts: &[protocol::Script]) {
-	let api = api_host();
+	let api = api_copy_host();
 	let swift = swift_api();
 	let dir = scratch().join("api").join("protocol-swift");
 	let exe = dir.join(format!("protocol{EXE_SUFFIX}"));
@@ -4413,61 +4448,123 @@ fn web_clock() {
 	}
 }
 
-/// The host fixture's web binding, beside a copy of `tests/host.ts` type-checked by `tsc`,
-/// and its module, as [`clock_web`] builds the clock fixture's.
+/// The scripts that run the host fixture's web module: `tests/host.ts` its objects and
+/// promises, and `tests/streams.ts` its streams.
+const HOST_SCRIPTS: [&str; 2] = ["host", "streams"];
+
+/// A fixture's web binding, beside a copy of each of its scripts under `tests/` type-checked
+/// by `tsc`, and its module, as [`clock_web`] builds the clock fixture's.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct HostWeb {
 	dir: PathBuf,
 	wasm: PathBuf,
 }
 
+/// The host fixture's [`HostWeb`]: it reaches the handle, promise, and streams host modules,
+/// through `Js`'s drop, `JsPromise`, and rust2-web-streams.
 fn host_web() -> &'static HostWeb {
 	static BUILT: OnceLock<HostWeb> = OnceLock::new();
 	TESTS.once(&BUILT, "host-web", || {
-		let root = scratch().join("host");
-		let out = root.join("out");
-		export("host", &out, &[WEB], &[]);
-		// It reaches both host modules, through `Js`'s drop and `JsPromise`, so its binding
-		// carries both, and each only once.
-		let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
-		for module in host_modules() {
-			let region = format!("// #region host {module}\n");
-			assert_eq!(
-				host.matches(&region).count(),
-				1,
-				"the binding's host.ts carries {module}:\n{host}"
-			);
-		}
-		let target = root.join("glue-web");
-		run(cargo()
-			.args(["build", "--quiet", "--locked", "--manifest-path"])
-			.arg(out.join("Cargo.toml"))
-			.arg("--target-dir")
-			.arg(&target)
-			.args(["--target", WEB, "--features", "web"])
-			.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
-		let dir = root.join("web");
-		step::mirror(&out.join("web"), &dir.join("web"));
-		install_std(&dir);
-		step::copy(&manifest_dir().join("tests").join("host.ts"), &dir.join("host.ts"));
-		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],"#;
-		assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
-		step::write(
-			&dir.join("tsconfig.json"),
-			TSCONFIG.replace(files, r#""include": ["host.ts", "web/*.ts"],"#),
-		);
-		replayed(
-			"tsc/web-host",
-			&[&dir],
-			Command::new("tsc").arg("-p").arg(&dir),
-			true,
-			false,
-		);
-		HostWeb {
-			dir,
-			wasm: target.join(WEB).join("debug").join("host.wasm"),
-		}
+		fixture_web(
+			"host",
+			&HOST_SCRIPTS,
+			&["rust2-web/handle@1", "rust2-web/promise@1", "rust2-web/streams@1"],
+		)
 	})
+}
+
+/// The message fixture's [`HostWeb`]: it reaches the handle host module, through `Js`'s
+/// drop, and the message one, through rust2-web-message, but no promise.
+fn message_web() -> &'static HostWeb {
+	static BUILT: OnceLock<HostWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "message-web", || {
+		fixture_web("message", &["message"], &["rust2-web/handle@1", "rust2-web/message@1"])
+	})
+}
+
+/// The codecs fixture's [`HostWeb`]: it reaches the handle and promise host modules, and
+/// rust2-web-codecs' own.
+fn codecs_web() -> &'static HostWeb {
+	static BUILT: OnceLock<HostWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "codecs-web", || {
+		fixture_web(
+			"codecs",
+			&["codecs"],
+			&["rust2-web/handle@1", "rust2-web/promise@1", "rust2-web/codecs@1"],
+		)
+	})
+}
+
+/// The transport fixture's [`HostWeb`]: it reaches the WebTransport, WebSocket, and fetch
+/// host modules through rust2-web-transport, and the handle, promise, and streams ones
+/// through what that holds, awaits, and reads.
+fn transport_web() -> &'static HostWeb {
+	static BUILT: OnceLock<HostWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "transport-web", || {
+		fixture_web(
+			"transport",
+			&["transport"],
+			&[
+				"rust2-web/handle@1",
+				"rust2-web/promise@1",
+				"rust2-web/streams@1",
+				"rust2-web/webtransport@1",
+				"rust2-web/websocket@1",
+				"rust2-web/fetch@1",
+			],
+		)
+	})
+}
+
+/// Export `fixture` for the web, checking its binding's `host.ts` carries each host module
+/// of `reached` once and no other, and build its module and glue beside `scripts`.
+fn fixture_web(fixture: &str, scripts: &[&str], reached: &[&str]) -> HostWeb {
+	let root = scratch().join(fixture);
+	let out = root.join("out");
+	export(fixture, &out, &[WEB], &[]);
+	let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
+	for module in host_modules() {
+		let region = format!("// #region host {module}\n");
+		assert_eq!(
+			host.matches(&region).count(),
+			usize::from(reached.contains(&module.as_str())),
+			"the {fixture} binding's host.ts carries {module} as often as it reaches it:\n{host}"
+		);
+	}
+	let target = root.join("glue-web");
+	run(cargo()
+		.args(["build", "--quiet", "--locked", "--manifest-path"])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(&target)
+		.args(["--target", WEB, "--features", "web"])
+		.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
+	let dir = root.join("web");
+	step::mirror(&out.join("web"), &dir.join("web"));
+	install_std(&dir);
+	let mut include = String::new();
+	for script in scripts {
+		let file = format!("{script}.ts");
+		step::copy(&manifest_dir().join("tests").join(&file), &dir.join(&file));
+		include.push_str(&format!(r#""{file}", "#));
+	}
+	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],"#;
+	assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
+	step::write(
+		&dir.join("tsconfig.json"),
+		TSCONFIG.replace(files, &format!(r#""include": [{include}"web/*.ts"],"#)),
+	);
+	replayed(
+		&format!("tsc/web-{fixture}"),
+		&[&dir],
+		Command::new("tsc").arg("-p").arg(&dir),
+		true,
+		false,
+	);
+	HostWeb {
+		dir,
+		wasm: target.join(WEB).join("debug").join(format!("{fixture}.wasm")),
+	}
 }
 
 /// The host fixture exported for this host instead, whose every binding but the web's leaves
@@ -4517,6 +4614,22 @@ fn host_modules() -> Vec<String> {
 /// module never wakes.
 #[test]
 fn web_host() {
+	host_script("host");
+}
+
+/// Streams a crate reads and writes through rust2-web-streams, on Node, Deno, and Bun, by
+/// `tests/streams.ts`: bytes through a reader and a writer, each copied
+/// once; whole chunks and objects; backpressure through `ready`; a read a cancelled call
+/// leaves in flight, which the next takes; errors by their class; and a drop that cancels or
+/// closes the stream, releases its lock, and leaves no token behind.
+#[test]
+fn web_streams() {
+	host_script("streams");
+}
+
+/// Run `script`, one of [`HOST_SCRIPTS`], against the host fixture's web module on Node,
+/// Deno, and Bun.
+fn host_script(script: &str) {
 	let web = host_web();
 	for runtime in ["node", "deno", "bun"] {
 		let mut cmd = Command::new(runtime);
@@ -4526,8 +4639,100 @@ fn web_host() {
 				.env("DENO_NO_UPDATE_CHECK", "1")
 				.env("NO_COLOR", "1");
 		}
-		let ran = run(cmd.arg("host.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
-		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s host");
+		let ran = run(cmd
+			.arg(format!("{script}.ts"))
+			.current_dir(&web.dir)
+			.env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s {script}");
+	}
+}
+
+/// Typed messages a crate posts and receives through rust2-web-message, on Node, Deno, and
+/// Bun across a `MessageChannel`: each packs as the plain value TypeScript names and
+/// returns exactly, a value of another shape fails to unpack, an object it holds is
+/// transferred, detaching the sender's, and a dropped or unloaded receiver stops listening.
+#[test]
+fn web_message() {
+	let web = message_web();
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("message.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s message");
+	}
+}
+
+/// A loopback server a test's script reaches, which serves until its drop closes its stdin.
+struct Server {
+	child: std::process::Child,
+	/// The JSON object it printed once it listened.
+	listening: serde_json::Value,
+}
+
+impl Server {
+	fn start(cmd: &mut Command) -> Self {
+		use std::io::BufRead;
+		let mut child = (cmd.stdin(std::process::Stdio::piped()))
+			.stdout(std::process::Stdio::piped())
+			.spawn()
+			.unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+		let mut line = String::new();
+		std::io::BufReader::new(child.stdout.take().unwrap())
+			.read_line(&mut line)
+			.unwrap();
+		let listening = serde_json::from_str(&line).unwrap_or_else(|e| panic!("{cmd:?} printed {line:?}: {e}"));
+		Self { child, listening }
+	}
+
+	/// What it printed as `key`.
+	fn get(&self, key: &str) -> &str {
+		self.listening[key].as_str().unwrap()
+	}
+}
+
+impl Drop for Server {
+	fn drop(&mut self) {
+		drop(self.child.stdin.take());
+		let _ = self.child.wait();
+	}
+}
+
+/// `tests/transport_server.ts`, the HTTP and WebSocket server `tests/transport.ts` reaches.
+fn transport_server() -> Server {
+	Server::start(Command::new("bun").arg(manifest_dir().join("tests").join("transport_server.ts")))
+}
+
+/// Requests and sockets a crate makes through rust2-web-transport, on Node, Deno, and Bun,
+/// by `tests/transport.ts` against `tests/transport_server.ts`: a request's method, headers'
+/// bytes, and body reach the server, and its response's status, headers, and body return
+/// exactly; a forbidden header or a body for a `GET` fails before sending, and a dropped or
+/// unloaded request aborts. A socket picks a subprotocol, echoes binary and text messages in
+/// order, waits while the runtime buffers too much, and reports each close's code, reason,
+/// and cleanness either side closes it with; a dropped or unloaded one closes. None of these
+/// runtimes has `WebTransport`, whose session fails as unsupported.
+#[test]
+fn web_transport() {
+	let web = transport_web();
+	let server = transport_server();
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env", "--allow-net=127.0.0.1"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd
+			.arg("transport.ts")
+			.current_dir(&web.dir)
+			.env("RUST2_WASM", &web.wasm)
+			.env("RUST2_TEST_HTTP", server.get("http")));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s transport");
 	}
 }
 
@@ -4898,8 +5103,8 @@ fn api_browsers() {
 		};
 		let all = std::iter::once("-")
 			.chain(cases.iter().copied())
-			// The payloads and outputs cases, which `web_checks` runs apart from `cases`.
-			.chain(["payloads", "outputs"])
+			// The payloads, outputs, and refs cases, which `web_checks` runs apart from `cases`.
+			.chain(["payloads", "outputs", "refs"])
 			.chain(WEB_BROKEN.iter().map(|(case, _)| *case));
 		let output = run(Command::new("bun")
 			.arg(manifest_dir().join("tests").join("browser.ts"))
@@ -4953,9 +5158,9 @@ fn clock_browsers() {
 	}
 }
 
-/// `web_host`'s check in headless Chromium, Firefox, and WebKit, as `clock_browsers` runs
-/// `web_clock`'s: Firefox and WebKit expose no garbage collector, so the script skips what
-/// only a collection shows there.
+/// `web_host`'s and `web_streams`' checks in headless Chromium, Firefox, and WebKit, as
+/// `clock_browsers` runs `web_clock`'s: Firefox and WebKit expose no garbage collector, so
+/// the scripts skip what only a collection shows there.
 #[test]
 #[ignore = "the nightly's, in the bench shell: just ffi browsers"]
 fn host_browsers() {
@@ -4964,17 +5169,130 @@ fn host_browsers() {
 		.into_iter()
 		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
 	{
+		for script in HOST_SCRIPTS {
+			let output = run(Command::new("bun")
+				.arg(manifest_dir().join("tests").join("browser.ts"))
+				.args([browser, lowering])
+				.arg(&web.dir)
+				.arg(script)
+				.arg(&web.wasm)
+				.arg(scratch().join("host").join(format!("{browser}-{lowering}-{script}")))
+				.arg("-"));
+			let line = String::from_utf8_lossy(&output.stdout);
+			let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+			assert!(
+				ran["ok"] == true && ran["stdout"] == "ok\n",
+				"{browser}'s {script}: {ran}"
+			);
+		}
+	}
+}
+
+/// `web_message`'s check in headless Chromium, Firefox, and WebKit, as `host_browsers` runs
+/// `web_host`'s, adding a real `Worker` whose own module answers through its global scope,
+/// and the browser's own transferables: a `ReadableStream`, a `VideoFrame`, and an
+/// `OffscreenCanvas`.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn message_browsers() {
+	let web = message_web();
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
 		let output = run(Command::new("bun")
 			.arg(manifest_dir().join("tests").join("browser.ts"))
 			.args([browser, lowering])
 			.arg(&web.dir)
-			.arg("host")
+			.arg("message")
 			.arg(&web.wasm)
-			.arg(scratch().join("host").join(format!("{browser}-{lowering}")))
+			.arg(scratch().join("message").join(format!("{browser}-{lowering}")))
 			.arg("-"));
 		let line = String::from_utf8_lossy(&output.stdout);
 		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
-		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s host: {ran}");
+		assert!(
+			ran["ok"] == true && ran["stdout"] == "ok\n",
+			"{browser}'s message: {ran}"
+		);
+	}
+}
+
+/// WebCodecs a crate drives through rust2-web-codecs, on Node, which has none: each codec,
+/// frame, and support check fails as Rust's error, a `TypeError` or `ReferenceError` the
+/// script checks, and the module serves the next call, before and after an unload.
+#[test]
+fn web_codecs() {
+	let web = codecs_web();
+	let ran = run(Command::new("node")
+		.args(["codecs.ts", "node"])
+		.current_dir(&web.dir)
+		.env("RUST2_WASM", &web.wasm));
+	assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "Node's codecs");
+}
+
+/// `tests/codecs.ts` in headless Chromium, Firefox, and WebKit, as `host_browsers` runs
+/// `web_host`'s: H.264, VP8, VP9, AV1, and Opus round trips through Rust's memory, each
+/// engine's support, its error transcripts, and every codec, frame, and audio closed on
+/// Rust's drop and the module's unload. Playwright's WebKit runs no codec, which the script
+/// checks it reports.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn codecs_browsers() {
+	let web = codecs_web();
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("codecs")
+			.arg(&web.wasm)
+			.arg(scratch().join("codecs").join(format!("{browser}-{lowering}")))
+			.arg(browser));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(
+			ran["ok"] == true && ran["stdout"] == "ok\n",
+			"{browser}'s codecs: {ran}"
+		);
+	}
+}
+
+/// `web_transport`'s check in headless Chromium, Firefox, and WebKit, as `host_browsers`
+/// runs `web_host`'s, adding sessions to `tests/transport_server.py`'s loopback WebTransport
+/// server, pinned by its certificate's hash: streams each way echo whole, a reset or stop
+/// reaches the other side with its code, datagrams echo, and a session's close reaches the
+/// other side with its code and reason, as a dropped or unloaded one does. WebKit has no
+/// `WebTransport`, whose session fails as unsupported.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn transport_browsers() {
+	let web = transport_web();
+	let http = transport_server();
+	let wt = Server::start(Command::new("python3").arg(manifest_dir().join("tests").join("transport_server.py")));
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("transport")
+			.arg(&web.wasm)
+			.arg(scratch().join("transport").join(format!("{browser}-{lowering}")))
+			.arg("-")
+			.env("RUST2_TEST_HTTP", http.get("http"))
+			.env("RUST2_TEST_WT", wt.get("url"))
+			.env("RUST2_TEST_WT_HASH", wt.get("hash")));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(
+			ran["ok"] == true && ran["stdout"] == "ok\n",
+			"{browser}'s transport: {ran}"
+		);
 	}
 }
 
@@ -4994,7 +5312,9 @@ fn binding_check(dir: &str) -> String {
 }
 
 /// What `tsc` checks a web binding and its caller with: strict, with no name unused, on the
-/// ES2024 a binding needs, as Node runs it, with no ambient types but the DOM's and Node's.
+/// ES2024 a binding needs, as Node runs it, with no ambient types but the DOM's and Node's,
+/// and with only erasable syntax and declarations each file states, which type strippers
+/// and `isolatedDeclarations` emitters need.
 const TSCONFIG: &str = r#"{
 	"compilerOptions": {
 		"strict": true,
@@ -5010,11 +5330,36 @@ const TSCONFIG: &str = r#"{
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"erasableSyntaxOnly": true,
+		"declaration": true,
+		"isolatedDeclarations": true,
 		"skipLibCheck": true,
 		"types": []
 	},
 	"include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],
 	"exclude": ["web/*.d.ts"]
+}
+"#;
+
+/// What `tsc` checks `tests/family.ts` with against a crate family's npm packages: as
+/// `TSCONFIG_PACKAGE`, with the isolated declarations a family's own packages are emitted under.
+const TSCONFIG_FAMILY: &str = r#"{
+	"compilerOptions": {
+		"strict": true,
+		"noEmit": true,
+		"declaration": true,
+		"isolatedDeclarations": true,
+		"pretty": false,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"target": "es2024",
+		"lib": ["es2024", "esnext.disposable", "dom"],
+		"module": "nodenext",
+		"moduleResolution": "nodenext",
+		"verbatimModuleSyntax": true,
+		"erasableSyntaxOnly": true,
+		"types": []
+	},
+	"include": ["family.ts"]
 }
 "#;
 
@@ -5034,6 +5379,8 @@ const TSCONFIG_PACKAGE: &str = r#"{
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"erasableSyntaxOnly": true,
+		"declaration": true,
+		"isolatedDeclarations": true,
 		"types": []
 	},
 	"include": ["api.ts", "transcript.ts"]
@@ -5221,9 +5568,9 @@ fn go_contract(dir: &Path) {
 	let runtime = contract.join("export").join("rt").join("rt.go");
 	let generated = std::fs::read_to_string(&runtime).unwrap();
 	let at = generated
-		.find("api_contract() != 0x")
+		.find("const expected = 0x")
 		.expect("the Go checks its contract")
-		+ "api_contract() != 0x".len();
+		+ "const expected = 0x".len();
 	let mut mismatched = generated.clone();
 	let digit = if &generated[at..at + 1] == "0" { "1" } else { "0" };
 	mismatched.replace_range(at..at + 1, digit);
@@ -6522,7 +6869,19 @@ impl LockBase {
 		} = self;
 		let targets: &[&str] = targets;
 		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
-		assert_eq!(json["rules"], 5, "the baseline is stamped");
+		assert_eq!(json["rules"], 6, "the baseline is stamped");
+		json["rules"] = 5.into();
+		let path = dir.join("pre-static.json");
+		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("pre-static");
+		let output = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&path]);
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			stderr.contains("lock::intern") && stderr.contains("predates StaticStr"),
+			"{stderr}"
+		);
+
 		json["rules"] = 3.into();
 		let path = dir.join("checked.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -6552,7 +6911,7 @@ impl LockBase {
 		// `Meter::add` borrows a meter exclusively, so each call took a status already.
 		assert!(!predates("lock::Meter"), "{stderr}");
 		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
-		json["rules"] = 6.into();
+		json["rules"] = 7.into();
 		let path = dir.join("later.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
 		let args = ["--baseline".as_ref(), path.as_os_str()];
@@ -6561,7 +6920,7 @@ impl LockBase {
 		assert!(!output.status.success(), "a later baseline passed");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(
-			stderr.contains("follows the C ABI's rules 6, which a later rust2-ffi wrote"),
+			stderr.contains("follows the C ABI's rules 7, which a later rust2-ffi wrote"),
 			"{stderr}"
 		);
 	}
@@ -7859,12 +8218,11 @@ fn target() {
 	}
 }
 
-/// One generated Python file must accept either build and keep class registration
-/// stable even when the optional crate precedes a shared class in export order.
-#[test]
-fn family_variants() {
-	let dir = package(
-		"family",
+/// A facade over two crates, `net` and the optional `mux`, whose function takes `net`'s
+/// handle, as a crate family's do, in the scratch directory `dir`.
+fn family(dir: &str) -> PathBuf {
+	package(
+		dir,
 		&[
 			(
 				"Cargo.toml",
@@ -7928,7 +8286,67 @@ pub mod mux { pub use family_mux::*; }
 pub mod net { pub use family_net::*; }"#,
 			),
 		],
+	)
+}
+
+/// Each crate's web entry holds the functions only the web binding exports, those taking or
+/// returning a JavaScript object, and a crate holding nothing else still gets an entry.
+#[test]
+fn family_web_only_functions() {
+	let host = manifest_dir().parent().unwrap().join("web/host");
+	let host = format!("rust2-web-host={{path={:?}}}", host.to_str().unwrap());
+	let dir = package(
+		"family-web-only",
+		&[
+			(
+				"Cargo.toml",
+				"[workspace]\n[package]\nname='family'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nfamily-net={path='net'}\nfamily-js={path='js'}\n",
+			),
+			(
+				"src/lib.rs",
+				"pub mod net { pub use family_net::*; }\npub mod js { pub use family_js::*; }\n",
+			),
+			(
+				"net/Cargo.toml",
+				&format!("[package]\nname='family-net'\nversion='0.1.0'\nedition='2024'\n[dependencies]\n{host}\n"),
+			),
+			(
+				"net/src/lib.rs",
+				"use rust2_web_host::{Js, ReadableStream};\npub fn one() -> u32 { 1 }\npub fn pass(s: Js<ReadableStream>) -> Js<ReadableStream> { s }\n",
+			),
+			(
+				"js/Cargo.toml",
+				&format!("[package]\nname='family-js'\nversion='0.1.0'\nedition='2024'\n[dependencies]\n{host}\n"),
+			),
+			(
+				"js/src/lib.rs",
+				"use rust2_web_host::{Js, ReadableStream};\npub fn echo(s: Js<ReadableStream>) -> Js<ReadableStream> { s }\n",
+			),
+		],
 	);
+	let out = dir.join("out");
+	run(rust2_ffi()
+		.arg("--manifest-path")
+		.arg(dir.join("Cargo.toml"))
+		.args(["--target", WEB])
+		.arg("--out")
+		.arg(&out)
+		.env("CARGO_TARGET_DIR", dir.join("build")));
+	let entry = |krate: &str| std::fs::read_to_string(out.join("web/packages").join(krate).join("index.d.ts")).unwrap();
+	let (net, js) = (entry("family-net"), entry("family-js"));
+	assert!(net.contains("{ netOne }") && net.contains("{ netPass }"), "{net}");
+	assert!(js.contains("{ jsEcho }"), "{js}");
+	let api: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(out.join("api.json")).unwrap()).unwrap();
+	assert_eq!(api["names"]["TypeScript"]["crate family_js"], "family-js");
+	// No native binding exports `echo`, so `js` has no native package.
+	assert!(!out.join("python/packages/family_js.py").exists());
+}
+
+/// One generated Python file must accept either build and keep class registration
+/// stable even when the optional crate precedes a shared class in export order.
+#[test]
+fn family_variants() {
+	let dir = family("family");
 	let export = |output: &str, path: &str| {
 		let mut cmd = rust2_ffi();
 		cmd.arg("--manifest-path")
@@ -8046,6 +8464,363 @@ asyncio.run(check())
 	for path in siblings {
 		assert_eq!(std::fs::read_to_string(out.join(path)).unwrap(), "my code");
 	}
+}
+
+/// The family fixture's npm packages, as `package.py web` packs them from its export and
+/// modules, the full one and the default one, which holds `net` alone, each installed by npm
+/// from its tarball into a consumer project, beside `tests/family.ts` and the `tsconfig.json`
+/// that checks it.
+fn family_web() -> &'static Path {
+	static BUILT: OnceLock<PathBuf> = OnceLock::new();
+	TESTS.once(&BUILT, "family-web", || {
+		let dir = family("family-web");
+		let out = dir.join("out");
+		let export = || {
+			let mut cmd = rust2_ffi();
+			cmd.arg("--manifest-path")
+				.arg(dir.join("Cargo.toml"))
+				.args(["--target", WEB])
+				.env("CARGO_TARGET_DIR", dir.join("build"));
+			cmd
+		};
+		// The default build's API, as `package.py web` stages it: `mux` needs `media`, so it
+		// holds `net` alone, with the feature `mux` turns on in the full build.
+		run(export()
+			.arg("--api")
+			.arg(dir.join("net.json"))
+			.env("RUST2_FFI_UNIFY", r#"[["family-net","0.1.0",["async"]]]"#)
+			.args(["--", "--no-default-features"]));
+		run(export().arg("--out").arg(&out).arg("--with-default").arg(dir.join("net.json")));
+		let module = |crate_dir: &Path, target: &Path| {
+			run(cargo()
+				.args(["build", "--quiet", "--locked", "--manifest-path"])
+				.arg(crate_dir.join("Cargo.toml"))
+				.arg("--target-dir")
+				.arg(target)
+				.args(["--target", WEB, "--features", "web"])
+				.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
+			target.join(WEB).join("debug").join("family.wasm")
+		};
+		let wasm = module(&out, &dir.join("glue-web"));
+		let reduced = module(&out.join("default"), &dir.join("glue-web-default"));
+		let packed = dir.join("packed");
+		let listed = run(Command::new("python3")
+			.arg("-I")
+			.arg("-c")
+			.arg(
+				"import json, sys\nsys.path.insert(0, sys.argv[1])\nimport package\n\
+				 reduced = package.Path(sys.argv[6])\n\
+				 npm = package.web_package(package.facts(sys.argv[2]), sys.argv[3] + '/web', sys.argv[4], 'family', sys.argv[5], reduced)\n\
+				 print(json.dumps([str(p) for p in [npm, *package.web_family(npm, package.Path(sys.argv[3]), 'family', reduced)]]))",
+			)
+			.arg(manifest_dir().join("release"))
+			.arg(dir.join("Cargo.toml"))
+			.arg(&out)
+			.arg(&wasm)
+			.arg(&packed)
+			.arg(&reduced)
+			.env("SOURCE_DATE_EPOCH", "1700000000"));
+		let packages: Vec<PathBuf> = serde_json::from_slice(&listed.stdout).expect("the packager lists its packages");
+		let npm = |dir: &Path| {
+			let mut cmd = Command::new(NPM);
+			cmd.current_dir(dir)
+				.env("npm_config_cache", scratch().join("npm"))
+				.env("npm_config_update_notifier", "false")
+				.env("npm_config_fund", "false")
+				.env("npm_config_audit", "false");
+			cmd
+		};
+		let tarballs = dir.join("tarballs");
+		if tarballs.exists() {
+			std::fs::remove_dir_all(&tarballs).unwrap();
+		}
+		std::fs::create_dir_all(&tarballs).unwrap();
+		let mut dependencies = serde_json::Map::new();
+		for package in packages.iter().map(PathBuf::as_path).chain([std_web()]) {
+			let manifest: serde_json::Value =
+				serde_json::from_str(&std::fs::read_to_string(package.join("package.json")).unwrap()).unwrap();
+			let tarball = run(npm(package)
+				.args(["pack", "--silent", "--pack-destination"])
+				.arg(&tarballs));
+			let tarball = tarballs.join(String::from_utf8_lossy(&tarball.stdout).trim());
+			let name = manifest["name"].as_str().expect("package.json names the package");
+			dependencies.insert(name.into(), format!("file:{}", tarball.display()).into());
+		}
+		let consumer = dir.join("consumer");
+		if consumer.exists() {
+			std::fs::remove_dir_all(&consumer).unwrap();
+		}
+		step::write(
+			&consumer.join("package.json"),
+			serde_json::json!({ "type": "module", "private": true, "dependencies": dependencies }).to_string(),
+		);
+		run(npm(&consumer).args(["install", "--offline", "--ignore-scripts"]));
+		for script in FAMILY_SCRIPTS {
+			step::copy(&manifest_dir().join("tests").join(script), &consumer.join(script));
+		}
+		step::write(&consumer.join("tsconfig.json"), TSCONFIG_FAMILY);
+		consumer
+	})
+}
+
+/// The family's checks, which `family_web` copies into its consumer.
+const FAMILY_SCRIPTS: [&str; 4] = ["family.ts", "family-check.js", "family-default.js", "family-mixed.js"];
+
+/// A crate family's npm packages share the one module the aggregate holds, which no other
+/// holds: `tests/family.ts` passes a handle one crate's package returns into another's
+/// function and unloads through either, after `tsc` checks it against the installed
+/// declarations alone, strictly and with isolated declarations, on Node, Deno, and Bun. There
+/// `load()` with no source reads the installed full module, even through the default crate's
+/// package alone.
+#[test]
+fn family_web_packages() {
+	let consumer = family_web();
+	let modules = consumer.join("node_modules/@family");
+	let mut wasm: Vec<_> = (std::fs::read_dir(&modules).unwrap())
+		.flat_map(|package| std::fs::read_dir(package.unwrap().path()).unwrap())
+		.map(|file| file.unwrap().path())
+		.filter(|path| path.extension() == Some("wasm".as_ref()))
+		.collect();
+	wasm.sort();
+	assert_eq!(
+		wasm,
+		[family_wasm(consumer, false), family_wasm(consumer, true)],
+		"the aggregate alone holds the modules"
+	);
+	// Only the entrypoints that register a module keep their side effects in a bundle.
+	for (package, effects) in [
+		("family", r#"["./index-all.js"]"#),
+		("family-mux", r#"["./index.js"]"#),
+		("family-net", r#"["./index.js"]"#),
+	] {
+		let manifest: serde_json::Value =
+			serde_json::from_str(&std::fs::read_to_string(modules.join(package).join("package.json")).unwrap())
+				.unwrap();
+		assert_eq!(manifest["sideEffects"].to_string(), effects, "{package}'s side effects");
+	}
+	run(Command::new("tsc").arg("-p").arg(consumer));
+	for runtime in ["node", "deno", "bun"] {
+		for (script, expected) in [
+			("family.ts", "ok\n".to_string()),
+			("family-default.js", family_loaded(consumer, true)),
+			("family-mixed.js", family_loaded(consumer, true)),
+		] {
+			let ran = Ran::from(output(js_runtime(runtime).arg(script).current_dir(consumer)));
+			assert!(
+				ran.ok && ran.stdout == expected,
+				"{runtime}'s {script} failed:\n{}{}",
+				ran.stdout,
+				ran.stderr
+			);
+		}
+	}
+}
+
+/// `runtime`, Node, Deno, or Bun, running a script that reads files and the environment.
+fn js_runtime(runtime: &str) -> Command {
+	let mut cmd = Command::new(runtime);
+	if runtime == "deno" {
+		cmd.args(["run", "--allow-read", "--allow-env"])
+			.env("DENO_DIR", scratch().join("deno"))
+			.env("DENO_NO_UPDATE_CHECK", "1")
+			.env("NO_COLOR", "1");
+	}
+	cmd
+}
+
+/// `family_web_packages`'s check in headless Chromium and Firefox, bundled from the
+/// consumer's installed packages, over the full module the aggregate holds, and
+/// `family_bundles`'s Vite and webpack bundles, each fetching its own module.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn family_browsers() {
+	let consumer = family_web();
+	let bundles = family_bundles_built();
+	for browser in ["chromium", "firefox"] {
+		let mut bundled = Command::new("bun");
+		bundled
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, "bun"])
+			.arg(consumer)
+			.arg("family")
+			.arg(family_wasm(consumer, true))
+			.arg(scratch().join("family-web").join(browser))
+			.arg("-");
+		let mut runs = vec![(bundled, "ok\n".to_string())];
+		for bundle in bundles {
+			let mut cmd = Command::new("bun");
+			cmd.arg(manifest_dir().join("tests").join("browser.ts"))
+				.args([browser, "prebuilt"])
+				.arg(&bundle.dir)
+				.arg(&bundle.script)
+				.arg(family_wasm(consumer, true))
+				.arg(
+					scratch()
+						.join("family-web")
+						.join(format!("{browser}-{}-{}", bundle.bundler, bundle.script)),
+				)
+				.arg("-");
+			runs.push((cmd, family_loaded(consumer, bundle.full)));
+		}
+		for (mut cmd, expected) in runs {
+			let output = run(&mut cmd);
+			let line = String::from_utf8_lossy(&output.stdout);
+			let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+			assert!(
+				ran["ok"] == true && ran["stdout"] == expected.as_str(),
+				"{browser}'s family check {cmd:?}: {ran}"
+			);
+		}
+	}
+}
+
+/// One of `family_bundles_built`'s bundles: `script` (`family-default` or `family-mixed`),
+/// bundled by `bundler` into `dir` as `<script>.js`, which loads the full module or the default one.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct FamilyBundle {
+	bundler: String,
+	script: String,
+	dir: PathBuf,
+	full: bool,
+}
+
+/// The family's checks, each bundled for the browser from the consumer's installed packages
+/// by Vite and by webpack, which emit the module(s) the imported entrypoints name alone: the
+/// default one for `net`'s package alone, and both once `mux`'s joins it.
+fn family_bundles_built() -> &'static [FamilyBundle] {
+	static BUILT: OnceLock<Vec<FamilyBundle>> = OnceLock::new();
+	TESTS.once(&BUILT, "family-bundles", family_bundles_build)
+}
+
+fn family_bundles_build() -> Vec<FamilyBundle> {
+	let consumer = family_web();
+	let out = scratch().join("family-web").join("bundles");
+	if out.exists() {
+		std::fs::remove_dir_all(&out).unwrap();
+	}
+	let mut bundles = Vec::new();
+	for bundler in ["vite", "webpack"] {
+		for (script, full) in [("family-default", false), ("family-mixed", true)] {
+			let dir = out.join(bundler).join(script);
+			let entry = consumer.join(format!("{script}.js"));
+			let config = out.join(format!("{bundler}-{script}.config.mjs"));
+			let json = |path: &Path| serde_json::Value::from(path.to_str().unwrap()).to_string();
+			let (text, mut cmd) = match bundler {
+				"vite" => (
+					format!(
+						"export default {{ root: {root}, logLevel: \"warn\", base: \"./\", build: {{ outDir: {dir}, emptyOutDir: true, target: \"esnext\", minify: false, rolldownOptions: {{ input: {{ {script:?}: {entry} }}, output: {{ entryFileNames: \"[name].js\" }} }} }} }};\n",
+						root = json(consumer),
+						dir = json(&dir),
+						entry = json(&entry),
+					),
+					Command::new("vite"),
+				),
+				_ => (
+					format!(
+						"export default {{ mode: \"production\", context: {root}, target: \"web\", entry: {{ {script:?}: {entry} }}, experiments: {{ outputModule: true }}, output: {{ path: {dir}, filename: \"[name].js\", module: true, assetModuleFilename: \"assets/[name]-[contenthash][ext]\", clean: true }}, optimization: {{ minimize: false }}, performance: {{ hints: false }} }};\n",
+						root = json(consumer),
+						dir = json(&dir),
+						entry = json(&entry),
+					),
+					Command::new("webpack"),
+				),
+			};
+			step::write(&config, text);
+			if bundler == "vite" {
+				cmd.arg("build");
+			}
+			run(cmd.arg("--config").arg(&config).current_dir(consumer));
+			bundles.push(FamilyBundle {
+				bundler: bundler.into(),
+				script: script.into(),
+				dir,
+				full,
+			});
+		}
+	}
+	bundles
+}
+
+/// Vite's and webpack's bundles of the family's checks emit only the modules their imported
+/// entrypoints name, and `load()` with no source fetches the one they need: the default module
+/// for `net`'s package alone. Each runs on Node beside a different release of the aggregate,
+/// whose module it must not take for its own.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn family_bundles() {
+	let consumer = family_web();
+	let (full, default) = (
+		std::fs::read(family_wasm(consumer, true)).unwrap(),
+		std::fs::read(family_wasm(consumer, false)).unwrap(),
+	);
+	for bundle in family_bundles_built() {
+		// Vite and webpack each emit their assets beside the bundle or under `assets/`.
+		let mut emitted: Vec<_> = [bundle.dir.clone(), bundle.dir.join("assets")]
+			.iter()
+			.filter(|dir| dir.is_dir())
+			.flat_map(|dir| std::fs::read_dir(dir).unwrap())
+			.map(|file| file.unwrap().path())
+			.filter(|path| path.extension() == Some("wasm".as_ref()))
+			.map(|path| std::fs::read(path).unwrap())
+			.collect();
+		emitted.sort();
+		// `mux`'s package names the full module beside the default one `net`'s names.
+		let mut expected = if bundle.full {
+			vec![default.clone(), full.clone()]
+		} else {
+			vec![default.clone()]
+		};
+		expected.sort();
+		let sizes = |modules: &[Vec<u8>]| modules.iter().map(Vec::len).collect::<Vec<_>>();
+		assert!(
+			emitted == expected,
+			"{}'s {} bundle emits the modules of {:?} bytes, not the {:?} its entrypoints name",
+			bundle.bundler,
+			bundle.script,
+			sizes(&emitted),
+			sizes(&expected)
+		);
+		// A different release of the aggregate installed beside the bundle, whose module is no module.
+		let other = bundle.dir.parent().unwrap().join("node_modules/@family/family");
+		step::mirror(&consumer.join("node_modules/@family/family"), &other);
+		let manifest = other.join("package.json");
+		let text = std::fs::read_to_string(&manifest).unwrap();
+		step::write(
+			&manifest,
+			text.replace("\"version\": \"0.1.0\"", "\"version\": \"0.0.1\""),
+		);
+		for name in ["family.wasm", "family.default.wasm"] {
+			step::write(&other.join(name), "a different release");
+		}
+		let ran = Ran::from(output(
+			Command::new("node")
+				.arg(bundle.dir.join(format!("{}.js", bundle.script)))
+				.current_dir(&bundle.dir),
+		));
+		let expected = family_loaded(consumer, bundle.full);
+		assert!(
+			ran.ok && ran.stdout == expected,
+			"{}'s {} bundle on Node:\n{}{}",
+			bundle.bundler,
+			bundle.script,
+			ran.stdout,
+			ran.stderr
+		);
+	}
+}
+
+/// What `family-default.js` and `family-mixed.js` print once each of their two loads compiled
+/// the full module or the default one, which their sizes tell apart.
+fn family_loaded(consumer: &Path, full: bool) -> String {
+	let size = |full| std::fs::metadata(family_wasm(consumer, full)).unwrap().len();
+	assert_ne!(size(true), size(false), "the full and default modules' sizes differ");
+	format!("ok {0},{0}\n", size(full))
+}
+
+/// A full or default module the aggregate holds, as npm installed it into `consumer`.
+fn family_wasm(consumer: &Path, full: bool) -> PathBuf {
+	let name = if full { "family.wasm" } else { "family.default.wasm" };
+	consumer.join("node_modules/@family/family").join(name)
 }
 
 #[test]

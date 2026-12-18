@@ -38,6 +38,8 @@ __all__ = [
 	"Record",
 	"Result",
 	"Scalar",
+	"StaticBytes",
+	"StaticStr",
 	"Str",
 	"UnitException",
 	"Waker",
@@ -135,7 +137,7 @@ class Str(str):
 
 	__slots__ = ()
 
-	def __new__(cls, text: str = "") -> Str:
+	def __new__(cls, text: str = "") -> typing.Self:
 		text = _text(text)
 		if not text.isascii() and _SURROGATE.search(text):
 			raise ValueError("a str holding a lone surrogate is no Rust text")
@@ -408,10 +410,51 @@ class _Frozen:
 	__slots__ = ()
 
 	def __setattr__(self, name: str, value: object) -> typing.NoReturn:
-		raise AttributeError("immutable Rust key")
+		raise AttributeError("immutable Rust value")
 
 	def __delattr__(self, name: str) -> typing.NoReturn:
-		raise AttributeError("immutable Rust key")
+		raise AttributeError("immutable Rust value")
+
+
+@typing.final
+class StaticStr(_Frozen):
+	"""An immutable text snapshot to intern permanently in each receiving export."""
+
+	__slots__ = ("_value",)
+	_value: Str
+
+	def __init__(self, text: str) -> None:
+		object.__setattr__(self, "_value", text if type(text) is Str else Str(text))
+
+	def __eq__(self, other: object) -> bool:
+		return isinstance(other, StaticStr) and self._value == other._value
+
+	def __hash__(self) -> int:
+		return hash(self._value)
+
+	def __repr__(self) -> str:
+		return f"StaticStr({self._value!r})"
+
+
+@typing.final
+class StaticBytes(_Frozen):
+	"""An immutable byte snapshot to intern permanently in each receiving export."""
+
+	__slots__ = ("_value",)
+	_value: bytes
+
+	def __init__(self, data: bytes | bytearray | memoryview) -> None:
+		with memoryview(data) as view:
+			object.__setattr__(self, "_value", view.tobytes())
+
+	def __eq__(self, other: object) -> bool:
+		return isinstance(other, StaticBytes) and self._value == other._value
+
+	def __hash__(self) -> int:
+		return hash(self._value)
+
+	def __repr__(self) -> str:
+		return f"StaticBytes({self._value!r})"
 
 
 _components: typing.Callable[[str], bytes] | None = None

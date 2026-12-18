@@ -406,6 +406,17 @@ func localLater(local *api.Local) {
 // checks checks what the transcript does not print, each by an assertion: errors as their
 // types, what a refused call leaves, and what only Go's calls can pass.
 func checks() {
+	{
+		source := []byte{1, 2}
+		snapshot := std.NewStaticBytes(source)
+		source[0] = 9
+		der := api.DerFromSlice(snapshot)
+		check(must(der.Bytes()).At(0) == 1, "StaticBytes snapshots its input")
+		der.Close()
+		_, err := std.StaticStrOf("\xff")
+		check(err != nil, "StaticStr rejects invalid UTF-8")
+	}
+
 	ctx := context.Background()
 	check(api.WORD == math.MaxUint, "a 64-bit host has WORD")
 	// An exported error type is returned as itself.

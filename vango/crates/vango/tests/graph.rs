@@ -249,7 +249,7 @@ fn unit_graph_matches_cargo() {
 		("build", &["--workspace", "--exclude", "tools-gen"]),
 		("build", &["-p", "tools-gen", "--all-targets"]),
 		("check", &["-p", "app", "--tests"]),
-		("clippy", &["-p", "tools-gen", "--all-targets"]),
+		("check", &["-p", "tools-gen", "--all-targets"]),
 		("bench", &["-p", "tools-gen"]),
 		("bench", &["--bench", "speed"]),
 		("build", &["--workspace"]),

@@ -409,8 +409,19 @@ fn schedule_graph(
 		fresh + cached + ran + spliced,
 		cpu.as_secs_f64()
 	);
-	if session.config.deny_warnings && built.iter().any(|b| b.warned) {
-		bail!("warnings are denied by `build.warnings = \"deny\"`");
+	if session.config.deny_warnings {
+		// Run and bench retain Cargo's configured warning policy for editable path dependencies.
+		let configured = matches!(session.command, crate::unit::Command::Run | crate::unit::Command::Bench);
+		if built
+			.iter()
+			.zip(&session.graph.units)
+			.any(|(result, unit)| result.warned && (configured || session.workspace.is_member(&unit.package)))
+		{
+			if configured {
+				bail!("warnings are denied by `build.warnings = \"deny\"`");
+			}
+			bail!("workspace warnings are denied, pass --allow-warnings to report them without failing");
+		}
 	}
 	Ok(Outputs {
 		metas: context.metas,

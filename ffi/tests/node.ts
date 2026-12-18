@@ -43,6 +43,9 @@ declare const process: {
 	getBuiltinModule(id: "node:worker_threads"): {
 		Worker: new (url: URL, options: { argv: string[] }) => Worker;
 	};
+	getBuiltinModule(id: "node:events"): {
+		getEventListeners(target: EventTarget, type: string): unknown[];
+	};
 };
 
 function ok(holds: boolean, what: string): void {
@@ -555,6 +558,20 @@ async function run(which: string | undefined): Promise<void> {
 			await cancelSibling(Channel.recv(channel), copy.within, () => Channel.send(channel, Uint8Array.of(7)));
 			using kept = await Channel.recv(channel);
 			ok(kept.length === 1 && kept.at(0) === 7, "the sibling's drop leaves the next message for the next receive");
+			// A call's signal keeps no listener once the call settles, however it settles.
+			const { getEventListeners } = process.getBuiltinModule("node:events");
+			const signal = new AbortController().signal;
+			// The channel wakes only its latest receive, so the one to finish comes last.
+			const cancelling = Channel.recv(channel).withSignal(signal);
+			const received = Channel.recv(channel).withSignal(signal);
+			ok(getEventListeners(signal, "abort").length === 1, "calls sharing a signal share one listener");
+			cancelling.cancel();
+			await cancelling.catch(() => {});
+			ok(getEventListeners(signal, "abort").length === 1, "a cancelled call leaves the listener its sibling needs");
+			Channel.send(channel, Uint8Array.of(8));
+			using got = await within(received, "a receive with a signal");
+			ok(got.at(0) === 8, "a receive with a signal receives");
+			ok(getEventListeners(signal, "abort").length === 0, "the last call to settle removes its signal's listener");
 			return;
 		}
 		case "owned":

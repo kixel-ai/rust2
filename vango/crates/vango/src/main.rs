@@ -46,14 +46,29 @@ struct Cli {
 	command: Command,
 }
 
+#[derive(clap::Args)]
+struct Lints {
+	/// Compile without clippy-driver.
+	#[arg(long)]
+	no_clippy: bool,
+	/// Report workspace warnings without failing the build.
+	#[arg(long)]
+	allow_warnings: bool,
+}
+
+enum Policy<'a> {
+	Configured,
+	Build { allow_warnings: bool },
+	Check(&'a Lints),
+	Test(&'a harness::Options),
+}
+
 #[derive(Subcommand)]
 enum Command {
 	/// Run a deterministic, relocatable foreign action with exclusively owned outputs.
 	Exec(foreign::Action),
 	/// Explain the most recent build, check or test in this target directory.
 	Explain {
-		#[arg(long, required = true)]
-		last: bool,
 		#[arg(long)]
 		target_dir: Option<PathBuf>,
 		#[arg(long)]
@@ -62,16 +77,20 @@ enum Command {
 		manifest_path: Option<PathBuf>,
 	},
 	/// Compile the selected packages' libraries and binaries.
-	Build(Common),
+	Build {
+		#[command(flatten)]
+		common: Common,
+		/// Report workspace warnings without failing the build.
+		#[arg(long)]
+		allow_warnings: bool,
+	},
 	/// Type-check the selected packages' libraries and binaries.
 	Check {
 		#[command(flatten)]
 		common: Common,
-		#[arg(long)]
-		clippy: bool,
+		#[command(flatten)]
+		lints: Lints,
 	},
-	/// Check workspace targets with clippy-driver.
-	Clippy(Common),
 	/// Run a binary or example.
 	Run {
 		#[command(flatten)]
@@ -96,9 +115,9 @@ enum Command {
 		common: Common,
 		#[command(flatten)]
 		options: Box<harness::Options>,
-		/// Run every test binary even after one fails.
+		/// Stop after the first failing test binary.
 		#[arg(long)]
-		no_fail_fast: bool,
+		fail_fast: bool,
 		/// Build the test binaries without running them.
 		#[arg(long, conflicts_with = "doc")]
 		no_run: bool,
@@ -249,15 +268,15 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 			manifest_path,
 			json,
 			target_dir,
-			..
 		} => {
 			explain::last(manifest_path, target_dir, json)?;
 			Ok(ExitCode::SUCCESS)
 		}
-		Command::Build(common) => execute(common, UnitCommand::Build, None),
-		Command::Check { common, clippy: false } => execute(common, UnitCommand::Check, None),
-		Command::Clippy(common) | Command::Check { common, clippy: true } => execute(common, UnitCommand::Clippy, None),
-		Command::Run { common, args } => execute(common, UnitCommand::Run, Some(args)),
+		Command::Build { common, allow_warnings } => {
+			execute(common, UnitCommand::Build, Policy::Build { allow_warnings }, None)
+		}
+		Command::Check { common, lints } => execute(common, UnitCommand::Check, Policy::Check(&lints), None),
+		Command::Run { common, args } => execute(common, UnitCommand::Run, Policy::Configured, Some(args)),
 		Command::Bench {
 			common,
 			no_run,
@@ -266,12 +285,13 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 		} => execute(
 			common,
 			UnitCommand::Bench,
+			Policy::Configured,
 			(!no_run).then(|| filter.into_iter().chain(args).collect()),
 		),
 		Command::Test {
 			common,
 			mut options,
-			no_fail_fast,
+			fail_fast,
 			no_run,
 			filter,
 			args,
@@ -289,9 +309,9 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 			}
 			options.vm.select(&args)?;
 			if options.cross {
-				return harness::cross();
+				return harness::cross(&options.lints, fail_fast);
 			}
-			let mut session = load(&common, UnitCommand::Test, Some(&options))?;
+			let mut session = load(&common, UnitCommand::Test, Policy::Test(&options))?;
 			options.compile(&session)?;
 			if !no_run && session.mir.is_none() {
 				// Only the platforms tests run on can need a runner; a proc macro's tests run on the host.
@@ -315,7 +335,7 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 				} else {
 					None
 				};
-				harness::run(&session, &outputs, &args, no_fail_fast, &options, paired.as_ref())
+				harness::run(&session, &outputs, &args, fail_fast, &options, paired.as_ref())
 			});
 			session.trace.publish(
 				&session,
@@ -330,13 +350,12 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 				"build" => UnitCommand::Build,
 				"check" => UnitCommand::Check,
 				"test" => UnitCommand::Test,
-				"clippy" => UnitCommand::Clippy,
 				"run" => UnitCommand::Run,
 				"bench" => UnitCommand::Bench,
 				of => anyhow::bail!("unknown command `{of}`"),
 			};
 			anyhow::ensure!(!common.explain, "--explain requires executing a build");
-			let session = load(&common, command, None)?;
+			let session = load(&common, command, Policy::Configured)?;
 			println!("{}", serde_json::to_string(&exec::unit_graph(&session))?);
 			Ok(ExitCode::SUCCESS)
 		}
@@ -360,8 +379,13 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 	}
 }
 
-fn execute(common: Common, command: UnitCommand, args: Option<Vec<std::ffi::OsString>>) -> Result<ExitCode> {
-	let session = load(&common, command, None)?;
+fn execute(
+	common: Common,
+	command: UnitCommand,
+	policy: Policy<'_>,
+	args: Option<Vec<std::ffi::OsString>>,
+) -> Result<ExitCode> {
+	let session = load(&common, command, policy)?;
 	let result = exec::run(&session, &common).and_then(|outputs| match args {
 		Some(args) => harness::direct(&session, outputs, &args),
 		None => Ok(ExitCode::SUCCESS),
@@ -375,17 +399,12 @@ fn execute(common: Common, command: UnitCommand, args: Option<Vec<std::ffi::OsSt
 	result
 }
 
-fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options>) -> Result<Session> {
+fn load(common: &Common, command: UnitCommand, policy: Policy<'_>) -> Result<Session> {
 	let cwd = env::current_dir()?;
 	let mut config = Config::load(&cwd)?;
 	if let Some(dir) = &common.target_dir {
 		config.target_dir = Some(cwd.join(dir));
 	}
-	let clippy = command == UnitCommand::Clippy || options.is_some_and(|options| options.clippy);
-	if clippy {
-		config.lint_driver.get_or_insert_with(|| "clippy-driver".into());
-	}
-	config.deny_warnings |= options.is_some_and(|options| options.deny_warnings);
 	let read = || Workspace::load(common.manifest_path.as_deref(), &cwd, &config.sources);
 	let workspace = match read() {
 		Err(error)
@@ -417,23 +436,41 @@ fn load(common: &Common, command: UnitCommand, options: Option<&harness::Options
 	} else {
 		common.profile.as_deref()
 	};
-	// clippy-driver turns off MIR optimizations, so a release build through it is not a release build.
-	if let Some(name) = requested
-		&& config.lint_driver.is_some()
-		&& profiles.inherits_release(name)?
-	{
-		if clippy {
-			anyhow::bail!("--clippy cannot run on profile `{name}`, which builds as `release`; omit --clippy");
+	let vm = match policy {
+		Policy::Test(options) if options.vm.enabled() => Some(&options.vm),
+		_ => None,
+	};
+	// clippy-driver disables MIR optimizations, even for profiles derived from release.
+	let release = requested
+		.map(|name| profiles.inherits_release(name))
+		.transpose()?
+		.unwrap_or(false);
+	match policy {
+		Policy::Check(lints) | Policy::Test(harness::Options { lints, .. }) => {
+			config.deny_warnings = !lints.allow_warnings;
+			if lints.no_clippy || release || vm.is_some() {
+				config.lint_driver = None;
+				if !lints.no_clippy {
+					let reason = if vm.is_some() { "--mir" } else { "release profile" };
+					eprintln!("vango: skipping clippy-driver for {reason}");
+				}
+			} else {
+				config.lint_driver.get_or_insert_with(|| "clippy-driver".into());
+			}
 		}
+		Policy::Build { allow_warnings } => config.deny_warnings = !allow_warnings,
+		Policy::Configured => {}
+	}
+	if let Some(name) = requested
+		&& release
+		&& config.lint_driver.is_some()
+	{
 		anyhow::bail!(
 			"vango does not run `RUSTC_WORKSPACE_WRAPPER` on profile `{name}`, which builds as `release`; unset it for release builds"
 		);
 	}
 	let target = config::select_target(common.target.as_deref(), &config.target)?.map(str::to_owned);
-	let mir = options
-		.filter(|o| o.vm.enabled())
-		.map(|o| mir::Driver::find(&o.vm, &mut config))
-		.transpose()?;
+	let mir = vm.map(|vm| mir::Driver::find(vm, &mut config)).transpose()?;
 	let mut toolchain = Toolchain::probe(
 		&config,
 		&workspace.root,

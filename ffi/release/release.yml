@@ -212,13 +212,7 @@ jobs:
         with:
           subject-path: |
             artifacts/web/*.tgz
-            !artifacts/web/*-native-default-*.tgz
           sbom-path: artifacts/web/sbom.cdx.json
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: hashFiles('artifacts/web/*-native-default-*.tgz') != ''
-        with:
-          subject-path: artifacts/web/*-native-default-*.tgz
-          sbom-path: artifacts/web/default.cdx.json
       # The Kotlin binding's own, of the crates its JNI build links, which Central serves beside it.
       - name: Kotlin SBOM
         id: maven

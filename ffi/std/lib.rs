@@ -467,6 +467,9 @@ impl Owner {
 	/// # Safety
 	/// `owner` came from some library's `Buf`, and is not yet freed.
 	unsafe fn of<'a>(owner: *mut c_void, what: &str) -> Result<&'a Self, &'static Vtable> {
+		if owner.addr() & 1 != 0 {
+			fail(what, "a copy-only string cannot be shared, lent or taken");
+		}
 		// SAFETY: the caller's contract: every owner starts with a pointer to its vtable.
 		let vtable = unsafe { *owner.cast::<*const Vtable>() };
 		if std::ptr::eq(vtable, &VTABLE) {
@@ -572,7 +575,8 @@ impl Drop for Foreign {
 /// value, one with an owner is Rust's, which it takes without a copy, through the owner's
 /// [`Vtable`] when another library made it, and one without is a view it copies or borrows
 /// for the call; behind a pointer, as an array's items are, it is only read. A null `ptr`
-/// is `None`.
+/// is `None`. A binding-only [`Buf::copied_string`] is opaque except for its
+/// bytes and must be freed intact by its producing library.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Buf {
@@ -583,7 +587,7 @@ pub struct Buf {
 
 /// What a [`Buf::text`] view's `owner` points at: no owner, but the mark that its bytes are
 /// UTF-8, which no C caller can name, as no library exports it.
-static TEXT: u8 = 0;
+static TEXT: u16 = 0;
 
 impl Buf {
 	pub const NONE: Self = Self {
@@ -840,6 +844,23 @@ impl Buf {
 		Self::owned(string.into())
 	}
 
+	/// UTF-8 for a binding that copies the whole return and calls this library's
+	/// `free` once. Never lend, share, narrow or pass this back as an input.
+	pub fn copied_string(string: String) -> Self {
+		if string.capacity() == 0 {
+			return Self::view(&[]);
+		}
+		let mut bytes = std::mem::ManuallyDrop::new(string.into_bytes());
+		// A byte allocation is at most isize::MAX. The low bit distinguishes its
+		// capacity from every aligned vtable owner and TEXT. Complement the word
+		// so small capacities never look like invalid low pointers to Go's GC.
+		Self {
+			ptr: bytes.as_mut_ptr(),
+			len: bytes.len(),
+			owner: std::ptr::without_provenance_mut(!(bytes.capacity() << 1)),
+		}
+	}
+
 	#[cfg_attr(not(feature = "web"), allow(unused_mut, reason = "only the web shrinks it"))]
 	pub fn vec(mut vec: Vec<u8>) -> Self {
 		// The web binding budgets the bytes it holds lent by their length, so their buffer
@@ -937,9 +958,17 @@ impl Buf {
 	/// nothing.
 	///
 	/// # Safety
-	/// `owner` is null or came from some library's [`Self::owned`], and is freed once.
+	/// An unmodified [`Self::copied_string`] from this library, a view, or a buffer
+	/// from some library's [`Self::owned`]. Each allocation is freed once.
 	pub unsafe fn free(self) {
 		if !self.has_owner() {
+			return;
+		}
+		if self.owner.addr() & 1 != 0 {
+			let capacity = !self.owner.addr() >> 1;
+			// SAFETY: only copied_string sets the tag. It kept the allocation's
+			// original pointer even when empty and transferred it to this free.
+			drop(unsafe { Vec::from_raw_parts(self.ptr.cast_mut(), self.len, capacity) });
 			return;
 		}
 		// SAFETY: the caller's contract.

@@ -118,7 +118,7 @@ target/debug/example >"$scratch/kla.cargo" 2>&1
 diff -u "$scratch/kla.cargo" "$scratch/kla.vango"
 grep -c 'class 2' "$scratch/kla.vango"
 cargo test --workspace
-"$vango" test --no-cache
+"$vango" test --no-clippy --no-cache
 
 # A separate graph with doctests and independent unit tests. Check the marker in
 # the integration binary rather than inferring a test splice from the library.

@@ -96,7 +96,7 @@ fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>, vars: &mut Vec
 		walk(expr, &mut |e| {
 			if let Kind::Call(id, receiver, args) = &e.kind {
 				let f = t.function(*id);
-				for (arg, param) in args.iter().zip(params(t, *id)) {
+				for (arg, (param, _)) in args.iter().zip(params(t, *id)) {
 					if let Kind::Var(name) = &arg.kind
 						&& written(&param) && !out.contains(name)
 					{
@@ -120,10 +120,10 @@ fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>, vars: &mut Vec
 }
 
 /// The types of `id`'s parameters Kotlin passes: all but a JNI env, which the binding passes.
-fn params(t: &Transcript, id: FnId) -> Vec<Type> {
+fn params(t: &Transcript, id: FnId) -> Vec<(Type, Option<&'static str>)> {
 	(t.function(id).params.iter())
 		.filter(|p| !matches!(&p.ty, Type::Jni(v) if v == "Env"))
-		.map(|p| p.ty.clone())
+		.map(|p| (p.ty.clone(), p.wrapper()))
 		.collect()
 }
 
@@ -980,7 +980,18 @@ impl Emitter<'_> {
 			self.t.key(id),
 			args.len()
 		);
-		let args: Vec<String> = args.iter().zip(&params).map(|(a, ty)| self.value(a, ty, out)).collect();
+		let args: Vec<String> = args
+			.iter()
+			.zip(&params)
+			.map(|(a, (ty, wrapper))| {
+				let v = self.value(a, ty, out);
+				match *wrapper {
+					Some("StaticBytes") => format!("rust2.std.StaticBytes({v}.toByteArray())"),
+					Some(kind) => format!("rust2.std.{kind}({v})"),
+					None => v,
+				}
+			})
+			.collect();
 		let target = match (receiver, self.t.owner(id)) {
 			(Some(r), _) => self.expr(r, out),
 			(None, Some(ty)) => format!("api.{}", self.t.type_name(LANGUAGE, &ty)),

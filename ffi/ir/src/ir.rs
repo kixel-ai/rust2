@@ -1140,7 +1140,7 @@ pub enum Type {
 	/// which crosses as its token in the web module's table: only as a parameter, by value or
 	/// behind `&`, or a return, of a function the web binding alone exports, which checks an
 	/// object it takes is an instance of that class.
-	Js(String),
+	Js(JsClass),
 	Option(Box<Type>),
 	/// `Result<T, E>` inside another type, or as a parameter: a value of its own, which C
 	/// passes as a struct of whether it is `Ok`, its value, and its error. A function's or a
@@ -1196,6 +1196,16 @@ pub struct FutureOutput {
 	/// The error of a `Result` it produces, which the foreign side hands Rust as it does the
 	/// value.
 	pub err: Option<Type>,
+}
+
+/// The JavaScript class of a [`Type::Js`], as its `rust2_web_host::Class` impl says.
+#[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
+pub struct JsClass {
+	/// Its `Class::NAME`: the global constructor `instanceof` checks against, an identifier.
+	pub name: String,
+	/// Its `Class::CLOSE`: whether an object Rust owns closes as it drops, and so as the
+	/// module unloads while Rust still holds it.
+	pub close: bool,
 }
 
 /// A [`Type::Jni`]: what of the calling Java thread a function takes.

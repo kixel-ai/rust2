@@ -38,7 +38,6 @@ pub enum Command {
 	Build,
 	Check,
 	Run,
-	Clippy,
 	Bench,
 	Test,
 }

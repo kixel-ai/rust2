@@ -92,6 +92,23 @@ function lentCopy(ptr: Addr, len: number): Uint8Array<ArrayBuffer> {
 	}
 }
 
+/** What `read` makes of a view of the `len` bytes at `ptr`, which it holds only while it runs: copied as [lentCopy] copies them. */
+function lentRead<T>(ptr: Addr, len: number, read: (view: Uint8Array) => T): T {
+	if (len > LEND) {
+		const out = new Uint8Array(len);
+		w.$into(out, ptr);
+		return read(out);
+	}
+	const m = top;
+	try {
+		const at = alloc(len, 1);
+		if (len > 0) w.$copy(at, ptr, len);
+		return read(bytes.subarray(at, at + len));
+	} finally {
+		top = m;
+	}
+}
+
 /** The byte at `ptr + i`. */
 function lentByte(ptr: Addr, i: number): number {
 	return w.$byte(ptr, i);
@@ -251,6 +268,11 @@ function lentSlice(ptr: Addr, len: number, from?: number, to?: number): Uint8Arr
 	};
 	const start = at(from, 0);
 	return lentCopy(ptr + BigInt(start), Math.max(at(to, len) - start, 0));
+}
+
+/** Copy the bytes from `from` of those at `ptr` into all of `into`, straight from Rust's buffer. */
+function lentCopyInto(ptr: Addr, from: number, into: Uint8Array): void {
+	if (into.length > 0) w.$into(into, ptr + BigInt(from));
 }
 
 /** Report each lend and release to V8. */
@@ -467,7 +489,9 @@ function instantiate(path: string | URL, glue: Glue): void {
 			`${glue.file}: the addon links a rust2-std whose Node protocol is ${protocol ?? "none"}, but this binding's is ${PROTOCOL}: rebuild the addon with the rust2-std this binding was generated with`,
 		);
 	}
-	if (exports[`${glue.prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
+	const header = exports[`${glue.prefix}_contract`]() as bigint;
+	const expected = BigInt.asIntN(64, glue.contract);
+	if (header !== expected && ~header !== expected) {
 		throw new Error(`${glue.file} and the addon are from different builds`);
 	}
 	if (exports[`${glue.prefix}_std_abi`]() !== glue.stdAbi) {

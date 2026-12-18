@@ -2,7 +2,7 @@
 # Measure what vango-driver's unit-test overlay saves on one workspace crate: the compile CPU
 # `vango` reports with plain rustc ("stock") and with the driver on PATH ("dedup"), alternating
 # runs, dependencies fresh, on the nightly toolchain. Each run prints `<scenario> <mode> <CPU-s>`:
-#   test      `vango test --no-run`, the crate's lib and unit-test units cold
+#   test      `vango test --no-clippy --no-run`, the crate's lib and unit-test units cold
 #   test-bin  the same with only the unit-test unit cold: stock `--test` against the overlay
 #   build     `vango build`, the lib cold: stock rustc against the driver's `lib` mode
 # Cold units lose their outputs, stamps, and incremental state; vango runs without a daemon.
@@ -46,13 +46,13 @@ wipe() {
 }
 
 for mode in stock dedup; do
-    vango $mode test --no-run >/dev/null
+    vango $mode test --no-clippy --no-run >/dev/null
     vango $mode build >/dev/null
 done
 for _ in $(seq "$runs"); do
     for mode in stock dedup; do
         wipe $mode "*$crate-*"
-        seconds=$(vango $mode test --no-run | cpu)
+        seconds=$(vango $mode test --no-clippy --no-run | cpu)
         echo "test $mode $seconds"
     done
     for mode in stock dedup; do
@@ -60,7 +60,7 @@ for _ in $(seq "$runs"); do
         for file in "$scratch/target-$mode/vango/debug/deps/$crate"-*; do
             [[ ${file##*/} == *.* ]] || wipe $mode "${file##*/}"
         done
-        seconds=$(vango $mode test --no-run | cpu)
+        seconds=$(vango $mode test --no-clippy --no-run | cpu)
         echo "test-bin $mode $seconds"
     done
     for mode in stock dedup; do

@@ -1460,6 +1460,11 @@ impl Emitter<'_> {
 			if omitted.contains(&k) {
 				continue;
 			}
+			if let Some(wrapper) = f.params[k].wrapper() {
+				let v = self.value(arg, ty, out);
+				parts.push(format!("{wrapper}({v})"));
+				continue;
+			}
 			if self.model.lent_option(ty) {
 				let (Type::Option(inner), Kind::Some(value)) = (ty, &arg.kind) else {
 					panic!("an optional borrow passed for {key} other than Some or None")

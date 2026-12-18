@@ -180,6 +180,12 @@ export interface Reader {
 export type Call<T> = Promise<T> & {
 	/** Cancel it in Rust unless it finished, losing nothing: it then rejects with `Cancelled`. */
 	cancel(): void;
+	/**
+	* Cancel it once `signal` aborts, at once if it already has, and stop listening to
+	* `signal` once it settles: it then rejects with `signal.reason`, as `fetch` does, where
+	* `cancel` rejects with `Cancelled`. Returns the same call.
+	*/
+	withSignal(signal: AbortSignal): Call<T>;
 };
 /** What a cancelled `Call` rejects with. */
 export declare class Cancelled extends Error {
@@ -244,6 +250,8 @@ export interface Lender {
 	at(lent: unknown, b: Bytes, i: number): number;
 	/** A copy of the buffer's bytes from `from` up to `to`, in bounds, `from` no more than `to`. */
 	slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** Copy the buffer's bytes from `from` into all of `into`, in bounds, as `slice` would without the copy it makes. */
+	copyInto?(lent: unknown, b: Bytes, from: number, into: Uint8Array): void;
 	/** An independent owner of the same buffer. */
 	clone(lent: unknown, b: Bytes): Bytes;
 	/** Free the buffer: its `Bytes` is disposed, and no call holds it. */
@@ -302,7 +310,8 @@ export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
 * [str] of a string, which throws for a lone surrogate, which UTF-8 has no form of, or by
 * [strFromUtf8] of bytes, which throws unless they are UTF-8. So a call taking one copies
 * its bytes into Rust with no check or encoding in JavaScript; Rust's shared glue still
-* checks them. `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
+* checks them. No caller gets a view of the bytes one holds, so every `Str` is UTF-8.
+* `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
 * as Rust's text does only by their strings: as objects, `===` compares their identity. A
 * private field crosses no `postMessage`, so send `String(s)` or `s.utf8()` to a worker.
 */
@@ -320,16 +329,33 @@ export declare class Str {
 export declare function str(text: string): Str;
 /** The `Str` of a copy of `utf8`, which throws a `TypeError` unless it is UTF-8. */
 export declare function strFromUtf8(utf8: Uint8Array): Str;
+/** The length of `s`'s UTF-8, in bytes, throwing a `TypeError` unless `s` is a `Str`. */
+export declare function strUtf8Length(s: Str): number;
 /**
-* A binding runtime's only: the text Rust returned, its UTF-8 copied out, a view no other
-* holds, decoded only once read.
+* Copy `s`'s UTF-8 into `into` at `at`, as a binding copies it into Rust, throwing a
+* `TypeError` unless `s` is a `Str` and a `RangeError` for an offset that is no
+* non-negative integer or where it does not fit. Nothing gets
+* a view of the bytes `s` holds, so every `Str` stays UTF-8.
 */
-export declare function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str;
-/**
-* A binding runtime's only: the UTF-8 `s` holds, which it copies into Rust and never writes,
-* throwing a `TypeError` unless `s` is a `Str`.
-*/
-export declare function strUtf8(s: Str): Uint8Array<ArrayBuffer>;
+export declare function strUtf8Into(s: Str, into: Uint8Array, at: number): void;
+/** Text to intern permanently in each export that receives it. */
+export declare class StaticStr {
+	#private;
+	constructor(text: string | Str);
+}
+/** A binding runtime's only: the byte length of a StaticStr snapshot. */
+export declare function staticStrLength(v: StaticStr): number;
+/** A binding runtime's only: copy a StaticStr snapshot into Rust memory. */
+export declare function staticStrInto(v: StaticStr, into: Uint8Array, at: number): void;
+/** An immutable byte snapshot to intern permanently in each receiving export. */
+export declare class StaticBytes {
+	#private;
+	constructor(bytes: Uint8Array);
+}
+/** A binding runtime's only: the byte length of a StaticBytes snapshot. */
+export declare function staticBytesLength(v: StaticBytes): number;
+/** A binding runtime's only: copy a StaticBytes snapshot into Rust memory. */
+export declare function staticBytesInto(v: StaticBytes, into: Uint8Array, at: number): void;
 /**
 * Rust's `char`: a Unicode scalar value, checked once as it is made, by [char] of a string of
 * one, or by [charCode] of its code point. `codePoint` gives the number, and `toString()` the
@@ -386,8 +412,13 @@ export declare function nonZeroGet<T extends Integer>(n: NonZero<T>): T;
 * status `n`, naming `holder`, what holds the borrow it met, if known.
 */
 export declare function statusError(n: number, what: string, holder?: string): Error;
-/** A binding runtime's only: install a pending call's cancellation and keep the original closure. */
-export declare function registerCall(call: Call<unknown>, cancel: () => void): void;
+/**
+* A binding runtime's only: install a pending call's cancellation, which rejects it with
+* the reason it is given (`Cancelled` from `cancel`, `signal.reason` from `withSignal`),
+* and keep the original closure. The runtime calls what it returns as the call settles,
+* however it settles, which stops it listening to its signals.
+*/
+export declare function registerCall(call: Call<unknown>, cancel: (reason: unknown) => void): () => void;
 /** A binding runtime's only: a call's original cancellation, from any binding runtime. */
 export declare function callCancel(promise: Promise<unknown>): (() => void) | undefined;
 /** The `Call` of a future ready at its first poll, with `value`. */
@@ -552,4 +583,43 @@ export type Stream<T> = AsyncIterableIterator<T>;
 * It reads nothing ahead, and `return` cancels a pending `next` in Rust.
 */
 export declare function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T>;
+/**
+* A `ReadableStream` of `items`, such as a type's `values(self)`, each read pulling the next
+* item, as given, and none ahead. Cancelling it returns the iterator, cancelling a pending
+* `next` in Rust, and disposes an item that arrives after.
+*/
+export declare function readableStream<T>(items: AsyncIterable<T>): ReadableStream<T>;
+/** A chunk a byte stream reads: Rust's `Bytes`, or bytes such as a `Vec<u8>` returns. */
+export type ByteChunk = Bytes | Uint8Array;
+/**
+* A `ReadableStream` of bytes (`type: "bytes"`) of `chunks`, such as a type's `values(self)`
+* of `Bytes` or `Vec<u8>`, each read pulling the next chunk only once the last is read
+* whole: a BYOB reader's (`getReader({ mode: "byob" })`) is copied into the reader's own
+* buffer, as much as fits, and a default reader's into a buffer of its own. The stream takes
+* ownership of each yielded `Bytes` chunk and disposes it once it is read whole or skipped
+* as empty; a producer that keeps a chunk yields `chunk.clone()`. A fallible stream's `Err`
+* errors it with the error. Cancelling it returns the iterator, cancelling a pending `next`
+* in Rust, and disposes the chunk it holds and one that arrives after.
+*/
+export declare function readableByteStream(chunks: AsyncIterable<ByteChunk | Result<ByteChunk, unknown>>): ReadableStream<Uint8Array<ArrayBuffer>>;
+/**
+* Where a `writableByteStream` writes: `write` takes each chunk whole, as Rust's
+* `write_all` does, `close` ends it, and `abort` drops it. Each may return a promise, such
+* as a `std.Call`, and a `std.Result`, whose `Err` errors the stream with its error.
+*/
+export interface ByteSink {
+	/** Write `chunk` whole; `signal` aborts once the stream does, for an `async` wrapper to pass on. */
+	write(chunk: Uint8Array, signal?: AbortSignal): unknown;
+	/** End it; `signal` aborts once the stream does. */
+	close?(signal?: AbortSignal): unknown;
+	abort?(reason: unknown): unknown;
+}
+/**
+* A `WritableStream` of bytes writing each `Uint8Array` chunk to `sink` in turn. A write's
+* or close's `std.Call` is cancelled in Rust once the stream aborts, rejecting with the
+* reason, as `withSignal` does, and `write` and `close` get the stream's signal, for calls
+* they make themselves. Any other chunk errors the stream with a `TypeError`, as a `sink`
+* with no `write` method throws one at once.
+*/
+export declare function writableByteStream(sink: ByteSink): WritableStream<Uint8Array>;
 export {};
