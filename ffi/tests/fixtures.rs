@@ -539,11 +539,11 @@ fn api_host() -> &'static HostGlue {
 	})
 }
 
-/// The no-feature static library Go and Swift ship with, exercising copy-only string returns.
+/// The C static library Swift ships with, exercising copy-only string returns.
 fn api_copy_host() -> &'static HostGlue {
 	static HOST: OnceLock<HostGlue> = OnceLock::new();
 	TESTS.once(&HOST, "api-copy-host", || {
-		glue_staticlib("api", api_export(), &scratch().join("api/glue-copy"), None)
+		glue_staticlib("api", api_export(), &scratch().join("api/glue-copy"), Some("c"))
 	})
 }
 
