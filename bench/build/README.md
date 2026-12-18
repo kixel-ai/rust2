@@ -789,7 +789,7 @@ The first unchanged moq-pro rebuild above reran 49 of 599 actions (390G, 11.2 s)
 
 On 2026-12-15, changing only parallelism reproduced the same 49 misses on a matching 599-action checkout. The stock command omits `-j`, so vango queries available parallelism on each invocation. On the [pre-fix revision](https://github.com/kixel-ai/rust2/commit/79bce48f24d8b56d39cd777063bcb5b3c50cd74a), repeating the command with 32 CPUs available kept all actions fresh. Restricting the next invocation to 30 CPUs with `taskset -c 0-29` changed the default job count and reran all 46 scripts, both `aws-lc-sys` compiles and the test link. All 46 scripts reported `env:NUM_JOBS`.
 
-For a controlled comparison, pass `-j32` on the cold build and `-j31` on the first unchanged rebuild of `vango test --no-run --package=api`. Capture `vango explain --last --json` in the scratch source directory before wiping the target. The [fix](https://github.com/kixel-ai/rust2/pull/1785) still passes `NUM_JOBS` to scripts but excludes it from the invocation key.
+For a controlled comparison, pass `-j32` on the cold build and `-j31` on the first unchanged rebuild of `vango test --no-clippy --allow-warnings --no-run --package=api`. Capture `vango explain --json` in the scratch source directory before wiping the target. The [fix](https://github.com/kixel-ai/rust2/pull/1785) still passes `NUM_JOBS` to scripts but excludes it from the invocation key.
 
 | First unchanged rebuild | Reran | Raw instructions | Counter coverage | Wall s |
 | --- | ---: | ---: | ---: | ---: |
@@ -829,13 +829,13 @@ One run per row on 2026-12-16, bare-metal Ubuntu 26.04 x86_64, Intel Core Ultra 
 | shim test-run | 37.2 | 76.8 | 0 | 329 | 0.8 | 0.4 | 0 | 2 |
 | shim edit | 8.3 | 58.4 | 1.5 | 289 | 1.5 | 5.4 | 0.1 | 29 |
 
-Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with `--no-fail-fast` and Vango’s `--host` for real clocks and networking. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
+Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with Cargo’s `--no-fail-fast` and Vango’s `--no-clippy --allow-warnings --host` for real clocks and networking. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
 
 [Parity](vango-parity.py) matched every target, test name and outcome for all three drivers. Tokio with `full` covered 187 integration targets, 2,331 passes and 69 ignored tests overall. Quinn with default features built ring and recorded 23 passes and four ignored tests. Reports, logs and parity diffs are in `.tmp/vango-bench/<corpus>/`.
 
 Vango restored 299 of 300 Tokio actions and 157 of 158 Quinn actions after a target wipe. Across roots, Tokio reused 286 actions, rerunning 13 build scripts and recompiling `cpufeatures` after `OUT_DIR` changed. The Tokio body edit still ran 193 actions and cost 243 G. Running tests also cost about 330 G on every driver, even though Vango finished sooner.
 
-Quinn’s cross-root build reused 130 actions and spent 132 G on the remaining 28. Run `vango explain --last --json` in the relocated checkout to inspect the misses. Six compiles saw changed ring archives, including rustls and quinn-proto, and thiserror saw a changed `OUT_DIR`. The same-root edit ran only ten actions.
+Quinn’s cross-root build reused 130 actions and spent 132 G on the remaining 28. Run `vango explain --json` in the relocated checkout to inspect the misses. Six compiles saw changed ring archives, including rustls and quinn-proto, and thiserror saw a changed `OUT_DIR`. The same-root edit ran only ten actions.
 
 ### Unified test binaries
 

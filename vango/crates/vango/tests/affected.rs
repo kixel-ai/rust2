@@ -217,11 +217,9 @@ fn run(root: &Path, mode: &str, success: bool) -> String {
 		cmd.env(key, "1");
 	}
 	let producer = args.next_if_eq(&"produce").is_some();
-	cmd.current_dir(root).env("CARGO_INCREMENTAL", "1").args([
-		if producer { "__vango_coverage" } else { "test" },
-		"--no-fail-fast",
-		"-v",
-	]);
+	cmd.current_dir(root)
+		.env("CARGO_INCREMENTAL", "1")
+		.args([if producer { "__vango_coverage" } else { "test" }, "-v"]);
 	if args.peek() != Some(&"--no-cache") {
 		cmd.arg("--socket").arg(root.parent().unwrap().join("vango.sock"));
 	}

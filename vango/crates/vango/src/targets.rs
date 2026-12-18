@@ -112,7 +112,7 @@ impl Targets {
 			!self.lib || targets().any(|(_, t)| is_lib(t)),
 			"no library target in selected packages"
 		);
-		let check = matches!(command, Command::Check | Command::Clippy);
+		let check = matches!(command, Command::Check);
 		let normal = if check { Mode::Check } else { Mode::Build };
 		let harness = if check { Mode::CheckTest } else { Mode::Test };
 		let mut requests = Vec::new();
@@ -144,7 +144,7 @@ impl Targets {
 				if !self.doc {
 					match command {
 						Command::Run if bin => push(normal, true),
-						Command::Build | Command::Check | Command::Clippy if bin || lib => push(normal, false),
+						Command::Build | Command::Check if bin || lib => push(normal, false),
 						Command::Test if target.test => push(harness, false),
 						Command::Test if example => push(normal, false),
 						Command::Bench if target.bench => push(harness, false),

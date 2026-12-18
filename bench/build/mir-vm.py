@@ -92,7 +92,7 @@ def compare(case, cwd, opts):
                             or not report["error"]["span"].startswith("src/")):
                         raise SystemExit(refusal.stdout + refusal.stderr)
         elif variant == "vango":
-            cmd = [VANGO, "test", "--no-cache", "--host"]
+            cmd = [VANGO, "test", "--no-clippy", "--allow-warnings", "--no-cache", "--host"]
             subprocess.run([*cmd, "--no-run"], cwd=cwd, env=env, check=True)
             cmd.extend(["--", *selection])
         else:

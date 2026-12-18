@@ -93,7 +93,7 @@ run_pairs() {
                 mv "$scratch/cargo-target/cargo-timings/cargo-timing.html" "$scratch/cargo-$round.html"
             else
                 measure "vango $round" "${vango[@]}" --socket "$sockets/cold-$round.sock"
-                (cd "$src" && "$release/vango" explain --last --json) >"$scratch/cold-$round.json"
+                (cd "$src" && "$release/vango" explain --json) >"$scratch/cold-$round.json"
                 cp "$src/target/vango/debug/vango-tests.json" "$scratch/launch-$round.json"
                 jq -e '(.incomplete == false) and (.actions | length > 0) and
                     all(.actions[]; .outcome == "no_observation" or
@@ -121,12 +121,12 @@ run_consumer() {
         case $driver in
             vango)
                 start native
-                command=("$release/vango" test --host --socket "$sockets/native.sock")
+                command=("$release/vango" test --no-clippy --allow-warnings --host --socket "$sockets/native.sock")
                 ;;
-            cargo) command=(cargo test --locked) ;;
+            cargo) command=(cargo test --locked --no-fail-fast) ;;
             shim)
                 start vango
-                command=(env RUSTC_WRAPPER="$release/vango-shim" cargo test --locked)
+                command=(env RUSTC_WRAPPER="$release/vango-shim" cargo test --locked --no-fail-fast)
                 ;;
         esac
         command+=("${packages[@]}")
@@ -141,7 +141,7 @@ run_consumer() {
         fi
         # Keep the real test status for parity, including failures.
         # shellcheck disable=SC2016
-        measure "$driver test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$driver.status" "${command[@]}" --no-fail-fast
+        measure "$driver test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$driver.status" "${command[@]}"
         cp "$scratch/edited" "$src/$hub"
         measure "$driver edit" "${command[@]}" --no-run
         rm -rf "$src/target"
@@ -178,7 +178,8 @@ run_corpus() {
     mkdir -p "${scratch%/*}"
     mkdir -m 700 "$scratch"
     corpus "$name"
-    local vango=("$release/vango" test --no-run "${packages[@]}")
+    local lint=("$release/vango" test --no-run "${packages[@]}")
+    local vango=("${lint[@]}" --no-clippy --allow-warnings)
     local a=(--socket "$sockets/a.sock") b=(--socket "$sockets/b.sock")
 
     {
@@ -202,23 +203,22 @@ run_corpus() {
     unset CARGO_TARGET_DIR
     measure "vango cold" "${vango[@]}" "${a[@]}"
     # Later builds rotate the local history. Keep the cold trace in the private scratch directory.
-    (cd "$src" && "$release/vango" explain --last --json) >"$scratch/cold-trace.json"
+    (cd "$src" && "$release/vango" explain --json) >"$scratch/cold-trace.json"
     measure "vango no-op" "${vango[@]}" "${a[@]}"
     rm -rf "$src/target/vango"
     measure "vango warm, own daemon" "${vango[@]}" "${a[@]}"
     rm -rf "$src/target/vango"
     measure "vango warm, peer over hub" "${vango[@]}" "${b[@]}"
-    measure "vango clippy" env RUSTC_WORKSPACE_WRAPPER="$clippy" "${vango[@]}" "${a[@]}"
+    measure "vango clippy" "${lint[@]}" --allow-warnings "${a[@]}"
     rm -rf "$src/target/vango"
-    measure "vango clippy deny, wiped target" env RUSTC_WORKSPACE_WRAPPER="$clippy" CARGO_BUILD_WARNINGS=deny \
-        "${vango[@]}" "${a[@]}"
+    measure "vango clippy deny, wiped target" "${lint[@]}" "${a[@]}"
 
     # Parity: the same tests pass, fail, and are ignored under both tools, in the same targets. Neither
     # run's exit status is ignored: vango-parity.py fails on a crash, on a different status, and on no tests.
     local cargo_status=0 vango_status=0
     (cd "$src" && CARGO_TARGET_DIR=$scratch/cargo-target cargo test --locked --no-fail-fast "${packages[@]}") \
         >"$scratch/cargo-test.log" 2>&1 || cargo_status=$?
-    (cd "$src" && "$release/vango" test --no-fail-fast "${packages[@]}" "${a[@]}") \
+    (cd "$src" && "$release/vango" test --no-clippy --allow-warnings "${packages[@]}" "${a[@]}") \
         >"$scratch/vango-test.log" 2>&1 || vango_status=$?
     {
         echo
@@ -235,14 +235,14 @@ links_arm() {
     # wrapper under another name links each target alone, as before unified binaries, with the same
     # single-threaded lld.
     [[ $arm == per-target ]] && linker=(env "$link_var=$scratch/bin/bench-g++")
-    local vango=("${linker[@]}" "$release/vango" test "${packages[@]}" --socket "$sockets/$arm.sock")
+    local vango=("${linker[@]}" "$release/vango" test --no-clippy --allow-warnings "${packages[@]}" --socket "$sockets/$arm.sock")
     git -C "$src" checkout -q -- .
     rm -rf "$src/target/vango"
     start "$arm"
     measure "$arm test-build" "${vango[@]}" --no-run
     # The exit status goes to a file for the parity check, which fails on a crash. The script runs in sh.
     # shellcheck disable=SC2016
-    measure "$arm test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$arm.status" "${vango[@]}" --no-fail-fast
+    measure "$arm test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$arm.status" "${vango[@]}"
     "$bench/edit.sh" "$src/$(moq_spec | jq -r .hub)"
     measure "$arm test-edit" "${vango[@]}" --no-run
     jq -r '[.[].executable] | unique | length' "$src/target/vango/debug/vango-tests.json" >"$scratch/$arm.binaries"

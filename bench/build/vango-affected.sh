@@ -49,7 +49,7 @@ measure_case() {
     grep -E 'vango: affected:|Cached test verdict' "$scratch/$label.err" || :
 }
 for mode in core async; do
-    args=(--socket "$sockets/local.sock" -p moq-net -v)
+    args=(--no-clippy --allow-warnings --socket "$sockets/local.sock" -p moq-net -v)
     if [[ $mode == async ]]; then args+=(-F async); fi
     test_cmd=(vango test "${args[@]}")
     measure_case "$mode-build" "${test_cmd[@]}" --no-run
@@ -61,7 +61,7 @@ for mode in core async; do
     # Cargo metadata reads .git as a directory in this clone and a file in a
     # linked worktree. Keep the producer and consumer on identical inputs.
     git restore "$source"
-    measure_case "$mode-produce" vango __vango_coverage --no-fail-fast "${args[@]}"
+    measure_case "$mode-produce" vango __vango_coverage "${args[@]}"
     sed -i 's/div_ceil(1_000_000)/div_ceil(1000 * 1000)/' "$source"
     measure_case "$mode-hit" "${test_cmd[@]}"
     grep -q 'affected: selected' "$scratch/$mode-hit.err" || die "no coverage hit"
@@ -94,7 +94,7 @@ echo /target/ >.gitignore
 cargo generate-lockfile --offline
 git add .
 git -c user.name=bench -c user.email=bench@example.org -c commit.gpgsign=false commit -qm pristine
-test_cmd=(vango test --socket "$sockets/local.sock" -v)
+test_cmd=(vango test --no-clippy --allow-warnings --socket "$sockets/local.sock" -v)
 measure_case control-build "${test_cmd[@]}" --no-run
 sed -i 's/{ 1 }/{ 2 }/' src/lib.rs
 measure_case control-miss "${test_cmd[@]}"

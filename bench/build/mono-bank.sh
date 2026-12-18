@@ -165,11 +165,11 @@ arm() {
     rm -rf "$dir/target"
     start "$name-test"
     local socket=(--socket "$sockets/$name-test.sock")
-    row "$name" test-build env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
+    row "$name" test-build env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-clippy --allow-warnings --no-run "${packages[@]}" "${socket[@]}"
     "$bench/edit.sh" "$dir/$hub"
-    row "$name" test-edit env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
+    row "$name" test-edit env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-clippy --allow-warnings --no-run "${packages[@]}" "${socket[@]}"
     rm -rf "$dir/target"
-    row "$name" test-restore env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-run "${packages[@]}" "${socket[@]}"
+    row "$name" test-restore env CARGO_INCREMENTAL=0 "${vango[@]}" test --no-clippy --allow-warnings --no-run "${packages[@]}" "${socket[@]}"
     git -C "$dir" checkout -q -- .
     rm -rf "$dir/target"
     start "$name-build"
