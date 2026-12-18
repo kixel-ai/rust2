@@ -153,6 +153,8 @@ class SelectTests(unittest.TestCase):
             (["web/streams/src/reader.rs"], ["lint", "quest", "web", "ffi"]),
             # The message fixture's export builds rust2-web-message and its derive.
             (["web/message/derive/src/lib.rs"], ["lint", "quest", "web", "ffi"]),
+            # The transport fixture's export builds rust2-web-transport.
+            (["web/transport/src/web_socket.rs"], ["lint", "quest", "web", "ffi"]),
             (["web/rustfmt.toml"], EVERYTHING),
             (["web/zlib/src/native.rs"], ["lint", "quest", "zlib", "interop", "ts"]),
             (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "zlib", "ts"]),

@@ -78,6 +78,10 @@ switch (lowering) {
 		throw new Error(`no lowering ${lowering}`);
 }
 
+// What the script reads of this process's environment: each `RUST2_TEST_*` variable, such
+// as the address of a server a test started beside the browser.
+const forwarded = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith("RUST2_TEST_")));
+
 // The frame of one case: a `process` as the script reads Node's, then the script. What it
 // printed, and whether it finished, go back once it settles; an exit or a throw ends it. It
 // keeps its own `setTimeout`, which a script may replace with a clock of its own.
@@ -102,7 +106,7 @@ addEventListener("unhandledrejection", (e) => {
 const bytes = new Uint8Array(await (await fetch("/module.wasm")).arrayBuffer());
 globalThis.process = {
 	argv: ["browser", "${script}.js", ...(which === "-" ? [] : [which])],
-	env: { RUST2_WASM: "module.wasm" },
+	env: { RUST2_WASM: "module.wasm", ...${JSON.stringify(forwarded)} },
 	exit(c) {
 		code = c;
 		throw new Exit(\`exit \${c}\`);

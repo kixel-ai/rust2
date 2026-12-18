@@ -2631,6 +2631,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-web-transport"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "http",
+ "kio",
+ "rust2-web-host",
+ "rust2-web-streams",
+ "url",
+]
+
+[[package]]
 name = "rust2-wire"
 version = "0.0.0"
 dependencies = [

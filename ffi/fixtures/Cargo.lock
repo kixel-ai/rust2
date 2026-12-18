@@ -186,6 +186,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "http"
+version = "1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05"
+dependencies = [
+ "bytes",
+ "itoa",
+]
+
+[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -518,6 +528,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-web-transport"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "http",
+ "kio",
+ "rust2-web-host",
+ "rust2-web-streams",
+ "url",
+]
+
+[[package]]
 name = "rustc_version"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -717,6 +739,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+]
+
+[[package]]
+name = "transport-fixture"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "http",
+ "rust2-web-transport",
+ "url",
 ]
 
 [[package]]

@@ -21,7 +21,3 @@ Implementation:
 ## Waiting
 
 - moq-dev/moq: [Prepare moq crates for rust2-wasm browser cutover](https://github.com/moq-dev/moq/issues/12466) lands `wasm32-wasip1` feature-gating in `rs/qmux`, `rs/moq-auth`, and `rs/moq-stats` (and verifies `moq-net`, `hang`, `moq-json`, `moq-msf`, `moq-e2ee`) so `moq.toml` can advance to a pin exporting the full Phase 1 crate family.
-
-## Required
-
-- [Browser WebTransport, WebSocket, and fetch crate](/quest/m0/web/host-transport.md) - provides browser `WebTransport`, `WebSocket`, and `fetch` over `rust2-web-host`

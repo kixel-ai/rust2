@@ -247,10 +247,9 @@ fn fixture_reads() -> Vec<PathBuf> {
 		.filter(|path| !path.ends_with("target"))
 		.collect();
 	reads.push(workspace_dir().join("rust-toolchain.toml"));
-	// rust2-web-host, rust2-web-codecs, and rust2-web-streams, which the host and codecs
-	// fixtures depend on by path from outside the fixtures.
+	// The web crates the fixtures depend on by path from outside the fixtures.
 	let web = manifest_dir().parent().unwrap().join("web");
-	reads.extend(["host", "codecs", "streams"].map(|name| web.join(name)));
+	reads.extend(["host", "codecs", "message", "streams", "transport"].map(|name| web.join(name)));
 	reads.extend(cargo_config(&fixtures_dir()));
 	reads.sort();
 	reads
@@ -4478,6 +4477,27 @@ fn codecs_web() -> &'static HostWeb {
 	})
 }
 
+/// The transport fixture's [`HostWeb`]: it reaches the WebTransport, WebSocket, and fetch
+/// host modules through rust2-web-transport, and the handle, promise, and streams ones
+/// through what that holds, awaits, and reads.
+fn transport_web() -> &'static HostWeb {
+	static BUILT: OnceLock<HostWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "transport-web", || {
+		fixture_web(
+			"transport",
+			&["transport"],
+			&[
+				"rust2-web/handle@1",
+				"rust2-web/promise@1",
+				"rust2-web/streams@1",
+				"rust2-web/webtransport@1",
+				"rust2-web/websocket@1",
+				"rust2-web/fetch@1",
+			],
+		)
+	})
+}
+
 /// Export `fixture` for the web, checking its binding's `host.ts` carries each host module
 /// of `reached` once and no other, and build its module and glue beside `scripts`.
 fn fixture_web(fixture: &str, scripts: &[&str], reached: &[&str]) -> HostWeb {
@@ -4626,6 +4646,75 @@ fn web_message() {
 		}
 		let ran = run(cmd.arg("message.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
 		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s message");
+	}
+}
+
+/// A loopback server a test's script reaches, which serves until its drop closes its stdin.
+struct Server {
+	child: std::process::Child,
+	/// The JSON object it printed once it listened.
+	listening: serde_json::Value,
+}
+
+impl Server {
+	fn start(cmd: &mut Command) -> Self {
+		use std::io::BufRead;
+		let mut child = (cmd.stdin(std::process::Stdio::piped()))
+			.stdout(std::process::Stdio::piped())
+			.spawn()
+			.unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+		let mut line = String::new();
+		std::io::BufReader::new(child.stdout.take().unwrap())
+			.read_line(&mut line)
+			.unwrap();
+		let listening = serde_json::from_str(&line).unwrap_or_else(|e| panic!("{cmd:?} printed {line:?}: {e}"));
+		Self { child, listening }
+	}
+
+	/// What it printed as `key`.
+	fn get(&self, key: &str) -> &str {
+		self.listening[key].as_str().unwrap()
+	}
+}
+
+impl Drop for Server {
+	fn drop(&mut self) {
+		drop(self.child.stdin.take());
+		let _ = self.child.wait();
+	}
+}
+
+/// `tests/transport_server.ts`, the HTTP and WebSocket server `tests/transport.ts` reaches.
+fn transport_server() -> Server {
+	Server::start(Command::new("bun").arg(manifest_dir().join("tests").join("transport_server.ts")))
+}
+
+/// Requests and sockets a crate makes through rust2-web-transport, on Node, Deno, and Bun,
+/// by `tests/transport.ts` against `tests/transport_server.ts`: a request's method, headers'
+/// bytes, and body reach the server, and its response's status, headers, and body return
+/// exactly; a forbidden header or a body for a `GET` fails before sending, and a dropped or
+/// unloaded request aborts. A socket picks a subprotocol, echoes binary and text messages in
+/// order, waits while the runtime buffers too much, and reports each close's code, reason,
+/// and cleanness either side closes it with; a dropped or unloaded one closes. None of these
+/// runtimes has `WebTransport`, whose session fails as unsupported.
+#[test]
+fn web_transport() {
+	let web = transport_web();
+	let server = transport_server();
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env", "--allow-net=127.0.0.1"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd
+			.arg("transport.ts")
+			.current_dir(&web.dir)
+			.env("RUST2_WASM", &web.wasm)
+			.env("RUST2_TEST_HTTP", server.get("http")));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s transport");
 	}
 }
 
@@ -5149,6 +5238,42 @@ fn codecs_browsers() {
 		assert!(
 			ran["ok"] == true && ran["stdout"] == "ok\n",
 			"{browser}'s codecs: {ran}"
+		);
+	}
+}
+
+/// `web_transport`'s check in headless Chromium, Firefox, and WebKit, as `host_browsers`
+/// runs `web_host`'s, adding sessions to `tests/transport_server.py`'s loopback WebTransport
+/// server, pinned by its certificate's hash: streams each way echo whole, a reset or stop
+/// reaches the other side with its code, datagrams echo, and a session's close reaches the
+/// other side with its code and reason, as a dropped or unloaded one does. WebKit has no
+/// `WebTransport`, whose session fails as unsupported.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn transport_browsers() {
+	let web = transport_web();
+	let http = transport_server();
+	let wt = Server::start(Command::new("python3").arg(manifest_dir().join("tests").join("transport_server.py")));
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("transport")
+			.arg(&web.wasm)
+			.arg(scratch().join("transport").join(format!("{browser}-{lowering}")))
+			.arg("-")
+			.env("RUST2_TEST_HTTP", http.get("http"))
+			.env("RUST2_TEST_WT", wt.get("url"))
+			.env("RUST2_TEST_WT_HASH", wt.get("hash")));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(
+			ran["ok"] == true && ran["stdout"] == "ok\n",
+			"{browser}'s transport: {ran}"
 		);
 	}
 }

@@ -68,6 +68,7 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 			"family_bundles",
 			"host_browsers",
 			"message_browsers",
+			"transport_browsers",
 		])),
 		(Some("android"), []) => Ok(Task::Fixtures(&["--", "--exact", "api_android"])),
 		(Some("sanitize"), []) => Ok(Task::Fixtures(&[

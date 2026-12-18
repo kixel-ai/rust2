@@ -2232,8 +2232,11 @@ consumers, so neither waits on a registry.
   module calls back in, as a promise's wake does, only on a microtask, never inside a call,
   and only into the instance it was called from, none once that unloads, when what it
   added, such as an event listener, is removed. [`rust2-web-message`](../web/message/README.md)
-  posts typed messages to ports and workers through one, `rust2-web/message@1`. A token Rust
-  still holds as it unloads frees what Rust's drop would have, as the runtime's
+  posts typed messages to ports and workers through one, `rust2-web/message@1`, and
+  [`rust2-web-transport`](../web/transport/README.md) reaches `WebTransport`, `WebSocket`, and
+  `fetch` through `rust2-web/webtransport@1`, `rust2-web/websocket@1`, and `rust2-web/fetch@1`,
+  each session, socket, or request closed or aborted as its token drops or the instance unloads.
+  A token Rust still holds as it unloads frees what Rust's drop would have, as the runtime's
   `onTokenUnload` took it: [`rust2-web-codecs`](../web/codecs/README.md) closes each codec,
   `VideoFrame`, and `AudioData`, and a `Js<C>` Rust owns of a class whose `Class::CLOSE` is
   true closes, while an object a call only lends Rust stays open, the caller's.

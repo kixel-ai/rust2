@@ -93,6 +93,44 @@ fn host_lists_each_module_and_its_functions() {
 			"bytes_copy"
 		]
 	);
+	assert_eq!(
+		imports["rust2-web/webtransport@1"],
+		[
+			"webtransport_new",
+			"webtransport_ready",
+			"webtransport_closed",
+			"webtransport_close_info",
+			"webtransport_protocol",
+			"webtransport_incoming",
+			"webtransport_datagrams",
+			"webtransport_send_datagram",
+			"webtransport_max_datagram_size",
+			"webtransport_open",
+			"webtransport_bidi",
+			"webtransport_close",
+			"webtransport_stats",
+			"webtransport_stats_read",
+			"webtransport_stream_error",
+			"webtransport_send_order",
+			"webtransport_aborted"
+		]
+	);
+	assert_eq!(
+		imports["rust2-web/websocket@1"],
+		[
+			"websocket_new",
+			"websocket_opened",
+			"websocket_messages",
+			"websocket_protocol",
+			"websocket_text",
+			"websocket_send",
+			"websocket_drained",
+			"websocket_close",
+			"websocket_closed",
+			"websocket_close_info"
+		]
+	);
+	assert_eq!(imports["rust2-web/fetch@1"], ["fetch_start", "fetch_read"]);
 	// host.ts's own `imports` names every module it holds, as the binding's does.
 	let tail = &HOST[HOST.rfind("export const imports").unwrap()..];
 	for name in imports.keys() {
@@ -130,7 +168,7 @@ fn host_carries_only_the_modules_reached() {
 		js.contains("\"rust2-web/handle@1\": handle") && !js.contains("promise"),
 		"{js}"
 	);
-	assert!(host(&["rust2-web/fetch@1".to_string()].into()).is_err());
+	assert!(host(&["rust2-web/absent@1".to_string()].into()).is_err());
 }
 
 #[test]

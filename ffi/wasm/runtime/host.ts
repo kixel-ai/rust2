@@ -1119,6 +1119,504 @@ const message = {
 };
 // #endregion host rust2-web/message@1
 
+// #region host rust2-web/webtransport@1
+// A session is a token of its `WebTransport`, whose drop, or the instance's unload, closes
+// it; what a call throws crosses back as a status or a rejected promise, so Rust gets it as
+// an error. `rust2-web-transport`'s host.rs asserts each offset read here.
+const transportUtf8 = new TextEncoder();
+
+/** The `n` slices of UTF-8 at `p`, each a pointer and a length, as text. */
+function transportTexts(p: number, n: number): string[] {
+	const view = rt.dv();
+	return Array.from({ length: n }, (_, i) => rt.textAt(view.getUint32(p + 8 * i, true), view.getUint32(p + 8 * i + 4, true)));
+}
+
+/** Leave `p`'s rejection handled: Rust watches it through a promise of its own, or never. */
+function transportQuiet(p: Promise<unknown>): void {
+	Promise.prototype.then.call(p, undefined, () => {});
+}
+
+/** The promise `f` returns, or one rejected with what it throws. */
+function transportAttempt(f: () => Promise<unknown>): Promise<unknown> {
+	try {
+		return f();
+	} catch (e) {
+		return Promise.reject(e);
+	}
+}
+
+/**
+ * The writer a session's datagrams are sent through, how many bytes it holds that the
+ * browser has not taken yet, and what ended its writable once it ended.
+ */
+type TransportDatagrams = {
+	readonly writer: WritableStreamDefaultWriter;
+	held: number;
+	ended?: { readonly reason: unknown };
+};
+
+/** The fields of a `WebTransportConnectionStats` Rust reads, in the order its stats.rs reads them. */
+const transportStats = [
+	"bytesSent",
+	"bytesReceived",
+	"bytesLost",
+	"packetsSent",
+	"packetsReceived",
+	"packetsLost",
+	"smoothedRtt",
+	"rttVariation",
+	"minRtt",
+	"estimatedSendRate",
+] as const;
+
+/**
+ * A `WebTransportError` of a stream with `code`, as the standard constructs one, or as
+ * Chromium does, which takes only a dictionary and refuses a message first.
+ */
+function transportStreamError(code: number): unknown {
+	const Made = WebTransportError as unknown as new (...args: unknown[]) => { readonly streamErrorCode: number | null };
+	try {
+		const e = new Made("", { streamErrorCode: code });
+		if (e.streamErrorCode === code) return e;
+	} catch {
+		// Chromium's, below.
+	}
+	return new Made({ message: "", streamErrorCode: code });
+}
+
+/** What `rust2-web-transport`'s sessions and streams do with the browser's `WebTransport`. */
+const webtransport = {
+	webtransport_new(o: number, out: number): number {
+		return rt.out("new WebTransport()", () => {
+			if (typeof globalThis.WebTransport !== "function") return 2;
+			const view = rt.dv();
+			const url = rt.textAt(view.getUint32(o, true), view.getUint32(o + 4, true));
+			const hashes = view.getUint32(o + 8, true);
+			const options: WebTransportOptions & { protocols?: string[] } = {
+				allowPooling: (view.getUint32(o + 24, true) & 1) !== 0,
+				requireUnreliable: (view.getUint32(o + 24, true) & 2) !== 0,
+				congestionControl: (["default", "throughput", "low-latency"] as const)[view.getUint32(o + 28, true)]!,
+			};
+			const n = view.getUint32(o + 12, true);
+			if (n !== 0) {
+				options.serverCertificateHashes = Array.from({ length: n }, (_, i) => ({
+					algorithm: "sha-256",
+					value: rt.mem().slice(hashes + 32 * i, hashes + 32 * (i + 1)),
+				}));
+			}
+			const protocols = transportTexts(view.getUint32(o + 16, true), view.getUint32(o + 20, true));
+			if (protocols.length !== 0) options.protocols = protocols;
+			let transport: WebTransport;
+			try {
+				transport = new WebTransport(url, options);
+			} catch (e) {
+				rt.put32(out, rt.give(e));
+				return 1;
+			}
+			transportQuiet(transport.ready);
+			transportQuiet(transport.closed);
+			// A session closed or failed already stays as it ended.
+			const close = (): void => {
+				try {
+					transport.close();
+				} catch {
+					// Ended already.
+				}
+			};
+			const token = rt.give(transport, close);
+			rt.onTokenUnload(token, close);
+			rt.put32(out, token);
+			return 0;
+		});
+	},
+	webtransport_ready(t: number): number {
+		return rt.out("a WebTransport's ready", () => rt.give(rt.find<WebTransport>(t).ready));
+	},
+	webtransport_closed(t: number): number {
+		return rt.out("a WebTransport's closed", () => rt.give(rt.find<WebTransport>(t).closed));
+	},
+	webtransport_close_info(t: number, out: number): number {
+		return rt.out("a WebTransport's close info", () => {
+			const { closeCode, reason } = rt.find<WebTransportCloseInfo>(t);
+			rt.put32(out, typeof reason === "string" && reason !== "" ? rt.give(transportUtf8.encode(reason)) : 0);
+			return (closeCode ?? 0) >>> 0;
+		});
+	},
+	webtransport_protocol(t: number): number {
+		return rt.out("a WebTransport's protocol", () => {
+			const { protocol } = rt.find<{ readonly protocol?: unknown }>(t);
+			return typeof protocol === "string" && protocol !== "" ? rt.give(transportUtf8.encode(protocol)) : 0;
+		});
+	},
+	webtransport_incoming(t: number, bi: number): number {
+		return rt.out("a WebTransport's incoming streams", () => {
+			const transport = rt.find<WebTransport>(t);
+			return rt.give(bi !== 0 ? transport.incomingBidirectionalStreams : transport.incomingUnidirectionalStreams);
+		});
+	},
+	webtransport_datagrams(t: number, out: number): void {
+		rt.out("a WebTransport's datagrams", () => {
+			const datagrams = rt.find<WebTransport>(t).datagrams as WebTransportDatagramDuplexStream & {
+				createWritable?(): WritableStream;
+			};
+			const writable = typeof datagrams.createWritable === "function" ? datagrams.createWritable() : datagrams.writable;
+			const sending: TransportDatagrams = { writer: writable.getWriter(), held: 0 };
+			Promise.prototype.then.call(
+				sending.writer.closed,
+				() => {
+					sending.ended ??= { reason: undefined };
+				},
+				(reason) => {
+					sending.ended ??= { reason };
+				},
+			);
+			rt.put32(out, rt.give(datagrams.readable));
+			rt.put32(out + 4, rt.give(sending));
+		});
+	},
+	webtransport_send_datagram(t: number, data: number, len: number, budget: number, out: number): number {
+		return rt.out("a datagram's send", () => {
+			const sending = rt.find<TransportDatagrams>(t);
+			if (sending.ended !== undefined) {
+				const { reason } = sending.ended;
+				rt.put32(out, reason === undefined ? 0 : rt.give(reason));
+				return 2;
+			}
+			// Past the writable's own high-water mark, which is one datagram, so a burst
+			// queues whole up to the budget.
+			const n = len >>> 0;
+			if (sending.held + n > budget >>> 0) return 1;
+			const at = data >>> 0;
+			sending.held += n;
+			const taken = (): void => {
+				sending.held -= n;
+			};
+			Promise.prototype.then.call(sending.writer.write(rt.mem().slice(at, at + n)), taken, taken);
+			return 0;
+		});
+	},
+	webtransport_max_datagram_size(t: number): number {
+		return rt.out("a WebTransport's maxDatagramSize", () => rt.find<WebTransport>(t).datagrams.maxDatagramSize >>> 0);
+	},
+	webtransport_open(t: number, bi: number): number {
+		return rt.out("a WebTransport's new stream", () => {
+			const transport = rt.find<WebTransport>(t);
+			const options = { waitUntilAvailable: true } as WebTransportSendStreamOptions;
+			return rt.give(
+				transportAttempt(() =>
+					bi !== 0 ? transport.createBidirectionalStream(options) : transport.createUnidirectionalStream(options),
+				),
+			);
+		});
+	},
+	webtransport_bidi(t: number, out: number): void {
+		rt.out("a bidirectional stream's halves", () => {
+			const stream = rt.find<WebTransportBidirectionalStream>(t);
+			rt.put32(out, rt.give(stream.readable));
+			rt.put32(out + 4, rt.give(stream.writable));
+		});
+	},
+	webtransport_close(t: number, code: number, reason: number, len: number): void {
+		rt.out("a WebTransport's close()", () =>
+			rt.find<WebTransport>(t).close({ closeCode: code >>> 0, reason: rt.textAt(reason, len) }),
+		);
+	},
+	webtransport_stats(t: number): number {
+		return rt.out("a WebTransport's getStats()", () => {
+			const transport = rt.find<{ getStats?(): Promise<unknown> }>(t);
+			return typeof transport.getStats === "function" ? rt.give(transportAttempt(() => transport.getStats!())) : 0;
+		});
+	},
+	webtransport_stats_read(t: number, out: number): void {
+		rt.out("a WebTransport's stats", () => {
+			const stats = rt.find<Record<string, unknown>>(t);
+			const view = rt.dv();
+			let present = 0;
+			transportStats.forEach((name, i) => {
+				const value = stats[name];
+				const n = typeof value === "bigint" ? Number(value) : value;
+				if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return;
+				present |= 1 << i;
+				view.setFloat64(out + 8 + 8 * i, n, true);
+			});
+			view.setUint32(out, present, true);
+		});
+	},
+	webtransport_stream_error(code: number): number {
+		return rt.out("a stream's WebTransportError", () => rt.give(transportStreamError(code)));
+	},
+	webtransport_send_order(t: number, order: number): number {
+		return rt.out("a stream's sendOrder", () => {
+			const stream = rt.find<{ sendOrder?: unknown }>(t);
+			if (!("sendOrder" in stream)) return 0;
+			stream.sendOrder = order;
+			return 1;
+		});
+	},
+	webtransport_aborted(t: number): number {
+		return rt.out("a stream's failure", () => {
+			const e = rt.find(t);
+			return rt.isInstance(e, "DOMException") && (e as DOMException).name === "NetworkError" ? 1 : 0;
+		});
+	},
+};
+// #endregion host rust2-web/webtransport@1
+
+// #region host rust2-web/websocket@1
+// A socket is a token of a record of its `WebSocket` and what its events feed, whose drop,
+// or the instance's unload, closes it. `rust2-web-transport`'s host.rs asserts each offset
+// read here.
+const socketUtf8 = new TextEncoder();
+
+/** A socket, its messages as a stream, and promises of its open and its `close` event. */
+type Socket = {
+	readonly socket: WebSocket;
+	readonly messages: ReadableStream<unknown>;
+	readonly opened: Promise<void>;
+	readonly closed: Promise<CloseEvent>;
+};
+
+/** The socket the token `t` holds. */
+function socketOf(t: number): WebSocket {
+	return rt.find<Socket>(t).socket;
+}
+
+/** What `rust2-web-transport`'s sockets do with the runtime's `WebSocket`. */
+const websocket = {
+	websocket_new(o: number, out: number): number {
+		return rt.out("new WebSocket()", () => {
+			if (typeof globalThis.WebSocket !== "function") return 2;
+			const view = rt.dv();
+			const url = rt.textAt(view.getUint32(o, true), view.getUint32(o + 4, true));
+			const at = view.getUint32(o + 8, true);
+			const protocols = Array.from({ length: view.getUint32(o + 12, true) }, (_, i) =>
+				rt.textAt(view.getUint32(at + 8 * i, true), view.getUint32(at + 8 * i + 4, true)),
+			);
+			let socket: WebSocket;
+			try {
+				socket = new WebSocket(url, protocols);
+			} catch (e) {
+				rt.put32(out, rt.give(e));
+				return 1;
+			}
+			socket.binaryType = "arraybuffer";
+			// Whether Rust still reads the messages: a cancelled stream takes no more.
+			let reading = true;
+			let feed: ReadableStreamDefaultController<unknown> | undefined;
+			const messages = new ReadableStream<unknown>({
+				start(controller) {
+					feed = controller;
+				},
+				cancel() {
+					reading = false;
+				},
+			});
+			const opened = new Promise<void>((resolve, reject) => {
+				socket.addEventListener("open", () => resolve(), { once: true });
+				socket.addEventListener("close", reject, { once: true });
+			});
+			// Rust watches it through a promise of its own, or never.
+			Promise.prototype.then.call(opened, undefined, () => {});
+			const closed = new Promise<CloseEvent>((resolve) => socket.addEventListener("close", resolve, { once: true }));
+			socket.addEventListener("message", (e) => {
+				if (!reading) return;
+				const { data } = e;
+				feed!.enqueue(data instanceof ArrayBuffer ? new Uint8Array(data) : data);
+			});
+			// Closed, not errored, however the socket closed, as erroring would drop the messages
+			// queued unread; Rust reads how from the `close` event.
+			socket.addEventListener(
+				"close",
+				() => {
+					if (!reading) return;
+					reading = false;
+					feed!.close();
+				},
+				{ once: true },
+			);
+			// A socket closing or closed already stays as it is.
+			const close = (): void => socket.close();
+			const record: Socket = { socket, messages, opened, closed };
+			const token = rt.give(record, close);
+			rt.onTokenUnload(token, close);
+			rt.put32(out, token);
+			return 0;
+		});
+	},
+	websocket_opened(t: number): number {
+		return rt.out("a WebSocket's open", () => rt.give(rt.find<Socket>(t).opened));
+	},
+	websocket_messages(t: number): number {
+		return rt.out("a WebSocket's messages", () => rt.give(rt.find<Socket>(t).messages));
+	},
+	websocket_protocol(t: number): number {
+		return rt.out("a WebSocket's protocol", () => {
+			const { protocol } = socketOf(t);
+			return protocol !== "" ? rt.give(socketUtf8.encode(protocol)) : 0;
+		});
+	},
+	websocket_text(t: number): number {
+		return rt.out("a WebSocket's text message", () => {
+			const message = rt.find(t);
+			return typeof message === "string" ? rt.give(socketUtf8.encode(message)) : 0;
+		});
+	},
+	websocket_send(t: number, data: number, len: number, text: number): number {
+		return rt.out("a WebSocket's send()", () => {
+			const socket = socketOf(t);
+			// A socket closing drops what `send()` sends, so Rust says it sent nothing.
+			if (socket.readyState !== WebSocket.OPEN) return 1;
+			const at = data >>> 0;
+			const n = len >>> 0;
+			socket.send(text !== 0 ? rt.textAt(at, n) : rt.mem().slice(at, at + n));
+			return 0;
+		});
+	},
+	websocket_drained(t: number, threshold: number): number {
+		return rt.out("a WebSocket's bufferedAmount", () => {
+			const socket = socketOf(t);
+			if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount <= threshold) return 0;
+			// No event says the buffer drained, so a timer looks; a closing socket's never does,
+			// whose promise rejects at once.
+			const drained = new Promise<void>((resolve, reject) => {
+				const look = (): void => {
+					if (socket.readyState !== WebSocket.OPEN) reject(new Error("the socket is closing"));
+					else if (socket.bufferedAmount <= threshold) resolve();
+					else setTimeout(look, 1);
+				};
+				look();
+			});
+			Promise.prototype.then.call(drained, undefined, () => {});
+			return rt.give(drained);
+		});
+	},
+	websocket_close(t: number, code: number, reason: number, len: number, out: number): number {
+		return rt.out("a WebSocket's close()", () => {
+			try {
+				socketOf(t).close(code, rt.textAt(reason, len));
+				return 0;
+			} catch (e) {
+				rt.put32(out, rt.give(e));
+				return 1;
+			}
+		});
+	},
+	websocket_closed(t: number): number {
+		return rt.out("a WebSocket's close", () => rt.give(rt.find<Socket>(t).closed));
+	},
+	websocket_close_info(t: number, out: number): number {
+		return rt.out("a WebSocket's close event", () => {
+			const { code, reason, wasClean } = rt.find<CloseEvent>(t);
+			rt.put32(out, reason !== "" ? rt.give(socketUtf8.encode(reason)) : 0);
+			return (code & 0xffff) | (wasClean ? 0x10000 : 0);
+		});
+	},
+};
+// #endregion host rust2-web/websocket@1
+
+// #region host rust2-web/fetch@1
+// A request in flight is a promise of its response read whole, and a token of its
+// `AbortController`, whose drop, or the instance's unload, aborts it. A header's value crosses
+// as bytes, each a character of the `ByteString` `Headers` holds. `rust2-web-transport`'s
+// host.rs asserts each offset read here.
+const fetchUtf8 = new TextEncoder();
+
+/** A response, read whole. */
+type Fetched = { readonly response: Response; readonly body: Uint8Array };
+
+/** The `ByteString` of `bytes`, a character each, as `Headers` takes a value. */
+function fetchByteString(bytes: Uint8Array): string {
+	let s = "";
+	for (const b of bytes) s += String.fromCharCode(b);
+	return s;
+}
+
+/** The headers of `headers` as Rust reads them, or none where a value is no `ByteString`. */
+function fetchHeaders(headers: Headers): Uint8Array | undefined {
+	const parts: Uint8Array[] = [];
+	const word = (n: number): Uint8Array => new Uint8Array(new Uint32Array([n]).buffer);
+	let bytes = true;
+	headers.forEach((value, name) => {
+		const v = new Uint8Array(value.length);
+		for (let i = 0; i < value.length; i++) {
+			const c = value.charCodeAt(i);
+			if (c > 0xff) bytes = false;
+			v[i] = c;
+		}
+		const k = fetchUtf8.encode(name);
+		parts.push(word(k.length), k, word(v.length), v);
+	});
+	if (!bytes) return undefined;
+	const all = new Uint8Array(4 + parts.reduce((n, p) => n + p.length, 0));
+	all.set(word(parts.length / 4));
+	let at = 4;
+	for (const p of parts) {
+		all.set(p, at);
+		at += p.length;
+	}
+	return all;
+}
+
+/** What `rust2-web-transport`'s `fetch` does with the runtime's. */
+const fetches = {
+	fetch_start(r: number, out: number): number {
+		return rt.out("fetch()", () => {
+			if (typeof globalThis.fetch !== "function") return 2;
+			const view = rt.dv();
+			const text = (p: number): string => rt.textAt(view.getUint32(p, true), view.getUint32(p + 4, true));
+			const bytes = (p: number): Uint8Array<ArrayBuffer> => {
+				const at = view.getUint32(p, true);
+				return rt.mem().slice(at, at + view.getUint32(p + 4, true));
+			};
+			const at = view.getUint32(r + 16, true);
+			const names = Array.from({ length: view.getUint32(r + 20, true) }, (_, i) => text(at + 16 * i));
+			const body = bytes(r + 24);
+			const controller = new AbortController();
+			let request: Request;
+			try {
+				const headers = new Headers();
+				names.forEach((name, i) => headers.append(name, fetchByteString(bytes(at + 16 * i + 8))));
+				request = new Request(text(r + 8), {
+					method: text(r),
+					headers,
+					body: body.length === 0 ? null : body,
+					signal: controller.signal,
+				});
+			} catch (e) {
+				rt.put32(out, rt.give(e));
+				return 1;
+			}
+			// A forbidden request header, which the request leaves out rather than refuse.
+			const left = names.findIndex((name) => !request.headers.has(name));
+			if (left !== -1) {
+				rt.put32(out + 8, left);
+				return 3;
+			}
+			const fetched = fetch(request).then(
+				async (response): Promise<Fetched> => ({ response, body: new Uint8Array(await response.arrayBuffer()) }),
+			);
+			// Rust watches it through a promise of its own, or never.
+			Promise.prototype.then.call(fetched, undefined, () => {});
+			const abort = (): void => controller.abort();
+			rt.put32(out, rt.give(fetched));
+			const token = rt.give(controller, abort);
+			rt.onTokenUnload(token, abort);
+			rt.put32(out + 4, token);
+			return 0;
+		});
+	},
+	fetch_read(t: number, out: number): number {
+		return rt.out("a response's read", () => {
+			const { response, body } = rt.find<Fetched>(t);
+			const headers = fetchHeaders(response.headers);
+			rt.put32(out, headers === undefined ? 0 : rt.give(headers));
+			rt.put32(out + 4, rt.give(body));
+			return response.status;
+		});
+	},
+};
+// #endregion host rust2-web/fetch@1
+
 /** What the module imports from each host module, by its name. */
 export const imports: Record<string, Record<string, (...args: never[]) => unknown>> = {
 	"rust2-web/handle@1": handle,
@@ -1126,4 +1624,7 @@ export const imports: Record<string, Record<string, (...args: never[]) => unknow
 	"rust2-web/codecs@1": codecs,
 	"rust2-web/streams@1": streams,
 	"rust2-web/message@1": message,
+	"rust2-web/webtransport@1": webtransport,
+	"rust2-web/websocket@1": websocket,
+	"rust2-web/fetch@1": fetches,
 };
