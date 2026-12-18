@@ -2645,7 +2645,7 @@ impl<'a> Gen<'a> {
 				});
 				continue;
 			}
-			if let Some(lent) = checked(k).filter(|lent| !matches!(lent, abi::Lent::Value(_))) {
+			if let Some(lent) = checked(k) {
 				let Type::Ref(m, _) = &param.ty else { unreachable!() };
 				let (decl, arg) = self.checked_arg(lent, c, name, k, *m);
 				params.push(format!("_ {name}: {decl}"));

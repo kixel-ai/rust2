@@ -329,6 +329,20 @@ extension {protocol} where Self: ~Copyable & ~Escapable {{
 		}
 	}
 
+	pub(super) fn c_ref(&self, c: &Ty, raw: &str, m: Mutability) -> String {
+		let c = self.c_sw(c);
+		match m {
+			Mutability::Not => format!("{c}(raw: {raw})"),
+			Mutability::Mut => {
+				let shared = c
+					.strip_suffix("_mut")
+					.map(|c| format!("{c}_ref"))
+					.expect("a mutable reference has a shared C type");
+				format!("{c}(shared: {shared}(raw: {raw}))")
+			}
+		}
+	}
+
 	pub(super) fn checked_arg(&self, lent: &Lent, c: &Ty, name: &str, k: usize, m: Mutability) -> (String, Arg) {
 		let tag = self.tag(lent);
 		let mut arg = Arg::default();
@@ -339,7 +353,13 @@ extension {protocol} where Self: ~Copyable & ~Escapable {{
 		};
 		let decl = match (c, lent) {
 			(Ty::View(c), _) => {
-				arg.open = Some((format!("try {name}.checked_{c} {{ {local} in"), "}".into()));
+				let view = format!("c{k}_");
+				arg.open = Some((
+					format!(
+						"try {name}.checked_{c} {{ {local} in\nvar {view} = {c}()\n{view}.is_view = true\n{view}.view = {local}"
+					),
+					"}".into(),
+				));
 				format!("borrowing some View_{c} & ~Copyable & ~Escapable")
 			}
 			(_, Lent::Object(_)) => {
@@ -350,9 +370,12 @@ extension {protocol} where Self: ~Copyable & ~Escapable {{
 				format!("{mode} some {tag}Ref{suffix} & ~Copyable")
 			}
 			_ => {
-				if let Lent::Value(t) = lent {
-					let conversion = camel(self.abi.value_conversions(t).0);
-					arg.exprs.push(format!("asRef_{conversion}({name}).raw"));
+				if matches!(lent, Lent::Value(_)) {
+					let raw = match m {
+						Mutability::Mut => format!("{name}.shared.raw"),
+						Mutability::Not => format!("{name}.raw"),
+					};
+					arg.exprs.push(self.c_ref(c, &raw, m));
 					return (format!("{mode} Ref{suffix}<{}>", self.tag(lent)), arg);
 				}
 				let raw = if m == Mutability::Mut {
@@ -365,7 +388,11 @@ extension {protocol} where Self: ~Copyable & ~Escapable {{
 				return (format!("{mode} Ref{suffix}<{tag}>"), arg);
 			}
 		};
-		arg.exprs.push(local);
+		arg.exprs.push(if matches!(c, Ty::View(_)) {
+			format!("c{k}_")
+		} else {
+			local
+		});
 		(decl, arg)
 	}
 }
