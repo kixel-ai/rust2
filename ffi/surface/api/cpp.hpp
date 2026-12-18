@@ -750,8 +750,9 @@ namespace api {
 		friend bool operator<=(const Quantity &a_2, const Quantity &b_);
 		friend bool operator>(const Quantity &a_2, const Quantity &b_);
 		friend bool operator>=(const Quantity &a_2, const Quantity &b_);
+		friend ::std::partial_ordering operator<=>(const Quantity &a_2, const Quantity &b_);
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
-		static ::api::Quantity new_(::std::int64_t value, char32_t unit_);
+		static ::api::Quantity new_(::std::int64_t value, char32_t unit);
 	};
 	class RUST2_FFI_CONSUMABLE Pass {
 		RUST2_FFI_UNCONSUMED Pass(Pass &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -762,6 +763,7 @@ namespace api {
 		friend bool operator<=(const Pass &a_2, const Pass &b_);
 		friend bool operator>(const Pass &a_2, const Pass &b_);
 		friend bool operator>=(const Pass &a_2, const Pass &b_);
+		friend ::std::weak_ordering operator<=>(const Pass &a_2, const Pass &b_);
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static ::api::Pass new_(::std::uint32_t number);
 		RUST2_FFI_CONSUMES ::std::uint32_t redeem() &&;
@@ -811,6 +813,7 @@ namespace api {
 		friend bool operator<=(const UniqueKey &a_2, const UniqueKey &b_);
 		friend bool operator>(const UniqueKey &a_2, const UniqueKey &b_);
 		friend bool operator>=(const UniqueKey &a_2, const UniqueKey &b_);
+		friend ::std::weak_ordering operator<=>(const UniqueKey &a_2, const UniqueKey &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		static ::api::UniqueKey new_(::api::input name);
 		RUST2_FFI_CALLABLE ::api::buf name() const;
@@ -882,6 +885,7 @@ namespace api {
 		friend bool operator<=(const clash_Notch_ &a_2, const clash_Notch_ &b_);
 		friend bool operator>(const clash_Notch_ &a_2, const clash_Notch_ &b_);
 		friend bool operator>=(const clash_Notch_ &a_2, const clash_Notch_ &b_);
+		friend ::std::weak_ordering operator<=>(const clash_Notch_ &a_2, const clash_Notch_ &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::api::buf to_string() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
@@ -1039,6 +1043,7 @@ namespace api {
 		friend bool operator<=(const Stamp &a_2, const Stamp &b_);
 		friend bool operator>(const Stamp &a_2, const Stamp &b_);
 		friend bool operator>=(const Stamp &a_2, const Stamp &b_);
+		friend ::std::weak_ordering operator<=>(const Stamp &a_2, const Stamp &b_);
 		::api::buf debug() const;
 		static Stamp default_();
 		static ::api::Stamp from_millis(::std::uint64_t millis);
@@ -1505,6 +1510,7 @@ namespace api {
 		friend bool operator<=(const Version &a_2, const Version &b_);
 		friend bool operator>(const Version &a_2, const Version &b_);
 		friend bool operator>=(const Version &a_2, const Version &b_);
+		friend ::std::weak_ordering operator<=>(const Version &a_2, const Version &b_);
 		::api::buf debug() const;
 	};
 	struct Spot {
@@ -1589,6 +1595,7 @@ namespace api {
 		friend bool operator<=(const Tagged &a_2, const Tagged &b_);
 		friend bool operator>(const Tagged &a_2, const Tagged &b_);
 		friend bool operator>=(const Tagged &a_2, const Tagged &b_);
+		friend ::std::weak_ordering operator<=>(const Tagged &a_2, const Tagged &b_);
 		::api::buf debug() const;
 	};
 	struct TaggedOuter {
@@ -1884,26 +1891,12 @@ namespace api {
 	struct clash_Shift_Tag {
 		::std::uint8_t _0;
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::partial_ordering operator<=>(const Quantity &a_2, const Quantity &b_);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Pass &a_2, const Pass &b_);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const UniqueKey &a_2, const UniqueKey &b_);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const clash_Notch_ &a_2, const clash_Notch_ &b_);
-	#endif
 	inline bool operator==(const Stamp &a_2, const Stamp &b_);
 	inline bool operator<(const Stamp &a_2, const Stamp &b_);
 	inline bool operator<=(const Stamp &a_2, const Stamp &b_);
 	inline bool operator>(const Stamp &a_2, const Stamp &b_);
 	inline bool operator>=(const Stamp &a_2, const Stamp &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Stamp &a_2, const Stamp &b_);
-	#endif
 	inline bool operator==(const IdKey &a_2, const IdKey &b_);
 	inline bool operator==(const Point &a_2, const Point &b_);
 	inline bool operator==(const Label &a_2, const Label &b_);
@@ -1960,9 +1953,7 @@ namespace api {
 	inline bool operator<=(const Version &a_2, const Version &b_);
 	inline bool operator>(const Version &a_2, const Version &b_);
 	inline bool operator>=(const Version &a_2, const Version &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Version &a_2, const Version &b_);
-	#endif
 	inline bool operator==(const Spot &a_2, const Spot &b_);
 	inline bool operator==(const Deprecated &a_2, const Deprecated &b_);
 	inline bool operator==(const Dial &a_2, const Dial &b_);
@@ -1978,9 +1969,7 @@ namespace api {
 	inline bool operator<=(const Tagged &a_2, const Tagged &b_);
 	inline bool operator>(const Tagged &a_2, const Tagged &b_);
 	inline bool operator>=(const Tagged &a_2, const Tagged &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Tagged &a_2, const Tagged &b_);
-	#endif
 	inline bool operator==(const TaggedOuter &a_2, const TaggedOuter &b_);
 	inline bool operator==(const PathEntry &a_2, const PathEntry &b_);
 	inline bool operator==(const KeyFields &a_2, const KeyFields &b_);
@@ -2056,9 +2045,7 @@ namespace api {
 	inline bool operator<=(const ::api::Rank &a_2, const ::api::Rank &b_);
 	inline bool operator>(const ::api::Rank &a_2, const ::api::Rank &b_);
 	inline bool operator>=(const ::api::Rank &a_2, const ::api::Rank &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const ::api::Rank &a_2, const ::api::Rank &b_);
-	#endif
 	inline ::api::buf Rank_debug(const ::api::Rank &self);
 	inline bool operator==(::api::Tier a_2, ::api::Tier b_);
 	inline bool operator!=(::api::Tier a_2, ::api::Tier b_);
@@ -2066,9 +2053,7 @@ namespace api {
 	inline bool operator<=(::api::Tier a_2, ::api::Tier b_);
 	inline bool operator>(::api::Tier a_2, ::api::Tier b_);
 	inline bool operator>=(::api::Tier a_2, ::api::Tier b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(::api::Tier a_2, ::api::Tier b_);
-	#endif
 	inline ::api::buf Tier_debug(::api::Tier self);
 	inline bool operator==(const ::api::Lamp &a_2, const ::api::Lamp &b_);
 	inline bool operator!=(const ::api::Lamp &a_2, const ::api::Lamp &b_);
@@ -2117,7 +2102,7 @@ namespace api {
 	inline ::std::tuple<::api::Counter> only(::api::Counter counter);
 	inline ::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t> widths(::std::uint64_t n);
 	inline ::api::result<::std::tuple<::std::uint64_t, ::std::uint64_t>, ::api::Error> divide(::std::uint64_t a_2, ::std::uint64_t b_);
-	inline ::api::result<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::api::Error> corner(bool unit_);
+	inline ::api::result<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::api::Error> corner(bool unit);
 	inline ::api::corner_later_future corner_later();
 	inline ::std::optional<::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t>> spread(::std::uint64_t n);
 	inline ::std::optional<::std::tuple<::std::size_t, ::std::size_t>> find(::api::input haystack, ::api::input needle);
@@ -2297,7 +2282,7 @@ namespace api {
 	inline ::api::buf stray();
 	template <class F0> inline void visit_stray(F0 &&visit);
 	inline ::std::optional<char32_t> next_char(char32_t c_);
-	inline ::std::optional<::api::duration> extended(::api::duration duration_, ::api::duration by);
+	inline ::std::optional<::api::duration> extended(::api::duration duration, ::api::duration by);
 	inline ::std::vector<::std::optional<::api::buf>> parents(const ::api::items<::api::view> &paths);
 	inline ::std::vector<::api::buf> words(::api::input text);
 	inline ::api::buf sentence(const ::std::optional<::api::items<::api::view>> &words);
@@ -2646,6 +2631,7 @@ namespace api {
 		friend bool operator<=(const IoErrorKind &a_2, const IoErrorKind &b_);
 		friend bool operator>(const IoErrorKind &a_2, const IoErrorKind &b_);
 		friend bool operator>=(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend ::std::weak_ordering operator<=>(const IoErrorKind &a_2, const IoErrorKind &b_);
 		::api::buf to_string() const;
 		::api::buf debug() const;
 	};
@@ -2654,9 +2640,7 @@ namespace api {
 	inline bool operator<=(const IoErrorKind &a_2, const IoErrorKind &b_);
 	inline bool operator>(const IoErrorKind &a_2, const IoErrorKind &b_);
 	inline bool operator>=(const IoErrorKind &a_2, const IoErrorKind &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const IoErrorKind &a_2, const IoErrorKind &b_);
-	#endif
 }
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
@@ -2720,6 +2704,185 @@ namespace api {
 #include <android/log.h>
 #include <android/set_abort_message.h>
 #endif
+extern "C" ::std_ref api_reborrow(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Board_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Board_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pad_u16_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pad_u16_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pad_u8_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pad_u8_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Layered_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Layered_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Marker_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Marker_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Batch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Batch_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Batch_2_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Batch_2_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Waiter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Waiter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Feed_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Feed_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Countdown_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Countdown_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Retired_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Retired_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Folio_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Folio_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Moor_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Moor_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Logger_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Logger_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Journal_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Journal_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Epilogue_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Epilogue_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Wrapped_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Wrapped_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Buffer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Buffer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LocalWaiter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LocalWaiter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Retry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Retry_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Digest_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Digest_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Cursor_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Cursor_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Outer_Inner_u8_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Outer_Inner_u8_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Slot_u32_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Slot_u32_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Slot_u8_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Slot_u8_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Resolving_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Resolving_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Codecs_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Codecs_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Der_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Der_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Verbosity_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Verbosity_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Site_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Site_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Trail_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Trail_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Worker_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Worker_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Handle_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Handle_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Holder_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Holder_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tag_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tag_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Shelf_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Shelf_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Leaf_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Leaf_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Satchel_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Satchel_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_KeyIndex_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_KeyIndex_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Area_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Area_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Counter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Counter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Meter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Meter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Meters_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Meters_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Registry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Registry_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Ledger_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Ledger_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Sheet_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Sheet_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Name_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Name_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Channel_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Channel_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hasp_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hasp_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Message_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Message_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Node_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Node_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tally_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tally_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tallies_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tallies_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Local_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Local_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Fudged_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Fudged_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Plain_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Plain_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Labeled_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Labeled_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Gauge_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Gauge_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Latch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Latch_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Token_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Token_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Stack_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Stack_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Refusal_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Refusal_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Fault_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Fault_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_c_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_c_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Quantity_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Quantity_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pass_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pass_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Key_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Key_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pinboard_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pinboard_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Book_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Book_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_UniqueKey_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_UniqueKey_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_KeyBag_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_KeyBag_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Seed_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Seed_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Empty_string_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Empty_string_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Store_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Store_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Reader_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Reader_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Notch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Notch_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_tls_Session_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_tls_Session_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Url_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Url_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Json_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Json_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_IoError_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_IoError_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Spawned_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Spawned_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LogThread_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LogThread_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LogKeeper_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LogKeeper_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pinned_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pinned_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Guarded_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Guarded_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Barrier_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Barrier_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hooked_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hooked_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Forged_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Forged_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Part_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Part_lend_mut(::std_ref, ::std_status *);
 namespace api {
 	using namespace ::rs;
 	using bound = ::std_bound;
@@ -3161,12 +3324,10 @@ namespace api {
 		friend bool operator<=(const Instant &a_2, const Instant &b_);
 		friend bool operator>(const Instant &a_2, const Instant &b_);
 		friend bool operator>=(const Instant &a_2, const Instant &b_);
+		friend ::std::weak_ordering operator<=>(const Instant &a_2, const Instant &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Instant &a_2, const Instant &b_);
-	#endif
 }
 namespace std {
 	template <> struct hash<::api::Instant> {
@@ -3258,9 +3419,7 @@ namespace api {
 	inline bool operator<=(::api::Level a_2, ::api::Level b_);
 	inline bool operator>(::api::Level a_2, ::api::Level b_);
 	inline bool operator>=(::api::Level a_2, ::api::Level b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(::api::Level a_2, ::api::Level b_);
-	#endif
 	inline ::api::buf Level_to_string(::api::Level self);
 }
 #if defined(__GNUC__) || defined(__clang__)
@@ -3293,14 +3452,12 @@ namespace api {
 		friend bool operator<=(const Url &a_2, const Url &b_);
 		friend bool operator>(const Url &a_2, const Url &b_);
 		friend bool operator>=(const Url &a_2, const Url &b_);
+		friend ::std::weak_ordering operator<=>(const Url &a_2, const Url &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::api::buf to_string() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static ::api::result<::api::Url, ::api::buf> parse(::api::input input_);
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Url &a_2, const Url &b_);
-	#endif
 }
 namespace std {
 	template <> struct hash<::api::Url> {
@@ -3318,6 +3475,11 @@ namespace std {
 #ifndef RUST2_STD_HPP_
 #define RUST2_STD_HPP_
 #include "std.h"
+#if (defined(_MSVC_LANG) && _MSVC_LANG <= 202002L) || (!defined(_MSVC_LANG) && __cplusplus <= 202002L)
+#error "rust2 requires C++23 or later"
+#endif
+#include <span>
+#include <ranges>
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -3342,16 +3504,11 @@ namespace std {
 #include <utility>
 #include <variant>
 #include <vector>
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 #include <coroutine>
-#endif
-#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
 #include <compare>
-#endif
 #if defined(__clang__)
 #define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
 #define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
-#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
 #define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
 #define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
 #define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
@@ -3360,14 +3517,33 @@ namespace std {
 #else
 #define RUST2_FFI_OWNER(T)
 #define RUST2_FFI_POINTER(T)
-#define RUST2_FFI_LIFETIMEBOUND
 #define RUST2_FFI_CONSUMABLE
 #define RUST2_FFI_CALLABLE
 #define RUST2_FFI_CONSUMES
 #define RUST2_FFI_UNCONSUMED
 #define RUST2_FFI_MOVED_FROM
 #endif
+#if __has_cpp_attribute(clang::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
+#elif __has_cpp_attribute(msvc::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[msvc::lifetimebound]]
+#else
+#define RUST2_FFI_LIFETIMEBOUND
+#endif
 namespace rs {
+	template <class T> class ref;
+	template <class T> class ref_mut {
+		ref_mut(T &owner RUST2_FFI_LIFETIMEBOUND) requires requires;
+		: raw_(owner.lend_mut_());
+		ref_mut(T &&) = delete;
+	};
+	template <class T> class ref {
+		ref(const T &owner RUST2_FFI_LIFETIMEBOUND) requires requires;
+		: raw_(owner.lend_ref_());
+		ref(const T &&) = delete;
+		ref(ref_mut<T> parent) : raw_(T::reborrow_(parent.raw_));
+		T clone() const requires requires;
+	};
 	using u128 = ::std_u128;
 	using duration = ::std_duration;
 	using ipv4_addr = ::std_ipv4_addr;
