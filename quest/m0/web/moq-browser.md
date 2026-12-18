@@ -25,4 +25,3 @@ Implementation:
 ## Required
 
 - [Browser WebTransport, WebSocket, and fetch crate](/quest/m0/web/host-transport.md) - provides browser `WebTransport`, `WebSocket`, and `fetch` over `rust2-web-host`
-- [Web Streams adapters in @rust2/std](/quest/m0/web/web-streams.md) - provides Web Streams, `AbortSignal`, transferable byte typing, and ABI-2 `@rust2/std` surface

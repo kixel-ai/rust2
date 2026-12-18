@@ -250,6 +250,8 @@ export interface Lender {
 	at(lent: unknown, b: Bytes, i: number): number;
 	/** A copy of the buffer's bytes from `from` up to `to`, in bounds, `from` no more than `to`. */
 	slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** Copy the buffer's bytes from `from` into all of `into`, in bounds, as `slice` would without the copy it makes. */
+	copyInto?(lent: unknown, b: Bytes, from: number, into: Uint8Array): void;
 	/** An independent owner of the same buffer. */
 	clone(lent: unknown, b: Bytes): Bytes;
 	/** Free the buffer: its `Bytes` is disposed, and no call holds it. */
@@ -563,4 +565,43 @@ export type Stream<T> = AsyncIterableIterator<T>;
 * It reads nothing ahead, and `return` cancels a pending `next` in Rust.
 */
 export declare function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T>;
+/**
+* A `ReadableStream` of `items`, such as a type's `values(self)`, each read pulling the next
+* item, as given, and none ahead. Cancelling it returns the iterator, cancelling a pending
+* `next` in Rust, and disposes an item that arrives after.
+*/
+export declare function readableStream<T>(items: AsyncIterable<T>): ReadableStream<T>;
+/** A chunk a byte stream reads: Rust's `Bytes`, or bytes such as a `Vec<u8>` returns. */
+export type ByteChunk = Bytes | Uint8Array;
+/**
+* A `ReadableStream` of bytes (`type: "bytes"`) of `chunks`, such as a type's `values(self)`
+* of `Bytes` or `Vec<u8>`, each read pulling the next chunk only once the last is read
+* whole: a BYOB reader's (`getReader({ mode: "byob" })`) is copied into the reader's own
+* buffer, as much as fits, and a default reader's into a buffer of its own. The stream takes
+* ownership of each yielded `Bytes` chunk and disposes it once it is read whole or skipped
+* as empty; a producer that keeps a chunk yields `chunk.clone()`. A fallible stream's `Err`
+* errors it with the error. Cancelling it returns the iterator, cancelling a pending `next`
+* in Rust, and disposes the chunk it holds and one that arrives after.
+*/
+export declare function readableByteStream(chunks: AsyncIterable<ByteChunk | Result<ByteChunk, unknown>>): ReadableStream<Uint8Array<ArrayBuffer>>;
+/**
+* Where a `writableByteStream` writes: `write` takes each chunk whole, as Rust's
+* `write_all` does, `close` ends it, and `abort` drops it. Each may return a promise, such
+* as a `std.Call`, and a `std.Result`, whose `Err` errors the stream with its error.
+*/
+export interface ByteSink {
+	/** Write `chunk` whole; `signal` aborts once the stream does, for an `async` wrapper to pass on. */
+	write(chunk: Uint8Array, signal?: AbortSignal): unknown;
+	/** End it; `signal` aborts once the stream does. */
+	close?(signal?: AbortSignal): unknown;
+	abort?(reason: unknown): unknown;
+}
+/**
+* A `WritableStream` of bytes writing each `Uint8Array` chunk to `sink` in turn. A write's
+* or close's `std.Call` is cancelled in Rust once the stream aborts, rejecting with the
+* reason, as `withSignal` does, and `write` and `close` get the stream's signal, for calls
+* they make themselves. Any other chunk errors the stream with a `TypeError`, as a `sink`
+* with no `write` method throws one at once.
+*/
+export declare function writableByteStream(sink: ByteSink): WritableStream<Uint8Array>;
 export {};

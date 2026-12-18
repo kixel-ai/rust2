@@ -362,6 +362,8 @@ export interface Lender {
 	at(lent: unknown, b: Bytes, i: number): number;
 	/** A copy of the buffer's bytes from `from` up to `to`, in bounds, `from` no more than `to`. */
 	slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** Copy the buffer's bytes from `from` into all of `into`, in bounds, as `slice` would without the copy it makes. */
+	copyInto?(lent: unknown, b: Bytes, from: number, into: Uint8Array): void;
 	/** An independent owner of the same buffer. */
 	clone(lent: unknown, b: Bytes): Bytes;
 	/** Free the buffer: its `Bytes` is disposed, and no call holds it. */
@@ -408,6 +410,10 @@ let bytesReleaser: (b: Bytes, lender: Lender) => void;
 let bytesIsClosed: (b: Bytes) => boolean;
 let bytesLentOf: (b: Bytes) => boolean;
 let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
+// Copy `b`'s bytes from `from` into all of `into`, in bounds: once, where its lender copies into.
+let bytesCopyInto: (b: Bytes, from: number, into: Uint8Array) => void;
+// `b`'s length, which no own `length` a caller defines changes.
+let bytesLength: (b: Bytes) => number;
 
 /**
  * Immutable bytes made by `bytes(data)` or returned by Rust, including inside values.
@@ -541,6 +547,25 @@ export class Bytes {
 			if (b.#lender !== undefined) return undefined;
 			if (b.#closed) throw new Error("Bytes is closed");
 			return b.#copy;
+		};
+		bytesLength = (b) => b.#length;
+		bytesCopyInto = (b, from, into) => {
+			if (b.#closed) throw new Error("Bytes is closed");
+			const n = lengthOf(into);
+			if (b.#lender === undefined) {
+				const copy = b.#copy!;
+				setInto(into, new U8(bufferOf(copy), offsetOf(copy) + from, n));
+			} else if (b.#lender.copyInto !== undefined) {
+				// Held as `#sliced` holds it, as the lender's copy may run JavaScript.
+				b.#h++;
+				try {
+					b.#lender.copyInto(b.#lent, b, from, into);
+				} finally {
+					b.#release();
+				}
+			} else {
+				setInto(into, b.#sliced(from, from + n));
+			}
 		};
 		return minting;
 	})();
@@ -1534,4 +1559,241 @@ class Values<T> implements AsyncIterableIterator<T> {
 	[Symbol.asyncIterator](): AsyncIterableIterator<T> {
 		return this;
 	}
+}
+
+// Web Streams over a stream's items, each pulling one item per read and none ahead, so
+// cancelling loses nothing a read did not take.
+
+/**
+ * A `ReadableStream` of `items`, such as a type's `values(self)`, each read pulling the next
+ * item, as given, and none ahead. Cancelling it returns the iterator, cancelling a pending
+ * `next` in Rust, and disposes an item that arrives after.
+ */
+export function readableStream<T>(items: AsyncIterable<T>): ReadableStream<T> {
+	const it = items[Symbol.asyncIterator]();
+	let cancelled = false;
+	return new ReadableStream<T>(
+		{
+			async pull(controller) {
+				const next = await it.next();
+				if (cancelled) {
+					if (!next.done) disposeItem(next.value);
+				} else if (next.done) {
+					controller.close();
+				} else {
+					controller.enqueue(next.value);
+				}
+			},
+			async cancel() {
+				cancelled = true;
+				await it.return?.();
+			},
+		},
+		{ highWaterMark: 0 },
+	);
+}
+
+/** A chunk a byte stream reads: Rust's `Bytes`, or bytes such as a `Vec<u8>` returns. */
+export type ByteChunk = Bytes | Uint8Array;
+
+/**
+ * A `ReadableStream` of bytes (`type: "bytes"`) of `chunks`, such as a type's `values(self)`
+ * of `Bytes` or `Vec<u8>`, each read pulling the next chunk only once the last is read
+ * whole: a BYOB reader's (`getReader({ mode: "byob" })`) is copied into the reader's own
+ * buffer, as much as fits, and a default reader's into a buffer of its own. The stream takes
+ * ownership of each yielded `Bytes` chunk and disposes it once it is read whole or skipped
+ * as empty; a producer that keeps a chunk yields `chunk.clone()`. A fallible stream's `Err`
+ * errors it with the error. Cancelling it returns the iterator, cancelling a pending `next`
+ * in Rust, and disposes the chunk it holds and one that arrives after.
+ */
+export function readableByteStream(
+	chunks: AsyncIterable<ByteChunk | Result<ByteChunk, unknown>>,
+): ReadableStream<Uint8Array<ArrayBuffer>> {
+	const it = chunks[Symbol.asyncIterator]();
+	let cancelled = false;
+	// The chunk a read took only part of, and how far.
+	let held: ByteChunk | undefined;
+	let length = 0;
+	let at = 0;
+	// Cleared before disposing, so a dispose that throws leaves nothing held to dispose again.
+	const drop = () => {
+		const chunk = held;
+		held = undefined;
+		if (chunk instanceof Bytes) chunk[Symbol.dispose]();
+	};
+	// Return the iterator once, whichever of a cancel, an `Err`, or a failed read ends it first.
+	let returned = false;
+	const finish = async () => {
+		if (returned) return;
+		returned = true;
+		await it.return?.();
+	};
+	// The next chunk, or none at the end, an `Err`, or a cancel, each of which settles the stream.
+	const take = async (controller: ReadableByteStreamController): Promise<ByteChunk | undefined> => {
+		for (;;) {
+			const next = await it.next();
+			if (cancelled) {
+				if (!next.done) disposeItem(next.value);
+				return undefined;
+			}
+			if (next.done) {
+				controller.close();
+				// A BYOB read pending at the end resolves done, with its buffer.
+				controller.byobRequest?.respond(0);
+				return undefined;
+			}
+			const item: unknown = next.value;
+			let chunk: ByteChunk;
+			if (isByteChunk(item)) {
+				chunk = item;
+			} else if (isResult(item) && !item.ok) {
+				controller.error(item.error);
+				await finish();
+				return undefined;
+			} else if (isResult(item) && item.ok && isByteChunk(item.value)) {
+				chunk = item.value;
+			} else {
+				const error = new TypeError("a byte stream's chunk is Bytes or a Uint8Array");
+				try {
+					disposeItem(item);
+				} catch {
+					// The `TypeError` is what errors the stream, whether or not the item disposes.
+				}
+				throw error;
+			}
+			const n = chunk instanceof Bytes ? bytesLength(chunk) : lengthOf(chunk);
+			if (n > 0) {
+				length = n;
+				return chunk;
+			}
+			if (chunk instanceof Bytes) chunk[Symbol.dispose]();
+		}
+	};
+	return new ReadableStream({
+		type: "bytes",
+		async pull(controller) {
+			try {
+				if (held === undefined) {
+					const chunk = await take(controller);
+					if (chunk === undefined) return;
+					// A cancel that landed as `take` resumed finds no chunk held to dispose.
+					if (cancelled) {
+						if (chunk instanceof Bytes) chunk[Symbol.dispose]();
+						return;
+					}
+					held = chunk;
+					at = 0;
+				}
+				const request = controller.byobRequest;
+				const view = request?.view;
+				const n = view ? Math.min(view.byteLength, length - at) : length - at;
+				// Copied once, into the reader's own buffer, which the spec makes a `Uint8Array`, or
+				// into one only the stream holds, so enqueueing it transfers no other's.
+				const into = view ? new U8(bufferOf(view as Uint8Array), offsetOf(view as Uint8Array), n) : new U8(n);
+				if (held instanceof Bytes) bytesCopyInto(held, at, into);
+				else setInto(into, new U8(bufferOf(held), offsetOf(held) + at, n));
+				if (request && view) request.respond(n);
+				else controller.enqueue(into);
+				at += n;
+				if (at === length) drop();
+			} catch (e) {
+				// What is no bytes, a `next` that threw, or a chunk disposed under the stream ends
+				// the iterator, disposes the chunk, and errors the stream with `e` first, so a read
+				// sees it whether the cleanup throws or never settles.
+				controller.error(e);
+				try {
+					drop();
+				} catch {
+					// `e` errors the stream.
+				}
+				try {
+					await finish();
+				} catch {
+					// `e` errors the stream.
+				}
+				throw e;
+			}
+		},
+		async cancel() {
+			cancelled = true;
+			try {
+				drop();
+			} finally {
+				await finish();
+			}
+		},
+	});
+}
+
+function isByteChunk(v: unknown): v is ByteChunk {
+	return v instanceof Bytes || kindOf(v) === "Uint8Array";
+}
+
+/** Whether `v` is a `std.Result`. */
+function isResult(v: unknown): v is Result<unknown, unknown> {
+	return typeof v === "object" && v !== null && (("ok" in v && v.ok === true && "value" in v) || ("ok" in v && v.ok === false && "error" in v));
+}
+
+/** Dispose `item`, or what its `Result` holds, if it is disposable, as a stream does an item no read takes. */
+function disposeItem(item: unknown): void {
+	const value = isResult(item) && !(Symbol.dispose in item) ? (item.ok ? item.value : item.error) : item;
+	if ((typeof value !== "object" && typeof value !== "function") || value === null) return;
+	const dispose = (value as { [Symbol.dispose]?: unknown })[Symbol.dispose];
+	if (typeof dispose === "function") dispose.call(value);
+}
+
+/**
+ * Where a `writableByteStream` writes: `write` takes each chunk whole, as Rust's
+ * `write_all` does, `close` ends it, and `abort` drops it. Each may return a promise, such
+ * as a `std.Call`, and a `std.Result`, whose `Err` errors the stream with its error.
+ */
+export interface ByteSink {
+	/** Write `chunk` whole; `signal` aborts once the stream does, for an `async` wrapper to pass on. */
+	write(chunk: Uint8Array, signal?: AbortSignal): unknown;
+	/** End it; `signal` aborts once the stream does. */
+	close?(signal?: AbortSignal): unknown;
+	abort?(reason: unknown): unknown;
+}
+
+/**
+ * A `WritableStream` of bytes writing each `Uint8Array` chunk to `sink` in turn. A write's
+ * or close's `std.Call` is cancelled in Rust once the stream aborts, rejecting with the
+ * reason, as `withSignal` does, and `write` and `close` get the stream's signal, for calls
+ * they make themselves. Any other chunk errors the stream with a `TypeError`, as a `sink`
+ * with no `write` method throws one at once.
+ */
+export function writableByteStream(sink: ByteSink): WritableStream<Uint8Array> {
+	if (typeof sink !== "object" || sink === null || typeof sink.write !== "function") {
+		throw new TypeError("a byte sink is an object with a write method");
+	}
+	let signal: AbortSignal | undefined;
+	// What a write or close returned, settled, a `std.Call` of any binding cancelled in Rust
+	// once the stream aborts rather than waited for. An engine whose controller has no
+	// signal, as Safari before 16.4, waits for it, as it does any other promise.
+	const settled = async (pending: unknown): Promise<void> => {
+		if (signal !== undefined && typeof pending === "object" && pending !== null && calls.has(pending as Promise<unknown>)) {
+			withSignal.call(pending as Call<unknown>, signal);
+		}
+		okOf(await pending);
+	};
+	return new WritableStream<Uint8Array>({
+		start(controller) {
+			signal = controller.signal;
+		},
+		async write(chunk) {
+			if (kindOf(chunk) !== "Uint8Array") throw new TypeError("a byte stream's chunk is a Uint8Array");
+			await settled(sink.write(chunk, signal));
+		},
+		async close() {
+			await settled(sink.close?.(signal));
+		},
+		async abort(reason) {
+			okOf(await sink.abort?.(reason));
+		},
+	});
+}
+
+/** Throw the error of `value` if it is a `std.Result`'s `Err`. */
+function okOf(value: unknown): void {
+	if (isResult(value) && !value.ok) throw value.error;
 }

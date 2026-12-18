@@ -2375,7 +2375,18 @@ consumers, so neither waits on a registry.
   `Result<Option<T>, E>` of `std.Result<T, E>`, whose `Err` comes last, since an error is a
   value, never thrown. Calls of `next` never overlap, and `return`, as a loop's `break`
   calls, cancels a pending one in Rust and resolves it as done; one that finished first
-  still gives its item.
+  still gives its item. `std.readableStream(values)` makes it a `ReadableStream` and
+  `std.readableByteStream(values)` one of bytes (`type: "bytes"`) of a stream of `Bytes`
+  or `Vec<u8>`, which a BYOB reader reads straight into its own buffer, a chunk across as
+  many reads as it takes, and whose `Err` errors it; it takes ownership of each yielded
+  `Bytes` chunk and disposes it once read whole or skipped as empty (a producer that keeps
+  one yields `chunk.clone()`). Each read pulls one item and none
+  ahead, and `cancel()` returns the iterator, cancelling a pending `next` in Rust, and
+  disposes the item it holds and one whose `next` finished as it cancelled.
+  `std.writableByteStream({ write, close, abort })` writes a `WritableStream`'s chunks
+  whole into Rust, cancelling a pending write's or close's `std.Call` once the stream aborts, and
+  errors at an `Err`. `write(chunk, signal)` and `close(signal)` take the stream's
+  `AbortSignal`, so an `async` wrapper passes it to the calls it makes. None needs a dependency or a generated method.
 - **Failure**: a run-time check that fails throws an `Error` naming the TypeScript member and the
   check, as each binding raises. Rust's panic aborts the module, as do a throw out of a
   closure, trait, or reader, since Rust has nowhere to unwind to: the message goes to

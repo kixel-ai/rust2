@@ -1241,6 +1241,14 @@ function lentSlice(ptr: Addr, len: number, from?: number, to?: number): Uint8Arr
 	return mem().subarray(ptr, ptr + len).slice(from, to);
 }
 
+// `set`, taken at load, which copies at once and runs no JavaScript.
+const setInto = Function.prototype.call.bind(Uint8Array.prototype.set) as (into: Uint8Array, from: Uint8Array) => void;
+
+/** Copy the bytes from `from` of those at `ptr` into all of `into`, as [lentSlice] would without its copy. */
+function lentCopyInto(ptr: Addr, from: number, into: Uint8Array): void {
+	setInto(into, mem().subarray(ptr + from, ptr + from + lengthOf(into)));
+}
+
 /** Only Node reports changes to the engine's external memory. */
 function external(_delta: number): void {}
 // #endregion web lends
@@ -1292,6 +1300,7 @@ class Lent {
 const lender: Lender = {
 	at: (lent, _b, i) => lentByte(current(lent as Lent).ptr, i),
 	slice: (lent, _b, from, to) => lentSlice(current(lent as Lent).ptr, (lent as Lent).length, from, to),
+	copyInto: (lent, _b, from, into) => lentCopyInto(current(lent as Lent).ptr, from, into),
 	clone(lent) {
 		const l = current(lent as Lent);
 		const m = enter();

@@ -140,6 +140,7 @@ export declare function i128Words(v: i128): [number, number, number, number];
 export interface Lender {
     at(lent: unknown, b: Bytes, i: number): number;
     slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+    copyInto?(lent: unknown, b: Bytes, from: number, into: Uint8Array): void;
     clone(lent: unknown, b: Bytes): Bytes;
     free(lent: unknown, b: Bytes): void;
 }
@@ -281,4 +282,13 @@ export declare function refRead(v: unknown, ops: RefOps, tag?: string): RawRef |
 export declare function isRef(v: unknown): boolean;
 export type Stream<T> = AsyncIterableIterator<T>;
 export declare function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T>;
+export declare function readableStream<T>(items: AsyncIterable<T>): ReadableStream<T>;
+export type ByteChunk = Bytes | Uint8Array;
+export declare function readableByteStream(chunks: AsyncIterable<ByteChunk | Result<ByteChunk, unknown>>): ReadableStream<Uint8Array<ArrayBuffer>>;
+export interface ByteSink {
+    write(chunk: Uint8Array, signal?: AbortSignal): unknown;
+    close?(signal?: AbortSignal): unknown;
+    abort?(reason: unknown): unknown;
+}
+export declare function writableByteStream(sink: ByteSink): WritableStream<Uint8Array>;
 export {};

@@ -270,6 +270,11 @@ function lentSlice(ptr: Addr, len: number, from?: number, to?: number): Uint8Arr
 	return lentCopy(ptr + BigInt(start), Math.max(at(to, len) - start, 0));
 }
 
+/** Copy the bytes from `from` of those at `ptr` into all of `into`, straight from Rust's buffer. */
+function lentCopyInto(ptr: Addr, from: number, into: Uint8Array): void {
+	if (into.length > 0) w.$into(into, ptr + BigInt(from));
+}
+
 /** Report each lend and release to V8. */
 function external(delta: number): void {
 	w.$external(delta);
