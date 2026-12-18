@@ -31,6 +31,7 @@ __all__ = [
 	"Duration",
 	"Err",
 	"ForeignReader",
+	"Loan",
 	"Mut",
 	"NonZero",
 	"Ok",
@@ -43,6 +44,8 @@ __all__ = [
 	"Str",
 	"UnitException",
 	"Waker",
+	"Ref",
+	"RefMut",
 	"register_node",
 ]
 
@@ -103,6 +106,43 @@ class Mut(typing.Generic[_T]):
 
 	def __init__(self, value: _T) -> None:
 		self.value = value
+
+
+class Ref(typing.Generic[_T]):
+	"""A checked shared Rust borrow used as a call argument."""
+
+	__slots__ = ("value",)
+
+	def __init__(self, value: _T) -> None:
+		self.value = value
+
+
+class RefMut(Ref[_T], typing.Generic[_T]):
+	"""A checked exclusive Rust borrow used as a call argument."""
+
+	__slots__ = ()
+
+
+class Loan(typing.Generic[_T]):
+	"""A resource-holding Rust borrow, entered explicitly with ``with``."""
+
+	__slots__ = ("_value", "_close", "_entered")
+
+	def __init__(self, value: _T, close: typing.Callable[[_T], None]) -> None:
+		self._value = value
+		self._close = close
+		self._entered = False
+
+	def __enter__(self) -> _T:
+		if self._entered:
+			raise ValueError("a loan can only be entered once")
+		self._entered = True
+		return self._value
+
+	def __exit__(self, typ: object, value: object, traceback: object) -> None:
+		if not self._entered:
+			raise ValueError("a loan must be entered before it is exited")
+		self._close(self._value)
 
 
 class ForeignReader(typing.Protocol):

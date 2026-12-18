@@ -650,13 +650,27 @@ def checks():
 		pass
 	# A draft borrows its ledger exclusively: the ledger refuses any other use meanwhile.
 	ledger = api.Ledger.new()
-	draft = ledger.edit()
+	loan = ledger.edit()
+	check(not hasattr(loan, "lines"), "a loan exposes no guard methods")
+	with loan as draft:
+		draft.lines()
+		try:
+			ledger.published()
+			check(False, "a lent ledger refuses a read")
+		except RuntimeError as e:
+			check(str(e) == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", repr(e))
+	ledger.published()
 	try:
-		ledger.published()
-		check(False, "a lent ledger refuses a read")
-	except RuntimeError as e:
-		check(str(e) == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", repr(e))
-	del draft
+		draft.lines()
+		check(False, "an escaped guard must close on exit")
+	except ValueError:
+		pass
+	try:
+		with ledger.edit():
+			raise LookupError
+	except LookupError:
+		pass
+	ledger.published()
 	# Each counter moves in, so a later call raises.
 	counters = api.counters([api.Str("x"), api.Str("y")])
 	api.worth([counters[0]], [counters[1]])
