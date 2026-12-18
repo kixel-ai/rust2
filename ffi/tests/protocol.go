@@ -72,6 +72,7 @@ func ok(err error) string {
 type later func() (uint64, error)
 
 var slots []any
+func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 func at[T any](token string) T {
 	var none T
@@ -183,7 +184,11 @@ func run(op string, args []string) string {
 	case "meter_new":
 		slots[a] = api.MeterDefault()
 	case "meter_add":
-		return number(at[*api.Meter](args[0]).Add(arg(1)))
+		switch meter := slots[atoi(args[0])].(type) {
+		case *api.Meter: return number(meter.Add(arg(1)))
+		case rt.Ref[api.Meter]: return number(api.MeterAddRef(meter, arg(1)))
+		default: panic("invalid meter slot")
+		}
 	case "meter_reset":
 		return ok(api.MeterResetRef(at[*api.Meter](args[0]).AsMut()))
 	case "drop":
