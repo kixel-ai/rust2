@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0xe3a87a537154b21fULL)
+#define MOQ_CONTRACT ((uint64_t)0x3a87d78bb2ad935bULL)
 uint64_t moq_contract(void);
 #ifndef MOQ_H_TYPES
 #define MOQ_H_TYPES
@@ -3291,10 +3291,6 @@ MOQ_MUST_USE moq_StreamError moq_StreamError_clone_ref(moq_StreamError_ref value
 typedef struct moq_StreamError_mut { moq_StreamError_ref shared; } moq_StreamError_mut;
 MOQ_MUST_USE moq_StreamError_mut moq_StreamError_as_mut(moq_StreamError value);
 void moq_StreamError_ref_free(moq_StreamError_ref value);
-typedef struct moq_bytes_ref { std_ref raw; } moq_bytes_ref;
-MOQ_MUST_USE moq_bytes_ref moq_bytes_as_ref(std_buf value);
-MOQ_MUST_USE std_buf moq_bytes_clone_ref(moq_bytes_ref value, std_status *status);
-void moq_bytes_ref_free(moq_bytes_ref value);
 typedef struct moq_hang_catalog_AudioCodec_ref { std_ref raw; } moq_hang_catalog_AudioCodec_ref;
 MOQ_MUST_USE moq_hang_catalog_AudioCodec_ref moq_hang_catalog_AudioCodec_as_ref(moq_hang_catalog_AudioCodec value);
 MOQ_MUST_USE moq_hang_catalog_AudioCodec moq_hang_catalog_AudioCodec_clone_ref(moq_hang_catalog_AudioCodec_ref value, std_status *status);
@@ -6157,7 +6153,7 @@ MOQ_MUST_USE std_buf moq_mux_codec_vp9_Error_debug(const moq_mux_codec_vp9_Error
 void moq_mux_container_fmp4_Chunk_free(moq_mux_container_fmp4_Chunk *self);
 MOQ_MUST_USE std_buf moq_mux_container_fmp4_Chunk_debug(const moq_mux_container_fmp4_Chunk *self);
 MOQ_MUST_USE std_buf moq_mux_container_fmp4_Chunk_data(const moq_mux_container_fmp4_Chunk *self);
-moq_bytes_ref moq_mux_container_fmp4_Chunk_data_ref(moq_mux_container_fmp4_Chunk_ref self, std_status *status);
+std_bytes_ref moq_mux_container_fmp4_Chunk_data_ref(moq_mux_container_fmp4_Chunk_ref self, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_container_fmp4_Chunk_into_data(const moq_mux_container_fmp4_Chunk *self);
 MOQ_MUST_USE std_buf moq_mux_container_fmp4_Chunk_init(const moq_mux_container_fmp4_Chunk *self);
 MOQ_MUST_USE moq_option_mux_container_fmp4_Fragment moq_mux_container_fmp4_Chunk_fragment(const moq_mux_container_fmp4_Chunk *self);
@@ -11811,7 +11807,7 @@ moq_mux_import_AudioFormat moq_mux_import_AudioInit_format_get_ref(moq_mux_impor
 void moq_mux_import_AudioInit_format_set(moq_mux_import_AudioInit *self, moq_mux_import_AudioFormat value, std_status *status);
 void moq_mux_import_AudioInit_format_set_ref(moq_mux_import_AudioInit_mut self, moq_mux_import_AudioFormat value, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_AudioInit_data_get(const moq_mux_import_AudioInit *self, std_status *status);
-moq_bytes_ref moq_mux_import_AudioInit_data_get_ref(moq_mux_import_AudioInit_ref self, std_status *status);
+std_bytes_ref moq_mux_import_AudioInit_data_get_ref(moq_mux_import_AudioInit_ref self, std_status *status);
 void moq_mux_import_AudioInit_data_set(moq_mux_import_AudioInit *self, std_buf value, std_status *status);
 void moq_mux_import_AudioInit_data_set_ref(moq_mux_import_AudioInit_mut self, std_buf value, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_AudioInit_label_get(const moq_mux_import_AudioInit *self, std_status *status);
@@ -11846,7 +11842,7 @@ moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_format_get_ref(moq_m
 void moq_mux_import_ContainerInit_format_set(moq_mux_import_ContainerInit *self, moq_mux_import_ContainerFormat value, std_status *status);
 void moq_mux_import_ContainerInit_format_set_ref(moq_mux_import_ContainerInit_mut self, moq_mux_import_ContainerFormat value, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_data_get(const moq_mux_import_ContainerInit *self, std_status *status);
-moq_bytes_ref moq_mux_import_ContainerInit_data_get_ref(moq_mux_import_ContainerInit_ref self, std_status *status);
+std_bytes_ref moq_mux_import_ContainerInit_data_get_ref(moq_mux_import_ContainerInit_ref self, std_status *status);
 void moq_mux_import_ContainerInit_data_set(moq_mux_import_ContainerInit *self, std_buf value, std_status *status);
 void moq_mux_import_ContainerInit_data_set_ref(moq_mux_import_ContainerInit_mut self, std_buf value, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Timebase *moq_mux_import_ContainerInit_timebase_get(const moq_mux_import_ContainerInit *self, std_status *status);
@@ -11874,7 +11870,7 @@ moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_Extra_format_get_ref
 void moq_mux_import_ContainerInit_Extra_format_set(moq_mux_import_ContainerInit_Extra *self, moq_mux_import_ContainerFormat value, std_status *status);
 void moq_mux_import_ContainerInit_Extra_format_set_ref(moq_mux_import_ContainerInit_Extra_mut self, moq_mux_import_ContainerFormat value, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_Extra_data_get(const moq_mux_import_ContainerInit_Extra *self, std_status *status);
-moq_bytes_ref moq_mux_import_ContainerInit_Extra_data_get_ref(moq_mux_import_ContainerInit_Extra_ref self, std_status *status);
+std_bytes_ref moq_mux_import_ContainerInit_Extra_data_get_ref(moq_mux_import_ContainerInit_Extra_ref self, std_status *status);
 void moq_mux_import_ContainerInit_Extra_data_set(moq_mux_import_ContainerInit_Extra *self, std_buf value, std_status *status);
 void moq_mux_import_ContainerInit_Extra_data_set_ref(moq_mux_import_ContainerInit_Extra_mut self, std_buf value, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Timebase_Extra *moq_mux_import_ContainerInit_Extra_timebase_get(const moq_mux_import_ContainerInit_Extra *self, std_status *status);
@@ -11902,7 +11898,7 @@ moq_mux_import_ContainerFormat moq_mux_import_ContainerInit_Ext_format_get_ref(m
 void moq_mux_import_ContainerInit_Ext_format_set(moq_mux_import_ContainerInit_Ext *self, moq_mux_import_ContainerFormat value, std_status *status);
 void moq_mux_import_ContainerInit_Ext_format_set_ref(moq_mux_import_ContainerInit_Ext_mut self, moq_mux_import_ContainerFormat value, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_ContainerInit_Ext_data_get(const moq_mux_import_ContainerInit_Ext *self, std_status *status);
-moq_bytes_ref moq_mux_import_ContainerInit_Ext_data_get_ref(moq_mux_import_ContainerInit_Ext_ref self, std_status *status);
+std_bytes_ref moq_mux_import_ContainerInit_Ext_data_get_ref(moq_mux_import_ContainerInit_Ext_ref self, std_status *status);
 void moq_mux_import_ContainerInit_Ext_data_set(moq_mux_import_ContainerInit_Ext *self, std_buf value, std_status *status);
 void moq_mux_import_ContainerInit_Ext_data_set_ref(moq_mux_import_ContainerInit_Ext_mut self, std_buf value, std_status *status);
 MOQ_MUST_USE moq_mux_catalog_Timebase_Ext *moq_mux_import_ContainerInit_Ext_timebase_get(const moq_mux_import_ContainerInit_Ext *self, std_status *status);
@@ -11932,7 +11928,7 @@ moq_mux_import_VideoFormat moq_mux_import_VideoInit_format_get_ref(moq_mux_impor
 void moq_mux_import_VideoInit_format_set(moq_mux_import_VideoInit *self, moq_mux_import_VideoFormat value, std_status *status);
 void moq_mux_import_VideoInit_format_set_ref(moq_mux_import_VideoInit_mut self, moq_mux_import_VideoFormat value, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_VideoInit_data_get(const moq_mux_import_VideoInit *self, std_status *status);
-moq_bytes_ref moq_mux_import_VideoInit_data_get_ref(moq_mux_import_VideoInit_ref self, std_status *status);
+std_bytes_ref moq_mux_import_VideoInit_data_get_ref(moq_mux_import_VideoInit_ref self, std_status *status);
 void moq_mux_import_VideoInit_data_set(moq_mux_import_VideoInit *self, std_buf value, std_status *status);
 void moq_mux_import_VideoInit_data_set_ref(moq_mux_import_VideoInit_mut self, std_buf value, std_status *status);
 MOQ_MUST_USE std_buf moq_mux_import_VideoInit_label_get(const moq_mux_import_VideoInit *self, std_status *status);
@@ -12654,7 +12650,7 @@ static inline moq_mux_codec_h264_Avc1_mut moq_mux_codec_h264_Avc1_as_mut(moq_mux
 MOQ_MUST_USE moq_mux_codec_h264_Avc1 *moq_mux_codec_h264_Avc1_default(void);
 MOQ_MUST_USE moq_mux_codec_h264_Avc1 *moq_mux_codec_h264_Avc1_new(void);
 MOQ_MUST_USE std_buf moq_mux_codec_h264_Avc1_avcc(const moq_mux_codec_h264_Avc1 *self, std_status *status);
-moq_bytes_ref moq_mux_codec_h264_Avc1_avcc_ref(moq_mux_codec_h264_Avc1_ref self, std_status *status);
+std_bytes_ref moq_mux_codec_h264_Avc1_avcc_ref(moq_mux_codec_h264_Avc1_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_h264_Avc1_transform(moq_mux_codec_h264_Avc1 *self, std_buf payload, std_buf *out, moq_mux_codec_h264_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_h264_Avc1_transform_ref(moq_mux_codec_h264_Avc1_mut self, std_buf payload, std_buf *out, moq_mux_codec_h264_Error **err, std_status *status);
 void moq_mux_codec_h264_Error_free(moq_mux_codec_h264_Error *self);
@@ -12789,7 +12785,7 @@ static inline moq_mux_codec_h265_Hvc1_mut moq_mux_codec_h265_Hvc1_as_mut(moq_mux
 MOQ_MUST_USE moq_mux_codec_h265_Hvc1 *moq_mux_codec_h265_Hvc1_default(void);
 MOQ_MUST_USE moq_mux_codec_h265_Hvc1 *moq_mux_codec_h265_Hvc1_new(void);
 MOQ_MUST_USE std_buf moq_mux_codec_h265_Hvc1_hvcc(const moq_mux_codec_h265_Hvc1 *self, std_status *status);
-moq_bytes_ref moq_mux_codec_h265_Hvc1_hvcc_ref(moq_mux_codec_h265_Hvc1_ref self, std_status *status);
+std_bytes_ref moq_mux_codec_h265_Hvc1_hvcc_ref(moq_mux_codec_h265_Hvc1_ref self, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_h265_Hvc1_transform(moq_mux_codec_h265_Hvc1 *self, std_buf payload, std_buf *out, moq_mux_codec_h265_Error **err, std_status *status);
 MOQ_MUST_USE bool moq_mux_codec_h265_Hvc1_transform_ref(moq_mux_codec_h265_Hvc1_mut self, std_buf payload, std_buf *out, moq_mux_codec_h265_Error **err, std_status *status);
 void moq_mux_codec_h265_Error_free(moq_mux_codec_h265_Error *self);
@@ -15340,7 +15336,7 @@ static inline moq_auth_Request_mut moq_auth_Request_as_mut(moq_auth_Request *sel
 	return borrowed;
 }
 MOQ_MUST_USE std_buf moq_net_auth_Request_token(const moq_auth_Request *self, std_status *status);
-moq_bytes_ref moq_net_auth_Request_token_ref(moq_auth_Request_ref self, std_status *status);
+std_bytes_ref moq_net_auth_Request_token_ref(moq_auth_Request_ref self, std_status *status);
 typedef struct moq_net_auth_Request_closed_future moq_net_auth_Request_closed_future;
 MOQ_MUST_USE moq_net_auth_Request_closed_future *moq_net_auth_Request_closed(const moq_auth_Request *self, std_status *status);
 MOQ_MUST_USE std_poll moq_net_auth_Request_closed_start(const moq_auth_Request *self, moq_Error **out, moq_net_auth_Request_closed_future **future, std_status *status);
@@ -19674,7 +19670,7 @@ moq_option_ip_addr moq_moq_tokio_quic_demux_Datagram_local_get_ref(moq_moq_tokio
 void moq_moq_tokio_quic_demux_Datagram_local_set(moq_moq_tokio_quic_demux_Datagram *self, moq_option_ip_addr value, std_status *status);
 void moq_moq_tokio_quic_demux_Datagram_local_set_ref(moq_moq_tokio_quic_demux_Datagram_mut self, moq_option_ip_addr value, std_status *status);
 MOQ_MUST_USE std_buf moq_moq_tokio_quic_demux_Datagram_data_get(const moq_moq_tokio_quic_demux_Datagram *self, std_status *status);
-moq_bytes_ref moq_moq_tokio_quic_demux_Datagram_data_get_ref(moq_moq_tokio_quic_demux_Datagram_ref self, std_status *status);
+std_bytes_ref moq_moq_tokio_quic_demux_Datagram_data_get_ref(moq_moq_tokio_quic_demux_Datagram_ref self, std_status *status);
 void moq_moq_tokio_quic_demux_Datagram_data_set(moq_moq_tokio_quic_demux_Datagram *self, std_buf value, std_status *status);
 void moq_moq_tokio_quic_demux_Datagram_data_set_ref(moq_moq_tokio_quic_demux_Datagram_mut self, std_buf value, std_status *status);
 MOQ_MUST_USE bool moq_tokio_tls_parse_fingerprint(std_buf value, moq_array_u8_32 *out, moq_tokio_tls_Error **err);

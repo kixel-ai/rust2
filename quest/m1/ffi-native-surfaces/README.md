@@ -2,7 +2,7 @@
 
 ## Goal
 
-Adopt sound, zero-cost native language features across the five non-web `rust2-ffi` binding languages kept in `m1` (C++, Swift, Kotlin, Python, Go; TypeScript Web/Node moved to [m0/web/ts-surface.md](/quest/m0/web/ts-surface.md)) on a case-by-case basis before `moq` locks v1, targeting the latest stable compiler features of every language where supported hosts allow (dropping C++17 and C++20 for C++23 while keeping C11, with zero experimental compiler flags in consumers) so each language migrates off legacy `Object::lent`/`Lender` onto `rust2-std`'s uniform four-word `std_ref` ABI with its settled owned-handle parameter mechanism and Python's `Loan[T]` return shape. Post-v1 ergonomics sugar (TypeScript Rank-2 `ScopedRef`/`tryRun`/`scoped`/`scopedAsync`/`match`/literal constructors, C++23 `rs::result` monadic/`std::expected` interop, Swift sync typed throws, Kotlin `inline`+`contract` `with*`, and Go `iter.Seq2`/`With*`) lives in [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md).
+Adopt sound, zero-cost native language features across the five non-web `rust2-ffi` binding languages kept in `m1` (C++, Swift, Kotlin, Python, Go; TypeScript Web/Node landed in [kixel-ai/rust2#2002](https://github.com/kixel-ai/rust2/pull/2002)) on a case-by-case basis before `moq` locks v1, targeting the latest stable compiler features of every language where supported hosts allow (dropping C++17 and C++20 for C++23 while keeping C11, with zero experimental compiler flags in consumers) so each language migrates off legacy `Object::lent`/`Lender` onto `rust2-std`'s uniform four-word `std_ref` ABI with its settled owned-handle parameter mechanism and Python's `Loan[T]` return shape. Post-v1 ergonomics sugar (TypeScript Rank-2 `ScopedRef`/`tryRun`/`scoped`/`scopedAsync`/`match`/literal constructors, C++23 `rs::result` monadic/`std::expected` interop, Swift sync typed throws, Kotlin `inline`+`contract` `with*`, and Go `iter.Seq2`/`With*`) lives in [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md).
 
 Non-goals: duplicating the check-once value wrappers every binding has ([kixel-ai/rust2#1624](https://github.com/kixel-ai/rust2/pull/1624) landed TypeScript's) or [swift-bytes-span](/quest/m3/swift-bytes-span.md), requiring experimental compiler flags in consumer builds (such as Swift's `-enable-experimental-feature Lifetimes` or Kotlin's beta `-Xcontext-parameters`), supporting cut targets (C#/Unity, Dart/Flutter, React Native), or dropping runtime safety checks where a host language has escape hatches (aliasing, `any`, casts, hidden closure captures).
 
@@ -33,7 +33,6 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 
 ## Related
 
-- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m0/web/ts-surface.md) - TypeScript's `std_ref` migration, promoted to `m0/web/` on 2026-12-17
 - [Ref and RefMut](/quest/m1/ffi-refs/README.md) - provides the underlying `rust2-std` `std_ref` ABI and lender-node runtime
 - [Post-v1 per-language FFI ergonomics](/quest/m2/ffi-ergonomics/README.md) - additive scoped helpers, iterator adapters, typed throws, and TS sugar split out of `m1`
 - [Watch TypeScript ecosystem for Rust-like safety patterns](/quest/m3/ts-ecosystem-watch.md) - quarterly review of new TS releases and safety libraries

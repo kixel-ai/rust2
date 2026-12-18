@@ -931,6 +931,407 @@ export function failed<T>(error: unknown): Call<T> {
 	return promise;
 }
 
+// Checked Rust borrows over `std_ref`: nominal variance brands (`Owned<T> <: RefMut<T> <: Ref<T>`,
+// covariant `Slice<out T>` vs invariant `SliceMut<in out T>`), `ReadonlyBytes`, strict `StrRef`
+// (`Ref<str>`), and `DeepReadonly<T>`.
+
+declare const refBrand: unique symbol;
+declare const refMutBrand: unique symbol;
+declare const ownedBrand: unique symbol;
+declare const sliceBrand: unique symbol;
+declare const sliceMutBrand: unique symbol;
+declare const strBrand: unique symbol;
+declare const fixedLenBrand: unique symbol;
+declare const rustTagBrand: unique symbol;
+
+/**
+ * Nominally brands a borrow referent `T` with its exact Rust ABI tag `Tag`, preventing
+ * structurally compatible TypeScript types (such as `number` for `u8`/`u32` or field-compatible
+ * records) from crossing as mismatched `std_ref` pointers.
+ */
+export type Tagged<T, Tag extends string> = T & { readonly [rustTagBrand]: Tag };
+
+/** Rust's unsized UTF-8 text `str`, the referent of `StrRef` (`Ref<str>`), distinct from owned `Str`. */
+export interface str {
+	readonly [strBrand]: "str";
+}
+
+/** Rust's fixed-size array `[T; N]` as a borrow referent, distinct from slices and `Vec<T>`. */
+export type FixedArray<T, N extends number> = readonly T[] & {
+	readonly [fixedLenBrand]: N;
+};
+
+/**
+ * Recursively marks every property and array of `T` as `readonly`, leaving branded handles,
+ * primitives, typed arrays, and std value classes untouched.
+ */
+export type DeepReadonly<T> = T extends
+	| string
+	| number
+	| boolean
+	| bigint
+	| symbol
+	| undefined
+	| null
+	| ((...args: never[]) => unknown)
+	| U64Limbs
+	| I64Limbs
+	| U128Limbs
+	| I128Limbs
+	| F32Nan
+	| F64Nan
+	| Str
+	| Char
+	| Bytes
+	| NonZero<Integer>
+	| Ref<unknown>
+	| Uint8Array
+	| Int8Array
+	| Uint16Array
+	| Int16Array
+	| Uint32Array
+	| Int32Array
+	| BigUint64Array
+	| BigInt64Array
+	| Float32Array
+	| Float64Array
+	? T
+	: T extends ReadonlyMap<infer K, infer V>
+		? ReadonlyMap<DeepReadonly<K>, DeepReadonly<V>>
+		: T extends ReadonlySet<infer V>
+			? ReadonlySet<DeepReadonly<V>>
+			: T extends readonly [infer H, ...infer Rest]
+				? readonly [DeepReadonly<H>, ...DeepReadonly<Rest>]
+				: T extends readonly (infer U)[]
+					? readonly DeepReadonly<U>[]
+					: { readonly [K in keyof T]: DeepReadonly<T[K]> };
+
+/**
+ * A shared Rust borrow `&T`, covariant in `T` (`Owned<T> <: RefMut<T> <: Ref<T>`).
+ * Every Rust call checks the borrow's liveness, aliasing, and thread affinity.
+ */
+export interface Ref<out T> {
+	readonly [refBrand]: () => T;
+}
+
+/**
+ * An exclusive Rust borrow `&mut T`, invariant in `T`.
+ * A `RefMut<T>` is a subtype of `Ref<T>` and reborrows directly where `&T` is expected.
+ */
+export interface RefMut<in out T> extends Ref<T> {
+	readonly [refMutBrand]: (value: T) => T;
+}
+
+/**
+ * An owned Rust handle `T` (`Owned<T> <: RefMut<T> <: Ref<T>`): passes directly to `&T` and
+ * `&mut T` parameters without wrapper allocation and owns `[Symbol.dispose]`.
+ */
+export interface Owned<in out T> extends RefMut<T> {
+	readonly [ownedBrand]: (value: T) => T;
+	[Symbol.dispose](): void;
+}
+
+/** A shared Rust slice borrow `&[T]`, covariant in `T`. */
+export interface Slice<out T> extends Ref<readonly T[]> {
+	readonly [sliceBrand]: () => T;
+	/** How many elements the borrowed slice holds. */
+	readonly length: number;
+}
+
+/** An exclusive Rust slice borrow `&mut [T]`, invariant in `T`, reborrowable as `Slice<T>`. */
+export interface SliceMut<in out T> extends Slice<T>, RefMut<readonly T[]> {
+	readonly [sliceMutBrand]: (value: T) => T;
+}
+
+/**
+ * A borrowed Rust byte slice `&[u8]`, extending `Slice<Tagged<number, "u8">>` (`Ref<readonly Tagged<number, "u8">[]>`).
+ * Exposes read-only members only (`length`, `at`, `slice`, `subarray`, `[Symbol.iterator]`),
+ * with no `.buffer` and no mutators. Reads validate liveness, aliasing, and thread affinity
+ * in Rust.
+ */
+export interface ReadonlyBytes extends Slice<Tagged<number, "u8">> {
+	/** How many bytes the borrowed slice holds. */
+	readonly length: number;
+	/** The byte at `index`, from the end where it is negative, as `Uint8Array`'s `at`. */
+	at(index: number): number | undefined;
+	/** A fresh transferable `Uint8Array<ArrayBuffer>` copy of the bytes from `start` up to `end`. */
+	slice(start?: number, end?: number): Uint8Array<ArrayBuffer>;
+	/** A narrowed `ReadonlyBytes` view over the same Rust loan from `start` up to `end`. */
+	subarray(start?: number, end?: number): ReadonlyBytes;
+	/** Each byte in turn. */
+	[Symbol.iterator](): IterableIterator<number>;
+}
+
+/**
+ * A strict borrowed Rust `&str` (`Ref<str>`): decode explicitly with `toString()` or `utf8()`,
+ * or view its bytes with `asBytes()`.
+ */
+export interface StrRef extends Ref<str> {
+	/** Length of the borrowed UTF-8 text in bytes. */
+	readonly length: number;
+	/** Decode the borrowed UTF-8 text to a string, validating the Rust loan. */
+	toString(): string;
+	/** Decode the borrowed UTF-8 text, as `JSON.stringify` writes it. */
+	toJSON(): string;
+	/** A fresh transferable `Uint8Array<ArrayBuffer>` copy of the borrowed UTF-8 bytes. */
+	utf8(): Uint8Array<ArrayBuffer>;
+	/** View the borrowed UTF-8 text as `ReadonlyBytes` sharing the same Rust loan. */
+	asBytes(): ReadonlyBytes;
+}
+
+/** A `Ref<T>` backed by a Rust-owned value node, which `[Symbol.dispose]` frees. */
+export interface OwnedRef<out T> extends Ref<T>, Disposable {}
+/** A `RefMut<T>` backed by a Rust-owned value node, which `[Symbol.dispose]` frees. */
+export interface OwnedRefMut<in out T> extends RefMut<T>, Disposable {}
+/** A `Slice<T>` backed by a Rust-owned value node, which `[Symbol.dispose]` frees. */
+export interface OwnedSlice<out T> extends Slice<T>, Disposable {}
+/** A `ReadonlyBytes` backed by a Rust-owned buffer, which `[Symbol.dispose]` frees. */
+export interface OwnedReadonlyBytes extends ReadonlyBytes, Disposable {}
+/** A `StrRef` backed by a Rust-owned UTF-8 buffer, which `[Symbol.dispose]` frees. */
+export interface OwnedStrRef extends StrRef, Disposable {}
+
+/** Copy a borrowed `ReadonlyBytes` into a fresh transferable `Uint8Array<ArrayBuffer>`. */
+export function copyBytes(bytes: ReadonlyBytes): Uint8Array<ArrayBuffer> {
+	return bytes.slice();
+}
+
+/** A binding runtime's only: the 4 words of a Rust `std_ref`. */
+export interface RawRef {
+	readonly ptr: number | bigint;
+	readonly len: number | bigint;
+	readonly node: number | bigint;
+	readonly epoch: bigint;
+}
+
+/** A binding runtime's only: operations a binding provides for borrowed `std_ref` values. */
+export interface RefOps {
+	/** Verify the owning instance is still live (not unloaded) before reading or forwarding. */
+	check(): void;
+	/** Validate a `std_bytes_ref` slice through Rust and return a fresh copy of its bytes. */
+	readBytes(ptr: number | bigint, len: number, node: number | bigint, epoch: bigint): Uint8Array<ArrayBuffer>;
+	/** Free an owned value-node or buffer backing a disposable ref. */
+	free(raw: RawRef, token: unknown): void;
+}
+
+function offsetPtr(ptr: number | bigint, delta: number): number | bigint {
+	if (delta === 0) return ptr;
+	return typeof ptr === "bigint" ? ptr + BigInt(delta) : (ptr + delta) >>> 0;
+}
+
+let refReadOf: (v: unknown, ops: RefOps, tag?: string) => RawRef | null | undefined;
+let refIsBox: (v: unknown) => boolean;
+
+class RefBox {
+	readonly #raw: RawRef;
+	readonly #ops: RefOps;
+	readonly #tag: string;
+	readonly #length: number;
+	readonly #keep: unknown;
+	#token: unknown;
+	#disposed = false;
+
+	constructor(raw: RawRef, ops: RefOps, tag: string, length: number, keep?: unknown, token?: unknown) {
+		this.#raw = raw;
+		this.#ops = ops;
+		this.#tag = tag;
+		this.#length = length;
+		this.#keep = keep;
+		this.#token = token;
+	}
+
+	get length(): number {
+		return this.#length;
+	}
+
+	protected _raw(): RawRef {
+		if (this.#disposed) throw new Error("Ref is closed");
+		this.#ops.check();
+		return this.#raw;
+	}
+
+	protected _ops(): RefOps {
+		return this.#ops;
+	}
+
+	protected _dispose(): void {
+		if (this.#disposed || this.#token === undefined) return;
+		const token = this.#token;
+		this.#ops.free(this.#raw, token);
+		this.#disposed = true;
+		this.#token = undefined;
+	}
+
+	static {
+		refIsBox = (v: unknown): boolean => isObject(v) && #raw in v;
+		refReadOf = (v: unknown, ops: RefOps, tag?: string): RawRef | null | undefined => {
+			if (!isObject(v) || !(#raw in v)) return undefined;
+			const box = v as RefBox;
+			void box.#keep;
+			if (box.#disposed) throw new Error("Ref is closed");
+			if (tag !== undefined && box.#tag !== tag) {
+				throw new TypeError(`expected Ref<${tag}>, got Ref<${box.#tag}>`);
+			}
+			box.#ops.check();
+			return box.#ops === ops ? box.#raw : null;
+		};
+	}
+}
+
+class OwnedRefBox extends RefBox {
+	[Symbol.dispose](): void {
+		this._dispose();
+	}
+}
+
+class ReadonlyBytesBox extends RefBox {
+	at(index: number): number | undefined {
+		let i = Math.trunc(index) || 0;
+		const raw = this._raw();
+		const len = this.length;
+		if (i < 0) i += len;
+		if (i < 0 || i >= len) {
+			this._ops().readBytes(raw.ptr, 0, raw.node, raw.epoch);
+			return undefined;
+		}
+		return this._ops().readBytes(offsetPtr(raw.ptr, i), 1, raw.node, raw.epoch)[0];
+	}
+
+	slice(start?: number, end?: number): Uint8Array<ArrayBuffer> {
+		const len = this.length;
+		const from = clamp(start, 0, len);
+		const to = Math.max(clamp(end, len, len), from);
+		const raw = this._raw();
+		return this._ops().readBytes(offsetPtr(raw.ptr, from), to - from, raw.node, raw.epoch);
+	}
+
+	subarray(start?: number, end?: number): ReadonlyBytes {
+		const len = this.length;
+		const from = clamp(start, 0, len);
+		const to = Math.max(clamp(end, len, len), from);
+		const raw = this._raw();
+		return new ReadonlyBytesBox(
+			{ ptr: offsetPtr(raw.ptr, from), len: to - from, node: raw.node, epoch: raw.epoch },
+			this._ops(),
+			"bytes",
+			to - from,
+			this,
+		) as unknown as ReadonlyBytes;
+	}
+
+	[Symbol.iterator](): IterableIterator<number> {
+		return this.slice()[Symbol.iterator]();
+	}
+}
+
+class OwnedReadonlyBytesBox extends ReadonlyBytesBox {
+	[Symbol.dispose](): void {
+		this._dispose();
+	}
+}
+
+class StrRefBox extends RefBox {
+	utf8(): Uint8Array<ArrayBuffer> {
+		const raw = this._raw();
+		return this._ops().readBytes(raw.ptr, this.length, raw.node, raw.epoch);
+	}
+
+	toString(): string {
+		return decode(decoder, this.utf8());
+	}
+
+	toJSON(): string {
+		return this.toString();
+	}
+
+	asBytes(): ReadonlyBytes {
+		const raw = this._raw();
+		return new ReadonlyBytesBox(raw, this._ops(), "bytes", this.length, this) as unknown as ReadonlyBytes;
+	}
+}
+
+class OwnedStrRefBox extends StrRefBox {
+	[Symbol.dispose](): void {
+		this._dispose();
+	}
+}
+
+/** A binding runtime's only: construct a non-owning `Ref<T>` over a Rust `std_ref`. */
+export function refMake<T>(
+	raw: RawRef,
+	ops: RefOps,
+	tag: string,
+	length: number = Number(raw.len),
+	keep?: unknown,
+): Ref<T> {
+	return new RefBox(raw, ops, tag, length, keep) as unknown as Ref<T>;
+}
+
+/** A binding runtime's only: construct a disposable `OwnedRef<T>` over a Rust value node. */
+export function refMakeOwned<T>(
+	raw: RawRef,
+	ops: RefOps,
+	tag: string,
+	token: unknown,
+	length: number = Number(raw.len),
+): OwnedRef<T> {
+	return new OwnedRefBox(raw, ops, tag, length, undefined, token) as unknown as OwnedRef<T>;
+}
+
+/** A binding runtime's only: construct a non-owning `ReadonlyBytes` over a Rust `std_bytes_ref`. */
+export function bytesRefMake(
+	raw: RawRef,
+	ops: RefOps,
+	length: number = Number(raw.len),
+	keep?: unknown,
+): ReadonlyBytes {
+	return new ReadonlyBytesBox(raw, ops, "bytes", length, keep) as unknown as ReadonlyBytes;
+}
+
+/** A binding runtime's only: construct a disposable `OwnedReadonlyBytes` over a Rust buffer. */
+export function bytesRefMakeOwned(
+	raw: RawRef,
+	ops: RefOps,
+	token: unknown,
+	length: number = Number(raw.len),
+): OwnedReadonlyBytes {
+	return new OwnedReadonlyBytesBox(raw, ops, "bytes", length, undefined, token) as unknown as OwnedReadonlyBytes;
+}
+
+/** A binding runtime's only: construct a non-owning `StrRef` over a Rust `std_str_ref`. */
+export function strRefMake(
+	raw: RawRef,
+	ops: RefOps,
+	length: number = Number(raw.len),
+	keep?: unknown,
+): StrRef {
+	return new StrRefBox(raw, ops, "str", length, keep) as unknown as StrRef;
+}
+
+/** A binding runtime's only: construct a disposable `OwnedStrRef` over a Rust UTF-8 buffer. */
+export function strRefMakeOwned(
+	raw: RawRef,
+	ops: RefOps,
+	token: unknown,
+	length: number = Number(raw.len),
+): OwnedStrRef {
+	return new OwnedStrRefBox(raw, ops, "str", length, undefined, token) as unknown as OwnedStrRef;
+}
+
+/**
+ * A binding runtime's only: read the 4-word `RawRef` of `v` if it is a borrowed ref from `ops`
+ * matching `tag`, `null` if it is a borrowed ref from another runtime instance, or `undefined`
+ * if it is not a ref wrapper (e.g., an owned handle or JS value). Throws if an owned ref was
+ * already disposed or its Rust ABI tag does not match `tag`.
+ */
+export function refRead(v: unknown, ops: RefOps, tag?: string): RawRef | null | undefined {
+	return refReadOf(v, ops, tag);
+}
+
+/** A binding runtime's only: whether `v` is a borrowed ref wrapper from any runtime instance. */
+export function isRef(v: unknown): boolean {
+	return refIsBox(v);
+}
+
 /** A stream's items, as `for await` takes them, by a name no export's can hide. */
 export type Stream<T> = AsyncIterableIterator<T>;
 

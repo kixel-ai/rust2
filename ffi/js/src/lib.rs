@@ -10,11 +10,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::hash::Hasher;
 
-use rust2_c::abi::{self, Abi, Sig, Ty, pascal};
+use rust2_c::abi::{self, Abi, Back, Lent, Sig, Ty, pascal};
 use rust2_c::doc;
 use rust2_c::glue::{rs, std_version};
 use rust2_c::header::{camel, indent, strip_refs};
-use rust2_ir::ir::{Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Type};
+use rust2_ir::ir::{
+	Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Mutability, Receiver, Type,
+};
 use rust2_ir::{Package, StableHasher};
 
 const STD: &str = include_str!("../runtime/std.ts");
@@ -337,6 +339,8 @@ pub fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, binding: Binding<'_>
 		wrapped: BTreeSet::new(),
 		hosts: HashMap::new(),
 		holders: BTreeMap::new(),
+		uses_str_ref: false,
+		uses_bytes_ref: false,
 	};
 	g.locked = rust2_c::keys::types(abi, &g.classes);
 	g.items();
@@ -736,6 +740,10 @@ struct Gen<'a> {
 	/// What holds a borrow each function's call takes past it, as an error names it, by
 	/// the function's C name, which `<prefix>_status_holder` gives.
 	holders: BTreeMap<String, String>,
+	/// Whether any emitted signature uses `std.StrRef` (or a `Ty::View` of `&str`).
+	uses_str_ref: bool,
+	/// Whether any emitted signature uses `std.ReadonlyBytes` (or a `Ty::View` of `&[u8]`).
+	uses_bytes_ref: bool,
 }
 
 impl<'a> Gen<'a> {
@@ -933,7 +941,7 @@ impl<'a> Gen<'a> {
 			Type::Callback(i, _) => self.named(self.class(&abi.callback(*i))),
 			Type::Closure(closure) => {
 				let params: Vec<String> = (closure.params.iter().enumerate())
-					.map(|(n, p)| format!("a{n}: {}", self.tt(p)))
+					.map(|(n, p)| format!("a{n}: {}", self.cb_param_t(p)))
 					.collect();
 				let ok = match &closure.ok {
 					Type::Unit => "void".to_string(),
@@ -964,6 +972,319 @@ impl<'a> Gen<'a> {
 				format!("[{}]", elements.join(", "))
 			}
 		}
+	}
+
+	/// The TypeScript type of a callback or closure parameter: a refable object lent as `&T`
+	/// or `&mut T` crosses as `std.Ref<T>` or `std.RefMut<T>` so the callback cannot move it.
+	fn cb_param_t(&mut self, ty: &Type) -> String {
+		if let Type::Ref(m, inner) = ty
+			&& let Type::Object(i) = **inner
+			&& self.abi.refable(i)
+		{
+			return self.ref_t(*m, &Lent::Object(i));
+		}
+		self.tt(ty)
+	}
+
+	/// `DeepReadonly` of a non-opaque record or data enum, else its ordinary TypeScript type.
+	fn readonly_t(&mut self, ty: &Type) -> String {
+		match ty {
+			Type::Record(i) if self.abi.api.records[*i].opaque.is_none() => {
+				format!("std.DeepReadonly<{}>", self.tt(ty))
+			}
+			Type::Enum(i) if !self.abi.api.enums[*i].plain() => {
+				format!("std.DeepReadonly<{}>", self.tt(ty))
+			}
+			_ => self.tt(ty),
+		}
+	}
+
+	/// The inner referent type of a value `std.Ref<...>` or `std.RefMut<...>`, keeping
+	/// Nominal Rust ABI tag for a non-Object borrow referent type `ty`, keyed by exact Rust type
+	/// so structurally compatible TS types (`number` for `u8`/`u32`, field-compatible records,
+	/// distinct container types) can never cross as mismatched `std_ref` pointers.
+	fn rust_tag(&self, ty: &Type) -> String {
+		match ty {
+			Type::Bool => "bool".to_string(),
+			Type::Char => "char".to_string(),
+			Type::Int(i) => i.rust().to_string(),
+			Type::F32 => "f32".to_string(),
+			Type::F64 => "f64".to_string(),
+			Type::U128 => "u128".to_string(),
+			Type::I128 => "i128".to_string(),
+			Type::Str => "str".to_string(),
+			Type::String => "String".to_string(),
+			Type::Bytes => "Bytes".to_string(),
+			Type::Slice => "[u8]".to_string(),
+			Type::Array(n) => format!("[u8; {n}]"),
+			Type::Record(i) => self.abi.record(*i),
+			Type::Enum(i) => self.abi.enumeration(*i),
+			Type::Object(i) => self.abi.object(*i),
+			_ => self.abi.value_stem(ty),
+		}
+	}
+
+	/// Runtime ABI tag checked by `rt.refPut`/`rt.viewPutRef` for `lent`.
+	fn ref_tag(&self, lent: &Lent) -> String {
+		match lent {
+			Lent::Bytes => "bytes".to_string(),
+			Lent::Str => "str".to_string(),
+			Lent::Object(i) => self.abi.object(*i),
+			Lent::Value(ty) => self.abi.value_stem(ty),
+		}
+	}
+
+	/// The element type of a borrowed slice `&[item]` / `&mut [item]`, nominally branded by
+	/// Rust type unless `item` is already a nominally branded object handle.
+	fn slice_elem_t(&mut self, item: &Type, mut_ref: bool) -> String {
+		if matches!(item, Type::Object(_)) {
+			return self.tt(item);
+		}
+		let elem = if mut_ref { self.tt(item) } else { self.readonly_t(item) };
+		let tag = self.rust_tag(item);
+		format!("std.Tagged<{elem}, \"{tag}\">")
+	}
+
+	/// The TypeScript referent type inside `std.Ref<...>` / `std.RefMut<...>` for a Rust value
+	/// borrow `Lent::Value(ty)`: nominally tagged by exact Rust type so structurally compatible
+	/// TS types (`u8` vs `u32`, records with matching fields, `&[u8; N]` vs `&Vec<u8>` vs
+	/// `&Bytes`) never cross as mismatched `std_ref` pointers.
+	fn value_ref_inner_t(&mut self, ty: &Type, mut_ref: bool) -> String {
+		match ty {
+			Type::Array(n) => format!("std.FixedArray<std.Tagged<number, \"u8\">, {n}>"),
+			Type::List(Collection::Array(n), item) => {
+				let elem = self.slice_elem_t(item, mut_ref);
+				format!("std.FixedArray<{elem}, {n}>")
+			}
+			_ => {
+				let inner = if mut_ref { self.tt(ty) } else { self.readonly_t(ty) };
+				let tag = self.rust_tag(ty);
+				format!("std.Tagged<{inner}, \"{tag}\">")
+			}
+		}
+	}
+
+	/// The TypeScript type of a checked borrow of `lent` with mutability `m`.
+	fn ref_t(&mut self, m: Mutability, lent: &Lent) -> String {
+		match (m, lent) {
+			(Mutability::Not, Lent::Bytes) => {
+				self.uses_bytes_ref = true;
+				"std.ReadonlyBytes".to_string()
+			}
+			(Mutability::Not, Lent::Str) => {
+				self.uses_str_ref = true;
+				"std.StrRef".to_string()
+			}
+			(Mutability::Not, Lent::Object(i)) => {
+				let name = self.named(self.class(&self.abi.object(*i)));
+				format!("std.Ref<{name}>")
+			}
+			(Mutability::Mut, Lent::Object(i)) => {
+				let name = self.named(self.class(&self.abi.object(*i)));
+				format!("std.RefMut<{name}>")
+			}
+			(Mutability::Not, Lent::Value(Type::List(Collection::Slice, item))) => {
+				let item = self.slice_elem_t(item, false);
+				format!("std.Slice<{item}>")
+			}
+			(Mutability::Mut, Lent::Value(Type::List(Collection::Slice, item))) => {
+				let item = self.slice_elem_t(item, true);
+				format!("std.SliceMut<{item}>")
+			}
+			(Mutability::Not, Lent::Value(ty)) => {
+				let inner = self.value_ref_inner_t(ty, false);
+				format!("std.Ref<{inner}>")
+			}
+			(Mutability::Mut, Lent::Value(ty)) => {
+				let inner = self.value_ref_inner_t(ty, true);
+				format!("std.RefMut<{inner}>")
+			}
+			(Mutability::Mut, Lent::Bytes | Lent::Str) => {
+				unreachable!("Rust &mut [u8] and &mut str are not Lent::Bytes/Str")
+			}
+		}
+	}
+
+	/// The disposable TypeScript type returned by an owning value-node conversion (`asRef`/`asMut`/`intoRef`/`intoMut`).
+	fn owned_ref_t(&mut self, m: Mutability, ty: &Type) -> String {
+		match (m, ty) {
+			(Mutability::Not, Type::List(Collection::Slice, item)) => {
+				let item = self.slice_elem_t(item, false);
+				format!("std.OwnedSlice<{item}>")
+			}
+			(Mutability::Not, _) => {
+				let inner = self.value_ref_inner_t(ty, false);
+				format!("std.OwnedRef<{inner}>")
+			}
+			(Mutability::Mut, _) => {
+				let inner = self.value_ref_inner_t(ty, true);
+				format!("std.OwnedRefMut<{inner}>")
+			}
+		}
+	}
+
+	/// The TypeScript parameter type of a non-escaping tagged `Ty::View` argument, accepting
+	/// both a direct JS value and an existing checked borrow in a single signature.
+	fn view_param_t(&mut self, inner: &Type) -> String {
+		match inner {
+			Type::Str => {
+				self.uses_str_ref = true;
+				"std.Str | std.StrRef".to_string()
+			}
+			Type::Slice => {
+				self.uses_bytes_ref = true;
+				"Uint8Array | std.Bytes | std.ReadonlyBytes".to_string()
+			}
+			Type::Record(_) => {
+				let ro = self.readonly_t(inner);
+				let r = self.ref_t(Mutability::Not, &Lent::Value(inner.clone()));
+				format!("{ro} | {r}")
+			}
+			Type::List(Collection::Slice, _) if let Some(block) = inner.block() => {
+				let s = self.ref_t(Mutability::Not, &Lent::Value(inner.clone()));
+				format!("{} | {s}", typed_array(block))
+			}
+			Type::List(Collection::Slice, item) => {
+				let ro = self.readonly_t(item);
+				let elem = match ro.contains(' ') {
+					true => format!("({ro})"),
+					false => ro,
+				};
+				let s = self.ref_t(Mutability::Not, &Lent::Value(inner.clone()));
+				format!("readonly {elem}[] | {s}")
+			}
+			other => unreachable!("unsupported Ty::View inner type: {other:?}"),
+		}
+	}
+
+	/// The TypeScript type of a returned borrow `back`.
+	fn back_t(&mut self, back: &Back) -> String {
+		let t = self.ref_t(back.m, &back.lent);
+		match back.optional {
+			true => format!("{t} | undefined"),
+			false => t,
+		}
+	}
+
+	/// The runtime expression reading a returned borrow `back` at `p`, keeping `keep` strongly
+	/// reachable so GC does not finalize the owner while the returned ref is live.
+	fn back_get(&mut self, back: &Back, p: &str, keep: Option<&str>) -> String {
+		let or = if back.optional { "Or" } else { "" };
+		let tail = match keep {
+			Some(k) => format!(", {k}"),
+			None => String::new(),
+		};
+		match (back.m, &back.lent) {
+			(Mutability::Not, Lent::Bytes) => {
+				self.uses_bytes_ref = true;
+				format!("rt.bytesRefGet{or}({p}{tail})")
+			}
+			(Mutability::Not, Lent::Str) => {
+				self.uses_str_ref = true;
+				format!("rt.strRefGet{or}({p}{tail})")
+			}
+			(Mutability::Not, Lent::Object(i)) => {
+				let t = self.named(self.class(&self.abi.object(*i)));
+				let tag = self.abi.object(*i);
+				format!("rt.refGet{or}<{t}>({p}, \"{tag}\"{tail})")
+			}
+			(Mutability::Mut, Lent::Object(i)) => {
+				let t = self.named(self.class(&self.abi.object(*i)));
+				let tag = self.abi.object(*i);
+				format!("rt.refMutGet{or}<{t}>({p}, \"{tag}\"{tail})")
+			}
+			(Mutability::Not, Lent::Value(ty @ Type::List(Collection::Slice, item))) => {
+				let t = self.slice_elem_t(item, false);
+				let tag = self.abi.value_stem(ty);
+				format!("rt.sliceGet{or}<{t}>({p}, \"{tag}\"{tail})")
+			}
+			(Mutability::Mut, Lent::Value(ty @ Type::List(Collection::Slice, item))) => {
+				let t = self.slice_elem_t(item, true);
+				let tag = self.abi.value_stem(ty);
+				format!("rt.sliceMutGet{or}<{t}>({p}, \"{tag}\"{tail})")
+			}
+			(Mutability::Not, Lent::Value(ty)) => {
+				let t = self.value_ref_inner_t(ty, false);
+				let tag = self.abi.value_stem(ty);
+				format!("rt.refGet{or}<{t}>({p}, \"{tag}\"{tail})")
+			}
+			(Mutability::Mut, Lent::Value(ty)) => {
+				let t = self.value_ref_inner_t(ty, true);
+				let tag = self.abi.value_stem(ty);
+				format!("rt.refMutGet{or}<{t}>({p}, \"{tag}\"{tail})")
+			}
+			(Mutability::Mut, Lent::Bytes | Lent::Str) => {
+				unreachable!("Rust &mut [u8] and &mut str are not Lent::Bytes/Str")
+			}
+		}
+	}
+
+	/// Statements allocating and writing a `std_ref` parameter `e` into `local`, checking its
+	/// runtime Rust ABI tag (and handle kind for `Lent::Object`).
+	fn pass_ref(&mut self, m: Mutability, lent: &Lent, local: &str, e: &str) -> String {
+		let l = self.layout(&Ty::BytesRef);
+		let is_mut = if m == Mutability::Mut { "true" } else { "false" };
+		let tag = self.ref_tag(lent);
+		match lent {
+			Lent::Object(i) => {
+				let kind = self.kind(*i);
+				format!(
+					"const {local} = rt.alloc({}, {});\nrt.refPut({local}, {e}, {is_mut}, \"{tag}\", {kind});",
+					l.size, l.align
+				)
+			}
+			_ => format!(
+				"const {local} = rt.alloc({}, {});\nrt.refPut({local}, {e}, {is_mut}, \"{tag}\");",
+				l.size, l.align
+			),
+		}
+	}
+
+	/// Statements allocating and writing a tagged `Ty::View` parameter `e` into `local`.
+	fn pass_view(&mut self, view_name: &str, inner: &Type, local: &str, e: &str) -> String {
+		let (l, offset) = self.view_layout(view_name);
+		match inner {
+			Type::Slice => format!(
+				"const {local} = rt.alloc({}, {});\nrt.viewPutBytes({local}, {offset}, {e});",
+				l.size, l.align
+			),
+			Type::Str => format!(
+				"const {local} = rt.alloc({}, {});\nrt.viewPutStr({local}, {offset}, {e});",
+				l.size, l.align
+			),
+			_ => {
+				let tag = self.abi.value_stem(inner);
+				let cast = format!("{e} as {}", self.tt(inner));
+				let put = self.put(inner, &cast, &format!("{local} + {offset}"), Write::Read);
+				format!(
+					"const {local} = rt.alloc({}, {});\nif (!rt.viewPutRef({local}, {offset}, {e}, \"{tag}\")) {{\n{}\n}}",
+					l.size,
+					l.align,
+					indent(&put)
+				)
+			}
+		}
+	}
+
+	/// The layout of a tagged `Ty::View` struct and the byte offset of its `value` union.
+	fn view_layout(&self, name: &str) -> (Layout, u32) {
+		let (view, loan) = self
+			.abi
+			.views
+			.get(name)
+			.unwrap_or_else(|| panic!("`{name}` is no view of the API"));
+		let v = self.layout(view);
+		let r = self.layout(loan);
+		let union_align = v.align.max(r.align);
+		let union_size = round(v.size.max(r.size), union_align);
+		let value_offset = round(1, union_align);
+		(
+			Layout {
+				size: round(value_offset + union_size, union_align),
+				align: union_align,
+			},
+			value_offset,
+		)
 	}
 
 	/// The TypeScript type of `ty` inside an `Option`: an `Option` there is a `std.Option`,
@@ -1026,7 +1347,7 @@ impl<'a> Gen<'a> {
 			| Ty::Payload
 			| Ty::ForeignReader => l(3 * word, word),
 			// Three words, then its epoch's 64 bits, aligned to them on every target.
-			Ty::View(_) => unreachable!("only C twins take call-scoped views"),
+			Ty::View(name) => self.view_layout(name).0,
 			Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => l((3 * word).next_multiple_of(8) + 8, 8),
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
@@ -1286,6 +1607,9 @@ impl<'a> Gen<'a> {
 				| Ty::ValueFuture(_)
 				| Ty::Payload
 				| Ty::ForeignReader
+				| Ty::View(_)
+				| Ty::Ref(_) | Ty::BytesRef
+				| Ty::StrRef
 		)
 	}
 
@@ -2400,6 +2724,10 @@ impl Gen<'_> {
 	/// Statements making `local` the wasm argument, of the C type `c`, of `e` of type `ty`:
 	/// a struct is copied onto the stack, and passed there, or as its one scalar.
 	fn pass(&mut self, ty: &Type, c: &Ty, e: &str, local: &str) -> String {
+		self.pass_with(ty, c, e, local, Write::Argument)
+	}
+
+	fn pass_with(&mut self, ty: &Type, c: &Ty, e: &str, local: &str, write: Write) -> String {
 		if Self::plain(c) {
 			return format!("const {local} = {};", self.lower(ty, e));
 		}
@@ -2407,7 +2735,7 @@ impl Gen<'_> {
 		match self.scalar(c) {
 			Some(w) => {
 				let p = format!("{local}p");
-				let put = self.put(ty, e, &p, Write::Argument);
+				let put = self.put(ty, e, &p, write);
 				format!(
 					"const {p} = rt.alloc({}, {});\n{put}\nconst {local} = rt.dv().get{}({p}, true);",
 					l.size.max(8),
@@ -2416,7 +2744,7 @@ impl Gen<'_> {
 				)
 			}
 			None => {
-				let put = self.put(ty, e, local, Write::Argument);
+				let put = self.put(ty, e, local, write);
 				format!("const {local} = rt.alloc({}, {});\n{put}", l.size.max(1), l.align)
 			}
 		}
@@ -3130,6 +3458,195 @@ impl Gen<'_> {
 				self.out().body.push('\n');
 			}
 		}
+		self.index_value_helpers(&mut taken);
+	}
+
+	/// Emit `asRef`/`asMut`/`intoRef`/`intoMut`/`cloneRef` helpers for non-Record/Enum types
+	/// in `abi.values`, plus `strAsRef` and `bufAsRef`, into `index.ts`.
+	fn index_value_helpers(&mut self, taken: &mut BTreeSet<String>) {
+		self.module = "index".to_string();
+		let values: Vec<(String, Type)> = self
+			.abi
+			.values
+			.iter()
+			.filter(|(_, ty)| !matches!(ty, Type::Record(_) | Type::Enum(_)) && self.here(self.abi.on(ty)))
+			.map(|(stem, ty)| (stem.clone(), ty.clone()))
+			.collect();
+		for (stem, ty) in values {
+			let bare = self.bare(&stem).to_string();
+			self.emit_value_helpers(&stem, &ty, Some(&bare), taken);
+		}
+		if self.uses_str_ref {
+			let name = abi::claim(
+				&mut self.names,
+				|n| RESERVED.contains(&n) || taken.contains(n),
+				"strAsRef",
+				"strAsRef".to_string(),
+			);
+			taken.insert(name.clone());
+			self.out().body.push_str(&format!(
+				"/** Own a Rust UTF-8 buffer copy of `text` as a disposable `std.StrRef` (`&str`). */\nexport function {name}(text: std.Str): std.OwnedStrRef {{\n\treturn rt.strAsRef(text);\n}}\n\n"
+			));
+		}
+		if self.uses_bytes_ref {
+			let name = abi::claim(
+				&mut self.names,
+				|n| RESERVED.contains(&n) || taken.contains(n),
+				"bufAsRef",
+				"bufAsRef".to_string(),
+			);
+			taken.insert(name.clone());
+			self.out().body.push_str(&format!(
+				"/** Own a Rust buffer copy of `data` as a disposable `std.ReadonlyBytes` (`&[u8]`). */\nexport function {name}(data: Uint8Array | std.Bytes): std.OwnedReadonlyBytes {{\n\treturn rt.bufAsRef(data);\n}}\n\n"
+			));
+		}
+	}
+
+	/// Emit `asRef`/`asMut`/`intoRef`/`intoMut`/`cloneRef` helpers for a Record or Enum in
+	/// `abi.values`, into its own module.
+	fn value_helpers_for(&mut self, ty: &Type, taken: &mut BTreeSet<String>) {
+		let stem = self.abi.value_stem(ty);
+		if self.abi.values.contains_key(&stem) && self.here(self.abi.on(ty)) {
+			self.emit_value_helpers(&stem, ty, None, taken);
+		}
+	}
+
+	/// Emit the Rust-owned borrow constructors and clone helper for one `(stem, ty)` entry in
+	/// `abi.values`. When `index_prefix` is `None`, emits into the type's own module; when
+	/// `Some(bare)`, emits into `index.ts` prefixed by `bare`.
+	fn emit_value_helpers(&mut self, stem: &str, ty: &Type, index_prefix: Option<&str>, taken: &mut BTreeSet<String>) {
+		let abi = self.abi;
+		let c_ty = abi.ty(ty);
+		let ref_c = Ty::Ref(abi::join(stem, "ref"));
+		let mut_c = Ty::Ref(abi::join(stem, "mut"));
+		let free_name = format!("{stem}_ref_free");
+		self.called(&free_name, std::slice::from_ref(&ref_c), &Ty::Void);
+		let consume = abi.value_status(ty);
+		let (shared_suffix, exclusive_suffix) = abi.value_conversions(ty);
+		let on = abi.on(ty);
+		let module_name = self.module.clone();
+		let claim_member = |g: &mut Self, taken: &mut BTreeSet<String>, suffix: &str| -> String {
+			match index_prefix {
+				Some(bare) => {
+					let base = camel(&format!("{bare}_{suffix}"));
+					let claimed = abi::claim(
+						&mut g.names,
+						|n| RESERVED.contains(&n) || taken.contains(n),
+						&base,
+						format!("{bare}_{suffix}"),
+					);
+					taken.insert(claimed.clone());
+					claimed
+				}
+				None => {
+					let mut member = camel(suffix);
+					while taken.contains(&member) {
+						member.push('_');
+					}
+					taken.insert(member.clone());
+					member
+				}
+			}
+		};
+		let value_param_t = self.param_t(ty);
+		let is_slice = matches!(ty, Type::List(Collection::Slice, _));
+		for (suffix, m, ret_c) in [
+			(shared_suffix, Mutability::Not, ref_c.clone()),
+			(exclusive_suffix, Mutability::Mut, mut_c),
+		] {
+			if m == Mutability::Mut && !abi::mutable_value(ty) {
+				continue;
+			}
+			let member = claim_member(self, taken, suffix);
+			let fn_name = format!("{stem}_{suffix}");
+			let host = match index_prefix {
+				Some(_) => member.clone(),
+				None => format!("{module_name}.{member}"),
+			};
+			self.hosts.insert(fn_name.clone(), host.clone());
+			let sig = Sig {
+				name: fn_name,
+				params: std::iter::once(("value".to_string(), c_ty.clone()))
+					.chain(consume.then(|| ("status".to_string(), Ty::Out(Box::new(Ty::Status)))))
+					.collect(),
+				ret: ret_c,
+			};
+			let mut lines = vec![self.pass_with(ty, &c_ty, "value", "a$", Write::Read)];
+			let Ret::At(rp) = self.invoke(&sig, vec!["a$".to_string()], &mut lines) else {
+				unreachable!("value borrow conversion returns std_ref through sret")
+			};
+			let ret_t = self.owned_ref_t(m, ty);
+			let make = match (m, is_slice) {
+				(Mutability::Not, true) => {
+					let Type::List(_, item) = ty else { unreachable!() };
+					let item_t = self.slice_elem_t(item, false);
+					format!("rt.ownedSliceGet<{item_t}>({rp}, \"{free_name}\", \"{stem}\", value.length)")
+				}
+				(Mutability::Not, false) => {
+					let inner_t = self.value_ref_inner_t(ty, false);
+					format!("rt.ownedRefGet<{inner_t}>({rp}, \"{free_name}\", \"{stem}\")")
+				}
+				(Mutability::Mut, _) => {
+					let inner_t = self.value_ref_inner_t(ty, true);
+					format!("rt.ownedRefMutGet<{inner_t}>({rp}, \"{free_name}\", \"{stem}\")")
+				}
+			};
+			lines.push(format!("return {make};"));
+			let body = self.frame(&lines);
+			let body = match self.lacks(on, &host) {
+				Some(check) => format!("\t{check}\n{body}"),
+				None => body,
+			};
+			let doc = match (m, consume) {
+				(Mutability::Not, false) => {
+					"Own a Rust value node for a checked shared borrow, freed by `[Symbol.dispose]`."
+				}
+				(Mutability::Mut, false) => {
+					"Own a Rust value node for a checked mutable borrow, freed by `[Symbol.dispose]`."
+				}
+				(Mutability::Not, true) => {
+					"Move handles into a Rust value node for a checked shared borrow, freed by `[Symbol.dispose]`."
+				}
+				(Mutability::Mut, true) => {
+					"Move handles into a Rust value node for a checked mutable borrow, freed by `[Symbol.dispose]`."
+				}
+			};
+			self.out().body.push_str(&format!(
+				"/** {doc} */\nexport function {member}(value: {value_param_t}): {ret_t} {{\n{body}\n}}\n\n"
+			));
+		}
+		if abi.clone_value(ty) {
+			let member = claim_member(self, taken, "clone_ref");
+			let fn_name = format!("{stem}_clone_ref");
+			let host = match index_prefix {
+				Some(_) => member.clone(),
+				None => format!("{module_name}.{member}"),
+			};
+			self.hosts.insert(fn_name.clone(), host.clone());
+			let sig = Sig {
+				name: fn_name,
+				params: vec![
+					("value".to_string(), ref_c),
+					("status".to_string(), Ty::Out(Box::new(Ty::Status))),
+				],
+				ret: c_ty,
+			};
+			let lent = Lent::Value(ty.clone());
+			let param_t = self.ref_t(Mutability::Not, &lent);
+			let ret_t = self.returned_t(ty);
+			let mut lines = vec![self.pass_ref(Mutability::Not, &lent, "a$", "self")];
+			let ret = self.invoke(&sig, vec!["a$".to_string()], &mut lines);
+			let value = self.result(ty, &ret);
+			lines.push(format!("return {value};"));
+			let body = self.frame(&lines);
+			let body = match self.lacks(on, &host) {
+				Some(check) => format!("\t{check}\n{body}"),
+				None => body,
+			};
+			self.out().body.push_str(&format!(
+				"/** Clone an owned value from a checked borrow. */\nexport function {member}(self: {param_t}): {ret_t} {{\n{body}\n}}\n\n"
+			));
+		}
 	}
 
 	/// Start the module of the type `name`, writing its declaration.
@@ -3199,6 +3716,7 @@ impl Gen<'_> {
 		let mut taken = BTreeSet::new();
 		self.traits(&ty, &c, record.traits, record.on, &mut taken);
 		self.methods(&record.methods, &Ty::Struct(c.clone()), &ty, &mut taken);
+		self.value_helpers_for(&ty, &mut taken);
 	}
 
 	fn enumeration(&mut self, i: usize) {
@@ -3247,6 +3765,7 @@ impl Gen<'_> {
 		let mut taken = BTreeSet::new();
 		self.traits(&ty, &c, e.traits, e.on, &mut taken);
 		self.methods(&e.methods, &abi.ty(&ty), &ty, &mut taken);
+		self.value_helpers_for(&ty, &mut taken);
 	}
 
 	fn object(&mut self, i: usize) {
@@ -3280,13 +3799,13 @@ impl Gen<'_> {
 		self.methods(&object.methods, &owner, &ty, &mut taken);
 		// After the methods, so a Rust method keeps its name before an adapter.
 		for method in &object.methods {
-			self.stream(method, &ty, &mut taken);
+			self.stream(method, &owner, &ty, &mut taken);
 		}
 	}
 
 	/// The adapter of a stream's `next`, if `method` is one, beside it: `values`, an async
 	/// iterator, as a `ReadableStream`'s.
-	fn stream(&mut self, method: &Function, ty: &Type, taken: &mut BTreeSet<String>) {
+	fn stream(&mut self, method: &Function, owner: &Ty, ty: &Type, taken: &mut BTreeSet<String>) {
 		let Some(item) = method.stream() else { return };
 		// The `next` this calls, as `function` named it; none where it is not on this target.
 		let Some(next) = self.locked.get(&rust2_c::keys::function_key(method)).cloned() else {
@@ -3305,7 +3824,16 @@ impl Gen<'_> {
 			format!("{} / stream", rust2_c::keys::function_key(method)),
 			member.clone(),
 		);
-		let self_t = self.tt(ty);
+		let self_t = match self.abi.twin(method, Some(owner)).and_then(|t| t.receiver) {
+			Some(lent) => {
+				let m = match method.receiver {
+					Some(Receiver::Mut) => Mutability::Mut,
+					_ => Mutability::Not,
+				};
+				self.ref_t(m, &lent)
+			}
+			None => self.tt(ty),
+		};
 		let item = strip_refs(item);
 		// Typed as inside `next`'s return, where a direct `Vec<u8>` also lends.
 		let item_t = match lends(&item) {
@@ -3454,7 +3982,7 @@ impl Gen<'_> {
 			rust2_c::keys::function(&mut self.locked, method, &member);
 			let names = abi::distinct(&method.params, param_name, |_| false);
 			let params: Vec<String> = (method.params.iter().zip(names))
-				.map(|(p, name)| format!("{name}: {}", self.tt(&p.ty)))
+				.map(|(p, name)| format!("{name}: {}", self.cb_param_t(&p.ty)))
 				.collect();
 			let ok = self.tt(&method.ok);
 			members.push(format!(
@@ -3497,15 +4025,25 @@ impl Gen<'_> {
 		let abi = self.abi;
 		let name = self.tt(ty);
 		let object = matches!(ty, Type::Object(_));
+		let use_ref = matches!(ty, Type::Object(i) if abi.refable(*i));
+		let homed_ref = match ty {
+			Type::Object(i) if use_ref && self.node && !abi.api.objects[*i].send => "_homed",
+			_ => "",
+		};
+		let ref_param = match use_ref {
+			true => format!("std.Ref<{name}>"),
+			false => name.clone(),
+		};
 		let c_ty = abi.ty(ty);
-		let recv = match object {
-			true => Ty::Handle {
+		let recv = match (use_ref, object) {
+			(true, _) => Ty::Ref(abi::join(c, "ref")),
+			(false, true) => Ty::Handle {
 				name: c.to_string(),
 				constant: true,
 			},
-			false => Ty::In(Box::new(c_ty.clone())),
+			(false, false) => Ty::In(Box::new(c_ty.clone())),
 		};
-		let status = abi.value_status(ty);
+		let status = use_ref || abi.value_status(ty);
 		// Each names the call by its member.
 		for (suffix, member) in [
 			("to_string", "toString"),
@@ -3516,8 +4054,14 @@ impl Gen<'_> {
 			("cmp", "cmp"),
 			("partial_cmp", "partialCmp"),
 		] {
-			self.hosts
-				.insert(format!("{c_}_{suffix}"), format!("{}.{member}", self.class(c)));
+			let host = format!("{}.{member}", self.class(c));
+			self.hosts.insert(format!("{c_}_{suffix}"), host.clone());
+			if use_ref {
+				self.hosts.insert(format!("{c_}_{suffix}_ref"), host.clone());
+				if !homed_ref.is_empty() {
+					self.hosts.insert(format!("{c_}_{suffix}_ref_homed"), host);
+				}
+			}
 		}
 		// The signature of the trait's C function `what`, taking `params`, then a status if
 		// its receiver's handles are checked.
@@ -3528,11 +4072,23 @@ impl Gen<'_> {
 				.collect(),
 			ret,
 		};
+		let ref_what = |what: &str| -> String {
+			match use_ref {
+				true => format!("{what}_ref{homed_ref}"),
+				false => what.to_string(),
+			}
+		};
 		// The statements passing `e` as the receiver, making `local`.
 		let this = |g: &mut Self, e: &str, local: &str| -> String {
-			match object {
-				true => format!("const {local} = {};", g.lower(ty, e)),
-				false => {
+			match (use_ref, object) {
+				(true, _) => {
+					let Type::Object(i) = *ty else {
+						unreachable!("use_ref is only set on refable objects")
+					};
+					g.pass_ref(Mutability::Not, &Lent::Object(i), local, e)
+				}
+				(false, true) => format!("const {local} = {};", g.lower(ty, e)),
+				(false, false) => {
 					let l = g.layout(&c_ty);
 					let put = g.put(ty, e, local, Write::Read);
 					format!("const {local} = rt.alloc({}, {});\n{put}", l.size.max(1), l.align)
@@ -3563,7 +4119,7 @@ impl Gen<'_> {
 		let text = |g: &mut Self, what: &str| -> Vec<String> {
 			let mut lines = vec![this(g, "self", "a$")];
 			let ret = g.invoke(
-				&sig(what, &[&recv], Ty::Buf, status),
+				&sig(&ref_what(what), &[&recv], Ty::Buf, status),
 				vec!["a$".to_string()],
 				&mut lines,
 			);
@@ -3579,7 +4135,7 @@ impl Gen<'_> {
 				"Display",
 				"toString",
 				"Rust's `Display` form.",
-				&format!("self: {name}"),
+				&format!("self: {ref_param}"),
 				"string",
 				body,
 			);
@@ -3591,15 +4147,19 @@ impl Gen<'_> {
 				"Debug",
 				"debug",
 				"Rust's `Debug` form.",
-				&format!("self: {name}"),
+				&format!("self: {ref_param}"),
 				"string",
 				body,
 			);
 		}
 		if object && t.clone {
 			let mut lines = vec![this(self, "self", "a$")];
+			let ret_handle = Ty::Handle {
+				name: c.to_string(),
+				constant: false,
+			};
 			let ret = self.invoke(
-				&sig("clone", &[&recv], recv.clone(), status),
+				&sig(&ref_what("clone"), &[&recv], ret_handle, status),
 				vec!["a$".to_string()],
 				&mut lines,
 			);
@@ -3610,7 +4170,7 @@ impl Gen<'_> {
 				"Clone",
 				"clone",
 				"A new handle to a clone.",
-				&format!("self: {name}"),
+				&format!("self: {ref_param}"),
 				&name,
 				lines,
 			);
@@ -3619,7 +4179,11 @@ impl Gen<'_> {
 		if t.eq && !plain {
 			let mut lines = vec![this(self, "a", "a$"), this(self, "b", "b$")];
 			let args = vec!["a$".to_string(), "b$".to_string()];
-			let ret = self.invoke(&sig("eq", &[&recv, &recv], Ty::Bool, status), args, &mut lines);
+			let ret = self.invoke(
+				&sig(&ref_what("eq"), &[&recv, &recv], Ty::Bool, status),
+				args,
+				&mut lines,
+			);
 			let value = self.result(&Type::Bool, &ret);
 			lines.push(format!("return {value};"));
 			emit(
@@ -3627,14 +4191,18 @@ impl Gen<'_> {
 				"PartialEq",
 				"eq",
 				"Rust's `PartialEq`.",
-				&format!("a: {name}, b: {name}"),
+				&format!("a: {ref_param}, b: {ref_param}"),
 				"boolean",
 				lines,
 			);
 			if t.hash {
 				let mut lines = vec![this(self, "self", "a$")];
 				let u64 = Ty::Int(Int::U64);
-				let ret = self.invoke(&sig("hash", &[&recv], u64, status), vec!["a$".to_string()], &mut lines);
+				let ret = self.invoke(
+					&sig(&ref_what("hash"), &[&recv], u64, status),
+					vec!["a$".to_string()],
+					&mut lines,
+				);
 				let value = self.result(&Type::Int(Int::U64), &ret);
 				lines.push(format!("return {value};"));
 				emit(
@@ -3642,7 +4210,7 @@ impl Gen<'_> {
 					"Hash",
 					"hash",
 					"Rust's `Hash`, which values Rust calls equal share.",
-					&format!("self: {name}"),
+					&format!("self: {ref_param}"),
 					"std.u64",
 					lines,
 				);
@@ -3655,7 +4223,7 @@ impl Gen<'_> {
 			let mut lines = vec![this(self, "a", "a$"), this(self, "b", "b$")];
 			let args = vec!["a$".to_string(), "b$".to_string()];
 			let i8 = Ty::Int(Int::I8);
-			let ret = self.invoke(&sig(suffix, &[&recv, &recv], i8, status), args, &mut lines);
+			let ret = self.invoke(&sig(&ref_what(suffix), &[&recv, &recv], i8, status), args, &mut lines);
 			let value = self.result(&Type::Int(Int::I8), &ret);
 			let (t, member, doc, ret_t) = match suffix {
 				"cmp" => {
@@ -3678,7 +4246,15 @@ impl Gen<'_> {
 					)
 				}
 			};
-			emit(self, t, member, doc, &format!("a: {name}, b: {name}"), ret_t, lines);
+			emit(
+				self,
+				t,
+				member,
+				doc,
+				&format!("a: {ref_param}, b: {ref_param}"),
+				ret_t,
+				lines,
+			);
 		}
 		if t.default {
 			let ret_c = match object {
@@ -3778,41 +4354,58 @@ impl Gen<'_> {
 			return None;
 		}
 		let module = self.module.clone();
-		// A value is copied into JavaScript, so its `&mut self` method returns it as the call
-		// left it, calling the C function in place on a copy the glue hands back.
-		let handed = (owner.zip(owner_ty)).and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
-		let (handed, export, call_name) = match handed {
-			Some((back, export, handed)) => {
-				// Node's runs the method on a home where a value that is not `Send` may escape
-				// it, as a plain call does below.
-				let handed = match self.node {
-					true => handed.on_home(),
-					false => handed,
-				};
-				let name = format!("{}_h_{}", self.space, self.bare(&export.call.name));
-				let decls: Vec<String> = (export.call.params.iter().enumerate())
-					.map(|(n, (_, ty))| format!("p{n}: {}", rs(ty)))
-					.collect();
-				let args: Vec<String> = (0..export.call.params.len()).map(|n| format!("p{n}")).collect();
-				let _ = write!(
-					self.rust,
-					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> {} {{\n\t{}\n}}\n\n",
-					decls.join(", "),
-					rs(&export.call.ret),
-					handed.call(&args)
-				);
-				(Some(back), export, name)
-			}
-			None => {
-				// Node's, by a twin that runs it on a home if a value that is not `Send` may
-				// escape it, as a call may run on a worker while JavaScript's thread
-				// serves what Rust's other threads call.
+		// Prefer C's checked `_ref` twin whenever one exists; fall back to `handed_back` or
+		// the plain export only where no twin exists (such as `lends_mut`, unsent futures, or
+		// unrefable objects).
+		let twin = abi.twin(function, owner);
+		let (handed, twin_receiver, twin_params, twin_returns, export, call_name) = match twin {
+			Some(twin) => {
 				let export = match self.node {
-					true => abi.export(function, owner).on_home(),
-					false => abi.export(function, owner),
+					true => twin.export.on_home(),
+					false => twin.export,
 				};
 				let name = export.call.name.clone();
-				(None, export, name)
+				(None, twin.receiver, twin.params, twin.returns, export, name)
+			}
+			None => {
+				// A value is copied into JavaScript, so its `&mut self` method returns it as the call
+				// left it, calling the C function in place on a copy the glue hands back.
+				let handed = (owner.zip(owner_ty)).and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
+				let (handed, export, call_name) = match handed {
+					Some((back, export, handed)) => {
+						// Node's runs the method on a home where a value that is not `Send` may escape
+						// it, as a plain call does below.
+						let handed = match self.node {
+							true => handed.on_home(),
+							false => handed,
+						};
+						let name = format!("{}_h_{}", self.space, self.bare(&export.call.name));
+						let decls: Vec<String> = (export.call.params.iter().enumerate())
+							.map(|(n, (_, ty))| format!("p{n}: {}", rs(ty)))
+							.collect();
+						let args: Vec<String> = (0..export.call.params.len()).map(|n| format!("p{n}")).collect();
+						let _ = write!(
+							self.rust,
+							"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> {} {{\n\t{}\n}}\n\n",
+							decls.join(", "),
+							rs(&export.call.ret),
+							handed.call(&args)
+						);
+						(Some(back), export, name)
+					}
+					None => {
+						// Node's, by a twin that runs it on a home if a value that is not `Send` may
+						// escape it, as a call may run on a worker while JavaScript's thread
+						// serves what Rust's other threads call.
+						let export = match self.node {
+							true => abi.export(function, owner).on_home(),
+							false => abi.export(function, owner),
+						};
+						let name = export.call.name.clone();
+						(None, export, name)
+					}
+				};
+				(handed, None, Vec::new(), Vec::new(), export, call_name)
 			}
 		};
 		let function = handed.as_ref().unwrap_or(function);
@@ -3862,34 +4455,48 @@ impl Gen<'_> {
 		let mut opens = Vec::new();
 		let mut args = Vec::new();
 		let mut c_params = export.call.params.iter();
-		if receiver.is_some() {
+		if let Some(recv_kind) = receiver {
 			let (_, c) = c_params.next().expect("a method has its receiver");
 			let ty = owner_ty.expect("a method has its type").clone();
-			let t = self.tt(&ty);
-			params.push(format!("self: {t}"));
-			match c {
-				Ty::Handle { .. } => {
-					let line = format!("const self$ = {};", self.lower(&ty, "self"));
-					match self.holding {
-						true => opens.push(line),
-						false => lines.push(line),
+			if let Some(lent) = &twin_receiver {
+				let m = match recv_kind {
+					Receiver::Mut => Mutability::Mut,
+					_ => Mutability::Not,
+				};
+				let t = self.ref_t(m, lent);
+				params.push(format!("self: {t}"));
+				let line = self.pass_ref(m, lent, "self$", "self");
+				match self.holding && matches!(lent, Lent::Object(_)) {
+					true => opens.push(line),
+					false => lines.push(line),
+				}
+			} else {
+				let t = self.tt(&ty);
+				params.push(format!("self: {t}"));
+				match c {
+					Ty::Handle { .. } => {
+						let line = format!("const self$ = {};", self.lower(&ty, "self"));
+						match self.holding {
+							true => opens.push(line),
+							false => lines.push(line),
+						}
 					}
+					Ty::In(inner) => {
+						let l = self.layout(inner);
+						let put = self.put(
+							&ty,
+							"self",
+							"self$",
+							if handed.is_some() { Write::View } else { Write::Read },
+						);
+						lines.push(format!(
+							"const self$ = rt.alloc({}, {});\n{put}",
+							l.size.max(1),
+							l.align
+						));
+					}
+					other => unreachable!("a receiver is {other:?}"),
 				}
-				Ty::In(inner) => {
-					let l = self.layout(inner);
-					let put = self.put(
-						&ty,
-						"self",
-						"self$",
-						if handed.is_some() { Write::View } else { Write::Read },
-					);
-					lines.push(format!(
-						"const self$ = rt.alloc({}, {});\n{put}",
-						l.size.max(1),
-						l.align
-					));
-				}
-				other => unreachable!("a receiver is {other:?}"),
 			}
 			args.push("self$".to_string());
 		}
@@ -3900,6 +4507,31 @@ impl Gen<'_> {
 		for (k, (param, name)) in function.params.iter().zip(&names).enumerate() {
 			let (_, c) = c_params.next().expect("each parameter has its C one");
 			let a = format!("a{k}$");
+			if let Some(lent) = twin_params.get(k).and_then(|l| l.as_ref()) {
+				match c {
+					Ty::View(view_name) => {
+						let inner = param.ty.base();
+						let t = self.view_param_t(inner);
+						params.push(format!("{name}: {t}"));
+						lines.push(self.pass_view(view_name, inner, &a, name));
+					}
+					_ => {
+						let m = match &param.ty {
+							Type::Ref(m, _) => *m,
+							_ => Mutability::Not,
+						};
+						let t = self.ref_t(m, lent);
+						params.push(format!("{name}: {t}"));
+						let line = self.pass_ref(m, lent, &a, name);
+						match self.holding && matches!(lent, Lent::Object(_)) {
+							true => opens.push(line),
+							false => lines.push(line),
+						}
+					}
+				}
+				args.push(a);
+				continue;
+			}
 			// A value passed for `&mut`, in a place that takes what Rust writes back.
 			if param.ty.written() {
 				let inner = param.ty.base();
@@ -4025,7 +4657,12 @@ impl Gen<'_> {
 		let outs: Vec<(String, Ty)> = c_params.filter(|(_, ty)| !abi::is_status(ty)).cloned().collect();
 		lines.extend(opens);
 		lines.extend(gives);
-		if function.params.iter().any(|p| self.shares(&p.ty)) {
+		if function
+			.params
+			.iter()
+			.enumerate()
+			.any(|(k, p)| twin_params.get(k).is_none_or(Option::is_none) && self.shares(&p.ty))
+		{
 			lines.push("rt.shareAll();".to_string());
 		}
 		self.holding = false;
@@ -4033,10 +4670,29 @@ impl Gen<'_> {
 		let ok = strip_refs(&function.ok);
 		let payload = ok == Type::Payload;
 		let err = function.err.as_ref().map(strip_refs);
-		let ok_t = self.returned_t(&ok);
+		let ok_t = match &function.ok {
+			Type::Tuple(elements) if twin_returns.iter().take(elements.len()).any(Option::is_some) => {
+				let parts: Vec<String> = (elements.iter().enumerate())
+					.map(|(n, e)| match twin_returns.get(n).and_then(|b| b.as_ref()) {
+						Some(back) => self.back_t(back),
+						None => self.tt(&strip_refs(e)),
+					})
+					.collect();
+				format!("[{}]", parts.join(", "))
+			}
+			_ if let Some(back) = twin_returns.first().and_then(|b| b.as_ref()) => self.back_t(back),
+			_ => self.returned_t(&ok),
+		};
+		let err_back = function
+			.err
+			.as_ref()
+			.and_then(|_| twin_returns.last().and_then(|b| b.as_ref()));
 		let value_t = match &err {
 			Some(err) => {
-				let err_t = self.err_t(err);
+				let err_t = match err_back {
+					Some(back) => self.back_t(back),
+					None => self.err_t(err),
+				};
 				format!("std.Result<{}, {err_t}>", self.value(&ok, &ok_t))
 			}
 			None => ok_t.clone(),
@@ -4066,7 +4722,7 @@ impl Gen<'_> {
 			}
 			let ready = match &ok {
 				Type::Unit => "undefined".to_string(),
-				_ => self.lift_outs(&function.ok, &ok),
+				_ => self.lift_outs(&function.ok, &ok, &[], &[]),
 			};
 			let ready = match &err {
 				Some(_) => format!("std.Ok({ready})"),
@@ -4155,6 +4811,33 @@ impl Gen<'_> {
 			};
 			let ret = self.invoke(&call, args, &mut lines);
 			lines.extend(writes.iter().cloned());
+			let slot_keeps: Vec<Option<String>> = function
+				.slots()
+				.map(|(_, lenders, _)| {
+					let mut kept: Vec<String> = Vec::new();
+					for arg in lenders {
+						match arg {
+							rust2_ir::ir::Arg::Receiver => {
+								if !kept.iter().any(|s| s == "self") {
+									kept.push("self".to_string());
+								}
+							}
+							rust2_ir::ir::Arg::Param(n) => {
+								let pname = &names[*n];
+								if !kept.iter().any(|s| s == pname) {
+									kept.push(pname.clone());
+								}
+							}
+							rust2_ir::ir::Arg::Static | rust2_ir::ir::Arg::Unpassed => {}
+						}
+					}
+					match kept.len() {
+						0 => None,
+						1 => Some(kept.pop().unwrap()),
+						_ => Some(format!("[{}]", kept.join(", "))),
+					}
+				})
+				.collect();
 			match &err {
 				Some(err) => {
 					let Ret::Value(r) = &ret else {
@@ -4162,9 +4845,13 @@ impl Gen<'_> {
 					};
 					let value = match &ok {
 						Type::Unit => "undefined".to_string(),
-						_ => self.lift_outs(&function.ok, &ok),
+						_ => self.lift_outs(&function.ok, &ok, &twin_returns, &slot_keeps),
 					};
-					let error = self.error_get(err, "o_err");
+					let err_keep = slot_keeps.last().and_then(|k| k.as_deref());
+					let error = match err_back {
+						Some(back) => self.back_get(back, "o_err", err_keep),
+						None => self.error_get(err, "o_err"),
+					};
 					// Node's addon returns whether it did as a boolean.
 					let ok = match self.node {
 						true => r.to_string(),
@@ -4174,13 +4861,22 @@ impl Gen<'_> {
 				}
 				None if ok == Type::Unit => {}
 				None if outs.len() > writes.len() => {
-					let value = self.lift_outs(&function.ok, &ok);
+					let value = self.lift_outs(&function.ok, &ok, &twin_returns, &slot_keeps);
 					lines.push(format!("return {value};"));
 				}
 				None => {
-					let value = match ok {
-						Type::Waker => self.result(&Type::Waker, &ret),
-						_ => self.result(&ok, &ret),
+					let value = match twin_returns.first().and_then(|b| b.as_ref()) {
+						Some(back) => {
+							let Ret::At(p) = &ret else {
+								unreachable!("a returned std_ref crosses through sret")
+							};
+							let keep = slot_keeps.first().and_then(|k| k.as_deref());
+							self.back_get(back, p, keep)
+						}
+						None => match ok {
+							Type::Waker => self.result(&Type::Waker, &ret),
+							_ => self.result(&ok, &ret),
+						},
 					};
 					lines.push(format!("return {value};"));
 				}
@@ -4247,15 +4943,23 @@ impl Gen<'_> {
 	}
 
 	/// The value of a call's outs, which return `ok`, or each element of a tuple.
-	fn lift_outs(&mut self, declared: &Type, ok: &Type) -> String {
+	fn lift_outs(&mut self, declared: &Type, ok: &Type, returns: &[Option<Back>], keeps: &[Option<String>]) -> String {
 		match declared {
 			Type::Tuple(elements) => {
 				let lifted: Vec<String> = (elements.iter().enumerate())
-					.map(|(n, e)| self.get(&strip_refs(e), &format!("o_out{n}"), true))
+					.map(|(n, e)| match returns.get(n).and_then(|b| b.as_ref()) {
+						Some(back) => {
+							self.back_get(back, &format!("o_out{n}"), keeps.get(n).and_then(|k| k.as_deref()))
+						}
+						None => self.get(&strip_refs(e), &format!("o_out{n}"), true),
+					})
 					.collect();
 				format!("[{}]", lifted.join(", "))
 			}
-			_ => self.returned(ok, "o_out"),
+			_ => match returns.first().and_then(|b| b.as_ref()) {
+				Some(back) => self.back_get(back, "o_out", keeps.first().and_then(|k| k.as_deref())),
+				None => self.returned(ok, "o_out"),
+			},
 		}
 	}
 }

@@ -3235,6 +3235,14 @@ impl<T> Used<'_, T> {
 }
 
 impl<T> UsedMut<'_, T> {
+	/// Record what holds an exclusive borrow, for a check that meets it meanwhile to report.
+	pub fn held_by(self, holder: &'static CStr) -> Self {
+		match self {
+			UsedMut::Exclusive(exclusive) => UsedMut::Exclusive(exclusive.held_by(holder)),
+			UsedMut::Lent(roots, ptr) => UsedMut::Lent(roots, ptr),
+		}
+	}
+
 	/// The lender a `&mut T`, or a `&T` through it, this call returns lent from the value
 	/// names: `local` if the value is not `Sync`.
 	pub fn lends_mut(&mut self, local: bool) -> Lend {

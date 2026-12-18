@@ -18,6 +18,7 @@ import * as FrameFrame from "./node/FrameFrame.ts";
 import * as FrameProducer from "./node/FrameProducer.ts";
 import * as GroupConsumer from "./node/GroupConsumer.ts";
 import * as GroupProducer from "./node/GroupProducer.ts";
+import * as HangCatalogAudioCodec from "./node/HangCatalogAudioCodec.ts";
 import * as HangCatalogAudioConfig from "./node/HangCatalogAudioConfig.ts";
 import * as HangCatalog from "./node/HangCatalog_Extra.ts";
 import * as CatalogSections from "./node/HangCatalog_Extra_.ts";
@@ -222,11 +223,10 @@ async function local(): Promise<void> {
 }
 
 async function origin(): Promise<void> {
-	// An origin and the driver that runs it, a pair. Its root, which it lends, is returned
-	// as a new handle to a clone.
+	// An origin and the driver that runs it, a pair. Its root, which it lends, is a Ref.
 	const [origin, driver] = OriginProducer.new$(OriginConfig.default$());
 	{
-		using root = OriginProducer.root(origin);
+		const root = OriginProducer.root(origin);
 		expect(String(Path.asStr(root)) === "", "an origin's root is empty");
 	}
 
@@ -237,7 +237,7 @@ async function origin(): Promise<void> {
 		using alice = ok(Prefix.rooted(all, std.str("alice")), "rooted");
 		expect(Prefixes.insert(prefixes, alice), "a prefix inserts");
 		using scoped = ok(OriginProducer.scope(origin, std.str("room"), prefixes), "scope");
-		using root = OriginProducer.root(scoped);
+		const root = OriginProducer.root(scoped);
 		expect(String(Path.asStr(root)) === "room", "a scope has its root");
 		using absolute = ok(OriginProducer.absolute(scoped, std.str("alice")), "absolute");
 		expect(String(Path.asStr(absolute)) === "room/alice", "a scope's paths are absolute");
@@ -253,9 +253,9 @@ async function origin(): Promise<void> {
 	// handle to it is disposed, since an open one keeps it, and so the origin, alive.
 	{
 		using publication = ok(OriginProducer.route(origin, std.str("room/alice"), OriginRouteOptions.default$()), "route");
-		using broadcast = OriginRoute.broadcast(publication);
-		using info = BroadcastProducer.info(broadcast);
-		using path = BroadcastInfo.pathGet(info);
+		const broadcast = OriginRoute.broadcast(publication);
+		const info = BroadcastProducer.info(broadcast);
+		const path = BroadcastInfo.pathGet(info);
 		expect(String(Path.asStr(path)) === "room/alice", "a broadcast has its path");
 
 		// Paths own their segments, so JavaScript builds them, and relative ones, from a string.
@@ -298,9 +298,9 @@ async function catalog(): Promise<void> {
 	using audio = ok(moq.muxCodecOpusConfig(head), "muxCodecOpusConfig");
 	expect(HangCatalogAudioConfig.sampleRateGet(audio) === 48000, "Opus decodes at 48 kHz");
 	expect(HangCatalogAudioConfig.channelCountGet(audio) === 2, "the head is stereo");
-	expect(HangCatalogAudioConfig.codecGet(audio).tag === "Opus", "the codec is Opus");
+	expect(HangCatalogAudioCodec.cloneRef(HangCatalogAudioConfig.codecGet(audio)).tag === "Opus", "the codec is Opus");
 	{
-		using description = HangCatalogAudioConfig.descriptionGet(audio);
+		using description = moq.optionBytesCloneRef(HangCatalogAudioConfig.descriptionGet(audio));
 		expect(same(description?.slice(), head), "the head is the description");
 	}
 	// A truncated head is moq-mux's error.
@@ -312,7 +312,7 @@ async function catalog(): Promise<void> {
 	const times: TrackRange.TrackRange = { start: { tag: "Time", _0: 2 }, end: 6, priority: 0, order: "Ascending" };
 	const liveRange = TrackRange.default$();
 	using subscription = TrackSubscription.withRanges(TrackSubscription.default$(), [liveRange, times]);
-	const ranged = TrackSubscription.rangesGet(subscription);
+	const ranged = moq.vecTrackRangeCloneRef(TrackSubscription.rangesGet(subscription));
 	expect(
 		ranged.length === 2 && TrackRange.eq(ranged[0]!, liveRange) && TrackRange.eq(ranged[1]!, times),
 		"a subscription keeps its ranges",
@@ -361,7 +361,7 @@ async function catalog(): Promise<void> {
 	}
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
-			using sections = HangCatalog.extGet(lent);
+			using sections = CatalogSections.clone(HangCatalog.extGet(lent));
 			ok(CatalogSections.set(sections, std.str("app"), ok(Json.parse(std.str(`{"v": [1, true]}`)), "Json.parse")), "set");
 			HangCatalog.extSet(lent, sections);
 		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
@@ -371,8 +371,8 @@ async function catalog(): Promise<void> {
 	ok(
 		MuxCatalogProducerExtra.mutate(catalog, (lent) => {
 			expect(String(ok(HangCatalog.toJson(lent), "toJson")).includes(`"status"`), "the catalog lists the JSON track");
-			using sections = HangCatalog.extGet(lent);
-			using section = CatalogSections.get(sections, std.str("app"));
+			const sections = HangCatalog.extGet(lent);
+			const section = CatalogSections.get(sections, std.str("app"));
 			app = section === undefined ? undefined : String(Json.toText(section));
 		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",
@@ -400,17 +400,17 @@ function config(): void {
 	// A session's config, its URL and pinned fingerprints set as Rust assigns them.
 	using connect = TokioConnectConfig.default$();
 	{
-		using tls = TokioConnectConfig.tlsGet(connect);
+		using tls = TokioTlsConnect.clone(TokioConnectConfig.tlsGet(connect));
 		TokioTlsConnect.fingerprintSet(tls, [std.str("ab:cd")]);
 		TokioConnectConfig.tlsSet(connect, tls);
 	}
 	TokioConnectConfig.urlSet(connect, ok(Url.parse(std.str("https://relay.example:4443/demo")), "Url.parse"));
 	{
-		using tls = TokioConnectConfig.tlsGet(connect);
-		const fingerprints = TokioTlsConnect.fingerprintGet(tls);
+		const tls = TokioConnectConfig.tlsGet(connect);
+		const fingerprints = moq.vecStringCloneRef(TokioTlsConnect.fingerprintGet(tls));
 		expect(fingerprints.length === 1 && String(fingerprints[0]) === "ab:cd", "a TLS config keeps its fingerprints");
 	}
-	using url = some(TokioConnectConfig.urlGet(connect), "urlGet");
+	using url = some(moq.optionUrlCloneRef(TokioConnectConfig.urlGet(connect)), "urlGet");
 	expect(Url.toString(url) === "https://relay.example:4443/demo", "a URL prints as Rust's");
 	// A `Vec<String>`, as an array.
 	expect(moq.ALPNS().length > 0, "a constant slice crosses as an array");
@@ -433,13 +433,17 @@ function config(): void {
 	{
 		using listen = TokioListenConfig.default$();
 		TokioListenConfig.bindSet(listen, bind);
-		const kept = TokioListenConfig.bindGet(listen);
+		const kept = moq.optionTokioListenBindCloneRef(TokioListenConfig.bindGet(listen));
 		expect(kept !== undefined && TokioListenBind.eq(kept, bind), "a listener's config keeps its bind");
 	}
 	// TLS files, as OS paths, and fingerprints, as strings: none by default.
 	{
 		using tls = TokioTlsConnect.default$();
-		expect(TokioTlsConnect.rootGet(tls).length === 0 && TokioTlsConnect.fingerprintGet(tls).length === 0, "a default TLS config lists none");
+		expect(
+			moq.vecPathCloneRef(TokioTlsConnect.rootGet(tls)).length === 0 &&
+				moq.vecStringCloneRef(TokioTlsConnect.fingerprintGet(tls)).length === 0,
+			"a default TLS config lists none",
+		);
 	}
 }
 
@@ -449,18 +453,18 @@ async function session(): Promise<void> {
 	// promise settling once moq-tokio's fallback runtime wakes it from its threads.
 	using served = moq.tokioOriginSpawn();
 	using live = ok(OriginProducer.route(served, std.str("live"), OriginRouteOptions.default$()), "route");
-	using liveBroadcast = OriginRoute.broadcast(live);
+	const liveBroadcast = OriginRoute.broadcast(live);
 	using liveTrack = some(BroadcastProducer.createTrack(liveBroadcast, std.str("video"), undefined), "createTrack");
 	ok(TrackProducer.writeFrame(liveTrack, FrameFrame.new$(Timestamp.unscaled(0), ascii("hello"))), "writeFrame");
 
 	using serverConfig = TokioServerConfig.default$();
 	{
-		using listen = TokioServerConfig.listenGet(serverConfig);
+		using listen = TokioListenConfig.clone(TokioServerConfig.listenGet(serverConfig));
 		TokioListenConfig.bindSet(listen, {
 			tag: "Addr",
 			_0: { tag: "V6", _0: { ip: { octets: new Uint8Array(16) }, port: 0, flowinfo: 0, scopeId: 0 } },
 		});
-		using tls = TokioListenConfig.tlsGet(listen);
+		using tls = TokioTlsListen.clone(TokioListenConfig.tlsGet(listen));
 		TokioTlsListen.generateSet(tls, [std.str("localhost")]);
 		TokioListenConfig.tlsSet(listen, tls);
 		TokioServerConfig.listenSet(serverConfig, listen);
@@ -475,7 +479,7 @@ async function session(): Promise<void> {
 	using connect = TokioConnectConfig.default$();
 	TokioConnectConfig.urlSet(connect, ok(Url.parse(std.str(`moqt://localhost:${port}`)), "Url.parse"));
 	{
-		using insecure = TokioConnectConfig.tlsGet(connect);
+		using insecure = TokioTlsConnect.clone(TokioConnectConfig.tlsGet(connect));
 		TokioTlsConnect.insecureSet(insecure, true);
 		TokioConnectConfig.tlsSet(connect, insecure);
 	}

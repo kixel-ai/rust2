@@ -19,7 +19,3 @@ Implementation and verification:
 - **`AbortSignal`:** add `withSignal(signal: AbortSignal): this` (immediate abort handling if `signal.aborted` is already true, plus listener cleanup on settle) to `std.Call<T>`, testing cancellation propagation and absence of listener leaks.
 - **Transferable byte typing:** ensure owned byte copies returned by `std.Bytes.slice()`, `ReadonlyBytes.slice()`, and `std.copyBytes()` are typed strictly as `Uint8Array<ArrayBuffer>` (backed by standalone `ArrayBuffer`s safe for `WebTransport`, `WebCodecs`, `SubtleCrypto`, and `postMessage` transfer lists), distinct from `ReadonlyBytes` and `Uint8Array<ArrayBufferLike>` (`rust2-ts` crate-boundary non-slab emission and verification are implemented in [prune-std-and-boundary-ref](/quest/m4/ts-simplify/prune-std-and-boundary-ref.md)).
 - **Type-checker hygiene:** verify all generated `.ts` / `.d.ts` output under `isolatedDeclarations` and `erasableSyntaxOnly` and benchmark `tsc` 7.0 (`tsgo`) type-checking time on large exports.
-
-## Required
-
-- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m0/web/ts-surface.md) - defines `@rust2/std`'s `ReadonlyBytes` and `std.Result` surface this extends

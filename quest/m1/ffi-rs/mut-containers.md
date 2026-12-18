@@ -61,7 +61,6 @@ Decided 2026-12-15 (maintainer, `/quest-back` + pre-start `quest advise`): ✅ s
 ## Required
 
 - [Native-feeling Ref and RefMut surfaces per binding](/quest/m1/ffi-native-surfaces/README.md) - migrates non-web bindings onto `std_ref` (via `ffi-refs/values`) before all-binding mutable container handles
-- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m0/web/ts-surface.md) - migrates TypeScript onto `std_ref` before all-binding mutable container handles
 
 ## Related
 

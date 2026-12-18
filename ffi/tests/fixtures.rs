@@ -711,12 +711,13 @@ fn assert_only_entries(lib: &Path, entries: &[&str]) {
 fn api_exports() {
 	let api = api_host();
 	let listed = std::fs::read_to_string(api.out.join("exports.txt")).unwrap();
-	// What only C calls builds only under `c`, so Swift's, Go's, and the web's libraries lack it.
+	// What only C and Web call builds under `c` or `web` (and `node` internally), so Swift's
+	// and Go's libraries lack it.
 	for only in [
-		"api_ref_bytes c",
-		"api_buf_as_ref c",
-		"api_str_as_ref c",
-		"api_Book_title_ref c",
+		"api_ref_bytes c web",
+		"api_buf_as_ref c web",
+		"api_str_as_ref c web",
+		"api_Book_title_ref c web",
 	] {
 		assert!(listed.lines().any(|line| line == only), "exports.txt lacks `{only}`");
 	}
@@ -3880,6 +3881,10 @@ fn web() -> &'static Web {
 			&manifest_dir().join("tests").join("protocol.ts"),
 			&dir.join("protocol.ts"),
 		);
+		step::copy(
+			&manifest_dir().join("tests").join("ts_surface.ts"),
+			&dir.join("ts_surface.ts"),
+		);
 		step::write(&dir.join("tsconfig.json"), TSCONFIG);
 		Web {
 			dir,
@@ -3996,7 +4001,15 @@ fn batched<'a>(what: &str, output: &Output, cases: &[&'a str]) -> BTreeMap<&'a s
 /// The cases of `tests/api.ts`, and of `tests/node.ts`, that run in one process of a
 /// runtime, as [`batch`] says: the rest count what the collector or a teardown frees, or,
 /// as Node's `futures` does, load another copy of the binding.
-const SHARED_CASES: [&str; 6] = ["transcript", "payloads", "outputs", "closed", "bounds", "checks"];
+const SHARED_CASES: [&str; 7] = [
+	"transcript",
+	"payloads",
+	"outputs",
+	"refs",
+	"closed",
+	"bounds",
+	"checks",
+];
 
 /// The cases of `tests/api.ts` that must pass, after its transcript: `owned`, `bytes`, and
 /// `unload collected` check what the garbage collector frees, so only a runtime exposing it
@@ -4074,6 +4087,13 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 		outputs.stdout,
 		native::outputs(),
 		"{runtime}'s outputs differ from the native ones"
+	);
+	let refs = ran(Some("refs"));
+	assert!(refs.ok, "{runtime}'s refs failed:\n{}", refs.stderr);
+	assert_eq!(
+		refs.stdout,
+		native::refs(),
+		"{runtime}'s refs differ from the native ones"
 	);
 	for (case, message) in WEB_BROKEN {
 		let run = ran(Some(case));
@@ -4288,7 +4308,7 @@ fn web_instances() {
 		&dir.join("call-cancel.ts"),
 	);
 	// `TSCONFIG`'s options, over the script and both bindings.
-	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],
+	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],
 	"exclude": ["web/*.d.ts"]"#;
 	assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
 	let tsconfig = TSCONFIG.replace(
@@ -4352,7 +4372,7 @@ fn clock_web() -> &'static ClockWeb {
 		step::mirror(&out.join("web"), &dir.join("web"));
 		install_std(&dir);
 		step::copy(&manifest_dir().join("tests").join("clock.ts"), &dir.join("clock.ts"));
-		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],"#;
+		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],"#;
 		assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
 		step::write(
 			&dir.join("tsconfig.json"),
@@ -4430,7 +4450,8 @@ fn host_web() -> &'static HostWeb {
 		step::mirror(&out.join("web"), &dir.join("web"));
 		install_std(&dir);
 		step::copy(&manifest_dir().join("tests").join("host.ts"), &dir.join("host.ts"));
-		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],"#;
+		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],"#;
+		assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
 		step::write(
 			&dir.join("tsconfig.json"),
 			TSCONFIG.replace(files, r#""include": ["host.ts", "web/*.ts"],"#),
@@ -4665,6 +4686,12 @@ fn node_dir() -> &'static Path {
 		);
 		step::write(&dir.join("protocol.ts"), node_protocol_script());
 		step::write(
+			&dir.join("ts_surface.ts"),
+			std::fs::read_to_string(manifest_dir().join("tests").join("ts_surface.ts"))
+				.unwrap()
+				.replace("./web/", "./node/"),
+		);
+		step::write(
 			&dir.join("transcript.ts"),
 			transcript::typescript::emit(transcript(), transcript::typescript::Binding::Node),
 		);
@@ -4772,6 +4799,11 @@ fn api_node() {
 			printed["outputs"],
 			native::outputs(),
 			"{runtime}'s outputs differ from the native ones"
+		);
+		assert_eq!(
+			printed["refs"],
+			native::refs(),
+			"{runtime}'s refs differ from the native ones"
 		);
 		for case in NODE_CASES {
 			let output = ran(case, &[case], true);
@@ -4981,7 +5013,7 @@ const TSCONFIG: &str = r#"{
 		"skipLibCheck": true,
 		"types": []
 	},
-	"include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],
+	"include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],
 	"exclude": ["web/*.d.ts"]
 }
 "#;
@@ -6490,7 +6522,7 @@ impl LockBase {
 		} = self;
 		let targets: &[&str] = targets;
 		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
-		assert_eq!(json["rules"], 4, "the baseline is stamped");
+		assert_eq!(json["rules"], 5, "the baseline is stamped");
 		json["rules"] = 3.into();
 		let path = dir.join("checked.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -6520,7 +6552,7 @@ impl LockBase {
 		// `Meter::add` borrows a meter exclusively, so each call took a status already.
 		assert!(!predates("lock::Meter"), "{stderr}");
 		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
-		json["rules"] = 5.into();
+		json["rules"] = 6.into();
 		let path = dir.join("later.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
 		let args = ["--baseline".as_ref(), path.as_os_str()];
@@ -6529,7 +6561,7 @@ impl LockBase {
 		assert!(!output.status.success(), "a later baseline passed");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(
-			stderr.contains("follows the C ABI's rules 5, which a later rust2-ffi wrote"),
+			stderr.contains("follows the C ABI's rules 6, which a later rust2-ffi wrote"),
 			"{stderr}"
 		);
 	}

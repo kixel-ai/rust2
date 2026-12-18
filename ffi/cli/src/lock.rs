@@ -659,12 +659,18 @@ impl<'a> Entry<'a> {
 			})
 			.collect();
 		let carried = |ty: &Ty| matches!(ty, Ty::Ref(_) | Ty::BytesRef | Ty::StrRef);
+		let ret_desc = |name: &str, ty: &Ty| match ty {
+			Ty::BytesRef => format!("{name} (bytes)"),
+			_ => name.into(),
+		};
 		if carried(&call.ret) {
-			refs.push("what it returns".into());
+			refs.push(ret_desc("what it returns", &call.ret));
 		}
 		for (name, ty) in &call.params {
-			if matches!(ty, Ty::Out(inner) if carried(inner)) {
-				refs.push(name.clone());
+			if let Ty::Out(inner) = ty
+				&& carried(inner)
+			{
+				refs.push(ret_desc(name, inner));
 			}
 		}
 		let entry = Self {
@@ -1540,6 +1546,16 @@ mod tests {
 				"checked borrows: self, key (view or loan), what it returns, and now self, key (view or loan)"
 			)),
 			"{found:?}"
+		);
+
+		let mut bytes_ret = base.clone();
+		bytes_ret.objects[0].methods[0].ok = Type::Ref(crate::ir::Mutability::Not, Box::new(Type::Bytes));
+		let old = whats(breaks(&bytes_ret, 4, &bytes_ret, "lock"));
+		assert!(
+			old.iter().any(|w| w.contains(
+				"checked borrows: self, key (view or loan), what it returns, and now self, key (view or loan), what it returns (bytes)"
+			)),
+			"{old:?}"
 		);
 	}
 

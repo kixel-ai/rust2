@@ -21,10 +21,6 @@ Implementation:
 - **Verification:**
   - Add negative tests proving user JS can no longer forge invalid UTF-8 `Str` via `strFromRust` or mutate a `Str`'s backing `Uint8Array` via `strUtf8`, plus differential tests and `bench/ffi` measurements on Node, Chromium, and Firefox.
 
-## Required
-
-- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m0/web/ts-surface.md) - lands ABI-2 `@rust2/std` surface first
-
 ## Related
 
 - [Rewrite rust2-node as a direct native Node-API binding](/quest/m1/node-native-api.md) - relies on sealed `@rust2/std` `Str` invariants before passing `std.Str` through `Buf::text()`

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x25224a512971fcd6ULL)
+#define API_CONTRACT ((uint64_t)0xa28e38c2e143bdfdULL)
 uint64_t api_contract(void);
 #ifndef API_H_TYPES
 #define API_H_TYPES
@@ -3998,7 +3998,7 @@ api_option_Stamp api_Message_stamp_get_ref(api_Message_ref self, std_status *sta
 void api_Message_stamp_set(api_Message *self, api_option_Stamp value, std_status *status);
 void api_Message_stamp_set_ref(api_Message_mut self, api_option_Stamp value, std_status *status);
 API_MUST_USE std_buf api_Message_payload_get(const api_Message *self, std_status *status);
-api_bytes_ref api_Message_payload_get_ref(api_Message_ref self, std_status *status);
+std_bytes_ref api_Message_payload_get_ref(api_Message_ref self, std_status *status);
 void api_Message_payload_set(api_Message *self, std_buf value, std_status *status);
 void api_Message_payload_set_ref(api_Message_mut self, std_buf value, std_status *status);
 API_MUST_USE api_Message *api_Message_new(api_option_Stamp stamp, std_buf payload);

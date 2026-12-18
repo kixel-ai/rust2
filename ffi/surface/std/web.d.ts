@@ -197,6 +197,87 @@ export declare function registerCall(call: Call<unknown>, cancel: () => void): v
 export declare function callCancel(promise: Promise<unknown>): (() => void) | undefined;
 export declare function ready<T>(value: T): Call<T>;
 export declare function failed<T>(error: unknown): Call<T>;
+declare const refBrand: unique symbol;
+declare const refMutBrand: unique symbol;
+declare const ownedBrand: unique symbol;
+declare const sliceBrand: unique symbol;
+declare const sliceMutBrand: unique symbol;
+declare const strBrand: unique symbol;
+declare const fixedLenBrand: unique symbol;
+declare const rustTagBrand: unique symbol;
+export type Tagged<T, Tag extends string> = T & {
+    readonly [rustTagBrand]: Tag;
+};
+export interface str {
+    readonly [strBrand]: "str";
+}
+export type FixedArray<T, N extends number> = readonly T[] & {
+    readonly [fixedLenBrand]: N;
+};
+export type DeepReadonly<T> = T extends string | number | boolean | bigint | symbol | undefined | null | ((...args: never[]) => unknown) | U64Limbs | I64Limbs | U128Limbs | I128Limbs | F32Nan | F64Nan | Str | Char | Bytes | NonZero<Integer> | Ref<unknown> | Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | BigUint64Array | BigInt64Array | Float32Array | Float64Array ? T : T extends ReadonlyMap<infer K, infer V> ? ReadonlyMap<DeepReadonly<K>, DeepReadonly<V>> : T extends ReadonlySet<infer V> ? ReadonlySet<DeepReadonly<V>> : T extends readonly [infer H, ...infer Rest] ? readonly [DeepReadonly<H>, ...DeepReadonly<Rest>] : T extends readonly (infer U)[] ? readonly DeepReadonly<U>[] : {
+    readonly [K in keyof T]: DeepReadonly<T[K]>;
+};
+export interface Ref<out T> {
+    readonly [refBrand]: () => T;
+}
+export interface RefMut<in out T> extends Ref<T> {
+    readonly [refMutBrand]: (value: T) => T;
+}
+export interface Owned<in out T> extends RefMut<T> {
+    readonly [ownedBrand]: (value: T) => T;
+    [Symbol.dispose](): void;
+}
+export interface Slice<out T> extends Ref<readonly T[]> {
+    readonly [sliceBrand]: () => T;
+    readonly length: number;
+}
+export interface SliceMut<in out T> extends Slice<T>, RefMut<readonly T[]> {
+    readonly [sliceMutBrand]: (value: T) => T;
+}
+export interface ReadonlyBytes extends Slice<Tagged<number, "u8">> {
+    readonly length: number;
+    at(index: number): number | undefined;
+    slice(start?: number, end?: number): Uint8Array<ArrayBuffer>;
+    subarray(start?: number, end?: number): ReadonlyBytes;
+    [Symbol.iterator](): IterableIterator<number>;
+}
+export interface StrRef extends Ref<str> {
+    readonly length: number;
+    toString(): string;
+    toJSON(): string;
+    utf8(): Uint8Array<ArrayBuffer>;
+    asBytes(): ReadonlyBytes;
+}
+export interface OwnedRef<out T> extends Ref<T>, Disposable {
+}
+export interface OwnedRefMut<in out T> extends RefMut<T>, Disposable {
+}
+export interface OwnedSlice<out T> extends Slice<T>, Disposable {
+}
+export interface OwnedReadonlyBytes extends ReadonlyBytes, Disposable {
+}
+export interface OwnedStrRef extends StrRef, Disposable {
+}
+export declare function copyBytes(bytes: ReadonlyBytes): Uint8Array<ArrayBuffer>;
+export interface RawRef {
+    readonly ptr: number | bigint;
+    readonly len: number | bigint;
+    readonly node: number | bigint;
+    readonly epoch: bigint;
+}
+export interface RefOps {
+    check(): void;
+    readBytes(ptr: number | bigint, len: number, node: number | bigint, epoch: bigint): Uint8Array<ArrayBuffer>;
+    free(raw: RawRef, token: unknown): void;
+}
+export declare function refMake<T>(raw: RawRef, ops: RefOps, tag: string, length?: number, keep?: unknown): Ref<T>;
+export declare function refMakeOwned<T>(raw: RawRef, ops: RefOps, tag: string, token: unknown, length?: number): OwnedRef<T>;
+export declare function bytesRefMake(raw: RawRef, ops: RefOps, length?: number, keep?: unknown): ReadonlyBytes;
+export declare function bytesRefMakeOwned(raw: RawRef, ops: RefOps, token: unknown, length?: number): OwnedReadonlyBytes;
+export declare function strRefMake(raw: RawRef, ops: RefOps, length?: number, keep?: unknown): StrRef;
+export declare function strRefMakeOwned(raw: RawRef, ops: RefOps, token: unknown, length?: number): OwnedStrRef;
+export declare function refRead(v: unknown, ops: RefOps, tag?: string): RawRef | null | undefined;
+export declare function isRef(v: unknown): boolean;
 export type Stream<T> = AsyncIterableIterator<T>;
 export declare function values<T>(next: () => Call<unknown>, none: unknown, fallible: boolean): Stream<T>;
 export {};

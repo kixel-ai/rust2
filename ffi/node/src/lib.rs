@@ -54,7 +54,22 @@ fn glue(input: NodeGlue<'_>) -> String {
 	};
 	calls.insert(format!("{prefix}_buf_free"), sig(vec![buf.clone()], void, false));
 	calls.insert(format!("{prefix}_buf_copy"), sig(vec![buf.clone()], buf.clone(), true));
-	calls.insert(format!("{prefix}_buf_clone"), sig(vec![buf.clone()], buf, true));
+	calls.insert(format!("{prefix}_buf_clone"), sig(vec![buf.clone()], buf.clone(), true));
+	let bytes_ref = (Ty::BytesRef, Cross::Copy);
+	let str_ref = (Ty::StrRef, Cross::Copy);
+	let status = (Ty::Out(Box::new(Ty::Status)), Cross::Offset);
+	calls.insert(
+		format!("{prefix}_buf_as_ref"),
+		sig(vec![buf.clone()], bytes_ref.clone(), true),
+	);
+	calls.insert(format!("{prefix}_str_as_ref"), sig(vec![buf.clone()], str_ref, true));
+	calls.insert(
+		format!("{prefix}_ref_bytes"),
+		NodeSig {
+			what: "ReadonlyBytes".to_string(),
+			..sig(vec![bytes_ref, status], buf, true)
+		},
+	);
 	calls.insert(
 		format!("{prefix}_contract"),
 		sig(vec![], (Ty::Int(Int::U64), Cross::Big), true),

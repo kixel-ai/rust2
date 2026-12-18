@@ -223,14 +223,14 @@ export class Handle<T extends string = string> {
  * it is still open when the addon holds it and no value the call gives is given in vain: a
  * closed one throws.
  */
-export function open(handle: Handle): number {
+export function open(handle: Handle<any>): number {
 	const p = handle.p;
 	if (p === CLOSED) throw new Error(`${handle.k.name} is closed`);
 	return p;
 }
 
 /** [open] of a handle, or 0 for none. */
-export function openOr(handle: Handle | undefined): number {
+export function openOr(handle: Handle<any> | undefined): number {
 	return handle === undefined ? 0 : open(handle);
 }
 // #endregion node handles
@@ -258,6 +258,42 @@ function external(delta: number): void {
 	w.$external(delta);
 }
 // #endregion node lends
+
+// #region node refs
+/** Offset of `epoch_and_kind` in `std_ref`: 24 on 64-bit Node (32 bytes). */
+const REF_EPOCH = 24;
+/** Size of `std_ref` in bytes. */
+const REF_SIZE = 32;
+
+function rawRefRead(p: number): RawRef {
+	return {
+		ptr: addrGet(p),
+		len: lenGet(p + WORD),
+		node: addrGet(p + 2 * WORD),
+		epoch: dv().getBigUint64(p + REF_EPOCH, true),
+	};
+}
+
+function rawRefWrite(p: number, r: RawRef): void {
+	addrPut(p, r.ptr as Addr);
+	lenPut(p + WORD, Number(r.len));
+	addrPut(p + 2 * WORD, r.node as Addr);
+	dv().setBigUint64(p + REF_EPOCH, r.epoch, true);
+}
+
+/** Write a call-scoped null-lender `std_ref` for an owned handle at `p` (zero allocation). */
+function putOwnedHandleRef(p: number, h: Handle<any>, mut: boolean): void {
+	putHandle(p, h);
+	lenPut(p + WORD, 0);
+	addrPut(p + 2 * WORD, NULL);
+	dv().setBigUint64(p + REF_EPOCH, mut ? 1n : 0n, true);
+}
+
+/** Validate `arg` (`std_bytes_ref`) through `{prefix}_ref_bytes` and write the copied `Buf` at `rp`. */
+function callRefBytes(rp: number, arg: number): void {
+	w[`${inst.prefix}_ref_bytes`](rp, arg);
+}
+// #endregion node refs
 
 // #region node hooks
 /** Tell the addon how many tokens JavaScript holds, once that changes, as a call it makes reads. */
@@ -356,7 +392,7 @@ export function i64Plain(v: i64): i64 {
 }
 
 /** Write at `p` the handle `h`, or null for none, held until the running call returns: a closed one throws. */
-export function putHandle(p: number, h: Handle | undefined): void {
+export function putHandle(p: number, h: Handle<any> | undefined): void {
 	if (h === undefined) return addrPut(p, NULL);
 	if (!w.$put(p, h.p)) throw new Error(`${h.k.name} is closed`);
 	held.push(h);

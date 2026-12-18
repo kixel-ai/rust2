@@ -6,7 +6,11 @@
 
 import * as a from "./a/index.ts";
 import * as b from "./b/index.ts";
+import * as ABook from "./a/Book.ts";
+import * as AShelf from "./a/Shelf.ts";
+import * as BBook from "./b/Book.ts";
 import * as BChannel from "./b/Channel.ts";
+import * as std from "@rust2/std";
 import { cancelSibling } from "./call-cancel.ts";
 
 // Node's globals, which the binding's types leave out.
@@ -100,5 +104,24 @@ const copied = b.prefixed(small, undefined);
 check(b.len(small) === 10 && same(copied.slice(), new Uint8Array(10).fill(4)), "a's copied bytes cross into b");
 close(copied);
 close(small);
+
+// ReadonlyBytes and StrRef cross into another instance's call-scoped views via safe copy,
+// while escaping/strict Ref parameters reject foreign-instance refs.
+using aBytesRef = a.bufAsRef(enc("hello"));
+const found = b.find(aBytesRef, enc("ell"));
+check(found !== undefined && found[0] === 1 && found[1] === 3, "a's ReadonlyBytes crosses into b's view");
+using aStrRef = a.strAsRef(std.str("cross"));
+using bBook = BBook.new(aStrRef, 42);
+check(BBook.title(bBook).toString() === "cross", "a's StrRef crosses into b's view");
+throws(() => b.head(aBytesRef, 2), "a borrow from another instance cannot cross as a reference", "a's ReadonlyBytes refuses b's escaping head");
+throws(() => b.firstWord(aStrRef), "a borrow from another instance cannot cross as a reference", "a's StrRef refuses b's escaping firstWord");
+using aShelf = AShelf.new(std.str("s"));
+AShelf.add(aShelf, ABook.new(std.str("x"), 7));
+const aBookRef = AShelf.book(aShelf, 0);
+throws(
+	() => BBook.pages(aBookRef as unknown as std.Ref<BBook.Book>),
+	"a borrow from another instance cannot cross as a reference",
+	"a's Ref<Book> refuses b's Book.pages",
+);
 
 console.log("ok");

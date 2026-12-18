@@ -286,7 +286,7 @@ pub enum Lent {
 }
 
 /// Mutable containers need their own owning conversion.
-pub(crate) fn mutable_value(ty: &Type) -> bool {
+pub fn mutable_value(ty: &Type) -> bool {
 	matches!(ty, Type::List(Collection::Array(_), _))
 		|| !matches!(ty, Type::Vec | Type::String | Type::Bytes | Type::List(_, _))
 }
@@ -429,7 +429,8 @@ pub struct Future {
 /// status to every call taking a handle. Revision 2 added strict value borrows.
 /// Revision 3 added consuming conversions for values holding handles.
 /// Revision 4 tags non-escaping shared value arguments on checked twins.
-pub const RULES: u32 = 4;
+/// Revision 5 returns borrowed `&Bytes` as `std_bytes_ref` on checked twins.
+pub const RULES: u32 = 5;
 
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.
@@ -678,9 +679,9 @@ pub(crate) const CFG: &str = "rust2_ffi_target";
 pub struct Abi<'a> {
 	rules: u32,
 	/// The value types a twin borrows, keyed by the stem of their C helpers.
-	pub(crate) values: BTreeMap<String, Type>,
+	pub values: BTreeMap<String, Type>,
 	/// The view and loan arms of each tagged C argument.
-	pub(crate) views: BTreeMap<String, (Ty, Ty)>,
+	pub views: BTreeMap<String, (Ty, Ty)>,
 	pub api: &'a Api,
 	/// The library's name as [`prefix`] makes it a C name's first segment.
 	pub prefix: String,
@@ -2049,7 +2050,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// Each Rust type needs its own wrapper, even where C uses a single struct for several.
-	pub(crate) fn value_stem(&self, ty: &Type) -> String {
+	pub fn value_stem(&self, ty: &Type) -> String {
 		let name = self.renamed(Item::Value(ty.clone()), || match ty {
 			Type::Str => self.rt("str"),
 			_ => self.rt(&self.exact(ty)),
@@ -2058,7 +2059,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// Shared and exclusive conversions must advertise when they consume handles.
-	pub(crate) fn value_conversions(&self, ty: &Type) -> (&'static str, &'static str) {
+	pub fn value_conversions(&self, ty: &Type) -> (&'static str, &'static str) {
 		if self.holds_handles(ty) {
 			("into_ref", "into_mut")
 		} else {
@@ -2067,7 +2068,7 @@ impl<'a> Abi<'a> {
 	}
 
 	/// Whether a checked value can be read back with ToOwned (a slice yields a Vec).
-	pub(crate) fn clone_value(&self, ty: &Type) -> bool {
+	pub fn clone_value(&self, ty: &Type) -> bool {
 		match ty {
 			Type::Object(i) => {
 				let object = &self.api.objects[*i];
@@ -2222,7 +2223,11 @@ impl<'a> Abi<'a> {
 						None
 					}
 					Type::Ref(m, inner) if lent && (*m == Mutability::Mut || !self.api.auto_copy(inner)) => {
-						self.referent(inner, *m).map(|lent| Back { m: *m, lent, optional })
+						let lent = match (*m, &**inner) {
+							(Mutability::Not, Type::Bytes) if self.rules >= 5 => Some(Lent::Bytes),
+							_ => self.referent(inner, *m),
+						};
+						lent.map(|lent| Back { m: *m, lent, optional })
 					}
 					_ => None,
 				}
@@ -2325,6 +2330,7 @@ impl<'a> Abi<'a> {
 			let inputs = call.params.len() - 1;
 			start.params[..inputs].clone_from_slice(&call.params[..inputs]);
 		}
+		export.held = export.call.name.clone();
 		Some(Twin {
 			export,
 			receiver,

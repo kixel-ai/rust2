@@ -21,7 +21,6 @@ Implement the iterator design the [Ref and iterator spike](/bench/ffi/refs.md) s
 ## Required
 
 - [Native-feeling Ref and RefMut surfaces per binding](/quest/m1/ffi-native-surfaces/README.md) - migrates non-C bindings (including Python `Loan[T]`, via `ffi-refs/values`) onto `std_ref` before all-binding iterator export
-- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m0/web/ts-surface.md) - migrates TypeScript (`rust2-wasm` and `rust2-node`) onto `std_ref` before all-binding iterator export
 
 ## Closes
 

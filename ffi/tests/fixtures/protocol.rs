@@ -396,7 +396,7 @@ fn protocol_profiles() {
 	use model::{Op, Outcome, Status};
 	for seed in 0..4096u64 {
 		// Fibonacci hashing spreads consecutive seeds over the flags' bits.
-		let bits = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 44;
+		let bits = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 43;
 		let on = |bit: u16| bits & 1 << bit != 0;
 		let profile = Profile {
 			threads: on(0),
@@ -415,7 +415,8 @@ fn protocol_profiles() {
 			consumes: on(13),
 			pooled: on(14),
 			drain: on(15),
-			pending: match bits >> 16 & 3 {
+			borrowed_refs: on(16),
+			pending: match bits >> 17 & 3 {
 				0 => 0,
 				1 => 1,
 				_ => usize::MAX,

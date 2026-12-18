@@ -95,3 +95,24 @@ fn constant_url() {
 	assert_eq!(constant_local("URL"), "URL$");
 	assert_eq!(constant_local("LIMIT"), "LIMIT");
 }
+
+#[test]
+fn emits_std_declarations() {
+	let (js, dts) = emit("std.ts", STD).unwrap();
+	assert!(dts.contains("export interface Ref<out T>"), "{dts}");
+	assert!(
+		dts.contains("export interface RefMut<in out T> extends Ref<T>"),
+		"{dts}"
+	);
+	assert!(
+		dts.contains("export interface Owned<in out T> extends RefMut<T>"),
+		"{dts}"
+	);
+	assert!(
+		dts.contains("export interface ReadonlyBytes extends Slice<Tagged<number, \"u8\">>"),
+		"{dts}"
+	);
+	assert!(dts.contains("export interface StrRef extends Ref<str>"), "{dts}");
+	assert!(dts.contains("export type DeepReadonly<T>"), "{dts}");
+	assert!(js.contains("export function copyBytes"), "{js}");
+}

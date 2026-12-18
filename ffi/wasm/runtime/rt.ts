@@ -10,13 +10,34 @@ import {
 	bytesClosed,
 	bytesFromCopy,
 	bytesFromLender,
+	bytesRefMake,
+	bytesRefMakeOwned,
 	bytesRelease,
 	callCancel,
 	Cancelled,
 	failed,
 	i64OfBig,
+	type Owned,
+	type OwnedReadonlyBytes,
+	type OwnedRef,
+	type OwnedRefMut,
+	type OwnedSlice,
+	type OwnedStrRef,
+	type RawRef,
+	type ReadonlyBytes,
+	type Ref,
+	refMake,
+	refMakeOwned,
+	type RefMut,
+	type RefOps,
+	refRead,
 	registerCall,
+	type Slice,
+	type SliceMut,
 	statusError,
+	type StrRef,
+	strRefMake,
+	strRefMakeOwned,
 	u64Of,
 	u64OfBig,
 	type Call,
@@ -296,7 +317,7 @@ let top = 0;
 /** What did not fit, each its pointer, size, and alignment, freed as the stack falls back. */
 const big: number[] = [];
 /** The handles, and lent bytes, each running call holds, released once it returns. */
-const held: (Handle | Bytes)[] = [];
+const held: (Handle<any> | Bytes)[] = [];
 /** Views this frame will give Rust once lowering can no longer throw. */
 const shares: [number, Lent][] = [];
 /** The tokens of what each running call lends Rust, forgotten once it returns. */
@@ -386,7 +407,7 @@ const REGISTERED = -1;
 const UNREGISTERED = -2;
 
 /** Put `x` in the nursery, pushing out the oldest: its slot. */
-function nurse(x: Handle | Lent): number {
+function nurse(x: Handle<any> | Lent): number {
 	const { nursery } = inst;
 	const i = inst.next;
 	inst.next = (i + 1) & (NURSERY - 1);
@@ -397,7 +418,7 @@ function nurse(x: Handle | Lent): number {
 }
 
 /** Push `x` out of the nursery, registering it unless disposed. */
-function evict(x: Handle | Lent): void {
+function evict(x: Handle<any> | Lent): void {
 	if (x instanceof Handle) x.evict();
 	else lentEvict(x);
 }
@@ -429,7 +450,7 @@ function watch(): void {
 watch();
 
 // Its brand, which a class field keyed by a symbol would not declare without a type checker.
-export interface Handle<T extends string = string> {
+export interface Handle<T extends string = string> extends Owned<Handle<T>> {
 	readonly [brand]: T;
 }
 
@@ -559,14 +580,14 @@ export class Handle<T extends string = string> {
 }
 
 /** `handle`'s pointer, held until the running call returns: a closed one throws. */
-export function hold(handle: Handle): number {
+export function hold(handle: Handle<any>): number {
 	const p = handle.hold();
 	held.push(handle);
 	return p;
 }
 
 /** [hold] of a handle, or 0 for none. */
-export function holdOr(handle: Handle | undefined): number {
+export function holdOr(handle: Handle<any> | undefined): number {
 	return handle === undefined ? 0 : hold(handle);
 }
 
@@ -860,10 +881,332 @@ export function strLent(p: number): Str {
 }
 
 /** A copy of the bytes of the buffer Rust returned at `p`, which it frees. */
-export function bytes_(p: number): Uint8Array {
-	const out = bytesLent(p);
+export function bytes_(p: number): Uint8Array<ArrayBuffer> {
+	const out = bytesLent(p) as Uint8Array<ArrayBuffer>;
 	w[`${inst.prefix}_buf_free`](p);
 	return out;
+}
+
+// Checked Rust borrows over `std_ref`: zero-allocation call-scoped null-lender `std_ref` for
+// owned handles at the FFI boundary, single-check forwarding of existing `Ref`/`RefMut`, and
+// disposable value-node / buffer conversions.
+
+// #region web refs
+/** Offset of `epoch_and_kind` in `std_ref`: 16 on wasm32 (24 bytes). */
+const REF_EPOCH = 16;
+/** Size of `std_ref` in bytes. */
+const REF_SIZE = 24;
+
+function rawRefRead(p: number): RawRef {
+	return {
+		ptr: addrGet(p),
+		len: lenGet(p + WORD),
+		node: addrGet(p + 2 * WORD),
+		epoch: dv().getBigUint64(p + REF_EPOCH, true),
+	};
+}
+
+function rawRefWrite(p: number, r: RawRef): void {
+	addrPut(p, r.ptr as Addr);
+	lenPut(p + WORD, Number(r.len));
+	addrPut(p + 2 * WORD, r.node as Addr);
+	dv().setUint32(p + 12, 0, true);
+	dv().setBigUint64(p + REF_EPOCH, r.epoch, true);
+}
+
+/** Write a call-scoped null-lender `std_ref` for an owned handle at `p` (zero allocation). */
+function putOwnedHandleRef(p: number, h: Handle<any>, mut: boolean): void {
+	addrPut(p, hold(h));
+	lenPut(p + WORD, 0);
+	addrPut(p + 2 * WORD, NULL);
+	dv().setUint32(p + 12, 0, true);
+	dv().setBigUint64(p + REF_EPOCH, mut ? 1n : 0n, true);
+}
+
+/** Validate `arg` (`std_bytes_ref`) through `{prefix}_ref_bytes` and write the copied `Buf` at `rp`. */
+function callRefBytes(rp: number, arg: number): void {
+	const st = alloc(4, 4);
+	dv().setInt32(st, 0, true);
+	s.d++;
+	w[`${inst.prefix}_ref_bytes`](rp, arg, st);
+	s.d--;
+	status(st, "ReadonlyBytes");
+}
+// #endregion web refs
+
+type RefFreeToken =
+	| { readonly kind: "value"; readonly free: string; readonly g: number; readonly raw: RawRef }
+	| { readonly kind: "buf"; readonly owner: Addr; readonly g: number };
+
+const refCollected = new FinalizationRegistry<RefFreeToken>((token) => {
+	if (token.g !== gen || !live()) return;
+	freeRefToken(token);
+});
+
+function freeRefToken(token: RefFreeToken): void {
+	const m = enter();
+	try {
+		if (token.kind === "value") {
+			const p = alloc(REF_SIZE, 8);
+			rawRefWrite(p, token.raw);
+			s.d++;
+			w[token.free](p);
+			s.d--;
+		} else {
+			const buf = alloc(3 * WORD, WORD);
+			lenPut(buf, 0);
+			lenPut(buf + WORD, 0);
+			addrPut(buf + 2 * WORD, token.owner);
+			s.d++;
+			w[`${inst.prefix}_buf_free`](buf);
+			s.d--;
+		}
+	} finally {
+		leave(m);
+	}
+}
+
+function makeRefOps(g: number): RefOps {
+	return {
+		check() {
+			if (g !== gen) throw unloaded("Ref");
+		},
+		readBytes(ptr, len, node, epoch) {
+			if (g !== gen) throw unloaded("ReadonlyBytes");
+			const m = enter();
+			try {
+				const arg = alloc(REF_SIZE, 8);
+				rawRefWrite(arg, { ptr, len, node, epoch });
+				const rp = alloc(3 * WORD, WORD);
+				callRefBytes(rp, arg);
+				return bytes_(rp);
+			} finally {
+				leave(m);
+			}
+		},
+		free(_raw, token) {
+			const t = token as RefFreeToken;
+			if (t.g !== gen || !live()) {
+				refCollected.unregister(t);
+				return;
+			}
+			freeRefToken(t);
+			refCollected.unregister(t);
+		},
+	};
+}
+
+/**
+ * Write a `std_ref` at `p`: forwards an existing `Ref`/`RefMut`'s 4 words via a single check
+ * (validating its Rust ABI `tag`), or produces a call-scoped null-lender `std_ref` directly
+ * from an owned `Handle` with zero wrapper allocation (validating `kind` when provided).
+ */
+export function refPut(p: number, v: unknown, mut: boolean, tag: string, kind?: Kind): void {
+	const raw = refRead(v, inst.refOps, tag);
+	if (raw !== undefined) {
+		if (raw === null) throw new Error("a borrow from another instance cannot cross as a reference");
+		rawRefWrite(p, raw);
+		return;
+	}
+	if (kind === undefined) {
+		throw new TypeError(v instanceof Handle ? `expected Ref<${tag}>, got ${v.k.name}` : `expected Ref<${tag}>`);
+	}
+	if (!(v instanceof Handle)) throw new TypeError(`expected ${kind.name}`);
+	if (v.k !== kind) {
+		throw new TypeError(`expected ${kind.name}, got ${v.k.name}`);
+	}
+	putOwnedHandleRef(p, v, mut);
+}
+
+/** Write a tagged `Ty::View` for `&[u8]`: loan arm when `v` is a `ReadonlyBytes` of this instance, else view arm. */
+export function viewPutBytes(p: number, offset: number, v: Uint8Array | Bytes | ReadonlyBytes): void {
+	const raw = refRead(v, inst.refOps, "bytes");
+	if (raw !== undefined) {
+		if (raw !== null) {
+			dv().setUint8(p, 0);
+			rawRefWrite(p + offset, raw);
+			return;
+		}
+		dv().setUint8(p, 1);
+		putBytes(p + offset, (v as ReadonlyBytes).slice());
+		return;
+	}
+	dv().setUint8(p, 1);
+	putBytes(p + offset, v as Uint8Array | Bytes);
+}
+
+/** Write a tagged `Ty::View` for `&str`: loan arm when `v` is a `StrRef` of this instance, else view arm. */
+export function viewPutStr(p: number, offset: number, v: Str | StrRef): void {
+	const raw = refRead(v, inst.refOps, "str");
+	if (raw !== undefined) {
+		if (raw !== null) {
+			dv().setUint8(p, 0);
+			rawRefWrite(p + offset, raw);
+			return;
+		}
+		dv().setUint8(p, 1);
+		putBytes(p + offset, (v as StrRef).utf8());
+		return;
+	}
+	dv().setUint8(p, 1);
+	putStr(p + offset, v as Str);
+}
+
+/**
+ * Write the tag (and loan arm, if `v` is a `Ref` matching `tag`) of a `Ty::View` for a record
+ * or slice: returns `true` if the loan arm was written, `false` if the caller must write the
+ * view arm.
+ */
+export function viewPutRef(p: number, offset: number, v: unknown, tag: string): boolean {
+	const raw = refRead(v, inst.refOps, tag);
+	if (raw === undefined) {
+		if (v instanceof Handle) throw new TypeError(`expected ${tag}, got ${v.k.name}`);
+		dv().setUint8(p, 1);
+		return false;
+	}
+	if (raw === null) throw new Error("a borrow from another instance cannot cross as a reference");
+	dv().setUint8(p, 0);
+	rawRefWrite(p + offset, raw);
+	return true;
+}
+
+/** Read a non-owning `Ref<T>` returned at `p`, keeping `keep` strongly reachable against GC. */
+export function refGet<T>(p: number, tag: string, keep?: unknown): Ref<T> {
+	const raw = rawRefRead(p);
+	return refMake<T>(raw, inst.refOps, tag, Number(raw.len), keep);
+}
+
+/** Read an optional non-owning `Ref<T>` returned at `p` (null `ptr` is `undefined`). */
+export function refGetOr<T>(p: number, tag: string, keep?: unknown): Ref<T> | undefined {
+	const raw = rawRefRead(p);
+	return raw.ptr === NULL ? undefined : refMake<T>(raw, inst.refOps, tag, Number(raw.len), keep);
+}
+
+/** Read a non-owning `RefMut<T>` returned at `p`. */
+export function refMutGet<T>(p: number, tag: string, keep?: unknown): RefMut<T> {
+	return refGet<T>(p, tag, keep) as unknown as RefMut<T>;
+}
+
+/** Read an optional non-owning `RefMut<T>` returned at `p`. */
+export function refMutGetOr<T>(p: number, tag: string, keep?: unknown): RefMut<T> | undefined {
+	return refGetOr<T>(p, tag, keep) as unknown as RefMut<T> | undefined;
+}
+
+/** Read a non-owning `Slice<T>` returned at `p`. */
+export function sliceGet<T>(p: number, tag: string, keep?: unknown): Slice<T> {
+	const raw = rawRefRead(p);
+	return refMake<readonly T[]>(raw, inst.refOps, tag, Number(raw.len), keep) as unknown as Slice<T>;
+}
+
+/** Read an optional non-owning `Slice<T>` returned at `p`. */
+export function sliceGetOr<T>(p: number, tag: string, keep?: unknown): Slice<T> | undefined {
+	const raw = rawRefRead(p);
+	return raw.ptr === NULL ? undefined : (refMake<readonly T[]>(raw, inst.refOps, tag, Number(raw.len), keep) as unknown as Slice<T>);
+}
+
+/** Read a non-owning `SliceMut<T>` returned at `p`. */
+export function sliceMutGet<T>(p: number, tag: string, keep?: unknown): SliceMut<T> {
+	return sliceGet<T>(p, tag, keep) as unknown as SliceMut<T>;
+}
+
+/** Read an optional non-owning `SliceMut<T>` returned at `p`. */
+export function sliceMutGetOr<T>(p: number, tag: string, keep?: unknown): SliceMut<T> | undefined {
+	return sliceGetOr<T>(p, tag, keep) as unknown as SliceMut<T> | undefined;
+}
+
+/** Read a non-owning `ReadonlyBytes` returned at `p`. */
+export function bytesRefGet(p: number, keep?: unknown): ReadonlyBytes {
+	const raw = rawRefRead(p);
+	return bytesRefMake(raw, inst.refOps, Number(raw.len), keep);
+}
+
+/** Read an optional non-owning `ReadonlyBytes` returned at `p`. */
+export function bytesRefGetOr(p: number, keep?: unknown): ReadonlyBytes | undefined {
+	const raw = rawRefRead(p);
+	return raw.ptr === NULL ? undefined : bytesRefMake(raw, inst.refOps, Number(raw.len), keep);
+}
+
+/** Read a non-owning `StrRef` returned at `p`. */
+export function strRefGet(p: number, keep?: unknown): StrRef {
+	const raw = rawRefRead(p);
+	return strRefMake(raw, inst.refOps, Number(raw.len), keep);
+}
+
+/** Read an optional non-owning `StrRef` returned at `p`. */
+export function strRefGetOr(p: number, keep?: unknown): StrRef | undefined {
+	const raw = rawRefRead(p);
+	return raw.ptr === NULL ? undefined : strRefMake(raw, inst.refOps, Number(raw.len), keep);
+}
+
+/** Read a disposable owned value-node `OwnedRef<T>` returned at `p`, freed by `free`. */
+export function ownedRefGet<T>(p: number, free: string, tag: string, len?: number): OwnedRef<T> {
+	const raw = rawRefRead(p);
+	const token: RefFreeToken = { kind: "value", free, g: gen, raw };
+	const r = refMakeOwned<T>(raw, inst.refOps, tag, token, len ?? Number(raw.len));
+	refCollected.register(r, token, token);
+	return r;
+}
+
+/** Read a disposable owned value-node `OwnedRefMut<T>` returned at `p`, freed by `free`. */
+export function ownedRefMutGet<T>(p: number, free: string, tag: string, len?: number): OwnedRefMut<T> {
+	return ownedRefGet<T>(p, free, tag, len) as unknown as OwnedRefMut<T>;
+}
+
+/** Read a disposable owned slice value-node `OwnedSlice<T>` returned at `p`, freed by `free`. */
+export function ownedSliceGet<T>(p: number, free: string, tag: string, len: number): OwnedSlice<T> {
+	return ownedRefGet<readonly T[]>(p, free, tag, len) as unknown as OwnedSlice<T>;
+}
+
+/** Own a Rust buffer copy of `data` as a disposable `ReadonlyBytes` (`&[u8]`). */
+export function bufAsRef(data: Uint8Array | Bytes): OwnedReadonlyBytes {
+	const m = enter();
+	try {
+		const src = alloc(3 * WORD, WORD);
+		putBytes(src, data);
+		const ownedBuf = alloc(3 * WORD, WORD);
+		s.d++;
+		w[`${inst.prefix}_buf_copy`](ownedBuf, src);
+		s.d--;
+		const owner = addrGet(ownedBuf + 2 * WORD);
+		const len = lenGet(ownedBuf + WORD);
+		const rp = alloc(REF_SIZE, 8);
+		s.d++;
+		w[`${inst.prefix}_buf_as_ref`](rp, ownedBuf);
+		s.d--;
+		const raw = rawRefRead(rp);
+		const token: RefFreeToken = { kind: "buf", owner, g: gen };
+		const r = bytesRefMakeOwned(raw, inst.refOps, token, len);
+		refCollected.register(r, token, token);
+		return r;
+	} finally {
+		leave(m);
+	}
+}
+
+/** Own a Rust UTF-8 buffer copy of `text` as a disposable `StrRef` (`&str`). */
+export function strAsRef(text: Str): OwnedStrRef {
+	const m = enter();
+	try {
+		const src = alloc(3 * WORD, WORD);
+		putStr(src, text);
+		const ownedBuf = alloc(3 * WORD, WORD);
+		s.d++;
+		w[`${inst.prefix}_buf_copy`](ownedBuf, src);
+		s.d--;
+		const owner = addrGet(ownedBuf + 2 * WORD);
+		const len = lenGet(ownedBuf + WORD);
+		const rp = alloc(REF_SIZE, 8);
+		s.d++;
+		w[`${inst.prefix}_str_as_ref`](rp, ownedBuf);
+		s.d--;
+		const raw = rawRefRead(rp);
+		const token: RefFreeToken = { kind: "buf", owner, g: gen };
+		const r = strRefMakeOwned(raw, inst.refOps, token, len);
+		refCollected.register(r, token, token);
+		return r;
+	} finally {
+		leave(m);
+	}
 }
 
 /**
@@ -1738,7 +2081,7 @@ type Instance = {
 	/** What holds each borrow a call takes past it, as an error names it, by the C name `<prefix>_status_holder` gives. */
 	readonly holders: Readonly<Record<string, string>>;
 	/** The nursery, oldest at [next] once full. Each knows its slot, so disposing clears it. */
-	readonly nursery: (Handle | Lent | undefined)[];
+	readonly nursery: (Handle<any> | Lent | undefined)[];
 	next: number;
 	/** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
 	readonly tokens: Map<number, unknown>;
@@ -1761,6 +2104,8 @@ type Instance = {
 	readonly streams: readonly [TextDecoder, TextDecoder];
 	/** The one timer the module's clock arms, for the earliest of kio's deadlines, if any, which `reset` clears. */
 	deadline: ReturnType<typeof setTimeout> | undefined;
+	/** Operations this instance provides to `@rust2/std` ref wrappers. */
+	readonly refOps: RefOps;
 };
 
 /** A new instance's state, of the library of C prefix `prefix` and glue namespace `space`. */
@@ -1781,6 +2126,7 @@ function instance(prefix: string, space: string, holders: Readonly<Record<string
 		text: { out: "", err: "" },
 		streams: [new TextDecoder("utf-8", { ignoreBOM: true }), new TextDecoder("utf-8", { ignoreBOM: true })],
 		deadline: undefined,
+		refOps: makeRefOps(gen),
 	};
 }
 
