@@ -7,19 +7,20 @@
 // How `using` in the script reaches the page is the bundle's: `bun` is Bun's bundler, which
 // lowers it; `native` leaves it to the engine; `esbuild` and `tsc` lower it as a consumer's
 // build would, to the helper that falls back to `Symbol.for("Symbol.dispose")` and to the one
-// that throws without `Symbol.dispose`, which stable Safari lacks.
+// that throws without `Symbol.dispose`, which stable Safari lacks. `prebuilt` serves a bundle
+// another bundler already made, `<script>.js` in the directory, beside its assets.
 //
-// usage: bun browser.ts <chromium|firefox|webkit> <bun|native|esbuild|tsc> <script-dir> <script> <module.wasm> <out-dir> <case>...
+// usage: bun browser.ts <chromium|firefox|webkit> <bun|native|esbuild|tsc|prebuilt> <script-dir> <script> <module.wasm> <out-dir> <case>...
 // where the script is `<script>.ts` in the directory, and a case is `-` for none, as api.ts's
 // transcript.
 
-import { mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 const [browser, lowering, dirArg, script, wasmPath, outArg, ...cases] = process.argv.slice(2);
 if (!browser || !lowering || !dirArg || !script || !wasmPath || !outArg || cases.length === 0) {
 	throw new Error(
-		"usage: browser.ts <chromium|firefox|webkit> <bun|native|esbuild|tsc> <script-dir> <script> <module.wasm> <out-dir> <case>...",
+		"usage: browser.ts <chromium|firefox|webkit> <bun|native|esbuild|tsc|prebuilt> <script-dir> <script> <module.wasm> <out-dir> <case>...",
 	);
 }
 const out = resolve(outArg);
@@ -70,6 +71,9 @@ switch (lowering) {
 		await build("esbuild", join(emitted, `${script}.js`), "--bundle", "--format=esm", "--target=esnext", `--alias:@rust2/std=${std}`, `--outfile=${bundle}`);
 		break;
 	}
+	case "prebuilt":
+		await cp(dirArg, out, { recursive: true });
+		break;
 	default:
 		throw new Error(`no lowering ${lowering}`);
 }

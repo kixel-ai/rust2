@@ -30,11 +30,11 @@ pub fn emit(name: &str, ts: &str) -> Result<(String, String), String> {
 	if !parsed.diagnostics.is_empty() {
 		return Err(fail("parse", &parsed.diagnostics));
 	}
-	// Each import of a neighbor, `"./<name>.ts"`, names its `.js` file instead: the same
-	// length, so every span the parse found still holds.
+	// Each import of a neighbor, `"./<name>.ts"` or a crate entry's `"../../<name>.ts"`, names
+	// its `.js` file instead: the same length, so every span the parse found still holds.
 	let mut source = ts.to_string();
 	for (specifier, requests) in &parsed.module_record.requested_modules {
-		if !(specifier.starts_with("./") && specifier.ends_with(".ts")) {
+		if !((specifier.starts_with("./") || specifier.starts_with("../")) && specifier.ends_with(".ts")) {
 			continue;
 		}
 		for request in requests {

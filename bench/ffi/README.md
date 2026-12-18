@@ -1866,7 +1866,7 @@ At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and t
 | `ad55afde` | 13.14 MiB |
 
 The module still builds at `opt-level = "s"`, so the growth is moq's.
-`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints the module's size, so a bisect runs it at each commit, comparing its own runs rather than these tables.
+`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints each tarball's size, so a bisect runs it at each commit, comparing its own runs rather than these tables. With crate family packages, the aggregate's tarball holds the JavaScript and every Wasm module, so compare it only across commits that pack the same layout.
 
 With the moq pin unchanged, rust2 alone then grew the module.
 Packaging it the same way at each rust2 commit, on the toolchain each built the module with then (the nightly, before [kixel-ai/rust2#1618](https://github.com/kixel-ai/rust2/pull/1618) made the root workspace stable), put the growth in the Wasm module's exported functions, whose TypeScript stayed at 5.23 MiB:

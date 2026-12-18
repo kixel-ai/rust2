@@ -339,8 +339,11 @@ dropped for the other target's span where the file differs.
 
 Export the facade once for the whole family. The C umbrella also splits into
 `include/<prefix>/<crate>.h` headers sharing `rt.h`. Each package exposes its
-own items and uses the same handles as its siblings. Swift, Kotlin and Python
-write the per-crate entry points under their respective `packages/` directories.
+own items and uses the same handles as its siblings. Swift, Kotlin, Python and
+the web binding write the per-crate entry points under their respective
+`packages/` directories: `web/packages/<crate>/index.ts` re-exports the crate's
+items from `web/`'s own modules, so every crate shares one module, its memory
+and handles, `load()` and `unload()`.
 The [release builder](release/README.md#crate-families) assembles the packages.
 
 For separate roots, export the lower crate first, then pass its output
@@ -2135,7 +2138,8 @@ Without a source it loads `<prefix>.wasm` beside `index.ts`, through
 `new URL("./<prefix>.wasm", import.meta.url)`, which Vite and webpack follow into the bundle;
 a `file:` URL is read through Node's file system, where `process.getBuiltinModule` finds one,
 since Node's `fetch` refuses the scheme. A runtime with source phase imports, Node 24 and
-Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead.
+Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead, which a crate
+family's release holds in its aggregate package.
 
 `web/` is an npm package too, since Node strips no type under `node_modules`
 ([nodejs#57215](https://github.com/nodejs/node/issues/57215)): beside each `.ts` the
@@ -2474,7 +2478,7 @@ just ffi shapes   # round-trip every sampled type shape in every language, as th
 just ffi corpus   # census, export, and bind each crate of corpus/crates.txt through a facade, as the nightly does; it runs their build scripts
 just ffi corpus-update  # take corpus/crates.txt afresh from crates.io's top crates, and resolve corpus/Cargo.lock
 just ffi protocol # run longer protocol scripts from more seeds through the C ABI and every binding, as the nightly does
-nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, and the clock fixture's, as the nightly runs them
+nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, the clock and family fixtures', and the family's Vite and webpack bundles, as the nightly runs them
 nix develop .#android --command just ffi android  # the Kotlin test, shrunk by R8, under CheckJNI on the Android device adb reaches
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
 nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, and TypeScript on Node over the wasm32 stand-in and over the Node-API addon
