@@ -247,6 +247,8 @@ fn fixture_reads() -> Vec<PathBuf> {
 		.filter(|path| !path.ends_with("target"))
 		.collect();
 	reads.push(workspace_dir().join("rust-toolchain.toml"));
+	// rust2-web-host, which the host fixture depends on by path from outside the fixtures.
+	reads.push(manifest_dir().parent().unwrap().join("web").join("host"));
 	reads.extend(cargo_config(&fixtures_dir()));
 	reads.sort();
 	reads
@@ -866,6 +868,10 @@ fn typed_refs(api: &HostGlue) {
 		"api_Book_pages_ref(api_Book_as_ref(book), &status)",
 	));
 	for (i, (call, expected)) in [
+		("api_len_ref((api_str_arg){.is_view = true, .view = buf}, &status)", "api_bytes_arg"),
+		("api_Shelf_titled_ref(api_Shelf_as_ref(shelf), (api_str_arg){.is_view = true, .view = buf}, &status)", "std_str_ref"),
+		("api_parse_cert_ref((api_str_arg){.is_view = true, .view = buf}, NULL, NULL, &status)", "std_str_ref"),
+		("api_byte_len_ref((api_bytes_arg){.is_view = true, .view = buf}, &status)", "std_bytes_ref"),
 		("api_first_word_ref(api_buf_as_ref(buf), &status)", "std_str_ref"),
 		("api_vec_view_ref(api_bytes_as_ref(buf), &status)", "api_vec_u8_ref"),
 		("api_bytes_view_ref(api_buf_as_ref(buf), &status)", "api_bytes_ref"),
@@ -881,15 +887,15 @@ fn typed_refs(api: &HostGlue) {
 		("api_Book_pages_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
 		("api_Book_pages_ref(api_buf_as_ref(buf), &status)", "api_Book_ref"),
 		(
-			"api_Book_retitle_ref(api_Book_as_ref(book), api_str_as_ref(buf), &status)",
+			"api_Book_retitle_ref(api_Book_as_ref(book), (api_str_arg){.loan = api_str_as_ref(buf)}, &status)",
 			"api_Book_mut",
 		),
 		(
-			"api_Book_retitle_ref(api_Shelf_as_mut(shelf), api_str_as_ref(buf), &status)",
+			"api_Book_retitle_ref(api_Shelf_as_mut(shelf), (api_str_arg){.loan = api_str_as_ref(buf)}, &status)",
 			"api_Book_mut",
 		),
 		(
-			"api_Book_retitle_ref(api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status), api_str_as_ref(buf), &status)",
+			"api_Book_retitle_ref(api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status), (api_str_arg){.loan = api_str_as_ref(buf)}, &status)",
 			"api_Book_mut",
 		),
 		("api_Book_clone_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
@@ -4328,6 +4334,12 @@ fn clock_web() -> &'static ClockWeb {
 		export("clock", &out, &[WEB], &[]);
 		let glue = std::fs::read_to_string(out.join("src").join("lib.rs")).unwrap();
 		assert!(glue.contains("crate::web::clock()"), "the C functions enter no clock");
+		// It reaches no host module, so its binding carries none of their shims.
+		let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
+		assert!(
+			!host.contains("#region"),
+			"the clock's binding carries host shims:\n{host}"
+		);
 		let target = root.join("glue-web");
 		run(cargo()
 			.args(["build", "--quiet", "--locked", "--manifest-path"])
@@ -4378,6 +4390,123 @@ fn web_clock() {
 		}
 		let ran = run(cmd.arg("clock.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
 		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s clock");
+	}
+}
+
+/// The host fixture's web binding, beside a copy of `tests/host.ts` type-checked by `tsc`,
+/// and its module, as [`clock_web`] builds the clock fixture's.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct HostWeb {
+	dir: PathBuf,
+	wasm: PathBuf,
+}
+
+fn host_web() -> &'static HostWeb {
+	static BUILT: OnceLock<HostWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "host-web", || {
+		let root = scratch().join("host");
+		let out = root.join("out");
+		export("host", &out, &[WEB], &[]);
+		// It reaches both host modules, through `Js`'s drop and `JsPromise`, so its binding
+		// carries both, and each only once.
+		let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
+		for module in host_modules() {
+			let region = format!("// #region host {module}\n");
+			assert_eq!(
+				host.matches(&region).count(),
+				1,
+				"the binding's host.ts carries {module}:\n{host}"
+			);
+		}
+		let target = root.join("glue-web");
+		run(cargo()
+			.args(["build", "--quiet", "--locked", "--manifest-path"])
+			.arg(out.join("Cargo.toml"))
+			.arg("--target-dir")
+			.arg(&target)
+			.args(["--target", WEB, "--features", "web"])
+			.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
+		let dir = root.join("web");
+		step::mirror(&out.join("web"), &dir.join("web"));
+		install_std(&dir);
+		step::copy(&manifest_dir().join("tests").join("host.ts"), &dir.join("host.ts"));
+		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],"#;
+		step::write(
+			&dir.join("tsconfig.json"),
+			TSCONFIG.replace(files, r#""include": ["host.ts", "web/*.ts"],"#),
+		);
+		replayed(
+			"tsc/web-host",
+			&[&dir],
+			Command::new("tsc").arg("-p").arg(&dir),
+			true,
+			false,
+		);
+		HostWeb {
+			dir,
+			wasm: target.join(WEB).join("debug").join("host.wasm"),
+		}
+	})
+}
+
+/// The host fixture exported for this host instead, whose every binding but the web's leaves
+/// out each function taking or returning a JavaScript object: the header declares none, and
+/// the glue builds them only under its `web` feature, so the native library links though
+/// what it keeps still drops one, which off the web never exists.
+#[test]
+fn host_native() {
+	let root = scratch().join("host").join("native");
+	let out = root.join("out");
+	export("host", &out, &[], &[]);
+	let header = std::fs::read_to_string(out.join("include").join("host.h")).unwrap();
+	assert!(
+		header.contains("host_release(") && header.contains("host_sleep("),
+		"{header}"
+	);
+	for js in ["host_echo(", "host_copy(", "host_hold(", "host_close(", "host_within("] {
+		assert!(!header.contains(js), "the header declares {js}");
+	}
+	let exports = std::fs::read_to_string(out.join("exports.txt")).unwrap();
+	assert!(exports.lines().any(|line| line == "host_echo web"), "{exports}");
+	run(cargo()
+		.args(["build", "--quiet", "--locked", "--manifest-path"])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(root.join("glue"))
+		.args(["--features", "c"])
+		.env("RUSTFLAGS", "-D warnings"));
+}
+
+/// Each host module the runtime's `host.ts` implements, by its region.
+fn host_modules() -> Vec<String> {
+	let host = std::fs::read_to_string(manifest_dir().join("wasm/runtime/host.ts")).unwrap();
+	let modules: Vec<String> = (host.lines())
+		.filter_map(|line| line.strip_prefix("// #region host "))
+		.map(str::to_string)
+		.collect();
+	assert!(!modules.is_empty(), "host.ts implements no host module");
+	modules
+}
+
+/// JavaScript objects and promises a crate holds through rust2-web-host, on Node, Deno, and
+/// Bun, by `tests/host.ts`: an object crosses by its token both ways, checked by `instanceof`
+/// as it crosses in, and Rust's drop frees the token or closes the object; a promise is a
+/// future woken on a microtask, whose drop before it settles unsubscribes and cancels a
+/// `std.Call`, which a deadline on the module's clock composes with, and which an unloaded
+/// module never wakes.
+#[test]
+fn web_host() {
+	let web = host_web();
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env", "--v8-flags=--expose-gc"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("host.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s host");
 	}
 }
 
@@ -4789,6 +4918,31 @@ fn clock_browsers() {
 		let line = String::from_utf8_lossy(&output.stdout);
 		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
 		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s clock: {ran}");
+	}
+}
+
+/// `web_host`'s check in headless Chromium, Firefox, and WebKit, as `clock_browsers` runs
+/// `web_clock`'s: Firefox and WebKit expose no garbage collector, so the script skips what
+/// only a collection shows there.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn host_browsers() {
+	let web = host_web();
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("host")
+			.arg(&web.wasm)
+			.arg(scratch().join("host").join(format!("{browser}-{lowering}")))
+			.arg("-"));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s host: {ran}");
 	}
 }
 
@@ -5926,6 +6080,15 @@ fn lacks() {
 	let binding: String = (std::fs::read_dir(out.join("web")).unwrap())
 		.map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
 		.collect();
+	// The host modules' functions, each a method of its module's object.
+	let host = std::fs::read_to_string(manifest_dir().join("wasm/runtime/host.ts")).unwrap();
+	let hosted = |module: &str, name: &str| {
+		let Some(at) = host.find(&format!("// #region host {module}\n")) else {
+			return false;
+		};
+		let region = &host[at..];
+		region[..region.find("// #endregion").unwrap()].contains(&format!("\n\t{name}("))
+	};
 	let mut lacking = BTreeSet::new();
 	for payload in wasmparser::Parser::new(0).parse_all(&wasm) {
 		if let wasmparser::Payload::ImportSection(section) = payload.unwrap() {
@@ -5934,7 +6097,7 @@ fn lacks() {
 				let has = match import.module {
 					"rust2" => binding.contains(import.name),
 					"wasi_snapshot_preview1" => implemented.contains(&import.name),
-					_ => false,
+					module => hosted(module, import.name),
 				};
 				if !has {
 					lacking.insert(format!("{}.{}", import.module, import.name));
@@ -6319,16 +6482,27 @@ impl LockBase {
 		);
 	}
 
-	/// A baseline from before an export stamped the C ABI's rules, when a call took a status
-	/// only for a handle some export borrowed exclusively, moved, or lent, breaks at each
-	/// object no export did, whose calls each gain one, and at no other.
-	fn unstamped(&self) {
+	/// A checked-only baseline loses the old argument shape. An unstamped
+	/// baseline also predates a status on every call taking a handle.
+	fn rule_changes(&self) {
 		let LockBase {
 			dir, targets, before, ..
 		} = self;
 		let targets: &[&str] = targets;
 		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
-		assert_eq!(json["rules"], 3, "the baseline is stamped");
+		assert_eq!(json["rules"], 4, "the baseline is stamped");
+		json["rules"] = 3.into();
+		let path = dir.join("checked.json");
+		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("checked");
+		let output = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&path]);
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			stderr.contains("text, key, what it returns, and now text, key (view or loan), what it returns"),
+			"{stderr}"
+		);
+
 		json.as_object_mut().unwrap().remove("rules");
 		let path = dir.join("unstamped.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -6346,7 +6520,7 @@ impl LockBase {
 		// `Meter::add` borrows a meter exclusively, so each call took a status already.
 		assert!(!predates("lock::Meter"), "{stderr}");
 		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
-		json["rules"] = 4.into();
+		json["rules"] = 5.into();
 		let path = dir.join("later.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
 		let args = ["--baseline".as_ref(), path.as_os_str()];
@@ -6355,7 +6529,7 @@ impl LockBase {
 		assert!(!output.status.success(), "a later baseline passed");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(
-			stderr.contains("follows the C ABI's rules 4, which a later rust2-ffi wrote"),
+			stderr.contains("follows the C ABI's rules 5, which a later rust2-ffi wrote"),
 			"{stderr}"
 		);
 	}
@@ -6479,6 +6653,10 @@ impl LockBase {
 			"a broken export wrote its API"
 		);
 		let errors = errors(&next).join("\n") + "\n";
+		assert!(
+			errors.contains("text, key (view or loan), what it returns, and now text, key, what it returns"),
+			"{errors}"
+		);
 		let expected = manifest_dir().join("fixtures/lock/expected.txt");
 		let source = "lock/src/lib.rs";
 		if std::env::var_os("UPDATE_EXPECT").is_some() {
@@ -6522,7 +6700,7 @@ fn lock() {
 		Box::new(|| base.older()),
 		Box::new(|| base.added()),
 		Box::new(|| base.legacy()),
-		Box::new(|| base.unstamped()),
+		Box::new(|| base.rule_changes()),
 		Box::new(|| base.respelled()),
 		Box::new(|| base.renames()),
 		Box::new(|| base.closures()),

@@ -17,6 +17,5 @@ rust2-c = { path = "../c" }
 rust2-ir = { path = "../ir" }
 serde_json = "1.0.154"
 
-# The nightly workspace builds this crate by path.
 [lints.clippy]
 allow_attributes_without_reason = "warn"

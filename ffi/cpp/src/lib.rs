@@ -339,6 +339,7 @@ impl<'a> Header<'a> {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!("::std::array<::std::uint8_t, {n}>"),
 			Type::I128 => format!("::{}::i128", self.ns),
 			Type::NonZeroU128 => format!("::{}::non_zero_u128", self.ns),
@@ -666,6 +667,7 @@ impl<'a> Header<'a> {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!("{d}::lower_array<::{}>({e})", abi.array(*n)),
 			Type::I128 => format!("{d}::lower_i128({e})"),
 			Type::NonZeroU128 => format!("{e}.get()"),

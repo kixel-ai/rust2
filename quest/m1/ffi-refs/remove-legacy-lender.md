@@ -8,7 +8,7 @@ Non-goals: changing `std_ref`'s four-word ABI, `<T>_as_ref`/`<T>_as_mut` and `<p
 
 ## Plan
 
-Decided 2026-12-16 (maintainer): Preserve the [shared C adapter](/quest/m1/ffi-refs/non-escaping-spike.md) when renaming the checked twins. Delete the legacy functions without losing [call-scoped views](/bench/ffi/views.md#parameter-rule) or mixed-input coverage.
+Decided 2026-12-16 (maintainer): Preserve the shared C adapter when renaming the checked twins. Delete the legacy functions without losing [call-scoped views](/bench/ffi/views.md#parameter-rule) or mixed-input coverage.
 
 Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.md](/quest/m1/ffi-refs/README.md)). This quest runs last, after the last binding migrates: each language's quest in ffi-native-surfaces switches over in place with no dual surface, and C keeps its `_ref` names and legacy forms until this quest deletes them (rejected: deleting now with refusals in unmigrated bindings; one XL PR migrating every binding).
 
@@ -21,6 +21,6 @@ Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.m
 - [C++23](/quest/m1/ffi-native-surfaces/cpp23.md) - moves C++ off C's legacy forms
 - [Swift 6.4](/quest/m1/ffi-native-surfaces/swift64.md) - moves Swift off C's legacy forms
 - [Go](/quest/m1/ffi-native-surfaces/go.md) - moves Go off C's legacy forms
-- [TypeScript](/quest/m1/ffi-native-surfaces/ts.md) - moves web off C's legacy forms and Node off `Object::lent`/`Lender`
+- [TypeScript](/quest/m0/web/ts-surface.md) - moves web off C's legacy forms and Node off `Object::lent`/`Lender`
 - [Python](/quest/m1/ffi-native-surfaces/python.md) - moves Python off `Object::lent`/`Lender`
 - [Kotlin](/quest/m1/ffi-native-surfaces/kotlin.md) - moves Kotlin off `Object::lent`/`Lender`

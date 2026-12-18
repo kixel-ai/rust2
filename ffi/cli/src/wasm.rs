@@ -8,6 +8,9 @@ pub(crate) fn host() -> Result<String, String> {
 		target: rust2_wasm::TARGET.into(),
 		name: "the web target".into(),
 		wasi: rust2_wasm::wasi().iter().map(|s| s.to_string()).collect(),
+		modules: (rust2_wasm::host_imports().into_iter())
+			.map(|(module, functions)| (module.to_string(), functions.iter().map(|f| f.to_string()).collect()))
+			.collect(),
 	})
 	.map_err(|e| e.to_string())
 }

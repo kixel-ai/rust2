@@ -146,6 +146,8 @@ class SelectTests(unittest.TestCase):
             (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
             (["web/kodecs/src/video.rs"], ["lint", "quest", "web", "ts"]),
             (["web/kodecs/harness/src/audio.rs"], ["lint", "quest", "web", "ts"]),
+            # The host fixture's export builds rust2-web-host for the web module.
+            (["web/host/src/lib.rs"], ["lint", "quest", "web", "ffi"]),
             (["web/rustfmt.toml"], EVERYTHING),
             (["web/zlib/src/native.rs"], ["lint", "quest", "zlib", "interop", "ts"]),
             (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "zlib", "ts"]),

@@ -6,3 +6,60 @@ fn wasi_lists_only_host_methods() {
 	assert!(!wasi().contains(&"path_open"));
 	assert!(!wasi().contains(&"load"));
 }
+
+#[test]
+fn host_lists_each_module_and_its_functions() {
+	let imports = host_imports();
+	assert_eq!(
+		imports["rust2-web/handle@1"],
+		[
+			"handle_clone",
+			"handle_clone_object",
+			"handle_drop",
+			"handle_close",
+			"handle_is"
+		]
+	);
+	assert_eq!(
+		imports["rust2-web/promise@1"],
+		["promise_watch", "promise_poll", "promise_cancel"]
+	);
+	// host.ts's own `imports` names every module it holds, as the binding's does.
+	let tail = &HOST[HOST.rfind("export const imports").unwrap()..];
+	for name in imports.keys() {
+		assert!(tail.contains(&format!("\"{name}\": ")), "host.ts's imports lack {name}");
+	}
+}
+
+#[test]
+fn host_finds_the_object_its_imports_name() {
+	let host = "import * as rt from \"./rt.ts\";\n\n// #region host x/y@1\nconst shared = {\n\thelper(): void {},\n};\nconst module = {\n\tcall(): void {},\n};\n// #endregion host x/y@1\n\n/** imports */\nexport const imports: Record<string, Record<string, (...args: never[]) => unknown>> = {\n\t\"x/y@1\": module,\n};\n";
+	let (_, modules) = parse_host(host);
+	assert_eq!(modules.len(), 1);
+	assert_eq!(modules[0].object, "module");
+	assert_eq!(modules[0].functions, ["call"]);
+}
+
+#[test]
+fn host_carries_only_the_modules_reached() {
+	let file = |files: &[(String, String)], name: &str| {
+		files
+			.iter()
+			.find(|(n, _)| n == name)
+			.map(|(_, text)| text.clone())
+			.unwrap()
+	};
+	let none = host(&Default::default()).unwrap();
+	let ts = file(&none, "host.ts");
+	assert!(!ts.contains("#region") && !ts.contains("from \"./rt.ts\""), "{ts}");
+	assert!(file(&none, "host.js").contains("export const imports = {}"));
+	let handle = host(&["rust2-web/handle@1".to_string()].into()).unwrap();
+	let ts = file(&handle, "host.ts");
+	assert!(ts.contains("handle_clone(") && !ts.contains("promise_watch("), "{ts}");
+	let js = file(&handle, "host.js");
+	assert!(
+		js.contains("\"rust2-web/handle@1\": handle") && !js.contains("promise"),
+		"{js}"
+	);
+	assert!(host(&["rust2-web/fetch@1".to_string()].into()).is_err());
+}

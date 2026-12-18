@@ -15,7 +15,13 @@ fn main() {
 	};
 	if target.ends_with("-linux-gnu") {
 		let object = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("coverage.o");
-		let status = Command::new(env::var_os("RUSTC").unwrap())
+		let mut coverage = Command::new(env::var_os("RUSTC").unwrap());
+		if target == "aarch64-unknown-linux-gnu" {
+			// rustc appends this object after ld.bfd has searched compiler_builtins.
+			// Inline the atomic loop so it needs neither a helper nor LSE.
+			coverage.arg("-Ctarget-feature=-outline-atomics");
+		}
+		let status = coverage
 			.args([
 				"--crate-type=lib",
 				"--edition=2024",

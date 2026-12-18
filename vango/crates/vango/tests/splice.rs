@@ -656,11 +656,59 @@ fn running_hard_link_keeps_its_baseline() {
 	assert_eq!(ws.app(), "hello 1 42 <7> 1");
 }
 
+#[cfg(target_os = "macos")]
+struct LockedSession {
+	path: PathBuf,
+	permissions: fs::Permissions,
+}
+
+#[cfg(target_os = "macos")]
+impl LockedSession {
+	fn lock(path: PathBuf) -> Self {
+		use std::os::unix::fs::PermissionsExt;
+
+		let permissions = fs::metadata(&path).unwrap().permissions();
+		let session = Self { path, permissions };
+		fs::set_permissions(&session.path, fs::Permissions::from_mode(0o000)).unwrap();
+		assert_eq!(
+			fs::read_dir(&session.path).unwrap_err().kind(),
+			std::io::ErrorKind::PermissionDenied
+		);
+		session
+	}
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for LockedSession {
+	fn drop(&mut self) {
+		let restored = fs::set_permissions(&self.path, self.permissions.clone());
+		// A second panic during cleanup would abort and hide the original failure.
+		if !std::thread::panicking() {
+			restored.unwrap();
+		}
+	}
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn partial_session_setup_restores_permissions_on_unwind() {
+	let dir = tempfile::tempdir().unwrap();
+	let path = dir.path().join("session");
+	fs::create_dir(&path).unwrap();
+	let original = fs::metadata(&path).unwrap().permissions();
+	let panic = std::panic::catch_unwind(|| {
+		let _locked = LockedSession::lock(path.clone());
+		panic!("interrupted setup");
+	})
+	.unwrap_err();
+	assert_eq!(panic.downcast_ref::<&str>(), Some(&"interrupted setup"));
+	assert_eq!(fs::metadata(&path).unwrap().permissions(), original);
+	dir.close().unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn explain_last_checks_finalized_sessions_without_reading_their_files() {
-	#[cfg(target_os = "macos")]
-	use std::os::unix::fs::PermissionsExt;
 	#[cfg(not(target_os = "macos"))]
 	use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 	let ws = Workspace::new();
@@ -692,23 +740,13 @@ fn explain_last_checks_finalized_sessions_without_reading_their_files() {
 		let session = unit.unwrap().path().join("unused/s-abc-def-ghi");
 		fs::create_dir_all(&session).unwrap();
 		#[cfg(target_os = "macos")]
-		{
-			let permissions = fs::metadata(&session).unwrap().permissions();
-			fs::set_permissions(&session, fs::Permissions::from_mode(0o000)).unwrap();
-			assert_eq!(
-				fs::read_dir(&session).unwrap_err().kind(),
-				std::io::ErrorKind::PermissionDenied
-			);
-			locked.push((session, permissions));
-		}
+		locked.push(LockedSession::lock(session));
 		#[cfg(not(target_os = "macos"))]
 		fs::write(session.join(OsStr::from_bytes(b"\xff")), []).unwrap();
 	}
 	ws.edit("app/src/main.rs", "println!(\"{}", "println!(\"edited {}");
 	ws.vango(&["build"]);
 	#[cfg(target_os = "macos")]
-	for (path, permissions) in locked {
-		fs::set_permissions(path, permissions).unwrap();
-	}
+	drop(locked);
 	assert_eq!(seed(), true);
 }

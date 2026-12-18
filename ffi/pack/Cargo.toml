@@ -6,7 +6,6 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
 publish = false
-# The stable workspace's, which ffi/'s rust2-ffi, of nightly/'s, would otherwise claim it for.
 workspace = "../.."
 
 [[bin]]

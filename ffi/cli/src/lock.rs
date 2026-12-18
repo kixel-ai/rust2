@@ -260,7 +260,7 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 				refs => refs.to_string(),
 			};
 			changes.push(format!(
-				"what crosses as a std_ref: {}, and now {}",
+				"checked borrows: {}, and now {}",
 				refs(&ours.refs),
 				refs(&theirs.refs)
 			));
@@ -351,7 +351,7 @@ struct Entry<'a> {
 	on: On,
 	/// A method's type's key.
 	owner: Option<String>,
-	/// For a `_ref` twin, which of its arguments and return cross as a `std_ref`.
+	/// For a `_ref` twin, which positions take a loan, with or without a view arm, or return one.
 	refs: String,
 }
 
@@ -649,17 +649,22 @@ impl<'a> Entry<'a> {
 	fn twin(abi: &Abi<'_>, function: &'a Function, owner: Option<&Ty>, of: &Self) -> Option<(String, Self)> {
 		let twin = abi.twin(function, owner)?;
 		let call = twin.export.call;
-		let mut refs: Vec<&str> = (call.params.iter())
-			.filter(|(_, ty)| matches!(ty, Ty::Ref(_) | Ty::BytesRef | Ty::StrRef))
-			.map(|(name, _)| name.as_str())
+		let mut refs: Vec<String> = call
+			.params
+			.iter()
+			.filter_map(|(name, ty)| match ty {
+				Ty::View(_) => Some(format!("{name} (view or loan)")),
+				Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => Some(name.clone()),
+				_ => None,
+			})
 			.collect();
 		let carried = |ty: &Ty| matches!(ty, Ty::Ref(_) | Ty::BytesRef | Ty::StrRef);
 		if carried(&call.ret) {
-			refs.push("what it returns");
+			refs.push("what it returns".into());
 		}
 		for (name, ty) in &call.params {
 			if matches!(ty, Ty::Out(inner) if carried(inner)) {
-				refs.push(name);
+				refs.push(name.clone());
 			}
 		}
 		let entry = Self {
@@ -1496,10 +1501,25 @@ mod tests {
 		assert!(whats(breaks(&base, rust2_c::abi::RULES, &base, "lock")).is_empty());
 		let old = whats(breaks(&base, 1, &base, "lock"));
 		assert!(
-			old.iter()
-				.any(|w| w
-					.contains("what crosses as a std_ref: self, what it returns, and now self, key, what it returns")),
+			old.iter().any(|w| w
+				.contains("checked borrows: self, what it returns, and now self, key (view or loan), what it returns")),
 			"{old:?}"
+		);
+
+		let old = whats(breaks(&base, 3, &base, "lock"));
+		assert!(
+			old.iter()
+				.any(|w| w.contains("self, key, what it returns, and now self, key (view or loan), what it returns")),
+			"{old:?}"
+		);
+		let mut tied = base.clone();
+		tied.objects[0].methods[0].lenders.push(crate::ir::Arg::Param(0));
+		let found = whats(breaks(&base, rust2_c::abi::RULES, &tied, "lock"));
+		assert!(
+			found
+				.iter()
+				.any(|w| w.contains("self, key (view or loan), what it returns, and now self, key, what it returns")),
+			"{found:?}"
 		);
 
 		let mut copied = base.clone();
@@ -1507,7 +1527,7 @@ mod tests {
 		let found = whats(breaks(&base, rust2_c::abi::RULES, &copied, "lock"));
 		for lost in [
 			"fn `as_ref` of type `lock::Book`: it is removed",
-			"what crosses as a std_ref: self, key, what it returns, and now key",
+			"checked borrows: self, key (view or loan), what it returns, and now key (view or loan)",
 		] {
 			assert!(found.iter().any(|w| w.contains(lost)), "{found:?}");
 		}
@@ -1516,9 +1536,9 @@ mod tests {
 		widened.objects[0].methods[0].lenders.push(crate::ir::Arg::Unpassed);
 		let found = whats(breaks(&base, rust2_c::abi::RULES, &widened, "lock"));
 		assert!(
-			found
-				.iter()
-				.any(|w| w.contains("what crosses as a std_ref: self, key, what it returns, and now self, key")),
+			found.iter().any(|w| w.contains(
+				"checked borrows: self, key (view or loan), what it returns, and now self, key (view or loan)"
+			)),
 			"{found:?}"
 		);
 	}

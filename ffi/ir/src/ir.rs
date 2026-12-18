@@ -205,6 +205,73 @@ impl Api {
 		}
 	}
 
+	/// Whether a shared parameter can borrow a caller's value just for this call.
+	/// The extractor interns or rejects stored inputs and traces outlives bounds
+	/// to each result slot, including converted returns and borrowed errors.
+	pub fn call_view(&self, function: &Function, n: usize) -> bool {
+		let param = &function.params[n];
+		let Type::Ref(Mutability::Not, inner) = &param.ty else {
+			return false;
+		};
+		// Only a scalar has the older single lender list. A missing tuple
+		// component or error in an extracted signature is not proof of absence.
+		// Synthetic FromStr calls cannot lend their input by the trait signature.
+		if function.future
+			|| param.interned
+			|| (function.access == Access::Call
+				&& (matches!(function.ok, Type::Tuple(_)) || function.err.is_some())
+				&& function.loans.len() != function.slots().count())
+			|| function.slots().any(|(_, lenders, _)| lenders.contains(&Arg::Param(n)))
+		{
+			return false;
+		}
+		match &**inner {
+			Type::Str | Type::Slice => true,
+			Type::Record(_) | Type::List(Collection::Slice, _) => {
+				!self.auto_copy(inner) && self.view_value(inner, &mut std::collections::HashSet::new())
+			}
+			_ => false,
+		}
+	}
+
+	// Reconstruct only values whose entire representation can be read without
+	// moving a handle, borrowing hidden storage or running foreign code.
+	fn view_value(&self, ty: &Type, seen: &mut std::collections::HashSet<(bool, usize)>) -> bool {
+		match ty {
+			Type::Record(i) => {
+				let record = &self.records[*i];
+				!record.traits.borrows
+					&& (!seen.insert((false, *i)) || record.fields.iter().all(|f| self.view_value(&f.ty, seen)))
+			}
+			Type::Enum(i) => {
+				let e = &self.enums[*i];
+				!e.traits.borrows
+					&& (!seen.insert((true, *i))
+						|| e.variants
+							.iter()
+							.flat_map(|v| &v.fields)
+							.all(|f| self.view_value(&f.ty, seen)))
+			}
+			// Rebuilding a map, set or heap can reorder items and call user Hash or Ord.
+			Type::List(
+				Collection::Vec
+				| Collection::Slice
+				| Collection::Box
+				| Collection::Array(_)
+				| Collection::VecDeque
+				| Collection::SmallVec(_),
+				t,
+			)
+			| Type::Box(t)
+			| Type::Option(t) => self.view_value(t, seen),
+			Type::Result(ok, err) => self.view_value(ok, seen) && self.view_value(err, seen),
+			Type::Tuple(parts) => parts.iter().all(|t| self.view_value(t, seen)),
+			Type::String | Type::Vec | Type::Bytes | Type::PathBuf | Type::Range(_) => true,
+			Type::Object(_) => false,
+			_ => self.auto_copy(ty),
+		}
+	}
+
 	/// Whether a value of `ty` holds a float anywhere, its records' and enums' included, so a
 	/// language comparing it itself must use IEEE `==`, as Rust does: NaN unequal even to
 	/// itself, and -0.0 equal to 0.0.
@@ -234,10 +301,12 @@ impl Api {
 		}
 	}
 
-	/// This API without its functions taking a JNI value, which only Kotlin exports.
-	pub fn without_jni(&self) -> Api {
+	/// This API with only the functions `keep` keeps, as a binding exports it: what takes a
+	/// JNI value only Kotlin's does, and what takes or returns a JavaScript object only the
+	/// web's, so every other exports only what is [`Function::native`].
+	pub fn only(&self, keep: fn(&Function) -> bool) -> Api {
 		let mut api = self.clone();
-		let keep = |methods: &mut Vec<Function>| methods.retain(|f| !f.jni());
+		let keep = |methods: &mut Vec<Function>| methods.retain(keep);
 		api.records.iter_mut().for_each(|r| keep(&mut r.methods));
 		api.enums.iter_mut().for_each(|e| keep(&mut e.methods));
 		api.objects.iter_mut().for_each(|o| keep(&mut o.methods));
@@ -871,6 +940,29 @@ impl Function {
 		self.params.iter().any(|p| matches!(p.ty, Type::Jni(_)))
 	}
 
+	/// Whether it takes or returns a JavaScript object, which only the web binding holds: no
+	/// other language exports it.
+	pub fn js(&self) -> bool {
+		let params = self.params.iter().map(|p| &p.ty);
+		(params.chain([&self.ok]).chain(&self.err)).any(|ty| matches!(ty.base(), Type::Js(_)))
+	}
+
+	/// Whether every binding but Kotlin's and the web's exports it: it takes no JNI value and
+	/// takes or returns no JavaScript object.
+	pub fn native(&self) -> bool {
+		!self.jni() && !self.js()
+	}
+
+	/// Whether Kotlin's binding exports it: it takes or returns no JavaScript object.
+	pub fn kotlin(&self) -> bool {
+		!self.js()
+	}
+
+	/// Whether the web binding exports it: it takes no JNI value.
+	pub fn web(&self) -> bool {
+		!self.jni()
+	}
+
 	/// What it yields as a stream, if it is one: a method `next` of `&self` or `&mut self`,
 	/// taking nothing else, whose future outputs `Option<T>` or `Result<Option<T>, E>`. Each
 	/// binding adds an adapter iterating it in its language's own protocol, beside it.
@@ -1044,6 +1136,11 @@ pub enum Type {
 	Reader,
 	/// A JNI value, only as a parameter of a function Kotlin alone exports.
 	Jni(Jni),
+	/// `rust2_web_host::Js<C>`, an object of the JavaScript class `C`'s `Class::NAME` names,
+	/// which crosses as its token in the web module's table: only as a parameter, by value or
+	/// behind `&`, or a return, of a function the web binding alone exports, which checks an
+	/// object it takes is an instance of that class.
+	Js(String),
 	Option(Box<Type>),
 	/// `Result<T, E>` inside another type, or as a parameter: a value of its own, which C
 	/// passes as a struct of whether it is `Ok`, its value, and its error. A function's or a

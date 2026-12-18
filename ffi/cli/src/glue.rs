@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use rust2_c::abi::Abi;
 use rust2_c::glue::{STD_ABI, resolve};
+use rust2_ir::ir::Function;
 use rust2_ir::{Cargo, StableHasher};
 
 /// The crate that builds the C ABI.
@@ -75,7 +76,10 @@ impl Owned {
 		Self {
 			root: out.to_owned(),
 			stale,
-			spared: vec![out.join("node").join(format!("{prefix}.node"))],
+			// The host modules the walk found the web module reaching, which it writes after.
+			spared: std::iter::once(out.join("node").join(format!("{prefix}.node")))
+				.chain(rust2_wasm::HOST_FILES.map(|name| out.join("web").join(name)))
+				.collect(),
 			// The runtime an export kept in its own crate, in `src/rt/` and then in `std/`,
 			// before it depended on the published `rust2-std`, which a Python source
 			// distribution would still ship. `std/` only while its manifest is still the one
@@ -482,9 +486,19 @@ impl Crate<'_> {
 	/// `go/<prefix>.go`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
 		let manifest = rust2_c::glue::manifest(self.abi, self.cargo, out, rust2_wasm::TARGET, false)?;
-		// Only Kotlin passes a JNI value, so every other language exports the rest.
-		let rest = self.abi.api.without_jni();
-		let rest = self.abi.without_jni(&rest);
+		// Only Kotlin passes a JNI value, and only the web binding holds a JavaScript object,
+		// so every other language exports the rest.
+		let api = self.abi.api;
+		let (rest, kt, js) = (
+			api.only(Function::native),
+			api.only(Function::kotlin),
+			api.only(Function::web),
+		);
+		let (rest, kt, js) = (
+			self.abi.only(&rest, Function::native),
+			self.abi.only(&kt, Function::kotlin),
+			self.abi.only(&js, Function::web),
+		);
 		let rust2_c::header::Headers {
 			umbrella: header,
 			contract,
@@ -492,7 +506,7 @@ impl Crate<'_> {
 			crates,
 		} = rust2_c::header::header(&rest, &self.packages());
 		let GoModule { module, go_mod } = self.go;
-		let rest = &rest;
+		let (rest, kt, js) = (&rest, &kt, &js);
 		// Each language's binding reads only the ABI, so they are generated at once, each on
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
@@ -500,11 +514,11 @@ impl Crate<'_> {
 		let kio = &manifest.kio;
 		let (cpp, kotlin, python, swift, go, web, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| rust2_cpp::generate(rest, packages));
-			let kotlin = s.spawn(|| rust2_kt::generate(self.abi, packages, contract));
+			let kotlin = s.spawn(|| rust2_kt::generate(kt, packages, contract));
 			let python = s.spawn(|| rust2_py::generate(rest, packages, contract));
 			let swift = s.spawn(|| rust2_swift::generate(rest, packages, contract));
 			let go = s.spawn(|| rust2_go::generate(rest, packages, contract, module));
-			let web = s.spawn(|| rust2_wasm::generate(rest, facade, contract, kio.as_deref()));
+			let web = s.spawn(|| rust2_wasm::generate(js, facade, contract, kio.as_deref()));
 			let node = s.spawn(|| rust2_node::generate(rest, facade, contract));
 			Ok::<_, String>((
 				join(cpp)?,

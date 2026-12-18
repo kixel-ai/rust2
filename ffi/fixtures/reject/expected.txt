@@ -219,8 +219,27 @@ reject/src/lib.rs:1952:1: rust2-ffi: cannot export fn `make_stamp`: closure sign
 	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
 reject/src/lib.rs:1957:1: rust2-ffi: cannot export fn `try_stamp`: closure signature `std::result::Result<std::option::Option<Stamped>, std::string::String>`
 	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
+reject/src/lib.rs:1963:2: rust2-ffi: cannot export field `HeldStream::stream`: JavaScript object other than a parameter or a return `&rust2_web_host::Js<rust2_web_host::ReadableStream>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
+reject/src/lib.rs:1972:1: rust2-ffi: cannot export fn `maybe_stream`: JavaScript object other than a parameter or a return `rust2_web_host::Js<rust2_web_host::ReadableStream>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
+reject/src/lib.rs:1977:1: rust2-ffi: cannot export fn `replace_stream`: JavaScript object other than a parameter or a return `&mut rust2_web_host::Js<rust2_web_host::ReadableStream>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
+reject/src/lib.rs:1982:1: rust2-ffi: cannot export fn `stream_error`: JavaScript object other than a parameter or a return `rust2_web_host::Js<rust2_web_host::ReadableStream>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
+reject/src/lib.rs:1987:1: rust2-ffi: cannot export fn `any_value`: rust2-web-host type other than Js `rust2_web_host::JsHandle`
+	help: take or return `rust2_web_host::Js<C>`, and keep a `JsHandle`, `JsRef`, or `JsPromise` inside the crate
+reject/src/lib.rs:1996:1: rust2-ffi: cannot export fn `stream_to`: trait object `dyn Streamed`
+	reject/src/lib.rs:1992:1: note: C cannot implement `Streamed`: JavaScript object in a callback
+	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
+reject/src/lib.rs:2011:1: rust2-ffi: cannot export fn `spaced`: JavaScript class name that is no identifier `Not a class`
+	help: set `Class::NAME` to the name of the global constructor, such as `"ReadableStream"`
+reject/src/lib.rs:2016:1: rust2-ffi: cannot export fn `maybe_lent`: JavaScript object other than a parameter or a return `std::option::Option<&rust2_web_host::Js<rust2_web_host::ReadableStream>>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
 reject/src/lib.rs:201:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
+reject/src/lib.rs:2021:1: rust2-ffi: cannot export fn `promised`: Promise as a future's output
+	help: return the `Js<Promise>` from a plain function, or await it with `JsPromise` and return its value
 reject/src/lib.rs:206:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`
 	help: make it an `async fn`, or return an output that borrows nothing
 reject/src/lib.rs:211:1: rust2-ffi: cannot export fn `relay`: borrowing output of a future from a function that is not async `&str`

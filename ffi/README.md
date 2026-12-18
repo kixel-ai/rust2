@@ -1,7 +1,7 @@
 # rust2-ffi
 
-A rustc driver that exports a crate's `pub` API as a C ABI and a C header, with no
-attributes in the Rust source.
+A stable Rust CLI that exports a crate's `pub` API as a C ABI and a C header, with no
+attributes in the Rust source. It runs a separate nightly rustc driver, `rust2-extract`.
 Every language's generator but Python's builds on the C ABI.
 
 It targets facades written for the exporter's mapping rules. A stock crate's
@@ -19,9 +19,10 @@ It runs `cargo check` on the package for each `--target`
 or else the host, whatever cargo's config names, under the release profile unless the cargo
 args pick another. It enables all features unless the caller passes
 `--features`, `-F`, or `--no-default-features`. The check uses
-the front end it shares with [rust2-ts](../nightly/ts/README.md) in [`nightly/driver/`](../nightly/driver): with
-itself as `RUSTC_WORKSPACE_WRAPPER` for the workspace's own crates, and as `RUSTC` for every
-other crate, which it compiles as rustc would. So a compiler cache in `RUSTC_WRAPPER`, as
+the front end it shares with [rust2-ts](../nightly/ts/README.md) in [`nightly/driver/`](../nightly/driver).
+By default Cargo runs `rust2-extract` as `RUSTC_WORKSPACE_WRAPPER` for the workspace's
+own crates and as `RUSTC` for every other crate, which it compiles as rustc would.
+So a compiler cache in `RUSTC_WRAPPER`, as
 mbx's Cargo shim sets, serves every crate the workspace does not own, and every crate of
 its own the export does not analyze, which the wrapper hands back to `RUSTC_WRAPPER` as cargo
 would run a crate outside the workspace: each carries on its
@@ -535,7 +536,23 @@ in the [generation benchmark](../bench/generation/README.md).
   or top-level `&T` or `&mut T` crosses as a typed `<T>_ref` or `<T>_mut`. The types
   distinguish Rust referents even when their C values look alike. For example,
   `&String`, `&Vec<u8>`, `&Bytes`, `&str`, and `&[u8]` use distinct wrappers.
-  An interned input keeps its buffer form. A returned borrow or an `Option` of one
+  An interned input keeps its buffer form.
+- **Call-scoped views** let each eligible argument of a synchronous `_ref` call
+  take either a temporary value or the same checked loan as before. For example,
+  `api_find_ref((api_bytes_arg){.is_view = true, .view = haystack}, (api_bytes_arg){.loan = needle}, &status)`
+  searches a temporary buffer with a reusable checked needle. Set `is_view` only
+  for the `view` union member. Keep the view's storage aligned, unchanged and at
+  a stable address until the call returns, even across callbacks and on other
+  threads. The caller retains every owner, including buffers nested in records.
+  Rust converts record and non-block slice views at entry on every call, copying
+  owned fields. For repeated calls, convert once with `<T>_as_ref` and pass the
+  resulting `loan`. Stable storage lets Rust borrow in place in a future release
+  without changing the ABI.
+  This applies to shared text, byte slices, plain records and slices whose
+  conversion moves no handles, only when the input lends to no return slot,
+  including tuple elements and errors. Receivers, mutable loans, futures and
+  automatic copies keep their existing forms.
+- **Returned loans** cross directly. A returned borrow or an `Option` of one
   passes directly to another twin without a copy,
   lent from those arguments its signature ties to the return, through its bounds and those its
   types imply too (`&'b Tag<'a>` implies `'a: 'b`), from an object taking a lifetime the return
@@ -824,8 +841,9 @@ The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` 
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
-The crate belongs to the root stable workspace, on its stable toolchain rather than the
-exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
+The runtime and the `rust2-ffi` CLI share the root workspace's stable toolchain.
+This lets `just ci` lint the same runtime build that crates.io users make.
+The separate `rust2-extract` driver uses the pinned nightly.
 
 [`std.yml`](/.github/workflows/std.yml) publishes the `release` branch's version through
 crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it new, on each
@@ -2050,13 +2068,17 @@ decided: records, enums, objects, callbacks, functions, and constants of every e
 by its Rust path, its span, and its docs. It is the crate `rust2-ir`, which builds on stable
 Rust with what the generators share of it: `api.json`'s schema, each span as its file and
 offsets, the merge of several targets' APIs, the docs' canonical Markdown, each refusal's
-help, and the Cargo resolution the glue builds the facade with. Only
-[`nightly/extract/`](../nightly/extract/src/lib.rs), the crate `rust2-extract`, uses rustc's internals (the
-`rust2-ffi` binary links it, so it still builds on the nightly): run as
-cargo's rustc, it collects the API, merges it with the other targets' and checks it against
-the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs), turning
-each error they report into rustc's at its span; it also walks a wasm32 glue crate for what
-its host lacks. A type is in the exact form Rust takes or returns it
+help, and the Cargo resolution the glue builds the facade with.
+
+The `rust2-ffi` CLI and generators build on stable Rust. Cargo runs the nightly
+[`rust2-extract`](../nightly/extract/src/lib.rs) as a compiler wrapper to collect and
+merge the targets' APIs. The extractor [calls back](../nightly/extract/src/callback.rs)
+into the CLI synchronously over private pipes. [`cli/src/export.rs`](cli/src/export.rs)
+checks the baseline, runs the generators and returns diagnostics while rustc still
+has their source spans.
+The extractor also walks a wasm32 glue crate for what its host lacks.
+
+A type is in the exact form Rust takes or returns it
 (`&str` apart from `String`, `Box<dyn Trait>` apart from `impl Trait`), so a generator can
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
@@ -2066,7 +2088,7 @@ the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/l
 [`rust2-wasm`](wasm/src/lib.rs), and [`rust2-node`](node/src/lib.rs) agree.
 Web and Node share [`rust2-js`](js/src/lib.rs) for TypeScript, JavaScript, declarations,
 and the `@rust2/std` package.
-[`src/glue.rs`](src/glue.rs) writes them all into the export.
+[`cli/src/glue.rs`](cli/src/glue.rs) writes them all into the export.
 
 The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
 [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp).
@@ -2185,6 +2207,23 @@ consumers, so neither waits on a registry.
   the api fixture, stripped, with LTO at `opt-level = "s"`, that std costs 24 KB over
   `wasm32-unknown-unknown`'s (3%), 9.5 KB gzipped, and the glue 2 KB more;
   `wasm32-unknown-unknown` has no clock, so `Instant::now` panics there.
+- **JavaScript objects** cross through [`rust2-web-host`](../web/host/README.md): a function
+  taking `Js<C>` or `&Js<C>`, or returning `Js<C>`, is the web binding's alone, which types it
+  `InstanceType<typeof globalThis.<NAME>>` of the global constructor `C`'s `Class::NAME`
+  names, and checks a value crossing in is an instance of it, a `TypeError` before the call
+  reaches Rust. It crosses as a token of the runtime's table, both ways, with no copy, the
+  same object coming back. Every other binding leaves the function out, and the glue builds
+  it under its `web` feature alone. A `Js` in a field, an `Option`, a collection, an error,
+  or a callback, and any other type of the crate's, is refused at export. Rust's drop
+  releases the token, or calls `close()` for a class whose `Class::CLOSE` is set, such as
+  `VideoFrame`; a lent `&Js<C>` releases its token without closing the caller's object.
+  A crate reaching a Web API imports it from a host module, named `rust2-web/<name>@<ABI
+  version>`, which [`wasm/runtime/host.ts`](wasm/runtime/host.ts) implements, a region each.
+  The walk records the host modules the module reaches and refuses an import none
+  implements at the span of the call reaching it, and the binding's `host.ts` carries only
+  the regions reached, so a module reaching none ships none of their JavaScript. A host
+  module calls back in, as a promise's wake does, only on a microtask, never inside a call,
+  and only into the instance it was called from, none once that unloads.
 - **The API** is rust2-ts's shape: each type is a module of its own, `web/<Type>.ts`, which
   exports the type by its name and its functions, each taking `self` first, so a caller
   writes `import * as Counter from "./web/Counter.ts"` and `Counter.get(c)`, and a bundler

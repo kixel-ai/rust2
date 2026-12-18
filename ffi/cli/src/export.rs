@@ -273,9 +273,10 @@ fn export(job: Job<'_>, diagnostics: &mut Diagnostics) -> Result<Option<ApiStamp
 		let what = format!("rust2-ffi: {second} and {first} are both `{name}` in C");
 		diagnostics.push(Diagnostic::new(Some(*second_span), what).note(Some(*first_span), format!("{first} is here")));
 	}
-	// Swift exports the API without what takes a JNI value, which only Kotlin passes.
-	let rest = api.without_jni();
-	for refusal in rust2_swift::refusals(&abi.without_jni(&rest)) {
+	// Swift exports the API without what takes a JNI value, which only Kotlin passes, or a
+	// JavaScript object, which only the web binding holds.
+	let rest = api.only(ir::Function::native);
+	for refusal in rust2_swift::refusals(&abi.only(&rest, ir::Function::native)) {
 		let what = format!(
 			"rust2-ffi: cannot export {} `{}`: {}",
 			refusal.kind,
@@ -530,17 +531,17 @@ fn uncarried(abi: &Abi<'_>, function: &ir::Function, owner: Option<&rust2_c::abi
 /// `api` without what Swift refuses, and each it refuses as a census refusal: to a fixed
 /// point, since leaving out a function that throws an object bare can make that object
 /// noncopyable, refusing another that throws it inside a value. Swift exports the API
-/// without what takes a JNI value, as the export does.
+/// without what takes a JNI value or a JavaScript object, as the export does.
 fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<Refusal<String>>) {
 	let mut api = api.clone();
 	let mut refused = Vec::new();
 	loop {
 		let abi = Abi::new(&api, lib);
-		let rest = api.without_jni();
+		let rest = api.only(ir::Function::native);
 		// A function refused for each of several reasons is one refusal of them all, its
 		// reasons in a row. A field's accessors are apart from a method of its name.
 		let mut found: Vec<(bool, Refusal<String>)> = Vec::new();
-		for r in rust2_swift::refusals(&abi.without_jni(&rest)) {
+		for r in rust2_swift::refusals(&abi.only(&rest, ir::Function::native)) {
 			let why = Why {
 				construct: r.construct.into(),
 				detail: String::new(),

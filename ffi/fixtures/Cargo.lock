@@ -112,6 +112,7 @@ version = "0.0.0"
 dependencies = [
  "dep-fixture",
  "jni",
+ "rust2-web-host",
  "tls-fixture",
 ]
 
@@ -164,6 +165,14 @@ dependencies = [
  "libc",
  "r-efi",
  "rand_core",
+]
+
+[[package]]
+name = "host-fixture"
+version = "0.0.0"
+dependencies = [
+ "kio",
+ "rust2-web-host",
 ]
 
 [[package]]
@@ -451,6 +460,10 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "rust2-web-host"
+version = "0.0.0"
 
 [[package]]
 name = "rustc_version"

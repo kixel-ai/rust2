@@ -4,11 +4,11 @@
 
 Extend `@rust2/std` and generated TypeScript bindings (`rust2-js`, `rust2-wasm`, plus the shared boundary contract used by [ts-simplify](/quest/m4/ts-simplify/README.md), and native `rust2-node` where compatible with its native Node-API surface from [node-native-api](/quest/m1/node-native-api.md)) with Rank-2 escape-preventing `ScopedRef<T, S>` + `NoEscape<R, S>` on `with*` helpers, compile-time literal smart constructors alongside runtime `try*` constructors, generator-based `std.tryRun` / `std.tryRunAsync` / `std.scoped` / `std.scopedAsync` (`yield*` as `?` with LIFO `[Symbol.dispose]` / `[Symbol.asyncDispose]` cleanup), exhaustive `std.match`, `const` type parameters, `NoInfer<T>`, and collision-free trait disambiguation.
 
-Non-goals: duplicating the core `Ref`/`RefMut`/`Owned` + `ReadonlyBytes` `std_ref` migration in [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md), relying on `using` alone for drop safety (covered by [ts-disposable-lint](/quest/m2/ts-disposable-lint.md)), or requiring mandatory branded wrappers on ordinary narrow integers.
+Non-goals: duplicating the core `Ref`/`RefMut`/`Owned` + `ReadonlyBytes` `std_ref` migration in [ffi-native-surfaces/ts.md](/quest/m0/web/ts-surface.md), relying on `using` alone for drop safety (covered by [ts-disposable-lint](/quest/m2/ts-disposable-lint.md)), or requiring mandatory branded wrappers on ordinary narrow integers.
 
 ## Plan
 
-Split from [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md) and [ts-platform-ergonomics.md](/quest/m1/web/ts-platform-ergonomics.md) on 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ land core `std_ref` / `Owned <: RefMut <: Ref` / `ReadonlyBytes` in `m1` first to unblock `remove-legacy-lender`, and ship additive TypeScript ergonomics sugar here in `m2`.
+Split from [ffi-native-surfaces/ts.md](/quest/m0/web/ts-surface.md) and [ts-platform-ergonomics.md](/quest/m0/web/ts-platform-ergonomics.md) on 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ land core `std_ref` / `Owned <: RefMut <: Ref` / `ReadonlyBytes` in `m1` first to unblock `remove-legacy-lender`, and ship additive TypeScript ergonomics sugar here in `m2`.
 
 - **Zero-`as` compile-time literal smart constructors (`@rust2/std`):**
   - Keep check-once's rule ([kixel-ai/rust2#1624](https://github.com/kixel-ai/rust2/pull/1624)) that narrow integer brands (`Num<T>`) stay optional on parameters while `NonZero<T>`, `char`, and `std.Str` stay checked once at conversion, and add zero-`as` constructors:
@@ -25,5 +25,5 @@ Split from [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md) and 
 
 ## Required
 
-- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m1/ffi-native-surfaces/ts.md) - defines `@rust2/std`'s core `Owned<T>`, `Ref<T>`, `RefMut<T>`, `ReadonlyBytes`, and `std.Result` surface this extends
+- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m0/web/ts-surface.md) - defines `@rust2/std`'s core `Owned<T>`, `Ref<T>`, `RefMut<T>`, `ReadonlyBytes`, and `std.Result` surface this extends
 - [Lazy iterators](/quest/m1/ffi-refs/iterators.md) - provides borrowing iterators wrapped by TypeScript `with*` helpers

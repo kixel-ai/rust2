@@ -10,8 +10,8 @@ Non-goals: removing `[bind]` or `--cfg rust2_ts` (owned by [ts-configless](/ques
 
 Implements the zero-friction CLI ergonomics for [prebuilt rust2-ts releases](/quest/m4/ts-release/README.md) (decided 2026-12-03):
 
-- **Shared CLI improvements in `nightly/driver/src/cargo.rs` (and `ffi/src/cli.rs`):**
-  - Add `--version` and `-V` using a shared `<tool> <version> (<pinned-nightly>)` format across tools. For `rust2-ts` (and any future tool split behind a thin launcher), handle `--version` / `-V` in the thin launcher so it prints without requiring `librustc_driver` to load; unsplit drivers (`rust2-ffi`) keep the same flag and format once loaded.
+- **Shared CLI improvements in `nightly/driver/launch/src/cargo.rs` and `ffi/cli/src/cli.rs`**
+  - Add `--version` and `-V` with the shared format `<tool> <version> (<pinned-nightly>)`. Handle both flags in the `rust2-ts` launcher before loading `librustc_driver` and in the stable `rust2-ffi` CLI before resolving the nightly toolchain or starting `rust2-extract`.
   - Support `--flag=value` syntax alongside `--flag value` for every value-taking option (`--out=...`, `--config=...`, `--census=...`, `--manifest-path=...`, and `rust2-ffi`'s `--target=...`, `--with=...`, `--api=...`, `--baseline=...`).
 - **Make `--config ts.toml` optional in `rust2-ts`:**
   - When `--config` is omitted, derive `package` from `--manifest-path` (or `./Cargo.toml`, matching `rust2-ffi`'s facade discovery), discover effectively public exports from the crate root (including `pub use` re-exports from dependencies, following the exported-path walk pattern of the deleted pure-Go translator's [`go/src/lower/names.rs`](https://github.com/kixel-ai/rust2/blob/35d85acceafe9eb6017b2aef8ffa418a9f09798a/go/src/lower/names.rs) rather than reusing `--census`'s empty-root scan, which visits unreachable private items and misses re-exports), traverse private items only when reached from those exported roots, and include `Display` and `Debug` impls on exported `pub` types. Keep `--census`'s broad scan unchanged for census reports.

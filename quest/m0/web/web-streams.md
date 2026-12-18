@@ -17,4 +17,4 @@ Implementation:
 
 ## Required
 
-- [Core Web Platform and TypeScript boundary ergonomics](/quest/m1/web/ts-platform-ergonomics.md) - provides `std.Call.withSignal`, strict `Uint8Array<ArrayBuffer>`, and `ReadonlyBytes` used by the Web Streams adapters
+- [Core Web Platform and TypeScript boundary ergonomics](/quest/m0/web/ts-platform-ergonomics.md) - provides `std.Call.withSignal`, strict `Uint8Array<ArrayBuffer>`, and `ReadonlyBytes` used by the Web Streams adapters

@@ -271,6 +271,24 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"JNI type other than a parameter's &mut Env or JObject" => {
 			"take only `&mut jni::Env` or `JObject` of jni's types, and as a parameter"
 		}
+		"rust2-web-host type other than Js" => {
+			"take or return `rust2_web_host::Js<C>`, and keep a `JsHandle`, `JsRef`, or `JsPromise` inside the crate"
+		}
+		"JavaScript object other than a parameter or a return" => {
+			"take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error"
+		}
+		"JavaScript class of no constant name" => {
+			"name the class with `rust2_web_host::class!`, or implement `Class` with a constant `NAME`"
+		}
+		"JavaScript class name that is no identifier" => {
+			"set `Class::NAME` to the name of the global constructor, such as `\"ReadableStream\"`"
+		}
+		"Promise as a future's output" => {
+			"return the `Js<Promise>` from a plain function, or await it with `JsPromise` and return its value"
+		}
+		"JavaScript object in a callback" => {
+			"take or return the `Js<C>` in a plain function, which the web binding exports, not in a callback trait every binding implements"
+		}
 		"callback bound" => "fix the refusal of the trait it names first, or take a concrete type",
 		"ambiguous conversion" => {
 			"convert from one of the sources, as `&str` and `String` are one value, not both a `String` and a `Vec<u8>`, which C passes alike"

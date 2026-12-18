@@ -16,7 +16,7 @@ use oxc::transformer::{TransformOptions, Transformer, TypeScriptOptions};
 
 /// The JavaScript and the declarations of the module `name`, a `.ts` file, whose imports
 /// of its neighbors name their `.js` files instead.
-pub(crate) fn emit(name: &str, ts: &str) -> Result<(String, String), String> {
+pub fn emit(name: &str, ts: &str) -> Result<(String, String), String> {
 	let fail = |what: &str, errors: &[OxcDiagnostic]| {
 		let errors: Vec<String> = errors.iter().map(|e| format!("{name}: {e}")).collect();
 		format!(

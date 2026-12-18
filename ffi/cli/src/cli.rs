@@ -414,7 +414,20 @@ fn try_run(args: &[String], previous: &mut Vec<(PathBuf, String)>) -> Result<Exi
 	// The web binding is written when the export serves its target, whose host lacks what
 	// the generated crate may reach: walked in the facade's target directory, where cargo
 	// requests compilations beside the glue's, which mbx serves.
-	if !out.join("web").join("index.ts").exists() {
+	let web = out.join("web");
+	if !web.join("index.ts").exists() {
+		// The host modules an earlier export's walk left, which no binding imports now.
+		for name in rust2_wasm::HOST_FILES {
+			match std::fs::remove_file(web.join(name)) {
+				Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+					return Err(format!("removing {}: {err}", web.join(name).display()));
+				}
+				_ => {}
+			}
+		}
+		if std::fs::read_dir(&web).is_ok_and(|mut entries| entries.next().is_none()) {
+			std::fs::remove_dir(&web).map_err(|err| format!("removing {}: {err}", web.display()))?;
+		}
 		return Ok(code);
 	}
 	let mut manifests = vec![out.join("Cargo.toml")];
@@ -442,6 +455,9 @@ fn try_run(args: &[String], previous: &mut Vec<(PathBuf, String)>) -> Result<Exi
 		None => on_target(&args.manifest, rust2_wasm::TARGET, &picks)?.1,
 	};
 	let rustflags = Rustflags::of(&walked, rust2_wasm::TARGET)?;
+	// The host modules either build reaches, whose code the binding carries.
+	let mut modules = std::collections::BTreeSet::new();
+	let reached = target_dir.join(format!("rust2-ffi-reached-{}", std::process::id()));
 	for manifest in manifests {
 		let [flags, rustc, added] = rustflags.env();
 		let code = Check {
@@ -461,6 +477,7 @@ fn try_run(args: &[String], previous: &mut Vec<(PathBuf, String)>) -> Result<Exi
 				(crate::wasm::env::PACKAGE, glue.as_ref()),
 				(crate::wasm::env::OWN, own.as_ref()),
 				(crate::wasm::env::HOST, host.as_ref()),
+				(crate::wasm::env::REACHED, reached.as_os_str()),
 				(config::env::ROOTS, roots.as_ref()),
 			],
 		}
@@ -468,6 +485,13 @@ fn try_run(args: &[String], previous: &mut Vec<(PathBuf, String)>) -> Result<Exi
 		if code != ExitCode::SUCCESS {
 			return Ok(code);
 		}
+		let read = std::fs::read_to_string(&reached)
+			.map_err(|err| format!("reading the host modules the walk found, {}: {err}", reached.display()))?;
+		std::fs::remove_file(&reached).map_err(|err| format!("removing {}: {err}", reached.display()))?;
+		modules.extend(read.lines().map(str::to_string));
+	}
+	for (name, text) in rust2_wasm::host(&modules)? {
+		rust2_ir::write(&web.join(name), &text)?;
 	}
 	Ok(code)
 }

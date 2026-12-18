@@ -13,6 +13,8 @@ Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan
 - Wire `Ref[T]` and `RefMut[T]` over `std_ref` in `rust2-go` (migrating Go off legacy `Object::lent`/`Lender`, replacing implicit `.clone()` on borrowed returns, copying only sized `Copy + 'static` types automatically, returning `&str`/`&[u8]`/`&[T]` as strict `Ref` with explicit copy, keeping concrete `Ref[T]`/`RefMut[T]` parameters via `.AsRef()`/`.AsMut()` for owned handles, escaping shared `&Vec<T>`/`&[u8]`/`&[T]`/`&Bytes`, and non-container `&mut` values — with non-escaping sync `&T` value parameters following [the call-scoped view rule](/bench/ffi/views.md#parameter-rule) — and leaving `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles to [mut-containers](/quest/m1/ffi-rs/mut-containers.md)).
 - Update Go surface snapshots, `ffi/README.md`, and differential tests.
 
-## Required
-
-- [shared C adapter](/quest/m1/ffi-refs/non-escaping-spike.md) - supplies per-argument view and checked-reference tags
+The view arm of each generated anonymous union is opaque bytes to cgo. Go code
+must pin or copy its own memory before passing a view and keep it stable for the
+call. If typed arguments are useful, the Go migration can generate a per-function
+`static inline` wrapper in its own cgo preamble during the same crossing. This
+does not change the C ABI or add a shared C helper.

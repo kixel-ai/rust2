@@ -196,12 +196,15 @@ impl Project {
 				}
 				run(&mut clippy)?;
 			}
+			// `--all` takes ts's fixtures' local dependencies, which no workspace holds. The ffi
+			// fixtures' are members but rust2-web-host, a member of the stable workspace, which
+			// `--all` would take whole under the nightly's rustfmt, as its own lane does not.
 			run(repo
 				.cargo(Toolchain::Nightly)?
 				.current_dir(&dir)
 				.arg("fmt")
 				.args((!fix).then_some("--check"))
-				.args(workspace.then_some("--all"))
+				.args((workspace && self.name == "ts").then_some("--all"))
 				.arg("--manifest-path")
 				.arg(manifest))?;
 		}

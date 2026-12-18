@@ -957,6 +957,7 @@ impl<'a> Gen<'a> {
 			Type::Payload => OUTPUT.to_string(),
 			Type::Jni(Jni::Object) => "kotlin.Any?".to_string(),
 			Type::Jni(Jni::Env) => unreachable!("Kotlin passes no env of its own"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			// The `null` of an option of an option is its own `None`, so its inner one wraps.
 			Type::Option(inner) if let Type::Option(value) = inner.base() => {
 				format!("{}<{}>?", self.own("Option"), self.kt(value))
@@ -1378,7 +1379,9 @@ impl<'a> Gen<'a> {
 		arg.native.push(native.to_string());
 		match c {
 			Ty::Slot(_) => unreachable!("a setter passes its slot itself"),
-			Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
+			Ty::View(_) | Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => {
+				unreachable!("only C's `_ref` twins take a `std_ref`")
+			}
 			Ty::Bool => {
 				arg.exprs.push(e.to_string());
 				arg.rust_args.push(p);
@@ -5022,7 +5025,7 @@ fn settable(bare: &str) -> String {
 fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 	match c {
 		Ty::Slot(_) => ("jlong", "Long"),
-		Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
+		Ty::View(_) | Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
 		Ty::Struct(_) | Ty::In(_) if opaque_of(abi, c).is_some_and(|o| one_word(&o)) => ("jlong", "Long"),
 		Ty::Void => ("()", "Unit"),
 		Ty::Bool => ("jboolean", "Boolean"),

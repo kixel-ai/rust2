@@ -213,9 +213,9 @@ fn the_namespace_keeps_escapes_apart() {
 		reached: Vec::new(),
 		profiles: Default::default(),
 	};
-	let rest = api.without_jni();
+	let rest = api.only(crate::ir::Function::native);
 	let abi = rust2_c::abi::Abi::new(&api, "ns");
-	let abi = abi.without_jni(&rest);
+	let abi = abi.only(&rest, crate::ir::Function::native);
 	let output = super::generate(&abi, "ns").unwrap_or_else(|e| panic!("{e}"));
 	let text: String = output.files.iter().map(|(_, text)| text.as_str()).collect();
 	// C unreserves each name already, stepping past Rust's own spelling.
@@ -254,9 +254,9 @@ fn a_namespace_escapes_as_a_name() {
 		("_class", &["f", "__"], "class_", &[("f", "class_f"), ("_2", "class_2")]),
 	] {
 		let api = crate::ir::Api::of(functions.iter().map(|f| crate::ir::Function::bare(f)).collect());
-		let rest = api.without_jni();
+		let rest = api.only(crate::ir::Function::native);
 		let abi = rust2_c::abi::Abi::new(&api, lib);
-		let abi = abi.without_jni(&rest);
+		let abi = abi.only(&rest, crate::ir::Function::native);
 		let output = super::generate(&abi, "ns").unwrap_or_else(|e| panic!("{e}"));
 		let text: String = output.files.iter().map(|(_, text)| text.as_str()).collect();
 		assert!(text.contains(&format!("namespace {ns} {{")), "{lib}:\n{text}");

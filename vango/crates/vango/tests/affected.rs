@@ -319,26 +319,6 @@ pub fn unused()->u32 { 60 }
 	);
 	assert!(!log.contains("test independent ..."), "{log}");
 
-	// Force a real relink without erasing the index. Also move a sibling
-	// whose return value depends on where it was compiled.
-	fs::remove_dir_all(root.join("target/vango/debug/.vango-splice/sources")).unwrap();
-	fs::write(&source, baseline.replace(" 10 ", "\n 11 ")).unwrap();
-	let log = run(select, false);
-	assert!(
-		log.contains("test location ... FAILED") && !log.contains("test unrelated ..."),
-		"{log}"
-	);
-	let launches: serde_json::Value =
-		serde_json::from_slice(&fs::read(root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
-	assert!(
-		launches
-			.as_array()
-			.unwrap()
-			.iter()
-			.all(|l| l["applied_patch_digests"].as_array().unwrap().is_empty()),
-		"{log}"
-	);
-
 	fs::write(&source, baseline.replace(" 30 ", " 31 ")).unwrap();
 	assert!(
 		Command::new("git")
@@ -389,6 +369,27 @@ pub fn unused()->u32 { 60 }
 		log.contains("test indirect ... FAILED") && !log.contains("test owner ..."),
 		"{log}"
 	);
+	// Force a real relink and move a sibling whose result depends on its line.
+	// Do this after the selection checks. Splicing onto a dirty relink correctly
+	// rejects the index because the underlying executable is no longer pristine.
+	fs::remove_dir_all(root.join("target/vango/debug/.vango-splice/sources")).unwrap();
+	fs::write(&source, baseline.replace(" 10 ", "\n 11 ")).unwrap();
+	let log = run(select, false);
+	assert!(
+		log.contains("test location ... FAILED") && !log.contains("test unrelated ..."),
+		"{log}"
+	);
+	let launches: serde_json::Value =
+		serde_json::from_slice(&fs::read(root.join("target/vango/debug/vango-tests.json")).unwrap()).unwrap();
+	assert!(
+		launches
+			.as_array()
+			.unwrap()
+			.iter()
+			.all(|l| l["applied_patch_digests"].as_array().unwrap().is_empty()),
+		"{log}"
+	);
+
 	let log = run("-p client --profile opt", false);
 	assert!(
 		log.contains("optimized or LTO workspace unit ")

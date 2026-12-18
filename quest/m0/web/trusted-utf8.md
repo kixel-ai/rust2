@@ -2,7 +2,7 @@
 
 ## Goal
 
-Seal `@rust2/std`'s `Str` UTF-8 invariants on unreleased ABI 2 so user JS can neither forge unchecked `Str` instances (`strFromRust`) nor obtain a writable alias to a `Str`'s backing bytes (`strUtf8`), decode Web WASM `toString()`/`debug()` trait returns directly from linear memory without allocating a discardable `Str`, and enable trusted UTF-8 (`Buf::text`) on direct native Node-API (and on Web WASM only if raw instance exports `w` and writable `mem()` are also sealed from user JS; otherwise retain Rust `from_utf8` on Web WASM exports).
+Seal `@rust2/std`'s `Str` UTF-8 invariants on unreleased ABI 2 so user JS can neither forge unchecked `Str` instances (`strFromRust`) nor obtain a writable alias to a `Str`'s backing bytes (`strUtf8`), decode Web WASM `toString()`/`debug()` trait returns directly from linear memory without allocating a discardable `Str`, and expose the non-public runtime bridge that lets [node-native-api](/quest/m1/node-native-api.md) adopt trusted UTF-8 (`Buf::text`) later (while retaining Rust `from_utf8` on Web WASM exports unless raw instance exports `w` and writable `mem()` are also sealed from user JS).
 
 Non-goals: adding unchecked-UTF-8 entry symbols to public C/C++/Swift/Go archives, running `from_utf8_unchecked` on any entry point reachable from unsealed JS (`strFromRust`, mutable `strUtf8`, or publicly exported raw WASM `w`/`mem()`), or turning `std.Str` into a disposable Rust handle.
 
@@ -23,7 +23,7 @@ Implementation:
 
 ## Required
 
-- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m1/ffi-native-surfaces/ts.md) - lands ABI-2 `@rust2/std` surface first
+- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m0/web/ts-surface.md) - lands ABI-2 `@rust2/std` surface first
 
 ## Related
 

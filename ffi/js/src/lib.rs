@@ -4,6 +4,8 @@ mod javascript;
 #[cfg(test)]
 mod test;
 
+pub use javascript::emit as javascript;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::hash::Hasher;
@@ -65,6 +67,7 @@ const TAKEN: &[&str] = &[
 	"Index",
 	"Rt",
 	"Glue",
+	"Host",
 	"Array",
 	"ArrayBuffer",
 	"BigInt",
@@ -76,6 +79,7 @@ const TAKEN: &[&str] = &[
 	"Float32Array",
 	"Float64Array",
 	"Function",
+	"InstanceType",
 	"Int8Array",
 	"Int16Array",
 	"Int32Array",
@@ -413,7 +417,7 @@ pub fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, binding: Binding<'_>
 		),
 		Mode::Web { target, .. } => write!(
 			out,
-			"\n/**\n * Compile and instantiate the module `cargo build --target {target} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports, holders: {{{holders}}} }});\n}}\n\n/**\n * Tear down the loaded module, as after a panic aborted it, so `load` may load it again: every\n * object, `std.Bytes`, and `std.Waker` it returned throws once used, and each pending call\n * rejects. It throws while a call into the module, or out of it into JavaScript, runs.\n */\nexport function unload(): void {{\n\trt.unload();\n}}\n\n{}",
+			"import * as host$ from \"./host.ts\";\n\n/**\n * Compile and instantiate the module `cargo build --target {target} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports, host: host$.imports, holders: {{{holders}}} }});\n}}\n\n/**\n * Tear down the loaded module, as after a panic aborted it, so `load` may load it again: every\n * object, `std.Bytes`, and `std.Waker` it returned throws once used, and each pending call\n * rejects. It throws while a call into the module, or out of it into JavaScript, runs.\n */\nexport function unload(): void {{\n\trt.unload();\n}}\n\n{}",
 			indices(mask).join(", "),
 			index.body
 		),
@@ -863,6 +867,10 @@ impl<'a> Gen<'a> {
 			Type::ValueFuture(output) => format!("Promise<{}>", self.resolved_t(output)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			// An instance of the global constructor, which the module's runtime has: named
+			// through `globalThis`, past an export of the name, with any type arguments its
+			// constructor infers, as `Promise`'s `unknown`.
+			Type::Js(class) => format!("InstanceType<typeof globalThis.{class}>"),
 			Type::Unit => "void".to_string(),
 			Type::Payload => self.payload.to_string(),
 			Type::Bool => "boolean".to_string(),
@@ -1018,6 +1026,7 @@ impl<'a> Gen<'a> {
 			| Ty::Payload
 			| Ty::ForeignReader => l(3 * word, word),
 			// Three words, then its epoch's 64 bits, aligned to them on every target.
+			Ty::View(_) => unreachable!("only C twins take call-scoped views"),
 			Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => l((3 * word).next_multiple_of(8) + 8, 8),
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
@@ -1188,6 +1197,7 @@ impl<'a> Gen<'a> {
 			| Ty::ValueFuture(_)
 			| Ty::Payload
 			| Ty::ForeignReader
+			| Ty::View(_)
 			| Ty::Ref(_)
 			| Ty::BytesRef
 			| Ty::StrRef
@@ -1318,6 +1328,8 @@ impl<'a> Gen<'a> {
 			Type::F32 => format!("rt.f32Get({p})"),
 			Type::F64 => format!("rt.f64Get({p})"),
 			Type::Char => format!("std.charCode(rt.dv().getUint32({p}, true))"),
+			// The object of the token Rust handed over with it, as a future's output.
+			Type::Js(_) => format!("rt.jsTake(rt.dv().getUint32({p}, true))"),
 			Type::U128 => format!("rt.u128Get({p})"),
 			Type::I128 => format!("rt.i128Get({p})"),
 			Type::Str | Type::String => match own {
@@ -1595,6 +1607,8 @@ impl<'a> Gen<'a> {
 				format!("((h$) => h$ === 0 ? undefined : {some})({e})")
 			}
 			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e, own),
+			// The object of the token Rust handed over with it.
+			Type::Js(_) => format!("rt.jsTake({e} >>> 0)"),
 			other => unreachable!("{other:?} is no scalar"),
 		}
 	}
@@ -3990,6 +4004,13 @@ impl Gen<'_> {
 						sig.direct = true;
 					}
 					args.push(at);
+				}
+				// Checked with the rest, then given: Rust drops the token, as it drops what
+				// it owns or once a borrow's call returns.
+				(ty, _) if let Type::Js(class) = ty.base() => {
+					lines.push(format!("rt.jsCheck({name}, {class:?});"));
+					gives.push(format!("const {a} = rt.give({name});"));
+					args.push(a);
 				}
 				(ty, c) => {
 					let line = self.pass(ty, c, name, &a);

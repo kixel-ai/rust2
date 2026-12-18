@@ -17,7 +17,6 @@ rust2-ir = { path = "../ir" }
 serde_json = "1.0.154"
 toml = "1.1.8"
 
-# Its own lints rather than the stable workspace's, as nightly/'s rust2-ffi builds it by path.
 [lints.clippy]
 # Every suppression says why, so the next lint audit can judge it.
 allow_attributes_without_reason = "warn"

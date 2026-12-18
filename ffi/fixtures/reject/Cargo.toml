@@ -13,6 +13,7 @@ name = "reject"
 [dependencies]
 dep-fixture = { path = "../dep" }
 jni = "0.22.4"
+rust2-web-host = { path = "../../../web/host" }
 tls-fixture = { path = "../tls" }
 
 [lints]

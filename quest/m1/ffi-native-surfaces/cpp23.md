@@ -19,7 +19,3 @@ Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan
   - Keep [PR #1322](https://github.com/kixel-ai/rust2/pull/1322)'s round-3 strict `.as_ref()` for shared value/container parameters outside the view and automatic-copy rules (`record`, `std.Str`, `&Vec<T>`, `&[u8]`, `&[T]`, `&Bytes`; non-escaping sync `&T` value parameters follow [the call-scoped view rule](/bench/ffi/views.md#parameter-rule)) and `.as_mut()` for non-container `&mut` values, leaving `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles to [mut-containers](/quest/m1/ffi-rs/mut-containers.md).
 - Guard `[[clang::lifetimebound]]` / `[[msvc::lifetimebound]]` via `__has_cpp_attribute(...)` so Clang and MSVC diagnose dangling borrows while GCC, Clang, and MSVC all pass `-Wall -Wextra -Werror`.
 - Update C++ surface snapshots, `ffi/README.md`, `ffi/release/README.md`, and differential/compile-fail tests (including rvalue-owner rejection on GCC/Clang/MSVC and `Outlived` on stored `rs::ref<Foo>` after destroying its lvalue owner).
-
-## Required
-
-- [shared C adapter](/quest/m1/ffi-refs/non-escaping-spike.md) - supplies per-argument view and checked-reference tags
