@@ -2438,7 +2438,7 @@ def default_args(manifest, features, limits, target):
     Read normal target edges only. Metadata alone includes dev and build dependencies.
     """
     def tree(flags):
-        rows = output("cargo", "tree", "--manifest-path", manifest, "--target", target,
+        rows = output("cargo", "tree", "--color", "never", "--manifest-path", manifest, "--target", target,
                       "--prefix", "none", "--edges", "normal,no-proc-macro", "--format", "{p}|{f}", *flags)
         graph = {}
         for row in rows.splitlines():

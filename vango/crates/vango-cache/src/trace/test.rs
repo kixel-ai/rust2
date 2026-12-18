@@ -94,6 +94,35 @@ fn ordinary_reads_do_not_erase_a_failed_link_probe() {
 }
 
 #[test]
+fn compiler_keeps_link_probes_after_ordinary_reads() {
+	let dir = tempfile::tempdir().unwrap();
+	let dir = dir.path().canonicalize().unwrap();
+	let file = dir.join("input");
+	let link = dir.join("link");
+	fs::write(&file, "same").unwrap();
+	std::os::unix::fs::symlink("input", &link).unwrap();
+	let command = shell(
+		&dir,
+		r#"
+		set -e
+		cat "$PWD/input" "$PWD/link" >/dev/null
+		for name in input link missing; do
+			readlink "$PWD/$name" >/dev/null || :
+			readlink "$PWD/./$name" >/dev/null || :
+		done
+	"#,
+	);
+	let (child, trace) = Trace::compiler(command, None).unwrap();
+	assert!(child.wait().unwrap().0.success());
+	let reads = trace.finish().unwrap();
+	let inputs = reads.inputs(&[]).unwrap();
+	for input in [Input::File(file), Input::File(link), Input::Absent(dir.join("missing"))] {
+		assert!(reads.probed(input.path()), "{input:?}");
+		assert!(inputs.contains(&input), "{input:?}");
+	}
+}
+
+#[test]
 fn metadata_and_timestamp_preserving_writes_prevent_replay() {
 	let dir = tempfile::tempdir().unwrap();
 	let path = dir.path().canonicalize().unwrap().join("data");

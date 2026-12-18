@@ -5,7 +5,9 @@ impl Drop for Entry<'_> {
 	}
 }
 
+#[cfg(refusal)]
 pub struct Bad;
+#[cfg(refusal)]
 impl Drop for Bad {
 	fn drop(&mut self) {
 		unsafe extern "C" {

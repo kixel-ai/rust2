@@ -281,26 +281,43 @@ fn individual_results() {
 fn dependency_drop() {
 	let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("tests/fixture");
 	let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-	let lib = tmp.join("libdep.rlib");
+	let success_lib = tmp.join("libdep_success.rlib");
+	let refusal_lib = tmp.join("libdep_refusal.rlib");
 	let exe = tmp.join(format!("dependency{}", std::env::consts::EXE_SUFFIX));
-	let rustc = || {
+	let rustc = |cfg: Option<&str>| {
 		let mut cmd = Command::new("rustc");
 		cmd.current_dir(&dir).args(["--edition=2024", "-Zmir-opt-level=0"]);
+		if let Some(cfg) = cfg {
+			cmd.args(["--cfg", cfg]);
+		}
 		cmd
 	};
 	assert!(
-		rustc()
+		rustc(None)
 			.args(["dep.rs", "--crate-type=rlib", "-Zalways-encode-mir", "-o"])
-			.arg(&lib)
+			.arg(&success_lib)
 			.status()
 			.unwrap()
 			.success()
 	);
-	let external = format!("dep={}", lib.display());
+	assert!(
+		rustc(Some("refusal"))
+			.args(["dep.rs", "--crate-type=rlib", "-Zalways-encode-mir", "-o"])
+			.arg(&refusal_lib)
+			.status()
+			.unwrap()
+			.success()
+	);
+	let external = format!("dep={}", success_lib.display());
 	let args = ["--test", "dependency.rs", "--extern", &external];
-	assert!(rustc().args(args).arg("-o").arg(&exe).status().unwrap().success());
-	assert!(Command::new(&exe).status().unwrap().success());
+	assert!(rustc(None).args(args).arg("-o").arg(&exe).status().unwrap().success());
+	let native = Command::new(&exe).output().unwrap();
+	assert!(native.status.success(), "{}", String::from_utf8_lossy(&native.stderr));
+	assert!(String::from_utf8_lossy(&native.stdout).contains("test drops ... ok"));
 	for refuse in [false, true] {
+		let lib = if refuse { &refusal_lib } else { &success_lib };
+		let external = format!("dep={}", lib.display());
+		let args = ["--test", "dependency.rs", "--extern", &external];
 		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-vm"));
 		cmd.current_dir(&dir)
 			.arg("test")
@@ -312,6 +329,7 @@ fn dependency_drop() {
 		}
 		let output = cmd.output().unwrap();
 		let err = String::from_utf8_lossy(&output.stderr);
+		let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), err);
 		assert_eq!(output.status.success(), !refuse, "{err}");
 		let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
 		if refuse {
@@ -319,6 +337,7 @@ fn dependency_drop() {
 			assert!(err.contains("foreign ABI call") && err.contains("dep.rs:"), "{err}");
 		} else {
 			assert_eq!(report["tests"], 1);
+			assert_eq!(report["tier"], "mir", "{text}");
 		}
 	}
 }

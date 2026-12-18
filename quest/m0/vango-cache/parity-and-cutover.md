@@ -24,7 +24,3 @@ Implementation:
   - Once all platform rows pass, file a tracking issue (searching open issues first) in:
     - `kixel-ai/dotfiles` (deployment issue): deploy `vangod` on `nixos` (Tier 1 hub) and all hosts (`fedora`, `desktop`, `nixos`, `mini`, `kixtop`, `windows`), wire visibility- and trust-isolated `/run/vango/` Nix sandbox sockets, and install `vango-shim` onto agents and `public`/`private` CI slots **alongside** existing `mbx`, `mbx-cache`, and `ci-slot`'s `MBX_*` exports (keeping `mbx` and `mbx-cache` running until every repo's merge queue switches off it). (`kixel-ai/swole` deleted its `sim` cache in [kixel-ai/swole#336](https://github.com/kixel-ai/swole/pull/336), so no `swole` cache-cutover issue is needed.)
   - Link the filed `kixel-ai/dotfiles` deployment issue in [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)'s `## Waiting` so `rust2`'s merge queue cuts over only after `vangod` is live alongside `mbx`, and [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md) files the follow-up `kixel-ai/dotfiles` `mbx` retirement issue once active workflows are verified on `vangod`.
-
-## Required
-
-- [Cut vango-shim's remaining cold-build overhead](/quest/m0/vango-cache/cold-overhead.md) - removes the cold-build overhead parity measures
