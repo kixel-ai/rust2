@@ -79,6 +79,45 @@
 
 namespace rs {
 
+namespace detail {
+struct access;
+}
+
+template <class T>
+class ref;
+
+// A mutable Rust loan. Copies name the same checked loan.
+template <class T>
+class ref_mut {
+	friend struct detail::access;
+	friend class ref<T>;
+	::std_ref raw_;
+	explicit ref_mut(::std_ref raw) noexcept : raw_(raw) {}
+
+public:
+	ref_mut(T &owner RUST2_FFI_LIFETIMEBOUND) requires requires { owner.lend_mut_(); }
+	    : raw_(owner.lend_mut_()) {}
+	ref_mut(T &&) = delete;
+};
+
+// A shared Rust loan, invalidated by mutation or destruction of any lender.
+template <class T>
+class ref {
+	friend struct detail::access;
+	::std_ref raw_;
+	explicit ref(::std_ref raw) noexcept : raw_(raw) {}
+
+public:
+	ref(const T &owner RUST2_FFI_LIFETIMEBOUND) requires requires { owner.lend_ref_(); }
+	    : raw_(owner.lend_ref_()) {}
+	ref(const T &&) = delete;
+	ref(ref_mut<T> parent) : raw_(T::reborrow_(parent.raw_)) {}
+
+	T clone() const requires requires { T::clone_ref_(raw_); } {
+		return T::clone_ref_(raw_);
+	}
+};
+
 // std.h's plain values, which C++ takes as they are.
 using u128 = ::std_u128;
 using duration = ::std_duration;
@@ -1250,6 +1289,11 @@ namespace detail {
 
 // What generated classes keep private, for the generated code.
 struct access {
+	template <class T>
+	static ::std_ref loan(const T &r) noexcept {
+		return r.raw_;
+	}
+
 	static c_buf raw(const view &v) noexcept {
 		return c_buf{v.data_, v.size_, nullptr};
 	}

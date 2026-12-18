@@ -2714,6 +2714,7 @@ impl<'a> Abi<'a> {
 			"foreign_reader",
 			"buf_copy",
 			"buf_clone",
+			"reborrow",
 			"buf_as_ref",
 			"str_as_ref",
 			"thread_wake",
@@ -2844,6 +2845,9 @@ impl<'a> Abi<'a> {
 				self.claim(join(&name, "borrowed"), what.clone(), object.span, Self::made(&item));
 			}
 			if self.refable(i) {
+				for suffix in ["lend_ref", "lend_mut"] {
+					self.claim(join(&name, suffix), what.clone(), object.span, Self::made(&item));
+				}
 				let t = object.traits;
 				let traits = [
 					(t.clone, "clone_ref"),

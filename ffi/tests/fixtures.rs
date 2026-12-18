@@ -1534,7 +1534,9 @@ fun main() {
 
 /// Compile the transcript while Cargo builds the host library. Only the link needs it.
 fn cpp_exe(include: &Path, generated: &Path, standard: u8, plain: bool) -> PathBuf {
-	let exe = scratch().join("api").join(format!("api-c++{standard}-{plain}{EXE_SUFFIX}"));
+	let exe = scratch()
+		.join("api")
+		.join(format!("api-c++{standard}-{plain}{EXE_SUFFIX}"));
 	let obj = exe.with_extension("obj");
 	let src = manifest_dir().join("tests").join("api.cpp");
 	Step {
@@ -1631,6 +1633,8 @@ fn cpp_standard(include: &Path, generated: &Path, standard: u8, plain: bool) {
 		("overread", "api_tail: a reader read more than it was asked"),
 		("null view", "a view of null bytes has a length"),
 		("outlived", outlived!("Meter::count")),
+		("owner destroyed", outlived!("Counter")),
+		("parent mutated", outlived!("Counter")),
 		(
 			"lent ledger",
 			"Ledger::published: a handle is borrowed exclusively by the value Ledger::edit returned",

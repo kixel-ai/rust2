@@ -918,6 +918,16 @@ impl<'a> Header<'a> {
 		));
 		self.line(format!("#ifndef {guard}\n#define {guard}\n"));
 		self.line(format!("#include \"../{p}.h\"\n#include \"rust2/std.hpp\"\n#ifdef __ANDROID__\n#include <android/log.h>\n#include <android/set_abort_message.h>\n#endif\n"));
+		self.line(format!(
+			"extern \"C\" ::std_ref {p}_reborrow(::std_ref, ::std_status *);"
+		));
+		for i in 0..api.objects.len() {
+			if abi.refable(i) {
+				let c = abi.object(i);
+				let stem = abi::stem(&c);
+				self.line(format!("extern \"C\" ::std_ref {stem}_lend_ref(::std_ref, ::std_status *);\nextern \"C\" ::std_ref {stem}_lend_mut(::std_ref, ::std_status *);"));
+			}
+		}
 		self.line(format!("namespace {ns} {{\n"));
 		// rust2-std's runtime, shared by every export, read through this namespace as its own.
 		self.line("using namespace ::rs;\n");
@@ -1358,6 +1368,14 @@ impl<'a> Header<'a> {
 			format!("\tRUST2_FFI_UNCONSUMED {name}({name} &&other RUST2_FFI_MOVED_FROM) noexcept = default;"),
 			format!("\t{name} &operator=({name} &&other) noexcept = default;"),
 		];
+		if abi.refable(i) {
+			let p = &abi.prefix;
+			let status = self.status(&name);
+			body.insert(0,format!("\tfriend class ::rs::ref<{name}>;\n\tfriend class ::rs::ref_mut<{name}>;\n\t::std_ref lend_ref_() const {{ return ::{c_}_lend_ref(::{c_}_as_ref(raw_.get()).raw{status}); }}\n\t::std_ref lend_mut_() {{ return ::{c_}_lend_mut(::{c_}_as_mut(raw_.get()).shared.raw{status}); }}\n\tstatic ::std_ref reborrow_(::std_ref r) {{ return ::{p}_reborrow(r{status}); }}"));
+			if t.clone {
+				body.insert(0,format!("\tstatic {name} clone_ref_(::std_ref r) {{ return {d}::access::wrap<{name}>(::{c_}_clone_ref(::{c_}_ref{{r}}{status})); }}"));
+			}
+		}
 		if object.shared {
 			body.push(format!("\tRUST2_FFI_UNCONSUMED {name}(const {name} &other) = default;"));
 			body.push(format!("\t{name} &operator=(const {name} &other) = default;"));

@@ -1044,27 +1044,28 @@ int futures() {
 			};
 			std::coroutine_handle<promise_type> handle;
 		};
-		std::string got;
-		auto read = [&q](api::Channel &ch, std::string &output) -> detached {
+		struct received { std::string text; std::uint32_t number = 0; };
+		received got;
+		auto read = [&q](api::Channel &ch, received &output) -> detached {
 			api::buf payload = co_await ch.recv().via(q.executor());
-			output = payload.str();
+			output.text = payload.str();
 			std::uint32_t value = co_await api::yielded(3).via(q.executor());
-			output += std::to_string(value);
+			output.number = value;
 		};
 		detached coroutine = read(channel, got);
 		channel.send("awaited");
 		q.drain();
-		check(coroutine.handle.done() && got == "awaited3", "co_await resumes with each output");
+		check(coroutine.handle.done() && got.text == "awaited" && got.number == 3, "co_await resumes with each output");
 		coroutine.handle.destroy();
 
 		// Destroyed while suspended, the coroutine cancels its receive, which loses nothing.
-		std::string discarded;
+		received discarded;
 		detached cancelled = read(channel, discarded);
 		q.drain();
 		channel.send("again");
 		cancelled.handle.destroy();
 		q.drain();
-		check(discarded.empty(), "a destroyed coroutine never resumes");
+		check(discarded.text.empty() && discarded.number == 0, "a destroyed coroutine never resumes");
 		auto payload = channel.recv().get();
 		check(payload.str() == "again", "a destroyed coroutine's receive loses nothing");
 	}
@@ -1337,6 +1338,23 @@ int broken(const char *which) {
 		api::Ledger ledger = api::Ledger::new_();
 		api::Draft draft = ledger.edit().value();
 		ledger.published();
+	} else if (std::strcmp(which, "owner destroyed") == 0) {
+		std::optional<rs::ref<api::Counter>> saved;
+		{
+			auto owner = api::Counter::new_("c", 42);
+			saved.emplace(owner);
+			check(saved->clone().get() == 42, "stored borrow reads its live owner");
+		}
+		(void)saved->clone();
+	} else if (std::strcmp(which, "parent mutated") == 0) {
+		auto owner = api::Counter::new_("c", 42);
+		rs::ref_mut<api::Counter> parent = owner;
+		rs::ref<api::Counter> saved = parent;
+		check(saved.clone().get() == 42, "a shared reborrow reads its parent");
+		std_status status{};
+		api_Counter_rename_ref({{rs::detail::access::loan(parent)}}, api_buf_copy({nullptr, 0, nullptr}), &status);
+		check(status == 0, "mutate through parent");
+		(void)saved.clone();
 	} else if (std::strcmp(which, "outlived") == 0) {
 		api::Meters meters = api::Meters::new_();
 		api::Meter first = meters.first();
@@ -1679,6 +1697,11 @@ void operator delete(void *p, std::size_t) noexcept {
 	std::free(p);
 }
 #endif
+
+static_assert(std::is_convertible_v<const api::Counter &, rs::ref<api::Counter>>);
+static_assert(std::is_convertible_v<api::Counter &, rs::ref_mut<api::Counter>>);
+static_assert(!std::is_convertible_v<api::Counter &&, rs::ref<api::Counter>>);
+static_assert(!std::is_convertible_v<api::Counter &&, rs::ref_mut<api::Counter>>);
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
