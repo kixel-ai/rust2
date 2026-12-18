@@ -12,7 +12,7 @@ FUNCTIONS
 func Admit(entry p_rt.Tuple4[*Counter, *Mark, Seat, Choice]) (uint64, error)
 func Adopted(ctx context.Context, future func(context.Context) *Counter) (p_std.Str, error)
 func After(ctx context.Context, first func(context.Context), value uint32) (uint32, error)
-func AfterCounter(ctx context.Context, counter *Counter, first func(context.Context)) (uint64, error)
+func AfterCounter(ctx context.Context, counter p_rt.Ref[Counter], first func(context.Context)) (uint64, error)
 func All(note uint8) uint8
 func All_(note uint8) uint8
 func Alpn(config *p_tls.Config) (p_std.Str, error)
@@ -20,97 +20,174 @@ func AlpnLent(config *p_tls.Config) (p_std.Str, error)
 func ApplyNonZeroU16(pair PairNonZeroU16, f func(p_std.NonZero[uint16]) uint32) uint32
 func ApplyU32(pair PairU32, f func(uint32) uint32) uint32
 func Area(size p_dep.Size) uint64
+func AreaCloneRef(r p_rt.Ref[p_dep.Area]) (*p_dep.Area, error)
 func AreaScaledPoint(self *p_dep.Area, by Point) (uint64, error)
-func ArrayView(input [3]byte) p_std.Bytes
+func AreaScaledPointRef(self p_rt.Ref[p_dep.Area], by Point) (uint64, error)
+func ArrayU83AsMut(v [3]byte) p_rt.RefMut[[3]byte]
+func ArrayU83AsRef(v [3]byte) p_rt.Ref[[3]byte]
+func ArrayU83CloneRef(r p_rt.Ref[[3]byte]) ([3]byte, error)
+func ArrayView(input p_rt.Ref[[3]byte]) (p_rt.Ref[p_std.Bytes], error)
 func Assert(holds bool) bool
 func Attempt(check func() error) error
 func AttemptFuturesIo(code int32) (uint32, error)
-func AttemptIo(code int32, message p_std.Str, invalid bool) (uint32, error)
+func AttemptIo(code int32, message p_rt.Arg[p_std.Str], invalid bool) (uint32, error)
 func Awaited[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func AwaitedSend[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func BadgedFill(slot **Badged) (bool, error)
 func BadgesHeld(badges *[]Badged) (*uint32, error)
 func BadgesOnOwnThread(badges []Badged) (bool, error)
+func BarrierOpenRef(self p_rt.Ref[Barrier]) error
+func Batch2CapacityRef(self p_rt.Ref[Batch2]) (uint, error)
+func Batch2PushRef(self p_rt.RefMut[Batch2], v uint32) (bool, error)
+func BatchCapacityRef(self p_rt.Ref[Batch]) (uint, error)
+func BatchPushRef(self p_rt.RefMut[Batch], v uint32) (bool, error)
 func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)
 func Below(n uint64, limit uint64) (uint64, error)
 func Beyond(n int) p_rt.BoundIsize
+func BoardRankedRef(self p_rt.Ref[Board]) ([]p_rt.Tuple2[p_std.Str, *Counter], error)
+func BookPagesRef(self p_rt.Ref[Book]) (uint32, error)
+func BookRetitleRef(self p_rt.RefMut[Book], title p_rt.Arg[p_std.Str]) error
+func BookSameRef(self p_rt.Ref[Book], other_ p_rt.Ref[Book]) (bool, error)
+func BookTitleRef(self p_rt.Ref[Book]) (p_rt.Ref[p_std.Str], error)
 func BoothCount(booth Booth) (uint64, error)
 func Both[T, U any](ctx context.Context, first func(context.Context) U, second func(context.Context) T) (T, error)
 func BoxedFloats(items []float64) []float64
 func BoxedName(boxed *Counter) (*p_std.Str, error)
 func BoxedTuple(bytes p_std.Bytes) p_std.Bytes
 func Breadth(limits LimitsDuration) p_std.Duration
-func BumpBoth(a *Tally, b *Tally) (uint32, error)
-func BumpEither(first *Local, second *Local) (uint32, error)
-func Bumped(n *uint32, f func() p_std.Scalar) p_std.Scalar
-func ByteLen(ctx context.Context, bytes p_std.Bytes) (uint, error)
-func BytesView(input p_std.Bytes) p_std.Bytes
+func BufferBlankRef(self p_rt.RefMut[Buffer]) error
+func BufferZeroedRef(self p_rt.Ref[Buffer]) (bool, error)
+func BumpBoth(a p_rt.Ref[Tally], b p_rt.Ref[Tally]) (uint32, error)
+func BumpEither(first *Local, second p_rt.Ref[Local]) (uint32, error)
+func Bumped(n p_rt.RefMut[uint32], f func() p_std.Scalar) (p_std.Scalar, error)
+func ByteFieldsAsMut(v ByteFields) p_rt.RefMut[ByteFields]
+func ByteFieldsAsRef(v ByteFields) p_rt.Ref[ByteFields]
+func ByteLen(ctx context.Context, bytes p_rt.Ref[p_std.Bytes]) (uint, error)
+func BytesAsRef(v p_std.Bytes) p_rt.Ref[p_rt.Target_api_bytes]
+func BytesCloneRef(r p_rt.Ref[p_rt.Target_api_bytes]) (p_std.Bytes, error)
+func BytesView(input p_rt.Ref[p_rt.Target_api_bytes]) (p_rt.Ref[p_std.Bytes], error)
 func CallBatch(make_ func(uint32) (*PacketBatch, error)) uint
 func CallPacket(make_ func() Packet) uint
 func CallParcel(make_ func() Parcel) uint64
-func Capacities22(a *Batch2, b *Batch2) (uint, error)
-func Capacities24(a *Batch2, b *Batch) (uint, error)
-func Capacities42(a *Batch, b *Batch2) (uint, error)
-func Capacities44(a *Batch, b *Batch) (uint, error)
-func Catalog(first *Book, second *Book, fail bool) (*Book, *Book, uint32, error)
+func Capacities22(a p_rt.Ref[Batch2], b p_rt.Ref[Batch2]) (uint, error)
+func Capacities24(a p_rt.Ref[Batch2], b p_rt.Ref[Batch]) (uint, error)
+func Capacities42(a p_rt.Ref[Batch], b p_rt.Ref[Batch2]) (uint, error)
+func Capacities44(a p_rt.Ref[Batch], b p_rt.Ref[Batch]) (uint, error)
+func Catalog(first p_rt.Ref[Book], second p_rt.Ref[Book], fail bool) (p_rt.Ref[Book], *p_rt.Ref[Book], uint32, error)
 func CellMap(keys []p_rt.Tuple2[Cell, uint32]) []p_rt.Tuple2[Cell, uint32]
 func CertDer(cert *p_tls.Cert) (p_std.Bytes, error)
 func CertLen(cert *p_tls.Cert) (uint, error)
-func Certify(der p_std.Bytes) *p_tls.Cert
+func Certify(der p_rt.Arg[p_std.Bytes]) (*p_tls.Cert, error)
 func ChainLen(chain []*p_tls.Cert) (uint, error)
-func CheckFields(value ByteFields, borrowed ByteFields, batch []ByteFields, slice []ByteFields) uint
+func ChannelClearRef(self p_rt.RefMut[Channel]) error
+func ChannelItemizedRef(self p_rt.Ref[Channel], ctx context.Context, items *[]uint32) (uint, error)
+func ChannelListenRef(self p_rt.Ref[Channel], cx func()) error
+func ChannelNotifyRef(self p_rt.Ref[Channel], waker func()) error
+func ChannelPollMeasureRef(self p_rt.RefMut[Channel], ctx context.Context, extra uint) (uint, error)
+func ChannelPollTakeRef(self p_rt.Ref[Channel], ctx context.Context) (p_std.Bytes, error)
+func ChannelRecvNonemptyRef(self p_rt.Ref[Channel], ctx context.Context) (p_std.Bytes, error)
+func ChannelRecvRef(self p_rt.Ref[Channel], ctx context.Context) (p_std.Bytes, error)
+func ChannelRecvSizedRef(self p_rt.Ref[Channel], ctx context.Context) (p_std.Bytes, uint, error)
+func ChannelSendFromThreadRef(self p_rt.Ref[Channel], payload p_std.Bytes) error
+func ChannelSendLaterRef(self p_rt.Ref[Channel], ctx context.Context, payload p_std.Bytes) error
+func ChannelSendRef(self p_rt.Ref[Channel], payload p_std.Bytes) error
+func ChannelTaggedRef(self p_rt.Ref[Channel], ctx context.Context, tag p_rt.Ref[p_std.Str]) (p_std.Str, error)
+func CheckFields(value ByteFields, borrowed p_rt.Arg[ByteFields], batch []ByteFields, slice p_rt.Arg[[]ByteFields]) (uint, error)
 func Choose(choice Choice) (uint64, error)
 func Chunked(ctx context.Context, future func(context.Context) p_std.Bytes) (p_std.Str, error)
-func Chunks(bytes p_std.Bytes, size uint) []p_std.Bytes
+func Chunks(bytes p_rt.Arg[p_std.Bytes], size uint) ([]p_std.Bytes, error)
+func ClashAsMut(v Clash) p_rt.RefMut[Clash]
+func ClashAsRef(v Clash) p_rt.Ref[Clash]
 func ClashAudioEncoderFinish() uint8
 func ClashAudioEncoderFinish_() uint8
+func ClashBytesRef(self p_rt.Ref[Clash]) (p_std.Bytes, error)
 func ClashCountVtable_() unsafe.Pointer
 func ClashCounted(count ClashCount) uint32
+func ClashDescribeRef(self p_rt.Ref[Clash], text p_rt.Arg[p_std.Str], n uint32, shape Shape, out p_rt.RefMut[uint32]) (p_std.Str, error)
 func ClashDescribed_(described ClashDescribed) uint32
+func ClashEmptyStringIsEmptyRef(self p_rt.Ref[ClashEmptyString]) (bool, error)
 func ClashErase() uint8
 func ClashErase_() uint8
 func ClashErased(eraser ClashEraser) uint32
 func ClashEraserVtable_() unsafe.Pointer
 func ClashIgnore(arg0 uint8, arg1 uint8, arg2 uint8) uint8
+func ClashJoinedRef(self p_rt.Ref[Clash], lent p_rt.Arg[p_std.Bytes], owned p_std.Bytes, maybe *p_std.Bytes) (p_std.Bytes, error)
 func ClashLend() uint32
 func ClashLend_(store *ClashStore) (uint32, error)
-func ClashListed(java []uint32, kotlin *uint32) [][]uint32
+func ClashListed(java []uint32, kotlin p_rt.RefMut[uint32]) ([][]uint32, error)
 func ClashNested(a *p_rt.Tuple2[p_rt.Tuple2[uint8, uint16], uint32], b *p_rt.Tuple3[uint8, uint16, uint32]) uint32
+func ClashNotchCountRef(self p_rt.Ref[ClashNotch]) (uint32, error)
+func ClashReaderReadByteRef(self p_rt.RefMut[ClashReader]) (uint8, error)
+func ClashReaderUnreadByteRef(self p_rt.RefMut[ClashReader]) error
+func ClashReaderWaitRef(self p_rt.Ref[ClashReader], ms uint64) error
 func ClashRun(work2 func() uint8, work uint8) uint32
+func ClashSeedBoolRef(self p_rt.Ref[ClashSeed]) (bool, error)
+func ClashSeedValueRef(self p_rt.Ref[ClashSeed]) (uint32, error)
 func ClashShifted(at uint8, shift ClashShift) uint8
 func ClashSourceVtable_() unsafe.Pointer
+func ClashStoreClose_Ref(self p_rt.Ref[ClashStore]) (uint32, error)
 func ClashStoreCount() uint32
+func ClashStoreCountRef(self p_rt.Ref[ClashStore]) (uint32, error)
+func ClashStoreFinalizeRef(self p_rt.Ref[ClashStore]) error
+func ClashStoreFreeRef(self p_rt.Ref[ClashStore]) (uint32, error)
+func ClashStoreOpenRef(self p_rt.Ref[ClashStore]) (uint32, error)
 func ClashStoreTake(ticket Ticket) uint32
+func ClashStoreTakeRef(self p_rt.Ref[ClashStore], ticket Ticket) (uint32, error)
+func ClashStoreWaitRef(self p_rt.Ref[ClashStore]) error
+func ClashTaggedRef(self p_rt.Ref[Clash], ctx context.Context, tag p_rt.Ref[p_std.Str]) (p_std.Str, error)
 func ClashTankAwaited[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func ClashUnderscoredNext(underscored ClashUnderscored, change ClashChange) (ClashUnderscored, ClashChange)
 func ClashUnderscored_(underscored ClashUnderscored, op ClashOp, change ClashChange) uint32
 func ClashWaited(source ClashSource) uint8
+func Classic() (p_rt.Ref[Book], error)
+func CodecsIdsRef(self p_rt.RefMut[Codecs]) (uint32, error)
+func CodecsListGetRef(self p_rt.Ref[Codecs]) ([]*p_tls.Codec, error)
+func CodecsListSetRef(self p_rt.RefMut[Codecs], value []*p_tls.Codec) error
 func Consume(ctx context.Context, future func(context.Context)) (uint32, error)
 func Coordinates(point *Point) int32
 func Corner(unit bool) (p_rt.Tuple2[uint32, uint32], error)
 func CornerLater(ctx context.Context) (p_rt.Tuple2[uint32, uint32], error)
 func Count(range_ p_rt.BoundsU64) uint
-func CountOf(counts map[p_std.Str]uint32, word p_std.Str) uint32
+func CountOf(counts map[p_std.Str]uint32, word p_rt.Arg[p_std.Str]) (uint32, error)
+func CountdownNextRef(self p_rt.RefMut[Countdown], ctx context.Context) (*uint32, error)
 func Counted(ctx context.Context, n uint32, count func(uint32)) (uint32, error)
-func CowWords(label Label) []p_std.Str
+func CounterAddRef(self p_rt.RefMut[Counter], n uint64) (uint64, error)
+func CounterAddToRef(self p_rt.Ref[Counter], other_ *Counter) (bool, error)
+func CounterClampedRef(self p_rt.Ref[Counter], low *Counter, high *Counter) (uint64, error)
+func CounterEditedRef(self p_rt.Ref[Counter]) (bool, error)
+func CounterGetRef(self p_rt.Ref[Counter]) (uint64, error)
+func CounterIsRef(self p_rt.Ref[Counter], name p_rt.Arg[p_std.Str]) (bool, error)
+func CounterNameRef(self p_rt.Ref[Counter]) (p_rt.Ref[p_std.Str], error)
+func CounterOffsetRef(self p_rt.Ref[Counter], handle uint64, h uint64) (uint64, error)
+func CounterPlusLaterRef(self p_rt.Ref[Counter], ctx context.Context, other_ *Counter) (uint64, error)
+func CounterPlusRef(self p_rt.Ref[Counter], other_ *Counter) (uint64, error)
+func CounterRenameRef(self p_rt.RefMut[Counter], name p_std.Str) error
+func CounterSubRef(self p_rt.RefMut[Counter], n uint64) (uint64, error)
+func CowWords(label p_rt.Arg[Label]) ([]p_std.Str, error)
 func Crammed(a Moment, b Moment, n0 uint64, n1 uint64, n2 uint64, n3 uint64, n4 uint64, n5 uint64, n6 uint64, n7 uint64, n8 uint64, n9 uint64, n10 uint64, n11 uint64, n12 uint64, n13 uint64, n14 uint64, n15 uint64, n16 uint64, n17 uint64, n18 uint64, n19 uint64, n20 uint64, n21 uint64, n22 uint64, n23 uint64, n24 uint64, n25 uint64, n26 uint64, n27 uint64, n28 uint64, n29 uint64, n30 uint64, n31 uint64, n32 uint64, n33 uint64, n34 uint64, n35 uint64, n36 uint64, n37 uint64, n38 uint64, n39 uint64, n40 uint64, n41 uint64, n42 uint64, n43 uint64, n44 uint64, n45 uint64, n46 uint64, n47 uint64, n48 uint64, n49 uint64, n50 uint64, n51 uint64, n52 uint64, n53 uint64, n54 uint64, n55 uint64, n56 uint64, n57 uint64, n58 uint64, n59 uint64, n60 uint64, n61 uint64, n62 uint64, n63 uint64, n64 uint64, n65 uint64, n66 uint64, n67 uint64, n68 uint64, n69 uint64, n70 uint64, n71 uint64, n72 uint64, n73 uint64, n74 uint64, n75 uint64, n76 uint64, n77 uint64, n78 uint64, n79 uint64, n80 uint64, n81 uint64, n82 uint64, n83 uint64, n84 uint64, n85 uint64, n86 uint64, n87 uint64, n88 uint64, n89 uint64, n90 uint64, n91 uint64, n92 uint64, n93 uint64, n94 uint64, n95 uint64, n96 uint64, n97 uint64, n98 uint64, n99 uint64, n100 uint64, n101 uint64, n102 uint64, n103 uint64, n104 uint64, n105 uint64, n106 uint64, n107 uint64, n108 uint64, n109 uint64, n110 uint64, n111 uint64, n112 uint64, n113 uint64, n114 uint64, n115 uint64, n116 uint64, n117 uint64, n118 uint64, n119 uint64, n120 uint64, n121 uint64, n122 uint64, n123 uint64) uint64
 func Cross(left LeftRightU8, right RightLeftU8) uint8
 func Crowded(reading Reading, a Stamp, b Stamp, n0 uint64, n1 uint64, n2 uint64, n3 uint64, n4 uint64, n5 uint64, n6 uint64, n7 uint64, n8 uint64, n9 uint64, n10 uint64, n11 uint64, n12 uint64, n13 uint64, n14 uint64, n15 uint64, n16 uint64, n17 uint64, n18 uint64, n19 uint64, n20 uint64, n21 uint64, n22 uint64, n23 uint64, n24 uint64, n25 uint64, n26 uint64, n27 uint64, n28 uint64, n29 uint64, n30 uint64, n31 uint64, n32 uint64, n33 uint64, n34 uint64, n35 uint64, n36 uint64, n37 uint64, n38 uint64, n39 uint64, n40 uint64, n41 uint64, n42 uint64, n43 uint64, n44 uint64, n45 uint64, n46 uint64, n47 uint64, n48 uint64, n49 uint64, n50 uint64, n51 uint64, n52 uint64, n53 uint64, n54 uint64, n55 uint64, n56 uint64, n57 uint64, n58 uint64, n59 uint64, n60 uint64, n61 uint64, n62 uint64, n63 uint64, n64 uint64, n65 uint64, n66 uint64, n67 uint64, n68 uint64, n69 uint64, n70 uint64, n71 uint64, n72 uint64, n73 uint64, n74 uint64, n75 uint64, n76 uint64, n77 uint64, n78 uint64, n79 uint64, n80 uint64, n81 uint64, n82 uint64, n83 uint64, n84 uint64, n85 uint64, n86 uint64, n87 uint64, n88 uint64, n89 uint64, n90 uint64, n91 uint64, n92 uint64, n93 uint64, n94 uint64, n95 uint64, n96 uint64, n97 uint64, n98 uint64, n99 uint64, n100 uint64, n101 uint64, n102 uint64, n103 uint64, n104 uint64, n105 uint64, n106 uint64, n107 uint64, n108 uint64, n109 uint64, n110 uint64, n111 uint64, n112 uint64, n113 uint64, n114 uint64, n115 uint64, n116 uint64, n117 uint64, n118 uint64) uint64
+func CursorAtRef(self p_rt.Ref[Cursor]) (uint64, error)
 func Deprecated_(note uint8) uint8
 func Deprecated__(note uint8) uint8
-func Describe(event Event) p_std.Str
+func DerBytesRef(self p_rt.Ref[Der]) (p_std.Bytes, error)
+func DerSharesRef(self p_rt.Ref[Der], other_ p_rt.Ref[Der]) (bool, error)
+func Describe(event p_rt.Ref[Event]) (p_std.Str, error)
 func DescribeNonZeros(nonZeros NonZeros) p_std.Str
 func Described(results []p_std.Result[uint32, p_std.Str]) p_std.Str
+func DigestFlippedRef(self p_rt.Ref[Digest], mask [4]byte) ([4]byte, error)
+func DigestSumGetRef(self p_rt.Ref[Digest]) ([4]byte, error)
+func DigestSumSetRef(self p_rt.RefMut[Digest], value [4]byte) error
 func Digit(r *p_std.Bytes) (uint8, error)
 func Divide(a uint64, b uint64) (uint64, uint64, error)
 func Doubled(value **uint32) **uint32
 func DoubledCounts(counts map[uint32]uint32) map[uint32]uint32
-func DoubledI64(items []int64) []int64
+func DoubledI64(items p_rt.Arg[[]int64]) ([]int64, error)
 func DoubledResults(results []p_std.Result[uint32, p_std.Str]) []p_std.Result[uint32, p_std.Str]
 func DoubledTtl(ttl p_std.Duration) p_std.Duration
-func Drain2(batch *Batch2) (uint64, error)
-func Drain4(batch *Batch) (uint64, error)
+func Drain2(batch p_rt.RefMut[Batch2]) (uint64, error)
+func Drain4(batch p_rt.RefMut[Batch]) (uint64, error)
 func Drive(ctx context.Context, start Moment, poll func(Moment, *Waiter) (*Moment, error)) (p_std.Str, error)
 func Dropped() uint32
 func Each(steps uint32, visit func(uint32)) uint32
@@ -119,58 +196,107 @@ func EitherLater(ctx context.Context, text *p_std.Str) (uint, error)
 func Emit(log Log, lines p_std.Bytes) uint32
 func EmitFromThread(log Log, lines p_std.Bytes) (uint32, error)
 func EmitLater(ctx context.Context, log Log, lines p_std.Bytes) (uint32, error)
-func Encode(value *p_serdejson.Json) (p_std.Str, error)
+func Encode(value p_rt.Ref[p_serdejson.Json]) (p_std.Str, error)
 func End(limit uint64) p_rt.BoundU64
 func Ends(limit uint64) (p_rt.BoundU64, p_rt.BoundU64)
-func Entries(entries []p_rt.Tuple2[p_std.Str, *p_serdejson.Json], tag p_std.Str) ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
+func Entries(entries []p_rt.Tuple2[p_std.Str, *p_serdejson.Json], tag p_rt.Arg[p_std.Str]) ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
+func EpilogueRedirectRef(self p_rt.RefMut[Epilogue], sink Log) error
 func Erased(receipt *Receipt) (uint32, error)
 func Errno() int32
+func EventAsMut(v Event) p_rt.RefMut[Event]
+func EventAsRef(v Event) p_rt.Ref[Event]
 func Excuse(note p_std.Bytes, entry p_rt.Tuple2[p_std.Bytes, *Refusal]) (uint, error)
 func Extended(duration p_std.Duration, by p_std.Duration) *p_std.Duration
-func Failure(message p_std.Str) *p_core.IoError
+func ExtentAsMut(v Extent) p_rt.RefMut[Extent]
+func ExtentAsRef(v Extent) p_rt.Ref[Extent]
+func ExtentSlideRef(self p_rt.RefMut[Extent], by uint64) (uint64, error)
+func ExtentStartSetRef(self p_rt.RefMut[Extent], value uint64) error
+func Failure(message p_rt.Arg[p_std.Str]) (*p_core.IoError, error)
 func FailureCode(error_ *p_core.IoError) (*int32, error)
 func FailureKind(error_ *p_core.IoError) (p_std.Str, error)
-func FailureMessage(error_ *p_core.IoError) (p_std.Str, error)
+func FailureMessage(error_ p_rt.Ref[p_core.IoError]) (p_std.Str, error)
 func Fallen() p_std.Str
 func FartherHop(hops PairNonZeroU16) p_std.NonZero[uint16]
-func File(dir string, name p_std.Str) (string, error)
-func Fill2(ctx context.Context, batch *Batch2, v uint32) ([]uint32, error)
-func Fill4(ctx context.Context, batch *Batch, v uint32) ([]uint32, error)
+func FeedNextRef(self p_rt.RefMut[Feed], ctx context.Context) (*p_std.Bytes, error)
+func File(dir string, name p_rt.Arg[p_std.Str]) (string, error)
+func Fill2(ctx context.Context, batch p_rt.RefMut[Batch2], v uint32) ([]uint32, error)
+func Fill4(ctx context.Context, batch p_rt.RefMut[Batch], v uint32) ([]uint32, error)
 func Filter(lines p_std.Bytes, keep func(uint8, p_std.Str) bool) uint32
-func Find(haystack p_std.Bytes, needle p_std.Bytes) *p_rt.Tuple2[uint, uint]
-func Fingerprint(hex p_std.Str) ([4]byte, error)
-func FirstOf(items []p_std.Str) *p_std.Str
-func FirstWord(text p_std.Str) p_std.Str
+func Find(haystack p_rt.Arg[p_std.Bytes], needle p_rt.Arg[p_std.Bytes]) (*p_rt.Tuple2[uint, uint], error)
+func Fingerprint(hex p_rt.Arg[p_std.Str]) ([4]byte, error)
+func FirstOf(items p_rt.Ref[[]p_std.Str]) (*p_rt.Ref[p_rt.Target_api_string], error)
+func FirstOver(shelf p_rt.Ref[Shelf], than p_rt.Ref[Book]) (p_rt.Ref[Book], error)
+func FirstWord(text p_rt.Ref[p_std.Str]) (p_rt.Ref[p_std.Str], error)
 func Flip(ip p_std.IpAddr) p_std.IpAddr
+func FolioDockGetRef(self p_rt.Ref[Folio]) (p_rt.Ref[Hasp], error)
+func FolioHaspGetRef(self p_rt.Ref[Folio]) (p_rt.Ref[Hasp], error)
+func FolioHaspSetRef(self p_rt.RefMut[Folio], value *Hasp) error
+func FolioNoteGetRef(self p_rt.Ref[Folio]) (*p_std.Str, error)
+func FolioNoteSetRef(self p_rt.RefMut[Folio], value *p_std.Str) error
+func FolioPageGetRef(self p_rt.Ref[Folio]) (uint16, error)
+func FolioPageSetRef(self p_rt.RefMut[Folio], value uint16) error
+func FolioSeedRef(self p_rt.Ref[Folio]) (uint8, error)
+func FolioTitleGetRef(self p_rt.Ref[Folio]) (p_std.Str, error)
+func FolioTitleSetRef(self p_rt.RefMut[Folio], value p_std.Str) error
+func ForgedNGetRef(self p_rt.Ref[Forged]) (uint64, error)
+func ForgedNSetRef(self p_rt.RefMut[Forged], value uint64) error
 func FoundLater(ctx context.Context, n uint32) (uint32, error)
 func Framed(ctx context.Context, future func(context.Context) p_std.Bytes) (p_std.Str, error)
+func FudgedNRef(self p_rt.Ref[Fudged]) (uint64, error)
+func FudgedSlice() (p_rt.Ref[[]*Fudged], error)
 func GREETINGS() []p_std.Str
+func GaugeLaterRef(self p_rt.Ref[Gauge], ctx context.Context) (uint64, error)
+func GaugeLevelRef(self p_rt.Ref[Gauge]) (uint64, error)
+func GaugeReachesRef(self p_rt.Ref[Gauge], ctx context.Context, this uint64) (bool, error)
+func GaugeSetRef(self p_rt.Ref[Gauge], level uint64) error
 func Gauged(ctx context.Context, future func(context.Context) NeedleF32) (p_std.Str, error)
 func Given(v *p_std.Option[uint32]) p_std.Str
 func Greet(name p_std.Str, shape Shape) p_std.Str
-func Grow(area *p_dep.Area, by uint32) (*p_dep.Area, error)
+func Grow(area p_rt.Ref[p_dep.Area], by uint32) (*p_dep.Area, error)
+func GuardedCountRef(self p_rt.Ref[Guarded]) (uint64, error)
+func GuardedLocalsRef(self p_rt.Ref[Guarded]) (uint32, error)
+func GuardedNGetRef(self p_rt.Ref[Guarded]) (uint64, error)
+func GuardedOnGetRef(self p_rt.Ref[Guarded]) (bool, error)
+func GuardedStepsRef(self p_rt.Ref[Guarded]) (uint64, error)
 func Halve(v uint32) (uint32, error)
 func Halved(ctx context.Context, n uint32) (*uint32, error)
-func Halves(span Span) (p_rt.Tuple2[uint32, uint32], p_rt.Tuple2[uint32, uint32])
-func HasEntry(keys []PathEntry, key PathEntry) (bool, error)
+func Halves(span p_rt.Arg[Span]) (p_rt.Tuple2[uint32, uint32], p_rt.Tuple2[uint32, uint32], error)
+func HandleCountRef(self p_rt.Ref[Handle]) (uint32, error)
+func HasEntry(keys p_rt.Ref[p_rt.Target_api_hash_set_PathEntry], key PathEntry) (bool, error)
 func HasInstant(at *p_std_.Instant) (bool, error)
 func HasText(note Note) bool
-func Head(bytes p_std.Bytes, n uint32) p_std.Bytes
-func Heft(marked p_rt.Tuple2[*Mark, p_std.Bytes], lent Parcel, moved p_rt.Tuple2[*Counter, p_std.Bytes]) (uint64, error)
+func HashSetPathEntryAsRef(v []PathEntry) (p_rt.Ref[p_rt.Target_api_hash_set_PathEntry], error)
+func HaspSetRef(self p_rt.Ref[Hasp]) (bool, error)
+func Head(bytes p_rt.Ref[p_std.Bytes], n uint32) (p_rt.Ref[p_std.Bytes], error)
+func HeavierCounter(a p_rt.Ref[Counter], b p_rt.Ref[Counter]) (p_rt.Ref[Counter], error)
+func Heft(marked p_rt.Tuple2[*Mark, p_std.Bytes], lent p_rt.Ref[Parcel], moved p_rt.Tuple2[*Counter, p_std.Bytes]) (uint64, error)
 func HeldCount(held **Counter) (*uint64, error)
 func Hex(payload p_std.Bytes) p_std.Str
+func HitsAddRef(self p_rt.RefMut[Hits], other_ Hits) error
+func HitsAsMut(v Hits) p_rt.RefMut[Hits]
+func HitsAsRef(v Hits) p_rt.Ref[Hits]
+func HitsEqRef(self p_rt.RefMut[Hits], other_ Hits) (bool, error)
+func HitsHitsSetRef(self p_rt.RefMut[Hits], value uint64) error
+func HitsMissesSetRef(self p_rt.RefMut[Hits], value uint64) error
+func HolderDoubledRef(self p_rt.Ref[Holder]) (uint64, error)
+func HolderLevelGetRef(self p_rt.Ref[Holder]) (uint64, error)
 func Hook(f func()) error
-func Host(url *p_url.Url) (*p_std.Str, error)
+func HookedCountRef(self p_rt.Ref[Hooked]) (uint64, error)
+func HookedNGetRef(self p_rt.Ref[Hooked]) (uint64, error)
+func HookedNSetRef(self p_rt.RefMut[Hooked], value uint64) error
+func Host(url p_rt.Ref[p_url.Url]) (*p_std.Str, error)
 func Indices(len_ uint) p_rt.RangeUsize
 func InternedName(name p_std.StaticStr) p_std.Str
 func IsFamily(family Family) bool
 func IsKept(status Status) bool
 func IsSharedGauge(gauge *Gauge, level uint64) (bool, error)
-func IsSharedPinboard(pinboard *Pinboard, text p_std.Str) (bool, error)
+func IsSharedPinboard(pinboard *Pinboard, text p_rt.Arg[p_std.Str]) (bool, error)
 func Jam(n uint32) (uint32, error)
 func JniOne() uint32
 func JoinWords(words []p_std.Str) p_std.Str
-func Joined(parts []p_std.Bytes) p_std.Bytes
+func Joined(parts p_rt.Arg[[]p_std.Bytes]) (p_std.Bytes, error)
+func JournalRedirectRef(self p_rt.RefMut[Journal], sink Log) error
+func JournalWriteRef(self p_rt.Ref[Journal], line p_rt.Arg[p_std.Str]) (bool, error)
 func JvmSum(field JvmField, method JvmStatic, opt OptIn) uint32
 func KeepPoint(kept Point) int32
 func KeeperPoint(keeper Point) int32
@@ -181,6 +307,8 @@ func KeptPolarPoint(from PolarPoint) uint64
 func KeptSize(from p_dep.Size) uint64
 func KeptWrapU32(from WrapU32) uint64
 func KeyArrays(keys [][]uint32) ([][]uint32, error)
+func KeyBagKeyGetRef(self p_rt.Ref[KeyBag]) (p_rt.Ref[Key], error)
+func KeyBagKeySetRef(self p_rt.RefMut[KeyBag], value *Key) error
 func KeyBlocks(keys [][]uint32) [][]uint32
 func KeyBounds(keys []p_rt.BoundU64) []p_rt.BoundU64
 func KeyBytes(keys []p_std.Bytes) []p_std.Bytes
@@ -188,6 +316,8 @@ func KeyFixed(keys [][4]byte) [][4]byte
 func KeyHandleLists(keys [][]*Key) ([][]*Key, error)
 func KeyHandleMap(keys []p_rt.Tuple2[*Key, uint32]) ([]p_rt.Tuple2[*Key, uint32], error)
 func KeyHandlePairs(keys []p_rt.Tuple2[*Key, []uint32]) ([]p_rt.Tuple2[*Key, []uint32], error)
+func KeyHashOfRef(self p_rt.Ref[Key]) (uint64, error)
+func KeyIndexContainsRef(self p_rt.Ref[KeyIndex], key p_rt.Ref[Key]) (bool, error)
 func KeyIps(keys []p_std.IpAddr) []p_std.IpAddr
 func KeyLimits(keys []p_rt.BoundsU64) []p_rt.BoundsU64
 func KeyNested(keys [][][]p_rt.Tuple2[[]uint32, string]) ([][][]p_rt.Tuple2[[]uint32, string], error)
@@ -201,39 +331,83 @@ func KeySocketsV6(keys []p_std.SocketAddrV6) []p_std.SocketAddrV6
 func KeyTrees(keys [][][]uint32) [][][]uint32
 func KeyTuple(keys []p_rt.Tuple4[[]uint32, *p_std.Option[uint32], p_std.Result[uint32, p_std.Str], p_std.SocketAddr]) []p_rt.Tuple4[[]uint32, *p_std.Option[uint32], p_std.Result[uint32, p_std.Str], p_std.SocketAddr]
 func KeyVectors(keys [][][]uint32) [][][]uint32
-func LabelName(label Label) p_std.Str
-func Labeled_[T any](ctx context.Context, label p_std.Str, future func(context.Context) T) (T, error)
-func LampToggle(self *Lamp) bool
+func LabelAsMut(v Label) p_rt.RefMut[Label]
+func LabelAsRef(v Label) p_rt.Ref[Label]
+func LabelName(label p_rt.Ref[Label]) (p_rt.Ref[p_rt.Target_api_string], error)
+func Labeled_[T any](ctx context.Context, label p_rt.Ref[p_std.Str], future func(context.Context) T) (T, error)
+func LampAsMut(v Lamp) p_rt.RefMut[Lamp]
+func LampAsRef(v Lamp) p_rt.Ref[Lamp]
+func LampToggleRef(self p_rt.RefMut[Lamp]) (bool, error)
 func Lasting(draft *Draft) (bool, error)
+func LatchGetRef(self p_rt.Ref[Latch]) (*uint32, error)
+func LatchSetRef(self p_rt.Ref[Latch], value uint32) (bool, error)
 func Later(at *p_std_.Instant, by p_std.Duration) (*p_std_.Instant, error)
 func LayerName(layer Label) p_std.Str
+func LayeredLinesRef(self p_rt.Ref[Layered]) (uint32, error)
+func LayeredTitleGetRef(self p_rt.Ref[Layered]) (p_rt.Ref[p_rt.Target_api_string], error)
 func Least(sets [][]uint32) [][]uint32
-func Len(payload p_std.Bytes) uint
-func LentBack(value p_std.Bytes) p_std.Bytes
+func LedgerPublishedRef(self p_rt.Ref[Ledger]) (uint32, error)
+func LedgerSealRef(self p_rt.RefMut[Ledger]) error
+func LedgerTitleRef(self p_rt.Ref[Ledger]) (p_std.Str, error)
+func Len(payload p_rt.Arg[p_std.Bytes]) (uint, error)
+func LentBack(value p_rt.Ref[p_rt.Target_api_tuple_vec_u8]) (p_rt.Ref[p_rt.Target_api_tuple_vec_u8], error)
 func Less(value uint32, value2 uint32) uint32
 func Lettered(f func() p_std.Scalar) p_std.Scalar
 func LetteredLater(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
 func LetteredSoon(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
 func LetteredWithLocal(ctx context.Context, f func(*Local) p_std.Scalar) (p_std.Scalar, error)
 func LevelLater(ctx context.Context, dial Dial) (uint64, error)
+func LocalBumpRef(self p_rt.Ref[Local]) (uint32, error)
 func LocalLater(ctx context.Context, n uint32) (uint32, error)
+func LocalOnOwnThreadRef(self p_rt.Ref[Local]) (bool, error)
+func LocalThreadNumberRef(self p_rt.Ref[Local]) (uint64, error)
+func LocalViewMutRef(self p_rt.RefMut[Local]) (p_rt.RefMut[Local], error)
+func LocalViewRef(self p_rt.Ref[Local]) (p_rt.Ref[Local], error)
+func LocalVisitRef(self p_rt.Ref[Local], f func() uint32) (uint32, error)
 func LocalWaiterPollReady(ctx context.Context, n uint32) (uint32, error)
 func LocalsDropped() uint32
 func Located(ctx context.Context, future func(context.Context) Label) (p_std.Str, error)
-func LogCounts(log Log, level uint8, counter *Counter, more []*Counter) (uint32, error)
+func LogCounts(log Log, level uint8, counter p_rt.Ref[Counter], more []*Counter) (uint32, error)
 func LogLater(ctx context.Context, log Log) (bool, error)
 func LogOnDrop(ctx context.Context, log Log) error
 func LogReleased(log Log, line p_std.Str) error
 func LogVtable_() unsafe.Pointer
 func LogWaker(log Log) (func(), error)
+func LoggerWriteFromThreadRef(self p_rt.Ref[Logger], line p_rt.Arg[p_std.Str]) (bool, error)
+func LoggerWriteRef(self p_rt.Ref[Logger], line p_rt.Arg[p_std.Str]) (bool, error)
 func Longest(words []p_std.Str) uint
 func Louder(filter *p_tracingcore.Level) *p_tracingcore.Level
 func MacrosStreamed(streams MacrosStreams, errno uint8) uint32
 func Made(n uint32, make_ func(uint32) p_std.Str) p_std.Str
 func Marked(apiMarked *Mark) (uint64, error)
+func MarkerLabelRef(self p_rt.Ref[Marker]) (p_std.Str, error)
+func MarkerXGetRef(self p_rt.Ref[Marker]) (int32, error)
+func MarkerXRef(self p_rt.Ref[Marker]) (int32, error)
+func MarkerXSetRef(self p_rt.RefMut[Marker], value int32) error
 func MarkerY() int32
+func MarkerYGetRef(self p_rt.Ref[Marker]) (int32, error)
+func MarkerYSetRef(self p_rt.RefMut[Marker], value int32) error
 func Measured(f func() uint) uint
-func Named(name p_std.Str) *p_std.Str
+func MessagePayloadGetRef(self p_rt.Ref[Message]) (p_rt.Ref[p_std.Bytes], error)
+func MessagePayloadSetRef(self p_rt.RefMut[Message], value p_std.Bytes) error
+func MessageSentRef(self p_rt.Ref[Message]) (bool, error)
+func MessageStampSetRef(self p_rt.RefMut[Message], value *Stamp) error
+func MeterAddRef(self p_rt.Ref[Meter], n uint64) (uint64, error)
+func MeterCountRef(self p_rt.Ref[Meter]) (uint64, error)
+func MeterResetRef(self p_rt.RefMut[Meter]) error
+func MeterSumLaterRef(self p_rt.Ref[Meter], ctx context.Context, other_ p_rt.Ref[Meter]) (uint64, error)
+func MetersClearRef(self p_rt.RefMut[Meters]) error
+func MetersFirstRef(self p_rt.Ref[Meters]) (p_rt.Ref[Meter], error)
+func MetersLastGetRef(self p_rt.Ref[Meters]) (p_rt.Ref[Meter], error)
+func MetersLastSetRef(self p_rt.RefMut[Meters], value *Meter) error
+func MetersSpareGetRef(self p_rt.Ref[Meters]) (*p_rt.Ref[Meter], error)
+func MetersSpareSetRef(self p_rt.RefMut[Meters], value *Meter) error
+func MoorHaspGetRef(self p_rt.Ref[Moor]) (p_rt.Ref[Hasp], error)
+func MoorResetRef(self p_rt.RefMut[Moor]) error
+func NameAsStrRef(self p_rt.Ref[Name]) (p_rt.Ref[p_std.Str], error)
+func NameRenameRef(self p_rt.RefMut[Name], text p_std.Str) error
+func NameSharesRef(self p_rt.Ref[Name], other_ p_rt.Ref[Name]) (bool, error)
+func Named(name p_rt.Arg[p_std.Str]) (*p_std.Str, error)
 func NamesListed(named *p_rt.Tuple2[*Counter, []p_rt.Tuple2[uint32, p_std.Str]]) (*p_rt.Tuple2[*Counter, []p_rt.Tuple2[uint32, p_std.Str]], error)
 func Negated(f func() int) int
 func NegatedWide(v p_std.I128) p_std.I128
@@ -241,61 +415,130 @@ func NextChar(c p_std.Scalar) *p_std.Scalar
 func NextHop(hop *p_std.NonZero[uint64]) *p_std.NonZero[uint64]
 func NextIps(v4 p_std.Ipv4Addr, v6 p_std.Ipv6Addr) (p_std.Ipv4Addr, p_std.Ipv6Addr)
 func Nexts(v4 p_std.SocketAddrV4, v6 p_std.SocketAddrV6) (p_std.SocketAddrV4, p_std.SocketAddrV6)
+func NodeNextGetRef(self p_rt.Ref[Node]) (*p_rt.Ref[Node], error)
+func NodeNextSetRef(self p_rt.RefMut[Node], value *Node) error
+func NodePushRef(self p_rt.RefMut[Node], value uint64) error
+func NodeSumRef(self p_rt.Ref[Node]) (uint64, error)
+func NodeValueGetRef(self p_rt.Ref[Node]) (uint64, error)
+func NodeValueSetRef(self p_rt.RefMut[Node], value uint64) error
 func Now() *p_std_.Instant
-func Nudge(point *Point, by int32)
-func NudgeBy(point *Point, refusal *Refusal) error
+func Nudge(point p_rt.RefMut[Point], by int32) error
+func NudgeBy(point p_rt.RefMut[Point], refusal p_rt.Ref[Refusal]) error
 func Odd(n uint32) (uint32, error)
 func OfferedLen(alpns []p_std.Bytes) uint
 func Offset(by func() uint32, byData uint32) uint32
 func Offsetof(field uint8) uint8
 func OnFirstThread() bool
+func OptionReadingAsMut(v *Reading) p_rt.RefMut[p_rt.Target_api_option_Reading]
+func OptionReadingAsRef(v *Reading) p_rt.Ref[p_rt.Target_api_option_Reading]
+func OuterInnerU8GetRef(self p_rt.Ref[OuterInnerU8]) (uint8, error)
 func PRIMES() []uint32
-func PairMut(shelf *Shelf) (*Book, *Book, error)
+func PacketAdvanceRef(self p_rt.RefMut[Packet]) error
+func PacketAsMut(v Packet) p_rt.RefMut[Packet]
+func PacketAsRef(v Packet) p_rt.Ref[Packet]
+func PadU16DescribeRef(self p_rt.Ref[PadU16]) (p_std.Str, error)
+func PadU16LinesRef(self p_rt.Ref[PadU16]) (uint32, error)
+func PadU16TagRef(self p_rt.Ref[PadU16]) (uint16, error)
+func PadU16TitleGetRef(self p_rt.Ref[PadU16]) (p_rt.Ref[p_rt.Target_api_string], error)
+func PadU16TitleRef(self p_rt.Ref[PadU16]) (uint16, error)
+func PadU8DescribeRef(self p_rt.Ref[PadU8]) (p_std.Str, error)
+func PadU8LinesRef(self p_rt.Ref[PadU8]) (uint32, error)
+func PadU8TitleGetRef(self p_rt.Ref[PadU8]) (p_rt.Ref[p_rt.Target_api_string], error)
+func PairMut(shelf p_rt.RefMut[Shelf]) (p_rt.RefMut[Book], p_rt.RefMut[Book], error)
 func Paired(f func() uint8, fUnwind func() uint8) uint8
+func ParcelIntoMut(v Parcel) (p_rt.RefMut[Parcel], error)
+func ParcelIntoRef(v Parcel) (p_rt.Ref[Parcel], error)
 func Parents(paths []string) ([]*string, error)
-func ParseCert(text p_std.Str) (uint32, error)
-func ParseLater(ctx context.Context, text p_std.Str) (uint32, error)
+func ParseCert(text p_rt.Ref[p_std.Str]) (uint32, error)
+func ParseLater(ctx context.Context, text p_rt.Ref[p_std.Str]) (uint32, error)
+func PartValueGetRef(self p_rt.Ref[Part]) (uint64, error)
+func PartValueSetRef(self p_rt.RefMut[Part], value uint64) error
 func PathKeys(keys []string) ([]string, error)
 func PathMaps(keys [][]p_rt.Tuple2[string, uint32]) ([][]p_rt.Tuple2[string, uint32], error)
 func PathMembers(keys []string) ([]string, error)
 func PathSets(keys [][]string) ([][]string, error)
 func PathTree(keys []p_rt.Tuple2[string, uint32]) ([]p_rt.Tuple2[string, uint32], error)
-func Peek(tally *Tally, peek func(*Tally) uint32) (uint32, error)
+func Peek(tally p_rt.Ref[Tally], peek func(*Tally) uint32) (uint32, error)
+func PeerAliasesRef(self p_rt.Ref[Peer]) ([]p_std.Str, error)
+func PeerAsMut(v Peer) p_rt.RefMut[Peer]
+func PeerAsRef(v Peer) p_rt.Ref[Peer]
 func PendHolding(ctx context.Context, token *Token) error
+func PinboardClearRef(self p_rt.RefMut[Pinboard]) error
+func PinboardPostRef(self p_rt.Ref[Pinboard], text p_rt.Arg[p_std.Str]) error
+func PinboardPostsRef(self p_rt.Ref[Pinboard]) (p_std.Str, error)
+func PinboardTakePostsRef(self p_rt.Ref[Pinboard]) (p_std.Str, error)
+func PinnedPartRef(self p_rt.Ref[Pinned]) (p_rt.Ref[Part], error)
+func PinnedTallyRef(self p_rt.Ref[Pinned]) (p_rt.Ref[Tally], error)
+func PinnedValueGetRef(self p_rt.Ref[Pinned]) (uint64, error)
+func PinnedValueSetRef(self p_rt.RefMut[Pinned], value uint64) error
 func Placed(ctx context.Context, future func(context.Context) (Point, error)) (p_std.Str, error)
+func PlainCountRef(self p_rt.Ref[Plain]) (uint64, error)
+func PlainLocalsRef(self p_rt.Ref[Plain]) (uint32, error)
+func PlainNGetRef(self p_rt.Ref[Plain]) (uint64, error)
+func PlainNSetRef(self p_rt.RefMut[Plain], value uint64) error
+func PlainOnGetRef(self p_rt.Ref[Plain]) (bool, error)
+func PlainOnSetRef(self p_rt.RefMut[Plain], value bool) error
+func PlainRecountRef(self p_rt.RefMut[Plain], n uint64) error
+func PlainStepsRef(self p_rt.Ref[Plain]) (uint64, error)
+func PointAsMut(v Point) p_rt.RefMut[Point]
+func PointAsRef(v Point) p_rt.Ref[Point]
 func PointGetX() int32
 func PointerBits(platform Platform) uint32
+func PointsView(points p_rt.Ref[p_rt.Target_api_vec_Point]) (p_rt.Ref[[]Point], error)
 func PollTripled(ctx context.Context, n uint32) (uint32, error)
-func Port(text p_std.Str) (uint16, error)
+func Port(text p_rt.Arg[p_std.Str]) (uint16, error)
 func Ports(addrs []p_std.SocketAddr) []uint16
-func Prefixed(payload p_std.Bytes, prefix *p_std.Bytes) p_std.Bytes
-func PushCounted(entry *p_rt.Tuple2[p_std.Bytes, uint32], byte_ uint8) uint32
+func Prefixed(payload p_rt.Arg[p_std.Bytes], prefix *p_std.Bytes) (p_std.Bytes, error)
+func PushCounted(entry p_rt.RefMut[p_rt.Target_api_tuple_vec_u8_u32], byte_ uint8) (uint32, error)
 func PutNumber(value uint32, buf *p_std.Bytes)
 func QueuedHex(queued p_std.Bytes) p_std.Str
 func Quoted(ctx context.Context, future func(context.Context) p_std.Str) (p_std.Str, error)
 func Reach(start uint32, end uint32) uint32
 func ReadField(read func([]byte, *p_std.Option[p_std.Bytes]) uint) uint
-func ReadLater(ctx context.Context, book *Book, other_ *Book, first *Leaf, second *Leaf) (uint32, error)
-func ReadLen(reader p_std.Bytes) uint64
-func ReadWord(word Word) uint32
-func ReadingBump(reading **Reading)
+func ReadLater(ctx context.Context, book p_rt.RefMut[Book], other_ p_rt.Ref[Book], first p_rt.Ref[Leaf], second p_rt.Ref[Leaf]) (uint32, error)
+func ReadLen(reader p_rt.Arg[p_std.Bytes]) (uint64, error)
+func ReadWord(word p_rt.Ref[Word]) (uint32, error)
+func ReadingAsMut(v Reading) p_rt.RefMut[Reading]
+func ReadingAsRef(v Reading) p_rt.Ref[Reading]
+func ReadingBump(reading p_rt.RefMut[p_rt.Target_api_option_Reading]) error
 func ReadingDebug(n uint32) p_std.Str
 func Reasons(pairs []p_rt.Tuple2[*Counter, *Refusal], last *p_rt.Tuple2[*Counter, *Refusal]) (p_std.Str, error)
-func Refuse(reason p_std.Str) (uint32, error)
+func Refuse(reason p_rt.Arg[p_std.Str]) (uint32, error)
+func RegistryEditRef(self p_rt.RefMut[Registry], edit func(*Counter) bool) (bool, error)
+func RegistryFirstGetRef(self p_rt.Ref[Registry]) (p_rt.Ref[Counter], error)
+func RegistryFirstSetRef(self p_rt.RefMut[Registry], value *Counter) error
+func RegistryLastRef(self p_rt.Ref[Registry]) (*p_rt.Ref[Counter], error)
+func RegistryPushRef(self p_rt.RefMut[Registry], counter *Counter) error
+func RegsAsMut(v Regs) p_rt.RefMut[Regs]
+func RegsAsRef(v Regs) p_rt.Ref[Regs]
+func RegsAtSetRef(self p_rt.RefMut[Regs], value Point) error
+func RegsFcwSetRef(self p_rt.RefMut[Regs], value uint16) error
+func RegsTagSetRef(self p_rt.RefMut[Regs], value uint8) error
+func RegsWideSetRef(self p_rt.RefMut[Regs], value uint64) error
 func Relay(log Log, refusals []*Refusal) (uint32, error)
 func ReleaseLogs() error
-func RenameLabel(label *Label, name p_std.Str)
+func RenameLabel(label p_rt.RefMut[Label], name p_std.Str) error
 func ReportNonZeroU16(pair PairNonZeroU16, log Log) uint32
 func ReportU32(pair PairU32, log Log) uint32
-func Resolve(base *p_url.Url, path p_std.Str) (*p_url.Url, error)
+func Resolve(base *p_url.Url, path p_rt.Arg[p_std.Str]) (*p_url.Url, error)
 func Resolved(resolver *p_tls.Resolver) (p_std.Str, error)
-func Resolver(name p_std.Str) *p_tls.Resolver
+func Resolver(name p_rt.Arg[p_std.Str]) (*p_tls.Resolver, error)
+func ResolvingV0GetRef(self p_rt.Ref[Resolving]) (*p_tls.Resolver, error)
+func ResolvingV0SetRef(self p_rt.RefMut[Resolving], value *p_tls.Resolver) error
 func Results(n uint32) []p_std.Result[uint32, p_std.Str]
-func Resume(alpn p_std.Str, seconds uint32) (*p_tls.Session, error)
+func Resume(alpn p_rt.Arg[p_std.Str], seconds uint32) (*p_tls.Session, error)
+func RetiredNextRef(self p_rt.RefMut[Retired], ctx context.Context) (*uint32, error)
+func RetryDelayGetRef(self p_rt.Ref[Retry]) (*uint32, error)
+func RetryDelayRef(self p_rt.Ref[Retry]) (uint32, error)
+func RetryDelaySetRef(self p_rt.RefMut[Retry], value *uint32) error
+func RetryLimitGetRef(self p_rt.Ref[Retry]) (*uint32, error)
+func RetryLimitRef(self p_rt.Ref[Retry]) (uint32, error)
+func RetryLimitSetRef(self p_rt.RefMut[Retry], value *uint32) error
+func RetrySetLimitRef(self p_rt.RefMut[Retry], limit uint32) error
 func ReturnPacket(ctx context.Context, make_ func(context.Context) Packet) (uint, error)
-func ReturnValues(point *Point, fail bool) (p_std.Str, *p_rt.Tuple4[uint8, int16, uint32, uint64], []p_std.Bytes, error)
+func ReturnValues(point p_rt.RefMut[Point], fail bool) (p_std.Str, *p_rt.Tuple4[uint8, int16, uint32, uint64], []p_std.Bytes, error)
 func RootedName(rooted Label) p_std.Str
-func Rows(points []Point) []p_rt.Tuple3[p_std.Str, Shape, Point]
+func Rows(points p_rt.Arg[[]Point]) ([]p_rt.Tuple3[p_std.Str, Shape, Point], error)
 func Same(a float64, b float64) int32
 func SameChar(v p_std.Scalar) p_std.Scalar
 func SameDuration(v p_std.Duration) p_std.Duration
@@ -310,19 +553,30 @@ func SameString(v p_std.Str) p_std.Str
 func SameU128(v p_std.U128) p_std.U128
 func SameU64(v uint64) uint64
 func SameUsize(v uint) uint
-func SampleHex(sample p_std.Bytes) p_std.Str
+func SampleHex(sample p_rt.Arg[p_std.Bytes]) (p_std.Str, error)
+func SatchelBookSetRef(self p_rt.RefMut[Satchel], value *Book) error
+func SatchelSeedRef(self p_rt.Ref[Satchel]) (uint8, error)
 func Scaled(v p_std.U128, by uint64) *p_std.U128
 func ScanVtable_() unsafe.Pointer
 func Scanned(scan Scan, payload p_std.Bytes) uint64
+func ScoreAbsorbRef(self p_rt.RefMut[Score], other_ p_rt.RefMut[Score]) (uint64, uint64, error)
+func ScoreAddRef(self p_rt.RefMut[Score], other_ Score) error
+func ScoreAsMut(v Score) p_rt.RefMut[Score]
+func ScoreAsRef(v Score) p_rt.Ref[Score]
+func ScoreNoteRef(self p_rt.RefMut[Score], mark *Mark) (uint64, error)
+func ScoreTakeRef(self p_rt.RefMut[Score]) (uint64, error)
+func SeatCountRef(self p_rt.Ref[Seat]) (uint64, error)
+func SeatIntoMut(v Seat) (p_rt.RefMut[Seat], error)
+func SeatIntoRef(v Seat) (p_rt.Ref[Seat], error)
 func SecondLater(w235 p_std.Duration) p_std.Duration
 func Sections(entries []p_rt.Tuple2[p_std.Str, *p_serdejson.Json]) ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
-func Secure(alpn p_std.Str) *p_tls.Config
-func SeedsCounterCounter(from *Counter) (uint64, error)
+func Secure(alpn p_rt.Arg[p_std.Str]) (*p_tls.Config, error)
+func SeedsCounterCounter(from p_rt.Ref[Counter]) (uint64, error)
 func SeedsCounterPoint(from Point) uint64
 func SeedsCounterPolarPoint(from PolarPoint) uint64
 func SeedsCounterSize(from p_dep.Size) uint64
 func SeedsCounterWrapU32(from WrapU32) uint64
-func SeedsPointCounter(from *Counter) (uint64, error)
+func SeedsPointCounter(from p_rt.Ref[Counter]) (uint64, error)
 func SeedsPointPoint(from Point) uint64
 func SeedsPointPolarPoint(from PolarPoint) uint64
 func SeedsPointSize(from p_dep.Size) uint64
@@ -332,8 +586,46 @@ func Sensed(sensor Sensor) uint32
 func SensorVtable_() unsafe.Pointer
 func Sentence(words *[]p_std.Str) p_std.Str
 func SharedKeyMap() []p_rt.Tuple2[*Key, uint32]
+func SheetDescribeRef(self p_rt.Ref[Sheet]) (p_std.Str, error)
+func SheetLinesRef(self p_rt.Ref[Sheet]) (uint32, error)
+func SheetTitleGetRef(self p_rt.Ref[Sheet]) (p_rt.Ref[p_rt.Target_api_string], error)
+func SheetTitleSetRef(self p_rt.RefMut[Sheet], value p_std.Str) error
+func SheetWriteRef(self p_rt.RefMut[Sheet], line p_rt.Arg[p_std.Str]) error
+func ShelfAddRef(self p_rt.RefMut[Shelf], book *Book) error
+func ShelfBookMutRef(self p_rt.RefMut[Shelf], at uint32) (p_rt.RefMut[Book], error)
+func ShelfBookRef(self p_rt.Ref[Shelf], at uint32) (p_rt.Ref[Book], error)
+func ShelfFindRef(self p_rt.Ref[Shelf], title p_rt.Arg[p_std.Str]) (*p_rt.Ref[Book], error)
+func ShelfFirstTitleRef(self p_rt.Ref[Shelf]) (*p_rt.Ref[p_std.Str], error)
+func ShelfGenreGetRef(self p_rt.Ref[Shelf]) (p_rt.Ref[p_std.Str], error)
+func ShelfLabelRef(self p_rt.Ref[Shelf]) (p_rt.Ref[p_std.Str], error)
+func ShelfTitledRef(self p_rt.Ref[Shelf], title p_rt.Ref[p_std.Str]) (p_rt.Ref[Book], error)
+func ShelfTuckRef(self p_rt.Ref[Shelf], first *Leaf, second *Leaf) (p_rt.Ref[p_std.Str], error)
 func Shift(by func() uint32, cBy uint32) uint32
 func Since(later *p_std_.Instant, earlier *p_std_.Instant) (p_std.Duration, error)
+func SiteHomeGetRef(self p_rt.Ref[Site]) (p_rt.Ref[p_url.Url], error)
+func SiteHomeSetRef(self p_rt.RefMut[Site], value *p_url.Url) error
+func SliceByteFieldsAsRef(v []ByteFields) p_rt.Ref[[]ByteFields]
+func SliceBytesAsRef(v []p_std.Bytes) p_rt.Ref[[]p_std.Bytes]
+func SliceBytesCloneRef(r p_rt.Ref[[]p_std.Bytes]) ([]p_std.Bytes, error)
+func SliceFudgedIntoRef(v []*Fudged) (p_rt.Ref[[]*Fudged], error)
+func SliceI64AsRef(v []int64) p_rt.Ref[[]int64]
+func SliceI64CloneRef(r p_rt.Ref[[]int64]) ([]int64, error)
+func SliceLabelAsRef(v []Label) p_rt.Ref[[]Label]
+func SlicePointAsRef(v []Point) p_rt.Ref[[]Point]
+func SliceStringAsRef(v []p_std.Str) p_rt.Ref[[]p_std.Str]
+func SliceStringCloneRef(r p_rt.Ref[[]p_std.Str]) ([]p_std.Str, error)
+func SliceTicketAsRef(v []Ticket) p_rt.Ref[[]Ticket]
+func SliceU32AsRef(v []uint32) p_rt.Ref[[]uint32]
+func SliceU32CloneRef(r p_rt.Ref[[]uint32]) ([]uint32, error)
+func SliceU8AsRef(v p_std.Bytes) p_rt.Ref[p_std.Bytes]
+func SliceU8CloneRef(r p_rt.Ref[p_std.Bytes]) (p_std.Bytes, error)
+func SlotU32ValueGetRef(self p_rt.Ref[SlotU32]) (uint32, error)
+func SlotU32ValueSetRef(self p_rt.RefMut[SlotU32], value uint32) error
+func SlotU8ValueGetRef(self p_rt.Ref[SlotU8]) (uint8, error)
+func SlotU8ValueRef(self p_rt.Ref[SlotU8]) (uint16, error)
+func SlotU8ValueSetRef(self p_rt.RefMut[SlotU8], value uint8) error
+func SpanAsMut(v Span) p_rt.RefMut[Span]
+func SpanAsRef(v Span) p_rt.Ref[Span]
 func Span_(start uint32, end uint32) uint32
 func Spanned(ctx context.Context, future func(context.Context) p_rt.RangeU32) (p_std.Str, error)
 func Spell(filter *p_tracingcore.Level) p_std.Str
@@ -341,30 +633,51 @@ func Spelled(n uint32) *p_std.Option[p_std.Str]
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
 func Spread(n uint64) *p_rt.Tuple4[uint8, int16, uint32, uint64]
+func StackDepthPastCounterRef(self p_rt.Ref[Stack], from p_rt.Ref[Counter]) (uint64, error)
+func StackDepthPastPointRef(self p_rt.Ref[Stack], from Point) (uint64, error)
+func StackDepthPastPolarPointRef(self p_rt.Ref[Stack], from PolarPoint) (uint64, error)
+func StackDepthPastSizeRef(self p_rt.Ref[Stack], from p_dep.Size) (uint64, error)
+func StackDepthPastWrapU32Ref(self p_rt.Ref[Stack], from WrapU32) (uint64, error)
+func StackDepthRef(self p_rt.Ref[Stack]) (uint, error)
+func StackPushRef(self p_rt.RefMut[Stack], item *Counter) error
+func StampedAsMut(v Stamped) p_rt.RefMut[Stamped]
+func StampedAsRef(v Stamped) p_rt.Ref[Stamped]
+func StampedTotalRef(self p_rt.Ref[Stamped]) (uint64, error)
 func Started[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func Starts() uint32
 func Stored(receipt *Receipt) (uint32, error)
-func StoredText(stored p_std.Str) p_std.Str
+func StoredText(stored p_rt.Arg[p_std.Str]) (p_std.Str, error)
+func StrAsRef(v p_std.Str) p_rt.Ref[p_std.Str]
+func StrCloneRef(r p_rt.Ref[p_std.Str]) (p_std.Str, error)
 func Stray() string
 func StretchVtable_() unsafe.Pointer
 func Stretched(stretch Stretch) uint
+func StringAsRef(v p_std.Str) p_rt.Ref[p_rt.Target_api_string]
+func StringCloneRef(r p_rt.Ref[p_rt.Target_api_string]) (p_std.Str, error)
+func Suffix(points p_rt.Ref[[]Point]) (p_rt.Ref[[]Point], error)
 func SumAll(items []uint32) uint32
 func SumLists(a []int32, b *[]int32, c *[]int32) int32
 func SumPairs(v [][]uint32) (uint64, error)
 func SumThree(v []uint16) (uint32, error)
 func SumTriples(v [][]uint32) (uint64, error)
-func SumU32(items []uint32) uint64
+func SumU32(items p_rt.Arg[[]uint32]) (uint64, error)
 func SummedUpReceipt(totaled *Receipt) (uint32, error)
 func Sums(rows [][]uint32) []uint32
 func Swapped(pair p_rt.Tuple2[p_std.Str, uint32]) (uint32, p_std.Str)
 func TagPairs(keys []p_rt.Tuple2[*Tagged, []Tagged]) ([]p_rt.Tuple2[*Tagged, []Tagged], error)
+func TagTaggedRef(self p_rt.RefMut[Tag], n p_rt.RefMut[uint32], f func() p_std.Scalar) (p_rt.Ref[p_std.Str], error)
 func TaggedKeys(keys [][]Tagged) [][]Tagged
 func TaggedMap(keys []p_rt.Tuple2[Tagged, uint32]) []p_rt.Tuple2[Tagged, uint32]
-func Tagged_(doc *p_serdejson.Json, tag p_std.Str) (*p_serdejson.Json, error)
+func Tagged_(doc *p_serdejson.Json, tag p_rt.Arg[p_std.Str]) (*p_serdejson.Json, error)
 func Tail(file io.ReadSeeker, len_ uint64) (p_std.Bytes, uint64, error)
 func Tallied(receipt *Receipt) (uint32, error)
+func TalliesFirstRef(self p_rt.Ref[Tallies]) (p_rt.Ref[Tally], error)
+func TalliesMetersRef(self p_rt.Ref[Tallies]) (p_rt.Ref[Meters], error)
+func TallyBumpRef(self p_rt.Ref[Tally]) (uint32, error)
+func TallyHoldDroppingRef(self p_rt.Ref[Tally], log Log, barrier p_rt.Ref[Barrier]) (uint32, error)
 func TallyLogCount(log Log) uint32
-func TextOf(name p_std.Str) p_std.Str
+func TextOf(name p_rt.Ref[p_rt.Target_api_string]) (p_rt.Ref[p_std.Str], error)
+func Thicker(a p_rt.Ref[Book], b p_rt.Ref[Book]) (p_rt.Ref[Book], error)
 func ThreadMark() uint32
 func TickName(tick Label) p_std.Str
 func TicketClones() uint32
@@ -372,49 +685,95 @@ func Tickets(entries []p_rt.Tuple2[p_std.Str, Ticket]) []p_rt.Tuple2[p_std.Str, 
 func TimedHex(payload p_std.Bytes) p_std.Str
 func Title(formal bool) *p_std.Str
 func TokenBytes(id uint32, len_ uint32) p_std.Bytes
+func TokenIdGetRef(self p_rt.Ref[Token]) (uint32, error)
+func TokenIdSetRef(self p_rt.RefMut[Token], value uint32) error
 func TokenSlice(id uint32, len_ uint32, of uint32) p_std.Bytes
 func Total(range_ p_rt.RangeU64) uint64
+func TrailBytesRef(self p_rt.Ref[Trail]) (p_std.Bytes, error)
+func TrailLabelsRef(self p_rt.Ref[Trail]) (p_rt.Ref[[]Label], error)
+func TrailNamesRef(self p_rt.Ref[Trail]) ([]p_std.Str, error)
+func TrailPointsRef(self p_rt.Ref[Trail]) (p_rt.Ref[[]Point], error)
+func TupleVecU8AsMut(v p_std.Bytes) p_rt.RefMut[p_rt.Target_api_tuple_vec_u8]
+func TupleVecU8AsRef(v p_std.Bytes) p_rt.Ref[p_rt.Target_api_tuple_vec_u8]
+func TupleVecU8CloneRef(r p_rt.Ref[p_rt.Target_api_tuple_vec_u8]) (p_std.Bytes, error)
+func TupleVecU8U32AsMut(v p_rt.Tuple2[p_std.Bytes, uint32]) p_rt.RefMut[p_rt.Target_api_tuple_vec_u8_u32]
+func TupleVecU8U32AsRef(v p_rt.Tuple2[p_std.Bytes, uint32]) p_rt.Ref[p_rt.Target_api_tuple_vec_u8_u32]
+func TupleVecU8U32CloneRef(r p_rt.Ref[p_rt.Target_api_tuple_vec_u8_u32]) (p_rt.Tuple2[p_std.Bytes, uint32], error)
 func TurnerVtable_() unsafe.Pointer
+func U32AsMut(v uint32) p_rt.RefMut[uint32]
+func U32AsRef(v uint32) p_rt.Ref[uint32]
+func U32CloneRef(r p_rt.Ref[uint32]) (uint32, error)
 func UndoVtable_() unsafe.Pointer
 func Undone(undo Undo, n uint32) uint32
-func Unescaped(text p_std.Str) p_std.Str
-func UnescapedLater(ctx context.Context, text p_std.Str) (p_std.Str, error)
+func Unescaped(text p_rt.Ref[p_std.Str]) (p_std.Str, error)
+func UnescapedLater(ctx context.Context, text p_rt.Ref[p_std.Str]) (p_std.Str, error)
 func UnescapedMaybe(ctx context.Context, text *p_std.Str) (*p_std.Str, error)
 func Unhook() error
+func UniqueKeyNameRef(self p_rt.Ref[UniqueKey]) (p_std.Str, error)
 func UniqueLists(keys [][]*UniqueKey) ([][]*UniqueKey, error)
 func UniqueMap(keys []p_rt.Tuple2[*UniqueKey, uint32]) ([]p_rt.Tuple2[*UniqueKey, uint32], error)
 func UniqueTrees(keys [][]*UniqueKey) ([][]*UniqueKey, error)
-func Unparsed(text p_std.Str) *p_core.NumParseIntError
+func Unparsed(text p_rt.Arg[p_std.Str]) (*p_core.NumParseIntError, error)
 func UnparsedKind(error_ *p_core.NumParseIntError) (p_std.Str, error)
 func UnparsedMessage(error_ *p_core.NumParseIntError) (p_std.Str, error)
 func Unwound() uint32
-func Unzeroed(bytes p_std.Bytes) p_std.Bytes
-func VecView(input p_std.Bytes) p_std.Bytes
+func Unzeroed(bytes p_rt.Ref[p_std.Bytes]) (p_std.Bytes, error)
+func UrlCloneRef(r p_rt.Ref[p_url.Url]) (*p_url.Url, error)
+func VecPointAsRef(v []Point) p_rt.Ref[p_rt.Target_api_vec_Point]
+func VecU8AsRef(v p_std.Bytes) p_rt.Ref[p_rt.Target_api_vec_u8]
+func VecU8CloneRef(r p_rt.Ref[p_rt.Target_api_vec_u8]) (p_std.Bytes, error)
+func VecView(input p_rt.Ref[p_rt.Target_api_vec_u8]) (p_rt.Ref[p_std.Bytes], error)
+func VerbosityFilterRef(self p_rt.Ref[Verbosity]) (*p_tracingcore.Level, error)
+func VerbosityLevelGetRef(self p_rt.Ref[Verbosity]) (p_tracingcore.Level, error)
+func VerbosityLevelSetRef(self p_rt.RefMut[Verbosity], value p_tracingcore.Level) error
 func Verified(ctx context.Context, future func(context.Context) error) (uint32, error)
 func Verify(cert *p_tls.Cert) (uint32, error)
-func VisitChunks(payload p_std.Bytes, size uint, visit func(*[]byte) uint64) []uint64
+func VisitChunks(payload p_rt.Arg[p_std.Bytes], size uint, visit func(*[]byte) uint64) ([]uint64, error)
 func VisitStray(visit func(string))
+func WaiterContextRef(self p_rt.Ref[Waiter]) (func(), error)
 func WaiterPollFuture(ctx context.Context, future func(context.Context)) error
+func WaiterWakerRef(self p_rt.Ref[Waiter]) (func(), error)
+func WalkAsMut(v Walk) p_rt.RefMut[Walk]
+func WalkAsRef(v Walk) p_rt.Ref[Walk]
+func WalkStepRef(self p_rt.RefMut[Walk], n uint32, last p_rt.Arg[p_std.Str]) (uint32, error)
 func Walk_(steps uint64, visit func(*Cursor) uint64) uint64
 func WasmLog(log Log) error
 func WasmOnly() (uint32, error)
 func WasmTake(counter *Counter) (uint64, error)
-func Watch(gauge *Gauge, watch func(*Gauge) uint64) (uint64, error)
+func Watch(gauge p_rt.Ref[Gauge], watch func(*Gauge) uint64) (uint64, error)
 func WeighAllCounter(items []*Counter) (uint64, error)
 func WeighPoint(from Point) uint32
+func WeightedAsMut(v Weighted) p_rt.RefMut[Weighted]
+func WeightedAsRef(v Weighted) p_rt.Ref[Weighted]
+func WeightedTotalRef(self p_rt.Ref[Weighted]) (uint64, error)
 func Wexitstatus(status int32) int32
 func Widen(range_ p_rt.RangeU64, by uint64) p_rt.RangeU64
 func Widened(ctx context.Context, future func(context.Context) uint32) (uint64, error)
 func Widths(n uint64) (uint8, int16, uint32, uint64)
 func Wind(whole PolarTurn, part Polar_Turn) uint32
+func WindowAsMut(v Window) p_rt.RefMut[Window]
+func WindowAsRef(v Window) p_rt.Ref[Window]
+func WindowContainsRef(self p_rt.Ref[Window], n uint64) (bool, error)
 func WithLocal(f func(*Local) uint32) uint32
 func WithLocalLater(ctx context.Context, f func(*Local) uint32) (uint32, error)
 func WithMark(mark uint32, f func() uint32) uint32
 func Within[T any](ctx context.Context, polls uint32, future func(context.Context) T) (T, error)
 func WithinAt[T any](ctx context.Context, now Stamp, deadline Stamp, future func(context.Context) T) (T, error)
-func WordCounts(text p_std.Str) map[p_std.Str]uint32
-func Words(text p_std.Str) []p_std.Str
+func WordAsMut(v Word) p_rt.RefMut[Word]
+func WordAsRef(v Word) p_rt.Ref[Word]
+func WordCounts(text p_rt.Arg[p_std.Str]) (map[p_std.Str]uint32, error)
+func WordView(word p_rt.Ref[Word]) (p_rt.Ref[Word], error)
+func Words(text p_rt.Arg[p_std.Str]) ([]p_std.Str, error)
+func WorkerIdRef(self p_rt.Ref[Worker]) (uint32, error)
 func Worth(some *[]*Counter, boxed []*Counter) (uint64, error)
+func WrappedCountRef(self p_rt.Ref[Wrapped]) (uint64, error)
+func WrappedLocalsRef(self p_rt.Ref[Wrapped]) (uint32, error)
+func WrappedNGetRef(self p_rt.Ref[Wrapped]) (uint64, error)
+func WrappedNSetRef(self p_rt.RefMut[Wrapped], value uint64) error
+func WrappedOnGetRef(self p_rt.Ref[Wrapped]) (bool, error)
+func WrappedOnSetRef(self p_rt.RefMut[Wrapped], value bool) error
+func WrappedRecountRef(self p_rt.RefMut[Wrapped], n uint64) error
+func WrappedStepsRef(self p_rt.Ref[Wrapped]) (uint64, error)
 func Yielded(ctx context.Context, value uint32) (uint32, error)
 
 TYPES
@@ -434,7 +793,7 @@ type Atlas struct {
 }
 func (self Atlas) Equal(other Atlas) bool
 func (self Atlas) GoString() string
-func (self Atlas) With(name p_std.Str, at Point) Atlas
+func (self Atlas) With(name p_rt.Arg[p_std.Str], at Point) (Atlas, error)
 type B interface {
 	GoString() string
 	Equal(other B) bool
@@ -484,12 +843,16 @@ type Barrier struct {
 }
 func BarrierDefault() (*Barrier, error)
 func NewBarrier() (*Barrier, error)
+func (self *Barrier) AsMut() p_rt.RefMut[Barrier]
+func (self *Barrier) AsRef() p_rt.Ref[Barrier]
 func (self *Barrier) Close() error
 func (self *Barrier) Open() error
 type Batch struct {
 	Handle_ *p_rt.Handle_
 }
 func NewBatch() *Batch
+func (self *Batch) AsMut() p_rt.RefMut[Batch]
+func (self *Batch) AsRef() p_rt.Ref[Batch]
 func (self *Batch) Capacity() (uint, error)
 func (self *Batch) Close() error
 func (self *Batch) Push(v uint32) (bool, error)
@@ -498,6 +861,8 @@ type Batch2 struct {
 }
 func NewBatch2() *Batch2
 func Pair() *Batch2
+func (self *Batch2) AsMut() p_rt.RefMut[Batch2]
+func (self *Batch2) AsRef() p_rt.Ref[Batch2]
 func (self *Batch2) Capacity() (uint, error)
 func (self *Batch2) Close() error
 func (self *Batch2) Push(v uint32) (bool, error)
@@ -516,6 +881,8 @@ type Board struct {
 	Handle_ *p_rt.Handle_
 }
 func NewBoard(counters []p_rt.Tuple2[p_std.Str, *Counter]) (*Board, error)
+func (self *Board) AsMut() p_rt.RefMut[Board]
+func (self *Board) AsRef() p_rt.Ref[Board]
 func (self *Board) Best() (*Counter, error)
 func (self *Board) Close() error
 func (self *Board) IntoCounters() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
@@ -523,19 +890,20 @@ func (self *Board) Ranked() ([]p_rt.Tuple2[p_std.Str, *Counter], error)
 type Book struct {
 	Handle_ *p_rt.Handle_
 }
-func Classic() *Book
-func FirstOver(shelf *Shelf, than *Book) (*Book, error)
-func NewBook(title p_std.Str, pages uint32) *Book
-func Thicker(a *Book, b *Book) (*Book, error)
+func BookCloneRef(r p_rt.Ref[Book]) (*Book, error)
+func NewBook(title p_rt.Arg[p_std.Str], pages uint32) (*Book, error)
+func SatchelBookGetRef(self p_rt.Ref[Satchel]) (*Book, error)
+func (self *Book) AsMut() p_rt.RefMut[Book]
+func (self *Book) AsRef() p_rt.Ref[Book]
 func (self *Book) Clone() (*Book, error)
 func (self *Book) Close() error
 func (self *Book) Equal(other *Book) (bool, error)
 func (self *Book) Error() string
 func (self *Book) GoString() string
 func (self *Book) Pages() (uint32, error)
-func (self *Book) Retitle(title p_std.Str) error
-func (self *Book) Same(other_ *Book) (bool, error)
-func (self *Book) Title() (p_std.Str, error)
+func (self *Book) Retitle(title p_rt.Arg[p_std.Str]) error
+func (self *Book) Same(other_ p_rt.Ref[Book]) (bool, error)
+func (self *Book) Title() (p_rt.Ref[p_std.Str], error)
 type Booth struct {
 	Mark *Mark
 }
@@ -557,6 +925,8 @@ type Buffer struct {
 	Handle_ *p_rt.Handle_
 }
 func NewBuffer(len_ uint32) *Buffer
+func (self *Buffer) AsMut() p_rt.RefMut[Buffer]
+func (self *Buffer) AsRef() p_rt.Ref[Buffer]
 func (self *Buffer) Blank() error
 func (self *Buffer) Close() error
 func (self *Buffer) Zeroed() (bool, error)
@@ -585,7 +955,9 @@ type ByteFields struct {
 	Parts   []p_std.Bytes
 	Item    ByteItem
 }
+func ByteFieldsCloneRef(r p_rt.Ref[ByteFields]) (ByteFields, error)
 func NewByteFields(full bool) ByteFields
+func SliceByteFieldsCloneRef(r p_rt.Ref[[]ByteFields]) ([]ByteFields, error)
 type ByteItem interface {
 }
 type ByteItemData struct {
@@ -597,6 +969,8 @@ type C struct {
 	Handle_ *p_rt.Handle_
 }
 func NewC(value uint8) *C
+func (self *C) AsMut() p_rt.RefMut[C]
+func (self *C) AsRef() p_rt.Ref[C]
 func (self *C) Close() error
 func (self *C) Equal(other *C) (bool, error)
 func (self *C) GoString() string
@@ -617,8 +991,11 @@ func (self Cell) GoString() string
 type Channel struct {
 	Handle_ *p_rt.Handle_
 }
+func ChannelCloneRef(r p_rt.Ref[Channel]) (*Channel, error)
 func ChannelDefault() *Channel
 func NewChannel() *Channel
+func (self *Channel) AsMut() p_rt.RefMut[Channel]
+func (self *Channel) AsRef() p_rt.Ref[Channel]
 func (self *Channel) Clear() error
 func (self *Channel) Clone() (*Channel, error)
 func (self *Channel) Close() error
@@ -634,7 +1011,7 @@ func (self *Channel) RecvSized(ctx context.Context) (p_std.Bytes, uint, error)
 func (self *Channel) Send(payload p_std.Bytes) error
 func (self *Channel) SendFromThread(payload p_std.Bytes) error
 func (self *Channel) SendLater(ctx context.Context, payload p_std.Bytes) error
-func (self *Channel) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
+func (self *Channel) Tagged(ctx context.Context, tag p_rt.Ref[p_std.Str]) (p_std.Str, error)
 type Choice interface {
 }
 type ChoiceEmpty struct {
@@ -645,17 +1022,10 @@ type ChoicePicked struct {
 type Clash interface {
 	GoString() string
 	Equal(other Clash) bool
-	Point() *Point
-	Bytes() p_std.Bytes
-	Reading(kotlin uint32) Reading
-	Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-	Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
-	Stamp(kotlin uint64) Stamp
-	Moment(kotlin uint64) Moment
-	Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 }
 func ClashAfter(ctx context.Context, first func(context.Context), kotlin float64) (Clash, error)
 func ClashAt(api Point) Clash
+func ClashCloneRef(r p_rt.Ref[Clash]) (Clash, error)
 func ClashOf(value float64) Clash
 type ClashAny struct {
 	TypeUrl p_std.Str
@@ -665,29 +1035,13 @@ func (self ClashAny) Equal(other ClashAny) bool
 func (self ClashAny) GoString() string
 type ClashAny_ struct {
 }
-func (self ClashAny_) Bytes() p_std.Bytes
-func (self ClashAny_) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashAny_) Equal(other Clash) bool
 func (self ClashAny_) GoString() string
-func (self ClashAny_) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashAny_) Moment(kotlin uint64) Moment
-func (self ClashAny_) Point() *Point
-func (self ClashAny_) Reading(kotlin uint32) Reading
-func (self ClashAny_) Stamp(kotlin uint64) Stamp
-func (self ClashAny_) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashBoolean struct {
 	V0 bool
 }
-func (self ClashBoolean) Bytes() p_std.Bytes
-func (self ClashBoolean) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashBoolean) Equal(other Clash) bool
 func (self ClashBoolean) GoString() string
-func (self ClashBoolean) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashBoolean) Moment(kotlin uint64) Moment
-func (self ClashBoolean) Point() *Point
-func (self ClashBoolean) Reading(kotlin uint32) Reading
-func (self ClashBoolean) Stamp(kotlin uint64) Stamp
-func (self ClashBoolean) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashBreak struct {
 	V0 uint8
 }
@@ -698,16 +1052,8 @@ func (self ClashBreak) GoString() string
 type ClashBytes struct {
 	V0 p_std.Bytes
 }
-func (self ClashBytes) Bytes() p_std.Bytes
-func (self ClashBytes) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashBytes) Equal(other Clash) bool
 func (self ClashBytes) GoString() string
-func (self ClashBytes) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashBytes) Moment(kotlin uint64) Moment
-func (self ClashBytes) Point() *Point
-func (self ClashBytes) Reading(kotlin uint32) Reading
-func (self ClashBytes) Stamp(kotlin uint64) Stamp
-func (self ClashBytes) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashCandidate interface {
 	GoString() string
 	Equal(other ClashCandidate) bool
@@ -749,20 +1095,14 @@ func (self ClashDescribed) String() string
 type ClashDouble struct {
 	V0 float64
 }
-func (self ClashDouble) Bytes() p_std.Bytes
-func (self ClashDouble) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashDouble) Equal(other Clash) bool
 func (self ClashDouble) GoString() string
-func (self ClashDouble) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashDouble) Moment(kotlin uint64) Moment
-func (self ClashDouble) Point() *Point
-func (self ClashDouble) Reading(kotlin uint32) Reading
-func (self ClashDouble) Stamp(kotlin uint64) Stamp
-func (self ClashDouble) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashEmptyString struct {
 	Handle_ *p_rt.Handle_
 }
 func ClashEmpty() *ClashEmptyString
+func (self *ClashEmptyString) AsMut() p_rt.RefMut[ClashEmptyString]
+func (self *ClashEmptyString) AsRef() p_rt.Ref[ClashEmptyString]
 func (self *ClashEmptyString) Close() error
 func (self *ClashEmptyString) IsEmpty() (bool, error)
 type ClashEraser interface {
@@ -785,42 +1125,18 @@ func (self ClashEscaped) GoString() string
 type ClashEvent struct {
 	V0 Event
 }
-func (self ClashEvent) Bytes() p_std.Bytes
-func (self ClashEvent) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashEvent) Equal(other Clash) bool
 func (self ClashEvent) GoString() string
-func (self ClashEvent) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashEvent) Moment(kotlin uint64) Moment
-func (self ClashEvent) Point() *Point
-func (self ClashEvent) Reading(kotlin uint32) Reading
-func (self ClashEvent) Stamp(kotlin uint64) Stamp
-func (self ClashEvent) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashFloat struct {
 	V0 float32
 }
-func (self ClashFloat) Bytes() p_std.Bytes
-func (self ClashFloat) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashFloat) Equal(other Clash) bool
 func (self ClashFloat) GoString() string
-func (self ClashFloat) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashFloat) Moment(kotlin uint64) Moment
-func (self ClashFloat) Point() *Point
-func (self ClashFloat) Reading(kotlin uint32) Reading
-func (self ClashFloat) Stamp(kotlin uint64) Stamp
-func (self ClashFloat) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashInt struct {
 	V0 int32
 }
-func (self ClashInt) Bytes() p_std.Bytes
-func (self ClashInt) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashInt) Equal(other Clash) bool
 func (self ClashInt) GoString() string
-func (self ClashInt) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashInt) Moment(kotlin uint64) Moment
-func (self ClashInt) Point() *Point
-func (self ClashInt) Reading(kotlin uint32) Reading
-func (self ClashInt) Stamp(kotlin uint64) Stamp
-func (self ClashInt) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashLevel int32
 const (
 	ClashLevelDefault ClashLevel = 0
@@ -841,47 +1157,26 @@ func (self ClashMalformed) String() string
 type ClashMoment struct {
 	V0 Moment
 }
-func (self ClashMoment) Bytes() p_std.Bytes
-func (self ClashMoment) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashMoment) Equal(other Clash) bool
 func (self ClashMoment) GoString() string
-func (self ClashMoment) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashMoment) Moment(kotlin uint64) Moment
-func (self ClashMoment) Point() *Point
-func (self ClashMoment) Reading(kotlin uint32) Reading
-func (self ClashMoment) Stamp(kotlin uint64) Stamp
-func (self ClashMoment) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashMut struct {
 }
-func (self ClashMut) Bytes() p_std.Bytes
-func (self ClashMut) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashMut) Equal(other Clash) bool
 func (self ClashMut) GoString() string
-func (self ClashMut) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashMut) Moment(kotlin uint64) Moment
-func (self ClashMut) Point() *Point
-func (self ClashMut) Reading(kotlin uint32) Reading
-func (self ClashMut) Stamp(kotlin uint64) Stamp
-func (self ClashMut) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashNative struct {
 	V0 uint32
 }
-func (self ClashNative) Bytes() p_std.Bytes
-func (self ClashNative) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashNative) Equal(other Clash) bool
 func (self ClashNative) GoString() string
-func (self ClashNative) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashNative) Moment(kotlin uint64) Moment
-func (self ClashNative) Point() *Point
-func (self ClashNative) Reading(kotlin uint32) Reading
-func (self ClashNative) Stamp(kotlin uint64) Stamp
-func (self ClashNative) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashNotch struct {
 	Handle_ *p_rt.Handle_
 }
+func ClashNotchCloneRef(r p_rt.Ref[ClashNotch]) (*ClashNotch, error)
 func ClashNotchDefault() *ClashNotch
 func ClashNotches(n uint32) []*ClashNotch
 func NewClashNotch(count uint32) *ClashNotch
+func (self *ClashNotch) AsMut() p_rt.RefMut[ClashNotch]
+func (self *ClashNotch) AsRef() p_rt.Ref[ClashNotch]
 func (self *ClashNotch) Clone() (*ClashNotch, error)
 func (self *ClashNotch) Close() error
 func (self *ClashNotch) Compare(other *ClashNotch) (int, error)
@@ -901,33 +1196,19 @@ type ClashPair struct {
 	V0 uint8
 	V1 uint8
 }
-func (self ClashPair) Bytes() p_std.Bytes
-func (self ClashPair) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashPair) Equal(other Clash) bool
 func (self ClashPair) GoString() string
-func (self ClashPair) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashPair) Moment(kotlin uint64) Moment
-func (self ClashPair) Point() *Point
-func (self ClashPair) Reading(kotlin uint32) Reading
-func (self ClashPair) Stamp(kotlin uint64) Stamp
-func (self ClashPair) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashPoint struct {
 	V0 Point
 }
-func (self ClashPoint) Bytes() p_std.Bytes
-func (self ClashPoint) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashPoint) Equal(other Clash) bool
 func (self ClashPoint) GoString() string
-func (self ClashPoint) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashPoint) Moment(kotlin uint64) Moment
-func (self ClashPoint) Point() *Point
-func (self ClashPoint) Reading(kotlin uint32) Reading
-func (self ClashPoint) Stamp(kotlin uint64) Stamp
-func (self ClashPoint) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashReader struct {
 	Handle_ *p_rt.Handle_
 }
 func NewClashReader(bytes p_std.Bytes) *ClashReader
+func (self *ClashReader) AsMut() p_rt.RefMut[ClashReader]
+func (self *ClashReader) AsRef() p_rt.Ref[ClashReader]
 func (self *ClashReader) Close() error
 func (self *ClashReader) ReadByte_() (uint8, error)
 func (self *ClashReader) UnreadByte() error
@@ -937,22 +1218,16 @@ type ClashSeed struct {
 }
 func ClashSeedDefault() *ClashSeed
 func ClashSeedDefault_() *ClashSeed
+func (self *ClashSeed) AsMut() p_rt.RefMut[ClashSeed]
+func (self *ClashSeed) AsRef() p_rt.Ref[ClashSeed]
 func (self *ClashSeed) Bool() (bool, error)
 func (self *ClashSeed) Close() error
 func (self *ClashSeed) Value() (uint32, error)
 type ClashShape struct {
 	V0 Shape
 }
-func (self ClashShape) Bytes() p_std.Bytes
-func (self ClashShape) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashShape) Equal(other Clash) bool
 func (self ClashShape) GoString() string
-func (self ClashShape) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashShape) Moment(kotlin uint64) Moment
-func (self ClashShape) Point() *Point
-func (self ClashShape) Reading(kotlin uint32) Reading
-func (self ClashShape) Stamp(kotlin uint64) Stamp
-func (self ClashShape) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashShift interface {
 	GoString() string
 	Equal(other ClashShift) bool
@@ -986,21 +1261,15 @@ func (self ClashSpan) Width_() uint32
 type ClashStamp struct {
 	V0 int64
 }
-func (self ClashStamp) Bytes() p_std.Bytes
-func (self ClashStamp) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashStamp) Equal(other Clash) bool
 func (self ClashStamp) GoString() string
-func (self ClashStamp) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashStamp) Moment(kotlin uint64) Moment
-func (self ClashStamp) Point() *Point
-func (self ClashStamp) Reading(kotlin uint32) Reading
-func (self ClashStamp) Stamp(kotlin uint64) Stamp
-func (self ClashStamp) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashStore struct {
 	Handle_ *p_rt.Handle_
 }
 func ClashStoreOpen() *ClashStore
 func NewClashStore(count uint32) *ClashStore
+func (self *ClashStore) AsMut() p_rt.RefMut[ClashStore]
+func (self *ClashStore) AsRef() p_rt.Ref[ClashStore]
 func (self *ClashStore) Close() error
 func (self *ClashStore) Close_() (uint32, error)
 func (self *ClashStore) Count() (uint32, error)
@@ -1012,16 +1281,8 @@ func (self *ClashStore) Wait() error
 type ClashString struct {
 	V0 p_std.Str
 }
-func (self ClashString) Bytes() p_std.Bytes
-func (self ClashString) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashString) Equal(other Clash) bool
 func (self ClashString) GoString() string
-func (self ClashString) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashString) Moment(kotlin uint64) Moment
-func (self ClashString) Point() *Point
-func (self ClashString) Reading(kotlin uint32) Reading
-func (self ClashString) Stamp(kotlin uint64) Stamp
-func (self ClashString) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashTag interface {
 	GoString() string
 	Equal(other ClashTag) bool
@@ -1074,28 +1335,12 @@ func (self ClashUnderscored) Equal(other ClashUnderscored) bool
 func (self ClashUnderscored) GoString() string
 type ClashUnit struct {
 }
-func (self ClashUnit) Bytes() p_std.Bytes
-func (self ClashUnit) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashUnit) Equal(other Clash) bool
 func (self ClashUnit) GoString() string
-func (self ClashUnit) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashUnit) Moment(kotlin uint64) Moment
-func (self ClashUnit) Point() *Point
-func (self ClashUnit) Reading(kotlin uint32) Reading
-func (self ClashUnit) Stamp(kotlin uint64) Stamp
-func (self ClashUnit) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type ClashWaker struct {
 }
-func (self ClashWaker) Bytes() p_std.Bytes
-func (self ClashWaker) Describe(text p_std.Str, n uint32, shape Shape, out *uint32) p_std.Str
 func (self ClashWaker) Equal(other Clash) bool
 func (self ClashWaker) GoString() string
-func (self ClashWaker) Joined(lent p_std.Bytes, owned p_std.Bytes, maybe *p_std.Bytes) p_std.Bytes
-func (self ClashWaker) Moment(kotlin uint64) Moment
-func (self ClashWaker) Point() *Point
-func (self ClashWaker) Reading(kotlin uint32) Reading
-func (self ClashWaker) Stamp(kotlin uint64) Stamp
-func (self ClashWaker) Tagged(ctx context.Context, tag p_std.Str) (p_std.Str, error)
 type Clocked struct {
 	At    Moment
 	Count uint32
@@ -1108,6 +1353,8 @@ type Codecs struct {
 }
 func CodecsDefault() *Codecs
 func NewCodecs() *Codecs
+func (self *Codecs) AsMut() p_rt.RefMut[Codecs]
+func (self *Codecs) AsRef() p_rt.Ref[Codecs]
 func (self *Codecs) Close() error
 func (self *Codecs) Ids() (uint32, error)
 func (self *Codecs) ListGet() ([]*p_tls.Codec, error)
@@ -1128,28 +1375,34 @@ type Countdown struct {
 func CountdownTold(from uint32, log Log) *Countdown
 func NewCountdown(from uint32) *Countdown
 func (self *Countdown) All(ctx context.Context) iter.Seq2[uint32, error]
+func (self *Countdown) AsMut() p_rt.RefMut[Countdown]
+func (self *Countdown) AsRef() p_rt.Ref[Countdown]
 func (self *Countdown) Close() error
 func (self *Countdown) Next(ctx context.Context) (*uint32, error)
 type Counter struct {
 	Handle_ *p_rt.Handle_
 }
+func BoardBestRef(self p_rt.Ref[Board]) (*Counter, error)
 func BoxedCounter(name *p_std.Str) *Counter
+func CounterCloneRef(r p_rt.Ref[Counter]) (*Counter, error)
 func CounterDefault() *Counter
-func CounterSeededCounter(name p_std.Str, from *Counter) (*Counter, error)
-func CounterSeededPoint(name p_std.Str, from Point) *Counter
-func CounterSeededPolarPoint(name p_std.Str, from PolarPoint) *Counter
-func CounterSeededSize(name p_std.Str, from p_dep.Size) *Counter
-func CounterSeededWrapU32(name p_std.Str, from WrapU32) *Counter
+func CounterSeededCounter(name p_rt.Arg[p_std.Str], from p_rt.Ref[Counter]) (*Counter, error)
+func CounterSeededPoint(name p_rt.Arg[p_std.Str], from Point) (*Counter, error)
+func CounterSeededPolarPoint(name p_rt.Arg[p_std.Str], from PolarPoint) (*Counter, error)
+func CounterSeededSize(name p_rt.Arg[p_std.Str], from p_dep.Size) (*Counter, error)
+func CounterSeededWrapU32(name p_rt.Arg[p_std.Str], from WrapU32) (*Counter, error)
 func Counters(names []p_std.Str) []*Counter
-func HeavierCounter(a *Counter, b *Counter) (*Counter, error)
 func NamesSorted(named p_rt.Tuple2[*Counter, map[uint32]p_std.Str]) (*Counter, []p_rt.Tuple2[uint32, p_std.Str], error)
-func NewCounter(name p_std.Str, start uint64) *Counter
+func NewCounter(name p_rt.Arg[p_std.Str], start uint64) (*Counter, error)
 func Numbered(names []p_std.Str) []*Counter
 func Only(counter *Counter) (*Counter, error)
 func Regroup(outer p_rt.Tuple2[*Counter, p_rt.Tuple2[*Counter, uint32]]) (uint32, p_rt.Tuple2[uint32, *Counter], *Counter, error)
 func ReturnMoved(counter *Counter, fail bool) (*Counter, error)
+func StackPopRef(self p_rt.RefMut[Stack]) (*Counter, error)
 func (self *Counter) Add(n uint64) (uint64, error)
 func (self *Counter) AddTo(other_ *Counter) (bool, error)
+func (self *Counter) AsMut() p_rt.RefMut[Counter]
+func (self *Counter) AsRef() p_rt.Ref[Counter]
 func (self *Counter) Clamped(low *Counter, high *Counter) (uint64, error)
 func (self *Counter) Clone() (*Counter, error)
 func (self *Counter) Close() error
@@ -1160,8 +1413,8 @@ func (self *Counter) Halves() (*Counter, []uint32, error)
 func (self *Counter) HalvesListed() (*Counter, []uint32, error)
 func (self *Counter) IntoLabel(at *Point) (Label, error)
 func (self *Counter) IntoSum(close_ uint64) (uint64, error)
-func (self *Counter) Is(name p_std.Str) (bool, error)
-func (self *Counter) Name() (p_std.Str, error)
+func (self *Counter) Is(name p_rt.Arg[p_std.Str]) (bool, error)
+func (self *Counter) Name() (p_rt.Ref[p_std.Str], error)
 func (self *Counter) Offset(handle uint64, h uint64) (uint64, error)
 func (self *Counter) Plus(other_ *Counter) (uint64, error)
 func (self *Counter) PlusLater(ctx context.Context, other_ *Counter) (uint64, error)
@@ -1171,6 +1424,8 @@ func (self *Counter) Sub(n uint64) (uint64, error)
 type Cursor struct {
 	Handle_ *p_rt.Handle_
 }
+func (self *Cursor) AsMut() p_rt.RefMut[Cursor]
+func (self *Cursor) AsRef() p_rt.Ref[Cursor]
 func (self *Cursor) At() (uint64, error)
 func (self *Cursor) Close() error
 type Deprecated struct {
@@ -1185,9 +1440,11 @@ type Der struct {
 	Handle_ *p_rt.Handle_
 }
 func DerFromSlice(bytes p_std.StaticBytes) *Der
+func (self *Der) AsMut() p_rt.RefMut[Der]
+func (self *Der) AsRef() p_rt.Ref[Der]
 func (self *Der) Bytes() (p_std.Bytes, error)
 func (self *Der) Close() error
-func (self *Der) Shares(other_ *Der) (bool, error)
+func (self *Der) Shares(other_ p_rt.Ref[Der]) (bool, error)
 type Dial struct {
 	Level uint64
 	Before uint64
@@ -1202,6 +1459,8 @@ type Digest struct {
 	Handle_ *p_rt.Handle_
 }
 func NewDigest() *Digest
+func (self *Digest) AsMut() p_rt.RefMut[Digest]
+func (self *Digest) AsRef() p_rt.Ref[Digest]
 func (self *Digest) Close() error
 func (self *Digest) Flipped(mask [4]byte) ([4]byte, error)
 func (self *Digest) SumGet() ([4]byte, error)
@@ -1221,11 +1480,13 @@ func (self *Draft) Edited() (bool, error)
 func (self *Draft) Lines() (uint32, error)
 func (self *Draft) TitleGet() (p_std.Str, error)
 func (self *Draft) TitleSet(value p_std.Str) error
-func (self *Draft) Write(line p_std.Str) error
+func (self *Draft) Write(line p_rt.Arg[p_std.Str]) error
 type Epilogue struct {
 	Handle_ *p_rt.Handle_
 }
 func NewEpilogue(sink Log, id uint32) *Epilogue
+func (self *Epilogue) AsMut() p_rt.RefMut[Epilogue]
+func (self *Epilogue) AsRef() p_rt.Ref[Epilogue]
 func (self *Epilogue) Close() error
 func (self *Epilogue) Redirect(sink Log) error
 type Error interface {
@@ -1251,6 +1512,7 @@ type Event interface {
 	GoString() string
 	Equal(other Event) bool
 }
+func EventCloneRef(r p_rt.Ref[Event]) (Event, error)
 type EventDone struct {
 }
 func (self EventDone) Equal(other Event) bool
@@ -1269,13 +1531,12 @@ type Extent struct {
 	Bytes_ [2]uint64
 	Made_ bool
 }
+func ExtentCloneRef(r p_rt.Ref[Extent]) (Extent, error)
 func NewExtent(start uint64, len_ uint64) Extent
 func (self Extent) End() uint64
 func (self Extent) Equal(other Extent) bool
 func (self Extent) GoString() string
-func (self *Extent) Slide(by uint64) uint64
 func (self Extent) StartGet() uint64
-func (self *Extent) StartSet(value uint64)
 type Family int32
 const (
 	FamilyNative Family = 0
@@ -1286,6 +1547,8 @@ func (self Family) GoString() string
 type Fault struct {
 	Handle_ *p_rt.Handle_
 }
+func (self *Fault) AsMut() p_rt.RefMut[Fault]
+func (self *Fault) AsRef() p_rt.Ref[Fault]
 func (self *Fault) Close() error
 func (self *Fault) Error() string
 func (self *Fault) GoString() string
@@ -1293,7 +1556,10 @@ func (self *Fault) String() string
 type Feed struct {
 	Handle_ *p_rt.Handle_
 }
+func ChannelFeedRef(self p_rt.Ref[Channel]) (*Feed, error)
 func (self *Feed) All(ctx context.Context) iter.Seq2[p_std.Bytes, error]
+func (self *Feed) AsMut() p_rt.RefMut[Feed]
+func (self *Feed) AsRef() p_rt.Ref[Feed]
 func (self *Feed) Close() error
 func (self *Feed) Next(ctx context.Context) (*p_std.Bytes, error)
 type FiledReceipt struct {
@@ -1305,10 +1571,12 @@ func (self *FiledReceipt) Count() (uint32, error)
 type Folio struct {
 	Handle_ *p_rt.Handle_
 }
-func NewFolio(page uint16, title p_std.Str) *Folio
+func NewFolio(page uint16, title p_rt.Arg[p_std.Str]) (*Folio, error)
+func (self *Folio) AsMut() p_rt.RefMut[Folio]
+func (self *Folio) AsRef() p_rt.Ref[Folio]
 func (self *Folio) Close() error
-func (self *Folio) DockGet() (*Hasp, error)
-func (self *Folio) HaspGet() (*Hasp, error)
+func (self *Folio) DockGet() (p_rt.Ref[Hasp], error)
+func (self *Folio) HaspGet() (p_rt.Ref[Hasp], error)
 func (self *Folio) HaspSet(value *Hasp) error
 func (self *Folio) NoteGet() (*p_std.Str, error)
 func (self *Folio) NoteSet(value *p_std.Str) error
@@ -1321,6 +1589,8 @@ type Forged struct {
 	Handle_ *p_rt.Handle_
 }
 func NewForged(n uint64) (*Forged, error)
+func (self *Forged) AsMut() p_rt.RefMut[Forged]
+func (self *Forged) AsRef() p_rt.Ref[Forged]
 func (self *Forged) Close() error
 func (self *Forged) Equal(other *Forged) (bool, error)
 func (self *Forged) GoString() string
@@ -1329,8 +1599,11 @@ func (self *Forged) NSet(value uint64) error
 type Fudged struct {
 	Handle_ *p_rt.Handle_
 }
-func FudgedSlice() []*Fudged
+func FudgedCloneRef(r p_rt.Ref[Fudged]) (*Fudged, error)
 func NewFudged(n uint64) *Fudged
+func SliceFudgedCloneRef(r p_rt.Ref[[]*Fudged]) ([]*Fudged, error)
+func (self *Fudged) AsMut() p_rt.RefMut[Fudged]
+func (self *Fudged) AsRef() p_rt.Ref[Fudged]
 func (self *Fudged) Clone() (*Fudged, error)
 func (self *Fudged) Close() error
 func (self *Fudged) GoString() string
@@ -1347,8 +1620,11 @@ func (self *Gap) Sum() (uint64, error)
 type Gauge struct {
 	Handle_ *p_rt.Handle_
 }
+func GaugeCloneRef(r p_rt.Ref[Gauge]) (*Gauge, error)
 func NewGauge(level uint64) *Gauge
 func SharedGauge() *Gauge
+func (self *Gauge) AsMut() p_rt.RefMut[Gauge]
+func (self *Gauge) AsRef() p_rt.Ref[Gauge]
 func (self *Gauge) Clone() (*Gauge, error)
 func (self *Gauge) Close() error
 func (self *Gauge) IntoLevel() (uint64, error)
@@ -1377,6 +1653,8 @@ type Guarded struct {
 	Handle_ *p_rt.Handle_
 }
 func NewGuarded(n uint64) (*Guarded, error)
+func (self *Guarded) AsMut() p_rt.RefMut[Guarded]
+func (self *Guarded) AsRef() p_rt.Ref[Guarded]
 func (self *Guarded) Close() error
 func (self *Guarded) Count() (uint64, error)
 func (self *Guarded) Locals() (uint32, error)
@@ -1388,6 +1666,8 @@ type Handle struct {
 }
 func HandleLater(ctx context.Context, count uint32) (*Handle, error)
 func NewHandle(count uint32) *Handle
+func (self *Handle) AsMut() p_rt.RefMut[Handle]
+func (self *Handle) AsRef() p_rt.Ref[Handle]
 func (self *Handle) Close() error
 func (self *Handle) Count() (uint32, error)
 type Hasher struct {
@@ -1397,26 +1677,27 @@ type Hasp struct {
 	Handle_ *p_rt.Handle_
 }
 func HaspDefault() *Hasp
+func (self *Hasp) AsMut() p_rt.RefMut[Hasp]
+func (self *Hasp) AsRef() p_rt.Ref[Hasp]
 func (self *Hasp) Close() error
 func (self *Hasp) Set() (bool, error)
 type Hits struct {
 	Bytes_ [2]uint64
 	Made_ bool
 }
+func HitsCloneRef(r p_rt.Ref[Hits]) (Hits, error)
 func HitsDefault() Hits
 func HitsOf(hits uint64, misses uint64) Hits
-func (self *Hits) Add(other_ Hits)
-func (self *Hits) Eq(other_ Hits) bool
 func (self Hits) Equal(other Hits) bool
 func (self Hits) GoString() string
 func (self Hits) HitsGet() uint64
-func (self *Hits) HitsSet(value uint64)
 func (self Hits) MissesGet() uint64
-func (self *Hits) MissesSet(value uint64)
 type Holder struct {
 	Handle_ *p_rt.Handle_
 }
 func NewHolder(level uint64) *Holder
+func (self *Holder) AsMut() p_rt.RefMut[Holder]
+func (self *Holder) AsRef() p_rt.Ref[Holder]
 func (self *Holder) Close() error
 func (self *Holder) Doubled() (uint64, error)
 func (self *Holder) LevelGet() (uint64, error)
@@ -1424,6 +1705,8 @@ type Hooked struct {
 	Handle_ *p_rt.Handle_
 }
 func NewHooked(n uint64) (*Hooked, error)
+func (self *Hooked) AsMut() p_rt.RefMut[Hooked]
+func (self *Hooked) AsRef() p_rt.Ref[Hooked]
 func (self *Hooked) Close() error
 func (self *Hooked) Count() (uint64, error)
 func (self *Hooked) Equal(other *Hooked) (bool, error)
@@ -1447,9 +1730,11 @@ type Journal struct {
 	Handle_ *p_rt.Handle_
 }
 func NewJournal(sink Log) *Journal
+func (self *Journal) AsMut() p_rt.RefMut[Journal]
+func (self *Journal) AsRef() p_rt.Ref[Journal]
 func (self *Journal) Close() error
 func (self *Journal) Redirect(sink Log) error
-func (self *Journal) Write(line p_std.Str) (bool, error)
+func (self *Journal) Write(line p_rt.Arg[p_std.Str]) (bool, error)
 type JvmField struct {
 	N uint32
 }
@@ -1463,9 +1748,12 @@ func (self JvmStatic) GoString() string
 type Key struct {
 	Handle_ *p_rt.Handle_
 }
+func KeyCloneRef(r p_rt.Ref[Key]) (*Key, error)
 func KeyHandles(keys []*Key) ([]*Key, error)
-func NewKey(name p_std.Str) *Key
+func NewKey(name p_rt.Arg[p_std.Str]) (*Key, error)
 func SharedKeys() []*Key
+func (self *Key) AsMut() p_rt.RefMut[Key]
+func (self *Key) AsRef() p_rt.Ref[Key]
 func (self *Key) Clone() (*Key, error)
 func (self *Key) Close() error
 func (self *Key) Equal(other *Key) (bool, error)
@@ -1476,9 +1764,11 @@ type KeyBag struct {
 }
 func KeyBags(keys []*KeyBag) ([]*KeyBag, error)
 func NewKeyBag(key *Key) (*KeyBag, error)
+func (self *KeyBag) AsMut() p_rt.RefMut[KeyBag]
+func (self *KeyBag) AsRef() p_rt.Ref[KeyBag]
 func (self *KeyBag) Close() error
 func (self *KeyBag) Equal(other *KeyBag) (bool, error)
-func (self *KeyBag) KeyGet() (*Key, error)
+func (self *KeyBag) KeyGet() (p_rt.Ref[Key], error)
 func (self *KeyBag) KeySet(value *Key) error
 type KeyFields struct {
 	Paths   []string
@@ -1495,8 +1785,10 @@ type KeyIndex struct {
 	Handle_ *p_rt.Handle_
 }
 func NewKeyIndex(keys []*Key) (*KeyIndex, error)
+func (self *KeyIndex) AsMut() p_rt.RefMut[KeyIndex]
+func (self *KeyIndex) AsRef() p_rt.Ref[KeyIndex]
 func (self *KeyIndex) Close() error
-func (self *KeyIndex) Contains(key *Key) (bool, error)
+func (self *KeyIndex) Contains(key p_rt.Ref[Key]) (bool, error)
 type KeyRef struct {
 	Key *CopyKey
 }
@@ -1515,12 +1807,17 @@ type Label struct {
 	At   *Point
 	Ttl  *p_std.Duration
 }
+func LabelCloneRef(r p_rt.Ref[Label]) (Label, error)
+func SliceLabelCloneRef(r p_rt.Ref[[]Label]) ([]Label, error)
+func TrailDrainRef(self p_rt.RefMut[Trail]) ([]Label, error)
 func (self Label) Equal(other Label) bool
 func (self Label) GoString() string
 type Labeled struct {
 	Handle_ *p_rt.Handle_
 }
 func NewLabeled(label p_std.Str) *Labeled
+func (self *Labeled) AsMut() p_rt.RefMut[Labeled]
+func (self *Labeled) AsRef() p_rt.Ref[Labeled]
 func (self *Labeled) Close() error
 func (self *Labeled) Equal(other *Labeled) (bool, error)
 func (self *Labeled) GoString() string
@@ -1542,6 +1839,7 @@ type Lamp interface {
 	GoString() string
 	Equal(other Lamp) bool
 }
+func LampCloneRef(r p_rt.Ref[Lamp]) (Lamp, error)
 type LampOff struct {
 }
 func (self LampOff) Equal(other Lamp) bool
@@ -1554,7 +1852,10 @@ func (self LampOn) GoString() string
 type Latch struct {
 	Handle_ *p_rt.Handle_
 }
+func LatchCloneRef(r p_rt.Ref[Latch]) (*Latch, error)
 func LatchDefault() *Latch
+func (self *Latch) AsMut() p_rt.RefMut[Latch]
+func (self *Latch) AsRef() p_rt.Ref[Latch]
 func (self *Latch) Clone() (*Latch, error)
 func (self *Latch) Close() error
 func (self *Latch) Get() (*uint32, error)
@@ -1563,19 +1864,25 @@ type Layered struct {
 	Handle_ *p_rt.Handle_
 }
 func NewLayered() *Layered
+func (self *Layered) AsMut() p_rt.RefMut[Layered]
+func (self *Layered) AsRef() p_rt.Ref[Layered]
 func (self *Layered) Close() error
 func (self *Layered) Lines() (uint32, error)
-func (self *Layered) TitleGet() (p_std.Str, error)
+func (self *Layered) TitleGet() (p_rt.Ref[p_rt.Target_api_string], error)
 type Leaf struct {
 	Handle_ *p_rt.Handle_
 }
-func NewLeaf(name p_std.Str) *Leaf
+func NewLeaf(name p_rt.Arg[p_std.Str]) (*Leaf, error)
+func (self *Leaf) AsMut() p_rt.RefMut[Leaf]
+func (self *Leaf) AsRef() p_rt.Ref[Leaf]
 func (self *Leaf) Close() error
 type Ledger struct {
 	Handle_ *p_rt.Handle_
 }
 func LedgerDefault() *Ledger
 func NewLedger() *Ledger
+func (self *Ledger) AsMut() p_rt.RefMut[Ledger]
+func (self *Ledger) AsRef() p_rt.Ref[Ledger]
 func (self *Ledger) Close() error
 func (self *Ledger) Edit() (*Draft, error)
 func (self *Ledger) FileReceipt(item *Receipt) (*FiledReceipt, error)
@@ -1617,10 +1924,14 @@ func LocalByBadges(badges []Badged) (*Local, error)
 func LocalByBadging(badging Badging) (*Local, error)
 func LocalByMaybe(maybe MaybeBadged) (*Local, error)
 func LocalByPair(pair p_rt.Tuple2[uint32, *Badge]) (*Local, error)
+func LocalCloneRef(r p_rt.Ref[Local]) (*Local, error)
 func LocalDefault() *Local
 func LocalOrNew(local *Local) (*Local, error)
 func LocalOrNewLater(ctx context.Context, local *Local) (*Local, error)
+func LocalShareRef(self p_rt.Ref[Local]) (*Local, error)
 func NewLocal() *Local
+func (self *Local) AsMut() p_rt.RefMut[Local]
+func (self *Local) AsRef() p_rt.Ref[Local]
 func (self *Local) Bump() (uint32, error)
 func (self *Local) Clone() (*Local, error)
 func (self *Local) Close() error
@@ -1630,13 +1941,15 @@ func (self *Local) OnOwnThread() (bool, error)
 func (self *Local) PollCount(ctx context.Context) (uint32, error)
 func (self *Local) Share() (*Local, error)
 func (self *Local) ThreadNumber() (uint64, error)
-func (self *Local) View() (*Local, error)
-func (self *Local) ViewMut() (*Local, error)
+func (self *Local) View() (p_rt.Ref[Local], error)
+func (self *Local) ViewMut() (p_rt.RefMut[Local], error)
 func (self *Local) Visit(f func() uint32) (uint32, error)
 type LocalWaiter struct {
 	Handle_ *p_rt.Handle_
 }
 func NewLocalWaiter(waker func()) *LocalWaiter
+func (self *LocalWaiter) AsMut() p_rt.RefMut[LocalWaiter]
+func (self *LocalWaiter) AsRef() p_rt.Ref[LocalWaiter]
 func (self *LocalWaiter) Close() error
 type Log interface {
 	Log(level uint8, line p_std.Str) bool
@@ -1650,20 +1963,26 @@ type LogKeeper struct {
 	Handle_ *p_rt.Handle_
 }
 func NewLogKeeper(log Log) (*LogKeeper, error)
+func (self *LogKeeper) AsMut() p_rt.RefMut[LogKeeper]
+func (self *LogKeeper) AsRef() p_rt.Ref[LogKeeper]
 func (self *LogKeeper) Close() error
 type LogThread struct {
 	Handle_ *p_rt.Handle_
 }
 func NewLogThread(log Log, line p_std.Str) (*LogThread, error)
+func (self *LogThread) AsMut() p_rt.RefMut[LogThread]
+func (self *LogThread) AsRef() p_rt.Ref[LogThread]
 func (self *LogThread) Close() error
 func (self *LogThread) Join() (bool, error)
 type Logger struct {
 	Handle_ *p_rt.Handle_
 }
 func NewLogger(sink Log) *Logger
+func (self *Logger) AsMut() p_rt.RefMut[Logger]
+func (self *Logger) AsRef() p_rt.Ref[Logger]
 func (self *Logger) Close() error
-func (self *Logger) Write(line p_std.Str) (bool, error)
-func (self *Logger) WriteFromThread(line p_std.Str) (bool, error)
+func (self *Logger) Write(line p_rt.Arg[p_std.Str]) (bool, error)
+func (self *Logger) WriteFromThread(line p_rt.Arg[p_std.Str]) (bool, error)
 type LongArray struct {
 	Bytes_ [2]uint64
 	Made_ bool
@@ -1702,7 +2021,9 @@ func (self *Mark) GoString() string
 type Marker struct {
 	Handle_ *p_rt.Handle_
 }
-func NewMarker(label p_std.Str, x int32, y int32) *Marker
+func NewMarker(label p_rt.Arg[p_std.Str], x int32, y int32) (*Marker, error)
+func (self *Marker) AsMut() p_rt.RefMut[Marker]
+func (self *Marker) AsRef() p_rt.Ref[Marker]
 func (self *Marker) Close() error
 func (self *Marker) Label() (p_std.Str, error)
 func (self *Marker) Offset(dx int32, dy int32) (Point, error)
@@ -1738,11 +2059,14 @@ func (self Measure) GoString() string
 type Message struct {
 	Handle_ *p_rt.Handle_
 }
+func MessageCloneRef(r p_rt.Ref[Message]) (*Message, error)
 func NewMessage(stamp *Stamp, payload p_std.Bytes) *Message
+func (self *Message) AsMut() p_rt.RefMut[Message]
+func (self *Message) AsRef() p_rt.Ref[Message]
 func (self *Message) Clone() (*Message, error)
 func (self *Message) Close() error
 func (self *Message) GoString() string
-func (self *Message) PayloadGet() (p_std.Bytes, error)
+func (self *Message) PayloadGet() (p_rt.Ref[p_std.Bytes], error)
 func (self *Message) PayloadSet(value p_std.Bytes) error
 func (self *Message) Sent() (bool, error)
 func (self *Message) StampGet() (*Stamp, error)
@@ -1752,26 +2076,31 @@ type Meter struct {
 }
 func MeterDefault() *Meter
 func (self *Meter) Add(n uint64) (uint64, error)
+func (self *Meter) AsMut() p_rt.RefMut[Meter]
+func (self *Meter) AsRef() p_rt.Ref[Meter]
 func (self *Meter) Close() error
 func (self *Meter) Count() (uint64, error)
 func (self *Meter) Reset() error
-func (self *Meter) SumLater(ctx context.Context, other_ *Meter) (uint64, error)
+func (self *Meter) SumLater(ctx context.Context, other_ p_rt.Ref[Meter]) (uint64, error)
 type Meters struct {
 	Handle_ *p_rt.Handle_
 }
 func MetersDefault() *Meters
 func NewMeters() *Meters
+func (self *Meters) AsMut() p_rt.RefMut[Meters]
+func (self *Meters) AsRef() p_rt.Ref[Meters]
 func (self *Meters) Clear() error
 func (self *Meters) Close() error
-func (self *Meters) First() (*Meter, error)
-func (self *Meters) LastGet() (*Meter, error)
+func (self *Meters) First() (p_rt.Ref[Meter], error)
+func (self *Meters) LastGet() (p_rt.Ref[Meter], error)
 func (self *Meters) LastSet(value *Meter) error
-func (self *Meters) SpareGet() (*Meter, error)
+func (self *Meters) SpareGet() (*p_rt.Ref[Meter], error)
 func (self *Meters) SpareSet(value *Meter) error
 type Moment struct {
 	Bytes_ [2]uint64
 	Made_ bool
 }
+func ClashMomentRef(self p_rt.Ref[Clash], kotlin uint64) (Moment, error)
 func MomentAt(ticks uint64, rate uint64) (Moment, error)
 func NewMoment(ticks uint64, rate uint64) *Moment
 func Shifted(moment Moment, shift func(Moment) Moment) Moment
@@ -1783,24 +2112,30 @@ type Moor struct {
 	Handle_ *p_rt.Handle_
 }
 func NewMoor(set bool) *Moor
+func (self *Moor) AsMut() p_rt.RefMut[Moor]
+func (self *Moor) AsRef() p_rt.Ref[Moor]
 func (self *Moor) Close() error
-func (self *Moor) HaspGet() (*Hasp, error)
+func (self *Moor) HaspGet() (p_rt.Ref[Hasp], error)
 func (self *Moor) Reset() error
 type Name struct {
 	Handle_ *p_rt.Handle_
 }
-func Longer(a *Name, b *Name) (*Name, error)
+func Longer(a *Name, b p_rt.Ref[Name]) (*Name, error)
 func NameBorrowed(text p_std.StaticStr) *Name
+func NameCloneRef(r p_rt.Ref[Name]) (*Name, error)
+func NameJoinRef(self p_rt.Ref[Name], other_ p_rt.Ref[Name]) (*Name, error)
 func NameOwned(text p_std.Str) *Name
 func Unnamed() *Name
-func (self *Name) AsStr() (p_std.Str, error)
+func (self *Name) AsMut() p_rt.RefMut[Name]
+func (self *Name) AsRef() p_rt.Ref[Name]
+func (self *Name) AsStr() (p_rt.Ref[p_std.Str], error)
 func (self *Name) Clone() (*Name, error)
 func (self *Name) Close() error
 func (self *Name) Equal(other *Name) (bool, error)
 func (self *Name) GoString() string
-func (self *Name) Join(other_ *Name) (*Name, error)
+func (self *Name) Join(other_ p_rt.Ref[Name]) (*Name, error)
 func (self *Name) Rename(text p_std.Str) error
-func (self *Name) Shares(other_ *Name) (bool, error)
+func (self *Name) Shares(other_ p_rt.Ref[Name]) (bool, error)
 type NeedleF32 struct {
 	Level float32
 }
@@ -1808,9 +2143,11 @@ type Node struct {
 	Handle_ *p_rt.Handle_
 }
 func NewNode(value uint64, next *Node) (*Node, error)
+func (self *Node) AsMut() p_rt.RefMut[Node]
+func (self *Node) AsRef() p_rt.Ref[Node]
 func (self *Node) Close() error
 func (self *Node) GoString() string
-func (self *Node) NextGet() (*Node, error)
+func (self *Node) NextGet() (*p_rt.Ref[Node], error)
 func (self *Node) NextSet(value *Node) error
 func (self *Node) Push(value uint64) error
 func (self *Node) Sum() (uint64, error)
@@ -1862,6 +2199,8 @@ type OuterInnerU8 struct {
 	Handle_ *p_rt.Handle_
 }
 func NewOuterInnerU8(value uint8) *OuterInnerU8
+func (self *OuterInnerU8) AsMut() p_rt.RefMut[OuterInnerU8]
+func (self *OuterInnerU8) AsRef() p_rt.Ref[OuterInnerU8]
 func (self *OuterInnerU8) Close() error
 func (self *OuterInnerU8) Get() (uint8, error)
 type Packaged struct {
@@ -1876,7 +2215,7 @@ type Packet struct {
 	Payload p_std.Bytes
 }
 func NextPacket(packet Packet) Packet
-func (self *Packet) Advance()
+func PacketCloneRef(r p_rt.Ref[Packet]) (Packet, error)
 type PacketBatch struct {
 	Packet Packet
 	Parts  []p_std.Str
@@ -1886,20 +2225,24 @@ type PadU16 struct {
 	Handle_ *p_rt.Handle_
 }
 func PadU16Wide() *PadU16
+func (self *PadU16) AsMut() p_rt.RefMut[PadU16]
+func (self *PadU16) AsRef() p_rt.Ref[PadU16]
 func (self *PadU16) Close() error
 func (self *PadU16) Describe() (p_std.Str, error)
 func (self *PadU16) Lines() (uint32, error)
 func (self *PadU16) Tag() (uint16, error)
 func (self *PadU16) Title() (uint16, error)
-func (self *PadU16) TitleGet() (p_std.Str, error)
+func (self *PadU16) TitleGet() (p_rt.Ref[p_rt.Target_api_string], error)
 type PadU8 struct {
 	Handle_ *p_rt.Handle_
 }
 func PadU8Small() *PadU8
+func (self *PadU8) AsMut() p_rt.RefMut[PadU8]
+func (self *PadU8) AsRef() p_rt.Ref[PadU8]
 func (self *PadU8) Close() error
 func (self *PadU8) Describe() (p_std.Str, error)
 func (self *PadU8) Lines() (uint32, error)
-func (self *PadU8) TitleGet() (p_std.Str, error)
+func (self *PadU8) TitleGet() (p_rt.Ref[p_rt.Target_api_string], error)
 type Page struct {
 	Size uint32
 }
@@ -1947,6 +2290,8 @@ type Parcel struct {
 type Part struct {
 	Handle_ *p_rt.Handle_
 }
+func (self *Part) AsMut() p_rt.RefMut[Part]
+func (self *Part) AsRef() p_rt.Ref[Part]
 func (self *Part) Close() error
 func (self *Part) Equal(other *Part) (bool, error)
 func (self *Part) GoString() string
@@ -1956,6 +2301,8 @@ type Pass struct {
 	Handle_ *p_rt.Handle_
 }
 func NewPass(number uint32) *Pass
+func (self *Pass) AsMut() p_rt.RefMut[Pass]
+func (self *Pass) AsRef() p_rt.Ref[Pass]
 func (self *Pass) Close() error
 func (self *Pass) Compare(other *Pass) (int, error)
 func (self *Pass) Equal(other *Pass) (bool, error)
@@ -1972,29 +2319,33 @@ type Peer struct {
 	Addr  p_std.SocketAddr
 	Names []p_std.Str
 }
-func (self Peer) Aliases() []p_std.Str
+func PeerCloneRef(r p_rt.Ref[Peer]) (Peer, error)
+func PeerNextRef(self p_rt.Ref[Peer], name p_rt.Arg[p_std.Str]) (Peer, error)
 func (self Peer) Equal(other Peer) bool
 func (self Peer) GoString() string
-func (self Peer) Next(name p_std.Str) Peer
 type Pinboard struct {
 	Handle_ *p_rt.Handle_
 }
 func NewPinboard() *Pinboard
 func PinboardDefault() *Pinboard
 func SharedPinboard() *Pinboard
+func (self *Pinboard) AsMut() p_rt.RefMut[Pinboard]
+func (self *Pinboard) AsRef() p_rt.Ref[Pinboard]
 func (self *Pinboard) Clear() error
 func (self *Pinboard) Close() error
 func (self *Pinboard) GoString() string
-func (self *Pinboard) Post(text p_std.Str) error
+func (self *Pinboard) Post(text p_rt.Arg[p_std.Str]) error
 func (self *Pinboard) Posts() (p_std.Str, error)
 func (self *Pinboard) TakePosts() (p_std.Str, error)
 type Pinned struct {
 	Handle_ *p_rt.Handle_
 }
 func NewPinned(value uint64) (*Pinned, error)
+func (self *Pinned) AsMut() p_rt.RefMut[Pinned]
+func (self *Pinned) AsRef() p_rt.Ref[Pinned]
 func (self *Pinned) Close() error
-func (self *Pinned) Part() (*Part, error)
-func (self *Pinned) Tally() (*Tally, error)
+func (self *Pinned) Part() (p_rt.Ref[Part], error)
+func (self *Pinned) Tally() (p_rt.Ref[Tally], error)
 func (self *Pinned) ValueGet() (uint64, error)
 func (self *Pinned) ValueSet(value uint64) error
 type Placement interface {
@@ -2009,6 +2360,8 @@ type Plain struct {
 	Handle_ *p_rt.Handle_
 }
 func NewPlain(n uint64, on bool) *Plain
+func (self *Plain) AsMut() p_rt.RefMut[Plain]
+func (self *Plain) AsRef() p_rt.Ref[Plain]
 func (self *Plain) Close() error
 func (self *Plain) Count() (uint64, error)
 func (self *Plain) Equal(other *Plain) (bool, error)
@@ -2033,10 +2386,15 @@ type Point struct {
 	X int32
 	Y int32
 }
+func ClashPointRef(self p_rt.Ref[Clash]) (*Point, error)
+func MarkerOffsetRef(self p_rt.Ref[Marker], dx int32, dy int32) (Point, error)
+func PointCloneRef(r p_rt.Ref[Point]) (Point, error)
 func PointDefault() Point
-func PointsView(points []Point) []Point
-func Suffix(points []Point) []Point
+func SlicePointCloneRef(r p_rt.Ref[[]Point]) ([]Point, error)
 func Summed(points []Point) Point
+func TrailBeyondRef(self p_rt.Ref[Trail], x int32) ([]Point, error)
+func TrailIterRef(self p_rt.Ref[Trail]) ([]Point, error)
+func VecPointCloneRef(r p_rt.Ref[p_rt.Target_api_vec_Point]) ([]Point, error)
 func (self Point) Equal(other Point) bool
 func (self Point) GoString() string
 func (self Point) Offset(dx int32, dy int32) Point
@@ -2066,6 +2424,8 @@ type Quantity struct {
 	Handle_ *p_rt.Handle_
 }
 func NewQuantity(value int64, unit p_std.Scalar) *Quantity
+func (self *Quantity) AsMut() p_rt.RefMut[Quantity]
+func (self *Quantity) AsRef() p_rt.Ref[Quantity]
 func (self *Quantity) Close() error
 func (self *Quantity) Equal(other *Quantity) (bool, error)
 func (self *Quantity) GoString() string
@@ -2113,11 +2473,14 @@ type Reading struct {
 	Len    uint
 	Tag    uint16
 }
+func ClashReadingRef(self p_rt.Ref[Clash], kotlin uint32) (Reading, error)
 func NewReading(n uint32) *Reading
+func OptionReadingCloneRef(r p_rt.Ref[p_rt.Target_api_option_Reading]) (*Reading, error)
+func ReadingCloneRef(r p_rt.Ref[Reading]) (Reading, error)
 func ReadingEcho(reading *Reading) *Reading
+func ReadingNextRef(self p_rt.Ref[Reading]) (*Reading, error)
 func (self Reading) Equal(other Reading) bool
 func (self Reading) GoString() string
-func (self Reading) Next() *Reading
 type Receipt struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2127,6 +2490,8 @@ func (self *Receipt) Count() (uint32, error)
 type Refusal struct {
 	Handle_ *p_rt.Handle_
 }
+func (self *Refusal) AsMut() p_rt.RefMut[Refusal]
+func (self *Refusal) AsRef() p_rt.Ref[Refusal]
 func (self *Refusal) Close() error
 func (self *Refusal) Error() string
 func (self *Refusal) GoString() string
@@ -2136,32 +2501,33 @@ type Registry struct {
 }
 func NewRegistry(first *Counter) (*Registry, error)
 func RegistryDefault() *Registry
+func (self *Registry) AsMut() p_rt.RefMut[Registry]
+func (self *Registry) AsRef() p_rt.Ref[Registry]
 func (self *Registry) Close() error
 func (self *Registry) Edit(edit func(*Counter) bool) (bool, error)
-func (self *Registry) FirstGet() (*Counter, error)
+func (self *Registry) FirstGet() (p_rt.Ref[Counter], error)
 func (self *Registry) FirstSet(value *Counter) error
-func (self *Registry) Last() (*Counter, error)
+func (self *Registry) Last() (*p_rt.Ref[Counter], error)
 func (self *Registry) Push(counter *Counter) error
 type Regs struct {
 	Bytes_ [20]uint8
 	Made_ bool
 }
 func NewRegs(fcw uint16, wide uint64, at Point) Regs
+func RegsCloneRef(r p_rt.Ref[Regs]) (Regs, error)
 func (self Regs) AtGet() Point
-func (self *Regs) AtSet(value Point)
 func (self Regs) Equal(other Regs) bool
 func (self Regs) FcwGet() uint16
-func (self *Regs) FcwSet(value uint16)
 func (self Regs) GoString() string
 func (self Regs) Seed() uint8
 func (self Regs) TagGet() uint8
-func (self *Regs) TagSet(value uint8)
 func (self Regs) WideGet() uint64
-func (self *Regs) WideSet(value uint64)
 type Resolving struct {
 	Handle_ *p_rt.Handle_
 }
-func NewResolving(name p_std.Str) *Resolving
+func NewResolving(name p_rt.Arg[p_std.Str]) (*Resolving, error)
+func (self *Resolving) AsMut() p_rt.RefMut[Resolving]
+func (self *Resolving) AsRef() p_rt.Ref[Resolving]
 func (self *Resolving) Close() error
 func (self *Resolving) V0Get() (*p_tls.Resolver, error)
 func (self *Resolving) V0Set(value *p_tls.Resolver) error
@@ -2170,12 +2536,16 @@ type Retired struct {
 }
 func NewRetired(from uint32) *Retired
 func (self *Retired) All(ctx context.Context) iter.Seq2[uint32, error]
+func (self *Retired) AsMut() p_rt.RefMut[Retired]
+func (self *Retired) AsRef() p_rt.Ref[Retired]
 func (self *Retired) Close() error
 func (self *Retired) Next(ctx context.Context) (*uint32, error)
 type Retry struct {
 	Handle_ *p_rt.Handle_
 }
 func NewRetry(limit *uint32) *Retry
+func (self *Retry) AsMut() p_rt.RefMut[Retry]
+func (self *Retry) AsRef() p_rt.Ref[Retry]
 func (self *Retry) Close() error
 func (self *Retry) Delay() (uint32, error)
 func (self *Retry) DelayGet() (*uint32, error)
@@ -2198,6 +2568,8 @@ type Satchel struct {
 	Handle_ *p_rt.Handle_
 }
 func NewSatchel(book *Book) (*Satchel, error)
+func (self *Satchel) AsMut() p_rt.RefMut[Satchel]
+func (self *Satchel) AsRef() p_rt.Ref[Satchel]
 func (self *Satchel) BookGet() (*Book, error)
 func (self *Satchel) BookSet(value *Book) error
 func (self *Satchel) Close() error
@@ -2209,20 +2581,17 @@ type Score struct {
 	Bytes_ [1]uint64
 	Made_ bool
 }
+func ScoreCloneRef(r p_rt.Ref[Score]) (Score, error)
 func ScoreOf(count uint64) Score
-func (self *Score) Absorb(other_ *Score) (uint64, uint64)
-func (self *Score) Add(other_ Score)
 func (self Score) Count() uint64
 func (self Score) Doubled() Score
 func (self Score) GoString() string
-func (self *Score) Note(mark *Mark) (uint64, error)
-func (self *Score) Take() uint64
 type Seat struct {
 	Mark *Mark
 	Row  uint32
 }
 func NewSeat(mark *Mark, row uint32) (Seat, error)
-func (self Seat) Count() (uint64, error)
+func SeatCloneRef(r p_rt.Ref[Seat]) (Seat, error)
 func (self Seat) Equal(other Seat) (bool, error)
 func (self Seat) GoString() string
 type Sensor interface {
@@ -2244,42 +2613,49 @@ const (
 )
 func ShapeALL() []Shape
 func ShapeBOTH() []Shape
-func ShapeValueOf(name p_std.Str) *Shape
+func ShapeValueOf(name p_rt.Arg[p_std.Str]) (*Shape, error)
 func (self Shape) Equal(other Shape) bool
 func (self Shape) GoString() string
 type Sheet struct {
 	Handle_ *p_rt.Handle_
 }
 func NewSheet() *Sheet
+func SheetCloneRef(r p_rt.Ref[Sheet]) (*Sheet, error)
 func SheetDefault() *Sheet
+func (self *Sheet) AsMut() p_rt.RefMut[Sheet]
+func (self *Sheet) AsRef() p_rt.Ref[Sheet]
 func (self *Sheet) Clone() (*Sheet, error)
 func (self *Sheet) Close() error
 func (self *Sheet) Describe() (p_std.Str, error)
 func (self *Sheet) GoString() string
 func (self *Sheet) Lines() (uint32, error)
-func (self *Sheet) TitleGet() (p_std.Str, error)
+func (self *Sheet) TitleGet() (p_rt.Ref[p_rt.Target_api_string], error)
 func (self *Sheet) TitleSet(value p_std.Str) error
-func (self *Sheet) Write(line p_std.Str) error
+func (self *Sheet) Write(line p_rt.Arg[p_std.Str]) error
 type Shelf struct {
 	Handle_ *p_rt.Handle_
 }
-func NewShelf(label p_std.Str) *Shelf
+func NewShelf(label p_rt.Arg[p_std.Str]) (*Shelf, error)
 func (self *Shelf) Add(book *Book) error
-func (self *Shelf) Book(at uint32) (*Book, error)
-func (self *Shelf) BookMut(at uint32) (*Book, error)
+func (self *Shelf) AsMut() p_rt.RefMut[Shelf]
+func (self *Shelf) AsRef() p_rt.Ref[Shelf]
+func (self *Shelf) Book(at uint32) (p_rt.Ref[Book], error)
+func (self *Shelf) BookMut(at uint32) (p_rt.RefMut[Book], error)
 func (self *Shelf) Close() error
-func (self *Shelf) Find(title p_std.Str) (*Book, error)
-func (self *Shelf) FirstTitle() (*p_std.Str, error)
-func (self *Shelf) GenreGet() (p_std.Str, error)
-func (self *Shelf) Label() (p_std.Str, error)
-func (self *Shelf) Titled(title p_std.Str) (*Book, error)
-func (self *Shelf) Tuck(first *Leaf, second *Leaf) (p_std.Str, error)
+func (self *Shelf) Find(title p_rt.Arg[p_std.Str]) (*p_rt.Ref[Book], error)
+func (self *Shelf) FirstTitle() (*p_rt.Ref[p_std.Str], error)
+func (self *Shelf) GenreGet() (p_rt.Ref[p_std.Str], error)
+func (self *Shelf) Label() (p_rt.Ref[p_std.Str], error)
+func (self *Shelf) Titled(title p_rt.Ref[p_std.Str]) (p_rt.Ref[Book], error)
+func (self *Shelf) Tuck(first *Leaf, second *Leaf) (p_rt.Ref[p_std.Str], error)
 type Site struct {
 	Handle_ *p_rt.Handle_
 }
 func NewSite(home *p_url.Url) (*Site, error)
+func (self *Site) AsMut() p_rt.RefMut[Site]
+func (self *Site) AsRef() p_rt.Ref[Site]
 func (self *Site) Close() error
-func (self *Site) HomeGet() (*p_url.Url, error)
+func (self *Site) HomeGet() (p_rt.Ref[p_url.Url], error)
 func (self *Site) HomeSet(value *p_url.Url) error
 type Slip struct {
 	Handle_ *p_rt.Handle_
@@ -2296,6 +2672,8 @@ type SlotU32 struct {
 }
 func NewSlotU32(value uint32) *SlotU32
 func Wide_(value uint32) *SlotU32
+func (self *SlotU32) AsMut() p_rt.RefMut[SlotU32]
+func (self *SlotU32) AsRef() p_rt.Ref[SlotU32]
 func (self *SlotU32) Close() error
 func (self *SlotU32) ValueGet() (uint32, error)
 func (self *SlotU32) ValueSet(value uint32) error
@@ -2303,6 +2681,8 @@ type SlotU8 struct {
 	Handle_ *p_rt.Handle_
 }
 func NewSlotU8(value uint8) *SlotU8
+func (self *SlotU8) AsMut() p_rt.RefMut[SlotU8]
+func (self *SlotU8) AsRef() p_rt.Ref[SlotU8]
 func (self *SlotU8) Close() error
 func (self *SlotU8) Value() (uint16, error)
 func (self *SlotU8) ValueGet() (uint8, error)
@@ -2311,12 +2691,15 @@ type Span struct {
 	Bounds p_rt.Tuple2[uint32, uint32]
 	Named  *p_rt.Tuple2[p_std.Str, Shape]
 }
+func SpanCloneRef(r p_rt.Ref[Span]) (Span, error)
 func (self Span) Equal(other Span) bool
 func (self Span) GoString() string
 type Spawned struct {
 	Handle_ *p_rt.Handle_
 }
 func NewSpawned(task func() uint32) (*Spawned, error)
+func (self *Spawned) AsMut() p_rt.RefMut[Spawned]
+func (self *Spawned) AsRef() p_rt.Ref[Spawned]
 func (self *Spawned) Close() error
 func (self *Spawned) Join() (uint32, error)
 type Spot struct {
@@ -2331,9 +2714,11 @@ type Stack struct {
 }
 func NewStack() *Stack
 func StackDefault() *Stack
+func (self *Stack) AsMut() p_rt.RefMut[Stack]
+func (self *Stack) AsRef() p_rt.Ref[Stack]
 func (self *Stack) Close() error
 func (self *Stack) Depth() (uint, error)
-func (self *Stack) DepthPastCounter(from *Counter) (uint64, error)
+func (self *Stack) DepthPastCounter(from p_rt.Ref[Counter]) (uint64, error)
 func (self *Stack) DepthPastPoint(from Point) (uint64, error)
 func (self *Stack) DepthPastPolarPoint(from PolarPoint) (uint64, error)
 func (self *Stack) DepthPastSize(from p_dep.Size) (uint64, error)
@@ -2359,6 +2744,8 @@ type Stamp struct {
 	Bytes_ [1]uint64
 	Made_ bool
 }
+func ClashStampRef(self p_rt.Ref[Clash], kotlin uint64) (Stamp, error)
+func MessageStampGetRef(self p_rt.Ref[Message]) (*Stamp, error)
 func Past(at Stamp, deadline Stamp) (Stamp, error)
 func StampAt(millis uint64) (Stamp, error)
 func StampDefault() Stamp
@@ -2375,7 +2762,6 @@ type Stamped struct {
 	At    Stamp
 	Count uint32
 }
-func (self Stamped) Total() uint64
 type StartSeekable struct {
 	At uint64
 }
@@ -2402,8 +2788,10 @@ type Tag struct {
 }
 func NewTag() *Tag
 func TagDefault() *Tag
+func (self *Tag) AsMut() p_rt.RefMut[Tag]
+func (self *Tag) AsRef() p_rt.Ref[Tag]
 func (self *Tag) Close() error
-func (self *Tag) Tagged(n *uint32, f func() p_std.Scalar) (p_std.Str, error)
+func (self *Tag) Tagged(n p_rt.RefMut[uint32], f func() p_std.Scalar) (p_rt.Ref[p_std.Str], error)
 type TagAlias int32
 const (
 	TagAliasFirst  TagAlias = 7
@@ -2443,28 +2831,33 @@ type Tallies struct {
 }
 func NewTallies() *Tallies
 func TalliesDefault() *Tallies
+func (self *Tallies) AsMut() p_rt.RefMut[Tallies]
+func (self *Tallies) AsRef() p_rt.Ref[Tallies]
 func (self *Tallies) Close() error
-func (self *Tallies) First() (*Tally, error)
-func (self *Tallies) Meters() (*Meters, error)
+func (self *Tallies) First() (p_rt.Ref[Tally], error)
+func (self *Tallies) Meters() (p_rt.Ref[Meters], error)
 type Tally struct {
 	Handle_ *p_rt.Handle_
 }
 func NewTally() *Tally
 func TallyDefault() *Tally
+func (self *Tally) AsMut() p_rt.RefMut[Tally]
+func (self *Tally) AsRef() p_rt.Ref[Tally]
 func (self *Tally) Bump() (uint32, error)
 func (self *Tally) BumpLater(ctx context.Context) (uint32, error)
 func (self *Tally) Close() error
 func (self *Tally) Equal(other *Tally) (bool, error)
 func (self *Tally) GoString() string
-func (self *Tally) HoldDropping(log Log, barrier *Barrier) (uint32, error)
+func (self *Tally) HoldDropping(log Log, barrier p_rt.Ref[Barrier]) (uint32, error)
 type Ticket struct {
 	Bytes_ [1]uint32
 	Made_ bool
 }
-func FirstTicket(items []Ticket, fallback Ticket) Ticket
+func FirstTicket(items p_rt.Ref[[]Ticket], fallback Ticket) (Ticket, error)
 func NewTicket(number uint32) Ticket
 func Reissue(ticket Ticket, swap func(Ticket) Ticket) Ticket
 func ReissueLent(ticket Ticket, swap func(Ticket) Ticket) Ticket
+func SliceTicketCloneRef(r p_rt.Ref[[]Ticket]) ([]Ticket, error)
 func (self Ticket) Equal(other Ticket) bool
 func (self Ticket) GoString() string
 func (self Ticket) Number() uint32
@@ -2484,6 +2877,10 @@ type Token struct {
 	Handle_ *p_rt.Handle_
 }
 func NewToken(id uint32) *Token
+func TokenCloneRef(r p_rt.Ref[Token]) (*Token, error)
+func TokenTwiceRef(self p_rt.Ref[Token]) ([]*Token, error)
+func (self *Token) AsMut() p_rt.RefMut[Token]
+func (self *Token) AsRef() p_rt.Ref[Token]
 func (self *Token) Clone() (*Token, error)
 func (self *Token) Close() error
 func (self *Token) IdGet() (uint32, error)
@@ -2492,15 +2889,17 @@ func (self *Token) Twice() ([]*Token, error)
 type Trail struct {
 	Handle_ *p_rt.Handle_
 }
-func NewTrail(points []Point, names []p_std.Str) *Trail
+func NewTrail(points p_rt.Arg[[]Point], names p_rt.Arg[[]p_std.Str]) (*Trail, error)
+func (self *Trail) AsMut() p_rt.RefMut[Trail]
+func (self *Trail) AsRef() p_rt.Ref[Trail]
 func (self *Trail) Beyond(x int32) ([]Point, error)
 func (self *Trail) Bytes() (p_std.Bytes, error)
 func (self *Trail) Close() error
 func (self *Trail) Drain() ([]Label, error)
 func (self *Trail) Iter() ([]Point, error)
-func (self *Trail) Labels() ([]Label, error)
+func (self *Trail) Labels() (p_rt.Ref[[]Label], error)
 func (self *Trail) Names() ([]p_std.Str, error)
-func (self *Trail) Points() ([]Point, error)
+func (self *Trail) Points() (p_rt.Ref[[]Point], error)
 type Turner interface {
 	By() uint64
 	Once() uint64
@@ -2515,6 +2914,8 @@ type UniqueKey struct {
 }
 func NewUniqueKey(name p_std.Str) *UniqueKey
 func UniqueKeys(keys []*UniqueKey) ([]*UniqueKey, error)
+func (self *UniqueKey) AsMut() p_rt.RefMut[UniqueKey]
+func (self *UniqueKey) AsRef() p_rt.Ref[UniqueKey]
 func (self *UniqueKey) Close() error
 func (self *UniqueKey) Compare(other *UniqueKey) (int, error)
 func (self *UniqueKey) Equal(other *UniqueKey) (bool, error)
@@ -2534,6 +2935,8 @@ type Verbosity struct {
 	Handle_ *p_rt.Handle_
 }
 func NewVerbosity(level p_tracingcore.Level) *Verbosity
+func (self *Verbosity) AsMut() p_rt.RefMut[Verbosity]
+func (self *Verbosity) AsRef() p_rt.Ref[Verbosity]
 func (self *Verbosity) Close() error
 func (self *Verbosity) Filter() (*p_tracingcore.Level, error)
 func (self *Verbosity) LevelGet() (p_tracingcore.Level, error)
@@ -2550,6 +2953,8 @@ type Waiter struct {
 	Handle_ *p_rt.Handle_
 }
 func NewWaiter(waker func()) *Waiter
+func (self *Waiter) AsMut() p_rt.RefMut[Waiter]
+func (self *Waiter) AsRef() p_rt.Ref[Waiter]
 func (self *Waiter) Close() error
 func (self *Waiter) Context() (func(), error)
 func (self *Waiter) Waker() (func(), error)
@@ -2557,15 +2962,14 @@ type Walk struct {
 	Taken uint32
 	Last  p_std.Str
 }
+func WalkCloneRef(r p_rt.Ref[Walk]) (Walk, error)
 func WalkDefault() Walk
 func (self Walk) Equal(other Walk) bool
 func (self Walk) GoString() string
-func (self *Walk) Step(n uint32, last p_std.Str) uint32
 type Weighted struct {
 	Score  Score
 	Weight uint32
 }
-func (self Weighted) Total() uint64
 type Wide struct {
 	Bytes_ [128]uint64
 	Made_ bool
@@ -2578,19 +2982,21 @@ type Window struct {
 	Range p_rt.RangeU64
 	End   p_rt.BoundU64
 }
-func (self Window) Contains(n uint64) bool
+func WindowCloneRef(r p_rt.Ref[Window]) (Window, error)
 func (self Window) Equal(other Window) bool
 func (self Window) GoString() string
 type Word struct {
 	Bytes_ [1]uint64
 	Made_ bool
 }
+func WordCloneRef(r p_rt.Ref[Word]) (Word, error)
 func WordFixed() Word
-func WordView(word Word) Word
 type Worker struct {
 	Handle_ *p_rt.Handle_
 }
 func NewWorker(id uint32) (*Worker, error)
+func (self *Worker) AsMut() p_rt.RefMut[Worker]
+func (self *Worker) AsRef() p_rt.Ref[Worker]
 func (self *Worker) Close() error
 func (self *Worker) Id() (uint32, error)
 type WrapU32 struct {
@@ -2602,6 +3008,8 @@ type Wrapped struct {
 	Handle_ *p_rt.Handle_
 }
 func NewWrapped(n uint64) *Wrapped
+func (self *Wrapped) AsMut() p_rt.RefMut[Wrapped]
+func (self *Wrapped) AsRef() p_rt.Ref[Wrapped]
 func (self *Wrapped) Close() error
 func (self *Wrapped) Count() (uint64, error)
 func (self *Wrapped) Locals() (uint32, error)
@@ -2614,10 +3022,15 @@ func (self *Wrapped) Steps() (uint64, error)
 
 package core // import "api/core"
 
+FUNCTIONS
+func IoErrorRawOsErrorRef(self p_rt.Ref[IoError]) (*int32, error)
+
 TYPES
 type IoError struct {
 	Handle_ *p_rt.Handle_
 }
+func (self *IoError) AsMut() p_rt.RefMut[IoError]
+func (self *IoError) AsRef() p_rt.Ref[IoError]
 func (self *IoError) Close() error
 func (self *IoError) Error() string
 func (self *IoError) GoString() string
@@ -2628,6 +3041,7 @@ type IoErrorKind struct {
 	Bytes_ [1]uint8
 	Made_ bool
 }
+func IoErrorKindRef(self p_rt.Ref[IoError]) (IoErrorKind, error)
 func (self IoErrorKind) Compare(other IoErrorKind) int
 func (self IoErrorKind) Equal(other IoErrorKind) bool
 func (self IoErrorKind) GoString() string
@@ -2640,11 +3054,17 @@ func (self *NumParseIntError) Close() error
 
 package dep // import "api/dep"
 
+FUNCTIONS
+func AreaPixelsRef(self p_rt.Ref[Area]) (uint64, error)
+
 TYPES
 type Area struct {
 	Handle_ *p_rt.Handle_
 }
+func AreaCloneRef(r p_rt.Ref[Area]) (*Area, error)
 func NewArea(size Size) *Area
+func (self *Area) AsMut() p_rt.RefMut[Area]
+func (self *Area) AsRef() p_rt.Ref[Area]
 func (self *Area) Clone() (*Area, error)
 func (self *Area) Close() error
 func (self *Area) GoString() string
@@ -2654,6 +3074,7 @@ type Size struct {
 	Width  uint32
 	Height uint32
 }
+func AreaSizeRef(self p_rt.Ref[Area]) (Size, error)
 func (self Size) Equal(other Size) bool
 func (self Size) GoString() string
 
@@ -2678,6 +3099,11 @@ func Status_(status int32, holder string, what string) error
 func Supported_(on uint64, what string) error
 
 TYPES
+type Arg[T any] struct {
+}
+func Loan[T any](r Ref[T]) Arg[T]
+func View[T any](v T) Arg[T]
+func (a Arg[T]) Parts_() (T, Ref[T], bool)
 type Bound int32
 const (
 	BoundUnbounded Bound = 0
@@ -2714,6 +3140,8 @@ func (h *Handle_) Own()
 func (h *Handle_) Release(s Slot_)
 func (h *Handle_) Uncount()
 func (h *Handle_) Unlist(s Slot_)
+type LoanError[T any] struct{ Value T }
+func (LoanError[T]) Error() string
 type RangeU32 struct {
 	Start uint32
 	End   uint32
@@ -2726,6 +3154,30 @@ type RangeUsize struct {
 	Start uint
 	End   uint
 }
+type Raw_ struct {
+	Ptr, Len, Node uintptr
+	Epoch          uint64
+}
+type Ref[T any] struct {
+}
+func Borrow_[T any](raw Raw_, roots *Roots_) Ref[T]
+func Owner_[T any](h *Handle_) Ref[T]
+func Storage_[T any](raw Raw_, p unsafe.Pointer, free func(unsafe.Pointer)) Ref[T]
+func (r Ref[T]) Acquire_() (Raw_, Slot_, error)
+func (r Ref[T]) Close() error
+func (r Ref[T]) Release_(s Slot_)
+func (r Ref[T]) Roots_() *Roots_
+type RefMut[T any] struct {
+}
+func Exclusive_[T any](r Ref[T]) RefMut[T]
+func (r RefMut[T]) Acquire_() (Raw_, Slot_, error)
+func (r RefMut[T]) AsRef() Ref[T]
+func (r RefMut[T]) Close() error
+func (r RefMut[T]) Release_(s Slot_)
+func (r RefMut[T]) Roots_() *Roots_
+type Roots_ struct {
+}
+func Join_(roots ...*Roots_) *Roots_
 type Slot_ struct {
 }
 func (s Slot_) Counted() bool
@@ -2733,6 +3185,46 @@ type StringError struct {
 	Value p_std.Str
 }
 func (e StringError) Error() string
+type Target_api_ByteFields struct{}
+type Target_api_Clash struct{}
+type Target_api_Event struct{}
+type Target_api_Extent struct{}
+type Target_api_Hits struct{}
+type Target_api_Label struct{}
+type Target_api_Lamp struct{}
+type Target_api_Packet struct{}
+type Target_api_Parcel struct{}
+type Target_api_Peer struct{}
+type Target_api_Point struct{}
+type Target_api_Reading struct{}
+type Target_api_Regs struct{}
+type Target_api_Score struct{}
+type Target_api_Seat struct{}
+type Target_api_Span struct{}
+type Target_api_Stamped struct{}
+type Target_api_Walk struct{}
+type Target_api_Weighted struct{}
+type Target_api_Window struct{}
+type Target_api_Word struct{}
+type Target_api_array_u8_3 struct{}
+type Target_api_bytes struct{}
+type Target_api_hash_set_PathEntry struct{}
+type Target_api_option_Reading struct{}
+type Target_api_slice_ByteFields struct{}
+type Target_api_slice_Fudged struct{}
+type Target_api_slice_Label struct{}
+type Target_api_slice_Point struct{}
+type Target_api_slice_Ticket struct{}
+type Target_api_slice_bytes struct{}
+type Target_api_slice_i64 struct{}
+type Target_api_slice_string struct{}
+type Target_api_slice_u32 struct{}
+type Target_api_string struct{}
+type Target_api_tuple_vec_u8 struct{}
+type Target_api_tuple_vec_u8_u32 struct{}
+type Target_api_u32 struct{}
+type Target_api_vec_Point struct{}
+type Target_api_vec_u8 struct{}
 type Tuple2[T0, T1 any] struct {
 	V0 T0
 	V1 T1
@@ -2757,11 +3249,18 @@ package rust2 // import "api/rt/rust2"
 
 package serdejson // import "api/serdejson"
 
+FUNCTIONS
+func JsonToTextRef(self p_rt.Ref[Json]) (p_std.Str, error)
+func StrAsRef(v p_std.Str) p_rt.Ref[p_std.Str]
+func StrCloneRef(r p_rt.Ref[p_std.Str]) (p_std.Str, error)
+
 TYPES
 type Json struct {
 	Handle_ *p_rt.Handle_
 }
-func JsonParse(input p_std.Str) (*Json, error)
+func JsonParse(input p_rt.Arg[p_std.Str]) (*Json, error)
+func (self *Json) AsMut() p_rt.RefMut[Json]
+func (self *Json) AsRef() p_rt.Ref[Json]
 func (self *Json) Close() error
 func (self *Json) ToText() (p_std.Str, error)
 
@@ -2780,6 +3279,9 @@ func (self *Instant) PartialCompare(other *Instant) (int, bool, error)
 
 package tls // import "api/tls"
 
+FUNCTIONS
+func SessionAlpnRef(self p_rt.Ref[Session]) (p_std.Str, error)
+
 TYPES
 type Cert struct {
 	Handle_ *p_rt.Handle_
@@ -2797,6 +3299,7 @@ func (self *Config) Close() error
 type PolicyLifetime struct {
 	Seconds uint32
 }
+func SessionLifetimeRef(self p_rt.Ref[Session]) (PolicyLifetime, error)
 func (self PolicyLifetime) Equal(other PolicyLifetime) bool
 func (self PolicyLifetime) GoString() string
 type Resolver struct {
@@ -2808,6 +3311,8 @@ type Session struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *Session) Alpn() (p_std.Str, error)
+func (self *Session) AsMut() p_rt.RefMut[Session]
+func (self *Session) AsRef() p_rt.Ref[Session]
 func (self *Session) Close() error
 func (self *Session) Lifetime() (PolicyLifetime, error)
 
@@ -2829,11 +3334,17 @@ func (self Level) String() string
 
 package url // import "api/url"
 
+FUNCTIONS
+func StrAsRef(v p_std.Str) p_rt.Ref[p_std.Str]
+func StrCloneRef(r p_rt.Ref[p_std.Str]) (p_std.Str, error)
+
 TYPES
 type Url struct {
 	Handle_ *p_rt.Handle_
 }
-func UrlParse(input p_std.Str) (*Url, error)
+func UrlParse(input p_rt.Arg[p_std.Str]) (*Url, error)
+func (self *Url) AsMut() p_rt.RefMut[Url]
+func (self *Url) AsRef() p_rt.Ref[Url]
 func (self *Url) Clone() (*Url, error)
 func (self *Url) Close() error
 func (self *Url) Compare(other *Url) (int, error)

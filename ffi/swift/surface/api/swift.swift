@@ -111,12 +111,6 @@ public struct CancellationError_: Sendable {
 	public var code: Swift.UInt32
 	@inlinable public init(code: Swift.UInt32)
 }
-public struct Packet: Sendable {
-	public var seq: Swift.UInt32
-	public var payload: Bytes
-	@inlinable public init(seq: Swift.UInt32, payload: Bytes)
-	@inlinable public mutating func advance()
-}
 public struct PacketBatch: Sendable {
 	public var packet: Packet
 	public var parts: [Swift.String]
@@ -358,6 +352,12 @@ public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public static func == (a: Loose, b: Loose) -> Swift.Bool
 	@inlinable public static func new(_ n: Swift.UInt32, _ tag: Swift.UInt32) -> Loose
 	@inlinable public func tag() -> Swift.UInt32
+}
+public struct Packet: Sendable {
+	public var seq: Swift.UInt32
+	public var payload: Bytes
+	@inlinable public init(seq: Swift.UInt32, payload: Bytes)
+	@inlinable public mutating func advance()
 }
 public struct ByteFields: Sendable {
 	public var payload: Bytes

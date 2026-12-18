@@ -797,6 +797,7 @@ type Arg[T any] struct {
 // View lends v for one synchronous call. Keep its storage unchanged through return.
 func View[T any](v T) Arg[T] { return Arg[T]{view:v, isView:true} }
 
+
 // Loan passes a checked shared reference in a view position.
 func Loan[T any](r Ref[T]) Arg[T] { return Arg[T]{loan:r} }
 
