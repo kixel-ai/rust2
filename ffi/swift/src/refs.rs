@@ -353,13 +353,7 @@ extension {protocol} where Self: ~Copyable & ~Escapable {{
 		};
 		let decl = match (c, lent) {
 			(Ty::View(c), _) => {
-				let view = format!("c{k}_");
-				arg.open = Some((
-					format!(
-						"try {name}.checked_{c} {{ {local} in\nvar {view} = {c}()\n{view}.is_view = true\n{view}.view = {local}"
-					),
-					"}".into(),
-				));
+				arg.open = Some((format!("try {name}.checked_{c} {{ {local} in"), "}".into()));
 				format!("borrowing some View_{c} & ~Copyable & ~Escapable")
 			}
 			(_, Lent::Object(_)) => {
@@ -388,11 +382,7 @@ extension {protocol} where Self: ~Copyable & ~Escapable {{
 				return (format!("{mode} Ref{suffix}<{tag}>"), arg);
 			}
 		};
-		arg.exprs.push(if matches!(c, Ty::View(_)) {
-			format!("c{k}_")
-		} else {
-			local
-		});
+		arg.exprs.push(local);
 		(decl, arg)
 	}
 }
