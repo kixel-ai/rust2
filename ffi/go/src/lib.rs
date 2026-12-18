@@ -44,6 +44,7 @@
 //! it holds, such as a session, must end promptly. Text Rust returns is copied once into a
 //! `string`, and Rust's freed at once.
 
+mod refs;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
@@ -194,6 +195,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &str) -> R
 	let mut api_files = Vec::new();
 	let mut rt = Gen::new(abi, &set, Packages::RT, &shared);
 	rt.write_rt();
+	for stem in abi.values.keys() { let _ = writeln!(rt.types,"// Target_{stem} distinguishes Rust types with the same Go representation.\ntype Target_{stem} struct {{}}\n"); }
 	for krate in &abi.api.crates {
 		let mut g = Gen::new(abi, &set, krate, &shared);
 		g.write();
@@ -938,7 +940,14 @@ impl<'a> Gen<'a> {
 		let mut back = String::new();
 		for (i, (_, ty)) in params.iter().enumerate() {
 			match ty {
-				Ty::Out(inner) if matches!(**inner, Ty::Status) => passed.push(format!("&{}", place("status"))),
+				Ty::View(tag) => {
+ let (view,loan)=&self.abi.views[tag];
+ decls.push(format!("bool view{i}"));
+ decls.push(rust2_c::header::decl(self.abi,view,&format!("value{i}")));
+ decls.push(rust2_c::header::decl(self.abi,loan,&format!("loan{i}")));
+ passed.push(format!("(view{i} ? ({tag}){{.is_view = true, .view = value{i}}} : ({tag}){{.is_view = false, .loan = loan{i}}})"));
+ }
+ Ty::Out(inner) if matches!(**inner, Ty::Status) => passed.push(format!("&{}", place("status"))),
 				Ty::Out(_) => passed.push(format!("&{}", place(&format!("p{i}")))),
 				Ty::In(inner) | Ty::InOut(inner) => {
 					decls.push(rust2_c::header::decl(self.abi, inner, &format!("arg{i}")));
@@ -1216,7 +1225,9 @@ impl<'a> Gen<'a> {
 			Ty::Duration => "cDuration".to_string(),
 			Ty::SocketAddr(family) => format!("c{}", pascal(abi::addr(true, *family))),
 			Ty::IpAddr(family) => format!("c{}", pascal(abi::addr(false, *family))),
-			Ty::Struct(n) | Ty::Enum(n) => format!("C.{n}"),
+			Ty::Struct(n) | Ty::Enum(n) | Ty::Ref(n) => format!("C.{n}"),
+ Ty::StrRef => "C.std_str_ref".into(),
+ Ty::BytesRef => "C.std_bytes_ref".into(),
 			Ty::Handle { name, .. } | Ty::Future(name) | Ty::Slot(name) => format!("*C.{name}"),
 			Ty::Waker => "cWaker".to_string(),
 			Ty::ForeignFuture => "cForeignFuture".to_string(),
@@ -2974,8 +2985,12 @@ impl<'a> Gen<'a> {
 			name: c.clone(),
 			constant: false,
 		};
-		let fields = members.clone();
-		members.extend(self.methods_of(&ty, &c, &rust, object.traits, &object.methods, &owner, &fields));
+		if abi.refable(i) {
+ members.extend(["AsRef".into(),"AsMut".into()]);
+ let _=write!(self.types,"// AsRef lends the handle for shared calls.\nfunc (self *{name}) AsRef() p_rt.Ref[{name}] {{ return p_rt.Owner_[{name}](self.Handle_) }}\n\n// AsMut lends the handle for exclusive calls.\nfunc (self *{name}) AsMut() p_rt.RefMut[{name}] {{ return p_rt.Exclusive_(self.AsRef()) }}\n\n");
+ }
+ let fields = members.clone();
+ members.extend(self.methods_of(&ty, &c, &rust, object.traits, &object.methods, &owner, &fields));
 		self.distinct(&rust, &members);
 	}
 
@@ -3339,7 +3354,12 @@ impl<'a> Gen<'a> {
 	/// and a receiver, or else a function of the package.
 	fn function(&mut self, function: &Function, owner: Option<&Ty>, owner_ty: Option<&Type>) -> Method {
 		let abi = self.abi;
-		let export = abi.export(function, owner).on_home();
+		let (export, borrowed_receiver, loans, backs) = match abi.twin(function,owner) {
+ Some(t) => (t.export.on_home(), t.receiver,t.params,t.returns),
+ None => (abi.export(function,owner).on_home(),None,vec![None;function.params.len()],vec![]),
+ };
+ let back = |k:usize| backs.get(k).and_then(Option::as_ref);
+	for lent in borrowed_receiver.iter().chain(loans.iter().flatten()).chain(backs.iter().flatten().map(|b| &b.lent)) { self.conversions_for(lent); }
 		let c_name = export.call.name.clone();
 		let owner_c = match owner {
 			Some(Ty::Struct(n) | Ty::Enum(n) | Ty::Handle { name: n, .. }) => Some(n.clone()),
@@ -3459,7 +3479,7 @@ impl<'a> Gen<'a> {
 			ok => vec![strip_nested_refs(ok)],
 		};
 		let err = function.err.as_ref().map(strip_nested_refs);
-		let mut results: Vec<String> = oks.iter().map(|ty| self.go(ty)).collect();
+		let mut results: Vec<String> = oks.iter().enumerate().map(|(k,ty)| match back(k) {Some(b)=>self.result_ref(b),None=>self.go(ty)}).collect();
 		// A call that takes an object, as its receiver or held in any value it takes,
 		// returns an error once that object is closed, as one taking text or a char does
 		// once Rust's type does not hold it.
@@ -3472,7 +3492,8 @@ impl<'a> Gen<'a> {
 			results.push("error".to_string());
 		}
 		// What a call returns before it is made: each result's zero, then the error.
-		let mut zeros: Vec<String> = oks.iter().map(|ty| self.zero(ty)).collect();
+		let mut zeros: Vec<String> = oks.iter().enumerate().map(|(k,ty)| match back(k) {Some(b) if b.optional=>"nil".into(),Some(_)=>format!("{}{{}}",results[k]),None=>self.zero(ty)}).collect();
+ let zero_results = zeros.clone();
 		zeros.push(String::new());
 		let fail = |error: &str| {
 			let mut values = zeros.clone();
@@ -3502,7 +3523,15 @@ impl<'a> Gen<'a> {
 				false => format!("self {go}"),
 			});
 			match c {
-				Ty::Handle { name, .. } => {
+ Ty::Ref(_) => {
+ let loan = borrowed_receiver.as_ref().unwrap();
+ let go = self.reference(loan,receiver==Receiver::Mut);
+ go_receiver=Some(format!("self {go}"));
+ let (step,arg)=self.ref_arg(c,&ty,"self","Self",&fail("err_"));
+ prelude.push(step);
+ args.push(arg);
+ }
+ Ty::Handle { name, .. } => {
 					let slot = self.qualify(Packages::RT, "Slot_");
 					prelude.push(hold(&slot, "self", "h_", "s_", &fail("self.Handle_.Closed()")));
 					args.push(format!("(*C.{name})(h_)"));
@@ -3554,7 +3583,20 @@ impl<'a> Gen<'a> {
 				}
 			}
 			let name = name.clone();
-			// A value passed for `&mut`: the call reads it and writes back what it left.
+			if let Some(lent)=&loans[k] {
+ let ty=param.ty.base();
+ let go=if matches!(c,Ty::View(_)) {
+ arena=true;
+ checked |= self.fails(ty);
+ format!("{}[{}]",self.qualify(Packages::RT,"Arg"), self.go(ty))
+ } else {self.reference(lent,matches!(param.ty,Type::Ref(ir::Mutability::Mut,_)))};
+ let (step,arg)=self.ref_arg(c,ty,&name,&k.to_string(),&fail("err_"));
+ params.push((name,go));
+ prelude.push(step);
+ args.push(arg);
+ continue;
+ }
+ // A value passed for `&mut`: the call reads it and writes back what it left.
 			if param.ty.written() {
 				let inner = param.ty.base();
 				params.push((name.clone(), format!("*{}", self.go(inner))));
@@ -3711,7 +3753,16 @@ impl<'a> Gen<'a> {
 				}
 			}
 		}
-		let outs: Vec<(String, Ty)> = c_params.filter(|(_, ty)| !abi::is_status(ty)).cloned().collect();
+		let roots:Vec<_>=function.slots().map(|(_,lenders,_)| {
+ let sources:Vec<_>=lenders.iter().filter_map(|arg| match arg {
+ ir::Arg::Receiver=>Some("self.Roots_()".into()),
+ ir::Arg::Param(i)=>Some(format!("{}.Roots_()",names[*i])),
+ _=>None,
+ }).collect();
+ format!("p_rt.Join_({})",sources.join(", "))
+ }).collect();
+ let lift = |g:&mut Self,k:usize,ty:&Type,out:&str| match back(k) {Some(b)=>g.borrowed(b,out,&roots[k]),None=>g.lift(ty,out)};
+ let outs: Vec<(String, Ty)> = c_params.filter(|(_, ty)| !abi::is_status(ty)).cloned().collect();
 		// A failed check writes its status, whose error the call returns; once it passed,
 		// each handle the call moved out of closes.
 		let status_error = match status {
@@ -3777,7 +3828,7 @@ impl<'a> Gen<'a> {
 			let mut ready: Vec<String> = Vec::new();
 			for (k, ty) in oks.iter().enumerate() {
 				let out = out_name(&function.ok, k);
-				ready.push(format!("r{k}_ = {}", self.lift(ty, &out)));
+				ready.push(format!("r{k}_ = {}", lift(self,k,ty,&out)));
 			}
 			ready.push("return true, nil".to_string());
 			let mut cases = vec![format!("case C.STD_POLL_READY:\n\t{}", ready.join("\n\t"))];
@@ -3894,7 +3945,7 @@ impl<'a> Gen<'a> {
 			};
 			writes.extend(
 				(function.params.iter().zip(&names))
-					.filter(|(param, _)| param.ty.written())
+					.enumerate().filter(|(k,(param,_))| loans[*k].is_none() && param.ty.written()).map(|(_,p)|p)
 					.map(|(param, name)| {
 						let out = Abi::written(function, &abi::escape(&param.name));
 						format!("*{name} = {}", self.lift(param.ty.base(), &format!("c_{out}_")))
@@ -3930,7 +3981,7 @@ impl<'a> Gen<'a> {
 					let mut values: Vec<String> = (oks.iter().enumerate())
 						.map(|(k, ty)| {
 							let out = out_name(&function.ok, k);
-							self.lift(ty, &out)
+							lift(self,k,ty,&out)
 						})
 						.collect();
 					if closable {
@@ -3942,12 +3993,15 @@ impl<'a> Gen<'a> {
 					let mut values: Vec<String> = Vec::new();
 					for (k, ty) in oks.iter().enumerate() {
 						let out = out_name(&function.ok, k);
-						values.push(self.lift(ty, &out));
+						values.push(lift(self,k,ty,&out));
 					}
 					values.push("nil".to_string());
 					body.push(format!("if {call} {{\n\treturn {}\n}}", values.join(", ")));
-					let mut zeros: Vec<String> = oks.iter().map(|ty| self.zero(ty)).collect();
-					zeros.push(self.lift_err(err, "c_err_"));
+					let mut zeros = zero_results;
+ zeros.push(match back(oks.len()) {
+ Some(b) => format!("p_rt.LoanError[{}]{{Value: {}}}",self.result_ref(b),self.borrowed(b,"c_err_",&roots[oks.len()])),
+ None => self.lift_err(err,"c_err_"),
+ });
 					body.push(format!("return {}", zeros.join(", ")));
 				}
 				(None, true) => {
@@ -3965,7 +4019,7 @@ impl<'a> Gen<'a> {
 					let mut values: Vec<String> = (oks.iter().enumerate())
 						.map(|(k, ty)| {
 							let out = out_name(&function.ok, k);
-							self.lift(ty, &out)
+							lift(self,k,ty,&out)
 						})
 						.collect();
 					if closable {
@@ -3974,7 +4028,7 @@ impl<'a> Gen<'a> {
 					body.push(format!("return {}", values.join(", ")));
 				}
 				(None, false) => {
-					let value = self.lift(&oks[0], &call);
+					let value = lift(self,0,&oks[0], &call);
 					match closable {
 						true => body.push(format!("return {value}, nil")),
 						false => body.push(format!("return {value}")),
@@ -4020,6 +4074,24 @@ impl<'a> Gen<'a> {
 			body.insert(0, format!("if err_ := {error}; err_ != nil {{\n\t{}\n}}", fail("err_")));
 		}
 		let text = self.function_docs(function, text);
+ let mut member=member;
+ if let Some(lent)=&borrowed_receiver {
+ let receiver=go_receiver.take().unwrap();
+ let name = self.claim(&format!("{}{member}Ref",type_name.as_ref().unwrap()), format!("borrowed {host}"));
+ let mut borrowed = Method { key:None,docs:text.clone(),receiver:None,name:name.clone(),generics:generics.clone(),params:params.clone(),results:results.clone(),body:body.join("\n"),host:None };
+ borrowed.params.insert(0,("self".into(),receiver[5..].into()));
+ if matches!(lent,abi::Lent::Object(_)) {
+ self.top.push_str(&borrowed.write());
+ let mut passed=vec![if function.receiver==Some(Receiver::Mut) {"self.AsMut()".into()}else{"self.AsRef()".into()}];
+ passed.extend(params.iter().map(|(name,_)|name.clone()));
+ body=vec![format!("return {name}({})",passed.join(", "))];
+ go_receiver=Some(format!("self {}",self.go(owner_ty.unwrap())));
+ } else {
+ self.names.remove(&name);
+ params=borrowed.params;
+ member=name;
+ }
+ }
 		Method {
 			key: Some(rust2_c::keys::function_key(function)),
 			docs: deprecation(&text, function.deprecated.as_deref()),

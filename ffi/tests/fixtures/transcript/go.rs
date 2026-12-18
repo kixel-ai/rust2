@@ -1636,11 +1636,16 @@ impl Emitter<'_> {
 				values.push(format!("{std}.New{kind}({v}{copy})"));
 				continue;
 			}
-			match param.ty {
-				Type::Ref(..) => self.lent(&v),
-				_ => self.moved(&v),
-			}
-			values.push(v);
+			if let Type::Ref(_, inner) = &param.ty {
+                if matches!(inner.base(), Type::Str | Type::Bytes | Type::Slice | Type::Vec) {
+                    values.push(format!("{}.View({v})", self.rt()));
+                    continue;
+                }
+                self.lent(&v);
+            } else {
+                self.moved(&v);
+            }
+            values.push(v);
 		}
 		self.call_with(*id, receiver, values, failure, kept, out)
 	}

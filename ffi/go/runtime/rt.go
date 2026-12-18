@@ -52,6 +52,7 @@ type Slot_ struct {
 // failing while a call borrows it in Rust; of any other, it fails while a call holds it.
 // For the generated packages, which share it: use none of it.
 type Handle_ struct {
+	root Roots_
 	raw   unsafe.Pointer
 	state atomic.Int64
 	// Nil for a handle Rust lends, which it frees itself.
@@ -75,6 +76,7 @@ type Handle_ struct {
 // the GC collects the object, no call holds the handle, and its cleanup frees it at once.
 func (h *Handle_) Init(raw unsafe.Pointer, free func(unsafe.Pointer), drop func(raw, state unsafe.Pointer) error, name string) {
 	h.raw, h.free, h.drop, h.name = raw, free, drop, name
+	h.root.handle = h
 	h.state.Store(held_)
 }
 
@@ -691,3 +693,137 @@ func (p *pollable_) Close() error {
 	}
 	return nil
 }
+
+// Raw_ carries std_ref across cgo packages. Addresses stay opaque, including
+// dangling pointers Rust uses for empty slices.
+type Raw_ struct {
+	Ptr, Len, Node uintptr
+	Epoch uint64
+}
+
+// Roots_ keeps the owners of a derived loan reachable until its last use.
+type Roots_ struct {
+	handle *Handle_
+	parents []*Roots_
+}
+
+// Join_ shares the common single lender without allocating.
+func Join_(roots ...*Roots_) *Roots_ {
+	if len(roots) == 1 {
+		return roots[0]
+	}
+	if len(roots) == 0 {
+		return nil
+	}
+	return &Roots_{parents: roots}
+}
+
+// Ref is a checked shared Rust borrow. Copies refer to the same loan.
+type Ref[T any] struct {
+	_ [0]*T
+	raw Raw_
+	owner *Handle_
+	roots *Roots_
+}
+
+// RefMut is a checked exclusive Rust borrow. Rust rejects overlapping uses.
+type RefMut[T any] struct { ref Ref[T] }
+
+// AsRef reborrows the same loan for a shared call.
+func (r RefMut[T]) AsRef() Ref[T] { v := r.ref; if v.owner != nil { v.raw.Epoch = 0 }; return v }
+
+// Roots_ returns the owners a derived borrow must keep alive.
+func (r Ref[T]) Roots_() *Roots_ { return r.roots }
+
+// Borrow_ wraps a loan returned by Rust.
+func Borrow_[T any](raw Raw_, roots *Roots_) Ref[T] {
+	return Ref[T]{raw: raw, roots: roots}
+}
+
+// Exclusive_ wraps an exclusive loan returned by Rust.
+func Exclusive_[T any](r Ref[T]) RefMut[T] { return RefMut[T]{ref: r} }
+
+// Owner_ keeps the managed handle itself until each call acquires a hold.
+func Owner_[T any](h *Handle_) Ref[T] {
+	return Ref[T]{owner: h, roots: &h.root}
+}
+
+// Acquire_ checks a managed owner before constructing its call-scoped std_ref.
+func (r Ref[T]) Acquire_() (Raw_, Slot_, error) {
+	if r.owner == nil {
+		if r.raw.Ptr == 0 {
+			return Raw_{}, Slot_{}, std.ErrClosed
+		}
+		return r.raw, Slot_{}, nil
+	}
+	p, s := r.owner.Hold()
+	if p == nil {
+		return Raw_{}, s, r.owner.Closed()
+	}
+	if r.raw.Ptr != 0 { return r.raw,s,nil }
+	return Raw_{Ptr: uintptr(p)}, s, nil
+}
+
+// Acquire_ preserves the kind of a derived loan.
+func (r RefMut[T]) Acquire_() (Raw_, Slot_, error) {
+	raw, s, err := r.ref.Acquire_()
+	if r.ref.owner != nil {
+		raw.Epoch = 1
+	}
+	return raw, s, err
+}
+
+// Release_ ends a call's hold and keeps all lenders reachable through it.
+func (r Ref[T]) Release_(s Slot_) {
+	if r.owner != nil {
+		r.owner.Release(s)
+	}
+	runtime.KeepAlive(r.roots)
+}
+
+// Release_ ends a mutable call's hold.
+func (r RefMut[T]) Release_(s Slot_) { r.ref.Release_(s) }
+
+// Roots_ keeps the mutable loan's lenders reachable.
+func (r RefMut[T]) Roots_() *Roots_ { return r.ref.roots }
+
+// Arg is either a call-scoped view or a reusable Rust loan.
+type Arg[T any] struct {
+	view T
+	loan Ref[T]
+	isView bool
+}
+
+// View lends v for one synchronous call. Keep its storage unchanged through return.
+func View[T any](v T) Arg[T] { return Arg[T]{view:v, isView:true} }
+
+// Loan passes a checked shared reference in a view position.
+func Loan[T any](r Ref[T]) Arg[T] { return Arg[T]{loan:r} }
+
+// Parts_ exposes the two alternatives to generated code.
+func (a Arg[T]) Parts_() (T, Ref[T], bool) { return a.view, a.loan, a.isView }
+
+// LoanError carries Rust's borrowed Err without cloning it.
+type LoanError[T any] struct { Value T }
+
+// Error identifies a borrowed Rust error.
+func (LoanError[T]) Error() string { return "borrowed Rust error" }
+
+// Storage_ owns a conversion into stable Rust storage.
+func Storage_[T any](raw Raw_, p unsafe.Pointer, free func(unsafe.Pointer)) Ref[T] {
+	h := new(Handle_)
+	h.Init(p, free, nil, "loan")
+	h.Own()
+	return Ref[T]{raw:raw, owner:h, roots:&h.root}
+}
+
+// Close releases an owning conversion. Returned loans and object adapters own nothing.
+func (r Ref[T]) Close() error {
+	if r.owner != nil && r.raw.Ptr != 0 {
+		return r.owner.Close()
+	}
+	return nil
+}
+
+// Close releases a mutable owning conversion.
+func (r RefMut[T]) Close() error { return r.ref.Close() }

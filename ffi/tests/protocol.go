@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"api/api"
+ "api/rt"
 
 	"rust2.kixel.ai/std/v2"
 )
@@ -100,7 +101,7 @@ func run(op string, args []string) string {
 	ctx := context.Background()
 	switch op {
 	case "counter_new":
-		return made(api.NewCounter(text("c"), arg(1)), nil)
+		return made(api.NewCounter(rt.View(text("c")), arg(1)))
 	case "counter_get":
 		return number(at[*api.Counter](args[0]).Get())
 	case "counter_add":
@@ -137,7 +138,7 @@ func run(op string, args []string) string {
 	case "ledger_receipt":
 		return made(at[*api.Ledger](args[1]).Receipt())
 	case "draft_write":
-		return ok(at[*api.Draft](args[0]).Write(text("line")))
+		return ok(at[*api.Draft](args[0]).Write(rt.View(text("line"))))
 	case "draft_lines":
 		return number(at[*api.Draft](args[0]).Lines())
 	case "draft_commit":
@@ -184,7 +185,7 @@ func run(op string, args []string) string {
 	case "meter_add":
 		return number(at[*api.Meter](args[0]).Add(arg(1)))
 	case "meter_reset":
-		return ok(at[*api.Meter](args[0]).Reset())
+		return ok(api.MeterResetRef(at[*api.Meter](args[0]).AsMut()))
 	case "drop":
 		return ok(slots[a].(interface{ Close() error }).Close())
 	case "await":

@@ -19,6 +19,7 @@ pub(crate) mod kotlin;
 mod parse;
 pub(crate) mod python;
 pub(crate) mod swift;
+mod refs;
 pub(crate) mod typescript;
 
 use std::collections::BTreeMap;
