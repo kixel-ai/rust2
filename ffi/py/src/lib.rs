@@ -315,7 +315,16 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	let exports: BTreeSet<&str> = (g.names.keys())
 		.map(String::as_str)
 		.filter(|name| !TAKEN.contains(name))
-		.chain(["Duration", "ForeignReader", "Loan", "Mut", "NonZero", "Scalar", "Str", "Waker"])
+		.chain([
+			"Duration",
+			"ForeignReader",
+			"Loan",
+			"Mut",
+			"NonZero",
+			"Scalar",
+			"Str",
+			"Waker",
+		])
 		.collect();
 	let all: String = exports.iter().map(|name| format!("\t\"{name}\",\n")).collect();
 	let native = indent_by(NATIVE, 1);
