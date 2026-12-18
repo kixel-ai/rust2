@@ -29,7 +29,10 @@ Decided 2026-12-17 (afk, /quest-afk): Keep the mixed profile and layout. The [tw
 ## Waiting
 
 - Maintainer: decide whether to still measure the 2026-12-12 shared-core LTO arm (within each `(target, feature-variant)` pair, where mixed Windows spends 43.7 min across `all` Python/JVM/C glue LTO and 17.0 min across `default` Python/JVM, and mixed Apple spends 31.2 min across `all` Python/JVM and 14.2 min across `default` Python/JVM) or drop/defer it now that the mixed baseline fits under the 120-minute cap and planned Python/Kotlin direct glue will change those boundaries.
-- kixel-ai/rust2: [Fit the Go module under its size limit](https://github.com/kixel-ai/rust2/issues/2020) so all five Go consumers can run.
+
+## Required
+
+- [Fit the MoQ Go module under the 450 MiB unpacked size budget](/quest/m1/ffi-go-module-size.md) - unblocks all five Go consumers for full two-variant matrix runs
 
 ## Related
 
