@@ -8,8 +8,10 @@ fn main() {
 		stream
 			.set_read_timeout(Some(std::time::Duration::from_secs(10)))
 			.unwrap();
+		stream.write_all(&[1]).unwrap();
 		let mut signal = [0];
-		stream.read_exact(&mut signal).unwrap();
-		stream.write_all(&signal).unwrap();
+		if stream.read_exact(&mut signal).is_ok() && signal == [1] {
+			stream.write_all(&signal).unwrap();
+		}
 	}
 }

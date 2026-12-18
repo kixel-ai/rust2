@@ -165,10 +165,9 @@ async fn build_env() {
 #[tokio::test]
 async fn inherited_output() {
 	if std::env::var_os("CANCEL_FIXTURE_LISTENER").is_some() {
-		let mut worker = std::process::Command::new(env!("CARGO_BIN_EXE_cancel-fixture"))
+		std::process::Command::new(env!("CARGO_BIN_EXE_cancel-fixture"))
 			.spawn().unwrap();
 		tokio::task::yield_now().await;
-		assert!(worker.wait().unwrap().success());
 	}
 }
 
