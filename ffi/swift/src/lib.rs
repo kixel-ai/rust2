@@ -27,6 +27,8 @@
 //! Rust reads in place, and bytes Rust lends a closure or callback, which Swift's compiler
 //! keeps from escaping the call.
 
+mod refs;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
@@ -74,7 +76,14 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		// A tuple's generic struct takes `Tuple<N>`, so an exported type named so is renamed.
 		classes: abi.classes(
 			|_| (String::new(), 0),
-			|name| TAKEN.contains(&name) || abi::is_tuple_name(name),
+			|name| {
+				TAKEN.contains(&name)
+					|| abi::is_tuple_name(name)
+					|| name.ends_with("Ref")
+					|| name.ends_with("RefMut")
+					|| name.ends_with("_ref")
+					|| name.ends_with("_ref_mut")
+			},
 		),
 		types: String::new(),
 		top: String::new(),
@@ -310,6 +319,11 @@ const TAKEN: &[&str] = &[
 	"Optional",
 	"PathBuf",
 	"RandomAccessCollection",
+	"Ref",
+	"RefMut",
+	"BorrowError",
+	"RustSliceU8",
+	"RustStr",
 	"RustDuration",
 	"RustResult",
 	"Sendable",
@@ -432,6 +446,18 @@ impl<'a> Gen<'a> {
 	/// The Swift name of the C type `c`.
 	fn class(&self, c: &str) -> String {
 		kw(&self.classes.get(c).cloned().unwrap_or_else(|| pascal(self.bare(c))))
+	}
+
+	fn ref_protocol(&self, class: &str, mutable: bool) -> String {
+		let base = format!("{}Ref", unquote(class));
+		let mut name = base.clone();
+		while self.classes.values().any(|c| unquote(c) == name) {
+			name.push('_');
+		}
+		if mutable {
+			name.push_str("Mut");
+		}
+		kw(&name)
 	}
 
 	/// The top-level Swift name `what` takes with `labels`: `name`, with a trailing `_`
@@ -641,7 +667,9 @@ impl<'a> Gen<'a> {
 			Ty::Duration => abi::std_c("duration"),
 			Ty::SocketAddr(family) => abi::std_c(abi::addr(true, *family)),
 			Ty::IpAddr(family) => abi::std_c(abi::addr(false, *family)),
-			Ty::Struct(n) | Ty::Enum(n) => n.clone(),
+			Ty::Struct(n) | Ty::Enum(n) | Ty::Ref(n) => n.clone(),
+			Ty::StrRef => "std_str_ref".into(),
+			Ty::BytesRef => "std_bytes_ref".into(),
 			Ty::Handle { .. } | Ty::Future(_) => "OpaquePointer?".to_string(),
 			Ty::Waker => abi::std_c("waker"),
 			Ty::Payload => self.abi.rt("payload"),
@@ -1060,6 +1088,7 @@ impl<'a> Gen<'a> {
 				"/// A Rust `[u8; {n}]`: exactly {n} bytes, held inline.\npublic struct {name}: Swift.Hashable, Swift.Sendable, Swift.MutableCollection, Swift.RandomAccessCollection {{\n\tvar _c: {c}\n\n\tinit(_c: {c}) {{\n\t\tself._c = _c\n\t}}\n\n\t/// The bytes of `bytes`, or nil unless it holds exactly {n}.\n\tpublic init?(_ bytes: some Swift.Collection<Swift.UInt8>) {{\n\t\tguard bytes.count == {n} else {{\n\t\t\treturn nil\n\t\t}}\n\t\t_c = {c}()\n\t\tSwift.withUnsafeMutableBytes(of: &_c.items) {{ $0.copyBytes(from: bytes) }}\n\t}}\n\n\tpublic var startIndex: Swift.Int {{ 0 }}\n\tpublic var endIndex: Swift.Int {{ {n} }}\n\n\tpublic subscript(i: Swift.Int) -> Swift.UInt8 {{\n\t\tget {{\n\t\t\tSwift.precondition(indices.contains(i), \"index out of range\")\n\t\t\treturn Swift.withUnsafeBytes(of: _c.items) {{ $0[i] }}\n\t\t}}\n\t\tset {{\n\t\t\tSwift.precondition(indices.contains(i), \"index out of range\")\n\t\t\tSwift.withUnsafeMutableBytes(of: &_c.items) {{ $0[i] = newValue }}\n\t\t}}\n\t}}\n\n\tpublic static func == (a: {name}, b: {name}) -> Swift.Bool {{\n\t\ta.elementsEqual(b)\n\t}}\n\n\tpublic func hash(into hasher: inout Swift.Hasher) {{\n\t\tSwift.withUnsafeBytes(of: _c.items) {{ hasher.combine(bytes: $0) }}\n\t}}\n}}\n\n"
 			);
 		}
+		self.references();
 		for constant in &api.constants {
 			let name = self.bare(&abi.name(&constant.path)).to_uppercase();
 			let name = self.claim(&name, &[], format!("const `{}`", constant.path.join("::")));
@@ -1773,6 +1802,9 @@ impl<'a> Gen<'a> {
 		let rust = abi.api.rust(&object.path, &object.args);
 		let ty = Type::Object(i);
 		let unique = self.unique(&ty);
+		if abi.refable(i) {
+			self.object_refs(i, &name, c_, unique);
+		}
 		let mut members = vec!["handle".to_string()];
 		let mut body = vec![match unique {
 			// A lend ends with `_end`, which leaves Rust the handle it lent to free.
@@ -1799,13 +1831,29 @@ impl<'a> Gen<'a> {
 		let named = self.names(&methods, Some(&owner), Some(&ty), |full| {
 			members.iter().any(|m| m == full)
 		});
-		for (method, name) in object.methods.iter().zip(&named) {
-			for (code, member) in self.function(method, (Some(&owner), Some(&ty)), name, &members) {
+		for (method, method_name) in object.methods.iter().zip(&named) {
+			for (code, member) in self.function(method, (Some(&owner), Some(&ty)), method_name, &members) {
 				if method.stream().is_some() {
 					streams.push((method, member.clone()));
 				}
 				members.push(member);
-				body.push(indent(&code));
+				if abi
+					.twin(method, Some(&owner))
+					.is_some_and(|t| matches!(t.receiver, Some(abi::Lent::Object(_))))
+				{
+					let suffix = if method.receiver == Some(Receiver::Mut) {
+						"Mut"
+					} else {
+						""
+					};
+					let _ = writeln!(
+						self.types,
+						"extension {name}Ref{suffix} where Self: ~Copyable {{\n{}}}\n",
+						indent(&code)
+					);
+				} else {
+					body.push(indent(&code));
+				}
 			}
 		}
 		for (method, next) in streams {
@@ -2454,12 +2502,24 @@ impl<'a> Gen<'a> {
 		left: &BTreeSet<usize>,
 	) -> (String, String) {
 		let abi = self.abi;
-		let export = abi.export(function, owner);
+		let twin = abi
+			.twin(function, owner)
+			.filter(|t| !matches!(t.receiver, Some(abi::Lent::Value(_))));
+		let original;
+		let export = match &twin {
+			Some(t) => &t.export,
+			None => {
+				original = abi.export(function, owner);
+				&original
+			}
+		};
+		let backs = twin.as_ref().map_or(&[][..], |t| t.returns.as_slice());
+		let checked = |n: usize| twin.as_ref().and_then(|t| t.params[n].as_ref());
 		let c_name = export.call.name.clone();
 		// The member's Swift name, which errors name the call by, is final only once its
 		// parameters' labels are: a placeholder until then.
 		let host = HOST;
-		let (_, _, is_static, var) = self.declared(function, owner, owner_ty, &export);
+		let (_, _, is_static, var) = self.declared(function, owner, owner_ty, export);
 		let mut member = member.to_string();
 		// The type parameter the outputs of its input futures share, named apart from every
 		// exported type, which it would shadow.
@@ -2481,7 +2541,9 @@ impl<'a> Gen<'a> {
 		let value = matches!(export.call.params.first(), Some((_, Ty::InOut(_))));
 		let mutation = match receiver {
 			Some(Receiver::Owned) if unique => "consuming ",
-			Some(Receiver::Mut) if unique || value => "mutating ",
+			Some(Receiver::Mut) if unique || value || twin.as_ref().is_some_and(|t| t.receiver.is_some()) => {
+				"mutating "
+			}
 			_ => "",
 		};
 		// A call taking a handle throws, as a check of it may fail, as do a future and a `Result`.
@@ -2519,6 +2581,15 @@ impl<'a> Gen<'a> {
 			let ty = owner_ty.expect("a method has its type").clone();
 			let mut arg = Arg::default();
 			match c {
+				Ty::Ref(_) => {
+					let tag = self.sw(&ty);
+					let suffix = if receiver == Receiver::Mut { "Mut" } else { "" };
+					arg.open = Some((
+						format!("try self.checked{tag}{suffix}(\"{host}\") {{ h_ in"),
+						"}".into(),
+					));
+					arg.exprs.push("h_".into());
+				}
 				Ty::Handle { .. } if unique => arg.exprs.push("self.handle".to_string()),
 				Ty::Handle { .. } => {
 					arg.open = Some((format!("{tr}self.handle.with({what}{{ h_ in"), "})".to_string()));
@@ -2574,6 +2645,13 @@ impl<'a> Gen<'a> {
 				});
 				continue;
 			}
+			if let Some(lent @ (abi::Lent::Object(_) | abi::Lent::Value(_))) = checked(k) {
+				let Type::Ref(m, _) = &param.ty else { unreachable!() };
+				let (decl, arg) = self.checked_arg(lent, c, name, k, *m);
+				params.push(format!("_ {name}: {decl}"));
+				args.push(arg);
+				continue;
+			}
 			// A value Rust writes back is `inout`, as is an object it borrows mutably.
 			let ownership = match (param.ty.written(), &param.ty) {
 				(true, _) => "inout ",
@@ -2606,7 +2684,11 @@ impl<'a> Gen<'a> {
 		// was, as Rust ran nothing.
 		let ran = status
 			&& (writes_self.is_some()
-				|| function.params.iter().any(|p| p.ty.written())
+				|| function
+					.params
+					.iter()
+					.enumerate()
+					.any(|(k, p)| checked(k).is_none() && p.ty.written())
 				|| args.iter().any(|a| !a.after.is_empty()));
 		if ran {
 			prelude.push("var c_ran_ = false".to_string());
@@ -2621,7 +2703,10 @@ impl<'a> Gen<'a> {
 		// Each value passed for `&mut` takes what Rust wrote back, once the call's own
 		// access to it ends, on every path the call ran, a throw included.
 		let mut written = Vec::new();
-		for (param, name) in function.params.iter().zip(&names).filter(|(p, _)| p.ty.written()) {
+		for (k, (param, name)) in function.params.iter().zip(&names).enumerate() {
+			if !param.ty.written() || checked(k).is_some() {
+				continue;
+			}
 			let out = Abi::written(function, &abi::escape(&param.name));
 			let (_, ty) = outs
 				.iter()
@@ -2660,7 +2745,8 @@ impl<'a> Gen<'a> {
 			ok => strip_nested_refs(ok),
 		};
 		let err = function.err.as_ref().map(strip_nested_refs);
-		let thrown = err.as_ref().map(|e| self.thrown(e));
+		let err_back = err.as_ref().and_then(|_| backs.last()).and_then(Option::as_ref);
+		let thrown = err.as_ref().filter(|_| err_back.is_none()).map(|e| self.thrown(e));
 
 		let mut inner = Vec::new();
 		// A failed check writes its status, which throws once the call returns.
@@ -2771,7 +2857,7 @@ impl<'a> Gen<'a> {
 				(Some(err), ok) => {
 					let ready = match ok {
 						Type::Unit => "return".to_string(),
-						_ => format!("return {}", self.lift_outs(&function.ok, ok)),
+						_ => format!("return {}", self.checked_output(&function.ok, ok, backs, true)),
 					};
 					match &check {
 						Some(check) => {
@@ -2781,7 +2867,11 @@ impl<'a> Gen<'a> {
 						}
 						None => inner.push(format!("if {call} {{\n\t{ready}\n}}")),
 					}
-					let thrown = self.throw_err(err, thrown.as_ref().expect("an error throws"));
+					let thrown = if let Some(back) = err_back {
+						format!("BorrowError(value: {})", self.back(back, Some("c_err_")))
+					} else {
+						self.throw_err(err, thrown.as_ref().expect("an error throws"))
+					};
 					inner.push(format!("throw {thrown}"));
 				}
 				(None, Type::Unit) => {
@@ -2792,12 +2882,16 @@ impl<'a> Gen<'a> {
 				(None, ok) if outs.iter().any(|(n, _)| !written.contains(n)) => {
 					inner.push(call);
 					inner.extend(check);
-					inner.push(format!("return {}", self.lift_outs(&function.ok, ok)));
+					inner.push(format!("return {}", self.checked_output(&function.ok, ok, backs, true)));
 				}
 				(None, ok) => {
 					inner.push(format!("let c_ret_ = {call}"));
 					inner.extend(check);
-					inner.push(format!("return {}", self.lift(ok, "c_ret_")));
+					let lifted = match backs.first().and_then(Option::as_ref) {
+						Some(back) => self.back(back, Some("c_ret_")),
+						None => self.lift(ok, "c_ret_"),
+					};
+					inner.push(format!("return {lifted}"));
 				}
 			}
 		}
@@ -2930,7 +3024,7 @@ impl<'a> Gen<'a> {
 		};
 		let ret = match ok {
 			Type::Unit => String::new(),
-			_ => format!(" -> {}", self.sw(&ok)),
+			_ => format!(" -> {}", self.checked_output(&function.ok, &ok, backs, false)),
 		};
 		let stat = match is_static {
 			true => "static ",
