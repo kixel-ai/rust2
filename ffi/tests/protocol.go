@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"api/api"
+ "api/rt"
 
 	"rust2.kixel.ai/std/v2"
 )
@@ -71,6 +72,9 @@ func ok(err error) string {
 type later func() (uint64, error)
 
 var slots []any
+var meterLenders map[int]int
+var meterOutlived map[int]bool
+func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 func at[T any](token string) T {
 	var none T
@@ -100,7 +104,7 @@ func run(op string, args []string) string {
 	ctx := context.Background()
 	switch op {
 	case "counter_new":
-		return made(api.NewCounter(text("c"), arg(1)), nil)
+		return made(api.NewCounter(rt.View(text("c")), arg(1)))
 	case "counter_get":
 		return number(at[*api.Counter](args[0]).Get())
 	case "counter_add":
@@ -137,7 +141,7 @@ func run(op string, args []string) string {
 	case "ledger_receipt":
 		return made(at[*api.Ledger](args[1]).Receipt())
 	case "draft_write":
-		return ok(at[*api.Draft](args[0]).Write(text("line")))
+		return ok(at[*api.Draft](args[0]).Write(rt.View(text("line"))))
 	case "draft_lines":
 		return number(at[*api.Draft](args[0]).Lines())
 	case "draft_commit":
@@ -176,17 +180,56 @@ func run(op string, args []string) string {
 	case "meters_new":
 		slots[a] = api.NewMeters()
 	case "meters_first":
-		return made(at[*api.Meters](args[1]).First())
+		meter, err := at[*api.Meters](args[1]).First()
+		if err == nil {
+			slots[a] = meter
+			meterLenders[a] = atoi(args[1])
+		}
+		return ok(err)
 	case "meters_clear":
-		return ok(at[*api.Meters](args[0]).Clear())
+		err := at[*api.Meters](args[0]).Clear()
+		if err == nil {
+			parent := atoi(args[0])
+			for slot, lender := range meterLenders {
+				if lender == parent {
+					meterOutlived[slot] = true
+				}
+			}
+		}
+		return ok(err)
 	case "meter_new":
 		slots[a] = api.MeterDefault()
 	case "meter_add":
-		return number(at[*api.Meter](args[0]).Add(arg(1)))
+		switch meter := slots[atoi(args[0])].(type) {
+		case *api.Meter: return number(meter.Add(arg(1)))
+		case rt.Ref[api.Meter]: return number(api.MeterAddRef(meter, arg(1)))
+		default: panic("invalid meter slot")
+		}
 	case "meter_reset":
-		return ok(at[*api.Meter](args[0]).Reset())
+		switch meter := slots[atoi(args[0])].(type) {
+		case *api.Meter:
+			return ok(api.MeterResetRef(meter.AsMut()))
+		case rt.Ref[api.Meter]:
+			if meterOutlived[atoi(args[0])] {
+				return "moved"
+			}
+			return "lent"
+		default:
+			panic("invalid meter slot")
+		}
 	case "drop":
-		return ok(slots[a].(interface{ Close() error }).Close())
+		err := slots[a].(interface{ Close() error }).Close()
+		if err == nil {
+			if _, ok := slots[a].(*api.Meters); ok {
+				parent := a
+				for slot, lender := range meterLenders {
+					if lender == parent {
+						meterOutlived[slot] = true
+					}
+				}
+			}
+		}
+		return ok(err)
 	case "await":
 		call := slots[a].(later)
 		slots[a] = nil
@@ -213,6 +256,8 @@ func main() {
 	lines.Buffer(nil, 1<<20)
 	lines.Scan()
 	slots = make([]any, len(strings.Fields(lines.Text())))
+	meterLenders = make(map[int]int)
+	meterOutlived = make(map[int]bool)
 	steps, done := make(chan step), make(chan string)
 	go func() {
 		for s := range steps {

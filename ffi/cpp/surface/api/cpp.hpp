@@ -2744,7 +2744,6 @@ namespace api {
 	struct Weighted;
 	struct Stamped;
 	struct CancellationError;
-	struct Packet;
 	struct PacketBatch;
 	struct Hasher;
 	struct IdKey;
@@ -2775,6 +2774,7 @@ namespace api {
 	struct Badged;
 	struct MaybeBadged;
 	class Loose;
+	struct Packet;
 	struct ByteFields;
 	struct Pair_Size_u8;
 	struct Pair_non_zero_u16;

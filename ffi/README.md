@@ -1828,8 +1828,8 @@ Go builds the simulator's from the same `ios/arm64`. A library a crate ships rat
 system, as winapi's `winapi_<dll>` import libraries for MinGW, is not found where the Go
 links: the release builder exports and builds with `WINAPI_NO_BUNDLED_LIBRARIES=1`, so
 winapi links the system's; Linux and macOS lines exclude Android
-and iOS, which Go also counts as `linux` and `darwin`. The export puts no library there:
-copy it in, as [the release builder](release/README.md) does, without the LLVM bitcode
+and iOS, which Go also counts as `linux` and `darwin`. The export puts no library there.
+Build the generated crate with `--features c` for checked borrows and copy the static library in, as [the release builder](release/README.md) does, without the LLVM bitcode
 (`.llvmbc`, `__LLVM`) that Go refuses, from 1.26.11 and 1.27.4, in an archive a `#cgo` line
 names. To strip unused functions from the linked executable, pass
 `-ldflags=-extldflags=-Wl,-dead_strip` on Apple platforms or

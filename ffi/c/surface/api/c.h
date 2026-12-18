@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x3aa902a881645fbdULL)
+#define API_CONTRACT ((uint64_t)0x9052c10050d000bfULL)
 uint64_t api_contract(void);
 #ifndef API_H_TYPES
 #define API_H_TYPES
@@ -2106,6 +2106,7 @@ API_MUST_USE api_Lamp_mut api_Lamp_as_mut(api_Lamp value);
 void api_Lamp_ref_free(api_Lamp_ref value);
 typedef struct api_Packet_ref { std_ref raw; } api_Packet_ref;
 API_MUST_USE api_Packet_ref api_Packet_as_ref(api_Packet value);
+API_MUST_USE api_Packet api_Packet_clone_ref(api_Packet_ref value, std_status *status);
 typedef struct api_Packet_mut { api_Packet_ref shared; } api_Packet_mut;
 API_MUST_USE api_Packet_mut api_Packet_as_mut(api_Packet value);
 void api_Packet_ref_free(api_Packet_ref value);
@@ -2456,9 +2457,6 @@ void api_Stamped_free(api_Stamped *self);
 uint64_t api_Stamped_total(const api_Stamped *self);
 uint64_t api_Stamped_total_ref(api_Stamped_ref self, std_status *status);
 void api_CancellationError_free(api_CancellationError *self);
-void api_Packet_free(api_Packet *self);
-void api_Packet_advance(api_Packet *self);
-void api_Packet_advance_ref(api_Packet_mut self, std_status *status);
 void api_PacketBatch_free(api_PacketBatch *self);
 void api_Hasher_free(api_Hasher *self);
 void api_IdKey_free(api_IdKey *self);
@@ -2613,6 +2611,9 @@ bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
 API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
 api_Loose api_Loose_new(uint32_t n, uint32_t tag);
 uint32_t api_Loose_tag(const api_Loose *self);
+void api_Packet_free(api_Packet *self);
+void api_Packet_advance(api_Packet *self);
+void api_Packet_advance_ref(api_Packet_mut self, std_status *status);
 void api_ByteFields_free(api_ByteFields *self);
 void api_Pair_Size_u8_free(api_Pair_Size_u8 *self);
 bool api_Pair_Size_u8_eq(const api_Pair_Size_u8 *a, const api_Pair_Size_u8 *b);
