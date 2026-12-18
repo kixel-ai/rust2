@@ -285,10 +285,6 @@ let
             "linux-arm64-musl"
             "sha256-gVRwbYMMEzpxN1+vpptZ/2iGBNMhBq1KoaGILwLOmaE="
           ];
-          x86_64-darwin = [
-            "macos-x64"
-            "sha256-sdBwkDQdatws1Ds3iM1xgfp3bNDGvvAnipX4rVfMFaM="
-          ];
           aarch64-darwin = [
             "macos-arm64"
             "sha256-0r0s6TppQZ1OfvYiFUnl2nzejMsaPXfc73UiUKkoO2Q="
