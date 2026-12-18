@@ -105,8 +105,7 @@ fn go_target() -> &'static str {
 }
 
 /// The static library Go links of the glue crate `lib` in the export `out`: `host`'s,
-/// unless [`go_target`] is another, built then into `glue` with no binding's feature, as Go
-/// needs only the C ABI.
+/// unless [`go_target`] is another, built then into `glue` with the checked C entry points.
 fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: impl FnOnce() -> PathBuf) -> PathBuf {
 	if go_target() == host() {
 		return host_lib();
@@ -116,7 +115,7 @@ fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: impl FnOnce() -> P
 		.arg(out.join("Cargo.toml"))
 		.arg("--target-dir")
 		.arg(glue)
-		.args(["--target", go_target()])
+		.args(["--target", go_target(), "--features", "c"])
 		.env("RUSTFLAGS", "-D warnings"));
 	glue.join(go_target()).join("debug").join(format!("lib{lib}.a"))
 }
