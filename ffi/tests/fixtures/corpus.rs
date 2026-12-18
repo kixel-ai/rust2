@@ -466,7 +466,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, python: &Path) -> Result<(), (&'
 			.arg("-o")
 			.arg(dir.join("c.o")),
 	)?;
-	for (standard, plain) in [(17, true), (20, false)] {
+	for (standard, plain) in [(23, true), (23, false)] {
 		let exe = dir.join(format!("c++{standard}.o"));
 		checked(
 			"C++",
