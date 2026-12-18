@@ -1,4 +1,4 @@
-//! Exercise the launcher with recording tools in place of a nightly build and Valgrind.
+//! Exercise the launcher with recording tools in place of a nightly build and SwoleSim.
 #![cfg(unix)]
 
 use std::fs;
@@ -112,6 +112,12 @@ ffi +args:
 		root,
 		"swole",
 		r#"test "$RUST2_COUNT" = 1
+test "$1" = sim
+case "$2" in
+    base) test "$3" = --benchmarks ;;
+    --build) ;;
+    *) exit 1 ;;
+esac
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --build|--program) shift; sh -ec "$1" ;;

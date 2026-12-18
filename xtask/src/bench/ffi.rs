@@ -59,6 +59,10 @@ fn swole(repo: &Repo, args: &[String]) -> Result<()> {
 	let Some(mode @ ("run" | "compare" | "sim")) = args.first().map(String::as_str) else {
 		return Err(Error::msg("count needs run, compare or sim".into()));
 	};
+	let base = args.get(1).is_some_and(|arg| !arg.starts_with('-'));
+	if (mode == "compare" && !base) || (mode == "run" && base) {
+		return Err(Error::msg("use count compare <base> or count run".into()));
+	}
 	let selection = std::env::var("RUST2_COUNT_LANGS").unwrap_or_else(|_| COUNT.into());
 	let mut langs: Vec<_> = selection.split_whitespace().collect();
 	for lang in &langs {
@@ -75,7 +79,7 @@ fn swole(repo: &Repo, args: &[String]) -> Result<()> {
 			return Err(Error::msg(format!("count owns {arg}")));
 		}
 	}
-	let mut options = args.iter().skip(if mode == "compare" { 2 } else { 1 });
+	let mut options = args.iter().skip(if base { 2 } else { 1 });
 	while let Some(flag) = options.next() {
 		if matches!(flag.as_str(), "--benchmarks" | "--jobs" | "--out" | "--report") {
 			let v = options
@@ -100,7 +104,8 @@ fn swole(repo: &Repo, args: &[String]) -> Result<()> {
 	let mut cmd = repo.command(Stable, "swole")?;
 	cmd.current_dir(dir)
 		.env("RUST2_COUNT", "1")
-		.args(args)
+		.arg("sim")
+		.args(&args[1..])
 		.arg("--build")
 		.arg(format!("RUST2_COUNT_LANGS='{}' {just} bench-build", langs.join(" ")));
 	for lang in langs {
@@ -307,7 +312,7 @@ fn build(repo: &Repo, checkout: &str, selection: Option<&str>) -> Result<()> {
 					.args(["-lpthread", "-ldl", "-lm", "-o"])
 					.arg(format!("target/{dest}")))?;
 			}
-			"ts-node" | "ts-chromium" | "ts-firefox" | "ts-addon" => (),
+			"python" | "ts-node" | "ts-chromium" | "ts-firefox" | "ts-addon" => (),
 			_ => return Err(Error::msg(format!("unknown language {lang}"))),
 		}
 	}

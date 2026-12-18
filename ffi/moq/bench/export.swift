@@ -1,15 +1,15 @@
 // bench/export.c's cases through the generated Swift, so the two differ by what the Swift
 // wrapper adds. Each round runs twice, the first to warm up. Each case prints its wall time
-// and the process's CPU time, the global executor's threads included, or under Valgrind,
+// and the process's CPU time, the global executor's threads included, or under SwoleSim,
 // runs once for swole to count.
 
 import Foundation
 import Hooks
 import Moq
 
-/// Whether Valgrind counts this run, which then skips the warm-up and the threaded cases.
+/// Whether SwoleSim counts this run, which then skips the warm-up and the threaded cases.
 let measured = hooks_init("ffi/moq/bench/export.swift::swift")
-/// A tenth under Valgrind, which counts every call exactly.
+/// A tenth under SwoleSim, which counts every call exactly.
 let groups = measured ? 1000 : 10000
 let frames = 100
 let n = groups * frames
@@ -39,7 +39,7 @@ func per(_ start: Span, _ calls: Double = Double(n)) -> Span {
 	return Span(wall: (end.wall - start.wall) / calls, cpu: (end.cpu - start.cpu) / calls)
 }
 
-/// A case's start: now, and Valgrind counting from here.
+/// A case's start: now, and SwoleSim counting from here.
 func begin() -> Span {
 	let start = now()
 	hooks_start()
@@ -217,8 +217,8 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 	out.append(("getter", end(start, "getter")))
 
 	// The handle call and the getter from `threads` threads: on one shared handle, then on a
-	// clone each, a handle of its own to the same value. Valgrind runs one thread
-	// at a time, which contends for nothing, so it skips them.
+	// clone each, a handle of its own to the same value. Only timed rounds measure
+	// contention, which depends on thread scheduling.
 	if !measured {
 		let isClosed = { (t: Shared<TrackProducer>) -> @Sendable () -> Int in { try! t.value.isClosed() ? 1 : 0 } }
 		let groupStart = { (d: Shared<GroupDemand>) -> @Sendable () -> Int in { Int(truncatingIfNeeded: try! d.value.start()) } }
@@ -442,7 +442,7 @@ func round(_ measured: Bool) throws -> ([(String, Span)], Int) {
 	return (out, sum)
 }
 
-// Under Valgrind, one round, which prints nothing: swole counts each case.
+// Under SwoleSim, one round, which prints nothing: swole counts each case.
 var sink = 0
 if !measured {
 	sink += try round(false).1

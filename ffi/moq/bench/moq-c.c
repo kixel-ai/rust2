@@ -1,6 +1,6 @@
 /* bench/export.c's stamped frame writes, through moq's hand-written rs/libmoq: a timed
  * track, groups of 100 frames of 100 bytes, each frame stamped, in wall and CPU time, or
- * under Valgrind, once for swole to count. */
+ * under SwoleSim, once for swole to count. */
 
 #define _POSIX_C_SOURCE 199309L
 
@@ -12,7 +12,7 @@
 #include "hooks.h"
 #include "moq.h"
 
-/* A tenth under Valgrind, as bench/export.c. */
+/* A tenth under SwoleSim, as bench/export.c. */
 static int GROUPS = 10000;
 #define FRAMES 100
 
@@ -37,7 +37,7 @@ int main(void) {
 		return 1;
 	}
 
-	/* Two rounds, printing the second, as bench/export.c does; under Valgrind, one. */
+	/* Two rounds, printing the second, as bench/export.c does; under SwoleSim, one. */
 	bool measured = hooks_init("ffi/moq/bench/moq-c.c::moq-c");
 	if (measured) {
 		GROUPS /= 10;
