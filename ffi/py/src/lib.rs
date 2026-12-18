@@ -88,6 +88,7 @@ const TAKEN: &[&str] = &[
 	"_resume",
 	"_drains",
 	"_node",
+	"_loan",
 	"_std",
 	"_Const",
 	"_PENDING",
@@ -144,6 +145,7 @@ const TAKEN: &[&str] = &[
 	"NonZero",
 	"Scalar",
 	"Str",
+	"Loan",
 ];
 
 /// The modules and builtins the generated Python names, each under a `_` alias [`TAKEN`] holds.
@@ -160,7 +162,7 @@ const IMPORTS: &str = "\
 	import weakref as _weakref\n\
 	import rust2_std as _std\n\
 	from rust2_std import Const as _Const\n\
-	from rust2_std import Duration, ForeignReader, Mut, NonZero, Scalar, Str, Waker\n\
+	from rust2_std import Duration, ForeignReader, Loan, Mut, NonZero, Scalar, Str, Waker\n\
 	from rust2_std import Record as _Record\n\
 	from builtins import AttributeError as _AttributeError\n\
 	from builtins import BaseException as _BaseException\n\
@@ -313,7 +315,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	let exports: BTreeSet<&str> = (g.names.keys())
 		.map(String::as_str)
 		.filter(|name| !TAKEN.contains(name))
-		.chain(["Duration", "ForeignReader", "Mut", "NonZero", "Scalar", "Str", "Waker"])
+		.chain(["Duration", "ForeignReader", "Loan", "Mut", "NonZero", "Scalar", "Str", "Waker"])
 		.collect();
 	let all: String = exports.iter().map(|name| format!("\t\"{name}\",\n")).collect();
 	let native = indent_by(NATIVE, 1);
@@ -1121,6 +1123,7 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		let api = abi.api;
 
+		self.native("close_loan", 1, "rt::close_loan(a[0])");
 		self.native("_path_components", 1, "rt::path_components(a[0], s)");
 		self.natives
 			.push("@_staticmethod\ndef _path_components(path: _str, /) -> _bytes: ...\n".into());
@@ -2793,6 +2796,12 @@ impl<'a> Gen<'a> {
 				}
 				false => self.outs(&outs, &written, &function.ok, err.as_ref(), exception.as_deref(), "ret"),
 			};
+			let value = if function.lends_mut {
+				let maker = self.register("LOAN", "_loan".into());
+				format!("rt::loan({value}?, {maker})")
+			} else {
+				value
+			};
 			let args: Vec<String> = c_args.iter().cloned().chain(ptrs).chain(status_arg).collect();
 			let call = match &handed {
 				Some(h) => h.call(&args),
@@ -2893,7 +2902,10 @@ impl<'a> Gen<'a> {
 			false => self.native(&bare, n, &body),
 		}
 		let native = format!("_n.{bare}({})", py_args.join(", "));
-		let ret = self.py_ty(&ok);
+		let mut ret = self.py_ty(&ok);
+		if function.lends_mut {
+			ret = format!("Loan[{ret}]");
+		}
 		let docs = docstring(text.trim(), "\t");
 		let params = py_params.join(", ");
 		// The glue's own is only declared, for type checkers.

@@ -34,6 +34,7 @@ def status(e: Exception) -> str:
 
 
 slots: list[typing.Any] = []
+loans: dict[int, api.Loan[typing.Any]] = {}
 
 
 def at(token: str) -> typing.Any:
@@ -76,14 +77,16 @@ def run(op: str, args: list[str]) -> str:
 		case "ledger_new":
 			slots[a] = api.Ledger.new()
 		case "ledger_edit":
-			slots[a] = at(args[1]).edit()
+			loans[a] = at(args[1]).edit()
+			slots[a] = loans[a].__enter__()
 			return "1"
 		case "ledger_published":
 			return str(at(args[0]).published())
 		case "ledger_seal":
 			at(args[0]).seal()
 		case "ledger_receipt":
-			slots[a] = at(args[1]).receipt()
+			loans[a] = at(args[1]).receipt()
+			slots[a] = loans[a].__enter__()
 		case "draft_write":
 			at(args[0]).write(api.Str("line"))
 		case "draft_lines":
@@ -125,6 +128,8 @@ def run(op: str, args: list[str]) -> str:
 		case "meter_reset":
 			at(args[0]).reset()
 		case "free":
+			if a in loans:
+				loans.pop(a).__exit__(None, None, None)
 			value = slots[a]
 			slots[a] = None
 			# A coroutine never awaited made nothing in Rust: closing it says so to Python.

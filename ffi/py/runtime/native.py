@@ -6,6 +6,9 @@
 class _n:
 	PENDING: _object
 
+	@_staticmethod
+	def close_loan(value: _object, /) -> None: ...
+
 	class Object:
 		__slots__ = ()
 

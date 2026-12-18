@@ -845,6 +845,7 @@ impl Emitter<'_> {
 		let name = self.t.name(LANGUAGE, id).to_string();
 		let params: Vec<Type> = f.params.iter().map(|p| p.ty.clone()).collect();
 		let access = f.access;
+		let guard = f.lends_mut;
 		let args: Vec<String> = args.iter().zip(&params).map(|(a, ty)| self.value(a, ty, out)).collect();
 		let owner = match self.t.owner(id) {
 			Some(ty) => format!("api.{}", self.t.type_name(LANGUAGE, &ty)),
@@ -856,6 +857,7 @@ impl Emitter<'_> {
 		};
 		match access {
 			Access::Field { set: false, .. } | Access::Const => format!("{target}.{name}"),
+			_ if guard => format!("{target}.{name}({}).__enter__()", args.join(", ")),
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		}
 	}

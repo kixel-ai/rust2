@@ -1399,6 +1399,11 @@ the rest cross encoded.
 
 ## Python
 
+Use `with ledger.edit() as draft:` for a method returning a guard that holds an
+exclusive borrow. The returned `Loan[Draft]` exposes the guard only on entry.
+Leaving the block closes the guard even on exceptions. A retained `draft` then
+raises `ValueError` on use. A call already using it finishes before Rust drops it.
+
 `<prefix>.py` is Python over a CPython extension that `--features python` builds into a
 library of its own, with no C function exported, on the stable ABI, so one build loads in CPython 3.11 and later with a GIL.
 It exports PEP 793's `PyModExport_<prefix>` and `PyInit_<prefix>`. A free-threaded CPython
