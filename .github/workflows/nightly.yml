@@ -674,7 +674,7 @@ jobs:
 
       # The warm export rows go through mbx, into a store of each round's own: the job
       # neither restores nor saves a cache, and its cold rows bypass mbx.
-      - uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
+      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
         with:
           backend: local
       - name: Cargo shim
