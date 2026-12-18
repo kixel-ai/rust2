@@ -3537,12 +3537,15 @@ namespace rs {
 		ref_mut(T &owner RUST2_FFI_LIFETIMEBOUND) requires requires;
 		: raw_(owner.lend_mut_());
 		ref_mut(T &&) = delete;
+		detail::ref_mut_proxy<T> operator->() noexcept;
+		const detail::ref_mut_proxy<T> operator->() const noexcept;
 	};
 	template <class T> class ref {
 		ref(const T &owner RUST2_FFI_LIFETIMEBOUND) requires requires;
 		: raw_(owner.lend_ref_());
 		ref(const T &&) = delete;
 		ref(ref_mut<T> parent) : raw_(T::reborrow_(parent.raw_));
+		detail::ref_proxy<T> operator->() const noexcept;
 		T clone() const requires requires;
 	};
 	using u128 = ::std_u128;

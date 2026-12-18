@@ -18,7 +18,6 @@ Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.m
 
 ## Required
 
-- [C++23](/quest/m1/ffi-native-surfaces/cpp23.md) - moves C++ off C's legacy forms
 - [Swift 6.4](/quest/m1/ffi-native-surfaces/swift64.md) - moves Swift off C's legacy forms
 - [Go](/quest/m1/ffi-native-surfaces/go.md) - moves Go off C's legacy forms
 - [Python](/quest/m1/ffi-native-surfaces/python.md) - moves Python off `Object::lent`/`Lender`

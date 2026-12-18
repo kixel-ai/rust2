@@ -1360,10 +1360,8 @@ int broken(const char *which) {
 		auto owner = api::Counter::new_("c", 42);
 		rs::ref_mut<api::Counter> parent = owner;
 		rs::ref<api::Counter> saved = parent;
-		check(saved.clone().get() == 42, "a shared reborrow reads its parent");
-		std_status status{};
-		api_Counter_rename_ref({{rs::detail::access::loan(parent)}}, api_buf_copy({nullptr, 0, nullptr}), &status);
-		check(status == 0, "mutate through parent");
+		check(saved->get() == 42, "a shared reborrow reads its parent through a proxy");
+		parent->rename("renamed");
 		(void)saved.clone();
 	} else if (std::strcmp(which, "outlived") == 0) {
 		api::Meters meters = api::Meters::new_();

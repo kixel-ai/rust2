@@ -971,6 +971,11 @@ operations carry what the executor needs of its library's threads.
   run-time check, since Clang does not track a returned handle class.
   No export keeps a view or reference past its call, so none carries
   `[[clang::lifetime_capture_by]]`; the first that does adds it.
+  A checked `rs::ref<T>` or `rs::ref_mut<T>` uses the C ABI's typed `_ref` twins. Its
+  `operator->()` returns a short-lived proxy that forwards each method through the checked
+  twin, so no C++ pointer is ever formed from Rust storage. Shared proxies expose only
+  `&self` methods and mutable proxies add `&mut self` methods. Borrowed object returns stay
+  `rs::ref` values and can be copied only through an explicit `clone()` where Rust permits it.
   An `Arc<T>` of an object is its class. One returned owns a handle sharing the `Arc`,
   which a `&mut self` or `self` call aborts on, as an `Arc` lends its value only shared. One
   taken is lent as a `const T &`, which the call leaves to its caller: Rust shares the `Arc`

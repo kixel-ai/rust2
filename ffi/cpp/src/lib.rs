@@ -93,6 +93,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 		globals: runtime_names().map(str::to_string).collect(),
 		names: BTreeMap::new(),
 		errors: Vec::new(),
+		proxies: Vec::new(),
 		payload: "T".to_string(),
 	};
 	// Every name the namespace declares, by its C name and spelled as its Rust: those of C's
@@ -175,6 +176,13 @@ pub fn generate(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 		headers.push((format!("{p}/{name}.hpp"), h.krate(krate, packages)));
 		umbrella.push_str(&format!("#include \"{p}/{name}.hpp\"\n"));
 	}
+	let proxies = std::mem::take(&mut h.proxies);
+	if !proxies.is_empty() {
+		umbrella.push_str(&format!(
+			"\nnamespace rs::detail {{\n\n{}\n\n}} // namespace rs::detail\n",
+			proxies.join("\n\n")
+		));
+	}
 	umbrella.push_str(&format!("\n#endif // {guard}\n"));
 	// Each holder once every function is written, into the runtime's check.
 	let holders: String = (h.holders.iter())
@@ -237,6 +245,8 @@ struct Header<'a> {
 	defined: BTreeSet<String>,
 	/// The names declared in the namespace, which a parameter named alike would hide.
 	globals: BTreeSet<String>,
+	/// Checked object proxy specializations, emitted after the export namespace is complete.
+	proxies: Vec<String>,
 	/// The C++ name of each C name the API declares, kept apart from each other's and the
 	/// runtime's, as escaping may make two alike (`__all__` and `all_`).
 	names: BTreeMap<String, String>,
@@ -1297,6 +1307,7 @@ impl<'a> Header<'a> {
 		let mut taken = Self::made(self.abi.api.objects[i].traits, &name);
 		taken.push(name);
 		taken.push("raw_".to_string());
+		taken.extend(["lend_ref_", "lend_mut_", "reborrow_", "clone_ref_"].map(str::to_string));
 		taken
 	}
 
@@ -1458,6 +1469,217 @@ impl<'a> Header<'a> {
 			suffixed(object.deprecated.as_deref()),
 			body.join("\n")
 		));
+		self.proxies(i);
+	}
+
+	/// The checked receiver proxies for an object. A proxy is the C++ `operator->` target,
+	/// and every operation reaches Rust through the object's `_ref` twin.
+	fn proxies(&mut self, i: usize) {
+		let abi = self.abi;
+		let object = &abi.api.objects[i];
+		let owner = Ty::Handle {
+			name: abi.object(i),
+			constant: false,
+		};
+		let name = self.name(&abi.object(i));
+		let mut shared = Vec::new();
+		let mut mutable = Vec::new();
+		let taken = self.object_taken(i);
+		for (method, member) in object.methods.iter().zip(self.methods(&object.methods, &owner, &taken)) {
+			let Some(twin) = abi.twin(method, Some(&owner)) else {
+				continue;
+			};
+			if !matches!(method.receiver, Some(Receiver::Ref | Receiver::Mut)) || method.future {
+				continue;
+			}
+			let Some(text) = self.proxy_method(method, &owner, &member, &twin) else {
+				continue;
+			};
+			match method.receiver {
+				Some(Receiver::Ref) => {
+					shared.push(text.clone());
+					mutable.push(text);
+				}
+				Some(Receiver::Mut) => mutable.push(text),
+				_ => {}
+			}
+		}
+		if shared.is_empty() && mutable.is_empty() {
+			return;
+		}
+		let proxy = |kind: &str, methods: &[String]| {
+			format!(
+				"template <> struct {kind}<::{}::{name}> {{\n\t::std_ref raw_;\n\texplicit {kind}(::std_ref raw) noexcept : raw_(raw) {{}}\n{}\n\tconst {kind} *operator->() const noexcept {{ return this; }}\n{}\n}};",
+				self.ns,
+				methods
+					.iter()
+					.map(|m| format!("\t{}", m.replace('\n', "\n\t")))
+					.collect::<Vec<_>>()
+					.join("\n"),
+				if kind == "ref_mut_proxy" {
+					format!("\t{kind} *operator->() noexcept {{ return this; }}")
+				} else {
+					String::new()
+				}
+			)
+		};
+		self.proxies.push(proxy("ref_proxy", &shared));
+		self.proxies.push(proxy("ref_mut_proxy", &mutable));
+	}
+
+	/// A checked proxy method for one object receiver. Unsupported shapes stay on the
+	/// legacy owner surface until their C++ value wrapper exists.
+	fn proxy_method(&mut self, function: &Function, owner: &Ty, member: &str, twin: &abi::Twin) -> Option<String> {
+		let abi = self.abi;
+		let Ty::Handle { name: owner_c, .. } = owner else {
+			return None;
+		};
+		let receiver = function.receiver?;
+		let d = self.d();
+		let borrowed_return = self.proxy_borrow_return(function, twin);
+		let ret = borrowed_return
+			.as_ref()
+			.map_or_else(|| self.output(function), |(ret, _)| ret.clone());
+		let borrowed = |ty: &Type| {
+			matches!(ty, Type::Ref(..)) || matches!(ty, Type::Option(inner) if matches!(**inner, Type::Ref(..)))
+		};
+		if borrowed(&function.ok) && borrowed_return.is_none() || function.err.iter().any(borrowed) {
+			return None;
+		}
+		let mut c_params = twin.export.call.params.iter();
+		let (_, receiver_c) = c_params.next()?;
+		if !matches!(receiver_c, Ty::Ref(_)) {
+			return None;
+		}
+		let receiver_c = decl(abi, receiver_c, "");
+		let c_receiver = match receiver {
+			Receiver::Mut => {
+				let shared = decl(abi, &shared_ref_ty(abi, twin.receiver.as_ref()?), "");
+				format!("::{receiver_c}{{::{shared}{{raw_}}}}")
+			}
+			_ => format!("::{receiver_c}{{raw_}}"),
+		};
+		let rust_names: Vec<String> = function.params.iter().map(|p| p.name.clone()).collect();
+		let names = named(&rust_names, |n| generated(n) || self.globals.contains(n));
+		let mut params = Vec::new();
+		let mut args = vec![c_receiver];
+		for (n, (param, name)) in function.params.iter().zip(&names).enumerate() {
+			if matches!(
+				param.ty,
+				Type::Closure(_) | Type::Future | Type::ValueFuture(_) | Type::PayloadFuture(_) | Type::Reader
+			) {
+				return None;
+			}
+			let (_, c_ty) = c_params.next()?;
+			let Some(lent) = twin.params[n].as_ref() else {
+				if matches!(param.ty, Type::Ref(..)) {
+					return None;
+				}
+				params.push(declare(&self.param(&param.ty), name));
+				args.push(self.arg(&param.ty, name));
+				continue;
+			};
+			let (m, inner) = match &param.ty {
+				Type::Ref(m, inner) => (m, inner),
+				_ => return None,
+			};
+			let Type::Object(object) = inner.base() else {
+				return None;
+			};
+			if !matches!(lent, abi::Lent::Object(j) if *j == *object) || !matches!(c_ty, Ty::Ref(_)) {
+				return None;
+			}
+			let cpp = if *m == crate::ir::Mutability::Mut {
+				format!("::rs::ref_mut<{}>", self.owned(inner))
+			} else {
+				format!("const ::rs::ref<{}> &", self.owned(inner))
+			};
+			params.push(declare(&cpp, name));
+			let c = decl(abi, c_ty, "");
+			let raw = format!("{d}::access::loan({name})");
+			args.push(if *m == crate::ir::Mutability::Mut {
+				let shared = decl(abi, &shared_ref_ty(abi, lent), "");
+				format!("::{c}{{::{shared}{{{raw}}}}}")
+			} else {
+				format!("::{c}{{{raw}}}")
+			});
+		}
+		let outs: Vec<(String, Ty)> = c_params.filter(|(_, ty)| !abi::is_status(ty)).cloned().collect();
+		let (declared, ok, err) = self.outs(function, &outs, &ret);
+		let needs_arena = function.params.iter().any(|p| self.arena(&p.ty));
+		let host = format!("{}::{member}", self.name(owner_c));
+		for (name, _) in &outs {
+			args.push(format!("&c_{name}_"));
+		}
+		let call = format!("::{}({}{})", twin.export.call.name, args.join(", "), self.status(&host));
+		let mut body: Vec<String> = Vec::new();
+		if needs_arena {
+			body.push(format!("{}::arena a_;", self.d()));
+		}
+		body.extend(declared);
+		if let Some((_, expression)) = borrowed_return {
+			body.push(format!("auto c_out_ = {call};"));
+			body.push(format!("return {expression};"));
+		} else {
+			match (&function.err, &function.ok) {
+				(Some(_), _) => {
+					body.push(format!("if ({call}) {{\n\t\treturn {ok};\n\t}}"));
+					body.push(format!("return {};", err?));
+				}
+				(None, Type::Unit) => body.push(format!("{call};")),
+				(None, Type::Tuple(_)) => {
+					body.push(format!("{call};"));
+					body.push(format!("return {ok};"));
+				}
+				(None, _) => {
+					body.push(format!("auto c_out_ = {call};"));
+					body.push(format!("return {ok};"));
+				}
+			}
+		}
+		let qualifier = match receiver {
+			Receiver::Mut => "",
+			_ => " const",
+		};
+		Some(format!(
+			"{} {member}({}){qualifier} {{\n\t{}\n}}",
+			ret,
+			params.join(", "),
+			body.join("\n\t")
+		))
+	}
+
+	/// The C++ return type and expression for a checked object borrow. Other referents
+	/// need their generated value wrappers and remain on the ordinary surface for now.
+	fn proxy_borrow_return(&self, function: &Function, twin: &abi::Twin) -> Option<(String, String)> {
+		let back = twin.returns.first()?.as_ref()?;
+		let (inner, optional) = match &function.ok {
+			Type::Ref(_, inner) => (inner, false),
+			Type::Option(inner) if matches!(**inner, Type::Ref(..)) => (inner, true),
+			_ => return None,
+		};
+		let Type::Object(_) = inner.base() else { return None };
+		let object = self.owned(inner);
+		let mutable = back.m == crate::ir::Mutability::Mut;
+		let ref_ty = if mutable {
+			format!("::rs::ref_mut<{object}>")
+		} else {
+			format!("::rs::ref<{object}>")
+		};
+		let raw = if mutable { "c_out_.shared.raw" } else { "c_out_.raw" };
+		let value = if mutable {
+			format!("{}::access::borrow_mut<{object}>({raw})", self.d())
+		} else {
+			format!("{}::access::borrow<{object}>({raw})", self.d())
+		};
+		if optional || back.optional {
+			Some((
+				format!("::std::optional<{ref_ty}>"),
+				format!("(c_out_.raw.ptr ? ::std::optional<{ref_ty}>({value}) : ::std::nullopt)"),
+			))
+		} else {
+			Some((ref_ty, value))
+		}
 	}
 
 	/// The members a type's std traits export beyond its operators: an object's, which
@@ -2755,6 +2977,16 @@ fn enumeration(abi: &Abi<'_>, c: &str) -> Type {
 }
 
 /// The record named `c` in C.
+fn shared_ref_ty(abi: &Abi<'_>, lent: &abi::Lent) -> Ty {
+	let name = match lent {
+		abi::Lent::Object(i) => abi.object(*i),
+		abi::Lent::Value(ty) => abi.value_stem(ty),
+		abi::Lent::Str => return Ty::StrRef,
+		abi::Lent::Bytes => return Ty::BytesRef,
+	};
+	Ty::Ref(abi::join(&name, "ref"))
+}
+
 fn record(abi: &Abi<'_>, c: &str) -> Type {
 	let i = abi.record_named(c);
 	Type::Record(i.expect("a member method's value is a record"))

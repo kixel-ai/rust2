@@ -81,6 +81,24 @@ namespace rs {
 
 namespace detail {
 struct access;
+
+template <class T>
+struct ref_proxy;
+
+template <class T>
+struct ref_mut_proxy;
+
+template <class T>
+struct ref_proxy {
+	::std_ref raw_;
+	explicit ref_proxy(::std_ref raw) noexcept : raw_(raw) {}
+};
+
+template <class T>
+struct ref_mut_proxy {
+	::std_ref raw_;
+	explicit ref_mut_proxy(::std_ref raw) noexcept : raw_(raw) {}
+};
 }
 
 template <class T>
@@ -98,6 +116,13 @@ public:
 	ref_mut(T &owner RUST2_FFI_LIFETIMEBOUND) requires requires { owner.lend_mut_(); }
 	    : raw_(owner.lend_mut_()) {}
 	ref_mut(T &&) = delete;
+
+	detail::ref_mut_proxy<T> operator->() noexcept {
+		return detail::ref_mut_proxy<T>{raw_};
+	}
+	const detail::ref_mut_proxy<T> operator->() const noexcept {
+		return detail::ref_mut_proxy<T>{raw_};
+	}
 };
 
 // A shared Rust loan, invalidated by mutation or destruction of any lender.
@@ -112,6 +137,10 @@ public:
 	    : raw_(owner.lend_ref_()) {}
 	ref(const T &&) = delete;
 	ref(ref_mut<T> parent) : raw_(T::reborrow_(parent.raw_)) {}
+
+	detail::ref_proxy<T> operator->() const noexcept {
+		return detail::ref_proxy<T>{raw_};
+	}
 
 	T clone() const requires requires { T::clone_ref_(raw_); } {
 		return T::clone_ref_(raw_);
@@ -1392,6 +1421,15 @@ struct access {
 	template <class T, class R>
 	static T wrap(R *raw) {
 		return T(decltype(T::raw_)(raw));
+	}
+	// A checked borrow returned by a C `_ref` twin.
+	template <class T>
+	static ::rs::ref<T> borrow(::std_ref raw) noexcept {
+		return ::rs::ref<T>(raw);
+	}
+	template <class T>
+	static ::rs::ref_mut<T> borrow_mut(::std_ref raw) noexcept {
+		return ::rs::ref_mut<T>(raw);
 	}
 	// The handle `raw` of an `Arc` Rust returned, owned by a `T` whose copies share it.
 	template <class T, class R>

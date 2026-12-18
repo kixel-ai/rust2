@@ -29,5 +29,4 @@ Implementation:
 
 ## Required
 
-- [C++23 floor, Ref/RefMut, and implicit owned-handle borrows](/quest/m1/ffi-native-surfaces/cpp23.md) - lands the C++23 floor and `std_ref` migration in `rust2-cpp` before adding C++23 `consteval` check-once wrappers
 - [Go core concrete Ref/RefMut](/quest/m1/ffi-native-surfaces/go.md) - lands the `std_ref` migration in `rust2-go` before updating Go's `[T; N]` and `Path` surfaces
