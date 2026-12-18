@@ -432,23 +432,28 @@ async fn affected_after_main_advances() {
 	);
 }
 
+fn write_selection(source: &Path, n: u32) {
+	fs::write(
+		source,
+		format!("fn value()->u32{{{n}}}\n#[test] fn checks(){{assert!(value()>0)}}\n#[test] fn control(){{}}"),
+	)
+	.unwrap();
+}
+
+fn selection_baseline(root: &Path, source: &Path) {
+	write_selection(source, 10);
+	commit(root);
+	run(root, "produce", true);
+	write_selection(source, 11);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
-async fn affected_reindex() {
+async fn affected_selection_modes() {
 	let dir = tempfile::tempdir().unwrap();
 	let root = &probe(dir.path());
 	let source = root.join("src/lib.rs");
-	let write = |n| {
-		fs::write(
-			&source,
-			format!("fn value()->u32{{{n}}}\n#[test] fn checks(){{assert!(value()>0)}}\n#[test] fn control(){{}}"),
-		)
-		.unwrap()
-	};
+	selection_baseline(root, &source);
 	let run = |mode: &str| run(root, mode, true);
-	write(10);
-	commit(root);
-	run("produce");
-	write(11);
 	let log = run("");
 	assert!(log.contains("Spliced") && log.contains("selected 1 of 2"), "{log}");
 	let log = run("");
@@ -480,7 +485,15 @@ async fn affected_reindex() {
 	);
 	let log = run("");
 	assert!(log.contains("Cached test verdict"), "{log}");
-	write(11);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn affected_reindex() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = &probe(dir.path());
+	let source = root.join("src/lib.rs");
+	selection_baseline(root, &source);
+	let run = |mode: &str| run(root, mode, true);
 	// A different checkout and a commit on its branch must not invalidate main.
 	let topic = dir.path().join("topic");
 	assert!(
@@ -507,10 +520,10 @@ async fn affected_reindex() {
 	for n in [12, 13] {
 		let log = run("produce");
 		assert!(log.contains("indexed 2 tests") && !log.contains("Spliced"), "{log}");
-		write(n);
+		write_selection(&source, n);
 		commit(root);
 	}
-	write(14);
+	write_selection(&source, 14);
 	let log = run("");
 	assert!(
 		log.contains("Stored test verdict") && !log.contains("indexed "),
@@ -525,7 +538,14 @@ async fn affected_reindex() {
 		log.contains("missing matching baseline") && log.contains("test control ... ok"),
 		"{log}"
 	);
+}
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn affected_finalizers() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = &probe(dir.path());
+	let source = root.join("src/lib.rs");
+	let run = |mode: &str| run(root, mode, true);
 	let teardown = r#"
 use std::sync::atomic::{AtomicBool,Ordering};
 static ARMED:AtomicBool=AtomicBool::new(false);
