@@ -1858,7 +1858,7 @@ class CArchive(unittest.TestCase):
         self.assertIn("INTERFACE_LINK_LIBRARIES [==[rust2_std::rust2_std;-framework Security;iconv]==]", config)
         self.assertIn("find_dependency(rust2_std 1.2.0...<2.0.0)", config)
         self.assertIn("INTERFACE_LINK_LIBRARIES rust2_std::rust2_std\n", config)
-        self.assertEqual(config.count('INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"'), 2)
+        self.assertEqual(config.count('INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_23"'), 2)
         self.assertIn('VERSION_LESS "0.4.0"', package.cmake_version(info("/src")))
         prerelease = info("/src", version="2.0.0-rc.1")
         self.assertIn("set(PACKAGE_VERSION_COMPATIBLE FALSE)\n", package.cmake_version(prerelease))

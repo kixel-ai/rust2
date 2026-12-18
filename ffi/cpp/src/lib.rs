@@ -1,4 +1,4 @@
-//! The C++ header: header-only classes over the C header's declarations, from C++17, with
+//! The C++ header: header-only classes over the C header's declarations, from C++23, with
 //! exceptions and RTTI on or off.
 //!
 //! The C prefix names the namespace. Functions use their Rust paths without a defining
@@ -45,25 +45,15 @@ pub struct Output {
 	pub names: BTreeMap<String, String>,
 }
 
-/// A comparison operator: its signature, its body, and whether it is C++20's alone.
+/// A comparison operator and its definition.
 struct Operator {
 	head: String,
 	body: String,
-	cpp20: bool,
 }
 
 impl Operator {
-	/// `text` inside the guard of a C++20 operator.
-	fn guarded(&self, text: String) -> String {
-		match self.cpp20 {
-			true => format!("#if defined(__cpp_lib_three_way_comparison)\n{text}\n#endif"),
-			false => text,
-		}
-	}
-
-	/// Its definition, inline as a friend defined in its class is.
 	fn define(&self, prefix: &str) -> String {
-		self.guarded(format!("{prefix}{} {{\n{}}}", self.head, self.body))
+		format!("{prefix}{} {{\n{}}}", self.head, self.body)
 	}
 }
 
@@ -310,7 +300,6 @@ impl<'a> Header<'a> {
 		.map(|(op, test)| Operator {
 			head: format!("bool operator{op}({params})"),
 			body: format!("{pre}\treturn {d}::{test}({partial});\n"),
-			cpp20: false,
 		})
 		.collect();
 		let (ordering, suffix) = match ord {
@@ -321,7 +310,6 @@ impl<'a> Header<'a> {
 		ops.push(Operator {
 			head: format!("::std::{ordering} operator<=>({params})"),
 			body: format!("{pre}\treturn {d}::{ordering}({compare});\n"),
-			cpp20: true,
 		});
 		ops
 	}
@@ -1403,17 +1391,12 @@ impl<'a> Header<'a> {
 					format!("::{c_}_{suffix}({d}::access::raw({a}), {d}::access::raw({b}){status})"),
 				)
 			});
-			// Friends, as `==` is, but for C++20's `<=>`: a class that differs between
-			// standards breaks the one-definition rule, so it lives in the namespace.
 			for op in ops {
-				match op.cpp20 {
-					true => self.def(format!("{}\n", op.define("inline "))),
-					false => body.push(format!(
-						"\tfriend {} {{\n\t{}\n\t}}",
-						op.head,
-						op.body.trim_end().replace('\n', "\n\t")
-					)),
-				}
+				body.push(format!(
+					"\tfriend {} {{\n\t{}\n\t}}",
+					op.head,
+					op.body.trim_end().replace('\n', "\n\t")
+				));
 			}
 		}
 		if t.hash {
@@ -1693,13 +1676,8 @@ impl<'a> Header<'a> {
 							format!("::{c_}_{suffix}(&c_a_, &c_b_{status})"),
 						)
 					});
-					// Declared friends, as `==` is, and defined after the class, but for C++20's
-					// `<=>`: a class that differs between standards breaks the one-definition
-					// rule, so it is the namespace's alone.
 					for op in ops {
-						if !op.cpp20 {
-							body.push(format!("\tfriend {};", op.head));
-						}
+						body.push(format!("\tfriend {};", op.head));
 						self.def(format!("{}\n", op.define("inline ")));
 					}
 				}

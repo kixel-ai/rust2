@@ -70,16 +70,11 @@ inline std::string flag(bool value) {
 	return value ? "true" : "false";
 }
 
-// Rust's `Ord` of two values: through `<=>` from C++20, which calls `cmp`, and before it
-// through `<`, which calls `partial_cmp`.
+// Rust's `Ord` through `<=>`, which calls `cmp`.
 template <class T>
 std::int8_t cmp(const T &a, const T &b) {
-#if defined(__cpp_lib_three_way_comparison)
 	auto order = a <=> b;
 	return order < 0 ? -1 : order > 0 ? 1 : 0;
-#else
-	return a < b ? -1 : b < a ? 1 : 0;
-#endif
 }
 
 // Zeros before `digits` up to `width`.

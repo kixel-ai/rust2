@@ -175,7 +175,7 @@ impl Program {
 		if cfg!(target_env = "msvc") {
 			cmd.args([
 				"-nologo",
-				"-std:c++17",
+				"-std:c++latest",
 				"-permissive-",
 				"-W4",
 				"-WX",
@@ -194,7 +194,7 @@ impl Program {
 			.args(native.split_whitespace());
 		} else {
 			cmd.args([
-				"-std=c++17",
+				"-std=c++23",
 				"-fno-exceptions",
 				"-fno-rtti",
 				"-pedantic",

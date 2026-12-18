@@ -3240,7 +3240,7 @@ fn round_trip(built: &Built, language: &str) {
 				staticlib: built.host().staticlib.clone(),
 				native: &built.host().native,
 			};
-			super::cxx(&link, 17, false, &main, &exe);
+			super::cxx(&link, 23, false, &main, &exe);
 			run(&mut Command::new(&exe))
 		}
 		"kotlin" => {

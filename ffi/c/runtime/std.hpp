@@ -13,6 +13,12 @@
 
 #include "std.h"
 
+#if (defined(_MSVC_LANG) && _MSVC_LANG <= 202002L) || (!defined(_MSVC_LANG) && __cplusplus <= 202002L)
+#error "rust2 requires C++23 or later"
+#endif
+
+#include <span>
+#include <ranges>
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -37,12 +43,8 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 #include <coroutine>
-#endif
-#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
 #include <compare>
-#endif
 
 // Clang's checks of ownership, which a caller enables with `-Wconsumed -Wdangling`, and
 // from Clang 23 `-Wlifetime-safety`: an object is used after a move, or a view outlives
@@ -52,7 +54,6 @@
 #if defined(__clang__)
 #define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
 #define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
-#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
 #define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
 #define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
 #define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
@@ -61,12 +62,19 @@
 #else
 #define RUST2_FFI_OWNER(T)
 #define RUST2_FFI_POINTER(T)
-#define RUST2_FFI_LIFETIMEBOUND
 #define RUST2_FFI_CONSUMABLE
 #define RUST2_FFI_CALLABLE
 #define RUST2_FFI_CONSUMES
 #define RUST2_FFI_UNCONSUMED
 #define RUST2_FFI_MOVED_FROM
+#endif
+
+#if __has_cpp_attribute(clang::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
+#elif __has_cpp_attribute(msvc::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[msvc::lifetimebound]]
+#else
+#define RUST2_FFI_LIFETIMEBOUND
 #endif
 
 namespace rs {
@@ -195,7 +203,6 @@ inline bool greater_equal(::std::int8_t c) noexcept {
 	return c == 0 || c == 1;
 }
 
-#if defined(__cpp_lib_three_way_comparison)
 // A `partial_cmp`'s result as C++20's ordering of it.
 inline ::std::partial_ordering partial_ordering(::std::int8_t c) noexcept {
 	switch (c) {
@@ -215,7 +222,6 @@ inline ::std::partial_ordering partial_ordering(::std::int8_t c) noexcept {
 inline ::std::weak_ordering weak_ordering(::std::int8_t c) noexcept {
 	return c < 0 ? ::std::weak_ordering::less : c > 0 ? ::std::weak_ordering::greater : ::std::weak_ordering::equivalent;
 }
-#endif
 
 // A `[u8; N]`'s C struct, of its bytes, and back.
 template <class C, ::std::size_t N> C lower_array(const ::std::array<::std::uint8_t, N> &a) noexcept {
@@ -1716,7 +1722,6 @@ task future<Op>::then(Exec exec, F f, E on_error) && {
 	return t;
 }
 
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 namespace detail {
 
 template <class Op, class Exec>
@@ -1772,7 +1777,6 @@ template <class Exec>
 auto future<Op>::via(Exec exec) && {
 	return detail::awaiter<Op, Exec>(::std::exchange(raw_, nullptr), ::std::move(exec));
 }
-#endif
 
 } // namespace rs
 

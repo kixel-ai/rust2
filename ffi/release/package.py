@@ -1082,7 +1082,7 @@ def cmake_quote(value):
 
 
 def cmake_config(info, target, files, natives):
-    """`<lib>-config.cmake`: `<lib>::<lib>` the static library, `<lib>::<lib>_shared` the shared one, each at C11 and C++17 or newer."""
+    """`<lib>-config.cmake`: `<lib>::<lib>` the static library, `<lib>::<lib>_shared` the shared one, each at C11 and C++23 or newer."""
     lib = info["lib"]
     libs = [name if kind == "lib" else f"-framework {name}" for kind, name in natives if kind != "flag"]
     options = [name for kind, name in natives if kind == "flag"]
@@ -1108,7 +1108,7 @@ if(NOT TARGET {lib}::{lib})
         IMPORTED_LOCATION "{prefix}/{files['static']}"
         IMPORTED_LINK_INTERFACE_LANGUAGES C
         INTERFACE_INCLUDE_DIRECTORIES "{prefix}/include"
-        INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"
+        INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_23"
         INTERFACE_LINK_LIBRARIES {cmake_quote(';'.join([f"{STD_C}::{STD_C}", *libs]))}
         INTERFACE_LINK_OPTIONS {cmake_quote(';'.join(options))}
     )
@@ -1119,7 +1119,7 @@ if(NOT TARGET {lib}::{lib}_shared)
     set_target_properties({lib}::{lib}_shared PROPERTIES
         {shared_props}
         INTERFACE_INCLUDE_DIRECTORIES "{prefix}/include"
-        INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"
+        INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_23"
         INTERFACE_LINK_LIBRARIES {STD_C}::{STD_C}
     )
 endif()
@@ -1597,7 +1597,7 @@ if(NOT TARGET {STD_C}::{STD_C})
     add_library({STD_C}::{STD_C} INTERFACE IMPORTED)
     set_target_properties({STD_C}::{STD_C} PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${{_{STD_C}_prefix}}/include"
-        INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_17"
+        INTERFACE_COMPILE_FEATURES "c_std_11;cxx_std_23"
     )
 endif()
 
@@ -2321,7 +2321,7 @@ target_link_libraries(check-shared PRIVATE {lib}::{lib}_shared)
         run_check(exe, native, f"CMake's consumer, {linkage}", path_env if linkage == "shared" else None)
     if windows:
         return
-    compiler = ["c++", "-std=c++17"] if source.suffix in (".cpp", ".cc", ".cxx") else ["cc", "-std=c11"]
+    compiler = ["c++", "-std=c++23"] if source.suffix in (".cpp", ".cc", ".cxx") else ["cc", "-std=c11"]
     # The shared library by default, and the static library where it is all a prefix holds.
     static_prefix = work / "static" / prefix.name
     shutil.copytree(prefix, static_prefix, symlinks=True)

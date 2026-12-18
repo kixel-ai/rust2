@@ -292,7 +292,7 @@ fn build(repo: &Repo, checkout: &str, selection: Option<&str>) -> Result<()> {
 					lib = src.join("target/release/libmoq.a");
 				}
 				let (compiler, std, source, dest) = match lang {
-					"cpp" => ("c++", "-std=c++17", "export.cpp", "bench-export-cpp"),
+					"cpp" => ("c++", "-std=c++23", "export.cpp", "bench-export-cpp"),
 					"c" => ("cc", "-std=c11", "export.c", "bench-export"),
 					_ => ("cc", "-std=c11", "moq-c.c", "bench-moq-c"),
 				};
