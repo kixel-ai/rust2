@@ -4123,9 +4123,12 @@ impl Gen<'_> {
 				vec!["a$".to_string()],
 				&mut lines,
 			);
-			// The language's own string, as `toString` and `debug` are in every binding.
-			let value = g.result(&Type::String, &ret);
-			lines.push(format!("return {value}.toString();"));
+			// The language's own string, as `toString` and `debug` are in every binding,
+			// decoded straight from Rust's buffer rather than through a `std.Str`.
+			let Ret::At(p) = ret else {
+				unreachable!("a returned buffer comes back through sret")
+			};
+			lines.push(format!("return rt.text({p});"));
 			lines
 		};
 		if t.display {

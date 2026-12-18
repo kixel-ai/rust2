@@ -66,8 +66,9 @@ import {
 	type SocketAddrV4,
 	type SocketAddrV6,
 	type Str,
-	strFromRust,
-	strUtf8,
+	strFromUtf8,
+	strUtf8Into,
+	strUtf8Length,
 	type u128,
 	type U128Limbs,
 	type u64,
@@ -235,6 +236,11 @@ function placePut(p: number, at: number): void {
 /** A copy of the `len` bytes at `ptr`. */
 function lentCopy(ptr: Addr, len: number): Uint8Array<ArrayBuffer> {
 	return mem().slice(ptr, ptr + len);
+}
+
+/** What `read` makes of a view of the `len` bytes at `ptr`, which it holds only while it runs. */
+function lentRead<T>(ptr: Addr, len: number, read: (view: Uint8Array) => T): T {
+	return read(mem().subarray(ptr, ptr + len));
 }
 
 /** The byte at `ptr + i`. */
@@ -793,10 +799,9 @@ export function encoded(text: string): Uint8Array {
 
 /** Write a view of a copy of `text`'s UTF-8 on the stack into the buffer at `dst`: checked as it was made, so no check here. */
 export function putStr(dst: number, text: Str): void {
-	const utf8 = strUtf8(text);
-	const n = utf8.length;
+	const n = strUtf8Length(text);
 	const p = alloc(n, 1);
-	mem().set(utf8, p);
+	strUtf8Into(text, mem(), p);
 	placePut(dst, p);
 	lenPut(dst + WORD, n);
 	lenPut(dst + 2 * WORD, 0);
@@ -875,9 +880,9 @@ export function bytesLent(p: number): Uint8Array {
 	return lentCopy(addrGet(p), lenGet(p + WORD));
 }
 
-/** The text of a copy of the UTF-8 the buffer at `p` views. */
+/** The text of a copy of the UTF-8 the buffer at `p` views, checked as `std.strFromUtf8` checks any. */
 export function strLent(p: number): Str {
-	return strFromRust(lentCopy(addrGet(p), lenGet(p + WORD)));
+	return lentRead(addrGet(p), lenGet(p + WORD), strFromUtf8);
 }
 
 /** A copy of the bytes of the buffer Rust returned at `p`, which it frees. */
@@ -1342,6 +1347,16 @@ function lendBytes(p: number, len: number): Bytes {
 /** The text of the buffer Rust returned at `p`, which it frees. */
 export function str(p: number): Str {
 	const out = strLent(p);
+	w[`${inst.prefix}_buf_free`](p);
+	return out;
+}
+
+/**
+ * The string of the text Rust returned at `p`, which it frees: what `toString` and `debug`
+ * give, decoded in place, with no `Str` to discard.
+ */
+export function text(p: number): string {
+	const out = lentRead(addrGet(p), lenGet(p + WORD), (view) => loose.decode(view));
 	w[`${inst.prefix}_buf_free`](p);
 	return out;
 }

@@ -302,7 +302,8 @@ export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
 * [str] of a string, which throws for a lone surrogate, which UTF-8 has no form of, or by
 * [strFromUtf8] of bytes, which throws unless they are UTF-8. So a call taking one copies
 * its bytes into Rust with no check or encoding in JavaScript; Rust's shared glue still
-* checks them. `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
+* checks them. No caller gets a view of the bytes one holds, so every `Str` is UTF-8.
+* `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
 * as Rust's text does only by their strings: as objects, `===` compares their identity. A
 * private field crosses no `postMessage`, so send `String(s)` or `s.utf8()` to a worker.
 */
@@ -320,16 +321,15 @@ export declare class Str {
 export declare function str(text: string): Str;
 /** The `Str` of a copy of `utf8`, which throws a `TypeError` unless it is UTF-8. */
 export declare function strFromUtf8(utf8: Uint8Array): Str;
+/** The length of `s`'s UTF-8, in bytes, throwing a `TypeError` unless `s` is a `Str`. */
+export declare function strUtf8Length(s: Str): number;
 /**
-* A binding runtime's only: the text Rust returned, its UTF-8 copied out, a view no other
-* holds, decoded only once read.
+* Copy `s`'s UTF-8 into `into` at `at`, as a binding copies it into Rust, throwing a
+* `TypeError` unless `s` is a `Str` and a `RangeError` for an offset that is no
+* non-negative integer or where it does not fit. Nothing gets
+* a view of the bytes `s` holds, so every `Str` stays UTF-8.
 */
-export declare function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str;
-/**
-* A binding runtime's only: the UTF-8 `s` holds, which it copies into Rust and never writes,
-* throwing a `TypeError` unless `s` is a `Str`.
-*/
-export declare function strUtf8(s: Str): Uint8Array<ArrayBuffer>;
+export declare function strUtf8Into(s: Str, into: Uint8Array, at: number): void;
 /**
 * Rust's `char`: a Unicode scalar value, checked once as it is made, by [char] of a string of
 * one, or by [charCode] of its code point. `codePoint` gives the number, and `toString()` the

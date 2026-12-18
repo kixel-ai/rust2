@@ -27,4 +27,3 @@ Implementation:
 - [Browser WebTransport, WebSocket, and fetch crate](/quest/m0/web/host-transport.md) - provides browser `WebTransport`, `WebSocket`, and `fetch` over `rust2-web-host`
 - [Multi-crate npm package families over one shared .wasm](/quest/m0/web/crate-families.md) - emits per-crate npm packages over one shared `.wasm`
 - [Web Streams adapters in @rust2/std](/quest/m0/web/web-streams.md) - provides Web Streams, `AbortSignal`, transferable byte typing, and ABI-2 `@rust2/std` surface
-- [Seal @rust2/std Str UTF-8 invariants and skip throwaway Str decoding on Web](/quest/m0/web/trusted-utf8.md) - seals `@rust2/std` `Str` invariants before shipping v1 web packages

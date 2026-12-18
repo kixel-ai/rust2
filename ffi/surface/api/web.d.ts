@@ -4525,6 +4525,7 @@ export declare function bufAsRef(data: Uint8Array | Bytes): OwnedReadonlyBytes;
 export declare function strAsRef(text: Str): OwnedStrRef;
 export declare function returnedBytes(p: number): Bytes;
 export declare function str(p: number): Str;
+export declare function text(p: number): string;
 export declare function copied(dst: number, text: Str): void;
 export declare function copiedBytes(dst: number, data: Uint8Array | Bytes): void;
 export declare function arrayPut(p: number, data: Uint8Array, n: number): void;

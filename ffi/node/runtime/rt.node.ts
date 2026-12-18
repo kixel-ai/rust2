@@ -92,6 +92,23 @@ function lentCopy(ptr: Addr, len: number): Uint8Array<ArrayBuffer> {
 	}
 }
 
+/** What `read` makes of a view of the `len` bytes at `ptr`, which it holds only while it runs: copied as [lentCopy] copies them. */
+function lentRead<T>(ptr: Addr, len: number, read: (view: Uint8Array) => T): T {
+	if (len > LEND) {
+		const out = new Uint8Array(len);
+		w.$into(out, ptr);
+		return read(out);
+	}
+	const m = top;
+	try {
+		const at = alloc(len, 1);
+		if (len > 0) w.$copy(at, ptr, len);
+		return read(bytes.subarray(at, at + len));
+	} finally {
+		top = m;
+	}
+}
+
 /** The byte at `ptr + i`. */
 function lentByte(ptr: Addr, i: number): number {
 	return w.$byte(ptr, i);

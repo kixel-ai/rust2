@@ -2262,7 +2262,7 @@ consumers, so neither waits on a registry.
   Rust's UTF-8 held by the runtime, made by `std.str(text)`, which throws a `RangeError` for a
   lone surrogate, or `std.strFromUtf8(bytes)`, which copies them and throws a `TypeError`
   unless they are UTF-8, and read by `toString()` or `utf8()`, a copy; text Rust returns is a
-  copy of its UTF-8, decoded once read, and a call copies a `Str`'s bytes in with no check or
+  copy of its UTF-8, checked and decoded as it crosses as `std.strFromUtf8`'s is, and a call copies a `Str`'s bytes in with no check or
   encoding in JavaScript, though Rust's shared glue still checks them as UTF-8. Each of the
   three keeps what it checked in a private field, so a call taking one throws a `TypeError`
   for anything else, a string, a number, or a `Proxy` of one included, and compares by

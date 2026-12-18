@@ -169,8 +169,8 @@ export declare class Str {
 }
 export declare function str(text: string): Str;
 export declare function strFromUtf8(utf8: Uint8Array): Str;
-export declare function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str;
-export declare function strUtf8(s: Str): Uint8Array<ArrayBuffer>;
+export declare function strUtf8Length(s: Str): number;
+export declare function strUtf8Into(s: Str, into: Uint8Array, at: number): void;
 export declare class Char {
     #private;
     private constructor();

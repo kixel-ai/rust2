@@ -366,7 +366,7 @@ export interface Lender {
 const U8 = Uint8Array;
 // `set`, which copies a typed array's bytes at once and runs no JavaScript, as `slice`'s
 // species lookup would.
-const setInto = Function.prototype.call.bind(U8.prototype.set) as (into: Uint8Array, from: Uint8Array) => void;
+const setInto = Function.prototype.call.bind(U8.prototype.set) as (into: Uint8Array, from: Uint8Array, at?: number) => void;
 const typedArray = Object.getPrototypeOf(U8.prototype) as object;
 const bufferOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, "buffer")!.get!) as (
 	v: Uint8Array,
@@ -376,6 +376,10 @@ const offsetOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(ty
 ) => number;
 const lengthOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, "length")!.get!) as (
 	v: Uint8Array,
+) => number;
+// An `ArrayBuffer`'s length, which throws for a `SharedArrayBuffer`.
+const unsharedLength = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength")!.get!) as (
+	v: ArrayBuffer,
 ) => number;
 // "Uint8Array" for a `Uint8Array` of any realm, whatever its prototype, and else no string.
 const kindOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, Symbol.toStringTag)!.get!) as (
@@ -598,9 +602,21 @@ const encode = Function.prototype.call.bind(TextEncoder.prototype.encode) as (
 	e: TextEncoder,
 	v: string,
 ) => Uint8Array<ArrayBuffer>;
-// A leading U+FEFF is text Rust holds, not a mark to drop.
+// A leading U+FEFF is text Rust holds, not a mark to drop. The fatal decoder costs Node
+// over a microsecond more a call than the loose one, which [utf8Text] tries first.
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const loose = new TextDecoder("utf-8", { ignoreBOM: true });
 const decode = Function.prototype.call.bind(TextDecoder.prototype.decode) as (d: TextDecoder, v: Uint8Array) => string;
+const includes = Function.prototype.call.bind(String.prototype.includes) as (v: string, part: string) => boolean;
+
+/**
+ * The text of `utf8`, which throws a `TypeError` unless it is UTF-8: what is not decodes
+ * loosely to at least one U+FFFD, so only text holding one decodes again, strictly.
+ */
+function utf8Text(utf8: Uint8Array): string {
+	const text = decode(loose, utf8);
+	return includes(text, "\ufffd") ? decode(decoder, utf8) : text;
+}
 const fromCodePoint = String.fromCodePoint;
 const codePointAt = Function.prototype.call.bind(String.prototype.codePointAt) as (
 	v: string,
@@ -618,7 +634,7 @@ function copyOf(v: Uint8Array, what: string): Uint8Array<ArrayBuffer> {
 
 // The key only the checked classes' makers hold, and their private fields' accessors.
 const checked: unique symbol = Symbol("checked");
-let strMade: (utf8: Uint8Array<ArrayBuffer>, text: string | undefined) => Str;
+let strMade: (utf8: Uint8Array<ArrayBuffer>, text: string) => Str;
 let strUtf8Of: (s: Str) => Uint8Array<ArrayBuffer>;
 let charMade: (code: number) => Char;
 let charCodeOf: (c: Char) => number;
@@ -630,17 +646,18 @@ let nonZeroOf: <T extends Integer>(n: NonZero<T>) => T;
  * [str] of a string, which throws for a lone surrogate, which UTF-8 has no form of, or by
  * [strFromUtf8] of bytes, which throws unless they are UTF-8. So a call taking one copies
  * its bytes into Rust with no check or encoding in JavaScript; Rust's shared glue still
- * checks them. `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
+ * checks them. No caller gets a view of the bytes one holds, so every `Str` is UTF-8.
+ * `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
  * as Rust's text does only by their strings: as objects, `===` compares their identity. A
  * private field crosses no `postMessage`, so send `String(s)` or `s.utf8()` to a worker.
  */
 export class Str {
 	// A view no caller holds, so no write of theirs reaches what Rust reads.
 	readonly #utf8: Uint8Array<ArrayBuffer>;
-	// Its string, once it was made of one or decoded.
-	#text: string | undefined;
+	// Its string, which checking its UTF-8 decoded.
+	readonly #text: string;
 
-	private constructor(key: symbol, utf8: Uint8Array<ArrayBuffer>, text: string | undefined) {
+	private constructor(key: symbol, utf8: Uint8Array<ArrayBuffer>, text: string) {
 		if (key !== checked) throw new TypeError("a Str is made by std.str or std.strFromUtf8");
 		this.#utf8 = utf8;
 		this.#text = text;
@@ -648,8 +665,7 @@ export class Str {
 
 	/** Its text as a string. */
 	toString(): string {
-		// Bytes Rust returned are UTF-8, which the fatal decoder takes.
-		return (this.#text ??= decode(decoder, this.#utf8));
+		return this.#text;
 	}
 
 	/** Its text, as `JSON.stringify` writes it. */
@@ -681,23 +697,34 @@ export function str(text: string): Str {
 /** The `Str` of a copy of `utf8`, which throws a `TypeError` unless it is UTF-8. */
 export function strFromUtf8(utf8: Uint8Array): Str {
 	const copy = copyOf(utf8, "a Str's UTF-8");
-	return strMade(copy, decode(decoder, copy));
+	// Decoding `utf8` rather than the copy skips the cost Node puts on decoding a new small
+	// array, which V8 then moves off its heap. Only another thread could write `utf8` between
+	// the decode and the copy, so a shared one's copy is what decodes.
+	let shared = false;
+	try {
+		unsharedLength(bufferOf(utf8));
+	} catch {
+		shared = true;
+	}
+	return strMade(copy, utf8Text(shared ? copy : utf8));
+}
+
+/** The length of `s`'s UTF-8, in bytes, throwing a `TypeError` unless `s` is a `Str`. */
+export function strUtf8Length(s: Str): number {
+	return lengthOf(strUtf8Of(s));
 }
 
 /**
- * A binding runtime's only: the text Rust returned, its UTF-8 copied out, a view no other
- * holds, decoded only once read.
+ * Copy `s`'s UTF-8 into `into` at `at`, as a binding copies it into Rust, throwing a
+ * `TypeError` unless `s` is a `Str` and a `RangeError` for an offset that is no
+ * non-negative integer or where it does not fit. Nothing gets
+ * a view of the bytes `s` holds, so every `Str` stays UTF-8.
  */
-export function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str {
-	return strMade(utf8, undefined);
-}
-
-/**
- * A binding runtime's only: the UTF-8 `s` holds, which it copies into Rust and never writes,
- * throwing a `TypeError` unless `s` is a `Str`.
- */
-export function strUtf8(s: Str): Uint8Array<ArrayBuffer> {
-	return strUtf8Of(s);
+export function strUtf8Into(s: Str, into: Uint8Array, at: number): void {
+	const utf8 = strUtf8Of(s);
+	if (kindOf(into) !== "Uint8Array") throw new TypeError("a Str's UTF-8 is copied into a Uint8Array");
+	if (!Number.isSafeInteger(at) || at < 0) throw new RangeError(`${shown(at)} is no offset`);
+	setInto(into, utf8, at);
 }
 
 /** Whether `v` is an object, which a private field's `in` takes: it throws for anything else. */
@@ -1236,7 +1263,7 @@ class StrRefBox extends RefBox {
 	}
 
 	toString(): string {
-		return decode(decoder, this.utf8());
+		return utf8Text(this.utf8());
 	}
 
 	toJSON(): string {

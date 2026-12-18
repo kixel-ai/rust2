@@ -1530,6 +1530,16 @@ export function bounds(): void {
 	for (const bad of [bytes(0xff), bytes(0xc3), bytes(0xed, 0xa0, 0x80), bytes(0xc0, 0x80)]) {
 		throws(() => std.strFromUtf8(bad), TypeError, `${bad} is no UTF-8`);
 	}
+	// U+FFFD is text, which only a loose decoder also makes of what is not UTF-8.
+	check(String(std.strFromUtf8(bytes(0xef, 0xbf, 0xbd))) === "\ufffd", "U+FFFD is text");
+	throws(() => std.strFromUtf8(bytes(0xef, 0xbf, 0xbd, 0xff)), TypeError, "U+FFFD beside what is not UTF-8");
+	if (typeof SharedArrayBuffer === "function") {
+		const shared = new Uint8Array(new SharedArrayBuffer(3));
+		shared.set(enc("abc"));
+		check(String(api.sameString(std.strFromUtf8(shared))) === "abc", "text of shared UTF-8");
+		shared[1] = 0xff;
+		throws(() => std.strFromUtf8(shared), TypeError, "shared bytes that are not UTF-8");
+	}
 	// Only a `Str` passes, never a string or a stand-in for one.
 	throws(() => api.sameString("hi" as unknown as std.Str), TypeError, "a string for text");
 	throws(() => api.sameString(new Proxy(std.str("hi"), {})), TypeError, "a Proxy of text");
@@ -1539,6 +1549,19 @@ export function bounds(): void {
 	utf8[0] = 0xff;
 	copied.utf8()[1] = 0xff;
 	check(String(api.sameString(copied)) === "abc" && JSON.stringify(copied) === '"abc"', "text is its own copy");
+	// Nothing forges a `Str` of bytes it never checked, nor reaches the bytes one holds, so
+	// every `Str` is UTF-8: a binding copies them out rather than taking a view.
+	for (const sealed of ["strFromRust", "strUtf8"]) check(!(sealed in std), `std has no ${sealed}`);
+	const into = new Uint8Array(5).fill(0x20);
+	std.strUtf8Into(copied, into, 1);
+	into[1] = 0xff;
+	check(std.strUtf8Length(copied) === 3 && String(into.subarray(2, 4)) === "98,99", "a Str's UTF-8 copies out");
+	check(String(api.sameString(copied)) === "abc" && copied.utf8()[0] === 0x61, "a copy out leaves the Str UTF-8");
+	throws(() => std.strUtf8Into(copied, new Uint8Array(2), 0), RangeError, "a Str's UTF-8 past its buffer");
+	throws(() => std.strUtf8Into(copied, new Uint8Array(8), Number.NaN), RangeError, "a Str's UTF-8 at a NaN offset");
+	throws(() => std.strUtf8Into(copied, new Uint8Array(8), 1.5), RangeError, "a Str's UTF-8 at a fractional offset");
+	throws(() => std.strUtf8Into(copied, [0, 0, 0] as unknown as Uint8Array, 0), TypeError, "a Str's UTF-8 into an array");
+	throws(() => std.strUtf8Length({} as std.Str), TypeError, "the length of a stand-in for text");
 	throws(() => rt.pathFrom("\udc00"), RangeError, "a path of a lone surrogate");
 	// A `NonZero` is checked as it is made, and its width where a call takes it.
 	for (const zero of [0, -0, { hi: 0, lo: 0 }, { hi: 0, w2: 0, w1: 0, lo: 0 }]) {
