@@ -868,9 +868,6 @@ impl<'a> Gen<'a> {
 	}
 
 	fn lift_mode(&mut self, ty: &Type, o: &str, t: &str, mode: Mode) -> String {
-		if let Type::Ref(_, inner) = ty {
-			return self.lift_mode(inner, &format!("rt::_unwrap_ref({o})"), t, mode);
-		}
 		if mode == Mode::Key && self.key_kind(ty) == keys::Kind::Wrapped {
 			let class = self.register("HASH_KEY", "_std.Key".into());
 			let raw = self.key("_raw");
