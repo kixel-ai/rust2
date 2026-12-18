@@ -46,9 +46,59 @@ def prepare(name, work, repo):
     return dest / "codec"
 
 
+def prepare_lib(name, work, repo):
+    cwd = prepare(name, work, repo)
+    # Match cargo test --lib even on vango's native lane.
+    manifest = cwd / "Cargo.toml"
+    text = manifest.read_text().replace("[package]", "[package]\nautotests = false")
+    if "[lib]" not in text:
+        text += "\n[lib]\n"
+    manifest.write_text(text.replace("[lib]", "[lib]\ndoctest = false"))
+    return cwd
+
+
+def check_threaded(cwd, cmd, env):
+    threaded = re.findall(r"fn ((?:canonical_)?threads_\w+)\(\)", (cwd / "src/lib.rs").read_text())
+    if len(threaded) != 5:
+        raise SystemExit(f"unexpected threaded tests: {threaded}")
+    for test in threaded:
+        refusal = subprocess.run([*cmd, "tests::" + test], cwd=cwd, env=env, text=True, capture_output=True)
+        report = json.loads(refusal.stdout)
+        if (refusal.returncode != 1 or report["tests"] or report["error"]["kind"] != "Refusal"
+                or not report["error"]["span"].startswith("src/")):
+            raise SystemExit(refusal.stdout + refusal.stderr)
+
+
+def passing(output, mir):
+    if not mir:
+        return sorted(re.findall(r"^test (\S+) (?:- should panic )?\.\.\. ok$", output, re.M))
+    result = json.loads(output)
+    tests = sorted(t["name"] for t in result["outcomes"] if t["result"] == "pass")
+    if (result["tier"] != "mir" or result["result"] != "pass" or result["error"] is not None
+            or len(tests) != result["tests"] or len(tests) != len(result["outcomes"])):
+        raise SystemExit(output)
+    return tests
+
+
 def cpu():
     child = resource.getrusage(resource.RUSAGE_CHILDREN)
     return child.ru_utime + child.ru_stime
+
+
+def instruction_count(log):
+    # Hybrid PMUs report one row per core type, even on a pinned run.
+    total = 0
+    for line in log.splitlines():
+        fields = line.split(",")
+        if len(fields) < 4 or "instructions" not in fields[2]:
+            continue
+        count, _, _, runtime = fields[:4]
+        if count == "<not counted>" and runtime == "0":
+            continue
+        total += int(count)
+    if not total:
+        raise ValueError(log)
+    return total
 
 
 def run(command, cwd, env, perf):
@@ -57,11 +107,7 @@ def run(command, cwd, env, perf):
     elapsed = cpu() - start
     if result.returncode:
         raise SystemExit(result.stdout or f"{command} failed ({result.returncode})")
-    counters = [s.split(",") for s in perf.read_text().splitlines() if "instructions" in s]
-    instructions = sum(int(row[0]) for row in counters if row[0].isdigit())
-    if not instructions:
-        raise SystemExit(perf.read_text())
-    return result.stdout, elapsed, instructions
+    return result.stdout, elapsed, instruction_count(perf.read_text())
 
 
 def compare(case, cwd, opts):
@@ -81,16 +127,7 @@ def compare(case, cwd, opts):
             subprocess.run([VANGO, "test", "--no-cache", "--mir", "no_such_test"], cwd=cwd, check=True,
                            stdout=subprocess.DEVNULL)
             if case == "kla-serial":
-                threaded = re.findall(r"fn ((?:canonical_)?threads_\w+)\(\)", original)
-                if len(threaded) != 5:
-                    raise SystemExit(f"unexpected threaded tests: {threaded}")
-                for test in threaded:
-                    refusal = subprocess.run([*cmd[:-2], "tests::" + test], cwd=cwd,
-                                             text=True, capture_output=True)
-                    report = json.loads(refusal.stdout)
-                    if (refusal.returncode != 1 or report["tests"] or report["error"]["kind"] != "Refusal"
-                            or not report["error"]["span"].startswith("src/")):
-                        raise SystemExit(refusal.stdout + refusal.stderr)
+                check_threaded(cwd, cmd[:-2], env)
         elif variant == "vango":
             cmd = [VANGO, "test", "--no-clippy", "--allow-warnings", "--no-cache", "--host"]
             subprocess.run([*cmd, "--no-run"], cwd=cwd, env=env, check=True)
@@ -124,13 +161,7 @@ def compare(case, cwd, opts):
             timed = ["taskset", "-c", str(opts.cpu), "perf", "stat", "-x,", "--no-scale",
                      "-e", opts.event, "-o", perf, "--", "env", "PATH=" + env["PATH"], *cmd]
             output, seconds, instructions = run(timed, cwd, env, perf)
-            if variant == "mir-vm-checked":
-                result = json.loads(output)
-                tests = sorted(t["name"] for t in result["outcomes"] if t["result"] == "pass")
-                if result["tier"] != "mir":
-                    raise SystemExit(output)
-            else:
-                tests = sorted(re.findall(r"^test (\S+) (?:- should panic )?\.\.\. ok$", output, re.M))
+            tests = passing(output, variant == "mir-vm-checked")
             if len(tests) != count or expected is not None and tests != expected:
                 raise SystemExit(f"wrong tests: {case} {variant} {tests} vs {expected}\n{output}")
             expected = tests
@@ -188,13 +219,7 @@ def main():
         for case in opts.case or CASES:
             name = CASES[case][0]
             if name not in paths:
-                paths[name] = prepare(name, Path(tmp), opts.moq)
-                # Match cargo test --lib even on vango's native lane.
-                manifest = paths[name] / "Cargo.toml"
-                text = manifest.read_text().replace("[package]", "[package]\nautotests = false")
-                if "[lib]" not in text:
-                    text += "\n[lib]\n"
-                manifest.write_text(text.replace("[lib]", "[lib]\ndoctest = false"))
+                paths[name] = prepare_lib(name, Path(tmp), opts.moq)
             compare(case, paths[name], opts)
 
 
