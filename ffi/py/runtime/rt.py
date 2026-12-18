@@ -10,7 +10,7 @@ def _loan(value: _T) -> Loan[_T]:
 
 def _unwrap_ref(value: _T | Ref[_T] | RefMut[_T]) -> _T:
 	"""Read the owned value represented by a checked borrow wrapper."""
-	if isinstance(value, (Ref, RefMut)):
+	if _isinstance(value, (Ref, RefMut)):
 		return value.value
 	return value
 
