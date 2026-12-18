@@ -1011,7 +1011,11 @@ impl Emitter<'_> {
 			Access::Field { set: false, .. } | Access::Const => format!("{target}.{name}"),
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		};
+		// Materialize borrowed text while its temporary owner is still open.
 		let call = match close {
+			Some((handle, tmp)) if matches!(&f.ok, Type::Ref(_, inner) if **inner == Type::Str) => {
+				format!("{handle}.use {{ {tmp} -> {call}.copy() }}")
+			}
 			Some((handle, tmp)) => format!("{handle}.use {{ {tmp} -> {call} }}"),
 			None => call,
 		};
