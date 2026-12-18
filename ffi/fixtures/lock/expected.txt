@@ -14,8 +14,8 @@ lock/src/lib.rs:231:1: rust2-ffi: the API breaks the baseline at struct `lock::B
 lock/src/lib.rs:30:1: rust2-ffi: the API breaks the baseline at fn `lock::removed`: it is removed
 lock/src/lib.rs:36:1: rust2-ffi: the API breaks the baseline at fn `lock::portable`: it is no longer on wasm32-unknown-unknown
 lock/src/lib.rs:372:1: rust2-ffi: the API breaks the baseline at enum `lock::Speed`: variant `Fast` is removed; variant `Quick` is added to an exhaustive enum
-lock/src/lib.rs:434:1: rust2-ffi: the API breaks the baseline at fn `lock::select`: its how it exports
-lock/src/lib.rs:434:1: rust2-ffi: the API breaks the baseline at the `_ref` twin of fn `lock::select`: checked borrows: text, key (view or loan), what it returns, and now text, key, what it returns
+lock/src/lib.rs:438:1: rust2-ffi: the API breaks the baseline at fn `lock::select`: its how it exports
+lock/src/lib.rs:438:1: rust2-ffi: the API breaks the baseline at the `_ref` twin of fn `lock::select`: checked borrows: text, key (view or loan), what it returns, and now text, key, what it returns
 lock/src/lib.rs:46:1: rust2-ffi: the API breaks the baseline at fn `lock::scale`: its parameter `x`'s type; its return type
 lock/src/lib.rs:66:2: rust2-ffi: the API breaks the baseline at fn `lock::Meter::add`: its parameter `n`'s type
 lock/src/lib.rs:7:2: rust2-ffi: the API breaks the baseline at fn `lock::audio_encoder::finish`: its C name `lock_audio_encoder_finish` is now `lock_audio_encoder_finish_`, and `lock_audio_encoder_finish` names fn `lock::audio::encoder_finish`

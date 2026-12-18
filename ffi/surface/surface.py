@@ -777,7 +777,8 @@ def web_declarations(root, std):
     sources = sorted((p for p in root.glob("*.ts") if not p.name.endswith(".d.ts")), key=posix)
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         options = {
-            "declaration": True, "emitDeclarationOnly": True, "removeComments": True, "strict": True,
+            "declaration": True, "emitDeclarationOnly": True, "isolatedDeclarations": True,
+            "erasableSyntaxOnly": True, "removeComments": True, "strict": True,
             "skipLibCheck": True, "target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"],
             "module": "esnext", "moduleResolution": "bundler", "allowImportingTsExtensions": True,
             "types": [], "rootDir": str(root.resolve()), "outDir": str(Path(tmp).resolve()),

@@ -23,9 +23,13 @@ Each value is a token the binding's runtime implements through the host modules
 `rust2-web/handle@1` and `rust2-web/promise@1` (see
 [`ffi/wasm/runtime/host.ts`](../../ffi/wasm/runtime/host.ts)); the export ships only those
 a module reaches. A crate adding a Web API declares its own typed imports of a host module
-the runtime implements, and the export refuses one it does not at the call reaching it. Off
-the web no token exists, so the crate builds for every target, and a native binding of an
-export never holds one.
+the runtime implements, as [rust2-web-codecs](../codecs/README.md) does `rust2-web/codecs@1`,
+and the export refuses one it does not at the call reaching it. A token a host module gives
+Rust of what no collection frees in time, such as a codec, closes it if the module unloads
+while Rust still holds it, as does each `Js<C>` Rust owns of a `Class` whose `CLOSE` is
+true; a lent object, or a `JsRef::to_owned` of one, stays the lender's. Off the web no token
+exists, so the crate builds for every target, and a native binding of an export never holds
+one.
 
 `ffi/fixtures/host` exercises it on Node, Deno, and Bun (`just ffi test web_host`) and in
 headless Chromium, Firefox, and WebKit (`just ffi browsers`).

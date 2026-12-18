@@ -691,7 +691,8 @@ export { default$ as default };
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 export type Der = rt.Handle<"Der">;
-export declare function fromSlice(bytes: Uint8Array | std.Bytes): Der;
+export declare function fromSlice(bytes: std.StaticBytes): Der;
+export declare function shares(self: std.Ref<Der>, other: std.Ref<Der>): boolean;
 export declare function bytes(self: std.Ref<Der>): std.Bytes;
 
 // Dial.ts
@@ -1490,7 +1491,7 @@ export declare function eq(a: std.Ref<Name>, b: std.Ref<Name>): boolean;
 export declare function owned(text: std.Str): Name;
 export declare function asStr(self: std.Ref<Name>): std.StrRef;
 export declare function join(self: std.Ref<Name>, other: std.Ref<Name>): Name;
-export declare function borrowed(text: std.Str): Name;
+export declare function borrowed(text: std.StaticStr): Name;
 export declare function shares(self: std.Ref<Name>, other: std.Ref<Name>): boolean;
 export declare function rename(self: std.RefMut<Name>, text: std.Str): void;
 
@@ -4288,7 +4289,7 @@ export declare function grid(n: number): Grid;
 export declare function sameGrid(a: Grid, b: Grid): boolean;
 export declare function doubledCounts(counts: Map<number, number>): Map<number, number>;
 export declare function fallen(): std.Str;
-export declare function internedName(name: std.Str): std.Str;
+export declare function internedName(name: std.StaticStr): std.Str;
 export declare function firstWord(text: std.StrRef): std.StrRef;
 export declare function head(bytes: std.ReadonlyBytes, n: number): std.ReadonlyBytes;
 export declare function catalog(first: std.Ref<Book>, second: std.Ref<Book>, fail: boolean): std.Result<[std.Ref<Book>, std.Ref<Book> | undefined, number], std.Ref<Book>>;
@@ -4498,7 +4499,7 @@ export declare function bufAsRef(data: Uint8Array | std.Bytes): std.OwnedReadonl
 export { URL$ as URL };
 
 // rt.ts
-import { Bytes, type Owned, type OwnedReadonlyBytes, type OwnedRef, type OwnedRefMut, type OwnedSlice, type OwnedStrRef, type ReadonlyBytes, type Ref, type RefMut, type Slice, type SliceMut, type StrRef, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type Str, type u128, type u64, type Waker } from "@rust2/std";
+import { Bytes, type Owned, type OwnedReadonlyBytes, type OwnedRef, type OwnedRefMut, type OwnedSlice, type OwnedStrRef, type ReadonlyBytes, type Ref, type RefMut, type Slice, type SliceMut, type StrRef, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type StaticBytes, type StaticStr, type Str, type u128, type u64, type Waker } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
@@ -4567,6 +4568,8 @@ export declare function items<T>(v: readonly T[]): readonly T[];
 export declare function typedBytes(v: unknown, kind: string, size: number): Uint8Array;
 export declare function encoded(text: string): Uint8Array;
 export declare function putStr(dst: number, text: Str): void;
+export declare function putStaticStr(dst: number, text: StaticStr): void;
+export declare function putStaticBytes(dst: number, bytes: StaticBytes): void;
 export declare function putBytes(dst: number, data: Uint8Array | Bytes, share?: boolean): void;
 export declare function shareAll(): void;
 export declare function putNone(dst: number): void;
@@ -4597,6 +4600,7 @@ export declare function bufAsRef(data: Uint8Array | Bytes): OwnedReadonlyBytes;
 export declare function strAsRef(text: Str): OwnedStrRef;
 export declare function returnedBytes(p: number): Bytes;
 export declare function str(p: number): Str;
+export declare function text(p: number): string;
 export declare function copied(dst: number, text: Str): void;
 export declare function copiedBytes(dst: number, data: Uint8Array | Bytes): void;
 export declare function arrayPut(p: number, data: Uint8Array, n: number): void;

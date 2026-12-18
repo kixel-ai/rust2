@@ -423,6 +423,10 @@ impl Default for Gauge {
 	}
 }
 
+pub fn intern(text: &'static str) -> usize {
+	text.len()
+}
+
 /// Only the lifetime constraint changes which arguments need checked loans.
 #[cfg(not(feature = "next"))]
 pub fn select<'a>(text: &'a str, key: &str) -> &'a str {

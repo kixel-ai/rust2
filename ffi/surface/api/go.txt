@@ -162,7 +162,7 @@ func Hex(payload p_std.Bytes) p_std.Str
 func Hook(f func()) error
 func Host(url *p_url.Url) (*p_std.Str, error)
 func Indices(len_ uint) p_rt.RangeUsize
-func InternedName(name p_std.Str) p_std.Str
+func InternedName(name p_std.StaticStr) p_std.Str
 func IsFamily(family Family) bool
 func IsKept(status Status) bool
 func IsSharedGauge(gauge *Gauge, level uint64) (bool, error)
@@ -1184,9 +1184,10 @@ func (self Deprecated) GoString() string
 type Der struct {
 	Handle_ *p_rt.Handle_
 }
-func DerFromSlice(bytes p_std.Bytes) *Der
+func DerFromSlice(bytes p_std.StaticBytes) *Der
 func (self *Der) Bytes() (p_std.Bytes, error)
 func (self *Der) Close() error
+func (self *Der) Shares(other_ *Der) (bool, error)
 type Dial struct {
 	Level uint64
 	Before uint64
@@ -1789,7 +1790,7 @@ type Name struct {
 	Handle_ *p_rt.Handle_
 }
 func Longer(a *Name, b *Name) (*Name, error)
-func NameBorrowed(text p_std.Str) *Name
+func NameBorrowed(text p_std.StaticStr) *Name
 func NameOwned(text p_std.Str) *Name
 func Unnamed() *Name
 func (self *Name) AsStr() (p_std.Str, error)
@@ -2964,6 +2965,15 @@ type StartSeeker interface {
 	io.ReadSeeker
 	SeekStart(offset uint64) (uint64, error)
 }
+type StaticBytes struct {
+}
+func NewStaticBytes(data []byte) StaticBytes
+func (b StaticBytes) Data() string
+type StaticStr struct {
+}
+func NewStaticStr(text Str) StaticStr
+func StaticStrOf(text string) (StaticStr, error)
+func (s StaticStr) String() string
 type Str struct {
 }
 func StrOf(s string) (Str, error)

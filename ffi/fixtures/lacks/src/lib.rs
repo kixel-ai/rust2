@@ -295,14 +295,14 @@ pub fn forged(token: u32) {
 	unsafe { handle_forged(token) }
 }
 
-#[link(wasm_import_module = "rust2-web/fetch@1")]
+#[link(wasm_import_module = "rust2-web/absent@1")]
 unsafe extern "C" {
 	/// A function of a host module the runtime has none of.
-	fn fetch_url();
+	fn absent_call();
 }
 
 /// A call of what no host module implements.
-pub fn fetched() {
+pub fn absent() {
 	// SAFETY: the fixture is only exported, never run.
-	unsafe { fetch_url() }
+	unsafe { absent_call() }
 }

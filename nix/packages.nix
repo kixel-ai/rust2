@@ -14,7 +14,7 @@ let
   # under `members`, which cargo loads to build any one member, and `dirs`, what the
   # package builds. postPatch gives each crate left out an empty crate root, so editing it
   # leaves the package's derivation alone. Without the fixtures, workspaces of their own
-  # that no package builds.
+  # that no package builds, such as web/zlib/wasm's.
   workspaceSrc =
     {
       root,
@@ -38,6 +38,7 @@ let
               ../ffi/fixtures
               ../nightly/ts/fixtures
               ../nightly/driver/pure/tests/fixture
+              ../web/zlib/wasm
             ]
           );
     };
@@ -52,14 +53,11 @@ let
         ../release
         ../step
         ../vango
+        ../web
         ../wire
         ../nightly/driver/launch
       ];
-      dirs = dirs ++ [
-        ../web/kodecs/Cargo.toml
-        ../web/kodecs/harness/Cargo.toml
-        ../web/zlib/Cargo.toml
-      ];
+      inherit dirs;
     };
   # The nightly workspace also resolves stable path dependencies.
   nightlySrc =
@@ -70,14 +68,10 @@ let
         ../nightly
         ../ffi/ir
         ../step
+        ../web
         ../wire
       ];
-      dirs = dirs ++ [
-        ../Cargo.toml
-        ../web/kodecs/Cargo.toml
-        ../web/kodecs/harness/Cargo.toml
-        ../web/zlib/Cargo.toml
-      ];
+      dirs = dirs ++ [ ../Cargo.toml ];
     };
   workspaceStubs = ''
     for manifest in $(find . -name Cargo.toml); do

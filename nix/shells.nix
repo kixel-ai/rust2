@@ -9,6 +9,7 @@ let
   inherit (tools)
     toolchain
     webkit-headless
+    bundlers
     nightly
     tsToolchain
     driverLibs
@@ -161,6 +162,7 @@ rec {
           '')
           pkgs.firefox
           webkit-headless
+          bundlers
           pkgs.ffmpeg
           (pkgs.python3.withPackages (p: [
             p.aiohttp

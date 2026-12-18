@@ -251,7 +251,7 @@ fn repeat_keeps_the_splice_until_an_input_or_the_executable_changes() {
 		fixture::scrub(&mut cmd);
 		let output = cmd
 			.current_dir(&workspace.root)
-			.args(["explain", "--last", "--json"])
+			.args(["explain", "--json"])
 			.output()
 			.unwrap();
 		assert!(output.status.success(), "{}", stderr(&output));
@@ -715,11 +715,7 @@ fn explain_last_checks_finalized_sessions_without_reading_their_files() {
 	let seed = || {
 		let mut cmd = Command::new(env!("CARGO_BIN_EXE_vango"));
 		fixture::scrub(&mut cmd);
-		let output = cmd
-			.current_dir(&ws.root)
-			.args(["explain", "--last", "--json"])
-			.output()
-			.unwrap();
+		let output = cmd.current_dir(&ws.root).args(["explain", "--json"]).output().unwrap();
 		assert!(output.status.success(), "{}", stderr(&output));
 		let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
 		report["actions"]

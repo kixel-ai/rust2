@@ -251,6 +251,17 @@ pub(crate) struct Param {
 	pub(crate) interned: bool,
 }
 
+impl Param {
+	/// The explicit wrapper a call needs for a permanent borrow.
+	pub(crate) fn wrapper(&self) -> Option<&'static str> {
+		self.interned.then(|| match self.ty.base() {
+			Type::Str => "StaticStr",
+			Type::Slice => "StaticBytes",
+			_ => unreachable!("only text and bytes are interned"),
+		})
+	}
+}
+
 #[derive(serde::Deserialize)]
 pub(crate) struct Constant {
 	pub(crate) path: Vec<String>,

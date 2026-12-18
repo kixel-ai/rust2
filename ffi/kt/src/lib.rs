@@ -66,6 +66,8 @@ pub const STD: [(&str, &str); 3] = [
 /// The `rust2.std` package's names the generated file imports, each of which [`taken`]
 /// keeps an export from declaring.
 const STD_NAMES: &[&str] = &[
+	"StaticStr",
+	"StaticBytes",
 	"Bytes",
 	"Duration",
 	"I128",
@@ -981,6 +983,15 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// The public signature also distinguishes inputs the export interns.
+	fn function_param(&mut self, p: &rust2_ir::ir::Param) -> String {
+		match (p.interned, p.ty.base()) {
+			(true, Type::Str) => self.own("StaticStr"),
+			(true, Type::Slice) => self.own("StaticBytes"),
+			_ => self.kt_param(&p.ty),
+		}
+	}
+
 	/// The Kotlin type of a parameter of type `ty`, either way: one Rust writes back is a
 	/// `Mut`.
 	fn kt_param(&mut self, ty: &Type) -> String {
@@ -1426,6 +1437,14 @@ impl<'a> Gen<'a> {
 				}
 				arg.exprs.push(h);
 				arg.rust_args.push(format!("{p} as usize as _"));
+			}
+			Ty::StaticStr | Ty::StaticBytes => {
+				arg.exprs.push(format!("{e}.bytes"));
+				arg.rust_pre.push(format!("let b{p} = rt::bytes(env, {p});"));
+				arg.rust_args.push(match c {
+					Ty::StaticStr => format!("rt::text(&b{p})"),
+					_ => format!("crate::rt::Buf::view(b{p}.as_deref().unwrap_or_default())"),
+				});
 			}
 			// Text crosses as a `Str`'s UTF-8, copied out of the JVM and read as text unchecked
 			// (and copied again where Rust takes a `String`), and a path as its bytes, copied once
@@ -3545,7 +3564,7 @@ impl<'a> Gen<'a> {
 							// What the JVM passes, which `Object`'s methods are matched by.
 							.map(|p| match lowered(&p.ty) {
 								Some(primitive) => primitive.to_string(),
-								None => self.kt_param(&p.ty),
+								None => self.function_param(p),
 							}),
 					)
 					.collect(),
@@ -3773,7 +3792,7 @@ impl<'a> Gen<'a> {
 				});
 				continue;
 			}
-			kt_params.push(format!("{name}: {}", self.kt_param(&param.ty)));
+			kt_params.push(format!("{name}: {}", self.function_param(param)));
 			let trampoline = match (&param.ty, c) {
 				(Type::Closure(closure), Ty::Fn(..)) => {
 					c_params.next().expect("a closure has its data");
@@ -4525,7 +4544,7 @@ impl<'a> Gen<'a> {
 			}
 			let lent = (function.params.iter()).filter(|p| p.ty != Type::Jni(Jni::Env));
 			for (k, p) in lent.enumerate() {
-				let kt = self.kt_param(&p.ty);
+				let kt = self.function_param(p);
 				let (optional, unwrap) = match boxed(abi.api, &p.ty) {
 					true => ("?", "!!"),
 					false => ("", ""),
@@ -5039,7 +5058,7 @@ fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 		Ty::F64 => ("jdouble", "Double"),
 		Ty::Char | Ty::Enum(_) => ("jint", "Int"),
 		Ty::Handle { .. } | Ty::Future(_) => ("jlong", "Long"),
-		Ty::Buf => ("jbyteArray", "ByteArray?"),
+		Ty::StaticStr | Ty::StaticBytes | Ty::Buf => ("jbyteArray", "ByteArray?"),
 		Ty::Struct(_) if matches!(ty.base(), Type::Callback(..)) => ("jobject", "Any"),
 		Ty::U128 | Ty::Duration | Ty::SocketAddr(_) | Ty::IpAddr(_) | Ty::Struct(_) | Ty::In(_) => {
 			("jbyteArray", "ByteArray")

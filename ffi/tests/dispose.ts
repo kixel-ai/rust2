@@ -26,8 +26,8 @@ const FakeSymbol = Object.defineProperties(
 );
 
 // What a browser gives the runtime that a bare context lacks.
-const { TextEncoder, TextDecoder, URL, console, queueMicrotask, setTimeout, clearTimeout, performance } = globalThis;
-const context = vm.createContext({ Symbol: FakeSymbol, TextEncoder, TextDecoder, URL, console, queueMicrotask, setTimeout, clearTimeout, performance });
+const { AbortSignal, EventTarget, TextEncoder, TextDecoder, URL, console, queueMicrotask, setTimeout, clearTimeout, performance } = globalThis;
+const context = vm.createContext({ Symbol: FakeSymbol, AbortSignal, EventTarget, TextEncoder, TextDecoder, URL, console, queueMicrotask, setTimeout, clearTimeout, performance });
 if (vm.runInContext("typeof Symbol.dispose", context) !== "undefined") throw new Error("the context's Symbol still has dispose");
 
 // `@rust2/std` as a lazy module: its code runs on the first property read of what `require`

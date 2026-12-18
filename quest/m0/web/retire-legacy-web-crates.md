@@ -4,7 +4,7 @@
 
 Remove `web/kodecs/` (`rust2-web`, `rust2-web-harness`) and `web/zlib/` (`rust2-zlib`, `rust2-zlib-core`) along with all workspace, `xtask`, `nightly/ts` fixture, dispatch, and release references, leaving `rust2/web/` clean for the `rust2-wasm` (`wasm32-wasip1`) browser host crates and closing [#1947](https://github.com/kixel-ai/rust2/issues/1947).
 
-Non-goals: building the replacement browser-only `web/codecs` crate (owned by [web-media/codecs.md](/quest/m1/web-media/codecs.md)), changing `moq-dev/moq` (which already runs `zlib-rs` natively inside `wasm32-wasip1`), or deleting `rust2-ts` (`m4`).
+Non-goals: building the replacement browser-only `web/codecs` crate (now [rust2-web-codecs](/web/codecs/README.md)), changing `moq-dev/moq` (which already runs `zlib-rs` natively inside `wasm32-wasip1`), or deleting `rust2-ts` (`m4`).
 
 ## Plan
 
@@ -25,5 +25,5 @@ Implementation:
 
 ## Related
 
-- [Browser WebCodecs crate](/quest/m1/web-media/codecs.md) - browser-only WebCodecs replacement over `rust2-web-host`
+- [rust2-web-codecs](/web/codecs/README.md) - browser-only WebCodecs replacement over `rust2-web-host`
 - [moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623) - downstream `rust2-zlib` migration issue superseded by this decision

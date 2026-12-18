@@ -276,44 +276,8 @@ fn fix(repo: &Repo) -> Result<()> {
 		.args(files(&root.join("nix"), "nix")?))?;
 	// What vango lint cannot fix fails `just fix` only once every other fixer has run.
 	let manifests = manifests(true);
-	// The stable crates no project owns.
-	run(repo.cargo(Toolchain::Stable)?.args([
-		"fmt",
-		"-p",
-		"rust2-std",
-		"-p",
-		"rust2-ir",
-		"-p",
-		"rust2-c",
-		"-p",
-		"rust2-cpp",
-		"-p",
-		"rust2-go",
-		"-p",
-		"rust2-js",
-		"-p",
-		"rust2-kt",
-		"-p",
-		"rust2-node",
-		"-p",
-		"rust2-py",
-		"-p",
-		"rust2-swift",
-		"-p",
-		"rust2-wasm",
-		"-p",
-		"rust2-pack",
-		"-p",
-		"rust2-step",
-		"-p",
-		"rust2-cancel",
-		"-p",
-		"rust2-web",
-		"-p",
-		"rust2-web-harness",
-		"-p",
-		"rust2-zlib",
-	]))?;
+	// Every crate of the stable workspace, so none a hand-kept list misses goes unformatted.
+	run(repo.cargo(Toolchain::Stable)?.args(["fmt", "--all"]))?;
 	run(repo
 		.cargo(Toolchain::Stable)?
 		.args(["fmt", "--manifest-path", "xtask/Cargo.toml"]))?;

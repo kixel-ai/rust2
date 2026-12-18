@@ -42,7 +42,7 @@ instructions by 16% clean and 25% on the non-incremental edit.
   [rust-lang/rust-project-goals#802](https://github.com/rust-lang/rust-project-goals/issues/802)
   tracks. [rust-lang/rust#164108](https://github.com/rust-lang/rust/pull/164108) merged the
   flag at 2d1164a6 on 2026-11-13, but installation does not install the plugin, on purpose,
-  and it builds only with `rust.tpde = true` in `bootstrap.toml`. On 2026-11-14,
+  and it builds only with `llvm.tpde = true` in `bootstrap.toml`. On 2026-11-14,
   nightly-2026-11-14 (rustc 5f4effd57) lists `llvm-tpde` in `rustc -Z help`, but its
   manifest has no TPDE component, and a hello world with `-Zllvm-tpde=only` or `=try`
   fails: "TPDE backend not found in the sysroot: failed to find the `tpde-plugin` shared

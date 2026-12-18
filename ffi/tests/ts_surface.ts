@@ -283,3 +283,18 @@ export function abi2Char(): void {
 	std.char(65);
 	void [_a, _code];
 }
+
+// 7. Platform boundaries: `withSignal` keeps a call's type, and owned byte copies are
+//    standalone `Uint8Array<ArrayBuffer>`s the Web's `BufferSource` APIs take.
+export function platform(call: std.Call<std.u64>, signal: AbortSignal, bytes: std.Bytes, b: std.ReadonlyBytes, shared: Uint8Array<SharedArrayBuffer>): void {
+	const _signalled: std.Call<std.u64> = call.withSignal(signal);
+	const _source: BufferSource = bytes.slice();
+	const _copy: Uint8Array<ArrayBuffer> = std.copyBytes(b);
+	// @ts-expect-error withSignal takes an AbortSignal
+	call.withSignal({ aborted: true });
+	// @ts-expect-error ReadonlyBytes is no BufferSource: copy it first
+	const _borrowed: BufferSource = b;
+	// @ts-expect-error a SharedArrayBuffer's view is no owned copy
+	const _sharedCopy: Uint8Array<ArrayBuffer> = shared;
+	void [_signalled, _source, _copy, _borrowed, _sharedCopy];
+}

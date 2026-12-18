@@ -4,6 +4,8 @@
 // the other as a copy in its memory, read the same there, and stay the lender's to free.
 // It runs on Node, Deno, or Bun from beside both, with RUST2_WASM naming the module.
 
+import * as ADer from "./a/Der.ts";
+import * as BDer from "./b/Der.ts";
 import * as a from "./a/index.ts";
 import * as b from "./b/index.ts";
 import * as ABook from "./a/Book.ts";
@@ -49,6 +51,18 @@ const close = (v: Disposable) => v[Symbol.dispose]();
 const module = await WebAssembly.compile(process.getBuiltinModule("node:fs").readFileSync(process.env["RUST2_WASM"]!));
 await a.load(module);
 await b.load(module);
+
+const text = new std.StaticStr("shared");
+const bytes = new std.StaticBytes(Uint8Array.of(1, 2));
+check(String(a.internedName(text)) === "shared" && String(b.internedName(text)) === "shared", "one StaticStr crosses memories");
+const da = ADer.fromSlice(bytes);
+const db = BDer.fromSlice(bytes);
+for (const read of [ADer.bytes(da), BDer.bytes(db)]) {
+	check(same(read.slice(), Uint8Array.of(1, 2)), "one StaticBytes crosses memories");
+	close(read);
+}
+close(da);
+close(db);
 
 // Past the most a copy holds, a call's bytes lend its instance's buffer.
 const n = 65537;

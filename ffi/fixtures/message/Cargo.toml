@@ -1,0 +1,18 @@
+[package]
+name = "message-fixture"
+description = "Typed messages a crate posts and receives through rust2-web-message, transferring JavaScript objects across ports and workers"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# The export's prefix.
+[lib]
+name = "message"
+
+[dependencies]
+rust2-web-host = { path = "../../../web/host" }
+rust2-web-message = { path = "../../../web/message" }
+
+[lints]
+workspace = true

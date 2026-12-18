@@ -63,7 +63,12 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 			"--exact",
 			"api_browsers",
 			"clock_browsers",
+			"codecs_browsers",
+			"family_browsers",
+			"family_bundles",
 			"host_browsers",
+			"message_browsers",
+			"transport_browsers",
 		])),
 		(Some("android"), []) => Ok(Task::Fixtures(&["--", "--exact", "api_android"])),
 		(Some("sanitize"), []) => Ok(Task::Fixtures(&[

@@ -32,7 +32,7 @@ export PATH="$RUST2_BENCH_NIGHTLY:$PATH"
 export CARGO_INCREMENTAL=1 XDG_RUNTIME_DIR=$sockets XDG_CACHE_HOME=$scratch/xdg
 case ${2:-vango-shim} in
     vango)
-        build=("$release/vango" test --no-run "${packages[@]}")
+        build=("$release/vango" test --no-clippy --allow-warnings --no-run "${packages[@]}")
         profile=target/vango/debug
         cpu="vango CPU-s"
         ;;

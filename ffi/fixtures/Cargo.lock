@@ -54,6 +54,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "codecs-fixture"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-codecs",
+ "rust2-web-host",
+]
+
+[[package]]
 name = "combine"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -171,8 +179,20 @@ dependencies = [
 name = "host-fixture"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "kio",
  "rust2-web-host",
+ "rust2-web-streams",
+]
+
+[[package]]
+name = "http"
+version = "1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05"
+dependencies = [
+ "bytes",
+ "itoa",
 ]
 
 [[package]]
@@ -394,6 +414,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "message-fixture"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "rust2-web-message",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -462,8 +490,54 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
+name = "rust2-web-codecs"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-web-host"
 version = "0.0.0"
+
+[[package]]
+name = "rust2-web-message"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "rust2-web-message-derive",
+]
+
+[[package]]
+name = "rust2-web-message-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "rust2-web-streams"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "rust2-web-host",
+]
+
+[[package]]
+name = "rust2-web-transport"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "http",
+ "kio",
+ "rust2-web-host",
+ "rust2-web-streams",
+ "url",
+]
 
 [[package]]
 name = "rustc_version"
@@ -502,6 +576,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]
@@ -664,6 +739,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+]
+
+[[package]]
+name = "transport-fixture"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "http",
+ "rust2-web-transport",
+ "url",
 ]
 
 [[package]]

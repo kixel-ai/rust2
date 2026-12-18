@@ -52,7 +52,7 @@ impl Value {
 }
 RS
     cargo test --offline -- --nocapture >cargo.log
-    "$vango" test --no-cache -v -- --nocapture >vango.log 2>build.log || {
+    "$vango" test --no-clippy --no-cache -v -- --nocapture >vango.log 2>build.log || {
         cat build.log vango.log >&2
         exit 1
     }
@@ -82,9 +82,9 @@ pub fn value() -> u32 { if ::std::cfg!(test) { 7 } else { 3 } }
 #[test] fn local() { println!("consumer {}", app::via()); }
 RS
 cargo generate-lockfile --offline
-"$vango" test --no-cache -p hub
+"$vango" test --no-clippy --no-cache -p hub
 sed -i 's/else { 3 }/else { 8 }/' hub/src/lib.rs
-"$vango" test --no-cache -v -p hub -- --nocapture >vango.log 2>build.log
+"$vango" test --no-clippy --no-cache -v -p hub -- --nocapture >vango.log 2>build.log
 cargo test --offline -p hub -- --nocapture >cargo.log
 grep -F 'consumer 8' cargo.log
 grep -F 'consumer 8' vango.log
@@ -154,9 +154,9 @@ sed -i '/^doctest = false/d; /^\[dev-dependencies\]/,$d' hub/Cargo.toml
 sed -i 's/X.read() + 2/X.read() + 0/; s/value(), 14/value(), 15/' hub/src/lib.rs
 rm app/src/lib.rs
 # The baseline doctest is intentionally stale. Compile it only after the body edit.
-"$vango" test --no-cache --no-run
+"$vango" test --no-clippy --no-cache --no-run
 sed -i 's/X.read() + 0/X.read() + 1/' hub/src/lib.rs
-"$vango" test --no-cache -v 2>build.log
+"$vango" test --no-clippy --no-cache -v 2>build.log
 grep -F 'Recompiled hub' build.log || {
     cat build.log >&2
     exit 1

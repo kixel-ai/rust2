@@ -65,9 +65,16 @@ import {
 	type SocketAddr,
 	type SocketAddrV4,
 	type SocketAddrV6,
+	type StaticBytes,
+	staticBytesInto,
+	staticBytesLength,
+	type StaticStr,
+	staticStrInto,
+	staticStrLength,
 	type Str,
-	strFromRust,
-	strUtf8,
+	strFromUtf8,
+	strUtf8Into,
+	strUtf8Length,
 	type u128,
 	type U128Limbs,
 	type u64,
@@ -235,6 +242,11 @@ function placePut(p: number, at: number): void {
 /** A copy of the `len` bytes at `ptr`. */
 function lentCopy(ptr: Addr, len: number): Uint8Array<ArrayBuffer> {
 	return mem().slice(ptr, ptr + len);
+}
+
+/** What `read` makes of a view of the `len` bytes at `ptr`, which it holds only while it runs. */
+function lentRead<T>(ptr: Addr, len: number, read: (view: Uint8Array) => T): T {
+	return read(mem().subarray(ptr, ptr + len));
 }
 
 /** The byte at `ptr + i`. */
@@ -793,10 +805,22 @@ export function encoded(text: string): Uint8Array {
 
 /** Write a view of a copy of `text`'s UTF-8 on the stack into the buffer at `dst`: checked as it was made, so no check here. */
 export function putStr(dst: number, text: Str): void {
-	const utf8 = strUtf8(text);
-	const n = utf8.length;
+	putSnapshot(dst, text, strUtf8Length(text), strUtf8Into);
+}
+
+/** Copy checked text into the stack for interning. */
+export function putStaticStr(dst: number, text: StaticStr): void {
+	putSnapshot(dst, text, staticStrLength(text), staticStrInto);
+}
+
+/** Copy a byte snapshot into the stack for interning. */
+export function putStaticBytes(dst: number, bytes: StaticBytes): void {
+	putSnapshot(dst, bytes, staticBytesLength(bytes), staticBytesInto);
+}
+
+function putSnapshot<T>(dst: number, value: T, n: number, copy: (v: T, into: Uint8Array, at: number) => void): void {
 	const p = alloc(n, 1);
-	mem().set(utf8, p);
+	copy(value, mem(), p);
 	placePut(dst, p);
 	lenPut(dst + WORD, n);
 	lenPut(dst + 2 * WORD, 0);
@@ -875,9 +899,9 @@ export function bytesLent(p: number): Uint8Array {
 	return lentCopy(addrGet(p), lenGet(p + WORD));
 }
 
-/** The text of a copy of the UTF-8 the buffer at `p` views. */
+/** The text of a copy of the UTF-8 the buffer at `p` views, checked as `std.strFromUtf8` checks any. */
 export function strLent(p: number): Str {
-	return strFromRust(lentCopy(addrGet(p), lenGet(p + WORD)));
+	return lentRead(addrGet(p), lenGet(p + WORD), strFromUtf8);
 }
 
 /** A copy of the bytes of the buffer Rust returned at `p`, which it frees. */
@@ -1236,6 +1260,14 @@ function lentSlice(ptr: Addr, len: number, from?: number, to?: number): Uint8Arr
 	return mem().subarray(ptr, ptr + len).slice(from, to);
 }
 
+// `set`, taken at load, which copies at once and runs no JavaScript.
+const setInto = Function.prototype.call.bind(Uint8Array.prototype.set) as (into: Uint8Array, from: Uint8Array) => void;
+
+/** Copy the bytes from `from` of those at `ptr` into all of `into`, as [lentSlice] would without its copy. */
+function lentCopyInto(ptr: Addr, from: number, into: Uint8Array): void {
+	setInto(into, mem().subarray(ptr + from, ptr + from + lengthOf(into)));
+}
+
 /** Only Node reports changes to the engine's external memory. */
 function external(_delta: number): void {}
 // #endregion web lends
@@ -1287,6 +1319,7 @@ class Lent {
 const lender: Lender = {
 	at: (lent, _b, i) => lentByte(current(lent as Lent).ptr, i),
 	slice: (lent, _b, from, to) => lentSlice(current(lent as Lent).ptr, (lent as Lent).length, from, to),
+	copyInto: (lent, _b, from, into) => lentCopyInto(current(lent as Lent).ptr, from, into),
 	clone(lent) {
 		const l = current(lent as Lent);
 		const m = enter();
@@ -1342,6 +1375,16 @@ function lendBytes(p: number, len: number): Bytes {
 /** The text of the buffer Rust returned at `p`, which it frees. */
 export function str(p: number): Str {
 	const out = strLent(p);
+	w[`${inst.prefix}_buf_free`](p);
+	return out;
+}
+
+/**
+ * The string of the text Rust returned at `p`, which it frees: what `toString` and `debug`
+ * give, decoded in place, with no `Str` to discard.
+ */
+export function text(p: number): string {
+	const out = lentRead(addrGet(p), lenGet(p + WORD), (view) => loose.decode(view));
 	w[`${inst.prefix}_buf_free`](p);
 	return out;
 }
@@ -1520,6 +1563,7 @@ function freeToken(t: number): void {
 	inst.tokens.delete(t);
 	relayed();
 	inst.drops.delete(t);
+	inst.frees.delete(t);
 	drop?.();
 }
 
@@ -1535,7 +1579,25 @@ export function jsTake<T>(t: number): T {
 	const value = inst.tokens.get(t) as T;
 	inst.tokens.delete(t);
 	relayed();
+	inst.frees.delete(t);
 	return value;
+}
+
+/**
+ * Run `unload` if the module unloads while Rust still holds the token `t`, once the instance
+ * is torn down: how a host module frees what Rust's drop would have, such as a codec no
+ * collection frees in time. It must not call into the module.
+ */
+export function onTokenUnload(t: number, unload: () => void): void {
+	if (!inst.tokens.has(t)) abort("a JavaScript value Rust holds: its token is no live one");
+	inst.frees.set(t, unload);
+}
+
+/** A token for `value`, as `give`'s, which runs `unload` as `onTokenUnload` does. */
+export function giveUnload(value: unknown, unload: () => void): number {
+	const t = give(value);
+	inst.frees.set(t, unload);
+	return t;
 }
 
 /** Whether `v` is an instance of the global class `name`: never, where this runtime has none. */
@@ -1571,13 +1633,18 @@ export function generation(): number {
 	return gen;
 }
 
+/** Whether the instance of generation `g` is loaded and may run Rust: none of its calls aborted or trapped. */
+export function alive(g: number): boolean {
+	return g === gen && live();
+}
+
 /**
  * Call the C function `f` with `data` from a callback, outside any call into the module, as
  * a host module's wake does: nothing, once the instance of generation `g` was unloaded or
  * aborted. kio's clock advances first, as each call into the module does.
  */
 export function callIn(g: number, f: Addr, data: Addr): void {
-	if (g !== gen || !live()) return;
+	if (!alive(g)) return;
 	const m = enter();
 	try {
 		s.d++;
@@ -1587,6 +1654,7 @@ export function callIn(g: number, f: Addr, data: Addr): void {
 		leave(m);
 	}
 }
+
 // #endregion web host
 
 /** Write at `p` the implementation `value` of a callback interface, which Rust calls through
@@ -1971,9 +2039,13 @@ class Pending<T> {
 	t = 0;
 	polling = false;
 	cancelled = false;
+	/** What it rejects with once cancelled. */
+	reason: unknown = undefined;
 	resolve!: (value: T) => void;
 	reject!: (error: unknown) => void;
 	promise!: Call<T>;
+	/** What `std` undoes as the call settles: its signals' listeners. */
+	settled!: () => void;
 	readonly poll: (f: number, waker: number) => [boolean, T];
 	readonly free: string;
 
@@ -2022,6 +2094,7 @@ class Pending<T> {
 		if (this.f === 0) return;
 		const f = this.f;
 		this.f = 0;
+		this.settled();
 		inst.calls.delete(this as Pending<unknown>);
 		if (--inst.pendingCalls === 0) pends(false);
 		inst.wakes.delete(this.t);
@@ -2038,8 +2111,11 @@ class Pending<T> {
 
 	cancel(): void {
 		this.finish();
+		const reason = this.reason;
+		this.reason = undefined;
+		// A signal shared by calls awaited in turn rejects the later ones before they are awaited.
 		this.promise.catch(() => {});
-		this.reject(new Cancelled());
+		this.reject(reason);
 	}
 }
 
@@ -2054,9 +2130,10 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 		p.reject = reject;
 	}) as Call<T>;
 	p.promise = promise;
-	registerCall(promise, () => {
+	p.settled = registerCall(promise, (reason) => {
 		if (p.f === 0 || p.cancelled) return;
 		p.cancelled = true;
+		p.reason = reason;
 		if (!p.polling) p.cancel();
 	});
 	if (++inst.pendingCalls === 1) pends(true);
@@ -2086,6 +2163,8 @@ type Instance = {
 	/** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
 	readonly tokens: Map<number, unknown>;
 	readonly drops: Map<number, () => void>;
+	/** What each token Rust still holds runs once the instance is torn down, as `onTokenUnload` took it. */
+	readonly frees: Map<number, () => void>;
 	/** What each token's wake calls, and what dropping its last waker calls. */
 	readonly wakes: Map<number, () => void>;
 	/**
@@ -2118,6 +2197,7 @@ function instance(prefix: string, space: string, holders: Readonly<Record<string
 		next: 0,
 		tokens: new Map(),
 		drops: new Map(),
+		frees: new Map(),
 		wakes: new Map(),
 		lentLength: 0,
 		unlentSize: 0,
@@ -2276,7 +2356,8 @@ export async function load(source: Source, glue: Glue): Promise<void> {
 		// left, such as a trap past its `s.d--` on the unloaded exports, survives into it.
 		install(await instantiate(source, glue), glue);
 	} catch (e) {
-		// A refused instance's state, such as a `proc_exit` in its initializer, is not the next one's.
+		// A refused instance's state, such as a `proc_exit` in its initializer, is not the next
+		// one's; the refusal is what the caller hears, not what freeing its tokens threw.
 		reset();
 		throw e;
 	} finally {
@@ -2290,8 +2371,10 @@ let loaded = false;
 /**
  * Tear down the loaded module, live or aborted, so `load` may instantiate it again: every
  * object, bytes, and waker it returned throws once used, and every pending call rejects,
- * with the abort's error if it aborted. It throws while any call into the module or out of
- * it into JavaScript runs, or a load does, and does nothing when no module is loaded.
+ * with the abort's error if it aborted. Once it is torn down, each token Rust still held runs
+ * what `onTokenUnload` took, and an `AggregateError` says which threw. It
+ * throws while any call into the module or out of it into JavaScript runs, or a load does,
+ * and does nothing when no module is loaded.
  */
 export function unload(): void {
 	if (loading) throw new Error("unload: the module is loading");
@@ -2304,17 +2387,24 @@ export function unload(): void {
 	for (const p of inst.calls) {
 		// Rejected, not freed: its future was the instance's.
 		p.f = 0;
+		p.settled();
 		p.promise.catch(() => {});
 		p.reject(error);
 	}
 	if (inst.pendingCalls !== 0) pends(false);
-	reset();
+	const thrown = reset();
+	if (thrown.length !== 0) throw new AggregateError(thrown, "unload: freeing what Rust held threw");
 }
 
-/** Set every binding of an instance as no module is loaded: what `unload` and a refused load leave. */
-function reset(): void {
+/**
+ * Set every binding of an instance as no module is loaded: what `unload` and a refused load
+ * leave. Then each token Rust still held runs what `onTokenUnload` took, each whatever another
+ * throws: what they threw.
+ */
+function reset(): unknown[] {
 	// Its deadlines were the instance's, and a live timer would keep Node's event loop alive.
 	if (inst.deadline !== undefined) clearTimeout(inst.deadline);
+	const { frees } = inst;
 	loaded = false;
 	w = unloadedExports;
 	memory = undefined;
@@ -2327,6 +2417,16 @@ function reset(): void {
 	fn = NO_FNS;
 	inst = instance("", "", {});
 	relayed();
+	// Last, so none sees the old instance, nor can one that throws leave a binding of it behind.
+	const thrown: unknown[] = [];
+	for (const free of frees.values()) {
+		try {
+			free();
+		} catch (e) {
+			thrown.push(e);
+		}
+	}
+	return thrown;
 }
 
 /**
@@ -2348,7 +2448,9 @@ function install(exports: Exports, glue: Glue): void {
 		);
 	}
 	exports._initialize?.();
-	if (exports[`${glue.prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
+	const header = exports[`${glue.prefix}_contract`]() as bigint;
+	const expected = BigInt.asIntN(64, glue.contract);
+	if (header !== expected && ~header !== expected) {
 		throw new Error(`${glue.file} and the module are from different builds`);
 	}
 	if (exports[`${glue.prefix}_std_abi`]() !== glue.stdAbi) {
