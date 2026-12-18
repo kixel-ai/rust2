@@ -1581,9 +1581,21 @@ export function cancelLater(promise: Promise<unknown>): void {
 	if (cancel !== undefined) queueMicrotask(cancel);
 }
 
+/** Run `f` once the loaded instance unloads: the function returned forgets it first. */
+export function onUnload(f: () => void): () => void {
+	const { unloads } = inst;
+	unloads.add(f);
+	return () => unloads.delete(f);
+}
+
 /** The loaded instance's generation, which a host module's callback keeps to wake only that instance. */
 export function generation(): number {
 	return gen;
+}
+
+/** Whether the instance of generation `g` is loaded and may run Rust: none of its calls aborted or trapped. */
+export function alive(g: number): boolean {
+	return g === gen && live();
 }
 
 /**
@@ -1592,7 +1604,7 @@ export function generation(): number {
  * aborted. kio's clock advances first, as each call into the module does.
  */
 export function callIn(g: number, f: Addr, data: Addr): void {
-	if (g !== gen || !live()) return;
+	if (!alive(g)) return;
 	const m = enter();
 	try {
 		s.d++;
@@ -2119,6 +2131,8 @@ type Instance = {
 	readonly streams: readonly [TextDecoder, TextDecoder];
 	/** The one timer the module's clock arms, for the earliest of kio's deadlines, if any, which `reset` clears. */
 	deadline: ReturnType<typeof setTimeout> | undefined;
+	/** What host modules undo as the instance unloads, such as an event listener's add, which `reset` runs. */
+	readonly unloads: Set<() => void>;
 	/** Operations this instance provides to `@rust2/std` ref wrappers. */
 	readonly refOps: RefOps;
 };
@@ -2141,6 +2155,7 @@ function instance(prefix: string, space: string, holders: Readonly<Record<string
 		text: { out: "", err: "" },
 		streams: [new TextDecoder("utf-8", { ignoreBOM: true }), new TextDecoder("utf-8", { ignoreBOM: true })],
 		deadline: undefined,
+		unloads: new Set(),
 		refOps: makeRefOps(gen),
 	};
 }
@@ -2330,6 +2345,7 @@ export function unload(): void {
 function reset(): void {
 	// Its deadlines were the instance's, and a live timer would keep Node's event loop alive.
 	if (inst.deadline !== undefined) clearTimeout(inst.deadline);
+	const { unloads } = inst;
 	loaded = false;
 	w = unloadedExports;
 	memory = undefined;
@@ -2342,6 +2358,8 @@ function reset(): void {
 	fn = NO_FNS;
 	inst = instance("", "", {});
 	relayed();
+	// Last, so one that throws leaves no binding of the old instance behind, nor itself.
+	for (const f of unloads) f();
 }
 
 /**

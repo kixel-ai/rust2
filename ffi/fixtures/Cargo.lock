@@ -394,6 +394,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "message-fixture"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "rust2-web-message",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -464,6 +472,23 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 [[package]]
 name = "rust2-web-host"
 version = "0.0.0"
+
+[[package]]
+name = "rust2-web-message"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "rust2-web-message-derive",
+]
+
+[[package]]
+name = "rust2-web-message-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "rustc_version"

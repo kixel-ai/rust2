@@ -4551,7 +4551,9 @@ export declare function isInstance(v: unknown, name: string): boolean;
 export declare function jsCheck<T>(v: T, name: string): T;
 export declare function textAt(p: Addr, len: number): string;
 export declare function cancelLater(promise: Promise<unknown>): void;
+export declare function onUnload(f: () => void): () => void;
 export declare function generation(): number;
+export declare function alive(g: number): boolean;
 export declare function callIn(g: number, f: Addr, data: Addr): void;
 export declare function callbackPut(p: number, vtable: Addr, value: {
     close?(): void;

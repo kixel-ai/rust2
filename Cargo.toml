@@ -28,6 +28,8 @@ members = [
     "web/host",
     "web/kodecs",
     "web/kodecs/harness",
+    "web/message",
+    "web/message/derive",
     "web/zlib",
     "wire",
 ]

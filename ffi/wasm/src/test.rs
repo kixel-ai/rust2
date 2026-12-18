@@ -24,6 +24,19 @@ fn host_lists_each_module_and_its_functions() {
 		imports["rust2-web/promise@1"],
 		["promise_watch", "promise_poll", "promise_cancel"]
 	);
+	assert_eq!(
+		imports["rust2-web/message@1"],
+		[
+			"message_post",
+			"message_listen",
+			"message_poll",
+			"message_read",
+			"message_scope",
+			"buffer_new",
+			"buffer_len",
+			"buffer_read"
+		]
+	);
 	// host.ts's own `imports` names every module it holds, as the binding's does.
 	let tail = &HOST[HOST.rfind("export const imports").unwrap()..];
 	for name in imports.keys() {

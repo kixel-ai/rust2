@@ -4413,7 +4413,7 @@ fn web_clock() {
 	}
 }
 
-/// The host fixture's web binding, beside a copy of `tests/host.ts` type-checked by `tsc`,
+/// A fixture's web binding, beside a copy of its `tests/<fixture>.ts` type-checked by `tsc`,
 /// and its module, as [`clock_web`] builds the clock fixture's.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct HostWeb {
@@ -4421,53 +4421,69 @@ struct HostWeb {
 	wasm: PathBuf,
 }
 
+/// The host fixture's [`HostWeb`]: it reaches the handle and promise host modules, through
+/// `Js`'s drop and `JsPromise`.
 fn host_web() -> &'static HostWeb {
 	static BUILT: OnceLock<HostWeb> = OnceLock::new();
 	TESTS.once(&BUILT, "host-web", || {
-		let root = scratch().join("host");
-		let out = root.join("out");
-		export("host", &out, &[WEB], &[]);
-		// It reaches both host modules, through `Js`'s drop and `JsPromise`, so its binding
-		// carries both, and each only once.
-		let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
-		for module in host_modules() {
-			let region = format!("// #region host {module}\n");
-			assert_eq!(
-				host.matches(&region).count(),
-				1,
-				"the binding's host.ts carries {module}:\n{host}"
-			);
-		}
-		let target = root.join("glue-web");
-		run(cargo()
-			.args(["build", "--quiet", "--locked", "--manifest-path"])
-			.arg(out.join("Cargo.toml"))
-			.arg("--target-dir")
-			.arg(&target)
-			.args(["--target", WEB, "--features", "web"])
-			.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
-		let dir = root.join("web");
-		step::mirror(&out.join("web"), &dir.join("web"));
-		install_std(&dir);
-		step::copy(&manifest_dir().join("tests").join("host.ts"), &dir.join("host.ts"));
-		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],"#;
-		assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
-		step::write(
-			&dir.join("tsconfig.json"),
-			TSCONFIG.replace(files, r#""include": ["host.ts", "web/*.ts"],"#),
-		);
-		replayed(
-			"tsc/web-host",
-			&[&dir],
-			Command::new("tsc").arg("-p").arg(&dir),
-			true,
-			false,
-		);
-		HostWeb {
-			dir,
-			wasm: target.join(WEB).join("debug").join("host.wasm"),
-		}
+		fixture_web("host", &["rust2-web/handle@1", "rust2-web/promise@1"])
 	})
+}
+
+/// The message fixture's [`HostWeb`]: it reaches the handle host module, through `Js`'s
+/// drop, and the message one, through rust2-web-message, but no promise.
+fn message_web() -> &'static HostWeb {
+	static BUILT: OnceLock<HostWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "message-web", || {
+		fixture_web("message", &["rust2-web/handle@1", "rust2-web/message@1"])
+	})
+}
+
+/// Export `fixture` for the web, checking its binding's `host.ts` carries each host module
+/// of `reached` once and no other, and build its module and glue.
+fn fixture_web(fixture: &str, reached: &[&str]) -> HostWeb {
+	let root = scratch().join(fixture);
+	let out = root.join("out");
+	export(fixture, &out, &[WEB], &[]);
+	let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
+	for module in host_modules() {
+		let region = format!("// #region host {module}\n");
+		assert_eq!(
+			host.matches(&region).count(),
+			usize::from(reached.contains(&module.as_str())),
+			"the {fixture} binding's host.ts carries {module} as often as it reaches it:\n{host}"
+		);
+	}
+	let target = root.join("glue-web");
+	run(cargo()
+		.args(["build", "--quiet", "--locked", "--manifest-path"])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(&target)
+		.args(["--target", WEB, "--features", "web"])
+		.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
+	let dir = root.join("web");
+	step::mirror(&out.join("web"), &dir.join("web"));
+	install_std(&dir);
+	let script = format!("{fixture}.ts");
+	step::copy(&manifest_dir().join("tests").join(&script), &dir.join(&script));
+	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "ts_surface.ts", "web/*.ts"],"#;
+	assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
+	step::write(
+		&dir.join("tsconfig.json"),
+		TSCONFIG.replace(files, &format!(r#""include": ["{script}", "web/*.ts"],"#)),
+	);
+	replayed(
+		&format!("tsc/web-{fixture}"),
+		&[&dir],
+		Command::new("tsc").arg("-p").arg(&dir),
+		true,
+		false,
+	);
+	HostWeb {
+		dir,
+		wasm: target.join(WEB).join("debug").join(format!("{fixture}.wasm")),
+	}
 }
 
 /// The host fixture exported for this host instead, whose every binding but the web's leaves
@@ -4528,6 +4544,26 @@ fn web_host() {
 		}
 		let ran = run(cmd.arg("host.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
 		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s host");
+	}
+}
+
+/// Typed messages a crate posts and receives through rust2-web-message, on Node, Deno, and
+/// Bun across a `MessageChannel`: each packs as the plain value TypeScript names and
+/// returns exactly, a value of another shape fails to unpack, an object it holds is
+/// transferred, detaching the sender's, and a dropped or unloaded receiver stops listening.
+#[test]
+fn web_message() {
+	let web = message_web();
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("message.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s message");
 	}
 }
 
@@ -4975,6 +5011,35 @@ fn host_browsers() {
 		let line = String::from_utf8_lossy(&output.stdout);
 		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
 		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s host: {ran}");
+	}
+}
+
+/// `web_message`'s check in headless Chromium, Firefox, and WebKit, as `host_browsers` runs
+/// `web_host`'s, adding a real `Worker` whose own module answers through its global scope,
+/// and the browser's own transferables: a `ReadableStream`, a `VideoFrame`, and an
+/// `OffscreenCanvas`.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn message_browsers() {
+	let web = message_web();
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("message")
+			.arg(&web.wasm)
+			.arg(scratch().join("message").join(format!("{browser}-{lowering}")))
+			.arg("-"));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(
+			ran["ok"] == true && ran["stdout"] == "ok\n",
+			"{browser}'s message: {ran}"
+		);
 	}
 }
 

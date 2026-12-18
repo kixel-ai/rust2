@@ -2223,7 +2223,9 @@ consumers, so neither waits on a registry.
   implements at the span of the call reaching it, and the binding's `host.ts` carries only
   the regions reached, so a module reaching none ships none of their JavaScript. A host
   module calls back in, as a promise's wake does, only on a microtask, never inside a call,
-  and only into the instance it was called from, none once that unloads.
+  and only into the instance it was called from, none once that unloads, when what it
+  added, such as an event listener, is removed. [`rust2-web-message`](../web/message/README.md)
+  posts typed messages to ports and workers through one, `rust2-web/message@1`.
 - **The API** is rust2-ts's shape: each type is a module of its own, `web/<Type>.ts`, which
   exports the type by its name and its functions, each taking `self` first, so a caller
   writes `import * as Counter from "./web/Counter.ts"` and `Counter.get(c)`, and a bundler
