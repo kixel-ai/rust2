@@ -15,7 +15,3 @@ Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan
 - Accept owned object handles directly in `&T` / `&mut T` parameters through a single function signature (`Foo | Ref[Foo] | RefMut[Foo]` for `&T` and `Foo | RefMut[Foo]` for `&mut T` in `.pyi` stubs). The CPython adapter produces a call-scoped null-lender `std_ref` only at the FFI call site (never stored as a raw `std_ref`, while any variable typed `Ref[Foo]` holds the managed wrapper object). Keep [PR #1322](https://github.com/kixel-ai/rust2/pull/1322)'s round-3 strict `.as_ref()` for shared value/container parameters outside the view and automatic-copy rules (`record`, `std.Str`, `&Vec<T>`, `&[u8]`, `&[T]`, `&Bytes`; non-escaping sync `&T` value parameters follow [the call-scoped view rule](/bench/ffi/views.md#parameter-rule)) and `.as_mut()` for non-container `&mut` values, leaving `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles to [mut-containers](/quest/m1/ffi-rs/mut-containers.md).
 - Keep the already-landed runtime-checked constructors for `NonZero<T>`, `char`, and `std.Str` ([PR #1518](https://github.com/kixel-ai/rust2/pull/1518)), using `typing.NewType` only in `.pyi` stubs where static nominal separation helps.
 - Update Python surface snapshots, `ffi/README.md`, and tests (including `mypy`/`pyright` negative tests proving calling `T`'s methods on `Loan[T]` before `with` entry fails).
-
-## Required
-
-- [shared C adapter](/quest/m1/ffi-refs/non-escaping-spike.md) - supplies per-argument view and checked-reference tags

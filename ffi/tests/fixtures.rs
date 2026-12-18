@@ -866,6 +866,10 @@ fn typed_refs(api: &HostGlue) {
 		"api_Book_pages_ref(api_Book_as_ref(book), &status)",
 	));
 	for (i, (call, expected)) in [
+		("api_len_ref((api_str_arg){.is_view = true, .view = buf}, &status)", "api_bytes_arg"),
+		("api_Shelf_titled_ref(api_Shelf_as_ref(shelf), (api_str_arg){.is_view = true, .view = buf}, &status)", "std_str_ref"),
+		("api_parse_cert_ref((api_str_arg){.is_view = true, .view = buf}, NULL, NULL, &status)", "std_str_ref"),
+		("api_byte_len_ref((api_bytes_arg){.is_view = true, .view = buf}, &status)", "std_bytes_ref"),
 		("api_first_word_ref(api_buf_as_ref(buf), &status)", "std_str_ref"),
 		("api_vec_view_ref(api_bytes_as_ref(buf), &status)", "api_vec_u8_ref"),
 		("api_bytes_view_ref(api_buf_as_ref(buf), &status)", "api_bytes_ref"),
@@ -881,15 +885,15 @@ fn typed_refs(api: &HostGlue) {
 		("api_Book_pages_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
 		("api_Book_pages_ref(api_buf_as_ref(buf), &status)", "api_Book_ref"),
 		(
-			"api_Book_retitle_ref(api_Book_as_ref(book), api_str_as_ref(buf), &status)",
+			"api_Book_retitle_ref(api_Book_as_ref(book), (api_str_arg){.loan = api_str_as_ref(buf)}, &status)",
 			"api_Book_mut",
 		),
 		(
-			"api_Book_retitle_ref(api_Shelf_as_mut(shelf), api_str_as_ref(buf), &status)",
+			"api_Book_retitle_ref(api_Shelf_as_mut(shelf), (api_str_arg){.loan = api_str_as_ref(buf)}, &status)",
 			"api_Book_mut",
 		),
 		(
-			"api_Book_retitle_ref(api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status), api_str_as_ref(buf), &status)",
+			"api_Book_retitle_ref(api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status), (api_str_arg){.loan = api_str_as_ref(buf)}, &status)",
 			"api_Book_mut",
 		),
 		("api_Book_clone_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
@@ -6319,16 +6323,27 @@ impl LockBase {
 		);
 	}
 
-	/// A baseline from before an export stamped the C ABI's rules, when a call took a status
-	/// only for a handle some export borrowed exclusively, moved, or lent, breaks at each
-	/// object no export did, whose calls each gain one, and at no other.
-	fn unstamped(&self) {
+	/// A checked-only baseline loses the old argument shape. An unstamped
+	/// baseline also predates a status on every call taking a handle.
+	fn rule_changes(&self) {
 		let LockBase {
 			dir, targets, before, ..
 		} = self;
 		let targets: &[&str] = targets;
 		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
-		assert_eq!(json["rules"], 3, "the baseline is stamped");
+		assert_eq!(json["rules"], 4, "the baseline is stamped");
+		json["rules"] = 3.into();
+		let path = dir.join("checked.json");
+		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("checked");
+		let output = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&path]);
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			stderr.contains("text, key, what it returns, and now text, key (view or loan), what it returns"),
+			"{stderr}"
+		);
+
 		json.as_object_mut().unwrap().remove("rules");
 		let path = dir.join("unstamped.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
@@ -6346,7 +6361,7 @@ impl LockBase {
 		// `Meter::add` borrows a meter exclusively, so each call took a status already.
 		assert!(!predates("lock::Meter"), "{stderr}");
 		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
-		json["rules"] = 4.into();
+		json["rules"] = 5.into();
 		let path = dir.join("later.json");
 		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
 		let args = ["--baseline".as_ref(), path.as_os_str()];
@@ -6355,7 +6370,7 @@ impl LockBase {
 		assert!(!output.status.success(), "a later baseline passed");
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(
-			stderr.contains("follows the C ABI's rules 4, which a later rust2-ffi wrote"),
+			stderr.contains("follows the C ABI's rules 5, which a later rust2-ffi wrote"),
 			"{stderr}"
 		);
 	}
@@ -6479,6 +6494,10 @@ impl LockBase {
 			"a broken export wrote its API"
 		);
 		let errors = errors(&next).join("\n") + "\n";
+		assert!(
+			errors.contains("text, key (view or loan), what it returns, and now text, key, what it returns"),
+			"{errors}"
+		);
 		let expected = manifest_dir().join("fixtures/lock/expected.txt");
 		let source = "lock/src/lib.rs";
 		if std::env::var_os("UPDATE_EXPECT").is_some() {
@@ -6522,7 +6541,7 @@ fn lock() {
 		Box::new(|| base.older()),
 		Box::new(|| base.added()),
 		Box::new(|| base.legacy()),
-		Box::new(|| base.unstamped()),
+		Box::new(|| base.rule_changes()),
 		Box::new(|| base.respelled()),
 		Box::new(|| base.renames()),
 		Box::new(|| base.closures()),

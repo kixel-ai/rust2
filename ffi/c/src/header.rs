@@ -393,6 +393,14 @@ impl<'a> Header<'a> {
 			self.line(format!("/** Free only an owning conversion, never a borrow returned by a call. */\nvoid {stem}_ref_free({stem}_ref value);\n"));
 		}
 
+		for (name, (view, loan)) in &abi.views {
+			let view = self.decl(view, "view");
+			let loan = self.decl(loan, "loan");
+			self.line(format!(
+				"/** Set is_view for view, otherwise pass a checked loan. Record and non-block slice views\n * are converted at call entry on every call, copying owned fields into call-local Rust storage.\n * Keep all view storage live, aligned, stable and immutable through return, including during\n * callbacks and on other threads. The caller keeps every owner, even inside a view. Use the\n * referent's _as_ref conversion to reuse storage. The stable-storage contract leaves room for\n * an in-place conversion later without an ABI break. */\ntypedef struct {name} {{\n\tbool is_view;\n\tunion {{\n\t\t{view};\n\t\t{loan};\n\t}};\n}} {name};\n"
+			));
+		}
+
 		for (stem, output) in &abi.outputs {
 			self.output(stem, output);
 		}
@@ -993,7 +1001,7 @@ typedef struct {future} {{
 			);
 			if (twin.params.iter()).any(|lent| matches!(lent, Some(abi::Lent::Str | abi::Lent::Bytes))) {
 				docs.push_str(&format!(
-					" It takes str as a std_str_ref, which {p}_str_as_ref makes of an owned buffer, and each [u8] as a std_bytes_ref, which {p}_buf_as_ref makes, or either as a _ref function returned it.",
+					" A checked str loan is a std_str_ref, which {p}_str_as_ref makes of an owned buffer, and a checked [u8] loan is a std_bytes_ref, which {p}_buf_as_ref makes, or either as a _ref function returned it.",
 					p = self.abi.prefix
 				));
 			}
@@ -1066,7 +1074,7 @@ pub fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 		},
 		Ty::Future(n) => format!("{n} *{name}"),
 		Ty::Waker => space(&abi::std_c("waker")),
-		Ty::Ref(n) => space(n),
+		Ty::View(n) | Ty::Ref(n) => space(n),
 		Ty::BytesRef => space(&abi::std_c("bytes_ref")),
 		Ty::StrRef => space(&abi::std_c("str_ref")),
 		Ty::ForeignFuture => space(&abi::std_c("foreign_future")),

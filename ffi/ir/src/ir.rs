@@ -205,6 +205,73 @@ impl Api {
 		}
 	}
 
+	/// Whether a shared parameter can borrow a caller's value just for this call.
+	/// The extractor interns or rejects stored inputs and traces outlives bounds
+	/// to each result slot, including converted returns and borrowed errors.
+	pub fn call_view(&self, function: &Function, n: usize) -> bool {
+		let param = &function.params[n];
+		let Type::Ref(Mutability::Not, inner) = &param.ty else {
+			return false;
+		};
+		// Only a scalar has the older single lender list. A missing tuple
+		// component or error in an extracted signature is not proof of absence.
+		// Synthetic FromStr calls cannot lend their input by the trait signature.
+		if function.future
+			|| param.interned
+			|| (function.access == Access::Call
+				&& (matches!(function.ok, Type::Tuple(_)) || function.err.is_some())
+				&& function.loans.len() != function.slots().count())
+			|| function.slots().any(|(_, lenders, _)| lenders.contains(&Arg::Param(n)))
+		{
+			return false;
+		}
+		match &**inner {
+			Type::Str | Type::Slice => true,
+			Type::Record(_) | Type::List(Collection::Slice, _) => {
+				!self.auto_copy(inner) && self.view_value(inner, &mut std::collections::HashSet::new())
+			}
+			_ => false,
+		}
+	}
+
+	// Reconstruct only values whose entire representation can be read without
+	// moving a handle, borrowing hidden storage or running foreign code.
+	fn view_value(&self, ty: &Type, seen: &mut std::collections::HashSet<(bool, usize)>) -> bool {
+		match ty {
+			Type::Record(i) => {
+				let record = &self.records[*i];
+				!record.traits.borrows
+					&& (!seen.insert((false, *i)) || record.fields.iter().all(|f| self.view_value(&f.ty, seen)))
+			}
+			Type::Enum(i) => {
+				let e = &self.enums[*i];
+				!e.traits.borrows
+					&& (!seen.insert((true, *i))
+						|| e.variants
+							.iter()
+							.flat_map(|v| &v.fields)
+							.all(|f| self.view_value(&f.ty, seen)))
+			}
+			// Rebuilding a map, set or heap can reorder items and call user Hash or Ord.
+			Type::List(
+				Collection::Vec
+				| Collection::Slice
+				| Collection::Box
+				| Collection::Array(_)
+				| Collection::VecDeque
+				| Collection::SmallVec(_),
+				t,
+			)
+			| Type::Box(t)
+			| Type::Option(t) => self.view_value(t, seen),
+			Type::Result(ok, err) => self.view_value(ok, seen) && self.view_value(err, seen),
+			Type::Tuple(parts) => parts.iter().all(|t| self.view_value(t, seen)),
+			Type::String | Type::Vec | Type::Bytes | Type::PathBuf | Type::Range(_) => true,
+			Type::Object(_) => false,
+			_ => self.auto_copy(ty),
+		}
+	}
+
 	/// Whether a value of `ty` holds a float anywhere, its records' and enums' included, so a
 	/// language comparing it itself must use IEEE `==`, as Rust does: NaN unequal even to
 	/// itself, and -0.0 equal to 0.0.

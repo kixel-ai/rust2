@@ -40,10 +40,10 @@ Never invent a null-lender `std_ref` for a view. [Ref::is_owned](/ffi/std/refs.r
 already interprets that as an owned handle. Buffer loans require a lender.
 View storage must be non-consuming. [Buf::hold](/ffi/std/lib.rs#L723) consumes
 an owned buffer, so it cannot borrow one on behalf of the temporary arm.
-The prototype dispatches to existing generated functions, with no ABI change.
+The original prototype dispatched to existing generated functions.
 For several arguments, select each arm independently inside one adapter, retaining
 all guards until return. Whole-function plain and checked twins alone cannot
-express mixed inputs without combinatorial overloads. The [shared C adapter](/quest/m1/ffi-refs/non-escaping-spike.md)
+express mixed inputs without combinatorial overloads. The [shared C adapter](/ffi/README.md)
 adds these tags to checked twins before any of the six bindings migrate.
 [Python](/ffi/py/src/lib.rs) and [Kotlin](/ffi/kt/src/lib.rs) also call generated
 C functions internally.
@@ -67,7 +67,7 @@ production bindings.
 | Python | A typed union and a runtime type check. Retain immutable bytes or cached UTF-8. As in [bytes_in](/ffi/py/runtime/python.rs), retain a Rust memoryview's backing owner and copy other buffers under the GIL before releasing it. |
 | TypeScript | Discriminate branded checked values and references in the adapter. Use validated text and immutable storage. Copy into stable Wasm memory or native scratch when detachment, growth, sharing or reentry can invalidate a JS view. |
 
-## Measurements
+## Prototype measurements
 
 Each cell is **wall ns / thread CPU ns / instructions per call / allocations per
 batch**. A batch makes one or 32 calls on the same source. Plain calls generated
@@ -151,7 +151,12 @@ selection. Measure that implementation before assuming it recovers the gap.
 
 ## Reproduce
 
-From the repo root on desktop with the pinned bench shell (GCC for `noipa`, glibc and `RUST2_VALGRIND_INCLUDE` for the hooks). The scratch justfile selects the fixture in place
+The current driver measures the legacy plain call and both arms of the generated
+checked twin, labeled View and Loan. Loan includes conversion and release once
+per batch. The tables above describe the earlier four-mode prototype and are
+not timings of the generated adapter.
+
+From the repo root on desktop with the pinned bench shell (glibc and `RUST2_VALGRIND_INCLUDE` for the hooks). The scratch justfile selects the fixture in place
 of the moq programs for the existing count recipe. Raw results stay under
 `.tmp/views/`. Choose an available CPU in [run.sh](views/run.sh) on other hosts.
 

@@ -16,12 +16,12 @@ def rows(name):
 for lang in ("c", "python"):
     rounds = [rows(f"{lang}.{i}") for i in range(1, 6)]
     allocations = rows(f"{lang}.alloc")
-    print("| Binding | Input | Calls | Plain | View | Strict | Forward |")
-    print("|---|---|---:|---:|---:|---:|---:|")
+    print("| Binding | Input | Calls | Plain | View | Loan |")
+    print("|---|---|---:|---:|---:|---:|")
     for shape in ("text", "bytes", "record", "words", "pairs"):
         for n in (1, 32):
             cells = []
-            for path in ("plain", "view", "strict", "forward"):
+            for path in ("plain", "view", "loan"):
                 key = f"{shape}-{path}-{n}"
                 wall, cpu = map(median, zip(*(r[key] for r in rounds), strict=True))
                 metric, = counts[f"bench/ffi/views/main.c::{lang}::{key}"].values()

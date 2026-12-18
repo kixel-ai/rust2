@@ -28,10 +28,6 @@ Implementation:
 Decided 2026-12-17 (maintainer, `/quest-plan` in `rust2`):
 - ✅ Promoted into `m0/web/` as part of the `rust2-wasm`-for-`moq` Phase 1 critical path (ahead of non-web FFI targets, `rust-wire`, `vango`, and `rust2-release`) so `moq` can retire its ~95k LOC JS protocol port first.
 
-## Waiting
-
-- kixel-ai/rust2: [shared C adapter PR #1968](https://github.com/kixel-ai/rust2/pull/1968) merges (supplying per-argument view and checked-reference tags from `quest/m1/ffi-refs/non-escaping-spike.md`, which remains in `m1` while claimed on that open PR). Check that `quest/m1/ffi-refs/non-escaping-spike.md` is deleted on `main`.
-
 ## Related
 
 - [Rewrite rust2-node as a direct native Node-API binding](/quest/m1/node-native-api.md) - replaces Node's JS call adapter directly over the `std_ref` ABI this quest migrates onto

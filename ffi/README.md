@@ -536,7 +536,23 @@ in the [generation benchmark](../bench/generation/README.md).
   or top-level `&T` or `&mut T` crosses as a typed `<T>_ref` or `<T>_mut`. The types
   distinguish Rust referents even when their C values look alike. For example,
   `&String`, `&Vec<u8>`, `&Bytes`, `&str`, and `&[u8]` use distinct wrappers.
-  An interned input keeps its buffer form. A returned borrow or an `Option` of one
+  An interned input keeps its buffer form.
+- **Call-scoped views** let each eligible argument of a synchronous `_ref` call
+  take either a temporary value or the same checked loan as before. For example,
+  `api_find_ref((api_bytes_arg){.is_view = true, .view = haystack}, (api_bytes_arg){.loan = needle}, &status)`
+  searches a temporary buffer with a reusable checked needle. Set `is_view` only
+  for the `view` union member. Keep the view's storage aligned, unchanged and at
+  a stable address until the call returns, even across callbacks and on other
+  threads. The caller retains every owner, including buffers nested in records.
+  Rust converts record and non-block slice views at entry on every call, copying
+  owned fields. For repeated calls, convert once with `<T>_as_ref` and pass the
+  resulting `loan`. Stable storage lets Rust borrow in place in a future release
+  without changing the ABI.
+  This applies to shared text, byte slices, plain records and slices whose
+  conversion moves no handles, only when the input lends to no return slot,
+  including tuple elements and errors. Receivers, mutable loans, futures and
+  automatic copies keep their existing forms.
+- **Returned loans** cross directly. A returned borrow or an `Option` of one
   passes directly to another twin without a copy,
   lent from those arguments its signature ties to the return, through its bounds and those its
   types imply too (`&'b Tag<'a>` implies `'a: 'b`), from an object taking a lifetime the return

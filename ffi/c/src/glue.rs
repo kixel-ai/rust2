@@ -505,7 +505,7 @@ pub fn rs(ty: &Ty) -> String {
 		Ty::IpAddr(Family::Any) => "rt::IpAddr".to_string(),
 		Ty::IpAddr(Family::V4) => "rt::Ipv4Addr".to_string(),
 		Ty::IpAddr(Family::V6) => "rt::Ipv6Addr".to_string(),
-		Ty::Struct(name) => name.clone(),
+		Ty::Struct(name) | Ty::View(name) => name.clone(),
 		// A C enum is an `int`.
 		Ty::Enum(_) | Ty::Poll | Ty::Status => "i32".to_string(),
 		Ty::Handle { .. } => "*const ::std::ffi::c_void".to_string(),
@@ -2205,6 +2205,17 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for i in 0..api.enums.len() {
 			self.enumeration(i);
 		}
+		if !self.abi.views.is_empty() {
+			self.line(
+				"#[repr(C)]\n#[derive(Clone, Copy)]\npub union ViewValue<V: Copy, R: Copy> {\n\tpub view: V,\n\tpub loan: R,\n}\n",
+			);
+			for (name, (view, loan)) in &self.abi.views {
+				self.line(format!(
+					"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n\tpub is_view: bool,\n\tpub value: ViewValue<{}, {}>,\n}}\n",
+					rs(view), rs(loan)
+				));
+			}
+		}
 		// An owning conversion uses the same node, checks and future guards as an
 		// object handle. Only the conversion is freed, never a loan a call returned.
 		self.c_only = true;
@@ -3745,15 +3756,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					}
 					let at = borrowed(n);
 					let made = match (&param.ty, held_object) {
-						(Type::Ref(m, _), _) if let Some(lent) = at => match lent {
+						(Type::Ref(_, inner), _) if matches!(c_ty, Ty::View(_)) => self.call_view(inner, n),
+						(Type::Ref(m, inner), _) if let Some(lent) = at => match lent {
 							abi::Lent::Object(j) => {
 								self.held(*j, *m, &format!("p{n}"), &format!("a{n}"), function.future)
 							}
-							abi::Lent::Value(ty) => {
-								self.held_value(ty, *m, &format!("p{n}"), &format!("a{n}"), function.future)
-							}
-							abi::Lent::Str => self.held_bytes("UsedStr", &format!("p{n}"), &format!("a{n}")),
-							abi::Lent::Bytes => self.held_bytes("UsedBytes", &format!("p{n}"), &format!("a{n}")),
+							_ => self.held_value(inner, *m, &format!("p{n}"), &format!("a{n}"), function.future),
 						},
 						(Type::Object(j), Some(_)) if self.ends(function, *j) => {
 							ended.push(format!(
@@ -4231,9 +4239,11 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		(String::new(), format!("{binding} {local} = {held};"), pass)
 	}
 
-	/// Hold a converted value or a returned borrow of exactly the same Rust type.
-	fn held_value(&self, ty: &Type, m: Mutability, c: &str, local: &str, future: bool) -> (String, String, String) {
+	/// Both checked-only arguments and the loan arm enter the same guard.
+	fn value_guard(&self, ty: &Type, m: Mutability, c: &str, future: bool) -> String {
 		let used = match ty {
+			Type::Str => format!("rt::UsedStr::of({c}, w)"),
+			Type::Slice => format!("rt::UsedBytes::of({c}, w)"),
 			Type::List(Collection::Slice, item) => format!("rt::UsedSlice::<{}>::of({c}, w)", self.rust(item)),
 			_ => {
 				let method = if m == Mutability::Mut { "used_mut" } else { "used" };
@@ -4245,7 +4255,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				format!("rt::Object::<{}>::{method}{suffix}({c}, w{extra})", self.rust(ty))
 			}
 		};
-		let guard = self.checked(&format!("unsafe {{ {used} }}"));
+		self.checked(&format!("unsafe {{ {used} }}"))
+	}
+
+	/// Hold a converted value or a returned borrow of exactly the same Rust type.
+	fn held_value(&self, ty: &Type, m: Mutability, c: &str, local: &str, future: bool) -> (String, String, String) {
+		let guard = self.value_guard(ty, m, c, future);
 		let mutable = if m == Mutability::Mut { "mut " } else { "" };
 		(
 			String::new(),
@@ -4254,12 +4269,21 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		)
 	}
 
-	/// The `&str` or `&[u8]` a twin takes as the `std_str_ref` or `std_bytes_ref` `c`, which
-	/// the runtime's `used` borrows into `local`: the statement binding it, and the expression
-	/// passing it.
-	fn held_bytes(&self, used: &str, c: &str, local: &str) -> (String, String, String) {
-		let held = self.checked(&format!("unsafe {{ rt::{used}::of({c}, w) }}"));
-		(String::new(), format!("let {local} = {held};"), format!("&*{local}"))
+	/// Only the selected storage is initialized. Both locals live in the call's
+	/// scope so later checks, callbacks and return conversion keep it borrowed.
+	fn call_view(&self, ty: &Type, n: usize) -> (String, String, String) {
+		let guard = self.value_guard(ty, Mutability::Not, &format!("p{n}.value.loan"), false);
+		let view = match ty {
+			Type::Str => "unsafe { view.str(w) }".to_string(),
+			Type::Slice => "unsafe { view.bytes(w) }".to_string(),
+			_ if ty.block().is_some() => "unsafe { view.items(w) }".to_string(),
+			_ => format!("&{}", self.lift(ty, "view", "false")),
+		};
+		let rust = self.rust(ty);
+		let stmt = format!(
+			"let view;\n\tlet loan;\n\t// SAFETY: C initializes the tagged member and lends all view storage through return.\n\tlet a{n}: &{rust} = if p{n}.is_view {{\n\t\tview = unsafe {{ p{n}.value.view }};\n\t\t{view}\n\t}} else {{\n\t\tloan = {guard};\n\t\t&*loan\n\t}};"
+		);
+		(String::new(), stmt, format!("a{n}"))
 	}
 
 	/// Read all the returned references before reborrowing any mutable lender.

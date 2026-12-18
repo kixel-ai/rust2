@@ -5,9 +5,9 @@
 #include <time.h>
 
 enum shape { TEXT, BYTES, RECORD, WORDS, PAIRS };
-enum mode { PLAIN, VIEW, STRICT, FORWARD };
+enum mode { PLAIN, VIEW, LOAN };
 static const char *shapes[] = {"text", "bytes", "record", "words", "pairs"};
-static const char *modes[] = {"plain", "view", "strict", "forward"};
+static const char *modes[] = {"plain", "view", "loan"};
 
 enum { N = 32 };
 typedef union {
@@ -67,39 +67,22 @@ static uint32_t plain(enum shape s, Input in) {
 	abort();
 }
 
-static uint32_t checked(enum shape s, Loan r) {
+static uint32_t call(enum shape s, enum mode m, Input in, Loan r) {
+	if (m == PLAIN) return plain(s, in);
 	std_status status = 0;
 	uint32_t v;
+#define ARG(type, field, input) (m == VIEW ? (type){.is_view = true, .view = in.input} : (type){.loan = r.field})
 	switch (s) {
-	case TEXT: v = views_text_ref(r.text, &status); break;
-	case BYTES: v = views_bytes_ref(r.bytes, &status); break;
-	case RECORD: v = views_record_ref(r.record, &status); break;
-	case WORDS: v = views_words_ref(r.words, &status); break;
-	case PAIRS: v = views_pairs_ref(r.pairs, &status); break;
+	case TEXT: v = views_text_ref(ARG(views_str_arg, text, buf), &status); break;
+	case BYTES: v = views_bytes_ref(ARG(views_bytes_arg, bytes, buf), &status); break;
+	case RECORD: v = views_record_ref(ARG(views_Pair_arg, record, record), &status); break;
+	case WORDS: v = views_words_ref(ARG(views_slice_u32_arg, words, words), &status); break;
+	case PAIRS: v = views_pairs_ref(ARG(views_slice_Pair_arg, pairs, pairs), &status); break;
 	default: abort();
 	}
+#undef ARG
 	if (status) abort();
 	return v;
-}
-
-// A stack argument, never a std_ref. Keep both arms live across optimization.
-typedef struct {
-	enum { TEMPORARY, CHECKED } kind;
-	union { Input input; Loan loan; };
-} Argument;
-
-__attribute__((noipa)) static uint32_t dispatch(enum shape s, Argument a) {
-	return a.kind == TEMPORARY ? plain(s, a.input) : checked(s, a.loan);
-}
-
-static uint32_t call(enum shape s, enum mode m, Input in, Loan r) {
-	switch (m) {
-	case PLAIN: return plain(s, in);
-	case STRICT: return checked(s, r);
-	case VIEW: return dispatch(s, (Argument){.kind = TEMPORARY, .input = in});
-	case FORWARD: return dispatch(s, (Argument){.kind = CHECKED, .loan = r});
-	}
-	abort();
 }
 
 typedef struct {
@@ -159,9 +142,8 @@ static PyObject *read_value(PyObject *self, PyObject *obj) {
 	Storage tmp;
 	Input in = {0};
 	Loan r = {0};
-	enum mode m = mode == FORWARD ? VIEW : mode;
-	if (m == VIEW && PyCapsule_CheckExact(obj)) m = FORWARD;
-	if (m == FORWARD || m == STRICT) r = *(Loan *)PyCapsule_GetPointer(obj, "loan");
+	enum mode m = mode == PLAIN ? PLAIN : PyCapsule_CheckExact(obj) ? LOAN : VIEW;
+	if (m == LOAN) r = *(Loan *)PyCapsule_GetPointer(obj, "loan");
 	else in = convert(shape, obj, &tmp);
 	uint32_t result;
 	Py_BEGIN_ALLOW_THREADS
@@ -174,7 +156,7 @@ static PyObject *make, *read_one;
 static const uint32_t expected[] = {97, 98, 99, 100, 101};
 
 static void batch(Input in, PyObject *obj, int reuse) {
-	bool owned = mode == STRICT || mode == FORWARD;
+	bool owned = mode == LOAN;
 	if (obj) {
 		PyObject *arg = owned ? PyObject_CallOneArg(make, obj) : obj;
 		if (!arg) abort();
@@ -265,7 +247,7 @@ int main(int argc, char **argv) {
 		}
 	}
 	for (shape = TEXT; shape <= PAIRS; shape++) {
-		for (enum mode path = PLAIN; path <= FORWARD; path++) {
+		for (enum mode path = PLAIN; path <= LOAN; path++) {
 			mode = path;
 			measure(inputs[shape], objects[shape], 1, counting);
 			measure(inputs[shape], objects[shape], 32, counting);

@@ -7,6 +7,26 @@ use api::{
 };
 
 fn main() {
+	for _ in 0..4 {
+		let (at, len) = api::find(b"abcde", b"bc").unwrap();
+		println!("match {at} {len}");
+	}
+	let fields = api::byte_fields(true);
+	let batch = std::slice::from_ref(&fields);
+	for _ in 0..2 {
+		let total = api::check_fields(api::byte_fields(true), &fields, batch.to_vec(), batch);
+		println!("fields {total}");
+	}
+	let words = [7, 11];
+	println!("words {} {}", api::sum_u32(&words), api::sum_u32(&words));
+	println!("parse {}", api::parse_cert("").unwrap_err());
+	let mut book = Book::new("abcde", 1);
+	for input in [b"abcde".as_slice(), book.title().as_bytes()] {
+		let seen = api::visit_chunks(input, 3, |chunk| api::len(chunk.unwrap_or_default()) as u64);
+		println!("chunks {} {} {}", seen[0], seen[1], seen[2]);
+	}
+	book.retitle("after");
+	println!("unchanged {}", book.title());
 	let mut values = [api::Fudged::new(7), api::Fudged::new(11)];
 	// Reserve the same slots as C. A duplicate prevents taking ownership of any.
 	let duplicate = values.get_disjoint_mut([0, 1, 0]).is_err();

@@ -126,6 +126,8 @@ pub enum Ty {
 	Jni(Jni),
 	/// An object's shared or mutable borrow, named by its C wrapper.
 	Ref(String),
+	/// A typed call-scoped view or checked shared loan.
+	View(String),
 	/// A borrowed byte slice.
 	BytesRef,
 	/// `std_str_ref`: a `std_ref` of a `str`, checked to be UTF-8 once, as it is made.
@@ -425,8 +427,9 @@ pub struct Future {
 /// The revision of the rules this C ABI follows, which an export stamps its `api.json` with
 /// so a later `--baseline` tells a rule's change from an API's. Revision 1 added a
 /// status to every call taking a handle. Revision 2 added strict value borrows.
-/// Revision 3 adds consuming conversions for values holding handles.
-pub const RULES: u32 = 3;
+/// Revision 3 added consuming conversions for values holding handles.
+/// Revision 4 tags non-escaping shared value arguments on checked twins.
+pub const RULES: u32 = 4;
 
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.
@@ -676,6 +679,8 @@ pub struct Abi<'a> {
 	rules: u32,
 	/// The value types a twin borrows, keyed by the stem of their C helpers.
 	pub(crate) values: BTreeMap<String, Type>,
+	/// The view and loan arms of each tagged C argument.
+	pub(crate) views: BTreeMap<String, (Ty, Ty)>,
 	pub api: &'a Api,
 	/// The library's name as [`prefix`] makes it a C name's first segment.
 	pub prefix: String,
@@ -809,6 +814,7 @@ impl<'a> Abi<'a> {
 		let mut abi = Self {
 			rules,
 			values: BTreeMap::new(),
+			views: BTreeMap::new(),
 			api,
 			prefix: prefix(lib).expect("the driver refuses a library that names no prefix"),
 			suffixes: Default::default(),
@@ -957,6 +963,7 @@ impl<'a> Abi<'a> {
 			rules: self.rules,
 			prefix: self.prefix.clone(),
 			values: self.values.clone(),
+			views: self.views.clone(),
 			suffixes: std::sync::Mutex::new(self.suffixes.lock().expect("no generator panicked holding it").clone()),
 			options: self.options.clone(),
 			ranges: self.ranges.clone(),
@@ -2041,7 +2048,10 @@ impl<'a> Abi<'a> {
 
 	/// Each Rust type needs its own wrapper, even where C uses a single struct for several.
 	pub(crate) fn value_stem(&self, ty: &Type) -> String {
-		let name = self.renamed(Item::Value(ty.clone()), || self.rt(&self.exact(ty)));
+		let name = self.renamed(Item::Value(ty.clone()), || match ty {
+			Type::Str => self.rt("str"),
+			_ => self.rt(&self.exact(ty)),
+		});
 		stem(&name).to_owned()
 	}
 
@@ -2110,6 +2120,21 @@ impl<'a> Abi<'a> {
 			);
 		});
 		value.then(|| Lent::Value(ty.clone()))
+	}
+
+	fn ref_ty(&self, m: Mutability, lent: &Lent) -> Ty {
+		let name = match lent {
+			Lent::Object(i) => self.object(*i),
+			Lent::Value(ty) => self.value_stem(ty),
+			Lent::Str => return Ty::StrRef,
+			Lent::Bytes => return Ty::BytesRef,
+		};
+		Ty::Ref(join(&name, if m == Mutability::Mut { "mut" } else { "ref" }))
+	}
+
+	fn view_name(&self, function: &Function, n: usize) -> Option<String> {
+		(self.rules >= 4 && self.api.call_view(function, n))
+			.then(|| join(&self.value_stem(function.params[n].ty.base()), "arg"))
 	}
 
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
@@ -2237,24 +2262,16 @@ impl<'a> Abi<'a> {
 		export.homed |= local;
 		let call = &mut export.call;
 		call.name = join(&call.name, "ref");
-		let ref_ty = |m: Mutability, lent: &Lent| {
-			let name = match lent {
-				Lent::Object(i) => self.object(*i),
-				Lent::Value(ty) => self.value_stem(ty),
-				Lent::Str => return Ty::StrRef,
-				Lent::Bytes => return Ty::BytesRef,
-			};
-			Ty::Ref(join(&name, if m == Mutability::Mut { "mut" } else { "ref" }))
-		};
+
 		if let Some(lent) = &receiver {
 			let m = if function.receiver == Some(Receiver::Mut) {
 				Mutability::Mut
 			} else {
 				Mutability::Not
 			};
-			call.params[0].1 = ref_ty(m, lent);
+			call.params[0].1 = self.ref_ty(m, lent);
 		}
-		for (param, lent) in (function.params.iter()).zip(&params) {
+		for (n, (param, lent)) in function.params.iter().zip(&params).enumerate() {
 			let (Type::Ref(m, _), Some(lent)) = (&param.ty, lent) else {
 				continue;
 			};
@@ -2262,7 +2279,9 @@ impl<'a> Abi<'a> {
 			let at = (call.params.iter())
 				.position(|(n, _)| *n == name)
 				.expect("a C parameter for each");
-			call.params[at].1 = ref_ty(*m, lent);
+			call.params[at].1 = self
+				.view_name(function, n)
+				.map_or_else(|| self.ref_ty(*m, lent), Ty::View);
 			if param.ty.written() {
 				let written = Self::written(function, &name);
 				call.params.retain(|(n, _)| *n != written);
@@ -2270,7 +2289,7 @@ impl<'a> Abi<'a> {
 		}
 		for (n, back) in returns.iter().enumerate() {
 			let Some(Back { m, lent, .. }) = back else { continue };
-			let ty = ref_ty(*m, lent);
+			let ty = self.ref_ty(*m, lent);
 			let name = match &function.ok {
 				_ if function.err.is_some() && n + 1 == returns.len() => "err".to_string(),
 				Type::Tuple(_) => format!("out{n}"),
@@ -2876,6 +2895,8 @@ impl<'a> Abi<'a> {
 		}
 		functions.extend(api.functions.iter().map(|f| (f, None, Vec::new())));
 		self.values.clear();
+		self.views.clear();
+		let mut viewed = HashSet::new();
 		let mut seen = HashSet::new();
 		for (function, owner, mut segments) in functions {
 			let item = Item::Function(function as *const Function as usize);
@@ -2928,6 +2949,23 @@ impl<'a> Abi<'a> {
 			// from its type, as a trait's twin is, keeps the name, and the function steps,
 			// moving its twin with it.
 			if let Some(twin) = self.twin(function, owner.as_ref()) {
+				for (n, lent) in twin.params.iter().enumerate() {
+					let Some(lent) = lent else { continue };
+					let ty = function.params[n].ty.base();
+					if !viewed.contains(ty)
+						&& let Some(name) = self.view_name(function, n)
+					{
+						viewed.insert(ty);
+						self.claim(
+							name.clone(),
+							format!("view of {ty:?}"),
+							function.span,
+							Self::made(&Item::Value(ty.clone())),
+						);
+						self.views
+							.insert(name, (self.ty(ty), self.ref_ty(Mutability::Not, lent)));
+					}
+				}
 				for lent in twin
 					.receiver
 					.iter()

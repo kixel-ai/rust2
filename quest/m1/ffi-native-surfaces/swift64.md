@@ -15,7 +15,3 @@ Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan
   - Emit `~Copyable` capability protocols (`public protocol FooRef: ~Copyable`, `public protocol FooRefMut: FooRef, ~Copyable`) conformed to by owned `Foo` (both `~Copyable` structs and `Copyable` error classes), `Ref<Foo>`, and `RefMut<Foo>`, so every `&T` / `&mut T` parameter uses one generic signature (`borrowing T` where `T: FooRef & ~Copyable`, or `inout T` where `T: FooRefMut & ~Copyable`) with zero overloads and zero wrapper allocation.
   - Keep [PR #1322](https://github.com/kixel-ai/rust2/pull/1322)'s round-3 strict `.asRef()` for shared value/container parameters outside the view and automatic-copy rules (`record`, `std.Str`, `&Vec<T>`, `&[u8]`, `&[T]`, `&Bytes`; non-escaping sync `&T` value parameters follow [the call-scoped view rule](/bench/ffi/views.md#parameter-rule)) and `.asMut()` for non-container `&mut` values, leaving `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles to [mut-containers](/quest/m1/ffi-rs/mut-containers.md), and keep `Ref<T>`/`RefMut<T>` for borrowed returns until [swift-bytes-span](/quest/m3/swift-bytes-span.md) lands stable `Lifetimes`.
 - Update Swift surface snapshots, `ffi/README.md`, and differential/compile-fail tests.
-
-## Required
-
-- [shared C adapter](/quest/m1/ffi-refs/non-escaping-spike.md) - supplies per-argument view and checked-reference tags

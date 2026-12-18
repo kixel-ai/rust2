@@ -654,3 +654,36 @@ fn future_twins_share_poll_and_free_and_require_send_loans() {
 	api.functions[0].send = false;
 	assert!(!has_twin(&api));
 }
+
+#[test]
+fn views_require_proof_for_every_slot() {
+	use crate::ir::{Api, Arg, Loan, Mutability, Param};
+	let mut f = Function::bare("read");
+	let text = Type::Ref(Mutability::Not, Box::new(Type::Str));
+	for name in ["unrelated", "second", "error"] {
+		f.params.push(Param {
+			name: name.into(),
+			ty: text.clone(),
+			interned: false,
+		});
+	}
+	f.ok = Type::Tuple(vec![Type::Bool, text.clone()]);
+	f.err = Some(text);
+	f.loans = [vec![], vec![Arg::Param(1)], vec![Arg::Param(2)]]
+		.map(|lenders| Loan {
+			lenders,
+			converted: false,
+			strict: false,
+		})
+		.into();
+	let api = Api::of(vec![f.clone(), Function::bare("str_arg")]);
+	let abi = super::Abi::new(&api, "ns");
+	let call = abi.twin(&api.functions[0], None).unwrap().export.call;
+	assert_eq!(call.params[0].1, super::Ty::View("ns_str_arg".into()));
+	assert_eq!(call.params[1].1, super::Ty::StrRef);
+	assert_eq!(call.params[2].1, super::Ty::StrRef);
+	assert_ne!(abi.export(&api.functions[1], None).call.name, "ns_str_arg");
+
+	f.loans.pop();
+	assert!(!api.call_view(&f, 2), "missing error information");
+}

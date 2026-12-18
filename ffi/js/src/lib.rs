@@ -1018,6 +1018,7 @@ impl<'a> Gen<'a> {
 			| Ty::Payload
 			| Ty::ForeignReader => l(3 * word, word),
 			// Three words, then its epoch's 64 bits, aligned to them on every target.
+			Ty::View(_) => unreachable!("only C twins take call-scoped views"),
 			Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => l((3 * word).next_multiple_of(8) + 8, 8),
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
@@ -1188,6 +1189,7 @@ impl<'a> Gen<'a> {
 			| Ty::ValueFuture(_)
 			| Ty::Payload
 			| Ty::ForeignReader
+			| Ty::View(_)
 			| Ty::Ref(_)
 			| Ty::BytesRef
 			| Ty::StrRef
