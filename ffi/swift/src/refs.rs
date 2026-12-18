@@ -356,15 +356,7 @@ extension {protocol} where Self: ~Copyable & ~Escapable {{
 					format!("{name}.raw")
 				};
 				let shared = Self::shared(lent, &raw);
-				let wrapper = if m == Mutability::Mut {
-					format!("RefMut<{tag}>({raw}).shared.raw")
-				} else {
-					match lent {
-						Lent::Str => format!("Ref<{tag}>({shared})"),
-						_ => format!("Ref<{tag}>({raw})"),
-					}
-				};
-				arg.exprs.push(format!("({wrapper}).raw"));
+				arg.exprs.push(shared);
 				return (format!("{mode} Ref{suffix}<{tag}>"), arg);
 			}
 		};
