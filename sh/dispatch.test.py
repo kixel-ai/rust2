@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "wire", "web", "zlib", "xtask", "driver", "ffi", "interop", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "web", "zlib", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "wire", "web", "zlib"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "web", "zlib"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
 NIGHTLY_LOADS = ["vango", *NIGHTLY]
 XTASK = ["release", "vango", "xtask", *NIGHTLY]
@@ -210,13 +210,6 @@ class SelectTests(unittest.TestCase):
         self.change("nightly/driver/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver", "ffi", "interop", "ts"])
 
-    def test_wire_sources_skip_ffi_and_ts(self):
-        self.change("wire/src/lib.rs")
-        self.assertEqual(self.select(), ["lint", "quest", "wire", "driver"])
-        self.reset()
-        self.change("nightly/driver/wire/src/main.rs")
-        self.assertEqual(self.select(), ["lint", "quest", "driver"])
-
     def test_standalone_driver_sources_skip_the_drivers_dependents(self):
         self.change("nightly/driver/lite/src/rules.rs", "nightly/driver/pure/src/lib.rs")
         self.assertEqual(self.select(), ["lint", "quest", "driver"])
@@ -262,7 +255,7 @@ class SelectTests(unittest.TestCase):
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace also loads the stable crates its members depend on by path.
-        for directory in ("ffi/ir", "nightly/driver/launch", "step", "web/kodecs", "web/kodecs/harness", "web/zlib", "wire"):
+        for directory in ("ffi/ir", "nightly/driver/launch", "step", "web/kodecs", "web/kodecs/harness", "web/zlib"):
             path = f"{directory}/Cargo.toml"
             with self.subTest(path=path):
                 self.change(path)

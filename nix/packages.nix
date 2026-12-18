@@ -54,7 +54,6 @@ let
         ../step
         ../vango
         ../web
-        ../wire
         ../nightly/driver/launch
       ];
       inherit dirs;
@@ -69,7 +68,6 @@ let
         ../ffi/ir
         ../step
         ../web
-        ../wire
       ];
       dirs = dirs ++ [ ../Cargo.toml ];
     };
@@ -312,7 +310,6 @@ in
     ts = rust2-ts;
     lite = driverPackage "lite" "rust2-lite" [ ];
     pure = driverPackage "pure" "rust2-pure" [ ];
-    wire = driverPackage "wire" "rust2-wire-driver" [ ../wire ];
     ffi = rust2-ffi;
     release = rust2-release;
     # Built only when a recipe running on it asks: it compiles from source.
