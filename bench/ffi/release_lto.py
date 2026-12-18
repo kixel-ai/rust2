@@ -18,19 +18,22 @@ def facade(work):
     dest = work / "facade"
     (dest / "src").mkdir(parents=True)
     shutil.copyfile(source / "Cargo.lock", dest / "Cargo.lock")
-    manifest = (source / "Cargo.toml").read_text()
-    # Absolute dependencies disable the packager's stable checkout path.
+    manifest = tomllib.loads((source / "Cargo.toml").read_text())
+    # The stand-in can use TOML literal strings for Windows paths. Move the
+    # parsed paths so the packager can give both checkouts a stable root.
+    for dep in manifest["dependencies"].values():
+        dep["path"] = Path(os.path.relpath(dep["path"], dest)).as_posix()
+    manifest["dependencies"]["moq-mux"]["optional"] = True
+    manifest["features"] = {"mux": ["dep:moq-mux"]}
     package = runpy.run_path("ffi/release/package.py")
-    paths = package["manifest_paths"](tomllib.loads(manifest))
-    manifest = package["relocate"](manifest, {p: os.path.relpath(p, dest) for p in paths}, strict=True)
+    text = "".join(f"{key} = {package['toml_value'](value)}\n" for key, value in manifest.items())
+    if tomllib.loads(text) != manifest:
+        raise SystemExit("stand-in manifest did not round-trip")
+    (dest / "Cargo.toml").write_text(text)
     lib = (source / "src/lib.rs").read_text()
-    dep = "[dependencies.moq-mux]"
     module = "pub mod mux {"
-    if manifest.count(dep) != 1 or lib.count(module) != 1:
-        raise SystemExit("expected one moq-mux dependency and one mux module")
-    manifest = manifest.replace(dep, dep + "\noptional = true")
-    manifest += '\n[features]\nmux = ["dep:moq-mux"]\n'
-    (dest / "Cargo.toml").write_text(manifest)
+    if lib.count(module) != 1:
+        raise SystemExit("expected one mux module")
     (dest / "src/lib.rs").write_text(lib.replace(module, '#[cfg(feature = "mux")]\n' + module))
     return dest / "Cargo.toml"
 
