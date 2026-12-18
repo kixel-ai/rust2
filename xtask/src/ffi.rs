@@ -363,11 +363,24 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 	let std = "target/surface/std";
 	clear(&dir.join(std))?;
 	run(export(repo, driver)?.args(["--std", std]))?;
+	let mut build = repo.cargo(Stable)?;
+	repo.clippy(Stable, &mut build)?;
+	build.args([
+		"build",
+		"--locked",
+		"--quiet",
+		"-p",
+		"rust2-pack-cli",
+		"--bin",
+		"rust2-pack",
+		"--message-format=json-render-diagnostics",
+	]);
+	let pack = Driver::build(repo, &mut build, "rust2-pack")?;
 	let render = |args: &[&str]| {
-		run(repo
-			.command(Nightly, PYTHON)?
+		run(pack
+			.command()?
 			.current_dir(&dir)
-			.args(["-I", "surface/surface.py"])
+			.arg("surface")
 			.args(check.then_some("--check"))
 			.args(args))
 	};
@@ -384,8 +397,8 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 	// The native render reads only its export and std. When updating snapshots,
 	// finish both exports before writing any of them.
 	let native_surfaces = || {
-		render(&[std, "surface/std"])?;
-		render(&["--std", std, native, "surface/moq"])
+		render(&["std", std])?;
+		render(&["moq", native, std])
 	};
 	if check {
 		both(web, native_surfaces)?;
@@ -393,7 +406,7 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 		web()?;
 		native_surfaces()?;
 	}
-	render(&["--std", std, "target/surface/moq-web", "surface/moq-web", "web.d.ts"])
+	render(&["moq-web", "target/surface/moq-web", std])
 }
 
 /// Wait for both checks, reporting the first in recipe order if both fail.
