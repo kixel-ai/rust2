@@ -54,7 +54,6 @@ let
         ../step
         ../vango
         ../web
-        ../wire
         ../nightly/driver/launch
       ];
       inherit dirs;
@@ -69,7 +68,6 @@ let
         ../ffi/ir
         ../step
         ../web
-        ../wire
       ];
       dirs = dirs ++ [ ../Cargo.toml ];
     };
@@ -285,10 +283,6 @@ let
             "linux-arm64-musl"
             "sha256-gVRwbYMMEzpxN1+vpptZ/2iGBNMhBq1KoaGILwLOmaE="
           ];
-          x86_64-darwin = [
-            "macos-x64"
-            "sha256-sdBwkDQdatws1Ds3iM1xgfp3bNDGvvAnipX4rVfMFaM="
-          ];
           aarch64-darwin = [
             "macos-arm64"
             "sha256-0r0s6TppQZ1OfvYiFUnl2nzejMsaPXfc73UiUKkoO2Q="
@@ -316,7 +310,6 @@ in
     ts = rust2-ts;
     lite = driverPackage "lite" "rust2-lite" [ ];
     pure = driverPackage "pure" "rust2-pure" [ ];
-    wire = driverPackage "wire" "rust2-wire-driver" [ ../wire ];
     ffi = rust2-ffi;
     release = rust2-release;
     # Built only when a recipe running on it asks: it compiles from source.

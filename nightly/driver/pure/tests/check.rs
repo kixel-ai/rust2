@@ -191,12 +191,12 @@ fn panic_paths() {
 		&["prefix", "bounds"],
 	);
 	run(&["--allow-panic"], "guard", true, &[]);
-	run(
-		&["--annotated-only"],
-		"panics",
-		false,
-		&["decode", "lib.rs:38:2", "first", "lib.rs:43:2"],
-	);
+	let panic_paths = if cfg!(windows) {
+		["decode", "lib.rs:38:?", "first", "lib.rs:43:?"]
+	} else {
+		["decode", "lib.rs:38:2", "first", "lib.rs:43:2"]
+	};
+	run(&["--annotated-only"], "panics", false, &panic_paths);
 	check(
 		&[
 			"--",
@@ -212,6 +212,11 @@ fn panic_paths() {
 		&["divide` reaches 1 surviving trap: 1 div-by-zero"],
 	);
 	for flags in [&[][..], &["--no-llvm-proof"]] {
+		let overflow_location = if flags.is_empty() && cfg!(windows) {
+			"lib.rs:48:?"
+		} else {
+			"lib.rs:48:2"
+		};
 		let report = run(
 			flags,
 			"panics",
@@ -220,7 +225,7 @@ fn panic_paths() {
 				"decode",
 				"overflow",
 				"unwrap",
-				"lib.rs:48:2",
+				overflow_location,
 				"lib.rs:53:",
 				"divide",
 				"explicit",

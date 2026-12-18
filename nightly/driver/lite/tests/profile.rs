@@ -170,7 +170,7 @@ fn matches_rustc_mono_items() {
 	}
 }
 
-/// The text report names each table and the top function's hint, and a repeated run, which
+/// The text report names each table and its top rows (including hints), and a repeated run, which
 /// cargo replays, reports the same.
 #[test]
 fn text_replays() {
@@ -190,26 +190,59 @@ fn text_replays() {
 	] {
 		assert!(text.contains(heading), "{text}");
 	}
-	assert!(
-		text.replace('\\', "/")
-			.lines()
-			.any(|l| l.contains(" codec::encode codec/src/lib.rs:6:1 [rust_lite::generic_boundary]")),
-		"{text}"
-	);
-	// Again, without emptying the target directory.
-	let mut again = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
-	again
-		.arg("--manifest-path")
-		.arg(fixture().join("Cargo.toml"))
-		.arg("--profile");
+
 	let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-	again
-		.env("CARGO_TARGET_DIR", tmp.join("profile-text"))
-		.env("CARGO_HOME", tmp.join("profile-cargo-home-text"))
-		.env("RUSTC_WRAPPER", "");
-	let second = again.output().unwrap();
-	let stderr = String::from_utf8_lossy(&second.stderr);
-	assert!(second.status.success() && !stderr.contains("Compiling"), "{stderr}");
+	let replay = |extra: &[&str]| {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_rust2-lite"));
+		cmd.arg("--manifest-path")
+			.arg(fixture().join("Cargo.toml"))
+			.arg("--profile")
+			.args(extra)
+			.env("CARGO_TARGET_DIR", tmp.join("profile-text"))
+			.env("CARGO_HOME", tmp.join("profile-cargo-home-text"))
+			.env("RUSTC_WRAPPER", "");
+		let output = cmd.output().unwrap();
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(output.status.success() && !stderr.contains("Compiling"), "{stderr}");
+		output
+	};
+
+	// Replay the JSON report from the same cached build so the text tables match its top rows.
+	let report: Value = serde_json::from_slice(&replay(&["--json"]).stdout).unwrap();
+	// Windows MSVC monomorphizes extra alloc generics that push codec::encode past the top-20 cutoff,
+	// so verify its hint and source span in the full report as well.
+	let encode = function(&report, "codec::encode");
+	assert_eq!(encode["hint"], "generic_boundary");
+	assert_eq!(span(encode), "codec/src/lib.rs:6:1");
+
+	let functions = report["functions"].as_array().unwrap();
+	let normalized = text.replace('\\', "/");
+	let mut hinted = 0usize;
+	let top_generic = functions.iter().filter(|f| f["kind"] != "async").take(20);
+	let top_async = functions.iter().filter(|f| f["kind"] == "async").take(20);
+	for f in top_generic.chain(top_async) {
+		let bytes = f
+			.get("state_bytes")
+			.and_then(Value::as_u64)
+			.map(|b| format!(" {b}B"))
+			.unwrap_or_default();
+		let mut line = format!(
+			"{} {}{bytes} {} {}",
+			f["statements"].as_u64().unwrap(),
+			f["instances"].as_u64().unwrap(),
+			f["path"].as_str().unwrap(),
+			span(f),
+		);
+		if let Some(hint) = f.get("hint").and_then(Value::as_str) {
+			hinted += 1;
+			line.push_str(&format!(" [rust_lite::{hint}]"));
+		}
+		assert!(normalized.lines().any(|l| l == line), "missing `{line}` in:\n{text}");
+	}
+	assert!(hinted > 0, "expected at least one hinted row in text report:\n{text}");
+
+	// Again, without emptying the target directory.
+	let second = replay(&[]);
 	assert_eq!(String::from_utf8(second.stdout).unwrap(), text);
 }
 
