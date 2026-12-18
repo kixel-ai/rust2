@@ -98,8 +98,7 @@ fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>, vars: &mut Vec
 				let f = t.function(*id);
 				for (arg, param) in args.iter().zip(params(t, *id)) {
 					if let Kind::Var(name) = &arg.kind
-						&& written(&param)
-						&& !out.contains(name)
+						&& written(&param) && !out.contains(name)
 					{
 						out.push(name.clone());
 					}
@@ -881,6 +880,47 @@ impl Emitter<'_> {
 		}
 	}
 
+	/// Adapt ordinary literal values before hashing them or wrapping a snapshot.
+	fn key(&self, ty: &Type, value: &str, boundary: bool) -> String {
+		let payload = match ty.base() {
+			Type::Path | Type::PathBuf => format!("rust2.std.PathKey({value})"),
+			Type::List(Collection::BTreeMap, pair) => {
+				let Type::Tuple(ts) = pair.as_ref() else { unreachable!() };
+				let k = self.key(&ts[0], "it.first", true);
+				let v = self.key(&ts[1], "it.second", true);
+				format!("rust2.std.BTreeMapKey({value}.map {{ {k} to {v} }})")
+			}
+			Type::List(c, t) => {
+				let class = match c {
+					Collection::Array(n) => self.t.key_array(LANGUAGE, t, *n),
+					Collection::BTreeSet => "rust2.std.BTreeSetKey".into(),
+					_ => String::new(),
+				};
+				let item = self.key(t, "it", !class.is_empty());
+				if class.is_empty() && item == "it" {
+					value.into()
+				} else {
+					format!("{class}({value}.map {{ {item} }})")
+				}
+			}
+			Type::Tuple(ts) => {
+				let fields = ts
+					.iter()
+					.enumerate()
+					.map(|(i, t)| self.key(t, &format!("{value}.{}", ordinal(i)), false))
+					.collect::<Vec<_>>();
+				format!("{}({})", self.tuple_class(ts), fields.join(", "))
+			}
+			Type::Option(t) => format!("{value}?.let {{ {} }}", self.key(t, "it", false)),
+			_ => value.into(),
+		};
+		if boundary && self.t.wrapped_key(LANGUAGE, ty) {
+			format!("rust2.std.Key({payload})")
+		} else {
+			payload
+		}
+	}
+
 	fn list(&mut self, items: &[Expr], want: &Type, out: &mut String) -> String {
 		let list = unref(want).base();
 		let Type::List(_, item) = list else {
@@ -890,8 +930,19 @@ impl Emitter<'_> {
 		let parts: Vec<String> = items.iter().map(|e| self.value(e, &item, out)).collect();
 		match (block(list), native(list)) {
 			(Some(element), _) => format!("{}({})", array_of(element), parts.join(", ")),
-			(None, Some(true)) => format!("listOf({}).associate {{ it.first to it.second }}", parts.join(", ")),
-			(None, Some(false)) => format!("setOf({})", parts.join(", ")),
+			(None, Some(true)) => {
+				let Type::Tuple(pair) = &item else { unreachable!() };
+				let key = self.key(&pair[0], "it.first", true);
+				format!("listOf({}).associate {{ {key} to it.second }}", parts.join(", "))
+			}
+			(None, Some(false)) => {
+				let key = self.key(&item, "it", true);
+				if key == "it" {
+					format!("setOf({})", parts.join(", "))
+				} else {
+					format!("listOf({}).map {{ {key} }}.toSet()", parts.join(", "))
+				}
+			}
 			(None, None) => format!("listOf({})", parts.join(", ")),
 		}
 	}
@@ -982,18 +1033,13 @@ fn holds_block(ty: &Type) -> bool {
 	}
 }
 
-/// Whether `ty` is a hash map (`true`) or set (`false`) Kotlin holds as its own `Map` or `Set`,
-/// as one of a `bool`, integer, `char`, or `String` key is.
+/// Whether the binding uses a map or a set for this collection.
 fn native(ty: &Type) -> Option<bool> {
-	let (map, key) = match ty {
-		Type::List(Collection::HashMap, pair) => match &**pair {
-			Type::Tuple(pair) => (true, &pair[0]),
-			_ => return None,
-		},
-		Type::List(Collection::HashSet, key) => (false, &**key),
-		_ => return None,
-	};
-	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String).then_some(map)
+	match ty {
+		Type::List(Collection::HashMap, _) => Some(true),
+		Type::List(Collection::HashSet, _) => Some(false),
+		_ => None,
+	}
 }
 
 /// The element of a list Kotlin holds as a primitive array: a `Vec`, slice, boxed slice,

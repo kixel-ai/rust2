@@ -27,9 +27,9 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 
-const USAGE: &str = "usage: rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
+const USAGE: &str = "usage: rust2-release plan [--json] [--no-check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
        rust2-release bump [--unit SLUG] [--json] [--manifest-path PATH] [--index URL|DIR]
-       rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
+       rust2-release publish [--archive FILE] [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
        rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
        rust2-release verify [--manifest-path PATH] [--index URL|DIR]
 
@@ -42,12 +42,13 @@ verify   in the merge queue: fail unless HEAD's release record and bump match a 
          its unit on HEAD's first parent
 
   --json                print the plan as JSON (run: nothing when HEAD is behind the branch)
-  --check               fail if any crate's level exceeds its [workspace.metadata.release] policy
+  --no-check            ignore [workspace.metadata.release] policy ceilings (still enforce --max)
   --max LEVEL           fail if any crate's level exceeds LEVEL: fix, additive, or breaking
   --candidate REV       plan a trial merge of REV into HEAD, as promoting REV would leave it
   --unit SLUG           bump and verify one unblocked release unit from the plan
   --manifest-path PATH  the workspace's Cargo.toml (default: the one around the current directory)
   --index URL|DIR       a sparse index to read published versions from (default: crates.io's)
+  --archive FILE        upload an already verified .crate for exactly one NAME@VERSION
   --commit REV          the release commit to publish (default: HEAD)
   --notes FILE          text each new GitHub Release opens with, before GitHub's generated notes
   --bot LOGIN           the release GitHub App's bot account, such as my-release[bot], which opens
@@ -83,8 +84,9 @@ fn run(args: Vec<String>) -> Result<()> {
 	let (mut json, mut manifest, mut index) = (false, None, index::CRATES_IO.to_string());
 	let (mut commit, mut notes, mut batch) = (None, None, Vec::new());
 	let (mut bot, mut dry_run, mut candidate) = (None, false, None);
-	let (mut check, mut max) = (false, None);
+	let (mut check, mut max) = (command == "plan", None);
 	let mut unit = None;
+	let mut archive = None;
 	while let Some(arg) = args.next() {
 		match (command.as_str(), arg.as_str()) {
 			("plan" | "bump" | "run", "--json") => json = true,
@@ -92,7 +94,7 @@ fn run(args: Vec<String>) -> Result<()> {
 			("run", "--dry-run") => dry_run = true,
 			("bump", "--unit") => unit = Some(args.next().context("--unit takes a release unit slug")?),
 			("plan", "--candidate") => candidate = Some(args.next().context("--candidate takes a revision")?),
-			("plan", "--check") => check = true,
+			("plan", "--no-check") => check = false,
 			("plan", "--max") => {
 				max = Some(
 					args.next()
@@ -106,10 +108,16 @@ fn run(args: Vec<String>) -> Result<()> {
 			}
 			(_, "--index") => index = args.next().context("--index takes a URL or directory")?,
 			("publish", "--commit") => commit = Some(args.next().context("--commit takes a revision")?),
+			("publish", "--archive") if archive.is_none() => {
+				archive = Some(PathBuf::from(args.next().context("--archive takes a path")?))
+			}
 			("publish", "--notes") => notes = Some(PathBuf::from(args.next().context("--notes takes a path")?)),
 			("publish", member) if !member.starts_with('-') => batch.push(member.to_string()),
 			(_, other) => bail!("unknown argument {other} to {command}\n{USAGE}"),
 		}
+	}
+	if archive.is_some() && batch.len() != 1 {
+		bail!("--archive requires exactly one NAME@VERSION");
 	}
 	let location = index;
 	let index = index::Index::new(&location)?;
@@ -141,6 +149,7 @@ fn run(args: Vec<String>) -> Result<()> {
 				commit: commit.as_deref(),
 				notes: publish::Notes::Lead(notes.as_deref()),
 				batch: &batch,
+				archive: archive.as_deref(),
 			});
 		}
 	};

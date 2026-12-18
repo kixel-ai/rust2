@@ -11,16 +11,15 @@ ran on its nightly (1.102.0, 2026-11-11), and the native libraries built with th
 Rust 1.98.1 and GCC 16.2.0. Wasm modules built on the nightly. Sizes don't depend on load;
 the load-time column does, so read it as ratios.
 
-"Full" below means net plus mux: moq-video and moq-audio aren't in the stand-in. So these
-numbers compare net against net plus mux, and the codec crates' own sizes, and whether their
-C dependencies (openh264, libvpx, opus) dead-strip, are unmeasured.
+"Full" below means net plus mux: moq-video and moq-audio aren't in the stand-in. The
+[Apple experiment](#apple-codecs) measures those separately.
 
 ## Summary
 
 | design call | answer the measurements support |
 |---|---|
 | 1. Linking strategy | Neither A's dylib split nor B's independent cdylibs. Ship **one unified native library per family** on every target and split only the **binding packages**, one per crate, over a shared `rs` package. A unified library is the smallest and fastest to load of the three. Strategy A's dylibs cost +22% for net+mux, +32% for net only, and 3.3 to 4.6 times the load time. Strategy B can't pass moq-net's live handles into moq-mux at all. |
-| 2. Optional crates on static and WASM targets | **Static targets (iOS XCFramework, Go, C):** ship one full archive, and let each app's linker dead-strip what its imported binding packages don't name. A net-only program linked from the net+mux archive comes out within 0.6% of one linked from a net-only archive; codec crates are unmeasured. Go's cgo link only dead-strips when the consumer passes `-extldflags=-Wl,--gc-sections` on ELF targets (and Windows MinGW GNU ld, unmeasured); Apple's ld64 takes `-Wl,-dead_strip` instead, unmeasured. **WASM:** a wasm module keeps everything it exports, so the web needs a net-only module variant beside the full one: 1,642 KiB brotli'd against 2,951. |
+| 2. Optional crates on static and WASM targets | **Static targets (iOS XCFramework, Go, C):** ship one full archive, and let each app's linker dead-strip what its imported binding packages don't name. A net-only program linked from the net+mux archive comes out within 0.6% of one linked from a net-only archive. Go's cgo link only dead-strips when the consumer passes `-extldflags=-Wl,--gc-sections` on ELF targets (and Windows MinGW GNU ld, unmeasured); Apple's ld64 takes `-Wl,-dead_strip` instead, measured below. **WASM:** a wasm module keeps everything it exports, so the web needs a net-only module variant beside the full one: 1,642 KiB brotli'd against 2,951. |
 | 3. `rs` contract and versioning | One `rs` Rust runtime per native library, compiled in once and never vendored per crate. Prefix-free `rs` binding packages, versioned by an `rs` ABI number that the library reports and each binding checks once at load. Each type exports in exactly one package. Crates of one family ship in lockstep. An owned buffer always returns to the library that allocated it, through an owner vtable. |
 
 Strategy A is still the only option that lets a package manager compose separately installed
@@ -196,11 +195,8 @@ stripped:
 | net's alone | 2,075 | `libmoq.a`, full | no | 22,885 KiB |
 
 So the net+mux archive costs a net-only program 0.6%, provided its binding names only net's
-functions. Whether moq-video's and moq-audio's C codec libraries strip as cleanly is
-unmeasured. That requires a binding module per crate: a Swift module `MoqNet` beside `MoqMux`,
-and so on. Go already writes a package per crate. Xcode and SwiftPM dead-strip release links
-by default (`-dead_strip`), so an iOS app should pay only for the crates it imports, from one
-XCFramework. ld64 wasn't measured here.
+functions. Go already writes a package per crate. Xcode and SwiftPM dead-strip release
+links by default (`-dead_strip`).
 
 **Go doesn't, by default.** A Go program importing only the mono export's `net` package links
 24,782 KiB with plain `go build -ldflags="-s -w"`, and one importing `net` and `mux` 25,554 KiB.
@@ -208,10 +204,79 @@ With `-ldflags="-s -w -extldflags=-Wl,--gc-sections"`, they're 11,353 and 24,222
 refuses `-Wl,--gc-sections` in a package's `#cgo LDFLAGS` (`invalid flag`, under its flag
 allowlist), so the export can't set it. The flag is for GNU/ELF linkers (Linux ELF targets
 and Windows MinGW's GNU ld, unmeasured): Apple's ld64 rejects it, so a macOS or iOS Go build
-needs `-extldflags=-Wl,-dead_strip` instead, whose size effect wasn't measured here. As things
-stand, a net-only Go app needs either that per-linker consumer flag, which the
-[AGENTS.md](/AGENTS.md) rule counts as a gap, or a net-only module of its own
-([Variant selection](#variant-selection)).
+needs `-extldflags=-Wl,-dead_strip` instead.
+
+### Apple codecs
+
+On Apple Silicon, run `just ffi standin`, then `quest gate bash bench/ffi/apple-size.sh`
+and repeat with arguments `fat` and `thin` in the dev shell. Set `IOS_STD` to the matching iOS
+rust-std prefix if the toolchain lacks that target. The probe exports three C functions
+that open a moq-net origin and the moq-video and moq-audio encoders. It measures the
+codec dependencies in isolation from generated binding overhead. Both configurations
+enable `moq-net/async`. The video build enables vendored OpenH264. Audio uses the pinned
+Rust kodecs-opus implementation. This does not measure libvpx or C libopus.
+
+On mini with Rust 1.98.1 the stripped arm64 macOS dylib with fat LTO was 914,512 bytes
+for net, 1,569,024 with video, 1,327,888 with audio and 1,965,696 with both. Omit the
+optional crates from the default dynamic build. Their entry points keep both codecs live.
+
+The iOS link takes the device archive out of an XCFramework. The macOS Go link uses
+`-ldflags="-s -w -extldflags=-Wl,-dead_strip"`. Both use ld64. Sizes in bytes:
+
+| Caller and archive | iOS, fat LTO | Go, fat LTO | iOS, LTO off | Go, LTO off |
+|---|---:|---:|---:|---:|
+| Net from net | 940,088 | 2,110,338 | 1,236,376 | 2,505,730 |
+| Net from all | 993,832 | 2,171,186 | 1,236,392 | 2,505,698 |
+| Both encoders from all | 1,979,200 | 3,243,154 | 2,401,944 | 3,783,538 |
+
+With fat LTO and one codegen unit, both net-only links dropped the encoder entry
+points but kept 66 Wels symbols and four Opus data arrays. With LTO off, 16 codegen
+units, neither net-only link retained any Wels or kodecs-opus
+symbols in the live portion of its link map. The media controls retained both encoder
+entry points. Without the linker flag, Go linked 3,341,282 bytes from the fat archive
+and 12,767,938 bytes from the split one. Check the maps as well as size when changing
+the archive layout.
+
+ThinLTO with 16 codegen units also removed every measured codec symbol. The
+net-only iOS executable was 1,140,872 bytes from net and 1,140,944 from all.
+On Go the corresponding sizes were 2,386,306 and 2,386,642. The full macOS
+Go archive before linking shrank from 65 MiB without LTO to 6.9 MiB with
+ThinLTO. The release builder uses ThinLTO for feature-split Apple archives
+and leaves a single-variant consumer's LTO setting alone.
+
+Run `quest gate bash bench/ffi/media.sh` in the dev shell after `just ffi standin`
+to check the generated Python packages independently of the small C size probe.
+This facade selects the pinned crates' bandwidth, timing, rate policy and encoder
+configuration APIs. Under the same binding, the default build runs net without
+codec dependencies and the full build passes net values into mux and both media
+crates. The audio conversion also exercises borrowed and owned sample buffers.
+This checks those APIs, not a glob export of every media item.
+
+### Generated release archives
+
+On mini, the four-crate facade above produced one Go module of 92,065,173 bytes
+zipped and 417,973,419 bytes unpacked (398.6 MiB). Keep the single module below
+the 450 MiB budget. The zip included all eight archives, the generated packages
+and the runtime. Run the release builder on each triple in \`GO_TARGETS\`, then
+\`go_modules\` on their combined output. Measure the zip length and the sum of
+\`ZipInfo.file_size\` for every entry. This measurement used Rust 1.98.1, except
+for Windows GNU, which used the extractor's pinned nightly with GNU dlltool to
+match the staged link flags. The non-Apple targets were cross-compiled on macOS.
+
+Check the external definitions with \`llvm-nm -g --no-llvm-bc -P\` after
+\`go_library\`. All eight retained the 610 C symbols. On the seven targets that
+isolate symbols every other external definition had the private digest prefix.
+The Windows GNU archive retains its import names. \`consume_go\` vetted the module
+and ran a macOS arm64 consumer calling \`net.RateFromKbps(96).AsBps()\`.
+
+The small probe above understates what the generated bindings retain. Link
+\`moq_net_Rate_from_kbps\` and \`moq_net_Rate_as_bps\` with \`-Wl,-dead_strip,-map,link.map\`
+against the macOS static library from \`c_archive\` and the iOS device archive
+from \`staticlib\`. With ThinLTO and 16 codegen units both link maps still had
+66 live Wels assembly symbols, with no kodecs-opus symbols or audio or video
+entry points. The macOS archive also passed the two link orders beside a Rust
+1.96.0 static library. The sizes above for the three-function probe apply
+only to that probe.
 
 **WASM modules keep what they export.** `wasm-ld` collects garbage, but every C function is a
 module export, and the web binding loads the module whole. A net-only module is the only way a
@@ -310,16 +375,13 @@ lockstep between separately versioned `net` and `mux` modules survives an app up
 them. Two module paths would link both archives, and a second `net` package would make its
 handles distinct Go types. So Go keeps every crate's package and the full archive in one
 module, whose single version keeps lockstep, and a net-only app dead-strips with the
-consumer's per-linker flag, or imports a separate net-only module whose types the full one doesn't share.
+consumer's per-linker flag.
 SwiftPM and C use the one full archive and dead-stripping, as above. The web takes the
 module variant its highest package names. This is one of the open picks in the follow-up.
 
 ## Follow-ups
 
 - Per-language std packages (all six packages are now in the tree over the `rust2-std` runtime crate, with first cut verification in [verify-first-release-cut](/quest/m3/verify-first-release-cut.md)).
-- [Split moq's bindings per crate](/quest/m1/ffi-rs/moq-packages.md): binding packages per
-  crate over one native library per family, `--import` ownership of types, native variants
-  and their selection, and the Go dead-strip gap.
 
 ## Reproducing
 

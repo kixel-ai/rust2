@@ -14,6 +14,7 @@ fn project(name: &str) -> &'static Project {
 fn recipes_parse_with_their_arguments() {
 	assert_eq!(parse(args(&["--help"])).unwrap(), Task::Help);
 	assert_eq!(parse(args(&["fix"])).unwrap(), Task::Fix);
+	assert_eq!(parse(args(&["manifests"])).unwrap(), Task::Manifests);
 	assert_eq!(
 		parse(args(&["release", "check"])).unwrap(),
 		Task::Check(project("release"))
@@ -29,7 +30,15 @@ fn recipes_parse_with_their_arguments() {
 	);
 	assert_eq!(
 		parse(args(&["driver", "lite", "--", "-p", "moq-relay"])).unwrap(),
-		Task::Lite(args(&["--", "-p", "moq-relay"]))
+		Task::Driver("rust2-lite", "rust2-lite", args(&["--", "-p", "moq-relay"]))
+	);
+	assert_eq!(
+		parse(args(&["driver", "pure", "--annotated-only"])).unwrap(),
+		Task::Driver("rust2-pure", "rust2-pure", args(&["--annotated-only"]))
+	);
+	assert_eq!(
+		parse(args(&["driver", "cancel", "--", "--lib"])).unwrap(),
+		Task::Driver("rust2-cancel-driver", "rust2-cancel", args(&["--", "--lib"]))
 	);
 }
 
@@ -43,6 +52,7 @@ fn unknown_or_extra_words_fail() {
 		&["release", "lite"],
 		&["release", "check", "extra"],
 		&["fix", "extra"],
+		&["manifests", "extra"],
 	] {
 		assert!(parse(args(words)).is_err(), "{words:?}");
 	}
@@ -74,10 +84,11 @@ fn gate_and_benchmark_commands_keep_their_arguments() {
 	);
 	assert_eq!(
 		parse(args(&["ts", "bench", "--route", "one=a b", "my checkout"])).unwrap(),
-		Task::Ts(ts::Task::Bench {
+		Task::Ts(ts::Task::Bench(bench::ts::Options {
 			checkout: Some("my checkout".into()),
-			route: Some("one=a b".into())
-		})
+			route: Some("one=a b".into()),
+			..Default::default()
+		}))
 	);
 	assert_eq!(parse(args(&["ts", "flate"])).unwrap(), Task::Ts(ts::Task::Flate));
 	for invalid in [

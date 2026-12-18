@@ -79,6 +79,9 @@ pub struct Profile {
 	/// or its exit never calls: then what is left queued drops as each thread exits, which
 	/// no step sees.
 	pub drain: bool,
+	/// Shared borrows returned by a call are non-owning `Ref<T>` values with no `dispose()`,
+	/// so they cannot be dropped.
+	pub borrowed_refs: bool,
 }
 
 impl Profile {
@@ -101,6 +104,7 @@ impl Profile {
 		consumes: false,
 		pending: usize::MAX,
 		drain: true,
+		borrowed_refs: false,
 	};
 
 	/// The C ABI's under Miri, which counts a home's thread outliving the script as a leak.
@@ -190,6 +194,7 @@ impl Profile {
 		polls: false,
 		settles: true,
 		closes: true,
+		borrowed_refs: true,
 		..Self::C
 	};
 }
@@ -1396,6 +1401,11 @@ pub fn script(seed: u64, len: usize, profile: Profile) -> Script {
 				model.slots[h].freed = true;
 				continue;
 			}
+			// A non-owning borrowed `Ref<T>` has no dispose/drop step.
+			if profile.borrowed_refs && model.slots[h].lender.is_some() {
+				model.slots[h].freed = true;
+				continue;
+			}
 			push(&mut model, &mut steps, thread, end(h));
 			// Ended, whether freed or awaited or dropped.
 			model.slots[h].freed = true;
@@ -1453,14 +1463,13 @@ fn pick(rng: &mut Rng, model: &Model, profile: Profile) -> Option<Op> {
 		.collect();
 	// A value dropped or closed but not freed, or a future awaited, counts for nothing:
 	// where nothing frees it, it would otherwise fill the slots for good.
-	let making = live
-		.iter()
-		.filter(|&&h| {
-			let slot = &model.slots[h];
-			!slot.gone && !slot.closed && !slot.awaited
-		})
-		.count()
-		< LIVE;
+	let making =
+		live.iter()
+			.filter(|&&h| {
+				let slot = &model.slots[h];
+				!slot.gone && !slot.closed && !slot.awaited
+			})
+			.count() < LIVE;
 	// A future is made only while fewer than the profile allows pend, one where it awaits
 	// each at once.
 	let future = making && futures.len() < profile.pending.max(1);
@@ -1547,7 +1556,14 @@ fn pick(rng: &mut Rng, model: &Model, profile: Profile) -> Option<Op> {
 			let f = rng.pick(&futures)?;
 			if profile.polls { Op::Poll(f) } else { Op::Await(f) }
 		}
-		11 if profile.drops => Op::Drop(rng.pick(&objects)?),
+		11 if profile.drops => {
+			let droppable: Vec<usize> = objects
+				.iter()
+				.copied()
+				.filter(|&h| !(profile.borrowed_refs && model.slots[h].lender.is_some()))
+				.collect();
+			Op::Drop(rng.pick(&droppable)?)
+		}
 		12 if profile.frees || profile.cancels => {
 			let frees: Vec<usize> = live
 				.iter()

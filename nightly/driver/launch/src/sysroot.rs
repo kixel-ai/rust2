@@ -23,7 +23,11 @@ pub const PROFILE: &str = include_str!("profile.toml");
 
 /// Cargo arguments applying the MIR sysroot's profile to a check.
 pub fn profile_args() -> impl Iterator<Item = &'static str> {
-	PROFILE
+	config_args(PROFILE)
+}
+
+fn config_args(profile: &str) -> impl Iterator<Item = &str> {
+	profile
 		.lines()
 		.filter(|line| !line.is_empty() && !line.starts_with('#'))
 		.flat_map(|line| ["--config", line])
@@ -68,6 +72,26 @@ pub fn resolve(tool: &str, target: &str) -> Result<PathBuf, String> {
 	if let Some(dir) = given(target)? {
 		return Ok(dir);
 	}
+	let profile = if tool == "rust2-pure" {
+		include_str!("pure.toml")
+	} else {
+		PROFILE
+	};
+	resolve_cached(tool, target, STD, profile)
+}
+
+/// The VM checks host tests, including their harness and unwind runtime. The translator's
+/// prebuilt wasm sysroot has neither those crates nor the VM's MIR profile.
+pub fn test_sysroot(tool: &str, target: &str) -> Result<PathBuf, String> {
+	resolve_cached(
+		tool,
+		target,
+		"-Zbuild-std=core,alloc,std,test,panic_unwind",
+		r#"profile.dev.rustflags = ["-Zalways-encode-mir", "-Zmir-opt-level=0"]"#,
+	)
+}
+
+fn resolve_cached(tool: &str, target: &str, crates: &str, profile: &str) -> Result<PathBuf, String> {
 	let toolchain = Toolchain::resolve(tool)?;
 	let rustc = toolchain.bin("rustc");
 	let version = Command::new(&rustc)
@@ -81,7 +105,12 @@ pub fn resolve(tool: &str, target: &str) -> Result<PathBuf, String> {
 			String::from_utf8_lossy(&version.stderr)
 		));
 	}
-	let parts: [&[u8]; 4] = [&version.stdout, target.as_bytes(), STD.as_bytes(), PROFILE.as_bytes()];
+	let parts: [&[u8]; 4] = [
+		&version.stdout,
+		target.as_bytes(),
+		crates.as_bytes(),
+		profile.as_bytes(),
+	];
 	let key = format!("{target}-{:016x}", fnv(&parts));
 	let cache = cache_dir()?;
 	cached(&cache, &key, target, |staged| {
@@ -89,7 +118,7 @@ pub fn resolve(tool: &str, target: &str) -> Result<PathBuf, String> {
 			"{tool}: checking std for {target} with its MIR, once for this toolchain, into {}",
 			cache.join(&key).display()
 		);
-		build(&toolchain, target, staged)
+		build(&toolchain, target, staged, crates, profile)
 	})
 }
 
@@ -169,12 +198,12 @@ fn cached(
 	built.map(|()| dir)
 }
 
-/// Check std for `target` with [`PROFILE`] and `toolchain`'s own cargo and rustc, offline from
+/// Check std for `target` with `profile` and `toolchain`'s own cargo and rustc, offline from
 /// its vendored sources, and put its metadata in the sysroot `staged`. Every setting of the
 /// caller's that would change what rustc compiles is dropped: the environment's wrappers,
 /// flags, and profiles, its cargo home and target directory, and every cargo config above the
 /// cache, as cargo runs from the filesystem's root, so the key names all that went in.
-fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), String> {
+fn build(toolchain: &Toolchain, target: &str, staged: &Path, crates: &str, profile: &str) -> Result<(), String> {
 	let work = staged.with_file_name("work");
 	let src = work.join("src");
 	std::fs::create_dir_all(&src).map_err(|err| format!("creating {}: {err}", src.display()))?;
@@ -207,13 +236,13 @@ fn build(toolchain: &Toolchain, target: &str, staged: &Path) -> Result<(), Strin
 		.env("RUSTC_WRAPPER", "")
 		.env("RUSTC_WORKSPACE_WRAPPER", "")
 		.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
-		.args(["check", "--quiet", "--offline", "--target", target, STD])
+		.args(["check", "--quiet", "--offline", "--target", target, crates])
 		.arg("--manifest-path")
 		.arg(work.join("Cargo.toml"))
 		.args(["--config", "source.crates-io.replace-with = 'vendored'"])
 		.arg("--config")
 		.arg(format!("source.vendored.directory = {}", toml_string(&vendor)?));
-	cmd.args(profile_args());
+	cmd.args(config_args(profile));
 	let output = cmd.output().map_err(|err| format!("running cargo: {err}"))?;
 	if !output.status.success() {
 		return Err(format!(

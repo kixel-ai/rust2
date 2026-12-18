@@ -70,3 +70,6 @@ impl Timescale {
 	/// One unit per millisecond.
 	pub const MILLI: Self = Self(1_000);
 }
+
+#[cfg(test)]
+mod test;

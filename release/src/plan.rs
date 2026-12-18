@@ -85,7 +85,7 @@ pub struct CratePlan {
 	pub additions: Vec<Finding>,
 	/// Commits touching the crate since `published`, newest first.
 	pub commits: Vec<Commit>,
-	/// The `[workspace.metadata.release] policy` ceiling on it, for `plan --check`.
+	/// The `[workspace.metadata.release] policy` ceiling on it.
 	#[serde(skip)]
 	pub policy: Option<Ceiling>,
 }

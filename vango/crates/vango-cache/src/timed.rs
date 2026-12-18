@@ -1,4 +1,4 @@
-//! Bounded, untraced test processes with per-command descendant cleanup.
+//! Bounded test processes with per-command descendant cleanup.
 
 use std::{
 	io::{self, Read},
@@ -23,6 +23,14 @@ type Progress<'a> = &'a mut dyn FnMut() -> io::Result<bool>;
 pub struct Capture<'a> {
 	pub stdout: &'a mut Vec<u8>,
 	pub progress: Option<Progress<'a>>,
+}
+
+/// Runtime inputs to collect for a test batch.
+pub enum TestTrace<'a> {
+	/// Track paths for verdict replay.
+	Verdict(&'a mut Option<crate::Reads>),
+	/// Also detect processes whose guard updates would be lost.
+	Coverage(&'a mut Option<crate::Reads>),
 }
 
 struct Deadline<'a> {
@@ -55,6 +63,7 @@ pub fn timed(
 	mounts: Option<&Mounts>,
 	timeout: Duration,
 	capture: Option<Capture<'_>>,
+	trace: Option<TestTrace<'_>>,
 ) -> io::Result<(Timed, Duration)> {
 	if let Some(mounts) = mounts {
 		let cwd = command.get_current_dir().ok_or(io::ErrorKind::InvalidInput)?.to_owned();
@@ -73,42 +82,34 @@ pub fn timed(
 		progress,
 	};
 	#[cfg(unix)]
-	return unix::run(command, deadline, stdout);
+	return unix::run(command, deadline, stdout, trace, mounts);
 	#[cfg(windows)]
-	return windows::run(command, deadline, stdout);
+	{
+		let _ = trace;
+		windows::run(command, deadline, stdout)
+	}
 }
 
 #[cfg(windows)]
 mod windows {
 	use super::*;
-	use std::process::{Child, ChildStdout};
+	use std::{io::Seek, process::Child};
 
 	pub(super) fn run(
 		mut command: Command,
 		mut deadline: Deadline<'_>,
-		mut output: Option<&mut Vec<u8>>,
+		output: Option<&mut Vec<u8>>,
 	) -> io::Result<(Timed, Duration)> {
+		// A file never fills a pipe while we wait on the process handle and
+		// never needs EOF from a descendant. Progress comes from the private log.
+		let mut stdout = output.as_ref().map(|_| tempfile::tempfile()).transpose()?;
+		if let Some(file) = &stdout {
+			command.stdout(file.try_clone()?);
+		}
 		let (mut child, group) = spawn(&mut command)?;
-		let mut stdout = child.stdout.take();
-		let mut buf = [0; 8192];
-		// Only this thread reads the pipe. Peek before reading so even a failed
-		// job termination cannot strand a reader or an exit observer in a join.
 		let exited = loop {
 			let left = deadline.wait()?;
-			let wait = if left.is_zero() {
-				0
-			} else if let (Some(pipe), Some(bytes)) = (&mut stdout, &mut output) {
-				let available = available(pipe)?;
-				if available > 0 {
-					let n = pipe.take(available).read(&mut buf)?;
-					bytes.extend_from_slice(&buf[..n]);
-					0
-				} else {
-					1
-				}
-			} else {
-				left.as_millis().clamp(1, u128::from(u32::MAX - 1)) as u32
-			};
+			let wait = left.as_nanos().div_ceil(1_000_000).min(u128::from(u32::MAX - 1)) as u32;
 			// SAFETY: child keeps the process handle open throughout this bounded wait.
 			match unsafe { WaitForSingleObject(child.as_raw_handle(), wait) } {
 				WAIT_OBJECT_0 => break true,
@@ -119,24 +120,12 @@ mod windows {
 		};
 		terminate(group)?;
 		let (status, cpu) = crate::wait(&mut child)?;
-		if let (Some(pipe), Some(bytes)) = (stdout, output) {
-			let n = available(&pipe)?;
-			pipe.take(n).read_to_end(bytes)?;
+		if let (Some(file), Some(bytes)) = (&mut stdout, output) {
+			let size = file.metadata()?.len();
+			file.rewind()?;
+			file.take(size).read_to_end(bytes)?;
 		}
 		Ok((if exited { Timed::Exited(status) } else { Timed::Expired }, cpu))
-	}
-
-	fn available(pipe: &ChildStdout) -> io::Result<u64> {
-		let mut bytes = 0;
-		let null = std::ptr::null_mut();
-		// SAFETY: the pipe handle is live, and only the byte count is requested.
-		if unsafe { PeekNamedPipe(pipe.as_raw_handle(), null, 0, null.cast(), &mut bytes, null.cast()) } == 0 {
-			let error = io::Error::last_os_error();
-			if error.kind() != io::ErrorKind::BrokenPipe {
-				return Err(error);
-			}
-		}
-		Ok(bytes.into())
 	}
 
 	use std::os::windows::{
@@ -151,7 +140,6 @@ mod windows {
 				JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
 				TerminateJobObject,
 			},
-			Pipes::PeekNamedPipe,
 			Threading::{CREATE_SUSPENDED, WaitForSingleObject},
 		},
 	};

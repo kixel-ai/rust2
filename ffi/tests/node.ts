@@ -23,6 +23,8 @@ import * as Local from "./node/Local.ts";
 import * as Logger from "./node/Logger.ts";
 import * as LogKeeper from "./node/LogKeeper.ts";
 import * as LogThread from "./node/LogThread.ts";
+import * as Part from "./node/Part.ts";
+import * as Pinned from "./node/Pinned.ts";
 import * as Spawned from "./node/Spawned.ts";
 import * as Tally from "./node/Tally.ts";
 import * as Token from "./node/Token.ts";
@@ -147,7 +149,7 @@ async function threads(): Promise<void> {
 	acceptedCounter[Symbol.dispose]();
 	ok(api.onFirstThread(), "cancelling the accepted future releases its token");
 
-	// The addon holds a call's handles before it converts the rest, which may run
+	// The addon holds a plain call's handles before it converts the rest, which may run
 	// JavaScript: a getter of a `u64`'s limbs that disposes the receiver and makes another
 	// object leaves the call its own receiver, whose value was moved out, not the new one.
 	const victim = Counter.new$(std.str("victim"), 1);
@@ -162,25 +164,45 @@ async function threads(): Promise<void> {
 	} as unknown as std.u64;
 	let moved = "";
 	try {
-		Counter.offset(victim, limbs, 0);
+		Counter.intoSum(victim, limbs);
 	} catch (e) {
 		moved = (e as Error).message;
 	}
-	ok(moved === "Counter.offset: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
+	ok(moved === "Counter.intoSum: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
 	ok(Counter.get(replacement!) === 100, "the object made meanwhile is untouched");
+
+	// A `_ref` call converts arguments before reading `self` into the scratch arena, so a
+	// getter disposing `self` fails closed before Rust is called and leaves the new object untouched.
+	const refVictim = Counter.new$(std.str("ref-victim"), 1);
+	let refReplacement: Counter.Counter | undefined;
+	let refClosed = "";
+	try {
+		Counter.offset(refVictim, {
+			get hi(): number {
+				refVictim[Symbol.dispose]();
+				refReplacement = Counter.new$(std.str("ref-replacement"), 101);
+				return 0x200000;
+			},
+			lo: 0,
+		} as unknown as std.u64, 0);
+	} catch (e) {
+		refClosed = (e as Error).message;
+	}
+	ok(refClosed === "Counter is closed", `a ref receiver disposed during lowering: ${refClosed}`);
+	ok(Counter.get(refReplacement!) === 101, "the object made during ref lowering is untouched");
 
 	const conversionLog = Logger.new$(new CountLog());
 	const converting = Counter.new$(std.str("conversion"), 1);
 	const conversionError = new Error("limbs");
 	let caught: unknown;
 	try {
-		Counter.offset(converting, {
+		Counter.intoSum(converting, {
 			get hi(): number {
 				converting[Symbol.dispose]();
 				throw conversionError;
 			},
 			lo: 0,
-		} as unknown as std.u64, 0);
+		} as unknown as std.u64);
 	} catch (e) {
 		caught = e;
 	}
@@ -207,7 +229,7 @@ async function threads(): Promise<void> {
 	ok(taker!.p % 2 ** 32 === id % 2 ** 32, "the new object took the disposed one's slot");
 	let stalled = "";
 	try {
-		rt.w.api_Counter_get(id);
+		rt.w.api_Counter_into_sum(id, 0);
 	} catch (e) {
 		stalled = (e as Error).message;
 	}
@@ -288,7 +310,7 @@ async function threads(): Promise<void> {
 	// that runs calls while Rust holds an implementation, so a value the callback makes from
 	// it and keeps stays usable, and drops, once the call returns.
 	const holder = Logger.new$(new CountLog());
-	let lent: Local.Local | undefined;
+	let lent: std.Ref<Local.Local> | undefined;
 	let saved: Local.Local | undefined;
 	const counted = api.withLocal((local) => {
 		lent = local;
@@ -549,6 +571,14 @@ async function run(which: string | undefined): Promise<void> {
 			return check.payloads();
 		case "outputs":
 			return check.outputs();
+		case "refs":
+			return check.refs(() => {
+				using pinned = Pinned.new$(42);
+				const tally = Pinned.tally(pinned);
+				console.log(`part ${std.u64ToBig(Part.valueGet(Pinned.part(pinned)))}`);
+				using freshTally = Tally.new$();
+				console.log(`tally ${Tally.bump(tally)} ${Tally.eq(freshTally, tally)}`);
+			});
 		default:
 			return check.broken(which);
 	}

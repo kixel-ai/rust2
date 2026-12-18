@@ -11,6 +11,10 @@ publish = false
 oxc_sourcemap = "9.0.0"
 rust2-driver-launch = { path = "../../driver/launch" }
 rust2-step = { path = "../../../step" }
+rust2-web-harness = { path = "../../../web/kodecs/harness" }
+rust2-zlib = { path = "../../../web/zlib" }
+serde.workspace = true
+serde_json.workspace = true
 
 [[test]]
 name = "fixtures"

@@ -53,13 +53,7 @@ the generated API, including pending reads and cancellation.
 
 The shared `rs.ts` npm runtime still waits for two generated packages.
 
-## Waiting
-
-- moq-dev/moq: switch `rs/moq-net/src/model/flate.rs` from `flate2` to the published `rust2-zlib` crate ([moq-dev/moq#11623](https://github.com/moq-dev/moq/issues/11623)) so compressed frames translate with no `RUST2_TS_FLATE` or stock `flate2` mapping.
-
 ## Required
 
 - [Safe storage](/quest/m4/ts-model/log.md) - native-tested moq pin, log and frame traces
-- [zlib crate](/quest/m4/zlib/crate.md) - Rust-native compression crate replacing stock `flate2` lowering
-- [Publish zlib crate](/quest/m4/zlib/publish.md) - publishes the crate so `moq-net` can depend on it
 - [Config-optional CLI](/quest/m4/ts-release/cli-ergonomics.md) - discover the facade's public re-exports without a config

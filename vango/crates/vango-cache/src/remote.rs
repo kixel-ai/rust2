@@ -55,9 +55,10 @@ pub(crate) enum Kind {
 
 impl Remote {
 	/// A `vangod` hub at an `http://` (tailnet) or `https://` URL, authenticating with the bearer token
-	/// in `token`, which is re-read for each request so it can rotate.
-	pub fn hub(url: &str, token: PathBuf) -> Result<Self> {
-		Ok(Self(Kind::Hub(hub::Client::new(url, token)?)))
+	/// in `token`, reloaded when its modification time changes.
+	/// Optional PEM files replace platform roots and supply a client certificate chain and key.
+	pub fn hub(url: &str, token: PathBuf, ca: Option<&Path>, identity: Option<&Path>) -> Result<Self> {
+		Ok(Self(Kind::Hub(hub::Client::new(url, token, ca, identity)?)))
 	}
 
 	/// An immutable S3-compatible bucket at `s3://bucket/prefix`. The standard `AWS_ACCESS_KEY_ID`,
@@ -343,8 +344,8 @@ impl Kind {
 	}
 
 	/// Unpin a hit early. A lease lapses on its own anyway.
-	pub async fn release(&self, namespace: Namespace, hit: &RemoteHit) {
-		if let (Self::Hub(hub), Some(lease)) = (self, hit.lease) {
+	pub async fn release(&self, namespace: Namespace, lease: u64) {
+		if let Self::Hub(hub) = self {
 			hub.release(namespace, lease).await;
 		}
 	}
@@ -402,6 +403,7 @@ impl RemoteCas for Kind {
 pub(crate) struct Link {
 	pub remote: Kind,
 	state: Mutex<State>,
+	read_denied: Mutex<BTreeSet<Namespace>>,
 	/// Restores share this budget. Uploads run on their own workers.
 	pub restores: Arc<Semaphore>,
 	queue: Mutex<Queue>,
@@ -444,6 +446,7 @@ impl Link {
 		Self {
 			remote: remote.0,
 			state: Mutex::new(State::Healthy),
+			read_denied: Mutex::default(),
 			restores: Arc::new(Semaphore::new(RESTORES)),
 			queue: Mutex::new(Queue::default()),
 			wake: Notify::new(),
@@ -457,6 +460,27 @@ impl Link {
 
 	fn queue(&self) -> std::sync::MutexGuard<'_, Queue> {
 		self.queue.lock().expect("upload queue lock poisoned")
+	}
+
+	/// Read and write grants differ. Remember only namespace denials, never expired tokens.
+	pub fn can_read(&self, scope: Scope) -> bool {
+		scope.remote()
+			&& !self
+				.read_denied
+				.lock()
+				.expect("read grants lock poisoned")
+				.contains(&scope.namespace)
+	}
+
+	pub fn read_failed(self: &Arc<Self>, namespace: Namespace, fault: &Fault) {
+		if matches!(fault, Fault::Denied) {
+			self.read_denied
+				.lock()
+				.expect("read grants lock poisoned")
+				.insert(namespace);
+		} else {
+			self.note(fault);
+		}
 	}
 
 	pub fn gate(&self) -> Gate {

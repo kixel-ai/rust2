@@ -1,7 +1,7 @@
 # rust2-ffi
 
-A rustc driver that exports a crate's `pub` API as a C ABI and a C header, with no
-attributes in the Rust source.
+A stable Rust CLI that exports a crate's `pub` API as a C ABI and a C header, with no
+attributes in the Rust source. It runs a separate nightly rustc driver, `rust2-extract`.
 Every language's generator but Python's builds on the C ABI.
 
 It targets facades written for the exporter's mapping rules. A stock crate's
@@ -11,16 +11,18 @@ be refused, and the census also lists API items left out by those rules.
 what each refusal asks you to change.
 
 ```bash
-rust2-ffi (--out dir | --census dir | --api file) [--manifest-path Cargo.toml] [--target triple]... [--with file]... [--baseline api.json] [-- cargo args]
+rust2-ffi (--out dir | --census dir | --api file) [--manifest-path Cargo.toml] [--target triple]... [--with file]... [--with-default file]... [--import api.json]... [--baseline api.json | --no-baseline] [-- cargo args]
 nix run github:kixel-ai/rust2/<rev>#ffi -- --out ffi   # pinned to a revision, under the caller's cargo
 ```
 
 It runs `cargo check` on the package for each `--target`
 or else the host, whatever cargo's config names, under the release profile unless the cargo
-args pick another, as a library ships, through
-the front end it shares with [rust2-ts](../nightly/ts/README.md) in [`nightly/driver/`](../nightly/driver): with
-itself as `RUSTC_WORKSPACE_WRAPPER` for the workspace's own crates, and as `RUSTC` for every
-other crate, which it compiles as rustc would. So a compiler cache in `RUSTC_WRAPPER`, as
+args pick another. It enables all features unless the caller passes
+`--features`, `-F`, or `--no-default-features`. The check uses
+the front end it shares with [rust2-ts](../nightly/ts/README.md) in [`nightly/driver/`](../nightly/driver).
+By default Cargo runs `rust2-extract` as `RUSTC_WORKSPACE_WRAPPER` for the workspace's
+own crates and as `RUSTC` for every other crate, which it compiles as rustc would.
+So a compiler cache in `RUSTC_WRAPPER`, as
 mbx's Cargo shim sets, serves every crate the workspace does not own, and every crate of
 its own the export does not analyze, which the wrapper hands back to `RUSTC_WRAPPER` as cargo
 would run a crate outside the workspace: each carries on its
@@ -52,8 +54,8 @@ layouts, `usize` included, are the target's the crate builds for. It builds `--l
 the manifest: the facade's, with what the crate adds of its own resolved in. If that moves
 any package the exports build with from the version the check resolved, the export fails.
 Its manifest declares the facade's `rust-version`, raised to the runtime's. That crate enables the facade's features as the check did;
-a feature named in a dependency, `--features <dependency>/<feature>`, is an error, since
-the facade enables what its dependencies build with. It resolves them as the check did,
+the release builder can also forward explicit `--features <dependency>/<feature>`
+selections when staging a reduced API with `--api`. It resolves them as the check did,
 wherever it is built: its manifest carries, as a `[patch]`, each patch or `[replace]` cargo applied
 to what the library builds with on any platform, read off cargo's resolution, wherever
 it was declared (the manifest, cargo's config, `--config`, or the environment), keyed by
@@ -76,11 +78,12 @@ web's TypeScript over a Node-API addon the crate builds with `--features node`.
 An export again rewrites only the files whose content changed, and removes from
 `include/<prefix>/`, `include/rust2/`, `go/`, `web/`, and `node/` but Node's addon,
 `node/<prefix>.node`, which the consumer stages there, only what it no longer writes, so a
-build of an unchanged
-export stays fresh. An export whose bindings are generated from what the last one into the
+build of an unchanged export stays fresh. In `python/packages/`, `swift/packages/`,
+`kotlin/packages/` and `default/` it removes only obsolete generated files, keeps
+handwritten siblings and refuses conflicting destinations or symlinks before cleanup. An export whose bindings are generated from what the last one into the
 same directory had, as after an edit inside a function body, which moves only spans, generates
 none of them again: it keeps a record of each file it wrote in the check's target directory,
-and once each is still as written, writes only `api.json` again. A `--baseline`, or a
+and once each is still as written, writes only `api.json` again. A baseline check, or a
 target directory emptied, generates every file. The crate's version, `0.0.0+<hash>`, hashes its Rust sources and
 manifest, so exports that differ build apart in a target directory they share.
 
@@ -198,7 +201,8 @@ never adds an instance. An instance that holds an instance of a type inside it, 
 A field holding a reference, as `&'a mut ClientConfig` in rustls's
 `DangerousClientConfig` is, is read through it, lent where it is not `Clone`, and has no
 setter, since no borrow C holds outlives a call. A returned `Cow<'_, str>` or
-`Cow<'_, [u8]>` crosses as the string or bytes it owns, a copy C would make of a borrow
+`Cow<'_, [T]>` for supported fixed-width numeric elements crosses as an owned
+string or vector, a copy C would make of a borrow
 anyway; a `Cow` anywhere else is refused, as C would hand Rust its form. A future owns
 its output before it ends, so it may return a `Cow` only on its own, in an `Option`, or
 as a tuple's element, and an error's only as `Cow<str>`, whose message crosses. Another crate's
@@ -311,9 +315,13 @@ may set apart from the profile. A package override or `build-override` that carg
 config files or a `--config` set, which a build script cannot see, is the one setting the
 guard misses: build with the export's config. A build
 under another profile may run code the proof never saw, such as a body under
-`cfg(debug_assertions)`, so each binding makes every leaf as any other call instead:
-Python releases the GIL, and Kotlin calls a plain native method
-in place of the `@FastNative` one.
+`cfg(debug_assertions)`, so each binding ignores the MIR proofs in that build.
+Python releases the GIL and checks for a waiting event loop as usual. Kotlin calls
+the plain native method. In a proven build Python skips the loop lookup for
+`no_foreign_callback` calls unless the glue may drain thread-bound drops, release
+a loan, convert a box or clone a borrowed non-scalar result. It keeps the GIL for leaves and for `trivial_drop` handles with no possible lender or thread affinity.
+Even a handle with no Rust destructor needs deallocation, so a custom global allocator
+anywhere in the crate graph disables the latter proof.
 `<prefix>_target()` returns the library's target as its index among the header's,
 listed in its comment, which each binding reads once when it loads.
 
@@ -321,15 +329,39 @@ A target's check may need its own C toolchain, as moq's `aws-lc-sys` and `ring` 
 for a check, which only its own host may have. `--api file` writes one target's API, with
 the spans of its items, instead of exporting; an export elsewhere adds it with
 `--with file`, as though it had checked that target too. Both must check the same
-package and features, from the same sources: a staged span's file is relative
+package from the same sources. The generated manifest enables common features on
+every target and each target's additional features in its own dependency table.
+A staged span's file is relative
 to the workspace's root or cargo's home, so a checkout at another path keeps it, and is
 dropped for the other target's span where the file differs.
+
+### Crate families
+
+Export the facade once for the whole family. The C umbrella also splits into
+`include/<prefix>/<crate>.h` headers sharing `rt.h`. Each package exposes its
+own items and uses the same handles as its siblings. Swift, Kotlin and Python
+write the per-crate entry points under their respective `packages/` directories.
+The [release builder](release/README.md#crate-families) assembles the packages.
+
+For separate roots, export the lower crate first, then pass its output
+as `--import lower/api.json` when exporting its dependent. Repeat for other
+owners. The exporter resolves each imported package in the upper crate's Cargo
+graph, creates a family facade under the output directory, and checks the lower
+contract against the unified export. A changed signature fails the import.
+
+`--with-default file` pairs a staged reduced API with its full target. The
+generated `default/Cargo.toml` compiles only the available items at the same
+indices and with the same contract hash as the full build. The merged
+`api.json` records this availability as a separate `<triple>@default` bit.
+The release builder preserves shared features when staging that API.
 
 ## The API lock
 
 Each export writes its API, merged across every target it serves, to `api.json` in `--out`,
-with the staged API and each binding's name table. `--baseline file` fails the export, writing nothing, where its
-API breaks the one in `file`, with an error at each item that names how:
+with the staged API and each binding's name table. Commit that file beside the package's
+`Cargo.toml` to check it automatically on future exports. With no file there, the first export
+needs no baseline. Use `--baseline file` to check a different baseline instead. A break fails
+the export before it writes the bindings, with an error at each affected item:
 
 - an item removed, or no longer on one of the baseline's targets, and a target the baseline
   serves that the export does not;
@@ -369,10 +401,9 @@ structure checked, reporting each break before the error that it lacks names, so
 re-export with this version accepts no break that check would have caught. A binding
 rename that follows from a C rename is reported once, as the C rename.
 
-The baseline is a lockfile, not config: the consumer commits it beside `Cargo.lock`, the
-export reads it only to compare, and the export is the same with or without it. It refuses a
-baseline that is the `api.json` it would write. To accept a
-break, export without `--baseline` and commit the `api.json` it writes. Its spans are relative
+Keep the baseline outside `--out`. The exporter refuses to overwrite a baseline it checks.
+To accept a break, export with `--no-baseline` and replace the committed `api.json` with
+the new export's copy. Only `--out` accepts either baseline flag. The API's spans are relative
 to the workspace and cargo's home, as a staged API's are, so a removed item's error points
 where it was while its file is unchanged.
 
@@ -501,15 +532,67 @@ in the [generation benchmark](../bench/generation/README.md).
   thread at a time, as Rust allows, while borrowing the lender exclusively, moving it out,
   or closing it fails with `STD_STATUS_BORROWED`. Borrowing a lent handle exclusively, or moving it out, fails with
   `STD_STATUS_LENT`, as Rust lent it.
-- **`_ref` twins**: beside each sync function taking or returning a borrow, C has
-  `<name>_ref`, which takes each `&self`, `&mut self`, and top-level `&T` or `&mut T` of a
-  `Send` object handle as a `<T>_ref` or `<T>_mut`, and each `&str` or `&[u8]` the return borrows too
-  (but an interned one, a `'static` bound's leaked copy, which keeps its buffer form),
-  and returns a borrow of such an object, a `str`, or a slice as one, lent from those
-  arguments its signature ties to the return, through explicit `'long: 'short` bounds too.
+- **`_ref` twins** give C a checked form of a call, `<name>_ref`. A borrowed receiver
+  or top-level `&T` or `&mut T` crosses as a typed `<T>_ref` or `<T>_mut`. The types
+  distinguish Rust referents even when their C values look alike. For example,
+  `&String`, `&Vec<u8>`, `&Bytes`, `&str`, and `&[u8]` use distinct wrappers.
+  An interned input keeps its buffer form.
+- **Call-scoped views** let each eligible argument of a synchronous `_ref` call
+  take either a temporary value or the same checked loan as before. For example,
+  `api_find_ref((api_bytes_arg){.is_view = true, .view = haystack}, (api_bytes_arg){.loan = needle}, &status)`
+  searches a temporary buffer with a reusable checked needle. Set `is_view` only
+  for the `view` union member. Keep the view's storage aligned, unchanged and at
+  a stable address until the call returns, even across callbacks and on other
+  threads. The caller retains every owner, including buffers nested in records.
+  Rust converts record and non-block slice views at entry on every call, copying
+  owned fields. For repeated calls, convert once with `<T>_as_ref` and pass the
+  resulting `loan`. Stable storage lets Rust borrow in place in a future release
+  without changing the ABI.
+  This applies to shared text, byte slices, plain records and slices whose
+  conversion moves no handles, only when the input lends to no return slot,
+  including tuple elements and errors. Receivers, mutable loans, futures and
+  automatic copies keep their existing forms.
+- **Returned loans** cross directly. A returned borrow or an `Option` of one
+  passes directly to another twin without a copy,
+  lent from those arguments its signature ties to the return, through its bounds and those its
+  types imply too (`&'b Tag<'a>` implies `'a: 'b`), from an object taking a lifetime the return
+  names, whose handle holds it, and from every argument naming a generic instance's erased
+  lifetime; a null pointer in its `std_ref` is `None`. A `'static` borrow names no lender,
+  so it outlives every value, as a field's `&'static` read through a getter does; a
+  `&'static mut` field's is lent from its holder, which may write through it.
+  A twin borrowing or returning a borrow of an object that is not `Send` also has
+  `<name>_ref_homed`, including for traits. Both follow the first such input to its home,
+  even through a returned borrow. A borrow made on a caller-owned thread fails elsewhere
+  with `STD_STATUS_NOT_SEND`. With no such input, only the homed form makes the borrow
+  on a Rust-owned thread, as described under Threads.
+  A shared borrow of a `Send` but non-`Sync` part follows its recorded home too, even
+  for trait calls. A `Sync` part can be read from any thread. Reading it pins the lender
+  against moves and exclusive access without touching the lender's other fields.
   Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
   Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
   `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.
+  For a record, scalar or list without handles, `<T>_as_ref(value)` copies it into Rust storage
+  once. The caller keeps the original C value and its buffers and can free them
+  immediately. For a non-container value,
+  `<T>_as_mut(value)` gives exclusive access to that Rust copy. Mutations persist
+  there with no write-back to C.
+  For a value holding object handles, use `<T>_into_ref(value, &status)` or, where
+  mutable access is available, `<T>_into_mut(value, &status)`. These reserve every
+  handle before moving any, including handles to `Copy` objects. A failed check
+  (for example, the same handle twice) returns a null borrow and leaves every live
+  handle usable. Success moves the objects without calling `Clone`. Free the
+  original handles and C storage as usual. The conversion owns the Rust values,
+  and the caller keeps the original buffers.
+  Reuse the conversion across calls. Read it back explicitly with
+  `<T>_clone_ref(mut.shared, &status)` where `T: Clone`. For slices of cloneable
+  elements the same helper returns an owned list. Release the conversion exactly once with
+  `<T>_ref_free(ref)` or `<T>_ref_free(mut.shared)`. Never use the conversion after
+  release or free a borrow returned by a twin.
+  Shared borrows of sized `Copy + 'static` values without embedded borrows cross
+  automatically by copy, without calling `Clone`. Address identity is the one
+  observable difference. A value lending storage to a returned borrow still needs
+  a stable address, even a `Copy` array lending a slice. A `Copy` wrapper holding
+  a reference always uses a checked borrow.
   `<T>_as_ref(self)` and `<T>_as_mut(self)` make a `&T` and a `&mut T` of an owned
   handle, `<prefix>_buf_as_ref(buf)` a `std_bytes_ref` of an owned buffer's bytes, or any range of
   them, which a `buf_free` or a move into a call ends (a view first takes an owner through
@@ -519,12 +602,26 @@ in the [generation benchmark](../bench/generation/README.md).
   into a buffer, and each std trait's function has a twin too (`<T>_clone_ref`, `<T>_eq_ref`,
   `<T>_debug_ref`, ...), so a borrow is cloned, compared, or printed as Rust's `&T` is. A use fails with
   `STD_STATUS_OUTLIVED` once a lender moved on, as by `&mut`, a move, or a free. A twin
-  returns as its legacy form does where a lender crosses as no `std_ref`, as a `&String`
-  does, where the borrow is `'static`, naming none, or where a packed struct's getter reads an
-  unaligned field out into a temporary; a lent handle's twin exists only where it returns a
+  keeps the legacy form where a lender has no `std_ref` representation, including
+  mutable containers and values holding thread-bound, non-`Sync`, erased or
+  borrowing objects, or where a packed struct's
+  getter reads an unaligned field into a temporary. A return whose referent changes
+  type still crosses by owned conversion. For example, a slice of `Cow<str>` becomes
+  a list of owned strings. A lent handle's twin exists only where it returns a
   `std_ref`. A function returning a borrow of an object that is not `Clone`, from
   other than `&self` alone, has no legacy form, and every other binding refuses it with a
   source span, so it fails the whole export until every binding takes a `std_ref`.
+  A top-level tuple writes each element through its own `out0`, `out1`, and so on.
+  Each borrow names its own lenders, including inside a successful `Result`. A borrowed
+  error crosses through `err` with its own lenders. Nested tuples keep their usual structs.
+- **Future twins** make an unpolled future with `<name>_ref` or poll once with
+  `<name>_start_ref`. Use the same future handle, `<name>_poll` and `<name>_future_free`
+  as for the original call. These twins cover `Send` async functions, returned futures
+  and poll functions. A shared object must be `Sync`. Text and byte slices use the same checked
+  borrows as synchronous twins. The future holds what it borrows until completion or cancellation, including
+  exclusive access to each `&mut`. An owned handle's borrow keeps the object alive by
+  `Arc`. For a borrow Rust lent, keep every root handle alive until the future releases
+  it. Freeing a held root aborts in `Object::drop`.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as
@@ -703,12 +800,12 @@ in the [generation benchmark](../bench/generation/README.md).
 
 The glue depends on the runtime, [`rust2-std`](std/lib.rs), from crates.io, so every
 glue crate one library links, such as each of a family's crates', shares one borrow table,
-one set of thread ids, one pool of lender nodes, and one future executor. A handle's borrow
-state lives in a [node](std/lend.rs) of that pool, whose memory never returns to the
-allocator: a borrow lent from the handle names the node and its epoch, which moves on as the
-value changes through `&mut`, moves out, or drops, and again before the node holds another
-value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. A
-node goes free only as its handle's last free, which no use may race. A borrow Rust returns,
+one set of thread ids, one pool of lender nodes, and one future executor. Unchecked `Copy + Send + Sync`
+handles that cannot lend or be held across a call can use a plain `Arc`. Other handles
+keep a stable [node](std/lend.rs) whose memory never returns to the allocator. Each
+loan names a node and its epoch. Mutation, move, drop, handle release or recycling
+ends a published epoch once, so a stale borrow fails with `STD_STATUS_OUTLIVED`.
+A node goes free only at its handle's last free, which no use may race. A borrow Rust returns,
 a [`Ref`](std/refs.rs), names its lender and the state it was lent at: a handle's
 node, or a derived node of a second pool, which a `&mut`, a borrow of more than one lender,
 or a `&T` of a value that is not `Sync` takes, and which names its own lenders in turn. A use
@@ -720,8 +817,9 @@ own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, a
 once a state it names moves on, which never moves back, or once the thread it stays on exits
 (a `&T` of a value that is not `Sync`, or a `RefMut` of one that is not `Send`, unless that
 `RefMut` lent a borrow another thread may use), after which a use fails with
-`STD_STATUS_OUTLIVED`; a scan frees dead ones no use holds when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
-past its first batch, under four times the most ever live.
+`STD_STATUS_OUTLIVED`. When fewer than half the nodes are free, allocation scans one
+chunk every half chunk of allocations under the pool lock, reclaiming dead nodes no
+use holds. An empty free list grows by one chunk.
 
 The runtime's version is
 `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
@@ -743,8 +841,9 @@ The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` 
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
-The crate belongs to the root stable workspace, on its stable toolchain rather than the
-exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
+The runtime and the `rust2-ffi` CLI share the root workspace's stable toolchain.
+This lets `just ci` lint the same runtime build that crates.io users make.
+The separate `rust2-extract` driver uses the pinned nightly.
 
 [`std.yml`](/.github/workflows/std.yml) publishes the `release` branch's version through
 crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it new, on each
@@ -983,7 +1082,7 @@ operations carry what the executor needs of its library's threads.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
   so the library has fewer symbols and less code. A header, a static library, and the other
   languages' libraries are built with no binding feature, and export all of it but what only
-  C calls: each `_ref` twin taking a `std_ref`, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and
+  C calls: the `_ref` twins, their value conversions and release functions, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and
   `<prefix>_str_as_ref`, which `--features c`
   builds, as the C and C++ library is built.
 
@@ -998,9 +1097,10 @@ the load naming the targets it has. A file ending in `.xz` is decompressed as it
 (`org.tukaani:xz`), which the loader reaches by reflection, so the Kotlin compiles without it, and whose
 absence fails the load naming it. It needs
 kotlinx-coroutines. It is not Kotlin Multiplatform, since Swift has its own binding and
-Kotlin's Swift export is Alpha in 2.4. A leaf's native method, a primitive field read or write or a derived
-`equals` or `hashCode` the export proves waits on nothing and walks no value of a size the
-caller sets ([`Abi::leaf`](c/src/abi.rs)), takes ART's `@FastNative`, so ART keeps the thread runnable across the call;
+Kotlin's Swift export is Alpha in 2.4. ART keeps the thread runnable across an `@FastNative`
+call. The export requires both a bounded, nonblocking Rust body (`no_block`) and
+bounded JNI glue without Kotlin calls. Even a primitive getter that can throw a
+borrow error needs a Kotlin exception factory, so it uses ordinary JNI.
 `_Native`'s first call registers each through `RegisterNatives`, since ART binds such a
 method by its name only from Android 12, and the rules keep each. `rust2/std/FastNative.kt`
 declares the annotation for a build whose classpath lacks it: the JVM, or an Android SDK
@@ -1188,15 +1288,25 @@ the rest cross encoded.
   one, or a float anywhere, compares and hashes it by its contents and its floats by IEEE
   `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other of these is
   a `List`, and passing a `Vec` by value closes each object in it once the call returns. A
-  `HashSet<K>` or `HashMap<K, V>` of a `bool`, integer, `char`, or `String` key is Kotlin's
-  own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `Str`
-  compares and hashes its UTF-8, and a `Scalar` its code point), so it compares and hashes whatever order its
-  entries came in, a record's included, its values by contents as above. Of any other key
-  it is a `List<K>` or a `List` of its pairs, in no promised order, which a record's or a
-  data variant's `equals` compares in any order, as Rust's `==` does, wherever a field nests
-  it, and its `hashCode` leaves out; a `BTreeSet<K>` or
-  `BTreeMap<K, V>` always is a `List`, in Rust's order, since no Kotlin collection keeps that order
-  or every key's `Eq`. A `[T; N]` passed in of
+  `HashSet<K>` or `HashMap<K, V>` crosses as a Kotlin `Set` or `Map`. Records hash every
+  field, including maps and sets, independently of insertion order. Immutable structural
+  keys such as a derived record of integers cross directly. Use `rust2.std.Key(value)`
+  for lists, numeric arrays, `Bytes`, custom Rust equality or hashing, and records
+  containing them or ordinary paths, trees or non-byte arrays. Its `clone()` returns
+  independent containers with the same Rust handles. Import it under an alias when the
+  export also defines `Key`.
+- **Key conversions** apply recursively. Use `PathKey("a//b")` to retain the spelling
+  while comparing as the host's Rust paths do. A loaded export supplies the components.
+  A singleton set can be the first call's argument. Before building a multi-element
+  set or a tree that hashes paths, call the export's loader once, for example
+  `api.loadApiPathKeys()` (Java `ApiKt.loadApiPathKeys()`). Any earlier native call
+  also loads it. Comparing or hashing paths without a loaded export throws
+  `IllegalStateException`. Use `BTreeSetKey(items)` and
+  `BTreeMapKey(pairs)` to collapse duplicates immediately, keeping the last equal key
+  and value. Rust sorts on return. Fixed arrays use classes such as `ArrayU32x2(listOf(1u, 2u))`.
+  Ordinary tree parameters, results and fields remain ordered lists. A record snapshot
+  applies these conversions to the corresponding fields and returns ordinary fields on
+  `clone()`. A `[T; N]` passed in of
   any other number of items throws `InvalidValueException` before the call, as Kotlin has no
   array type of a fixed length.
 - **Traits** are interfaces; once Rust drops an implementation, it is closed if
@@ -1397,16 +1507,28 @@ caller imports it with no ignores.
   A `Vec<T>`, `&[T]`, `VecDeque<T>`, `BinaryHeap<T>` (in `into_vec`'s order), `SmallVec`, or
   `[T; N]` Rust returns is a `list`, and passed in is any iterable other than a `str`,
   annotated `Iterable`, or `Sequence` in a record, which keeps it; a `[T; N]` passed in raises
-  `ValueError` unless it holds exactly `N`, before Rust runs. A `HashSet` or `HashMap` keyed
-  by a `bool`, an integer, a `char`, or a `String`, whose equality as a `str` or `int` is
-  Rust's `Eq`, is a `set` or `dict` Rust returns, and passed in any iterable of its keys or
-  any mapping, annotated `AbstractSet` or `Mapping`, whose distinct keys Rust takes as they
-  are; a record compares it by content, as Python's own `==` does. Any other `HashSet` or
-  `HashMap`, and every `BTreeSet` or `BTreeMap`, whose order no `dict` keeps, is the list of
-  its items or its `(key, value)` tuples, from which Rust builds it, keeping the last of a
-  key; a hash collection's in its iteration order, which varies by run, and which a record's
-  or a data variant's `==` ignores, as Rust's does, wherever a field nests it. Passing a `Vec` by
-  value closes each object in it.
+  `ValueError` unless it holds exactly `N`, before Rust runs. A `HashSet` or `HashMap`
+  returns a `set` or `dict` and takes an `AbstractSet` or `Mapping`. Use `rust2_std.Key(value)`
+  for records, data variants, sequences, ranges, bounds and keys with custom Rust equality
+  or hashing. A key snapshots its inputs. Mutating them or a copy from `key.clone()` leaves
+  the key unchanged. Plain records remain unhashable.
+- **Key conversions** apply recursively. Use immutable `bytes`, `PathKey("a//b")` (equal
+  to `PathKey("a/b")`, retaining `.path`), `SocketAddrV4.from_tuple(("127.0.0.1", 80))`
+  or `SocketAddrV6.from_tuple(("::1", 80))`, and fixed arrays such as `ArrayU32x2([1, 2])`.
+  Import an export before making a path key. `BTreeSetKey(items)` and `BTreeMapKey(pairs)`
+  collapse duplicates immediately, keeping the last equal key and value. Rust sorts on
+  return. Ordinary tree parameters, results and fields are lists. A record snapshot
+  converts each such field according to its declared type and rebuilds deduplicated
+  lists on `clone()`.
+- **Handle keys in Python and Kotlin** retain the original handles, even inside a
+  `Key.clone()`. Passing an owning collection moves each surviving non-`Copy` handle.
+  This invalidates all its aliases, including keys still held by the caller. Hashing
+  wrappers checks the handles again. Python may cache a bare tuple's hash. Remove a key
+  before changing its equality or hash through an `&mut self` method. Borrowing a
+  handle or calling a bag's `&self` method leaves it live. Collections of values can be
+  borrowed, but a collection containing non-`Copy` handles cannot. Collections of
+  `Arc` handles are return-only.
+- **Numeric lists** follow the buffer rules below.
   Any of those lists of a fixed-width integer or float, `u8` (bytes), `u128`,
   `usize`, and `isize` aside, Rust returns as an `array.array` of its typecode, filled in one copy; the extension
   fails to load where a typecode is not exactly as wide as its Rust type. Passed in, it is
@@ -1565,8 +1687,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   once Rust ran.
 - **Bytes** are the runtime's `Bytes`, a `RandomAccessCollection` of `UInt8` whose slices
   are `Bytes` too. Bytes Rust returns lend its buffer until Swift releases the last `Bytes`
-  or slice reading it, and pass back to Rust as a second owner of it, with no copy, except
-  as an array's items or behind a pointer, which Rust only reads and so copies. Swift's
+  or slice reading it. An immutable buffer can pass back as a second owner even in
+  an array, where the call releases that owner after Rust reads it. Direct receiver
+  fields and conversions requiring mutable storage still copy. Swift's
   own, made with `Bytes(data)` or from any sequence of bytes, Rust copies once where it
   keeps them. `bytes.data` is a `Data`: Swift's as they are, and Rust's copied, so nothing
   writes into a buffer Rust shares, and `bytes.withSpan` lends them in place as a
@@ -1691,7 +1814,11 @@ winapi links the system's; Linux and macOS lines exclude Android
 and iOS, which Go also counts as `linux` and `darwin`. The export puts no library there:
 copy it in, as [the release builder](release/README.md) does, without the LLVM bitcode
 (`.llvmbc`, `__LLVM`) that Go refuses, from 1.26.11 and 1.27.4, in an archive a `#cgo` line
-names. A crate's package is its name without the prefix and its
+names. To strip unused functions from the linked executable, pass
+`-ldflags=-extldflags=-Wl,-dead_strip` on Apple platforms or
+`-ldflags=-extldflags=-Wl,--gc-sections` on ELF and Windows MinGW GNU ld.
+See the [Apple measurements](/bench/ffi/multi-package.md#apple-codecs) for how the
+archive build affects what remains. A crate's package is its name without the prefix and its
 `_`: moq-mux's is `mux`, and serde_json's `serdejson`, but keeps the prefix where its
 strip leaves no leading letter (`moq_2d` is `moq2d`). One that a Go keyword, `C`, `main`,
 the runtime, rust2-std's `std`, or an earlier crate's package takes gains a trailing `_`,
@@ -1941,20 +2068,27 @@ decided: records, enums, objects, callbacks, functions, and constants of every e
 by its Rust path, its span, and its docs. It is the crate `rust2-ir`, which builds on stable
 Rust with what the generators share of it: `api.json`'s schema, each span as its file and
 offsets, the merge of several targets' APIs, the docs' canonical Markdown, each refusal's
-help, and the Cargo resolution the glue builds the facade with. Only
-[`nightly/extract/`](../nightly/extract/src/lib.rs), the crate `rust2-extract`, uses rustc's internals (the
-`rust2-ffi` binary links it, so it still builds on the nightly): run as
-cargo's rustc, it collects the API, merges it with the other targets' and checks it against
-the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs), turning
-each error they report into rustc's at its span; it also walks a wasm32 glue crate for what
-its host lacks. A type is in the exact form Rust takes or returns it
+help, and the Cargo resolution the glue builds the facade with.
+
+The `rust2-ffi` CLI and generators build on stable Rust. Cargo runs the nightly
+[`rust2-extract`](../nightly/extract/src/lib.rs) as a compiler wrapper to collect and
+merge the targets' APIs. The extractor [calls back](../nightly/extract/src/callback.rs)
+into the CLI synchronously over private pipes. [`cli/src/export.rs`](cli/src/export.rs)
+checks the baseline, runs the generators and returns diagnostics while rustc still
+has their source spans.
+The extractor also walks a wasm32 glue crate for what its host lacks.
+
+A type is in the exact form Rust takes or returns it
 (`&str` apart from `String`, `Box<dyn Trait>` apart from `impl Trait`), so a generator can
 borrow where Rust borrows. `rust2-c`, in [`c/`](c/src/lib.rs) on stable Rust, decides the C
 ABI from it once, names and signatures, in [`c/src/abi.rs`](c/src/abi.rs), so its C header,
 [`c/src/header.rs`](c/src/header.rs), its Rust glue, [`c/src/glue.rs`](c/src/glue.rs),
 the stable generators [`rust2-cpp`](cpp/src/lib.rs), [`rust2-swift`](swift/src/lib.rs),
-[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), and [`rust2-py`](py/src/lib.rs) agree.
-[`src/glue.rs`](src/glue.rs) writes them all into the export.
+[`rust2-go`](go/src/lib.rs), [`rust2-kt`](kt/src/lib.rs), [`rust2-py`](py/src/lib.rs),
+[`rust2-wasm`](wasm/src/lib.rs), and [`rust2-node`](node/src/lib.rs) agree.
+Web and Node share [`rust2-js`](js/src/lib.rs) for TypeScript, JavaScript, declarations,
+and the `@rust2/std` package.
+[`cli/src/glue.rs`](cli/src/glue.rs) writes them all into the export.
 
 The glue depends on [`rust2-std`](std/lib.rs). The C and C++ headers include
 [`c/runtime/std.h`](c/runtime/std.h) and [`c/runtime/std.hpp`](c/runtime/std.hpp).
@@ -2031,7 +2165,7 @@ of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web and Node bindings
-import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
+import the same package, whose source is [`js/runtime/std.ts`](js/runtime/std.ts); each keeps
 its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
 `std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
 to a call into another export's web or Node library crosses as a copy into that library's
@@ -2073,6 +2207,23 @@ consumers, so neither waits on a registry.
   the api fixture, stripped, with LTO at `opt-level = "s"`, that std costs 24 KB over
   `wasm32-unknown-unknown`'s (3%), 9.5 KB gzipped, and the glue 2 KB more;
   `wasm32-unknown-unknown` has no clock, so `Instant::now` panics there.
+- **JavaScript objects** cross through [`rust2-web-host`](../web/host/README.md): a function
+  taking `Js<C>` or `&Js<C>`, or returning `Js<C>`, is the web binding's alone, which types it
+  `InstanceType<typeof globalThis.<NAME>>` of the global constructor `C`'s `Class::NAME`
+  names, and checks a value crossing in is an instance of it, a `TypeError` before the call
+  reaches Rust. It crosses as a token of the runtime's table, both ways, with no copy, the
+  same object coming back. Every other binding leaves the function out, and the glue builds
+  it under its `web` feature alone. A `Js` in a field, an `Option`, a collection, an error,
+  or a callback, and any other type of the crate's, is refused at export. Rust's drop
+  releases the token, or calls `close()` for a class whose `Class::CLOSE` is set, such as
+  `VideoFrame`; a lent `&Js<C>` releases its token without closing the caller's object.
+  A crate reaching a Web API imports it from a host module, named `rust2-web/<name>@<ABI
+  version>`, which [`wasm/runtime/host.ts`](wasm/runtime/host.ts) implements, a region each.
+  The walk records the host modules the module reaches and refuses an import none
+  implements at the span of the call reaching it, and the binding's `host.ts` carries only
+  the regions reached, so a module reaching none ships none of their JavaScript. A host
+  module calls back in, as a promise's wake does, only on a microtask, never inside a call,
+  and only into the instance it was called from, none once that unloads.
 - **The API** is rust2-ts's shape: each type is a module of its own, `web/<Type>.ts`, which
   exports the type by its name and its functions, each taking `self` first, so a caller
   writes `import * as Counter from "./web/Counter.ts"` and `Counter.get(c)`, and a bundler
@@ -2387,8 +2538,8 @@ its extension suffixes, and accepts a GIL build's.
 `just ffi moq` checks moq's.
 `tests/api.swift` runs the script through the Swift, built as a module in Swift 6's
 language mode and type-checked in Swift 5's, checks its futures the same way and that
-releasing frees, and breaks each runtime check, which must trap or abort with its message,
-and each move or borrow the compiler checks, which must fail to compile.
+releasing frees, and breaks each runtime check, which must trap or abort with its message.
+Each invalid move or borrow in `tests/api_strict.swift` must fail to compile on its own.
 It runs with nixpkgs' Swift on Linux, and nightly with Apple's on macOS.
 `tests/api.go` runs the script through the Go after `go vet`, failing any run that leaves a
 goroutine Go's `goroutineleak` profile finds, checks its futures the same

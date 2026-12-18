@@ -57,6 +57,26 @@ const FOREIGN: [(&str, &str, &str); 5] = [
 const UNALIGNED: &str = "lent unaligned field";
 const RACY: &str = "unaligned interior-mutable field";
 
+/// Copy does not imply that copying a value preserves its lenders. Look through
+/// private fields too, including a static reference with no lifetime on the wrapper.
+fn holds_reference<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, seen: &mut std::collections::HashSet<Ty<'tcx>>) -> bool {
+	if !seen.insert(ty) {
+		return false;
+	}
+	match ty.kind() {
+		ty::Ref(..) => true,
+		ty::Tuple(fields) => fields.iter().any(|field| holds_reference(tcx, field, seen)),
+		ty::Array(item, _) => holds_reference(tcx, *item, seen),
+		ty::Adt(adt, args) => {
+			args.regions().next().is_some()
+				|| adt
+					.all_fields()
+					.any(|field| holds_reference(tcx, field.ty(tcx, *args).skip_norm_wip(), seen))
+		}
+		_ => false,
+	}
+}
+
 fn why(construct: &'static str, detail: impl Into<String>) -> Why {
 	Why {
 		construct,
@@ -236,6 +256,8 @@ struct Collector<'a, 'tcx> {
 	bytes: Option<DefId>,
 	/// `jni::Env` and `jni::objects::JObject`, where some crate builds with jni.
 	jni: Option<Jnis>,
+	/// rust2-web-host's `Js` and `Class`, where some crate builds with it.
+	js: Option<Js>,
 	/// `std::vec::IntoIter`, which an `impl Iterator` parameter takes.
 	vec_iter: Option<DefId>,
 	/// `serde_json::Map`, a map of `serde_json::Value`s.
@@ -418,6 +440,13 @@ struct Jnis {
 	object: DefId,
 }
 
+/// rust2-web-host's `Js`, which crosses as [`Type::Js`], and the `Class` trait naming its class.
+#[derive(Clone, Copy)]
+struct Js {
+	js: DefId,
+	class: DefId,
+}
+
 /// `tracing::Level`, exported as a plain enum of its five levels, and `LevelFilter`, as an
 /// `Option<Level>` whose `None` is `OFF`.
 #[derive(Clone, Copy)]
@@ -455,6 +484,13 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			.find(|child| child.ident.as_str() == "JObject")
 			.and_then(|child| child.res.opt_def_id())?;
 		Some(Jnis { env, object })
+	});
+	// A JavaScript object, which a function the web binding alone exports takes or returns.
+	let js = root("rust2_web_host", "Js").and_then(|js| {
+		Some(Js {
+			js,
+			class: root("rust2_web_host", "Class")?,
+		})
 	});
 	let json_map = root("serde_json", "Map");
 	let small_vec = root("smallvec", "SmallVec");
@@ -529,6 +565,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 	}
 	let answers = Answers::default();
 	let futures = Futures::new(tcx);
+	let native = links(tcx);
 	let pass = |orphans: &rustc_data_structures::fx::FxHashSet<Key<'tcx>>, reach: &[DefId], barred: &[DefId]| {
 		let mut c = Collector {
 			spans,
@@ -563,6 +600,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			strict: Default::default(),
 			bytes,
 			jni,
+			js,
 			vec_iter,
 			json_map,
 			small_vec,
@@ -593,7 +631,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 				crates: Vec::new(),
 				reached: Vec::new(),
 				targets: vec![target(tcx)],
-				links: [(target(tcx), links(tcx))].into(),
+				links: [(target(tcx), native.clone())].into(),
 				profiles: [(target(tcx), profile(tcx, facade))].into(),
 			},
 		};
@@ -1139,6 +1177,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		let mapped = Some(did) == self.bytes
 			|| Some(did) == self.json_map
 			|| Some(did) == self.small_vec
+			|| self.js.is_some_and(|js| did.krate == js.js.krate)
 			|| !self.opaque(did)
 			|| self.by_role(did);
 		let held = !self.walked(did.krate) && !mapped;
@@ -1619,7 +1658,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// Each module with its path, and the module each segment of it names.
 		let root = LOCAL_CRATE.as_def_id();
 		let mut queue = VecDeque::from([(root, vec![self.report.root.clone()], vec![root])]);
-		while let Some((module, path, modules)) = queue.pop_front() {
+		// In a generated family, finish the breadth-first walk of each lower
+		// crate before a shorter upper re-export can claim the same DefId.
+		let family = std::env::var(crate::config::env::FAMILY).as_deref() == Ok("1");
+		let mut members = VecDeque::new();
+		while let Some((module, path, modules)) = queue.pop_front().or_else(|| members.pop_front()) {
 			let children = match module.as_local() {
 				Some(local) => tcx.module_children_local(local),
 				None => tcx.module_children(module),
@@ -1681,6 +1724,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					continue;
 				}
 				match kind {
+					DefKind::Mod if family && module == root => members.push_back((def_id, path, modules)),
 					DefKind::Mod => queue.push_back((def_id, path, modules)),
 					DefKind::TyAlias => {
 						let (report, rest) = self.report(&path);
@@ -2056,6 +2100,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let copy = implements(tcx, self.answers, ty, def_id, sym::Copy);
 						let lifetimes = tcx.generics_of(def_id).own_counts().lifetimes;
 						api.objects.push(Object {
+							trivial_drop: self.leaves.trivial_drop(ty),
 							path,
 							home: home.clone(),
 							shown,
@@ -2115,7 +2160,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 						fields: Vec::new(),
 						tuple: false,
 						methods: object.methods,
-						traits: object.traits,
+						traits: Traits {
+							copy: object.copy,
+							..object.traits
+						},
 						opaque: Some(opaque),
 						sizes: [(target(tcx), opaque.size)].into(),
 					});
@@ -2160,6 +2208,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				// Its `Debug` is left out: it prints only what `Display` and the variant's
 				// name already say.
 				traits: Traits {
+					copy: true,
 					clone: true,
 					eq: true,
 					hash: true,
@@ -2205,6 +2254,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				false => vec![krate.to_string(), name.to_string()],
 			};
 			return Object {
+				trivial_drop: false,
 				home: Home {
 					krate: self.keys[&def_id.krate].clone(),
 					outside: 2,
@@ -2276,8 +2326,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 					lends_mut: false,
 					derefs: 0,
 					leaf: false,
+					no_foreign_callback: false,
+					no_block: false,
 					ties: false,
 					lenders: Vec::new(),
+					loans: Vec::new(),
 					strict: false,
 					access,
 					instance: None,
@@ -2373,6 +2426,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		};
 		let self_ty = tcx.type_of(def_id).instantiate_identity().skip_norm_wip();
 		Object {
+			trivial_drop: self.leaves.trivial_drop(self_ty),
 			path: own,
 			home: Home {
 				krate: self.keys[&def_id.krate].clone(),
@@ -2958,7 +3012,12 @@ impl<'tcx> Collector<'_, 'tcx> {
 				.map(|mut m| {
 					// The glue reaches a `&mut self` member, a setter's too, through `DerefMut`.
 					let exclusive = m.receiver == Some(Receiver::Mut);
-					m.leaf &= froms.iter().all(|&ty| self.leaves.deref(ty, exclusive));
+					for &ty in &froms {
+						let effects = self.leaves.deref(ty, exclusive);
+						m.leaf &= effects.leaf;
+						m.no_block &= effects.no_block;
+						m.no_foreign_callback &= effects.no_foreign_callback;
+					}
 					let name = |p: &Path| p.last().expect("a method has a name").clone();
 					m.path = [&path[..], &[name(&m.path)]].concat();
 					m.shown = [&shown[..], &[name(&m.shown)]].concat();
@@ -3212,8 +3271,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 						lends_mut: false,
 						derefs: 0,
 						leaf: copied,
+						no_foreign_callback: copied,
+						no_block: copied,
 						ties,
 						lenders: Vec::new(),
+						loans: Vec::new(),
 						strict: false,
 						access: Access::Field {
 							set,
@@ -3229,11 +3291,28 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let lent = lends && lent(&get);
 						let mut getter = accessor(Receiver::Ref, Vec::new(), get, false);
 						getter.lends = lent;
-						// What it reads from a field it holds is lent from its receiver; what it
-						// reads through a reference the field holds is that reference's, which
-						// outlives the receiver, as every lifetime an object holds is `'static`.
-						if assigned && borrows(&getter.ok) {
-							getter.lenders = vec![Arg::Receiver];
+						// What it reads from a field it holds is lent from its receiver, as is what
+						// it reads through a reference the field holds: the export names that
+						// reference's lifetime `'static`, but it may be an exclusive lend's, given
+						// back as the receiver drops. Only a shared `&'static` is `'static` itself;
+						// what a `&'static mut` points to changes with a write through the receiver.
+						let forever = matches!(
+							tcx.type_of(field.did).instantiate_identity().skip_norm_wip().kind(),
+							ty::Ref(region, _, ty::Mutability::Not) if region.is_static()
+						);
+						if borrows(&getter.ok) {
+							getter.lenders = vec![if assigned || !forever {
+								Arg::Receiver
+							} else {
+								Arg::Static
+							}];
+							if self.converted_borrow(read) {
+								getter.loans.push(crate::ir::Loan {
+									lenders: getter.lenders.clone(),
+									converted: true,
+									strict: false,
+								});
+							}
 						}
 						accessors.push(getter);
 					}
@@ -3417,7 +3496,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// `PartialOrd` with itself, as `PartialEq` is.
 		let partial_ord = (tcx.lang_items().partial_ord_trait())
 			.is_some_and(|tr| self.answers.implements(tcx, env, tr, [self_ty, self_ty]));
+		let copy = implements(sym::Copy);
 		let mut traits = Traits {
+			copy,
+			borrows: copy && holds_reference(tcx, self_ty, &mut Default::default()),
 			clone: implements(sym::Clone),
 			eq: (tcx.lang_items().eq_trait())
 				.is_some_and(|tr| self.answers.implements(tcx, env, tr, [self_ty, self_ty])),
@@ -3434,6 +3516,22 @@ impl<'tcx> Collector<'_, 'tcx> {
 		};
 		// A hash is only of use beside the equality it agrees with.
 		traits.hash &= traits.eq;
+		// A structural key still delegates each field to its own implementation.
+		let derived = |tr: DefId| {
+			if self_ty.has_param() {
+				return false;
+			}
+			let ty = tcx.erase_and_anonymize_regions(self_ty);
+			let mut args = vec![ty::GenericArg::from(ty)];
+			if tcx.lang_items().eq_trait() == Some(tr) {
+				args.push(ty.into());
+			}
+			let trait_ref = ty::TraitRef::new(tcx, tr, args);
+			matches!(tcx.codegen_select_candidate(TypingEnv::fully_monomorphized().as_query_input(trait_ref)),
+				Ok(rustc_middle::traits::ImplSource::UserDefined(imp)) if builtin_derived(tcx, &self.sysroot, imp.impl_def_id))
+		};
+		traits.derived_eq = traits.eq && tcx.lang_items().eq_trait().is_some_and(derived);
+		traits.derived_hash = traits.hash && tcx.get_diagnostic_item(sym::Hash).is_some_and(derived);
 		let mut sized = true;
 		let mut leaf =
 			|tr: Option<DefId>| tr.is_some_and(|tr| self.leaf_impl(self_ty, tr, &mut Default::default(), &mut sized));
@@ -3798,7 +3896,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 			};
 			self.lifetime_generic(ok) && self.lend_bounds_hold(def_id, args, region)
 		});
-		let (statics, lifetimes, interned) = self.borrows(def_id, unbound, exclusive);
+		let (statics, lifetimes, interned) = self.borrows(def_id, args, unbound, exclusive);
 		errs.extend(lifetimes);
 		// Whether what it returns borrows: any lifetime in it that is not `'static`.
 		let borrows = unbound.output().walk().any(|arg| match arg.kind() {
@@ -3814,7 +3912,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// for one lifetime meets. Each is proved in analysis, as a later mode proves a bound
 		// modulo every lifetime, with none of the function's own where-clauses, which would
 		// prove it, and none of what any lifetime outlives.
-		let outlives = self.outlives(def_id);
+		let outlives = self.outlives(def_id, args);
 		let empty = ty::ParamEnv::empty();
 		let bounds: Vec<ty::Clause<'tcx>> = (tcx.clauses_of(def_id).instantiate(tcx, args).clauses.iter())
 			.map(|clause| clause.skip_norm_wip())
@@ -4212,45 +4310,132 @@ impl<'tcx> Collector<'_, 'tcx> {
 			output = items;
 			collect = true;
 		}
-		// The arguments what it returns borrows from: those whose borrows outlive a lifetime it
-		// names, which rustc's region constraints relate, but `'static` and an instance's.
-		let lenders = match future {
+		// The arguments what it returns borrows from: those that borrow or hold a lifetime it
+		// names, or one outliving it, as its bounds and its types' well-formedness relate
+		// them, but `'static`. Any other bound naming lifetimes may relate them either way
+		// through its impl, as `T: Reads<'b>` makes `T`'s `'b` where `impl<'a> Reads<'a> for
+		// Tab<'a>`, so each it names outlives each other. An instance's erased lifetime may be
+		// any argument's, so each argument naming one lends it. An object's lifetime the export
+		// names `'static`, but it may be an exclusive lend's, which the object's handle gives
+		// back as it drops, so what it returns is lent from that handle too.
+		let returned = match unbound.output().kind() {
+			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
+			_ => unbound.output(),
+		};
+		let related = match future {
 			true => Vec::new(),
 			false => {
-				let returned = match unbound.output().kind() {
-					ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(0),
-					_ => unbound.output(),
-				};
-				let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
-					.filter(|region| !region.is_static() && !matches!(region.kind(), ty::ReErased))
-					.collect();
-				while let Some(&(long, _)) = (outlives.iter())
-					.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
-				{
-					outliving.push(long);
+				let mut related = [&outlives[..], &self.well_formed(unbound)].concat();
+				for clause in self.implied(def_id, args.as_slice()) {
+					if clause.as_region_outlives_clause().is_some() || clause.as_type_outlives_clause().is_some() {
+						continue;
+					}
+					let mut named = Vec::new();
+					ty::fold_regions(tcx, clause, |region, _| {
+						named.push(region);
+						region
+					});
+					related.extend(
+						named
+							.iter()
+							.flat_map(|&long| named.iter().map(move |&short| (long, short))),
+					);
 				}
-				(unbound.inputs().iter().enumerate())
-					.filter(|(_, input)| self.lifetimes(**input).1.iter().any(|r| outliving.contains(r)))
-					.map(|(n, _)| match (n, receiver.is_some()) {
-						(0, true) => Arg::Receiver,
-						(n, _) => (places.iter())
-							.find(|&&(at, _)| at == n)
-							.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
-					})
-					.collect()
+				related
 			}
 		};
-		// A lent handle stands for a borrow of its receiver alone, which a lifetime outliving the
-		// return's, as `other: &'b T` with `'b: 'a` does, would widen.
+		let lenders_of = |returned: Ty<'tcx>| {
+			if future {
+				return Vec::new();
+			}
+			let mut outliving: Vec<ty::Region<'tcx>> = (returned.walk().filter_map(|arg| arg.as_region()))
+				.filter(|region| !region.is_static())
+				.collect();
+			while let Some(&(long, _)) = (related.iter())
+				.find(|(long, short)| outliving.contains(short) && !outliving.contains(long) && !long.is_static())
+			{
+				outliving.push(long);
+			}
+			let mut lenders: Vec<Arg> = (unbound.inputs().iter().enumerate())
+				.filter(|(_, input)| {
+					let (held, lent) = self.lifetimes(**input);
+					held.iter().chain(&lent).any(|r| outliving.contains(r))
+				})
+				.map(|(n, _)| match (n, receiver.is_some()) {
+					(0, true) => Arg::Receiver,
+					(n, _) => (places.iter())
+						.find(|&&(at, _)| at == n)
+						.map_or(Arg::Unpassed, |&(_, param)| Arg::Param(param)),
+				})
+				.collect();
+			// And `'static`, which no argument lends: a borrow of `'static` itself, or of a
+			// lifetime nothing it takes names, which its caller may take as `'static`.
+			let lent = self.lifetimes(returned).1;
+			if lent.iter().any(|r| r.is_static()) || (!lent.is_empty() && lenders.is_empty()) {
+				lenders.push(Arg::Static);
+			}
+			lenders
+		};
+		// A lent handle stands for a borrow of its receiver alone, which another lender, as
+		// `other: &'b T` with `'b: 'a` is, would widen.
+		let lenders = lenders_of(returned);
 		let lendable = lendable && lenders == [Arg::Receiver];
+		// Only a bare borrow or an `Option` of one may be strict, as [`Self::ty`] decides at
+		// that borrow alone.
+		let bare = |ty: Ty<'tcx>| match ty.kind() {
+			ty::Ref(..) => true,
+			ty::Adt(adt, args) => tcx.is_diagnostic_item(sym::Option, adt.did()) && args.type_at(0).is_ref(),
+			_ => false,
+		};
 		// Only the returned value itself, a bare `&Object`, is lent: not one inside it, nor
 		// the error.
-		let ret = |ty: Ty<'tcx>| {
+		let mut loans = Vec::new();
+		let mut strict = false;
+		let mut ret = |ty: Ty<'tcx>| {
+			if let ty::Tuple(fields) = ty.kind()
+				&& !fields.is_empty()
+				&& !future
+			{
+				let elements = fields
+					.iter()
+					.enumerate()
+					.map(|(n, element)| {
+						let original = match returned.kind() {
+							ty::Tuple(elements) => elements[n],
+							// An associated type can normalize to a tuple. Its projection names the bounds of every element.
+							_ => returned,
+						};
+						self.strict.set(bare(element).then_some(false));
+						let mapped = self.ty(element, Pos::Returned);
+						let required = self.strict.take().unwrap_or(false);
+						strict |= required;
+						loans.push(crate::ir::Loan {
+							lenders: lenders_of(original),
+							converted: self.converted_borrow(element),
+							strict: required,
+						});
+						mapped
+					})
+					.collect::<Result<Vec<_>, _>>()?;
+				return Ok(Type::Tuple(elements));
+			}
 			self.lending
 				.set(lendable && !future && matches!(ty.kind(), ty::Ref(_, _, ty::Mutability::Not)));
-			self.strict.set(Some(false));
+			self.strict.set(bare(ty).then_some(false));
 			let mapped = self.ret(ty);
 			self.lending.set(false);
+			strict = self.strict.take().unwrap_or(false);
+			let converted = self.converted_borrow(ty);
+			if !future
+				&& (converted
+					|| matches!(output.kind(), ty::Adt(adt, _) if tcx.is_diagnostic_item(sym::Result, adt.did())))
+			{
+				loans.push(crate::ir::Loan {
+					lenders: lenders.clone(),
+					converted,
+					strict,
+				});
+			}
 			mapped
 		};
 		let (ok, err) = match output.kind() {
@@ -4262,6 +4447,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				// `io::Error` maps by its role, so it crosses whole.
 				// A `()` error has no value, so C passes none, and a language raises or
 				// returns its runtime's unit error.
+				self.strict.set(bare(error).then_some(false));
 				let err = match error.is_unit() {
 					true => Ok(Type::Unit),
 					false => {
@@ -4281,7 +4467,21 @@ impl<'tcx> Collector<'_, 'tcx> {
 					}
 					err => err,
 				};
-				(ret(args.type_at(0)), Some(err))
+				let required = self.strict.take().unwrap_or(false) && !matches!(err, Ok(Type::String));
+				let ok = ret(args.type_at(0));
+				strict |= required;
+				if !future {
+					let original = match unbound.output().kind() {
+						ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => args.type_at(1),
+						_ => unbound.output(),
+					};
+					loans.push(crate::ir::Loan {
+						lenders: lenders_of(original),
+						converted: self.converted_borrow(error),
+						strict: required,
+					});
+				}
+				(ok, Some(err))
 			}
 			_ => (ret(output), None),
 		};
@@ -4340,9 +4540,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 			}
 		}
 		// A borrowed object that is not `Clone`, which no lent handle stands for, crosses as a
-		// `std_ref` alone, from a synchronous call returning it bare: a binding still on lent
-		// handles refuses it, as `rust2-ffi`'s export says.
-		let strict = self.strict.take().unwrap_or(false) && ok.is_ok();
+		// `std_ref` alone, from a synchronous call returning it bare or in an `Option`. A
+		// binding still on lent handles refuses it, as `rust2-ffi`'s export says.
+		let strict = strict && ok.is_ok();
+
 		if strict && (future || callback || collect) {
 			errs.push(why("borrowed return that is not Clone", ok_ty.peel_refs().to_string()));
 		}
@@ -4362,6 +4563,17 @@ impl<'tcx> Collector<'_, 'tcx> {
 			}
 			None => None,
 		};
+		// Only the web binding holds a JavaScript object, which a callback every binding
+		// implements has none to pass.
+		let js = |ty: &Type| matches!(ty.base(), Type::Js(_));
+		if callback && (params.iter().any(|p: &Param| js(&p.ty)) || ok.as_ref().is_some_and(js)) {
+			errs.push(why("JavaScript object in a callback", ""));
+		}
+		// JavaScript resolves a call with a promise by adopting it, so a future's own would
+		// reach the caller as its outcome rather than the object Rust returned.
+		if future && ok.as_ref().is_some_and(|ok| *ok == Type::Js("Promise".to_string())) {
+			errs.push(why("Promise as a future's output", ""));
+		}
 		// A foreign future's payload crosses only as what a future returns whole, or its
 		// `Result`'s value, which every binding reads as the output its input produced.
 		let nested = |ty: &Type| {
@@ -4387,13 +4599,19 @@ impl<'tcx> Collector<'_, 'tcx> {
 				),
 			);
 		}
-		// Proven only where the rest of a leaf holds, which costs nothing to check.
+		// A future's constructor says nothing about polling it. Collecting an iterator
+		// runs code outside the body as well.
+		let effects = if future || collect || !errs.is_empty() {
+			Default::default()
+		} else {
+			self.leaves.call(def_id, args)
+		};
 		let leaf = matches!(receiver, Some(Receiver::Ref | Receiver::Mut))
 			&& !future
 			&& err.is_none()
 			&& ok.as_ref().is_some_and(|ok| ok.scalar() || matches!(ok, Type::Unit))
 			&& params.iter().all(|p| p.ty.scalar())
-			&& self.leaves.call(def_id, args);
+			&& effects.leaf;
 		match (errs.is_empty(), ok) {
 			(true, Some(ok)) => Ok(Function {
 				path,
@@ -4417,8 +4635,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 				lends_mut,
 				derefs: 0,
 				leaf,
+				no_block: effects.no_block,
+				no_foreign_callback: effects.no_foreign_callback,
 				ties,
 				lenders,
+				loans,
 				strict,
 				access: Access::Call,
 				instance,
@@ -4887,7 +5108,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 	fn sources(&self, def_id: DefId, target: Ty<'tcx>, outlives: bool) -> Result<Vec<(Ty<'tcx>, bool, DefId)>, Why> {
 		let tcx = self.tcx;
 		let sig = tcx.fn_sig(def_id).instantiate_identity().skip_norm_wip();
-		let (statics, ..) = self.borrows(def_id, sig.skip_binder(), None);
+		let identity = ty::GenericArgs::identity_for_item(tcx, def_id);
+		let (statics, ..) = self.borrows(def_id, identity, sig.skip_binder(), None);
 		// Each target, with whether what converts into it must outlive the call, and how
 		// many conversions it is from the parameter.
 		let root = target;
@@ -5550,6 +5772,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						| Type::Payload
 						| Type::Reader
 						| Type::Jni(_)
+						| Type::Js(_)
 						| Type::Callback(..)
 						| Type::Closure(_)
 						| Type::List(Collection::Iter | Collection::IterRef, _)
@@ -6078,23 +6301,39 @@ impl<'tcx> Collector<'_, 'tcx> {
 			})
 	}
 
-	/// Each `'long: 'short` the bounds of `def_id`'s signature name.
-	fn outlives(&self, def_id: DefId) -> Vec<(ty::Region<'tcx>, ty::Region<'tcx>)> {
+	/// Each `'long: 'short` the bounds of `def_id`'s signature name at `args`, elaborated, as
+	/// `T: Trait<'b>` with `trait Trait<'b>: 'b` names `T: 'b`.
+	fn outlives(&self, def_id: DefId, args: ty::GenericArgs<'tcx>) -> Vec<(ty::Region<'tcx>, ty::Region<'tcx>)> {
+		let mut outlives = Vec::new();
+		for clause in self.implied(def_id, args.as_slice()) {
+			outlived(clause, |arg| arg, &mut outlives);
+		}
+		outlives
+	}
+
+	/// Each `'long: 'short` `sig`'s types imply by being well-formed, which a body assumes as
+	/// its bounds: each lifetime in `T` outlives `'short` in a `&'short T`, and each type's own
+	/// bounds hold, as `'a: 'b` does in `struct Bridge<'a, 'b> where 'a: 'b`.
+	fn well_formed(&self, sig: ty::FnSig<'tcx>) -> Vec<(ty::Region<'tcx>, ty::Region<'tcx>)> {
 		let tcx = self.tcx;
 		let mut outlives = Vec::new();
-		for clause in tcx.clauses_of(def_id).instantiate_identity(tcx).clauses {
-			let clause = clause.skip_norm_wip();
-			if let Some(pred) = clause.as_region_outlives_clause() {
-				let pred = pred.skip_binder();
-				outlives.push((pred.0, pred.1));
-			} else if let Some(pred) = clause.as_type_outlives_clause() {
-				let pred = pred.skip_binder();
-				outlives.extend(
-					pred.0
-						.walk()
-						.filter_map(|arg| arg.as_region())
-						.map(|long| (long, pred.1)),
-				);
+		for ty in (sig.inputs_and_output.iter()).flat_map(|ty| ty.walk().filter_map(|arg| arg.as_type())) {
+			match ty.kind() {
+				ty::Ref(short, inner, _) => {
+					outlives.extend((inner.walk().filter_map(|arg| arg.as_region())).map(|long| (long, *short)));
+				}
+				// Elaborated as declared and instantiated after, so the signature's late-bound
+				// lifetimes `args` may name stay as the signature binds them.
+				ty::Adt(adt, args) => {
+					let declared = tcx.clauses_of(adt.did()).instantiate_identity(tcx).clauses;
+					for clause in elaborate(tcx, declared.iter().map(|clause| clause.skip_norm_wip())) {
+						let at = |arg: ty::GenericArg<'tcx>| {
+							ty::EarlyBinder::bind(tcx, arg).instantiate(tcx, args).skip_norm_wip()
+						};
+						outlived(clause, at, &mut outlives);
+					}
+				}
+				_ => {}
 			}
 		}
 		outlives
@@ -6109,11 +6348,12 @@ impl<'tcx> Collector<'_, 'tcx> {
 	fn borrows(
 		&self,
 		def_id: DefId,
+		args: ty::GenericArgs<'tcx>,
 		sig: ty::FnSig<'tcx>,
 		exclusive: Option<ty::Region<'tcx>>,
 	) -> (Vec<ty::Region<'tcx>>, Vec<Why>, Vec<usize>) {
 		let tcx = self.tcx;
-		let outlives = self.outlives(def_id);
+		let outlives = [self.outlives(def_id, args), self.well_formed(sig)].concat();
 		let close = |statics: &mut Vec<ty::Region<'tcx>>| {
 			while let Some(&(long, _)) = outlives
 				.iter()
@@ -6125,7 +6365,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		let mut statics = vec![tcx.lifetimes.re_static];
 		let parent = tcx.parent(def_id);
 		if matches!(tcx.def_kind(parent), DefKind::Impl { .. }) {
-			let self_ty = tcx.type_of(parent).instantiate_identity().skip_norm_wip();
+			let self_ty = tcx.type_of(parent).instantiate(tcx, args).skip_norm_wip();
 			statics.extend(self_ty.walk().filter_map(|arg| arg.as_region()));
 		}
 		let mut lent = Vec::new();
@@ -6607,8 +6847,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 				lends_mut: false,
 				derefs: 0,
 				leaf: false,
+				no_foreign_callback: false,
+				no_block: false,
 				ties: false,
 				lenders: Vec::new(),
+				loans: Vec::new(),
 				strict: false,
 				access: Access::Const,
 				instance: None,
@@ -6646,6 +6889,73 @@ impl<'tcx> Collector<'_, 'tcx> {
 		})
 	}
 
+	/// What `ty` crosses as if it is a JavaScript object, or another of rust2-web-host's
+	/// types, which no binding takes: `Js<C>` as a parameter, by value or behind `&`, or as
+	/// what a function returns, not as its error.
+	fn js_ty(&self, ty: Ty<'tcx>, pos: Pos) -> Option<Result<Type, Why>> {
+		let js = self.js?;
+		let (inner, m) = match ty.kind() {
+			ty::Ref(_, inner, m) => (*inner, Some(*m)),
+			_ => (ty, None),
+		};
+		let ty::Adt(adt, args) = inner.kind() else { return None };
+		if adt.did().krate != js.js.krate {
+			return None;
+		}
+		if adt.did() != js.js {
+			return Some(Err(why("rust2-web-host type other than Js", ty.to_string())));
+		}
+		let taken = match (m, pos) {
+			(None | Some(ty::Mutability::Not), Pos::Param) => true,
+			(None, Pos::Return) => !self.erring.get(),
+			_ => false,
+		};
+		if !taken {
+			return Some(Err(why(
+				"JavaScript object other than a parameter or a return",
+				ty.to_string(),
+			)));
+		}
+		let class = match self.js_class(js, args.type_at(0)) {
+			Ok(class) => class,
+			Err(why) => return Some(Err(why)),
+		};
+		Some(Ok(match m {
+			Some(_) => Type::Ref(Mutability::Not, Box::new(Type::Js(class))),
+			None => Type::Js(class),
+		}))
+	}
+
+	/// The global class `C`'s `Class::NAME` names, which the binding checks an object it
+	/// takes is an instance of: an identifier, which JavaScript finds it by.
+	fn js_class(&self, js: Js, class: Ty<'tcx>) -> Result<String, Why> {
+		let tcx = self.tcx;
+		let env = TypingEnv::fully_monomorphized();
+		let refused = || why("JavaScript class of no constant name", class.to_string());
+		let name = (tcx.associated_items(js.class))
+			.filter_by_name_unhygienic(rustc_span::Symbol::intern("NAME"))
+			.next()
+			.ok_or_else(refused)?;
+		let Ok(Some(instance)) = ty::Instance::try_resolve(tcx, env, name.def_id, tcx.mk_args(&[class.into()])) else {
+			return Err(refused());
+		};
+		let value = tcx
+			.const_eval_instance(env, instance, DUMMY_SP)
+			.map_err(|_| refused())?;
+		let name = (value.try_get_slice_bytes_for_diagnostics(tcx))
+			.and_then(|bytes| std::str::from_utf8(bytes).ok())
+			.ok_or_else(refused)?;
+		let mut chars = name.chars();
+		let identifier = chars
+			.next()
+			.is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+			&& chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+		match identifier {
+			true => Ok(name.to_string()),
+			false => Err(why("JavaScript class name that is no identifier", name)),
+		}
+	}
+
 	/// The JNI value a parameter of type `ty` takes, if it is one: `&mut jni::Env` or
 	/// `jni::objects::JObject`.
 	fn jni_param(&self, ty: Ty<'tcx>) -> Option<Jni> {
@@ -6659,9 +6969,26 @@ impl<'tcx> Collector<'_, 'tcx> {
 		}
 	}
 
+	/// These mappings change the actual Rust type, even inside a slice. A pointer to
+	/// a Cow cannot be used as a pointer to a String, nor a LevelFilter as Option<Level>.
+	fn converted_borrow(&self, ty: Ty<'tcx>) -> bool {
+		let ty = match ty.kind() {
+			ty::Adt(adt, args) if self.tcx.is_diagnostic_item(sym::Option, adt.did()) => args.type_at(0),
+			_ => ty,
+		};
+		ty.is_ref()
+			&& ty.walk().filter_map(|arg| arg.as_type()).any(|part| {
+				part.ty_adt_def()
+					.is_some_and(|adt| cow(self.tcx, adt.did()) || self.level.is_some_and(|l| l.filter == adt.did()))
+			})
+	}
+
 	/// The exported form of `ty` where it appears.
 	fn ty(&self, ty: Ty<'tcx>, pos: Pos) -> Result<Type, Why> {
 		let tcx = self.tcx;
+		if let Some(js) = self.js_ty(ty, pos) {
+			return js;
+		}
 		Ok(match ty.kind() {
 			// Only a parameter takes a JNI value, which [`Self::jni_param`] maps; any other of
 			// jni's types names its whole API, which no language has a use for.
@@ -6702,6 +7029,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 				}
 			}
 			ty::Ref(_, inner, m) => {
+				// Whether it is the return's own borrow, which [`Self::function`] asks of this
+				// borrow alone, not of one behind it.
+				let strict = self.strict.take();
 				let inner_ty = match inner.kind() {
 					ty::Str => Type::Str,
 					ty::Adt(adt, _) if tcx.is_diagnostic_item(rustc_span::Symbol::intern("Path"), adt.did()) => {
@@ -6777,11 +7107,12 @@ impl<'tcx> Collector<'_, 'tcx> {
 					{
 						return Ok(Type::Option(Box::new(Type::Ref(Mutability::Not, object.clone()))));
 					}
-					// A function's own borrowed return of an object, as a `std_ref` lent from the
-					// arguments it borrows, which [`Self::function`] checks.
-					(Type::Object(_), Pos::Return, _)
+					// A function's own borrowed return of an object, bare or in an `Option`, as a
+					// `std_ref` lent from the arguments it borrows, which [`Self::function`]
+					// checks.
+					(Type::Object(_), Pos::Return | Pos::Returned, _)
 						if self.opaque_value(*inner).is_none()
-							&& let Some(strict) = self.strict.get() =>
+							&& let Some(strict) = strict =>
 					{
 						self.strict.set(Some(strict || !self.is_clone(*inner)));
 					}
@@ -6932,7 +7263,19 @@ impl<'tcx> Collector<'_, 'tcx> {
 					match (pos, args.type_at(1).kind()) {
 						(Pos::Return | Pos::Returned, ty::Str) => Type::String,
 						(Pos::Return | Pos::Returned, ty::Slice(byte)) if *byte == tcx.types.u8 => Type::Vec,
-						_ => return Err(why("Cow other than a returned string or bytes", ty.to_string())),
+						(Pos::Return | Pos::Returned, ty::Slice(elem))
+							if matches!(
+								elem.kind(),
+								ty::Float(ty::FloatTy::F32 | ty::FloatTy::F64) | ty::Int(_) | ty::Uint(_)
+							) =>
+						{
+							let list = Type::List(Collection::Vec, Box::new(self.ty(*elem, pos.inner())?));
+							if list.block().is_none() {
+								return Err(why("Cow other than a returned string or numeric slice", ty.to_string()));
+							}
+							list
+						}
+						_ => return Err(why("Cow other than a returned string or numeric slice", ty.to_string())),
 					}
 				} else if tcx.is_diagnostic_item(rustc_span::Symbol::intern("Duration"), did) {
 					Type::Duration
@@ -7013,6 +7356,13 @@ impl<'tcx> Collector<'_, 'tcx> {
 						_ => pos.inner(),
 					};
 					let inner = self.ty(args.type_at(0), inner_pos)?;
+					// A JavaScript object crosses alone, its token never null: a lent one too.
+					if matches!(inner.base(), Type::Js(_)) {
+						return Err(why(
+							"JavaScript object other than a parameter or a return",
+							ty.to_string(),
+						));
+					}
 					// An option inside another is a value of its own, which C passes as the
 					// outer's struct, so it holds no borrow C lends as a null. A returned one
 					// crosses as its clone.
@@ -7662,8 +8012,25 @@ fn doc_self(tcx: TyCtxt<'_>, def_id: DefId) -> Option<DefId> {
 	}
 }
 
-/// Whether `tr` is `Send`, `Sync`, or `Sized`, which a foreign implementation or a lent
-/// closure meets.
+/// Each `'long: 'short` the outlives bound `clause` names, its arguments as `at` maps them:
+/// each lifetime in a type outlives what the type does.
+fn outlived<'tcx>(
+	clause: ty::Clause<'tcx>,
+	at: impl Fn(ty::GenericArg<'tcx>) -> ty::GenericArg<'tcx>,
+	outlives: &mut Vec<(ty::Region<'tcx>, ty::Region<'tcx>)>,
+) {
+	let (long, short): (ty::GenericArg<'tcx>, ty::Region<'tcx>) =
+		match (clause.as_region_outlives_clause(), clause.as_type_outlives_clause()) {
+			(Some(pred), _) => (pred.skip_binder().0.into(), pred.skip_binder().1),
+			(_, Some(pred)) => (pred.skip_binder().0.into(), pred.skip_binder().1),
+			_ => return,
+		};
+	let Some(short) = at(short.into()).as_region() else {
+		unreachable!("a lifetime instantiates as a lifetime")
+	};
+	outlives.extend((at(long).walk().filter_map(|arg| arg.as_region())).map(|long| (long, short)));
+}
+
 /// Whether `implied`, bounds with each they imply, makes `param` outlive the call, so it
 /// cannot borrow what C lends for the call, as `impl Kept` cannot where `Kept: 'static`.
 fn must_outlive<'tcx>(implied: &[ty::Clause<'tcx>], param: Ty<'tcx>) -> bool {
@@ -7702,6 +8069,8 @@ fn builtin_derived(tcx: TyCtxt<'_>, sysroot: &[CrateNum], imp: DefId) -> bool {
 			.is_some_and(|m| sysroot.contains(&m.krate) && rustc_attr_ir::find_attr!(tcx, m, RustcBuiltinMacro { .. }))
 }
 
+/// Whether `tr` is `Send`, `Sync`, or `Sized`, which a foreign implementation or a lent
+/// closure meets.
 fn marker(tcx: TyCtxt<'_>, tr: DefId) -> bool {
 	[sym::Send, sym::Sync]
 		.iter()
@@ -7833,6 +8202,16 @@ fn links(tcx: TyCtxt<'_>) -> Vec<String> {
 		.filter(|&krate| !tcx.crate_dep_kind(krate).macros_only())
 		.collect();
 	crates.sort_by_key(|&krate| tcx.is_compiler_builtins(krate));
+	// MinGW's std names different import libraries across Rust releases. Keep the
+	// facade and its dependencies, but take std's contribution from the glue's rustc.
+	let mingw = target(tcx) == "x86_64-pc-windows-gnu";
+	if mingw {
+		crates.retain(|&krate| {
+			!tcx.used_crate_source(krate)
+				.paths()
+				.any(|p| p.starts_with(sess.opts.sysroot.path()))
+		});
+	}
 	crates.insert(0, LOCAL_CRATE);
 	let mut out: Vec<String> = Vec::new();
 	let libs = crates.into_iter().flat_map(|krate| tcx.native_libraries(krate));
@@ -7860,12 +8239,45 @@ fn links(tcx: TyCtxt<'_>) -> Vec<String> {
 			| NativeLibKind::WasmImportModule
 			| NativeLibKind::RawDylib { .. } => continue,
 		};
-		// rustc drops a library repeated right after itself, and only then.
-		if out.last() != Some(&arg) {
-			out.push(arg);
-		}
+		out.push(arg);
 	}
+	if mingw {
+		out.extend(
+			mingw_std(&target(tcx))
+				.unwrap_or_else(|err| tcx.dcx().span_fatal(tcx.def_span(LOCAL_CRATE.as_def_id()), err)),
+		);
+	}
+	// rustc drops adjacent duplicates only, including at the boundary with std.
+	out.dedup();
 	out
+}
+
+/// An empty static library links just std. Its archive lives beside this check's private cfgs.
+fn mingw_std(target: &str) -> Result<Vec<String>, String> {
+	use crate::config::env::{CFGS, RUSTC};
+	let rustc = std::env::var_os(RUSTC).ok_or_else(|| format!("{RUSTC} is unset"))?;
+	let cfgs = std::env::var_os(CFGS).ok_or_else(|| format!("{CFGS} is unset"))?;
+	let output = std::process::Command::new(rustc)
+		.args([
+			"--target",
+			target,
+			"--crate-type=staticlib",
+			"--print=native-static-libs",
+			"-",
+			"-o",
+		])
+		.arg(std::path::PathBuf::from(cfgs).with_extension("a"))
+		.output()
+		.map_err(|err| format!("querying MinGW std's native libraries: {err}"))?;
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	if output.status.success()
+		&& let Some(libs) = stderr
+			.lines()
+			.find_map(|line| line.strip_prefix("note: native-static-libs: "))
+	{
+		return Ok(libs.split_whitespace().map(str::to_owned).collect());
+	}
+	Err(format!("rustc did not report MinGW std's native libraries: {stderr}"))
 }
 
 /// Whether every byte of `ty` is initialized, whatever its value and whatever layout a

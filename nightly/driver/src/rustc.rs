@@ -4,6 +4,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use crate::cargo::{CACHE, RAN, RUSTC, same_path};
 use rustc_ast as ast;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::{Compiler, Config};
@@ -21,13 +22,6 @@ fn wrapped(args: &[String]) -> bool {
 
 /// The callbacks for one rustc invocation.
 pub type Job = Box<dyn Callbacks + Send>;
-
-/// The compiler path that marks calls from a workspace check.
-pub(crate) const RUSTC: &str = "RUST2_DRIVER_RUSTC";
-
-/// The cache [`crate::cargo::Wrap::All`] found in `RUSTC_WRAPPER` before it took that
-/// variable for the driver.
-pub(crate) const CACHE: &str = "RUST2_DRIVER_CACHE";
 
 /// The driver path that marks a compile the driver handed to the cache in `RUSTC_WRAPPER`,
 /// which the cache runs with the driver as its compiler.
@@ -88,15 +82,27 @@ impl Invocation {
 	pub fn run(
 		self,
 		tool: &str,
+		args: Vec<String>,
+		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
+	) -> ExitCode {
+		self.run_with_cache(tool, args, None, job)
+	}
+
+	/// As [`Self::run`], with callbacks for cached crates too. Their metadata
+	/// may need driver-specific attributes even when no analysis runs.
+	pub fn run_with_cache(
+		self,
+		tool: &str,
 		mut args: Vec<String>,
+		cached: Option<Job>,
 		job: impl FnOnce(&[String], &mut Vec<String>) -> Result<Option<Job>, String>,
 	) -> ExitCode {
 		let early = init();
 		let (compiler, exe) = match self {
-			Self::Direct => return compile(&args, None),
+			Self::Direct => return compile(&args, cached),
 			Self::Reentered => {
 				args.remove(1);
-				return compile(&args, None);
+				return compile(&args, cached);
 			}
 			Self::Workspace { compiler, exe } => (compiler, exe),
 			Self::Wrapper => {
@@ -128,14 +134,8 @@ impl Invocation {
 				Err(err) => early.early_fatal(format!("{tool}: running {}: {err}", Path::new(&cache).display())),
 			};
 		}
-		compile(&args, selected)
+		compile(&args, selected.or(cached))
 	}
-}
-
-pub(crate) fn same_path(path: &Path, exe: &Path) -> bool {
-	path == exe
-		|| (path.is_absolute()
-			&& std::fs::canonicalize(path).is_ok_and(|path| std::fs::canonicalize(exe).is_ok_and(|exe| path == exe)))
 }
 
 /// Initialize rustc diagnostics once per driver process, before the first compile.
@@ -167,10 +167,6 @@ fn compile(args: &[String], job: Option<Job>) -> ExitCode {
 		None => code,
 	}
 }
-
-/// The file the wrapper creates once it has run a job, so the CLI knows cargo compiled
-/// the configured library at all.
-pub(crate) const RAN: &str = "RUST2_DRIVER_RAN";
 
 /// Compiles a crate with a job's callbacks, or as rustc would without one, short of
 /// reusing metadata that names stale sources.

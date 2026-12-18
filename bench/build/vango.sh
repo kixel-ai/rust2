@@ -4,17 +4,19 @@
 # one's hub, and clippy-driver lint runs warning and then denying warnings. Then checks that `vango test`
 # passes and fails exactly the tests `cargo test` does, exiting non-zero when it does not. `links` instead
 # measures moq's test-build, test-run, and test-edit with unified test binaries against per-target links.
-# Usage: vango.sh [moq|rust2|rind|moq-pro|links]... (default: moq rust2)
+# tokio and quinn compare cargo, cargo with vango-shim, and vango, including cross-root vango reuse.
+# Usage: vango.sh [moq|rust2|rind|tokio|quinn|moq-pro|links]... (default: moq rust2)
 #        vango.sh --cold-pairs N [moq|rust2]... (alternate order at Cargo's dev opt-level)
 #
-# moq is corpus.toml's pin with its test packages; rust2 is this checkout's vango crates. Results land in
-# .tmp/vango-bench/<name>/report.md. It enters the build-bench shell itself.
+# moq is moq.toml's build_rev with corpus.toml's test packages. rust2 is this checkout's vango crates. Results land in
+# .tmp/vango-bench/<name>/report.md or .tmp/vango-bench/cold-pairs/<name>/report.md.
+# It enters the build-experiments shell itself.
 set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
-if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
-    exec nix develop "$root#build-bench" --command "$bench/vango.sh" "$@"
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
+    exec nix develop "$root#build-experiments" --command "$bench/vango.sh" "$@"
 fi
 
 # shellcheck source=bench/build/vango-lib.sh
@@ -41,13 +43,13 @@ for name in "${corpora[@]}"; do
         die "--cold-pairs supports moq and rust2"
     fi
     case $name in
-        moq | rust2 | links | rind) ;;
+        moq | rust2 | links | rind | tokio | quinn) ;;
         moq-pro) require_moq_pro ;;
         *) die "unknown corpus $name" ;;
     esac
 done
 
-cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p vangod
+cargo build --manifest-path "$root/Cargo.toml" --release --locked -q -p vango -p vangod -p vango-shim
 release=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 --no-deps | jq -r .target_directory)/release
 clippy=$(command -v clippy-driver) || die "no clippy-driver on PATH"
 ticks=$(getconf CLK_TCK)
@@ -64,9 +66,9 @@ corpus() {
             ;;
         rust2)
             copy_tree "$root" "$src"
-            packages=(--package=vango --package=vango-cache --package=vango-shim --package=vangod)
+            packages=(--package=vango --package=vango-cache --package=vango-exec --package=vango-shim --package=vangod)
             ;;
-        rind | moq-pro)
+        rind | tokio | quinn | moq-pro)
             consumer_corpus "$1"
             if [[ $1 == rind ]]; then
                 packages+=(--profile test-fast)
@@ -92,7 +94,10 @@ run_pairs() {
             else
                 measure "vango $round" "${vango[@]}" --socket "$sockets/cold-$round.sock"
                 (cd "$src" && "$release/vango" explain --last --json) >"$scratch/cold-$round.json"
-                jq -e '(.incomplete == false) and (.actions | length > 0) and all(.actions[]; .outcome == "no_observation")' \
+                cp "$src/target/vango/debug/vango-tests.json" "$scratch/launch-$round.json"
+                jq -e '(.incomplete == false) and (.actions | length > 0) and
+                    all(.actions[]; .outcome == "no_observation" or
+                        (.kind == "script" and .outcome == "trace_unavailable"))' \
                     "$scratch/cold-$round.json" >/dev/null || die "expected a complete, cold vango trace"
             fi
         done
@@ -101,9 +106,72 @@ run_pairs() {
     done
 }
 
+# Each driver starts with an empty target and its own cache. Only vango relocates.
+run_consumer() {
+    local driver
+    # Hyperfine misses CPU time of detached shim children. Inherit perf's
+    # task clock alongside the instruction counters for all three drivers.
+    local perf_events=instructions:u,task-clock
+    local -x CARGO_INCREMENTAL=0 XDG_RUNTIME_DIR=$sockets XDG_CACHE_HOME=$scratch/xdg
+    local -a command
+    cp "$src/$hub" "$scratch/original"
+    cp "$scratch/original" "$scratch/edited"
+    "$bench/edit.sh" "$scratch/edited" "$body"
+    for driver in vango cargo shim; do
+        case $driver in
+            vango)
+                start native
+                command=("$release/vango" test --host --socket "$sockets/native.sock")
+                ;;
+            cargo) command=(cargo test --locked) ;;
+            shim)
+                start vango
+                command=(env RUSTC_WRAPPER="$release/vango-shim" cargo test --locked)
+                ;;
+        esac
+        command+=("${packages[@]}")
+        measure "$driver cold" "${command[@]}" --no-run
+        measure "$driver no-op" "${command[@]}" --no-run
+        rm -rf "$src/target"
+        measure "$driver wiped" "${command[@]}" --no-run
+        if [[ $driver == shim ]]; then
+            # The wrapper can compile locally if it cannot reach the daemon.
+            "$release/vangod" --socket "$sockets/vango.sock" stats --json >"$scratch/shim-stats.json"
+            jq -e '.local_hits > 0' "$scratch/shim-stats.json" >/dev/null || die "shim restored no actions"
+        fi
+        # Keep the real test status for parity, including failures.
+        # shellcheck disable=SC2016
+        measure "$driver test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$driver.status" "${command[@]}" --no-fail-fast
+        cp "$scratch/edited" "$src/$hub"
+        measure "$driver edit" "${command[@]}" --no-run
+        rm -rf "$src/target"
+        cp "$scratch/original" "$src/$hub"
+        if [[ $driver == vango ]]; then
+            cp -a "$src" "$scratch/relocated"
+            (
+                src=$scratch/relocated
+                export CARGO_HOME=$scratch/home
+                (cd "$src" && cargo fetch --locked -q)
+                measure "vango cross-root" "${command[@]}" --no-run
+            )
+        fi
+        stop_daemons
+    done
+    echo >>"$report"
+    for driver in shim vango; do
+        python3 -I "$bench/vango-parity.py" --labels cargo "$driver" --diff "$scratch/$driver.diff" \
+            "$scratch/cargo test-run.log" "$(cat "$scratch/cargo.status")" \
+            "$scratch/$driver test-run.log" "$(cat "$scratch/$driver.status")" |
+            tee -a "$report" || diverged+=("$name/$driver")
+    done
+}
+
 run_corpus() {
     local name=$1
-    scratch=$root/.tmp/vango-bench/$name
+    local base=$root/.tmp/vango-bench
+    if ((pairs)); then base+=/cold-pairs; fi
+    local store_root
+    scratch=$base/$name
     src=$scratch/src
     report=$scratch/report.md
     rm -rf "$scratch"
@@ -121,6 +189,10 @@ run_corpus() {
     } >"$report"
     if ((pairs)); then
         run_pairs
+        return
+    fi
+    if [[ $name == tokio || $name == quinn ]]; then
+        run_consumer
         return
     fi
     start_peers
@@ -162,7 +234,7 @@ links_arm() {
     # vango shares a binary only among links through a C compiler driver it recognizes by name, so a
     # wrapper under another name links each target alone, as before unified binaries, with the same
     # single-threaded lld.
-    [[ $arm == per-target ]] && linker=(env "$link_var=$scratch/bin/cc-alone")
+    [[ $arm == per-target ]] && linker=(env "$link_var=$scratch/bin/bench-g++")
     local vango=("${linker[@]}" "$release/vango" test "${packages[@]}" --socket "$sockets/$arm.sock")
     git -C "$src" checkout -q -- .
     rm -rf "$src/target/vango"
@@ -171,7 +243,7 @@ links_arm() {
     # The exit status goes to a file for the parity check, which fails on a crash. The script runs in sh.
     # shellcheck disable=SC2016
     measure "$arm test-run" sh -c '"$@"; echo $? >"$0"' "$scratch/$arm.status" "${vango[@]}" --no-fail-fast
-    "$bench/run.sh" edit "$src/$(moq_spec | jq -r .hub)"
+    "$bench/edit.sh" "$src/$(moq_spec | jq -r .hub)"
     measure "$arm test-edit" "${vango[@]}" --no-run
     jq -r '[.[].executable] | unique | length' "$src/target/vango/debug/vango-tests.json" >"$scratch/$arm.binaries"
     stop_daemons
@@ -184,8 +256,8 @@ run_links() {
     rm -rf "$scratch"
     mkdir -p "$scratch/bin"
     corpus moq
-    printf '#!/bin/sh\nexec cc "$@"\n' >"$scratch/bin/cc-alone"
-    chmod +x "$scratch/bin/cc-alone"
+    printf '#!/bin/sh\nexec cc "$@"\n' >"$scratch/bin/bench-g++"
+    chmod +x "$scratch/bin/bench-g++"
     local triple
     triple=$(rustc -vV | sed -n 's/^host: //p')
     triple=${triple^^}

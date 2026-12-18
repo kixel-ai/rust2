@@ -76,7 +76,13 @@ fn a_truncated_manifest_fails() {
 }
 
 fn link() -> Arc<Link> {
-	let remote = Remote::hub("http://127.0.0.1:9", std::env::temp_dir().join("unused-token")).unwrap();
+	let remote = Remote::hub(
+		"http://127.0.0.1:9",
+		std::env::temp_dir().join("unused-token"),
+		None,
+		None,
+	)
+	.unwrap();
 	Arc::new(Link::new(remote))
 }
 

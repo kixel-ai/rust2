@@ -78,22 +78,22 @@ static moq_clock_Instant zero;
 static volatile unsigned sink;
 
 static moq_group_Consumer *recv_group(moq_track_Subscriber *subscriber) {
-	moq_track_Subscriber_recv_group_future *receiving = moq_track_Subscriber_recv_group(subscriber, NULL);
+	moq_net_track_Subscriber_recv_group_future *receiving = moq_net_track_Subscriber_recv_group(subscriber, NULL);
 	moq_group_Consumer *reader = NULL;
 	moq_Error *err = NULL;
-	if (moq_track_Subscriber_recv_group_poll(receiving, waker, &reader, &err) != STD_POLL_READY || reader == NULL) {
+	if (moq_net_track_Subscriber_recv_group_poll(receiving, waker, &reader, &err) != STD_POLL_READY || reader == NULL) {
 		fail("recv_group");
 	}
-	moq_track_Subscriber_recv_group_future_free(receiving);
+	moq_net_track_Subscriber_recv_group_future_free(receiving);
 	return reader;
 }
 
 /* A read ready at once: made and polled in one call, with no handle. */
 static moq_frame_Frame read_frame(moq_group_Consumer *reader) {
-	moq_group_Consumer_read_frame_future *reading = NULL;
+	moq_net_group_Consumer_read_frame_future *reading = NULL;
 	moq_option_frame_Frame read = {0};
 	moq_Error *err = NULL;
-	if (moq_group_Consumer_read_frame_start(reader, &read, &err, &reading, NULL) != STD_POLL_READY || !read.some) {
+	if (moq_net_group_Consumer_read_frame_start(reader, &read, &err, &reading, NULL) != STD_POLL_READY || !read.some) {
 		fail("read_frame");
 	}
 	return read.value;
@@ -103,7 +103,7 @@ static moq_frame_Frame read_frame(moq_group_Consumer *reader) {
 static moq_Timestamp stamp(uint64_t micros) {
 	moq_Timestamp at;
 	moq_TimeOverflow overflow;
-	if (!moq_Timestamp_from_micros(micros, &at, &overflow)) {
+	if (!moq_net_Timestamp_from_micros(micros, &at, &overflow)) {
 		fail("from_micros");
 	}
 	return at;
@@ -113,7 +113,7 @@ static moq_Timestamp stamp(uint64_t micros) {
 static moq_group_Producer *append_group(moq_track_Producer *track, moq_Timestamp at, std_buf payload) {
 	moq_group_Producer *group = NULL;
 	moq_Error *err = NULL;
-	if (!moq_track_Producer_append_group(track, (moq_frame_Frame){.timestamp = at, .payload = payload, .created = zero}, &group, &err, NULL)) {
+	if (!moq_net_track_Producer_append_group(track, (moq_frame_Frame){.timestamp = at, .payload = payload, .created = zero}, &group, &err, NULL)) {
 		fail("append_group");
 	}
 	return group;
@@ -121,7 +121,7 @@ static moq_group_Producer *append_group(moq_track_Producer *track, moq_Timestamp
 
 static void write_frame(moq_group_Producer *group, moq_Timestamp at, std_buf payload) {
 	moq_Error *err = NULL;
-	if (!moq_group_Producer_write_frame(group, (moq_frame_Frame){.timestamp = at, .payload = payload, .created = zero}, &err, NULL)) {
+	if (!moq_net_group_Producer_write_frame(group, (moq_frame_Frame){.timestamp = at, .payload = payload, .created = zero}, &err, NULL)) {
 		fail("write_frame");
 	}
 }
@@ -129,7 +129,7 @@ static void write_frame(moq_group_Producer *group, moq_Timestamp at, std_buf pay
 static void finish(moq_group_Producer *group) {
 	moq_group_Finished *finished = NULL;
 	moq_Error *err = NULL;
-	if (!moq_group_Producer_finish(group, &finished, &err, NULL)) {
+	if (!moq_net_group_Producer_finish(group, &finished, &err, NULL)) {
 		fail("finish");
 	}
 	moq_group_Finished_free(finished);
@@ -141,14 +141,14 @@ static void finish(moq_group_Producer *group) {
  * groups writes them to a track of its own, freed once it ends: a round holds one case's
  * frames at a time instead of every case's, about 2 GB. */
 static moq_track_Producer *create_track(moq_broadcast_Producer *broadcast, const char *name) {
-	moq_option_Timescale micro = {.some = true, .value = moq_Timescale_MICRO()};
+	moq_option_Timescale micro = {.some = true, .value = moq_net_Timescale_MICRO()};
 	/* Builders take the handle's value, leaving the handle to free. */
 	moq_track_Info *defaults = moq_track_Info_default();
-	moq_track_Info *timed = moq_track_Info_with_timescale(defaults, micro, NULL);
+	moq_track_Info *timed = moq_net_track_Info_with_timescale(defaults, micro, NULL);
 	moq_track_Info_free(defaults);
-	moq_track_Info *info = moq_track_Info_with_max_age(timed, (moq_option_duration){0}, NULL);
+	moq_track_Info *info = moq_net_track_Info_with_max_age(timed, (moq_option_duration){0}, NULL);
 	moq_track_Info_free(timed);
-	moq_track_Producer *track = moq_broadcast_Producer_create_track(broadcast, str(name), info, NULL);
+	moq_track_Producer *track = moq_net_broadcast_Producer_create_track(broadcast, str(name), info, NULL);
 	if (track == NULL) {
 		fail("create_track");
 	}
@@ -157,14 +157,14 @@ static moq_track_Producer *create_track(moq_broadcast_Producer *broadcast, const
 }
 
 static moq_track_Subscriber *subscribe(moq_track_Producer *track) {
-	moq_track_Consumer *consumer = moq_track_Producer_consume(track, NULL);
-	moq_track_Consumer_subscribe_future *subscribing = moq_track_Consumer_subscribe(consumer, NULL, NULL);
+	moq_track_Consumer *consumer = moq_net_track_Producer_consume(track, NULL);
+	moq_net_track_Consumer_subscribe_future *subscribing = moq_net_track_Consumer_subscribe(consumer, NULL, NULL);
 	moq_track_Subscriber *subscriber = NULL;
 	moq_Error *err = NULL;
-	if (moq_track_Consumer_subscribe_poll(subscribing, waker, &subscriber, &err) != STD_POLL_READY) {
+	if (moq_net_track_Consumer_subscribe_poll(subscribing, waker, &subscriber, &err) != STD_POLL_READY) {
 		fail("subscribe");
 	}
-	moq_track_Consumer_subscribe_future_free(subscribing);
+	moq_net_track_Consumer_subscribe_future_free(subscribing);
 	moq_track_Consumer_free(consumer);
 	return subscriber;
 }
@@ -227,11 +227,11 @@ static void *work(void *arg) {
 	}
 	if (w->getter) {
 		for (int i = 0; i < N; i++) {
-			sum += (unsigned)moq_group_Demand_start(w->handle, NULL);
+			sum += (unsigned)moq_net_group_Demand_start(w->handle, NULL);
 		}
 	} else {
 		for (int i = 0; i < N; i++) {
-			sum += moq_track_Producer_is_closed(w->handle, NULL);
+			sum += moq_net_track_Producer_is_closed(w->handle, NULL);
 		}
 	}
 	w->sum = sum;
@@ -263,8 +263,8 @@ static span concurrent(const void *const *handles, int getter, unsigned *sum) {
 }
 
 static void round_(int print) {
-	moq_broadcast_Info *binfo = moq_broadcast_Info_new();
-	moq_broadcast_Producer *broadcast = moq_broadcast_Info_produce(binfo, NULL);
+	moq_broadcast_Info *binfo = moq_net_broadcast_Info_new();
+	moq_broadcast_Producer *broadcast = moq_net_broadcast_Info_produce(binfo, NULL);
 	moq_broadcast_Info_free(binfo);
 	moq_track_Producer *track = create_track(broadcast, "bench");
 	moq_Error *err = NULL;
@@ -276,17 +276,17 @@ static void round_(int print) {
 
 	start = begin();
 	for (int i = 0; i < N; i++) {
-		sum += moq_track_Producer_is_closed(track, NULL);
+		sum += moq_net_track_Producer_is_closed(track, NULL);
 	}
 	span call = end(start, N, "call");
 
 	/* Groups start where the frames before them left off, as moq's own bench keys them. */
 	uint64_t micros = 0;
 	moq_group_Producer *demanded = append_group(track, stamp(micros++), (std_buf){0});
-	moq_group_Demand *demand = moq_group_Producer_demand(demanded, NULL);
+	moq_group_Demand *demand = moq_net_group_Producer_demand(demanded, NULL);
 	start = begin();
 	for (int i = 0; i < N; i++) {
-		sum += (unsigned)moq_group_Demand_start(demand, NULL);
+		sum += (unsigned)moq_net_group_Demand_start(demand, NULL);
 	}
 	span getter = end(start, N, "getter");
 
@@ -316,21 +316,21 @@ static void round_(int print) {
 
 	start = begin();
 	for (int i = 0; i < N; i++) {
-		sum += moq_track_Producer_largest(track, NULL).some;
+		sum += moq_net_track_Producer_largest(track, NULL).some;
 	}
 	span record = end(start, N, "record");
 
 	start = begin();
 	for (int i = 0; i < N; i++) {
-		moq_track_Info_free(moq_track_Producer_info(track, NULL));
+		moq_track_Info_free(moq_net_track_Producer_info(track, NULL));
 	}
 	span object = end(start, N, "object");
 
 	/* A primitive pub field read, which reaches no user code. */
-	moq_track_Info *read = moq_track_Producer_info(track, NULL);
+	moq_track_Info *read = moq_net_track_Producer_info(track, NULL);
 	start = begin();
 	for (int i = 0; i < N; i++) {
-		sum += (unsigned)moq_track_Info_priority_get(read, NULL);
+		sum += (unsigned)moq_net_track_Info_priority_get(read, NULL);
 	}
 	span field = end(start, N, "field");
 	moq_track_Info_free(read);
@@ -393,30 +393,30 @@ static void round_(int print) {
 	for (int g = 0; g < GROUPS; g++) {
 		moq_Timestamp at = stamp(micros++);
 		moq_frame_Producer *first = NULL;
-		if (!moq_track_Producer_append_frame(waking, (moq_frame_Info){.size = frame.len, .timestamp = at}, &first, &err, NULL)) {
+		if (!moq_net_track_Producer_append_frame(waking, (moq_frame_Info){.size = frame.len, .timestamp = at}, &first, &err, NULL)) {
 			fail("append_frame");
 		}
 		moq_group_Producer *group = NULL;
 		moq_group_Consumer *reader = recv_group(subscriber);
 		for (int f = 0; f < FRAMES; f++) {
-			moq_group_Consumer_read_frame_future *reading = moq_group_Consumer_read_frame(reader, NULL);
+			moq_net_group_Consumer_read_frame_future *reading = moq_net_group_Consumer_read_frame(reader, NULL);
 			moq_option_frame_Frame read = {0};
-			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != STD_POLL_PENDING) {
+			if (moq_net_group_Consumer_read_frame_poll(reading, waker, &read, &err) != STD_POLL_PENDING) {
 				fail("woken read_frame ready");
 			}
 			if (f == 0) {
-				if (!moq_frame_Producer_write(first, frame, &err, NULL) ||
-				    !moq_frame_Producer_finish(first, &group, &err, NULL)) {
+				if (!moq_net_frame_Producer_write(first, frame, &err, NULL) ||
+				    !moq_net_frame_Producer_finish(first, &group, &err, NULL)) {
 					fail("write first frame");
 				}
 				moq_frame_Producer_free(first);
 			} else {
 				write_frame(group, at, frame);
 			}
-			if (moq_group_Consumer_read_frame_poll(reading, waker, &read, &err) != STD_POLL_READY || !read.some) {
+			if (moq_net_group_Consumer_read_frame_poll(reading, waker, &read, &err) != STD_POLL_READY || !read.some) {
 				fail("woken read_frame");
 			}
-			moq_group_Consumer_read_frame_future_free(reading);
+			moq_net_group_Consumer_read_frame_future_free(reading);
 			moq_frame_Frame_free(&read.value);
 		}
 		finish(group);

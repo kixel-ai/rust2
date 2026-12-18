@@ -946,3 +946,144 @@ fn vango_error_in(root: &Path, home: &Path) -> String {
 	assert!(!output.status.success(), "vango accepted {}", root.display());
 	String::from_utf8(output.stderr).unwrap()
 }
+
+#[test]
+fn cargo_invalid_manifests() {
+	for (from, to, diagnostic) in [
+		(
+			"workspace = true",
+			"workspace = true\n[lints.rust]\nunused = 'warn'",
+			"workspace",
+		),
+		(
+			"workspace = true",
+			"[lints.rust]\nunused = { level = 'warn', priority = 'high' }",
+			"priority",
+		),
+		(
+			"workspace = true",
+			"[lints.rust]\nunused = { level = 'warn', priority = 128 }",
+			"priority",
+		),
+		("[package]", "[package]\nlinks = 'fixturesys'", "fixturesys"),
+	] {
+		let dir = tempfile::tempdir().unwrap();
+		let root = fixture::write(dir.path());
+		rewrite(&root.join("app/Cargo.toml"), from, to);
+		let output = fixture::cargo()
+			.args(["metadata", "--locked", "--format-version=1"])
+			.current_dir(&root)
+			.output()
+			.unwrap();
+		let error = String::from_utf8_lossy(&output.stderr);
+		assert!(!output.status.success() && error.contains(diagnostic), "{error}");
+		let error = vango_error(&root);
+		assert!(error.contains(diagnostic), "{error}");
+	}
+}
+
+#[test]
+fn cargo_inherited_source_conflicts() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	rewrite(
+		&root.join("dep/Cargo.toml"),
+		"optional = true",
+		"optional = true, path = 'ignored'",
+	);
+	let output = fixture::cargo()
+		.args(["check", "--locked", "-p", "dep"])
+		.current_dir(&root)
+		.output()
+		.unwrap();
+	let warning = String::from_utf8_lossy(&output.stderr);
+	assert!(
+		output.status.success() && warning.contains("unused manifest key: dependencies.helper.path"),
+		"{warning}"
+	);
+	// Vango refuses semantic overrides that Cargo warns about and discards.
+	assert!(vango_error(&root).contains("workspace"));
+}
+
+#[cfg(unix)]
+#[test]
+fn cargo_symlinked_target() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = fixture::write(dir.path());
+	fs::create_dir_all(root.join("helper/targets/ordinary")).unwrap();
+	fs::write(root.join("helper/targets/ordinary/main.rs"), "fn main() {}").unwrap();
+	std::os::unix::fs::symlink("targets", root.join("helper/examples")).unwrap();
+	fs::create_dir(root.join("helper/external")).unwrap();
+	fs::write(root.join("helper/external/main.rs"), "fn main() {}").unwrap();
+	std::os::unix::fs::symlink("../external", root.join("helper/examples/linked")).unwrap();
+	compare(&root, None, true, None);
+}
+
+#[test]
+fn cargo_declared_submodule_paths() {
+	let dir = tempfile::tempdir().unwrap();
+	let repo = dir.path().join("repo");
+	let sub = dir.path().join("sub");
+	let root = dir.path().join("root");
+	let git = |cwd: &Path, args: &[&str]| {
+		fixture::run(
+			Command::new("git")
+				.current_dir(cwd)
+				.args([
+					"-c",
+					"protocol.file.allow=always",
+					"-c",
+					"user.name=test",
+					"-c",
+					"user.email=test@example.org",
+					"-c",
+					"core.hooksPath=/dev/null",
+				])
+				.args(args),
+		);
+	};
+	package(&sub.join("aaa"), "leaf", "1.0.0");
+	package(&sub.join("real"), "leaf", "1.0.0");
+	// A dev edge back to the parent must not restart discovery.
+	rewrite(
+		&sub.join("real/Cargo.toml"),
+		"edition = \"2021\"",
+		"edition = \"2021\"\n[dev-dependencies]\nparent = { path = '../..' }",
+	);
+	git(&sub, &["init"]);
+	git(&sub, &["add", "."]);
+	git(&sub, &["commit", "-m", "leaves"]);
+	package(&repo, "parent", "1.0.0");
+	rewrite(
+		&repo.join("Cargo.toml"),
+		"edition = \"2021\"",
+		"edition = \"2021\"\n[dependencies]\nleaf = { path = 'nested/./real' }",
+	);
+	git(&repo, &["init"]);
+	git(
+		&repo,
+		&[
+			"submodule",
+			"add",
+			url::Url::from_file_path(&sub).unwrap().as_str(),
+			"nested",
+		],
+	);
+	git(&repo, &["add", "."]);
+	git(&repo, &["commit", "-m", "parent"]);
+	package(&root, "root", "1.0.0");
+	let url = url::Url::from_file_path(&repo).unwrap();
+	rewrite(
+		&root.join("Cargo.toml"),
+		"edition = \"2021\"",
+		&format!("edition = \"2021\"\n[dependencies]\nparent = {{ git = '{url}' }}"),
+	);
+	let home = dir.path().join("home");
+	fixture::run(
+		fixture::cargo()
+			.arg("generate-lockfile")
+			.env("CARGO_HOME", &home)
+			.current_dir(&root),
+	);
+	compare(&root, None, true, Some(&home));
+}

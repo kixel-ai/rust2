@@ -455,11 +455,15 @@ fn absolute(value: &mut toml::Value, dir: &Path) {
 /// renamed into place, as cargo makes one, since a cargo sharing `dir` may be making it at
 /// once: its rename replaces an empty directory, and a tag written into that fails.
 fn target_dir(dir: &Path) -> Result<(), String> {
-	make_target_dir(
-		dir,
-		|path| std::fs::create_dir_all(path),
-		|from, to| std::fs::rename(from, to),
-	)
+	make_target_dir(dir, |path| std::fs::create_dir_all(path), publish_target)
+}
+
+fn publish_target(from: &Path, to: &Path) -> std::io::Result<()> {
+	// Windows can rename a directory over a file, even one created just before the rename.
+	#[cfg(windows)]
+	return std::fs::rename_noreplace(from, to);
+	#[cfg(not(windows))]
+	std::fs::rename(from, to)
 }
 
 fn make_target_dir(

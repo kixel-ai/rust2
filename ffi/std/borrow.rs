@@ -89,6 +89,9 @@ pub struct Borrow {
 	/// The [pins](Self::pin) of a value that is not `Sync`, in [`PIN`]s, beside those still
 	/// reading the state, in [`PINNING`]s.
 	pins: AtomicU64,
+	/// Set under the lock before a local loan escapes. A take acquires that
+	/// release before deciding whether it must synchronize with pins.
+	pub(super) pinnable: AtomicBool,
 }
 
 impl Borrow {
@@ -97,6 +100,7 @@ impl Borrow {
 			state: AtomicUsize::new(state),
 			bias: AtomicBool::new(false),
 			pins: AtomicU64::new(0),
+			pinnable: AtomicBool::new(false),
 		}
 	}
 
@@ -216,7 +220,7 @@ impl Borrow {
 				Err(_) => return Err(Status::Borrowed),
 			}
 		}
-		if self.pinned() || !self.revoke(table) {
+		if (self.pinnable.load(Relaxed) && self.pinned()) || !self.revoke(table) {
 			self.state.store(0, Release);
 			return Err(Status::Borrowed);
 		}

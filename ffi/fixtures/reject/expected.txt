@@ -164,8 +164,8 @@ reject/src/lib.rs:164:1: rust2-ffi: cannot export fn `measure`: foreign type `tl
 	help: use a type that maps, such as `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 reject/src/lib.rs:1654:1: rust2-ffi: cannot export fn `cow_error_later`: Cow a future returns in its error `std::borrow::Cow<'_, [u8]>`
 	help: make the future's error `Cow<str>`, which crosses as its message, or an owned value
-reject/src/lib.rs:1659:1: rust2-ffi: cannot export fn `cow_param`: Cow other than a returned string or bytes `std::borrow::Cow<'_, str>`
-	help: take `&str`, `&[u8]`, or an owned value instead, and return `Cow` only as a whole `Cow<str>` or `Cow<[u8]>`
+reject/src/lib.rs:1659:1: rust2-ffi: cannot export fn `cow_param`: Cow other than a returned string or numeric slice `std::borrow::Cow<'_, str>`
+	help: take a reference or an owned value instead, and return `Cow` only for `str` or slices of fixed-width numbers
 reject/src/lib.rs:1680:2: rust2-ffi: cannot export method `Knot<reject::Rope<u8>>::tie`: instance deeper than any type the API spells `reject::Tie<reject::Knot<reject::Rope<u8>>>`
 	help: spell the instance in a signature of its own, such as a function returning it, or stop nesting generic types in a method's signature
 reject/src/lib.rs:169:1: rust2-ffi: cannot export instance `Cell<std::vec::Vec<String>>`: type argument `std::vec::Vec<String>`
@@ -199,16 +199,47 @@ reject/src/lib.rs:1829:1: rust2-ffi: cannot export fn `first_lone`: returned bor
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
 reject/src/lib.rs:1834:1: rust2-ffi: cannot export fn `named_lone`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
-reject/src/lib.rs:1840:1: rust2-ffi: cannot export fn `static_lone`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as its borrow is `'static`, which names no lender for a `std_ref` to check
+reject/src/lib.rs:1839:1: rust2-ffi: cannot export fn `static_lone`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
-reject/src/lib.rs:1845:1: rust2-ffi: cannot export fn `first_homebound`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as it borrows `a`, which crosses as no `std_ref`: `Homebound` is not Send
+reject/src/lib.rs:1857:2: rust2-ffi: cannot export method `LoneTab::pick`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as it borrows `self`, which crosses as no `std_ref`: `LoneTab` is a lender of a value holding an exclusive lend
 	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
-reject/src/lib.rs:1860:1: rust2-ffi: cannot export fn `make_stamp`: closure signature `Stamped`
+reject/src/lib.rs:1875:1: rust2-ffi: cannot export fn `pick_tagged`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as it borrows `tab`, which crosses as no `std_ref`: `LoneTab` is a lender of a value holding an exclusive lend
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
+reject/src/lib.rs:1893:1: rust2-ffi: cannot export fn `pick_held<reject::LoneTab>`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as it borrows `holder`, which crosses as no `std_ref`: `LoneTab` is a lender of a value holding an exclusive lend
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
+reject/src/lib.rs:1911:1: rust2-ffi: cannot export fn `pick_read<reject::LoneTab>`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`, and C cannot return it either, as it borrows `reader`, which crosses as no `std_ref`: `LoneTab` is a lender of a value holding an exclusive lend
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
+reject/src/lib.rs:1918:1: rust2-ffi: cannot export fn `pick_other<reject::LoneTab>`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
+reject/src/lib.rs:1931:2: rust2-ffi: cannot export method `Woken::waker`: Waker outside a parameter or a return
+	help: take or return a `Waker` only as a parameter or a return, not in a field or a collection
+reject/src/lib.rs:1937:1: rust2-ffi: cannot export fn `first_homebound`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
+reject/src/lib.rs:1952:1: rust2-ffi: cannot export fn `make_stamp`: closure signature `Stamped`
 	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
-reject/src/lib.rs:1865:1: rust2-ffi: cannot export fn `try_stamp`: closure signature `std::result::Result<std::option::Option<Stamped>, std::string::String>`
+reject/src/lib.rs:1957:1: rust2-ffi: cannot export fn `try_stamp`: closure signature `std::result::Result<std::option::Option<Stamped>, std::string::String>`
 	help: take a `bool`, integer, `String`, opaque value, or object by reference (parameters only), and return a scalar, `String`, opaque value or owned `Send` record, optionally wrapping the value or record in `Option` and any return in `Result<_, String>`
+reject/src/lib.rs:1963:2: rust2-ffi: cannot export field `HeldStream::stream`: JavaScript object other than a parameter or a return `&rust2_web_host::Js<rust2_web_host::ReadableStream>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
+reject/src/lib.rs:1972:1: rust2-ffi: cannot export fn `maybe_stream`: JavaScript object other than a parameter or a return `rust2_web_host::Js<rust2_web_host::ReadableStream>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
+reject/src/lib.rs:1977:1: rust2-ffi: cannot export fn `replace_stream`: JavaScript object other than a parameter or a return `&mut rust2_web_host::Js<rust2_web_host::ReadableStream>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
+reject/src/lib.rs:1982:1: rust2-ffi: cannot export fn `stream_error`: JavaScript object other than a parameter or a return `rust2_web_host::Js<rust2_web_host::ReadableStream>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
+reject/src/lib.rs:1987:1: rust2-ffi: cannot export fn `any_value`: rust2-web-host type other than Js `rust2_web_host::JsHandle`
+	help: take or return `rust2_web_host::Js<C>`, and keep a `JsHandle`, `JsRef`, or `JsPromise` inside the crate
+reject/src/lib.rs:1996:1: rust2-ffi: cannot export fn `stream_to`: trait object `dyn Streamed`
+	reject/src/lib.rs:1992:1: note: C cannot implement `Streamed`: JavaScript object in a callback
+	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
+reject/src/lib.rs:2011:1: rust2-ffi: cannot export fn `spaced`: JavaScript class name that is no identifier `Not a class`
+	help: set `Class::NAME` to the name of the global constructor, such as `"ReadableStream"`
+reject/src/lib.rs:2016:1: rust2-ffi: cannot export fn `maybe_lent`: JavaScript object other than a parameter or a return `std::option::Option<&rust2_web_host::Js<rust2_web_host::ReadableStream>>`
+	help: take `Js<C>` or `&Js<C>` as a parameter, or return `Js<C>`, rather than holding it in a field, an `Option`, a collection, or an error
 reject/src/lib.rs:201:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
+reject/src/lib.rs:2021:1: rust2-ffi: cannot export fn `promised`: Promise as a future's output
+	help: return the `Js<Promise>` from a plain function, or await it with `JsPromise` and return its value
 reject/src/lib.rs:206:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`
 	help: make it an `async fn`, or return an output that borrows nothing
 reject/src/lib.rs:211:1: rust2-ffi: cannot export fn `relay`: borrowing output of a future from a function that is not async `&str`
@@ -363,8 +394,8 @@ reject/src/lib.rs:791:1: rust2-ffi: cannot export fn `floats`: collection not bu
 	help: the collection must build from its items, which a `BTreeSet` or `BTreeMap` of a type without `Ord`, such as `f64`, cannot: key it by an ordered type, or take a `Vec<T>` and build the collection inside the facade
 reject/src/lib.rs:796:1: rust2-ffi: cannot export fn `zeros`: foreign type `std::iter::RepeatN`
 	help: use a type that maps, such as `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
-reject/src/lib.rs:79:1: rust2-ffi: cannot export fn `first`: borrowed return that is not Clone `Opaque`
-	help: return an owned value or a `Clone` type, since a borrowed return crosses as a clone
+reject/src/lib.rs:79:1: rust2-ffi: cannot export fn `first`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
 reject/src/lib.rs:801:1: rust2-ffi: cannot export fn `successes`: foreign type `std::iter::Flatten`
 	help: use a type that maps, such as `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types
 reject/src/lib.rs:821:1: rust2-ffi: cannot export fn `allocated`: foreign type `std::vec::IntoIter`
@@ -404,8 +435,8 @@ reject/src/lib.rs:963:1: rust2-ffi: cannot export fn `zero`: &mut of a slice `[u
 	help: take `&[u8]` and return the changed `Vec<u8>`, or hold the buffer in an object; C lends no buffer mutably
 reject/src/lib.rs:968:1: rust2-ffi: cannot export fn `reseat`: &mut of another crate's Arc `std::sync::Arc<dep::Size>`
 	help: take `&Arc<T>`, or the `Arc` by value, since an opaque handle cannot be replaced in place
-reject/src/lib.rs:981:2: rust2-ffi: cannot export method `Keeper::check`: borrowed return that is not Clone `Opaque`
-	help: return an owned value or a `Clone` type, since a borrowed return crosses as a clone
+reject/src/lib.rs:981:2: rust2-ffi: cannot export method `Keeper::check`: returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: C++, Go, Kotlin, Python, Swift, and TypeScript refuse it until each takes a `std_ref`
+	help: return a shared borrow of `&self` alone, which a lent handle carries, or make the object `Clone`, whose borrowed return crosses as a clone, until every binding takes a `std_ref`
 reject/src/lib.rs:992:9: rust2-ffi: cannot export use `dep`: re-export of a whole crate `dep`
 	help: re-export the crate's items with `pub use dep::*;`, or wrap the few types a signature needs in types of your own
 reject/src/lib.rs:995:9: rust2-ffi: cannot export use `renamed`: re-export of a whole crate `dep`

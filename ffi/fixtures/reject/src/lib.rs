@@ -969,16 +969,16 @@ pub fn reseat(size: &mut std::sync::Arc<dep::Size>) {
 	*size = std::sync::Arc::new(**size);
 }
 
-/// Holds a value it lends only as an error, which crosses as a clone, never lent.
-pub struct Keeper(Opaque);
+/// Holds a value it lends only as an error, which only C's twin carries.
+pub struct Keeper(Lone);
 
 impl Keeper {
 	pub fn new() -> Self {
-		Self(Opaque(0))
+		Self(Lone(0))
 	}
 
-	/// Its value, lent as an error: only the value returned itself is lent.
-	pub fn check(&self) -> Result<u8, &Opaque> {
+	/// Its value, lent as an error: the legacy form cannot clone it.
+	pub fn check(&self) -> Result<u8, &Lone> {
 		Err(&self.0)
 	}
 }
@@ -1835,13 +1835,105 @@ pub fn named_lone<'a>(_name: &'a str, lone: &'a Lone) -> &'a Lone {
 	lone
 }
 
-/// A `'static` `Lone`, which names no lender for C's `std_ref` to check, so not even C
-/// carries it yet.
+/// A `'static` `Lone`, which names no lender, so only C's `std_ref` carries it.
 pub fn static_lone() -> &'static Lone {
 	&LONE
 }
 
-/// The first of two, lent from it alone, which is not `Send`, so not even C carries it yet.
+/// What [`Lone::tab`] lends: a borrow of the lone held through its exclusive lend, which the
+/// tab's handle gives back as it drops.
+pub struct LoneTab<'a>(&'a Lone);
+
+impl Lone {
+	/// A tab on this lone, which borrows it exclusively until it drops.
+	pub fn tab(&mut self) -> LoneTab<'_> {
+		LoneTab(self)
+	}
+}
+
+impl<'a> LoneTab<'a> {
+	/// The tab's lone, as its bound lets `other`'s lifetime stand for the tab's: lent from the
+	/// tab too, which crosses as no `std_ref`, so not even C carries it yet.
+	pub fn pick<'b>(&self, other: &'b Lone) -> &'b Lone
+	where
+		'a: 'b,
+	{
+		let _ = other;
+		self.0
+	}
+}
+
+/// A tag of a lifetime, which holds nothing.
+pub struct LoneTag<'a>(std::marker::PhantomData<&'a ()>);
+
+pub fn lone_tag() -> LoneTag<'static> {
+	LoneTag(std::marker::PhantomData)
+}
+
+/// `tab`'s lone, as `tag`'s type implies the tab's lifetime outlives `other`'s: lent from
+/// `tab` too, so not even C carries it yet.
+pub fn pick_tagged<'a, 'b>(tab: &LoneTab<'a>, tag: &'b LoneTag<'a>, other: &'b Lone) -> &'b Lone {
+	let _ = (tag, other);
+	tab.0
+}
+
+/// What lends a lone for `'b`, which it outlives, as a tab does for its lend's lifetime.
+pub trait Holds<'b>: 'b {
+	fn held(&self) -> &'b Lone;
+}
+
+impl<'a> Holds<'a> for LoneTab<'a> {
+	fn held(&self) -> &'a Lone {
+		self.0
+	}
+}
+
+/// `holder`'s lone, as its bound makes it outlive `other`'s lifetime: lent from `holder`
+/// too, so not even C carries it yet.
+pub fn pick_held<'b, T: Holds<'b>>(holder: &T, other: &'b Lone) -> &'b Lone {
+	let _ = other;
+	holder.held()
+}
+
+/// What lends a lone for `'b`, with no bound relating it to `'b`.
+pub trait Reads<'b> {
+	fn read(&self) -> &'b Lone;
+}
+
+impl<'a> Reads<'a> for LoneTab<'a> {
+	fn read(&self) -> &'a Lone {
+		self.0
+	}
+}
+
+/// `reader`'s lone, which its bound ties to `other`'s lifetime: lent from `reader` too, so
+/// not even C carries it yet.
+pub fn pick_read<'b, T: Reads<'b>>(reader: &T, other: &'b Lone) -> &'b Lone {
+	let _ = other;
+	reader.read()
+}
+
+/// Only `other` lends this result. The reader's bound names an unrelated lifetime, so C
+/// can return the borrow even though the reader cannot lend a `std_ref`.
+pub fn pick_other<'a, 'b, T: Reads<'a>>(_reader: &T, other: &'b Lone) -> &'b Lone {
+	other
+}
+
+/// Holds a waker it lends.
+pub struct Woken(std::task::Waker);
+
+impl Woken {
+	pub fn new(waker: std::task::Waker) -> Self {
+		Self(waker)
+	}
+
+	/// Refused: a `Waker` crosses as a parameter or a return alone, not in an `Option`.
+	pub fn waker(&self) -> Option<&std::task::Waker> {
+		Some(&self.0)
+	}
+}
+
+/// Only C carries this non-`Send` borrow from the first argument through a `std_ref`.
 pub fn first_homebound<'a>(a: &'a Homebound, _b: &Homebound) -> &'a Homebound {
 	a
 }
@@ -1864,4 +1956,70 @@ pub fn make_stamp(make: impl Fn() -> Stamped + Send) {
 /// A kept closure cannot hide the same record in its result.
 pub fn try_stamp(make: impl Fn() -> Result<Option<Stamped>, String> + 'static) {
 	let _ = make();
+}
+
+/// A JavaScript object in a field, which only a parameter or a return holds.
+pub struct HeldStream {
+	pub stream: rust2_web_host::Js<rust2_web_host::ReadableStream>,
+}
+
+/// What holds the stream it takes in its field.
+pub fn hold_stream(stream: rust2_web_host::Js<rust2_web_host::ReadableStream>) -> HeldStream {
+	HeldStream { stream }
+}
+
+/// A JavaScript object inside an `Option`.
+pub fn maybe_stream(stream: Option<rust2_web_host::Js<rust2_web_host::ReadableStream>>) -> bool {
+	stream.is_some()
+}
+
+/// A JavaScript object an exclusive borrow lends.
+pub fn replace_stream(stream: &mut rust2_web_host::Js<rust2_web_host::ReadableStream>) {
+	let _ = stream;
+}
+
+/// A JavaScript object as an error.
+pub fn stream_error() -> Result<(), rust2_web_host::Js<rust2_web_host::ReadableStream>> {
+	Ok(())
+}
+
+/// An untyped JavaScript value, which no binding checks a class of.
+pub fn any_value(value: rust2_web_host::JsHandle) {
+	drop(value);
+}
+
+/// A trait whose method takes a JavaScript object, which no binding but the web's holds.
+pub trait Streamed {
+	fn streamed(&self, stream: rust2_web_host::Js<rust2_web_host::ReadableStream>) -> bool;
+}
+
+pub fn stream_to(sink: Box<dyn Streamed>) -> bool {
+	let _ = sink;
+	false
+}
+
+mod spaced {
+	/// A class whose name is no global's.
+	pub enum Spaced {}
+
+	impl rust2_web_host::Class for Spaced {
+		const NAME: &'static str = "Not a class";
+	}
+}
+
+/// A JavaScript object of a class whose name is no identifier.
+pub fn spaced(value: rust2_web_host::Js<spaced::Spaced>) {
+	drop(value);
+}
+
+/// A JavaScript object an `Option` lends.
+pub fn maybe_lent(stream: Option<&rust2_web_host::Js<rust2_web_host::ReadableStream>>) -> bool {
+	stream.is_some()
+}
+
+/// A promise a future resolves to, which JavaScript would adopt.
+pub async fn promised(
+	promise: rust2_web_host::Js<rust2_web_host::Promise>,
+) -> rust2_web_host::Js<rust2_web_host::Promise> {
+	promise
 }

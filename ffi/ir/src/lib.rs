@@ -3,6 +3,7 @@
 
 pub mod cargo;
 pub mod doc;
+pub mod extract;
 pub mod help;
 pub mod ir;
 pub mod merge;
@@ -31,9 +32,11 @@ pub struct Target {
 	pub names: Option<Names>,
 	/// The facade's package, which every target's must share.
 	pub package: String,
-	/// The features the facade compiled with, which every target's must share, since the
-	/// crate enables one set.
+	/// The facade features compiled on every target.
 	pub features: Vec<String>,
+	/// Additional facade features by target when platform limits differ.
+	#[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+	pub target_features: std::collections::BTreeMap<String, Vec<String>>,
 	/// The revision of the C ABI's rules the backend followed when it wrote `api.json`; 0 in
 	/// a target's check, and in an `api.json` from before revisions were stamped.
 	#[serde(default)]
@@ -57,6 +60,7 @@ impl Target {
 }
 
 /// An error an export reports: at its span, or at none, with its notes and help in order.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Diagnostic {
 	pub span: Option<SourceSpan>,
 	pub message: String,
@@ -64,6 +68,7 @@ pub struct Diagnostic {
 }
 
 /// What a [`Diagnostic`] adds below its message.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Child {
 	/// A note, at its span or at none.
 	Note(Option<SourceSpan>, String),

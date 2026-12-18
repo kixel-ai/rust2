@@ -12,7 +12,7 @@ use crate::{Child, Trace};
 #[cfg(target_os = "linux")]
 mod linux;
 
-/// A probed Linux user and mount namespace and its guest-to-host path table.
+/// A prepared Linux user and mount namespace and its guest-to-host path table.
 #[derive(Clone)]
 pub struct Mounts {
 	cwd: PathBuf,
@@ -22,8 +22,8 @@ pub struct Mounts {
 }
 
 impl Mounts {
-	/// Prepare and test the complete namespace in a disposable child before choosing a cache key.
-	pub fn probe(workspace: &Path, output: &Path, incremental: &Path, target: Option<&Path>) -> io::Result<Self> {
+	/// Prepare the incremental layout. Spawn always enters the complete namespace.
+	pub fn incremental(workspace: &Path, output: &Path, incremental: &Path, target: Option<&Path>) -> io::Result<Self> {
 		let mut paths = vec![
 			("/vango/out", output.to_owned()),
 			("/vango/inc", incremental.to_owned()),
@@ -36,7 +36,17 @@ impl Mounts {
 
 	/// Mount the whole DAG layout so deps, native libraries and incremental objects stay siblings.
 	pub fn build(workspace: &Path, target: &Path) -> io::Result<Self> {
-		Self::prepare(workspace, vec![("/vango/target", target.to_owned())])
+		let mounts = Self::prepare(workspace, vec![("/vango/target", target.to_owned())])?;
+		mounts.probe()?;
+		Ok(mounts)
+	}
+
+	/// Test the complete namespace in a disposable child.
+	pub fn probe(&self) -> io::Result<()> {
+		#[cfg(target_os = "linux")]
+		return self.plan.probe();
+		#[cfg(not(target_os = "linux"))]
+		Err(io::ErrorKind::Unsupported.into())
 	}
 
 	#[cfg(target_os = "linux")]
@@ -51,7 +61,6 @@ impl Mounts {
 		cwd.extend(workspace.strip_prefix(checkout).expect("ancestor").components());
 		paths.push(("/vango/ws", checkout.to_owned()));
 		let plan = linux::Plan::new(&paths, &cwd)?;
-		plan.probe()?;
 		Ok(Self {
 			cwd,
 			paths,
@@ -65,10 +74,16 @@ impl Mounts {
 		Err(io::ErrorKind::Unsupported.into())
 	}
 
+	/// The prepared working directory is already a guest path.
+	#[cfg(target_os = "linux")]
+	pub(crate) fn configure_cwd(&self, command: &mut Command) -> io::Result<()> {
+		self.plan.configure(command, &self.cwd)
+	}
+
 	/// Start the command in the workspace, installing the read tracer after the mounts if requested.
 	#[cfg(target_os = "linux")]
 	pub fn spawn(&self, mut command: Command, traced: bool) -> io::Result<(Child, Option<Trace>)> {
-		self.plan.configure(&mut command, &self.cwd)?;
+		self.configure_cwd(&mut command)?;
 		if traced {
 			let (child, trace) = Trace::spawn_in(command, Some(self.clone()))?;
 			Ok((child, Some(trace)))

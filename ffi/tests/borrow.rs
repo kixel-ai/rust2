@@ -58,6 +58,13 @@ impl Handle {
 		})
 	}
 
+	/// A local lender after it has published a loan.
+	fn lender() -> Arc<Self> {
+		let handle = Self::new(1, 1, false);
+		handle.borrow.pinnable.store(true, atomic::Ordering::Relaxed);
+		handle
+	}
+
 	fn table(&self) -> Table<'_> {
 		Table::new(&self.slots, self.rows)
 	}
@@ -249,7 +256,7 @@ fn pin_against_local_and_writer() {
 		return;
 	};
 	model(|| {
-		let handle = Handle::new(1, 1, false);
+		let handle = Handle::lender();
 		let (pinner, local) = (handle.clone(), handle.clone());
 		let pinner = thread::spawn(move || pinner.pinned());
 		let local = thread::spawn(move || local.local(IDS[1]));
@@ -274,7 +281,7 @@ fn pins_share_against_close() {
 		return;
 	};
 	model(|| {
-		let handle = Handle::new(1, 1, false);
+		let handle = Handle::lender();
 		let pinners: Vec<_> = (0..2)
 			.map(|_| {
 				let handle = handle.clone();
@@ -308,7 +315,7 @@ fn refused_pin_refuses_no_write() {
 		return;
 	};
 	model(|| {
-		let handle = Handle::new(1, 1, false);
+		let handle = Handle::lender();
 		let pinner = handle.clone();
 		let pinner = thread::spawn(move || pinner.pinned());
 		let first = handle.write();
@@ -329,7 +336,7 @@ fn refused_pin_refuses_no_write() {
 #[test]
 fn pin_statuses() {
 	model(|| {
-		let handle = Handle::new(1, 1, false);
+		let handle = Handle::lender();
 		let table = handle.table();
 		let [me, other, _] = IDS;
 		let borrow = &handle.borrow;

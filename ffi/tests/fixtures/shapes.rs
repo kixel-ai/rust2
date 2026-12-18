@@ -126,6 +126,10 @@ const COVERED: &[(&str, &str)] = &[
 	),
 	("Reader", "none: a foreign reader is lent for a call and holds no value"),
 	("Jni", "none: lent for a Kotlin call, which api.kt passes"),
+	(
+		"Js",
+		"none: a JavaScript object only the web binding passes, which host.ts proves",
+	),
 	("Option", "Option, of an Option too"),
 	("Result", "Result"),
 	(
@@ -1574,7 +1578,7 @@ impl Built {
 		let name = self.name();
 		TESTS.once(&self.steps.python, &format!("{name}-python"), || {
 			let target = self.targets.join("glue-python");
-			super::build_glue(self.out(), &target, "python");
+			super::python_glue(self.out(), &target);
 			let lib = super::shared(&name);
 			let python = self.krate.dir.join("python");
 			step::copy(&target.join("debug").join(&lib), &python.join(&lib));
@@ -2919,8 +2923,83 @@ func failed[A, B any](f func(A) B, err error) B {
 /// The web driver, run by Node over the module the export's `web` feature builds, which it
 /// loads from `RUST2_WASM`: each digest, a `u64`, in decimal.
 fn web(built: &Built, calls: &[Call]) -> String {
-	let source = std::fs::read_to_string(built.out().join("web").join("index.ts")).unwrap();
-	let mut holders = std::collections::BTreeSet::new();
+	let web_dir = built.out().join("web");
+	let source = std::fs::read_to_string(web_dir.join("index.ts")).unwrap();
+	let header = std::fs::read_to_string(built.out().join("include").join("shapes.h")).unwrap();
+
+	// Map C helper symbol (`shapes_<stem>_{as,into}_{ref,mut}` / `_clone_ref`) to `(module, fn_name)`.
+	let mut helpers: std::collections::BTreeMap<String, (String, String)> = std::collections::BTreeMap::new();
+	for entry in std::fs::read_dir(&web_dir).unwrap() {
+		let path = entry.unwrap().path();
+		if path.extension().and_then(|e| e.to_str()) != Some("ts") {
+			continue;
+		}
+		let stem = path.file_stem().unwrap().to_str().unwrap();
+		if matches!(stem, "rt" | "glue") || stem.ends_with(".d") {
+			continue;
+		}
+		let module = if stem == "index" { "s" } else { stem };
+		let text = std::fs::read_to_string(&path).unwrap();
+		let mut current: Option<String> = None;
+		for line in text.lines() {
+			if let Some(rest) = line.strip_prefix("export function ")
+				&& let Some(name) = rest.split('(').next()
+			{
+				current = Some(name.to_string());
+			}
+			if let Some(ref name) = current
+				&& let Some(at) = line.find("rt.w.")
+			{
+				let sym: String = line[at + 5..]
+					.chars()
+					.take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+					.collect();
+				let sym = sym.replace("_web_x_", "_");
+				if sym.ends_with("_as_ref")
+					|| sym.ends_with("_into_ref")
+					|| sym.ends_with("_as_mut")
+					|| sym.ends_with("_into_mut")
+					|| sym.ends_with("_clone_ref")
+				{
+					helpers.insert(sym, (module.to_string(), name.clone()));
+				}
+			}
+		}
+	}
+
+	// Extract the C ref stem (`shapes_<stem>`, `std_str`, `std_bytes`) for a C twin's parameter.
+	let c_ref_stem = |c_fn: &str, param: &str| -> Option<String> {
+		let needle = format!(" {c_fn}(");
+		let line = header.lines().find(|l| l.contains(&needle))?;
+		let params = line.split(&needle).nth(1)?.split(')').next()?;
+		let suffix = format!(" {param}");
+		let part = params.split(',').map(str::trim).find(|p| p.ends_with(&suffix))?;
+		let ty = part.strip_suffix(&suffix)?.trim();
+		ty.strip_suffix("_ref")
+			.or_else(|| ty.strip_suffix("_mut"))
+			.map(str::to_string)
+	};
+
+	let imports_set = std::cell::RefCell::new(std::collections::BTreeSet::new());
+	let use_helper = |c_stem: &str, suffixes: &[&str]| -> Option<String> {
+		if c_stem == "std_str" && suffixes.contains(&"as_ref") {
+			return Some("s.strAsRef".to_string());
+		}
+		if c_stem == "std_bytes" && suffixes.contains(&"as_ref") {
+			return Some("s.bufAsRef".to_string());
+		}
+		for suffix in suffixes {
+			let key = format!("{c_stem}_{suffix}");
+			if let Some((module, name)) = helpers.get(&key) {
+				if module != "s" {
+					imports_set.borrow_mut().insert(module.clone());
+				}
+				return Some(format!("{module}.{name}"));
+			}
+		}
+		None
+	};
+
 	let mut body = String::new();
 	for call in calls {
 		let Call { n, seed, .. } = *call;
@@ -2928,13 +3007,36 @@ fn web(built: &Built, calls: &[Call]) -> String {
 		let label = call.label();
 		let u = |seed: u64| format!("std.u64FromBig({seed}n)");
 		let make = |seed: u64| format!("s.make{n}({})", u(seed));
-		let digest = |v: &str| format!("${{dec(s.digest{n}({v}))}}");
+		let digest_decl = declaration(&source, &format!("digest{n}("));
+		let digest_strict_ref = digest_decl.contains("v: std.Ref<")
+			|| digest_decl.contains("v: std.Slice<")
+			|| digest_decl.contains("v: std.ReadonlyBytes")
+			|| digest_decl.contains("v: std.StrRef");
+		let digest_helper = if digest_strict_ref {
+			c_ref_stem(&format!("shapes_digest_{n}_ref"), "v")
+				.and_then(|stem| use_helper(&stem, &["as_ref", "into_ref"]))
+		} else {
+			None
+		};
+		let digest_call = |v: &str| match &digest_helper {
+			Some(h) => format!("(() => {{ using r$ = {h}({v}); return s.digest{n}(r$); }})()"),
+			None => format!("s.digest{n}({v})"),
+		};
+		let digest = |v: &str| format!("${{dec({})}}", digest_call(v));
 		let value = match call.kind {
-			Kind::Echo => format!("s.digest{n}(s.echo{n}({}))", make(seed)),
-			Kind::Lent => format!("s.lent{n}({}, (v) => s.digest{n}(v))", u(seed)),
-			Kind::Peek => format!("s.peek{n}({}, (v) => s.digest{n}(v))", u(seed)),
+			Kind::Echo => digest_call(&format!("s.echo{n}({})", make(seed))),
+			Kind::Lent => format!("s.lent{n}({}, (v) => {})", u(seed), digest_call("v")),
+			Kind::Peek => format!("s.peek{n}({}, (v) => {})", u(seed), digest_call("v")),
 			Kind::Made => format!("s.made{n}({}, (seed) => s.make{n}(seed))", u(seed)),
-			Kind::Later => format!("s.digest{n}(await s.later{n}({}))", make(seed)),
+			Kind::Later => {
+				let _ = writeln!(
+					body,
+					"{{\n\tconst l$ = await s.later{n}({});\n\tprint(`{label} {}`);\n}}",
+					make(seed),
+					digest("l$")
+				);
+				continue;
+			}
 			Kind::Try => {
 				let _ = writeln!(
 					body,
@@ -2946,32 +3048,72 @@ fn web(built: &Built, calls: &[Call]) -> String {
 				continue;
 			}
 			Kind::Swap => {
-				// A value is passed in a place, which Rust writes back; an object is borrowed.
+				// Mutable containers use `std.Place<T>`, non-container values use `RefMut<T>` via
+				// `asMut`/`intoMut`, and objects pass directly as owned handles.
 				let declared = declaration(&source, &format!("swap{n}("));
-				let (v, after) = match declared.contains("v: std.Place<") {
-					// Typed as the parameter, so a `std.None` inside keeps its `unique symbol`.
-					true => {
-						// Only a direct byte vector lends on return but takes an array in a place.
-						// A nested vector is already an array and a Bytes stays a std.Bytes.
-						let mut v = make(seed);
-						if declared.contains("v: std.Place<Uint8Array")
-							&& declaration(&source, &format!("make{n}(")).contains("): std.Bytes")
-						{
-							v.push_str("?.slice()");
-						}
-						(format!("{{ v: {v} }} satisfies Parameters<typeof s.swap{n}>[0]"), "v.v")
+				if declared.contains("v: std.Place<") {
+					let mut v = make(seed);
+					if declared.contains("v: std.Place<Uint8Array")
+						&& declaration(&source, &format!("make{n}(")).contains("): std.Bytes")
+					{
+						v.push_str("?.slice()");
 					}
-					false => (make(seed), "v"),
-				};
-				let _ = writeln!(
-					body,
-					"{{\n\tconst v = {v};\n\tconst d = s.swap{n}(v, {});\n\tprint(`{label} ${{dec(d)}} {}`);\n}}",
-					u(other),
-					digest(after)
-				);
+					let _ = writeln!(
+						body,
+						"{{\n\tconst v = {{ v: {v} }} satisfies Parameters<typeof s.swap{n}>[0];\n\tconst d = s.swap{n}(v, {});\n\tprint(`{label} ${{dec(d)}} {}`);\n}}",
+						u(other),
+						digest("v.v")
+					);
+				} else if let Some(stem) = c_ref_stem(&format!("shapes_swap_{n}_ref"), "v")
+					&& let Some(h_mut) = use_helper(&stem, &["as_mut", "into_mut"])
+				{
+					let digest_accepts_ref = digest_decl.contains("std.Ref<") || digest_decl.contains("std.Slice<");
+					let after = if digest_accepts_ref {
+						format!("${{dec(s.digest{n}(v))}}")
+					} else {
+						let h_clone = use_helper(&stem, &["clone_ref"])
+							.unwrap_or_else(|| panic!("no clone_ref helper for {stem} in swap{n}"));
+						digest(&format!("{h_clone}(v)"))
+					};
+					let _ = writeln!(
+						body,
+						"{{\n\tusing v = {h_mut}({});\n\tconst d = s.swap{n}(v, {});\n\tprint(`{label} ${{dec(d)}} {after}`);\n}}",
+						make(seed),
+						u(other),
+					);
+				} else {
+					let _ = writeln!(
+						body,
+						"{{\n\tconst v = {};\n\tconst d = s.swap{n}(v, {});\n\tprint(`{label} ${{dec(d)}} {}`);\n}}",
+						make(seed),
+						u(other),
+						digest("v")
+					);
+				}
 				continue;
 			}
-			Kind::Pair => format!("s.pair{n}({}, {}, {})", make(seed), u(seed), make(other)),
+			Kind::Pair => {
+				let pair_decl = declaration(&source, &format!("pair{n}("));
+				let pair_strict_ref = pair_decl.contains("b: std.Ref<")
+					|| pair_decl.contains("b: std.Slice<")
+					|| pair_decl.contains("b: std.ReadonlyBytes")
+					|| pair_decl.contains("b: std.StrRef");
+				let pair_helper = if pair_strict_ref {
+					c_ref_stem(&format!("shapes_pair_{n}_ref"), "b")
+						.and_then(|stem| use_helper(&stem, &["as_ref", "into_ref"]))
+				} else {
+					None
+				};
+				match pair_helper {
+					Some(h) => format!(
+						"(() => {{ using b$ = {h}({}); return s.pair{n}({}, {}, b$); }})()",
+						make(other),
+						make(seed),
+						u(seed)
+					),
+					None => format!("s.pair{n}({}, {}, {})", make(seed), u(seed), make(other)),
+				}
+			}
 			Kind::Maybe => match (seed % 2, options(&built.krate.types[n])) {
 				(0, _) => format!("s.maybe{n}(undefined)"),
 				(_, 0) => format!("s.maybe{n}({})", make(seed)),
@@ -2982,7 +3124,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 				),
 			},
 			Kind::Held => {
-				holders.insert(n);
+				imports_set.borrow_mut().insert(format!("Holder{n}"));
 				let _ = writeln!(
 					body,
 					"{{\n\tconst h = Holder{n}.new({});\n\tconst old = Holder{n}.swap(h, {});\n\tconst d = Holder{n}.digest(h);\n\
@@ -3001,9 +3143,10 @@ fn web(built: &Built, calls: &[Call]) -> String {
 		};
 		let _ = writeln!(body, "print(`{label} ${{dec({value})}}`);");
 	}
-	let imports: String = holders
+	let imports: String = imports_set
+		.borrow()
 		.iter()
-		.map(|n| format!("import * as Holder{n} from \"./web/Holder{n}.ts\";\n"))
+		.map(|m| format!("import * as {m} from \"./web/{m}.ts\";\n"))
 		.collect();
 	format!(
 		"{WEB_HEAD}{imports}\nawait s.load(process.getBuiltinModule(\"node:fs\").readFileSync(process.env.RUST2_WASM!));\n\n{body}"
@@ -3076,7 +3219,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&main, &include, &built.host().staticlib],
 				writes: &[&exe],
 			};
-			step.run(
+			step.compile(
 				super::cc()
 					.args(["-std=c23", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 					.arg(&include)
@@ -3096,7 +3239,6 @@ fn round_trip(built: &Built, language: &str) {
 				include: built.out().join("include"),
 				staticlib: built.host().staticlib.clone(),
 				native: &built.host().native,
-				generated: None,
 			};
 			super::cxx(&link, 17, false, &main, &exe);
 			run(&mut Command::new(&exe))
@@ -3114,7 +3256,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&main, &generated, &jar],
 				writes: &[&classes],
 			};
-			step.run(
+			step.compile(
 				// The nightly's binding is past what kotlinc's default heap of 512 MB compiles.
 				super::kotlin_tool("kotlinc")
 					.args(["-J-Xmx4g", "-Werror", "-cp"])
@@ -3205,7 +3347,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&module, &lib],
 				writes: &[&exe],
 			};
-			step.run(super::go(&module, &["build", "-o"]).arg(&exe));
+			step.compile(super::go(&module, &["build", "-o"]).arg(&exe));
 			run(&mut Command::new(&exe))
 		}
 		"web" => {
@@ -3226,7 +3368,7 @@ fn round_trip(built: &Built, language: &str) {
 				reads: &[&main, &web, &config, &std],
 				writes: &[],
 			};
-			step.run(Command::new("tsc").arg("-p").arg(&dir));
+			step.compile(Command::new("tsc").arg("-p").arg(&dir));
 			run(Command::new("node")
 				.arg("main.ts")
 				.current_dir(&dir)

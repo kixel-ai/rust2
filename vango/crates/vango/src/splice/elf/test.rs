@@ -6,11 +6,12 @@ use super::{Field, Machine};
 fn copy_at_offsets() {
 	let file = tempfile::tempfile().unwrap();
 	super::write_all_at(&file, b"abcde", 0).unwrap();
-	let run = super::debug::Moved { from: 1, len: 2, to: 5 };
-	super::copy_within(&file, &run).unwrap();
+	let source = tempfile::tempfile().unwrap();
+	super::write_all_at(&source, b"xyz", 0).unwrap();
+	super::copy_range(&source, &file, 1, 5, 2).unwrap();
 	let mut bytes = [0; 7];
 	super::read_exact_at(&file, &mut bytes, 0).unwrap();
-	assert_eq!(&bytes, b"abcdebc");
+	assert_eq!(&bytes, b"abcdeyz");
 	let error = super::read_exact_at(&file, &mut bytes, 1).unwrap_err();
 	assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
 }

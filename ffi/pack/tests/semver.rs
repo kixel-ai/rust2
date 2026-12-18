@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use rust2_pack::Repo;
 use rust2_pack::freeze::{self, Baseline, Break, CRATE, Files, TARGETS, Target};
 
+#[path = "../src/freeze/workspace.rs"]
+mod workspace;
+
 /// The files the checkout's crate packages as written, by path.
 fn local(dir: &Path, prefix: &str, files: &mut Files) {
 	for entry in std::fs::read_dir(dir).unwrap() {
@@ -25,7 +28,7 @@ fn local(dir: &Path, prefix: &str, files: &mut Files) {
 }
 
 /// The checkout's crate, and a copy of it in a repository of its own, a member of its workspace.
-fn copy() -> (Baseline, tempfile::TempDir) {
+fn copy(case: &str) -> (Baseline, tempfile::TempDir) {
 	let checkout = Repo::discover().unwrap();
 	let mut files = Files::new();
 	local(&checkout.root().join(CRATE), "", &mut files);
@@ -33,7 +36,7 @@ fn copy() -> (Baseline, tempfile::TempDir) {
 		dir: CRATE.into(),
 		files,
 	};
-	let dir = tempfile::tempdir().unwrap();
+	let dir = workspace::create(checkout.root(), case).unwrap();
 	freeze::materialize(&baseline, checkout.root(), dir.path()).unwrap();
 	(baseline, dir)
 }
@@ -47,13 +50,13 @@ fn edit(path: PathBuf, old: &str, new: &str) {
 #[test]
 fn same_api_passes_on_every_target() {
 	// Every target and feature set builds, so a newer patch never fails for want of one.
-	let (baseline, dir) = copy();
+	let (baseline, dir) = copy("same");
 	assert_eq!(freeze::api(dir.path(), &baseline, &TARGETS).unwrap(), None);
 }
 
 #[test]
 fn dropped_feature_needs_an_abi() {
-	let (baseline, dir) = copy();
+	let (baseline, dir) = copy("features");
 	edit(dir.path().join(CRATE).join("Cargo.toml"), "\nweb = []\n", "\n");
 	assert_eq!(
 		freeze::api(dir.path(), &baseline, &TARGETS).unwrap(),
@@ -63,7 +66,7 @@ fn dropped_feature_needs_an_abi() {
 
 #[test]
 fn rust_only_break_needs_an_abi() {
-	let (baseline, dir) = copy();
+	let (baseline, dir) = copy("lints");
 	// The host's target alone, without features: the others differ only in cfg.
 	let rustc = std::process::Command::new("rustc")
 		.arg("-vV")

@@ -533,6 +533,7 @@ impl Run<'_> {
 						index: self.options.index,
 						commit: Some(&sha),
 						notes: publish::Notes::Recorded(&notes),
+						archive: None,
 						batch: &batch,
 					})
 				}

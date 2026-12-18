@@ -38,6 +38,10 @@ namespace api {
 		compare_to = 2,
 		partial_compare_to = 3,
 	};
+	enum class TagAlias {
+		first = 7,
+		second = 1,
+	};
 	enum class clash_Level {
 		default_ = 0,
 		debug = 1,
@@ -187,6 +191,13 @@ namespace api {
 		static ::api::Folio new_(::std::uint16_t page, ::api::input title);
 		RUST2_FFI_CALLABLE ::std::uint8_t seed() const;
 	};
+	class RUST2_FFI_CONSUMABLE Moor {
+		RUST2_FFI_UNCONSUMED Moor(Moor &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Moor &operator=(Moor &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::Hasp hasp_get() const;
+		static ::api::Moor new_(bool set);
+		RUST2_FFI_CALLABLE void reset();
+	};
 	class RUST2_FFI_CONSUMABLE Logger {
 		RUST2_FFI_UNCONSUMED Logger(Logger &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Logger &operator=(Logger &&other) noexcept = default;
@@ -206,22 +217,6 @@ namespace api {
 		Epilogue &operator=(Epilogue &&other) noexcept = default;
 		static ::api::Epilogue new_(::std::unique_ptr<::api::Log> sink, ::std::uint32_t id);
 		RUST2_FFI_CALLABLE void redirect(::std::unique_ptr<::api::Log> sink);
-	};
-	class RUST2_FFI_CONSUMABLE Local {
-		RUST2_FFI_UNCONSUMED Local(Local &&other RUST2_FFI_MOVED_FROM) noexcept = default;
-		Local &operator=(Local &&other) noexcept = default;
-		friend bool operator==(const Local &a_2, const Local &b_);
-		friend bool operator!=(const Local &a_2, const Local &b_);
-		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		static Local default_();
-		static ::api::Local new_();
-		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
-		RUST2_FFI_CALLABLE ::api::Local share() const;
-		RUST2_FFI_CALLABLE ::api::Local_later_future later() const;
-		template <class F0> RUST2_FFI_CALLABLE ::std::uint32_t visit(F0 &&f) const;
-		RUST2_FFI_CALLABLE ::api::Local_poll_count_future poll_count() const;
-		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
-		RUST2_FFI_CALLABLE bool on_own_thread() const;
 	};
 	class RUST2_FFI_CONSUMABLE Wrapped {
 		RUST2_FFI_UNCONSUMED Wrapped(Wrapped &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -380,7 +375,15 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Book book(::std::uint32_t at) const;
 		RUST2_FFI_CALLABLE ::api::Book book_mut(::std::uint32_t at);
 		RUST2_FFI_CALLABLE ::api::buf label() const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Book> find(::api::input title) const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::buf> first_title() const;
+		RUST2_FFI_CALLABLE ::api::buf tuck(::api::Leaf first, ::api::Leaf second) const;
 		RUST2_FFI_CALLABLE ::api::Book titled(::api::input title) const;
+	};
+	class RUST2_FFI_CONSUMABLE Leaf {
+		RUST2_FFI_UNCONSUMED Leaf(Leaf &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Leaf &operator=(Leaf &&other) noexcept = default;
+		static ::api::Leaf new_(::api::input name);
 	};
 	class RUST2_FFI_CONSUMABLE Satchel {
 		RUST2_FFI_UNCONSUMED Satchel(Satchel &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -389,6 +392,12 @@ namespace api {
 		RUST2_FFI_CALLABLE void book_set(::api::Book value);
 		static ::api::Satchel new_(::api::Book book);
 		RUST2_FFI_CALLABLE ::std::uint8_t seed() const;
+	};
+	class RUST2_FFI_CONSUMABLE KeyIndex {
+		RUST2_FFI_UNCONSUMED KeyIndex(KeyIndex &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		KeyIndex &operator=(KeyIndex &&other) noexcept = default;
+		static ::api::KeyIndex new_(::std::vector<::api::Key> keys);
+		RUST2_FFI_CALLABLE bool contains(const ::api::Key &key) const;
 	};
 	class RUST2_FFI_CONSUMABLE Counter {
 		RUST2_FFI_UNCONSUMED Counter(Counter &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -606,6 +615,25 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Tally first() const;
 		RUST2_FFI_CALLABLE ::api::Meters meters() const;
 	};
+	class RUST2_FFI_CONSUMABLE Local {
+		RUST2_FFI_UNCONSUMED Local(Local &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Local &operator=(Local &&other) noexcept = default;
+		RUST2_FFI_CALLABLE Local clone() const;
+		friend bool operator==(const Local &a_2, const Local &b_);
+		friend bool operator!=(const Local &a_2, const Local &b_);
+		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
+		static Local default_();
+		RUST2_FFI_CALLABLE ::api::Local view() const;
+		RUST2_FFI_CALLABLE ::api::Local view_mut();
+		static ::api::Local new_();
+		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
+		RUST2_FFI_CALLABLE ::api::Local share() const;
+		RUST2_FFI_CALLABLE ::api::Local_later_future later() const;
+		template <class F0> RUST2_FFI_CALLABLE ::std::uint32_t visit(F0 &&f) const;
+		RUST2_FFI_CALLABLE ::api::Local_poll_count_future poll_count() const;
+		RUST2_FFI_CALLABLE ::std::uint64_t thread_number() const;
+		RUST2_FFI_CALLABLE bool on_own_thread() const;
+	};
 	class RUST2_FFI_CONSUMABLE Badge {
 		RUST2_FFI_UNCONSUMED Badge(Badge &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Badge &operator=(Badge &&other) noexcept = default;
@@ -774,6 +802,39 @@ namespace api {
 		RUST2_FFI_CALLABLE void retitle(::api::input title);
 		RUST2_FFI_CALLABLE bool same(const ::api::Book &other) const;
 	};
+	class RUST2_FFI_CONSUMABLE UniqueKey {
+		RUST2_FFI_UNCONSUMED UniqueKey(UniqueKey &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		UniqueKey &operator=(UniqueKey &&other) noexcept = default;
+		friend bool operator==(const UniqueKey &a_2, const UniqueKey &b_);
+		friend bool operator!=(const UniqueKey &a_2, const UniqueKey &b_);
+		friend bool operator<(const UniqueKey &a_2, const UniqueKey &b_);
+		friend bool operator<=(const UniqueKey &a_2, const UniqueKey &b_);
+		friend bool operator>(const UniqueKey &a_2, const UniqueKey &b_);
+		friend bool operator>=(const UniqueKey &a_2, const UniqueKey &b_);
+		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
+		static ::api::UniqueKey new_(::api::input name);
+		RUST2_FFI_CALLABLE ::api::buf name() const;
+	};
+	class RUST2_FFI_CONSUMABLE CopyKey {
+		RUST2_FFI_UNCONSUMED CopyKey(CopyKey &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		CopyKey &operator=(CopyKey &&other) noexcept = default;
+		RUST2_FFI_UNCONSUMED CopyKey(const CopyKey &other) = default;
+		CopyKey &operator=(const CopyKey &other) = default;
+		friend bool operator==(const CopyKey &a_2, const CopyKey &b_);
+		friend bool operator!=(const CopyKey &a_2, const CopyKey &b_);
+		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
+		static ::api::CopyKey new_(::std::uint32_t id);
+	};
+	class RUST2_FFI_CONSUMABLE KeyBag {
+		RUST2_FFI_UNCONSUMED KeyBag(KeyBag &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		KeyBag &operator=(KeyBag &&other) noexcept = default;
+		friend bool operator==(const KeyBag &a_2, const KeyBag &b_);
+		friend bool operator!=(const KeyBag &a_2, const KeyBag &b_);
+		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
+		RUST2_FFI_CALLABLE ::api::Key key_get() const;
+		RUST2_FFI_CALLABLE void key_set(::api::Key value);
+		static ::api::KeyBag new_(::api::Key key);
+	};
 	class RUST2_FFI_CONSUMABLE clash_Seed {
 		RUST2_FFI_UNCONSUMED clash_Seed(clash_Seed &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		clash_Seed &operator=(clash_Seed &&other) noexcept = default;
@@ -791,7 +852,7 @@ namespace api {
 		RUST2_FFI_UNCONSUMED clash_Store(clash_Store &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		clash_Store &operator=(clash_Store &&other) noexcept = default;
 		static ::api::clash_Store new_(::std::uint32_t count);
-		RUST2_FFI_CALLABLE ::std::uint32_t free_() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t free() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t close() const;
 		RUST2_FFI_CALLABLE void wait() const;
 		RUST2_FFI_CALLABLE void finalize() const;
@@ -851,6 +912,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t value_get() const;
 		RUST2_FFI_CALLABLE void value_set(::std::uint64_t value);
 		static ::api::Pinned new_(::std::uint64_t value);
+		RUST2_FFI_CALLABLE ::api::Tally tally() const;
 		RUST2_FFI_CALLABLE ::api::Part part() const;
 	};
 	class RUST2_FFI_CONSUMABLE Guarded {
@@ -1004,6 +1066,14 @@ namespace api {
 	};
 	struct Hasher {
 		::std::uint8_t seed;
+	};
+	struct IdKey {
+		::std::uint32_t id;
+		double ignored;
+		::api::buf kotlin;
+		::std::optional<::api::CopyKey> handle;
+		friend bool operator==(const IdKey &a_2, const IdKey &b_);
+		friend bool operator!=(const IdKey &a_2, const IdKey &b_);
 	};
 	struct Point {
 		::std::int32_t x;
@@ -1161,7 +1231,7 @@ namespace api {
 		void misses_set(::std::uint64_t value);
 		static ::api::Hits of(::std::uint64_t hits, ::std::uint64_t misses);
 		void add(const ::api::Hits &other);
-		bool eq_(const ::api::Hits &other);
+		bool eq(const ::api::Hits &other);
 	};
 	class Regs {
 		friend bool operator==(const Regs &a_2, const Regs &b_);
@@ -1510,6 +1580,48 @@ namespace api {
 		friend bool operator!=(const Grid &a_2, const Grid &b_);
 		::api::buf debug() const;
 	};
+	struct Tagged {
+		::std::uint32_t id;
+		::api::buf label;
+		friend bool operator==(const Tagged &a_2, const Tagged &b_);
+		friend bool operator!=(const Tagged &a_2, const Tagged &b_);
+		friend bool operator<(const Tagged &a_2, const Tagged &b_);
+		friend bool operator<=(const Tagged &a_2, const Tagged &b_);
+		friend bool operator>(const Tagged &a_2, const Tagged &b_);
+		friend bool operator>=(const Tagged &a_2, const Tagged &b_);
+		::api::buf debug() const;
+	};
+	struct TaggedOuter {
+		::api::Tagged tag;
+		::std::uint32_t count;
+		friend bool operator==(const TaggedOuter &a_2, const TaggedOuter &b_);
+		friend bool operator!=(const TaggedOuter &a_2, const TaggedOuter &b_);
+	};
+	struct PathEntry {
+		::api::buf path;
+		::std::uint32_t count;
+		friend bool operator==(const PathEntry &a_2, const PathEntry &b_);
+		friend bool operator!=(const PathEntry &a_2, const PathEntry &b_);
+	};
+	struct KeyFields {
+		::std::vector<::api::buf> paths;
+		::std::vector<::std::tuple<::api::buf, ::std::uint32_t>> names;
+		::std::array<::std::uint32_t, 2> point;
+		::std::vector<::api::Tagged> tags;
+		::api::socket_addr address;
+		::api::buf bytes;
+		::api::duration elapsed;
+		friend bool operator==(const KeyFields &a_2, const KeyFields &b_);
+		friend bool operator!=(const KeyFields &a_2, const KeyFields &b_);
+	};
+	struct KeyRef {
+		::api::CopyKey key;
+		friend bool operator==(const KeyRef &a_2, const KeyRef &b_);
+		friend bool operator!=(const KeyRef &a_2, const KeyRef &b_);
+	};
+	class Word {
+		static ::api::Word fixed();
+	};
 	struct polar_Point {
 		::std::uint8_t turns;
 		::std::uint32_t distance;
@@ -1736,6 +1848,12 @@ namespace api {
 	struct Lamp_On {
 		::std::uint8_t level;
 	};
+	struct TagChoice_Left {
+		::std::uint32_t _0;
+	};
+	struct TagChoice_Right {
+		::std::uint32_t _0;
+	};
 	struct clash_Candidate_None {
 	};
 	struct clash_Candidate_Match {
@@ -1773,6 +1891,9 @@ namespace api {
 	inline ::std::weak_ordering operator<=>(const Pass &a_2, const Pass &b_);
 	#endif
 	#if defined(__cpp_lib_three_way_comparison)
+	inline ::std::weak_ordering operator<=>(const UniqueKey &a_2, const UniqueKey &b_);
+	#endif
+	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const clash_Notch_ &a_2, const clash_Notch_ &b_);
 	#endif
 	inline bool operator==(const Stamp &a_2, const Stamp &b_);
@@ -1783,6 +1904,7 @@ namespace api {
 	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Stamp &a_2, const Stamp &b_);
 	#endif
+	inline bool operator==(const IdKey &a_2, const IdKey &b_);
 	inline bool operator==(const Point &a_2, const Point &b_);
 	inline bool operator==(const Label &a_2, const Label &b_);
 	inline bool operator==(const Note &a_2, const Note &b_);
@@ -1851,6 +1973,18 @@ namespace api {
 	inline bool operator!=(const ::api::Marks &a_2, const ::api::Marks &b_);
 	inline ::api::buf Marks_debug(const ::api::Marks &self);
 	inline bool operator==(const Grid &a_2, const Grid &b_);
+	inline bool operator==(const Tagged &a_2, const Tagged &b_);
+	inline bool operator<(const Tagged &a_2, const Tagged &b_);
+	inline bool operator<=(const Tagged &a_2, const Tagged &b_);
+	inline bool operator>(const Tagged &a_2, const Tagged &b_);
+	inline bool operator>=(const Tagged &a_2, const Tagged &b_);
+	#if defined(__cpp_lib_three_way_comparison)
+	inline ::std::weak_ordering operator<=>(const Tagged &a_2, const Tagged &b_);
+	#endif
+	inline bool operator==(const TaggedOuter &a_2, const TaggedOuter &b_);
+	inline bool operator==(const PathEntry &a_2, const PathEntry &b_);
+	inline bool operator==(const KeyFields &a_2, const KeyFields &b_);
+	inline bool operator==(const KeyRef &a_2, const KeyRef &b_);
 	inline bool operator==(const polar_Point &a_2, const polar_Point &b_);
 	inline bool operator==(const polar_Turn &a_2, const polar_Turn &b_);
 	inline bool operator==(const macros_Streams &a_2, const macros_Streams &b_);
@@ -1940,6 +2074,10 @@ namespace api {
 	inline bool operator!=(const ::api::Lamp &a_2, const ::api::Lamp &b_);
 	inline ::api::buf Lamp_debug(const ::api::Lamp &self);
 	inline bool Lamp_toggle(::api::Lamp &self);
+	inline bool operator==(const ::api::TagChoice &a_2, const ::api::TagChoice &b_);
+	inline bool operator!=(const ::api::TagChoice &a_2, const ::api::TagChoice &b_);
+	inline bool operator==(::api::TagAlias a_2, ::api::TagAlias b_);
+	inline bool operator!=(::api::TagAlias a_2, ::api::TagAlias b_);
 	inline bool operator==(const ::api::clash_Candidate &a_2, const ::api::clash_Candidate &b_);
 	inline bool operator!=(const ::api::clash_Candidate &a_2, const ::api::clash_Candidate &b_);
 	inline ::api::buf clash_Candidate_debug(const ::api::clash_Candidate &self);
@@ -2077,6 +2215,7 @@ namespace api {
 	inline ::api::Local local_by_badging(const ::api::Badging &badging);
 	inline ::api::Local local_by_maybe(const ::api::MaybeBadged &maybe);
 	inline ::api::Local local_by_pair(const ::std::tuple<::std::uint32_t, ::std::optional<::api::Badge>> &pair);
+	inline ::std::vector<::api::Fudged> fudged_slice();
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
@@ -2191,6 +2330,7 @@ namespace api {
 	inline ::api::buf unparsed_message(const ::api::std_num_ParseIntError &error);
 	inline ::api::buf unparsed_kind(::api::std_num_ParseIntError error);
 	inline ::std::uint32_t sum_all(const ::std::vector<::std::uint32_t> &items_);
+	inline ::api::Counter heavier_Counter(const ::api::Counter &a_2, const ::api::Counter &b_);
 	inline ::std::uint64_t weigh_all_Counter(::std::vector<::api::Counter> items_);
 	inline ::std::size_t offered_len(const ::api::items<::api::view> &alpns);
 	inline ::api::buf join_words(const ::api::items<::api::view> &words);
@@ -2318,13 +2458,77 @@ namespace api {
 	inline ::api::Grid grid(::std::uint32_t n);
 	inline bool same_grid(const ::api::Grid &a_2, const ::api::Grid &b_);
 	inline ::std::unordered_map<::std::uint32_t, ::std::uint32_t> doubled_counts(const ::std::unordered_map<::std::uint32_t, ::std::uint32_t> &counts);
+	inline ::api::buf fallen();
 	inline ::api::buf interned_name(::api::input name);
 	inline ::api::buf first_word(::api::input text);
 	inline ::api::buf head(::api::input bytes, ::std::uint32_t n);
+	inline ::api::result<::std::tuple<::api::Book, ::std::optional<::api::Book>, ::std::uint32_t>, ::api::Book> catalog(const ::api::Book &first, const ::api::Book &second, bool fail);
+	inline ::std::tuple<::api::Book, ::api::Book> pair_mut(::api::Shelf &shelf);
+	inline ::api::read_later_future read_later(::api::Book &book, const ::api::Book &other, const ::api::Leaf &first, const ::api::Leaf &second);
 	inline ::api::Book thicker(const ::api::Book &a_2, const ::api::Book &b_);
+	inline ::api::Book classic();
 	inline ::api::Book first_over(const ::api::Shelf &shelf, const ::api::Book &than);
+	inline ::std::vector<::api::Key> shared_keys();
+	inline ::std::vector<::std::tuple<::api::Key, ::std::uint32_t>> shared_key_map();
+	inline bool has_entry(const ::std::vector<::api::PathEntry> &keys, const ::api::PathEntry &key);
+	inline ::std::uint32_t read_word(const ::api::Word &word);
+	inline ::api::Word word_view(const ::api::Word &word);
+	inline ::api::buf label_name(const ::api::Label &label);
+	inline ::api::buf text_of(::api::input name);
+	inline ::std::vector<::api::Point> suffix(const ::std::vector<::api::Point> &points);
+	inline ::std::vector<::api::Point> points_view(const ::std::vector<::api::Point> &points);
+	inline ::std::vector<::api::buf> cow_words(const ::api::Label &label);
+	inline ::api::Ticket first_ticket(const ::std::vector<::api::Ticket> &items_, const ::api::Ticket &fallback);
+	inline void rename_label(::api::Label &label, ::api::input name);
+	inline ::api::buf array_view(const ::std::array<::std::uint8_t, 3> &input_);
+	inline ::api::buf vec_view(::api::input input_);
+	inline ::api::buf bytes_view(::api::input input_);
 	inline ::std::uint64_t crowded(const ::api::Reading &reading, const ::api::Stamp &a_2, const ::api::Stamp &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118);
 	inline ::std::uint64_t crammed(const ::api::Moment &a_2, const ::api::Moment &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118, ::std::uint64_t n119, ::std::uint64_t n120, ::std::uint64_t n121, ::std::uint64_t n122, ::std::uint64_t n123);
+	inline ::std::vector<::api::buf> path_keys(const ::api::items<::api::view> &keys);
+	inline ::std::vector<::api::PathEntry> path_entries(const ::std::vector<::api::PathEntry> &keys);
+	inline ::std::vector<::std::vector<::api::buf>> path_sets(const ::std::vector<::std::vector<::api::buf>> &keys);
+	inline ::std::vector<::std::vector<::std::tuple<::api::buf, ::std::uint32_t>>> path_maps(const ::std::vector<::std::vector<::std::tuple<::api::buf, ::std::uint32_t>>> &keys);
+	inline ::std::vector<::std::tuple<::api::buf, ::std::uint32_t>> path_tree(const ::api::items<::std::tuple<::api::view, ::std::uint32_t>> &keys);
+	inline ::std::vector<::api::buf> path_members(const ::api::items<::api::view> &keys);
+	inline ::std::vector<::api::KeyFields> key_fields(const ::std::vector<::api::KeyFields> &keys);
+	inline ::std::vector<::std::tuple<::api::Tagged, ::std::uint32_t>> tagged_map(const ::std::vector<::std::tuple<::api::Tagged, ::std::uint32_t>> &keys);
+	inline ::std::vector<::api::Tagged> tagged_tree(const ::std::vector<::api::Tagged> &keys);
+	inline ::std::vector<::std::vector<::api::Tagged>> tagged_keys(const ::std::vector<::std::vector<::api::Tagged>> &keys);
+	inline ::std::vector<::api::TaggedOuter> tagged_outers(const ::std::vector<::api::TaggedOuter> &keys);
+	inline ::std::vector<::api::TagChoice> tag_choices(const ::std::vector<::api::TagChoice> &keys);
+	inline ::std::vector<::api::TagAlias> tag_aliases(const ::std::vector<::api::TagAlias> &keys);
+	inline ::std::vector<::std::tuple<::std::optional<::api::Tagged>, ::std::array<::api::Tagged, 2>>> tag_pairs(const ::std::vector<::std::tuple<::std::optional<::api::Tagged>, ::std::array<::api::Tagged, 2>>> &keys);
+	inline ::std::vector<::std::array<::std::uint32_t, 2>> key_arrays(const ::std::vector<::std::array<::std::uint32_t, 2>> &keys);
+	inline ::std::vector<::std::vector<::std::optional<::std::array<::std::uint32_t, 2>>>> key_points(const ::std::vector<::std::vector<::std::optional<::std::array<::std::uint32_t, 2>>>> &keys);
+	inline ::std::vector<::api::bounds_u64> key_limits(const ::std::vector<::api::bounds_u64> &keys);
+	inline ::std::vector<::std::vector<::std::vector<::std::tuple<::std::array<::std::uint32_t, 2>, ::api::buf>>>> key_nested(const ::std::vector<::std::vector<::std::vector<::std::tuple<::std::array<::std::uint32_t, 2>, ::api::buf>>>> &keys);
+	inline ::std::vector<::std::vector<::std::vector<::std::uint32_t>>> key_trees(const ::std::vector<::std::vector<::std::vector<::std::uint32_t>>> &keys);
+	inline ::std::vector<::std::vector<::std::vector<::std::uint32_t>>> key_vectors(const ::std::vector<::std::vector<::std::vector<::std::uint32_t>>> &keys);
+	inline ::std::vector<::std::tuple<::std::vector<::api::buf>, ::std::vector<::api::buf>>> key_sequences(const ::std::vector<::std::tuple<::std::vector<::api::buf>, ::std::vector<::api::buf>>> &keys);
+	inline ::std::vector<::std::vector<::std::uint32_t>> key_blocks(const ::std::vector<::std::vector<::std::uint32_t>> &keys);
+	inline ::std::vector<::std::tuple<::api::Cell, ::std::uint32_t>> cell_map(const ::std::vector<::std::tuple<::api::Cell, ::std::uint32_t>> &keys);
+	inline ::std::vector<::api::buf> key_bytes(const ::api::items<::api::view> &keys);
+	inline ::std::vector<::std::array<::std::uint8_t, 4>> key_fixed(const ::std::vector<::std::array<::std::uint8_t, 4>> &keys);
+	inline ::std::vector<::api::socket_addr> key_sockets(const ::std::vector<::api::socket_addr> &keys);
+	inline ::std::vector<::api::socket_addr_v4> key_sockets_v4(const ::std::vector<::api::socket_addr_v4> &keys);
+	inline ::std::vector<::api::socket_addr_v6> key_sockets_v6(const ::std::vector<::api::socket_addr_v6> &keys);
+	inline ::std::vector<::api::ip_addr> key_ips(const ::std::vector<::api::ip_addr> &keys);
+	inline ::std::vector<::api::range_u32> key_ranges(const ::std::vector<::api::range_u32> &keys);
+	inline ::std::vector<::api::bound_u64> key_bounds(const ::std::vector<::api::bound_u64> &keys);
+	inline ::std::vector<::std::tuple<::api::duration, ::std::uint32_t, ::api::u128, ::api::i128>> key_numbers(const ::std::vector<::std::tuple<::api::duration, ::std::uint32_t, ::api::u128, ::api::i128>> &keys);
+	inline ::std::vector<::std::tuple<::std::vector<::std::uint32_t>, ::std::optional<::api::option<::std::uint32_t>>, ::api::result<::std::uint32_t, ::api::buf>, ::api::socket_addr>> key_tuple(const ::std::vector<::std::tuple<::std::vector<::std::uint32_t>, ::std::optional<::api::option<::std::uint32_t>>, ::api::result<::std::uint32_t, ::api::buf>, ::api::socket_addr>> &keys);
+	inline ::std::vector<::api::Key> key_handles(::std::vector<::api::Key> keys);
+	inline ::std::vector<::std::tuple<::api::Key, ::std::uint32_t>> key_handle_map(::std::vector<::std::tuple<::api::Key, ::std::uint32_t>> keys);
+	inline ::std::vector<::std::vector<::api::Key>> key_handle_lists(::std::vector<::std::vector<::api::Key>> keys);
+	inline ::std::vector<::std::tuple<::api::Key, ::std::vector<::std::uint32_t>>> key_handle_pairs(::std::vector<::std::tuple<::api::Key, ::std::vector<::std::uint32_t>>> keys);
+	inline ::std::vector<::api::KeyBag> key_bags(::std::vector<::api::KeyBag> keys);
+	inline ::std::vector<::api::KeyRef> copy_keys(const ::std::vector<::api::KeyRef> &keys);
+	inline ::std::vector<::api::IdKey> id_keys(const ::std::vector<::api::IdKey> &keys);
+	inline ::std::vector<::api::UniqueKey> unique_keys(::std::vector<::api::UniqueKey> keys);
+	inline ::std::vector<::std::tuple<::api::UniqueKey, ::std::uint32_t>> unique_map(::std::vector<::std::tuple<::api::UniqueKey, ::std::uint32_t>> keys);
+	inline ::std::vector<::std::vector<::api::UniqueKey>> unique_lists(::std::vector<::std::vector<::api::UniqueKey>> keys);
+	inline ::std::vector<::std::vector<::api::UniqueKey>> unique_trees(::std::vector<::std::vector<::api::UniqueKey>> keys);
 	inline ::std::uint32_t jni_one();
 	inline ::std::optional<::api::polar_Point> polar_point(::std::uint32_t distance);
 	inline ::std::uint32_t macros_streamed(const ::api::macros_Streams &streams, ::std::uint8_t errno_);
@@ -2377,6 +2581,21 @@ namespace std {
 namespace std {
 	template <> struct hash<::api::Key> {
 		size_t operator()(const ::api::Key &value) const noexcept;
+	};
+}
+namespace std {
+	template <> struct hash<::api::UniqueKey> {
+		size_t operator()(const ::api::UniqueKey &value) const noexcept;
+	};
+}
+namespace std {
+	template <> struct hash<::api::CopyKey> {
+		size_t operator()(const ::api::CopyKey &value) const noexcept;
+	};
+}
+namespace std {
+	template <> struct hash<::api::KeyBag> {
+		size_t operator()(const ::api::KeyBag &value) const noexcept;
 	};
 }
 namespace std {
@@ -2515,6 +2734,7 @@ namespace api {
 	enum class Family;
 	enum class VecClashTone;
 	enum class Tier;
+	enum class TagAlias;
 	enum class clash_Level;
 	enum class clash_Op;
 	enum class Level;
@@ -2526,6 +2746,7 @@ namespace api {
 	struct Packet;
 	struct PacketBatch;
 	struct Hasher;
+	struct IdKey;
 	struct Size;
 	struct Point;
 	struct Label;
@@ -2590,6 +2811,12 @@ namespace api {
 	struct Walk;
 	struct Cell;
 	struct Grid;
+	struct Tagged;
+	struct TaggedOuter;
+	struct PathEntry;
+	struct KeyFields;
+	struct KeyRef;
+	class Word;
 	struct polar_Point;
 	struct polar_Turn;
 	struct macros_Streams;
@@ -2622,10 +2849,10 @@ namespace api {
 	class Countdown;
 	class Retired;
 	class Folio;
+	class Moor;
 	class Logger;
 	class Journal;
 	class Epilogue;
-	class Local;
 	class Wrapped;
 	class Buffer;
 	class LocalWaiter;
@@ -2646,7 +2873,9 @@ namespace api {
 	class Holder;
 	class Tag;
 	class Shelf;
+	class Leaf;
 	class Satchel;
+	class KeyIndex;
 	class Area;
 	class Counter;
 	class Meter;
@@ -2665,6 +2894,7 @@ namespace api {
 	class Node;
 	class Tally;
 	class Tallies;
+	class Local;
 	class Badge;
 	class Fudged;
 	class Plain;
@@ -2681,6 +2911,9 @@ namespace api {
 	class Key;
 	class Pinboard;
 	class Book;
+	class UniqueKey;
+	class CopyKey;
+	class KeyBag;
 	class clash_Seed;
 	class clash_Empty_string;
 	class clash_Store;
@@ -2780,6 +3013,9 @@ namespace api {
 	struct Marks_Blank;
 	struct Marks_Cells;
 	using Marks = ::std::variant<Marks_Blank, Marks_Cells>;
+	struct TagChoice_Left;
+	struct TagChoice_Right;
+	using TagChoice = ::std::variant<TagChoice_Left, TagChoice_Right>;
 	struct clash_Candidate_None;
 	struct clash_Candidate_Match;
 	using clash_Candidate = ::std::variant<clash_Candidate_None, clash_Candidate_Match>;
@@ -2803,8 +3039,6 @@ namespace api {
 	using Feed_next_future = ::api::future<detail::Feed_next_future_op>;
 	using Countdown_next_future = ::api::future<detail::Countdown_next_future_op>;
 	using Retired_next_future = ::api::future<detail::Retired_next_future_op>;
-	using Local_later_future = ::api::future<detail::Local_later_future_op>;
-	using Local_poll_count_future = ::api::future<detail::Local_poll_count_future_op>;
 	using LocalWaiter_poll_ready_future = ::api::future<detail::LocalWaiter_poll_ready_future_op>;
 	using Handle_later_future = ::api::future<detail::Handle_later_future_op>;
 	using Counter_plus_later_future = ::api::future<detail::Counter_plus_later_future_op>;
@@ -2818,6 +3052,8 @@ namespace api {
 	using Channel_recv_sized_future = ::api::future<detail::Channel_recv_sized_future_op>;
 	using Channel_recv_nonempty_future = ::api::future<detail::Channel_recv_nonempty_future_op>;
 	using Tally_bump_later_future = ::api::future<detail::Tally_bump_later_future_op>;
+	using Local_later_future = ::api::future<detail::Local_later_future_op>;
+	using Local_poll_count_future = ::api::future<detail::Local_poll_count_future_op>;
 	using Gauge_later_future = ::api::future<detail::Gauge_later_future_op>;
 	using Gauge_reaches_future = ::api::future<detail::Gauge_reaches_future_op>;
 	using after_counter_future = ::api::future<detail::after_counter_future_op>;
@@ -2864,6 +3100,7 @@ namespace api {
 	using lettered_soon_future = ::api::future<detail::lettered_soon_future_op>;
 	using lettered_later_future = ::api::future<detail::lettered_later_future_op>;
 	using lettered_with_local_future = ::api::future<detail::lettered_with_local_future_op>;
+	using read_later_future = ::api::future<detail::read_later_future_op>;
 	using emit_later_future = ::api::future<detail::emit_later_future_op>;
 	using log_on_drop_future = ::api::future<detail::log_on_drop_future_op>;
 	using pend_holding_future = ::api::future<detail::pend_holding_future_op>;

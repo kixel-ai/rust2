@@ -5,8 +5,8 @@
 [The binding benchmark](/bench/ffi/README.md)'s handle, record, object, read and
 payload cases run through the same model API in `rust2-ts` and `rust2-wasm` on
 Node, Chromium and Firefox. Compare results before timing. These measurements
-supplement the [browser benchmark](/quest/m4/wasm/README.md) once it and
-`@rust2/std` boundary alignment land.
+supplement the [browser benchmark](/bench/ffi/dom/README.md) once
+`@rust2/std` boundary alignment lands.
 
 ## Plan
 
@@ -29,7 +29,7 @@ and module loading only. Include all support code in the measured bundles.
 For `woken`, verify the first poll returns `Pending` on both routes before the
 writer supplies the frame. Check values, payload bytes, errors and completion against the Rust export
 before reporting any timings. Add the paired results to the TypeScript table
-in `bench/ffi/report.py`, naming the revision and overflow/debug checks on
+in `xtask/src/bench/ffi/report.rs`, naming the revision and overflow/debug checks on
 each build. Keep distinct labels for any existing export at a different pin.
 
 ## Required

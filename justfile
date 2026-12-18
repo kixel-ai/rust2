@@ -38,7 +38,7 @@ vango *args:
 release *args:
     @{{ xtask }} release "$@"
 
-# Run a compiler driver recipe: check, lint, test, fix, or lite.
+# Run a compiler driver recipe: check, lint, test, fix, lite, pure, or cancel.
 [positional-arguments]
 driver *args:
     @{{ xtask }} driver "$@"
@@ -72,12 +72,14 @@ test $BASE="":
 fix-mise: (xtask "mise" "--fix")
 
 # Measure Rust build time on the pinned corpus; see bench/build/README.md.
+[positional-arguments]
 bench *args:
-    bench/build/run.sh {{ args }}
+    @{{ xtask }} bench build "$@"
 
 # Measure moq's Nix release builds against cargo through mbx; see bench/build/README.md.
+[positional-arguments]
 bench-nix *args:
-    bench/build/nix.sh {{ args }}
+    @{{ xtask }} bench build nix "$@"
 
 # Package moq's wasm32 stand-in for npm as the nightly's `Binding packages / moq stand-in / web` job does, into OUT, failing over its size alert. Run it in the dev shell: sh/rustup-cargo.sh gives each cargo call the toolchain CI's rustup picks.
 [positional-arguments]

@@ -32,6 +32,15 @@ pub struct Invocation {
 	pub cwd: PathBuf,
 }
 
+impl Invocation {
+	/// Locate the incremental directory vango supplied, even after adding other flags.
+	pub fn incremental(&self) -> Option<usize> {
+		self.args
+			.windows(2)
+			.rposition(|pair| pair[0] == "-C" && pair[1].starts_with("incremental="))
+	}
+}
+
 /// A dependency's available outputs, as a dependent sees it.
 pub struct DepView<'a> {
 	pub unit: &'a Unit,
@@ -39,15 +48,20 @@ pub struct DepView<'a> {
 	pub extern_name: Option<&'a str>,
 }
 
-/// Whether the unit's rustc runs a linker.
+/// Static archives need the same dependency closure as final links.
 pub fn links(unit: &Unit) -> bool {
+	external_link(unit) || unit.mode == Mode::Build && unit.target.crate_types.contains(&CrateType::StaticLib)
+}
+
+/// Whether rustc invokes a linker rather than its internal archiver.
+pub fn external_link(unit: &Unit) -> bool {
 	match unit.mode {
-		Mode::Check | Mode::RunCustomBuild | Mode::Doctest => false,
+		Mode::Check | Mode::CheckTest | Mode::RunCustomBuild | Mode::Doctest => false,
 		Mode::Test => true,
 		Mode::Build => unit.target.crate_types.iter().any(|t| {
 			matches!(
 				t,
-				CrateType::Bin | CrateType::DyLib | CrateType::CDyLib | CrateType::ProcMacro | CrateType::StaticLib
+				CrateType::Bin | CrateType::DyLib | CrateType::CDyLib | CrateType::ProcMacro
 			)
 		}),
 	}
@@ -91,12 +105,16 @@ pub fn compile(
 		.map(String::from),
 	);
 
-	let test = unit.mode == Mode::Test;
+	let test = matches!(unit.mode, Mode::Test | Mode::CheckTest);
 	if test {
 		if !unit.target.harness {
 			args.extend(["--cfg".into(), "test".into()]);
 		} else {
 			args.push("--test".into());
+			if let Some(adapter) = &layout.adapter {
+				let adapter = mounts.map_or_else(|| adapter.clone(), |m| m.guest(adapter));
+				args.extend(["--extern".into(), format!("test={}", utf8(&adapter)?)]);
+			}
 		}
 	} else {
 		for crate_type in &unit.target.crate_types {
@@ -105,7 +123,8 @@ pub fn compile(
 	}
 	args.push(
 		match unit.mode {
-			Mode::Check => "--emit=dep-info,metadata",
+			Mode::Check | Mode::CheckTest => "--emit=dep-info,metadata",
+			Mode::Test if session.mir.is_some() => "--emit=metadata",
 			Mode::Build if emits_rlib(unit) => "--emit=dep-info,metadata,link",
 			_ => "--emit=dep-info,link",
 		}
@@ -178,12 +197,7 @@ pub fn compile(
 	if let OutDir::Hashed { suffix, .. } = &out_dir {
 		args.extend(["-C".into(), format!("extra-filename={suffix}")]);
 	}
-	if links(unit) && platform.triple.contains("-apple-") && crate::link::linker(session, unit.kind)?.is_cc() {
-		// ld64 expands "." to the workspace. Relative debug-map paths only relocate
-		// within the same layout, and the cache key abstracts away the target directory.
-		if layout.root == workspace.root.join("target/vango") {
-			args.extend(["-C".into(), "link-arg=-Wl,-oso_prefix,.".into()]);
-		}
+	if external_link(unit) && platform.triple.contains("-apple-") && crate::link::linker(session, unit.kind)?.is_cc() {
 		// rustc loads proc macros by path, but ld64 also records the output path as their ID.
 		if !test && unit.target.is_proc_macro() && !profile.rpath {
 			args.extend([
@@ -242,8 +256,16 @@ pub fn compile(
 			.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
 	{
 		env.insert("CARGO_TARGET_TMPDIR".into(), utf8(&layout.tmp)?.into());
+		// Checks declare every path, even when a feature gate prevents building the binary.
+		if unit.mode == Mode::CheckTest {
+			for bin in package.targets.iter().filter(|t| t.kind.contains(&TargetKind::Bin)) {
+				env.insert(
+					format!("CARGO_BIN_EXE_{}", bin.name),
+					utf8(&layout.dest.join(platform.exe(&bin.name)))?.into(),
+				);
+			}
+		}
 	}
-
 	bin_exes(session, deps, &mut env)?;
 
 	// The package's own build script applies to every one of its targets.
@@ -278,24 +300,40 @@ pub fn compile(
 	if test && let Some(mounts) = mounts {
 		mount_env(&mut env, mounts)?;
 	}
-	for mut dir in native_dirs(deps) {
-		if let Some(mounts) = mounts {
-			let path = dir
-				.split_once('=')
-				.filter(|(kind, _)| matches!(*kind, "native" | "crate" | "dependency" | "framework" | "all"))
-				.map_or(dir.as_str(), |(_, path)| path);
-			let guest = mounts.guest(Path::new(path));
-			dir.replace_range(dir.len() - path.len().., utf8(&guest)?);
-		}
-		args.extend(["-L".into(), dir]);
-	}
+	add_native_dirs(&mut args, deps, mounts)?;
 	// rustc hashes every remap for incremental reuse, even an unused host prefix.
 	let flags = &platform.rustflags;
 	if !flags.iter().any(|f| f.starts_with("--remap-path-")) {
+		// With rust-src installed, even inlined core functions carry a sysroot path.
+		args.extend([
+			"--remap-path-prefix".into(),
+			format!("{}=/rust", utf8(&session.toolchain.sysroot)?),
+		]);
+		if !local && let Some(home) = crate::cache::cargo_home() {
+			args.extend(["--remap-path-prefix".into(), format!("{}=/cargo", utf8(home)?)]);
+		}
 		let root = mounts.map_or(workspace.root.as_path(), vango_cache::Mounts::cwd);
 		args.extend(["--remap-path-prefix".into(), format!("{}=.", utf8(root)?)]);
 	}
 	args.extend_from_slice(flags);
+	if let crate::Build::Instrumented(coverage) = &session.build
+		&& coverage.units.contains(&index)
+	{
+		args.extend(
+			[
+				"-Cdebuginfo=line-tables-only",
+				"-Cstrip=none",
+				"-Cpasses=sancov-module",
+				"-Cllvm-args=-sanitizer-coverage-level=1",
+				"-Cllvm-args=-sanitizer-coverage-trace-pc-guard",
+				"-Cllvm-args=-sanitizer-coverage-pc-table",
+			]
+			.map(String::from),
+		);
+		if test {
+			args.push(format!("-Clink-arg={}", utf8(&mapped(&coverage.runtime))?));
+		}
+	}
 	// After the rustflags, whose own `-C linker` the trampoline runs in their place.
 	if let Some(linker) = trampoline {
 		args.extend(["-C".into(), format!("linker={}", utf8(&mapped(&linker))?)]);
@@ -414,6 +452,21 @@ pub fn native_dirs(deps: &[DepView]) -> Vec<String> {
 		}
 	}
 	dirs
+}
+
+fn add_native_dirs(args: &mut Vec<String>, deps: &[DepView], mounts: Option<&vango_cache::Mounts>) -> Result<()> {
+	for mut dir in native_dirs(deps) {
+		if let Some(mounts) = mounts {
+			let path = dir
+				.split_once('=')
+				.filter(|(kind, _)| matches!(*kind, "native" | "crate" | "dependency" | "framework" | "all"))
+				.map_or(dir.as_str(), |(_, path)| path);
+			let guest = mounts.guest(Path::new(path));
+			dir.replace_range(dir.len() - path.len().., utf8(&guest)?);
+		}
+		args.extend(["-L".into(), dir]);
+	}
+	Ok(())
 }
 
 fn link_arg_applies(kind: &LinkArgs, unit: &Unit) -> bool {
@@ -671,9 +724,7 @@ pub fn doctest(
 			env.insert(name.clone(), value.clone());
 		}
 	}
-	for dir in native_dirs(deps) {
-		args.extend(["-L".into(), dir]);
-	}
+	add_native_dirs(&mut args, deps, mounts)?;
 	for lint in session.workspace.lints(&unit.package) {
 		args.push(format!("--{}={}", lint.level, lint.name));
 	}
@@ -685,6 +736,10 @@ pub fn doctest(
 	}
 	if let Some(mounts) = mounts {
 		mount_env(&mut env, mounts)?;
+	}
+	if let Some((tool, fixed)) = session.config.runner(&platform.triple, &platform.cfg)?.split_first() {
+		args.extend(["--test-runtool".into(), tool.clone()]);
+		args.extend(fixed.iter().map(|arg| format!("--test-runtool-arg={arg}")));
 	}
 	for arg in test_args {
 		args.extend(["--test-args".into(), arg.clone()]);

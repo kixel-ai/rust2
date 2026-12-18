@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::{
 	feature::{For, Kind, Resolved, is_proc_macro},
 	profile::{Debug, DebugInfo, Lto, Panic, Profile, Profiles, Strip, StripLevel},
+	targets::Request,
 	workspace::Workspace,
 };
 
@@ -18,9 +19,17 @@ use crate::{
 pub enum Mode {
 	Build,
 	Check,
+	CheckTest,
 	Test,
 	Doctest,
 	RunCustomBuild,
+}
+
+impl Mode {
+	/// Whether a target in this mode uses development dependencies.
+	pub fn dev(self, target: &Target) -> bool {
+		matches!(self, Self::Test | Self::CheckTest | Self::Doctest) || target.is_example()
+	}
 }
 
 /// The command a graph serves.
@@ -28,6 +37,9 @@ pub enum Mode {
 pub enum Command {
 	Build,
 	Check,
+	Run,
+	Clippy,
+	Bench,
 	Test,
 }
 
@@ -77,19 +89,7 @@ impl Unit {
 	}
 }
 
-pub fn is_lib(target: &Target) -> bool {
-	target.kind.iter().any(|kind| {
-		matches!(
-			kind,
-			TargetKind::Lib
-				| TargetKind::RLib
-				| TargetKind::DyLib
-				| TargetKind::CDyLib
-				| TargetKind::StaticLib
-				| TargetKind::ProcMacro
-		)
-	})
-}
+pub use crate::package::is_lib;
 
 /// Whether other crates can link a lib target.
 fn linkable(target: &Target) -> bool {
@@ -114,6 +114,7 @@ type Candidate = (
 );
 
 struct Builder<'a> {
+	mir: bool,
 	workspace: &'a Workspace,
 	resolved: &'a Resolved,
 	profiles: &'a Profiles,
@@ -129,6 +130,7 @@ struct Builder<'a> {
 
 /// What graph [`build`] makes.
 pub struct Options<'a> {
+	pub mir: bool,
 	pub command: Command,
 	/// The `--release` or `--profile` name, else `dev`, or `test` for `Command::Test`.
 	pub profile: Option<&'a str>,
@@ -147,9 +149,10 @@ pub fn build(
 	resolved: &Resolved,
 	profiles: &Profiles,
 	options: &Options,
-	roots: &[PackageId],
+	roots: &[Request],
 ) -> Result<Graph> {
 	let &Options {
+		mir,
 		command,
 		profile,
 		cross,
@@ -158,10 +161,12 @@ pub fn build(
 	} = options;
 	let profile = match (command, profile) {
 		(_, Some(name)) => name,
+
 		(Command::Test, None) => "test",
 		(_, None) => "dev",
 	};
 	let mut builder = Builder {
+		mir,
 		workspace,
 		resolved,
 		profiles,
@@ -172,38 +177,27 @@ pub fn build(
 		overlay,
 	};
 	let mut root_units = Vec::new();
-	for id in roots {
-		let package = workspace.package(id);
-		let root_for = if is_proc_macro(package) { For::Host } else { For::Target };
-		for target in &package.targets {
-			let lib = is_lib(target);
-			let for_ = if lib { root_for } else { For::Target };
-			let features = resolved.features(id, for_).context("root was not resolved")?;
-			if !target.required_features.iter().all(|f| features.contains(f)) {
-				continue;
-			}
-			let bin = target.kind.contains(&TargetKind::Bin);
-			let mode = match command {
-				Command::Build if lib || bin => Mode::Build,
-				Command::Check if lib || bin => Mode::Check,
-				Command::Test if (lib || bin || target.kind.contains(&TargetKind::Test)) && target.test => Mode::Test,
-				Command::Test if target.kind.contains(&TargetKind::Bench) && target.test => Mode::Test,
-				Command::Test if target.is_example() && target.test => Mode::Test,
-				Command::Test if target.is_example() => Mode::Build,
-				_ => continue,
-			};
-			root_units.push(builder.root(id, target, mode, for_)?);
+	for &Request {
+		id,
+		target,
+		mode,
+		explicit,
+	} in roots
+	{
+		let for_ = if target.is_proc_macro() { For::Host } else { For::Target };
+		if !resolved.enabled(id, for_, target) {
+			anyhow::ensure!(
+				!explicit,
+				"target {} requires features {:?}",
+				target.name,
+				target.required_features
+			);
+			continue;
 		}
-		if command == Command::Test
-			&& let Some(lib) = package.targets.iter().find(|t| is_lib(t))
-			&& lib.doctest
-			&& lib
-				.crate_types
-				.iter()
-				.any(|t| matches!(t, CrateType::Lib | CrateType::RLib | CrateType::ProcMacro))
-		{
-			root_units.push(builder.root(id, lib, Mode::Doctest, root_for)?);
+		if mir && (!target.harness || target.is_proc_macro()) {
+			bail!("MIR tests require a library with the standard test harness");
 		}
+		root_units.push(builder.root(id, target, mode, for_)?);
 	}
 	root_units.sort();
 	root_units.dedup();
@@ -214,7 +208,7 @@ impl Builder<'_> {
 	/// A unit the command asked for. Even a proc macro's own root takes the target profile, not the host
 	/// defaults, though its features resolve for the host.
 	fn root(&mut self, id: &PackageId, target: &Target, mode: Mode, for_: For) -> Result<usize> {
-		let panic_ok = self.abort_tests || !matches!(mode, Mode::Test | Mode::Doctest);
+		let panic_ok = self.abort_tests || !matches!(mode, Mode::Test | Mode::CheckTest | Mode::Doctest);
 		self.make(id, target, mode, for_, false, panic_ok)
 	}
 
@@ -368,23 +362,27 @@ impl Builder<'_> {
 				extern_name: None,
 			});
 		}
-		let dev = matches!(mode, Mode::Test | Mode::Doctest) || target.kind.contains(&TargetKind::Example);
-		let check = mode == Mode::Check;
+		let dev = mode.dev(target);
+		let check = matches!(mode, Mode::Check | Mode::CheckTest) || (self.mir && mode == Mode::Test);
 		let edges: Vec<_> = self
 			.resolved
 			.edges(id, for_)
 			.filter(|e| e.kind == Kind::Normal || (dev && e.kind == Kind::Dev))
 			.cloned()
 			.collect();
-		let dep_panic_ok = panic_ok && (self.abort_tests || !matches!(mode, Mode::Test | Mode::Doctest));
-		for edge in edges {
-			let dep_package = self.workspace.package(&edge.package);
-			let dep_mode = if check && !is_proc_macro(dep_package) {
+		let dep_panic_ok =
+			panic_ok && (self.abort_tests || !matches!(mode, Mode::Test | Mode::CheckTest | Mode::Doctest));
+		// rustc must load proc macros even when their consumer only emits metadata.
+		let lib_mode = |package| {
+			if check && !is_proc_macro(package) {
 				Mode::Check
 			} else {
 				Mode::Build
-			};
-			deps.push(self.lib_dep(&edge.package, &edge.extern_name, dep_mode, edge.for_, dep_panic_ok)?);
+			}
+		};
+		for edge in edges {
+			let mode = lib_mode(self.workspace.package(&edge.package));
+			deps.push(self.lib_dep(&edge.package, &edge.extern_name, mode, edge.for_, dep_panic_ok)?);
 		}
 
 		// Everything but the lib itself links the package's own lib.
@@ -393,9 +391,8 @@ impl Builder<'_> {
 			&& (!is_lib(target) || mode == Mode::Doctest)
 			&& linkable(lib)
 		{
-			let lib_mode = if check { Mode::Check } else { Mode::Build };
 			let lib_for = if is_proc_macro(package) { For::Host } else { for_ };
-			let unit = self.unit(id, lib, lib_mode, lib_for, dep_panic_ok)?;
+			let unit = self.unit(id, lib, lib_mode(package), lib_for, dep_panic_ok)?;
 			deps.push(Dep {
 				unit,
 				extern_name: Some(lib.name.replace('-', "_")),
@@ -415,17 +412,12 @@ impl Builder<'_> {
 				.iter()
 				.any(|k| matches!(k, TargetKind::Test | TargetKind::Bench))
 		{
-			let features = self.resolved.features(id, For::Target).expect("resolved").clone();
-			let bins: Vec<_> = package
-				.targets
-				.iter()
-				.filter(|t| t.kind.contains(&TargetKind::Bin))
-				.filter(|t| t.required_features.iter().all(|f| features.contains(f)))
-				.cloned()
-				.collect();
-			for bin in bins {
+			for bin in package.targets.iter().filter(|t| t.kind.contains(&TargetKind::Bin)) {
+				if !self.resolved.enabled(id, For::Target, bin) {
+					continue;
+				}
 				deps.push(Dep {
-					unit: self.unit(id, &bin, Mode::Build, For::Target, true)?,
+					unit: self.unit(id, bin, Mode::Build, For::Target, true)?,
 					extern_name: None,
 				});
 			}

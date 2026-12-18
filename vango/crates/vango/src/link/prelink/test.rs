@@ -129,9 +129,9 @@ fn the_library_replaces_the_chosen_crates_in_the_proof_and_the_executable() {
 			"-m64",
 			"-Wl,--as-needed",
 			"-Wl,-Bstatic",
-			"-Wl,-Bdynamic",
+			"-Wl,--push-state,-Bdynamic",
 			"/p/deps/x.so",
-			"-Wl,-Bstatic",
+			"-Wl,--pop-state",
 			"/sysroot/lib/libstd-3.rlib",
 			"-Wl,-Bdynamic",
 			"-lc",
@@ -142,6 +142,95 @@ fn the_library_replaces_the_chosen_crates_in_the_proof_and_the_executable() {
 		]
 	);
 	let mut expected = args(LINE);
-	expected.splice(6..7, args(&["-Wl,-Bdynamic", "/p/deps/x.so", "-Wl,-Bstatic"]));
+	expected.splice(
+		6..7,
+		args(&["-Wl,--push-state,-Bdynamic", "/p/deps/x.so", "-Wl,--pop-state"]),
+	);
 	assert_eq!(line.substitute(&["libfar-2.rlib"], library, true).unwrap(), expected);
+}
+
+#[test]
+fn forwarded_search_paths_and_static_state() {
+	let g = group(&["libfar-2.rlib"]);
+	let mut a = args(LINE);
+	a.splice(
+		4..5,
+		args(&[
+			"-Wl,-Bstatic,-lfoo",
+			"-L/p/deps/rustcABC/tmp",
+			"-Xlinker",
+			"-L",
+			"-Xlinker",
+			"/p/deps/rustcABC/native",
+			"-Wl,-L,/p/deps/rustcABC/dir,-lbar",
+			"-L/keep",
+			"-Xlinker",
+			"-Bstatic",
+		]),
+	);
+	let line = Line::new(Path::new("cc"), &a, &g).unwrap().unwrap();
+	let proof = line
+		.substitute(&["libfar-2.rlib"], Path::new("/p/lib.so"), false)
+		.unwrap();
+	for args in [&proof, &line.shared(&["libfar-2.rlib"])] {
+		assert!(!args.iter().any(|a| a.contains("rustcABC")), "{args:?}");
+		assert!(args.iter().any(|a| a == "-L/keep"));
+		assert!(args.iter().any(|a| a.ends_with("-lbar")));
+	}
+	assert!(
+		proof
+			.windows(3)
+			.any(|w| w == ["-Wl,--push-state,-Bdynamic", "/p/lib.so", "-Wl,--pop-state"])
+	);
+}
+
+#[cfg(unix)]
+#[test]
+fn concurrent_links_and_a_staged_cache_hit_publish_once() {
+	use std::{fs, os::unix::process::ExitStatusExt, process::ExitStatus, sync::mpsc, thread};
+	let dir = tempfile::tempdir().unwrap();
+	let deps = dir.path().join("deps");
+	fs::create_dir(&deps).unwrap();
+	fs::write(deps.join("libfar.rlib"), b"!<arch>\n").unwrap();
+	let g = group(&["libfar.rlib"]);
+	let a = args(&[
+		"-fuse-ld=lld",
+		deps.join("libfar.rlib").to_str().unwrap(),
+		"-o",
+		deps.join("app").to_str().unwrap(),
+	]);
+	let cc = Path::new("cc");
+	let name = Line::new(cc, &a, &g).unwrap().unwrap().name(&g);
+	let json = deps.join(format!("{name}.json"));
+	let hit = tempfile::tempdir_in(&deps).unwrap();
+	fs::write(
+		hit.path().join(format!("{name}.json")),
+		br#"{"crates":["libfar.rlib"]}"#,
+	)
+	.unwrap();
+	fs::write(hit.path().join(format!("{name}.so")), b"cached").unwrap();
+	let (started, wait) = mpsc::channel();
+	let (ready, resume) = mpsc::channel();
+	thread::scope(|scope| {
+		let first = a.clone();
+		let group = &g;
+		scope.spawn(move || {
+			super::apply(cc, first, group, &mut |args, _| {
+				if args.iter().any(|a| a == "-shared") {
+					let out = args.windows(2).find(|w| w[0] == "-o").unwrap();
+					fs::write(&out[1], b"local")?;
+					started.send(()).unwrap();
+					resume.recv().unwrap();
+				}
+				Ok(ExitStatus::from_raw(0))
+			})
+			.unwrap();
+		});
+		wait.recv().unwrap();
+		scope.spawn(|| super::publish(&json, hit.path()).unwrap());
+		scope.spawn(|| super::apply(cc, a.clone(), &g, &mut |_, _| panic!("duplicate link")).unwrap());
+		ready.send(()).unwrap();
+	});
+	assert_eq!(fs::read(json.with_extension("so")).unwrap(), b"local");
+	assert_eq!(super::read(&json).unwrap().unwrap().crates, ["libfar.rlib"]);
 }

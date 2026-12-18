@@ -422,3 +422,16 @@ impl Default for Gauge {
 		Self::new()
 	}
 }
+
+/// Only the lifetime constraint changes which arguments need checked loans.
+#[cfg(not(feature = "next"))]
+pub fn select<'a>(text: &'a str, key: &str) -> &'a str {
+	let _ = key;
+	text
+}
+
+#[cfg(feature = "next")]
+pub fn select<'a>(text: &'a str, key: &'a str) -> &'a str {
+	let _ = key;
+	text
+}

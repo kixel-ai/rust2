@@ -5,13 +5,13 @@
 # directory first on PATH (another checkout's dev shell). Then it totals the subtree work each moq
 # Cargo.lock change since SINCE reruns. VANGO-REV builds vango at another revision for a before-and-after.
 # Usage: proc-macros.sh [SINCE [VANGO-REV]] (default: 6 months ago, this checkout).
-# The report lands in .tmp/proc-macro-bench/report.md. It enters the build-bench shell itself.
+# The report lands in .tmp/proc-macro-bench/report.md. It enters the build-experiments shell itself.
 set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
-if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
-    exec nix develop "$root#build-bench" --command "$bench/proc-macros.sh" "$@"
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
+    exec nix develop "$root#build-experiments" --command "$bench/proc-macros.sh" "$@"
 fi
 # shellcheck source=bench/build/vango-lib.sh
 source "$bench/vango-lib.sh"

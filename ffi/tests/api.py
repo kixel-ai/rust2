@@ -25,7 +25,16 @@ import types
 import typing
 import weakref
 
-import api
+# The extension caches the lookup during import. Count only its calls, leaving
+# asyncio's own loop checks untouched and the leak test free of mock call records.
+if sys.argv[1:] == ["futures"]:
+	from unittest.mock import patch
+
+	with patch.object(asyncio, "_get_running_loop", wraps=vars(asyncio)["_get_running_loop"]) as lookups:
+		import api
+else:
+	lookups = None
+	import api
 import rust2_std
 
 # The transcript's lines end and encode as Rust's do, which Windows' text mode and code
@@ -429,13 +438,15 @@ def local_later(local):
 
 
 def hash_collections():
-	"""A HashMap or HashSet of a non-native key is a list in Rust's iteration order, which a
-	record's and a variant's equality compare in any order, as Rust's `==` does, wherever a
-	field nests one, and every other list in order: each against Rust's own `same_grid`."""
+	"""Compare maps and sets nested in each container against Rust."""
 	g = api.grid(4)
 
 	def rev(xs):
-		return list(reversed(xs))
+		if isinstance(xs, dict):
+			return dict(list(xs.items())[::-1])
+		if isinstance(xs, set):
+			return set(list(xs)[::-1])
+		return xs[::-1]
 
 	def agree(a, b, equal, what):
 		check((a == b) is equal and (b == a) is equal and (a != b) is not equal, what)
@@ -447,26 +458,26 @@ def hash_collections():
 		marked=rev(g.marked),
 		links={k: rev(v) for k, v in rev(list(g.links.items()))},
 		layers=[rev(layer) for layer in g.layers],
-		weights=rev(g.weights),
+		weights=types.MappingProxyType(rev(g.weights)),
 		spare=rev(g.spare),
 		layered=rust2_std.Option(rev(g.layered.value)),
 		outcome=rust2_std.Ok(rev(g.outcome.value)),
 		pair=(g.pair[0], rev(g.pair[1])),
 		marks=api.Marks.Cells(rev(g.marks._0)),
 	)
-	check(permuted.cells != g.cells and permuted.links[0] != g.links[0], "the permutation reorders each list")
+	check(list(permuted.cells) != list(g.cells), "map order changed")
+	check(g.cells[rust2_std.Key(api.Cell(2, 4))] == 3 and (0, 1) in g.links[0], "native lookup")
 	agree(g, permuted, True, "hash collections of non-native keys compare in any order")
 	agree(api.grid(4), api.grid(4), True, "grids Rust iterates apart are equal")
 	check(api.Marks.Cells(rev(g.marks._0)) == g.marks, "a variant's hash set compares in any order")
 
 	# A changed value, a set's member another, or an ordered list reordered, is unequal.
-	(c, v), *rest = g.cells
-	agree(g, dataclasses.replace(g, cells=[*rest, (c, v + 1)]), False, "a map's changed value")
-	agree(g, dataclasses.replace(g, marked=[*g.marked[1:], api.Cell(99, 99)]), False, "a set's other member")
-	agree(g, dataclasses.replace(g, marked=g.marked[1:]), False, "a set of fewer members")
-	(k, v), *rest = g.weights
-	agree(g, dataclasses.replace(g, weights=[*rest, (k, v + 0.5)]), False, "a map's changed float value")
-	agree(g, dataclasses.replace(g, links={**g.links, 1: [*g.links[1][1:], (9, 9)]}), False, "a nested set's other member")
+	c, v = next(iter(g.cells.items()))
+	agree(g, dataclasses.replace(g, cells={**g.cells, c: v + 1}), False, "a map's changed value")
+	agree(g, dataclasses.replace(g, marked=g.marked - {c}), False, "a set of fewer members")
+	agree(g, dataclasses.replace(g, marked=g.marked - {c} | {rust2_std.Key(api.Cell(99, 99))}), False, "a new member")
+	agree(g, dataclasses.replace(g, weights={**g.weights, c: g.weights[c] + 0.5}), False, "changed weight")
+	agree(g, dataclasses.replace(g, links={**g.links, 1: g.links[1] | {(9, 9)}}), False, "a nested set's other member")
 	agree(g, dataclasses.replace(g, layers=rev(g.layers)), False, "a Vec of maps reordered")
 	agree(g, dataclasses.replace(g, path=rev(g.path)), False, "a Vec of cells reordered")
 	agree(g, dataclasses.replace(g, pair=(g.pair[0] + 1, g.pair[1])), False, "a tuple's other element")
@@ -475,16 +486,159 @@ def hash_collections():
 	agree(g, dataclasses.replace(g, layered=None), False, "None beside Some(Some) of a set")
 	agree(g, dataclasses.replace(g, outcome=rust2_std.Err(api.Str("x"))), False, "Err beside Ok of a set")
 	agree(g, dataclasses.replace(g, marks=api.Marks.Blank()), False, "another variant")
-	# A repeated item counts once, and a repeated key's last value, as Rust builds them.
-	c, d = g.marked[0], g.marked[1]
-	agree(g, dataclasses.replace(g, marked=[*g.marked, c]), True, "a set's repeated member counts once")
-	agree(dataclasses.replace(g, marked=[c, c]), dataclasses.replace(g, marked=[c, d]), False, "a repeat is no other member")
-	(k, v), *_ = g.cells
-	agree(g, dataclasses.replace(g, cells=[(k, v + 1), *g.cells]), True, "a repeated key's last value counts")
-	agree(g, dataclasses.replace(g, cells=[*g.cells, (k, v + 1)]), False, "a repeated key's last value differs")
-	# A NaN, which Rust's `==` takes as unequal to itself, even in a map crossing as a list.
-	nan = dataclasses.replace(g, weights=[(k, math.nan) for k, _ in g.weights])
+	nan = dataclasses.replace(g, weights={k: math.nan for k in g.weights})
 	agree(nan, dataclasses.replace(nan, weights=rev(nan.weights)), False, "a NaN value is unequal")
+	hash_keys()
+
+
+def hash_keys():
+	from rust2_std import BTreeMapKey as TreeMap, BTreeSetKey as Tree, Key, PathKey, SocketAddrV4, SocketAddrV6
+
+	def fails(error, action):
+		try:
+			action()
+		except error:
+			return
+		raise AssertionError(f"expected {error}")
+
+	def round_trip(call, key):
+		got = call({key})
+		check(type(got) is set and key in got and len(got) == 1, call.__name__)
+		return next(iter(got))
+
+	class Payload(bytes):
+		pass
+
+	check(not hasattr(PathKey, "decoded"), "native path decoder is private")
+	check(len(Tree([b"x", Payload(b"x")])) == 1, "byte subclass content")
+	for a, b in [("a//b", "a/b"), ("a/./b", "a/b"), ("a/b/", "a/b")]:
+		p, q = PathKey(a), PathKey(b)
+		check(p == q and hash(p) == hash(q) and round_trip(api.path_keys, p).path == a, "path spelling")
+		tree = Tree([p, q])
+		check([x.path for x in tree] == api.path_members([a, b]) == [b], "last set member")
+		round_trip(api.path_sets, tree)
+		names = TreeMap([(p, 1), (q, 2)])
+		check([(x.path, v) for x, v in names.items()] == api.path_tree([(a, 1), (b, 2)]) == [(b, 2)], "last map entry")
+		check(round_trip(api.path_maps, names)[p] == 2, "path key lookup")
+		entry = Key(api.PathEntry(a, 1))
+		check(api.has_entry({entry}, api.PathEntry(b, 1)) and entry == Key(api.PathEntry(b, 1)), "borrowed path entry")
+		check(round_trip(api.path_entries, entry).clone().path == a, "entry spelling")
+	if os.name == "nt":
+		check(PathKey("C:/a") == PathKey("c:\\a"), "drive and separators")
+	else:
+		check(os.fsencode(round_trip(api.path_keys, PathKey(os.fsdecode(b"\xff"))).path) == b"\xff", "Unix bytes")
+	check(Tree([2, 1, 2]) == Tree([1, 2]) and len(Tree([2, 1, 2])) == 2, "immediate set conversion")
+	check(TreeMap([(2, 3), (1, 1), (2, 4)]) == TreeMap([(2, 4), (1, 1)]), "immediate map conversion")
+	round_trip(api.key_trees, Tree([Tree([1, 2]), Tree([2, 1])]))
+	words = [api.Str(s) for s in ("b", "a", "b")]
+	sequence = Key((Tree(words), words))
+	words.clear()
+	check(len(round_trip(api.key_sequences, sequence).clone()[1]) == 3, "vector retains order and repeats")
+	a, b = api.Tagged(1, api.Str("first")), api.Tagged(1, api.Str("second"))
+	check(a != b and Key(a) == Key(b) and api.tagged_map({Key(a): 8})[Key(b)] == 8, "custom equality")
+	other = api.Tagged(2, api.Str("other"))
+	ordered = round_trip(api.tagged_keys, Tree([Key(a), Key(other), Key(b)]))
+	check([k.clone() for k in ordered] == api.tagged_tree([a, other, b]) == [other, b], "custom Ord and duplicates")
+	check(round_trip(api.tagged_outers, Key(api.TaggedOuter(a, 5))) == Key(api.TaggedOuter(b, 5)), "nested custom key")
+	check(round_trip(api.tag_choices, Key(api.TagChoice.Left(3))) == Key(api.TagChoice.Right(3)), "custom data enum")
+	check(round_trip(api.tag_aliases, Key(api.TagAlias.FIRST)) == Key(api.TagAlias.SECOND), "custom plain enum")
+	round_trip(api.tag_pairs, Key((a, api.ArrayTaggedx2([Key(a), Key(b)]))))
+	point = round_trip(api.key_arrays, api.ArrayU32x2([1, 2]))
+	round_trip(api.key_nested, Tree([TreeMap([(point, PathKey("a/b"))])]))
+	round_trip(api.key_points, Key([point, None]))
+	unbounded = api.BoundU64(api.Bound.UNBOUNDED, 1)
+	limit = api.BoundsU64(unbounded, unbounded)
+	check(round_trip(api.key_limits, Key(limit)).clone().start.value == 0, "canonical bounds")
+	fails(TypeError, lambda: Tree([(1, [2])]))
+	block = array.array("I", [2, 1, 2])
+	key = Key(memoryview(block))
+	block[0] = 3
+	key.clone()[0] = 7
+	check(round_trip(api.key_blocks, key).clone().tolist() == [2, 1, 2], "numeric snapshot")
+	round_trip(api.key_vectors, Tree([key, Key(block)]))
+	v4 = SocketAddrV4("127.0.0.1", 80)
+	v6 = SocketAddrV6.from_tuple(("0:0::1", 80))
+	check(v6 == SocketAddrV6.from_tuple(("::1", 80, 0, 0)), "canonical socket")
+	round_trip(api.key_sockets, v6)
+	round_trip(api.key_sockets_v4, v4)
+	fails(TypeError, lambda: api.key_sockets_v4({v6}))
+	fails(TypeError, lambda: api.key_sockets_v6({v4}))
+	round_trip(api.key_sockets_v6, SocketAddrV6("::1", 80, 3, 4))
+	round_trip(api.key_ips, ipaddress.IPv6Address("::1"))
+	round_trip(api.key_bytes, b"abc")
+	round_trip(api.key_fixed, api.ArrayU8x4(b"data"))
+	round_trip(api.key_numbers, (api.Duration(1, 2), api.NonZero(3), 2**128-1, -(2**127)))
+	round_trip(api.key_tuple, Key((block, rust2_std.Option(None), rust2_std.Ok(2), v6)))
+	check(len(api.key_ranges({Key(range(0)), Key(range(2, 2))})) == 2, "empty ranges differ")
+	check(len(api.key_bounds({Key(api.BoundU64(api.Bound.UNBOUNDED, i)) for i in (0, 1)})) == 1, "unbounded")
+	data = bytearray(b"abc")
+	view = memoryview(data)
+	fields = api.KeyFields(["a//b", "a/b"], [("a//b", 1), ("a/b", 2)], array.array("I", [1, 2]), [a, b], ("0:0::1", 80), view, api.Duration(1, 2))
+	frozen = Key(fields)
+	view.release()
+	fails(ValueError, lambda: Key(view))
+	data.clear()
+	fields.paths.clear()
+	fields.point[0] = 8
+	frozen.clone().point[0] = 9
+	raw = round_trip(api.key_fields, frozen).clone()
+	check(raw.paths == ["a/b"] and raw.names == [("a/b", 2)] and raw.tags == [b] and raw.bytes == b"abc" and raw.point[0] == 1 and raw.address == v6.to_tuple(), "record snapshot")
+	for left, right in [(True, 1), (api.Duration(1, 2), (1, 2)), (api.ArrayU8x4(b"data"), b"data"), (api.NonZero(1), 1), (api.Str("x"), api.Scalar("x"))]:
+		check(Key(left) != Key(right) and Tree([left]) != Tree([right]), "distinct key types")
+	check(Key([1, 2]) != Key((1, 2)) and Key(array.array("B", b"a")) != Key(b"a") and Key(array.array("i", [1])) != Key(array.array("I", [1])), "ordered tags")
+	for invalid in [1.0, {}, set(), api.Point(1, 2), array.array("f", [1]), memoryview(b"abcd")[::2], memoryview(b"abcd").cast("B", (2, 2))]:
+		fails(TypeError, lambda: Key(invalid))
+	for invalid in [range(0, 3, 2), api.Duration(-1), ipaddress.IPv6Address("::1%1")]:
+		fails(ValueError, lambda: Key(invalid))
+	for call, raw in [(api.path_keys, "a"), (api.path_sets, []), (api.path_maps, []), (api.key_blocks, block), (api.key_bytes, bytearray()), (api.key_sockets, ("::1", 80))]:
+		fails(TypeError, lambda: call([raw]))
+	fails(ValueError, lambda: api.ArrayU32x2([1]))
+	fails(TypeError, lambda: api.ArrayU32x2([True, 2]))
+	fails(ValueError, lambda: SocketAddrV6("::1%1", 0))
+	fails(TypeError, lambda: SocketAddrV4("127.0.0.1", True))
+	fails(ValueError, lambda: SocketAddrV4("localhost", 0))
+	h1, h2 = [api.UniqueKey.new(api.Str("same")) for _ in range(2)]
+	tree = Tree([h1, h2])
+	check(len(tree) == 1 and next(iter(tree)) is h2, "last handle")
+	api.unique_trees({tree})
+	check(h1.name() == "same", "discarded handle stays live")
+	fails(ValueError, lambda: hash(tree))
+	api.unique_trees({Tree([h1, h1])})
+	for call, make in [(api.key_handles, lambda h: h), (api.key_handle_lists, lambda h: Key([h])), (api.key_handle_pairs, lambda h: Key((h, block)))]:
+		h = api.Key.new(api.Str("move"))
+		k = make(h)
+		alias = Key([h])
+		check(alias.clone()[0] is h, "no hidden clone")
+		mapping = TreeMap([(h, 1)])
+		call({k})
+		for stale in (k, alias, mapping):
+			fails(ValueError, lambda: hash(stale))
+	for call in (api.unique_keys, api.unique_map, api.unique_lists, api.key_handle_map):
+		h = api.Key.new(api.Str("map")) if call is api.key_handle_map else api.UniqueKey.new(api.Str("map"))
+		if call is api.unique_keys:
+			result = next(iter(call({h})))
+		elif call is api.unique_lists:
+			result = next(iter(call({Key([h])}))).clone()[0]
+		else:
+			result = next(iter(call({h: 7})))
+		fails(ValueError, lambda: hash(h))
+		hash(result)
+	query = api.Key.new(api.Str("shared"))
+	index = api.KeyIndex.new({api.Key.new(api.Str("shared"))})
+	check(index.contains(query) and index.contains(query), "borrowed handle and receiver")
+	check(next(iter(api.shared_keys())) == query and api.shared_key_map()[query] == 7, "return-only Arc")
+	bag = api.KeyBag.new(query)
+	check(next(iter(api.key_bags({bag}))).key_get == api.Key.new(api.Str("shared")), "object wrapper")
+	fails(ValueError, lambda: hash(bag))
+	copy = api.CopyKey.new(7)
+	left = api.IdKey(1, 1.25, "a", None)
+	right = api.IdKey(1, 2.5, "b", copy)
+	check(round_trip(api.id_keys, Key(right)).clone().ignored == 2.5, "custom float payload")
+	check(Key(left) in api.id_keys({Key(right)}), "custom Rust equality")
+	cached, live = (Key(([v], (3,))) for v in (left, right))
+	check(cached == live and hash(cached) == hash(live) and live in {cached}, "cached and live nested hashes")
+	key = Key(api.KeyRef(copy))
+	check(round_trip(api.copy_keys, key).clone().key == copy and key.clone().key is copy, "shared Copy field")
 
 
 def checks():
@@ -578,7 +732,21 @@ def futures():
 	task = loop.create_task(recv())
 	step(loop)
 	check(got is None, "recv waits for a send")
+
+	async def while_waiting():
+		if lookups is not None:
+			lookups.reset_mock()
+		check(api.same_u64(2**64 - 1) == 2**64 - 1, "a callback-free call while recv waits")
+		check(api.Plain.new(7, True).steps() == 7, "a callback-free loop and a trivial drop")
+		if lookups is not None:
+			lookups.assert_not_called()
+
+	loop.run_until_complete(while_waiting())
+	if lookups is not None:
+		lookups.reset_mock()
 	channel.send(b"then")
+	if lookups is not None:
+		lookups.assert_called()
 	check(got is None, "recv never polls inside the wake")
 	loop.run_until_complete(asyncio.wait_for(task, HANG))
 	check(got == "then", "recv resumes with the payload")

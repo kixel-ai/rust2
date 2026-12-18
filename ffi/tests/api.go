@@ -1216,8 +1216,12 @@ func forward() {
 	channel.Send(got.Slice(1, 1023))
 	got = must(channel.Recv(ctx))
 	check(addr(got) == at+1 && got.Len() == 1022, "a slice of a payload sent back is Rust's own")
+	fields := api.ByteFields{Payload: got, Extra: &got, Parts: []std.Bytes{got}, Item: api.ByteItemData{V0: got}}
+	check(api.CheckFields(fields, fields, []api.ByteFields{fields}, []api.ByteFields{fields}) == 16*1022, "lists share Rust ranges")
 	packet := api.NextPacket(api.Packet{Seq: 1, Payload: got})
 	check(addr(packet.Payload) == at+1 && packet.Payload.Len() == 1022, "a record carries a payload back as Rust's own")
+	packet.Advance()
+	check(packet.Seq == 3 && packet.Payload.At(0) == 4 && got.At(0) == 4, "writeback keeps the original bytes alive")
 }
 
 // addr is where b's bytes start, as an io.Writer sees them.

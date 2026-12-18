@@ -432,12 +432,345 @@ static void add_book(api_Shelf *shelf, const char *title, uint32_t pages) {
 	api_Book_free(book);
 }
 
+static void *cancel_read(void *future) {
+	api_read_later_future_free(future);
+	return NULL;
+}
+
+typedef struct {
+	api_Local_ref view;
+	std_status status;
+	uint32_t count;
+} local_view;
+
+static void *use_view(void *data) {
+	local_view *v = data;
+	v->count = api_Local_bump_ref_homed(v->view, &v->status);
+	return NULL;
+}
+
+static void retitle(api_Book_mut book, const char *title, std_status *status) {
+	api_Book_retitle_ref(book, (api_str_arg){.is_view = true, .view = str(title)}, status);
+}
+
+/* While visit_chunks holds a checked title, shared reentry succeeds and a
+ * conflicting write fails. A failed outer check must never run this code. */
+typedef struct {
+	api_Book *book;
+	size_t calls;
+} visit_state;
+
+static uint64_t reenter(void *data, std_buf chunk) {
+	visit_state *state = data;
+	state->calls++;
+	if (state->book) {
+		std_status status = 0;
+		retitle(api_Book_as_mut(state->book), "blocked", &status);
+		if (expect("write during visit", status, STD_STATUS_BORROWED)) abort();
+	}
+	return api_len_ref((api_bytes_arg){.is_view = true, .view = chunk}, NULL);
+}
+
+static int views(void) {
+	std_buf hay = api_buf_copy(str("abcde")), needle = api_buf_copy(str("bc"));
+	api_bytes_arg haystack[] = {{.is_view = true, .view = hay}, {.loan = api_buf_as_ref(hay)}};
+	api_bytes_arg needles[] = {{.is_view = true, .view = needle}, {.loan = api_buf_as_ref(needle)}};
+	for (size_t i = 0; i < 2; i++) {
+		for (size_t j = 0; j < 2; j++) {
+			api_option_tuple_usize_usize hit = api_find_ref(haystack[i], needles[j], NULL);
+			if (!hit.some) return 1;
+			printf("match %zu %zu\n", hit.value._0, hit.value._1);
+		}
+	}
+	api_buf_free(needle);
+	std_status status = 0;
+	(void)api_find_ref(haystack[0], needles[1], &status);
+	if (expect("stale second", status, STD_STATUS_OUTLIVED)) return 1;
+	status = 0;
+	(void)api_find_ref(needles[1], haystack[1], &status);
+	if (expect("stale first", status, STD_STATUS_OUTLIVED)) return 1;
+	api_buf_free(hay);
+
+	api_ByteFields fields = api_byte_fields(true);
+	api_vec_ByteFields batch = {.ptr = &fields, .len = 1};
+	for (int i = 0; i < 2; i++) {
+		api_ByteFields moved = api_byte_fields(true);
+		size_t total = api_check_fields_ref(moved,
+			(api_ByteFields_arg){.is_view = true, .view = fields}, batch,
+			(api_slice_ByteFields_arg){.is_view = true, .view = batch}, NULL);
+		api_vec_bytes_free(moved.parts); /* Array items stay with C even in a moved record. */
+		printf("fields %zu\n", total);
+	}
+	api_ByteFields_free(&fields);
+	uint32_t words[] = {7, 11};
+	api_vec_u32 list = {.ptr = words, .len = 2};
+	api_slice_u32_ref loan = api_slice_u32_as_ref(list);
+	printf("words %llu %llu\n",
+		(unsigned long long)api_sum_u32_ref((api_slice_u32_arg){.is_view = true, .view = list}, NULL),
+		(unsigned long long)api_sum_u32_ref((api_slice_u32_arg){.loan = loan}, NULL));
+	api_slice_u32_ref_free(loan);
+
+	/* Only parse_cert's error borrows the text. */
+	std_buf empty = api_buf_copy(str("")), error;
+	uint32_t parsed;
+	if (api_parse_cert_ref(api_str_as_ref(empty), &parsed, &error, NULL)) return 1;
+	api_buf_free(empty);
+	print("parse ", error, "\n");
+
+	api_Book *book = api_Book_new(str("abcde"), 1);
+	api_Book_mut writer = api_Book_as_mut(book);
+	std_str_ref title = api_Book_title_ref(writer.shared, NULL);
+	api_bytes_arg bytes = {.loan = title.bytes};
+	visit_state state = {0};
+	std_buf owner = api_buf_copy(str("abcde"));
+	api_bytes_arg inputs[] = {{.is_view = true, .view = owner}, bytes};
+	for (size_t i = 0; i < 2; i++) {
+		state = (visit_state){.book = i ? book : NULL};
+		api_vec_u64 seen = api_visit_chunks_ref(inputs[i], 3, reenter, &state, NULL);
+		if (state.calls != 3 || seen.len != 3) return 1;
+		printf("chunks %llu %llu %llu\n", (unsigned long long)seen.ptr[0],
+			(unsigned long long)seen.ptr[1], (unsigned long long)seen.ptr[2]);
+		api_vec_u64_free(seen);
+	}
+	api_buf_free(owner);
+	/* A later failed check also drops the first guard before returning. */
+	status = 0;
+	(void)api_find_ref(bytes, needles[1], &status);
+	if (expect("late failure", status, STD_STATUS_OUTLIVED)) return 1;
+	retitle(writer, "after", NULL);
+	status = 0;
+	api_vec_u64 refused = api_visit_chunks_ref(bytes, 3, reenter, &state, &status);
+	(void)refused;
+	if (expect("stale callback input", status, STD_STATUS_OUTLIVED) || state.calls != 3) return 1;
+	title = api_Book_title_ref(writer.shared, NULL);
+	status = 0;
+	api_Book_retitle_ref(writer, (api_str_arg){.loan = title}, &status);
+	if (expect("title aliases writer", status, STD_STATUS_EXCLUSIVE)) return 1;
+	print_ref("unchanged ", api_Book_title_ref(writer.shared, NULL), "\n");
+	api_Book_free(book);
+	return 0;
+}
+
 /* The borrows _ref functions return, used through other _ref functions: printing what
  * fixtures/api/examples/refs.rs prints natively, then failing each use Rust's borrow checker
  * refuses, as the comment beside it spells in Rust. */
 static int refs(void) {
-	int failed = 0;
+	int failed = views();
 	std_status status = 0;
+	{
+		api_Fudged *left = api_Fudged_new(7), *right = api_Fudged_new(11);
+		api_Fudged *items[] = {left, right, left};
+		api_vec_Fudged list = {.ptr = items, .len = 3};
+		api_slice_Fudged_ref values = api_slice_Fudged_into_ref(list, &status);
+		failed |= expect("duplicate move", status, STD_STATUS_BORROWED);
+		if (values.raw.ptr) return 1;
+		printf("duplicate %s retained %llu %llu\n", status == STD_STATUS_BORROWED ? "true" : "false",
+		       (unsigned long long)api_Fudged_n(left, NULL),
+		       (unsigned long long)api_Fudged_n(right, NULL));
+		status = 0;
+		list.len = 2;
+		values = api_slice_Fudged_into_ref(list, &status);
+		if (status) return 1;
+		(void)api_Fudged_n(left, &status);
+		failed |= expect("moved left", status, STD_STATUS_MOVED);
+		status = 0;
+		(void)api_Fudged_n(right, &status);
+		failed |= expect("moved right", status, STD_STATUS_MOVED);
+		api_Fudged_free(left);
+		api_Fudged_free(right);
+		api_vec_Fudged copies = api_slice_Fudged_clone_ref(values, NULL);
+		api_slice_Fudged_ref_free(values);
+		if (copies.len != 2) return 1;
+		printf("copies %llu %llu\n", (unsigned long long)api_Fudged_n(copies.ptr[0], NULL),
+		       (unsigned long long)api_Fudged_n(copies.ptr[1], NULL));
+		api_vec_Fudged_free(copies);
+		api_Seat seat = {api_Mark_of(3), 5};
+		api_Seat_ref one = api_Seat_into_ref(seat, NULL);
+		status = 0;
+		(void)api_Mark_count(seat.mark, &status);
+		failed |= expect("moved mark", status, STD_STATUS_MOVED);
+		api_Seat_free(&seat);
+		printf("seat %llu\n", (unsigned long long)api_Seat_count_ref(one, NULL));
+		api_Seat_ref_free(one);
+		status = 0;
+	}
+	{
+		api_Label label = {.name = api_buf_copy(str("cedar"))};
+		api_Label_mut owned = api_Label_as_mut(label);
+		api_Label_ref root = owned.shared;
+		api_Label_free(&label);
+		api_string_ref name = api_label_name_ref(root, &status);
+		std_str_ref text = api_text_of_ref(name, &status);
+		print_ref("label name ", text, " ");
+		print_ref("", api_text_of_ref(name, &status), "\n");
+		api_vec_string words = api_cow_words_ref((api_Label_arg){.loan = root}, &status);
+		if (status || words.len != 1) return 1;
+		printf("cow %.*s\n", (int)words.ptr[0].len, (const char *)words.ptr[0].ptr);
+		api_vec_string_free(words);
+		api_rename_label_ref(owned, str("ash"), &status);
+		(void)api_text_of_ref(name, &status);
+		failed |= expect("returned String after rename", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		name = api_label_name_ref(root, &status);
+		print_ref("renamed ", api_text_of_ref(name, &status), "\n");
+		api_Label_ref_free(root);
+		(void)api_text_of_ref(name, &status);
+		failed |= expect("returned String after free", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		DISCARD(api_len_ref((api_bytes_arg){.loan = text.bytes}, &status));
+		failed |= expect("text after label free", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		api_Ticket items[] = {api_Ticket_new(7)};
+		api_Ticket fallback = api_Ticket_new(5);
+		api_slice_Ticket_ref tickets = api_slice_Ticket_as_ref((api_vec_Ticket){.ptr = items, .len = 1});
+		api_Ticket ticket = api_first_ticket_ref(tickets, fallback, &status);
+		printf("ticket %u clones %u\n", api_Ticket_number(&ticket), api_Ticket_clones());
+		api_slice_Ticket_ref_free(tickets);
+		api_Word_ref word = api_Word_as_ref(api_Word_fixed());
+		api_Word_ref view = api_word_view_ref(word, &status);
+		printf("word view %u\n", api_read_word_ref(view, &status));
+		api_Word_ref_free(word);
+		DISCARD(api_read_word_ref(view, &status));
+		failed |= expect("word after free", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		api_Point points[] = {{1, 2}, {3, 4}};
+		api_vec_Point_ref vec_points = api_vec_Point_as_ref((api_vec_Point){.ptr = points, .len = 2});
+		api_slice_Point_ref list = api_points_view_ref(vec_points, &status);
+		api_slice_Point_ref tail = api_suffix_ref(list, &status);
+		points[1].x = 0;
+		api_vec_Point copy = api_slice_Point_clone_ref(tail, &status);
+		printf("points %zu %zu %d\n", tail.raw.len, api_suffix_ref(tail, &status).raw.len, copy.ptr[0].x);
+		api_vec_Point_free(copy);
+		api_vec_Point_ref_free(vec_points);
+		(void)api_suffix_ref(tail, &status);
+		failed |= expect("slice after free", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		api_array_u8_3_ref array = api_array_u8_3_as_ref((api_array_u8_3){{5, 6, 7}});
+		print_bytes("array ", api_array_view_ref(array, &status));
+		api_array_u8_3_ref_free(array);
+		api_vec_u8_ref vec = api_vec_u8_as_ref((std_buf){.ptr = (uint8_t[]){8, 9}, .len = 2});
+		print_bytes("vec ", api_vec_view_ref(vec, &status));
+		api_vec_u8_ref_free(vec);
+		api_bytes_ref bytes = api_bytes_as_ref((std_buf){.ptr = (uint8_t[]){10, 11}, .len = 2});
+		print_bytes("shared ", api_bytes_view_ref(bytes, &status));
+		api_bytes_ref_free(bytes);
+		api_Score original = api_Score_of(13);
+		api_Score_mut a = api_Score_as_mut(original);
+		api_Score_mut b = api_Score_as_mut(api_Score_of(17));
+		uint64_t x, y;
+		api_Score_absorb_ref(a, a, &x, &y, &status);
+		failed |= expect("two exclusive borrows", status, STD_STATUS_BORROWED);
+		status = 0;
+		api_Score_absorb_ref(a, b, &x, &y, &status);
+		api_Score sum = api_Score_clone_ref(a.shared, &status);
+		printf("absorb (%llu, %llu) %llu %llu\n", (unsigned long long)x, (unsigned long long)y,
+			(unsigned long long)api_Score_count(&sum), (unsigned long long)api_Score_take_ref(b, &status));
+		if (api_Score_count(&original) != 13 || status) return 1;
+		api_Score_ref_free(a.shared);
+		api_Score_ref_free(b.shared);
+	}
+	{
+		api_Pinned *pinned = api_Pinned_new_homed(42);
+		api_Pinned_ref root = api_Pinned_as_ref(pinned);
+		api_Part_ref part = api_Pinned_part_ref_homed(root, &status);
+		if (status) return 1;
+		printf("part %llu\n", (unsigned long long)api_Part_value_get_ref(part, &status));
+		failed |= expect("shared part", status, 0);
+		status = 0;
+		api_Tally_ref tally = api_Pinned_tally_ref(root, &status);
+		if (status) return 1;
+		uint32_t bumps = api_Tally_bump_ref(tally, &status);
+		failed |= expect("homed tally method", status, 0);
+		status = 0;
+		api_Tally *fresh = api_Tally_new();
+		bool equal = api_Tally_eq_ref(api_Tally_as_ref(fresh), tally, &status);
+		printf("tally %u %s\n", bumps, equal ? "true" : "false");
+		api_Tally_free(fresh);
+		failed |= expect("homed tally comparison", status, 0);
+		api_Pinned_free(pinned);
+		status = 0;
+		for (int home = 0; home < 2; ++home) {
+			api_Local *local = home ? api_Local_new_homed() : api_Local_new();
+			api_Local_ref owned = api_Local_as_ref(local);
+			api_Local_ref view = api_Local_view_ref_homed(owned, &status);
+			if (status || !api_Local_eq_ref(view, owned, &status) || status) return 1;
+			api_Local *other = api_Local_new_homed();
+			DISCARD(api_Local_eq_ref_homed(view, api_Local_as_ref(other), &status));
+			failed |= expect("different homes", status, STD_STATUS_NOT_SEND);
+			api_Local_free(other);
+			status = 0;
+			local_view v = {.view = view};
+			pthread_t worker;
+			if (pthread_create(&worker, NULL, use_view, &v) || pthread_join(worker, NULL)) return 1;
+			failed |= expect("thread of returned borrow", v.status, home ? 0 : STD_STATUS_NOT_SEND);
+			uint32_t count = home ? v.count : api_Local_bump_ref(view, &status);
+			printf("local %u %u\n", count, api_bump_either_ref_homed(NULL, view, &status));
+			if (status) return 1;
+			api_Local_mut exclusive = api_Local_view_mut_ref_homed(api_Local_as_mut(local), &status);
+			if (status) return 1;
+			printf("exclusive %u\n", api_Local_bump_ref(exclusive.shared, &status));
+			if (status) return 1;
+			api_Local_free(local);
+			DISCARD(api_Local_bump_ref(view, &status));
+			failed |= expect("ended local loan", status, STD_STATUS_OUTLIVED);
+			status = 0;
+		}
+		api_Book *left = api_Book_new(str("left"), 10), *right = api_Book_new(str("right"), 20);
+		api_Book_ref a, b, err;
+		uint32_t pages;
+		if (!api_catalog_ref(api_Book_as_ref(left), api_Book_as_ref(right), false, &a, &b, &pages, &err, &status)) return 1;
+		printf("catalog %u %u\n", api_Book_pages_ref(a, &status), pages);
+		retitle(api_Book_as_mut(left), "changed", &status);
+		DISCARD(api_Book_pages_ref(a, &status));
+		failed |= expect("first loan ended", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		printf("remaining %u\n", api_Book_pages_ref(b, &status));
+		if (api_catalog_ref(api_Book_as_ref(left), api_Book_as_ref(right), true, &a, &b, &pages, &err, &status)) return 1;
+		api_Book_free(left);
+		printf("error %u\n", api_Book_pages_ref(err, &status));
+		api_Book_free(right);
+		DISCARD(api_Book_pages_ref(err, &status));
+		failed |= expect("error loan ended", status, STD_STATUS_OUTLIVED);
+		status = 0;
+		api_Shelf *pair = api_Shelf_new(str("pair"));
+		add_book(pair, "one", 1);
+		add_book(pair, "two", 2);
+		api_Book_mut x, y;
+		api_pair_mut_ref(api_Shelf_as_mut(pair), &x, &y, &status);
+		for (int poll = 0; poll < 2; ++poll) {
+			api_Leaf *one = api_Leaf_new(str("a")), *two = api_Leaf_new(str("bb"));
+			api_read_later_future *future;
+			if (poll) {
+				std_poll started = api_read_later_start_ref(
+					x, y.shared, api_Leaf_as_ref(one), api_Leaf_as_ref(two), &pages, &future, &status
+				);
+				if (started != STD_POLL_PENDING || !future) return 1;
+			} else {
+				future = api_read_later_ref(x, y.shared, api_Leaf_as_ref(one), api_Leaf_as_ref(two), &status);
+			}
+			api_Leaf_free(one);
+			api_Leaf_free(two);
+			DISCARD(api_Book_pages_ref(x.shared, &status));
+			failed |= expect("future holds mutable loan", status, STD_STATUS_EXCLUSIVE);
+			status = 0;
+			retitle(y, "refused", &status);
+			failed |= expect("future holds shared loan", status, STD_STATUS_BORROWED);
+			status = 0;
+			if (poll) {
+				if (api_read_later_poll(future, (std_waker){0}, &pages) != STD_POLL_PENDING) return 1;
+				if (api_read_later_poll(future, (std_waker){0}, &pages) != STD_POLL_READY || pages != 6) return 1;
+			} else {
+				pthread_t thread;
+				if (pthread_create(&thread, NULL, cancel_read, future) || pthread_join(thread, NULL)) return 1;
+			}
+			uint32_t first_pages = api_Book_pages_ref(x.shared, &status);
+			printf("released %u %u ", first_pages, api_Book_pages_ref(y.shared, &status));
+			print("", api_fallen(), "\n");
+			if (poll) api_read_later_future_free(future);
+			failed |= expect("future released both loans", status, 0);
+		}
+		api_Shelf_free(pair);
+	}
 	api_Shelf *shelf = api_Shelf_new(str("fiction"));
 	add_book(shelf, "dune", 412);
 	add_book(shelf, "emma", 474);
@@ -446,7 +779,7 @@ static int refs(void) {
 	printf(" %u\n", api_Book_pages_ref(first, &status));
 	print_ref("label ", api_Shelf_label_ref(api_Shelf_as_ref(shelf), &status), "\n");
 	api_Book_mut second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
-	api_Book_retitle_ref(second, str("persuasion"), &status);
+	retitle(second, "persuasion", &status);
 	print_ref("retitled ", api_Book_title_ref(second.shared, &status), "\n");
 	api_Book_ref thick = api_thicker_ref(
 		api_Shelf_book_ref(api_Shelf_as_ref(shelf), 0, &status),
@@ -474,9 +807,9 @@ static int refs(void) {
 	api_Book_free(dune);
 	/* A 'static field's borrow names no lender, so it outlives the shelf it was read from. */
 	api_Shelf *spare = api_Shelf_new(str("spare"));
-	std_buf genre = api_Shelf_genre_get_ref(api_Shelf_as_ref(spare), &status);
+	std_str_ref genre = api_Shelf_genre_get_ref(api_Shelf_as_ref(spare), &status);
 	api_Shelf_free(spare);
-	print("genre ", genre, "\n");
+	print_ref("genre ", genre, "\n");
 	/* A str a borrow is lent from crosses as a std_str_ref of an owned buffer, checked to be
 	 * UTF-8 once as it is made, and a [u8] as a std_bytes_ref. */
 	std_buf text = api_buf_copy(str("hello wide world"));
@@ -506,7 +839,7 @@ static int refs(void) {
 	status = 0;
 	second = api_Shelf_book_mut_ref(api_Shelf_as_mut(shelf), 1, &status);
 	api_buf_free(api_ref_bytes(api_Shelf_label_ref(api_Shelf_as_ref(shelf), &status).bytes, &status));
-	api_Book_retitle_ref(second, str("x"), &status);
+	retitle(second, "x", &status);
 	failed |= expect("a &mut borrow used past a shared use of its lender", status, STD_STATUS_OUTLIVED);
 
 	/* let a = shelf.book_mut(0); let b = shelf.book_mut(1); a.pages() // refused */
@@ -520,7 +853,7 @@ static int refs(void) {
 
 	api_Book *owned = api_Book_new(str("emma"), 1);
 	status = 0;
-	api_Book_retitle_ref(api_Book_as_mut(owned), str("y"), &status);
+	retitle(api_Book_as_mut(owned), "y", &status);
 	failed |= expect("an owned handle's &mut borrow", status, 0);
 	api_Book_free(owned);
 
@@ -600,6 +933,99 @@ static int refs(void) {
 	print_ref("tail ", api_first_word_ref(api_str_as_ref(tail), &status), "\n");
 	failed |= expect("a borrow of a slice of an owned buffer", status, 0);
 	api_buf_free(whole);
+
+	/* A 'static borrow of an object names no lender, so it outlives any value it was read
+	 * through, as a dock outlives its folio. */
+	api_Book_ref iliad = api_classic_ref(&status);
+	print_ref("classic ", api_Book_title_ref(iliad, &status), "");
+	printf(" %u\n", api_Book_pages_ref(iliad, &status));
+	api_Folio *folio = api_Folio_new(1, str("folio"));
+	api_Hasp_ref dock = api_Folio_dock_get_ref(api_Folio_as_ref(folio), &status);
+	api_Folio_free(folio);
+	bool docked = api_Hasp_set_ref(dock, &status);
+	printf("dock %s %s\n", docked ? "true" : "false", api_Hasp_set_ref(dock, &status) ? "true" : "false");
+	failed |= expect("a 'static borrow past the value it was read through", status, 0);
+
+	/* An Option of a borrow is a borrow whose null std_ref ptr is None. */
+	std_buf present = api_buf_copy(str("dune")), absent = api_buf_copy(str("nope"));
+	api_Book_ref found = api_Shelf_find_ref(api_Shelf_as_ref(shelf), (api_str_arg){.is_view = true, .view = present}, &status);
+	api_Book_ref missing = api_Shelf_find_ref(api_Shelf_as_ref(shelf), (api_str_arg){.loan = api_str_as_ref(absent)}, &status);
+	api_buf_free(present);
+	api_buf_free(absent);
+	if (found.raw.ptr == NULL || missing.raw.ptr != NULL) {
+		fprintf(stderr, "find returns %p and %p\n", found.raw.ptr, missing.raw.ptr);
+		failed = 1;
+	} else {
+		printf("find Some(%u) None\n", api_Book_pages_ref(found, &status));
+	}
+	api_Shelf *empty = api_Shelf_new(str("empty"));
+	std_str_ref none = api_Shelf_first_title_ref(api_Shelf_as_ref(empty), &status);
+	std_str_ref some = api_Shelf_first_title_ref(api_Shelf_as_ref(shelf), &status);
+	if (some.bytes.raw.ptr == NULL || none.bytes.raw.ptr != NULL) {
+		fprintf(stderr, "first_title returns %p and %p\n", some.bytes.raw.ptr, none.bytes.raw.ptr);
+		failed = 1;
+	} else {
+		print_ref("first title Some(\"", some, "\") None\n");
+	}
+	api_Shelf_free(empty);
+	failed |= expect("an Option of a borrow", status, 0);
+
+	/* A call drops the values it takes in the order Rust's does. */
+	std_str_ref tucked =
+		api_Shelf_tuck_ref(api_Shelf_as_ref(shelf), api_Leaf_new(str("first")), api_Leaf_new(str("second")), &status);
+	print_ref("tucked ", tucked, " ");
+	print("", api_fallen(), "\n");
+	failed |= expect("a call dropping what it takes", status, 0);
+
+	/* An Option field's borrow is of the object it holds, in a box or not. */
+	api_Node *node = api_Node_new(1, api_Node_new(2, NULL, NULL), NULL);
+	api_Node_ref next = api_Node_next_get_ref(api_Node_as_ref(node), &status);
+	api_Node_ref after = api_Node_next_get_ref(next, &status);
+	if (next.raw.ptr == NULL || after.raw.ptr != NULL) {
+		fprintf(stderr, "next returns %p and %p\n", next.raw.ptr, after.raw.ptr);
+		failed = 1;
+	} else {
+		printf("next Some(%llu) None\n", (unsigned long long)api_Node_value_get_ref(next, &status));
+	}
+	api_Meters *meters = api_Meters_new();
+	api_Meter_ref unspared = api_Meters_spare_get_ref(api_Meters_as_ref(meters), &status);
+	api_Meters_spare_set(meters, api_Meter_default(), NULL);
+	api_Meter_ref spared = api_Meters_spare_get_ref(api_Meters_as_ref(meters), &status);
+	if (unspared.raw.ptr != NULL || spared.raw.ptr == NULL) {
+		fprintf(stderr, "spare returns %p and %p\n", unspared.raw.ptr, spared.raw.ptr);
+		failed = 1;
+	} else {
+		printf("spare None Some(%llu)\n", (unsigned long long)api_Meter_add_ref(spared, 3, &status));
+	}
+	failed |= expect("a borrow of an Option field's object", status, 0);
+
+	/* An instance's erased lifetime may be either argument's, so its borrow is lent from both. */
+	api_Counter *light = api_Counter_new(str("light"), 1);
+	api_Counter *heavy = api_Counter_new(str("heavy"), 2);
+	api_Counter_ref heaviest = api_heavier_Counter_ref(api_Counter_as_ref(light), api_Counter_as_ref(heavy), &status);
+	printf("heavier %llu\n", (unsigned long long)api_Counter_get_ref(heaviest, &status));
+	/* A &'static mut field's borrow is lent from its holder, which may write through it. */
+	api_Moor *moor = api_Moor_new(false);
+	api_Hasp_ref moored = api_Moor_hasp_get_ref(api_Moor_as_ref(moor), &status);
+	bool was = api_Hasp_set_ref(moored, &status);
+	printf("moored %s %s\n", was ? "true" : "false", api_Hasp_set_ref(moored, &status) ? "true" : "false");
+	failed |= expect("an instance's borrow and a &'static mut field's", status, 0);
+
+	/* let h = heavier(&light, &heavy); drop(light); h.get() // refused, though h is heavy */
+	status = 0;
+	api_Counter_free(light);
+	DISCARD(api_Counter_get_ref(heaviest, &status));
+	failed |= expect("an instance's borrow past either lender's free", status, STD_STATUS_OUTLIVED);
+	api_Counter_free(heavy);
+
+	/* let h = &*moor.hasp; moor.reset(); h.set() // refused */
+	status = 0;
+	api_Moor_reset(moor, &status);
+	DISCARD(api_Hasp_set_ref(moored, &status));
+	failed |= expect("a &'static mut field's borrow past a write through its holder", status, STD_STATUS_OUTLIVED);
+	api_Moor_free(moor);
+	api_Meters_free(meters);
+	api_Node_free(node);
 
 	status = 0;
 	api_Shelf_free(shelf);

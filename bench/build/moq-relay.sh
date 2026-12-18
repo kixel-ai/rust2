@@ -69,5 +69,4 @@ while left=$((deadline - ${EPOCHREALTIME/./})) && ((left > 0)); do
 done
 end=$EPOCHREALTIME
 
-jq -n --arg result "$outcome" --argjson seconds "$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f", b - a }')" \
-    '{$result, $seconds}' >"$result"
+awk -v a="$start" -v b="$end" -v r="$outcome" 'BEGIN { printf "{\"result\":\"%s\",\"seconds\":%.6f}\n",r,b-a }' >"$result"

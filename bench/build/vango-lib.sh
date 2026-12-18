@@ -9,19 +9,21 @@ die() {
 
 # The moq corpus entry from corpus.toml, as JSON.
 moq_spec() {
-    taplo get -f "$bench/corpus.toml" -o json | jq -c '.corpus[] | select(.name == "moq")'
+    taplo get -f "$bench/corpus.toml" -o json | jq -c --arg rev "$(taplo get -f "$bench/../../moq.toml" build_rev)" '.corpus[] | select(.name == "moq") | .rev = $rev'
 }
 
 # Usage: checkout_moq <spec> <dir>; clones the pinned revision, from the benchmark's cache when it has it.
 checkout_moq() {
-    local spec=$1 dir=$2 cache=/var/tmp/rust2-bench-$USER/src/moq rev
+    local spec=$1 dir=$2 cache=$bench/../../.work/moq/repo.git rev origin
     rev=$(jq -r .rev <<<"$spec")
-    if [[ -d $cache/.git ]] && git -C "$cache" cat-file -e "$rev^{commit}" 2>/dev/null; then
-        git clone -q --shared --no-checkout "$cache" "$dir"
+    if [[ -d $cache ]] && git -C "$cache" cat-file -e "$rev^{commit}" 2>/dev/null; then
+        origin=$cache
     else
-        git clone -q --no-checkout "$(jq -r .git <<<"$spec")" "$dir"
+        origin=$(jq -r .git <<<"$spec")
     fi
-    git -C "$dir" -c advice.detachedHead=false checkout -q "$rev"
+    git init -q "$dir"
+    git -C "$dir" fetch -q --no-tags --depth=1 "$origin" "$rev"
+    git -C "$dir" checkout -q --detach "$rev"
 }
 
 # rind's pin, public, so the run is reproducible anywhere.
@@ -46,10 +48,30 @@ require_moq_pro() {
     [[ -n $moq_pro_rev ]] || die "moq.pro has no moq submodule"
 }
 
-# Both benchmarks use the same sources and packages. Only vango-opt edits the hub file.
+# Both benchmarks use the same sources and packages. The edit is relative to the workspace root.
 # shellcheck disable=SC2034 # packages and hub are outputs for the caller.
 consumer_corpus() {
     case $1 in
+        tokio | quinn)
+            # A group-writable checkout ancestor makes vangod refuse a store in scratch.
+            store_root=$(mktemp -d "$sockets/$1.XXXXXXXX")
+            local spec
+            spec=$(taplo get -f "$bench/consumers.toml" -o json "$1")
+            git init -q "$src"
+            git -C "$src" fetch -q --no-tags --depth=1 "$(jq -r .git <<<"$spec")" "$(jq -r .rev <<<"$spec")"
+            git -C "$src" checkout -q --detach FETCH_HEAD
+            if [[ $1 == tokio ]]; then
+                (cd "$src" && RUSTC_BOOTSTRAP=1 cargo generate-lockfile -q -Zunstable-options \
+                    --publish-time "$(jq -r .publish_time <<<"$spec")")
+                hub=tokio/src/runtime/handle.rs
+                body='pub fn current() -> Self {'
+            else
+                hub=quinn/src/endpoint.rs
+                body='pub fn local_addr(&self) -> io::Result<SocketAddr> {'
+            fi
+            echo "$(jq -r .lock_sha256 <<<"$spec")  $src/Cargo.lock" | sha256sum -c -
+            mapfile -t packages < <(jq -r '.cargo[]' <<<"$spec")
+            ;;
         rind)
             git clone -q --no-checkout "$rind_git" "$src"
             git -C "$src" -c advice.detachedHead=false checkout -q "$rind_rev"
@@ -129,7 +151,7 @@ start() {
     local name=$1 line fd
     shift
     mkfifo "$scratch/$name.out"
-    "$release/vangod" --socket "$sockets/$name.sock" serve --directory "$scratch/$name" "$@" >"$scratch/$name.out" 2>&1 &
+    "$release/vangod" --socket "$sockets/$name.sock" serve --directory "${store_root:-$scratch}/$name" "$@" >"$scratch/$name.out" 2>&1 &
     daemons+=($!)
     exec {fd}<"$scratch/$name.out"
     while read -r line <&"$fd"; do
@@ -156,19 +178,24 @@ counted() {
 measure() {
     local label=$1 json=$scratch/$1.json log=$scratch/$1.log before after instructions
     shift
+    local events=${perf_events:-instructions:u} cpu=null
     before=$(daemon_cpu)
     sync
     # perf stat counts the build's processes, which inherit its counters. hyperfine's own count reads one PMU,
     # so on a hybrid CPU it misses every instruction an efficiency core ran, where perf stat lists each core
     # type's; `--no-scale` keeps it from extrapolating each type's count to the whole run.
     hyperfine --style none --runs 1 --export-json "$json" --output "$log" --shell none \
-        "perf stat --no-scale -x, -e instructions:u -o $(printf '%q' "$scratch/$label.perf") -- bash -c $(printf '%q' "cd $(printf '%q' "$src") && { $(printf '%q ' "$@"); } 2>&1")" ||
+        "perf stat --no-scale -x, -e $events -o $(printf '%q' "$scratch/$label.perf") -- bash -c $(printf '%q' "cd $(printf '%q' "$src") && { $(printf '%q ' "$@"); } 2>&1")" ||
         { tail -40 "$log" >&2 && die "$label failed"; }
     after=$(daemon_cpu)
     instructions=$(counted "$label")
-    jq -r --arg label "$label" --arg daemon "$(((after - before) * 100 / ticks))" --argjson instructions "$instructions" \
+    if [[ $events == *,task-clock ]]; then
+        ((instructions)) || die "no instruction counters for $label"
+        cpu=$(awk -F, '$2 == "msec" && $3 == "task-clock" && $1 > 0 {print $1 / 1000}' "$scratch/$label.perf")
+    fi
+    jq -r --argjson cpu "$cpu" --arg label "$label" --arg daemon "$(((after - before) * 100 / ticks))" --argjson instructions "$instructions" \
         '.results[0].measurements[0]
         | "| \($label) | \(if $instructions == 0 then "n/a" else $instructions / 1e9 | round end)"
-        + " | \(.time_cpu.value * 10 | round / 10) | \($daemon | tonumber / 100) | \(.time_wall_clock.value * 10 | round / 10) |"' \
+        + " | \(($cpu // .time_cpu.value) * 10 | round / 10) | \($daemon | tonumber / 100) | \(.time_wall_clock.value * 10 | round / 10) |"' \
         "$json" | tee -a "$report"
 }

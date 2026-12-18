@@ -489,6 +489,7 @@ fn object(name: &str, send: bool) -> crate::ir::Object {
 		send,
 		copy: false,
 		shared: false,
+		trivial_drop: false,
 		lifetimes: 0,
 		methods: vec![],
 		traits: Traits::default(),
@@ -496,6 +497,17 @@ fn object(name: &str, send: bool) -> crate::ir::Object {
 		foreign: false,
 		opaque: None,
 	}
+}
+
+#[test]
+fn read_back_clones_the_arc_without_cloning_its_contents() {
+	let mut api = crate::ir::Api::of(vec![]);
+	api.objects.push(object("Book", true));
+	let abi = super::Abi::new(&api, "ns");
+	let book = Type::Object(0);
+	let shared = Type::Arc(Box::new(book.clone()));
+	assert!(abi.clone_value(&Type::Option(Box::new(shared.clone()))));
+	assert!(!abi.clone_value(&Type::Tuple(vec![shared, book])));
 }
 
 #[test]
@@ -610,4 +622,68 @@ fn homes_calls_a_value_that_is_not_send_may_escape() {
 	assert!(abi.unsent_future(&later) && abi.homed(&later, None));
 	later.params = vec![param(closure(vec![lent(counter())]))];
 	assert!(!abi.unsent_future(&later) && !abi.homed(&later, None));
+}
+
+#[test]
+fn future_twins_share_poll_and_free_and_require_send_loans() {
+	use crate::ir::{Api, Mutability, Param};
+	let mut read = Function::bare("read");
+	read.future = true;
+	read.params.push(Param {
+		name: "book".into(),
+		ty: Type::Ref(Mutability::Not, Box::new(Type::Object(0))),
+		interned: false,
+	});
+	let mut api = Api::of(vec![read, Function::bare("read_start_ref")]);
+	api.objects.push(object("Book", true));
+	let abi = super::Abi::new(&api, "ns");
+	let original = abi.export(&api.functions[0], None).future.unwrap();
+	let twin = abi.twin(&api.functions[0], None).unwrap().export;
+	let future = twin.future.unwrap();
+	assert_eq!(future.handle, original.handle);
+	assert_eq!(future.poll.name, original.poll.name);
+	assert_eq!(future.free.name, original.free.name);
+	assert_eq!(future.start.name, format!("{}_ref", original.start.name));
+	assert_ne!(future.start.name, abi.export(&api.functions[1], None).call.name);
+	assert!(twin.call.status().is_some() && future.start.status().is_some());
+	api.objects[0].sync = false;
+	let has_twin = |api: &Api| super::Abi::new(api, "ns").twin(&api.functions[0], None).is_some();
+	assert!(!has_twin(&api));
+	api.functions[0].params[0].ty = Type::Ref(Mutability::Mut, Box::new(Type::Object(0)));
+	assert!(has_twin(&api));
+	api.functions[0].send = false;
+	assert!(!has_twin(&api));
+}
+
+#[test]
+fn views_require_proof_for_every_slot() {
+	use crate::ir::{Api, Arg, Loan, Mutability, Param};
+	let mut f = Function::bare("read");
+	let text = Type::Ref(Mutability::Not, Box::new(Type::Str));
+	for name in ["unrelated", "second", "error"] {
+		f.params.push(Param {
+			name: name.into(),
+			ty: text.clone(),
+			interned: false,
+		});
+	}
+	f.ok = Type::Tuple(vec![Type::Bool, text.clone()]);
+	f.err = Some(text);
+	f.loans = [vec![], vec![Arg::Param(1)], vec![Arg::Param(2)]]
+		.map(|lenders| Loan {
+			lenders,
+			converted: false,
+			strict: false,
+		})
+		.into();
+	let api = Api::of(vec![f.clone(), Function::bare("str_arg")]);
+	let abi = super::Abi::new(&api, "ns");
+	let call = abi.twin(&api.functions[0], None).unwrap().export.call;
+	assert_eq!(call.params[0].1, super::Ty::View("ns_str_arg".into()));
+	assert_eq!(call.params[1].1, super::Ty::StrRef);
+	assert_eq!(call.params[2].1, super::Ty::StrRef);
+	assert_ne!(abi.export(&api.functions[1], None).call.name, "ns_str_arg");
+
+	f.loans.pop();
+	assert!(!api.call_view(&f, 2), "missing error information");
 }

@@ -81,6 +81,30 @@ pub struct Reached {
 }
 
 impl Api {
+	/// Use a second availability bit for a staged default build. Every target-indexed
+	/// proof must follow it so no build borrows a different variant's layout or leaves.
+	pub fn mark_default(&mut self) {
+		let target = &mut self.targets[0];
+		let name = format!("{target}@default");
+		if let Some(profile) = self.profiles.remove(target) {
+			self.profiles.insert(name.clone(), profile);
+		}
+		if let Some(links) = self.links.remove(target) {
+			self.links.insert(name.clone(), links);
+		}
+		for record in &mut self.records {
+			if let Some(size) = record.sizes.remove(target) {
+				record.sizes.insert(name.clone(), size);
+			}
+		}
+		for reached in &mut self.reached {
+			for t in &mut reached.targets {
+				t.clone_from(&name);
+			}
+		}
+		*target = name;
+	}
+
 	/// Every span its items hold, each item's and each method's.
 	pub fn spans_mut(&mut self) -> impl Iterator<Item = &mut SourceSpan> {
 		fn methods(methods: &mut [Function]) -> impl Iterator<Item = &mut SourceSpan> {
@@ -151,6 +175,103 @@ impl Api {
 		}
 	}
 
+	/// Whether a shared borrow may cross by copying its referent, provided no escaping loan needs its storage.
+	pub fn auto_copy(&self, ty: &Type) -> bool {
+		match ty {
+			Type::Record(i) => self.records[*i].traits.auto_copy(),
+			Type::Enum(i) => self.enums[*i].traits.auto_copy(),
+			Type::Object(i) => self.objects[*i].copy && !self.objects[*i].traits.borrows,
+			Type::List(Collection::Array(_), inner) | Type::Option(inner) => self.auto_copy(inner),
+			Type::Tuple(fields) => fields.iter().all(|ty| self.auto_copy(ty)),
+			Type::Result(ok, err) => self.auto_copy(ok) && self.auto_copy(err),
+			Type::Unit
+			| Type::Bool
+			| Type::Int(_)
+			| Type::NonZero(_)
+			| Type::U128
+			| Type::I128
+			| Type::NonZeroU128
+			| Type::NonZeroI128
+			| Type::F32
+			| Type::F64
+			| Type::Char
+			| Type::Duration
+			| Type::Array(_)
+			| Type::SocketAddr(_)
+			| Type::IpAddr(_)
+			| Type::Bound(_)
+			| Type::Bounds(_) => true,
+			_ => false,
+		}
+	}
+
+	/// Whether a shared parameter can borrow a caller's value just for this call.
+	/// The extractor interns or rejects stored inputs and traces outlives bounds
+	/// to each result slot, including converted returns and borrowed errors.
+	pub fn call_view(&self, function: &Function, n: usize) -> bool {
+		let param = &function.params[n];
+		let Type::Ref(Mutability::Not, inner) = &param.ty else {
+			return false;
+		};
+		// Only a scalar has the older single lender list. A missing tuple
+		// component or error in an extracted signature is not proof of absence.
+		// Synthetic FromStr calls cannot lend their input by the trait signature.
+		if function.future
+			|| param.interned
+			|| (function.access == Access::Call
+				&& (matches!(function.ok, Type::Tuple(_)) || function.err.is_some())
+				&& function.loans.len() != function.slots().count())
+			|| function.slots().any(|(_, lenders, _)| lenders.contains(&Arg::Param(n)))
+		{
+			return false;
+		}
+		match &**inner {
+			Type::Str | Type::Slice => true,
+			Type::Record(_) | Type::List(Collection::Slice, _) => {
+				!self.auto_copy(inner) && self.view_value(inner, &mut std::collections::HashSet::new())
+			}
+			_ => false,
+		}
+	}
+
+	// Reconstruct only values whose entire representation can be read without
+	// moving a handle, borrowing hidden storage or running foreign code.
+	fn view_value(&self, ty: &Type, seen: &mut std::collections::HashSet<(bool, usize)>) -> bool {
+		match ty {
+			Type::Record(i) => {
+				let record = &self.records[*i];
+				!record.traits.borrows
+					&& (!seen.insert((false, *i)) || record.fields.iter().all(|f| self.view_value(&f.ty, seen)))
+			}
+			Type::Enum(i) => {
+				let e = &self.enums[*i];
+				!e.traits.borrows
+					&& (!seen.insert((true, *i))
+						|| e.variants
+							.iter()
+							.flat_map(|v| &v.fields)
+							.all(|f| self.view_value(&f.ty, seen)))
+			}
+			// Rebuilding a map, set or heap can reorder items and call user Hash or Ord.
+			Type::List(
+				Collection::Vec
+				| Collection::Slice
+				| Collection::Box
+				| Collection::Array(_)
+				| Collection::VecDeque
+				| Collection::SmallVec(_),
+				t,
+			)
+			| Type::Box(t)
+			| Type::Option(t) => self.view_value(t, seen),
+			Type::Result(ok, err) => self.view_value(ok, seen) && self.view_value(err, seen),
+			Type::Tuple(parts) => parts.iter().all(|t| self.view_value(t, seen)),
+			Type::String | Type::Vec | Type::Bytes | Type::PathBuf | Type::Range(_) => true,
+			Type::Object(_) => false,
+			_ => self.auto_copy(ty),
+		}
+	}
+
 	/// Whether a value of `ty` holds a float anywhere, its records' and enums' included, so a
 	/// language comparing it itself must use IEEE `==`, as Rust does: NaN unequal even to
 	/// itself, and -0.0 equal to 0.0.
@@ -180,10 +301,12 @@ impl Api {
 		}
 	}
 
-	/// This API without its functions taking a JNI value, which only Kotlin exports.
-	pub fn without_jni(&self) -> Api {
+	/// This API with only the functions `keep` keeps, as a binding exports it: what takes a
+	/// JNI value only Kotlin's does, and what takes or returns a JavaScript object only the
+	/// web's, so every other exports only what is [`Function::native`].
+	pub fn only(&self, keep: fn(&Function) -> bool) -> Api {
 		let mut api = self.clone();
-		let keep = |methods: &mut Vec<Function>| methods.retain(|f| !f.jni());
+		let keep = |methods: &mut Vec<Function>| methods.retain(keep);
 		api.records.iter_mut().for_each(|r| keep(&mut r.methods));
 		api.enums.iter_mut().for_each(|e| keep(&mut e.methods));
 		api.objects.iter_mut().for_each(|o| keep(&mut o.methods));
@@ -218,6 +341,14 @@ impl Api {
 	/// Whether an item on `on` is on every target the API serves.
 	pub fn everywhere(&self, on: On) -> bool {
 		on.0 & self.all().0 == self.all().0
+	}
+
+	/// A static consumer always links the full archive for its platform.
+	pub fn on_all_static_targets(&self, on: On) -> bool {
+		self.targets
+			.iter()
+			.enumerate()
+			.all(|(i, target)| target.ends_with("@default") || on.0 & (1 << i) != 0)
 	}
 
 	/// Every target the API serves.
@@ -437,6 +568,9 @@ impl Enum {
 /// an `Arc`, whose receivers borrow it as Rust's do, checked at run time.
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Object {
+	/// Drop glue is bounded and callback-free, with only system deallocation.
+	#[serde(default)]
+	pub trivial_drop: bool,
 	pub path: Path,
 	pub home: Home,
 	pub shown: Path,
@@ -528,6 +662,12 @@ pub struct Callback {
 /// The std traits a type's impls export.
 #[derive(Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Traits {
+	/// rustc proved Copy for this instance. Clone alone can run arbitrary code.
+	#[serde(default)]
+	pub copy: bool,
+	/// A lifetime or a reference field, including one hidden in a private Copy value.
+	#[serde(default)]
+	pub borrows: bool,
 	pub clone: bool,
 	pub eq: bool,
 	/// `Hash`, which a language hashes a value by where its equality is Rust's `PartialEq`.
@@ -541,6 +681,12 @@ pub struct Traits {
 	pub display: bool,
 	pub debug: bool,
 	pub default: bool,
+	/// Whether Rust's built-in derive supplied the type's own PartialEq implementation.
+	#[serde(default)]
+	pub derived_eq: bool,
+	/// Whether Rust's built-in derive supplied the type's own Hash implementation.
+	#[serde(default)]
+	pub derived_hash: bool,
 	/// Whether its `PartialEq` runs only derived impls and std's over primitives, so a call
 	/// of it is a leaf, as [`crate::abi::Abi::leaf`] says. A baseline written before it has none.
 	#[serde(default)]
@@ -554,6 +700,12 @@ pub struct Traits {
 	pub leaf_sized: bool,
 }
 
+impl Traits {
+	fn auto_copy(self) -> bool {
+		self.copy && !self.borrows
+	}
+}
+
 /// How a type orders its values.
 #[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Order {
@@ -565,6 +717,17 @@ pub enum Order {
 	Partial,
 	/// `Ord` as well, a total order agreeing with `PartialOrd`.
 	Total,
+}
+
+/// The borrow in one top-level return slot, independent of its siblings.
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Loan {
+	pub lenders: Vec<Arg>,
+	/// The exported referent needs a conversion, so its storage cannot be lent as the mapped type.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub converted: bool,
+	/// Whether the legacy form cannot clone this borrow.
+	pub strict: bool,
 }
 
 /// A function or method.
@@ -632,16 +795,28 @@ pub struct Function {
 	/// baseline written before it has none.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub leaf: bool,
+	/// No reachable MIR can invoke foreign code, including indirectly.
+	#[serde(default)]
+	pub no_foreign_callback: bool,
+	/// Bounded MIR with no blocking or foreign calls. Glue needs its own proof.
+	#[serde(default)]
+	pub no_block: bool,
 	/// Whether a lifetime of an object it takes is `'static`, or names something else in the
 	/// signature, so the value may outlive the call or carry its borrow out of it: a handle an
 	/// exclusive lend returned fails it, since its borrow is the lend's.
 	#[serde(default)]
 	pub ties: bool,
 	/// The arguments what it returns borrows from, as rustc's region constraints relate their
-	/// lifetimes to the return's: those whose borrows outlive a lifetime it names. Empty for
-	/// a return borrowing nothing, or only `'static`. A baseline written before it has none.
+	/// lifetimes to the return's: each that borrows or holds a lifetime it names, or one that
+	/// outlives it by the signature's bounds or its types' well-formedness, and [`Arg::Static`]
+	/// for a borrow of `'static` or of a lifetime no argument names. Empty for a return
+	/// borrowing nothing, a future's, and a constant's. A baseline written before it has none.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub lenders: Vec<Arg>,
+	/// For a tuple or Result, one entry per success element (one for a scalar),
+	/// followed by the error, if present. Older baselines have no slot information.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub loans: Vec<Loan>,
 	/// Whether only C's `std_ref` carries it: it returns a borrow of an object that is not
 	/// `Clone` that no handle lent from its receiver alone stands for, so a binding still on
 	/// lent handles refuses it. A baseline written before it has none.
@@ -728,6 +903,23 @@ impl Read {
 }
 
 impl Function {
+	/// The success slots in order, followed by the error, with their own lenders.
+	pub fn slots(&self) -> impl Iterator<Item = (&Type, &[Arg], bool)> {
+		let ok = match &self.ok {
+			Type::Tuple(fields) => fields.as_slice(),
+			ty => std::slice::from_ref(ty),
+		};
+		ok.iter().chain(&self.err).enumerate().map(move |(n, ty)| {
+			if let Some(loan) = self.loans.get(n) {
+				(ty, loan.lenders.as_slice(), loan.strict)
+			} else if n == 0 && !matches!(self.ok, Type::Tuple(_)) {
+				(ty, self.lenders.as_slice(), self.strict)
+			} else {
+				(ty, &[][..], false)
+			}
+		})
+	}
+
 	pub fn name(&self) -> &str {
 		self.path.last().expect("a function has a name")
 	}
@@ -746,6 +938,29 @@ impl Function {
 	/// exports it.
 	pub fn jni(&self) -> bool {
 		self.params.iter().any(|p| matches!(p.ty, Type::Jni(_)))
+	}
+
+	/// Whether it takes or returns a JavaScript object, which only the web binding holds: no
+	/// other language exports it.
+	pub fn js(&self) -> bool {
+		let params = self.params.iter().map(|p| &p.ty);
+		(params.chain([&self.ok]).chain(&self.err)).any(|ty| matches!(ty.base(), Type::Js(_)))
+	}
+
+	/// Whether every binding but Kotlin's and the web's exports it: it takes no JNI value and
+	/// takes or returns no JavaScript object.
+	pub fn native(&self) -> bool {
+		!self.jni() && !self.js()
+	}
+
+	/// Whether Kotlin's binding exports it: it takes or returns no JavaScript object.
+	pub fn kotlin(&self) -> bool {
+		!self.js()
+	}
+
+	/// Whether the web binding exports it: it takes no JNI value.
+	pub fn web(&self) -> bool {
+		!self.jni()
 	}
 
 	/// What it yields as a stream, if it is one: a method `next` of `&self` or `&mut self`,
@@ -786,6 +1001,11 @@ pub enum Arg {
 	/// An argument C does not pass, such as a `()` or a task's context, which lends nothing
 	/// C holds.
 	Unpassed,
+	/// `'static`, which no argument lends, so a borrow of it names no lender and outlives
+	/// every value: of a `'static` lifetime, or of one no argument names, which a caller may
+	/// take as `'static`. A lifetime an object holds, which the export names `'static`, is
+	/// lent from that object instead, as it may be an exclusive lend's.
+	Static,
 }
 
 /// How a method takes `self`.
@@ -916,6 +1136,11 @@ pub enum Type {
 	Reader,
 	/// A JNI value, only as a parameter of a function Kotlin alone exports.
 	Jni(Jni),
+	/// `rust2_web_host::Js<C>`, an object of the JavaScript class `C`'s `Class::NAME` names,
+	/// which crosses as its token in the web module's table: only as a parameter, by value or
+	/// behind `&`, or a return, of a function the web binding alone exports, which checks an
+	/// object it takes is an instance of that class.
+	Js(String),
 	Option(Box<Type>),
 	/// `Result<T, E>` inside another type, or as a parameter: a value of its own, which C
 	/// passes as a struct of whether it is `Ok`, its value, and its error. A function's or a
@@ -1217,9 +1442,12 @@ impl Function {
 			lends: false,
 			lends_mut: false,
 			leaf: false,
+			no_foreign_callback: false,
+			no_block: false,
 			derefs: 0,
 			ties: false,
 			lenders: Vec::new(),
+			loans: Vec::new(),
 			strict: false,
 			access: Access::Call,
 			instance: None,

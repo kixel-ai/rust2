@@ -5,10 +5,16 @@ ffi/runtime/** text eol=lf
 ffi/c/runtime/** text eol=lf
 ffi/cpp/runtime/** text eol=lf
 ffi/go/runtime/** text eol=lf
+ffi/js/runtime/** text eol=lf
 ffi/kt/runtime/** text eol=lf
+ffi/node/runtime/** text eol=lf
 ffi/py/runtime/** text eol=lf
 ffi/swift/runtime/** text eol=lf
+ffi/wasm/runtime/** text eol=lf
 ffi/std/** text eol=lf
+# The Python and Kotlin generators embed this shared source in their runtimes, and so in
+# their contract hashes.
+ffi/path_components.rs text eol=lf
 # `rust2-pack-std web` compares the npm record byte for byte with the release's blobs.
 ffi/release/std/** text eol=lf
 # The probe generator's golden output, which its tests compare byte for byte.
@@ -19,3 +25,6 @@ LICENSE-* text eol=lf
 # the output to match every other host's.
 nightly/ts/fixtures/** text eol=lf
 nightly/ts/runtime/** text eol=lf
+web/kodecs/harness/expected/** text eol=lf
+# The zlib freeze compares the core lockfile and source bytes against git.
+web/zlib/** text eol=lf

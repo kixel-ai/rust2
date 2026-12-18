@@ -21,6 +21,8 @@ pub struct Package {
 /// How the check resolved the facade, which the glue builds with.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Cargo {
+	/// Features beyond the facade's common set, by target.
+	pub target_features: BTreeMap<String, Vec<String>>,
 	pub facade: Package,
 	/// The `[patch]` resolving the facade as cargo did, as TOML with each path absolute.
 	pub patch: String,

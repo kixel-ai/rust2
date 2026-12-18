@@ -59,12 +59,14 @@ pub(super) fn run(
 	command: Command,
 	mut deadline: Deadline<'_>,
 	mut output: Option<&mut Vec<u8>>,
+	trace: Option<TestTrace<'_>>,
+	mounts: Option<&Mounts>,
 ) -> io::Result<(Timed, Duration)> {
 	let cancel = CANCEL
 		.get_or_init(install)
 		.as_ref()
 		.map_err(|e| io::Error::other(e.to_string()))?;
-	supervise(command, |stdout, exit| {
+	supervise(command, trace, mounts, |stdout, exit| {
 		let mut buf = [0; 8192];
 		let mut fds = vec![PollFd::new(cancel, PollFlags::IN), PollFd::new(exit, PollFlags::IN)];
 		if let Some(pipe) = &stdout {

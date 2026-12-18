@@ -24,11 +24,25 @@
 //! extension's own, which `_register` sets on its class or the module binds, so Python
 //! calls it with no frame of its own; the Python only declares it, for type checkers.
 
+mod hash;
+#[path = "../../hash_keys.rs"]
+mod keys;
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum Mode {
+	Value,
+	Payload,
+	Key,
+	Entry,
+	TreeEntry,
+}
+
+const KOTLIN: bool = false;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rust2_c::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
+use rust2_c::abi::{self, Abi, Ty, pascal};
 use rust2_c::doc;
 use rust2_c::glue::rust_c;
 use rust2_c::header::{deprecation, indent_by, strip_refs};
@@ -43,7 +57,10 @@ const RUNTIME: &str = include_str!("../runtime/rt.py");
 pub const STD: &str = include_str!("../runtime/std.py");
 const NATIVE: &str = include_str!("../runtime/native.py");
 /// The Rust runtime the generated CPython extension imports.
-pub const GLUE_RUNTIME: &str = include_str!("../runtime/python.rs");
+pub const GLUE_RUNTIME: &str = concat!(
+	include_str!("../runtime/python.rs"),
+	include_str!("../../path_components.rs")
+);
 
 /// What the generator writes: the Python module, and the Rust module of the extension it
 /// loads.
@@ -83,14 +100,6 @@ const TAKEN: &[&str] = &[
 	"_RuntimeError",
 	"_StopAsyncIteration",
 	"_same",
-	"_distinct",
-	"_hashset",
-	"_hashmap",
-	"_seq",
-	"_map",
-	"_opt",
-	"_some",
-	"_res",
 	"_U",
 	"_all",
 	"_any",
@@ -188,88 +197,6 @@ const IMPORTS: &str = "\
 /// The module's `@_deprecated`, which `TAKEN` keeps an export from shadowing.
 const DEPRECATOR: &str = "_T = _typing.TypeVar(\"_T\")\n\nif _typing.TYPE_CHECKING:\n\tfrom typing_extensions import deprecated as _deprecated\nelse:\n\n\tdef _deprecated(message: _str, /) -> _typing.Callable[[_T], _T]:\n\t\t\"\"\"Marks a deprecated item for type checkers.\"\"\"\n\t\treturn lambda item: item\n";
 
-/// The helpers a record's or variant's `__eq__` compares an [`Unordered`] field through, each
-/// beside those it calls, which the module defines only where its records call them, as
-/// pyright strict refuses a private function nothing calls.
-const UNORDERED: &[(&str, &[&str], &str)] = &[
-	(
-		"_distinct",
-		&[],
-		"def _distinct(a: _typing.Sequence[_T], same: _typing.Callable[[_T, _T], _bool], /) -> _list[_T]:\n\
-		\t\"\"\"a's items, each of a repeat only its last, as Rust builds a hash collection of them.\"\"\"\n\
-		\txs = _list(a)\n\
-		\treturn [xs[i] for i in _range(_len(xs)) if not _any(same(xs[i], y) for y in xs[i + 1 :])]\n\n\n",
-	),
-	(
-		"_hashset",
-		&[],
-		"def _hashset(a: _typing.Sequence[_T], b: _typing.Sequence[_T], /) -> _bool:\n\
-		\t\"\"\"Whether a and b, a HashSet's items, which cross in Rust's iteration order, hold the\n\
-		\tsame items in any order, a repeat counting once.\"\"\"\n\
-		\treturn _all(_any(_same(x, y) for y in b) for x in a) and _all(_any(_same(x, y) for x in a) for y in b)\n\n\n",
-	),
-	(
-		"_hashmap",
-		&["_distinct"],
-		"def _hashmap(\n\
-		\ta: _typing.Sequence[_tuple[_U, _T]], b: _typing.Sequence[_tuple[_U, _T]], eq: _typing.Callable[[_T, _T], _bool], /\n\
-		) -> _bool:\n\
-		\t\"\"\"Whether a and b, a HashMap's pairs, which cross in Rust's iteration order, hold the\n\
-		\tsame keys in any order, each of eq values, a repeated key's last value counting. Its keys\n\
-		\tthen unique, equal counts and each of a's pairs matching one of b's pair them all.\"\"\"\n\
-		\tkeys: _typing.Callable[[_tuple[_U, _T], _tuple[_U, _T]], _bool] = lambda x, y: _same(x[0], y[0])\n\
-		\tm, n = _distinct(a, keys), _distinct(b, keys)\n\
-		\treturn _len(m) == _len(n) and _all(_any(_same(k, l) and eq(v, w) for l, w in n) for k, v in m)\n\n\n",
-	),
-	(
-		"_seq",
-		&[],
-		"def _seq(a: _typing.Sequence[_T], b: _typing.Sequence[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b hold equal items in order.\"\"\"\n\
-		\treturn _len(a) == _len(b) and _all(eq(x, y) for x, y in _zip(a, b))\n\n\n",
-	),
-	(
-		"_map",
-		&[],
-		"def _map(a: _typing.Mapping[_U, _T], b: _typing.Mapping[_U, _T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b hold the same keys, each of equal values.\"\"\"\n\
-		\treturn a.keys() == b.keys() and _all(eq(v, b[k]) for k, v in a.items())\n\n\n",
-	),
-	(
-		"_opt",
-		&[],
-		"def _opt(a: _T | None, b: _T | None, eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b are both None, or both values that are equal.\"\"\"\n\
-		\tif a is None or b is None:\n\
-		\t\treturn a is None and b is None\n\
-		\treturn eq(a, b)\n\n\n",
-	),
-	(
-		"_some",
-		&["_opt"],
-		"def _some(a: _std.Option[_T], b: _std.Option[_T], eq: _typing.Callable[[_T, _T], _bool], /) -> _bool:\n\
-		\t\"\"\"Whether a and b, each an `Option` inside another, hold equal values.\"\"\"\n\
-		\treturn _opt(a.value, b.value, eq)\n\n\n",
-	),
-	(
-		"_res",
-		&[],
-		"def _res(\n\
-		\ta: _std.Result[_T, _U],\n\
-		\tb: _std.Result[_T, _U],\n\
-		\tok: _typing.Callable[[_T, _T], _bool],\n\
-		\terr: _typing.Callable[[_U, _U], _bool],\n\
-		\t/,\n\
-		) -> _bool:\n\
-		\t\"\"\"Whether a and b are both `Ok` of equal values, or both `Err` of equal errors.\"\"\"\n\
-		\tif _isinstance(a, _std.Ok) and _isinstance(b, _std.Ok):\n\
-		\t\treturn ok(a.value, b.value)\n\
-		\tif _isinstance(a, _std.Err) and _isinstance(b, _std.Err):\n\
-		\t\treturn err(a.error, b.error)\n\
-		\treturn False\n\n\n",
-	),
-];
-
 /// Any buffer, as Python before 3.12's `collections.abc.Buffer` spells it.
 const BUFFER: &str = "_bytes | _bytearray | _memoryview";
 
@@ -300,6 +227,8 @@ const RUNTIME_TYPES: &[&str] = &[
 pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, String> {
 	let mut g = Gen {
 		locked: BTreeMap::new(),
+		key_arrays: HashMap::new(),
+		key_kinds: Default::default(),
 		abi,
 		classes: abi.classes(|_| (String::new(), 0), |name| TAKEN.contains(&name)),
 		py: String::new(),
@@ -329,6 +258,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		g.names.insert(name.clone(), "a type".to_string());
 	}
 	g.locked = rust2_c::keys::types(abi, &g.classes);
+	g.prepare_keys()?;
 	g.write();
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
@@ -368,7 +298,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	// What only runs: the registry, and the module's constants, declared above for type
 	// checkers and made by `__getattr__` on each read.
 	let mut body = format!(
-		"{RUNTIME}\n{}{}if _typing.TYPE_CHECKING:\n{declared}else:\n\t_n._register(\n{registry}\t)\n\t_std.register_node(_node)\n\n\t_consts = {{\n{consts}\t}}\n{gated}\n\tdef __getattr__(name: _str) -> _object:\n\t\t\"\"\"A constant, made anew each time it is read, as Rust makes it.\"\"\"\n\t\tget = _consts.get(name)\n\t\tif get is None:\n\t\t\traise _AttributeError(f\"module {{__name__!r}} has no attribute {{name!r}}\")\n\t\treturn get()\n",
+		"{RUNTIME}\n{}{}if _typing.TYPE_CHECKING:\n{declared}else:\n\t_n._register(\n{registry}\t)\n\t_std.register_node(_node)\n\t_std.register_path(_n._path_components)\n\n\t_consts = {{\n{consts}\t}}\n{gated}\n\tdef __getattr__(name: _str) -> _object:\n\t\t\"\"\"A constant, made anew each time it is read, as Rust makes it.\"\"\"\n\t\tget = _consts.get(name)\n\t\tif get is None:\n\t\t\traise _AttributeError(f\"module {{__name__!r}} has no attribute {{name!r}}\")\n\t\treturn get()\n",
 		g.py, g.top
 	);
 	let mut hasher = StableHasher::new();
@@ -377,7 +307,6 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		hasher.write(part.as_bytes());
 	}
 	let contract = Hasher::finish(&hasher);
-	let unordered = unordered_helpers(&body);
 	// Every export, which pyright strict counts as used, so a stub of a Rust `pub fn _x` that
 	// only type checkers read passes, and which `from <prefix> import *` reaches, a name
 	// starting with `_` too. The runtime's public classes join them, as annotations name them.
@@ -409,8 +338,8 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		\t\txs = _typing.cast(\"_typing.Sequence[_object]\", a)\n\
 		\t\tys = _typing.cast(\"_typing.Sequence[_object]\", b)\n\
 		\t\treturn _type(xs) is _type(ys) and _len(xs) == _len(ys) and _all(_same(x, y) for x, y in _zip(xs, ys))\n\
-		\tif _isinstance(a, _dict):\n\
-		\t\tif not _isinstance(b, _dict):\n\
+		\tif _isinstance(a, _typing.Mapping):\n\
+		\t\tif not _isinstance(b, _typing.Mapping):\n\
 		\t\t\treturn False\n\
 		\t\tm = _typing.cast(\"_typing.Mapping[_object, _object]\", a)\n\
 		\t\tn = _typing.cast(\"_typing.Mapping[_object, _object]\", b)\n\
@@ -431,7 +360,6 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		\t\treturn _memoryview(_typing.cast(\"_bytes\", a)) == _memoryview(_typing.cast(\"_bytes\", b))\n\
 		\texcept _TypeError:\n\
 		\t\treturn a == b\n\n\n\
-		{unordered}\
 		def _load() -> _object:\n\
 		\timport importlib.machinery\n\
 		\timport importlib.util\n\
@@ -449,7 +377,27 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		\t\t\tf\"{{_sys.implementation.name}} {{_sys.version.partition(' ')[0]}}, free-threaded\"\n\
 		\t\t)\n\n\
 		\tname = {{\"win32\": \"{p}.dll\", \"darwin\": \"lib{p}.dylib\"}}.get(_sys.platform, \"lib{p}.so\")\n\
-		\tpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)\n\
+		\tbase = os.path.dirname(os.path.abspath(__file__))\n\
+		\tpath = os.path.join(base, name)\n\
+		\tif not os.path.isfile(path):\n\
+		\t\tfrom pathlib import Path\n\
+		\t\trelease = Path(base, \"_release\")\n\
+		\t\tfor variant in (\"all\", \"default\"):\n\
+		\t\t\tspec = importlib.util.find_spec(\"{p}_native_\" + variant)\n\
+		\t\t\tif spec is None:\n\
+		\t\t\t\tcontinue\n\
+		\t\t\tfor root in spec.submodule_search_locations or ():\n\
+		\t\t\t\tdirectory = Path(root)\n\
+		\t\t\t\tcandidate = directory / name\n\
+		\t\t\t\tversion = directory / \"_release\"\n\
+		\t\t\t\tif candidate.is_file() and release.is_file() and version.is_file() and version.read_bytes() == release.read_bytes():\n\
+		\t\t\t\t\tpath = _str(candidate)\n\
+		\t\t\t\t\tbreak\n\
+		\t\t\telse:\n\
+		\t\t\t\tcontinue\n\
+		\t\t\tbreak\n\
+		\t\telse:\n\
+		\t\t\traise _ImportError(\"no matching release of the {p} native library\")\n\
 		\tloader = importlib.machinery.ExtensionFileLoader(\"_{p}\", path)\n\
 		\tmodule = importlib.util.module_from_spec(importlib.machinery.ModuleSpec(\"_{p}\", loader, origin=path))\n\
 		\tloader.exec_module(module)\n\
@@ -632,6 +580,8 @@ impl Body {
 
 struct Gen<'a> {
 	locked: BTreeMap<String, String>,
+	key_arrays: HashMap<(Type, usize), String>,
+	key_kinds: std::cell::RefCell<keys::Cache>,
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
 	classes: HashMap<String, String>,
@@ -667,7 +617,7 @@ struct Gen<'a> {
 	/// The suffix of the glue's `r_` and `w_` of each option, tuple, and list type by
 	/// its C struct, what the struct holds, and whether it is a native map or set: types of
 	/// one struct, such as a `Vec` of `SocketAddrV4` and one of `SocketAddr`, convert apart.
-	converters: HashMap<(String, Vec<Type>, bool), String>,
+	converters: HashMap<(String, Vec<Type>, Option<Collection>, Mode), String>,
 	/// The glue's helpers defined once, by name.
 	helpers: BTreeSet<String>,
 	errors: Vec<String>,
@@ -709,7 +659,26 @@ impl<'a> Gen<'a> {
 	}
 
 	fn index_consts(&self) -> String {
-		let mut out = String::new();
+		// A lent handle can release the last reference to its lender, whose
+		// destructor is independent of the type exposed to Python.
+		let api = self.abi.api;
+		let mut lent = Vec::new();
+		for f in api.objects.iter().flat_map(|o| &o.methods).filter(|f| f.lends) {
+			api.handles(&f.ok, &mut lent, &mut Vec::new());
+		}
+		let trivial: Vec<_> = api
+			.objects
+			.iter()
+			.enumerate()
+			.filter(|(i, o)| o.trivial_drop && o.send && !self.abi.held[*i] && !lent.contains(i))
+			.map(|(i, _)| self.t(&self.abi.object(i)))
+			.collect();
+		let test = if trivial.is_empty() {
+			"false".to_string()
+		} else {
+			format!("matches!(index, {})", trivial.join(" | "))
+		};
+		let mut out = format!("fn trivial_drop(index: usize) -> bool {{ {test} }}\n\n");
 		for (key, n) in &self.index {
 			let _ = writeln!(out, "const T_{key}: usize = {n};");
 		}
@@ -730,6 +699,7 @@ impl<'a> Gen<'a> {
 			Type::ValueFuture(output) => format!("_typing.Awaitable[{}]", self.py_handed(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => Abi::array_class(*n),
 			Type::Unit => "None".to_string(),
 			Type::Bool => "_bool".to_string(),
@@ -749,11 +719,11 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V4) => "_ipaddress.IPv4Address".to_string(),
 			Type::IpAddr(Family::V6) => "_ipaddress.IPv6Address".to_string(),
 			Type::IpAddr(Family::Any) => "_ipaddress.IPv4Address | _ipaddress.IPv6Address".to_string(),
-			Type::List(Collection::HashMap, pair) if native(ty) => {
+			Type::List(Collection::HashMap, pair) => {
 				let (key, value) = pair_of(pair);
-				format!("_dict[{}, {}]", self.py_ty(key), self.py_ty(value))
+				format!("_dict[{}, {}]", self.hash_key_ty(key), self.py_ty(value))
 			}
-			Type::List(Collection::HashSet, key) if native(ty) => format!("_set[{}]", self.py_ty(key)),
+			Type::List(Collection::HashSet, key) => format!("_set[{}]", self.hash_key_ty(key)),
 			Type::List(_, inner) if ty.block().is_some() => format!("_array.array[{}]", self.py_ty(inner)),
 			Type::List(_, inner) => format!("_list[{}]", self.py_ty(inner)),
 			Type::Waker => "Waker".to_string(),
@@ -827,11 +797,15 @@ impl<'a> Gen<'a> {
 			// Python's own IPv6 address may leave out its flowinfo and scope_id.
 			Type::SocketAddr(Family::V6) => format!("{V4} | {V6}"),
 			// Covariant in its values, which any mapping's are.
-			Type::List(Collection::HashMap, pair) if native(ty) => {
+			Type::List(Collection::HashMap, pair) => {
 				let (key, value) = pair_of(pair);
-				format!("_typing.Mapping[{}, {}]", self.py_ty(key), self.py_in(value, list))
+				format!(
+					"_typing.Mapping[{}, {}]",
+					self.hash_key_ty(key),
+					self.py_in(value, list)
+				)
 			}
-			Type::List(Collection::HashSet, key) if native(ty) => format!("_typing.AbstractSet[{}]", self.py_ty(key)),
+			Type::List(Collection::HashSet, key) => format!("_typing.AbstractSet[{}]", self.hash_key_ty(key)),
 			// Any buffer of its numbers, as numpy's arrays are too.
 			Type::List(..) if ty.block().is_some() => format!("{} | _memoryview", self.py_ty(ty)),
 			Type::List(_, inner) => format!("{list}[{}]", self.py_in(inner, list)),
@@ -851,6 +825,41 @@ impl<'a> Gen<'a> {
 	/// Rust takes what the position holds, as it takes a value passed by value but not one
 	/// read through a pointer or an array's item, so a buffer crosses there as its own.
 	fn lift(&mut self, ty: &Type, o: &str, t: &str) -> String {
+		self.lift_mode(ty, o, t, Mode::Value)
+	}
+
+	fn lift_mode(&mut self, ty: &Type, o: &str, t: &str, mode: Mode) -> String {
+		if mode == Mode::Key && self.key_kind(ty) == keys::Kind::Wrapped {
+			let class = self.register("HASH_KEY", "_std.Key".into());
+			let raw = self.key("_raw");
+			let read = self.lift_mode(ty, "payload", t, Mode::Payload);
+			return format!("rt::field({o}, {class}, {raw}, s).and_then(|payload| {read})");
+		}
+		let mode = if mode == Mode::Key { Mode::Payload } else { mode };
+		if mode == Mode::Payload {
+			match ty {
+				Type::Vec | Type::Bytes | Type::Slice => return format!("rt::key_input({o},s)"),
+				Type::Path | Type::PathBuf | Type::SocketAddr(_) => {
+					let (class, attr) = if let Type::SocketAddr(family) = ty {
+						let class = match family {
+							Family::Any => self.register("SOCKET_KEY", "_std.SocketKey".into()),
+							_ => self.key_class(ty),
+						};
+						(class, self.key("_tuple"))
+					} else {
+						(self.register("PATH_KEY", "_std.PathKey".into()), self.key("path"))
+					};
+					let read = self.lift(ty, "value", t);
+					return format!("rt::field({o}, {class}, {attr}, s).and_then(|value| {read})");
+				}
+				Type::List(Collection::BTreeSet | Collection::BTreeMap | Collection::Array(_), _) => {
+					let class = self.key_class(ty);
+					let name = self.converter(ty, mode);
+					return format!("rt::check({o}, {class}).and_then(|_| r_{name}({o},s,{t}))");
+				}
+				_ => {}
+			}
+		}
 		let abi = self.abi;
 		match ty {
 			Type::ValueFuture(output) => {
@@ -862,6 +871,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!(
 				"rt::array_in::<{n}>({o}).map(|items| crate::{} {{ items }})",
 				abi.array(*n)
@@ -887,22 +897,22 @@ impl<'a> Gen<'a> {
 				self.lift(&Type::List(Collection::Vec, inner.clone()), o, t)
 			),
 			Type::List(_, inner) if ty.block().is_some() => format!("rt::block_in::<{}>({o}, s)", number(inner)),
-			Type::List(..) | Type::Result(..) => format!("r_{}({o}, s, {t})", self.converter(ty)),
+			Type::List(..) | Type::Result(..) => format!("r_{}({o}, s, {t})", self.converter(ty, mode)),
 			Type::Option(inner) => match inner.base() {
 				Type::Object(i) => format!("rt::hold_opt({o}, {}, s)", self.t(&abi.object(*i))),
 				base if Abi::is_buf(base) => {
-					let some = self.lift(inner, o, t);
+					let some = self.lift_mode(inner, o, t, mode);
 					format!("(if rt::is_none({o}) {{ Ok(crate::rt::Buf::NONE) }} else {{ {some} }})")
 				}
 				Type::List(..) => {
-					let some = self.lift(inner, o, t);
+					let some = self.lift_mode(inner, o, t, mode);
 					format!("(if rt::is_none({o}) {{ Ok(crate::rt::List::NONE) }} else {{ {some} }})")
 				}
-				_ => format!("r_{}({o}, s, {t})", self.converter(ty)),
+				_ => format!("r_{}({o}, s, {t})", self.converter(ty, mode)),
 			},
 			// An `Arc` is its object's handle, whose owned value Rust moves into a new one.
-			Type::Box(inner) | Type::Arc(inner) => self.lift(inner, o, t),
-			Type::Ref(_, inner) => self.lift(inner, o, t),
+			Type::Box(inner) | Type::Arc(inner) => self.lift_mode(inner, o, t, mode),
+			Type::Ref(_, inner) => self.lift_mode(inner, o, t, mode),
 			Type::Record(_) => format!("r_{}({o}, s, {t})", self.c_struct(ty)),
 			Type::Enum(i) if abi.api.enums[*i].variants.iter().any(|v| !abi.api.everywhere(v.on)) => {
 				// Checks the member a value is against the library's target.
@@ -930,7 +940,7 @@ impl<'a> Gen<'a> {
 			Type::PayloadFuture(_) => format!("rt::payload_future_in({o}, s)"),
 			Type::Range(int) => format!("rt::range_in::<{}>({o})", int.rust()),
 			Type::Bound(_) | Type::Bounds(_) => format!("r_{}({o}, s)", abi.range(ty)),
-			Type::Tuple(_) => format!("r_{}({o}, s, {t})", self.converter(ty)),
+			Type::Tuple(_) => format!("r_{}({o}, s, {t})", self.converter(ty, mode)),
 			Type::Unit | Type::Payload | Type::Closure(..) => unreachable!("{ty:?} is no value Python passes"),
 		}
 	}
@@ -938,10 +948,41 @@ impl<'a> Gen<'a> {
 	/// The glue's expression, an `R<Obj>`, of the C value `v` of `ty`, which Rust handed
 	/// over: what it owns is freed or moves into the Python value.
 	fn lower(&mut self, ty: &Type, v: &str) -> String {
+		self.lower_mode(ty, v, Mode::Value)
+	}
+
+	fn lower_mode(&mut self, ty: &Type, v: &str, mode: Mode) -> String {
+		if mode == Mode::Key && self.key_kind(ty) == keys::Kind::Wrapped {
+			let class = self.register("HASH_KEY", "_std.Key".into());
+			let write = self.lower_mode(ty, v, Mode::Payload);
+			return format!("rt::call_py(rt::ty({class}),vec![{write}])");
+		}
+		let mode = if mode == Mode::Key { Mode::Payload } else { mode };
+		if mode == Mode::Payload {
+			match ty {
+				Type::Vec | Type::Bytes | Type::Slice => return format!("rt::key_bytes({v})"),
+				Type::Path | Type::PathBuf => {
+					let class = self.register("PATH_DECODE", "_std.PathKey._decoded".into());
+					return format!("rt::path_key({v},{class})");
+				}
+				Type::SocketAddr(_) => {
+					let class = self.register("SOCKET_DECODE", "_std.socket_key".into());
+					let write = self.lower(ty, v);
+					return format!("rt::call_py(rt::ty({class}),vec![{write}])");
+				}
+				Type::List(Collection::BTreeSet | Collection::BTreeMap | Collection::Array(_), _) => {
+					let class = self.key_class(ty);
+					let name = self.converter(ty, mode);
+					return format!("rt::call_py(rt::ty({class}),vec![w_{name}({v})])");
+				}
+				_ => {}
+			}
+		}
 		let abi = self.abi;
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!("rt::array_out(&{v}.items, {})", self.t(&abi.array(*n))),
 			Type::Unit => "rt::none()".to_string(),
 			Type::Bool => format!("rt::bool_out({v})"),
@@ -962,7 +1003,7 @@ impl<'a> Gen<'a> {
 			Type::Duration => format!("rt::duration_out({v})"),
 			Type::SocketAddr(family) | Type::IpAddr(family) => format!("rt::{}_out({v})", addr_fn(ty, *family)),
 			Type::List(_, inner) if ty.block().is_some() => format!("rt::block_out::<{}>({v})", number(inner)),
-			Type::List(..) | Type::Result(..) => format!("w_{}({v})", self.converter(ty)),
+			Type::List(..) | Type::Result(..) => format!("w_{}({v})", self.converter(ty, mode)),
 			Type::Option(inner) => match inner.base() {
 				Type::Object(i) => format!(
 					"rt::object_opt({v}, {}, crate::{})",
@@ -970,13 +1011,13 @@ impl<'a> Gen<'a> {
 					abi::join(&abi.object(*i), "free")
 				),
 				base if Abi::is_buf(base) || matches!(base, Type::List(..)) => {
-					let some = self.lower(inner, "v");
+					let some = self.lower_mode(inner, "v", mode);
 					format!("{{ let v = {v}; if v.is_none() {{ rt::none() }} else {{ {some} }} }}")
 				}
-				_ => format!("w_{}({v})", self.converter(ty)),
+				_ => format!("w_{}({v})", self.converter(ty, mode)),
 			},
 			// A returned `Arc` is an owned handle sharing it.
-			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower(inner, v),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower_mode(inner, v, mode),
 			Type::Record(_) => format!("w_{}({v})", self.c_struct(ty)),
 			Type::Enum(i) => match abi.api.enums[*i].plain() {
 				true => format!("rt::member({}, {v} as i64)", self.t(&abi.enumeration(*i))),
@@ -993,7 +1034,7 @@ impl<'a> Gen<'a> {
 				format!("{{ let r = {v}; rt::range_out({start}, {end}) }}")
 			}
 			Type::Bound(_) | Type::Bounds(_) => format!("w_{}({v})", abi.range(ty)),
-			Type::Tuple(_) => format!("w_{}({v})", self.converter(ty)),
+			Type::Tuple(_) => format!("w_{}({v})", self.converter(ty, mode)),
 			Type::Waker => format!(
 				"/* SAFETY: a waker the C function returned, which this call now owns. */ unsafe {{ rt::waker_out({v}) }}"
 			),
@@ -1021,7 +1062,7 @@ impl<'a> Gen<'a> {
 	/// The suffix of the glue's `r_` and `w_` converting the option, tuple, or list `ty`,
 	/// written here the first time, so a block's struct gets no item-by-item glue: its C
 	/// struct's name for the type the struct was made for, else a name of its own.
-	fn converter(&mut self, ty: &Type) -> String {
+	fn converter(&mut self, ty: &Type, mode: Mode) -> String {
 		let abi = self.abi;
 		let c = self.c_struct(ty);
 		let c_ = rust2_c::abi::stem(&c);
@@ -1038,8 +1079,12 @@ impl<'a> Gen<'a> {
 		let held: Vec<Type> = held.iter().map(strip_refs).collect();
 		// A native map or set shares its C struct, and so its pairs or items, with a list of
 		// them, which converts apart.
-		let native = native(&strip_refs(ty));
-		let key = (c.clone(), held.clone(), native);
+		let native = matches!(ty, Type::List(Collection::HashSet | Collection::HashMap, _));
+		let kind = match ty {
+			Type::List(c, _) if native || mode != Mode::Value => Some(*c),
+			_ => None,
+		};
+		let key = (c.clone(), held.clone(), kind, mode);
 		if let Some(name) = self.converters.get(&key) {
 			return name.clone();
 		}
@@ -1055,7 +1100,7 @@ impl<'a> Gen<'a> {
 				|| self.converters.values().any(|n| n == name)
 		};
 		let made: Vec<Type> = made.iter().map(strip_refs).collect();
-		let name = match held == made && !native {
+		let name = match held == made && !native && mode == Mode::Value {
 			true => c.clone(),
 			false => (self.converters.len() + 2..)
 				.map(|k| format!("{c_}_{k}"))
@@ -1064,10 +1109,10 @@ impl<'a> Gen<'a> {
 		};
 		self.converters.insert(key, name.clone());
 		match strip_refs(ty) {
-			Type::Option(_) => self.option(&name, &c, &held[0]),
-			Type::List(collection, _) => self.list(&name, &c, &held[0], native.then_some(collection)),
-			Type::Result(..) => self.result(&name, &c, &held[0], &held[1]),
-			_ => self.tuple(&name, &c, &held),
+			Type::Option(_) => self.option(mode, &name, &c, &held[0]),
+			Type::List(collection, _) => self.list(mode, &name, &c, &held[0], kind.map(|_| collection)),
+			Type::Result(..) => self.result(mode, &name, &c, &held[0], &held[1]),
+			_ => self.tuple(mode, &name, &c, &held),
 		}
 		name
 	}
@@ -1076,6 +1121,10 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		let api = abi.api;
 
+		self.native("_path_components", 1, "rt::path_components(a[0], s)");
+		self.natives
+			.push("@_staticmethod\ndef _path_components(path: _str, /) -> _bytes: ...\n".into());
+		self.write_key_arrays();
 		if abi.ranges.values().any(|ty| matches!(ty, Type::Bound(_))) {
 			let bound = abi.rt("bound");
 			self.register(&bound, "Bound".to_string());
@@ -1094,7 +1143,7 @@ impl<'a> Gen<'a> {
 			self.names.insert(name.clone(), format!("the class of `[u8; {n}]`"));
 			let _ = write!(
 				self.py,
-				"class {name}(_bytes):\n\t\"\"\"A Rust `[u8; {n}]`: exactly {n} bytes.\"\"\"\n\n\t__slots__ = ()\n\n\tdef __new__(cls, value: {BUFFER}) -> _typing.Self:\n\t\tself = _bytes.__new__(cls, value)\n\t\tif _len(self) != {n}:\n\t\t\traise _ValueError(f\"{{_len(self)}} bytes, not {n}\")\n\t\treturn self\n\n\n"
+				"class {name}(_bytes):\n\t\"\"\"A Rust `[u8; {n}]`: exactly {n} bytes.\"\"\"\n\n\t__slots__ = ()\n\t_rust2_fixed_bytes = True\n\n\tdef __new__(cls, value: {BUFFER}) -> _typing.Self:\n\t\tself = _bytes.__new__(cls, value)\n\t\tif _len(self) != {n}:\n\t\t\traise _ValueError(f\"{{_len(self)}} bytes, not {n}\")\n\t\treturn self\n\n\n"
 			);
 		}
 		for constant in &api.constants {
@@ -1376,10 +1425,16 @@ impl<'a> Gen<'a> {
 				name: name.to_string(),
 				ty,
 				docs: String::new(),
-				eq: None,
+				eq: false,
 			})
 			.collect();
-		let _ = write!(self.py, "{}\n\n", record_class(&name, "_Record", "", &fields, &[]));
+		let args = if matches!(ty, Type::Bound(_)) {
+			"[Bound, _int], unbounded=Bound.UNBOUNDED".into()
+		} else {
+			format!("[{}, {}]", fields[0].ty, fields[1].ty)
+		};
+		let hook = format!("\tdef _key_snapshot(self) -> _std.Snapshot:\n\t\treturn _std.record_key(self, {args})\n");
+		let _ = write!(self.py, "{}\n\n", record_class(&name, "_Record", "", &fields, &[hook]));
 		let _ = write!(
 			self.glue,
 			"fn r_{c}(o: *mut PyObject, s: &mut rt::Scope) -> R<crate::{c}> {{\n\t{read}\n}}\n\nfn w_{c}(v: crate::{c}) -> R<Obj> {{\n\t{write}\n}}\n\n"
@@ -1387,9 +1442,9 @@ impl<'a> Gen<'a> {
 	}
 
 	/// The glue of an option struct `c` holding `inner`, as `r_<name>` and `w_<name>`.
-	fn option(&mut self, name: &str, c: &str, inner: &Type) {
-		let mut read = self.lift(inner, "o", "take");
-		let mut write = self.lower(inner, "v.value");
+	fn option(&mut self, mode: Mode, name: &str, c: &str, inner: &Type) {
+		let mut read = self.lift_mode(inner, "o", "take", mode);
+		let mut write = self.lower_mode(inner, "v.value", mode);
 		// An `Option` inside is the runtime's, holding its `T` or `None`.
 		if let Type::Option(_) = strip_box(inner) {
 			let t = self.register("OPTION", "_std.Option".to_string());
@@ -1405,16 +1460,21 @@ impl<'a> Gen<'a> {
 	}
 
 	/// The glue of a tuple struct `c`, element by element, as `r_<name>` and `w_<name>`.
-	fn tuple(&mut self, name: &str, c: &str, elements: &[Type]) {
+	fn tuple(&mut self, mode: Mode, name: &str, c: &str, elements: &[Type]) {
 		let n = elements.len();
 		let mut reads = Vec::new();
 		let mut fields = Vec::new();
 		let mut writes = Vec::new();
 		for (k, ty) in elements.iter().enumerate() {
-			let lift = self.lift(ty, &format!("x{k}"), "take");
+			let mode = match mode {
+				Mode::Entry if k == 1 => Mode::Value,
+				Mode::Entry | Mode::TreeEntry => Mode::Key,
+				_ => mode,
+			};
+			let lift = self.lift_mode(ty, &format!("x{k}"), "take", mode);
 			reads.push(format!("let x{k} = rt::tuple_item(o, {k}, {n})?;"));
 			fields.push(format!("_{k}: {lift}?"));
-			writes.push(self.lower(ty, &format!("v._{k}")));
+			writes.push(self.lower_mode(ty, &format!("v._{k}"), mode));
 		}
 		let _ = write!(
 			self.glue,
@@ -1428,7 +1488,7 @@ impl<'a> Gen<'a> {
 	/// The glue of a `Result` struct `c` of `ok` and `err`, as `r_<name>` and `w_<name>`: the
 	/// runtime's `Ok` holding its value, or its `Err` holding its error, of which a `()` is
 	/// `None` and no field of the struct.
-	fn result(&mut self, name: &str, c: &str, ok: &Type, err: &Type) {
+	fn result(&mut self, mode: Mode, name: &str, c: &str, ok: &Type, err: &Type) {
 		let t_ok = self.register("OK", "_std.Ok".to_string());
 		let t_err = self.register("ERR", "_std.Err".to_string());
 		// Each side's field of the struct, read from `x`, or zeroed while the other holds.
@@ -1440,10 +1500,10 @@ impl<'a> Gen<'a> {
 				"rt::none()".to_string(),
 			),
 			ty => (
-				format!("let {field} = {}?;", self.lift(ty, "x", "take")),
+				format!("let {field} = {}?;", self.lift_mode(ty, "x", "take", mode)),
 				format!(", {field}"),
 				format!(", {field}: unsafe {{ std::mem::zeroed() }}"),
-				self.lower(ty, &format!("v.{field}")),
+				self.lower_mode(ty, &format!("v.{field}"), mode),
 			),
 		};
 		let (read_value, value, no_value, write_value) = side(ok, "value");
@@ -1465,12 +1525,19 @@ impl<'a> Gen<'a> {
 
 	/// The glue of a `Vec`'s array `c`, as `r_<name>` and `w_<name>`: a `dict` of its pairs or
 	/// a `set` of its items for the `native` map or set that crosses as one.
-	fn list(&mut self, name: &str, c: &str, elem: &Type, native: Option<Collection>) {
+	fn list(&mut self, mode: Mode, name: &str, c: &str, elem: &Type, native: Option<Collection>) {
 		// An array's items are behind its pointer, which Rust only reads.
-		let read = self.lift(elem, "o", "false");
-		let write = self.lower(elem, "e");
+		let item = match native {
+			Some(Collection::HashSet | Collection::BTreeSet | Collection::Array(_)) => Mode::Key,
+			Some(Collection::HashMap) => Mode::Entry,
+			Some(Collection::BTreeMap) => Mode::TreeEntry,
+			_ => mode,
+		};
+		let read = self.lift_mode(elem, "o", "false", item);
+		let write = self.lower_mode(elem, "e", item);
 		let (read_fn, write_fn) = match native {
 			Some(Collection::HashMap) => ("map_in", "dict_out"),
+			Some(Collection::BTreeMap) => ("map_in", "list_out"),
 			Some(Collection::HashSet) => ("list_in", "set_out"),
 			_ => ("list_in", "list_out"),
 		};
@@ -1562,8 +1629,18 @@ impl<'a> Gen<'a> {
 		}
 		// An opaque value compares through Rust, as an object does; a record compares its
 		// fields, as `record_class` writes.
-		if (object || opaque) && t.eq {
-			rust2_c::keys::trait_member(&mut self.locked, shown, "PartialEq", "__eq__");
+		let custom = !object
+			&& !opaque
+			&& t.eq && t.hash
+			&& !(t.derived_eq && t.derived_hash)
+			&& self.key_kind(ty) != keys::Kind::Refused;
+		if custom {
+			self.native(&format!("{bare}_hash"),1,&format!("let this = {this}?;\n\t\t{status}let ret = rt::call(|| crate::{c_}_hash(&this{arg}));{}\n\t\ts.done();\n\t\trt::uint_out(ret)",check("hash")));
+			self.natives.push(format!(
+				"@_staticmethod\ndef {bare}_hash(this: {class}, /) -> _int: ...\n"
+			));
+		}
+		if (object || opaque || custom) && t.eq {
 			let other = match object {
 				true => self.lift(
 					&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone())),
@@ -1585,10 +1662,13 @@ impl<'a> Gen<'a> {
 					check("__eq__")
 				),
 			);
-			// Python makes a class that defines `__eq__` alone unhashable, as `Eq` without `Hash` is.
-			body.python.push(format!(
+			if !custom {
+				rust2_c::keys::trait_member(&mut self.locked, shown, "PartialEq", "__eq__");
+				// Python makes a class that defines `__eq__` alone unhashable, as `Eq` without `Hash` is.
+				body.python.push(format!(
 				"\tdef __eq__(self, other: _object) -> _bool:\n\t\treturn _isinstance(other, {class}) and _n.{bare}_eq(self, other)\n"
 			));
+			}
 			self.natives.push(format!(
 				"@_staticmethod\ndef {bare}_eq(this: {class}, other: {class}, /) -> _bool: ...\n"
 			));
@@ -1761,7 +1841,8 @@ impl<'a> Gen<'a> {
 		let ty = Type::Record(i);
 		let mut body = Body::default();
 		if record.opaque.is_some() {
-			body.python.push("\t__slots__ = ()\n".to_string());
+			body.python
+				.push("\t__slots__ = ()\n\t_rust2_opaque = True\n".to_string());
 		}
 		self.traits(&ty, &c, record.traits, &mut body);
 		let owner = Ty::Struct(c.clone());
@@ -1795,9 +1876,11 @@ impl<'a> Gen<'a> {
 				},
 				ty: self.py_field(&f.ty),
 				docs: deprecation(&f.docs, f.deprecated.as_deref()),
-				eq: compare(abi, &f.ty),
+				eq: abi.api.holds_float(&f.ty) || f.ty.holds_block(),
 			})
 			.collect();
+		body.python
+			.extend(self.key_hook(&ty, &c, record.traits, &record.fields));
 		let docs = deprecation(&format!("{rust}\n\n{}", record.docs), record.deprecated.as_deref());
 		let _ = write!(
 			self.py,
@@ -1866,6 +1949,7 @@ impl<'a> Gen<'a> {
 			for (v, member) in e.variants.iter().zip(&data) {
 				rust2_c::keys::variant(&mut self.locked, &e.shown, &v.name, &format!("{name}.{member}"));
 			}
+			body.python.extend(self.key_hook(&ty, &c, e.traits, &[]));
 			let entries: String = (e.variants.iter().zip(&data))
 				.map(|(v, member)| format!("\t{member} = {}\n", v.discriminant))
 				.collect();
@@ -1924,13 +2008,19 @@ impl<'a> Gen<'a> {
 					},
 					ty: self.py_field(&f.ty),
 					docs: f.docs.clone(),
-					eq: compare(abi, &f.ty),
+					eq: abi.api.holds_float(&f.ty) || f.ty.holds_block(),
 				})
 				.collect();
 			let _ = write!(
 				self.py,
 				"{}\n\n{class}.__name__ = \"{vname}\"\n{class}.__qualname__ = \"{name}.{vname}\"\nif not _typing.TYPE_CHECKING:\n\t{name}.{vname} = {class}\n\n\n",
-				record_class(&class, &format!("{name}, _Record"), "", &fields, &[])
+				record_class(
+					&class,
+					&format!("{name}, _Record"),
+					"",
+					&fields,
+					&self.key_hook(&ty, &c, e.traits, &variant.fields)
+				)
 			);
 			// A value of a variant the library's target lacks is refused as it crosses.
 			let missing = match abi.cfg(variant.on) {
@@ -1988,7 +2078,7 @@ impl<'a> Gen<'a> {
 		self.register(&c, name.clone());
 		let ty = Type::Object(i);
 		let mut body = Body {
-			python: vec!["\t__slots__ = ()\n".to_string()],
+			python: vec!["\t__slots__ = ()\n\t_rust2_handle = True\n".to_string()],
 			..Body::default()
 		};
 		self.traits(&ty, &c, object.traits, &mut body);
@@ -2711,6 +2801,9 @@ impl<'a> Gen<'a> {
 			// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
 			let call = match abi.leaf(function, owner_ty) {
 				true => format!("rt::leaf(|| {call})"),
+				false if function.no_foreign_callback && !abi.effectful_glue(function, owner_ty) => {
+					format!("rt::detached(true, || {call})")
+				}
 				false => format!("rt::call(|| {call})"),
 			};
 			stmts.push(format!(
@@ -3184,75 +3277,11 @@ fn number(ty: &Type) -> &'static str {
 	}
 }
 
-/// Whether `ty` is a `HashMap` or `HashSet` that crosses as Python's own `dict` or `set`, as
-/// [`abi::native_key`] says: Python compares a `str` by its code points, as Rust's `Eq` does.
-fn native(ty: &Type) -> bool {
-	matches!(ty, Type::List(collection, inner) if abi::native_key(collection, inner, true).is_some())
-}
-
-/// The [`UNORDERED`] helpers `body` calls, with each helper they call, in definition order.
-fn unordered_helpers(body: &str) -> String {
-	let calls = |name: &str| {
-		(body.match_indices(&format!("{name}(")))
-			.any(|(i, _)| !body[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.'))
-	};
-	let mut used: BTreeSet<&str> = (UNORDERED.iter())
-		.map(|(name, ..)| *name)
-		.filter(|name| calls(name))
-		.collect();
-	// Each helper's callees sit before it, so one pass from the end reaches them all.
-	for (name, callees, _) in UNORDERED.iter().rev() {
-		if used.contains(name) {
-			used.extend(callees.iter().copied());
-		}
-	}
-	(UNORDERED.iter())
-		.filter(|(name, ..)| used.contains(name))
-		.map(|(.., def)| *def)
-		.collect()
-}
-
 /// The key and value of a map's pair.
 fn pair_of(pair: &Type) -> (&Type, &Type) {
 	match pair {
 		Type::Tuple(kv) if kv.len() == 2 => (&kv[0], &kv[1]),
 		other => unreachable!("a map's pair is {other:?}"),
-	}
-}
-
-/// How a record or variant compares its field of `ty`, unless by its own `==`: through
-/// `_same` where it holds a float, or a block, which may be a buffer passed in whose own `==`
-/// compares item by item, and by [`Unordered`] where it holds a hash collection crossing as a list.
-fn compare(abi: &Abi, ty: &Type) -> Option<Unordered> {
-	Unordered::of(ty, Nesting::Each)
-		.or_else(|| (abi.api.holds_float(ty) || ty.holds_block()).then_some(Unordered::Same))
-}
-
-/// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them; `depth`
-/// names the parameters of each lambda inside apart.
-fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
-	let by = |eq: &Unordered| match eq {
-		Unordered::Same => "_same".to_string(),
-		eq => format!(
-			"lambda a{depth}, b{depth}: {}",
-			equal(eq, &format!("a{depth}"), &format!("b{depth}"), depth + 1)
-		),
-	};
-	match eq {
-		Unordered::Same => format!("_same({a}, {b})"),
-		Unordered::Set => format!("_hashset({a}, {b})"),
-		Unordered::Pairs(value) => format!("_hashmap({a}, {b}, {})", by(value)),
-		Unordered::Seq(item) => format!("_seq({a}, {b}, {})", by(item)),
-		Unordered::Map(value) => format!("_map({a}, {b}, {})", by(value)),
-		Unordered::Opt(value) => format!("_opt({a}, {b}, {})", by(value)),
-		Unordered::Wrapped(value) => format!("_some({a}, {b}, {})", by(value)),
-		Unordered::Res(ok, err) => format!("_res({a}, {b}, {}, {})", by(ok), by(err)),
-		Unordered::Tuple(elements) => {
-			let each: Vec<String> = (elements.iter().enumerate())
-				.map(|(i, e)| equal(e, &format!("{a}[{i}]"), &format!("{b}[{i}]"), depth))
-				.collect();
-			format!("({})", each.join(" and "))
-		}
 	}
 }
 
@@ -3263,8 +3292,8 @@ struct Slot {
 	/// Its Python annotation.
 	ty: String,
 	docs: String,
-	/// How it compares, as [`compare`] says, unless by its own `==`.
-	eq: Option<Unordered>,
+	/// Whether to compare through _same.
+	eq: bool,
 }
 
 /// The class `name` of a record, subclassing `bases`, as `@dataclass(slots=True,
@@ -3314,9 +3343,12 @@ fn record_class(name: &str, bases: &str, docs: &str, fields: &[Slot], members: &
 	// a value as equal to itself, so a NaN would equal itself and a numpy array would raise.
 	let eq: Vec<String> = fields
 		.iter()
-		.map(|f| match &f.eq {
-			Some(eq) => equal(eq, &format!("self.{}", f.name), &format!("other.{}", f.name), 0),
-			None => format!("self.{0} == other.{0}", f.name),
+		.map(|f| {
+			if f.eq {
+				format!("_same(self.{0}, other.{0})", f.name)
+			} else {
+				format!("self.{0} == other.{0}", f.name)
+			}
 		})
 		.collect();
 	let eq = match eq.is_empty() {

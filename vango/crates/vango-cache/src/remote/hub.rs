@@ -24,16 +24,31 @@ pub(crate) struct Client {
 	http: reqwest::Client,
 	base: String,
 	token: PathBuf,
+	cached: tokio::sync::Mutex<Option<(std::time::SystemTime, String)>>,
 }
 
 impl Client {
-	pub fn new(url: &str, token: PathBuf) -> Result<Self> {
+	pub fn new(url: &str, token: PathBuf, ca: Option<&Path>, identity: Option<&Path>) -> Result<Self> {
 		let base = url.trim_end_matches('/');
 		if !(base.starts_with("http://") || base.starts_with("https://")) {
 			return Err(Error::Invalid("hub URL must be http:// or https://"));
 		}
 		let keepalive = Duration::from_secs(10);
-		let http = reqwest::Client::builder()
+		let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+		if (ca.is_some() || identity.is_some()) && !base.starts_with("https://") {
+			return Err(Error::Invalid("remote TLS credentials require https://"));
+		}
+		if let Some(path) = ca {
+			let roots = reqwest::Certificate::from_pem_bundle(&std::fs::read(path)?).map_err(io::Error::other)?;
+			if roots.is_empty() {
+				return Err(Error::Invalid("empty remote CA bundle"));
+			}
+			builder = builder.tls_certs_only(roots);
+		}
+		if let Some(path) = identity {
+			builder = builder.identity(reqwest::Identity::from_pem(&std::fs::read(path)?).map_err(io::Error::other)?);
+		}
+		let http = builder
 			.http2_prior_knowledge()
 			.connect_timeout(CONNECT)
 			.http2_keep_alive_interval(keepalive)
@@ -45,15 +60,34 @@ impl Client {
 			http,
 			base: base.into(),
 			token,
+			cached: Default::default(),
 		})
 	}
 
 	async fn request(&self, method: Method, path: &str) -> std::result::Result<RequestBuilder, Fault> {
-		let token = tokio::fs::read_to_string(&self.token).await?;
+		let mut cache = self.cached.lock().await;
+		let metadata = tokio::fs::metadata(&self.token).await?;
+		let modified = metadata.modified()?;
+		if cache
+			.as_ref()
+			.is_none_or(|(stamp, token)| *stamp != modified || token.len() as u64 != metadata.len())
+		{
+			*cache = Some((modified, tokio::fs::read_to_string(&self.token).await?));
+		}
+		let (_, token) = cache.as_ref().expect("loaded token");
 		Ok(self
 			.http
 			.request(method, format!("{}{path}", self.base))
 			.bearer_auth(token.trim()))
+	}
+
+	async fn execute(&self, request: RequestBuilder) -> std::result::Result<reqwest::Response, Fault> {
+		let response = request.send().await?;
+		// Rotation may replace a token within one filesystem timestamp tick.
+		if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+			self.cached.lock().await.take();
+		}
+		Ok(response)
 	}
 
 	pub async fn probe(&self) -> bool {
@@ -65,7 +99,7 @@ impl Client {
 			.request(Method::DELETE, &format!("/v1/{}/lease/{lease}", namespace.as_str()))
 			.await
 		{
-			let _ = request.send().await;
+			let _ = self.execute(request.timeout(stream::IDLE)).await;
 		}
 	}
 
@@ -82,7 +116,7 @@ impl Client {
 				.await?;
 			let batch = serde_json::to_vec(batch).map_err(Error::from)?;
 			let request = request.header(http::header::CONTENT_TYPE, "application/json");
-			let response = status(request.body(batch).send().await?)?;
+			let response = status(self.execute(request.body(batch)).await?)?;
 			let found: Vec<Digest> =
 				serde_json::from_slice(&small_body(response, FRAME).await?).map_err(Error::from)?;
 			missing.extend(found);
@@ -145,10 +179,12 @@ impl Client {
 		let request = self
 			.request(Method::PUT, &format!("/v1/{}/ac/{key}", namespace.as_str()))
 			.await?;
-		let response = request
-			.header(http::header::CONTENT_ENCODING, CODEC.name())
-			.body(reqwest::Body::wrap(body))
-			.send()
+		let response = self
+			.execute(
+				request
+					.header(http::header::CONTENT_ENCODING, CODEC.name())
+					.body(reqwest::Body::wrap(body)),
+			)
 			.await?;
 		if response.status() == reqwest::StatusCode::CONFLICT {
 			return Err(Fault::Omitted);
@@ -163,7 +199,7 @@ impl RemoteCas for Client {
 		let request = self
 			.request(Method::GET, &format!("/v1/{}/ac/{key}", namespace.as_str()))
 			.await?;
-		let response = match status(request.send().await?) {
+		let response = match status(self.execute(request).await?) {
 			Err(Fault::Gone) => return Ok(None),
 			response => response?,
 		};
@@ -201,7 +237,7 @@ impl RemoteCas for Client {
 				&format!("/v1/{}/lease/{lease}/{ordinal}", namespace.as_str()),
 			)
 			.await?;
-		let response = status(request.send().await?)?;
+		let response = status(self.execute(request).await?)?;
 		let dest = dest.to_path_buf();
 		stream::consume(http::Response::from(response).into_body(), move |reader| {
 			write_blob(&mut CODEC.decoder(reader)?, &dest, digest, size).map_err(io::Error::other)
@@ -218,7 +254,7 @@ impl RemoteCas for Client {
 		let request = self
 			.request(Method::GET, &format!("/v1/{}/inputs/{invocation}", namespace.as_str()))
 			.await?;
-		let body = small_body(status(request.send().await?)?, 4 * FRAME + 1024).await?;
+		let body = small_body(status(self.execute(request).await?)?, 4 * FRAME + 1024).await?;
 		Ok(serde_json::from_slice(&body).map_err(Error::from)?)
 	}
 }

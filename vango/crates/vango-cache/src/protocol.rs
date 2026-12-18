@@ -85,11 +85,12 @@ pub(crate) enum Request {
 		#[serde(default)]
 		query: InputQuery,
 	},
+	#[serde(rename = "ClaimV3")]
 	Claim {
 		namespace: Namespace,
 		invocation: Digest,
 	},
-	#[serde(rename = "CommitV2")]
+	#[serde(rename = "CommitV3")]
 	Commit {
 		namespace: Namespace,
 		offer: Offer,
@@ -107,6 +108,8 @@ pub(crate) enum Restore {
 #[derive(Deserialize, Serialize)]
 pub(crate) enum Reply {
 	RemoteAvailable,
+	/// After a large output's raw BLAKE3 digest, omit its bytes. Ready requests them instead.
+	Omit,
 	Ready,
 	Status(Status),
 	Flushed(Uploads),

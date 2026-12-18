@@ -313,3 +313,20 @@ fn licenses_are_frozen_by_contents_and_unchanged_tags_need_no_rustdoc() {
 	let error = check(&scratch.repo, "HEAD").unwrap_err().to_string();
 	assert!(error.contains("changes LICENSE-MIT under 0.2.0"), "{error}");
 }
+
+#[test]
+fn semver_workspaces_are_isolated_and_reuse_clean_paths() {
+	let root = tempfile::tempdir().unwrap();
+	let create = || workspace::create(root.path(), "baseline").unwrap();
+	let first = create();
+	let path = first.path().to_owned();
+	assert!(path.starts_with(root.path().canonicalize().unwrap()));
+	std::fs::write(path.join("edit"), "changed").unwrap();
+	let second = create();
+	assert!(!second.path().join("edit").exists());
+	drop(first);
+	let next = create();
+	assert_eq!(next.path(), path);
+	assert!(!next.path().join("edit").exists());
+	assert!(second.path().is_dir());
+}

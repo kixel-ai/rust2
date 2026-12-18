@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use super::ir::{Access, Collection, Family, Int, Mutability, Receiver, Type};
+use super::ir::{Access, Api, Arg, Collection, Family, Function, Int, Mutability, Read, Receiver, Type};
 use super::{
 	Arm, BoundKind, Expr, FnId, Kind, Num, Op, Owner, Pat, Piece, Spec, Step, Transcript, bound, each_expr, unref, walk,
 };
@@ -17,17 +17,17 @@ const PRELUDE: &str = r#"
 const _decoder = new TextDecoder();
 
 /** Bytes as UTF-8 text, what is not replaced. */
-export function _text(data: Uint8Array | std.Bytes): string {
+export function _text(data: Uint8Array | std.Bytes | std.ReadonlyBytes): string {
 	return _decoder.decode(data.slice());
 }
 
 /** Text's length in UTF-8 bytes, as Rust's `len`. */
-export function _utf8Len(text: std.Str): number {
+export function _utf8Len(text: std.Str | std.StrRef): number {
 	return text.utf8().length;
 }
 
 /** Text as Rust's `Debug` prints it. */
-export function _quoted(s: std.Str): string {
+export function _quoted(s: std.Str | std.StrRef): string {
 	let out = '"';
 	for (const c of String(s)) {
 		switch (c) {
@@ -183,15 +183,402 @@ export function _held(): number {
 export function _free(kept = 0): void {
 	while (_temps.length > kept) _temps.pop()![Symbol.dispose]();
 }
+
+/** Owned Rust value nodes backing mutated locals, disposed when the script ends. */
+const _owned: Disposable[] = [];
+
+/** Register an owned mutable value ref to be disposed when the script finishes. */
+export function _own<T extends Disposable>(value: T): T {
+	_owned.push(value);
+	return value;
+}
+
+/** Dispose all owned mutable value refs in reverse creation order. */
+export function _dropOwned(): void {
+	while (_owned.length > 0) _owned.pop()![Symbol.dispose]();
+}
 "#;
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum BackKind {
+	Object,
+	Bytes,
+	Str,
+	Value(Type),
+}
+
+struct TwinShape {
+	receiver_ref: Option<(Mutability, Type)>,
+	param_ref: Vec<Option<(Mutability, bool, Type)>>,
+	returns: Vec<Option<(BackKind, bool)>>,
+}
+
+fn held_objects(api: &Api) -> Vec<bool> {
+	let mut held = vec![false; api.objects.len()];
+	let all = (api.records.iter().flat_map(|r| &r.methods))
+		.chain(api.enums.iter().flat_map(|e| &e.methods))
+		.chain(api.objects.iter().flat_map(|o| &o.methods))
+		.chain(&api.functions);
+	for f in all.filter(|f| f.lends_mut) {
+		if let Type::Object(j) = f.ok {
+			held[j] = true;
+		}
+	}
+	held
+}
+
+fn auto_copy(api: &Api, ty: &Type) -> bool {
+	match ty {
+		Type::Record(i) => {
+			let r = &api.records[*i];
+			r.traits.copy && !r.traits.borrows
+		}
+		Type::Enum(i) => {
+			let e = &api.enums[*i];
+			e.traits.copy && !e.traits.borrows
+		}
+		Type::Object(i) => {
+			let o = &api.objects[*i];
+			o.copy && !o.traits.borrows
+		}
+		Type::Option(inner) => auto_copy(api, inner),
+		Type::Result(ok, err) => auto_copy(api, ok) && auto_copy(api, err),
+		Type::Tuple(parts) => parts.iter().all(|p| auto_copy(api, p)),
+		Type::List(Collection::Array(_), inner) => auto_copy(api, inner),
+		Type::Unit
+		| Type::Bool
+		| Type::Int(_)
+		| Type::NonZero(_)
+		| Type::U128
+		| Type::I128
+		| Type::NonZeroU128
+		| Type::NonZeroI128
+		| Type::F32
+		| Type::F64
+		| Type::Char
+		| Type::Duration
+		| Type::Array(_)
+		| Type::SocketAddr(_)
+		| Type::IpAddr(_)
+		| Type::Range(_)
+		| Type::Bound(_)
+		| Type::Bounds(_) => true,
+		_ => false,
+	}
+}
+
+fn mutable_value(ty: &Type) -> bool {
+	matches!(ty, Type::List(Collection::Array(_), _))
+		|| !matches!(ty, Type::Vec | Type::String | Type::Bytes | Type::List(_, _))
+}
+
+fn refable(api: &Api, held: &[bool], i: usize) -> bool {
+	let o = &api.objects[i];
+	o.opaque.is_none() && !auto_copy(api, &Type::Object(i)) && !held[i]
+}
+
+fn each_type(ty: &Type, f: &mut impl FnMut(&Type)) {
+	f(ty);
+	match ty {
+		Type::Option(a) | Type::Box(a) | Type::Arc(a) | Type::Ref(_, a) | Type::List(_, a) => each_type(a, f),
+		Type::Result(a, b) => {
+			each_type(a, f);
+			each_type(b, f);
+		}
+		Type::Tuple(parts) => parts.iter().for_each(|p| each_type(p, f)),
+		_ => {}
+	}
+}
+
+fn referent(api: &Api, held: &[bool], ty: &Type, m: Mutability) -> Option<BackKind> {
+	match ty {
+		Type::Object(i) => return refable(api, held, *i).then_some(BackKind::Object),
+		Type::Str => return Some(BackKind::Str),
+		Type::Slice => return Some(BackKind::Bytes),
+		_ if m == Mutability::Mut && !mutable_value(ty) => return None,
+		_ => {}
+	}
+	let mut handles = Vec::new();
+	api.handles(ty, &mut handles, &mut Vec::new());
+	let mut value = handles.into_iter().all(|i| {
+		let o = &api.objects[i];
+		o.send && o.sync && o.opaque.is_none() && !o.traits.borrows && !held[i]
+	});
+	each_type(ty, &mut |part| {
+		value &=
+			!matches!(
+				part,
+				Type::Ref(..)
+					| Type::Reader | Type::Waker
+					| Type::Path | Type::Callback(..)
+					| Type::Closure(_)
+					| Type::Future | Type::ValueFuture(_)
+					| Type::PayloadFuture(_)
+					| Type::List(Collection::Iter | Collection::IterRef, _)
+			);
+	});
+	value.then(|| BackKind::Value(ty.clone()))
+}
+
+fn fn_slots(f: &Function) -> Vec<(&Type, Vec<Arg>)> {
+	let mut out = Vec::new();
+	let mut idx = 0usize;
+	let lenders_of = |n: usize| -> Vec<Arg> {
+		if let Some(loan) = f.loans.get(n) {
+			loan.lenders.clone()
+		} else if n == 0 {
+			f.lenders.clone()
+		} else {
+			Vec::new()
+		}
+	};
+	match &f.ok {
+		Type::Tuple(elems) => {
+			for e in elems {
+				out.push((e, lenders_of(idx)));
+				idx += 1;
+			}
+		}
+		ok => {
+			out.push((ok, lenders_of(idx)));
+			idx += 1;
+		}
+	}
+	if let Some(err) = &f.err {
+		out.push((err, lenders_of(idx)));
+	}
+	out
+}
+
+fn view_value(api: &Api, ty: &Type, seen: &mut Vec<(bool, usize)>) -> bool {
+	match ty {
+		Type::Record(i) => {
+			let r = &api.records[*i];
+			!r.traits.borrows
+				&& (seen.contains(&(false, *i)) || {
+					seen.push((false, *i));
+					r.fields.iter().all(|f| view_value(api, &f.ty, seen))
+				})
+		}
+		Type::Enum(i) => {
+			let e = &api.enums[*i];
+			!e.traits.borrows
+				&& (seen.contains(&(true, *i)) || {
+					seen.push((true, *i));
+					e.variants
+						.iter()
+						.flat_map(|v| &v.fields)
+						.all(|f| view_value(api, &f.ty, seen))
+				})
+		}
+		Type::List(
+			Collection::Vec
+			| Collection::Slice
+			| Collection::Box
+			| Collection::Array(_)
+			| Collection::VecDeque
+			| Collection::SmallVec(_),
+			t,
+		)
+		| Type::Box(t)
+		| Type::Option(t) => view_value(api, t, seen),
+		Type::Result(ok, err) => view_value(api, ok, seen) && view_value(api, err, seen),
+		Type::Tuple(parts) => parts.iter().all(|t| view_value(api, t, seen)),
+		Type::String | Type::Vec | Type::Bytes | Type::PathBuf | Type::Range(_) => true,
+		Type::Object(_) => false,
+		_ => auto_copy(api, ty),
+	}
+}
+
+fn call_view(api: &Api, f: &Function, n: usize) -> bool {
+	let param = &f.params[n];
+	let Type::Ref(Mutability::Not, inner) = &param.ty else {
+		return false;
+	};
+	let slots = fn_slots(f);
+	if f.future
+		|| param.interned
+		|| (f.access == Access::Call
+			&& (matches!(f.ok, Type::Tuple(_)) || f.err.is_some())
+			&& f.loans.len() != slots.len())
+		|| slots.iter().any(|(_, lenders)| lenders.contains(&Arg::Param(n)))
+	{
+		return false;
+	}
+	match &**inner {
+		Type::Str | Type::Slice => true,
+		Type::Record(_) | Type::List(Collection::Slice, _) => {
+			!auto_copy(api, inner) && view_value(api, inner, &mut Vec::new())
+		}
+		_ => false,
+	}
+}
+
+fn twin_shape(api: &Api, held: &[bool], f: &Function, owner: Option<Owner>) -> Option<TwinShape> {
+	if f.lends_mut {
+		return None;
+	}
+	let owner_ty = owner.and_then(|o| match o {
+		Owner::Record(i) => Some(Type::Record(i)),
+		Owner::Enum(i) => Some(Type::Enum(i)),
+		Owner::Object(i) => Some(Type::Object(i)),
+		Owner::Free => None,
+	});
+	let recv_m = match f.receiver {
+		Some(Receiver::Mut) => Some(Mutability::Mut),
+		Some(Receiver::Ref) => Some(Mutability::Not),
+		_ => None,
+	};
+	let mut receiver = match (recv_m, &owner_ty) {
+		(Some(m), Some(ty)) => referent(api, held, ty, m).map(|k| (m, k, ty.clone())),
+		_ => None,
+	};
+	let mut params: Vec<Option<(Mutability, BackKind, Type)>> = f
+		.params
+		.iter()
+		.map(|p| match &p.ty {
+			Type::Ref(m, inner) if !p.interned => referent(api, held, inner, *m).map(|k| (*m, k, (**inner).clone())),
+			_ => None,
+		})
+		.collect();
+	let unaligned = matches!(
+		f.access,
+		Access::Field {
+			read: Read::Copy | Read::Take,
+			through: false,
+			..
+		}
+	);
+	let slots = fn_slots(f);
+	let returns: Vec<Option<(BackKind, bool)>> = slots
+		.iter()
+		.enumerate()
+		.map(|(n, (ty, lenders))| {
+			let lent = !f.future
+				&& !f.loans.get(n).is_some_and(|loan| loan.converted)
+				&& !unaligned
+				&& !lenders.is_empty()
+				&& lenders.iter().all(|arg| match arg {
+					Arg::Receiver => receiver.is_some(),
+					Arg::Param(n) => params[*n].is_some(),
+					Arg::Unpassed => false,
+					Arg::Static => true,
+				});
+			let (borrow, optional) = match ty {
+				Type::Option(inner) => (&**inner, true),
+				ok => (*ok, false),
+			};
+			match borrow {
+				Type::Ref(m, inner) if lent && (*m == Mutability::Mut || !auto_copy(api, inner)) => {
+					let kind = match (*m, &**inner) {
+						(Mutability::Not, Type::Bytes) => Some(BackKind::Bytes),
+						_ => referent(api, held, inner, *m),
+					};
+					kind.map(|k| (k, optional))
+				}
+				_ => None,
+			}
+		})
+		.collect();
+	let copies = |k: &Option<(Mutability, BackKind, Type)>, arg: Arg| {
+		matches!(k, Some((_, BackKind::Value(ty), _)) if auto_copy(api, ty))
+			&& !slots
+				.iter()
+				.zip(&returns)
+				.any(|((_, lenders), back)| back.is_some() && lenders.contains(&arg))
+	};
+	if f.receiver == Some(Receiver::Ref) && copies(&receiver, Arg::Receiver) {
+		receiver = None;
+	}
+	for (n, p) in params.iter_mut().enumerate() {
+		if matches!(f.params[n].ty, Type::Ref(Mutability::Not, _)) && copies(p, Arg::Param(n)) {
+			*p = None;
+		}
+	}
+	let any_ret = returns.iter().any(Option::is_some);
+	if (receiver.is_none() && params.iter().all(Option::is_none) && !any_ret) || (f.lends && returns[0].is_none()) {
+		return None;
+	}
+	let param_ref = params
+		.into_iter()
+		.enumerate()
+		.map(|(n, p)| p.map(|(m, _, ty)| (m, call_view(api, f, n), ty)))
+		.collect();
+	Some(TwinShape {
+		receiver_ref: receiver.map(|(m, _, ty)| (m, ty)),
+		param_ref,
+		returns,
+	})
+}
+
+/// The C stem for a non-Record/Enum value type in `index.ts` (mirroring `abi::exact`).
+fn value_stem(t: &Transcript, ty: &Type) -> String {
+	match ty {
+		Type::Unit => "unit".to_string(),
+		Type::Bool => "bool".to_string(),
+		Type::Int(i) => i.rust().to_string(),
+		Type::NonZero(i) => format!("non_zero_{}", i.rust()),
+		Type::U128 => "u128".to_string(),
+		Type::I128 => "i128".to_string(),
+		Type::NonZeroU128 => "non_zero_u128".to_string(),
+		Type::NonZeroI128 => "non_zero_i128".to_string(),
+		Type::F32 => "f32".to_string(),
+		Type::F64 => "f64".to_string(),
+		Type::Char => "char".to_string(),
+		Type::Str => "str".to_string(),
+		Type::String => "string".to_string(),
+		Type::Slice => "slice_u8".to_string(),
+		Type::Vec => "vec_u8".to_string(),
+		Type::Bytes => "bytes".to_string(),
+		Type::Duration => "duration".to_string(),
+		Type::Array(n) => format!("array_u8_{n}"),
+		Type::PathBuf => "path_buf".to_string(),
+		Type::SocketAddr(Family::Any) => "socket_addr".to_string(),
+		Type::SocketAddr(Family::V4) => "socket_addr_v4".to_string(),
+		Type::SocketAddr(Family::V6) => "socket_addr_v6".to_string(),
+		Type::IpAddr(Family::Any) => "ip_addr".to_string(),
+		Type::IpAddr(Family::V4) => "ipv4_addr".to_string(),
+		Type::IpAddr(Family::V6) => "ipv6_addr".to_string(),
+		Type::Option(inner) => format!("option_{}", value_stem(t, inner)),
+		Type::Result(ok, err) => format!("result_{}_{}", value_stem(t, ok), value_stem(t, err)),
+		Type::Tuple(parts) => format!(
+			"tuple_{}",
+			parts.iter().map(|p| value_stem(t, p)).collect::<Vec<_>>().join("_")
+		),
+		Type::List(c, inner) => {
+			let kind = match c {
+				Collection::Vec => "vec".to_string(),
+				Collection::Slice => "slice".to_string(),
+				Collection::Box => "box_slice".to_string(),
+				Collection::Array(n) => format!("array_{n}"),
+				Collection::BTreeSet => "btree_set".to_string(),
+				Collection::BTreeMap => "btree_map".to_string(),
+				Collection::HashSet => "hash_set".to_string(),
+				Collection::HashMap => "hash_map".to_string(),
+				Collection::VecDeque => "vec_deque".to_string(),
+				Collection::BinaryHeap => "binary_heap".to_string(),
+				Collection::SmallVec(n) => format!("small_vec_{n}"),
+				Collection::JsonMap => "json_map".to_string(),
+				Collection::Iter | Collection::IterRef => "iter".to_string(),
+			};
+			format!("{kind}_{}", value_stem(t, inner))
+		}
+		Type::Record(_) | Type::Enum(_) | Type::Object(_) => t.type_name(LANGUAGE, ty).to_string(),
+		Type::Box(inner) | Type::Arc(inner) | Type::Ref(_, inner) => value_stem(t, inner),
+		other => panic!("value_stem of {other:?}"),
+	}
+}
 
 /// The TypeScript module of `t`'s script.
 pub(crate) fn emit(t: &Transcript, binding: Binding) -> String {
+	let held = held_objects(&t.api);
 	let mut e = Emitter {
 		t,
+		held,
 		p64: binding != Binding::Web,
-		depth: 1,
+		depth: 2,
 		mutated: Vec::new(),
+		mutated_refs: Vec::new(),
 		fresh: 0,
 		closures: 0,
 		modules: BTreeSet::new(),
@@ -199,8 +586,9 @@ pub(crate) fn emit(t: &Transcript, binding: Binding) -> String {
 		temps: false,
 		marks: Vec::new(),
 		places: Vec::new(),
+		ref_places: Vec::new(),
 	};
-	mutated(&t.steps, t, &mut e.mutated);
+	mutated(&t.steps, t, &e.held, &mut e.mutated, &mut e.mutated_refs);
 	let body = e.steps(&t.steps);
 	let dir = match binding {
 		Binding::Web => "web",
@@ -217,24 +605,56 @@ pub(crate) fn emit(t: &Transcript, binding: Binding) -> String {
 		let _ = writeln!(out, "import * as {module} from \"./{dir}/{module}.ts\";");
 	}
 	out.push_str(PRELUDE);
-	out.push_str("\nexport async function script(): Promise<void> {\n");
+	out.push_str("\nexport async function script(): Promise<void> {\n\ttry {\n");
 	out.push_str(&body);
-	out.push_str("}\n");
+	out.push_str("\t} finally {\n\t\t_dropOwned();\n\t}\n}\n");
 	out
 }
 
-/// The locals a call takes `&mut` that are values, not objects: each is a `std.Place`,
-/// whose `v` the script reads.
-fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>) {
+/// Partition mutated value locals into `places` (mutable containers still using `std.Place<T>`)
+/// and `refs` (non-container values mutated in place through `std.OwnedRefMut<T>`).
+fn mutated(steps: &[Step], t: &Transcript, held: &[bool], places: &mut Vec<String>, refs: &mut Vec<String>) {
 	let mut visit = |expr: &Expr| {
 		walk(expr, &mut |e| {
-			if let Kind::Call(id, _, args) = &e.kind {
-				for (arg, param) in args.iter().zip(&t.function(*id).params) {
+			if let Kind::Call(id, receiver, args) = &e.kind {
+				let f = t.function(*id);
+				let twin = twin_shape(
+					&t.api,
+					held,
+					f,
+					match id.owner {
+						Owner::Free => None,
+						o => Some(o),
+					},
+				);
+				if let (
+					Some(r),
+					Some(TwinShape {
+						receiver_ref: Some((Mutability::Mut, _)),
+						..
+					}),
+				) = (receiver, &twin)
+					&& let Kind::Var(name) = &r.kind
+					&& matches!(id.owner, Owner::Record(_) | Owner::Enum(_))
+					&& !refs.contains(name)
+				{
+					refs.push(name.clone());
+				}
+				for (k, (arg, param)) in args.iter().zip(&f.params).enumerate() {
 					if let (Kind::Var(name), Type::Ref(Mutability::Mut, inner)) = (&arg.kind, &param.ty)
 						&& !matches!(**inner, Type::Object(_) | Type::Reader)
-						&& !out.contains(name)
 					{
-						out.push(name.clone());
+						let is_ref = twin
+							.as_ref()
+							.and_then(|tw| tw.param_ref.get(k))
+							.is_some_and(Option::is_some);
+						if is_ref {
+							if !refs.contains(name) {
+								refs.push(name.clone());
+							}
+						} else if !places.contains(name) {
+							places.push(name.clone());
+						}
 					}
 				}
 			}
@@ -256,11 +676,14 @@ pub(crate) enum Binding {
 
 struct Emitter<'t> {
 	t: &'t Transcript,
+	held: Vec<bool>,
 	/// Whether `usize` and `isize` are 64 bits, and so wide.
 	p64: bool,
 	depth: usize,
-	/// The locals each a `std.Place`.
+	/// The locals each a `std.Place` (mutable containers without `_ref` twins).
 	mutated: Vec<String>,
+	/// The locals each an `OwnedRefMut` (non-container values mutated in place via `_ref` twins).
+	mutated_refs: Vec<String>,
 	fresh: usize,
 	/// How many closures the expression being written is inside, where nothing awaits.
 	closures: usize,
@@ -276,6 +699,8 @@ struct Emitter<'t> {
 	/// The names a pattern being written binds as places: each element's fresh name, the
 	/// local's, and its type.
 	places: Vec<(String, String, Type)>,
+	/// The names a pattern being written binds as `OwnedRefMut`s.
+	ref_places: Vec<(String, String, Type)>,
 }
 
 /// JavaScript's reserved words, and what the script itself names, which no local may be.
@@ -436,9 +861,81 @@ impl Emitter<'_> {
 		out
 	}
 
+	/// Whether `e` evaluates to a non-owning borrowed `Ref<Object>` (so not `Disposable`).
+	fn is_borrowed_object(&self, e: &Expr) -> bool {
+		match &e.kind {
+			Kind::Call(id, _, _) => {
+				let f = self.t.function(*id);
+				let owner = match id.owner {
+					Owner::Free => None,
+					o => Some(o),
+				};
+				twin_shape(&self.t.api, &self.held, f, owner)
+					.and_then(|tw| tw.returns.first().cloned().flatten())
+					.is_some_and(|(k, _)| k == BackKind::Object)
+			}
+			Kind::Unwrap(inner) => self.is_borrowed_object(inner),
+			_ => false,
+		}
+	}
+
+	fn holds_handles(&self, ty: &Type) -> bool {
+		let mut handles = Vec::new();
+		self.t.api.handles(ty, &mut handles, &mut Vec::new());
+		!handles.is_empty()
+	}
+
+	fn as_ref_call(&mut self, ty: &Type, v: &str) -> String {
+		match ty {
+			Type::Str => format!("api.strAsRef({v})"),
+			Type::Slice => format!("api.bufAsRef({v})"),
+			Type::Record(_) | Type::Enum(_) => {
+				let module = self.module(ty);
+				let m = if self.holds_handles(ty) { "intoRef" } else { "asRef" };
+				format!("{module}.{m}({v})")
+			}
+			_ => {
+				let stem = value_stem(self.t, ty);
+				let suffix = if self.holds_handles(ty) { "into_ref" } else { "as_ref" };
+				format!("api.{}({v})", camel(&format!("{stem}_{suffix}")))
+			}
+		}
+	}
+
+	fn as_mut_call(&mut self, ty: &Type, v: &str) -> String {
+		match ty {
+			Type::Record(_) | Type::Enum(_) => {
+				let module = self.module(ty);
+				let m = if self.holds_handles(ty) { "intoMut" } else { "asMut" };
+				format!("{module}.{m}({v})")
+			}
+			_ => {
+				let stem = value_stem(self.t, ty);
+				let suffix = if self.holds_handles(ty) { "into_mut" } else { "as_mut" };
+				format!("api.{}({v})", camel(&format!("{stem}_{suffix}")))
+			}
+		}
+	}
+
+	fn clone_ref_call(&mut self, ty: &Type, v: &str) -> String {
+		match ty {
+			Type::Record(_) | Type::Enum(_) => {
+				let module = self.module(ty);
+				format!("{module}.cloneRef({v})")
+			}
+			_ => {
+				let stem = value_stem(self.t, ty);
+				format!("api.{}({v})", camel(&format!("{stem}_clone_ref")))
+			}
+		}
+	}
+
 	/// `v`, the TypeScript of `e`, which a call lends: a temporary object disposed as the
 	/// statement ends, as Rust drops it.
 	fn lent(&mut self, e: &Expr, v: String) -> String {
+		if self.is_borrowed_object(e) {
+			return v;
+		}
 		let fresh = matches!(
 			e.kind,
 			Kind::Call(..) | Kind::Default | Kind::Clone(_) | Kind::Unwrap(_) | Kind::Local(..)
@@ -485,6 +982,11 @@ impl Emitter<'_> {
 						let ty = self.ts(ty);
 						self.line(out, &format!("let {}: std.Place<{ty}> = {{ v: {v} }};", ident(name)));
 					}
+					Pat::Name(name, ty) if self.mutated_refs.contains(name) => {
+						self.vars.insert(name.clone(), ty.clone());
+						let as_mut = self.as_mut_call(unref(ty).base(), &v);
+						self.line(out, &format!("const {} = _own({as_mut});", ident(name)));
+					}
 					pat => {
 						let annotate = literal(value);
 						self.bind(pat, &v, &value.ty, annotate, out);
@@ -529,6 +1031,9 @@ impl Emitter<'_> {
 		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_) | Owner::Enum(_)) {
 			return None;
 		}
+		if twin_shape(&self.t.api, &self.held, f, Some(id.owner)).is_some_and(|tw| tw.receiver_ref.is_some()) {
+			return None;
+		}
 		let Kind::Var(name) = &receiver.kind else {
 			panic!("a value's &mut self method on anything but a local")
 		};
@@ -561,6 +1066,10 @@ impl Emitter<'_> {
 						&format!("let {}: std.Place<{ty}> = {{ v: {element} }};", ident(&name)),
 					);
 				}
+				for (element, name, ty) in std::mem::take(&mut self.ref_places) {
+					let as_mut = self.as_mut_call(unref(&ty).base(), &element);
+					self.line(out, &format!("const {} = _own({as_mut});", ident(&name)));
+				}
 			}
 		}
 	}
@@ -579,13 +1088,18 @@ impl Emitter<'_> {
 
 	/// The statements binding each place a closure's parameters left, as its body begins.
 	fn places(&mut self) -> Vec<String> {
-		std::mem::take(&mut self.places)
+		let mut out: Vec<String> = std::mem::take(&mut self.places)
 			.into_iter()
 			.map(|(element, name, ty)| {
 				let ty = self.ts(&ty);
 				format!("let {}: std.Place<{ty}> = {{ v: {element} }};", ident(&name))
 			})
-			.collect()
+			.collect();
+		for (element, name, ty) in std::mem::take(&mut self.ref_places) {
+			let as_mut = self.as_mut_call(unref(&ty).base(), &element);
+			out.push(format!("const {} = _own({as_mut});", ident(&name)));
+		}
+		out
 	}
 
 	/// An arrow function of `params` returning `body`, binding the places they left first.
@@ -605,6 +1119,12 @@ impl Emitter<'_> {
 				self.vars.insert(name.clone(), ty.clone());
 				let element = self.fresh("e");
 				self.places.push((element.clone(), name.clone(), ty.clone()));
+				element
+			}
+			Pat::Name(name, ty) if self.mutated_refs.contains(name) => {
+				self.vars.insert(name.clone(), ty.clone());
+				let element = self.fresh("e");
+				self.ref_places.push((element.clone(), name.clone(), ty.clone()));
 				element
 			}
 			Pat::Name(name, ty) => {
@@ -1010,7 +1530,18 @@ impl Emitter<'_> {
 				let record = &self.t.api.records[*r];
 				let ty = Type::Record(*r);
 				let parts: Vec<String> = (fields.iter().zip(&record.fields))
-					.map(|(v, f)| format!("{}: {}", self.t.field(LANGUAGE, &ty, &f.name), self.value(v, &f.ty)))
+					.map(|(v, f)| {
+						let mut rendered = self.value(v, &f.ty);
+						if let Type::Object(i) = f.ty.base()
+							&& matches!(v.kind, Kind::Var(_))
+							&& self.t.api.objects[*i].copy
+							&& self.t.api.objects[*i].traits.clone
+						{
+							let module = self.module(&f.ty);
+							rendered = format!("{module}.{}({rendered})", self.t.member(LANGUAGE, &f.ty, "Clone"));
+						}
+						format!("{}: {}", self.t.field(LANGUAGE, &ty, &f.name), rendered)
+					})
 					.collect();
 				format!("{{ {} }}", parts.join(", "))
 			}
@@ -1039,11 +1570,17 @@ impl Emitter<'_> {
 				let module = self.module(&e.ty);
 				format!("{module}.{}()", self.t.member(LANGUAGE, &e.ty, "Default"))
 			}
-			Kind::Var(name) => match self.mutated.contains(name) {
-				// Passed `&mut`, the place itself; read, its value.
-				true if matches!(want, Type::Ref(Mutability::Mut, _)) => ident(name),
-				true => format!("{}.v", ident(name)),
-				false => ident(name),
+			Kind::Var(name) => match () {
+				_ if self.mutated.contains(name) => match matches!(want, Type::Ref(Mutability::Mut, _)) {
+					true => ident(name),
+					false => format!("{}.v", ident(name)),
+				},
+				_ if self.mutated_refs.contains(name) => {
+					let ty = self.vars.get(name).cloned().unwrap_or_else(|| e.ty.clone());
+					let base = unref(&ty).base().clone();
+					self.clone_ref_call(&base, &ident(name))
+				}
+				_ => ident(name),
 			},
 			Kind::Const(c) => {
 				let key = format!("const {}", self.t.api.constants[*c].path.join("::"));
@@ -1376,6 +1913,11 @@ impl Emitter<'_> {
 		let name = self.t.name(LANGUAGE, id).to_string();
 		let params: Vec<Type> = f.params.iter().map(|p| p.ty.clone()).collect();
 		let access = f.access;
+		let owner_enum = match id.owner {
+			Owner::Free => None,
+			o => Some(o),
+		};
+		let twin = twin_shape(&self.t.api, &self.held, f, owner_enum);
 		let owner = match self.t.owner(id) {
 			Some(ty) => self.module(&ty),
 			None => "api".to_string(),
@@ -1383,10 +1925,49 @@ impl Emitter<'_> {
 		let by_ref = matches!(f.receiver, Some(Receiver::Ref | Receiver::Mut));
 		let mut values = Vec::new();
 		if let Some(r) = receiver {
-			let v = self.expr(r);
-			values.push(if by_ref { self.lent(r, v) } else { v });
+			if let Some((m, ref_ty)) = twin.as_ref().and_then(|tw| tw.receiver_ref.clone())
+				&& !matches!(ref_ty, Type::Object(_))
+			{
+				if let Kind::Var(var) = &r.kind
+					&& self.mutated_refs.contains(var)
+				{
+					values.push(ident(var));
+				} else {
+					let v = self.expr(r);
+					let conv = match m {
+						Mutability::Mut => self.as_mut_call(&ref_ty, &v),
+						Mutability::Not => self.as_ref_call(&ref_ty, &v),
+					};
+					self.temps = true;
+					values.push(format!("_tmp({conv})"));
+				}
+			} else {
+				let v = self.expr(r);
+				values.push(if by_ref { self.lent(r, v) } else { v });
+			}
 		}
-		for (a, ty) in args.iter().zip(&params) {
+		for (k, (a, ty)) in args.iter().zip(&params).enumerate() {
+			if let Some((m, is_view, ref_ty)) = twin.as_ref().and_then(|tw| tw.param_ref.get(k).cloned().flatten())
+				&& !matches!(ref_ty, Type::Object(_))
+			{
+				if let Kind::Var(var) = &a.kind
+					&& self.mutated_refs.contains(var)
+				{
+					values.push(ident(var));
+				} else if is_view {
+					let v = self.value(a, ty);
+					values.push(self.lent(a, v));
+				} else {
+					let v = self.value(a, ty);
+					let conv = match m {
+						Mutability::Mut => self.as_mut_call(&ref_ty, &v),
+						Mutability::Not => self.as_ref_call(&ref_ty, &v),
+					};
+					self.temps = true;
+					values.push(format!("_tmp({conv})"));
+				}
+				continue;
+			}
 			let v = self.value(a, ty);
 			values.push(if matches!(ty, Type::Ref(..)) {
 				self.lent(a, v)
@@ -1394,10 +1975,24 @@ impl Emitter<'_> {
 				v
 			});
 		}
-		match access {
+		let call = match access {
 			Access::Const => format!("{owner}.{name}()"),
 			_ => format!("{owner}.{name}({})", values.join(", ")),
+		};
+		if let Some(Some((BackKind::Value(val_ty), optional))) = twin.as_ref().and_then(|tw| tw.returns.first())
+			&& !matches!(self.t.function(id).ok, Type::Tuple(_))
+			&& self.t.function(id).err.is_none()
+		{
+			return match optional {
+				true => {
+					let r = self.fresh("r");
+					let cloned = self.clone_ref_call(val_ty, &r);
+					format!("(({r}) => {r} === undefined ? undefined : {cloned})({call})")
+				}
+				false => self.clone_ref_call(val_ty, &call),
+			};
 		}
+		call
 	}
 }
 

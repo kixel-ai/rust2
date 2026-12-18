@@ -227,3 +227,72 @@ fn bumped_lender() {
 		assert_eq!(state, 0);
 	});
 }
+
+/// A handle release while another count keeps the object alive ends its loans.
+/// Only a new publication makes the final release advance the epoch again.
+#[test]
+fn one_invalidation_per_published_epoch() {
+	model(|| {
+		let table = table(1);
+		let value = Value::new(7, table);
+		let initial = value.node.state();
+		value.write().unwrap();
+		assert_eq!(value.node.state(), initial);
+		let first = value.lend();
+		value.node.bump();
+		assert!(!first.stands());
+		let next = value.node.state();
+		value.write().unwrap();
+		assert_eq!(value.node.state(), next);
+		let second = value.lend();
+		assert!(value.close());
+		let fresh = Value::new(0, table);
+		assert!(std::ptr::eq(fresh.node, value.node));
+		assert!(!second.stands());
+		assert_eq!(fresh.node.state(), next + lend::EPOCH);
+	});
+}
+
+/// A future finishing its exclusive use may race the caller releasing the
+/// handle. Both end the same publication, while the future keeps the node live.
+#[test]
+fn release_races_the_end_of_a_future() {
+	model(|| {
+		let value = Value::new(7, table(1));
+		let loan = value.lend();
+		let future = value.clone();
+		let done = thread::spawn(move || future.write());
+		value.node.bump();
+		done.join().unwrap().unwrap();
+		assert!(!loan.stands());
+		assert_eq!(value.node.state(), loan.state + lend::EPOCH);
+	});
+}
+
+/// A writer starting before the first local loan must see its pin eligibility
+/// through the lock, even though the loan is handed only to the pinner.
+#[test]
+fn first_local_loan_against_writer() {
+	model(|| {
+		let value = Value::new(7, table(1));
+		let writer = value.clone();
+		let write = thread::spawn(move || writer.write());
+		if value.node.borrow.local(2).is_ok() {
+			let loan = Lend::owned(value.node, true);
+			value.node.borrow.set(0);
+			let reader = value.clone();
+			thread::spawn(move || {
+				if reader.node.borrow.pin().is_ok() {
+					if loan.stands() {
+						// SAFETY: a pin on this epoch excludes mutation.
+						reader.value.with(|ptr| unsafe { assert!(matches!(*ptr, 7 | 8)) });
+					}
+					reader.node.borrow.unpin();
+				}
+			})
+			.join()
+			.unwrap();
+		}
+		assert!(matches!(write.join().unwrap(), Ok(()) | Err(Status::Borrowed)));
+	});
+}

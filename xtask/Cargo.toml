@@ -10,12 +10,23 @@ publish = false
 [workspace]
 
 [dependencies]
+libc = "0.2.191"
 rust2-step = { path = "../step" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
 toml = "1.2.3"
+vango-graph = { path = "../vango/crates/vango-graph" }
 
 [lints.clippy]
 allow_attributes_without_reason = "warn"
+
+# vango lint, which xtask runs over every workspace on every diff, lexes each Rust source the
+# workspaces' targets load: optimized, the original eight workspaces take 0.4 CPU seconds rather than 1.3
+# (medians of three, bench/lint/README.md).
+[profile.dev.package.proc-macro2]
+opt-level = 3
+
+[profile.dev.package.vango-graph]
+opt-level = 3

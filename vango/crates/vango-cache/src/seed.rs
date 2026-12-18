@@ -53,6 +53,11 @@ impl Seed {
 		Ok(sessions)
 	}
 
+	/// Whether rustc can start from a finalized session, independent of publication eligibility.
+	pub fn available(&self) -> io::Result<bool> {
+		Ok(self.dir.try_exists()? && !self.sessions()?.is_empty())
+	}
+
 	/// Only the first compile in this worktree publishes a seed, even if it starts from another one's.
 	pub async fn start(
 		&self,
@@ -61,7 +66,7 @@ impl Seed {
 		mut digest: impl FnMut(&str) -> io::Result<Digest>,
 		key: impl Fn(Digest, &InputSet) -> Digest,
 	) -> Result<bool> {
-		if !self.sessions()?.is_empty() {
+		if self.available()? {
 			return Ok(false);
 		}
 		let mut candidates = Vec::new();

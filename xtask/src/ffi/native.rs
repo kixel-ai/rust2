@@ -74,14 +74,15 @@ pub fn build(repo: &Repo, features: &[Feature]) -> Result<()> {
 		let mut cmd = cargo(repo, "build")?;
 		cmd.arg("--features");
 		match feature {
-			// Move the extension aside before C builds without unresolved CPython imports.
+			// Cargo's target may be on a separate mbx volume. Preserve the
+			// extension before C builds without unresolved CPython imports.
 			Feature::Python => {
 				run(cmd.arg("python"))?;
 				let dest = out.join("python").join(LIB);
 				if dest.try_exists()? {
 					fs::remove_file(&dest)?;
 				}
-				fs::rename(out.join("target/release").join(LIB), dest)?;
+				fs::copy(out.join("target/release").join(LIB), dest)?;
 			}
 			Feature::C => {
 				c::native(cmd.arg("c"), Some(&out.join("target")))?;

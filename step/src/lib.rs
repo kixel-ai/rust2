@@ -107,6 +107,169 @@ pub fn check(cmd: &Command, output: &Output) {
 	);
 }
 
+/// Wrap only relocatable compiler invocations built from absolute path operands.
+/// The CLI owns socket selection, tracing and publication. Keep the test launcher
+/// independent of the daemon's database, networking and async dependencies.
+fn foreign(cmd: &Command, root: &Path, reads: &[&Path], writes: &[&Path]) -> Option<Command> {
+	if !cfg!(target_os = "linux")
+		|| std::env::var_os("RUST2_FRESH").is_some()
+		|| (cmd.get_program() != "go" && (cmd.get_current_dir().is_some() || cmd.get_envs().next().is_some()))
+		|| reads.is_empty()
+		|| root.to_str().is_none()
+	{
+		return None;
+	}
+	for (index, output) in writes.iter().enumerate() {
+		let relative = output.strip_prefix(root).ok()?;
+		let parent = output.parent()?;
+		if relative.file_name().is_none()
+			|| !relative
+				.components()
+				.all(|c| matches!(c, std::path::Component::Normal(_)))
+			|| output.to_str().is_none()
+			|| parent.canonicalize().ok()? != parent
+			|| writes
+				.iter()
+				.enumerate()
+				.any(|(i, other)| i != index && output.starts_with(other))
+		{
+			return None;
+		}
+	}
+	// The local stamp includes absent type roots. Their appearance also changes
+	// the declared set, and the compiler's failed lookups remain in the trace.
+	let mut inputs = Vec::new();
+	for input in reads {
+		if cmd.get_program() == "tsc" && input.ends_with("node_modules/@types") && !input.try_exists().ok()? {
+			continue;
+		}
+		inputs.push(*input);
+		input.to_str()?;
+		let path = input.canonicalize().ok()?;
+		if !input.is_absolute() || writes.iter().any(|out| path.starts_with(out) || out.starts_with(&path)) {
+			return None;
+		}
+	}
+	if inputs.is_empty() {
+		return None;
+	}
+	let exe = std::env::split_paths(&std::env::var_os("PATH")?)
+		.map(|p| p.join("vango"))
+		.find(|p| p.is_file())?;
+	// Probe before delegating. A compiler exit code can also be a CLI
+	// error code, so never retry a failed compile based on its status.
+	let help = Command::new(&exe).args(["exec", "--help"]).output().ok()?;
+	if !help.status.success()
+		|| !String::from_utf8_lossy(&help.stdout).contains(if writes.is_empty() { "--compiler" } else { "--inputs" })
+	{
+		return None;
+	}
+	// A private GOCACHE is expensive on a miss. Keep the ordinary Go
+	// command and its warm cache unless tracing and the daemon are available.
+	if cmd.get_program() == "go"
+		&& !Command::new(&exe)
+			.args(["exec", "--probe"])
+			.output()
+			.ok()?
+			.status
+			.success()
+	{
+		return None;
+	}
+	let mut wrapped = Command::new(exe);
+	// Give compilers a stable environment across nextest jobs. Key exactly
+	// what they receive, without passing Cargo's jobserver or CI session metadata.
+	wrapped.env_clear();
+	for (key, value) in inherited() {
+		if !key.as_encoded_bytes().starts_with(b"CARGO") && !key.as_encoded_bytes().starts_with(b"RUST") {
+			wrapped.env(key, value);
+		}
+	}
+	if let Some(value) = std::env::var_os("XDG_RUNTIME_DIR") {
+		wrapped.env("XDG_RUNTIME_DIR", value);
+	}
+	wrapped.current_dir(root).arg("exec");
+	if writes.is_empty() {
+		wrapped.arg("--compiler");
+	}
+	for input in inputs {
+		wrapped.arg("--inputs").arg(input.strip_prefix(root).unwrap_or(input));
+	}
+	for output in writes {
+		wrapped.arg("--outputs").arg(output.strip_prefix(root).ok()?);
+	}
+	wrapped.arg("--");
+	if cmd.get_program() == "kotlinc" {
+		// The launcher also starts java -version, so a -J flag alone leaves
+		// HotSpot scanning every other JVM's live performance data. Kotlin
+		// enumerates java.io.tmpdir too. Create it inside the traced command
+		// so it is private from its first observation.
+		if std::env::var_os("JAVA_TOOL_OPTIONS").is_some() {
+			return None;
+		}
+		std::fs::create_dir_all(root.join(".tmp")).ok()?;
+		wrapped.env("JAVA_TOOL_OPTIONS", "-XX:-UsePerfData").args([
+			"sh",
+			"-ec",
+			r#"scratch=$(mktemp -d .tmp/kotlin.XXXXXXXX)
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+"$@" "-J-Djava.io.tmpdir=$PWD/$scratch""#,
+			"sh",
+		]);
+	}
+	if cmd.get_program() == "go" {
+		let module = cmd.get_current_dir()?.strip_prefix(root).ok()?;
+		let [output] = writes else { return None };
+		let mut args = cmd.get_args();
+		if args.next()? != "build" || args.next()? != "-o" || args.next()? != output.as_os_str() {
+			return None;
+		}
+		for (key, value) in cmd.get_envs() {
+			wrapped.env(key, value?);
+		}
+		// The Go cache is mutable, and a traced hit must not depend on it.
+		// Use a private one and resolve -o before changing into the module.
+		wrapped
+			.args([
+				"sh",
+				"-ec",
+				r#"cache=$(mktemp -d)
+trap 'rm -rf "$cache"' EXIT
+trap 'exit 1' HUP INT TERM
+export GOCACHE="$cache"
+module=$1 out=$PWD/$2
+shift 2
+go -C "$module" build -trimpath -ldflags=-buildid= -o "$out" "$@""#,
+				"sh",
+			])
+			.arg(module)
+			.arg(output.strip_prefix(root).ok()?)
+			.args(args);
+		return Some(wrapped);
+	}
+	wrapped.arg(cmd.get_program());
+	if cmd.get_program() == "javac" {
+		wrapped.arg("-J-XX:-UsePerfData");
+	}
+	if cmd.get_program() == "mypy" {
+		wrapped.env("PYTHONDONTWRITEBYTECODE", "1");
+	}
+	for arg in cmd.get_args() {
+		let path = Path::new(arg);
+		wrapped.arg(path.strip_prefix(root).unwrap_or(path));
+	}
+	Some(wrapped)
+}
+
+#[derive(PartialEq)]
+enum Execution {
+	Run,
+	Compile,
+	Update,
+	ExpectFailure,
+}
+
 impl Step<'_> {
 	/// This step, for one whose outcome depends on how threads are scheduled, such as a
 	/// thread case or a protocol script: under `RUST2_FRESH`, which the nightly sets, it
@@ -126,24 +289,36 @@ impl Step<'_> {
 		output
 	}
 
+	/// Run a relocatable compiler whose only effects are the declared outputs.
+	pub fn compile(&self, cmd: &mut Command) -> Output {
+		let output = self.try_compile(cmd);
+		check(cmd, &output);
+		output
+	}
+
+	/// Capture a relocatable compiler's streams for assertions, including on hits.
+	pub fn try_compile(&self, cmd: &mut Command) -> Output {
+		self.execute(cmd, Execution::Compile)
+	}
+
 	/// The output of `cmd`, replayed only where it succeeded, for a caller that reports a
 	/// failure rather than panicking on it.
 	pub fn attempt(&self, cmd: &mut Command) -> Output {
-		self.execute(cmd, true, false)
+		self.execute(cmd, Execution::Run)
 	}
 
 	/// The output of `cmd`, which must succeed, left to update its writes in place, as the
 	/// exporter does: it rewrites only what changed and prunes what it no longer writes, so a
 	/// build reading its files sees new times only where their content changed.
 	pub fn update(&self, cmd: &mut Command) -> Output {
-		let output = self.execute(cmd, true, true);
+		let output = self.execute(cmd, Execution::Update);
 		check(cmd, &output);
 		output
 	}
 
 	/// The output of `cmd`, which the test expects to fail, as a compile of a broken case.
 	pub fn output(&self, cmd: &mut Command) -> Output {
-		self.execute(cmd, false, false)
+		self.execute(cmd, Execution::ExpectFailure)
 	}
 
 	/// Runs `check`, which runs programs as `cmd` does over `reads` and panics where what one
@@ -171,7 +346,8 @@ impl Step<'_> {
 	/// a run a signal ended kept, but for an expected failure's abort: see [`aborted`]. An
 	/// expected failure is kept only while the test passes, as its caller checks it is the
 	/// right one afterwards: see [`unless_panicking`].
-	fn execute(&self, cmd: &mut Command, success: bool, in_place: bool) -> Output {
+	fn execute(&self, cmd: &mut Command, mode: Execution) -> Output {
+		let success = mode != Execution::ExpectFailure;
 		let key = key(self.tests, cmd, self.reads);
 		if !success {
 			unless_panicking(self.stamp);
@@ -183,11 +359,21 @@ impl Step<'_> {
 		}
 		// No stamp may outlive a run that stops partway.
 		remove(self.stamp);
-		if !in_place {
+		let mut wrapped = (mode == Execution::Compile)
+			.then(|| {
+				self.tests
+					.driver_dir()
+					.ancestors()
+					.find(|dir| dir.join("moq.toml").is_file())
+			})
+			.flatten()
+			.and_then(|root| foreign(cmd, root, self.reads, self.writes));
+		if wrapped.is_none() && mode != Execution::Update {
 			for path in self.writes {
 				remove(path);
 			}
 		}
+		let cmd = wrapped.as_mut().unwrap_or(cmd);
 		let output = output(cmd);
 		let ended = output.status.code().is_some() || (!success && aborted(output.status));
 		if output.status.success() == success && ended {
@@ -389,16 +575,28 @@ fn status(raw: i64) -> ExitStatus {
 	ExitStatus::from_raw(raw as u32)
 }
 
-/// What a step's output depends on besides its own files: its program, by path and version
+/// What a step's output depends on besides its own files: its program, by path, bytes and version
 /// or, for one the tests built, its bytes, its arguments, directory, and environment, and
 /// the content of each file it `reads`.
 fn key(tests: &Tests, cmd: &Command, reads: &[&Path]) -> String {
 	let (found, program) = program(cmd);
+	let extract = cmd
+		.get_envs()
+		.find(|(key, _)| *key == "RUST2_EXTRACT")
+		.map(|(_, value)| value.map(PathBuf::from))
+		.unwrap_or_else(|| std::env::var_os("RUST2_EXTRACT").map(PathBuf::from));
 	let identity = match built(tests, &program) {
 		Some(bytes) => format!("bytes {bytes:016x}"),
-		None => format!("version {:?}", version(&found)),
+		// The TS tests run the stable exporter outside their own target directory.
+		None if extract.is_some() && program.file_stem() == Some("rust2-ffi".as_ref()) => {
+			format!("bytes {:016x}", digest_once(&program))
+		}
+		None => format!("version {:?}\nbytes {:016x}", version(&found), digest_once(&program)),
 	};
 	let mut key = format!("program {program:?}\n{identity}\n");
+	if let Some(path) = extract {
+		key += &format!("read {path:?} {:016x}\n", digest_once(&path));
+	}
 	for arg in cmd.get_args() {
 		key += &format!("arg {arg:?}\n");
 	}
@@ -542,6 +740,7 @@ fn version(found: &Path) -> String {
 /// that temporary directory, such as a Cargo shim's session, which is left out.
 fn inherited() -> &'static [(OsString, OsString)] {
 	const PREFIXES: &[&str] = &[
+		"SOURCE_DATE_EPOCH",
 		"PATH",
 		"NIX_",
 		"CC",
@@ -740,14 +939,73 @@ impl Tests {
 	pub fn driver(&self) -> &'static Path {
 		static DRIVER: OnceLock<PathBuf> = OnceLock::new();
 		self.once(&DRIVER, "driver", || {
-			build(self.target(), self.driver, self.driver_dir())
+			let cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+			build(cmd, self.target(), self.driver, self.driver_dir())
 		})
 	}
 
-	/// The binary of `name`, another package of the driver's workspace, in `dir`, as
-	/// [`Tests::driver`] builds the driver's, kept in `cell`, a static of its own.
-	pub fn binary(&self, cell: &'static OnceLock<PathBuf>, name: &str, dir: &Path) -> &'static Path {
-		self.once(cell, name, || build(self.target(), name, dir))
+	/// Build both halves once per test run in their own workspaces.
+	pub fn ffi(&self, root: &Path) -> Command {
+		static PAIR: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+		let (ffi, extract) = self.once(&PAIR, "ffi-pair", || {
+			let mut stable = Command::new("cargo");
+			stable
+				.env_remove("RUSTUP_TOOLCHAIN")
+				.env_remove("CARGO")
+				.env_remove("RUSTC");
+			if let Some(path) = std::env::var_os("RUST2_STABLE_PATH") {
+				stable.env("PATH", &path);
+				if std::env::var_os("RUSTC_WORKSPACE_WRAPPER").is_some() {
+					let clippy = std::env::split_paths(&path)
+						.map(|dir| dir.join(format!("clippy-driver{}", std::env::consts::EXE_SUFFIX)))
+						.find(|p| p.is_file())
+						.expect("stable clippy-driver");
+					stable.env("RUSTC_WORKSPACE_WRAPPER", clippy);
+				}
+			}
+			let ffi = build(stable, &root.join("target"), "rust2-ffi", root);
+			let nightly = root.join("nightly");
+			let mut cargo = Command::new("cargo");
+			nightly_env(&mut cargo, &nightly);
+			// In nightly/ rustup must read the manifest, including rustc-dev,
+			// rust-src and the targets. A channel override only selects a version.
+			cargo.env_remove("RUSTUP_TOOLCHAIN");
+			let extract = build(cargo, &nightly.join("target"), "rust2-extract", &nightly);
+			(ffi, extract)
+		});
+		let mut cmd = Command::new(ffi);
+		cmd.env("RUST2_EXTRACT", extract);
+		cmd
+	}
+}
+
+/// Run a fixture or compiler build on the pinned nightly even from stable nextest.
+pub fn nightly_env(cmd: &mut Command, nightly: &Path) {
+	cmd.env_remove("CARGO").env_remove("RUSTC");
+	if let Some(root) = std::env::var_os("RUST2_TOOLCHAIN").filter(|p| !p.is_empty()) {
+		let bin = PathBuf::from(root).join("bin");
+		let shim = std::env::var_os("RUST2_CARGO_SHIM")
+			.filter(|p| !p.is_empty())
+			.map(PathBuf::from);
+		let path = path();
+		let paths = shim
+			.into_iter()
+			.chain([bin.clone()])
+			.chain(std::env::split_paths(&path));
+		cmd.env("PATH", std::env::join_paths(paths).unwrap());
+		if std::env::var_os("RUSTC_WORKSPACE_WRAPPER").is_some() {
+			cmd.env(
+				"RUSTC_WORKSPACE_WRAPPER",
+				bin.join(format!("clippy-driver{}", std::env::consts::EXE_SUFFIX)),
+			);
+		}
+	} else {
+		let pin = std::fs::read_to_string(nightly.join("rust-toolchain.toml")).unwrap();
+		let channel = pin
+			.lines()
+			.find_map(|l| l.strip_prefix("channel = \"")?.strip_suffix('"'))
+			.unwrap();
+		cmd.env("RUSTUP_TOOLCHAIN", channel).env("PATH", path());
 	}
 }
 
@@ -763,8 +1021,7 @@ const PROFILE: &str = if cfg!(debug_assertions) { "dev" } else { "release" };
 /// tests' profile and `target` directory and in their environment, wrappers and toolchain
 /// included, so it reuses what another `cargo build --bins` of it there built, as
 /// xtask's exporter does.
-fn build(target: &Path, name: &str, dir: &Path) -> PathBuf {
-	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+fn build(mut cmd: Command, target: &Path, name: &str, dir: &Path) -> PathBuf {
 	cmd.args([
 		"build",
 		"--locked",

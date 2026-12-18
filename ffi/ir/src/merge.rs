@@ -205,6 +205,8 @@ pub fn bare_function(f: &Function) -> Function {
 		f.on = On::ALL;
 		// Merged apart, as a trait's leaves are.
 		f.leaf = false;
+		f.no_block = false;
+		f.no_foreign_callback = false;
 		// Merged to the greatest, as a target's layout may decide it.
 		if let Access::Field {
 			read, unfrozen, copy, ..
@@ -271,20 +273,29 @@ pub fn bare_object(o: &Object) -> Object {
 		o.on = On::ALL;
 		o.methods.clear();
 		o.variants.clear();
+		o.trivial_drop = false;
 		unleaf(&mut o.traits);
 	})
 }
 
-/// `traits` without whether each is a leaf, which merges apart: a leaf on every target is
+/// `traits` without derivation and leaf flags, which merge separately. A leaf on every target is
 /// one, as a binding calls it the same on each.
 fn unleaf(traits: &mut Traits) {
+	traits.copy = false;
+	traits.borrows = false;
+	traits.derived_eq = false;
+	traits.derived_hash = false;
 	traits.leaf_eq = false;
 	traits.leaf_hash = false;
 	traits.leaf_sized = false;
 }
 
-/// Merge into `ours` whether `theirs`, another target's, are leaves.
+/// Merge into `ours` whether `theirs`, another target's, are also derived or leaves.
 fn leaves(ours: &mut Traits, theirs: Traits) {
+	ours.copy &= theirs.copy;
+	ours.borrows |= theirs.borrows;
+	ours.derived_eq &= theirs.derived_eq;
+	ours.derived_hash &= theirs.derived_hash;
 	ours.leaf_eq &= theirs.leaf_eq;
 	ours.leaf_hash &= theirs.leaf_hash;
 	ours.leaf_sized &= theirs.leaf_sized;
@@ -331,7 +342,7 @@ impl Merged {
 	/// Refuse each item whose path's second segment names a reached crate on a target that
 	/// does not reach it: there it is a facade module of the same name, which the glue
 	/// would route to the reached crate, a dependency of the other targets only.
-	fn collisions(&mut self) {
+	fn check_paths(&mut self) {
 		let api = &self.api;
 		let mut items: Vec<(&Vec<String>, On, SourceSpan)> = Vec::new();
 		fn functions<'a>(fs: &'a [Function], items: &mut Vec<(&'a Vec<String>, On, SourceSpan)>) {
@@ -372,6 +383,43 @@ impl Merged {
 				}
 			}
 		}
+		// A default-only item has no definition for a static consumer. Check each
+		// platform separately, even when another platform supplies that item.
+		for (i, target) in api.targets.iter().enumerate() {
+			let Some(full) = target.strip_suffix("@default") else {
+				continue;
+			};
+			let Some(j) = api.targets.iter().position(|t| t == full) else {
+				continue;
+			};
+			let mut check = |path: &[String], variant: Option<&str>, on: On, span| {
+				if on.0 & (1 << i) != 0 && on.0 & (1 << j) == 0 {
+					let mut name = path.join("::");
+					if let Some(v) = variant {
+						name.push_str("::");
+						name.push_str(v);
+					}
+					differs.push(Differs {
+						what: format!("`{name}` (only in the default API)"),
+						first: (target.clone(), span),
+						second: (full.to_owned(), SourceSpan::DUMMY),
+					});
+				}
+			};
+			for &(path, on, span) in &items {
+				check(path, None, on, span);
+			}
+			for (path, variants, span) in api
+				.enums
+				.iter()
+				.map(|e| (&e.path, &e.variants, e.span))
+				.chain(api.objects.iter().map(|o| (&o.path, &o.variants, o.span)))
+			{
+				for v in variants {
+					check(path, Some(&v.name), v.on, span);
+				}
+			}
+		}
 		self.differs.extend(differs);
 	}
 
@@ -397,7 +445,7 @@ impl Merged {
 				}
 			}
 		}
-		self.collisions();
+		self.check_paths();
 		match order_crates(&self.api) {
 			Ok(crates) => self.api.crates = crates,
 			Err(cycle) => {
@@ -534,6 +582,7 @@ impl Merged {
 					}
 				}
 			}
+			self.api.objects[at].trivial_drop &= object.trivial_drop;
 			leaves(&mut self.api.objects[at].traits, object.traits);
 			let methods = std::mem::take(&mut self.api.objects[at].methods);
 			self.api.objects[at].methods = self.functions(methods, object.methods);
@@ -638,6 +687,8 @@ impl Merged {
 			}
 			ours[at].on.0 |= function.on.0;
 			ours[at].leaf &= function.leaf;
+			ours[at].no_block &= function.no_block;
+			ours[at].no_foreign_callback &= function.no_foreign_callback;
 			linked(&mut ours[at].docs, function.docs);
 		}
 		ours
@@ -930,8 +981,11 @@ mod tests {
 			lends_mut: false,
 			derefs: 0,
 			leaf: true,
+			no_foreign_callback: true,
+			no_block: true,
 			ties: false,
 			lenders: Vec::new(),
+			loans: Vec::new(),
 			strict: false,
 			access: Access::Field {
 				set: false,

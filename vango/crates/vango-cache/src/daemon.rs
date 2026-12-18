@@ -46,8 +46,8 @@ const CLAIMS_PER_SOCKET: usize = 256;
 /// to be accepted. One past the cap is refused `Busy`, as a claim is.
 const UPLOADS_PER_SOCKET: usize = 256;
 /// Buffer permits per socket. A request over `SMALL`, a lookup, an input set, or an output read takes one
-/// before the daemon reads or fetches its data, which is at most about two copies of a 1 MiB message, and
-/// releases it once sent.
+/// before the daemon reads or fetches its data. An input query holds at most `RECENT_SETS` records
+/// of 1 MiB each. Release the permit once the last message is sent.
 pub(crate) const BUFFERS_PER_SOCKET: usize = 4;
 /// The least an upload must move per `IDLE`, however large it is.
 const PROGRESS: u64 = 1024 * 1024;
@@ -107,7 +107,8 @@ struct Server {
 	/// Slots finishing an upload may take, all but `LOOKUP_SLOTS`.
 	committing: Arc<Semaphore>,
 	byte_budget: u64,
-	flights: Arc<Mutex<Flights>>,
+	flights: Flights<Digest>,
+	imports: Flights<i64>,
 	/// Commits whose offer the daemon has accepted and not yet settled, which `flush` waits out.
 	commits: watch::Sender<usize>,
 	link: Option<Arc<Link>>,
@@ -130,13 +131,25 @@ impl Drop for InFlight<'_> {
 }
 
 type FlightKey = (Scope, Digest);
-type Published = watch::Receiver<Option<Digest>>;
-type Flights = HashMap<FlightKey, Published>;
+type Flights<T> = Mutex<HashMap<FlightKey, watch::Receiver<Option<T>>>>;
 
-struct Producer {
-	flights: Arc<Mutex<Flights>>,
+struct Producer<'a, T> {
+	flights: &'a Flights<T>,
 	key: FlightKey,
-	result: watch::Sender<Option<Digest>>,
+	result: watch::Sender<Option<T>>,
+}
+
+fn elect<T>(flights: &Flights<T>, key: FlightKey) -> std::result::Result<Producer<'_, T>, watch::Receiver<Option<T>>> {
+	use std::collections::hash_map::Entry;
+	let mut map = flights.lock().expect("flight map lock poisoned");
+	match map.entry(key) {
+		Entry::Occupied(entry) => Err(entry.get().clone()),
+		Entry::Vacant(entry) => {
+			let (result, wait) = watch::channel(None);
+			entry.insert(wait);
+			Ok(Producer { flights, key, result })
+		}
+	}
 }
 
 /// A socket's own limits, so a slow or flooding peer spends only its own socket's capacity. A socket
@@ -204,8 +217,9 @@ impl Daemon {
 				slots: Arc::new(Semaphore::new(SLOTS)),
 				committing: Arc::new(Semaphore::new(SLOTS - LOOKUP_SLOTS)),
 				byte_budget,
-				flights: Arc::new(Mutex::new(HashMap::new())),
+				flights: Mutex::default(),
 				commits: watch::Sender::new(0),
+				imports: Mutex::default(),
 				link: None,
 			}),
 		}
@@ -219,6 +233,17 @@ impl Daemon {
 	/// Serve until a listener fails or the caller cancels the future.
 	pub async fn serve(self) -> Result<()> {
 		let mut tasks = JoinSet::new();
+		let server = self.server.clone();
+		tasks.spawn(async move {
+			loop {
+				tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+				let store = server.store.clone();
+				if let Err(error) = server.work_committed(move || store.flush_touches()).await {
+					// A failed transaction leaves the batch intact for the next tick.
+					eprintln!("vangod: flushing cache hit times: {error}");
+				}
+			}
+		});
 		// Each socket that can commit, the hub included, stages its own share of the cache, so no
 		// socket's uploads can fill another's.
 		let writers =
@@ -285,7 +310,7 @@ impl Daemon {
 										) => return,
 										Error::Invalid(reason) => Reply::Refused(reason.into()),
 										Error::Refused(reason) => Reply::Refused(reason),
-										Error::Busy => Reply::Busy,
+										Error::Omitted | Error::Busy => Reply::Busy,
 										Error::Corrupt(reason) => {
 											eprintln!("vangod: {reason}");
 											Reply::Corrupt
@@ -418,7 +443,7 @@ impl Server {
 				let found = self.work(move || store.resolve(scope, key)).await?;
 				let (held, found, imported) = match found {
 					Some(found) => (held, Some(found), None),
-					None if local_only => return peer.send(Reply::Miss).await,
+					None if !scope.remote() => return peer.send(Reply::Miss).await,
 					None => {
 						// A remote fetch waits on the network, so it holds none of this socket's buffers.
 						drop(held);
@@ -461,26 +486,31 @@ impl Server {
 				};
 				let mut sent = 0;
 				if !matches!(query, InputQuery::Remote(_)) {
-					let mut before = None;
-					// A cold invocation has no observation, so it waits for none of the socket's buffers.
-					let store = self.store.clone();
-					let observed = self.work(move || store.observed(scope, invocation)).await?;
-					for _ in 0..if observed { RECENT_SETS } else { 0 } {
-						let held = peer.socket.buffer().await?;
+					// A cold lookup must still make progress when slow peers hold every buffer.
+					let held = match peer.socket.buffers.clone().try_acquire_owned() {
+						Ok(permit) => Some(permit),
+						Err(_) => {
+							let store = self.store.clone();
+							if self.work(move || store.observed(scope, invocation)).await? {
+								Some(peer.socket.buffer().await?)
+							} else {
+								None
+							}
+						}
+					};
+					if let Some(_held) = held {
 						let store = self.store.clone();
-						let Some((used, inputs)) = self
-							.work(move || store.next_input_set(scope, invocation, before))
-							.await?
-						else {
-							break;
-						};
-						peer.send(Reply::InputSet(raw(inputs)?)).await?;
-						drop(held);
-						before = Some(used);
-						sent += 1;
+						for inputs in self.work(move || store.input_sets(scope, invocation)).await? {
+							peer.send(Reply::InputSet(raw(inputs)?)).await?;
+							sent += 1;
+						}
 					}
 				}
-				let Some(link) = self.link.as_ref().filter(|_| !local_only && sent < RECENT_SETS) else {
+				let Some(link) = self
+					.link
+					.as_ref()
+					.filter(|link| sent < RECENT_SETS && link.can_read(scope))
+				else {
 					return peer.send(Reply::Ready).await;
 				};
 				let mut seen = match query {
@@ -495,7 +525,7 @@ impl Server {
 				let sets = match link.remote.get_input_sets(namespace, invocation).await {
 					Ok(sets) => sets,
 					Err(fault) => {
-						link.note(&fault);
+						link.read_failed(namespace, &fault);
 						return peer.send(Reply::Ready).await;
 					}
 				};
@@ -599,23 +629,7 @@ impl Server {
 
 	async fn claim(&self, peer: &mut Peer, scope: Scope, invocation: Digest) -> Result<()> {
 		let key = (scope, invocation);
-		let election = {
-			use std::collections::hash_map::Entry;
-			let mut flights = self.flights.lock().expect("flight map lock poisoned");
-			match flights.entry(key) {
-				Entry::Occupied(entry) => Err(entry.get().clone()),
-				Entry::Vacant(entry) => {
-					let (result, wait) = watch::channel(None);
-					entry.insert(wait);
-					Ok(Producer {
-						flights: self.flights.clone(),
-						key,
-						result,
-					})
-				}
-			}
-		};
-		match election {
+		match elect(&self.flights, key) {
 			Err(mut published) => {
 				peer.send(Reply::Waiting).await?;
 				// The producer's claim lapses at its deadline, so an abandoned or hung claim publishes nothing
@@ -692,8 +706,27 @@ impl Server {
 			if size == 0 {
 				continue;
 			}
-			let mut hash = (size >= INLINE).then(blake3::Hasher::new);
-			let mut file = tokio::fs::File::create(staged.path(index)).await?;
+			// A digest is only a hint. Hash every received blob ourselves and
+			// let commit recheck this scope for every skipped blob.
+			let mut hash = if size >= INLINE {
+				let digest = upload.digest().await?;
+				let start = Instant::now();
+				let store = self.store.clone();
+				let omit = self.work_committed(move || store.reusable(scope, digest, size)).await?;
+				// The peer cannot make progress while queued for the index.
+				upload.deadline += start.elapsed();
+				upload.peer.send(if omit { Reply::Omit } else { Reply::Ready }).await?;
+				if omit {
+					upload.progress(size);
+					staged.digests.push(digest);
+					continue;
+				}
+				Some(blake3::Hasher::new())
+			} else {
+				None
+			};
+			let file = tokio::fs::File::create(staged.path(index)).await?;
+			let mut file = tokio::io::BufWriter::with_capacity(size.min(4 * CHUNK as u64) as usize, file);
 			let mut remaining = size;
 			while remaining > 0 {
 				let bytes = upload.read(remaining).await?;
@@ -705,10 +738,15 @@ impl Server {
 					drop(file);
 					spawn_blocking(move || drop(staged)).await?;
 					drop(staging);
-					upload
-						.discard(remaining + sizes[index + 1..].iter().sum::<u64>())
-						.await?;
-					let ((), _) = upload.peer.receive(None).await?;
+					// The next blob waits for our reply before sending its bytes.
+					let tail = &sizes[index + 1..];
+					let inline = tail.iter().take_while(|&&size| size < INLINE).sum::<u64>();
+					upload.discard(remaining + inline).await?;
+					if tail.iter().any(|&size| size >= INLINE) {
+						upload.digest().await?;
+					} else {
+						let ((), _) = upload.peer.receive(None).await?;
+					}
 					return Err(Error::Busy);
 				}
 				file.write_all(bytes).await?;
@@ -727,7 +765,7 @@ impl Server {
 			.work_committed(move || {
 				// Seal each blob before taking the index lock.
 				for (index, size) in sizes.into_iter().enumerate() {
-					if size >= INLINE {
+					if size >= INLINE && staged.path(index).try_exists()? {
 						seal(&staged.path(index))?;
 					}
 				}
@@ -735,7 +773,7 @@ impl Server {
 			})
 			.await?;
 		drop(staging);
-		if !scope.local_only
+		if scope.remote()
 			&& let (Some(link), CommitOutcome::Stored) = (&self.link, outcome)
 		{
 			link.enqueue(scope, key);
@@ -751,18 +789,39 @@ impl Server {
 	/// overflow as misses that each compile locally.
 	async fn import(&self, scope: Scope, key: Digest) -> Option<i64> {
 		let link = self.link.as_ref()?;
-		if !matches!(link.gate(), Gate::Open) {
+		match elect(&self.imports, (scope, key)) {
+			Ok(producer) => {
+				let result = self.import_once(link, scope, key).await;
+				producer.result.send_replace(result);
+				result
+			}
+			Err(mut receiver) => {
+				receiver.changed().await.ok()?;
+				*receiver.borrow_and_update()
+			}
+		}
+	}
+
+	async fn import_once(&self, link: &Arc<Link>, scope: Scope, key: Digest) -> Option<i64> {
+		if !link.can_read(scope) || !matches!(link.gate(), Gate::Open) {
 			return None;
 		}
-		let _restore = link.restores.clone().acquire_owned().await.ok()?;
-		// The breaker may have tripped while this fetch queued.
-		if !matches!(link.gate(), Gate::Open) {
+		let restore = link.restores.clone().acquire_owned().await.ok()?;
+		// A queued fetch may have learned the namespace is denied or tripped the breaker.
+		if !link.can_read(scope) || !matches!(link.gate(), Gate::Open) {
 			return None;
 		}
 		let fetched = match link.remote.get_action(scope.namespace, key).await {
 			Ok(Some(hit)) => {
 				let fetched = self.fetch(link, scope, &hit).await;
-				link.remote.release(scope.namespace, &hit).await;
+				if let Some(lease) = hit.lease {
+					// Bound outstanding deletes by the restore pool without delaying the hit.
+					let link = link.clone();
+					tokio::spawn(async move {
+						let _permit = restore;
+						link.remote.release(scope.namespace, lease).await;
+					});
+				}
 				fetched
 			}
 			Ok(None) => Ok(None),
@@ -773,8 +832,10 @@ impl Server {
 			// The remote collected or expired it since the lookup.
 			Err(Fault::Gone) => None,
 			Err(fault) => {
-				link.note(&fault);
-				eprintln!("vangod: remote lookup failed: {fault}");
+				link.read_failed(scope.namespace, &fault);
+				if !matches!(fault, Fault::Denied) {
+					eprintln!("vangod: remote lookup failed: {fault}");
+				}
 				None
 			}
 		}
@@ -800,20 +861,27 @@ impl Server {
 				Ok((staged, store.missing(scope, &blobs)?))
 			})
 			.await?;
-		let mut fetched = Vec::new();
-		for (blob, ordinal) in manifest.blob_ordinals().enumerate() {
-			let digest = manifest.blobs[blob];
-			if missing.contains(&digest) {
-				let path = staged.path(ordinal);
-				link.remote.get_blob(scope.namespace, hit, blob, &path).await?;
-				fetched.push(path);
+		staged.digests.clone_from(&manifest.blobs);
+		let fetched: Vec<_> = manifest
+			.blob_ordinals()
+			.enumerate()
+			.filter(|(blob, _)| missing.contains(&manifest.blobs[*blob]))
+			.map(|(blob, ordinal)| (blob, staged.path(ordinal)))
+			.collect();
+		let blobs = &fetched;
+		let fetch = |lane: usize| async move {
+			for (blob, path) in blobs.iter().skip(lane).step_by(2) {
+				link.remote.get_blob(scope.namespace, hit, *blob, path).await?;
 			}
-			staged.digests.push(digest);
-		}
+			Ok::<_, Fault>(())
+		};
+		let (left, right) = tokio::join!(fetch(0), fetch(1));
+		left?;
+		right?;
 		let store = self.store.clone();
 		let committed = self
 			.work_committed(move || {
-				for path in &fetched {
+				for (_, path) in &fetched {
 					seal(path)?;
 				}
 				store.commit_tracked(scope, staged)
@@ -963,12 +1031,24 @@ impl Upload<'_> {
 		if count == 0 {
 			return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
 		}
-		self.window += count as u64;
+		self.progress(count as u64);
+		Ok(&self.buffer[..count])
+	}
+
+	async fn digest(&mut self) -> Result<Digest> {
+		let mut bytes = [0; 32];
+		timeout_at(self.deadline, self.peer.stream.read_exact(&mut bytes))
+			.await
+			.map_err(|_| idle())??;
+		Ok(bytes.into())
+	}
+
+	fn progress(&mut self, bytes: u64) {
+		self.window += bytes;
 		if self.window >= PROGRESS {
 			self.window = 0;
 			self.deadline = Instant::now() + IDLE;
 		}
-		Ok(&self.buffer[..count])
 	}
 
 	async fn discard(&mut self, mut remaining: u64) -> Result<()> {
@@ -979,7 +1059,7 @@ impl Upload<'_> {
 	}
 }
 
-impl Drop for Producer {
+impl<T> Drop for Producer<'_, T> {
 	fn drop(&mut self) {
 		self.flights.lock().expect("flight map lock poisoned").remove(&self.key);
 	}

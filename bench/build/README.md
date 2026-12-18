@@ -17,15 +17,15 @@ just bench --variant baseline --runs 1        # a quick smoke test
 just bench --corpus moq --variant baseline --variant mold
 ```
 
-The script enters the `build-bench` dev shell itself, which holds only what the benchmark runs: the stable toolchain, a pinned nightly, hyperfine, mold, wild, measureme, and the script's tools.
+The Rust runner enters the `build-bench` dev shell itself, which holds only what the benchmark runs: the stable toolchain, a pinned nightly, hyperfine, cargo-nextest, measureme and, on Linux, mold, wild and perf. Standalone compiler and Vango experiments use `build-experiments` for their additional trace tools.
 Results land in `target/bench/results/`, newest at `target/bench/results/latest/report.md`.
-Checkouts and builds live in `/var/tmp/rust2-bench-<user>/` with their own `CARGO_HOME`, since cargo reads every `.cargo/config.toml` above the directory it runs in and a user-level one (such as `build.incremental = false`) would change what is measured.
+Checkouts and builds live in a locked, private slot under `/var/tmp/rust2-bench-<uid>-<slot>/` with their own `CARGO_HOME`, since cargo reads every `.cargo/config.toml` above the directory it runs in and a user-level one (such as `build.incremental = false`) would change what is measured.
 The run also ignores the caller's `CARGO*`, `RUSTC*`, `RUSTDOC*`, `RUSTUP*`, and `RUSTFLAGS` variables, and `CI` and `TF_BUILD`, which make newer cargo skip incremental compilation.
 
 ## Corpus
 
 - **moq** builds `moq-relay`, which pulls in moq-net and the QUIC stack. Its crypto is on rind, which is pure Rust, so it compiles no C: the run fails if any crate in its build gains a `links` key or pulls in cc or cmake, while pure-Rust build scripts stay allowed.
-The corpus pins a git revision.
+The corpus uses [moq.toml](../../moq.toml)'s `build_rev`, independent of the FFI and Nix benchmarks.
 Bump a pin in its own change, since numbers on either side of it do not compare.
 
 ## Scenarios
@@ -265,6 +265,101 @@ Lift `splice.rs` and `splice/debug.rs` (and `macho.rs` and `pe.rs` when vango sp
 
 Reported upstream: the kla miscompile as [DioxusLabs/rustd#29](https://github.com/DioxusLabs/rustd/issues/29) and the moq-relay refusal as [DioxusLabs/rustd#30](https://github.com/DioxusLabs/rustd/issues/30).
 
+## MIR VM edit to verdict
+
+[mir-vm.py](mir-vm.py) rotates the order each round, writes the same fixed-width marker edit to the package root for each variant and checks the sorted passing test names and `tier=mir`.
+It uses the codec fixture in this checkout, kla 0.4.0 from rust2 `652fdf13` (before extraction), and the [corpus](corpus.toml) hub at [moq.toml](/moq.toml)'s `build_rev` (`142b03bd`).
+The timed selections are all eight codec tests, kla excluding `threads_`, and moq-net's 21 `coding::` plus four `route::view::` algebra tests. The moq-net selection excludes crypto proofs and router simulations.
+The VM must also refuse each of the five threaded kla tests with a source span before running any test.
+
+The tables retain historical measurements for the removed `--yolo` and `--yolo --prove` modes. Current VM runs, including replay and empty selections, use checked `--mir` only.
+
+### Vango workspace runs
+
+One warm edit per cell on desktop, pinned to a P-core with nightly 2026-11-12. Cells show **user + system CPU seconds / billions of retired user instructions** for the whole command.
+The temporary manifests disable integration tests and doctests so native vango runs the same library tests as Cargo and the VM. Native vango uses `--host` because this host lacks unprivileged user namespaces. All vango runs use local fingerprints with the daemon disabled. The harness restores the original `PATH` inside `perf stat` so perf's helper directory cannot invalidate build scripts.
+
+| selection | incremental Cargo | native vango | --yolo | --yolo --prove | --mir |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| codec-all | 0.112 / 0.734 | 0.592 / 4.527 | 0.156 / 1.218 | 0.257 / 2.146 | 0.180 / 1.417 |
+| moq-hub | 2.089 / 13.363 | 11.518 / 99.108 | 1.441 / 11.333 | 5.171 / 34.496 | 1.911 / 15.027 |
+| kla-serial | 1.012 / 12.177 | 1.924 / 21.324 | 38.966 / 650.682 | 39.220 / 652.006 | 40.069 / 656.133 |
+
+On the moq-net hub edit, all 692 dependency actions stayed fresh in each VM run. YOLO used less CPU than incremental Cargo, and completing analysis after early execution cost more than checking first. The checked lane can reuse rustc incremental state. The early lanes disabled it.
+Keep the serial kla searches native. The randomized oracles include 10,000 graphs and 5,000 networks with repeated searches, each safety search constructing 1,024 mutex-protected shards.
+
+From the repository root with full history, the moq pin in `~/work/moq`, and hardware counters available, run the following in `nix develop`. Use `instructions:u` on a non-hybrid CPU.
+
+```sh
+quest gate cargo build --release -p vango -p vangod
+export PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TOOLCHAIN/bin:$PATH"
+quest gate cargo build --release --manifest-path nightly/Cargo.toml -p rust2-vm
+quest gate python3 bench/build/mir-vm.test.py
+quest gate python3 bench/build/mir-vm.py --cpu 2 --event cpu_core/instructions/u --runs 1 \
+  --variant incremental --variant vango --variant mir-vm-checked \
+  --case codec-all --case moq-hub --case kla-serial
+```
+
+### Original MIR VM spike
+
+These prototype measurements predate the checked-only VM.
+
+Spike baseline (2026-12-09, `nightly-2026-11-12`, `perf stat -e instructions:u` + `user+sys` CPU):
+
+- On a temporary copy of `nightly/ts/fixtures/codec` with 8 added sync codec `#[test]` functions (2,816 LOC, including a 1,000-varint loop = 613k MIR steps, trimmed mean over 5 rounds after real body edits): one-shot `yolo-lazy` direct used 17.8x fewer instructions than `cargo miri test` on all 8 tests (`0.845G` vs `15.040G`) and 15.5x fewer on 1 test (`0.317G` vs `4.914G`), 17.9x fewer than `rust2-ts` + Bun (`5.676G`) on 1 test, and 2.7x fewer instructions (`0.317G` vs `0.849G`) and 3.0x less CPU (`0.083s` vs `0.247s`) than incremental `cargo test` on 1 test.
+- On `kla` (`kla/src/lib.rs` + `kla/src/liveness.rs`, 4,457 LOC, 32 unit tests, heavy generics, trimmed mean over 5 rounds after real body edits): the `yolo-lazy` expand+HIR **frontend floor** (parse, expand, resolve, HIR only, with no MIR execution) measured `0.245G` instructions (`0.060s` CPU), vs full incremental `cargo test` (1 test) at `1.404G` (`0.400s` CPU; 5.7x instruction / 6.7x CPU headroom) and non-incremental `cargo test` at `10.418G` (`2.000s` CPU; 42.5x instruction / 33.3x CPU headroom). Skipping `mir_borrowck` alone saved 18.3% (`codec-fixture`) to 22.4% (`kla`) of full analysis.
+- On `moq-net` (deps pre-warmed, `CARGO_INCREMENTAL=0`, `r2tier` spike pinned to 1 P-core via `taskset -c 0`): on `--no-default-features` (6,863 bodies), Tier 0 (`expand + typeck + mir_built`, no `analysis`/LLVM) took `9.757G` instructions / `2.131s` CPU (`21.1 ms` extra to serialize a `9.38 MB` `.r2ir`), stock `rustc --emit=metadata` took `14.931G` / `2.967s`, and monotonic in-process Tier 0 -> full `tcx.analysis(())` (`Compilation::Continue` on the same `TyCtxt` with stock `mir_borrowck`) took `15.788G` / `3.461s` (**-36.0%** instructions and **-32.1%** CPU vs separate Tier 0 + stock `rustc` check at `24.688G` / `5.098s`). On `--features async` (9,999 bodies), Tier 0 took `17.739G` / `3.838s`, stock `rustc --emit=metadata` took `27.404G` / `6.148s`, and monotonic Tier 0 -> full `tcx.analysis(())` took `28.868G` / `7.342s` (**-36.1%** instructions and **-26.5%** CPU vs separate `45.143G` / `9.986s`). On a 6-test poll-first state-machine and varint fixture (`poll_bench`, 101k MIR steps), cached `.r2ir` -> VM ran in `0.006s` / `0.035G` (21.2x less CPU than warm `cargo test`) and one-shot Tier 0 VM ran in `0.023s` / `0.095G` (5.5x less CPU than warm `cargo test`).
+- Zero native UB in Tier 0: generational slot epochs caught dangling stack/box refs (`DanglingRef`), move-state tracking caught `UseAfterMove`, and container mutation versions caught slice invalidation (`StaleSlice`).
+
+### Historical standalone driver runs
+
+The earlier benchmark also selected `test::zigzag` and `visits_each_state_once` individually.
+Measured 2026-12-14–15 on desktop, pinned to a P-core, nightly 2026-11-12.
+The interleaved runs used the release driver at `4b6d706be`. Both tiers and replay passed the same selections again after review fixes at `8beca4a9c`.
+Cells give **user + system CPU seconds / billions of retired user instructions**, medians of three edits.
+The serial kla row uses one edit per variant, with Miri from a separate run on the same host.
+Cargo builds the library test with incremental forced on or off, including in mbx.
+The codec Cargo baseline varied across runs. An earlier three-edit trial on the same host measured 0.194 s / 1.268G incremental for codec-one, so treat the codec ratios as specific to this run.
+Miri and Cargo run with one test thread. Both VM tiers reuse the captured Cargo invocation and lower the edited source.
+Replay repeats YOLO with no edit and checks identical JSON. Empty selects zero tests on the edit, including process startup, frontend, input hashing and cache publication.
+
+| selection | incremental | non-incremental | Miri | mir-vm-yolo | mir-vm-checked | replay | empty |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| codec-one | 0.656 / 4.563 | 1.770 / 13.930 | 1.215 / 8.628 | 0.077 / 0.431 | 0.103 / 0.545 | 0.045 / 0.287 | 0.079 / 0.420 |
+| codec-all | 0.671 / 4.686 | 1.817 / 13.953 | 3.484 / 30.685 | 0.179 / 0.985 | 0.147 / 0.973 | 0.066 / 0.566 | 0.084 / 0.420 |
+| kla-one | 0.376 / 1.749 | 1.334 / 10.637 | 1.016 / 9.468 | 0.108 / 0.658 | 0.142 / 0.775 | 0.042 / 0.292 | 0.069 / 0.426 |
+| kla-serial | 1.163 / 12.388 | 2.259 / 21.509 | 7575.073 / 101044.274 | 42.747 / 643.141 | 39.952 / 647.995 | 39.099 / 642.177 | 0.074 / 0.426 |
+| moq-hub | 2.430 / 14.576 | 12.725 / 95.015 | 12.571 / 129.525 | 0.964 / 5.337 | 1.474 / 8.756 | 0.083 / 0.753 | 0.839 / 4.659 |
+
+Speedups divide each baseline by the corresponding VM median before rounding, in **CPU / instructions** order.
+
+| selection | incremental / yolo | incremental / checked | non-incr. / yolo | non-incr. / checked | Miri / yolo | Miri / checked |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| codec-one | 8.55× / 10.58× | 6.34× / 8.37× | 23.06× / 32.29× | 17.11× / 25.56× | 15.83× / 20.00× | 11.74× / 15.83× |
+| codec-all | 3.75× / 4.76× | 4.55× / 4.81× | 10.17× / 14.16× | 12.33× / 14.34× | 19.50× / 31.15× | 23.65× / 31.53× |
+| kla-one | 3.49× / 2.66× | 2.66× / 2.26× | 12.39× / 16.18× | 9.42× / 13.73× | 9.44× / 14.40× | 7.17× / 12.22× |
+| kla-serial | 0.027× / 0.019× | 0.029× / 0.019× | 0.053× / 0.033× | 0.057× / 0.033× | 177.21× / 157.11× | 189.61× / 155.93× |
+| moq-hub | 2.52× / 2.73× | 1.65× / 1.66× | 13.19× / 17.80× | 8.63× / 10.85× | 13.03× / 24.27× | 8.53× / 14.79× |
+
+Separate [workspace rebuild reference](#dev-dynamic-linking-and-mbxs-uncached-compilations), measured on nixos on 2026-11-27 without execution or a same-test ratio.
+
+| scenario | non-incremental CPU-s / G instructions |
+| --- | ---: |
+| moq test-edit, cargo nextest run --no-run | 526 / 1021 |
+
+**Stage 2.** Prototype a persistent frontend for small selections and hub edits.
+The empty-selection floor accounts for 4.66 of 5.34G instructions on moq-net and 0.42 of 0.43G on one codec test.
+Measure dependency hashing separately before attributing all of this to rustc. Even a replay reads the full dependency artifacts.
+On serial kla, execution dominates at 642 to 643G instructions with or without the frontend.
+
+**Execution cost.** For the 1,000-varint loop, subtract the empty selection in each pair, then take the median of seven warm pairs.
+The previous driver took 48.25 ms / 0.543G and bytecode replay took 15.30 ms / 0.267G, a **3.15× CPU / 2.03× instruction** improvement on this host.
+The [original spike](#original-mir-vm-spike) reported 613k steps at about 6M/s, implying 102 ms or about 6.7× relative to that estimate.
+Only the first comparison is a paired measurement. It includes test-specific lowering on the old driver and decoding on replay.
+The [maintainer decision](https://github.com/kixel-ai/rust2/pull/1866#issuecomment-7749127020) closes the bytecode work at the measured 3.15×. The original 5–10× execution target remains unproven.
+
+The captured-argument benchmark and its baseline option are preserved in the earlier revision. The current `--varints` command measures paired replay through vango.
+
 ## Edit to run
 
 Measured on 2026-11-29 for the edit-to-run baseline: how long after a moq-net body edit moq-relay runs the changed code.
@@ -286,7 +381,7 @@ The run is the [exercise](#scenarios), timed inside the edit's wall time.
   Run alone, after one build, the same edit ran correctly in 74 ms, so it is the earlier hub and leaf edits the daemon patched in that break it.
   Every async edit went to cargo for the `parsed_values_given` reason under [Blaze before its rename](#blaze-before-its-rename), and then took 25% longer than plain Cargo.
 
-On `mini` (M5 Pro, 15 CPUs, aarch64-darwin, load 15 to 18 from agents), Cargo on blaze's own compiler (`rustc 1.101.0-nightly (16d1ffac1 2026-10-26)`) built each body edit in 5.1 to 5.9 s, then took 0.92 to 0.98 s to reach the edit: macOS spends about 0.8 s on the first start of a newly linked binary, against 15 ms for a second start of the same one ([macOS first launch](#macos-first-launch) breaks that down).
+On `mini` (M5 Pro, 15 CPUs, aarch64-darwin, load 15 to 18 from agents), Cargo on blaze's own compiler (`rustc 1.101.0-nightly (16d1ffac1 2026-10-26)`) built each body edit in 5.1 to 5.9 s, then took 0.92 to 0.98 s to reach the edit. Without the [Developer Tools exemption](#developer-tools-exemption), macOS took about 0.8 s to start a newly linked binary and 15 ms to start it again.
 
 Current Blaze builds no moq-relay, so no edit of it is supported:
 
@@ -333,6 +428,48 @@ Compiler time includes starting the process and loading metadata. The overlay re
 
 Splice time includes recording the patched executable. The driver exposes private items for tests, and the relay executable here grew from 524 to 977 MB. The total also includes starting Vango, checking inputs and executable digests, restoring the previous patch, and launching the relay through the first marker. See [how Vango keeps a splice](/vango/README.md#splice-body-only-edits).
 
+### Native edit to verdict
+
+On WSL (Linux x86-64, 20 CPUs, XFS, 2026-12-15), the one-definition edit reached the relay marker in **1.64 s**, down from **2.65 s**. The splicer used to append a second copy of each growing debug section. Both arms used the same prelinked third-party library (`readelf -d`), and the linked files were 362.53 MB stock and 362.96 MB with the driver. The earlier AArch64 size difference did not reproduce between compilers here. Private exports and the shared rlib stay intact.
+
+The command above alternates stock and overlay five times each. Before and after are separate series on a shared host. Times are median [range] in seconds, sizes are decimal MB after splicing. All 20 markers matched. The stock compile time also varied, so the total change includes host effects.
+
+| relay build | MB | compiler CPU / wall | splice wall | edit to marker |
+| --- | ---: | ---: | ---: | ---: |
+| stock before | 665.56 | 3.34 / 3.35 | 1.15 [0.67–1.29] | 7.44 [6.85–9.19] |
+| stock after | 369.56 | 2.59 / 2.63 | 0.42 [0.34–0.43] | 5.07 [4.68–5.77] |
+| overlay before | 667.67 | 0.059 / 0.065 | 1.01 [0.79–1.48] | 2.65 [2.40–2.96] |
+| overlay after | 371.03 | 0.055 / 0.063 | 0.34 [0.27–0.47] | 1.64 [1.16–1.93] |
+
+A separate five-edit overlay profile used temporary `Instant` and `CLOCK_THREAD_CPUTIME_ID` probes around the operations below. The first edit had no previous patch, leaving four restores. Medians in ms, wall / CPU, exclude concurrent work on other threads.
+
+| before | wall / CPU |
+| --- | ---: |
+| validate patched executable | 201 / 191 |
+| check changed inputs | 0.29 / 0.29 |
+| undo on private copy | 9.7 / 8.5 |
+| hash linked executable before splice timer | 90 / 90 |
+| stage copy | 8.7 / 8.7 |
+| parse ELF and place patch | 66 / 61 |
+| write patch and move sections | 316 / 288 |
+| hash patched executable | 165 / 161 |
+| serialize and write record | 1.2 / 1.2 |
+
+Hashing scaled from 90 ms for 363 MB to 165 ms for 668 MB (about 4 GB/s). The patch added 5.25 MB of loadable data. `readelf -SW` showed the old splicer also moved about 295 MB of DWARF beyond the linked file, including 178 MB of `.debug_info` and 85 MB of `.debug_str`. Packing into the old ranges left those two sections in place and moved about 32 MB. The timed splice fell from 38% to 21% of the overlay loop. Verification, undo, dependency and baseline hashing, compilation and launch still run outside it.
+
+The [verdict harness](vango-verdict.py) uses a separate pinned checkout. It warms each edit once, then measures five changes to `Producer::send` and five to `Session::closed` with `vango test --no-cache -p moq-net --features async goaway_send_receive_all_versions -- --nocapture`. Each run checks the new marker, the named test result and the compile path. The integration test calls both functions. Its executable includes the unit tests. Doctests require a library archive, so the sync edit compiles the whole library incrementally, compiles unit tests independently with `--test`, relinks the group and splices the library change into two executables. The async edit rebuilds the library and all four test targets and links both executables.
+
+Library and build times come from the action trace. Build CPU sums compile and link actions, wall spans the first through last active build action. Splice sums both executable timers. Verdict covers the entire command, including doctests, with child user plus system CPU and monotonic wall time. These intervals overlap, so don't add the columns.
+
+| edit | integration MB | library CPU / wall | build CPU / wall | splice wall | verdict CPU | verdict wall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| sync before | 1006.12 | 2.83 / 3.88 | 10.71 / 12.58 | 1.31 [1.08–1.71] | 18.55 | 16.39 [15.66–17.49] |
+| sync after | 601.30 | 2.45 / 3.46 | 9.76 / 11.52 | 0.55 [0.51–0.65] | 15.82 | 14.18 [13.99–15.95] |
+| async before | 565.18 | 2.81 / 3.15 | 29.61 / 18.32 | — | 34.19 | 19.81 [16.20–24.71] |
+| async after | 565.18 | 2.79 / 3.05 | 25.03 / 15.31 | — | 29.40 | 16.66 [16.26–17.61] |
+
+All 20 measured verdicts passed with the expected marker. Sync splice time fell from 8% to 4% of the loop. Building the independent unit tests and linking the group still dominate. The verdict ranges overlap between series, and the async path never spliced. Its change illustrates host variability. These numbers give the native baseline for the async VM decision before affected-test selection.
+
 ## macOS first launch
 
 [macos-first-launch.sh](macos-first-launch.sh) builds fresh, linker-signed (ad hoc) code each run and times its first and second launch, sampling the CPU of `syspolicyd`, XProtect, and `amfid` around each.
@@ -347,9 +484,9 @@ Arms, every one linked fresh per run:
 - `a0`, `a150`: a static executable, empty or carrying a 150 MB random `__TEXT` section.
 - `b0`, `b5`: a small executable (empty, or 5 MB) dynamically linked to a warm, already-launched 150 MB `libwarm.dylib`, by normal `exec`.
 - `c0`, `c5`: a warm host linked to `libwarm.dylib` that `fork()`s a child to `dlopen` a fresh patch dylib (33 KB, or 5 MB) linked against it and call it; `c-fork` is the fork with no `dlopen`.
-- `real`: a copy of a moq-relay debug build (128 MB, run with `--help`), re-signed ad hoc under a fresh identifier.
+- `real`: a copy of a moq-relay debug build (128 MB in the baseline, run with `--help`), re-signed ad hoc under a fresh identifier.
 
-On `mini` (M5 Pro, 15 CPUs, macOS 27.2.1, SIP on, Developer Tools security disabled, load 19 to 28 from agents), medians of 10 runs; min and max wall in brackets:
+The non-exempt baseline on `mini` (M5 Pro, 15 CPUs, macOS 27.2.1, SIP on, `DevToolsSecurity` disabled, load 19 to 28 from agents) shows medians of 10 runs with min and max wall in brackets.
 
 | arm | first launch | second launch | own CPU | syspolicyd CPU | XProtect CPU |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -364,17 +501,37 @@ On `mini` (M5 Pro, 15 CPUs, macOS 27.2.1, SIP on, Developer Tools security disab
 
 Daemon CPU is the change in `ps` time over the launch, at 10 ms resolution, so it includes other agents' launches; the first-launch columns sit well above the second-launch ones regardless.
 
-- The first launch of every newly signed Mach-O pays about 80 ms, mostly waiting rather than CPU: `syspolicyd` holds the launch for a Gatekeeper assessment (its log shows the CloudKit notarization-ticket lookup for unsigned code, then `Doing an XProtect scan b/c not exempt`).
+- Without the exemption, the first launch of every newly signed Mach-O spends about 80 ms waiting for a Gatekeeper assessment. The `syspolicyd` log shows the CloudKit notarization-ticket lookup for ad hoc code, then `Doing an XProtect scan b/c not exempt`.
 - On top of that, XProtect scans the whole file at about 5 ms per MB, which is the rest of `a150`'s and moq-relay's cost.
 - `fork()` + `dlopen` pays exactly what `exec` does: `c0` matches `b0` and `c5` matches `b5`. The assessment is per new file, not per process, so a warm host saves nothing over a small executable linked to a warm dependency dylib, and the [warm-host spike](https://github.com/kixel-ai/rust2/pull/1760) stopped here without building one.
-- Splitting the size away from what each edit relinks is what cuts the scan: `b0` reaches 85 ms against `a150`'s 859 ms. No split gets under the fixed 80 ms.
-- `syspolicyd` asks TCC whether the launching process is a Developer Tool (`kTCCServiceDeveloperTool`) before scanning; the exemption is set only in System Settings, so [its effect](/quest/m0/macos-developer-tools-exemption.md) is unmeasured.
+- Moving the 150 MB into a warm dependency dylib cuts first launch from 859 ms (`a150`) to 85 ms (`b0`). Both split variants still pay the fixed delay without the exemption.
+
+### Developer Tools exemption
+
+On 2026-12-15, exempting `/usr/libexec/sshd-keygen-wrapper` in System Settings → Privacy & Security → Developer Tools removed both the fixed delay and the size-dependent scan over SSH on `mini`.
+The relay launched in 14.1 ms over SSH, down from 732 ms in the non-exempt baseline.
+The agent launched by the T3 service (`launchd → t3 → t3 → codex`) still paid both costs even with T3 Code enabled in Settings.
+Gatekeeper assessments stayed enabled and `DevToolsSecurity` stayed disabled.
+
+We ran the script above five times from each session, alternating SSH and T3 with `RUNS=2`, using the same [moq-relay](https://github.com/moq-dev/moq/commit/7491f0bfacc51bdeba5b60c56292e8bcdd5ad505) debug build (139 MB, up from 128 MB in the baseline).
+The table shows median wall time in ms across ten fresh signatures per arm and launcher, with first-launch ranges in brackets. All 320 timed operations succeeded.
+
+| arm | SSH first | SSH second | T3 first | T3 second |
+| --- | ---: | ---: | ---: | ---: |
+| `a0` | 2.3 [1.4, 4.1] | 2.1 | 87.4 [81.4, 94.9] | 2.0 |
+| `a150` | 4.6 [2.7, 7.6] | 3.2 | 895.3 [866.5, 966.9] | 3.5 |
+| `real` | 14.1 [12.2, 20.4] | 10.2 | 792.3 [781.5, 814.3] | 9.6 |
+
+The relay used a median of 10.4 ms of its own CPU on first launch in both sessions. Median XProtect CPU fell from 640 ms under T3 to 0 ms over SSH.
+`syspolicyd` logged XProtect scans for the T3 relay copies. TCC attributed agent work to the versioned `t3` service when checking `kTCCServiceDeveloperTool`.
+[Verify each agent launcher](https://github.com/kixel-ai/dotfiles/issues/1189) with a fresh signature after setup and after T3 updates.
+A dependency dylib could still help non-exempt launchers like this T3 service. Over exempt SSH, only about 4 ms separates a fresh relay launch from a warm one.
 
 ## vango against cargo
 
 [vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome, keyed by its target, with [vango-parity.py](vango-parity.py), which fails the script when either run crashes, their exit statuses differ, either logs no tests, or any outcome differs. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
 
-Run `nix develop .#build-bench --command quest gate bench/build/vango-socket.test.sh target/debug` after building `vangod` to check both daemons and socket cleanup from a long checkout path.
+Run `nix develop .#build-experiments --command quest gate bench/build/vango-socket.test.sh target/debug` after building `vangod` to check both daemons and socket cleanup from a long checkout path.
 
 ```bash
 bench/build/vango.sh            # moq and rust2; reports in .tmp/vango-bench/<corpus>/report.md
@@ -429,15 +586,15 @@ On 2026-12-13 from 19:12 to 19:30 UTC, three rounds alternated main (`1268024d`)
 
 The median ratio fell from 1.072 on main to 0.947 with pipelining. The pipelined ratio was lower in rounds 1 and 3 and 0.009 higher in round 2. There was no consistent slowdown. Load climbed during main's third pair and fell during the pipelined pair, so these runs cannot establish the size of a speedup.
 
-To repeat, build separate release binaries for each revision (use separate Cargo target directories to avoid stale binaries). Run only the cold steps from `bench/build/vango.sh moq` in the build-bench shell. Use the same pinned checkout and package list throughout, a new empty target for each build and a fresh local daemon per pair. Run each `measure` through `quest gate` within one gated sequence. Omit Clippy, hub, warm builds and test execution. Instruction counters were unavailable.
+To repeat, build separate release binaries for each revision (use separate Cargo target directories to avoid stale binaries). Run only the cold steps from `bench/build/vango.sh moq` in the build-experiments shell. Use the same pinned checkout and package list throughout, a new empty target for each build and a fresh local daemon per pair. Run each `measure` through `quest gate` within one gated sequence. Omit Clippy, hub, warm builds and test execution. Instruction counters were unavailable.
 
 ### Cold test builds at the same optimization level
 
-Run `nix develop .#build-bench --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
+Run `nix develop .#build-experiments --command quest gate bench/build/vango.sh --cold-pairs 5 moq rust2`. This mode alternates which tool builds first, starting with vango. Each pair uses empty targets and a fresh local daemon. It sets `CARGO_PROFILE_DEV_OPT_LEVEL=0` for both tools so vango's [third-party default](#third-party-opt-level-in-vango) does not change the work being compared. Named package overrides still apply. The benchmark keeps `RUSTFLAGS` for both builds in this mode. It stops on a failed build, incomplete trace or unexpected reuse. Run the ordinary benchmark separately for test parity.
 
-The private scratch directory holds Cargo’s `--timings` report as `cargo-<round>.html` for each pair and `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
+The private directory `.tmp/vango-bench/cold-pairs/<corpus>/` survives ordinary benchmark runs. It holds Cargo’s `--timings` report as `cargo-<round>.html` for each pair and the launch table as `launch-<round>.json` alongside `cold-<round>.json` from [vango explain](/vango/README.md) (`cold-trace.json` for the ordinary benchmark). Keep traces local because they include environment values and paths. The trace's `wall_ns` sums work on the longest dependency chain, stopping producers at metadata release for metadata readers. Add the chain's `wait_ns` for token waits. This still excludes gaps between actions, startup and finalization.
 
-On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-bench shell, set:
+On a shared 64-CPU aarch64 Linux host with rustc 1.98.1, GNU ld.bfd failed to link the unified moq tests before the [archive ordering fix](https://github.com/kixel-ai/rust2/pull/1820). Both tools used rustc's bundled LLD for the measurements below. To reproduce in the build-experiments shell, set:
 
 ```bash
 host=$(rustc -vV | sed -n 's/^host: //p')
@@ -473,7 +630,7 @@ The savings amount to roughly 0.3% and 0.5% of the respective cold builds. To me
 ```bash
 jq '([.actions[] | select(.kind == "link").start_ns] | min) as $start |
     ($start - ([.actions[] | select(.kind != "link").end_ns] | max)) / 1e6' \
-    .tmp/vango-bench/{rust2,moq}/cold-*.json
+    .tmp/vango-bench/cold-pairs/{rust2,moq}/cold-*.json
 ```
 
 Five alternating cold pairs with parallel inspection, matched LLD and no timers on 2026-12-14 UTC had zero build failures, incomplete traces or cache hits. Each row gives medians and ranges. The phase improvement is too small to establish an end-to-end speedup or parity. On rust2, the integration test still took 1.00–1.22 s after the binary finished.
@@ -528,6 +685,85 @@ On moq, the same script also ran longer in all five pairs. Its downstream `objec
 
 In a separate diagnostic pair on moq, the script ran from 3.14 to 9.09 s under Cargo and 2.81 to 13.08 s under Vango. Both output directories had 390 object files. Sorting their modification times, the interval between the 20th and 30th percentiles was 0.41 s for Cargo and 4.03 s for Vango. That puts much of this outlier inside native compilation. It does not identify the source of the stall.
 
+#### Native children and fingerprint writes
+
+On 2026-12-15 UTC on shared 64-CPU aarch64 Linux, one diagnostic cold pair per corpus used stock rustc 1.98.1 and the shell's GNU ld 2.46. A temporary Linux preload probe in the `aws-lc-sys` build script timestamped successful fork and spawn calls, matching waits, and single-byte reads and writes on the pipe identified by `CARGO_MAKEFLAGS`. Count live direct children from creation to reap, including probes and archiving. Count borrowed tokens by subtracting successful writes from successful reads. Each script also has one implicit token. The last column runs from the final token return to process exit.
+
+| Corpus | Tool | Script process s | Children | Peak live | Tokens borrowed / returned | Peak borrowed | After return s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 | Cargo | 4.64 | 422 | 59 | 376 / 376 | 58 | 0.56 |
+| rust2 | Vango | 6.10 | 423 | 60 | 376 / 376 | 59 | 2.26 |
+| moq | Cargo | 4.20 | 425 | 49 | 349 / 349 | 48 | 0.88 |
+| moq | Vango | 17.84 | 425 | 60 | 379 / 379 | 59 | 6.17 |
+
+Every spawn had a matching wait. Vango reached at least Cargo's peak concurrency. After returning its last token each script still ran 20 or 21 serial children. The `cc` crate batches object paths into archive commands of roughly 4,000 bytes. The longer serial phase accounts for most of the rust2 process difference in this sample. These probes do not measure all time waiting for pipe readiness or establish a scheduling win.
+
+The Vango script actions took another 685 ms on rust2 and 692 ms on moq outside the child. One cost was writing the local JSON fingerprint. The moq script printed 312,051 bytes, serialized as individual numbers in a 1,203,889-byte stamp. Five alternating replays took 230 ms (221–289) writing directly and 14 ms (7–23) buffered, including reading and decoding the input. All ten files matched the original byte for byte. Buffering saves about 0.2 seconds here, a fraction of a percent of the moq build. It cannot close a multi-second gap alone.
+
+To repeat, save the `aws-lc-sys` run's JSON from `target/vango/debug/.fingerprint/` before the benchmark removes the target. Identify it by the script's output paths. In a release build, deserialize it as `exec::Stamp`, then serialize to a fresh temporary file with `serde_json::to_writer`, directly or through `BufWriter`. Flush before persisting. Alternate the order with `hyperfine --runs 1 --shell none` and compare each result with `cmp`.
+
+Five alternating pairs per corpus with buffering and no probe used the same GNU linker and matched dev opt-level 0. All 20 builds succeeded. All ten Vango traces were complete with no reuse. Times are seconds, median (range). The final column is the paired difference in `aws-lc-sys` run duration including fingerprinting.
+
+| Corpus | Actions | Cargo | Vango | Vango / Cargo | Vango links | Script Δ s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 | 241 | 25.34 (21.75–33.63) | 32.98 (26.78–38.47) | 1.228 (1.144–1.395) | 2.31 (2.20–4.00) | -0.20 (-1.87 to +3.44) |
+| moq | 558 | 53.57 (46.95–109.31) | 56.96 (48.76–80.39) | 1.051 (0.721–1.202) | 6.80 (5.76–8.55) | -0.54 (-8.58 to +0.72) |
+
+The script difference changed sign on both corpora. On rust2, Vango started the `build` integration test within 4 ms of binary completion. The test took 2.15 s (1.53–2.19) before the separate links. Cargo overlapped its test with the binary for 4.12 s (3.23–6.23), including linking. On moq the `moq-net` test duration difference ranged from -25.15 to +2.67 s. The small fingerprint saving is below whole-build variation. Vango remained slower in all five rust2 pairs.
+
+The previous LLD series is not a baseline for these GNU ld runs. With bundled LLD, `vangod` failed to link against prelinked Zstandard both with and without the probe. GNU ld leaves those crates static. The uninstrumented LLD reproduction overlapped part of the third rust2 pair on this shared host. The [hidden symbol fix](https://github.com/kixel-ai/rust2/pull/1869) cleared that failure before the x86-64 series below.
+
+#### Serial archives and final links
+
+On 2026-12-15 UTC, five alternating cold pairs per corpus and linker on an Intel Core Ultra 7 Linux x86-64 host used rustc 1.98.1 at dev opt-level 0. These are baselines before reusing the executable hash. For GNU ld 2.46 set `RUSTFLAGS="-C linker-features=-lld -C link-arg=-fuse-ld=bfd"`. For bundled LLD use the flags above. Keep each series in its own directory under `.tmp/vango-bench/cold-pairs/`. All builds succeeded with complete, cold Vango traces. Times are seconds, median (range). CPU excludes the daemon.
+
+| Linker | Corpus | Cargo wall | Vango wall | Vango / Cargo | Cargo CPU | Vango CPU |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| GNU | rust2 | 12.90 (12.87–13.23) | 15.09 (14.89–15.20) | 1.168 (1.147–1.181) | 118.0 (117.0–119.8) | 111.5 (111.0–113.2) |
+| GNU | moq | 40.23 (39.35–40.71) | 42.64 (42.10–43.19) | 1.059 (1.034–1.086) | 369.6 (362.8–373.5) | 347.3 (344.8–352.5) |
+| LLD | rust2 | 11.71 (11.65–11.89) | 13.26 (13.13–13.36) | 1.129 (1.115–1.147) | 108.0 (107.8–108.6) | 105.9 (105.3–106.1) |
+| LLD | moq | 37.97 (37.13–38.05) | 38.46 (37.68–38.71) | 1.015 (0.990–1.042) | 327.8 (321.7–329.6) | 317.7 (314.6–320.3) |
+
+A temporary `cc` wrapper timed the real driver from fork to wait with a monotonic clock and summed user and system CPU from `wait4`. Match by `-o`, checking the final `-fuse-ld` and excluding `-c`, build scripts and prelink probes. Cargo links each test individually. Vango's longest unified links include seven test targets on rust2 and the moq-crypto group on moq. The inputs differ, so compare their contributions to the critical path. Link phase spans the first through last Vango link action.
+
+| Linker | Corpus | Cargo test driver wall / CPU | Vango longest unified driver wall / CPU | Vango link phase |
+| --- | --- | ---: | ---: | ---: |
+| GNU | rust2 | build 0.956 / 0.956 | 1.334 / 1.334 | 1.402 (1.358–1.423) |
+| GNU | moq | moq_net 1.688 / 1.667 | 4.865 / 4.823 | 5.037 (5.024–5.174) |
+| LLD | rust2 | build 0.186 / 0.288 | 0.276 / 0.276 | 0.333 (0.331–0.350) |
+| LLD | moq | moq_net 0.255 / 0.501 | 0.950 / 0.950 | 1.219 (1.195–1.242) |
+
+With GNU ld the rust2 binary link took 0.945 s wall / 0.941 CPU under Cargo and 0.957 / 0.944 under Vango. Cargo's binary ran from 9.10 to 12.83 s and its build integration test from 9.09 to 11.27 s. Vango's binary ran from 9.12 to 12.60 s, then the test compiled until 13.49 s. It belongs to the longest link. On moq the moq_net test ran from 14.65 to 40.06 s including linking under Cargo and 13.89 to 36.63 s before linking under Vango. The longest GNU links spend almost all their elapsed time on CPU.
+
+With bundled LLD on rust2, Cargo's binary ran from 8.86 to 11.67 s and its integration test from 8.86 to 10.21 s. Vango's binary ran from 8.97 to 11.86 s, then the test compiled until 12.74 s. The binary dependency still accounts for most of the gap even with the shorter final link phase.
+
+For archives, set `AR` explicitly inside the measured command because Nix's perf prepends binutils to PATH. Time `ar cqD` and `ar sD` on aws-lc-sys's crypto archive with the same wrapper. A separate GNU pair per corpus had identical ordered lists of 393 object basenames. Cargo's longer target paths in this checkout required more batches. On rust2 its 21 calls totaled 0.389 s wall / 0.370 CPU against Vango's 18 at 0.329 / 0.322. On moq its 20 calls totaled 0.390 / 0.385 against 17 at 0.304 / 0.301. The five LLD pairs also ran 18 versus 21 and 17 versus 20 calls. Median wall / CPU seconds for Vango versus Cargo were 0.326 / 0.320 versus 0.392 / 0.370 on rust2 and 0.314 / 0.307 versus 0.392 / 0.375 on moq. These samples show no extra archive work under Vango.
+
+New and restored links now share one executable hash between the launch table and link stamp. A fresh build still hashes the on-disk executable separately because its stamp can describe a splice baseline. On the 180,423,680-byte GNU moq executable, five alternating release-mode trials with `blake3::Hasher::update_reader(File::open(path)?)` measured 69.2 ms (69.0–71.1) for two reads and 34.7 ms (34.6–35.3) for one, with identical digests. Sharing the hash saves one pass, at most about 0.08% of this build on the critical path before overlap with cache uploads. Whole-build variation exceeds that saving.
+
+#### Jobserver priority and test group readiness
+
+On 2026-12-16 UTC on a shared Ryzen 9 9950X Linux host, the path to the rust2 binary ran through libc, jobserver, cc, cmake, aws-lc-sys, rustls, reqwest, vango-cache and vango-exec. When a token becomes available, Vango now chooses the waiting miss with the most steps left on any path to a root. Cache lookups still run immediately. Depth counts edges and gives every step equal weight.
+
+Run `--cold-pairs 2 rust2 moq` with the [separate linker flags](#serial-archives-and-final-links) above. Each cell shows the Vango-first / Cargo-first pair in order. Wall times and the start of the aws-lc-sys build script are seconds. Sum `wait_ns` on the libc build script run and library compile for the wait column. Both unblock the native build. Each ratio uses the unrounded times from its own pair.
+
+| Linker and policy | Corpus | Cargo | Vango | Vango / Cargo | libc wait (ms) | aws-lc-sys start |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| GNU before | rust2 | 17.48 / 19.15 | 20.12 / 20.42 | 1.151 / 1.066 | 376.5 / 255.1 | 3.48 / 3.18 |
+| GNU before | moq | 46.17 / 40.91 | 44.75 / 44.90 | 0.969 / 1.098 | 970.3 / 527.1 | 4.52 / 4.39 |
+| GNU priority | rust2 | 15.71 / 16.07 | 19.60 / 19.69 | 1.248 / 1.225 | 24.7 / 4.8 | 3.02 / 2.90 |
+| GNU priority | moq | 41.20 / 39.97 | 46.54 / 44.81 | 1.130 / 1.121 | 28.9 / 11.4 | 3.96 / 4.00 |
+| LLD priority | rust2 | 15.09 / 15.17 | 17.76 / 18.29 | 1.177 / 1.206 | 10.5 / 17.9 | 2.92 / 3.00 |
+| LLD priority | moq | 38.89 / 37.48 | 40.88 / 40.57 | 1.051 / 1.082 | 11.7 / 25.0 | 4.04 / 3.98 |
+
+Priority cut libc's wait in all four GNU comparisons and advanced the native script by 0.28–0.56 s. On rust2 the binary finished at 16.55 / 16.61 s, down from 17.00 / 17.37 s. Cargo's binary also moved, from 17.38 / 19.07 s to 15.68 / 16.04 s. The ratios got worse. These pairs show less queuing, without establishing a whole-build speedup. Cargo still started the integration test alongside its binary. Vango waited for the binary digest, compiled the test for another 1.18 / 1.21 s and took 1.76 / 1.75 s from the last compile through the final link.
+
+On moq, trace back from the last compile (`moq_net` tests) through the dependency with the latest release, using `metadata_ns` for metadata edges and `end_ns` otherwise. Both GNU series went through object_store and reqwest, then through hyper-util in pair one and tokio-rustls in pair two. Advancing aws-lc-sys helps only the latter path. The last compile started at 16.14 / 15.67 s with priority, against 15.94 / 16.10 s before.
+
+For each link action, subtract the largest `end_ns` of its direct members (`deps`) from the last compile finish. This gives an upper bound on overlap. Check `isolated` in `launch-<round>.json` and the target's own objects before treating a group as final. Five moq tests define global allocators (kio waiter_allocs, moq-congestion, moq-json integration, moq-net group_charge and moq-stats). Two use current_exe (moq-relay and moq-tokio integration). Each must link alone regardless of later inputs. The last of these seven finished compiling 4.18 / 4.61 s early with GNU ld, and its link took 3.37 / 3.31 s.
+
+The remaining groups had 4, 8 and 9 members. The nine-member group finished compiling 7.02 / 6.88 s early and had the longest GNU link at 4.75 / 4.69 s. Membership still depends on later captured flags, constructor-bearing archives and symbol collisions. A matching member can join, split the group or change its name. Starting only the seven proven links early would leave the longest link after compilation, even before considering competition for CPU.
+
 ### Cold builds with normal defaults
 
 Keep these results separate from scheduling parity. Vango optimizes third-party code for warm runs. One default-profile vango run per corpus did more work. On moq it ran 853 actions, including two builds of `object_store` with identical features at different optimization levels. On rust2 it ran 243 actions and the SQLite build script took 16.3 s with `OPT_LEVEL=1`. These samples identify different work and cannot establish a speedup.
@@ -549,7 +785,57 @@ One run per row on Fedora (Ryzen 9 9950X) on 2026-12-13. Instructions are in bil
 
 Both tools passed all 1457 rind tests. On the local checkout both passed all 78 unit tests and 8 integration tests. The same 146 integration tests failed without PostgreSQL. Neither arm filtered tests.
 
-The first unchanged moq-pro rebuild reran 49 of 599 actions. The next build, with the target wiped, restored all 599. The cold row alone therefore understates the cost of reaching a fully warm cache on this checkout.
+The first unchanged moq-pro rebuild above reran 49 of 599 actions (390G, 11.2 s). The next build restored all 599 after a target wipe. That run recorded neither job counts nor a miss trace, so its exact trigger remains unknown.
+
+On 2026-12-15, changing only parallelism reproduced the same 49 misses on a matching 599-action checkout. The stock command omits `-j`, so vango queries available parallelism on each invocation. On the [pre-fix revision](https://github.com/kixel-ai/rust2/commit/79bce48f24d8b56d39cd777063bcb5b3c50cd74a), repeating the command with 32 CPUs available kept all actions fresh. Restricting the next invocation to 30 CPUs with `taskset -c 0-29` changed the default job count and reran all 46 scripts, both `aws-lc-sys` compiles and the test link. All 46 scripts reported `env:NUM_JOBS`.
+
+For a controlled comparison, pass `-j32` on the cold build and `-j31` on the first unchanged rebuild of `vango test --no-run --package=api`. Capture `vango explain --last --json` in the scratch source directory before wiping the target. The [fix](https://github.com/kixel-ai/rust2/pull/1785) still passes `NUM_JOBS` to scripts but excludes it from the invocation key.
+
+| First unchanged rebuild | Reran | Raw instructions | Counter coverage | Wall s |
+| --- | ---: | ---: | ---: | ---: |
+| Before the fix | 49/599 | 199G | 50% | 34.9 |
+| Main with the fix | 0/599 | 2.9G | 51% | 1.3 |
+
+These `perf --no-scale` counts cover only the time the counter ran. At full coverage they would correspond to roughly 399G before and 5.7G after.
+
+### Tokio and Quinn
+
+Run the three-driver matrix on Linux with hardware instruction counters. Both commands use [the same pins](consumers.toml) and verify each lockfile’s SHA-256 before fetching dependencies. Tokio 1.54.1 has no committed lockfile, so Cargo resolves it as of 2026-12-13 00:00 UTC. Quinn 0.11.12 ships its lockfile.
+
+```sh
+nix develop .#build-experiments --command quest gate bench/build/vango.sh quinn tokio
+# Optional dependency optimization sweep
+nix develop .#build-experiments --command quest gate bench/build/vango-opt.sh quinn tokio
+```
+
+One run per row on 2026-12-16, bare-metal Ubuntu 26.04 x86_64, Intel Core Ultra 7 270K Plus (24 cores), rustc 1.98.1. Each driver uses its default test profile with incremental compilation off. Vango optimizes registry target dependencies at level 1, Cargo at 0. Shim means Cargo with `RUSTC_WRAPPER=vango-shim`. CPU seconds come from perf’s inherited task clock, which counts detached shim children. G counts billions of user-mode instructions summed across both core types. Both exclude the daemon, whose CPU seconds are separate. Wall time includes waiting for it.
+
+| Run | Tokio wall s | CPU-s | Daemon CPU-s | G | Quinn wall s | CPU-s | Daemon CPU-s | G |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| vango cold | 13.8 | 89.4 | 1.07 | 454 | 19.5 | 78.7 | 0.52 | 436 |
+| vango no-op | 0.5 | 0.7 | 0.01 | 3 | 1.1 | 0.6 | 0.02 | 4 |
+| vango wiped | 1.1 | 1.7 | 0.43 | 6 | 2 | 1.2 | 0.2 | 6 |
+| vango test-run | 30.7 | 80.9 | 0.01 | 329 | 1.9 | 0.9 | 0.02 | 5 |
+| vango edit | 9.1 | 46.9 | 0.53 | 243 | 3.3 | 5.3 | 0.08 | 30 |
+| vango cross-root | 1.2 | 2.1 | 0.53 | 7 | 12.9 | 23.8 | 0.29 | 132 |
+| cargo cold | 10.3 | 76.4 | 0 | 405 | 12.3 | 41.6 | 0 | 207 |
+| cargo no-op | 0.2 | 0.2 | 0 | 2 | 0.6 | 0.1 | 0 | 1 |
+| cargo wiped | 12.1 | 76.8 | 0 | 405 | 10.7 | 38.9 | 0 | 207 |
+| cargo test-run | 38.8 | 73.1 | 0 | 328 | 0.9 | 0.4 | 0 | 2 |
+| cargo edit | 7.1 | 51.3 | 0 | 273 | 1.6 | 5 | 0 | 27 |
+| shim cold | 10.7 | 83.5 | 1.69 | 423 | 10.1 | 41.3 | 0.68 | 213 |
+| shim no-op | 0.2 | 0.2 | 0 | 2 | 0.2 | 0.1 | 0 | 1 |
+| shim wiped | 0.9 | 3.3 | 0.87 | 13 | 1 | 1.8 | 0.29 | 7 |
+| shim test-run | 37.2 | 76.8 | 0 | 329 | 0.8 | 0.4 | 0 | 2 |
+| shim edit | 8.3 | 58.4 | 1.5 | 289 | 1.5 | 5.4 | 0.1 | 29 |
+
+Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with `--no-fail-fast` and Vango’s `--host` for real clocks and networking. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
+
+[Parity](vango-parity.py) matched every target, test name and outcome for all three drivers. Tokio with `full` covered 187 integration targets, 2,331 passes and 69 ignored tests overall. Quinn with default features built ring and recorded 23 passes and four ignored tests. Reports, logs and parity diffs are in `.tmp/vango-bench/<corpus>/`.
+
+Vango restored 299 of 300 Tokio actions and 157 of 158 Quinn actions after a target wipe. Across roots, Tokio reused 286 actions, rerunning 13 build scripts and recompiling `cpufeatures` after `OUT_DIR` changed. The Tokio body edit still ran 193 actions and cost 243 G. Running tests also cost about 330 G on every driver, even though Vango finished sooner.
+
+Quinn’s cross-root build reused 130 actions and spent 132 G on the remaining 28. Run `vango explain --last --json` in the relocated checkout to inspect the misses. Six compiles saw changed ring archives, including rustls and quinn-proto, and thiserror saw a changed `OUT_DIR`. The same-root edit ran only ten actions.
 
 ### Unified test binaries
 
@@ -610,6 +896,175 @@ Measured on 2026-12-13 at the corpus pin on a shared 32-CPU x86_64 host, main at
 - Each relink takes 0.5 to 1.1 CPU-s less, 11% to 22% of the edit, and about a third less wall time. The bin crate's own compile, about 3 CPU-s, stays.
 - The cold build pays about 4 CPU-s once per group key, to build the library and link the proof executable. Its wall time moved more than that with the host's load.
 
+## Affected tests
+
+On Fedora x86-64, use a local moq clone containing the history of
+`142b03bd5c8360444750872223b03db04b106978` (the measured `moq.toml` build revision).
+
+```sh
+nix develop --command quest gate cargo build --release --locked -p vango -p vangod
+nix develop .#build-experiments --command quest gate bench/build/vango-affected.sh ~/work/moq
+nix develop .#build-experiments --command quest gate bench/build/vango-affected.sh ~/work/moq --history
+```
+
+Each invocation creates a disposable shared clone and leaves logs under `.tmp/`.
+The history run needs space for a pristine copy of the build tree (uses reflinks
+when available). The performance run measures CPU seconds
+(`task-clock`) and billions of retired userspace instructions for Vango
+and its children, excluding the separate daemon. Each row is one sample
+with incremental compilation. Both builds share a daemon, default first.
+The producer runs in the pristine clone so Cargo sees the same `.git`
+directory as the consumer. The first edit rewrites the millisecond divisor
+in `Goaway::with_timeout` as a product. The second also binds a reference
+before cloning in `Handle::consumer`.
+
+| Step | Default CPU s | Default G instructions | Async CPU s | Async G instructions |
+| --- | ---: | ---: | ---: | ---: |
+| Build without running | 537.43 | 2593.53 | 67.93 | 537.64 |
+| First edit without an index | 30.51 | 261.13 | 75.62 | 511.64 |
+| Repeat without an index | 39.38 | 336.34 | 86.52 | 584.08 |
+| Index pristine main | 229.69 | 1273.23 | 485.80 | 1957.83 |
+| First edit with an index | 22.32 | 193.71 | 58.58 | 473.50 |
+| First edit with `--all-tests` | 36.07 | 330.39 | 83.37 | 584.10 |
+| Repeat with `--all-tests` | 37.09 | 331.90 | 83.06 | 584.04 |
+| Add the second edit | 21.94 | 194.58 | 57.31 | 475.15 |
+| Repeat both edits | 30.89 | 271.81 | 66.79 | 553.72 |
+| Both edits with `--all-tests` | 36.86 | 331.88 | 84.33 | 584.04 |
+
+On the unchanged two-edit tree, local selection ran 14 of 1,348 default
+unit cases and saved 16.2% CPU and 18.1% of instructions over `--all-tests`.
+The integration suite lacked a guard for the timeout method and ran in full.
+The default build still spent about 10 CPU-seconds compiling and splicing
+in either mode.
+
+With async, selection ran 218 of 591 integration cases and saved 20.8% CPU
+and 5.2% of instructions. All 3,009 unit cases ran because compile inputs
+changed. The two smaller suites lacked the edited guard. Both comparisons
+include discovery, fallback targets and doctests.
+The one-time index cost only pays off over multiple hits.
+
+An earlier experiment replayed individual cases but required a second
+instrumented build whenever a case lacked a usable trace. That raised
+default repeat CPU by 19.1% (44.55 vs 37.41 seconds). Local selection uses
+the ordinary executable while [instrumented splicing](https://github.com/kixel-ai/rust2/issues/1951)
+remains open.
+
+The history script reverses production hunks against the pinned async suite,
+retains the regression tests and restores pristine artifacts between edits.
+Selection uses the local daemon. Each independent full run uses `--no-cache --all-tests`.
+For each edit the script prints JSON with selected and total cases per JUnit suite, reasons for
+fallback, counts of failing cases on filtered and all targets, and the exact
+missing or extra failures. It checks case inventories and fails on any
+discrepancy or a campaign with no failure on a filtered target. The scratch
+directory retains the individual JUnit reports.
+
+The 20 original reversions reproduced 43 failures across 19 commits.
+Selection caught all 43, including one in a filtered target. The remaining
+19 reversions ran in full, mostly because of structural changes. Keep these
+as fallback controls.
+
+The 37 supplemental edits reverse only executable statements from real
+fixes, keeping helpers, documentation and later line positions intact.
+Nine revisit commits from the original series. GOAWAY uses default features,
+the others use `async`. Of these edits, 25 filtered at least one target,
+29 reproduced failures, and eight stayed green. Selection caught 62/62
+failures, 41 on filtered targets. Three more attempted body reversions
+(`37b49d8042`, `07127f8f5b`, `10dd1d7556`) no longer compiled at the pin
+because an argument, field or type had changed. They are excluded.
+
+**Filtered recall was 42/42 failing cases across 21 distinct fixes** over
+both series. Count a failure here only when its own target skipped cases.
+The other 63/63 failures exercised full execution. These are observations on
+the pinned tests and chosen hunks, including a reproduced timeout. They do
+not establish recall for other edits or thread schedules.
+
+<details>
+<summary>Case counts and fallback by production reversion</summary>
+
+Each cell gives selected/total cases. A reason after a count explains full
+fallback. The last column counts full-run failures caught on targets that
+skipped at least one case, over all full-run failures. The JUnit difference
+was empty in both directions on every row. The single doctest ran every time.
+
+| Original hunks | Unit | group_charge | Integration | send | Filtered failures |
+| --- | --- | --- | --- | --- | --- |
+| [6700de153e](https://github.com/moq-dev/moq/commit/6700de153e) changed declaration of `retry_interval` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [a34b8c594a](https://github.com/moq-dev/moq/commit/a34b8c594a) changed impl `DatagramServe` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [e4b1aa0eeb](https://github.com/moq-dev/moq/commit/e4b1aa0eeb) changed impl `GroupState` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [1ae5c5f808](https://github.com/moq-dev/moq/commit/1ae5c5f808) added or removed an item | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/4 |
+| [81ef766b10](https://github.com/moq-dev/moq/commit/81ef766b10) generic `Buffer<N>` | 3009/3009 | 2/2 | 591/591 | 3/3 | green |
+| [6ca2ed5e35](https://github.com/moq-dev/moq/commit/6ca2ed5e35) moved the type `Output` in the impl of `FrontServe` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [e419224dca](https://github.com/moq-dev/moq/commit/e419224dca) changed declaration of `follow_demand` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/3 |
+| [5c3a8c02a6](https://github.com/moq-dev/moq/commit/5c3a8c02a6) unsupported function `poll` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/4 |
+| [2969ee47b5](https://github.com/moq-dev/moq/commit/2969ee47b5) changed impl `Cursor` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [8d3a0c54dc](https://github.com/moq-dev/moq/commit/8d3a0c54dc) changed the struct `Answered` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [2fc1cf19c9](https://github.com/moq-dev/moq/commit/2fc1cf19c9) changed impl `TrackState` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/6 |
+| [35aa8663eb](https://github.com/moq-dev/moq/commit/35aa8663eb) moved potential copy of `poll_drop` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [2ebcea5749](https://github.com/moq-dev/moq/commit/2ebcea5749) | 42/3009 | 2/2 no hits | 591/591 no hits | 3/3 no guard | 1/1 |
+| [41118d073d](https://github.com/moq-dev/moq/commit/41118d073d) generic `poll_header_varint` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [2f84a97be1](https://github.com/moq-dev/moq/commit/2f84a97be1) moved the type `Output` in the impl of `AnnouncePrefix` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [dffb2a43ba](https://github.com/moq-dev/moq/commit/dffb2a43ba) changed impl `Slot` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/3 |
+| [d6e175f8e1](https://github.com/moq-dev/moq/commit/d6e175f8e1) moved potential copy of `poll_ready` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [2832aeb7b6](https://github.com/moq-dev/moq/commit/2832aeb7b6) moved the const `POLL_INTERVAL` in the impl of `Supervisor` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [5e6c452305](https://github.com/moq-dev/moq/commit/5e6c452305) moved potential copy of `poll_drop` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [36f82ac450](https://github.com/moq-dev/moq/commit/36f82ac450) changed declaration of `encode_start_group` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/6 |
+
+| Body-only hunks | Unit | group_charge | Integration | send | Filtered failures |
+| --- | --- | --- | --- | --- | --- |
+| [248054c847](https://github.com/moq-dev/moq/commit/248054c847) | 12/1348 | 0/0 no index | 58/58 no guard | 0/0 no index | 1/1 |
+| [e4b1aa0eeb](https://github.com/moq-dev/moq/commit/e4b1aa0eeb) | 478/3009 | 2/2 no hits | 326/591 | 3/3 no guard | 2/2 |
+| [35aa8663eb](https://github.com/moq-dev/moq/commit/35aa8663eb) `matches!` in `sync` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [d6e175f8e1](https://github.com/moq-dev/moq/commit/d6e175f8e1) potentially shadowed `debug_assert!` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [2832aeb7b6](https://github.com/moq-dev/moq/commit/2832aeb7b6) | 64/3009 | 2/2 no guard | 533/591 | 3/3 no guard | 1/1 |
+| [2f84a97be1](https://github.com/moq-dev/moq/commit/2f84a97be1) `ready!` in `poll` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [36f82ac450](https://github.com/moq-dev/moq/commit/36f82ac450) | 51/3009 | 2/2 no guard | 339/591 | 3/3 no guard | 6/6 |
+| [2fc1cf19c9](https://github.com/moq-dev/moq/commit/2fc1cf19c9) | 123/3009 | 2/2 no guard | 217/591 | 3/3 no guard | 4/4 |
+| [6ca2ed5e35](https://github.com/moq-dev/moq/commit/6ca2ed5e35) | 293/3009 | 2/2 no guard | 488/591 | 3/3 no guard | 1/1 |
+| [dffb2a43ba](https://github.com/moq-dev/moq/commit/dffb2a43ba) `matches!` in `poll_outcome` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/3 |
+| [04c1fcfd39](https://github.com/moq-dev/moq/commit/04c1fcfd39) | 46/3009 | 2/2 no guard | 261/591 | 3/3 no guard | 3/3 |
+| [73f0082bfa](https://github.com/moq-dev/moq/commit/73f0082bfa) | 30/3009 | 2/2 no guard | 207/591 | 3/3 no guard | 2/2 |
+| [d140840f86](https://github.com/moq-dev/moq/commit/d140840f86) | 14/3009 | 2/2 no guard | 230/591 | 3/3 no guard | 1/1 |
+| [a1195a5800](https://github.com/moq-dev/moq/commit/a1195a5800) | 212/3009 | 2/2 no guard | 340/591 | 3/3 no guard | 3/3 |
+| [359dac9163](https://github.com/moq-dev/moq/commit/359dac9163) | 157/3009 | 2/2 no guard | 311/591 | 3/3 no guard | 4/4 |
+| [0f4f81f9ed](https://github.com/moq-dev/moq/commit/0f4f81f9ed) | 352/3009 | 2/2 no guard | 494/591 | 3/3 no guard | 1/1 |
+| [9d5cf8d0a3](https://github.com/moq-dev/moq/commit/9d5cf8d0a3) | 1210/3009 | 2/2 | 493/591 | 3/3 no guard | green |
+| [1fdd840c80](https://github.com/moq-dev/moq/commit/1fdd840c80) attribute on `session_code` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [166f9e87bc](https://github.com/moq-dev/moq/commit/166f9e87bc) | 43/3009 | 2/2 no guard | 273/591 | 3/3 no guard | 3/3 |
+| [0513c07369](https://github.com/moq-dev/moq/commit/0513c07369) potentially shadowed `unreachable!` | 3009/3009 | 2/2 | 591/591 | 3/3 | green |
+| [eb6ac57cb7](https://github.com/moq-dev/moq/commit/eb6ac57cb7) | 934/3009 | 2/2 | 489/591 | 3/3 no guard | 2/2 |
+| [3f3b061a99](https://github.com/moq-dev/moq/commit/3f3b061a99) | 42/3009 | 2/2 no hits | 591/591 no hits | 3/3 no guard | green |
+| [e33fe24cc3](https://github.com/moq-dev/moq/commit/e33fe24cc3) attribute on `answered` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/5 |
+| [0672ad56ce](https://github.com/moq-dev/moq/commit/0672ad56ce) | 16/3009 | 2/2 no guard | 207/591 | 3/3 no guard | 2/2 |
+| [1d407691a4](https://github.com/moq-dev/moq/commit/1d407691a4) generic `poll` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/2 |
+| [d43ff4394b](https://github.com/moq-dev/moq/commit/d43ff4394b) | 23/3009 | 2/2 no guard | 238/591 | 3/3 no guard | 1/1 |
+| [eb2c51738a](https://github.com/moq-dev/moq/commit/eb2c51738a) | 68/3009 | 2/2 no guard | 257/591 | 3/3 no guard | 1/1 |
+| [fb9a4fbb00](https://github.com/moq-dev/moq/commit/fb9a4fbb00) | 68/3009 | 2/2 no guard | 257/591 | 3/3 no guard | green |
+| [f0b8053d36](https://github.com/moq-dev/moq/commit/f0b8053d36) | 317/3009 | 2/2 no guard | 488/591 | 3/3 no guard | 1/1 |
+| [51836997ce](https://github.com/moq-dev/moq/commit/51836997ce) `ready!` in `poll_next_with` | 3009/3009 | 2/2 | 591/591 | 3/3 | green |
+| [e7a37f7859](https://github.com/moq-dev/moq/commit/e7a37f7859) | 44/3009 | 2/2 no guard | 425/591 | 3/3 no guard | 1/2 |
+| [6556faf923](https://github.com/moq-dev/moq/commit/6556faf923) unsupported function `demand` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/1 |
+| [4beebf33be](https://github.com/moq-dev/moq/commit/4beebf33be) | 42/3009 | 2/2 no hits | 591/591 no hits | 3/3 no guard | green |
+| [0382d309f4](https://github.com/moq-dev/moq/commit/0382d309f4) | 243/3009 | 2/2 no guard | 486/591 | 3/3 no guard | green |
+| [6704fa5f00](https://github.com/moq-dev/moq/commit/6704fa5f00) the body of `poll` invokes `wait!` | 3009/3009 | 2/2 | 591/591 | 3/3 | 0/4 |
+| [0a0c530c1c](https://github.com/moq-dev/moq/commit/0a0c530c1c) `ready!` in `poll_session_stream` | 3009/3009 | 2/2 | 591/591 | 3/3 | green |
+| [3164bce00a](https://github.com/moq-dev/moq/commit/3164bce00a) | 68/3009 | 2/2 no guard | 462/591 | 3/3 no guard | 1/1 |
+
+</details>
+
+## Parallel test targets in vango
+
+On 2026-12-15 on Fedora x86-64 (32 logical CPUs), sharing eight workers across targets let the long `moq-audio` and `moq-json` shards overlap. Wall time fell 45% there while CPU time stayed within 2%. The smaller rust2 run spent less time waiting for separate harnesses to start and exit.
+
+| Warm `vango test` | Wall before | Wall after | CPU before | CPU after |
+| --- | ---: | ---: | ---: | ---: |
+| moq, default isolation | 8.11 s | 4.42 s | 21.41 s | 21.64 s |
+| rust2, host execution | 0.29 s | 0.19 s | 0.47 s | 0.44 s |
+
+Build `cargo build --release --locked -p vango` in the rust2 dev shell at [the baseline](https://github.com/kixel-ai/rust2/commit/83e01e8ea03d02d3baf1394b663489aee0441d0f) and with this change. In that shell unset `RUSTC_WRAPPER` and `RUSTC_WORKSPACE_WRAPPER`, give each workspace its own unchanged `CARGO_TARGET_DIR`, and run each command once to warm the build, then three times with each binary. Use the median wall and median user plus system seconds from `/usr/bin/time -f '%e %U %S'`. All timed builds had only fresh actions and `--no-cache` forced real test execution.
+
+- In [moq](https://github.com/moq-dev/moq/commit/ba3ee366bb223ebe83987ab2d02ebce0a0187bc9), run `vango test --no-cache -j8 -p moq-json -p moq-audio`.
+- In rust2, run `vango test --no-cache -j8 -p rust2-ir -p rust2-c -p rust2-cpp --host`. Use `--no-sandbox --real-time` before the change. Two rust2-c path tests write into the checkout, which the default sandbox mounts read-only.
+
 ## Third-party opt-level in vango
 
 On [2026-12-13 the maintainer chose level 1](https://github.com/kixel-ai/rust2/pull/1726#issuecomment-7675026381) for registry and git target dependencies under `dev`, `test`, and profiles inheriting `dev`. The quest's “combined cost falls” criterion counts all runs sharing a lockfile because the shared cache makes nearly every later run warm.
@@ -622,7 +1077,9 @@ MOQ_PRO_DIR=~/work/moq.pro bench/build/vango-opt.sh moq-pro  # a local checkout;
 VANGO_OPT_LEVELS="0 default" bench/build/vango-opt.sh moq
 ```
 
-The corpora: `moq` is corpus.toml's pin and its test packages; `rust2` is this checkout's vango and stable rust2-ffi crates; `rust2-ffi` is the exporter and its integration tests on the nightly workspace, which export fixtures and drive them from every language the host has; `rind` pins `kixel-ai/rind` at `70c73267` (its core, digest, AEAD, KEM, signature, and rustls crates); `moq-pro` is moq.pro's `rs/api` at `5990b97a`.
+Today `vango-opt.sh rust2-ffi` selects `rust2-ffi` and `rust2-ffi-tests` from the stable root workspace. The integration tests export fixtures and exercise them from each language the host supports. When we measured them below, both packages still belonged to the nightly workspace.
+
+For the other corpora in that run, `moq` used moq.toml's build pin and test packages, `rust2` covered vango and the stable rust2-ffi crates, `rind` used `kixel-ai/rind` at `70c73267` (its core, digest, AEAD, KEM, signature, and rustls crates), and `moq-pro` used moq.pro's `rs/api` at `5990b97a`.
 
 Measured on 2026-12-13 on `fedora` (Ryzen 9 9950X, 32 CPUs, load 6 to 20), one run each, in billions of retired instructions against stock `dev` (level 0). `default` is vango's built-in `opt-level = 1`, run on this change's tree; it measured within 1% of the explicit level 1 on every corpus, though it leaves moq-pro's `moq` submodule crates, path dependencies, at 0:
 
@@ -766,7 +1223,7 @@ Measured on 2026-12-12 on this 32-CPU host at load 10 to 26, one run each:
 - Cold on another triple, the whole subtree compiles: 132.9G here, about 28 CPU-s at the cold build's 4.7G per CPU-second, on each triple, once per change to it.
 - In the six months to 2026-12-12, 34 of moq's 473 `Cargo.lock` commits changed a subtree package (a `syn` bump about monthly, usage-derive's own releases most often), rerunning 0.7 to 125G each and 1668G in all: about 355 CPU-s per triple over six months. The replay matches packages by name on the pinned graph, so a bump of one `syn` line also charges the other's consumers, and the total is an upper bound. One `rust-toolchain.toml` bump rebuilt everything on every triple, the subtree included.
 
-So the cold cross-triple case is what eliding proc-macro builds could still save: for moq-relay, with three triples in the fleet (x86_64 Linux, aarch64 macOS, x86_64 Windows), at most about 710 CPU-s every six months, five cold vango builds of moq-relay (148 CPU-s each). That does not pay for a token-stream expansion cache, which would need its own substitution mechanism into stock rustc, byte-identical outputs, and consumer keys that no longer name the macro's `.so`. The maintainer dropped the cache on 2026-12-12: replaying another host's metadata cannot be byte-identical, since rustc checks each crate's SVH and host triple and a miss that mixes hashes fails with E0460, and running a macro twice does not prove it pure (`num_enum_derive` reads `Cargo.toml`). Upstream WASM proc macros ([vango-wasm-proc-macros](/quest/m2/vango-wasm-proc-macros.md)) are the remaining route to sharing the subtree across triples.
+So the cold cross-triple case is what eliding proc-macro builds could still save: for moq-relay, with three triples in the fleet (x86_64 Linux, aarch64 macOS, x86_64 Windows), at most about 710 CPU-s every six months, five cold vango builds of moq-relay (148 CPU-s each). That does not pay for a token-stream expansion cache, which would need its own substitution mechanism into stock rustc, byte-identical outputs, and consumer keys that no longer name the macro's `.so`. The maintainer dropped the cache on 2026-12-12: replaying another host's metadata cannot be byte-identical, since rustc checks each crate's SVH and host triple and a miss that mixes hashes fails with E0460, and running a macro twice does not prove it pure (`num_enum_derive` reads `Cargo.toml`). Upstream WASM proc macros ([vango-wasm-proc-macros](/quest/m3/vango-wasm-proc-macros.md)) are the remaining route to sharing the subtree across triples.
 
 ## Nix builds for moq
 
@@ -856,6 +1313,51 @@ mbx 1.31.0, with a fresh cache of its own and no remote, in moq's own target:
 - `eager_incremental` writes private state up front: a new worktree's build costs 738G more and its first edit 970G less, 13% less for both together, but a checkout that never edits pays the 738G for nothing.
 - 5 moq test targets miss mbx's cache in every new worktree because they read `env!("CARGO_MANIFEST_DIR")`, an absolute path. Reading it with `std::env::var` at run time, as nextest and cargo set it for tests, cuts that build 469G (68%), which leaves the default 1373G for the build and first edit against `eager_incremental`'s 1610G, so the fix belongs in moq.
 
+### Vango across checkout and toolchain roots
+
+On Fedora x86-64 (32 logical CPUs, rustc 1.98.1), the shared execution core restored
+every matching action in these two graphs. A changed `env!("OUT_DIR")` still
+invalidates the compile and a changed artifact invalidates its consumers. The
+denominators below include those misses. The native-link integration test deletes
+the producer before restoring all five actions and running the executable.
+
+| Dev build | Cross-root hits before → after | Warm wall ms before → after | Warm user instructions, millions before → after |
+| --- | ---: | ---: | ---: |
+| rust2 `vango-graph` | 0/78 → 69/78 (88.5%) | 71 (69–72) → 72 (69–73) | 590.1 → 540.2 |
+| moq `moq-net` | 0/103 → 96/103 (93.2%) | 138 (135–139) → 145 (139–147) | 1,372.0 → 1,241.7 |
+
+Medians of five alternating fresh builds after one primer per arm, ranges in
+parentheses. Both ran zero actions in every measured trial. The digest memo cut
+work by 8% and 9% respectively. Wall time was flat on rust2 and rose 5% on moq.
+Each build now also checks the paths that compilers probed beyond dep-info.
+An intermediate `perf record -e instructions:u` profile showed JSON array and
+integer decoding dominating stamp and trace handling. Grouping the loader probes
+under one digest cut the rust2 warm run from 778 to 540 million instructions
+while still checking each path. Before local stamps were separated from daemon publication, a separate `moq-relay` run rebuilt the
+`httparse` script on every invocation because its rustc probe read a kernel
+setting under `/sys`. That graph did not qualify as a warm no-op.
+
+To reproduce, build release `vango` and `vangod` at
+[the baseline](https://github.com/kixel-ai/rust2/commit/973b6bfd0bfd10aed90e7e3a73a3eb9881d2390e)
+and release `vango` at the revision under test. Keep those binaries in separate
+directories. Prepare `a` and `b` beneath a corpus directory, each with four children.
+
+- `rust2` and `moq` contain tracked files at the baseline and
+  [the moq pin](https://github.com/moq-dev/moq/commit/142b03bd5c8360444750872223b03db04b106978).
+- `cargo` contains links to the populated Cargo `registry` and `git` directories.
+- `toolchain` contains copies of `bin` and `lib` from one relocatable rustup toolchain
+  with rust-src. Check that each `bin/rustc --print sysroot` names its own copy.
+
+Run the following from the repository root. The script disables incremental
+compilation, uses a new baseline daemon for each project and arm, checks the
+libraries, and writes the verbose build logs and perf counters under the printed
+run directory. Wall time includes the perf launcher. Inspect the second target's
+`vango/.explain/build-dev.json` for input changes and their downstream effects.
+
+```sh
+nix develop .#build-experiments --command quest gate bash bench/build/vango-roots.sh CORPUS BEFORE_BIN AFTER_BIN
+```
+
 ### Incremental seeds in vango
 
 On 2026-12-13 the first moq-net marker edit after restoring a second checkout took **206G instructions** with 38 local seed hits. The next edit took 188G. The historical Cargo + mbx measurements above were 1157G and 170G.
@@ -869,13 +1371,30 @@ The first debug sample counted 1352G including the daemon. The release control s
 
 One sample per cell on a hybrid Intel host, using the pinned nightly, corpus revision, test packages and marker below. Ubuntu denied user namespaces, so the builds ran as an unprivileged user on XFS in KVM. Host `perf stat --no-scale -I 250 -e instructions:uG` summed raw user instructions on both core types for the eight build vCPU threads between edit markers. Two other vCPUs ran the daemon separately. CPU seconds include the client and children. First-edit wall time rose from 65.6 to 84.5 s, with daemon work rising from 19G to 24G. The historical mbx runs used a different host.
 
-Build `vango` and `vangod` with `cargo build --release --locked -p vango -p vangod`, then run `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release vango` on Linux with unprivileged user namespaces, reflinks and instruction counters. This uses the same packages, marker and nightly as the shim measurement below. It checks that the launch table reports mounted tests, sets aside any local sessions from the second checkout’s restore and measures the first and subsequent edits separately. Compare the daemon’s change in local hits with the number of cached actions in each build log to distinguish seed restores from action hits.
+Build `vango` and `vangod` with `cargo build --release --locked -p vango -p vangod`, then run `nix develop .#build-experiments --command quest gate bench/build/vango-seed.sh target/release vango` on Linux with unprivileged user namespaces, reflinks and instruction counters. This uses the same packages, marker and nightly as the shim measurement below. It checks that the launch table reports mounted tests, sets aside any local sessions from the second checkout’s restore and measures the first and subsequent edits separately. Compare the daemon’s change in local hits with the number of cached actions in each build log to distinguish seed restores from action hits.
+
+### Daemon contention at 32 jobs
+
+Fedora, x86-64, 2026-12-15. Release builds against the parent of the concurrency change. Each cell gives before → after. CPU and peak RSS are per daemon, over the full run. Wait sums time blocked acquiring the store index mutex across workers, so it can exceed wall time.
+
+| Workload | CPU (s) | Index wait (s) | Local p99 (ms) | Hub p99 (ms) | Busy | Peak RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shim, one build at a time | 7.96 → 5.25 | 38.22 → 7.63 | 109.8 → 22.6 | — | 0 → 0 | 45.9 → 47.3 |
+| Two builds sharing one socket | 9.08 → 6.66 | 32.34 → 9.46 | 220.4 → 69.1 | — | 0 → 0 | 41.1 → 47.5 |
+| Loopback importer | 0.52 → 0.20 | 0.25 → 0.20 | 0.78 → 0.43 | 18.1 → 6.9 | 0 → 0 | 18.7 → 19.6 |
+| Loopback Hub including seeding | 0.54 → 0.29 | 0.33 → 0.14 | — | — | 0 → 0 | 14.0 → 16.3 |
+
+For the shim, run [vango-shim.sh](vango-shim.sh) in the dev shell with its ordinary four legs and `jobs=(-j 32)` in the build function. For the shared run, start an empty daemon and launch its two worktrees together with separate wall reports, wait for both builds and flush, remove both targets, then repeat against the warm daemon. Time each successful Get from before acquiring the reply buffer through Finish, including client file restoration. Read CPU from `/proc/PID/stat` fields 14 and 15 and peak RSS from `VmHWM` before stopping the daemon. For both binaries, log elapsed nanoseconds around `Store::state` lock acquisition, microseconds per Get grouped by whether it imported, and every Busy reply to a private file. Use nearest-rank p99.
+
+For loopback, seed 128 public keys on a separate Hub, each with four independent 256 KiB random blobs. Issue four simultaneous Gets for each of eight keys per wave on one empty importing daemon, then repeat all 16 waves warm. Finish each hit immediately, measuring import and local lookup without a client file copy. The importer stages all four blobs on a cold hit. The second pair in reverse order gave 57.3 → 9.9 ms cold and 0.66 → 0.63 ms warm. Sharing one import per key cuts duplicate HTTP and staging work. Two concurrent blob requests overlap within each import.
+
+Treat build tails as noisy. In development the paired p99 rose from 220 to 455 ms once. Replaying identical worktrees in after/before/before/after order gave 59/77/568/130 ms, with no Busy replies and peak RSS below 67 MiB throughout. This gives little evidence for changing reactor threads, socket limits or observation retention. The local preflight trades a client hash pass for avoiding duplicate transfers. Daemon CPU excludes that client work.
 
 ### Incremental seeds in vango-shim
 
 On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without a local session took **283G instructions** with 38 local seed hits. The next edit took 261G. The historical mbx first edit above took 1157G. These are separate runs, one sample per vango edit. The shim still pays to restore and republish the sessions on the first edit (49.0 s wall and 16.35 daemon CPU-s, against 17.7 s and 2.08 daemon CPU-s on the next edit). Cargo's CPU time omits detached compilers.
 
-Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-bench --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
+Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-experiments --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
 
 ### Cross-host incremental seeds over Tailscale
 
@@ -895,7 +1414,7 @@ The 14 ms clone is close to the earlier 17 ms reference. Matching local wall ran
 
 In the week ending 2026-12-14 03:00 UTC, the ARM builder's moq reflogs showed seven distinct local commits touching `rs/moq-net/src` against 81 first-parent changes there on main. Count unique hashes for ordinary `commit:` entries in `git log -g --all --format='%H %gs'` and compare `git log --first-parent origin/main`, both restricted to that path and window. This is a host activity proxy. Reflogs can expire and commits count neither uncommitted builds nor cache misses. Publishing every such change at this size would upload 5.37 GB and spend 34 CPU-s compressing per week for this library alone. Even seven empty-session hits would save only about 55 compile-and-stage CPU-s before publication and transport. Seven stale-session hits would save under four.
 
-To reproduce in the build-bench shell, use the [corpus](corpus.toml) moq pin and the build-bench nightly (rustc 1.101.0-nightly, 1a2c4797e) on Linux under `unshare -rm`. With wrappers unset, run `CARGO_INCREMENTAL=0 cargo rustc --locked -p moq-net --lib -- -Cincremental="$PWD/../seed" -Zincremental-info`. Move the resulting directory aside. Repeat with just `rs/moq-net/src` from the parent of [the last moq-net change](https://github.com/moq-dev/moq/commit/9bf34b20dd) (touch the crate root after restoring older files so Cargo recompiles), then restore the pin. Stream the compressed pinned directory to a temporary object over SSH, timing from peer readiness to write acknowledgement and then through the last returned byte. For each [marker edit](run.sh) of `rs/moq-net/src/lib.rs`, restore each seed into the same empty location with `cp -a --reflink=always` or `zstd -dc received.zst | tar --no-same-owner -xf -`. Touch the root before each build, time staging and `perf stat -e instructions:u` around the same Cargo command separately, and move the updated session away after each build.
+To reproduce in the build-experiments shell, use [moq.toml](../../moq.toml)'s `build_rev` and the pinned nightly (rustc 1.101.0-nightly, 1a2c4797e) on Linux under `unshare -rm`. With wrappers unset, run `CARGO_INCREMENTAL=0 cargo rustc --locked -p moq-net --lib -- -Cincremental="$PWD/../seed" -Zincremental-info`. Move the resulting directory aside. Repeat with just `rs/moq-net/src` from the parent of [the last moq-net change](https://github.com/moq-dev/moq/commit/9bf34b20dd) (touch the crate root after restoring older files so Cargo recompiles), then restore the pin. Stream the compressed pinned directory to a temporary object over SSH, timing from peer readiness to write acknowledgement and then through the last returned byte. For each [marker edit](edit.sh) of `rs/moq-net/src/lib.rs`, restore each seed into the same empty location with `cp -a --reflink=always` or `zstd -dc received.zst | tar --no-same-owner -xf -`. Touch the root before each build, time staging and `perf stat -e instructions:u` around the same Cargo command separately, and move the updated session away after each build.
 
 ## Cranelift for moq's CI
 

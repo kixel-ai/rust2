@@ -1114,6 +1114,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			// slice's parts held where they read the same later.
 			let rebinds = rebound.contains(&field);
 			let constant = value.is_constant()
+				// A fieldless enum may be a string literal with a type assertion. A zero-sized
+				// capture has no MIR read, so materializing it also leaves an unused local.
+				|| matches!(value.unlocated(), Expr::As(e, _) if matches!(e.unlocated(), Expr::Str(_)))
 				|| super::place::made_slice(&value).is_some_and(|parts| parts.iter().all(|p| self.steady_expr(p)));
 			let value = match snapshot && (rebinds || !constant) {
 				false => value,

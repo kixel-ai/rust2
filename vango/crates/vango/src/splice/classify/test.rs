@@ -1,4 +1,6 @@
-use super::compare;
+fn compare(old: &str, new: &str) -> Result<Option<super::Target>, String> {
+	super::compare(old, new, &[], true)
+}
 
 /// The edit `after` makes to `before`, as the classifier judges it.
 fn judge(before: &str, after: &str) -> Result<(), String> {
@@ -31,6 +33,22 @@ fn a_body_edit_may_move_plain_items_below_it() {
 		"fn a() {\n\tlet x = 1;\n\tlet y = 2;\n}\nstruct S;\nfn b() {}\nimpl S { fn c(&self) {} }\nuse std::fmt;\n",
 	)
 	.unwrap();
+}
+
+#[test]
+fn only_macro_bangs_pin_declarations() {
+	for item in [
+		"fn diverge() -> ! { loop {} }",
+		"type Flag = [(); (1 != 2) as usize];",
+		"struct S; impl !Send for S {}",
+	] {
+		judge(&format!("fn a() {{}}\n{item}"), &format!("fn a() {{\n}}\n{item}")).unwrap();
+	}
+	refused(
+		"fn a() {}\ntype Size = [u8; std::line!() as usize];",
+		"fn a() {\n}\ntype Size = [u8; std::line!() as usize];",
+		"changed the type `Size`",
+	);
 }
 
 #[test]
@@ -210,28 +228,28 @@ fn a_body_may_declare_nothing_visible_outside_it() {
 fn a_body_may_invoke_only_expression_macros() {
 	judge(
 		"fn f() {}",
-		"fn f() { println!(\"{}\", format!(\"{}\", line!())); assert_ne!(1, 2); }",
+		"fn f() { ::std::println!(\"{}\", ::std::format!(\"{}\", ::std::line!())); ::std::assert_ne!(1, 2); }",
 	)
 	.unwrap();
-	judge(
-		"fn f() -> anyhow::Result<()> { Ok(()) }",
-		"fn f() -> anyhow::Result<()> { anyhow::ensure!(true); tracing::info!(\"x\"); Ok(()) }",
-	)
-	.unwrap();
+	refused("fn f() {}", "fn f() { tracing::info!(1); }", "invokes `info!`");
 	refused("fn f() {}", "fn f() { other::make!(); }", "invokes `make!`");
 	// A macro nested in another's arguments counts too, but `!=` does not.
-	refused("fn f() {}", "fn f() { println!(\"{}\", make!()); }", "invokes `make!`");
-	judge("fn f() {}", "fn f() { println!(\"{}\", 1 != 2); }").unwrap();
+	refused(
+		"fn f() {}",
+		"fn f() { ::std::println!(\"{}\", make!()); }",
+		"invokes `make!`",
+	);
+	judge("fn f() {}", "fn f() { ::std::println!(\"{}\", 1 != 2); }").unwrap();
 }
 
 #[test]
-fn local_macros_count_by_what_they_declare() {
+fn local_definitions_do_not_prove_which_macro_resolves() {
 	let safe = "macro_rules! double { ($e:expr) => { $e * 2 } }\n";
-	judge(
+	refused(
 		&format!("{safe}fn f() -> u8 {{ 1 }}"),
 		&format!("{safe}fn f() -> u8 {{ double!(1) }}"),
-	)
-	.unwrap();
+		"invokes `double!`",
+	);
 	let item = "macro_rules! make { () => { impl S {} } }\n";
 	refused(
 		&format!("{item}fn f() {{}}"),
@@ -357,7 +375,7 @@ fn only_one_body_with_all_other_locations_preserved_can_be_cut() {
 #[test]
 fn a_changed_body_may_change_the_test_build() {
 	for body in [
-		"cfg!(test);",
+		"::std::cfg!(test);",
 		"#[cfg(test)] return;",
 		"#[cfg_attr(test, allow(unused))] let x = 1;",
 		"#[test] fn added() {}",
@@ -369,7 +387,7 @@ fn a_changed_body_may_change_the_test_build() {
 
 #[test]
 fn changing_uses_needs_whole_crate_lints() {
-	for body in ["max(helper(), 1)", "other()", "obj.0", r#"format!("{helper}")"#] {
+	for body in ["max(helper(), 1)", "other()", "obj.0", r#"::std::format!("{helper}")"#] {
 		let old = format!("fn f() {{ {body}; }}");
 		assert!(compare(&old, "fn f() { 1; }").unwrap().is_none());
 		assert!(compare("fn f() { 1; }", &old).unwrap().is_none());
@@ -386,9 +404,70 @@ fn call_resolution_needs_whole_crate_lints() {
 		("[0; 1].code()", "[0; 2].code()"),
 		("b\"a\".code()", "b\"ab\".code()"),
 		("x.0", "x.1"),
-		(r#"println!("plain")"#, r#"println!("{helper}")"#),
+		(r#"::std::println!("plain")"#, r#"::std::println!("{helper}")"#),
 	] {
 		let wrap = |body| format!("fn f() {{ {body}; }}");
 		assert!(compare(&wrap(before), &wrap(after)).unwrap().is_none(), "{after}");
 	}
+}
+
+#[test]
+fn opaque_expansions_cannot_hide_items() {
+	for body in [
+		"custom::json!()",
+		"std::vec![1]",
+		"::std::vec![{ struct Hidden; 1 }]",
+		"::std::format!(\"{}\", other::info!())",
+		"#[cfg_attr(unix, generate)] struct Inner;",
+		"use other::info; info!()",
+		"use x::vec; vec![]",
+		"#[generate] fn inner() {}",
+		"::std::vec![{ impl S { const X:u8 = 1; } S::X }]",
+	] {
+		assert!(compare("fn f() {}", &format!("fn f() {{ {body} }}")).is_err(), "{body}");
+	}
+}
+
+#[test]
+fn computed_includes_need_no_literal_basename() {
+	let dir = tempfile::tempdir().unwrap();
+	let source = dir.path().join("lib.rs");
+	for arg in [r#"concat!("a", ".rs")"#, r#"env!("MODULE")"#] {
+		std::fs::write(&source, format!("const DATA:&str=include_str!({arg});")).unwrap();
+		assert!(super::unembedded(&dir.path().join("a.rs"), std::slice::from_ref(&source)).is_err());
+	}
+}
+
+#[test]
+fn prelude_requires_unshadowed_sources() {
+	let old = "fn f() {}";
+	let new = "fn f() { println!(\"{}\", vec![1; 10].len()); }";
+	judge(old, new).unwrap();
+	let dir = tempfile::tempdir().unwrap();
+	let parent = dir.path().join("lib.rs");
+	for source in [
+		"use custom::say as println;",
+		"#![no_implicit_prelude] use custom::*;",
+		"#![no_std] use custom::*;",
+		"#[cfg_attr(unix, macro_use)] extern crate custom;",
+		"macro_rules! println {() => {} }",
+		"#[macro_use] extern crate custom;",
+	] {
+		std::fs::write(&parent, source).unwrap();
+		assert!(
+			super::compare(old, new, std::slice::from_ref(&parent), true).is_err(),
+			"{source}"
+		);
+	}
+	for source in [
+		"#[derive(Debug)] struct S;",
+		"mod tests { use super::*; }",
+		"thread_local! { static X: u32 = 0; }",
+		"macro_rules! other { () => {} }",
+	] {
+		std::fs::write(&parent, source).unwrap();
+		super::compare(old, new, std::slice::from_ref(&parent), true).unwrap();
+	}
+	assert!(super::compare(old, new, &[], false).is_err());
+	assert!(super::compare(old, "fn f(){1;}", &[], false).is_ok());
 }

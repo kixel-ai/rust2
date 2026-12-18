@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, path::PathBuf, process::ExitCode};
 
 use clap::{Parser, Subcommand};
-use vango_cache::{Client, Config, Daemon, Endpoint, Error, Hub, Namespace, Oidc, Remote, Result};
+use vango_cache::{Client, Config, Daemon, Endpoint, Error, Hub, HubTls, Namespace, Oidc, Remote, Result};
 #[cfg(target_os = "linux")]
 use vango_cache::{Role, SystemSocket};
 
@@ -24,36 +24,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
 	/// Keep serving local cache requests.
-	Serve {
-		/// Private cache directory.
-		#[arg(long)]
-		directory: Option<PathBuf>,
-		/// Retained action and blob bytes.
-		#[arg(long, default_value_t = DEFAULT_BYTES)]
-		max_bytes: u64,
-		/// Enable a Linux role socket for an explicit GID (for example nix-public=30001).
-		#[cfg(target_os = "linux")]
-		#[arg(long = "group", value_parser = parse_group)]
-		groups: Vec<SystemSocket>,
-		/// Also serve the store over HTTP/2 to other daemons at this address, such as a tailnet IP.
-		#[arg(long)]
-		hub: Option<SocketAddr>,
-		/// Hub bearer tokens: a JSON object mapping each token's BLAKE3 hex digest to its grants, as in
-		/// {"<digest>": {"read": ["public"], "write": ["public"]}}.
-		#[arg(long, requires = "hub")]
-		hub_tokens: Option<PathBuf>,
-		/// Accept GitHub Actions OIDC tokens (audience "vango") from this repository owner's numeric ID,
-		/// as `gh api users/OWNER --jq .id` prints it. Repeatable.
-		#[arg(long = "hub-oidc-owner", requires = "hub")]
-		hub_oidc_owners: Vec<u64>,
-		/// Fetch misses from, and upload commits to, a remote cache: a hub's http:// or https:// URL, or
-		/// s3://bucket/prefix configured by the standard AWS environment variables.
-		#[arg(long)]
-		remote: Option<String>,
-		/// A file holding the hub's bearer token, re-read for each request so it can rotate.
-		#[arg(long, requires = "remote")]
-		remote_token: Option<PathBuf>,
-	},
+	Serve(Box<Serve>),
 	/// Check whether the daemon is accepting requests.
 	Status {
 		/// Print the remote cache's state as JSON.
@@ -80,6 +51,56 @@ enum Command {
 	},
 }
 
+#[derive(clap::Args)]
+struct Serve {
+	/// Private cache directory.
+	#[arg(long)]
+	directory: Option<PathBuf>,
+	/// Retained action and blob bytes.
+	#[arg(long, default_value_t = DEFAULT_BYTES)]
+	max_bytes: u64,
+	/// Enable a Linux role socket for an explicit GID (for example nix-public=30001).
+	#[cfg(target_os = "linux")]
+	#[arg(long = "group", value_parser = parse_group)]
+	groups: Vec<SystemSocket>,
+	/// Also serve the store over HTTP/2 to other daemons at this address, such as a tailnet IP.
+	#[arg(long)]
+	hub: Option<SocketAddr>,
+	/// PEM server certificate chain for HTTPS.
+	#[arg(long, requires_all = ["hub", "hub_key"])]
+	hub_cert: Option<PathBuf>,
+	/// PEM private key for the hub certificate.
+	#[arg(long, requires = "hub_cert")]
+	hub_key: Option<PathBuf>,
+	/// Require client certificates signed by this PEM CA bundle.
+	#[arg(long, requires = "hub_cert")]
+	hub_ca: Option<PathBuf>,
+	/// Hub bearer tokens, reloaded on change or Unix SIGHUP: a JSON object mapping each token's BLAKE3 hex digest to its grants, as in
+	/// {"<digest>": {"read": ["public"], "write": ["public"]}}.
+	#[arg(long, requires = "hub")]
+	hub_tokens: Option<PathBuf>,
+	/// Accept GitHub Actions OIDC tokens (audience "vango") from this repository owner's numeric ID,
+	/// as `gh api users/OWNER --jq .id` prints it. Repeatable.
+	#[arg(long = "hub-oidc-owner", requires = "hub")]
+	hub_oidc_owners: Vec<u64>,
+	/// Permit trusted runs of OWNER/REPO/.github/workflows/FILE to write. Repeatable.
+	#[arg(long = "hub-oidc-workflow", requires = "hub_oidc_owners")]
+	hub_oidc_workflows: Vec<String>,
+	/// Fetch misses from, and upload commits to, a remote cache: a hub's http:// or https:// URL, or
+	/// s3://bucket/prefix configured by the standard AWS environment variables.
+	#[arg(long)]
+	remote: Option<String>,
+	/// A file holding the hub's bearer token, re-read for each request so it can rotate.
+	#[arg(long, requires = "remote")]
+	remote_token: Option<PathBuf>,
+	/// Trust only this PEM CA bundle for the HTTPS hub.
+	#[arg(long, requires = "remote_token")]
+	remote_ca: Option<PathBuf>,
+	/// PEM client certificate chain and private key for mutual TLS.
+	#[arg(long, requires = "remote_token")]
+	remote_identity: Option<PathBuf>,
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
 	match run(Cli::parse()).await {
@@ -100,17 +121,24 @@ async fn run(cli: Cli) -> Result<()> {
 	};
 	let client = Client::new(endpoint.clone(), Namespace::Local);
 	match cli.command {
-		Command::Serve {
-			directory,
-			max_bytes,
-			#[cfg(target_os = "linux")]
-			groups,
-			hub,
-			hub_tokens,
-			hub_oidc_owners,
-			remote,
-			remote_token,
-		} => {
+		Command::Serve(serve) => {
+			let Serve {
+				directory,
+				max_bytes,
+				#[cfg(target_os = "linux")]
+				groups,
+				hub,
+				hub_cert,
+				hub_key,
+				hub_ca,
+				hub_tokens,
+				hub_oidc_owners,
+				hub_oidc_workflows,
+				remote,
+				remote_token,
+				remote_ca,
+				remote_identity,
+			} = *serve;
 			let directory = match directory {
 				Some(directory) => directory,
 				#[cfg(target_os = "linux")]
@@ -131,20 +159,31 @@ async fn run(cli: Cli) -> Result<()> {
 			#[cfg(not(target_os = "linux"))]
 			let mut config = Config::local(directory, max_bytes, endpoint);
 			if let Some(listen) = hub {
-				let tokens = match hub_tokens {
-					Some(path) => Hub::tokens(&std::fs::read_to_string(path)?)?,
-					None => Default::default(),
-				};
+				let tls = hub_cert
+					.zip(hub_key)
+					.map(|(cert, key)| HubTls { cert, key, ca: hub_ca });
+				let tokens = hub_tokens.map(watch_tokens).transpose()?;
 				let oidc = (!hub_oidc_owners.is_empty()).then(|| Oidc {
 					issuer: Oidc::GITHUB.into(),
 					owners: hub_oidc_owners,
+					workflows: hub_oidc_workflows,
 				});
-				config.hub = Some(Hub { listen, tokens, oidc });
+				config.hub = Some(Hub {
+					listen,
+					tls,
+					tokens,
+					oidc,
+				});
 			}
 			config.remote = match (remote, remote_token) {
 				(None, _) => None,
 				(Some(url), None) if url.starts_with("s3://") => Some(Remote::s3(&url)?),
-				(Some(url), Some(token)) if !url.starts_with("s3://") => Some(Remote::hub(&url, token)?),
+				(Some(url), Some(token)) if !url.starts_with("s3://") => Some(Remote::hub(
+					&url,
+					token,
+					remote_ca.as_deref(),
+					remote_identity.as_deref(),
+				)?),
 				(Some(_), _) => {
 					return Err(Error::Invalid(
 						"a hub remote needs --remote-token, and an S3 remote takes AWS credentials instead",
@@ -241,4 +280,48 @@ fn parse_group(value: &str) -> std::result::Result<SystemSocket, String> {
 		.parse::<u32>()
 		.map_err(|error| format!("invalid group: {error}"))?;
 	Ok(SystemSocket { role, group })
+}
+
+type Tokens = std::collections::HashMap<vango_cache::Digest, vango_cache::Grants>;
+
+fn watch_tokens(path: PathBuf) -> Result<tokio::sync::watch::Receiver<Tokens>> {
+	let mut previous = std::fs::read_to_string(&path)?;
+	let (sender, receiver) = tokio::sync::watch::channel(Hub::tokens(&previous)?);
+	#[cfg(unix)]
+	let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())?;
+	tokio::spawn(async move {
+		let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
+		loop {
+			let signal = async {
+				#[cfg(unix)]
+				hangup.recv().await;
+				#[cfg(not(unix))]
+				std::future::pending::<()>().await;
+			};
+			let force = tokio::select! {
+				_ = sender.closed() => return,
+				_ = interval.tick() => false,
+				_ = signal => true,
+			};
+			// Compare contents so atomic replacement within one timestamp tick still revokes access.
+			let json = match tokio::fs::read_to_string(&path).await {
+				Ok(json) => json,
+				Err(error) => {
+					eprintln!("vangod: cannot reload hub tokens: {error}");
+					continue;
+				}
+			};
+			if !force && json == previous {
+				continue;
+			}
+			match Hub::tokens(&json) {
+				Ok(tokens) => {
+					sender.send_replace(tokens);
+				}
+				Err(_) => eprintln!("vangod: invalid hub token file, retaining previous grants"),
+			}
+			previous = json;
+		}
+	});
+	Ok(receiver)
 }

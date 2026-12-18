@@ -37,21 +37,47 @@ let
             pkgs.lib.fileset.unions [
               ../ffi/fixtures
               ../nightly/ts/fixtures
+              ../nightly/driver/pure/tests/fixture
             ]
           );
     };
-  # The nightly workspace, with rust2-ffi under ffi/ and the stable crates it depends on
-  # by path, without the stable workspace's manifest, which they leave alone.
+  # Cargo loads every member manifest and the stable launch library across workspaces.
+  stableSrc =
+    dirs:
+    workspaceSrc {
+      root = ../.;
+      members = [
+        ../cancel
+        ../ffi
+        ../release
+        ../step
+        ../vango
+        ../wire
+        ../nightly/driver/launch
+      ];
+      dirs = dirs ++ [
+        ../web/kodecs/Cargo.toml
+        ../web/kodecs/harness/Cargo.toml
+        ../web/zlib/Cargo.toml
+      ];
+    };
+  # The nightly workspace also resolves stable path dependencies.
   nightlySrc =
     dirs:
     workspaceSrc {
       root = ../nightly;
       members = [
         ../nightly
-        ../ffi
+        ../ffi/ir
         ../step
+        ../wire
       ];
-      inherit dirs;
+      dirs = dirs ++ [
+        ../Cargo.toml
+        ../web/kodecs/Cargo.toml
+        ../web/kodecs/harness/Cargo.toml
+        ../web/zlib/Cargo.toml
+      ];
     };
   workspaceStubs = ''
     for manifest in $(find . -name Cargo.toml); do
@@ -61,6 +87,8 @@ let
       fi
     done
   '';
+  # The host target serves rust2-pure.
+  host = pkgs.stdenv.hostPlatform.rust.rustcTarget;
   # std checked once per toolchain for the TypeScript driver's target, with the
   # profile translation reads its MIR at, as the RUST2_SYSROOT rust2-ts takes instead of
   # the one its launcher builds into the user's cache, and for the web binding's, whose
@@ -75,13 +103,17 @@ let
       printf '[package]\nname = "sysroot"\nversion = "0.0.0"\nedition = "2024"\n' > Cargo.toml
       touch src/lib.rs
       # The crates and profile nightly/driver/launch/src/sysroot.rs builds the user cache's with.
+      cargo check --offline --target ${host} -Zbuild-std=core,alloc,std,panic_abort \
+        --config "source.crates-io.replace-with = 'vendored'" \
+        --config "source.vendored.directory = '${tsToolchain}/lib/rustlib/src/rust/library/vendor'" \
+        --config ${../nightly/driver/launch/src/pure.toml}
       cargo check --offline --target wasm32-unknown-unknown --target wasm32-wasip1 -Zbuild-std=core,alloc,std,panic_abort \
         --config "source.crates-io.replace-with = 'vendored'" \
         --config "source.vendored.directory = '${tsToolchain}/lib/rustlib/src/rust/library/vendor'" \
         --config ${../nightly/driver/launch/src/profile.toml}
     '';
     installPhase = ''
-      for target in wasm32-unknown-unknown wasm32-wasip1; do
+      for target in ${host} wasm32-unknown-unknown wasm32-wasip1; do
         lib=$out/lib/rustlib/$target/lib
         mkdir -p $lib
         find target/$target -name 'lib*.rmeta' ! -name 'libsysroot-*' -exec cp -t $lib {} +
@@ -125,23 +157,24 @@ let
         # The tests need node, tsc, and wasm builds: `just ts test` runs them.
         doCheck = false;
       };
-  # rust-lite's compile-CPU linter, on the same nightly, run by cargo as rustc.
-  rust2-lite =
+  # Standalone cargo wrappers on the driver's pinned nightly.
+  driverPackage =
+    name: package: extra:
     (pkgs.makeRustPlatform {
       cargo = tsToolchain;
       rustc = tsToolchain;
     }).buildRustPackage
       {
-        pname = "rust2-lite";
+        pname = "rust2-${name}";
         version = "0.0.0";
-        src = nightlySrc [ ../nightly/driver ];
+        src = nightlySrc ([ ../nightly/driver ] ++ extra);
         postPatch = workspaceStubs;
         cargoRoot = "nightly";
-        buildAndTestSubdir = "nightly/driver/lite";
+        buildAndTestSubdir = "nightly/driver/${name}";
         cargoLock.lockFile = ../nightly/Cargo.lock;
         cargoBuildFlags = [
           "--package"
-          "rust2-lite"
+          package
         ];
         RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
         nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -150,7 +183,12 @@ let
         # such as mbx's, caches the dependencies, or else with its own nightly's; build
         # scripts run its nightly's rustc as `$RUSTC`, unless the caller names another.
         postInstall = ''
-          wrapProgram $out/bin/rust2-lite \
+          wrapProgram $out/bin/rust2-${name} \
+            ${
+              pkgs.lib.optionalString (
+                name == "pure"
+              ) "--set-default RUST2_SYSROOT ${rust2-ts-std} --set-default RUST2_TOOLCHAIN ${tsToolchain}"
+            } \
             --suffix PATH : ${tsToolchain}/bin \
             --set-default RUSTC ${tsToolchain}/bin/rustc
         '';
@@ -169,24 +207,7 @@ let
         pname = "rust2-release";
         version = "0.0.0";
         # The stable workspace, every member's manifest, and its own sources.
-        src = workspaceSrc {
-          root = ../.;
-          members = [
-            ../ffi/c
-            ../ffi/cpp
-            ../ffi/go
-            ../ffi/ir
-            ../ffi/kt
-            ../ffi/pack
-            ../ffi/py
-            ../ffi/std
-            ../ffi/swift
-            ../release
-            ../step
-            ../vango
-          ];
-          dirs = [ ../release/src ];
-        };
+        src = stableSrc [ ../release/src ];
         postPatch = workspaceStubs;
         buildAndTestSubdir = "release";
         cargoLock.lockFile = ../Cargo.lock;
@@ -202,41 +223,57 @@ let
         # The tests build scratch workspaces with git and cargo: `just release test` runs them.
         doCheck = false;
       };
-  # The exporter, on the drivers' nightly, run by cargo as rustc under the caller's
-  # cargo, whose rustc the glue builds with.
-  rust2-ffi =
+  rust2-extract =
     (pkgs.makeRustPlatform {
       cargo = tsToolchain;
       rustc = tsToolchain;
     }).buildRustPackage
       {
-        pname = "rust2-ffi";
+        pname = "rust2-extract";
         version = "0.0.0";
-        # With the front end it shares, and the licenses `--std` packs.
         src = nightlySrc [
-          ../ffi
           ../nightly/driver
           ../nightly/extract
+          ../ffi/ir
+        ];
+        postPatch = workspaceStubs;
+        cargoRoot = "nightly";
+        buildAndTestSubdir = "nightly/extract";
+        cargoLock.lockFile = ../nightly/Cargo.lock;
+        cargoBuildFlags = [
+          "--bin"
+          "rust2-extract"
+        ];
+        buildInputs = driverLibs;
+        doCheck = false;
+      };
+  rust2-ffi =
+    (pkgs.makeRustPlatform {
+      cargo = toolchain;
+      rustc = toolchain;
+    }).buildRustPackage
+      {
+        pname = "rust2-ffi";
+        version = "0.0.0";
+        src = stableSrc [
+          ../ffi
+          ../nightly/driver/launch
           ../LICENSE-MIT
           ../LICENSE-APACHE
         ];
         postPatch = workspaceStubs;
-        cargoRoot = "nightly";
-        buildAndTestSubdir = "ffi";
-        cargoLock.lockFile = ../nightly/Cargo.lock;
+        buildAndTestSubdir = "ffi/cli";
+        cargoLock.lockFile = ../Cargo.lock;
         cargoBuildFlags = [
-          "--package"
+          "--bin"
           "rust2-ffi"
         ];
-        RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
         nativeBuildInputs = [ pkgs.makeWrapper ];
-        buildInputs = driverLibs;
-        # A wasm32-wasip1 export checks std's MIR from the sysroot, which a stable
-        # cargo could not build with -Zbuild-std.
         postInstall = ''
-          wrapProgram $out/bin/rust2-ffi --set-default RUST2_SYSROOT ${rust2-ts-std}
+          ln -s ${rust2-extract}/bin/rust2-extract $out/bin/rust2-extract
+          wrapProgram $out/bin/rust2-ffi --set-default RUST2_TOOLCHAIN ${tsToolchain} \
+            --set-default RUST2_SYSROOT ${rust2-ts-std}
         '';
-        # The tests build every language's binding: `just ffi test` runs them.
         doCheck = false;
       };
   # mise's own release, which `just fix-mise` refreshes mise.windows.lock with: nixpkgs'
@@ -283,7 +320,9 @@ in
   packages = {
     quest = quest-cli;
     ts = rust2-ts;
-    lite = rust2-lite;
+    lite = driverPackage "lite" "rust2-lite" [ ];
+    pure = driverPackage "pure" "rust2-pure" [ ];
+    wire = driverPackage "wire" "rust2-wire-driver" [ ../wire ];
     ffi = rust2-ffi;
     release = rust2-release;
     # Built only when a recipe running on it asks: it compiles from source.

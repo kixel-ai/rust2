@@ -1287,19 +1287,23 @@ func address(_ bytes: Bytes) -> UnsafeRawPointer? {
 // A payload Rust returned, read and written back, whole and in a record: Rust takes a
 // second owner of its own buffer each time, so the bytes stay where Rust put them.
 func forward() {
+	let fields = byteFields(true)
+	check(checkFields(fields, fields, [fields], [fields]) == 16 * 128, "lists share Rust ranges")
 	let channel = Channel.new()
 	let payload = tokenBytes(4, 64)
 	let at = address(payload)
 	try! channel.send(payload)
 	let got = block { try await channel.recv() }
 	check(address(got) == at && got.count == 64, "a payload sent back is Rust's own")
-	let packet = nextPacket(Packet(seq: 1, payload: got))
+	var packet = nextPacket(Packet(seq: 1, payload: got))
 	check(address(packet.payload) == at && packet.payload.count == 64, "a record carries a payload back as Rust's own")
 	let part = packet.payload.dropFirst(8)
 	try! channel.send(part)
 	let sent = block { try await channel.recv() }
 	check(address(sent) == at.map { $0 + 8 } && sent.count == 56, "a slice sent back is Rust's own")
 	check(Bytes(sent.data) == sent && sent.data.count == 56, "Rust's bytes copy into a Data")
+	packet.advance()
+	check(packet.seq == 3 && packet.payload.first == 4 && got.first == 4, "writeback keeps the original bytes alive")
 	// A few bytes `Data` holds inline, which pass back as Swift's.
 	try! channel.send(tokenBytes(6, 3))
 	check(block { try await channel.recv() } == Bytes([6, 6, 6]), "a short payload sent back reads back")
@@ -1321,61 +1325,6 @@ struct ScanDigest: Scan {
 		return sum
 	}
 }
-
-#if MOVED
-func moved() {
-	let c = Counter.new("c", 0)
-	_ = try! c.intoLabel(nil)
-	_ = try! c.get()
-}
-#endif
-
-#if BOXED_MOVED
-func boxedMoved() {
-	let tail = try! Node.new(1, nil)
-	_ = try! Node.new(2, tail)
-	_ = try! tail.sum()
-}
-#endif
-
-#if LENT_MOVED
-func lentMoved() {
-	var registry = try! Registry.new(Counter.new("c", 0))
-	_ = try! registry.edit { counter in
-		_ = try! counter.intoLabel(nil)
-		return false
-	}
-}
-#endif
-
-#if SPAN_KEPT
-/// Keeps a span Rust lent past the call it was lent for.
-func spanKept() {
-	lend("ab") { whole in
-		nonisolated(unsafe) var kept: Swift.Span<UInt8>? = nil
-		_ = visitChunks(whole, 1) { chunk in
-			kept = chunk
-			return 0
-		}
-		print(kept?.count ?? 0)
-	}
-}
-#endif
-
-#if LENT_KEPT
-/// Holds a lent tally past the call it was lent for.
-final class Kept: @unchecked Sendable {
-	var tally: Tally?
-}
-
-func lentKept() {
-	let kept = Kept()
-	_ = try! peek(Tally.new()) { lent in
-		kept.tally = lent
-		return 0
-	}
-}
-#endif
 
 /// `bytes` in lowercase hex, two digits each.
 func hex(_ bytes: some Sequence<UInt8>) -> String {

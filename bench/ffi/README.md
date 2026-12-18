@@ -18,12 +18,12 @@ headless Chromium and Firefox, over a wasm32-wasip1 build of the stand-in
 ([Node-API](#node-api)). Each program runs its cases twice and prints the second,
 so a JIT has warmed up, in wall time and in the process's CPU time on every thread.
 `just ffi bench-run` runs each program once a round, records the 1-minute load average
-over each run, and [`report.py`](report.py) prints each case's median over the rounds
+over each run, and [the Rust reporter](../../xtask/src/bench/ffi/report.rs) prints each case's median over the rounds
 beside the median load, then the export's build cost and sizes. Each round also times,
 from an emptied target and without a compiler cache, the export (`rust2-ffi`, which
 runs a release `cargo check` of moq under its driver), native and for wasm32, beside moq's
 own of the same crates, and the generated crate's release build beside moq's own release
-build, each with its peak RSS, through [`measure.py`](measure.py); and each export again
+build, each with its peak RSS, through [wait4](../../xtask/src/bench.rs), and each export again
 warm through mbx, from a store of the round's own that one export filled ([the export's
 cache](#the-exports-cache)). Nightly runs one round of it on arm64 Linux, a smoke test, into
 the run's summary; nothing fails on a number. [Instruction counts](#instruction-counts)
@@ -34,6 +34,7 @@ splitting a monolithic facade into per-crate binding packages over a shared `rs`
 size](caller-size.md) measures the web module cut to what one caller names, by metadce and
 by linking its LTO object again. [Ref, RefMut, and lazy iterators](refs.md) models runtime-checked
 borrows and lazy borrowing iterators against today's lent handles and eager collection.
+[Call-scoped views](views.md) compares one-off and reused shared inputs against the generated checked calls in C and a CPython projection.
 [Baseline Wasm SIMD](simd128.md) measures the web module built with `+simd128`.
 
 | case | what it times | BoltFFI's nearest |
@@ -44,7 +45,7 @@ borrows and lazy borrowing iterators against today's lent handles and eager coll
 | shared getter, own getter | the u64 getter the same way | none |
 | record return | `track.largest()`: an `Option` of two `u64`s, copied across | `track.info()`, a record |
 | object return | `track.info()`: a new handle, freed | none |
-| field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, and Python alone | none |
+| field | `info.priority`: an `i8` `pub` field read, which no user code reaches, a leaf in Python | none |
 | write | a group of 100 B `Frame` records with one `Timestamp`: `track.append_group` writes the first and `group.write_frame` writes the rest | `write_frame` |
 | stamped write | the same with a new `Timestamp` per frame, as a caller holding a `u64` must | none |
 | ready read | a 100 B frame written, then read through a new future ready at its first poll | `await noop_async()`, plus a write |
@@ -106,6 +107,10 @@ threads, each with a glibc malloc arena that keeps what it freed: with
 
 ## Instruction counts
 
+The flake still pins the Valgrind series for `just ffi count run` and `just ffi count compare`.
+With a current Swole executable on PATH, `just xtask bench ffi sim` dispatches the same programs
+through SwoleSim. Keep the two series separate across the simulator change.
+
 [swole](https://github.com/kixel-ai/swole) counts each single-threaded case's instructions under
 stock Valgrind for Kixel Quest, which keeps main's history of each and bisects a regression
 to its PR. [`valgrind.yml`](../../.github/workflows/valgrind.yml)
@@ -149,7 +154,7 @@ time, and a case's absolute count is for its whole loop, not a call: read a coun
 case's change.
 
 A language joins only if its counts hold still: the same build, run twice, must move no
-case by more than a few percent. `RUST2_COUNT_LANGS` in [`count.sh`](count.sh) lists
+case by more than a few percent. `RUST2_COUNT_LANGS` in [the runner](../../xtask/src/bench/ffi.rs) lists
 those that pass. Measured 2026-11-14 on **nixos** with stock Valgrind 3.27.1 and the flags
 CodSpeed's runner passed, in pairs of runs of one build, the largest move of any case
 between two runs:
@@ -272,7 +277,7 @@ A leaf is a call the export proves runs no code but std's and the glue's, waits 
 lock, and calls no binding: a method or `pub` field of a `Send` object, taking and returning
 scalars, whose body and each `Deref`'s on the way its MIR proves so, or a `PartialEq` or
 `Hash` derived down to primitives ([`Abi::leaf`](../../ffi/c/src/abi.rs)).
-Python keeps the GIL across one, and Kotlin marks its native method `@FastNative` ([Kotlin on ART](#kotlin-on-art)).
+Python keeps the GIL across one. Kotlin also checks the JNI glue for upcalls ([Kotlin on ART](#kotlin-on-art)).
 The `field` case reads `track::Info::priority`, a field; the u64 getter, `demand.start()`,
 a method returning one, is a leaf since the export reads its body ([below](#leaf-bodies)).
 
@@ -314,6 +319,42 @@ round trip, as `rt::call` does more around it: it may look for the event loop ru
 after the call drains what other threads freed and resumes what the call woke, all of which
 a leaf skips. A call that is no leaf, such as `track.is_closed()`, which takes moq's lock,
 still pays it.
+
+### MIR effect tiers
+
+On azure-x64 (2026-12-15), the pinned moq facade exported 5,034 functions and methods.
+1,673 proved callback-free and 1,673 proved nonblocking. The sets need not coincide:
+a loop can be callback-free without a bound. Of 492 objects, 56 proved trivial to
+drop. Kotlin registered 189 fast methods, down from 333. The old set included handle
+checks whose failure constructs a Kotlin exception. The new set includes bounded
+primitive calls and fixed-size slot returns but excludes those upcalls, even for field getters.
+
+Both all-language `nix develop .#bench --command quest gate just ffi bench` runs
+ended with signal 15 before completing all languages. For the affected rows, I ran its
+Python and Kotlin programs directly with the same release profiles, shared hooks
+and inputs against the base (`f89cab0518`) and revised exports of moq `ad55afde`.
+Each program ran three times per side in ABBAAB order. Median wall ns per call on
+the shared host with concurrent builds:
+
+| case | Python before | Python after | HotSpot before | HotSpot after |
+|---|---:|---:|---:|---:|
+| handle call | 168.5 | 170.6 | 50.1 | 58.2 |
+| u64 getter | 72.3 | 67.3 | 41.7 | 44.8 |
+| record return | 264.7 | 303.8 | 101.3 | 120.5 |
+| object return | 373.4 | 412.4 | 211.9 | 257.9 |
+| field | 69.9 | 78.5 | 43.8 | 45.2 |
+| ready read | 3,065 | 2,373 | 1,450 | 1,781 |
+| woken read | 28,088 | 24,008 | 4,212 | 4,917 |
+| reader loop | 19,107 | 21,318 | 3,811 | 4,405 |
+
+Python results were mixed and the HotSpot medians rose. Individual runs varied
+substantially (the revised HotSpot object return ranged from 191 to 279 ns).
+HotSpot does not implement ART's fast transition. The object case returns `track::Info`, whose
+drop did not qualify. The Python fixture isolates the changed paths by counting
+`asyncio._get_running_loop` calls with a pending receive. A scalar call, a loop and
+a temporary handle together made zero lookups, and the waking send made one.
+`just ffi bench-android` could not run on this host (`ANDROID_HOME` unset, no SDK or
+device available), so there is no new ART measurement.
 
 ### Leaf bodies
 
@@ -370,12 +411,12 @@ tick:
 
 1. **A plain JNI call costs ART about 9 ns more than HotSpot.** The handle call and the
    getter run the same Kotlin and the same Rust on both.
-2. **A leaf is `@FastNative`, which keeps ART's thread runnable across the call instead of
-   switching its state there and back.** Each leaf's native method takes it, as
-   `_Native.track_Info_priority_get` does, and `_Native`'s first call registers each through
+2. **The spike marked leaves `@FastNative`, keeping ART's thread runnable across the call.**
+   It included `_Native.track_Info_priority_get`, now excluded because a failed borrow
+   calls Kotlin. The first call to `_Native` registers marked methods through
    `RegisterNatives` from the library's one exported `__contract`, since ART binds such a
    method by its name only from Android 12. The annotation blocks the collector for the
-   call, so only a leaf takes it: a call that may wait on a lock, as `is_closed()` waits on
+   call. A call that may wait on a lock, as `is_closed()` waits on
    moq's, or call back into Kotlin, could stall every thread's collection behind it.
 3. **Throughput falls off from 16 KiB on ART alone**, near 650 MB/s against HotSpot's 6.7 to
    9.3 GB/s, while 100 B and 1 KiB frames stay within 3x. These rounds kept every case's
@@ -533,6 +574,16 @@ handle call 6.4.
    81 to 89 s to build with `-O` against 66, its `.swiftmodule` 19.1 MB against 3.6, and its
    library 11.6 to 11.8 MB against 11.5; the bench program's own build is unchanged, 1.2 to
    2.1 s.
+
+## Browser frame delivery (Linux arm64)
+
+The [browser pipeline](dom/README.md) measures a separate untimed MoQ Lite
+reader with WebTransport, WebCodecs and Canvas. Its standalone WASM reader
+ships 45,476 Brotli bytes including glue, against 2,427 for translated Rust
+and 807 for the hand-written reader using `@moq/net`'s QUIC decoder.
+The Rust routes had overlapping latency and CPU ranges in Chromium and
+Firefox. Keep compute in WASM and consider translated Rust for standalone
+browser glue where cold start and size matter.
 
 ## Frame delivery
 
@@ -1079,7 +1130,7 @@ The web export [refuses what its host lacks](../../ffi/README.md#typescript-web)
 walking MIR, so it builds every crate with `-Zalways-encode-mir`, takes std's from the
 dev shell's MIR sysroot, and checks the glue crate a second time to walk it. Measured
 2026-11-17 on the same host, the stand-in's export from an emptied target through
-[`measure.py`](measure.py), at rust2 `3b2e79f0` (signatures alone) and `0dc269dc` (with
+the original `measure.py`, at rust2 `3b2e79f0` (signatures alone) and `0dc269dc` (with
 the refusal), 3 rounds each, alternating, at a load average of 24 to 31; medians:
 
 | export | wall s | CPU s | peak RSS |
@@ -1158,6 +1209,39 @@ are `-Zalways-encode-mir`'s, which every crate pays when it compiles, before any
 reads it. The web walk is the export's one large pass, 18 s run alone after every crate is
 checked, a quarter of the web export's wall time.
 
+#### Web walk
+
+On **mini** (macOS arm64, 2026-12-14, moq `ad55afde`), the pinned stand-in's
+`just ffi self-profile` walk took 35.79 s of 80.9 s before and 7.54 s of 37.2 s after.
+Those single cold runs saw very different contention. In the first, temporary activities
+around symbol discovery, C links and reporting measured 0.32, 0.67 and 0.04 s.
+Rustc's `items_of_instance` took 32.88 s, including 10.48 s in `check_mono_item`.
+Decoding external optimized MIR took just 1.31 s across the glue crate.
+
+The generated crate's check now skips backend optimization. Rustc still computes
+403,348 base ABIs and checks all 386,742 instances. It skips 386,769 queries to add
+optimization attributes to ABIs, and pointer layout no longer needs `Unpin` and
+`UnsafeUnpin` proofs (42,900 and 41,722 queries to zero). The export already sets
+MIR optimization and inlining separately. A build of the bindings keeps its own profile.
+
+For a warm comparison, save each recipe's release binary, alternate them five times
+on the recipe's `moq-web` command with the same target directory, deleting only
+`out` between exports. Summarize each new glue profile separately. Median seconds
+(range), including profiling overhead:
+
+| measure | before | after |
+|---|---:|---:|
+| walk | 17.66 (14.80–63.32) | 11.15 (9.26–72.59) |
+| of which mono checks | 4.84 (4.09–19.50) | 2.32 (1.94–15.96) |
+| export wall | 48.70 (25.25–101.71) | 40.73 (28.09–160.76) |
+| export CPU | 24.20 (20.40–25.20) | 21.22 (20.58–24.61) |
+
+The walk took 36% of the original median export wall time and was faster in four
+pairs. The ranges overlap, so the size of the speedup is uncertain, particularly
+end to end where Cargo also waited on package cache locks. All ten exports succeeded
+and matched the original output tree byte for byte, including IR and bindings.
+The `lacks` fixture's `undefined` and `recursion` diagnostics also matched.
+
 ### The export's cache
 
 The export wraps only the workspace's own crates, so a compiler cache in cargo's
@@ -1204,7 +1288,7 @@ column is each warm cargo's own `mbx[cache]` line, the facade's check and then t
   facade and the walk's glue still run, and the walk's 4 hits are mbx's too.
   An export without `RUST2_SYSROOT` now checks std once into the user cache's MIR sysroot
   rather than with `-Zbuild-std` in each target directory, so the first row stands for both;
-  `bench-run` requires the dev shell's, which `report.py` names.
+  `bench-run` requires the dev shell's, which the Rust reporter names.
 - **The walk**, the glue crate's second check, compiles the glue's build script and library
   under the wrapper, which analyzes the library and so cannot be served; cargo also
   requests 4 more compilations in the facade's target directory, which mbx serves.
@@ -1303,10 +1387,10 @@ for each mode. Fill mbx once per level before measuring. The script logs each st
 generator split. The script varies only `rust2-ffi`'s optimization level, so today's runs
 leave the separate C, C++, Go, Kotlin, Python and Swift crates at their dev defaults.
 
-- `cold` clears both `nightly/target` and `ffi/target`, retaining the shared mbx store, then runs
+- `cold` clears the stable debug build and FFI test scratch, `nightly/target`, and `ffi/target`, retaining the shared mbx store, then runs
   the queue's `just test --only=ffi`.
 - `warm` starts with populated targets, edits an unused diagnostic in `ffi/src/go.rs` for
-  the recorded trials (`ffi/src/glue.rs` today) and times the exporter build and the same
+  the recorded trials (`ffi/cli/src/glue.rs` today) and times the exporter build and the same
   phase separately. Sum them per trial. The binary
   contained each trial's unique string and all 53 fixture export stamps changed each time.
 - `export` prebuilds the exporter and removes the stand-in's generated `exports.txt` so
@@ -1605,6 +1689,56 @@ generator changes prevent attributing every difference to LTO alone.
 | `libmoq.a`, the C ABI that C, C++, Swift, and Go link | 98,510 KiB | 58,787 KiB |
 | `libmoq.so`, with the Kotlin and Dart glue | 39,847 KiB | 39,847 KiB |
 | `python/libmoq.so`, the CPython extension | 35,277 KiB | 35,277 KiB |
+
+## Runtime and async construction, 2026-12-16
+
+Compared d087fa8a7e with e0de6bdd19 on azure-x64, Linux x86_64, using the pinned
+MoQ C export. The subsequent publication retry guard and explicit Send eligibility
+check are outside this measurement. Run `RUST2_COUNT_LANGS=c nix develop .#bench
+--command quest gate just ffi count run`, then `nix develop .#bench --command
+quest gate just ffi bench-program c`. Counts cover the entire case. Times are
+one warm sample on a shared host, so use the instruction counts for comparisons.
+
+| C case | instructions before | after | wall ns before | after |
+|---|---:|---:|---:|---:|
+| call | 10,200,025 | 10,200,025 | 30.4 | 25.2 |
+| getter | 6,800,027 | 6,800,027 | 19.0 | 15.9 |
+| object | 47,200,027 | 44,900,027 | 111.9 | 74.2 |
+| stamped | 187,052,398 | 185,807,398 | 424.2 | 401.5 |
+| write | 173,013,811 | 171,768,811 | 368.3 | 290.9 |
+| ready | 353,281,901 | 352,921,901 | 637.1 | 522.9 |
+| woken | 517,291,211 | 516,782,211 | 1011.7 | 679.4 |
+| shared:call | — | — | 592.4 | 738.4 |
+| own:call | — | — | 397.9 | 746.2 |
+
+The generated `ffi/target/export/moq/src/lib.rs` shrank from 10,235,374 to
+10,107,259 bytes. Counting `rt::Future::{new,unsent,lending}(async move` sites
+gives 726 → 363. Each pair now constructs the same future type.
+With `nm -S -C --defined-only` on the release `libmoq.so`, sum unique
+addresses matching the generated constructor names (strip `moq_make_`),
+their `_start` entries and the private `moq::moq_make_*` functions themselves.
+Those entry bodies plus helpers grew slightly, 269,172 → 269,776 bytes.
+The whole library's `.text` (`size -A`) fell 36,363,063 → 35,952,951 bytes
+across all changes. The smaller source does not imply smaller entry points.
+The object case saved 23 instructions per iteration. The concurrent call
+timings went up despite the unchanged single-thread call count. The single
+samples cannot isolate contention from host noise.
+
+Two focused controls measure the work directly.
+
+- Count entries to `Derived::reclaim` in a fresh process. Keep 4,097 independent
+  `Object<u32>` handles alive, each lending once via `borrow_mut`, `lends_mut(false)`
+  and `Ref::new_mut`. Reset the counter after each allocation. Both runs visited
+  8,160 nodes, but the busiest allocation visited 4,096 → 32. Scanning one chunk
+  every 16 allocations spreads that work across calls. This bounds the scan,
+  not the time waiting for the pool lock.
+- In the Go API fixture, count ownerless `arena_.bufView` results while lowering
+  the four `CheckFields` arguments with the same 1,022-byte Rust subrange in
+  each field. Ten → zero ownerless views means 10,220 → zero payload bytes
+  copied by `bytes_in` on those paths. Go checks the original subrange address
+  before lowering. Rust checks that all 16 pointers from Go match each other,
+  so a shared copy could pass. For Swift, Rust checks all 16 pointers against
+  the original 128-byte range. Host-owned inputs still require copies.
 
 ## Glue size levers
 

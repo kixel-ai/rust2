@@ -117,7 +117,9 @@ impl Action {
 		let actions = session.trace.actions.lock().expect("trace");
 		let mut action = Self::new(
 			session,
-			session.graph.units.len() + actions.len(),
+			// Compile and link IDs each occupy at most one range of unit IDs.
+			// Concurrent tests cannot allocate by counting completed actions.
+			2 * session.graph.units.len() + root,
 			root,
 			if doc { "doctest" } else { "test" },
 		);
@@ -246,29 +248,19 @@ impl Action {
 	}
 
 	pub fn record_seed(&mut self, incremental: Option<&(Digest, PathBuf)>) {
-		let Some((id, dir)) = incremental else { return };
-		// Only finalized sessions are candidates. Rustc chooses which queries to reuse.
-		let available = || -> Result<bool> {
-			Ok(dir.try_exists()?
-				&& vango_cache::Seed::new(dir.clone())
-					.snapshot(
-						*id,
-						vango_cache::Observation {
-							invocation: *id,
-							inputs: InputSet::default(),
-						},
-					)?
-					.is_some())
-		};
-		match available() {
+		let Some((_, dir)) = incremental else { return };
+		match vango_cache::Seed::new(dir.clone()).available() {
 			Ok(seed) => self.seed = Some(seed),
 			Err(error) => self.diagnostic(format!("cannot inspect incremental seed for {}: {error:#}", self.name)),
 		}
 	}
 
-	pub fn acquire(&mut self, jobs: &jobserver::Client) -> Result<jobserver::Acquired> {
+	pub fn acquire(
+		&mut self,
+		acquire: impl FnOnce(usize) -> std::io::Result<jobserver::Acquired>,
+	) -> Result<jobserver::Acquired> {
 		let start = Instant::now();
-		let result = jobs.acquire();
+		let result = acquire(self.id);
 		self.wait_ns += nanos(start.elapsed());
 		result.context("acquiring a jobserver token")
 	}
@@ -289,7 +281,12 @@ impl Action {
 		self.cpu_ns = nanos(cpu);
 	}
 
-	pub fn finish(mut self, session: &Session, outcome: Outcome) {
+	pub fn finish(self, session: &Session, outcome: Outcome) {
+		self.finish_at(session, Instant::now(), outcome);
+	}
+
+	/// Ordered reporting can lag behind the last worker completing the action.
+	pub fn finish_at(mut self, session: &Session, finished: Instant, outcome: Outcome) {
 		self.outcome = match outcome {
 			Outcome::Hit(Some(Source::Local)) => "local_hit".into(),
 			Outcome::Hit(Some(Source::Remote)) => "remote_hit".into(),
@@ -314,7 +311,7 @@ impl Action {
 			Outcome::Bypassed => "bypassed".into(),
 			Outcome::Failed => "failed".into(),
 		};
-		self.end_ns = nanos(session.trace.start.elapsed());
+		self.end_ns = nanos(finished.duration_since(session.trace.start));
 		session.trace.actions.lock().expect("trace").push(self);
 	}
 }
@@ -368,6 +365,16 @@ impl Trace {
 			start: Instant::now(),
 			actions: Mutex::default(),
 		}
+	}
+
+	/// Read the completed build actions before the harness appends its own.
+	pub fn build_inputs(&self) -> BTreeMap<usize, InputSet> {
+		self.actions
+			.lock()
+			.expect("trace")
+			.iter()
+			.filter_map(|a| Some((a.id, a.inputs.clone()?)))
+			.collect()
 	}
 
 	pub fn reset(&self) {
@@ -453,9 +460,12 @@ fn directory(config: &crate::Config, root: &Path) -> PathBuf {
 		.join("vango/.explain")
 }
 
-pub fn last(manifest: Option<PathBuf>, json: bool) -> Result<()> {
+pub fn last(manifest: Option<PathBuf>, target_dir: Option<PathBuf>, json: bool) -> Result<()> {
 	let cwd = std::env::current_dir()?;
-	let config = crate::Config::load(&cwd)?;
+	let mut config = crate::Config::load(&cwd)?;
+	if let Some(dir) = target_dir {
+		config.target_dir = Some(cwd.join(dir));
+	}
 	let workspace = crate::Workspace::load(manifest.as_deref(), &cwd, &config.sources)?;
 	let dir = directory(&config, &workspace.root);
 	let key = fs::read_to_string(dir.join("last")).context("no local vango build trace")?;

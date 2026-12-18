@@ -14,6 +14,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+pub mod cargo;
 pub mod sysroot;
 
 #[cfg(test)]

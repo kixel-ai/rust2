@@ -1,5 +1,6 @@
 //! Persistent, namespace-scoped caching for build actions.
 
+pub mod cache;
 mod client;
 mod daemon;
 mod depfile;
@@ -22,7 +23,7 @@ use std::io;
 
 pub use blake3::{Hash as Digest, Hasher};
 pub use client::{CacheHit, Claim, Client, Commit, InputSearch, Producer, Waiter};
-pub use daemon::hub::{Grants, Hub, Oidc};
+pub use daemon::hub::{Grants, Hub, HubTls, Oidc};
 pub use daemon::{CONNECTIONS_PER_SOCKET, Config, Daemon};
 pub use depfile::{Depfile, DepfileError, Escaping};
 pub use diagnostic::{DiagnosticOutcome, DiagnosticPolicy};
@@ -38,7 +39,7 @@ pub use process::{Child, wait};
 pub use remote::Remote;
 pub use restore::RestoreMethod;
 pub use seed::Seed;
-pub use timed::{Capture, Timed, timed};
+pub use timed::{Capture, TestTrace, Timed, timed};
 pub use tool::{default_linker, which_in};
 pub use trace::{Input, Reads, Trace};
 

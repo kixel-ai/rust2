@@ -18,6 +18,7 @@ use std::{
 	convert::Infallible,
 	io::{self, Read, Write},
 	net::SocketAddr,
+	path::PathBuf,
 	sync::{Arc, Mutex},
 	time::Duration,
 };
@@ -29,14 +30,24 @@ use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use serde::Deserialize;
 use tokio::{
 	net::TcpListener,
+	sync::{OwnedSemaphorePermit, Semaphore, watch},
 	task::spawn_blocking,
 	time::{Instant, interval},
+};
+
+use tokio_rustls::{
+	TlsAcceptor,
+	rustls::{
+		RootCertStore, ServerConfig,
+		pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+		server::WebPkiClientVerifier,
+	},
 };
 
 use super::{Server, Socket, Staging, seal};
 use crate::{
 	ActionResult, Digest, Error, Namespace, Result,
-	model::{FRAME, INLINE, RECENT_SETS},
+	model::{FRAME, INLINE},
 	remote::{
 		LEASE_HEADER, Manifest, copy_exact,
 		hub::{CODEC, MISSING_MAX},
@@ -50,7 +61,7 @@ mod oidc;
 /// How long a lease outlives its last use.
 pub(super) const LEASE: Duration = Duration::from_secs(60);
 const LEASES: usize = 4096;
-/// Connections the hub serves at once. Each buffers at most `WINDOW` of unread request bodies.
+/// Connections in each pool (active peers and, for TLS, pending authentication). Each buffers at most `WINDOW` of unread request bodies.
 pub(super) const CONNECTIONS: usize = 32;
 /// Streams each connection may open at once.
 const STREAMS: u32 = 8;
@@ -58,12 +69,49 @@ const STREAMS: u32 = 8;
 pub(super) const TRANSFERS: usize = 32;
 const WINDOW: u32 = 1024 * 1024;
 
-/// Serve the daemon's store over HTTP/2, without TLS, to other daemons on a private network such as a
-/// tailnet.
+/// PEM files for a TLS hub. Supplying CA roots requires a trusted client certificate.
+pub struct HubTls {
+	pub cert: PathBuf,
+	pub key: PathBuf,
+	pub ca: Option<PathBuf>,
+}
+
+impl HubTls {
+	fn acceptor(self) -> io::Result<TlsAcceptor> {
+		let certs = CertificateDer::pem_file_iter(self.cert)
+			.map_err(io::Error::other)?
+			.collect::<std::result::Result<Vec<_>, _>>()
+			.map_err(io::Error::other)?;
+		let key = PrivateKeyDer::from_pem_file(self.key).map_err(io::Error::other)?;
+		let provider = Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider());
+		let builder = ServerConfig::builder_with_provider(provider.clone())
+			.with_safe_default_protocol_versions()
+			.map_err(io::Error::other)?;
+		let builder = if let Some(ca) = self.ca {
+			let mut roots = RootCertStore::empty();
+			for cert in CertificateDer::pem_file_iter(ca).map_err(io::Error::other)? {
+				roots.add(cert.map_err(io::Error::other)?).map_err(io::Error::other)?;
+			}
+			builder.with_client_cert_verifier(
+				WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider)
+					.build()
+					.map_err(io::Error::other)?,
+			)
+		} else {
+			builder.with_no_client_auth()
+		};
+		let mut config = builder.with_single_cert(certs, key).map_err(io::Error::other)?;
+		config.alpn_protocols = vec![b"h2".to_vec()];
+		Ok(TlsAcceptor::from(Arc::new(config)))
+	}
+}
+
+/// Serve the daemon's store over HTTP/2. Use cleartext only on a private network.
 pub struct Hub {
 	pub listen: SocketAddr,
-	/// Each bearer token's grants, keyed by the token's BLAKE3 digest.
-	pub tokens: HashMap<Digest, Grants>,
+	pub tls: Option<HubTls>,
+	/// Live grants by bearer token digest. An empty configured file denies all bearer tokens.
+	pub tokens: Option<watch::Receiver<HashMap<Digest, Grants>>>,
 	/// Also accept GitHub Actions OIDC tokens.
 	pub oidc: Option<Oidc>,
 }
@@ -104,6 +152,8 @@ pub struct Oidc {
 	pub issuer: String,
 	/// Repository owners' numeric GitHub IDs, which survive a rename.
 	pub owners: Vec<u64>,
+	/// Exact OWNER/REPO/.github/workflows/FILE paths permitted to publish on trusted refs.
+	pub workflows: Vec<String>,
 }
 
 impl Oidc {
@@ -116,19 +166,21 @@ impl Oidc {
 /// A hub's bound listener and checked credentials, ready to serve.
 pub(super) struct Bound {
 	pub listener: std::net::TcpListener,
-	tokens: HashMap<Digest, Grants>,
+	tls: Option<TlsAcceptor>,
+	tokens: Option<watch::Receiver<HashMap<Digest, Grants>>>,
 	oidc: Option<oidc::Verifier>,
 }
 
 impl Bound {
 	pub fn new(hub: Hub) -> Result<Self> {
-		if hub.tokens.is_empty() && hub.oidc.is_none() {
+		if hub.tokens.is_none() && hub.oidc.is_none() {
 			return Err(Error::Invalid("the hub needs bearer tokens or OIDC owners"));
 		}
 		let listener = std::net::TcpListener::bind(hub.listen)?;
 		listener.set_nonblocking(true)?;
 		Ok(Self {
 			listener,
+			tls: hub.tls.map(HubTls::acceptor).transpose()?,
 			tokens: hub.tokens,
 			oidc: hub.oidc.map(oidc::Verifier::new).transpose()?,
 		})
@@ -138,7 +190,8 @@ impl Bound {
 pub(super) struct Service {
 	server: Arc<Server>,
 	socket: Arc<Socket>,
-	tokens: HashMap<Digest, Grants>,
+	tls: Option<TlsAcceptor>,
+	tokens: Option<watch::Receiver<HashMap<Digest, Grants>>>,
 	oidc: Option<oidc::Verifier>,
 	leases: Mutex<Leases>,
 }
@@ -175,12 +228,34 @@ impl From<io::Error> for Reject {
 
 type Reply = std::result::Result<Response<ChannelBody>, Reject>;
 
+// Pending TLS peers have a separate budget until they present a trusted client
+// certificate or a valid request credential. Promotion releases the pending slot.
+enum Slot {
+	Pending { _permit: OwnedSemaphorePermit },
+	Active { _permit: OwnedSemaphorePermit },
+}
+
 impl Service {
+	fn admit(&self, slot: &Mutex<Slot>) -> Result<()> {
+		let mut slot = slot.lock().expect("connection slot poisoned");
+		if matches!(*slot, Slot::Pending { .. }) {
+			let permit = self
+				.socket
+				.connections
+				.clone()
+				.try_acquire_owned()
+				.map_err(|_| Error::Busy)?;
+			*slot = Slot::Active { _permit: permit };
+		}
+		Ok(())
+	}
+
 	/// Serve a bound hub's credentials, returning the service and its listener.
 	pub fn new(server: Arc<Server>, socket: Arc<Socket>, bound: Bound) -> (Self, std::net::TcpListener) {
 		let service = Self {
 			server,
 			socket,
+			tls: bound.tls,
 			tokens: bound.tokens,
 			oidc: bound.oidc,
 			leases: Mutex::new(Leases::default()),
@@ -195,22 +270,32 @@ impl Service {
 	/// Accept connections until the listener fails.
 	pub async fn listen(self: Arc<Self>, listener: TcpListener) -> Result<()> {
 		let mut reaper = interval(LEASE / 4);
+		let slots = if self.tls.is_some() {
+			Arc::new(Semaphore::new(CONNECTIONS))
+		} else {
+			self.socket.connections.clone()
+		};
 		loop {
-			let permit = self
-				.socket
-				.connections
-				.clone()
-				.acquire_owned()
-				.await
-				.map_err(|_| Error::Corrupt("connection limit closed"))?;
-			let tcp = loop {
-				tokio::select! {
-					_ = reaper.tick() => self.reap(Instant::now()),
-					accepted = listener.accept() => match accepted {
-						Ok((tcp, _)) => break tcp,
-						// Such as a peer resetting before accept, or a descriptor shortage that clears.
-						Err(error) => eprintln!("vangod: hub accept failed: {error}"),
-					},
+			let accepted = async {
+				let permit = slots
+					.clone()
+					.acquire_owned()
+					.await
+					.map_err(|_| Error::Corrupt("connection limit closed"))?;
+				Ok::<_, Error>((permit, listener.accept().await))
+			};
+			let (permit, accepted) = tokio::select! {
+				_ = reaper.tick() => {
+					self.reap(Instant::now());
+					continue;
+				}
+				result = accepted => result?,
+			};
+			let (tcp, _) = match accepted {
+				Ok(peer) => peer,
+				Err(error) => {
+					eprintln!("vangod: hub accept failed: {error}");
+					continue;
 				}
 			};
 			// Such as a peer that reset right after connecting, which costs only its own connection.
@@ -220,21 +305,49 @@ impl Service {
 			}
 			let service = self.clone();
 			tokio::spawn(async move {
-				let _permit = permit;
-				let connection = hyper::server::conn::http2::Builder::new(TokioExecutor::new())
-					.timer(TokioTimer::new())
-					.max_concurrent_streams(STREAMS)
-					.initial_stream_window_size(WINDOW / STREAMS)
-					.initial_connection_window_size(WINDOW)
-					.max_header_list_size(16 * 1024)
-					.keep_alive_interval(Duration::from_secs(10))
-					.keep_alive_timeout(Duration::from_secs(10))
-					.serve_connection(
-						TokioIo::new(tcp),
-						hyper::service::service_fn(move |request| service.clone().route(request)),
-					);
-				let _ = connection.await;
+				if let Some(tls) = &service.tls {
+					// A stalled handshake must eventually return its connection permit.
+					if let Ok(Ok(stream)) = tokio::time::timeout(stream::IDLE, tls.accept(tcp)).await
+						&& stream.get_ref().1.alpn_protocol() == Some(b"h2")
+					{
+						let slot = Mutex::new(Slot::Pending { _permit: permit });
+						if stream.get_ref().1.peer_certificates().is_some() && service.admit(&slot).is_err() {
+							return;
+						}
+						service.serve(stream, slot).await;
+					}
+				} else {
+					service.serve(tcp, Mutex::new(Slot::Active { _permit: permit })).await;
+				}
 			});
+		}
+	}
+
+	async fn serve(
+		self: Arc<Self>,
+		stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+		slot: Mutex<Slot>,
+	) {
+		let slot = Arc::new(slot);
+		let requests = slot.clone();
+		let connection = hyper::server::conn::http2::Builder::new(TokioExecutor::new())
+			.timer(TokioTimer::new())
+			.max_concurrent_streams(STREAMS)
+			.initial_stream_window_size(WINDOW / STREAMS)
+			.initial_connection_window_size(WINDOW)
+			.max_header_list_size(16 * 1024)
+			.keep_alive_interval(Duration::from_secs(10))
+			.keep_alive_timeout(Duration::from_secs(10))
+			.serve_connection(
+				TokioIo::new(stream),
+				hyper::service::service_fn(move |request| self.clone().route(request, requests.clone())),
+			);
+		tokio::pin!(connection);
+		// Keep-alive frames and health checks alone never extend the authentication deadline.
+		if tokio::time::timeout(stream::IDLE, &mut connection).await.is_err()
+			&& matches!(*slot.lock().expect("connection slot poisoned"), Slot::Active { .. })
+		{
+			let _ = connection.await;
 		}
 	}
 
@@ -257,8 +370,9 @@ impl Service {
 	async fn route(
 		self: Arc<Self>,
 		request: Request<Incoming>,
+		slot: Arc<Mutex<Slot>>,
 	) -> std::result::Result<Response<ChannelBody>, Infallible> {
-		let reply = self.handle(request).await;
+		let reply = self.handle(request, &slot).await;
 		Ok(reply.unwrap_or_else(|reject| {
 			let (status, reason) = match reject {
 				Reject::Status(status, reason) => (status, reason.to_owned()),
@@ -284,13 +398,14 @@ impl Service {
 		}))
 	}
 
-	async fn handle(&self, request: Request<Incoming>) -> Reply {
+	async fn handle(&self, request: Request<Incoming>, slot: &Mutex<Slot>) -> Reply {
 		let path: Vec<&str> = request.uri().path().split('/').skip(1).collect();
 		let method = request.method().clone();
 		if method == Method::GET && path == ["v1", "health"] {
 			return Ok(Response::new(ChannelBody::full("ok")));
 		}
 		let grants = self.grants(request.headers()).await?;
+		self.admit(slot)?;
 		let [version, namespace, rest @ ..] = path.as_slice() else {
 			return Err(not_found());
 		};
@@ -300,7 +415,7 @@ impl Service {
 		let namespace: Namespace = namespace.parse().map_err(|_| not_found())?;
 		let scope = |write: bool| {
 			let granted = grants.write.contains(&namespace) || !write && grants.read.contains(&namespace);
-			if !granted {
+			if !namespace.remote() || !granted {
 				return Err(Reject::Status(StatusCode::FORBIDDEN, "namespace not granted"));
 			}
 			Ok(Scope {
@@ -355,6 +470,9 @@ impl Service {
 			return oidc.grants(token).await.ok_or_else(unauthorized);
 		}
 		self.tokens
+			.as_ref()
+			.ok_or_else(unauthorized)?
+			.borrow()
 			.get(&blake3::hash(token.as_bytes()))
 			.cloned()
 			.ok_or_else(unauthorized)
@@ -363,7 +481,17 @@ impl Service {
 	async fn get_action(&self, scope: Scope, key: Digest) -> Reply {
 		let transfer = self.socket.buffer().await?;
 		let store = self.server.store.clone();
-		let Some((lease, record)) = self.server.work(move || store.pin(scope, key)).await? else {
+		let Some((lease, record, digests)) = self
+			.server
+			.work(move || {
+				let Some((lease, record)) = store.pin(scope, key)? else {
+					return Ok(None);
+				};
+				let digests = lease.digests()?;
+				Ok(Some((lease, record, digests)))
+			})
+			.await?
+		else {
 			return Err(not_found());
 		};
 		let result: ActionResult = serde_json::from_slice(&record).map_err(Error::from)?;
@@ -384,10 +512,12 @@ impl Service {
 			);
 			id
 		};
+		let server = self.server.clone();
+		let runtime = tokio::runtime::Handle::current();
 		let body = stream::produce(None, move |writer| {
 			let _transfer = transfer;
 			let fail = io::Error::other;
-			let digests = lease.digests().map_err(fail)?;
+
 			let manifest = Manifest {
 				blobs: digests.iter().flatten().copied().collect(),
 				result,
@@ -396,9 +526,13 @@ impl Service {
 			manifest.write(&[], &mut encoder).map_err(fail)?;
 			for (ordinal, digest) in digests.iter().enumerate() {
 				if digest.is_none() {
+					// Headers are committed. Wait fairly without a Busy timeout,
+					// and return the slot before writing to a potentially slow peer.
+					let slot = runtime.block_on(server.slots.acquire()).map_err(io::Error::other)?;
 					let Delivery::Inline(bytes) = lease.output(ordinal).map_err(fail)? else {
 						return Err(fail(Error::Corrupt("inline output stored as a blob")));
 					};
+					drop(slot);
 					encoder.write_all(&bytes)?;
 				}
 			}
@@ -465,21 +599,7 @@ impl Service {
 	async fn get_inputs(&self, scope: Scope, invocation: Digest) -> Reply {
 		let _transfer = self.socket.buffer().await?;
 		let store = self.server.store.clone();
-		let sets = self
-			.server
-			.work(move || {
-				let mut sets = Vec::new();
-				let mut before = None;
-				for _ in 0..RECENT_SETS {
-					let Some((used, inputs)) = store.next_input_set(scope, invocation, before)? else {
-						break;
-					};
-					sets.push(inputs);
-					before = Some(used);
-				}
-				Ok(sets)
-			})
-			.await?;
+		let sets = self.server.work(move || store.input_sets(scope, invocation)).await?;
 		// Splice the stored JSON into a list without parsing it.
 		let mut body = b"[".to_vec();
 		for (index, set) in sets.iter().enumerate() {

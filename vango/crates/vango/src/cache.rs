@@ -11,16 +11,16 @@ use anyhow::{Context, Result, bail};
 use tokio::runtime::Runtime;
 use vango_cache::telemetry::{Lookup, Miss};
 use vango_cache::{
-	Artifact, CacheHit, Client, Depfile, Digest, Endpoint, Error, Escaping, Hasher, InputSearch, InputSet, Namespace,
-	Observation, Output, Submission,
+	Artifact, CacheHit, Depfile, Digest, Error, Escaping, Hasher, InputSearch, InputSet, Observation, Output,
+	Submission, cache::Cache as Clients,
 };
 
 use crate::rustc::{Invocation, utf8};
 
 /// The daemon connection, or none when the user opted out.
 pub struct Cache {
-	client: Option<Client>,
-	runtime: Runtime,
+	pub clients: Option<std::sync::Arc<Clients>>,
+	pub(crate) runtime: Runtime,
 	uploads: std::sync::Mutex<Vec<tokio::task::JoinHandle<Result<()>>>>,
 	/// Daemon connections that lookups hold until their restores end. A wave of restored units can start
 	/// hundreds of lookups, and a lookup queued for a remote restore slot waits as long as they stay busy,
@@ -48,30 +48,27 @@ impl Cache {
 		let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
 		if disabled {
 			return Ok(Self {
-				client: None,
+				clients: None,
 				runtime,
 				connections: tokio::sync::Semaphore::new(CONNECTIONS),
 				uploads: Default::default(),
 			});
 		}
-		let endpoint = match socket {
-			Some(socket) => Endpoint::at(socket)?,
-			None => Endpoint::local()?,
+		let clients = match socket {
+			Some(path) => Clients::at(path)?,
+			None => Clients::discover()
+				.context("no Vango cache daemon found; start one with `vangod serve` or pass --no-cache")?,
 		};
-		let client = Client::new(endpoint.clone(), Namespace::Local);
 		runtime
-			.block_on(InputSearch::new(
-				std::slice::from_ref(&client),
-				digest_of(b"vango-probe"),
-			))
+			.block_on(InputSearch::new(clients.readers(), digest_of(b"vango-probe")))
 			.with_context(|| {
 				format!(
 					"no Vango cache daemon answers at {}; start one with `vangod serve` or pass --no-cache",
-					endpoint.path().display()
+					clients.endpoint.path().display()
 				)
 			})?;
 		Ok(Self {
-			client: Some(client),
+			clients: Some(std::sync::Arc::new(clients)),
 			runtime,
 			connections: tokio::sync::Semaphore::new(CONNECTIONS),
 			uploads: Default::default(),
@@ -79,7 +76,55 @@ impl Cache {
 	}
 
 	pub fn enabled(&self) -> bool {
-		self.client.is_some()
+		self.clients.is_some()
+	}
+
+	/// Local-only observations keep the index and its pristine identity under one lease.
+	pub fn local_artifact(&self, invocation: Digest, commit: Digest, pristine: Option<Digest>) -> Result<Vec<u8>> {
+		let client = self
+			.clients
+			.as_deref()
+			.and_then(Clients::local_tests)
+			.context("local test cache unavailable")?;
+		self.runtime.block_on(async {
+			let _connection = self.connections.acquire().await?;
+			for set in client.input_sets_local(invocation).await? {
+				if set.0.get("base") != Some(&commit) || pristine.is_some_and(|d| set.0.get("executable") != Some(&d)) {
+					continue;
+				}
+				let Some(mut hit) = client.lookup_local(action_key(invocation, &set)).await? else {
+					continue;
+				};
+				anyhow::ensure!(
+					hit.result().outputs.len() == 1 && hit.result().outputs[0].artifact == Artifact::Stdout,
+					"invalid coverage artifact"
+				);
+				let bytes = hit
+					.read(0, |r| {
+						let mut bytes = Vec::new();
+						r.read_to_end(&mut bytes)?;
+						Ok(bytes)
+					})
+					.await?;
+				hit.finish(true).await?;
+				anyhow::ensure!(
+					set.0.get("coverage") == Some(&digest_of(&bytes)) && set.0.contains_key("executable"),
+					"damaged coverage index"
+				);
+				return Ok(bytes);
+			}
+			bail!("missing matching baseline")
+		})
+	}
+
+	pub fn publish_local(&self, submission: Submission) -> Result<()> {
+		let client = self
+			.clients
+			.as_deref()
+			.and_then(Clients::local_tests)
+			.context("coverage requires a writable cache")?;
+		self.runtime.block_on(client.commit(submission))?;
+		Ok(())
 	}
 
 	/// Find a result whose recorded inputs still match this worktree, and restore it.
@@ -90,14 +135,11 @@ impl Cache {
 		root: &Path,
 		action: &mut crate::explain::Action,
 	) -> Result<Lookup<Restored>> {
-		let Some(client) = &self.client else {
+		let Some(clients) = &self.clients else {
 			return Ok(Lookup::Miss(Miss::Disabled));
 		};
 		let connection = self.runtime.block_on(self.connections.acquire())?;
-		let mut search = match self
-			.runtime
-			.block_on(InputSearch::new(std::slice::from_ref(client), invocation))
-		{
+		let mut search = match self.runtime.block_on(InputSearch::new(clients.readers(), invocation)) {
 			Ok(search) => search,
 			Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
 			Err(error) => return Err(error.into()),
@@ -129,30 +171,32 @@ impl Cache {
 			}
 			search.matched();
 			let key = action_key(invocation, &set);
-			let hit = match self.runtime.block_on(client.lookup(key)) {
-				Ok(Some(hit)) => hit,
-				Ok(None) => {
-					reason = reason.max(Miss::ResultUnavailable);
-					continue;
+			for client in clients.readers() {
+				let hit = match self.runtime.block_on(client.lookup(key)) {
+					Ok(Some(hit)) => hit,
+					Ok(None) => {
+						reason = reason.max(Miss::ResultUnavailable);
+						continue;
+					}
+					Err(Error::Busy) => {
+						reason = reason.max(Miss::Busy);
+						continue;
+					}
+					Err(error) => return Err(error.into()),
+				};
+				match self.runtime.block_on(restore(hit, set.clone(), root)) {
+					Ok(restored) => return Ok(Lookup::Hit(restored)),
+					// The daemon invalidated the damaged result, so building locally repairs it.
+					Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
+						reason = Miss::Corrupt;
+						eprintln!("warning: discarding a damaged cache result: {error:#}");
+					}
+					// A daemon too busy to serve the outputs is a miss, as a busy lookup is.
+					Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {
+						reason = reason.max(Miss::Busy);
+					}
+					Err(error) => return Err(error),
 				}
-				Err(Error::Busy) => {
-					reason = reason.max(Miss::Busy);
-					continue;
-				}
-				Err(error) => return Err(error.into()),
-			};
-			match self.runtime.block_on(restore(hit, set, root)) {
-				Ok(restored) => return Ok(Lookup::Hit(restored)),
-				// The daemon invalidated the damaged result, so building locally repairs it.
-				Err(error) if matches!(error.downcast_ref(), Some(Error::Corrupt(_))) => {
-					reason = Miss::Corrupt;
-					eprintln!("warning: discarding a damaged cache result: {error:#}");
-				}
-				// A daemon too busy to serve the outputs is a miss, as a busy lookup is.
-				Err(error) if matches!(error.downcast_ref(), Some(Error::Busy)) => {
-					reason = reason.max(Miss::Busy);
-				}
-				Err(error) => return Err(error),
 			}
 		}
 		drop(connection);
@@ -182,6 +226,63 @@ impl Cache {
 		Ok(Lookup::Miss(reason))
 	}
 
+	/// Cold dependencies can share one producer across simultaneous builds. Wait before
+	/// taking a job token, and validate the producer's inputs in the consuming layout.
+	pub fn acquire(
+		&self,
+		invocation: Digest,
+		inputs: &Inputs,
+		root: &Path,
+		action: &mut crate::explain::Action,
+		cold: bool,
+	) -> Result<(Lookup<Restored>, Option<vango_cache::Producer>)> {
+		let lookup = self.fetch(invocation, inputs, root, action)?;
+		if !cold || matches!(lookup, Lookup::Hit(_)) {
+			return Ok((lookup, None));
+		}
+		let Some(clients) = &self.clients else {
+			return Ok((lookup, None));
+		};
+		let found = self.runtime.block_on(vango_exec::claim(clients, invocation, || {
+			let workspace = inputs.workspace.to_owned();
+			let target = inputs.target.to_owned();
+			let env = inputs.env.clone();
+			let sysroot = inputs.sysroot.map(Path::to_owned);
+			let script = inputs.script.cloned();
+			let removed = inputs.removed;
+			move |name: &str| {
+				let mut latest = SystemTime::UNIX_EPOCH;
+				Inputs {
+					workspace: &workspace,
+					target: &target,
+					env: &env,
+					removed,
+					sysroot: sysroot.as_deref(),
+					script: script.as_ref(),
+				}
+				.rehash(name, &mut latest)
+			}
+		}));
+		match found {
+			vango_exec::Found::Miss(producer) => return Ok((lookup, producer)),
+			vango_exec::Found::Hit(hit) => {
+				let set = hit
+					.result()
+					.observation
+					.as_ref()
+					.expect("validated observation")
+					.inputs
+					.clone();
+				match self.runtime.block_on(restore(hit, set, root)) {
+					Ok(result) => return Ok((Lookup::Hit(result), None)),
+					Err(error) if matches!(error.downcast_ref(), Some(Error::Busy | Error::Corrupt(_))) => {}
+					Err(error) => return Err(error),
+				}
+			}
+		}
+		Ok((lookup, None))
+	}
+
 	/// Restore only on a fresh worktree miss. A busy daemon costs reuse, never a build.
 	pub fn start_seed(
 		&self,
@@ -190,7 +291,7 @@ impl Cache {
 		inputs: &Inputs,
 		deps: &InputSet,
 	) -> Result<bool> {
-		let Some(client) = &self.client else {
+		let Some(clients) = &self.clients else {
 			return Ok(false);
 		};
 		let _connection = self.runtime.block_on(self.connections.acquire())?;
@@ -201,7 +302,7 @@ impl Cache {
 		};
 		match self
 			.runtime
-			.block_on(seed.start(std::slice::from_ref(client), invocation, resolve, action_key))
+			.block_on(seed.start(clients.readers(), invocation, resolve, action_key))
 		{
 			Ok(publish) => Ok(publish),
 			Err(Error::Busy) => Ok(false),
@@ -216,13 +317,20 @@ impl Cache {
 	/// The layout lock protects these paths until drain, so even opening the outputs
 	/// can wait for a transfer slot without stalling dependent units.
 	pub fn upload(&self, submission: Submission) {
-		let Some(client) = &self.client else {
+		self.publish(submission, None)
+	}
+
+	pub fn publish(&self, submission: Submission, producer: Option<vango_cache::Producer>) {
+		let Some(client) = self.clients.as_deref().and_then(Clients::writer) else {
 			return;
 		};
 		let client = client.clone();
-		let task = self
-			.runtime
-			.spawn(async move { committed(client.commit(submission).await) });
+		let task = self.runtime.spawn(async move {
+			committed(match producer {
+				Some(producer) => producer.publish(submission).await,
+				None => client.commit(submission).await,
+			})
+		});
 		self.uploads.lock().expect("upload list").push(task);
 	}
 
@@ -239,13 +347,17 @@ impl Cache {
 
 	/// Publish a finished action under the inputs it read.
 	pub fn commit(&self, invocation: Digest, inputs: InputSet, cpu_time: Duration, outputs: Vec<Output>) {
-		self.upload(Submission {
-			local_only: false,
-			key: action_key(invocation, &inputs),
-			observation: Some(Observation { invocation, inputs }),
-			cpu_time,
-			outputs,
-		});
+		self.upload(submission(invocation, inputs, cpu_time, outputs));
+	}
+}
+
+pub fn submission(invocation: Digest, inputs: InputSet, cpu_time: Duration, outputs: Vec<Output>) -> Submission {
+	Submission {
+		local_only: false,
+		key: action_key(invocation, &inputs),
+		observation: Some(Observation { invocation, inputs }),
+		cpu_time,
+		outputs,
 	}
 }
 
@@ -260,7 +372,7 @@ fn committed(result: vango_cache::Result<vango_cache::CommitOutcome>) -> Result<
 	}
 }
 
-async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Restored> {
+pub(crate) async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Restored> {
 	let mut restored = Restored {
 		source: hit.source,
 		files: Vec::new(),
@@ -270,6 +382,10 @@ async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Res
 		inputs,
 	};
 	let outputs = hit.result().outputs.clone();
+	let mut directives = None;
+	// A busy or corrupt reader can lose its lease mid-transfer. Keep its files
+	// out of the next reader's result until the whole transfer succeeds.
+	let stage = tempfile::tempdir_in(root)?;
 	for (index, output) in outputs.iter().enumerate() {
 		match &output.artifact {
 			Artifact::File(name) => {
@@ -281,10 +397,11 @@ async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Res
 					bail!("invalid cache artifact name {name:?}");
 				}
 				let path = root.join(name);
-				if let Some(parent) = path.parent() {
+				let destination = stage.path().join(name);
+				if let Some(parent) = destination.parent() {
 					fs::create_dir_all(parent)?;
 				}
-				hit.restore(index, path.clone()).await?;
+				hit.restore(index, destination).await?;
 				restored.files.push(path);
 			}
 			artifact => {
@@ -297,6 +414,7 @@ async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Res
 					.await?;
 				match artifact {
 					Artifact::Stdout => restored.stdout = bytes,
+					Artifact::BuildDirectives => directives = Some(bytes),
 					Artifact::Stderr => restored.stderr = bytes,
 					Artifact::Diagnostics => restored.diagnostics = bytes,
 					_ => bail!("unexpected cached artifact {artifact:?}"),
@@ -304,21 +422,30 @@ async fn restore(mut hit: CacheHit, inputs: InputSet, root: &Path) -> Result<Res
 			}
 		}
 	}
+	// Do not leave the daemon lease idle while waiting for another linker.
 	hit.finish(true).await?;
+	if let Some(bytes) = directives {
+		restored.stdout = vango_exec::directives(root, &bytes)?;
+	}
+	let mut prelinks = BTreeMap::new();
+	for path in &restored.files {
+		let staged = stage.path().join(path.strip_prefix(root)?);
+		if let Some(parent) = path.parent() {
+			fs::create_dir_all(parent)?;
+		}
+		if let Some(decision) = crate::link::prelink::decision_path(path) {
+			prelinks.insert(decision, staged);
+		} else {
+			fs::rename(staged, path)?;
+		}
+	}
+	for (decision, staged) in prelinks {
+		crate::link::prelink::publish(&decision, staged.parent().context("missing prelink directory")?)?;
+	}
 	Ok(restored)
 }
 
-/// The final key: the invocation plus each observed input's digest.
-pub fn action_key(invocation: Digest, inputs: &InputSet) -> Digest {
-	let mut hasher = Hasher::new();
-	hasher.update(b"vango-action-v1\0");
-	hasher.update(invocation.as_bytes());
-	for (name, digest) in &inputs.0 {
-		field(&mut hasher, name.as_bytes());
-		hasher.update(digest.as_bytes());
-	}
-	hasher.finalize()
-}
+pub use vango_exec::action_key;
 
 /// Hash one length-prefixed field so concatenations cannot collide.
 pub fn field(hasher: &mut Hasher, bytes: &[u8]) {
@@ -338,14 +465,56 @@ pub struct Inputs<'a> {
 	pub target: &'a Path,
 	pub env: &'a BTreeMap<String, String>,
 	/// Inherited variables the action runs without.
-	pub removed: &'a [&'a str],
+	pub removed: &'static [&'static str],
+	pub sysroot: Option<&'a Path>,
+	pub script: Option<&'a vango_exec::Script>,
+}
+
+pub fn cargo_home() -> Option<&'static Path> {
+	static HOME: std::sync::LazyLock<Option<PathBuf>> =
+		std::sync::LazyLock::new(|| vango_graph::config::cargo_home().and_then(|p| std::path::absolute(p).ok()));
+	HOME.as_deref()
 }
 
 impl Inputs<'_> {
-	fn path(&self, path: &Path) -> Result<String> {
-		for (name, base) in [("target", self.target), ("workspace", self.workspace)] {
+	pub fn roots(&self) -> vango_exec::Roots {
+		vango_exec::Roots::new([
+			("workspace", Some(self.workspace)),
+			("target", Some(self.target)),
+			("cargo", cargo_home()),
+			("sysroot", self.sysroot),
+		])
+	}
+
+	fn bases(&self) -> impl Iterator<Item = (&'static str, &Path)> {
+		[
+			("target", Some(self.target)),
+			("cargo", cargo_home().filter(|_| self.sysroot.is_some())),
+			("sysroot", self.sysroot),
+			("workspace", Some(self.workspace)),
+		]
+		.into_iter()
+		.filter_map(|(name, path)| Some((name, path?)))
+	}
+
+	pub(crate) fn path(&self, path: &Path) -> Result<String> {
+		for (name, base) in self.bases() {
 			if let Ok(relative) = path.strip_prefix(base) {
 				return Ok(format!("{name}:{}", utf8(relative)?));
+			}
+		}
+		// Canonicalization probes the parents of the supplied roots too. Preserve
+		// their kind and link observations without referring to the old checkout.
+		if self.sysroot.is_some() {
+			// A nested scratch target changes depth between paired builds.
+			for (name, base) in std::iter::once(("workspace", self.workspace))
+				.chain(self.bases().filter(|(name, _)| *name != "workspace"))
+			{
+				for (depth, parent) in base.ancestors().enumerate().skip(1) {
+					if path == parent || (name == "workspace" && path == parent.join(".git")) {
+						return Ok(format!("parent:{name}:{depth}:{}", utf8(path.strip_prefix(parent)?)?));
+					}
+				}
 			}
 		}
 		Ok(format!("external:{}", utf8(path)?))
@@ -354,7 +523,14 @@ impl Inputs<'_> {
 	pub fn env_value<'a>(&self, name: &str, value: &'a str) -> Result<std::borrow::Cow<'a, str>> {
 		if matches!(
 			name,
-			"CARGO_MANIFEST_DIR" | "CARGO_MANIFEST_PATH" | "OUT_DIR" | "CARGO_TARGET_TMPDIR" | "VANGO_LINKER"
+			"CARGO_MANIFEST_DIR"
+				| "CARGO_MANIFEST_PATH"
+				| "OUT_DIR" | "CARGO_TARGET_TMPDIR"
+				| "VANGO_LINKER"
+				| crate::link::CAPTURE_SYSROOT
+				| "RUSTC" | "RUSTDOC"
+				| "RUSTC_LINKER"
+				| "CARGO"
 		) || name.starts_with("CARGO_BIN_EXE_")
 		{
 			Ok(self.path(Path::new(value))?.into())
@@ -372,18 +548,22 @@ impl Inputs<'_> {
 		extra: &[Digest],
 	) -> Result<Digest> {
 		let mut hasher = Hasher::new();
-		hasher.update(b"vango-invocation-v3\0");
+		hasher.update(b"vango-invocation-v6\0");
 		field(&mut hasher, kind.as_bytes());
-		field(&mut hasher, self.path(&invocation.program)?.as_bytes());
+		// Compiler and wrapper contents are already part of the toolchain identity.
+		if kind == "build-script" {
+			field(&mut hasher, self.path(&invocation.program)?.as_bytes());
+		}
 		field(&mut hasher, self.path(&invocation.cwd)?.as_bytes());
 		hasher.update(&(invocation.args.len() as u64).to_le_bytes());
 		let mut previous = "";
 		for arg in &invocation.args {
 			let path = match previous {
+				edition if edition.starts_with("--edition=") => Some(("source", arg.as_str())),
 				"--out-dir" => Some(("", arg.as_str())),
-				"--remap-path-prefix" => arg.strip_suffix("=.").map(|from| ("=.", from)),
+				"--remap-path-prefix" => arg.rsplit_once('=').map(|(from, to)| (to, from)),
 				"--extern" => arg.split_once('='),
-				"-L" => arg.strip_prefix("dependency=").map(|p| ("dependency", p)),
+				"-L" => arg.split_once('=').or(Some(("", arg.as_str()))),
 				"-C" => arg
 					.strip_prefix("incremental=")
 					.map(|p| ("incremental", p))
@@ -406,16 +586,42 @@ impl Inputs<'_> {
 		hasher.update(&(env.clone().count() as u64).to_le_bytes());
 		for (name, value) in env {
 			field(&mut hasher, name.as_bytes());
-			// Keep dependency changes out of the incremental seed. The final key currently
-			// covers only direct dependencies, a limitation shared with static links.
+			// The final link keys its archive closure separately, after the incremental seed.
 			if name != crate::link::PRELINK {
-				field(&mut hasher, self.env_value(name, value)?.as_bytes());
+				if matches!(name.as_str(), "RUSTC" | "RUSTC_WORKSPACE_WRAPPER") && kind == "build-script" {
+					field(
+						&mut hasher,
+						Path::new(value).file_name().unwrap_or_default().as_encoded_bytes(),
+					);
+				} else if name.starts_with("DEP_") {
+					field(
+						&mut hasher,
+						&self
+							.roots()
+							.normalize(value.as_bytes())
+							.map_err(|_| anyhow::anyhow!("invalid root token in {name}"))?,
+					);
+				} else {
+					field(&mut hasher, self.env_value(name, value)?.as_bytes());
+				}
 			}
 		}
 		hasher.update(&(ambient.len() as u64).to_le_bytes());
 		for (name, value) in ambient {
 			field(&mut hasher, name.as_bytes());
-			field(&mut hasher, value.as_bytes());
+			if let Some(script) = self.script
+				&& matches!(name.as_str(), "PATH" | "LD_LIBRARY_PATH" | "DYLD_LIBRARY_PATH")
+			{
+				field(
+					&mut hasher,
+					&script
+						.roots()
+						.normalize(value.as_bytes())
+						.map_err(|_| anyhow::anyhow!("invalid root token in {name}"))?,
+				);
+			} else {
+				field(&mut hasher, value.as_bytes());
+			}
 		}
 		for digest in extra {
 			hasher.update(digest.as_bytes());
@@ -440,12 +646,22 @@ impl Inputs<'_> {
 	/// The file a `file:` input names.
 	pub fn file(&self, name: &str) -> Option<PathBuf> {
 		let (base, relative) = name.strip_prefix("file:")?.split_once(':')?;
-		match base {
-			"workspace" => Some(self.workspace.join(relative)),
-			"target" => Some(self.target.join(relative)),
-			"external" => Some(PathBuf::from(relative)),
-			_ => None,
+		self.resolve(base, relative)
+	}
+
+	fn resolve(&self, base: &str, relative: &str) -> Option<PathBuf> {
+		if base == "parent" {
+			let (name, rest) = relative.split_once(':')?;
+			let (depth, leaf) = rest.split_once(':')?;
+			let (_, root) = self.bases().find(|(key, _)| *key == name)?;
+			return Some(root.ancestors().nth(depth.parse().ok()?)?.join(leaf));
 		}
+		if base == "external" {
+			return Some(PathBuf::from(relative));
+		}
+		self.bases()
+			.find(|(key, _)| *key == base)
+			.map(|(_, root)| root.join(relative))
 	}
 
 	pub fn matches(&self, inputs: &InputSet) -> io::Result<bool> {
@@ -455,17 +671,28 @@ impl Inputs<'_> {
 
 	/// Scripts and macro expansions can embed absolute paths without declaring a dependency.
 	/// Search bounded chunks with overlap so even a path crossing a buffer boundary is seen.
-	pub fn embedded(&self, stdout: &[u8], files: &[PathBuf]) -> io::Result<bool> {
+	pub fn embedded_roots(&self, stdout: &[u8], files: &[PathBuf]) -> io::Result<Vec<&'static str>> {
 		use std::io::Read;
-		let roots = [
-			self.workspace.as_os_str().as_encoded_bytes(),
-			self.target.as_os_str().as_encoded_bytes(),
-		];
-		let contains = |bytes: &[u8]| roots.iter().any(|root| memchr::memmem::find(bytes, root).is_some());
-		if contains(stdout) {
-			return Ok(true);
+		let mut roots: Vec<_> = self
+			.bases()
+			.map(|(name, root)| (name, root.as_os_str().as_encoded_bytes()))
+			.collect();
+		let overlap = roots.iter().map(|(_, root)| root.len()).max().unwrap_or_default();
+		let mut found = Vec::new();
+		let mut scan = |bytes: &[u8]| {
+			roots.retain(|(name, root)| {
+				if memchr::memmem::find(bytes, root).is_some() {
+					found.push(*name);
+					false
+				} else {
+					true
+				}
+			});
+			roots.is_empty()
+		};
+		if scan(stdout) {
+			return Ok(found);
 		}
-		let overlap = roots[0].len().max(roots[1].len());
 		let mut buffer = vec![0u8; 65536 + overlap];
 		for path in files {
 			let mut file = fs::File::open(path)?;
@@ -476,21 +703,40 @@ impl Inputs<'_> {
 					break;
 				}
 				let end = kept + n;
-				if contains(&buffer[..end]) {
-					return Ok(true);
+				if scan(&buffer[..end]) {
+					return Ok(found);
 				}
 				kept = end.min(overlap);
 				buffer.copy_within(end - kept..end, 0);
 			}
 		}
-		Ok(false)
+		Ok(found)
 	}
 
 	fn rehash(&self, name: &str, latest: &mut SystemTime) -> io::Result<Digest> {
+		if let Some(script) = self.script {
+			return script.digest(name);
+		}
+		if name == "local-link" {
+			let mut hash = Hasher::new();
+			for (name, value) in crate::exec::ambient(crate::exec::Ambient::Script) {
+				field(&mut hash, name.as_bytes());
+				field(&mut hash, value.as_bytes());
+			}
+			return Ok(hash.finalize());
+		}
+		if let Some(root) = name.strip_prefix("location:") {
+			let (_, path) = self
+				.bases()
+				.find(|(key, _)| *key == root)
+				.ok_or(io::ErrorKind::NotFound)?;
+			return Ok(digest_of(path.as_os_str().as_encoded_bytes()));
+		}
 		if name == "location" {
 			let mut hash = Hasher::new();
-			field(&mut hash, self.workspace.as_os_str().as_encoded_bytes());
-			field(&mut hash, self.target.as_os_str().as_encoded_bytes());
+			for (_, root) in self.bases() {
+				field(&mut hash, root.as_os_str().as_encoded_bytes());
+			}
 			return Ok(hash.finalize());
 		}
 		if let Some(var) = name.strip_prefix("env:") {
@@ -500,21 +746,109 @@ impl Inputs<'_> {
 			return Ok(env_digest(value.as_deref()));
 		}
 		let invalid = || io::Error::new(io::ErrorKind::InvalidData, format!("unknown input {name}"));
+		if let Some(group) = name.strip_prefix("probes:") {
+			let mut hash = Hasher::new();
+			for probe in group.split('\0') {
+				if !matches!(
+					probe.split_once(':'),
+					Some(("absent" | "link" | "dir" | "list" | "file", _))
+				) {
+					return Err(invalid());
+				}
+				hash.update(self.rehash(probe, latest)?.as_bytes());
+			}
+			return Ok(hash.finalize());
+		}
+		if let Some(group) = name.strip_prefix("siblings:") {
+			let (parent, leaves): (String, Vec<String>) = serde_json::from_str(group)?;
+			if !matches!(
+				parent.split_once(':'),
+				Some(("fixture" | "listing" | "directory" | "absent", _))
+			) {
+				return Err(invalid());
+			}
+			let mut hash = Hasher::new();
+			for leaf in leaves {
+				hash.update(self.rehash(&format!("{parent}/{leaf}"), latest)?.as_bytes());
+			}
+			return Ok(hash.finalize());
+		}
 		let (kind, path) = name.split_once(':').ok_or_else(invalid)?;
 		let (base, relative) = path.split_once(':').ok_or_else(invalid)?;
-		let path = match base {
-			"workspace" => self.workspace.join(relative),
-			"target" => self.target.join(relative),
-			"external" => PathBuf::from(relative),
-			_ => return Err(invalid()),
-		};
+		let path = self.resolve(base, relative).ok_or(io::ErrorKind::NotFound)?;
 		match kind {
+			"absent" => match fs::metadata(&path) {
+				Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+					Ok(digest_of(b"absent"))
+				}
+				Ok(_) => Err(io::ErrorKind::NotFound.into()),
+				Err(e) => Err(e),
+			},
+			"directory" | "listing" => {
+				if !path.is_dir() {
+					return Err(io::ErrorKind::NotFound.into());
+				}
+				let mut hash = Hasher::new();
+				if kind == "listing" {
+					*latest = (*latest).max(fs::metadata(&path)?.modified()?);
+					// A test can observe both iteration order and d_type without opening entries.
+					for entry in fs::read_dir(&path)? {
+						let entry = entry?;
+						field(&mut hash, entry.file_name().as_encoded_bytes());
+						#[cfg(unix)]
+						{
+							use std::os::unix::fs::MetadataExt;
+							hash.update(&(entry.metadata()?.mode() & 0o170000).to_le_bytes());
+						}
+					}
+				}
+				Ok(hash.finalize())
+			}
+			"link" | "list" | "dir" => {
+				if kind == "list" {
+					*latest = (*latest).max(fs::metadata(&path)?.modified()?);
+				}
+				vango_exec::traced_digest(state()?, kind, &path)
+			}
 			"file" => {
 				let digest = file_digest(&path)?;
 				*latest = (*latest)
 					.max(fs::metadata(&path)?.modified()?)
 					.max(fs::symlink_metadata(&path)?.modified()?);
 				Ok(digest)
+			}
+			#[cfg(unix)]
+			"fixture" => {
+				use std::os::unix::fs::MetadataExt;
+				let metadata = match fs::metadata(&path) {
+					Ok(meta) if meta.is_file() => meta,
+					Err(e) if e.kind() != io::ErrorKind::NotADirectory => return Err(e),
+					_ => return Err(io::ErrorKind::NotFound.into()),
+				};
+				*latest = (*latest)
+					.max(metadata.modified()?)
+					.max(fs::symlink_metadata(&path)?.modified()?);
+				let mut hash = Hasher::new();
+				hash.update(&metadata.mode().to_le_bytes());
+				hash.update_reader(fs::File::open(&path)?)?;
+				Ok(hash.finalize())
+			}
+			"archives" | "libraries" => {
+				let mut hash = Hasher::new();
+				if path.is_dir() {
+					*latest = (*latest).max(fs::metadata(&path)?.modified()?);
+				}
+				for file in vango_exec::libraries(&path, kind == "libraries")? {
+					field(
+						&mut hash,
+						file.file_name().ok_or(io::ErrorKind::InvalidData)?.as_encoded_bytes(),
+					);
+					hash.update(file_digest(&file)?.as_bytes());
+					*latest = (*latest)
+						.max(fs::metadata(&file)?.modified()?)
+						.max(fs::symlink_metadata(&file)?.modified()?);
+				}
+				Ok(hash.finalize())
 			}
 			"tree" | "package" => {
 				let mut hasher = Hasher::new();
@@ -524,6 +858,35 @@ impl Inputs<'_> {
 			}
 			_ => Err(invalid()),
 		}
+	}
+
+	/// A link without a complete report may only bypass execution in this layout.
+	pub fn local_link(&self, names: &mut BTreeSet<String>, dirs: impl Iterator<Item = PathBuf>) -> Result<()> {
+		names.insert("local-link".into());
+		let search = ["LIBRARY_PATH", "LIB", "LIBPATH"]
+			.into_iter()
+			.filter_map(std::env::var_os)
+			.flat_map(|value| std::env::split_paths(&value).collect::<Vec<_>>());
+		for path in dirs.chain(search) {
+			if !path.as_os_str().is_empty() {
+				names.insert(format!("libraries:{}", self.path(&self.workspace.join(path))?));
+			}
+		}
+		Ok(())
+	}
+
+	/// Link consumers still need the current inputs when the script itself cannot be cached.
+	pub fn link_inputs(&self, mut hash: Hasher, names: BTreeSet<String>) -> Result<Digest> {
+		let mut latest = SystemTime::UNIX_EPOCH;
+		for name in names {
+			field(&mut hash, name.as_bytes());
+			match self.rehash(&name, &mut latest) {
+				Ok(digest) => field(&mut hash, digest.as_bytes()),
+				Err(e) if e.kind() == io::ErrorKind::NotFound => field(&mut hash, &[]),
+				Err(e) => return Err(e).with_context(|| format!("hashing link input {name}")),
+			}
+		}
+		Ok(hash.finalize())
 	}
 
 	/// Discovery happens after execution. A concurrent save could pair old outputs with new inputs.
@@ -559,6 +922,64 @@ impl Inputs<'_> {
 		Ok(names)
 	}
 
+	/// Dep-info misses proc macro reads. Dependency directories can still be
+	/// changing during metadata pipelining and are keyed by the scheduler.
+	pub fn compiler_reads(
+		&self,
+		reads: Option<io::Result<vango_cache::Reads>>,
+		names: &mut BTreeSet<String>,
+		layouts: &crate::layout::Layouts,
+		incremental: Option<&Path>,
+	) -> Result<bool> {
+		let Some(reads) = reads else { return Ok(true) };
+		let mut private = vec![state()?.dir().to_owned()];
+		private.extend(self.sysroot.into_iter().chain(incremental).map(Path::to_owned));
+		for layout in layouts.all() {
+			private.push(layout.deps.clone());
+			private.push(layout.dylib.clone());
+		}
+		private.extend(
+			private
+				.iter()
+				.filter_map(|dir| dir.canonicalize().ok())
+				.collect::<Vec<_>>(),
+		);
+		let reads = match reads {
+			Ok(reads) => reads,
+			Err(error) => {
+				eprintln!("vango: not caching compile: {error}");
+				return Ok(false);
+			}
+		};
+		let observed = match reads.inputs(&private) {
+			Ok(inputs) => inputs,
+			Err(error) => {
+				eprintln!("vango: not caching compile: {error}");
+				return Ok(false);
+			}
+		};
+		// Hundreds of loader probes share one digest in stamps and explain reports.
+		// Keep ordinary source inputs individual for splice and change attribution.
+		// A path cannot contain NUL, so the group can be checked without parsing JSON.
+		let mut probes = BTreeSet::new();
+		for input in observed {
+			let (kind, path) = vango_exec::traced_kind(&input);
+			let Ok(name) = self.path(path) else { return Ok(false) };
+			if reads.probed(path) {
+				probes.insert(format!("link:{name}"));
+			}
+			if kind == "file" && !(name.starts_with("external:") || name.starts_with("sysroot:")) {
+				names.insert(format!("file:{name}"));
+			} else {
+				probes.insert(format!("{kind}:{name}"));
+			}
+		}
+		if !probes.is_empty() {
+			names.insert(format!("probes:{}", probes.into_iter().collect::<Vec<_>>().join("\0")));
+		}
+		Ok(true)
+	}
+
 	/// Parse a rustc dep-info file into `file:` and `env:` inputs, resolving paths against `cwd`.
 	pub fn dep_info(&self, text: &str, cwd: &Path, mounts: Option<&vango_cache::Mounts>) -> Result<BTreeSet<String>> {
 		let depfile = Depfile::parse(text, Escaping::Rustc)?;
@@ -588,10 +1009,16 @@ fn env_digest(value: Option<&str>) -> Digest {
 	hasher.finalize()
 }
 
+pub fn state() -> io::Result<&'static vango_exec::State> {
+	static STATE: std::sync::LazyLock<io::Result<vango_exec::State>> =
+		std::sync::LazyLock::new(vango_exec::State::open);
+	STATE
+		.as_ref()
+		.map_err(|error| io::Error::new(error.kind(), error.to_string()))
+}
+
 pub fn file_digest(path: &Path) -> io::Result<Digest> {
-	let mut hasher = Hasher::new();
-	hasher.update_reader(fs::File::open(path)?)?;
-	Ok(hasher.finalize())
+	state()?.digest(path)
 }
 
 fn tree(hasher: &mut Hasher, path: &Path, skip: &[&str], latest: &mut SystemTime) -> io::Result<()> {

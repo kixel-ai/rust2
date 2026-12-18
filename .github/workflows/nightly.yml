@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modules: [ffi, ts, interop, lint quest sh package release driver vango ir c cpp swift go kt py step xtask]
+        modules: [ffi, ts, interop, vango, lint quest sh package release driver ir c cpp swift go kt py js wasm node cancel step wire web zlib xtask]
 
     steps:
       - name: Checkout
@@ -58,6 +58,14 @@ jobs:
           MODULES: ${{ matrix.modules }}
         # The flake's strace, patched for a race 7.3 aborts the trace on.
         run: |
+          # Ubuntu 24.04 restricts the user namespaces Vango needs for canonical mounts.
+          # Lift only that restriction on the disposable runner for the Vango shard.
+          key=kernel/apparmor_restrict_unprivileged_userns
+          if [[ "$MODULES" == vango && -e /proc/sys/$key ]]; then
+            previous=$(sysctl -n "$key")
+            sudo sysctl -w "$key=0"
+            trap 'sudo sysctl -w "$key=$previous"' EXIT
+          fi
           read -ra modules <<<"$MODULES"
           nix develop --command nix shell .#strace --command python3 -I sh/coverage.py "${modules[@]}"
 
@@ -96,7 +104,7 @@ jobs:
         with:
           tool: just,cargo-nextest
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -130,7 +138,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -154,6 +162,10 @@ jobs:
       # carries, against the same build and user cache as the step before.
       - name: Encoder in Chromium
         run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact encoder
+      - name: Web video frames in Chromium
+        run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact web_chromium
+      - name: Zlib in Chromium
+        run: nix develop .#bench --command env RUST2_SYSROOT= XDG_CACHE_HOME="$RUNNER_TEMP/cache" just ts test --profile nightly --run-ignored only --test fixtures -- --exact zlib_chromium
 
   fuzz:
     name: Fuzz the codec
@@ -173,7 +185,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -206,7 +218,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -257,7 +269,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -321,7 +333,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -384,7 +396,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -420,7 +432,7 @@ jobs:
 
       - name: Summarize
         if: ${{ !cancelled() }}
-        run: cat nightly/target/tmp/rust2-ffi/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat target/tmp/rust2-ffi/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
 
   # The api fixture's web test in headless Chromium, Firefox, and WebKit, which only the bench shell
   # carries: a job of its own, so a browser's failure hides no other result.
@@ -442,7 +454,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -471,7 +483,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -520,7 +532,7 @@ jobs:
         with:
           tool: just,cargo-nextest
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -568,7 +580,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 
@@ -702,7 +714,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - uses: kixel-ai/quest/.github/actions/setup-mbx@54e5e7a1a27cd1ede68b91d1ae99becb8fa6f0f3
+      - uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140
         with:
           auth: oidc
 

@@ -73,6 +73,113 @@ def go_libs(root):
     return root / "libs"
 
 
+class Features(unittest.TestCase):
+    def test_exclusions(self):
+        valid = {"aarch64-linux-android": ["mediacodec"]}
+        self.assertEqual(package.exclusions(json.dumps(valid)), valid)
+        for value in ('{"aarch64-android":[]}', '{"":[]}', '{"wasm32-wasip1":"x"}', 'not json'):
+            with self.assertRaises(package.argparse.ArgumentTypeError):
+                package.exclusions(value)
+
+    def test_apple_archive_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(package.apple_archive_config(root, "aarch64-apple-darwin"), [])
+            (root / "default").mkdir()
+            (root / "default/Cargo.toml").touch()
+            for target in ("aarch64-apple-darwin", "aarch64-apple-ios"):
+                self.assertEqual(package.apple_archive_config(root, target),
+                                 ["--config", 'profile.release.lto="thin"', "--config", "profile.release.codegen-units=16"])
+            self.assertEqual(package.apple_archive_config(root, "aarch64-linux-android"), [])
+
+    def test_unified_dependencies_and_default_completeness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def crate(directory, name, body):
+                (directory / "src").mkdir(parents=True)
+                (directory / "src/lib.rs").touch()
+                (directory / "Cargo.toml").write_text(
+                    f'[package]\nname="{name}"\nversion="1.0.0"\nedition="2024"\n{body}')
+
+            crate(root, "family", '[workspace]\n[features]\nmedia=["dep:mux"]\n[dependencies]\n'
+                                  'net={path="net"}\nmux={path="mux",optional=true}\n')
+            crate(root / "leaf", "leaf", '[features]\nextra=[]\n')
+            crate(root / "net", "net", '[features]\nasync=[]\n[dependencies]\nleaf={path="../leaf"}\n')
+            crate(root / "mux", "mux", '[dependencies]\nnet={path="../net",features=["async"]}\nleaf={path="../leaf",features=["extra"]}\n')
+            target = "aarch64-apple-darwin"
+            flags = package.default_args(root / "Cargo.toml", "", {}, target)
+            self.assertEqual(flags[0], ["--no-default-features"])
+            self.assertCountEqual(flags[1], [("net", "1.0.0", ["async"]), ("leaf", "1.0.0", ["extra"])])
+            self.assertIsNone(package.default_args(root / "Cargo.toml", "", {target: ["media"]}, target))
+            api = {kind: [] for kind in package.KINDS}
+            api.update(targets=[target, target + "@default"], crates=["net", "mux"])
+            api["objects"] = [{"home": {"krate": "net"}, "on": 3, "methods": [{"on": 3}]}]
+            api["functions"] = [{"home": {"krate": "mux"}, "on": 1}]
+            def eligible():
+                (root / "api.json").write_text(json.dumps({"api": api}))
+                return package.default_bindings(root, [target])
+            self.assertEqual(eligible(), {"net"})
+            api["objects"][0]["methods"][0]["on"] = 1
+            self.assertFalse(eligible())
+
+    def test_wheel_dependencies_and_native_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = export(root / "export")
+            (source / "python/packages").mkdir()
+            packages = {"net": "moq_net", "mux": "moq_mux"}
+            for module in packages.values():
+                (source / "python/packages" / f"{module}.py").write_text("import moq\n")
+            package.python_bindings(info(root), source, root, packages, {"net"})
+            for owner, native in (("net", "default"), ("mux", "all")):
+                wheel, = root.glob(f"moq_{owner}-*.whl")
+                package.check_wheel(wheel)
+                with zipfile.ZipFile(wheel) as archive:
+                    meta = archive.read(f"moq_{owner}-0.4.12.dist-info/METADATA").decode()
+                    self.assertIn("Requires-Dist: moq-ffi-bindings==0.4.12", meta)
+                    self.assertIn(f"Requires-Dist: moq-ffi-native-{native}==0.4.12", meta)
+                    self.assertIn(f"moq_{owner}/__init__.py", archive.namelist())
+                wheel = package.write_wheel(info(root), source, source / "Cargo.toml", "aarch64-apple-darwin", root, native)
+                package.check_wheel(wheel)
+                with zipfile.ZipFile(wheel) as archive:
+                    self.assertIn(f"moq_native_{native}/libmoq.dylib", archive.namelist())
+                    self.assertNotIn("moq/__init__.py", archive.namelist())
+
+    def test_registry_collision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = export(root / "export")
+            (source / "python/packages").mkdir()
+            (source / "python/packages/moq_net.py").touch()
+            with self.assertRaisesRegex(SystemExit, "two Python packages named moq-net"):
+                package.python_bindings(info(root), source, root, {"a": "moq_net", "b": "moq__net"}, set())
+
+    def test_platform_floor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "Cargo.toml"
+            manifest.write_text('[workspace]\n[package]\nname="video"\nversion="1.0.0"\nedition="2024"\n'
+                                '[features]\ndefault=["software"]\nsoftware=[]\nmediacodec=[]\nother=[]\n')
+            (Path(tmp) / "src").mkdir()
+            (Path(tmp) / "src/lib.rs").touch()
+            android = "aarch64-linux-android"
+            limits = {android: ["mediacodec"]}
+            def enabled(request, target):
+                flags = package.feature_args(manifest, request, limits, target)
+                return json.loads(package.output("cargo", "metadata", "--format-version", "1", "--manifest-path",
+                                                 manifest, *flags))["resolve"]["nodes"][0]["features"]
+            self.assertEqual(enabled("", android), ["default", "other", "software"])
+            self.assertEqual(enabled("mediacodec", android), ["default", "software"])
+            self.assertEqual(enabled("mediacodec", "aarch64-apple-ios"), ["default", "mediacodec", "software"])
+            self.assertEqual(enabled("", "aarch64-apple-ios"), ["default", "mediacodec", "other", "software"])
+            manifest.write_text(manifest.read_text().replace('default=["software"]',
+                                                             'default=["mobile"]\nmobile=["software","mediacodec"]'))
+            self.assertEqual(enabled("", android), ["other", "software"])
+            self.assertEqual(enabled("mobile", android), ["software"])
+            self.assertEqual(enabled("other", android), ["other", "software"])
+            with self.assertRaisesRegex(SystemExit, "unknown"):
+                package.feature_args(manifest, "", {android: ["unknown"]}, android)
+
+
 class Versions(unittest.TestCase):
     def test_release_and_prereleases(self):
         self.assertEqual(package.pep440("0.4.12"), "0.4.12")
@@ -215,10 +322,12 @@ class Changes(unittest.TestCase):
                       "access": accessor}
             open_track = function("open", {"Record": 0})
             if proven:
-                getter["leaf"] = open_track["leaf"] = True
+                getter.update(leaf=True, no_block=True, no_foreign_callback=True)
+                open_track.update(leaf=True, no_block=False, no_foreign_callback=False)
             track = {**record("Track"), "methods": [getter], "traits": {"eq": True, "hash": True},
                      "opaque": {"size": 16, "align": 8, "dense": proven, "lifetimes": 0, "foreign": False}}
             if proven:
+                track["trivial_drop"] = True
                 track["traits"].update(leaf_eq=True, leaf_hash=True, leaf_sized=True)
                 track["sizes"] = {"x86_64-unknown-linux-gnu": 16}
             return api([track], [open_track])
@@ -541,10 +650,23 @@ class Reproducible(unittest.TestCase):
 
     def test_the_exporter_builds_at_its_own_opt_level(self):
         with mock.patch.object(package, "run") as ran:
+            ran.return_value.stdout = b'{"target":{"name":"rust2-extract"},"executable":"/build/helper"}'
             package.rust2_ffi("--target", package.WEB_TARGET, env={"CARGO_PROFILE_RELEASE_OPT_LEVEL": "s"})
+        helper, cli = ran.call_args_list
+        self.assertEqual(helper.kwargs["cwd"], package.ROOT / "nightly")
+        self.assertIn("rust2-extract", helper.args)
+        self.assertEqual(cli.kwargs["cwd"], package.ROOT)
+        self.assertEqual(cli.kwargs["env"]["RUST2_EXTRACT"], "/build/helper")
         args = [str(a) for a in ran.call_args.args]
         self.assertIn("profile.release.opt-level=3", args[:args.index("--", args.index("rust2-ffi"))])
         self.assertEqual(ran.call_args.kwargs["env"]["CARGO_PROFILE_RELEASE_OPT_LEVEL"], "s")
+
+    def test_std_only_runs_stable(self):
+        with mock.patch.object(package, "run") as ran:
+            package.rust2_ffi("--std", "std")
+        ran.assert_called_once()
+        self.assertEqual(ran.call_args.kwargs["cwd"], package.ROOT)
+        self.assertIn("rust2-ffi", ran.call_args.args)
 
     def test_licenses_fall_back_to_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -718,38 +840,43 @@ class Sbom(unittest.TestCase):
             self.assertTrue(any(ref.startswith("pkg:cargo/dep@1.2.3?vcs_url=git%2Bfile") for ref in refs), refs)
 
 
+def ar(*members):
+    out = b"!<arch>\n"
+    for name, body, *date in members:
+        field = name if name.startswith("/") else name + "/"
+        out += f"{field:<16}{date[0] if date else 0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
+    return out
+
+
 class Archive(unittest.TestCase):
-    def test_members_that_differ_are_named(self):
-        def ar(*members):
-            out = b"!<arch>\n"
-            for name, date, body in members:
-                out += f"{name + '/':<16}{date:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
-            return out
+    def test_same_names_the_changed_coff_member_in_a_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
-            one, two = Path(tmp) / "one.a", Path(tmp) / "two.a"
-            one.write_bytes(ar(("a.o", 0, b"same"), ("b.o", 0, b"before")))
-            two.write_bytes(ar(("a.o", 0, b"same"), ("b.o", 5, b"before")))
-            lines = package.ar_diff(one, two)
-            self.assertEqual(len(lines), 1)
-            self.assertIn("b.o", lines[0])
+            roots = Path(tmp) / "one", Path(tmp) / "two"
+            for root, body in zip(roots, (b"abc", b"abd")):
+                (root / "c").mkdir(parents=True)
+                with zipfile.ZipFile(root / "c/api.zip", "w") as archive:
+                    archive.writestr("lib/api.lib", ar(
+                        ("//", b"api.long-object-name.obj\0other.obj\0"), ("/0", body), ("/25", b"same")))
+            with self.assertRaisesRegex(SystemExit, r"api\.long-object-name\.obj: .*first differing byte 2"):
+                package.same(*roots)
+
+    def test_members_that_differ_are_named(self):
+        one = ar(("a.o", b"same"), ("b.o", b"before"))
+        two = ar(("a.o", b"same"), ("b.o", b"before", 5))
+        lines = package.ar_diff(one, two)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("b.o", lines[0])
 
 
 class ImportNames(unittest.TestCase):
-    @staticmethod
-    def archive(*members):
-        out = b"!<arch>\n"
-        for name, body in members:
-            out += f"{name + '/':<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n".encode() + body + b"\n" * (len(body) % 2)
-        return out
-
     def test_only_the_import_library_loses_its_random_directory(self):
         imported = b"_head_D__a_x_out_rustc4TX99l_kernel32_dll_imports_lib\x00"
         data = b"_out_rustcAbCdEf_kernel32_dll_imports_lib is a string the crate returns"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "lib.a"
-            path.write_bytes(self.archive(("", imported), ("kernel32.dllh.o", imported), ("api.o", data)))
+            path.write_bytes(ar(("", imported), ("kernel32.dllh.o", imported), ("api.o", data)))
             package.fix_import_names(path)
-            members = package.ar_members(path)
+            members = package.ar_members(path.read_bytes())
             self.assertEqual(members["kernel32.dllh.o"][0], imported.replace(b"4TX99l", b"000000"))
             self.assertEqual(members["api.o"][0], data)
 
@@ -758,9 +885,9 @@ class ImportNames(unittest.TestCase):
         drv = b"_head_D__a_x_out_rustcwN6OqG_winspool_drv_imports_lib\x00"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "lib.a"
-            path.write_bytes(self.archive(("", exe + drv), ("nt.exes12.o", exe), ("ws.drvh.o", drv)))
+            path.write_bytes(ar(("", exe + drv), ("nt.exes12.o", exe), ("ws.drvh.o", drv)))
             package.fix_import_names(path)
-            members = package.ar_members(path)
+            members = package.ar_members(path.read_bytes())
             self.assertEqual(members["nt.exes12.o"][0], exe.replace(b"ffeyij", b"000000"))
             self.assertEqual(members["ws.drvh.o"][0], drv.replace(b"wN6OqG", b"000000"))
 
@@ -792,6 +919,18 @@ class Digest(unittest.TestCase):
     def test_any_byte_splits_the_hosts(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             first, second = export(Path(a)), export(Path(b))
+            names = {"Swift": {"crate net": "Net"}, "Kotlin": {"crate net": "net"}, "Python": {}}
+            for root in (first, second):
+                (root / "api.json").write_text(json.dumps({"names": names}))
+                for source in ("swift/packages/Net.swift", "kotlin/packages/net.kt"):
+                    (root / source).parent.mkdir()
+                    (root / source).touch()
+            for source in ("swift/packages/App.swift", "kotlin/packages/app.kt"):
+                (first / source).write_text("handwritten")
+            self.assertEqual(package.digest(first, "moq"), package.digest(second, "moq"))
+            (second / "swift/packages/Net.swift").write_text("generated")
+            self.assertNotEqual(package.digest(first, "moq"), package.digest(second, "moq"))
+            (second / "swift/packages/Net.swift").write_text("")
             self.assertEqual(package.digest(first, "moq"), package.digest(second, "moq"))
             # A Windows checkout once turned the embedded runtime CRLF.
             (second / "python/moq.py").write_bytes(b"PENDING = 0\r\n")
@@ -858,24 +997,14 @@ class Go(unittest.TestCase):
             self.assertEqual(main, proxy / module / "@v" / f"{version}.zip")
             self.assertEqual(json.loads(main.with_suffix(".info").read_text()), {"Version": version})
             self.assertEqual(main.with_name("list").read_text(), version + "\n")
-            self.assertEqual(len(archives), len(package.GO_TARGETS))
+            self.assertEqual(archives, [])
             with zipfile.ZipFile(main) as z:
                 prefix = f"{module}@{version}/"
                 self.assertEqual(z.read(prefix + "go.mod"), main.with_suffix(".mod").read_bytes())
-                # rust2-std's Go module, from this checkout's version, beside the archives.
-                self.assertIn(f"\t{package.STD_GO} v{package.std_version('go')}\n", z.read(prefix + "go.mod").decode())
-                self.assertNotIn(b"#cgo", z.read(prefix + "rt/rt.go"))
-                self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
-                self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
-                                 '//go:build darwin && !ios && arm64\n\npackage rt\n\n'
-                                 'import _ "moq.dev/moq-ffi/internal/v2.0.1/darwin_arm64/v2"\n')
-            for platform in package.GO_TARGETS.values():
-                native = f"moq.dev/moq-ffi/internal/{version}/{platform}/v2"
-                with zipfile.ZipFile(proxy / native / "@v" / f"{version}.zip") as z:
-                    prefix = f"{native}@{version}/"
-                    self.assertEqual({n.removeprefix(prefix) for n in z.namelist()},
-                                     {"LICENSE-MIT", "go.mod", "archive.go", f"libmoq_{platform}.a"})
-                    self.assertIn(f'LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc', z.read(prefix + "archive.go").decode())
+                self.assertIn(f"require {package.STD_GO} v{package.std_version('go')}\n", z.read(prefix + "go.mod").decode())
+                self.assertEqual(z.read(prefix + "rt/rt.go"), (built / "go/rt/rt.go").read_bytes())
+                for platform in package.GO_TARGETS.values():
+                    self.assertEqual(z.read(prefix + f"rt/libmoq_{platform}.a"), b"!<arch>\n")
 
             # A newer patch a caller pinned fails, since a tagged build checks only that the
             # checkout's version is tagged; an older one takes the checkout's.
@@ -890,7 +1019,7 @@ class Go(unittest.TestCase):
                         continue
                     older, *_ = package.go_modules(facts, built, root / "libs", root / "older")
                     mod = older.with_suffix(".mod").read_text()
-                    self.assertIn(f"\t{package.STD_GO} v{abi}.2.0\n", mod)
+                    self.assertIn(f"require {package.STD_GO} v{abi}.2.0\n", mod)
                     self.assertEqual(mod.count(package.STD_GO), 1)
 
             # A normal consumer resolves requirements through the proxy, across all tags.
@@ -901,8 +1030,7 @@ class Go(unittest.TestCase):
             env = {**os.environ, "GOPROXY": proxy.as_uri(), "GOSUMDB": "off", "GOMODCACHE": str(root / "cache"),
                    "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GONOPROXY": "none"}
             subprocess.run(["go", "mod", "tidy"], cwd=consumer, env=env, check=True, capture_output=True)
-            for archive in archives:
-                self.assertTrue((root / "cache/cache/download" / archive.relative_to(proxy)).is_file(), archive)
+            self.assertTrue((root / "cache/cache/download" / main.relative_to(proxy)).is_file())
 
             # The module ships exactly the libraries the runtime links.
             (root / "libs/libmoq_linux_arm64.a").unlink()
@@ -970,9 +1098,8 @@ class Go(unittest.TestCase):
             go("get", f"{module}@v1.0.0")
             go("mod", "tidy")
             selected = go("list", "-m", "all")
-            self.assertIn(f"{module}/internal/v1.0.0/{host} v1.0.0", selected)
             self.assertIn(f"{module} v1.0.0", selected.splitlines())
-            self.assertNotIn(f"{module}/internal/v1.1.0/", selected)
+            self.assertNotIn(f"{module}/internal/", selected)
             self.assertEqual(go("run", "."), "1\n")
 
     def test_refuses_names_a_case_folds_together(self):
@@ -1642,6 +1769,51 @@ class Std(unittest.TestCase):
 
 
 class CArchive(unittest.TestCase):
+    def test_msvc_c_config_reuses_matching_package_specs(self):
+        with tempfile.TemporaryDirectory() as raw, mock.patch.dict(os.environ, CARGO_PROFILE_RELEASE_LTO="fat"):
+            manifest = Path(raw) / "Cargo.toml"
+            manifest.with_name("Cargo.lock").write_text('[[package]]\nname = "rust2-std"\nversion = "0.4.2"\n')
+            for version, spec in (("1.0.0", "x:1.0.0"), ("1.0.0", "x@1.0.0"), ("1.0.0", "x@1"),
+                                  ("1.0.0-rc.1+build", "x:1.0.0-rc.1")):
+                manifest.write_text('[package]\nname = "x-ffi"\nversion = "0.0.0+abc"\n'
+                                    '[profile.release.package."x@2"]\nopt-level = 1\n'
+                                    f'[profile.release.package."{spec}"]\nopt-level = 2\ncodegen-units = 8\n'
+                                    '[profile.release.package."rust2-std@0.4"]\ndebug = true\n')
+                expected = [arg for key in ("rust2-std@0.4", spec, "x-ffi")
+                            for arg in ("--config", f'profile.release.package."{key}".codegen-units=1')]
+                self.assertEqual(package.msvc_c_config(info(raw, name="x", version=version), manifest), expected, spec)
+
+            # A bare x would collide with the override for the other resolved version.
+            manifest.write_text('[package]\nname = "x-ffi"\nversion = "0.0.0+abc"\n'
+                                '[profile.release.package."x@1"]\nopt-level = 2\n')
+            self.assertIn('profile.release.package."x@1.0.0-rc.1".codegen-units=1',
+                          package.msvc_c_config(info(raw, name="x", version="1.0.0-rc.1"), manifest))
+
+    def test_msvc_c_config_turns_off_only_unrequested_lto(self):
+        units = [arg for package in ("rust2-std", "x", "x-ffi")
+                 for arg in ("--config", f'profile.release.package."{package}".codegen-units=1')]
+        off = ["--config", 'profile.release.lto="off"', *units]
+        with tempfile.TemporaryDirectory() as raw, mock.patch.dict(os.environ):
+            os.environ.pop("CARGO_PROFILE_RELEASE_LTO", None)
+            manifest = Path(raw) / "Cargo.toml"
+            crate = info(raw, name="x")
+            # Unset or false is local ThinLTO, which moves the panic descriptor between objects.
+            for profile in ("", "[profile.release]\nopt-level = 3\n", "[profile.release]\nlto = false\n",
+                            '[profile.release]\nlto = "false"\n'):
+                manifest.write_text(f'[package]\nname = "x"\n\n{profile}')
+                self.assertEqual(package.msvc_c_config(crate, manifest), off, profile)
+            # LTO the profile asks for, or turns off itself, stays as it says.
+            for lto in ("true", '"fat"', '"thin"', '"off"'):
+                manifest.write_text(f'[package]\nname = "x"\n\n[profile.release]\nlto = {lto}\n')
+                self.assertEqual(package.msvc_c_config(crate, manifest), units, lto)
+            # The environment overrides the profile, as it does for cargo.
+            os.environ["CARGO_PROFILE_RELEASE_LTO"] = "false"
+            self.assertEqual(package.msvc_c_config(crate, manifest), off)
+            manifest.write_text('[package]\nname = "x"\n')
+            for lto in ("true", "fat", "thin"):
+                os.environ["CARGO_PROFILE_RELEASE_LTO"] = lto
+                self.assertEqual(package.msvc_c_config(crate, manifest), units, lto)
+
     def test_versions_compat_and_soname(self):
         self.assertEqual(package.compat_version("1.4.2"), "1.0.0")
         self.assertEqual(package.compat_version("0.4.12"), "0.4.0")
@@ -2154,6 +2326,109 @@ class Template(unittest.TestCase):
 
 
 class Maven(unittest.TestCase):
+    def test_family_publication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = export(root / "export")
+            targets = [*package.JVM_TARGETS, *package.ANDROID_TARGETS]
+            full = (1 << len(targets)) - 1
+            api = {kind: [] for kind in package.KINDS}
+            api.update(targets=targets + [t + "@default" for t in targets], crates=["net", "mux"])
+            api["functions"] = [{"home": {"krate": "mux"}, "on": full}]
+            names = {"Python": {"crate net": "moq_net", "crate mux": "moq_mux"},
+                     "Kotlin": {"crate net": "net", "crate mux": "mux"}}
+            (source / "kotlin/packages").mkdir()
+            bindings = {}
+            for owner in ("net", "mux"):
+                (source / "kotlin/packages" / f"{owner}.kt").write_text(f"package moq.{owner}\n")
+                bindings[owner] = [(f"moq/{owner}/Entry.class", b"entry", 0o644)]
+            (source / "api.json").write_text(json.dumps({"api": api, "names": names}))
+            for variant, data in [("", b"all"), ("default", b"default")]:
+                libs = root / "libs" / variant
+                for target in package.JVM_TARGETS:
+                    (libs / "jvm" / target).mkdir(parents=True)
+                    (libs / "jvm" / target / package.library_name("moq", target)).write_bytes(data)
+                for abi in package.ANDROID_TARGETS.values():
+                    for part in ("android", "android-symbols"):
+                        (libs / part / abi).mkdir(parents=True)
+                        (libs / part / abi / "libmoq.so").write_bytes(data)
+            args = package.argparse.Namespace(manifest_path=root, group="dev.moq", export=source, libs=root / "libs",
+                                              out=root / "repo", sbom=source / "api.json", symbols=root / "symbols")
+            classes = [("moq/_Native.class", b"binding", 0o644)]
+            with mock.patch.object(package, "facts", return_value=info(root)), \
+                    mock.patch.object(package, "kotlin_classes", return_value=(classes, "1.10.2", bindings)), \
+                    mock.patch.object(package, "xz", side_effect=lambda data, target: data):
+                package.maven(args)
+            self.assertEqual(package.maven_coordinates(args.out)[:3], ("dev.moq", "moq-ffi", "0.4.12"))
+            for owner, version in (("net", "[0.4.12.0, 0.4.12.1]"), ("mux", "[0.4.12.1]")):
+                with zipfile.ZipFile(root / "symbols/moq-ffi-0.4.12-android-symbols-default.zip") as symbols:
+                    self.assertEqual(symbols.read("arm64-v8a/libmoq.so"), b"default")
+                with zipfile.ZipFile(next(args.out.rglob(f"moq-{owner}-0.4.12.jar"))) as jar:
+                    self.assertEqual(jar.namelist(), [f"moq/{owner}/Entry.class"])
+                module, = args.out.rglob(f"moq-{owner}-*.module")
+                dependencies = json.loads(module.read_text())["variants"][0]["dependencies"]
+                self.assertEqual(dependencies[1]["version"]["strictly"], version)
+            for suffix, data in (("0", b"default"), ("1", b"all")):
+                aar, = args.out.rglob(f"moq-ffi-native-0.4.12.{suffix}.aar")
+                with zipfile.ZipFile(aar) as archive:
+                    self.assertEqual(archive.read("jni/arm64-v8a/libmoq.so"), data)
+
+    @unittest.skipUnless(shutil.which("gradle"), "needs Gradle")
+    def test_gradle_family_resolution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "settings.gradle").touch()
+            for version in ("1.0.0", "1.0.1-rc.1"):
+                for project, release, deps in [
+                    ("native", version + ".0", []), ("native", version + ".1", []),
+                    ("net", version, [("dev.moq", "native", package.native_versions(version, True))]),
+                    ("mux", version, [("dev.moq", "native", package.native_versions(version, False))]),
+                ]:
+                    path = root / "repo/dev/moq" / project / release
+                    path.mkdir(parents=True)
+                    name = f"{project}-{release}"
+                    files = {name + suffix: b"" for suffix in (".jar", ".aar", "-sources.jar", "-javadoc.jar")}
+                    for file in files:
+                        (path / file).touch()
+                    (path / f"{name}.module").write_bytes(package.gradle_module("dev.moq", project, release, deps, files))
+                (path.parent.parent / "native/maven-metadata.xml").write_text(
+                    package.maven_metadata("dev.moq", "native", version + ".1", [version + ".0", "1.0.0.0", "1.0.0.1"]))
+            (root / "build.gradle").write_text("""
+repositories { maven { url = uri("repo"); metadataSources { gradleMetadata() } } }
+def nativeVersions = { deps ->
+    def conf = configurations.detachedConfiguration(*deps.collect { dependencies.create("dev.moq:$it") })
+    conf.attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, "java-api"))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, "jar"))
+    }
+    conf.resolve().findAll { it.name.startsWith("native-") }*.name
+}
+for (v in ["1.0.0", "1.0.1-rc.1"]) {
+    assert nativeVersions(["net:$v"]) == ["native-${v}.0.jar"]
+    assert nativeVersions(["net:$v", "mux:$v"]) == ["native-${v}.1.jar"]
+}
+try {
+    nativeVersions(["net:1.0.0", "mux:1.0.1-rc.1"])
+    throw new AssertionError("Gradle accepted incompatible releases")
+} catch (org.gradle.api.artifacts.ResolveException expected) {
+    assert expected.message.contains("resolve")
+}
+""")
+            package.run("gradle", "--no-daemon", "--offline", "--quiet", "help", cwd=root)
+
+    def test_native_pins(self):
+        for version in ("1.0.1", "1.0.2-rc.1"):
+            for eligible, pin in [(True, f"[{version}.0, {version}.1]"), (False, f"[{version}.1]")]:
+                deps = [("dev.moq", "moq-native", package.native_versions(version, eligible))]
+                files = {f"net-{version}{suffix}": b"" for suffix in (".jar", ".aar", "-sources.jar", "-javadoc.jar")}
+                module = json.loads(package.gradle_module("dev.moq", "net", version, deps, files))
+                for variant in module["variants"]:
+                    if "dependencies" in variant:
+                        want = {"strictly": pin}
+                        if eligible:
+                            want["prefers"] = f"{version}.0"
+                        self.assertEqual(variant["dependencies"][0]["version"], want)
+
     def fields(self, **overrides):
         text = package.pom(info("/src", **overrides), "dev.moq", "1.10.2")
         root = xml.etree.ElementTree.fromstring(text)
@@ -2270,6 +2545,67 @@ def web_export(root, version="0.4.12"):
 
 
 class Web(unittest.TestCase):
+    def test_web_variants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            web = web_export(root / "export")
+            default = root / "default.wasm"
+            default.write_bytes(b"default")
+            npm = package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out", default)
+            manifest = json.loads((npm / "package.json").read_text())
+            self.assertIn("moq.default.wasm", manifest["files"])
+            self.assertEqual((npm / manifest["exports"]["./moq.default.wasm"]).read_bytes(), b"default")
+            self.assertEqual((npm / "moq.wasm").read_bytes(), (root / "export/moq.wasm").read_bytes())
+
+    def test_web_family(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "export"
+            web = web_export(source)
+            (web / "index.js").write_text('const module = new URL("./moq.wasm", import.meta.url);')
+            (web / "Session.js").write_text('const make = () => 42;\nexport { make as default };\n')
+            (web / "Session.d.ts").write_text('export default function make(): number;\n')
+            manifest = json.loads((web / "package.json").read_text())
+            manifest["exports"]["./*"] = {"types": "./*.d.ts", "default": "./*.js"}
+            (web / "package.json").write_text(json.dumps(manifest))
+            api = {kind: [] for kind in package.KINDS}
+            target = package.WEB_TARGET
+            api.update(targets=[target, target + "@default"], crates=["net", "mux"])
+            api["functions"] = [{"home": {"krate": "mux"}, "on": 1, "path": ["mux", "read"]}]
+            names = {"Python": {"crate net": "moq_net", "crate mux": "moq_mux"}, "C": {"prefix": "moq"},
+                     "TypeScript": {"fn mux::read": "muxRead"}}
+            (source / "api.json").write_text(json.dumps({"api": api, "names": names}))
+            default = root / "default.wasm"
+            default.write_bytes(b"default")
+            npm = package.web_package(info(root), web, source / "moq.wasm", "moq", root / "out", default)
+            packages = package.web_family(npm, source, "moq", default)
+            manifests = {p.name: json.loads((p / "package.json").read_text()) for p in packages}
+            self.assertIn("@moq/moq-ffi-native-default", manifests["moq-net"]["dependencies"])
+            self.assertIn("@moq/moq-ffi-native-all", manifests["moq-mux"]["dependencies"])
+            self.assertIn("muxRead", (root / "out/packages/moq-mux/index.js").read_text())
+
+            for suffix in ("js", "d.ts"):
+                self.assertIn("export { default }", (npm / f"Session.{suffix}").read_text())
+                self.assertNotIn("export { default }", (npm / f"rt.{suffix}").read_text())
+            modules = root / "node_modules/@moq"
+            modules.mkdir(parents=True)
+            for path in [npm, *packages]:
+                name = json.loads((path / "package.json").read_text())["name"].split("/")[1]
+                shutil.copytree(path, modules / name)
+            full = modules / "moq-ffi-native-all/package.json"
+            asset = json.loads(full.read_text())
+            for version, expected in [("0.4.11", "default"), ("0.4.12", "all")]:
+                full.write_text(json.dumps(asset).replace("0.4.12", version))
+                result = package.output("node", "--input-type=module", "-e", """
+                    import make from "@moq/moq-ffi/Session";
+                    import { selected, register } from "@moq/moq-ffi-bindings/selection";
+                    import url from "@moq/moq-ffi-native-default";
+                    register(url, false);
+                    console.log(make(), selected().href);
+                """, cwd=root)
+                self.assertIn("42 ", result)
+                self.assertIn(f"native-{expected}/moq.wasm", result)
+
     def test_npm_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

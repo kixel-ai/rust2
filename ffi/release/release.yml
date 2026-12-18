@@ -28,8 +28,8 @@ name: Release @NAME@ bindings
 #   `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`, the `publish` environment's
 #   secrets, as Central has no trusted publishing.
 #
-# Serve the whole @NAME@-go artifact from a module proxy. It contains @GO_MODULE@ and its
-# per-target archive modules, each with its own .info, .mod, .zip, and list. On a
+# Serve the whole @NAME@-go artifact from a module proxy. It contains @GO_MODULE@ with
+# its per-target archives in one module, with .info, .mod, .zip, and list. On a
 # host you control, a go-import tag of type `mod` names it, but Go resolves a github.com path
 # by git alone, so its consumers set GOPROXY to the proxy, then Go's default,
 # https://proxy.golang.org,direct, which serves rust2-std's Go module. A git mirror holds no
@@ -196,13 +196,29 @@ jobs:
             artifacts/go/**/@v/*.zip
             artifacts/go/**/@v/*.mod
             artifacts/c/*
+            !artifacts/wheels/*_native_default-*.whl
+            !artifacts/sdist/*_native_default-*.tar.gz
           sbom-path: artifacts/sbom.cdx.json
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: hashFiles('artifacts/wheels/*_native_default-*.whl', 'artifacts/sdist/*_native_default-*.tar.gz') != ''
+        with:
+          subject-path: |
+            artifacts/wheels/*_native_default-*.whl
+            artifacts/sdist/*_native_default-*.tar.gz
+          sbom-path: artifacts/default.cdx.json
       # The npm tarball's own, from the web export's dependencies.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: needs.build.outputs.web == 'true'
         with:
-          subject-path: artifacts/web/*.tgz
+          subject-path: |
+            artifacts/web/*.tgz
+            !artifacts/web/*-native-default-*.tgz
           sbom-path: artifacts/web/sbom.cdx.json
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: hashFiles('artifacts/web/*-native-default-*.tgz') != ''
+        with:
+          subject-path: artifacts/web/*-native-default-*.tgz
+          sbom-path: artifacts/web/default.cdx.json
       # The Kotlin binding's own, of the crates its JNI build links, which Central serves beside it.
       - name: Kotlin SBOM
         id: maven
@@ -217,7 +233,19 @@ jobs:
             artifacts/maven/**/*.pom
             artifacts/maven/**/*.module
             artifacts/symbols/*.zip
+            !artifacts/maven/**/*-native/*.*.0/*-native-*
+            !artifacts/symbols/*-default.zip
           sbom-path: ${{ steps.maven.outputs.sbom }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: hashFiles('artifacts/maven/**/*-native/*.*.0/*.aar') != ''
+        with:
+          subject-path: |
+            artifacts/maven/**/*-native/*.*.0/*.jar
+            artifacts/maven/**/*-native/*.*.0/*.aar
+            artifacts/maven/**/*-native/*.*.0/*.pom
+            artifacts/maven/**/*-native/*.*.0/*.module
+            artifacts/symbols/*-default.zip
+          sbom-path: artifacts/kotlin-default.cdx.json
 
   pypi:
     needs: [build, tag, attest]
@@ -241,18 +269,24 @@ jobs:
         shell: python3 -I {0}
         run: |
           import hashlib, json, os, pathlib, sys, urllib.error, urllib.request
-          url = f"https://pypi.org/simple/{os.environ['PROJECT']}/"
-          request = urllib.request.Request(url, headers={"Accept": "application/vnd.pypi.simple.v1+json"})
-          try:
-              with urllib.request.urlopen(request) as response:
-                  hosted = {f["filename"]: f["hashes"].get("sha256") for f in json.load(response)["files"]}
-          except urllib.error.HTTPError as error:
-              if error.code != 404:
-                  raise
-              hosted = {}
+          def published(project):
+              url = f"https://pypi.org/simple/{project}/"
+              request = urllib.request.Request(url, headers={"Accept": "application/vnd.pypi.simple.v1+json"})
+              try:
+                  with urllib.request.urlopen(request) as response:
+                      return {f["filename"]: f["hashes"].get("sha256") for f in json.load(response)["files"]}
+              except urllib.error.HTTPError as error:
+                  if error.code != 404:
+                      raise
+                  return {}
+          projects = {}
           upload = pathlib.Path("dist/pypi")
           upload.mkdir()
           for path in sorted([*pathlib.Path("dist/wheels").glob("*.whl"), *pathlib.Path("dist/sdist").glob("*.tar.gz")]):
+              project = path.name.split("-", 1)[0].replace("_", "-")
+              if project not in projects:
+                  projects[project] = published(project)
+              hosted = projects[project]
               if path.name not in hosted:
                   path.rename(upload / path.name)
               elif hosted[path.name] == hashlib.sha256(path.read_bytes()).hexdigest():
@@ -408,19 +442,21 @@ jobs:
           node-version: '24'
       - name: Publish
         run: |
-          tarball=$(echo npm/web/*.tgz)
-          name=$(jq -r .name npm/web/npm/package.json)
-          version=$(jq -r .version npm/web/npm/package.json)
-          ours="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
-          if hosted=$(npm view "$name@$version" dist.integrity 2> /dev/null) && [[ -n "$hosted" ]]; then
-            [[ "$hosted" == "$ours" ]] || { echo "::error::npm hosts another $name@$version"; exit 1; }
-            echo "npm already hosts $name@$version"
-            exit 0
-          fi
-          # npm takes a prerelease only under a tag of its own, so it is never `latest`.
-          tag=latest
-          if [[ "$version" == *-* ]]; then tag=next; fi
-          npm publish --provenance --access public --tag "$tag" "$tarball"
+          for tarball in npm/web/*.tgz; do
+            manifest=$(tar -xOf "$tarball" package/package.json)
+            name=$(jq -r .name <<<"$manifest")
+            version=$(jq -r .version <<<"$manifest")
+            ours="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
+            if hosted=$(npm view "$name@$version" dist.integrity 2> /dev/null) && [[ -n "$hosted" ]]; then
+              [[ "$hosted" == "$ours" ]] || { echo "::error::npm hosts another $name@$version"; exit 1; }
+              echo "npm already hosts $name@$version"
+              continue
+            fi
+            # npm takes a prerelease only under a tag of its own, so it is never `latest`.
+            tag=latest
+            if [[ "$version" == *-* ]]; then tag=next; fi
+            npm publish --provenance --access public --tag "$tag" "$tarball"
+          done
 
   # The Kotlin binding's bundle, each file signed, which the Central Portal validates and
   # publishes, through rust2's central.sh at the builder's pin. A rerun uploads nothing once

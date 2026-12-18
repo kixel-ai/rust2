@@ -17,7 +17,7 @@
 //! classifier refuses, a dependent that would run or copy the unit's code itself, or an object the
 //! splicer refuses, says why on stderr and builds in full.
 
-mod classify;
+pub(crate) mod classify;
 mod elf;
 
 use std::{
@@ -210,7 +210,8 @@ impl Splicer {
 			});
 		}
 		Ok(Self {
-			enabled: AtomicBool::new(true),
+			// Keep-going publishes independent outputs even if the whole-graph splice phase cannot run.
+			enabled: AtomicBool::new(!session.keep_going),
 			archive,
 			own,
 			refusals,
@@ -314,7 +315,7 @@ fn refuse_dependents(session: &Session, index: usize, dependents: &[Vec<usize>])
 			let unit = &units[dependent];
 			let name = || describe(session, unit);
 			match unit.mode {
-				Mode::Check => continue,
+				Mode::Check | Mode::CheckTest => continue,
 				// Doctests compile against the edit itself (see [`archive`]), which only works when
 				// nothing else they link was compiled against the library as it last built.
 				Mode::Doctest => {
@@ -367,9 +368,13 @@ fn state(layout: &Layout) -> PathBuf {
 	layout.dest.join(STATE)
 }
 
+const RECORD_VERSION: u32 = 2;
+
 /// What a splice changed of an executable, so a later build can undo it.
 #[derive(Deserialize, Serialize)]
 struct Record {
+	#[serde(default)]
+	version: u32,
 	exe: PathBuf,
 	/// The `-C metadata` of each unit that links or launches it: only a build of one of them
 	/// relinks or splices it, so only such a build undoes it.
@@ -413,6 +418,8 @@ pub fn restore(context: &mut Ctx, reuse: bool) -> Result<()> {
 	let ours: HashSet<&str> = context.metas.iter().map(String::as_str).collect();
 	for layout in context.layouts.all() {
 		let inputs = Inputs {
+			sysroot: Some(&context.session.toolchain.sysroot),
+			script: None,
 			workspace: &context.session.workspace.root,
 			target: &layout.root,
 			env: &BTreeMap::new(),
@@ -440,6 +447,7 @@ pub fn restore(context: &mut Ctx, reuse: bool) -> Result<()> {
 						.is_none_or(|p| cache::file_digest(&record.exe).ok() == Some(p.spliced))
 				{
 					if reuse
+						&& record.version == RECORD_VERSION
 						&& let Some(patch) = record.patch.take()
 						&& patch.edits.iter().all(|(meta, edit)| {
 							ours.contains(meta.as_str())
@@ -471,7 +479,7 @@ fn undo(record: &Record) -> Result<()> {
 	fs::copy(&record.exe, staged.path())?;
 	record
 		.undo
-		.apply(staged.as_file())
+		.apply(&fs::File::open(&record.exe)?, staged.as_file())
 		.with_context(|| format!("undoing the splice of {}", record.exe.display()))?;
 	staged.persist(&record.exe)?;
 	Ok(())
@@ -551,11 +559,11 @@ impl Edit<'_> {
 		let mapped = |p: &Path| mounts.map_or_else(|| p.to_owned(), |m| m.guest(p));
 		let mut invocation = self.invocation.clone();
 		invocation.program.clone_from(&driver.program);
-		let args = &mut invocation.args;
-		if matches!(args.as_slice(), [.., flag, dir] if flag == "-C" && dir.starts_with("incremental=")) {
-			// exec appends these last. Never share the library's incremental state.
-			args.truncate(args.len() - 2);
+		// Never share the library's incremental state.
+		if let Some(at) = invocation.incremental() {
+			invocation.args.drain(at..at + 2);
 		}
+		let args = &mut invocation.args;
 		let out = args
 			.iter()
 			.position(|a| a == "--out-dir")
@@ -710,7 +718,14 @@ pub fn attempt(
 		let Ok(new) = fs::read_to_string(&path) else {
 			return refuse(&format!("{shown} is gone"));
 		};
-		target = match classify::compare(&old, &new) {
+		let standard = unit.target.edition.as_str() != "2015"
+			&& !unit.deps.iter().any(|dep| dep.extern_name.as_deref() == Some("std"))
+			&& !edit
+				.invocation
+				.args
+				.iter()
+				.any(|arg| arg.strip_prefix("--extern=").unwrap_or(arg).starts_with("std="));
+		target = match classify::compare(&old, &new, &read, standard) {
 			Ok(target) => target,
 			Err(why) => return refuse(&format!("{shown} {why}")),
 		};
@@ -807,6 +822,17 @@ pub fn attempt(
 	let mut names = edit
 		.inputs
 		.dep_info(&fs::read_to_string(dep_info)?, &edit.invocation.cwd, mounts)?;
+	if !edit.inputs.compiler_reads(
+		finished.reads,
+		&mut names,
+		&context.layouts,
+		incremental.map(|(_, dir)| dir.as_path()),
+	)? {
+		if let Some(aside) = &mut aside {
+			aside.put_back()?;
+		}
+		return refuse("its compiler reads could not be traced");
+	}
 	// A cut reads only ancestors. Any other baseline input invalidates the splice too.
 	if aside.is_none() {
 		names.extend(stamp.inputs.0.keys().cloned());
@@ -1120,6 +1146,7 @@ pub fn apply(context: &Ctx, built: &[Arc<Built>], launches: &mut [Launch]) -> Re
 		let spliced = elf::splice(&exe, &patch).with_context(|| format!("splicing into {}", exe.display()))?;
 		let metadata = fs::metadata(&exe)?;
 		let record = Record {
+			version: RECORD_VERSION,
 			exe: exe.clone(),
 			owners,
 			len: metadata.len(),

@@ -50,10 +50,16 @@ impl Fixture {
 		});
 		let hub = Hub {
 			listen: "127.0.0.1:0".parse().unwrap(),
-			tokens: tokens
-				.iter()
-				.map(|(token, grants)| (blake3::hash(token.as_bytes()), grants.clone()))
-				.collect(),
+			tls: None,
+			tokens: Some(
+				watch::channel(
+					tokens
+						.iter()
+						.map(|(token, grants)| (blake3::hash(token.as_bytes()), grants.clone()))
+						.collect(),
+				)
+				.1,
+			),
 			oidc: None,
 		};
 		let (service, listener) = Service::new(daemon.server.clone(), socket, Bound::new(hub).unwrap());
@@ -74,7 +80,7 @@ impl Fixture {
 	}
 
 	fn hub(&self, token: &str) -> HubClient {
-		HubClient::new(&self.url, self.root.path().join(token)).unwrap()
+		HubClient::new(&self.url, self.root.path().join(token), None, None).unwrap()
 	}
 
 	fn path(&self, name: &str) -> PathBuf {
@@ -240,7 +246,7 @@ async fn concurrent_restores_and_collections_never_lose_a_leased_blob() {
 async fn grants_isolate_namespaces() {
 	use Namespace::*;
 	let fixture = Fixture::new(&[
-		("public-ci", grants(&[], &[Public])),
+		("public-ci", grants(&[], &[Public, Agent])),
 		("public-reader", grants(&[Public, ReleasePublic], &[])),
 		("private-ci", grants(&[], &[Private])),
 	])
@@ -248,6 +254,11 @@ async fn grants_isolate_namespaces() {
 	let blob = vec![5; INLINE as usize];
 	let key = blake3::hash(b"public");
 	let public_ci = fixture.hub("public-ci");
+	assert!(matches!(public_ci.get_action(Agent, key).await, Err(Fault::Denied)));
+	assert!(matches!(
+		public_ci.put(Agent, &publication(&fixture, key, &blob)).await,
+		Err(Fault::Denied)
+	));
 	assert_eq!(
 		public_ci.put(Public, &publication(&fixture, key, &blob)).await.unwrap(),
 		CommitOutcome::Stored
@@ -272,12 +283,23 @@ async fn grants_isolate_namespaces() {
 		Err(Fault::Denied)
 	));
 	// An unknown token is a credential failure a rotated token can clear, not a missing grant.
-	let stranger = HubClient::new(&fixture.url, fixture.path("public-ci-typo")).unwrap();
-	std::fs::write(fixture.path("public-ci-typo"), "public-cj").unwrap();
+	let stranger = HubClient::new(&fixture.url, fixture.path("public-ci-typo"), None, None).unwrap();
+	let path = fixture.path("public-ci-typo");
+	std::fs::write(&path, "public-cj").unwrap();
+	let stamp = path.metadata().unwrap().modified().unwrap();
 	assert!(matches!(
 		stranger.get_action(Public, key).await,
 		Err(Fault::Unauthenticated)
 	));
+	// Same length and timestamp, as on a coarse clock.
+	std::fs::write(&path, "public-ci").unwrap();
+	std::fs::File::options()
+		.write(true)
+		.open(path)
+		.unwrap()
+		.set_modified(stamp)
+		.unwrap();
+	assert!(stranger.get_action(Public, key).await.unwrap().is_some());
 }
 
 #[tokio::test]
@@ -352,4 +374,20 @@ async fn a_lease_outlives_its_expiry_while_a_read_streams() {
 			.unwrap(),
 		blob
 	);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pending_connection_expires_without_a_credential() {
+	let fixture = Fixture::new(&[("peer", Grants::default())]).await;
+	let (server, _peer) = tokio::io::duplex(4096);
+	let slots = Arc::new(Semaphore::new(1));
+	let slot = Mutex::new(Slot::Pending {
+		_permit: slots.clone().try_acquire_owned().unwrap(),
+	});
+	let start = Instant::now();
+	tokio::time::timeout(stream::IDLE * 2, fixture.service.serve(server, slot))
+		.await
+		.unwrap();
+	assert_eq!(start.elapsed(), stream::IDLE);
+	assert_eq!(slots.available_permits(), 1);
 }

@@ -20,7 +20,7 @@ driver=$(
     PATH="$build_path" cargo build --locked --release -p vango-driver
     PATH="$build_path" cargo metadata --no-deps --format-version 1 | jq -r .target_directory
 )/release
-export PATH="$nightly:$PATH" CARGO_PROFILE_DEV_DEBUG=2 CARGO_INCREMENTAL=1 RUST2_BENCH_NIGHTLY="$RUST2_TOOLCHAIN"
+export PATH="$nightly:$PATH" CARGO_PROFILE_DEV_DEBUG=2 CARGO_INCREMENTAL=1
 unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTC RUSTDOC CARGO_TARGET_DIR
 if command -v vango-driver >/dev/null; then die "remove vango-driver from the control PATH"; fi
 
@@ -37,18 +37,20 @@ for arm in stock overlay; do
     if [[ ! -d $src ]]; then checkout_moq "$spec" "$src"; fi
     [[ $(git -C "$src" rev-parse HEAD) == "$(jq -r .rev <<<"$spec")" ]] || die "wrong corpus in $src"
     (cd "$src" && cargo fetch --locked -q)
-    "$bench/run.sh" edit "$src/${edit[0]}" "${edit[1]}"
+    "$bench/edit.sh" "$src/${edit[0]}" "${edit[1]}"
     build "$arm" 2>"$scratch/$arm.warm.log"
+    stat -c "$arm warm_bytes=%s" "$src/target/vango/debug/moq-relay"
 done
 
 for ((i = 1; i <= ${1:-5}; i++)); do
     for arm in stock overlay; do
         src=$scratch/$arm
         run=$scratch/$arm.$i
-        "$bench/run.sh" edit "$src/${edit[0]}" "${edit[1]}"
+        "$bench/edit.sh" "$src/${edit[0]}" "${edit[1]}"
         start=$EPOCHREALTIME
         build "$arm" 2>"$run.build"
         end=$EPOCHREALTIME
+        stat -c "$arm spliced_bytes=%s" "$src/target/vango/debug/moq-relay"
         "$bench/moq-relay.sh" "$src/target/vango" "$src/${edit[0]}" "$run.json"
         [[ $(jq -r .result "$run.json") == ok ]] || die "wrong marker in $run.log"
         if [[ $arm == overlay ]]; then
@@ -69,7 +71,7 @@ mapfile -t async < <(jq -r '.async[]' <<<"$spec")
 src=$scratch/overlay
 sed -i '/__rust2_bench_edit/d' "$src/${edit[0]}"
 for phase in warm edit; do
-    "$bench/run.sh" edit "$src/${async[0]}" "${async[1]}"
+    "$bench/edit.sh" "$src/${async[0]}" "${async[1]}"
     build overlay 2>"$scratch/async.$phase"
 done
 grep -E 'edited the function .closed.*async fn' "$scratch/async.edit"
@@ -104,7 +106,7 @@ TOML
     sed -n '110,184p' src/liveness.rs | sed 's|^\s*///||'
     echo '}'
 } >app/src/main.rs
-git show HEAD:src/liveness.rs | sed 's/self.0.get() as usize - 1/{ eprintln!("class 1"); self.0.get() as usize - 1 }/' >src/liveness.rs
+git show HEAD:src/liveness.rs | sed 's/self.0.get() as usize - 1/{ ::std::eprintln!("class 1"); self.0.get() as usize - 1 }/' >src/liveness.rs
 cargo build -q -p example
 "$vango" build --no-cache -p example
 sed -i 's/class 1/class 2/' src/liveness.rs
@@ -117,3 +119,12 @@ diff -u "$scratch/kla.cargo" "$scratch/kla.vango"
 grep -c 'class 2' "$scratch/kla.vango"
 cargo test --workspace
 "$vango" test --no-cache
+
+# A separate graph with doctests and independent unit tests. Check the marker in
+# the integration binary rather than inferring a test splice from the library.
+src=$scratch/verdict
+if [[ ! -d $src ]]; then checkout_moq "$spec" "$src"; fi
+cd "$src"
+[[ $(git rev-parse HEAD) == "$(jq -r .rev <<<"$spec")" ]] || die "wrong verdict corpus"
+cargo fetch --locked -q
+python3 "$bench/vango-verdict.py" "$vango" "$spec" "${1:-5}"

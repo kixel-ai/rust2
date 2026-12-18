@@ -9,8 +9,8 @@
 	reason = "each test mounts std/lib.rs in its own module scope"
 )]
 
-mod abi;
-mod exit;
-mod lender;
-mod owner;
-mod refs;
+pub mod abi;
+pub mod exit;
+pub mod lender;
+pub mod owner;
+pub mod refs;

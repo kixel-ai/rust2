@@ -25,5 +25,4 @@ Decided 2026-12-04, 2026-12-07, and 2026-12-10 (maintainer, `/quest-plan` in `ru
 
 ## Required
 
-- [TypeScript 7.0 core Ref/RefMut and ReadonlyBytes surface](/quest/m1/ffi-native-surfaces/ts.md) - defines `@rust2/std`'s `Owned<T>`, `Ref<T>`, `RefMut<T>`, `Disposable`, and `std.Result` brands the rules inspect
 - [TypeScript ergonomics](/quest/m2/ffi-ergonomics/ts-ergonomics.md) - defines `std.scoped` / `std.scopedAsync` handled by `no-floating-disposable`

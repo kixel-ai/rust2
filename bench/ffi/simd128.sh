@@ -61,7 +61,7 @@ for variant in base simd128; do
         exit 1
     }
     cp target/export/moq-web/target/wasm32-wasip1/release/moq.wasm "$dir/moq-o3.wasm"
-    CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo build --locked --quiet --release --manifest-path target/export/moq-web/Cargo.toml \
+    PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}${RUST2_TOOLCHAIN:?}/bin:$PATH" CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo build --locked --quiet --release --manifest-path target/export/moq-web/Cargo.toml \
         --target wasm32-wasip1 --features web --target-dir target/export/moq-web/target-s-simd128
     cp target/export/moq-web/target-s-simd128/wasm32-wasip1/release/moq.wasm "$dir/moq-s.wasm"
     for level in o3 s; do

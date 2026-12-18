@@ -4,13 +4,13 @@
 # (the merge base with origin/main by default), which rebuilds what depends on moq-net and links. Each
 # timed run goes on until moq-relay runs the edited code, as moq-relay.sh checks.
 # Usage: vango-splice.sh [RUNS] (default 5). Results land in .tmp/vango-splice/report.md.
-# It enters the build-bench shell itself.
+# It enters the build-experiments shell itself.
 set -euo pipefail
 
 bench=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$bench/../.." && pwd)
-if [[ -z ${RUST2_BENCH_NIGHTLY:-} ]]; then
-    exec nix develop "$root#build-bench" --command "$bench/vango-splice.sh" "$@"
+if [[ -z ${RUST2_BENCH_EXPERIMENTS:-} ]]; then
+    exec nix develop "$root#build-experiments" --command "$bench/vango-splice.sh" "$@"
 fi
 
 # shellcheck source=bench/build/vango-lib.sh
@@ -57,14 +57,20 @@ for arm in head base; do
     checkout_moq "$spec" "$src"
     (cd "$src" && cargo fetch --locked -q)
     # Add the marker and build, so each timed run is an edit of a build that has the marker.
-    "$bench/run.sh" edit "$src/${edit[0]}" "${edit[1]}"
+    "$bench/edit.sh" "$src/${edit[0]}" "${edit[1]}"
     (cd "$src" && "$vango" build --no-cache -p moq-relay)
     for ((i = 1; i <= runs; i++)); do
-        "$bench/run.sh" edit "$src/${edit[0]}" "${edit[1]}"
+        "$bench/edit.sh" "$src/${edit[0]}" "${edit[1]}"
         ran=$scratch/$arm.$i.exercise.json
         # shellcheck disable=SC2016
         measure "$arm $i" sh -c '"$1" build --no-cache -v -p moq-relay && "$2" target/vango "$3" "$4"' sh \
             "$vango" "$bench/moq-relay.sh" "$src/${edit[0]}" "$ran"
+        if [[ $arm == head ]]; then
+            grep -Eq 'Spliced [0-9]+ into moq_relay-.*: [1-9][0-9]* functions redirected' "$scratch/$arm $i.log" ||
+                die "$arm run $i: no functions redirected in moq-relay"
+            jq -e 'any(.actions[]; .invocation.args[1] == "moq_net" and .spliced)' "$src/target/vango/.explain/build-dev.json" >/dev/null ||
+                die "$arm run $i: moq-net did not splice into moq-relay"
+        fi
         [[ $(jq -r .result "$ran") == ok ]] || die "$arm run $i: moq-relay ran $(jq -r .result "$ran") code"
     done
 done

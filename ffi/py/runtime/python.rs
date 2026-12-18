@@ -240,9 +240,17 @@ pub unsafe fn params<const N: usize>(
 /// Call into the C ABI detached, the GIL released, so Rust may call Python back from any
 /// thread while this one waits, then resume what it woke on this thread's loop.
 pub fn call<T>(f: impl FnOnce() -> T) -> T {
+	detached(false, f)
+}
+
+/// Callback-free calls still release the GIL, but cannot wake a waiter inline.
+pub fn detached<T>(no_foreign_callback: bool, f: impl FnOnce() -> T) -> T {
 	// A call inside another keeps its loop: none starts on a thread one runs on.
 	let outer = RUNNING.get();
-	if outer == 0 && WAITS.with_borrow(|waits| waits.as_ref().is_some_and(|w| w.load(Ordering::Relaxed) != 0)) {
+	if !(crate::PROVEN && no_foreign_callback)
+		&& outer == 0
+		&& WAITS.with_borrow(|waits| waits.as_ref().is_some_and(|w| w.load(Ordering::Relaxed) != 0))
+	{
 		RUNNING.set(waited_loop());
 	}
 	// SAFETY: this thread is attached, and touches no Python object until it attaches again.
@@ -2283,7 +2291,11 @@ unsafe extern "C" fn handle_dealloc(obj: *mut PyObject) {
 		let handle = handle_of(obj);
 		if let Some(free) = (*handle).free.take() {
 			let raw = std::mem::replace(&mut (*handle).raw, null());
-			call(|| free(raw));
+			if crate::PROVEN && super::trivial_drop((*handle).index) {
+				free(raw);
+			} else {
+				call(|| free(raw));
+			}
 		}
 		dealloc(obj);
 	}
@@ -4068,4 +4080,35 @@ const fn value_size() -> c_int {
 
 const fn slot(slot: c_int, pfunc: *mut c_void) -> PyType_Slot {
 	PyType_Slot { slot, pfunc }
+}
+
+/// Component bytes for the path the caller keeps alive through this call.
+pub fn path_components(obj: *mut PyObject, s: &mut Scope) -> R<Obj> {
+	let buf = path_in(obj, s)?;
+	// SAFETY: the encoded path is held by the caller's scope.
+	let held = unsafe { buf.hold_path("PathKey") };
+	lent_bytes(rt::Buf::view(&components(held.path())))
+}
+
+/// Preserve spelling and decode the comparison key before releasing Rust's buffer.
+pub fn path_key(buf: rt::Buf, make: usize) -> R<Obj> {
+	// SAFETY: Rust returned a valid path. A view leaves ownership with path_out.
+	let held = unsafe { rt::Buf::view(buf.bytes("PathKey")).hold_path("PathKey") };
+	let encoded = components(held.path());
+	call_py(ty(make), vec![path_out(buf), lent_bytes(rt::Buf::view(&encoded))])
+}
+
+pub fn key_bytes(buf: rt::Buf) -> R<Obj> {
+	let result = lent_bytes(buf);
+	// SAFETY: Rust returned this buffer and the copy no longer borrows it.
+	unsafe { buf.free() };
+	result
+}
+
+pub fn key_input(obj: *mut PyObject, s: &mut Scope) -> R<rt::Buf> {
+	// SAFETY: a live Python object on the attached thread.
+	if unsafe { PyBytes_Check(obj) } == 0 {
+		return type_error("expected immutable bytes");
+	}
+	bytes_in(obj, s, false)
 }

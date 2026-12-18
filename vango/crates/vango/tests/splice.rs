@@ -149,6 +149,7 @@ fn command(root: &Path, args: &[&str]) -> Command {
 	};
 	command
 		.args(args)
+		.args((args.first() == Some(&"test")).then_some("--no-sandbox"))
 		.args(["--no-cache", "-v"])
 		.args(rest)
 		.current_dir(root);
@@ -321,9 +322,22 @@ fn a_body_edit_rebuilds_in_full_without_elf_splicing() {
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[test]
 fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
+	use object::{Object, ObjectSection};
+
+	fn info(bytes: &[u8]) -> &[u8] {
+		object::read::elf::ElfFile64::<object::Endianness>::parse(bytes)
+			.unwrap()
+			.section_by_name(".debug_info")
+			.unwrap()
+			.data()
+			.unwrap()
+	}
+
 	let workspace = Workspace::new();
 	workspace.vango(&["build"]);
 	assert_eq!(workspace.app(), "hello 1 41 <7> 1");
+	let exe = workspace.root.join("target/vango/debug/app");
+	let baseline = fs::read(&exe).unwrap();
 
 	workspace.edit("hub/src/lib.rs", "format!(\"hello {}\", 1)", "format!(\"hi {}\", 2)");
 	let output = workspace.vango(&["build", "--explain"]);
@@ -331,6 +345,15 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(origin(&output, MID_LIB), "Fresh");
 	assert_eq!(origin(&output, APP_BIN), "Fresh");
 	assert!(stderr(&output).contains("1 spliced"), "{}", stderr(&output));
+	// The new compilation unit follows the linked DWARF without duplicating it.
+	let patched = fs::read(&exe).unwrap();
+	let original = info(&baseline);
+	assert!(
+		info(&patched)
+			.strip_prefix(original)
+			.is_some_and(|extra| !extra.is_empty())
+	);
+	assert_eq!(memchr::memmem::find_iter(&patched, original).count(), 1);
 	let trace = stderr(&output).replace('\\', "/");
 	assert!(
 		trace
@@ -408,6 +431,7 @@ fn a_body_edit_splices_into_the_binary_and_matches_a_rebuild() {
 	assert_eq!(origin(&output, HUB_LIB), "Fresh");
 	assert_eq!(origin(&output, APP_BIN), "Fresh");
 	assert_eq!(workspace.app(), "hello 1 41 <7> 1");
+	assert!(fs::read(exe).unwrap() == baseline, "undo must restore every byte");
 }
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
@@ -605,4 +629,124 @@ fn doctests_run_the_spliced_edit() {
 		stderr(&output)
 	);
 	assert_eq!(origin(&output, MID_LIB), "Ran");
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn running_hard_link_keeps_its_baseline() {
+	let ws = Workspace::new();
+	ws.edit(
+		"app/src/main.rs",
+		"fn main() {",
+		"fn main() { let mut s=String::new(); std::io::stdin().read_line(&mut s).unwrap();",
+	);
+	ws.vango(&["build"]);
+	let mut child = Command::new(ws.root.join("target/vango/debug/app"))
+		.stdin(std::process::Stdio::piped())
+		.stdout(std::process::Stdio::piped())
+		.spawn()
+		.unwrap();
+	ws.edit("hub/src/lib.rs", "41", "42");
+	let output = ws.vango(&["build"]);
+	drop(child.stdin.take());
+	let old = child.wait_with_output().unwrap();
+	assert!(stderr(&output).contains("1 spliced"), "{}", stderr(&output));
+	assert_eq!(String::from_utf8(old.stdout).unwrap().trim(), "hello 1 41 <7> 1");
+	assert_eq!(origin(&output, HUB_LIB), "Spliced", "{}", stderr(&output));
+	assert_eq!(ws.app(), "hello 1 42 <7> 1");
+}
+
+#[cfg(target_os = "macos")]
+struct LockedSession {
+	path: PathBuf,
+	permissions: fs::Permissions,
+}
+
+#[cfg(target_os = "macos")]
+impl LockedSession {
+	fn lock(path: PathBuf) -> Self {
+		use std::os::unix::fs::PermissionsExt;
+
+		let permissions = fs::metadata(&path).unwrap().permissions();
+		let session = Self { path, permissions };
+		fs::set_permissions(&session.path, fs::Permissions::from_mode(0o000)).unwrap();
+		assert_eq!(
+			fs::read_dir(&session.path).unwrap_err().kind(),
+			std::io::ErrorKind::PermissionDenied
+		);
+		session
+	}
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for LockedSession {
+	fn drop(&mut self) {
+		let restored = fs::set_permissions(&self.path, self.permissions.clone());
+		// A second panic during cleanup would abort and hide the original failure.
+		if !std::thread::panicking() {
+			restored.unwrap();
+		}
+	}
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn partial_session_setup_restores_permissions_on_unwind() {
+	let dir = tempfile::tempdir().unwrap();
+	let path = dir.path().join("session");
+	fs::create_dir(&path).unwrap();
+	let original = fs::metadata(&path).unwrap().permissions();
+	let panic = std::panic::catch_unwind(|| {
+		let _locked = LockedSession::lock(path.clone());
+		panic!("interrupted setup");
+	})
+	.unwrap_err();
+	assert_eq!(panic.downcast_ref::<&str>(), Some(&"interrupted setup"));
+	assert_eq!(fs::metadata(&path).unwrap().permissions(), original);
+	dir.close().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn explain_last_checks_finalized_sessions_without_reading_their_files() {
+	#[cfg(not(target_os = "macos"))]
+	use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+	let ws = Workspace::new();
+	let seed = || {
+		let mut cmd = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut cmd);
+		let output = cmd
+			.current_dir(&ws.root)
+			.args(["explain", "--last", "--json"])
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", stderr(&output));
+		let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+		report["actions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|a| a["name"] == APP_BIN)
+			.unwrap()["seed"]
+			.clone()
+	};
+	ws.vango(&["build"]);
+	assert_eq!(seed(), false);
+	// A snapshot would read the directory and encode its filenames. APFS
+	// rejects invalid UTF-8, so deny the directory read there instead.
+	#[cfg(target_os = "macos")]
+	let mut locked = Vec::new();
+	for unit in fs::read_dir(ws.root.join("target/vango/debug/incremental")).unwrap() {
+		let session = unit.unwrap().path().join("unused/s-abc-def-ghi");
+		fs::create_dir_all(&session).unwrap();
+		#[cfg(target_os = "macos")]
+		locked.push(LockedSession::lock(session));
+		#[cfg(not(target_os = "macos"))]
+		fs::write(session.join(OsStr::from_bytes(b"\xff")), []).unwrap();
+	}
+	ws.edit("app/src/main.rs", "println!(\"{}", "println!(\"edited {}");
+	ws.vango(&["build"]);
+	#[cfg(target_os = "macos")]
+	drop(locked);
+	assert_eq!(seed(), true);
 }

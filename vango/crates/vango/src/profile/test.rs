@@ -22,6 +22,7 @@ fn package(name: &str, registry: bool) -> Package {
 		readme: None,
 		rust_version: None,
 		links: None,
+		default_run: None,
 		targets: Vec::new(),
 		features: Default::default(),
 		dependencies: Vec::new(),

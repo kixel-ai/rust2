@@ -1,0 +1,27 @@
+[package]
+name = "vango-graph"
+description = "Cargo workspace reader and manifest linter, without Cargo or a registry cache"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+cargo-platform = "0.3.3"
+glob = { workspace = true }
+proc-macro2 = { version = "1.0.107", default-features = false }
+rustc-stable-hash = "0.1.2"
+semver = "1.0.28"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+toml_edit = "0.25.21"
+url = "2.5.9"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

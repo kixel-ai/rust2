@@ -120,14 +120,14 @@ impl<'tcx> LateLintPass<'tcx> for Pass {
 
 impl Pass {
 	fn function(&self, tcx: TyCtxt<'_>, owner: LocalDefId, library: bool) {
-		// A trait impl's signature is its trait's, which the trait's own definition answers for.
-		let in_trait_impl = matches!(tcx.def_kind(tcx.local_parent(owner)), DefKind::Impl { of_trait: true });
 		let is_async = tcx.asyncness(owner).is_async();
-		let future = (!in_trait_impl).then(|| returns_future(tcx, owner)).flatten();
+		let future = (!in_trait_impl(tcx, owner))
+			.then(|| returns_future(tcx, owner))
+			.flatten();
 		let span = tcx.def_span(owner);
 		let name = tcx.def_path_str(owner);
-		if library && !in_trait_impl && exported(tcx, owner) {
-			if is_async || future.is_some() {
+		if let Some(boundary) = library.then(|| boundary(tcx, owner)).flatten() {
+			if boundary.unboxed_async {
 				lint(
 					tcx,
 					UNBOXED_ASYNC_BOUNDARY,
@@ -141,7 +141,7 @@ impl Pass {
 					},
 				);
 			}
-			if generic(tcx, owner.to_def_id()) && !erases(tcx, owner) {
+			if boundary.generic {
 				lint(
 					tcx,
 					GENERIC_BOUNDARY,
@@ -210,6 +210,30 @@ impl<'a> Diagnostic<'a> for Message {
 	fn into_diag(self, dcx: DiagCtxtHandle<'a>, level: Level) -> Diag<'a> {
 		Diag::new(dcx, level, self.text).with_help(self.help)
 	}
+}
+
+/// The boundary lints an exported function of a library breaks.
+pub(crate) struct Boundary {
+	/// `unboxed_async_boundary`: it returns an unboxed future.
+	pub(crate) unboxed_async: bool,
+	/// `generic_boundary`: it has parameters of its own that it does not erase.
+	pub(crate) generic: bool,
+}
+
+/// The boundary lints `owner`, a library's function, breaks, if it is exported. A trait
+/// impl's signature is its trait's, which the trait's own definition answers for.
+pub(crate) fn boundary(tcx: TyCtxt<'_>, owner: LocalDefId) -> Option<Boundary> {
+	if in_trait_impl(tcx, owner) || !exported(tcx, owner) {
+		return None;
+	}
+	Some(Boundary {
+		unboxed_async: tcx.asyncness(owner).is_async() || returns_future(tcx, owner).is_some(),
+		generic: generic(tcx, owner.to_def_id()) && !erases(tcx, owner),
+	})
+}
+
+fn in_trait_impl(tcx: TyCtxt<'_>, owner: LocalDefId) -> bool {
+	matches!(tcx.def_kind(tcx.local_parent(owner)), DefKind::Impl { of_trait: true })
 }
 
 fn exported(tcx: TyCtxt<'_>, def: LocalDefId) -> bool {
@@ -410,26 +434,9 @@ impl<'tcx> Walk<'tcx> {
 			_ => return,
 		};
 		let tcx = self.tcx;
-		if tcx.crate_name(callee.krate).as_str() != "tokio"
-			|| !matches!(
-				tcx.item_name(callee).as_str(),
-				"spawn" | "spawn_local" | "spawn_on" | "spawn_local_on"
-			) {
-			return;
-		}
-		// The spawned future is the spawn's own type parameter.
-		let Some(param) = tcx
-			.generics_of(callee)
-			.own_params
-			.iter()
-			.find(|p| matches!(p.kind, ty::GenericParamDefKind::Type { .. }))
-		else {
+		let Some(future) = unboxed_spawn(tcx, callee, args) else {
 			return;
 		};
-		let future = args.type_at(param.index as usize);
-		if boxed_dyn(tcx, future) {
-			return;
-		}
 		emit(
 			tcx,
 			UNBOXED_SPAWN,
@@ -444,6 +451,26 @@ impl<'tcx> Walk<'tcx> {
 			},
 		);
 	}
+}
+
+/// The future that triggers the spawn lint, shared with profile hints.
+pub(crate) fn unboxed_spawn<'tcx>(tcx: TyCtxt<'tcx>, callee: DefId, args: ty::GenericArgs<'tcx>) -> Option<Ty<'tcx>> {
+	if tcx.crate_name(callee.krate).as_str() != "tokio"
+		|| !matches!(tcx.def_kind(callee), DefKind::Fn | DefKind::AssocFn)
+		|| !matches!(
+			tcx.item_name(callee).as_str(),
+			"spawn" | "spawn_local" | "spawn_on" | "spawn_local_on"
+		) {
+		return None;
+	}
+	// The spawned future is the spawn's own type parameter.
+	let param = tcx
+		.generics_of(callee)
+		.own_params
+		.iter()
+		.find(|p| matches!(p.kind, ty::GenericParamDefKind::Type { .. }))?;
+	let future = args.type_at(param.index as usize);
+	(!boxed_dyn(tcx, future)).then_some(future)
 }
 
 /// `Pin<Box<dyn _>>` or `Box<dyn _>`.

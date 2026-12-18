@@ -45,7 +45,23 @@ pub fn run(args: &[String]) -> ExitCode {
 		Ok(file) => file,
 		Err(reason) => return refuse(&reason),
 	};
-	let mut overlay = Callbacks::default();
+	// Vango places its libtest facade immediately after --test. It is absent from
+	// the library's prelude. Keep checking a real dependency also named test.
+	let adapter = args.windows(3).any(|window| {
+		window[0] == "--test"
+			&& window[1] == "--extern"
+			&& window[2]
+				.strip_prefix("test=")
+				.and_then(|path| Path::new(path).file_name())
+				.is_some_and(|name| name.as_encoded_bytes().starts_with(b"libvango_adapter-"))
+	}) && externs(args)
+		.filter(|arg| *arg == "test" || arg.starts_with("test="))
+		.count()
+		== 1;
+	let mut overlay = Callbacks {
+		adapter,
+		..Default::default()
+	};
 	let status = rust2_driver::rustc::session(args, &mut overlay);
 	if let Some(reason) = overlay.refusal {
 		return refuse(&reason);
@@ -132,6 +148,7 @@ fn without_lib(args: &[String]) -> Vec<String> {
 
 #[derive(Default)]
 struct Callbacks {
+	adapter: bool,
 	refusal: Option<String>,
 	/// The overlay dropped code whose expansion could define tests of its own.
 	check_listing: bool,
@@ -153,6 +170,9 @@ impl rustc_driver::Callbacks for Callbacks {
 			return Compilation::Stop;
 		}
 		let mut cut = Cut::new(sess);
+		if self.adapter {
+			cut.externs.remove(&sym::test);
+		}
 		match cut.krate(krate, None) {
 			Ok(()) => {
 				self.check_listing = cut.check_listing;

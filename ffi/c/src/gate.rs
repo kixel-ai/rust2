@@ -170,6 +170,8 @@ fn traits(lang: Lang, cfgs: &std::collections::BTreeMap<String, String>) -> [Opt
 /// The targets of `api` that `lang`'s binding serves, by index: Go's those it links.
 fn served(api: &Api, lang: Lang) -> Vec<usize> {
 	(api.targets.iter().enumerate())
+		// Static callers always link the full archive.
+		.filter(|(_, target)| !target.ends_with("@default"))
 		.filter(|(_, target)| lang != Lang::Go || GO_PLATFORMS.iter().any(|p| p.0 == target.as_str()))
 		.map(|(i, _)| i)
 		.collect()

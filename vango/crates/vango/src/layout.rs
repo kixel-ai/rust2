@@ -37,6 +37,8 @@ impl Layouts {
 }
 
 pub struct Layout {
+	/// Compatible libtest adapter, when the selected compiler supports one.
+	pub adapter: Option<PathBuf>,
 	/// `<target-dir>/vango`, which every layout shares and cache keys name paths relative to.
 	pub root: PathBuf,
 	/// `<target-dir>/vango/[<triple>/]<profile>`, where final binaries are copied.
@@ -61,6 +63,7 @@ impl Layout {
 			None => root.join(profile_dir),
 		};
 		Self {
+			adapter: None,
 			deps: dest.join("deps"),
 			dylib: dest.join("dylib"),
 			build: dest.join("build"),
@@ -69,6 +72,14 @@ impl Layout {
 			tmp: root.join("tmp"),
 			root,
 			dest,
+		}
+	}
+
+	pub fn published(&self, unit: &Unit) -> PathBuf {
+		if unit.target.is_example() {
+			self.dest.join("examples")
+		} else {
+			self.dest.clone()
 		}
 	}
 

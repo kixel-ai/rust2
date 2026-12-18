@@ -210,38 +210,34 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
 2. **Signatures and the `Copy` boundary.** No target checks a borrow's lifetime at compile
    time today: Swift 6.4 accepts a `~Escapable` result tied to a borrow only behind
    `-enable-experimental-feature Lifetimes` (tested), and C++'s `[[clang::lifetimebound]]`
-   only warns. So every binding returns `Ref<T>` for `&T` and `RefMut<T>` for `&mut T`, and
-   takes them the same strict way:
-   - A `&T` parameter takes one concrete type, `Ref<T>`, and a `&mut T` parameter
-     `RefMut<T>`, in every binding: no union in TypeScript or Python, no interface in Go or
-     Dart, and no overload or implicit conversion in C++, Swift, Kotlin, or C#. A caller
-     passes an owned object through `.as_ref()` or `.as_mut()`, as C passes `<T>_as_ref`;
-     a `RefMut<T>` to a `&T` parameter through its own `.as_ref()`, Rust's reborrow `&*m`,
-     which keeps its lender and epoch; and text through `std.Str`'s `.as_ref()`. In C,
-     both are one `std_ref` type. One signature per method avoids the `3^k` overloads of
-     accepting three forms in each of `k` borrowed parameters, and keeps Go's value
-     `Ref`s off the heap, where an interface would move them.
-   - A record, bytes, or a list, which cross as the language's own values, take the same
-     strict `Ref<T>` or `RefMut<T>`: its `.as_ref()` or `.as_mut()` copies the native
-     value once into a Rust-owned value with a node, which the caller frees with `close`
+   only warns.
+   - Return checked `Ref<T>` and `RefMut<T>` unless the automatic-copy rule
+     below applies. [Owned object handles](/quest/m1/ffi-native-surfaces/README.md)
+     follow each binding's conversion rules.
+   - For [eligible synchronous shared values](views.md#parameter-rule), one signature
+     accepts a call-scoped view or a checked reference independently per argument.
+     Keep explicit loans for reuse. Other borrowed values require checked references
+     unless automatically copied. For handle-free records, bytes and lists,
+     `.as_ref()` or `.as_mut()` copies the native value once into a Rust-owned value with a node, which the caller frees with `close`
      or a finalizer, as it does a handle. That `Ref` may be passed to any number of calls,
      and a `Ref` Rust returned passes to the next call with no copy. A `&mut T` mutates
      the Rust-side value, which the caller reads back explicitly, such as with
-     `.clone()` or `.to_vec()`: nothing is written back implicitly. A one-off call
-     therefore allocates, the accepted cost of one rule for every `&T`. A native list's
+     `.clone()` or `.to_vec()`: nothing is written back implicitly. A one-off conversion
+     allocates. A native list's
      `.as_mut()` makes exactly [mut-containers](/quest/m1/ffi-rs/mut-containers.md)'s
      `std.Vec<T>`. Only a value holding no handle copies: a list or record holding object
      handles converts by an explicit consuming conversion that moves each handle in, so a
      moved handle then fails with `STD_STATUS_MOVED`, and no object is cloned implicitly.
      A list of `Ref<T>` that converts into a Rust-owned `Vec<&T>` names the union of its
      elements' lenders, through a join node, and is a borrowing struct under the rules
-     above, so an element whose lender has closed fails with `Outlived`. How a borrow a
-     later call stores into such a value adds its lender, and what a failed consuming
-     conversion leaves, are open questions in [references](/quest/m1/ffi-refs/references.md).
-   - Receivers are the exception, auto-ref'd as in Rust: an owned `T`, a `Ref<T>`, and a
+     above, so an element whose lender has closed fails with `Outlived`. A consuming
+     conversion reserves all handles before committing any moves. A failed reservation
+     leaves every live handle usable. How a borrow a later call stores into such a value
+     adds its lender remains open in [ffi-stored-arg-borrows](/quest/m2/ffi-stored-arg-borrows.md).
+   - Receivers are auto-ref'd as in Rust: an owned `T`, a `Ref<T>`, and a
      `RefMut<T>` each expose `T`'s `&self` methods directly, and an owned `T` and a
      `RefMut<T>` its `&mut self` methods.
-   - In C, every borrowed parameter and receiver takes a `std_ref`. `.as_ref()` of an
+   - In C, checked loans use `std_ref`. Eligible arguments tag it separately from a view. `.as_ref()` of an
      owned object makes one with a null lender: the pointer is the handle itself, checked
      as the handle on each call, so it lives exactly as the handle does: after `_drop` a
      call fails with `STD_STATUS_MOVED`, and after `_free` it dangles as the handle does.
@@ -263,13 +259,13 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      is, and written back by nothing.
    - Because a `Ref` is a value, one may sit inside what a call returns, such as
      `Option<(&A, &B)>` or `Vec<&T>`, which today's lent handles refuse.
-   - Text, bytes, and slices are strict `Ref`s: `str` and `[T]` are not `Copy`, even of a
+   - Returned text, bytes, and slices are strict `Ref`s: `str` and `[T]` are not `Copy`, even of a
      `Copy` `T`, so a returned `&str`, `&[u8]`, or `&[T]` is a `Ref<str>`, `Ref<[u8]>`, or
      `Ref<[T]>`, and the caller copies it explicitly with Rust's own `.to_string()` or
      `.to_vec()`, which return what a returned `String` or `Vec<T>` maps to today. Every
      getter returning one, such as moq's `Path::as_str`, changes shape in every binding,
-     from today's copied buffer to a `Ref`, and such a parameter also takes a `Ref`, as any
-     `&T` one does. A copy would hold the same bytes while Rust lets the borrow live, but
+     from today's copied buffer to a `Ref`, and such a parameter takes a `Ref`
+     or, [where eligible](views.md#parameter-rule), a call-scoped view. A copy would hold the same bytes while Rust lets the borrow live, but
      the maintainer kept the epic's "`Copy` only" rule rather than widen it to these shapes.
 
 3. **Lazy iterators on top.** A returned iterator is a borrowing-struct handle, and
@@ -338,8 +334,8 @@ on items no caller asked for, so its cost can't be weighed against a correct pat
      reached through a `RefMut<Record>` is mutated in place. A `&mut self` method of a
      native record returning a borrow of it has no Rust-side place to lend from and stays
      refused.
-   - **ABI.** `Ref` and `RefMut` add a four-word `#[repr(C)]` `std_ref` value to rust2-std, every
-     borrowed parameter and receiver's one C shape, and nodes replace `Object::lent`,
+   - **ABI.** `Ref` and `RefMut` add a four-word `#[repr(C)]` `std_ref` value to rust2-std, the
+     checked representation inside or outside a tagged argument, and nodes replace `Object::lent`,
      `Lender`, and `Object::lender_local` outright, leaving no second lending path, since
      no binding package depends on rust2-std yet. The new item changes
      [`abi.txt`](/ffi/std/abi.txt), so the crate's ABI number and minor version
@@ -360,7 +356,7 @@ The maintainer settled the spike's picks in
    scoped callbacks; refusal). Superseded by round 2's decision 3 below.
 4. Every borrowed parameter and receiver takes one C `std_ref`, an owned handle passing a
    null lender (rejected: a `_ref` entry point per method). Round 2's decision 2 below
-   makes it four words.
+   makes it four words. [Eligible inputs](views.md#parameter-rule) now tag this arm.
 5. Nodes replace today's lending outright, with no parallel path, and the version and ABI
    number follow the crate's rule (rejected: both paths under ABI 1 until a later bump).
 6. The Rust-side measurement and rs.md projection suffice (rejected: per-binding iterator
@@ -385,7 +381,8 @@ and its [addendum](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421
    documented as its one observable difference (rejected: a strict `Ref` for every borrow).
 5. `&T` and `&mut T` parameters are strict `Ref` / `RefMut` in every binding, passed
    through `.as_ref()` / `.as_mut()` and `std.Str.as_ref()`, while receivers auto-ref
-   (rejected: unions, interfaces, overloads, and implicit conversions).
+   (rejected: unions, interfaces, overloads, and implicit conversions). Later amended
+   for [owned handles](/quest/m1/ffi-native-surfaces/README.md) and [views](views.md#parameter-rule).
 
 The maintainer settled round 3, raised by the second review, in
 [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7421616851):
@@ -393,7 +390,8 @@ The maintainer settled round 3, raised by the second review, in
 1. A `&T` / `&mut T` parameter of a record, bytes, or a list is a strict `Ref` / `RefMut`
    too, made once by `.as_ref()` / `.as_mut()` copying into a Rust-owned value with a
    node that the caller frees, with no implicit write-back (rejected: passing native
-   values directly with copy-in and write-back).
+   values directly with copy-in and write-back). The [round-3 amendment](views.md#parameter-rule)
+   allows a view alongside the checked form for each eligible shared input.
 2. A `Ref` of a `!Sync` referent stays on the thread that made it, through `_homed`
    dispatch (rejected: provenance-based thread hops; refusal).
 3. A borrowing struct's hold is counted, kept by the struct and each item with drop glue
@@ -406,7 +404,7 @@ The maintainer settled round 3, raised by the second review, in
 The maintainer settled round 4, raised by the third review, in
 [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7423749205),
 and closed the spike: a later edge case goes to
-[references](/quest/m1/ffi-refs/references.md) as an open question unless it shows the
+the [ffi-refs](/quest/m1/ffi-refs/README.md) quest it concerns as an open question unless it shows the
 design unsound.
 
 1. A borrowing struct's hold is counted per lender, and each item keeps only the lenders

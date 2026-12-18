@@ -43,3 +43,13 @@ fn android_arm_uses_the_ndks_compiler_name_but_cargos_target_keys() {
 		Some(bin.join("llvm-ar").as_os_str())
 	);
 }
+
+#[test]
+fn parallel_checks_propagate_either_failure_in_recipe_order() {
+	let fail = |name: &str| Err(Error::msg(name.into()));
+	let first = || fail("first");
+	let second = || fail("second");
+	assert_eq!(both(first, || Ok(())).unwrap_err().to_string(), "first");
+	assert_eq!(both(|| Ok(()), second).unwrap_err().to_string(), "second");
+	assert_eq!(both(first, second).unwrap_err().to_string(), "first");
+}

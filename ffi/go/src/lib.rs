@@ -819,7 +819,7 @@ impl<'a> Gen<'a> {
 	/// item `what` is, or none if it is on every target.
 	fn on(&mut self, on: On, what: &str) -> Option<String> {
 		let api = self.abi.api;
-		if api.everywhere(on) {
+		if api.on_all_static_targets(on) {
 			return None;
 		}
 		let check = self.qualify(Packages::RT, "On_");
@@ -1073,6 +1073,7 @@ impl<'a> Gen<'a> {
 			},
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!("[{n}]byte"),
 			Type::Unit => unreachable!("no value is unit"),
 			Type::Payload => self.payload.clone(),
@@ -1343,6 +1344,7 @@ impl<'a> Gen<'a> {
 			Type::ValueFuture(_) => unreachable!("a future of a value crosses only as a parameter"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => {
 				self.array(*n);
 				format!("lower_{}({e})", abi.array(*n))
@@ -2118,7 +2120,7 @@ impl<'a> Gen<'a> {
 		let closable = object || self.fails(ty);
 		// On a target the type is not on, only the binding makes a value of it, and each
 		// trait fails as a function the target lacks does.
-		let limited = !self.abi.api.everywhere(self.abi.on(ty));
+		let limited = !self.abi.api.on_all_static_targets(self.abi.on(ty));
 		// Qualified only where a call holds a handle, which imports the runtime's package.
 		let slot = match object {
 			true => self.qualify(Packages::RT, "Slot_"),
@@ -3460,7 +3462,7 @@ impl<'a> Gen<'a> {
 		// returns an error once that object is closed, as one taking text or a char does
 		// once Rust's type does not hold it.
 		let status = export.call.status().is_some();
-		let everywhere = abi.api.everywhere(function.on);
+		let everywhere = abi.api.on_all_static_targets(function.on);
 		let closable = receiver.is_some() && owner_ty.is_some_and(|ty| self.fails(ty))
 			|| function.params.iter().any(|p| self.fails(&p.ty))
 			|| status || !everywhere;
@@ -3713,7 +3715,7 @@ impl<'a> Gen<'a> {
 		let mut body = nils;
 		if arena {
 			body.push("a_ := &arena_{}\ndefer a_.finish()".to_string());
-			prelude.insert(take_at, "a_.take = true".to_string());
+			prelude.insert(take_at, "a_.mode = argument_".to_string());
 		}
 		body.extend(prelude);
 		// Converted first, as a conversion may panic or fail the call: then the arena frees
@@ -4122,7 +4124,7 @@ impl<'a> Gen<'a> {
 		let mut lines = Vec::new();
 		let mut after = String::new();
 		if *ty != Type::Unit {
-			lines.push("a_ := &arena_{}\ndefer a_.finish()\na_.take = true".to_string());
+			lines.push("a_ := &arena_{}\ndefer a_.finish()\na_.mode = argument_".to_string());
 			lines.push(format!("l_ := {}", self.lower(ty, e)));
 			lines.push("if a_.err != nil {\n\tpanic(a_.err)\n}\na_.made = true".to_string());
 			args.push("l_".to_string());

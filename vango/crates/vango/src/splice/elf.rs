@@ -33,12 +33,12 @@
 //!    whatever the headers say, so they are loaded exactly there: behind everything else,
 //!    where nothing has to reach them.
 //!
-//! Behind those, not loaded, is what a debugger reads of the new code: see [`debug`].
+//! The non-loaded debug sections grow into one another or follow the new headers: see [`debug`].
 //!
 //! Anything the splice has no answer for is an error, and the caller links in full.
 
 use std::{
-	fs::{File, OpenOptions},
+	fs::{self, File},
 	mem::offset_of,
 	path::Path,
 };
@@ -60,11 +60,16 @@ mod tls;
 pub struct Undo {
 	pub len: u64,
 	pub overwritten: Vec<(u64, Vec<u8>)>,
+	#[serde(default)]
+	moved: Vec<debug::Moved>,
 }
 
 impl Undo {
 	/// Bring the file back to what the linker wrote.
-	pub fn apply(&self, file: &File) -> std::io::Result<()> {
+	pub fn apply(&self, source: &File, file: &File) -> std::io::Result<()> {
+		for run in &self.moved {
+			copy_range(source, file, run.to, run.from, run.len)?;
+		}
 		for (offset, bytes) in self.overwritten.iter().rev() {
 			write_all_at(file, bytes, *offset)?;
 		}
@@ -81,19 +86,17 @@ pub struct Spliced {
 }
 
 /// Bring the executable at `path`, as the linker wrote it, to one with `patch` in place of the
-/// functions it defines. On an error after writing began the file may be neither: it has to be
-/// linked again.
+/// functions it defines. Patch a private copy so running hard links and failed writes leave the
+/// original untouched. The same-filesystem copy can share blocks on reflink filesystems.
 pub fn splice(path: &Path, patch: &[u8]) -> anyhow::Result<Spliced> {
-	let file = OpenOptions::new()
-		.read(true)
-		.write(true)
-		.open(path)
-		.with_context(|| format!("opening {}", path.display()))?;
+	let staged = tempfile::NamedTempFile::new_in(path.parent().context("missing executable directory")?)?;
+	fs::copy(path, staged.path())?;
+	let file = staged.as_file();
 	let (image, addition) = {
 		// SAFETY: vango holds the output directory's lock, so no other vango process writes the
 		// executable while it is mapped, and the map is dropped before this writes it. A process
 		// outside vango writing it is a race any build tool has with its outputs.
-		let bytes = unsafe { memmap2::Mmap::map(&file)? };
+		let bytes = unsafe { memmap2::Mmap::map(file)? };
 		let image = Image::read(&bytes)?;
 		let patch = Patch::read(patch, &image, &bytes)?;
 		let addition = patch.place(&image)?;
@@ -103,26 +106,29 @@ pub fn splice(path: &Path, patch: &[u8]) -> anyhow::Result<Spliced> {
 	let mut undo = Undo {
 		len,
 		overwritten: Vec::new(),
+		moved: addition.described.moved,
 	};
-	write_all_at(&file, &addition.appended, addition.offset)?;
-	write_all_at(&file, &addition.headers, addition.headers_offset)?;
+	write_all_at(file, &addition.appended, addition.offset)?;
+	write_all_at(file, &addition.headers, addition.headers_offset)?;
 	let mut end =
 		(addition.offset + addition.appended.len() as u64).max(addition.headers_offset + addition.headers.len() as u64);
-	for run in &addition.described.moved {
-		copy_within(&file, run)?;
+	let source = File::open(path)?;
+	for run in &undo.moved {
+		copy_range(&source, file, run.from, run.to, run.len)?;
 		end = end.max(run.to + run.len);
 	}
 	for (offset, bytes) in &addition.described.written {
-		write_all_at(&file, bytes, *offset)?;
+		write_all_at(file, bytes, *offset)?;
 		end = end.max(*offset + bytes.len() as u64);
 	}
 	file.set_len(end.max(len))?;
 	for (offset, bytes) in addition.overwritten {
 		let mut old = vec![0; bytes.len()];
-		read_exact_at(&file, &mut old, offset)?;
+		read_exact_at(file, &mut old, offset)?;
 		undo.overwritten.push((offset, old));
-		write_all_at(&file, &bytes, offset)?;
+		write_all_at(file, &bytes, offset)?;
 	}
+	staged.persist(path)?;
 	Ok(Spliced {
 		redirected: addition.redirected,
 		appended: addition.appended.len(),
@@ -155,15 +161,14 @@ fn read_exact_at(mut file: &File, bytes: &mut [u8], offset: u64) -> std::io::Res
 	file.read_exact(bytes)
 }
 
-/// Writes a run of the file again behind where it is.
-fn copy_within(file: &File, moved: &debug::Moved) -> std::io::Result<()> {
-	let mut buffer = vec![0; moved.len.min(1 << 20) as usize];
-	let mut done = 0;
-	while done < moved.len {
-		let part = &mut buffer[..(moved.len - done).min(1 << 20) as usize];
-		read_exact_at(file, part, moved.from + done)?;
-		write_all_at(file, part, moved.to + done)?;
-		done += part.len() as u64;
+/// Source and destination are different files even when the ranges overlap.
+/// Let std use copy_file_range where the filesystem supports it.
+fn copy_range(mut source: &File, mut dest: &File, from: u64, to: u64, len: u64) -> std::io::Result<()> {
+	use std::io::{self, Read, Seek, SeekFrom};
+	source.seek(SeekFrom::Start(from))?;
+	dest.seek(SeekFrom::Start(to))?;
+	if io::copy(&mut source.take(len), &mut dest)? != len {
+		return Err(io::ErrorKind::UnexpectedEof.into());
 	}
 	Ok(())
 }

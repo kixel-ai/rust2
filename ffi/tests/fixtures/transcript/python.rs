@@ -503,16 +503,15 @@ impl Emitter<'_> {
 	/// script makes checked as the runtime's `Str`, `Scalar`, or `NonZero`.
 	fn value(&mut self, e: &Expr, want: &Type, out: &mut String) -> String {
 		let v = self.plain(e, want, out);
-		let made = matches!(
-			e.kind,
-			Kind::Str(_)
-				| Kind::Char(_)
-				| Kind::Int(_)
-				| Kind::Format(_)
-				| Kind::Join { .. }
-				| Kind::Utf8(_)
-				| Kind::Local(..)
-		);
+		let made =
+			matches!(
+				e.kind,
+				Kind::Str(_)
+					| Kind::Char(_) | Kind::Int(_)
+					| Kind::Format(_)
+					| Kind::Join { .. }
+					| Kind::Utf8(_) | Kind::Local(..)
+			);
 		match unref(want).base() {
 			Type::Str | Type::String if made => format!("api.Str({v})"),
 			Type::Char if made => format!("api.Scalar({v})"),
@@ -636,8 +635,8 @@ impl Emitter<'_> {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
 					ty @ Type::Object(_) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone")),
-					ty @ Type::List(Collection::HashMap, _) if native(ty) => format!("dict({v})"),
-					ty @ Type::List(Collection::HashSet, _) if native(ty) => format!("set({v})"),
+					Type::List(Collection::HashMap, _) => format!("dict({v})"),
+					Type::List(Collection::HashSet, _) => format!("set({v})"),
 					Type::List(..) => format!("list({v})"),
 					_ => format!("copy.copy({v})"),
 				}
@@ -742,16 +741,66 @@ impl Emitter<'_> {
 		}
 	}
 
+	/// Ordinary socket tuples, paths and sequences need explicit key representations.
+	fn key(&self, ty: &Type, value: &str, boundary: bool) -> String {
+		let payload = match ty.base() {
+			Type::Path | Type::PathBuf => format!("rust2_std.PathKey({value})"),
+			Type::SocketAddr(_) => format!("rust2_std.socket_key({value})"),
+			Type::Vec | Type::Slice | Type::Bytes => format!("bytes({value})"),
+			Type::List(Collection::BTreeMap, pair) => {
+				let Type::Tuple(ts) = pair.as_ref() else { unreachable!() };
+				let k = self.key(&ts[0], "a", true);
+				let v = self.key(&ts[1], "b", true);
+				format!("rust2_std.BTreeMapKey(({k}, {v}) for a, b in {value})")
+			}
+			Type::List(c, t) => {
+				let class = match c {
+					Collection::Array(n) => self.t.key_array(LANGUAGE, t, *n),
+					Collection::BTreeSet => "rust2_std.BTreeSetKey".into(),
+					_ => String::new(),
+				};
+				let item = self.key(t, "x", !class.is_empty());
+				if class.is_empty() && item == "x" {
+					value.into()
+				} else {
+					format!("{class}([{item} for x in {value}])")
+				}
+			}
+			Type::Tuple(ts) => {
+				let fields = ts
+					.iter()
+					.enumerate()
+					.map(|(i, t)| self.key(t, &format!("{value}[{i}]"), false))
+					.collect::<Vec<_>>();
+				format!("({},)", fields.join(", "))
+			}
+			Type::Option(t) => format!("(None if {value} is None else {})", self.key(t, value, false)),
+			_ => value.into(),
+		};
+		if boundary && self.t.wrapped_key(LANGUAGE, ty) {
+			format!("rust2_std.Key({payload})")
+		} else {
+			payload
+		}
+	}
+
 	fn list(&mut self, items: &[Expr], want: &Type, out: &mut String) -> String {
 		let (collection, item) = match unref(want).base() {
 			Type::List(c, item) => (*c, (**item).clone()),
 			ty => panic!("a list as {ty:?}"),
 		};
 		let parts: Vec<String> = items.iter().map(|e| self.value(e, &item, out)).collect();
-		match (native(unref(want).base()), collection) {
-			(true, Collection::HashMap) => return format!("dict([{}])", parts.join(", ")),
-			(true, _) => return format!("set([{}])", parts.join(", ")),
-			(false, _) => {}
+		match collection {
+			Collection::HashMap => {
+				let Type::Tuple(pair) = &item else { unreachable!() };
+				let key = self.key(&pair[0], "k", true);
+				return format!("{{{key}: v for k, v in [{}]}}", parts.join(", "));
+			}
+			Collection::HashSet => {
+				let key = self.key(&item, "k", true);
+				return format!("{{{key} for k in [{}]}}", parts.join(", "));
+			}
+			_ => {}
 		}
 		let code = match &item {
 			Type::Int(int) => Some(array_code(*int)),
@@ -810,20 +859,6 @@ impl Emitter<'_> {
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		}
 	}
-}
-
-/// Whether `ty` is a `HashMap` or `HashSet` the binding crosses as a `dict` or `set`: keyed by
-/// a `bool`, an integer, a `char`, or a `String`, as `abi::native_key` says.
-fn native(ty: &Type) -> bool {
-	let key = match ty {
-		Type::List(Collection::HashSet, key) => &**key,
-		Type::List(Collection::HashMap, pair) => match &**pair {
-			Type::Tuple(kv) => &kv[0],
-			_ => return false,
-		},
-		_ => return false,
-	};
-	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String)
 }
 
 fn int_name(int: Int) -> String {

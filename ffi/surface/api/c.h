@@ -18,8 +18,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x032abfc7a5f9c77fULL)
+#define API_CONTRACT ((uint64_t)0xa28e38c2e143bdfdULL)
 uint64_t api_contract(void);
+#ifndef API_H_TYPES
+#define API_H_TYPES
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
 uint32_t api_std_abi(void);
@@ -84,6 +86,9 @@ typedef struct api_Retired_mut { api_Retired_ref shared; } api_Retired_mut;
 typedef struct api_Folio api_Folio;
 typedef struct api_Folio_ref { std_ref raw; } api_Folio_ref;
 typedef struct api_Folio_mut { api_Folio_ref shared; } api_Folio_mut;
+typedef struct api_Moor api_Moor;
+typedef struct api_Moor_ref { std_ref raw; } api_Moor_ref;
+typedef struct api_Moor_mut { api_Moor_ref shared; } api_Moor_mut;
 typedef struct api_Logger api_Logger;
 typedef struct api_Logger_ref { std_ref raw; } api_Logger_ref;
 typedef struct api_Logger_mut { api_Logger_ref shared; } api_Logger_mut;
@@ -93,7 +98,6 @@ typedef struct api_Journal_mut { api_Journal_ref shared; } api_Journal_mut;
 typedef struct api_Epilogue api_Epilogue;
 typedef struct api_Epilogue_ref { std_ref raw; } api_Epilogue_ref;
 typedef struct api_Epilogue_mut { api_Epilogue_ref shared; } api_Epilogue_mut;
-typedef struct api_Local api_Local;
 typedef struct api_Wrapped api_Wrapped;
 typedef struct api_Wrapped_ref { std_ref raw; } api_Wrapped_ref;
 typedef struct api_Wrapped_mut { api_Wrapped_ref shared; } api_Wrapped_mut;
@@ -101,6 +105,8 @@ typedef struct api_Buffer api_Buffer;
 typedef struct api_Buffer_ref { std_ref raw; } api_Buffer_ref;
 typedef struct api_Buffer_mut { api_Buffer_ref shared; } api_Buffer_mut;
 typedef struct api_LocalWaiter api_LocalWaiter;
+typedef struct api_LocalWaiter_ref { std_ref raw; } api_LocalWaiter_ref;
+typedef struct api_LocalWaiter_mut { api_LocalWaiter_ref shared; } api_LocalWaiter_mut;
 typedef struct api_Retry api_Retry;
 typedef struct api_Retry_ref { std_ref raw; } api_Retry_ref;
 typedef struct api_Retry_mut { api_Retry_ref shared; } api_Retry_mut;
@@ -152,9 +158,15 @@ typedef struct api_Tag_mut { api_Tag_ref shared; } api_Tag_mut;
 typedef struct api_Shelf api_Shelf;
 typedef struct api_Shelf_ref { std_ref raw; } api_Shelf_ref;
 typedef struct api_Shelf_mut { api_Shelf_ref shared; } api_Shelf_mut;
+typedef struct api_Leaf api_Leaf;
+typedef struct api_Leaf_ref { std_ref raw; } api_Leaf_ref;
+typedef struct api_Leaf_mut { api_Leaf_ref shared; } api_Leaf_mut;
 typedef struct api_Satchel api_Satchel;
 typedef struct api_Satchel_ref { std_ref raw; } api_Satchel_ref;
 typedef struct api_Satchel_mut { api_Satchel_ref shared; } api_Satchel_mut;
+typedef struct api_KeyIndex api_KeyIndex;
+typedef struct api_KeyIndex_ref { std_ref raw; } api_KeyIndex_ref;
+typedef struct api_KeyIndex_mut { api_KeyIndex_ref shared; } api_KeyIndex_mut;
 typedef struct api_Area api_Area;
 typedef struct api_Area_ref { std_ref raw; } api_Area_ref;
 typedef struct api_Area_mut { api_Area_ref shared; } api_Area_mut;
@@ -201,6 +213,9 @@ typedef struct api_Tally_mut { api_Tally_ref shared; } api_Tally_mut;
 typedef struct api_Tallies api_Tallies;
 typedef struct api_Tallies_ref { std_ref raw; } api_Tallies_ref;
 typedef struct api_Tallies_mut { api_Tallies_ref shared; } api_Tallies_mut;
+typedef struct api_Local api_Local;
+typedef struct api_Local_ref { std_ref raw; } api_Local_ref;
+typedef struct api_Local_mut { api_Local_ref shared; } api_Local_mut;
 typedef struct api_Badge api_Badge;
 typedef struct api_Fudged api_Fudged;
 typedef struct api_Fudged_ref { std_ref raw; } api_Fudged_ref;
@@ -247,6 +262,13 @@ typedef struct api_Pinboard_mut { api_Pinboard_ref shared; } api_Pinboard_mut;
 typedef struct api_Book api_Book;
 typedef struct api_Book_ref { std_ref raw; } api_Book_ref;
 typedef struct api_Book_mut { api_Book_ref shared; } api_Book_mut;
+typedef struct api_UniqueKey api_UniqueKey;
+typedef struct api_UniqueKey_ref { std_ref raw; } api_UniqueKey_ref;
+typedef struct api_UniqueKey_mut { api_UniqueKey_ref shared; } api_UniqueKey_mut;
+typedef struct api_CopyKey api_CopyKey;
+typedef struct api_KeyBag api_KeyBag;
+typedef struct api_KeyBag_ref { std_ref raw; } api_KeyBag_ref;
+typedef struct api_KeyBag_mut { api_KeyBag_ref shared; } api_KeyBag_mut;
 typedef struct api_clash_Seed api_clash_Seed;
 typedef struct api_clash_Seed_ref { std_ref raw; } api_clash_Seed_ref;
 typedef struct api_clash_Seed_mut { api_clash_Seed_ref shared; } api_clash_Seed_mut;
@@ -290,6 +312,8 @@ typedef struct api_LogKeeper api_LogKeeper;
 typedef struct api_LogKeeper_ref { std_ref raw; } api_LogKeeper_ref;
 typedef struct api_LogKeeper_mut { api_LogKeeper_ref shared; } api_LogKeeper_mut;
 typedef struct api_Pinned api_Pinned;
+typedef struct api_Pinned_ref { std_ref raw; } api_Pinned_ref;
+typedef struct api_Pinned_mut { api_Pinned_ref shared; } api_Pinned_mut;
 typedef struct api_Guarded api_Guarded;
 typedef struct api_Guarded_ref { std_ref raw; } api_Guarded_ref;
 typedef struct api_Guarded_mut { api_Guarded_ref shared; } api_Guarded_mut;
@@ -326,6 +350,10 @@ typedef enum api_Tier {
 	API_TIER_COMPARE_TO = 2,
 	API_TIER_PARTIAL_COMPARE_TO = 3,
 } api_Tier;
+typedef enum api_TagAlias {
+	API_TAGALIAS_FIRST = 7,
+	API_TAGALIAS_SECOND = 1,
+} api_TagAlias;
 typedef enum api_clash_Level {
 	API_CLASH_LEVEL_DEFAULT = 0,
 	API_CLASH_LEVEL_DEBUG = 1,
@@ -397,6 +425,92 @@ typedef struct api_vec_Counter {
 	void *owner;
 } api_vec_Counter;
 void api_vec_Counter_free(api_vec_Counter vec);
+typedef struct api_vec_Fudged {
+	api_Fudged *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Fudged;
+void api_vec_Fudged_free(api_vec_Fudged vec);
+typedef struct api_IdKey {
+	uint32_t id;
+	double ignored;
+	std_buf kotlin;
+	api_CopyKey *handle;
+} api_IdKey;
+typedef struct api_vec_IdKey {
+	const api_IdKey *ptr;
+	size_t len;
+	void *owner;
+} api_vec_IdKey;
+void api_vec_IdKey_free(api_vec_IdKey vec);
+typedef struct api_vec_Key {
+	api_Key *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Key;
+void api_vec_Key_free(api_vec_Key vec);
+typedef struct api_vec_KeyBag {
+	api_KeyBag *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_KeyBag;
+void api_vec_KeyBag_free(api_vec_KeyBag vec);
+typedef struct api_vec_path {
+	const std_buf *ptr;
+	size_t len;
+	void *owner;
+} api_vec_path;
+void api_vec_path_free(api_vec_path vec);
+typedef struct api_tuple_path_u32 {
+	std_buf _0;
+	uint32_t _1;
+} api_tuple_path_u32;
+typedef struct api_vec_tuple_path_u32 {
+	const api_tuple_path_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_path_u32;
+void api_vec_tuple_path_u32_free(api_vec_tuple_path_u32 vec);
+typedef struct api_vec_u32 {
+	const uint32_t *ptr;
+	size_t len;
+	void *owner;
+} api_vec_u32;
+void api_vec_u32_free(api_vec_u32 vec);
+typedef struct api_Tagged {
+	uint32_t id;
+	std_buf label;
+} api_Tagged;
+typedef struct api_vec_Tagged {
+	const api_Tagged *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Tagged;
+void api_vec_Tagged_free(api_vec_Tagged vec);
+typedef struct api_KeyFields {
+	api_vec_path paths;
+	api_vec_tuple_path_u32 names;
+	api_vec_u32 point;
+	api_vec_Tagged tags;
+	std_socket_addr address;
+	std_buf bytes;
+	std_duration elapsed;
+} api_KeyFields;
+typedef struct api_vec_KeyFields {
+	const api_KeyFields *ptr;
+	size_t len;
+	void *owner;
+} api_vec_KeyFields;
+void api_vec_KeyFields_free(api_vec_KeyFields vec);
+typedef struct api_KeyRef {
+	api_CopyKey *key;
+} api_KeyRef;
+typedef struct api_vec_KeyRef {
+	const api_KeyRef *ptr;
+	size_t len;
+	void *owner;
+} api_vec_KeyRef;
+void api_vec_KeyRef_free(api_vec_KeyRef vec);
 typedef struct api_Point {
 	int32_t x;
 	int32_t y;
@@ -420,6 +534,16 @@ typedef struct api_vec_Label {
 	void *owner;
 } api_vec_Label;
 void api_vec_Label_free(api_vec_Label vec);
+typedef struct api_PathEntry {
+	std_buf path;
+	uint32_t count;
+} api_PathEntry;
+typedef struct api_vec_PathEntry {
+	const api_PathEntry *ptr;
+	size_t len;
+	void *owner;
+} api_vec_PathEntry;
+void api_vec_PathEntry_free(api_vec_PathEntry vec);
 typedef struct api_vec_Point {
 	const api_Point *ptr;
 	size_t len;
@@ -438,12 +562,95 @@ typedef struct api_vec_Shape {
 	void *owner;
 } api_vec_Shape;
 void api_vec_Shape_free(api_vec_Shape vec);
+typedef struct api_vec_TagAlias {
+	const api_TagAlias *ptr;
+	size_t len;
+	void *owner;
+} api_vec_TagAlias;
+void api_vec_TagAlias_free(api_vec_TagAlias vec);
+typedef enum api_TagChoice_tag {
+	API_TAGCHOICE_LEFT = 0,
+	API_TAGCHOICE_RIGHT = 1,
+} api_TagChoice_tag;
+typedef struct api_TagChoice_Left {
+	uint32_t _0;
+} api_TagChoice_Left;
+typedef struct api_TagChoice_Right {
+	uint32_t _0;
+} api_TagChoice_Right;
+typedef struct api_TagChoice {
+	api_TagChoice_tag tag;
+	union {
+		api_TagChoice_Left left;
+		api_TagChoice_Right right;
+	};
+} api_TagChoice;
+typedef struct api_vec_TagChoice {
+	const api_TagChoice *ptr;
+	size_t len;
+	void *owner;
+} api_vec_TagChoice;
+void api_vec_TagChoice_free(api_vec_TagChoice vec);
+typedef struct api_TaggedOuter {
+	api_Tagged tag;
+	uint32_t count;
+} api_TaggedOuter;
+typedef struct api_vec_TaggedOuter {
+	const api_TaggedOuter *ptr;
+	size_t len;
+	void *owner;
+} api_vec_TaggedOuter;
+void api_vec_TaggedOuter_free(api_vec_TaggedOuter vec);
+typedef struct api_Ticket {
+	uint32_t opaque[1];
+} api_Ticket;
+typedef struct api_vec_Ticket {
+	const api_Ticket *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Ticket;
+void api_vec_Ticket_free(api_vec_Ticket vec);
 typedef struct api_vec_Token {
 	api_Token *const *ptr;
 	size_t len;
 	void *owner;
 } api_vec_Token;
 void api_vec_Token_free(api_vec_Token vec);
+typedef struct api_vec_UniqueKey {
+	api_UniqueKey *const *ptr;
+	size_t len;
+	void *owner;
+} api_vec_UniqueKey;
+void api_vec_UniqueKey_free(api_vec_UniqueKey vec);
+typedef struct api_array_u8_4 {
+	uint8_t items[4];
+} api_array_u8_4;
+typedef struct api_vec_array_u8_4 {
+	const api_array_u8_4 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_array_u8_4;
+void api_vec_array_u8_4_free(api_vec_array_u8_4 vec);
+typedef struct api_bound_u64 {
+	std_bound kind;
+	uint64_t value;
+} api_bound_u64;
+typedef struct api_vec_bound_u64 {
+	const api_bound_u64 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_bound_u64;
+void api_vec_bound_u64_free(api_vec_bound_u64 vec);
+typedef struct api_bounds_u64 {
+	api_bound_u64 start;
+	api_bound_u64 end;
+} api_bounds_u64;
+typedef struct api_vec_bounds_u64 {
+	const api_bounds_u64 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_bounds_u64;
+void api_vec_bounds_u64_free(api_vec_bounds_u64 vec);
 typedef struct api_vec_clash_Notch_ {
 	api_clash_Notch_ *const *ptr;
 	size_t len;
@@ -495,18 +702,34 @@ typedef struct api_vec_i8 {
 	void *owner;
 } api_vec_i8;
 void api_vec_i8_free(api_vec_i8 vec);
+typedef struct api_vec_ip_addr {
+	const std_ip_addr *ptr;
+	size_t len;
+	void *owner;
+} api_vec_ip_addr;
+void api_vec_ip_addr_free(api_vec_ip_addr vec);
 typedef struct api_vec_option_path {
 	const std_buf *ptr;
 	size_t len;
 	void *owner;
 } api_vec_option_path;
 void api_vec_option_path_free(api_vec_option_path vec);
-typedef struct api_vec_path {
-	const std_buf *ptr;
+typedef struct api_vec_option_vec_u32 {
+	const api_vec_u32 *ptr;
 	size_t len;
 	void *owner;
-} api_vec_path;
-void api_vec_path_free(api_vec_path vec);
+} api_vec_option_vec_u32;
+void api_vec_option_vec_u32_free(api_vec_option_vec_u32 vec);
+typedef struct api_range_u32 {
+	uint32_t start;
+	uint32_t end;
+} api_range_u32;
+typedef struct api_vec_range_u32 {
+	const api_range_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_range_u32;
+void api_vec_range_u32_free(api_vec_range_u32 vec);
 typedef struct api_result_u32_string {
 	bool ok;
 	uint32_t value;
@@ -524,6 +747,18 @@ typedef struct api_vec_socket_addr {
 	void *owner;
 } api_vec_socket_addr;
 void api_vec_socket_addr_free(api_vec_socket_addr vec);
+typedef struct api_vec_socket_addr_v4 {
+	const std_socket_addr_v4 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_socket_addr_v4;
+void api_vec_socket_addr_v4_free(api_vec_socket_addr_v4 vec);
+typedef struct api_vec_socket_addr_v6 {
+	const std_socket_addr_v6 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_socket_addr_v6;
+void api_vec_socket_addr_v6_free(api_vec_socket_addr_v6 vec);
 typedef struct api_vec_string {
 	const std_buf *ptr;
 	size_t len;
@@ -572,6 +807,72 @@ typedef struct api_vec_tuple_Counter_Refusal {
 	void *owner;
 } api_vec_tuple_Counter_Refusal;
 void api_vec_tuple_Counter_Refusal_free(api_vec_tuple_Counter_Refusal vec);
+typedef struct api_tuple_Key_u32 {
+	api_Key *_0;
+	uint32_t _1;
+} api_tuple_Key_u32;
+typedef struct api_vec_tuple_Key_u32 {
+	const api_tuple_Key_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Key_u32;
+void api_vec_tuple_Key_u32_free(api_vec_tuple_Key_u32 vec);
+typedef struct api_tuple_Key_vec_u32 {
+	api_Key *_0;
+	api_vec_u32 _1;
+} api_tuple_Key_vec_u32;
+typedef struct api_vec_tuple_Key_vec_u32 {
+	const api_tuple_Key_vec_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Key_vec_u32;
+void api_vec_tuple_Key_vec_u32_free(api_vec_tuple_Key_vec_u32 vec);
+typedef struct api_tuple_Tagged_u32 {
+	api_Tagged _0;
+	uint32_t _1;
+} api_tuple_Tagged_u32;
+typedef struct api_vec_tuple_Tagged_u32 {
+	const api_tuple_Tagged_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_Tagged_u32;
+void api_vec_tuple_Tagged_u32_free(api_vec_tuple_Tagged_u32 vec);
+typedef struct api_tuple_UniqueKey_u32 {
+	api_UniqueKey *_0;
+	uint32_t _1;
+} api_tuple_UniqueKey_u32;
+typedef struct api_vec_tuple_UniqueKey_u32 {
+	const api_tuple_UniqueKey_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_UniqueKey_u32;
+void api_vec_tuple_UniqueKey_u32_free(api_vec_tuple_UniqueKey_u32 vec);
+typedef struct api_tuple_duration_non_zero_u32_u128_i128 {
+	std_duration _0;
+	uint32_t _1;
+	std_u128 _2;
+	std_u128 _3;
+} api_tuple_duration_non_zero_u32_u128_i128;
+typedef struct api_vec_tuple_duration_non_zero_u32_u128_i128 {
+	const api_tuple_duration_non_zero_u32_u128_i128 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_duration_non_zero_u32_u128_i128;
+void api_vec_tuple_duration_non_zero_u32_u128_i128_free(api_vec_tuple_duration_non_zero_u32_u128_i128 vec);
+typedef struct api_option_Tagged {
+	bool some;
+	api_Tagged value;
+} api_option_Tagged;
+typedef struct api_tuple_option_Tagged_vec_Tagged {
+	api_option_Tagged _0;
+	api_vec_Tagged _1;
+} api_tuple_option_Tagged_vec_Tagged;
+typedef struct api_vec_tuple_option_Tagged_vec_Tagged {
+	const api_tuple_option_Tagged_vec_Tagged *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_option_Tagged_vec_Tagged;
+void api_vec_tuple_option_Tagged_vec_Tagged_free(api_vec_tuple_option_Tagged_vec_Tagged vec);
 typedef struct api_tuple_string_Counter {
 	std_buf _0;
 	api_Counter *_1;
@@ -613,9 +914,6 @@ typedef struct api_vec_tuple_string_Shape_Point {
 	void *owner;
 } api_vec_tuple_string_Shape_Point;
 void api_vec_tuple_string_Shape_Point_free(api_vec_tuple_string_Shape_Point vec);
-typedef struct api_Ticket {
-	uint32_t opaque[1];
-} api_Ticket;
 typedef struct api_tuple_string_Ticket {
 	std_buf _0;
 	api_Ticket _1;
@@ -666,52 +964,128 @@ typedef struct api_vec_tuple_u32_vec_tuple_u32_u32 {
 	void *owner;
 } api_vec_tuple_u32_vec_tuple_u32_u32;
 void api_vec_tuple_u32_vec_tuple_u32_u32_free(api_vec_tuple_u32_vec_tuple_u32_u32 vec);
+typedef struct api_tuple_vec_string_vec_string {
+	api_vec_string _0;
+	api_vec_string _1;
+} api_tuple_vec_string_vec_string;
+typedef struct api_vec_tuple_vec_string_vec_string {
+	const api_tuple_vec_string_vec_string *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_vec_string_vec_string;
+void api_vec_tuple_vec_string_vec_string_free(api_vec_tuple_vec_string_vec_string vec);
+typedef struct api_option_u32 {
+	bool some;
+	uint32_t value;
+} api_option_u32;
+typedef struct api_option_option_u32 {
+	bool some;
+	api_option_u32 value;
+} api_option_option_u32;
+typedef struct api_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr {
+	api_vec_u32 _0;
+	api_option_option_u32 _1;
+	api_result_u32_string _2;
+	std_socket_addr _3;
+} api_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr;
+typedef struct api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr {
+	const api_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr;
+void api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr_free(api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr vec);
+typedef struct api_tuple_vec_u32_path {
+	api_vec_u32 _0;
+	std_buf _1;
+} api_tuple_vec_u32_path;
+typedef struct api_vec_tuple_vec_u32_path {
+	const api_tuple_vec_u32_path *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_vec_u32_path;
+void api_vec_tuple_vec_u32_path_free(api_vec_tuple_vec_u32_path vec);
 typedef struct api_vec_u16 {
 	const uint16_t *ptr;
 	size_t len;
 	void *owner;
 } api_vec_u16;
 void api_vec_u16_free(api_vec_u16 vec);
-typedef struct api_vec_u32 {
-	const uint32_t *ptr;
-	size_t len;
-	void *owner;
-} api_vec_u32;
-void api_vec_u32_free(api_vec_u32 vec);
 typedef struct api_vec_u64 {
 	const uint64_t *ptr;
 	size_t len;
 	void *owner;
 } api_vec_u64;
 void api_vec_u64_free(api_vec_u64 vec);
+typedef struct api_vec_vec_Key {
+	const api_vec_Key *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_Key;
+void api_vec_vec_Key_free(api_vec_vec_Key vec);
+typedef struct api_vec_vec_Tagged {
+	const api_vec_Tagged *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_Tagged;
+void api_vec_vec_Tagged_free(api_vec_vec_Tagged vec);
+typedef struct api_vec_vec_UniqueKey {
+	const api_vec_UniqueKey *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_UniqueKey;
+void api_vec_vec_UniqueKey_free(api_vec_vec_UniqueKey vec);
+typedef struct api_vec_vec_option_vec_u32 {
+	const api_vec_option_vec_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_option_vec_u32;
+void api_vec_vec_option_vec_u32_free(api_vec_vec_option_vec_u32 vec);
+typedef struct api_vec_vec_path {
+	const api_vec_path *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_path;
+void api_vec_vec_path_free(api_vec_vec_path vec);
 typedef struct api_vec_vec_tuple_Cell_u32 {
 	const api_vec_tuple_Cell_u32 *ptr;
 	size_t len;
 	void *owner;
 } api_vec_vec_tuple_Cell_u32;
 void api_vec_vec_tuple_Cell_u32_free(api_vec_vec_tuple_Cell_u32 vec);
+typedef struct api_vec_vec_tuple_path_u32 {
+	const api_vec_tuple_path_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_tuple_path_u32;
+void api_vec_vec_tuple_path_u32_free(api_vec_vec_tuple_path_u32 vec);
+typedef struct api_vec_vec_tuple_vec_u32_path {
+	const api_vec_tuple_vec_u32_path *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_tuple_vec_u32_path;
+void api_vec_vec_tuple_vec_u32_path_free(api_vec_vec_tuple_vec_u32_path vec);
 typedef struct api_vec_vec_u32 {
 	const api_vec_u32 *ptr;
 	size_t len;
 	void *owner;
 } api_vec_vec_u32;
 void api_vec_vec_u32_free(api_vec_vec_u32 vec);
+typedef struct api_vec_vec_vec_tuple_vec_u32_path {
+	const api_vec_vec_tuple_vec_u32_path *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_vec_tuple_vec_u32_path;
+void api_vec_vec_vec_tuple_vec_u32_path_free(api_vec_vec_vec_tuple_vec_u32_path vec);
+typedef struct api_vec_vec_vec_u32 {
+	const api_vec_vec_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_vec_vec_u32;
+void api_vec_vec_vec_u32_free(api_vec_vec_vec_u32 vec);
 typedef struct api_bound_isize {
 	std_bound kind;
 	ptrdiff_t value;
 } api_bound_isize;
-typedef struct api_bound_u64 {
-	std_bound kind;
-	uint64_t value;
-} api_bound_u64;
-typedef struct api_bounds_u64 {
-	api_bound_u64 start;
-	api_bound_u64 end;
-} api_bounds_u64;
-typedef struct api_range_u32 {
-	uint32_t start;
-	uint32_t end;
-} api_range_u32;
 typedef struct api_range_u64 {
 	uint64_t start;
 	uint64_t end;
@@ -720,9 +1094,9 @@ typedef struct api_range_usize {
 	size_t start;
 	size_t end;
 } api_range_usize;
-typedef struct api_array_u8_4 {
-	uint8_t items[4];
-} api_array_u8_4;
+typedef struct api_array_u8_3 {
+	uint8_t items[3];
+} api_array_u8_3;
 typedef struct api_option_Badged {
 	bool some;
 	api_Badged value;
@@ -799,14 +1173,6 @@ typedef struct api_option_option_string {
 	bool some;
 	std_buf value;
 } api_option_option_string;
-typedef struct api_option_u32 {
-	bool some;
-	uint32_t value;
-} api_option_u32;
-typedef struct api_option_option_u32 {
-	bool some;
-	api_option_u32 value;
-} api_option_option_u32;
 typedef struct api_option_option_vec_Cell {
 	bool some;
 	api_vec_Cell value;
@@ -1224,6 +1590,9 @@ typedef struct api_Grid {
 	api_vec_Cell path;
 	api_Marks marks;
 } api_Grid;
+typedef struct api_Word {
+	uint64_t opaque[1];
+} api_Word;
 typedef struct api_polar_Turn {
 	uint8_t part;
 } api_polar_Turn;
@@ -1693,6 +2062,290 @@ typedef struct api_clash_Count_ {
 	const api_clash_Count_vtable *vtable;
 	void *data;
 } api_clash_Count_;
+typedef struct api_ByteFields_ref { std_ref raw; } api_ByteFields_ref;
+API_MUST_USE api_ByteFields_ref api_ByteFields_as_ref(api_ByteFields value);
+API_MUST_USE api_ByteFields api_ByteFields_clone_ref(api_ByteFields_ref value, std_status *status);
+typedef struct api_ByteFields_mut { api_ByteFields_ref shared; } api_ByteFields_mut;
+API_MUST_USE api_ByteFields_mut api_ByteFields_as_mut(api_ByteFields value);
+void api_ByteFields_ref_free(api_ByteFields_ref value);
+typedef struct api_Clash_ref { std_ref raw; } api_Clash_ref;
+API_MUST_USE api_Clash_ref api_Clash_as_ref(api_Clash value);
+API_MUST_USE api_Clash api_Clash_clone_ref(api_Clash_ref value, std_status *status);
+typedef struct api_Clash_mut { api_Clash_ref shared; } api_Clash_mut;
+API_MUST_USE api_Clash_mut api_Clash_as_mut(api_Clash value);
+void api_Clash_ref_free(api_Clash_ref value);
+typedef struct api_Event_ref { std_ref raw; } api_Event_ref;
+API_MUST_USE api_Event_ref api_Event_as_ref(api_Event value);
+API_MUST_USE api_Event api_Event_clone_ref(api_Event_ref value, std_status *status);
+typedef struct api_Event_mut { api_Event_ref shared; } api_Event_mut;
+API_MUST_USE api_Event_mut api_Event_as_mut(api_Event value);
+void api_Event_ref_free(api_Event_ref value);
+typedef struct api_Extent_ref { std_ref raw; } api_Extent_ref;
+API_MUST_USE api_Extent_ref api_Extent_as_ref(api_Extent value);
+API_MUST_USE api_Extent api_Extent_clone_ref(api_Extent_ref value, std_status *status);
+typedef struct api_Extent_mut { api_Extent_ref shared; } api_Extent_mut;
+API_MUST_USE api_Extent_mut api_Extent_as_mut(api_Extent value);
+void api_Extent_ref_free(api_Extent_ref value);
+typedef struct api_Hits_ref { std_ref raw; } api_Hits_ref;
+API_MUST_USE api_Hits_ref api_Hits_as_ref(api_Hits value);
+API_MUST_USE api_Hits api_Hits_clone_ref(api_Hits_ref value, std_status *status);
+typedef struct api_Hits_mut { api_Hits_ref shared; } api_Hits_mut;
+API_MUST_USE api_Hits_mut api_Hits_as_mut(api_Hits value);
+void api_Hits_ref_free(api_Hits_ref value);
+typedef struct api_Label_ref { std_ref raw; } api_Label_ref;
+API_MUST_USE api_Label_ref api_Label_as_ref(api_Label value);
+API_MUST_USE api_Label api_Label_clone_ref(api_Label_ref value, std_status *status);
+typedef struct api_Label_mut { api_Label_ref shared; } api_Label_mut;
+API_MUST_USE api_Label_mut api_Label_as_mut(api_Label value);
+void api_Label_ref_free(api_Label_ref value);
+typedef struct api_Lamp_ref { std_ref raw; } api_Lamp_ref;
+API_MUST_USE api_Lamp_ref api_Lamp_as_ref(api_Lamp value);
+API_MUST_USE api_Lamp api_Lamp_clone_ref(api_Lamp_ref value, std_status *status);
+typedef struct api_Lamp_mut { api_Lamp_ref shared; } api_Lamp_mut;
+API_MUST_USE api_Lamp_mut api_Lamp_as_mut(api_Lamp value);
+void api_Lamp_ref_free(api_Lamp_ref value);
+typedef struct api_Packet_ref { std_ref raw; } api_Packet_ref;
+API_MUST_USE api_Packet_ref api_Packet_as_ref(api_Packet value);
+typedef struct api_Packet_mut { api_Packet_ref shared; } api_Packet_mut;
+API_MUST_USE api_Packet_mut api_Packet_as_mut(api_Packet value);
+void api_Packet_ref_free(api_Packet_ref value);
+typedef struct api_Parcel_ref { std_ref raw; } api_Parcel_ref;
+API_MUST_USE api_Parcel_ref api_Parcel_into_ref(api_Parcel value, std_status *status);
+typedef struct api_Parcel_mut { api_Parcel_ref shared; } api_Parcel_mut;
+API_MUST_USE api_Parcel_mut api_Parcel_into_mut(api_Parcel value, std_status *status);
+void api_Parcel_ref_free(api_Parcel_ref value);
+typedef struct api_Peer_ref { std_ref raw; } api_Peer_ref;
+API_MUST_USE api_Peer_ref api_Peer_as_ref(api_Peer value);
+API_MUST_USE api_Peer api_Peer_clone_ref(api_Peer_ref value, std_status *status);
+typedef struct api_Peer_mut { api_Peer_ref shared; } api_Peer_mut;
+API_MUST_USE api_Peer_mut api_Peer_as_mut(api_Peer value);
+void api_Peer_ref_free(api_Peer_ref value);
+typedef struct api_Point_ref { std_ref raw; } api_Point_ref;
+API_MUST_USE api_Point_ref api_Point_as_ref(api_Point value);
+API_MUST_USE api_Point api_Point_clone_ref(api_Point_ref value, std_status *status);
+typedef struct api_Point_mut { api_Point_ref shared; } api_Point_mut;
+API_MUST_USE api_Point_mut api_Point_as_mut(api_Point value);
+void api_Point_ref_free(api_Point_ref value);
+typedef struct api_Reading_ref { std_ref raw; } api_Reading_ref;
+API_MUST_USE api_Reading_ref api_Reading_as_ref(api_Reading value);
+API_MUST_USE api_Reading api_Reading_clone_ref(api_Reading_ref value, std_status *status);
+typedef struct api_Reading_mut { api_Reading_ref shared; } api_Reading_mut;
+API_MUST_USE api_Reading_mut api_Reading_as_mut(api_Reading value);
+void api_Reading_ref_free(api_Reading_ref value);
+typedef struct api_Regs_ref { std_ref raw; } api_Regs_ref;
+API_MUST_USE api_Regs_ref api_Regs_as_ref(api_Regs value);
+API_MUST_USE api_Regs api_Regs_clone_ref(api_Regs_ref value, std_status *status);
+typedef struct api_Regs_mut { api_Regs_ref shared; } api_Regs_mut;
+API_MUST_USE api_Regs_mut api_Regs_as_mut(api_Regs value);
+void api_Regs_ref_free(api_Regs_ref value);
+typedef struct api_Score_ref { std_ref raw; } api_Score_ref;
+API_MUST_USE api_Score_ref api_Score_as_ref(api_Score value);
+API_MUST_USE api_Score api_Score_clone_ref(api_Score_ref value, std_status *status);
+typedef struct api_Score_mut { api_Score_ref shared; } api_Score_mut;
+API_MUST_USE api_Score_mut api_Score_as_mut(api_Score value);
+void api_Score_ref_free(api_Score_ref value);
+typedef struct api_Seat_ref { std_ref raw; } api_Seat_ref;
+API_MUST_USE api_Seat_ref api_Seat_into_ref(api_Seat value, std_status *status);
+API_MUST_USE api_Seat api_Seat_clone_ref(api_Seat_ref value, std_status *status);
+typedef struct api_Seat_mut { api_Seat_ref shared; } api_Seat_mut;
+API_MUST_USE api_Seat_mut api_Seat_into_mut(api_Seat value, std_status *status);
+void api_Seat_ref_free(api_Seat_ref value);
+typedef struct api_Span_ref { std_ref raw; } api_Span_ref;
+API_MUST_USE api_Span_ref api_Span_as_ref(api_Span value);
+API_MUST_USE api_Span api_Span_clone_ref(api_Span_ref value, std_status *status);
+typedef struct api_Span_mut { api_Span_ref shared; } api_Span_mut;
+API_MUST_USE api_Span_mut api_Span_as_mut(api_Span value);
+void api_Span_ref_free(api_Span_ref value);
+typedef struct api_Stamped_ref { std_ref raw; } api_Stamped_ref;
+API_MUST_USE api_Stamped_ref api_Stamped_as_ref(api_Stamped value);
+typedef struct api_Stamped_mut { api_Stamped_ref shared; } api_Stamped_mut;
+API_MUST_USE api_Stamped_mut api_Stamped_as_mut(api_Stamped value);
+void api_Stamped_ref_free(api_Stamped_ref value);
+typedef struct api_Walk_ref { std_ref raw; } api_Walk_ref;
+API_MUST_USE api_Walk_ref api_Walk_as_ref(api_Walk value);
+API_MUST_USE api_Walk api_Walk_clone_ref(api_Walk_ref value, std_status *status);
+typedef struct api_Walk_mut { api_Walk_ref shared; } api_Walk_mut;
+API_MUST_USE api_Walk_mut api_Walk_as_mut(api_Walk value);
+void api_Walk_ref_free(api_Walk_ref value);
+typedef struct api_Weighted_ref { std_ref raw; } api_Weighted_ref;
+API_MUST_USE api_Weighted_ref api_Weighted_as_ref(api_Weighted value);
+typedef struct api_Weighted_mut { api_Weighted_ref shared; } api_Weighted_mut;
+API_MUST_USE api_Weighted_mut api_Weighted_as_mut(api_Weighted value);
+void api_Weighted_ref_free(api_Weighted_ref value);
+typedef struct api_Window_ref { std_ref raw; } api_Window_ref;
+API_MUST_USE api_Window_ref api_Window_as_ref(api_Window value);
+API_MUST_USE api_Window api_Window_clone_ref(api_Window_ref value, std_status *status);
+typedef struct api_Window_mut { api_Window_ref shared; } api_Window_mut;
+API_MUST_USE api_Window_mut api_Window_as_mut(api_Window value);
+void api_Window_ref_free(api_Window_ref value);
+typedef struct api_Word_ref { std_ref raw; } api_Word_ref;
+API_MUST_USE api_Word_ref api_Word_as_ref(api_Word value);
+API_MUST_USE api_Word api_Word_clone_ref(api_Word_ref value, std_status *status);
+typedef struct api_Word_mut { api_Word_ref shared; } api_Word_mut;
+API_MUST_USE api_Word_mut api_Word_as_mut(api_Word value);
+void api_Word_ref_free(api_Word_ref value);
+typedef struct api_array_u8_3_ref { std_ref raw; } api_array_u8_3_ref;
+API_MUST_USE api_array_u8_3_ref api_array_u8_3_as_ref(api_array_u8_3 value);
+API_MUST_USE api_array_u8_3 api_array_u8_3_clone_ref(api_array_u8_3_ref value, std_status *status);
+typedef struct api_array_u8_3_mut { api_array_u8_3_ref shared; } api_array_u8_3_mut;
+API_MUST_USE api_array_u8_3_mut api_array_u8_3_as_mut(api_array_u8_3 value);
+void api_array_u8_3_ref_free(api_array_u8_3_ref value);
+typedef struct api_bytes_ref { std_ref raw; } api_bytes_ref;
+API_MUST_USE api_bytes_ref api_bytes_as_ref(std_buf value);
+API_MUST_USE std_buf api_bytes_clone_ref(api_bytes_ref value, std_status *status);
+void api_bytes_ref_free(api_bytes_ref value);
+typedef struct api_hash_set_PathEntry_ref { std_ref raw; } api_hash_set_PathEntry_ref;
+API_MUST_USE api_hash_set_PathEntry_ref api_hash_set_PathEntry_as_ref(api_vec_PathEntry value);
+void api_hash_set_PathEntry_ref_free(api_hash_set_PathEntry_ref value);
+typedef struct api_option_Reading_ref { std_ref raw; } api_option_Reading_ref;
+API_MUST_USE api_option_Reading_ref api_option_Reading_as_ref(api_option_Reading value);
+API_MUST_USE api_option_Reading api_option_Reading_clone_ref(api_option_Reading_ref value, std_status *status);
+typedef struct api_option_Reading_mut { api_option_Reading_ref shared; } api_option_Reading_mut;
+API_MUST_USE api_option_Reading_mut api_option_Reading_as_mut(api_option_Reading value);
+void api_option_Reading_ref_free(api_option_Reading_ref value);
+typedef struct api_slice_ByteFields_ref { std_ref raw; } api_slice_ByteFields_ref;
+API_MUST_USE api_slice_ByteFields_ref api_slice_ByteFields_as_ref(api_vec_ByteFields value);
+API_MUST_USE api_vec_ByteFields api_slice_ByteFields_clone_ref(api_slice_ByteFields_ref value, std_status *status);
+void api_slice_ByteFields_ref_free(api_slice_ByteFields_ref value);
+typedef struct api_slice_Fudged_ref { std_ref raw; } api_slice_Fudged_ref;
+API_MUST_USE api_slice_Fudged_ref api_slice_Fudged_into_ref(api_vec_Fudged value, std_status *status);
+API_MUST_USE api_vec_Fudged api_slice_Fudged_clone_ref(api_slice_Fudged_ref value, std_status *status);
+void api_slice_Fudged_ref_free(api_slice_Fudged_ref value);
+typedef struct api_slice_Label_ref { std_ref raw; } api_slice_Label_ref;
+API_MUST_USE api_slice_Label_ref api_slice_Label_as_ref(api_vec_Label value);
+API_MUST_USE api_vec_Label api_slice_Label_clone_ref(api_slice_Label_ref value, std_status *status);
+void api_slice_Label_ref_free(api_slice_Label_ref value);
+typedef struct api_slice_Point_ref { std_ref raw; } api_slice_Point_ref;
+API_MUST_USE api_slice_Point_ref api_slice_Point_as_ref(api_vec_Point value);
+API_MUST_USE api_vec_Point api_slice_Point_clone_ref(api_slice_Point_ref value, std_status *status);
+void api_slice_Point_ref_free(api_slice_Point_ref value);
+typedef struct api_slice_Ticket_ref { std_ref raw; } api_slice_Ticket_ref;
+API_MUST_USE api_slice_Ticket_ref api_slice_Ticket_as_ref(api_vec_Ticket value);
+API_MUST_USE api_vec_Ticket api_slice_Ticket_clone_ref(api_slice_Ticket_ref value, std_status *status);
+void api_slice_Ticket_ref_free(api_slice_Ticket_ref value);
+typedef struct api_slice_bytes_ref { std_ref raw; } api_slice_bytes_ref;
+API_MUST_USE api_slice_bytes_ref api_slice_bytes_as_ref(api_vec_bytes value);
+API_MUST_USE api_vec_bytes api_slice_bytes_clone_ref(api_slice_bytes_ref value, std_status *status);
+void api_slice_bytes_ref_free(api_slice_bytes_ref value);
+typedef struct api_slice_i64_ref { std_ref raw; } api_slice_i64_ref;
+API_MUST_USE api_slice_i64_ref api_slice_i64_as_ref(api_vec_i64 value);
+API_MUST_USE api_vec_i64 api_slice_i64_clone_ref(api_slice_i64_ref value, std_status *status);
+void api_slice_i64_ref_free(api_slice_i64_ref value);
+typedef struct api_slice_string_ref { std_ref raw; } api_slice_string_ref;
+API_MUST_USE api_slice_string_ref api_slice_string_as_ref(api_vec_string value);
+API_MUST_USE api_vec_string api_slice_string_clone_ref(api_slice_string_ref value, std_status *status);
+void api_slice_string_ref_free(api_slice_string_ref value);
+typedef struct api_slice_u32_ref { std_ref raw; } api_slice_u32_ref;
+API_MUST_USE api_slice_u32_ref api_slice_u32_as_ref(api_vec_u32 value);
+API_MUST_USE api_vec_u32 api_slice_u32_clone_ref(api_slice_u32_ref value, std_status *status);
+void api_slice_u32_ref_free(api_slice_u32_ref value);
+typedef struct api_string_ref { std_ref raw; } api_string_ref;
+API_MUST_USE api_string_ref api_string_as_ref(std_buf value);
+API_MUST_USE std_buf api_string_clone_ref(api_string_ref value, std_status *status);
+void api_string_ref_free(api_string_ref value);
+typedef struct api_tuple_vec_u8_ref { std_ref raw; } api_tuple_vec_u8_ref;
+API_MUST_USE api_tuple_vec_u8_ref api_tuple_vec_u8_as_ref(api_tuple_bytes value);
+API_MUST_USE api_tuple_bytes api_tuple_vec_u8_clone_ref(api_tuple_vec_u8_ref value, std_status *status);
+typedef struct api_tuple_vec_u8_mut { api_tuple_vec_u8_ref shared; } api_tuple_vec_u8_mut;
+API_MUST_USE api_tuple_vec_u8_mut api_tuple_vec_u8_as_mut(api_tuple_bytes value);
+void api_tuple_vec_u8_ref_free(api_tuple_vec_u8_ref value);
+typedef struct api_tuple_vec_u8_u32_ref { std_ref raw; } api_tuple_vec_u8_u32_ref;
+API_MUST_USE api_tuple_vec_u8_u32_ref api_tuple_vec_u8_u32_as_ref(api_tuple_bytes_u32 value);
+API_MUST_USE api_tuple_bytes_u32 api_tuple_vec_u8_u32_clone_ref(api_tuple_vec_u8_u32_ref value, std_status *status);
+typedef struct api_tuple_vec_u8_u32_mut { api_tuple_vec_u8_u32_ref shared; } api_tuple_vec_u8_u32_mut;
+API_MUST_USE api_tuple_vec_u8_u32_mut api_tuple_vec_u8_u32_as_mut(api_tuple_bytes_u32 value);
+void api_tuple_vec_u8_u32_ref_free(api_tuple_vec_u8_u32_ref value);
+typedef struct api_u32_ref { std_ref raw; } api_u32_ref;
+API_MUST_USE api_u32_ref api_u32_as_ref(uint32_t value);
+API_MUST_USE uint32_t api_u32_clone_ref(api_u32_ref value, std_status *status);
+typedef struct api_u32_mut { api_u32_ref shared; } api_u32_mut;
+API_MUST_USE api_u32_mut api_u32_as_mut(uint32_t value);
+void api_u32_ref_free(api_u32_ref value);
+typedef struct api_vec_Point_ref { std_ref raw; } api_vec_Point_ref;
+API_MUST_USE api_vec_Point_ref api_vec_Point_as_ref(api_vec_Point value);
+API_MUST_USE api_vec_Point api_vec_Point_clone_ref(api_vec_Point_ref value, std_status *status);
+void api_vec_Point_ref_free(api_vec_Point_ref value);
+typedef struct api_vec_u8_ref { std_ref raw; } api_vec_u8_ref;
+API_MUST_USE api_vec_u8_ref api_vec_u8_as_ref(std_buf value);
+API_MUST_USE std_buf api_vec_u8_clone_ref(api_vec_u8_ref value, std_status *status);
+void api_vec_u8_ref_free(api_vec_u8_ref value);
+typedef struct api_ByteFields_arg {
+	bool is_view;
+	union {
+		api_ByteFields view;
+		api_ByteFields_ref loan;
+	};
+} api_ByteFields_arg;
+typedef struct api_Label_arg {
+	bool is_view;
+	union {
+		api_Label view;
+		api_Label_ref loan;
+	};
+} api_Label_arg;
+typedef struct api_Span_arg {
+	bool is_view;
+	union {
+		api_Span view;
+		api_Span_ref loan;
+	};
+} api_Span_arg;
+typedef struct api_bytes_arg {
+	bool is_view;
+	union {
+		std_buf view;
+		std_bytes_ref loan;
+	};
+} api_bytes_arg;
+typedef struct api_slice_ByteFields_arg {
+	bool is_view;
+	union {
+		api_vec_ByteFields view;
+		api_slice_ByteFields_ref loan;
+	};
+} api_slice_ByteFields_arg;
+typedef struct api_slice_Point_arg {
+	bool is_view;
+	union {
+		api_vec_Point view;
+		api_slice_Point_ref loan;
+	};
+} api_slice_Point_arg;
+typedef struct api_slice_bytes_arg {
+	bool is_view;
+	union {
+		api_vec_bytes view;
+		api_slice_bytes_ref loan;
+	};
+} api_slice_bytes_arg;
+typedef struct api_slice_i64_arg {
+	bool is_view;
+	union {
+		api_vec_i64 view;
+		api_slice_i64_ref loan;
+	};
+} api_slice_i64_arg;
+typedef struct api_slice_string_arg {
+	bool is_view;
+	union {
+		api_vec_string view;
+		api_slice_string_ref loan;
+	};
+} api_slice_string_arg;
+typedef struct api_slice_u32_arg {
+	bool is_view;
+	union {
+		api_vec_u32 view;
+		api_slice_u32_ref loan;
+	};
+} api_slice_u32_arg;
+typedef struct api_str_arg {
+	bool is_view;
+	union {
+		std_buf view;
+		std_str_ref loan;
+	};
+} api_str_arg;
 typedef struct api_Counter_slot api_Counter_slot;
 typedef struct api_Counter_future {
 	bool (*poll)(void *data, std_waker waker, api_Counter_slot *slot);
@@ -1777,6 +2430,12 @@ typedef struct api_vec_u8_future {
 	void *data;
 } api_vec_u8_future;
 void api_vec_u8_slot_set(api_vec_u8_slot *slot, std_buf value);
+#endif
+#ifndef API_H_CRATE_API
+#define API_H_CRATE_API
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define API_LIMIT ((uint64_t)1000ULL)
 #define API_FAR ((int64_t)9223372036854775807LL)
 #if UINTPTR_MAX == 0xFFFFFFFFu
@@ -1792,16 +2451,19 @@ void api_Parcel_free(api_Parcel *self);
 void api_Needle_f32_free(api_Needle_f32 *self);
 void api_Weighted_free(api_Weighted *self);
 uint64_t api_Weighted_total(const api_Weighted *self);
+uint64_t api_Weighted_total_ref(api_Weighted_ref self, std_status *status);
 void api_Stamped_free(api_Stamped *self);
 uint64_t api_Stamped_total(const api_Stamped *self);
+uint64_t api_Stamped_total_ref(api_Stamped_ref self, std_status *status);
 void api_CancellationError_free(api_CancellationError *self);
 void api_Packet_free(api_Packet *self);
 void api_Packet_advance(api_Packet *self);
+void api_Packet_advance_ref(api_Packet_mut self, std_status *status);
 void api_PacketBatch_free(api_PacketBatch *self);
 void api_Hasher_free(api_Hasher *self);
-void api_Size_free(api_Size *self);
-bool api_Size_eq(const api_Size *a, const api_Size *b);
-API_MUST_USE std_buf api_Size_debug(const api_Size *self);
+void api_IdKey_free(api_IdKey *self);
+bool api_IdKey_eq(const api_IdKey *a, const api_IdKey *b, std_status *status);
+uint64_t api_IdKey_hash(const api_IdKey *self, std_status *status);
 void api_Point_free(api_Point *self);
 bool api_Point_eq(const api_Point *a, const api_Point *b);
 API_MUST_USE std_buf api_Point_debug(const api_Point *self);
@@ -1819,6 +2481,7 @@ void api_Reading_free(api_Reading *self);
 bool api_Reading_eq(const api_Reading *a, const api_Reading *b);
 API_MUST_USE std_buf api_Reading_debug(const api_Reading *self);
 API_MUST_USE api_option_Reading api_Reading_next(const api_Reading *self);
+API_MUST_USE api_option_Reading api_Reading_next_ref(api_Reading_ref self, std_status *status);
 void api_Packaged_free(api_Packaged *self);
 bool api_Packaged_eq(const api_Packaged *a, const api_Packaged *b);
 API_MUST_USE std_buf api_Packaged_debug(const api_Packaged *self);
@@ -1828,6 +2491,7 @@ void api_Atlas_free(api_Atlas *self);
 bool api_Atlas_eq(const api_Atlas *a, const api_Atlas *b);
 API_MUST_USE std_buf api_Atlas_debug(const api_Atlas *self);
 API_MUST_USE api_Atlas api_Atlas_with(const api_Atlas *self, std_buf name, api_Point at);
+API_MUST_USE api_Atlas api_Atlas_with_ref(const api_Atlas *self, api_str_arg name, api_Point at, std_status *status);
 void api_Span_free(api_Span *self);
 bool api_Span_eq(const api_Span *a, const api_Span *b);
 API_MUST_USE std_buf api_Span_debug(const api_Span *self);
@@ -1835,6 +2499,7 @@ void api_Window_free(api_Window *self);
 bool api_Window_eq(const api_Window *a, const api_Window *b);
 API_MUST_USE std_buf api_Window_debug(const api_Window *self);
 bool api_Window_contains(const api_Window *self, uint64_t n);
+bool api_Window_contains_ref(api_Window_ref self, uint64_t n, std_status *status);
 bool api_Ticket_eq(const api_Ticket *a, const api_Ticket *b);
 API_MUST_USE std_buf api_Ticket_debug(const api_Ticket *self);
 api_Ticket api_Ticket_new(uint32_t number);
@@ -1845,6 +2510,7 @@ void api_Seat_free(api_Seat *self);
 bool api_Seat_eq(const api_Seat *a, const api_Seat *b, std_status *status);
 API_MUST_USE std_buf api_Seat_debug(const api_Seat *self, std_status *status);
 uint64_t api_Seat_count(const api_Seat *self, std_status *status);
+uint64_t api_Seat_count_ref(api_Seat_ref self, std_status *status);
 bool api_Stamp_eq(const api_Stamp *a, const api_Stamp *b);
 int8_t api_Stamp_partial_cmp(const api_Stamp *a, const api_Stamp *b);
 int8_t api_Stamp_cmp(const api_Stamp *a, const api_Stamp *b);
@@ -1888,39 +2554,53 @@ API_MUST_USE std_buf api_Score_debug(const api_Score *self);
 api_Score api_Score_of(uint64_t count);
 uint64_t api_Score_count(const api_Score *self);
 void api_Score_add(api_Score *self, api_Score other);
+void api_Score_add_ref(api_Score_mut self, api_Score other, std_status *status);
 api_Score api_Score_doubled(const api_Score *self);
 uint64_t api_Score_take(api_Score *self);
+uint64_t api_Score_take_ref(api_Score_mut self, std_status *status);
 uint64_t api_Score_note(api_Score *self, const api_Mark *mark, std_status *status);
+uint64_t api_Score_note_ref(api_Score_mut self, const api_Mark *mark, std_status *status);
 void api_Score_absorb(api_Score *self, api_Score other, api_Score *other_out, uint64_t *out0, uint64_t *out1);
+void api_Score_absorb_ref(api_Score_mut self, api_Score_mut other, uint64_t *out0, uint64_t *out1, std_status *status);
 bool api_Hits_eq(const api_Hits *a, const api_Hits *b);
 API_MUST_USE std_buf api_Hits_debug(const api_Hits *self);
 api_Hits api_Hits_default(void);
 uint64_t api_Hits_hits_get(const api_Hits *self);
 void api_Hits_hits_set(api_Hits *self, uint64_t value);
+void api_Hits_hits_set_ref(api_Hits_mut self, uint64_t value, std_status *status);
 uint64_t api_Hits_misses_get(const api_Hits *self);
 void api_Hits_misses_set(api_Hits *self, uint64_t value);
+void api_Hits_misses_set_ref(api_Hits_mut self, uint64_t value, std_status *status);
 api_Hits api_Hits_of(uint64_t hits, uint64_t misses);
 void api_Hits_add(api_Hits *self, api_Hits other);
+void api_Hits_add_ref(api_Hits_mut self, api_Hits other, std_status *status);
 bool api_Hits_eq_(api_Hits *self, api_Hits other);
+bool api_Hits_eq_ref(api_Hits_mut self, api_Hits other, std_status *status);
 bool api_Regs_eq(const api_Regs *a, const api_Regs *b);
 API_MUST_USE std_buf api_Regs_debug(const api_Regs *self);
 uint16_t api_Regs_fcw_get(const api_Regs *self);
 void api_Regs_fcw_set(api_Regs *self, uint16_t value);
+void api_Regs_fcw_set_ref(api_Regs_mut self, uint16_t value, std_status *status);
 uint64_t api_Regs_wide_get(const api_Regs *self);
 void api_Regs_wide_set(api_Regs *self, uint64_t value);
+void api_Regs_wide_set_ref(api_Regs_mut self, uint64_t value, std_status *status);
 api_Point api_Regs_at_get(const api_Regs *self);
 void api_Regs_at_set(api_Regs *self, api_Point value);
+void api_Regs_at_set_ref(api_Regs_mut self, api_Point value, std_status *status);
 uint8_t api_Regs_tag_get(const api_Regs *self);
 void api_Regs_tag_set(api_Regs *self, uint8_t value);
+void api_Regs_tag_set_ref(api_Regs_mut self, uint8_t value, std_status *status);
 api_Regs api_Regs_new(uint16_t fcw, uint64_t wide, api_Point at);
 uint8_t api_Regs_seed(const api_Regs *self);
 bool api_Extent_eq(const api_Extent *a, const api_Extent *b);
 API_MUST_USE std_buf api_Extent_debug(const api_Extent *self);
 uint64_t api_Extent_start_get(const api_Extent *self);
 void api_Extent_start_set(api_Extent *self, uint64_t value);
+void api_Extent_start_set_ref(api_Extent_mut self, uint64_t value, std_status *status);
 api_Extent api_Extent_new(uint64_t start, uint64_t len);
 uint64_t api_Extent_end(const api_Extent *self);
 uint64_t api_Extent_slide(api_Extent *self, uint64_t by);
+uint64_t api_Extent_slide_ref(api_Extent_mut self, uint64_t by, std_status *status);
 void api_Badged_free(api_Badged *self);
 bool api_Badged_eq(const api_Badged *a, const api_Badged *b, std_status *status);
 API_MUST_USE api_Badged api_Badged_default(void);
@@ -1988,7 +2668,9 @@ void api_Peer_free(api_Peer *self);
 bool api_Peer_eq(const api_Peer *a, const api_Peer *b);
 API_MUST_USE std_buf api_Peer_debug(const api_Peer *self);
 API_MUST_USE api_vec_string api_Peer_aliases(const api_Peer *self);
+API_MUST_USE api_vec_string api_Peer_aliases_ref(api_Peer_ref self, std_status *status);
 API_MUST_USE api_Peer api_Peer_next(const api_Peer *self, std_buf name);
+API_MUST_USE api_Peer api_Peer_next_ref(api_Peer_ref self, api_str_arg name, std_status *status);
 void api_Shadowed_free(api_Shadowed *self);
 bool api_Shadowed_eq(const api_Shadowed *a, const api_Shadowed *b);
 API_MUST_USE std_buf api_Shadowed_debug(const api_Shadowed *self);
@@ -2060,6 +2742,7 @@ bool api_Walk_eq(const api_Walk *a, const api_Walk *b);
 API_MUST_USE std_buf api_Walk_debug(const api_Walk *self);
 API_MUST_USE api_Walk api_Walk_default(void);
 uint32_t api_Walk_step(api_Walk *self, uint32_t n, std_buf last);
+uint32_t api_Walk_step_ref(api_Walk_mut self, uint32_t n, api_str_arg last, std_status *status);
 void api_Cell_free(api_Cell *self);
 bool api_Cell_eq(const api_Cell *a, const api_Cell *b);
 uint64_t api_Cell_hash(const api_Cell *self);
@@ -2067,6 +2750,25 @@ API_MUST_USE std_buf api_Cell_debug(const api_Cell *self);
 void api_Grid_free(api_Grid *self);
 bool api_Grid_eq(const api_Grid *a, const api_Grid *b);
 API_MUST_USE std_buf api_Grid_debug(const api_Grid *self);
+void api_Tagged_free(api_Tagged *self);
+bool api_Tagged_eq(const api_Tagged *a, const api_Tagged *b);
+uint64_t api_Tagged_hash(const api_Tagged *self);
+int8_t api_Tagged_partial_cmp(const api_Tagged *a, const api_Tagged *b);
+int8_t api_Tagged_cmp(const api_Tagged *a, const api_Tagged *b);
+API_MUST_USE std_buf api_Tagged_debug(const api_Tagged *self);
+void api_TaggedOuter_free(api_TaggedOuter *self);
+bool api_TaggedOuter_eq(const api_TaggedOuter *a, const api_TaggedOuter *b);
+uint64_t api_TaggedOuter_hash(const api_TaggedOuter *self);
+void api_PathEntry_free(api_PathEntry *self);
+bool api_PathEntry_eq(const api_PathEntry *a, const api_PathEntry *b);
+uint64_t api_PathEntry_hash(const api_PathEntry *self);
+void api_KeyFields_free(api_KeyFields *self);
+bool api_KeyFields_eq(const api_KeyFields *a, const api_KeyFields *b);
+uint64_t api_KeyFields_hash(const api_KeyFields *self);
+void api_KeyRef_free(api_KeyRef *self);
+bool api_KeyRef_eq(const api_KeyRef *a, const api_KeyRef *b, std_status *status);
+uint64_t api_KeyRef_hash(const api_KeyRef *self, std_status *status);
+api_Word api_Word_fixed(void);
 void api_polar_Point_free(api_polar_Point *self);
 bool api_polar_Point_eq(const api_polar_Point *a, const api_polar_Point *b);
 API_MUST_USE std_buf api_polar_Point_debug(const api_polar_Point *self);
@@ -2119,15 +2821,6 @@ void api_clash_Underscored_free(api_clash_Underscored *self);
 bool api_clash_Underscored_eq(const api_clash_Underscored *a, const api_clash_Underscored *b);
 API_MUST_USE std_buf api_clash_Underscored_debug(const api_clash_Underscored *self);
 api_clash_Underscored api_clash_Underscored_default(void);
-void api_tls_policy_Lifetime_free(api_tls_policy_Lifetime *self);
-bool api_tls_policy_Lifetime_eq(const api_tls_policy_Lifetime *a, const api_tls_policy_Lifetime *b);
-API_MUST_USE std_buf api_tls_policy_Lifetime_debug(const api_tls_policy_Lifetime *self);
-bool api_IoErrorKind_eq(const api_IoErrorKind *a, const api_IoErrorKind *b);
-uint64_t api_IoErrorKind_hash(const api_IoErrorKind *self);
-int8_t api_IoErrorKind_partial_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
-int8_t api_IoErrorKind_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
-API_MUST_USE std_buf api_IoErrorKind_to_string(const api_IoErrorKind *self);
-API_MUST_USE std_buf api_IoErrorKind_debug(const api_IoErrorKind *self);
 void api_Core_free(api_Core *self);
 void api_Choice_free(api_Choice *self);
 void api_Array_free(api_Array *self);
@@ -2136,6 +2829,7 @@ void api_Placement_free(api_Placement *self);
 bool api_Shape_eq(const api_Shape *a, const api_Shape *b);
 API_MUST_USE std_buf api_Shape_debug(const api_Shape *self);
 api_option_Shape api_Shape_value_of(std_buf name);
+api_option_Shape api_Shape_value_of_ref(api_str_arg name, std_status *status);
 API_MUST_USE api_vec_Shape api_Shape_ALL(void);
 API_MUST_USE api_vec_Shape api_Shape_BOTH(void);
 void api_Event_free(api_Event *self);
@@ -2145,25 +2839,35 @@ void api_Clash_free(api_Clash *self);
 bool api_Clash_eq(const api_Clash *a, const api_Clash *b);
 API_MUST_USE std_buf api_Clash_debug(const api_Clash *self);
 api_option_Point api_Clash_point(const api_Clash *self);
+api_option_Point api_Clash_point_ref(api_Clash_ref self, std_status *status);
 API_MUST_USE api_Clash api_Clash_of(double value);
 API_MUST_USE std_buf api_Clash_bytes(const api_Clash *self);
+API_MUST_USE std_buf api_Clash_bytes_ref(api_Clash_ref self, std_status *status);
 API_MUST_USE api_Reading api_Clash_reading(const api_Clash *self, uint32_t kotlin);
+API_MUST_USE api_Reading api_Clash_reading_ref(api_Clash_ref self, uint32_t kotlin, std_status *status);
 API_MUST_USE api_vec_vec_u32 api_Clash_listed(api_vec_u32 java, uint32_t kotlin, uint32_t *kotlin_out);
+API_MUST_USE api_vec_vec_u32 api_Clash_listed_ref(api_vec_u32 java, api_u32_mut kotlin, std_status *status);
 typedef struct api_Clash_after_future api_Clash_after_future;
 API_MUST_USE api_Clash_after_future *api_Clash_after(std_foreign_future first, double kotlin);
 API_MUST_USE std_poll api_Clash_after_start(std_foreign_future first, double kotlin, api_Clash *out, api_Clash_after_future **future);
 API_MUST_USE std_poll api_Clash_after_poll(api_Clash_after_future *future, std_waker waker, api_Clash *out);
 void api_Clash_after_future_free(api_Clash_after_future *future);
 API_MUST_USE std_buf api_Clash_joined(const api_Clash *self, std_buf lent, std_buf owned, std_buf maybe);
+API_MUST_USE std_buf api_Clash_joined_ref(api_Clash_ref self, api_bytes_arg lent, std_buf owned, std_buf maybe, std_status *status);
 typedef struct api_Clash_tagged_future api_Clash_tagged_future;
 API_MUST_USE api_Clash_tagged_future *api_Clash_tagged(const api_Clash *self, std_buf tag);
 API_MUST_USE std_poll api_Clash_tagged_start(const api_Clash *self, std_buf tag, std_buf *out, api_Clash_tagged_future **future);
 API_MUST_USE std_poll api_Clash_tagged_poll(api_Clash_tagged_future *future, std_waker waker, std_buf *out);
 void api_Clash_tagged_future_free(api_Clash_tagged_future *future);
+API_MUST_USE api_Clash_tagged_future *api_Clash_tagged_ref(api_Clash_ref self, std_str_ref tag, std_status *status);
+API_MUST_USE std_poll api_Clash_tagged_start_ref(api_Clash_ref self, std_str_ref tag, std_buf *out, api_Clash_tagged_future **future, std_status *status);
 api_Stamp api_Clash_stamp(const api_Clash *self, uint64_t kotlin);
+api_Stamp api_Clash_stamp_ref(api_Clash_ref self, uint64_t kotlin, std_status *status);
 api_Moment api_Clash_moment(const api_Clash *self, uint64_t kotlin);
+api_Moment api_Clash_moment_ref(api_Clash_ref self, uint64_t kotlin, std_status *status);
 API_MUST_USE api_Clash api_Clash_at(api_Point api);
 API_MUST_USE std_buf api_Clash_describe(const api_Clash *self, std_buf text, uint32_t n, api_Shape shape, uint32_t out_, uint32_t *out_out);
+API_MUST_USE std_buf api_Clash_describe_ref(api_Clash_ref self, api_str_arg text, uint32_t n, api_Shape shape, api_u32_mut out_, std_status *status);
 void api_Stage_free(api_Stage *self);
 bool api_Stage_eq(const api_Stage *a, const api_Stage *b);
 API_MUST_USE std_buf api_Stage_debug(const api_Stage *self);
@@ -2207,9 +2911,15 @@ void api_Lamp_free(api_Lamp *self);
 bool api_Lamp_eq(const api_Lamp *a, const api_Lamp *b);
 API_MUST_USE std_buf api_Lamp_debug(const api_Lamp *self);
 bool api_Lamp_toggle(api_Lamp *self);
+bool api_Lamp_toggle_ref(api_Lamp_mut self, std_status *status);
 void api_Marks_free(api_Marks *self);
 bool api_Marks_eq(const api_Marks *a, const api_Marks *b);
 API_MUST_USE std_buf api_Marks_debug(const api_Marks *self);
+void api_TagChoice_free(api_TagChoice *self);
+bool api_TagChoice_eq(const api_TagChoice *a, const api_TagChoice *b);
+uint64_t api_TagChoice_hash(const api_TagChoice *self);
+bool api_TagAlias_eq(const api_TagAlias *a, const api_TagAlias *b);
+uint64_t api_TagAlias_hash(const api_TagAlias *self);
 void api_clash_Candidate_free(api_clash_Candidate *self);
 bool api_clash_Candidate_eq(const api_clash_Candidate *a, const api_clash_Candidate *b);
 API_MUST_USE std_buf api_clash_Candidate_debug(const api_clash_Candidate *self);
@@ -2237,11 +2947,6 @@ void api_clash_Tank_awaited_future_free(api_clash_Tank_awaited_future *future);
 void api_clash_Shift_free(api_clash_Shift_ *self);
 bool api_clash_Shift_eq(const api_clash_Shift_ *a, const api_clash_Shift_ *b);
 API_MUST_USE std_buf api_clash_Shift_debug(const api_clash_Shift_ *self);
-bool api_Level_eq(const api_Level *a, const api_Level *b);
-uint64_t api_Level_hash(const api_Level *self);
-int8_t api_Level_partial_cmp(const api_Level *a, const api_Level *b);
-int8_t api_Level_cmp(const api_Level *a, const api_Level *b);
-API_MUST_USE std_buf api_Level_to_string(const api_Level *self);
 void api_Board_free(api_Board *self);
 void api_Board_drop(api_Board *self, std_status *status);
 static inline api_Board_ref api_Board_as_ref(const api_Board *self) {
@@ -2275,6 +2980,7 @@ API_MUST_USE std_buf api_Draft_title_get(const api_Draft *self, std_status *stat
 void api_Draft_title_set(api_Draft *self, std_buf value, std_status *status);
 uint32_t api_Draft_lines(const api_Draft *self, std_status *status);
 void api_Draft_write(api_Draft *self, std_buf line, std_status *status);
+void api_Draft_write_ref(api_Draft *self, api_str_arg line, std_status *status);
 void api_Filed_Receipt_free(api_Filed_Receipt *self);
 void api_Filed_Receipt_drop(api_Filed_Receipt *self, std_status *status);
 API_MUST_USE api_Filed_Receipt *api_Filed_Receipt_clone(const api_Filed_Receipt *self, std_status *status);
@@ -2294,7 +3000,7 @@ uint16_t api_Pad_u16_tag_ref(api_Pad_u16_ref self, std_status *status);
 uint16_t api_Pad_u16_title(const api_Pad_u16 *self, std_status *status);
 uint16_t api_Pad_u16_title_ref(api_Pad_u16_ref self, std_status *status);
 API_MUST_USE std_buf api_Pad_u16_title_get(const api_Pad_u16 *self, std_status *status);
-API_MUST_USE std_buf api_Pad_u16_title_get_ref(api_Pad_u16_ref self, std_status *status);
+api_string_ref api_Pad_u16_title_get_ref(api_Pad_u16_ref self, std_status *status);
 uint32_t api_Pad_u16_lines(const api_Pad_u16 *self, std_status *status);
 uint32_t api_Pad_u16_lines_ref(api_Pad_u16_ref self, std_status *status);
 API_MUST_USE std_buf api_Pad_u16_describe(const api_Pad_u16 *self, std_status *status);
@@ -2312,7 +3018,7 @@ API_MUST_USE api_Pad_u8 *api_Pad_u8_small(void);
 API_MUST_USE std_buf api_Pad_u8_describe(const api_Pad_u8 *self, std_status *status);
 API_MUST_USE std_buf api_Pad_u8_describe_ref(api_Pad_u8_ref self, std_status *status);
 API_MUST_USE std_buf api_Pad_u8_title_get(const api_Pad_u8 *self, std_status *status);
-API_MUST_USE std_buf api_Pad_u8_title_get_ref(api_Pad_u8_ref self, std_status *status);
+api_string_ref api_Pad_u8_title_get_ref(api_Pad_u8_ref self, std_status *status);
 uint32_t api_Pad_u8_lines(const api_Pad_u8 *self, std_status *status);
 uint32_t api_Pad_u8_lines_ref(api_Pad_u8_ref self, std_status *status);
 void api_Layered_free(api_Layered *self);
@@ -2326,7 +3032,7 @@ static inline api_Layered_mut api_Layered_as_mut(api_Layered *self) {
 }
 API_MUST_USE api_Layered *api_Layered_new(void);
 API_MUST_USE std_buf api_Layered_title_get(const api_Layered *self, std_status *status);
-API_MUST_USE std_buf api_Layered_title_get_ref(api_Layered_ref self, std_status *status);
+api_string_ref api_Layered_title_get_ref(api_Layered_ref self, std_status *status);
 uint32_t api_Layered_lines(const api_Layered *self, std_status *status);
 uint32_t api_Layered_lines_ref(api_Layered_ref self, std_status *status);
 void api_Marker_free(api_Marker *self);
@@ -2340,6 +3046,7 @@ static inline api_Marker_mut api_Marker_as_mut(api_Marker *self) {
 	return borrowed;
 }
 API_MUST_USE api_Marker *api_Marker_new(std_buf label, int32_t x, int32_t y);
+API_MUST_USE api_Marker *api_Marker_new_ref(api_str_arg label, int32_t x, int32_t y, std_status *status);
 API_MUST_USE std_buf api_Marker_label(const api_Marker *self, std_status *status);
 API_MUST_USE std_buf api_Marker_label_ref(api_Marker_ref self, std_status *status);
 int32_t api_Marker_x(const api_Marker *self, std_status *status);
@@ -2420,6 +3127,8 @@ API_MUST_USE api_Feed_next_future *api_Feed_next(api_Feed *self, std_status *sta
 API_MUST_USE std_poll api_Feed_next_start(api_Feed *self, std_buf *out, api_Error *err, api_Feed_next_future **future, std_status *status);
 API_MUST_USE std_poll api_Feed_next_poll(api_Feed_next_future *future, std_waker waker, std_buf *out, api_Error *err);
 void api_Feed_next_future_free(api_Feed_next_future *future);
+API_MUST_USE api_Feed_next_future *api_Feed_next_ref(api_Feed_mut self, std_status *status);
+API_MUST_USE std_poll api_Feed_next_start_ref(api_Feed_mut self, std_buf *out, api_Error *err, api_Feed_next_future **future, std_status *status);
 void api_Countdown_free(api_Countdown *self);
 void api_Countdown_drop(api_Countdown *self, std_status *status);
 static inline api_Countdown_ref api_Countdown_as_ref(const api_Countdown *self) {
@@ -2437,6 +3146,8 @@ API_MUST_USE api_Countdown_next_future *api_Countdown_next(api_Countdown *self, 
 API_MUST_USE std_poll api_Countdown_next_start(api_Countdown *self, api_option_u32 *out, api_Countdown_next_future **future, std_status *status);
 API_MUST_USE std_poll api_Countdown_next_poll(api_Countdown_next_future *future, std_waker waker, api_option_u32 *out);
 void api_Countdown_next_future_free(api_Countdown_next_future *future);
+API_MUST_USE api_Countdown_next_future *api_Countdown_next_ref(api_Countdown_mut self, std_status *status);
+API_MUST_USE std_poll api_Countdown_next_start_ref(api_Countdown_mut self, api_option_u32 *out, api_Countdown_next_future **future, std_status *status);
 void api_Retired_free(api_Retired *self);
 void api_Retired_drop(api_Retired *self, std_status *status);
 static inline api_Retired_ref api_Retired_as_ref(const api_Retired *self) {
@@ -2453,6 +3164,8 @@ API_MUST_USE api_Retired_next_future *api_Retired_next(api_Retired *self, std_st
 API_MUST_USE std_poll api_Retired_next_start(api_Retired *self, api_option_u32 *out, api_Retired_next_future **future, std_status *status);
 API_MUST_USE std_poll api_Retired_next_poll(api_Retired_next_future *future, std_waker waker, api_option_u32 *out);
 void api_Retired_next_future_free(api_Retired_next_future *future);
+API_MUST_USE api_Retired_next_future *api_Retired_next_ref(api_Retired_mut self, std_status *status);
+API_MUST_USE std_poll api_Retired_next_start_ref(api_Retired_mut self, api_option_u32 *out, api_Retired_next_future **future, std_status *status);
 void api_Folio_free(api_Folio *self);
 void api_Folio_drop(api_Folio *self, std_status *status);
 static inline api_Folio_ref api_Folio_as_ref(const api_Folio *self) {
@@ -2480,9 +3193,26 @@ api_Hasp_ref api_Folio_hasp_get_ref(api_Folio_ref self, std_status *status);
 void api_Folio_hasp_set(api_Folio *self, api_Hasp *value, std_status *status);
 void api_Folio_hasp_set_ref(api_Folio_mut self, api_Hasp *value, std_status *status);
 API_MUST_USE api_Hasp *api_Folio_dock_get(const api_Folio *self, std_status *status);
+api_Hasp_ref api_Folio_dock_get_ref(api_Folio_ref self, std_status *status);
 API_MUST_USE api_Folio *api_Folio_new(uint16_t page, std_buf title);
+API_MUST_USE api_Folio *api_Folio_new_ref(uint16_t page, api_str_arg title, std_status *status);
 uint8_t api_Folio_seed(const api_Folio *self, std_status *status);
 uint8_t api_Folio_seed_ref(api_Folio_ref self, std_status *status);
+void api_Moor_free(api_Moor *self);
+void api_Moor_drop(api_Moor *self, std_status *status);
+static inline api_Moor_ref api_Moor_as_ref(const api_Moor *self) {
+	api_Moor_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Moor_mut api_Moor_as_mut(api_Moor *self) {
+	api_Moor_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Hasp *api_Moor_hasp_get(const api_Moor *self, std_status *status);
+api_Hasp_ref api_Moor_hasp_get_ref(api_Moor_ref self, std_status *status);
+API_MUST_USE api_Moor *api_Moor_new(bool set);
+void api_Moor_reset(api_Moor *self, std_status *status);
+void api_Moor_reset_ref(api_Moor_mut self, std_status *status);
 void api_Logger_free(api_Logger *self);
 static inline api_Logger_ref api_Logger_as_ref(const api_Logger *self) {
 	api_Logger_ref borrowed = { { self, 0, NULL, 0 } };
@@ -2494,9 +3224,9 @@ static inline api_Logger_mut api_Logger_as_mut(api_Logger *self) {
 }
 API_MUST_USE api_Logger *api_Logger_new(api_Log sink);
 bool api_Logger_write(const api_Logger *self, std_buf line, std_status *status);
-bool api_Logger_write_ref(api_Logger_ref self, std_buf line, std_status *status);
+bool api_Logger_write_ref(api_Logger_ref self, api_str_arg line, std_status *status);
 bool api_Logger_write_from_thread(const api_Logger *self, std_buf line, std_status *status);
-bool api_Logger_write_from_thread_ref(api_Logger_ref self, std_buf line, std_status *status);
+bool api_Logger_write_from_thread_ref(api_Logger_ref self, api_str_arg line, std_status *status);
 void api_Journal_free(api_Journal *self);
 void api_Journal_drop(api_Journal *self, std_status *status);
 static inline api_Journal_ref api_Journal_as_ref(const api_Journal *self) {
@@ -2511,7 +3241,7 @@ API_MUST_USE api_Journal *api_Journal_new(api_Log sink);
 void api_Journal_redirect(api_Journal *self, api_Log sink, std_status *status);
 void api_Journal_redirect_ref(api_Journal_mut self, api_Log sink, std_status *status);
 bool api_Journal_write(const api_Journal *self, std_buf line, std_status *status);
-bool api_Journal_write_ref(api_Journal_ref self, std_buf line, std_status *status);
+bool api_Journal_write_ref(api_Journal_ref self, api_str_arg line, std_status *status);
 void api_Epilogue_free(api_Epilogue *self);
 void api_Epilogue_drop(api_Epilogue *self, std_status *status);
 static inline api_Epilogue_ref api_Epilogue_as_ref(const api_Epilogue *self) {
@@ -2525,29 +3255,6 @@ static inline api_Epilogue_mut api_Epilogue_as_mut(api_Epilogue *self) {
 API_MUST_USE api_Epilogue *api_Epilogue_new(api_Log sink, uint32_t id);
 void api_Epilogue_redirect(api_Epilogue *self, api_Log sink, std_status *status);
 void api_Epilogue_redirect_ref(api_Epilogue_mut self, api_Log sink, std_status *status);
-void api_Local_free(api_Local *self);
-void api_Local_drop(api_Local *self, std_status *status);
-bool api_Local_eq(const api_Local *a, const api_Local *b, std_status *status);
-uint64_t api_Local_hash(const api_Local *self, std_status *status);
-API_MUST_USE api_Local *api_Local_default(void);
-API_MUST_USE api_Local *api_Local_default_homed(void);
-API_MUST_USE api_Local *api_Local_new(void);
-API_MUST_USE api_Local *api_Local_new_homed(void);
-uint32_t api_Local_bump(const api_Local *self, std_status *status);
-API_MUST_USE api_Local *api_Local_share(const api_Local *self, std_status *status);
-typedef struct api_Local_later_future api_Local_later_future;
-API_MUST_USE api_Local_later_future *api_Local_later(const api_Local *self, std_status *status);
-API_MUST_USE std_poll api_Local_later_start(const api_Local *self, uint32_t *out, api_Local_later_future **future, std_status *status);
-API_MUST_USE std_poll api_Local_later_poll(api_Local_later_future *future, std_waker waker, uint32_t *out, std_status *status);
-void api_Local_later_future_free(api_Local_later_future *future);
-uint32_t api_Local_visit(const api_Local *self, uint32_t (*f)(void *data), void *f_data, std_status *status);
-typedef struct api_Local_poll_count_future api_Local_poll_count_future;
-API_MUST_USE api_Local_poll_count_future *api_Local_poll_count(const api_Local *self, std_status *status);
-API_MUST_USE std_poll api_Local_poll_count_start(const api_Local *self, uint32_t *out, api_Local_poll_count_future **future, std_status *status);
-API_MUST_USE std_poll api_Local_poll_count_poll(api_Local_poll_count_future *future, std_waker waker, uint32_t *out, std_status *status);
-void api_Local_poll_count_future_free(api_Local_poll_count_future *future);
-uint64_t api_Local_thread_number(const api_Local *self, std_status *status);
-bool api_Local_on_own_thread(const api_Local *self, std_status *status);
 void api_Wrapped_free(api_Wrapped *self);
 void api_Wrapped_drop(api_Wrapped *self, std_status *status);
 static inline api_Wrapped_ref api_Wrapped_as_ref(const api_Wrapped *self) {
@@ -2592,6 +3299,14 @@ bool api_Buffer_zeroed(const api_Buffer *self, std_status *status);
 bool api_Buffer_zeroed_ref(api_Buffer_ref self, std_status *status);
 void api_LocalWaiter_free(api_LocalWaiter *self);
 void api_LocalWaiter_drop(api_LocalWaiter *self, std_status *status);
+static inline api_LocalWaiter_ref api_LocalWaiter_as_ref(const api_LocalWaiter *self) {
+	api_LocalWaiter_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_LocalWaiter_mut api_LocalWaiter_as_mut(api_LocalWaiter *self) {
+	api_LocalWaiter_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
 API_MUST_USE api_LocalWaiter *api_LocalWaiter_new(std_waker waker_);
 API_MUST_USE api_LocalWaiter *api_LocalWaiter_new_homed(std_waker waker_);
 typedef struct api_LocalWaiter_poll_ready_future api_LocalWaiter_poll_ready_future;
@@ -2714,6 +3429,7 @@ API_MUST_USE api_tls_Resolver *api_Resolving_0_get_ref(api_Resolving_ref self, s
 void api_Resolving_0_set(api_Resolving *self, api_tls_Resolver *value, std_status *status);
 void api_Resolving_0_set_ref(api_Resolving_mut self, api_tls_Resolver *value, std_status *status);
 API_MUST_USE api_Resolving *api_Resolving_new(std_buf name);
+API_MUST_USE api_Resolving *api_Resolving_new_ref(api_str_arg name, std_status *status);
 void api_Codecs_free(api_Codecs *self);
 void api_Codecs_drop(api_Codecs *self, std_status *status);
 static inline api_Codecs_ref api_Codecs_as_ref(const api_Codecs *self) {
@@ -2787,10 +3503,11 @@ static inline api_Trail_mut api_Trail_as_mut(api_Trail *self) {
 	return borrowed;
 }
 API_MUST_USE api_Trail *api_Trail_new(api_vec_Point points, api_vec_string names);
+API_MUST_USE api_Trail *api_Trail_new_ref(api_slice_Point_arg points, api_slice_string_arg names, std_status *status);
 API_MUST_USE api_vec_Point api_Trail_points(const api_Trail *self, std_status *status);
-API_MUST_USE api_vec_Point api_Trail_points_ref(api_Trail_ref self, std_status *status);
+api_slice_Point_ref api_Trail_points_ref(api_Trail_ref self, std_status *status);
 API_MUST_USE api_vec_Label api_Trail_labels(const api_Trail *self, std_status *status);
-API_MUST_USE api_vec_Label api_Trail_labels_ref(api_Trail_ref self, std_status *status);
+api_slice_Label_ref api_Trail_labels_ref(api_Trail_ref self, std_status *status);
 API_MUST_USE api_vec_Point api_Trail_iter(const api_Trail *self, std_status *status);
 API_MUST_USE api_vec_Point api_Trail_iter_ref(api_Trail_ref self, std_status *status);
 API_MUST_USE api_vec_string api_Trail_names(const api_Trail *self, std_status *status);
@@ -2857,7 +3574,7 @@ static inline api_Tag_mut api_Tag_as_mut(api_Tag *self) {
 API_MUST_USE api_Tag *api_Tag_default(void);
 API_MUST_USE api_Tag *api_Tag_new(void);
 API_MUST_USE std_buf api_Tag_tagged(api_Tag *self, uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out, std_status *status);
-std_str_ref api_Tag_tagged_ref(api_Tag_mut self, uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out, std_status *status);
+std_str_ref api_Tag_tagged_ref(api_Tag_mut self, api_u32_mut n, uint32_t (*f)(void *data), void *f_data, std_status *status);
 void api_Shelf_free(api_Shelf *self);
 void api_Shelf_drop(api_Shelf *self, std_status *status);
 static inline api_Shelf_ref api_Shelf_as_ref(const api_Shelf *self) {
@@ -2869,8 +3586,9 @@ static inline api_Shelf_mut api_Shelf_as_mut(api_Shelf *self) {
 	return borrowed;
 }
 API_MUST_USE std_buf api_Shelf_genre_get(const api_Shelf *self, std_status *status);
-API_MUST_USE std_buf api_Shelf_genre_get_ref(api_Shelf_ref self, std_status *status);
+std_str_ref api_Shelf_genre_get_ref(api_Shelf_ref self, std_status *status);
 API_MUST_USE api_Shelf *api_Shelf_new(std_buf label);
+API_MUST_USE api_Shelf *api_Shelf_new_ref(api_str_arg label, std_status *status);
 void api_Shelf_add(api_Shelf *self, api_Book *book, std_status *status);
 void api_Shelf_add_ref(api_Shelf_mut self, api_Book *book, std_status *status);
 API_MUST_USE api_Book *api_Shelf_book(const api_Shelf *self, uint32_t at, std_status *status);
@@ -2879,8 +3597,26 @@ API_MUST_USE api_Book *api_Shelf_book_mut(api_Shelf *self, uint32_t at, std_stat
 api_Book_mut api_Shelf_book_mut_ref(api_Shelf_mut self, uint32_t at, std_status *status);
 API_MUST_USE std_buf api_Shelf_label(const api_Shelf *self, std_status *status);
 std_str_ref api_Shelf_label_ref(api_Shelf_ref self, std_status *status);
+API_MUST_USE api_Book *api_Shelf_find(const api_Shelf *self, std_buf title, std_status *status);
+api_Book_ref api_Shelf_find_ref(api_Shelf_ref self, api_str_arg title, std_status *status);
+API_MUST_USE std_buf api_Shelf_first_title(const api_Shelf *self, std_status *status);
+std_str_ref api_Shelf_first_title_ref(api_Shelf_ref self, std_status *status);
+API_MUST_USE std_buf api_Shelf_tuck(const api_Shelf *self, api_Leaf *first, api_Leaf *second, std_status *status);
+std_str_ref api_Shelf_tuck_ref(api_Shelf_ref self, api_Leaf *first, api_Leaf *second, std_status *status);
 API_MUST_USE api_Book *api_Shelf_titled(const api_Shelf *self, std_buf title, std_status *status);
 api_Book_ref api_Shelf_titled_ref(api_Shelf_ref self, std_str_ref title, std_status *status);
+void api_Leaf_free(api_Leaf *self);
+void api_Leaf_drop(api_Leaf *self, std_status *status);
+static inline api_Leaf_ref api_Leaf_as_ref(const api_Leaf *self) {
+	api_Leaf_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Leaf_mut api_Leaf_as_mut(api_Leaf *self) {
+	api_Leaf_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Leaf *api_Leaf_new(std_buf name);
+API_MUST_USE api_Leaf *api_Leaf_new_ref(api_str_arg name, std_status *status);
 void api_Satchel_free(api_Satchel *self);
 void api_Satchel_drop(api_Satchel *self, std_status *status);
 static inline api_Satchel_ref api_Satchel_as_ref(const api_Satchel *self) {
@@ -2898,27 +3634,18 @@ void api_Satchel_book_set_ref(api_Satchel_mut self, api_Book *value, std_status 
 API_MUST_USE api_Satchel *api_Satchel_new(api_Book *book, std_status *status);
 uint8_t api_Satchel_seed(const api_Satchel *self, std_status *status);
 uint8_t api_Satchel_seed_ref(api_Satchel_ref self, std_status *status);
-void api_Area_free(api_Area *self);
-bool api_Area_borrowed(const api_Area *self);
-static inline api_Area_ref api_Area_as_ref(const api_Area *self) {
-	api_Area_ref borrowed = { { self, 0, NULL, 0 } };
+void api_KeyIndex_free(api_KeyIndex *self);
+static inline api_KeyIndex_ref api_KeyIndex_as_ref(const api_KeyIndex *self) {
+	api_KeyIndex_ref borrowed = { { self, 0, NULL, 0 } };
 	return borrowed;
 }
-static inline api_Area_mut api_Area_as_mut(api_Area *self) {
-	api_Area_mut borrowed = { { { self, 0, NULL, 1 } } };
+static inline api_KeyIndex_mut api_KeyIndex_as_mut(api_KeyIndex *self) {
+	api_KeyIndex_mut borrowed = { { { self, 0, NULL, 1 } } };
 	return borrowed;
 }
-API_MUST_USE api_Area *api_Area_clone(const api_Area *self, std_status *status);
-API_MUST_USE std_buf api_Area_debug(const api_Area *self, std_status *status);
-API_MUST_USE api_Area *api_Area_clone_ref(api_Area_ref self, std_status *status);
-API_MUST_USE std_buf api_Area_debug_ref(api_Area_ref self, std_status *status);
-API_MUST_USE api_Area *api_Area_new(api_Size size);
-api_Size api_Area_size(const api_Area *self, std_status *status);
-api_Size api_Area_size_ref(api_Area_ref self, std_status *status);
-uint64_t api_Area_pixels(const api_Area *self, std_status *status);
-uint64_t api_Area_pixels_ref(api_Area_ref self, std_status *status);
-uint64_t api_Area_scaled_Point(const api_Area *self, api_Point by, std_status *status);
-uint64_t api_Area_scaled_Point_ref(api_Area_ref self, api_Point by, std_status *status);
+API_MUST_USE api_KeyIndex *api_KeyIndex_new(api_vec_Key keys, std_status *status);
+bool api_KeyIndex_contains(const api_KeyIndex *self, const api_Key *key, std_status *status);
+bool api_KeyIndex_contains_ref(api_KeyIndex_ref self, api_Key_ref key, std_status *status);
 void api_Counter_free(api_Counter *self);
 void api_Counter_drop(api_Counter *self, std_status *status);
 static inline api_Counter_ref api_Counter_as_ref(const api_Counter *self) {
@@ -2935,6 +3662,7 @@ API_MUST_USE api_Counter *api_Counter_clone_ref(api_Counter_ref self, std_status
 API_MUST_USE std_buf api_Counter_debug_ref(api_Counter_ref self, std_status *status);
 API_MUST_USE api_Counter *api_Counter_default(void);
 API_MUST_USE api_Counter *api_Counter_new(std_buf name, uint64_t start);
+API_MUST_USE api_Counter *api_Counter_new_ref(api_str_arg name, uint64_t start, std_status *status);
 uint64_t api_Counter_get(const api_Counter *self, std_status *status);
 uint64_t api_Counter_get_ref(api_Counter_ref self, std_status *status);
 uint64_t api_Counter_offset(const api_Counter *self, uint64_t handle, uint64_t h, std_status *status);
@@ -2957,6 +3685,8 @@ API_MUST_USE api_Counter_plus_later_future *api_Counter_plus_later(const api_Cou
 API_MUST_USE std_poll api_Counter_plus_later_start(const api_Counter *self, const api_Counter *other, uint64_t *out, api_Counter_plus_later_future **future, std_status *status);
 API_MUST_USE std_poll api_Counter_plus_later_poll(api_Counter_plus_later_future *future, std_waker waker, uint64_t *out);
 void api_Counter_plus_later_future_free(api_Counter_plus_later_future *future);
+API_MUST_USE api_Counter_plus_later_future *api_Counter_plus_later_ref(api_Counter_ref self, const api_Counter *other, std_status *status);
+API_MUST_USE std_poll api_Counter_plus_later_start_ref(api_Counter_ref self, const api_Counter *other, uint64_t *out, api_Counter_plus_later_future **future, std_status *status);
 bool api_Counter_add_to(const api_Counter *self, api_Counter *other, std_status *status);
 bool api_Counter_add_to_ref(api_Counter_ref self, api_Counter *other, std_status *status);
 API_MUST_USE api_Label api_Counter_into_label(api_Counter *self, api_option_Point at, std_status *status);
@@ -2966,13 +3696,17 @@ void api_Counter_split(api_Counter *self, uint64_t at, api_Counter **out0, api_C
 void api_Counter_halves(api_Counter *self, api_Counter **out0, api_vec_u32 *out1, std_status *status);
 void api_Counter_halves_listed(api_Counter *self, api_Counter **out0, api_vec_u32 *out1, std_status *status);
 bool api_Counter_is(const api_Counter *self, std_buf name, std_status *status);
-bool api_Counter_is_ref(api_Counter_ref self, std_buf name, std_status *status);
+bool api_Counter_is_ref(api_Counter_ref self, api_str_arg name, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_Point(std_buf name, api_Point from);
+API_MUST_USE api_Counter *api_Counter_seeded_Point_ref(api_str_arg name, api_Point from, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_Counter(std_buf name, const api_Counter *from, std_status *status);
-API_MUST_USE api_Counter *api_Counter_seeded_Counter_ref(std_buf name, api_Counter_ref from, std_status *status);
+API_MUST_USE api_Counter *api_Counter_seeded_Counter_ref(api_str_arg name, api_Counter_ref from, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_Size(std_buf name, api_Size from);
+API_MUST_USE api_Counter *api_Counter_seeded_Size_ref(api_str_arg name, api_Size from, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_Wrap_u32(std_buf name, api_Wrap_u32 from);
+API_MUST_USE api_Counter *api_Counter_seeded_Wrap_u32_ref(api_str_arg name, api_Wrap_u32 from, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_polar_Point(std_buf name, api_polar_Point from);
+API_MUST_USE api_Counter *api_Counter_seeded_polar_Point_ref(api_str_arg name, api_polar_Point from, std_status *status);
 void api_Meter_free(api_Meter *self);
 void api_Meter_drop(api_Meter *self, std_status *status);
 static inline api_Meter_ref api_Meter_as_ref(const api_Meter *self) {
@@ -2993,6 +3727,8 @@ API_MUST_USE api_Meter_sum_later_future *api_Meter_sum_later(const api_Meter *se
 API_MUST_USE std_poll api_Meter_sum_later_start(const api_Meter *self, const api_Meter *other, uint64_t *out, api_Meter_sum_later_future **future, std_status *status);
 API_MUST_USE std_poll api_Meter_sum_later_poll(api_Meter_sum_later_future *future, std_waker waker, uint64_t *out);
 void api_Meter_sum_later_future_free(api_Meter_sum_later_future *future);
+API_MUST_USE api_Meter_sum_later_future *api_Meter_sum_later_ref(api_Meter_ref self, api_Meter_ref other, std_status *status);
+API_MUST_USE std_poll api_Meter_sum_later_start_ref(api_Meter_ref self, api_Meter_ref other, uint64_t *out, api_Meter_sum_later_future **future, std_status *status);
 void api_Meter_reset(api_Meter *self, std_status *status);
 void api_Meter_reset_ref(api_Meter_mut self, std_status *status);
 void api_Meters_free(api_Meters *self);
@@ -3011,6 +3747,7 @@ api_Meter_ref api_Meters_last_get_ref(api_Meters_ref self, std_status *status);
 void api_Meters_last_set(api_Meters *self, api_Meter *value, std_status *status);
 void api_Meters_last_set_ref(api_Meters_mut self, api_Meter *value, std_status *status);
 API_MUST_USE api_Meter *api_Meters_spare_get(const api_Meters *self, std_status *status);
+api_Meter_ref api_Meters_spare_get_ref(api_Meters_ref self, std_status *status);
 void api_Meters_spare_set(api_Meters *self, api_Meter *value, std_status *status);
 void api_Meters_spare_set_ref(api_Meters_mut self, api_Meter *value, std_status *status);
 API_MUST_USE api_Meters *api_Meters_new(void);
@@ -3035,7 +3772,7 @@ void api_Registry_first_set(api_Registry *self, api_Counter *value, std_status *
 void api_Registry_first_set_ref(api_Registry_mut self, api_Counter *value, std_status *status);
 API_MUST_USE api_Registry *api_Registry_new(api_Counter *first, std_status *status);
 API_MUST_USE api_Counter *api_Registry_last(const api_Registry *self, std_status *status);
-API_MUST_USE api_Counter *api_Registry_last_ref(api_Registry_ref self, std_status *status);
+api_Counter_ref api_Registry_last_ref(api_Registry_ref self, std_status *status);
 void api_Registry_push(api_Registry *self, api_Counter *counter, std_status *status);
 void api_Registry_push_ref(api_Registry_mut self, api_Counter *counter, std_status *status);
 bool api_Registry_edit(api_Registry *self, bool (*edit)(void *data, api_Counter *), void *edit_data, std_status *status);
@@ -3090,14 +3827,14 @@ API_MUST_USE api_Sheet *api_Sheet_clone_ref(api_Sheet_ref self, std_status *stat
 API_MUST_USE std_buf api_Sheet_debug_ref(api_Sheet_ref self, std_status *status);
 API_MUST_USE api_Sheet *api_Sheet_default(void);
 API_MUST_USE std_buf api_Sheet_title_get(const api_Sheet *self, std_status *status);
-API_MUST_USE std_buf api_Sheet_title_get_ref(api_Sheet_ref self, std_status *status);
+api_string_ref api_Sheet_title_get_ref(api_Sheet_ref self, std_status *status);
 void api_Sheet_title_set(api_Sheet *self, std_buf value, std_status *status);
 void api_Sheet_title_set_ref(api_Sheet_mut self, std_buf value, std_status *status);
 API_MUST_USE api_Sheet *api_Sheet_new(void);
 uint32_t api_Sheet_lines(const api_Sheet *self, std_status *status);
 uint32_t api_Sheet_lines_ref(api_Sheet_ref self, std_status *status);
 void api_Sheet_write(api_Sheet *self, std_buf line, std_status *status);
-void api_Sheet_write_ref(api_Sheet_mut self, std_buf line, std_status *status);
+void api_Sheet_write_ref(api_Sheet_mut self, api_str_arg line, std_status *status);
 API_MUST_USE std_buf api_Sheet_describe(const api_Sheet *self, std_status *status);
 API_MUST_USE std_buf api_Sheet_describe_ref(api_Sheet_ref self, std_status *status);
 void api_Name_free(api_Name *self);
@@ -3149,6 +3886,8 @@ API_MUST_USE api_Channel_recv_future *api_Channel_recv(const api_Channel *self, 
 API_MUST_USE std_poll api_Channel_recv_start(const api_Channel *self, std_buf *out, api_Channel_recv_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_poll(api_Channel_recv_future *future, std_waker waker, std_buf *out);
 void api_Channel_recv_future_free(api_Channel_recv_future *future);
+API_MUST_USE api_Channel_recv_future *api_Channel_recv_ref(api_Channel_ref self, std_status *status);
+API_MUST_USE std_poll api_Channel_recv_start_ref(api_Channel_ref self, std_buf *out, api_Channel_recv_future **future, std_status *status);
 void api_Channel_notify(const api_Channel *self, std_waker waker_, std_status *status);
 void api_Channel_notify_ref(api_Channel_ref self, std_waker waker_, std_status *status);
 typedef struct api_Channel_send_later_future api_Channel_send_later_future;
@@ -3156,37 +3895,52 @@ API_MUST_USE api_Channel_send_later_future *api_Channel_send_later(const api_Cha
 API_MUST_USE std_poll api_Channel_send_later_start(const api_Channel *self, std_buf payload, api_Channel_send_later_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_send_later_poll(api_Channel_send_later_future *future, std_waker waker);
 void api_Channel_send_later_future_free(api_Channel_send_later_future *future);
+API_MUST_USE api_Channel_send_later_future *api_Channel_send_later_ref(api_Channel_ref self, std_buf payload, std_status *status);
+API_MUST_USE std_poll api_Channel_send_later_start_ref(api_Channel_ref self, std_buf payload, api_Channel_send_later_future **future, std_status *status);
 typedef struct api_Channel_tagged_future api_Channel_tagged_future;
 API_MUST_USE api_Channel_tagged_future *api_Channel_tagged(const api_Channel *self, std_buf tag, std_status *status);
 API_MUST_USE std_poll api_Channel_tagged_start(const api_Channel *self, std_buf tag, std_buf *out, api_Channel_tagged_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_tagged_poll(api_Channel_tagged_future *future, std_waker waker, std_buf *out);
 void api_Channel_tagged_future_free(api_Channel_tagged_future *future);
+API_MUST_USE api_Channel_tagged_future *api_Channel_tagged_ref(api_Channel_ref self, std_str_ref tag, std_status *status);
+API_MUST_USE std_poll api_Channel_tagged_start_ref(api_Channel_ref self, std_str_ref tag, std_buf *out, api_Channel_tagged_future **future, std_status *status);
 typedef struct api_Channel_itemized_future api_Channel_itemized_future;
 API_MUST_USE api_Channel_itemized_future *api_Channel_itemized(const api_Channel *self, api_vec_u32 items, std_status *status);
 API_MUST_USE std_poll api_Channel_itemized_start(const api_Channel *self, api_vec_u32 items, size_t *out, api_Channel_itemized_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_itemized_poll(api_Channel_itemized_future *future, std_waker waker, size_t *out);
 void api_Channel_itemized_future_free(api_Channel_itemized_future *future);
+API_MUST_USE api_Channel_itemized_future *api_Channel_itemized_ref(api_Channel_ref self, api_vec_u32 items, std_status *status);
+API_MUST_USE std_poll api_Channel_itemized_start_ref(api_Channel_ref self, api_vec_u32 items, size_t *out, api_Channel_itemized_future **future, std_status *status);
 typedef struct api_Channel_poll_take_future api_Channel_poll_take_future;
 API_MUST_USE api_Channel_poll_take_future *api_Channel_poll_take(const api_Channel *self, std_status *status);
 API_MUST_USE std_poll api_Channel_poll_take_start(const api_Channel *self, std_buf *out, api_Channel_poll_take_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_poll_take_poll(api_Channel_poll_take_future *future, std_waker waker, std_buf *out);
 void api_Channel_poll_take_future_free(api_Channel_poll_take_future *future);
+API_MUST_USE api_Channel_poll_take_future *api_Channel_poll_take_ref(api_Channel_ref self, std_status *status);
+API_MUST_USE std_poll api_Channel_poll_take_start_ref(api_Channel_ref self, std_buf *out, api_Channel_poll_take_future **future, std_status *status);
 typedef struct api_Channel_poll_measure_future api_Channel_poll_measure_future;
 API_MUST_USE api_Channel_poll_measure_future *api_Channel_poll_measure(api_Channel *self, size_t extra, std_status *status);
 API_MUST_USE std_poll api_Channel_poll_measure_start(api_Channel *self, size_t extra, size_t *out, api_Error *err, api_Channel_poll_measure_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_poll_measure_poll(api_Channel_poll_measure_future *future, std_waker waker, size_t *out, api_Error *err);
 void api_Channel_poll_measure_future_free(api_Channel_poll_measure_future *future);
+API_MUST_USE api_Channel_poll_measure_future *api_Channel_poll_measure_ref(api_Channel_mut self, size_t extra, std_status *status);
+API_MUST_USE std_poll api_Channel_poll_measure_start_ref(api_Channel_mut self, size_t extra, size_t *out, api_Error *err, api_Channel_poll_measure_future **future, std_status *status);
 void api_Channel_listen(const api_Channel *self, std_waker cx, std_status *status);
+void api_Channel_listen_ref(api_Channel_ref self, std_waker cx, std_status *status);
 typedef struct api_Channel_recv_sized_future api_Channel_recv_sized_future;
 API_MUST_USE api_Channel_recv_sized_future *api_Channel_recv_sized(const api_Channel *self, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_sized_start(const api_Channel *self, std_buf *out0, size_t *out1, api_Channel_recv_sized_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_sized_poll(api_Channel_recv_sized_future *future, std_waker waker, std_buf *out0, size_t *out1);
 void api_Channel_recv_sized_future_free(api_Channel_recv_sized_future *future);
+API_MUST_USE api_Channel_recv_sized_future *api_Channel_recv_sized_ref(api_Channel_ref self, std_status *status);
+API_MUST_USE std_poll api_Channel_recv_sized_start_ref(api_Channel_ref self, std_buf *out0, size_t *out1, api_Channel_recv_sized_future **future, std_status *status);
 typedef struct api_Channel_recv_nonempty_future api_Channel_recv_nonempty_future;
 API_MUST_USE api_Channel_recv_nonempty_future *api_Channel_recv_nonempty(const api_Channel *self, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_nonempty_start(const api_Channel *self, std_buf *out, api_Error *err, api_Channel_recv_nonempty_future **future, std_status *status);
 API_MUST_USE std_poll api_Channel_recv_nonempty_poll(api_Channel_recv_nonempty_future *future, std_waker waker, std_buf *out, api_Error *err);
 void api_Channel_recv_nonempty_future_free(api_Channel_recv_nonempty_future *future);
+API_MUST_USE api_Channel_recv_nonempty_future *api_Channel_recv_nonempty_ref(api_Channel_ref self, std_status *status);
+API_MUST_USE std_poll api_Channel_recv_nonempty_start_ref(api_Channel_ref self, std_buf *out, api_Error *err, api_Channel_recv_nonempty_future **future, std_status *status);
 API_MUST_USE api_Feed *api_Channel_feed(const api_Channel *self, std_status *status);
 API_MUST_USE api_Feed *api_Channel_feed_ref(api_Channel_ref self, std_status *status);
 void api_Channel_send_from_thread(const api_Channel *self, std_buf payload, std_status *status);
@@ -3244,7 +3998,7 @@ api_option_Stamp api_Message_stamp_get_ref(api_Message_ref self, std_status *sta
 void api_Message_stamp_set(api_Message *self, api_option_Stamp value, std_status *status);
 void api_Message_stamp_set_ref(api_Message_mut self, api_option_Stamp value, std_status *status);
 API_MUST_USE std_buf api_Message_payload_get(const api_Message *self, std_status *status);
-API_MUST_USE std_buf api_Message_payload_get_ref(api_Message_ref self, std_status *status);
+std_bytes_ref api_Message_payload_get_ref(api_Message_ref self, std_status *status);
 void api_Message_payload_set(api_Message *self, std_buf value, std_status *status);
 void api_Message_payload_set_ref(api_Message_mut self, std_buf value, std_status *status);
 API_MUST_USE api_Message *api_Message_new(api_option_Stamp stamp, std_buf payload);
@@ -3267,6 +4021,7 @@ uint64_t api_Node_value_get_ref(api_Node_ref self, std_status *status);
 void api_Node_value_set(api_Node *self, uint64_t value, std_status *status);
 void api_Node_value_set_ref(api_Node_mut self, uint64_t value, std_status *status);
 API_MUST_USE api_Node *api_Node_next_get(const api_Node *self, std_status *status);
+api_Node_ref api_Node_next_get_ref(api_Node_ref self, std_status *status);
 void api_Node_next_set(api_Node *self, api_Node *value, std_status *status);
 void api_Node_next_set_ref(api_Node_mut self, api_Node *value, std_status *status);
 API_MUST_USE api_Node *api_Node_new(uint64_t value, api_Node *next, std_status *status);
@@ -3317,6 +4072,60 @@ API_MUST_USE api_Tally *api_Tallies_first(const api_Tallies *self, std_status *s
 api_Tally_ref api_Tallies_first_ref(api_Tallies_ref self, std_status *status);
 API_MUST_USE api_Meters *api_Tallies_meters(const api_Tallies *self, std_status *status);
 api_Meters_ref api_Tallies_meters_ref(api_Tallies_ref self, std_status *status);
+void api_Local_free(api_Local *self);
+void api_Local_drop(api_Local *self, std_status *status);
+static inline api_Local_ref api_Local_as_ref(const api_Local *self) {
+	api_Local_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Local_mut api_Local_as_mut(api_Local *self) {
+	api_Local_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Local *api_Local_clone(const api_Local *self, std_status *status);
+bool api_Local_eq(const api_Local *a, const api_Local *b, std_status *status);
+uint64_t api_Local_hash(const api_Local *self, std_status *status);
+API_MUST_USE api_Local *api_Local_clone_ref(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_clone_ref_homed(api_Local_ref self, std_status *status);
+bool api_Local_eq_ref(api_Local_ref a, api_Local_ref b, std_status *status);
+bool api_Local_eq_ref_homed(api_Local_ref a, api_Local_ref b, std_status *status);
+uint64_t api_Local_hash_ref(api_Local_ref self, std_status *status);
+uint64_t api_Local_hash_ref_homed(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_default(void);
+API_MUST_USE api_Local *api_Local_default_homed(void);
+API_MUST_USE api_Local *api_Local_view(const api_Local *self, std_status *status);
+api_Local_ref api_Local_view_ref(api_Local_ref self, std_status *status);
+api_Local_ref api_Local_view_ref_homed(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_view_mut(api_Local *self, std_status *status);
+api_Local_mut api_Local_view_mut_ref(api_Local_mut self, std_status *status);
+api_Local_mut api_Local_view_mut_ref_homed(api_Local_mut self, std_status *status);
+API_MUST_USE api_Local *api_Local_new(void);
+API_MUST_USE api_Local *api_Local_new_homed(void);
+uint32_t api_Local_bump(const api_Local *self, std_status *status);
+uint32_t api_Local_bump_ref(api_Local_ref self, std_status *status);
+uint32_t api_Local_bump_ref_homed(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_share(const api_Local *self, std_status *status);
+API_MUST_USE api_Local *api_Local_share_ref(api_Local_ref self, std_status *status);
+API_MUST_USE api_Local *api_Local_share_ref_homed(api_Local_ref self, std_status *status);
+typedef struct api_Local_later_future api_Local_later_future;
+API_MUST_USE api_Local_later_future *api_Local_later(const api_Local *self, std_status *status);
+API_MUST_USE std_poll api_Local_later_start(const api_Local *self, uint32_t *out, api_Local_later_future **future, std_status *status);
+API_MUST_USE std_poll api_Local_later_poll(api_Local_later_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_Local_later_future_free(api_Local_later_future *future);
+uint32_t api_Local_visit(const api_Local *self, uint32_t (*f)(void *data), void *f_data, std_status *status);
+uint32_t api_Local_visit_ref(api_Local_ref self, uint32_t (*f)(void *data), void *f_data, std_status *status);
+uint32_t api_Local_visit_ref_homed(api_Local_ref self, uint32_t (*f)(void *data), void *f_data, std_status *status);
+typedef struct api_Local_poll_count_future api_Local_poll_count_future;
+API_MUST_USE api_Local_poll_count_future *api_Local_poll_count(const api_Local *self, std_status *status);
+API_MUST_USE std_poll api_Local_poll_count_start(const api_Local *self, uint32_t *out, api_Local_poll_count_future **future, std_status *status);
+API_MUST_USE std_poll api_Local_poll_count_poll(api_Local_poll_count_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_Local_poll_count_future_free(api_Local_poll_count_future *future);
+uint64_t api_Local_thread_number(const api_Local *self, std_status *status);
+uint64_t api_Local_thread_number_ref(api_Local_ref self, std_status *status);
+uint64_t api_Local_thread_number_ref_homed(api_Local_ref self, std_status *status);
+bool api_Local_on_own_thread(const api_Local *self, std_status *status);
+bool api_Local_on_own_thread_ref(api_Local_ref self, std_status *status);
+bool api_Local_on_own_thread_ref_homed(api_Local_ref self, std_status *status);
 void api_Badge_free(api_Badge *self);
 void api_Badge_drop(api_Badge *self, std_status *status);
 API_MUST_USE api_Badge *api_Badge_clone(const api_Badge *self, std_status *status);
@@ -3325,6 +4134,7 @@ API_MUST_USE api_Badge *api_Badge_default(void);
 API_MUST_USE api_Badge *api_Badge_default_homed(void);
 bool api_Badge_on_own_thread(const api_Badge *self, std_status *status);
 void api_Fudged_free(api_Fudged *self);
+void api_Fudged_drop(api_Fudged *self, std_status *status);
 static inline api_Fudged_ref api_Fudged_as_ref(const api_Fudged *self) {
 	api_Fudged_ref borrowed = { { self, 0, NULL, 0 } };
 	return borrowed;
@@ -3413,11 +4223,15 @@ API_MUST_USE api_Gauge_later_future *api_Gauge_later(const api_Gauge *self, std_
 API_MUST_USE std_poll api_Gauge_later_start(const api_Gauge *self, uint64_t *out, api_Gauge_later_future **future, std_status *status);
 API_MUST_USE std_poll api_Gauge_later_poll(api_Gauge_later_future *future, std_waker waker, uint64_t *out);
 void api_Gauge_later_future_free(api_Gauge_later_future *future);
+API_MUST_USE api_Gauge_later_future *api_Gauge_later_ref(api_Gauge_ref self, std_status *status);
+API_MUST_USE std_poll api_Gauge_later_start_ref(api_Gauge_ref self, uint64_t *out, api_Gauge_later_future **future, std_status *status);
 typedef struct api_Gauge_reaches_future api_Gauge_reaches_future;
 API_MUST_USE api_Gauge_reaches_future *api_Gauge_reaches(const api_Gauge *self, uint64_t this_, std_status *status);
 API_MUST_USE std_poll api_Gauge_reaches_start(const api_Gauge *self, uint64_t this_, bool *out, api_Gauge_reaches_future **future, std_status *status);
 API_MUST_USE std_poll api_Gauge_reaches_poll(api_Gauge_reaches_future *future, std_waker waker, bool *out);
 void api_Gauge_reaches_future_free(api_Gauge_reaches_future *future);
+API_MUST_USE api_Gauge_reaches_future *api_Gauge_reaches_ref(api_Gauge_ref self, uint64_t this_, std_status *status);
+API_MUST_USE std_poll api_Gauge_reaches_start_ref(api_Gauge_ref self, uint64_t this_, bool *out, api_Gauge_reaches_future **future, std_status *status);
 void api_Latch_free(api_Latch *self);
 static inline api_Latch_ref api_Latch_as_ref(const api_Latch *self) {
 	api_Latch_ref borrowed = { { self, 0, NULL, 0 } };
@@ -3561,6 +4375,7 @@ API_MUST_USE std_buf api_Pass_debug_ref(api_Pass_ref self, std_status *status);
 API_MUST_USE api_Pass *api_Pass_new(uint32_t number);
 uint32_t api_Pass_redeem(api_Pass *self, std_status *status);
 void api_Key_free(api_Key *self);
+void api_Key_drop(api_Key *self, std_status *status);
 bool api_Key_borrowed(const api_Key *self);
 static inline api_Key_ref api_Key_as_ref(const api_Key *self) {
 	api_Key_ref borrowed = { { self, 0, NULL, 0 } };
@@ -3579,6 +4394,7 @@ bool api_Key_eq_ref(api_Key_ref a, api_Key_ref b, std_status *status);
 uint64_t api_Key_hash_ref(api_Key_ref self, std_status *status);
 API_MUST_USE std_buf api_Key_debug_ref(api_Key_ref self, std_status *status);
 API_MUST_USE api_Key *api_Key_new(std_buf name);
+API_MUST_USE api_Key *api_Key_new_ref(api_str_arg name, std_status *status);
 uint64_t api_Key_hash_of(const api_Key *self, std_status *status);
 uint64_t api_Key_hash_of_ref(api_Key_ref self, std_status *status);
 void api_Pinboard_free(api_Pinboard *self);
@@ -3596,7 +4412,7 @@ API_MUST_USE std_buf api_Pinboard_debug_ref(api_Pinboard_ref self, std_status *s
 API_MUST_USE api_Pinboard *api_Pinboard_default(void);
 API_MUST_USE api_Pinboard *api_Pinboard_new(void);
 void api_Pinboard_post(const api_Pinboard *self, std_buf text, std_status *status);
-void api_Pinboard_post_ref(api_Pinboard_ref self, std_buf text, std_status *status);
+void api_Pinboard_post_ref(api_Pinboard_ref self, api_str_arg text, std_status *status);
 API_MUST_USE std_buf api_Pinboard_posts(const api_Pinboard *self, std_status *status);
 API_MUST_USE std_buf api_Pinboard_posts_ref(api_Pinboard_ref self, std_status *status);
 API_MUST_USE std_buf api_Pinboard_take_posts(const api_Pinboard *self, std_status *status);
@@ -3620,14 +4436,62 @@ API_MUST_USE api_Book *api_Book_clone_ref(api_Book_ref self, std_status *status)
 bool api_Book_eq_ref(api_Book_ref a, api_Book_ref b, std_status *status);
 API_MUST_USE std_buf api_Book_debug_ref(api_Book_ref self, std_status *status);
 API_MUST_USE api_Book *api_Book_new(std_buf title, uint32_t pages);
+API_MUST_USE api_Book *api_Book_new_ref(api_str_arg title, uint32_t pages, std_status *status);
 API_MUST_USE std_buf api_Book_title(const api_Book *self, std_status *status);
 std_str_ref api_Book_title_ref(api_Book_ref self, std_status *status);
 uint32_t api_Book_pages(const api_Book *self, std_status *status);
 uint32_t api_Book_pages_ref(api_Book_ref self, std_status *status);
 void api_Book_retitle(api_Book *self, std_buf title, std_status *status);
-void api_Book_retitle_ref(api_Book_mut self, std_buf title, std_status *status);
+void api_Book_retitle_ref(api_Book_mut self, api_str_arg title, std_status *status);
 bool api_Book_same(const api_Book *self, const api_Book *other, std_status *status);
 bool api_Book_same_ref(api_Book_ref self, api_Book_ref other, std_status *status);
+void api_UniqueKey_free(api_UniqueKey *self);
+void api_UniqueKey_drop(api_UniqueKey *self, std_status *status);
+static inline api_UniqueKey_ref api_UniqueKey_as_ref(const api_UniqueKey *self) {
+	api_UniqueKey_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_UniqueKey_mut api_UniqueKey_as_mut(api_UniqueKey *self) {
+	api_UniqueKey_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+bool api_UniqueKey_eq(const api_UniqueKey *a, const api_UniqueKey *b, std_status *status);
+uint64_t api_UniqueKey_hash(const api_UniqueKey *self, std_status *status);
+int8_t api_UniqueKey_partial_cmp(const api_UniqueKey *a, const api_UniqueKey *b, std_status *status);
+int8_t api_UniqueKey_cmp(const api_UniqueKey *a, const api_UniqueKey *b, std_status *status);
+bool api_UniqueKey_eq_ref(api_UniqueKey_ref a, api_UniqueKey_ref b, std_status *status);
+uint64_t api_UniqueKey_hash_ref(api_UniqueKey_ref self, std_status *status);
+int8_t api_UniqueKey_partial_cmp_ref(api_UniqueKey_ref a, api_UniqueKey_ref b, std_status *status);
+int8_t api_UniqueKey_cmp_ref(api_UniqueKey_ref a, api_UniqueKey_ref b, std_status *status);
+API_MUST_USE api_UniqueKey *api_UniqueKey_new(std_buf name);
+API_MUST_USE std_buf api_UniqueKey_name(const api_UniqueKey *self, std_status *status);
+API_MUST_USE std_buf api_UniqueKey_name_ref(api_UniqueKey_ref self, std_status *status);
+void api_CopyKey_free(api_CopyKey *self);
+void api_CopyKey_drop(api_CopyKey *self, std_status *status);
+bool api_CopyKey_borrowed(const api_CopyKey *self);
+API_MUST_USE api_CopyKey *api_CopyKey_clone(const api_CopyKey *self, std_status *status);
+bool api_CopyKey_eq(const api_CopyKey *a, const api_CopyKey *b, std_status *status);
+uint64_t api_CopyKey_hash(const api_CopyKey *self, std_status *status);
+API_MUST_USE api_CopyKey *api_CopyKey_new(uint32_t id);
+void api_KeyBag_free(api_KeyBag *self);
+void api_KeyBag_drop(api_KeyBag *self, std_status *status);
+static inline api_KeyBag_ref api_KeyBag_as_ref(const api_KeyBag *self) {
+	api_KeyBag_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_KeyBag_mut api_KeyBag_as_mut(api_KeyBag *self) {
+	api_KeyBag_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+bool api_KeyBag_eq(const api_KeyBag *a, const api_KeyBag *b, std_status *status);
+uint64_t api_KeyBag_hash(const api_KeyBag *self, std_status *status);
+bool api_KeyBag_eq_ref(api_KeyBag_ref a, api_KeyBag_ref b, std_status *status);
+uint64_t api_KeyBag_hash_ref(api_KeyBag_ref self, std_status *status);
+API_MUST_USE api_Key *api_KeyBag_key_get(const api_KeyBag *self, std_status *status);
+api_Key_ref api_KeyBag_key_get_ref(api_KeyBag_ref self, std_status *status);
+void api_KeyBag_key_set(api_KeyBag *self, api_Key *value, std_status *status);
+void api_KeyBag_key_set_ref(api_KeyBag_mut self, api_Key *value, std_status *status);
+API_MUST_USE api_KeyBag *api_KeyBag_new(api_Key *key, std_status *status);
 void api_clash_Seed_free(api_clash_Seed *self);
 static inline api_clash_Seed_ref api_clash_Seed_as_ref(const api_clash_Seed *self) {
 	api_clash_Seed_ref borrowed = { { self, 0, NULL, 0 } };
@@ -3726,98 +4590,6 @@ API_MUST_USE api_clash_Notch_ *api_clash_Notch_default(void);
 API_MUST_USE api_clash_Notch_ *api_clash_Notch_new(uint32_t count);
 uint32_t api_clash_Notch_count(const api_clash_Notch_ *self, std_status *status);
 uint32_t api_clash_Notch_count_ref(api_clash_Notch_ref self, std_status *status);
-void api_tls_Session_free(api_tls_Session *self);
-static inline api_tls_Session_ref api_tls_Session_as_ref(const api_tls_Session *self) {
-	api_tls_Session_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_tls_Session_mut api_tls_Session_as_mut(api_tls_Session *self) {
-	api_tls_Session_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE std_buf api_tls_Session_alpn(const api_tls_Session *self, std_status *status);
-API_MUST_USE std_buf api_tls_Session_alpn_ref(api_tls_Session_ref self, std_status *status);
-api_tls_policy_Lifetime api_tls_Session_lifetime(const api_tls_Session *self, std_status *status);
-api_tls_policy_Lifetime api_tls_Session_lifetime_ref(api_tls_Session_ref self, std_status *status);
-void api_Url_free(api_Url *self);
-void api_Url_drop(api_Url *self, std_status *status);
-bool api_Url_borrowed(const api_Url *self);
-static inline api_Url_ref api_Url_as_ref(const api_Url *self) {
-	api_Url_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_Url_mut api_Url_as_mut(api_Url *self) {
-	api_Url_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE api_Url *api_Url_clone(const api_Url *self, std_status *status);
-bool api_Url_eq(const api_Url *a, const api_Url *b, std_status *status);
-uint64_t api_Url_hash(const api_Url *self, std_status *status);
-int8_t api_Url_partial_cmp(const api_Url *a, const api_Url *b, std_status *status);
-int8_t api_Url_cmp(const api_Url *a, const api_Url *b, std_status *status);
-API_MUST_USE std_buf api_Url_to_string(const api_Url *self, std_status *status);
-API_MUST_USE std_buf api_Url_debug(const api_Url *self, std_status *status);
-API_MUST_USE api_Url *api_Url_clone_ref(api_Url_ref self, std_status *status);
-bool api_Url_eq_ref(api_Url_ref a, api_Url_ref b, std_status *status);
-uint64_t api_Url_hash_ref(api_Url_ref self, std_status *status);
-int8_t api_Url_partial_cmp_ref(api_Url_ref a, api_Url_ref b, std_status *status);
-int8_t api_Url_cmp_ref(api_Url_ref a, api_Url_ref b, std_status *status);
-API_MUST_USE std_buf api_Url_to_string_ref(api_Url_ref self, std_status *status);
-API_MUST_USE std_buf api_Url_debug_ref(api_Url_ref self, std_status *status);
-API_MUST_USE bool api_Url_parse(std_buf input, api_Url **out, std_buf *err);
-void api_Json_free(api_Json *self);
-void api_Json_drop(api_Json *self, std_status *status);
-static inline api_Json_ref api_Json_as_ref(const api_Json *self) {
-	api_Json_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_Json_mut api_Json_as_mut(api_Json *self) {
-	api_Json_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE bool api_Json_parse(std_buf input, api_Json **out, std_buf *err);
-API_MUST_USE std_buf api_Json_to_text(const api_Json *self, std_status *status);
-API_MUST_USE std_buf api_Json_to_text_ref(api_Json_ref self, std_status *status);
-void api_Instant_free(api_Instant *self);
-bool api_Instant_borrowed(const api_Instant *self);
-API_MUST_USE api_Instant *api_Instant_clone(const api_Instant *self, std_status *status);
-bool api_Instant_eq(const api_Instant *a, const api_Instant *b, std_status *status);
-uint64_t api_Instant_hash(const api_Instant *self, std_status *status);
-int8_t api_Instant_partial_cmp(const api_Instant *a, const api_Instant *b, std_status *status);
-int8_t api_Instant_cmp(const api_Instant *a, const api_Instant *b, std_status *status);
-API_MUST_USE std_buf api_Instant_debug(const api_Instant *self, std_status *status);
-void api_IoError_free(api_IoError *self);
-void api_IoError_drop(api_IoError *self, std_status *status);
-static inline api_IoError_ref api_IoError_as_ref(const api_IoError *self) {
-	api_IoError_ref borrowed = { { self, 0, NULL, 0 } };
-	return borrowed;
-}
-static inline api_IoError_mut api_IoError_as_mut(api_IoError *self) {
-	api_IoError_mut borrowed = { { { self, 0, NULL, 1 } } };
-	return borrowed;
-}
-API_MUST_USE std_buf api_IoError_to_string(const api_IoError *self, std_status *status);
-API_MUST_USE std_buf api_IoError_debug(const api_IoError *self, std_status *status);
-API_MUST_USE std_buf api_IoError_to_string_ref(api_IoError_ref self, std_status *status);
-API_MUST_USE std_buf api_IoError_debug_ref(api_IoError_ref self, std_status *status);
-api_IoErrorKind api_IoError_kind(const api_IoError *self, std_status *status);
-api_IoErrorKind api_IoError_kind_ref(api_IoError_ref self, std_status *status);
-api_option_i32 api_IoError_raw_os_error(const api_IoError *self, std_status *status);
-api_option_i32 api_IoError_raw_os_error_ref(api_IoError_ref self, std_status *status);
-void api_std_num_ParseIntError_free(api_std_num_ParseIntError *self);
-void api_std_num_ParseIntError_drop(api_std_num_ParseIntError *self, std_status *status);
-void api_tls_Config_free(api_tls_Config *self);
-void api_tls_Config_drop(api_tls_Config *self, std_status *status);
-bool api_tls_Config_borrowed(const api_tls_Config *self);
-API_MUST_USE api_tls_Config *api_tls_Config_clone(const api_tls_Config *self, std_status *status);
-void api_tls_Cert_free(api_tls_Cert *self);
-void api_tls_Cert_drop(api_tls_Cert *self, std_status *status);
-void api_tls_Resolver_free(api_tls_Resolver *self);
-void api_tls_Resolver_drop(api_tls_Resolver *self, std_status *status);
-bool api_tls_Resolver_borrowed(const api_tls_Resolver *self);
-API_MUST_USE api_tls_Resolver *api_tls_Resolver_clone(const api_tls_Resolver *self, std_status *status);
-void api_tls_Codec_free(api_tls_Codec *self);
-void api_tls_Codec_drop(api_tls_Codec *self, std_status *status);
 void api_Spawned_free(api_Spawned *self);
 void api_Spawned_drop(api_Spawned *self, std_status *status);
 static inline api_Spawned_ref api_Spawned_as_ref(const api_Spawned *self) {
@@ -3854,11 +4626,28 @@ static inline api_LogKeeper_mut api_LogKeeper_as_mut(api_LogKeeper *self) {
 API_MUST_USE api_LogKeeper *api_LogKeeper_new(api_Log log);
 void api_Pinned_free(api_Pinned *self);
 void api_Pinned_drop(api_Pinned *self, std_status *status);
+static inline api_Pinned_ref api_Pinned_as_ref(const api_Pinned *self) {
+	api_Pinned_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Pinned_mut api_Pinned_as_mut(api_Pinned *self) {
+	api_Pinned_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
 uint64_t api_Pinned_value_get(const api_Pinned *self, std_status *status);
+uint64_t api_Pinned_value_get_ref(api_Pinned_ref self, std_status *status);
+uint64_t api_Pinned_value_get_ref_homed(api_Pinned_ref self, std_status *status);
 void api_Pinned_value_set(api_Pinned *self, uint64_t value, std_status *status);
+void api_Pinned_value_set_ref(api_Pinned_mut self, uint64_t value, std_status *status);
+void api_Pinned_value_set_ref_homed(api_Pinned_mut self, uint64_t value, std_status *status);
 API_MUST_USE api_Pinned *api_Pinned_new(uint64_t value);
 API_MUST_USE api_Pinned *api_Pinned_new_homed(uint64_t value);
+API_MUST_USE api_Tally *api_Pinned_tally(const api_Pinned *self, std_status *status);
+api_Tally_ref api_Pinned_tally_ref(api_Pinned_ref self, std_status *status);
+api_Tally_ref api_Pinned_tally_ref_homed(api_Pinned_ref self, std_status *status);
 API_MUST_USE api_Part *api_Pinned_part(const api_Pinned *self, std_status *status);
+api_Part_ref api_Pinned_part_ref(api_Pinned_ref self, std_status *status);
+api_Part_ref api_Pinned_part_ref_homed(api_Pinned_ref self, std_status *status);
 void api_Guarded_free(api_Guarded *self);
 static inline api_Guarded_ref api_Guarded_as_ref(const api_Guarded *self) {
 	api_Guarded_ref borrowed = { { self, 0, NULL, 0 } };
@@ -3958,11 +4747,14 @@ API_MUST_USE api_option_Reading api_reading(uint32_t n);
 API_MUST_USE std_buf api_reading_debug(uint32_t n);
 API_MUST_USE api_option_Reading api_reading_echo(api_option_Reading reading);
 void api_reading_bump(api_option_Reading reading, api_option_Reading *reading_out);
+void api_reading_bump_ref(api_option_Reading_mut reading, std_status *status);
 typedef struct api_after_counter_future api_after_counter_future;
 API_MUST_USE api_after_counter_future *api_after_counter(const api_Counter *counter, std_foreign_future first, std_status *status);
 API_MUST_USE std_poll api_after_counter_start(const api_Counter *counter, std_foreign_future first, uint64_t *out, api_after_counter_future **future, std_status *status);
 API_MUST_USE std_poll api_after_counter_poll(api_after_counter_future *future, std_waker waker, uint64_t *out);
 void api_after_counter_future_free(api_after_counter_future *future);
+API_MUST_USE api_after_counter_future *api_after_counter_ref(api_Counter_ref counter, std_foreign_future first, std_status *status);
+API_MUST_USE std_poll api_after_counter_start_ref(api_Counter_ref counter, std_foreign_future first, uint64_t *out, api_after_counter_future **future, std_status *status);
 api_Stage api_advance(api_Stage stage);
 void api_names_sorted(api_tuple_Counter_vec_tuple_u32_string named, api_Counter **out0, api_vec_tuple_u32_string *out1, std_status *status);
 API_MUST_USE api_option_tuple_Counter_vec_tuple_u32_string api_names_listed(api_option_tuple_Counter_vec_tuple_u32_string named, std_status *status);
@@ -3978,14 +4770,20 @@ API_MUST_USE std_poll api_corner_later_poll(api_corner_later_future *future, std
 void api_corner_later_future_free(api_corner_later_future *future);
 api_option_tuple_u8_i16_u32_u64 api_spread(uint64_t n);
 api_option_tuple_usize_usize api_find(std_buf haystack, std_buf needle);
+api_option_tuple_usize_usize api_find_ref(api_bytes_arg haystack, api_bytes_arg needle, std_status *status);
 API_MUST_USE api_vec_tuple_string_Shape_Point api_rows(api_vec_Point points);
+API_MUST_USE api_vec_tuple_string_Shape_Point api_rows_ref(api_slice_Point_arg points, std_status *status);
 API_MUST_USE bool api_port(std_buf text, uint16_t *out, std_buf *err);
+API_MUST_USE bool api_port_ref(api_str_arg text, uint16_t *out, std_buf *err, std_status *status);
 uint32_t api_span(uint32_t start, uint32_t end);
 void api_halves(api_Span span, api_tuple_u32_u32 *out0, api_tuple_u32_u32 *out1);
+void api_halves_ref(api_Span_arg span, api_tuple_u32_u32 *out0, api_tuple_u32_u32 *out1, std_status *status);
 api_option_tuple_option_u32 api_doubled(api_option_tuple_option_u32 value);
 API_MUST_USE api_option_tuple_string api_title(bool formal);
 API_MUST_USE api_option_tuple_string api_named(std_buf name);
+API_MUST_USE api_option_tuple_string api_named_ref(api_str_arg name, std_status *status);
 API_MUST_USE api_tuple_bytes api_lent_back(api_tuple_bytes value);
+api_tuple_vec_u8_ref api_lent_back_ref(api_tuple_vec_u8_ref value, std_status *status);
 API_MUST_USE api_tuple_bytes api_boxed_tuple(std_buf bytes);
 void api_swapped(api_tuple_string_u32 pair, uint32_t *out0, std_buf *out1);
 bool api_lasting(const api_Draft *draft, std_status *status);
@@ -4017,11 +4815,15 @@ API_MUST_USE api_fill_4_future *api_fill_4(api_Batch *batch, uint32_t v, std_sta
 API_MUST_USE std_poll api_fill_4_start(api_Batch *batch, uint32_t v, api_vec_u32 *out, api_fill_4_future **future, std_status *status);
 API_MUST_USE std_poll api_fill_4_poll(api_fill_4_future *future, std_waker waker, api_vec_u32 *out);
 void api_fill_4_future_free(api_fill_4_future *future);
+API_MUST_USE api_fill_4_future *api_fill_4_ref(api_Batch_mut batch, uint32_t v, std_status *status);
+API_MUST_USE std_poll api_fill_4_start_ref(api_Batch_mut batch, uint32_t v, api_vec_u32 *out, api_fill_4_future **future, std_status *status);
 typedef struct api_fill_2_future api_fill_2_future;
 API_MUST_USE api_fill_2_future *api_fill_2(api_Batch_2 *batch, uint32_t v, std_status *status);
 API_MUST_USE std_poll api_fill_2_start(api_Batch_2 *batch, uint32_t v, api_vec_u32 *out, api_fill_2_future **future, std_status *status);
 API_MUST_USE std_poll api_fill_2_poll(api_fill_2_future *future, std_waker waker, api_vec_u32 *out);
 void api_fill_2_future_free(api_fill_2_future *future);
+API_MUST_USE api_fill_2_future *api_fill_2_ref(api_Batch_2_mut batch, uint32_t v, std_status *status);
+API_MUST_USE std_poll api_fill_2_start_ref(api_Batch_2_mut batch, uint32_t v, api_vec_u32 *out, api_fill_2_future **future, std_status *status);
 api_range_u64 api_widen(api_range_u64 range, uint64_t by);
 api_range_usize api_indices(size_t len);
 api_bound_isize api_beyond(ptrdiff_t n);
@@ -4042,6 +4844,7 @@ API_MUST_USE api_Seat api_seat(const api_Mark *mark, uint32_t row, std_status *s
 uint64_t api_admit(api_tuple_Counter_Mark_Seat_Choice entry, std_status *status);
 uint64_t api_choose(api_Choice choice, std_status *status);
 uint64_t api_heft(api_tuple_Mark_bytes marked, api_Parcel lent, api_tuple_Counter_bytes moved, std_status *status);
+uint64_t api_heft_ref(api_tuple_Mark_bytes marked, api_Parcel_ref lent, api_tuple_Counter_bytes moved, std_status *status);
 API_MUST_USE bool api_spend(api_Counter *e, api_Counter *it, uint64_t *out, std_buf *err, std_status *status);
 bool api_is_kept(api_Status_2 status);
 API_MUST_USE bool api_attempt(bool (*check)(void *data, std_buf *), void *check_data, std_buf *err);
@@ -4133,6 +4936,8 @@ API_MUST_USE api_labeled_future *api_labeled(std_buf label, api_payload_future f
 API_MUST_USE std_poll api_labeled_start(std_buf label, api_payload_future future_, api_payload *out, api_labeled_future **future);
 API_MUST_USE std_poll api_labeled_poll(api_labeled_future *future, std_waker waker, api_payload *out);
 void api_labeled_future_free(api_labeled_future *future);
+API_MUST_USE api_labeled_future *api_labeled_ref(std_str_ref label, api_payload_future future_, std_status *status);
+API_MUST_USE std_poll api_labeled_start_ref(std_str_ref label, api_payload_future future_, api_payload *out, api_labeled_future **future, std_status *status);
 typedef struct api_both_future api_both_future;
 API_MUST_USE api_both_future *api_both(api_payload_future first, api_payload_future second);
 API_MUST_USE std_poll api_both_start(api_payload_future first, api_payload_future second, api_payload *out, api_both_future **future);
@@ -4189,6 +4994,8 @@ API_MUST_USE api_Local *api_local_by_maybe(api_MaybeBadged maybe, std_status *st
 API_MUST_USE api_Local *api_local_by_maybe_homed(api_MaybeBadged maybe, std_status *status);
 API_MUST_USE api_Local *api_local_by_pair(api_tuple_u32_option_Badge pair, std_status *status);
 API_MUST_USE api_Local *api_local_by_pair_homed(api_tuple_u32_option_Badge pair, std_status *status);
+API_MUST_USE api_vec_Fudged api_fudged_slice(void);
+api_slice_Fudged_ref api_fudged_slice_ref(std_status *status);
 API_MUST_USE api_Local *api_local_or_new(const api_Local *local, std_status *status);
 API_MUST_USE api_Local *api_local_or_new_homed(const api_Local *local, std_status *status);
 typedef struct api_local_or_new_later_future api_local_or_new_later_future;
@@ -4199,6 +5006,8 @@ void api_local_or_new_later_future_free(api_local_or_new_later_future *future);
 API_MUST_USE api_local_or_new_later_future *api_local_or_new_later_homed(const api_Local *local, std_status *status);
 API_MUST_USE std_poll api_local_or_new_later_start_homed(const api_Local *local, api_Local **out, api_local_or_new_later_future **future, std_status *status);
 uint32_t api_bump_either(const api_Local *first, const api_Local *second, std_status *status);
+uint32_t api_bump_either_ref(const api_Local *first, api_Local_ref second, std_status *status);
+uint32_t api_bump_either_ref_homed(const api_Local *first, api_Local_ref second, std_status *status);
 uint32_t api_with_local(uint32_t (*f)(void *data, const api_Local *), void *f_data);
 uint32_t api_with_local_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data);
 uint32_t api_with_mark(uint32_t mark, uint32_t (*f)(void *data), void *f_data);
@@ -4242,6 +5051,7 @@ API_MUST_USE std_buf api_token_bytes(uint32_t id, uint32_t len);
 API_MUST_USE std_buf api_token_slice(uint32_t id, uint32_t len, uint32_t of);
 API_MUST_USE api_ByteFields api_byte_fields(bool full);
 size_t api_check_fields(api_ByteFields value, api_ByteFields borrowed, api_vec_ByteFields batch, api_vec_ByteFields slice);
+size_t api_check_fields_ref(api_ByteFields value, api_ByteFields_arg borrowed, api_vec_ByteFields batch, api_slice_ByteFields_arg slice, std_status *status);
 size_t api_read_field(size_t (*read)(void *data, std_buf, api_option_option_bytes), void *read_data);
 size_t api_call_packet(void (*make)(void *data, api_Packet_slot *), void *make_data);
 uint64_t api_call_parcel(void (*make)(void *data, api_Parcel_slot *), void *make_data);
@@ -4253,6 +5063,7 @@ API_MUST_USE std_poll api_return_packet_poll(api_return_packet_future *future, s
 void api_return_packet_future_free(api_return_packet_future *future);
 API_MUST_USE api_Packet api_next_packet(api_Packet packet);
 API_MUST_USE bool api_fingerprint(std_buf hex, api_array_u8_4 *out, std_buf *err);
+API_MUST_USE bool api_fingerprint_ref(api_str_arg hex, api_array_u8_4 *out, std_buf *err, std_status *status);
 uint32_t api_dropped(void);
 uint32_t api_bump_both(const api_Tally *a, const api_Tally *b, std_status *status);
 uint32_t api_bump_both_ref(api_Tally_ref a, api_Tally_ref b, std_status *status);
@@ -4263,16 +5074,20 @@ uint32_t api_each(uint32_t steps, void (*visit)(void *data, uint32_t), void *vis
 uint32_t api_peek(const api_Tally *tally, uint32_t (*peek)(void *data, const api_Tally *), void *peek_data, std_status *status);
 uint32_t api_peek_ref(api_Tally_ref tally, uint32_t (*peek)(void *data, const api_Tally *), void *peek_data, std_status *status);
 size_t api_len(std_buf payload);
+size_t api_len_ref(api_bytes_arg payload, std_status *status);
 API_MUST_USE std_buf api_hex(std_buf payload);
 API_MUST_USE std_buf api_timed_hex(std_buf payload);
 API_MUST_USE std_buf api_sample_hex(std_buf sample);
+API_MUST_USE std_buf api_sample_hex_ref(api_bytes_arg sample, std_status *status);
 API_MUST_USE std_buf api_queued_hex(std_buf queued);
 API_MUST_USE std_buf api_tick_name(api_Label tick);
 API_MUST_USE std_buf api_rooted_name(api_Label rooted);
 API_MUST_USE std_buf api_stored_text(std_buf stored);
+API_MUST_USE std_buf api_stored_text_ref(api_str_arg stored, std_status *status);
 API_MUST_USE std_buf api_layer_name(api_Label layer);
 API_MUST_USE std_buf api_greet(std_buf name, api_Shape shape);
 API_MUST_USE std_buf api_describe(api_Event event);
+API_MUST_USE std_buf api_describe_ref(api_Event_ref event, std_status *status);
 api_Pair_Size_u8 api_tag(api_Size size, uint8_t tag);
 uint8_t api_cross(api_Left_Right_u8 left, api_Right_Left_u8 right);
 uint64_t api_kept_Point(api_Point from);
@@ -4311,59 +5126,78 @@ API_MUST_USE api_Slot_u32 *api_wide(uint32_t value);
 API_MUST_USE std_buf api_host(const api_Url *url, std_status *status);
 API_MUST_USE std_buf api_host_ref(api_Url_ref url, std_status *status);
 API_MUST_USE bool api_resolve(api_Url *base, std_buf path, api_Url **out, std_buf *err, std_status *status);
+API_MUST_USE bool api_resolve_ref(api_Url *base, api_str_arg path, api_Url **out, std_buf *err, std_status *status);
 API_MUST_USE api_vec_u16 api_ports(api_vec_socket_addr addrs);
 std_duration api_doubled_ttl(std_duration ttl);
 API_MUST_USE std_buf api_file(std_buf dir, std_buf name);
+API_MUST_USE std_buf api_file_ref(std_buf dir, api_str_arg name, std_status *status);
 API_MUST_USE std_buf api_stray(void);
 void api_visit_stray(void (*visit)(void *data, std_buf), void *visit_data);
 api_option_char api_next_char(uint32_t c);
 api_option_duration api_extended(std_duration duration, std_duration by);
 API_MUST_USE api_vec_option_path api_parents(api_vec_path paths);
 API_MUST_USE api_vec_string api_words(std_buf text);
+API_MUST_USE api_vec_string api_words_ref(api_str_arg text, std_status *status);
 API_MUST_USE std_buf api_sentence(api_vec_string words);
 void api_put_number(uint32_t value, std_buf buf, std_buf *buf_out);
 std_duration api_second_later(std_duration w235);
 API_MUST_USE bool api_digit(std_buf r, std_buf *r_out, uint8_t *out, api_Error *err);
 uint32_t api_push_counted(api_tuple_bytes_u32 entry, uint8_t byte, api_tuple_bytes_u32 *entry_out);
+uint32_t api_push_counted_ref(api_tuple_vec_u8_u32_mut entry, uint8_t byte, std_status *status);
 void api_nudge(api_Point point, int32_t by, api_Point *point_out);
+void api_nudge_ref(api_Point_mut point, int32_t by, std_status *status);
 void api_nudge_by(api_Point point, const api_Refusal *refusal, api_Point *point_out, std_status *status);
-void api_nudge_by_ref(api_Point point, api_Refusal_ref refusal, api_Point *point_out, std_status *status);
+void api_nudge_by_ref(api_Point_mut point, api_Refusal_ref refusal, std_status *status);
 API_MUST_USE api_tls_Config *api_secure(std_buf alpn);
+API_MUST_USE api_tls_Config *api_secure_ref(api_str_arg alpn, std_status *status);
 API_MUST_USE std_buf api_alpn(api_tls_Config *config, std_status *status);
 API_MUST_USE std_buf api_alpn_lent(const api_tls_Config *config, std_status *status);
 API_MUST_USE api_tls_Cert *api_certify(std_buf der);
+API_MUST_USE api_tls_Cert *api_certify_ref(api_bytes_arg der, std_status *status);
 typedef struct api_byte_len_future api_byte_len_future;
 API_MUST_USE api_byte_len_future *api_byte_len(std_buf bytes);
 API_MUST_USE std_poll api_byte_len_start(std_buf bytes, size_t *out, api_byte_len_future **future);
 API_MUST_USE std_poll api_byte_len_poll(api_byte_len_future *future, std_waker waker, size_t *out);
 void api_byte_len_future_free(api_byte_len_future *future);
+API_MUST_USE api_byte_len_future *api_byte_len_ref(std_bytes_ref bytes, std_status *status);
+API_MUST_USE std_poll api_byte_len_start_ref(std_bytes_ref bytes, size_t *out, api_byte_len_future **future, std_status *status);
 size_t api_cert_len(const api_tls_Cert *cert, std_status *status);
 API_MUST_USE std_buf api_cert_der(api_tls_Cert *cert, std_status *status);
 size_t api_chain_len(api_vec_tls_Cert chain, std_status *status);
 API_MUST_USE bool api_verify(const api_tls_Cert *cert, uint32_t *out, std_buf *err, std_status *status);
 API_MUST_USE bool api_parse_cert(std_buf text, uint32_t *out, std_buf *err);
+API_MUST_USE bool api_parse_cert_ref(std_str_ref text, uint32_t *out, std_buf *err, std_status *status);
 typedef struct api_parse_later_future api_parse_later_future;
 API_MUST_USE api_parse_later_future *api_parse_later(std_buf text);
 API_MUST_USE std_poll api_parse_later_start(std_buf text, uint32_t *out, std_buf *err, api_parse_later_future **future);
 API_MUST_USE std_poll api_parse_later_poll(api_parse_later_future *future, std_waker waker, uint32_t *out, std_buf *err);
 void api_parse_later_future_free(api_parse_later_future *future);
+API_MUST_USE api_parse_later_future *api_parse_later_ref(std_str_ref text, std_status *status);
+API_MUST_USE std_poll api_parse_later_start_ref(std_str_ref text, uint32_t *out, std_buf *err, api_parse_later_future **future, std_status *status);
 API_MUST_USE api_tls_Resolver *api_resolver(std_buf name);
+API_MUST_USE api_tls_Resolver *api_resolver_ref(api_str_arg name, std_status *status);
 API_MUST_USE std_buf api_resolved(api_tls_Resolver *resolver, std_status *status);
 API_MUST_USE api_IoError *api_failure(std_buf message);
+API_MUST_USE api_IoError *api_failure_ref(api_str_arg message, std_status *status);
 API_MUST_USE std_buf api_failure_message(const api_IoError *error, std_status *status);
 API_MUST_USE std_buf api_failure_message_ref(api_IoError_ref error, std_status *status);
 API_MUST_USE std_buf api_failure_kind(api_IoError *error, std_status *status);
 api_option_i32 api_failure_code(api_IoError *error, std_status *status);
 API_MUST_USE bool api_attempt_io(int32_t code, std_buf message, bool invalid, uint32_t *out, api_IoError **err);
+API_MUST_USE bool api_attempt_io_ref(int32_t code, api_str_arg message, bool invalid, uint32_t *out, api_IoError **err, std_status *status);
 API_MUST_USE bool api_attempt_futures_io(int32_t code, uint32_t *out, api_IoError **err);
 API_MUST_USE api_std_num_ParseIntError *api_unparsed(std_buf text);
+API_MUST_USE api_std_num_ParseIntError *api_unparsed_ref(api_str_arg text, std_status *status);
 API_MUST_USE std_buf api_unparsed_message(const api_std_num_ParseIntError *error, std_status *status);
 API_MUST_USE std_buf api_unparsed_kind(api_std_num_ParseIntError *error, std_status *status);
 uint32_t api_sum_all(api_vec_u32 items);
+API_MUST_USE api_Counter *api_heavier_Counter(const api_Counter *a, const api_Counter *b, std_status *status);
+api_Counter_ref api_heavier_Counter_ref(api_Counter_ref a, api_Counter_ref b, std_status *status);
 uint64_t api_weigh_all_Counter(api_vec_Counter items, std_status *status);
 size_t api_offered_len(api_vec_bytes alpns);
 API_MUST_USE std_buf api_join_words(api_vec_string words);
 API_MUST_USE bool api_resume(std_buf alpn, uint32_t seconds, api_tls_Session **out, std_buf *err);
+API_MUST_USE bool api_resume_ref(api_str_arg alpn, uint32_t seconds, api_tls_Session **out, std_buf *err, std_status *status);
 size_t api_either(std_buf text);
 typedef struct api_either_later_future api_either_later_future;
 API_MUST_USE api_either_later_future *api_either_later(std_buf text);
@@ -4371,9 +5205,11 @@ API_MUST_USE std_poll api_either_later_start(std_buf text, size_t *out, api_eith
 API_MUST_USE std_poll api_either_later_poll(api_either_later_future *future, std_waker waker, size_t *out);
 void api_either_later_future_free(api_either_later_future *future);
 API_MUST_USE std_buf api_prefixed(std_buf payload, std_buf prefix);
+API_MUST_USE std_buf api_prefixed_ref(api_bytes_arg payload, std_buf prefix, std_status *status);
 int32_t api_sum_lists(api_vec_i32 a, api_vec_i32 b, api_vec_i32 c);
 int32_t api_coordinates(api_option_Point point);
 API_MUST_USE api_vec_bytes api_chunks(std_buf bytes, size_t size);
+API_MUST_USE api_vec_bytes api_chunks_ref(api_bytes_arg bytes, size_t size, std_status *status);
 API_MUST_USE api_vec_Counter api_counters(api_vec_string names);
 uint64_t api_worth(api_vec_Counter some, api_vec_Counter boxed, std_status *status);
 api_option_u64 api_held_count(api_option_tuple_Counter held, std_status *status);
@@ -4384,21 +5220,29 @@ API_MUST_USE api_vec_u32 api_sums(api_vec_vec_u32 rows);
 API_MUST_USE api_vec_vec_u32 api_least(api_vec_vec_u32 sets);
 void api_split_last(api_vec_i32 items, api_vec_i32 *out0, uint32_t *out1);
 uint64_t api_sum_u32(api_vec_u32 items);
+uint64_t api_sum_u32_ref(api_slice_u32_arg items, std_status *status);
 API_MUST_USE api_vec_i64 api_doubled_i64(api_vec_i64 items);
+API_MUST_USE api_vec_i64 api_doubled_i64_ref(api_slice_i64_arg items, std_status *status);
 API_MUST_USE api_vec_u64 api_visit_chunks(std_buf payload, size_t size, uint64_t (*visit)(void *data, std_buf), void *visit_data);
+API_MUST_USE api_vec_u64 api_visit_chunks_ref(api_bytes_arg payload, size_t size, uint64_t (*visit)(void *data, std_buf), void *visit_data, std_status *status);
 uint64_t api_scanned(api_Scan scan, std_buf payload);
 API_MUST_USE api_vec_f64 api_boxed_floats(api_vec_f64 items);
 api_Point api_summed(api_vec_Point points);
 std_duration api_breadth(api_Limits_duration limits);
 API_MUST_USE api_Limits_bytes api_byte_limits(std_buf low, std_buf high);
 API_MUST_USE std_buf api_joined(api_vec_bytes parts);
+API_MUST_USE std_buf api_joined_ref(api_slice_bytes_arg parts, std_status *status);
 API_MUST_USE std_buf api_first_of(api_vec_string items);
+api_string_ref api_first_of_ref(api_slice_string_ref items, std_status *status);
 uint64_t api_read_len(std_buf reader);
+uint64_t api_read_len_ref(api_bytes_arg reader, std_status *status);
 size_t api_longest(api_vec_string words);
 API_MUST_USE std_buf api_encode(const api_Json *value, std_status *status);
 API_MUST_USE std_buf api_encode_ref(api_Json_ref value, std_status *status);
 API_MUST_USE api_Json *api_tagged(api_Json *doc, std_buf tag, std_status *status);
+API_MUST_USE api_Json *api_tagged_ref(api_Json *doc, api_str_arg tag, std_status *status);
 API_MUST_USE api_vec_tuple_string_Json api_entries(api_vec_tuple_string_Json entries, std_buf tag, std_status *status);
+API_MUST_USE api_vec_tuple_string_Json api_entries_ref(api_vec_tuple_string_Json entries, api_str_arg tag, std_status *status);
 API_MUST_USE api_vec_tuple_string_Json api_sections(api_vec_tuple_string_Json entries, std_status *status);
 API_MUST_USE api_Instant *api_now(void);
 API_MUST_USE api_Instant *api_later(const api_Instant *at, std_duration by, std_status *status);
@@ -4416,6 +5260,7 @@ API_MUST_USE std_buf api_reasons(api_vec_tuple_Counter_Refusal pairs, api_option
 size_t api_excuse(std_buf note, api_tuple_bytes_Refusal entry, std_status *status);
 uint32_t api_relay(api_Log log, api_vec_Refusal refusals, std_status *status);
 API_MUST_USE bool api_refuse(std_buf reason, uint32_t *out, api_Refusal **err);
+API_MUST_USE bool api_refuse_ref(api_str_arg reason, uint32_t *out, api_Refusal **err, std_status *status);
 API_MUST_USE bool api_jam(uint32_t n, uint32_t *out, api_Fault **err);
 api_Platform api_platform(void);
 uint32_t api_pointer_bits(api_Platform platform);
@@ -4434,6 +5279,7 @@ int32_t api_errno(void);
 bool api_assert(bool holds);
 uint8_t api_offsetof(uint8_t field);
 API_MUST_USE bool api_return_values(api_Point point, bool fail, api_Point *point_out, std_buf *out0, api_option_tuple_u8_i16_u32_u64 *out1, api_vec_bytes *out2, api_Error *err);
+API_MUST_USE bool api_return_values_ref(api_Point_mut point, bool fail, std_buf *out0, api_option_tuple_u8_i16_u32_u64 *out1, api_vec_bytes *out2, api_Error *err, std_status *status);
 API_MUST_USE bool api_return_moved(api_Counter *counter, bool fail, api_Counter **out, api_Error *err, std_status *status);
 api_NonZeros api_non_zeros(void);
 API_MUST_USE std_buf api_describe_non_zeros(api_NonZeros non_zeros);
@@ -4453,17 +5299,21 @@ std_socket_addr_v4 api_same_socket_addr_v4(std_socket_addr_v4 v);
 std_socket_addr_v6 api_same_socket_addr_v6(std_socket_addr_v6 v);
 std_ip_addr api_same_ip_addr(std_ip_addr v);
 API_MUST_USE std_buf api_unescaped(std_buf text);
+API_MUST_USE std_buf api_unescaped_ref(std_str_ref text, std_status *status);
 typedef struct api_unescaped_later_future api_unescaped_later_future;
 API_MUST_USE api_unescaped_later_future *api_unescaped_later(std_buf text);
 API_MUST_USE std_poll api_unescaped_later_start(std_buf text, std_buf *out, api_unescaped_later_future **future);
 API_MUST_USE std_poll api_unescaped_later_poll(api_unescaped_later_future *future, std_waker waker, std_buf *out);
 void api_unescaped_later_future_free(api_unescaped_later_future *future);
+API_MUST_USE api_unescaped_later_future *api_unescaped_later_ref(std_str_ref text, std_status *status);
+API_MUST_USE std_poll api_unescaped_later_start_ref(std_str_ref text, std_buf *out, api_unescaped_later_future **future, std_status *status);
 typedef struct api_unescaped_maybe_future api_unescaped_maybe_future;
 API_MUST_USE api_unescaped_maybe_future *api_unescaped_maybe(std_buf text);
 API_MUST_USE std_poll api_unescaped_maybe_start(std_buf text, std_buf *out, api_unescaped_maybe_future **future);
 API_MUST_USE std_poll api_unescaped_maybe_poll(api_unescaped_maybe_future *future, std_waker waker, std_buf *out);
 void api_unescaped_maybe_future_free(api_unescaped_maybe_future *future);
 API_MUST_USE std_buf api_unzeroed(std_buf bytes);
+API_MUST_USE std_buf api_unzeroed_ref(std_bytes_ref bytes, std_status *status);
 uint8_t api_deprecated(uint8_t note);
 uint8_t api_deprecated_(uint8_t note);
 uint8_t api_all_2(uint8_t note);
@@ -4502,10 +5352,12 @@ void api_lettered_with_local_future_free(api_lettered_with_local_future *future)
 API_MUST_USE api_lettered_with_local_future *api_lettered_with_local_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data));
 API_MUST_USE std_poll api_lettered_with_local_start_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data), uint32_t *out, api_lettered_with_local_future **future);
 uint32_t api_bumped(uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out);
+uint32_t api_bumped_ref(api_u32_mut n, uint32_t (*f)(void *data), void *f_data, std_status *status);
 size_t api_stretched(api_Stretch stretch);
 API_MUST_USE bool api_halve(uint32_t v, uint32_t *out);
 API_MUST_USE api_Pinboard *api_shared_pinboard(void);
 bool api_is_shared_pinboard(api_Pinboard *pinboard, std_buf text, std_status *status);
+bool api_is_shared_pinboard_ref(api_Pinboard *pinboard, api_str_arg text, std_status *status);
 API_MUST_USE api_Gauge *api_shared_gauge(void);
 bool api_is_shared_gauge(api_Gauge *gauge, uint64_t level, std_status *status);
 API_MUST_USE api_vec_result_u32_string api_doubled_results(api_vec_result_u32_string results);
@@ -4518,21 +5370,109 @@ uint64_t api_sum_pairs(api_vec_vec_u32 v);
 uint64_t api_sum_triples(api_vec_vec_u32 v);
 std_u128 api_negated_wide(std_u128 v);
 API_MUST_USE api_vec_tuple_string_u32 api_word_counts(std_buf text);
+API_MUST_USE api_vec_tuple_string_u32 api_word_counts_ref(api_str_arg text, std_status *status);
 uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);
+uint32_t api_count_of_ref(api_vec_tuple_string_u32 counts, api_str_arg word, std_status *status);
 API_MUST_USE api_Grid api_grid(uint32_t n);
 bool api_same_grid(api_Grid a, api_Grid b);
 API_MUST_USE api_vec_tuple_u32_u32 api_doubled_counts(api_vec_tuple_u32_u32 counts);
+API_MUST_USE std_buf api_fallen(void);
 API_MUST_USE std_buf api_interned_name(std_buf name);
 API_MUST_USE std_buf api_first_word(std_buf text);
 std_str_ref api_first_word_ref(std_str_ref text, std_status *status);
 API_MUST_USE std_buf api_head(std_buf bytes, uint32_t n);
 std_bytes_ref api_head_ref(std_bytes_ref bytes, uint32_t n, std_status *status);
+API_MUST_USE bool api_catalog(const api_Book *first, const api_Book *second, bool fail, api_Book **out0, api_Book **out1, uint32_t *out2, api_Book **err, std_status *status);
+API_MUST_USE bool api_catalog_ref(api_Book_ref first, api_Book_ref second, bool fail, api_Book_ref *out0, api_Book_ref *out1, uint32_t *out2, api_Book_ref *err, std_status *status);
+void api_pair_mut(api_Shelf *shelf, api_Book **out0, api_Book **out1, std_status *status);
+void api_pair_mut_ref(api_Shelf_mut shelf, api_Book_mut *out0, api_Book_mut *out1, std_status *status);
+typedef struct api_read_later_future api_read_later_future;
+API_MUST_USE api_read_later_future *api_read_later(api_Book *book, const api_Book *other, const api_Leaf *first, const api_Leaf *second, std_status *status);
+API_MUST_USE std_poll api_read_later_start(api_Book *book, const api_Book *other, const api_Leaf *first, const api_Leaf *second, uint32_t *out, api_read_later_future **future, std_status *status);
+API_MUST_USE std_poll api_read_later_poll(api_read_later_future *future, std_waker waker, uint32_t *out);
+void api_read_later_future_free(api_read_later_future *future);
+API_MUST_USE api_read_later_future *api_read_later_ref(api_Book_mut book, api_Book_ref other, api_Leaf_ref first, api_Leaf_ref second, std_status *status);
+API_MUST_USE std_poll api_read_later_start_ref(api_Book_mut book, api_Book_ref other, api_Leaf_ref first, api_Leaf_ref second, uint32_t *out, api_read_later_future **future, std_status *status);
 API_MUST_USE api_Book *api_thicker(const api_Book *a, const api_Book *b, std_status *status);
 api_Book_ref api_thicker_ref(api_Book_ref a, api_Book_ref b, std_status *status);
+API_MUST_USE api_Book *api_classic(void);
+api_Book_ref api_classic_ref(std_status *status);
 API_MUST_USE api_Book *api_first_over(const api_Shelf *shelf, const api_Book *than, std_status *status);
 api_Book_ref api_first_over_ref(api_Shelf_ref shelf, api_Book_ref than, std_status *status);
+API_MUST_USE api_vec_Key api_shared_keys(void);
+API_MUST_USE api_vec_tuple_Key_u32 api_shared_key_map(void);
+bool api_has_entry(api_vec_PathEntry keys, api_PathEntry key);
+bool api_has_entry_ref(api_hash_set_PathEntry_ref keys, api_PathEntry key, std_status *status);
+uint32_t api_read_word(api_Word word);
+uint32_t api_read_word_ref(api_Word_ref word, std_status *status);
+api_Word api_word_view(api_Word word);
+api_Word_ref api_word_view_ref(api_Word_ref word, std_status *status);
+API_MUST_USE std_buf api_label_name(api_Label label);
+api_string_ref api_label_name_ref(api_Label_ref label, std_status *status);
+API_MUST_USE std_buf api_text_of(std_buf name);
+std_str_ref api_text_of_ref(api_string_ref name, std_status *status);
+API_MUST_USE api_vec_Point api_suffix(api_vec_Point points);
+api_slice_Point_ref api_suffix_ref(api_slice_Point_ref points, std_status *status);
+API_MUST_USE api_vec_Point api_points_view(api_vec_Point points);
+api_slice_Point_ref api_points_view_ref(api_vec_Point_ref points, std_status *status);
+API_MUST_USE api_vec_string api_cow_words(api_Label label);
+API_MUST_USE api_vec_string api_cow_words_ref(api_Label_arg label, std_status *status);
+api_Ticket api_first_ticket(api_vec_Ticket items, api_Ticket fallback);
+api_Ticket api_first_ticket_ref(api_slice_Ticket_ref items, api_Ticket fallback, std_status *status);
+void api_rename_label(api_Label label, std_buf name, api_Label *label_out);
+void api_rename_label_ref(api_Label_mut label, std_buf name, std_status *status);
+API_MUST_USE std_buf api_array_view(api_array_u8_3 input);
+std_bytes_ref api_array_view_ref(api_array_u8_3_ref input, std_status *status);
+API_MUST_USE std_buf api_vec_view(std_buf input);
+std_bytes_ref api_vec_view_ref(api_vec_u8_ref input, std_status *status);
+API_MUST_USE std_buf api_bytes_view(std_buf input);
+std_bytes_ref api_bytes_view_ref(api_bytes_ref input, std_status *status);
 uint64_t api_crowded(api_Reading reading, api_Stamp a, api_Stamp b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118);
 uint64_t api_crammed(api_Moment a, api_Moment b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118, uint64_t n119, uint64_t n120, uint64_t n121, uint64_t n122, uint64_t n123);
+API_MUST_USE api_vec_path api_path_keys(api_vec_path keys);
+API_MUST_USE api_vec_PathEntry api_path_entries(api_vec_PathEntry keys);
+API_MUST_USE api_vec_vec_path api_path_sets(api_vec_vec_path keys);
+API_MUST_USE api_vec_vec_tuple_path_u32 api_path_maps(api_vec_vec_tuple_path_u32 keys);
+API_MUST_USE api_vec_tuple_path_u32 api_path_tree(api_vec_tuple_path_u32 keys);
+API_MUST_USE api_vec_path api_path_members(api_vec_path keys);
+API_MUST_USE api_vec_KeyFields api_key_fields(api_vec_KeyFields keys);
+API_MUST_USE api_vec_tuple_Tagged_u32 api_tagged_map(api_vec_tuple_Tagged_u32 keys);
+API_MUST_USE api_vec_Tagged api_tagged_tree(api_vec_Tagged keys);
+API_MUST_USE api_vec_vec_Tagged api_tagged_keys(api_vec_vec_Tagged keys);
+API_MUST_USE api_vec_TaggedOuter api_tagged_outers(api_vec_TaggedOuter keys);
+API_MUST_USE api_vec_TagChoice api_tag_choices(api_vec_TagChoice keys);
+API_MUST_USE api_vec_TagAlias api_tag_aliases(api_vec_TagAlias keys);
+API_MUST_USE api_vec_tuple_option_Tagged_vec_Tagged api_tag_pairs(api_vec_tuple_option_Tagged_vec_Tagged keys);
+API_MUST_USE api_vec_vec_u32 api_key_arrays(api_vec_vec_u32 keys);
+API_MUST_USE api_vec_vec_option_vec_u32 api_key_points(api_vec_vec_option_vec_u32 keys);
+API_MUST_USE api_vec_bounds_u64 api_key_limits(api_vec_bounds_u64 keys);
+API_MUST_USE api_vec_vec_vec_tuple_vec_u32_path api_key_nested(api_vec_vec_vec_tuple_vec_u32_path keys);
+API_MUST_USE api_vec_vec_vec_u32 api_key_trees(api_vec_vec_vec_u32 keys);
+API_MUST_USE api_vec_vec_vec_u32 api_key_vectors(api_vec_vec_vec_u32 keys);
+API_MUST_USE api_vec_tuple_vec_string_vec_string api_key_sequences(api_vec_tuple_vec_string_vec_string keys);
+API_MUST_USE api_vec_vec_u32 api_key_blocks(api_vec_vec_u32 keys);
+API_MUST_USE api_vec_tuple_Cell_u32 api_cell_map(api_vec_tuple_Cell_u32 keys);
+API_MUST_USE api_vec_bytes api_key_bytes(api_vec_bytes keys);
+API_MUST_USE api_vec_array_u8_4 api_key_fixed(api_vec_array_u8_4 keys);
+API_MUST_USE api_vec_socket_addr api_key_sockets(api_vec_socket_addr keys);
+API_MUST_USE api_vec_socket_addr_v4 api_key_sockets_v4(api_vec_socket_addr_v4 keys);
+API_MUST_USE api_vec_socket_addr_v6 api_key_sockets_v6(api_vec_socket_addr_v6 keys);
+API_MUST_USE api_vec_ip_addr api_key_ips(api_vec_ip_addr keys);
+API_MUST_USE api_vec_range_u32 api_key_ranges(api_vec_range_u32 keys);
+API_MUST_USE api_vec_bound_u64 api_key_bounds(api_vec_bound_u64 keys);
+API_MUST_USE api_vec_tuple_duration_non_zero_u32_u128_i128 api_key_numbers(api_vec_tuple_duration_non_zero_u32_u128_i128 keys);
+API_MUST_USE api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr api_key_tuple(api_vec_tuple_vec_u32_option_option_u32_result_u32_string_socket_addr keys);
+API_MUST_USE api_vec_Key api_key_handles(api_vec_Key keys, std_status *status);
+API_MUST_USE api_vec_tuple_Key_u32 api_key_handle_map(api_vec_tuple_Key_u32 keys, std_status *status);
+API_MUST_USE api_vec_vec_Key api_key_handle_lists(api_vec_vec_Key keys, std_status *status);
+API_MUST_USE api_vec_tuple_Key_vec_u32 api_key_handle_pairs(api_vec_tuple_Key_vec_u32 keys, std_status *status);
+API_MUST_USE api_vec_KeyBag api_key_bags(api_vec_KeyBag keys, std_status *status);
+API_MUST_USE api_vec_KeyRef api_copy_keys(api_vec_KeyRef keys, std_status *status);
+API_MUST_USE api_vec_IdKey api_id_keys(api_vec_IdKey keys, std_status *status);
+API_MUST_USE api_vec_UniqueKey api_unique_keys(api_vec_UniqueKey keys, std_status *status);
+API_MUST_USE api_vec_tuple_UniqueKey_u32 api_unique_map(api_vec_tuple_UniqueKey_u32 keys, std_status *status);
+API_MUST_USE api_vec_vec_UniqueKey api_unique_lists(api_vec_vec_UniqueKey keys, std_status *status);
+API_MUST_USE api_vec_vec_UniqueKey api_unique_trees(api_vec_vec_UniqueKey keys, std_status *status);
 uint32_t api_jni_one(void);
 api_option_polar_Point api_polar_point(uint32_t distance);
 uint32_t api_macros_streamed(api_macros_Streams streams, uint8_t errno_);
@@ -4578,6 +5518,205 @@ void api_pend_holding_future_free(api_pend_holding_future *future);
 API_MUST_USE std_waker api_log_waker(api_Log log);
 void api_hook(void (*f)(void *data), void *f_data, void (*f_free)(void *data));
 void api_unhook(void);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_CORE
+#define API_H_CRATE_CORE
+#ifdef __cplusplus
+extern "C" {
+#endif
+bool api_IoErrorKind_eq(const api_IoErrorKind *a, const api_IoErrorKind *b);
+uint64_t api_IoErrorKind_hash(const api_IoErrorKind *self);
+int8_t api_IoErrorKind_partial_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
+int8_t api_IoErrorKind_cmp(const api_IoErrorKind *a, const api_IoErrorKind *b);
+API_MUST_USE std_buf api_IoErrorKind_to_string(const api_IoErrorKind *self);
+API_MUST_USE std_buf api_IoErrorKind_debug(const api_IoErrorKind *self);
+void api_IoError_free(api_IoError *self);
+void api_IoError_drop(api_IoError *self, std_status *status);
+static inline api_IoError_ref api_IoError_as_ref(const api_IoError *self) {
+	api_IoError_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_IoError_mut api_IoError_as_mut(api_IoError *self) {
+	api_IoError_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE std_buf api_IoError_to_string(const api_IoError *self, std_status *status);
+API_MUST_USE std_buf api_IoError_debug(const api_IoError *self, std_status *status);
+API_MUST_USE std_buf api_IoError_to_string_ref(api_IoError_ref self, std_status *status);
+API_MUST_USE std_buf api_IoError_debug_ref(api_IoError_ref self, std_status *status);
+api_IoErrorKind api_IoError_kind(const api_IoError *self, std_status *status);
+api_IoErrorKind api_IoError_kind_ref(api_IoError_ref self, std_status *status);
+api_option_i32 api_IoError_raw_os_error(const api_IoError *self, std_status *status);
+api_option_i32 api_IoError_raw_os_error_ref(api_IoError_ref self, std_status *status);
+void api_std_num_ParseIntError_free(api_std_num_ParseIntError *self);
+void api_std_num_ParseIntError_drop(api_std_num_ParseIntError *self, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_DEP
+#define API_H_CRATE_DEP
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_Size_free(api_Size *self);
+bool api_Size_eq(const api_Size *a, const api_Size *b);
+API_MUST_USE std_buf api_Size_debug(const api_Size *self);
+void api_Area_free(api_Area *self);
+bool api_Area_borrowed(const api_Area *self);
+static inline api_Area_ref api_Area_as_ref(const api_Area *self) {
+	api_Area_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Area_mut api_Area_as_mut(api_Area *self) {
+	api_Area_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Area *api_Area_clone(const api_Area *self, std_status *status);
+API_MUST_USE std_buf api_Area_debug(const api_Area *self, std_status *status);
+API_MUST_USE api_Area *api_Area_clone_ref(api_Area_ref self, std_status *status);
+API_MUST_USE std_buf api_Area_debug_ref(api_Area_ref self, std_status *status);
+API_MUST_USE api_Area *api_Area_new(api_Size size);
+api_Size api_Area_size(const api_Area *self, std_status *status);
+api_Size api_Area_size_ref(api_Area_ref self, std_status *status);
+uint64_t api_Area_pixels(const api_Area *self, std_status *status);
+uint64_t api_Area_pixels_ref(api_Area_ref self, std_status *status);
+uint64_t api_Area_scaled_Point(const api_Area *self, api_Point by, std_status *status);
+uint64_t api_Area_scaled_Point_ref(api_Area_ref self, api_Point by, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_SERDEJSON
+#define API_H_CRATE_SERDEJSON
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_Json_free(api_Json *self);
+void api_Json_drop(api_Json *self, std_status *status);
+static inline api_Json_ref api_Json_as_ref(const api_Json *self) {
+	api_Json_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Json_mut api_Json_as_mut(api_Json *self) {
+	api_Json_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE bool api_Json_parse(std_buf input, api_Json **out, std_buf *err);
+API_MUST_USE bool api_Json_parse_ref(api_str_arg input, api_Json **out, std_buf *err, std_status *status);
+API_MUST_USE std_buf api_Json_to_text(const api_Json *self, std_status *status);
+API_MUST_USE std_buf api_Json_to_text_ref(api_Json_ref self, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_STD_
+#define API_H_CRATE_STD_
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_Instant_free(api_Instant *self);
+bool api_Instant_borrowed(const api_Instant *self);
+API_MUST_USE api_Instant *api_Instant_clone(const api_Instant *self, std_status *status);
+bool api_Instant_eq(const api_Instant *a, const api_Instant *b, std_status *status);
+uint64_t api_Instant_hash(const api_Instant *self, std_status *status);
+int8_t api_Instant_partial_cmp(const api_Instant *a, const api_Instant *b, std_status *status);
+int8_t api_Instant_cmp(const api_Instant *a, const api_Instant *b, std_status *status);
+API_MUST_USE std_buf api_Instant_debug(const api_Instant *self, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_TLS
+#define API_H_CRATE_TLS
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_tls_policy_Lifetime_free(api_tls_policy_Lifetime *self);
+bool api_tls_policy_Lifetime_eq(const api_tls_policy_Lifetime *a, const api_tls_policy_Lifetime *b);
+API_MUST_USE std_buf api_tls_policy_Lifetime_debug(const api_tls_policy_Lifetime *self);
+void api_tls_Session_free(api_tls_Session *self);
+static inline api_tls_Session_ref api_tls_Session_as_ref(const api_tls_Session *self) {
+	api_tls_Session_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_tls_Session_mut api_tls_Session_as_mut(api_tls_Session *self) {
+	api_tls_Session_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE std_buf api_tls_Session_alpn(const api_tls_Session *self, std_status *status);
+API_MUST_USE std_buf api_tls_Session_alpn_ref(api_tls_Session_ref self, std_status *status);
+api_tls_policy_Lifetime api_tls_Session_lifetime(const api_tls_Session *self, std_status *status);
+api_tls_policy_Lifetime api_tls_Session_lifetime_ref(api_tls_Session_ref self, std_status *status);
+void api_tls_Config_free(api_tls_Config *self);
+void api_tls_Config_drop(api_tls_Config *self, std_status *status);
+bool api_tls_Config_borrowed(const api_tls_Config *self);
+API_MUST_USE api_tls_Config *api_tls_Config_clone(const api_tls_Config *self, std_status *status);
+void api_tls_Cert_free(api_tls_Cert *self);
+void api_tls_Cert_drop(api_tls_Cert *self, std_status *status);
+void api_tls_Resolver_free(api_tls_Resolver *self);
+void api_tls_Resolver_drop(api_tls_Resolver *self, std_status *status);
+bool api_tls_Resolver_borrowed(const api_tls_Resolver *self);
+API_MUST_USE api_tls_Resolver *api_tls_Resolver_clone(const api_tls_Resolver *self, std_status *status);
+void api_tls_Codec_free(api_tls_Codec *self);
+void api_tls_Codec_drop(api_tls_Codec *self, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_TRACINGCORE
+#define API_H_CRATE_TRACINGCORE
+#ifdef __cplusplus
+extern "C" {
+#endif
+bool api_Level_eq(const api_Level *a, const api_Level *b);
+uint64_t api_Level_hash(const api_Level *self);
+int8_t api_Level_partial_cmp(const api_Level *a, const api_Level *b);
+int8_t api_Level_cmp(const api_Level *a, const api_Level *b);
+API_MUST_USE std_buf api_Level_to_string(const api_Level *self);
+#ifdef __cplusplus
+}
+#endif
+#endif
+#ifndef API_H_CRATE_URL
+#define API_H_CRATE_URL
+#ifdef __cplusplus
+extern "C" {
+#endif
+void api_Url_free(api_Url *self);
+void api_Url_drop(api_Url *self, std_status *status);
+bool api_Url_borrowed(const api_Url *self);
+static inline api_Url_ref api_Url_as_ref(const api_Url *self) {
+	api_Url_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Url_mut api_Url_as_mut(api_Url *self) {
+	api_Url_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Url *api_Url_clone(const api_Url *self, std_status *status);
+bool api_Url_eq(const api_Url *a, const api_Url *b, std_status *status);
+uint64_t api_Url_hash(const api_Url *self, std_status *status);
+int8_t api_Url_partial_cmp(const api_Url *a, const api_Url *b, std_status *status);
+int8_t api_Url_cmp(const api_Url *a, const api_Url *b, std_status *status);
+API_MUST_USE std_buf api_Url_to_string(const api_Url *self, std_status *status);
+API_MUST_USE std_buf api_Url_debug(const api_Url *self, std_status *status);
+API_MUST_USE api_Url *api_Url_clone_ref(api_Url_ref self, std_status *status);
+bool api_Url_eq_ref(api_Url_ref a, api_Url_ref b, std_status *status);
+uint64_t api_Url_hash_ref(api_Url_ref self, std_status *status);
+int8_t api_Url_partial_cmp_ref(api_Url_ref a, api_Url_ref b, std_status *status);
+int8_t api_Url_cmp_ref(api_Url_ref a, api_Url_ref b, std_status *status);
+API_MUST_USE std_buf api_Url_to_string_ref(api_Url_ref self, std_status *status);
+API_MUST_USE std_buf api_Url_debug_ref(api_Url_ref self, std_status *status);
+API_MUST_USE bool api_Url_parse(std_buf input, api_Url **out, std_buf *err);
+API_MUST_USE bool api_Url_parse_ref(api_str_arg input, api_Url **out, std_buf *err, std_status *status);
+#ifdef __cplusplus
+}
+#endif
+#endif
 #ifdef __cplusplus
 }
 #endif

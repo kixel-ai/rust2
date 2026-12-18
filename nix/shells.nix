@@ -99,16 +99,10 @@ rec {
       [
         toolchain
         just
-        jq
         git
-        taplo
         hyperfine
         cargo-nextest
         measureme
-        # vango.sh hashes the hub token it grants.
-        b3sum
-        # proc-macros.sh's report reads moq's lockfiles.
-        python3
       ]
       # The alternative linkers the stable variants measure are ELF-only.
       ++ lib.optionals stdenv.hostPlatform.isLinux [
@@ -122,6 +116,18 @@ rec {
     RUST2_TOOLCHAIN = tsToolchain;
     inherit NIX_NO_SELF_RPATH;
   };
+  # Standalone Vango and compiler experiments parse their own JSON traces.
+  build-experiments = build-bench.overrideAttrs (old: {
+    RUST2_BENCH_EXPERIMENTS = "1";
+    nativeBuildInputs =
+      old.nativeBuildInputs
+      ++ (with pkgs; [
+        jq
+        taplo
+        b3sum
+        python3
+      ]);
+  });
   default = driverShell defaultTools;
   release = shell { tools = [ releaseTools ]; };
   driver = driverShell [ ];
@@ -135,22 +141,33 @@ rec {
   ffi-python = driverShell [ ffiTools.python ];
   ffi-swift = driverShell [ ffiTools.swift ];
   ffi-web = driverShell [ ffiTools.web ];
-  # `just ts bench` adds Chrome and Firefox as engines, and `just ffi browsers` runs the
-  # web binding's test in them, and in WebKit on Linux, which stands in for Safari. Apart for
-  # their size. Binaryen's wasm2js lowers the bench's wasm32 build to JavaScript for its
-  # wasm2js route, and bench/ffi/simd128.sh compresses modules with brotli.
+  # Linux supplies the browsers for the full TS and FFI runs, including WebKit for
+  # `just ffi browsers`. Smoke runs need only Binaryen's wasm2js and the default tools.
+  # bench/ffi/simd128.sh compresses modules with brotli.
   bench = default.overrideAttrs (
     old:
     {
       nativeBuildInputs =
         old.nativeBuildInputs
         ++ [
-          pkgs.chromium
-          pkgs.firefox
           pkgs.binaryen
           pkgs.brotli
         ]
-        ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ webkit-headless ]
+        ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+          pkgs.chromium
+          (pkgs.runCommandCC "opus-compare" { } ''
+            mkdir -p $out/bin
+            $CC -O2 ${pkgs.libopus.src}/src/opus_compare.c -lm -o $out/bin/opus_compare
+          '')
+          pkgs.firefox
+          webkit-headless
+          pkgs.ffmpeg
+          (pkgs.python3.withPackages (p: [
+            p.aiohttp
+            p.aioquic
+            p.psutil
+          ]))
+        ]
         # `just ffi count` counts the programs' instructions with swole, on x86_64 Linux only.
         ++ pkgs.lib.optionals (pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isx86_64) [
           swole-pkgs.default

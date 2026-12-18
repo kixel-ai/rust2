@@ -14,7 +14,7 @@
 [[corpus]]
 name = "moq"
 git = "https://github.com/moq-dev/moq"
-rev = "142b03bd5c8360444750872223b03db04b106978"
+# build_rev in ../../moq.toml
 args = ["-p", "moq-relay"]
 leaf = "rs/moq-relay/src/lib.rs"
 hub = "rs/moq-net/src/lib.rs"

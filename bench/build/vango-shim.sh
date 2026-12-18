@@ -52,7 +52,7 @@ fi
 export LC_ALL=C
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 scratch=$root/.tmp/shim-bench
-packages=(-p vango -p vango-cache -p vango-shim -p vangod)
+packages=(-p vango -p vango-cache -p vango-exec -p vango-shim -p vangod)
 cargo=$(dirname "$(readlink -f "$(command -v rustc)")")/cargo
 rm -rf "$scratch"
 mkdir -p "$scratch"

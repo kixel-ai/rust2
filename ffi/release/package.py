@@ -338,14 +338,56 @@ def wheel_platform(target):
 library_name = backend.library_name
 
 
-def write_wheel(info, export, library, target, out):
+def binding_packages(export, language="Python"):
+    """The import name and owner from the export, including its collision disambiguation."""
+    names = json.loads((Path(export) / "api.json").read_text(encoding="utf-8"))["names"][language]
+    return {key.removeprefix("crate "): name for key, name in names.items() if key.startswith("crate ")}
+
+
+def project_name(module):
+    """Registry names have no identifier escapes. Check collisions after normalization."""
+    name = re.sub(r"[-_.]+", "-", module).strip("-").lower()
+    if not re.fullmatch("[a-z0-9][a-z0-9-]*", name):
+        raise SystemExit(f"{module} has no portable project name")
+    return name
+
+
+def python_bindings(info, export, out, packages, eligible):
+    """One typed implementation, with each public module requiring its own minimum library."""
+    name, lib, floor = info["name"], info["lib"], python_floor(export)
+    root = Path(export) / "python"
+    version = pep440(info["version"])
+    files = {path.name: path.read_bytes() for path in licenses(info)}
+    seen = {backend.dist_name(f"{name}-native-{suffix}") for suffix in ("all", "default")}
+
+    def wheel(project, module, source, dependencies):
+        key = backend.dist_name(project)
+        if key in seen:
+            raise SystemExit(f"two Python packages named {project}")
+        seen.add(key)
+        meta = metadata({**info, "name": project}, floor).rstrip() + "\n"
+        meta += "".join(f"Requires-Dist: {dep}=={version}\n" for dep in dependencies) + "\n"
+        backend.write_wheel(out, meta, "py3-none-any", module, source.read_bytes() if source else None,
+                            None, None, files, info["epoch"])
+
+    core = f"{name}-bindings"
+    wheel(core, lib, root / f"{lib}.py", [])
+    wheel(name, lib, None, [core, f"{name}-native-all"])
+    for owner, module in packages.items():
+        native = "default" if owner in eligible else "all"
+        wheel(project_name(module), module, root / "packages" / f"{module}.py", [core, f"{name}-native-{native}"])
+
+
+def write_wheel(info, export, library, target, out, variant=None):
     """An unrepaired wheel holding the generated module as a typed package beside its `abi3` library."""
     floor = python_floor(export)
     lib, tag = info["lib"], f"cp3{floor}-abi3-{wheel_platform(target)}"
-    return backend.write_wheel(out, metadata(info, floor), tag, lib,
-                               (Path(export) / "python" / f"{lib}.py").read_bytes(), Path(library).read_bytes(),
+    if variant:
+        info = {**info, "name": f"{info['name']}-native-{variant}"}
+    module = None if variant else (Path(export) / "python" / f"{lib}.py").read_bytes()
+    return backend.write_wheel(out, metadata(info, floor), tag, lib, module, Path(library).read_bytes(),
                                target, {path.name: path.read_bytes() for path in licenses(info)}, info["epoch"],
-                               info["sbom"])
+                               info["sbom"], native=f"{lib}_native_{variant}" if variant else None)
 
 
 def repair(wheel, target, out, stamp):
@@ -523,9 +565,20 @@ def sdist(info, manifest, export, out):
     """The sdist: the export's crate in binding/, every local package it builds with in sources/,
     laid out as they lie relative to each other, with their workspace roots, and the backend."""
     export = Path(export).resolve()
-    targets = json.loads((export / "api.json").read_text(encoding="utf-8"))["api"]["targets"]
+    contract = json.loads((export / "api.json").read_text(encoding="utf-8"))
+    targets = contract["api"]["targets"]
     if missing := [t for t in SDIST_TARGETS if t not in targets]:
         raise SystemExit(f"the export lacks {missing}, on which the sdist must build: stage their APIs")
+    full = [t for t in targets if not t.endswith("@default")]
+    reduced = [t for t in full if t + "@default" in targets]
+    split = reduced or any(k.startswith("crate ") for k in contract.get("names", {}).get("Python", {}))
+    if reduced:
+        native_sdist(info, manifest, export, out, reduced, "default")
+    return native_sdist(info, manifest, export, out, full, "all" if split else None)
+
+
+def native_sdist(info, manifest, root_export, out, targets, variant):
+    export = root_export / "default" if variant == "default" else root_export
     local, roots = local_packages(manifest, export, "--features", "python")
     base = Path(os.path.commonpath([*local, *(r.parent for r in roots)]))
     def place(directory):
@@ -571,14 +624,24 @@ def sdist(info, manifest, export, out):
             # On another Windows drive than the export, no relative path reaches it; only the
             # absolute one names it.
             pass
-    generated = relocate((export / "Cargo.toml").read_text(encoding="utf-8"), binding, strict=True)
-    files["binding/Cargo.toml"] = (generated.encode(), False)
-    for path in [export / "Cargo.lock", export / "build.rs", export / "python" / f"{info['lib']}.py",
-                 *sorted(p for p in (export / "src").rglob("*") if p.is_file())]:
-        files[f"binding/{path.relative_to(export).as_posix()}"] = (path.read_bytes(), False)
-    floor = python_floor(export)
+    source = (export / "Cargo.toml").read_text(encoding="utf-8")
+    if variant == "default":
+        source = source.replace('path = "../src/lib.rs"\n', '')
+    files["binding/Cargo.toml"] = (relocate(source, binding, strict=True).encode(), False)
+    for name in ("Cargo.lock", "build.rs"):
+        files[f"binding/{name}"] = ((export / name).read_bytes(), False)
+    for path in sorted(p for p in (root_export / "src").rglob("*") if p.is_file()):
+        files[f"binding/{path.relative_to(root_export).as_posix()}"] = (path.read_bytes(), False)
+    floor = python_floor(root_export)
+    project = pyproject(targets)
+    if variant:
+        project += f'native = "{info["lib"]}_native_{variant}"\n'
+        info = {**info, "name": f"{info['name']}-native-{variant}"}
+    else:
+        module = f"python/{info['lib']}.py"
+        files[f"binding/{module}"] = ((export / module).read_bytes(), False)
     files["PKG-INFO"] = (metadata(info, floor).encode(), False)
-    files["pyproject.toml"] = (pyproject(targets).encode(), False)
+    files["pyproject.toml"] = (project.encode(), False)
     files["rust2/backend.py"] = ((HERE / "backend.py").read_bytes(), False)
     # What the prebuilt wheels embed, which a wheel built from the sdist embeds too: the same lockfile's crates.
     files["rust2/sbom.cdx.json"] = (sbom(info, export / "Cargo.toml"), False)
@@ -590,15 +653,32 @@ def sdist(info, manifest, export, out):
     return backend.write_sdist(Path(out) / "sdist", info["name"], pep440(info["version"]), files, info["epoch"])
 
 
+def binding_sources(export, lib):
+    """The generated sources staged for other hosts, excluding consumer-owned siblings."""
+    export = Path(export)
+    for part in ("include", "go"):
+        yield from (p for p in (export / part).rglob("*") if p.is_file())
+    for language, extension in (("Python", "py"), ("Swift", "swift"), ("Kotlin", "kt")):
+        root = export / language.lower()
+        if language == "Python":
+            yield root / f"{lib}.py"
+        else:
+            for child in root.iterdir():
+                if child.name != "packages":
+                    if child.is_dir():
+                        yield from (p for p in child.rglob("*") if p.is_file())
+                    else:
+                        yield child
+        for stem in binding_packages(export, language).values():
+            yield root / "packages" / f"{stem}.{extension}"
+
+
 def digest(export, lib):
     """A hash of the generated bindings, which every build host's export must agree on."""
     hasher = hashlib.sha256()
     export = Path(export)
-    # In code point order on every host: Windows compares its paths ignoring case, which
-    # would put `FastNative.kt` after `api.kt` there alone.
-    def files(part):
-        return sorted((p for p in (export / part).rglob("*") if p.is_file()), key=lambda p: p.relative_to(export).as_posix())
-    paths = [export / "python" / f"{lib}.py", *files("include"), *files("swift"), *files("go"), *files("kotlin")]
+    # Use code point order even on Windows, where paths compare ignoring case.
+    paths = sorted(binding_sources(export, lib), key=lambda p: p.relative_to(export).as_posix())
     for path in paths:
         hasher.update(path.relative_to(export).as_posix().encode() + b"\0")
         # Exact bytes: each wheel ships its own host's module.
@@ -644,10 +724,12 @@ def linker_settings(flags_by_platform):
     return out
 
 
-def package_swift(module, version, settings, binary, std):
+def package_swift(module, version, settings, binary, std, crates=()):
     """The package manifest: the Swift source over the XCFramework, either by URL or by path,
     and `std`, its dependency on rust2-std's Swift package."""
     platforms = ", ".join(f'.{SWIFTPM_PLATFORMS[p]}("{v}")' for p, v in SWIFT_PLATFORMS.items())
+    products = ", ".join(f'.library(name: "{name}", targets: ["{name}"])' for name in (module, *crates))
+    packages = "".join(f'\n        .target(name: "{name}", dependencies: ["{module}"]),' for name in crates)
     links = "".join(f"\n                {s}," for s in settings)
     return f'''// swift-tools-version: 6.2
 // Generated by rust2-ffi's release builder.
@@ -656,13 +738,13 @@ import PackageDescription
 let package = Package(
     name: "{module}",
     platforms: [{platforms}],
-    products: [.library(name: "{module}", targets: ["{module}"])],
+    products: [{products}],
     dependencies: [
         .package(url: "{COLLECTIONS}", exact: "{version}"),
         {std},
     ],
     targets: [
-        {binary},
+        {binary},{packages}
         .target(name: "{module}Privacy", resources: [.copy("PrivacyInfo.xcprivacy")]),
         .target(
             name: "{module}",
@@ -856,6 +938,11 @@ def swift(info, export, libs, natives, out):
     sources = package / "Sources" / module
     sources.mkdir(parents=True)
     shutil.copy(export / "swift" / f"{lib}.swift", sources)
+    crates = sorted(binding_packages(export, "Swift").values())
+    for crate in crates:
+        path = export / "swift/packages" / f"{crate}.swift"
+        (sources.parent / path.stem).mkdir()
+        shutil.copy(path, sources.parent / path.stem)
     # A static library holds no resources, so SwiftPM bundles the manifest into the app from a
     # target of its own, whose generated `Bundle.module` accessor no exported name can shadow.
     privacy_target = package / "Sources" / f"{module}Privacy"
@@ -872,7 +959,7 @@ def swift(info, export, libs, natives, out):
         if len(found) != 1:
             raise SystemExit(f"{apple}'s slices link different native libraries: {sorted(found)}")
         flags[apple] = found.pop()
-    state = {"collections": collections(), "settings": linker_settings(flags), "module": module, "std": std_version("swift")}
+    state = {"crates": crates, "collections": collections(), "settings": linker_settings(flags), "module": module, "std": std_version("swift")}
     (out / "swift.json").write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     shutil.rmtree(framework)
     return state
@@ -887,7 +974,7 @@ def release_manifest(out, url):
     binary = f'.binaryTarget(name: "{state["module"]}FFI", url: {json.dumps(url)}, checksum: "{checksum}")'
     low, high = std_requirement(state["std"])
     std = f'.package(url: "https://github.com/{STD_SWIFT_REPO}", "{low}"..<"{high}")'
-    text = package_swift(state["module"], state["collections"], state["settings"], binary, std)
+    text = package_swift(state["module"], state["collections"], state["settings"], binary, std, state.get("crates", []))
     (out / "package" / "Package.swift").write_text(text, encoding="utf-8")
 
 
@@ -901,7 +988,7 @@ def local_manifest(state, package, framework, std):
     # SwiftPM reads a manifest's paths with `/` on every host.
     binary = f'.binaryTarget(name: "{state["module"]}FFI", path: {json.dumps(Path(os.path.relpath(framework, package)).as_posix())})'
     std = f'.package(path: {json.dumps(Path(os.path.relpath(std, package)).as_posix())})'
-    (package / "Package.swift").write_text(package_swift(state["module"], state["collections"], state["settings"], binary, std),
+    (package / "Package.swift").write_text(package_swift(state["module"], state["collections"], state["settings"], binary, std, state.get("crates", [])),
                                            encoding="utf-8")
 
 
@@ -1710,12 +1797,12 @@ def std_maven(out, local):
     return Path(out).resolve()
 
 
-def maven_metadata(group, artifact, version):
+def maven_metadata(group, artifact, version, earlier=()):
     """The metadata a Maven repository lists an artifact's versions in, which a range resolves
     through: Central writes its own, and a local repository needs this one."""
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<metadata>\n'
             + xml("groupId", group) + xml("artifactId", artifact)
-            + xml("versioning", [("latest", version), ("release", version), ("versions", [("version", version)])])
+            + xml("versioning", [("latest", version), ("release", version), ("versions", [("version", v) for v in (*earlier, version)])])
             + "</metadata>\n")
 
 
@@ -1975,6 +2062,50 @@ def wheel_host_timings(target):
     return ["--timings"] if target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu") else []
 
 
+def msvc_c_config(info, manifest):
+    """Cargo's `--config` arguments that make the MSVC C build reproducible.
+
+    Local ThinLTO, which a profile leaving `lto` unset or false gets, keeps
+    `__rust_panic_type_info` in the first eligible unit to finish, so the build turns LTO off
+    there. One codegen unit each gives the runtime, exported crate and facade one such unit
+    under the LTO a profile asks for. The environment overrides the profile, as it does for cargo."""
+    with open(manifest, "rb") as f:
+        cargo = tomllib.load(f)
+    release = cargo.get("profile", {}).get("release", {})
+    lto = os.environ.get("CARGO_PROFILE_RELEASE_LTO", release.get("lto"))
+    config = ["--config", 'profile.release.lto="off"'] if lto in (None, False, "false") else []
+    # Cargo rejects two matching overrides. Reuse the exporter's spelling, including
+    # partial versions (see matches in ffi/cli/src/cli.rs). The glue has its own version
+    # and the single runtime's resolved version can exceed its manifest floor.
+    overrides = release.get("package", {})
+    name = info["name"]
+    for package in ("rust2-std", name, name + "-ffi"):
+        key = package
+        qualified = [s for s in overrides if s.startswith((package + "@", package + ":"))]
+        if qualified:
+            version = info["version"] if package == name else cargo["package"]["version"]
+            if package == "rust2-std":
+                with open(Path(manifest).with_name("Cargo.lock"), "rb") as lock:
+                    version, = (p["version"] for p in tomllib.load(lock)["package"] if p["name"] == package)
+            core = version.partition("+")[0]
+            # A bare key would also overlap a different version's override.
+            key = f"{package}@{version}"
+            for spec in qualified:
+                wanted = spec[len(package) + 1:]
+                if wanted in (version, core) or ("-" not in core and core.startswith(wanted + ".")):
+                    key = spec
+                    break
+        config += ["--config", f"profile.release.package.{json.dumps(key)}.codegen-units=1"]
+    return config
+
+
+def apple_archive_config(export, target):
+    """Leave section boundaries for ld64 to drop optional codec tables in split families."""
+    if "apple" in target and (export / "default/Cargo.toml").is_file():
+        return ["--config", 'profile.release.lto="thin"', "--config", "profile.release.codegen-units=16"]
+    return []
+
+
 def c_archive(info, manifest, export_dir, target, out):
     """The C and C++ binding for `target`: headers, both libraries, and pkg-config and CMake files,
     each requiring at least the C std package of this checkout's version for rust2-std's headers."""
@@ -1984,16 +2115,11 @@ def c_archive(info, manifest, export_dir, target, out):
     soname = Path(files["shared"]).name
     linux, apple = "linux" in target, "apple" in target
     link_args = ["-C", f"link-arg=-Wl,-soname,{soname}"] if linux else []
-    config = []
-    if target.endswith("-msvc"):
-        # In the api fixture, local ThinLTO kept __rust_panic_type_info in whichever
-        # rust2-std codegen unit finished first. One unit gives the descriptor a fixed owner.
-        config = ["--config", 'profile.release.package."rust2-std".codegen-units=1']
+    config = msvc_c_config(info, export_dir / "Cargo.toml") if target.endswith("-msvc") else apple_archive_config(export_dir, target)
     env = {**reproducible(info, export_dir, target, soname), **({"MACOSX_DEPLOYMENT_TARGET": MACOS_WHEEL} if apple else {})}
     # The C library, with what only C calls, which the Swift package's and the Go module's leave
     # out: the glue's other language features add symbols a C program cannot resolve. Only the facade takes the link arguments and Apple install
-    # name, so Cargo can reuse dependencies from the wheels. The MSVC C build compiles
-    # rust2-std separately because of its codegen-unit override.
+    # name, so Cargo can reuse dependencies from the wheels unless `msvc_c_config` changes their profile.
     # cargo-zigbuild's own `rustc`, as Cargo knows only its `zigbuild`, from the package's
     # directory for its toolchain.
     command = ["cargo-zigbuild", "rustc"] if linux else ["cargo", "rustc"]
@@ -2246,13 +2372,116 @@ def consume_python(check, native, module):
         compare(Path(native).read_bytes(), actual, "installed wheel")
 
 
-def exporter(manifest, features, *args, env=None):
+def exclusions(value):
+    """Target triples mapped to lists of facade features."""
+    try:
+        limits = json.loads(value)
+    except json.JSONDecodeError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+    targets = {*WHEEL_TARGETS, *SDIST_TARGETS, *APPLE_TARGETS, *GO_TARGETS, *ANDROID_TARGETS, WEB_TARGET}
+    if isinstance(limits, dict) and (unknown := limits.keys() - targets):
+        raise argparse.ArgumentTypeError(f"unknown exclusion targets: {sorted(unknown)}")
+    if not isinstance(limits, dict) or not all(
+        target and isinstance(names, list) and all(isinstance(f, str) and f for f in names)
+        for target, names in limits.items()
+    ):
+        raise argparse.ArgumentTypeError('expected {"target-triple": ["feature", ...]}')
+    return limits
+
+
+def facade_package(manifest):
+    meta = json.loads(output("cargo", "metadata", "--format-version", "1", "--no-deps",
+                             "--manifest-path", manifest))
+    path = Path(manifest).resolve()
+    return next(p for p in meta["packages"] if Path(p["manifest_path"]).resolve() == path)
+
+
+def feature_args(manifest, features, limits, target):
+    """Cargo flags shared by the staged check, the export and the native reference."""
+    excluded = set(limits.get(target, []))
+    if not excluded:
+        if features is None:
+            return ["--features", "default"] if "default" in facade_package(manifest)["features"] else ["--no-default-features"]
+        return ["--features", features] if features.strip() else ["--all-features"]
+    graph = facade_package(manifest)["features"]
+    selected = set() if features is None else set(features.replace(",", " ").split()) if features.strip() else set(graph)
+    if "default" in graph:
+        selected.add("default")
+    unknown = (selected | excluded) - graph.keys()
+    if unknown:
+        raise SystemExit(f"{manifest}: unknown features for {target}: {sorted(unknown)}")
+    # Cargo re-enables an excluded leaf through any group containing it,
+    # including default. Expand affected groups into their remaining members.
+    # A dep: edge cannot be selected on the command line, so fail if splitting
+    # a group would silently drop a dependency.
+    blocked = excluded.copy()
+    while more := {name for name, edges in graph.items() if blocked.intersection(edges)} - blocked:
+        blocked.update(more)
+    pending, selected, seen = list(selected), set(), set()
+    while pending:
+        name = pending.pop()
+        if name in seen or name in excluded:
+            continue
+        seen.add(name)
+        if name not in blocked:
+            selected.add(name)
+            continue
+        for edge in graph[name]:
+            if edge not in graph:
+                raise SystemExit(f"{target}: cannot preserve {edge} while splitting feature {name}")
+            pending.append(edge)
+    return ["--no-default-features"] + (["--features", ",".join(sorted(selected))] if selected else [])
+
+
+def default_args(manifest, features, limits, target):
+    """The reduced build keeps features unified by optional siblings on retained dependencies.
+    Read normal target edges only. Metadata alone includes dev and build dependencies.
+    """
+    def tree(flags):
+        rows = output("cargo", "tree", "--manifest-path", manifest, "--target", target,
+                      "--prefix", "none", "--edges", "normal,no-proc-macro", "--format", "{p}|{f}", *flags)
+        graph = {}
+        for row in rows.splitlines():
+            label, enabled = row.removesuffix(" (*)").rsplit("|", 1)
+            graph.setdefault(label, set()).update(filter(None, enabled.split(",")))
+        return graph
+
+    flags = feature_args(manifest, None, limits, target)
+    full = tree(feature_args(manifest, features, limits, target))
+    reduced = tree(flags)
+    root = next(iter(full))
+    if reduced[root] == full[root]:
+        return None
+    if not reduced[root] < full[root]:
+        raise SystemExit(f"{target}: default features must be a subset of the release features")
+    # Cargo only accepts dep/feature for direct edges. The staging check and
+    # generated crate both pin the shared dependencies alongside the facade.
+    extra = []
+    for package, enabled in reduced.items():
+        if package == root:
+            continue
+        if package not in full or not enabled <= full[package]:
+            raise SystemExit(f"{target}: {package} has no compatible full resolution")
+        if added := full[package] - enabled:
+            name, version, *_ = package.split()
+            extra.append((name, version.removeprefix("v"), sorted(added)))
+    return flags, extra
+
+
+def exporter(manifest, features, *args, env=None, limits=None, flags=None):
     """Run rust2-ffi from this checkout on the package, with `env` over this process's, an
     Android target's build scripts given the NDK's compilers, and the web target's check its
     module's flags."""
     manifest = Path(manifest).resolve()
-    cargo = ["--", "--features", features] if features.strip() else []
+    target = args[args.index("--target") + 1]
     env = {**os.environ, **(env or {})}
+    if flags is None:
+        cargo = ["--", *feature_args(manifest, features, limits or {}, target)]
+    else:
+        selected, extra = flags
+        cargo = ["--", *selected]
+        if extra:
+            env["RUST2_FFI_UNIFY"] = json.dumps(extra)
     for target in (str(a) for a in args):
         if target in ANDROID_TARGETS:
             env.update(android_toolchain(target, ANDROID_API))
@@ -2283,12 +2512,17 @@ def rust2_ffi(*args, env=None):
     uncached = ["--config", "target.'cfg(all())'.runner=['env','-u','CARGO']"] if os.environ.get("RUST2_CARGO_SHIM") else []
     # A check's opt-level, such as the web module's, is the check's alone: `--config`, which
     # outranks the environment, keeps the exporter's own build at the one every job builds it at.
-    level = tomllib.loads((ROOT / "nightly" / "Cargo.toml").read_text(encoding="utf-8")).get("profile", {}) \
+    level = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8")).get("profile", {}) \
         .get("release", {}).get("opt-level", 3)
     pinned = ["--config", f"profile.release.opt-level={json.dumps(level)}"]
-    # From the nightly workspace's directory, whose toolchain rustup then resolves.
+    if args[0] != "--std":
+        helper = run("cargo", "build", "--locked", "--release", "--quiet", "--bin", "rust2-extract", *pinned,
+                     "--message-format=json-render-diagnostics", cwd=ROOT / "nightly", env=env, stdout=subprocess.PIPE)
+        artifacts = (json.loads(line) for line in helper.stdout.splitlines())
+        [extract] = [a["executable"] for a in artifacts if a.get("executable") and a["target"]["name"] == "rust2-extract"]
+        env = {**(os.environ if env is None else env), "RUST2_EXTRACT": extract}
     run("cargo", "run", "--locked", "--release", "--quiet", "--bin", "rust2-ffi", *uncached, *pinned, "--", *args,
-        cwd=ROOT / "nightly", env=env)
+        cwd=ROOT, env=env)
 
 
 # The npm package every web and Node binding imports what each export shares from,
@@ -2421,7 +2655,8 @@ def api_items(api):
                 if key == "Field":
                     return {key: {k: resolve(v) for k, v in inner.items() if k not in ("read", "unfrozen", "copy")}}
             return {k: resolve(v) for k, v in value.items()
-                    if k not in ("docs", "span", "methods", "leaf", "leaf_eq", "leaf_hash", "leaf_sized", "sizes")}
+                    if k not in ("docs", "span", "methods", "leaf", "leaf_eq", "leaf_hash", "leaf_sized", "sizes",
+                                 "no_block", "no_foreign_callback", "trivial_drop")}
         if isinstance(value, list):
             return [resolve(v) for v in value]
         return value
@@ -2521,24 +2756,38 @@ def stage_api(args):
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     for target in args.targets:
-        exporter(args.manifest_path, args.features, "--target", target, "--api", out / f"{target}.json")
+        exporter(args.manifest_path, args.features, "--target", target, "--api", out / f"{target}.json",
+                 limits=args.exclude_features)
+        reduced = out / "default" / f"{target}.json"
+        reduced.unlink(missing_ok=True)
+        if target in WHEEL_TARGETS or target in SDIST_TARGETS or target in JVM_TARGETS or target in ANDROID_TARGETS:
+            flags = default_args(args.manifest_path, args.features, args.exclude_features, target)
+            if flags is not None:
+                reduced.parent.mkdir(exist_ok=True)
+                exporter(args.manifest_path, args.features, "--target", target, "--api", reduced, flags=flags)
 
 
 def export(args):
     """The binding of every target: this host's checked here, the others' staged elsewhere."""
     staged = sorted(Path(args.api).resolve().glob("*.json"))
-    others = [p for p in staged if p.stem not in args.targets]
-    if len(others) + len(args.targets) != len(staged):
+    if not set(args.targets) <= {p.stem for p in staged}:
         raise SystemExit(f"{args.api} lacks a staged API for one of {args.targets}")
-    targets = [arg for target in args.targets for arg in ("--target", target)]
-    withs = [arg for path in others for arg in ("--with", path)]
+    # Each staged API already carries its own feature set. Only the live compiler
+    # target needs a second check to drive generation and report diagnostics.
+    live = args.targets[0]
+    withs = [arg for path in staged if path.stem != live for arg in ("--with", path)]
+    for path in staged:
+        reduced = path.parent / "default" / path.name
+        if reduced.is_file():
+            withs.extend(["--with-default", reduced])
     out = Path(args.out).resolve()
     if args.go_module:
         # The export keeps a go.mod in go/, whose module its packages import each other by.
         (out / "go").mkdir(parents=True, exist_ok=True)
         (out / "go" / "go.mod").write_text(f"module {args.go_module}\n\ngo 1.24\n", newline="\n", encoding="utf-8")
-    baseline = ["--baseline", Path(args.baseline).resolve()] if args.baseline else []
-    exporter(args.manifest_path, args.features, *targets, *withs, *baseline, "--out", out)
+    baseline = ["--baseline", Path(args.baseline).resolve()] if args.baseline else ["--no-baseline"]
+    exporter(args.manifest_path, args.features, "--target", live, *withs, *baseline, "--out", out,
+             limits=args.exclude_features)
 
 
 def cargo_configs(directory):
@@ -2689,8 +2938,14 @@ def zip_diff(one, two):
     with zipfile.ZipFile(one) as a, zipfile.ZipFile(two) as b:
         entries = lambda z: {i.filename: (hashlib.sha256(z.read(i)).hexdigest(), i.date_time, i.external_attr) for i in z.infolist()}  # noqa: E731
         left, right = entries(a), entries(b)
-    return [f"  {name}: {left.get(name)} against {right.get(name)}"
-            for name in sorted(left.keys() | right.keys()) if left.get(name) != right.get(name)]
+        lines = []
+        for name in sorted(left.keys() | right.keys()):
+            if left.get(name) == right.get(name):
+                continue
+            lines.append(f"  {name}: {left.get(name)} against {right.get(name)}")
+            if name.endswith(".lib") and name in left and name in right:
+                lines += ["  " + line for line in ar_diff(a.read(name), b.read(name))]
+        return lines
 
 
 def ar_entries(data, label="the archive"):
@@ -2712,18 +2967,21 @@ def ar_entries(data, label="the archive"):
             start += length
         elif name.startswith("/") and name[1:].isdigit():
             first = int(name[1:])
-            name = long_names[first:long_names.index(b"\n", first)].decode("utf-8", "replace").rstrip("/")
+            # COFF terminates long names with NUL, GNU with slash and newline.
+            end_name = re.compile(rb"[\0\n]").search(long_names, first)
+            if not end_name:
+                raise SystemExit(f"{label} has an unterminated archive name at {first}")
+            name = long_names[first:end_name.start()].decode("utf-8", "replace").rstrip("/")
         else:
             name = name.rstrip("/") or "/"
         entries.append((name, (date, uid, gid, mode), start, end))
     return entries
 
 
-def ar_members(path):
+def ar_members(data):
     """An archive's members as `{name: (content, time, owner, group, mode)}`."""
-    data = Path(path).read_bytes()
     members = {}
-    for name, fields, start, end in ar_entries(data, path):
+    for name, fields, start, end in ar_entries(data):
         # A name twice, as an archive may hold, is told apart by its place.
         while name in members:
             name += "'"
@@ -2763,10 +3021,7 @@ def tar_diff(one, two):
         digest = lambda m: (hashlib.sha256(m[0]).hexdigest(), *m[1:]) if m and isinstance(m[0], bytes) else m  # noqa: E731
         lines.append(f"  {name}: {digest(a)} against {digest(b)}")
         if name.endswith(".a") and a and b:
-            with tempfile.TemporaryDirectory() as tmp:
-                for index, content in enumerate((a[0], b[0])):
-                    (Path(tmp) / f"{index}.a").write_bytes(content)
-                lines += ["  " + line for line in ar_diff(Path(tmp) / "0.a", Path(tmp) / "1.a")]
+            lines += ["  " + line for line in ar_diff(a[0], b[0])]
     return lines
 
 
@@ -2775,6 +3030,7 @@ def same(first, second):
     found = {}
     patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "go/*.a", "c/*.tar.gz", "c/*.zip",
                 "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "std/*.tgz", "*.cdx.json")
+    patterns += ("default/android/*/*.so", "default/android-symbols/*/*.so", "default/jvm/*/*")
     for root in (Path(first), Path(second)):
         found[root] = {p.relative_to(root).as_posix(): p for pattern in patterns for p in root.glob(pattern) if p.is_file()}
     names = sorted(found[Path(first)])
@@ -2789,7 +3045,7 @@ def same(first, second):
         if name.endswith(".whl"):
             problems += zip_diff(one, two)
         elif name.endswith(".a"):
-            problems += ar_diff(one, two)
+            problems += ar_diff(one.read_bytes(), two.read_bytes())
         elif name.endswith((".tar.gz", ".tgz")):
             problems += tar_diff(one, two)
         elif name.endswith((".zip", ".aar", ".jar")):
@@ -2870,6 +3126,7 @@ def staticlib(manifest, crate, lib, target, env=None, config=()):
     # macOS's at rustc's own floor, since cargo does not rebuild for a changed deployment target.
     # Windows GNU's builds nothing else to share, and dlltool names its import symbols after
     # the directory, so it keeps its own.
+    config = [*config, *apple_archive_config(crate.parent, target)]
     target_dir = crate.parent / ("target-swift" if target in APPLE_TARGETS
                                  else "target-go" if "apple" in target or "windows" in target else SHARED_DIR)
     # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
@@ -2936,7 +3193,20 @@ def go_library(args, export_dir, lib, target, library, native, out):
     objcopy = llvm_tool(args.manifest_path, "llvm-objcopy")
     dest = out / "go" / f"lib{lib}_{GO_TARGETS[target]}.a"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    run(objcopy, "--strip-debug", *(f"--remove-section={s}" for s in LTO_SECTIONS), library, dest)
+    # Go caps the whole uncompressed module. Preserve the public C ABI and
+    # isolation digest, but omit private Rust names from the archive's string
+    # tables and index. Every definition and reference gets the same name.
+    with tempfile.TemporaryDirectory() as tmp:
+        flags = []
+        if "windows-gnu" not in target:
+            nm = llvm_tool(args.manifest_path, "llvm-nm")
+            symbols = defined(output(nm, "--extern-only", "--no-llvm-bc", "-P", library))
+            private = sorted(symbols - c_abi(export_dir, target))
+            digest = hashlib.sha256(library.read_bytes()).hexdigest()[:16]
+            pairs = Path(tmp) / "compact.txt"
+            pairs.write_text("".join(f"{old} .{digest}.{i:x}\n" for i, old in enumerate(private)), encoding="utf-8")
+            flags.append(f"--redefine-syms={pairs}")
+        run(objcopy, "--strip-debug", *(f"--remove-section={s}" for s in LTO_SECTIONS), *flags, library, dest)
     if "windows-gnu" in target:
         fix_import_names(dest)
 
@@ -2949,6 +3219,16 @@ def build(args):
     out.mkdir(parents=True, exist_ok=True)
     info["sbom"] = sbom(info, export_dir / "Cargo.toml")
     (out / "sbom.cdx.json").write_bytes(info["sbom"])
+    packages = binding_packages(export_dir)
+    targets = json.loads((export_dir / "api.json").read_text(encoding="utf-8"))["api"]["targets"]
+    reduced = {t.removesuffix("@default") for t in targets if t.endswith("@default")}
+    split = packages or reduced
+    if reduced:
+        (out / "default.cdx.json").write_bytes(sbom(info, export_dir / "default/Cargo.toml"))
+    if split and any(t in WHEEL_TARGETS for t in args.targets):
+        (out / "wheels").mkdir(exist_ok=True)
+        eligible = default_bindings(export_dir, [t for t in targets if t in WHEEL_TARGETS or t in SDIST_TARGETS])
+        python_bindings(info, export_dir, out / "wheels", packages, eligible)
     with linked(args.manifest_path, export_dir, "--all-features") as spell:
         # The facts with the workspace through the link, for `reproducible` to remap while it exists.
         through, inside = spell(export_dir), {**info, "workspace": str(spell(info["workspace"]))}
@@ -2957,29 +3237,39 @@ def build(args):
             if not any(target in t for t in (WHEEL_TARGETS, APPLE_TARGETS, GO_TARGETS, ANDROID_TARGETS)):
                 raise SystemExit(f"no package ships {target}")
             run("rustup", "target", "add", target, cwd=Path(args.manifest_path).resolve().parent)
+            variants = [("all", through, out)]
+            if target in reduced:
+                variants.append(("default", through / "default", out / "default"))
+            for variant, directory, destination in variants:
+                if target in WHEEL_TARGETS:
+                    env = reproducible(inside, directory, target)
+                    if "apple" in target:
+                        env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_WHEEL
+                    # pyo3 builds the stable ABI without asking a CPython, which the host may lack.
+                    env.pop("PYO3_PYTHON", None)
+                    env["PYO3_NO_PYTHON"] = "1"
+                    linux = "linux" in target
+                    # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
+                    built = cargo(args.manifest_path, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
+                                  "--manifest-path", directory / "Cargo.toml", "--target", f"{target}.{GLIBC}" if linux else target,
+                                  "--target-dir", directory / SHARED_DIR, *wheel_host_timings(target),
+                                  "--features", "python", env=env)
+                    sys.stderr.write(built.stderr)
+                    library = directory / SHARED_DIR / target / "release" / library_name(lib, target)
+                    with tempfile.TemporaryDirectory() as raw, tempfile.TemporaryDirectory() as fixed:
+                        inventory = inside if variant == "all" else {**inside, "sbom": (out / "default.cdx.json").read_bytes()}
+                        wheel = repair(write_wheel(inventory, through, library, target, raw, variant if split else None), target, fixed,
+                                       inside["epoch"])
+                        if args.kotlin and target in JVM_TARGETS and (bundled := vendored(wheel)):
+                            raise SystemExit(f"{lib} links {bundled} on {target}, which the wheel bundles but the desktop "
+                                             "jar cannot: its loader loads one library")
+                        (out / "wheels").mkdir(parents=True, exist_ok=True)
+                        shutil.move(wheel, out / "wheels" / wheel.name)
+                if args.kotlin and target in JVM_TARGETS:
+                    jvm_library(inside, args.manifest_path, directory, target, destination)
+                if args.kotlin and target in ANDROID_TARGETS:
+                    android_library(inside, args.manifest_path, directory, target, destination)
             if target in WHEEL_TARGETS:
-                env = reproducible(inside, through, target)
-                if "apple" in target:
-                    env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_WHEEL
-                # pyo3 builds the stable ABI without asking a CPython, which the host may lack.
-                env.pop("PYO3_PYTHON", None)
-                env["PYO3_NO_PYTHON"] = "1"
-                linux = "linux" in target
-                # cargo-zigbuild links Linux against the glibc floor's symbols, whichever glibc the host has.
-                built = cargo(args.manifest_path, *(["zigbuild"] if linux else ["build"]), "--locked", "--release",
-                              "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
-                              "--target-dir", through / SHARED_DIR, *wheel_host_timings(target),
-                              "--features", "python", env=env)
-                sys.stderr.write(built.stderr)
-                library = through / SHARED_DIR / target / "release" / library_name(lib, target)
-                with tempfile.TemporaryDirectory() as raw, tempfile.TemporaryDirectory() as fixed:
-                    wheel = repair(write_wheel(inside, through, library, target, raw), target, fixed,
-                                   inside["epoch"])
-                    if args.kotlin and target in JVM_TARGETS and (bundled := vendored(wheel)):
-                        raise SystemExit(f"{lib} links {bundled} on {target}, which the wheel bundles but the desktop "
-                                         "jar cannot: its loader loads one library")
-                    (out / "wheels").mkdir(parents=True, exist_ok=True)
-                    shutil.move(wheel, out / "wheels" / wheel.name)
                 c_archive(inside, args.manifest_path, through, target, out)
             if target in APPLE_TARGETS:
                 apple = APPLE_TARGETS[target]
@@ -3011,17 +3301,17 @@ def build(args):
                         library = isolated(library, c_abi(through, target), native, lib, target, args.manifest_path,
                                            through, Path(work))
                     go_library(args, through, lib, target, library, native, out)
-            if args.kotlin and target in JVM_TARGETS:
-                jvm_library(inside, args.manifest_path, through, target, out)
-            if args.kotlin and target in ANDROID_TARGETS:
-                android_library(inside, args.manifest_path, through, target, out)
         # The crates the Kotlin binding's libraries link, which Maven serves beside them.
         if args.kotlin and any(t in JVM_TARGETS or t in ANDROID_TARGETS for t in args.targets):
             (out / "kotlin.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", "kotlin"))
+            if reduced:
+                (out / "kotlin-default.cdx.json").write_bytes(sbom(info, export_dir / "default/Cargo.toml", "kotlin"))
     # The generated sources, for the Swift package, the Go module, and the hosts' agreement.
     # Text this writes is LF on every host, as the jobs reading it compare bytes.
-    for part in ("include", "swift", "python", "go", "kotlin"):
-        shutil.copytree(export_dir / part, out / "export" / part, dirs_exist_ok=True)
+    for source in binding_sources(export_dir, lib):
+        dest = out / "export" / source.relative_to(export_dir)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, dest)
     shutil.copy(export_dir / "Cargo.toml", out / "export")
     shutil.copy(export_dir / "api.json", out / "export")
     (out / "digest.txt").write_text(digest(export_dir, lib) + "\n", newline="\n", encoding="utf-8")
@@ -3033,7 +3323,7 @@ def build(args):
     if args.example and runs:
         if args.example not in info["examples"]:
             raise SystemExit(f"{info['name']} has no example {args.example}: it has {info['examples']}")
-        features = ["--features", args.features] if args.features.strip() else []
+        features = feature_args(args.manifest_path, args.features, args.exclude_features, runs[0])
         manifest = Path(args.manifest_path).resolve()
         # Bytes, as the consumers' output is compared, with no newline translation.
         native = run("cargo", "run", "--locked", "--release", "--quiet", "--manifest-path", manifest,
@@ -3097,11 +3387,9 @@ def write_go_module(module, version, files, out, epoch):
 
 
 def go_modules(info, export, libs, out):
-    """Write the binding module and each platform's archive module to a GOPROXY tree."""
+    """Write one module with every binding package and target archive to a GOPROXY tree."""
     module, version = go_module_path(export), go_version(info["version"])
     check_major(module, version)
-    major = re.search(r"/v[0-9]+$", module)
-    base, suffix = (module[:major.start()], major[0]) if major else (module, "")
     root = Path(export) / "go"
     files = {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
     notices = {p.name: p.read_bytes() for p in licenses(info)}
@@ -3116,24 +3404,10 @@ def go_modules(info, export, libs, out):
     if found != links.keys():
         raise SystemExit(f"the Go module links {sorted(links)}, given {sorted(found)}")
 
-    files["rt/rt.go"] = GO_LINK.sub("", rt).encode()
-    requires, archives = [], []
-    for archive, platform in sorted(platforms.items()):
-        link = links[archive]
-        # The release in the path, so each binding release requires its own archives alone: Go
-        # keeps the highest version of one module any requirement names, so a downgraded binding
-        # would otherwise link the newer archives a tidied go.mod still requires.
-        native = f"{base}/internal/{version}/{platform}{suffix}"
-        requires.append(f"\t{native} {version}\n")
-        constraint = " && ".join(link["tags"].split(","))
-        files[f"rt/link_{platform}.go"] = f'//go:build {constraint}\n\npackage rt\n\nimport _ "{native}"\n'.encode()
-        source = f'package archive\n\n// #cgo LDFLAGS: ${{SRCDIR}}/{archive}{link["libs"]}\nimport "C"\n'
-        native_files = {**notices, "go.mod": f"module {native}\n\ngo 1.24\n".encode(), "archive.go": source.encode(),
-                        archive: (libs / archive).read_bytes()}
-        archives.append(write_go_module(native, version, native_files, out, info["epoch"]))
-    # Each archive module is a direct dependency, at its one version, the binding's, and so is
-    # rust2-std's, at this checkout's version, which std.yml tagged first and a tagged build
-    # checks for.
+    # Keep the export's target-specific #cgo directives. One module version
+    # selects both the bindings and the exact archive each target links.
+    for archive in sorted(links):
+        files[f"rt/{archive}"] = (libs / archive).read_bytes()
     mod = files["go.mod"].decode()
     # The export brings a go.mod in its own form to at least its checkout's requirement, which
     # the block below states instead. A newer patch a caller pinned is one that check would not
@@ -3148,9 +3422,8 @@ def go_modules(info, export, libs, out):
         mod = mod.replace(pinned[0], "\n")
     if STD_GO in mod:
         raise SystemExit(f"the export's go.mod names {STD_GO} other than as this checkout's export writes it")
-    requires.append(f"\t{STD_GO} v{std}\n")
-    files["go.mod"] = (mod.rstrip() + "\n\nrequire (\n" + "".join(requires) + ")\n").encode()
-    return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]
+    files["go.mod"] = (mod.rstrip() + f"\n\nrequire {STD_GO} v{std}\n").encode()
+    return [write_go_module(module, version, {**files, **notices}, out, info["epoch"])]
 
 
 def zip_root(name):
@@ -3217,7 +3490,7 @@ def package_name(info, scope):
     return name
 
 
-def web_package(info, web_dir, wasm, scope, out):
+def web_package(info, web_dir, wasm, scope, out, reduced=None):
     """The npm package: the JavaScript and declarations, with the module beside them where
     `load` finds it, and the license files."""
     web_dir, out = Path(web_dir), Path(out)
@@ -3236,6 +3509,11 @@ def web_package(info, web_dir, wasm, scope, out):
         shutil.copy(path, npm)
     # The module keeps its function names for symbolized debugging.
     shutil.copy(wasm, npm / f"{lib}.wasm")
+    if reduced is not None:
+        filename = f"{lib}.default.wasm"
+        shutil.copy(reduced, npm / filename)
+        manifest["files"].append(filename)
+        manifest["exports"][f"./{filename}"] = f"./{filename}"
     if manifest.get("dependencies"):
         raise SystemExit(f"the export's package.json depends on {sorted(manifest['dependencies'])}: a web package has peers alone")
     dependencies = manifest.get("peerDependencies", {})
@@ -3261,6 +3539,123 @@ def web_package(info, web_dir, wasm, scope, out):
     manifest["files"] = manifest["files"] + [p.name for p in licenses(info) if p.name not in manifest["files"]]
     (npm / "package.json").write_text(json.dumps(manifest, indent="\t") + "\n", newline="\n", encoding="utf-8")
     return npm
+
+
+def web_family(npm, export, scope, reduced):
+    """Pack one JS runtime, independent Wasm assets, and each crate's public surface.
+    A browser bundler sees static URL imports. Node can also discover an installed
+    full asset before the app imports a second binding.
+    """
+    packages = binding_packages(export)
+    if not packages and not reduced:
+        return []
+    api = json.loads((export / "api.json").read_text(encoding="utf-8"))
+    names = api["names"]["TypeScript"]
+    manifest = json.loads((npm / "package.json").read_text(encoding="utf-8"))
+    root, version = manifest["name"], manifest["version"]
+    lib = api["names"]["C"]["prefix"]
+    core, full = f"{root}-bindings", f"{root}-native-all"
+    eligible = default_bindings(export, [WEB_TARGET]) if reduced else set()
+    directories = []
+    seen = {root}
+    parent = npm.parent / "packages"
+    if parent.exists():
+        shutil.rmtree(parent)
+
+    def package(name, files, exports, **extra):
+        if name in seen:
+            raise SystemExit(f"duplicate npm package {name}")
+        seen.add(name)
+        path = parent / name.split("/")[1]
+        path.mkdir(parents=True)
+        directories.append(path)
+        for filename in manifest["files"]:
+            if filename not in ("*.js", "*.d.ts") and not filename.endswith(".wasm"):
+                shutil.copy(npm / filename, path)
+                files.append(filename)
+        meta = {**manifest, "name": name, "files": files, "exports": exports, **extra}
+        (path / "package.json").write_text(json.dumps(meta, indent="\t") + "\n", newline="\n", encoding="utf-8")
+        return path
+
+    for variant in (["default", "all"] if reduced else ["all"]):
+        filename = f"{lib}.wasm"
+        path = package(f"{root}-native-{variant}", [filename, "index.js"],
+                       {".": "./index.js", f"./{filename}": f"./{filename}",
+                        f"./{version}/{filename}": f"./{filename}"}, peerDependencies={})
+        shutil.copy(npm / (filename if variant == "all" else f"{lib}.default.wasm"), path / filename)
+        (path / "index.js").write_text(f'export default new URL("./{filename}", import.meta.url);\n', encoding="utf-8")
+
+    shared = package(core, ["*.js", "*.d.ts"], {k: v for k, v in manifest["exports"].items() if not k.endswith(".wasm")})
+    for path in npm.iterdir():
+        if path.name.endswith((".js", ".d.ts")):
+            shutil.copy(path, shared)
+    index = shared / "index.js"
+    source = index.read_text(encoding="utf-8")
+    url = f'new URL("./{lib}.wasm", import.meta.url)'
+    if source.count(url) != 1:
+        raise SystemExit(f"{index} has no unique default module URL")
+    index.write_text('import { selected } from "./selection.js";\n' + source.replace(url, "selected()"), encoding="utf-8")
+    (shared / "selection.js").write_text(f"""let all, reduced;
+export function register(url, full) {{
+    if (full) all = url;
+    else reduced = url;
+}}
+export function selected() {{
+    if (!all && globalThis.process?.versions?.node && import.meta.resolve) {{
+        try {{
+            // Only this release exports its versioned subpath. A different
+            // release hoisted by npm cannot supply this binding's contract.
+            all = new URL(import.meta.resolve("{full}/{version}/{lib}.wasm"));
+        }} catch (error) {{
+            if (error.code !== "ERR_MODULE_NOT_FOUND" && error.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        }}
+    }}
+    if (!all && !reduced) throw new Error("Import a binding package before calling load()");
+    return all ?? reduced;
+}}
+""", encoding="utf-8")
+    # The aggregate must also use the one shared runtime. Re-export every
+    # subpath so handles minted through either package share the same memory.
+    manifest.update(dependencies={core: version}, sideEffects=True)
+    (npm / "package.json").write_text(json.dumps(manifest, indent="\t") + "\n", encoding="utf-8")
+    for path in npm.iterdir():
+        if not path.name.endswith((".js", ".d.ts")):
+            continue
+        stem = path.name.removesuffix(".d.ts").removesuffix(".js")
+        source = core if stem == "index" else f"{core}/{stem}"
+        lines = f'export * from "{source}";\n'
+        # Generated modules export reserved Rust names via aliases such as default$.
+        if re.search(r"^export\s+(?:default\s|\{[^}]*\bas\s+default\s*[,}])", path.read_text(encoding="utf-8"), re.M):
+            lines += f'export {{ default }} from "{source}";\n'
+        if path.name == "index.js":
+            lines = (f'import {{ register }} from "{core}/selection";\n'
+                     f'register(new URL("./{lib}.wasm", import.meta.url), true);\n' + lines)
+        path.write_text(lines, encoding="utf-8")
+    for owner, module in packages.items():
+        variant = "default" if owner in eligible else "all"
+        native = f"{root}-native-{variant}"
+        name = package_name({"name": project_name(module)}, scope)
+        entry = package(name, ["index.js", "index.d.ts"], {".": manifest["exports"]["."]},
+                        dependencies={core: version, native: version}, sideEffects=True)
+        lines = [f'export {{ load, unload }} from "{core}";']
+        for kind in KINDS:
+            for item in api["api"][kind]:
+                if item["home"]["krate"] != owner:
+                    continue
+                key = {"functions": "fn", "constants": "const"}.get(kind, "type")
+                symbol = names.get(key + " " + "::".join(item.get("shown", item["path"])))
+                if not symbol:
+                    continue
+                if key == "type":
+                    lines.append(f'export * as {symbol} from "{core}/{symbol}";')
+                else:
+                    lines.append(f'export {{ {symbol} }} from "{core}";')
+        surface = "\n".join(sorted(lines)) + "\n"
+        (entry / "index.d.ts").write_text(surface, encoding="utf-8")
+        (entry / "index.js").write_text(
+            f'import {{ register }} from "{core}/selection";\nimport url from "{native}";\n'
+            f'register(url, {json.dumps(variant == "all")});\n' + surface, encoding="utf-8")
+    return directories
 
 
 def ndk_prebuilt():
@@ -3389,7 +3784,7 @@ def android_example(info, args, out):
     """The example built for the emulator, where its output is native Rust's on Android."""
     if args.example not in info["examples"]:
         raise SystemExit(f"{info['name']} has no example {args.example}: it has {info['examples']}")
-    features = ["--features", args.features] if args.features.strip() else []
+    features = feature_args(args.manifest_path, args.features, args.exclude_features, ANDROID_EMULATOR)
     manifest = Path(args.manifest_path).resolve()
     built = run("cargo", "build", "--locked", "--release", "--message-format", "json-render-diagnostics",
                 "--manifest-path", manifest, "--target", ANDROID_EMULATOR, "--example", args.example, *features,
@@ -3420,6 +3815,32 @@ def java_package(name):
         part = part.replace("-", "_")
         return f"{part}_" if part in JAVA_RESERVED else f"_{part}" if part[0].isdigit() else part
     return ".".join(segment(p) for p in name.split("."))
+
+
+def native_versions(version, eligible):
+    """Native releases keep their variant suffix after any prerelease tag."""
+    version = maven_version(version)
+    return f"[{version}.0, {version}.1]" if eligible else f"[{version}.1]"
+
+
+def default_bindings(export, targets):
+    """Crates whose every type, method, variant, function and constant is built on each
+    target of the default library. The merge already checked each shared signature.
+    """
+    api = json.loads((Path(export) / "api.json").read_text(encoding="utf-8"))["api"]
+    indices = {name: 1 << i for i, name in enumerate(api["targets"])}
+    supported = set(api["crates"])
+    for target in targets:
+        full = indices[target]
+        reduced = indices.get(f"{target}@default")
+        if reduced is None:
+            return set()
+        for kind in KINDS:
+            for item in api[kind]:
+                for part in (item, *item.get("methods", []), *item.get("variants", [])):
+                    if part["on"] & full and not part["on"] & reduced:
+                        supported.discard(item["home"]["krate"])
+    return supported
 
 
 def maven_version(version):
@@ -3483,7 +3904,7 @@ def maven_dependencies(coroutines):
             (STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT, f"[{low},{high})")]
 
 
-def pom(info, group, coroutines):
+def pom(info, group, coroutines, *, release=None, requires=None):
     """The POM Maven Central requires: coordinates, name, description, URL, licenses,
     developers, and source control, each from Cargo, and the libraries the classes need. Its
     packaging is the jar, which Maven, reading no Gradle metadata, resolves on any JVM."""
@@ -3495,10 +3916,12 @@ def pom(info, group, coroutines):
     git = repository if repository.endswith(".git") else f"{repository}.git"
     # Compile scope: the binding's API names their types. Runtime scope: only the loader names
     # XZ for Java, by reflection.
-    dependencies = [*((*d, "compile") for d in maven_dependencies(coroutines)), (*XZ_JAVA, "runtime")]
+    if requires is None:
+        requires = maven_dependencies(coroutines)
+    dependencies = [*((*d, "compile") for d in requires), (*XZ_JAVA, "runtime")]
     fields = [
         ("modelVersion", "4.0.0"), ("groupId", group), ("artifactId", info["name"]),
-        ("version", maven_version(info["version"])), ("packaging", "jar"), ("name", info["name"]),
+        ("version", release or maven_version(info["version"])), ("packaging", "jar"), ("name", info["name"]),
         ("description", " ".join(info["description"].split())), ("url", info["homepage"] or repository),
         ("licenses", [("license", [("name", name), *([("url", url)] if url else [])]) for name, url in maven_licenses(info)]),
         ("developers", [("developer", list(d.items())) for d in maven_developers(info)]),
@@ -3561,11 +3984,25 @@ def kotlin_classes(lib, export, module):
         std_kotlin_classes([Path(export) / "kotlin" / path for path in sorted(STD_FILES["kotlin"])], std)
         # Android's library alone, no JDK's, as an Android build compiles; and moq's Kotlin
         # outgrows the 512 MiB heap kotlinc's launcher defaults to.
-        run("kotlinc", "-Werror", "-no-jdk", "-no-reflect", "-language-version", KOTLIN_API, "-api-version", KOTLIN_API,
-            "-jvm-target", JVM_TARGET, "-module-name", module, "-cp", os.pathsep.join([str(android_jar()), coroutines, str(std)]),
-            *kotlin_sources(lib, export), "-d", classes, env={**os.environ, "JAVA_OPTS": "-Xmx2g -Xms128M"})
-        files = sorted(p for p in classes.rglob("*") if p.is_file())
-        return [(p.relative_to(classes).as_posix(), p.read_bytes(), 0o644) for p in files], version
+        compiler = ["kotlinc", "-Werror", "-no-jdk", "-no-reflect", "-language-version", KOTLIN_API,
+                    "-api-version", KOTLIN_API, "-jvm-target", JVM_TARGET]
+        cp = os.pathsep.join([str(android_jar()), coroutines, str(std)])
+        env = {**os.environ, "JAVA_OPTS": "-Xmx2g -Xms128M"}
+        def entries(directory):
+            return [(p.relative_to(directory).as_posix(), p.read_bytes(), 0o644)
+                    for p in sorted(directory.rglob("*")) if p.is_file()]
+        run(*compiler, "-module-name", module, "-cp", cp, *kotlin_sources(lib, export), "-d", classes, env=env)
+        # Each facade has its own kotlin_module index. The generated declarations
+        # can see the shared implementation's internals, unlike a consumer.
+        bindings = {}
+        for stem in sorted(binding_packages(export, "Kotlin").values()):
+            source = Path(export) / "kotlin/packages" / f"{stem}.kt"
+            directory = Path(raw) / "packages" / source.stem
+            run(*compiler, "-module-name", f"{module}.{source.stem}", "-cp", cp + os.pathsep + str(classes),
+                f"-Xfriend-paths={classes}", source, "-d", directory, env=env)
+            bindings[source.stem] = entries(directory)
+        return entries(classes), version, bindings
+
 
 
 def gradle_module(group, artifact, version, dependencies, files):
@@ -3580,8 +4017,15 @@ def gradle_module(group, artifact, version, dependencies, files):
         # rust2-std's range is strict: Gradle takes a plain range as a floor, and would let
         # another library's requirement lift it onto the next ABI's line, which `_Native`
         # refuses only at run time; a strict one fails the resolution instead.
-        return [{"group": g, "module": a, "version": {"strictly" if (g, a) == (STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT)
-                                                       else "requires": v}} for g, a, v in dependencies]
+        result = []
+        for g, a, v in dependencies:
+            constraint = {"strictly" if v.startswith("[") else "requires": v}
+            # A strict range alone selects its highest version. Prefer the smaller
+            # one until another binding narrows the intersection to all.
+            if v.startswith("[") and v.endswith("]") and "," in v:
+                constraint["prefers"] = v[1:].split(",", 1)[0]
+            result.append({"group": g, "module": a, "version": constraint})
+        return result
     name = f"{artifact}-{version}"
     variants = []
     for platform, environment, kotlin, elements, binary in (
@@ -3635,51 +4079,99 @@ def maven(args):
         raise SystemExit(f"{libs} holds no library for {missing}: the jar and the AAR ship every target")
     # The POM's facts first, as a missing one fails before the slow compile.
     pom(info, group, "")
-    classes, coroutines = kotlin_classes(lib, export, f"{group}.{artifact}")
+    classes, coroutines, bindings = kotlin_classes(lib, export, f"{group}.{artifact}")
     natives = [n for n, _, _ in classes if n.endswith("/_Native.class")]
     if len(natives) != 1:
         raise SystemExit(f"the compiled Kotlin holds no single _Native: {natives}")
     package = natives[0].removesuffix("/_Native.class")
-    namespace = java_package(f"{group}.{lib}")
-    classes_jar = io.BytesIO()
-    write_zip(classes_jar, classes, stamp)
-    aar = [("AndroidManifest.xml", android_manifest(namespace).encode(), 0o644), ("R.txt", b"", 0o644),
-           ("classes.jar", classes_jar.getvalue(), 0o644),
-           *((f"jni/{abi}/{p.name}", p.read_bytes(), 0o755)
-             for abi in sorted(ANDROID_TARGETS.values()) for p in sorted((libs / "android" / abi).iterdir())),
-           # R8 reads an AAR's proguard.txt as the consumer rules of each app that shrinks it.
-           ("proguard.txt", (export / "kotlin" / f"{lib}.pro").read_bytes(), 0o644)]
-    # The index the binding's loader reads beside _Native, naming each target's library, and the
-    # libraries, XZ-compressed, which the loader decompresses as it copies one out to load it.
-    bundled = [(t, library_name(lib, t)) for t in sorted(JVM_TARGETS)]
-    with concurrent.futures.ThreadPoolExecutor() as pool:
-        packed = list(pool.map(lambda tf: xz((libs / "jvm" / tf[0] / tf[1]).read_bytes(), tf[0]), bundled))
-    jar = [*classes, (f"{package}/{lib}.natives", "".join(f"{t} {f}.xz\n" for t, f in bundled).encode(), 0o644),
-           *((f"{package}/native/{t}/{f}.xz", data, 0o644) for (t, f), data in zip(bundled, packed))]
-    kotlin = [(f"{lib}/{p.name}", p.read_bytes(), 0o644) for p in kotlin_sources(lib, export)]
-    readme = (f"# {artifact} {version}\n\nThe API's documentation is the KDoc in {artifact}-{version}-sources.jar,\n"
-              "which an IDE shows beside the classes.\n").encode()
-    base = Path(args.out).resolve().joinpath(*group.split("."), artifact, version)
-    if base.exists():
-        shutil.rmtree(base)
-    base.mkdir(parents=True)
-    name = f"{artifact}-{version}"
-    files = {f"{name}.pom": pom(info, group, coroutines).encode(),
-             f"{name}-cyclonedx.json": Path(args.sbom).read_bytes()}
-    for file, entries in ((f"{name}.jar", jar), (f"{name}.aar", aar),
-                          (f"{name}-sources.jar", kotlin),
-                          (f"{name}-javadoc.jar", [("README.md", readme, 0o644)])):
+    packages = binding_packages(export)
+    targets = [*JVM_TARGETS, *ANDROID_TARGETS]
+    lock = json.loads((export / "api.json").read_text(encoding="utf-8"))
+    contract = lock["api"]
+    reduced = {t for t in targets if f"{t}@default" in contract["targets"]}
+    eligible = default_bindings(export, sorted(reduced)) if reduced else set()
+    kotlin = [(f"{lib}/{p.relative_to(export / 'kotlin').as_posix()}", p.read_bytes(), 0o644)
+              for p in kotlin_sources(lib, export)]
+    published = set()
+
+    def publish(project, release, dependencies, *, binding=False, native=None, entry=None):
+        if (project, release) in published:
+            raise SystemExit(f"duplicate Maven coordinate {group}:{project}:{release}")
+        published.add((project, release))
+        jar = list(classes) if binding else []
+        sources = kotlin if binding else []
+        if entry:
+            jar = bindings[entry]
+            source = export / "kotlin/packages" / f"{entry}.kt"
+            sources = [(f"{lib}/{source.name}", source.read_bytes(), 0o644)]
         sink = io.BytesIO()
-        write_zip(sink, entries, stamp)
-        files[file] = sink.getvalue()
-    files[f"{name}.module"] = gradle_module(group, artifact, version, maven_dependencies(coroutines), files)
-    for file, data in sorted(files.items()):
-        (base / file).write_bytes(data)
-        for algorithm in ("md5", "sha1"):
-            (base / f"{file}.{algorithm}").write_text(hashlib.new(algorithm, data).hexdigest(), encoding="utf-8")
+        write_zip(sink, jar, stamp)
+        namespace = java_package(f"{group}.{project}")
+        aar = [("AndroidManifest.xml", android_manifest(namespace).encode(), 0o644), ("R.txt", b"", 0o644),
+               ("classes.jar", sink.getvalue(), 0o644)]
+        if binding:
+            aar.append(("proguard.txt", (export / "kotlin" / f"{lib}.pro").read_bytes(), 0o644))
+        if native:
+            # Targets whose default already equals all share their single build.
+            def library_dir(target):
+                return libs / "default" if native == "default" and target in reduced else libs
+
+            for target, abi in sorted(ANDROID_TARGETS.items()):
+                path = library_dir(target) / "android" / abi / f"lib{lib}.so"
+                aar.append((f"jni/{abi}/{path.name}", path.read_bytes(), 0o755))
+            bundled = [(t, library_name(lib, t)) for t in sorted(JVM_TARGETS)]
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                packed = list(pool.map(lambda tf: xz((library_dir(tf[0]) / "jvm" / tf[0] / tf[1]).read_bytes(), tf[0]), bundled))
+            jar.append((f"{package}/{lib}.natives", "".join(f"{t} {f}.xz\n" for t, f in bundled).encode(), 0o644))
+            jar.extend((f"{package}/native/{t}/{f}.xz", data, 0o644) for (t, f), data in zip(bundled, packed))
+        base = Path(args.out).resolve().joinpath(*group.split("."), project, release)
+        if base.exists():
+            shutil.rmtree(base)
+        base.mkdir(parents=True)
+        name = f"{project}-{release}"
+        readme = f"# {name}\n\nThe API documentation is the KDoc in the binding sources.\n".encode()
+        files = {f"{name}.pom": pom({**info, "name": project}, group, coroutines,
+                                    release=release, requires=dependencies).encode()}
+        if project == artifact:
+            files[f"{name}-cyclonedx.json"] = Path(args.sbom).read_bytes()
+        for file, entries in ((f"{name}.jar", jar), (f"{name}.aar", aar),
+                              (f"{name}-sources.jar", sources),
+                              (f"{name}-javadoc.jar", [("README.md", readme, 0o644)])):
+            sink = io.BytesIO()
+            write_zip(sink, entries, stamp)
+            files[file] = sink.getvalue()
+        files[f"{name}.module"] = gradle_module(group, project, release, dependencies, files)
+        for file, data in sorted(files.items()):
+            (base / file).write_bytes(data)
+            for algorithm in ("md5", "sha1"):
+                (base / f"{file}.{algorithm}").write_text(hashlib.new(algorithm, data).hexdigest(), encoding="utf-8")
+
+    if packages or reduced:
+        core, native = f"{artifact}-bindings", f"{artifact}-native"
+        publish(core, version, maven_dependencies(coroutines), binding=True)
+        if reduced:
+            publish(native, f"{version}.0", [], native="default")
+        publish(native, f"{version}.1", [], native="all")
+        if reduced:
+            index = Path(args.out).joinpath(*group.split("."), native, "maven-metadata.xml")
+            index.write_text(maven_metadata(group, native, f"{version}.1", [f"{version}.0"]), encoding="utf-8")
+        for owner, module in [(None, artifact), *packages.items()]:
+            pin = native_versions(version, owner in eligible)
+            entry = lock["names"]["Kotlin"][f"crate {owner}"] if owner else None
+            publish(project_name(module) if owner else artifact, version,
+                    [(group, core, f"[{version}]"), (group, native, pin)], entry=entry)
+    else:
+        publish(artifact, version, maven_dependencies(coroutines), binding=True, native="all")
     symbols = Path(args.symbols).resolve()
     symbols.mkdir(parents=True, exist_ok=True)
     write_zip(symbols / android_symbols_name(info), android_symbols_entries(libs, lib), stamp)
+    if reduced.intersection(ANDROID_TARGETS):
+        entries = []
+        for target, abi in sorted(ANDROID_TARGETS.items()):
+            root = libs / "default" if target in reduced else libs
+            name = f"{abi}/lib{lib}.so"
+            entries.append((name, (root / "android-symbols" / name).read_bytes(), 0o755))
+        write_zip(symbols / android_symbols_name(info).replace(".zip", "-default.zip"), entries, stamp)
     return f"{group}:{artifact}:{version}"
 
 
@@ -3833,12 +4325,23 @@ def kotlin_check(check, source):
 
 def maven_coordinates(repo):
     """The group, artifact, and version of the one release in the Maven repository `repo`, and its directory."""
-    poms = list(Path(repo).rglob("*.pom"))
+    poms = [p.with_name(p.name.removesuffix("-cyclonedx.json") + ".pom")
+            for p in Path(repo).rglob("*-cyclonedx.json")]
     if len(poms) != 1:
         raise SystemExit(f"expected one POM in {repo}, found {poms}")
     version_dir = poms[0].parent
     group = ".".join(version_dir.parent.parent.relative_to(Path(repo)).parts)
     return group, version_dir.parent.name, version_dir.name, version_dir
+
+
+def maven_files(directory, artifact, version, extension):
+    """The classes and the full library, either co-located or in separate artifacts."""
+    root = directory.parent.parent
+    core = root / f"{artifact}-bindings" / version / f"{artifact}-bindings-{version}.{extension}"
+    if core.exists():
+        return core, root / f"{artifact}-native" / f"{version}.1" / f"{artifact}-native-{version}.1.{extension}"
+    file = directory / f"{artifact}-{version}.{extension}"
+    return file, file
 
 
 def consume_android(repo, std_repo, symbols, check, native):
@@ -3852,9 +4355,11 @@ def consume_android(repo, std_repo, symbols, check, native):
     if native and not check:
         raise SystemExit("an example's output is compared with a check's: give a check with it")
     group, artifact, version, version_dir = maven_coordinates(repo)
-    with zipfile.ZipFile(version_dir / f"{artifact}-{version}.aar") as aar:
+    core, full = maven_files(version_dir, artifact, version, "aar")
+    with zipfile.ZipFile(core) as aar:
         with zipfile.ZipFile(io.BytesIO(aar.read("classes.jar"))) as jar:
             natives = [n for n in jar.namelist() if n.endswith("/_Native.class")]
+    with zipfile.ZipFile(full) as aar:
         libraries = {n: aar.read(n) for n in aar.namelist() if n.startswith("jni/")}
     symbolicates(libraries, symbols)
     abis = {n.split("/")[1] for n in libraries}
@@ -3900,7 +4405,7 @@ dependencyResolutionManagement {{
 		// package rust2's checkout makes, which the release requires, even in one group.
 		exclusiveContent {{
 			forRepository {{ maven("{local}") }}
-			filter {{ includeModule("{group}", "{artifact}") }}
+			filter {{ includeModule("{group}", "{artifact}"); includeModule("{group}", "{artifact}-bindings"); includeModule("{group}", "{artifact}-native") }}
 		}}
 		exclusiveContent {{
 			forRepository {{ maven("{Path(std_repo).resolve().as_uri()}") }}
@@ -3973,7 +4478,7 @@ dependencies {{
     if report["status"] != "0":
         raise SystemExit(f"{check or 'the load'} failed in the Android app: {report['status']}")
     if native:
-        compare(android_native(native, version_dir / f"{artifact}-{version}.aar", abi), out, "Android app")
+        compare(android_native(native, full, abi), out, "Android app")
 
 
 def symbolicates(libraries, symbols):
@@ -4041,8 +4546,10 @@ def consume_jvm(repo, std_repo, check, native):
     if native and not check:
         raise SystemExit("an example's output is compared with a check's: give a check with it")
     group, artifact, version, version_dir = maven_coordinates(repo)
-    with zipfile.ZipFile(version_dir / f"{artifact}-{version}.jar") as jar:
+    core, full = maven_files(version_dir, artifact, version, "jar")
+    with zipfile.ZipFile(core) as jar:
         natives = [n for n in jar.namelist() if n.endswith("/_Native.class")]
+    with zipfile.ZipFile(full) as jar:
         libraries = [i for i in jar.infolist() if "/native/" in i.filename]
     if len(natives) != 1:
         raise SystemExit(f"the jar holds no single _Native: {natives}")
@@ -4075,7 +4582,7 @@ dependencyResolutionManagement {{
 		// package rust2's checkout makes, which the release requires, even in one group.
 		exclusiveContent {{
 			forRepository {{ maven({json.dumps(Path(repo).resolve().as_uri())}) }}
-			filter {{ includeModule("{group}", "{artifact}") }}
+			filter {{ includeModule("{group}", "{artifact}"); includeModule("{group}", "{artifact}-bindings"); includeModule("{group}", "{artifact}-native") }}
 		}}
 		exclusiveContent {{
 			forRepository {{ maven({json.dumps(Path(std_repo).resolve().as_uri())}) }}
@@ -4196,7 +4703,15 @@ def web(args):
     export_dir = out / "export"
     # The check proves leaves under the build's profile and target features, or none.
     profile = web_profile(Path(info["workspace"]) / "Cargo.toml")
-    exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir, env=profile)
+    flags = default_args(args.manifest_path, args.features, args.exclude_features, WEB_TARGET)
+    variant = []
+    if flags is not None:
+        staged = out / "default.json"
+        out.mkdir(parents=True, exist_ok=True)
+        exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--api", staged, flags=flags, env=profile)
+        variant = ["--with-default", staged]
+    exporter(args.manifest_path, args.features, "--target", WEB_TARGET, "--out", export_dir, *variant,
+             "--no-baseline", env=profile, limits=args.exclude_features)
     for flag in WEB_RUSTFLAGS:
         feature = flag.removeprefix("-Ctarget-feature=+")
         if not proves(export_dir, feature):
@@ -4214,19 +4729,34 @@ def web(args):
                       env=web_env(inside, through, profile))
     sys.stderr.write(built.stderr)
     wasm = export_dir / "target" / WEB_TARGET / "release" / f"{info['lib']}.wasm"
-    npm = web_package(info, export_dir / "web", wasm, args.scope, out)
+    reduced = None
+    if variant:
+        directory = export_dir / "default"
+        with linked(args.manifest_path, directory, "--features", "web") as spell:
+            through, inside = spell(directory), {**info, "workspace": str(spell(info["workspace"]))}
+            built = cargo(args.manifest_path, "build", "--locked", "--release", "--manifest-path", through / "Cargo.toml",
+                          "--target", WEB_TARGET, "--target-dir", through / "target", "--features", "web",
+                          env=web_env(inside, through, profile))
+            sys.stderr.write(built.stderr)
+        reduced = directory / "target" / WEB_TARGET / "release" / wasm.name
+    npm = web_package(info, export_dir / "web", wasm, args.scope, out, reduced)
     std_package(out / "std")
     # Its own, as the web crate's dependencies are not the native export's.
     (out / "sbom.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", "web"))
-    packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
-    if not (out / packed).is_file():
-        raise SystemExit(f"npm pack wrote no {packed}")
-    report_sizes("Web npm package", [out / packed], "npm", args.size_limit_percent)
+    if reduced:
+        (out / "default.cdx.json").write_bytes(sbom(info, export_dir / "default/Cargo.toml", "web"))
+    tarballs = []
+    for directory in [npm, *web_family(npm, export_dir, args.scope, reduced)]:
+        packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=directory).strip()
+        if not (out / packed).is_file():
+            raise SystemExit(f"npm pack wrote no {packed}")
+        tarballs.append(out / packed)
+    report_sizes("Web npm package", tarballs, "npm", args.size_limit_percent)
     shutil.rmtree(export_dir)
     if args.example:
         if args.example not in info["examples"]:
             raise SystemExit(f"{info['name']} has no example {args.example}: it has {info['examples']}")
-        features = ["--features", args.features] if args.features.strip() else []
+        features = feature_args(args.manifest_path, args.features, args.exclude_features, WEB_TARGET)
         target_dir = out / "native-target"
         cargo(args.manifest_path, "build", "--locked", "--release", "--manifest-path", manifest, "--example",
               args.example, "--target", WEB_TARGET, "--target-dir", target_dir, *features)
@@ -4259,9 +4789,13 @@ def consume_web(dist, check, native, chrome):
     if not executable:
         raise SystemExit(f"Chrome executable {chrome!r} not found; pass --chrome with its path")
     dist = Path(dist).resolve()
-    tarballs = list(dist.glob("*.tgz"))
-    if len(tarballs) != 1:
-        raise SystemExit(f"{dist} holds {len(tarballs)} npm tarballs")
+    tarballs = {}
+    for path in sorted(dist.glob("*.tgz")):
+        with tarfile.open(path) as archive:
+            project = json.load(archive.extractfile("package/package.json"))["name"]
+        if project in tarballs:
+            raise SystemExit(f"{dist} holds two {project} tarballs")
+        tarballs[project] = f"file:{path}"
     name = json.loads((dist / "npm" / "package.json").read_text(encoding="utf-8"))["name"]
     std = std_tarball(dist)
     if check:
@@ -4281,7 +4815,7 @@ def consume_web(dist, check, native, chrome):
                 f"import * as binding from {json.dumps(name)};\n\nawait binding.load();\n", encoding="utf-8")
         # The binding's `@rust2/std` its build packed, which a registry may not hold yet.
         manifest = {"type": "module", "private": True,
-                    "dependencies": {name: f"file:{tarballs[0]}", STD_NAME: f"file:{std}"},
+                    "dependencies": {**tarballs, STD_NAME: f"file:{std}"},
                     "devDependencies": {**BUNDLERS, "playwright-core": "1.65.2"}}
         (clean / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=clean, capture_output=True)
@@ -4548,6 +5082,7 @@ def main():
         p = sub.add_parser(name, help=helptext)
         p.add_argument("--manifest-path", required=True)
         p.add_argument("--features", default="")
+        p.add_argument("--exclude-features", type=exclusions, default="{}")
         p.add_argument("--out", required=True)
         p.add_argument("targets", nargs="+")
         if name == "export":
@@ -4576,6 +5111,7 @@ def main():
     p = sub.add_parser("web", help="export, build, and pack the web binding for npm")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--features", default="")
+    p.add_argument("--exclude-features", type=exclusions, default="{}")
     p.add_argument("--scope", required=True, help="the npm scope, without its @")
     p.add_argument("--version", default="", help="the release's version, which the crate's must equal")
     p.add_argument("--example", default="")
@@ -4600,7 +5136,7 @@ def main():
     p = sub.add_parser("privacy-check", help="fail unless a manifest declares each required-reason API a linked binary imports")
     p.add_argument("--manifest", required=True, help="the PrivacyInfo.xcprivacy the app bundles")
     p.add_argument("binary")
-    p = sub.add_parser("go", help="write the Go binding and archive modules as a GOPROXY serves them")
+    p = sub.add_parser("go", help="write the Go module with its archives as a GOPROXY serves them")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
     p.add_argument("--libs", required=True, help="a directory of every Go target's library, as build names them")

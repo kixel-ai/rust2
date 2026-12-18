@@ -12,7 +12,6 @@ rust-version = "1.87"
 description = "The runtime every rust2-ffi export's glue shares"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
-# The stable workspace's, which ffi/'s rust2-ffi, of nightly/'s, would otherwise claim it for.
 workspace = "../.."
 
 [lib]

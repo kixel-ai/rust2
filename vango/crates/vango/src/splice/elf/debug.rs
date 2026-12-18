@@ -1,11 +1,8 @@
 //! What a debugger reads of a spliced executable: the lines of the patch's code.
 //!
-//! The sections a debugger reads are not loaded, and each is one run of the file that whoever
-//! reads it finds through the section headers. A section cannot be added to where it is, the
-//! next one follows it, so each section the patch has a part of is written again behind the
-//! program headers: the executable's, then the patch's, which describes a unit of its own and
-//! refers to the other sections by how far into them its part now is. The section headers
-//! follow, with those sections where they now are.
+//! Grow each DWARF section by its patch contribution. Reuse the old sections' file space
+//! while reading from the immutable original. The section headers and any sections that
+//! don't fit follow the new program headers. Section-relative references stay valid.
 //!
 //! What the executable says of the functions the patch replaces stays: it is true of their
 //! old code, which is still there behind the jump.
@@ -30,11 +27,8 @@ pub(super) struct Described {
 	names: usize,
 }
 
-/// What a section is given to grow into before the one behind it moves.
-const ROOM: u64 = 1 << 20;
-
-/// A run of the file that is written again further on.
-#[derive(PartialEq)]
+/// A run copied between the original and staged files, reversed on undo.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Moved {
 	pub(super) from: u64,
 	pub(super) len: u64,
@@ -121,6 +115,12 @@ impl Patch<'_> {
 		let mut sections = described.sections.clone();
 		let mut names = Vec::new();
 		let named = headers[described.names].sh_size(e);
+		// A debug section may be allocated (.debug_gdb_scripts), in which case its
+		// original bytes must stay put. Combine adjacent non-loaded sections so a
+		// large section can grow into its neighbour. Pack largest first to spill the
+		// smallest sections and leave the largest in place when possible.
+		let mut parts = Vec::new();
+		let mut free = Vec::<std::ops::Range<u64>>::new();
 		let mut theirs = FxHashMap::<SectionIndex, u64>::default();
 		for section in self.described() {
 			let name = section.name_bytes()?;
@@ -137,12 +137,33 @@ impl Patch<'_> {
 				!header.sh_flags(e).contains(elf::SHF_COMPRESSED),
 				"the executable's {shown} is compressed"
 			);
+			ensure!(
+				!parts.iter().any(|(i, _, _)| *i == index),
+				"duplicate patch section {shown}"
+			);
 			theirs.insert(section.index(), header.sh_size(e));
+			let start = header.sh_offset(e);
+			let len = header.sh_size(e);
+			if len != 0 && !header.sh_flags(e).contains(elf::SHF_ALLOC) && header.sh_type(e) != elf::SHT_NOBITS {
+				free.push(start..start + len);
+			}
+			parts.push((index, section, len));
 		}
+		free.sort_by_key(|r| r.start);
+		ensure!(
+			free.windows(2).all(|w| w[0].end <= w[1].start),
+			"overlapping debug sections"
+		);
+		free.dedup_by(|next, prev| {
+			if prev.end != next.start {
+				return false;
+			}
+			prev.end = next.end;
+			true
+		});
+		parts.sort_by_key(|(_, section, len)| std::cmp::Reverse(len + section.size()));
 		let mut end = offset;
-		for section in self.described() {
-			// With room behind each, the next is where it was when this one grows.
-			end = end.next_multiple_of(ROOM);
+		for (index, section, len) in parts {
 			let mut data = section.data()?.to_vec();
 			for (at, relocation) in section.relocations() {
 				let RelocationFlags::Elf { r_type } = relocation.flags() else {
@@ -174,18 +195,33 @@ impl Patch<'_> {
 					field.copy_from_slice(&value.to_le_bytes());
 				}
 			}
-			let name = section.name_bytes()?;
-			let header = &mut headers[sections[name]];
-			let len = header.sh_size(e);
-			tail.moved.push(Moved {
-				from: header.sh_offset(e),
-				len,
-				to: end,
-			});
-			header.sh_offset.set(e, end);
-			header.sh_size.set(e, len + data.len() as u64);
-			tail.written.push((end + len, data));
-			end += header.sh_size(e);
+			let header = &mut headers[index];
+			let from = header.sh_offset(e);
+			let size = len + data.len() as u64;
+			let align = header.sh_addralign(e).max(1);
+			let to = if let Some(range) = free.iter_mut().find(|r| r.start <= from && from + size <= r.end) {
+				let before = range.start..from;
+				range.start = from + size;
+				free.push(before);
+				from
+			} else if let Some(range) = free
+				.iter_mut()
+				.find(|r| r.start.next_multiple_of(align) + size <= r.end)
+			{
+				let to = range.start.next_multiple_of(align);
+				range.start = to + size;
+				to
+			} else {
+				let to = end.next_multiple_of(align);
+				end = to + size;
+				to
+			};
+			if len != 0 && from != to {
+				tail.moved.push(Moved { from, len, to });
+			}
+			header.sh_offset.set(e, to);
+			header.sh_size.set(e, size);
+			tail.written.push((to + len, data));
 		}
 		if !names.is_empty() {
 			let header = &mut headers[described.names];

@@ -1,9 +1,8 @@
 //! The C++ header: header-only classes over the C header's declarations, from C++17, with
 //! exceptions and RTTI on or off.
 //!
-//! Each name is its C name without the prefix, in a namespace of the prefix, escaped as a
-//! name is: `moq_track` is `moq::track`, and a method is its C name without its type's (`moq_track_close` is
-//! `moq::track::close`). C names are unique, so these are too, once a keyword, or a member
+//! The C prefix names the namespace. Functions use their Rust paths without a defining
+//! crate added for C linkage. Methods use their local names. A keyword, or a member
 //! named as its class, a field, or a trait's member, takes a trailing `_`, a name C++
 //! reserves drops its `__`s (`__all__` is `all_`), and one an escape makes another's takes
 //! `2` (`delete` beside `delete_` is `delete_2`), since `__` is reserved; so does a parameter
@@ -109,7 +108,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 	// Every name the namespace declares, by its C name and spelled as its Rust: those of C's
 	// own, and each constant's, whose C name is in capitals, so a constant `a_b` and a
 	// function `a::b` stay two.
-	let declared: BTreeMap<String, String> = (abi.declared().into_iter())
+	let mut declared: BTreeMap<String, String> = (abi.declared().into_iter())
 		.filter(|c| c.strip_prefix(p.as_str()).is_some_and(|rest| rest.starts_with('_')))
 		.map(|c| (c.to_string(), c[p.len() + 1..].to_string()))
 		.chain(abi.api.constants.iter().map(|constant| {
@@ -119,6 +118,23 @@ pub fn generate(abi: &Abi<'_>, packages: &str) -> Result<Output, String> {
 			)
 		}))
 		.collect();
+	// Free functions and enum methods share the namespace with types and constants.
+	// Keep the C symbol as the lookup key while resolving collisions on the Rust spelling.
+	let mut public = |f: &Function, owner: Option<&Ty>| {
+		if abi.function_namespace(f).is_some() {
+			let export = abi.export(f, owner);
+			declared.insert(export.call.name, export.named[p.len() + 1..].to_string());
+		}
+	};
+	for f in &abi.api.functions {
+		public(f, None);
+	}
+	for (i, e) in abi.api.enums.iter().enumerate() {
+		let owner = abi.ty(&Type::Enum(i));
+		for f in &e.methods {
+			public(f, Some(&owner));
+		}
+	}
 	let rust: Vec<String> = declared.values().cloned().collect();
 	let runtime: BTreeSet<String> = (runtime_names().map(str::to_string))
 		.chain(fixed_aliases(abi).into_iter().map(|(alias, _)| alias))
@@ -323,6 +339,7 @@ impl<'a> Header<'a> {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!("::std::array<::std::uint8_t, {n}>"),
 			Type::I128 => format!("::{}::i128", self.ns),
 			Type::NonZeroU128 => format!("::{}::non_zero_u128", self.ns),
@@ -650,6 +667,7 @@ impl<'a> Header<'a> {
 		match ty {
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => format!("{d}::lower_array<::{}>({e})", abi.array(*n)),
 			Type::I128 => format!("{d}::lower_i128({e})"),
 			Type::NonZeroU128 => format!("{e}.get()"),
@@ -1234,23 +1252,16 @@ impl<'a> Header<'a> {
 		functions
 	}
 
-	/// The member names of `methods`, of the type `owner`, each its C name without its type's,
+	/// The member names of `methods`, of the type `owner`, independent of C linkage,
 	/// kept apart from `taken` and each other as [`named`] keeps them.
 	fn methods(&self, methods: &[Function], owner: &Ty, taken: &[String]) -> Vec<String> {
-		let c = match owner {
-			Ty::Struct(n) | Ty::Handle { name: n, .. } => n,
-			_ => unreachable!("a class's methods are a record's or an object's"),
-		};
-		let bare: Vec<String> = (methods.iter())
-			.map(|method| {
-				let call = self.abi.export(method, Some(owner)).call.name;
-				match call
-					.strip_prefix(rust2_c::abi::stem(c))
-					.and_then(|rest| rest.strip_prefix('_'))
-				{
-					Some(rest) => rest.to_string(),
-					None => call[self.abi.prefix.len() + 1..].to_string(),
-				}
+		let bare: Vec<String> = methods
+			.iter()
+			.map(|m| {
+				let export = self.abi.export(m, Some(owner));
+				rust2_c::abi::owner_method_name(Some(owner), &export.named)
+					.expect("a method starts with its owner")
+					.to_owned()
 			})
 			.collect();
 		named(&bare, |n| taken.iter().any(|t| t == n))

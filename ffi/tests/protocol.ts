@@ -63,7 +63,7 @@ function status(e: unknown): string {
 const show = (v: std.u64 | number | boolean) =>
 	typeof v === "boolean" ? (v ? "1" : "0") : typeof v === "number" ? String(v) : std.u64ToBig(v).toString();
 
-type Value = rt.Handle | std.Call<std.u64 | number>;
+type Value = rt.Handle<any> | std.Ref<any> | std.Call<std.u64 | number>;
 
 async function run(text: string): Promise<string> {
 	const lines = text.split("\n").filter((line) => line !== "");
@@ -170,9 +170,11 @@ async function run(text: string): Promise<string> {
 			case "meter_reset":
 				Meter.reset(at(a));
 				return "ok";
-			case "drop":
-				at<rt.Handle>(a)[Symbol.dispose]();
+			case "drop": {
+				const v = at<Value>(a);
+				if (Symbol.dispose in v) (v as Disposable)[Symbol.dispose]();
 				return "ok";
+			}
 			case "free": {
 				if (!kinds[Number(a)]!.includes("_")) throw new Error(`only a future frees: ${a}`);
 				at<std.Call<number>>(a).cancel();

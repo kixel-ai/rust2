@@ -1,0 +1,26 @@
+[package]
+name = "rust2-web"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Rust audio and video types backed by WebCodecs in browsers"
+publish = false
+
+[dependencies]
+bytes.workspace = true
+kio.workspace = true
+
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+# kio uses rand, whose browser entropy source must be selected explicitly.
+getrandom = { workspace = true, features = ["wasm_js"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
+kodecs-h264 = { workspace = true, features = ["encode"] }
+kodecs-opus.workspace = true
+
+[lints]
+workspace = true

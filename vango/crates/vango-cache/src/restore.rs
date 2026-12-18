@@ -32,6 +32,30 @@ impl Source {
 			.parent()
 			.filter(|path| !path.as_os_str().is_empty())
 			.unwrap_or(Path::new("."));
+		#[cfg(any(target_os = "linux", windows))]
+		if let Self::File(file) = &self {
+			let mounts = mounts(file, parent)?;
+			if UNSUPPORTED.lock().expect("mount cache poisoned").contains(&mounts) {
+				#[cfg(unix)]
+				let copy = !shareable(file, mode)?;
+				#[cfg(windows)]
+				let copy = true;
+				if copy {
+					let mut temp = tempfile::Builder::new().prefix(".vango-").tempfile_in(parent)?;
+					if io::copy(&mut self.read().take(size), temp.as_file_mut())? != size {
+						return Err(io::ErrorKind::UnexpectedEof.into());
+					}
+					#[cfg(unix)]
+					{
+						use std::os::unix::fs::PermissionsExt;
+						temp.as_file()
+							.set_permissions(fs::Permissions::from_mode(mode.bits()))?;
+					}
+					temp.persist(dest).map_err(|e| e.error)?;
+					return Ok(RestoreMethod::Copy);
+				}
+			}
+		}
 		let mut builder = tempfile::Builder::new();
 		builder.prefix(".vango-");
 		#[cfg(unix)]
@@ -81,6 +105,28 @@ fn reflink(src: &File, dest: &Path) -> io::Result<()> {
 	let result = rustix::fs::ioctl_ficlone(&dst, src).map_err(io::Error::from);
 	#[cfg(windows)]
 	let result = reflink_copy::reflink_file(src, &dst);
+	if let Err(error) = &result {
+		#[cfg(target_os = "linux")]
+		let unsupported = matches!(
+			error.raw_os_error(),
+			Some(libc::EOPNOTSUPP | libc::ENOTTY | libc::EXDEV)
+		);
+		#[cfg(windows)]
+		let unsupported = {
+			use windows_sys::Win32::Foundation::{ERROR_INVALID_FUNCTION, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED};
+			error.kind() == io::ErrorKind::Unsupported
+				|| error.raw_os_error().is_some_and(|code| {
+					matches!(
+						code as u32,
+						ERROR_NOT_SUPPORTED | ERROR_INVALID_FUNCTION | ERROR_NOT_SAME_DEVICE
+					)
+				})
+		};
+		if unsupported {
+			let key = mounts(src, dest.parent().expect("staging directory"))?;
+			UNSUPPORTED.lock().expect("mount cache poisoned").insert(key);
+		}
+	}
 	drop(dst);
 	if result.is_err() {
 		fs::remove_file(dest)?;
@@ -178,4 +224,36 @@ fn set_mode(path: &Path, mode: Mode) -> io::Result<()> {
 #[cfg(windows)]
 fn set_mode(_path: &Path, _mode: Mode) -> io::Result<()> {
 	Ok(())
+}
+
+// Only remember filesystem-level refusals. Permissions and file attributes vary per output.
+#[cfg(any(target_os = "linux", windows))]
+static UNSUPPORTED: std::sync::Mutex<std::collections::BTreeSet<(u64, u64)>> =
+	std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+#[cfg(target_os = "linux")]
+fn mounts(src: &File, parent: &Path) -> io::Result<(u64, u64)> {
+	use std::os::unix::fs::MetadataExt;
+	Ok((src.metadata()?.dev(), parent.metadata()?.dev()))
+}
+
+#[cfg(windows)]
+fn mounts(src: &File, parent: &Path) -> io::Result<(u64, u64)> {
+	use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+	use windows_sys::Win32::Storage::FileSystem::{
+		BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, GetFileInformationByHandle,
+	};
+	fn volume(file: &File) -> io::Result<u64> {
+		let mut info = BY_HANDLE_FILE_INFORMATION::default();
+		// SAFETY: the borrowed handle stays open and info is writable for the call.
+		if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+			return Err(io::Error::last_os_error());
+		}
+		Ok(info.dwVolumeSerialNumber.into())
+	}
+	let dir = OpenOptions::new()
+		.access_mode(0)
+		.custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+		.open(parent)?;
+	Ok((volume(src)?, volume(&dir)?))
 }

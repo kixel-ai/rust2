@@ -1,11 +1,11 @@
-//! The nightly exporter and the gate's native and web checks.
+//! The stable exporter and the gate's native and web checks.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::lite::Driver;
+use crate::driver::Driver;
 use crate::moq::{self, Consumer, Facade};
 use crate::toolchain::{
 	Repo,
@@ -35,7 +35,7 @@ pub enum Task {
 	BenchSwift,
 	BenchNode,
 	BenchStd(&'static str),
-	Script(OsString, Vec<OsString>),
+	Benchmark(OsString, Vec<OsString>),
 	Guard(&'static [&'static str]),
 	Standin(Facade, Option<PathBuf>),
 	Write(Option<PathBuf>),
@@ -50,7 +50,7 @@ const GUARDS: &[&str] = &[SHIM, SYSROOT];
 
 pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 	let checkout = args.first().filter(|arg| !arg.is_empty()).map(PathBuf::from);
-	let script = || Task::Script(recipe.to_owned(), args.clone());
+	let benchmark = || Task::Benchmark(recipe.to_owned(), args.clone());
 	let build = || checkout.clone().unwrap_or_else(|| native::BUILD.into());
 	let path = |arg: &OsString| (!arg.is_empty()).then(|| PathBuf::from(arg));
 	match (recipe.to_str(), args.as_slice()) {
@@ -58,7 +58,13 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 		(Some("protocol"), []) => Ok(Task::Fixtures(&["protocol_nightly"])),
 		(Some("corpus"), []) => Ok(Task::Fixtures(&["--release", "--", "--exact", "corpus::nightly"])),
 		(Some("corpus-update"), []) => Ok(Task::Fixtures(&["--", "--exact", "corpus::update"])),
-		(Some("browsers"), []) => Ok(Task::Fixtures(&["--", "--exact", "api_browsers", "clock_browsers"])),
+		(Some("browsers"), []) => Ok(Task::Fixtures(&[
+			"--",
+			"--exact",
+			"api_browsers",
+			"clock_browsers",
+			"host_browsers",
+		])),
 		(Some("android"), []) => Ok(Task::Fixtures(&["--", "--exact", "api_android"])),
 		(Some("sanitize"), []) => Ok(Task::Fixtures(&[
 			"--",
@@ -104,7 +110,7 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 		| (Some("bench-rust"), [])
 		| (Some("bench-program"), [_])
 		| (Some("hooks"), [_, ..])
-		| (Some("count"), _) => Ok(script()),
+		| (Some("count"), _) => Ok(benchmark()),
 		(Some("run"), _) => Ok(Task::Run(args)),
 		(Some("moq-pin"), []) => Ok(Task::Pin),
 		(Some("standin"), [_, web]) if web == "web" => Ok(Task::Standin(Facade::Web, checkout)),
@@ -136,34 +142,14 @@ impl Task {
 			}
 			Self::Macros => run(command(repo, "bash")?.arg("c/src/macros.sh")),
 			Self::Guard(vars) => guard(vars),
-			Self::Script(name, args) => {
-				let mut cmd = command(
-					repo,
-					crate::toolchain::find("bash", std::env::var_os("PATH").as_deref())?,
-				)?;
-				cmd.env("RUST2_STABLE_PATH", std::env::var_os("PATH").unwrap_or_default());
-				match name.to_str() {
-					Some("count") => {
-						// Swole may build an older checkout, which chooses its own runtime.
-						if std::env::var_os("RUST2_STD").is_none() {
-							cmd.env_remove("RUST2_STD");
-						}
-						cmd.arg("../bench/ffi/count.sh");
-					}
-					Some("bench-program") => {
-						cmd.arg("../bench/ffi/bench-program.sh");
-					}
-					_ => {
-						if name == "bench" || name == "bench-run" {
-							guard(GUARDS)?;
-						}
-						if name == "self-profile" {
-							guard(&[SYSROOT])?;
-						}
-						cmd.arg("../bench/ffi/bench.sh").arg(name);
-					}
+			Self::Benchmark(name, args) => {
+				if name == "bench" || name == "bench-run" {
+					guard(GUARDS)?;
 				}
-				run(cmd.args(args))
+				if name == "self-profile" {
+					guard(&[SYSROOT])?;
+				}
+				crate::bench::ffi::execute(repo, &name, args)
 			}
 			Self::Census(path) => {
 				Facade::Native.write(repo, path.as_deref())?;
@@ -209,10 +195,14 @@ impl Task {
 			Self::CheckBoth | Self::Surface { .. } => {
 				let driver = exporter(repo)?;
 				write(repo, &driver, None)?;
+				// Finish pinning both facades before any parallel reader uses the checkout.
+				Facade::Web.write(repo, None)?;
+				let surfaces = || surface(repo, &driver, self != Self::Surface { check: false });
 				if self == Self::CheckBoth {
-					c::test(repo)?;
+					both(|| c::test(repo), surfaces)
+				} else {
+					surfaces()
 				}
-				surface(repo, &driver, self != Self::Surface { check: false })
 			}
 		}
 	}
@@ -231,7 +221,7 @@ fn guard(vars: &[&str]) -> Result<()> {
 	Ok(())
 }
 
-fn command(repo: &Repo, program: impl AsRef<OsStr>) -> Result<Command> {
+pub(crate) fn command(repo: &Repo, program: impl AsRef<OsStr>) -> Result<Command> {
 	let mut cmd = repo.command(Nightly, program)?;
 	cmd.current_dir(repo.root().join("ffi")).env("RUST2_STD", runtime(repo));
 	Ok(cmd)
@@ -242,8 +232,8 @@ fn runtime(repo: &Repo) -> OsString {
 }
 
 fn fixtures(repo: &Repo) -> Result<Command> {
-	let mut cmd = command(repo, "cargo")?;
-	repo.clippy(Nightly, &mut cmd)?;
+	let mut cmd = repo.cargo(Stable)?;
+	repo.clippy(Stable, &mut cmd)?;
 	cmd.args([
 		"nextest",
 		"run",
@@ -259,17 +249,26 @@ fn fixtures(repo: &Repo) -> Result<Command> {
 }
 
 pub fn exporter(repo: &Repo) -> Result<Driver<'_>> {
-	let mut build = repo.cargo(Nightly)?;
-	repo.clippy(Nightly, &mut build)?;
-	build.current_dir(repo.root().join("ffi")).args([
-		"build",
-		"--locked",
-		"--quiet",
-		"--bin",
-		"rust2-ffi",
-		"--message-format=json-render-diagnostics",
-	]);
-	Driver::build(repo, &mut build, "rust2-ffi")
+	build_exporter(repo, false)
+}
+
+pub(crate) fn build_exporter(repo: &Repo, release: bool) -> Result<Driver<'_>> {
+	let build = |toolchain, name: &str| {
+		let mut cmd = repo.cargo(toolchain)?;
+		cmd.args(["build", "--locked", "--quiet"]);
+		if release {
+			// Keep the benchmark build identical to the package and generation recipes.
+			cmd.arg("--release");
+		} else {
+			// Match Tests::ffi. With --bin alone Cargo unifies workspace features,
+			// so the fixtures rebuild the extractor behind their lock.
+			cmd.args(["--package", name]);
+			repo.clippy(toolchain, &mut cmd)?;
+		}
+		cmd.args(["--bin", name, "--message-format=json-render-diagnostics"]);
+		Driver::build(repo, &mut cmd, name)
+	};
+	Ok(build(Stable, "rust2-ffi")?.with_extractor(build(Nightly, "rust2-extract")?))
 }
 
 fn export(repo: &Repo, driver: &Driver<'_>) -> Result<Command> {
@@ -324,7 +323,6 @@ const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
 
 fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 	let dir = repo.root().join("ffi");
-	Facade::Web.write(repo, None)?;
 	let native = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
 		let api: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("target/export/moq/api.json"))?)
 			.map_err(|err| Error::msg(format!("reading moq's API: {err}")))?;
@@ -346,8 +344,8 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 		"target/surface/moq"
 	};
 	if !check {
-		let mut update = repo.cargo(Nightly)?;
-		repo.clippy(Nightly, &mut update)?;
+		let mut update = repo.cargo(Stable)?;
+		repo.clippy(Stable, &mut update)?;
 		run(update.current_dir(&dir).env("UPDATE_EXPECT", "1").args([
 			"nextest",
 			"run",
@@ -357,30 +355,49 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 			"api_surface",
 		]))?;
 	}
-	run(export(repo, driver)?.args([
-		"--manifest-path",
-		".work/moq-ffi-web/Cargo.toml",
-		"--target",
-		"wasm32-wasip1",
-		"--out",
-		"target/surface/moq-web",
-	]))?;
 	let std = "target/surface/std";
 	clear(&dir.join(std))?;
 	run(export(repo, driver)?.args(["--std", std]))?;
-	for args in [
-		&[std, "surface/std"][..],
-		&["--std", std, native, "surface/moq"],
-		&["--std", std, "target/surface/moq-web", "surface/moq-web", "web.d.ts"],
-	] {
+	let render = |args: &[&str]| {
 		run(repo
 			.command(Nightly, PYTHON)?
 			.current_dir(&dir)
 			.args(["-I", "surface/surface.py"])
 			.args(check.then_some("--check"))
-			.args(args))?;
+			.args(args))
+	};
+	let web = || {
+		run(export(repo, driver)?.args([
+			"--manifest-path",
+			".work/moq-ffi-web/Cargo.toml",
+			"--target",
+			"wasm32-wasip1",
+			"--out",
+			"target/surface/moq-web",
+		]))
+	};
+	// The native render reads only its export and std. When updating snapshots,
+	// finish both exports before writing any of them.
+	let native_surfaces = || {
+		render(&[std, "surface/std"])?;
+		render(&["--std", std, native, "surface/moq"])
+	};
+	if check {
+		both(web, native_surfaces)?;
+	} else {
+		web()?;
+		native_surfaces()?;
 	}
-	Ok(())
+	render(&["--std", std, "target/surface/moq-web", "surface/moq-web", "web.d.ts"])
+}
+
+/// Wait for both checks, reporting the first in recipe order if both fail.
+fn both(first: impl FnOnce() -> Result<()> + Send, second: impl FnOnce() -> Result<()>) -> Result<()> {
+	std::thread::scope(|scope| {
+		let first = scope.spawn(first);
+		let second = second();
+		first.join().unwrap().and(second)
+	})
 }
 
 pub fn package(repo: &Repo, out: &Path) -> Result<()> {

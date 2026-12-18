@@ -1,6 +1,9 @@
 //! `rust2-release publish`: upload, tag, and release each crate of a release commit, resuming
 //! wherever an earlier run stopped.
 
+mod packed;
+use packed::Packed;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::Path;
@@ -28,6 +31,7 @@ pub struct Options<'a> {
 	pub index: &'a Index,
 	/// The release commit (default: `HEAD`).
 	pub commit: Option<&'a str>,
+	pub archive: Option<&'a Path>,
 	pub notes: Notes<'a>,
 	/// The batch as `name@version`, as a release record lists it; empty derives it from the commit.
 	pub batch: &'a [String],
@@ -77,6 +81,7 @@ pub fn publish(options: Options) -> Result<()> {
 	let workspace = Workspace::load(Some(&manifest))?;
 	let tags = git::remote_tags(&root)?;
 
+	let mut packed = None;
 	let mut listed = BTreeMap::new();
 	for member in options.batch {
 		let (name, version) = member
@@ -92,6 +97,9 @@ pub fn publish(options: Options) -> Result<()> {
 			"{name} is at {} at {commit}, not {version}",
 			krate.version
 		);
+		if let Some(path) = options.archive {
+			packed = Some(Packed::read(path, krate, &commit)?);
+		}
 		listed.insert(name.to_string(), version);
 	}
 
@@ -126,7 +134,9 @@ pub fn publish(options: Options) -> Result<()> {
 		let entries = &index[krate.name.as_str()];
 		let uploaded = entries.iter().find(|e| e.vers == krate.version);
 		let tagged = tags.get(&tag);
-		if let Some(entry) = uploaded {
+		if let (Some(archive), Some(entry)) = (&packed, uploaded) {
+			archive.verify(entry)?;
+		} else if let Some(entry) = uploaded {
 			let archive = archive::fetch(options.index, &cache, &krate.name, entry)?;
 			let from = shipped_from(&archive).with_context(|| format!("reading {tag}'s archive"))?;
 			let member = match from {
@@ -257,8 +267,8 @@ pub fn publish(options: Options) -> Result<()> {
 		let name = &step.krate.name;
 		if step.upload {
 			let registry = registry.as_ref().expect("checked above");
-			registry.upload(step, &manifest, &target_dir)?;
-			wait_visible(options.index, step)?;
+			registry.upload(step, &manifest, &target_dir, packed.as_ref())?;
+			wait_visible(options.index, step, packed.as_ref())?;
 			eprintln!("published {name} {}", step.krate.version);
 		}
 		if step.push_tag {
@@ -445,15 +455,18 @@ fn push_tag(root: &Path, tag: &str, commit: &str) -> Result<()> {
 }
 
 /// Poll the index, backing off, until it lists the step's version.
-fn wait_visible(index: &Index, step: &Step) -> Result<()> {
+fn wait_visible(index: &Index, step: &Step, packed: Option<&Packed>) -> Result<()> {
 	let start = Instant::now();
 	let mut pause = Duration::from_secs(1);
 	loop {
-		if index
+		if let Some(entry) = index
 			.versions(&step.krate.name)?
 			.iter()
-			.any(|e| e.vers == step.krate.version)
+			.find(|e| e.vers == step.krate.version)
 		{
+			if let Some(archive) = packed {
+				archive.verify(entry)?;
+			}
 			return Ok(());
 		}
 		ensure!(
@@ -592,15 +605,24 @@ impl Registry<'_> {
 		Ok(())
 	}
 
-	/// `cargo publish` the step's crate from the release checkout with a fresh token.
-	fn upload(&self, step: &Step, manifest: &Path, target_dir: &Path) -> Result<()> {
-		let mut cargo = crate::toolchain::cargo(manifest.parent().expect("a manifest has a directory"))?;
+	/// Upload the verified bytes or have Cargo package the checkout with a fresh token.
+	fn upload(&self, step: &Step, manifest: &Path, target_dir: &Path, packed: Option<&Packed>) -> Result<()> {
 		let (token, revoke) = match &self.oidc {
 			// Trusted Publishing is configured only for a crate that exists.
 			_ if step.entries.is_empty() => (std::env::var("CARGO_REGISTRY_TOKEN")?, false),
 			Some(oidc) => (self.exchange(oidc)?, true),
 			None => bail!("publishing {} needs GitHub Actions OIDC", step.tag),
 		};
+		let result = match packed {
+			Some(archive) => archive.upload(&self.api, &token),
+			None => self.cargo_publish(step, manifest, target_dir, &token),
+		};
+		let revoked = if revoke { self.revoke(&token) } else { Ok(()) };
+		result.and(revoked)
+	}
+
+	fn cargo_publish(&self, step: &Step, manifest: &Path, target_dir: &Path, token: &str) -> Result<()> {
+		let mut cargo = crate::toolchain::cargo(manifest.parent().expect("a manifest has a directory"))?;
 		cargo
 			.args(["publish", "--locked", "-p", &step.krate.name, "--manifest-path"])
 			.arg(manifest)
@@ -610,19 +632,17 @@ impl Registry<'_> {
 			cargo.env("CARGO_TARGET_DIR", target_dir);
 		}
 		if self.url == index::CRATES_IO {
-			cargo.env("CARGO_REGISTRY_TOKEN", &token);
+			cargo.env("CARGO_REGISTRY_TOKEN", token);
 		} else {
 			cargo
 				.args(["--registry", "rust2-release"])
 				.env("CARGO_REGISTRIES_RUST2_RELEASE_INDEX", format!("sparse+{}", self.url))
-				.env("CARGO_REGISTRIES_RUST2_RELEASE_TOKEN", &token)
+				.env("CARGO_REGISTRIES_RUST2_RELEASE_TOKEN", token)
 				.env_remove("CARGO_REGISTRY_TOKEN");
 		}
-		let status = cargo.status().context("running cargo publish");
-		let revoked = if revoke { self.revoke(&token) } else { Ok(()) };
-		let status = status?;
+		let status = cargo.status().context("running cargo publish")?;
 		ensure!(status.success(), "cargo publish {} failed", step.tag);
-		revoked
+		Ok(())
 	}
 }
 

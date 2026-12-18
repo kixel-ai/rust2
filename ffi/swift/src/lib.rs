@@ -411,7 +411,7 @@ impl<'a> Gen<'a> {
 			true => "try Native.on",
 			false => "Native.onOrTrap",
 		};
-		match api.everywhere(on) {
+		match api.on_all_static_targets(on) {
 			true => then.to_string(),
 			false => format!("{check}({}, \"{what}\"){then}", on.0 & api.all().0),
 		}
@@ -552,6 +552,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => Abi::array_class(*n),
 			Type::Unit => "Void".to_string(),
 			// What the function's input futures produce, its type parameter.
@@ -1449,7 +1450,7 @@ impl<'a> Gen<'a> {
 				_ => format!("{name}._lift({c_}_default())"),
 			};
 			// A constructor the target lacks throws, as a function's call does.
-			let limited = !self.abi.api.everywhere(self.on);
+			let limited = !self.abi.api.on_all_static_targets(self.on);
 			let throws = match limited {
 				true => " throws",
 				false => "",
@@ -2379,7 +2380,7 @@ impl<'a> Gen<'a> {
 			Some(Receiver::Mut) => unique || value,
 			_ => false,
 		};
-		let everywhere = abi.api.everywhere(function.on);
+		let everywhere = abi.api.on_all_static_targets(function.on);
 		let throws = function.future || function.err.is_some() || export.call.status().is_some() || !everywhere;
 		// A field read stays a property though a check of its handle may fail, which throws
 		// from its getter, unless Swift cannot copy its value, whose getter cannot throw.
@@ -2475,7 +2476,7 @@ impl<'a> Gen<'a> {
 		};
 		// A call taking a handle throws, as a check of it may fail, as do a future and a `Result`.
 		let status = export.call.status().is_some();
-		let everywhere = abi.api.everywhere(function.on);
+		let everywhere = abi.api.on_all_static_targets(function.on);
 		let throws = function.future || function.err.is_some() || status || !everywhere;
 		// A future's error throws from the call that starts it, as from its polls.
 		// So does a payload handed back, which may rethrow what its input threw.
@@ -2622,7 +2623,7 @@ impl<'a> Gen<'a> {
 				format!("let a_ = Native.Arena(\"{host}\")\ndefer {{ a_.finish() }}"),
 			);
 			// Past the receiver, which Rust only reads, Rust takes each value passed.
-			prelude.push("a_.take = true".to_string());
+			prelude.push("a_.mode = .argument".to_string());
 		}
 		let after: Vec<String> = args.iter().flat_map(|a| a.after.clone()).collect();
 		if !after.is_empty() {
@@ -3161,7 +3162,7 @@ impl<'a> Gen<'a> {
 		if arena {
 			lines.insert(
 				0,
-				format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}\na_.take = true"),
+				format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}\na_.mode = .argument"),
 			);
 		}
 		lines.join("\n")

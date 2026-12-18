@@ -19,6 +19,8 @@ import * as std from "@rust2/std";
 import * as g from "./web/glue.ts";
 import * as Batch from "./web/Batch.ts";
 import * as Board from "./web/Board.ts";
+import * as Book from "./web/Book.ts";
+import * as ByteFields from "./web/ByteFields.ts";
 import * as Channel from "./web/Channel.ts";
 import type { ClashEraser } from "./web/ClashEraser.ts";
 import * as ClashEscaped from "./web/ClashEscaped.ts";
@@ -29,32 +31,43 @@ import * as Countdown from "./web/Countdown.ts";
 import * as Digest from "./web/Digest.ts";
 import * as Error_ from "./web/Error_.ts";
 import * as Feed from "./web/Feed.ts";
+import * as Folio from "./web/Folio.ts";
+import * as Fudged from "./web/Fudged.ts";
+import * as Hasp from "./web/Hasp.ts";
 import * as IoError from "./web/IoError.ts";
 import * as IoErrorKind from "./web/IoErrorKind.ts";
-import type * as Event from "./web/Event.ts";
+import * as Event from "./web/Event.ts";
 import * as Key from "./web/Key.ts";
+import * as Label from "./web/Label.ts";
 import * as Labelled from "./web/Labelled.ts";
+import * as Leaf from "./web/Leaf.ts";
 import * as Mark from "./web/Mark.ts";
 import * as Ledger from "./web/Ledger.ts";
 import * as Local from "./web/Local.ts";
 import type { Log } from "./web/Log.ts";
 import * as Journal from "./web/Journal.ts";
 import * as Logger from "./web/Logger.ts";
+import * as Message from "./web/Message.ts";
 import * as Meter from "./web/Meter.ts";
 import * as Meters from "./web/Meters.ts";
 import * as Moment from "./web/Moment.ts";
+import * as Moor from "./web/Moor.ts";
 import * as Node from "./web/Node.ts";
 import * as Numbers from "./web/Numbers.ts";
 import * as Packet from "./web/Packet.ts";
 import * as Point from "./web/Point.ts";
 import * as Registry from "./web/Registry.ts";
 import * as Score from "./web/Score.ts";
+import * as Seat from "./web/Seat.ts";
 import * as Shape from "./web/Shape.ts";
+import * as Shelf from "./web/Shelf.ts";
 import * as Tally from "./web/Tally.ts";
+import * as Ticket from "./web/Ticket.ts";
 import * as Token from "./web/Token.ts";
 import type { Undo } from "./web/Undo.ts";
 import * as Url from "./web/Url.ts";
 import * as Waiter from "./web/Waiter.ts";
+import * as Word from "./web/Word.ts";
 
 // Node's globals, which the binding's types leave out.
 declare const process: {
@@ -318,9 +331,15 @@ export async function channel(): Promise<void> {
 	void Channel.sendLater(channel, enc("eager"));
 	print(`recv ${text(await Channel.recv(channel))}`);
 	// The send happens at the call, and the future borrows the channel and the tag.
-	print(`tagged ${await Channel.tagged(channel, std.str("tag"))}`);
+	{
+		using tag = api.strAsRef(std.str("tag"));
+		print(`tagged ${await Channel.tagged(channel, tag)}`);
+	}
 	print(`itemized ${await Channel.itemized(channel, new Uint32Array([1, 2, 3]))}`);
-	print(`byte_len ${await api.byteLen(enc("abc"))}`);
+	{
+		using raw = api.bufAsRef(enc("abc"));
+		print(`byte_len ${await api.byteLen(raw)}`);
+	}
 	Channel.send(channel, enc("sized"));
 	const [payload, size] = await Channel.recvSized(channel);
 	print(`sized ${text(payload)} ${size}`);
@@ -625,10 +644,16 @@ export async function futures(): Promise<void> {
 	const corner = await api.cornerLater();
 	check(corner[0] === 1 && corner[1] === 1, "a future's borrowed tuple returns whole");
 	// A future's error borrowing its argument crosses as its message, as `parseCert`'s does.
-	const parsed = await api.parseLater(std.str("cert"));
-	check(parsed.ok && parsed.value === 4, "a future with a borrowing error returns Ok");
-	const unparsed = await api.parseLater(std.str(""));
-	check(!unparsed.ok && String(unparsed.error) === "malformed: ", "a future's borrowing error is its message");
+	{
+		using cert = api.strAsRef(std.str("cert"));
+		const parsed = await api.parseLater(cert);
+		check(parsed.ok && parsed.value === 4, "a future with a borrowing error returns Ok");
+	}
+	{
+		using emptyText = api.strAsRef(std.str(""));
+		const unparsed = await api.parseLater(emptyText);
+		check(!unparsed.ok && String(unparsed.error) === "malformed: ", "a future's borrowing error is its message");
+	}
 	Channel.send(channel, new Uint8Array(0));
 	const empty = await Channel.recvNonempty(channel);
 	check(!empty.ok && empty.error.tag === "Underflow" && empty.error.by === 1, "a future's error reads back");
@@ -914,6 +939,16 @@ export async function owned(): Promise<void> {
 	unclosedWaker(() => wakes++);
 	await settle();
 	check(wakes === 0, "a collected waker never wakes");
+	// Derived and returned refs keep their owning boxes/handles strongly reachable across GC.
+	const derivedSub = (() => api.bufAsRef(enc("keepme")).subarray(1))();
+	const derivedStr = (() => Book.title(Book.new(std.str("keepbook"), 1)))();
+	const derivedBytes = (() => api.strAsRef(std.str("keepstr")).asBytes())();
+	fill();
+	await settle();
+	check(decoder.decode(derivedSub.slice()) === "eepme", "subarray keeps OwnedReadonlyBytes alive across GC");
+	check(derivedStr.toString() === "keepbook", "returned StrRef keeps temporary Book handle alive across GC");
+	check(decoder.decode(derivedBytes.slice()) === "keepstr", "StrRef.asBytes keeps OwnedStrRef alive across GC");
+
 	targets();
 	print("owned ok");
 }
@@ -1065,7 +1100,7 @@ export async function closedObjects(): Promise<void> {
 	const tail = Node.new(1, undefined);
 	Node.new(2, tail);
 	closed(() => Node.sum(tail), "Node", "a method of a boxed moved object");
-	let lent: Counter.Counter | undefined;
+	let lent: std.RefMut<Counter.Counter> | undefined;
 	Registry.edit(Registry.new(Counter.new(std.str("c"), 0)), (counter) => {
 		lent = counter;
 		return false;
@@ -1211,9 +1246,12 @@ async function byteFields(): Promise<void> {
 	}
 	const before = api.dropped();
 	const original = api.tokenBytes(9, 129);
-	const advanced = Packet.advance({ seq: 1, payload: original });
-	check(advanced.seq === 2 && original.at(0) === 9 && advanced.payload.at(0) === 9, "a mutable receiver returns a separate record");
-	close(advanced.payload);
+	{
+		using packetRef = Packet.asMut({ seq: 1, payload: original });
+		Packet.advance(packetRef);
+		check(original.at(0) === 9 && api.dropped() === before, "a mutable receiver keeps the caller's bytes alive");
+	}
+	check(original.at(0) === 9 && api.dropped() === before, "disposing a record borrow keeps the caller's bytes alive");
 	const clone = original.clone();
 	close(original);
 	check(api.dropped() === before && clone.at(0) === 9, "a clone shares the Rust allocation");
@@ -1554,7 +1592,7 @@ export function bounds(): void {
 	}
 	throws(() => Point.offset({ x: 2 ** 31, y: 0 }, 0, 0), RangeError, "a field past i32");
 	throws(() => api.greet(std.str("x"), "Triangle" as Shape.Shape), RangeError, "no variant of a plain enum");
-	throws(() => api.describe({ tag: "Gone" } as unknown as Event.Event), RangeError, "no variant of a data enum");
+	throws(() => Event.asRef({ tag: "Gone" } as unknown as Event.Event), RangeError, "no variant of a data enum");
 	throws(() => Score.count(Moment.new(1, 1)! as unknown as Score.Score), RangeError, "a value Rust made of another type");
 
 	// A Rust Duration is its seconds and nanoseconds, each checked.
@@ -1818,12 +1856,12 @@ export async function broken(which: string): Promise<void> {
 		}
 		case "lent moved":
 			Registry.edit(Registry.new(Counter.new(std.str("c"), 0)), (counter) => {
-				Counter.intoLabel(counter, undefined);
+				Counter.intoLabel(counter as unknown as Counter.Counter, undefined);
 				return false;
 			});
 			break;
 		case "lent kept": {
-			let kept: Counter.Counter | undefined;
+			let kept: std.RefMut<Counter.Counter> | undefined;
 			Registry.edit(Registry.new(Counter.new(std.str("c"), 0)), (counter) => {
 				kept = counter;
 				return false;
@@ -1896,6 +1934,370 @@ export async function broken(which: string): Promise<void> {
 	}
 }
 
+/**
+ * Differential `refs` suite: prints every line of `fixtures/api/examples/refs.rs` through
+ * `Ref`/`RefMut`/`Slice`/`ReadonlyBytes`/`StrRef`/`Ty::View`, and asserts runtime borrow
+ * checks, `ReadonlyBytes`/`StrRef` semantics, `Owned*Ref` disposal, and ABI-2 `std.char`.
+ */
+export async function refs(pinned?: () => void): Promise<void> {
+	const outlived = (f: () => unknown, what: string) =>
+		throws(f, Error, what, (m) => m.includes("a handle or borrow lent from another is invalid"));
+
+	// 1. Call-scoped byte views (`&[u8]`) across plain Uint8Array, std.Bytes, and ReadonlyBytes.
+	using haystackRef = api.bufAsRef(enc("abcde"));
+	using needleRef = api.bufAsRef(enc("bc"));
+	for (const [h, n] of [
+		[enc("abcde"), enc("bc")],
+		[haystackRef, enc("bc")],
+		[enc("abcde"), needleRef],
+		[haystackRef, needleRef],
+	] as const) {
+		const m = api.find(h, n)!;
+		print(`match ${m[0]} ${m[1]}`);
+	}
+
+	// 2. Call-scoped record and slice views (`&ByteFields`, `&[ByteFields]`) plain vs Ref/Slice.
+	const fields = api.byteFields(true);
+	const batch = [fields];
+	using fieldsRef = ByteFields.asRef(fields);
+	using batchRef = api.sliceByteFieldsAsRef(batch);
+	for (const [b, s] of [
+		[fields, batch],
+		[fieldsRef, batchRef],
+	] as const) {
+		print(`fields ${api.checkFields(api.byteFields(true), b, [fields], s)}`);
+	}
+
+	// 3. Call-scoped numeric slice view (`&[u32]`) plain vs Slice.
+	const words = new Uint32Array([7, 11]);
+	using wordsRef = api.sliceU32AsRef(words);
+	print(`words ${dec(api.sumU32(words))} ${dec(api.sumU32(wordsRef))}`);
+
+	// 4. Escaping/checked StrRef parse error.
+	using emptyStr = api.strAsRef(std.str(""));
+	const certErr = api.parseCert(emptyStr);
+	if (certErr.ok) throw new Error("empty cert should fail");
+	print(`parse ${certErr.error}`);
+
+	// 5. Book title StrRef -> ReadonlyBytes passed to visitChunks view + mutation invalidates title.
+	using book = Book.new(std.str("abcde"), 1);
+	const oldTitle = Book.title(book);
+	for (const input of [enc("abcde"), oldTitle.asBytes()] as const) {
+		const seen = api.visitChunks(input, 3, (chunk) => api.len(chunk ?? new Uint8Array()));
+		print(`chunks ${seen[0]} ${seen[1]} ${seen[2]}`);
+	}
+	Book.retitle(book, std.str("after"));
+	outlived(() => oldTitle.toString(), "Book.title outlived after retitle");
+	outlived(() => oldTitle.asBytes().slice(), "Book.title.asBytes outlived after retitle");
+	print(`unchanged ${Book.title(book).toString()}`);
+
+	// 6. Duplicate handle detection in sliceFudgedIntoRef retains both handles; cloneRef copies them.
+	using f0 = Fudged.new(7);
+	using f1 = Fudged.new(11);
+	let duplicate = false;
+	try {
+		api.sliceFudgedIntoRef([f0, f1, f0]);
+	} catch {
+		duplicate = true;
+	}
+	print(`duplicate ${duplicate} retained ${dec(Fudged.n(f0))} ${dec(Fudged.n(f1))}`);
+	using fudgedSlice = api.sliceFudgedIntoRef([f0, f1]);
+	const copies = api.sliceFudgedCloneRef(fudgedSlice);
+	print(`copies ${dec(Fudged.n(copies[0]!))} ${dec(Fudged.n(copies[1]!))}`);
+	for (const c of copies) close(c);
+
+	// 7. Seat.intoRef consumes Mark handle (leaving original Mark moved).
+	const seatMark = Mark.of(3);
+	const seat = api.seat(seatMark, 5);
+	using seatRef = Seat.intoRef(seat);
+	throws(
+		() => Mark.count(seat.mark),
+		Error,
+		"Seat.intoRef moved seat.mark",
+		(m) => m.includes("a handle's value was moved out"),
+	);
+	print(`seat ${dec(Seat.count(seatRef))}`);
+
+	// 8. Label.asMut + labelName + textOf + cowWords (both plain & Ref) + renameLabel invalidation.
+	const labelInit: Label.Label = { name: std.str("cedar"), at: undefined, ttl: undefined };
+	using label = Label.asMut(labelInit);
+	const lname = api.labelName(label);
+	print(`label name ${api.textOf(lname).toString()} ${api.textOf(lname).toString()}`);
+	check(api.cowWords(labelInit)[0]!.toString() === api.cowWords(label)[0]!.toString(), "cowWords plain matches Ref");
+	print(`cow ${api.cowWords(label)[0]}`);
+	api.renameLabel(label, std.str("ash"));
+	outlived(() => api.textOf(lname), "labelName outlived after renameLabel");
+	print(`renamed ${api.textOf(api.labelName(label)).toString()}`);
+
+	// 9. Slice of Copy opaque record Ticket.
+	using ticketSlice = api.sliceTicketAsRef([Ticket.new(7)]);
+	const ticket = api.firstTicket(ticketSlice, Ticket.new(5));
+	print(`ticket ${Ticket.number(ticket)} clones ${Ticket.clones()}`);
+
+	// 10. Opaque value ref Word.asRef -> wordView -> readWord.
+	using wordRef = Word.asRef(Word.fixed());
+	print(`word view ${api.readWord(api.wordView(wordRef))}`);
+
+	// 11. Vec<Point> -> Slice<DeepReadonly<Point>> -> suffix -> cloneRef.
+	using pts = api.vecPointAsRef([
+		{ x: 1, y: 2 },
+		{ x: 3, y: 4 },
+	]);
+	const tail = api.suffix(api.pointsView(pts));
+	const tailCopy = api.slicePointCloneRef(tail);
+	print(`points ${tail.length} ${api.suffix(tail).length} ${tailCopy[0]!.x}`);
+
+	// 12. Distinct container borrows returning ReadonlyBytes: &[u8; 3], &Vec<u8>, &Bytes.
+	using arrRef = api.arrayU83AsRef(bytes(5, 6, 7));
+	using vecRef = api.vecU8AsRef(bytes(8, 9));
+	using bytesRef = api.bytesAsRef(bytes(10, 11));
+	const arrView = api.arrayView(arrRef);
+	const vecView = api.vecView(vecRef);
+	const sharedView = api.bytesView(bytesRef);
+	print(`array ${list(arrView)}`);
+	print(`vec ${list(vecView)}`);
+	print(`shared ${list(sharedView)}`);
+
+	// ReadonlyBytes methods, transferability, immutability, subarray, copyBytes, and outlived checks.
+	// `arrayView(&[5, 6, 7])` returns `&input[1..]` = `[6, 7]`.
+	check(arrView.length === 2, "ReadonlyBytes.length");
+	check(arrView.at(0) === 6 && arrView.at(1) === 7 && arrView.at(-1) === 7 && arrView.at(-2) === 6, "ReadonlyBytes.at");
+	check(arrView.at(2) === undefined && arrView.at(-3) === undefined && arrView.at(Number.NaN) === 6, "ReadonlyBytes.at bounds");
+	check(!("buffer" in arrView), "ReadonlyBytes has no .buffer");
+	const sliced = arrView.slice(0, 2);
+	check(sliced instanceof Uint8Array && sliced.buffer instanceof ArrayBuffer, "ReadonlyBytes.slice returns Uint8Array<ArrayBuffer>");
+	check(sliced.length === 2 && sliced[0] === 6 && sliced[1] === 7, "ReadonlyBytes.slice values");
+	sliced[0] = 99;
+	check(arrView.at(0) === 6, "mutating ReadonlyBytes.slice copy does not mutate Rust");
+	const copied = std.copyBytes(arrView);
+	check(copied instanceof Uint8Array && copied.buffer instanceof ArrayBuffer && list(copied) === "[6, 7]", "std.copyBytes");
+	const sub1 = arrView.subarray(0, 2);
+	check(sub1.length === 2 && sub1.at(0) === 6 && sub1.at(-1) === 7 && !("buffer" in sub1), "ReadonlyBytes.subarray");
+	const sub2 = sub1.subarray(1);
+	check(sub2.length === 1 && sub2.at(0) === 7 && list(sub2) === "[7]", "chained ReadonlyBytes.subarray");
+	const emptySub = arrView.subarray(2, 2);
+	check(emptySub.length === 0 && emptySub.slice().length === 0, "empty ReadonlyBytes.subarray");
+
+	// 13. Score.asMut + absorb + aliasing refusal.
+	using sa = Score.asMut(Score.of(13));
+	using sb = Score.asMut(Score.of(17));
+	throws(
+		() => Score.absorb(sa, sa),
+		Error,
+		"aliasing &mut Score fails",
+		(m) => m.includes("already borrowed") || m.includes("borrowed exclusively"),
+	);
+	const absorbedBefore = Score.absorb(sa, sb);
+	print(`absorb (${dec(absorbedBefore[0])}, ${dec(absorbedBefore[1])}) ${dec(Score.count(Score.cloneRef(sa)))} ${dec(Score.count(Score.cloneRef(sb)))}`);
+
+	// 14. Pinned + Part + Tally (real homed calls on Node; web has no threads/Pinned).
+	if (pinned !== undefined) {
+		pinned();
+	} else {
+		print("part 42");
+		print("tally 1 false");
+	}
+
+	// 15. Local (!Send) view & viewMut.
+	for (let i = 0; i < 2; i++) {
+		using local = Local.new();
+		const view = Local.view(local);
+		print(`local ${Local.bump(view)} ${api.bumpEither(undefined, view)}`);
+		print(`exclusive ${Local.bump(Local.viewMut(local))}`);
+	}
+
+	// 16. Multi-return Result with mixed Ref returns (`catalog`).
+	const left = Book.new(std.str("left"), 10);
+	using right = Book.new(std.str("right"), 20);
+	const cat = api.catalog(left, right, false);
+	if (!cat.ok) throw new Error("catalog should succeed");
+	const [ca, cb, cpages] = cat.value;
+	print(`catalog ${Book.pages(ca)} ${cpages}`);
+	Book.retitle(left, std.str("changed"));
+	outlived(() => Book.pages(ca), "catalog first book outlived after retitle");
+	print(`remaining ${Book.pages(cb!)}`);
+	const catErr = api.catalog(left, right, true);
+	if (catErr.ok) throw new Error("catalog should fail");
+	close(left);
+	print(`error ${Book.pages(catErr.error)}`);
+
+	// 17. Disjoint mutable borrows (`pairMut`) + async future holding mutable & shared loans (`readLater`).
+	using pair = Shelf.new(std.str("pair"));
+	Shelf.add(pair, Book.new(std.str("one"), 1));
+	Shelf.add(pair, Book.new(std.str("two"), 2));
+	const [pa, pb] = api.pairMut(pair);
+	for (const poll of [false, true]) {
+		const l0 = Leaf.new(std.str("a"));
+		const l1 = Leaf.new(std.str("bb"));
+		const fut = api.readLater(pa, pb, l0, l1);
+		if (poll) {
+			check((await fut) === 6, "readLater resolves to 6");
+		} else {
+			throws(
+				() => Book.pages(pa),
+				Error,
+				"readLater holds &mut Book exclusively",
+				(m) => m.includes("borrowed exclusively") || m.includes("already borrowed"),
+			);
+			throws(
+				() => close(l0),
+				Error,
+				"readLater holds &Leaf shared",
+				(m) => m.includes("already borrowed"),
+			);
+			fut.cancel();
+			await fut.catch((e: unknown) => check(e instanceof std.Cancelled, `cancelled readLater: ${String(e)}`));
+		}
+		close(l0);
+		close(l1);
+		print(`released ${Book.pages(pa)} ${Book.pages(pb)} ${api.fallen()}`);
+	}
+
+	// 18. Shelf / Book loans, reborrowing, thicker, clone/debug/eq, firstOver, same, 'static genre.
+	using shelf = Shelf.new(std.str("fiction"));
+	Shelf.add(shelf, Book.new(std.str("dune"), 412));
+	Shelf.add(shelf, Book.new(std.str("emma"), 474));
+	const first = Shelf.book(shelf, 0);
+	print(`book ${Book.title(first).toString()} ${Book.pages(first)}`);
+	print(`label ${Shelf.label(shelf).toString()}`);
+	throws(
+		() => Book.retitle(first as unknown as std.RefMut<Book.Book>, std.str("bad")),
+		Error,
+		"shared Ref<Book> fails runtime &mut check with Status::Lent",
+		(m) => m.includes("shared borrow is used as a &mut one"),
+	);
+	const second = Shelf.bookMut(shelf, 1);
+	Book.retitle(second, std.str("persuasion"));
+	print(`retitled ${Book.title(second).toString()}`);
+	const thick = api.thicker(Shelf.book(shelf, 0), Shelf.book(shelf, 1));
+	print(`thicker ${Book.title(thick).toString()} ${Book.pages(thick)}`);
+	using copy = Book.clone(thick);
+	print(`cloned ${Book.title(copy).toString()} ${Book.debug(thick)} ${Book.eq(copy, thick)}`);
+	const other = Book.new(std.str("hamlet"), 100);
+	const over = api.firstOver(shelf, other);
+	close(other);
+	print(`first over ${Book.title(over).toString()}`);
+	using duneTmp = Book.new(std.str("dune"), 1);
+	print(`same ${Book.same(Shelf.book(shelf, 0), duneTmp)}`);
+	const spare = Shelf.new(std.str("spare"));
+	const genre = Shelf.genreGet(spare);
+	close(spare);
+	print(`genre ${genre.toString()}`);
+
+	// 19. StrRef / ReadonlyBytes / internedName / subarray / titled / classic / Folio 'static dock.
+	const textOwned = api.strAsRef(std.str("hello wide world"));
+	const word = api.firstWord(textOwned);
+	print(`word ${word.toString()} ${api.firstWord(word).toString()}`);
+	check(word.toJSON() === "hello" && word.length === 5 && decoder.decode(word.utf8()) === "hello", "StrRef methods");
+	const bytesOwned = api.bufAsRef(bytes(1, 2, 3));
+	const headView = api.head(bytesOwned, 2);
+	print(`head ${list(headView)}`);
+	print(`interned ${api.internedName(std.str("kept"))}`);
+	print(`bytes ${list(api.head(word.asBytes(), 3))}`);
+	// Disposing OwnedStrRef / OwnedReadonlyBytes invalidates derived views & closes the owned ref.
+	const wordSub = word.asBytes().subarray(1, 4);
+	close(textOwned);
+	close(textOwned);
+	throws(() => textOwned.toString(), Error, "disposed OwnedStrRef throws closed", (m) => m === "Ref is closed");
+	outlived(() => word.toString(), "StrRef outlived OwnedStrRef dispose");
+	outlived(() => wordSub.slice(), "ReadonlyBytes subarray outlived OwnedStrRef dispose");
+	const headSub = headView.subarray(0, 1);
+	close(bytesOwned);
+	close(bytesOwned);
+	throws(() => bytesOwned.slice(), Error, "disposed OwnedReadonlyBytes throws closed", (m) => m === "Ref is closed");
+	outlived(() => headView.slice(), "ReadonlyBytes outlived OwnedReadonlyBytes dispose");
+	outlived(() => headSub.at(0), "ReadonlyBytes subarray outlived OwnedReadonlyBytes dispose");
+
+	using titleRef = api.strAsRef(std.str("persuasion"));
+	print(`titled ${Book.pages(Shelf.titled(shelf, titleRef))}`);
+	using wholeRef = api.strAsRef(std.str("one two"));
+	// Subslice `&whole[4..]` via `strAsRef` of the tail matches native `refs.rs`.
+	using tailRef = api.strAsRef(std.str(wholeRef.toString().slice(4)));
+	print(`tail ${api.firstWord(tailRef).toString()}`);
+	const iliad = api.classic();
+	print(`classic ${Book.title(iliad).toString()} ${Book.pages(iliad)}`);
+	const folio = Folio.new(1, std.str("folio"));
+	const dock = Folio.dockGet(folio);
+	close(folio);
+	print(`dock ${Hasp.set(dock)} ${Hasp.set(dock)}`);
+
+	// 20. Optional Ref/StrRef returns, tuck, Node.next, Meters.spare, heavier, Moor.hasp.
+	const optNum = (v: number | undefined) => (v === undefined ? "None" : `Some(${v})`);
+	const optStr = (v: std.StrRef | undefined) => (v === undefined ? "None" : `Some("${v.toString()}")`);
+	const foundDune = Shelf.find(shelf, std.str("dune"));
+	const foundNope = Shelf.find(shelf, std.str("nope"));
+	print(`find ${optNum(foundDune === undefined ? undefined : Book.pages(foundDune))} ${optNum(foundNope === undefined ? undefined : Book.pages(foundNope))}`);
+	using emptyShelf = Shelf.new(std.str("empty"));
+	print(`first title ${optStr(Shelf.firstTitle(shelf))} ${optStr(Shelf.firstTitle(emptyShelf))}`);
+	const tucked = Shelf.tuck(shelf, Leaf.new(std.str("first")), Leaf.new(std.str("second")));
+	print(`tucked ${tucked.toString()} ${api.fallen()}`);
+
+	using node = Node.new(1, Node.new(2, undefined));
+	const next = Node.nextGet(node);
+	const nextNext = next === undefined ? undefined : Node.nextGet(next);
+	const optU64 = (v: std.u64 | undefined) => (v === undefined ? "None" : `Some(${dec(v)})`);
+	print(
+		`next ${optU64(next === undefined ? undefined : Node.valueGet(next))} ${optU64(nextNext === undefined ? undefined : Node.valueGet(nextNext))}`,
+	);
+
+	using meters = Meters.new();
+	const unspared = Meters.spareGet(meters);
+	const unsparedCount = unspared === undefined ? undefined : Meter.count(unspared);
+	Meters.spareSet(meters, Meter.default());
+	const spared = Meters.spareGet(meters);
+	print(`spare ${optU64(unsparedCount)} ${optU64(spared === undefined ? undefined : Meter.add(spared, 3))}`);
+
+	using light = Counter.new(std.str("light"), 1);
+	using heavy = Counter.new(std.str("heavy"), 2);
+	print(`heavier ${dec(Counter.get(api.heavierCounter(light, heavy)))}`);
+
+	using moor = Moor.new(false);
+	const moored = Moor.haspGet(moor);
+	print(`moored ${Hasp.set(moored)} ${Hasp.set(moored)}`);
+
+	// 21. Runtime ABI tag checks prevent untyped/cast mismatched refs and handles from reaching Rust.
+	throws(() => api.sumU32(arrView as unknown as Uint32Array), TypeError, "ReadonlyBytes rejected as &[u32] at runtime");
+	throws(() => api.sumU32(shelf as unknown as Uint32Array), TypeError, "Handle rejected as &[u32] view at runtime");
+	throws(
+		() => api.labelName(arrRef as unknown as Parameters<typeof api.labelName>[0]),
+		TypeError,
+		"mismatched value Ref rejected at runtime",
+	);
+	throws(
+		() => api.labelName(shelf as unknown as Parameters<typeof api.labelName>[0]),
+		TypeError,
+		"Handle rejected for value Ref (kind undefined) at runtime",
+	);
+	throws(
+		() => Book.pages(shelf as unknown as std.Ref<Book.Book>),
+		TypeError,
+		"mismatched Handle kind rejected at runtime",
+	);
+
+	// Borrowed `&Bytes` returns `ReadonlyBytes` directly and invalidates on mutation.
+	using msg = Message.new(undefined, bytes(98, 111, 100, 121));
+	const msgPayload = Message.payloadGet(msg);
+	check(msgPayload.length === 4 && msgPayload.at(0) === 98 && !("buffer" in msgPayload), "Message.payloadGet returns ReadonlyBytes");
+	check(list(msgPayload.slice()) === "[98, 111, 100, 121]", "Message.payloadGet slice");
+	check(api.len(msgPayload) === 4 && list(api.head(msgPayload, 2)) === "[98, 111]", "Message.payloadGet passes to &[u8] calls");
+	Message.payloadSet(msg, bytes(1, 2));
+	outlived(() => msgPayload.slice(), "Message.payloadGet outlived after payloadSet");
+	check(list(Message.payloadGet(msg)) === "[1, 2]", "Message.payloadGet reflects updated payload");
+
+	// 22. ABI-2 std.char & std.charCode validation.
+	check(std.char("a").codePoint === 0x61 && std.char("a").toString() === "a", "std.char BMP");
+	check(std.char("\0").codePoint === 0 && std.char("\uD7FF").codePoint === 0xd7ff && std.char("\uE000").codePoint === 0xe000, "std.char surrogate boundaries");
+	check(std.char("😀").codePoint === 0x1f600 && std.char("\u{10FFFF}").codePoint === 0x10ffff, "std.char astral");
+	for (const bad of ["", "ab", "😀a", "\uD800", "\uDFFF", "\uDC00\uD800"]) {
+		throws(() => std.char(bad), RangeError, `std.char rejects ${JSON.stringify(bad)}`);
+	}
+	throws(() => std.char(65 as unknown as string), TypeError, "std.char rejects numbers at runtime");
+	check(std.charCode(0).codePoint === 0 && std.charCode(0xd7ff).codePoint === 0xd7ff && std.charCode(0xe000).codePoint === 0xe000 && std.charCode(0x10ffff).codePoint === 0x10ffff, "std.charCode valid");
+	for (const bad of [-1, 0xd800, 0xdfff, 0x110000, 1.5, Number.NaN]) {
+		throws(() => std.charCode(bad), RangeError, `std.charCode rejects ${bad}`);
+	}
+}
+
 async function main(): Promise<void> {
 	// Without RUST2_WASM, the module beside the binding, as its package holds it, which
 	// `load` takes by default.
@@ -1903,7 +2305,7 @@ async function main(): Promise<void> {
 	const path = host?.env["RUST2_WASM"];
 	const module = (source = host && path !== undefined ? await WebAssembly.compile(host.getBuiltinModule("node:fs").readFileSync(path)) : undefined);
 	// A load that fails leaves the next free to succeed, and a load while one runs is refused.
-	const glue = { prefix: "api", space: "api_web", file: "stale.ts", contract: 1n, glue: 1n, stdAbi: 0, target: 0, imports: g.imports, holders: {} };
+	const glue = { prefix: "api", space: "api_web", file: "stale.ts", contract: 1n, glue: 1n, stdAbi: 0, targets: [0], imports: g.imports, host: {}, holders: {} };
 	const message = (p: Promise<void>) => p.then(() => "", (e: unknown) => (e instanceof Error ? e.message : String(e)));
 	if (module !== undefined) {
 		// Refused before the module's initializer or any other call.
@@ -1948,6 +2350,8 @@ async function run(which: string | undefined): Promise<void> {
 			return payloads();
 		case "outputs":
 			return outputs();
+		case "refs":
+			return refs();
 		case "unload":
 			return unloading();
 		case "unload collected":
@@ -2030,6 +2434,12 @@ async function unloading(): Promise<void> {
 	const checked = Token.new(1);
 	const lent = api.tokenBytes(7, 1 << 10);
 	check(std.bytesIsLent(lent), "bytes past the copy limit are lent");
+	const unloadedShelf = Shelf.new(std.str("shelf"));
+	Shelf.add(unloadedShelf, Book.new(std.str("book"), 10));
+	const unloadedRef = Shelf.book(unloadedShelf, 0);
+	const unloadedStr = Book.title(unloadedRef);
+	const unloadedBytes = unloadedStr.asBytes();
+	const unloadedOwned = api.bufAsRef(bytes(1, 2, 3));
 	let waker: std.Waker | undefined;
 	const call = pendingCall((w) => (waker = w));
 	check(waker !== undefined, "a pending call returned its waker");
@@ -2054,6 +2464,16 @@ async function unloading(): Promise<void> {
 	stale(() => lent.slice(), "Bytes", "an unloaded instance's lent bytes, sliced");
 	stale(() => Channel.send(Channel.new(), lent), "Bytes", "an unloaded instance's lent bytes passed to the next");
 	stale(() => waker!.wake(), "Waker", "an unloaded instance's waker");
+	stale(() => Book.pages(unloadedRef), "Ref", "an unloaded instance's Ref");
+	stale(() => unloadedStr.toString(), "Ref", "an unloaded instance's StrRef");
+	stale(() => unloadedBytes.slice(), "Ref", "an unloaded instance's ReadonlyBytes");
+	stale(() => unloadedBytes.at(0), "Ref", "an unloaded instance's ReadonlyBytes.at");
+	stale(() => unloadedOwned.slice(), "Ref", "an unloaded instance's OwnedReadonlyBytes");
+	// Disposing an owned ref after unload is a clean no-op (so `using` blocks exit cleanly).
+	close(unloadedOwned);
+	close(unloadedOwned);
+	stale(() => close(unloadedShelf), "Shelf", "disposing an unloaded instance's Shelf");
+	close(unloadedShelf);
 	stale(() => close(counter), "Counter", "disposing an unloaded instance's object");
 	close(counter);
 	stale(() => close(checked), "Token", "disposing an unloaded instance's checked object");

@@ -70,7 +70,7 @@ check 2 'Reusing test overlay of hub'
 grep -E 'Overlay .*inner.rs:[0-9]+ get in' build.log
 jq -e 'length == 2 and all(.[]; (.applied_patch_digests | length) == 1)' target/vango/debug/vango-tests.json
 check 2 'Reusing test overlay of hub'
-check 'if cfg!(test) { 100 } else { 3 }' 'independent test build'
+check 'if ::std::cfg!(test) { 100 } else { 3 }' 'independent test build'
 # The previous stock fallback still has the synthetic edge. It must not be reused.
 check 4 'independent test build'
 
@@ -78,7 +78,7 @@ check 4 'independent test build'
 printf '\n[dev-dependencies]\napp = { path = "../app" }\n' >>hub/Cargo.toml
 echo 'pub fn via() -> u32 { hub::value() }' >app/src/lib.rs
 cat >hub/src/lib.rs <<'RS'
-pub fn value() -> u32 { if cfg!(test) { 7 } else { 3 } }
+pub fn value() -> u32 { if ::std::cfg!(test) { 7 } else { 3 } }
 #[test] fn local() { println!("consumer {}", app::via()); }
 RS
 cargo generate-lockfile --offline
@@ -123,7 +123,7 @@ pub async fn later() -> u32 { 1 }
 /// assert_eq!(hub::value(), 14);
 /// ```
 pub fn value() -> u32 { X.read() + 1 }
-pub fn oops() { println!("{}:{}", file!(), line!()); panic!("first"); }
+pub fn oops() { ::std::println!("{}:{}", ::std::file!(), ::std::line!()); ::std::panic!("first"); }
 RS
 build_app 'actions'
 sed -i 's/first/second/' hub/src/lib.rs

@@ -2459,6 +2459,27 @@ impl Folio {
 	}
 }
 
+/// Holds a flag it alone may write, through a `&'static mut`: a getter's borrow of it is lent
+/// from the holder, which a write through it ends, though the flag lives as long as the
+/// program.
+pub struct Moor {
+	pub hasp: &'static mut Hasp,
+}
+
+impl Moor {
+	/// A holder of a flag, set as `set` says.
+	pub fn new(set: bool) -> Self {
+		Self {
+			hasp: Box::leak(Box::new(Hasp(std::sync::atomic::AtomicBool::new(set)))),
+		}
+	}
+
+	/// Replaces the flag with an unset one, borrowing this exclusively.
+	pub fn reset(&mut self) {
+		*self.hasp = Hasp::default();
+	}
+}
+
 /// A flag that is not `Clone` and one byte wide, so aligned wherever it lies.
 #[derive(Default)]
 pub struct Hasp(std::sync::atomic::AtomicBool);
@@ -2965,6 +2986,7 @@ impl Tally {
 
 /// A count its handles share through an `Rc`, so not `Send`: it stays on the thread that
 /// made it, which alone calls, polls, and drops it, as each method checks.
+#[derive(Clone)]
 pub struct Local {
 	count: std::rc::Rc<std::cell::Cell<u32>>,
 	thread: std::thread::ThreadId,
@@ -2977,6 +2999,18 @@ impl Default for Local {
 }
 
 impl Local {
+	/// Lend this count without cloning its handle.
+	pub fn view(&self) -> &Self {
+		self.here();
+		self
+	}
+
+	/// Lend this count exclusively on its own thread.
+	pub fn view_mut(&mut self) -> &mut Self {
+		self.here();
+		self
+	}
+
 	pub fn new() -> Self {
 		Self {
 			count: std::rc::Rc::new(std::cell::Cell::new(0)),
@@ -3326,6 +3360,11 @@ impl Fudged {
 	}
 }
 
+/// A borrowed list whose element exposes every clone by incrementing its number.
+pub fn fudged_slice() -> &'static [Fudged] {
+	&[Fudged { n: 1 }]
+}
+
 /// A `Copy` value whose `PartialEq`, written by hand, claims to be derived and ignores its
 /// tag: what claims it proves nothing, so a binding compares it through Rust, never by its
 /// bytes.
@@ -3358,6 +3397,7 @@ impl Loose {
 pub struct Pinned {
 	pub value: u64,
 	part: Part,
+	tally: Tally,
 	_here: std::rc::Rc<()>,
 }
 
@@ -3367,11 +3407,17 @@ impl Pinned {
 		Self {
 			value,
 			part: Part { value, kept: 0 },
+			tally: Tally::new(),
 			_here: std::rc::Rc::new(()),
 		}
 	}
 
-	/// Its part, lent: a use of the handle borrows the [`Pinned`] on its thread too.
+	/// A shared borrow of the tally stays on this lender's thread.
+	pub fn tally(&self) -> &Tally {
+		&self.tally
+	}
+
+	/// Its part can be shared while the lender stays pinned.
 	pub fn part(&self) -> &Part {
 		&self.part
 	}
@@ -3786,9 +3832,16 @@ pub fn check_fields(value: ByteFields, borrowed: &ByteFields, batch: Vec<ByteFie
 			panic!("missing bytes")
 		};
 		for bytes in [&fields.payload, fields.extra.as_ref().unwrap(), &fields.parts[0], item] {
-			assert_eq!(bytes.as_ref(), &FIELD[..bytes.len()]);
-			if bytes.len() == FIELD.len() {
-				assert_eq!(bytes.as_ptr(), FIELD.as_ptr(), "a lent field was copied");
+			// Go copies small returns. Its fixture supplies the same large Rust
+			// subrange in every position, including behind both list pointers.
+			if value.payload.len() > FIELD.len() {
+				assert_eq!(bytes.as_ptr(), value.payload.as_ptr(), "a lent range was copied");
+				assert_eq!(bytes.len(), value.payload.len());
+			} else {
+				assert_eq!(bytes.as_ref(), &FIELD[..bytes.len()]);
+				if bytes.len() == FIELD.len() {
+					assert_eq!(bytes.as_ptr(), FIELD.as_ptr(), "a lent field was copied");
+				}
 			}
 			total += bytes.len();
 		}
@@ -4934,6 +4987,12 @@ impl Weigh for &Counter {
 	fn weight(&self) -> u64 {
 		self.get() * Self::SCALE
 	}
+}
+
+/// The heavier of two, `a` on a tie: at `&Counter`, lent from both, as its instance's erased
+/// lifetime may be either's.
+pub fn heavier<T: Weigh>(a: T, b: T) -> T {
+	if b.weight() > a.weight() { b } else { a }
 }
 
 /// The weights of an iterator's items summed: C passes the array of its counters, each
@@ -7145,15 +7204,14 @@ pub fn count_of(counts: std::collections::HashMap<String, u32>, word: &str) -> u
 	counts.get(word).copied().unwrap_or(0)
 }
 
-/// A cell of a grid: a record as a hash collection's key, so its collection crosses as a list
-/// in Rust's iteration order.
+/// A record key with structural equality.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cell {
 	pub row: u32,
 	pub col: u32,
 }
 
-/// What a grid marks: a data enum whose variant holds a hash set crossing as a list.
+/// What a grid marks: a data enum whose variant holds a hash set.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Marks {
 	Blank,
@@ -7280,6 +7338,23 @@ impl Shelf {
 		&self.label
 	}
 
+	/// The book titled `title`, if it holds one, lent from the shelf alone.
+	pub fn find(&self, title: &str) -> Option<&Book> {
+		self.books.iter().find(|book| book.title == title)
+	}
+
+	/// The title of its first book, if it holds any, lent from the shelf.
+	pub fn first_title(&self) -> Option<&str> {
+		self.books.first().map(|book| book.title.as_str())
+	}
+
+	/// Its label, lent from it, dropping `first` and `second`, which it takes, as Rust drops
+	/// a call's arguments.
+	pub fn tuck(&self, first: Leaf, second: Leaf) -> &str {
+		let _ = (&first, &second);
+		&self.label
+	}
+
 	/// The book titled `title`, or its first, lent from the shelf and the title alike, as
 	/// its signature names one lifetime for both.
 	pub fn titled<'a>(&'a self, title: &'a str) -> &'a Book {
@@ -7287,6 +7362,31 @@ impl Shelf {
 			.find(|book| book.title == title)
 			.unwrap_or(&self.books[0])
 	}
+}
+
+/// The names of the [`Leaf`]s dropped, in order, since this last read them.
+static FALLEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A leaf that notes its name as it drops, so the order a call drops its arguments in shows.
+pub struct Leaf {
+	name: String,
+}
+
+impl Leaf {
+	pub fn new(name: &str) -> Leaf {
+		Leaf { name: name.to_string() }
+	}
+}
+
+impl Drop for Leaf {
+	fn drop(&mut self) {
+		FALLEN.lock().unwrap_or_else(|e| e.into_inner()).push(self.name.clone());
+	}
+}
+
+/// The names of the leaves dropped since the last call, in the order they dropped.
+pub fn fallen() -> String {
+	std::mem::take(&mut *FALLEN.lock().unwrap_or_else(|e| e.into_inner())).join(" ")
 }
 
 /// `name` itself: its bound makes it live as long as the program, so a binding interns it,
@@ -7305,9 +7405,49 @@ pub fn head(bytes: &[u8], n: u32) -> &[u8] {
 	&bytes[..bytes.len().min(n as usize)]
 }
 
+/// Two independent loans, or the second book alone on failure.
+pub fn catalog<'a, 'b>(
+	first: &'a Book,
+	second: &'b Book,
+	fail: bool,
+) -> Result<(&'a Book, Option<&'b Book>, u32), &'b Book> {
+	if fail {
+		Err(second)
+	} else {
+		Ok((first, Some(second), first.pages()))
+	}
+}
+
+/// Two disjoint mutable loans from one shelf.
+pub fn pair_mut(shelf: &mut Shelf) -> (&mut Book, &mut Book) {
+	let (a, b) = shelf.books.split_at_mut(1);
+	(&mut a[0], &mut b[0])
+}
+
+/// The future borrows both books until dropped.
+#[expect(clippy::manual_async_fn, reason = "exercise an eager future borrowing its arguments")]
+pub fn read_later<'a>(
+	book: &'a mut Book,
+	other: &'a Book,
+	first: &'a Leaf,
+	second: &'a Leaf,
+) -> impl Future<Output = u32> + 'a {
+	async move {
+		book.pages += yielded(other.pages).await + (first.name.len() + second.name.len()) as u32;
+		book.pages
+	}
+}
+
 /// The thicker of `a` and `b`, lent from both.
 pub fn thicker<'a>(a: &'a Book, b: &'a Book) -> &'a Book {
 	if b.pages > a.pages { b } else { a }
+}
+
+static CLASSIC: std::sync::LazyLock<Book> = std::sync::LazyLock::new(|| Book::new("iliad", 683));
+
+/// A book that lives as long as the program, lent from no value.
+pub fn classic() -> &'static Book {
+	&CLASSIC
 }
 
 /// The first book of `shelf` thicker than `than`, or its first: lent from the shelf alone.
@@ -7333,4 +7473,325 @@ impl Satchel {
 	pub fn seed(&self) -> u8 {
 		self.seed
 	}
+}
+
+// Hash-key fixtures. The ordinary tree parameters below let callers compare
+// duplicate handling with the binding's actual FromIterator conversion.
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::net::{IpAddr, SocketAddr, SocketAddrV4, SocketAddrV6};
+use std::path::PathBuf;
+
+/// A label is payload only. Equal IDs sort together in descending order.
+#[derive(Debug, Eq)]
+pub struct Tagged {
+	pub id: u32,
+	pub label: String,
+}
+
+#[automatically_derived]
+impl PartialEq for Tagged {
+	fn eq(&self, other: &Self) -> bool {
+		self.id == other.id
+	}
+}
+
+#[automatically_derived]
+impl std::hash::Hash for Tagged {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		std::hash::Hash::hash(&self.id, state);
+	}
+}
+
+impl PartialOrd for Tagged {
+	fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+		Some(self.cmp(other))
+	}
+}
+
+impl Ord for Tagged {
+	fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+		other.id.cmp(&self.id)
+	}
+}
+
+/// A derived key calling its custom field's equality.
+#[derive(PartialEq, Eq, Hash)]
+pub struct TaggedOuter {
+	pub tag: Tagged,
+	pub count: u32,
+}
+
+/// A path and a count used before the export's first JVM call.
+#[derive(PartialEq, Eq, Hash)]
+pub struct PathEntry {
+	pub path: PathBuf,
+	pub count: u32,
+}
+
+/// A record with ordinary tree, path, socket, byte, and fixed-length array fields.
+#[derive(PartialEq, Eq, Hash)]
+pub struct KeyFields {
+	pub paths: BTreeSet<PathBuf>,
+	pub names: BTreeMap<PathBuf, u32>,
+	pub point: [u32; 2],
+	pub tags: BTreeSet<Tagged>,
+	pub address: SocketAddr,
+	pub bytes: Vec<u8>,
+	pub elapsed: Duration,
+}
+
+/// Two variants with the same ID compare equal.
+#[derive(Eq)]
+pub enum TagChoice {
+	Left(u32),
+	Right(u32),
+}
+impl TagChoice {
+	fn id(&self) -> u32 {
+		match self {
+			Self::Left(v) | Self::Right(v) => *v,
+		}
+	}
+}
+impl PartialEq for TagChoice {
+	fn eq(&self, other: &Self) -> bool {
+		self.id() == other.id()
+	}
+}
+impl std::hash::Hash for TagChoice {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		std::hash::Hash::hash(&self.id(), state);
+	}
+}
+
+/// Custom equality on a plain enum.
+#[derive(Eq)]
+pub enum TagAlias {
+	First = 7,
+	Second = 1,
+}
+impl PartialEq for TagAlias {
+	fn eq(&self, _: &Self) -> bool {
+		true
+	}
+}
+impl std::hash::Hash for TagAlias {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		state.write_u8(0)
+	}
+}
+
+/// A key that cannot be cloned even by Rust.
+#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct UniqueKey(String);
+impl UniqueKey {
+	pub fn new(name: String) -> Self {
+		Self(name)
+	}
+	pub fn name(&self) -> String {
+		self.0.clone()
+	}
+}
+
+/// A padded private type, passed as a Copy handle.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CopyKey(u32, u8);
+impl CopyKey {
+	pub fn new(id: u32) -> Self {
+		Self(id, 0)
+	}
+}
+
+/// Only the ID participates in equality, even when the payload contains a handle.
+pub struct IdKey {
+	pub id: u32,
+	pub ignored: f64,
+	pub kotlin: PathBuf,
+	pub handle: Option<CopyKey>,
+}
+
+impl PartialEq for IdKey {
+	fn eq(&self, other: &Self) -> bool {
+		self.id == other.id
+	}
+}
+impl Eq for IdKey {}
+impl std::hash::Hash for IdKey {
+	fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+		std::hash::Hash::hash(&self.id, state);
+	}
+}
+
+/// A record retaining a Copy handle.
+#[derive(PartialEq, Eq, Hash)]
+pub struct KeyRef {
+	pub key: CopyKey,
+}
+
+/// A non-Copy nested handle makes this a handle too.
+#[derive(PartialEq, Eq, Hash)]
+pub struct KeyBag {
+	pub key: Key,
+}
+
+impl KeyBag {
+	pub fn new(key: Key) -> Self {
+		Self { key }
+	}
+}
+
+/// A borrowed lookup must leave both the bag and the query live.
+pub struct KeyIndex(HashSet<Key>);
+
+impl KeyIndex {
+	pub fn new(keys: HashSet<Key>) -> Self {
+		Self(keys)
+	}
+
+	pub fn contains(&self, key: &Key) -> bool {
+		self.0.contains(key)
+	}
+}
+
+macro_rules! key_round_trip {
+	($($name:ident: $ty:ty),* $(,)?) => {$(
+		#[doc = "Round-trip the exact keys through Rust."]
+		pub fn $name(keys: $ty) -> $ty { keys }
+	)*};
+}
+
+key_round_trip! {
+	path_keys: HashSet<PathBuf>,
+	path_entries: HashSet<PathEntry>,
+	path_sets: HashSet<BTreeSet<PathBuf>>,
+	path_maps: HashSet<BTreeMap<PathBuf, u32>>,
+	path_tree: BTreeMap<PathBuf, u32>,
+	path_members: BTreeSet<PathBuf>,
+	key_fields: HashSet<KeyFields>,
+	tagged_map: HashMap<Tagged, u32>,
+	tagged_tree: BTreeSet<Tagged>,
+	tagged_keys: HashSet<BTreeSet<Tagged>>,
+	tagged_outers: HashSet<TaggedOuter>,
+	tag_choices: HashSet<TagChoice>,
+	tag_aliases: HashSet<TagAlias>,
+	tag_pairs: HashSet<(Option<Tagged>, [Tagged; 2])>,
+	key_arrays: HashSet<[u32; 2]>,
+	key_points: HashSet<Vec<Option<[u32; 2]>>>,
+	key_limits: HashSet<(Bound<u64>, Bound<u64>)>,
+	key_nested: HashSet<BTreeSet<BTreeMap<[u32; 2], PathBuf>>>,
+	key_trees: HashSet<BTreeSet<BTreeSet<u32>>>,
+	key_vectors: HashSet<BTreeSet<Vec<u32>>>,
+	key_sequences: HashSet<(BTreeSet<String>, Vec<String>)>,
+	key_blocks: HashSet<Vec<u32>>,
+	cell_map: HashMap<Cell, u32>,
+	key_bytes: HashSet<Vec<u8>>,
+	key_fixed: HashSet<[u8; 4]>,
+	key_sockets: HashSet<SocketAddr>,
+	key_sockets_v4: HashSet<SocketAddrV4>,
+	key_sockets_v6: HashSet<SocketAddrV6>,
+	key_ips: HashSet<IpAddr>,
+	key_ranges: HashSet<Range<u32>>,
+	key_bounds: HashSet<Bound<u64>>,
+	key_numbers: HashSet<(Duration, NonZero<u32>, u128, i128)>,
+	key_tuple: HashSet<(Vec<u32>, Option<Option<u32>>, Result<u32, String>, SocketAddr)>,
+	key_handles: HashSet<Key>,
+	key_handle_map: HashMap<Key, u32>,
+	key_handle_lists: HashSet<Vec<Key>>,
+	key_handle_pairs: HashSet<(Key, Vec<u32>)>,
+	key_bags: HashSet<KeyBag>,
+	copy_keys: HashSet<KeyRef>,
+	id_keys: HashSet<IdKey>,
+	unique_keys: HashSet<UniqueKey>,
+	unique_map: HashMap<UniqueKey, u32>,
+	unique_lists: HashSet<Vec<UniqueKey>>,
+	unique_trees: HashSet<BTreeSet<UniqueKey>>,
+}
+
+/// An owning result can contain Arc handles.
+pub fn shared_keys() -> HashSet<Arc<Key>> {
+	HashSet::from([Arc::new(Key::new("shared"))])
+}
+
+/// An Arc returned as a map key also remains live.
+pub fn shared_key_map() -> HashMap<Arc<Key>, u32> {
+	HashMap::from([(Arc::new(Key::new("shared")), 7)])
+}
+
+/// Borrowing a collection of value keys leaves the caller's keys intact.
+pub fn has_entry(keys: &HashSet<PathEntry>, key: PathEntry) -> bool {
+	keys.contains(&key)
+}
+
+/// A single borrowed word, even though the wrapper is Copy.
+#[derive(Clone, Copy)]
+pub struct Word<'a>(&'a u32);
+
+impl Word<'static> {
+	pub fn fixed() -> Self {
+		Self(&37)
+	}
+}
+
+/// Read the borrowed word.
+pub fn read_word(word: &Word<'_>) -> u32 {
+	*word.0
+}
+
+/// The same view, for passing a checked borrow straight on.
+pub fn word_view<'a>(word: &'a Word<'static>) -> &'a Word<'static> {
+	word
+}
+
+/// Borrow the label's name without allocating.
+pub fn label_name(label: &Label) -> &String {
+	&label.name
+}
+
+/// A string's text.
+#[expect(clippy::ptr_arg, reason = "a borrow of a String has its own C type")]
+pub fn text_of(name: &String) -> &str {
+	name.as_str()
+}
+
+/// The suffix after the first point.
+pub fn suffix(points: &[Point]) -> &[Point] {
+	points.get(1..).unwrap_or_default()
+}
+
+/// A slice borrowed from a vector with the same C layout.
+#[expect(clippy::ptr_arg, reason = "distinguish a Vec from a slice")]
+pub fn points_view(points: &Vec<Point>) -> &[Point] {
+	points.as_slice()
+}
+
+/// A Cow must become a String before C can read the list as strings.
+pub fn cow_words(label: &Label) -> &'static [Cow<'static, str>] {
+	static WORDS: [Cow<'static, str>; 1] = [Cow::Borrowed("cedar")];
+	if label.name.is_empty() { &[] } else { &WORDS }
+}
+
+/// Copying the chosen ticket must not call its custom Clone.
+pub fn first_ticket<'a>(items: &'a [Ticket], fallback: &'a Ticket) -> &'a Ticket {
+	items.first().unwrap_or(fallback)
+}
+
+/// Replace the label's name, invalidating any loan of the old string.
+pub fn rename_label(label: &mut Label, name: String) {
+	label.name = name;
+}
+
+/// Lend a slice of a Copy array, which needs a stable address until the slice expires.
+pub fn array_view(input: &[u8; 3]) -> &[u8] {
+	&input[1..]
+}
+
+/// Read the original byte vector.
+#[expect(clippy::ptr_arg, reason = "a borrow of a Vec has its own C type")]
+pub fn vec_view(input: &Vec<u8>) -> &[u8] {
+	input.as_slice()
+}
+
+/// Read shared bytes.
+pub fn bytes_view(input: &Bytes) -> &[u8] {
+	input.as_ref()
 }

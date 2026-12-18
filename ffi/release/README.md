@@ -37,7 +37,7 @@ either, the lines that would are written commented out. Then, outside the reposi
 - create the mirror repository, install a GitHub App on it with contents write, and put its
   `APP_CLIENT_ID` and `APP_PRIVATE_KEY` in a `swift-mirror` environment that only release
   tags may deploy to;
-- serve the build's `<crate>-go` artifact, the binding and archive modules laid out as a GOPROXY serves them, from a
+- serve the build's `<crate>-go` artifact, one module with its archives laid out as a GOPROXY serves them, from a
   module proxy: on a host you control, a `go-import` tag of type `mod` names it, but Go
   resolves a `github.com` path by git alone, so its consumers set `GOPROXY` to the proxy, then
   Go's default, `https://proxy.golang.org,direct`, which serves rust2-std's Go module. No
@@ -74,7 +74,8 @@ A Cargo prerelease, such as `1.0.0-rc.1`, is a GitHub prerelease too.
 
 The builder takes the crate's `Cargo.toml`, the `go-module` path, which without it is the
 export's own `<prefix>` that no proxy serves, and optional inputs the caller's tests own:
-`features` to ship, an `example` whose stdout is native Rust's transcript, and the
+`features` to ship (all by default), `exclude-features` as a JSON object keyed by target
+triple (for example `{"aarch64-linux-android":["mediacodec"]}`), an `example` whose stdout is native Rust's transcript, and the
 `python-check`, `swift-check`, `c-check`, `go-check`, `kotlin-check`, and `web-check`
 programs that must print it through the installed packages, `reproduce`, which builds
 everything twice, from two checkouts, and `checkout-std`, which builds the glue with the
@@ -103,15 +104,52 @@ beside it.
 A check its tests generate comes through `checks-artifact`, an artifact of the caller's run
 the builder unpacks over its checkout before reading the checks.
 
+## Crate families
+
+The builder compares Cargo's full and default feature selections per target.
+It keeps the full features of each retained normal dependency, including transitive ones, such as
+`moq-net/async` when an optional media crate enabled it. A dynamic or web
+target with fewer default features gets a second library. When staging the
+reduced API, the builder compares both normal dependency trees and passes
+additional features of retained crates in `RUST2_FFI_UNIFY` as JSON triples
+of package name, version and feature list. This is internal to the builder
+and exporter. A temporary Cargo root enables those features even on
+transitive dependencies. The generated crate uses the same features.
+
+The builder checks
+the merged API's availability bits for every item of a binding, including
+methods and enum variants, on every target a package serves. A missing item
+requires the full library even if the default build contains the owning crate.
+
+- Python and npm publish a shared `-bindings` package and a package per crate
+  depending on `-native-default` or `-native-all` at the same release. Register
+  each project for trusted publishing. Both loaders prefer the installed full
+  library of the matching version. Each native Python distribution also
+  has an sdist for platforms without a prebuilt wheel. In browser bundles import all required packages before calling
+  `load()` so they can register their modules. The aggregate web package
+  includes `<lib>.default.wasm` alongside `<lib>.wasm` when both exist.
+- Gradle resolves one `-native` dependency. The default build appends `.0` to
+  the release version and the full build appends `.1`, including after a
+  prerelease tag. The strict range `[V.0,V.1]` prefers the smaller build.
+  A binding that needs the full build pins `[V.1]`.
+- Swift products, C and C++ headers, and packages within a single Go module
+  share one full static archive per target. When features split the family,
+  Apple archives use ThinLTO to let ld64 remove optional codec data.
+  See the [link measurements](/bench/ffi/multi-package.md#apple-codecs).
+
+The individual package descriptions below cover the standalone layout.
+
 ## What the builder does
 
 1. Finds the earlier releases among the `<crate>-v<version>` GitHub releases, and their
    `api.json` assets: the newest below the crate's version, which the changelog follows,
    and the newest below it Cargo treats as compatible (the same leftmost nonzero part,
-   neither a prerelease), which each export passes as `--baseline`, so a release that
+   neither a prerelease), which each native export passes as `--baseline`, so a release that
    breaks its API without a breaking version fails
    ([The API lock](/ffi/README.md#the-api-lock)). A release without the asset fails the
-   build.
+   build. With no compatible predecessor, native exports pass `--no-baseline`. The web-only
+   export always passes it. Neither uses a local `api.json` that may cover different targets
+   or features.
 2. Stages each target's API on the host whose C toolchain its build scripts need: each
    package's below, and those the sdist builds on, `x86_64-unknown-linux-musl`,
    `aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, and `aarch64-pc-windows-msvc`, since
@@ -236,8 +274,7 @@ the builder unpacks over its checkout before reading the checks.
    COFF has no visibility, and the members `dlltool` makes for raw-dylib imports must keep
    their names. A C program with two Rust static libraries there links the DLL instead.
 8. Go: the export's packages at the module path and `v<version>`, with the major
-   version's `/vN` suffix checked. For each target the runtime imports an archive
-   module under the target's build constraint. Its `#cgo` line links
+   version's `/vN` suffix checked. The runtime's `#cgo` line for each target links
    `lib<prefix>_<goos>_<goarch>.a` for `linux/amd64` and `linux/arm64` (built against
    glibc 2.28), `darwin/amd64`, `darwin/arm64` and `ios/arm64` (the latter two the Swift
    package's macOS and iOS device libraries, at its floors; no consumer here runs iOS), `android/arm64` and
@@ -247,21 +284,18 @@ the builder unpacks over its checkout before reading the checks.
    library must need exactly the system libraries the export's line names, as rustc prints
    them building it, is hidden as the C archive's static library is, and loses its debug
    info and the LLVM bitcode Go refuses. The Windows library is not hidden, so a Go program
-   on Windows cannot also link a Rust static library another toolchain built. Each archive
-   module has the binding's version, under `internal/v<version>/<goos>_<goarch>` before any
-   `/vN` suffix: a module per release, so a binding requires exactly its own archives, and
-   `go get` of an older binding links that release's, never the newer ones minimum version
-   selection would keep for a module the two releases share.
+   on Windows cannot also link a Rust static library another toolchain built. One module holds
+   the binding and every archive in `rt/`, keeping them together across upgrades and
+   downgrades. Only the target's archive is linked. To strip unused functions, pass
+   `-ldflags=-extldflags=-Wl,-dead_strip` on Apple platforms or
+   `-ldflags=-extldflags=-Wl,--gc-sections` on ELF and Windows MinGW GNU ld.
    The binding also requires rust2-std's Go module ([std packages](#std-packages)), which a
    tagged build checks std.yml has tagged (`package.py std --published <rust2> --language go`),
    and which the consumer check takes from the builder's checkout.
-   Each module's
+   The module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
    serving earlier releases appends to the binding's own, are laid out as a GOPROXY serves them, under Go's 500 MiB
    limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)).
-   A build links only its target's archive. [`go get`](https://github.com/golang/go/blob/go1.27.3/src/cmd/go/testdata/script/mod_get_tags.txt)
-   and [`go mod tidy`](https://go.dev/ref/mod#go-mod-tidy) resolve imports across build constraints
-   and can download every archive module.
 9. Kotlin, with a `maven-group`: a library per desktop target, the wheels', built with
     `--features kotlin` as the wheels are, and a library per ABI the AAR holds, `arm64-v8a`,
     `armeabi-v7a`, and `x86_64`, built with `--features kotlin` by the NDK for API 24, moq's floor, each checked to align
@@ -444,8 +478,8 @@ each language, published once by rust2, so two exports in one program share it: 
 ([TypeScript (web)](/ffi/README.md#typescript-web)), differs where the exporter
 compiles it:
 
-- **Writing it.** `rust2-ffi --std <dir>` writes it from [`std.ts`](../runtime/std.ts) and
-  its manifest, [`runtime/std.json`](../runtime/std.json), and `package.py std --web <dir>`
+- **Writing it.** `rust2-ffi --std <dir>` writes it from [`std.ts`](../js/runtime/std.ts) and
+  its manifest, [`js/runtime/std.json`](../js/runtime/std.json), and `package.py std --web <dir>`
   packs that with npm, apart from `std --out`, which needs no exporter.
 - **Checking it.** Only the base's exporter could write the base's package again, so
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256
@@ -520,6 +554,11 @@ holding exactly the files it would upload, and anyone with the commit can check 
   as `RUSTFLAGS`, which the builder keeps. Apple builds also stamp no archive time
   (`ZERO_AR_DATE`), and Windows links with `/Brepro`. rustc's random temporary directory in
   a Windows GNU import symbol's name is replaced by zeros.
+- **MSVC static libraries.** Local ThinLTO can move the panic type descriptor between objects
+  as compiler workers finish in a different order. So the C build turns LTO off where the
+  release profile leaves `lto` unset or false, and keeps the LTO a profile asks for, and it
+  compiles the exported crate, its generated facade and `rust2-std` with one codegen unit each.
+  Turning LTO off rebuilds the wheel's dependencies for the C library.
 - **Checked.** The Swift job builds the XCFramework twice and fails unless both ZIPs match.
   With `reproduce: true`, every build host builds a second time, from a second checkout and
   export a level deeper, and `package.py same` fails unless each wheel, static library, C

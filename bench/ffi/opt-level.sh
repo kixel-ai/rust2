@@ -13,8 +13,8 @@ nonce=$(date +%s%N)
 log=$out/$level-$mode-$nonce
 
 # Restore the original bytes, including any local changes, even if the trial fails.
-edit=ffi/src/glue.rs
-manifest=nightly/Cargo.toml
+edit=ffi/cli/src/glue.rs
+manifest=Cargo.toml
 cp "$manifest" "$log.toml"
 cp "$edit" "$log.rs"
 trap 'mv "$log.toml" "$manifest"; mv "$log.rs" "$edit"' EXIT
@@ -43,12 +43,12 @@ row() {
 }
 
 # Same binary and environment as xtask's exporter, so the phase reuses its build.
-build=(env PATH="${RUST2_CARGO_SHIM:+$RUST2_CARGO_SHIM:}$RUST2_TOOLCHAIN/bin:$PATH" CARGO_BUILD_WARNINGS=deny
-    RUSTC_WORKSPACE_WRAPPER="$RUST2_TOOLCHAIN/bin/clippy-driver" cargo build --locked --manifest-path "$manifest" --bin rust2-ffi)
+build=(env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)"
+cargo build --locked --manifest-path "$manifest" --bin rust2-ffi)
 case $mode in
     cold)
         mbx clean nightly
-        rm -rf nightly/target ffi/target
+        rm -rf target/debug target/tmp/rust2-ffi nightly/target ffi/target
         row phase just test --only=ffi
         ;;
     warm)
@@ -57,11 +57,11 @@ case $mode in
         grep -qF "$needle" "$edit"
         sed -i "s/$needle/$needle ($nonce)/" "$edit"
         row build "${build[@]}"
-        grep -qF "$needle ($nonce)" nightly/target/debug/rust2-ffi
+        grep -qF "$needle ($nonce)" target/debug/rust2-ffi
         touch "$log.start"
         row phase just test --only=ffi
         # Reusing a fixture's bindings leaves its stamp untouched.
-        stamps() { find -L nightly/target/tmp -path '*/exports/*.json' "$@" | wc -l; }
+        stamps() { find -L target/tmp -path '*/exports/*.json' "$@" | wc -l; }
         fresh=$(stamps -newer "$log.start")
         total=$(stamps)
         echo "$fresh/$total" >"$log.stamps"

@@ -19,7 +19,3 @@ Implementation:
 - Wire the `rust2-pack` CLI binary above the target crates (`ffi/cli/` or `ffi/pack-cli/`), exposing `rust2-pack <target>`, `rust2-pack std`, `rust2-pack init`, and `rust2-pack sizes`.
 - Migrate every remaining caller in the same PR before deleting scripts: shrink `.github/workflows/bindings.yml` to a thin matrix caller over `rust2-pack`, switch `.github/workflows/std.yml`'s Web, Maven, Python, Swift, C/C++, and Go std jobs onto `rust2-pack std` (preserving `std.yml`'s crate job), and switch `ffi/tests/fixtures.rs` (`api_web_package` / `package.py std --record`) onto `rust2-pack std --record`.
 - Delete `ffi/release/package.py`, `ffi/release/test_package.py`, `ffi/release/central.sh`, and `ffi/release/consume-swift.sh` once Rust integration tests cover every packaging, consumer, and freeze verdict.
-
-## Required
-
-- [Move rust2-ffi umbrella CLI and integration tests to stable](/quest/m1/ffi-split/stable-umbrella.md) - ensures all 8 `ffi/<target>/` crates, `ffi/cli/`, and stable `ffi/tests/` exist before plugging packagers into them and retiring `package.py`

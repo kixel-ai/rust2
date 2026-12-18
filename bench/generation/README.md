@@ -5,13 +5,13 @@ a C caller of [rust2-ffi](../../ffi/README.md)'s export of the moq stand-in, and
 caller of [rust2-ts](../../nightly/ts/README.md)'s translation of moq-net's codec.
 
 ```bash
-python3 -I bench/generation/run.py                                   # every route but ffi-release, 3 warm rounds
-python3 -I bench/generation/run.py --route ts --rounds 1 --incremental --verify
-python3 -I bench/generation/run.py --report target/generation/results.tsv
+just xtask bench generation                                   # every route but ffi-release, 3 warm rounds
+just xtask bench generation --route ts --rounds 1 --incremental --verify
+just xtask bench generation --report target/generation/results.tsv
 ```
 
 Run it in the dev shell after `mbx setup`, under `quest gate` on a shared host, on Linux or
-macOS. Each route works on its own moq worktree in `.work/generation/`, at the revision its
+macOS. Each route works on its own moq worktree in `.work/moq/generation-*/`, at the revision its
 recipes pin: `moq.toml`'s `moq_rev`, and the model fixture's for rust2-ts.
 
 A run cleans the route's target directories and output, generates once cold, then replays,
@@ -28,8 +28,7 @@ each warm round:
 Each consumer prints the edited function's result for fixed inputs. After each timed run,
 a native binary built from the same moq-net sources makes the same calls. Its crate root
 includes moq-net's modules to reach the crate-private functions. Its target directory is
-separate from the timed build. A difference fails the run. After `sig`, a caller of the old
-signature must fail to compile or check. Every edit but `null` also appends a comment no
+separate from the timed build. A difference fails the run. The unchanged caller must build immediately before `sig`. Afterward C must report only the missing argument for `moq_net_stats_Traffic_active_broadcasts`, and TypeScript only TS2554 at the old `zigzag` call. Every edit but `null` also appends a comment no
 earlier run wrote to the edited file, so no compiler cache serves a state an earlier round
 built. The runs use mbx's local store alone, with its remote unset.
 
@@ -67,7 +66,7 @@ sequential, not interleaved, at different loads; each cell is a median over the 
 Every driver ran `cargo clean -p` on the analyzed package before its check, so cargo
 recompiled it from nothing on every run, and a clean deletes its incremental state. Now the
 driver checks first and cleans only when cargo found the package fresh and never ran the
-wrapper (`nightly/driver/src/cargo.rs`), so an edit recompiles the package from its incremental
+wrapper (`nightly/driver/launch/src/cargo.rs`), so an edit recompiles the package from its incremental
 state. Before (rust2 `d93f9199`) and after, both with `--incremental`:
 
 | route | edit | translate before | translate after | total before | total after |
@@ -265,7 +264,7 @@ On 2026-12-03, on the shared x86_64 Linux host, mbx 1.31.0.
   nothing on a host with mbx: moq-net's incremental directory stayed empty and its self-profile
   ran every `typeck` and `mir_borrowck` afresh after each edit. A check that wraps every crate
   now also sets `MBX_INCREMENTAL=1` unless the caller did, which hands the choice back to
-  cargo ([`nightly/driver/src/cargo.rs`](../../nightly/driver/src/cargo.rs)). `--route ts --rounds 3 --verify`
+  cargo ([`nightly/driver/launch/src/cargo.rs`](../../nightly/driver/launch/src/cargo.rs)). `--route ts --rounds 3 --verify`
   before, at loads of 23 to 37, and after, at 10 to 18, medians:
 
   | edit | translate CPU before → after | translate wall before → after | total wall before → after |

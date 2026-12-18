@@ -48,7 +48,9 @@ pub fn swift_libs(ffi: &Path) -> io::Result<Vec<PathBuf>> {
 	let mut key = compiler.clone();
 	key.extend_from_slice(rev.as_bytes());
 	if !fresh(&build, &key, &MODULES)? {
-		build_collections(&collections, rev, &build)?;
+		let src = collections.join("src");
+		checkout(&src, rev)?;
+		build_collections(ffi, &src, &build)?;
 		fs::write(build.join("stamp"), key)?;
 	}
 
@@ -70,10 +72,9 @@ pub fn swift_libs(ffi: &Path) -> io::Result<Vec<PathBuf>> {
 		reset(&c)?;
 		fs::copy(header, c.join("std.h"))?;
 		fs::copy(map, c.join("module.modulemap"))?;
-		run(module("Rust2Std", &std)
-			.args(["-warnings-as-errors", "-I"])
-			.arg(c)
-			.arg(src))?;
+		let mut cmd = module("Rust2Std", &std);
+		cmd.args(["-warnings-as-errors", "-I"]).arg(&c).arg(&src);
+		compile(ffi, &mut cmd, &[&src, &c], &std)?;
 		fs::write(std.join("stamp"), key)?;
 	}
 	Ok(["BasicContainers", "InternalCollectionsUtilities", "SpanPreview"]
@@ -109,6 +110,14 @@ fn run(cmd: &mut Command) -> io::Result<()> {
 	Ok(())
 }
 
+fn compile(ffi: &Path, cmd: &mut Command, inputs: &[&Path], out: &Path) -> io::Result<()> {
+	if let Some(mut wrapped) = super::foreign(cmd, ffi.parent().unwrap_or(ffi), inputs, &[out]) {
+		run(&mut wrapped)
+	} else {
+		run(cmd)
+	}
+}
+
 fn module(name: &str, out: &Path) -> Command {
 	let mut cmd = Command::new("swiftc");
 	swift_target(&mut cmd, 13);
@@ -119,6 +128,8 @@ fn module(name: &str, out: &Path) -> Command {
 		"-parse-as-library",
 		"-module-name",
 		name,
+		// Source info embeds the original checkout and is not consumed by these builds.
+		"-avoid-emit-module-source-info",
 		"-emit-module",
 		"-emit-module-path",
 	])
@@ -128,14 +139,13 @@ fn module(name: &str, out: &Path) -> Command {
 	cmd
 }
 
-fn build_collections(root: &Path, rev: &str, out: &Path) -> io::Result<()> {
-	let src = root.join("src");
+fn checkout(src: &Path, rev: &str) -> io::Result<()> {
 	if !src.join(".git").try_exists()? {
-		run(Command::new("git").args(["init", "--quiet"]).arg(&src))?;
+		run(Command::new("git").args(["init", "--quiet"]).arg(src))?;
 	}
 	let git = || {
 		let mut cmd = Command::new("git");
-		cmd.current_dir(&src);
+		cmd.current_dir(src);
 		cmd
 	};
 	if !git()
@@ -154,7 +164,10 @@ fn build_collections(root: &Path, rev: &str, out: &Path) -> io::Result<()> {
 			rev,
 		]))?;
 	}
-	run(git().args(["checkout", "--quiet", "--detach", rev]))?;
+	run(git().args(["checkout", "--quiet", "--detach", rev]))
+}
+
+fn build_collections(ffi: &Path, src: &Path, out: &Path) -> io::Result<()> {
 	reset(out)?;
 	let manifest = fs::read_to_string(src.join("Package@swift-6.2.swift"))?;
 	let macros = manifest
@@ -172,7 +185,10 @@ fn build_collections(root: &Path, rev: &str, out: &Path) -> io::Result<()> {
 		));
 	}
 	for name in MODULES {
-		let mut cmd = module(name, out);
+		// Each module owns a fresh tree. The preceding modules stay read-only on -I.
+		let stage = out.with_file_name("module");
+		reset(&stage)?;
+		let mut cmd = module(name, &stage);
 		cmd.args(["-package-name", "swift_collections", "-I"])
 			.arg(out)
 			.args(["-enable-upcoming-feature", "MemberImportVisibility"]);
@@ -191,7 +207,12 @@ fn build_collections(root: &Path, rev: &str, out: &Path) -> io::Result<()> {
 		let mut files = Vec::new();
 		sources(&src.join("Sources").join(name), &mut files)?;
 		files.sort();
-		run(cmd.args(files))?;
+		cmd.args(&files);
+		compile(ffi, &mut cmd, &[&src.join("Sources").join(name), out], &stage)?;
+		for entry in fs::read_dir(&stage)? {
+			let entry = entry?;
+			fs::rename(entry.path(), out.join(entry.file_name()))?;
+		}
 	}
 	Ok(())
 }

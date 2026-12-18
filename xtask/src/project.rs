@@ -38,7 +38,7 @@ pub const PROJECTS: [Project; 5] = [
 		dir: "vango",
 		test_args: &[],
 	},
-	// The driver front end and rust2-lite.
+	// The driver front end and standalone tools.
 	Project {
 		name: "driver",
 		toolchain: Toolchain::Nightly,
@@ -53,8 +53,8 @@ pub const PROJECTS: [Project; 5] = [
 	},
 	Project {
 		name: "ffi",
-		toolchain: Toolchain::Nightly,
-		dir: "../ffi",
+		toolchain: Toolchain::Stable,
+		dir: "ffi",
 		test_args: &[],
 	},
 ];
@@ -91,7 +91,27 @@ impl Project {
 			.args(["nextest", "run", "--locked"])
 			.args(&packages)
 			.args(self.test_args);
+		let artifacts;
 		match self.name {
+			// Keep Cargo's package locks and cold sysroot builds outside the codec test's clock.
+			"driver" if args.is_empty() || matches!(args, [flag, name, ..] if flag == "--test" && name == "codec") => {
+				artifacts = tempfile::tempdir()?;
+				let mut build = repo.cargo(self.toolchain)?;
+				repo.clippy(self.toolchain, &mut build)?;
+				run(build.env("RUST2_VM_PREBUILT", artifacts.path()).args([
+					"test",
+					"--locked",
+					"-p",
+					"rust2-vm",
+					"--test",
+					"codec",
+					"--",
+					"--ignored",
+					"--exact",
+					"prebuild",
+				]))?;
+				command.env("RUST2_VM_PREBUILT", artifacts.path());
+			}
 			"ffi" => {
 				command.current_dir(repo.root().join("ffi"));
 			}
@@ -140,7 +160,15 @@ impl Project {
 			"ffi" => (repo.root().join("ffi"), &[]),
 			"ts" => (
 				repo.root().join("nightly/ts"),
-				&["fixtures/model", "fixtures/bindgen", "flate", "fixtures/encoder"],
+				&[
+					"fixtures/model",
+					"fixtures/bindgen",
+					"flate",
+					"fixtures/encoder",
+					"fixtures/web",
+					"fixtures/zlib",
+					"../../web/zlib/wasm",
+				],
 			),
 			_ => return Ok(()),
 		};
@@ -148,11 +176,16 @@ impl Project {
 			let manifest = Path::new(fixture).join("Cargo.toml");
 			let workspace = fixture == "fixtures";
 			if !workspace {
-				let mut clippy = repo.cargo(self.toolchain)?;
+				let mut clippy = repo.cargo(Toolchain::Nightly)?;
 				clippy
 					.current_dir(&dir)
-					.args(["clippy", "--locked", "--all-targets", "--manifest-path"])
+					.args(["clippy", "--locked", "--manifest-path"])
 					.arg(&manifest);
+				if fixture == "../../web/zlib/wasm" {
+					clippy.args(["--lib", "--release", "--target", "wasm32-unknown-unknown"]);
+				} else {
+					clippy.arg("--all-targets");
+				}
 				if fixture == "fixtures/encoder" {
 					clippy.env("RUSTFLAGS", "--cfg=web_sys_unstable_apis");
 				}
@@ -163,27 +196,17 @@ impl Project {
 				}
 				run(&mut clippy)?;
 			}
+			// `--all` takes ts's fixtures' local dependencies, which no workspace holds. The ffi
+			// fixtures' are members but rust2-web-host, a member of the stable workspace, which
+			// `--all` would take whole under the nightly's rustfmt, as its own lane does not.
 			run(repo
-				.cargo(self.toolchain)?
+				.cargo(Toolchain::Nightly)?
 				.current_dir(&dir)
 				.arg("fmt")
 				.args((!fix).then_some("--check"))
-				.args(workspace.then_some("--all"))
+				.args((workspace && self.name == "ts").then_some("--all"))
 				.arg("--manifest-path")
 				.arg(manifest))?;
-			run(repo
-				.cargo(self.toolchain)?
-				.current_dir(&dir)
-				.arg("shear")
-				.args(fix.then_some("--fix"))
-				.arg(fixture))?;
-			run(repo
-				.cargo(self.toolchain)?
-				.current_dir(&dir)
-				.arg("sort")
-				.args(workspace.then_some("--workspace"))
-				.args((!fix).then_some("--check"))
-				.args(["--no-format", fixture]))?;
 		}
 		if self.name == "ts" && !fix {
 			crate::ts::lint(repo)?;
@@ -195,10 +218,8 @@ impl Project {
 	/// every member of its workspace.
 	fn packages(&self, repo: &Repo) -> Result<Vec<OsString>> {
 		if self.name == "ffi" {
-			// The exporter lives outside nightly/ and shares its checks with extract.
-			return Ok(["-p", "rust2-ffi", "-p", "rust2-extract", "-p", "rust2-ffi-tests"]
-				.map(OsString::from)
-				.into());
+			// The generators have their own stable lanes.
+			return Ok(["-p", "rust2-ffi", "-p", "rust2-ffi-tests"].map(OsString::from).into());
 		}
 		let output =
 			output(
@@ -206,7 +227,10 @@ impl Project {
 					.args(["metadata", "--no-deps", "--locked", "--format-version", "1"]),
 			)?;
 		let metadata = serde_json::from_slice(&output).map_err(|err| Error::msg(format!("cargo metadata: {err}")))?;
-		let names = packages_under(&metadata, Path::new(self.dir));
+		let mut names = packages_under(&metadata, Path::new(self.dir));
+		if self.name == "driver" {
+			names.push("rust2-extract".into());
+		}
 		if names.is_empty() {
 			return Err(Error::msg(format!(
 				"no package of {}'s workspace is under {}",

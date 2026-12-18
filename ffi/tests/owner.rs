@@ -4,13 +4,12 @@
 //! sharing it drops. The other library here is a stand-in that counts its frees.
 
 #[path = "../std/lib.rs"]
-#[allow(dead_code, unused_imports, reason = "the test drives the buffers alone")]
 #[allow(
 	clippy::all,
 	unexpected_cfgs,
 	reason = "the runtime is linted, and its features declared, as the glue's crate"
 )]
-mod rt;
+pub mod rt;
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering};

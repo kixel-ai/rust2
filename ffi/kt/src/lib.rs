@@ -25,11 +25,16 @@
 //! record's other fields encoded; an opaque value of one word returns as that `long`.
 //! An object never closed, and Rust's bytes, are freed once the GC collects them.
 
+mod hash;
+#[path = "../../hash_keys.rs"]
+mod keys;
+const KOTLIN: bool = true;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rust2_c::abi::{self, Abi, Nesting, Ty, Unordered, pascal};
+use rust2_c::abi::{self, Abi, Ty, pascal};
 use rust2_c::doc;
 use rust2_c::glue::rust_c;
 use rust2_c::header::{camel, indent, indent_by, strip_refs};
@@ -45,10 +50,13 @@ const OUTPUT: &str = "T";
 
 const RUNTIME: &str = include_str!("../runtime/rt.kt");
 /// The Rust runtime the generated JNI module imports.
-pub const GLUE_RUNTIME: &str = include_str!("../runtime/jni.rs");
+pub const GLUE_RUNTIME: &str = concat!(
+	include_str!("../runtime/jni.rs"),
+	include_str!("../../path_components.rs")
+);
 /// The `rust2.std` package's files, by their path below the export's `kotlin/`, which it
 /// writes for rust2's tests and a build from source, as its Maven package requires the
-/// published one: `Bytes`, `Waker`, and `Mut`; the std values; and the annotation a leaf's
+/// published one: `Bytes`, `Waker`, and `Mut`; the std values; and the annotation a fast
 /// native method takes, for a build without it.
 pub const STD: [(&str, &str); 3] = [
 	("rust2/std/std.kt", include_str!("../runtime/std.kt")),
@@ -136,10 +144,14 @@ pub struct Output {
 pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, String> {
 	let mut g = Gen {
 		locked: BTreeMap::new(),
+		key_arrays: HashMap::new(),
+		key_kinds: Default::default(),
+		path_keys: false,
 		abi,
 		classes: abi.classes(|_| (String::new(), 0), taken),
 		types: String::new(),
 		top: Vec::new(),
+		by_crate: BTreeMap::new(),
 		natives: String::new(),
 		glue: String::new(),
 		exceptions: BTreeMap::new(),
@@ -165,7 +177,16 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		g.names.insert(name.clone(), "a type".to_string());
 	}
 	g.locked = rust2_c::keys::types(abi, &g.classes);
+	g.prepare_keys()?;
 	g.write();
+	if g.path_keys {
+		// Initializing a collection can run hashCode before any export call.
+		// Give each package its own loader and let user declarations claim names first.
+		let key = "path key loader".to_string();
+		let name = g.claim(&format!("load{}PathKeys", pascal(&abi.prefix)), key.clone());
+		g.top.push(format!("/** Load the native path comparison before building a collection that hashes paths. */\nfun {name}() = _Native.ensureLoaded()\n\n"));
+		g.locked.insert(key, name);
+	}
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
@@ -260,7 +281,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		);
 	}
 	if !g.fast.is_empty() {
-		helpers.push_str("\t/** Whether the library runs the bodies its leaves were proven against, which a `@FastNative` call needs: else each is made as any other. */\n\tprivate val proven = __proven()\n\n\t@kotlin.jvm.JvmStatic external fun __proven(): Boolean\n\n");
+		helpers.push_str("\t/** Whether the library runs the bodies checked for blocking, which a `@FastNative` call needs: else each is made as any other. */\n\tprivate val proven = __proven()\n\n\t@kotlin.jvm.JvmStatic external fun __proven(): Boolean\n\n");
 		let _ = write!(
 			g.glue,
 			"#[unsafe(no_mangle)]\npub extern \"system\" fn Java_{}__1Native__1_1proven(_: *mut JNIEnv, _: jclass) -> jboolean {{\n\tcrate::PROVEN as jboolean\n}}\n\n",
@@ -277,7 +298,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	}
 	let _ = write!(
 		kotlin,
-		"/** The runtime's [_Native.__Eq], by a name no class, field, or member of the binding takes, since\n * each is in Pascal or camel case. */\ninternal val _eq = _Native.__Eq\n\ninternal object _Native {{\n\tinit {{\n\t\t__load(\"{p}\")\n\t\t// Checked before any other call, which it readies the library for: a Kotlin file\n\t\t// and a library from different builds must not mix.\n\t\tkotlin.check(__contract().toULong() == 0x{contract:016x}uL) {{ \"{p}.kt and the library are from different builds\" }}\n\t\tkotlin.check(__std_abi() == {std_abi}) {{ \"{p}.kt and the library use different std ABIs\" }}\n\t\tkotlin.check(rust2.std.ABI == {std_abi}) {{ \"{p}.kt needs rust2-std of std ABI {std_abi}, not ${{rust2.std.ABI}}\" }}\n\t\t// A `usize` checks its width as it is made, against the process's pointers, which the\n\t\t// library's must match.\n\t\tkotlin.check(__usize_max().toULong() == rust2.std.USize.MAX.value) {{ \"{p}'s library and the process differ in pointer width\" }}\n\t\t// Only once every check passes, so a library of another std ABI never takes over the\n\t\t// natives other exports' `Bytes` read through.\n\t\t__std(Bytes.natives())\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __contract(): Long\n\n\t@kotlin.jvm.JvmStatic external fun __std(std: java.lang.Class<*>)\n\n\t@kotlin.jvm.JvmStatic external fun __std_abi(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __target(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __usize_max(): Long\n\n\t/** The index of the library's target among those this file serves. */\n\tprivate val target = __target()\n\n\t/** Throws unless the library's target is among those of [on], as the item [what] is. */\n\tfun check(on: ULong, what: String) {{\n\t\tif ((on shr target) and 1uL == 0uL) throw kotlin.UnsupportedOperationException(\"$what: it is not on this library's target\")\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __waker_new(waker: Waker): Long\n\n\t@kotlin.jvm.JvmStatic external fun __waker_free(node: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_wake(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_drop(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __lender(): Long\n\n\t/** What frees the bytes the library lends, which each `Bytes` it lends holds, so any library frees them through it. */\n\tprivate val lender = __lender()\n\n\t@kotlin.jvm.JvmStatic external fun __close_drain(raw: Long): Boolean\n\n\t@kotlin.jvm.JvmStatic private fun __wake(waker: Any) = (waker as Waker).wake()\n\n\t@kotlin.jvm.JvmStatic private fun __poll(pollable: Any, waker: Long): Boolean = (pollable as __Pollable).poll(waker)\n\n\t@kotlin.jvm.JvmStatic private fun __free(implementation: Any) {{\n\t\tval closed = if (implementation is __Wraps) implementation.__wrapped else implementation\n\t\tif (closed is AutoCloseable) closed.close()\n\t}}\n\n\t/** The encoded error a native call raised, which its function throws as its exception. No stack trace: it is caught at once. */\n\tclass __Failed(@kotlin.jvm.JvmField val error: ByteArray) : kotlin.RuntimeException(null, null, false, false)\n\n\t@kotlin.jvm.JvmStatic private fun __failed(error: ByteArray): Throwable = __Failed(error)\n\n\t/** A call a failed run-time check refused, before it moved or changed anything. */\n\tclass __Refused(message: String) : kotlin.IllegalStateException(message)\n\n\t@kotlin.jvm.JvmStatic private fun __refused(message: String): Throwable = __Refused(message)\n\n\t/** A call a closure it reached refused, by making a value its Rust type cannot hold, as [rust2.std.InvalidValueException] refuses one: the call ran, so what it moved is gone. */\n\tclass __Unwound(cause: Throwable) : kotlin.IllegalArgumentException(cause.message, cause)\n\n\t/** What a closure's [thrown] unwinds Rust with, to the native method below: none, which aborts, unless the binding refused a value. */\n\t@kotlin.jvm.JvmStatic private fun __unwound(thrown: Throwable): Throwable? = when (thrown) {{\n\t\tis __Unwound -> thrown\n\t\tis rust2.std.InvalidValueException -> __Unwound(thrown)\n\t\telse -> null\n\t}}\n\n{helpers}{}{}}}\n",
+		"internal object _Native {{\n\tinit {{\n\t\t__load(\"{p}\")\n\t\t// Checked before any other call, which it readies the library for: a Kotlin file\n\t\t// and a library from different builds must not mix.\n\t\tkotlin.check(__contract().toULong() == 0x{contract:016x}uL) {{ \"{p}.kt and the library are from different builds\" }}\n\t\tkotlin.check(__std_abi() == {std_abi}) {{ \"{p}.kt and the library use different std ABIs\" }}\n\t\tkotlin.check(rust2.std.ABI == {std_abi}) {{ \"{p}.kt needs rust2-std of std ABI {std_abi}, not ${{rust2.std.ABI}}\" }}\n\t\t// A `usize` checks its width as it is made, against the process's pointers, which the\n\t\t// library's must match.\n\t\tkotlin.check(__usize_max().toULong() == rust2.std.USize.MAX.value) {{ \"{p}'s library and the process differ in pointer width\" }}\n\t\t// Only once every check passes, so a library of another std ABI never takes over the\n\t\t// natives other exports' `Bytes` read through.\n\t\t__std(Bytes.natives())\n\t\tBytes.registered()\n\t}}\n\n\tfun ensureLoaded() = kotlin.Unit\n\n\t@kotlin.jvm.JvmStatic external fun __contract(): Long\n\n\t@kotlin.jvm.JvmStatic external fun __std(std: java.lang.Class<*>)\n\n\t@kotlin.jvm.JvmStatic external fun __std_abi(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __target(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __usize_max(): Long\n\n\t/** The index of the library's target among those this file serves. */\n\tprivate val target = __target()\n\n\t/** Throws unless the library's target is among those of [on], as the item [what] is. */\n\tfun check(on: ULong, what: String) {{\n\t\tif ((on shr target) and 1uL == 0uL) throw kotlin.UnsupportedOperationException(\"$what: it is not on this library's target\")\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __waker_new(waker: Waker): Long\n\n\t@kotlin.jvm.JvmStatic external fun __waker_free(node: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_wake(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_drop(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __lender(): Long\n\n\t/** What frees the bytes the library lends, which each `Bytes` it lends holds, so any library frees them through it. */\n\tprivate val lender = __lender()\n\n\t@kotlin.jvm.JvmStatic external fun __close_drain(raw: Long): Boolean\n\n\t@kotlin.jvm.JvmStatic private fun __wake(waker: Any) = (waker as Waker).wake()\n\n\t@kotlin.jvm.JvmStatic private fun __poll(pollable: Any, waker: Long): Boolean = (pollable as __Pollable).poll(waker)\n\n\t@kotlin.jvm.JvmStatic private fun __free(implementation: Any) {{\n\t\tval closed = if (implementation is __Wraps) implementation.__wrapped else implementation\n\t\tif (closed is AutoCloseable) closed.close()\n\t}}\n\n\t/** The encoded error a native call raised, which its function throws as its exception. No stack trace: it is caught at once. */\n\tclass __Failed(@kotlin.jvm.JvmField val error: ByteArray) : kotlin.RuntimeException(null, null, false, false)\n\n\t@kotlin.jvm.JvmStatic private fun __failed(error: ByteArray): Throwable = __Failed(error)\n\n\t/** A call a failed run-time check refused, before it moved or changed anything. */\n\tclass __Refused(message: String) : kotlin.IllegalStateException(message)\n\n\t@kotlin.jvm.JvmStatic private fun __refused(message: String): Throwable = __Refused(message)\n\n\t/** A call a closure it reached refused, by making a value its Rust type cannot hold, as [rust2.std.InvalidValueException] refuses one: the call ran, so what it moved is gone. */\n\tclass __Unwound(cause: Throwable) : kotlin.IllegalArgumentException(cause.message, cause)\n\n\t/** What a closure's [thrown] unwinds Rust with, to the native method below: none, which aborts, unless the binding refused a value. */\n\t@kotlin.jvm.JvmStatic private fun __unwound(thrown: Throwable): Throwable? = when (thrown) {{\n\t\tis __Unwound -> thrown\n\t\tis rust2.std.InvalidValueException -> __Unwound(thrown)\n\t\telse -> null\n\t}}\n\n{helpers}{}{}}}\n",
 		g.natives,
 		indent_by(RUNTIME, 1),
 		std_abi = rust2_c::glue::STD_ABI,
@@ -381,6 +402,36 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	let mut kotlin = vec![(format!("{p}.kt"), kotlin)];
 	for (n, part) in parts.into_iter().enumerate().skip(1) {
 		kotlin.push((format!("{p}_{}.kt", n + 1), head.clone() + &part.concat()));
+	}
+	if abi.api.crates.len() > 1 {
+		let api = abi.api;
+		for (owner, stem) in abi.packages(&["rt", "std"]) {
+			let mut source = head
+				.replace(
+					&format!("package {p}\n"),
+					&format!("package {p}.{stem}\n\nimport {p}.*\n"),
+				)
+				.replace(&multifile, "");
+			for (home, path) in api
+				.records
+				.iter()
+				.map(|r| (&r.home, &r.shown))
+				.chain(api.enums.iter().map(|e| (&e.home, &e.shown)))
+				.chain(api.objects.iter().map(|o| (&o.home, &o.shown)))
+				.chain(api.callbacks.iter().map(|c| (&c.home, &c.path)))
+			{
+				if home.krate == owner {
+					let name = &g.locked[&rust2_c::keys::type_key(path)];
+					let _ = writeln!(source, "typealias {name} = {p}.{name}");
+				}
+			}
+			if let Some(indices) = g.by_crate.get(&owner) {
+				for &i in indices {
+					source.push_str(&top[i]);
+				}
+			}
+			kotlin.push((format!("packages/{stem}.kt"), source));
+		}
 	}
 	Ok(Output {
 		names: g.locked,
@@ -517,6 +568,15 @@ internal val _noContext: kotlin.coroutines.CoroutineContext get() = kotlin.corou
 /// `kotlin.` qualifier. An alias hides the name it renames, so each is imported plainly too,
 /// which only names [`TAKEN`] keep from clashing with an export's import.
 const IMPORTS: &[&str] = &[
+	"kotlin.collections.listOf as _listOf",
+	"rust2.std.Key as _StdKey",
+	"rust2.std.PathKey as _StdPathKey",
+	"rust2.std.BTreeSetKey as _StdBTreeSetKey",
+	"rust2.std.BTreeMapKey as _StdBTreeMapKey",
+	"rust2.std.Eq as _eq",
+	"rust2.std.Keyable as _Keyable",
+	"rust2.std.KeySnapshot as _KeySnapshot",
+	"rust2.std.HandleBearing as _HandleBearing",
 	"kotlin.Double",
 	"kotlin.Double as _Double",
 	"kotlin.Float",
@@ -617,6 +677,9 @@ struct Arg {
 
 struct Gen<'a> {
 	locked: BTreeMap<String, String>,
+	key_arrays: HashMap<(Type, usize), String>,
+	key_kinds: std::cell::RefCell<keys::Cache>,
+	path_keys: bool,
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
 	classes: HashMap<String, String>,
@@ -624,6 +687,8 @@ struct Gen<'a> {
 	/// native methods.
 	types: String,
 	top: Vec<String>,
+	/// Top-level functions and constants, by their owning crate.
+	by_crate: BTreeMap<String, Vec<usize>>,
 	natives: String,
 	glue: String,
 	/// What holds a borrow each function's call takes past it, as an error names it, by
@@ -778,35 +843,12 @@ impl<'a> Gen<'a> {
 		ty.holds_block() || self.abi.api.holds_float(ty)
 	}
 
-	/// Whether a record's or variant's field of `ty` must compare through [`Gen::contents`]: as
-	/// [`Gen::by_contents`] says, or it holds a hash collection crossing as a list, whose order
-	/// a data class would count.
-	fn field_contents(&self, ty: &Type) -> bool {
-		self.by_contents(ty) || Unordered::of(ty, Nesting::First).is_some()
-	}
-
-	/// The `equals` and `hashCode` of the class `name` of `fields`, by their contents, each
-	/// compared by its [`Unordered`] shape where it has one, which `hashCode` leaves out. A variant
-	/// class may be named as anything they name, such as `Any`, `Int`, or `Native`, so they
-	/// reach the runtime through `_eq` and qualify each type; a qualifier in an expression,
-	/// such as `kotlin.`, would be shadowed by a field of its name.
-	fn contents(name: &str, fields: &[(String, Option<Unordered>)]) -> String {
-		let same = Unordered::Same;
-		// A field of a shape holds a hash collection, which has no `Hash`, so no Rust type
-		// hashing it reaches a hash the shape would agree with; leaving it out agrees.
-		let this: Vec<String> = (fields.iter())
-			.filter(|(_, eq)| eq.is_none())
-			.map(|(f, _)| format!("this.{f}"))
-			.collect();
-		let equal: Vec<String> = (fields.iter())
-			.map(|(f, eq)| {
-				equal(
-					eq.as_ref().unwrap_or(&same),
-					&format!("this.{f}"),
-					&format!("other.{f}"),
-					0,
-				)
-			})
+	/// Compare and hash every field, including maps and sets, by its contents.
+	fn contents(name: &str, fields: &[String]) -> String {
+		let this: Vec<_> = fields.iter().map(|f| format!("this.{f}")).collect();
+		let equal: Vec<_> = fields
+			.iter()
+			.map(|f| format!("_eq.same(this.{f}, other.{f})"))
 			.collect();
 		format!(
 			"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = other is {name} && {}\n\n\toverride fun hashCode(): kotlin.Int = _eq.hashOf({})\n",
@@ -824,11 +866,20 @@ impl<'a> Gen<'a> {
 			let fields: Vec<String> = (0..n).map(|k| format!("\tval {}: T{},\n", ordinal(k), k + 1)).collect();
 			let contents = Self::contents(
 				&format!("{name}<{}>", vec!["*"; n].join(", ")),
-				&(0..n).map(|k| (ordinal(k), None)).collect::<Vec<_>>(),
+				&(0..n).map(ordinal).collect::<Vec<_>>(),
 			);
+			let clones = (0..n)
+				.map(|i| format!("_eq.keyClone(this.{})", ordinal(i)))
+				.collect::<Vec<_>>()
+				.join(", ");
+			let values = (0..n)
+				.map(|i| format!("this.{}", ordinal(i)))
+				.collect::<Vec<_>>()
+				.join(", ");
+			let args = (0..n).map(|i| format!("parts[{i}]")).collect::<Vec<_>>().join(", ");
 			let _ = write!(
 				self.types,
-				"/** A tuple of {n}, as `Pair` and `Triple` are of two and three. */\ndata class {name}<{}>(\n{}) {{\n{contents}}}\n\n",
+				"/** A tuple of {n}, as `Pair` and `Triple` are of two and three. */\ndata class {name}<{}>(\n{}) : _Keyable {{\n{contents}\n\t@rust2.std.RuntimeApi\n\toverride fun __keyClone(): kotlin.Any = {name}({clones})\n\t@rust2.std.RuntimeApi\n\toverride fun __keySnapshot(): _KeySnapshot = _eq.composite({name}::class.java, _listOf({values})) {{ parts -> {name}({args}) }}\n}}\n\n",
 				params.join(", "),
 				fields.concat(),
 			);
@@ -890,8 +941,10 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(family) => self.own(&format!("Ip{}Addr", family_suffix(*family).to_lowercase())),
 			Type::List(..) if let Some(inner) = ty.block() => format!("kotlin.{}", block(inner).kt),
 			Type::List(..) if let Some(native) = native(ty) => match native {
-				Native::Map(key, value) => format!("kotlin.collections.Map<{}, {}>", self.kt(key), self.kt(value)),
-				Native::Set(key) => format!("kotlin.collections.Set<{}>", self.kt(key)),
+				Native::Map(key, value) => {
+					format!("kotlin.collections.Map<{}, {}>", self.hash_key_ty(key), self.kt(value))
+				}
+				Native::Set(key) => format!("kotlin.collections.Set<{}>", self.hash_key_ty(key)),
 			},
 			Type::List(_, inner) => format!("kotlin.collections.List<{}>", self.kt(inner)),
 			Type::Waker => self.own("Waker"),
@@ -904,6 +957,7 @@ impl<'a> Gen<'a> {
 			Type::Payload => OUTPUT.to_string(),
 			Type::Jni(Jni::Object) => "kotlin.Any?".to_string(),
 			Type::Jni(Jni::Env) => unreachable!("Kotlin passes no env of its own"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			// The `null` of an option of an option is its own `None`, so its inner one wraps.
 			Type::Option(inner) if let Type::Option(value) = inner.base() => {
 				format!("{}<{}>?", self.own("Option"), self.kt(value))
@@ -936,11 +990,11 @@ impl<'a> Gen<'a> {
 				Native::Map(key, value) => {
 					format!(
 						"kotlin.collections.Map<{}, {}>",
-						self.kt_param(key),
+						self.hash_key_ty(key),
 						self.kt_param(value)
 					)
 				}
-				Native::Set(key) => format!("kotlin.collections.Set<{}>", self.kt_param(key)),
+				Native::Set(key) => format!("kotlin.collections.Set<{}>", self.hash_key_ty(key)),
 			},
 			Type::List(_, inner) => format!("kotlin.collections.List<{}>", self.kt_param(inner)),
 			Type::Option(inner) if let Type::Option(value) = inner.base() => {
@@ -1005,13 +1059,17 @@ impl<'a> Gen<'a> {
 			// A map crosses as the list of its pairs, each key then its value.
 			Type::List(..) if let Some(Native::Map(key, value)) = native(ty) => {
 				let (l, v) = (self.fresh("l"), self.fresh("v"));
-				let key = self.encode(key, w, &format!("{v}.key"), moves);
+				let key = self.encode_key(key, w, &format!("{v}.key"), moves);
 				let value = self.encode(value, w, &format!("{v}.value"), moves);
 				format!("{e}.let {{ {l} -> {w}.i32({l}.size); for ({v} in {l}.entries) {{ {key}; {value} }} }}")
 			}
 			Type::List(c, inner) => {
 				let (l, v) = (self.fresh("l"), self.fresh("v"));
-				let item = self.encode(inner, w, &v, moves);
+				let item = if *c == Collection::HashSet {
+					self.encode_key(inner, w, &v, moves)
+				} else {
+					self.encode(inner, w, &v, moves)
+				};
 				let checked = match c {
 					Collection::Array(n) => format!("{}; ", length(&format!("{l}.size"), *n)),
 					_ => String::new(),
@@ -1204,10 +1262,10 @@ impl<'a> Gen<'a> {
 	fn read_list(&mut self, list: &Type, r: &str, n: &str, owned: bool) -> String {
 		match native(list) {
 			Some(Native::Map(key, value)) => {
-				let (key, value) = (self.read(key, r, owned), self.read(value, r, owned));
+				let (key, value) = (self.read_key(key, r, owned), self.read(value, r, owned));
 				format!("_map({n}, {{ {key} }}) {{ {value} }}")
 			}
-			Some(Native::Set(key)) => format!("_set({n}) {{ {} }}", self.read(key, r, owned)),
+			Some(Native::Set(key)) => format!("_set({n}) {{ {} }}", self.read_key(key, r, owned)),
 			None => {
 				let Type::List(_, item) = list else {
 					unreachable!("{list:?} is no list")
@@ -1321,7 +1379,9 @@ impl<'a> Gen<'a> {
 		arg.native.push(native.to_string());
 		match c {
 			Ty::Slot(_) => unreachable!("a setter passes its slot itself"),
-			Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
+			Ty::View(_) | Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => {
+				unreachable!("only C's `_ref` twins take a `std_ref`")
+			}
 			Ty::Bool => {
 				arg.exprs.push(e.to_string());
 				arg.rust_args.push(p);
@@ -1603,6 +1663,7 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		let api = abi.api;
 
+		self.write_key_arrays();
 		if abi.ranges.values().any(|ty| matches!(ty, Type::Bound(_))) {
 			self.types.push_str(
 				"/** What a range's start or end bound does: nothing, include its value, or exclude it. */\nenum class Bound {\n\tUNBOUNDED,\n\tINCLUDED,\n\tEXCLUDED,\n}\n\n",
@@ -1673,6 +1734,10 @@ impl<'a> Gen<'a> {
 					"\n\n/** [{name}] as Java reads it, as its class. */\n@get:kotlin.jvm.JvmName(\"{getter}\")\ninternal val `{name}-java`: {ty}?\n\tget() = {name}"
 				);
 			}
+			self.by_crate
+				.entry(constant.home.krate.clone())
+				.or_default()
+				.push(self.top.len());
 			self.top.push(format!(
 				"{}{declared}\n\n",
 				docs(&constant.docs, constant.deprecated.as_deref(), "")
@@ -1701,8 +1766,13 @@ impl<'a> Gen<'a> {
 		let jvm = self.jvm_named(&api.functions, (None, None), &named, &getters);
 		for ((function, name), jvm) in api.functions.iter().zip(&named).zip(&jvm) {
 			if let Some((code, bridge)) = self.function(function, (None, None), Place::Static, (name, jvm), &[]) {
+				let start = self.top.len();
 				self.top
 					.extend([code].into_iter().chain(bridge).map(|code| code + "\n"));
+				self.by_crate
+					.entry(function.home.krate.clone())
+					.or_default()
+					.extend(start..self.top.len());
 			}
 		}
 		for (name, ty) in &self.exceptions.clone() {
@@ -1783,6 +1853,9 @@ impl<'a> Gen<'a> {
 			.collect();
 		// Java's getters for value-class fields, and its factory.
 		let mut body: Vec<String> = members.iter().map(|m| indent(m)).collect();
+		if matches!(ty, Type::Bound(_)) {
+			body.push(format!("\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = other is {name} && kind == other.kind && (kind == Bound.UNBOUNDED || value == other.value)\n\n\toverride fun hashCode(): kotlin.Int = 31 * kind.hashCode() + if (kind == Bound.UNBOUNDED) 0 else value.hashCode()\n"));
+		}
 		if !statics.is_empty() {
 			let statics: Vec<String> = statics.iter().map(|s| indent_by(s, 2)).collect();
 			body.push(format!("\tcompanion object {{\n{}\t}}\n", statics.join("\n")));
@@ -1922,11 +1995,7 @@ impl<'a> Gen<'a> {
 			}
 			let call = format!("crate::{u_}_hash({rust_self})");
 			let body = checked(&call, &format!("{shown_class}.hashCode"), "ret as jlong");
-			// Bounded too, so the collector never waits on a walk the value's size sets.
-			match object && g.abi.leaf_trait(ty, true) && t.leaf_sized {
-				true => g.leaf_native(&format!("{bare}_hash"), &params, ("jlong", "Long"), &body),
-				false => g.native(&format!("{bare}_hash"), &params, ("jlong", "Long"), &body),
-			}
+			g.native(&format!("{bare}_hash"), &params, ("jlong", "Long"), &body);
 			format!(
 				"\t/** Rust's `Hash`, as `Long.hashCode` folds it. */\n\toverride fun hashCode(): kotlin.Int = {open}\n\t\t_Native.{bare}_hash({arg}).hashCode()\n\t}}\n"
 			)
@@ -1994,8 +2063,22 @@ impl<'a> Gen<'a> {
 				"\t/** A new handle to a clone. */\n\tfun clone(): {class} = handle.hold {{ h -> {class}(_Native.{bare}_clone(h)) }}\n"
 			));
 		}
-		// An opaque value Kotlin holds in a word compares by it, as a value class does; any
-		// other through Rust, passing both values' words, or both encoded.
+		// A custom key calls the Rust traits without overriding ordinary value equality.
+		if !object && opaque.is_none() && self.key_kind(ty) == keys::Kind::Wrapped && !(t.derived_eq && t.derived_hash)
+		{
+			let rust = checked(
+				&format!("crate::{u_}_eq(&r.get(), &r.get())"),
+				&format!("{shown_class}.equals"),
+				"ret",
+			);
+			self.native(&format!("{bare}_eq"), &params, ("jboolean", "Boolean"), &rust);
+			let other = self.write_value(ty, "w", "other");
+			body.push(format!(
+				"\tinternal fun __keyEq(other: {class}): kotlin.Boolean = {open}\n\t\t{other}\n\t\t_Native.{bare}_eq({arg})\n\t}}\n"
+			));
+			body.push(hash_code(self).replace("override fun hashCode()", "internal fun __keyHash()"));
+		}
+		// An opaque value in one word compares by it. The rest compare through Rust.
 		if let Some(opaque) = opaque.filter(|opaque| t.eq && !word(opaque)) {
 			let holders = holders(&opaque);
 			let (params, rust, kt) = match fits(2) {
@@ -2035,10 +2118,7 @@ impl<'a> Gen<'a> {
 				"ret",
 			);
 			let params = [("jlong", "Long"), ("jlong", "Long")];
-			match self.abi.leaf_trait(ty, false) && t.leaf_sized {
-				true => self.leaf_native(&format!("{bare}_eq"), &params, ("jboolean", "Boolean"), &rust),
-				false => self.native(&format!("{bare}_eq"), &params, ("jboolean", "Boolean"), &rust),
-			}
+			self.native(&format!("{bare}_eq"), &params, ("jboolean", "Boolean"), &rust);
 			let hash = hash_code(self);
 			body.push(format!(
 				"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean =\n\t\tother is {class} && handle.hold {{ a -> other.handle.hold {{ b -> _Native.{bare}_eq(a, b) }} }}\n\n{hash}"
@@ -2210,12 +2290,13 @@ impl<'a> Gen<'a> {
 				);
 			}
 		}
+		if self.key_kind(&ty) == keys::Kind::Wrapped {
+			let class = self.qualified(&c);
+			body.push(self.snapshot(&ty, &class, &record.fields, &named));
+		}
 		// A data class compares arrays by identity and floats by their bits, and Rust both by IEEE `==`.
-		// A data class compares a hash collection crossing as a list in order, and Rust in none.
-		if record.fields.iter().any(|f| self.field_contents(&f.ty)) {
-			let fields: Vec<(String, Option<Unordered>)> = (fields.iter().zip(&record.fields))
-				.map(|((field, _), f)| (field.clone(), Unordered::of(&f.ty, Nesting::First)))
-				.collect();
+		if record.fields.iter().any(|f| self.by_contents(&f.ty)) {
+			let fields: Vec<_> = fields.iter().map(|(field, _)| field.clone()).collect();
 			body.push(Self::contents(&name, &fields));
 		}
 		body.extend(java_members.iter().map(|m| indent(m)));
@@ -2231,11 +2312,12 @@ impl<'a> Gen<'a> {
 			true => String::new(),
 			false => format!(" {{\n{}}}", body.join("\n")),
 		};
-		let supers = comparable(record.traits.ord, &name, " : ");
+		let mut supers = comparable(record.traits.ord, &name, " : ");
 		if let Some(opaque) = record.opaque {
 			self.opaque(&c, &name, &opaque, &comment, &supers, &body);
 			return;
 		}
+		self.key_interface(&ty, &mut supers);
 		match fields.is_empty() {
 			true => {
 				let _ = write!(
@@ -2450,7 +2532,17 @@ impl<'a> Gen<'a> {
 			}
 		}
 		let mut members: Vec<String> = body.iter().filter_map(|b| member_name(b)).collect();
+		let wrapped = self.key_kind(&ty) == keys::Kind::Wrapped;
+		let mut supers = if e.plain() {
+			String::new()
+		} else {
+			comparable(e.traits.ord, &name, " : ")
+		};
+		self.key_interface(&ty, &mut supers);
 		if e.plain() {
+			if wrapped {
+				body.push(self.snapshot(&ty, &name, &[], &[]));
+			}
 			members.push("fun of".to_string());
 			members.push("val value".to_string());
 			self.distinct(&rust, &members);
@@ -2485,7 +2577,7 @@ impl<'a> Gen<'a> {
 			let entries = entries.strip_suffix(',').unwrap_or(&entries);
 			let _ = write!(
 				self.types,
-				"{}enum class {name}(internal {open}val value: Int) {{\n{entries};\n\n{}\tcompanion object {{\n{}\t}}\n}}\n\n",
+				"{}enum class {name}(internal {open}val value: Int){supers} {{\n{entries};\n\n{}\tcompanion object {{\n{}\t}}\n}}\n\n",
 				docs(&e.docs, e.deprecated.as_deref(), ""),
 				body.iter().map(|b| format!("{b}\n")).collect::<String>(),
 				statics.join("\n")
@@ -2523,11 +2615,21 @@ impl<'a> Gen<'a> {
 			for (f, field) in variant.fields.iter().zip(&names) {
 				write.push(self.write_value(&f.ty, "w", &format!("v.{field}")));
 			}
+			let pattern = if variant.fields.is_empty() { "" } else { "is " };
+			let branch = match write.as_slice() {
+				[one] => one.clone(),
+				_ => format!("{{\n\t\t\t{}\n\t\t}}", write.join("\n\t\t\t")),
+			};
+			writes.push(format!("\t\t{pattern}{name}.{vname} -> {branch}"));
 			let read: Vec<String> = variant.fields.iter().map(|f| self.read_value(&f.ty, "r")).collect();
 			match variant.fields.is_empty() {
 				true => {
-					variants.push(format!("\tdata object {vname} : {name}()\n"));
-					writes.push(format!("\t\t{name}.{vname} -> {}", write.join("\n\t\t")));
+					let body = if wrapped {
+						format!(" {{\n{}\t}}", indent(&self.snapshot(&ty, &vname, &[], &[])))
+					} else {
+						String::new()
+					};
+					variants.push(format!("\tdata object {vname} : {name}(){body}\n"));
 					reads.push(format!("\t\t{n} -> {name}.{vname}"));
 					glue_reads.push(format!(
 						"\t\t\t{n} => Self {{ tag, u: unsafe {{ std::mem::zeroed() }} }},"
@@ -2535,11 +2637,11 @@ impl<'a> Gen<'a> {
 				}
 				false => {
 					let mut inner: Vec<String> = Vec::new();
-					if variant.fields.iter().any(|f| self.field_contents(&f.ty)) {
-						let fields: Vec<(String, Option<Unordered>)> = (names.iter().zip(&variant.fields))
-							.map(|(field, f)| (field.clone(), Unordered::of(&f.ty, Nesting::First)))
-							.collect();
-						inner.push(indent(&Self::contents(&vname, &fields)));
+					if wrapped {
+						inner.push(indent(&self.snapshot(&ty, &vname, &variant.fields, &names)));
+					}
+					if variant.fields.iter().any(|f| self.by_contents(&f.ty)) {
+						inner.push(indent(&Self::contents(&vname, &names)));
 					}
 					inner.extend(java_members.iter().map(|m| indent_by(m, 2)));
 					if !java_statics.is_empty() {
@@ -2553,10 +2655,6 @@ impl<'a> Gen<'a> {
 					variants.push(format!(
 						"\tdata class {vname}({}) : {name}(){body}\n",
 						fields.join(", ")
-					));
-					writes.push(format!(
-						"\t\tis {name}.{vname} -> {{\n\t\t\t{}\n\t\t}}",
-						write.join("\n\t\t\t")
 					));
 					reads.push(format!("\t\t{n} -> {name}.{vname}({})", read.join(", ")));
 					let payload = abi::payload(&c, &variant.name);
@@ -2589,7 +2687,7 @@ impl<'a> Gen<'a> {
 			self.types,
 			"{}sealed class {name}{} {{\n{}}}\n\n",
 			docs(&e.docs, e.deprecated.as_deref(), ""),
-			comparable(e.traits.ord, &name, " : "),
+			supers,
 			all.join("\n")
 		);
 		self.top.push(format!(
@@ -2700,7 +2798,7 @@ impl<'a> Gen<'a> {
 		let text = format!("{rust}\n\n{}", object.docs);
 		let _ = write!(
 			self.types,
-			"{}class {name} internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable{} {{\n{}}}\n\n",
+			"{}class {name} internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, _HandleBearing{} {{\n{}}}\n\n",
 			docs(text.trim(), object.deprecated.as_deref(), ""),
 			comparable(object.traits.ord, &name, ", "),
 			body.join("\n")
@@ -3217,16 +3315,6 @@ impl<'a> Gen<'a> {
 		self.declare(bare, params, ret, body, false);
 	}
 
-	/// [`Self::native`] for a leaf, as [`Abi::leaf`] proves: `@FastNative`, so ART keeps
-	/// the thread runnable across it rather than switching its state twice, which a call
-	/// that ends in a bounded number of steps and waits on no lock allows. ART binds such a
-	/// method by its name only from Android 12, so `__contract` registers it instead. Where
-	/// the library runs other bodies than the proof saw, a plain native method bound to the
-	/// same function makes the call.
-	fn leaf_native(&mut self, bare: &str, params: &[(&str, &str)], ret: (&str, &str), body: &str) {
-		self.declare(bare, params, ret, body, true);
-	}
-
 	fn declare(&mut self, bare: &str, params: &[(&str, &str)], ret: (&str, &str), body: &str, fast: bool) {
 		let kt: Vec<String> = params
 			.iter()
@@ -3737,6 +3825,20 @@ impl<'a> Gen<'a> {
 			.flat_map(|a| a.jni.iter().copied().zip(a.native.iter().cloned()))
 			.collect();
 		let mut exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
+		// Even a failed borrow calls a Kotlin factory. A primitive JNI
+		// signature alone cannot exclude Box allocation or a borrowed return's
+		// user-defined Clone. Only the flat output path can add an array: its
+		// SetLongArrayRegion writes a fixed number of words without an upcall.
+		let primitive = |ty: &str| {
+			matches!(
+				ty,
+				"()" | "jboolean" | "jbyte" | "jshort" | "jint" | "jlong" | "jfloat" | "jdouble"
+			)
+		};
+		let fast_inputs = function.no_block
+			&& !status
+			&& native_params.iter().all(|(ty, _)| primitive(ty))
+			&& !abi.effectful_glue(function, owner_ty);
 		// A future's call also takes the signal its waker parks, if its first poll pends.
 		let signal = export.future.is_some().then(|| self.fresh("s"));
 		exprs.extend(signal.clone());
@@ -4214,7 +4316,7 @@ impl<'a> Gen<'a> {
 				(true, false) => ("jbyteArray", "ByteArray"),
 				(true, true) => ("jbyteArray", "ByteArray?"),
 			};
-			self.native(&bare, &params, ret, &body.join("\n\t\t"));
+			self.declare(&bare, &params, ret, &body.join("\n\t\t"), fast_inputs && !rest);
 			let (make, r) = (&flat.make, &flat.r);
 			let made = match (rest, flat.option) {
 				(false, false) => format!("{call}.let {{ {make} }}"),
@@ -4274,10 +4376,8 @@ impl<'a> Gen<'a> {
 				rust_pre.join("\n\t\t"),
 				rust_call(&[])
 			);
-			match abi.leaf(function, owner_ty) {
-				true => self.leaf_native(&bare, &params, (jni, native), &body),
-				false => self.native(&bare, &params, (jni, native), &body),
-			}
+			let fast = fast_inputs && !matches!(c_ret, Ty::Handle { .. } | Ty::Waker) && primitive(jni);
+			self.declare(&bare, &params, (jni, native), &body, fast);
 			value = match (&ok, &returned) {
 				(Type::Unit, _) => call,
 				(_, Some(b)) => b.unsigned(&call),
@@ -4758,9 +4858,7 @@ fn zero(native: &str) -> &'static str {
 	}
 }
 
-/// A hash map or set Kotlin holds as its own `Map` or `Set`, whose key's `equals` is Rust's
-/// `Eq`: a `bool`, an integer, a `char` as a `Scalar`, or a `String` as a `Str`, which
-/// compares and hashes its UTF-8 bytes.
+/// The keys and values crossing as a Kotlin map or set.
 enum Native<'t> {
 	/// A `HashMap`'s key and value.
 	Map(&'t Type, &'t Type),
@@ -4771,10 +4869,10 @@ enum Native<'t> {
 /// How `ty` crosses as a [`Native`] map or set, if it does.
 fn native(ty: &Type) -> Option<Native<'_>> {
 	let Type::List(c, inner) = ty else { return None };
-	abi::native_key(c, inner, true)?;
 	Some(match (c, &**inner) {
 		(Collection::HashMap, Type::Tuple(pair)) => Native::Map(&pair[0], &pair[1]),
-		_ => Native::Set(inner),
+		(Collection::HashSet, _) => Native::Set(inner),
+		_ => return None,
 	})
 }
 
@@ -4927,7 +5025,7 @@ fn settable(bare: &str) -> String {
 fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 	match c {
 		Ty::Slot(_) => ("jlong", "Long"),
-		Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
+		Ty::View(_) | Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => unreachable!("only C's `_ref` twins take a `std_ref`"),
 		Ty::Struct(_) | Ty::In(_) if opaque_of(abi, c).is_some_and(|o| one_word(&o)) => ("jlong", "Long"),
 		Ty::Void => ("()", "Unit"),
 		Ty::Bool => ("jboolean", "Boolean"),
@@ -5316,32 +5414,6 @@ fn int_literal(int: Int, v: i128) -> String {
 		Int::I16 if v == i16::MIN as i128 => "Short.MIN_VALUE".to_string(),
 		Int::I32 if v == i32::MIN as i128 => "Int.MIN_VALUE".to_string(),
 		_ => v.to_string(),
-	}
-}
-
-/// Whether `a` and `b`, of the shape `eq`, are equal as Rust's `==` compares them, through
-/// `_eq`; `depth` names the parameters of each lambda inside apart.
-fn equal(eq: &Unordered, a: &str, b: &str, depth: usize) -> String {
-	let (x, y) = (format!("a{depth}"), format!("b{depth}"));
-	let by = |eq: &Unordered| match eq {
-		Unordered::Same => "_eq::same".to_string(),
-		eq => format!("{{ {x}, {y} -> {} }}", equal(eq, &x, &y, depth + 1)),
-	};
-	match eq {
-		Unordered::Same => format!("_eq.same({a}, {b})"),
-		Unordered::Set => format!("_eq.set({a}, {b})"),
-		Unordered::Pairs(value) => format!("_eq.pairs({a}, {b}, {{ it.first }}, {{ it.second }}, {})", by(value)),
-		Unordered::Seq(item) => format!("_eq.seq({a}, {b}, {})", by(item)),
-		Unordered::Map(value) => format!("_eq.map({a}, {b}, {})", by(value)),
-		Unordered::Opt(value) => format!("_eq.opt({a}, {b}, {})", by(value)),
-		Unordered::Wrapped(value) => format!("_eq.some({a}, {b}, {})", by(value)),
-		Unordered::Res(ok, err) => format!("_eq.res({a}, {b}, {}, {})", by(ok), by(err)),
-		Unordered::Tuple(elements) => {
-			let each: Vec<String> = (elements.iter().enumerate())
-				.map(|(k, e)| equal(e, &format!("{a}.{}", ordinal(k)), &format!("{b}.{}", ordinal(k)), depth))
-				.collect();
-			format!("({})", each.join(" && "))
-		}
 	}
 }
 

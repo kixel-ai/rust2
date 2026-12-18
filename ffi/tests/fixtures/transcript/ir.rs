@@ -127,7 +127,13 @@ pub(crate) struct Object {
 	pub(crate) shown: Option<Vec<String>>,
 	pub(crate) args: Vec<Type>,
 	pub(crate) copy: bool,
+	#[serde(default)]
+	pub(crate) send: bool,
+	#[serde(default)]
+	pub(crate) sync: bool,
 	pub(crate) shared: bool,
+	#[serde(default)]
+	pub(crate) opaque: Option<serde_json::Value>,
 	pub(crate) methods: Vec<Function>,
 	pub(crate) traits: Traits,
 	/// The targets it is on.
@@ -142,6 +148,12 @@ pub(crate) struct Callback {
 
 #[derive(Clone, Copy, Default, serde::Deserialize)]
 pub(crate) struct Traits {
+	#[serde(default)]
+	pub(crate) copy: bool,
+	#[serde(default)]
+	pub(crate) borrows: bool,
+	pub(crate) derived_eq: bool,
+	pub(crate) derived_hash: bool,
 	pub(crate) clone: bool,
 	pub(crate) display: bool,
 	pub(crate) debug: bool,
@@ -169,8 +181,39 @@ pub(crate) struct Function {
 	pub(crate) ok: Type,
 	pub(crate) err: Option<Type>,
 	pub(crate) future: bool,
+	#[serde(default)]
+	pub(crate) lends: bool,
+	#[serde(default)]
+	pub(crate) lends_mut: bool,
+	#[serde(default)]
+	pub(crate) lenders: Vec<Arg>,
+	#[serde(default)]
+	pub(crate) loans: Vec<Loan>,
 	pub(crate) access: Access,
 	pub(crate) instance: Option<Instance>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize)]
+pub(crate) enum Arg {
+	Receiver,
+	Param(usize),
+	Unpassed,
+	Static,
+}
+
+#[derive(Clone, serde::Deserialize)]
+pub(crate) struct Loan {
+	pub(crate) lenders: Vec<Arg>,
+	#[serde(default)]
+	pub(crate) converted: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, serde::Deserialize)]
+pub(crate) enum Read {
+	#[default]
+	Borrow,
+	Copy,
+	Take,
 }
 
 #[derive(serde::Deserialize)]
@@ -185,6 +228,8 @@ pub(crate) enum Access {
 		set: bool,
 		#[serde(default)]
 		through: bool,
+		#[serde(default)]
+		read: Read,
 	},
 	Const,
 	Parse,
@@ -202,6 +247,8 @@ pub(crate) enum Receiver {
 pub(crate) struct Param {
 	pub(crate) name: String,
 	pub(crate) ty: Type,
+	#[serde(default)]
+	pub(crate) interned: bool,
 }
 
 #[derive(serde::Deserialize)]
