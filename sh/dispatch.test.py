@@ -124,6 +124,7 @@ class SelectTests(unittest.TestCase):
             (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi", "interop"]),
             (["ffi/release/std.json"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "ffi", "interop"]),
             (["ffi/pack/src/web.rs"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/pack-cli/src/surface.rs"], ["lint", "quest", "package", "ffi"]),
             # The stable generators build rust2-c and rust2-ir, and the drivers build them by path.
             (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "driver", "ffi", "interop"]),
             (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "ffi", "interop"]),
@@ -244,7 +245,7 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
-        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml", "ffi/c/Cargo.toml", "ffi/wasm/Cargo.toml"):
+        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml", "ffi/pack-cli/Cargo.toml", "ffi/c/Cargo.toml", "ffi/wasm/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
@@ -253,7 +254,7 @@ class SelectTests(unittest.TestCase):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
         # Cargo fingerprints ffi package files even outside nightly path dependencies.
-        for path in ("ffi/std/README.md", "ffi/pack/tests/new.rs", "ffi/c/README.md", "ffi/kt/README.md", "ffi/py/README.md",
+        for path in ("ffi/std/README.md", "ffi/pack/tests/new.rs", "ffi/pack-cli/tests/new.rs", "ffi/c/README.md", "ffi/kt/README.md", "ffi/py/README.md",
                      "ffi/js/README.md", "ffi/wasm/README.md", "ffi/node/README.md"):
             with self.subTest(path=path):
                 self.add(path)
@@ -630,10 +631,9 @@ class LaneTests(unittest.TestCase):
                 raise
         return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
 
-    def run_ffi(self, surface, tests, exports):
-        # ffi's lanes: the surface script and `just ffi moq-c ...` for its exports, and
+    def run_ffi(self, tests, exports):
+        # ffi's lanes: `just ffi moq-c ...` for its exports, and
         # `just ffi test` for its tests, through a `just` that runs scripts instead.
-        self.write("ffi/surface/test_surface.py", surface)
         self.write("tests.sh", tests)
         self.write("exports.sh", exports)
         self.write(
@@ -646,11 +646,11 @@ class LaneTests(unittest.TestCase):
         return [line for line in result.stderr.splitlines() if line.startswith("==> refused")]
 
     def test_each_lane_runs_and_names_its_lines(self):
-        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", 'echo exports "$*"\n')
+        result = self.run_ffi("echo tests ok\n", 'echo exports "$*"\n')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface", "[ffi_exports] surface ok"],
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface"],
         )
         self.assertEqual(self.refusals(result), [])
 
@@ -668,15 +668,13 @@ class LaneTests(unittest.TestCase):
                 self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_a_lane_fails_at_any_of_its_commands(self):
-        result = self.run_ffi("raise SystemExit(4)\n", "echo tests ok\n", "echo exports ok\n")
+        result = self.run_ffi("echo tests ok\n", "exit 4\n")
         self.assertEqual(result.returncode, 4, result.stderr)
         self.assertIn("test ffi_exports failed with 4", result.stderr)
-        self.assertNotIn("exports ok", result.stdout)
 
     def test_a_failed_lane_waits_for_the_others(self):
         # The tests lane ends only once the exports lane has failed and exited.
         result = self.run_ffi(
-            "",
             "while [ ! -s failed ]; do sleep 0.1; done\n"
             "while kill -0 $(cat failed) 2>/dev/null; do sleep 0.1; done\n"
             "echo tests ok\ntouch finished\n",
@@ -690,23 +688,23 @@ class LaneTests(unittest.TestCase):
     def test_a_refused_test_runs_the_rest_and_exits_3(self):
         self.host("Linux aarch64")
         self.bound()
-        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", 'echo exports "$*"\n')
+        result = self.run_ffi("echo tests ok\n", 'echo exports "$*"\n')
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertEqual(
             sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface", "[ffi_exports] surface ok"],
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface"],
         )
         self.assertEqual(self.refusals(result), AARCH64)
 
     def test_a_failure_beside_a_refusal_keeps_its_status(self):
         self.host("Linux aarch64")
         self.bound()
-        result = self.run_ffi("", "exit 4\n", "echo exports ok\n")
+        result = self.run_ffi("exit 4\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 4, result.stderr)
         self.assertEqual(self.refusals(result), AARCH64, result.stderr)
 
     def test_a_failure_s_own_3_is_no_refusal(self):
-        result = self.run_ffi("", "exit 3\n", "echo exports ok\n")
+        result = self.run_ffi("exit 3\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("test ffi failed with 3", result.stderr)
 

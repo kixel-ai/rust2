@@ -2,7 +2,7 @@
 
 ## Goal
 
-Close the remaining check-once Rust-type wrapper gaps in `rust2-cpp` (`rs::str`, `rs::path`, `rs::non_zero<T>` for all integer widths, `rs::scalar`, and `rs::duration`) and `rust2-go` (`[N]T` for `[T; N]` and check-once `std.Path`) so invalid values fail once at conversion rather than aborting in Rust or re-checking on every call, with updated `ffi/surface/` snapshots, `--baseline` break detection, and differential tests before `moq` locks v1.
+Close the remaining check-once Rust-type wrapper gaps in `rust2-cpp` (`rs::str`, `rs::path`, `rs::non_zero<T>` for all integer widths, `rs::scalar`, and `rs::duration`) and `rust2-go` (`[N]T` for `[T; N]` and check-once `std.Path`) so invalid values fail once at conversion rather than aborting in Rust or re-checking on every call, with updated `ffi/{cpp,go}/surface/` snapshots, `--baseline` break detection, and differential tests before `moq` locks v1.
 
 Non-goals: changing Swift, Kotlin, Python, or TypeScript check-once wrappers (already landed), dropping `-fno-exceptions -fno-rtti` support in C++, or emitting unchecked-UTF-8 C symbols for public C ABI callers.
 
@@ -25,7 +25,7 @@ Implementation:
   - Add check-once `std.Path` (with `std.PathOf(s string) (std.Path, error)` validating Windows WTF-8 once at construction and infallibly passing on Unix) so calls taking `&Path`/`PathBuf` stop running `checkPath_` (`ffi/go/runtime/ffi_cgo.go:285-305`) and stop adding spurious `error` returns where Rust is infallible.
 - **Baseline lock & verification:**
   - Bump `abi::RULES` and extend `lock.rs::breaks` so pre-change baselines report breaks on affected C++ and Go signatures (as rules 6 does for interned inputs).
-  - Update `ffi/README.md`, `ffi/surface/`, and differential/compile-fail tests in C++ (GCC, Clang, MSVC, including `-fno-exceptions -fno-rtti`) and Go proving invalid inputs fail at wrapper construction and valid wrappers round-trip losslessly.
+  - Update `ffi/README.md`, `ffi/{cpp,go}/surface/`, and differential/compile-fail tests in C++ (GCC, Clang, MSVC, including `-fno-exceptions -fno-rtti`) and Go proving invalid inputs fail at wrapper construction and valid wrappers round-trip losslessly.
 
 ## Required
 

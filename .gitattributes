@@ -12,6 +12,7 @@ ffi/py/runtime/** text eol=lf
 ffi/swift/runtime/** text eol=lf
 ffi/wasm/runtime/** text eol=lf
 ffi/std/** text eol=lf
+ffi/*/surface/** text eol=lf
 # The Python and Kotlin generators embed this shared source in their runtimes, and so in
 # their contract hashes.
 ffi/path_components.rs text eol=lf
