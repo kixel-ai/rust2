@@ -113,11 +113,13 @@ private class Script(lines: List<String>) {
 			"meter_reset" -> when (val meter = at<MeterRef>(a[0])) {
 				is Meter -> meter.reset()
 				is BorrowedMeterMut -> meter.reset()
-				is BorrowedMeter -> try {
-					meter.count()
+				is BorrowedMeter -> {
+					try {
+						meter.count()
+					} catch (e: IllegalStateException) {
+						if (e.message?.endsWith(" is closed") == true) throw e
+					}
 					error("meter_reset: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one")
-				} catch (_: IllegalStateException) {
-					error("Meter is closed")
 				}
 			}.let { "ok" }
 			"drop" -> at<AutoCloseable>(a[0]).close().let { "ok" }
