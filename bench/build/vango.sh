@@ -6,7 +6,7 @@
 # measures moq's test-build, test-run, and test-edit with unified test binaries against per-target links.
 # tokio and quinn compare cargo, cargo with vango-shim, and vango, including cross-root vango reuse.
 # Usage: vango.sh [moq|rust2|rind|tokio|quinn|moq-pro|links]... (default: moq rust2)
-#        vango.sh --cold-pairs N [moq|rust2]... (alternate order at Cargo's dev opt-level)
+#        vango.sh --cold-pairs N [--count] [moq|rust2]... (alternate order at Cargo's dev opt-level)
 #
 # moq is moq.toml's build_rev with corpus.toml's test packages. rust2 is this checkout's vango crates. Results land in
 # .tmp/vango-bench/<name>/report.md or .tmp/vango-bench/cold-pairs/<name>/report.md.
@@ -22,12 +22,23 @@ fi
 # shellcheck source=bench/build/vango-lib.sh
 source "$bench/vango-lib.sh"
 
+counters=false
 pairs=0
 if [[ ${1:-} == --cold-pairs ]]; then
     [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || die "--cold-pairs needs a positive integer"
     pairs=$2
     pair_flags=${RUSTFLAGS:-}
     shift 2
+    if [[ ${1:-} == --count ]]; then
+        shift
+        counters=true
+        (($(</proc/sys/kernel/perf_event_paranoid) <= 1)) || die "counting kernel instructions needs perf_event_paranoid <= 1"
+        export LC_ALL=C
+        cgroup=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+        [[ -w $cgroup ]] || die "--count needs a delegated scope (see vango-tail.sh)"
+        # shellcheck source=bench/build/vango-count.sh
+        source "$bench/vango-count.sh"
+    fi
 fi
 
 # Cargo's own environment, as an outer cargo or cache shim set it, would change what either tool builds.
@@ -79,20 +90,51 @@ corpus() {
     (cd "$src" && cargo fetch --locked -q)
 }
 
+# Use the same cgroup CPU and unscaled user + kernel counters as vango-shim.sh.
+count_build() {
+    local label=$1
+    shift
+    mkdir "$cgroup/build"
+    # shellcheck disable=SC2016 # The build shell joins its own cgroup.
+    measure_raw "$label" instructions bash -ec 'echo "$BASHPID" >"$1/cgroup.procs"; shift; exec "$@"' build "$cgroup/build" "$@"
+    cpu build >"$scratch/$label.cpu"
+    instructions "$scratch/$label.perf" >"$scratch/$label.giga"
+}
+
 run_pairs() {
-    local round tool order
+    local round tool order socket runner=measure
+    if $counters; then
+        local -x CARGO_BUILD_JOBS=32 XDG_CACHE_HOME=$scratch/xdg
+        runner=count_build
+    fi
     local -x CARGO_PROFILE_DEV_OPT_LEVEL=0
     if [[ -n $pair_flags ]]; then local -x RUSTFLAGS=$pair_flags; fi
     for ((round = 1; round <= pairs; round++)); do
         order=(vango cargo)
         if ((round % 2 == 0)); then order=(cargo vango); fi
-        start "cold-$round"
+        if $counters; then
+            rm -rf "$scratch/xdg"
+            store=$(mktemp -d "$HOME/.cache/vango-tail.XXXXXX")
+            socket=$sockets/vango.sock
+            start_daemon
+        else
+            socket=$sockets/cold-$round.sock
+            start "cold-$round"
+        fi
         for tool in "${order[@]}"; do
             if [[ $tool == cargo ]]; then
-                measure "cargo $round" env CARGO_TARGET_DIR="$scratch/cargo-target" cargo test --timings --no-run --locked "${packages[@]}"
+                "$runner" "cargo $round" env CARGO_TARGET_DIR="$scratch/cargo-target" cargo test --timings --no-run --locked "${packages[@]}"
                 mv "$scratch/cargo-target/cargo-timings/cargo-timing.html" "$scratch/cargo-$round.html"
             else
-                measure "vango $round" "${vango[@]}" --socket "$sockets/cold-$round.sock"
+                "$runner" "vango $round" "${vango[@]}" --socket "$socket"
+                if $counters; then
+                    "$release/vangod" --socket "$socket" flush >/dev/null
+                    stop_daemon
+                    cpu daemon >"$scratch/daemon $round.cpu"
+                    instructions "$scratch/daemon.perf" >"$scratch/daemon $round.giga"
+                    mv "$scratch/daemon.perf" "$scratch/daemon $round.perf"
+                    rm -rf "$store" "$socket"
+                fi
                 (cd "$src" && "$release/vango" explain --json) >"$scratch/cold-$round.json"
                 cp "$src/target/vango/debug/vango-tests.json" "$scratch/launch-$round.json"
                 jq -e '(.incomplete == false) and (.actions | length > 0) and
@@ -182,12 +224,14 @@ run_corpus() {
     local vango=("${lint[@]}" --no-clippy --allow-warnings)
     local a=(--socket "$sockets/a.sock") b=(--socket "$sockets/b.sock")
 
-    {
-        echo "# vango on $name, $(date -u +%F)"
-        echo
-        echo "| run | instructions (G) | CPU-s | daemon CPU-s | wall s |"
-        echo "| --- | ---: | ---: | ---: | ---: |"
-    } >"$report"
+    if ! $counters; then
+        {
+            echo "# vango on $name, $(date -u +%F)"
+            echo
+            echo "| run | instructions (G) | CPU-s | daemon CPU-s | wall s |"
+            echo "| --- | ---: | ---: | ---: | ---: |"
+        } >"$report"
+    fi
     if ((pairs)); then
         run_pairs
         return

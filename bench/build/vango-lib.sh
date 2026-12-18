@@ -174,12 +174,10 @@ counted() {
     awk -F, '$3 ~ /instructions/ { sum += $1 } END { print sum + 0 }' "$scratch/$1.perf"
 }
 
-# Usage: measure <label> <command>...; appends a row to the report.
-measure() {
-    local label=$1 json=$scratch/$1.json log=$scratch/$1.log before after instructions
-    shift
-    local events=${perf_events:-instructions:u} cpu=null
-    before=$(daemon_cpu)
+# Time one command and retain its raw counters for either report format.
+measure_raw() {
+    local label=$1 events=$2 json=$scratch/$1.json log=$scratch/$1.log
+    shift 2
     sync
     # perf stat counts the build's processes, which inherit its counters. hyperfine's own count reads one PMU,
     # so on a hybrid CPU it misses every instruction an efficiency core ran, where perf stat lists each core
@@ -187,6 +185,15 @@ measure() {
     hyperfine --style none --runs 1 --export-json "$json" --output "$log" --shell none \
         "perf stat --no-scale -x, -e $events -o $(printf '%q' "$scratch/$label.perf") -- bash -c $(printf '%q' "cd $(printf '%q' "$src") && { $(printf '%q ' "$@"); } 2>&1")" ||
         { tail -40 "$log" >&2 && die "$label failed"; }
+}
+
+# Usage: measure <label> <command>...; appends a row to the report.
+measure() {
+    local label=$1 json=$scratch/$1.json before after instructions
+    shift
+    local events=${perf_events:-instructions:u} cpu=null
+    before=$(daemon_cpu)
+    measure_raw "$label" "$events" "$@"
     after=$(daemon_cpu)
     instructions=$(counted "$label")
     if [[ $events == *,task-clock ]]; then

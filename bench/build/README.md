@@ -838,7 +838,122 @@ For each link action, subtract the largest `end_ns` of its direct members (`deps
 
 The remaining groups had 4, 8 and 9 members. The nine-member group finished compiling 7.02 / 6.88 s early and had the longest GNU link at 4.75 / 4.69 s. Membership still depends on later captured flags, constructor-bearing archives and symbol collisions. A matching member can join, split the group or change its name. Starting only the seven proven links early would leave the longest link after compilation, even before considering competition for CPU.
 
+#### Compiler time after the native build
+
+On 2026-12-17 UTC on shared Fedora x86-64 (Ryzen 9 9950X, stock rustc 1.98.1), five alternating [cold pairs](#cold-test-builds-at-the-same-optimization-level) per corpus and linker used opt-level 0 and the [GNU and bundled LLD flags](#serial-archives-and-final-links). All 40 builds succeeded. All 20 Vango traces were cold and complete. Within each series, ordered dependencies, link groups and launch isolation stayed identical. Times are medians (ranges) in seconds. Compute the ratio within each pair before taking the median. The final column starts at the last compile and ends at the last link.
+
+| Linker | Corpus | Cargo | Vango | Vango / Cargo | Vango final phase |
+| --- | --- | ---: | ---: | ---: | ---: |
+| LLD | rust2 | 24.79 (17.29–28.15) | 22.94 (19.93–33.23) | 1.152 (0.877–1.261) | 0.89 (0.64–1.03) |
+| GNU | rust2 | 21.15 (19.60–27.32) | 27.37 (24.01–33.53) | 1.294 (0.879–1.498) | 2.10 (2.00–2.46) |
+| LLD | moq | 63.71 (52.38–109.12) | 59.95 (58.97–104.95) | 1.059 (0.720–1.126) | 5.94 (4.47–6.95) |
+| GNU | moq | 48.57 (44.11–52.55) | 51.11 (48.27–65.21) | 1.094 (0.994–1.241) | 6.09 (5.19–13.65) |
+
+To compare the same interval despite different clock origins, subtract the finish of the aws-lc-sys script run from each finish in the [matched units](#matched-compiler-and-build-script-timings). Cargo uses `start + duration`, Vango uses `end_ns`. The last column pairs the differences before summarizing.
+
+| rust2 endpoint | Linker | Cargo | Vango | Vango minus Cargo |
+| --- | --- | ---: | ---: | ---: |
+| vango-exec library | LLD | 7.97 (5.83–9.60) | 6.62 (5.99–10.01) | +0.16 (−2.98 to +2.04) |
+| vango binary | LLD | 15.82 (9.93–15.89) | 11.31 (10.04–17.10) | +0.11 (−4.52 to +1.28) |
+| vango-exec library | GNU | 6.43 (6.09–7.36) | 6.83 (6.34–9.03) | +0.74 (−1.02 to +2.37) |
+| vango binary | GNU | 13.27 (12.00–14.12) | 13.75 (11.63–14.87) | +0.40 (−2.49 to +1.68) |
+
+For the split below, temporarily time the `process::run` call in `exec::compile` with `Instant`, then from its return through preparation of the final `Built`. This second interval includes output discovery, path scanning, hashing, observations and submission, excluding asynchronous uploads. Within the first interval time the metadata callback from opening the rmeta through sending its digest. Join by graph index to trace action id. Keep the instrumented release binary unchanged across all rounds. Cargo reports a whole unit duration including its link, while Vango captures test objects for a separate link.
+
+| rust2 unit | LLD child s | LLD after child ms | GNU child s | GNU after child ms |
+| --- | ---: | ---: | ---: | ---: |
+| vango-cache | 1.93 (1.66–2.82) | 12 (10–292) | 2.07 (1.79–2.77) | 13 (9–225) |
+| vango-exec | 1.50 (1.41–2.12) | 11 (9–135) | 1.47 (1.35–1.88) | 11 (9–224) |
+| vango binary | 4.86 (4.02–6.98) | 36 (31–104) | 5.72 (5.24–6.86) | 40 (38–52) |
+| build integration test | 1.47 (1.27–1.65) | 8 (6–62) | 1.35 (1.29–2.02) | 7 (7–8) |
+
+Releasing vango-cache metadata took 0.69 ms (0.60–0.77) with LLD and 0.74 ms (0.67–0.87) with GNU. The binary waits for the full vango-exec archive. The script-to-binary difference changed sign with both linkers. The repeatable cost comes later. Cargo started the integration test alongside the binary. Vango needed the binary digest first, then the test compile and final phase together took several seconds. Neither faster metadata publication nor eliminating the binary's output processing would recover those seconds.
+
+On moq, follow the latest metadata edge into reqwest through hyper-rustls. In all ten Vango runs tokio-rustls released after hyper-util, by 0.03–5.40 s with LLD and 0.14–2.09 s with GNU. Cargo's frontend sections put hyper-util later in two GNU runs, by 0.03 and 0.06 s. From the native script finish to reqwest completion, paired differences were −0.85 s (−1.13 to +1.50) with LLD and +0.41 s (−0.34 to +2.71) with GNU. Neither series isolates a consistent native build penalty.
+
+The last moq-net test compiler ran for 30.74 s (28.13–53.65) with LLD and 25.22 s (24.31–28.42) with GNU. Processing after the child took 2.68 s (0.19–3.14) and 0.10 s (0.06–1.16) respectively. Timing from the call to `embedded_roots` through `files_digest` in the GNU series accounted for 36 ms (32–81). The longest post-compile stall in that series came after hashing. The final link phase remains a larger repeatable cost.
+
+A separate replay used the 18 captured moq-net test objects and link spec (151 MiB) from the first moq LLD run. Alternate 12 times between scanning the files for the four absolute roots followed by BLAKE3 `update_reader`, and feeding each new read into BLAKE3 inside the same 64 KiB scan loop, excluding the overlap. Assert identical per-file digests and root matches. Neither found a root. Two passes took 44.57 ms (41.69–52.32) and one took 45.49 ms (44.00–1049.03), including the first read. There was no repeatable win. Even the entire median two-pass replay is under 0.1% of the moq LLD build. This replay cannot explain multi-second stalls during a live build.
+
+#### Inside the last grouped link
+
+On the same Fedora host on 2026-12-17 UTC, run the [cold pairs](#cold-test-builds-at-the-same-optimization-level) with each [linker](#serial-archives-and-final-links) separately under `taskset -c 0-31`. We ran two pairs, then three more with replay capture, alternating within each batch. Both tools built the same sources at dev opt-level 0. All 40 builds succeeded. The 20 Vango traces were cold and complete. Ordered dependencies, group membership and isolation matched within each series. The last link always contained nine targets, led by vango on rust2 and moq_crypto on moq.
+
+To reproduce the breakdown, take temporary monotonic timestamps in [link()](/vango/crates/vango/src/link.rs) and match the output basename to the launch table. Select the link with the latest `end_ns`. Start the phase at the last non-link `end_ns`. Gap ends at the link's `start_ns`. Setup includes key construction, lookup and token acquisition. Time the dispatcher through the C compiler's exit, sum the `rename_main` calls, then time the final `run` and its returned child CPU. Time `inputs.observe` separately from listing the inputs and recording the executable. Cross-check the intervals against the action wall and CPU totals. Values are medians (ranges), calculated independently.
+
+| Corpus and linker | Cargo s | Vango s | Paired Vango/Cargo | Final phase ms | Driver wall ms | Driver CPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 GNU | 25.87 (23.44–26.98) | 32.75 (25.54–47.86) | 1.369 (1.090–1.850) | 2,997 (2,206–3,356) | 2,174 (1,819–2,939) | 2,124 (1,801–2,872) |
+| rust2 LLD | 20.89 (19.44–47.81) | 27.18 (25.88–42.12) | 1.278 (0.881–1.394) | 861 (704–1,931) | 643 (506–773) | 633 (471–755) |
+| moq GNU | 71.19 (54.26–80.45) | 71.85 (63.94–91.57) | 1.023 (0.798–1.324) | 7,290 (5,771–13,470) | 5,998 (5,170–9,850) | 5,643 (5,117–6,595) |
+| moq LLD | 66.01 (60.98–71.83) | 69.28 (63.52–106.11) | 1.050 (0.978–1.477) | 5,157 (2,665–12,167) | 1,851 (1,486–6,319) | 1,719 (1,367–2,292) |
+
+| Corpus and linker | Gap ms | Setup ms | Dispatcher ms | Rewrite ms | Input verification ms | Record ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 GNU | 111 (106–129) | 4 (2–568) | 46 (36–423) | 18 (3–23) | 50 (13–402) | 13 (10–38) |
+| rust2 LLD | 102 (88–173) | 4 (2–162) | 36 (30–861) | 26 (13–34) | 46 (41–69) | 14 (12–15) |
+| moq GNU | 713 (431–1,195) | 38 (13–557) | 97 (53–287) | 71 (28–164) | 38 (21–1,441) | 35 (32–62) |
+| moq LLD | 652 (489–1,609) | 38 (13–844) | 57 (44–552) | 55 (26–148) | 1,444 (125–3,011) | 37 (34–45) |
+
+The driver occupied a median 91% of the GNU phase on rust2 and 86% on moq. With LLD the shares were 70% and 52%. Argument preparation outside the rewrites took at most 25 ms. Reading the input list and enqueueing the cache write each took under 2 ms. Input verification, which checks file digests and change times, varied even with the same input counts (335 on rust2 and 453 on moq). These runs do not isolate the cause of that variation.
+
+For a separate replay, retain the last group's scratch directory, driver arguments and environment before cleanup. Run the driver from the same workspace with a fresh output path. GNU ld's `-Wl,--stats` reported 1.87 s on rust2 and 6.27 s on moq. For bundled LLD, add `-Wl,--time-trace=<path>` on a single-threaded replay. Writing the output took 172 of 477 ms on rust2 and 381 of 1,243 ms on moq. Parsing inputs took 70 and 219 ms. Each replay produced the original executable's SHA-256.
+
+Alternate five pairs of the same LLD command, replacing only `-Wl,--threads=1` with `-Wl,--threads=2` in the second arm. Time through child exit and subtract child user plus system CPU counters across each call. All 20 outputs matched the originals. Positive paired differences favor two threads.
+
+| Corpus | One thread ms | Two threads ms | Paired wall saving ms | Paired CPU saving ms |
+| --- | ---: | ---: | ---: | ---: |
+| rust2 | 519 (487–1,301) | 408 (389–522) | 130 (91–778) | 0 (−12 to 251) |
+| moq | 1,568 (1,204–2,320) | 1,075 (835–2,109) | 369 (−639 to 1,431) | 144 (−754 to 785) |
+
+The paired median savings would recover about 0.5% of each median cold build if they carried over unchanged. Two threads lost two moq pairs. The isolated replays have no other groups competing for job tokens and cannot establish a whole-build win. Keep the single-thread policy.
+
+#### Time after the scheduling barriers
+
+The [input verification experiment](https://github.com/kixel-ai/rust2/pull/1963) repeated five Vango builds per linker on moq. For the same 453 names, verification took a median 135 ms with LLD and 75 ms with GNU, 0.15% and 0.10% of command wall time. Median off-CPU time was 43 and 21 ms. The earlier LLD median of 1.44 s did not repeat. Keep digest memoization and change-time checks.
+
+Reanalyze the retained runs with [vango-tail.py](vango-tail.py). Pass one corpus and one linker's directories in batch order, for example `python3 -I bench/build/vango-tail.py rust2 timed-lld/rust2 extra-lld/rust2`. Use `--vango-only` for the verification directories. The JSON gives each pair in run order and each group's timestamps in ns. Summary arrays give the median, minimum and maximum. Compute differences and ratios within pairs before summarizing.
+
+Split rust2 at the end of the vango binary and moq at the start of the moq_net library test compile. Cargo's tail runs through the largest unit start plus duration, including inline links. Vango's runs through the last link finish. Overhead is raw Hyperfine command wall minus the last action's finish timestamp. It includes any startup outside each trace's clock as well as finalization. Cargo's timestamps have 10 ms precision. For parity, Vango needs a lead at the split equal to its tail plus overhead less Cargo's tail plus overhead. A negative lead permits a later split.
+
+[Execution](/vango/crates/vango/src/exec.rs) finishes the compile schedule before preparing test links. Check each edge at metadata release for metadata readers and at completion otherwise. For every group record latest member finish M, last non-link finish C, link start S and finish E. C−M measures waiting for unrelated compiles. S−C includes preparation and dispatch. Token wait is inside D = E−S. [Explain's](/vango/crates/vango/src/explain.rs) dependency-chain work excludes waits and gaps.
+
+Take the largest E across groups. Zero preparation would finish at C + max(D). Immediately knowing all groups would finish at max(C, max(M + D)). Both hold durations fixed, including waits. Recompute the maximum each time because a different link can finish last. The second bound ignores competition and requires foreknowledge of later inputs, so it cannot justify changing grouping or isolation.
+
+Medians in seconds except token waits in µs. The barrier, preparation and wait columns describe the latest-finishing link. Both savings are reductions in whole-build time. Gap is paired Vango minus Cargo wall. Priority uses the two [priority pairs](#jobserver-priority-and-test-group-readiness), Compiler and Link the five pairs each above, Verification the five Vango-only runs. Each paired batch started with Vango and alternated.
+
+| Series | Cargo tail | Vango tail | Cargo overhead | Vango overhead | C−M | S−C | Wait µs | Zero saving | Immediate saving | Gap | Required lead |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Priority rust2 LLD | 0.000 | 1.751 | 0.044 | 0.121 | 0.000 | 0.071 | 1.06 | 0.071 | 0.071 | 2.899 | 1.828 |
+| Priority rust2 GNU | 0.000 | 2.950 | 0.026 | 0.112 | 0.000 | 0.076 | 0.81 | 0.076 | 0.076 | 3.755 | 3.037 |
+| Priority moq LLD | 23.445 | 24.872 | 0.074 | 0.284 | 7.219 | 0.331 | 3.41 | 0.331 | 0.836 | 2.541 | 1.636 |
+| Priority moq GNU | 25.840 | 29.486 | 0.066 | 0.284 | 6.946 | 0.582 | 3.65 | 0.582 | 1.699 | 5.092 | 3.864 |
+| Compiler rust2 LLD | 0.000 | 2.383 | 0.060 | 0.185 | 0.000 | 0.093 | 1.74 | 0.093 | 0.093 | 2.635 | 2.515 |
+| Compiler rust2 GNU | 0.000 | 3.419 | 0.081 | 0.141 | 0.000 | 0.092 | 1.71 | 0.092 | 0.092 | 6.222 | 3.472 |
+| Compiler moq LLD | 31.680 | 39.204 | 1.389 | 0.892 | 11.478 | 1.018 | 3.28 | 1.018 | 2.428 | 4.503 | 9.271 |
+| Compiler moq GNU | 30.080 | 31.368 | 0.076 | 0.297 | 8.295 | 0.464 | 2.91 | 0.464 | 1.742 | 4.158 | 2.338 |
+| Link rust2 LLD | 0.000 | 2.760 | 0.048 | 0.150 | 0.000 | 0.102 | 0.99 | 0.102 | 0.102 | 5.809 | 2.565 |
+| Link rust2 GNU | 0.000 | 4.797 | 0.063 | 0.186 | 0.000 | 0.111 | 1.08 | 0.111 | 0.111 | 8.826 | 5.422 |
+| Link moq LLD | 37.010 | 40.755 | 0.447 | 0.819 | 13.214 | 0.652 | 6.19 | 0.652 | 1.742 | 3.272 | 6.296 |
+| Link moq GNU | 45.790 | 38.979 | 0.094 | 0.440 | 12.430 | 0.713 | 1.63 | 0.713 | 2.089 | 1.593 | -6.886 |
+| Verification moq LLD | — | 37.561 | — | 0.346 | 12.223 | 0.505 | 1.63 | 0.505 | 0.926 | — | — |
+| Verification moq GNU | — | 40.560 | — | 0.457 | 11.392 | 0.537 | 7.46 | 0.537 | 2.653 | — | — |
+
+Cargo finished rust2 at the binary in all 24 pairs. Vango still needed the binary digest for integration-test lookup, then compilation and linking. Its last group always contained the last compile. Even foreknowledge buys only the preparation interval. In the Link series Vango needed a median 2.565 s lead with LLD and 5.422 s with GNU including overhead. It reached the binary 2.452 and 3.325 s later at the paired median. The serial tail explains only part of the gap.
+
+On moq another link becomes limiting if the nine-member group moves earlier. In the Link series the paired tail difference ranged from +1.74 to +15.28 s with LLD and −10.79 to +17.49 s with GNU. Even zero preparation leaves median wall gaps of 2.62 and 1.10 s respectively. Every matched series has a positive median residual after zero preparation. Stop profiling preparation. Shared-host variation, including a 12.93 s Vango command residual, leaves parity open.
+
+For the next run reserve a quiet Linux host with a systemd user manager, delegated cgroup v2 and `kernel.perf_event_paranoid <= 1`. Check `quest gate admit --probe` for other running commands before starting.
+
+```bash
+QUEST_GATE_STAGE=finish nix develop .#build-experiments --command quest gate bench/build/vango-tail.sh
+```
+
+This runs ten alternating pairs per corpus and linker with stock rustc, 32 jobs, dev opt-level 0, fresh targets, an empty digest memo and a fresh daemon per pair. It uses the [shim benchmark's](vango-shim.sh) cgroup CPU seconds and unscaled user plus kernel instructions in billions for each build and the daemon separately. Daemon accounting includes startup, flush and shutdown outside command wall. The script moves each corpus from the ordinary cold-pair scratch path to a private `.tmp/tails.*/<linker>/` and saves the analysis as `<corpus>.json` there. To regenerate it use `python3 -I bench/build/vango-tail.py --count moq <directory>/moq`.
+
 ### Cold builds with normal defaults
+
+One separate pair per corpus on the same Fedora host omitted the opt-level override and explicit linker flags. Cargo and Vango respectively took 32.8 and 47.7 s on rust2 (454G and 827G user instructions) and 90.6 and 94.6 s on moq (973G and 1904G). These runs overlapped other builds. The instruction counts exclude daemons and show the extra work under Vango's default profile.
 
 Keep these results separate from scheduling parity. Vango optimizes third-party code for warm runs. One default-profile vango run per corpus did more work. On moq it ran 853 actions, including two builds of `object_store` with identical features at different optimization levels. On rust2 it ran 243 actions and the SQLite build script took 16.3 s with `OPT_LEVEL=1`. These samples identify different work and cannot establish a speedup.
 
@@ -1529,3 +1644,18 @@ The stages map onto upstream's levers:
 - **link**: the rlib archive or the final link, where mold and wild apply.
 
 Units rebuilt only for a dependency are what relinking without rebuilding would skip, so their critical-path seconds, less the final link, bound that saving.
+
+#### Quiet-host ten-pair run (Vango with Clippy; not matched)
+
+On 2026-12-18 UTC on quiet `desktop` (x86-64 Linux), `vango-tail.sh` ran ten alternating cold pairs per corpus and linker at dev opt-level 0. Odd pairs ran Vango first and even pairs Cargo first. Each linker ran in its own ten-pair batch. All 80 builds completed, and all 40 Vango traces were complete and cold.
+
+**Not a matched stock-rustc comparison:** this run executed after `#1961` made Clippy with denied warnings the `vango test` default, while a merge had dropped `--no-clippy --allow-warnings` from `vango.sh`. Vango therefore compiled workspace crates through `clippy-driver` (running lint passes with MIR optimizations disabled) while Cargo ran stock `rustc`. Do not use the table below as stock-rustc parity evidence or as a baseline for the follow-up barrier-removal PR; rerun `vango-tail.sh` with the restored `--no-clippy --allow-warnings` flags on a quiet Linux host for a matched baseline. The ratio and differences below are computed per pair before taking the median. Wall times are seconds, with ranges in parentheses.
+
+| Linker | Corpus | Cargo (rustc) wall | Vango (Clippy) wall | Vango − Cargo | Vango / Cargo |
+| --- | --- | ---: | ---: | ---: | ---: |
+| LLD | rust2 | 17.15 (15.76–22.15) | 21.07 (19.47–23.34) | +3.73 (+0.48–+6.24) | 1.226 (1.022–1.365) |
+| LLD | moq | 44.21 (39.66–56.24) | 49.94 (42.73–54.98) | +4.82 (−10.51–+10.22) | 1.110 (0.813–1.235) |
+| GNU | rust2 | 17.20 (16.76–19.49) | 21.37 (21.10–22.38) | +4.13 (+2.01–+5.54) | 1.241 (1.103–1.329) |
+| GNU | moq | 46.60 (43.52–69.66) | 53.68 (47.98–79.35) | +7.22 (+2.19–+13.20) | 1.153 (1.043–1.245) |
+
+In that Vango-with-Clippy run, zero-preparation and early-readiness bounds for rust2 were identical at 0.122 s (LLD) and 0.103 s (GNU); for moq, zero-preparation savings were 0.467 s (LLD) and 0.482 s (GNU), and early-readiness bounds were 0.880 s (LLD) and 1.972 s (GNU). Median CPU seconds for Cargo (rustc) versus Vango (Clippy) plus daemon were 153.5 versus 165.4 (LLD rust2), 352.0 versus 382.8 (LLD moq), 161.5 versus 164.2 (GNU rust2), and 405.9 versus 416.8 (GNU moq). Median retired instructions in billions were 991.1 versus 1,072.2, 2,124.6 versus 2,323.8, 1,066.1 versus 1,120.5, and 2,400.8 versus 2,522.6 in the same order. Cold-build parity remains open pending a matched stock-rustc quiet-host rerun.
