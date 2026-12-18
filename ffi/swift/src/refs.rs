@@ -350,6 +350,11 @@ extension {protocol} where Self: ~Copyable & ~Escapable {{
 				format!("{mode} some {tag}Ref{suffix} & ~Copyable")
 			}
 			_ => {
+				if let Lent::Value(t) = lent {
+					let conversion = camel(self.abi.value_conversions(t).0);
+					arg.exprs.push(format!("asRef_{conversion}({name}).raw"));
+					return (format!("{mode} Ref{suffix}<{}>", self.tag(lent)), arg);
+				}
 				let raw = if m == Mutability::Mut {
 					format!("{name}.shared.raw")
 				} else {
