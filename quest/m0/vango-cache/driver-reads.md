@@ -15,7 +15,3 @@ Invalidate previous unsafe script discoveries and results in both the shim and V
 ## Closes
 
 - [#1911](https://github.com/kixel-ai/rust2/issues/1911)
-
-## Related
-
-- [Cold build overhead](/quest/m0/vango-cache/cold-overhead.md) - optimizes the same executor independently

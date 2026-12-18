@@ -588,6 +588,21 @@ A dependency dylib could still help non-exempt launchers like this T3 service. O
 
 ## vango against cargo
 
+### Cold overhead on the shim
+
+On 2026-12-18, quiet `desktop` Linux x86_64 CPUs 0–7 ran ten alternating pairs of `vango-shim.sh --jobs 8`, with and without `--empty-memos`. Every cold leg stored 599 actions and 382 blobs with zero hits. CPU and instruction totals include the daemon and detached work.
+
+| Memos | Metric | Uncached median | Cold median | Paired median | Middle 50% | Range |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| warm | Wall (s) | 22.368 | 23.109 | 1.0497× | 0.9885–1.0686 | 0.8474–1.0962 |
+| warm | CPU (s) | 124.036 | 129.504 | 1.0565× | 1.0520–1.0587 | 1.0283–1.0780 |
+| warm | Instructions (G) | 1039.968 | 1088.237 | 1.0545× | 1.0540–1.0550 | 1.0518–1.0555 |
+| empty | Wall (s) | 23.496 | 24.061 | 1.0629× | 1.0547–1.0870 | 0.8836–1.1031 |
+| empty | CPU (s) | 127.787 | 135.031 | 1.0665× | 1.0587–1.0799 | 1.0072–1.0890 |
+| empty | Instructions (G) | 1039.932 | 1092.665 | 1.0593× | 1.0591–1.0596 | 1.0578–1.0618 |
+
+The warm-memo wall median is 1.0497× and the empty-memo wall median is 1.0629×. The maintainer accepted these quiet-host results and closed the cold-overhead quest.
+
 [vango.sh](vango.sh) builds a corpus's tests with `cargo test --no-run` and then with [vango](/vango/README.md): cold on an empty daemon, a no-op rebuild, a wiped target restored from the same daemon, a wiped target restored by a second, empty daemon through the first one's hub, a `clippy-driver` run after the plain one, and a deny run of it into a wiped target. It then runs every test under `cargo test` and `vango test` and compares each test's outcome, keyed by its target, with [vango-parity.py](vango-parity.py), which fails the script when either run crashes, their exit statuses differ, either logs no tests, or any outcome differs. `moq` is the corpus pin's test packages; `rust2` is this checkout's vango crates. The daemons run outside the measured command, so their CPU time is a column of its own and not in the instruction count.
 
 Run `nix develop .#build-experiments --command quest gate bench/build/vango-socket.test.sh target/debug` after building `vangod` to check both daemons and socket cleanup from a long checkout path.
