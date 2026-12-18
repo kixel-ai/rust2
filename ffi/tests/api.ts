@@ -28,6 +28,7 @@ import * as ClashNotch from "./web/ClashNotch.ts";
 import * as ClashShift from "./web/ClashShift.ts";
 import * as Counter from "./web/Counter.ts";
 import * as Countdown from "./web/Countdown.ts";
+import * as Der from "./web/Der.ts";
 import * as Digest from "./web/Digest.ts";
 import * as Error_ from "./web/Error_.ts";
 import * as Feed from "./web/Feed.ts";
@@ -241,6 +242,17 @@ async function cancelled(promise: Promise<unknown>, what: string): Promise<void>
 		await within(promise, what);
 	} catch (e) {
 		check(e instanceof std.Cancelled, `${what}: ${String(e)}`);
+		return;
+	}
+	check(false, what);
+}
+
+/** `promise` rejects with exactly `reason`, or with what `is` accepts. */
+async function rejectsWith(promise: Promise<unknown>, reason: unknown, what: string, is = (e: unknown) => Object.is(e, reason)): Promise<void> {
+	try {
+		await within(promise, what);
+	} catch (e) {
+		check(is(e), `${what}: ${String(e)}`);
 		return;
 	}
 	check(false, what);
@@ -536,6 +548,31 @@ export function numbers(what: std.Str, n: Numbers.Numbers): void {
 
 /** What the transcript's script says only in Rust: the binding's own errors. */
 export function checks(): void {
+	{
+		const source = Uint8Array.of(1, 2);
+		const snapshot = new std.StaticBytes(source);
+		source[0] = 9;
+		const out = new Uint8Array(4);
+		std.staticBytesInto(snapshot, out, 1);
+		check(out[1] === 1 && out[2] === 2, "StaticBytes copies at the requested offset");
+		out[1] = 8;
+		const der = Der.fromSlice(snapshot);
+		const bytes = Der.bytes(der);
+		check(bytes.at(0) === 1, "StaticBytes snapshots its input");
+		close(bytes);
+		close(der);
+		const str = std.str("abc");
+		const text = new std.StaticStr(str);
+		std.staticStrInto(text, out, 1);
+		check(out[1] === 97 && out[3] === 99, "StaticStr copies at the requested offset");
+		out[1] = 0xff;
+		throws(() => api.internedName(str as unknown as std.StaticStr), TypeError, "only explicit text is interned");
+		check(String(api.internedName(text)) === "abc", "StaticStr snapshots a Str");
+		throws(() => new std.StaticStr({} as std.Str), TypeError, "StaticStr requires a genuine Str");
+		throws(() => new std.StaticStr("\ud800"), RangeError, "StaticStr rejects lone surrogates");
+		throws(() => Der.fromSlice(source as unknown as std.StaticBytes), TypeError, "only explicit bytes are interned");
+	}
+
 	check(`${std.i64ToBig(api.FAR)}` === "9223372036854775807", "a constant past a safe integer keeps its type");
 	// Only Rust makes an opaque value: a caller's throws, and so does a lookalike passed in.
 	const Forged = rt.Opaque as unknown as new (bytes: Uint8Array) => Moment.Moment;
@@ -675,6 +712,57 @@ export async function futures(): Promise<void> {
 	waiting.cancel();
 	await cancelled(waiting, "a waiting receive cancelled rejects with Cancelled");
 
+	// An `AbortSignal` cancels the call it is given to, at once if it already aborted, and
+	// cancels nothing once the call finished. The call rejects with the signal's reason, as
+	// `fetch` does, and `cancel` with `Cancelled`, whichever comes first.
+	{
+		const controller = new AbortController();
+		const signalled = Channel.recv(channel);
+		check(signalled.withSignal(controller.signal) === signalled, "withSignal returns its call");
+		await step();
+		controller.abort();
+		const reason: unknown = controller.signal.reason;
+		check(reason instanceof DOMException && reason.name === "AbortError", `abort's default reason: ${String(reason)}`);
+		await rejectsWith(signalled, reason, "a receive whose signal aborts rejects with its reason");
+		for (const custom of [new RangeError("custom"), null, 0, "why"]) {
+			const own = new AbortController();
+			const call = Channel.recv(channel).withSignal(own.signal);
+			await step();
+			own.abort(custom);
+			await rejectsWith(call, custom, `a receive whose signal aborts with ${String(custom)} rejects with it`);
+			const given = Channel.recv(channel).withSignal(AbortSignal.abort(custom));
+			await rejectsWith(given, custom, `a receive given a signal aborted with ${String(custom)} rejects with it`);
+		}
+		const shared = new AbortController();
+		const first = Channel.recv(channel).withSignal(shared.signal);
+		const second = Channel.recv(channel).withSignal(shared.signal);
+		await step();
+		shared.abort();
+		await rejectsWith(first, shared.signal.reason, "the first of two calls sharing an aborted signal rejects with its reason");
+		await rejectsWith(second, shared.signal.reason, "the second of two calls sharing an aborted signal rejects with its reason");
+		const aborted = Channel.recv(channel).withSignal(AbortSignal.abort());
+		await rejectsWith(aborted, undefined, "a receive given an aborted signal rejects with its reason", (e) => e instanceof DOMException && e.name === "AbortError");
+		const later = new AbortController();
+		const cancelledFirst = Channel.recv(channel).withSignal(later.signal);
+		await step();
+		cancelledFirst.cancel();
+		later.abort(new RangeError("too late"));
+		await cancelled(cancelledFirst, "a call cancelled before its signal aborts rejects with Cancelled");
+		Channel.send(channel, enc("signalled"));
+		const finished = new AbortController();
+		const received = await within(Channel.recv(channel).withSignal(finished.signal), "a receive with a live signal");
+		check(text(received) === "signalled", "an aborted signal's receives lose nothing");
+		finished.abort();
+		check((await api.halved(4).withSignal(AbortSignal.abort())) === 2, "a call ready at its first poll ignores its signal");
+		let refused = false;
+		try {
+			api.halved(4).withSignal({ aborted: true } as AbortSignal);
+		} catch (e) {
+			refused = e instanceof TypeError;
+		}
+		check(refused, "withSignal refuses what is no AbortSignal");
+	}
+
 	// A stream's `return` while its `next` pends cancels that `next` in Rust, losing nothing:
 	// the payload waits for the next call, whether it landed before the return or after.
 	{
@@ -701,6 +789,253 @@ export async function futures(): Promise<void> {
 		const second = await within(Feed.next(feed), "the next call after a loop left early");
 		check(second.ok && text(second.value!) === "second", "a stream reads nothing ahead");
 		close(feed);
+	}
+
+	// Web Streams over Rust's streams: each read pulls one item and none ahead, so a cancel
+	// loses nothing a read did not take, and a BYOB read fills the reader's own buffer.
+	{
+		const five = Countdown.new(5);
+		const counts = std.readableStream(Countdown.values(five)).getReader();
+		check((await within(counts.read(), "a readable stream's read")).value === 5, "a readable stream reads the stream's item");
+		await counts.cancel();
+		check((await counts.read()).done === true, "a cancelled readable stream is done");
+		check((await within(Countdown.next(five), "the next count after a cancel")) === 4, "a readable stream reads nothing ahead");
+		close(five);
+		const three = Countdown.new(3);
+		const all: number[] = [];
+		await within(
+			std.readableStream(Countdown.values(three)).pipeTo(new WritableStream({ write: (count) => void all.push(count) })),
+			"a readable stream's pipe",
+		);
+		check(all.join(" ") === "3 2 1", `a readable stream pipes every item: ${all.join(" ")}`);
+		close(three);
+
+		const feed = Channel.feed(channel);
+		const byob = std.readableByteStream(Feed.values(feed)).getReader({ mode: "byob" });
+		Channel.send(channel, enc("hello"));
+		const first = await within(byob.read(new Uint8Array(2)), "a BYOB read");
+		check(!first.done && text(first.value) === "he", "a BYOB read fills only the reader's buffer");
+		const rest = new Uint8Array(8);
+		const second = await within(byob.read(rest.subarray(2)), "a BYOB read of a chunk's rest");
+		check(
+			!second.done && text(second.value) === "llo" && second.value.byteOffset === 2 && second.value.buffer.byteLength === 8,
+			"a BYOB read takes the rest of the chunk into the reader's buffer where it starts",
+		);
+		Channel.send(channel, enc("!"));
+		await rejectsWith(byob.read(new Uint8Array(4)), undefined, "a byte stream's Err errors it", (e) => (e as Error_.Error_).tag === "Overflow");
+		byob.releaseLock();
+
+		// A cancel while a read pends cancels Rust's `next`, losing the payload sent after.
+		const pending = std.readableByteStream(Feed.values(feed)).getReader({ mode: "byob" });
+		const read = pending.read(new Uint8Array(4));
+		await step();
+		await pending.cancel();
+		check((await within(read, "a BYOB read pending at a cancel")).done === true, "a cancel ends a pending BYOB read");
+		Channel.send(channel, enc("after"));
+		const kept = await within(Feed.next(feed), "the next call after a byte stream's cancel");
+		check(kept.ok && text(kept.value!) === "after", "a byte stream's cancel loses nothing");
+
+		// A default reader's chunks are copies of their own, and the stream ends at the end.
+		const chunks = std.readableByteStream(Feed.values(feed)).getReader();
+		Channel.send(channel, enc("whole"));
+		const whole = await within(chunks.read(), "a default read of a byte stream");
+		check(!whole.done && text(whole.value) === "whole" && whole.value.buffer.byteLength === 5, "a default read takes the chunk whole");
+		Channel.send(channel, new Uint8Array(0));
+		check((await within(chunks.read(), "a byte stream's end")).done === true, "a byte stream ends where Rust's does");
+		close(feed);
+
+		// A `Uint8Array` stream, through a BYOB reader at its end, which gives back its buffer.
+		async function* arrays(): AsyncGenerator<Uint8Array> {
+			yield bytes(1, 2, 3);
+			yield bytes();
+			yield bytes(4);
+		}
+		const fromArrays = std.readableByteStream(arrays()).getReader({ mode: "byob" });
+		const read3 = await within(fromArrays.read(new Uint8Array(3)), "a BYOB read of arrays");
+		const read1 = await within(fromArrays.read(new Uint8Array(3)), "a BYOB read past an empty array");
+		const end = await within(fromArrays.read(new Uint8Array(3)), "a BYOB read at the arrays' end");
+		check(list(read3.value!) === "[1, 2, 3]" && list(read1.value!) === "[4]", "a byte stream of arrays skips an empty one");
+		check(end.done && end.value!.byteLength === 0 && end.value!.buffer.byteLength === 3, "a BYOB read at the end gives back its buffer");
+
+		// A writable byte stream writes each chunk in turn into Rust.
+		const sender = Channel.clone(channel);
+		const writer = std.writableByteStream({ write: (chunk) => Channel.send(sender, chunk) }).getWriter();
+		await writer.write(enc("one"));
+		const firstSent = text(await within(Channel.recv(channel), "a written chunk"));
+		await writer.write(enc("two"));
+		await writer.close();
+		const secondSent = text(await within(Channel.recv(channel), "a written chunk"));
+		check(firstSent === "one" && secondSent === "two", "a writable byte stream writes each chunk");
+		let refused: unknown;
+		const wrong = std.writableByteStream({ write: () => {} }).getWriter();
+		await wrong.write("no" as unknown as Uint8Array).catch((e: unknown) => (refused = e));
+		check(refused instanceof TypeError, "a writable byte stream refuses what is no Uint8Array");
+
+		// An abort cancels a write's pending call in Rust, which loses nothing.
+		const other = Channel.new();
+		const aborting = std.writableByteStream({ write: () => Channel.recv(other) }).getWriter();
+		const pendingWrite = aborting.write(enc("x"));
+		await step();
+		const reason = new RangeError("aborted");
+		const aborted = aborting.abort(reason);
+		await rejectsWith(pendingWrite, reason, "an aborted write rejects with the reason");
+		await within(aborted, "an abort");
+		Channel.send(other, enc("kept"));
+		check(text(await within(Channel.recv(other), "a receive after an aborted write")) === "kept", "an aborted write loses nothing");
+
+		// What is neither bytes nor a `Result` errors a byte stream with a `TypeError`.
+		async function* strings(): AsyncGenerator<string> {
+			yield "no";
+		}
+		const notBytes = std.readableByteStream(strings() as unknown as AsyncIterable<Uint8Array>).getReader();
+		await rejectsWith(notBytes.read(), undefined, "a byte stream of what is no bytes", (e) => e instanceof TypeError);
+
+		// An abort cancels a close's pending call in Rust too.
+		const closing = std.writableByteStream({ write: () => {}, close: () => Channel.recv(other) }).getWriter();
+		const pendingClose = closing.close();
+		await step();
+		const closeReason = new RangeError("aborted close");
+		const abortedClose = rejectsWith(closing.abort(closeReason), closeReason, "an abort failing the close rejects with the reason");
+		await rejectsWith(pendingClose, closeReason, "an aborted close rejects with the reason");
+		await abortedClose;
+
+		// A write whose `Err` errors the stream with its error.
+		const failing = std.writableByteStream({ write: () => Channel.recvNonempty(other) }).getWriter();
+		Channel.send(other, new Uint8Array(0));
+		await rejectsWith(failing.write(enc("y")), undefined, "a write's Err errors the stream", (e) => (e as Error_.Error_).tag === "Underflow");
+
+		// An `async` sink passes the stream's signal to the calls it makes, which an abort cancels
+		// in Rust, losing nothing.
+		for (const at of ["write", "close"] as const) {
+			const sink: std.ByteSink =
+				at === "write"
+					? { write: async (_chunk, signal) => void (await Channel.recv(other).withSignal(signal!)) }
+					: { write: () => {}, close: async (signal) => void (await Channel.recv(other).withSignal(signal!)) };
+			const signalled = std.writableByteStream(sink).getWriter();
+			const pendingAt = at === "write" ? signalled.write(enc("z")) : signalled.close();
+			await step();
+			const why = new RangeError(`aborted ${at}`);
+			const abortedAt = signalled.abort(why).catch(() => {});
+			await rejectsWith(pendingAt, why, `an aborted async ${at} rejects with the reason`);
+			await within(abortedAt, `an abort of an async ${at}`);
+			Channel.send(other, enc("kept"));
+			check(text(await within(Channel.recv(other), `a receive after an aborted async ${at}`)) === "kept", `an aborted async ${at} loses nothing`);
+		}
+		for (const bad of [null, {}, { write: 1 }, () => {}]) {
+			throws(() => std.writableByteStream(bad as unknown as std.ByteSink), TypeError, "a byte sink without a write method");
+		}
+		close(other);
+		close(sender);
+
+		// A BYOB reader reads a lent `Bytes` chunk straight into its buffer, in parts or whole.
+		const pattern = Uint8Array.from({ length: 256 }, (_, i) => i);
+		Channel.send(channel, pattern);
+		const lentChunk = await within(Channel.recv(channel), "a lent chunk");
+		check(std.bytesIsLent(lentChunk), "a 256-byte chunk is lent");
+		Channel.send(channel, pattern);
+		const lentWhole = await within(Channel.recv(channel), "a lent chunk");
+		// A caller's own `length` changes nothing of what the stream reads.
+		Object.defineProperty(lentWhole, "length", { value: 1 });
+		async function* lentChunks(): AsyncGenerator<std.Bytes> {
+			yield lentChunk;
+			yield lentWhole;
+		}
+		const lentReader = std.readableByteStream(lentChunks()).getReader({ mode: "byob" });
+		const head = await within(lentReader.read(new Uint8Array(100)), "a BYOB read of part of a lent chunk");
+		const tailBuffer = new Uint8Array(300);
+		const tail = await within(lentReader.read(tailBuffer.subarray(4)), "a BYOB read of a lent chunk's rest");
+		const whole256 = await within(lentReader.read(new Uint8Array(256)), "a BYOB read of a whole lent chunk");
+		check(
+			list(head.value!) === list(pattern.subarray(0, 100)) &&
+				list(tail.value!) === list(pattern.subarray(100)) &&
+				tail.value!.byteOffset === 4 &&
+				list(whole256.value!) === list(pattern),
+			"a BYOB reader reads a lent chunk in parts and whole",
+		);
+		closed(() => lentChunk.at(0), "Bytes", "a lent chunk read whole is disposed");
+		check((await within(lentReader.read(new Uint8Array(1)), "the end of lent chunks")).done === true, "lent chunks end");
+
+		// A fallible stream's `Err` reaches a readable stream's reader as it is.
+		const errFeed = Channel.feed(channel);
+		const results = std.readableStream(Feed.values(errFeed)).getReader();
+		Channel.send(channel, enc("!"));
+		const errRead = await within(results.read(), "a readable stream's Err");
+		check(
+			!errRead.done && !errRead.value.ok && (errRead.value.error as Error_.Error_).tag === "Overflow",
+			"a readable stream passes a fallible stream's Err through",
+		);
+		await results.cancel();
+		close(errFeed);
+
+		// A byte stream returns its iterator once, as a `next` that throws after a cancel, or an
+		// item that fails to dispose, ends it again.
+		const returning = (next: () => Promise<IteratorResult<unknown>>) => {
+			const counted = { returns: 0 };
+			const it: AsyncIterableIterator<unknown> = {
+				next,
+				async return() {
+					counted.returns++;
+					return { done: true, value: undefined };
+				},
+				[Symbol.asyncIterator]() {
+					return this;
+				},
+			};
+			return { counted, stream: std.readableByteStream(it as AsyncIterable<std.ByteChunk>) };
+		};
+		let failNext!: (e: unknown) => void;
+		const afterCancel = returning(() => new Promise((_, reject) => (failNext = reject)));
+		const cancelling = afterCancel.stream.getReader();
+		const cancelledRead = cancelling.read();
+		await step();
+		await cancelling.cancel();
+		failNext(new Error("next after cancel"));
+		await within(cancelledRead, "a read pending at a cancel");
+		await step();
+		check(afterCancel.counted.returns === 1, `a byte stream returns its iterator once after a cancel: ${afterCancel.counted.returns}`);
+		const badDispose = returning(async () => ({
+			done: false,
+			value: {
+				[Symbol.dispose]() {
+					throw new Error("dispose");
+				},
+			},
+		}));
+		await rejectsWith(badDispose.stream.getReader().read(), undefined, "an item failing to dispose", (e) => e instanceof TypeError);
+		// A `next` that throws errors the stream even while `return` never settles.
+		const failed = new Error("next");
+		const stuck: AsyncIterableIterator<unknown> = {
+			next: () => Promise.reject(failed),
+			return: () => new Promise(() => {}),
+			[Symbol.asyncIterator]() {
+				return this;
+			},
+		};
+		await rejectsWith(std.readableByteStream(stuck as AsyncIterable<std.ByteChunk>).getReader().read(), failed, "a next that throws");
+		// A callable item is disposed too, as an item a cancel leaves.
+		let disposedFn = false;
+		const callable = Object.assign(() => {}, {
+			[Symbol.dispose]() {
+				disposedFn = true;
+			},
+		});
+		let resolveNext!: (r: IteratorResult<unknown>) => void;
+		const late: AsyncIterableIterator<unknown> = {
+			next: () => new Promise((resolve) => (resolveNext = resolve)),
+			return: async () => ({ done: true, value: undefined }),
+			[Symbol.asyncIterator]() {
+				return this;
+			},
+		};
+		const lateReader = std.readableStream(late).getReader();
+		const lateRead = lateReader.read();
+		await step();
+		await lateReader.cancel();
+		resolveNext({ done: false, value: callable });
+		await within(lateRead, "a read pending at a cancel");
+		await step();
+		check(disposedFn, "a cancelled readable stream disposes a callable item that arrives after");
+		check(badDispose.counted.returns === 1, `a byte stream returns its iterator once when disposal fails: ${badDispose.counted.returns}`);
 	}
 
 	// Cancelling a finished future does nothing.
@@ -1530,6 +1865,16 @@ export function bounds(): void {
 	for (const bad of [bytes(0xff), bytes(0xc3), bytes(0xed, 0xa0, 0x80), bytes(0xc0, 0x80)]) {
 		throws(() => std.strFromUtf8(bad), TypeError, `${bad} is no UTF-8`);
 	}
+	// U+FFFD is text, which only a loose decoder also makes of what is not UTF-8.
+	check(String(std.strFromUtf8(bytes(0xef, 0xbf, 0xbd))) === "\ufffd", "U+FFFD is text");
+	throws(() => std.strFromUtf8(bytes(0xef, 0xbf, 0xbd, 0xff)), TypeError, "U+FFFD beside what is not UTF-8");
+	if (typeof SharedArrayBuffer === "function") {
+		const shared = new Uint8Array(new SharedArrayBuffer(3));
+		shared.set(enc("abc"));
+		check(String(api.sameString(std.strFromUtf8(shared))) === "abc", "text of shared UTF-8");
+		shared[1] = 0xff;
+		throws(() => std.strFromUtf8(shared), TypeError, "shared bytes that are not UTF-8");
+	}
 	// Only a `Str` passes, never a string or a stand-in for one.
 	throws(() => api.sameString("hi" as unknown as std.Str), TypeError, "a string for text");
 	throws(() => api.sameString(new Proxy(std.str("hi"), {})), TypeError, "a Proxy of text");
@@ -1539,6 +1884,19 @@ export function bounds(): void {
 	utf8[0] = 0xff;
 	copied.utf8()[1] = 0xff;
 	check(String(api.sameString(copied)) === "abc" && JSON.stringify(copied) === '"abc"', "text is its own copy");
+	// Nothing forges a `Str` of bytes it never checked, nor reaches the bytes one holds, so
+	// every `Str` is UTF-8: a binding copies them out rather than taking a view.
+	for (const sealed of ["strFromRust", "strUtf8"]) check(!(sealed in std), `std has no ${sealed}`);
+	const into = new Uint8Array(5).fill(0x20);
+	std.strUtf8Into(copied, into, 1);
+	into[1] = 0xff;
+	check(std.strUtf8Length(copied) === 3 && String(into.subarray(2, 4)) === "98,99", "a Str's UTF-8 copies out");
+	check(String(api.sameString(copied)) === "abc" && copied.utf8()[0] === 0x61, "a copy out leaves the Str UTF-8");
+	throws(() => std.strUtf8Into(copied, new Uint8Array(2), 0), RangeError, "a Str's UTF-8 past its buffer");
+	throws(() => std.strUtf8Into(copied, new Uint8Array(8), Number.NaN), RangeError, "a Str's UTF-8 at a NaN offset");
+	throws(() => std.strUtf8Into(copied, new Uint8Array(8), 1.5), RangeError, "a Str's UTF-8 at a fractional offset");
+	throws(() => std.strUtf8Into(copied, [0, 0, 0] as unknown as Uint8Array, 0), TypeError, "a Str's UTF-8 into an array");
+	throws(() => std.strUtf8Length({} as std.Str), TypeError, "the length of a stand-in for text");
 	throws(() => rt.pathFrom("\udc00"), RangeError, "a path of a lone surrogate");
 	// A `NonZero` is checked as it is made, and its width where a call takes it.
 	for (const zero of [0, -0, { hi: 0, lo: 0 }, { hi: 0, w2: 0, w1: 0, lo: 0 }]) {
@@ -2192,7 +2550,7 @@ export async function refs(pinned?: () => void): Promise<void> {
 	const bytesOwned = api.bufAsRef(bytes(1, 2, 3));
 	const headView = api.head(bytesOwned, 2);
 	print(`head ${list(headView)}`);
-	print(`interned ${api.internedName(std.str("kept"))}`);
+	print(`interned ${api.internedName(new std.StaticStr("kept"))}`);
 	print(`bytes ${list(api.head(word.asBytes(), 3))}`);
 	// Disposing OwnedStrRef / OwnedReadonlyBytes invalidates derived views & closes the owned ref.
 	const wordSub = word.asBytes().subarray(1, 4);

@@ -1560,6 +1560,19 @@ def values():
 		except error:
 			pass
 
+	source = bytearray(b"abc")
+	snapshot = api.StaticBytes(memoryview(source))
+	source[0] = 0
+	check(api.Der.from_slice(snapshot).bytes() == b"abc", "StaticBytes snapshots its input")
+	text = api.StaticStr(api.Str("abc"))
+	check(text == api.StaticStr("abc") and snapshot == api.StaticBytes(b"abc"), "static snapshots compare by value")
+	raises(TypeError, lambda: api.words(text), "StaticStr is no Str")
+	raises(TypeError, lambda: api.len(snapshot), "StaticBytes is no byte buffer")
+	raises(TypeError, lambda: rust2_std.Key(text), "StaticStr is no Rust key")
+	raises(TypeError, lambda: rust2_std.Key(snapshot), "StaticBytes is no Rust key")
+	raises(ValueError, lambda: api.StaticStr("\ud800"), "StaticStr rejects lone surrogates")
+	raises(TypeError, lambda: api.Name.borrowed(api.Str("dynamic")), "only explicit text is interned")
+	raises(TypeError, lambda: api.Der.from_slice(b"dynamic"), "only explicit bytes are interned")
 	raises(ValueError, lambda: api.ArrayU8x4(b"abc"), "3 bytes are no [u8; 4]")
 	raises(OverflowError, lambda: api.widths(2**64), "an int past u64 raises")
 	raises(OverflowError, lambda: api.widths(-1), "a negative int for a u64 raises")

@@ -246,6 +246,7 @@ impl Route<'_> {
 				"build",
 				self.cmd("cargo")?
 					.args(["rustc", "--lib", "--crate-type", "staticlib", "--locked", "--quiet"])
+					.args(["--features", "c"])
 					.args(release.then_some("--release"))
 					.arg("--manifest-path")
 					.arg(out.join("export/Cargo.toml")),

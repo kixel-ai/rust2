@@ -295,6 +295,30 @@ func Str_(s string) Str {
 	return Str{s}
 }
 
+// StaticStr opts into permanent interning in each receiving library.
+type StaticStr struct{ text Str }
+
+// NewStaticStr wraps checked text for interning.
+func NewStaticStr(text Str) StaticStr { return StaticStr{text} }
+
+// StaticStrOf checks UTF-8 before opting into interning.
+func StaticStrOf(text string) (StaticStr, error) {
+	s, err := StrOf(text)
+	return NewStaticStr(s), err
+}
+
+// String returns the immutable text.
+func (s StaticStr) String() string { return s.text.String() }
+
+// StaticBytes holds an immutable snapshot for permanent interning.
+type StaticBytes struct{ data string }
+
+// NewStaticBytes copies data before any library sees it.
+func NewStaticBytes(data []byte) StaticBytes { return StaticBytes{string(data)} }
+
+// Data returns the snapshot as an immutable byte string.
+func (b StaticBytes) Data() string { return b.data }
+
 // Scalar is Rust's char: a Unicode scalar value, which only ScalarOf makes of a rune. The
 // zero Scalar is U+0000.
 type Scalar struct {

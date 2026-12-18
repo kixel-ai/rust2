@@ -560,6 +560,46 @@ public:
 	friend struct detail::access;
 };
 
+// An immutable snapshot, interned by content in each library that receives it.
+class static_bytes {
+	::std::vector<::std::uint8_t> bytes_;
+
+public:
+	explicit static_bytes(view bytes) : bytes_(bytes.begin(), bytes.end()) {}
+
+	::std_static_bytes raw() const noexcept {
+		return {bytes_.data(), bytes_.size(), nullptr};
+	}
+};
+
+// Text interned like static_bytes. Reject overlong forms, surrogates and scalars above U+10FFFF.
+class static_str {
+	static_bytes bytes_;
+
+public:
+	explicit static_str(view text) : bytes_(text) {
+		auto bytes = bytes_.raw();
+		for (::std::size_t i = 0; i < bytes.len;) {
+			auto lead = bytes.ptr[i++];
+			if (lead < 0x80) continue;
+			unsigned n = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+			if (lead < 0xc2 || lead > 0xf4 || bytes.len - i < n ||
+			    (lead == 0xe0 && bytes.ptr[i] < 0xa0) || (lead == 0xed && bytes.ptr[i] >= 0xa0) ||
+			    (lead == 0xf0 && bytes.ptr[i] < 0x90) || (lead == 0xf4 && bytes.ptr[i] >= 0x90)) {
+				detail::fail("static_str: invalid UTF-8");
+			}
+			for (; n != 0; --n) {
+				if ((bytes.ptr[i++] & 0xc0) != 0x80) detail::fail("static_str: invalid UTF-8");
+			}
+		}
+	}
+
+	::std_static_str raw() const noexcept {
+		auto bytes = bytes_.raw();
+		return {bytes.ptr, bytes.len, nullptr};
+	}
+};
+
 // Numbers lent to a call in place: a pointer and a count, or any contiguous range of `T`,
 // such as a `std::vector<T>`, a `std::array<T, N>`, a C array, a braced list, or from
 // C++20 a `std::span<const T>`, which it converts back to.

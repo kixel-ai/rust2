@@ -34,6 +34,10 @@ declare global {
 	interface Frame {
 		closed: boolean;
 		clones: number;
+		/** The last frame its `clone()` made. */
+		cloned: Frame | undefined;
+		/** What its `close()` throws once it closed, if anything. */
+		fails: Error | undefined;
 		close(): void;
 		clone(): Frame;
 	}
@@ -46,12 +50,16 @@ globalThis.Item = class {
 globalThis.Frame = class {
 	closed = false;
 	clones = 0;
+	cloned: Frame | undefined = undefined;
+	fails: Error | undefined = undefined;
 	close(): void {
 		this.closed = true;
+		if (this.fails) throw this.fails;
 	}
 	clone(): Frame {
 		this.clones++;
-		return new Frame();
+		this.cloned = new Frame();
+		return this.cloned;
 	}
 };
 
@@ -305,6 +313,45 @@ settleSoon();
 await settle();
 check(racing.state === true, `the settled promise lost to the deadline: ${String(racing.state)}`);
 check(timers.size === 0, `a timer outlived the race: ${armed()}`);
+
+// Unloading the module closes each frame Rust still owns, as its drop would have, with no
+// codec's host module in the binding: one it was given, one its `clone()` made, and one it
+// cast a promise's value to. Each closes whatever one before it threw, which `unload()` throws
+// as an `AggregateError` once the module is gone. A frame Rust only holds a handle of, as of
+// one it was lent, stays the caller's.
+const failing = new Frame();
+failing.fails = new Error("the frame failed to close");
+const unloadFrames = Frames.new();
+const given = new Frame();
+const lent = new Frame();
+const resolvedFrame = new Frame();
+check(Frames.keep(unloadFrames, failing) === 1, "the frames kept another count");
+check(Frames.keep(unloadFrames, given) === 2, "the frames kept another count");
+check(Frames.keepClone(unloadFrames, lent) === 3, "the frames kept another count");
+Frames.keepHandle(unloadFrames, lent);
+check(await Frames.adopt(unloadFrames, Promise.resolve(resolvedFrame)), "Rust found the promise's frame no Frame");
+const cloned = lent.cloned!;
+check(![failing, given, lent, cloned, resolvedFrame].some((f) => f.closed), "Rust closed a frame it holds");
+let unloadError: unknown;
+try {
+	host.unload();
+} catch (e) {
+	unloadError = e;
+}
+check(
+	unloadError instanceof AggregateError && unloadError.errors.length === 1 && unloadError.errors[0] === failing.fails,
+	`the unload threw ${String(unloadError)}`,
+);
+check(given.closed && cloned.closed && resolvedFrame.closed, "the unload left a frame Rust owned open");
+check(!lent.closed, "the unload closed a frame Rust held only a handle of");
+let unloadedEcho: unknown;
+try {
+	host.echo(stream);
+} catch (e) {
+	unloadedEcho = e;
+}
+check(unloadedEcho instanceof Error, "the module served a call after an unload that threw");
+await host.load(fs.readFileSync(process.env.RUST2_WASM!));
 
 // Unloading the module with a watch pending fails its call, and the promise settling after
 // wakes no instance: neither the unloaded one nor the one loaded again.

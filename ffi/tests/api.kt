@@ -525,6 +525,12 @@ fun hashKeys() {
  * value exactly.
  */
 fun checks() {
+	val staticSource = byteArrayOf(1, 2)
+	val snapshot = rust2.std.StaticBytes(staticSource)
+	staticSource[0] = 9
+	Der.fromSlice(snapshot).use { check(it.bytes()[0] == 1.toByte(), "StaticBytes snapshots its input") }
+	check(runCatching { rust2.std.StaticStr("\uD800") }.exceptionOrNull() is IllegalArgumentException, "StaticStr rejects lone surrogates")
+
 	val two = java.math.BigInteger.valueOf(2)
 	for (v in listOf(two.pow(128), java.math.BigInteger.ONE.negate())) {
 		check(runCatching { U128(v) }.exceptionOrNull() is InvalidValueException, "$v is no u128")

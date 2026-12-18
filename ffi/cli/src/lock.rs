@@ -247,6 +247,12 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 				changes.push("its handle is no longer checked at run time, so it loses `_drop`".to_string());
 			}
 		}
+		if rules < 6
+			&& let Item::Function(f) = ours.item
+			&& f.params.iter().any(|p| p.interned)
+		{
+			changes.push("the baseline predates StaticStr and StaticBytes for interned parameters".to_string());
+		}
 		// Before rules 1, Swift's members a protocol requires threw where a check could fail.
 		if rules < 1 && traps(&base, &ours.item, &now, &theirs.item) {
 			changes.push(

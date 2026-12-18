@@ -126,12 +126,12 @@ run_corpus() {
         [[ $level == default ]] || printf '\n[profile.dev.package."*"]\nopt-level = %s\n' "$level" >>"$src/$workspace"
         start "o$level"
         export CARGO_TARGET_DIR=$scratch/target-o$level
-        local vango=("$release/vango" test "${extra[@]}" "${manifest[@]}" "${packages[@]}"
+        local vango=("$release/vango" test --no-clippy --allow-warnings "${extra[@]}" "${manifest[@]}" "${packages[@]}"
             --socket "$sockets/o$level.sock")
         cp "$scratch/hub.orig" "$src/$hub"
         measure "o$level test-build" "${vango[@]}" --no-run
         # A failed test exits nonzero, and its count is in the summary.
-        measure "o$level test-run" bash -c "$(printf '%q ' "${vango[@]}") --no-fail-fast || true"
+        measure "o$level test-run" bash -c "$(printf '%q ' "${vango[@]}") || true"
         "$bench/edit.sh" "$src/$hub" "$body"
         measure "o$level test-edit" "${vango[@]}" --no-run
         cp "$scratch/hub.orig" "$src/$hub"

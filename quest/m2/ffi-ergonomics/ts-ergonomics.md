@@ -8,7 +8,7 @@ Non-goals: duplicating the core `Ref`/`RefMut`/`Owned` + `ReadonlyBytes` `std_re
 
 ## Plan
 
-Split from [kixel-ai/rust2#2002](https://github.com/kixel-ai/rust2/pull/2002) and [ts-platform-ergonomics.md](/quest/m0/web/ts-platform-ergonomics.md) on 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ land core `std_ref` / `Owned <: RefMut <: Ref` / `ReadonlyBytes` in `m1` first to unblock `remove-legacy-lender`, and ship additive TypeScript ergonomics sugar here in `m2`.
+Split from [kixel-ai/rust2#2002](https://github.com/kixel-ai/rust2/pull/2002) and [kixel-ai/rust2#2008](https://github.com/kixel-ai/rust2/pull/2008)'s quest on 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ land core `std_ref` / `Owned <: RefMut <: Ref` / `ReadonlyBytes` in `m1` first to unblock `remove-legacy-lender`, and ship additive TypeScript ergonomics sugar here in `m2`.
 
 - **Zero-`as` compile-time literal smart constructors (`@rust2/std`):**
   - Keep check-once's rule ([kixel-ai/rust2#1624](https://github.com/kixel-ai/rust2/pull/1624)) that narrow integer brands (`Num<T>`) stay optional on parameters while `NonZero<T>`, `char`, and `std.Str` stay checked once at conversion, and add zero-`as` constructors:

@@ -21,6 +21,21 @@ let
       export __EGL_VENDOR_LIBRARY_DIRS=${pkgs.mesa}/share/glvnd/egl_vendor.d
       exec ${browsers.passthru.entries.${webkit}}/minibrowser-wpe/MiniBrowser --headless "$@"
     '';
+  # Vite and webpack, as ffi/tests/bundlers locks them, which `family_bundles` builds a crate
+  # family's web packages with: `vite` and `webpack` on PATH.
+  bundlers =
+    let
+      modules = pkgs.importNpmLock.buildNodeModules {
+        npmRoot = ../ffi/tests/bundlers;
+        inherit (pkgs) nodejs;
+      };
+    in
+    pkgs.runCommand "rust2-bundlers" { } ''
+      mkdir -p $out/bin
+      for tool in vite webpack; do
+        ln -s ${modules}/node_modules/.bin/$tool $out/bin/$tool
+      done
+    '';
   # The benchmark's nightly levers (--jobs-frontend, cranelift, self-profile).
   # Bumping the date is a benchmark corpus change: numbers before and
   # after it do not compare.
@@ -202,6 +217,7 @@ in
   inherit
     toolchain
     webkit-headless
+    bundlers
     nightly
     tsToolchain
     driverLibs

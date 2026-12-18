@@ -34,8 +34,8 @@ use rust2_ir::report::{Refusal, Report, Why};
 
 use crate::ir::{
 	Access, Api, Arg, Callback, Closure, Collection, Constant, Dyn, Enum, Family, Field, Function, FutureOutput, Held,
-	Home, Int, Jni, Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task, TaskKind,
-	Traits, Type, Variant,
+	Home, Int, Jni, JsClass, Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task,
+	TaskKind, Traits, Type, Variant,
 };
 use crate::span::Spans;
 
@@ -4571,7 +4571,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 		}
 		// JavaScript resolves a call with a promise by adopting it, so a future's own would
 		// reach the caller as its outcome rather than the object Rust returned.
-		if future && ok.as_ref().is_some_and(|ok| *ok == Type::Js("Promise".to_string())) {
+		if future
+			&& ok
+				.as_ref()
+				.is_some_and(|ok| matches!(ok, Type::Js(class) if class.name == "Promise"))
+		{
 			errs.push(why("Promise as a future's output", ""));
 		}
 		// A foreign future's payload crosses only as what a future returns whole, or its
@@ -6927,31 +6931,41 @@ impl<'tcx> Collector<'_, 'tcx> {
 	}
 
 	/// The global class `C`'s `Class::NAME` names, which the binding checks an object it
-	/// takes is an instance of: an identifier, which JavaScript finds it by.
-	fn js_class(&self, js: Js, class: Ty<'tcx>) -> Result<String, Why> {
+	/// takes is an instance of: an identifier, which JavaScript finds it by; and its
+	/// `Class::CLOSE`, whether an object of it closes as Rust drops it.
+	fn js_class(&self, js: Js, class: Ty<'tcx>) -> Result<JsClass, Why> {
 		let tcx = self.tcx;
 		let env = TypingEnv::fully_monomorphized();
-		let refused = || why("JavaScript class of no constant name", class.to_string());
-		let name = (tcx.associated_items(js.class))
-			.filter_by_name_unhygienic(rustc_span::Symbol::intern("NAME"))
-			.next()
-			.ok_or_else(refused)?;
-		let Ok(Some(instance)) = ty::Instance::try_resolve(tcx, env, name.def_id, tcx.mk_args(&[class.into()])) else {
-			return Err(refused());
+		let constant = |item: &str, construct: &'static str| {
+			let refused = || why(construct, class.to_string());
+			let assoc = (tcx.associated_items(js.class))
+				.filter_by_name_unhygienic(rustc_span::Symbol::intern(item))
+				.next()
+				.ok_or_else(refused)?;
+			let Ok(Some(instance)) = ty::Instance::try_resolve(tcx, env, assoc.def_id, tcx.mk_args(&[class.into()]))
+			else {
+				return Err(refused());
+			};
+			tcx.const_eval_instance(env, instance, DUMMY_SP).map_err(|_| refused())
 		};
-		let value = tcx
-			.const_eval_instance(env, instance, DUMMY_SP)
-			.map_err(|_| refused())?;
-		let name = (value.try_get_slice_bytes_for_diagnostics(tcx))
+		const NAME: &str = "JavaScript class of no constant name";
+		const CLOSE: &str = "JavaScript class of no constant close";
+		let name = (constant("NAME", NAME)?.try_get_slice_bytes_for_diagnostics(tcx))
 			.and_then(|bytes| std::str::from_utf8(bytes).ok())
-			.ok_or_else(refused)?;
+			.ok_or_else(|| why(NAME, class.to_string()))?;
+		let close = (constant("CLOSE", CLOSE)?.try_to_scalar_int())
+			.and_then(|bits| bits.try_to_bool().ok())
+			.ok_or_else(|| why(CLOSE, class.to_string()))?;
 		let mut chars = name.chars();
 		let identifier = chars
 			.next()
 			.is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
 			&& chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
 		match identifier {
-			true => Ok(name.to_string()),
+			true => Ok(JsClass {
+				name: name.to_string(),
+				close,
+			}),
 			false => Err(why("JavaScript class name that is no identifier", name)),
 		}
 	}

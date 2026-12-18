@@ -18,7 +18,7 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   serves stay exempt under the [standing policy](/quest/m4/README.md). The
   model path this plan translates is not exempt, though `moq-net` as a whole
   also ships through `rust2-wasm`. Moq owns the log and
-  frame storage, forwards `moq-net/fast` to `kio/fast` and compares both paths.
+  frame storage, forwards `moq-net/unsafe` to `kio/unsafe` and `kixel-net/unsafe` and compares both paths.
   Rejected built-in TypeScript mappings of private layouts, compiler-supplied
   Rust replacements and wasm32-only twins. [Moq has no wasm32 CI](https://github.com/moq-dev/moq/issues/11103#issuecomment-7505735602).
   [The storage check](/quest/m4/ts-model/log.md) owns the upstream wait and pin.
@@ -27,7 +27,7 @@ in `/quest-run`, superseding the December 7 and 10 backend plans.
   `web-sys`/`js-sys` imports translated from source. Reject application
   bindings, including substitutes for moq's clock, tasks or storage.
 - ✅ Amended 2026-12-17 (maintainer, `/quest-plan` in `rust2`): retired `web/kodecs` (`rust2-web`) and `web/zlib` (`rust2-zlib`, deleting `quest/m4/zlib/`) because `moq` ships on `rust2-wasm` (`wasm32-wasip1`), where `zlib-rs` compiles natively inside `moq-net` with no embedded-WASM crate needed. If `m4` `rust2-ts` model translation is later revived for compressed tracks, keep the existing `flate2` path or export a standalone `rust2-wasm` zlib package rather than maintaining a separate `rust2-zlib` crate here.
-- ✅ Keep the independent model pin (`log.md`, waiting on `moq-dev/moq#11389`) and
+- ✅ Keep the independent model pin ([storage nightly](/quest/m4/ts-model/log.md)) and
   [comparison](/quest/m4/ts-model/routes.md) in `m4` alongside the rest of `rust2-ts`.
   Whole `moq-net` ships via `rust2-wasm` first. Amended 2026-12-12 (maintainer):
   The [browser measurements](/bench/ffi/dom/README.md) inform
@@ -44,7 +44,7 @@ A manifest entry alone says nothing about which bodies translate.
 
 | Dependency | Treatment on the model path |
 | --- | --- |
-| `moq-net`, `kio`, `kixel-net` | Translate safe source, including inline `Path` and the safe log and segment. Gate unsafe implementations and the log's `crossbeam-epoch` dependency behind `fast`. |
+| `moq-net`, `kio`, `kixel-net` | Translate safe source, including inline `Path` and the safe log and segment. Gate unsafe implementations and the log's `crossbeam-epoch` dependency behind `unsafe`. |
 | `core`, `alloc`, `std` | Use the runtime's checked operations, including synchronization, time and collections. |
 | `bytes`, `hashbrown` (including its hasher), `smallvec`, `arrayvec` | Use [stock safe API mappings](/nightly/ts/src/lower/stock.rs) for byte owners, tables, `SmallVec` and `ArrayString`. The model's `ArrayVec` batches need test, fuzz or async features. |
 | `rangemap`, `slab` | Translate range maps and sets from safe source over mapped B-trees. Model slots are now local safe Rust. Only the async priority queue uses `slab` directly. |

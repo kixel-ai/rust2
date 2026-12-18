@@ -24,5 +24,5 @@ git worktree add --quiet --detach "$scratch/main" "$main"
     cd "$scratch/main/$prefix"
     unset CARGO_BUILD_TARGET_DIR
     export CARGO_TARGET_DIR="$scratch/main/target"
-    vango __vango_coverage --no-fail-fast "$@"
+    vango __vango_coverage "$@"
 )

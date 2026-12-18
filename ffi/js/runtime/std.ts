@@ -162,6 +162,12 @@ export interface Reader {
 export type Call<T> = Promise<T> & {
 	/** Cancel it in Rust unless it finished, losing nothing: it then rejects with `Cancelled`. */
 	cancel(): void;
+	/**
+	 * Cancel it once `signal` aborts, at once if it already has, and stop listening to
+	 * `signal` once it settles: it then rejects with `signal.reason`, as `fetch` does, where
+	 * `cancel` rejects with `Cancelled`. Returns the same call.
+	 */
+	withSignal(signal: AbortSignal): Call<T>;
 };
 
 /** What a cancelled `Call` rejects with. */
@@ -356,6 +362,8 @@ export interface Lender {
 	at(lent: unknown, b: Bytes, i: number): number;
 	/** A copy of the buffer's bytes from `from` up to `to`, in bounds, `from` no more than `to`. */
 	slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** Copy the buffer's bytes from `from` into all of `into`, in bounds, as `slice` would without the copy it makes. */
+	copyInto?(lent: unknown, b: Bytes, from: number, into: Uint8Array): void;
 	/** An independent owner of the same buffer. */
 	clone(lent: unknown, b: Bytes): Bytes;
 	/** Free the buffer: its `Bytes` is disposed, and no call holds it. */
@@ -366,7 +374,7 @@ export interface Lender {
 const U8 = Uint8Array;
 // `set`, which copies a typed array's bytes at once and runs no JavaScript, as `slice`'s
 // species lookup would.
-const setInto = Function.prototype.call.bind(U8.prototype.set) as (into: Uint8Array, from: Uint8Array) => void;
+const setInto = Function.prototype.call.bind(U8.prototype.set) as (into: Uint8Array, from: Uint8Array, at?: number) => void;
 const typedArray = Object.getPrototypeOf(U8.prototype) as object;
 const bufferOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, "buffer")!.get!) as (
 	v: Uint8Array,
@@ -376,6 +384,10 @@ const offsetOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(ty
 ) => number;
 const lengthOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, "length")!.get!) as (
 	v: Uint8Array,
+) => number;
+// An `ArrayBuffer`'s length, which throws for a `SharedArrayBuffer`.
+const unsharedLength = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength")!.get!) as (
+	v: ArrayBuffer,
 ) => number;
 // "Uint8Array" for a `Uint8Array` of any realm, whatever its prototype, and else no string.
 const kindOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(typedArray, Symbol.toStringTag)!.get!) as (
@@ -398,6 +410,10 @@ let bytesReleaser: (b: Bytes, lender: Lender) => void;
 let bytesIsClosed: (b: Bytes) => boolean;
 let bytesLentOf: (b: Bytes) => boolean;
 let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
+// Copy `b`'s bytes from `from` into all of `into`, in bounds: once, where its lender copies into.
+let bytesCopyInto: (b: Bytes, from: number, into: Uint8Array) => void;
+// `b`'s length, which no own `length` a caller defines changes.
+let bytesLength: (b: Bytes) => number;
 
 /**
  * Immutable bytes made by `bytes(data)` or returned by Rust, including inside values.
@@ -532,6 +548,25 @@ export class Bytes {
 			if (b.#closed) throw new Error("Bytes is closed");
 			return b.#copy;
 		};
+		bytesLength = (b) => b.#length;
+		bytesCopyInto = (b, from, into) => {
+			if (b.#closed) throw new Error("Bytes is closed");
+			const n = lengthOf(into);
+			if (b.#lender === undefined) {
+				const copy = b.#copy!;
+				setInto(into, new U8(bufferOf(copy), offsetOf(copy) + from, n));
+			} else if (b.#lender.copyInto !== undefined) {
+				// Held as `#sliced` holds it, as the lender's copy may run JavaScript.
+				b.#h++;
+				try {
+					b.#lender.copyInto(b.#lent, b, from, into);
+				} finally {
+					b.#release();
+				}
+			} else {
+				setInto(into, b.#sliced(from, from + n));
+			}
+		};
 		return minting;
 	})();
 }
@@ -598,9 +633,21 @@ const encode = Function.prototype.call.bind(TextEncoder.prototype.encode) as (
 	e: TextEncoder,
 	v: string,
 ) => Uint8Array<ArrayBuffer>;
-// A leading U+FEFF is text Rust holds, not a mark to drop.
+// A leading U+FEFF is text Rust holds, not a mark to drop. The fatal decoder costs Node
+// over a microsecond more a call than the loose one, which [utf8Text] tries first.
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const loose = new TextDecoder("utf-8", { ignoreBOM: true });
 const decode = Function.prototype.call.bind(TextDecoder.prototype.decode) as (d: TextDecoder, v: Uint8Array) => string;
+const includes = Function.prototype.call.bind(String.prototype.includes) as (v: string, part: string) => boolean;
+
+/**
+ * The text of `utf8`, which throws a `TypeError` unless it is UTF-8: what is not decodes
+ * loosely to at least one U+FFFD, so only text holding one decodes again, strictly.
+ */
+function utf8Text(utf8: Uint8Array): string {
+	const text = decode(loose, utf8);
+	return includes(text, "\ufffd") ? decode(decoder, utf8) : text;
+}
 const fromCodePoint = String.fromCodePoint;
 const codePointAt = Function.prototype.call.bind(String.prototype.codePointAt) as (
 	v: string,
@@ -618,8 +665,10 @@ function copyOf(v: Uint8Array, what: string): Uint8Array<ArrayBuffer> {
 
 // The key only the checked classes' makers hold, and their private fields' accessors.
 const checked: unique symbol = Symbol("checked");
-let strMade: (utf8: Uint8Array<ArrayBuffer>, text: string | undefined) => Str;
+let strMade: (utf8: Uint8Array<ArrayBuffer>, text: string) => Str;
 let strUtf8Of: (s: Str) => Uint8Array<ArrayBuffer>;
+let staticStrBytesOf: (v: StaticStr) => Uint8Array<ArrayBuffer>;
+let staticBytesOf: (v: StaticBytes) => Uint8Array<ArrayBuffer>;
 let charMade: (code: number) => Char;
 let charCodeOf: (c: Char) => number;
 let nonZeroMade: <T extends Integer>(v: T) => NonZero<T>;
@@ -630,17 +679,18 @@ let nonZeroOf: <T extends Integer>(n: NonZero<T>) => T;
  * [str] of a string, which throws for a lone surrogate, which UTF-8 has no form of, or by
  * [strFromUtf8] of bytes, which throws unless they are UTF-8. So a call taking one copies
  * its bytes into Rust with no check or encoding in JavaScript; Rust's shared glue still
- * checks them. `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
+ * checks them. No caller gets a view of the bytes one holds, so every `Str` is UTF-8.
+ * `toString()` gives the string, and `utf8()` a copy of its bytes. Two compare
  * as Rust's text does only by their strings: as objects, `===` compares their identity. A
  * private field crosses no `postMessage`, so send `String(s)` or `s.utf8()` to a worker.
  */
 export class Str {
 	// A view no caller holds, so no write of theirs reaches what Rust reads.
 	readonly #utf8: Uint8Array<ArrayBuffer>;
-	// Its string, once it was made of one or decoded.
-	#text: string | undefined;
+	// Its string, which checking its UTF-8 decoded.
+	readonly #text: string;
 
-	private constructor(key: symbol, utf8: Uint8Array<ArrayBuffer>, text: string | undefined) {
+	private constructor(key: symbol, utf8: Uint8Array<ArrayBuffer>, text: string) {
 		if (key !== checked) throw new TypeError("a Str is made by std.str or std.strFromUtf8");
 		this.#utf8 = utf8;
 		this.#text = text;
@@ -648,8 +698,7 @@ export class Str {
 
 	/** Its text as a string. */
 	toString(): string {
-		// Bytes Rust returned are UTF-8, which the fatal decoder takes.
-		return (this.#text ??= decode(decoder, this.#utf8));
+		return this.#text;
 	}
 
 	/** Its text, as `JSON.stringify` writes it. */
@@ -681,23 +730,89 @@ export function str(text: string): Str {
 /** The `Str` of a copy of `utf8`, which throws a `TypeError` unless it is UTF-8. */
 export function strFromUtf8(utf8: Uint8Array): Str {
 	const copy = copyOf(utf8, "a Str's UTF-8");
-	return strMade(copy, decode(decoder, copy));
+	// Decoding `utf8` rather than the copy skips the cost Node puts on decoding a new small
+	// array, which V8 then moves off its heap. Only another thread could write `utf8` between
+	// the decode and the copy, so a shared one's copy is what decodes.
+	let shared = false;
+	try {
+		unsharedLength(bufferOf(utf8));
+	} catch {
+		shared = true;
+	}
+	return strMade(copy, utf8Text(shared ? copy : utf8));
+}
+
+/** The length of `s`'s UTF-8, in bytes, throwing a `TypeError` unless `s` is a `Str`. */
+export function strUtf8Length(s: Str): number {
+	return lengthOf(strUtf8Of(s));
 }
 
 /**
- * A binding runtime's only: the text Rust returned, its UTF-8 copied out, a view no other
- * holds, decoded only once read.
+ * Copy `s`'s UTF-8 into `into` at `at`, as a binding copies it into Rust, throwing a
+ * `TypeError` unless `s` is a `Str` and a `RangeError` for an offset that is no
+ * non-negative integer or where it does not fit. Nothing gets
+ * a view of the bytes `s` holds, so every `Str` stays UTF-8.
  */
-export function strFromRust(utf8: Uint8Array<ArrayBuffer>): Str {
-	return strMade(utf8, undefined);
+export function strUtf8Into(s: Str, into: Uint8Array, at: number): void {
+	copyInto(strUtf8Of(s), into, at);
 }
 
-/**
- * A binding runtime's only: the UTF-8 `s` holds, which it copies into Rust and never writes,
- * throwing a `TypeError` unless `s` is a `Str`.
- */
-export function strUtf8(s: Str): Uint8Array<ArrayBuffer> {
-	return strUtf8Of(s);
+function copyInto(bytes: Uint8Array, into: Uint8Array, at: number): void {
+	if (kindOf(into) !== "Uint8Array") throw new TypeError("expected a Uint8Array destination");
+	if (!Number.isSafeInteger(at) || at < 0) throw new RangeError(`${shown(at)} is no offset`);
+	setInto(into, bytes, at);
+}
+
+/** Text to intern permanently in each export that receives it. */
+export class StaticStr {
+	readonly #bytes: Uint8Array<ArrayBuffer>;
+
+	constructor(text: string | Str) {
+		this.#bytes = strUtf8Of(typeof text === "string" ? str(text) : text);
+	}
+
+	static {
+		staticStrBytesOf = (v) => {
+			if (!isObject(v) || !(#bytes in v)) throw new TypeError(`${shown(v)} is no std.StaticStr`);
+			return v.#bytes;
+		};
+	}
+}
+
+/** A binding runtime's only: the byte length of a StaticStr snapshot. */
+export function staticStrLength(v: StaticStr): number {
+	return lengthOf(staticStrBytesOf(v));
+}
+
+/** A binding runtime's only: copy a StaticStr snapshot into Rust memory. */
+export function staticStrInto(v: StaticStr, into: Uint8Array, at: number): void {
+	copyInto(staticStrBytesOf(v), into, at);
+}
+
+/** An immutable byte snapshot to intern permanently in each receiving export. */
+export class StaticBytes {
+	readonly #bytes: Uint8Array<ArrayBuffer>;
+
+	constructor(bytes: Uint8Array) {
+		this.#bytes = copyOf(bytes, "StaticBytes");
+	}
+
+	static {
+		staticBytesOf = (v) => {
+			if (!isObject(v) || !(#bytes in v)) throw new TypeError(`${shown(v)} is no std.StaticBytes`);
+			return v.#bytes;
+		};
+	}
+}
+
+/** A binding runtime's only: the byte length of a StaticBytes snapshot. */
+export function staticBytesLength(v: StaticBytes): number {
+	return lengthOf(staticBytesOf(v));
+}
+
+/** A binding runtime's only: copy a StaticBytes snapshot into Rust memory. */
+export function staticBytesInto(v: StaticBytes, into: Uint8Array, at: number): void {
+	copyInto(staticBytesOf(v), into, at);
 }
 
 /** Whether `v` is an object, which a private field's `in` takes: it throws for anything else. */
@@ -904,30 +1019,117 @@ export function statusError(n: number, what: string, holder?: string): Error {
 
 // Futures.
 
-const calls = new WeakMap<Promise<unknown>, () => void>();
+// Each call's original cancellation, which rejects it with the reason it is given.
+const calls = new WeakMap<Promise<unknown>, (reason: unknown) => void>();
 
-/** A binding runtime's only: install a pending call's cancellation and keep the original closure. */
-export function registerCall(call: Call<unknown>, cancel: () => void): void {
-	call.cancel = cancel;
+// Taken at load, as `U8` is, so no caller's replacement changes what `withSignal` does. The
+// getter and the listeners' methods throw a `TypeError` unless given an `AbortSignal`.
+const abortedOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted")!.get!) as (
+	signal: AbortSignal,
+) => boolean;
+const reasonOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(AbortSignal.prototype, "reason")!.get!) as (
+	signal: AbortSignal,
+) => unknown;
+const listen = Function.prototype.call.bind(EventTarget.prototype.addEventListener) as (
+	target: EventTarget,
+	type: string,
+	listener: () => void,
+	options: AddEventListenerOptions,
+) => void;
+const unlisten = Function.prototype.call.bind(EventTarget.prototype.removeEventListener) as (
+	target: EventTarget,
+	type: string,
+	listener: () => void,
+) => void;
+// Each signal a pending call listens to: its one listener and the cancels it runs, so a signal
+// shared by many calls holds one listener, not one per call.
+const watched = new WeakMap<AbortSignal, { readonly cancels: Set<(reason: unknown) => void>; readonly abort: () => void }>();
+// What each pending call undoes as it settles: its signals' cancels.
+const unwatch = new WeakMap<Promise<unknown>, (() => void)[]>();
+
+function withSignal<T>(this: Call<T>, signal: AbortSignal): Call<T> {
+	const cancel = calls.get(this);
+	const aborted = abortedOf(signal);
+	if (cancel === undefined) throw new TypeError("withSignal is a std.Call's");
+	// A call ready or failed at its first poll has settled: nothing to cancel or listen for.
+	if (cancel === noop) return this;
+	// Settled already: the runtime ran its undos, so no listener is added after them.
+	const undos = unwatch.get(this);
+	if (undos === undefined) return this;
+	if (aborted) {
+		cancel(reasonOf(signal));
+		return this;
+	}
+	let watch = watched.get(signal);
+	if (watch === undefined) {
+		const cancels = new Set<(reason: unknown) => void>();
+		const abort = () => {
+			watched.delete(signal);
+			const reason = reasonOf(signal);
+			for (const each of [...cancels]) each(reason);
+		};
+		watch = { cancels, abort };
+		watched.set(signal, watch);
+		listen(signal, "abort", abort, { once: true });
+	}
+	const { cancels, abort } = watch;
+	cancels.add(cancel);
+	undos.push(() => {
+		cancels.delete(cancel);
+		if (cancels.size === 0 && watched.get(signal) === watch) {
+			watched.delete(signal);
+			unlisten(signal, "abort", abort);
+		}
+	});
+	return this;
+}
+
+function noop(): void {}
+
+// Cancel `call` with `Cancelled` unless it settled.
+function cancelOf(call: Promise<unknown>, cancel: (reason: unknown) => void): () => void {
+	return () => {
+		if (unwatch.has(call)) cancel(new Cancelled());
+	};
+}
+
+/**
+ * A binding runtime's only: install a pending call's cancellation, which rejects it with
+ * the reason it is given (`Cancelled` from `cancel`, `signal.reason` from `withSignal`),
+ * and keep the original closure. The runtime calls what it returns as the call settles,
+ * however it settles, which stops it listening to its signals.
+ */
+export function registerCall(call: Call<unknown>, cancel: (reason: unknown) => void): () => void {
+	call.cancel = cancelOf(call, cancel);
+	call.withSignal = withSignal;
 	calls.set(call, cancel);
+	if (cancel === noop) return noop;
+	unwatch.set(call, []);
+	return () => {
+		const undos = unwatch.get(call);
+		unwatch.delete(call);
+		if (undos !== undefined) for (const undo of undos) undo();
+	};
 }
 
 /** A binding runtime's only: a call's original cancellation, from any binding runtime. */
 export function callCancel(promise: Promise<unknown>): (() => void) | undefined {
-	return calls.get(promise);
+	const cancel = calls.get(promise);
+	return cancel === undefined ? undefined : cancelOf(promise, cancel);
 }
 
 /** The `Call` of a future ready at its first poll, with `value`. */
 export function ready<T>(value: T): Call<T> {
 	const promise = Promise.resolve(value) as Call<T>;
-	promise.cancel = () => {};
+	// `value` itself, if it is a promise, whose own registration, if any, stays.
+	if (!calls.has(promise)) registerCall(promise, noop);
 	return promise;
 }
 
 /** The `Call` of a future whose first poll failed with `error`. */
 export function failed<T>(error: unknown): Call<T> {
 	const promise = Promise.reject(error) as Call<T>;
-	promise.cancel = () => {};
+	registerCall(promise, noop);
 	return promise;
 }
 
@@ -1236,7 +1438,7 @@ class StrRefBox extends RefBox {
 	}
 
 	toString(): string {
-		return decode(decoder, this.utf8());
+		return utf8Text(this.utf8());
 	}
 
 	toJSON(): string {
@@ -1414,4 +1616,241 @@ class Values<T> implements AsyncIterableIterator<T> {
 	[Symbol.asyncIterator](): AsyncIterableIterator<T> {
 		return this;
 	}
+}
+
+// Web Streams over a stream's items, each pulling one item per read and none ahead, so
+// cancelling loses nothing a read did not take.
+
+/**
+ * A `ReadableStream` of `items`, such as a type's `values(self)`, each read pulling the next
+ * item, as given, and none ahead. Cancelling it returns the iterator, cancelling a pending
+ * `next` in Rust, and disposes an item that arrives after.
+ */
+export function readableStream<T>(items: AsyncIterable<T>): ReadableStream<T> {
+	const it = items[Symbol.asyncIterator]();
+	let cancelled = false;
+	return new ReadableStream<T>(
+		{
+			async pull(controller) {
+				const next = await it.next();
+				if (cancelled) {
+					if (!next.done) disposeItem(next.value);
+				} else if (next.done) {
+					controller.close();
+				} else {
+					controller.enqueue(next.value);
+				}
+			},
+			async cancel() {
+				cancelled = true;
+				await it.return?.();
+			},
+		},
+		{ highWaterMark: 0 },
+	);
+}
+
+/** A chunk a byte stream reads: Rust's `Bytes`, or bytes such as a `Vec<u8>` returns. */
+export type ByteChunk = Bytes | Uint8Array;
+
+/**
+ * A `ReadableStream` of bytes (`type: "bytes"`) of `chunks`, such as a type's `values(self)`
+ * of `Bytes` or `Vec<u8>`, each read pulling the next chunk only once the last is read
+ * whole: a BYOB reader's (`getReader({ mode: "byob" })`) is copied into the reader's own
+ * buffer, as much as fits, and a default reader's into a buffer of its own. The stream takes
+ * ownership of each yielded `Bytes` chunk and disposes it once it is read whole or skipped
+ * as empty; a producer that keeps a chunk yields `chunk.clone()`. A fallible stream's `Err`
+ * errors it with the error. Cancelling it returns the iterator, cancelling a pending `next`
+ * in Rust, and disposes the chunk it holds and one that arrives after.
+ */
+export function readableByteStream(
+	chunks: AsyncIterable<ByteChunk | Result<ByteChunk, unknown>>,
+): ReadableStream<Uint8Array<ArrayBuffer>> {
+	const it = chunks[Symbol.asyncIterator]();
+	let cancelled = false;
+	// The chunk a read took only part of, and how far.
+	let held: ByteChunk | undefined;
+	let length = 0;
+	let at = 0;
+	// Cleared before disposing, so a dispose that throws leaves nothing held to dispose again.
+	const drop = () => {
+		const chunk = held;
+		held = undefined;
+		if (chunk instanceof Bytes) chunk[Symbol.dispose]();
+	};
+	// Return the iterator once, whichever of a cancel, an `Err`, or a failed read ends it first.
+	let returned = false;
+	const finish = async () => {
+		if (returned) return;
+		returned = true;
+		await it.return?.();
+	};
+	// The next chunk, or none at the end, an `Err`, or a cancel, each of which settles the stream.
+	const take = async (controller: ReadableByteStreamController): Promise<ByteChunk | undefined> => {
+		for (;;) {
+			const next = await it.next();
+			if (cancelled) {
+				if (!next.done) disposeItem(next.value);
+				return undefined;
+			}
+			if (next.done) {
+				controller.close();
+				// A BYOB read pending at the end resolves done, with its buffer.
+				controller.byobRequest?.respond(0);
+				return undefined;
+			}
+			const item: unknown = next.value;
+			let chunk: ByteChunk;
+			if (isByteChunk(item)) {
+				chunk = item;
+			} else if (isResult(item) && !item.ok) {
+				controller.error(item.error);
+				await finish();
+				return undefined;
+			} else if (isResult(item) && item.ok && isByteChunk(item.value)) {
+				chunk = item.value;
+			} else {
+				const error = new TypeError("a byte stream's chunk is Bytes or a Uint8Array");
+				try {
+					disposeItem(item);
+				} catch {
+					// The `TypeError` is what errors the stream, whether or not the item disposes.
+				}
+				throw error;
+			}
+			const n = chunk instanceof Bytes ? bytesLength(chunk) : lengthOf(chunk);
+			if (n > 0) {
+				length = n;
+				return chunk;
+			}
+			if (chunk instanceof Bytes) chunk[Symbol.dispose]();
+		}
+	};
+	return new ReadableStream({
+		type: "bytes",
+		async pull(controller) {
+			try {
+				if (held === undefined) {
+					const chunk = await take(controller);
+					if (chunk === undefined) return;
+					// A cancel that landed as `take` resumed finds no chunk held to dispose.
+					if (cancelled) {
+						if (chunk instanceof Bytes) chunk[Symbol.dispose]();
+						return;
+					}
+					held = chunk;
+					at = 0;
+				}
+				const request = controller.byobRequest;
+				const view = request?.view;
+				const n = view ? Math.min(view.byteLength, length - at) : length - at;
+				// Copied once, into the reader's own buffer, which the spec makes a `Uint8Array`, or
+				// into one only the stream holds, so enqueueing it transfers no other's.
+				const into = view ? new U8(bufferOf(view as Uint8Array), offsetOf(view as Uint8Array), n) : new U8(n);
+				if (held instanceof Bytes) bytesCopyInto(held, at, into);
+				else setInto(into, new U8(bufferOf(held), offsetOf(held) + at, n));
+				if (request && view) request.respond(n);
+				else controller.enqueue(into);
+				at += n;
+				if (at === length) drop();
+			} catch (e) {
+				// What is no bytes, a `next` that threw, or a chunk disposed under the stream ends
+				// the iterator, disposes the chunk, and errors the stream with `e` first, so a read
+				// sees it whether the cleanup throws or never settles.
+				controller.error(e);
+				try {
+					drop();
+				} catch {
+					// `e` errors the stream.
+				}
+				try {
+					await finish();
+				} catch {
+					// `e` errors the stream.
+				}
+				throw e;
+			}
+		},
+		async cancel() {
+			cancelled = true;
+			try {
+				drop();
+			} finally {
+				await finish();
+			}
+		},
+	});
+}
+
+function isByteChunk(v: unknown): v is ByteChunk {
+	return v instanceof Bytes || kindOf(v) === "Uint8Array";
+}
+
+/** Whether `v` is a `std.Result`. */
+function isResult(v: unknown): v is Result<unknown, unknown> {
+	return typeof v === "object" && v !== null && (("ok" in v && v.ok === true && "value" in v) || ("ok" in v && v.ok === false && "error" in v));
+}
+
+/** Dispose `item`, or what its `Result` holds, if it is disposable, as a stream does an item no read takes. */
+function disposeItem(item: unknown): void {
+	const value = isResult(item) && !(Symbol.dispose in item) ? (item.ok ? item.value : item.error) : item;
+	if ((typeof value !== "object" && typeof value !== "function") || value === null) return;
+	const dispose = (value as { [Symbol.dispose]?: unknown })[Symbol.dispose];
+	if (typeof dispose === "function") dispose.call(value);
+}
+
+/**
+ * Where a `writableByteStream` writes: `write` takes each chunk whole, as Rust's
+ * `write_all` does, `close` ends it, and `abort` drops it. Each may return a promise, such
+ * as a `std.Call`, and a `std.Result`, whose `Err` errors the stream with its error.
+ */
+export interface ByteSink {
+	/** Write `chunk` whole; `signal` aborts once the stream does, for an `async` wrapper to pass on. */
+	write(chunk: Uint8Array, signal?: AbortSignal): unknown;
+	/** End it; `signal` aborts once the stream does. */
+	close?(signal?: AbortSignal): unknown;
+	abort?(reason: unknown): unknown;
+}
+
+/**
+ * A `WritableStream` of bytes writing each `Uint8Array` chunk to `sink` in turn. A write's
+ * or close's `std.Call` is cancelled in Rust once the stream aborts, rejecting with the
+ * reason, as `withSignal` does, and `write` and `close` get the stream's signal, for calls
+ * they make themselves. Any other chunk errors the stream with a `TypeError`, as a `sink`
+ * with no `write` method throws one at once.
+ */
+export function writableByteStream(sink: ByteSink): WritableStream<Uint8Array> {
+	if (typeof sink !== "object" || sink === null || typeof sink.write !== "function") {
+		throw new TypeError("a byte sink is an object with a write method");
+	}
+	let signal: AbortSignal | undefined;
+	// What a write or close returned, settled, a `std.Call` of any binding cancelled in Rust
+	// once the stream aborts rather than waited for. An engine whose controller has no
+	// signal, as Safari before 16.4, waits for it, as it does any other promise.
+	const settled = async (pending: unknown): Promise<void> => {
+		if (signal !== undefined && typeof pending === "object" && pending !== null && calls.has(pending as Promise<unknown>)) {
+			withSignal.call(pending as Call<unknown>, signal);
+		}
+		okOf(await pending);
+	};
+	return new WritableStream<Uint8Array>({
+		start(controller) {
+			signal = controller.signal;
+		},
+		async write(chunk) {
+			if (kindOf(chunk) !== "Uint8Array") throw new TypeError("a byte stream's chunk is a Uint8Array");
+			await settled(sink.write(chunk, signal));
+		},
+		async close() {
+			await settled(sink.close?.(signal));
+		},
+		async abort(reason) {
+			okOf(await sink.abort?.(reason));
+		},
+	});
+}
+
+/** Throw the error of `value` if it is a `std.Result`'s `Err`. */
+function okOf(value: unknown): void {
+	if (isResult(value) && !value.ok) throw value.error;
 }

@@ -144,6 +144,8 @@ const TAKEN: &[&str] = &[
 	"Duration",
 	"NonZero",
 	"Scalar",
+	"StaticBytes",
+	"StaticStr",
 	"Str",
 	"Loan",
 ];
@@ -162,7 +164,7 @@ const IMPORTS: &str = "\
 	import weakref as _weakref\n\
 	import rust2_std as _std\n\
 	from rust2_std import Const as _Const\n\
-	from rust2_std import Duration, ForeignReader, Loan, Mut, NonZero, Scalar, Str, Waker\n\
+	from rust2_std import Duration, ForeignReader, Loan, Mut, NonZero, Scalar, StaticBytes, StaticStr, Str, Waker\n\
 	from rust2_std import Record as _Record\n\
 	from builtins import AttributeError as _AttributeError\n\
 	from builtins import BaseException as _BaseException\n\
@@ -208,7 +210,7 @@ const V6: &str = "_tuple[_str, _int, _int, _int]";
 
 /// The registry's first entries, the runtime's: the glue's `T_FUTURE`, `T_DURATION`,
 /// `T_RESUME`, `T_WAKER`, `T_POLLABLE`, `T_IPV4`, `T_IPV6`, `T_DRAINS`, `T_STR`, `T_SCALAR`,
-/// and `T_NONZERO`.
+/// `T_NONZERO`, `T_STATIC_STR`, and `T_STATIC_BYTES`.
 const RUNTIME_TYPES: &[&str] = &[
 	"_Future",
 	"Duration",
@@ -221,6 +223,8 @@ const RUNTIME_TYPES: &[&str] = &[
 	"Str",
 	"Scalar",
 	"NonZero",
+	"StaticStr",
+	"StaticBytes",
 ];
 
 /// The Python for `abi`, whose header's contract is `contract`, or the names two items
@@ -322,6 +326,8 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 			"Mut",
 			"NonZero",
 			"Scalar",
+			"StaticBytes",
+			"StaticStr",
 			"Str",
 			"Waker",
 		])
@@ -2692,6 +2698,8 @@ impl<'a> Gen<'a> {
 		for (param, name) in function.params.iter().zip(param_names(&function.params)) {
 			let (_, c) = c_params.next().expect("each parameter has its C one");
 			let annotation = match &param.ty {
+				_ if *c == Ty::StaticStr => "StaticStr".to_string(),
+				_ if *c == Ty::StaticBytes => "StaticBytes".to_string(),
 				Type::Ref(_, inner) if param.ty.written() => format!("Mut[{}]", self.py_ty(inner)),
 				ty => self.py_param(ty),
 			};
@@ -2699,6 +2707,15 @@ impl<'a> Gen<'a> {
 			native_params.push(format!("p{}: {annotation}", native_params.len()));
 			py_args.push(name.clone());
 			match (&param.ty, c) {
+				(_, Ty::StaticStr | Ty::StaticBytes) => {
+					let lift = if *c == Ty::StaticStr {
+						"static_str"
+					} else {
+						"static_bytes"
+					};
+					stmts.push(format!("let p{n} = rt::{lift}(a[{n}], s)?;"));
+					c_args.push(format!("p{n}"));
+				}
 				(Type::Ref(_, inner), _) if param.ty.written() => {
 					stmts.push(format!(
 						"let h{n} = rt::mut_value(a[{n}], s)?;\n\t\tlet p{n} = {}?;",

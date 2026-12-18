@@ -110,3 +110,10 @@ loan: api.Loan[api.Draft] = ledger.edit()
 loan.lines()  # type: ignore[attr-defined]
 with loan as draft:
 	lines: int = draft.lines()
+static_text = api.StaticStr(api.Str("hello"))
+static_bytes = api.StaticBytes(b"der")
+api.words(static_text)  # type: ignore[arg-type]
+api.len(static_bytes)  # type: ignore[arg-type]
+interned: api.Str = api.interned_name(static_text)
+borrowed: api.Name = api.Name.borrowed(api.StaticStr("hello"))
+der: api.Der = api.Der.from_slice(static_bytes)

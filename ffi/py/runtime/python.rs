@@ -610,6 +610,8 @@ const T_DRAINS: usize = 7;
 const T_STR: usize = 8;
 const T_SCALAR: usize = 9;
 const T_NONZERO: usize = 10;
+const T_STATIC_STR: usize = 11;
+const T_STATIC_BYTES: usize = 12;
 
 /// The class registered at `index`.
 pub fn ty(index: usize) -> *mut PyObject {
@@ -1018,6 +1020,24 @@ pub fn str_in(obj: *mut PyObject) -> R<rt::Buf> {
 		return expected(obj, T_STR);
 	}
 	Ok(rt::Buf::text(utf8(obj)?))
+}
+
+static STATIC_VALUE: Key = Key::new(c"_value");
+
+/// Only the explicit wrappers opt in to permanent storage.
+pub fn static_str(obj: *mut PyObject, s: &mut Scope) -> R<rt::Buf> {
+	if !is(obj, T_STATIC_STR) {
+		return expected(obj, T_STATIC_STR);
+	}
+	str_in(attr(obj, &STATIC_VALUE, s)?)
+}
+
+/// Keep the snapshot in scope while Rust borrows it.
+pub fn static_bytes(obj: *mut PyObject, s: &mut Scope) -> R<rt::Buf> {
+	if !is(obj, T_STATIC_BYTES) {
+		return expected(obj, T_STATIC_BYTES);
+	}
+	bytes_in(attr(obj, &STATIC_VALUE, s)?, s, false)
 }
 
 /// A view of any `str`'s UTF-8, as text an awaitable produces or raises, which Python hands

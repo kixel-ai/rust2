@@ -2,7 +2,7 @@
 
 ## Goal
 
-Support Cargo's `--message-format` for Vango build, check, test, bench, and run commands (including Clippy diagnostics through `check` and `test` once [opt-out-defaults](/quest/m2/vango-ecosystem/opt-out-defaults.md) folds `vango clippy` into them), including cached actions.
+Support Cargo's `--message-format` for Vango build, check, test, bench, and run commands (including Clippy diagnostics through `check` and `test`), including cached actions.
 
 ## Plan
 
@@ -15,7 +15,7 @@ Decided 2026-12-14 (maintainer, `/quest-plan` Vango audit): ✅ add essential Ca
 - **Target selection & filtering (`vango/src/main.rs`, `unit.rs`):**
   - Support `--lib`, `--bin [NAME]`, `--bins`, `--test [NAME]`, `--tests`, `--example [NAME]`, `--examples`, `--bench [NAME]`, `--benches`, `--all-targets`, `--doc`, `--exclude <SPEC>`, `--target-dir`, `--locked`, `--frozen`, `--offline`, `--message-format`, and `--keep-going`.
   - Allow `-F <member>/<feat>` for any workspace member, not only selected roots (`feature.rs:101-106`), and stop `vango test` from compiling all examples when `--lib` or `--test` is requested (`unit.rs:179-180`).
-- **Core subcommands:** add `vango run` (honoring `package.default-run`), `vango bench`, and `vango clippy` (and `--clippy` on `vango check`).
+- **Core subcommands:** add `vango run` (honoring `package.default-run`) and `vango bench`.
 - **Seamless fetch & daemon UX:**
   - When `Cargo.lock` is missing or a locked registry/git package is not yet unpacked under `CARGO_HOME` (and `--offline`/`--frozen` is not set), run `cargo fetch` once (or `cargo generate-lockfile` + `cargo fetch` when unlocked) and proceed directly with `vango`'s native graph load.
   - Keep zero Cargo subprocesses on every subsequent build once packages are unpacked.

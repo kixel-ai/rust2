@@ -46,7 +46,7 @@ snake case, without its leading and trailing `_`s and keeping one `_` of each ru
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
 starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, which depends on its runtime,
 [`rust2-std`](#the-runtime-crate) from crates.io, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
-exports, then the features any of which builds it, if any (`web` only for wasm32, `--features c` for what only C calls); `cargo build` on that crate makes a
+exports, then the features any of which builds it, if any (`web` only for wasm32). C and C++ require `cargo build --features c`, which makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
 `cfg`-gated item works on its targets and on no other ([Targets](#targets)), and the
@@ -146,7 +146,8 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128`, and TypeScript's `std.NonZero<T>` hold no zero, checked as they are made. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
-| `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
+| [Interned inputs](#interned-inputs) of `&str` or `&[u8]` | `std_static_str` or `std_static_bytes`, borrowed for each call |
+| Other `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
 | `&Path`, `PathBuf` | `std_buf` of the path's bytes as the OS holds them: on Unix any, on Windows WTF-8, which holds a name that is not UTF-16, else UTF-8 |
 | `Duration` | `std_duration`: its seconds and nanoseconds; a billion nanoseconds or more passed in aborts |
 | `SocketAddrV4`, `SocketAddrV6` | `std_socket_addr_v4`, `std_socket_addr_v6`: its IP, port, and for IPv6 its flow label and scope, so each holds its family alone |
@@ -339,8 +340,11 @@ dropped for the other target's span where the file differs.
 
 Export the facade once for the whole family. The C umbrella also splits into
 `include/<prefix>/<crate>.h` headers sharing `rt.h`. Each package exposes its
-own items and uses the same handles as its siblings. Swift, Kotlin and Python
-write the per-crate entry points under their respective `packages/` directories.
+own items and uses the same handles as its siblings. Swift, Kotlin, Python and
+the web binding write the per-crate entry points under their respective
+`packages/` directories: `web/packages/<crate>/index.ts` re-exports the crate's
+items from `web/`'s own modules, so every crate shares one module, its memory
+and handles, `load()` and `unload()`.
 The [release builder](release/README.md#crate-families) assembles the packages.
 
 For separate roots, export the lower crate first, then pass its output
@@ -409,13 +413,13 @@ where it was while its file is unchanged.
 
 The lock compares the API and the names each generator gives it, not the signatures each
 language renders, so a generator change alone, such as a Kotlin type for a Rust one, passes
-it. rust2 locks those too: [`surface/`](surface) holds each binding's API as its language
+it. Each target's `surface/` directory locks the binding's API as its language
 renders it, for the api fixture, moq's stand-in, and the std packages, and `just ci` fails where a generator
 renders another. `just ffi surface` rewrites them; a PR changing any binding's API commits
-the diff. Each is the language's own reading where one needs no build: Python's `ast` for
-the `.pyi` a type checker sees, `go doc -all` for Go, `tsc`'s declarations for the web
-binding. C, C++, Kotlin, and Swift are an outline of the generated source: each
-public declaration up to its body, without comments or private members. The files are x86_64
+the diff. Ruff parses Python modules for the stub a type checker sees. Go uses `go doc -all`,
+and Web and Node use strict `tsc` declaration emission against the local std package.
+The C, C++, Kotlin, and Swift checks keep each public declaration up to its body,
+without comments or private members. The files are x86_64
 Linux's exports, as the merge queue runs on, since a header names its targets.
 
 ## The C ABI
@@ -536,7 +540,7 @@ in the [generation benchmark](../bench/generation/README.md).
   or top-level `&T` or `&mut T` crosses as a typed `<T>_ref` or `<T>_mut`. The types
   distinguish Rust referents even when their C values look alike. For example,
   `&String`, `&Vec<u8>`, `&Bytes`, `&str`, and `&[u8]` use distinct wrappers.
-  An interned input keeps its buffer form.
+  An interned input takes a static view.
 - **Call-scoped views** let each eligible argument of a synchronous `_ref` call
   take either a temporary value or the same checked loan as before. For example,
   `api_find_ref((api_bytes_arg){.is_view = true, .view = haystack}, (api_bytes_arg){.loan = needle}, &status)`
@@ -633,9 +637,16 @@ in the [generation benchmark](../bench/generation/README.md).
   object whose lifetime is `'static`, or ties it to another argument or the return, itself
   or through the signature's bounds, and a field's getter or setter where the field holds
   what borrows.
-- **Interned strings**: a `&str` or `&[u8]` a function needs for `'static`, as
-  `Path::from_static` and `CertificateDer::from_slice` do, is leaked once per distinct content and reused for every later equal one, so a
-  caller passing ever-new strings grows the set without bound.
+- <a id="interned-inputs"></a>**Interned strings and bytes**. A function that needs `&str` or `&[u8]` for
+  `'static`, including `Path::from_static` and `CertificateDer::from_slice`, takes
+  `StaticStr` or `StaticBytes` from the language's std package. Construct these
+  explicitly from text or bytes (`rs::static_str` and `rs::static_bytes` in C++,
+  `std.StaticStrOf` or `std.NewStaticStr` and `std.NewStaticBytes` in Go). Construction
+  checks text and snapshots mutable input. C lends `std_static_str` or
+  `std_static_bytes` with `reserved = NULL`, keeping the bytes live and unchanged
+  during each call. Reuse a wrapper across calls and exports. Each library or Wasm
+  instance permanently interns each distinct value on first use, so passing
+  unbounded input grows memory without bound.
 - **Arrays** of a `Vec` are a pointer, a length, and an owner, as a buffer is: passed
   in, Rust copies each element out of C's array, or for a slice of a fixed-width integer
   other than `u8`, which is bytes, or `u128`, or of a float, borrows C's array in place for the call, and a binding passes its language's
@@ -707,22 +718,26 @@ in the [generation benchmark](../bench/generation/README.md).
   frees, which Rust raises as an `io::Error` of that message. A null function, or a read past the length, aborts.
 - **The contract** is a hash of the header's declarations, its docs included: the header
   defines it as `<PREFIX>_CONTRACT`, and `<prefix>_contract()` returns it from the library
-  built with the header. A binding checks the two match before any other call, so a header
-  and a library from different builds refuse to mix. It covers the whole header rather than
-  each function, since a consumer links statically and a mismatch should fail loud. The
+  built with `--features c`, including mixed builds. C and C++ require this exact match
+  before any other call. Without `c`, the library returns the bitwise complement. Only
+  bindings that copy strings accept both contracts. They copy each returned string in full
+  and free it once through the producing library, including fields and formatted text.
+  In the copy-only build the original allocation travels with its tagged capacity, so no
+  vtable owner is needed. Callback views and retained byte buffers keep their usual rules.
+  The hash covers the whole header since a static link must catch any mismatch. The
   header asserts no layouts: mainstream ABIs agree on them, and [the API lock](#the-api-lock)
   catches a layout change.
 - **The std ABI** is the number `<prefix>_std_abi()` returns, and the header defines as
   `<PREFIX>_STD_ABI`: the layout of what the runtime, `rust2-std`, shares with another rust2
   export's library in the process, and how a buffer's owner reaches the library that made it.
-  A binding checks the two match after the contract, before any other call. Every owner a returned buffer carries
+  A binding checks the two match after the contract, before any other call. Every retainable buffer’s owner
   points first at its library's vtable, of that number, a `free`, a `share`, and a `view`.
   So a buffer one library returned passes into another's function as is: the other takes
   it without a copy, after one pointer comparison finds it is not its own, and frees it
   through that vtable once its last `Bytes` drops. A vtable of another number aborts.
 - **rust2-std's C types** are the same in every export's header, whatever its prefix:
   [`c/runtime/std.h`](c/runtime/std.h), which the export writes as `include/rust2/std.h` and
-  each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
+  each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_static_str`, `std_static_bytes`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
   `std_ref`, the layout of a borrow C holds between calls, `std_bytes_ref`, one of a byte slice, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
@@ -991,6 +1006,7 @@ operations carry what the executor needs of its library's threads.
   copyable class holding its C struct, with no public constructor, so only Rust makes one;
   a `&mut self` method of it or of a record is not `const`, and assigns `*this` what Rust
   wrote back; an enum's takes `E &self`, which it assigns likewise.
+- [Interned inputs](#interned-inputs) take `rs::static_str` and `rs::static_bytes` instead of the ordinary text and byte types below.
 - **Bytes** are passed as a `view`, which any contiguous bytes convert to, and returned as
   a `buf`, which owns Rust's buffer without a copy, so it outlives the object it came
   from. From C++20, either converts to `std::span<const std::uint8_t>`. A `view` or span
@@ -1080,11 +1096,9 @@ operations carry what the executor needs of its library's threads.
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
   feature is on and neither `web` nor `c`, whose callers name the functions, is.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
-  so the library has fewer symbols and less code. A header, a static library, and the other
-  languages' libraries are built with no binding feature, and export all of it but what only
-  C calls: the `_ref` twins, their value conversions and release functions, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and
-  `<prefix>_str_as_ref`, which `--features c`
-  builds, as the C and C++ library is built.
+  so the library has fewer symbols and less code. Go and Swift use the no-feature build. C and C++ require
+  `--features c` for retainable strings, the `_ref` twins, their value conversions and release
+  functions, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and `<prefix>_str_as_ref`.
 
 ## Kotlin
 
@@ -1202,6 +1216,7 @@ the rest cross encoded.
   it counts against. `_Native` refuses to load beside a package of another std ABI, its
   `rust2.std.ABI`. What only a generated binding uses, such as `Bytes.lent`, is opt-in under
   `rust2.std.RuntimeApi` and hidden from Java.
+- [Interned inputs](#interned-inputs) take `rust2.std.StaticStr` and `rust2.std.StaticBytes` instead of the ordinary text and byte types below.
 - **Bytes** are a `Bytes`. Passed in, Rust's own are shared with no copy, and Kotlin's,
   which `Bytes(ByteArray)` and `Bytes(ByteBuffer)` hold without a copy, are copied once
   into a buffer Rust takes, at a call's top level or in a record; those Rust lends a
@@ -1475,6 +1490,7 @@ caller imports it with no ignores.
   `tuple`, with each element of a tuple Rust returns, `x, n = x.take()`. A record's or an
   enum's `&mut self` method returns it alike, leaving the caller's as it was:
   `walk, before = walk.step(2)`.
+- [Interned inputs](#interned-inputs) take `StaticStr` and `StaticBytes` instead of the ordinary text and byte types below.
 - **Bytes** passed in are any buffer, `bytes | bytearray | memoryview`: `bytes` is read in
   place, and others, which Python may change while Rust reads, are copied. Bytes Rust
   returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
@@ -1699,6 +1715,7 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   keeps them. `bytes.data` is a `Data`: Swift's as they are, and Rust's copied, so nothing
   writes into a buffer Rust shares, and `bytes.withSpan` lends them in place as a
   `Span<UInt8>`.
+- [Interned inputs](#interned-inputs) take `StaticStr` and `StaticBytes` instead of the ordinary text and byte types below.
 - **Slices** a call borrows, `&[u8]` and `&[T]` of a fixed-width integer or float, are
   `borrowing Swift.Span<T>`, which Rust reads in place: an array's `span`, or before
   Apple's 26 releases its slice's (`array[...]`), or `Bytes` lent by `withSpan`, whose
@@ -1937,6 +1954,7 @@ take this one through a `go.work`.
   record has a pointer receiver, which it assigns what Rust wrote back; of a data enum, whose
   interface's methods cannot change the variant, it is a function of the package taking a
   pointer to it (`LampToggle(&lamp)`).
+- [Interned inputs](#interned-inputs) take `std.StaticStr` and `std.StaticBytes` instead of the ordinary text and byte types below.
 - **Bytes** a call takes are a `[]byte`, and text a `std.Str`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
@@ -2138,7 +2156,8 @@ Without a source it loads `<prefix>.wasm` beside `index.ts`, through
 `new URL("./<prefix>.wasm", import.meta.url)`, which Vite and webpack follow into the bundle;
 a `file:` URL is read through Node's file system, where `process.getBuiltinModule` finds one,
 since Node's `fetch` refuses the scheme. A runtime with source phase imports, Node 24 and
-Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead.
+Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead, which a crate
+family's release holds in its aggregate package.
 
 `web/` is an npm package too, since Node strips no type under `node_modules`
 ([nodejs#57215](https://github.com/nodejs/node/issues/57215)): beside each `.ts` the
@@ -2166,7 +2185,7 @@ was generated with. A peer asks for one copy, but does not guarantee it: npm res
 conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
 parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
 reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
-of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Str`, `std.Char`, `std.NonZero`, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.StaticStr`, `std.StaticBytes`, `std.Str`, `std.Char`, `std.NonZero`, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web and Node bindings
@@ -2223,12 +2242,22 @@ consumers, so neither waits on a registry.
   releases the token, or calls `close()` for a class whose `Class::CLOSE` is set, such as
   `VideoFrame`; a lent `&Js<C>` releases its token without closing the caller's object.
   A crate reaching a Web API imports it from a host module, named `rust2-web/<name>@<ABI
-  version>`, which [`wasm/runtime/host.ts`](wasm/runtime/host.ts) implements, a region each.
+  version>`, which [`wasm/runtime/host.ts`](wasm/runtime/host.ts) implements, a region each,
+  as [`rust2-web-streams`](../web/streams/README.md) imports `rust2-web/streams@1`.
   The walk records the host modules the module reaches and refuses an import none
   implements at the span of the call reaching it, and the binding's `host.ts` carries only
   the regions reached, so a module reaching none ships none of their JavaScript. A host
   module calls back in, as a promise's wake does, only on a microtask, never inside a call,
-  and only into the instance it was called from, none once that unloads.
+  and only into the instance it was called from, none once that unloads, when what it
+  added, such as an event listener, is removed. [`rust2-web-message`](../web/message/README.md)
+  posts typed messages to ports and workers through one, `rust2-web/message@1`, and
+  [`rust2-web-transport`](../web/transport/README.md) reaches `WebTransport`, `WebSocket`, and
+  `fetch` through `rust2-web/webtransport@1`, `rust2-web/websocket@1`, and `rust2-web/fetch@1`,
+  each session, socket, or request closed or aborted as its token drops or the instance unloads.
+  A token Rust still holds as it unloads frees what Rust's drop would have, as the runtime's
+  `onTokenUnload` took it: [`rust2-web-codecs`](../web/codecs/README.md) closes each codec,
+  `VideoFrame`, and `AudioData`, and a `Js<C>` Rust owns of a class whose `Class::CLOSE` is
+  true closes, while an object a call only lends Rust stays open, the caller's.
 - **The API** is rust2-ts's shape: each type is a module of its own, `web/<Type>.ts`, which
   exports the type by its name and its functions, each taking `self` first, so a caller
   writes `import * as Counter from "./web/Counter.ts"` and `Counter.get(c)`, and a bundler
@@ -2263,11 +2292,12 @@ consumers, so neither waits on a registry.
   getter 9% over returning that `bigint` as it is. A `NonZero<T>` is a `std.NonZero` of its
   integer's type, made by `std.nonZero(v)`, which throws a `RangeError` for a zero or a
   fraction and keeps a frozen copy of limbs, each read once, and read by `value`; its width is
-  checked where a call takes it, as its integer's is. `String` and `&str` are a `std.Str`,
+  checked where a call takes it, as its integer's is. [Interned text](#interned-inputs) takes `new std.StaticStr(text)`.
+  Other `String` and `&str` values are a `std.Str`,
   Rust's UTF-8 held by the runtime, made by `std.str(text)`, which throws a `RangeError` for a
   lone surrogate, or `std.strFromUtf8(bytes)`, which copies them and throws a `TypeError`
   unless they are UTF-8, and read by `toString()` or `utf8()`, a copy; text Rust returns is a
-  copy of its UTF-8, decoded once read, and a call copies a `Str`'s bytes in with no check or
+  copy of its UTF-8, checked and decoded as it crosses as `std.strFromUtf8`'s is, and a call copies a `Str`'s bytes in with no check or
   encoding in JavaScript, though Rust's shared glue still checks them as UTF-8. Each of the
   three keeps what it checked in a private field, so a call taking one throws a `TypeError`
   for anything else, a string, a number, or a `Proxy` of one included, and compares by
@@ -2301,7 +2331,8 @@ consumers, so neither waits on a registry.
   enum payload, list item, or `Option<Bytes>`. A directly returned byte vector or slice
   also uses this type. Read it with `length`, `at(i)`, iteration, or `slice()`, which copies
   into a `Uint8Array`. Make a field with `std.bytes(data)`, which copies a `Uint8Array`.
-  A direct byte argument also accepts a `Uint8Array`. Past 64 bytes a return lends Rust's buffer
+  [Interned bytes](#interned-inputs) take `new std.StaticBytes(data)`.
+  Other direct byte arguments also accept a `Uint8Array`. Past 64 bytes a return lends Rust's buffer
   in place, read through memory as it is at each read, so a growth detaches nothing a
   caller holds; up to 64 it holds a copy, since an engine keeps a typed array that short
   in its own heap, which costs less than a lend. Disposing it, as `using` does, frees Rust's
@@ -2348,7 +2379,12 @@ consumers, so neither waits on a registry.
   `Array.prototype.sort` takes, and `default`.
 - **Futures** are a `std.Call`, a `Promise` with `cancel()`: the call polls once as it is
   made, and each wake polls again on a microtask, never inside the wake. Cancelling frees
-  the future in Rust, losing nothing, and rejects with `std.Cancelled`. A future JavaScript
+  the future in Rust, losing nothing, and rejects with `std.Cancelled`.
+  `call.withSignal(signal)` cancels it once an `AbortSignal` aborts, at once if it already
+  has, rejecting with `signal.reason` as `fetch` does (whichever of `cancel()` and the
+  signal comes first decides the rejection), and drops its listener once the call
+  settles, so every async function keeps its
+  Rust arity. A future JavaScript
   implements is any promise, a waker a function, and a reader a `std.Reader`. A function
   generic over its input future's output, as `within<T>(polls, future: Promise<T>):
   std.Call<std.Result<T, Error_>>` is, keeps what the promise settled to as its payload:
@@ -2362,7 +2398,18 @@ consumers, so neither waits on a registry.
   `Result<Option<T>, E>` of `std.Result<T, E>`, whose `Err` comes last, since an error is a
   value, never thrown. Calls of `next` never overlap, and `return`, as a loop's `break`
   calls, cancels a pending one in Rust and resolves it as done; one that finished first
-  still gives its item.
+  still gives its item. `std.readableStream(values)` makes it a `ReadableStream` and
+  `std.readableByteStream(values)` one of bytes (`type: "bytes"`) of a stream of `Bytes`
+  or `Vec<u8>`, which a BYOB reader reads straight into its own buffer, a chunk across as
+  many reads as it takes, and whose `Err` errors it; it takes ownership of each yielded
+  `Bytes` chunk and disposes it once read whole or skipped as empty (a producer that keeps
+  one yields `chunk.clone()`). Each read pulls one item and none
+  ahead, and `cancel()` returns the iterator, cancelling a pending `next` in Rust, and
+  disposes the item it holds and one whose `next` finished as it cancelled.
+  `std.writableByteStream({ write, close, abort })` writes a `WritableStream`'s chunks
+  whole into Rust, cancelling a pending write's or close's `std.Call` once the stream aborts, and
+  errors at an `Err`. `write(chunk, signal)` and `close(signal)` take the stream's
+  `AbortSignal`, so an `async` wrapper passes it to the calls it makes. None needs a dependency or a generated method.
 - **Failure**: a run-time check that fails throws an `Error` naming the TypeScript member and the
   check, as each binding raises. Rust's panic aborts the module, as do a throw out of a
   closure, trait, or reader, since Rust has nowhere to unwind to: the message goes to
@@ -2374,7 +2421,10 @@ consumers, so neither waits on a registry.
   `[Symbol.dispose]` once, while what the garbage collector finds of it frees nothing of the
   next. It throws while a call into the module or out of it into JavaScript runs, so a
   getter lowering an argument or a callback cannot unload the instance under Rust, and does
-  nothing with no module loaded. Separate instances at once run in Workers of their own.
+  nothing with no module loaded. It first frees each value Rust still holds that its drop
+  would have, such as a codec, each whatever another throws; if any throws, `unload()`
+  throws an `AggregateError` once the instance is gone, which `load` replaces as usual.
+  Separate instances at once run in Workers of their own.
 - **Threads**: none. wasm32 runs Rust on JavaScript's one thread, with no shared memory and
   no atomics, so no check of a value that is not `Send` or `Sync` can fail.
 - **Timers**: kio's, where the facade builds with kio, from 0.7, as moq's crates do. Its host
@@ -2470,7 +2520,7 @@ just ffi shapes   # round-trip every sampled type shape in every language, as th
 just ffi corpus   # census, export, and bind each crate of corpus/crates.txt through a facade, as the nightly does; it runs their build scripts
 just ffi corpus-update  # take corpus/crates.txt afresh from crates.io's top crates, and resolve corpus/Cargo.lock
 just ffi protocol # run longer protocol scripts from more seeds through the C ABI and every binding, as the nightly does
-nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, and the clock fixture's, as the nightly runs them
+nix develop .#bench --command just ffi browsers  # api's TypeScript in headless Chromium, Firefox, and on Linux WebKit, lowering `using` three ways for WebKit, the clock and family fixtures', and the family's Vite and webpack bundles, as the nightly runs them
 nix develop .#android --command just ffi android  # the Kotlin test, shrunk by R8, under CheckJNI on the Android device adb reaches
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
 nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, and TypeScript on Node over the wasm32 stand-in and over the Node-API addon

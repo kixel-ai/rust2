@@ -2159,6 +2159,16 @@ impl<'a> Header<'a> {
 		});
 		for (param, name) in function.params.iter().zip(&names) {
 			let (_, c_ty) = c_params.next().expect("each parameter has its C one");
+			if matches!(c_ty, Ty::StaticStr | Ty::StaticBytes) {
+				let kind = if *c_ty == Ty::StaticStr {
+					"static_str"
+				} else {
+					"static_bytes"
+				};
+				params.push(format!("const ::rs::{kind} &{name}"));
+				args.push(format!("{name}.raw()"));
+				continue;
+			}
 			// Any future, such as a binding's `future`, moved in: of nothing, or of the
 			// payload a function generic over its output passes through.
 			if let Type::Future | Type::PayloadFuture(_) = param.ty {

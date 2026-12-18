@@ -1,0 +1,20 @@
+[package]
+name = "transport-fixture"
+description = "Browser WebTransport, WebSocket, and fetch a crate reaches through rust2-web-transport, against loopback servers"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# The export's prefix.
+[lib]
+name = "transport"
+
+[dependencies]
+bytes = "1"
+http = "1.4"
+rust2-web-transport = { path = "../../../web/transport" }
+url = "2.5.8"
+
+[lints]
+workspace = true
