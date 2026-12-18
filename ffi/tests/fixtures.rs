@@ -247,6 +247,8 @@ fn fixture_reads() -> Vec<PathBuf> {
 		.filter(|path| !path.ends_with("target"))
 		.collect();
 	reads.push(workspace_dir().join("rust-toolchain.toml"));
+	// rust2-web-host, which the host fixture depends on by path from outside the fixtures.
+	reads.push(manifest_dir().parent().unwrap().join("web").join("host"));
 	reads.extend(cargo_config(&fixtures_dir()));
 	reads.sort();
 	reads
@@ -4332,6 +4334,12 @@ fn clock_web() -> &'static ClockWeb {
 		export("clock", &out, &[WEB], &[]);
 		let glue = std::fs::read_to_string(out.join("src").join("lib.rs")).unwrap();
 		assert!(glue.contains("crate::web::clock()"), "the C functions enter no clock");
+		// It reaches no host module, so its binding carries none of their shims.
+		let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
+		assert!(
+			!host.contains("#region"),
+			"the clock's binding carries host shims:\n{host}"
+		);
 		let target = root.join("glue-web");
 		run(cargo()
 			.args(["build", "--quiet", "--locked", "--manifest-path"])
@@ -4382,6 +4390,123 @@ fn web_clock() {
 		}
 		let ran = run(cmd.arg("clock.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
 		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s clock");
+	}
+}
+
+/// The host fixture's web binding, beside a copy of `tests/host.ts` type-checked by `tsc`,
+/// and its module, as [`clock_web`] builds the clock fixture's.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct HostWeb {
+	dir: PathBuf,
+	wasm: PathBuf,
+}
+
+fn host_web() -> &'static HostWeb {
+	static BUILT: OnceLock<HostWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "host-web", || {
+		let root = scratch().join("host");
+		let out = root.join("out");
+		export("host", &out, &[WEB], &[]);
+		// It reaches both host modules, through `Js`'s drop and `JsPromise`, so its binding
+		// carries both, and each only once.
+		let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
+		for module in host_modules() {
+			let region = format!("// #region host {module}\n");
+			assert_eq!(
+				host.matches(&region).count(),
+				1,
+				"the binding's host.ts carries {module}:\n{host}"
+			);
+		}
+		let target = root.join("glue-web");
+		run(cargo()
+			.args(["build", "--quiet", "--locked", "--manifest-path"])
+			.arg(out.join("Cargo.toml"))
+			.arg("--target-dir")
+			.arg(&target)
+			.args(["--target", WEB, "--features", "web"])
+			.env("RUSTFLAGS", format!("-D warnings {WEB_RUSTFLAGS}")));
+		let dir = root.join("web");
+		step::mirror(&out.join("web"), &dir.join("web"));
+		install_std(&dir);
+		step::copy(&manifest_dir().join("tests").join("host.ts"), &dir.join("host.ts"));
+		let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],"#;
+		step::write(
+			&dir.join("tsconfig.json"),
+			TSCONFIG.replace(files, r#""include": ["host.ts", "web/*.ts"],"#),
+		);
+		replayed(
+			"tsc/web-host",
+			&[&dir],
+			Command::new("tsc").arg("-p").arg(&dir),
+			true,
+			false,
+		);
+		HostWeb {
+			dir,
+			wasm: target.join(WEB).join("debug").join("host.wasm"),
+		}
+	})
+}
+
+/// The host fixture exported for this host instead, whose every binding but the web's leaves
+/// out each function taking or returning a JavaScript object: the header declares none, and
+/// the glue builds them only under its `web` feature, so the native library links though
+/// what it keeps still drops one, which off the web never exists.
+#[test]
+fn host_native() {
+	let root = scratch().join("host").join("native");
+	let out = root.join("out");
+	export("host", &out, &[], &[]);
+	let header = std::fs::read_to_string(out.join("include").join("host.h")).unwrap();
+	assert!(
+		header.contains("host_release(") && header.contains("host_sleep("),
+		"{header}"
+	);
+	for js in ["host_echo(", "host_copy(", "host_hold(", "host_close(", "host_within("] {
+		assert!(!header.contains(js), "the header declares {js}");
+	}
+	let exports = std::fs::read_to_string(out.join("exports.txt")).unwrap();
+	assert!(exports.lines().any(|line| line == "host_echo web"), "{exports}");
+	run(cargo()
+		.args(["build", "--quiet", "--locked", "--manifest-path"])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(root.join("glue"))
+		.args(["--features", "c"])
+		.env("RUSTFLAGS", "-D warnings"));
+}
+
+/// Each host module the runtime's `host.ts` implements, by its region.
+fn host_modules() -> Vec<String> {
+	let host = std::fs::read_to_string(manifest_dir().join("wasm/runtime/host.ts")).unwrap();
+	let modules: Vec<String> = (host.lines())
+		.filter_map(|line| line.strip_prefix("// #region host "))
+		.map(str::to_string)
+		.collect();
+	assert!(!modules.is_empty(), "host.ts implements no host module");
+	modules
+}
+
+/// JavaScript objects and promises a crate holds through rust2-web-host, on Node, Deno, and
+/// Bun, by `tests/host.ts`: an object crosses by its token both ways, checked by `instanceof`
+/// as it crosses in, and Rust's drop frees the token or closes the object; a promise is a
+/// future woken on a microtask, whose drop before it settles unsubscribes and cancels a
+/// `std.Call`, which a deadline on the module's clock composes with, and which an unloaded
+/// module never wakes.
+#[test]
+fn web_host() {
+	let web = host_web();
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env", "--v8-flags=--expose-gc"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("host.ts").current_dir(&web.dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s host");
 	}
 }
 
@@ -4793,6 +4918,31 @@ fn clock_browsers() {
 		let line = String::from_utf8_lossy(&output.stdout);
 		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
 		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s clock: {ran}");
+	}
+}
+
+/// `web_host`'s check in headless Chromium, Firefox, and WebKit, as `clock_browsers` runs
+/// `web_clock`'s: Firefox and WebKit expose no garbage collector, so the script skips what
+/// only a collection shows there.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn host_browsers() {
+	let web = host_web();
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("host")
+			.arg(&web.wasm)
+			.arg(scratch().join("host").join(format!("{browser}-{lowering}")))
+			.arg("-"));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(ran["ok"] == true && ran["stdout"] == "ok\n", "{browser}'s host: {ran}");
 	}
 }
 
@@ -5930,6 +6080,15 @@ fn lacks() {
 	let binding: String = (std::fs::read_dir(out.join("web")).unwrap())
 		.map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
 		.collect();
+	// The host modules' functions, each a method of its module's object.
+	let host = std::fs::read_to_string(manifest_dir().join("wasm/runtime/host.ts")).unwrap();
+	let hosted = |module: &str, name: &str| {
+		let Some(at) = host.find(&format!("// #region host {module}\n")) else {
+			return false;
+		};
+		let region = &host[at..];
+		region[..region.find("// #endregion").unwrap()].contains(&format!("\n\t{name}("))
+	};
 	let mut lacking = BTreeSet::new();
 	for payload in wasmparser::Parser::new(0).parse_all(&wasm) {
 		if let wasmparser::Payload::ImportSection(section) = payload.unwrap() {
@@ -5938,7 +6097,7 @@ fn lacks() {
 				let has = match import.module {
 					"rust2" => binding.contains(import.name),
 					"wasi_snapshot_preview1" => implemented.contains(&import.name),
-					_ => false,
+					module => hosted(module, import.name),
 				};
 				if !has {
 					lacking.insert(format!("{}.{}", import.module, import.name));

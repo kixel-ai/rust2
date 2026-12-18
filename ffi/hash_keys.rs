@@ -35,6 +35,7 @@ impl Cache {
 			| Type::Payload
 			| Type::Reader
 			| Type::Jni(_)
+			| Type::Js(_)
 			| Type::Callback(..)
 			| Type::Closure(_)
 			| Type::Const(_) => Refused,

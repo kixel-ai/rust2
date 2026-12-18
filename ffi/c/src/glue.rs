@@ -268,6 +268,10 @@ fn dependency_keys(keys: &str) -> Result<toml::Table, String> {
 	Ok(table)
 }
 
+/// rust2-web-host's crate name, whose `Js` a function only the web binding exports takes or
+/// returns, the glue depending on it as [`reached`] names it.
+const JS_CRATE: &str = "rust2_web_host";
+
 /// The name the crate depends on a crate the facade does not re-export by, apart from the
 /// facade's even when they share a name. `bytes` is the crate's own too, which cargo refuses
 /// to depend on twice under two names, so it keeps its own.
@@ -347,6 +351,11 @@ const NO_MANGLE: &str = "#[unsafe(no_mangle)]\n";
 /// crate's `c` feature, which the C and C++ library builds with, compiles it, so no other
 /// binding's library carries it.
 const C_ONLY: &str = "#[cfg(feature = \"c\")]\n";
+
+/// The `cfg` of a C function only the web binding calls, one taking or returning a JavaScript
+/// object: the crate's `web` feature, which builds for wasm32 alone, where the host modules
+/// rust2-web-host imports are, compiles it.
+const WEB_ONLY: &str = "#[cfg(feature = \"web\")]\n";
 
 /// What [`unwinding`] writes for each [`NO_MANGLE`] of a C function: it is exported only under
 /// `rust2_ffi_c_abi`, which the build script sets unless the build is for bindings that call none of
@@ -435,11 +444,15 @@ pub fn exports(modules: &[(&str, &[&str])]) -> String {
 				);
 				continue;
 			}
-			// Only C calls it if [`C_ONLY`] is among the attributes before this one.
-			let c_only = (lines[..i].iter().rev())
-				.take_while(|l| l.starts_with("#["))
-				.any(|l| *l == C_ONLY.trim_end());
-			let only: Vec<&str> = (features.iter().copied()).chain(c_only.then_some("c")).collect();
+			// Only C calls it if [`C_ONLY`] is among the attributes before this one, and only
+			// the web if [`WEB_ONLY`] is.
+			let attrs = || (lines[..i].iter().rev()).take_while(|l| l.starts_with("#["));
+			let c_only = attrs().any(|l| *l == C_ONLY.trim_end());
+			let web_only = attrs().any(|l| *l == WEB_ONLY.trim_end());
+			let only: Vec<&str> = (features.iter().copied())
+				.chain(c_only.then_some("c"))
+				.chain(web_only.then_some("web"))
+				.collect();
 			let features = &only[..];
 			let head = (lines[i + 1..].iter())
 				.find(|l| !l.starts_with("#["))
@@ -659,11 +672,23 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str, default: bo
 	let methods = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
 		.chain(api.objects.iter().flat_map(|o| &o.methods));
-	let on = (api.functions.iter().chain(methods))
+	let on = (api.functions.iter().chain(methods.clone()))
 		.filter(|f| f.jni())
 		.fold(0, |on, f| on | f.on.0);
 	let jni = (on != 0).then(|| crate::ir::Reached {
 		krate: "jni".to_string(),
+		targets: (api.targets.iter().enumerate())
+			.filter(|(i, _)| on >> i & 1 == 1)
+			.map(|(_, t)| t.clone())
+			.collect(),
+	});
+	// rust2-web-host, on the targets of the functions that take or return its `Js`, whose
+	// token the glue lifts and lowers through it.
+	let on = (api.functions.iter().chain(methods.clone()))
+		.filter(|f| f.js())
+		.fold(0, |on, f| on | f.on.0);
+	let js = (on != 0).then(|| crate::ir::Reached {
+		krate: JS_CRATE.to_string(),
 		targets: (api.targets.iter().enumerate())
 			.filter(|(i, _)| on >> i & 1 == 1)
 			.map(|(_, t)| t.clone())
@@ -694,7 +719,7 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str, default: bo
 			.cloned()
 			.collect(),
 	});
-	for r in api.reached.iter().chain(&jni).chain(&clock) {
+	for r in api.reached.iter().chain(&jni).chain(&js).chain(&clock) {
 		let Some(keys) = cargo.crates.get(&r.krate) else {
 			return Err(format!(
 				"the facade builds with no crate `{}` here, which the API names",
@@ -997,6 +1022,9 @@ struct Gen<'a> {
 	make: String,
 	/// Whether the C functions being written are ones only C calls, which [`C_ONLY`] gates.
 	c_only: bool,
+	/// Whether the C functions being written are ones only the web binding calls, which
+	/// [`WEB_ONLY`] gates.
+	web_only: bool,
 }
 
 /// What the crate's C functions are generated from.
@@ -1081,6 +1109,7 @@ impl Lib<'_> {
 			unwind: self.abi.space("unwind"),
 			make: self.abi.space("make"),
 			c_only: false,
+			web_only: false,
 		};
 		generator.lib();
 		let lib = unwinding(&generator.out, &generator.unwind, self.clock);
@@ -1110,7 +1139,11 @@ impl Gen<'_> {
 	/// A C function, which on a target its item is not on fails when called: the binding
 	/// serves those targets too, and checks a call's target before making it.
 	fn export(&mut self, function: String) {
-		let only = if self.c_only { C_ONLY } else { "" };
+		let only = match (self.c_only, self.web_only) {
+			(true, _) => C_ONLY,
+			(_, true) => WEB_ONLY,
+			_ => "",
+		};
 		let Some(cfg) = self.cfg(self.on) else {
 			self.out.push_str(only);
 			return self.line(function);
@@ -1518,6 +1551,12 @@ impl Gen<'_> {
 				"/* SAFETY: the header lends the call this reader, whose functions may be called from any thread, one at a time, until it returns. */ unsafe {{ {e}.lift(w) }}"
 			),
 			Type::Jni(_) => unreachable!("a JNI value is lent by `function`"),
+			// A token JavaScript gave Rust, lent until every check passed, so a refused call
+			// releases it without closing the object; `function_as` then takes it owned.
+			Type::Js(_) => format!(
+				"/* SAFETY: the binding gives each call a token of its own, which holds an instance of the class `Js` names, once it checked it. */ unsafe {{ ::{}::JsLent::from_raw(::std::num::NonZero::new({e}).unwrap_or_else(|| rt::fail(w, \"a JavaScript object's token is zero\"))) }}",
+				reached(JS_CRATE)
+			),
 			// A block is copied out whole.
 			Type::List(c, _) if ty.block().is_some() => {
 				let items = format!("unsafe {{ {e}.items(w) }}");
@@ -1914,6 +1953,8 @@ impl Gen<'_> {
 			Type::Future | Type::PayloadFuture(_) | Type::ValueFuture(_) | Type::Reader | Type::Jni(_) => {
 				unreachable!("{ty:?} is never returned")
 			}
+			// Its token, which JavaScript takes, and with it the object.
+			Type::Js(_) => format!("{e}.into_raw().get()"),
 			Type::Range(_) => format!("rt::Range::lower({e})"),
 			Type::Bound(_) => format!("rt::Bound::lower({e})"),
 			Type::Bounds(_) => format!("rt::Bounds::lower({e})"),
@@ -3276,6 +3317,15 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					};
 					(format!("{binding} {local} = {borrow};"), pass)
 				}
+				// Lent: what the borrow derefs to is JavaScript's object, which dropping it
+				// releases the token of, never closing it.
+				(Type::Js(_), Mutability::Not, _) => (
+					format!(
+						"let {local} = /* SAFETY: the binding gives each call a token of its own, which holds an instance of the class `Js` names, once it checked it. */ unsafe {{ ::{}::JsLent::from_raw(::std::num::NonZero::new({c}).unwrap_or_else(|| rt::fail(w, \"a JavaScript object's token is zero\"))) }};",
+						reached(JS_CRATE)
+					),
+					format!("&*{local}"),
+				),
 				// Borrowed for the call: held, freeing a buffer it took once the call returns.
 				(Type::Str, Mutability::Not, false) => (
 					format!("let {local} = unsafe {{ {c}.hold(w) }};"),
@@ -3476,6 +3526,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	/// An exported function, a method of `owner` if it has one: its C type, and its type.
 	fn function(&mut self, function: &Function, owner: Option<(&Ty, Type)>) {
 		let on = std::mem::replace(&mut self.on, function.on);
+		self.web_only = function.js();
 		// A function only a `std_ref` carries has no legacy form, only its twin, though the
 		// export refuses it until every binding takes a `std_ref`.
 		if !function.strict {
@@ -3490,6 +3541,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			self.c_only = false;
 		}
 		*self.holder.borrow_mut() = None;
+		self.web_only = false;
 		self.on = on;
 	}
 
@@ -3551,6 +3603,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let mut moves = Vec::new();
 		let mut stmts = Vec::new();
 		let mut releases = Vec::new();
+		let mut owned_js = Vec::new();
 		// What gives back the exclusive lend each value a call ends held, once it returns.
 		let mut ended = Vec::new();
 		let mut sort =
@@ -3783,8 +3836,13 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			if !made.1.is_empty() {
 				sort(borrowed(n).is_some() || self.checks(&param.ty), &made);
 			}
+			if matches!(param.ty, Type::Js(_)) {
+				owned_js.push(format!("let a{n} = a{n}.into_owned();"));
+			}
 			args.push(made.2);
 		}
+		// An owned JavaScript object moves to Rust only once every check passed.
+		moves.extend(owned_js);
 		let mut stmts = {
 			let mut all = stmts;
 			all.extend(checks);
@@ -4077,8 +4135,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				),
 				None => ("*mut rt::Future", make, ""),
 			};
-			if self.c_only {
-				self.out.push_str(C_ONLY);
+			match (self.c_only, self.web_only) {
+				(true, _) => self.out.push_str(C_ONLY),
+				(_, true) => self.out.push_str(WEB_ONLY),
+				_ => {}
 			}
 			self.item(format!(
 				"unsafe fn {helper}(w: &'static str, {}) -> {ret} {{\n\tlet _ = w;\n\t{body}\n}}\n",

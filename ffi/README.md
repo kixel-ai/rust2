@@ -2207,6 +2207,23 @@ consumers, so neither waits on a registry.
   the api fixture, stripped, with LTO at `opt-level = "s"`, that std costs 24 KB over
   `wasm32-unknown-unknown`'s (3%), 9.5 KB gzipped, and the glue 2 KB more;
   `wasm32-unknown-unknown` has no clock, so `Instant::now` panics there.
+- **JavaScript objects** cross through [`rust2-web-host`](../web/host/README.md): a function
+  taking `Js<C>` or `&Js<C>`, or returning `Js<C>`, is the web binding's alone, which types it
+  `InstanceType<typeof globalThis.<NAME>>` of the global constructor `C`'s `Class::NAME`
+  names, and checks a value crossing in is an instance of it, a `TypeError` before the call
+  reaches Rust. It crosses as a token of the runtime's table, both ways, with no copy, the
+  same object coming back. Every other binding leaves the function out, and the glue builds
+  it under its `web` feature alone. A `Js` in a field, an `Option`, a collection, an error,
+  or a callback, and any other type of the crate's, is refused at export. Rust's drop
+  releases the token, or calls `close()` for a class whose `Class::CLOSE` is set, such as
+  `VideoFrame`; a lent `&Js<C>` releases its token without closing the caller's object.
+  A crate reaching a Web API imports it from a host module, named `rust2-web/<name>@<ABI
+  version>`, which [`wasm/runtime/host.ts`](wasm/runtime/host.ts) implements, a region each.
+  The walk records the host modules the module reaches and refuses an import none
+  implements at the span of the call reaching it, and the binding's `host.ts` carries only
+  the regions reached, so a module reaching none ships none of their JavaScript. A host
+  module calls back in, as a promise's wake does, only on a microtask, never inside a call,
+  and only into the instance it was called from, none once that unloads.
 - **The API** is rust2-ts's shape: each type is a module of its own, `web/<Type>.ts`, which
   exports the type by its name and its functions, each taking `self` first, so a caller
   writes `import * as Counter from "./web/Counter.ts"` and `Counter.get(c)`, and a bundler

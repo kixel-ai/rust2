@@ -44,9 +44,137 @@ pub const GLUE_RUNTIME: &str = include_str!("../runtime/web.rs");
 /// facade builds with kio.
 pub const CLOCK_RUNTIME: &str = include_str!("../runtime/clock.rs");
 
+/// The host modules a web module's crates import typed Web APIs from, which the binding
+/// carries as `host.ts`, with only those the module reaches: see [`host`].
+pub const HOST: &str = include_str!("../runtime/host.ts");
+
 /// The target the binding serves: wasm32, against the std that imports its platform, which
 /// the binding implements with web APIs.
 pub const TARGET: &str = "wasm32-wasip1";
+
+/// One host module of [`HOST`]: its name, as a crate's `wasm_import_module` names it, the
+/// object of its functions, and its region's source.
+struct Module {
+	name: &'static str,
+	object: &'static str,
+	functions: Vec<&'static str>,
+	source: &'static str,
+}
+
+/// [`HOST`] split at its first region, the code every module shares, and its regions.
+fn host_modules() -> &'static (&'static str, Vec<Module>) {
+	static MODULES: std::sync::OnceLock<(&'static str, Vec<Module>)> = std::sync::OnceLock::new();
+	MODULES.get_or_init(|| parse_host(HOST))
+}
+
+/// `host`, a `host.ts`, split as [`host_modules`] splits [`HOST`].
+fn parse_host(host: &'static str) -> (&'static str, Vec<Module>) {
+	const OPEN: &str = "// #region host ";
+	const IMPORTS: &str = "\nexport const imports: Record<string, Record<string, (...args: never[]) => unknown>> = {\n";
+	let imports = &host[host.find(IMPORTS).expect("host.ts exports its imports") + IMPORTS.len()..];
+	let imports = &imports[..imports.find("\n};\n").expect("host.ts closes its imports")];
+	// Each module's name, quoted, and the identifier of its object.
+	let objects: std::collections::HashMap<&str, &str> = (imports.lines())
+		.map(|line| {
+			let (name, object) = (line.trim().strip_suffix(','))
+				.and_then(|entry| entry.split_once(": "))
+				.unwrap_or_else(|| panic!("host.ts's imports name each module's object: {line}"));
+			(name.trim_matches('"'), object)
+		})
+		.collect();
+	let first = host.find(OPEN).expect("host.ts has a module");
+	let mut rest = &host[first..];
+	let mut modules = Vec::new();
+	while let Some(at) = rest.find(OPEN) {
+		let line = &rest[at..rest[at..].find('\n').expect("a region's line ends") + at];
+		let name = &line[OPEN.len()..];
+		// A JavaScript string's text as it is, and a Rust one's.
+		assert!(
+			name.chars().all(|c| c.is_ascii_alphanumeric() || "-_./@".contains(c)),
+			"a host module's name is plain: {name}"
+		);
+		let close = format!("// #endregion host {name}\n");
+		let end = rest.find(&close).expect("host.ts closes each region") + close.len();
+		let source = &rest[at..end];
+		// Its object, which host.ts's own `imports` names it by: a `const` of a literal at
+		// the top level, whose methods at one tab are the module's functions.
+		let object = *objects
+			.get(name)
+			.unwrap_or_else(|| panic!("host.ts's imports name the object of {name}"));
+		let open = format!("\nconst {object} = {{\n");
+		let decl = source.find(&open).expect("a host module declares its object") + 1;
+		let body = &source[decl..];
+		let body = &body[..body.find("\n};\n").expect("a host module closes its object")];
+		let functions = (body.lines())
+			.filter_map(|line| line.strip_prefix('\t'))
+			.filter_map(|line| line.split_once('(').map(|(name, _)| name))
+			.filter(|name| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+			.collect();
+		modules.push(Module {
+			name,
+			object,
+			functions,
+			source,
+		});
+		rest = &rest[end..];
+	}
+	assert_eq!(objects.len(), modules.len(), "host.ts's imports name only its regions");
+	(&host[..first], modules)
+}
+
+/// Each host module [`HOST`] implements, by name, with its functions' names, so the export
+/// refuses an import of any other.
+pub fn host_imports() -> std::collections::BTreeMap<&'static str, Vec<&'static str>> {
+	(host_modules().1.iter())
+		.map(|module| (module.name, module.functions.clone()))
+		.collect()
+}
+
+/// What [`host`] writes beside the binding, which the walk decides after the rest.
+pub const HOST_FILES: [&str; 3] = ["host.ts", "host.js", "host.d.ts"];
+
+/// `host.ts`, `host.js`, and `host.d.ts` of the binding of a module that reaches the host
+/// modules `reached`, each by name: the regions of [`HOST`] of those alone, so a module that
+/// reaches none ships no host module's code.
+pub fn host(reached: &std::collections::BTreeSet<String>) -> Result<Vec<(String, String)>, String> {
+	let (prelude, modules) = host_modules();
+	if let Some(unknown) = reached
+		.iter()
+		.find(|name| !modules.iter().any(|m| m.name == name.as_str()))
+	{
+		return Err(format!(
+			"no host module {unknown}, which the walk accepts, is in host.ts: a bug in rust2-ffi"
+		));
+	}
+	let header: String = (prelude.lines())
+		.take_while(|line| line.starts_with("//"))
+		.map(|line| format!("{line}\n"))
+		.collect();
+	let mut ts = format!(
+		"// Generated by rust2-ffi from its host.ts: the host modules this module reaches. Do not edit.\n//\n{header}\n"
+	);
+	let kept: Vec<&Module> = modules.iter().filter(|m| reached.contains(m.name)).collect();
+	// The imports every module's code shares, which a binding with none would leave unused.
+	if !kept.is_empty() {
+		ts.push_str(prelude[header.len()..].trim_start_matches('\n'));
+	}
+	for module in &kept {
+		ts.push_str(module.source);
+		ts.push('\n');
+	}
+	let entries: String = (kept.iter())
+		.map(|m| format!("\t\"{}\": {},\n", m.name, m.object))
+		.collect();
+	ts.push_str(&format!(
+		"/** What the module imports from each host module, by its name. */\nexport const imports: Record<string, Record<string, (...args: never[]) => unknown>> = {{\n{entries}}};\n"
+	));
+	let (js, dts) = rust2_js::javascript("host.ts", &ts)?;
+	Ok(vec![
+		("host.ts".to_string(), ts),
+		("host.js".to_string(), js),
+		("host.d.ts".to_string(), dts),
+	])
+}
 
 /// The WASI functions the runtime implements with web APIs: each method of its `wasi`
 /// object, so the export refuses what `load` would by the same list.

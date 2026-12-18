@@ -2,7 +2,7 @@
 
 ## Goal
 
-Provide browser-only `wasm32-wasip1` Rust crates under `rust2/web/` for WebCodecs (`web/codecs`) and Worker `postMessage` transferables (`web/message`) built on [rust2-web-host](/quest/m0/web/host.md) with zero `wasm-bindgen` and zero pixel copies, enabling `moq` to retire its browser media orchestration (`js/watch` and `js/publish`, ~26k LOC) after Phase 1 retires the ~95k LOC protocol port.
+Provide browser-only `wasm32-wasip1` Rust crates under `rust2/web/` for WebCodecs (`web/codecs`) and Worker `postMessage` transferables (`web/message`) built on [rust2-web-host](/web/host/README.md) with zero `wasm-bindgen` and zero pixel copies, enabling `moq` to retire its browser media orchestration (`js/watch` and `js/publish`, ~26k LOC) after Phase 1 retires the ~95k LOC protocol port.
 
 Non-goals: unifying browser WebCodecs and native hardware codecs behind one lowest-common-denominator interface (superseded by deleting `web/kodecs` in [retire-legacy-web-crates](/quest/m0/web/retire-legacy-web-crates.md)), wrapping DOM/Canvas/CSS presentation UI (`js/ui`, custom elements), or competing with Phase 1 in `m0/web/`.
 

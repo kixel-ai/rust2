@@ -17,7 +17,3 @@ Implementation:
 - Support both byte chunks (`Bytes` / `Uint8Array` copied directly into/out of linear memory once) and opaque `JsHandle` chunks (e.g. incoming `WebTransportBidirectionalStream` / `WebTransportReceiveStream` objects), plus `abort`/`cancel` with reason and clean lock release on `Drop`.
 - Map JS stream errors (`TypeError`, `AbortError`, `WebTransportError` codes) into typed Rust `Error` values without panicking.
 - Verify in Node, Deno, Bun, and headless Chromium and Firefox: streaming payloads, backpressure (`ready` promise), BYOB reads, early drop canceling the underlying stream, error propagation, and zero leaked host tokens after `Drop` and `unload()`.
-
-## Required
-
-- [Typed rust2-wasm Web host imports and opaque JS handles](/quest/m0/web/host.md) - provides `JsHandle`, host-import registration, and cancel-safe JS promise polling

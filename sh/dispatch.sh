@@ -118,7 +118,7 @@ declare -A scope=(
     [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
     [wire]="^(wire/|$stable)"
-    [web]="^(web/kodecs/|$stable)"
+    [web]="^(web/(kodecs|host)/|$stable)"
     [zlib]="^(web/zlib/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|vango/crates/vango-graph/|Cargo\.toml$)'
@@ -127,7 +127,7 @@ declare -A scope=(
     # The VM compares codec with libtest, loading the ts fixture workspace.
     [driver]="^(cancel/|wire/|ffi/ir/|nightly/(driver|extract)/|nightly/ts/fixtures/(codec/|Cargo\.lock$)|xtask/|step/|vango/crates/vango-graph/|$nightly)"
     # The stable fixtures exercise the full export, including the nightly helper.
-    [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|nightly/(driver|extract)/|step/|$stable|$nightly)"
+    [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|web/host/|nightly/(driver|extract)/|step/|$stable|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
     [ts]="^(Cargo\.lock$|web/(kodecs|zlib)/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver)/|step/|$nightly)"
@@ -353,7 +353,7 @@ check_node() { stable_check -p rust2-node; }
 check_cancel() { stable_check -p rust2-cancel; }
 check_wire() { stable_check -p rust2-wire; }
 check_step() { stable_check -p rust2-step; }
-check_web() { stable_check -p rust2-web -p rust2-web-harness; }
+check_web() { stable_check -p rust2-web -p rust2-web-harness -p rust2-web-host; }
 check_zlib() { stable_check -p rust2-zlib; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -380,7 +380,7 @@ test_node() { stable_test -p rust2-node; }
 test_cancel() { stable_test -p rust2-cancel; }
 test_wire() { stable_test -p rust2-wire; }
 test_step() { stable_test -p rust2-step; }
-test_web() { stable_test -p rust2-web -p rust2-web-harness; }
+test_web() { stable_test -p rust2-web -p rust2-web-harness -p rust2-web-host; }
 test_zlib() {
     "$python" -I web/zlib/freeze.py "$release"
     "$python" -I web/zlib/test_freeze.py

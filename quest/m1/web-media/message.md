@@ -15,7 +15,3 @@ Implementation:
 - Define a typed `Message` trait (plus derive macro if warranted) that packs/unpacks Rust structs containing primitives, byte buffers, and `rust2-web-host` `JsHandle` transferables into structured-cloneable JS payloads and transfer lists.
 - Support posting to and receiving from `Worker`, `DedicatedWorkerGlobalScope`, and `MessagePort` via poll-native receive queues with clean detachment/ownership transfer (consuming owned `JsHandle`s on transfer so Rust cannot use a detached handle after `postMessage`).
 - Verify in headless Chromium and Firefox across real Worker `postMessage` round-trips transferring `ArrayBuffer`, `MessagePort`, `ReadableStream`, and `VideoFrame`/`OffscreenCanvas` handles, confirming source detachment and clean teardown on `Drop`/`unload()`.
-
-## Required
-
-- [Typed rust2-wasm Web host imports and opaque JS handles](/quest/m0/web/host.md) - provides `JsHandle`, host-import wiring, and event/promise wakeups

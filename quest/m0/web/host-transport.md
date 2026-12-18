@@ -25,7 +25,6 @@ Implementation:
 
 ## Required
 
-- [Typed rust2-wasm Web host imports and opaque JS handles](/quest/m0/web/host.md) - provides `JsHandle`, host-import wiring, and promise polling
 - [Browser ReadableStream and WritableStream crate](/quest/m0/web/host-streams.md) - provides stream readers/writers for WebTransport uni/bi streams and datagrams
 
 ## Related

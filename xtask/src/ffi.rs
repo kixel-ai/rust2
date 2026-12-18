@@ -58,7 +58,13 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 		(Some("protocol"), []) => Ok(Task::Fixtures(&["protocol_nightly"])),
 		(Some("corpus"), []) => Ok(Task::Fixtures(&["--release", "--", "--exact", "corpus::nightly"])),
 		(Some("corpus-update"), []) => Ok(Task::Fixtures(&["--", "--exact", "corpus::update"])),
-		(Some("browsers"), []) => Ok(Task::Fixtures(&["--", "--exact", "api_browsers", "clock_browsers"])),
+		(Some("browsers"), []) => Ok(Task::Fixtures(&[
+			"--",
+			"--exact",
+			"api_browsers",
+			"clock_browsers",
+			"host_browsers",
+		])),
 		(Some("android"), []) => Ok(Task::Fixtures(&["--", "--exact", "api_android"])),
 		(Some("sanitize"), []) => Ok(Task::Fixtures(&[
 			"--",

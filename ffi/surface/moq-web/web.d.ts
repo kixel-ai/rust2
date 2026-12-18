@@ -12376,6 +12376,9 @@ export declare const imports: {
     moq_web_i_fn_4: (data: number, p0: bigint, p1: number, p2: number, p3: number) => number;
 };
 
+// host.ts
+export declare const imports: Record<string, Record<string, (...args: never[]) => unknown>>;
+
 // index.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -12557,6 +12560,14 @@ export declare function socketV6Put(p: number, v: SocketAddrV6): void;
 export declare function socketGet(p: number): SocketAddr;
 export declare function socketPut(p: number, v: SocketAddr): void;
 export declare function give(value: unknown, drop?: () => void): number;
+export declare function dropToken(t: number): void;
+export declare function jsTake<T>(t: number): T;
+export declare function isInstance(v: unknown, name: string): boolean;
+export declare function jsCheck<T>(v: T, name: string): T;
+export declare function textAt(p: Addr, len: number): string;
+export declare function cancelLater(promise: Promise<unknown>): void;
+export declare function generation(): number;
+export declare function callIn(g: number, f: Addr, data: Addr): void;
 export declare function callbackPut(p: number, vtable: Addr, value: {
     close?(): void;
 }): void;
@@ -12607,6 +12618,7 @@ export type Glue = {
     readonly stdAbi: number;
     readonly targets: readonly number[];
     readonly imports: Record<string, (...args: never[]) => unknown>;
+    readonly host: Readonly<Record<string, Readonly<Record<string, (...args: never[]) => unknown>>>>;
     readonly holders: Readonly<Record<string, string>>;
 };
 export declare function load(source: Source, glue: Glue): Promise<void>;

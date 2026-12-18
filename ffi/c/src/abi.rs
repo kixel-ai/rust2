@@ -926,12 +926,12 @@ impl<'a> Abi<'a> {
 			.collect()
 	}
 
-	/// This ABI over `api`, the API it was made of without its functions taking a JNI value,
-	/// as every language but Kotlin exports it: each name stays the one the whole API gives
-	/// it, so the C its glue calls keeps the names the crate defines.
-	pub fn without_jni<'b>(&self, api: &'b Api) -> Abi<'b> {
+	/// This ABI over `api`, the API it was made of with only the functions `keep` keeps, as
+	/// [`Api::only`] makes it for a binding: each name stays the one the whole API gives it,
+	/// so the C its glue calls keeps the names the crate defines.
+	pub fn only<'b>(&self, api: &'b Api, keep: fn(&Function) -> bool) -> Abi<'b> {
 		// Each function's address in `self.api`, by its address in `api`, which lists the
-		// same functions in the same order but those taking a JNI value.
+		// same functions in the same order but those `keep` leaves out.
 		let lists = |api: &'a Api| -> Vec<&'a [Function]> {
 			(api.records.iter().map(|r| &r.methods[..]))
 				.chain(api.enums.iter().map(|e| &e.methods[..]))
@@ -947,8 +947,8 @@ impl<'a> Abi<'a> {
 		let mut moved = HashMap::new();
 		for (ours, theirs) in ours.into_iter().zip(theirs) {
 			let mut theirs = theirs.iter();
-			for function in ours.iter().filter(|f| !f.jni()) {
-				let to = theirs.next().expect("the API without JNI keeps every other function");
+			for function in ours.iter().filter(|f| keep(f)) {
+				let to = theirs.next().expect("the API kept keeps every function `keep` keeps");
 				moved.insert(function as *const Function as usize, to as *const Function as usize);
 			}
 		}
@@ -1796,6 +1796,8 @@ impl<'a> Abi<'a> {
 			Type::Payload => Ty::Payload,
 			Type::Reader => Ty::ForeignReader,
 			Type::Jni(jni) => Ty::Jni(*jni),
+			// Its token in the web module's table, never `0`.
+			Type::Js(_) => Ty::Int(Int::U32),
 			Type::List(_, inner) => Ty::Struct(self.list(inner)),
 			Type::Option(inner) => match Self::nullable(inner) {
 				true => self.ty(inner),
@@ -2112,7 +2114,8 @@ impl<'a> Abi<'a> {
 				part,
 				Type::Ref(..)
 					| Type::Reader | Type::Waker
-					| Type::Path | Type::Callback(..)
+					| Type::Js(_) | Type::Path
+					| Type::Callback(..)
 					| Type::Closure(_)
 					| Type::Future | Type::ValueFuture(_)
 					| Type::PayloadFuture(_)
@@ -2140,7 +2143,7 @@ impl<'a> Abi<'a> {
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
 	/// it takes or returns a borrow a `std_ref` carries: a synchronous call or a Send future.
 	pub fn twin(&self, function: &Function, owner: Option<&Ty>) -> Option<Twin> {
-		if self.unsent_future(function) || function.jni() || function.lends_mut {
+		if self.unsent_future(function) || !function.native() || function.lends_mut {
 			return None;
 		}
 		let mut export = self.export(function, owner);

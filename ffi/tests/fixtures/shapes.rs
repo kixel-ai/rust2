@@ -126,6 +126,10 @@ const COVERED: &[(&str, &str)] = &[
 	),
 	("Reader", "none: a foreign reader is lent for a call and holds no value"),
 	("Jni", "none: lent for a Kotlin call, which api.kt passes"),
+	(
+		"Js",
+		"none: a JavaScript object only the web binding passes, which host.ts proves",
+	),
 	("Option", "Option, of an Option too"),
 	("Result", "Result"),
 	(

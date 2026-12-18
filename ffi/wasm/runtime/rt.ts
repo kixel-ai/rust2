@@ -1171,6 +1171,81 @@ export function give(value: unknown, drop?: () => void): number {
 	return t;
 }
 
+/** Release the token `t` Rust dropped, calling what its drop does. */
+function freeToken(t: number): void {
+	const drop = inst.drops.get(t);
+	inst.tokens.delete(t);
+	relayed();
+	inst.drops.delete(t);
+	drop?.();
+}
+
+// #region web host
+/** Release the token `t` a host module's import dropped, calling what its drop does. */
+export function dropToken(t: number): void {
+	freeToken(t);
+}
+
+/** The value of the token `t` Rust handed over with a `Js<C>` it returned, which JavaScript now owns. */
+export function jsTake<T>(t: number): T {
+	if (!inst.tokens.has(t)) abort("a JavaScript object Rust returned: its token is no live one");
+	const value = inst.tokens.get(t) as T;
+	inst.tokens.delete(t);
+	relayed();
+	return value;
+}
+
+/** Whether `v` is an instance of the global class `name`: never, where this runtime has none. */
+export function isInstance(v: unknown, name: string): boolean {
+	const c: unknown = (globalThis as Record<string, unknown>)[name];
+	if (typeof c !== "function") return false;
+	try {
+		return v instanceof c;
+	} catch {
+		// A constructor without a prototype object, such as an arrow function, has no instances.
+		return false;
+	}
+}
+
+/** `v`, which a `Js<C>` parameter takes: a TypeError unless it is an instance of the global class `name`. */
+export function jsCheck<T>(v: T, name: string): T {
+	if (!isInstance(v, name)) throw new TypeError(`${shown(v)} is no ${name}`);
+	return v;
+}
+
+/** The text of the `len` bytes of UTF-8 at `p`, which a host module's import passes. */
+export function textAt(p: Addr, len: number): string {
+	return loose.decode(mem().subarray(p, p + len));
+}
+/** Cancel `promise` on a microtask of its own, if it is a `std.Call`: its cancel may call into a module, which a call out of Rust must not. */
+export function cancelLater(promise: Promise<unknown>): void {
+	const cancel = callCancel(promise);
+	if (cancel !== undefined) queueMicrotask(cancel);
+}
+
+/** The loaded instance's generation, which a host module's callback keeps to wake only that instance. */
+export function generation(): number {
+	return gen;
+}
+
+/**
+ * Call the C function `f` with `data` from a callback, outside any call into the module, as
+ * a host module's wake does: nothing, once the instance of generation `g` was unloaded or
+ * aborted. kio's clock advances first, as each call into the module does.
+ */
+export function callIn(g: number, f: Addr, data: Addr): void {
+	if (g !== gen || !live()) return;
+	const m = enter();
+	try {
+		s.d++;
+		w[`${inst.space}_call`](f, data);
+		s.d--;
+	} finally {
+		leave(m);
+	}
+}
+// #endregion web host
+
 /** Write at `p` the implementation `value` of a callback interface, which Rust calls through
  * `vtable` and closes once it drops it. */
 export function callbackPut(p: number, vtable: Addr, value: { close?(): void }): void {
@@ -1489,13 +1564,7 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 			inst.drops.delete(t);
 		},
 		rust2_free(t: number) {
-			out("a drop", () => {
-				const drop = inst.drops.get(t);
-				inst.tokens.delete(t);
-				relayed();
-				inst.drops.delete(t);
-				drop?.();
-			});
+			out("a drop", () => freeToken(t));
 		},
 		rust2_future_poll(t: number, waker: number): number {
 			return out("a future's poll", () => (polled(find<Foreign>(t), waker) ? 1 : 0));
@@ -1841,6 +1910,8 @@ export type Glue = {
 	readonly stdAbi: number;
 	readonly targets: readonly number[];
 	readonly imports: Record<string, (...args: never[]) => unknown>;
+	/** The host modules `host.ts` holds, by name: those the export found the module reaching. */
+	readonly host: Readonly<Record<string, Readonly<Record<string, (...args: never[]) => unknown>>>>;
 	readonly holders: Readonly<Record<string, string>>;
 };
 
@@ -1966,12 +2037,17 @@ async function instantiate(source: Source, glue: Glue): Promise<Exports> {
 	for (const i of WebAssembly.Module.imports(module)) {
 		// Its own, not what every object inherits, such as `toString`.
 		const known =
-			i.module === "wasi_snapshot_preview1" ? Object.hasOwn(wasi, i.name) : i.module === "rust2" && Object.hasOwn(rust, i.name);
+			i.module === "wasi_snapshot_preview1"
+				? Object.hasOwn(wasi, i.name)
+				: i.module === "rust2"
+					? Object.hasOwn(rust, i.name)
+					: Object.hasOwn(glue.host, i.module) && Object.hasOwn(glue.host[i.module]!, i.name);
 		if (!known) {
 			throw new Error(`${glue.file}: the module imports ${i.module}.${i.name}, which no web API stands in for`);
 		}
 	}
 	const { exports } = await WebAssembly.instantiate(module, {
+		...(glue.host as WebAssembly.Imports),
 		wasi_snapshot_preview1: wasi,
 		rust2: rust as WebAssembly.ModuleImports,
 	});

@@ -1957,3 +1957,69 @@ pub fn make_stamp(make: impl Fn() -> Stamped + Send) {
 pub fn try_stamp(make: impl Fn() -> Result<Option<Stamped>, String> + 'static) {
 	let _ = make();
 }
+
+/// A JavaScript object in a field, which only a parameter or a return holds.
+pub struct HeldStream {
+	pub stream: rust2_web_host::Js<rust2_web_host::ReadableStream>,
+}
+
+/// What holds the stream it takes in its field.
+pub fn hold_stream(stream: rust2_web_host::Js<rust2_web_host::ReadableStream>) -> HeldStream {
+	HeldStream { stream }
+}
+
+/// A JavaScript object inside an `Option`.
+pub fn maybe_stream(stream: Option<rust2_web_host::Js<rust2_web_host::ReadableStream>>) -> bool {
+	stream.is_some()
+}
+
+/// A JavaScript object an exclusive borrow lends.
+pub fn replace_stream(stream: &mut rust2_web_host::Js<rust2_web_host::ReadableStream>) {
+	let _ = stream;
+}
+
+/// A JavaScript object as an error.
+pub fn stream_error() -> Result<(), rust2_web_host::Js<rust2_web_host::ReadableStream>> {
+	Ok(())
+}
+
+/// An untyped JavaScript value, which no binding checks a class of.
+pub fn any_value(value: rust2_web_host::JsHandle) {
+	drop(value);
+}
+
+/// A trait whose method takes a JavaScript object, which no binding but the web's holds.
+pub trait Streamed {
+	fn streamed(&self, stream: rust2_web_host::Js<rust2_web_host::ReadableStream>) -> bool;
+}
+
+pub fn stream_to(sink: Box<dyn Streamed>) -> bool {
+	let _ = sink;
+	false
+}
+
+mod spaced {
+	/// A class whose name is no global's.
+	pub enum Spaced {}
+
+	impl rust2_web_host::Class for Spaced {
+		const NAME: &'static str = "Not a class";
+	}
+}
+
+/// A JavaScript object of a class whose name is no identifier.
+pub fn spaced(value: rust2_web_host::Js<spaced::Spaced>) {
+	drop(value);
+}
+
+/// A JavaScript object an `Option` lends.
+pub fn maybe_lent(stream: Option<&rust2_web_host::Js<rust2_web_host::ReadableStream>>) -> bool {
+	stream.is_some()
+}
+
+/// A promise a future resolves to, which JavaScript would adopt.
+pub async fn promised(
+	promise: rust2_web_host::Js<rust2_web_host::Promise>,
+) -> rust2_web_host::Js<rust2_web_host::Promise> {
+	promise
+}

@@ -256,6 +256,8 @@ struct Collector<'a, 'tcx> {
 	bytes: Option<DefId>,
 	/// `jni::Env` and `jni::objects::JObject`, where some crate builds with jni.
 	jni: Option<Jnis>,
+	/// rust2-web-host's `Js` and `Class`, where some crate builds with it.
+	js: Option<Js>,
 	/// `std::vec::IntoIter`, which an `impl Iterator` parameter takes.
 	vec_iter: Option<DefId>,
 	/// `serde_json::Map`, a map of `serde_json::Value`s.
@@ -438,6 +440,13 @@ struct Jnis {
 	object: DefId,
 }
 
+/// rust2-web-host's `Js`, which crosses as [`Type::Js`], and the `Class` trait naming its class.
+#[derive(Clone, Copy)]
+struct Js {
+	js: DefId,
+	class: DefId,
+}
+
 /// `tracing::Level`, exported as a plain enum of its five levels, and `LevelFilter`, as an
 /// `Option<Level>` whose `None` is `OFF`.
 #[derive(Clone, Copy)]
@@ -475,6 +484,13 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			.find(|child| child.ident.as_str() == "JObject")
 			.and_then(|child| child.res.opt_def_id())?;
 		Some(Jnis { env, object })
+	});
+	// A JavaScript object, which a function the web binding alone exports takes or returns.
+	let js = root("rust2_web_host", "Js").and_then(|js| {
+		Some(Js {
+			js,
+			class: root("rust2_web_host", "Class")?,
+		})
 	});
 	let json_map = root("serde_json", "Map");
 	let small_vec = root("smallvec", "SmallVec");
@@ -584,6 +600,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			strict: Default::default(),
 			bytes,
 			jni,
+			js,
 			vec_iter,
 			json_map,
 			small_vec,
@@ -1160,6 +1177,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		let mapped = Some(did) == self.bytes
 			|| Some(did) == self.json_map
 			|| Some(did) == self.small_vec
+			|| self.js.is_some_and(|js| did.krate == js.js.krate)
 			|| !self.opaque(did)
 			|| self.by_role(did);
 		let held = !self.walked(did.krate) && !mapped;
@@ -4545,6 +4563,17 @@ impl<'tcx> Collector<'_, 'tcx> {
 			}
 			None => None,
 		};
+		// Only the web binding holds a JavaScript object, which a callback every binding
+		// implements has none to pass.
+		let js = |ty: &Type| matches!(ty.base(), Type::Js(_));
+		if callback && (params.iter().any(|p: &Param| js(&p.ty)) || ok.as_ref().is_some_and(js)) {
+			errs.push(why("JavaScript object in a callback", ""));
+		}
+		// JavaScript resolves a call with a promise by adopting it, so a future's own would
+		// reach the caller as its outcome rather than the object Rust returned.
+		if future && ok.as_ref().is_some_and(|ok| *ok == Type::Js("Promise".to_string())) {
+			errs.push(why("Promise as a future's output", ""));
+		}
 		// A foreign future's payload crosses only as what a future returns whole, or its
 		// `Result`'s value, which every binding reads as the output its input produced.
 		let nested = |ty: &Type| {
@@ -5743,6 +5772,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						| Type::Payload
 						| Type::Reader
 						| Type::Jni(_)
+						| Type::Js(_)
 						| Type::Callback(..)
 						| Type::Closure(_)
 						| Type::List(Collection::Iter | Collection::IterRef, _)
@@ -6859,6 +6889,73 @@ impl<'tcx> Collector<'_, 'tcx> {
 		})
 	}
 
+	/// What `ty` crosses as if it is a JavaScript object, or another of rust2-web-host's
+	/// types, which no binding takes: `Js<C>` as a parameter, by value or behind `&`, or as
+	/// what a function returns, not as its error.
+	fn js_ty(&self, ty: Ty<'tcx>, pos: Pos) -> Option<Result<Type, Why>> {
+		let js = self.js?;
+		let (inner, m) = match ty.kind() {
+			ty::Ref(_, inner, m) => (*inner, Some(*m)),
+			_ => (ty, None),
+		};
+		let ty::Adt(adt, args) = inner.kind() else { return None };
+		if adt.did().krate != js.js.krate {
+			return None;
+		}
+		if adt.did() != js.js {
+			return Some(Err(why("rust2-web-host type other than Js", ty.to_string())));
+		}
+		let taken = match (m, pos) {
+			(None | Some(ty::Mutability::Not), Pos::Param) => true,
+			(None, Pos::Return) => !self.erring.get(),
+			_ => false,
+		};
+		if !taken {
+			return Some(Err(why(
+				"JavaScript object other than a parameter or a return",
+				ty.to_string(),
+			)));
+		}
+		let class = match self.js_class(js, args.type_at(0)) {
+			Ok(class) => class,
+			Err(why) => return Some(Err(why)),
+		};
+		Some(Ok(match m {
+			Some(_) => Type::Ref(Mutability::Not, Box::new(Type::Js(class))),
+			None => Type::Js(class),
+		}))
+	}
+
+	/// The global class `C`'s `Class::NAME` names, which the binding checks an object it
+	/// takes is an instance of: an identifier, which JavaScript finds it by.
+	fn js_class(&self, js: Js, class: Ty<'tcx>) -> Result<String, Why> {
+		let tcx = self.tcx;
+		let env = TypingEnv::fully_monomorphized();
+		let refused = || why("JavaScript class of no constant name", class.to_string());
+		let name = (tcx.associated_items(js.class))
+			.filter_by_name_unhygienic(rustc_span::Symbol::intern("NAME"))
+			.next()
+			.ok_or_else(refused)?;
+		let Ok(Some(instance)) = ty::Instance::try_resolve(tcx, env, name.def_id, tcx.mk_args(&[class.into()])) else {
+			return Err(refused());
+		};
+		let value = tcx
+			.const_eval_instance(env, instance, DUMMY_SP)
+			.map_err(|_| refused())?;
+		let name = (value.try_get_slice_bytes_for_diagnostics(tcx))
+			.and_then(|bytes| std::str::from_utf8(bytes).ok())
+			.ok_or_else(refused)?;
+		let mut chars = name.chars();
+		let identifier = chars
+			.next()
+			.is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+			&& chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+		match identifier {
+			true => Ok(name.to_string()),
+			false => Err(why("JavaScript class name that is no identifier", name)),
+		}
+	}
+
 	/// The JNI value a parameter of type `ty` takes, if it is one: `&mut jni::Env` or
 	/// `jni::objects::JObject`.
 	fn jni_param(&self, ty: Ty<'tcx>) -> Option<Jni> {
@@ -6889,6 +6986,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 	/// The exported form of `ty` where it appears.
 	fn ty(&self, ty: Ty<'tcx>, pos: Pos) -> Result<Type, Why> {
 		let tcx = self.tcx;
+		if let Some(js) = self.js_ty(ty, pos) {
+			return js;
+		}
 		Ok(match ty.kind() {
 			// Only a parameter takes a JNI value, which [`Self::jni_param`] maps; any other of
 			// jni's types names its whole API, which no language has a use for.
@@ -7256,6 +7356,13 @@ impl<'tcx> Collector<'_, 'tcx> {
 						_ => pos.inner(),
 					};
 					let inner = self.ty(args.type_at(0), inner_pos)?;
+					// A JavaScript object crosses alone, its token never null: a lent one too.
+					if matches!(inner.base(), Type::Js(_)) {
+						return Err(why(
+							"JavaScript object other than a parameter or a return",
+							ty.to_string(),
+						));
+					}
 					// An option inside another is a value of its own, which C passes as the
 					// outer's struct, so it holds no borrow C lends as a null. A returned one
 					// crosses as its clone.

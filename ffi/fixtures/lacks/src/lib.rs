@@ -274,3 +274,35 @@ fn nest<T>(deeper: bool) {
 pub fn nested(deeper: bool) {
 	nest::<u8>(deeper)
 }
+
+#[link(wasm_import_module = "rust2-web/handle@1")]
+unsafe extern "C" {
+	/// A function of a host module the runtime implements, which the export allows.
+	fn handle_drop(token: u32);
+	/// A function the host module lacks.
+	fn handle_forged(token: u32);
+}
+
+/// A call of what a host module implements, which the binding then carries.
+pub fn dropped(token: u32) {
+	// SAFETY: the fixture is only exported, never run.
+	unsafe { handle_drop(token) }
+}
+
+/// A call of what a host module the runtime implements lacks.
+pub fn forged(token: u32) {
+	// SAFETY: the fixture is only exported, never run.
+	unsafe { handle_forged(token) }
+}
+
+#[link(wasm_import_module = "rust2-web/fetch@1")]
+unsafe extern "C" {
+	/// A function of a host module the runtime has none of.
+	fn fetch_url();
+}
+
+/// A call of what no host module implements.
+pub fn fetched() {
+	// SAFETY: the fixture is only exported, never run.
+	unsafe { fetch_url() }
+}

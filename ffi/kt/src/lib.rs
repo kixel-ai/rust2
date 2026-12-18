@@ -957,6 +957,7 @@ impl<'a> Gen<'a> {
 			Type::Payload => OUTPUT.to_string(),
 			Type::Jni(Jni::Object) => "kotlin.Any?".to_string(),
 			Type::Jni(Jni::Env) => unreachable!("Kotlin passes no env of its own"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			// The `null` of an option of an option is its own `None`, so its inner one wraps.
 			Type::Option(inner) if let Type::Option(value) = inner.base() => {
 				format!("{}<{}>?", self.own("Option"), self.kt(value))

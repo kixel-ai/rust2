@@ -552,6 +552,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
+			Type::Js(_) => unreachable!("only the web binding exports what takes or returns a JavaScript object"),
 			Type::Array(n) => Abi::array_class(*n),
 			Type::Unit => "Void".to_string(),
 			// What the function's input futures produce, its type parameter.

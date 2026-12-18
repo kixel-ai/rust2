@@ -11,6 +11,11 @@
 //! function the C calls back. What reaches an
 //! import the host lacks is refused at the call in the crate's own code nearest it, so a
 //! new std needs no change here: the imports, not a list of std's paths, decide.
+//!
+//! A crate may import typed Web APIs from a host module the binding's runtime implements,
+//! such as `rust2-web-host`'s `rust2-web/handle@1`, by the names of its functions alone:
+//! the walk writes the host modules the module reaches into [`env::REACHED`], whose code
+//! alone the binding carries.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -40,6 +45,8 @@ const GLUE_MODULE: &str = "rust2";
 pub(crate) struct Walk {
 	host: Host,
 	own: FxHashSet<String>,
+	/// Where the host modules the module reaches go.
+	reached: PathBuf,
 }
 
 impl Walk {
@@ -64,9 +71,11 @@ impl Walk {
 			));
 		};
 		let own = std::env::var(env::OWN).map_err(|_| format!("{} is unset", env::OWN))?;
+		let reached = std::env::var_os(env::REACHED).ok_or_else(|| format!("{} is unset", env::REACHED))?;
 		Ok(Some(Self {
 			host,
 			own: own.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect(),
+			reached: PathBuf::from(reached),
 		}))
 	}
 }
@@ -89,6 +98,15 @@ impl Callbacks for Walk {
 			let graph = Graph::walk(tcx, &spans, &self.host);
 			let lacks = Lacks::find(&graph, &self.host);
 			report(tcx, &spans, &graph, &lacks, &own, &self.host);
+			if tcx.dcx().has_errors().is_none() {
+				let reached: String = (graph.host_modules(&self.host).iter())
+					.map(|module| format!("{module}\n"))
+					.collect();
+				if let Err(err) = std::fs::write(&self.reached, reached) {
+					tcx.dcx()
+						.err(format!("rust2-ffi: writing {}: {err}", self.reached.display()));
+				}
+			}
 		}
 		match tcx.dcx().has_errors() {
 			None => Compilation::Continue,
@@ -122,6 +140,27 @@ struct Graph<'tcx> {
 	/// What another crate exports from the module, which it holds whether or not the
 	/// generated crate's exports reach it, though no binding calls it.
 	kept: FxIndexSet<usize>,
+}
+
+impl Graph<'_> {
+	/// The host modules the module imports from, which its binding carries: of every leaf,
+	/// as the link keeps what every export reaches, whether or not a binding calls it.
+	fn host_modules<'a>(&'a self, host: &Host) -> std::collections::BTreeSet<&'a str> {
+		let imports = (self.leaves.iter()).flat_map(|(at, leaf)| -> Vec<(&str, &str)> {
+			match leaf {
+				Leaf::Import { module, name } => vec![(module, name)],
+				Leaf::C(_) => match self.linked.get(at) {
+					Some(Some(linked)) => linked.imports.iter().map(|(m, n)| (m.as_str(), n.as_str())).collect(),
+					_ => Vec::new(),
+				},
+				Leaf::Bindgen(_) => Vec::new(),
+			}
+		});
+		imports
+			.filter(|(module, name)| host.implements(module, name))
+			.map(|(module, _)| module)
+			.collect()
+	}
 }
 
 /// What a C function's link shows: what it imports from the host, and what it calls of the
@@ -389,8 +428,9 @@ enum Lack {
 impl Lacks {
 	fn find(graph: &Graph<'_>, host: &Host) -> Self {
 		let import = |module: &str, name: &str| {
-			(!(module == "wasi_snapshot_preview1" && host.wasi.iter().any(|f| f == name)))
-				.then(|| Lack::Import(format!("{module}.{name}")))
+			let supported = (module == "wasi_snapshot_preview1" && host.wasi.iter().any(|f| f == name))
+				|| host.implements(module, name);
+			(!supported).then(|| Lack::Import(format!("{module}.{name}")))
 		};
 		let mut by_leaf = FxHashMap::default();
 		for (&at, leaf) in &graph.leaves {

@@ -271,6 +271,11 @@ function pends(pending: boolean): void {
 }
 // #endregion node hooks
 
+// #region node host
+// The addon imports no host module and passes no JavaScript object, so it needs none of
+// the web's helpers for them.
+// #endregion node host
+
 // #region node token
 /** How many tokens a block holds, as the addon's `TOKENS` hands them. */
 const TOKENS = 2 ** 20;

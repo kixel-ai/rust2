@@ -16,7 +16,3 @@ Implementation:
 - Represent `VideoFrame` and `AudioData` as owned `JsHandle` wrappers (calling `.close()` on `Drop` so GPU textures never leak, exposing metadata getters like `codedWidth`/`codedHeight`/`timestamp`/`duration` and explicit `copyTo` only when CPU bytes are requested, and crossing zero-copy across `rust2-wasm` exports straight to JS `<canvas>` / WebGPU / `AudioWorklet` / `MediaStream`).
 - Support all browser WebCodecs configs cleanly (H.264/HEVC/VP9/AV1, Opus/AAC, hardwareAcceleration, latencyMode, bitrate, scalabilityMode, colorSpace, alpha, avcC/Annex B descriptions) without artificial native-backend subsets.
 - Verify in headless Chromium and Firefox: H.264/VP9/Opus encode and decode round-trips, `isConfigSupported`, `flush`, error state transitions, zero-copy `VideoFrame` handoff to JS, and deterministic resource cleanup on `Drop` and `unload()`.
-
-## Required
-
-- [Typed rust2-wasm Web host imports and opaque JS handles](/quest/m0/web/host.md) - provides `JsHandle`, host-import wiring, and async promise/callback bridging
