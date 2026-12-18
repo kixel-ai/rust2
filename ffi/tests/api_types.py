@@ -104,3 +104,10 @@ given: str = api.given(rust2_std.Option(None))
 wide: int = api.negated_wide(-(2**127))
 summed: int = api.sum_three(array.array("H", [1, 2, 3]))
 shared: api.Pinboard = api.shared_pinboard()
+static_text = api.StaticStr(api.Str("hello"))
+static_bytes = api.StaticBytes(b"der")
+api.words(static_text)  # type: ignore[arg-type]
+api.len(static_bytes)  # type: ignore[arg-type]
+interned: api.Str = api.interned_name(static_text)
+borrowed: api.Name = api.Name.borrowed(api.StaticStr("hello"))
+der: api.Der = api.Der.from_slice(static_bytes)

@@ -15,7 +15,7 @@ stands. Leave `just ts bench`'s routes and its hand-boundary `wasm2js` baseline
 alone. The December 7 move into m3 keeps the model comparison after translation.
 
 ✅ Apply the [December 11 decision](/quest/m4/ts-model/README.md) to both
-columns. Build the same moq revision, lockfile and facade with `fast` disabled.
+columns. Build the same moq revision, lockfile and facade with `unsafe` disabled.
 Label the TypeScript route as including zlib-rs WASM. Count its module,
 adapter, loading and buffer copies in shipped bytes, startup and timings as
 applicable. The whole-model WASM route already includes its own codec.

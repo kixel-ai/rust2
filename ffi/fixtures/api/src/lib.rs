@@ -5026,6 +5026,11 @@ impl<'a> Der<'a> {
 		Self(bytes)
 	}
 
+	/// Whether both values borrow the very same slice.
+	pub fn shares(&self, other: &Self) -> bool {
+		std::ptr::eq(self.0, other.0)
+	}
+
 	pub fn bytes(&self) -> Vec<u8> {
 		self.0.to_vec()
 	}

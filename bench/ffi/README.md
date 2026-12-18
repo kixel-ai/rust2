@@ -1740,6 +1740,28 @@ Two focused controls measure the work directly.
   so a shared copy could pass. For Swift, Rust checks all 16 pointers against
   the original 128-byte range. Host-owned inputs still require copies.
 
+## Copied string returns, 2026-12-16
+
+On aarch64 Linux, run `nix develop --command quest gate bash bench/ffi/string-alloc.sh`.
+The probe builds a generated library in release mode with no binding features, as for
+Go and Swift. The control substitutes the retaining constructor in the same build.
+Five alternating trials of 1,000 returns per case produced identical Rust allocation
+counts per call in every trial, with matching frees, unchanged live bytes and no
+content or presence errors.
+
+| Returned value | Retaining | Copy-only |
+| --- | ---: | ---: |
+| None | 0 | 0 |
+| Empty, no capacity | 1 | 0 |
+| Empty, capacity 71 | 3 | 1 |
+| 海, capacity 3 | 2 | 1 |
+| 海, capacity 71 | 3 | 1 |
+
+The remaining allocation belongs to the source string. Copy-only returns skip both
+the boxed owner and, for spare capacity, the shared storage metadata in `Bytes`.
+These counts cover Rust construction through release and exclude host allocations.
+C and mixed builds keep the retaining constructor.
+
 ## Glue size levers
 
 Measured on fedora on 2026-11-29, through `quest gate`, at the pinned moq stand-in with
@@ -1844,7 +1866,7 @@ At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and t
 | `ad55afde` | 13.14 MiB |
 
 The module still builds at `opt-level = "s"`, so the growth is moq's.
-`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints the module's size, so a bisect runs it at each commit, comparing its own runs rather than these tables.
+`just standin-web-package`, in the dev shell, packages the stand-in as the nightly does and prints each tarball's size, so a bisect runs it at each commit, comparing its own runs rather than these tables. With crate family packages, the aggregate's tarball holds the JavaScript and every Wasm module, so compare it only across commits that pack the same layout.
 
 With the moq pin unchanged, rust2 alone then grew the module.
 Packaging it the same way at each rust2 commit, on the toolchain each built the module with then (the nightly, before [kixel-ai/rust2#1618](https://github.com/kixel-ai/rust2/pull/1618) made the root workspace stable), put the growth in the Wasm module's exported functions, whose TypeScript stayed at 5.23 MiB:

@@ -3543,119 +3543,105 @@ def web_package(info, web_dir, wasm, scope, out, reduced=None):
 
 
 def web_family(npm, export, scope, reduced):
-    """Pack one JS runtime, independent Wasm assets, and each crate's public surface.
-    A browser bundler sees static URL imports. Node can also discover an installed
-    full asset before the app imports a second binding.
-    """
-    packages = binding_packages(export)
-    if not packages and not reduced:
+    """Pack each crate's entry the export wrote as a package of its own over the aggregate, which
+    alone holds the module(s), so every entrypoint shares its linear memory, handle space,
+    `load()` and `unload()`."""
+    packages = binding_packages(export, "TypeScript")
+    if not packages:
         return []
-    api = json.loads((export / "api.json").read_text(encoding="utf-8"))
-    names = api["names"]["TypeScript"]
     manifest = json.loads((npm / "package.json").read_text(encoding="utf-8"))
     root, version = manifest["name"], manifest["version"]
-    lib = api["names"]["C"]["prefix"]
-    core, full = f"{root}-bindings", f"{root}-native-all"
-    eligible = default_bindings(export, [WEB_TARGET]) if reduced else set()
-    directories = []
-    seen = {root}
+    lib = json.loads((export / "api.json").read_text(encoding="utf-8"))["names"]["C"]["prefix"]
     parent = npm.parent / "packages"
     if parent.exists():
         shutil.rmtree(parent)
+    # With a reduced build, `load()` takes the module the imported entrypoints register: the
+    # default one unless one needs the full one. Each variant's URL lives in a module of its
+    # own, so a bundle holds only the modules its imported entrypoints name.
+    eligible = default_bindings(export, [WEB_TARGET]) if reduced else set()
 
-    def package(name, files, exports, **extra):
+    def register(select, module, full):
+        return f'import {{ register }} from "{select}";\nimport url from "{module}";\nregister(url, {json.dumps(full)});\n'
+
+    if reduced:
+        index = npm / "index.js"
+        source = index.read_text(encoding="utf-8")
+        url = f'new URL("./{lib}.wasm", import.meta.url)'
+        if source.count(url) != 1:
+            raise SystemExit(f"{index} has no unique default module URL")
+        index.write_text('import { selected } from "./module-select.js";\n' + source.replace(url, "selected()"),
+                         encoding="utf-8")
+        for variant, module in [("all", f"{lib}.wasm"), ("default", f"{lib}.default.wasm")]:
+            (npm / f"module-{variant}.js").write_text(f'export default new URL("./{module}", import.meta.url);\n',
+                                                      encoding="utf-8")
+            (npm / f"module-{variant}.d.ts").write_text("declare const url: URL;\nexport default url;\n",
+                                                        encoding="utf-8")
+        (npm / "module-select.js").write_text(f"""let all, reduced;
+export function register(url, full) {{
+    if (full) all = url;
+    else reduced = url;
+}}
+export function selected() {{
+    // Node, Deno and Bun read the full module beside this one, which a binding imported after
+    // `load()` may need, at no download cost, where the package's name resolves to this very
+    // module: unbundled, in the installed package. A bundle's resolves to none, or to a module
+    // of a release installed beside it, whose module may not be this binding's.
+    if (!all && globalThis.process?.versions?.node && import.meta.resolve) {{
+        // Deno and Bun throw errors without Node's codes where the name resolves to nothing.
+        let self;
+        try {{
+            self = import.meta.resolve("{root}/module-select");
+        }} catch {{}}
+        if (self === import.meta.url) all = new URL("{lib}.wasm", self);
+    }}
+    if (!all && !reduced) throw new Error("Import a binding package before calling load()");
+    return all ?? reduced;
+}}
+""", encoding="utf-8")
+        (npm / "module-select.d.ts").write_text(
+            "export declare function register(url: URL, full: boolean): void;\nexport declare function selected(): URL;\n",
+            encoding="utf-8")
+        # The aggregate's own entry registers the full module, which its items need, over the
+        # shared index its siblings import alone.
+        forwarded = 'export * from "./index.js";\n'
+        # `export *` skips `default`, which an item named `default` exports as `default$ as default`.
+        if re.search(r"^export\s*\{[^}]*\bas\s+default\s*[,}]", (npm / "index.js").read_text(encoding="utf-8"), re.M):
+            forwarded += 'export { default } from "./index.js";\n'
+        (npm / "index-all.js").write_text(register("./module-select.js", "./module-all.js", True) + forwarded,
+                                          encoding="utf-8")
+        (npm / "index-all.d.ts").write_text(forwarded, encoding="utf-8")
+        manifest["exports"] = {**manifest["exports"], ".": {"types": "./index-all.d.ts", "default": "./index-all.js"}}
+        manifest["sideEffects"] = ["./index-all.js"]
+        (npm / "package.json").write_text(json.dumps(manifest, indent="\t") + "\n", newline="\n", encoding="utf-8")
+    directories = []
+    seen = {root}
+    for owner, directory in packages.items():
+        name = package_name({"name": project_name(directory)}, scope)
         if name in seen:
             raise SystemExit(f"duplicate npm package {name}")
         seen.add(name)
         path = parent / name.split("/")[1]
         path.mkdir(parents=True)
         directories.append(path)
+        files = ["index.js", "index.d.ts"]
         for filename in manifest["files"]:
             if filename not in ("*.js", "*.d.ts") and not filename.endswith(".wasm"):
                 shutil.copy(npm / filename, path)
                 files.append(filename)
-        meta = {**manifest, "name": name, "files": files, "exports": exports, **extra}
+        meta = {**manifest, "name": name, "files": files,
+                "exports": {".": {"types": "./index.d.ts", "default": "./index.js"}},
+                "dependencies": {root: version}, "sideEffects": ["./index.js"] if reduced else False}
         (path / "package.json").write_text(json.dumps(meta, indent="\t") + "\n", newline="\n", encoding="utf-8")
-        return path
-
-    for variant in (["default", "all"] if reduced else ["all"]):
-        filename = f"{lib}.wasm"
-        path = package(f"{root}-native-{variant}", [filename, "index.js"],
-                       {".": "./index.js", f"./{filename}": f"./{filename}",
-                        f"./{version}/{filename}": f"./{filename}"}, peerDependencies={})
-        shutil.copy(npm / (filename if variant == "all" else f"{lib}.default.wasm"), path / filename)
-        (path / "index.js").write_text(f'export default new URL("./{filename}", import.meta.url);\n', encoding="utf-8")
-
-    shared = package(core, ["*.js", "*.d.ts"], {k: v for k, v in manifest["exports"].items() if not k.endswith(".wasm")})
-    for path in npm.iterdir():
-        if path.name.endswith((".js", ".d.ts")):
-            shutil.copy(path, shared)
-    index = shared / "index.js"
-    source = index.read_text(encoding="utf-8")
-    url = f'new URL("./{lib}.wasm", import.meta.url)'
-    if source.count(url) != 1:
-        raise SystemExit(f"{index} has no unique default module URL")
-    index.write_text('import { selected } from "./selection.js";\n' + source.replace(url, "selected()"), encoding="utf-8")
-    (shared / "selection.js").write_text(f"""let all, reduced;
-export function register(url, full) {{
-    if (full) all = url;
-    else reduced = url;
-}}
-export function selected() {{
-    if (!all && globalThis.process?.versions?.node && import.meta.resolve) {{
-        try {{
-            // Only this release exports its versioned subpath. A different
-            // release hoisted by npm cannot supply this binding's contract.
-            all = new URL(import.meta.resolve("{full}/{version}/{lib}.wasm"));
-        }} catch (error) {{
-            if (error.code !== "ERR_MODULE_NOT_FOUND" && error.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
-        }}
-    }}
-    if (!all && !reduced) throw new Error("Import a binding package before calling load()");
-    return all ?? reduced;
-}}
-""", encoding="utf-8")
-    # The aggregate must also use the one shared runtime. Re-export every
-    # subpath so handles minted through either package share the same memory.
-    manifest.update(dependencies={core: version}, sideEffects=True)
-    (npm / "package.json").write_text(json.dumps(manifest, indent="\t") + "\n", encoding="utf-8")
-    for path in npm.iterdir():
-        if not path.name.endswith((".js", ".d.ts")):
-            continue
-        stem = path.name.removesuffix(".d.ts").removesuffix(".js")
-        source = core if stem == "index" else f"{core}/{stem}"
-        lines = f'export * from "{source}";\n'
-        # Generated modules export reserved Rust names via aliases such as default$.
-        if re.search(r"^export\s+(?:default\s|\{[^}]*\bas\s+default\s*[,}])", path.read_text(encoding="utf-8"), re.M):
-            lines += f'export {{ default }} from "{source}";\n'
-        if path.name == "index.js":
-            lines = (f'import {{ register }} from "{core}/selection";\n'
-                     f'register(new URL("./{lib}.wasm", import.meta.url), true);\n' + lines)
-        path.write_text(lines, encoding="utf-8")
-    for owner, module in packages.items():
-        variant = "default" if owner in eligible else "all"
-        native = f"{root}-native-{variant}"
-        name = package_name({"name": project_name(module)}, scope)
-        entry = package(name, ["index.js", "index.d.ts"], {".": manifest["exports"]["."]},
-                        dependencies={core: version, native: version}, sideEffects=True)
-        lines = [f'export {{ load, unload }} from "{core}";']
-        for kind in KINDS:
-            for item in api["api"][kind]:
-                if item["home"]["krate"] != owner:
-                    continue
-                key = {"functions": "fn", "constants": "const"}.get(kind, "type")
-                symbol = names.get(key + " " + "::".join(item.get("shown", item["path"])))
-                if not symbol:
-                    continue
-                if key == "type":
-                    lines.append(f'export * as {symbol} from "{core}/{symbol}";')
-                else:
-                    lines.append(f'export {{ {symbol} }} from "{core}";')
-        surface = "\n".join(sorted(lines)) + "\n"
-        (entry / "index.d.ts").write_text(surface, encoding="utf-8")
-        (entry / "index.js").write_text(
-            f'import {{ register }} from "{core}/selection";\nimport url from "{native}";\n'
-            f'register(url, {json.dumps(variant == "all")});\n' + surface, encoding="utf-8")
+        # The entry's relative imports of the binding's modules name the aggregate's subpaths.
+        for filename in files[:2]:
+            text = (export / "web/packages" / directory / filename).read_text(encoding="utf-8")
+            text = re.sub(r'"\.\./\.\./([^"/]+)\.js"', lambda m: json.dumps(f"{root}/{m[1]}", ensure_ascii=False), text)
+            if "../" in text:
+                raise SystemExit(f"{directory}/{filename} imports a module other than the binding's")
+            if filename == "index.js" and reduced:
+                variant = "default" if owner in eligible else "all"
+                text = register(f"{root}/module-select", f"{root}/module-{variant}", variant == "all") + text
+            (path / filename).write_text(text, encoding="utf-8")
     return directories
 
 
@@ -4742,10 +4728,9 @@ def web(args):
         reduced = directory / "target" / WEB_TARGET / "release" / wasm.name
     npm = web_package(info, export_dir / "web", wasm, args.scope, out, reduced)
     std_package(out / "std")
-    # Its own, as the web crate's dependencies are not the native export's.
+    # Its own, as the web crate's dependencies are not the native export's. It attests every web
+    # tarball, including a default module's, whose crates the full build's selection holds.
     (out / "sbom.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", "web"))
-    if reduced:
-        (out / "default.cdx.json").write_bytes(sbom(info, export_dir / "default/Cargo.toml", "web"))
     tarballs = []
     for directory in [npm, *web_family(npm, export_dir, args.scope, reduced)]:
         packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=directory).strip()

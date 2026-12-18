@@ -47,6 +47,18 @@ _Static_assert(sizeof(api_Book_mut) == sizeof(std_ref), "mutable borrow layout")
 _Static_assert(sizeof(std_bytes_ref) == sizeof(std_ref), "byte borrow layout");
 _Static_assert(sizeof(std_str_ref) == sizeof(std_ref), "string borrow layout");
 
+/* Rust reads these views as Buf. Its last word is reserved for internal glue. */
+_Static_assert(sizeof(std_static_str) == sizeof(std_buf) &&
+               _Alignof(std_static_str) == _Alignof(std_buf) &&
+               offsetof(std_static_str, ptr) == offsetof(std_buf, ptr) &&
+               offsetof(std_static_str, len) == offsetof(std_buf, len) &&
+               offsetof(std_static_str, reserved) == offsetof(std_buf, owner), "std_static_str layout");
+_Static_assert(sizeof(std_static_bytes) == sizeof(std_buf) &&
+               _Alignof(std_static_bytes) == _Alignof(std_buf) &&
+               offsetof(std_static_bytes, ptr) == offsetof(std_buf, ptr) &&
+               offsetof(std_static_bytes, len) == offsetof(std_buf, len) &&
+               offsetof(std_static_bytes, reserved) == offsetof(std_buf, owner), "std_static_bytes layout");
+
 static std_buf str(const char *s) {
 	return (std_buf){.ptr = (const uint8_t *)s, .len = strlen(s)};
 }
@@ -812,7 +824,9 @@ static int refs(void) {
 	print_ref("genre ", genre, "\n");
 	/* A str a borrow is lent from crosses as a std_str_ref of an owned buffer, checked to be
 	 * UTF-8 once as it is made, and a [u8] as a std_bytes_ref. */
-	std_buf text = api_buf_copy(str("hello wide world"));
+	std_buf original = api_same_string(str("hello wide world"));
+	std_buf text = api_buf_clone(original);
+	api_buf_free(original);
 	std_str_ref word = api_first_word_ref(api_str_as_ref(text), &status);
 	print_ref("word ", word, " ");
 	print_ref("", api_first_word_ref(word, &status), "\n");
@@ -821,7 +835,7 @@ static int refs(void) {
 	print_bytes("head ", api_head_ref(api_buf_as_ref(bytes), 2, &status));
 	api_buf_free(bytes);
 	/* An interned str is 'static, so it lends no borrow, and its twin is its own form. */
-	print("interned ", api_interned_name(str("kept")), "\n");
+	print("interned ", api_interned_name((std_static_str){(const uint8_t *)"kept", 4, NULL}), "\n");
 	/* A str's bytes pass as a [u8], as Rust's as_bytes. */
 	print_bytes("bytes ", api_head_ref(word.bytes, 3, &status));
 	std_buf persuasion = api_buf_copy(str("persuasion"));
@@ -2008,6 +2022,23 @@ static std_buf unspelled(void) {
 
 /* What the transcript's output does not show: each check of the ABI's contract beyond it. */
 static void checks(void) {
+	{
+		const uint8_t data[] = {0x41, 0, 0x42};
+		std_static_str text = {data, sizeof(data), NULL};
+		std_static_bytes bytes = {data, sizeof(data), NULL};
+		api_Name *a = api_Name_borrowed(text);
+		api_Name *b = api_Name_borrowed(text);
+		api_Der *x = api_Der_from_slice(bytes);
+		api_Der *y = api_Der_from_slice(bytes);
+		if (!api_Name_shares(a, b, NULL) || !api_Der_shares(x, y, NULL)) {
+			tr_fail("static views are reusable");
+		}
+		api_Name_free(a);
+		api_Name_free(b);
+		api_Der_free(x);
+		api_Der_free(y);
+	}
+
 	/* A null list of records holding a value that is not Send, with a stale length beside it, is
 	 * no list where the call reads which thread to run on, as where it converts the list. */
 	api_option_u32 held = api_badges_held((api_vec_Badged){.ptr = NULL, .len = 3}, NULL);

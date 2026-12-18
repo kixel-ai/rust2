@@ -34,6 +34,9 @@ SCRIPT = 'fn main() { println!("cargo:rustc-env=SCRIPT=x"); }'
 
 
 class Integration(unittest.TestCase):
+    vm = VM
+    vango = VANGO
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -42,7 +45,7 @@ class Integration(unittest.TestCase):
         for key in ["CARGO_TARGET_DIR", "CARGO_BUILD_WARNINGS", "RUSTC_WORKSPACE_WRAPPER", "RUSTFLAGS",
                     "CARGO_ENCODED_RUSTFLAGS"]:
             self.env.pop(key, None)
-        shutil.copy(VM, self.root / VM.name)
+        shutil.copy(self.vm, self.root / VM.name)
         self.cache = ["--no-cache"]
         self.write("Cargo.toml", '[workspace]\nmembers=["app","middle","hub","derive","side"]\nresolver="3"')
         for name, deps, source in [
@@ -66,7 +69,7 @@ class Integration(unittest.TestCase):
         path.write_text(content)
 
     def check_vm(self, *args, ok=True, **env):
-        result = subprocess.run([VANGO, "test", *self.cache, "-p", "app", *args], cwd=self.root,
+        result = subprocess.run([self.vango, "test", *self.cache, "-p", "app", *args], cwd=self.root,
                                 env=self.env | env, text=True, capture_output=True)
         text = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0 if ok else 1, text)
@@ -78,11 +81,12 @@ class Integration(unittest.TestCase):
         self.write("app/src/lib.rs", (ROOT / "nightly/driver/vm/tests/fixture/alias.rs").read_text())
         self.assertIn("E0499", self.check_vm("--mir", ok=False))
         self.write("app/src/lib.rs", SOURCE + "\nfn unused() {}")
-        first = self.check_vm("--mir", "selected")
+        first = self.check_vm("--mir", "selected", "--allow-warnings")
+        self.assertIn("skipping clippy-driver for --mir", first)
         self.assertIn("tier=mir pass tests=1", first)
         self.assertIn("never used", first)
         images = self.images()
-        second = self.check_vm("--mir", "selected", "--deny-warnings", ok=False)
+        second = self.check_vm("--mir", "selected", ok=False)
         self.assertIn("never used", second)
         self.assertIn("warnings are denied", second)
         self.assertEqual(second.count("guest executed"), 1)
@@ -108,11 +112,11 @@ class Integration(unittest.TestCase):
         self.addCleanup(daemon.terminate)
         self.assertEqual(daemon.stdout.readline(), "ready\n")
         self.write("app/src/lib.rs", SOURCE + "\nfn unused() {}")
-        self.check_vm("--mir", "selected")
+        self.check_vm("--mir", "selected", "--allow-warnings")
         self.write("app/src/lib.rs", SOURCE + "\nfn different() {}")
-        self.check_vm("--mir", "selected")
+        self.check_vm("--mir", "selected", "--allow-warnings")
         self.write("app/src/lib.rs", SOURCE + "\nfn unused() {}")
-        restored = self.check_vm("--mir", "selected", "--deny-warnings", ok=False)
+        restored = self.check_vm("--mir", "selected", ok=False)
         self.assertIn("Cached compiling test", restored)
         self.assertIn("never used", restored)
         self.assertIn("warnings are denied", restored)

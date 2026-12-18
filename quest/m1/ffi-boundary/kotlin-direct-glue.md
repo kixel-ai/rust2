@@ -23,7 +23,7 @@ Implementation:
   - Replace per-byte JNI `Bytes.get(i)` (`ffi/kt/runtime/std.kt:84`, `ffi/kt/runtime/jni.rs:853-856`) with direct `ByteBuffer` indexing over the lent slice, and compare/hash lent `Bytes` without copying into a heap `ByteArray` (`std.kt:167-178`).
   - Stop double-polling pending futures in `rt::start` (`ffi/kt/runtime/jni.rs:1181-1234`) and avoid allocating `__Signal` + 2 lambdas in Kotlin `await` for immediately ready futures (`ffi/kt/src/lib.rs:3965`).
 - **Verification:**
-  - Verify on both HotSpot and Android ART (API 24+ through API 35, `just ffi android`, `just ffi bench-android`), keeping `ffi/surface/{api,moq}/kotlin.kt`, R8/ProGuard rules, and all Kotlin differential/shapes/protocol tests green.
+  - Verify on both HotSpot and Android ART (API 24+ through API 35, `just ffi android`, `just ffi bench-android`), keeping `ffi/kt/surface/{api,moq}/kotlin.kt`, R8/ProGuard rules, and all Kotlin differential/shapes/protocol tests green.
   - Record before/after HotSpot and ART timings (including 16 KiB–1 MiB throughput and record returns) in `bench/ffi/README.md`.
 
 ## Required

@@ -62,8 +62,17 @@ pub fn discoverable(target: &str) -> bool {
 			.is_some_and(|arch| env::var_os("VSCMD_ARG_TGT_ARCH").is_some_and(|value| value == arch))
 }
 
-/// Key the library search order as well as the files selected by the linker.
-pub fn msvc_libraries(state: &crate::State, mut field: impl FnMut(&[u8])) -> Result<(), String> {
+/// Without a linker report, every library is a potential input.
+pub fn msvc_libraries(state: &crate::State, field: impl FnMut(&[u8])) -> Result<(), String> {
+	msvc_search(Some(state), field)
+}
+
+/// The shim verifies the contents of searched libraries through the linker's report.
+pub(crate) fn msvc_library_listing(field: impl FnMut(&[u8])) -> Result<(), String> {
+	msvc_search(None, field)
+}
+
+fn msvc_search(state: Option<&crate::State>, mut field: impl FnMut(&[u8])) -> Result<(), String> {
 	// A new library earlier in LIB can shadow a previously selected one.
 	let lib = env::var_os("LIB").ok_or("unsupported MSVC library path")?;
 	let mut dirs = env::split_paths(&lib)
@@ -84,12 +93,14 @@ pub fn msvc_libraries(state: &crate::State, mut field: impl FnMut(&[u8])) -> Res
 		field(b"present");
 		for name in crate::native::files(&dir)? {
 			field(name.as_bytes());
-			field(
-				state
-					.digest(&dir.join(name))
-					.map_err(|error| error.to_string())?
-					.as_bytes(),
-			);
+			if let Some(state) = state {
+				field(
+					state
+						.digest(&dir.join(name))
+						.map_err(|error| error.to_string())?
+						.as_bytes(),
+				);
+			}
 		}
 	}
 	Ok(())
@@ -230,7 +241,8 @@ pub fn configure(command: &mut Command, method: &Method, listing: &Path) -> io::
 		Method::DependencyInfo { driver: false } => command.arg("-dependency_info").arg(listed),
 		Method::Coff { msvc } => {
 			if *msvc {
-				command.arg("/VERBOSE:LIB").stdout(Stdio::piped());
+				// The report parser recognizes the English "Searching " prefix.
+				command.env("VSLANG", "1033").arg("/VERBOSE:LIB").stdout(Stdio::piped());
 			}
 			command.arg(concat_os("/LINKREPROFULLPATHRSP:", listed))
 		}

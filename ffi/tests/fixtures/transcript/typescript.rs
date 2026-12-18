@@ -1911,7 +1911,7 @@ impl Emitter<'_> {
 	fn call(&mut self, id: FnId, receiver: Option<&Expr>, args: &[Expr]) -> String {
 		let f = self.t.function(id);
 		let name = self.t.name(LANGUAGE, id).to_string();
-		let params: Vec<Type> = f.params.iter().map(|p| p.ty.clone()).collect();
+		let params: Vec<_> = f.params.iter().map(|p| (p.ty.clone(), p.wrapper())).collect();
 		let access = f.access;
 		let owner_enum = match id.owner {
 			Owner::Free => None,
@@ -1946,7 +1946,7 @@ impl Emitter<'_> {
 				values.push(if by_ref { self.lent(r, v) } else { v });
 			}
 		}
-		for (k, (a, ty)) in args.iter().zip(&params).enumerate() {
+		for (k, (a, (ty, wrapper))) in args.iter().zip(&params).enumerate() {
 			if let Some((m, is_view, ref_ty)) = twin.as_ref().and_then(|tw| tw.param_ref.get(k).cloned().flatten())
 				&& !matches!(ref_ty, Type::Object(_))
 			{
@@ -1969,6 +1969,15 @@ impl Emitter<'_> {
 				continue;
 			}
 			let v = self.value(a, ty);
+			if let Some(wrapper) = wrapper {
+				let v = if matches!(unref(&a.ty).base(), Type::Bytes) {
+					format!("{v}.slice()")
+				} else {
+					v
+				};
+				values.push(format!("new std.{wrapper}({v})"));
+				continue;
+			}
 			values.push(if matches!(ty, Type::Ref(..)) {
 				self.lent(a, v)
 			} else {

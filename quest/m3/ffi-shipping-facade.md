@@ -16,4 +16,4 @@ Decided 2026-12-04 (maintainer, /quest-run): ✅ park this quest until moq ships
 
 ## Waiting
 
-- moq-dev/moq: [binding migration](https://github.com/moq-dev/moq/blob/main/quest/m3/ffi-exporter.md) exposes a curated shipping facade crate on `main` in place of UniFFI's `rs/moq-ffi` at a revision rust2 can pin. Check that, then delete this item and verify the quest's native and web export inputs.
+- moq-dev/moq: [binding migration](https://github.com/moq-dev/moq/blob/main/quest/0.23/ffi-exporter.md) exposes a curated shipping facade crate on `main` in place of UniFFI's `rs/moq-ffi` at a revision rust2 can pin. Check that, then delete this item and verify the quest's native and web export inputs.

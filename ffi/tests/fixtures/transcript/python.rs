@@ -843,9 +843,19 @@ impl Emitter<'_> {
 	fn call(&mut self, id: FnId, receiver: Option<&Expr>, args: &[Expr], out: &mut String) -> String {
 		let f = self.t.function(id);
 		let name = self.t.name(LANGUAGE, id).to_string();
-		let params: Vec<Type> = f.params.iter().map(|p| p.ty.clone()).collect();
+		let params: Vec<_> = f.params.iter().map(|p| (p.ty.clone(), p.wrapper())).collect();
 		let access = f.access;
-		let args: Vec<String> = args.iter().zip(&params).map(|(a, ty)| self.value(a, ty, out)).collect();
+		let args: Vec<String> = args
+			.iter()
+			.zip(&params)
+			.map(|(a, (ty, wrapper))| {
+				let v = self.value(a, ty, out);
+				match wrapper {
+					Some(kind) => format!("api.{kind}({v})"),
+					None => v,
+				}
+			})
+			.collect();
 		let owner = match self.t.owner(id) {
 			Some(ty) => format!("api.{}", self.t.type_name(LANGUAGE, &ty)),
 			None => "api".to_string(),

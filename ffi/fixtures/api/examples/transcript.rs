@@ -21,6 +21,7 @@ use bytes::Bytes;
 
 /// One static, so Rust lends one string, as interning lends a binding's equal ones.
 static LIT: &str = "lit";
+static DER: &[u8] = b"der";
 
 /// Keeps even levels, as each language's implementation does.
 struct Print;
@@ -770,11 +771,12 @@ fn main() {
 	println!("offered_len {}", api::offered_len([&b"h3"[..], b"moq-00"].into_iter()));
 	println!("join_words {}", api::join_words(["a", "b", "c"]));
 	// Bytes that must be `'static`, interned.
-	println!("der {}", String::from_utf8_lossy(&api::Der::from_slice(b"der").bytes()));
-	println!(
-		"der again {}",
-		String::from_utf8_lossy(&api::Der::from_slice(b"der").bytes())
-	);
+	let der = api::Der::from_slice(DER);
+	let again = api::Der::from_slice(DER);
+	println!("der {} {}", String::from_utf8_lossy(&der.bytes()), der.shares(&again));
+	let opaque: Bytes = Bytes::from_static(b"opaque");
+	let from_bytes = api::Der::from_slice(&opaque);
+	println!("der bytes {}", String::from_utf8_lossy(&from_bytes.bytes()));
 	let session = api::resume("h3", 60).unwrap();
 	println!("resume {} {}", session.alpn(), session.lifetime().seconds);
 	println!("resume err {}", api::resume("", 60).err().unwrap());

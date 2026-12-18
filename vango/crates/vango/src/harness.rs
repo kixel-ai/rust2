@@ -44,7 +44,7 @@ pub struct Options {
 	#[command(flatten)]
 	pub vm: crate::mir::Options,
 	/// Delegate the build and execution to cross with a container init process.
-	#[arg(long,conflicts_with_all=["socket","explain","clippy","deny_warnings","junit","timeout","slow_timeout","filterset","partition","retries"])]
+	#[arg(long,conflicts_with_all=["socket","explain","junit","timeout","slow_timeout","filterset","partition","retries"])]
 	pub cross: bool,
 	/// Run with --no-sandbox and --real-time, without test verdict caching.
 	#[arg(long)]
@@ -77,12 +77,8 @@ pub struct Options {
 	/// Write JUnit XML to this file.
 	#[arg(long)]
 	junit: Option<PathBuf>,
-	/// Lint workspace crates through clippy-driver.
-	#[arg(long)]
-	pub clippy: bool,
-	/// Fail the build on warnings.
-	#[arg(long)]
-	pub deny_warnings: bool,
+	#[command(flatten)]
+	pub lints: crate::Lints,
 }
 
 fn duration(text: &str) -> Result<Duration> {
@@ -123,7 +119,7 @@ pub fn run(
 	session: &Session,
 	outputs: &Outputs,
 	args: &[String],
-	no_fail_fast: bool,
+	fail_fast: bool,
 	options: &Options,
 	paired: Option<&affected::Build>,
 ) -> Result<ExitCode> {
@@ -152,7 +148,7 @@ pub fn run(
 		session.jobs,
 		&roots,
 		&|root| Target::start(session, outputs, root, args, options, &mode),
-		no_fail_fast,
+		fail_fast,
 		|root, target, finished| {
 			let unit = &graph.units[root];
 			let doc = unit.mode == Mode::Doctest;
@@ -205,7 +201,7 @@ fn schedule<'a>(
 	jobs: usize,
 	roots: &[usize],
 	discover: &(impl Fn(usize) -> Result<Target<'a>> + Sync),
-	no_fail_fast: bool,
+	fail_fast: bool,
 	mut report: impl FnMut(usize, Target<'a>, Instant) -> Result<()>,
 ) -> Result<()> {
 	let (send, receive) = mpsc::channel::<Job>();
@@ -293,7 +289,7 @@ fn schedule<'a>(
 				abort = Some(index);
 				continue;
 			}
-			if !no_fail_fast && outcome == Some(false) {
+			if fail_fast && outcome == Some(false) {
 				// Drain in-flight jobs, but never launch another shard beyond
 				// the earliest failed target. Finish the failed suite itself.
 				end = end.min(index + 1);
@@ -727,17 +723,33 @@ fn library_path(
 
 /// Cross owns both the toolchain in its image and the runner it configures.
 /// Keep all Cargo arguments, including an argument named --cross after --.
-pub fn cross() -> Result<ExitCode> {
+pub fn cross(lints: &crate::Lints, fail_fast: bool) -> Result<ExitCode> {
+	if !lints.no_clippy {
+		eprintln!("vango: skipping clippy-driver for --cross");
+	}
 	let mut command = Command::new("cross");
+	command.arg("test").env(
+		"CARGO_BUILD_WARNINGS",
+		if lints.allow_warnings { "warn" } else { "deny" },
+	);
+	if !fail_fast {
+		command.arg("--no-fail-fast");
+	}
 	let mut cargo = true;
-	for arg in env::args_os().skip(1) {
+	for arg in env::args_os().skip(2) {
 		if arg == "--" {
 			cargo = false
 		}
 		if cargo
 			&& matches!(
 				arg.to_str(),
-				Some("--cross" | "--all-tests" | "--host" | "--no-cache" | "--no-sandbox" | "--real-time")
+				Some(
+					"--cross"
+						| "--no-clippy" | "--allow-warnings"
+						| "--fail-fast" | "--all-tests"
+						| "--host" | "--no-cache"
+						| "--no-sandbox" | "--real-time"
+				)
 			) {
 			continue;
 		}

@@ -865,7 +865,7 @@ fn abort_tests_run_like_cargo_and_reuse_the_build() {
 			output
 		};
 		vango(&["build", "-p", "dep"]);
-		let test = vango(&["test", "--no-sandbox", "-p", "dep"]);
+		let test = vango(&["test", "--no-clippy", "--no-sandbox", "-p", "dep"]);
 		let macros = vango(&["test", "--no-sandbox", "-p", "macros"]);
 		assert!(String::from_utf8_lossy(&macros.stdout).contains("test expands ... ok"));
 		let mut cargo = cargo();
@@ -1015,7 +1015,7 @@ fn root_libraries_uplift_like_cargo() {
 		}
 		let mut args = vec!["build", "-p", "dep"];
 		args.extend(target.iter().flat_map(|t| ["--target", t]));
-		harness.vango(&args);
+		harness.vango(&[args.as_slice(), &["--allow-warnings"]].concat());
 		let cargo = cargo()
 			.args(&args)
 			.arg("--locked")
@@ -1238,7 +1238,7 @@ fn with_stub(driver: &Path, vars: &[&str]) -> (String, String) {
 	fs::create_dir_all(&bin).unwrap();
 	// The stub records modes beside its executable, so each run needs its own directory.
 	fs::hard_link(driver, bin.join(driver.file_name().unwrap())).unwrap();
-	let mut command = harness.command(&["test", "--no-sandbox", "-p", "app", "-v"]);
+	let mut command = harness.command(&["test", "--no-clippy", "--no-sandbox", "-p", "app", "-v"]);
 	let search = command
 		.get_envs()
 		.find_map(|(name, value)| (name == "PATH").then_some(value?).map(|v| v.to_owned()))
@@ -1306,8 +1306,8 @@ fn clippy_warnings_replay_from_the_cache_under_deny() {
 	let build = |deny: bool| {
 		let mut command = harness.command(&["build", "-p", "helper"]);
 		command.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver());
-		if deny {
-			command.env("CARGO_BUILD_WARNINGS", "deny");
+		if !deny {
+			command.arg("--allow-warnings");
 		}
 		command.output().unwrap()
 	};
@@ -1354,7 +1354,7 @@ fn clippy_results_key_on_the_config_clippy_selects() {
 	let harness = Harness::new();
 	let build = || {
 		let output = harness
-			.command(&["build", "-p", "helper"])
+			.command(&["build", "--allow-warnings", "-p", "helper"])
 			.env("RUSTC_WORKSPACE_WRAPPER", clippy_driver())
 			.output()
 			.unwrap();
@@ -1491,7 +1491,11 @@ fn clippy_wraps_only_workspace_members() {
 		"[package]\nname = \"outside\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
 	)
 	.unwrap();
-	fs::write(outside.join("src/lib.rs"), "pub fn two() -> u32 {\n\treturn 2;\n}\n").unwrap();
+	fs::write(
+		outside.join("src/lib.rs"),
+		"fn unused() {}\npub fn two() -> u32 {\n\treturn 2;\n}\n",
+	)
+	.unwrap();
 	// Cargo hands the workspace wrapper to no non-member's build script.
 	fs::write(
 		outside.join("build.rs"),
@@ -1526,7 +1530,11 @@ fn clippy_wraps_only_workspace_members() {
 	// The dependency and its build script restore from the plain build, and its `needless_return` is
 	// never linted.
 	assert_eq!(Harness::counts(&output), (0, 3, 1));
-	assert!(!String::from_utf8_lossy(&output.stderr).contains("needless_return"));
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(
+		stderr.contains("never used") && !stderr.contains("needless_return"),
+		"{stderr}"
+	);
 }
 
 /// A custom profile builds into its own directory, apart from `debug` and `release`, and the flag
@@ -1706,7 +1714,7 @@ fn summary_is_optional_even_on_failure() {
 	fixture::scrub(&mut explain);
 	let out = explain
 		.current_dir(&harness.root)
-		.args(["explain", "--last", "--json"])
+		.args(["explain", "--json"])
 		.output()
 		.unwrap();
 	assert!(out.status.success());
@@ -2464,7 +2472,7 @@ helper = { workspace = true }
 		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 		String::from_utf8(out.stdout).unwrap()
 	};
-	let last = || -> serde_json::Value { serde_json::from_str(&local(&["explain", "--last", "--json"])).unwrap() };
+	let last = || -> serde_json::Value { serde_json::from_str(&local(&["explain", "--json"])).unwrap() };
 	let build = ["build", "-p", "app", "--explain", "-j1", "--features", "extra"];
 	let cold = h.vango(&build);
 	assert!(String::from_utf8_lossy(&cold.stderr).contains("no_observation"));
@@ -2564,7 +2572,7 @@ helper = { workspace = true }
 	// Explicitly setting the default reruns the script but leaves its output identical.
 	let edited = h.command(&build).env("APP_GREETING", "hello").output().unwrap();
 	assert!(edited.status.success(), "{}", String::from_utf8_lossy(&edited.stderr));
-	let human = local(&["explain", "--last"]);
+	let human = local(&["explain"]);
 	let human = human.replace('\\', "/");
 	assert!(human.contains("file:workspace:dep/src/lib.rs"), "{human}");
 	assert!(human.contains("env:APP_GREETING"), "{human}");
@@ -2665,7 +2673,7 @@ fn explain_storage_preserves_results() {
 	fs::write(history.join("check-dev.json"), "{").unwrap();
 	let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
 	fixture::scrub(&mut command);
-	command.current_dir(&h.root).args(["explain", "--last"]);
+	command.current_dir(&h.root).args(["explain"]);
 	assert!(!command.output().unwrap().status.success());
 	fs::write(h.root.join("dep/src/lib.rs"), "pub fn repaired() {}").unwrap();
 	let out = h.vango(&["check", "-p", "dep"]);
@@ -2715,6 +2723,7 @@ fn runner_reports_each_case_once_after_abort_and_solo_diagnosis() {
 	fs::write(
 		h.root.join("dep/src/lib.rs"),
 		r#"
+#[cfg(test)]
 static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[test] fn a_dirty() { DIRTY.store(true, std::sync::atomic::Ordering::Relaxed); }
 #[test] fn b_leak() { assert!(!DIRTY.load(std::sync::atomic::Ordering::Relaxed), "<leak>&"); }
@@ -2730,7 +2739,16 @@ static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 	)
 	.unwrap();
 	let out = h
-		.command(&["test", "--no-sandbox", "-p", "dep", "-j1", "--junit", "results.xml"])
+		.command(&[
+			"test",
+			"--no-sandbox",
+			"-p",
+			"dep",
+			"-j1",
+			"--fail-fast",
+			"--junit",
+			"results.xml",
+		])
 		.output()
 		.unwrap();
 	assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
@@ -3217,7 +3235,7 @@ fn runner_shares_jobs_across_targets_and_reports_in_order() {
 	)
 	.unwrap();
 	let out = h
-		.command(&["test", "--host", "-p", "dep", "-j1", "--no-fail-fast"])
+		.command(&["test", "--host", "-p", "dep", "-j1"])
 		.args(["--", "--logfile", "missing/results.log"])
 		.output()
 		.unwrap();
@@ -3225,8 +3243,8 @@ fn runner_shares_jobs_across_targets_and_reports_in_order() {
 	assert!(!h.root.join("dep/ran").exists());
 	for keep_going in [false, true] {
 		let mut command = h.command(&["test", "--host", "-p", "dep", "-j1"]);
-		if keep_going {
-			command.arg("--no-fail-fast");
+		if !keep_going {
+			command.arg("--fail-fast");
 		}
 		let out = command.output().unwrap();
 		assert!(!out.status.success());
@@ -3283,7 +3301,15 @@ fn runner_shards_filters_and_names_suites() {
 		1
 	);
 	let out = h
-		.command(&["test", "--no-sandbox", "-p", "dep", "--junit", "results.xml"])
+		.command(&[
+			"test",
+			"--no-sandbox",
+			"-p",
+			"dep",
+			"--fail-fast",
+			"--junit",
+			"results.xml",
+		])
 		.args(["--", "--ignored", "--exact", "fourth"])
 		.output()
 		.unwrap();
@@ -3294,30 +3320,45 @@ fn runner_shards_filters_and_names_suites() {
 }
 
 #[test]
-fn runner_opts_into_clippy_and_denied_warnings() {
+fn workspace_lints_default_on() {
 	let h = Harness::new();
-	fs::write(h.root.join("dep/src/lib.rs"), "pub fn one() -> u32 { return 1; }").unwrap();
-	h.vango(&["test", "--no-sandbox", "-p", "dep", "--deny-warnings"]);
-	let out = h
-		.command(&["test", "--no-sandbox", "-p", "dep", "--clippy", "--deny-warnings"])
-		.output()
-		.unwrap();
-	assert!(!out.status.success());
-	assert!(
-		String::from_utf8_lossy(&out.stderr).contains("clippy::needless_return"),
-		"{}",
-		String::from_utf8_lossy(&out.stderr)
-	);
-	let out = h
-		.command(&["test", "--no-sandbox", "-p", "dep", "--release", "--clippy"])
-		.output()
-		.unwrap();
-	assert!(!out.status.success());
-	assert!(
-		String::from_utf8_lossy(&out.stderr).contains("--clippy"),
-		"{}",
-		String::from_utf8_lossy(&out.stderr)
-	);
+	let source = h.root.join("dep/src/lib.rs");
+	fs::write(&source, "pub fn one() -> u32 { return 1; }").unwrap();
+	for command in ["check", "test"] {
+		let mut args = vec![command, "-p", "dep"];
+		if command == "test" {
+			args.push("--no-run");
+		}
+		let out = h.command(&args).output().unwrap();
+		let stderr = String::from_utf8_lossy(&out.stderr);
+		assert!(
+			!out.status.success() && stderr.contains("clippy::needless_return"),
+			"{stderr}"
+		);
+		for flags in [&["--no-clippy"][..], &["--release"], &["--profile", "shipped"]] {
+			let out = h.vango(&[args.as_slice(), flags].concat());
+			let stderr = String::from_utf8_lossy(&out.stderr);
+			assert_eq!(
+				stderr.contains("skipping clippy-driver"),
+				flags != ["--no-clippy"],
+				"{stderr}"
+			);
+		}
+	}
+	fs::write(source, "fn unused() {}").unwrap();
+	for command in ["build", "check", "test"] {
+		let mut args = vec![command, "-p", "dep"];
+		if command == "test" {
+			args.push("--no-run");
+		}
+		h.vango(&[&args[..], &["--allow-warnings"]].concat());
+		let out = h.command(&args).output().unwrap();
+		let stderr = String::from_utf8_lossy(&out.stderr);
+		assert!(
+			!out.status.success() && stderr.contains("warnings are denied"),
+			"{stderr}"
+		);
+	}
 }
 
 #[test]
@@ -3547,30 +3588,33 @@ fn runner_cross_preserves_container_options_and_test_arguments() {
 	fs::write(
 		&cross,
 		r#"#!/bin/sh
-printf '%s\n' "$CROSS_CONTAINER_OPTS" "$@"
+printf '%s\n' "$CROSS_CONTAINER_OPTS" "$CARGO_BUILD_WARNINGS" "$@"
 "#,
 	)
 	.unwrap();
 	fs::set_permissions(&cross, fs::Permissions::from_mode(0o755)).unwrap();
-	for opts in ["--network none", "--network none --init"] {
+	for (opts, flags, expected) in [
+		("--network none", &[][..], "deny\ntest\n--no-fail-fast"),
+		(
+			"--network none --init",
+			&["--fail-fast", "--no-clippy", "--allow-warnings"],
+			"warn\ntest",
+		),
+	] {
 		let out = Command::new(env!("CARGO_BIN_EXE_vango"))
 			.env("PATH", dir.path())
 			.env("CROSS_CONTAINER_OPTS", opts)
-			.args([
-				"test",
-				"--all-tests",
-				"--cross",
-				"--target",
-				"aarch64-linux-android",
-				"--",
-				"--cross",
-			])
+			.args(["test", "--all-tests", "--cross"])
+			.args(flags)
+			.args(["--target", "aarch64-linux-android", "--", "--cross"])
 			.output()
 			.unwrap();
-		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		let stderr = String::from_utf8_lossy(&out.stderr);
+		assert!(out.status.success(), "{stderr}");
+		assert_eq!(stderr.contains("skipping clippy-driver for --cross"), flags.is_empty());
 		assert_eq!(
-			out.stdout,
-			b"--network none --init\ntest\n--target\naarch64-linux-android\n--\n--cross\n"
+			String::from_utf8_lossy(&out.stdout),
+			format!("--network none --init\n{expected}\n--target\naarch64-linux-android\n--\n--cross\n")
 		);
 	}
 }
@@ -3588,10 +3632,7 @@ fn runner_reuses_only_the_unaffected_sibling_after_a_splice() {
 		fs::write(tests.join(format!("{name}.rs")), source(42)).unwrap();
 	}
 	let run = || {
-		let out = h
-			.command(&["test", "-p", "dep", "-v", "--no-fail-fast", "check"])
-			.output()
-			.unwrap();
+		let out = h.command(&["test", "-p", "dep", "-v", "check"]).output().unwrap();
 		let log = String::from_utf8_lossy(&out.stderr).into_owned();
 		(out.status.success(), log.matches("Cached test verdict").count(), log)
 	};
@@ -3770,7 +3811,7 @@ fn main() {{ return; }}
 		}
 		let mut cargo = fixture::cargo();
 		cargo.arg("build");
-		let mut vango = harness.command(&["build"]);
+		let mut vango = harness.command(&["build", "--allow-warnings"]);
 		for command in [&mut cargo, &mut vango] {
 			let output = command
 				.args(["-p", "helper"])
@@ -4104,6 +4145,7 @@ fn runner_matches_nextest_across_targets() {
 			h.root.join("dep").join(file),
 			format!(
 				r#"
+#[cfg(test)]
 fn mark(name: &str) {{ std::fs::write(format!("ran-{prefix}-{{name}}"), "").unwrap(); }}
 #[test] fn alpha() {{ mark("alpha"); }}
 #[test] fn beta() {{ mark("beta"); }}
@@ -4371,9 +4413,8 @@ fn runner_selected_listing_and_native_failure_keep_libtest_output() {
 #[test]
 fn integration_checks_load_the_packages_own_proc_macro() {
 	let harness = Harness::new();
-	for command in ["check", "clippy"] {
-		harness.vango(&[command, "-p", "macros", "--test", "expand"]);
-	}
+	harness.vango(&["check", "-p", "macros", "--test", "expand"]);
+	harness.vango(&["check", "--no-clippy", "-p", "macros", "--test", "expand"]);
 }
 
 #[test]
@@ -4531,8 +4572,8 @@ harness=false
 	assert_eq!(hot("run", &["--", "hello"]).trim(), "42 hello");
 	hot("test", &["--lib", "--no-run", "--frozen"]);
 	hot("test", &["--test", "it", "--no-run"]);
-	hot("check", &["--tests", "--clippy"]);
-	hot("clippy", &["--lib"]);
+	hot("check", &["--tests"]);
+	hot("check", &["--lib", "--no-clippy"]);
 	assert!(hot("bench", &["filter", "--bench", "measure", "--no-run"]).is_empty());
 	let bench = ["filter", "--bench", "measure", "--", "extra"];
 	let cargo = fixture::cargo()

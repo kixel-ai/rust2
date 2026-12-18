@@ -545,7 +545,8 @@ impl<'a> Session<'a> {
 		field(if traced { b"traced" } else { b"untraced" });
 		field(target.as_bytes());
 		if linker.is_some() && target.ends_with("-msvc") {
-			crate::link::msvc_libraries(&state, &mut field).map_err(|_| Uncached::Unsupported)?;
+			field(b"msvc-library-listing/1");
+			crate::link::msvc_library_listing(&mut field).map_err(|_| Uncached::Unsupported)?;
 		}
 		// The compiler's identity: every program Cargo chained, rustc's driver library, and the target's
 		// standard library, by content, then the linker's. A rustup proxy is not the toolchain's rustdoc,

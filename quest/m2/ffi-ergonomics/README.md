@@ -14,4 +14,3 @@ Split from [ffi-native-surfaces](/quest/m1/ffi-native-surfaces/README.md) on 202
 
 - [Per-language native surfaces (m1 core std_ref migration)](/quest/m1/ffi-native-surfaces/README.md) - minimal `std_ref` migration and owned-handle parameter surfaces this extends
 - [Lazy iterators](/quest/m1/ffi-refs/iterators.md) - provides borrowing iterators wrapped by TS/Kotlin/Go scoped and `iter.Seq2` helpers
-- [Core Web Platform and TypeScript boundary ergonomics](/quest/m0/web/ts-platform-ergonomics.md) - companion `m0` Web Platform surface (`withSignal`, transferable `Uint8Array<ArrayBuffer>`)

@@ -1,6 +1,6 @@
 [package]
 name = "host-fixture"
-description = "JavaScript objects and promises a crate holds through rust2-web-host, which the web binding alone passes, each by its token"
+description = "JavaScript objects, promises, and streams a crate holds through rust2-web-host and rust2-web-streams, which the web binding alone passes, each by its token"
 version = "0.0.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
@@ -11,10 +11,12 @@ publish = false
 name = "host"
 
 [dependencies]
+bytes = "1"
 # Its host timers on, as the clock fixture's, so a deadline races a promise on the web
 # module's own clock.
 kio = { version = "0.7.2", features = ["runtime"] }
 rust2-web-host = { path = "../../../web/host" }
+rust2-web-streams = { path = "../../../web/streams" }
 
 [lints]
 workspace = true

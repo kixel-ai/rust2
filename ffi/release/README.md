@@ -121,13 +121,25 @@ the merged API's availability bits for every item of a binding, including
 methods and enum variants, on every target a package serves. A missing item
 requires the full library even if the default build contains the owning crate.
 
-- Python and npm publish a shared `-bindings` package and a package per crate
-  depending on `-native-default` or `-native-all` at the same release. Register
-  each project for trusted publishing. Both loaders prefer the installed full
-  library of the matching version. Each native Python distribution also
-  has an sdist for platforms without a prebuilt wheel. In browser bundles import all required packages before calling
-  `load()` so they can register their modules. The aggregate web package
-  includes `<lib>.default.wasm` alongside `<lib>.wasm` when both exist.
+- Python publishes a shared `-bindings` package and a package per crate depending
+  on `-native-default` or `-native-all` at the same release. Both Python loaders
+  prefer the installed full library of the matching version. Each native Python
+  distribution also has an sdist for platforms without prebuilt wheels.
+- npm publishes the aggregate package, which alone holds the Wasm modules
+  (`<lib>.wasm`, and `<lib>.default.wasm` with a default build), plus a package
+  per crate depending on exactly the aggregate's version and re-exporting the
+  crate's items from the aggregate's own modules. Every web entrypoint therefore
+  uses one linear memory, handle space, `load()` and `unload()`, so a handle one
+  crate's package returns passes into another's. With a default build, each
+  crate's package registers `<lib>.default.wasm` or `<lib>.wasm` by its own
+  static URL module, and the aggregate's root entry registers the full one, so a
+  bundle holds only the modules its imported entrypoints name. A browser's
+  `load()` takes the full module once any imported entrypoint needs it, so import
+  every required package before calling `load()`. Node, Deno and Bun take the
+  installed package's full module, and a bundle the module its entrypoints
+  registered, never one of a different release installed beside it. Only the
+  registering entries have side effects. Register each project for trusted
+  publishing.
 - Gradle resolves one `-native` dependency. The default build appends `.0` to
   the release version and the full build appends `.1`, including after a
   prerelease tag. The strict range `[V.0,V.1]` prefers the smaller build.

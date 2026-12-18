@@ -124,6 +124,7 @@ class SelectTests(unittest.TestCase):
             (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi", "interop"]),
             (["ffi/release/std.json"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "ffi", "interop"]),
             (["ffi/pack/src/web.rs"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/pack-cli/src/surface.rs"], ["lint", "quest", "package", "ffi"]),
             # The stable generators build rust2-c and rust2-ir, and the drivers build them by path.
             (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "driver", "ffi", "interop"]),
             (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "ffi", "interop"]),
@@ -144,10 +145,17 @@ class SelectTests(unittest.TestCase):
             (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),
             (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
-            (["web/kodecs/src/video.rs"], ["lint", "quest", "web", "ts"]),
-            (["web/kodecs/harness/src/audio.rs"], ["lint", "quest", "web", "ts"]),
-            # The host fixture's export builds rust2-web-host for the web module.
+            (["web/kodecs/src/video.rs"], ["lint", "quest", "web", "interop", "ts"]),
+            (["web/kodecs/harness/src/audio.rs"], ["lint", "quest", "web", "interop", "ts"]),
+            # The host fixture's export builds rust2-web-host and rust2-web-streams for the web module.
             (["web/host/src/lib.rs"], ["lint", "quest", "web", "ffi"]),
+            # The codecs fixture's export builds rust2-web-codecs for the web module.
+            (["web/codecs/src/video.rs"], ["lint", "quest", "web", "ffi"]),
+            (["web/streams/src/reader.rs"], ["lint", "quest", "web", "ffi"]),
+            # The message fixture's export builds rust2-web-message and its derive.
+            (["web/message/derive/src/lib.rs"], ["lint", "quest", "web", "ffi"]),
+            # The transport fixture's export builds rust2-web-transport.
+            (["web/transport/src/web_socket.rs"], ["lint", "quest", "web", "ffi"]),
             (["web/rustfmt.toml"], EVERYTHING),
             (["web/zlib/src/native.rs"], ["lint", "quest", "zlib", "interop", "ts"]),
             (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "zlib", "ts"]),
@@ -162,7 +170,9 @@ class SelectTests(unittest.TestCase):
             (["vango/crates/vango-graph/src/lint.rs"], ["lint", "quest", *XTASK]),
             (["xtask/src/cut.rs"], ["lint", "quest", *XTASK]),
             (["ffi/pack/src/freeze.rs"], ["lint", "quest", "package", "ffi"]),
-            (["moq.toml"], ["lint", "quest", "ffi"]),
+            (["moq.toml"], ["lint", "quest", "ffi", "interop", "ts"]),
+            (["ffi/HEAD"], ["lint", "quest", "package", "ffi"]),
+            (["vango/crates/vango/src/harness/adapter.rs"], ["lint", "quest", "vango", "driver"]),
             (["nightly/ts/fixtures/codec/src/lib.rs"], ["lint", "quest", "driver", "interop", "ts"]),
             (["nightly/driver/vm/src/lib.rs"], ["lint", "quest", "driver"]),
             (["nightly/driver/vango/src/lib.rs"], ["lint", "quest", "driver"]),
@@ -235,7 +245,7 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
-        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml", "ffi/c/Cargo.toml", "ffi/wasm/Cargo.toml"):
+        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml", "ffi/pack-cli/Cargo.toml", "ffi/c/Cargo.toml", "ffi/wasm/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
@@ -244,7 +254,7 @@ class SelectTests(unittest.TestCase):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
         # Cargo fingerprints ffi package files even outside nightly path dependencies.
-        for path in ("ffi/std/README.md", "ffi/pack/tests/new.rs", "ffi/c/README.md", "ffi/kt/README.md", "ffi/py/README.md",
+        for path in ("ffi/std/README.md", "ffi/pack/tests/new.rs", "ffi/pack-cli/tests/new.rs", "ffi/c/README.md", "ffi/kt/README.md", "ffi/py/README.md",
                      "ffi/js/README.md", "ffi/wasm/README.md", "ffi/node/README.md"):
             with self.subTest(path=path):
                 self.add(path)
@@ -281,6 +291,9 @@ class SelectTests(unittest.TestCase):
         for path, modules in (
             ("ffi/fixtures/next/Cargo.toml", ["ffi"]),
             ("ffi/fixtures/api/examples/new.rs", ["ffi"]),
+            ("nightly/ts/fixtures/lang/harness.rs", ["driver", "interop", "ts"]),
+            ("nightly/ts/fixtures/targeteqyBI7/CACHEDIR.TAG", ["driver", "interop", "ts"]),
+            ("nightly/ts/fixtures/rustc", ["driver", "interop", "ts"]),
             ("nightly/ts/fixtures/lang/next/Cargo.toml", ["driver", "interop", "ts"]),
             ("nightly/ts/fixtures/lang/slices/src/args.rs", ["interop", "ts"]),
             ("nightly/ts/fixtures/codec/examples/new.rs", ["driver", "interop", "ts"]),
@@ -618,10 +631,9 @@ class LaneTests(unittest.TestCase):
                 raise
         return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
 
-    def run_ffi(self, surface, tests, exports):
-        # ffi's lanes: the surface script and `just ffi moq-c ...` for its exports, and
+    def run_ffi(self, tests, exports):
+        # ffi's lanes: `just ffi moq-c ...` for its exports, and
         # `just ffi test` for its tests, through a `just` that runs scripts instead.
-        self.write("ffi/surface/test_surface.py", surface)
         self.write("tests.sh", tests)
         self.write("exports.sh", exports)
         self.write(
@@ -634,11 +646,11 @@ class LaneTests(unittest.TestCase):
         return [line for line in result.stderr.splitlines() if line.startswith("==> refused")]
 
     def test_each_lane_runs_and_names_its_lines(self):
-        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", 'echo exports "$*"\n')
+        result = self.run_ffi("echo tests ok\n", 'echo exports "$*"\n')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface", "[ffi_exports] surface ok"],
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface"],
         )
         self.assertEqual(self.refusals(result), [])
 
@@ -656,15 +668,13 @@ class LaneTests(unittest.TestCase):
                 self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_a_lane_fails_at_any_of_its_commands(self):
-        result = self.run_ffi("raise SystemExit(4)\n", "echo tests ok\n", "echo exports ok\n")
+        result = self.run_ffi("echo tests ok\n", "exit 4\n")
         self.assertEqual(result.returncode, 4, result.stderr)
         self.assertIn("test ffi_exports failed with 4", result.stderr)
-        self.assertNotIn("exports ok", result.stdout)
 
     def test_a_failed_lane_waits_for_the_others(self):
         # The tests lane ends only once the exports lane has failed and exited.
         result = self.run_ffi(
-            "",
             "while [ ! -s failed ]; do sleep 0.1; done\n"
             "while kill -0 $(cat failed) 2>/dev/null; do sleep 0.1; done\n"
             "echo tests ok\ntouch finished\n",
@@ -678,23 +688,23 @@ class LaneTests(unittest.TestCase):
     def test_a_refused_test_runs_the_rest_and_exits_3(self):
         self.host("Linux aarch64")
         self.bound()
-        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", 'echo exports "$*"\n')
+        result = self.run_ffi("echo tests ok\n", 'echo exports "$*"\n')
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertEqual(
             sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface", "[ffi_exports] surface ok"],
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c --check-surface"],
         )
         self.assertEqual(self.refusals(result), AARCH64)
 
     def test_a_failure_beside_a_refusal_keeps_its_status(self):
         self.host("Linux aarch64")
         self.bound()
-        result = self.run_ffi("", "exit 4\n", "echo exports ok\n")
+        result = self.run_ffi("exit 4\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 4, result.stderr)
         self.assertEqual(self.refusals(result), AARCH64, result.stderr)
 
     def test_a_failure_s_own_3_is_no_refusal(self):
-        result = self.run_ffi("", "exit 3\n", "echo exports ok\n")
+        result = self.run_ffi("exit 3\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("test ffi failed with 3", result.stderr)
 
@@ -752,15 +762,17 @@ Path.write_text = Mock(side_effect={mapping})
                 self.namespace_probe(f"OSError(errno.{error}, 'unshare')", limit)
                 result = self.dispatch("refused", "test_vango")
                 self.assertEqual(result.returncode, status, result.stderr)
-                self.assertEqual(len(result.stdout.splitlines()), 0 if status else 11)
+                self.assertEqual(len(result.stdout.splitlines()), 0 if status else 13)
 
     def test_a_denied_user_namespace_refuses_what_needs_it(self):
         # Let unshare succeed but deny uid_map, as AppArmor does on Ubuntu.
         self.namespace_probe(mapping="PermissionError")
         result = self.dispatch("refused", "test_vango")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(result.stdout.splitlines()), 11)
+        self.assertEqual(len(result.stdout.splitlines()), 13)
         self.assertIn("affected_unified_tests\t", result.stdout)
+        self.assertIn("affected_selection_modes\t", result.stdout)
+        self.assertIn("affected_finalizers\t", result.stdout)
         self.assertIn(
             "trace::test::mounted_reads_and_directory_descriptors_name_the_host\t"
             "needs unprivileged user namespaces, which this host denies\n",
@@ -769,7 +781,7 @@ Path.write_text = Mock(side_effect={mapping})
         self.write("bin/just", "#!/usr/bin/env bash\necho ran\n")
         result = self.dispatch("test", "--only=vango")
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertEqual(len(self.refusals(result)), 11)
+        self.assertEqual(len(self.refusals(result)), 13)
         self.assertIn("[vango] ran", result.stdout)
         self.host("Darwin arm64")
         self.assertEqual(self.dispatch("refused", "test_vango").stdout, "")

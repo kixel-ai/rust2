@@ -2562,49 +2562,106 @@ class Web(unittest.TestCase):
             root = Path(tmp)
             source = root / "export"
             web = web_export(source)
-            (web / "index.js").write_text('const module = new URL("./moq.wasm", import.meta.url);')
+            (web / "index.js").write_text('export const load = (source = new URL("./moq.wasm", import.meta.url)) => source;\n'
+                                          'export const unload = () => {};\nexport const muxRead = () => 0;\n'
+                                          'const default$ = () => 7;\nexport { default$ as default };\n')
             (web / "Session.js").write_text('const make = () => 42;\nexport { make as default };\n')
             (web / "Session.d.ts").write_text('export default function make(): number;\n')
+            (web / "Café.js").write_text('export const name = "café";\n', encoding="utf-8")
+            (web / "Café.d.ts").write_text('export declare const name: string;\n', encoding="utf-8")
             manifest = json.loads((web / "package.json").read_text())
-            manifest["exports"]["./*"] = {"types": "./*.d.ts", "default": "./*.js"}
+            manifest["exports"].update({"./moq.wasm": "./moq.wasm", "./*": {"types": "./*.d.ts", "default": "./*.js"}})
             (web / "package.json").write_text(json.dumps(manifest))
             api = {kind: [] for kind in package.KINDS}
             target = package.WEB_TARGET
             api.update(targets=[target, target + "@default"], crates=["net", "mux"])
             api["functions"] = [{"home": {"krate": "mux"}, "on": 1, "path": ["mux", "read"]}]
-            names = {"Python": {"crate net": "moq_net", "crate mux": "moq_mux"}, "C": {"prefix": "moq"},
-                     "TypeScript": {"fn mux::read": "muxRead"}}
+            names = {"C": {"prefix": "moq"},
+                     "TypeScript": {"fn mux::read": "muxRead", "crate net": "moq-net", "crate mux": "moq-mux"}}
+            for crate, surface in [("net", ""), ("mux", 'export { muxRead } from "../../index.js";\nexport * as Café from "../../Café.js";\n')]:
+                for suffix in ("js", "d.ts"):
+                    entry = web / "packages" / f"moq-{crate}" / f"index.{suffix}"
+                    entry.parent.mkdir(parents=True, exist_ok=True)
+                    entry.write_text('export { load, unload } from "../../index.js";\n' + surface, encoding="utf-8")
             (source / "api.json").write_text(json.dumps({"api": api, "names": names}))
             default = root / "default.wasm"
             default.write_bytes(b"default")
             npm = package.web_package(info(root), web, source / "moq.wasm", "moq", root / "out", default)
             packages = package.web_family(npm, source, "moq", default)
+            self.assertEqual((packages[-1] / "index.d.ts").read_text(encoding="utf-8"),
+                             'export { load, unload } from "@moq/moq-ffi/index";\n'
+                             'export { muxRead } from "@moq/moq-ffi/index";\n'
+                             'export * as Café from "@moq/moq-ffi/Café";\n')
             manifests = {p.name: json.loads((p / "package.json").read_text()) for p in packages}
-            self.assertIn("@moq/moq-ffi-native-default", manifests["moq-net"]["dependencies"])
-            self.assertIn("@moq/moq-ffi-native-all", manifests["moq-mux"]["dependencies"])
-            self.assertIn("muxRead", (root / "out/packages/moq-mux/index.js").read_text())
+            self.assertEqual(sorted(manifests), ["moq-mux", "moq-net"])
+            for manifest in manifests.values():
+                self.assertEqual(manifest["dependencies"], {"@moq/moq-ffi": "0.4.12"})
+                self.assertEqual(manifest["peerDependencies"], {"@rust2/std": "^0.1.1"})
+            # The aggregate alone holds each module, which it exports by name.
+            for path in [npm, *packages]:
+                held = sorted(p.name for p in path.glob("*.wasm"))
+                self.assertEqual(held, ["moq.default.wasm", "moq.wasm"] if path == npm else [], path)
+            aggregate = json.loads((npm / "package.json").read_text())
+            self.assertEqual(aggregate["exports"]["./moq.default.wasm"], "./moq.default.wasm")
+            self.assertEqual(aggregate["exports"]["./moq.wasm"], "./moq.wasm")
+            self.assertEqual(aggregate["exports"]["."]["default"], "./index-all.js")
+            # Only the entrypoints, which register their module, have side effects.
+            self.assertEqual({p: m["sideEffects"] for p, m in [("aggregate", aggregate), *manifests.items()]},
+                             {"aggregate": ["./index-all.js"], "moq-net": ["./index.js"], "moq-mux": ["./index.js"]})
+            self.assertIn("muxRead", (root / "out/packages/moq-mux/index.js").read_text(encoding="utf-8"))
 
-            for suffix in ("js", "d.ts"):
-                self.assertIn("export { default }", (npm / f"Session.{suffix}").read_text())
-                self.assertNotIn("export { default }", (npm / f"rt.{suffix}").read_text())
             modules = root / "node_modules/@moq"
             modules.mkdir(parents=True)
             for path in [npm, *packages]:
                 name = json.loads((path / "package.json").read_text())["name"].split("/")[1]
                 shutil.copytree(path, modules / name)
-            full = modules / "moq-ffi-native-all/package.json"
-            asset = json.loads(full.read_text())
-            for version, expected in [("0.4.11", "default"), ("0.4.12", "all")]:
-                full.write_text(json.dumps(asset).replace("0.4.12", version))
-                result = package.output("node", "--input-type=module", "-e", """
-                    import make from "@moq/moq-ffi/Session";
-                    import { selected, register } from "@moq/moq-ffi-bindings/selection";
-                    import url from "@moq/moq-ffi-native-default";
-                    register(url, false);
-                    console.log(make(), selected().href);
-                """, cwd=root)
-                self.assertIn("42 ", result)
-                self.assertIn(f"native-{expected}/moq.wasm", result)
+            result = package.output("node", "--input-type=module", "-e", """
+                import make from "@moq/moq-ffi/Session";
+                import fallback from "@moq/moq-ffi";
+                console.log(make(), fallback());
+            """, cwd=root)
+            self.assertEqual(result.split(), ["42", "7"])
+            # A page takes the default module until an entrypoint needing the full one is imported.
+            page = """
+                const node = globalThis.process;
+                Object.defineProperty(globalThis, "process", { value: undefined, configurable: true });
+                const { selected } = await import("@moq/moq-ffi/module-select");
+                await import("@moq/moq-net");
+                const reduced = selected().href;
+                await import(%s);
+                const full = selected().href;
+                Object.defineProperty(globalThis, "process", { value: node });
+                console.log(reduced.split("/").pop(), full.split("/").pop());
+            """
+            for imported, expected in [('"@moq/moq-mux"', "moq.wasm"), ('"@moq/moq-ffi"', "moq.wasm"),
+                                       ('"@moq/moq-net"', "moq.default.wasm")]:
+                result = package.output("node", "--input-type=module", "-e", page % imported, cwd=root)
+                self.assertEqual(result.split(), ["moq.default.wasm", expected], imported)
+            # Node reads the installed full module, which a binding imported later may need.
+            result = package.output("node", "--input-type=module", "-e", """
+                import "@moq/moq-net";
+                import { selected } from "@moq/moq-ffi/module-select";
+                console.log(selected().href);
+            """, cwd=root)
+            self.assertTrue(result.strip().endswith("/node_modules/@moq/moq-ffi/moq.wasm"), result)
+            # A Node bundle keeps the module its entrypoints registered, both shipped without the
+            # package and beside a different release of it, whose module is not this binding's.
+            with tempfile.TemporaryDirectory() as tmp:
+                bundle = Path(tmp)
+                selection = bundle / "selection.mjs"
+                shutil.copy(modules / "moq-ffi/module-select.js", selection)
+                check = f"""
+                    const {{ register, selected }} = await import({json.dumps(selection.as_uri())});
+                    register(new URL("file:///reduced.wasm"), false);
+                    console.log(selected().href);
+                """
+                self.assertEqual(package.output("node", "--input-type=module", "-e", check, cwd=bundle).strip(),
+                                 "file:///reduced.wasm")
+                other = bundle / "node_modules/@moq/moq-ffi"
+                shutil.copytree(modules / "moq-ffi", other)
+                (other / "package.json").write_text((other / "package.json").read_text().replace("0.4.12", "0.4.11"))
+                self.assertEqual(package.output("node", "--input-type=module", "-e", check, cwd=bundle).strip(),
+                                 "file:///reduced.wasm")
 
     def test_npm_layout(self):
         with tempfile.TemporaryDirectory() as tmp:

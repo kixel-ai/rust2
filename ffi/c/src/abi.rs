@@ -73,6 +73,10 @@ pub enum Ty {
 	Char,
 	/// `<prefix>_buf`: a view of bytes passed in, an owned buffer returned.
 	Buf,
+	/// A non-consuming view of text the export interns.
+	StaticStr,
+	/// A non-consuming view of bytes the export interns.
+	StaticBytes,
 	/// `<prefix>_u128`
 	U128,
 	/// `<prefix>_duration`
@@ -430,7 +434,8 @@ pub struct Future {
 /// Revision 3 added consuming conversions for values holding handles.
 /// Revision 4 tags non-escaping shared value arguments on checked twins.
 /// Revision 5 returns borrowed `&Bytes` as `std_bytes_ref` on checked twins.
-pub const RULES: u32 = 5;
+/// Revision 6 makes interned inputs explicit non-consuming static views.
+pub const RULES: u32 = 6;
 
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.
@@ -1917,7 +1922,12 @@ impl<'a> Abi<'a> {
 		// What Rust writes back for each value C passes for `&mut`, after every parameter.
 		let mut written = Vec::new();
 		for param in &function.params {
-			let ty = self.copied(&param.ty);
+			let ty = match (param.interned, param.ty.base()) {
+				(true, Type::Str) => Ty::StaticStr,
+				(true, Type::Slice) => Ty::StaticBytes,
+				(true, _) => unreachable!("only text and byte slices are interned"),
+				(false, _) => self.copied(&param.ty),
+			};
 			let name = escape(&param.name);
 			if let Type::Closure(closure) = &param.ty {
 				let taken: Vec<String> = params.iter().map(|(name, _)| name.clone()).collect();
