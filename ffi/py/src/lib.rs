@@ -89,6 +89,7 @@ const TAKEN: &[&str] = &[
 	"_drains",
 	"_node",
 	"_loan",
+	"_unwrap_ref",
 	"_std",
 	"_Const",
 	"_PENDING",
@@ -148,6 +149,8 @@ const TAKEN: &[&str] = &[
 	"StaticStr",
 	"Str",
 	"Loan",
+	"Ref",
+	"RefMut",
 ];
 
 /// The modules and builtins the generated Python names, each under a `_` alias [`TAKEN`] holds.
@@ -164,7 +167,7 @@ const IMPORTS: &str = "\
 	import weakref as _weakref\n\
 	import rust2_std as _std\n\
 	from rust2_std import Const as _Const\n\
-	from rust2_std import Duration, ForeignReader, Loan, Mut, NonZero, Scalar, StaticBytes, StaticStr, Str, Waker\n\
+	from rust2_std import Duration, ForeignReader, Loan, Mut, NonZero, Ref, RefMut, Scalar, StaticBytes, StaticStr, Str, Waker\n\
 	from rust2_std import Record as _Record\n\
 	from builtins import AttributeError as _AttributeError\n\
 	from builtins import BaseException as _BaseException\n\
@@ -324,6 +327,8 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 			"ForeignReader",
 			"Loan",
 			"Mut",
+			"Ref",
+			"RefMut",
 			"NonZero",
 			"Scalar",
 			"StaticBytes",
@@ -772,6 +777,15 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// The Python wrapper type for a checked Rust borrow.
+	fn ref_ty(&self, m: crate::ir::Mutability, inner: &Type) -> String {
+		let wrapper = match m {
+			crate::ir::Mutability::Not => "Ref",
+			crate::ir::Mutability::Mut => "RefMut",
+		};
+		format!("{wrapper}[{}]", self.py_ty(inner))
+	}
+
 	/// The Python annotation of `Some` of an `Option<ty>`, each as `py` annotates it: an
 	/// `Option` inside is the runtime's `Option`, which tells its `None` from the outer one's.
 	fn py_some(&self, ty: &Type, py: &dyn Fn(&Type) -> String) -> String {
@@ -786,6 +800,13 @@ impl<'a> Gen<'a> {
 	/// its bytes are any buffer, its path any path, and its list any iterable, which
 	/// `rt::list_in` reads once.
 	fn py_param(&self, ty: &Type) -> String {
+		if let Type::Ref(m, inner) = ty {
+			let referent = self.py_ty(inner);
+			return match m {
+				crate::ir::Mutability::Not => format!("{referent} | Ref[{referent}] | RefMut[{referent}]"),
+				crate::ir::Mutability::Mut => format!("{referent} | RefMut[{referent}]"),
+			};
+		}
 		self.py_in(ty, "_typing.Iterable")
 	}
 
@@ -828,7 +849,8 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("{list}[{}]", self.py_in(inner, list)),
 			Type::Option(inner) => format!("{} | None", self.py_some(inner, &|ty| self.py_in(ty, list))),
 			Type::Result(ok, err) => format!("_std.Result[{}, {}]", self.py_in(ok, list), self.py_in(err, list)),
-			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.py_in(inner, list),
+			Type::Ref(m, inner) => self.ref_ty(*m, inner),
+			Type::Box(inner) | Type::Arc(inner) => self.py_in(inner, list),
 			Type::Tuple(elements) => {
 				let elements: Vec<String> = elements.iter().map(|e| self.py_in(e, list)).collect();
 				format!("_tuple[{}]", elements.join(", "))
@@ -846,6 +868,9 @@ impl<'a> Gen<'a> {
 	}
 
 	fn lift_mode(&mut self, ty: &Type, o: &str, t: &str, mode: Mode) -> String {
+		if let Type::Ref(_, inner) = ty {
+			return self.lift_mode(inner, &format!("rt::_unwrap_ref({o})"), t, mode);
+		}
 		if mode == Mode::Key && self.key_kind(ty) == keys::Kind::Wrapped {
 			let class = self.register("HASH_KEY", "_std.Key".into());
 			let raw = self.key("_raw");
@@ -2672,8 +2697,16 @@ impl<'a> Gen<'a> {
 			let (_, c) = c_params.next().expect("a method has its receiver");
 			let ty = owner_ty.expect("a method has its type").clone();
 			py_params.push("self".to_string());
-			py_args.push("self".to_string());
-			native_params.push(format!("p0: {}", self.py_ty(&ty)));
+			py_args.push(match receiver {
+				Receiver::Owned => "self".to_string(),
+				Receiver::Ref | Receiver::Mut => "_unwrap_ref(self)".to_string(),
+			});
+			let receiver_ty = match receiver {
+				Receiver::Owned => self.py_ty(&ty),
+				Receiver::Ref => self.py_param(&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone()))),
+				Receiver::Mut => self.py_param(&Type::Ref(crate::ir::Mutability::Mut, Box::new(ty.clone()))),
+			};
+			native_params.push(format!("p0: {receiver_ty}"));
 			match c {
 				Ty::Handle { .. } => {
 					let ty = match receiver {
@@ -2705,7 +2738,10 @@ impl<'a> Gen<'a> {
 			};
 			py_params.push(format!("{name}: {annotation}"));
 			native_params.push(format!("p{}: {annotation}", native_params.len()));
-			py_args.push(name.clone());
+			py_args.push(match param.ty {
+				Type::Ref(..) => format!("_unwrap_ref({name})"),
+				_ => name.clone(),
+			});
 			match (&param.ty, c) {
 				(_, Ty::StaticStr | Ty::StaticBytes) => {
 					let lift = if *c == Ty::StaticStr {

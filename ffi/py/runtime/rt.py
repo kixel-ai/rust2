@@ -8,6 +8,13 @@ def _loan(value: _T) -> Loan[_T]:
 	return Loan(value, _n.close_loan)
 
 
+def _unwrap_ref(value: _T | Ref[_T] | RefMut[_T]) -> _T:
+	"""Read the owned value represented by a checked borrow wrapper."""
+	if isinstance(value, (Ref, RefMut)):
+		return value.value
+	return value
+
+
 class _Future(_n.Future, _typing.Generic[_T]):
 	"""A Rust future its first poll left pending: awaiting it polls it on the running
 	event loop until it finishes. Cancelling the awaiting task frees it, which cancels it in
