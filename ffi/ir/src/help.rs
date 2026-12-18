@@ -280,6 +280,7 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"JavaScript class of no constant name" => {
 			"name the class with `rust2_web_host::class!`, or implement `Class` with a constant `NAME`"
 		}
+		"JavaScript class of no constant close" => "leave `Class::CLOSE` its default, or set it to a constant `bool`",
 		"JavaScript class name that is no identifier" => {
 			"set `Class::NAME` to the name of the global constructor, such as `\"ReadableStream\"`"
 		}

@@ -2232,7 +2232,11 @@ consumers, so neither waits on a registry.
   module calls back in, as a promise's wake does, only on a microtask, never inside a call,
   and only into the instance it was called from, none once that unloads, when what it
   added, such as an event listener, is removed. [`rust2-web-message`](../web/message/README.md)
-  posts typed messages to ports and workers through one, `rust2-web/message@1`.
+  posts typed messages to ports and workers through one, `rust2-web/message@1`. A token Rust
+  still holds as it unloads frees what Rust's drop would have, as the runtime's
+  `onTokenUnload` took it: [`rust2-web-codecs`](../web/codecs/README.md) closes each codec,
+  `VideoFrame`, and `AudioData`, and a `Js<C>` Rust owns of a class whose `Class::CLOSE` is
+  true closes, while an object a call only lends Rust stays open, the caller's.
 - **The API** is rust2-ts's shape: each type is a module of its own, `web/<Type>.ts`, which
   exports the type by its name and its functions, each taking `self` first, so a caller
   writes `import * as Counter from "./web/Counter.ts"` and `Counter.get(c)`, and a bundler
@@ -2383,7 +2387,10 @@ consumers, so neither waits on a registry.
   `[Symbol.dispose]` once, while what the garbage collector finds of it frees nothing of the
   next. It throws while a call into the module or out of it into JavaScript runs, so a
   getter lowering an argument or a callback cannot unload the instance under Rust, and does
-  nothing with no module loaded. Separate instances at once run in Workers of their own.
+  nothing with no module loaded. It first frees each value Rust still holds that its drop
+  would have, such as a codec, each whatever another throws; if any throws, `unload()`
+  throws an `AggregateError` once the instance is gone, which `load` replaces as usual.
+  Separate instances at once run in Workers of their own.
 - **Threads**: none. wasm32 runs Rust on JavaScript's one thread, with no shared memory and
   no atomics, so no check of a value that is not `Send` or `Sync` can fail.
 - **Timers**: kio's, where the facade builds with kio, from 0.7, as moq's crates do. Its host

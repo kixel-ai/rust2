@@ -1535,6 +1535,7 @@ function freeToken(t: number): void {
 	inst.tokens.delete(t);
 	relayed();
 	inst.drops.delete(t);
+	inst.frees.delete(t);
 	drop?.();
 }
 
@@ -1550,7 +1551,25 @@ export function jsTake<T>(t: number): T {
 	const value = inst.tokens.get(t) as T;
 	inst.tokens.delete(t);
 	relayed();
+	inst.frees.delete(t);
 	return value;
+}
+
+/**
+ * Run `unload` if the module unloads while Rust still holds the token `t`, once the instance
+ * is torn down: how a host module frees what Rust's drop would have, such as a codec no
+ * collection frees in time. It must not call into the module.
+ */
+export function onTokenUnload(t: number, unload: () => void): void {
+	if (!inst.tokens.has(t)) abort("a JavaScript value Rust holds: its token is no live one");
+	inst.frees.set(t, unload);
+}
+
+/** A token for `value`, as `give`'s, which runs `unload` as `onTokenUnload` does. */
+export function giveUnload(value: unknown, unload: () => void): number {
+	const t = give(value);
+	inst.frees.set(t, unload);
+	return t;
 }
 
 /** Whether `v` is an instance of the global class `name`: never, where this runtime has none. */
@@ -1581,13 +1600,6 @@ export function cancelLater(promise: Promise<unknown>): void {
 	if (cancel !== undefined) queueMicrotask(cancel);
 }
 
-/** Run `f` once the loaded instance unloads: the function returned forgets it first. */
-export function onUnload(f: () => void): () => void {
-	const { unloads } = inst;
-	unloads.add(f);
-	return () => unloads.delete(f);
-}
-
 /** The loaded instance's generation, which a host module's callback keeps to wake only that instance. */
 export function generation(): number {
 	return gen;
@@ -1614,6 +1626,7 @@ export function callIn(g: number, f: Addr, data: Addr): void {
 		leave(m);
 	}
 }
+
 // #endregion web host
 
 /** Write at `p` the implementation `value` of a callback interface, which Rust calls through
@@ -2122,6 +2135,8 @@ type Instance = {
 	/** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
 	readonly tokens: Map<number, unknown>;
 	readonly drops: Map<number, () => void>;
+	/** What each token Rust still holds runs once the instance is torn down, as `onTokenUnload` took it. */
+	readonly frees: Map<number, () => void>;
 	/** What each token's wake calls, and what dropping its last waker calls. */
 	readonly wakes: Map<number, () => void>;
 	/**
@@ -2140,8 +2155,6 @@ type Instance = {
 	readonly streams: readonly [TextDecoder, TextDecoder];
 	/** The one timer the module's clock arms, for the earliest of kio's deadlines, if any, which `reset` clears. */
 	deadline: ReturnType<typeof setTimeout> | undefined;
-	/** What host modules undo as the instance unloads, such as an event listener's add, which `reset` runs. */
-	readonly unloads: Set<() => void>;
 	/** Operations this instance provides to `@rust2/std` ref wrappers. */
 	readonly refOps: RefOps;
 };
@@ -2156,6 +2169,7 @@ function instance(prefix: string, space: string, holders: Readonly<Record<string
 		next: 0,
 		tokens: new Map(),
 		drops: new Map(),
+		frees: new Map(),
 		wakes: new Map(),
 		lentLength: 0,
 		unlentSize: 0,
@@ -2164,7 +2178,6 @@ function instance(prefix: string, space: string, holders: Readonly<Record<string
 		text: { out: "", err: "" },
 		streams: [new TextDecoder("utf-8", { ignoreBOM: true }), new TextDecoder("utf-8", { ignoreBOM: true })],
 		deadline: undefined,
-		unloads: new Set(),
 		refOps: makeRefOps(gen),
 	};
 }
@@ -2315,7 +2328,8 @@ export async function load(source: Source, glue: Glue): Promise<void> {
 		// left, such as a trap past its `s.d--` on the unloaded exports, survives into it.
 		install(await instantiate(source, glue), glue);
 	} catch (e) {
-		// A refused instance's state, such as a `proc_exit` in its initializer, is not the next one's.
+		// A refused instance's state, such as a `proc_exit` in its initializer, is not the next
+		// one's; the refusal is what the caller hears, not what freeing its tokens threw.
 		reset();
 		throw e;
 	} finally {
@@ -2329,8 +2343,10 @@ let loaded = false;
 /**
  * Tear down the loaded module, live or aborted, so `load` may instantiate it again: every
  * object, bytes, and waker it returned throws once used, and every pending call rejects,
- * with the abort's error if it aborted. It throws while any call into the module or out of
- * it into JavaScript runs, or a load does, and does nothing when no module is loaded.
+ * with the abort's error if it aborted. Once it is torn down, each token Rust still held runs
+ * what `onTokenUnload` took, and an `AggregateError` says which threw. It
+ * throws while any call into the module or out of it into JavaScript runs, or a load does,
+ * and does nothing when no module is loaded.
  */
 export function unload(): void {
 	if (loading) throw new Error("unload: the module is loading");
@@ -2348,14 +2364,19 @@ export function unload(): void {
 		p.reject(error);
 	}
 	if (inst.pendingCalls !== 0) pends(false);
-	reset();
+	const thrown = reset();
+	if (thrown.length !== 0) throw new AggregateError(thrown, "unload: freeing what Rust held threw");
 }
 
-/** Set every binding of an instance as no module is loaded: what `unload` and a refused load leave. */
-function reset(): void {
+/**
+ * Set every binding of an instance as no module is loaded: what `unload` and a refused load
+ * leave. Then each token Rust still held runs what `onTokenUnload` took, each whatever another
+ * throws: what they threw.
+ */
+function reset(): unknown[] {
 	// Its deadlines were the instance's, and a live timer would keep Node's event loop alive.
 	if (inst.deadline !== undefined) clearTimeout(inst.deadline);
-	const { unloads } = inst;
+	const { frees } = inst;
 	loaded = false;
 	w = unloadedExports;
 	memory = undefined;
@@ -2368,8 +2389,16 @@ function reset(): void {
 	fn = NO_FNS;
 	inst = instance("", "", {});
 	relayed();
-	// Last, so one that throws leaves no binding of the old instance behind, nor itself.
-	for (const f of unloads) f();
+	// Last, so none sees the old instance, nor can one that throws leave a binding of it behind.
+	const thrown: unknown[] = [];
+	for (const free of frees.values()) {
+		try {
+			free();
+		} catch (e) {
+			thrown.push(e);
+		}
+	}
+	return thrown;
 }
 
 /**

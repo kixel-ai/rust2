@@ -60,7 +60,13 @@ pub fn emit(name: &str, ts: &str) -> Result<(String, String), String> {
 	}
 	let dts = format!("{header}{}", Codegen::new().build(&declared.program).code);
 
-	let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+	// A name declared twice in one scope, such as two host modules' helpers sharing the
+	// binding's `host.ts`, is a `SyntaxError` as the module loads.
+	let semantic = SemanticBuilder::new().with_check_syntax_error(true).build(&program);
+	if !semantic.diagnostics.is_empty() {
+		return Err(fail("scope check", &semantic.diagnostics));
+	}
+	let scoping = semantic.semantic.into_scoping();
 	let options = TransformOptions {
 		typescript: TypeScriptOptions {
 			// `verbatimModuleSyntax`'s rule: an import is erased only if it says it is a type's.

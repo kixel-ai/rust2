@@ -148,6 +148,8 @@ class SelectTests(unittest.TestCase):
             (["web/kodecs/harness/src/audio.rs"], ["lint", "quest", "web", "interop", "ts"]),
             # The host fixture's export builds rust2-web-host and rust2-web-streams for the web module.
             (["web/host/src/lib.rs"], ["lint", "quest", "web", "ffi"]),
+            # The codecs fixture's export builds rust2-web-codecs for the web module.
+            (["web/codecs/src/video.rs"], ["lint", "quest", "web", "ffi"]),
             (["web/streams/src/reader.rs"], ["lint", "quest", "web", "ffi"]),
             # The message fixture's export builds rust2-web-message and its derive.
             (["web/message/derive/src/lib.rs"], ["lint", "quest", "web", "ffi"]),

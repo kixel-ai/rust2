@@ -15,7 +15,16 @@ const handle = {
 		return rt.out("a JavaScript value's clone", () => rt.give(rt.find(t)));
 	},
 	handle_clone_object(t: number): number {
-		return rt.out("a JavaScript object's clone()", () => rt.give(rt.find<{ clone(): unknown }>(t).clone()));
+		return rt.out("a JavaScript object's clone()", () => {
+			const clone = rt.find<{ clone(): { close(): void } }>(t).clone();
+			return rt.giveUnload(clone, () => clone.close());
+		});
+	},
+	handle_close_on_unload(t: number): void {
+		rt.out("a JavaScript object's close() on unload", () => {
+			const value = rt.find<{ close(): void }>(t);
+			rt.onTokenUnload(t, () => value.close());
+		});
 	},
 	handle_drop(t: number): void {
 		rt.out("a JavaScript value's drop", () => rt.dropToken(t));
@@ -113,6 +122,433 @@ const promise = {
 	},
 };
 // #endregion host rust2-web/promise@1
+
+// #region host rust2-web/codecs@1
+/**
+ * What a codec of each kind has, as a `Codec` drives it: `VideoDecoder`, `VideoEncoder`,
+ * `AudioDecoder`, or `AudioEncoder`, each named by its index in `KINDS`.
+ */
+type Driven = EventTarget & {
+	readonly state: "unconfigured" | "configured" | "closed";
+	configure(config: unknown): void;
+	flush(): Promise<void>;
+	reset(): void;
+	close(): void;
+};
+
+/** The global constructor of each kind of codec, by `rust2-web-codecs`'s index of it, looked up as each is made. */
+const KINDS = ["VideoDecoder", "VideoEncoder", "AudioDecoder", "AudioEncoder"] as const;
+
+/** What a codec outputs: a decoder's `VideoFrame` or `AudioData`, or an encoder's chunk. */
+type Media = VideoFrame | AudioData | EncodedVideoChunk | EncodedAudioChunk;
+
+/** Whether `value` holds media memory its `close()` frees, which no collection frees in time. */
+function closes(value: unknown): value is VideoFrame | AudioData {
+	return rt.isInstance(value, "VideoFrame") || rt.isInstance(value, "AudioData");
+}
+
+/** The bytes a `BufferSource` views. */
+function viewed(source: AllowSharedBufferSource): Uint8Array {
+	return ArrayBuffer.isView(source)
+		? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
+		: new Uint8Array(source);
+}
+
+const codecUtf8 = new TextEncoder();
+
+/** The UTF-8 of `value`'s JSON, which Rust reads by `bytes_length` and `bytes_copy`. */
+function json(value: unknown): Uint8Array {
+	return codecUtf8.encode(JSON.stringify(value));
+}
+
+/** The value of the JSON Rust wrote at `p`, whose `description`, a codec config's, is bytes again. */
+function parsed(p: number, len: number): Record<string, unknown> {
+	const value = JSON.parse(rt.textAt(p, len)) as Record<string, unknown>;
+	if (Array.isArray(value["description"])) value["description"] = new Uint8Array(value["description"] as number[]);
+	return value;
+}
+
+/** A codec config the browser reported, as `parsed` reads it back: its `description` as an array of bytes. */
+function reported(config: object): Record<string, unknown> {
+	const value: Record<string, unknown> = { ...config };
+	const description = value["description"] as AllowSharedBufferSource | undefined;
+	if (description !== undefined) value["description"] = Array.from(viewed(description));
+	return value;
+}
+
+/** An encoder's chunk metadata as JSON, or none where it says nothing. */
+function described(metadata: EncodedVideoChunkMetadata | EncodedAudioChunkMetadata | undefined): Uint8Array | undefined {
+	if (metadata === undefined || metadata === null) return undefined;
+	const value: Record<string, unknown> = {};
+	if (metadata.decoderConfig !== undefined) value["decoderConfig"] = reported(metadata.decoderConfig);
+	const video = metadata as EncodedVideoChunkMetadata & { alphaSideData?: AllowSharedBufferSource };
+	if (video.svc !== undefined) value["svc"] = { temporalLayerId: video.svc.temporalLayerId };
+	if (video.alphaSideData !== undefined) value["alphaSideData"] = Array.from(viewed(video.alphaSideData));
+	return Object.keys(value).length === 0 ? undefined : json(value);
+}
+
+/**
+ * A codec Rust drives, and what it output that Rust has not taken yet, in order: what each
+ * of the two tokens Rust holds of one, its input's and its output's, finds.
+ */
+class Codec {
+	readonly kind: number;
+	readonly codec: Driven;
+	/** Each output Rust has not taken, with an encoder's metadata. */
+	readonly outputs: { readonly media: Media; readonly metadata: Uint8Array | undefined }[] = [];
+	/** What the codec failed with, which closed it. */
+	failed: { readonly error: unknown } | undefined = undefined;
+	/** Whether Rust closed the codec, by dropping either handle. */
+	closed = false;
+	/** Whether Rust dropped its output, after which each output closes as it arrives. */
+	detached = false;
+	/** Settled at the next output, failure, or close. */
+	waiting: PromiseWithResolvers<void> | undefined = undefined;
+	/** Settled at the next `dequeue`, failure, or close. */
+	dequeuing: PromiseWithResolvers<void> | undefined = undefined;
+
+	constructor(kind: number) {
+		const name = KINDS[kind];
+		if (name === undefined) throw new RangeError(`no codec of kind ${kind}`);
+		const make = (globalThis as unknown as Record<string, new (init: object) => Driven>)[name];
+		if (typeof make !== "function") throw new TypeError(`this runtime has no ${name}`);
+		this.kind = kind;
+		this.codec = new make({
+			output: (media: Media, metadata?: EncodedVideoChunkMetadata | EncodedAudioChunkMetadata) => this.output(media, metadata),
+			error: (error: unknown) => {
+				this.failed = { error };
+				this.wake();
+			},
+		});
+		this.codec.addEventListener("dequeue", () => {
+			this.dequeuing?.resolve();
+			this.dequeuing = undefined;
+		});
+	}
+
+	output(media: Media, metadata: EncodedVideoChunkMetadata | EncodedAudioChunkMetadata | undefined): void {
+		if (this.detached) {
+			if (closes(media)) media.close();
+			return;
+		}
+		this.outputs.push({ media, metadata: described(metadata) });
+		this.waiting?.resolve();
+		this.waiting = undefined;
+	}
+
+	/** Settle each wait: the codec is done. */
+	wake(): void {
+		this.waiting?.resolve();
+		this.waiting = undefined;
+		this.dequeuing?.resolve();
+		this.dequeuing = undefined;
+	}
+
+	/** Close the codec, as Rust's drop of its input does: what it output stays Rust's to take. */
+	close(): void {
+		this.closed = true;
+		if (this.codec.state !== "closed") this.codec.close();
+		this.wake();
+	}
+
+	/**
+	 * Close the codec and every output Rust has not taken, as Rust's drop of its output does,
+	 * once: each closes whatever another threw, which it throws after.
+	 */
+	detach(): void {
+		if (this.detached) return;
+		this.detached = true;
+		const errors: unknown[] = [];
+		for (const { media } of this.outputs.splice(0)) {
+			try {
+				if (closes(media)) media.close();
+			} catch (e) {
+				errors.push(e);
+			}
+		}
+		try {
+			this.close();
+		} catch (e) {
+			errors.push(e);
+		}
+		if (errors.length !== 0) throw errors.length === 1 ? errors[0] : new AggregateError(errors, "a codec's detach threw");
+	}
+
+	/** Its queue's size, `decodeQueueSize` or `encodeQueueSize`. */
+	queueSize(): number {
+		const codec = this.codec as unknown as { decodeQueueSize?: number; encodeQueueSize?: number };
+		return codec.decodeQueueSize ?? codec.encodeQueueSize ?? 0;
+	}
+}
+
+/**
+ * Run `f`, writing the token of what it returns at `out`, which `unload` frees if Rust still
+ * holds it as the module unloads: 0, or the token of what it threw.
+ */
+function codecAttempt<T>(out: number, f: () => T, unload?: (value: T) => void): number {
+	let value: T;
+	try {
+		value = f();
+	} catch (e) {
+		return rt.give(e);
+	}
+	rt.put32(out, unload ? rt.giveUnload(value, () => unload(value)) : rt.give(value));
+	return 0;
+}
+
+/** A token for `media`, which closes it if Rust still holds it as the module unloads, where it closes. */
+function giveMedia(media: Media): number {
+	return closes(media) ? rt.giveUnload(media, () => media.close()) : rt.give(media);
+}
+
+/** Run `f`: 0, or the token of what it threw. */
+function thrown(f: () => void): number {
+	try {
+		f();
+		return 0;
+	} catch (e) {
+		return rt.give(e);
+	}
+}
+
+/** The token of the promise `f` returns, or of one rejected with what it threw. */
+function promised(f: () => Promise<unknown>): number {
+	let promise: Promise<unknown>;
+	try {
+		promise = f();
+	} catch (e) {
+		promise = Promise.reject(e);
+	}
+	return rt.give(promise);
+}
+
+/**
+ * What `rust2-web-codecs` does with WebCodecs' codecs, media, and chunks, each by token. What
+ * the browser throws, Rust gets the token of, rather than the call aborting the module, and a
+ * value too large to return is written as the UTF-8 of its JSON, which Rust reads by
+ * `bytes_length` and `bytes_copy`.
+ */
+const codecs = {
+	// A codec Rust still holds of either token as the module unloads detaches, as Rust's drop
+	// of its output would: it holds hardware the page has few of, and its outputs media
+	// memory no collection frees in time.
+	codec_new(kind: number, input: number, output: number): number {
+		return rt.out("a codec's construction", () =>
+			thrown(() => {
+				const codec = new Codec(kind);
+				rt.put32(input, rt.giveUnload(codec, () => codec.detach()));
+				rt.put32(output, rt.giveUnload(codec, () => codec.detach()));
+			}),
+		);
+	},
+	codec_supported(kind: number, p: number, len: number): number {
+		return rt.out("a codec config's support", () =>
+			promised(() => {
+				const name = KINDS[kind];
+				const check = (globalThis as unknown as Record<string, { isConfigSupported(config: unknown): Promise<object> } | undefined>)[name ?? ""];
+				if (check === undefined) throw new TypeError(`this runtime has no ${name}`);
+				return check.isConfigSupported(parsed(p, len)).then((support) => json(support));
+			}),
+		);
+	},
+	codec_configure(t: number, p: number, len: number): number {
+		return rt.out("a codec's configure", () => thrown(() => rt.find<Codec>(t).codec.configure(parsed(p, len))));
+	},
+	codec_decode(t: number, chunk: number): number {
+		return rt.out("a decoder's decode", () =>
+			thrown(() => (rt.find<Codec>(t).codec as unknown as { decode(chunk: unknown): void }).decode(rt.find(chunk))),
+		);
+	},
+	codec_encode(t: number, media: number, p: number, len: number): number {
+		return rt.out("an encoder's encode", () =>
+			thrown(() => {
+				const codec = rt.find<Codec>(t).codec as unknown as { encode(media: unknown, options?: unknown): void };
+				if (len === 0) codec.encode(rt.find(media));
+				else codec.encode(rt.find(media), parsed(p, len));
+			}),
+		);
+	},
+	codec_flush(t: number): number {
+		return rt.out("a codec's flush", () => promised(() => rt.find<Codec>(t).codec.flush()));
+	},
+	codec_reset(t: number): number {
+		return rt.out("a codec's reset", () => thrown(() => rt.find<Codec>(t).codec.reset()));
+	},
+	codec_state(t: number): number {
+		return rt.out("a codec's state", () => ["unconfigured", "configured", "closed"].indexOf(rt.find<Codec>(t).codec.state));
+	},
+	codec_queue_size(t: number): number {
+		return rt.out("a codec's queue size", () => rt.find<Codec>(t).queueSize());
+	},
+	codec_dequeue(t: number): number {
+		return rt.out("a codec's dequeue", () => {
+			const codec = rt.find<Codec>(t);
+			if (codec.failed !== undefined || codec.closed) return rt.give(Promise.resolve());
+			codec.dequeuing ??= Promise.withResolvers();
+			return rt.give(codec.dequeuing.promise);
+		});
+	},
+	codec_ready(t: number): number {
+		return rt.out("a codec's output wait", () => {
+			const codec = rt.find<Codec>(t);
+			if (codec.outputs.length !== 0 || codec.failed !== undefined || codec.closed) return rt.give(Promise.resolve());
+			codec.waiting ??= Promise.withResolvers();
+			return rt.give(codec.waiting.promise);
+		});
+	},
+	codec_take(t: number, out: number, metadata: number): number {
+		return rt.out("a codec's output", () => {
+			const codec = rt.find<Codec>(t);
+			const next = codec.outputs.shift();
+			if (next !== undefined) {
+				rt.put32(out, giveMedia(next.media));
+				rt.put32(metadata, next.metadata === undefined ? 0 : rt.give(next.metadata));
+				return 1;
+			}
+			if (codec.failed !== undefined) {
+				rt.put32(out, rt.give(codec.failed.error));
+				return 2;
+			}
+			return codec.closed ? 3 : 0;
+		});
+	},
+	codec_close(t: number): void {
+		rt.out("a codec's close", () => rt.find<Codec>(t).close());
+	},
+	codec_detach(t: number): void {
+		rt.out("a codec's detach", () => rt.find<Codec>(t).detach());
+	},
+	chunk_new(audio: number, p: number, len: number, data: number, size: number, out: number): number {
+		return rt.out("a chunk's construction", () =>
+			codecAttempt(out, () => {
+				const init = { ...parsed(p, len), data: rt.mem().subarray(data, data + size) } as unknown as EncodedVideoChunkInit;
+				return audio === 0 ? new EncodedVideoChunk(init) : new EncodedAudioChunk(init);
+			}),
+		);
+	},
+	chunk_info(t: number, out: number): number {
+		return rt.out("a chunk's attributes", () =>
+			codecAttempt(out, () => {
+				const chunk = rt.find<EncodedVideoChunk | EncodedAudioChunk>(t);
+				return json({ type: chunk.type, timestamp: chunk.timestamp, duration: chunk.duration, byteLength: chunk.byteLength });
+			}),
+		);
+	},
+	chunk_copy(t: number, p: number, len: number): number {
+		return rt.out("a chunk's copyTo", () =>
+			thrown(() => rt.find<EncodedVideoChunk | EncodedAudioChunk>(t).copyTo(rt.mem().subarray(p, p + len))),
+		);
+	},
+	frame_new(p: number, len: number, data: number, size: number, out: number): number {
+		return rt.out("a VideoFrame's construction", () =>
+			codecAttempt(
+				out,
+				() => new VideoFrame(rt.mem().subarray(data, data + size), parsed(p, len) as unknown as VideoFrameBufferInit),
+				(frame) => frame.close(),
+			),
+		);
+	},
+	frame_info(t: number, out: number): number {
+		return rt.out("a VideoFrame's attributes", () =>
+			codecAttempt(out, () => {
+				const frame = rt.find<VideoFrame & { rotation?: number; flip?: boolean }>(t);
+				const rect = (r: DOMRectReadOnly | null) => (r === null ? undefined : { x: r.x, y: r.y, width: r.width, height: r.height });
+				return json({
+					format: frame.format,
+					codedWidth: frame.codedWidth,
+					codedHeight: frame.codedHeight,
+					codedRect: rect(frame.codedRect),
+					visibleRect: rect(frame.visibleRect),
+					displayWidth: frame.displayWidth,
+					displayHeight: frame.displayHeight,
+					duration: frame.duration,
+					timestamp: frame.timestamp,
+					colorSpace: frame.colorSpace.toJSON(),
+					rotation: frame.rotation,
+					flip: frame.flip,
+				});
+			}),
+		);
+	},
+	frame_allocation(t: number, p: number, len: number, out: number): number {
+		return rt.out("a VideoFrame's allocationSize", () =>
+			thrown(() => rt.put32(out, rt.find<VideoFrame>(t).allocationSize(parsed(p, len)))),
+		);
+	},
+	frame_copy(t: number, p: number, len: number): number {
+		return rt.out("a VideoFrame's copyTo", () =>
+			promised(() => {
+				// Into a buffer of its own: the copy lands after the call, when memory may have grown.
+				const frame = rt.find<VideoFrame>(t);
+				const options = parsed(p, len);
+				const data = new Uint8Array(frame.allocationSize(options));
+				return frame.copyTo(data, options).then((layout) => ({ data, layout: json(layout.map(({ offset, stride }) => ({ offset, stride }))) }));
+			}),
+		);
+	},
+	copied(t: number, data: number, layout: number): void {
+		rt.out("a VideoFrame's copy", () => {
+			const copy = rt.find<{ data: Uint8Array; layout: Uint8Array }>(t);
+			rt.put32(data, rt.give(copy.data));
+			rt.put32(layout, rt.give(copy.layout));
+		});
+	},
+	data_new(p: number, len: number, data: number, size: number, out: number): number {
+		return rt.out("an AudioData's construction", () =>
+			codecAttempt(
+				out,
+				() => new AudioData({ ...parsed(p, len), data: rt.mem().subarray(data, data + size) } as unknown as AudioDataInit),
+				(audio) => audio.close(),
+			),
+		);
+	},
+	data_info(t: number, out: number): number {
+		return rt.out("an AudioData's attributes", () =>
+			codecAttempt(out, () => {
+				const audio = rt.find<AudioData>(t);
+				return json({
+					format: audio.format,
+					sampleRate: audio.sampleRate,
+					numberOfFrames: audio.numberOfFrames,
+					numberOfChannels: audio.numberOfChannels,
+					duration: audio.duration,
+					timestamp: audio.timestamp,
+				});
+			}),
+		);
+	},
+	data_allocation(t: number, p: number, len: number, out: number): number {
+		return rt.out("an AudioData's allocationSize", () =>
+			thrown(() => rt.put32(out, rt.find<AudioData>(t).allocationSize(parsed(p, len) as unknown as AudioDataCopyToOptions))),
+		);
+	},
+	data_copy(t: number, p: number, len: number, dst: number, size: number): number {
+		return rt.out("an AudioData's copyTo", () =>
+			thrown(() => rt.find<AudioData>(t).copyTo(rt.mem().subarray(dst, dst + size), parsed(p, len) as unknown as AudioDataCopyToOptions)),
+		);
+	},
+	error_info(t: number): number {
+		return rt.out("an error's name", () => {
+			const error = rt.find<unknown>(t);
+			const field = (key: "name" | "message"): string => {
+				try {
+					const value = (error as Record<string, unknown> | null | undefined)?.[key];
+					return typeof value === "string" ? value : key === "message" ? String(error) : "";
+				} catch {
+					return "";
+				}
+			};
+			return rt.give(json({ name: field("name"), message: field("message") }));
+		});
+	},
+	bytes_length(t: number): number {
+		return rt.out("bytes' length", () => rt.find<Uint8Array>(t).byteLength);
+	},
+	bytes_copy(t: number, p: number, len: number): void {
+		rt.out("bytes' copy", () => rt.mem().set(rt.find<Uint8Array>(t).subarray(0, len), p));
+	},
+};
+// #endregion host rust2-web/codecs@1
 
 // #region host rust2-web/streams@1
 const utf8 = new TextEncoder();
@@ -622,10 +1058,10 @@ const message = {
 			};
 			// What the listener's token's drop, or the instance's unload or abort, does.
 			const stop = (): void => {
+				if (!l.live) return;
 				l.live = false;
 				target.removeEventListener("message", onMessage);
 				target.removeEventListener("messageerror", onError);
-				forget();
 				discard(l.current === undefined ? l.queue : [l.current, ...l.queue]);
 				l.queue.length = 0;
 				l.current = undefined;
@@ -633,11 +1069,12 @@ const message = {
 			const l: Listener = { queue: [], current: undefined, armed: false, live: true };
 			target.addEventListener("message", onMessage);
 			target.addEventListener("messageerror", onError);
-			// The unloaded instance's listener hears nothing more.
-			const forget = rt.onUnload(stop);
 			// A port's listener receives once it starts, which `onmessage` would start.
 			if (rt.isInstance(target, "MessagePort")) target.start!();
-			return rt.give(l, stop);
+			const token = rt.give(l, stop);
+			// The unloaded instance's listener hears nothing more.
+			rt.onTokenUnload(token, stop);
+			return token;
 		});
 	},
 	message_poll(t: number, out: number): number {
@@ -686,6 +1123,7 @@ const message = {
 export const imports: Record<string, Record<string, (...args: never[]) => unknown>> = {
 	"rust2-web/handle@1": handle,
 	"rust2-web/promise@1": promise,
+	"rust2-web/codecs@1": codecs,
 	"rust2-web/streams@1": streams,
 	"rust2-web/message@1": message,
 };

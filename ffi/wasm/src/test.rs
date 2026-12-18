@@ -15,6 +15,7 @@ fn host_lists_each_module_and_its_functions() {
 		[
 			"handle_clone",
 			"handle_clone_object",
+			"handle_close_on_unload",
 			"handle_drop",
 			"handle_close",
 			"handle_is"
@@ -58,6 +59,40 @@ fn host_lists_each_module_and_its_functions() {
 			"buffer_read"
 		]
 	);
+	assert_eq!(
+		imports["rust2-web/codecs@1"],
+		[
+			"codec_new",
+			"codec_supported",
+			"codec_configure",
+			"codec_decode",
+			"codec_encode",
+			"codec_flush",
+			"codec_reset",
+			"codec_state",
+			"codec_queue_size",
+			"codec_dequeue",
+			"codec_ready",
+			"codec_take",
+			"codec_close",
+			"codec_detach",
+			"chunk_new",
+			"chunk_info",
+			"chunk_copy",
+			"frame_new",
+			"frame_info",
+			"frame_allocation",
+			"frame_copy",
+			"copied",
+			"data_new",
+			"data_info",
+			"data_allocation",
+			"data_copy",
+			"error_info",
+			"bytes_length",
+			"bytes_copy"
+		]
+	);
 	// host.ts's own `imports` names every module it holds, as the binding's does.
 	let tail = &HOST[HOST.rfind("export const imports").unwrap()..];
 	for name in imports.keys() {
@@ -96,4 +131,13 @@ fn host_carries_only_the_modules_reached() {
 		"{js}"
 	);
 	assert!(host(&["rust2-web/fetch@1".to_string()].into()).is_err());
+}
+
+#[test]
+fn host_of_every_module_compiles() {
+	// A module may reach every host module at once, whose regions share one scope.
+	let all = host_imports().keys().map(|name| name.to_string()).collect();
+	if let Err(e) = host(&all) {
+		panic!("host.ts of every host module: {e}");
+	}
 }

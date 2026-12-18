@@ -25,6 +25,7 @@ members = [
     "vango/crates/vango-graph",
     "vango/crates/vango-shim",
     "vango/crates/vangod",
+    "web/codecs",
     "web/host",
     "web/kodecs",
     "web/kodecs/harness",

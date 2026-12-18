@@ -63,6 +63,7 @@ pub fn parse(recipe: &OsStr, args: Vec<OsString>) -> Result<Task> {
 			"--exact",
 			"api_browsers",
 			"clock_browsers",
+			"codecs_browsers",
 			"family_browsers",
 			"family_bundles",
 			"host_browsers",

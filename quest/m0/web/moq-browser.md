@@ -4,7 +4,7 @@
 
 Export `moq`'s Phase 1 protocol and model crate family (`moq-net`, `qmux`, `hang`, `moq-json`, `moq-msf`, `moq-e2ee`, `moq-auth`, `moq-stats`) through `rust2-wasm` as per-crate npm packages over one shared `.wasm` module wired to `rust2-web-transport` (`WebTransport`, `WebSocket`, `fetch`), prove real browser publish/subscribe sessions (including reconnect/GOAWAY, auth, and e2ee) in headless Chromium and Firefox, and measure shipped bytes, cold startup, and frame throughput so `moq` can retire its ~95k LOC hand-written JS protocol port.
 
-Non-goals: retiring `moq`'s `js/watch` and `js/publish` WebCodecs/DOM/UI packages in this gate (Phase 2 builds on [web-media](/quest/m1/web-media/README.md)), editing `moq-dev/moq` directly from this repository, or reviving `rust2-ts` translation for `moq-net`.
+Non-goals: retiring `moq`'s `js/watch` and `js/publish` WebCodecs/DOM/UI packages in this gate (Phase 2 builds on [rust2-web-codecs](/web/codecs/README.md) and [rust2-web-message](/web/message/README.md)), editing `moq-dev/moq` directly from this repository, or reviving `rust2-ts` translation for `moq-net`.
 
 ## Plan
 

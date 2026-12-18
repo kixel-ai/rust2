@@ -2585,6 +2585,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust2-web-codecs"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-web-harness"
 version = "0.1.0"
 dependencies = [

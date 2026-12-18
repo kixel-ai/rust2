@@ -104,10 +104,12 @@ pub async fn sleep(duration: Duration) {
 	kio::clock::sleep(duration).await;
 }
 
-/// Frames JavaScript gave Rust, kept until it drops.
+/// Frames JavaScript gave Rust, kept until it drops, and handles of frames it lent, which
+/// never close them.
 #[derive(Default)]
 pub struct Frames {
 	kept: Vec<Js<Frame>>,
+	handles: Vec<JsHandle>,
 }
 
 impl Frames {
@@ -121,6 +123,32 @@ impl Frames {
 	pub fn keep(&mut self, frame: Js<Frame>) -> u32 {
 		self.kept.push(frame);
 		self.kept.len() as u32
+	}
+
+	/// Keep a frame of its own, which the lent one's `clone()` makes: how many it keeps.
+	pub fn keep_clone(&mut self, frame: &Js<Frame>) -> u32 {
+		self.kept.push(frame.clone());
+		self.kept.len() as u32
+	}
+
+	/// Keep a handle of the lent frame, which never closes it, as the frame stays the caller's.
+	pub fn keep_handle(&mut self, frame: &Js<Frame>) {
+		self.handles.push(frame.as_ref().to_owned());
+	}
+
+	/// Keep the frame `promise` resolves to, as Rust owns what it casts to a `Frame`: whether it
+	/// resolved to one.
+	pub async fn adopt(&mut self, promise: Js<Promise>) -> bool {
+		let Ok(value) = JsPromise::new(promise).await else {
+			return false;
+		};
+		match value.cast::<Frame>() {
+			Ok(frame) => {
+				self.kept.push(frame);
+				true
+			}
+			Err(_) => false,
+		}
 	}
 
 	/// Whether `promise` fulfilled, once it settles, borrowing these until then.

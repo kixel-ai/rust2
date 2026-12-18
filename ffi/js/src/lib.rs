@@ -421,7 +421,7 @@ pub fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, binding: Binding<'_>
 		),
 		Mode::Web { target, .. } => write!(
 			out,
-			"import * as host$ from \"./host.ts\";\n\n/**\n * Compile and instantiate the module `cargo build --target {target} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports, host: host$.imports, holders: {{{holders}}} }});\n}}\n\n/**\n * Tear down the loaded module, as after a panic aborted it, so `load` may load it again: every\n * object, `std.Bytes`, and `std.Waker` it returned throws once used, and each pending call\n * rejects. It throws while a call into the module, or out of it into JavaScript, runs.\n */\nexport function unload(): void {{\n\trt.unload();\n}}\n\n{}",
+			"import * as host$ from \"./host.ts\";\n\n/**\n * Compile and instantiate the module `cargo build --target {target} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports, host: host$.imports, holders: {{{holders}}} }});\n}}\n\n/**\n * Tear down the loaded module, as after a panic aborted it, so `load` may load it again: every\n * object, `std.Bytes`, and `std.Waker` it returned throws once used, and each pending call\n * rejects. It throws while a call into the module, or out of it into JavaScript, runs, and\n * an `AggregateError` once the module is torn down if a host module failed to free what Rust\n * held.\n */\nexport function unload(): void {{\n\trt.unload();\n}}\n\n{}",
 			indices(mask).join(", "),
 			index.body
 		),
@@ -908,7 +908,7 @@ impl<'a> Gen<'a> {
 			// An instance of the global constructor, which the module's runtime has: named
 			// through `globalThis`, past an export of the name, with any type arguments its
 			// constructor infers, as `Promise`'s `unknown`.
-			Type::Js(class) => format!("InstanceType<typeof globalThis.{class}>"),
+			Type::Js(class) => format!("InstanceType<typeof globalThis.{}>", class.name),
 			Type::Unit => "void".to_string(),
 			Type::Payload => self.payload.to_string(),
 			Type::Bool => "boolean".to_string(),
@@ -4671,10 +4671,17 @@ impl Gen<'_> {
 					args.push(at);
 				}
 				// Checked with the rest, then given: Rust drops the token, as it drops what
-				// it owns or once a borrow's call returns.
+				// it owns or once a borrow's call returns. What Rust owns of a class that
+				// closes closes as the module unloads while Rust holds it, as its drop
+				// would; a borrow stays the caller's, open while the call pends or after.
 				(ty, _) if let Type::Js(class) = ty.base() => {
-					lines.push(format!("rt.jsCheck({name}, {class:?});"));
-					gives.push(format!("const {a} = rt.give({name});"));
+					lines.push(format!("rt.jsCheck({name}, {:?});", class.name));
+					gives.push(match class.close && !matches!(ty, Type::Ref(..)) {
+						true => format!(
+							"const {a} = rt.giveUnload({name}, () => ({name} as unknown as {{ close(): void }}).close());"
+						),
+						false => format!("const {a} = rt.give({name});"),
+					});
 					args.push(a);
 				}
 				(ty, c) => {

@@ -54,6 +54,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "codecs-fixture"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-codecs",
+ "rust2-web-host",
+]
+
+[[package]]
 name = "combine"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -472,6 +480,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
+name = "rust2-web-codecs"
+version = "0.0.0"
+dependencies = [
+ "rust2-web-host",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rust2-web-host"
 version = "0.0.0"
 
@@ -537,6 +554,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]

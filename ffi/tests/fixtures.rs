@@ -247,10 +247,10 @@ fn fixture_reads() -> Vec<PathBuf> {
 		.filter(|path| !path.ends_with("target"))
 		.collect();
 	reads.push(workspace_dir().join("rust-toolchain.toml"));
-	// rust2-web-host and rust2-web-streams, which the host fixture depends on by path from
-	// outside the fixtures.
+	// rust2-web-host, rust2-web-codecs, and rust2-web-streams, which the host and codecs
+	// fixtures depend on by path from outside the fixtures.
 	let web = manifest_dir().parent().unwrap().join("web");
-	reads.extend(["host", "streams"].map(|name| web.join(name)));
+	reads.extend(["host", "codecs", "streams"].map(|name| web.join(name)));
 	reads.extend(cargo_config(&fixtures_dir()));
 	reads.sort();
 	reads
@@ -4465,6 +4465,19 @@ fn message_web() -> &'static HostWeb {
 	})
 }
 
+/// The codecs fixture's [`HostWeb`]: it reaches the handle and promise host modules, and
+/// rust2-web-codecs' own.
+fn codecs_web() -> &'static HostWeb {
+	static BUILT: OnceLock<HostWeb> = OnceLock::new();
+	TESTS.once(&BUILT, "codecs-web", || {
+		fixture_web(
+			"codecs",
+			&["codecs"],
+			&["rust2-web/handle@1", "rust2-web/promise@1", "rust2-web/codecs@1"],
+		)
+	})
+}
+
 /// Export `fixture` for the web, checking its binding's `host.ts` carries each host module
 /// of `reached` once and no other, and build its module and glue beside `scripts`.
 fn fixture_web(fixture: &str, scripts: &[&str], reached: &[&str]) -> HostWeb {
@@ -5093,6 +5106,49 @@ fn message_browsers() {
 		assert!(
 			ran["ok"] == true && ran["stdout"] == "ok\n",
 			"{browser}'s message: {ran}"
+		);
+	}
+}
+
+/// WebCodecs a crate drives through rust2-web-codecs, on Node, which has none: each codec,
+/// frame, and support check fails as Rust's error, a `TypeError` or `ReferenceError` the
+/// script checks, and the module serves the next call, before and after an unload.
+#[test]
+fn web_codecs() {
+	let web = codecs_web();
+	let ran = run(Command::new("node")
+		.args(["codecs.ts", "node"])
+		.current_dir(&web.dir)
+		.env("RUST2_WASM", &web.wasm));
+	assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "Node's codecs");
+}
+
+/// `tests/codecs.ts` in headless Chromium, Firefox, and WebKit, as `host_browsers` runs
+/// `web_host`'s: H.264, VP8, VP9, AV1, and Opus round trips through Rust's memory, each
+/// engine's support, its error transcripts, and every codec, frame, and audio closed on
+/// Rust's drop and the module's unload. Playwright's WebKit runs no codec, which the script
+/// checks it reports.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn codecs_browsers() {
+	let web = codecs_web();
+	for (browser, lowering) in [("chromium", "bun"), ("firefox", "bun"), ("webkit", "native")]
+		.into_iter()
+		.filter(|(browser, _)| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests").join("browser.ts"))
+			.args([browser, lowering])
+			.arg(&web.dir)
+			.arg("codecs")
+			.arg(&web.wasm)
+			.arg(scratch().join("codecs").join(format!("{browser}-{lowering}")))
+			.arg(browser));
+		let line = String::from_utf8_lossy(&output.stdout);
+		let ran: serde_json::Value = serde_json::from_str(line.trim()).expect("browser.ts prints the case's JSON");
+		assert!(
+			ran["ok"] == true && ran["stdout"] == "ok\n",
+			"{browser}'s codecs: {ran}"
 		);
 	}
 }
