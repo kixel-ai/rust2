@@ -2347,7 +2347,12 @@ consumers, so neither waits on a registry.
   `Array.prototype.sort` takes, and `default`.
 - **Futures** are a `std.Call`, a `Promise` with `cancel()`: the call polls once as it is
   made, and each wake polls again on a microtask, never inside the wake. Cancelling frees
-  the future in Rust, losing nothing, and rejects with `std.Cancelled`. A future JavaScript
+  the future in Rust, losing nothing, and rejects with `std.Cancelled`.
+  `call.withSignal(signal)` cancels it once an `AbortSignal` aborts, at once if it already
+  has, rejecting with `signal.reason` as `fetch` does (whichever of `cancel()` and the
+  signal comes first decides the rejection), and drops its listener once the call
+  settles, so every async function keeps its
+  Rust arity. A future JavaScript
   implements is any promise, a waker a function, and a reader a `std.Reader`. A function
   generic over its input future's output, as `within<T>(polls, future: Promise<T>):
   std.Call<std.Result<T, Error_>>` is, keeps what the promise settled to as its payload:

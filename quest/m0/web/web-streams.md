@@ -14,7 +14,3 @@ Decided 2026-12-07 and amended 2026-12-10 (maintainer, `/quest-plan` in `rust2`)
 Implementation:
 - Implement `std.readableStream`, `std.readableByteStream` (supporting `type: "bytes"` and BYOB `getReader({ mode: "byob" })` so callers read directly into destination buffers, canceling the underlying Rust stream on `cancel()`), and `std.writableByteStream`.
 - Verify against browser, Node, Deno, and Bun `ReadableStream`/`WritableStream` pipelines.
-
-## Required
-
-- [Core Web Platform and TypeScript boundary ergonomics](/quest/m0/web/ts-platform-ergonomics.md) - provides `std.Call.withSignal`, strict `Uint8Array<ArrayBuffer>`, and `ReadonlyBytes` used by the Web Streams adapters

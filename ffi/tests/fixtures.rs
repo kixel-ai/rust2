@@ -5075,7 +5075,9 @@ fn binding_check(dir: &str) -> String {
 }
 
 /// What `tsc` checks a web binding and its caller with: strict, with no name unused, on the
-/// ES2024 a binding needs, as Node runs it, with no ambient types but the DOM's and Node's.
+/// ES2024 a binding needs, as Node runs it, with no ambient types but the DOM's and Node's,
+/// and with only erasable syntax and declarations each file states, which type strippers
+/// and `isolatedDeclarations` emitters need.
 const TSCONFIG: &str = r#"{
 	"compilerOptions": {
 		"strict": true,
@@ -5091,6 +5093,8 @@ const TSCONFIG: &str = r#"{
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"erasableSyntaxOnly": true,
+		"declaration": true,
+		"isolatedDeclarations": true,
 		"skipLibCheck": true,
 		"types": []
 	},
@@ -5115,6 +5119,8 @@ const TSCONFIG_PACKAGE: &str = r#"{
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"erasableSyntaxOnly": true,
+		"declaration": true,
+		"isolatedDeclarations": true,
 		"types": []
 	},
 	"include": ["api.ts", "transcript.ts"]

@@ -162,6 +162,12 @@ export interface Reader {
 export type Call<T> = Promise<T> & {
 	/** Cancel it in Rust unless it finished, losing nothing: it then rejects with `Cancelled`. */
 	cancel(): void;
+	/**
+	 * Cancel it once `signal` aborts, at once if it already has, and stop listening to
+	 * `signal` once it settles: it then rejects with `signal.reason`, as `fetch` does, where
+	 * `cancel` rejects with `Cancelled`. Returns the same call.
+	 */
+	withSignal(signal: AbortSignal): Call<T>;
 };
 
 /** What a cancelled `Call` rejects with. */
@@ -931,30 +937,117 @@ export function statusError(n: number, what: string, holder?: string): Error {
 
 // Futures.
 
-const calls = new WeakMap<Promise<unknown>, () => void>();
+// Each call's original cancellation, which rejects it with the reason it is given.
+const calls = new WeakMap<Promise<unknown>, (reason: unknown) => void>();
 
-/** A binding runtime's only: install a pending call's cancellation and keep the original closure. */
-export function registerCall(call: Call<unknown>, cancel: () => void): void {
-	call.cancel = cancel;
+// Taken at load, as `U8` is, so no caller's replacement changes what `withSignal` does. The
+// getter and the listeners' methods throw a `TypeError` unless given an `AbortSignal`.
+const abortedOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted")!.get!) as (
+	signal: AbortSignal,
+) => boolean;
+const reasonOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(AbortSignal.prototype, "reason")!.get!) as (
+	signal: AbortSignal,
+) => unknown;
+const listen = Function.prototype.call.bind(EventTarget.prototype.addEventListener) as (
+	target: EventTarget,
+	type: string,
+	listener: () => void,
+	options: AddEventListenerOptions,
+) => void;
+const unlisten = Function.prototype.call.bind(EventTarget.prototype.removeEventListener) as (
+	target: EventTarget,
+	type: string,
+	listener: () => void,
+) => void;
+// Each signal a pending call listens to: its one listener and the cancels it runs, so a signal
+// shared by many calls holds one listener, not one per call.
+const watched = new WeakMap<AbortSignal, { readonly cancels: Set<(reason: unknown) => void>; readonly abort: () => void }>();
+// What each pending call undoes as it settles: its signals' cancels.
+const unwatch = new WeakMap<Promise<unknown>, (() => void)[]>();
+
+function withSignal<T>(this: Call<T>, signal: AbortSignal): Call<T> {
+	const cancel = calls.get(this);
+	const aborted = abortedOf(signal);
+	if (cancel === undefined) throw new TypeError("withSignal is a std.Call's");
+	// A call ready or failed at its first poll has settled: nothing to cancel or listen for.
+	if (cancel === noop) return this;
+	// Settled already: the runtime ran its undos, so no listener is added after them.
+	const undos = unwatch.get(this);
+	if (undos === undefined) return this;
+	if (aborted) {
+		cancel(reasonOf(signal));
+		return this;
+	}
+	let watch = watched.get(signal);
+	if (watch === undefined) {
+		const cancels = new Set<(reason: unknown) => void>();
+		const abort = () => {
+			watched.delete(signal);
+			const reason = reasonOf(signal);
+			for (const each of [...cancels]) each(reason);
+		};
+		watch = { cancels, abort };
+		watched.set(signal, watch);
+		listen(signal, "abort", abort, { once: true });
+	}
+	const { cancels, abort } = watch;
+	cancels.add(cancel);
+	undos.push(() => {
+		cancels.delete(cancel);
+		if (cancels.size === 0 && watched.get(signal) === watch) {
+			watched.delete(signal);
+			unlisten(signal, "abort", abort);
+		}
+	});
+	return this;
+}
+
+function noop(): void {}
+
+// Cancel `call` with `Cancelled` unless it settled.
+function cancelOf(call: Promise<unknown>, cancel: (reason: unknown) => void): () => void {
+	return () => {
+		if (unwatch.has(call)) cancel(new Cancelled());
+	};
+}
+
+/**
+ * A binding runtime's only: install a pending call's cancellation, which rejects it with
+ * the reason it is given (`Cancelled` from `cancel`, `signal.reason` from `withSignal`),
+ * and keep the original closure. The runtime calls what it returns as the call settles,
+ * however it settles, which stops it listening to its signals.
+ */
+export function registerCall(call: Call<unknown>, cancel: (reason: unknown) => void): () => void {
+	call.cancel = cancelOf(call, cancel);
+	call.withSignal = withSignal;
 	calls.set(call, cancel);
+	if (cancel === noop) return noop;
+	unwatch.set(call, []);
+	return () => {
+		const undos = unwatch.get(call);
+		unwatch.delete(call);
+		if (undos !== undefined) for (const undo of undos) undo();
+	};
 }
 
 /** A binding runtime's only: a call's original cancellation, from any binding runtime. */
 export function callCancel(promise: Promise<unknown>): (() => void) | undefined {
-	return calls.get(promise);
+	const cancel = calls.get(promise);
+	return cancel === undefined ? undefined : cancelOf(promise, cancel);
 }
 
 /** The `Call` of a future ready at its first poll, with `value`. */
 export function ready<T>(value: T): Call<T> {
 	const promise = Promise.resolve(value) as Call<T>;
-	promise.cancel = () => {};
+	// `value` itself, if it is a promise, whose own registration, if any, stays.
+	if (!calls.has(promise)) registerCall(promise, noop);
 	return promise;
 }
 
 /** The `Call` of a future whose first poll failed with `error`. */
 export function failed<T>(error: unknown): Call<T> {
 	const promise = Promise.reject(error) as Call<T>;
-	promise.cancel = () => {};
+	registerCall(promise, noop);
 	return promise;
 }
 

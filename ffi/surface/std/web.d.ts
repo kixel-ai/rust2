@@ -107,6 +107,7 @@ export interface Reader {
 }
 export type Call<T> = Promise<T> & {
     cancel(): void;
+    withSignal(signal: AbortSignal): Call<T>;
 };
 export declare class Cancelled extends Error {
     constructor();
@@ -193,7 +194,7 @@ export declare function nonZero(v: number): NonZero<number>;
 export declare function nonZero<T extends Integer>(v: T): NonZero<T>;
 export declare function nonZeroGet<T extends Integer>(n: NonZero<T>): T;
 export declare function statusError(n: number, what: string, holder?: string): Error;
-export declare function registerCall(call: Call<unknown>, cancel: () => void): void;
+export declare function registerCall(call: Call<unknown>, cancel: (reason: unknown) => void): () => void;
 export declare function callCancel(promise: Promise<unknown>): (() => void) | undefined;
 export declare function ready<T>(value: T): Call<T>;
 export declare function failed<T>(error: unknown): Call<T>;

@@ -1998,9 +1998,13 @@ class Pending<T> {
 	t = 0;
 	polling = false;
 	cancelled = false;
+	/** What it rejects with once cancelled. */
+	reason: unknown = undefined;
 	resolve!: (value: T) => void;
 	reject!: (error: unknown) => void;
 	promise!: Call<T>;
+	/** What `std` undoes as the call settles: its signals' listeners. */
+	settled!: () => void;
 	readonly poll: (f: number, waker: number) => [boolean, T];
 	readonly free: string;
 
@@ -2049,6 +2053,7 @@ class Pending<T> {
 		if (this.f === 0) return;
 		const f = this.f;
 		this.f = 0;
+		this.settled();
 		inst.calls.delete(this as Pending<unknown>);
 		if (--inst.pendingCalls === 0) pends(false);
 		inst.wakes.delete(this.t);
@@ -2065,8 +2070,11 @@ class Pending<T> {
 
 	cancel(): void {
 		this.finish();
+		const reason = this.reason;
+		this.reason = undefined;
+		// A signal shared by calls awaited in turn rejects the later ones before they are awaited.
 		this.promise.catch(() => {});
-		this.reject(new Cancelled());
+		this.reject(reason);
 	}
 }
 
@@ -2081,9 +2089,10 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 		p.reject = reject;
 	}) as Call<T>;
 	p.promise = promise;
-	registerCall(promise, () => {
+	p.settled = registerCall(promise, (reason) => {
 		if (p.f === 0 || p.cancelled) return;
 		p.cancelled = true;
+		p.reason = reason;
 		if (!p.polling) p.cancel();
 	});
 	if (++inst.pendingCalls === 1) pends(true);
@@ -2334,6 +2343,7 @@ export function unload(): void {
 	for (const p of inst.calls) {
 		// Rejected, not freed: its future was the instance's.
 		p.f = 0;
+		p.settled();
 		p.promise.catch(() => {});
 		p.reject(error);
 	}

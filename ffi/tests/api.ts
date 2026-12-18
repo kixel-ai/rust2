@@ -246,6 +246,17 @@ async function cancelled(promise: Promise<unknown>, what: string): Promise<void>
 	check(false, what);
 }
 
+/** `promise` rejects with exactly `reason`, or with what `is` accepts. */
+async function rejectsWith(promise: Promise<unknown>, reason: unknown, what: string, is = (e: unknown) => Object.is(e, reason)): Promise<void> {
+	try {
+		await within(promise, what);
+	} catch (e) {
+		check(is(e), `${what}: ${String(e)}`);
+		return;
+	}
+	check(false, what);
+}
+
 /** Bytes a reader of `data` reads and seeks, as Rust's `Cursor` does. */
 class BytesReader implements std.Reader {
 	at = 0n;
@@ -674,6 +685,57 @@ export async function futures(): Promise<void> {
 	waiting.cancel();
 	waiting.cancel();
 	await cancelled(waiting, "a waiting receive cancelled rejects with Cancelled");
+
+	// An `AbortSignal` cancels the call it is given to, at once if it already aborted, and
+	// cancels nothing once the call finished. The call rejects with the signal's reason, as
+	// `fetch` does, and `cancel` with `Cancelled`, whichever comes first.
+	{
+		const controller = new AbortController();
+		const signalled = Channel.recv(channel);
+		check(signalled.withSignal(controller.signal) === signalled, "withSignal returns its call");
+		await step();
+		controller.abort();
+		const reason: unknown = controller.signal.reason;
+		check(reason instanceof DOMException && reason.name === "AbortError", `abort's default reason: ${String(reason)}`);
+		await rejectsWith(signalled, reason, "a receive whose signal aborts rejects with its reason");
+		for (const custom of [new RangeError("custom"), null, 0, "why"]) {
+			const own = new AbortController();
+			const call = Channel.recv(channel).withSignal(own.signal);
+			await step();
+			own.abort(custom);
+			await rejectsWith(call, custom, `a receive whose signal aborts with ${String(custom)} rejects with it`);
+			const given = Channel.recv(channel).withSignal(AbortSignal.abort(custom));
+			await rejectsWith(given, custom, `a receive given a signal aborted with ${String(custom)} rejects with it`);
+		}
+		const shared = new AbortController();
+		const first = Channel.recv(channel).withSignal(shared.signal);
+		const second = Channel.recv(channel).withSignal(shared.signal);
+		await step();
+		shared.abort();
+		await rejectsWith(first, shared.signal.reason, "the first of two calls sharing an aborted signal rejects with its reason");
+		await rejectsWith(second, shared.signal.reason, "the second of two calls sharing an aborted signal rejects with its reason");
+		const aborted = Channel.recv(channel).withSignal(AbortSignal.abort());
+		await rejectsWith(aborted, undefined, "a receive given an aborted signal rejects with its reason", (e) => e instanceof DOMException && e.name === "AbortError");
+		const later = new AbortController();
+		const cancelledFirst = Channel.recv(channel).withSignal(later.signal);
+		await step();
+		cancelledFirst.cancel();
+		later.abort(new RangeError("too late"));
+		await cancelled(cancelledFirst, "a call cancelled before its signal aborts rejects with Cancelled");
+		Channel.send(channel, enc("signalled"));
+		const finished = new AbortController();
+		const received = await within(Channel.recv(channel).withSignal(finished.signal), "a receive with a live signal");
+		check(text(received) === "signalled", "an aborted signal's receives lose nothing");
+		finished.abort();
+		check((await api.halved(4).withSignal(AbortSignal.abort())) === 2, "a call ready at its first poll ignores its signal");
+		let refused = false;
+		try {
+			api.halved(4).withSignal({ aborted: true } as AbortSignal);
+		} catch (e) {
+			refused = e instanceof TypeError;
+		}
+		check(refused, "withSignal refuses what is no AbortSignal");
+	}
 
 	// A stream's `return` while its `next` pends cancels that `next` in Rust, losing nothing:
 	// the payload waits for the next call, whether it landed before the return or after.

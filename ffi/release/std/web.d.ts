@@ -180,6 +180,12 @@ export interface Reader {
 export type Call<T> = Promise<T> & {
 	/** Cancel it in Rust unless it finished, losing nothing: it then rejects with `Cancelled`. */
 	cancel(): void;
+	/**
+	* Cancel it once `signal` aborts, at once if it already has, and stop listening to
+	* `signal` once it settles: it then rejects with `signal.reason`, as `fetch` does, where
+	* `cancel` rejects with `Cancelled`. Returns the same call.
+	*/
+	withSignal(signal: AbortSignal): Call<T>;
 };
 /** What a cancelled `Call` rejects with. */
 export declare class Cancelled extends Error {
@@ -386,8 +392,13 @@ export declare function nonZeroGet<T extends Integer>(n: NonZero<T>): T;
 * status `n`, naming `holder`, what holds the borrow it met, if known.
 */
 export declare function statusError(n: number, what: string, holder?: string): Error;
-/** A binding runtime's only: install a pending call's cancellation and keep the original closure. */
-export declare function registerCall(call: Call<unknown>, cancel: () => void): void;
+/**
+* A binding runtime's only: install a pending call's cancellation, which rejects it with
+* the reason it is given (`Cancelled` from `cancel`, `signal.reason` from `withSignal`),
+* and keep the original closure. The runtime calls what it returns as the call settles,
+* however it settles, which stops it listening to its signals.
+*/
+export declare function registerCall(call: Call<unknown>, cancel: (reason: unknown) => void): () => void;
 /** A binding runtime's only: a call's original cancellation, from any binding runtime. */
 export declare function callCancel(promise: Promise<unknown>): (() => void) | undefined;
 /** The `Call` of a future ready at its first poll, with `value`. */
