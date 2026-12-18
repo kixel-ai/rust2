@@ -46,7 +46,7 @@ snake case, without its leading and trailing `_`s and keeping one `_` of each ru
 reserves every global name starting with `_` and C++ every name holding `__`; a name left
 starting with no letter, such as `__`, fails the export. `--out` writes a crate of `extern "C"` functions over the facade, which depends on its runtime,
 [`rust2-std`](#the-runtime-crate) from crates.io, the header in `include/<prefix>.h`, and `exports.txt`, each C function the crate
-exports, then the features any of which builds it, if any (`web` only for wasm32, `--features c` for what only C calls); `cargo build` on that crate makes a
+exports, then the features any of which builds it, if any (`web` only for wasm32). C and C++ require `cargo build --features c`, which makes a
 static and a shared library for those targets alone: its build script refuses another, on
 which an item the target compiles would be missing, or one it leaves out left over. So a
 `cfg`-gated item works on its targets and on no other ([Targets](#targets)), and the
@@ -707,15 +707,19 @@ in the [generation benchmark](../bench/generation/README.md).
   frees, which Rust raises as an `io::Error` of that message. A null function, or a read past the length, aborts.
 - **The contract** is a hash of the header's declarations, its docs included: the header
   defines it as `<PREFIX>_CONTRACT`, and `<prefix>_contract()` returns it from the library
-  built with the header. A binding checks the two match before any other call, so a header
-  and a library from different builds refuse to mix. It covers the whole header rather than
-  each function, since a consumer links statically and a mismatch should fail loud. The
+  built with `--features c`, including mixed builds. C and C++ require this exact match
+  before any other call. Without `c`, the library returns the bitwise complement. Only
+  bindings that copy strings accept both contracts. They copy each returned string in full
+  and free it once through the producing library, including fields and formatted text.
+  In the copy-only build the original allocation travels with its tagged capacity, so no
+  vtable owner is needed. Callback views and retained byte buffers keep their usual rules.
+  The hash covers the whole header since a static link must catch any mismatch. The
   header asserts no layouts: mainstream ABIs agree on them, and [the API lock](#the-api-lock)
   catches a layout change.
 - **The std ABI** is the number `<prefix>_std_abi()` returns, and the header defines as
   `<PREFIX>_STD_ABI`: the layout of what the runtime, `rust2-std`, shares with another rust2
   export's library in the process, and how a buffer's owner reaches the library that made it.
-  A binding checks the two match after the contract, before any other call. Every owner a returned buffer carries
+  A binding checks the two match after the contract, before any other call. Every retainable buffer’s owner
   points first at its library's vtable, of that number, a `free`, a `share`, and a `view`.
   So a buffer one library returned passes into another's function as is: the other takes
   it without a copy, after one pointer comparison finds it is not its own, and frees it
@@ -1080,11 +1084,9 @@ operations carry what the executor needs of its library's threads.
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
   feature is on and neither `web` nor `c`, whose callers name the functions, is.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
-  so the library has fewer symbols and less code. A header, a static library, and the other
-  languages' libraries are built with no binding feature, and export all of it but what only
-  C calls: the `_ref` twins, their value conversions and release functions, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and
-  `<prefix>_str_as_ref`, which `--features c`
-  builds, as the C and C++ library is built.
+  so the library has fewer symbols and less code. Go and Swift use the no-feature build. C and C++ require
+  `--features c` for retainable strings, the `_ref` twins, their value conversions and release
+  functions, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and `<prefix>_str_as_ref`.
 
 ## Kotlin
 

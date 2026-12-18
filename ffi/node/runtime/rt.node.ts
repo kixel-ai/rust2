@@ -484,7 +484,9 @@ function instantiate(path: string | URL, glue: Glue): void {
 			`${glue.file}: the addon links a rust2-std whose Node protocol is ${protocol ?? "none"}, but this binding's is ${PROTOCOL}: rebuild the addon with the rust2-std this binding was generated with`,
 		);
 	}
-	if (exports[`${glue.prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
+	const header = exports[`${glue.prefix}_contract`]() as bigint;
+	const expected = BigInt.asIntN(64, glue.contract);
+	if (header !== expected && ~header !== expected) {
 		throw new Error(`${glue.file} and the addon are from different builds`);
 	}
 	if (exports[`${glue.prefix}_std_abi`]() !== glue.stdAbi) {

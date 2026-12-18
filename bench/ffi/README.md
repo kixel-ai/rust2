@@ -1740,6 +1740,28 @@ Two focused controls measure the work directly.
   so a shared copy could pass. For Swift, Rust checks all 16 pointers against
   the original 128-byte range. Host-owned inputs still require copies.
 
+## Copied string returns, 2026-12-16
+
+On aarch64 Linux, run `nix develop --command quest gate bash bench/ffi/string-alloc.sh`.
+The probe builds a generated library in release mode with no binding features, as for
+Go and Swift. The control substitutes the retaining constructor in the same build.
+Five alternating trials of 1,000 returns per case produced identical Rust allocation
+counts per call in every trial, with matching frees, unchanged live bytes and no
+content or presence errors.
+
+| Returned value | Retaining | Copy-only |
+| --- | ---: | ---: |
+| None | 0 | 0 |
+| Empty, no capacity | 1 | 0 |
+| Empty, capacity 71 | 3 | 1 |
+| 海, capacity 3 | 2 | 1 |
+| 海, capacity 71 | 3 | 1 |
+
+The remaining allocation belongs to the source string. Copy-only returns skip both
+the boxed owner and, for spare capacity, the shared storage metadata in `Bytes`.
+These counts cover Rust construction through release and exclude host allocations.
+C and mixed builds keep the retaining constructor.
+
 ## Glue size levers
 
 Measured on fedora on 2026-11-29, through `quest gate`, at the pinned moq stand-in with

@@ -19,7 +19,9 @@ extern "C" {
  * <prefix>_std_abi returns the one it was built with. */
 #define STD_ABI 2
 
-/** Bytes. Returned, an owned buffer to free once, through its owner's vtable or any rust2
+/** Bytes in the C contract (--features c). Binding-only builds return copy-only strings
+ * whose opaque owner word only the producing library may free, with the full buffer intact.
+ * Returned to C, an owned buffer to free once, through its owner's vtable or any rust2
  * library's <prefix>_buf_free, or pass back to Rust by value, ptr and len narrowed to any range of its bytes. Passed by value, one whose owner is
  * set is Rust's from then on, taken without a copy, and one whose owner is NULL is a view
  * Rust reads during the call and never frees; in a value passed by pointer, or an array's

@@ -369,7 +369,7 @@ fn api_go_staticlib() -> &'static Path {
 	static LIB: OnceLock<PathBuf> = OnceLock::new();
 	TESTS.once(&LIB, "api-go", || {
 		go_staticlib(api_export(), &scratch().join("api/glue-go"), "api", || {
-			api_host().staticlib.clone()
+			api_copy_host().staticlib.clone()
 		})
 	})
 }
@@ -497,9 +497,13 @@ fn python_glue(out: &Path, target: &Path) {
 	run(glue(out, target).args(["--features", "python", "--crate-type", "cdylib"]));
 }
 
-fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
+fn glue_staticlib(name: &str, out: &Path, target: &Path, features: Option<&str>) -> HostGlue {
 	// A --print in RUSTFLAGS makes mbx bypass every dependency. Only the static library needs it.
-	let built = run(glue(out, target).args(["--features", "kotlin,c", "--", "--print=native-static-libs"]));
+	let mut cmd = glue(out, target);
+	if let Some(features) = features {
+		cmd.args(["--features", features]);
+	}
+	let built = run(cmd.args(["--", "--print=native-static-libs"]));
 	let lib = target.join("debug");
 	let staticlib = lib.join(if cfg!(target_env = "msvc") {
 		format!("{name}.lib")
@@ -514,10 +518,22 @@ fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
 	}
 }
 
+fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
+	glue_staticlib(name, out, target, Some("kotlin,c"))
+}
+
 fn api_host() -> &'static HostGlue {
 	static HOST: OnceLock<HostGlue> = OnceLock::new();
 	TESTS.once(&HOST, "api-host", || {
 		host_glue("api", api_export(), &scratch().join("api/glue"))
+	})
+}
+
+/// The no-feature static library Go and Swift ship with, exercising copy-only string returns.
+fn api_copy_host() -> &'static HostGlue {
+	static HOST: OnceLock<HostGlue> = OnceLock::new();
+	TESTS.once(&HOST, "api-copy-host", || {
+		glue_staticlib("api", api_export(), &scratch().join("api/glue-copy"), None)
 	})
 }
 
@@ -3399,7 +3415,7 @@ fn api_swift() {
 		swiftmodule,
 		lib,
 	} = swift_api();
-	let api = api_host();
+	let api = api_copy_host();
 	// The Clang module the test and the contract program import on Linux.
 	let nodump = manifest_dir().join("tests").join("nodump");
 	step::parallel(vec![
@@ -3524,9 +3540,9 @@ fn api_swift() {
 			// it at the first call.
 			let generated = std::fs::read_to_string(&source).unwrap();
 			let at = generated
-				.find("api_contract() == 0x")
+				.find("let expected: Swift.UInt64 = 0x")
 				.expect("the Swift checks its contract")
-				+ "api_contract() == 0x".len();
+				+ "let expected: Swift.UInt64 = 0x".len();
 			let mut mismatched = generated.clone();
 			let digit = if &generated[at..at + 1] == "0" { "1" } else { "0" };
 			mismatched.replace_range(at..at + 1, digit);
@@ -3750,7 +3766,7 @@ fn api_swift_protocol_nightly() {
 }
 
 fn swift_protocol(scripts: &[protocol::Script]) {
-	let api = api_host();
+	let api = api_copy_host();
 	let swift = swift_api();
 	let dir = scratch().join("api").join("protocol-swift");
 	let exe = dir.join(format!("protocol{EXE_SUFFIX}"));
@@ -5286,9 +5302,9 @@ fn go_contract(dir: &Path) {
 	let runtime = contract.join("export").join("rt").join("rt.go");
 	let generated = std::fs::read_to_string(&runtime).unwrap();
 	let at = generated
-		.find("api_contract() != 0x")
+		.find("const expected = 0x")
 		.expect("the Go checks its contract")
-		+ "api_contract() != 0x".len();
+		+ "const expected = 0x".len();
 	let mut mismatched = generated.clone();
 	let digit = if &generated[at..at + 1] == "0" { "1" } else { "0" };
 	mismatched.replace_range(at..at + 1, digit);

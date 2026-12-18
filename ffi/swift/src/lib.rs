@@ -142,7 +142,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		\ttypealias CSocketAddrV4 = std_socket_addr_v4\n\
 		\ttypealias CSocketAddrV6 = std_socket_addr_v6\n\
 		\ttypealias CSocketAddr = std_socket_addr\n\n\
-		\tstatic func contract() -> Swift.Bool {{\n\t\t{p}_contract() == 0x{contract:016x} && {upper}_CONTRACT == 0x{contract:016x}\n\t}}\n\n\
+		\tstatic func contract() -> Swift.Bool {{\n\t\tlet expected: Swift.UInt64 = 0x{contract:016x}\n\t\tlet built = {p}_contract()\n\t\treturn (built == expected || ~built == expected) && {upper}_CONTRACT == expected\n\t}}\n\n\
 		\tstatic func stdAbi() -> Swift.Bool {{\n\t\t{p}_std_abi() == {std_abi} && {upper}_STD_ABI == {std_abi}\n\t}}\n\n\
 		\t/// The index of the library's target among those this file serves.\n\
 		\tstatic let target = Swift.UInt64({p}_target())\n\n\

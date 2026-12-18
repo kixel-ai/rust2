@@ -84,7 +84,7 @@ pub fn header(abi: &Abi<'_>, packages: &str) -> Headers {
 		#endif\n\
 		#endif\n\n\
 		#ifdef __cplusplus\nextern \"C\" {{\n#endif\n\n\
-		/** A hash of everything below, which {p}_contract returns from a library built with\n * this header. Check it before any other call: a header and a library that declare\n * different APIs must not mix. */\n\
+		/** C and C++ require --features c. Check that {p}_contract returns this hash\n * before any other call. A copy-only library returns its complement and cannot\n * serve callers that retain strings. */\n\
 		#define {upper}_CONTRACT ((uint64_t)0x{contract:016x}ULL)\n\
 		uint64_t {p}_contract(void);\n\n\
 		{body}\n\

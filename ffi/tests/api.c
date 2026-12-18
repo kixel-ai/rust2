@@ -812,7 +812,9 @@ static int refs(void) {
 	print_ref("genre ", genre, "\n");
 	/* A str a borrow is lent from crosses as a std_str_ref of an owned buffer, checked to be
 	 * UTF-8 once as it is made, and a [u8] as a std_bytes_ref. */
-	std_buf text = api_buf_copy(str("hello wide world"));
+	std_buf original = api_same_string(str("hello wide world"));
+	std_buf text = api_buf_clone(original);
+	api_buf_free(original);
 	std_str_ref word = api_first_word_ref(api_str_as_ref(text), &status);
 	print_ref("word ", word, " ");
 	print_ref("", api_first_word_ref(word, &status), "\n");

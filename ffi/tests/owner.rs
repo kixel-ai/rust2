@@ -257,3 +257,28 @@ fn its_own_buffers_never_reach_another_librarys_vtable() {
 	unsafe { shared.free() };
 	assert_eq!((FREES.load(Ordering::SeqCst), SHARES.load(Ordering::SeqCst)), (0, 0));
 }
+
+#[test]
+fn copied_strings_keep_the_allocation_until_free() {
+	for (text, capacity) in [("", 0), ("", 33), ("水", 3), ("a\0水", 71)] {
+		let mut string = String::with_capacity(capacity);
+		string.push_str(text);
+		let ptr = string.as_ptr();
+		let buf = rt::Buf::copied_string(string);
+		assert!(!buf.is_none());
+		if capacity != 0 {
+			assert_eq!(buf.ptr, ptr);
+		}
+		// SAFETY: the original, unmodified return, read before its one free.
+		unsafe {
+			assert_eq!(buf.bytes("test"), text.as_bytes());
+			buf.free();
+		}
+	}
+	assert!(rt::Buf::NONE.is_none());
+	// SAFETY: neither absence nor a checked input view owns an allocation.
+	unsafe {
+		rt::Buf::NONE.free();
+		rt::Buf::text("貸").free();
+	}
+}

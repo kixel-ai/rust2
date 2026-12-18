@@ -2381,7 +2381,9 @@ function install(exports: Exports, glue: Glue): void {
 		);
 	}
 	exports._initialize?.();
-	if (exports[`${glue.prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
+	const header = exports[`${glue.prefix}_contract`]() as bigint;
+	const expected = BigInt.asIntN(64, glue.contract);
+	if (header !== expected && ~header !== expected) {
 		throw new Error(`${glue.file} and the module are from different builds`);
 	}
 	if (exports[`${glue.prefix}_std_abi`]() !== glue.stdAbi) {

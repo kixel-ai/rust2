@@ -775,7 +775,7 @@ impl<'a> Gen<'a> {
 			func cCloseDrain(raw unsafe.Pointer) bool {{\n\treturn bool(C.{p}_close_drain(raw))\n}}\n\n\
 			// Go packages and a library from different builds must not mix: checked when the\n\
 			// runtime loads, before any other call.\n\
-			func init() {{\n\tif C.{p}_contract() != 0x{contract:016x} || C.{go}_header_contract() != 0x{contract:016x} {{\n\t\tpanic(\"the Go of {p} and the library are from different builds\")\n\t}}\n\tif C.{p}_std_abi() != {std_abi} || C.{upper}_STD_ABI != {std_abi} || std.ABI != {std_abi} {{\n\t\tpanic(\"the Go of {p} and the library use different std ABIs\")\n\t}}\n\ttarget_ = uint64(C.{p}_target())\n\
+			func init() {{\n\tconst expected = 0x{contract:016x}\n\tbuilt := C.{p}_contract()\n\tif (built != expected && ^built != expected) || C.{go}_header_contract() != expected {{\n\t\tpanic(\"the Go of {p} and the library are from different builds\")\n\t}}\n\tif C.{p}_std_abi() != {std_abi} || C.{upper}_STD_ABI != {std_abi} || std.ABI != {std_abi} {{\n\t\tpanic(\"the Go of {p} and the library use different std ABIs\")\n\t}}\n\ttarget_ = uint64(C.{p}_target())\n\
 			\tstd.Owners_(func(bufs unsafe.Pointer, n int) {{\n\t\tC.{go}_owners_free((*C.std_buf)(bufs), C.size_t(n))\n\t}}, func(owner unsafe.Pointer) unsafe.Pointer {{\n\t\treturn C.{go}_owner_share(owner)\n\t}})\n}}\n\n\
 			// target_ is the index of the library's target among those the packages serve.\n\
 			var target_ uint64\n\n\
