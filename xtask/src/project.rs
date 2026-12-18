@@ -160,15 +160,7 @@ impl Project {
 			"ffi" => (repo.root().join("ffi"), &[]),
 			"ts" => (
 				repo.root().join("nightly/ts"),
-				&[
-					"fixtures/model",
-					"fixtures/bindgen",
-					"flate",
-					"fixtures/encoder",
-					"fixtures/web",
-					"fixtures/zlib",
-					"../../web/zlib/wasm",
-				],
+				&["fixtures/model", "fixtures/bindgen", "flate", "fixtures/encoder"],
 			),
 			_ => return Ok(()),
 		};
@@ -181,11 +173,7 @@ impl Project {
 					.current_dir(&dir)
 					.args(["clippy", "--locked", "--manifest-path"])
 					.arg(&manifest);
-				if fixture == "../../web/zlib/wasm" {
-					clippy.args(["--lib", "--release", "--target", "wasm32-unknown-unknown"]);
-				} else {
-					clippy.arg("--all-targets");
-				}
+				clippy.arg("--all-targets");
 				if fixture == "fixtures/encoder" {
 					clippy.env("RUSTFLAGS", "--cfg=web_sys_unstable_apis");
 				}

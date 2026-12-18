@@ -1,6 +1,4 @@
-// Run wasm-bindgen and translated fixtures in one headless Chromium page. Compare
-// text reports here. For structured web results, compare packet hashes and send
-// both builds to web_chromium for metadata and PCM checks.
+// Run wasm-bindgen and translated fixtures in one headless Chromium page and compare reports.
 //
 // usage: bun browser.ts <glue.js> <harness.ts> <out-dir>
 
@@ -28,7 +26,7 @@ try {
 	await native.default();
 	const want = await native.run();
 	const got = await (await import("/translated.js")).run();
-	await post("/result", JSON.stringify({ want, got }, (_, v) => v instanceof Uint8Array ? Array.from(v) : v));
+	await post("/result", JSON.stringify({ want, got }));
 } catch (err) {
 	await post("/error", String(err?.stack ?? err));
 }
@@ -38,8 +36,7 @@ await Bun.write(join(out, "index.html"), page);
 // A page that posts nothing for this long has hung: it codes a few tiny frames and
 // finishes both sides in seconds.
 const stallMs = 60_000;
-type Report = string | { report: string; audio: { packets: number[][] }[]; video: { packets: number[][] }[] };
-const { promise, resolve: done, reject } = Promise.withResolvers<{ want: Report; got: Report }>();
+const { promise, resolve: done, reject } = Promise.withResolvers<{ want: string; got: string }>();
 const server = Bun.serve({
 	hostname: "127.0.0.1",
 	port: 0,
@@ -72,13 +69,7 @@ const stall = setTimeout(() => reject(new Error(`chromium posted nothing for ${s
 let failed = false;
 try {
 	const { want, got } = await promise;
-	if (typeof want === "object" && typeof got === "object") {
-		const hashes = (runs: typeof want.audio) =>
-			runs.map(({ packets }) => packets.map((packet) => new Bun.CryptoHasher("sha256").update(Uint8Array.from(packet)).digest("hex")));
-		if (JSON.stringify(hashes(want.audio)) !== JSON.stringify(hashes(got.audio))) throw new Error("Opus packet hashes differ");
-		if (JSON.stringify(hashes(want.video)) !== JSON.stringify(hashes(got.video))) throw new Error("H.264 packet hashes differ");
-		console.log(JSON.stringify([want, got]));
-	} else if (want === got) console.log(want);
+	if (want === got) console.log(want);
 	else {
 		failed = true;
 		console.error(`native\n${want}\nts\n${got}`);

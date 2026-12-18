@@ -11,7 +11,6 @@ use crate::{Error, Repo, Result, Toolchain, run, status};
 
 const STD: &str = "ffi/release/std.json";
 const STD_CRATE: &str = "rust2-std";
-const ZLIB: &str = "rust2-zlib";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Cut {
@@ -152,8 +151,6 @@ fn versions(repo: &Repo, rev: &str) -> Result<BTreeMap<String, String>> {
 			"-lzF",
 			"-e",
 			STD_CRATE,
-			"-e",
-			ZLIB,
 			rev,
 			"--",
 			"*Cargo.toml",
@@ -165,8 +162,7 @@ fn versions(repo: &Repo, rev: &str) -> Result<BTreeMap<String, String>> {
 		let Some(package) = manifest.get("package") else {
 			continue;
 		};
-		let Some(name @ (STD_CRATE | ZLIB | "rust2-zlib-core")) = package.get("name").and_then(toml::Value::as_str)
-		else {
+		let Some(name @ STD_CRATE) = package.get("name").and_then(toml::Value::as_str) else {
 			continue;
 		};
 		let version = package

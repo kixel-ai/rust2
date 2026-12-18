@@ -117,8 +117,7 @@ declare -A scope=(
     [node]="^(ffi/((node|wasm|js)/|std/(node|relay)\.rs$)|LICENSE-|$c_abi|$stable)"
     [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
-    [web]="^(web/(kodecs|host|codecs|message|streams|transport)/|$stable)"
-    [zlib]="^(web/zlib/|$stable)"
+    [web]="^(web/(host|codecs|message|streams|transport)/|$stable)"
     # Cargo probes the invocation directory's manifest even with --manifest-path.
     [xtask]='^(bench/ffi/compile\.sh$|xtask/|step/|vango/crates/vango-graph/|Cargo\.toml$)'
     # The driver, ffi, interop, and ts build on the nightly workspace, and the others on the driver's
@@ -130,16 +129,13 @@ declare -A scope=(
     [ffi]="^(xtask/|vango/crates/vango-graph/|moq\.toml$|LICENSE-|ffi/|web/(host|codecs|message|streams|transport)/|nightly/(driver|extract)/|step/|$stable|$nightly)"
     # ts's tests take their steps from rust2-step, as ffi's do. The one that builds rust2-ffi is
     # interop's, so an ffi edit leaves the rest of ts's suite out.
-    [ts]="^(moq\.toml$|Cargo\.lock$|web/(kodecs|zlib)/|xtask/|vango/crates/vango-graph/|nightly/(ts|driver)/|step/|$nightly)"
-    # ts's flate test, the rust2-ffi -> rust2-ts boundary: it builds zlib-rs's WASM module with
-    # rust2-ffi, its generators, and its std, and translates a caller of it with rust2-ts. It reads what
-    # the exporter and generated glue build, including runtime sources embedded by the generators.
-    [interop]="^(moq\.toml$|web/kodecs/|web/zlib/(src/|harness/|rustc$)|xtask/|vango/crates/vango-graph/|LICENSE-|ffi/((c|cli|cpp|go|ir|js|kt|node|py|std|swift|wasm)/|release/std\.json$|(hash_keys(_test)?|path_components)\.rs$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|nightly/(ts|driver|extract)/|step/|$stable|$nightly)"
+    [ts]="^(moq\.toml$|Cargo\.lock$|xtask/|vango/crates/vango-graph/|nightly/(ts|driver)/|step/|$nightly)"
+    [interop]="^(moq\.toml$|xtask/|vango/crates/vango-graph/|LICENSE-|ffi/((c|cli|cpp|go|ir|js|kt|node|py|std|swift|wasm)/|release/std\.json$|(hash_keys(_test)?|path_components)\.rs$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|nightly/(ts|driver|extract)/|step/|$stable|$nightly)"
 )
 # Cheapest first, so within one run a lint fails before the builds start.
-modules=(lint quest sh package release vango ir c cpp swift go kt py js wasm node cancel step web zlib xtask driver ffi interop ts)
+modules=(lint quest sh package release vango ir c cpp swift go kt py js wasm node cancel step web xtask driver ffi interop ts)
 # Each workspace's modules, which a load of the workspace, to build any one member, reaches.
-stable_modules=' package release vango ir c cpp swift go kt py js wasm node cancel step web zlib ffi interop '
+stable_modules=' package release vango ir c cpp swift go kt py js wasm node cancel step web ffi interop '
 # Vango's repository_workspaces_match_cargo compares metadata for both workspaces.
 nightly_modules=' vango driver ffi interop ts '
 
@@ -243,7 +239,7 @@ else
             done | grep . || true
         }
         stable_loads=$(loads '(cancel|nightly/driver/launch|ffi/(c|cli|cpp|go|ir|js|kt|node|pack|pack-cli|py|std|swift|tests|wasm)|release|step|vango|web)')
-        nightly_loads=$(loads '(nightly|ffi/ir|step|web/(kodecs|zlib))')
+        nightly_loads=$(loads '(nightly|ffi/ir|step)')
         fixture_loads=$(
             standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
             loads 'nightly/ts/fixtures' || true
@@ -352,8 +348,7 @@ check_wasm() { stable_check -p rust2-wasm; }
 check_node() { stable_check -p rust2-node; }
 check_cancel() { stable_check -p rust2-cancel; }
 check_step() { stable_check -p rust2-step; }
-check_web() { stable_check -p rust2-web -p rust2-web-codecs -p rust2-web-harness -p rust2-web-host -p rust2-web-message -p rust2-web-message-derive -p rust2-web-streams -p rust2-web-transport; }
-check_zlib() { stable_check -p rust2-zlib; }
+check_web() { stable_check -p rust2-web-codecs -p rust2-web-host -p rust2-web-message -p rust2-web-message-derive -p rust2-web-streams -p rust2-web-transport; }
 check_xtask() { stable_check --manifest-path xtask/Cargo.toml; }
 check_vango() { just vango "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -378,12 +373,7 @@ test_wasm() { stable_test -p rust2-wasm; }
 test_node() { stable_test -p rust2-node; }
 test_cancel() { stable_test -p rust2-cancel; }
 test_step() { stable_test -p rust2-step; }
-test_web() { stable_test -p rust2-web -p rust2-web-codecs -p rust2-web-harness -p rust2-web-host -p rust2-web-message -p rust2-web-message-derive -p rust2-web-streams -p rust2-web-transport; }
-test_zlib() {
-    "$python" -I web/zlib/freeze.py "$release"
-    "$python" -I web/zlib/test_freeze.py
-    stable_test -p rust2-zlib
-}
+test_web() { stable_test -p rust2-web-codecs -p rust2-web-host -p rust2-web-message -p rust2-web-message-derive -p rust2-web-streams -p rust2-web-transport; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.
@@ -559,7 +549,7 @@ for phase in "${phases[@]}"; do
             # The freeze's lanes compare with release, which a checkout may hold stale or lack;
             # fetched once here, as concurrent fetches would contend for git's locks. A fetch
             # that fails (offline) leaves a held ref to check against, with a warning.
-            if [[ " ${selected[*]} " =~ " "(package|zlib)" " ]] &&
+            if [[ " ${selected[*]} " =~ " "package" " ]] &&
                 ! GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags --no-prune --no-write-fetch-head origin \
                     "+refs/heads/release:refs/remotes/$release"; then
                 if ! git rev-parse --verify --quiet "$release^{commit}" >/dev/null; then

@@ -286,7 +286,7 @@ fn fix(repo: &Repo) -> Result<()> {
 }
 
 /// Every workspace in the repository, by its root's directory.
-const WORKSPACES: [&str; 12] = [
+const WORKSPACES: [&str; 9] = [
 	".",
 	"xtask",
 	"nightly",
@@ -296,9 +296,6 @@ const WORKSPACES: [&str; 12] = [
 	"nightly/ts/fixtures/bindgen",
 	"nightly/ts/fixtures/encoder",
 	"nightly/ts/flate",
-	"nightly/ts/fixtures/web",
-	"nightly/ts/fixtures/zlib",
-	"web/zlib/wasm",
 ];
 
 /// `vango lint` over every workspace, in-process: manifest order, unused and misplaced

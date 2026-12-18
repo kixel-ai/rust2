@@ -51,7 +51,7 @@ A manifest entry alone says nothing about which bodies translate.
 | `rand`, `rand_core`, `getrandom`, `tracing` and `tracing-core` | Use stock RNG and subscriber-free tracing semantics. Check reached calls, including enablement and lazy arguments. |
 | `serde`, `serde_core`, `thiserror`, `num_enum`, `kio-macros` and derives | Check reached safe code after expansion. Proc macros run on the build host. |
 | `url`, `futures`, Tokio, `libc` | Check they stay outside the reached browser model. Session, runtime and native clock dependencies can still appear in a lockfile. |
-| `flate2` (`zlib-rs`) | `rust2-zlib` was retired 2026-12-17 ([retire-legacy-web-crates](/quest/m0/web/retire-legacy-web-crates.md)) because `rust2-wasm` compiles `zlib-rs` natively; `rust2-ts` keeps its existing `flate2` lowering if revived in `m4`. |
+| `flate2` (`zlib-rs`) | `rust2-zlib` was retired 2026-12-17 (retire-legacy-web-crates) because `rust2-wasm` compiles `zlib-rs` natively; `rust2-ts` keeps its existing `flate2` lowering if revived in `m4`. |
 
 Refuse any unsupported operation at its Rust span. For each newly reached
 dependency, translate safe code, cover its generic safe API like std with a

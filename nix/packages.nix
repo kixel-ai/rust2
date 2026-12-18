@@ -14,7 +14,7 @@ let
   # under `members`, which cargo loads to build any one member, and `dirs`, what the
   # package builds. postPatch gives each crate left out an empty crate root, so editing it
   # leaves the package's derivation alone. Without the fixtures, workspaces of their own
-  # that no package builds, such as web/zlib/wasm's.
+  # that no package builds.
   workspaceSrc =
     {
       root,
@@ -38,7 +38,6 @@ let
               ../ffi/fixtures
               ../nightly/ts/fixtures
               ../nightly/driver/pure/tests/fixture
-              ../web/zlib/wasm
             ]
           );
     };

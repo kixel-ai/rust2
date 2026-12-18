@@ -136,7 +136,7 @@ jobs:
         if: ${{ startsWith(github.ref, 'refs/heads/gh-readonly-queue/release/') }}
         run: |
           if git diff --name-only --diff-filter=AM "$BASE" HEAD | grep -q '\.rust2-release/'; then
-            nix develop --command bash web/zlib/release.sh cargo run --locked -q -p rust2-release -- verify
+            nix develop --command cargo run --locked -q -p rust2-release -- verify
           fi
       - name: Check and test the queue candidate
         # Every candidate waits on this build, so it waits only for memory, never

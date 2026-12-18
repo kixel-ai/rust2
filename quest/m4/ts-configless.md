@@ -23,4 +23,3 @@ Public API: the command line, and what a translation exports.
 ## Required
 
 - [Config-optional rust2-ts CLI](/quest/m4/ts-release/cli-ergonomics.md) - makes `--config` optional and adds public-export discovery before `ts.toml` parsing is deleted
-- [Delete web/kodecs and web/zlib](/quest/m0/web/retire-legacy-web-crates.md) - removes `nightly/ts/fixtures/web/ts.toml` before `ts.toml` parsing is deleted

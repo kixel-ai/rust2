@@ -103,20 +103,7 @@ fn fixture_reads(name: &str, inputs: &[&Path]) -> Vec<PathBuf> {
 			}
 		}
 	}
-	if name == "web" {
-		let web = lexical(&manifest_dir().join("../../web/kodecs"));
-		reads.extend(["src", "Cargo.toml", "harness/src", "harness/Cargo.toml"].map(|path| web.join(path)));
-		reads.push(lexical(&web.join("../../Cargo.toml")));
-	}
-	if name == "zlib" {
-		let dir = zlib_dir();
-		reads.extend([
-			dir.join("src"),
-			dir.join("Cargo.toml"),
-			dir.join("harness/report.rs"),
-			lexical(&dir.join("../../Cargo.toml")),
-		]);
-	}
+
 	reads.sort();
 	let home = std::env::var_os("CARGO_HOME")
 		.map(PathBuf::from)
@@ -358,18 +345,10 @@ fn sources(dir: &Path) -> Vec<(PathBuf, String)> {
 fn snapshot(name: &str, out: &Path) {
 	maps(out);
 	let expected = fixture(name).join("expected");
-	// The pinned compiler produces this asset locally. Never commit its bytes.
-	let asset = (name == "zlib").then(|| std::fs::read_to_string(zlib_dir().join("src/web/zlib.wasm.b64")).unwrap());
 	let got: Vec<_> = sources(out)
 		.into_iter()
 		.filter(|(rel, _)| snapshotted(name, rel))
-		.map(|(rel, text)| {
-			let text = match &asset {
-				Some(bytes) => text.replace(bytes, "<zlib.wasm.b64>"),
-				None => text,
-			};
-			(rel, slashed_locations(&mask_type_ids(&text)))
-		})
+		.map(|(rel, text)| (rel, slashed_locations(&mask_type_ids(&text))))
 		.collect();
 	if std::env::var_os("UPDATE_EXPECT").is_some() {
 		let _ = std::fs::remove_dir_all(&expected);
@@ -598,8 +577,6 @@ fn builds() -> impl Iterator<Item = Build> {
 		plain(&["model"]),
 		plain(&["bindgen"]),
 		plain(&["encoder"]),
-		plain(&["web"]),
-		plain(&["zlib"]),
 		Build {
 			names: &["lang/panics"],
 			feature: Some("hook"),
@@ -616,12 +593,9 @@ impl Build {
 	/// Keep one stamp per module. On the first miss Cargo builds the whole group, then
 	/// each changed fixture checks its own dep-info and saves its own copy.
 	fn prepare(&self) {
-		if self.names == ["zlib"] {
-			embed_zlib();
-		}
 		let target_dir = scratch().join("wasm");
 		let manifest = match self.names {
-			[name @ ("model" | "bindgen" | "encoder" | "web" | "zlib")] => fixture(name).join("Cargo.toml"),
+			[name @ ("model" | "bindgen" | "encoder")] => fixture(name).join("Cargo.toml"),
 			_ => workspace(),
 		};
 		let package = |name: &str| format!("{}-fixture", name.replace('/', "-"));
@@ -1363,95 +1337,6 @@ fn encoder_snapshot() {
 #[ignore = "needs Chromium, which only the bench shell carries: run nightly"]
 fn encoder() {
 	println!("{}", browser_report("encoder", encoder_translated));
-}
-
-#[test]
-fn web_snapshot() {
-	let out = translated("web");
-	snapshot("web", &generated(&out));
-	typecheck(&out);
-}
-
-#[test]
-#[ignore = "needs Chromium from the bench shell"]
-fn web_chromium() {
-	#[derive(serde::Deserialize)]
-	struct Report {
-		report: String,
-		audio: Vec<Audio>,
-		video: Vec<Video>,
-	}
-	#[derive(serde::Deserialize)]
-	struct Video {
-		codec: String,
-		description: Vec<u8>,
-		packets: Vec<Vec<u8>>,
-	}
-	#[derive(serde::Deserialize)]
-	struct Audio {
-		channels: u8,
-		description: Vec<u8>,
-		packets: Vec<Vec<u8>>,
-		pcm: Vec<u8>,
-	}
-	let report = browser_report("web", || translated("web"));
-	let builds: [Report; 2] = serde_json::from_str(&report).unwrap();
-	let golden = std::fs::read_to_string(manifest_dir().join("../../web/kodecs/harness/expected/report.txt")).unwrap();
-	let dir = scratch().join("web");
-	let reference = dir.join("reference.sw");
-	let actual = dir.join("browser.sw");
-	for build in &builds {
-		assert_eq!(build.report, golden);
-		assert_eq!(build.video.len(), golden.matches("h264 ").count());
-		for (run, wasm) in build.video.iter().zip(&builds[0].video) {
-			assert_eq!(run.description, wasm.description);
-			assert_eq!(run.codec, wasm.codec);
-			let mut replay = std::pin::pin!(rust2_web_harness::video::reference(
-				&run.codec,
-				run.description.clone(),
-				run.packets.clone()
-			));
-			assert!(
-				replay
-					.as_mut()
-					.poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
-					.is_ready()
-			);
-		}
-		assert_eq!(build.audio.len(), golden.matches("opus ").count());
-		for (run, wasm) in build.audio.iter().zip(&builds[0].audio) {
-			assert_eq!(run.description, wasm.description);
-			assert_eq!(run.channels, wasm.channels);
-			let mut replay = std::pin::pin!(rust2_web_harness::audio::reference(
-				run.channels,
-				run.description.clone(),
-				run.packets.clone()
-			));
-			let std::task::Poll::Ready(pcm) = replay
-				.as_mut()
-				.poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
-			else {
-				panic!("native replay suspended")
-			};
-			assert_eq!(run.pcm.len(), pcm.len());
-			let mut compare = Command::new("opus_compare");
-			if run.channels == 2 {
-				compare.arg("-s");
-				std::fs::write(&reference, pcm).unwrap();
-			} else {
-				// The reference input is always stereo, even in mono comparison mode.
-				let stereo: Vec<u8> = pcm
-					.as_chunks::<2>()
-					.0
-					.iter()
-					.flat_map(|s| [s[0], s[1], s[0], s[1]])
-					.collect();
-				std::fs::write(&reference, stereo).unwrap();
-			}
-			std::fs::write(&actual, &run.pcm).unwrap();
-			assert!(compare.arg(&reference).arg(&actual).status().unwrap().success());
-		}
-	}
 }
 
 fn browser_report(name: &str, translate: impl FnOnce() -> PathBuf + Send) -> String {
@@ -2451,97 +2336,4 @@ fn maps_through_a_link() {
 		assert!(!sources(&out).is_empty());
 		maps(&out);
 	});
-}
-
-#[path = "../../../web/zlib/harness/report.rs"]
-mod zlib_report;
-
-fn zlib_dir() -> PathBuf {
-	lexical(&manifest_dir().join("../../web/zlib"))
-}
-
-fn embed_zlib() {
-	let dir = zlib_dir();
-	let target = dir.join("wasm/target");
-	assert!(
-		cargo()
-			.args(["build", "--release", "--locked", "--target", TARGET, "--manifest-path"])
-			.arg(dir.join("wasm/Cargo.toml"))
-			.arg("--target-dir")
-			.arg(&target)
-			.status()
-			.unwrap()
-			.success()
-	);
-	assert!(
-		Command::new("node")
-			.arg(dir.join("harness/embed.mjs"))
-			.arg(target.join(TARGET).join("release/rust2_zlib_core.wasm"))
-			.status()
-			.unwrap()
-			.success()
-	);
-}
-
-fn zlib_build(target: &str) -> (PathBuf, PathBuf) {
-	let glue = scratch().join("zlib").join(target);
-	overlapped(
-		|| {
-			let wasm = native("zlib", None);
-			assert!(
-				Command::new("wasm-bindgen")
-					.args(["--target", target, "--out-dir"])
-					.arg(&glue)
-					.arg(&wasm)
-					.status()
-					.unwrap()
-					.success()
-			);
-			glue.join(wasm.with_extension("js").file_name().unwrap())
-		},
-		|| {
-			let out = translated("zlib");
-			step::copy(&fixture("zlib").join("caller.ts"), &out.join("caller.ts"));
-			out
-		},
-	)
-}
-
-#[test]
-fn zlib() {
-	let expected = scratch().join("zlib/report");
-	step::write(&expected, zlib_report::run());
-	let (glue, out) = zlib_build("nodejs");
-	typecheck(&out);
-	for entry in [glue, out.join("caller.ts")] {
-		for fault in [None, Some("abi_version"), Some("zlib_rs_version_len")] {
-			assert!(
-				Command::new("node")
-					.arg(zlib_dir().join("harness/check.mjs"))
-					.arg(&entry)
-					.arg(&expected)
-					.args(fault)
-					.status()
-					.unwrap()
-					.success()
-			);
-		}
-	}
-	snapshot("zlib", &generated(&out));
-}
-
-#[test]
-#[ignore = "needs Chromium from the bench shell"]
-fn zlib_chromium() {
-	let (glue, out) = zlib_build("web");
-	assert!(
-		Command::new("bun")
-			.arg(manifest_dir().join("tests/browser.ts"))
-			.arg(glue)
-			.arg(out.join("caller.ts"))
-			.arg(scratch().join("zlib/page"))
-			.status()
-			.unwrap()
-			.success()
-	);
 }

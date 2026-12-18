@@ -156,10 +156,6 @@ rec {
         ]
         ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
           pkgs.chromium
-          (pkgs.runCommandCC "opus-compare" { } ''
-            mkdir -p $out/bin
-            $CC -O2 ${pkgs.libopus.src}/src/opus_compare.c -lm -o $out/bin/opus_compare
-          '')
           pkgs.firefox
           webkit-headless
           bundlers

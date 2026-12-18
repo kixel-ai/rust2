@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
-EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "web", "zlib", "xtask", "driver", "ffi", "interop", "ts"]
+EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "web", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
-STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "web", "zlib"]
+STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "web"]
 NIGHTLY = ["driver", "ffi", "interop", "ts"]
 NIGHTLY_LOADS = ["vango", *NIGHTLY]
 XTASK = ["release", "vango", "xtask", *NIGHTLY]
@@ -37,7 +37,7 @@ class SelectTests(unittest.TestCase):
         # out of the nightly workspace.
         for manifest in ("Cargo.toml", "nightly/Cargo.toml"):
             shutil.copy(DISPATCH.parent.parent / manifest, self.repo / manifest)
-        for fixtures in ("ffi/fixtures", "nightly/ts/fixtures", "web/zlib/wasm"):
+        for fixtures in ("ffi/fixtures", "nightly/ts/fixtures"):
             (self.repo / fixtures).mkdir(parents=True)
             (self.repo / fixtures / "Cargo.toml").write_text("[workspace]\n")
         self.env = {
@@ -145,8 +145,6 @@ class SelectTests(unittest.TestCase):
             (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),
             (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
-            (["web/kodecs/src/video.rs"], ["lint", "quest", "web", "interop", "ts"]),
-            (["web/kodecs/harness/src/audio.rs"], ["lint", "quest", "web", "interop", "ts"]),
             # The host fixture's export builds rust2-web-host and rust2-web-streams for the web module.
             (["web/host/src/lib.rs"], ["lint", "quest", "web", "ffi"]),
             # The codecs fixture's export builds rust2-web-codecs for the web module.
@@ -157,8 +155,6 @@ class SelectTests(unittest.TestCase):
             # The transport fixture's export builds rust2-web-transport.
             (["web/transport/src/web_socket.rs"], ["lint", "quest", "web", "ffi"]),
             (["web/rustfmt.toml"], EVERYTHING),
-            (["web/zlib/src/native.rs"], ["lint", "quest", "zlib", "interop", "ts"]),
-            (["web/zlib/wasm/src/lib.rs"], ["lint", "quest", "zlib", "ts"]),
             (["vango/crates/vango-cache/src/lib.rs"], ["lint", "quest", "vango"]),
             (["nightly/driver/cancel/src/main.rs"], ["lint", "quest", "driver"]),
             (["cancel/src/lib.rs"], ["lint", "quest", "cancel", "driver"]),
@@ -255,7 +251,7 @@ class SelectTests(unittest.TestCase):
 
     def test_the_shared_crates_discovery_paths_select_both_workspaces(self):
         # The nightly workspace also loads the stable crates its members depend on by path.
-        for directory in ("ffi/ir", "nightly/driver/launch", "step", "web/kodecs", "web/kodecs/harness", "web/zlib"):
+        for directory in ("ffi/ir", "nightly/driver/launch", "step"):
             path = f"{directory}/Cargo.toml"
             with self.subTest(path=path):
                 self.change(path)
