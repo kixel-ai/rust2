@@ -9,7 +9,9 @@ impl Gen<'_> {
 			Lent::Str => self.go(&Type::Str),
 			Lent::Bytes => self.go(&Type::Slice),
 			Lent::Value(ty) => match ty {
-				Type::Record(_) | Type::Enum(_) | Type::Int(_) | Type::Array(_) | Type::List(Collection::Slice, _) => self.go(ty),
+				Type::Record(_) | Type::Enum(_) | Type::Int(_) | Type::Array(_) | Type::List(Collection::Slice, _) => {
+					self.go(ty)
+				}
 				_ => self.qualify(Packages::RT, &format!("Target_{}", self.abi.value_stem(ty))),
 			},
 		}
@@ -17,51 +19,65 @@ impl Gen<'_> {
 
 	pub(super) fn reference(&mut self, lent: &Lent, mutable: bool) -> String {
 		let name = self.qualify(Packages::RT, if mutable { "RefMut" } else { "Ref" });
-		format!("{name}[{}]",self.target(lent))
+		format!("{name}[{}]", self.target(lent))
 	}
 
 	pub(super) fn result_ref(&mut self, back: &Back) -> String {
 		let prefix = if back.optional { "*" } else { "" };
-		format!("{prefix}{}", self.reference(&back.lent,back.m == Mutability::Mut))
+		format!("{prefix}{}", self.reference(&back.lent, back.m == Mutability::Mut))
 	}
 
 	pub(super) fn borrowed(&mut self, back: &Back, out: &str, roots: &str) -> String {
 		let target = self.target(&back.lent);
 		let raw = format!("rawRef_({out})");
 		let mut v = format!("p_rt.Borrow_[{target}]({raw}, {roots})");
-		if back.m == Mutability::Mut { v = format!("p_rt.Exclusive_({v})"); }
-		if back.optional { v = format!("optionalRef_({v}, {raw})"); }
+		if back.m == Mutability::Mut {
+			v = format!("p_rt.Exclusive_({v})");
+		}
+		if back.optional {
+			v = format!("optionalRef_({v}, {raw})");
+		}
 		v
 	}
 
-	pub(super) fn ref_arg(&mut self, c: &Ty, ty: &Type, name: &str, k: &str, failed: &str) -> (String,String) {
+	pub(super) fn ref_arg(&mut self, c: &Ty, ty: &Type, name: &str, k: &str, failed: &str) -> (String, String) {
 		if let Ty::View(tag) = c {
-			let (view,loan) = &self.abi.views[tag];
-			let (v,l) = (self.c_go(view), self.c_go(loan));
-			let lower = self.lower(ty,&format!("v{k}_"));
-			let step = format!("v{k}_, loan{k}_, view{k}_ := {name}.Parts_()\nvar value{k}_ {v}\nvar ref{k}_ {l}\nif view{k}_ {{\n\ta_.mode = receiver_\n\tvalue{k}_ = {lower}\n\ta_.mode = argument_\n}} else {{\n\traw_, slot_, err_ := loan{k}_.Acquire_()\n\tif err_ != nil {{ {failed} }}\n\tdefer loan{k}_.Release_(slot_)\n\tref{k}_ = typedRef_[{l}](raw_)\n}}");
-			return (step,format!("C.bool(view{k}_), value{k}_, ref{k}_"));
+			let (view, loan) = &self.abi.views[tag];
+			let (v, l) = (self.c_go(view), self.c_go(loan));
+			let lower = self.lower(ty, &format!("v{k}_"));
+			let step = format!(
+				"v{k}_, loan{k}_, view{k}_ := {name}.Parts_()\nvar value{k}_ {v}\nvar ref{k}_ {l}\nif view{k}_ {{\n\ta_.mode = receiver_\n\tvalue{k}_ = {lower}\n\ta_.mode = argument_\n}} else {{\n\traw_, slot_, err_ := loan{k}_.Acquire_()\n\tif err_ != nil {{ {failed} }}\n\tdefer loan{k}_.Release_(slot_)\n\tref{k}_ = typedRef_[{l}](raw_)\n}}"
+			);
+			return (step, format!("C.bool(view{k}_), value{k}_, ref{k}_"));
 		}
-		let step = format!("raw{k}_, slot{k}_, err{k}_ := {name}.Acquire_()\nif err{k}_ != nil {{ {} }}\ndefer {name}.Release_(slot{k}_)",failed.replace("err_", &format!("err{k}_")));
-		(step,format!("typedRef_[{}](raw{k}_)",self.c_go(c)))
+		let step = format!(
+			"raw{k}_, slot{k}_, err{k}_ := {name}.Acquire_()\nif err{k}_ != nil {{ {} }}\ndefer {name}.Release_(slot{k}_)",
+			failed.replace("err_", &format!("err{k}_"))
+		);
+		(step, format!("typedRef_[{}](raw{k}_)", self.c_go(c)))
 	}
 }
 
 impl Gen<'_> {
-	pub(super) fn conversions_for(&mut self, lent:&Lent) {
-		let abi=self.abi;
-		let p=&abi.prefix;
-		let (ty,stem,label)=match lent {
+	pub(super) fn conversions_for(&mut self, lent: &Lent) {
+		let abi = self.abi;
+		let p = &abi.prefix;
+		let (ty, stem, label) = match lent {
 			Lent::Object(i) => {
-				if !abi.api.objects[*i].traits.clone {return;}
-				let c=abi.object(*i);
-				(Type::Object(*i), abi::stem(&c).to_string(),pascal(self.bare(&c)))
+				if !abi.api.objects[*i].traits.clone {
+					return;
+				}
+				let c = abi.object(*i);
+				(Type::Object(*i), abi::stem(&c).to_string(), pascal(self.bare(&c)))
 			}
-			Lent::Value(t)=>{let stem=abi.value_stem(t);(t.clone(),stem.clone(),pascal(self.bare(&stem)))}
-			Lent::Str=>(Type::Str,format!("{p}_str"),"Str".into()),
-			Lent::Bytes=>(Type::Slice,format!("{p}_buf"),"SliceU8".into()),
+			Lent::Value(t) => {
+				let stem = abi.value_stem(t);
+				(t.clone(), stem.clone(), pascal(self.bare(&stem)))
+			}
+			Lent::Str => (Type::Str, format!("{p}_str"), "Str".into()),
+			Lent::Bytes => (Type::Slice, format!("{p}_buf"), "SliceU8".into()),
 		};
-		let key=format!("borrow_{stem}");
+		let key = format!("borrow_{stem}");
 		self.helper(&key,|g|{
 			let target=g.target(lent);
 			let go=g.go(&ty);

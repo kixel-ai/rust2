@@ -1,5 +1,5 @@
 //! Checked native borrow shapes for differential callers.
-use super::ir::{Access,Api,Arg,Collection,Family,Function,Mutability,Read,Receiver,Type};
+use super::ir::{Access, Api, Arg, Collection, Family, Function, Mutability, Read, Receiver, Type};
 use super::{Owner, Transcript};
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum BackKind {
@@ -370,4 +370,3 @@ pub(super) fn value_stem(t: &Transcript, ty: &Type) -> String {
 		other => panic!("value_stem of {other:?}"),
 	}
 }
-

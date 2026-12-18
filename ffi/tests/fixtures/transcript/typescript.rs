@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use super::refs::{BackKind,TwinShape,held_objects,twin_shape,value_stem};
 use super::ir::{Access, Collection, Family, Int, Mutability, Receiver, Type};
+use super::refs::{BackKind, TwinShape, held_objects, twin_shape, value_stem};
 use super::{
 	Arm, BoundKind, Expr, FnId, Kind, Num, Op, Owner, Pat, Piece, Spec, Step, Transcript, bound, each_expr, unref, walk,
 };
