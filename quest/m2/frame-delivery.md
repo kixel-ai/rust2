@@ -10,12 +10,20 @@ language beside today's call per frame.
 
 ## Plan
 
+Decided 2026-12-18 (advisor, /quest-run): once [mutable containers](/quest/m1/ffi-rs/mut-containers.md)
+lands, if the exporter's `moq_rev` in [moq.toml](/moq.toml) (currently [ad55afde](https://github.com/moq-dev/moq/commit/ad55afde10fea23363751fe1b1426b4db38b6864))
+does not already include [moq's batch API](https://github.com/moq-dev/moq/pull/11927), land
+the shared `moq_rev` pin bump and its 8-language surface/caller updates in a separate
+standalone PR first (leaving the model fixture and build benchmark pins independent). Verify
+`group::Producer::write_batch` and the async wrapper `group::Consumer::read_batch` at that
+pin, then implement the frame-delivery benchmarks, differential tests, and Go/Kotlin
+optimizations in a follow-up PR.
+
 [Frame delivery](/bench/ffi/README.md#frame-delivery) measured what limits the frame path
 and prototyped a batch call each way in moq-net: 2.5x in C and 1.4 to 3x elsewhere, for 9
 to 11 ns a call more than `read_frame` at the live edge. No measured shape nears 100x: moq-net's own write costs 131 ns of Rust's
 199 ns a 100 B frame, a batch 107 ns a frame, and even packing a group into one frame, the
-fastest shape measured, costs 30 ns in Rust, under 10x below C's 285 ns frame at a time. What remains here
-waits for moq-net's group API to have that batch call at the pin.
+fastest shape measured, costs 30 ns in Rust, under 10x below C's 285 ns frame at a time.
 
 Decided 2026-11-29 by the maintainer in the `/quest-run` pick round
 ([#1112](https://github.com/kixel-ai/rust2/pull/1112#issuecomment-7257969481)), replacing
@@ -71,7 +79,7 @@ empty.
 `write_batch` stamps each frame's `created` with the clock as it enters the group, as
 `write_frame` stamps the frame it makes, whatever the caller's `Frame` held.
 
-Once moq has them at the pin and rust2-ffi exports the `&mut Vec<Frame>`:
+Once rust2-ffi exports the pinned API's `&mut Vec<Frame>`:
 
 - Add a batch case to each language's `ffi/moq/bench/export.*`, beside `throughput`, timing
   `read_batch` and the binding's read of the reused `Vec`'s frames together, at 100 B,
@@ -99,10 +107,6 @@ The browser codec needs nothing here: through rust2-wasm it decodes a frame head
 3 ns of the hand-boundary wasm build, amortized over the 50 to 60 headers a call decodes,
 and a call of one group header pays the binding's 76 to 172 ns, which a call per frame
 already pays and a batch amortizes.
-
-## Waiting
-
-- moq-dev/moq: moq-net gains `group::Producer::write_batch(&[Frame])` and `group::Consumer::read_batch(&mut Vec<Frame>, max)`; moq tracks it as [`quest/m3/group-batch-frames.md`](https://github.com/moq-dev/moq/blob/main/quest/m3/group-batch-frames.md). Neither is public at `ad55afde`. Check both in `rs/moq-net/src/model/group.rs` at `moq.toml`'s `moq_rev`.
 
 ## Required
 
