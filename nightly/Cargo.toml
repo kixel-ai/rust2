@@ -41,3 +41,10 @@ opt-level = 3
 # so an edit to the tests rebuilds none of it.
 [profile.dev.package.rust2-step]
 opt-level = 3
+
+# rust2-vm's cache hashes the driver binary and every crate dependency (including
+# sysroot rlibs) on every miss and hit. Unoptimized blake3 turns each invocation
+# into ~0.9s of CPU on macOS; optimizing it cuts cache-hit and replay times by an
+# order of magnitude and never rebuilds on local driver edits.
+[profile.dev.package.blake3]
+opt-level = 3

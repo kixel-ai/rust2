@@ -96,15 +96,11 @@ fn replay() {
 		assert!(err.contains("guest ran"), "{err}");
 	};
 	let selected = &["run"][..];
-	for flags in [
-		selected,
-		&["ru"],
-		&["ru", "--skip", "other"],
-		&["ru", "--skip", "absent"],
-	] {
-		run(exe, flags, "x", false, true, false);
-		run(exe, flags, "x", false, true, true);
-	}
+	// Selection matching is covered by `tiers::selection`. Keep one real miss/hit
+	// replay here so the cache test spends its subprocesses on cache identity and
+	// invalidation rather than repeating selector-only checks.
+	run(exe, selected, "x", false, true, false);
+	run(exe, selected, "x", false, true, true);
 	fs::create_dir(dir.join("part")).unwrap();
 	fs::write(dir.join("part/mod.rs"), "").unwrap();
 	let ambiguous = command(exe, &["run"], "x", false).output().unwrap();
