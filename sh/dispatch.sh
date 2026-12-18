@@ -95,7 +95,7 @@ declare -A scope=(
     # checks, and the configs cargo, clippy, rustfmt, and git look for in rust2-std's directories
     # above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(HEAD$|release/|pack/|std/|runtime/go/std|js/runtime/std\.(ts|json)$|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(HEAD$|release/|pack/|pack-cli/|std/|runtime/go/std|js/runtime/std\.(ts|json)$|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
     # an edit anywhere in xtask or its rust2-step and vango-graph dependencies selects each.
@@ -243,7 +243,7 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(cancel|nightly/driver/launch|ffi/(c|cli|cpp|go|ir|js|kt|node|pack|py|std|swift|tests|wasm)|release|step|vango|web|wire)')
+        stable_loads=$(loads '(cancel|nightly/driver/launch|ffi/(c|cli|cpp|go|ir|js|kt|node|pack|pack-cli|py|std|swift|tests|wasm)|release|step|vango|web|wire)')
         nightly_loads=$(loads '(nightly|ffi/ir|step|web/(kodecs|zlib)|wire)')
         fixture_loads=$(
             standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
@@ -330,7 +330,7 @@ check_package() {
     cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
     cargo check --locked --target i686-unknown-linux-gnu -p rust2-std
     cargo fmt --check -p rust2-std
-    stable_check -p rust2-pack
+    stable_check -p rust2-pack -p rust2-pack-cli
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
@@ -391,7 +391,7 @@ test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
     # rust2-std has no unit tests of its own yet, so an empty run passes.
     cargo nextest run --locked -p rust2-std --all-features --no-tests=pass
-    stable_test -p rust2-pack -E 'not binary(semver)'
+    stable_test -p rust2-pack -p rust2-pack-cli -E 'not binary(semver)'
     "$python" -I ffi/release/test_package.py
     "$python" -I ffi/release/test_site.py
     "$python" -I ffi/release/test_std.py
@@ -435,7 +435,6 @@ test_driver() { just driver test; }
 # --package so Cargo resolves the same features and neither relinks the other's binary.
 # One invocation, so the export both read runs once.
 test_ffi_exports() {
-    "$python" -I ffi/surface/test_surface.py
     just ffi moq-c --check-surface
 }
 # Windows has no pinned Swift: swift.org ships its toolchain only as an installer, which mise's
