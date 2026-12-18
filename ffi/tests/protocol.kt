@@ -109,8 +109,19 @@ private class Script(lines: List<String>) {
 			"meters_first" -> made(a[0], at<Meters>(a[1]).first())
 			"meters_clear" -> at<Meters>(a[0]).clear().let { "ok" }
 			"meter_new" -> made(a[0], Meter.default())
-			"meter_add" -> at<Meter>(a[0]).add(a[1].toULong()).toString()
-			"meter_reset" -> at<Meter>(a[0]).reset().let { "ok" }
+			"meter_add" -> at<MeterRef>(a[0]).add(a[1].toULong()).toString()
+			"meter_reset" -> when (val meter = at<MeterRef>(a[0])) {
+				is Meter -> meter.reset()
+				is BorrowedMeterMut -> meter.reset()
+				is BorrowedMeter -> {
+					try {
+						meter.count()
+					} catch (e: IllegalStateException) {
+						if (e.message?.endsWith(" is closed") == true) throw e
+					}
+					error("meter_reset: a handle a call lent is borrowed exclusively or moved out, or a shared borrow is used as a &mut one")
+				}
+			}.let { "ok" }
 			"drop" -> at<AutoCloseable>(a[0]).close().let { "ok" }
 			"await" -> results.getValue(a[0].toInt()).toString()
 			else -> error("an op Kotlin does not run: $op")

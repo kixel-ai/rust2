@@ -349,7 +349,7 @@ const NO_MANGLE: &str = "#[unsafe(no_mangle)]\n";
 
 /// The `cfg` of a C function only bindings migrated onto `std_ref` call, such as a `_ref`
 /// twin: compiled under `c`, `web`, or `node`, so unmigrated bindings' libraries do not carry it.
-const REF_ABI: &str = "#[cfg(any(feature = \"c\", feature = \"web\", feature = \"node\"))]\n";
+const REF_ABI: &str = "#[cfg(any(feature = \"c\", feature = \"kotlin\", feature = \"web\", feature = \"node\"))]\n";
 
 /// The `cfg` of a legacy C function that has a `_ref` twin: omitted from `--features web` alone
 /// so wasm bundles do not ship dead legacy exports alongside the `_ref` twins JS calls.
