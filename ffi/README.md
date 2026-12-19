@@ -521,8 +521,8 @@ in the [generation benchmark](../bench/generation/README.md).
   by value is, and a `<name>_out` pointer, through which Rust writes what the call left in
   it on every path, its errors included. C keeps what it passed, but for an owned buffer,
   which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned
-  value. C++ takes a reference, Swift an `inout`, and Go a pointer, each
-  assigned what Rust wrote; Kotlin and Python take a `Mut` holding the value, whose
+  value. C++ takes a reference and Swift an `inout`, each
+  assigned what Rust wrote. Go uses checked `RefMut` for non-container values. Kotlin and Python take a `Mut` holding the value, whose
   `value` Rust's write replaces, before any error raises. A record's or enum's `&mut self`
   receiver is one pointer, in and out at once: Rust reads the caller's copy, then frees the
   owned buffers and lists it held and writes what the call left in their place, so C keeps
@@ -1096,7 +1096,7 @@ operations carry what the executor needs of its library's threads.
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
   feature is on and neither `web` nor `c`, whose callers name the functions, is.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
-  so the library has fewer symbols and less code. Go and Swift use the no-feature build. C and C++ require
+  so the library has fewer symbols and less code. Swift uses the no-feature build. Go, C and C++ require
   `--features c` for retainable strings, the `_ref` twins, their value conversions and release
   functions, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and `<prefix>_str_as_ref`.
 
@@ -1828,8 +1828,8 @@ Go builds the simulator's from the same `ios/arm64`. A library a crate ships rat
 system, as winapi's `winapi_<dll>` import libraries for MinGW, is not found where the Go
 links: the release builder exports and builds with `WINAPI_NO_BUNDLED_LIBRARIES=1`, so
 winapi links the system's; Linux and macOS lines exclude Android
-and iOS, which Go also counts as `linux` and `darwin`. The export puts no library there:
-copy it in, as [the release builder](release/README.md) does, without the LLVM bitcode
+and iOS, which Go also counts as `linux` and `darwin`. The export puts no library there.
+Build the generated crate with `--features c` for checked borrows and copy the static library in, as [the release builder](release/README.md) does, without the LLVM bitcode
 (`.llvmbc`, `__LLVM`) that Go refuses, from 1.26.11 and 1.27.4, in an archive a `#cgo` line
 names. To strip unused functions from the linked executable, pass
 `-ldflags=-extldflags=-Wl,-dead_strip` on Apple platforms or
@@ -1945,15 +1945,25 @@ take this one through a `go.work`.
   since cgo gives each its own C types: callers use neither. An **opaque value** is a
   struct of its bytes, `Bytes_`, and `Made_`, true once Rust made it: a zero value panics
   where Rust would read it, and `==` does not compile, since bytes alike need not be
-  equal, so `Equal`, if it has one, is Rust's. A `&mut self` method of an opaque value or a
-  record has a pointer receiver, which it assigns what Rust wrote back; of a data enum, whose
-  interface's methods cannot change the variant, it is a function of the package taking a
-  pointer to it (`LampToggle(&lamp)`).
+  equal, so `Equal`, if it has one, is Rust's.
+- **Borrows** use the export's `rt.Ref[T]` and `rt.RefMut[T]`. An object lends itself
+  with `.AsRef()` or `.AsMut()`. A mutable loan lends a shared one with `.AsRef()`.
+  Use the package function for a borrowed receiver, as in `api.LampToggleRef(lamp)`
+  with a `rt.RefMut[api.Lamp]`. A shared value receiver with no other checked loans
+  can also be called directly, leaving its handles open.
+  For stable Rust storage, `WordAsRef` and `WordAsMut` copy a value. Conversions
+  named `IntoRef` or `IntoMut` consume the handles it contains. Call `Close()` on
+  the owning conversion when done, after all uses of loans derived from it.
+  A returned loan borrows its lender, so closing the lender expires the loan.
+  Use `StrCloneRef` or the corresponding `CloneRef` function for an owned copy.
+  A borrowed error crosses as `rt.LoanError[T]` with the loan in `Value`.
+- **Call-scoped views** use concrete `rt.Arg[T]` parameters. Pass `rt.View(s)` for a
+  `std.Str` or `std.Bytes` read only during the call, or `rt.Loan(r)` for a checked
+  reference. Keep view storage unchanged until the call returns. Borrowed text,
+  bytes and slices returned by Rust are checked loans.
 - [Interned inputs](#interned-inputs) take `std.StaticStr` and `std.StaticBytes` instead of the ordinary text and byte types below.
-- **Bytes** a call takes are a `[]byte`, and text a `std.Str`, each read in place: Go's
-  memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
-  copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
-  holds, are a `std.Bytes`, made from Go's with `std.NewBytes`. One of 512 B or more from Rust
+- **Owned bytes** use `std.Bytes`. Bytes Rust passes a callback are
+  copied into a `[]byte`. Make a `std.Bytes` from Go bytes with `std.NewBytes`. One of 512 B or more from Rust
   reads its buffer in place through `Len`, `At`, `Slice`, `CopyTo`, `Read`, and
   `WriteTo`, and frees it once the GC finds no `Bytes` reaching it, so no Go code holds a
   slice of freed memory; a smaller one is copied, which costs less than lending it. Up to
@@ -1965,7 +1975,7 @@ take this one through a `go.work`.
   thread to reuse, and a goroutine moves between threads, so reading lent bytes at full
   speed can hold up to 64 MiB of RSS per thread the reads ran on. A global allocator that
   returns freed memory, such as [mimalloc](https://crates.io/crates/mimalloc), declared in
-  the exported crate, holds it near what is lent. `Copy()` copies it out. Text Rust returns is copied once into a `std.Str`, and Rust's
+  the exported crate, holds it near what is lent. `Copy()` copies it out. Owned text Rust returns is copied once into a `std.Str`, and Rust's
   freed at the call. A path is a `string`
   of the OS's bytes, which need not be UTF-8. `Option<T>` is `*T`, or for an object its
   pointer, nil for `None`. `Option<Option<T>>` is a `*std.Option[T]`, nil for the outer
@@ -1973,7 +1983,7 @@ take this one through a `go.work`.
   whose zero value is `None`. A `Result` inside another type is a `std.Result[T, E]`, `()`
   either side a `struct{}`: `std.Ok[T, E](v)` or `std.Err[T, E](e)`, read by `Value()` and
   `Err()`, whose zero value is an error of `E`'s zero. An `Arc<T>` of an exported object is
-  its pointer, as `&T` is: a call taking one holds it, as one borrowing it does, and closes
+  its pointer. A call taking one holds it, as one borrowing it does, and closes
   nothing, but Rust moves the value of a handle that owns it into a new `Arc`, so a later
   call on that handle returns an error matching `std.ErrClosed`; one Rust returns owns a
   handle sharing the `Arc`, whose `&mut self` methods return an error matching

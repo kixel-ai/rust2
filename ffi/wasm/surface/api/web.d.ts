@@ -1542,6 +1542,7 @@ export type Packet = {
 export declare function advance(self: std.RefMut<std.Tagged<Packet, "api_Packet">>): void;
 export declare function asRef(value: Packet): std.OwnedRef<std.Tagged<std.DeepReadonly<Packet>, "api_Packet">>;
 export declare function asMut(value: Packet): std.OwnedRefMut<std.Tagged<Packet, "api_Packet">>;
+export declare function cloneRef(self: std.Ref<std.Tagged<std.DeepReadonly<Packet>, "api_Packet">>): Packet;
 
 // PacketBatch.ts
 import * as std from "@rust2/std";

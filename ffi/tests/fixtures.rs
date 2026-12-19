@@ -105,8 +105,7 @@ fn go_target() -> &'static str {
 }
 
 /// The static library Go links of the glue crate `lib` in the export `out`: `host`'s,
-/// unless [`go_target`] is another, built then into `glue` with no binding's feature, as Go
-/// needs only the C ABI.
+/// unless [`go_target`] is another, built then into `glue` with the checked C entry points.
 fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: impl FnOnce() -> PathBuf) -> PathBuf {
 	if go_target() == host() {
 		return host_lib();
@@ -116,7 +115,7 @@ fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: impl FnOnce() -> P
 		.arg(out.join("Cargo.toml"))
 		.arg("--target-dir")
 		.arg(glue)
-		.args(["--target", go_target()])
+		.args(["--target", go_target(), "--features", "c"])
 		.env("RUSTFLAGS", "-D warnings"));
 	glue.join(go_target()).join("debug").join(format!("lib{lib}.a"))
 }
@@ -370,7 +369,7 @@ fn api_go_staticlib() -> &'static Path {
 	static LIB: OnceLock<PathBuf> = OnceLock::new();
 	TESTS.once(&LIB, "api-go", || {
 		go_staticlib(api_export(), &scratch().join("api/glue-go"), "api", || {
-			api_copy_host().staticlib.clone()
+			api_host().staticlib.clone()
 		})
 	})
 }
@@ -539,7 +538,7 @@ fn api_host() -> &'static HostGlue {
 	})
 }
 
-/// The no-feature static library Go and Swift ship with, exercising copy-only string returns.
+/// The no-feature static library Swift ship with, exercising copy-only string returns.
 fn api_copy_host() -> &'static HostGlue {
 	static HOST: OnceLock<HostGlue> = OnceLock::new();
 	TESTS.once(&HOST, "api-copy-host", || {

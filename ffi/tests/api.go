@@ -277,7 +277,7 @@ func channel() {
 		fmt.Printf("nonempty %d\n", nonempty.Len())
 	}
 	fmt.Print("fill")
-	for _, v := range append(must(api.Fill4(ctx, api.NewBatch(), 9)), must(api.Fill2(ctx, api.Pair(), 1))...) {
+	for _, v := range append(must(api.Fill4(ctx, api.NewBatch().AsMut(), 9)), must(api.Fill2(ctx, api.Pair().AsMut(), 1))...) {
 		fmt.Printf(" %d", v)
 	}
 	fmt.Println()
@@ -287,9 +287,9 @@ func channel() {
 	check(errors.Is(c.SendLater(cancelled, std.NewBytes([]byte("eager"))), context.Canceled), "a cancelled call returns its context's error")
 	fmt.Printf("recv %s\n", must(c.Recv(ctx)).Copy())
 	// The send happens at the call, and the future borrows the channel and the tag.
-	fmt.Printf("tagged %s\n", must(c.Tagged(ctx, str("tag"))))
+	fmt.Printf("tagged %s\n", must(c.Tagged(ctx, api.StrAsRef(str("tag")))))
 	fmt.Printf("itemized %d\n", must(c.Itemized(ctx, &[]uint32{1, 2, 3})))
-	fmt.Printf("byte_len %d\n", must(api.ByteLen(ctx, std.NewBytes([]byte("abc")))))
+	fmt.Printf("byte_len %d\n", must(api.ByteLen(ctx, api.SliceU8AsRef(std.NewBytes([]byte("abc"))))))
 	c.Send(std.NewBytes([]byte("sized")))
 	sized, size := must2(c.RecvSized(ctx))
 	fmt.Printf("sized %s %d\n", sized.Copy(), size)
@@ -407,6 +407,45 @@ func localLater(local *api.Local) {
 // types, what a refused call leaves, and what only Go's calls can pass.
 func checks() {
 	{
+		seat := api.Seat{Mark: api.MarkOf(7)}
+		check(must(seat.Count()) == 7 && must(seat.Mark.Count()) == 7, "a shared receiver leaves its handles open")
+		ok(seat.Mark.Close())
+	}
+	{
+		word := api.WordAsRef(api.WordFixed())
+		view := must(api.WordView(word))
+		_, slot, err := view.Acquire_()
+		ok(err)
+		check(errors.Is(word.Close(), std.ErrBorrowed), "a derived call holds its conversion open")
+		view.Release_(slot)
+		ok(word.Close())
+		_, err = api.WordCloneRef(view)
+		check(errors.Is(err, std.ErrClosed), "the loan expires after its conversion closes")
+	}
+	{
+		left := must(api.NewBook(rt.View(str("left")), 10))
+		right := must(api.NewBook(rt.View(str("right")), 20))
+		first, second, pages, err := api.Catalog(left.AsRef(), right.AsRef(), false)
+		ok(err)
+		check(pages == 10 && must(api.BookPagesRef(first)) == pages, "first loan reads the first book")
+		_, _, _, err = api.Catalog(left.AsRef(), right.AsRef(), true)
+		var loan rt.LoanError[rt.Ref[api.Book]]
+		check(errors.As(err, &loan), "borrowed error preserves its type")
+		ok(left.Close())
+		_, err = api.BookPagesRef(first)
+		check(errors.Is(err, std.ErrClosed), "closing the first lender expires its loan")
+		check(second != nil && must(api.BookPagesRef(*second)) == 20 && must(api.BookPagesRef(loan.Value)) == 20, "the optional and error loans have an independent lender")
+		ok(right.Close())
+	}
+	{
+		storage := api.SliceU8AsRef(std.NewBytes([]byte("abc")))
+		arg := rt.Loan(storage)
+		check(must(api.Len(arg)) == 3, "a tagged argument accepts reusable storage")
+		ok(storage.Close())
+		_, err := api.Len(arg)
+		check(errors.Is(err, std.ErrClosed), "a tagged loan checks its storage on every call")
+	}
+	{
 		source := []byte{1, 2}
 		snapshot := std.NewStaticBytes(source)
 		source[0] = 9
@@ -421,7 +460,7 @@ func checks() {
 	check(api.WORD == math.MaxUint, "a 64-bit host has WORD")
 	// An exported error type is returned as itself.
 	{
-		c := api.NewCounter(str("c"), 5)
+		c := must(api.NewCounter(rt.View(str("c")), 5))
 		var e api.Error
 		_, err := c.Add(2000)
 		check(errors.As(err, &e) && e.GoString() == "Overflow", "add returns an api.Error")
@@ -429,12 +468,13 @@ func checks() {
 	}
 	// Refused over a closed mark, the call writes nothing back.
 	{
-		noted := api.ScoreOf(2)
+		noted := api.ScoreAsMut(api.ScoreOf(2))
+		defer noted.Close()
 		by := api.MarkOf(5)
-		check(must(noted.Note(by)) == 2 && noted.Count() == 7, "a note adds its mark")
+		check(must(api.ScoreNoteRef(noted, by)) == 2 && must(api.ScoreCloneRef(noted.AsRef())).Count() == 7, "a note adds its mark")
 		ok(by.Close())
-		_, refused := noted.Note(by)
-		check(refused != nil && noted.Count() == 7, "a refused note leaves the score as it was")
+		_, refused := api.ScoreNoteRef(noted, by)
+		check(refused != nil && must(api.ScoreCloneRef(noted.AsRef())).Count() == 7, "a refused note leaves the score as it was")
 	}
 	// An eager call whose callback cancels its context while it makes its future is never
 	// polled: only the eager half logs.
@@ -501,14 +541,14 @@ func checks() {
 		check(api.ClashCounted(notchCount{}) == 5, "an interface named with a trailing underscore")
 	}
 	// An error Rust returns only boxed is its type.
-	_, err := api.Refuse(str("why"))
+	_, err := api.Refuse(rt.View(str("why")))
 	var refusal *api.Refusal
 	check(errors.As(err, &refusal) && err.Error() == "refused: why", "a boxed error is its type")
 	// Another crate's error crosses as its message.
 	var parse rt.StringError
-	_, err = url.UrlParse(str("no scheme"))
+	_, err = url.UrlParse(rt.View(str("no scheme")))
 	check(errors.As(err, &parse) && parse.Value.String() == "relative URL without a base", "a URL's parse returns its message")
-	_, err = serdejson.JsonParse(str(`{"a":`))
+	_, err = serdejson.JsonParse(rt.View(str(`{"a":`)))
 	check(errors.As(err, &parse), "a JSON parse returns its message")
 	// A draft borrows its ledger exclusively until it closes: the ledger refuses any other
 	// use meanwhile.
@@ -547,7 +587,7 @@ func checks() {
 	}
 	// A block lends a sub-slice in place, and Rust's `None` and empty `Some` stay apart.
 	framed := []uint32{9, 1, 2, 9}
-	check(api.SumU32(framed[1:3]) == 3, "a sub-slice lends only its own items")
+	check(must(api.SumU32(rt.View(framed[1:3]))) == 3, "a sub-slice lends only its own items")
 	edges := api.NumbersEdges()
 	edges.Some = nil
 	check(edges.Reversed().Some == nil, "a nil block in an option is None")
@@ -678,9 +718,9 @@ func closures() {
 	// A callback a failed check stops before the call never reaches Rust, so nothing keeps it.
 	{
 		marker, freed := marked()
-		gone := api.NewCounter(str("gone"), 1)
+		gone := must(api.NewCounter(rt.View(str("gone")), 1))
 		check(gone.Close() == nil, "Close passes")
-		_, err := api.LogCounts(markedLog{marker}, 0, api.NewCounter(str("c"), 1), []*api.Counter{gone})
+		_, err := api.LogCounts(markedLog{marker}, 0, must(api.NewCounter(rt.View(str("c")), 1)).AsRef(), []*api.Counter{gone})
 		check(errors.Is(err, std.ErrClosed), "a closed object a list holds fails the call")
 		released(freed, "a call a check failed releases its callback")
 	}
@@ -773,7 +813,7 @@ func futures() {
 	_, err := api.FoundLater(ctx, 0)
 	var missing *core.IoError
 	check(errors.As(err, &missing), "a future fails with an object")
-	_, err = api.AttemptIo(0, str(""), false)
+	_, err = api.AttemptIo(0, rt.View(str("")), false)
 	var direct *core.IoError
 	check(errors.As(err, &direct), "attempt_io fails")
 	kind := must(missing.Kind())
@@ -792,7 +832,7 @@ func futures() {
 	check(must(shared.Bump()) == 2, "a shared local counts together")
 	check(must(local.Later(ctx)) == 3, "a local's future runs on its home")
 	check(must(api.LocalLater(ctx, 5)) == 10, "a future that is not Send runs on a home")
-	check(must(api.BumpEither(nil, local)) == 4, "a call whose first local is absent runs on its second's home")
+	check(must(api.BumpEither(nil, local.AsRef())) == 4, "a call whose first local is absent runs on its second's home")
 	check(must(local.Visit(func() uint32 { return must(local.Bump()) })) == 5, "a callback on a home calls back into its local")
 	other := api.NewLocal()
 	nested := must(local.Visit(func() uint32 {
@@ -1228,10 +1268,13 @@ func forward() {
 	got = must(channel.Recv(ctx))
 	check(addr(got) == at+1 && got.Len() == 1022, "a slice of a payload sent back is Rust's own")
 	fields := api.ByteFields{Payload: got, Extra: &got, Parts: []std.Bytes{got}, Item: api.ByteItemData{V0: got}}
-	check(api.CheckFields(fields, fields, []api.ByteFields{fields}, []api.ByteFields{fields}) == 16*1022, "lists share Rust ranges")
+	check(must(api.CheckFields(fields, rt.View(fields), []api.ByteFields{fields}, rt.View([]api.ByteFields{fields}))) == 16*1022, "lists share Rust ranges")
 	packet := api.NextPacket(api.Packet{Seq: 1, Payload: got})
 	check(addr(packet.Payload) == at+1 && packet.Payload.Len() == 1022, "a record carries a payload back as Rust's own")
-	packet.Advance()
+	loan := api.PacketAsMut(packet)
+	defer loan.Close()
+	ok(api.PacketAdvanceRef(loan))
+	packet = must(api.PacketCloneRef(loan.AsRef()))
 	check(packet.Seq == 3 && packet.Payload.At(0) == 4 && got.At(0) == 4, "writeback keeps the original bytes alive")
 }
 
@@ -1289,7 +1332,7 @@ func closed() {
 		check(errors.Is(err, std.ErrClosed) && err.Error() == want, fmt.Sprintf("%s: %v", what, err))
 	}
 	// A method, a trait's, and a field's accessors.
-	c := api.NewCounter(str("c"), 1)
+	c := must(api.NewCounter(rt.View(str("c")), 1))
 	check(c.Close() == nil && c.Close() == nil, "Close, then again, passes")
 	_, err := c.Get()
 	isClosed(err, "Counter is closed", "a method of a closed object")
@@ -1300,25 +1343,25 @@ func closed() {
 	tally.Close()
 	_, err = api.NewTally().Equal(tally)
 	isClosed(err, "Tally is closed", "Equal with a closed object")
-	registry := must(api.NewRegistry(api.NewCounter(str("first"), 1)))
+	registry := must(api.NewRegistry(must(api.NewCounter(rt.View(str("first")), 1))))
 	registry.Close()
 	_, err = registry.FirstGet()
 	isClosed(err, "Registry is closed", "a field's getter of a closed object")
 	// A call that fails moves nothing in.
-	second := api.NewCounter(str("second"), 2)
+	second := must(api.NewCounter(rt.View(str("second")), 2))
 	isClosed(registry.FirstSet(second), "Registry is closed", "a field's setter of a closed object")
 	check(must(second.Get()) == 2, "a failed call leaves what it would move")
 
 	// A record's method, whose receiver holds a value only Rust makes: Go's zero value of
 	// one panics before Rust reads it.
 	stamped := api.Stamped{At: api.StampFromMillis(2500), Count: 3}
-	check(stamped.Total() == 5, "a record's method reads the value it holds")
-	check(panics(func() { api.Stamped{Count: 3}.Total() }) == "a zero Stamp, which only Rust makes", "a zero value panics")
+	check(must(api.StampedTotalRef(api.StampedAsRef(stamped))) == 5, "a record's method reads the value it holds")
+	check(panics(func() { api.StampedAsRef(api.Stamped{Count: 3}) }) == "a zero Stamp, which only Rust makes", "a zero value panics")
 
 	// An argument, alone, or nested where the call holds it through its arena.
-	_, err = api.BumpBoth(api.NewTally(), tally)
+	_, err = api.BumpBoth(api.NewTally().AsRef(), tally.AsRef())
 	isClosed(err, "Tally is closed", "a closed argument")
-	open := api.NewCounter(str("open"), 3)
+	open := must(api.NewCounter(rt.View(str("open")), 3))
 	_, err = api.Worth(&[]*api.Counter{open, c}, nil)
 	isClosed(err, "Counter is closed", "a closed object in a list")
 	check(must(open.Get()) == 3, "a failed call leaves the rest of a list")
@@ -1330,7 +1373,7 @@ func closed() {
 	isClosed(err, "Channel is closed", "an async call of a closed object")
 
 	// Moved by a call, plain or boxed, or closed once the callback it was lent to returned.
-	taken := api.NewCounter(str("m"), 0)
+	taken := must(api.NewCounter(rt.View(str("m")), 0))
 	must(taken.IntoLabel(nil))
 	_, err = taken.Get()
 	isClosed(err, "Counter is closed", "a method of a moved object")
@@ -1339,7 +1382,7 @@ func closed() {
 	_, err = tail.Sum()
 	isClosed(err, "Node is closed", "a method of a boxed moved object")
 	var kept *api.Counter
-	must(must(api.NewRegistry(api.NewCounter(str("c"), 0))).Edit(func(counter *api.Counter) bool {
+	must(must(api.NewRegistry(must(api.NewCounter(rt.View(str("c")), 0)))).Edit(func(counter *api.Counter) bool {
 		kept = counter
 		return false
 	}))
@@ -1463,9 +1506,12 @@ func bytes() {
 	body := strings.Repeat("b", 2048)
 	stamp := api.StampFromMillis(1)
 	message := api.NewMessage(&stamp, std.NewBytes([]byte(body)))
-	payload := must(message.PayloadGet())
+	borrowed := must(message.PayloadGet())
+	payload := must(api.SliceU8CloneRef(borrowed))
 	message.Close()
 	runtime.GC()
+	_, err = api.SliceU8CloneRef(borrowed)
+	check(errors.Is(err, std.ErrClosed), "a loan expires with its owner")
 	check(string(payload.Copy()) == body, "bytes an object returned outlive its Close")
 	fmt.Println("bytes ok")
 }
@@ -1555,10 +1601,10 @@ func checked() {
 	invalid(second(api.SumPairs([][]uint32{{1, 2, 3}})), "a triple for a pair fails the call")
 	invalid(second(api.SumTriples([][]uint32{{1, 2}})), "a pair for a triple fails the call")
 	// A HashMap of String keys is Go's own map, both ways.
-	counts := api.WordCounts(str("a b a"))
+	counts := must(api.WordCounts(rt.View(str("a b a"))))
 	check(maps.Equal(counts, map[std.Str]uint32{str("a"): 2, str("b"): 1}), "a HashMap returns as a map")
-	check(api.CountOf(map[std.Str]uint32{str("a"): 3, str("b"): 1}, str("a")) == 3, "a map passes as a HashMap")
-	check(api.CountOf(nil, str("a")) == 0, "a nil map passes as an empty HashMap")
+	check(must(api.CountOf(map[std.Str]uint32{str("a"): 3, str("b"): 1}, rt.View(str("a")))) == 3, "a map passes as a HashMap")
+	check(must(api.CountOf(nil, rt.View(str("a")))) == 0, "a nil map passes as an empty HashMap")
 	// A () error is std.ErrUnit.
 	check(errors.Is(second(api.Halve(3)), std.ErrUnit), "Result<T, ()> returns std.ErrUnit")
 
@@ -1653,11 +1699,11 @@ func broken(which string) {
 		meters := api.NewMeters()
 		first := must(meters.First())
 		ok(meters.Clear())
-		_, err := first.Count()
+		_, err := api.MeterCountRef(first)
 		check(errors.Is(err, std.ErrClosed), "a handle that outlived its lender is closed")
 		panic(err)
 	case "lent moved":
-		must(api.NewRegistry(api.NewCounter(str("c"), 0))).Edit(func(counter *api.Counter) bool {
+		must(api.NewRegistry(must(api.NewCounter(rt.View(str("c")), 0)))).Edit(func(counter *api.Counter) bool {
 			_, err := counter.IntoLabel(nil)
 			check(errors.Is(err, std.ErrBorrowed), "a lent handle moved out is borrowed")
 			panic(err)
@@ -1783,7 +1829,7 @@ func outputs() {
 	home := api.Label{Name: str("home"), At: &api.Point{X: 1, Y: -2}, Ttl: &ttl}
 	fmt.Printf("located %s\n", must(api.Located(ctx, func(context.Context) api.Label { return home })))
 	fmt.Printf("located %s\n", must(api.Located(ctx, func(context.Context) api.Label { return api.Label{} })))
-	counter := api.NewCounter(str("kept"), 41)
+	counter := must(api.NewCounter(rt.View(str("kept")), 41))
 	fmt.Printf("adopted %s\n", must(api.Adopted(ctx, func(context.Context) *api.Counter { return counter })))
 	placed := func(point api.Point, err error) func(context.Context) (api.Point, error) {
 		return func(context.Context) (api.Point, error) { return point, err }

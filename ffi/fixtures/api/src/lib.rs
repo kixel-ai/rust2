@@ -3786,6 +3786,7 @@ pub fn token_slice(id: u32, len: u32, of: u32) -> Bytes {
 }
 
 /// A payload and its sequence number: a record, whose bytes cross in both ways.
+#[derive(Clone)]
 pub struct Packet {
 	pub seq: u32,
 	pub payload: Bytes,

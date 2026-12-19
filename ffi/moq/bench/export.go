@@ -20,6 +20,7 @@ import (
 
 	"moq/kio"
 	"moq/net"
+	"moq/rt"
 
 	"rust2.kixel.ai/std/v2"
 )
@@ -102,7 +103,7 @@ func createTrack(broadcast *net.BroadcastProducer, name string) *net.TrackProduc
 	micro := net.TimescaleMICRO()
 	timed := must(net.TrackInfoDefault().WithTimescale(&micro))
 	info := must(timed.WithMaxAge(nil))
-	return must(broadcast.CreateTrack(must(std.StrOf(name)), info))
+	return must(broadcast.CreateTrack(rt.View(must(std.StrOf(name))), info))
 }
 
 // subscribe subscribes to track.
@@ -354,7 +355,7 @@ func round(measured bool) []result {
 		reader := must(subscriber.RecvGroup(ctx))
 		go func() { read <- must(reader.ReadFrame(ctx)) }()
 		runtime.Gosched()
-		check(first.Write(frame))
+		check(first.Write(rt.View(frame)))
 		group := must(first.Finish())
 		<-read
 		value := frameAt(at, frame)
@@ -386,7 +387,7 @@ func round(measured bool) []result {
 			micros++
 			first := must(track.AppendFrame(net.FrameInfo{Timestamp: at, Size: uint64(frame.Len())}))
 			<-permits
-			check(first.Write(frame))
+			check(first.Write(rt.View(frame)))
 			group := must(first.Finish())
 			value := frameAt(at, frame)
 			for i := 1; i < frames; i++ {

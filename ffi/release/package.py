@@ -1888,9 +1888,8 @@ def defined(listing):
 
 def c_abi(export, target, features=()):
     """The C ABI's symbols, as the object format spells them: each C function the export's
-    `exports.txt` lists that no feature gates or one of `features` builds, as a static library
-    builds with none but the C and C++ one's `c`, a binding's entry points the header leaves out
-    included."""
+    `exports.txt` lists that no feature gates or one of `features` builds, including the checked borrow
+    entry points when building a C, C++ or Go archive with `c`."""
     listed = Path(export) / "exports.txt"
     if not listed.is_file():
         raise SystemExit(f"{export} has no exports.txt: export it again with this rust2-ffi")
@@ -3185,7 +3184,8 @@ def staticlib(manifest, crate, lib, target, env=None, config=()):
     built = run(*(["cargo-zigbuild"] if linux else ["cargo"]), "rustc", "--color", "never", "--locked", "--release",
                 "--manifest-path", crate, "--target", f"{target}.{GLIBC}" if linux else target,
                 "--target-dir", target_dir, *wheel_host_timings(target), *config,
-                "--lib", "--crate-type", "staticlib", "--", "--print=native-static-libs",
+                "--lib", "--crate-type", "staticlib", *(["--features", "c"] if target in GO_TARGETS else []),
+                "--", "--print=native-static-libs",
                 cwd=Path(manifest).resolve().parent, env={**os.environ, **(env or {})},
                 capture_output=True, encoding="utf-8")
     sys.stderr.write(built.stderr)
@@ -3251,7 +3251,7 @@ def go_library(args, export_dir, lib, target, library, native, out):
         if "windows-gnu" not in target:
             nm = llvm_tool(args.manifest_path, "llvm-nm")
             symbols = defined(output(nm, "--extern-only", "--no-llvm-bc", "-P", library))
-            private = sorted(symbols - c_abi(export_dir, target))
+            private = sorted(symbols - c_abi(export_dir, target, ("c",)))
             digest = hashlib.sha256(library.read_bytes()).hexdigest()[:16]
             pairs = Path(tmp) / "compact.txt"
             pairs.write_text("".join(f"{old} .{digest}.{i:x}\n" for i, old in enumerate(private)), encoding="utf-8")
@@ -3330,8 +3330,9 @@ def build(args):
                                             config=line_tables(crate))
                 with tempfile.TemporaryDirectory() as work:
                     # Hidden once, as the Swift package's and the Go module's.
-                    library = isolated(library, c_abi(through, target), native, lib, target, args.manifest_path,
-                                       through, Path(work))
+                    features = ("c",) if target in GO_TARGETS else ()
+                    library = isolated(library, c_abi(through, target, features), native, lib, target,
+                                       args.manifest_path, through, Path(work))
                     static = out / "static" / target
                     static.mkdir(parents=True)
                     shutil.copy(library, static)
@@ -3348,7 +3349,7 @@ def build(args):
                 with tempfile.TemporaryDirectory() as work:
                     # Hidden once, as the Go module's, but on Windows (`hide`).
                     if "windows" not in target:
-                        library = isolated(library, c_abi(through, target), native, lib, target, args.manifest_path,
+                        library = isolated(library, c_abi(through, target, ("c",)), native, lib, target, args.manifest_path,
                                            through, Path(work))
                     go_library(args, through, lib, target, library, native, out)
         # The crates the Kotlin binding's libraries link, which Maven serves beside them.

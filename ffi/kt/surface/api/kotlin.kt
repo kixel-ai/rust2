@@ -70,10 +70,6 @@ data class Stamped(@get:kotlin.jvm.JvmName("getAt-kotlin") val at: api.Stamp, @g
 data class CancellationError(@get:kotlin.jvm.JvmName("getCode") val code: kotlin.UInt) {
 	companion object {}
 }
-data class Packet(@get:kotlin.jvm.JvmName("getSeq") val seq: kotlin.UInt, val payload: rust2.std.Bytes) {
-	fun advance(): api.Packet
-	companion object {}
-}
 data class PacketBatch(val packet: api.Packet, val parts: kotlin.collections.List<rust2.std.Str>, @get:kotlin.jvm.JvmName("getTail") val tail: kotlin.UShortArray) {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
@@ -289,6 +285,10 @@ class Loose internal constructor() {
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.UInt, tag: kotlin.UInt): api.Loose
 	}
+}
+data class Packet(@get:kotlin.jvm.JvmName("getSeq") val seq: kotlin.UInt, val payload: rust2.std.Bytes) {
+	fun advance(): api.Packet
+	companion object {}
 }
 data class ByteFields(val payload: rust2.std.Bytes, val extra: rust2.std.Bytes?, val parts: kotlin.collections.List<rust2.std.Bytes>, val item: api.ByteItem)
 data class PairSizeU8(val left: api.Size, @get:kotlin.jvm.JvmName("getRight") val right: kotlin.UByte) {

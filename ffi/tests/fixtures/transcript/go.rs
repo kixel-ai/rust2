@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use super::ir::{Access, Collection, Family, Int, Mutability, Receiver, Type};
+use super::refs::{BackKind, held_objects, twin_shape, value_stem};
 use super::{Arm, BoundKind, Expr, FnId, Kind, Op, Pat, Piece, Spec, Step, Transcript, each_expr, unref, walk};
 
 const LANGUAGE: &str = "Go";
@@ -20,6 +21,11 @@ const MODULE: &str = "api";
 /// Helpers the script calls, each for a value Go shapes apart from Rust, or a check Rust
 /// makes that Go does not.
 const PRELUDE: &str = r#"
+func copyOption_[A,B any](v *A, clone func(A)(B,error)) *B {
+ if v==nil {return nil}
+ return ptr_(must_(clone(*v)))
+}
+
 // must_ is v, or a panic on err.
 func must_[T any](v T, err error) T {
 	if err != nil {
@@ -271,6 +277,8 @@ func rem_[T integer_](a, b T) T {
 /// The Go file of `t`'s script.
 pub(crate) fn emit(t: &Transcript) -> String {
 	let mut e = Emitter {
+		held: held_objects(&t.api),
+		borrowed: BTreeSet::new(),
 		t,
 		depth: 1,
 		fresh: 0,
@@ -439,6 +447,8 @@ struct Made {
 }
 
 struct Emitter<'t> {
+	held: Vec<bool>,
+	borrowed: BTreeSet<String>,
 	t: &'t Transcript,
 	depth: usize,
 	fresh: usize,
@@ -669,6 +679,9 @@ impl Emitter<'_> {
 		match pat {
 			Pat::Name(name, _) if self.used.contains(name) => {
 				let name = self.ident(name);
+				if self.borrowed.contains(v) {
+					self.borrowed.insert(name.clone());
+				}
 				match unref(ty).base() {
 					// Of the enum's interface, not a variant's struct, so a `&mut self` method
 					// may write back another variant.
@@ -763,7 +776,12 @@ impl Emitter<'_> {
 	}
 
 	/// What `v`, an `Option` of `inner`, holds: a handle is its own pointer.
-	fn deref(&self, v: &str, inner: &Type) -> String {
+	fn deref(&mut self, v: &str, inner: &Type) -> String {
+		if self.borrowed.contains(v) {
+			let d = format!("(*{v})");
+			self.borrowed.insert(d.clone());
+			return d;
+		}
 		match inner.base() {
 			Type::Object(_) => v.to_string(),
 			_ => format!("(*{v})"),
@@ -830,6 +848,25 @@ impl Emitter<'_> {
 	/// `v`, a value of `ty`, as a string the way Rust formats it with `spec`.
 	fn show(&mut self, v: &str, ty: &Type, spec: Spec, out: &mut String) -> String {
 		let ty = unref(ty).base().clone();
+		let cloned;
+		let v = if self.borrowed.contains(v) {
+			let name = self.t.type_name(LANGUAGE, &ty);
+			cloned = self
+				.hoist(
+					&format!("api.{name}CloneRef({v})"),
+					std::slice::from_ref(&ty),
+					true,
+					Failure::Panic,
+					true,
+					out,
+				)
+				.values
+				.remove(0);
+			self.lent(&cloned);
+			&cloned
+		} else {
+			v
+		};
 		let fmt = self.std("fmt");
 		match spec {
 			Spec::Hex(width) => {
@@ -1057,6 +1094,14 @@ impl Emitter<'_> {
 				let values: Vec<String> = (fields.iter().zip(&named))
 					.map(|(f, (name, ty))| {
 						let v = self.value(f, ty, out);
+						// A record can move into reference storage, consuming even Copy handles.
+						if let Type::Object(i) = ty
+							&& self.t.api.objects[*i].copy
+							&& matches!(f.kind, Kind::Var(_))
+						{
+							let clone = self.t.member(LANGUAGE, ty, "Clone");
+							return format!("{name}: must_({v}.{clone}())");
+						}
 						self.moved(&v);
 						format!("{name}: {v}")
 					})
@@ -1175,6 +1220,10 @@ impl Emitter<'_> {
 			}
 			Kind::Clone(inner) => {
 				let v = self.expr(inner, out);
+				if self.borrowed.contains(&v) {
+					let name = self.named_type(inner.ty.base());
+					return format!("must_({name}CloneRef({v}))");
+				}
 				match unref(&inner.ty).base() {
 					Type::Object(_) => {
 						self.lent(&v);
@@ -1200,6 +1249,11 @@ impl Emitter<'_> {
 				}
 				Type::Option(item) => {
 					let v = self.expr(inner, out);
+					if self.borrowed.contains(&v) {
+						let r = format!("some_({v})");
+						self.borrowed.insert(r.clone());
+						return r;
+					}
 					match item.base() {
 						Type::Object(_) => {
 							self.moved(&v);
@@ -1619,8 +1673,25 @@ impl Emitter<'_> {
 			}
 			v
 		});
+		let twin = twin_shape(&self.t.api, &self.held, f, Some(id.owner));
+		let mut writebacks = Vec::new();
 		let mut values = Vec::new();
-		for (arg, param) in args.iter().zip(&f.params) {
+		for (i, (arg, param)) in args.iter().zip(&f.params).enumerate() {
+			if let Some((m, view, ty)) = twin.as_ref().and_then(|t| t.param_ref[i].as_ref()) {
+				let v = self.value(arg, &param.ty, out);
+				self.lent(&v);
+				if *view {
+					values.push(format!("{}.View({v})", self.rt()));
+				} else if self.borrowed.contains(&v) {
+					values.push(v);
+				} else if matches!(ty, Type::Object(_)) {
+					let access = if *m == Mutability::Mut { "AsMut" } else { "AsRef" };
+					values.push(format!("{v}.{access}()"));
+				} else {
+					values.push(self.loan(&v, ty, *m, &mut writebacks, out));
+				}
+				continue;
+			}
 			if written(&param.ty) {
 				// A value passed for `&mut`, which the call writes back through its pointer.
 				let Kind::Var(name) = &arg.kind else {
@@ -1642,7 +1713,32 @@ impl Emitter<'_> {
 			}
 			values.push(v);
 		}
-		self.call_with(*id, receiver, values, failure, kept, out)
+		let made = self.call_with(*id, receiver, values, failure, kept, out);
+		for line in writebacks {
+			self.line(out, &line);
+		}
+		made
+	}
+
+	fn loan(&mut self, v: &str, ty: &Type, m: Mutability, writebacks: &mut Vec<String>, out: &mut String) -> String {
+		let name = ref_name(self.t, ty);
+		let r = self.fresh("loan");
+		let mut handles = Vec::new();
+		self.t.api.handles(ty, &mut handles, &mut Vec::new());
+		let verb = if handles.is_empty() { "As" } else { "Into" };
+		let access = if m == Mutability::Mut { "Mut" } else { "Ref" };
+		let call = format!("api.{name}{verb}{access}({v})");
+		let call = if fails(self.t, ty) {
+			format!("must_({call})")
+		} else {
+			call
+		};
+		self.line(out, &format!("{r} := {call}"));
+		self.drops.push(format!("done_({r}.Close())"));
+		if m == Mutability::Mut {
+			writebacks.push(format!("{v} = must_(api.{name}CloneRef({r}.AsRef()))"));
+		}
+		r
 	}
 
 	/// The call of `id` on `receiver` with `args`, each already Go, made.
@@ -1656,7 +1752,9 @@ impl Emitter<'_> {
 		out: &mut String,
 	) -> Made {
 		let f = self.t.function(id);
-		let name = self.t.name(LANGUAGE, id).to_string();
+		let mut name = self.t.name(LANGUAGE, id).to_string();
+		let twin = twin_shape(&self.t.api, &self.held, f, Some(id.owner));
+		let mut writebacks = Vec::new();
 		if f.future {
 			let context = self.std("context");
 			args.insert(0, format!("{context}.Background()"));
@@ -1665,6 +1763,22 @@ impl Emitter<'_> {
 		let written = f.receiver == Some(Receiver::Mut)
 			&& matches!(self.t.owner(id), Some(Type::Enum(i)) if !self.t.api.enums[i].variants.iter().all(|v| v.fields.is_empty()));
 		let target = match receiver {
+			Some(r) if self.borrowed.contains(&r) => {
+				let ty = self.t.owner(id).unwrap();
+				name = format!("{}{name}Ref", self.t.type_name(LANGUAGE, &ty));
+				args.insert(0, r);
+				self.package(&f.home.krate.clone())
+			}
+			Some(r)
+				if twin
+					.as_ref()
+					.and_then(|t| t.receiver_ref.as_ref())
+					.is_some_and(|(_, ty)| !matches!(ty, Type::Object(_))) =>
+			{
+				let (m, ty) = twin.as_ref().unwrap().receiver_ref.as_ref().unwrap();
+				args.insert(0, self.loan(&r, ty, *m, &mut writebacks, out));
+				self.package(&f.home.krate.clone())
+			}
 			Some(r) if written => {
 				args.insert(0, format!("&{r}"));
 				self.package(&f.home.krate.clone())
@@ -1681,6 +1795,32 @@ impl Emitter<'_> {
 		let errs = self.errs(id);
 		let mut made = self.hoist(&call, &types, errs, failure, kept, out);
 		made.tuple = matches!(f.ok, Type::Tuple(_));
+		if kept && let Some(tw) = twin {
+			for (v, back) in made.values.iter_mut().zip(tw.returns) {
+				let Some((kind, optional)) = back else { continue };
+				let name = match kind {
+					BackKind::Str => "Str".into(),
+					BackKind::Bytes => "SliceU8".into(),
+					BackKind::Value(ty) => ref_name(self.t, &ty),
+					BackKind::Object => {
+						self.handles.remove(v);
+						self.borrowed.insert(v.clone());
+						continue;
+					}
+				};
+				let x = self.fresh("copy");
+				let expr = if optional {
+					format!("copyOption_({v},api.{name}CloneRef)")
+				} else {
+					format!("must_(api.{name}CloneRef({v}))")
+				};
+				self.line(out, &format!("{x} := {expr}"));
+				*v = x;
+			}
+		}
+		for line in writebacks {
+			self.line(out, &line);
+		}
 		made
 	}
 
@@ -1691,6 +1831,7 @@ impl Emitter<'_> {
 		let f = self.t.function(id);
 		let receiver = f.receiver.is_some() && self.t.owner(id).is_some_and(|o| fails(self.t, &o));
 		f.err.is_some()
+			|| twin_shape(&self.t.api, &self.held, f, Some(id.owner)).is_some()
 			|| f.future
 			|| receiver
 			|| f.params.iter().any(|p| fails(self.t, &p.ty))
@@ -2012,4 +2153,17 @@ fn bytes(b: &[u8]) -> String {
 	}
 	out.push('"');
 	out
+}
+
+fn ref_name(t: &Transcript, ty: &Type) -> String {
+	if matches!(ty, Type::Record(_) | Type::Enum(_)) {
+		return t.type_name(LANGUAGE, ty).to_owned();
+	}
+	value_stem(t, ty)
+		.split('_')
+		.map(|s| {
+			let mut c = s.chars();
+			c.next().unwrap().to_ascii_uppercase().to_string() + c.as_str()
+		})
+		.collect()
 }
