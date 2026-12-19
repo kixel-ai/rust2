@@ -4753,6 +4753,124 @@ fn fetches_missing_git_checkout_once() {
 }
 
 #[test]
+fn cargo_message_format() {
+	let h = Harness::small_app("[lib]\ndoc=false\n", "pub fn f(){let unused=1;}", |root| {
+		fs::remove_file(root.join("app/build.rs")).unwrap();
+	});
+	let compare = |format: &str, success: bool| {
+		let args = ["build", "-p", "app", "--lib", "--message-format", format];
+		let stock = cargo().current_dir(&h.root).args(args).output().unwrap();
+		let actual = h.command(&args).arg("--allow-warnings").output().unwrap();
+		let records = |output: Output| {
+			assert_eq!(
+				output.status.success(),
+				success,
+				"{}",
+				String::from_utf8_lossy(&output.stderr)
+			);
+			String::from_utf8(output.stdout)
+				.unwrap()
+				.lines()
+				.map(|line| {
+					let mut record: serde_json::Value = serde_json::from_str(line).unwrap();
+					if let Some(files) = record.get_mut("filenames").and_then(serde_json::Value::as_array_mut) {
+						for file in files {
+							let path = Path::new(file.as_str().unwrap());
+							assert!(path.is_file(), "{}", path.display());
+							*file = serde_json::json!(path.extension().unwrap().to_str().unwrap());
+						}
+					}
+					record
+				})
+				.collect::<Vec<_>>()
+		};
+		assert_eq!(records(actual), records(stock));
+	};
+	compare("json", true);
+	compare("json,json-diagnostic-rendered-ansi", true);
+	fs::remove_dir_all(h.root.join("target/vango")).unwrap();
+	compare("json", true);
+	compare("json-render-diagnostics", true);
+	fs::write(h.root.join("app/src/lib.rs"), "compile_error!(\"broken\");").unwrap();
+	compare("json", false);
+	fs::write(h.root.join("app/src/lib.rs"), "pub fn f()->u32{false}").unwrap();
+	compare("json", false);
+	compare("json,json-diagnostic-short", false);
+}
+
+#[test]
+fn cargo_message_format_conflicts() {
+	for format in [
+		"json,json",
+		"short,json-diagnostic-short",
+		"json-render-diagnostics,human",
+	] {
+		let args = ["build", "--message-format", format];
+		let expected = cargo().args(args).output().unwrap();
+		let actual = Command::new(env!("CARGO_BIN_EXE_vango")).args(args).output().unwrap();
+		assert!(!actual.status.success());
+		assert_eq!(
+			String::from_utf8(actual.stderr).unwrap(),
+			String::from_utf8(expected.stderr).unwrap()
+		);
+	}
+}
+
+#[test]
+fn cargo_message_format_test_executables() {
+	let h = Harness::small_app(
+		"",
+		r#"#[test] fn passes(){std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();}"#,
+		|root| {
+			fs::remove_file(root.join("app/build.rs")).unwrap();
+			fs::remove_file(root.join("app/src/main.rs")).unwrap();
+			fs::write(root.join("app/tests/custom.rs"), "#[test] fn integration(){}").unwrap();
+		},
+	);
+	let args = [
+		"test",
+		"--no-run",
+		"-p",
+		"app",
+		"--lib",
+		"--test",
+		"custom",
+		"--message-format=json",
+	];
+	let compare = |out: Output| {
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		let mut targets = Vec::new();
+		for line in String::from_utf8(out.stdout).unwrap().lines() {
+			let mut msg: serde_json::Value = serde_json::from_str(line).unwrap();
+			if msg["profile"]["test"] != true {
+				continue;
+			}
+			let executable = msg["executable"].take();
+			let listed = Command::new(executable.as_str().unwrap())
+				.env_remove("VANGO_TEST_ID")
+				.arg("--list")
+				.output()
+				.unwrap();
+			assert!(listed.status.success(), "{}", String::from_utf8_lossy(&listed.stderr));
+			msg["listed"] = String::from_utf8(listed.stdout).unwrap().into();
+			let run = Command::new(executable.as_str().unwrap())
+				.env_remove("VANGO_TEST_ID")
+				.output()
+				.unwrap();
+			assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
+			assert!(Path::new(executable.as_str().unwrap()).is_file());
+			assert_eq!(msg["filenames"].take(), serde_json::json!([executable]));
+			targets.push(msg);
+		}
+		targets.sort_by_key(|target| target["target"]["name"].to_string());
+		targets
+	};
+	let stock = compare(cargo().current_dir(&h.root).args(args).output().unwrap());
+	assert_eq!(stock.len(), 2);
+	assert_eq!(compare(h.vango(&args)), stock);
+}
+
+#[test]
 fn bootstrap_switches_warm_libtest_and_matches_cargo() {
 	let h = Harness::test_workspace(|_| {});
 	fs::create_dir_all(h.root.join(".cargo")).unwrap();

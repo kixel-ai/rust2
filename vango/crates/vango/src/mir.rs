@@ -156,7 +156,7 @@ impl Driver {
 		action: &mut Action,
 		mut invocation: Invocation,
 		deps: &[DepView],
-		unit: &crate::unit::Unit,
+		index: usize,
 	) -> Result<Built> {
 		let layout = context.layouts.get(crate::unit::CompileKind::Target);
 		let inputs = Inputs {
@@ -209,13 +209,14 @@ impl Driver {
 		let (status, cpu) = vango_cache::wait(&mut command.spawn()?)?;
 		drop(token);
 		action.cpu(cpu);
-		let warned = exec::replay(&fs::read(&log)?, None)?;
+		let warned = context.replay(index, &fs::read(&log)?, None)?;
 		let guest = log.with_extension("guest");
 		if guest.try_exists()? {
 			std::io::copy(&mut fs::File::open(guest)?, &mut std::io::stderr().lock())?;
 		}
 		// Emit a whole report under one stdout lock, including a failing guest's report.
 		let text = fs::read_to_string(report).context("MIR driver produced no report")?;
+		let unit = &context.session.graph.units[index];
 		let package = &context.session.workspace.package(&unit.package).name;
 		let target = &unit.target.name;
 		if !text.is_empty() {

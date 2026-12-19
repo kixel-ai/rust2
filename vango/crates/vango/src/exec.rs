@@ -121,6 +121,7 @@ pub(crate) struct Ctx<'a> {
 	/// Set once a unit fails, so units still waiting for a job token give up instead of running.
 	failed: AtomicBool,
 	pub splicer: Splicer,
+	pub messages: crate::message::Messages,
 }
 
 /// A unit that gave up its local run because another unit failed first.
@@ -141,6 +142,8 @@ pub fn mountable(session: &Session, unit: &Unit) -> bool {
 	let rustdoc = (unit.mode == Mode::Doctest).then(|| env::var("RUSTDOCFLAGS").unwrap_or_default());
 	// User remaps and rustc's relative rpaths need the original directory layout.
 	session.command != crate::unit::Command::Bench
+ // Cargo clients execute published tests without Vango's mount namespace.
+ && !(unit.mode == Mode::Test && session.messages_enabled())
 		&& (unit.profile.incremental || matches!(unit.mode, Mode::Test | Mode::Doctest))
 		&& session.workspace.is_local(&unit.package)
 		&& !unit.profile.rpath
@@ -214,6 +217,12 @@ pub fn run(session: &Session, common: &crate::Common) -> Result<Outputs> {
 		let mut summary = summary.into_inner().expect("summary lock poisoned");
 		summary.incomplete |= result.is_err();
 		summary.publish();
+	}
+	if session.messages_enabled() {
+		println!(
+			"{}",
+			serde_json::json!({"reason":"build-finished","success":result.is_ok()})
+		);
 	}
 	result
 }
@@ -342,6 +351,7 @@ fn schedule_graph(
 		toolchain,
 		failed: AtomicBool::new(false),
 		splicer: Splicer::new(session)?,
+		messages: crate::message::Messages::default(),
 	};
 	// A splice that fails leaves its edited units stale, so building again without splicing
 	// rebuilds them and everything that depends on them.
@@ -369,6 +379,7 @@ fn schedule_graph(
 				}
 			}
 			// The rerun accounts for every action again.
+			context.messages = crate::message::Messages::default();
 			session.trace.reset();
 			if let Some(summary) = context.summary {
 				*summary.lock().expect("summary lock poisoned") = Summary::default();
@@ -376,9 +387,18 @@ fn schedule_graph(
 		}
 	})()
 	.and_then(|(built, tests, links)| {
-		uplift(&context, |root| Some(&built[root]))?;
+		let mut published = uplift(&context, |root| Some(&built[root]))?;
+		if session.messages_enabled() {
+			for test in &tests {
+				published.insert(test.unit, vec![test.publish()?]);
+			}
+		}
+		context.emit(|i| Some(&built[i]), &published);
 		Ok((built, tests, links))
 	});
+	if scheduled.is_err() {
+		context.emit(|_| None, &Default::default());
+	}
 	let uploads = cache.drain();
 	let (built, tests, links) = scheduled?;
 	uploads?;
@@ -564,18 +584,21 @@ fn schedule(context: &Ctx) -> Result<Vec<Arc<Built>>> {
 	});
 
 	if let Some(failure) = failure {
+		let mut published = Default::default();
 		if context.session.keep_going {
 			// A pipelined library can finish before a dependency fails during codegen.
-			if let Err(error) = uplift(context, |root| {
+			match uplift(context, |root| {
 				let output = built[root].as_deref()?;
 				link::closure(units, root)
 					.iter()
 					.all(|&dep| built[dep].is_some())
 					.then_some(output)
 			}) {
-				eprintln!("error: {error:#}");
+				Ok(files) => published = files,
+				Err(error) => eprintln!("error: {error:#}"),
 			}
 		}
+		context.emit(|i| built[i].as_deref(), &published);
 		return Err(failure);
 	}
 	built
@@ -664,7 +687,7 @@ fn compile(
 		&& let Some(driver) = &session.mir
 	{
 		let invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, None)?;
-		return driver.run(context, action, invocation, deps, unit);
+		return driver.run(context, action, invocation, deps, index);
 	}
 	let mounts = context.mounts_for(unit);
 	let mut invocation = rustc::compile(session, &context.layouts, index, meta, deps, primary, mounts)?;
@@ -679,7 +702,7 @@ fn compile(
 			.env
 			.insert(link::PRELINK.into(), serde_json::to_string(&group)?);
 	}
-	let render = |line: &str| render(line, mounts);
+	let render = |line: &str| context.render(index, line, mounts);
 	let layout = context.layouts.get(unit.kind);
 	let out = layout.out_dir(unit, &package.name, meta, session.workspace.is_local(&unit.package));
 	let out_dir = out.dir();
@@ -829,7 +852,7 @@ fn compile(
 	if let Some(fresh) = fresh {
 		action.inputs = Some(fresh.inputs.clone());
 		splice::remember(context, index, meta, &inputs, &fresh.inputs)?;
-		let warned = replay(&fresh.output, mounts)?;
+		let warned = context.replay(index, &fresh.output, mounts)?;
 		publish_metadata(action)?;
 		return Ok(Built {
 			digest: fresh.digest,
@@ -905,7 +928,7 @@ fn compile(
 		Lookup::Hit(restored) => {
 			action.inputs = Some(restored.inputs.clone());
 			let diagnostics = inputs.roots().expand(&restored.diagnostics);
-			let warned = replay(&diagnostics, mounts)?;
+			let warned = context.replay(index, &diagnostics, mounts)?;
 			publish_metadata(action)?;
 			let files = restored.files;
 			let digest = files_digest(out_dir, &files)?;
@@ -1597,54 +1620,17 @@ fn clippy_config(invocation: &rustc::Invocation, package_dir: &Path) -> Result<D
 	Ok(hasher.finalize())
 }
 
-/// Print rustc's rendered diagnostics as Cargo does, passing through anything else.
-pub(crate) fn render(line: &str, mounts: Option<&Mounts>) -> Option<PathBuf> {
-	let mut host = Vec::new();
-	let line = if let Some(mounts) = mounts {
-		mounts.rewrite(line.as_bytes(), &mut host, false);
-		std::str::from_utf8(&host).unwrap_or(line)
-	} else {
-		line
-	};
-	#[derive(serde::Deserialize)]
-	struct Message {
-		#[serde(rename = "$message_type")]
-		kind: Option<String>,
-		rendered: Option<String>,
-		artifact: Option<PathBuf>,
-	}
-	if line.trim_start().starts_with('{')
-		&& let Ok(message) = serde_json::from_str::<Message>(line)
-	{
-		match message.kind.as_deref() {
-			Some("artifact") => return message.artifact,
-			None | Some("diagnostic") => {
-				if let Some(rendered) = message.rendered {
-					eprint!("{rendered}");
-				}
-			}
-			_ => {}
-		}
-		return None;
-	}
-	eprintln!("{line}");
-	None
-}
-
-pub(crate) fn replay(diagnostics: &[u8], mounts: Option<&Mounts>) -> Result<bool> {
-	for line in String::from_utf8_lossy(diagnostics).lines() {
-		render(line, mounts);
-	}
-	warned(diagnostics)
-}
-
 pub(crate) fn warned(diagnostics: &[u8]) -> Result<bool> {
 	Ok(DiagnosticPolicy::DenyWarnings.evaluate(diagnostics)? == DiagnosticOutcome::DeniedWarnings)
 }
 
 /// Copy root binaries and libraries out of `deps/` to `<profile>/` (examples to `examples/`) under
 /// their unhashed names, as Cargo's uplift does.
-fn uplift<'a>(context: &Ctx, built: impl Fn(usize) -> Option<&'a Built>) -> Result<()> {
+fn uplift<'a>(
+	context: &Ctx,
+	built: impl Fn(usize) -> Option<&'a Built>,
+) -> Result<std::collections::HashMap<usize, Vec<PathBuf>>> {
+	let mut published = std::collections::HashMap::<usize, Vec<PathBuf>>::new();
 	let session = context.session;
 	for root in &session.graph.roots {
 		let unit = &session.graph.units[*root];
@@ -1700,9 +1686,10 @@ fn uplift<'a>(context: &Ctx, built: impl Fn(usize) -> Option<&'a Built>) -> Resu
 			if fs::hard_link(&from, &dest).is_err() {
 				fs::copy(&from, &dest)?;
 			}
+			published.entry(*root).or_default().push(dest);
 		}
 	}
-	Ok(())
+	Ok(published)
 }
 
 /// Each unit's `-C metadata` hash: its identity and its dependencies' hashes.
@@ -1770,13 +1757,8 @@ pub fn unit_graph(session: &Session) -> serde_json::Value {
 			let profile = &unit.profile;
 			serde_json::json!({
 				"pkg_id": unit.package.repr,
-				"target": {
-					"kind": unit.target.kind.iter().map(|k| k.to_string()).collect::<Vec<_>>(),
-					"crate_types": unit.target.crate_types.iter().map(|k| k.to_string()).collect::<Vec<_>>(),
-					"name": unit.target.name,
-					"src_path": unit.target.src_path,
-				},
-				"profile": {
+				"target": unit.target,
+			"profile": {
 					"name": profile.name,
 					"opt_level": profile.opt_level,
 					"lto": match profile.lto {
@@ -1786,13 +1768,7 @@ pub fn unit_graph(session: &Session) -> serde_json::Value {
 						Lto::Off => "off".into(),
 					},
 					"codegen_units": profile.codegen_units,
-					"debuginfo": match profile.debuginfo.level() {
-						Debug::None => serde_json::json!(0),
-						Debug::Limited => serde_json::json!(1),
-						Debug::Full => serde_json::json!(2),
-						Debug::LineDirectivesOnly => serde_json::json!("line-directives-only"),
-						Debug::LineTablesOnly => serde_json::json!("line-tables-only"),
-					},
+					"debuginfo": debuginfo(unit),
 					"debug_assertions": profile.debug_assertions,
 					"overflow_checks": profile.overflow_checks,
 					"rpath": profile.rpath,
@@ -1824,4 +1800,14 @@ pub fn unit_graph(session: &Session) -> serde_json::Value {
 		roots: session.graph.roots.clone(),
 	})
 	.expect("serializable")
+}
+
+pub(crate) fn debuginfo(unit: &Unit) -> serde_json::Value {
+	match unit.profile.debuginfo.level() {
+		Debug::None => serde_json::json!(0),
+		Debug::Limited => serde_json::json!(1),
+		Debug::Full => serde_json::json!(2),
+		Debug::LineDirectivesOnly => serde_json::json!("line-directives-only"),
+		Debug::LineTablesOnly => serde_json::json!("line-tables-only"),
+	}
 }

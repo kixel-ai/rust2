@@ -62,6 +62,8 @@ pub struct Target {
 	#[serde(skip)]
 	pub bench: bool,
 	pub doctest: bool,
+	/// Whether Cargo should build documentation for this target.
+	pub doc: bool,
 	/// `false` for `harness = false`, which Cargo's metadata omits.
 	#[serde(skip)]
 	pub harness: bool,
