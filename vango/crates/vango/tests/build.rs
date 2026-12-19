@@ -73,6 +73,62 @@ impl Harness {
 		)
 	}
 
+	/// Keep driver and Cargo-equivalence tests focused on the packages they launch.
+	fn minimal_workspace(prepare: impl FnOnce(&Path)) -> Self {
+		Self::test_workspace(|root| {
+			let path = root.join("Cargo.toml");
+			let mut manifest = fs::read_to_string(&path).unwrap().parse::<toml::Table>().unwrap();
+			manifest["workspace"].as_table_mut().unwrap().insert(
+				"members".into(),
+				toml::Value::Array(vec!["app".into(), "macros".into(), "helper".into()]),
+			);
+			fs::write(path, toml::to_string(&manifest).unwrap()).unwrap();
+
+			fs::write(
+				root.join("app/Cargo.toml"),
+				r#"[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+macros = { path = "../macros" }
+
+[dev-dependencies]
+helper = { path = "../helper", features = ["testing"] }
+
+[[test]]
+name = "custom"
+harness = false
+"#,
+			)
+			.unwrap();
+			fs::remove_file(root.join("app/build.rs")).unwrap();
+			fs::write(
+				root.join("app/src/lib.rs"),
+				r#"pub fn line() -> String {
+	format!("{}", macros::answer!())
+}
+
+pub fn double(value: u32) -> u32 {
+	value * 2
+}
+
+#[cfg(test)]
+mod test {
+	#[test]
+	fn doubles() {
+		assert_eq!(super::double(3), 6);
+		assert!(helper::testing());
+	}
+}
+"#,
+			)
+			.unwrap();
+			prepare(root);
+		})
+	}
+
 	/// Replace the app before locking so repeated builds only compile the graph under test.
 	fn small_app(manifest: &str, lib: &str, prepare: impl FnOnce(&Path)) -> Self {
 		Self::test_workspace(|root| {
@@ -404,7 +460,7 @@ fn cargo_results(root: &Path, args: &[&str]) -> Vec<String> {
 #[test]
 fn tests_run_like_cargo() {
 	let harness = if cfg!(windows) {
-		Harness::test_workspace(|_| {})
+		Harness::minimal_workspace(|_| {})
 	} else {
 		Harness::new()
 	};
@@ -450,7 +506,16 @@ fn platform() {
 	assert!(line().contains("target="));
 }
 "#,
-		|root| fs::write(root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap(),
+		|root| {
+			let path = root.join("Cargo.toml");
+			let mut manifest = fs::read_to_string(&path).unwrap().parse::<toml::Table>().unwrap();
+			manifest["workspace"].as_table_mut().unwrap().insert(
+				"members".into(),
+				toml::Value::Array(vec!["app".into(), "macros".into(), "sys".into()]),
+			);
+			fs::write(path, toml::to_string(&manifest).unwrap()).unwrap();
+			fs::write(root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap();
+		},
 	);
 	let host = fixture::host();
 	harness.vango(&["build", "-p", "app", "--target", "wasm32-wasip1"]);
@@ -1246,7 +1311,7 @@ fn main() {
 /// `vango test -p app` with the stub on `PATH` and `vars` set, on a fresh daemon: the modes the
 /// stub ran in, and vango's stderr.
 fn with_stub(driver: &Path, vars: &[&str]) -> (String, String) {
-	let harness = Harness::test_workspace(|_| {});
+	let harness = Harness::minimal_workspace(|_| {});
 	let bin = harness._dir.path().join("driver");
 	fs::create_dir_all(&bin).unwrap();
 	// The stub records modes beside its executable, so each run needs its own directory.
