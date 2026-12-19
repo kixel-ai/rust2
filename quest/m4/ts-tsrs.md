@@ -15,14 +15,10 @@ flake's `tsc` 7 for now. tsrs was experimental then, and its reported speed over
 TypeScript 7 is the vendor's own.
 
 - Its checks must agree with `tsc`'s on every fixture, or the switch waits.
+- Maintainer: ✅ raise the pinned stable Rust toolchain to 1.100 so `tsrs_core` 7.1.0 can be integrated (rejected: wait for a compatible tsrs release).
 
 Public API: none, unless the translator drops its `tsc` requirement.
 
-## Waiting
-
-- Maintainer: `tsrs_core` 7.1.0 is published, but its declared MSRV is Rust 1.100 while this repository pins Rust 1.98.1. Decide whether to raise the repository toolchain before integrating tsrs.
-  - Raise the pinned toolchain to Rust 1.100, then integrate tsrs (Recommended) - uses the stable release as intended and keeps the quest moving
-  - Keep Rust 1.98.1 and wait for a tsrs release supporting it - avoids a repository-wide toolchain change but leaves in-process type-checking blocked
 
 ## Related
 

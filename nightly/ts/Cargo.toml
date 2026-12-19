@@ -36,7 +36,10 @@ oxc_sourcemap = "9.0.0"
 rust2-driver = { path = "../driver" }
 rust2-driver-launch = { path = "../driver/launch" }
 serde = { version = "1.0.228", features = ["derive"] }
+serde_json = { workspace = true }
 toml = "1.1.8"
+tsrs_api = "7.1.0"
+tsrs_vfs = "7.1.0"
 
 [lints]
 workspace = true
