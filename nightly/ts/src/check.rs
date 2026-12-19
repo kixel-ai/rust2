@@ -88,7 +88,7 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 		_ = std::fs::remove_file(&path);
 		return failed(err);
 	}
-	if let Err(err) = tsrs_typecheck(&real, &files) {
+	if let Err(err) = tsrs_typecheck(&real, path.parent().expect("check module has a parent"), &files) {
 		_ = std::fs::remove_file(&path);
 		_ = std::fs::remove_file(&project);
 		return failed(err);
@@ -115,7 +115,7 @@ fn json(text: &str) -> String {
 }
 
 /// Check generated files through tsrs's Rust API, keeping the compiler in this process.
-fn tsrs_typecheck(root: &Path, files: &[String]) -> Result<(), String> {
+fn tsrs_typecheck(root: &Path, project_dir: &Path, files: &[String]) -> Result<(), String> {
 	let fs = tsrs_vfs::bundled::wrap_fs(tsrs_vfs::osvfs::fs());
 	let session = tsrs_api::Session::new(tsrs_api::SessionOptions::new(
 		root.to_string_lossy().into_owned(),
@@ -125,7 +125,7 @@ fn tsrs_typecheck(root: &Path, files: &[String]) -> Result<(), String> {
 	));
 	let roots: Vec<_> = files
 		.iter()
-		.map(|file| root.join(file).to_string_lossy().into_owned())
+		.map(|file| project_dir.join(file).to_string_lossy().into_owned())
 		.collect();
 	let params = serde_json::json!({
 		"createPrograms": [{
