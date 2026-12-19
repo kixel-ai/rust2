@@ -2,7 +2,7 @@
 
 ## Goal
 
-Prove `vangod` + `vango-shim` beats or matches stock Cargo + `mbx 2.0` on [the build-speed benchmark](/bench/build/README.md) and across Linux, macOS, and Windows workloads (`moq` and `rust2`) with zero flag-allowlist bypasses, <256 MiB daemon RSS, zero broken-blob 404s, and verified cross-worktree Linux incremental seeding; then file the fleet-deployment tracking issue in `kixel-ai/dotfiles` (leaving `rust2`'s active `mbx` workflow glue intact until [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md) runs after fleet deployment).
+Complete the remaining parity evidence for `vangod` + `vango-shim` against stock Cargo + `mbx 2.0` on [the build-speed benchmark](/bench/build/README.md) across Linux, macOS, and Windows, then file the fleet-deployment tracking issue in `kixel-ai/dotfiles`. The Linux run recorded here is incomplete because child test namespaces were refused, and the macOS and Windows harnesses stopped before measurement.
 
 Non-goals: deploying `vangod` onto fleet hosts in `kixel-ai/dotfiles`, migrating `kixel-ai/swole`'s simulation cache (already deleted in [kixel-ai/swole#336](https://github.com/kixel-ai/swole/pull/336)), or removing `rust2`'s `queue-build.yml` / flake `mbx` glue before fleet runners have `vangod` installed (owned by [rust2-cutover](/quest/m0/vango-cache/rust2-cutover.md)).
 
