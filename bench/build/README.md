@@ -1686,4 +1686,15 @@ In that Vango-with-Clippy run, zero-preparation and early-readiness bounds for r
 
 #### Parity gate on 2026-12-19
 
-The current `bench/build/vango.sh rust2 moq` invocation was attempted through the build-experiments shell. This host has no usable `instructions:u` PMU event, so the harness refused before its first timed build and produced no measurement. The standalone `vango-parity.py` test suite passed all 15 parser checks. The focused Rust integration run completed 74 tests and exposed four existing native-link assertion failures, so this host cannot close the parity gate. The matched stock-rustc rerun and the macOS and Windows rows remain required on hosts with their required toolchains and counters.
+The merged native-archive fix cleared the four native-link assertions. The standalone parser suite passed all 15 checks. The focused Rust run then reached 61 unit tests and 13 integration tests, but its child test binaries were refused by this desktop session's unprivileged-user-namespace policy. The same restriction made the Linux parity arm report no Vango test verdicts, so these are measurements rather than a closed parity result.
+
+The rerunnable Linux command was `nix develop .#build-experiments --command quest gate bench/build/vango.sh rust2 moq` from the PR worktree on bare-metal `desktop`, with `instructions:u` available. It recorded the following single-run rows. Retired instructions are the signal and CPU and wall time are context. The script writes the full report under `.tmp/vango-bench/<corpus>/report.md`.
+
+| corpus | arm | instructions (G) | CPU-s | daemon CPU-s | wall s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| rust2 | cargo cold | 911 | 144.7 | 0 | 14.9 |
+| rust2 | vango cold | 1657 | 275.1 | 2.06 | 25.2 |
+| moq | cargo cold | 1951 | 344.5 | 0.01 | 42.9 |
+| moq | vango cold | 3823 | 714.6 | 6.11 | 57.9 |
+
+The macOS run used the same command on `mini` and stopped because `vango-lib.sh` reads Linux `/proc/<pid>/stat` for daemon CPU accounting. The Windows run used `mise exec -- quest gate bash bench/build/vango.sh rust2 moq` and stopped before measurement because the harness could not apply Unix directory permissions. No macOS or Windows number is claimed.
