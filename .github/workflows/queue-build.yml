@@ -90,7 +90,7 @@ jobs:
       # 1.31.0 is the floor: older versions mishandle build-script outputs, the ffi
       # export's MIR flags, and nested target directories (jdx/mr-boxington#896,
       # jdx/mr-boxington#1003, jdx/mr-boxington#993).
-      - uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
+      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
         id: mbx
         with:
           backend: remote
