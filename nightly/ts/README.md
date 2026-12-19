@@ -40,7 +40,7 @@ or received, such as a parameter, a field, or a call, rather than again at each 
 holding one; any variable or temporary that holds a type whose JS value is ambiguous, such
 as `Option<Option<()>>`, is refused at its own span.
 
-Once the output is written, `tsc` 7.0 or later, from `PATH`, type-checks it as strictly as
+Once the output is written, the embedded tsrs compiler type-checks it as strictly as
 the runtime, but for unused names. Output it rejects is a bug in rust2-ts, and fails the
 translation at the Rust span the source map names there, or else at the item's, and the
 output is removed. The same run checks the bindings, and an error in translated code is

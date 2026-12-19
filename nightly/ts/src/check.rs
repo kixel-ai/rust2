@@ -16,38 +16,6 @@ use crate::program::{Program, item_sym, module_file, slashed};
 use crate::ts::Loc;
 use tsrs_api::Handler;
 
-/// The check project tsrs checks the output in, beside the check module: the runtime's own
-/// settings, as `runtime/tsconfig.json` has them, but for the unused names a binding may
-/// leave, which are its author's to lint, and the ambient types a caller's `node_modules`
-/// may hold. A project of its own, since the checker refuses to check a file it names where a
-/// caller's `tsconfig.json` is above it, naming only the files translation writes, which
-/// a caller may keep others beside.
-fn tsconfig(files: &[String]) -> String {
-	let files: Vec<String> = files.iter().map(|file| json(file)).collect();
-	format!(
-		r#"{{
-	"compilerOptions": {{
-		"strict": true,
-		"noImplicitOverride": true,
-		"noEmit": true,
-		"pretty": false,
-		"target": "es2022",
-		"lib": ["es2022", "esnext.disposable", "dom"],
-		"module": "esnext",
-		"moduleResolution": "bundler",
-		"allowImportingTsExtensions": true,
-		"verbatimModuleSyntax": true,
-		"erasableSyntaxOnly": true,
-		"skipLibCheck": true,
-		"types": []
-	}},
-	"files": [{}]
-}}
-"#,
-		files.join(", ")
-	)
-}
-
 /// Type-check the translation in `out`, whose modules `written` holds as printed,
 /// reporting each error at the Rust it maps to, and then removing the translation.
 pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written: &[(PathBuf, Printed)]) {
@@ -67,10 +35,7 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 	let module = check_module();
 	let check_file = module_file(&module);
 	let path = real.join(&check_file);
-	let mut files: Vec<String> = written
-		.iter()
-		.map(|(file, _)| format!("../{}", file.to_string_lossy()))
-		.collect();
+	let mut files: Vec<_> = written.iter().map(|(file, _)| real.join(file)).collect();
 	let checks = match program.checks.is_empty() {
 		true => None,
 		false => {
@@ -82,25 +47,18 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 			if let Err(err) = crate::program::write_file(&path, &printed.code) {
 				return failed(err);
 			}
-			files.push(path.file_name().expect("a file name").to_string_lossy().into_owned());
+			files.push(path.clone());
 			Some(printed)
 		}
 	};
-	let project = path.with_extension("json");
-	if let Err(err) = crate::program::write_file(&project, tsconfig(&files)) {
+	let diagnostics = tsrs_typecheck(&real, &files);
+	if checks.is_some() {
 		_ = std::fs::remove_file(&path);
-		return failed(err);
 	}
-	let diagnostics = match tsrs_typecheck(&real, path.parent().expect("check module has a parent"), &files) {
+	let diagnostics = match diagnostics {
 		Ok(diagnostics) => diagnostics,
-		Err(err) => {
-			_ = std::fs::remove_file(&path);
-			_ = std::fs::remove_file(&project);
-			return failed(err);
-		}
+		Err(err) => return failed(err),
 	};
-	_ = std::fs::remove_file(&path);
-	_ = std::fs::remove_file(&project);
 	if diagnostics.is_empty() {
 		return;
 	}
@@ -119,10 +77,14 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 	let mut bound: Vec<(Option<Span>, String)> = Vec::new();
 	let mut translated: Vec<(Option<Span>, String)> = Vec::new();
 	let mut seen = HashSet::new();
+	let prefix = format!("{}/", slashed(&real));
 	for diagnostic in diagnostics {
+		let mut message = format!("error TS{}: {}", diagnostic.code, diagnostic.text);
+		diagnostic.append_chain(&mut message, 2);
+		let message = message.replace(&prefix, "");
 		let Some(file) = diagnostic.file_name.as_deref().map(Path::new) else {
-			if seen.insert((None, diagnostic.text.clone())) {
-				bound.push((None, format!("tsrs: {}", diagnostic.text)));
+			if seen.insert((None, message.clone())) {
+				bound.push((None, format!("tsrs: {}", message)));
 			}
 			continue;
 		};
@@ -132,14 +94,14 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 			real.join(file)
 		};
 		let Some(printed) = modules.get(&file) else {
-			if seen.insert((None, diagnostic.text.clone())) {
-				bound.push((None, format!("tsrs: {}", diagnostic.text)));
+			if seen.insert((None, message.clone())) {
+				bound.push((None, format!("tsrs: {}", message)));
 			}
 			continue;
 		};
 		let Some(position) = diagnostic.start_position.as_ref() else {
-			if seen.insert((None, diagnostic.text.clone())) {
-				bound.push((None, format!("tsrs: {}", diagnostic.text)));
+			if seen.insert((None, message.clone())) {
+				bound.push((None, format!("tsrs: {}", message)));
 			}
 			continue;
 		};
@@ -147,13 +109,13 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 		let item = printed.items.iter().rev().find(|&&(start, _)| start <= line).copied();
 		if file == path {
 			let check = item.and_then(|(_, sym)| by_sym.get(&sym));
-			if seen.insert((check.map(|check| check.span), diagnostic.text.clone())) {
+			if seen.insert((check.map(|check| check.span), message.clone())) {
 				bound.push(match check {
 					Some(check) => (
 						Some(check.span),
-						format!("{} doesn't type-check: {}", check.what, diagnostic.text),
+						format!("{} doesn't type-check: {}", check.what, message),
 					),
-					None => (None, format!("tsrs: {}", diagnostic.text)),
+					None => (None, format!("tsrs: {}", message)),
 				});
 			}
 			continue;
@@ -165,14 +127,14 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 			_ => None,
 		};
 		let file = slashed(file.strip_prefix(&real).unwrap_or(&file));
-		if seen.insert((span, diagnostic.text.clone())) {
+		if seen.insert((span, message.clone())) {
 			translated.push((
 				span,
 				format!(
 					"{file}:{}:{} doesn't type-check, which is a bug in rust2-ts: {}",
 					line + 1,
 					col + 1,
-					diagnostic.text
+					message
 				),
 			));
 		}
@@ -193,7 +155,19 @@ struct Diagnostic {
 	file_name: Option<String>,
 	#[serde(rename = "startPosition")]
 	start_position: Option<Position>,
+	code: u32,
 	text: String,
+	#[serde(default, rename = "messageChain")]
+	chain: Vec<Diagnostic>,
+}
+
+impl Diagnostic {
+	fn append_chain(&self, message: &mut String, indent: usize) {
+		for child in &self.chain {
+			write!(message, "\n{:indent$}{}", "", child.text).unwrap();
+			child.append_chain(message, indent + 2);
+		}
+	}
 }
 
 #[derive(serde::Deserialize)]
@@ -222,25 +196,9 @@ fn span(program: &Program, loc: Loc) -> Span {
 	let lo = source.start + BytePos((line + col) as u32);
 	Span::with_root_ctxt(lo, lo)
 }
-/// `text` as a JSON string.
-fn json(text: &str) -> String {
-	let mut out = String::from('"');
-	for c in text.chars() {
-		match c {
-			'"' | '\\' => {
-				out.push('\\');
-				out.push(c);
-			}
-			c if c.is_control() => write!(out, "\\u{:04x}", c as u32).unwrap(),
-			c => out.push(c),
-		}
-	}
-	out.push('"');
-	out
-}
 
-/// Check generated files through tsrs's Rust API, keeping the compiler in this process.
-fn tsrs_typecheck(root: &Path, project_dir: &Path, files: &[String]) -> Result<Vec<Diagnostic>, String> {
+/// Check just the written modules, with the runtime's settings except unused names and ambient types.
+fn tsrs_typecheck(root: &Path, files: &[PathBuf]) -> Result<Vec<Diagnostic>, String> {
 	let fs = tsrs_vfs::bundled::wrap_fs(tsrs_vfs::osvfs::fs());
 	let session = tsrs_api::Session::new(tsrs_api::SessionOptions::new(
 		root.to_string_lossy().into_owned(),
@@ -248,13 +206,9 @@ fn tsrs_typecheck(root: &Path, project_dir: &Path, files: &[String]) -> Result<V
 		Arc::new(fs),
 		false,
 	));
-	let roots: Vec<_> = files
-		.iter()
-		.map(|file| project_dir.join(file).to_string_lossy().into_owned())
-		.collect();
 	let params = serde_json::json!({
 		"createPrograms": [{
-			"rootFiles": roots,
+			"rootFiles": files,
 			"compilerOptions": {
 				"strict": true,
 				"noImplicitOverride": true,
@@ -302,19 +256,10 @@ fn tsrs_typecheck(root: &Path, project_dir: &Path, files: &[String]) -> Result<V
 			tsrs_api::Response::Json(text) => text,
 			tsrs_api::Response::Binary(_) => return Err("tsrs returned binary diagnostics".into()),
 		};
-		let diagnostics: serde_json::Value =
+		let diagnostics: Vec<Diagnostic> =
 			serde_json::from_str(&response).map_err(|err| format!("tsrs returned invalid diagnostics JSON: {err}"))?;
-		let Some(items) = diagnostics.as_array() else {
-			return Err(format!("tsrs returned an invalid diagnostics response: {diagnostics}"));
-		};
-		if !items.is_empty() {
-			return items
-				.iter()
-				.cloned()
-				.map(|item| {
-					serde_json::from_value(item).map_err(|err| format!("tsrs returned invalid diagnostic: {err}"))
-				})
-				.collect();
+		if !diagnostics.is_empty() {
+			return Ok(diagnostics);
 		}
 	}
 	Ok(Vec::new())

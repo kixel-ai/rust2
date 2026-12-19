@@ -305,17 +305,19 @@ fn referent(api: &Api, held: &[bool], ty: &Type, m: Mutability) -> Option<BackKi
 		o.send && o.sync && o.opaque.is_none() && !o.traits.borrows && !held[i]
 	});
 	each_type(ty, &mut |part| {
-		value &=
-			!matches!(
-				part,
-				Type::Ref(..)
-					| Type::Reader | Type::Waker
-					| Type::Path | Type::Callback(..)
-					| Type::Closure(_)
-					| Type::Future | Type::ValueFuture(_)
-					| Type::PayloadFuture(_)
-					| Type::List(Collection::Iter | Collection::IterRef, _)
-			);
+		value &= !matches!(
+			part,
+			Type::Ref(..)
+				| Type::Reader
+				| Type::Waker
+				| Type::Path
+				| Type::Callback(..)
+				| Type::Closure(_)
+				| Type::Future
+				| Type::ValueFuture(_)
+				| Type::PayloadFuture(_)
+				| Type::List(Collection::Iter | Collection::IterRef, _)
+		);
 	});
 	value.then(|| BackKind::Value(ty.clone()))
 }

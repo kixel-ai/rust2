@@ -323,7 +323,8 @@ impl Output {
 			if f.access == rust2_ir::ir::Access::Const && f.params.is_empty() {
 				lazy.insert(key.clone());
 				if api.on_all_static_targets(f.on)
-					&& !f.future && f.err.is_none()
+					&& !f.future
+					&& f.err.is_none()
 					&& abi.export(f, None).call.status().is_none()
 				{
 					kind = "var";
