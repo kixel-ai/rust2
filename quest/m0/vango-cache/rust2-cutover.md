@@ -16,7 +16,7 @@ Non-goals: deploying `vangod` on fleet hosts (owned by `kixel-ai/dotfiles`) or b
 
 ## Waiting
 
-- kixel-ai/dotfiles: deploy `vangod` (Tier 1 hub on `nixos`, visibility- and trust-isolated host sockets) and `vango-shim` alongside `mbx` onto fleet hosts and `public` merge-queue runners while keeping `mbx-cache` and `MBX_*` exports active (issue to be filed and linked here by [parity-and-cutover](/quest/m0/vango-cache/parity-and-cutover.md)); verify `vango-shim` and `vangod status` succeed on `public` runners before merging this cutover PR.
+- kixel-ai/dotfiles: [#1264](https://github.com/kixel-ai/dotfiles/issues/1264) deploys `vangod` and `vango-shim` alongside `mbx` onto fleet hosts and `public` merge-queue runners while keeping `mbx-cache` and `MBX_*` exports active; verify `vango-shim` and `vangod status` succeed on `public` runners before merging this cutover PR.
 
 ## Required
 

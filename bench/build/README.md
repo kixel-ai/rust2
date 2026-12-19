@@ -1659,3 +1659,7 @@ On 2026-12-18 UTC on quiet `desktop` (x86-64 Linux), `vango-tail.sh` ran ten alt
 | GNU | moq | 46.60 (43.52–69.66) | 53.68 (47.98–79.35) | +7.22 (+2.19–+13.20) | 1.153 (1.043–1.245) |
 
 In that Vango-with-Clippy run, zero-preparation and early-readiness bounds for rust2 were identical at 0.122 s (LLD) and 0.103 s (GNU); for moq, zero-preparation savings were 0.467 s (LLD) and 0.482 s (GNU), and early-readiness bounds were 0.880 s (LLD) and 1.972 s (GNU). Median CPU seconds for Cargo (rustc) versus Vango (Clippy) plus daemon were 153.5 versus 165.4 (LLD rust2), 352.0 versus 382.8 (LLD moq), 161.5 versus 164.2 (GNU rust2), and 405.9 versus 416.8 (GNU moq). Median retired instructions in billions were 991.1 versus 1,072.2, 2,124.6 versus 2,323.8, 1,066.1 versus 1,120.5, and 2,400.8 versus 2,522.6 in the same order. Cold-build parity remains open pending a matched stock-rustc quiet-host rerun.
+
+#### Parity gate on 2026-12-19
+
+The current `bench/build/vango.sh rust2 moq` invocation was attempted through the build-experiments shell. This host has no usable `instructions:u` PMU event, so the harness refused before its first timed build and produced no measurement. The standalone `vango-parity.py` test suite passed all 15 parser checks. The focused Rust integration run completed 74 tests and exposed four existing native-link assertion failures, so this host cannot close the parity gate. The matched stock-rustc rerun and the macOS and Windows rows remain required on hosts with their required toolchains and counters.
