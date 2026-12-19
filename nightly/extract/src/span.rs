@@ -113,10 +113,18 @@ impl<'a> Spans<'a> {
 		let FileName::Real(real) = &file.name else {
 			return None;
 		};
-		let path = local(&file, real, self)?;
-		let (root, path) = match relative(&path, self) {
-			Some((root, path)) => (Some(root), path),
-			None => (None, path),
+		let (root, path) = if let Some(path) = real.local_path() {
+			let path = match self.source_map.working_dir().local_path() {
+				Some(dir) if path.is_relative() => dir.join(path),
+				_ => path.to_path_buf(),
+			};
+			match relative(&path, self) {
+				Some((root, path)) => (Some(root), path),
+				None => (None, path),
+			}
+		} else {
+			let (root, path, _) = self.imported(&file, real)?;
+			(Some(root), path)
 		};
 		Some(Location {
 			root,
@@ -195,15 +203,29 @@ impl<'a> Spans<'a> {
 		if let FileName::Real(real) = &imported.name
 			&& real.local_path().is_none()
 			&& span.hi() <= imported.end_position()
-			&& let Some(path) = self.unmapped(real.path(RemapPathScopeComponents::DIAGNOSTICS))
-			&& let Some(local) = self.load(path)
-			// A stale checkout can have a file of the same length with different text.
-			&& local.src_hash == imported.src_hash
+			&& let Some((_, _, local)) = self.imported(&imported, real)
 		{
 			let at = |pos| local.start_pos + (pos - imported.start_pos);
 			return Some(Span::new(at(span.lo()), at(span.hi()), span.ctxt(), span.parent()));
 		}
 		None
+	}
+
+	/// Resolve an imported file to an approved root, if this host has the same file.
+	fn imported(&self, file: &SourceFile, real: &RealFileName) -> Option<(usize, PathBuf, Arc<SourceFile>)> {
+		let (_, remapped) = real.embeddable_name(RemapPathScopeComponents::DIAGNOSTICS);
+		let mut path = self.unmapped(remapped)?;
+		// A lexical prefix cannot establish containment across `..`. An mbx target
+		// symlink can also hide the physical workspace root Cargo gave us.
+		let (root, relative) = relative(&path, self)
+			.filter(|(_, rest)| !rest.components().any(|part| part == Component::ParentDir))
+			.or_else(|| {
+				path = rust2_ir::plain(&std::fs::canonicalize(&path).ok()?);
+				relative(&path, self)
+			})?;
+		let local = self.load(path)?;
+		// A stale checkout can have a file of the same length with different text.
+		(local.src_hash == file.src_hash).then_some((root, relative, local))
 	}
 
 	/// Undo a compiler cache's remap of a crate's sources against this host's root: mbx's
@@ -247,22 +269,6 @@ fn relative(path: &Path, spans: &Spans<'_>) -> Option<(usize, PathBuf)> {
 		let parts: Option<Vec<&str>> = rest.components().map(|c| c.as_os_str().to_str()).collect();
 		Some((i, PathBuf::from(parts?.join("/"))))
 	})
-}
-
-/// Where `real` is on this host, absolute: its local path, against the working directory
-/// if relative, or for a file from another crate's metadata, which keeps only the remapped
-/// name, that name with its cache's remap undone ([`Spans::unmapped`]), if this host holds
-/// it as it was: a remap of the caller's own need not stand for the root a cache's does.
-fn local(file: &SourceFile, real: &RealFileName, spans: &Spans<'_>) -> Option<PathBuf> {
-	let Some(path) = real.local_path() else {
-		let (_, remapped) = real.embeddable_name(RemapPathScopeComponents::DIAGNOSTICS);
-		let path = spans.unmapped(remapped)?;
-		return (spans.load(path.clone())?.src_hash == file.src_hash).then_some(path);
-	};
-	match spans.source_map.working_dir().local_path() {
-		Some(dir) if path.is_relative() => Some(dir.join(path)),
-		_ => Some(path.to_path_buf()),
-	}
 }
 
 #[cfg(test)]

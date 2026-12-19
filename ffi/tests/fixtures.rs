@@ -5763,6 +5763,24 @@ fn go_module() {
 	vet(&own.join("go"));
 }
 
+fn export_files(out: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+	let mut found = BTreeMap::new();
+	let mut dirs = vec![out.to_path_buf()];
+	while let Some(dir) = dirs.pop() {
+		for entry in std::fs::read_dir(&dir).unwrap() {
+			let path = entry.unwrap().path();
+			match path.is_dir() {
+				true => dirs.push(path),
+				false => {
+					let name = path.strip_prefix(out).unwrap().to_path_buf();
+					found.insert(name, std::fs::read(&path).unwrap());
+				}
+			}
+		}
+	}
+	found
+}
+
 /// A checkout at another path, with the export beside it as before, exports the same
 /// bytes: the crate's version hashes its manifest, which names the facade, its sibling
 /// crates, and the runtime `RUST2_STD` patches in relative to the export, and cargo hashes
@@ -5801,21 +5819,7 @@ fn export_is_relocatable() {
 					.env("CARGO_TARGET_DIR", checkout.join("build")),
 			)
 		});
-		let mut found = std::collections::BTreeMap::new();
-		let mut dirs = vec![out.clone()];
-		while let Some(dir) = dirs.pop() {
-			for entry in std::fs::read_dir(&dir).unwrap() {
-				let path = entry.unwrap().path();
-				match path.is_dir() {
-					true => dirs.push(path),
-					false => {
-						let name = path.strip_prefix(&out).unwrap().to_path_buf();
-						found.insert(name, std::fs::read(&path).unwrap());
-					}
-				}
-			}
-		}
-		found
+		export_files(&out)
 	};
 	// With no symlink in it, which an export's own path must lack to be written relative.
 	let root = std::fs::canonicalize(scratch()).unwrap().join("relocatable");
@@ -7230,7 +7234,18 @@ fn argfile() {
 fn remapped_spans() {
 	// With no symlink in it, so each spelling of the root is the one given here.
 	let scratch = std::fs::canonicalize(scratch()).unwrap();
-	let root = scratch.join("remapped_spans");
+	let physical = scratch.join("span-build");
+	let root = physical.join("remapped_spans");
+	let session = |name: &str, target: &Path| {
+		let dir = scratch.join(format!("span-session-{name}"));
+		std::fs::create_dir_all(&dir).unwrap();
+		let link = dir.join("target");
+		if link.symlink_metadata().is_err() {
+			std::os::unix::fs::symlink(target, &link).unwrap();
+		}
+		dir
+	};
+	let mbx = session("linked", &physical);
 	write_all(
 		&root,
 		&[
@@ -7267,7 +7282,7 @@ fn remapped_spans() {
 			(
 				"remap.sh",
 				"#!/bin/sh\ncase \" $* \" in\n*' --crate-name remapped '*) exec \"$@\" ;;\nesac\n\
-				exec \"$@\" \"--remap-path-prefix=$MBX_WORKSPACE_ROOT=\\${workspace}\"\n",
+				exec \"$@\" \"--remap-path-prefix=$REMAP_FROM=$REMAP_TO\"\n",
 			),
 			// vango-shim compiles each crate but the facade too, from the workspace's root.
 			(
@@ -7286,9 +7301,10 @@ fn remapped_spans() {
 		Plain,
 		/// mbx, with its session's root.
 		Mbx(&'a Path),
+		Target(&'a Path),
 		Shim,
 	}
-	let linked = scratch.join("remapped_spans_link");
+	let linked = scratch.join("span-build-link");
 	if std::fs::symlink_metadata(&linked).is_err() {
 		std::os::unix::fs::symlink(&root, &linked).unwrap();
 	}
@@ -7308,9 +7324,15 @@ fn remapped_spans() {
 			.env_remove("MBX_WORKSPACE_ROOT");
 		match cache {
 			Cache::Plain => {}
-			Cache::Mbx(session) => {
+			Cache::Mbx(session) | Cache::Target(session) => {
+				let (from, to) = match cache {
+					Cache::Target(_) => (physical.as_path(), "${workspace}/target"),
+					_ => (session, "${workspace}"),
+				};
 				export
 					.env("RUSTC_WRAPPER", root.join("remap.sh"))
+					.env("REMAP_FROM", from)
+					.env("REMAP_TO", to)
 					.env("MBX_WORKSPACE_ROOT", session);
 			}
 			Cache::Shim => {
@@ -7348,6 +7370,8 @@ fn remapped_spans() {
 	assert_eq!(spans("remapped", &root, Cache::Mbx(&root)), plain);
 	// A session outside the workspace, as the tests' own holds each export under it.
 	assert_eq!(spans("session", &root, Cache::Mbx(&scratch)), plain);
+	assert_eq!(spans("target-link", &root, Cache::Target(&mbx)), plain);
+	assert!(export_files(&root.join("plain")) == export_files(&root.join("target-link")));
 	assert_eq!(spans("shim", &root, Cache::Shim), plain);
 	assert_eq!(spans("linked", &linked, Cache::Plain), plain);
 
@@ -7369,6 +7393,7 @@ fn remapped_spans() {
 		("plain", Cache::Plain),
 		("remapped", Cache::Mbx(&root)),
 		("session", Cache::Mbx(&scratch)),
+		("target-link", Cache::Target(&mbx)),
 		("shim", Cache::Shim),
 	] {
 		diagnostics(
@@ -7397,6 +7422,30 @@ fn remapped_spans() {
 				"the API breaks the baseline at fn `remapped::three`",
 				"| pub fn three() -> u64 {",
 			)],
+		);
+	}
+	// Only the mapped copy changes. rustc still compiles the original dependency.
+	let items = "sibling/src/items.rs";
+	let source = std::fs::read_to_string(root.join(items)).unwrap();
+	for (case, target, contents) in [
+		("missing", scratch.join("absent"), None),
+		("outside", scratch.join("unapproved"), Some(source.clone())),
+		("stale", root.join("stale-copy"), Some(source.replace("three", "other"))),
+	] {
+		if let Some(contents) = contents {
+			let copy = target.join("remapped_spans").join(items);
+			std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+			std::fs::write(copy, contents).unwrap();
+		}
+		let dir = session(case, &target);
+		let cache = Cache::Target(&dir);
+		let output = output(exporter(case, &root, cache).args(["--", "--features", "refuse"]));
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(!output.status.success(), "{stderr}");
+		assert!(stderr.contains("cannot export fn `unsupported`"), "{stderr}");
+		assert!(
+			stderr.contains("--> ${workspace}/target/remapped_spans/sibling/src/items.rs:"),
+			"{stderr}"
 		);
 	}
 }
