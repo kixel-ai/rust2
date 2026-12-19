@@ -16,6 +16,9 @@ use crate::program::{Program, item_sym, module_file, slashed};
 use crate::ts::Loc;
 use tsrs_api::Handler;
 
+#[cfg(test)]
+mod test;
+
 /// Type-check the translation in `out`, whose modules `written` holds as printed,
 /// reporting each error at the Rust it maps to, and then removing the translation.
 pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written: &[(PathBuf, Printed)]) {
@@ -93,15 +96,15 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 		} else {
 			real.join(file)
 		};
-		let Some(printed) = modules.get(&file) else {
-			if seen.insert((None, message.clone())) {
-				bound.push((None, format!("tsrs: {}", message)));
-			}
-			continue;
+		let relative = slashed(file.strip_prefix(&real).unwrap_or(&file));
+		let located = || match &diagnostic.start_position {
+			Some(p) => format!("tsrs: {relative}:{}:{}: {message}", p.line + 1, p.character + 1),
+			None => format!("tsrs: {relative}: {message}"),
 		};
-		let Some(position) = diagnostic.start_position.as_ref() else {
+		let Some((printed, position)) = modules.get(&file).zip(diagnostic.start_position.as_ref()) else {
+			let message = located();
 			if seen.insert((None, message.clone())) {
-				bound.push((None, format!("tsrs: {}", message)));
+				bound.push((None, message));
 			}
 			continue;
 		};
@@ -109,29 +112,32 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 		let item = printed.items.iter().rev().find(|&&(start, _)| start <= line).copied();
 		if file == path {
 			let check = item.and_then(|(_, sym)| by_sym.get(&sym));
-			if seen.insert((check.map(|check| check.span), message.clone())) {
-				bound.push(match check {
-					Some(check) => (
+			if let Some(check) = check {
+				if seen.insert((Some(check.span), message.clone())) {
+					bound.push((
 						Some(check.span),
-						format!("{} doesn't type-check: {}", check.what, message),
-					),
-					None => (None, format!("tsrs: {}", message)),
-				});
+						format!("{} doesn't type-check: {message}", check.what),
+					));
+				}
+			} else {
+				let error = (None, located());
+				if seen.insert(error.clone()) {
+					bound.push(error);
+				}
 			}
 			continue;
 		}
-		let at = printed.tokens.partition_point(|&(l, c, _)| (l, c) <= (line, col));
-		let span = match (at.checked_sub(1).map(|at| printed.tokens[at]), item) {
-			(Some((l, _, loc)), Some((start, _))) if l >= start => Some(span(program, loc)),
-			(_, Some((_, sym))) => Some(program.syms[sym].span).filter(|span| !span.is_dummy()),
-			_ => None,
-		};
-		let file = slashed(file.strip_prefix(&real).unwrap_or(&file));
+		let span = item.and_then(|(start, sym)| {
+			position
+				.source(&printed.tokens, start)
+				.map(|loc| span(program, loc))
+				.or_else(|| Some(program.syms[sym].span).filter(|span| !span.is_dummy()))
+		});
 		if seen.insert((span, message.clone())) {
 			translated.push((
 				span,
 				format!(
-					"{file}:{}:{} doesn't type-check, which is a bug in rust2-ts: {}",
+					"{relative}:{}:{} doesn't type-check, which is a bug in rust2-ts: {}",
 					line + 1,
 					col + 1,
 					message
@@ -176,6 +182,14 @@ struct Position {
 	character: u32,
 }
 
+impl Position {
+	fn source(&self, tokens: &[(u32, u32, Loc)], start: u32) -> Option<Loc> {
+		let at = tokens.partition_point(|&(l, c, _)| (l, c) <= (self.line, self.character));
+		let (line, _, loc) = tokens[at.checked_sub(1)?];
+		(line >= start).then_some(loc)
+	}
+}
+
 fn span(program: &Program, loc: Loc) -> Span {
 	let source = &program.sources[loc.file as usize];
 	let line: usize = source
@@ -206,6 +220,13 @@ fn tsrs_typecheck(root: &Path, files: &[PathBuf]) -> Result<Vec<Diagnostic>, Str
 		Arc::new(fs),
 		false,
 	));
+	let files: Vec<_> = files
+		.iter()
+		.map(|file| {
+			file.to_str()
+				.ok_or_else(|| format!("non-UTF-8 module path: {}", file.display()))
+		})
+		.collect::<Result<_, _>>()?;
 	let params = serde_json::json!({
 		"createPrograms": [{
 			"rootFiles": files,
@@ -237,12 +258,12 @@ fn tsrs_typecheck(root: &Path, files: &[PathBuf]) -> Result<Vec<Diagnostic>, Str
 	let project = response["projects"][0]["handle"]
 		.as_u64()
 		.ok_or("tsrs returned no project")?;
+	// The semantic pass filters binder errors for skipLibCheck and suppression directives.
 	for method in [
-		"getSyntacticDiagnostics",
-		"getBindDiagnostics",
-		"getSemanticDiagnostics",
-		"getGlobalDiagnostics",
 		"getProgramDiagnostics",
+		"getSyntacticDiagnostics",
+		"getGlobalDiagnostics",
+		"getSemanticDiagnostics",
 	] {
 		let response = session
 			.handle_request(

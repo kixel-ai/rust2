@@ -138,12 +138,11 @@ let
         nativeBuildInputs = [ pkgs.makeWrapper ];
         buildInputs = driverLibs;
         # The launcher takes the toolchain from here rather than rustup, and the MIR sysroot
-        # rather than the user cache's; tsc checks bindings, from the caller's PATH first.
+        # rather than the user cache's.
         # wrapProgram renames the launcher, which finds the driver by its own name.
         postInstall = ''
           wrapProgram $out/bin/rust2-ts --set-default RUST2_TOOLCHAIN ${tsToolchain} \
-            --set-default RUST2_SYSROOT ${rust2-ts-std} \
-            --suffix PATH : ${pkgs.typescript}/bin
+            --set-default RUST2_SYSROOT ${rust2-ts-std}
         '';
         # The tests need node, tsc, and wasm builds: `just ts test` runs them.
         doCheck = false;

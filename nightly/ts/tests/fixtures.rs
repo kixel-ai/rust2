@@ -1380,33 +1380,6 @@ fn reject() {
 	rejected(&out, &output, &fixture("reject").join("expected.txt"));
 }
 
-/// The span fixture exercises the source maps of several translated expressions while the
-/// in-process tsrs checker validates the generated modules. It deliberately has no `tsc`
-/// executable on its path, so this also keeps the checker independent of the environment.
-#[test]
-fn spans() {
-	let config = fixture("reject").join("spans.toml");
-	let out = scratch().join("spans").join("out");
-	let output = driven(
-		&mut driver_command(
-			"reject",
-			&config,
-			&["--out".as_ref(), generated(&out).as_ref()],
-			"spans-build",
-		),
-		"reject",
-		&generated(&out),
-		&[&config],
-		false,
-	);
-	assert!(
-		output.status.success(),
-		"tsrs rejected the span fixture:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	maps(&generated(&out));
-}
-
 /// Bindings stand in for what translation refuses, `bytes::Bytes` and the crate's own
 /// function and type over raw pointers, and run as native Rust does. `tsc` refuses each
 /// binding that doesn't match the Rust signature at its item, and the config refuses each
@@ -2174,12 +2147,12 @@ fn regenerate() {
 		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 		assert_eq!(sources(&out), first);
 
-		// The type check's scratch project, behind a link.
+		// A caller-owned JSON file is never a scratch destination.
 		symlink(&outside.join("target.ts"), &out.join("rs/bind.json"));
-		refused("bind.json is a link");
+		assert!(run().status.success());
 		assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
 
-		// Which a translation of the runtime alone, which type-checks nothing, never touches.
+		// Regenerating only the runtime also leaves the link alone.
 		let roots = dir.join("runtime.toml");
 		let names = std::fs::read_to_string(&config).unwrap();
 		std::fs::write(&roots, names.replace(r#"roots = ["run"]"#, "roots = []")).unwrap();

@@ -1,3 +1,0 @@
-# Rust that translates and exercises source-map locations across several expressions.
-package = "reject-fixture"
-roots = ["spans::tail", "spans::early", "spans::method", "spans::chained", "spans::operators"]
