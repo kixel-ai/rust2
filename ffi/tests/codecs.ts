@@ -102,20 +102,23 @@ function allClosed(from: number, what: string): void {
 	check(open.length === 0, `${what} left ${open.map(({ name, codec }) => `${name} ${codec.state}`).join(", ")} open`);
 }
 
-// What each engine runs, here: Playwright's WebKit has the classes but no GStreamer codec.
+// WPE WebKit uses the VP8 and Opus GStreamer plugins wired by webkit-headless. Other codecs
+// remain unavailable in this pinned Linux lane. This matrix describes WPE coverage, not Safari.
 const runs = engine !== "webkit";
+const webkitVp8 = engine === "webkit";
 const video = { h264: "avc1.42001f", vp8: "vp8", vp9: "vp09.00.10.08", av1: "av01.0.04M.08" };
 const unrun = "hvc1.1.6.L93.B0";
 
 // Support: what the browser runs, what it does not, and a config it refuses as malformed.
 for (const codec of Object.values(video)) {
-	check(ok(await codecs.videoDecodes(s(codec)), `${codec}'s decode support`) === runs, `${engine} decodes ${codec}: ${!runs}`);
-	check(ok(await codecs.videoEncodes(s(codec)), `${codec}'s encode support`) === runs, `${engine} encodes ${codec}: ${!runs}`);
+	const expected = runs || (webkitVp8 && codec === video.vp8);
+	check(ok(await codecs.videoDecodes(s(codec)), `${codec}'s decode support`) === expected, `${engine} decodes ${codec}: ${expected}`);
+	check(ok(await codecs.videoEncodes(s(codec)), `${codec}'s encode support`) === expected, `${engine} encodes ${codec}`);
 }
 check(!ok(await codecs.videoDecodes(s(unrun)), "HEVC's decode support"), `${engine} decodes HEVC`);
-check(ok(await codecs.audioDecodes(s("opus")), "Opus's decode support") === runs, `${engine} decodes Opus: ${!runs}`);
-check(ok(await codecs.audioEncodes(s("opus")), "Opus's encode support") === runs, `${engine} encodes Opus: ${!runs}`);
-check(ok(await codecs.audioDecodes(s("mp4a.40.2")), "AAC's decode support") === runs, `${engine} decodes AAC: ${!runs}`);
+check(ok(await codecs.audioDecodes(s("opus")), "Opus's decode support") === (runs || webkitVp8), `${engine} decodes Opus`);
+check(ok(await codecs.audioEncodes(s("opus")), "Opus's encode support") === (runs || webkitVp8), `${engine} encodes Opus`);
+check(ok(await codecs.audioDecodes(s("mp4a.40.2")), "AAC's decode support") === runs, `${engine} decodes AAC`);
 check(!ok(await codecs.audioEncodes(s("mp4a.40.2")), "AAC's encode support"), `${engine} encodes AAC`);
 failed(await codecs.videoDecodes(s("")), "TypeError", "an empty codec string's support");
 
@@ -167,16 +170,19 @@ const colors = [
 ];
 const near = (a: readonly number[], b: readonly number[]): boolean => a.every((v, i) => Math.abs(v - b[i]!) <= 40);
 
-if (runs) {
+if (runs || webkitVp8) {
 	// Each codec's round trip: the first frame JavaScript's, the rest Rust's, each chunk into
 	// Rust's memory and out again, and each frame back the same color at its own time.
-	for (const [name, codec, annexb] of [
-		["h264", video.h264, false],
-		["h264 annexb", video.h264, true],
-		["vp8", video.vp8, false],
-		["vp9", video.vp9, false],
-		["av1", video.av1, false],
-	] as const) {
+	const roundTrips = webkitVp8
+		? ([['vp8', video.vp8, false]] as const)
+		: ([
+			["h264", video.h264, false],
+			["h264 annexb", video.h264, true],
+			["vp8", video.vp8, false],
+			["vp9", video.vp9, false],
+			["av1", video.av1, false],
+		] as const);
+	for (const [name, codec, annexb] of roundTrips) {
 		const from = made.length;
 		const trip = ok(Video.new(s(codec), 64, 64, annexb), `${name}'s encoder`);
 		const first = new VideoFrame(canvas(colors[0]!), { timestamp: 0 });
@@ -256,7 +262,8 @@ const transcripts: [string, string, string][] = [
 	["unsupported", String(await codecs.unsupported(s("unknown-codec"))), "configure ok, output NotSupportedError, Closed, decode InvalidStateError, flush InvalidStateError"],
 	["malformed", String(codecs.malformed()), "configure TypeError, Unconfigured"],
 ];
-if (runs) {
+
+if (runs || webkitVp8) {
 	transcripts.push(
 		["delta first", String(codecs.deltaFirst(s(video.vp8))), "decode DataError, Configured"],
 		["undecodable", String(await codecs.undecodable(s(video.vp8))), "decode ok, output EncodingError, Closed"],
@@ -288,7 +295,8 @@ const returned = ok(codecs.frame(rgba, 4, 2, 0), "a frame Rust returned");
 const borrowed = new VideoFrame(canvas([4, 5, 6], 8, 8), { timestamp: 0 });
 // A decoder left waiting on a frame it is never fed, where the engine runs one.
 let settled: unknown = "unwaited";
-if (runs) {
+
+if (runs || webkitVp8) {
 	ok(Held.open(held, s(video.vp8), s("opus")), "the held codecs");
 	settled = "pending";
 	Held.wait(held, borrowed).then(
@@ -310,7 +318,7 @@ check(
 	`the unload threw ${String(unloadError)}`,
 );
 await new Promise((resolve) => setTimeout(resolve, 0));
-if (runs) check(settled instanceof Error, `the wait outlived the unload: ${String(settled)}`);
+if (runs || webkitVp8) check(settled instanceof Error, `the wait outlived the unload: ${String(settled)}`);
 check(closed.has(failing) && closed.has(keptFrame) && closed.has(keptAudio), "the unload left what Rust held open");
 check(!closed.has(returned) && returned.format === "RGBA", "the unload closed a frame Rust handed back");
 check(!closed.has(borrowed) && borrowed.format !== null, "the unload closed a frame a pending call borrowed");
@@ -321,6 +329,6 @@ lent.close();
 if (runs) check(made.length - from === 2, `the held codecs: ${made.length - from}`);
 allClosed(0, "the unload");
 await codecs.load(wasm());
-check(ok(await codecs.audioDecodes(s("opus")), "the module loaded again") === runs, "the module loaded again");
+check(ok(await codecs.audioDecodes(s("opus")), "the module loaded again") === (runs || webkitVp8), "the module loaded again");
 
 process.stdout.write("ok\n");
