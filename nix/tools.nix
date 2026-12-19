@@ -146,7 +146,6 @@ let
   defaultTools = [
     {
       packages = with pkgs; [
-        quest-cli
         gh
         cargo-deny
         actionlint
