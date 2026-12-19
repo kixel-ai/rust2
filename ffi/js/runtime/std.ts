@@ -628,16 +628,15 @@ export function bytesCopy(b: Bytes): Uint8Array | undefined {
 
 // Taken at load, as `U8` is, so no caller's replacement changes what a check sees.
 const wellFormed = Function.prototype.call.bind(String.prototype.isWellFormed) as (v: string) => boolean;
-const encoder = new TextEncoder();
-const encode = Function.prototype.call.bind(TextEncoder.prototype.encode) as (
-	e: TextEncoder,
-	v: string,
-) => Uint8Array<ArrayBuffer>;
-// A leading U+FEFF is text Rust holds, not a mark to drop. The fatal decoder costs Node
-// over a microsecond more a call than the loose one, which [utf8Text] tries first.
-const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-const loose = new TextDecoder("utf-8", { ignoreBOM: true });
-const decode = Function.prototype.call.bind(TextDecoder.prototype.decode) as (d: TextDecoder, v: Uint8Array) => string;
+// Worklets can run numeric calls without either text codec. Capture available
+// intrinsics before callers can replace them, but allocate codecs only on use.
+const Encoder = globalThis.TextEncoder;
+const Decoder = globalThis.TextDecoder;
+const encode = Encoder?.prototype.encode;
+const decode = Decoder?.prototype.decode;
+let encoder: TextEncoder | undefined;
+let loose: TextDecoder | undefined;
+let decoder: TextDecoder | undefined;
 const includes = Function.prototype.call.bind(String.prototype.includes) as (v: string, part: string) => boolean;
 
 /**
@@ -645,8 +644,13 @@ const includes = Function.prototype.call.bind(String.prototype.includes) as (v: 
  * loosely to at least one U+FFFD, so only text holding one decodes again, strictly.
  */
 function utf8Text(utf8: Uint8Array): string {
-	const text = decode(loose, utf8);
-	return includes(text, "\ufffd") ? decode(decoder, utf8) : text;
+	if (!Decoder) throw new Error("decoding UTF-8 requires TextDecoder");
+	// Keep a leading U+FEFF. Only a replacement character needs the slower fatal decoder.
+	loose ??= new Decoder("utf-8", { ignoreBOM: true });
+	const text = decode.call(loose, utf8);
+	if (!includes(text, "\ufffd")) return text;
+	decoder ??= new Decoder("utf-8", { fatal: true, ignoreBOM: true });
+	return decode.call(decoder, utf8);
 }
 const fromCodePoint = String.fromCodePoint;
 const codePointAt = Function.prototype.call.bind(String.prototype.codePointAt) as (
@@ -724,7 +728,9 @@ export class Str {
 export function str(text: string): Str {
 	if (typeof text !== "string") throw new TypeError(`${shown(text)} is no string`);
 	if (!wellFormed(text)) throw new RangeError("a string holds a lone surrogate, which no Rust text does");
-	return strMade(encode(encoder, text), text);
+	if (!Encoder) throw new Error("encoding UTF-8 requires TextEncoder");
+	encoder ??= new Encoder();
+	return strMade(encode.call(encoder, text), text);
 }
 
 /** The `Str` of a copy of `utf8`, which throws a `TypeError` unless it is UTF-8. */
@@ -1022,25 +1028,21 @@ export function statusError(n: number, what: string, holder?: string): Error {
 // Each call's original cancellation, which rejects it with the reason it is given.
 const calls = new WeakMap<Promise<unknown>, (reason: unknown) => void>();
 
-// Taken at load, as `U8` is, so no caller's replacement changes what `withSignal` does. The
-// getter and the listeners' methods throw a `TypeError` unless given an `AbortSignal`.
-const abortedOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted")!.get!) as (
-	signal: AbortSignal,
-) => boolean;
-const reasonOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(AbortSignal.prototype, "reason")!.get!) as (
-	signal: AbortSignal,
-) => unknown;
-const listen = Function.prototype.call.bind(EventTarget.prototype.addEventListener) as (
-	target: EventTarget,
-	type: string,
-	listener: () => void,
-	options: AddEventListenerOptions,
-) => void;
-const unlisten = Function.prototype.call.bind(EventTarget.prototype.removeEventListener) as (
-	target: EventTarget,
-	type: string,
-	listener: () => void,
-) => void;
+// Worklets may lack the signal APIs. Only withSignal needs the brand-checking getters.
+function signalMethods() {
+	if (typeof AbortSignal === "undefined" || typeof EventTarget === "undefined") {
+		throw new Error("withSignal requires AbortSignal and EventTarget");
+	}
+	const aborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted")!.get!;
+	const reason = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "reason")!.get!;
+	return {
+		abortedOf: (signal: AbortSignal): boolean => aborted.call(signal),
+		reasonOf: (signal: AbortSignal): unknown => reason.call(signal),
+		listen: EventTarget.prototype.addEventListener,
+		unlisten: EventTarget.prototype.removeEventListener,
+	};
+}
+let signalOps: ReturnType<typeof signalMethods> | undefined;
 // Each signal a pending call listens to: its one listener and the cancels it runs, so a signal
 // shared by many calls holds one listener, not one per call.
 const watched = new WeakMap<AbortSignal, { readonly cancels: Set<(reason: unknown) => void>; readonly abort: () => void }>();
@@ -1049,6 +1051,7 @@ const unwatch = new WeakMap<Promise<unknown>, (() => void)[]>();
 
 function withSignal<T>(this: Call<T>, signal: AbortSignal): Call<T> {
 	const cancel = calls.get(this);
+	const { abortedOf, reasonOf, listen, unlisten } = (signalOps ??= signalMethods());
 	const aborted = abortedOf(signal);
 	if (cancel === undefined) throw new TypeError("withSignal is a std.Call's");
 	// A call ready or failed at its first poll has settled: nothing to cancel or listen for.
@@ -1070,7 +1073,7 @@ function withSignal<T>(this: Call<T>, signal: AbortSignal): Call<T> {
 		};
 		watch = { cancels, abort };
 		watched.set(signal, watch);
-		listen(signal, "abort", abort, { once: true });
+		listen.call(signal, "abort", abort, { once: true });
 	}
 	const { cancels, abort } = watch;
 	cancels.add(cancel);
@@ -1078,7 +1081,7 @@ function withSignal<T>(this: Call<T>, signal: AbortSignal): Call<T> {
 		cancels.delete(cancel);
 		if (cancels.size === 0 && watched.get(signal) === watch) {
 			watched.delete(signal);
-			unlisten(signal, "abort", abort);
+			unlisten.call(signal, "abort", abort);
 		}
 	});
 	return this;

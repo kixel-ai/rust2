@@ -95,7 +95,7 @@ export function pathFrom(text: string): PathBuf {
 
 /** A path's text: what is not UTF-8 is replaced, as Rust's `Path::display` shows it. */
 export function pathText(path: PathBuf): string {
-	return loose.decode(path.bytes);
+	return decoded(path.bytes);
 }
 
 // The key only `opaqueMade` holds, and the private field's accessors. Each binding has its
@@ -302,11 +302,12 @@ function dead(): Error {
 
 /** Abort the module with `message`: Rust's own abort, which prints it and traps. */
 export function abort(message: string): never {
-	if (aborted === undefined) {
+	// Rust's diagnostic needs an encoder here and a decoder in WASI fd_write.
+	if (aborted === undefined && typeof TextEncoder !== "undefined" && typeof TextDecoder !== "undefined") {
 		const m = top;
 		const max = message.length * 3;
 		const p = alloc(max, 1);
-		const { written } = encoder.encodeInto(message, mem().subarray(p, p + max));
+		const { written } = textEncoder().encodeInto(message, mem().subarray(p, p + max));
 		try {
 			w[`${inst.space}_abort`](p, written);
 		} catch (e) {
@@ -399,9 +400,10 @@ function holder(): string | undefined {
 	const p = w[`${inst.prefix}_status_holder`]() as number;
 	if (p === 0) return undefined;
 	const m = mem();
-	let end = p;
-	while (m[end] !== 0) end++;
-	const c = loose.decode(m.subarray(p, end));
+	// Decode the UTF-8 C name even in worklets without TextDecoder.
+	let name = "";
+	for (let i = p; m[i] !== 0; i++) name += `%${m[i]!.toString(16).padStart(2, "0")}`;
+	const c = decodeURIComponent(name);
 	return Object.hasOwn(inst.holders, c) ? inst.holders[c] : c;
 }
 
@@ -793,14 +795,28 @@ export function typedBytes(v: unknown, kind: string, size: number): Uint8Array {
 
 // Text and bytes.
 
-const encoder = new TextEncoder();
-// A leading U+FEFF is text Rust holds, not a mark to drop.
-const loose = new TextDecoder("utf-8", { ignoreBOM: true });
+let encoder: TextEncoder | undefined;
+let loose: TextDecoder | undefined;
+
+function textEncoder(): TextEncoder {
+	if (typeof TextEncoder === "undefined") throw new Error("encoding UTF-8 requires TextEncoder");
+	return (encoder ??= new TextEncoder());
+}
+
+// Each output stream needs its own decoder for characters split across writes.
+function textDecoder(): TextDecoder {
+	if (typeof TextDecoder === "undefined") throw new Error("decoding UTF-8 requires TextDecoder");
+	return new TextDecoder("utf-8", { ignoreBOM: true });
+}
+
+function decoded(bytes: Uint8Array): string {
+	return (loose ??= textDecoder()).decode(bytes);
+}
 
 /** `text`'s UTF-8, throwing where it holds a lone surrogate, which no Rust string does. */
 export function encoded(text: string): Uint8Array {
 	if (!text.isWellFormed()) throw new RangeError("a string holds a lone surrogate, which no Rust string does");
-	return encoder.encode(text);
+	return textEncoder().encode(text);
 }
 
 /** Write a view of a copy of `text`'s UTF-8 on the stack into the buffer at `dst`: checked as it was made, so no check here. */
@@ -1384,7 +1400,7 @@ export function str(p: number): Str {
  * give, decoded in place, with no `Str` to discard.
  */
 export function text(p: number): string {
-	const out = lentRead(addrGet(p), lenGet(p + WORD), (view) => loose.decode(view));
+	const out = lentRead(addrGet(p), lenGet(p + WORD), decoded);
 	w[`${inst.prefix}_buf_free`](p);
 	return out;
 }
@@ -1620,7 +1636,7 @@ export function jsCheck<T>(v: T, name: string): T {
 
 /** The text of the `len` bytes of UTF-8 at `p`, which a host module's import passes. */
 export function textAt(p: Addr, len: number): string {
-	return loose.decode(mem().subarray(p, p + len));
+	return decoded(mem().subarray(p, p + len));
 }
 /** Cancel `promise` on a microtask of its own, if it is a `std.Call`: its cancel may call into a module, which a call out of Rust must not. */
 export function cancelLater(promise: Promise<unknown>): void {
@@ -1923,7 +1939,7 @@ export function readerOf(dst: number, reader: Reader): void {
 /** Write the error `e` a reader threw at `err`, as an `io::Error`'s message. */
 function readerError(err: number, e: unknown): false {
 	// A lone surrogate of the message is replaced: it says what failed, which no caller checks.
-	copiedBytes(err, encoder.encode(e instanceof Error ? e.message : String(e)));
+	copiedBytes(err, textEncoder().encode(e instanceof Error ? e.message : String(e)));
 	return false;
 }
 
@@ -1963,6 +1979,9 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 		// Arm the clock's timer in place of the last, or with a negative `ms` disarm it. A
 		// timer cut short by `setTimeout`'s limit fires early, and Rust arms it again.
 		rust2_deadline(ms: number) {
+			if (typeof setTimeout !== "function" || typeof clearTimeout !== "function") {
+				throw new Error("WASI timers require setTimeout and clearTimeout in this global scope");
+			}
 			if (inst.deadline !== undefined) clearTimeout(inst.deadline);
 			inst.deadline = ms < 0 ? undefined : setTimeout(deadlined, Math.min(Math.ceil(ms), 2 ** 31 - 1));
 		},
@@ -2180,7 +2199,7 @@ type Instance = {
 	pendingCalls: number;
 	/** The line the module is writing to stdout and to stderr, and each one's decoder, which keeps a character a write splits for the next. */
 	readonly text: { out: string; err: string };
-	readonly streams: readonly [TextDecoder, TextDecoder];
+	readonly streams: [TextDecoder | undefined, TextDecoder | undefined];
 	/** The one timer the module's clock arms, for the earliest of kio's deadlines, if any, which `reset` clears. */
 	deadline: ReturnType<typeof setTimeout> | undefined;
 	/** Operations this instance provides to `@rust2/std` ref wrappers. */
@@ -2204,7 +2223,7 @@ function instance(prefix: string, space: string, holders: Readonly<Record<string
 		calls: new Set(),
 		pendingCalls: 0,
 		text: { out: "", err: "" },
-		streams: [new TextDecoder("utf-8", { ignoreBOM: true }), new TextDecoder("utf-8", { ignoreBOM: true })],
+		streams: [undefined, undefined],
 		deadline: undefined,
 		refOps: makeRefOps(gen),
 	};
@@ -2247,6 +2266,7 @@ const wasi = {
 	clock_time_get(id: number, _precision: bigint, out: number): number {
 		// The realtime clock from `Date.now`'s origin, at `performance.now`'s precision; every
 		// other clock is monotonic.
+		if (typeof performance === "undefined") throw new Error("WASI clock requires performance in this global scope");
 		const ms = id === 0 ? performance.timeOrigin + performance.now() : performance.now();
 		const ns = BigInt(Math.floor(ms * 1e6));
 		dv().setBigUint64(out, ns, true);
@@ -2257,6 +2277,7 @@ const wasi = {
 		return 0;
 	},
 	random_get(buf: number, len: number): number {
+		if (typeof crypto === "undefined") throw new Error("WASI random requires crypto in this global scope");
 		// `getRandomValues` fills at most 64 KiB at a time.
 		for (let at = 0; at < len; at += 65536) {
 			crypto.getRandomValues(mem().subarray(buf + at, buf + Math.min(len, at + 65536)));
@@ -2271,7 +2292,8 @@ const wasi = {
 		for (let i = 0; i < n; i++) {
 			const ptr = d.getUint32(iovs + 8 * i, true);
 			const len = d.getUint32(iovs + 8 * i + 4, true);
-			written(fd, inst.streams[fd - 1].decode(mem().subarray(ptr, ptr + len), { stream: true }));
+			const stream = (inst.streams[fd - 1] ??= textDecoder());
+			written(fd, stream.decode(mem().subarray(ptr, ptr + len), { stream: true }));
 			total += len;
 		}
 		dv().setUint32(nwritten, total, true);
@@ -2321,6 +2343,7 @@ async function fetchUrl(url: URL): Promise<BufferSource | Response> {
 	const node = (globalThis as { process?: { getBuiltinModule?(id: string): unknown } }).process;
 	const files = url.protocol === "file:" ? (node?.getBuiltinModule?.("node:fs/promises") as Files | undefined) : undefined;
 	if (files) return files.readFile(url);
+	if (typeof fetch !== "function") throw new Error("URL loading requires fetch in this global scope");
 	const response = await fetch(url);
 	if (!response.ok) throw new TypeError(`could not fetch ${url}: HTTP ${response.status}`);
 	return response;
@@ -2476,7 +2499,7 @@ function install(exports: Exports, glue: Glue): void {
 /** The exports of the module from `source`, instantiated but not initialized, refusing an import with no web API standing in for it. */
 async function instantiate(source: Source, glue: Glue): Promise<Exports> {
 	let module: WebAssembly.Module;
-	if (source instanceof URL) source = await fetchUrl(source);
+	if (typeof URL === "function" && source instanceof URL) source = await fetchUrl(source);
 	if (source instanceof WebAssembly.Module) module = source;
 	else if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) module = await WebAssembly.compile(source);
 	// A promise of its own, as Deno's types take no other thenable.

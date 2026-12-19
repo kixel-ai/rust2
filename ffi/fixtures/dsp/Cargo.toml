@@ -1,0 +1,13 @@
+[package]
+name = "dsp-fixture"
+description = "Synchronous processing of audio blocks in an AudioWorklet"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "dsp"
+
+[lints]
+workspace = true

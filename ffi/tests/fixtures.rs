@@ -5133,6 +5133,33 @@ fn api_browsers() {
 	}
 }
 
+/// Compare a worklet's rendered samples with the same DSP running natively.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn audioworklet_browsers() {
+	#[path = "../fixtures/dsp/src/lib.rs"]
+	mod dsp;
+	let web = fixture_web("dsp", &["audioworklet"], &[]);
+	let expected = dsp::attenuate((0..512).map(|i| i as f32 / 256.0 - 1.0).collect());
+	for browser in ["chromium", "firefox", "webkit"]
+		.into_iter()
+		.filter(|browser| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests/browser.ts"))
+			.args([browser, "native"])
+			.arg(&web.dir)
+			.arg("audioworklet")
+			.arg(&web.wasm)
+			.arg(scratch().join("dsp").join(browser))
+			.arg("-"));
+		let ran: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+		assert!(ran["ok"] == true, "{browser}: {ran}");
+		let samples: Vec<f32> = serde_json::from_str(ran["stdout"].as_str().unwrap()).unwrap();
+		assert_eq!(samples, expected, "{browser}");
+	}
+}
+
 /// `web_clock`'s check in headless Chromium, Firefox, and WebKit, as `api_browsers` runs
 /// `api_web`'s, in the browser's own event loop.
 #[test]
