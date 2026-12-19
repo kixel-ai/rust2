@@ -132,10 +132,15 @@ fn tsrs_typecheck(root: &Path, files: &[String]) -> Result<(), String> {
 			"rootFiles": roots,
 			"compilerOptions": {
 				"strict": true,
+				"noImplicitOverride": true,
 				"noEmit": true,
 				"target": 9,
+				"lib": ["es2022", "esnext.disposable", "dom"],
 				"module": 99,
 				"moduleResolution": 100,
+				"allowImportingTsExtensions": true,
+				"verbatimModuleSyntax": true,
+				"erasableSyntaxOnly": true,
 				"skipLibCheck": true,
 				"types": []
 			}
@@ -153,22 +158,33 @@ fn tsrs_typecheck(root: &Path, files: &[String]) -> Result<(), String> {
 	let project = response["projects"][0]["handle"]
 		.as_u64()
 		.ok_or("tsrs returned no project")?;
-	let response = session
-		.handle_request(
-			"getSemanticDiagnostics",
-			serde_json::json!({"snapshot": snapshot, "project": project})
-				.to_string()
-				.as_bytes(),
-		)
-		.map_err(|err| format!("tsrs failed to check the output: {err}"))?;
-	let response = match response {
-		tsrs_api::Response::Json(text) => text,
-		tsrs_api::Response::Binary(_) => return Err("tsrs returned binary diagnostics".into()),
-	};
-	let diagnostics: serde_json::Value =
-		serde_json::from_str(&response).map_err(|err| format!("tsrs returned invalid diagnostics JSON: {err}"))?;
-	if diagnostics.as_array().is_some_and(|items| !items.is_empty()) {
-		return Err(format!("tsrs rejected the generated TypeScript: {diagnostics}"));
+	for method in [
+		"getSyntacticDiagnostics",
+		"getBindDiagnostics",
+		"getSemanticDiagnostics",
+		"getGlobalDiagnostics",
+		"getProgramDiagnostics",
+	] {
+		let response = session
+			.handle_request(
+				method,
+				serde_json::json!({"snapshot": snapshot, "project": project})
+					.to_string()
+					.as_bytes(),
+			)
+			.map_err(|err| format!("tsrs failed to check the output: {err}"))?;
+		let response = match response {
+			tsrs_api::Response::Json(text) => text,
+			tsrs_api::Response::Binary(_) => return Err("tsrs returned binary diagnostics".into()),
+		};
+		let diagnostics: serde_json::Value =
+			serde_json::from_str(&response).map_err(|err| format!("tsrs returned invalid diagnostics JSON: {err}"))?;
+		let Some(items) = diagnostics.as_array() else {
+			return Err(format!("tsrs returned an invalid diagnostics response: {diagnostics}"));
+		};
+		if !items.is_empty() {
+			return Err(format!("tsrs rejected the generated TypeScript: {diagnostics}"));
+		}
 	}
 	Ok(())
 }
