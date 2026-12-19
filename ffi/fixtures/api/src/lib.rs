@@ -2469,9 +2469,12 @@ pub struct Moor {
 impl Moor {
 	/// A holder of a flag, set as `set` says.
 	pub fn new(set: bool) -> Self {
-		Self {
-			hasp: Box::leak(Box::new(Hasp(std::sync::atomic::AtomicBool::new(set)))),
-		}
+		// The field can escape its holder. Keep each allocation reachable for the
+		// process lifetime without retaining a second reference or ever reusing it.
+		static FLAGS: Mutex<Vec<std::sync::atomic::AtomicPtr<Hasp>>> = Mutex::new(Vec::new());
+		let hasp = Box::leak(Box::new(Hasp(std::sync::atomic::AtomicBool::new(set))));
+		FLAGS.lock().unwrap().push(std::sync::atomic::AtomicPtr::new(hasp));
+		Self { hasp }
 	}
 
 	/// Replaces the flag with an unset one, borrowing this exclusively.

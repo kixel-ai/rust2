@@ -107,7 +107,7 @@ def run(command, cwd, env, perf):
     elapsed = cpu() - start
     if result.returncode:
         raise SystemExit(result.stdout or f"{command} failed ({result.returncode})")
-    return result.stdout, elapsed, instruction_count(perf.read_text())
+    return result.stdout, elapsed, instruction_count(perf.read_text()) if perf is not None else ""
 
 
 def compare(case, cwd, opts):
@@ -198,12 +198,56 @@ def varints(opts, work):
                 print(f"varints-{count},{i},replay,{seconds:.6f},{instructions}", flush=True)
 
 
+def buffers(opts, work):
+    # Replay directly, sharing the guest dependency and excluding Cargo from each sample.
+    (work / "src").mkdir()
+    (work / "src/lib.rs").write_bytes((HERE / "buffers.rs").read_bytes())
+    (work / "Cargo.toml").write_text(
+        '[workspace]\n[package]\nname="buffers"\nversion="0.0.0"\nedition="2024"\n[dependencies]\nbytes="=1.12.1"\n')
+    native = passing(subprocess.check_output(["cargo", "test", "--lib"], cwd=work, text=True), False)
+    head = ROOT / "nightly/target/release/rust2-vm"
+    drivers = [opts.buffers.resolve(), head]
+    _, sysroot = json.loads(subprocess.check_output([head, "--print-mir-toolchain"]))
+    flags = f"--sysroot={sysroot}\x1f-Zalways-encode-mir\x1f-Zmir-opt-level=0"
+    messages = subprocess.check_output(["cargo", "check", "--tests", "--message-format=json"],
+                                       cwd=work, text=True, env=dict(os.environ, CARGO_ENCODED_RUSTFLAGS=flags))
+    lib, = [f for m in map(json.loads, messages.splitlines()) if m.get("target", {}).get("name") == "bytes"
+            for f in m["filenames"] if f.endswith(".rmeta")]
+    args = ["--test", "--edition=2024", "src/lib.rs", "--extern", f"bytes={lib}", "--out-dir", work, "-Zmir-opt-level=0"]
+    if not native:
+        raise SystemExit("no native buffer tests")
+    for case in native:
+        commands = [[vm, "test", "--json", case, "--", *args, "--sysroot", sysroot] for vm in drivers]
+        for i in range(opts.runs + 1):
+            for index in [i % 2, 1 - i % 2]:
+                command = commands[index]
+                variant = ("base", "head")[index]
+                output, seconds, _ = run(command, work, os.environ, None)
+                if passing(output, True) != [case]:
+                    raise SystemExit(output)
+                if i:
+                    print(f"{case},{i},{variant},{seconds:.6f},", flush=True)
+                elif opts.diagnostics:
+                    # Count only guest execution. Keep simulated instructions
+                    # separate from CPU measurements on the uninstrumented VM.
+                    profile = work / f"callgrind.{case}.{variant}"
+                    sim = ["valgrind", "--tool=callgrind", "--toggle-collect=*Program*execute",
+                           f"--callgrind-out-file={profile}", *command]
+                    if subprocess.check_output(sim, cwd=work, text=True) != output:
+                        raise SystemExit("simulated buffer replay diverged")
+                    count = int(re.search(r"^summary: (\d+)", profile.read_text(), re.M)[1])
+                    if not count:
+                        raise SystemExit("no guest instructions counted")
+                    print(f"{case},0,sim-{variant},,{count}", flush=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--moq", type=Path, default=Path.home() / "work/moq")
     p.add_argument("--case", choices=CASES, action="append")
     p.add_argument("--variant", choices=VARIANTS, action="append")
     p.add_argument("--runs", type=int, default=3)
+    p.add_argument("--buffers", type=Path, metavar="BASE_VM")
     p.add_argument("--varints", action="store_true")
     p.add_argument("--diagnostics", action="store_true")
     p.add_argument("--cpu", type=int, default=0)
@@ -213,6 +257,8 @@ def main():
     print("case,round,variant,cpu_seconds,instructions", flush=True)
     (ROOT / ".tmp").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as tmp:
+        if opts.buffers:
+            return buffers(opts, Path(tmp))
         if opts.varints:
             return varints(opts, Path(tmp))
         paths = {}

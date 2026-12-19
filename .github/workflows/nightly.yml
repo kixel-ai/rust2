@@ -56,7 +56,7 @@ jobs:
       - name: Coverage
         env:
           MODULES: ${{ matrix.modules }}
-        # The flake's strace, patched for a race 7.3 aborts the trace on.
+        # The flake's strace, patched for a race 7.3 aborts the trace on, and its locked Quest CLI for the `quest` module.
         run: |
           # Ubuntu 24.04 restricts the user namespaces Vango needs for canonical mounts.
           # Lift only that restriction on the disposable runner for the Vango shard.
@@ -67,7 +67,7 @@ jobs:
             trap 'sudo sysctl -w "$key=$previous"' EXIT
           fi
           read -ra modules <<<"$MODULES"
-          nix develop --command nix shell .#strace --command python3 -I sh/coverage.py "${modules[@]}"
+          nix develop --command nix shell .#strace .#quest --command sh -c 'quest --version && exec python3 -I sh/coverage.py "$@"' _ "${modules[@]}"
 
       - name: Upload the failed traces
         if: failure()

@@ -122,6 +122,20 @@ edition = "2024"
 		configure: impl FnOnce(&mut Config),
 		bound: impl FnOnce(&Daemon) + Send + 'static,
 	) -> Self {
+		Self::serve(
+			|root| {
+				fixture::write_with(root, prepare);
+			},
+			configure,
+			bound,
+		)
+	}
+
+	fn serve(
+		setup: impl FnOnce(&Path),
+		configure: impl FnOnce(&mut Config),
+		bound: impl FnOnce(&Daemon) + Send + 'static,
+	) -> Self {
 		let mut builder = tempfile::Builder::new();
 		#[cfg(unix)]
 		{
@@ -129,7 +143,8 @@ edition = "2024"
 			builder.permissions(fs::Permissions::from_mode(0o700));
 		}
 		let dir = builder.prefix("vango").tempdir().unwrap();
-		let root = fixture::write_with(&dir.path().join("ws"), prepare);
+		let root = dir.path().join("ws");
+		setup(&root);
 		#[cfg(unix)]
 		let socket = dir.path().join("vango.sock");
 		#[cfg(windows)]
@@ -2063,16 +2078,16 @@ mod native_link {
 			Archive::Bundled | Archive::Hidden => "static",
 			Archive::Unbundled | Archive::External => "static:-bundle",
 		};
-		let harness = Harness::new();
+		let harness = Harness::serve(|_| {}, |_| {}, |_| {});
 		let dir = harness.root.parent().unwrap();
-		let root = dir.join("native");
+		let root = &harness.root;
 		let home = dir.join("home");
 		let leaf = if registry {
 			home.join("registry/src/index.crates.io-1949cf8c6b5b557f/leaf-1.0.0")
 		} else {
 			dir.join("leaf")
 		};
-		for path in [&leaf, &root, &root.join("middle")] {
+		for path in [&leaf, root, &root.join("middle")] {
 			fs::create_dir_all(path.join("src")).unwrap();
 		}
 		let manifest = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n");
@@ -2154,7 +2169,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 		} else {
 			fixture::run(
 				fixture::cargo()
-					.current_dir(&root)
+					.current_dir(root)
 					.args(["generate-lockfile", "--offline"]),
 			);
 		}
@@ -2203,7 +2218,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 						),
 					);
 				}
-				let out = command.current_dir(&root).env("CARGO_HOME", &home).output().unwrap();
+				// Incremental rustc gives object members fresh names in the rlib and lib.rmeta-link.
+				// Compare the archive edit alone, even when the caller sets CARGO_INCREMENTAL.
+				let out = command
+					.current_dir(root)
+					.env("CARGO_HOME", &home)
+					.env("CARGO_INCREMENTAL", "0")
+					.output()
+					.unwrap();
 				assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 				counts.push(Harness::counts(&out));
 			}
@@ -2228,10 +2250,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 				("middle", "rmeta"),
 			]
 			.map(|(name, ext)| {
-				let file = fs::read_dir(profile.join("deps"))
+				let candidates = fs::read_dir(profile.join("deps"))
 					.unwrap()
 					.map(|e| e.unwrap().path())
-					.find(|p| {
+					.filter(|p| {
 						p.file_name()
 							.unwrap()
 							.to_str()
@@ -2239,14 +2261,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 							.starts_with(&format!("lib{name}-"))
 							&& p.extension().unwrap() == ext
 					})
-					.unwrap();
+					.collect::<Vec<_>>();
+				let [file] = candidates.as_slice() else {
+					panic!("{name}.{ext} candidates: {candidates:?}")
+				};
 				fs::read(file).unwrap()
 			})
 		};
 		let compare_cargo = || {
 			// Cargo can use the same unpacked sources offline via a path dependency.
 			middle(&local);
-			fixture::run(fixture::cargo().current_dir(&root).args(["build", "--offline"]));
+			fixture::run(fixture::cargo().current_dir(root).args(["build", "--offline"]));
 			assert_eq!(run(&root.join("target/debug/app")), run(&profile.join("app")));
 		};
 		archive(1);
