@@ -10,7 +10,7 @@ use rustc_middle::ty::TyCtxt;
 
 use crate::lower::check_module;
 use crate::print::Printed;
-use crate::program::{module_file, Program};
+use crate::program::{Program, module_file};
 use tsrs_api::Handler;
 
 /// The check project tsrs checks the output in, beside the check module: the runtime's own
