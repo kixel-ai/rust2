@@ -595,7 +595,12 @@ fn prepare<'a>(
 			.iter()
 			.map(|(k, v)| (OsString::from(k), OsString::from(v))),
 	);
-	for key in ["VANGO_SUMMARY_DIR", "VANGO_EVENTS", "VANGO_NATIVE_FORMAT"] {
+	for key in [
+		"VANGO_SUMMARY_DIR",
+		"VANGO_EVENTS",
+		"VANGO_NATIVE_FORMAT",
+		crate::mir::VM_ENV,
+	] {
 		environment.remove(std::ffi::OsStr::new(key));
 	}
 	environment.insert(

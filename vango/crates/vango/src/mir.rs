@@ -57,7 +57,41 @@ pub struct Driver {
 	program: PathBuf,
 	json: bool,
 	root: PathBuf,
+	rustc_version: String,
 	args: Vec<String>,
+}
+
+pub(crate) const VM_ENV: &str = "VANGO_VM";
+const VM_PROTOCOL: u32 = 1;
+
+#[derive(serde::Deserialize)]
+struct VmToolchain {
+	protocol: u32,
+	rustc: PathBuf,
+	sysroot: PathBuf,
+	rustc_version: String,
+}
+
+fn vm_program() -> Result<PathBuf> {
+	if let Some(path) = std::env::var_os(VM_ENV) {
+		return fs::canonicalize(&path).with_context(|| format!("resolving VANGO_VM {path:?}"));
+	}
+	let current = fs::canonicalize(std::env::current_exe()?)?;
+	let dir = current.parent().context("vango executable has no parent")?;
+	let name = format!("rust2-vm{}", std::env::consts::EXE_SUFFIX);
+	for path in [dir.join("../libexec").join(&name), dir.join(&name)] {
+		// A broken installation must not silently select a different VM.
+		match path.symlink_metadata() {
+			Ok(_) => {
+				return path
+					.canonicalize()
+					.with_context(|| format!("resolving {}", path.display()));
+			}
+			Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+			Err(err) => return Err(err.into()),
+		}
+	}
+	crate::dedup::on_path(&name).context("no paired rust2-vm and none on PATH. Set VANGO_VM to its path")
 }
 
 impl Driver {
@@ -66,15 +100,20 @@ impl Driver {
 			config.lint_driver.is_none(),
 			"MIR tests cannot run a workspace lint wrapper"
 		);
-		let program = crate::dedup::on_path(&format!("rust2-vm{}", std::env::consts::EXE_SUFFIX))
-			.context("install rust2-vm on PATH for MIR tests")?;
+		let program = vm_program()?;
 		let output = Command::new(&program)
 			.arg("--print-mir-toolchain")
 			.stderr(std::process::Stdio::inherit())
 			.output()?;
 		ensure!(output.status.success(), "cannot resolve MIR test toolchain");
-		let (rustc, root) = serde_json::from_slice(&output.stdout)?;
-		config.rustc = rustc;
+		let handshake: VmToolchain =
+			serde_json::from_slice(&output.stdout).context("rust2-vm returned an invalid toolchain handshake")?;
+		ensure!(
+			handshake.protocol == VM_PROTOCOL,
+			"unsupported rust2-vm handshake protocol {}",
+			handshake.protocol
+		);
+		config.rustc = handshake.rustc;
 		let mut args = vec!["test".to_owned()];
 		if options.json {
 			args.push("--json".into());
@@ -86,13 +125,21 @@ impl Driver {
 		args.push("--".into());
 		Ok(Self {
 			program,
-			root,
+			root: handshake.sysroot,
+			rustc_version: handshake.rustc_version,
 			args,
 			json: options.json,
 		})
 	}
 
 	pub fn configure(&self, tools: &mut Toolchain) -> Result<()> {
+		let linked = Command::new(&self.program).arg("-vV").output()?;
+		ensure!(
+			linked.status.success() && linked.stdout == tools.version.as_bytes() && self.rustc_version == tools.version,
+			"rust2-vm toolchain mismatch between {} and {}",
+			self.program.display(),
+			tools.rustc.display()
+		);
 		let target = tools.target.as_mut().context("missing MIR target")?;
 		target.rustflags.extend([
 			"--sysroot".into(),
