@@ -985,14 +985,19 @@ static int refs(void) {
 	failed |= expect("an Option of a borrow", status, 0);
 
 	/* A call drops the values it takes in the order Rust's does. */
-	std_str_ref tucked =
-		api_Shelf_tuck_ref(api_Shelf_as_ref(shelf), api_Leaf_new(str("first")), api_Leaf_new(str("second")), &status);
+	api_Leaf *first_leaf = api_Leaf_new(str("first"));
+	api_Leaf *second_leaf = api_Leaf_new(str("second"));
+	std_str_ref tucked = api_Shelf_tuck_ref(api_Shelf_as_ref(shelf), first_leaf, second_leaf, &status);
+	api_Leaf_free(first_leaf);
+	api_Leaf_free(second_leaf);
 	print_ref("tucked ", tucked, " ");
 	print("", api_fallen(), "\n");
 	failed |= expect("a call dropping what it takes", status, 0);
 
 	/* An Option field's borrow is of the object it holds, in a box or not. */
-	api_Node *node = api_Node_new(1, api_Node_new(2, NULL, NULL), NULL);
+	api_Node *inner = api_Node_new(2, NULL, NULL);
+	api_Node *node = api_Node_new(1, inner, NULL);
+	api_Node_free(inner);
 	api_Node_ref next = api_Node_next_get_ref(api_Node_as_ref(node), &status);
 	api_Node_ref after = api_Node_next_get_ref(next, &status);
 	if (next.raw.ptr == NULL || after.raw.ptr != NULL) {
@@ -1003,7 +1008,9 @@ static int refs(void) {
 	}
 	api_Meters *meters = api_Meters_new();
 	api_Meter_ref unspared = api_Meters_spare_get_ref(api_Meters_as_ref(meters), &status);
-	api_Meters_spare_set(meters, api_Meter_default(), NULL);
+	api_Meter *meter = api_Meter_default();
+	api_Meters_spare_set(meters, meter, NULL);
+	api_Meter_free(meter);
 	api_Meter_ref spared = api_Meters_spare_get_ref(api_Meters_as_ref(meters), &status);
 	if (unspared.raw.ptr != NULL || spared.raw.ptr == NULL) {
 		fprintf(stderr, "spare returns %p and %p\n", unspared.raw.ptr, spared.raw.ptr);
@@ -1021,6 +1028,9 @@ static int refs(void) {
 	/* A &'static mut field's borrow is lent from its holder, which may write through it. */
 	api_Moor *moor = api_Moor_new(false);
 	api_Hasp_ref moored = api_Moor_hasp_get_ref(api_Moor_as_ref(moor), &status);
+	api_Moor *other_moor = api_Moor_new(false);
+	api_Hasp_ref other_moored = api_Moor_hasp_get_ref(api_Moor_as_ref(other_moor), &status);
+	if (moored.raw.ptr == other_moored.raw.ptr) failed = 1;
 	bool was = api_Hasp_set_ref(moored, &status);
 	printf("moored %s %s\n", was ? "true" : "false", api_Hasp_set_ref(moored, &status) ? "true" : "false");
 	failed |= expect("an instance's borrow and a &'static mut field's", status, 0);
@@ -1038,6 +1048,7 @@ static int refs(void) {
 	DISCARD(api_Hasp_set_ref(moored, &status));
 	failed |= expect("a &'static mut field's borrow past a write through its holder", status, STD_STATUS_OUTLIVED);
 	api_Moor_free(moor);
+	api_Moor_free(other_moor);
 	api_Meters_free(meters);
 	api_Node_free(node);
 
