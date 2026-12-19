@@ -4686,3 +4686,100 @@ fn fetches_missing_git_checkout_once() {
 		"fetch\nfetch --locked\n"
 	);
 }
+
+#[test]
+fn bootstrap_switches_warm_libtest_and_matches_cargo() {
+	let h = Harness::test_workspace(|_| {});
+	fs::create_dir_all(h.root.join(".cargo")).unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test]
+fn bootstrap() {
+    let value = option_env!("RUSTC_BOOTSTRAP");
+    assert_eq!(value, std::env::var("RUSTC_BOOTSTRAP").ok().as_deref());
+    assert_eq!(format!("{value:?}"), std::env::var("EXPECTED").unwrap());
+    if std::env::var_os("CHECK_EVENTS").is_some() {
+        assert_eq!(std::env::var_os("VANGO_EVENTS").is_some(), value != Some("-1"));
+    }
+}
+"#,
+	)
+	.unwrap();
+	for (inherited, config, expected) in [
+		(None, "", None),
+		(Some("1"), r#"{value="-1", force=true}"#, Some("-1")),
+		(Some("-1"), r#"{value="1", force=true}"#, Some("1")),
+		(Some("-1"), r#""1""#, Some("-1")),
+		(Some("1"), r#""-1""#, Some("1")),
+		(None, r#""-1""#, Some("-1")),
+		(Some(""), r#""-1""#, Some("")),
+		(None, r#""other,dep""#, Some("other,dep")),
+	] {
+		let file = if config.is_empty() {
+			String::new()
+		} else {
+			format!("[env]\nRUSTC_BOOTSTRAP = {config}\n")
+		};
+		fs::write(h.root.join(".cargo/config.toml"), file).unwrap();
+		let mut reference = cargo();
+		reference.current_dir(&h.root).args(["test", "-p", "dep", "--lib"]);
+		let mut vango = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		vango.env("CHECK_EVENTS", "1");
+		for command in [&mut reference, &mut vango] {
+			command
+				.env_remove("RUSTC_BOOTSTRAP")
+				.env("EXPECTED", format!("{expected:?}"));
+			if let Some(value) = inherited {
+				command.env("RUSTC_BOOTSTRAP", value);
+			}
+			let out = command.output().unwrap();
+			assert!(
+				out.status.success(),
+				"{command:?} {config}\n{}\n{}",
+				String::from_utf8_lossy(&out.stdout),
+				String::from_utf8_lossy(&out.stderr)
+			);
+		}
+	}
+}
+
+#[test]
+fn bootstrap_controls_cfg_and_abort_tests() {
+	let h = Harness::test_workspace(|_| {});
+	fs::create_dir_all(h.root.join(".cargo")).unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test]
+fn strategy() {
+    assert_eq!(cfg!(panic="abort"), env!("RUSTC_BOOTSTRAP") == "1");
+}
+"#,
+	)
+	.unwrap();
+	for (inherited, forced, flags, success) in [
+		("-1", "1", true, true),
+		("1", "-1", false, true),
+		("1", "-1", true, false),
+	] {
+		fs::write(
+			h.root.join(".cargo/config.toml"),
+			format!("[env]\nRUSTC_BOOTSTRAP = {{value='{forced}', force=true}}\n[unstable]\npanic-abort-tests=true\n"),
+		)
+		.unwrap();
+		let mut command = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		command
+			.env("CARGO_PROFILE_DEV_PANIC", "abort")
+			.env("RUSTC_BOOTSTRAP", inherited);
+		if flags {
+			command.env("RUSTFLAGS", "-Zunstable-options");
+		}
+		let out = command.output().unwrap();
+		let stderr = String::from_utf8_lossy(&out.stderr);
+		assert_eq!(out.status.success(), success, "{stderr}");
+		if !success {
+			assert!(stderr.contains("--print cfg"), "{stderr}");
+		}
+	}
+}

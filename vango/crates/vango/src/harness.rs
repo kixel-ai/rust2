@@ -645,7 +645,11 @@ fn prepare<'a>(
 		slow_timeout: options.slow_timeout,
 		retries: options.retries,
 		label: unit.target.name.clone(),
-		adapted: outputs.layouts.get(unit.kind).adapter.is_some(),
+		adapted: outputs
+			.layouts
+			.get(unit.kind)
+			.adapters
+			.contains_key(&unit.profile.panic),
 		environment,
 	})
 }

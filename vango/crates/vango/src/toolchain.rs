@@ -1,6 +1,7 @@
 //! The stock `rustc` a build runs, identified for cache keys.
 
 use std::{
+	ffi::OsStr,
 	path::{Path, PathBuf},
 	process::Command,
 	sync::OnceLock,
@@ -55,6 +56,7 @@ impl Toolchain {
 	/// Query `rustc` from `cwd`, so a `rust-toolchain.toml` there selects it.
 	pub fn probe(config: &Config, cwd: &Path, target: Option<&str>) -> Result<Self> {
 		let rustc = &config.rustc;
+		let bootstrap = config.effective_env("RUSTC_BOOTSTRAP");
 		let version = run(rustc, &["-vV"], cwd)?;
 		let host = version
 			.lines()
@@ -70,7 +72,7 @@ impl Toolchain {
 					args.extend(["--target", triple]);
 				}
 				args.extend(flags.iter().map(String::as_str));
-				run(rustc, &args, cwd)?
+				run_env(rustc, &args, cwd, bootstrap.as_deref())?
 					.lines()
 					.map(|line| line.parse().with_context(|| format!("parsing cfg '{line}'")))
 					.collect()
@@ -111,9 +113,9 @@ impl Toolchain {
 			.context("`rustc -vV` names no release")?;
 		// rustc's own rule: `1` unlocks any channel, `-1` locks even nightly, and a crate list
 		// unlocks only those crates, which vango cannot rely on for every unit.
-		let unstable = match std::env::var("RUSTC_BOOTSTRAP").as_deref() {
-			Ok("1") => true,
-			Ok("-1") => false,
+		let unstable = match bootstrap.as_deref().and_then(|value| value.to_str()) {
+			Some("1") => true,
+			Some("-1") => false,
 			_ => release.contains("-nightly") || release.contains("-dev"),
 		};
 		let lint_driver = match &config.lint_driver {
@@ -218,9 +220,16 @@ impl Platform {
 mod test;
 
 fn run(program: &Path, args: &[&str], cwd: &Path) -> Result<String> {
-	let output = Command::new(program)
-		.args(args)
-		.current_dir(cwd)
+	run_env(program, args, cwd, None)
+}
+
+fn run_env(program: &Path, args: &[&str], cwd: &Path, bootstrap: Option<&OsStr>) -> Result<String> {
+	let mut command = Command::new(program);
+	command.args(args).current_dir(cwd);
+	if let Some(bootstrap) = bootstrap {
+		command.env("RUSTC_BOOTSTRAP", bootstrap);
+	}
+	let output = command
 		.output()
 		.with_context(|| format!("running {}", program.display()))?;
 	if !output.status.success() {

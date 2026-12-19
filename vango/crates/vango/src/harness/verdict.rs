@@ -24,7 +24,13 @@ impl<'a> Target<'a> {
 	// that the per-target batch verdict cannot account for.
 	pub(super) fn coverage(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Self> {
 		let mut hash = Hasher::new();
-		if outputs.layouts.get(session.graph.units[root].kind).adapter.is_some() {
+		let unit = &session.graph.units[root];
+		if outputs
+			.layouts
+			.get(unit.kind)
+			.adapters
+			.contains_key(&unit.profile.panic)
+		{
 			hash.update(include_bytes!("adapter.rs"));
 		}
 		Self::runtime(session, outputs, root, library, hash)?.ok_or_else(|| anyhow::anyhow!("missing CPU flags"))
