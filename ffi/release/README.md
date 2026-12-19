@@ -277,8 +277,12 @@ The individual package descriptions below cover the standalone layout.
    So its std and compiler-builtins, with unmangled symbols such as `rust_eh_personality`
    and `__addvdi3`, cannot clash with another Rust static library in the same program,
    built by any toolchain, nor with another version of its own. Each object keeps its
-   sections whole: a relocatable link would drop Mach-O's DWARF, and with `--gc-sections`
-   lld drops ELF's unwind tables. Each build checks it by linking one beside it, built by
+   sections whole. A relocatable link would drop Mach-O's DWARF, and with `--gc-sections`
+   lld drops ELF's unwind tables. On Apple arm64, the builder marks each OpenH264 NEON
+   assembly member as a single unit the linker can discard. A reference to any entry
+   keeps the whole text section, including its local branches and constants. See the
+   [generated archive probe](../../bench/ffi/multi-package.md#generated-release-archives).
+   Each build checks coexistence by linking another library beside it, built by
    a released stable toolchain two releases older (three from a nightly) without the
    crate's compiler flags, in either order, and running the program where the host can:
    one the same toolchain built would link even unhidden, since the linker takes std's

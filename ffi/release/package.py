@@ -16,6 +16,7 @@ import hashlib
 import io
 import json
 import lzma
+import mmap
 import os
 from pathlib import Path
 import posixpath
@@ -23,6 +24,7 @@ import plistlib
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -1963,6 +1965,8 @@ def hide(static, keep, lib, target, manifest, work):
     pairs.write_text("".join(f"{old} {name}\n" for old, name in new.items()), encoding="utf-8")
     archive = work / static.name
     run(objcopy, f"--redefine-syms={pairs}", static, archive)
+    if target in APPLE_TARGETS and "_WelsCreateSVCEncoder" in names:
+        strip_neon(archive)
     if "apple" not in target:
         hidden.write_text("".join(f"{name}\n" for name in new.values()), encoding="utf-8")
         run(objcopy, f"--set-symbols-visibility={hidden}=hidden", archive)
@@ -1970,6 +1974,52 @@ def hide(static, keep, lib, target, manifest, work):
     if stray:
         raise SystemExit(f"the hidden {static.name} defines other global symbols than the C ABI, such as {stray[:10]}")
     return archive
+
+
+def strip_neon(archive):
+    """Let Apple's linker discard an unused OpenH264 NEON member as a whole.
+
+    An undefined reference even in dead code extracts the member. Without
+    MH_SUBSECTIONS_VIA_SYMBOLS ld keeps its text unconditionally. Setting that
+    flag alone would split local branches and literal loads whose displacements
+    the assembler already resolved. N_ALT_ENTRY pins every later label to the
+    preceding bytes, so a reference to any entry keeps the entire section.
+    """
+    with archive.open("r+b") as f, mmap.mmap(f.fileno(), 0) as data:
+        for name, _, start, end in ar_entries(data, archive):
+            if not name.endswith("_aarch64_neon.o"):
+                continue
+            obj = data[start:end]
+            if b"_AArch64_neon" not in obj:
+                continue
+            # llvm-objcopy just wrote these Mach-O objects. Only handle the
+            # assembler's arm64 MH_OBJECT with __text first at address zero.
+            magic, cpu, _, kind, commands, _, flags, _ = struct.unpack_from("<8I", obj)
+            if flags & 0x2000:  # MH_SUBSECTIONS_VIA_SYMBOLS
+                continue
+            pos = 32
+            sections = []
+            table = None
+            for _ in range(commands):
+                cmd, size = struct.unpack_from("<II", obj, pos)
+                if cmd == 0x19:  # LC_SEGMENT_64, followed by section_64
+                    count, = struct.unpack_from("<I", obj, pos + 64)
+                    for i in range(count):
+                        section, segment, address = struct.unpack_from("<16s16sQ", obj, pos + 72 + i * 80)
+                        sections.append((segment.rstrip(b"\0"), section.rstrip(b"\0"), address))
+                if cmd == 2:  # LC_SYMTAB
+                    table = struct.unpack_from("<II", obj, pos + 8)
+                pos += size
+            if ((magic, cpu, kind) != (0xFEEDFACF, 0x0100000C, 1) or not table
+                    or sections[:1] != [(b"__TEXT", b"__text", 0)]
+                    or any(segment not in (b"__DWARF", b"__LLVM") for segment, _, _ in sections[1:])):
+                raise SystemExit(f"unexpected arm64 object layout in {archive}({name})")
+            offset, count = table
+            for i in range(offset, offset + 16 * count, 16):  # nlist_64
+                section, desc, value = struct.unpack_from("<BHQ", obj, i + 5)
+                if section == 1 and value:
+                    struct.pack_into("<H", data, start + i + 6, desc | 0x0200)  # N_ALT_ENTRY
+            struct.pack_into("<I", data, start + 24, flags | 0x2000)
 
 
 def older_toolchain(version):

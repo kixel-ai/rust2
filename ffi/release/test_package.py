@@ -1,4 +1,4 @@
-"""The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
+"""Tests of the release builder, including native toolchain probes where available."""
 
 import base64
 import contextlib
@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import platform
 import plistlib
 import re
 import shlex
@@ -74,6 +75,41 @@ def go_libs(root):
 
 
 class Features(unittest.TestCase):
+    @unittest.skipUnless(platform.system() == "Darwin" and platform.machine() == "arm64", "Apple Silicon linker")
+    def test_dead_strip_assembly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Like OpenH264's mc_aarch64_neon.S, the second entry reads a constant before the first
+            # with an assembler-resolved displacement. Splitting at either label breaks it.
+            (root / "probe.s").write_text("""
+                .text
+                .p2align 2
+            table:
+                .long 42
+                .globl _WelsFirst_AArch64_neon
+            _WelsFirst_AArch64_neon:
+                ret
+                .globl _WelsLast_AArch64_neon
+            _WelsLast_AArch64_neon:
+                ldr w0, table
+                ret
+            """)
+            (root / "probe.c").write_text("""
+                extern int WelsLast_AArch64_neon(void);
+                int media(void) { return WelsLast_AArch64_neon() != 42; }
+                int main(void) { return MEDIA ? media() : 0; }
+            """)
+            obj = "probe_aarch64_neon.o"
+            archive = root / "probe.a"
+            clang = ["/usr/bin/xcrun", "--sdk", "macosx", "clang"]
+            package.run(*clang, "-c", "probe.s", "-o", obj, cwd=root)
+            package.run("/usr/bin/ar", "rcs", archive, obj, cwd=root)
+            package.strip_neon(archive)
+            for media in (0, 1):
+                package.run(*clang, f"-DMEDIA={media}", "probe.c", archive, "-Wl,-dead_strip", "-o", "app", cwd=root)
+                self.assertEqual("WelsLast" in package.output("/usr/bin/nm", "app", cwd=root), bool(media))
+                package.run(root / "app")
+
     def test_exclusions(self):
         valid = {"aarch64-linux-android": ["mediacodec"]}
         self.assertEqual(package.exclusions(json.dumps(valid)), valid)

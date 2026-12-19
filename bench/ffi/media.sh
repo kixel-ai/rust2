@@ -34,15 +34,39 @@ pub mod mux { pub use moq_mux::rate::Policy; }
 pub mod video {
     pub use moq_video::encode::{Options, Config};
     pub use moq_video::FrameRate;
+
+    pub fn h264() -> Vec<u8> {
+        use moq_video::{Frame, Size, Surface, encode::{Backend, Encoder}};
+        let mut config = Config::new(320, 240, FrameRate::new(30, 1).unwrap());
+        config.backend = Backend::Software;
+        let mut encoder = Encoder::new(&config).unwrap();
+        assert_eq!(encoder.name(), "openh264");
+        let surface = Surface::rgba(&vec![128; 320 * 240 * 4], Size::new(320, 240)).unwrap();
+        encoder.encode(&Frame::new(moq_net::Timestamp::from_micros(0).unwrap(), surface)).unwrap();
+        encoder.receive().unwrap().unwrap().payload.to_vec()
+    }
 }
 #[cfg(feature = "media")]
-pub mod audio { pub use moq_audio::encode::{Options, Config, Encoder}; }
+pub mod audio {
+    pub use moq_audio::encode::{Options, Config, Encoder};
+
+    pub fn opus() -> Vec<u8> {
+        let mut encoder = Encoder::new(&Config::default()).unwrap();
+        let samples = encoder.frame_size() * encoder.codec_channels() as usize;
+        encoder.encode(&vec![0.25; samples]).unwrap();
+        encoder.receive().unwrap().unwrap().payload.to_vec()
+    }
+}
 RS
 cat >"$dir/src/main.rs" <<'RS'
 use std::borrow::Cow;
 use moq_audio::Format;
 
 fn main() {
+    let dir = std::env::args_os().nth(1).unwrap();
+    let dir = std::path::Path::new(&dir);
+    std::fs::write(dir.join("h264"), moq::video::h264()).unwrap();
+    std::fs::write(dir.join("opus"), moq::audio::opus()).unwrap();
     let rate = moq::net::Rate::from_kbps(96);
     println!("{}", moq::mux::Policy::new(rate).max.as_bps());
     #[repr(align(4))]
@@ -71,7 +95,7 @@ flags, extra = default_args(root / 'Cargo.toml', '', {}, sys.argv[2])
 PY
 mapfile -t flags <"$dir/flags"
 RUST2_FFI_UNIFY=$(cat "$dir/extra") just ffi run --manifest-path "$dir/Cargo.toml" --api "$dir/default.json" -- "${flags[@]}"
-just ffi run --manifest-path "$dir/Cargo.toml" --out "$out" --with-default "$dir/default.json"
+just ffi run --manifest-path "$dir/Cargo.toml" --out "$out" --with-default "$dir/default.json" "$@"
 python3 - "$out" "$host" <<'PY'
 from ffi.release.package import binding_packages, binding_sources, default_bindings, kotlin_classes
 from pathlib import Path
@@ -104,7 +128,7 @@ for variant in default .; do
     cp "$dir/build/debug/$lib" "$out/python/"
     python3 -c 'from moq_net import NetRate; assert NetRate.from_kbps(96).as_bps() == 96000'
 done
-cargo run --manifest-path "$dir/Cargo.toml" --locked --features media --target-dir "$dir/build" >"$dir/native"
+cargo run --manifest-path "$dir/Cargo.toml" --locked --features media --target-dir "$dir/build" -- "$dir" >"$dir/native"
 python3 - >"$dir/python" <<'PY'
 import moq_net as net, moq_mux as mux, moq_audio as audio, moq_video as video
 import struct
