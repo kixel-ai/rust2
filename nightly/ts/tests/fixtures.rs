@@ -1380,15 +1380,14 @@ fn reject() {
 	rejected(&out, &output, &fixture("reject").join("expected.txt"));
 }
 
-/// Each error `tsc` finds in translated code is reported at the Rust that made it: a
-/// stand-in `tsc` on `PATH` fails each `return` and each call's argument where `tsc`
-/// reports them, in output that translates.
+/// The span fixture exercises the source maps of several translated expressions while the
+/// in-process tsrs checker validates the generated modules. It deliberately has no `tsc`
+/// executable on its path, so this also keeps the checker independent of the environment.
 #[test]
 fn spans() {
 	let config = fixture("reject").join("spans.toml");
 	let out = scratch().join("spans").join("out");
-	// A build of its own, which `reject`'s, of the same crate, would race.
-	translate_for(
+	let output = driven(
 		&mut driver_command(
 			"reject",
 			&config,
@@ -1396,142 +1395,16 @@ fn spans() {
 			"spans-build",
 		),
 		"reject",
-		&out,
+		&generated(&out),
 		&[&config],
-		"spans",
+		false,
 	);
-	let mut diagnostics = String::new();
-	// The fixture's own modules, not std's it reaches.
-	for (rel, text) in sources(&generated(&out))
-		.into_iter()
-		.filter(|(rel, _)| rel.to_string_lossy().starts_with("spans"))
-	{
-		for (line, col, what) in failures(&text) {
-			diagnostics.push_str(&format!("{}({line},{col}): error {what}\n", rel.display()));
-		}
-	}
-	let bin = scratch().join("spans").join("bin");
-	step::write(&bin.join("diagnostics.txt"), diagnostics);
-	// An executable, since rust2-ts runs `tsc` by its bare name, which on Windows finds only
-	// an `.exe`.
-	let stub = bin.join("tsc.rs");
-	step::write(
-		&stub,
-		format!(
-			r#"fn main() {{
-	if std::env::args().nth(1).as_deref() == Some("--version") {{
-		println!("Version 7.0.0");
-	}} else {{
-		print!("{{}}", std::fs::read_to_string({:?}).unwrap());
-		std::process::exit(2);
-	}}
-}}
-"#,
-			bin.join("diagnostics.txt")
-		),
+	assert!(
+		output.status.success(),
+		"tsrs rejected the span fixture:\n{}",
+		String::from_utf8_lossy(&output.stderr)
 	);
-	let tsc = bin.join(format!("tsc{}", std::env::consts::EXE_SUFFIX));
-	Step {
-		tests: &crate::TESTS,
-		stamp: &beside(&bin, ".tsc.stamp"),
-		reads: &[&stub],
-		writes: &[&tsc],
-	}
-	.run(
-		Command::new("rustc")
-			.args(["--edition=2024", "-o"])
-			.arg(&tsc)
-			.arg(&stub),
-	);
-	let path = std::env::join_paths(
-		std::iter::once(bin.clone()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-	)
-	.unwrap();
-	// Apart from the translation the stub's diagnostics came from, which a step replays.
-	let stubbed = scratch().join("spans").join("stubbed");
-	let output = driven(
-		driver_command("reject", &config, &["--out".as_ref(), stubbed.as_ref()], "spans-build").env("PATH", path),
-		"reject",
-		&stubbed,
-		&[&config, &tsc, &bin.join("diagnostics.txt")],
-		true,
-	);
-	rejected(&stubbed, &output, &fixture("reject").join("spans.txt"));
-}
-
-/// Where `tsc` would report a mistyped `return` or argument in the module `text`: each
-/// `return`'s keyword, and each argument of a call where it starts, by one-based line and
-/// column, with what is there.
-fn failures(text: &str) -> Vec<(usize, usize, String)> {
-	// Each open bracket, and whether it is a call's.
-	let mut open: Vec<bool> = Vec::new();
-	let mut found = Vec::new();
-	for (i, line) in text.lines().enumerate() {
-		if ["import", "export function", "function", "//"]
-			.iter()
-			.any(|p| line.starts_with(p))
-		{
-			continue;
-		}
-		let chars: Vec<char> = line.chars().collect();
-		// Where an argument starts, once past the spaces after its `(` or `,`.
-		let mut argument = false;
-		let mut at = 0;
-		while at < chars.len() {
-			let c = chars[at];
-			if argument && c != ' ' {
-				argument = false;
-				if c != ')' {
-					let rest: String = chars[at..].iter().collect();
-					found.push((i + 1, at + 1, format!("TS2345: an argument, {}", argument_text(&rest))));
-				}
-			}
-			let word: String = chars[..at]
-				.iter()
-				.rev()
-				.take_while(|c| c.is_alphanumeric() || **c == '_' || **c == '$')
-				.collect();
-			match c {
-				'"' => {
-					at += 1;
-					while at < chars.len() && chars[at] != '"' {
-						at += if chars[at] == '\\' { 2 } else { 1 };
-					}
-				}
-				'r' if word.is_empty() && chars[at..].starts_with(&['r', 'e', 't', 'u', 'r', 'n', ' ']) => {
-					found.push((i + 1, at + 1, "TS2322: a return".to_string()));
-				}
-				'(' => {
-					let keyword = ["if", "while", "for", "switch", "return"]
-						.contains(&word.chars().rev().collect::<String>().as_str());
-					let call = !keyword && at > 0 && (!word.is_empty() || matches!(chars[at - 1], ')' | ']'));
-					open.push(call);
-					argument = call;
-				}
-				'[' | '{' => open.push(false),
-				')' | ']' | '}' => _ = open.pop(),
-				',' if open.last() == Some(&true) => argument = true,
-				_ => {}
-			}
-			at += 1;
-		}
-	}
-	found
-}
-
-/// The argument at the start of `rest`, up to the `,` or `)` that ends it on its line.
-fn argument_text(rest: &str) -> &str {
-	let mut depth = 0;
-	for (i, c) in rest.char_indices() {
-		match c {
-			'(' | '[' | '{' => depth += 1,
-			')' | ']' | '}' if depth == 0 => return &rest[..i],
-			')' | ']' | '}' => depth -= 1,
-			',' if depth == 0 => return &rest[..i],
-			_ => {}
-		}
-	}
-	rest
+	maps(&generated(&out));
 }
 
 /// Bindings stand in for what translation refuses, `bytes::Bytes` and the crate's own

@@ -1,6 +1,5 @@
-//! Rust that translates, for the stand-in `tsc` of `spans.toml`, which fails each `return`
-//! and each argument, to be reported at the Rust each comes from: a call, a name, or an
-//! operator.
+//! Rust that exercises source-map locations across calls, names, and operators while the
+//! generated modules are checked by tsrs in process.
 
 pub struct Meter {
 	pub reads: Vec<u32>,
