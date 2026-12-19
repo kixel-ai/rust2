@@ -140,6 +140,7 @@ impl Program {
 			}
 			Value::Ref(at) => match self.arena.read(*at)? {
 				Value::Fields(items) | Value::Vector(items) => Ok(self.arena.slice(*at, 0, items.len())?),
+				Value::Buffer(buffer) => Ok(self.arena.slice(*at, buffer.start(), buffer.live().len())?),
 				value => self.view(value),
 			},
 			_ => Err(Failure::InvalidMir),
@@ -147,10 +148,18 @@ impl Program {
 	}
 
 	pub(super) fn elements(&self, slice: Slice) -> Result<&[Address]> {
-		let (Value::Fields(items) | Value::Vector(items)) = self.arena.resolve(slice)? else {
-			return Err(Failure::InvalidMir);
+		let (items, start) = match self.arena.resolve(slice)? {
+			Value::Fields(items) | Value::Vector(items) => (items.as_slice(), slice.start),
+			Value::Buffer(buffer) => (
+				buffer.live(),
+				slice.start.checked_sub(buffer.start()).ok_or(Trap::InvalidAssumption)?,
+			),
+			_ => return Err(Failure::InvalidMir),
 		};
-		items.get(slice.start..slice.start + slice.len).ok_or(Failure::Panic)
+		items
+			.get(start..)
+			.and_then(|tail| tail.get(..slice.len))
+			.ok_or(Trap::InvalidAssumption.into())
 	}
 
 	pub(super) fn slice_op(&mut self, op: Operation, args: &[Value]) -> Result<Value> {

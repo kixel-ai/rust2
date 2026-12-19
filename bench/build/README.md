@@ -300,6 +300,30 @@ quest gate python3 bench/build/mir-vm.py --cpu 2 --event cpu_core/instructions/u
   --case codec-all --case moq-hub --case kla-serial
 ```
 
+### Byte buffer replay
+
+Build both release drivers with the same pinned nightly as above. Set `BASE_VM` to the original executable in a separate checkout. Run these commands from the repository root, with Valgrind on PATH for `--diagnostics`.
+
+```sh
+quest gate python3 bench/build/mir-vm.py --buffers "$BASE_VM" --runs 5 --diagnostics
+quest gate just driver test --lib -E 'package(rust2-vm) & test(vm::buffer)' --success-output immediate
+```
+
+The [guest](buffers.rs) checks each chunk against native `bytes` behavior. It alternates advance, split and copy, or splits and appends in a 4 KiB window. The script checks every selected result against libtest, warms each image and alternates drivers. CPU includes process startup, image validation, indexing and drop. Diagnostics separately count simulated instructions in `Program::execute` with Callgrind. Its treatment of repeated string instructions differs from hardware retirement.
+
+On a Linux x86-64 Xeon 6973P VM with no hardware instruction counter, five pairs gave the following CPU milliseconds, median [range]. All six cases passed on native Rust and both drivers.
+
+| workload | split_off | advancing range |
+| --- | ---: | ---: |
+| 4 KiB, one byte | 57 [55–61] | 53 [53–56] |
+| 16 KiB, one byte | 134 [132–140] | 84 [78–86] |
+| 64 KiB, one byte | 1198 [1170–1251] | 207 [181–210] |
+| 64 KiB, 16 bytes | 118 [113–149] | 60 [54–70] |
+| 64 KiB, 256 bytes | 56 [55–60] | 53 [51–54] |
+| 64 KiB through window | 366 [359–382] | 162 [153–178] |
+
+For 64 KiB read one byte at a time, `split_off` shifted 2,147,450,880 unread addresses (32 GiB at 16 bytes each). Compaction shifted 65,535, plus 43,690 consumed addresses copied to partial results. These counts exclude allocator relocations. The window shifted 65,520 unread addresses and peaked at 8,192 slots. The new one-byte guest used 81M, 323M and 1,290M simulated instructions for 4, 16 and 64 KiB. At 64 KiB, frame execution itself took 36% and writing places 11%. Short replays still pay the same startup and validation costs. The codec fixture does not call these operations.
+
 ### Persistent frontend spike
 
 **Stop at checked, one-shot Vango.** Keeping rustc loaded saved a median 9 ms [7–14] per paired codec-one edit and 15 ms [4–21] on kla-one. The worker retained 105–118 MiB between these requests. On moq-net it retained 798 MiB and still spent 1.27 CPU-s reaching checked MIR. More importantly, it **passed a test that should fail** after a proc-macro edit. No daemon or second frontend ships.
