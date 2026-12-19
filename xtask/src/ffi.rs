@@ -135,13 +135,16 @@ impl Task {
 		match self {
 			Self::Fixtures(filters) => {
 				let mut test = fixtures(repo)?;
+				let _slot = rust2_step::fixture_run(repo.root(), &mut test)?;
 				test.args(["--profile", "nightly"]);
 				run(test.args(filters))
 			}
 			Self::Transcripts(path) => {
 				let out = invocation.join(path);
 				fs::create_dir_all(&out)?;
-				run(fixtures(repo)?
+				let mut test = fixtures(repo)?;
+				let _slot = rust2_step::fixture_run(repo.root(), &mut test)?;
+				run(test
 					.env("RUST2_TRANSCRIPTS", out)
 					.args(["--", "--exact", "transcripts"]))
 			}
@@ -194,14 +197,14 @@ impl Task {
 				.args(args)),
 			Self::Write(path) => write(repo, &exporter(repo)?, path.as_deref()),
 			Self::C(path) => {
-				write(repo, &exporter(repo)?, path.as_deref())?;
+				check_export(repo, &exporter(repo)?, path.as_deref())?;
 				c::test(repo)
 			}
 			Self::CheckBoth | Self::Surface { .. } => {
 				let driver = exporter(repo)?;
-				write(repo, &driver, None)?;
+				check_export(repo, &driver, None)?;
 				// Finish pinning both facades before any parallel reader uses the checkout.
-				Facade::Web.write(repo, None)?;
+				Facade::CheckWeb.write(repo, None)?;
 				let surfaces = || surface(repo, &driver, self != Self::Surface { check: false });
 				if self == Self::CheckBoth {
 					both(|| c::test(repo), surfaces)
@@ -323,34 +326,37 @@ fn write(repo: &Repo, driver: &Driver<'_>, checkout: Option<&Path>) -> Result<()
 	Ok(())
 }
 
+// The C and surface checks consume only this host's export. Never merge
+// staged APIs or touch a benchmark's facade, Cargo clean directory or output.
+fn check_export(repo: &Repo, driver: &Driver<'_>, checkout: Option<&Path>) -> Result<()> {
+	Facade::Check.write(repo, checkout)?;
+	run(check_command(repo, driver, Facade::Check)?.args(["--out", "target/check/moq"]))
+}
+
+fn check_command(repo: &Repo, driver: &Driver<'_>, facade: Facade) -> Result<Command> {
+	let dir = facade.dir(repo);
+	let mut cmd = export(repo, driver)?;
+	cmd.env("CARGO_TARGET_DIR", dir.join("target/rust2-ffi"))
+		.arg("--manifest-path")
+		.arg(dir.join("Cargo.toml"));
+	Ok(cmd)
+}
+
 const LINUX: &str = "x86_64-unknown-linux-gnu";
 const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
 
 fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 	let dir = repo.root().join("ffi");
 	let native = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-		let api: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("target/export/moq/api.json"))?)
-			.map_err(|err| Error::msg(format!("reading moq's API: {err}")))?;
-		if api["api"]["targets"] != serde_json::json!([LINUX]) {
-			return Err(Error::msg(
-				"target/export/moq merged APIs from target/moq-api: delete them for the host's export".into(),
-			));
-		}
-		"target/export/moq"
+		"target/check/moq"
 	} else {
-		run(export(repo, driver)?.args([
-			"--manifest-path",
-			".work/moq-ffi/Cargo.toml",
-			"--target",
-			LINUX,
-			"--out",
-			"target/surface/moq",
-		]))?;
+		run(check_command(repo, driver, Facade::Check)?.args(["--target", LINUX, "--out", "target/surface/moq"]))?;
 		"target/surface/moq"
 	};
 	if !check {
 		let mut update = repo.cargo(Stable)?;
 		repo.clippy(Stable, &mut update)?;
+		let _slot = rust2_step::fixture_run(repo.root(), &mut update)?;
 		run(update.current_dir(&dir).env("UPDATE_EXPECT", "1").args([
 			"nextest",
 			"run",
@@ -385,9 +391,7 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 			.args(args))
 	};
 	let web = || {
-		run(export(repo, driver)?.args([
-			"--manifest-path",
-			".work/moq-ffi-web/Cargo.toml",
+		run(check_command(repo, driver, Facade::CheckWeb)?.args([
 			"--target",
 			"wasm32-wasip1",
 			"--out",

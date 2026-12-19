@@ -189,6 +189,8 @@ if len(sys.argv) > 1:
         assert path.parent.stat().st_mode & 0o777 == 0o700
         Path(os.environ["PROBE"]).write_text(str(path))
         ctx = json.loads(path.read_text())
+        assert Path(ctx["ffi_exe"]) == Path(os.environ["STAGED_CLI"])
+        assert Path(ctx["extract_exe"]) == Path(os.environ["RUST2_EXTRACT"])
         ctx["ffi_exe"] = str(path.parent / "missing") if case == "spawn" else sys.argv[0]
         path.write_text(json.dumps(ctx))
     cargo = os.environ["REAL_CARGO"]
@@ -228,7 +230,7 @@ else:
                          ("primary", "unknown session span"), ("note", "unknown session span"), ("large", None)]:
         mode = "--census" if case in ("truncated", "large") else "--out"
         env = dict(os.environ, CASE=case, PROBE=str(probe), CARGO=str(wrapper),
-                   REAL_CARGO=os.environ["CARGO"], RUST2_FFI_CALLBACK="1")
+                   REAL_CARGO=os.environ["CARGO"], STAGED_CLI=str(exe), RUST2_FFI_CALLBACK="1")
         cmd = [exe, mode, "out", "--", "--quiet", "--message-format=json"]
         ran = subprocess.run(cmd, cwd=root, capture_output=True, env=env)
         assert ran.returncode == (0 if needle is None else 1), (case, ran)

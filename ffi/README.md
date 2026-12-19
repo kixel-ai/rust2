@@ -2505,11 +2505,11 @@ links, against the runtime's, before `$init` or any other call.
 ```bash
 just ffi test     # export the fixtures, build them, and drive api from C, C++, Kotlin, Python, Swift, Go, and TypeScript on Node, Deno, and Bun
 just ffi moq      # export moq's crates at the pinned revision, build them, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, and moq/moq.ts through Node's addon
-just ffi moq-c    # the same export, built in debug, running only moq/moq.c: `just ci`'s check on moq
+just ffi moq-c    # CI's host-only debug export in target/check/moq, running moq/moq.c
 just ffi moq-cpp  # build the release static library with the default C ABI and run moq/moq.cpp
 just ffi moq-swift  # use the same release static build as moq-cpp and run moq/moq.swift
 just ffi moq-node  # the full export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
-just ffi moq-api <target>  # stage moq's API on another target into target/moq-api, which the exports above merge
+just ffi moq-api <target>  # stage moq's API on another target into target/moq-api, merged by the exports above except moq-c
 just ffi census   # census each into target/census
 just ffi shapes   # round-trip every sampled type shape in every language, as the nightly does
 just ffi corpus   # census, export, and bind each crate of corpus/crates.txt through a facade, as the nightly does; it runs their build scripts

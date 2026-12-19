@@ -92,6 +92,7 @@ impl Project {
 			.args(&packages)
 			.args(self.test_args);
 		let artifacts;
+		let _slot;
 		match self.name {
 			// Keep Cargo's package locks and cold sysroot builds outside the codec test's clock.
 			"driver" if args.is_empty() || matches!(args, [flag, name, ..] if flag == "--test" && name == "codec") => {
@@ -113,6 +114,7 @@ impl Project {
 				command.env("RUST2_VM_PREBUILT", artifacts.path());
 			}
 			"ffi" => {
+				_slot = rust2_step::fixture_run(repo.root(), &mut command)?;
 				command.current_dir(repo.root().join("ffi"));
 			}
 			"ts" => crate::ts::prepare(repo, &packages, &mut command, args)?,

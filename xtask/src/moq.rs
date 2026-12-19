@@ -98,6 +98,9 @@ fn checkout(repo: &Repo, name: &str, rev: &str, origin: &str) -> Result<PathBuf>
 pub enum Facade {
 	Native,
 	Web,
+	Check,
+	CheckWeb,
+	Generation,
 }
 
 impl Facade {
@@ -105,6 +108,9 @@ impl Facade {
 		repo.root().join(match self {
 			Self::Native => "ffi/.work/moq-ffi",
 			Self::Web => "ffi/.work/moq-ffi-web",
+			Self::Check => "ffi/.work/check/moq-ffi",
+			Self::CheckWeb => "ffi/.work/check/moq-ffi-web",
+			Self::Generation => "ffi/.work/generation/moq-ffi",
 		})
 	}
 
@@ -112,6 +118,7 @@ impl Facade {
 		// Preserve the path through symlinks: cargo hashes it, and mbx's backing store moves.
 		let src = match checkout {
 			Some(path) => repo.root().join("ffi").join(path),
+			None if matches!(self, Self::Check | Self::CheckWeb) => Consumer::Ffi.named_pin(repo, "ffi-check")?,
 			None => Consumer::Ffi.pin(repo)?,
 		};
 		let dir = self.dir(repo);
@@ -132,7 +139,7 @@ impl Facade {
 		let manifest = self.manifest(&src, ffi)?;
 		update(&dir.join("Cargo.toml"), manifest.as_bytes())?;
 		let mut lib = include_str!("moq/common.rs.in").replace("\r\n", "\n");
-		if self == Self::Native {
+		if !matches!(self, Self::Web | Self::CheckWeb) {
 			lib.push_str(&include_str!("moq/tokio.rs.in").replace("\r\n", "\n"));
 		}
 		update(&dir.join("src/lib.rs"), lib.as_bytes())?;
@@ -167,7 +174,7 @@ impl Facade {
 		let mut deps = toml::Table::new();
 		for name in ["hang", "kio", "moq-mux", "moq-net", "moq-tokio"] {
 			// moq-tokio's rustls-native-certs has no wasm32 platform.
-			if name == "moq-tokio" && self == Self::Web {
+			if name == "moq-tokio" && matches!(self, Self::Web | Self::CheckWeb) {
 				continue;
 			}
 			let dep = ffi

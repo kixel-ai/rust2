@@ -23,11 +23,13 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 mod msvc;
+mod stage;
 mod swift;
 #[cfg(test)]
 mod test;
 
 pub use msvc::{Msvc, cl, cxx, msvc};
+pub use stage::{Staged, fixture_run};
 pub use swift::{swift_libs, swift_target};
 
 /// A driver's integration tests: the driver they run and where Cargo builds them. Made by
@@ -884,6 +886,8 @@ pub fn write(path: &Path, text: impl AsRef<[u8]>) {
 	std::fs::rename(&partial, path).unwrap_or_else(|err| panic!("writing {}: {err}", path.display()));
 }
 
+type Saved<T> = (String, Result<T, String>);
+
 impl Tests {
 	/// What `init` makes, once per test run, under the lock `name` in the scratch directory.
 	/// nextest runs each test in its own process: the first to get here runs `init` and saves
@@ -897,9 +901,17 @@ impl Tests {
 		name: &str,
 		init: impl FnOnce() -> T,
 	) -> &'a T {
+		Self::once_in(cell, &self.scratch().join("locks"), name, init)
+	}
+
+	fn once_in<'a, T: Serialize + DeserializeOwned>(
+		cell: &'a OnceLock<T>,
+		locks: &Path,
+		name: &str,
+		init: impl FnOnce() -> T,
+	) -> &'a T {
 		cell.get_or_init(|| {
-			let locks = self.scratch().join("locks");
-			std::fs::create_dir_all(&locks).unwrap();
+			std::fs::create_dir_all(locks).unwrap();
 			let path = locks.join(name);
 			// Not truncated: on Windows, another process may hold the lock this one waits for.
 			let lock = std::fs::OpenOptions::new()
@@ -914,7 +926,7 @@ impl Tests {
 			let saved = path.with_extension("json");
 			// A value another build of the tests saved may not parse, but its run was another.
 			if let Ok(bytes) = std::fs::read(&saved)
-				&& let Ok((ran, outcome)) = serde_json::from_slice::<(String, Result<T, String>)>(&bytes)
+				&& let Ok((ran, outcome)) = serde_json::from_slice::<Saved<T>>(&bytes)
 				&& ran == *run()
 			{
 				return outcome.unwrap_or_else(|message| {
@@ -946,35 +958,10 @@ impl Tests {
 
 	/// Build both halves once per test run in their own workspaces.
 	pub fn ffi(&self, root: &Path) -> Command {
-		static PAIR: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
-		let (ffi, extract) = self.once(&PAIR, "ffi-pair", || {
-			let mut stable = Command::new("cargo");
-			stable
-				.env_remove("RUSTUP_TOOLCHAIN")
-				.env_remove("CARGO")
-				.env_remove("RUSTC");
-			if let Some(path) = std::env::var_os("RUST2_STABLE_PATH") {
-				stable.env("PATH", &path);
-				if std::env::var_os("RUSTC_WORKSPACE_WRAPPER").is_some() {
-					let clippy = std::env::split_paths(&path)
-						.map(|dir| dir.join(format!("clippy-driver{}", std::env::consts::EXE_SUFFIX)))
-						.find(|p| p.is_file())
-						.expect("stable clippy-driver");
-					stable.env("RUSTC_WORKSPACE_WRAPPER", clippy);
-				}
-			}
-			let ffi = build(stable, &root.join("target"), "rust2-ffi", root);
-			let nightly = root.join("nightly");
-			let mut cargo = Command::new("cargo");
-			nightly_env(&mut cargo, &nightly);
-			// In nightly/ rustup must read the manifest, including rustc-dev,
-			// rust-src and the targets. A channel override only selects a version.
-			cargo.env_remove("RUSTUP_TOOLCHAIN");
-			let extract = build(cargo, &nightly.join("target"), "rust2-extract", &nightly);
-			(ffi, extract)
-		});
-		let mut cmd = Command::new(ffi);
-		cmd.env("RUST2_EXTRACT", extract);
+		static PAIR: OnceLock<(Staged, Staged)> = OnceLock::new();
+		let (ffi, extract) = PAIR.get_or_init(|| stage::fixtures(self, root));
+		let mut cmd = Command::new(ffi.path());
+		cmd.env("RUST2_EXTRACT", extract.path());
 		cmd
 	}
 }
@@ -1013,6 +1000,18 @@ pub fn nightly_env(cmd: &mut Command, nightly: &Path) {
 // Use the same profile to identify a shared run and to build its binaries.
 const PROFILE: &str = if cfg!(debug_assertions) { "dev" } else { "release" };
 
+fn build_command(mut cmd: Command, name: &str, dir: &Path) -> Command {
+	cmd.args([
+		"build",
+		"--locked",
+		"--quiet",
+		"--message-format=json-render-diagnostics",
+	])
+	.args(["--profile", PROFILE, "--package", name, "--bins"])
+	.current_dir(dir);
+	cmd
+}
+
 /// The binary of `name`, the package in `dir` of the workspace it names, built now with the
 /// package's others, so no test runs a stale one, failing with cargo's errors where they do
 /// not build.
@@ -1021,17 +1020,9 @@ const PROFILE: &str = if cfg!(debug_assertions) { "dev" } else { "release" };
 /// tests' profile and `target` directory and in their environment, wrappers and toolchain
 /// included, so it reuses what another `cargo build --bins` of it there built, as
 /// xtask's exporter does.
-fn build(mut cmd: Command, target: &Path, name: &str, dir: &Path) -> PathBuf {
-	cmd.args([
-		"build",
-		"--locked",
-		"--quiet",
-		"--message-format=json-render-diagnostics",
-	])
-	.args(["--profile", PROFILE, "--package", name, "--bins"])
-	.arg("--target-dir")
-	.arg(target)
-	.current_dir(dir);
+fn build(cmd: Command, target: &Path, name: &str, dir: &Path) -> PathBuf {
+	let mut cmd = build_command(cmd, name, dir);
+	cmd.arg("--target-dir").arg(target);
 	let output = cmd.output().unwrap_or_else(|err| panic!("running {cmd:?}: {err}"));
 	assert!(
 		output.status.success(),

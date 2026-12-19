@@ -417,7 +417,8 @@ test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
 # surface files lock as x86_64 Linux's, exported for it by name off it. They write
-# ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
+# ffi/target/check, ffi/target/surface, ffi/target/moq-c-*, ffi/.work/check, .work/moq/ffi-check,
+# and .work/stage (outside the fixture cache), apart from the
 # tests' target/tmp, so they run beside the tests. Both lanes select each exporter with
 # --package so Cargo resolves the same features and neither relinks the other's binary.
 # One invocation, so the export both read runs once.

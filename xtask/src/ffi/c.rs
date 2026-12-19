@@ -14,31 +14,35 @@ pub fn test(repo: &Repo) -> Result<()> {
 	let dir = repo.root().join("ffi");
 	// Exercise Kotlin glue, with c keeping the functions Kotlin leaves out.
 	let mut build = repo.cargo(Nightly)?;
-	build.current_dir(&dir).env("RUSTFLAGS", RUSTFLAGS).args([
-		"rustc",
-		"--color=never",
-		"--locked",
-		"--quiet",
-		"--manifest-path",
-		"target/export/moq/Cargo.toml",
-		"--lib",
-		"--crate-type",
-		"staticlib",
-		"--features",
-		"kotlin,c",
-	]);
+	build
+		.current_dir(&dir)
+		.env("CARGO_TARGET_DIR", dir.join("target/check/moq/target"))
+		.env("RUSTFLAGS", RUSTFLAGS)
+		.args([
+			"rustc",
+			"--color=never",
+			"--locked",
+			"--quiet",
+			"--manifest-path",
+			"target/check/moq/Cargo.toml",
+			"--lib",
+			"--crate-type",
+			"staticlib",
+			"--features",
+			"kotlin,c",
+		]);
 	let native = native(&mut build, None)?;
 	let (cc, lib) = if cfg!(windows) {
 		let clang = std::env::var_os("RUST2_CLANG")
 			.ok_or_else(|| Error::msg("RUST2_CLANG is unset: run within mise.windows.toml".into()))?;
 		(
 			PathBuf::from(clang).with_file_name("clang.exe"),
-			"target/export/moq/target/debug/moq.lib",
+			"target/check/moq/target/debug/moq.lib",
 		)
 	} else {
 		(
 			find("cc", std::env::var_os("PATH").as_deref())?,
-			"target/export/moq/target/debug/libmoq.a",
+			"target/check/moq/target/debug/libmoq.a",
 		)
 	};
 	let program = dir.join("target").join(exe("moq-c-test"));
@@ -52,7 +56,7 @@ pub fn test(repo: &Repo) -> Result<()> {
 			"-Wextra",
 			"-Werror",
 			"-I",
-			"target/export/moq/include",
+			"target/check/moq/include",
 			"moq/moq.c",
 			lib,
 		]);
@@ -86,7 +90,7 @@ fn link_key(dir: &Path, link: &Command, version: &[u8], lib: &str) -> Result<Sha
 	let mut digest = Sha256::new();
 	digest.update(version);
 	digest.update(show(link));
-	let mut dirs = vec![dir.join("target/export/moq/include")];
+	let mut dirs = vec![dir.join("target/check/moq/include")];
 	while let Some(dir) = dirs.pop() {
 		let mut files = fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
 		files.sort_by_key(|file| file.file_name());
