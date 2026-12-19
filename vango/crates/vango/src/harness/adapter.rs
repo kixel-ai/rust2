@@ -52,7 +52,14 @@ pub fn test_main_env_args_abort(tests: &[&TestDescAndFn]) -> ExitCode {
 fn run(tests: &[&TestDescAndFn], abort: bool, path: std::ffi::OsString) {
 	let mut stream = File::options().write(true).open(path).unwrap();
 	let args = env::args().collect::<Vec<_>>();
-	let mut opts = parse_opts(&args).unwrap().unwrap();
+	let mut opts = match parse_opts(&args) {
+		Some(Ok(opts)) => opts,
+		Some(Err(error)) => {
+			eprintln!("error: {error}");
+			process::exit(ERROR_EXIT_CODE.into());
+		}
+		None => return,
+	};
 	opts.options.panic_abort = abort;
 	#[cfg(not(borrowed))]
 	let tests = tests
@@ -66,7 +73,37 @@ fn run(tests: &[&TestDescAndFn], abort: bool, path: std::ffi::OsString) {
 			},
 		})
 		.collect();
+	// filter_tests clears ignore flags for execution. Preserve them for partitioning.
+	let only = matches!(opts.run_ignored, RunIgnored::Only);
+	if opts.list {
+		opts.run_ignored = RunIgnored::No;
+	}
 	let mut tests = filter_tests(&opts, TestList::new(tests, TestListOrder::Sorted));
+	if opts.list {
+		let mut out = io::BufWriter::new(stream);
+		for test in tests {
+			let d = &test.desc;
+			if only && !d.ignore {
+				continue;
+			}
+			let bench = matches!(test.testfn, StaticBenchFn(_));
+			out.write_all(&[b'D', bench as u8, d.ignore as u8, d.ignore_message.is_some() as u8])
+				.unwrap();
+			for field in [Some(d.name.as_slice()), Some(d.source_file), d.ignore_message]
+				.into_iter()
+				.flatten()
+			{
+				out.write_all(&(field.len() as u64).to_le_bytes()).unwrap();
+				out.write_all(field.as_bytes()).unwrap();
+			}
+			for n in [d.start_line, d.start_col, d.end_line, d.end_col] {
+				out.write_all(&(n as u64).to_le_bytes()).unwrap();
+			}
+		}
+		out.write_all(b"E").unwrap();
+		out.flush().unwrap();
+		return;
+	}
 	// Native formatting runs one prefiltered test through the console.
 	opts.run_ignored = RunIgnored::No;
 	if opts.shuffle || opts.shuffle_seed.is_some() {

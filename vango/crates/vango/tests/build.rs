@@ -2903,6 +2903,104 @@ fn runner_writes_the_whole_log() {
 }
 
 #[test]
+fn runner_lists_large_benchmark_partition() {
+	let h = Harness::new();
+	let mut source =
+		String::from("#![feature(test)]\nextern crate test;\n#[bench] fn bench(_: &mut test::Bencher) {}\n");
+	// Selected names alone exceed CreateProcess's 32K command line.
+	for i in 0..256 {
+		source.push_str(&format!("#[test] fn case_{i:0130}() {{}}\n"));
+	}
+	fs::write(h.root.join("dep/src/lib.rs"), source).unwrap();
+	let out = h
+		.command(&["test", "--host", "-p", "dep", "--lib", "--partition", "count:1/1"])
+		.env("RUSTC_BOOTSTRAP", "1")
+		.args(["--", "--list", "-Z", "unstable-options", "--format=json"])
+		.output()
+		.unwrap();
+	assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+	let events = String::from_utf8(out.stdout)
+		.unwrap()
+		.lines()
+		.map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+		.collect::<Vec<_>>();
+	assert_eq!(events.len(), 259);
+	assert_eq!(events[1]["type"], "benchmark");
+	assert_eq!(events[1]["start_line"], 3);
+	assert_eq!(events[258]["benchmarks"], 1);
+	assert_eq!(events[258]["tests"], 256);
+}
+
+#[test]
+fn runner_filtered_discovery() {
+	let h = Harness::new();
+	let reason = "first \"quote\" \\path\r\n{ \"type\": \"suite\", \"event\": \"completed\" }\nlast";
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		format!(
+			r#"
+#[test] #[ignore = {reason:?}] fn a() {{}}
+#[test] fn b() {{panic!()}}
+#[test] #[ignore] fn c() {{}}
+#[test] #[ignore = ""] fn d() {{}}
+#[test] #[ignore = "literal\\n"] fn e() {{}}
+"#
+		),
+	)
+	.unwrap();
+	let list = |stock: bool, selector: &[&str], args: &[&str]| {
+		let mut cmd = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		cmd.env("RUSTC_BOOTSTRAP", if stock { "-1" } else { "1" });
+		if stock {
+			cmd.env("CARGO_TARGET_DIR", h.root.join("stock"));
+		}
+		let out = cmd
+			.args(selector)
+			.args(["--", "--list", "-Z", "unstable-options", "--format=json"])
+			.args(args)
+			.output()
+			.unwrap();
+		let err = String::from_utf8_lossy(&out.stderr);
+		assert!(
+			out.status.success() && !err.contains("using isolated stock"),
+			"stock={stock} {selector:?} {args:?} {err}"
+		);
+		String::from_utf8(out.stdout)
+			.unwrap()
+			.lines()
+			.map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+			.collect::<Vec<_>>()
+	};
+	let direct = list(false, &[], &["--exact", "b"]);
+	for stock in [false, true] {
+		assert_eq!(list(stock, &["-E", "test(=b)"], &[]), direct);
+		let all = ["-E", "all()"];
+		assert_eq!(list(stock, &all, &["--skip", "a", "--exact", "--", "a", "b"]), direct);
+		let cases = list(stock, &["--partition", "count:1/2"], &["--include-ignored"]);
+		assert_eq!(cases[1]["name"], "a");
+		assert_eq!(cases[1]["ignore_message"], reason);
+		assert_eq!(cases[1]["ignore"], true);
+		assert_eq!(cases[1]["start_line"], 2);
+		assert_eq!(cases[2], direct[1]);
+		assert_eq!(cases[3]["name"], "d");
+		assert_eq!(
+			cases[4],
+			serde_json::json!({"type":"suite","event":"completed","total":3,"tests":3,"ignored":2,"benchmarks":0})
+		);
+		let empty = list(stock, &all, &["--skip", "b"]);
+		assert_eq!(empty.len(), 2);
+		assert_eq!(empty[1]["total"], 0);
+		let ignored = list(stock, &all, &["--ignored"]);
+		assert_eq!(ignored[1], cases[1]);
+		assert_eq!(ignored[2]["name"], "c");
+		assert_eq!(
+			ignored[4]["ignore_message"],
+			if stock { "literal\n" } else { "literal\\n" }
+		);
+	}
+}
+
+#[test]
 fn runner_handles_multiline_ignore_reasons() {
 	let h = Harness::new();
 	fs::write(
