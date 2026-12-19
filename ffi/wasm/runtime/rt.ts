@@ -895,7 +895,7 @@ export function isNone(p: number): boolean {
 }
 
 /** A copy of the bytes the buffer at `p` views. */
-export function bytesLent(p: number): Uint8Array {
+export function bytesLent(p: number): Uint8Array<ArrayBuffer> {
 	return lentCopy(addrGet(p), lenGet(p + WORD));
 }
 
@@ -906,7 +906,7 @@ export function strLent(p: number): Str {
 
 /** A copy of the bytes of the buffer Rust returned at `p`, which it frees. */
 export function bytes_(p: number): Uint8Array<ArrayBuffer> {
-	const out = bytesLent(p) as Uint8Array<ArrayBuffer>;
+	const out = bytesLent(p);
 	w[`${inst.prefix}_buf_free`](p);
 	return out;
 }

@@ -10553,7 +10553,7 @@ export type RustlsProtocolVersion = {
 };
 export declare function debug(self: RustlsProtocolVersion): string;
 export declare function eq(a: RustlsProtocolVersion, b: RustlsProtocolVersion): boolean;
-export declare function toArray(self: RustlsProtocolVersion): Uint8Array;
+export declare function toArray(self: RustlsProtocolVersion): Uint8Array<ArrayBuffer>;
 export declare function asStr(self: RustlsProtocolVersion): std.StrRef | undefined;
 
 // RustlsResolvesClientCert.ts
@@ -13946,7 +13946,7 @@ export declare function r_vec_auth_Token(p: number, o: boolean): AuthToken[];
 export declare function r_vec_broadcast_Producer(p: number, o: boolean): BroadcastProducer[];
 export declare function r_vec_bytes(p: number, o: boolean): std.Bytes[];
 export declare function r_vec_bytes_2(p: number, o: boolean): std.Bytes[];
-export declare function r_vec_bytes_3(p: number, o: boolean): Uint8Array[];
+export declare function r_vec_bytes_3(p: number, o: boolean): Uint8Array<ArrayBuffer>[];
 export declare function r_vec_hang_health_Evidence(p: number, o: boolean): HangHealthEvidence[];
 export declare function r_vec_i32(p: number, o: boolean): Int32Array;
 export declare function r_vec_kuic_sock_demux_Discard(p: number, o: boolean): KuicSockDemuxDiscard[];
@@ -14330,7 +14330,7 @@ export declare function HANG_CONTAINER_TIMESCALE(): Timescale;
 export declare function hangContainerTrackInfo(priority: number): TrackInfo;
 export declare function MUX_CONTAINER_DELAY_MAX(): std.Duration;
 export declare function MUX_RATE_RETRY(): std.Duration;
-export declare function tokioTlsParseFingerprint(value: std.Str | std.StrRef): std.Result<Uint8Array, TokioTlsError>;
+export declare function tokioTlsParseFingerprint(value: std.Str | std.StrRef): std.Result<Uint8Array<ArrayBuffer>, TokioTlsError>;
 export declare function tokioOriginSpawn(): OriginProducer;
 export declare function transportMemoryPair(config: TransportMemoryConfig): [TransportMemorySession, TransportMemorySession];
 export declare function muxCodecAacConfig(init: Uint8Array | std.Bytes | std.ReadonlyBytes): std.Result<HangCatalogAudioConfig, MuxError>;
@@ -14511,7 +14511,7 @@ export declare function vecTrackRangeCloneRef(self: std.Ref<std.Tagged<TrackRang
 export declare function vecU32AsRef(value: Uint32Array): std.OwnedRef<std.Tagged<Uint32Array, "moq_vec_u32">>;
 export declare function vecU32CloneRef(self: std.Ref<std.Tagged<Uint32Array, "moq_vec_u32">>): Uint32Array;
 export declare function vecVecU8AsRef(value: Uint8Array[]): std.OwnedRef<std.Tagged<Uint8Array[], "moq_vec_vec_u8">>;
-export declare function vecVecU8CloneRef(self: std.Ref<std.Tagged<Uint8Array[], "moq_vec_vec_u8">>): Uint8Array[];
+export declare function vecVecU8CloneRef(self: std.Ref<std.Tagged<Uint8Array[], "moq_vec_vec_u8">>): Uint8Array<ArrayBuffer>[];
 export declare function strAsRef(text: std.Str): std.OwnedStrRef;
 export declare function bufAsRef(data: Uint8Array | std.Bytes): std.OwnedReadonlyBytes;
 
@@ -14591,7 +14591,7 @@ export declare function putBytes(dst: number, data: Uint8Array | Bytes, share?: 
 export declare function shareAll(): void;
 export declare function putNone(dst: number): void;
 export declare function isNone(p: number): boolean;
-export declare function bytesLent(p: number): Uint8Array;
+export declare function bytesLent(p: number): Uint8Array<ArrayBuffer>;
 export declare function strLent(p: number): Str;
 export declare function bytes_(p: number): Uint8Array<ArrayBuffer>;
 export declare function refPut(p: number, v: unknown, mut: boolean, tag: string, kind?: Kind): void;

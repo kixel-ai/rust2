@@ -12855,7 +12855,7 @@ export declare function putBytes(dst: number, data: Uint8Array | Bytes, share?: 
 export declare function shareAll(): void;
 export declare function putNone(dst: number): void;
 export declare function isNone(p: number): boolean;
-export declare function bytesLent(p: number): Uint8Array;
+export declare function bytesLent(p: number): Uint8Array<ArrayBuffer>;
 export declare function strLent(p: number): Str;
 export declare function bytes_(p: number): Uint8Array<ArrayBuffer>;
 export declare function refPut(p: number, v: unknown, mut: boolean, tag: string, kind?: Kind): void;

@@ -8,6 +8,7 @@ import * as rt from "./web/rt.ts";
 import * as std from "@rust2/std";
 import * as Book from "./web/Book.ts";
 import * as Counter from "./web/Counter.ts";
+import * as Digest from "./web/Digest.ts";
 import type { ByteFields } from "./web/ByteFields.ts";
 import type { Label } from "./web/Label.ts";
 import * as Local from "./web/Local.ts";
@@ -297,4 +298,16 @@ export function platform(call: std.Call<std.u64>, signal: AbortSignal, bytes: st
 	// @ts-expect-error a SharedArrayBuffer's view is no owned copy
 	const _sharedCopy: Uint8Array<ArrayBuffer> = shared;
 	void [_signalled, _source, _copy, _borrowed, _sharedCopy];
+}
+
+export function ownedCopies(digest: Digest.Digest, shared: Uint8Array<SharedArrayBuffer>, view: Uint8Array<ArrayBufferLike>, port: MessagePort): void {
+	Digest.sumSet(digest, view);
+	const returned = Digest.flipped(digest, shared);
+	crypto.subtle.digest("SHA-256", returned);
+	port.postMessage(returned, [returned.buffer]);
+	const fingerprint = api.fingerprint(std.str("00000000"));
+	if (fingerprint.ok) port.postMessage(fingerprint.value, [fingerprint.value.buffer]);
+	const [boxed] = api.boxedTuple(shared);
+	const copies: BufferSource[] = [boxed, ...api.keyBytes([shared]), ...api.keyFixed([view])];
+	void copies;
 }
