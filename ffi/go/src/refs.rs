@@ -16,9 +16,12 @@ impl Gen<'_> {
 					if matches!(
 						**item,
 						Type::Vec
-							| Type::Box(_) | Type::List(..)
-							| Type::Tuple(_) | Type::Option(_)
-							| Type::Result(..) | Type::Arc(_)
+							| Type::Box(_)
+							| Type::List(..)
+							| Type::Tuple(_)
+							| Type::Option(_)
+							| Type::Result(..)
+							| Type::Arc(_)
 							| Type::Ref(..)
 					) =>
 				{

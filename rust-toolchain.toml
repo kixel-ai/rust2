@@ -1,6 +1,6 @@
 [toolchain]
-# Stable toolchain for the dev shells, matching moq's build toolchain.
-channel = "1.98.1"
+# Stable toolchain for the dev shells.
+channel = "1.100.1"
 components = ["rustfmt", "clippy", "rust-src", "rust-analyzer", "llvm-tools"]
 # ffi/pack's rust2-pack-std checks rust2-std's Rust API on one target of each of its cfg classes, and
 # sh/dispatch.sh's check_package compiles it for i686, whose u64 aligns to 4.

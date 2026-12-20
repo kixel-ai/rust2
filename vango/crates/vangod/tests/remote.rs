@@ -437,7 +437,7 @@ impl Bucket {
 				if exclusive
 					&& self
 						.conflicts
-						.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1))
+						.try_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1))
 						.is_ok()
 				{
 					return reply(

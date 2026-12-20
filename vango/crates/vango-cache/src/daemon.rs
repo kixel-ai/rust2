@@ -1022,7 +1022,7 @@ impl Staging {
 		let socket = &self.socket;
 		socket
 			.staged
-			.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |staged| {
+			.try_update(Ordering::Relaxed, Ordering::Relaxed, |staged| {
 				staged.checked_add(bytes).filter(|total| *total <= socket.staging)
 			})
 			.map_err(|_| Error::Busy)?;

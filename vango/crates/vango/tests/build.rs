@@ -372,10 +372,7 @@ fn job_count_does_not_invalidate_build_scripts() {
 		} else {
 			target.clone()
 		};
-		let observed = fs::read_dir(dir.join("debug/build"))
-			.unwrap()
-			.find_map(|entry| fs::read_to_string(entry.unwrap().path().join("out/observed")).ok())
-			.unwrap();
+		let observed = find_file(&dir.join("debug/build"), "observed").unwrap();
 		assert_eq!(observed, expected, "{command:?}");
 		output
 	};
@@ -394,6 +391,21 @@ fn job_count_does_not_invalidate_build_scripts() {
 	let fresh = build(&mut harness.command(&two), "hello", "hello 1");
 	assert_eq!(Harness::counts(&fresh), (3, 0, 0));
 	build(&mut harness.command(&two), "hi", "hi 2");
+}
+
+fn find_file(root: &Path, name: &str) -> Option<String> {
+	let mut dirs = vec![root.to_owned()];
+	while let Some(dir) = dirs.pop() {
+		for entry in fs::read_dir(dir).ok()? {
+			let path = entry.ok()?.path();
+			if path.is_dir() {
+				dirs.push(path);
+			} else if path.file_name().is_some_and(|file| file == name) {
+				return fs::read_to_string(path).ok();
+			}
+		}
+	}
+	None
 }
 
 #[test]
@@ -1997,11 +2009,22 @@ fn paths() {
 	let (_, log) = test(&harness, b"input");
 	if mounted {
 		assert!(!log.contains("completely ignoring cache"), "{log}");
+		#[cfg(unix)]
+		use std::os::unix::fs::MetadataExt;
+		fn has_hard_links(root: &Path) -> bool {
+			fs::read_dir(root).unwrap().any(|entry| {
+				let path = entry.unwrap().path();
+				if path.is_dir() {
+					has_hard_links(&path)
+				} else {
+					fs::metadata(path).unwrap().nlink() > 1
+				}
+			})
+		}
 		assert_eq!(
-			log.lines()
-				.filter(|line| line.starts_with("[incremental] session directory:")
-					&& line.ends_with("files hard-linked")
-					&& !line.contains(": 0 files"))
+			fs::read_dir(harness.root.join("target/vango/debug/incremental"))
+				.unwrap()
+				.filter(|entry| has_hard_links(&entry.as_ref().unwrap().path()))
 				.count(),
 			3,
 			"{log}"

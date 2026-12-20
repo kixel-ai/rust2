@@ -1674,7 +1674,8 @@ impl<'a> Gen<'a> {
 		// fields, as `record_class` writes.
 		let custom = !object
 			&& !opaque
-			&& t.eq && t.hash
+			&& t.eq
+			&& t.hash
 			&& !(t.derived_eq && t.derived_hash)
 			&& self.key_kind(ty) != keys::Kind::Refused;
 		if custom {

@@ -145,9 +145,10 @@ impl Checkout {
 						&& d.link_search.iter().all(|s| {
 							let path = s.strip_prefix("native=").unwrap_or(s);
 							Path::new(path) == script.out_dir
-						}) && d.link_libs.iter().all(|s| s
-						.strip_prefix("static=")
-						.is_some_and(|n| !n.contains('/') && script.out_dir.join(format!("lib{n}.a")).is_file())),
+						})
+						&& d.link_libs.iter().all(|s| s
+							.strip_prefix("static=")
+							.is_some_and(|n| !n.contains('/') && script.out_dir.join(format!("lib{n}.a")).is_file())),
 					"untracked native link inputs in {}",
 					unit.package
 				);

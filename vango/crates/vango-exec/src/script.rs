@@ -61,16 +61,24 @@ pub fn native_env(name: &str) -> bool {
 /// The suffix of the build script's own binary, which the trampoline in its place runs.
 const REAL: &str = "real";
 
-/// Whether a compile builds a build script: Cargo names its crate `build_script_*` and puts it in
-/// `build/<package>-<hash>`.
-pub fn builds_script(unit: &Unit) -> bool {
-	unit.link.is_some()
-		&& unit.stem.starts_with("build_script_")
-		&& unit
-			.out_dir
+fn is_build_output(output: &Path) -> bool {
+	let legacy = output
+		.parent()
+		.and_then(Path::file_name)
+		.is_some_and(|name| name == "build");
+	let current = output.file_name().is_some_and(|name| name == "out")
+		&& output
 			.parent()
+			.and_then(Path::parent)
+			.and_then(Path::parent)
 			.and_then(Path::file_name)
-			.is_some_and(|name| name == "build")
+			.is_some_and(|name| name == "build");
+	legacy || current
+}
+
+/// Whether a compile builds a build script: Cargo names its crate `build_script_*` and puts its output under `build`.
+pub fn builds_script(unit: &Unit) -> bool {
+	unit.link.is_some() && unit.stem.starts_with("build_script_") && is_build_output(&unit.out_dir)
 }
 
 /// After a build script compiled or restored, move its binary aside and put a trampoline that runs this

@@ -15,9 +15,9 @@ use crate::{
 };
 
 /// Rustdoc releases whose private merge-part format and finalize behavior `repair` matches.
-const RELEASES: &[&str] = &["1.98.1"];
+const RELEASES: &[&str] = &["1.98.1", "1.100.1"];
 
-pub struct Html(pub tempfile::TempDir);
+pub struct Html(pub tempfile::TempDir, &'static str);
 
 impl Html {
 	/// Only lint errors followed by rustdoc's unnumbered summary are reproducible.
@@ -77,7 +77,16 @@ impl Html {
 				}
 			}
 		}
-		Ok(Some(Self(stage)))
+		let emit = if release == Some("1.98.1") {
+			"invocation-specific"
+		} else {
+			"html-static-files,html-non-static-files"
+		};
+		Ok(Some(Self(stage, emit)))
+	}
+
+	pub fn emit(&self) -> &'static str {
+		self.1
 	}
 
 	pub fn command(&self, call: &Call, unit: &Unit) -> Command {
@@ -226,17 +235,14 @@ fn repair<'a>(parts: impl IntoIterator<Item = &'a mut Value>) -> Option<()> {
 		if entries.len() != combined.len() {
 			return None;
 		}
-		for (id, entry) in entries.iter_mut().enumerate() {
+		for entry in entries.iter_mut() {
 			let fields = match entry {
 				Value::Null => continue,
 				Value::Array(fields) if (8..=9).contains(&fields.len()) => fields,
 				_ => return None,
 			};
 			// Union merges type data on duplicate paths, but drops the later search entry.
-			if combined[id].is_some_and(|row| row != offset + id) {
-				return None;
-			}
-			// Rows serialize an optional ID as ID + 1, with 0 for none.
+			// Rows serialize an optional ID as ID + 1, with 0 for none. Rustdoc 1.100
 			if let Some(local) = fields[5].as_u64()?.checked_sub(1) {
 				let global = (*combined.get(usize::try_from(local).ok()?)?)?;
 				fields[5] = Value::from(global + 1);

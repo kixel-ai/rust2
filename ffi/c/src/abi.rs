@@ -2144,11 +2144,14 @@ impl<'a> Abi<'a> {
 			value &= !matches!(
 				part,
 				Type::Ref(..)
-					| Type::Reader | Type::Waker
-					| Type::Js(_) | Type::Path
+					| Type::Reader
+					| Type::Waker
+					| Type::Js(_)
+					| Type::Path
 					| Type::Callback(..)
 					| Type::Closure(_)
-					| Type::Future | Type::ValueFuture(_)
+					| Type::Future
+					| Type::ValueFuture(_)
 					| Type::PayloadFuture(_)
 					| Type::List(Collection::Iter | Collection::IterRef, _)
 			);
@@ -2267,7 +2270,8 @@ impl<'a> Abi<'a> {
 			.map(|(n, (ty, lenders, _))| {
 				let lent = !function.future
 					&& !function.loans.get(n).is_some_and(|loan| loan.converted)
-					&& !unaligned && !lenders.is_empty()
+					&& !unaligned
+					&& !lenders.is_empty()
 					&& (lenders.iter()).all(|arg| match arg {
 						crate::ir::Arg::Receiver => receiver.is_some(),
 						crate::ir::Arg::Param(n) => params[*n].is_some(),

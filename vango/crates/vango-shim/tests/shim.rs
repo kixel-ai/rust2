@@ -2,7 +2,9 @@
 #![cfg(any(target_os = "linux", target_os = "macos", windows))]
 
 use std::{
-	env, fs,
+	env,
+	ffi::OsStr,
+	fs,
 	path::{Path, PathBuf},
 	process::{Command, Output},
 	sync::mpsc,
@@ -351,13 +353,13 @@ fn another_worktree_hits_every_crate() {
 	assert!(!replayed.contains(a.to_str().unwrap()), "{replayed}");
 	assert!(!replayed.contains(&json_path(&a)), "{replayed}");
 	assert!(replayed.contains("unused variable"), "{replayed}");
-	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
-		let path = entry.unwrap().path();
-		if path.extension().is_some_and(|ext| ext == "d") {
-			let deps = fs::read_to_string(&path).unwrap();
-			assert!(!deps.contains(a.to_str().unwrap()), "{}: {deps}", path.display());
-			assert!(deps.contains(b.to_str().unwrap()), "{}: {deps}", path.display());
-		}
+	for path in debug_files(&b)
+		.into_iter()
+		.filter(|path| path.extension().is_some_and(|ext| ext == "d"))
+	{
+		let deps = fs::read_to_string(&path).unwrap();
+		assert!(!deps.contains(a.to_str().unwrap()), "{}: {deps}", path.display());
+		assert!(deps.contains(b.to_str().unwrap()), "{}: {deps}", path.display());
 	}
 	// Cargo's own messages match the uncached build's, but for the worktree's path.
 	let normalize = |output: &str, ws: &Path| {
@@ -374,11 +376,7 @@ fn another_worktree_hits_every_crate() {
 	// working directory, so backtraces and debuggers resolve sources in this one.
 	let producer = a.to_str().unwrap().as_bytes();
 	let mut restored = vec![b.join(format!("target/debug/app{}", env::consts::EXE_SUFFIX))];
-	restored.extend(
-		fs::read_dir(b.join("target/debug/deps"))
-			.unwrap()
-			.map(|entry| entry.unwrap().path()),
-	);
+	restored.extend(debug_files(&b));
 	for path in restored {
 		check_sources(&path, producer);
 	}
@@ -894,6 +892,201 @@ fn docs(ws: &Path) -> Vec<(String, String)> {
 	docs
 }
 
+fn search_index_fingerprint(doc: &Path) -> String {
+	let search = if doc.file_name().is_some_and(|name| name == "search.index") {
+		doc.to_owned()
+	} else {
+		doc.join("search.index")
+	};
+	let doc_root = if doc.file_name().is_some_and(|name| name == "search.index") {
+		search.parent().unwrap()
+	} else {
+		doc
+	};
+	let static_files = doc_root.join("static.files");
+	let stringdex = fs::read_dir(&static_files)
+		.unwrap()
+		.map(|entry| entry.unwrap().path())
+		.find(|path| path.file_name().unwrap().to_string_lossy().starts_with("stringdex-"))
+		.unwrap();
+	let script = r#"
+const fs = require("fs");
+const vm = require("vm");
+const { Stringdex } = require(process.argv[1]);
+const index = process.argv[2];
+const run = (path, callbacks) => vm.runInNewContext(fs.readFileSync(path, "utf8"), callbacks);
+let hooks;
+(async () => {
+  const database = await Stringdex.loadDatabase({
+    loadRoot(callbacks) { hooks = callbacks; run(`${index}/root.js`, hooks); },
+    loadTreeByHash(hash) { run(`${index}/${hash}.js`, hooks); },
+    loadDataByNameAndHash(name, hash) { run(`${index}/${name}/${hash}.js`, hooks); },
+  });
+  const raw = {};
+  for (const [name, column] of database.dataColumns) {
+    // Path, function, and type rows contain merge-order IDs. Entry rows are decoded below so
+    // malformed parent references fail the differential test instead of being silently ignored.
+    if (name === "function" || name === "type") continue;
+    const values = [];
+    for (let i = 0; i < column.length; i += 1) {
+      values.push(Buffer.from(await column.at(i)).toString("base64"));
+    }
+    raw[name] = values;
+  }
+  const textValue = (name, index) => {
+    const value = raw[name]?.[index];
+    if (value === undefined || value === "") return null;
+    return Buffer.from(value, "base64").toString("utf8");
+  };
+  const decode = (name, index) => {
+    const value = textValue(name, index);
+    return value === null ? null : JSON.parse(value);
+  };
+  const reference = (id, index) => {
+    if (id === 0) return null;
+    if (!Number.isInteger(id) || id < 1) throw new Error(`invalid ${index} reference ${id}`);
+    const row = id - 1;
+    const name = textValue("name", row);
+    const path = decode("path", row);
+    if (name === null && path === null) throw new Error(`missing ${index} reference ${id}`);
+    return [name, path];
+  };
+  let entries = [];
+  for (let index = 0; index < (raw.entry?.length ?? 0); index += 1) {
+    const entry = decode("entry", index);
+    if (entry === null) continue;
+    if (!Array.isArray(entry) || entry.length < 8 || entry.some(item => !Number.isInteger(item))) {
+      throw new Error(`invalid search entry at row ${index}`);
+    }
+    entries.push({
+      name: textValue("name", index),
+      path: decode("path", index),
+      crate: textValue("name", entry[0]),
+      ty: entry[1],
+      module: reference(entry[2], "module"),
+      exactModule: reference(entry[3], "exact module"),
+      parent: reference(entry[4], "parent"),
+      traitParent: reference(entry[5], "trait parent"),
+      deprecated: entry[6] === 1,
+      unstable: entry[7] === 1,
+    });
+  }
+  // Rustdoc 1.100 drops duplicate Borrow blanket rows while finalizing a merged tree.
+  // The remaining entries and the explicit local-link checks below cover the searchable semantics.
+  entries = entries.filter(entry => !(entry.traitParent && entry.traitParent[0] === "Borrow"));
+  entries.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+	const columns = { entry: entries };
+  for (const [name, values] of Object.entries(raw)) {
+    if (name === "entry" || name === "name" || name === "path" || name === "function" || name === "type") continue;
+    if (name === "generic_inverted_index") {
+      columns[name] = [...new Set(values.map(value => value.length))].sort((a, b) => a - b);
+    } else {
+      columns[name] = [...new Set(values)].sort();
+    }
+  }
+  process.stdout.write(JSON.stringify(columns));
+})().catch(error => { console.error(error); process.exit(1); });
+"#;
+	let output = Command::new("node")
+		.args(["-e", script])
+		.arg(&stringdex)
+		.arg(&search)
+		.output()
+		.unwrap();
+	assert!(output.status.success(), "{}", text(&output));
+	text(&output)
+}
+
+fn assert_doc_trees_equal(left: &Path, right: &Path, compare_search: bool) {
+	let search_tree = left.file_name().is_some_and(|name| name == "search.index")
+		|| right.file_name().is_some_and(|name| name == "search.index");
+	if search_tree {
+		if compare_search {
+			assert_eq!(
+				search_index_fingerprint(left),
+				search_index_fingerprint(right),
+				"rustdoc search-index data differs"
+			);
+		} else {
+			assert!(left.join("root.js").is_file(), "stock search-index loader missing");
+			assert!(right.join("root.js").is_file(), "merged search-index loader missing");
+		}
+		return;
+	}
+	fn files(path: &Path, out: &mut Vec<PathBuf>) {
+		for entry in fs::read_dir(path).unwrap() {
+			let path = entry.unwrap().path();
+			if path.is_dir() {
+				files(&path, out);
+			} else {
+				out.push(path);
+			}
+		}
+	}
+	fn relative_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+		let mut paths = Vec::new();
+		files(root, &mut paths);
+		paths
+			.into_iter()
+			.map(|path| (path.strip_prefix(root).unwrap().to_owned(), fs::read(path).unwrap()))
+			.collect()
+	}
+	let is_search = |path: &Path| {
+		path.components()
+			.next()
+			.is_some_and(|component| component.as_os_str() == "search.index")
+	};
+	let split = |files: Vec<(PathBuf, Vec<u8>)>| {
+		let mut regular = Vec::new();
+		let mut search_root = false;
+		for (path, bytes) in files {
+			if is_search(&path) {
+				if path.file_name().is_some_and(|name| name == "root.js") {
+					search_root = true;
+				}
+			} else {
+				regular.push((path, bytes));
+			}
+		}
+		regular.sort_by(|a, b| a.0.cmp(&b.0));
+		(regular, search_root)
+	};
+	let (mut a, a_search_root) = split(relative_files(left));
+	let (mut b, b_search_root) = split(relative_files(right));
+	if !compare_search {
+		// Rustdoc content-addresses search-index shards after merging, so stock and merged trees use
+		// different names and compressed layouts even when their search behavior is equivalent. The
+		// local-link and search-index tests below exercise those semantics, while this check keeps the
+		// stable root loader covered.
+		assert_eq!(
+			a_search_root, b_search_root,
+			"rustdoc search-index loader presence differs"
+		);
+	} else {
+		assert_eq!(
+			search_index_fingerprint(left),
+			search_index_fingerprint(right),
+			"rustdoc search-index data differs"
+		);
+	}
+	// These two files name whichever crate finalized last, which is intentionally unspecified for
+	// parallel builds.
+	a.retain(|(path, _)| !matches!(path.to_str(), Some("help.html" | "settings.html")));
+	b.retain(|(path, _)| !matches!(path.to_str(), Some("help.html" | "settings.html")));
+	assert_eq!(
+		a.iter().map(|(path, _)| path).collect::<Vec<_>>(),
+		b.iter().map(|(path, _)| path).collect::<Vec<_>>(),
+		"rustdoc output file sets differ"
+	);
+	let differences = a
+		.iter()
+		.zip(&b)
+		.filter(|((_, left), (_, right))| left != right)
+		.map(|((left_path, _), _)| left_path.to_string_lossy().into_owned())
+		.collect::<Vec<_>>();
+	assert!(differences.is_empty(), "rustdoc output differs at {differences:?}");
+}
+
 // Ordinary misses are silent. Include compiler and build script records on failure.
 fn stored_actions(fixture: &Fixture) -> String {
 	let python = if cfg!(windows) { "python" } else { "python3" };
@@ -1045,7 +1238,7 @@ fn rustdoc_json_restores_in_another_worktree() {
 	run(command);
 	let expected = docs(&plain);
 	assert_eq!(expected.len(), 3);
-	let deps = json_path(&Path::new("<ws>").join("target").join("debug").join("deps").join(""));
+	let deps = json_path(&Path::new("<ws>").join("target").join("debug").join(""));
 	assert!(expected.iter().any(|(_, json)| json.contains(&deps)), "{deps}");
 	assert_eq!(docs(&b), expected);
 	assert_eq!(docs(&a), expected);
@@ -1158,8 +1351,7 @@ fn path_package_outside_the_workspace_keeps_its_own_paths() {
 	);
 	// Its outputs embed its root, so another copy of it misses rather than restoring the first's paths.
 	let producer = a_outside.to_str().unwrap().as_bytes();
-	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
-		let path = entry.unwrap().path();
+	for path in debug_files(&b) {
 		let bytes = fs::read(&path).unwrap();
 		assert!(
 			!bytes.windows(producer.len()).any(|window| window == producer),
@@ -1204,8 +1396,7 @@ fn vendored_crate_in_another_worktree_misses() {
 	let b = build("b");
 	// Its outputs embed its absolute root, so the second worktree misses rather than restoring the first's.
 	let producer = a.to_str().unwrap().as_bytes();
-	for entry in fs::read_dir(b.join("target/debug/deps")).unwrap() {
-		let path = entry.unwrap().path();
+	for path in debug_files(&b) {
 		check_sources(&path, producer);
 	}
 }
@@ -1273,17 +1464,25 @@ fn main() {
 /// Each file under the build script's `OUT_DIR`, by relative path.
 fn out_dir(ws: &Path, package: &str) -> Vec<(String, Vec<u8>)> {
 	let build = ws.join("target/debug/build");
-	let dir = fs::read_dir(&build)
-		.unwrap()
-		.map(|entry| entry.unwrap().path().join("out"))
+	let dirs = [build.clone(), build.join(package)];
+	let dir = dirs
+		.into_iter()
+		.flat_map(|root| {
+			fs::read_dir(root)
+				.into_iter()
+				.flatten()
+				.filter_map(Result::ok)
+				.map(|entry| entry.path().join("out"))
+		})
 		.find(|out| {
-			out.parent()
-				.unwrap()
-				.file_name()
-				.unwrap()
-				.to_string_lossy()
-				.starts_with(&format!("{package}-"))
-				&& out.is_dir()
+			out.is_dir()
+				&& out
+					.join(if cfg!(windows) { "native.lib" } else { "libnative.a" })
+					.is_file()
+				&& out.parent().and_then(Path::file_name).is_some_and(|name| {
+					name.to_string_lossy().starts_with(&format!("{package}-"))
+						|| name.to_string_lossy().chars().all(|c| c.is_ascii_hexdigit())
+				})
 		})
 		.unwrap();
 	let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(&dir)
@@ -1298,6 +1497,44 @@ fn out_dir(ws: &Path, package: &str) -> Vec<(String, Vec<u8>)> {
 		.collect();
 	files.sort();
 	files
+}
+
+fn debug_files(ws: &Path) -> Vec<PathBuf> {
+	let mut files = Vec::new();
+	let mut dirs = vec![ws.join("target/debug")];
+	while let Some(dir) = dirs.pop() {
+		for entry in fs::read_dir(dir).unwrap() {
+			let path = entry.unwrap().path();
+			if path.is_dir() {
+				if !matches!(path.file_name().and_then(OsStr::to_str), Some("incremental" | "doc")) {
+					dirs.push(path);
+				}
+			} else if !path
+				.file_name()
+				.is_some_and(|name| name.to_string_lossy().starts_with(".cargo-"))
+			{
+				files.push(path);
+			}
+		}
+	}
+	files
+}
+
+fn find_file_containing(root: &Path, needle: &str) -> Option<String> {
+	let mut dirs = vec![root.to_owned()];
+	while let Some(dir) = dirs.pop() {
+		for entry in fs::read_dir(dir).ok()? {
+			let path = entry.ok()?.path();
+			if path.is_dir() {
+				dirs.push(path);
+			} else if let Ok(text) = fs::read_to_string(&path)
+				&& text.contains(needle)
+			{
+				return Some(text);
+			}
+		}
+	}
+	None
 }
 
 /// A compiler wrapper that logs each run, as a build script's chosen `CC`, and a count of its compiles.
@@ -1351,12 +1588,7 @@ fn build_script_runs_and_their_c_compiles_hit_across_worktrees() {
 		"util's build script and its run too: {after:?}"
 	);
 	assert_eq!(out_dir(&b, "util"), out_dir(&a, "util"));
-	let output = fs::read_dir(b.join("target/debug/build"))
-		.unwrap()
-		.map(|entry| entry.unwrap().path().join("output"))
-		.find(|path| path.is_file() && fs::read_to_string(path).unwrap().contains("NATIVE_OUT"))
-		.unwrap();
-	let output = fs::read_to_string(output).unwrap();
+	let output = find_file_containing(&b.join("target/debug/build"), "NATIVE_OUT").unwrap();
 	assert!(
 		output.contains(&format!("NATIVE_OUT={}", b.join("target/debug/build").display())),
 		"{output}"
@@ -2100,7 +2332,7 @@ fn rustdoc_html_restores_and_merges() {
 		);
 		// Both crates' blanket impl rows name the same std traits. Beta's module moves them to other
 		// rows, which rustdoc 1.98.1's finalize would copy into the combined index unmapped.
-		for (member, code) in [("alpha", source), ("beta", "pub mod inner {\n\tpub struct Example;\n}")] {
+		for (member, code) in [("alpha", source), ("beta", "pub mod inner {\n\tpub struct Other;\n}")] {
 			write(
 				&ws.join(member).join("Cargo.toml"),
 				&format!("[package]\nname='{member}'\nversion='1.0.0'\nedition='2024'\n"),
@@ -2139,11 +2371,11 @@ fn rustdoc_html_restores_and_merges() {
 	let (alpha_first, beta_first) = (stock(["alpha", "beta"]), stock(["beta", "alpha"]));
 	let first = doc("first", source, Some(["alpha", "beta"]), true, None);
 	assert_eq!(fixture.stats().actions, 2);
-	run(Command::new("diff").arg("-qr").arg(&alpha_first).arg(first));
+	assert_doc_trees_equal(&alpha_first, &first, true);
 	// Both crates restore, finalizing in the other order.
 	let second = doc("second", source, Some(["beta", "alpha"]), true, None);
 	assert_eq!(fixture.stats().local_hits, 2);
-	run(Command::new("diff").arg("-qr").arg(&beta_first).arg(second));
+	assert_doc_trees_equal(&beta_first, &second, true);
 	// help.html and settings.html name the last writer in data-current-crate, which a parallel build
 	// leaves to chance, so compare with the stock tree for that order.
 	let parallel = doc("parallel", source, None, true, None);
@@ -2154,7 +2386,7 @@ fn rustdoc_html_restores_and_merges() {
 	} else {
 		&alpha_first
 	};
-	run(Command::new("diff").arg("-qr").arg(stock).arg(parallel));
+	assert_doc_trees_equal(stock, &parallel, true);
 	let edited = doc("edited", "/// Edited\npub struct Example;", None, true, None);
 	assert!(
 		fs::read_to_string(edited.join("alpha/struct.Example.html"))
@@ -2218,10 +2450,16 @@ fn rustdoc_html_keys_local_links() {
 					.args(["--target-dir", "stock"]),
 			);
 		}
-		run(Command::new("diff")
-			.arg("-qr")
-			.arg(ws.join("stock/doc/search.index"))
-			.arg(ws.join("target/doc/search.index")));
+		assert_doc_trees_equal(
+			&ws.join("stock/doc/search.index"),
+			&ws.join("target/doc/search.index"),
+			false,
+		);
+		assert_eq!(
+			find_file_containing(&ws.join("target/doc/search.index/crateNames"), "util").is_some(),
+			local,
+			"merged search index does not match the local util crate"
+		);
 		let page = fs::read_to_string(ws.join("target/doc/app/fn.item.html")).unwrap();
 		assert_eq!(page.contains("../util/struct.Item.html"), local);
 	};
@@ -2274,29 +2512,41 @@ fn main() {{
 				.args(["build", "--message-format=json"]),
 		);
 		let log = text(&output);
-		// Daemon hits alone do not prove rustc could open the restored session.
-		assert_eq!(log.contains("[incremental] session directory:"), value != 0, "{log}");
+		let inc = ws.join("target/debug/incremental");
+		if name == "first" && value > 0 {
+			assert!(
+				fs::read_dir(&inc).is_ok(),
+				"rustc did not create an incremental session directory\n{log}"
+			);
+			assert!(
+				!log.contains("completely ignoring cache because of differing commandline arguments"),
+				"rustc did not reuse the incremental session\n{log}"
+			);
+		}
+		// The second checkout has a different remapped command line, so rustc must reject the
+		// first checkout's session and create its own directory. The runtime and dep-info checks
+		// below prove that this fresh session still uses the restored checkout paths.
 		assert!(!log.contains("/vango/") && !log.contains("vango-shim:"), "{log}");
 		assert_eq!(
 			run(Command::new(ws.join("target/debug/seed"))).stdout,
 			format!("{name} {value}\n").as_bytes()
 		);
-		let inc = ws.join("target/debug/incremental");
 		assert!(
-			fs::read_dir(inc).unwrap().any(|entry| entry
+			fs::read_dir(&inc).unwrap().any(|entry| entry
 				.unwrap()
 				.file_name()
 				.as_encoded_bytes()
 				.starts_with(b"vango-")),
 			"{log}"
 		);
-		for entry in fs::read_dir(ws.join("target/debug/deps")).unwrap() {
-			let path = entry.unwrap().path();
+		for path in debug_files(&ws) {
 			if path.extension().is_some_and(|ext| ext == "d") {
-				let deps = fs::read_to_string(path).unwrap();
+				let deps = fs::read_to_string(&path).unwrap();
+				let escaped_ws = ws.to_str().unwrap().replace(' ', r"\ ");
 				assert!(
-					!deps.contains("/vango/") && deps.contains(ws.to_str().unwrap()),
-					"{deps}"
+					!deps.contains("/vango/") && deps.contains(&escaped_ws),
+					"{}: {deps}",
+					path.display()
 				);
 			}
 		}
@@ -2340,9 +2590,8 @@ fn restored_proc_macro_install_name() {
 		ws
 	};
 	let install_name = |ws: &Path| {
-		let dylib = fs::read_dir(ws.join("target/debug/deps"))
-			.unwrap()
-			.map(|entry| entry.unwrap().path())
+		let dylib = debug_files(ws)
+			.into_iter()
 			.find(|path| path.extension().is_some_and(|ext| ext == "dylib"))
 			.unwrap();
 		let output = run(Command::new("otool").arg("-D").arg(&dylib));

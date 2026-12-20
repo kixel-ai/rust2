@@ -503,15 +503,16 @@ impl Emitter<'_> {
 	/// script makes checked as the runtime's `Str`, `Scalar`, or `NonZero`.
 	fn value(&mut self, e: &Expr, want: &Type, out: &mut String) -> String {
 		let v = self.plain(e, want, out);
-		let made =
-			matches!(
-				e.kind,
-				Kind::Str(_)
-					| Kind::Char(_) | Kind::Int(_)
-					| Kind::Format(_)
-					| Kind::Join { .. }
-					| Kind::Utf8(_) | Kind::Local(..)
-			);
+		let made = matches!(
+			e.kind,
+			Kind::Str(_)
+				| Kind::Char(_)
+				| Kind::Int(_)
+				| Kind::Format(_)
+				| Kind::Join { .. }
+				| Kind::Utf8(_)
+				| Kind::Local(..)
+		);
 		match unref(want).base() {
 			Type::Str | Type::String if made => format!("api.Str({v})"),
 			Type::Char if made => format!("api.Scalar({v})"),

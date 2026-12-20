@@ -41,6 +41,13 @@ fn finds_the_script_beside_its_trampoline() {
 }
 
 #[test]
+fn recognizes_cargo_build_script_output_layouts() {
+	assert!(is_build_output(Path::new("target/debug/build/app-0a1b")));
+	assert!(is_build_output(Path::new("target/debug/build/app/0a1b/out")));
+	assert!(!is_build_output(Path::new("target/debug/deps")));
+}
+
+#[test]
 fn keys_cargos_variables_but_not_its_jobserver() {
 	assert_eq!(keyed_env("CARGO_MANIFEST_DIR"), Some(Keying::Located));
 	assert_eq!(keyed_env("DEP_SQLITE3_INCLUDE"), Some(Keying::Located));

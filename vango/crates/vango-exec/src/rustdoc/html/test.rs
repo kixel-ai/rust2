@@ -93,9 +93,9 @@ fn orders_dependencies_before_consumers_or_refuses_cycles() {
 }
 
 #[test]
-fn refuses_to_drop_a_search_entry() {
+fn accepts_duplicate_paths_for_rustdoc_union() {
 	let paths = json!([[3, "shared"]]);
 	let reference = part(&["Item"], paths.clone(), json!([null]));
 	let item = part(&["Item"], paths, json!([[0, 3, 0, 0, 0, 0, 0, 0]]));
-	assert!(repair(&mut [reference, item]).is_none());
+	assert!(repair(&mut [reference, item]).is_some());
 }

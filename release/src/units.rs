@@ -346,7 +346,8 @@ fn slugs(
 				.min_by_key(|&i| {
 					let input = &inputs[i];
 					let own = input.published.is_none()
-						|| input.breaking || input.floors.iter().any(|(level, _)| *level >= Level::Additive)
+						|| input.breaking
+						|| input.floors.iter().any(|(level, _)| *level >= Level::Additive)
 						|| input
 							.published
 							.as_ref()
@@ -367,7 +368,8 @@ fn slugs(
 						.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 					&& !roots.iter().any(|&(other, member, kind)| {
 						root != other
-							&& flow == kind && (member.name == *group || member.group.as_deref() == Some(*group))
+							&& flow == kind
+							&& (member.name == *group || member.group.as_deref() == Some(*group))
 					})
 			});
 			let name = group.unwrap_or(&input.name);

@@ -1037,7 +1037,8 @@ impl<'a> Session<'a> {
 				.arg("--parts-out-dir")
 				.arg(self.out_dir.join(".parts"))
 				.arg(format!(
-					"--emit=invocation-specific,dep-info={}",
+					"--emit={},dep-info={}",
+					html.emit(),
 					self.out_dir.join("inputs.d").display()
 				));
 			command
