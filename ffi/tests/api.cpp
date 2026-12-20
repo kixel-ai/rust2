@@ -37,15 +37,9 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#if __has_include(<version>)
 #include <version>
-#endif
-#ifdef __cpp_lib_span
 #include <span>
-#endif
-#ifdef __cpp_lib_ranges
 #include <ranges>
-#endif
 
 #include "api.hpp"
 
@@ -356,7 +350,8 @@ void channel() {
 	}
 	// The send happens at the call, and the future borrows the channel and the tag.
 	{
-		api::Channel_tagged_future tagged = channel.tagged("tag");
+		api::values::str tag("tag");
+		api::Channel_tagged_future tagged = channel.tagged(tag.as_ref());
 		if (auto text = tagged.poll(waker)) {
 			print("tagged ", *text, "\n");
 		}
@@ -370,7 +365,8 @@ void channel() {
 	}
 	// Another crate's future borrowing its bytes, which the export owns while it is pending.
 	{
-		api::byte_len_future measuring = api::byte_len("abc");
+		api::values::slice_u8 bytes("abc");
+		api::byte_len_future measuring = api::byte_len(bytes.as_ref());
 		if (auto len = measuring.poll(waker)) {
 			std::printf("byte_len %zu\n", *len);
 		}
@@ -655,7 +651,7 @@ int checks() {
 		std::string text = "c";
 		name.rename(text);
 		text[0] = 'x';
-		check(name.as_str().str() == "c", "a renamed name holds its own copy");
+		check(name.as_str().clone().str() == "c", "a renamed name holds its own copy");
 	}
 	// `std::hash` hashes a key as Rust's `Hash` does: equal keys alike, and these two apart.
 	{
@@ -675,14 +671,12 @@ int checks() {
 		check(again.size() == 1 && std::get<0>(again[0]).str() == "a" && std::get<1>(again[0]).number() == 1,
 			"returned tickets pass back");
 	}
-#ifdef __cpp_lib_ranges
 	// A range whose end is a sentinel of another type than its begin.
 	{
 		std::vector<std::string> letters{"p", "q", "r"};
 		auto taken = api::counters(letters | std::views::take_while([](const std::string &n) { return n != "r"; }));
-		check(taken.size() == 2 && taken[1].name().str() == "q", "a sentinel range passes");
+		check(taken.size() == 2 && taken[1].name().clone().str() == "q", "a sentinel range passes");
 	}
-#endif
 	// A kept closure, called on another thread after the call that took it returned.
 	check(api::Spawned::new_([] { return 7; }).join() == 7, "a kept closure runs on another thread");
 	// A returned `Vec<&Token>` holds clones, which the vector drops.
@@ -1040,7 +1034,6 @@ int futures() {
 		check(channel.recv().get().str() == "raced", "a task destroyed mid-post loses nothing");
 	}
 
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 	// Awaited in a coroutine, resumed on the executor.
 	{
 		struct detached {
@@ -1061,31 +1054,31 @@ int futures() {
 			};
 			std::coroutine_handle<promise_type> handle;
 		};
-		std::string got;
-		auto read = [&](api::Channel &ch) -> detached {
+		struct received { std::string text; std::uint32_t number = 0; };
+		received got;
+		auto read = [&q](api::Channel &ch, received &output) -> detached {
 			api::buf payload = co_await ch.recv().via(q.executor());
-			got = payload.str();
+			output.text = payload.str();
 			std::uint32_t value = co_await api::yielded(3).via(q.executor());
-			got += std::to_string(value);
+			output.number = value;
 		};
-		detached coroutine = read(channel);
+		detached coroutine = read(channel, got);
 		channel.send("awaited");
 		q.drain();
-		check(coroutine.handle.done() && got == "awaited3", "co_await resumes with each output");
+		check(coroutine.handle.done() && got.text == "awaited" && got.number == 3, "co_await resumes with each output");
 		coroutine.handle.destroy();
 
 		// Destroyed while suspended, the coroutine cancels its receive, which loses nothing.
-		got.clear();
-		detached cancelled = read(channel);
+		received discarded;
+		detached cancelled = read(channel, discarded);
 		q.drain();
 		channel.send("again");
 		cancelled.handle.destroy();
 		q.drain();
-		check(got.empty(), "a destroyed coroutine never resumes");
+		check(discarded.text.empty() && discarded.number == 0, "a destroyed coroutine never resumes");
 		auto payload = channel.recv().get();
 		check(payload.str() == "again", "a destroyed coroutine's receive loses nothing");
 	}
-#endif
 	std::printf("futures ok\n");
 	return 0;
 }
@@ -1242,25 +1235,63 @@ int lifetimes() {
 		check(api::count_of(counts, "c") == 5 && api::count_of(counts, "a") == 2, "an unordered_map passes as a HashMap");
 	}
 
+	{
+		static_assert(!std::is_copy_constructible_v<api::values::Label>);
+		static_assert(!std::is_convertible_v<api::Label, rs::ref<api::values::Label>>);
+		static_assert(!std::is_invocable_v<decltype(api::first_word), api::view>);
+		static_assert(!std::is_invocable_v<decltype(api::bytes_view), rs::ref<api::values::vec_u8>>);
+		api::values::slice_u8 hay("abc"), needle("b");
+		check(api::find(hay.as_ref(), "b") == api::find("abc", needle.as_ref()), "independent view and loan arms");
+		check(api::find(hay.as_ref(), needle.as_ref()) == api::find("abc", "b"), "two loans");
+		std::vector<std::uint32_t> numbers{2, 3};
+		api::values::slice_u32 list(numbers);
+		numbers.clear();
+		check(api::sum_u32(list.as_ref()) == 5, "a converted slice owns its storage");
+		api::values::Label label(api::Label{api::buf("one two"), {}, {}});
+		auto name = api::label_name(label.as_ref());
+		auto moved = std::move(label);
+		check(api::first_word(api::text_of(name)).clone().str() == "one", "forward a loan after moving its owner");
+		check(moved.clone().name.str() == "one two", "explicit record clone");
+		api::Point point{1, 2};
+		api::values::Point owner(point);
+		auto loan = owner.as_mut();
+		api::nudge(loan, 2);
+		auto next = std::move(loan);
+		api::nudge(next, 3);
+		loan = std::move(next);
+		rs::ref<api::values::Point> shared = loan;
+		check(shared.clone().x == 6, "move assignment transfers a mutable loan");
+		check(point.x == 1 && owner.clone().x == 6, "mutation stays in the checked value");
+	}
+	{
+		api::values::Score a(api::Score::of(2)), b(api::Score::of(3));
+		const auto loan = a.as_mut();
+		auto before = loan->absorb(b.as_mut());
+		check(std::get<0>(before) == 2 && std::get<1>(before) == 3 && a.clone().count() == 5 && b.clone().count() == 0,
+		      "a mutable value proxy and parameter update their own storage");
+		auto first = api::Book::new_("one", 1);
+		auto second = api::Book::new_("two", 2);
+		auto [book, maybe, pages] = api::catalog(first, second, false).value();
+		check(book->pages() == pages && maybe && (*maybe)->pages() == 2, "tuple slots keep independent loans");
+		check(api::catalog(first, second, true).error()->title().clone().str() == "two", "a checked error loan");
+	}
 	// Returned bytes own Rust's buffer, so they outlive the object they came from; a view
 	// or span of them lasts only as long as they do.
 	{
 		api::buf payload;
 		{
 			api::Message message = api::Message::new_(std::nullopt, "kept");
-			payload = message.payload_get();
+			payload = message.payload_get().clone();
 		}
 		check(payload.str() == "kept", "bytes outlive the object they came from");
 		std::uint32_t before = api::dropped();
 		{
 			api::buf bytes = api::token_bytes(9, 3);
 			check(api::dropped() == before && bytes.size() == 3 && bytes.data()[2] == 9, "bytes hold their owner");
-#ifdef __cpp_lib_span
-			// From C++20, a view is a contiguous range: a span of it, and a view of a span.
+			// A view is a contiguous range: a span of it, and a view of a span.
 			std::span<const std::uint8_t> span = api::view(bytes);
 			check(span.size() == 3 && span[0] == 9, "a view converts to a span");
 			check(api::len(span) == 3, "a span converts to a view");
-#endif
 		}
 		check(api::dropped() == before + 1, "bytes free their owner");
 	}
@@ -1279,12 +1310,10 @@ int lifetimes() {
 		check(api::sum_lists(owned, std::nullopt, std::vector<std::int32_t>{4}) == 7 &&
 		          api::sum_lists({}, api::slice<std::int32_t>(owned), std::nullopt) == 3,
 		      "a slice stands in for an owned Vec and in an option");
-#ifdef __cpp_lib_span
 		std::span<const std::uint32_t> span = vector;
 		check(api::sum_u32(span) == 6, "a span is a slice");
 		std::span<const std::uint32_t> back = api::slice<std::uint32_t>(vector);
 		check(back.size() == 3 && back[2] == 3, "a slice converts to a span");
-#endif
 	}
 
 	forwarding();
@@ -1317,6 +1346,26 @@ int broken(const char *which) {
 		api::Counter &same = c;
 		api::Counter d = std::move(c);
 		same.get();
+	} else if (std::strcmp(which, "moved mutable proxy") == 0) {
+		auto owner = api::Counter::new_("c", 42);
+		rs::ref_mut<api::Counter> loan = owner;
+		auto next = std::move(loan);
+		check(next->get() == 42, "the destination can use the loan");
+		loan->rename("stale");
+	} else if (std::strcmp(which, "moved mutable argument") == 0) {
+		api::values::Point a(api::Point{1, 2}), b(api::Point{3, 4});
+		auto loan = a.as_mut();
+		auto next = b.as_mut();
+		next = std::move(loan);
+		api::nudge(next, 1);
+		check(a.clone().x == 2 && b.clone().x == 3, "move assignment replaces the destination loan");
+		api::nudge(loan, 1);
+	} else if (std::strcmp(which, "moved mutable reborrow") == 0) {
+		auto owner = api::Counter::new_("c", 42);
+		rs::ref_mut<api::Counter> loan = owner;
+		auto next = std::move(loan);
+		check(next->get() == 42, "the destination can use the loan");
+		(void)rs::ref<api::Counter>(loan);
 	} else if (std::strcmp(which, "shared moved from") == 0) {
 		api::Gauge g = api::Gauge::new_(0);
 		api::Gauge &same = g;
@@ -1329,7 +1378,8 @@ int broken(const char *which) {
 		std::move(same).into_level();
 	} else if (std::strcmp(which, "lent copied") == 0) {
 		static std::optional<api::Gauge> kept;
-		api::watch(api::Gauge::new_(0), [](const api::Gauge &lent) {
+		auto gauge = api::Gauge::new_(0);
+		api::watch(gauge, [](const api::Gauge &lent) {
 			kept.emplace(lent);
 			return lent.level();
 		});
@@ -1361,11 +1411,40 @@ int broken(const char *which) {
 		api::Ledger ledger = api::Ledger::new_();
 		api::Draft draft = ledger.edit().value();
 		ledger.published();
+	} else if (std::strcmp(which, "value destroyed") == 0) {
+		std::optional<rs::ref<api::values::str>> saved;
+		{
+			api::values::str words("one two");
+			saved.emplace(api::first_word(words.as_ref()));
+		}
+		(void)saved->clone();
+	} else if (std::strcmp(which, "value mutated") == 0) {
+		api::values::Point owner(api::Point{1, 2});
+		auto parent = owner.as_mut();
+		rs::ref<api::values::Point> saved = parent;
+		check(saved.clone().x == 1, "shared reborrow of a value");
+		api::nudge(parent, 2);
+		(void)saved.clone();
+	} else if (std::strcmp(which, "owner destroyed") == 0) {
+		std::optional<rs::ref<api::Counter>> saved;
+		{
+			auto owner = api::Counter::new_("c", 42);
+			saved.emplace(owner);
+			check(saved->clone().get() == 42, "stored borrow reads its live owner");
+		}
+		(void)saved->clone();
+	} else if (std::strcmp(which, "parent mutated") == 0) {
+		auto owner = api::Counter::new_("c", 42);
+		rs::ref_mut<api::Counter> parent = owner;
+		rs::ref<api::Counter> saved = parent;
+		check(saved->get() == 42, "a shared reborrow reads its parent through a proxy");
+		parent->rename("renamed");
+		(void)saved.clone();
 	} else if (std::strcmp(which, "outlived") == 0) {
 		api::Meters meters = api::Meters::new_();
-		api::Meter first = meters.first();
+		auto first = meters.first();
 		meters.clear();
-		first.count();
+		first->count();
 	} else if (std::strcmp(which, "lent moved") == 0) {
 		api::Registry registry = api::Registry::new_(api::Counter::new_("c", 0));
 		registry.edit([](api::borrow<api::Counter> counter) {
@@ -1703,6 +1782,15 @@ void operator delete(void *p, std::size_t) noexcept {
 	std::free(p);
 }
 #endif
+
+static_assert(std::is_convertible_v<const api::Counter &, rs::ref<api::Counter>>);
+static_assert(std::is_convertible_v<api::Counter &, rs::ref_mut<api::Counter>>);
+static_assert(!std::is_copy_constructible_v<rs::ref_mut<api::Counter>>);
+static_assert(!std::is_copy_assignable_v<rs::ref_mut<api::Counter>>);
+static_assert(std::is_nothrow_move_constructible_v<rs::ref_mut<api::Counter>>);
+static_assert(std::is_nothrow_move_assignable_v<rs::ref_mut<api::Counter>>);
+static_assert(!std::is_convertible_v<api::Counter &&, rs::ref<api::Counter>>);
+static_assert(!std::is_convertible_v<api::Counter &&, rs::ref_mut<api::Counter>>);
 
 int main(int argc, char **argv) {
 #ifdef _WIN32

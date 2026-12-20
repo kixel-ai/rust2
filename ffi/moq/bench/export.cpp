@@ -240,7 +240,7 @@ void round(bool print) {
 
 	start = begin();
 	for (int i = 0; i < n; i++) {
-		(void)track.info();
+		(void)track.info().clone();
 	}
 	span object = end(start, "object");
 

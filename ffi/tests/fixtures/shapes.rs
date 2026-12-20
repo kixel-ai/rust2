@@ -2112,7 +2112,20 @@ fn cpp(built: &Built, calls: &[Call]) -> String {
 		let other = call.other();
 		let label = call.label();
 		let make = |seed: u64| format!("{name}::make_{n}({seed}u)");
-		let digest = |v: &str| format!("{name}::digest_{n}({v})");
+		// A converted owner must outlive the call, including a temporary object
+		// passed by a nested call. Inspect the emitted signature, as for options.
+		let borrowed = |function: &str, v: &str| {
+			let decl = declaration(&header, &format!("{function}_{n}("));
+			if let Some((_, rest)) = decl.split_once("::rs::ref<") {
+				let ty = rest.split_once('>').unwrap().0;
+				if ty.contains("::values::") {
+					return format!("keep({ty}({v})).as_ref()");
+				}
+				return format!("keep({v})");
+			}
+			v.to_owned()
+		};
+		let digest = |v: &str| format!("{name}::digest_{n}({})", borrowed("digest", v));
 		let print = |value: String| format!("\tstd::cout << \"{label} \" << {value} << '\\n';");
 		match call.kind {
 			Kind::Echo => print(digest(&format!("{name}::echo_{n}({})", make(seed)))),
@@ -2135,13 +2148,32 @@ fn cpp(built: &Built, calls: &[Call]) -> String {
 				digest("std::move(r.value())"),
 				digest("std::move(r.error())")
 			),
-			Kind::Swap => format!(
-				"\t{{\n\t\tauto v = {};\n\t\tauto d = {name}::swap_{n}(v, {other}u);\n\
-				\t\tstd::cout << \"{label} \" << d << ' ' << {} << '\\n';\n\t}}",
+			Kind::Swap => {
+				let decl = declaration(&header, &format!("swap_{n}("));
+				let (value, arg, after) = if let Some((_, rest)) = decl.split_once("::rs::ref_mut<")
+					&& let Some((ty, _)) = rest.split_once('>')
+					&& ty.contains("::values::")
+				{
+					let digest_decl = declaration(&header, &format!("digest_{n}("));
+					let after = if digest_decl.contains("::rs::ref<") || digest_decl.contains("::rs::argument<") {
+						format!("{name}::digest_{n}(v.as_ref())")
+					} else {
+						digest("v.clone()")
+					};
+					(format!("{ty}({})", make(seed)), "v.as_mut()", after)
+				} else {
+					(make(seed), "v", digest("std::move(v)"))
+				};
+				format!(
+					"\t{{\n\t\tauto v = {value};\n\t\tauto d = {name}::swap_{n}({arg}, {other}u);\n\
+				\t\tstd::cout << \"{label} \" << d << ' ' << {after} << '\\n';\n\t}}"
+				)
+			}
+			Kind::Pair => print(format!(
+				"{name}::pair_{n}({}, {seed}u, {})",
 				make(seed),
-				digest("std::move(v)")
-			),
-			Kind::Pair => print(format!("{name}::pair_{n}({}, {seed}u, {})", make(seed), make(other))),
+				borrowed("pair", &make(other))
+			)),
 			Kind::Maybe => {
 				// An object's option is a pointer to it; anything else's an optional.
 				let pointer = declaration(&header, &format!("maybe_{n}(")).contains(" *v)");
@@ -2186,7 +2218,7 @@ fn cpp(built: &Built, calls: &[Call]) -> String {
 	});
 	let mut out = format!(
 		"#include <cstdint>\n#include <iostream>\n#include <memory>\n#include <optional>\n#include <utility>\n\n\
-		#include \"{name}.hpp\"\n\n{sinks}"
+		#include \"{name}.hpp\"\n\ntemplate <class T> const T &keep(const T &v) {{ return v; }}\n\n{sinks}"
 	);
 	for (n, lines) in &shapes {
 		let _ = writeln!(out, "static void shape{n}() {{\n{lines}}}\n");
@@ -3376,7 +3408,7 @@ fn round_trip(built: &Built, language: &str) {
 				staticlib: built.host().staticlib.clone(),
 				native: &built.host().native,
 			};
-			super::cxx(&link, 17, false, &main, &exe);
+			super::cxx(&link, 23, false, &main, &exe);
 			run(&mut Command::new(&exe))
 		}
 		"kotlin" => {

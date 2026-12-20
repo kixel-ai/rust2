@@ -79,7 +79,8 @@ fn scope(code: &str, masked: &str, kind: &str, pad: &str, out: &mut Vec<String>)
 					let Some((end, b'}')) = tokens.next() else {
 						bail!("unclosed body at byte {i}")
 					};
-					if cut.is_some() {
+					// A requires-expression is part of the signature, including its braces.
+					if cut.is_some() || head.trim_end().ends_with("requires") {
 						continue;
 					}
 					start = end + 1;
@@ -141,7 +142,7 @@ fn scope(code: &str, masked: &str, kind: &str, pad: &str, out: &mut Vec<String>)
 					{
 						end = k;
 					}
-				} else if let Some(last) = head.rfind(')')
+				} else if let Some(last) = head.find(')')
 					&& let Some((k, _)) = top(head).find(|&(k, c)| {
 						k > last && c == b':' && !head[..k].ends_with(':') && !head[k..].starts_with("::")
 					}) {

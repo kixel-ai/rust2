@@ -466,11 +466,11 @@ fn languages(lib: &str, out: &Path, dir: &Path, python: &Path) -> Result<(), (&'
 			.arg("-o")
 			.arg(dir.join("c.o")),
 	)?;
-	for (standard, plain) in [(17, true), (20, false)] {
-		let exe = dir.join(format!("c++{standard}.o"));
+	for (standard, plain) in [(23, true), (23, false)] {
+		let exe = dir.join(format!("c++{standard}-{plain}.o"));
 		checked(
 			"C++",
-			&format!("c++{standard}"),
+			&format!("c++{standard}-{plain}"),
 			&[&include, &cpp],
 			&mut super::cxx_command(&[&include], standard, plain, &cpp, &exe, None),
 		)?;

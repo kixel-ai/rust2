@@ -43,6 +43,10 @@ bool is(const moq::buf &buf, const char *s) {
 	return same;
 }
 
+bool is(rs::ref<moq::values::str> text, const char *s) {
+	return is(text.clone(), s);
+}
+
 int wakes = 0;
 
 // Runs the jobs an executor is given on a thread of its own, until destroyed.
@@ -188,7 +192,7 @@ int main() {
 	// An origin and the driver that runs it, a tuple. Its root, which it lends, is returned
 	// as a new handle to a clone.
 	auto [origin, driver] = moq::origin_Producer::new_(moq::origin_Config::default_());
-	CHECK(is(origin.root().as_str(), ""));
+	CHECK(is(origin.root()->as_str(), ""));
 
 	// Scoped beneath a root to a set of path prefixes.
 	{
@@ -198,7 +202,7 @@ int main() {
 		CHECK(prefixes.insert(*alice));
 		auto scoped = origin.scope("room", prefixes);
 		CHECK(scoped);
-		CHECK(is(scoped->root().as_str(), "room"));
+		CHECK(is(scoped->root()->as_str(), "room"));
 		auto absolute = scoped->absolute("alice");
 		CHECK(absolute && is(absolute->as_str(), "room/alice"));
 		moq::Prefixes allowed = scoped->allowed();
@@ -212,15 +216,15 @@ int main() {
 	{
 		auto publication = origin.route("room/alice", moq::origin_RouteOptions::default_());
 		CHECK(publication);
-		moq::broadcast_Producer producer = publication->broadcast();
-		moq::Path path = producer.info().path_get();
+		moq::broadcast_Producer producer = publication->broadcast().clone();
+		moq::Path path = producer.info()->path_get().clone();
 		CHECK(is(path.as_str(), "room/alice"));
 		// A path's clone is a value no call tells apart, so its copies share one handle,
 		// while a producer's clone counts producers, so it crosses into Rust.
 		moq::Path shared = path;
 		CHECK(shared == path);
 		moq::broadcast_Producer cloned = producer.clone();
-		CHECK(is(cloned.info().path_get().as_str(), "room/alice"));
+		CHECK(is(cloned.info()->path_get()->as_str(), "room/alice"));
 
 		// Paths own their segments, so C++ builds them, and relative ones, from a string.
 		auto empty = moq::Path::new_("/cam/");
@@ -265,8 +269,8 @@ int main() {
 	CHECK(audio);
 	CHECK(audio->sample_rate_get() == 48000);
 	CHECK(audio->channel_count_get() == 2);
-	CHECK(std::holds_alternative<moq::hang_catalog_AudioCodec_Opus>(audio->codec_get()));
-	auto description = audio->description_get();
+	CHECK(std::holds_alternative<moq::hang_catalog_AudioCodec_Opus>(audio->codec_get().clone()));
+	auto description = audio->description_get().clone();
 	CHECK(description && description->size() == sizeof head && std::memcmp(description->data(), head, sizeof head) == 0);
 	// A truncated head is moq-mux's error.
 	auto truncated = moq::mux_codec_opus_config(moq::view(head, 8));
@@ -279,7 +283,7 @@ int main() {
 		times.start = moq::track_Start_Time{2};
 		times.end = 6;
 		moq::track_Subscription ranged = moq::track_Subscription::default_().with_ranges({live, times});
-		std::vector<moq::track_Range> got = ranged.ranges_get();
+		std::vector<moq::track_Range> got = ranged.ranges_get().clone();
 		CHECK(got.size() == 2 && got[0] == live);
 		CHECK(got.size() == 2 && std::get<moq::track_Start_Time>(got[1].start)._0 == 2);
 		CHECK(got.size() == 2 && got[1].end == 6);
@@ -318,7 +322,8 @@ int main() {
 		CHECK(catalog->is_claimed_JsonConfig("status"));
 		// A value C++ parses is published as the track's latest, which a subscriber reads
 		// back as JSON text.
-		CHECK(status_snapshot->update(moq::Json::parse(R"({"on": true})").value(), moq::Timestamp::from_millis(1).value()));
+		auto update = moq::Json::parse(R"({"on": true})").value();
+		CHECK(status_snapshot->update(update, moq::Timestamp::from_millis(1).value()));
 		moq::track_Subscriber status_subscriber = status_snapshot->consume();
 		auto status_group = status_subscriber.recv_group().get();
 		CHECK(status_group && status_group.value());
@@ -329,15 +334,15 @@ int main() {
 		auto app = moq::Json::parse(R"({"v": [1, true]})");
 		CHECK(app);
 		CHECK(catalog->mutate([&](moq::borrow<moq::hang_Catalog_Extra> lent) {
-			auto sections = lent->ext_get();
+			auto sections = lent->ext_get().clone();
 			CHECK(sections.set("app", std::move(*app)));
 			lent->ext_set(std::move(sections));
 		}, catalog->next_timestamp()));
 		CHECK(catalog->mutate([&](moq::borrow<moq::hang_Catalog_Extra> lent) {
 			auto json = lent->to_json();
 			CHECK(json && json.value().str().find("\"status\"") != std::string_view::npos);
-			auto section = lent->ext_get().get("app");
-			CHECK(section && is(section->to_text(), R"({"v":[1,true]})"));
+			auto section = lent->ext_get()->get("app");
+			CHECK(section && is((*section)->to_text(), R"({"v":[1,true]})"));
 		}, catalog->next_timestamp()));
 		// Malformed text fails to parse, and a reserved section is hang's error.
 		auto broken = moq::Json::parse(R"({"v":)");
@@ -351,19 +356,19 @@ int main() {
 	// editing it, and setting it back.
 	{
 		moq::tokio_connect_Config connect = moq::tokio_connect_Config::default_();
-		moq::tokio_tls_Connect tls = connect.tls_get();
+		moq::tokio_tls_Connect tls = connect.tls_get().clone();
 		tls.insecure_set(true);
 		tls.host_name_set("relay.example");
 		tls.fingerprint_set({"ab:cd"});
 		connect.tls_set(std::move(tls));
 		connect.implementation_set("moq.cpp");
 		connect.url_set(moq::Url::parse("https://relay.example:4443/demo").value());
-		CHECK(connect.tls_get().insecure_get() == std::optional<bool>(true));
-		CHECK(is(*connect.tls_get().host_name_get(), "relay.example"));
-		auto fingerprints = connect.tls_get().fingerprint_get();
+		CHECK(connect.tls_get()->insecure_get() == std::optional<bool>(true));
+		CHECK(is(*connect.tls_get()->host_name_get().clone(), "relay.example"));
+		auto fingerprints = connect.tls_get()->fingerprint_get().clone();
 		CHECK(fingerprints.size() == 1 && is(fingerprints[0], "ab:cd"));
-		CHECK(is(*connect.implementation_get(), "moq.cpp"));
-		CHECK(is(connect.url_get()->to_string(), "https://relay.example:4443/demo"));
+		CHECK(is(*connect.implementation_get().clone(), "moq.cpp"));
+		CHECK(is(connect.url_get().clone()->to_string(), "https://relay.example:4443/demo"));
 
 		// A listener's bind, a socket address.
 		moq::socket_addr_v6 addr_v6{};
@@ -374,7 +379,7 @@ int main() {
 		addr.addr.v6 = addr_v6;
 		moq::tokio_listen_Config listen = moq::tokio_listen_Config::default_();
 		listen.bind_set(moq::tokio_listen_Bind(moq::tokio_listen_Bind_Addr{addr}));
-		auto bind = listen.bind_get();
+		auto bind = listen.bind_get().clone();
 		CHECK(bind && is(moq::tokio_listen_Bind_to_string(*bind), "[::1]:4443"));
 		// The preferred address of each family, which takes only that family.
 		listen.preferred_v6_set(addr_v6);
@@ -397,17 +402,17 @@ int main() {
 		moq::origin_Producer served = moq::tokio_origin_spawn();
 		auto live = served.route("live", moq::origin_RouteOptions::default_());
 		CHECK(live);
-		moq::broadcast_Producer live_broadcast = live->broadcast();
+		moq::broadcast_Producer live_broadcast = live->broadcast().clone();
 		auto live_track = live_broadcast.create_track("video", std::nullopt);
 		CHECK(live_track);
 		CHECK(live_track->write_frame(moq::frame_Frame::new_(moq::Timestamp::unscaled(0), "hello")));
 
 		moq::tokio_server_Config server_config = moq::tokio_server_Config::default_();
-		moq::tokio_listen_Config listen = server_config.listen_get();
+		moq::tokio_listen_Config listen = server_config.listen_get().clone();
 		moq::socket_addr any{};
 		any.v6 = true;
 		listen.bind_set(moq::tokio_listen_Bind(moq::tokio_listen_Bind_Addr{any}));
-		moq::tokio_tls_Listen tls = listen.tls_get();
+		moq::tokio_tls_Listen tls = listen.tls_get().clone();
 		tls.generate_set({"localhost"});
 		listen.tls_set(std::move(tls));
 		server_config.listen_set(std::move(listen));
@@ -422,7 +427,7 @@ int main() {
 
 		moq::tokio_connect_Config connect = moq::tokio_connect_Config::default_();
 		connect.url_set(moq::Url::parse("moqt://localhost:" + std::to_string(local->addr.v6.port)).value());
-		moq::tokio_tls_Connect insecure = connect.tls_get();
+		moq::tokio_tls_Connect insecure = connect.tls_get().clone();
 		insecure.insecure_set(true);
 		connect.tls_set(std::move(insecure));
 		moq::tokio_client_Config client_config = moq::tokio_client_Config::default_();

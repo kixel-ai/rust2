@@ -2087,6 +2087,9 @@ impl Gen<'_> {
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_clone(buf: rt::Buf) -> rt::Buf {{\n\tunsafe {{ buf.share(\"{p}_buf_clone\") }}\n}}\n"
 		));
 		self.line(format!(
+			"{REF_ABI}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_reborrow(value: rt::Ref, status: *mut i32) -> rt::Ref {{\n\t// SAFETY: the binding passes a checked mutable loan made by this runtime.\n\tmatch unsafe {{ value.reborrow() }} {{\n\t\tOk(r) => r,\n\t\tErr(s) => unsafe {{ rt::failed(status, s, \"{p}_reborrow\") }},\n\t}}\n}}\n"
+        ));
+		self.line(format!(
 			"{REF_ABI}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_buf_as_ref(buf: rt::Buf) -> rt::BytesRef {{\n\tunsafe {{ buf.lend(\"{p}_buf_as_ref\") }}\n}}\n"
 		));
 		self.line(format!(
@@ -2316,6 +2319,40 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_ref_take(value: rt::Ref, status: *mut i32) -> {c} {{\n\tlet w = \"{stem}_ref_take\";\n\t{body}\n}}\n"
 				));
 			}
+			let (shared, exclusive) = self.abi.value_conversions(ty);
+			for suffix in [shared, exclusive] {
+				if suffix == exclusive && !abi::mutable_value(ty) {
+					continue;
+				}
+				// A C++ value owner lends storable, epoch-checked references. Capture
+				// the pointer and its lender together under the same guard as a call.
+				let (lend, m, capture) = if suffix == exclusive {
+					(
+						"lend_mut",
+						Mutability::Mut,
+						"let p = ::std::ptr::from_mut(&mut *v).cast_const().cast();\n\trt::Ref::new_mut(p, 0, &[v.lends_mut(false)], true)",
+					)
+				} else if matches!(ty, Type::List(Collection::Slice, _)) {
+					(
+						"lend_ref",
+						Mutability::Not,
+						"rt::Ref::new(v.as_ptr().cast(), v.len(), &[v.lends()])",
+					)
+				} else {
+					(
+						"lend_ref",
+						Mutability::Not,
+						"rt::Ref::new(::std::ptr::from_ref(&*v).cast(), 0, &[v.lends()])",
+					)
+				};
+				self.checking.set(true);
+				let (_, hold, _) = self.held_value(ty, m, "value", "v", false);
+				self.checking.set(false);
+				let body = wrap(Some("status"), "rt::Ref", &format!("{hold}\n\t{capture}"));
+				self.export(format!(
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{lend}(value: rt::Ref, status: *mut i32) -> rt::Ref {{\n\tlet w = \"{stem}_{lend}\";\n\t{body}\n}}\n"
+				));
+			}
 			let checked = self.abi.value_status(ty);
 			for ((shared, exclusive), move_copies) in std::iter::once((self.abi.value_conversions(ty), "true"))
 				.chain(self.abi.copy_handles(ty).then_some((("copy_ref", "copy_mut"), "false")))
@@ -2522,6 +2559,32 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		};
 		let unwind = self.unwind.clone();
 		let refable = self.abi.refable(i);
+		// C++ conversions can outlive the call. Capture the same lender as an identity
+		// function returning its input, while the handle is still locked.
+		if refable {
+			self.c_only = true;
+			let shared = self.use_ref(i, Mutability::Not, "this", false);
+			let exclusive = self.use_ref(i, Mutability::Mut, "this", false);
+			let ptr = if send { "*held" } else { "**held" };
+			let shared_ref = if send && sync {
+				"rt::Ref::new(p, 0, &[held.lends()])".to_string()
+			} else {
+				format!("rt::Ref::new_local(p, 0, &[held.lends()], {send})")
+			};
+			let shared =
+				format!("let held = {shared}?;\n\tlet p = ::std::ptr::from_ref(&{ptr}).cast();\n\t{shared_ref}");
+			let exclusive = format!(
+				"let mut held = {exclusive}?;\n\tlet p = ::std::ptr::from_mut(&mut {ptr}).cast_const().cast();\n\trt::Ref::new_mut(p, 0, &[held.lends_mut({})], {send})",
+				!sync || !send
+			);
+			for (suffix, code) in [("lend_ref", shared), ("lend_mut", exclusive)] {
+				let body = wrap(status, "rt::Ref", &code);
+				self.export(format!(
+                    "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(this: rt::Ref, status: *mut i32) -> rt::Ref {{\n\tlet w = \"{stem}_{suffix}\";\n\t{body}\n}}\n"
+                ));
+			}
+			self.c_only = false;
+		}
 		let refs =
 			refable.then(|| ["this", "a", "b"].map(|r| format!("{}?", self.use_ref(i, Mutability::Not, r, false))));
 		let forms = std::iter::once(("", handle, [this.clone(), a.clone(), b.clone()]))
@@ -3583,6 +3646,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		if let Some(twin) = twin {
 			*self.holder.borrow_mut() = Some(twin.export.call.name.clone());
 			self.c_only = true;
+			if let Some(native) = owner
+				.as_ref()
+				.and_then(|(o, _)| self.abi.native_receiver(function, o, &twin))
+			{
+				self.function_as(function, owner.clone(), None, Some(native));
+			}
 			self.function_as(function, owner, None, Some(twin));
 			self.c_only = false;
 		}

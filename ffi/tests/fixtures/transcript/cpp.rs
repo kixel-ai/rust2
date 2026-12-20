@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use super::ir::{Access, Family, Int, Mutability, Receiver, Type};
+use super::ir::{Access, Arg, Collection, Family, Int, Mutability, Receiver, Type};
 use super::{BoundKind, Expr, FnId, Kind, Op, Owner, Pat, Piece, Spec, Step, Transcript, each_expr, unref, walk};
 
 const LANGUAGE: &str = "C++";
@@ -36,6 +36,36 @@ const PRELUDE: &str = r#"// Generated from fixtures/api/examples/transcript.rs b
 #include "api.hpp"
 
 namespace rs {
+
+// Keep a temporary owner alive for the full expression making the call.
+template <class T>
+const T &owner(const T &v) { return v; }
+
+// Read a value back for comparison with native Rust after a mutable call.
+template <class Owner, class T>
+struct update {
+	T &native;
+	Owner owned{native};
+	operator ref_mut<Owner>() { return owned.as_mut(); }
+	~update() { native = owned.clone(); }
+};
+
+template <class T>
+decltype(auto) receiver(T &&v) {
+	if constexpr (requires { v.operator->(); }) return v.operator->();
+	else return std::forward<T>(v);
+}
+
+template <class T>
+auto read(T v) { return v; }
+
+template <class T>
+auto read(ref<T> v) { return v.clone(); }
+
+template <class T>
+auto read(std::optional<ref<T>> v) {
+	return v ? std::optional(v->clone()) : std::nullopt;
+}
 
 [[noreturn]] inline void fail(const char *what) {
 	std::fprintf(stderr, "%s\n", what);
@@ -70,16 +100,11 @@ inline std::string flag(bool value) {
 	return value ? "true" : "false";
 }
 
-// Rust's `Ord` of two values: through `<=>` from C++20, which calls `cmp`, and before it
-// through `<`, which calls `partial_cmp`.
+// Rust's `Ord` through `<=>`, which calls `cmp`.
 template <class T>
 std::int8_t cmp(const T &a, const T &b) {
-#if defined(__cpp_lib_three_way_comparison)
 	auto order = a <=> b;
 	return order < 0 ? -1 : order > 0 ? 1 : 0;
-#else
-	return a < b ? -1 : b < a ? 1 : 0;
-#endif
 }
 
 // Zeros before `digits` up to `width`.
@@ -777,12 +802,18 @@ impl Emitter<'_> {
 							}
 						)
 					),
-					None if o.traits.display => format!("rs::text({v}.{}())", self.t.member(LANGUAGE, ty, "Display")),
+					None if o.traits.display => format!(
+						"rs::text(rs::receiver({v}).{}())",
+						self.t.member(LANGUAGE, ty, "Display")
+					),
 					None => panic!("Display of {name}, which has none"),
 				}
 			}
 			Type::Record(i) if self.t.api.records[*i].traits.display => {
-				format!("rs::text({v}.{}())", self.t.member(LANGUAGE, ty, "Display"))
+				format!(
+					"rs::text(rs::receiver({v}).{}())",
+					self.t.member(LANGUAGE, ty, "Display")
+				)
 			}
 			Type::Enum(i) if self.t.api.enums[*i].traits.display => {
 				format!("rs::text(api::{}({v}))", self.t.member(LANGUAGE, ty, "Display"))
@@ -1243,6 +1274,7 @@ impl Emitter<'_> {
 			Kind::Clone(inner) => {
 				let v = self.value(inner, &inner.ty, Place::Read);
 				match unref(&inner.ty).base() {
+					Type::Object(_) if matches!(inner.kind, Kind::Call(..)) => format!("rs::read({v})"),
 					// What a call returned is a value of its own already.
 					ty if !self.copyable(ty) && matches!(inner.kind, Kind::Call(..) | Kind::Local(..)) => v,
 					ty => {
@@ -1462,6 +1494,20 @@ impl Emitter<'_> {
 
 	/// A call of `id`: a function of the namespace, an associated function of a type, a
 	/// method, or a field's getter or setter.
+	fn owner_name(&self, ty: &Type) -> String {
+		match ty {
+			Type::Str => "str".into(),
+			Type::Slice => "slice_u8".into(),
+			Type::Vec => "vec_u8".into(),
+			Type::List(Collection::Slice, item) => format!("slice_{}", self.owner_name(item)),
+			Type::Tuple(items) => format!(
+				"tuple_{}",
+				items.iter().map(|i| self.owner_name(i)).collect::<Vec<_>>().join("_")
+			),
+			_ => self.t.spelling(ty),
+		}
+	}
+
 	fn call(&mut self, id: FnId, receiver: Option<&Expr>, args: &[Expr]) -> String {
 		let f = self.t.function(id);
 		if f.future {
@@ -1474,9 +1520,47 @@ impl Emitter<'_> {
 		let args: Vec<String> = args
 			.iter()
 			.zip(&params)
-			.filter(|(_, (ty, _))| *ty != Type::Unit)
-			.map(|(a, (ty, wrapper))| {
+			.enumerate()
+			.filter(|(_, (_, (ty, _)))| *ty != Type::Unit)
+			.map(|(n, (a, (ty, wrapper)))| {
 				let v = self.value(a, ty, Place::Arg);
+				if let Type::Ref(m, inner) = ty
+					&& wrapper.is_none()
+				{
+					let escaping = f.lenders.contains(&Arg::Param(n))
+						|| f.loans.iter().any(|l| l.lenders.contains(&Arg::Param(n)));
+					let mut handles = Vec::new();
+					self.t.api.handles(inner, &mut handles, &mut Vec::new());
+					match &**inner {
+						Type::Object(_) if *m == Mutability::Not && !matches!(a.kind, Kind::Var(_)) => {
+							return format!("static_cast<const {} &>({v})", self.ctype(inner));
+						}
+						Type::Object(_) | Type::Vec | Type::Bytes | Type::String => (),
+						_ if *m == Mutability::Mut => {
+							let owner = self.owner_name(inner);
+							return format!("rs::update<api::values::{owner}, {}>{{{v}}}", self.ctype(inner));
+						}
+						Type::Tuple(_)
+						| Type::Enum(_)
+						| Type::Record(_)
+						| Type::Str
+						| Type::Slice
+						| Type::List(Collection::Slice, _)
+							if escaping
+								|| (!handles.is_empty() || matches!(**inner, Type::Enum(_) | Type::Tuple(_)))
+									&& !self.t.api.traits(inner).is_some_and(|t| t.copy) =>
+						{
+							let owner = self.owner_name(inner);
+							let value = if handles.is_empty() {
+								v
+							} else {
+								format!("std::move({v})")
+							};
+							return format!("rs::owner(api::values::{owner}({value})).as_ref()");
+						}
+						_ => (),
+					}
+				}
 				match wrapper {
 					Some("StaticStr") => format!("rs::static_str({v})"),
 					Some(_) => format!("rs::static_bytes({v})"),
@@ -1486,7 +1570,7 @@ impl Emitter<'_> {
 			.collect();
 		let args = args.join(", ");
 		let owner = self.t.owner(id);
-		match (id.owner, receiver) {
+		let call = match (id.owner, receiver) {
 			(Owner::Free, _) => format!("api::{name}({args})"),
 			// An enum's methods are functions of the namespace, taking it first.
 			(Owner::Enum(_), Some(r)) => {
@@ -1507,12 +1591,25 @@ impl Emitter<'_> {
 					(Kind::Var(name), true) => marker(name, Use::Move),
 					_ => self.value(r, &r.ty, Place::Read),
 				};
-				format!("{r}.{name}({args})")
+				if matches!(owner.as_ref(), Some(Type::Object(_))) && !moves {
+					format!("rs::receiver({r}).{name}({args})")
+				} else {
+					format!("{r}.{name}({args})")
+				}
 			}
 			(_, None) => {
 				let owner = owner.unwrap();
 				format!("api::{}::{name}({args})", self.t.type_name(LANGUAGE, &owner))
 			}
+		};
+		let ok = match &f.ok {
+			Type::Option(t) => &**t,
+			ty => ty,
+		};
+		if matches!(ok,Type::Ref(_, inner) if !matches!(**inner,Type::Object(_))) && f.err.is_none() {
+			format!("rs::read({call})")
+		} else {
+			call
 		}
 	}
 }

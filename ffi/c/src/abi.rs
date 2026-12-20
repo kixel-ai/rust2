@@ -2171,6 +2171,40 @@ impl<'a> Abi<'a> {
 			.then(|| join(&self.value_stem(function.params[n].ty.base()), "arg"))
 	}
 
+	/// Native record and enum methods still receive a pointer to the caller's
+	/// value, with in-place writeback. Their other arguments use the same
+	/// checked carriers as methods on a loan. A receiver lending a return
+	/// needs a stable owner and can only be called through its loan.
+	pub fn native_receiver(&self, function: &Function, owner: &Ty, twin: &Twin) -> Option<Twin> {
+		if !matches!(twin.receiver, Some(Lent::Value(_)))
+			|| function
+				.slots()
+				.zip(&twin.returns)
+				.any(|((_, lenders, _), back)| back.is_some() && lenders.contains(&Arg::Receiver))
+			|| !(twin.params.iter().any(Option::is_some) || twin.returns.iter().any(Option::is_some))
+		{
+			return None;
+		}
+		let mut export = self.export(function, Some(owner));
+		let receiver = export.call.params.remove(0);
+		export.call = twin.export.call.clone();
+		export.call.params[0] = receiver.clone();
+		export.call.name = join(&export.call.name, "native");
+		export.held = export.call.name.clone();
+		export.homed = twin.export.homed;
+		if let (Some(future), Some(loan)) = (&mut export.future, &twin.export.future) {
+			future.start = loan.start.clone();
+			future.start.params[0] = receiver;
+			future.start.name = join(&future.start.name, "native");
+		}
+		Some(Twin {
+			export,
+			receiver: None,
+			params: twin.params.clone(),
+			returns: twin.returns.clone(),
+		})
+	}
+
 	/// The `_ref` twin of `function`, a method of the type named `owner` if it has one, if
 	/// it takes or returns a borrow a `std_ref` carries: a synchronous call or a Send future.
 	pub fn twin(&self, function: &Function, owner: Option<&Ty>) -> Option<Twin> {
@@ -2744,6 +2778,7 @@ impl<'a> Abi<'a> {
 			"foreign_reader",
 			"buf_copy",
 			"buf_clone",
+			"reborrow",
 			"buf_as_ref",
 			"str_as_ref",
 			"thread_wake",
@@ -2874,6 +2909,9 @@ impl<'a> Abi<'a> {
 				self.claim(join(&name, "borrowed"), what.clone(), object.span, Self::made(&item));
 			}
 			if self.refable(i) {
+				for suffix in ["lend_ref", "lend_mut"] {
+					self.claim(join(&name, suffix), what.clone(), object.span, Self::made(&item));
+				}
 				let t = object.traits;
 				let traits = [
 					(t.clone, "clone_ref"),
@@ -3018,7 +3056,7 @@ impl<'a> Abi<'a> {
 					let stem = self.value_stem(ty);
 					let item = Item::Value(ty.clone());
 					let (shared, exclusive) = self.value_conversions(ty);
-					for suffix in ["ref", shared, "ref_free"]
+					for suffix in ["ref", shared, "ref_free", "lend_ref"]
 						.into_iter()
 						.chain(self.clone_value(ty).then_some("clone_ref"))
 						.chain(self.writes_receiver(ty).then_some("ref_take"))
@@ -3028,8 +3066,12 @@ impl<'a> Abi<'a> {
 								.into_iter()
 								.flatten(),
 						)
-						.chain(mutable_value(ty).then_some(["mut", exclusive]).into_iter().flatten())
-					{
+						.chain(
+							mutable_value(ty)
+								.then_some(["mut", exclusive, "lend_mut"])
+								.into_iter()
+								.flatten(),
+						) {
 						self.claim(
 							join(&stem, suffix),
 							format!("borrow of {ty:?}"),
@@ -3044,6 +3086,18 @@ impl<'a> Abi<'a> {
 					own: true,
 					spelled: false,
 				});
+				if let Some(native) = owner.as_ref().and_then(|o| self.native_receiver(function, o, &twin)) {
+					let export = native.export;
+					for name in export
+						.homed_call()
+						.into_iter()
+						.map(|s| s.name)
+						.chain(export.future.map(|f| f.start.name))
+						.chain([export.call.name])
+					{
+						self.claim(name, what.clone(), function.span, respelled.clone());
+					}
+				}
 				if let Some(homed) = twin.export.homed_call() {
 					self.claim(homed.name, what.clone(), function.span, respelled.clone());
 				}

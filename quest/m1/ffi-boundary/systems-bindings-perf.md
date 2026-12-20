@@ -25,7 +25,3 @@ Per-language fixes (all internal to generated glue/runtime, zero public API brea
 - **Verification:**
   - Keep every C++, Swift, and Go differential, shapes, protocol, and sanitizer test green (including unpolled/dropped C++ future laziness tests).
   - Record before/after `just ffi bench` timings (and Swift `.swiftmodule` size + build time) in `bench/ffi/README.md`.
-
-## Required
-
-- [C++23 floor, Ref/RefMut, and implicit owned-handle borrows](/quest/m1/ffi-native-surfaces/cpp23.md) - avoids throwaway edits on legacy lending paths in `rust2-cpp`

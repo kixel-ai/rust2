@@ -90,7 +90,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::buf title_get() const;
 		RUST2_FFI_CALLABLE void title_set(::api::input value);
 		RUST2_FFI_CALLABLE ::std::uint32_t lines() const;
-		RUST2_FFI_CALLABLE void write(::api::input line);
+		RUST2_FFI_CALLABLE void write(::rs::argument<::api::values::str, ::rs::view> line);
 	};
 	class RUST2_FFI_CONSUMABLE Filed_Receipt {
 		RUST2_FFI_UNCONSUMED Filed_Receipt(Filed_Receipt &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -104,7 +104,7 @@ namespace api {
 		static ::api::Pad_u16 wide();
 		RUST2_FFI_CALLABLE ::std::uint16_t tag() const;
 		RUST2_FFI_CALLABLE ::std::uint16_t title() const;
-		RUST2_FFI_CALLABLE ::api::buf title_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::string> title_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::uint32_t lines() const;
 		RUST2_FFI_CALLABLE ::api::buf describe() const;
 	};
@@ -113,20 +113,20 @@ namespace api {
 		Pad_u8 &operator=(Pad_u8 &&other) noexcept = default;
 		static ::api::Pad_u8 small();
 		RUST2_FFI_CALLABLE ::api::buf describe() const;
-		RUST2_FFI_CALLABLE ::api::buf title_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::string> title_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::uint32_t lines() const;
 	};
 	class RUST2_FFI_CONSUMABLE Layered {
 		RUST2_FFI_UNCONSUMED Layered(Layered &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Layered &operator=(Layered &&other) noexcept = default;
 		static ::api::Layered new_();
-		RUST2_FFI_CALLABLE ::api::buf title_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::string> title_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::uint32_t lines() const;
 	};
 	class RUST2_FFI_CONSUMABLE Marker {
 		RUST2_FFI_UNCONSUMED Marker(Marker &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Marker &operator=(Marker &&other) noexcept = default;
-		static ::api::Marker new_(::api::input label, ::std::int32_t x, ::std::int32_t y);
+		static ::api::Marker new_(::rs::argument<::api::values::str, ::rs::view> label, ::std::int32_t x, ::std::int32_t y);
 		RUST2_FFI_CALLABLE ::api::buf label() const;
 		RUST2_FFI_CALLABLE ::std::int32_t x() const;
 		static ::std::int32_t y();
@@ -185,16 +185,16 @@ namespace api {
 		RUST2_FFI_CALLABLE void title_set(::api::input value);
 		RUST2_FFI_CALLABLE ::std::optional<::api::buf> note_get() const;
 		RUST2_FFI_CALLABLE void note_set(::std::optional<::api::input> value);
-		RUST2_FFI_CALLABLE ::api::Hasp hasp_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Hasp> hasp_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void hasp_set(::api::Hasp value);
-		RUST2_FFI_CALLABLE ::api::Hasp dock_get() const;
-		static ::api::Folio new_(::std::uint16_t page, ::api::input title);
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Hasp> dock_get() const;
+		static ::api::Folio new_(::std::uint16_t page, ::rs::argument<::api::values::str, ::rs::view> title);
 		RUST2_FFI_CALLABLE ::std::uint8_t seed() const;
 	};
 	class RUST2_FFI_CONSUMABLE Moor {
 		RUST2_FFI_UNCONSUMED Moor(Moor &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Moor &operator=(Moor &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::api::Hasp hasp_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Hasp> hasp_get() const RUST2_FFI_LIFETIMEBOUND;
 		static ::api::Moor new_(bool set);
 		RUST2_FFI_CALLABLE void reset();
 	};
@@ -202,15 +202,15 @@ namespace api {
 		RUST2_FFI_UNCONSUMED Logger(Logger &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Logger &operator=(Logger &&other) noexcept = default;
 		static ::api::Logger new_(::std::unique_ptr<::api::Log> sink);
-		RUST2_FFI_CALLABLE bool write(::api::input line) const;
-		RUST2_FFI_CALLABLE bool write_from_thread(::api::input line) const;
+		RUST2_FFI_CALLABLE bool write(::rs::argument<::api::values::str, ::rs::view> line) const;
+		RUST2_FFI_CALLABLE bool write_from_thread(::rs::argument<::api::values::str, ::rs::view> line) const;
 	};
 	class RUST2_FFI_CONSUMABLE Journal {
 		RUST2_FFI_UNCONSUMED Journal(Journal &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Journal &operator=(Journal &&other) noexcept = default;
 		static ::api::Journal new_(::std::unique_ptr<::api::Log> sink);
 		RUST2_FFI_CALLABLE void redirect(::std::unique_ptr<::api::Log> sink);
-		RUST2_FFI_CALLABLE bool write(::api::input line) const;
+		RUST2_FFI_CALLABLE bool write(::rs::argument<::api::values::str, ::rs::view> line) const;
 	};
 	class RUST2_FFI_CONSUMABLE Epilogue {
 		RUST2_FFI_UNCONSUMED Epilogue(Epilogue &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -295,7 +295,7 @@ namespace api {
 		Resolving &operator=(Resolving &&other) noexcept = default;
 		RUST2_FFI_CALLABLE ::api::tls_Resolver _0_get() const;
 		RUST2_FFI_CALLABLE void _0_set(::api::tls_Resolver value);
-		static ::api::Resolving new_(::api::input name);
+		static ::api::Resolving new_(::rs::argument<::api::values::str, ::rs::view> name);
 	};
 	class RUST2_FFI_CONSUMABLE Codecs {
 		RUST2_FFI_UNCONSUMED Codecs(Codecs &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -310,7 +310,7 @@ namespace api {
 		RUST2_FFI_UNCONSUMED Der(Der &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Der &operator=(Der &&other) noexcept = default;
 		static ::api::Der from_slice(const ::rs::static_bytes &bytes);
-		RUST2_FFI_CALLABLE bool shares(const ::api::Der &other) const;
+		RUST2_FFI_CALLABLE bool shares(::rs::ref<::api::Der> other) const;
 		RUST2_FFI_CALLABLE ::api::buf bytes() const;
 	};
 	class RUST2_FFI_CONSUMABLE Verbosity {
@@ -324,16 +324,16 @@ namespace api {
 	class RUST2_FFI_CONSUMABLE Site {
 		RUST2_FFI_UNCONSUMED Site(Site &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Site &operator=(Site &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::api::Url home_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Url> home_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void home_set(::api::Url value);
 		static ::api::Site new_(::api::Url home);
 	};
 	class RUST2_FFI_CONSUMABLE Trail {
 		RUST2_FFI_UNCONSUMED Trail(Trail &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Trail &operator=(Trail &&other) noexcept = default;
-		static ::api::Trail new_(const ::std::vector<::api::Point> &points, const ::api::items<::api::view> &names);
-		RUST2_FFI_CALLABLE ::std::vector<::api::Point> points() const;
-		RUST2_FFI_CALLABLE ::std::vector<::api::Label> labels() const;
+		static ::api::Trail new_(::rs::argument<::api::values::slice_Point, const ::std::vector<::api::Point> &> points, ::rs::argument<::api::values::slice_string, ::api::items<::api::view>> names);
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::slice_Point> points() const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::slice_Label> labels() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::vector<::api::Point> iter() const;
 		RUST2_FFI_CALLABLE ::std::vector<::api::buf> names() const;
 		RUST2_FFI_CALLABLE ::std::vector<::api::Point> beyond(::std::int32_t x) const;
@@ -365,26 +365,26 @@ namespace api {
 		Tag &operator=(Tag &&other) noexcept = default;
 		static Tag default_();
 		static ::api::Tag new_();
-		template <class F0> RUST2_FFI_CALLABLE ::api::buf tagged(::std::uint32_t &n, F0 &&f);
+		template <class F0> RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> tagged(const ::rs::ref_mut<::api::values::u32> &n, F0 &&f) RUST2_FFI_LIFETIMEBOUND;
 	};
 	class RUST2_FFI_CONSUMABLE Shelf {
 		RUST2_FFI_UNCONSUMED Shelf(Shelf &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Shelf &operator=(Shelf &&other) noexcept = default;
-		RUST2_FFI_CALLABLE ::api::buf genre_get() const;
-		static ::api::Shelf new_(::api::input label);
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> genre_get() const;
+		static ::api::Shelf new_(::rs::argument<::api::values::str, ::rs::view> label);
 		RUST2_FFI_CALLABLE void add(::api::Book book);
-		RUST2_FFI_CALLABLE ::api::Book book(::std::uint32_t at) const;
-		RUST2_FFI_CALLABLE ::api::Book book_mut(::std::uint32_t at);
-		RUST2_FFI_CALLABLE ::api::buf label() const;
-		RUST2_FFI_CALLABLE ::std::optional<::api::Book> find(::api::input title) const;
-		RUST2_FFI_CALLABLE ::std::optional<::api::buf> first_title() const;
-		RUST2_FFI_CALLABLE ::api::buf tuck(::api::Leaf first, ::api::Leaf second) const;
-		RUST2_FFI_CALLABLE ::api::Book titled(::api::input title) const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Book> book(::std::uint32_t at) const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref_mut<::api::Book> book_mut(::std::uint32_t at) RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> label() const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::api::Book>> find(::rs::argument<::api::values::str, ::rs::view> title) const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::api::values::str>> first_title() const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> tuck(::api::Leaf first, ::api::Leaf second) const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Book> titled(::rs::ref<::api::values::str> title) const RUST2_FFI_LIFETIMEBOUND;
 	};
 	class RUST2_FFI_CONSUMABLE Leaf {
 		RUST2_FFI_UNCONSUMED Leaf(Leaf &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Leaf &operator=(Leaf &&other) noexcept = default;
-		static ::api::Leaf new_(::api::input name);
+		static ::api::Leaf new_(::rs::argument<::api::values::str, ::rs::view> name);
 	};
 	class RUST2_FFI_CONSUMABLE Satchel {
 		RUST2_FFI_UNCONSUMED Satchel(Satchel &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -398,7 +398,7 @@ namespace api {
 		RUST2_FFI_UNCONSUMED KeyIndex(KeyIndex &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		KeyIndex &operator=(KeyIndex &&other) noexcept = default;
 		static ::api::KeyIndex new_(::std::vector<::api::Key> keys);
-		RUST2_FFI_CALLABLE bool contains(const ::api::Key &key) const;
+		RUST2_FFI_CALLABLE bool contains(::rs::ref<::api::Key> key) const;
 	};
 	class RUST2_FFI_CONSUMABLE Counter {
 		RUST2_FFI_UNCONSUMED Counter(Counter &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -406,11 +406,11 @@ namespace api {
 		RUST2_FFI_CALLABLE Counter clone() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static Counter default_();
-		static ::api::Counter new_(::api::input name, ::std::uint64_t start);
+		static ::api::Counter new_(::rs::argument<::api::values::str, ::rs::view> name, ::std::uint64_t start);
 		RUST2_FFI_CALLABLE ::std::uint64_t get() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t offset(::std::uint64_t handle, ::std::uint64_t h) const;
 		RUST2_FFI_CONSUMES ::std::uint64_t into_sum(::std::uint64_t close) &&;
-		RUST2_FFI_CALLABLE ::api::buf name() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> name() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::api::result<::std::uint64_t, ::api::Error> add(::std::uint64_t n);
 		RUST2_FFI_CALLABLE ::api::result<::std::uint64_t, ::api::Error> sub(::std::uint64_t n);
 		RUST2_FFI_CALLABLE bool edited() const;
@@ -423,12 +423,12 @@ namespace api {
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::api::Counter> split(::std::uint64_t at) &&;
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::array<::std::uint32_t, 2>> halves() &&;
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::vector<::std::uint32_t>> halves_listed() &&;
-		RUST2_FFI_CALLABLE bool is(::api::input name) const;
-		static ::api::Counter seeded_Point(::api::input name, const ::api::Point &from);
-		static ::api::Counter seeded_Counter(::api::input name, const ::api::Counter &from);
-		static ::api::Counter seeded_Size(::api::input name, const ::api::Size &from);
-		static ::api::Counter seeded_Wrap_u32(::api::input name, const ::api::Wrap_u32 &from);
-		static ::api::Counter seeded_polar_Point(::api::input name, const ::api::polar_Point &from);
+		RUST2_FFI_CALLABLE bool is(::rs::argument<::api::values::str, ::rs::view> name) const;
+		static ::api::Counter seeded_Point(::rs::argument<::api::values::str, ::rs::view> name, const ::api::Point &from);
+		static ::api::Counter seeded_Counter(::rs::argument<::api::values::str, ::rs::view> name, ::rs::ref<::api::Counter> from);
+		static ::api::Counter seeded_Size(::rs::argument<::api::values::str, ::rs::view> name, const ::api::Size &from);
+		static ::api::Counter seeded_Wrap_u32(::rs::argument<::api::values::str, ::rs::view> name, const ::api::Wrap_u32 &from);
+		static ::api::Counter seeded_polar_Point(::rs::argument<::api::values::str, ::rs::view> name, const ::api::polar_Point &from);
 	};
 	class RUST2_FFI_CONSUMABLE Meter {
 		RUST2_FFI_UNCONSUMED Meter(Meter &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -436,29 +436,29 @@ namespace api {
 		static Meter default_();
 		RUST2_FFI_CALLABLE ::std::uint64_t add(::std::uint64_t n) const;
 		RUST2_FFI_CALLABLE ::std::uint64_t count() const;
-		RUST2_FFI_CALLABLE ::api::Meter_sum_later_future sum_later(const ::api::Meter &other) const;
+		RUST2_FFI_CALLABLE ::api::Meter_sum_later_future sum_later(::rs::ref<::api::Meter> other) const;
 		RUST2_FFI_CALLABLE void reset();
 	};
 	class RUST2_FFI_CONSUMABLE Meters {
 		RUST2_FFI_UNCONSUMED Meters(Meters &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Meters &operator=(Meters &&other) noexcept = default;
 		static Meters default_();
-		RUST2_FFI_CALLABLE ::api::Meter last_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Meter> last_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void last_set(::api::Meter value);
-		RUST2_FFI_CALLABLE ::std::optional<::api::Meter> spare_get() const;
+		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::api::Meter>> spare_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void spare_set(::std::optional<::api::Meter> value);
 		static ::api::Meters new_();
-		RUST2_FFI_CALLABLE ::api::Meter first() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Meter> first() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void clear();
 	};
 	class RUST2_FFI_CONSUMABLE Registry {
 		RUST2_FFI_UNCONSUMED Registry(Registry &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Registry &operator=(Registry &&other) noexcept = default;
 		static Registry default_();
-		RUST2_FFI_CALLABLE ::api::Counter first_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Counter> first_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void first_set(::api::Counter value);
 		static ::api::Registry new_(::api::Counter first);
-		RUST2_FFI_CALLABLE ::std::optional<::api::Counter> last() const;
+		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::api::Counter>> last() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void push(::api::Counter counter);
 		template <class F0> RUST2_FFI_CALLABLE bool edit(F0 &&edit);
 	};
@@ -493,11 +493,11 @@ namespace api {
 		RUST2_FFI_CALLABLE Sheet clone() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static Sheet default_();
-		RUST2_FFI_CALLABLE ::api::buf title_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::string> title_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void title_set(::api::input value);
 		static ::api::Sheet new_();
 		RUST2_FFI_CALLABLE ::std::uint32_t lines() const;
-		RUST2_FFI_CALLABLE void write(::api::input line);
+		RUST2_FFI_CALLABLE void write(::rs::argument<::api::values::str, ::rs::view> line);
 		RUST2_FFI_CALLABLE ::api::buf describe() const;
 	};
 	class RUST2_FFI_CONSUMABLE Name {
@@ -508,10 +508,10 @@ namespace api {
 		friend bool operator!=(const Name &a_2, const Name &b_);
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static ::api::Name owned(::api::input text);
-		RUST2_FFI_CALLABLE ::api::buf as_str() const;
-		RUST2_FFI_CALLABLE ::api::Name join(const ::api::Name &other) const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> as_str() const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::api::Name join(::rs::ref<::api::Name> other) const;
 		static ::api::Name borrowed(const ::rs::static_str &text);
-		RUST2_FFI_CALLABLE bool shares(const ::api::Name &other) const;
+		RUST2_FFI_CALLABLE bool shares(::rs::ref<::api::Name> other) const;
 		RUST2_FFI_CALLABLE void rename(::api::input text);
 	};
 	class RUST2_FFI_CONSUMABLE Channel {
@@ -525,7 +525,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Channel_recv_future recv() const;
 		RUST2_FFI_CALLABLE void notify(const ::api::waker &waker_) const;
 		RUST2_FFI_CALLABLE ::api::Channel_send_later_future send_later(::api::input payload) const;
-		RUST2_FFI_CALLABLE ::api::Channel_tagged_future tagged(::api::input tag) const;
+		RUST2_FFI_CALLABLE ::api::Channel_tagged_future tagged(::rs::ref<::api::values::str> tag) const;
 		RUST2_FFI_CALLABLE ::api::Channel_itemized_future itemized(::std::optional<::api::slice<::std::uint32_t>> items_) const;
 		RUST2_FFI_CALLABLE ::api::Channel_poll_take_future poll_take() const;
 		RUST2_FFI_CALLABLE ::api::Channel_poll_measure_future poll_measure(::std::size_t extra);
@@ -579,7 +579,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		RUST2_FFI_CALLABLE ::std::optional<::api::Stamp> stamp_get() const;
 		RUST2_FFI_CALLABLE void stamp_set(const ::std::optional<::api::Stamp> &value);
-		RUST2_FFI_CALLABLE ::api::buf payload_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::slice_u8> payload_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void payload_set(::api::input value);
 		static ::api::Message new_(const ::std::optional<::api::Stamp> &stamp, ::api::input payload);
 		RUST2_FFI_CALLABLE bool sent() const;
@@ -590,7 +590,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t value_get() const;
 		RUST2_FFI_CALLABLE void value_set(::std::uint64_t value);
-		RUST2_FFI_CALLABLE ::std::optional<::api::Node> next_get() const;
+		RUST2_FFI_CALLABLE ::std::optional<::rs::ref<::api::Node>> next_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void next_set(::std::optional<::api::Node> value);
 		static ::api::Node new_(::std::uint64_t value, ::std::optional<::api::Node> next);
 		RUST2_FFI_CALLABLE void push(::std::uint64_t value);
@@ -606,15 +606,15 @@ namespace api {
 		static ::api::Tally new_();
 		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
 		RUST2_FFI_CALLABLE ::api::Tally_bump_later_future bump_later() const;
-		RUST2_FFI_CALLABLE ::std::uint32_t hold_dropping(::std::unique_ptr<::api::Log> log, const ::api::Barrier &barrier) const;
+		RUST2_FFI_CALLABLE ::std::uint32_t hold_dropping(::std::unique_ptr<::api::Log> log, ::rs::ref<::api::Barrier> barrier) const;
 	};
 	class RUST2_FFI_CONSUMABLE Tallies {
 		RUST2_FFI_UNCONSUMED Tallies(Tallies &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Tallies &operator=(Tallies &&other) noexcept = default;
 		static Tallies default_();
 		static ::api::Tallies new_();
-		RUST2_FFI_CALLABLE ::api::Tally first() const;
-		RUST2_FFI_CALLABLE ::api::Meters meters() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Tally> first() const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Meters> meters() const RUST2_FFI_LIFETIMEBOUND;
 	};
 	class RUST2_FFI_CONSUMABLE Local {
 		RUST2_FFI_UNCONSUMED Local(Local &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -624,8 +624,8 @@ namespace api {
 		friend bool operator!=(const Local &a_2, const Local &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		static Local default_();
-		RUST2_FFI_CALLABLE ::api::Local view() const;
-		RUST2_FFI_CALLABLE ::api::Local view_mut();
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Local> view() const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref_mut<::api::Local> view_mut() RUST2_FFI_LIFETIMEBOUND;
 		static ::api::Local new_();
 		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
 		RUST2_FFI_CALLABLE ::api::Local share() const;
@@ -717,7 +717,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::optional<::api::Counter> pop();
 		RUST2_FFI_CALLABLE ::std::size_t depth() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t depth_past_Point(const ::api::Point &from) const;
-		RUST2_FFI_CALLABLE ::std::uint64_t depth_past_Counter(const ::api::Counter &from) const;
+		RUST2_FFI_CALLABLE ::std::uint64_t depth_past_Counter(::rs::ref<::api::Counter> from) const;
 		RUST2_FFI_CALLABLE ::std::uint64_t depth_past_Size(const ::api::Size &from) const;
 		RUST2_FFI_CALLABLE ::std::uint64_t depth_past_Wrap_u32(const ::api::Wrap_u32 &from) const;
 		RUST2_FFI_CALLABLE ::std::uint64_t depth_past_polar_Point(const ::api::polar_Point &from) const;
@@ -751,6 +751,7 @@ namespace api {
 		friend bool operator<=(const Quantity &a_2, const Quantity &b_);
 		friend bool operator>(const Quantity &a_2, const Quantity &b_);
 		friend bool operator>=(const Quantity &a_2, const Quantity &b_);
+		friend ::std::partial_ordering operator<=>(const Quantity &a_2, const Quantity &b_);
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static ::api::Quantity new_(::std::int64_t value, char32_t unit_);
 	};
@@ -763,6 +764,7 @@ namespace api {
 		friend bool operator<=(const Pass &a_2, const Pass &b_);
 		friend bool operator>(const Pass &a_2, const Pass &b_);
 		friend bool operator>=(const Pass &a_2, const Pass &b_);
+		friend ::std::weak_ordering operator<=>(const Pass &a_2, const Pass &b_);
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static ::api::Pass new_(::std::uint32_t number);
 		RUST2_FFI_CONSUMES ::std::uint32_t redeem() &&;
@@ -776,7 +778,7 @@ namespace api {
 		friend bool operator!=(const Key &a_2, const Key &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
-		static ::api::Key new_(::api::input name);
+		static ::api::Key new_(::rs::argument<::api::values::str, ::rs::view> name);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash_of() const;
 	};
 	class RUST2_FFI_CONSUMABLE Pinboard {
@@ -785,7 +787,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static Pinboard default_();
 		static ::api::Pinboard new_();
-		RUST2_FFI_CALLABLE void post(::api::input text) const;
+		RUST2_FFI_CALLABLE void post(::rs::argument<::api::values::str, ::rs::view> text) const;
 		RUST2_FFI_CALLABLE ::api::buf posts() const;
 		RUST2_FFI_CALLABLE ::api::buf take_posts() const;
 		RUST2_FFI_CALLABLE void clear();
@@ -797,11 +799,11 @@ namespace api {
 		friend bool operator==(const Book &a_2, const Book &b_);
 		friend bool operator!=(const Book &a_2, const Book &b_);
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
-		static ::api::Book new_(::api::input title, ::std::uint32_t pages);
-		RUST2_FFI_CALLABLE ::api::buf title() const;
+		static ::api::Book new_(::rs::argument<::api::values::str, ::rs::view> title, ::std::uint32_t pages);
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> title() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::std::uint32_t pages() const;
-		RUST2_FFI_CALLABLE void retitle(::api::input title);
-		RUST2_FFI_CALLABLE bool same(const ::api::Book &other) const;
+		RUST2_FFI_CALLABLE void retitle(::rs::argument<::api::values::str, ::rs::view> title);
+		RUST2_FFI_CALLABLE bool same(::rs::ref<::api::Book> other) const;
 	};
 	class RUST2_FFI_CONSUMABLE UniqueKey {
 		RUST2_FFI_UNCONSUMED UniqueKey(UniqueKey &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -812,6 +814,7 @@ namespace api {
 		friend bool operator<=(const UniqueKey &a_2, const UniqueKey &b_);
 		friend bool operator>(const UniqueKey &a_2, const UniqueKey &b_);
 		friend bool operator>=(const UniqueKey &a_2, const UniqueKey &b_);
+		friend ::std::weak_ordering operator<=>(const UniqueKey &a_2, const UniqueKey &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		static ::api::UniqueKey new_(::api::input name);
 		RUST2_FFI_CALLABLE ::api::buf name() const;
@@ -832,7 +835,7 @@ namespace api {
 		friend bool operator==(const KeyBag &a_2, const KeyBag &b_);
 		friend bool operator!=(const KeyBag &a_2, const KeyBag &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
-		RUST2_FFI_CALLABLE ::api::Key key_get() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Key> key_get() const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE void key_set(::api::Key value);
 		static ::api::KeyBag new_(::api::Key key);
 	};
@@ -883,6 +886,7 @@ namespace api {
 		friend bool operator<=(const clash_Notch_ &a_2, const clash_Notch_ &b_);
 		friend bool operator>(const clash_Notch_ &a_2, const clash_Notch_ &b_);
 		friend bool operator>=(const clash_Notch_ &a_2, const clash_Notch_ &b_);
+		friend ::std::weak_ordering operator<=>(const clash_Notch_ &a_2, const clash_Notch_ &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::api::buf to_string() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
@@ -913,8 +917,8 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t value_get() const;
 		RUST2_FFI_CALLABLE void value_set(::std::uint64_t value);
 		static ::api::Pinned new_(::std::uint64_t value);
-		RUST2_FFI_CALLABLE ::api::Tally tally() const;
-		RUST2_FFI_CALLABLE ::api::Part part() const;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Tally> tally() const RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Part> part() const RUST2_FFI_LIFETIMEBOUND;
 	};
 	class RUST2_FFI_CONSUMABLE Guarded {
 		RUST2_FFI_UNCONSUMED Guarded(Guarded &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1026,7 +1030,7 @@ namespace api {
 		::api::Score doubled() const;
 		::std::uint64_t take();
 		::std::uint64_t note(const ::api::Mark &mark);
-		::std::tuple<::std::uint64_t, ::std::uint64_t> absorb(::api::Score &other);
+		::std::tuple<::std::uint64_t, ::std::uint64_t> absorb(const ::rs::ref_mut<::api::values::Score> &other);
 	};
 	struct Weighted {
 		::api::Score score;
@@ -1040,6 +1044,7 @@ namespace api {
 		friend bool operator<=(const Stamp &a_2, const Stamp &b_);
 		friend bool operator>(const Stamp &a_2, const Stamp &b_);
 		friend bool operator>=(const Stamp &a_2, const Stamp &b_);
+		friend ::std::weak_ordering operator<=>(const Stamp &a_2, const Stamp &b_);
 		::api::buf debug() const;
 		static Stamp default_();
 		static ::api::Stamp from_millis(::std::uint64_t millis);
@@ -1132,7 +1137,7 @@ namespace api {
 		friend bool operator==(const Atlas &a_2, const Atlas &b_);
 		friend bool operator!=(const Atlas &a_2, const Atlas &b_);
 		::api::buf debug() const;
-		::api::Atlas with(::api::input name, const ::api::Point &at) const;
+		::api::Atlas with(::rs::argument<::api::values::str, ::rs::view> name, const ::api::Point &at) const;
 	};
 	struct Span {
 		::std::tuple<::std::uint32_t, ::std::uint32_t> bounds;
@@ -1391,7 +1396,7 @@ namespace api {
 		friend bool operator!=(const Peer &a_2, const Peer &b_);
 		::api::buf debug() const;
 		::std::vector<::api::buf> aliases() const;
-		::api::Peer next(::api::input name) const;
+		::api::Peer next(::rs::argument<::api::values::str, ::rs::view> name) const;
 	};
 	struct Shadowed {
 		::std::vector<::std::int32_t> other;
@@ -1506,6 +1511,7 @@ namespace api {
 		friend bool operator<=(const Version &a_2, const Version &b_);
 		friend bool operator>(const Version &a_2, const Version &b_);
 		friend bool operator>=(const Version &a_2, const Version &b_);
+		friend ::std::weak_ordering operator<=>(const Version &a_2, const Version &b_);
 		::api::buf debug() const;
 	};
 	struct Spot {
@@ -1550,7 +1556,7 @@ namespace api {
 		friend bool operator!=(const Walk &a_2, const Walk &b_);
 		::api::buf debug() const;
 		static Walk default_();
-		::std::uint32_t step(::std::uint32_t n, ::api::input last_);
+		::std::uint32_t step(::std::uint32_t n, ::rs::argument<::api::values::str, ::rs::view> last_);
 	};
 	struct Cell {
 		::std::uint32_t row;
@@ -1590,6 +1596,7 @@ namespace api {
 		friend bool operator<=(const Tagged &a_2, const Tagged &b_);
 		friend bool operator>(const Tagged &a_2, const Tagged &b_);
 		friend bool operator>=(const Tagged &a_2, const Tagged &b_);
+		friend ::std::weak_ordering operator<=>(const Tagged &a_2, const Tagged &b_);
 		::api::buf debug() const;
 	};
 	struct TaggedOuter {
@@ -1885,26 +1892,206 @@ namespace api {
 	struct clash_Shift_Tag {
 		::std::uint8_t _0;
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::partial_ordering operator<=>(const Quantity &a_2, const Quantity &b_);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Pass &a_2, const Pass &b_);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const UniqueKey &a_2, const UniqueKey &b_);
-	#endif
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const clash_Notch_ &a_2, const clash_Notch_ &b_);
-	#endif
+	namespace values {
+		class ByteFields {
+			explicit ByteFields(const ::api::ByteFields &v);
+			::rs::ref<ByteFields> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<ByteFields> as_ref() const && = delete;
+			::rs::ref_mut<ByteFields> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::ByteFields clone() const;
+		};
+		class Clash {
+			explicit Clash(const ::api::Clash &v);
+			::rs::ref<Clash> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Clash> as_ref() const && = delete;
+			::rs::ref_mut<Clash> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Clash clone() const;
+		};
+		class Event {
+			explicit Event(const ::api::Event &v);
+			::rs::ref<Event> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Event> as_ref() const && = delete;
+			::rs::ref_mut<Event> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Event clone() const;
+		};
+		class Extent {
+			explicit Extent(const ::api::Extent &v);
+			::rs::ref<Extent> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Extent> as_ref() const && = delete;
+			::rs::ref_mut<Extent> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Extent clone() const;
+		};
+		class Hits {
+			explicit Hits(const ::api::Hits &v);
+			::rs::ref<Hits> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Hits> as_ref() const && = delete;
+			::rs::ref_mut<Hits> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Hits clone() const;
+		};
+		class Label {
+			explicit Label(const ::api::Label &v);
+			::rs::ref<Label> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Label> as_ref() const && = delete;
+			::rs::ref_mut<Label> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Label clone() const;
+		};
+		class Lamp {
+			explicit Lamp(const ::api::Lamp &v);
+			::rs::ref<Lamp> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Lamp> as_ref() const && = delete;
+			::rs::ref_mut<Lamp> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Lamp clone() const;
+		};
+		class Packet {
+			explicit Packet(const ::api::Packet &v);
+			::rs::ref<Packet> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Packet> as_ref() const && = delete;
+			::rs::ref_mut<Packet> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Packet clone() const;
+		};
+		class Parcel {
+			explicit Parcel(::api::Parcel &&v);
+			::rs::ref<Parcel> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Parcel> as_ref() const && = delete;
+			::rs::ref_mut<Parcel> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+		};
+		class Peer {
+			explicit Peer(const ::api::Peer &v);
+			::rs::ref<Peer> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Peer> as_ref() const && = delete;
+			::rs::ref_mut<Peer> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Peer clone() const;
+		};
+		class Point {
+			explicit Point(const ::api::Point &v);
+			::rs::ref<Point> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Point> as_ref() const && = delete;
+			::rs::ref_mut<Point> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Point clone() const;
+		};
+		class Reading {
+			explicit Reading(const ::api::Reading &v);
+			::rs::ref<Reading> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Reading> as_ref() const && = delete;
+			::rs::ref_mut<Reading> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Reading clone() const;
+		};
+		class Regs {
+			explicit Regs(const ::api::Regs &v);
+			::rs::ref<Regs> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Regs> as_ref() const && = delete;
+			::rs::ref_mut<Regs> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Regs clone() const;
+		};
+		class Score {
+			explicit Score(const ::api::Score &v);
+			::rs::ref<Score> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Score> as_ref() const && = delete;
+			::rs::ref_mut<Score> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Score clone() const;
+		};
+		class Seat {
+			explicit Seat(::api::Seat &&v);
+			::rs::ref<Seat> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Seat> as_ref() const && = delete;
+			::rs::ref_mut<Seat> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Seat clone() const;
+		};
+		class Span {
+			explicit Span(const ::api::Span &v);
+			::rs::ref<Span> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Span> as_ref() const && = delete;
+			::rs::ref_mut<Span> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Span clone() const;
+		};
+		class Stamped {
+			explicit Stamped(const ::api::Stamped &v);
+			::rs::ref<Stamped> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Stamped> as_ref() const && = delete;
+			::rs::ref_mut<Stamped> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+		};
+		class Walk {
+			explicit Walk(const ::api::Walk &v);
+			::rs::ref<Walk> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Walk> as_ref() const && = delete;
+			::rs::ref_mut<Walk> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Walk clone() const;
+		};
+		class Weighted {
+			explicit Weighted(const ::api::Weighted &v);
+			::rs::ref<Weighted> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Weighted> as_ref() const && = delete;
+			::rs::ref_mut<Weighted> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+		};
+		class Window {
+			explicit Window(const ::api::Window &v);
+			::rs::ref<Window> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Window> as_ref() const && = delete;
+			::rs::ref_mut<Window> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Window clone() const;
+		};
+		class Word {
+			explicit Word(const ::api::Word &v);
+			::rs::ref<Word> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<Word> as_ref() const && = delete;
+			::rs::ref_mut<Word> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::api::Word clone() const;
+		};
+		class hash_set_PathEntry {
+			explicit hash_set_PathEntry(const ::std::vector<::api::PathEntry> &v);
+			::rs::ref<hash_set_PathEntry> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<hash_set_PathEntry> as_ref() const && = delete;
+		};
+		class option_Reading {
+			explicit option_Reading(const ::std::optional<::api::Reading> &v);
+			::rs::ref<option_Reading> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<option_Reading> as_ref() const && = delete;
+			::rs::ref_mut<option_Reading> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::std::optional<::api::Reading> clone() const;
+		};
+		class slice_ByteFields {
+			explicit slice_ByteFields(const ::std::vector<::api::ByteFields> &v);
+			::rs::ref<slice_ByteFields> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_ByteFields> as_ref() const && = delete;
+			::std::vector<::api::ByteFields> clone() const;
+		};
+		class slice_Fudged {
+			explicit slice_Fudged(::std::vector<::api::Fudged> &&v);
+			::rs::ref<slice_Fudged> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_Fudged> as_ref() const && = delete;
+			::std::vector<::api::Fudged> clone() const;
+		};
+		class slice_Label {
+			explicit slice_Label(const ::std::vector<::api::Label> &v);
+			::rs::ref<slice_Label> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_Label> as_ref() const && = delete;
+			::std::vector<::api::Label> clone() const;
+		};
+		class slice_Point {
+			explicit slice_Point(const ::std::vector<::api::Point> &v);
+			::rs::ref<slice_Point> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_Point> as_ref() const && = delete;
+			::std::vector<::api::Point> clone() const;
+		};
+		class slice_Ticket {
+			explicit slice_Ticket(const ::std::vector<::api::Ticket> &v);
+			::rs::ref<slice_Ticket> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_Ticket> as_ref() const && = delete;
+			::std::vector<::api::Ticket> clone() const;
+		};
+		class vec_Point {
+			explicit vec_Point(const ::std::vector<::api::Point> &v);
+			::rs::ref<vec_Point> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<vec_Point> as_ref() const && = delete;
+			::std::vector<::api::Point> clone() const;
+		};
+	}
 	inline bool operator==(const Stamp &a_2, const Stamp &b_);
 	inline bool operator<(const Stamp &a_2, const Stamp &b_);
 	inline bool operator<=(const Stamp &a_2, const Stamp &b_);
 	inline bool operator>(const Stamp &a_2, const Stamp &b_);
 	inline bool operator>=(const Stamp &a_2, const Stamp &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Stamp &a_2, const Stamp &b_);
-	#endif
 	inline bool operator==(const IdKey &a_2, const IdKey &b_);
 	inline bool operator==(const Point &a_2, const Point &b_);
 	inline bool operator==(const Label &a_2, const Label &b_);
@@ -1961,9 +2148,7 @@ namespace api {
 	inline bool operator<=(const Version &a_2, const Version &b_);
 	inline bool operator>(const Version &a_2, const Version &b_);
 	inline bool operator>=(const Version &a_2, const Version &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Version &a_2, const Version &b_);
-	#endif
 	inline bool operator==(const Spot &a_2, const Spot &b_);
 	inline bool operator==(const Deprecated &a_2, const Deprecated &b_);
 	inline bool operator==(const Dial &a_2, const Dial &b_);
@@ -1979,9 +2164,7 @@ namespace api {
 	inline bool operator<=(const Tagged &a_2, const Tagged &b_);
 	inline bool operator>(const Tagged &a_2, const Tagged &b_);
 	inline bool operator>=(const Tagged &a_2, const Tagged &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const Tagged &a_2, const Tagged &b_);
-	#endif
 	inline bool operator==(const TaggedOuter &a_2, const TaggedOuter &b_);
 	inline bool operator==(const PathEntry &a_2, const PathEntry &b_);
 	inline bool operator==(const KeyFields &a_2, const KeyFields &b_);
@@ -2002,7 +2185,7 @@ namespace api {
 	inline bool operator==(::api::Shape a_2, ::api::Shape b_);
 	inline bool operator!=(::api::Shape a_2, ::api::Shape b_);
 	inline ::api::buf Shape_debug(::api::Shape self);
-	inline ::std::optional<::api::Shape> Shape_value_of(::api::input name);
+	inline ::std::optional<::api::Shape> Shape_value_of(::rs::argument<::api::values::str, ::rs::view> name);
 	inline ::std::vector<::api::Shape> Shape_ALL();
 	inline ::std::array<::api::Shape, 2> Shape_BOTH();
 	inline bool operator==(const ::api::Event &a_2, const ::api::Event &b_);
@@ -2015,14 +2198,14 @@ namespace api {
 	inline ::api::Clash Clash_of(double value);
 	inline ::api::buf Clash_bytes(const ::api::Clash &self);
 	inline ::api::Reading Clash_reading(const ::api::Clash &self, ::std::uint32_t kotlin);
-	inline ::std::vector<::std::vector<::std::uint32_t>> Clash_listed(::api::slice<::std::uint32_t> java, ::std::uint32_t &kotlin);
+	inline ::std::vector<::std::vector<::std::uint32_t>> Clash_listed(::api::slice<::std::uint32_t> java, const ::rs::ref_mut<::api::values::u32> &kotlin);
 	template <class F0> inline ::api::Clash_after_future Clash_after(F0 first, double kotlin);
-	inline ::api::buf Clash_joined(const ::api::Clash &self, ::api::input lent, ::api::input owned, ::std::optional<::api::input> maybe);
-	inline ::api::Clash_tagged_future Clash_tagged(const ::api::Clash &self, ::api::input tag);
+	inline ::api::buf Clash_joined(const ::api::Clash &self, ::rs::argument<::api::values::slice_u8, ::rs::view> lent, ::api::input owned, ::std::optional<::api::input> maybe);
+	inline ::api::Clash_tagged_future Clash_tagged(const ::api::Clash &self, ::rs::ref<::api::values::str> tag);
 	inline ::api::Stamp Clash_stamp(const ::api::Clash &self, ::std::uint64_t kotlin);
 	inline ::api::Moment Clash_moment(const ::api::Clash &self, ::std::uint64_t kotlin);
 	inline ::api::Clash Clash_at(const ::api::Point &api);
-	inline ::api::buf Clash_describe(const ::api::Clash &self, ::api::input text, ::std::uint32_t n, ::api::Shape shape, ::std::uint32_t &out);
+	inline ::api::buf Clash_describe(const ::api::Clash &self, ::rs::argument<::api::values::str, ::rs::view> text, ::std::uint32_t n, ::api::Shape shape, const ::rs::ref_mut<::api::values::u32> &out);
 	inline bool operator==(const ::api::Stage &a_2, const ::api::Stage &b_);
 	inline bool operator!=(const ::api::Stage &a_2, const ::api::Stage &b_);
 	inline ::api::buf Stage_debug(const ::api::Stage &self);
@@ -2057,9 +2240,7 @@ namespace api {
 	inline bool operator<=(const ::api::Rank &a_2, const ::api::Rank &b_);
 	inline bool operator>(const ::api::Rank &a_2, const ::api::Rank &b_);
 	inline bool operator>=(const ::api::Rank &a_2, const ::api::Rank &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const ::api::Rank &a_2, const ::api::Rank &b_);
-	#endif
 	inline ::api::buf Rank_debug(const ::api::Rank &self);
 	inline bool operator==(::api::Tier a_2, ::api::Tier b_);
 	inline bool operator!=(::api::Tier a_2, ::api::Tier b_);
@@ -2067,9 +2248,7 @@ namespace api {
 	inline bool operator<=(::api::Tier a_2, ::api::Tier b_);
 	inline bool operator>(::api::Tier a_2, ::api::Tier b_);
 	inline bool operator>=(::api::Tier a_2, ::api::Tier b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(::api::Tier a_2, ::api::Tier b_);
-	#endif
 	inline ::api::buf Tier_debug(::api::Tier self);
 	inline bool operator==(const ::api::Lamp &a_2, const ::api::Lamp &b_);
 	inline bool operator!=(const ::api::Lamp &a_2, const ::api::Lamp &b_);
@@ -2109,8 +2288,8 @@ namespace api {
 	inline ::std::optional<::api::Reading> reading(::std::uint32_t n);
 	inline ::api::buf reading_debug(::std::uint32_t n);
 	inline ::std::optional<::api::Reading> reading_echo(const ::std::optional<::api::Reading> &reading);
-	inline void reading_bump(::std::optional<::api::Reading> &reading);
-	template <class F0> inline ::api::after_counter_future after_counter(const ::api::Counter &counter, F0 first);
+	inline void reading_bump(const ::rs::ref_mut<::api::values::option_Reading> &reading);
+	template <class F0> inline ::api::after_counter_future after_counter(::rs::ref<::api::Counter> counter, F0 first);
 	inline ::api::Stage advance(const ::api::Stage &stage);
 	inline ::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>> names_sorted(::std::tuple<::api::Counter, ::std::unordered_map<::std::uint32_t, ::api::buf>> named);
 	inline ::std::optional<::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>>> names_listed(::std::optional<::std::tuple<::api::Counter, ::std::vector<::std::tuple<::std::uint32_t, ::api::buf>>>> named);
@@ -2121,15 +2300,15 @@ namespace api {
 	inline ::api::result<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::api::Error> corner(bool unit_);
 	inline ::api::corner_later_future corner_later();
 	inline ::std::optional<::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t>> spread(::std::uint64_t n);
-	inline ::std::optional<::std::tuple<::std::size_t, ::std::size_t>> find(::api::input haystack, ::api::input needle);
-	inline ::std::vector<::std::tuple<::api::buf, ::api::Shape, ::api::Point>> rows(const ::std::vector<::api::Point> &points);
-	inline ::api::result<::std::uint16_t, ::api::buf> port(::api::input text);
+	inline ::std::optional<::std::tuple<::std::size_t, ::std::size_t>> find(::rs::argument<::api::values::slice_u8, ::rs::view> haystack, ::rs::argument<::api::values::slice_u8, ::rs::view> needle);
+	inline ::std::vector<::std::tuple<::api::buf, ::api::Shape, ::api::Point>> rows(::rs::argument<::api::values::slice_Point, const ::std::vector<::api::Point> &> points);
+	inline ::api::result<::std::uint16_t, ::api::buf> port(::rs::argument<::api::values::str, ::rs::view> text);
 	inline ::std::uint32_t span(::std::uint32_t start, ::std::uint32_t end);
-	inline ::std::tuple<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::std::tuple<::std::uint32_t, ::std::uint32_t>> halves(const ::api::Span &span);
+	inline ::std::tuple<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::std::tuple<::std::uint32_t, ::std::uint32_t>> halves(::rs::argument<::api::values::Span, const ::api::Span &> span);
 	inline ::std::optional<::std::tuple<::std::optional<::std::uint32_t>>> doubled(const ::std::optional<::std::tuple<::std::optional<::std::uint32_t>>> &value);
 	inline ::std::optional<::std::tuple<::api::buf>> title(bool formal);
-	inline ::std::optional<::std::tuple<::api::buf>> named(::api::input name);
-	inline ::std::tuple<::api::buf> lent_back(const ::std::tuple<::api::view> &value);
+	inline ::std::optional<::std::tuple<::api::buf>> named(::rs::argument<::api::values::str, ::rs::view> name);
+	inline ::rs::ref<::api::values::tuple_vec_u8> lent_back(::rs::ref<::api::values::tuple_vec_u8> value);
 	inline ::std::tuple<::api::buf> boxed_tuple(::api::input bytes);
 	inline ::std::tuple<::std::uint32_t, ::api::buf> swapped(const ::std::tuple<::api::view, ::std::uint32_t> &pair);
 	inline bool lasting(const ::api::Draft &draft);
@@ -2137,20 +2316,20 @@ namespace api {
 	inline ::std::uint32_t tallied(::api::Receipt receipt);
 	inline ::std::uint32_t summed_up_Receipt(::api::Receipt totaled);
 	inline ::std::uint32_t erased(::api::Receipt receipt);
-	inline ::api::Name longer(::api::Name a_2, const ::api::Name &b_);
+	inline ::api::Name longer(::api::Name a_2, ::rs::ref<::api::Name> b_);
 	inline ::api::Name unnamed();
 	inline ::std::uint64_t total(const ::api::range_u64 &range);
 	inline ::std::uint32_t reach(::std::uint32_t start, ::std::uint32_t end);
 	inline ::std::optional<::api::u128> scaled(::api::u128 v, ::std::uint64_t by);
 	inline ::api::Batch_2 pair();
-	inline ::std::uint64_t drain_4(::api::Batch &batch);
-	inline ::std::uint64_t drain_2(::api::Batch_2 &batch);
-	inline ::std::size_t capacities_4_4(const ::api::Batch &a_2, const ::api::Batch &b_);
-	inline ::std::size_t capacities_4_2(const ::api::Batch &a_2, const ::api::Batch_2 &b_);
-	inline ::std::size_t capacities_2_4(const ::api::Batch_2 &a_2, const ::api::Batch &b_);
-	inline ::std::size_t capacities_2_2(const ::api::Batch_2 &a_2, const ::api::Batch_2 &b_);
-	inline ::api::fill_4_future fill_4(::api::Batch &batch, ::std::uint32_t v);
-	inline ::api::fill_2_future fill_2(::api::Batch_2 &batch, ::std::uint32_t v);
+	inline ::std::uint64_t drain_4(const ::rs::ref_mut<::api::Batch> &batch);
+	inline ::std::uint64_t drain_2(const ::rs::ref_mut<::api::Batch_2> &batch);
+	inline ::std::size_t capacities_4_4(::rs::ref<::api::Batch> a_2, ::rs::ref<::api::Batch> b_);
+	inline ::std::size_t capacities_4_2(::rs::ref<::api::Batch> a_2, ::rs::ref<::api::Batch_2> b_);
+	inline ::std::size_t capacities_2_4(::rs::ref<::api::Batch_2> a_2, ::rs::ref<::api::Batch> b_);
+	inline ::std::size_t capacities_2_2(::rs::ref<::api::Batch_2> a_2, ::rs::ref<::api::Batch_2> b_);
+	inline ::api::fill_4_future fill_4(const ::rs::ref_mut<::api::Batch> &batch, ::std::uint32_t v);
+	inline ::api::fill_2_future fill_2(const ::rs::ref_mut<::api::Batch_2> &batch, ::std::uint32_t v);
 	inline ::api::range_u64 widen(const ::api::range_u64 &range, ::std::uint64_t by);
 	inline ::api::range_usize indices(::std::size_t len);
 	inline ::api::bound_isize beyond(::std::ptrdiff_t n);
@@ -2166,7 +2345,7 @@ namespace api {
 	inline ::api::Seat seat(const ::api::Mark &mark, ::std::uint32_t row);
 	inline ::std::uint64_t admit(::std::tuple<::api::Counter, ::api::Mark, ::api::Seat, ::api::Choice> entry);
 	inline ::std::uint64_t choose(const ::api::Choice &choice);
-	inline ::std::uint64_t heft(const ::std::tuple<::api::Mark, ::api::view> &marked, const ::api::Parcel &lent, ::std::tuple<::api::Counter, ::api::view> moved);
+	inline ::std::uint64_t heft(const ::std::tuple<::api::Mark, ::api::view> &marked, ::rs::ref<::api::values::Parcel> lent, ::std::tuple<::api::Counter, ::api::view> moved);
 	inline ::api::result<::std::uint64_t, ::api::buf> spend(::api::Counter e, ::api::Counter it);
 	inline bool is_kept(::api::Status_2 status);
 	template <class F0> inline ::api::result<void, ::api::buf> attempt(F0 &&check);
@@ -2189,7 +2368,7 @@ namespace api {
 	template <class F0> inline ::api::gauged_future gauged(F0 future_);
 	template <class F0> inline ::api::started_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> started(F0 future_);
 	inline ::std::uint32_t starts();
-	template <class F0> inline ::api::labeled_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> labeled(::api::input label, F0 future_);
+	template <class F0> inline ::api::labeled_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> labeled(::rs::ref<::api::values::str> label, F0 future_);
 	template <class F0, class F1> inline ::api::both_future<::api::detail::payload_t<F1>, (::api::detail::payload_throws<F1>)> both(F0 first, F1 second);
 	template <class F0> inline ::api::consume_future consume(F0 future_);
 	template <class F0> inline ::api::within_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within(::std::uint32_t polls, F0 future_);
@@ -2206,7 +2385,7 @@ namespace api {
 	template <class F0> inline ::api::counted_future counted(::std::uint32_t n, F0 &&count);
 	template <class F0> inline ::std::uint32_t filter(::api::input lines, F0 &&keep);
 	inline ::api::log_later_future log_later(::std::unique_ptr<::api::Log> log);
-	inline ::std::uint32_t log_counts(::std::unique_ptr<::api::Log> log, ::std::uint8_t level, const ::api::Counter &counter, ::std::vector<::api::Counter> more);
+	inline ::std::uint32_t log_counts(::std::unique_ptr<::api::Log> log, ::std::uint8_t level, ::rs::ref<::api::Counter> counter, ::std::vector<::api::Counter> more);
 	inline bool on_first_thread();
 	inline ::std::uint32_t locals_dropped();
 	inline bool badges_on_own_thread(const ::std::vector<::api::Badged> &badges);
@@ -2216,10 +2395,10 @@ namespace api {
 	inline ::api::Local local_by_badging(const ::api::Badging &badging);
 	inline ::api::Local local_by_maybe(const ::api::MaybeBadged &maybe);
 	inline ::api::Local local_by_pair(const ::std::tuple<::std::uint32_t, ::std::optional<::api::Badge>> &pair);
-	inline ::std::vector<::api::Fudged> fudged_slice();
+	inline ::rs::ref<::api::values::slice_Fudged> fudged_slice();
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
-	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
+	inline ::std::uint32_t bump_either(const ::api::Local *first, ::rs::ref<::api::Local> second);
 	template <class F0> inline ::std::uint32_t with_local(F0 &&f);
 	template <class F0> inline ::std::uint32_t with_mark(::std::uint32_t mark, F0 &&f);
 	inline ::std::uint32_t thread_mark();
@@ -2228,36 +2407,36 @@ namespace api {
 	inline ::api::local_later_future local_later(::std::uint32_t n);
 	inline ::api::found_later_future found_later(::std::uint32_t n);
 	inline ::api::poll_tripled_future poll_tripled(::std::uint32_t n);
-	template <class F0> inline ::std::uint64_t watch(const ::api::Gauge &gauge, F0 &&watch);
+	template <class F0> inline ::std::uint64_t watch(::rs::ref<::api::Gauge> gauge, F0 &&watch);
 	inline ::api::buf token_bytes(::std::uint32_t id, ::std::uint32_t len);
 	inline ::api::buf token_slice(::std::uint32_t id, ::std::uint32_t len, ::std::uint32_t of);
 	inline ::api::ByteFields byte_fields(bool full);
-	inline ::std::size_t check_fields(const ::api::ByteFields &value, const ::api::ByteFields &borrowed, const ::std::vector<::api::ByteFields> &batch, const ::std::vector<::api::ByteFields> &slice_);
+	inline ::std::size_t check_fields(const ::api::ByteFields &value, ::rs::argument<::api::values::ByteFields, const ::api::ByteFields &> borrowed, const ::std::vector<::api::ByteFields> &batch, ::rs::argument<::api::values::slice_ByteFields, const ::std::vector<::api::ByteFields> &> slice_);
 	template <class F0> inline ::std::size_t read_field(F0 &&read);
 	template <class F0> inline ::std::size_t call_packet(F0 &&make);
 	template <class F0> inline ::std::uint64_t call_parcel(F0 &&make);
 	template <class F0> inline ::std::size_t call_batch(F0 &&make);
 	template <class F0> inline ::api::return_packet_future return_packet(F0 make);
 	inline ::api::Packet next_packet(const ::api::Packet &packet);
-	inline ::api::result<::std::array<::std::uint8_t, 4>, ::api::buf> fingerprint(::api::input hex);
+	inline ::api::result<::std::array<::std::uint8_t, 4>, ::api::buf> fingerprint(::rs::argument<::api::values::str, ::rs::view> hex);
 	inline ::std::uint32_t dropped();
-	inline ::std::uint32_t bump_both(const ::api::Tally &a_2, const ::api::Tally &b_);
+	inline ::std::uint32_t bump_both(::rs::ref<::api::Tally> a_2, ::rs::ref<::api::Tally> b_);
 	template <class F0> inline ::std::uint32_t offset(F0 &&by, ::std::uint32_t by_data);
 	template <class F0> inline ::std::uint32_t shift(F0 &&by_, ::std::uint32_t c_by_2);
 	template <class F0> inline ::std::uint64_t walk(::std::uint64_t steps, F0 &&visit);
 	template <class F0> inline ::std::uint32_t each(::std::uint32_t steps, F0 &&visit);
-	template <class F0> inline ::std::uint32_t peek(const ::api::Tally &tally, F0 &&peek);
-	inline ::std::size_t len(::api::input payload);
+	template <class F0> inline ::std::uint32_t peek(::rs::ref<::api::Tally> tally, F0 &&peek);
+	inline ::std::size_t len(::rs::argument<::api::values::slice_u8, ::rs::view> payload);
 	inline ::api::buf hex(::api::input payload);
 	inline ::api::buf timed_hex(::api::input payload);
-	inline ::api::buf sample_hex(::api::input sample);
+	inline ::api::buf sample_hex(::rs::argument<::api::values::slice_u8, ::rs::view> sample);
 	inline ::api::buf queued_hex(::api::input queued);
 	inline ::api::buf tick_name(const ::api::Label &tick);
 	inline ::api::buf rooted_name(const ::api::Label &rooted);
-	inline ::api::buf stored_text(::api::input stored);
+	inline ::api::buf stored_text(::rs::argument<::api::values::str, ::rs::view> stored);
 	inline ::api::buf layer_name(const ::api::Label &layer);
 	inline ::api::buf greet(::api::input name, ::api::Shape shape);
-	inline ::api::buf describe(const ::api::Event &event);
+	inline ::api::buf describe(::rs::ref<::api::values::Event> event);
 	inline ::api::Pair_Size_u8 tag(const ::api::Size &size, ::std::uint8_t tag);
 	inline ::std::uint8_t cross(const ::api::Left_Right_u8 &left, const ::api::Right_Left_u8 &right);
 	inline ::std::uint64_t kept_Point(const ::api::Point &from);
@@ -2279,69 +2458,69 @@ namespace api {
 	inline ::std::uint32_t wind(const ::api::PolarTurn &whole, const ::api::polar_Turn &part);
 	inline ::std::uint64_t area(const ::api::Size &size);
 	inline ::std::uint64_t seeds_Point_Point(const ::api::Point &from);
-	inline ::std::uint64_t seeds_Point_Counter(const ::api::Counter &from);
+	inline ::std::uint64_t seeds_Point_Counter(::rs::ref<::api::Counter> from);
 	inline ::std::uint64_t seeds_Point_Size(const ::api::Size &from);
 	inline ::std::uint64_t seeds_Point_Wrap_u32(const ::api::Wrap_u32 &from);
 	inline ::std::uint64_t seeds_Point_polar_Point(const ::api::polar_Point &from);
 	inline ::std::uint64_t seeds_Counter_Point(const ::api::Point &from);
-	inline ::std::uint64_t seeds_Counter_Counter(const ::api::Counter &from);
+	inline ::std::uint64_t seeds_Counter_Counter(::rs::ref<::api::Counter> from);
 	inline ::std::uint64_t seeds_Counter_Size(const ::api::Size &from);
 	inline ::std::uint64_t seeds_Counter_Wrap_u32(const ::api::Wrap_u32 &from);
 	inline ::std::uint64_t seeds_Counter_polar_Point(const ::api::polar_Point &from);
-	inline ::api::Area grow(const ::api::Area &area, ::std::uint32_t by);
+	inline ::api::Area grow(::rs::ref<::api::Area> area, ::std::uint32_t by);
 	inline ::api::Slot_u32 wide(::std::uint32_t value);
-	inline ::std::optional<::api::buf> host(const ::api::Url &url);
-	inline ::api::result<::api::Url, ::api::buf> resolve(::api::Url base, ::api::input path);
+	inline ::std::optional<::api::buf> host(::rs::ref<::api::Url> url);
+	inline ::api::result<::api::Url, ::api::buf> resolve(::api::Url base, ::rs::argument<::api::values::str, ::rs::view> path);
 	inline ::std::vector<::std::uint16_t> ports(const ::std::vector<::api::socket_addr> &addrs);
 	inline ::api::duration doubled_ttl(::api::duration ttl);
-	inline ::api::buf file(::api::input dir, ::api::input name);
+	inline ::api::buf file(::api::input dir, ::rs::argument<::api::values::str, ::rs::view> name);
 	inline ::api::buf stray();
 	template <class F0> inline void visit_stray(F0 &&visit);
 	inline ::std::optional<char32_t> next_char(char32_t c_);
 	inline ::std::optional<::api::duration> extended(::api::duration duration_, ::api::duration by);
 	inline ::std::vector<::std::optional<::api::buf>> parents(const ::api::items<::api::view> &paths);
-	inline ::std::vector<::api::buf> words(::api::input text);
+	inline ::std::vector<::api::buf> words(::rs::argument<::api::values::str, ::rs::view> text);
 	inline ::api::buf sentence(const ::std::optional<::api::items<::api::view>> &words);
 	inline void put_number(::std::uint32_t value, ::api::buf &buf_);
 	inline ::api::duration second_later(::api::duration w235);
 	inline ::api::result<::std::uint8_t, ::api::Error> digit(::api::buf &r);
-	inline ::std::uint32_t push_counted(::std::tuple<::api::buf, ::std::uint32_t> &entry, ::std::uint8_t byte);
-	inline void nudge(::api::Point &point, ::std::int32_t by);
-	inline void nudge_by(::api::Point &point, const ::api::Refusal &refusal);
-	inline ::api::tls_Config secure(::api::input alpn);
+	inline ::std::uint32_t push_counted(const ::rs::ref_mut<::api::values::tuple_vec_u8_u32> &entry, ::std::uint8_t byte);
+	inline void nudge(const ::rs::ref_mut<::api::values::Point> &point, ::std::int32_t by);
+	inline void nudge_by(const ::rs::ref_mut<::api::values::Point> &point, ::rs::ref<::api::Refusal> refusal);
+	inline ::api::tls_Config secure(::rs::argument<::api::values::str, ::rs::view> alpn);
 	inline ::api::buf alpn(::api::tls_Config config);
 	inline ::api::buf alpn_lent(const ::api::tls_Config &config);
-	inline ::api::tls_Cert certify(::api::input der);
-	inline ::api::byte_len_future byte_len(::api::input bytes);
+	inline ::api::tls_Cert certify(::rs::argument<::api::values::slice_u8, ::rs::view> der);
+	inline ::api::byte_len_future byte_len(::rs::ref<::api::values::slice_u8> bytes);
 	inline ::std::size_t cert_len(const ::api::tls_Cert &cert);
 	inline ::api::buf cert_der(::api::tls_Cert cert);
 	inline ::std::size_t chain_len(::std::vector<::api::tls_Cert> chain);
 	inline ::api::result<::std::uint32_t, ::api::buf> verify(const ::api::tls_Cert &cert);
-	inline ::api::result<::std::uint32_t, ::api::buf> parse_cert(::api::input text);
-	inline ::api::parse_later_future parse_later(::api::input text);
-	inline ::api::tls_Resolver resolver(::api::input name);
+	inline ::api::result<::std::uint32_t, ::api::buf> parse_cert(::rs::ref<::api::values::str> text);
+	inline ::api::parse_later_future parse_later(::rs::ref<::api::values::str> text);
+	inline ::api::tls_Resolver resolver(::rs::argument<::api::values::str, ::rs::view> name);
 	inline ::api::buf resolved(::api::tls_Resolver resolver);
-	inline ::api::IoError failure(::api::input message);
-	inline ::api::buf failure_message(const ::api::IoError &error);
+	inline ::api::IoError failure(::rs::argument<::api::values::str, ::rs::view> message);
+	inline ::api::buf failure_message(::rs::ref<::api::IoError> error);
 	inline ::api::buf failure_kind(::api::IoError error);
 	inline ::std::optional<::std::int32_t> failure_code(::api::IoError error);
-	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_io(::std::int32_t code, ::api::input message, bool invalid);
+	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_io(::std::int32_t code, ::rs::argument<::api::values::str, ::rs::view> message, bool invalid);
 	inline ::api::result<::std::uint32_t, ::api::IoError> attempt_futures_io(::std::int32_t code);
-	inline ::api::std_num_ParseIntError unparsed(::api::input text);
+	inline ::api::std_num_ParseIntError unparsed(::rs::argument<::api::values::str, ::rs::view> text);
 	inline ::api::buf unparsed_message(const ::api::std_num_ParseIntError &error);
 	inline ::api::buf unparsed_kind(::api::std_num_ParseIntError error);
 	inline ::std::uint32_t sum_all(const ::std::vector<::std::uint32_t> &items_);
-	inline ::api::Counter heavier_Counter(const ::api::Counter &a_2, const ::api::Counter &b_);
+	inline ::rs::ref<::api::Counter> heavier_Counter(::rs::ref<::api::Counter> a_2, ::rs::ref<::api::Counter> b_);
 	inline ::std::uint64_t weigh_all_Counter(::std::vector<::api::Counter> items_);
 	inline ::std::size_t offered_len(const ::api::items<::api::view> &alpns);
 	inline ::api::buf join_words(const ::api::items<::api::view> &words);
-	inline ::api::result<::api::tls_Session, ::api::buf> resume(::api::input alpn, ::std::uint32_t seconds);
+	inline ::api::result<::api::tls_Session, ::api::buf> resume(::rs::argument<::api::values::str, ::rs::view> alpn, ::std::uint32_t seconds);
 	inline ::std::size_t either(::std::optional<::api::input> text);
 	inline ::api::either_later_future either_later(::std::optional<::api::input> text);
-	inline ::api::buf prefixed(::api::input payload, ::std::optional<::api::input> prefix);
+	inline ::api::buf prefixed(::rs::argument<::api::values::slice_u8, ::rs::view> payload, ::std::optional<::api::input> prefix);
 	inline ::std::int32_t sum_lists(::api::slice<::std::int32_t> a_2, ::std::optional<::api::slice<::std::int32_t>> b_, ::std::optional<::api::slice<::std::int32_t>> c_);
 	inline ::std::int32_t coordinates(const ::std::optional<::api::Point> &point);
-	inline ::std::vector<::api::buf> chunks(::api::input bytes, ::std::size_t size);
+	inline ::std::vector<::api::buf> chunks(::rs::argument<::api::values::slice_u8, ::rs::view> bytes, ::std::size_t size);
 	inline ::std::vector<::api::Counter> counters(const ::api::items<::api::view> &names);
 	inline ::std::uint64_t worth(::std::optional<::std::vector<::api::Counter>> some, ::std::vector<::api::Counter> boxed);
 	inline ::std::optional<::std::uint64_t> held_count(::std::optional<::std::tuple<::api::Counter>> held);
@@ -2351,21 +2530,21 @@ namespace api {
 	inline ::std::vector<::std::uint32_t> sums(const ::std::vector<::std::vector<::std::uint32_t>> &rows);
 	inline ::std::vector<::std::vector<::std::uint32_t>> least(const ::std::vector<::std::vector<::std::uint32_t>> &sets);
 	inline ::std::tuple<::std::vector<::std::int32_t>, ::std::uint32_t> split_last(::api::slice<::std::int32_t> items_);
-	inline ::std::uint64_t sum_u32(::api::slice<::std::uint32_t> items_);
-	inline ::std::vector<::std::int64_t> doubled_i64(::api::slice<::std::int64_t> items_);
-	template <class F0> inline ::std::vector<::std::uint64_t> visit_chunks(::api::input payload, ::std::size_t size, F0 &&visit);
+	inline ::std::uint64_t sum_u32(::rs::argument<::api::values::slice_u32, ::api::slice<::std::uint32_t>> items_);
+	inline ::std::vector<::std::int64_t> doubled_i64(::rs::argument<::api::values::slice_i64, ::api::slice<::std::int64_t>> items_);
+	template <class F0> inline ::std::vector<::std::uint64_t> visit_chunks(::rs::argument<::api::values::slice_u8, ::rs::view> payload, ::std::size_t size, F0 &&visit);
 	inline ::std::uint64_t scanned(::std::unique_ptr<::api::Scan> scan, ::api::input payload);
 	inline ::std::vector<double> boxed_floats(::api::slice<double> items_);
 	inline ::api::Point summed(const ::std::vector<::api::Point> &points);
 	inline ::api::duration breadth(const ::api::Limits_duration &limits);
 	inline ::api::Limits_bytes byte_limits(::api::input low, ::api::input high);
-	inline ::api::buf joined(const ::api::items<::api::view> &parts);
-	inline ::std::optional<::api::buf> first_of(const ::api::items<::api::view> &items_);
-	inline ::std::uint64_t read_len(::api::input reader);
+	inline ::api::buf joined(::rs::argument<::api::values::slice_bytes, ::api::items<::api::view>> parts);
+	inline ::std::optional<::rs::ref<::api::values::string>> first_of(::rs::ref<::api::values::slice_string> items_);
+	inline ::std::uint64_t read_len(::rs::argument<::api::values::slice_u8, ::rs::view> reader);
 	inline ::std::size_t longest(const ::api::items<::api::view> &words);
-	inline ::api::buf encode(const ::api::Json &value);
-	inline ::api::Json tagged(::api::Json doc, ::api::input tag);
-	inline ::std::vector<::std::tuple<::api::buf, ::api::Json>> entries(::api::taken<::std::tuple<::api::view, ::api::Json>> entries, ::api::input tag);
+	inline ::api::buf encode(::rs::ref<::api::Json> value);
+	inline ::api::Json tagged(::api::Json doc, ::rs::argument<::api::values::str, ::rs::view> tag);
+	inline ::std::vector<::std::tuple<::api::buf, ::api::Json>> entries(::api::taken<::std::tuple<::api::view, ::api::Json>> entries, ::rs::argument<::api::values::str, ::rs::view> tag);
 	inline ::std::vector<::std::tuple<::api::buf, ::api::Json>> sections(::api::taken<::std::tuple<::api::view, ::api::Json>> entries);
 	inline ::api::Instant now();
 	inline ::api::Instant later(const ::api::Instant &at, ::api::duration by);
@@ -2382,7 +2561,7 @@ namespace api {
 	inline ::api::buf reasons(::std::vector<::std::tuple<::api::Counter, ::api::Refusal>> pairs, ::std::optional<::std::tuple<::api::Counter, ::api::Refusal>> last);
 	inline ::std::size_t excuse(::api::input note, ::std::tuple<::api::view, ::api::Refusal> entry);
 	inline ::std::uint32_t relay(::std::unique_ptr<::api::Log> log, ::std::vector<::api::Refusal> refusals);
-	inline ::api::result<::std::uint32_t, ::api::Refusal> refuse(::api::input reason);
+	inline ::api::result<::std::uint32_t, ::api::Refusal> refuse(::rs::argument<::api::values::str, ::rs::view> reason);
 	inline ::api::result<::std::uint32_t, ::api::Fault> jam(::std::uint32_t n);
 	inline ::api::Platform platform();
 	inline ::std::uint32_t pointer_bits(const ::api::Platform &platform);
@@ -2400,7 +2579,7 @@ namespace api {
 	inline ::std::int32_t errno_();
 	inline bool assert_(bool holds);
 	inline ::std::uint8_t offsetof_(::std::uint8_t field);
-	inline ::api::result<::std::tuple<::api::buf, ::std::optional<::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t>>, ::std::vector<::api::buf>>, ::api::Error> return_values(::api::Point &point, bool fail);
+	inline ::api::result<::std::tuple<::api::buf, ::std::optional<::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t>>, ::std::vector<::api::buf>>, ::api::Error> return_values(const ::rs::ref_mut<::api::values::Point> &point, bool fail);
 	inline ::api::result<::api::Counter, ::api::Error> return_moved(::api::Counter counter, bool fail);
 	inline ::api::NonZeros non_zeros();
 	inline ::api::buf describe_non_zeros(const ::api::NonZeros &non_zeros);
@@ -2419,10 +2598,10 @@ namespace api {
 	inline ::api::socket_addr_v4 same_socket_addr_v4(::api::socket_addr_v4 v);
 	inline ::api::socket_addr_v6 same_socket_addr_v6(::api::socket_addr_v6 v);
 	inline ::api::ip_addr same_ip_addr(::api::ip_addr v);
-	inline ::api::buf unescaped(::api::input text);
-	inline ::api::unescaped_later_future unescaped_later(::api::input text);
+	inline ::api::buf unescaped(::rs::ref<::api::values::str> text);
+	inline ::api::unescaped_later_future unescaped_later(::rs::ref<::api::values::str> text);
 	inline ::api::unescaped_maybe_future unescaped_maybe(::std::optional<::api::input> text);
-	inline ::api::buf unzeroed(::api::input bytes);
+	inline ::api::buf unzeroed(::rs::ref<::api::values::slice_u8> bytes);
 	inline ::std::uint8_t deprecated(::std::uint8_t note);
 	inline ::std::uint8_t deprecated_(::std::uint8_t note);
 	inline ::std::uint8_t all_2(::std::uint8_t note);
@@ -2438,11 +2617,11 @@ namespace api {
 	template <class F0> inline ::api::lettered_soon_future lettered_soon(const ::api::Local *local, F0 &&f);
 	template <class F0> inline ::api::lettered_later_future lettered_later(const ::api::Local *local, F0 &&f);
 	template <class F0> inline ::api::lettered_with_local_future lettered_with_local(F0 &&f);
-	template <class F0> inline char32_t bumped(::std::uint32_t &n, F0 &&f);
+	template <class F0> inline char32_t bumped(const ::rs::ref_mut<::api::values::u32> &n, F0 &&f);
 	inline ::std::size_t stretched(::std::unique_ptr<::api::Stretch> stretch);
 	inline ::api::result<::std::uint32_t, ::api::unit> halve(::std::uint32_t v);
 	inline ::api::Pinboard shared_pinboard();
-	inline bool is_shared_pinboard(const ::api::Pinboard &pinboard, ::api::input text);
+	inline bool is_shared_pinboard(const ::api::Pinboard &pinboard, ::rs::argument<::api::values::str, ::rs::view> text);
 	inline ::api::Gauge shared_gauge();
 	inline bool is_shared_gauge(const ::api::Gauge &gauge, ::std::uint64_t level);
 	inline ::std::vector<::api::result<::std::uint32_t, ::api::buf>> doubled_results(const ::std::vector<::api::result<::std::uint32_t, ::api::buf>> &results);
@@ -2454,36 +2633,36 @@ namespace api {
 	inline ::std::uint64_t sum_pairs(const ::std::vector<::std::array<::std::uint32_t, 2>> &v);
 	inline ::std::uint64_t sum_triples(const ::std::vector<::std::array<::std::uint32_t, 3>> &v);
 	inline ::api::i128 negated_wide(::api::i128 v);
-	inline ::std::unordered_map<::api::buf, ::std::uint32_t> word_counts(::api::input text);
-	inline ::std::uint32_t count_of(const ::std::unordered_map<::api::buf, ::std::uint32_t> &counts, ::api::input word);
+	inline ::std::unordered_map<::api::buf, ::std::uint32_t> word_counts(::rs::argument<::api::values::str, ::rs::view> text);
+	inline ::std::uint32_t count_of(const ::std::unordered_map<::api::buf, ::std::uint32_t> &counts, ::rs::argument<::api::values::str, ::rs::view> word);
 	inline ::api::Grid grid(::std::uint32_t n);
 	inline bool same_grid(const ::api::Grid &a_2, const ::api::Grid &b_);
 	inline ::std::unordered_map<::std::uint32_t, ::std::uint32_t> doubled_counts(const ::std::unordered_map<::std::uint32_t, ::std::uint32_t> &counts);
 	inline ::api::buf fallen();
 	inline ::api::buf interned_name(const ::rs::static_str &name);
-	inline ::api::buf first_word(::api::input text);
-	inline ::api::buf head(::api::input bytes, ::std::uint32_t n);
-	inline ::api::result<::std::tuple<::api::Book, ::std::optional<::api::Book>, ::std::uint32_t>, ::api::Book> catalog(const ::api::Book &first, const ::api::Book &second, bool fail);
-	inline ::std::tuple<::api::Book, ::api::Book> pair_mut(::api::Shelf &shelf);
-	inline ::api::read_later_future read_later(::api::Book &book, const ::api::Book &other, const ::api::Leaf &first, const ::api::Leaf &second);
-	inline ::api::Book thicker(const ::api::Book &a_2, const ::api::Book &b_);
-	inline ::api::Book classic();
-	inline ::api::Book first_over(const ::api::Shelf &shelf, const ::api::Book &than);
+	inline ::rs::ref<::api::values::str> first_word(::rs::ref<::api::values::str> text);
+	inline ::rs::ref<::api::values::slice_u8> head(::rs::ref<::api::values::slice_u8> bytes, ::std::uint32_t n);
+	inline ::api::result<::std::tuple<::rs::ref<::api::Book>, ::std::optional<::rs::ref<::api::Book>>, ::std::uint32_t>, ::rs::ref<::api::Book>> catalog(::rs::ref<::api::Book> first, ::rs::ref<::api::Book> second, bool fail);
+	inline ::std::tuple<::rs::ref_mut<::api::Book>, ::rs::ref_mut<::api::Book>> pair_mut(const ::rs::ref_mut<::api::Shelf> &shelf);
+	inline ::api::read_later_future read_later(const ::rs::ref_mut<::api::Book> &book, ::rs::ref<::api::Book> other, ::rs::ref<::api::Leaf> first, ::rs::ref<::api::Leaf> second);
+	inline ::rs::ref<::api::Book> thicker(::rs::ref<::api::Book> a_2, ::rs::ref<::api::Book> b_);
+	inline ::rs::ref<::api::Book> classic();
+	inline ::rs::ref<::api::Book> first_over(::rs::ref<::api::Shelf> shelf, ::rs::ref<::api::Book> than);
 	inline ::std::vector<::api::Key> shared_keys();
 	inline ::std::vector<::std::tuple<::api::Key, ::std::uint32_t>> shared_key_map();
-	inline bool has_entry(const ::std::vector<::api::PathEntry> &keys, const ::api::PathEntry &key);
-	inline ::std::uint32_t read_word(const ::api::Word &word);
-	inline ::api::Word word_view(const ::api::Word &word);
-	inline ::api::buf label_name(const ::api::Label &label);
-	inline ::api::buf text_of(::api::input name);
-	inline ::std::vector<::api::Point> suffix(const ::std::vector<::api::Point> &points);
-	inline ::std::vector<::api::Point> points_view(const ::std::vector<::api::Point> &points);
-	inline ::std::vector<::api::buf> cow_words(const ::api::Label &label);
-	inline ::api::Ticket first_ticket(const ::std::vector<::api::Ticket> &items_, const ::api::Ticket &fallback);
-	inline void rename_label(::api::Label &label, ::api::input name);
-	inline ::api::buf array_view(const ::std::array<::std::uint8_t, 3> &input_);
-	inline ::api::buf vec_view(::api::input input_);
-	inline ::api::buf bytes_view(::api::input input_);
+	inline bool has_entry(::rs::ref<::api::values::hash_set_PathEntry> keys, const ::api::PathEntry &key);
+	inline ::std::uint32_t read_word(::rs::ref<::api::values::Word> word);
+	inline ::rs::ref<::api::values::Word> word_view(::rs::ref<::api::values::Word> word);
+	inline ::rs::ref<::api::values::string> label_name(::rs::ref<::api::values::Label> label);
+	inline ::rs::ref<::api::values::str> text_of(::rs::ref<::api::values::string> name);
+	inline ::rs::ref<::api::values::slice_Point> suffix(::rs::ref<::api::values::slice_Point> points);
+	inline ::rs::ref<::api::values::slice_Point> points_view(::rs::ref<::api::values::vec_Point> points);
+	inline ::std::vector<::api::buf> cow_words(::rs::argument<::api::values::Label, const ::api::Label &> label);
+	inline ::api::Ticket first_ticket(::rs::ref<::api::values::slice_Ticket> items_, const ::api::Ticket &fallback);
+	inline void rename_label(const ::rs::ref_mut<::api::values::Label> &label, ::api::input name);
+	inline ::rs::ref<::api::values::slice_u8> array_view(::rs::ref<::api::values::array_u8_3> input_);
+	inline ::rs::ref<::api::values::slice_u8> vec_view(::rs::ref<::api::values::vec_u8> input_);
+	inline ::rs::ref<::api::values::slice_u8> bytes_view(::rs::ref<::api::values::bytes> input_);
 	inline ::std::uint64_t crowded(const ::api::Reading &reading, const ::api::Stamp &a_2, const ::api::Stamp &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118);
 	inline ::std::uint64_t crammed(const ::api::Moment &a_2, const ::api::Moment &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118, ::std::uint64_t n119, ::std::uint64_t n120, ::std::uint64_t n121, ::std::uint64_t n122, ::std::uint64_t n123);
 	inline ::std::vector<::api::buf> path_keys(const ::api::items<::api::view> &keys);
@@ -2609,6 +2788,1063 @@ namespace std {
 		size_t operator()(const ::api::Part &value) const noexcept;
 	};
 }
+namespace rs::detail {
+	template <> struct ref_proxy<::api::Board> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::vector<::std::tuple<::api::buf, ::api::Counter>> ranked() const;
+		::api::Counter best() const;
+	};
+	template <> struct ref_mut_proxy<::api::Board> : ref_proxy<::api::Board> {
+		using ref_proxy<::api::Board>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Pad_u16> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint16_t tag() const;
+		::std::uint16_t title() const;
+		::rs::ref<::api::values::string> title_get() const;
+		::std::uint32_t lines() const;
+		::api::buf describe() const;
+	};
+	template <> struct ref_mut_proxy<::api::Pad_u16> : ref_proxy<::api::Pad_u16> {
+		using ref_proxy<::api::Pad_u16>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Pad_u8> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::buf describe() const;
+		::rs::ref<::api::values::string> title_get() const;
+		::std::uint32_t lines() const;
+	};
+	template <> struct ref_mut_proxy<::api::Pad_u8> : ref_proxy<::api::Pad_u8> {
+		using ref_proxy<::api::Pad_u8>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Layered> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::values::string> title_get() const;
+		::std::uint32_t lines() const;
+	};
+	template <> struct ref_mut_proxy<::api::Layered> : ref_proxy<::api::Layered> {
+		using ref_proxy<::api::Layered>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Marker> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::buf label() const;
+		::std::int32_t x() const;
+		::std::int32_t x_get() const;
+		::std::int32_t y_get() const;
+		::api::Point offset(::std::int32_t dx, ::std::int32_t dy) const;
+	};
+	template <> struct ref_mut_proxy<::api::Marker> : ref_proxy<::api::Marker> {
+		using ref_proxy<::api::Marker>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void x_set(::std::int32_t value);
+		void y_set(::std::int32_t value);
+	};
+	template <> struct ref_proxy<::api::Batch> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::size_t capacity() const;
+	};
+	template <> struct ref_mut_proxy<::api::Batch> : ref_proxy<::api::Batch> {
+		using ref_proxy<::api::Batch>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		bool push(::std::uint32_t v);
+	};
+	template <> struct ref_proxy<::api::Batch_2> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::size_t capacity() const;
+	};
+	template <> struct ref_mut_proxy<::api::Batch_2> : ref_proxy<::api::Batch_2> {
+		using ref_proxy<::api::Batch_2>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		bool push(::std::uint32_t v);
+	};
+	template <> struct ref_proxy<::api::Waiter> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::waker waker() const;
+		::api::waker context() const;
+	};
+	template <> struct ref_mut_proxy<::api::Waiter> : ref_proxy<::api::Waiter> {
+		using ref_proxy<::api::Waiter>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Feed> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::Feed> : ref_proxy<::api::Feed> {
+		using ref_proxy<::api::Feed>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::api::Feed_next_future next();
+	};
+	template <> struct ref_proxy<::api::Countdown> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::Countdown> : ref_proxy<::api::Countdown> {
+		using ref_proxy<::api::Countdown>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::api::Countdown_next_future next();
+	};
+	template <> struct ref_proxy<::api::Retired> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::Retired> : ref_proxy<::api::Retired> {
+		using ref_proxy<::api::Retired>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::api::Retired_next_future next();
+	};
+	template <> struct ref_proxy<::api::Folio> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint16_t page_get() const;
+		::api::buf title_get() const;
+		::std::optional<::api::buf> note_get() const;
+		::rs::ref<::api::Hasp> hasp_get() const;
+		::rs::ref<::api::Hasp> dock_get() const;
+		::std::uint8_t seed() const;
+	};
+	template <> struct ref_mut_proxy<::api::Folio> : ref_proxy<::api::Folio> {
+		using ref_proxy<::api::Folio>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void page_set(::std::uint16_t value);
+		void title_set(::api::input value);
+		void note_set(::std::optional<::api::input> value);
+		void hasp_set(::api::Hasp value);
+	};
+	template <> struct ref_proxy<::api::Moor> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::Hasp> hasp_get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Moor> : ref_proxy<::api::Moor> {
+		using ref_proxy<::api::Moor>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void reset();
+	};
+	template <> struct ref_proxy<::api::Logger> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool write(::rs::argument<::api::values::str, ::rs::view> line) const;
+		bool write_from_thread(::rs::argument<::api::values::str, ::rs::view> line) const;
+	};
+	template <> struct ref_mut_proxy<::api::Logger> : ref_proxy<::api::Logger> {
+		using ref_proxy<::api::Logger>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Journal> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool write(::rs::argument<::api::values::str, ::rs::view> line) const;
+	};
+	template <> struct ref_mut_proxy<::api::Journal> : ref_proxy<::api::Journal> {
+		using ref_proxy<::api::Journal>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void redirect(::std::unique_ptr<::api::Log> sink);
+	};
+	template <> struct ref_proxy<::api::Epilogue> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::Epilogue> : ref_proxy<::api::Epilogue> {
+		using ref_proxy<::api::Epilogue>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void redirect(::std::unique_ptr<::api::Log> sink);
+	};
+	template <> struct ref_proxy<::api::Wrapped> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t n_get() const;
+		bool on_get() const;
+		::std::uint64_t count() const;
+		::std::uint64_t steps() const;
+		::std::uint32_t locals() const;
+	};
+	template <> struct ref_mut_proxy<::api::Wrapped> : ref_proxy<::api::Wrapped> {
+		using ref_proxy<::api::Wrapped>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void n_set(::std::uint64_t value);
+		void on_set(bool value);
+		void recount(::std::uint64_t n);
+	};
+	template <> struct ref_proxy<::api::Buffer> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool zeroed() const;
+	};
+	template <> struct ref_mut_proxy<::api::Buffer> : ref_proxy<::api::Buffer> {
+		using ref_proxy<::api::Buffer>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void blank();
+	};
+	template <> struct ref_proxy<::api::Retry> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::optional<::std::uint32_t> limit_get() const;
+		::std::optional<::std::uint32_t> delay_get() const;
+		::std::uint32_t limit() const;
+		::std::uint32_t delay() const;
+	};
+	template <> struct ref_mut_proxy<::api::Retry> : ref_proxy<::api::Retry> {
+		using ref_proxy<::api::Retry>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void limit_set(const ::std::optional<::std::uint32_t> &value);
+		void delay_set(const ::std::optional<::std::uint32_t> &value);
+		void set_limit(::std::uint32_t limit);
+	};
+	template <> struct ref_proxy<::api::Digest> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::array<::std::uint8_t, 4> sum_get() const;
+		::std::array<::std::uint8_t, 4> flipped(const ::std::array<::std::uint8_t, 4> &mask) const;
+	};
+	template <> struct ref_mut_proxy<::api::Digest> : ref_proxy<::api::Digest> {
+		using ref_proxy<::api::Digest>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void sum_set(const ::std::array<::std::uint8_t, 4> &value);
+	};
+	template <> struct ref_proxy<::api::Cursor> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t at() const;
+	};
+	template <> struct ref_mut_proxy<::api::Cursor> : ref_proxy<::api::Cursor> {
+		using ref_proxy<::api::Cursor>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Outer_Inner_u8> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint8_t get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Outer_Inner_u8> : ref_proxy<::api::Outer_Inner_u8> {
+		using ref_proxy<::api::Outer_Inner_u8>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Slot_u32> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint32_t value_get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Slot_u32> : ref_proxy<::api::Slot_u32> {
+		using ref_proxy<::api::Slot_u32>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void value_set(::std::uint32_t value);
+	};
+	template <> struct ref_proxy<::api::Slot_u8> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint8_t value_get() const;
+		::std::uint16_t value() const;
+	};
+	template <> struct ref_mut_proxy<::api::Slot_u8> : ref_proxy<::api::Slot_u8> {
+		using ref_proxy<::api::Slot_u8>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void value_set(::std::uint8_t value);
+	};
+	template <> struct ref_proxy<::api::Resolving> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::tls_Resolver _0_get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Resolving> : ref_proxy<::api::Resolving> {
+		using ref_proxy<::api::Resolving>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void _0_set(::api::tls_Resolver value);
+	};
+	template <> struct ref_proxy<::api::Codecs> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::vector<::api::tls_Codec> list_get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Codecs> : ref_proxy<::api::Codecs> {
+		using ref_proxy<::api::Codecs>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void list_set(::std::vector<::api::tls_Codec> value);
+		::std::uint32_t ids();
+	};
+	template <> struct ref_proxy<::api::Der> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool shares(::rs::ref<::api::Der> other) const;
+		::api::buf bytes() const;
+	};
+	template <> struct ref_mut_proxy<::api::Der> : ref_proxy<::api::Der> {
+		using ref_proxy<::api::Der>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Verbosity> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::Level level_get() const;
+		::std::optional<::api::Level> filter() const;
+	};
+	template <> struct ref_mut_proxy<::api::Verbosity> : ref_proxy<::api::Verbosity> {
+		using ref_proxy<::api::Verbosity>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void level_set(::api::Level value);
+	};
+	template <> struct ref_proxy<::api::Site> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::Url> home_get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Site> : ref_proxy<::api::Site> {
+		using ref_proxy<::api::Site>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void home_set(::api::Url value);
+	};
+	template <> struct ref_proxy<::api::Trail> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::values::slice_Point> points() const;
+		::rs::ref<::api::values::slice_Label> labels() const;
+		::std::vector<::api::Point> iter() const;
+		::std::vector<::api::buf> names() const;
+		::std::vector<::api::Point> beyond(::std::int32_t x) const;
+		::api::buf bytes() const;
+	};
+	template <> struct ref_mut_proxy<::api::Trail> : ref_proxy<::api::Trail> {
+		using ref_proxy<::api::Trail>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::std::vector<::api::Label> drain();
+	};
+	template <> struct ref_proxy<::api::Worker> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint32_t id() const;
+	};
+	template <> struct ref_mut_proxy<::api::Worker> : ref_proxy<::api::Worker> {
+		using ref_proxy<::api::Worker>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Handle> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint32_t count() const;
+	};
+	template <> struct ref_mut_proxy<::api::Handle> : ref_proxy<::api::Handle> {
+		using ref_proxy<::api::Handle>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Holder> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t level_get() const;
+		::std::uint64_t doubled() const;
+	};
+	template <> struct ref_mut_proxy<::api::Holder> : ref_proxy<::api::Holder> {
+		using ref_proxy<::api::Holder>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Tag> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::Tag> : ref_proxy<::api::Tag> {
+		using ref_proxy<::api::Tag>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		template <class F0> ::rs::ref<::api::values::str> tagged(const ::rs::ref_mut<::api::values::u32> &n, F0 &&f);
+	};
+	template <> struct ref_proxy<::api::Shelf> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::values::str> genre_get() const;
+		::rs::ref<::api::Book> book(::std::uint32_t at) const;
+		::rs::ref<::api::values::str> label() const;
+		::std::optional<::rs::ref<::api::Book>> find(::rs::argument<::api::values::str, ::rs::view> title) const;
+		::std::optional<::rs::ref<::api::values::str>> first_title() const;
+		::rs::ref<::api::values::str> tuck(::api::Leaf first, ::api::Leaf second) const;
+		::rs::ref<::api::Book> titled(::rs::ref<::api::values::str> title) const;
+	};
+	template <> struct ref_mut_proxy<::api::Shelf> : ref_proxy<::api::Shelf> {
+		using ref_proxy<::api::Shelf>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void add(::api::Book book);
+		::rs::ref_mut<::api::Book> book_mut(::std::uint32_t at);
+	};
+	template <> struct ref_proxy<::api::Satchel> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::Book book_get() const;
+		::std::uint8_t seed() const;
+	};
+	template <> struct ref_mut_proxy<::api::Satchel> : ref_proxy<::api::Satchel> {
+		using ref_proxy<::api::Satchel>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void book_set(::api::Book value);
+	};
+	template <> struct ref_proxy<::api::KeyIndex> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool contains(::rs::ref<::api::Key> key) const;
+	};
+	template <> struct ref_mut_proxy<::api::KeyIndex> : ref_proxy<::api::KeyIndex> {
+		using ref_proxy<::api::KeyIndex>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Counter> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint64_t get() const;
+		::std::uint64_t offset(::std::uint64_t handle, ::std::uint64_t h) const;
+		::rs::ref<::api::values::str> name() const;
+		bool edited() const;
+		::std::uint64_t plus(const ::api::Counter *other) const;
+		::std::uint64_t clamped(const ::api::Counter *low, const ::api::Counter *high) const;
+		::api::Counter_plus_later_future plus_later(const ::api::Counter *other) const;
+		bool add_to(::api::Counter *other) const;
+		bool is(::rs::argument<::api::values::str, ::rs::view> name) const;
+	};
+	template <> struct ref_mut_proxy<::api::Counter> : ref_proxy<::api::Counter> {
+		using ref_proxy<::api::Counter>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::api::result<::std::uint64_t, ::api::Error> add(::std::uint64_t n);
+		::api::result<::std::uint64_t, ::api::Error> sub(::std::uint64_t n);
+		void rename(::api::input name);
+	};
+	template <> struct ref_proxy<::api::Meter> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t add(::std::uint64_t n) const;
+		::std::uint64_t count() const;
+		::api::Meter_sum_later_future sum_later(::rs::ref<::api::Meter> other) const;
+	};
+	template <> struct ref_mut_proxy<::api::Meter> : ref_proxy<::api::Meter> {
+		using ref_proxy<::api::Meter>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void reset();
+	};
+	template <> struct ref_proxy<::api::Meters> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::Meter> last_get() const;
+		::std::optional<::rs::ref<::api::Meter>> spare_get() const;
+		::rs::ref<::api::Meter> first() const;
+	};
+	template <> struct ref_mut_proxy<::api::Meters> : ref_proxy<::api::Meters> {
+		using ref_proxy<::api::Meters>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void last_set(::api::Meter value);
+		void spare_set(::std::optional<::api::Meter> value);
+		void clear();
+	};
+	template <> struct ref_proxy<::api::Registry> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::Counter> first_get() const;
+		::std::optional<::rs::ref<::api::Counter>> last() const;
+	};
+	template <> struct ref_mut_proxy<::api::Registry> : ref_proxy<::api::Registry> {
+		using ref_proxy<::api::Registry>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void first_set(::api::Counter value);
+		void push(::api::Counter counter);
+		template <class F0> bool edit(F0 &&edit);
+	};
+	template <> struct ref_proxy<::api::Ledger> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint32_t published() const;
+		::api::buf title() const;
+	};
+	template <> struct ref_mut_proxy<::api::Ledger> : ref_proxy<::api::Ledger> {
+		using ref_proxy<::api::Ledger>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void seal();
+	};
+	template <> struct ref_proxy<::api::Sheet> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::rs::ref<::api::values::string> title_get() const;
+		::std::uint32_t lines() const;
+		::api::buf describe() const;
+	};
+	template <> struct ref_mut_proxy<::api::Sheet> : ref_proxy<::api::Sheet> {
+		using ref_proxy<::api::Sheet>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void title_set(::api::input value);
+		void write(::rs::argument<::api::values::str, ::rs::view> line);
+	};
+	template <> struct ref_proxy<::api::Name> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::rs::ref<::api::values::str> as_str() const;
+		::api::Name join(::rs::ref<::api::Name> other) const;
+		bool shares(::rs::ref<::api::Name> other) const;
+	};
+	template <> struct ref_mut_proxy<::api::Name> : ref_proxy<::api::Name> {
+		using ref_proxy<::api::Name>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void rename(::api::input text);
+	};
+	template <> struct ref_proxy<::api::Channel> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		void send(::api::input payload) const;
+		::api::Channel_recv_future recv() const;
+		void notify(const ::api::waker &waker_) const;
+		::api::Channel_send_later_future send_later(::api::input payload) const;
+		::api::Channel_tagged_future tagged(::rs::ref<::api::values::str> tag) const;
+		::api::Channel_itemized_future itemized(::std::optional<::api::slice<::std::uint32_t>> items_) const;
+		::api::Channel_poll_take_future poll_take() const;
+		void listen(const ::api::waker &cx) const;
+		::api::Channel_recv_sized_future recv_sized() const;
+		::api::Channel_recv_nonempty_future recv_nonempty() const;
+		::api::Feed feed() const;
+		void send_from_thread(::api::input payload) const;
+	};
+	template <> struct ref_mut_proxy<::api::Channel> : ref_proxy<::api::Channel> {
+		using ref_proxy<::api::Channel>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void clear();
+		::api::Channel_poll_measure_future poll_measure(::std::size_t extra);
+	};
+	template <> struct ref_proxy<::api::Hasp> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool set() const;
+	};
+	template <> struct ref_mut_proxy<::api::Hasp> : ref_proxy<::api::Hasp> {
+		using ref_proxy<::api::Hasp>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Message> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::optional<::api::Stamp> stamp_get() const;
+		::rs::ref<::api::values::slice_u8> payload_get() const;
+		bool sent() const;
+	};
+	template <> struct ref_mut_proxy<::api::Message> : ref_proxy<::api::Message> {
+		using ref_proxy<::api::Message>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void stamp_set(const ::std::optional<::api::Stamp> &value);
+		void payload_set(::api::input value);
+	};
+	template <> struct ref_proxy<::api::Node> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint64_t value_get() const;
+		::std::optional<::rs::ref<::api::Node>> next_get() const;
+		::std::uint64_t sum() const;
+	};
+	template <> struct ref_mut_proxy<::api::Node> : ref_proxy<::api::Node> {
+		using ref_proxy<::api::Node>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void value_set(::std::uint64_t value);
+		void next_set(::std::optional<::api::Node> value);
+		void push(::std::uint64_t value);
+	};
+	template <> struct ref_proxy<::api::Tally> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint32_t bump() const;
+		::std::uint32_t hold_dropping(::std::unique_ptr<::api::Log> log, ::rs::ref<::api::Barrier> barrier) const;
+	};
+	template <> struct ref_mut_proxy<::api::Tally> : ref_proxy<::api::Tally> {
+		using ref_proxy<::api::Tally>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Tallies> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::Tally> first() const;
+		::rs::ref<::api::Meters> meters() const;
+	};
+	template <> struct ref_mut_proxy<::api::Tallies> : ref_proxy<::api::Tallies> {
+		using ref_proxy<::api::Tallies>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Local> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::Local> view() const;
+		::std::uint32_t bump() const;
+		::api::Local share() const;
+		template <class F0> ::std::uint32_t visit(F0 &&f) const;
+		::std::uint64_t thread_number() const;
+		bool on_own_thread() const;
+	};
+	template <> struct ref_mut_proxy<::api::Local> : ref_proxy<::api::Local> {
+		using ref_proxy<::api::Local>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::rs::ref_mut<::api::Local> view_mut();
+	};
+	template <> struct ref_proxy<::api::Fudged> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint64_t n() const;
+	};
+	template <> struct ref_mut_proxy<::api::Fudged> : ref_proxy<::api::Fudged> {
+		using ref_proxy<::api::Fudged>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Plain> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint64_t n_get() const;
+		bool on_get() const;
+		::std::uint64_t count() const;
+		::std::uint64_t steps() const;
+		::std::uint32_t locals() const;
+	};
+	template <> struct ref_mut_proxy<::api::Plain> : ref_proxy<::api::Plain> {
+		using ref_proxy<::api::Plain>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void n_set(::std::uint64_t value);
+		void on_set(bool value);
+		void recount(::std::uint64_t n);
+	};
+	template <> struct ref_proxy<::api::Labeled> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+	};
+	template <> struct ref_mut_proxy<::api::Labeled> : ref_proxy<::api::Labeled> {
+		using ref_proxy<::api::Labeled>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Gauge> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		void set(::std::uint64_t level) const;
+		::std::uint64_t level() const;
+		::api::Gauge_later_future later() const;
+		::api::Gauge_reaches_future reaches(::std::uint64_t this_) const;
+	};
+	template <> struct ref_mut_proxy<::api::Gauge> : ref_proxy<::api::Gauge> {
+		using ref_proxy<::api::Gauge>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Latch> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool set(::std::uint32_t value) const;
+		::std::optional<::std::uint32_t> get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Latch> : ref_proxy<::api::Latch> {
+		using ref_proxy<::api::Latch>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Token> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint32_t id_get() const;
+		::std::vector<::api::Token> twice() const;
+	};
+	template <> struct ref_mut_proxy<::api::Token> : ref_proxy<::api::Token> {
+		using ref_proxy<::api::Token>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void id_set(::std::uint32_t value);
+	};
+	template <> struct ref_proxy<::api::Stack> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::size_t depth() const;
+		::std::uint64_t depth_past_Point(const ::api::Point &from) const;
+		::std::uint64_t depth_past_Counter(::rs::ref<::api::Counter> from) const;
+		::std::uint64_t depth_past_Size(const ::api::Size &from) const;
+		::std::uint64_t depth_past_Wrap_u32(const ::api::Wrap_u32 &from) const;
+		::std::uint64_t depth_past_polar_Point(const ::api::polar_Point &from) const;
+	};
+	template <> struct ref_mut_proxy<::api::Stack> : ref_proxy<::api::Stack> {
+		using ref_proxy<::api::Stack>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void push(::api::Counter item);
+		::std::optional<::api::Counter> pop();
+	};
+	template <> struct ref_proxy<::api::Refusal> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf to_string() const;
+		::rs::buf debug() const;
+	};
+	template <> struct ref_mut_proxy<::api::Refusal> : ref_proxy<::api::Refusal> {
+		using ref_proxy<::api::Refusal>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Fault> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf to_string() const;
+		::rs::buf debug() const;
+	};
+	template <> struct ref_mut_proxy<::api::Fault> : ref_proxy<::api::Fault> {
+		using ref_proxy<::api::Fault>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::c> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+	};
+	template <> struct ref_mut_proxy<::api::c> : ref_proxy<::api::c> {
+		using ref_proxy<::api::c>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Quantity> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+	};
+	template <> struct ref_mut_proxy<::api::Quantity> : ref_proxy<::api::Quantity> {
+		using ref_proxy<::api::Quantity>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Pass> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+	};
+	template <> struct ref_mut_proxy<::api::Pass> : ref_proxy<::api::Pass> {
+		using ref_proxy<::api::Pass>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Key> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint64_t hash_of() const;
+	};
+	template <> struct ref_mut_proxy<::api::Key> : ref_proxy<::api::Key> {
+		using ref_proxy<::api::Key>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Pinboard> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		void post(::rs::argument<::api::values::str, ::rs::view> text) const;
+		::api::buf posts() const;
+		::api::buf take_posts() const;
+	};
+	template <> struct ref_mut_proxy<::api::Pinboard> : ref_proxy<::api::Pinboard> {
+		using ref_proxy<::api::Pinboard>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void clear();
+	};
+	template <> struct ref_proxy<::api::Book> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::rs::ref<::api::values::str> title() const;
+		::std::uint32_t pages() const;
+		bool same(::rs::ref<::api::Book> other) const;
+	};
+	template <> struct ref_mut_proxy<::api::Book> : ref_proxy<::api::Book> {
+		using ref_proxy<::api::Book>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void retitle(::rs::argument<::api::values::str, ::rs::view> title);
+	};
+	template <> struct ref_proxy<::api::UniqueKey> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::buf name() const;
+	};
+	template <> struct ref_mut_proxy<::api::UniqueKey> : ref_proxy<::api::UniqueKey> {
+		using ref_proxy<::api::UniqueKey>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::KeyBag> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::Key> key_get() const;
+	};
+	template <> struct ref_mut_proxy<::api::KeyBag> : ref_proxy<::api::KeyBag> {
+		using ref_proxy<::api::KeyBag>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void key_set(::api::Key value);
+	};
+	template <> struct ref_proxy<::api::clash_Seed> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint32_t value() const;
+		bool bool_() const;
+	};
+	template <> struct ref_mut_proxy<::api::clash_Seed> : ref_proxy<::api::clash_Seed> {
+		using ref_proxy<::api::clash_Seed>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::clash_Empty_string> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool is_empty() const;
+	};
+	template <> struct ref_mut_proxy<::api::clash_Empty_string> : ref_proxy<::api::clash_Empty_string> {
+		using ref_proxy<::api::clash_Empty_string>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::clash_Store> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint32_t free() const;
+		::std::uint32_t close() const;
+		void wait() const;
+		void finalize() const;
+		::std::uint32_t take(const ::api::Ticket &ticket) const;
+		::std::uint32_t count() const;
+		::std::uint32_t open() const;
+	};
+	template <> struct ref_mut_proxy<::api::clash_Store> : ref_proxy<::api::clash_Store> {
+		using ref_proxy<::api::clash_Store>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::clash_Reader> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		void wait(::std::uint64_t ms) const;
+	};
+	template <> struct ref_mut_proxy<::api::clash_Reader> : ref_proxy<::api::clash_Reader> {
+		using ref_proxy<::api::clash_Reader>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::api::result<::std::uint8_t, ::api::clash_Malformed> read_byte();
+		::api::result<void, ::api::clash_Malformed> unread_byte();
+	};
+	template <> struct ref_proxy<::api::clash_Notch_> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf to_string() const;
+		::rs::buf debug() const;
+		::std::uint32_t count() const;
+	};
+	template <> struct ref_mut_proxy<::api::clash_Notch_> : ref_proxy<::api::clash_Notch_> {
+		using ref_proxy<::api::clash_Notch_>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Pinned> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t value_get() const;
+		::rs::ref<::api::Tally> tally() const;
+		::rs::ref<::api::Part> part() const;
+	};
+	template <> struct ref_mut_proxy<::api::Pinned> : ref_proxy<::api::Pinned> {
+		using ref_proxy<::api::Pinned>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void value_set(::std::uint64_t value);
+	};
+	template <> struct ref_proxy<::api::Guarded> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t n_get() const;
+		bool on_get() const;
+		::std::uint64_t count() const;
+		::std::uint64_t steps() const;
+		::std::uint32_t locals() const;
+	};
+	template <> struct ref_mut_proxy<::api::Guarded> : ref_proxy<::api::Guarded> {
+		using ref_proxy<::api::Guarded>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Barrier> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		void open() const;
+	};
+	template <> struct ref_mut_proxy<::api::Barrier> : ref_proxy<::api::Barrier> {
+		using ref_proxy<::api::Barrier>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::Hooked> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint64_t n_get() const;
+		::std::uint64_t count() const;
+	};
+	template <> struct ref_mut_proxy<::api::Hooked> : ref_proxy<::api::Hooked> {
+		using ref_proxy<::api::Hooked>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void n_set(::std::uint64_t value);
+	};
+	template <> struct ref_proxy<::api::Forged> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint64_t n_get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Forged> : ref_proxy<::api::Forged> {
+		using ref_proxy<::api::Forged>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void n_set(::std::uint64_t value);
+	};
+	template <> struct ref_proxy<::api::Part> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::std::uint64_t value_get() const;
+	};
+	template <> struct ref_mut_proxy<::api::Part> : ref_proxy<::api::Part> {
+		using ref_proxy<::api::Part>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void value_set(::std::uint64_t value);
+	};
+	template <> struct ref_proxy<::api::values::Clash> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::optional<::api::Point> point() const;
+		::api::buf bytes() const;
+		::api::Reading reading(::std::uint32_t kotlin) const;
+		::api::buf joined(::rs::argument<::api::values::slice_u8, ::rs::view> lent, ::api::input owned, ::std::optional<::api::input> maybe) const;
+		::api::Clash_tagged_future tagged(::rs::ref<::api::values::str> tag) const;
+		::api::Stamp stamp(::std::uint64_t kotlin) const;
+		::api::Moment moment(::std::uint64_t kotlin) const;
+		::api::buf describe(::rs::argument<::api::values::str, ::rs::view> text, ::std::uint32_t n, ::api::Shape shape, const ::rs::ref_mut<::api::values::u32> &out) const;
+	};
+	template <> struct ref_mut_proxy<::api::values::Clash> : ref_proxy<::api::values::Clash> {
+		using ref_proxy<::api::values::Clash>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::values::Extent> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::values::Extent> : ref_proxy<::api::values::Extent> {
+		using ref_proxy<::api::values::Extent>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void start_set(::std::uint64_t value);
+		::std::uint64_t slide(::std::uint64_t by);
+	};
+	template <> struct ref_proxy<::api::values::Hits> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::values::Hits> : ref_proxy<::api::values::Hits> {
+		using ref_proxy<::api::values::Hits>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void hits_set(::std::uint64_t value);
+		void misses_set(::std::uint64_t value);
+		void add(const ::api::Hits &other);
+		bool eq(const ::api::Hits &other);
+	};
+	template <> struct ref_proxy<::api::values::Lamp> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::values::Lamp> : ref_proxy<::api::values::Lamp> {
+		using ref_proxy<::api::values::Lamp>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		bool toggle();
+	};
+	template <> struct ref_proxy<::api::values::Packet> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::values::Packet> : ref_proxy<::api::values::Packet> {
+		using ref_proxy<::api::values::Packet>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void advance();
+	};
+	template <> struct ref_proxy<::api::values::Peer> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::vector<::api::buf> aliases() const;
+		::api::Peer next(::rs::argument<::api::values::str, ::rs::view> name) const;
+	};
+	template <> struct ref_mut_proxy<::api::values::Peer> : ref_proxy<::api::values::Peer> {
+		using ref_proxy<::api::values::Peer>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::values::Reading> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::optional<::api::Reading> next() const;
+	};
+	template <> struct ref_mut_proxy<::api::values::Reading> : ref_proxy<::api::values::Reading> {
+		using ref_proxy<::api::values::Reading>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::values::Regs> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::values::Regs> : ref_proxy<::api::values::Regs> {
+		using ref_proxy<::api::values::Regs>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void fcw_set(::std::uint16_t value);
+		void wide_set(::std::uint64_t value);
+		void at_set(const ::api::Point &value);
+		void tag_set(::std::uint8_t value);
+	};
+	template <> struct ref_proxy<::api::values::Score> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::values::Score> : ref_proxy<::api::values::Score> {
+		using ref_proxy<::api::values::Score>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		void add(const ::api::Score &other);
+		::std::uint64_t take();
+		::std::uint64_t note(const ::api::Mark &mark);
+		::std::tuple<::std::uint64_t, ::std::uint64_t> absorb(const ::rs::ref_mut<::api::values::Score> &other);
+	};
+	template <> struct ref_proxy<::api::values::Seat> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t count() const;
+	};
+	template <> struct ref_mut_proxy<::api::values::Seat> : ref_proxy<::api::values::Seat> {
+		using ref_proxy<::api::values::Seat>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::values::Stamped> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t total() const;
+	};
+	template <> struct ref_mut_proxy<::api::values::Stamped> : ref_proxy<::api::values::Stamped> {
+		using ref_proxy<::api::values::Stamped>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::values::Walk> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::values::Walk> : ref_proxy<::api::values::Walk> {
+		using ref_proxy<::api::values::Walk>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::std::uint32_t step(::std::uint32_t n, ::rs::argument<::api::values::str, ::rs::view> last_);
+	};
+	template <> struct ref_proxy<::api::values::Weighted> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::uint64_t total() const;
+	};
+	template <> struct ref_mut_proxy<::api::values::Weighted> : ref_proxy<::api::values::Weighted> {
+		using ref_proxy<::api::values::Weighted>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+	template <> struct ref_proxy<::api::values::Window> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		bool contains(::std::uint64_t n) const;
+	};
+	template <> struct ref_mut_proxy<::api::values::Window> : ref_proxy<::api::values::Window> {
+		using ref_proxy<::api::values::Window>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+}
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
 #elif defined(_MSC_VER)
@@ -2647,6 +3883,7 @@ namespace api {
 		friend bool operator<=(const IoErrorKind &a_2, const IoErrorKind &b_);
 		friend bool operator>(const IoErrorKind &a_2, const IoErrorKind &b_);
 		friend bool operator>=(const IoErrorKind &a_2, const IoErrorKind &b_);
+		friend ::std::weak_ordering operator<=>(const IoErrorKind &a_2, const IoErrorKind &b_);
 		::api::buf to_string() const;
 		::api::buf debug() const;
 	};
@@ -2655,9 +3892,21 @@ namespace api {
 	inline bool operator<=(const IoErrorKind &a_2, const IoErrorKind &b_);
 	inline bool operator>(const IoErrorKind &a_2, const IoErrorKind &b_);
 	inline bool operator>=(const IoErrorKind &a_2, const IoErrorKind &b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(const IoErrorKind &a_2, const IoErrorKind &b_);
-	#endif
+}
+namespace rs::detail {
+	template <> struct ref_proxy<::api::IoError> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf to_string() const;
+		::rs::buf debug() const;
+		::api::IoErrorKind kind() const;
+		::std::optional<::std::int32_t> raw_os_error() const;
+	};
+	template <> struct ref_mut_proxy<::api::IoError> : ref_proxy<::api::IoError> {
+		using ref_proxy<::api::IoError>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
 }
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
@@ -2698,6 +3947,20 @@ namespace api {
 	};
 	inline bool operator==(const Size &a_2, const Size &b_);
 }
+namespace rs::detail {
+	template <> struct ref_proxy<::api::Area> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf debug() const;
+		::api::Size size() const;
+		::std::uint64_t pixels() const;
+		::std::uint64_t scaled_Point(const ::api::Point &by) const;
+	};
+	template <> struct ref_mut_proxy<::api::Area> : ref_proxy<::api::Area> {
+		using ref_proxy<::api::Area>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+}
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
 #elif defined(_MSC_VER)
@@ -2721,6 +3984,257 @@ namespace api {
 #include <android/log.h>
 #include <android/set_abort_message.h>
 #endif
+extern "C" ::std_ref api_reborrow(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Board_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Board_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pad_u16_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pad_u16_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pad_u8_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pad_u8_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Layered_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Layered_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Marker_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Marker_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Batch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Batch_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Batch_2_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Batch_2_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Waiter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Waiter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Feed_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Feed_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Countdown_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Countdown_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Retired_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Retired_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Folio_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Folio_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Moor_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Moor_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Logger_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Logger_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Journal_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Journal_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Epilogue_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Epilogue_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Wrapped_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Wrapped_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Buffer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Buffer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LocalWaiter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LocalWaiter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Retry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Retry_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Digest_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Digest_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Cursor_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Cursor_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Outer_Inner_u8_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Outer_Inner_u8_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Slot_u32_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Slot_u32_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Slot_u8_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Slot_u8_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Resolving_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Resolving_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Codecs_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Codecs_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Der_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Der_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Verbosity_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Verbosity_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Site_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Site_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Trail_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Trail_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Worker_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Worker_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Handle_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Handle_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Holder_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Holder_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tag_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tag_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Shelf_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Shelf_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Leaf_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Leaf_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Satchel_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Satchel_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_KeyIndex_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_KeyIndex_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Area_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Area_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Counter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Counter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Meter_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Meter_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Meters_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Meters_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Registry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Registry_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Ledger_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Ledger_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Sheet_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Sheet_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Name_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Name_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Channel_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Channel_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hasp_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hasp_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Message_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Message_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Node_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Node_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tally_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tally_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tallies_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tallies_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Local_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Local_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Fudged_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Fudged_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Plain_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Plain_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Labeled_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Labeled_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Gauge_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Gauge_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Latch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Latch_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Token_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Token_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Stack_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Stack_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Refusal_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Refusal_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Fault_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Fault_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_c_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_c_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Quantity_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Quantity_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pass_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pass_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Key_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Key_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pinboard_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pinboard_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Book_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Book_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_UniqueKey_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_UniqueKey_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_KeyBag_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_KeyBag_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Seed_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Seed_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Empty_string_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Empty_string_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Store_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Store_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Reader_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Reader_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Notch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_clash_Notch_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_tls_Session_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_tls_Session_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Url_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Url_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Json_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Json_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_IoError_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_IoError_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Spawned_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Spawned_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LogThread_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LogThread_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LogKeeper_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_LogKeeper_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pinned_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Pinned_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Guarded_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Guarded_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Barrier_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Barrier_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hooked_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hooked_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Forged_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Forged_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Part_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Part_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_ByteFields_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_ByteFields_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Clash_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Clash_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Event_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Event_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Extent_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Extent_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hits_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Hits_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Label_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Label_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Lamp_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Lamp_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Packet_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Packet_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Parcel_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Parcel_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Peer_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Peer_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Point_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Point_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Reading_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Reading_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Regs_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Regs_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Score_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Score_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Seat_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Seat_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Span_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Span_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Stamped_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Stamped_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Walk_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Walk_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Weighted_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Weighted_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Window_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Window_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Word_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Word_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_array_u8_3_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_array_u8_3_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_bytes_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_hash_set_PathEntry_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_option_Reading_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_option_Reading_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_ByteFields_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_Fudged_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_Label_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_Point_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_Ticket_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_bytes_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_i64_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_string_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_u32_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_string_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_tuple_vec_u8_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_tuple_vec_u8_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_tuple_vec_u8_u32_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_tuple_vec_u8_u32_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_u32_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_u32_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_vec_Point_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_vec_u8_lend_ref(::std_ref, ::std_status *);
+extern "C" void api_Score_absorb_ref_native(api_Score *self, api_Score_mut other, uint64_t *out0, uint64_t *out1, std_status *status);
+extern "C" api_Peer api_Peer_next_ref_native(const api_Peer *self, api_str_arg name, std_status *status);
+extern "C" uint32_t api_Walk_step_ref_native(api_Walk *self, uint32_t n, api_str_arg last, std_status *status);
+extern "C" std_buf api_Clash_joined_ref_native(const api_Clash *self, api_bytes_arg lent, std_buf owned, std_buf maybe, std_status *status);
+extern "C" api_Clash_tagged_future *api_Clash_tagged_ref_native(const api_Clash *self, std_str_ref tag, std_status *status);
+extern "C" std_buf api_Clash_describe_ref_native(const api_Clash *self, api_str_arg text, uint32_t n, api_Shape shape, api_u32_mut out_, std_status *status);
 namespace api {
 	using namespace ::rs;
 	using bound = ::std_bound;
@@ -3033,6 +4547,132 @@ namespace api {
 	struct clash_Shift_Down;
 	struct clash_Shift_Tag;
 	using clash_Shift_ = ::std::variant<clash_Shift_Up, clash_Shift_Down, clash_Shift_Tag>;
+	namespace values {
+		class ByteFields;
+		class Clash;
+		class Event;
+		class Extent;
+		class Hits;
+		class Label;
+		class Lamp;
+		class Packet;
+		class Parcel;
+		class Peer;
+		class Point;
+		class Reading;
+		class Regs;
+		class Score;
+		class Seat;
+		class Span;
+		class Stamped;
+		class Walk;
+		class Weighted;
+		class Window;
+		class Word;
+		class array_u8_3;
+		class bytes;
+		class hash_set_PathEntry;
+		class option_Reading;
+		class slice_ByteFields;
+		class slice_Fudged;
+		class slice_Label;
+		class slice_Point;
+		class slice_Ticket;
+		class slice_bytes;
+		class slice_i64;
+		class slice_string;
+		class slice_u32;
+		class string;
+		class tuple_vec_u8;
+		class tuple_vec_u8_u32;
+		class u32;
+		class vec_Point;
+		class vec_u8;
+	}
+	namespace values {
+		class str {
+			explicit str(::rs::view v);
+			::rs::ref<str> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<str> as_ref() const && = delete;
+			::rs::buf clone() const;
+		};
+		class slice_u8 {
+			explicit slice_u8(::rs::view v);
+			::rs::ref<slice_u8> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_u8> as_ref() const && = delete;
+			::rs::buf clone() const;
+		};
+		class array_u8_3 {
+			explicit array_u8_3(const ::std::array<::std::uint8_t, 3> &v);
+			::rs::ref<array_u8_3> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<array_u8_3> as_ref() const && = delete;
+			::rs::ref_mut<array_u8_3> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::std::array<::std::uint8_t, 3> clone() const;
+		};
+		class bytes {
+			explicit bytes(::rs::view v);
+			::rs::ref<bytes> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<bytes> as_ref() const && = delete;
+			::api::buf clone() const;
+		};
+		class slice_bytes {
+			explicit slice_bytes(::api::items<::api::view> v);
+			::rs::ref<slice_bytes> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_bytes> as_ref() const && = delete;
+			::std::vector<::api::buf> clone() const;
+		};
+		class slice_i64 {
+			explicit slice_i64(::api::slice<::std::int64_t> v);
+			::rs::ref<slice_i64> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_i64> as_ref() const && = delete;
+			::std::vector<::std::int64_t> clone() const;
+		};
+		class slice_string {
+			explicit slice_string(::api::items<::api::view> v);
+			::rs::ref<slice_string> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_string> as_ref() const && = delete;
+			::std::vector<::api::buf> clone() const;
+		};
+		class slice_u32 {
+			explicit slice_u32(::api::slice<::std::uint32_t> v);
+			::rs::ref<slice_u32> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_u32> as_ref() const && = delete;
+			::std::vector<::std::uint32_t> clone() const;
+		};
+		class string {
+			explicit string(::rs::view v);
+			::rs::ref<string> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<string> as_ref() const && = delete;
+			::api::buf clone() const;
+		};
+		class tuple_vec_u8 {
+			explicit tuple_vec_u8(const ::std::tuple<::api::buf> &v);
+			::rs::ref<tuple_vec_u8> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<tuple_vec_u8> as_ref() const && = delete;
+			::rs::ref_mut<tuple_vec_u8> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::std::tuple<::api::buf> clone() const;
+		};
+		class tuple_vec_u8_u32 {
+			explicit tuple_vec_u8_u32(const ::std::tuple<::api::buf, ::std::uint32_t> &v);
+			::rs::ref<tuple_vec_u8_u32> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<tuple_vec_u8_u32> as_ref() const && = delete;
+			::rs::ref_mut<tuple_vec_u8_u32> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::std::tuple<::api::buf, ::std::uint32_t> clone() const;
+		};
+		class u32 {
+			explicit u32(const ::std::uint32_t &v);
+			::rs::ref<u32> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<u32> as_ref() const && = delete;
+			::rs::ref_mut<u32> as_mut() & RUST2_FFI_LIFETIMEBOUND;
+			::std::uint32_t clone() const;
+		};
+		class vec_u8 {
+			explicit vec_u8(::rs::view v);
+			::rs::ref<vec_u8> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<vec_u8> as_ref() const && = delete;
+			::api::buf clone() const;
+		};
+	}
 	using Clash_after_future = ::api::future<detail::Clash_after_future_op>;
 	using Clash_tagged_future = ::api::future<detail::Clash_tagged_future_op>;
 	template <class T, bool Throws = false> using clash_Tank_awaited_future = ::api::future<detail::clash_Tank_awaited_future_op<T, Throws>>;
@@ -3128,8 +4768,19 @@ namespace api {
 	class RUST2_FFI_CONSUMABLE Json {
 		RUST2_FFI_UNCONSUMED Json(Json &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Json &operator=(Json &&other) noexcept = default;
-		static ::api::result<::api::Json, ::api::buf> parse(::api::input input_);
+		static ::api::result<::api::Json, ::api::buf> parse(::rs::argument<::api::values::str, ::rs::view> input_);
 		RUST2_FFI_CALLABLE ::api::buf to_text() const;
+	};
+}
+namespace rs::detail {
+	template <> struct ref_proxy<::api::Json> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::buf to_text() const;
+	};
+	template <> struct ref_mut_proxy<::api::Json> : ref_proxy<::api::Json> {
+		using ref_proxy<::api::Json>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
 	};
 }
 #if defined(__GNUC__) || defined(__clang__)
@@ -3162,12 +4813,10 @@ namespace api {
 		friend bool operator<=(const Instant &a_2, const Instant &b_);
 		friend bool operator>(const Instant &a_2, const Instant &b_);
 		friend bool operator>=(const Instant &a_2, const Instant &b_);
+		friend ::std::weak_ordering operator<=>(const Instant &a_2, const Instant &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Instant &a_2, const Instant &b_);
-	#endif
 }
 namespace std {
 	template <> struct hash<::api::Instant> {
@@ -3227,6 +4876,18 @@ namespace api {
 	};
 	inline bool operator==(const tls_policy_Lifetime &a_2, const tls_policy_Lifetime &b_);
 }
+namespace rs::detail {
+	template <> struct ref_proxy<::api::tls_Session> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::buf alpn() const;
+		::api::tls_policy_Lifetime lifetime() const;
+	};
+	template <> struct ref_mut_proxy<::api::tls_Session> : ref_proxy<::api::tls_Session> {
+		using ref_proxy<::api::tls_Session>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
+}
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
 #elif defined(_MSC_VER)
@@ -3259,9 +4920,7 @@ namespace api {
 	inline bool operator<=(::api::Level a_2, ::api::Level b_);
 	inline bool operator>(::api::Level a_2, ::api::Level b_);
 	inline bool operator>=(::api::Level a_2, ::api::Level b_);
-	#if defined(__cpp_lib_three_way_comparison)
 	inline ::std::weak_ordering operator<=>(::api::Level a_2, ::api::Level b_);
-	#endif
 	inline ::api::buf Level_to_string(::api::Level self);
 }
 #if defined(__GNUC__) || defined(__clang__)
@@ -3294,18 +4953,28 @@ namespace api {
 		friend bool operator<=(const Url &a_2, const Url &b_);
 		friend bool operator>(const Url &a_2, const Url &b_);
 		friend bool operator>=(const Url &a_2, const Url &b_);
+		friend ::std::weak_ordering operator<=>(const Url &a_2, const Url &b_);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::api::buf to_string() const;
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
-		static ::api::result<::api::Url, ::api::buf> parse(::api::input input_);
+		static ::api::result<::api::Url, ::api::buf> parse(::rs::argument<::api::values::str, ::rs::view> input_);
 	};
-	#if defined(__cpp_lib_three_way_comparison)
-	inline ::std::weak_ordering operator<=>(const Url &a_2, const Url &b_);
-	#endif
 }
 namespace std {
 	template <> struct hash<::api::Url> {
 		size_t operator()(const ::api::Url &value) const noexcept;
+	};
+}
+namespace rs::detail {
+	template <> struct ref_proxy<::api::Url> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::buf to_string() const;
+		::rs::buf debug() const;
+	};
+	template <> struct ref_mut_proxy<::api::Url> : ref_proxy<::api::Url> {
+		using ref_proxy<::api::Url>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
 	};
 }
 #if defined(__GNUC__) || defined(__clang__)
@@ -3319,6 +4988,11 @@ namespace std {
 #ifndef RUST2_STD_HPP_
 #define RUST2_STD_HPP_
 #include "std.h"
+#if (defined(_MSVC_LANG) && _MSVC_LANG <= 202002L) || (!defined(_MSVC_LANG) && __cplusplus <= 202002L)
+#error "rust2 requires C++23 or later"
+#endif
+#include <span>
+#include <ranges>
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -3343,16 +5017,11 @@ namespace std {
 #include <utility>
 #include <variant>
 #include <vector>
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
 #include <coroutine>
-#endif
-#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
 #include <compare>
-#endif
 #if defined(__clang__)
 #define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
 #define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
-#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
 #define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
 #define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
 #define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
@@ -3361,14 +5030,44 @@ namespace std {
 #else
 #define RUST2_FFI_OWNER(T)
 #define RUST2_FFI_POINTER(T)
-#define RUST2_FFI_LIFETIMEBOUND
 #define RUST2_FFI_CONSUMABLE
 #define RUST2_FFI_CALLABLE
 #define RUST2_FFI_CONSUMES
 #define RUST2_FFI_UNCONSUMED
 #define RUST2_FFI_MOVED_FROM
 #endif
+#if __has_cpp_attribute(clang::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
+#elif __has_cpp_attribute(msvc::lifetimebound)
+#define RUST2_FFI_LIFETIMEBOUND [[msvc::lifetimebound]]
+#else
+#define RUST2_FFI_LIFETIMEBOUND
+#endif
 namespace rs {
+	template <class T> class ref;
+	template <class T> class ref_mut {
+		ref_mut(T &owner RUST2_FFI_LIFETIMEBOUND) requires requires { owner.lend_mut_(); };
+		ref_mut(T &&) = delete;
+		ref_mut(const ref_mut &) = delete;
+		ref_mut &operator=(const ref_mut &) = delete;
+		ref_mut(ref_mut &&other) noexcept;
+		ref_mut &operator=(ref_mut &&other) noexcept;
+		detail::ref_mut_proxy<T> operator->() const noexcept;
+	};
+	template <class T> class ref {
+		ref(const T &owner RUST2_FFI_LIFETIMEBOUND) requires requires { owner.lend_ref_(); };
+		ref(const T &&) = delete;
+		ref(const ref_mut<T> &parent) requires requires { T::reborrow_(parent.get()); };
+		detail::ref_proxy<T> operator->() const noexcept;
+		auto clone() const requires requires { T::clone_ref_(raw_); };
+	};
+	template <class T, class V> class argument {
+		argument(ref<T> r);
+		argument(const ref_mut<T> &r) requires ::std::is_convertible_v<ref_mut<T>, ref<T>>;
+		argument(V v RUST2_FFI_LIFETIMEBOUND);
+		template <class... A> requires (!::std::is_reference_v<V> && ::std::is_constructible_v<V, A...>) argument(A &&...a);
+		template <class E> requires (!::std::is_reference_v<V> && ::std::is_constructible_v<V, ::std::initializer_list<E>>) argument(::std::initializer_list<E> list RUST2_FFI_LIFETIMEBOUND);
+	};
 	using u128 = ::std_u128;
 	using duration = ::std_duration;
 	using ipv4_addr = ::std_ipv4_addr;
@@ -3386,16 +5085,16 @@ namespace rs {
 	class buf;
 	class input;
 	template <class T> class borrow {
-		explicit borrow(T &object) noexcept : object_(object);
+		explicit borrow(T &object) noexcept;
 		borrow(const borrow &) = delete;
 		borrow &operator=(const borrow &) = delete;
 		T *operator->() const noexcept;
 	};
 	class RUST2_FFI_POINTER(::std::uint8_t) view {
-		view() noexcept : data_(detail::bytes(nullptr, 0)), size_(0);
-		view(const void *data, ::std::size_t size) noexcept : data_(detail::bytes(data, size)), size_(size);
-		view(const char *text) noexcept : view(text, ::std::strlen(text));
-		template <class R, class = ::std::enable_if_t<sizeof(*::std::declval<const R &>().data()) == 1 && !::std::is_pointer_v<::std::decay_t<R>>>, class = decltype(::std::declval<const R &>().size())> view(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : view(range.data(), range.size());
+		view() noexcept;
+		view(const void *data, ::std::size_t size) noexcept;
+		view(const char *text) noexcept;
+		template <class R, class = ::std::enable_if_t<sizeof(*::std::declval<const R &>().data()) == 1 && !::std::is_pointer_v<::std::decay_t<R>>>, class = decltype(::std::declval<const R &>().size())> view(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept;
 		const ::std::uint8_t *data() const noexcept;
 		::std::size_t size() const noexcept;
 		bool empty() const noexcept;
@@ -3404,11 +5103,11 @@ namespace rs {
 		::std::string_view str() const noexcept;
 	};
 	class static_bytes {
-		explicit static_bytes(view bytes) : bytes_(bytes.begin(), bytes.end());
+		explicit static_bytes(view bytes);
 		::std_static_bytes raw() const noexcept;
 	};
 	class static_str {
-		explicit static_str(view text) : bytes_(text);
+		explicit static_str(view text);
 		::std_static_str raw() const noexcept;
 	};
 	#if defined(__GNUC__) && !defined(__clang__)
@@ -3416,11 +5115,11 @@ namespace rs {
 	#pragma GCC diagnostic ignored "-Winit-list-lifetime"
 	#endif
 	template <class T> class RUST2_FFI_POINTER(T) slice {
-		slice() noexcept : data_(nullptr), size_(0);
-		slice(const T *data, ::std::size_t size) noexcept : data_(data), size_(size);
-		template <::std::size_t N> slice(const T (&array RUST2_FFI_LIFETIMEBOUND)[N]) noexcept : data_(array), size_(N);
-		slice(::std::initializer_list<T> list RUST2_FFI_LIFETIMEBOUND) noexcept : data_(list.begin()), size_(list.size());
-		template <class R, class = ::std::enable_if_t<::std::is_same_v< ::std::remove_cv_t<::std::remove_pointer_t<decltype(::std::declval<const R &>().data())>>, T>>, class = decltype(::std::declval<const R &>().size())> slice(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : data_(range.data()), size_(range.size());
+		slice() noexcept;
+		slice(const T *data, ::std::size_t size) noexcept;
+		template <::std::size_t N> slice(const T (&array RUST2_FFI_LIFETIMEBOUND)[N]) noexcept;
+		slice(::std::initializer_list<T> list RUST2_FFI_LIFETIMEBOUND) noexcept;
+		template <class R, class = ::std::enable_if_t<::std::is_same_v< ::std::remove_cv_t<::std::remove_pointer_t<decltype(::std::declval<const R &>().data())>>, T>>, class = decltype(::std::declval<const R &>().size())> slice(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept;
 		const T *data() const noexcept;
 		::std::size_t size() const noexcept;
 		bool empty() const noexcept;
@@ -3432,9 +5131,9 @@ namespace rs {
 	#endif
 	class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
 		buf() noexcept;
-		explicit buf(view bytes) : buf();
-		buf(const buf &other) : buf();
-		buf(buf &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr}));
+		explicit buf(view bytes);
+		buf(const buf &other);
+		buf(buf &&other) noexcept;
 		buf &operator=(const buf &other);
 		buf &operator=(buf &&other) noexcept;
 		~buf();
@@ -3448,18 +5147,18 @@ namespace rs {
 		friend bool operator!=(const buf &a, const buf &b) noexcept;
 	};
 	class input {
-		input(const char *text) noexcept : input(view(text));
+		input(const char *text) noexcept;
 		template <class R, class = ::std::enable_if_t<::std::is_constructible_v<view, const R &> && !::std::is_pointer_v<::std::decay_t<R>>>> input(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept;
 		input(buf &&bytes) noexcept;
-		input(input &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr})), held_(::std::move(other.held_));
+		input(input &&other) noexcept;
 		input(const input &) = delete;
 		input &operator=(const input &) = delete;
 		input &operator=(input &&) = delete;
 		~input();
 	};
 	template <class T> class RUST2_FFI_POINTER(T) items {
-		items(const ::std::vector<T> &vector RUST2_FFI_LIFETIMEBOUND) noexcept : data_(vector.data()), size_(vector.size());
-		items(::std::initializer_list<T> list) : converted_(list), data_(converted_.data()), size_(converted_.size());
+		items(const ::std::vector<T> &vector RUST2_FFI_LIFETIMEBOUND) noexcept;
+		items(::std::initializer_list<T> list);
 		template <class R, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<R>, ::std::vector<T>> && !::std::is_same_v<::std::decay_t<R>, items> && detail::lasting<const R, T> && ::std::is_convertible_v<decltype(*::std::begin(::std::declval<const R &>())), T>>> items(const R &range RUST2_FFI_LIFETIMEBOUND);
 		template <class U, class = ::std::enable_if_t<!::std::is_same_v<U, T> && ::std::is_convertible_v<U &&, T>>> items(::std::vector<U> &&vector RUST2_FFI_LIFETIMEBOUND);
 		items(const items &) = delete;
@@ -3472,7 +5171,7 @@ namespace rs {
 	};
 	template <class T> class taken {
 		taken() noexcept = default;
-		taken(::std::vector<T> &&vector) noexcept : items_(::std::move(vector));
+		taken(::std::vector<T> &&vector) noexcept;
 		template <class R, class = ::std::enable_if_t<!::std::is_reference_v<R> && !::std::is_same_v<R, ::std::vector<T>> && !::std::is_same_v<R, taken> && detail::lasting<R, T> && ::std::is_convertible_v<decltype(::std::move(*::std::begin(::std::declval<R &>()))), T>>> taken(R &&range RUST2_FFI_LIFETIMEBOUND);
 		T *begin() noexcept;
 		T *end() noexcept;
@@ -3509,20 +5208,20 @@ namespace rs {
 	template <class T> class option : public ::std::optional<T> {
 		using ::std::optional<T>::optional;
 		option() noexcept = default;
-		option(const ::std::optional<T> &value) : ::std::optional<T>(value);
-		option(::std::optional<T> &&value) : ::std::optional<T>(::std::move(value));
+		option(const ::std::optional<T> &value);
+		option(::std::optional<T> &&value);
 	};
 	class non_zero_u128 {
-		explicit non_zero_u128(u128 value) noexcept : value_(value);
+		explicit non_zero_u128(u128 value) noexcept;
 		u128 get() const noexcept;
 	};
 	class non_zero_i128 {
-		explicit non_zero_i128(i128 value) noexcept : value_(value);
+		explicit non_zero_i128(i128 value) noexcept;
 		i128 get() const noexcept;
 	};
 	class waker {
-		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f) : node_(new callable<F>(::std::move(f)));
-		waker(const waker &other) noexcept : node_(other.node_);
+		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f);
+		waker(const waker &other) noexcept;
 		waker &operator=(const waker &other) noexcept;
 		~waker();
 		void wake() const noexcept;
@@ -3531,13 +5230,13 @@ namespace rs {
 	class task;
 	class [[nodiscard]] task {
 		task() noexcept = default;
-		task(task &&other) noexcept : node_(::std::exchange(other.node_, nullptr));
+		task(task &&other) noexcept;
 		task &operator=(task &&other) noexcept;
 		~task();
 	};
 	template <class Op> class [[nodiscard]] future {
 		using output = typename Op::output;
-		future(future &&other) noexcept : raw_(::std::exchange(other.raw_, nullptr)), last_(::std::exchange(other.last_, nullptr));
+		future(future &&other) noexcept;
 		future &operator=(future &&other) noexcept;
 		~future();
 		poll_t<output> poll(const waker &w);

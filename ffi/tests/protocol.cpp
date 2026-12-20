@@ -42,6 +42,7 @@ struct slot {
 	std::optional<api::Local> local;
 	std::optional<api::Meters> meters;
 	std::optional<api::Meter> meter;
+	std::optional<rs::ref<api::Meter>> lent;
 	std::optional<api::Counter_plus_later_future> plus_later;
 	std::optional<api::Tally_bump_later_future> bump_later;
 	std::optional<api::Local_later_future> local_later;
@@ -92,6 +93,7 @@ void free_slot(slot &s) {
 	s.local.reset();
 	s.meters.reset();
 	s.meter.reset();
+	s.lent.reset();
 	s.plus_later.reset();
 	s.bump_later.reset();
 	s.local_later.reset();
@@ -142,10 +144,13 @@ void run(step &st) {
 	else if (op == "local_share") slots[a].local.emplace(slots[b].local->share());
 	else if (op == "local_later") slots[a].local_later.emplace(slots[b].local->later());
 	else if (op == "meters_new") slots[a].meters.emplace(api::Meters::new_());
-	else if (op == "meters_first") slots[a].meter.emplace(slots[b].meters->first());
+	else if (op == "meters_first") slots[a].lent.emplace(slots[b].meters->first());
 	else if (op == "meters_clear") slots[a].meters->clear();
 	else if (op == "meter_new") slots[a].meter.emplace(api::Meter::default_());
-	else if (op == "meter_add") st.out = value(slots[a].meter->add(static_cast<std::uint64_t>(b)));
+	else if (op == "meter_add") {
+		auto n = static_cast<std::uint64_t>(b);
+		st.out = value(slots[a].lent ? (*slots[a].lent)->add(n) : slots[a].meter->add(n));
+	}
 	else if (op == "meter_reset") slots[a].meter->reset();
 	else if (op == "free") free_slot(slots[a]);
 	else if (op == "poll") {

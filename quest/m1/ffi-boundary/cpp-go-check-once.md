@@ -26,7 +26,3 @@ Implementation:
 - **Baseline lock & verification:**
   - Bump `abi::RULES` and extend `lock.rs::breaks` so pre-change baselines report breaks on affected C++ and Go signatures (as rules 6 does for interned inputs).
   - Update `ffi/README.md`, `ffi/{cpp,go}/surface/`, and differential/compile-fail tests in C++ (GCC, Clang, MSVC, including `-fno-exceptions -fno-rtti`) and Go proving invalid inputs fail at wrapper construction and valid wrappers round-trip losslessly.
-
-## Required
-
-- [C++23 floor, Ref/RefMut, and implicit owned-handle borrows](/quest/m1/ffi-native-surfaces/cpp23.md) - lands the C++23 floor and `std_ref` migration in `rust2-cpp` before adding C++23 `consteval` check-once wrappers

@@ -21,6 +21,7 @@ class Marker {
 	template <class F> friend void ::api::detail::spawn(Marker &, F);
 
 public:
+	Marker(T &v) requires requires { v.lend(); } : raw_(v.lend()) {}
 	friend bool operator<(const Marker &a, const Marker &b);
 	Marker(Marker &&other) noexcept = default;
 	Marker &operator=(Marker &&other) noexcept = default;
@@ -51,6 +52,7 @@ namespace api {
 	class Marker {
 		friend bool operator!=(const Marker &a, const Marker &b);
 		template <class F> friend bool operator<=(const Marker &a, F b);
+		Marker(T &v) requires requires { v.lend(); };
 		friend bool operator<(const Marker &a, const Marker &b);
 		Marker(Marker &&other) noexcept = default;
 		Marker &operator=(Marker &&other) noexcept = default;

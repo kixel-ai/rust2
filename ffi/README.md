@@ -917,7 +917,7 @@ language's spelling, runtime, and tests.
 
 ## C++
 
-`<prefix>.hpp` is header-only C++ over the C header, for C++17, 20, and 23, with
+`<prefix>.hpp` is header-only C++ over the C header, for C++23, with
 exceptions and RTTI on or off: it throws nothing of its own, only rethrowing an exception a
 C++ input future raised, and reads no type information. It
 includes a header per crate whose items the facade exports, `<prefix>/<crate>.hpp`, which
@@ -959,7 +959,7 @@ operations carry what the executor needs of its library's threads.
   calls `_free`, so they move and never copy, and a `Clone` type's `clone()` crosses into
   Rust for a value of its own. A type implementing `Hash` has `hash()`, Rust's, by which
   `std::hash` hashes it. Every type implementing `PartialOrd` has `<`, `<=`, `>`, and `>=`,
-  through Rust's `partial_cmp`, and from C++20 `<=>`: a `std::weak_ordering` through `cmp`
+  through Rust's `partial_cmp`, and `<=>`: a `std::weak_ordering` through `cmp`
   with `Ord`, since Rust's `Equal` promises agreement with `==` alone, and else a
   `std::partial_ordering`. A type whose copies may share one value, by the rule below,
   owns it through a `std::shared_ptr` instead: a copy shares the handle without crossing
@@ -972,11 +972,20 @@ operations carry what the executor needs of its library's threads.
   to an object is C++'s own undefined behavior. Under Clang with `-Wconsumed`, such a call
   on a local is a compile error: each class carries Clang's typestate attributes, behind
   macros other compilers see as empty. The abort stays for a move Clang cannot see, as
-  through a reference. Under `-Wdangling`, a view of a temporary `buf` is a compile
-  error through `[[clang::lifetimebound]]`; an object lent from a receiver keeps its
-  run-time check, since Clang does not track a returned handle class.
-  No export keeps a view or reference past its call, so none carries
-  `[[clang::lifetime_capture_by]]`; the first that does adds it.
+  through a reference. Lifetime annotations let Clang diagnose a view of a temporary
+  `buf` or a loan saved from a temporary receiver under `-Wdangling`. The runtime
+  checks the lender on every use, including where the compiler cannot track it.
+  Object lvalues convert directly to shared loans, and mutable lvalues to mutable
+  loans. Temporaries are rejected. A shared reborrow of a mutable loan expires
+  when the parent mutates the value, and destroying the owner invalidates its loans.
+  A checked `rs::ref<T>` or `rs::ref_mut<T>` uses the C ABI's typed `_ref` twins. Its
+  `operator->()` returns a short-lived proxy that forwards each method through the checked
+  twin, so no C++ pointer is ever formed from Rust storage. Shared proxies expose only
+  `&self` methods and mutable proxies add `&mut self` methods. Copying an `rs::ref<T>`
+  shares the loan. Use `clone()` for an independent object where Rust permits it.
+  An `rs::ref_mut<T>` is move-only. Pass it directly to calls or convert it to a shared
+  loan without consuming it. Transfer it with `auto next = std::move(loan);`.
+  Using the old handle to call a method, pass an argument or reborrow aborts.
   An `Arc<T>` of an object is its class. One returned owns a handle sharing the `Arc`,
   which a `&mut self` or `self` call aborts on, as an `Arc` lends its value only shared. One
   taken is lent as a `const T &`, which the call leaves to its caller: Rust shares the `Arc`
@@ -1013,9 +1022,22 @@ operations carry what the executor needs of its library's threads.
   a `&mut self` method of it or of a record is not `const`, and assigns `*this` what Rust
   wrote back; an enum's takes `E &self`, which it assigns likewise.
 - [Interned inputs](#interned-inputs) take `rs::static_str` and `rs::static_bytes` instead of the ordinary text and byte types below.
-- **Bytes** are passed as a `view`, which any contiguous bytes convert to, and returned as
+- **Borrowed values** use move-only owners in the export's `values` namespace.
+  For example, `api::values::Label label(native);` copies a record into stable Rust
+  storage. A conversion holding handles requires an rvalue and consumes the handles.
+  Pass `label.as_ref()` for a shared loan or `label.as_mut()` for a mutable one.
+  Mutations stay in Rust storage. Use `label.clone()` to read back an independent
+  native value when Rust supports cloning. An eligible synchronous shared input
+  accepts either a call-scoped view or the matching loan, independently of the other
+  inputs. Each view must stay valid and unchanged through return, including callbacks.
+  Borrowed returns keep their lenders' checks, including inside options, tuples and
+  errors. Sized `Copy + 'static` returns cross as copies. Text and byte slices use
+  `values::str` and `values::slice_u8`, distinct from `values::string`,
+  `values::vec_u8` and `values::bytes`. For instance, with `api::values::str words("one two");`,
+  `api::first_word(words.as_ref()).clone()` copies the returned text into a `buf`.
+- **Owned bytes** are passed as an `input`, which any contiguous bytes convert to, and returned as
   a `buf`, which owns Rust's buffer without a copy, so it outlives the object it came
-  from. From C++20, either converts to `std::span<const std::uint8_t>`. A `view` or span
+  from. Both `buf` and `view` convert to `std::span<const std::uint8_t>`. A `view` or span
   lives only as long as the bytes it views, and a `view` lent to a callback only for the
   call; reading one past that is C++'s own undefined behavior, which Clang's `-Wdangling`
   refuses for a view or `str()` of a temporary `buf`, and from Clang 23 `-Wlifetime-safety`
@@ -1031,7 +1053,7 @@ operations carry what the executor needs of its library's threads.
   parameter of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, as
   `&[f32]` or `Vec<u64>`, is a `slice<T>`, which Rust reads in place and copies only if it
   keeps it: a pointer and a count, or any contiguous range of `T`, such as a
-  `std::vector`, a `std::array`, a C array, a braced list, or from C++20 a
+  `std::vector`, a `std::array`, a C array, a braced list, or a
   `std::span<const T>`, which it converts back to. One whose
   items hold bytes is taken as `items` of `view`s, which points into a `std::vector` of them
   in place and converts any other range whose items convert and outlive the call, such as a
@@ -1076,7 +1098,7 @@ operations carry what the executor needs of its library's threads.
   a `task` that cancels when destroyed, after which the callback has finished or never
   runs and the executor is never called again: a `task` dropped before its executor starts
   the job never runs, though one dropped at once may lose that race to an executor on
-  another thread; and from C++20, `co_await std::move(f).via(exec)` resumes the coroutine
+  another thread; and `co_await std::move(f).via(exec)` resumes the coroutine
   on the executor. An executor is any callable taking a `void()` job to run once, later, on any
   thread: never inline, since a wake may come from inside Rust. Each wake that lands while
   the future polls polls it again, and a future has one poller at a time, since awaiting
@@ -2587,8 +2609,7 @@ drops across a collection nor race first use run in one process, the transcript 
 process of its own.
 `tests/api.c` runs the script through the C, and its transcript must match the native one
 line for line; then it breaks each runtime check, which must abort with its message. `tests/api.cpp`
-runs the script through the C++ header at C++17, 20, and 23, with exceptions and RTTI off
-at 17 and 23, builds it under Clang's `-Wconsumed -Wdangling -Werror`, each case of
+runs the script through the C++ header at C++23, with exceptions and RTTI on and off, builds it under Clang's `-Wconsumed -Wdangling -Werror`, each case of
 `tests/api_strict.cpp` failing there, then checks its futures: a wake that lands during a poll, a cancel between a
 wake and its poll that loses nothing, and a coroutine resumed or destroyed. `tests/api.kt`
 runs the script through the Kotlin on the JVM under CheckJNI, where a warning fails it, checks its futures the same way, that a call
@@ -2739,7 +2760,7 @@ client to publish, polls its driver until the origin's last owner drops, reads a
 sets and reads a field of the catalog lent to C through `catalog::Producer::mutate`, and
 serves a broadcast from a moq-tokio server bound to port 0 to a client that reads it over
 QUIC, both on moq-tokio's fallback runtime, whose threads wake C's. `moq/moq.cpp` does the
-same through the C++ header, short of the catalog's field, at C++17 without exceptions or
+same through the C++ header, short of the catalog's field, at C++23 without exceptions or
 RTTI, as OBS builds it, serving on an executor's thread and blocking on each read, and
 `moq/moq.kt` through the Kotlin, serving in a coroutine and suspending on each read,
 `moq/moq.py` through the Python, running the origin's driver and the server as asyncio

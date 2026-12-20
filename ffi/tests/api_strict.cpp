@@ -54,8 +54,8 @@ void broken() {
 	});
 #elif CASE == 7
 	// A view of a temporary buffer, and its text: both dangle at the semicolon.
-	api::view name = api::Counter::new_("c", 0).name();
-	std::string_view text = api::Counter::new_("c", 0).name().str();
+	api::view name = api::Counter::new_("c", 0).name().clone();
+	std::string_view text = api::Counter::new_("c", 0).name().clone().str();
 	(void)name;
 	(void)text;
 #elif CASE == 8
@@ -102,11 +102,15 @@ void broken() {
 	// A failure dropped unseen.
 	api::Counter c = api::Counter::new_("c", 0);
 	c.add(1);
+#elif CASE == 13
+	// A loan from a temporary owner cannot be used after the semicolon.
+	auto loan = api::Counter::new_("c", 0).name();
+	(void)loan.clone();
 #elif CASE == 12
 	// A view of a buffer kept past the buffer, across statements.
 	api::view name;
 	{
-		api::buf bytes = api::Counter::new_("c", 0).name();
+		api::buf bytes = api::Counter::new_("c", 0).name().clone();
 		name = bytes;
 	}
 	(void)name.size();
