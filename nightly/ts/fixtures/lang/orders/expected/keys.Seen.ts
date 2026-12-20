@@ -10,18 +10,28 @@ export function eq$cmp_PartialEq(self: Seen, other: Seen): boolean {
 		return false;
 	}
 	if (self.tag === "Hop") {
-		return rs.eqOption(Hop.eq$cmp_PartialEq)(self._0, (other as { tag: "Hop"; _0: Hop.Hop | undefined })._0);
+		const __self0: Hop.Hop | undefined = self._0;
+		const __arg10: Hop.Hop | undefined = (other as { tag: "Hop"; _0: Hop.Hop | undefined })._0;
+		return rs.eqOption(Hop.eq$cmp_PartialEq)(__self0, __arg10);
 	}
 	if (self.tag === "Twice") {
-		return Horizon.eq$cmp_PartialEq(self._0, (other as { tag: "Twice"; _0: Horizon.Horizon })._0);
+		const __self02: Horizon.Horizon = self._0;
+		const __arg102: Horizon.Horizon = (other as { tag: "Twice"; _0: Horizon.Horizon })._0;
+		return Horizon.eq$cmp_PartialEq(__self02, __arg102);
 	}
 	if (self.tag === "Text") {
-		return self._0 === (other as { tag: "Text"; _0: string })._0;
+		const __self03: string = self._0;
+		const __arg103: string = (other as { tag: "Text"; _0: string })._0;
+		return __self03 === __arg103;
 	}
 	if (self.tag === "Name") {
-		return Name.eq$cmp_PartialEq(self._0, (other as { tag: "Name"; _0: Name.Name })._0);
+		const __self04: Name.Name = self._0;
+		const __arg104: Name.Name = (other as { tag: "Name"; _0: Name.Name })._0;
+		return Name.eq$cmp_PartialEq(__self04, __arg104);
 	}
-	return Hop.eq$cmp_PartialEq(self._0, (other as { tag: "Mut"; _0: Hop.Hop })._0);
+	const __self05: Hop.Hop = self._0;
+	const __arg105: Hop.Hop = (other as { tag: "Mut"; _0: Hop.Hop })._0;
+	return Hop.eq$cmp_PartialEq(__self05, __arg105);
 }
 
 export function partialCmp$cmp_PartialOrd(self: Seen, other: Seen): rs.Ordering | undefined {
@@ -31,22 +41,32 @@ export function partialCmp$cmp_PartialOrd(self: Seen, other: Seen): rs.Ordering 
 export function cmp$cmp_Ord(self: Seen, other: Seen): rs.Ordering {
 	if (self.tag === "Hop") {
 		if (other.tag === "Hop") {
-			return rs.cmpOption(Hop.cmp$cmp_Ord)(self._0, other._0);
+			const __self0: Hop.Hop | undefined = self._0;
+			const __arg10: Hop.Hop | undefined = other._0;
+			return rs.cmpOption(Hop.cmp$cmp_Ord)(__self0, __arg10);
 		}
 	} else if (self.tag === "Twice") {
 		if (other.tag === "Twice") {
-			return Horizon.cmp$cmp_Ord(self._0, other._0);
+			const __self02: Horizon.Horizon = self._0;
+			const __arg102: Horizon.Horizon = other._0;
+			return Horizon.cmp$cmp_Ord(__self02, __arg102);
 		}
 	} else if (self.tag === "Text") {
 		if (other.tag === "Text") {
-			return rs.cmpStr(self._0, other._0);
+			const __self03: string = self._0;
+			const __arg103: string = other._0;
+			return rs.cmpStr(__self03, __arg103);
 		}
 	} else if (self.tag === "Name") {
 		if (other.tag === "Name") {
-			return Name.cmp$cmp_Ord(self._0, other._0);
+			const __self04: Name.Name = self._0;
+			const __arg104: Name.Name = other._0;
+			return Name.cmp$cmp_Ord(__self04, __arg104);
 		}
 	} else if (other.tag === "Mut") {
-		return Hop.cmp$cmp_Ord(self._0, other._0);
+		const __self05: Hop.Hop = self._0;
+		const __arg105: Hop.Hop = other._0;
+		return Hop.cmp$cmp_Ord(__self05, __arg105);
 	}
 	const _21: rs.isize = { Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[self.tag];
 	const _23: rs.isize = { Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[other.tag];
@@ -57,15 +77,20 @@ export function hash$Hash_hash_DefaultHasher(self: Seen, state: rs.Hasher): void
 	const _5: rs.isize = { Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[self.tag];
 	rs.hashIsize(_5, state);
 	if (self.tag === "Hop") {
-		rs.hashOption(Hop.hash$Hash_hash_DefaultHasher as (a0: Hop.Hop, a1: rs.Hasher) => undefined)(self._0, state);
+		const __self0: Hop.Hop | undefined = self._0;
+		rs.hashOption(Hop.hash$Hash_hash_DefaultHasher as (a0: Hop.Hop, a1: rs.Hasher) => undefined)(__self0, state);
 	} else if (self.tag === "Twice") {
-		Horizon.hash$Hash_hash_DefaultHasher(self._0, state);
+		const __self02: Horizon.Horizon = self._0;
+		Horizon.hash$Hash_hash_DefaultHasher(__self02, state);
 	} else if (self.tag === "Text") {
-		rs.hashStr(self._0, state);
+		const __self03: string = self._0;
+		rs.hashStr(__self03, state);
 	} else if (self.tag === "Name") {
-		Name.hash$Hash_hash_DefaultHasher(self._0, state);
+		const __self04: Name.Name = self._0;
+		Name.hash$Hash_hash_DefaultHasher(__self04, state);
 	} else {
-		Hop.hash$Hash_hash_DefaultHasher(self._0, state);
+		const __self05: Hop.Hop = self._0;
+		Hop.hash$Hash_hash_DefaultHasher(__self05, state);
 	}
 }
 

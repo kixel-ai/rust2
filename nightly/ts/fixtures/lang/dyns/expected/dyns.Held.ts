@@ -37,7 +37,8 @@ export function area$dyns_Shape(self: Held): rs.u32 {
 	if (self.tag === "Empty") {
 		return 0;
 	}
-	return Noisy.area$dyns_Shape(self._0);
+	const n: Noisy.Noisy = self._0;
+	return Noisy.area$dyns_Shape(n);
 }
 
 export function grow$dyns_Shape(self: rs.Place<Held>, by: rs.u8): void {

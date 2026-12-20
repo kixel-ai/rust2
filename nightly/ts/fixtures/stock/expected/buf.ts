@@ -19,7 +19,7 @@ import * as UninitSlice from "./bytes/buf/uninit_slice.UninitSlice.ts";
 import { remaining$bytes_Buf_collections_VecDeque_u8 as vec_deque_remaining$bytes_Buf_collections_VecDeque_u8, chunk$bytes_Buf_collections_VecDeque_u8 as vec_deque_chunk$bytes_Buf_collections_VecDeque_u8, chunksVectored$bytes_Buf_collections_VecDeque_u8 as vec_deque_chunksVectored$bytes_Buf_collections_VecDeque_u8, advance$bytes_Buf_collections_VecDeque_u8 as vec_deque_advance$bytes_Buf_collections_VecDeque_u8 } from "./bytes/buf/vec_deque.ts";
 import type * as TryGetError from "./bytes.TryGetError.ts";
 import { then$0abhnvu } from "./core/bool.ts";
-import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, clone$1i3gmk3 as option_clone$1i3gmk3 } from "./core/option.ts";
+import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, clone$16vt9hu as option_clone$16vt9hu } from "./core/option.ts";
 import { map$0k1jh3s as result_map$0k1jh3s, map$0l627mt as result_map$0l627mt, map$10ekvbu as result_map$10ekvbu } from "./core/result.ts";
 
 /**
@@ -286,7 +286,8 @@ export function bytesMut(data: rs.ByteSlice, out: rs.ByteVec): void {
 						const _273: rs.usize = rs.usizeRem(n, 3);
 						if (_273 === 0) {
 							const _276: rs.usize = rs.usizeDiv(n, 3);
-							const _275: rs.usize = rs.usizeRem(_276, rs.usizeAdd(_268.v.length, 1));
+							const _280: rs.ByteSlice = _268.v;
+							const _275: rs.usize = rs.usizeRem(_276, rs.usizeAdd(_280.length, 1));
 							rs.bytesTruncate(_268, _275);
 							continue;
 						}
@@ -294,7 +295,8 @@ export function bytesMut(data: rs.ByteSlice, out: rs.ByteVec): void {
 							rs.bytesTruncate(_268, 0);
 							continue;
 						}
-						const _283: rs.u8 = rs.bytesIsUnique(_268.v) ? 1 : 0;
+						const _285: rs.ByteSlice = _268.v;
+						const _283: rs.u8 = rs.bytesIsUnique(_285) ? 1 : 0;
 						rs.byteVecPush(out, _283);
 						continue;
 					}
@@ -2858,7 +2860,7 @@ export function reclaims(data: rs.ByteSlice, out: rs.ByteVec): void {
 		tail.v = _37;
 		const _42: rs.ByteSlice = rs.bytesMutFreeze(head);
 		frozen.v = _42;
-		clone.v = option_clone$1i3gmk3(frozen.v);
+		clone.v = option_clone$16vt9hu(frozen.v);
 		if ((kept & 1) === 0) {
 			const taken = tail.v;
 			tail.v = undefined;

@@ -78,11 +78,12 @@ export function andThen$0aihctc(self: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.It
 	return f(x);
 }
 
-export function clone$0s9vmo9(self: rs.WatchReceiver<Item.Item> | undefined): rs.WatchReceiver<Item.Item> | undefined {
+export function clone$0ntymds(self: rs.WatchReceiver<Item.Item> | undefined): rs.WatchReceiver<Item.Item> | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.watchReceiverClone(self);
+	const x: rs.WatchReceiver<Item.Item> = self;
+	return rs.watchReceiverClone(x);
 }
 
 //# sourceMappingURL=option.ts.map

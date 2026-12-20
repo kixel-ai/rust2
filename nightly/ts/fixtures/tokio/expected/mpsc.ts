@@ -594,9 +594,11 @@ export function stepRun(s: mpsc_State.State, op: rs.u8, arg: rs.u8): void {
 				if (_442 !== undefined) {
 					const tx14: mpsc_Tx.Tx = _442;
 					if (tx14.tag === "Bounded") {
-						_449 = { tag: "Bounded", _0: rs.mpscDowngrade(tx14._0) } as Weak.Weak;
+						const tx15: rs.MpscSender<Item.Item> = tx14._0;
+						_449 = { tag: "Bounded", _0: rs.mpscDowngrade(tx15) } as Weak.Weak;
 					} else {
-						_449 = { tag: "Unbounded", _0: rs.mpscDowngrade(tx14._0) } as Weak.Weak;
+						const tx16: rs.MpscSender<Item.Item> = tx14._0;
+						_449 = { tag: "Unbounded", _0: rs.mpscDowngrade(tx16) } as Weak.Weak;
 					}
 					s.weaks.items.push(_449 as Weak.Weak | undefined);
 					drop$mpsc_Tx(tx14);
@@ -606,7 +608,8 @@ export function stepRun(s: mpsc_State.State, op: rs.u8, arg: rs.u8): void {
 				const _456: Weak.Weak | undefined | rs.None = rs.sliceLast(_457, rs.None);
 				if (_456 !== rs.None) {
 					if (_456 !== undefined) {
-						const _463: Weak.Weak = Weak.clone$Clone(_456);
+						const weak: Weak.Weak = _456;
+						const _463: Weak.Weak = Weak.clone$Clone(weak);
 						if (_463.tag === "Bounded") {
 							const w: rs.MpscWeakSender<Item.Item> = _463._0;
 							const _466: rs.MpscSender<Item.Item> | undefined = rs.mpscUpgrade(w);
@@ -973,8 +976,8 @@ export class stepRunFuture$closure4 {
 			rs.drop(this.#awaitee);
 			if (_3.ok) {
 				if (!((this.#arg & 128) === 0)) {
-					const permit2: rs.MpscPermit<Item.Item> = _3.value;
-					permit2[Symbol.dispose]();
+					const permit3: rs.MpscPermit<Item.Item> = _3.value;
+					permit3[Symbol.dispose]();
 					_39 = rs.stringFrom("reserved and dropped");
 				} else {
 					const permit: rs.MpscPermit<Item.Item> = _3.value;
@@ -1192,11 +1195,13 @@ export class stepRunFuture$closure8 {
 			b1: {
 				if (this.#state === 0) {
 					if (this.#tx.tag === "Bounded") {
-						const _7: rs.Future<undefined> = rs.mpscClosed(this.#tx._0);
+						const tx: rs.MpscSender<Item.Item> = this.#tx._0;
+						const _7: rs.Future<undefined> = rs.mpscClosed(tx);
 						this.#awaitee = _7;
 						break b1;
 					}
-					const _18: rs.Future<undefined> = rs.mpscClosed(this.#tx._0);
+					const tx2: rs.MpscSender<Item.Item> = this.#tx._0;
+					const _18: rs.Future<undefined> = rs.mpscClosed(tx2);
 					this.#awaitee = _18;
 				} else if (this.#state === 1) {
 					rs.asyncFnResumed();
@@ -1236,11 +1241,12 @@ export function state(s: mpsc_State.State): void {
 	if (_3 !== undefined) {
 		const tx: mpsc_Tx.Tx = _3;
 		if (tx.tag === "Bounded") {
-			const _18: boolean = rs.mpscIsClosed(tx._0);
-			const _20: rs.usize = rs.mpscCapacity(tx._0);
-			const _22: rs.usize = rs.mpscMaxCapacity(tx._0);
-			const _24: rs.usize = rs.mpscStrongCount(tx._0);
-			const _26: rs.usize = rs.mpscWeakCount(tx._0);
+			const tx2: rs.MpscSender<Item.Item> = tx._0;
+			const _18: boolean = rs.mpscIsClosed(tx2);
+			const _20: rs.usize = rs.mpscCapacity(tx2);
+			const _22: rs.usize = rs.mpscMaxCapacity(tx2);
+			const _24: rs.usize = rs.mpscStrongCount(tx2);
+			const _26: rs.usize = rs.mpscWeakCount(tx2);
 			const _28: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_18, f);
 			const _29: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_20, f);
 			const _30: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_22, f);
@@ -1251,9 +1257,10 @@ export function state(s: mpsc_State.State): void {
 			const _11: string = _13.v;
 			rs.stringPushStr(line, _11);
 		} else {
-			const _44: boolean = rs.mpscIsClosed(tx._0);
-			const _46: rs.usize = rs.mpscStrongCount(tx._0);
-			const _48: rs.usize = rs.mpscWeakCount(tx._0);
+			const tx3: rs.MpscSender<Item.Item> = tx._0;
+			const _44: boolean = rs.mpscIsClosed(tx3);
+			const _46: rs.usize = rs.mpscStrongCount(tx3);
+			const _48: rs.usize = rs.mpscWeakCount(tx3);
 			const _50: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_44, f);
 			const _51: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_46, f);
 			const args15 = [_50, _51, (f: rs.Formatter) => rs.usizeDisplay(_48, f)];
@@ -1268,7 +1275,8 @@ export function state(s: mpsc_State.State): void {
 				if (_55.tag === "Bounded") {
 					const other: rs.MpscSender<Item.Item> = _55._0;
 					if (tx.tag === "Bounded") {
-						const part = rs.mpscSameChannel(tx._0, other);
+						const tx4: rs.MpscSender<Item.Item> = tx._0;
+						const part = rs.mpscSameChannel(tx4, other);
 						const args17 = [(f: rs.Formatter) => rs.fmtBool(part, f)];
 						const _67: rs.String = rs.fmtFormat([" same ", args17[0]]);
 						const _66: rs.String = _67;
@@ -1292,8 +1300,9 @@ export function state(s: mpsc_State.State): void {
 	const _78: Weak.Weak | undefined | rs.None = rs.sliceLast(_79, rs.None);
 	if (_78 !== rs.None) {
 		if (_78 !== undefined) {
-			if (_78.tag === "Bounded") {
-				const w: rs.MpscWeakSender<Item.Item> = _78._0;
+			const weak: Weak.Weak = _78;
+			if (weak.tag === "Bounded") {
+				const w: rs.MpscWeakSender<Item.Item> = weak._0;
 				const _94: rs.usize = rs.mpscStrongCount(w);
 				const _96: rs.usize = rs.mpscWeakCount(w);
 				const _99: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_94, f);
@@ -1304,7 +1313,7 @@ export function state(s: mpsc_State.State): void {
 				const _87: string = _89.v;
 				rs.stringPushStr(line, _87);
 			} else {
-				const w2: rs.MpscWeakSender<Item.Item> = _78._0;
+				const w2: rs.MpscWeakSender<Item.Item> = weak._0;
 				const _113: rs.usize = rs.mpscStrongCount(w2);
 				const _115: rs.usize = rs.mpscWeakCount(w2);
 				const _118: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_113, f);
@@ -1323,13 +1332,14 @@ export function state(s: mpsc_State.State): void {
 	const _124: mpsc_Rx.Rx | undefined = _125;
 	if (_124 !== undefined) {
 		if (_124.tag === "Bounded") {
-			const _141: boolean = rs.mpscRxIsClosed(_124._0);
-			const _143: boolean = rs.mpscIsEmpty(_124._0);
-			const _145: rs.usize = rs.mpscLen(_124._0);
-			const _147: rs.usize = rs.mpscCapacity(_124._0);
-			const _149: rs.usize = rs.mpscMaxCapacity(_124._0);
-			const _151: rs.usize = rs.mpscStrongCount(_124._0);
-			const _153: rs.usize = rs.mpscWeakCount(_124._0);
+			const rx: rs.MpscReceiver<Item.Item> = _124._0;
+			const _141: boolean = rs.mpscRxIsClosed(rx);
+			const _143: boolean = rs.mpscIsEmpty(rx);
+			const _145: rs.usize = rs.mpscLen(rx);
+			const _147: rs.usize = rs.mpscCapacity(rx);
+			const _149: rs.usize = rs.mpscMaxCapacity(rx);
+			const _151: rs.usize = rs.mpscStrongCount(rx);
+			const _153: rs.usize = rs.mpscWeakCount(rx);
 			const _155: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_141, f);
 			const _156: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_143, f);
 			const _157: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_145, f);
@@ -1342,11 +1352,12 @@ export function state(s: mpsc_State.State): void {
 			const _134: string = _136.v;
 			rs.stringPushStr(line, _134);
 		} else {
-			const _173: boolean = rs.mpscRxIsClosed(_124._0);
-			const _175: boolean = rs.mpscIsEmpty(_124._0);
-			const _177: rs.usize = rs.mpscLen(_124._0);
-			const _179: rs.usize = rs.mpscStrongCount(_124._0);
-			const _181: rs.usize = rs.mpscWeakCount(_124._0);
+			const rx2: rs.MpscReceiver<Item.Item> = _124._0;
+			const _173: boolean = rs.mpscRxIsClosed(rx2);
+			const _175: boolean = rs.mpscIsEmpty(rx2);
+			const _177: rs.usize = rs.mpscLen(rx2);
+			const _179: rs.usize = rs.mpscStrongCount(rx2);
+			const _181: rs.usize = rs.mpscWeakCount(rx2);
 			const _183: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_173, f);
 			const _184: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_175, f);
 			const _185: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_177, f);

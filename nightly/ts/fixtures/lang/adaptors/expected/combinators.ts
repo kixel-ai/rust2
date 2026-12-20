@@ -2,8 +2,8 @@
 
 import * as rs from "./rs.ts";
 import { copy$Result_array2_u32_u16, copy$array_u32 } from "./lib.ts";
-import { isSomeAnd$168m6ye, isNoneOr$1f3jqv0, unwrapOr$1fr498u as option_unwrapOr$1fr498u, unwrapOrElse$1va5cjo as option_unwrapOrElse$1va5cjo, unwrapOrElse$0wd124z as option_unwrapOrElse$0wd124z, unwrapOrDefault$1exlfpa as option_unwrapOrDefault$1exlfpa, unwrapOrDefault$0w012ed as option_unwrapOrDefault$0w012ed, unwrapOrDefault$03apme8 as option_unwrapOrDefault$03apme8, map$04qeo49 as option_map$04qeo49, map$0v4858c as option_map$0v4858c, map$12kf658 as option_map$12kf658, map$0qov5v6 as option_map$0qov5v6, inspect$1lemwnq as option_inspect$1lemwnq, mapOr$0l0ox8g as option_mapOr$0l0ox8g, mapOr$0ijpfal as option_mapOr$0ijpfal, mapOr$0844e4z as option_mapOr$0844e4z, mapOrElse$12e2660 as option_mapOrElse$12e2660, okOr$0niglo2 as option_okOr$0niglo2, okOr$19jxvkb as option_okOr$19jxvkb, okOr$1j8owgb as option_okOr$1j8owgb, okOrElse$1xtou7y as option_okOrElse$1xtou7y, okOrElse$0cs4x8k as option_okOrElse$0cs4x8k, and$02hlbkj as option_and$02hlbkj, andThen$11fh6rd as option_andThen$11fh6rd, filter$1n8fcn9, filter$17oqlm6, or$0ar58vy as option_or$0ar58vy, orElse$12s7nhv as option_orElse$12s7nhv, orElse$1xazu5k as option_orElse$1xazu5k, xor$0x5qjg4, zip$13y6yu2, clone$0dg4ec5 as option_clone$0dg4ec5 } from "./core/option.ts";
-import { isOkAnd$0hr8q9h, isErrAnd$1qhg7fg, ok$08qo4au, err$0zs6b4d, asRef$0qzh9or, map$0fpliau as result_map$0fpliau, map$1pvqs6u as result_map$1pvqs6u, mapOr$1erqqrh as result_mapOr$1erqqrh, mapOrElse$1pwusf4 as result_mapOrElse$1pwusf4, mapErr$09tf5t9 as result_mapErr$09tf5t9, mapErr$07n32ap as result_mapErr$07n32ap, mapErr$0xf5z3y as result_mapErr$0xf5z3y, inspect$1owjv76 as result_inspect$1owjv76, inspectErr$0ysgk5w, unwrapOrDefault$0ysbycw as result_unwrapOrDefault$0ysbycw, and$1cozx1j as result_and$1cozx1j, andThen$1eztkev as result_andThen$1eztkev, or$1sapa01 as result_or$1sapa01, orElse$1jk2jjh as result_orElse$1jk2jjh, unwrapOr$137i3aj as result_unwrapOr$137i3aj, unwrapOrElse$1fxazfx as result_unwrapOrElse$1fxazfx, unwrapOrElse$1o2d85s as result_unwrapOrElse$1o2d85s, copied$10r3llp as result_copied$10r3llp, clone$1mincpv as result_clone$1mincpv } from "./core/result.ts";
+import { isSomeAnd$168m6ye, isNoneOr$1f3jqv0, unwrapOr$1fr498u as option_unwrapOr$1fr498u, unwrapOrElse$1va5cjo as option_unwrapOrElse$1va5cjo, unwrapOrElse$0wd124z as option_unwrapOrElse$0wd124z, unwrapOrDefault$1exlfpa as option_unwrapOrDefault$1exlfpa, unwrapOrDefault$0w012ed as option_unwrapOrDefault$0w012ed, unwrapOrDefault$03apme8 as option_unwrapOrDefault$03apme8, map$04qeo49 as option_map$04qeo49, map$0v4858c as option_map$0v4858c, map$12kf658 as option_map$12kf658, map$0qov5v6 as option_map$0qov5v6, inspect$1lemwnq as option_inspect$1lemwnq, mapOr$0l0ox8g as option_mapOr$0l0ox8g, mapOr$0ijpfal as option_mapOr$0ijpfal, mapOr$0844e4z as option_mapOr$0844e4z, mapOrElse$12e2660 as option_mapOrElse$12e2660, okOr$0niglo2 as option_okOr$0niglo2, okOr$19jxvkb as option_okOr$19jxvkb, okOr$1j8owgb as option_okOr$1j8owgb, okOrElse$1xtou7y as option_okOrElse$1xtou7y, okOrElse$0cs4x8k as option_okOrElse$0cs4x8k, and$02hlbkj as option_and$02hlbkj, andThen$11fh6rd as option_andThen$11fh6rd, filter$1n8fcn9, filter$17oqlm6, or$0ar58vy as option_or$0ar58vy, orElse$12s7nhv as option_orElse$12s7nhv, orElse$1xazu5k as option_orElse$1xazu5k, xor$0x5qjg4, zip$13y6yu2, clone$0ztc1wt as option_clone$0ztc1wt } from "./core/option.ts";
+import { isOkAnd$0hr8q9h, isErrAnd$1qhg7fg, ok$08qo4au, err$0zs6b4d, asRef$014s4hv, map$0fpliau as result_map$0fpliau, map$1pvqs6u as result_map$1pvqs6u, mapOr$1erqqrh as result_mapOr$1erqqrh, mapOrElse$1pwusf4 as result_mapOrElse$1pwusf4, mapErr$09tf5t9 as result_mapErr$09tf5t9, mapErr$07n32ap as result_mapErr$07n32ap, mapErr$0xf5z3y as result_mapErr$0xf5z3y, inspect$1owjv76 as result_inspect$1owjv76, inspectErr$0ysgk5w, unwrapOrDefault$0ysbycw as result_unwrapOrDefault$0ysbycw, and$1cozx1j as result_and$1cozx1j, andThen$1eztkev as result_andThen$1eztkev, or$1sapa01 as result_or$1sapa01, orElse$1jk2jjh as result_orElse$1jk2jjh, unwrapOr$137i3aj as result_unwrapOr$137i3aj, unwrapOrElse$1fxazfx as result_unwrapOrElse$1fxazfx, unwrapOrElse$1o2d85s as result_unwrapOrElse$1o2d85s, copied$10r3llp as result_copied$10r3llp, clone$12vgiam as result_clone$12vgiam } from "./core/result.ts";
 
 /** Run case `kind % 4` over `data`, whose bytes pick each `Some` or `None`, `Ok` or `Err`. */
 export function combinators(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
@@ -196,7 +196,7 @@ export function results(a: rs.u8 | undefined, b: rs.u8 | undefined, limit: rs.u8
 	});
 	const _50: rs.u8 = inspected.ok ? 1 : 0;
 	rs.byteVecPush(out, _50);
-	const _54: rs.Result<rs.u8, rs.u16> = asRef$0qzh9or(r);
+	const _54: rs.Result<rs.u8, rs.u16> = asRef$014s4hv(r);
 	const byRef: rs.Result<rs.u8, rs.u16> = result_mapErr$07n32ap(_54, (e8: rs.u16): rs.u16 => {
 		return e8;
 	});
@@ -212,7 +212,7 @@ export function owned(a: rs.u8 | undefined, b: rs.u8 | undefined, out: rs.ByteVe
 	const s: rs.String | undefined = option_map$04qeo49(a, (x2: rs.u8): rs.String => {
 		return rs.fmtToString((f: rs.Formatter) => rs.u8Display(x2, f), 0);
 	});
-	const _6: rs.String | undefined = option_clone$0dg4ec5(s);
+	const _6: rs.String | undefined = option_clone$0ztc1wt(s);
 	const kept: rs.String | undefined = filter$1n8fcn9(_6, (s2: rs.String): boolean => {
 		return s2.len > 1;
 	});
@@ -239,11 +239,11 @@ export function owned(a: rs.u8 | undefined, b: rs.u8 | undefined, out: rs.ByteVe
 	const v: rs.Result<rs.ByteVec, rs.String> = option_okOrElse$1xtou7y(_22, (): rs.String => {
 		return rs.stringFrom("none");
 	});
-	copy.v = result_clone$1mincpv(v);
+	copy.v = result_clone$12vgiam(v);
 	if (copy.v.ok) {
 		rs.byteVecPush(copy.v.value, 7);
 	}
-	const _30: rs.Result<rs.ByteVec, rs.String> = result_clone$1mincpv(v);
+	const _30: rs.Result<rs.ByteVec, rs.String> = result_clone$12vgiam(v);
 	const grown: rs.Result<rs.ByteVec, rs.String> = result_map$0fpliau(_30, (v3: rs.ByteVec): rs.ByteVec => {
 		rs.byteVecPush(v3, 9);
 		return v3;

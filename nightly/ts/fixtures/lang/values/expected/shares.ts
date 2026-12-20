@@ -91,9 +91,11 @@ export function pairs(b: rs.Slice<[rs.u8, rs.u16]>, out: rs.ByteVec): void {
 	rs.byteVecPush(out, b.length & 0xff);
 	const iterS: [rs.u8, rs.u16][] = rs.sliceItems(b);
 	for (const _8 of iterS) {
-		const _14: rs.u8 = _8[0];
+		const a: rs.u8 = _8[0];
+		const w: rs.u16 = _8[1];
+		const _14: rs.u8 = a;
 		rs.byteVecPush(out, _14);
-		const _17: rs.u16 = _8[1];
+		const _17: rs.u16 = w;
 		const _16: Uint8Array = rs.u16ToBeBytes(_17).reverse();
 		rs.iterExtendBytes(out, rs.iterSlice(_16), undefined, true);
 	}
@@ -1267,8 +1269,8 @@ export function unsizedArrays(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 	const _34: Uint8Array = Uint8Array.of(_35, shared.v.weak & 0xff);
 	rs.iterExtendBytes(out, rs.iterSlice(_34), undefined, true);
 	const _44: rs.Arc<shares_Logged.Logged[]> | undefined = kept;
-	const _46: (a0: rs.Arc<shares_Logged.Logged[]>) => boolean = (k: rs.Arc<shares_Logged.Logged[]>): boolean => {
-		const _53: rs.Arc<shares_Logged.Logged[]> = rs.arcClone(k);
+	const _46: (a0: rs.Arc<shares_Logged.Logged[]>) => boolean = (k2: rs.Arc<shares_Logged.Logged[]>): boolean => {
+		const _53: rs.Arc<shares_Logged.Logged[]> = rs.arcClone(k2);
 		const _45: rs.Arc<rs.Slice<shares_Logged.Logged>> = new rs.ArcDyn(_53, rs.sliceFrom(_53.value));
 		const _04: boolean = rs.arcPtrEq(_45, shared.v);
 		rs.arcDrop(_45, drop$slice_shares_Logged);
@@ -1300,7 +1302,8 @@ export function unsizedArrays(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 	const _78: rs.Slice<shares_Logged.Logged> = shared.v.value;
 	ids(_78, out);
 	if (kept !== undefined) {
-		const _85: rs.Slice<shares_Logged.Logged> = rs.sliceFrom(kept.value);
+		const k: rs.Arc<shares_Logged.Logged[]> = kept;
+		const _85: rs.Slice<shares_Logged.Logged> = rs.sliceFrom(k.value);
 		const _84: rs.Slice<shares_Logged.Logged> = _85;
 		ids(_84, out);
 	}

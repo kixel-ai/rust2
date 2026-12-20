@@ -1951,17 +1951,17 @@ export function flattenedN$0(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _208: rs.usize = rs.min(0, 1);
 		rs.byteSliceRotateLeft(_207, _208);
 		const _210: Uint8Array | undefined = copy$Option_array0_u8(_201[1].v);
-		const _211: (a0: Uint8Array) => Uint8Array = (a: Uint8Array): Uint8Array => {
+		const _212: rs.ByteSlice = _201[0];
+		_201[1].v = copy$Option_array0_u8(option_map$0ztshyz(_210, (a: Uint8Array): Uint8Array => {
 			a = copy$array_u8(a);
 			const _44: rs.ByteSlice = rs.byteSliceFrom(a);
-			const _92: rs.ByteSlice = _201[0];
+			const _92: rs.ByteSlice = _212;
 			const _86: rs.u8 | undefined = rs.byteSliceFirst(_92);
 			const _73: rs.u8 | undefined = _86;
 			const _64: rs.u8 = option_unwrapOr$1fr498u(_73, 51);
 			rs.byteSliceFill(_44, _64);
 			return copy$array_u8(a);
-		};
-		_201[1].v = copy$Option_array0_u8(option_map$0ztshyz(_210, _211));
+		}));
 	}
 	const _215: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 	const _214: rs.Iter<rs.u16> = rs.iterMap(_215, (_24: rs.u8): rs.u16 => {
@@ -2337,17 +2337,17 @@ export function flattenedN$1(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _208: rs.usize = rs.min(1, 1);
 		rs.byteSliceRotateLeft(_207, _208);
 		const _210: Uint8Array | undefined = copy$Option_array1_u8(_201[1].v);
-		const _211: (a0: Uint8Array) => Uint8Array = (a: Uint8Array): Uint8Array => {
+		const _212: rs.ByteSlice = _201[0];
+		_201[1].v = copy$Option_array1_u8(option_map$0ztshyz(_210, (a: Uint8Array): Uint8Array => {
 			a = copy$array_u8(a);
 			const _44: rs.ByteSlice = rs.byteSliceFrom(a);
-			const _92: rs.ByteSlice = _201[0];
+			const _92: rs.ByteSlice = _212;
 			const _86: rs.u8 | undefined = rs.byteSliceFirst(_92);
 			const _73: rs.u8 | undefined = _86;
 			const _64: rs.u8 = option_unwrapOr$1fr498u(_73, 51);
 			rs.byteSliceFill(_44, _64);
 			return copy$array_u8(a);
-		};
-		_201[1].v = copy$Option_array1_u8(option_map$0ztshyz(_210, _211));
+		}));
 	}
 	const _215: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 	const _214: rs.Iter<rs.u16> = rs.iterMap(_215, (_24: rs.u8): rs.u16 => {
@@ -2723,17 +2723,17 @@ export function flattenedN$5(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _208: rs.usize = rs.min(5, 1);
 		rs.byteSliceRotateLeft(_207, _208);
 		const _210: Uint8Array | undefined = copy$Option_array5_u8(_201[1].v);
-		const _211: (a0: Uint8Array) => Uint8Array = (a: Uint8Array): Uint8Array => {
+		const _212: rs.ByteSlice = _201[0];
+		_201[1].v = copy$Option_array5_u8(option_map$0ztshyz(_210, (a: Uint8Array): Uint8Array => {
 			a = copy$array_u8(a);
 			const _44: rs.ByteSlice = rs.byteSliceFrom(a);
-			const _92: rs.ByteSlice = _201[0];
+			const _92: rs.ByteSlice = _212;
 			const _86: rs.u8 | undefined = rs.byteSliceFirst(_92);
 			const _73: rs.u8 | undefined = _86;
 			const _64: rs.u8 = option_unwrapOr$1fr498u(_73, 51);
 			rs.byteSliceFill(_44, _64);
 			return copy$array_u8(a);
-		};
-		_201[1].v = copy$Option_array5_u8(option_map$0ztshyz(_210, _211));
+		}));
 	}
 	const _215: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 	const _214: rs.Iter<rs.u16> = rs.iterMap(_215, (_24: rs.u8): rs.u16 => {

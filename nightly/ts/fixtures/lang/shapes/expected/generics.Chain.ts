@@ -15,9 +15,12 @@ export type Chain$generics_Linked =
 
 export function ids$generics_Linked(self: Chain<Linked.Linked, Chain$generics_Linked>, out: rs.ByteVec): void {
 	if (self.tag === "Link") {
-		const _7: rs.u8 = self._0;
+		const id: rs.u8 = self._0;
+		const next: Chain<Linked.Linked, Chain$generics_Linked> = self._1;
+		const _7: rs.u8 = id;
 		rs.byteVecPush(out, _7);
-		ids$generics_Linked(self._1, out);
+		const _9: Chain<Linked.Linked, Chain$generics_Linked> = next;
+		ids$generics_Linked(_9, out);
 	}
 }
 

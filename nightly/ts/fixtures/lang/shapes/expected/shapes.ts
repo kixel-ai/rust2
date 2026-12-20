@@ -1661,10 +1661,11 @@ export function patterns(data: rs.ByteSlice, out: rs.ByteVec): void {
 				break b8;
 			}
 			if (shape_.width !== 0) {
-				if (!(shape_.corner.x > 0)) {
-					const width2: rs.u16 = shape_.width;
+				const x2: rs.i32 = shape_.corner.x;
+				if (!(x2 > 0)) {
+					const width3: rs.u16 = shape_.width;
 					const height: rs.u16 = shape_.height;
-					area = rs.i64Neg(rs.i64Mul(width2 as rs.i64, height as rs.i64));
+					area = rs.i64Neg(rs.i64Mul(width3 as rs.i64, height as rs.i64));
 					break b8;
 				}
 				const x: rs.i32 = shape_.corner.x;
@@ -2057,7 +2058,8 @@ export function rematched(data: rs.ByteSlice, out: rs.ByteVec): void {
 	} else if (s.tag === "Line") {
 		_19 = 10;
 	} else {
-		_19 = s.width & 0xff;
+		const width: rs.u16 = s.width;
+		_19 = width & 0xff;
 	}
 	rs.byteVecPush(out, _19);
 	const d: Dir.Dir | undefined = dir(data.length & 0xff);
@@ -2172,10 +2174,13 @@ export function rematched(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const from2: Point.Point = copy$shapes_Point(cur._0);
 			const _139: rs.u16 = rs.u16Add(copy$shapes_Point(cur._1).x & 0xffff, 1);
 			_131 = { tag: "Rect", corner: copy$shapes_Point(from2), width: _139, height: 2 } as Shape.Shape;
-		} else if (!(cur.width > 1)) {
-			_131 = copy$shapes_Shape(cur);
 		} else {
-			_131 = { tag: "Dot" } as Shape.Shape;
+			const width3: rs.u16 = cur.width;
+			if (!(width3 > 1)) {
+				_131 = copy$shapes_Shape(cur);
+			} else {
+				_131 = { tag: "Dot" } as Shape.Shape;
+			}
 		}
 		cur = _131;
 		const _150: Shape.Shape = cur;
@@ -2235,7 +2240,8 @@ export function rematched(data: rs.ByteSlice, out: rs.ByteVec): void {
 			break b29;
 		}
 		if (s.tag === "Rect") {
-			if (s.width > 300) {
+			const width5: rs.u16 = s.width;
+			if (width5 > 300) {
 				_206 = s.height & 0xff;
 				break b29;
 			}
@@ -2857,7 +2863,8 @@ export function step(total: rs.u16, x: rs.u8): rs.Result<rs.u16, rs.u8 | undefin
 		if (_3 === undefined) {
 			return rs.Err(255);
 		}
-		if (!(_3 > 8192)) {
+		const n2: rs.u16 = _3;
+		if (!(n2 > 8192)) {
 			return rs.Ok(_3);
 		}
 		return rs.Err(x);
@@ -3007,7 +3014,8 @@ export function flows(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _133: rs.u8 | undefined = held.value;
 		b16: {
 			if (_133 !== undefined) {
-				if (_133 >= x2) {
+				const h2: rs.u8 = _133;
+				if (h2 >= x2) {
 					_132 = true;
 					break b16;
 				}

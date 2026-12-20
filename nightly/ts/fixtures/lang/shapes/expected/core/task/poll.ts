@@ -2,13 +2,15 @@
 
 import * as rs from "../../rs.ts";
 
-export function eq$1qrb1lw(self: rs.Poll<rs.u8>, other: rs.Poll<rs.u8>): boolean {
+export function eq$0cayhqe(self: rs.Poll<rs.u8>, other: rs.Poll<rs.u8>): boolean {
 	if (!((self !== rs.Pending ? 0 : 1) === (other !== rs.Pending ? 0 : 1))) {
 		return false;
 	}
 	if (self !== rs.Pending) {
 		if (other !== rs.Pending) {
-			return self === other;
+			const __self0: rs.u8 = self;
+			const __arg10: rs.u8 = other;
+			return __self0 === __arg10;
 		}
 	}
 	return true;

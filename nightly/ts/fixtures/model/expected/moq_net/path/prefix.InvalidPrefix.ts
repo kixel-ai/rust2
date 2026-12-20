@@ -5,27 +5,31 @@ import { filter$0upw28u } from "../../core/option.ts";
 
 export function clone$Clone(self: InvalidPrefix): InvalidPrefix {
 	if (self.tag === "Wildcard") {
-		return { tag: "Wildcard", _0: rs.stringClone(self._0) } as InvalidPrefix;
+		const __self0: rs.String = self._0;
+		return { tag: "Wildcard", _0: rs.stringClone(__self0) } as InvalidPrefix;
 	}
 	if (self.tag === "EmptySegment") {
 		return { tag: "EmptySegment" } as InvalidPrefix;
 	}
 	if (self.tag === "InvalidSegment") {
-		return { tag: "InvalidSegment", _0: rs.stringClone(self._0) } as InvalidPrefix;
+		const __self02: rs.String = self._0;
+		return { tag: "InvalidSegment", _0: rs.stringClone(__self02) } as InvalidPrefix;
 	}
 	return { tag: "TooManySegments" } as InvalidPrefix;
 }
 
 export function fmt$fmt_Debug(self: InvalidPrefix, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Wildcard") {
-		const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(self._0.v, f);
+		const __self0: rs.String = self._0;
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(__self0.v, f);
 		return rs.fmtDebugFields(f, "Wildcard", [_6]);
 	}
 	if (self.tag === "EmptySegment") {
 		return rs.fmtWriteStr(f, "EmptySegment");
 	}
 	if (self.tag === "InvalidSegment") {
-		const _11: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(self._0.v, f);
+		const __self02: rs.String = self._0;
+		const _11: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(__self02.v, f);
 		return rs.fmtDebugFields(f, "InvalidSegment", [_11]);
 	}
 	return rs.fmtWriteStr(f, "TooManySegments");
@@ -40,9 +44,10 @@ export type InvalidPrefix =
 
 export function fmt$fmt_Display(self: InvalidPrefix, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Wildcard") {
-		if (!rs.eqStr(self._0, "**")) {
-			const text: rs.String = self._0;
-			const _12: string = text.v;
+		const text: rs.String = self._0;
+		if (!rs.eqStr(text, "**")) {
+			const text2: rs.String = self._0;
+			const _12: string = text2.v;
 			const _11: string | undefined = rs.strStripSuffix(_12, "/**");
 			const _10: string | undefined = filter$0upw28u(_11, (head: string): boolean => {
 				const _5: string = head;
@@ -53,10 +58,10 @@ export function fmt$fmt_Display(self: InvalidPrefix, f: rs.Formatter): rs.Result
 				return false;
 			});
 			if (_10 === undefined) {
-				const args12 = [(f: rs.Formatter) => rs.fmtPad(f, text.v)];
+				const args12 = [(f: rs.Formatter) => rs.fmtPad(f, text2.v)];
 				return rs.fmtWriteFmt(f, ["`", args12[0], "` holds a wildcard: grants are prefixes, each covering one path and every path beneath it"]);
 			}
-			const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, text.v);
+			const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, text2.v);
 			const args11 = [_20, (f: rs.Formatter) => rs.fmtPad(f, _10)];
 			return rs.fmtWriteFmt(f, ["`", args11[0], "` is a wildcard: grants are prefixes, and `", args11[1], "` covers `", args11[1], "` and every path beneath it"]);
 		}
@@ -66,8 +71,8 @@ export function fmt$fmt_Display(self: InvalidPrefix, f: rs.Formatter): rs.Result
 		return rs.fmtWriteFmt(f, ["invalid prefix: empty path segment"]);
 	}
 	if (self.tag === "InvalidSegment") {
-		const arg = self._0;
-		const args10 = [(f: rs.Formatter) => rs.fmtStr(arg.v, f)];
+		const segment: rs.String = self._0;
+		const args10 = [(f: rs.Formatter) => rs.fmtStr(segment.v, f)];
 		return rs.fmtWriteFmt(f, ["invalid prefix: invalid segment ", args10[0]]);
 	}
 	const args9 = [(f: rs.Formatter) => rs.usizeDisplay(32, f)];

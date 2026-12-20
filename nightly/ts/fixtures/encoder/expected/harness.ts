@@ -1027,21 +1027,21 @@ export class futuresFuture$closure2 {
  */
 export function shown$Option_web_codecs_EncodedFrame(r: rs.Result<EncodedFrame.EncodedFrame | undefined, web_codecs_error_Error.Error>): rs.String {
 	if (r.ok) {
-		const arg3 = r.value;
-		const args9 = [(f: rs.Formatter) => rs.fmtOption(arg3, f, (value: EncodedFrame.EncodedFrame, f: rs.Formatter) => EncodedFrame.fmt$fmt_Debug(value, f))];
+		const v: EncodedFrame.EncodedFrame | undefined = r.value;
+		const args9 = [(f: rs.Formatter) => rs.fmtOption(v, f, (value: EncodedFrame.EncodedFrame, f: rs.Formatter) => EncodedFrame.fmt$fmt_Debug(value, f))];
 		const _5: rs.String = rs.fmtFormat(["Ok(", args9[0], ")"]);
 		return _5;
 	}
 	if (r.error.tag === "Unknown") {
-		const part = text(r.error._0);
+		const e: rs.JsValue = r.error._0;
+		const part = text(e);
 		const args8 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
 		const _14: rs.String = rs.fmtFormat(["Err(", args8[0], ")"]);
 		return _14;
 	}
-	const arg = r.error;
-	const _29: rs.Fmt = (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Debug(arg, f);
-	const arg2 = r.error;
-	const args7 = [_29, (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Display(arg2, f)];
+	const e2: web_codecs_error_Error.Error = r.error;
+	const _29: rs.Fmt = (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Debug(e2, f);
+	const args7 = [_29, (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Display(e2, f)];
 	const _24: rs.String = rs.fmtFormat(["Err(", args7[0], ": ", args7[1], ")"]);
 	return _24;
 }
@@ -1052,21 +1052,21 @@ export function shown$Option_web_codecs_EncodedFrame(r: rs.Result<EncodedFrame.E
  */
 export function shown$bool(r: rs.Result<boolean, web_codecs_error_Error.Error>): rs.String {
 	if (r.ok) {
-		const arg3 = r.value;
-		const args9 = [(f: rs.Formatter) => rs.fmtBool(arg3, f)];
+		const v: boolean = r.value;
+		const args9 = [(f: rs.Formatter) => rs.fmtBool(v, f)];
 		const _5: rs.String = rs.fmtFormat(["Ok(", args9[0], ")"]);
 		return _5;
 	}
 	if (r.error.tag === "Unknown") {
-		const part = text(r.error._0);
+		const e: rs.JsValue = r.error._0;
+		const part = text(e);
 		const args8 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
 		const _14: rs.String = rs.fmtFormat(["Err(", args8[0], ")"]);
 		return _14;
 	}
-	const arg = r.error;
-	const _29: rs.Fmt = (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Debug(arg, f);
-	const arg2 = r.error;
-	const args7 = [_29, (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Display(arg2, f)];
+	const e2: web_codecs_error_Error.Error = r.error;
+	const _29: rs.Fmt = (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Debug(e2, f);
+	const args7 = [_29, (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Display(e2, f)];
 	const _24: rs.String = rs.fmtFormat(["Err(", args7[0], ": ", args7[1], ")"]);
 	return _24;
 }
@@ -1082,15 +1082,15 @@ export function shown$unit(r: rs.Result<undefined, web_codecs_error_Error.Error>
 		return _5;
 	}
 	if (r.error.tag === "Unknown") {
-		const part = text(r.error._0);
+		const e: rs.JsValue = r.error._0;
+		const part = text(e);
 		const args8 = [(f: rs.Formatter) => rs.fmtPad(f, part.v)];
 		const _14: rs.String = rs.fmtFormat(["Err(", args8[0], ")"]);
 		return _14;
 	}
-	const arg = r.error;
-	const _29: rs.Fmt = (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Debug(arg, f);
-	const arg2 = r.error;
-	const args7 = [_29, (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Display(arg2, f)];
+	const e2: web_codecs_error_Error.Error = r.error;
+	const _29: rs.Fmt = (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Debug(e2, f);
+	const args7 = [_29, (f: rs.Formatter) => web_codecs_error_Error.fmt$fmt_Display(e2, f)];
 	const _24: rs.String = rs.fmtFormat(["Err(", args7[0], ": ", args7[1], ")"]);
 	return _24;
 }

@@ -4,7 +4,7 @@ import * as rs from "./rs.ts";
 import { copy$Result_Option_u64_returns_Error, copy$Result_never_returns_Error, copy$Result_never_tuple2_ref_slice_u8_u8, copy$Result_ref_slice_u8_returns_Error, copy$Result_tuple2_u16_ref_slice_u8_returns_Error, copy$Result_tuple2_u32_ref_slice_u8_returns_Error, copy$Result_tuple2_u64_ref_slice_u8_returns_Error, copy$Result_u64_returns_Error, copy$Result_u8_tuple2_ref_slice_u8_u8, copy$returns_Error, copy$tuple2_ref_array2_u8_ref_slice_u8, copy$tuple2_ref_array8_u8_ref_slice_u8, copy$tuple2_ref_u8_ref_slice_u8, copy$tuple2_u64_ref_slice_u8, of$returns_At as lib_of$returns_At } from "./lib.ts";
 import { thenSome$1gvhopg, then$0abhnvu } from "./core/bool.ts";
 import { unwrapOr$12qj13x as option_unwrapOr$12qj13x, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$0q6fk7x as option_map$0q6fk7x, map$0wqifok as option_map$0wqifok, map$01g78lw as option_map$01g78lw, mapOr$0844e4z as option_mapOr$0844e4z, okOr$19yb1mu as option_okOr$19yb1mu, okOr$0rfpk7i as option_okOr$0rfpk7i, okOr$0j0xd63 as option_okOr$0j0xd63, okOr$1ylsdit as option_okOr$1ylsdit, okOr$12lw3tw as option_okOr$12lw3tw, okOr$08mqx5c as option_okOr$08mqx5c, okOr$1hu9hcj as option_okOr$1hu9hcj } from "./core/option.ts";
-import { eq$14w6i0g as result_eq$14w6i0g, map$1k6jn1l as result_map$1k6jn1l, mapOr$0k78sop as result_mapOr$0k78sop, andThen$1ltj8q5 as result_andThen$1ltj8q5 } from "./core/result.ts";
+import { eq$0epcotb as result_eq$0epcotb, map$1k6jn1l as result_map$1k6jn1l, mapOr$0k78sop as result_mapOr$0k78sop, andThen$1ltj8q5 as result_andThen$1ltj8q5 } from "./core/result.ts";
 import * as At from "./returns.At.ts";
 import * as returns_Error from "./returns.Error.ts";
 import * as Guard from "./returns.Guard.ts";
@@ -1650,7 +1650,7 @@ export function options(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const y3: rs.Result<rs.u64 | undefined, returns_Error.Error> = copy$Result_Option_u64_returns_Error(_261[1]);
 		const _274: rs.u8 = x3.ok ? 1 : 0;
 		const _277: rs.u8 = y3.ok ? 1 : 0;
-		const _271: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_274, _277, result_eq$14w6i0g(x3, y3) ? 1 : 0));
+		const _271: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_274, _277, result_eq$0epcotb(x3, y3) ? 1 : 0));
 		rs.byteVecExtendFromSlice(out, _271);
 	}
 	const _285: rs.Iter<rs.Result<rs.u64 | undefined, returns_Error.Error>> = rs.iterMap(new rs.Range(0, 3), (i: rs.usize): rs.Result<rs.u64 | undefined, returns_Error.Error> => {

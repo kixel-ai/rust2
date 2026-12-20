@@ -1,22 +1,25 @@
 //! Iterators held across an `.await`, as a `for` loop's is: a `Vec`'s, a slice's, a
 //! range, a deque's, a B-tree's and a hash set's, a `Drain`, the crate's own, and adaptors
 //! over them, each dropped after every number of polls up to its end, which drops what
-//! each still holds.
+//! each still holds. Also covers optional state across packet reads, a suspended closure,
+//! and formatting through shared pointers and borrow guards.
 
 use std::cell::RefCell;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-/// The iterators `kind` picks, each over at most 16 bytes, dropped after each number of
-/// polls until one is ready, with what each drop logs.
+/// Run the selected future at every cancellation point or format wrapped values.
 pub fn awaits(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	let data = &data[..data.len().min(16)];
 	let log = Rc::new(RefCell::new(Vec::new()));
 	let items = || data.iter().map(|&b| Noted(b, log.clone()));
-	match kind % 11 {
+	match kind % 14 {
 		0 => run(|| each(items().collect::<Vec<_>>()), &log, out),
 		1 => run(|| each(items().collect::<VecDeque<_>>()), &log, out),
 		// An iterator, as a whole B-tree drops in another order than std's.
@@ -43,11 +46,57 @@ pub fn awaits(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 		7 => run(|| drain(items().collect(), data.len() / 2), &log, out),
 		8 => run(|| inline(data.to_vec()), &log, out),
 		9 => run(|| borrowed(items().collect()), &log, out),
-		_ => run(|| hashed(data.iter().copied().collect()), &log, out),
+		10 => run(|| hashed(data.iter().copied().collect()), &log, out),
+		11 => run(|| decoder(data, &log), &log, out),
+		12 => run(|| narrowed_closure(data), &log, out),
+		_ => wrapped_debug(data, out),
 	}
 }
 
+/// Each packet suspends before yielding its header. Replacing the configuration drops
+/// the previous header, and cancellation during the next read drops the current one.
+async fn decoder(data: &[u8], log: &Rc<RefCell<Vec<u8>>>) -> u8 {
+	let mut config = None;
+	let mut packets = data.iter();
+	while let Some(&byte) = async {
+		Yield(false).await;
+		packets.next()
+	}
+	.await
+	{
+		let header = Noted(byte, log.clone());
+		if let Some(previous) = &config {
+			assert_eq!(previous, &header);
+		}
+		config = Some(header);
+		log.borrow_mut().push(0xfd);
+	}
+	config.unwrap().0
+}
+
+/// A closure keeps a narrowed optional field across the suspension in the loop.
+async fn narrowed_closure(data: &[u8]) -> u8 {
+	let config = data.first().copied();
+	let mut sum = 0u8;
+	for _ in data {
+		let Some(value) = &config else { break };
+		let read = || *value;
+		Yield(false).await;
+		sum = sum.wrapping_add(read());
+	}
+	sum
+}
+
+/// Formatting wrapped values must reach the wrapped value through each guard.
+fn wrapped_debug(data: &[u8], out: &mut Vec<u8>) {
+	super::futures::debug(out, &Rc::new(Reverse(data.len() as u8)));
+	super::futures::debug(out, &Arc::new(AssertUnwindSafe(data.len() as u8)));
+	let cell = RefCell::new(Reverse(data.len() as u8));
+	super::futures::debug(out, &cell.borrow());
+}
+
 /// A byte that writes itself into the log as it drops.
+#[derive(Debug)]
 struct Noted(u8, Rc<RefCell<Vec<u8>>>);
 
 impl Drop for Noted {

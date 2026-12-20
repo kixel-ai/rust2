@@ -6,20 +6,24 @@ import { copy$array_u8 } from "./lib.ts";
 export function fmt$fmt_Debug_2(self: Small, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Inline") {
 		const __self0: rs.ByteSlice = rs.byteSliceFrom(self._0);
-		const _8: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._1, f);
+		const __self1: rs.u8 = self._1;
+		const _8: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(__self1, f);
 		return rs.fmtDebugFields(f, "Inline", [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug), _8]);
 	}
-	const _12: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self._0), f, rs.u8Debug);
+	const __self02: rs.ByteVec = self._0;
+	const _12: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(__self02), f, rs.u8Debug);
 	return rs.fmtDebugFields(f, "Heap", [_12]);
 }
 
 export function fmt$fmt_Debug_4(self: Small, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Inline") {
 		const __self0: rs.ByteSlice = rs.byteSliceFrom(self._0);
-		const _8: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._1, f);
+		const __self1: rs.u8 = self._1;
+		const _8: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(__self1, f);
 		return rs.fmtDebugFields(f, "Inline", [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug), _8]);
 	}
-	const _12: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self._0), f, rs.u8Debug);
+	const __self02: rs.ByteVec = self._0;
+	const _12: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(__self02), f, rs.u8Debug);
 	return rs.fmtDebugFields(f, "Heap", [_12]);
 }
 
@@ -51,19 +55,23 @@ export function from$4(data: rs.ByteSlice): Small {
 export function bytes$2(self: Small): rs.ByteSlice {
 	if (self.tag === "Inline") {
 		const bytes: rs.ByteSlice = rs.byteSliceFrom(self._0);
-		const _9: rs.u8 = self._1;
+		const len: rs.u8 = self._1;
+		const _9: rs.u8 = len;
 		return rs.byteSliceRange(bytes, 0, _9 as rs.usize);
 	}
-	return rs.byteVecSlice(self._0);
+	const v: rs.ByteVec = self._0;
+	return rs.byteVecSlice(v);
 }
 
 export function bytes$4(self: Small): rs.ByteSlice {
 	if (self.tag === "Inline") {
 		const bytes: rs.ByteSlice = rs.byteSliceFrom(self._0);
-		const _9: rs.u8 = self._1;
+		const len: rs.u8 = self._1;
+		const _9: rs.u8 = len;
 		return rs.byteSliceRange(bytes, 0, _9 as rs.usize);
 	}
-	return rs.byteVecSlice(self._0);
+	const v: rs.ByteVec = self._0;
+	return rs.byteVecSlice(v);
 }
 
 //# sourceMappingURL=inlines.Small.ts.map

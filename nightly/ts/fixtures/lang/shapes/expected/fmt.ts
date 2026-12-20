@@ -532,7 +532,8 @@ export function strings(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _100: rs.u8 | undefined = rs.byteSliceFirst(data);
 	b3: {
 		if (_100 !== undefined) {
-			const _106: rs.u8 = _100;
+			const b2: rs.u8 = _100;
+			const _106: rs.u8 = b2;
 			if (rs.u8Rem(_106, 2) === 0) {
 				flag = true;
 				break b3;

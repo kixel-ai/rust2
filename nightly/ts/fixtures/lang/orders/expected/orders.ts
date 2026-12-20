@@ -5,8 +5,8 @@ import { copy$array_tuple2_u8_ref_orders_Part, copy$array_u8, copy$orders_Torn, 
 import { thenSome$1qfl7tz } from "./core/bool.ts";
 import { min$10ohimp, min$0hz2v7s, min$1akgklh, min$094dtzd, minBy$0vcgo0n, minBy$0vljmws, minByKey$01ujixz, max$16nac37, max$0vq2d0c, max$0n458i1, max$1nu2xoq, max$12ifqlw, max$0we2ghu, maxBy$01jx94j, maxBy$14rlymw, maxByKey$1q5t9ru } from "./core/cmp.ts";
 import { unwrapOr$18rai12 as option_unwrapOr$18rai12, map$0adj75b as option_map$0adj75b, map$14ju55r as option_map$14ju55r, map$12q5ihl as option_map$12q5ihl, mapOr$0p0isgh as option_mapOr$0p0isgh, mapOr$00bkquo as option_mapOr$00bkquo, mapOr$172961h as option_mapOr$172961h, mapOr$13h3wxw as option_mapOr$13h3wxw, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$1ju3xee as option_mapOr$1ju3xee } from "./core/option.ts";
-import { eq$1wvyxyw as result_eq$1wvyxyw, eq$0p2ygx3 as result_eq$0p2ygx3, partialCmp$020cy08 as result_partialCmp$020cy08, partialCmp$0xgn2fv as result_partialCmp$0xgn2fv, partialCmp$053m7vl as result_partialCmp$053m7vl, partialCmp$0685tw1 as result_partialCmp$0685tw1, cmp$0pop8oq as result_cmp$0pop8oq, cmp$1nr30t9 as result_cmp$1nr30t9, cmp$0lswqln as result_cmp$0lswqln, cmp$0mlga4a as result_cmp$0mlga4a } from "./core/result.ts";
-import { eq$1qrb1lw as poll_eq$1qrb1lw, cmp$0msoq5q as poll_cmp$0msoq5q, partialCmp$1vkib5j as poll_partialCmp$1vkib5j, partialCmp$09rhaqn as poll_partialCmp$09rhaqn } from "./core/task/poll.ts";
+import { eq$1jxq3y3 as result_eq$1jxq3y3, eq$1xwg0zo as result_eq$1xwg0zo, partialCmp$0d5ahsq as result_partialCmp$0d5ahsq, partialCmp$1s6ps4k as result_partialCmp$1s6ps4k, partialCmp$0tf6isd as result_partialCmp$0tf6isd, partialCmp$02t0ly4 as result_partialCmp$02t0ly4, cmp$02cv2qb as result_cmp$02cv2qb, cmp$1h57mii as result_cmp$1h57mii, cmp$1fl7qy4 as result_cmp$1fl7qy4, cmp$00wloac as result_cmp$00wloac } from "./core/result.ts";
+import { eq$0cayhqe as poll_eq$0cayhqe, cmp$01zxf32 as poll_cmp$01zxf32, partialCmp$0jlt6wq as poll_partialCmp$0jlt6wq, partialCmp$0wcutjp as poll_partialCmp$0wcutjp } from "./core/task/poll.ts";
 import * as Apart from "./orders.Apart.ts";
 import * as orders_Item from "./orders.Item.ts";
 import * as Part from "./orders.Part.ts";
@@ -976,7 +976,7 @@ export function tuples(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _160: rs.Ordering = rs.cmpOption(rs.cmpTuple<[Part.Part, rs.u8], rs.Ordering>([Part.cmp$cmp_Ord, rs.cmp]))(_162, _165);
 		const _169: rs.Result<[Part.Part], rs.u8> = rs.Ok([part_]);
 		const _172: rs.Result<[Part.Part], rs.u8> = rs.Ok([part2]);
-		const _167: rs.Ordering = result_cmp$0lswqln(_169, _172);
+		const _167: rs.Ordering = result_cmp$1fl7qy4(_169, _172);
 		const _176: [Part.Part, rs.u8] = [part_, x];
 		const _179: [Part.Part, rs.u8] = [part2, y];
 		const orders2: rs.Ordering[] = [_144, _151, _160, _167, rs.cmpReverse(rs.cmpTuple<[Part.Part, rs.u8], rs.Ordering>([Part.cmp$cmp_Ord, rs.cmp]))(_176, _179)];
@@ -1290,37 +1290,37 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _17: [rs.Result<Part.Part, Part.Part>, rs.Result<Part.Part, Part.Part>] = [_18, _3(_30, part2)];
 		const a: rs.Result<Part.Part, Part.Part> = _18;
 		const b: rs.Result<Part.Part, Part.Part> = _17[1];
-		const _41: rs.Ordering | undefined = result_partialCmp$053m7vl(a, b);
+		const _41: rs.Ordering | undefined = result_partialCmp$0tf6isd(a, b);
 		const _40: rs.u8 = order(_41);
-		const _39: Uint8Array = Uint8Array.of(_40, result_cmp$1nr30t9(a, b) & 0xff);
+		const _39: Uint8Array = Uint8Array.of(_40, result_cmp$1h57mii(a, b) & 0xff);
 		rs.iterExtendBytes(out, rs.iterSlice(_39), undefined, true);
-		const _52: boolean = result_partialCmp$053m7vl(a, b) === -1;
-		const order_ = result_partialCmp$053m7vl(a, b);
+		const _52: boolean = result_partialCmp$0tf6isd(a, b) === -1;
+		const order_ = result_partialCmp$0tf6isd(a, b);
 		const _55: boolean = order_ !== undefined && order_ <= 0;
-		const _58: boolean = result_partialCmp$053m7vl(a, b) === 1;
-		const order2 = result_partialCmp$053m7vl(a, b);
+		const _58: boolean = result_partialCmp$0tf6isd(a, b) === 1;
+		const order2 = result_partialCmp$0tf6isd(a, b);
 		const _61: boolean = order2 !== undefined && order2 >= 0;
-		const _51: boolean[] = [_52, _55, _58, _61, result_eq$0p2ygx3(a, b)];
+		const _51: boolean[] = [_52, _55, _58, _61, result_eq$1xwg0zo(a, b)];
 		const _50: Uint8Array = rs.bytesMap(_51, (a0: boolean): rs.u8 => {
 			return a0 ? 1 : 0;
 		});
 		rs.iterExtendBytes(out, rs.iterSlice(_50), undefined, true);
 		const _72: rs.Result<Part.Part, Part.Part> | undefined = a;
 		const _75: rs.Result<Part.Part, Part.Part> | undefined = b;
-		const _70: rs.Ordering | undefined = rs.cmpOption(result_partialCmp$053m7vl)(_72, _75);
+		const _70: rs.Ordering | undefined = rs.cmpOption(result_partialCmp$0tf6isd)(_72, _75);
 		const _69: rs.u8 = order(_70);
 		const _80: [rs.Result<Part.Part, Part.Part>] = [a];
 		const _83: [rs.Result<Part.Part, Part.Part>] = [b];
-		const _68: Uint8Array = Uint8Array.of(_69, rs.cmpTuple<[rs.Result<Part.Part, Part.Part>], rs.Ordering>([result_cmp$1nr30t9])(_80, _83) & 0xff);
+		const _68: Uint8Array = Uint8Array.of(_69, rs.cmpTuple<[rs.Result<Part.Part, Part.Part>], rs.Ordering>([result_cmp$1h57mii])(_80, _83) & 0xff);
 		rs.iterExtendBytes(out, rs.iterSlice(_68), undefined, true);
 		const _90: rs.Slice<rs.Result<Part.Part, Part.Part>> = rs.sliceFrom([a, b]);
 		const _94: rs.Slice<rs.Result<Part.Part, Part.Part>> = rs.sliceFrom([b, a]);
-		const _89: boolean = rs.cmpSlice(result_partialCmp$053m7vl)(_90, _94) === -1;
+		const _89: boolean = rs.cmpSlice(result_partialCmp$0tf6isd)(_90, _94) === -1;
 		const _101: rs.Result<Part.Part, Part.Part>[] = [a];
 		const _100: rs.Vec<rs.Result<Part.Part, Part.Part>> = rs.vecFrom(_101);
 		const _105: rs.Result<Part.Part, Part.Part>[] = [b];
 		const _104: rs.Vec<rs.Result<Part.Part, Part.Part>> = rs.vecFrom(_105);
-		const order3 = rs.cmpSlice(result_partialCmp$053m7vl)(_100, _104);
+		const order3 = rs.cmpSlice(result_partialCmp$0tf6isd)(_100, _104);
 		const _88: boolean[] = [_89, order3 !== undefined && order3 >= 0];
 		const _87: Uint8Array = rs.bytesMap(_88, (a02: boolean): rs.u8 => {
 			return a02 ? 1 : 0;
@@ -1335,23 +1335,23 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _110: [rs.Result<rs.f64, rs.f64>, rs.Result<rs.f64, rs.f64>] = [_111, _4(part4)];
 		const x: rs.Result<rs.f64, rs.f64> = _111;
 		const y: rs.Result<rs.f64, rs.f64> = _110[1];
-		const _128: rs.Ordering | undefined = result_partialCmp$0xgn2fv(x, y);
+		const _128: rs.Ordering | undefined = result_partialCmp$1s6ps4k(x, y);
 		const _127: rs.u8 = order(_128);
 		const _134 = x as rs.Result<rs.f64, rs.f64> | undefined;
 		const _136 = y as rs.Result<rs.f64, rs.f64> | undefined;
-		const _132: rs.Ordering | undefined = rs.cmpOption(result_partialCmp$0xgn2fv)(_134, _136);
+		const _132: rs.Ordering | undefined = rs.cmpOption(result_partialCmp$1s6ps4k)(_134, _136);
 		const _126: Uint8Array = Uint8Array.of(_127, order(_132));
 		rs.iterExtendBytes(out, rs.iterSlice(_126), undefined, true);
-		const _140: boolean = result_partialCmp$0xgn2fv(x, y) === -1;
-		const order4 = result_partialCmp$0xgn2fv(x, y);
+		const _140: boolean = result_partialCmp$1s6ps4k(x, y) === -1;
+		const order4 = result_partialCmp$1s6ps4k(x, y);
 		const _143: boolean = order4 !== undefined && order4 <= 0;
-		const _146: boolean = result_partialCmp$0xgn2fv(x, y) === 1;
-		const order5 = result_partialCmp$0xgn2fv(x, y);
+		const _146: boolean = result_partialCmp$1s6ps4k(x, y) === 1;
+		const order5 = result_partialCmp$1s6ps4k(x, y);
 		const _149: boolean = order5 !== undefined && order5 >= 0;
-		const _152: boolean = result_eq$1wvyxyw(x, y);
+		const _152: boolean = result_eq$1jxq3y3(x, y);
 		const _157: [rs.Result<rs.f64, rs.f64>, rs.i32] = [x, 1];
 		const _159: [rs.Result<rs.f64, rs.f64>, rs.i32] = [y, 0];
-		const _139: boolean[] = [_140, _143, _146, _149, _152, rs.cmpTuple<[rs.Result<rs.f64, rs.f64>, rs.i32], rs.Ordering | undefined>([result_partialCmp$0xgn2fv, rs.cmp])(_157, _159) === -1];
+		const _139: boolean[] = [_140, _143, _146, _149, _152, rs.cmpTuple<[rs.Result<rs.f64, rs.f64>, rs.i32], rs.Ordering | undefined>([result_partialCmp$1s6ps4k, rs.cmp])(_157, _159) === -1];
 		const _138: Uint8Array = rs.bytesMap(_139, (a03: boolean): rs.u8 => {
 			return a03 ? 1 : 0;
 		});
@@ -1364,26 +1364,26 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _162: [rs.Poll<rs.u8>, rs.Poll<rs.u8>] = [_163, _5(part6)];
 		const p: rs.Poll<rs.u8> = _163;
 		const q: rs.Poll<rs.u8> = _162[1];
-		const _179: rs.u8 = poll_cmp$0msoq5q(p, q) & 0xff;
-		const _185: rs.Ordering | undefined = poll_partialCmp$09rhaqn(p, q);
+		const _179: rs.u8 = poll_cmp$01zxf32(p, q) & 0xff;
+		const _185: rs.Ordering | undefined = poll_partialCmp$0wcutjp(p, q);
 		const _184: rs.u8 = order(_185);
-		const _178: Uint8Array = Uint8Array.of(_179, _184, poll_cmp$0msoq5q(p, rs.Pending) & 0xff);
+		const _178: Uint8Array = Uint8Array.of(_179, _184, poll_cmp$01zxf32(p, rs.Pending) & 0xff);
 		rs.iterExtendBytes(out, rs.iterSlice(_178), undefined, true);
-		const _196: boolean = poll_partialCmp$09rhaqn(p, q) === -1;
-		const order6 = poll_partialCmp$09rhaqn(p, q);
+		const _196: boolean = poll_partialCmp$0wcutjp(p, q) === -1;
+		const order6 = poll_partialCmp$0wcutjp(p, q);
 		const _199: boolean = order6 !== undefined && order6 >= 0;
-		const _202: boolean = poll_eq$1qrb1lw(p, q);
-		const _205: boolean = poll_partialCmp$09rhaqn(q, 2) === 1;
+		const _202: boolean = poll_eq$0cayhqe(p, q);
+		const _205: boolean = poll_partialCmp$0wcutjp(q, 2) === 1;
 		const _210 = p as rs.Poll<rs.u8> | undefined;
 		const _212 = q as rs.Poll<rs.u8> | undefined;
-		const _195: boolean[] = [_196, _199, _202, _205, !rs.eqOption(poll_eq$1qrb1lw)(_210, _212)];
+		const _195: boolean[] = [_196, _199, _202, _205, !rs.eqOption(poll_eq$0cayhqe)(_210, _212)];
 		const _194: Uint8Array = rs.bytesMap(_195, (a04: boolean): rs.u8 => {
 			return a04 ? 1 : 0;
 		});
 		rs.iterExtendBytes(out, rs.iterSlice(_194), undefined, true);
 		const _217 = x as rs.Poll<rs.Result<rs.f64, rs.f64>>;
 		const _219 = y as rs.Poll<rs.Result<rs.f64, rs.f64>>;
-		const _215: rs.Ordering | undefined = poll_partialCmp$1vkib5j(_217, _219);
+		const _215: rs.Ordering | undefined = poll_partialCmp$0jlt6wq(_217, _219);
 		const _214: rs.u8 = order(_215);
 		rs.byteVecPush(out, _214);
 	}
@@ -1460,9 +1460,9 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _312: [rs.Result<rs.VecDeque<Part.Part>, rs.u8>, rs.Result<rs.VecDeque<Part.Part>, rs.u8>] = [_313, rs.Err(e.n & 0xff)];
 			const r: rs.Result<rs.VecDeque<Part.Part>, rs.u8> = _313;
 			const s: rs.Result<rs.VecDeque<Part.Part>, rs.u8> = _312[1];
-			const _321: rs.Ordering | undefined = result_partialCmp$020cy08(r, s);
+			const _321: rs.Ordering | undefined = result_partialCmp$0d5ahsq(r, s);
 			const _320: rs.u8 = order(_321);
-			const _319: Uint8Array = Uint8Array.of(_320, result_partialCmp$020cy08(r, s) === -1 ? 1 : 0);
+			const _319: Uint8Array = Uint8Array.of(_320, result_partialCmp$0d5ahsq(r, s) === -1 ? 1 : 0);
 			rs.iterExtendBytes(out, rs.iterSlice(_319), undefined, true);
 			flush(out);
 		}
@@ -1480,7 +1480,7 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		return [_510, i7] as [rs.Result<rs.u8, rs.i8>, rs.usize];
 	});
-	const results: rs.BTreeMap<rs.Result<rs.u8, rs.i8>, rs.usize> = rs.btreeExtend(rs.btreeNew(result_cmp$0mlga4a) as rs.BTreeMap<rs.Result<rs.u8, rs.i8>, rs.usize>, _330, true, undefined, undefined, undefined, 8, true);
+	const results: rs.BTreeMap<rs.Result<rs.u8, rs.i8>, rs.usize> = rs.btreeExtend(rs.btreeNew(result_cmp$00wloac) as rs.BTreeMap<rs.Result<rs.u8, rs.i8>, rs.usize>, _330, true, undefined, undefined, undefined, 8, true);
 	const iter4: rs.Iter<[rs.Result<rs.u8, rs.i8>, rs.usize]> = rs.btreeIter(results);
 	while (true) {
 		const _336: [rs.Result<rs.u8, rs.i8>, rs.usize] | rs.Done = iter4.next();
@@ -1490,9 +1490,11 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const i3: rs.usize = _336[1];
 		const scrutinee = _336[0];
 		if (scrutinee.ok) {
-			_342 = Uint8Array.of(0, (_336[0] as { ok: true; value: rs.u8 }).value, i3 & 0xff);
+			const v: rs.u8 = (_336[0] as { ok: true; value: rs.u8 }).value;
+			_342 = Uint8Array.of(0, v, i3 & 0xff);
 		} else {
-			_342 = Uint8Array.of(1, (_336[0] as { ok: false; error: rs.i8 }).error & 0xff, i3 & 0xff);
+			const e2: rs.i8 = (_336[0] as { ok: false; error: rs.i8 }).error;
+			_342 = Uint8Array.of(1, e2 & 0xff, i3 & 0xff);
 		}
 		rs.iterExtendBytes(out, rs.iterSlice(_342), undefined, true);
 	}
@@ -1506,7 +1508,7 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 		return _28 & 0xff;
 	});
 	rs.iterExtendBytes(out, rs.iterOption(_357), undefined, true);
-	const deques: rs.BTreeMap<rs.Result<rs.VecDeque<rs.u8>, rs.Poll<rs.u8>>, rs.usize> = rs.btreeNew(result_cmp$0pop8oq) as rs.BTreeMap<rs.Result<rs.VecDeque<rs.u8>, rs.Poll<rs.u8>>, rs.usize>;
+	const deques: rs.BTreeMap<rs.Result<rs.VecDeque<rs.u8>, rs.Poll<rs.u8>>, rs.usize> = rs.btreeNew(result_cmp$02cv2qb) as rs.BTreeMap<rs.Result<rs.VecDeque<rs.u8>, rs.Poll<rs.u8>>, rs.usize>;
 	const _364: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 3);
 	const _363: rs.Iter<[rs.usize, rs.ByteSlice]> = rs.iterEnumerate(_364);
 	const iter5: rs.Iter<[rs.usize, rs.ByteSlice]> = _363;
@@ -1551,7 +1553,7 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 		return _5(_218);
 	};
 	const _411: rs.Iter<rs.Poll<rs.u8>> = rs.iterMap(_412, _413);
-	const polls: rs.BTreeSet<rs.Poll<rs.u8>> = rs.btreeExtendKeys(rs.btreeNew(poll_cmp$0msoq5q) as rs.BTreeSet<rs.Poll<rs.u8>>, _411, true, undefined, undefined, 2, true);
+	const polls: rs.BTreeSet<rs.Poll<rs.u8>> = rs.btreeExtendKeys(rs.btreeNew(poll_cmp$01zxf32) as rs.BTreeSet<rs.Poll<rs.u8>>, _411, true, undefined, undefined, 2, true);
 	const _417: rs.Iter<rs.Poll<rs.u8>> = rs.btreeKeys(polls);
 	const _416: rs.Iter<rs.u8> = rs.iterMap(_417, (p3: rs.Poll<rs.u8>): rs.u8 => {
 		if (p3 !== rs.Pending) {
@@ -1564,13 +1566,13 @@ export function held(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _420: rs.Iter<rs.Result<rs.u8, rs.i8>> = rs.iterRev(_421);
 	const sorted: rs.Vec<rs.Result<rs.u8, rs.i8>> = rs.iterToVec(_420, undefined, 2, true);
 	const _423: rs.Slice<rs.Result<rs.u8, rs.i8>> = rs.sliceFrom(sorted.items);
-	rs.sliceSort(_423, rs.cmpLt(result_partialCmp$0685tw1), 2, true);
+	rs.sliceSort(_423, rs.cmpLt(result_partialCmp$02t0ly4), 2, true);
 	const _428: rs.Slice<rs.Result<rs.u8, rs.i8>> = rs.sliceFrom(sorted.items);
-	const _426: rs.u8 = rs.sliceIsSorted(_428, rs.cmpLe(result_partialCmp$0685tw1)) ? 1 : 0;
+	const _426: rs.u8 = rs.sliceIsSorted(_428, rs.cmpLe(result_partialCmp$02t0ly4)) ? 1 : 0;
 	rs.byteVecPush(out, _426);
 	const _434: rs.Slice<rs.Result<rs.u8, rs.i8>> = rs.sliceFrom(sorted.items);
 	const _433: rs.Iter<rs.Result<rs.u8, rs.i8>> = rs.iterSlice(rs.sliceItems(_434));
-	const _432: rs.Result<rs.u8, rs.i8> | undefined = rs.iterMax(_433, rs.cmpLt(result_partialCmp$0685tw1));
+	const _432: rs.Result<rs.u8, rs.i8> | undefined = rs.iterMax(_433, rs.cmpLt(result_partialCmp$02t0ly4));
 	const _431: rs.u8 | undefined = option_map$0adj75b(_432, (r2: rs.Result<rs.u8, rs.i8>): rs.u8 => {
 		return r2.ok ? 1 : 0;
 	});

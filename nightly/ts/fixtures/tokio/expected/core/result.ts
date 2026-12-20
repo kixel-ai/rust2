@@ -27,11 +27,12 @@ export function mapErr$1ju3cd7(self: rs.Result<undefined, TrySendError.TrySendEr
 	return rs.Err(op(e));
 }
 
-export function clone$1vu4uk8(self: rs.Result<undefined, rs.String>): rs.Result<undefined, rs.String> {
+export function clone$1twuenq(self: rs.Result<undefined, rs.String>): rs.Result<undefined, rs.String> {
 	if (self.ok) {
 		return rs.OK;
 	}
-	return rs.Err(rs.stringClone(self.error));
+	const x2: rs.String = self.error;
+	return rs.Err(rs.stringClone(x2));
 }
 
 //# sourceMappingURL=result.ts.map

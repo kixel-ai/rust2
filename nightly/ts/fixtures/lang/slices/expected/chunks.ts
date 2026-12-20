@@ -165,7 +165,8 @@ export function chunks(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _143: rs.u8 | undefined = rs.byteSliceFirst(data);
 		b8: {
 			if (_143 !== undefined) {
-				const _149: rs.u8 = _143;
+				const b2: rs.u8 = _143;
+				const _149: rs.u8 = b2;
 				if (rs.u8Rem(_149, 2) === 0) {
 					chosen2 = lit;
 					break b8;
@@ -196,8 +197,8 @@ export function chunks(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	} else if (_4 === 4) {
 		const _188: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _187: rs.Iter<Uint8Array> = rs.iterMap(_188, (_2: rs.u8): Uint8Array => {
-			const b2: rs.u8 = _2;
-			return Uint8Array.of(b2, rs.u8WrappingAdd(b2, 3));
+			const b3: rs.u8 = _2;
+			return Uint8Array.of(b3, rs.u8WrappingAdd(b3, 3));
 		});
 		const pairs: rs.Vec<Uint8Array> = rs.iterToVec(_187, undefined, 2, true);
 		if (pairs.items.length >= 2) {

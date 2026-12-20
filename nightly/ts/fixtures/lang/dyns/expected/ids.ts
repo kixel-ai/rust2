@@ -206,11 +206,11 @@ export function ids(data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 			const _150: rs.Slice<rs.TypeId> = rs.sliceFrom(ids);
 			const _149: rs.Iter<rs.TypeId> = rs.iterSlice(rs.sliceItems(_150));
-			const _152: (a0: rs.TypeId) => boolean = (i4: rs.TypeId): boolean => {
-				const _49: rs.TypeId = _135.typeId$Any();
+			const _153: Any.Any = _135;
+			const part4 = rs.iterPosition(_149, (i4: rs.TypeId): boolean => {
+				const _49: rs.TypeId = _153.typeId$Any();
 				return i4 === _49;
-			};
-			const part4 = rs.iterPosition(_149, _152);
+			});
 			const args42 = [(f: rs.Formatter) => rs.fmtOption(part4, f, rs.usizeDebug)];
 			const _143: rs.String = rs.fmtFormat([args42[0], " "]);
 			const _142: rs.String = _143;
@@ -262,8 +262,8 @@ export function ids(data: rs.ByteSlice, out: rs.ByteVec): void {
 			boxes.items.push(_215);
 		}
 		const iterS2: Any.Any[] = boxes.items;
-		for (const _685 of iterS2) {
-			const inner: rs.TypeId = _685.typeId$Any();
+		for (const _231 of iterS2) {
+			const inner: rs.TypeId = _231.typeId$Any();
 			const _243: rs.Slice<rs.TypeId> = rs.sliceFrom(ids);
 			const _242: rs.Iter<rs.TypeId> = rs.iterSlice(rs.sliceItems(_243));
 			const _245: (a0: rs.TypeId) => boolean = (i6: rs.TypeId): boolean => {
@@ -350,8 +350,8 @@ export function ids(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const y5: rs.TypeId = _224[3];
 			const _613: rs.Ordering | undefined = rs.typeIdCmp(x6, y5);
 			const _134: rs.Vec<rs.u128> = words(x6);
-			const _154: rs.Vec<rs.u128> = words(y5);
-			const _107 = rs.cmpSlice(rs.cmp)(_134, _154) as rs.Ordering | undefined;
+			const _158: rs.Vec<rs.u128> = words(y5);
+			const _107 = rs.cmpSlice(rs.cmp)(_134, _158) as rs.Ordering | undefined;
 			return _613 === _107;
 		});
 		const _324: rs.Iter<[rs.usize, rs.TypeId, rs.usize, rs.TypeId]> = pairs();
@@ -551,8 +551,8 @@ export function ids(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _590: rs.Iter<[rs.TypeId, string]> = rs.iterSlice(_591);
 		const names: rs.HashMap<rs.TypeId, string> = rs.hashExtend(rs.hashNew(rs.hashing(rs.typeIdHash, rs.same)) as rs.HashMap<rs.TypeId, string>, _590, undefined, undefined, undefined, 58720256);
 		const iterS3: Any.Any[] = boxes.items;
-		for (const _713 of iterS3) {
-			const _618: rs.TypeId = _713.typeId$Any();
+		for (const _619 of iterS3) {
+			const _618: rs.TypeId = _619.typeId$Any();
 			const part8 = rs.hashGet(names, _618);
 			const args58 = [(f: rs.Formatter) => rs.fmtOption(part8, f, rs.fmtStr)];
 			const _611: rs.String = rs.fmtFormat([args58[0], " "]);

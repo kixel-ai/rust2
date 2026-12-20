@@ -1094,11 +1094,51 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		(1..=self.mir.arg_count).contains(&local.as_usize())
 	}
 
+	/// TypeScript forgets a field's narrowing inside a callback. Keep the shared
+	/// borrow where the guard applies, even when its only use would fold into a tuple.
+	/// A mutable borrow must still write through to the original place.
+	fn narrowed_shared_borrow(&self, local: Local) -> bool {
+		let Some(Rvalue::Ref(_, mir::BorrowKind::Shared, from)) = self.def_rvalue(local) else {
+			return false;
+		};
+		let mut place = *from;
+		for _ in 0..self.mir.local_decls.len() {
+			place = self.through_boxes(place);
+			let root = place.local;
+			if place.iter_projections().any(|(base, elem)| {
+				matches!(elem, mir::ProjectionElem::Downcast(..))
+					&& base.ty(&self.mir.local_decls, self.tcx).ty.is_enum()
+					&& !(base.projection.is_empty() && self.is_arg(root) && self.defs[root] == 0 && !self.mutated[root])
+			}) {
+				return true;
+			}
+			// An owned move already captured its payload. Only a dereference can
+			// still name the original place through a reference.
+			let [mir::ProjectionElem::Deref, rest @ ..] = place.projection.as_slice() else {
+				break;
+			};
+			if self.is_arg(root) || self.defs[root] != 1 || !self.mir.local_decls[root].ty.is_ref() {
+				break;
+			}
+			place = match self.def_rvalue(root) {
+				Some(Rvalue::Ref(_, _, p)) => p.project_deeper(rest, self.tcx),
+				Some(Rvalue::Use(Operand::Copy(p) | Operand::Move(p), _) | Rvalue::CopyForDeref(p)) => {
+					p.project_deeper(place.projection, self.tcx)
+				}
+				_ => break,
+			};
+		}
+		false
+	}
+
 	/// Whether `local` is a reference assigned once from a place that stays put, which
 	/// every read can read in its place, or a box's pointer, which is the box in JS.
 	fn alias(&self, local: Local) -> bool {
 		let mir = self.mir;
 		if self.is_arg(local) || self.defs[local] != 1 || self.borrowed[local] {
+			return false;
+		}
+		if self.narrowed_shared_borrow(local) {
 			return false;
 		}
 		let Some(rvalue) = self.def_rvalue(local) else {
@@ -2011,6 +2051,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			&& self.uses[local] == 1
 			&& !self.borrowed[local]
 			&& !self.is_arg(local)
+			&& !self.narrowed_shared_borrow(local)
 	}
 
 	/// Whether the aggregate assigned to `local` is read by its fields as its operands: it

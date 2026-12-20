@@ -4,11 +4,13 @@ import * as rs from "../rs.ts";
 import * as InvalidPrefix from "../moq_net/path/prefix.InvalidPrefix.ts";
 import * as prefix_Prefix from "../moq_net/path/prefix.Prefix.ts";
 
-export function clone$0sz9frv(self: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix>): rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> {
+export function clone$0usu0qa(self: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix>): rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> {
 	if (self.ok) {
-		return rs.Ok(prefix_Prefix.clone$Clone(self.value));
+		const x: prefix_Prefix.Prefix = self.value;
+		return rs.Ok(prefix_Prefix.clone$Clone(x));
 	}
-	return rs.Err(InvalidPrefix.clone$Clone(self.error));
+	const x2: InvalidPrefix.InvalidPrefix = self.error;
+	return rs.Err(InvalidPrefix.clone$Clone(x2));
 }
 
 //# sourceMappingURL=result.ts.map

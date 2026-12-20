@@ -4,7 +4,7 @@ import * as rs from "./rs.ts";
 import { copy$Option_tuple2_u8_u8, copy$array_u32 } from "./lib.ts";
 import { thenSome$1c6ozzd, then$17csa2h } from "./core/bool.ts";
 import { unwrapOr$0w1py1w as option_unwrapOr$0w1py1w, unwrapOr$1b5hww3 as option_unwrapOr$1b5hww3, unwrapOr$1fr498u as option_unwrapOr$1fr498u, unwrapOrDefault$1exlfpa as option_unwrapOrDefault$1exlfpa, unwrapOrDefault$0w012ed as option_unwrapOrDefault$0w012ed, map$0cwxh6b as option_map$0cwxh6b, map$139cknk as option_map$139cknk, map$0qov5v6 as option_map$0qov5v6, mapOr$0q43aal as option_mapOr$0q43aal, mapOr$1kr6hrq as option_mapOr$1kr6hrq, mapOr$0p0isgh as option_mapOr$0p0isgh, mapOr$1ldmp8y as option_mapOr$1ldmp8y, mapOr$0l0ox8g as option_mapOr$0l0ox8g, mapOr$1qtven8 as option_mapOr$1qtven8, mapOr$0844e4z as option_mapOr$0844e4z, andThen$1x5wmg5 as option_andThen$1x5wmg5, filter$0zfrwbj, or$0ar58vy as option_or$0ar58vy } from "./core/option.ts";
-import { err$1igyjfc, asRef$1pwjn59 } from "./core/result.ts";
+import { err$1igyjfc, asRef$19u5xxd } from "./core/result.ts";
 import * as Counts from "./refs.Counts.ts";
 import * as refs_Cursor from "./refs.Cursor.ts";
 import type * as Fetch from "./refs.Fetch.ts";
@@ -119,7 +119,8 @@ export function refuse(f: rs.Place<Fetch.Fetch>): void {
 	if (f.v.tag === "Idle") {
 		_2 = { tag: "Pending", _0: 1 } as Fetch.Fetch;
 	} else if (f.v.tag === "Pending") {
-		if (!(f.v._0 > 2)) {
+		const n2: rs.u8 = f.v._0;
+		if (!(n2 > 2)) {
 			_2 = { tag: "Pending", _0: rs.u8Add(f.v._0, 1) } as Fetch.Fetch;
 		} else {
 			_2 = { tag: "Refused" } as Fetch.Fetch;
@@ -1016,8 +1017,10 @@ export function elements(data: rs.ByteSlice, out: rs.ByteVec): void {
 	rs.byteVecExtendFromSlice(out, _163);
 	const iterS3: [rs.u8, rs.u8 | undefined][] = pairs.items;
 	for (const _168 of iterS3) {
-		const _177: rs.u8 = _168[0];
-		const _179: rs.u8 | undefined = _168[1];
+		const k: rs.u8 = _168[0];
+		const slot: rs.u8 | undefined = _168[1];
+		const _177: rs.u8 = k;
+		const _179: rs.u8 | undefined = slot;
 		const _174: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_177, option_unwrapOr$1fr498u(_179, 238)));
 		rs.byteVecExtendFromSlice(out, _174);
 	}
@@ -1241,14 +1244,14 @@ export function elements(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _414: rs.u32 = _415 as rs.u32;
 		rs.btreeInsert(tree, 9, _414);
 	}
-	const _418: (a0: rs.u8, a1: [rs.u8, rs.u8]) => boolean = (k4: rs.u8, x12: [rs.u8, rs.u8]): boolean => {
-		x12[1] = x12[1] ^ k4;
-		return k4 !== rs.u8Rem(by, 5);
+	const _418: (a0: rs.u8, a1: [rs.u8, rs.u8]) => boolean = (k5: rs.u8, x12: [rs.u8, rs.u8]): boolean => {
+		x12[1] = x12[1] ^ k5;
+		return k5 !== rs.u8Rem(by, 5);
 	};
 	rs.hashRetain(hash, _418);
-	const _422: (a0: rs.u8, a1: rs.Place<rs.u32>) => boolean = (k5: rs.u8, x13: rs.Place<rs.u32>): boolean => {
+	const _422: (a0: rs.u8, a1: rs.Place<rs.u32>) => boolean = (k6: rs.u8, x13: rs.Place<rs.u32>): boolean => {
 		x13.v = rs.u32Add(x13.v, 1);
-		return k5 !== rs.u8Rem(by, 4);
+		return k6 !== rs.u8Rem(by, 4);
 	};
 	rs.btreeRetainMut(tree, _422);
 	const _425: rs.Iter<rs.Place<rs.u32>> = rs.dequeIterMut(queue);
@@ -1316,9 +1319,9 @@ export function elements(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_490 === rs.DONE) {
 			break;
 		}
-		const k: rs.u8 = _490[0];
+		const k2: rs.u8 = _490[0];
 		const x2: rs.u32 = _490[1];
-		rs.byteVecPush(out, k);
+		rs.byteVecPush(out, k2);
 		const _497: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(x2));
 		rs.byteVecExtendFromSlice(out, _497);
 	}
@@ -1353,9 +1356,9 @@ export function elements(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		_533.v = rs.u32Mul(_533.v, 2);
 	}
-	rs.hashRetainMut(paired, (k6: [rs.u8, rs.u8], x15: rs.Place<rs.u32>): boolean => {
+	rs.hashRetainMut(paired, (k7: [rs.u8, rs.u8], x15: rs.Place<rs.u32>): boolean => {
 		x15.v = rs.u32Add(x15.v, 1);
-		return k6[1] === 0;
+		return k7[1] === 0;
 	});
 	const _542: rs.HashMap<[rs.u8, rs.u8], rs.u32> = paired;
 	const _541: rs.Iter<[[rs.u8, rs.u8], rs.u32]> = rs.hashIter(_542);
@@ -1393,9 +1396,9 @@ export function elements(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_577 === rs.DONE) {
 			break;
 		}
-		const k3: rs.u8 = _577[0];
+		const k4: rs.u8 = _577[0];
 		const x5: rs.u32 = _577[1];
-		rs.byteVecPush(out, k3);
+		rs.byteVecPush(out, k4);
 		const _584: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(x5));
 		rs.byteVecExtendFromSlice(out, _584);
 	}
@@ -2030,7 +2033,7 @@ export function adapted(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _133: rs.u8 | undefined = opt.v;
 	rs.iterExtendBytes(out, rs.iterOption(_133), undefined, true);
 	const _136: rs.Iter<rs.u8> = rs.iterResult(res.v);
-	const _139: rs.Result<rs.u8, rs.u8> = asRef$1pwjn59(res.v);
+	const _139: rs.Result<rs.u8, rs.u8> = asRef$19u5xxd(res.v);
 	const _138: rs.u8 | undefined = err$1igyjfc(_139);
 	const _135: rs.Iter<rs.u8> = rs.iterChain(_136, rs.iterOption(_138));
 	rs.iterExtendBytes(out, _135, undefined, true);

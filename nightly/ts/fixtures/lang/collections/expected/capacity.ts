@@ -452,9 +452,11 @@ export function vecSteps$array160_u64(data: rs.ByteSlice, make: (a0: rs.u8) => r
 					break;
 				}
 				rs.idx(_398, 0);
-				const _405: rs.u64[] = copy$array_u64(rs.sliceToArray(rs.arraySliceAt(_398, 0)));
+				const _406: rs.Slice<rs.u64> = rs.arraySliceAt(_398, 0);
+				const _405: rs.u64[] = copy$array_u64(rs.sliceToArray(_406));
 				rs.idx(_398, 1);
-				const _404: rs.u64[][] = [_405, copy$array_u64(rs.sliceToArray(rs.arraySliceAt(_398, 1)))];
+				const _411: rs.Slice<rs.u64> = rs.arraySliceAt(_398, 1);
+				const _404: rs.u64[][] = [_405, copy$array_u64(rs.sliceToArray(_411))];
 				pairs.items.push(_404);
 			}
 			const _416: rs.Vec<rs.u64[][]> = pairs;
@@ -867,9 +869,11 @@ export function vecSteps$tuple2_u64_u8(data: rs.ByteSlice, make: (a0: rs.u8) => 
 					break;
 				}
 				rs.idx(_398, 0);
-				const _405: [rs.u64, rs.u8] = copy$tuple2_u64_u8(copy$tuple2_u64_u8(_398.data[_398.start + 0]));
+				const _406: [rs.u64, rs.u8] = _398.data[_398.start + 0];
+				const _405: [rs.u64, rs.u8] = copy$tuple2_u64_u8(copy$tuple2_u64_u8(_406));
 				rs.idx(_398, 1);
-				const _404: [rs.u64, rs.u8][] = [_405, copy$tuple2_u64_u8(copy$tuple2_u64_u8(_398.data[_398.start + 1]))];
+				const _411: [rs.u64, rs.u8] = _398.data[_398.start + 1];
+				const _404: [rs.u64, rs.u8][] = [_405, copy$tuple2_u64_u8(copy$tuple2_u64_u8(_411))];
 				pairs.items.push(_404);
 			}
 			const _416: rs.Vec<[rs.u64, rs.u8][]> = pairs;
@@ -1282,9 +1286,11 @@ export function vecSteps$u16(data: rs.ByteSlice, make: (a0: rs.u8) => rs.u16, ou
 					break;
 				}
 				rs.idx(_398, 0);
-				const _405: rs.u16 = _398.data[_398.start + 0];
+				const _406: rs.u16 = _398.data[_398.start + 0];
+				const _405: rs.u16 = _406;
 				rs.idx(_398, 1);
-				const _404: rs.u16[] = [_405, _398.data[_398.start + 1]];
+				const _411: rs.u16 = _398.data[_398.start + 1];
+				const _404: rs.u16[] = [_405, _411];
 				pairs.items.push(_404);
 			}
 			const _416: rs.Vec<rs.u16[]> = pairs;
@@ -1697,9 +1703,11 @@ export function vecSteps$u8(data: rs.ByteSlice, make: (a0: rs.u8) => rs.u8, out:
 					break;
 				}
 				rs.idx(_398, 0);
-				const _405: rs.u8 = _398.data[_398.start + 0];
+				const _406: rs.u8 = _398.data[_398.start + 0];
+				const _405: rs.u8 = _406;
 				rs.idx(_398, 1);
-				const _404: Uint8Array = Uint8Array.of(_405, _398.data[_398.start + 1]);
+				const _411: rs.u8 = _398.data[_398.start + 1];
+				const _404: Uint8Array = Uint8Array.of(_405, _411);
 				pairs.items.push(_404);
 			}
 			const _416: rs.Vec<Uint8Array> = pairs;

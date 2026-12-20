@@ -446,11 +446,12 @@ export function zip$1rr0evn(self: Guard.Guard | undefined, other: Guard.Guard | 
 	return _0;
 }
 
-export function clone$0cpy9zy(self: rs.Arc<Guard.Guard> | undefined): rs.Arc<Guard.Guard> | undefined {
+export function clone$0tn9g3h(self: rs.Arc<Guard.Guard> | undefined): rs.Arc<Guard.Guard> | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.arcClone(self);
+	const x: rs.Arc<Guard.Guard> = self;
+	return rs.arcClone(x);
 }
 
 //# sourceMappingURL=option.ts.map

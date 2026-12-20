@@ -2,7 +2,7 @@
 
 import * as rs from "../../rs.ts";
 import { copy$Option_web_codecs_Dimensions, drop$Option_bytes_Bytes as lib_drop$Option_bytes_Bytes, drop$Result_unit_tokio_sync_mpsc_error_SendError_web_codecs_VideoFrame as lib_drop$Result_unit_tokio_sync_mpsc_error_SendError_web_codecs_VideoFrame } from "../../lib.ts";
-import { map$0rsk1eb as option_map$0rsk1eb, map$13ko7wy as option_map$13ko7wy, clone$1i3gmk3 as option_clone$1i3gmk3, clone$1bboxk3 as option_clone$1bboxk3 } from "../../core/option.ts";
+import { map$0rsk1eb as option_map$0rsk1eb, map$13ko7wy as option_map$13ko7wy, clone$16vt9hu as option_clone$16vt9hu, clone$047rhfd as option_clone$047rhfd } from "../../core/option.ts";
 import { ok$0z6omzd } from "../../core/result.ts";
 import { copyTo$js_sys_Uint8Array as js_sys_copyTo$js_sys_Uint8Array } from "../../js_sys.ts";
 import * as mpsc_error_SendError from "../../tokio/sync/mpsc/error.SendError.ts";
@@ -38,8 +38,8 @@ export function clone$Clone(self: VideoDecoderConfig): VideoDecoderConfig {
 	const _2: rs.String = rs.stringClone(self.codec);
 	const _4: Dimensions.Dimensions | undefined = copy$Option_web_codecs_Dimensions(copy$Option_web_codecs_Dimensions(self.resolution));
 	const _6: Dimensions.Dimensions | undefined = copy$Option_web_codecs_Dimensions(copy$Option_web_codecs_Dimensions(self.display));
-	const _8: VideoColorSpaceConfig.VideoColorSpaceConfig | undefined = option_clone$1bboxk3(self.colorSpace);
-	const _10: rs.ByteSlice | undefined = option_clone$1i3gmk3(self.description);
+	const _8: VideoColorSpaceConfig.VideoColorSpaceConfig | undefined = option_clone$047rhfd(self.colorSpace);
+	const _10: rs.ByteSlice | undefined = option_clone$16vt9hu(self.description);
 	const _12: boolean | undefined = self.hardwareAcceleration;
 	return new VideoDecoderConfig(_2, _4, _6, _8, _10, _12, self.latencyOptimized);
 }
@@ -170,8 +170,10 @@ export function from$convert_From_web_sys_VideoDecoderConfig(this_: rs.JsValue):
 		if (_4 !== undefined) {
 			const scrutinee = _3[1];
 			if (scrutinee !== undefined) {
-				if (_4 !== 0) {
-					if ((_3[1] as rs.u32) !== 0) {
+				const width2: rs.u32 = _4;
+				const height2: rs.u32 = _3[1] as rs.u32;
+				if (width2 !== 0) {
+					if (height2 !== 0) {
 						resolution = { width: _4, height: _3[1] as rs.u32 };
 						break b0;
 					}
@@ -190,8 +192,10 @@ export function from$convert_From_web_sys_VideoDecoderConfig(this_: rs.JsValue):
 		if (_21 !== undefined) {
 			const scrutinee2 = _20[1];
 			if (scrutinee2 !== undefined) {
-				if (_21 !== 0) {
-					if ((_20[1] as rs.u32) !== 0) {
+				const width4: rs.u32 = _21;
+				const height4: rs.u32 = _20[1] as rs.u32;
+				if (width4 !== 0) {
+					if (height4 !== 0) {
 						display = { width: _21, height: _20[1] as rs.u32 };
 						break b2;
 					}

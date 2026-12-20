@@ -38,7 +38,8 @@ export function op(name: string): rs.u16 {
 		const i: rs.usize = _11;
 		const _20: rs.Result<rs.u16, rs.TryFromIntError> = rs.u16TryFrom(i);
 		if (_20.ok) {
-			if ((_20.value >> 8) !== 255) {
+			const op2: rs.u16 = _20.value;
+			if ((op2 >> 8) !== 255) {
 				return _20.value;
 			}
 		}

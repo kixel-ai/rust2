@@ -3,7 +3,7 @@
 import * as rs from "./rs.ts";
 import { copy$Result_moq_net_Timestamp_moq_net_TimeOverflow as lib_copy$Result_moq_net_Timestamp_moq_net_TimeOverflow, copy$array_tuple2_ref_str_forabfnau8bmutstdvecVecu8 as lib_copy$array_tuple2_ref_str_forabfnau8bmutstdvecVecu8, copy$array_u8 as lib_copy$array_u8, copy$moq_net_Timescale as lib_copy$moq_net_Timescale, copy$moq_net_Timestamp as lib_copy$moq_net_Timestamp, copy$tuple2_ref_str_forabfnau8bmutstdvecVecu8 as lib_copy$tuple2_ref_str_forabfnau8bmutstdvecVecu8 } from "./lib.ts";
 import { unwrapOr$18rai12 as option_unwrapOr$18rai12, mapOr$0p0isgh as option_mapOr$0p0isgh, mapOr$1hyfrwk as option_mapOr$1hyfrwk, okOr$058nraz as option_okOr$058nraz } from "./core/option.ts";
-import { clone$0sz9frv as result_clone$0sz9frv } from "./core/result.ts";
+import { clone$0usu0qa as result_clone$0usu0qa } from "./core/result.ts";
 import { parse$18lk1wc as str_parse$18lk1wc } from "./core/str.ts";
 import { from$convert_From_moq_net_Timescale_u64 as time_from$convert_From_moq_net_Timescale_u64, from$convert_From_moq_net_Timescale_num_NonZero_u64 as time_from$convert_From_moq_net_Timescale_num_NonZero_u64, tryFrom$convert_TryFrom_moq_net_Timestamp_time_Duration as time_tryFrom$convert_TryFrom_moq_net_Timestamp_time_Duration } from "./moq_net/model/time.ts";
 import * as TimeOverflow from "./moq_net/model/time.TimeOverflow.ts";
@@ -537,26 +537,27 @@ export function prefixes(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const second: rs.String = _11[1];
 	const _15: string = first.v;
 	const parsed: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = str_parse$18lk1wc(_15);
-	const _18: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = result_clone$0sz9frv(parsed);
+	const _18: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = result_clone$0usu0qa(parsed);
 	putPrefix(out, _18);
 	const _21: string = second.v;
 	const other: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = prefix_Prefix.fromStr$str_FromStr(_21);
-	const _24: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = result_clone$0sz9frv(other);
+	const _24: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = result_clone$0usu0qa(other);
 	putPrefix(out, _24);
 	if (parsed.ok) {
+		const prefix: prefix_Prefix.Prefix = parsed.value;
 		const _31: string = second.v;
-		const _30: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = prefix_Prefix.rooted(parsed.value, _31);
+		const _30: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = prefix_Prefix.rooted(prefix, _31);
 		putPrefix(out, _30);
 		const _36: string = second.v;
-		const _35: prefix_Prefix.Prefix | undefined = prefix_Prefix.rebase(parsed.value, _36);
+		const _35: prefix_Prefix.Prefix | undefined = prefix_Prefix.rebase(prefix, _36);
 		const _34: rs.Result<prefix_Prefix.Prefix, InvalidPrefix.InvalidPrefix> = option_okOr$058nraz(_35, { tag: "EmptySegment" } as InvalidPrefix.InvalidPrefix);
 		putPrefix(out, _34);
 		const _42: string = second.v;
-		const _41: boolean = prefix_Prefix.matches(parsed.value, _42);
+		const _41: boolean = prefix_Prefix.matches(prefix, _42);
 		const _40: rs.u8 = _41 ? 1 : 0;
 		rs.byteVecPush(out, _40);
 		const _47: string = second.v;
-		const _46: boolean = prefix_Prefix.overlaps(parsed.value, _47);
+		const _46: boolean = prefix_Prefix.overlaps(prefix, _47);
 		const _45: rs.u8 = _46 ? 1 : 0;
 		rs.byteVecPush(out, _45);
 	}

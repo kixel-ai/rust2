@@ -13,7 +13,8 @@ export function fmt$fmt_Debug(self: Error, f: rs.Formatter): rs.Result<undefined
 	if (self.tag === "NoChannels") {
 		return rs.fmtWriteStr(f, "NoChannels");
 	}
-	const _9: rs.Fmt = (f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(self._0, f);
+	const __self0: rs.JsValue = self._0;
+	const _9: rs.Fmt = (f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(__self0, f);
 	return rs.fmtDebugFields(f, "Unknown", [_9]);
 }
 
@@ -27,8 +28,8 @@ export function fmt$fmt_Display(self: Error, __formatter: rs.Formatter): rs.Resu
 	if (self.tag === "NoChannels") {
 		return rs.fmtWriteStr(__formatter, "no channels");
 	}
-	const arg = self._0;
-	const args3 = [(f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(arg, f)];
+	const _02: rs.JsValue = self._0;
+	const args3 = [(f: rs.Formatter) => wasm_bindgen_fmt$fmt_Debug_wasm_bindgen_JsValue(_02, f)];
 	return rs.fmtWriteFmt(__formatter, ["unknown error: ", args3[0]]);
 }
 
@@ -42,7 +43,8 @@ export function clone$Clone(self: Error): Error {
 	if (self.tag === "NoChannels") {
 		return { tag: "NoChannels" } as Error;
 	}
-	return { tag: "Unknown", _0: self._0 } as Error;
+	const __self0: rs.JsValue = self._0;
+	return { tag: "Unknown", _0: __self0 } as Error;
 }
 
 export type Error =

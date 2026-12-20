@@ -81,32 +81,36 @@ export function okOr$1ymmu6v(self: [rs.usize, rs.Slice<rs.f32>] | undefined, err
 	return rs.Ok(copy$tuple2_usize_ref_slice_f32(self));
 }
 
-export function clone$1i3gmk3(self: rs.ByteSlice | undefined): rs.ByteSlice | undefined {
+export function clone$16vt9hu(self: rs.ByteSlice | undefined): rs.ByteSlice | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.bytesClone(self);
+	const x: rs.ByteSlice = self;
+	return rs.bytesClone(x);
 }
 
-export function clone$0lnu18y(self: decoder_AudioDecoderConfig.AudioDecoderConfig | undefined): decoder_AudioDecoderConfig.AudioDecoderConfig | undefined {
+export function clone$0vbn8jh(self: decoder_AudioDecoderConfig.AudioDecoderConfig | undefined): decoder_AudioDecoderConfig.AudioDecoderConfig | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return decoder_AudioDecoderConfig.clone$Clone(self);
+	const x: decoder_AudioDecoderConfig.AudioDecoderConfig = self;
+	return decoder_AudioDecoderConfig.clone$Clone(x);
 }
 
-export function clone$1bboxk3(self: VideoColorSpaceConfig.VideoColorSpaceConfig | undefined): VideoColorSpaceConfig.VideoColorSpaceConfig | undefined {
+export function clone$047rhfd(self: VideoColorSpaceConfig.VideoColorSpaceConfig | undefined): VideoColorSpaceConfig.VideoColorSpaceConfig | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return VideoColorSpaceConfig.clone$Clone(self);
+	const x: VideoColorSpaceConfig.VideoColorSpaceConfig = self;
+	return VideoColorSpaceConfig.clone$Clone(x);
 }
 
-export function clone$09qn50v(self: decoder_VideoDecoderConfig.VideoDecoderConfig | undefined): decoder_VideoDecoderConfig.VideoDecoderConfig | undefined {
+export function clone$1whddtx(self: decoder_VideoDecoderConfig.VideoDecoderConfig | undefined): decoder_VideoDecoderConfig.VideoDecoderConfig | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return decoder_VideoDecoderConfig.clone$Clone(self);
+	const x: decoder_VideoDecoderConfig.VideoDecoderConfig = self;
+	return decoder_VideoDecoderConfig.clone$Clone(x);
 }
 
 export function clone$1tfa701(self: rs.JsValue | rs.None): rs.JsValue | rs.None {

@@ -72,11 +72,12 @@ export function map$0tqo7bf(self: rs.Result<data_AudioData.AudioData, web_codecs
 	return self as rs.Result<undefined, web_codecs_error_Error.Error>;
 }
 
-export function clone$0m325qs(self: rs.Result<undefined, web_codecs_error_Error.Error>): rs.Result<undefined, web_codecs_error_Error.Error> {
+export function clone$1hiepjq(self: rs.Result<undefined, web_codecs_error_Error.Error>): rs.Result<undefined, web_codecs_error_Error.Error> {
 	if (self.ok) {
 		return rs.OK;
 	}
-	return rs.Err(web_codecs_error_Error.clone$Clone(self.error));
+	const x2: web_codecs_error_Error.Error = self.error;
+	return rs.Err(web_codecs_error_Error.clone$Clone(x2));
 }
 
 //# sourceMappingURL=result.ts.map

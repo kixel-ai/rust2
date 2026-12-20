@@ -29,8 +29,10 @@ export function hold(self: Park, cx: rs.Context): Waiter.Waiter {
 	if (self._0 === undefined) {
 		reuse = false;
 	} else {
+		const waiter: Waiter.Waiter = self._0;
 		const _7: rs.Waker = cx;
-		reuse = rs.willWake(_7, self._0.waker);
+		const _8: rs.Waker = waiter.waker;
+		reuse = rs.willWake(_7, _8);
 	}
 	if (!reuse) {
 		const _13: rs.Waker = cx;

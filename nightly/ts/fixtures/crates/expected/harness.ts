@@ -29,7 +29,8 @@ export function run(input: rs.ByteSlice): rs.ByteVec {
 	const _30: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
 	const _29: Item.Item | undefined = heaviest$harness_Item(_30);
 	if (_29 !== undefined) {
-		const _36: rs.u8 = _29._0;
+		const byte: rs.u8 = _29._0;
+		const _36: rs.u8 = byte;
 		rs.byteVecPush(out, _36);
 	}
 	const _39: rs.ByteVec = new rs.ByteVec();
@@ -88,8 +89,8 @@ export function run(input: rs.ByteSlice): rs.ByteVec {
 			const _207: Tally.Tally = iterS[_113];
 			const _119: rs.u8 = input.data[input.start + 2];
 			_207.add$Tally(_119);
-			const _208: Tally.Tally = iterS[_113];
-			const _122: rs.u8 = _208.count$Tally() & 0xff;
+			const _124: Tally.Tally = iterS[_113];
+			const _122: rs.u8 = _124.count$Tally() & 0xff;
 			rs.byteVecPush(out, _122);
 		}
 		const _126: rs.Vec<Tally.Tally> = boxed;

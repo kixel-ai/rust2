@@ -15,7 +15,8 @@ export function heaviest$harness_Item(items: rs.Slice<Item.Item>): Item.Item | u
 			return best;
 		}
 		if (best !== undefined) {
-			const _16: Item.Item = best;
+			const b2: Item.Item = best;
+			const _16: Item.Item = b2;
 			const _13: rs.u32 = Item.weight$crates_dep_Weigh(_16);
 			if (_13 >= Item.weight$crates_dep_Weigh(_5)) {
 				continue;

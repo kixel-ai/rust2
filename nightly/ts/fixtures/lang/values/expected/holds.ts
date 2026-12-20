@@ -302,10 +302,9 @@ export function closures(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVec
 		const _74: Row.Row | rs.Done = itI < itS.length ? itS[itI++] : rs.DONE;
 		if (_74 !== rs.DONE) {
 			const cells: rs.ByteSlice = rs.byteSliceFrom(_74.cells);
-			const _83: () => rs.u8 = (): rs.u8 => {
+			const _81: () => rs.u8 = (): rs.u8 => {
 				return cells.data[cells.start + 1];
 			};
-			const _81: () => rs.u8 = _83;
 			fs.items.push(_81);
 		} else {
 			break;

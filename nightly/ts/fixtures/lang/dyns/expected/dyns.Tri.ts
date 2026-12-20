@@ -22,7 +22,8 @@ export function fmt$fmt_Debug(self: Tri, f: rs.Formatter): rs.Result<undefined, 
 	if (self.tag === "Flat") {
 		return rs.fmtWriteStr(f, "Flat");
 	}
-	const _7: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	const __self0: rs.u8 = self._0;
+	const _7: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(__self0, f);
 	return rs.fmtDebugFields(f, "Tall", [_7]);
 }
 
@@ -33,7 +34,8 @@ export function area$dyns_Shape(self: Tri): rs.u32 {
 	if (self.tag === "Flat") {
 		return 0;
 	}
-	const _5: rs.u8 = self._0;
+	const h: rs.u8 = self._0;
+	const _5: rs.u8 = h;
 	return rs.u32Mul(_5 as rs.u32, 3);
 }
 

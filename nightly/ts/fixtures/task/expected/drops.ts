@@ -3,8 +3,8 @@
 import * as rs from "./rs.ts";
 import { copy$Option_model_Guard, copy$model_Guard, drop$Option_Result_model_Guard_u8 as lib_drop$Option_Result_model_Guard_u8, drop$Option_boxed_Box_drops_Held as lib_drop$Option_boxed_Box_drops_Held, drop$Option_drops_Held as lib_drop$Option_drops_Held, drop$Option_tuple2_model_Guard_model_Guard as lib_drop$Option_tuple2_model_Guard_model_Guard, drop$Result_model_Guard_model_Guard as lib_drop$Result_model_Guard_model_Guard, drop$Result_model_Guard_u8 as lib_drop$Result_model_Guard_u8, drop$drops_Held as lib_drop$drops_Held, drop$drops_Pair_drops_Held as lib_drop$drops_Pair_drops_Held, drop$drops_Wrap_Vec_drops_Wrap_drops_Held as lib_drop$drops_Wrap_Vec_drops_Wrap_drops_Held, drop$drops_Wrap_drops_Held as lib_drop$drops_Wrap_drops_Held, drop$drops_Wrap_drops_Pair_drops_Held as lib_drop$drops_Wrap_drops_Pair_drops_Held, drop$drops_Wrap_model_Guard as lib_drop$drops_Wrap_model_Guard, drop$drops_Wrap_sync_Arc_drops_Held as lib_drop$drops_Wrap_sync_Arc_drops_Held, drop$sync_Arc_drops_Wrap_drops_Pair_drops_Held as lib_drop$sync_Arc_drops_Wrap_drops_Pair_drops_Held, drop$sync_Mutex_drops_Held as lib_drop$sync_Mutex_drops_Held, drop$tuple2_drops_Key_drops_Key as lib_drop$tuple2_drops_Key_drops_Key, drop$tuple2_sync_Arc_str_sync_Arc_str as lib_drop$tuple2_sync_Arc_str_sync_Arc_str } from "./lib.ts";
 import { thenSome$0zvoczk } from "./core/bool.ts";
-import { isSomeAnd$092to45, unwrapOr$0v6ziq2 as option_unwrapOr$0v6ziq2, unwrapOr$15hbiwd as option_unwrapOr$15hbiwd, map$1hrtd4p as option_map$1hrtd4p, map$1qy3jvz as option_map$1qy3jvz, map$150c7g4 as option_map$150c7g4, map$1x5kkz1 as option_map$1x5kkz1, map$0bmexgo as option_map$0bmexgo, map$02u0dmi as option_map$02u0dmi, mapOr$00teb5v as option_mapOr$00teb5v, mapOr$10qe5is as option_mapOr$10qe5is, okOr$0qyzozq as option_okOr$0qyzozq, filter$08r6vzi, orElse$0gn8afw as option_orElse$0gn8afw, zip$1rr0evn, clone$0cpy9zy as option_clone$0cpy9zy } from "./core/option.ts";
-import { ok$0p21n6j, err$1guw4rh, asRef$0auemm6, mapOr$0ld1fp6 as result_mapOr$0ld1fp6, mapOrElse$03pqn75 as result_mapOrElse$03pqn75, andThen$1809flu as result_andThen$1809flu, unwrapOr$19ff01h as result_unwrapOr$19ff01h } from "./core/result.ts";
+import { isSomeAnd$092to45, unwrapOr$0v6ziq2 as option_unwrapOr$0v6ziq2, unwrapOr$15hbiwd as option_unwrapOr$15hbiwd, map$1hrtd4p as option_map$1hrtd4p, map$1qy3jvz as option_map$1qy3jvz, map$150c7g4 as option_map$150c7g4, map$1x5kkz1 as option_map$1x5kkz1, map$0bmexgo as option_map$0bmexgo, map$02u0dmi as option_map$02u0dmi, mapOr$00teb5v as option_mapOr$00teb5v, mapOr$10qe5is as option_mapOr$10qe5is, okOr$0qyzozq as option_okOr$0qyzozq, filter$08r6vzi, orElse$0gn8afw as option_orElse$0gn8afw, zip$1rr0evn, clone$0tn9g3h as option_clone$0tn9g3h } from "./core/option.ts";
+import { ok$0p21n6j, err$1guw4rh, asRef$0lnvmvr, mapOr$0ld1fp6 as result_mapOr$0ld1fp6, mapOrElse$03pqn75 as result_mapOrElse$03pqn75, andThen$1809flu as result_andThen$1809flu, unwrapOr$19ff01h as result_unwrapOr$19ff01h } from "./core/result.ts";
 import { called as called_called } from "./drops/called.ts";
 import { scoped, discarded, iterated } from "./drops/closures.ts";
 import { flattened as flattened_flattened } from "./drops/flattened.ts";
@@ -926,7 +926,7 @@ export function options(log: Log.Log, id: rs.u32): void {
 	});
 	const _246: Guard.Guard = guard(27);
 	const _244: rs.Arc<Guard.Guard> | undefined = new rs.Arc(_246);
-	const cloned: rs.Arc<Guard.Guard> | undefined = option_clone$0cpy9zy(_244);
+	const cloned: rs.Arc<Guard.Guard> | undefined = option_clone$0tn9g3h(_244);
 	rs.drop(_244);
 	const _255: boolean = chained.ok;
 	const _258: boolean = cloned !== undefined;
@@ -997,7 +997,7 @@ export function options(log: Log.Log, id: rs.u32): void {
 	} else {
 		lib_drop$Result_model_Guard_u8(_324);
 	}
-	const _320: rs.Result<Guard.Guard, rs.u8> = asRef$0auemm6(answered.v as rs.Result<Guard.Guard, rs.u8>);
+	const _320: rs.Result<Guard.Guard, rs.u8> = asRef$0lnvmvr(answered.v as rs.Result<Guard.Guard, rs.u8>);
 	const kept3: rs.u32 = result_mapOr$0ld1fp6(_320, 0, Guard.id);
 	const _328: rs.Result<Guard.Guard, rs.u8> = rs.Err(4);
 	const _331: rs.Result<Guard.Guard, rs.u8> = rs.Err(3);
@@ -1639,7 +1639,8 @@ export function arcs(log: Log.Log, id: rs.u32): void {
 	const _116 = { tag: "One", _0: Guard.new(_118, _120) } as Held.Held;
 	const _113: rs.Place<Held.Held> = rs.entryOrInsertMut(_114, _116, lib_drop$drops_Held);
 	if (_113.v.tag === "One") {
-		const part8 = Guard.id(_113.v._0);
+		const _130: Guard.Guard = _113.v._0;
+		const part8 = Guard.id(_130);
 		const args17 = [(f: rs.Formatter) => rs.u32Display(part8, f)];
 		const _125: rs.String = rs.fmtFormat(["tag ", args17[0]]);
 		const _124: rs.String = _125;

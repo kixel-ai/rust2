@@ -2,7 +2,7 @@
 
 import * as rs from "../../rs.ts";
 import { drop$Option_bytes_Bytes as lib_drop$Option_bytes_Bytes, drop$Result_unit_tokio_sync_mpsc_error_SendError_web_codecs_AudioData as lib_drop$Result_unit_tokio_sync_mpsc_error_SendError_web_codecs_AudioData } from "../../lib.ts";
-import { map$0rsk1eb as option_map$0rsk1eb, clone$1i3gmk3 as option_clone$1i3gmk3 } from "../../core/option.ts";
+import { map$0rsk1eb as option_map$0rsk1eb, clone$16vt9hu as option_clone$16vt9hu } from "../../core/option.ts";
 import { ok$0z6omzd } from "../../core/result.ts";
 import { copyTo$js_sys_Uint8Array as js_sys_copyTo$js_sys_Uint8Array } from "../../js_sys.ts";
 import * as mpsc_error_SendError from "../../tokio/sync/mpsc/error.SendError.ts";
@@ -33,7 +33,7 @@ export function default$Default(): AudioDecoderConfig {
 
 export function clone$Clone(self: AudioDecoderConfig): AudioDecoderConfig {
 	const _2: rs.String = rs.stringClone(self.codec);
-	return new AudioDecoderConfig(_2, option_clone$1i3gmk3(self.description), self.channelCount, self.sampleRate);
+	return new AudioDecoderConfig(_2, option_clone$16vt9hu(self.description), self.channelCount, self.sampleRate);
 }
 
 export class AudioDecoderConfig {

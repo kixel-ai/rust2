@@ -3,7 +3,7 @@
 import * as rs from "../../rs.ts";
 import { drop$tuple2_tokio_sync_mpsc_unbounded_UnboundedReceiver_T_recv_closure0_web_codecs_AudioData_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_web_codecs_Error as lib_drop$tuple2_tokio_sync_mpsc_unbounded_UnboundedReceiver_T_recv_closure0_web_codecs_AudioData_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_web_codecs_Error, drop$wasm_bindgen_futures_JsFuture_js_sys_Undefined as lib_drop$wasm_bindgen_futures_JsFuture_js_sys_Undefined, drop$wasm_bindgen_futures_JsFuture_web_sys_AudioDecoderSupport as lib_drop$wasm_bindgen_futures_JsFuture_web_sys_AudioDecoderSupport } from "../../lib.ts";
 import { unwrapOr$121j18u as option_unwrapOr$121j18u } from "../../core/option.ts";
-import { err$1ysau7k, clone$0m325qs as result_clone$0m325qs } from "../../core/result.ts";
+import { err$1ysau7k, clone$1hiepjq as result_clone$1hiepjq } from "../../core/result.ts";
 import { from$convert_From_ref_slice_u8_js_sys_Uint8Array as js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array } from "../../js_sys.ts";
 import * as JsFuture from "../../js_sys/futures.JsFuture.ts";
 import type * as watch_error_RecvError from "../../tokio/sync/watch/error.RecvError.ts";
@@ -75,7 +75,8 @@ export function from$convert_From_ref_web_codecs_AudioDecoderConfig_web_sys_Audi
 	const _5: rs.u32 = this_.sampleRate;
 	const config: rs.JsValue = gen_AudioDecoderConfig_new_$web_sys_AudioDecoderConfig(_2, _4, _5);
 	if (this_.description !== undefined) {
-		const _14: rs.ByteSlice = this_.description;
+		const description: rs.ByteSlice = this_.description;
+		const _14: rs.ByteSlice = description;
 		const _13: rs.JsValue = js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array(_14);
 		const _11: rs.JsValue = _13;
 		rs.jsAny(config).description = _11;
@@ -225,7 +226,7 @@ export class nextFuture$web_codecs_AudioDecoded {
 					const _46: AudioDecoded.AudioDecoded = this.#self;
 					const _35: rs.WatchRef<rs.Result<undefined, web_codecs_error_Error.Error>> = rs.watchBorrow(_46.closed);
 					const _33: rs.Result<undefined, web_codecs_error_Error.Error> = _35.value;
-					const _32: rs.Result<undefined, web_codecs_error_Error.Error> = result_clone$0m325qs(_33);
+					const _32: rs.Result<undefined, web_codecs_error_Error.Error> = result_clone$1hiepjq(_33);
 					const _31: web_codecs_error_Error.Error | undefined = err$1ysau7k(_32);
 					_41 = rs.Err(rs.optionUnwrap(_31));
 					_35[Symbol.dispose]();

@@ -296,7 +296,8 @@ export function insert$u64_u64(self: RangeMap<rs.u64, rs.u64>, range: rs.Range<r
 			const _46: rs.Iter<[RangeStartWrapper.RangeStartWrapper<rs.u64>, rs.u64]> = rs.btreeRange(self.btm, _48, RangeStartWrapper.eq$cmp_PartialEq_u64, rs.cmpGt(RangeStartWrapper.partialCmp$cmp_PartialOrd_u64));
 			const _44: [RangeStartWrapper.RangeStartWrapper<rs.u64>, rs.u64] | rs.Done = _46.next();
 			if (_44 !== rs.DONE) {
-				if (rs.u64Eq(_44[0].endWrapper.range.start, newStartWrapper.endWrapper.range.end)) {
+				const _57: rs.u64 = _44[0].endWrapper.range.start;
+				if (typeof _57 === "number" && typeof newStartWrapper.endWrapper.range.end === "number" ? _57 === newStartWrapper.endWrapper.range.end : rs.u64Eq(_57, newStartWrapper.endWrapper.range.end)) {
 					if (rs.u64Ne(_44[1], newValue)) {
 						break;
 					}
@@ -365,7 +366,8 @@ export function insert$u64_unit(self: RangeMap<rs.u64, undefined>, range: rs.Ran
 			const _46: rs.Iter<[RangeStartWrapper.RangeStartWrapper<rs.u64>, undefined]> = rs.btreeRange(self.btm, _48, RangeStartWrapper.eq$cmp_PartialEq_u64, rs.cmpGt(RangeStartWrapper.partialCmp$cmp_PartialOrd_u64));
 			const _44: [RangeStartWrapper.RangeStartWrapper<rs.u64>, undefined] | rs.Done = _46.next();
 			if (_44 !== rs.DONE) {
-				if (rs.u64Eq(_44[0].endWrapper.range.start, newStartWrapper.endWrapper.range.end)) {
+				const _57: rs.u64 = _44[0].endWrapper.range.start;
+				if (typeof _57 === "number" && typeof newStartWrapper.endWrapper.range.end === "number" ? _57 === newStartWrapper.endWrapper.range.end : rs.u64Eq(_57, newStartWrapper.endWrapper.range.end)) {
 					if (false) {
 						break;
 					}

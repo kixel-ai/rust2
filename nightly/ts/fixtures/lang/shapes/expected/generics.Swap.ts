@@ -25,8 +25,9 @@ export function show$array1_u16_generics_Flags(self: Swap<rs.u16[], Flags.Flags,
 	const _4: string = _6.v;
 	rs.stringPushStr(out, _4);
 	if (self.next !== undefined) {
-		const _21: Swap<Flags.Flags, rs.u16[], boolean, rs.u16> = self.next;
-		show$generics_Flags_array1_u16(_21, out);
+		const next: Swap<Flags.Flags, rs.u16[], boolean, rs.u16> = self.next;
+		const _19: Swap<Flags.Flags, rs.u16[], boolean, rs.u16> = next;
+		show$generics_Flags_array1_u16(_19, out);
 	}
 }
 
@@ -38,8 +39,9 @@ export function show$generics_Flags_array1_u16(self: Swap<Flags.Flags, rs.u16[],
 	const _4: string = _6.v;
 	rs.stringPushStr(out, _4);
 	if (self.next !== undefined) {
-		const _21: Swap<rs.u16[], Flags.Flags, rs.u16, boolean> = self.next;
-		show$array1_u16_generics_Flags(_21, out);
+		const next: Swap<rs.u16[], Flags.Flags, rs.u16, boolean> = self.next;
+		const _19: Swap<rs.u16[], Flags.Flags, rs.u16, boolean> = next;
+		show$array1_u16_generics_Flags(_19, out);
 	}
 }
 

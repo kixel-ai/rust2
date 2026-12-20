@@ -3313,7 +3313,8 @@ export function putMaybe(out: rs.ByteVec, t: rs.u8 | undefined): void {
 	if (t === undefined) {
 		rs.byteVecPush(out, 2);
 	} else {
-		const _5: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(1, t));
+		const v: rs.u8 = t;
+		const _5: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(1, v));
 		rs.byteVecExtendFromSlice(out, _5);
 	}
 }

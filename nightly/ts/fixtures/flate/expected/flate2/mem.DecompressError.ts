@@ -33,7 +33,8 @@ export function needsDictionary(self: DecompressError): rs.u32 | undefined {
 /** Retrieve the implementation's message about why the operation failed, if one exists. */
 export function message(self: DecompressError): string | undefined {
 	if (self._0.tag === "General") {
-		return ErrorMessage.get(self._0.msg);
+		const msg: ErrorMessage.ErrorMessage = self._0.msg;
+		return ErrorMessage.get(msg);
 	}
 	return undefined;
 }
@@ -41,7 +42,8 @@ export function message(self: DecompressError): string | undefined {
 export function fmt$fmt_Display(self: DecompressError, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	let msg!: string | undefined;
 	if (self._0.tag === "General") {
-		msg = ErrorMessage.get(self._0.msg);
+		const msg2: ErrorMessage.ErrorMessage = self._0.msg;
+		msg = ErrorMessage.get(msg2);
 	} else {
 		msg = "requires a dictionary";
 	}

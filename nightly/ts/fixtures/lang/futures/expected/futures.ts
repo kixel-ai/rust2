@@ -3,7 +3,7 @@
 import * as rs from "./rs.ts";
 import { drop$task_Poll_futures_Logged, drop$tuple2_task_Waker_Option_task_Waker, drop$tuple3_futures_Held_Option_task_Waker_array2_task_Waker } from "./lib.ts";
 import { isSomeAnd$1s2u5lz, filter$17oqlm6 } from "./core/option.ts";
-import { eq$1o5v7fd as poll_eq$1o5v7fd, eq$1qrb1lw as poll_eq$1qrb1lw, map$09id683 as poll_map$09id683, isReady$1olyx0w, isPending$0bap0yh, isPending$189w6zf } from "./core/task/poll.ts";
+import { eq$0nt5t53 as poll_eq$0nt5t53, eq$0cayhqe as poll_eq$0cayhqe, map$09id683 as poll_map$09id683, isReady$1olyx0w, isPending$0bap0yh, isPending$189w6zf } from "./core/task/poll.ts";
 import * as Count from "./futures.Count.ts";
 import * as Held from "./futures.Held.ts";
 import * as Later from "./futures.Later.ts";
@@ -93,6 +93,34 @@ export function pollOnce$futures_readies_closure0(f: rs.Future<rs.u8>): rs.Poll<
 	const _4: rs.Waker = rs.NOOP_WAKER;
 	const _3: rs.Context = _4;
 	return f.poll(_3);
+}
+
+/** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
+export function debug$Rc_cmp_Reverse_u8(out: rs.ByteVec, value: rs.Arc<rs.u8>): void {
+	const args5 = [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "Reverse", [(f: rs.Formatter) => rs.u8Debug(value.value, f)])];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "Reverse", [(f: rs.Formatter) => rs.u8Debug(value.value, f)])];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
+}
+
+/** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
+export function debug$cell_Ref_cmp_Reverse_u8(out: rs.ByteVec, value: rs.RefCell<rs.u8>): void {
+	const args5 = [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "Reverse", [(f: rs.Formatter) => rs.u8Debug(value.value, f)])];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "Reverse", [(f: rs.Formatter) => rs.u8Debug(value.value, f)])];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
@@ -187,6 +215,20 @@ export function debug$future_Ready_unit(out: rs.ByteVec, value: rs.Ready<undefin
 	const _4: string = _6.v;
 	put(out, _4);
 	const args6 = [(f: rs.Formatter) => value.debug(f, rs.fmtUnit)];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
+}
+
+/** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
+export function debug$sync_Arc_panic_AssertUnwindSafe_u8(out: rs.ByteVec, value: rs.Arc<rs.u8>): void {
+	const args5 = [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.u8Debug(value.value, f)])];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.u8Debug(value.value, f)])];
 	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
 	const _18: rs.String = _19;
 	const _16: string = _18.v;
@@ -748,13 +790,13 @@ export function hashes(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _50: rs.Slice<rs.Poll<rs.u8>> = rs.sliceFrom(polls.items);
 	const _49: rs.Iter<rs.Poll<rs.u8>> = rs.iterSlice(rs.sliceItems(_50));
 	const _48: rs.Iter<rs.Poll<rs.u8>> = _49;
-	const set: rs.HashSet<rs.Poll<rs.u8>> = rs.hashExtendKeys(rs.hashNew(rs.hashing(rs.hashPoll(rs.hash8), poll_eq$1qrb1lw)) as rs.HashSet<rs.Poll<rs.u8>>, _48, undefined, undefined, 469762048);
+	const set: rs.HashSet<rs.Poll<rs.u8>> = rs.hashExtendKeys(rs.hashNew(rs.hashing(rs.hashPoll(rs.hash8), poll_eq$0cayhqe)) as rs.HashSet<rs.Poll<rs.u8>>, _48, undefined, undefined, 469762048);
 	const _54: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 	const _53: rs.Iter<rs.Poll<rs.u8> | rs.OuterPending> = rs.iterMap(_54, (_22: rs.u8): rs.Poll<rs.u8> | rs.OuterPending => {
 		const b3: rs.u8 = _22;
 		return nested(b3);
 	});
-	const nests: rs.HashSet<rs.Poll<rs.u8> | rs.OuterPending> = rs.hashExtendKeys(rs.hashNew(rs.hashing(rs.hashPoll(rs.hashPoll(rs.hash8), rs.OuterPending), poll_eq$1o5v7fd)) as rs.HashSet<rs.Poll<rs.u8> | rs.OuterPending>, _53, undefined, undefined, 469762048);
+	const nests: rs.HashSet<rs.Poll<rs.u8> | rs.OuterPending> = rs.hashExtendKeys(rs.hashNew(rs.hashing(rs.hashPoll(rs.hashPoll(rs.hash8), rs.OuterPending), poll_eq$0nt5t53)) as rs.HashSet<rs.Poll<rs.u8> | rs.OuterPending>, _53, undefined, undefined, 469762048);
 	const _56: rs.u8 = rs.hashLen(set) & 0xff;
 	rs.byteVecPush(out, _56);
 	const _60: rs.u8 = rs.hashLen(nests) & 0xff;
@@ -841,7 +883,8 @@ export function wakers(data: rs.ByteSlice, out: rs.ByteVec): void {
 		w.v.wakeByRef();
 		held.waker.wakeByRef();
 		if (maybe.v !== undefined) {
-			maybe.v.wakeByRef();
+			const m: rs.Waker = maybe.v;
+			m.wakeByRef();
 		}
 		const _81: rs.Slice<rs.Waker> = rs.sliceFrom(pair);
 		const _80: rs.Iter<rs.Waker> = rs.iterSlice(rs.sliceItems(_81));

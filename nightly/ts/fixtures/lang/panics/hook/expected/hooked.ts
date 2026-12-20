@@ -94,9 +94,10 @@ export function stdNamed(file: string): rs.String {
 	const _2: [string, string] | undefined = rs.strSplitOnce(_3, "/library/");
 	b1: {
 		if (_2 !== undefined) {
-			const _22: string = _2[0];
+			const root: string = _2[0];
+			const _22: string = root;
 			if (!rs.strStartsWith(_22, "/rustc/")) {
-				const _23: string = _2[0];
+				const _23: string = root;
 				if (!rs.strEndsWith(_23, "/lib/rustlib/src/rust")) {
 					break b1;
 				}

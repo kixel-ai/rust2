@@ -3,13 +3,14 @@
 import * as rs from "../../rs.ts";
 import { copy$Option_web_codecs_Dimensions, drop$tuple2_tokio_sync_mpsc_unbounded_UnboundedReceiver_T_recv_closure0_web_codecs_VideoFrame_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_web_codecs_Error as lib_drop$tuple2_tokio_sync_mpsc_unbounded_UnboundedReceiver_T_recv_closure0_web_codecs_VideoFrame_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_web_codecs_Error, drop$wasm_bindgen_futures_JsFuture_js_sys_Undefined as lib_drop$wasm_bindgen_futures_JsFuture_js_sys_Undefined, drop$wasm_bindgen_futures_JsFuture_web_sys_VideoDecoderSupport as lib_drop$wasm_bindgen_futures_JsFuture_web_sys_VideoDecoderSupport } from "../../lib.ts";
 import { isNoneOr$00xy9a6, unwrapOr$121j18u as option_unwrapOr$121j18u } from "../../core/option.ts";
-import { err$1ysau7k, clone$0m325qs as result_clone$0m325qs } from "../../core/result.ts";
+import { err$1ysau7k, clone$1hiepjq as result_clone$1hiepjq } from "../../core/result.ts";
 import { from$convert_From_ref_slice_u8_js_sys_Uint8Array as js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array } from "../../js_sys.ts";
 import * as JsFuture from "../../js_sys/futures.JsFuture.ts";
 import type * as watch_error_RecvError from "../../tokio/sync/watch/error.RecvError.ts";
 import { uncheckedInto$wasm_bindgen_JsCast_web_sys_VideoDecoderSupport_web_sys_VideoDecoderSupport } from "../../wasm_bindgen/cast.ts";
 import * as web_codecs_error_Error from "../../web_codecs/error.Error.ts";
 import { from$convert_From_ref_web_codecs_VideoColorSpaceConfig_web_sys_VideoColorSpaceInit as color_from$convert_From_ref_web_codecs_VideoColorSpaceConfig_web_sys_VideoColorSpaceInit } from "../../web_codecs/video/color.ts";
+import type * as VideoColorSpaceConfig from "../../web_codecs/video/color.VideoColorSpaceConfig.ts";
 import type * as video_decoder_next___tokio_select_util_Out from "../../web_codecs/video/decoder/next/__tokio_select_util.Out.ts";
 import type * as VideoDecoded from "../../web_codecs/video/decoder.VideoDecoded.ts";
 import type * as decoder_VideoDecoder from "../../web_codecs/video/decoder.VideoDecoder.ts";
@@ -118,14 +119,16 @@ export function from$convert_From_ref_web_codecs_VideoDecoderConfig_web_sys_Vide
 		undefined;
 	}
 	if (this_.description !== undefined) {
-		const _26: rs.ByteSlice = this_.description;
+		const description: rs.ByteSlice = this_.description;
+		const _26: rs.ByteSlice = description;
 		const _25: rs.JsValue = js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array(_26);
 		const _23: rs.JsValue = _25;
 		rs.jsAny(config).description = _23;
 		undefined;
 	}
 	if (this_.colorSpace !== undefined) {
-		const _33: rs.JsValue = color_from$convert_From_ref_web_codecs_VideoColorSpaceConfig_web_sys_VideoColorSpaceInit(this_.colorSpace);
+		const colorSpace: VideoColorSpaceConfig.VideoColorSpaceConfig = this_.colorSpace;
+		const _33: rs.JsValue = color_from$convert_From_ref_web_codecs_VideoColorSpaceConfig_web_sys_VideoColorSpaceInit(colorSpace);
 		rs.jsAny(config).colorSpace = _33;
 		undefined;
 	}
@@ -287,7 +290,7 @@ export class nextFuture$web_codecs_VideoDecoded {
 					const _46: VideoDecoded.VideoDecoded = this.#self;
 					const _35: rs.WatchRef<rs.Result<undefined, web_codecs_error_Error.Error>> = rs.watchBorrow(_46.closed);
 					const _33: rs.Result<undefined, web_codecs_error_Error.Error> = _35.value;
-					const _32: rs.Result<undefined, web_codecs_error_Error.Error> = result_clone$0m325qs(_33);
+					const _32: rs.Result<undefined, web_codecs_error_Error.Error> = result_clone$1hiepjq(_33);
 					const _31: web_codecs_error_Error.Error | undefined = err$1ysau7k(_32);
 					_41 = rs.Err(rs.optionUnwrap(_31));
 					_35[Symbol.dispose]();

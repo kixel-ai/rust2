@@ -333,10 +333,10 @@ export function retagged$0(rows: rs.ArraySlice<rs.ByteSlice>, out: rs.ByteVec): 
 				copy.v._1 = copy.v._1 ^ 255;
 				const _30: rs.u8 = copy.v._1;
 				rs.byteVecPush(out, _30);
-				const _34: rs.ByteSlice = a;
-				const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_34));
-				const _37: rs.ByteSlice = b;
-				const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_37));
+				const _35: rs.ByteSlice = a;
+				const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_35));
+				const _38: rs.ByteSlice = b;
+				const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_38));
 				const _32: rs.Iter<rs.u8> = rs.iterChain(_33, _36);
 				rs.iterExtendBytes(out, _32, undefined, true);
 			}
@@ -373,10 +373,10 @@ export function retagged$1(rows: rs.ArraySlice<rs.ByteSlice>, out: rs.ByteVec): 
 				copy.v._1 = copy.v._1 ^ 255;
 				const _30: rs.u8 = copy.v._1;
 				rs.byteVecPush(out, _30);
-				const _34: rs.ByteSlice = a;
-				const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_34));
-				const _37: rs.ByteSlice = b;
-				const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_37));
+				const _35: rs.ByteSlice = a;
+				const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_35));
+				const _38: rs.ByteSlice = b;
+				const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_38));
 				const _32: rs.Iter<rs.u8> = rs.iterChain(_33, _36);
 				rs.iterExtendBytes(out, _32, undefined, true);
 			}
@@ -413,10 +413,10 @@ export function retagged$17(rows: rs.ArraySlice<rs.ByteSlice>, out: rs.ByteVec):
 				copy.v._1 = copy.v._1 ^ 255;
 				const _30: rs.u8 = copy.v._1;
 				rs.byteVecPush(out, _30);
-				const _34: rs.ByteSlice = a;
-				const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_34));
-				const _37: rs.ByteSlice = b;
-				const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_37));
+				const _35: rs.ByteSlice = a;
+				const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_35));
+				const _38: rs.ByteSlice = b;
+				const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_38));
 				const _32: rs.Iter<rs.u8> = rs.iterChain(_33, _36);
 				rs.iterExtendBytes(out, _32, undefined, true);
 			}
@@ -453,10 +453,10 @@ export function retagged$3(rows: rs.ArraySlice<rs.ByteSlice>, out: rs.ByteVec): 
 				copy.v._1 = copy.v._1 ^ 255;
 				const _30: rs.u8 = copy.v._1;
 				rs.byteVecPush(out, _30);
-				const _34: rs.ByteSlice = a;
-				const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_34));
-				const _37: rs.ByteSlice = b;
-				const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_37));
+				const _35: rs.ByteSlice = a;
+				const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_35));
+				const _38: rs.ByteSlice = b;
+				const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_38));
 				const _32: rs.Iter<rs.u8> = rs.iterChain(_33, _36);
 				rs.iterExtendBytes(out, _32, undefined, true);
 			}
@@ -490,10 +490,10 @@ export function recloned$u32_0(rows: rs.ArraySlice<rs.Slice<rs.u32>>, out: rs.By
 				copy.v._1 = copy.v._1 ^ 255;
 				const _30: rs.u8 = copy.v._1;
 				rs.byteVecPush(out, _30);
-				const _35: rs.Slice<rs.u32> = a;
-				const _34: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_35));
-				const _38: rs.Slice<rs.u32> = b;
-				const _37: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_38));
+				const _36: rs.Slice<rs.u32> = a;
+				const _34: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_36));
+				const _39: rs.Slice<rs.u32> = b;
+				const _37: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_39));
 				const _33: rs.Iter<rs.u32> = rs.iterChain(_34, _37);
 				const _32: rs.Iter<rs.u8> = rs.iterMap(_33, (_2: rs.u32): rs.u8 => {
 					const x: rs.u32 = _2;
@@ -531,10 +531,10 @@ export function recloned$u32_1(rows: rs.ArraySlice<rs.Slice<rs.u32>>, out: rs.By
 				copy.v._1 = copy.v._1 ^ 255;
 				const _30: rs.u8 = copy.v._1;
 				rs.byteVecPush(out, _30);
-				const _35: rs.Slice<rs.u32> = a;
-				const _34: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_35));
-				const _38: rs.Slice<rs.u32> = b;
-				const _37: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_38));
+				const _36: rs.Slice<rs.u32> = a;
+				const _34: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_36));
+				const _39: rs.Slice<rs.u32> = b;
+				const _37: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_39));
 				const _33: rs.Iter<rs.u32> = rs.iterChain(_34, _37);
 				const _32: rs.Iter<rs.u8> = rs.iterMap(_33, (_2: rs.u32): rs.u8 => {
 					const x: rs.u32 = _2;
@@ -572,10 +572,10 @@ export function recloned$u32_17(rows: rs.ArraySlice<rs.Slice<rs.u32>>, out: rs.B
 				copy.v._1 = copy.v._1 ^ 255;
 				const _30: rs.u8 = copy.v._1;
 				rs.byteVecPush(out, _30);
-				const _35: rs.Slice<rs.u32> = a;
-				const _34: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_35));
-				const _38: rs.Slice<rs.u32> = b;
-				const _37: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_38));
+				const _36: rs.Slice<rs.u32> = a;
+				const _34: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_36));
+				const _39: rs.Slice<rs.u32> = b;
+				const _37: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_39));
 				const _33: rs.Iter<rs.u32> = rs.iterChain(_34, _37);
 				const _32: rs.Iter<rs.u8> = rs.iterMap(_33, (_2: rs.u32): rs.u8 => {
 					const x: rs.u32 = _2;
@@ -613,10 +613,10 @@ export function recloned$u32_3(rows: rs.ArraySlice<rs.Slice<rs.u32>>, out: rs.By
 				copy.v._1 = copy.v._1 ^ 255;
 				const _30: rs.u8 = copy.v._1;
 				rs.byteVecPush(out, _30);
-				const _35: rs.Slice<rs.u32> = a;
-				const _34: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_35));
-				const _38: rs.Slice<rs.u32> = b;
-				const _37: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_38));
+				const _36: rs.Slice<rs.u32> = a;
+				const _34: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_36));
+				const _39: rs.Slice<rs.u32> = b;
+				const _37: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_39));
 				const _33: rs.Iter<rs.u32> = rs.iterChain(_34, _37);
 				const _32: rs.Iter<rs.u8> = rs.iterMap(_33, (_2: rs.u32): rs.u8 => {
 					const x: rs.u32 = _2;

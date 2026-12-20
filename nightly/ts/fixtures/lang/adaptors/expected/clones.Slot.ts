@@ -9,7 +9,8 @@ export type Slot = { tag: "Held"; _0: Kept.Kept } | { tag: "Empty" };
 
 export function clone$Clone(self: Slot): Slot {
 	if (self.tag === "Held") {
-		return { tag: "Held", _0: Kept.clone$Clone(self._0) } as Slot;
+		const kept: Kept.Kept = self._0;
+		return { tag: "Held", _0: Kept.clone$Clone(kept) } as Slot;
 	}
 	return { tag: "Empty" } as Slot;
 }
@@ -18,7 +19,8 @@ export function cloneFrom$Clone(self: rs.Place<Slot>, source: Slot): void {
 	b0: {
 		if (self.v.tag === "Held") {
 			if (source.tag === "Held") {
-				Kept.cloneFrom$Clone(self.v._0, source._0);
+				const from: Kept.Kept = source._0;
+				Kept.cloneFrom$Clone(self.v._0, from);
 				break b0;
 			}
 		}

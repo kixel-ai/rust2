@@ -8,7 +8,9 @@ export function eq$cmp_PartialEq(self: Error, other: Error): boolean {
 	}
 	if (self.tag === "Short") {
 		if (other.tag === "Short") {
-			return self._0 === other._0;
+			const __self0: rs.usize = self._0;
+			const __arg10: rs.usize = other._0;
+			return __self0 === __arg10;
 		}
 	}
 	return true;

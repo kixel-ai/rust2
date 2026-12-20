@@ -419,11 +419,11 @@ export function impls(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				break;
 			}
 			rs.idx(_76, 0);
+			const _83: zeros_Tagged.Tagged<rs.String> = _76.data[_76.start + 0];
 			rs.idx(_76, 1);
-			const part = _76.data[_76.start + 0];
-			const part2 = _76.data[_76.start + 1];
-			const a: zeros_Tagged.Tagged<rs.String> = part;
-			const b: zeros_Tagged.Tagged<rs.String> = part2;
+			const _87: zeros_Tagged.Tagged<rs.String> = _76.data[_76.start + 1];
+			const a: zeros_Tagged.Tagged<rs.String> = _83;
+			const b: zeros_Tagged.Tagged<rs.String> = _87;
 			const _94: rs.u8 = zeros_Tagged.cmp$cmp_Ord_String(a, b) & 0xff;
 			const _99: boolean = zeros_Tagged.eq$cmp_PartialEq_String(a, b);
 			const _93: rs.u8 = _94 | (((_99 ? 1 : 0) << 2) & 0xff);
@@ -453,7 +453,8 @@ export function impls(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const iterS: zeros_Tagged.Tagged<rs.String>[] = tags.items;
 		for (const _150 of iterS) {
 			digest$zeros_Tagged_String(_150, out);
-			digest$u8(_150.n, out);
+			const _156: rs.u8 = _150.n;
+			digest$u8(_156, out);
 		}
 		digest$unit(undefined, out);
 		digest$marker_PhantomData_u64(undefined, out);

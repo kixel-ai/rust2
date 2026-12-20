@@ -16,7 +16,8 @@ export function decodeSize(r: Decoder.Decoder, max: rs.usize): rs.Result<rs.usiz
 		const size: rs.u64 = _3.value;
 		const _8: rs.Result<rs.usize, rs.TryFromIntError> = rs.usizeTryFrom(size);
 		if (_8.ok) {
-			if (_8.value <= max) {
+			const size3: rs.usize = _8.value;
+			if (size3 <= max) {
 				return _8 as rs.Result<rs.usize, DecodeError.DecodeError>;
 			}
 		}
@@ -42,11 +43,11 @@ export function decodeWith$lite_group_Group_coding_decode_Decode_lite_version_Ve
 			const part = body;
 			const _52: rs.Result<Group.Group, DecodeError.DecodeError> = decode(part);
 			const _51: rs.Result<Group.Group, DecodeError.DecodeError> = result_mapErr$04i8eyu(_52, DecodeError.complete);
-			const _56: (a0: Group.Group) => rs.Result<Group.Group, DecodeError.DecodeError> = (msg: Group.Group): rs.Result<Group.Group, DecodeError.DecodeError> => {
+			const _56: (a0: Group.Group) => rs.Result<Group.Group, DecodeError.DecodeError> = (msg2: Group.Group): rs.Result<Group.Group, DecodeError.DecodeError> => {
 				if (!Decoder.isEmpty(body)) {
 					return rs.Err({ tag: "Long" } as DecodeError.DecodeError);
 				}
-				return rs.Ok(msg);
+				return rs.Ok(msg2);
 			};
 			const result: rs.Result<Group.Group, DecodeError.DecodeError> = result_andThen$1jv7m85(_51, _56);
 			if (result.ok) {
@@ -75,11 +76,11 @@ export function decodeWith$lite_probe_Probe_coding_decode_Decode_lite_version_Ve
 			const part = body;
 			const _52: rs.Result<Probe.Probe, DecodeError.DecodeError> = decode(part);
 			const _51: rs.Result<Probe.Probe, DecodeError.DecodeError> = result_mapErr$14vvlcg(_52, DecodeError.complete);
-			const _56: (a0: Probe.Probe) => rs.Result<Probe.Probe, DecodeError.DecodeError> = (msg: Probe.Probe): rs.Result<Probe.Probe, DecodeError.DecodeError> => {
+			const _56: (a0: Probe.Probe) => rs.Result<Probe.Probe, DecodeError.DecodeError> = (msg2: Probe.Probe): rs.Result<Probe.Probe, DecodeError.DecodeError> => {
 				if (!Decoder.isEmpty(body)) {
 					return rs.Err({ tag: "Long" } as DecodeError.DecodeError);
 				}
-				return rs.Ok(msg);
+				return rs.Ok(msg2);
 			};
 			const result: rs.Result<Probe.Probe, DecodeError.DecodeError> = result_andThen$0txchvm(_51, _56);
 			if (result.ok) {

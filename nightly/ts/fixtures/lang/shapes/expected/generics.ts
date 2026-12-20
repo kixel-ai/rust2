@@ -4,7 +4,7 @@ import * as rs from "./rs.ts";
 import { copy$array_generics_Either_u8_shapes_Point, copy$generics_Either_u8_shapes_Point, copy$generics_Fixed_u16, copy$generics_Fixed_u8, copy$generics_Wrap_i16, copy$generics_Wrap_shapes_Point, copy$generics_Wrap_u8, copy$shapes_Gauge, drop$generics_Pile_generics_Ticks, drop$generics_Run_generics_Ticked } from "./lib.ts";
 import { thenSome$1ctlqen, thenSome$0bd8znh, thenSome$0czqe00, thenSome$0rdxccx, thenSome$0tbnivw, thenSome$0epplxd, thenSome$19pue01, thenSome$0quywni, thenSome$1n1oy1h, then$01xsbgy, then$0y7on52, then$1qflv5x } from "./core/bool.ts";
 import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, unwrapOrDefault$0w7995p as option_unwrapOrDefault$0w7995p, unwrapOrDefault$03apme8 as option_unwrapOrDefault$03apme8, map$00jdj9f as option_map$00jdj9f, map$0xoixq7 as option_map$0xoixq7, map$0983ug4 as option_map$0983ug4, map$0evkuen as option_map$0evkuen, map$04m4r6n as option_map$04m4r6n, map$1ug09xc as option_map$1ug09xc, map$1747o3c as option_map$1747o3c, map$1mvacy3 as option_map$1mvacy3, map$1es1113 as option_map$1es1113, map$1ub01y7 as option_map$1ub01y7, map$1a3j889 as option_map$1a3j889, map$1avgfgw as option_map$1avgfgw, map$0e9v36n as option_map$0e9v36n, map$1i2swnz as option_map$1i2swnz, map$0ggarad as option_map$0ggarad, map$132wgz4 as option_map$132wgz4, map$1olalbb as option_map$1olalbb, map$1htvaju as option_map$1htvaju, map$0xpm57l as option_map$0xpm57l, map$1yjmt5m as option_map$1yjmt5m, map$0ydco3f as option_map$0ydco3f, map$057a36e as option_map$057a36e, asDeref$1kvox4l as option_asDeref$1kvox4l, asDeref$19kisz5 as option_asDeref$19kisz5, andThen$0jij6xn as option_andThen$0jij6xn } from "./core/option.ts";
-import { eq$1qrb1lw as poll_eq$1qrb1lw, isPending$07fnw8g, isPending$1imonrp, isPending$189w6zf, isPending$1yqrsts } from "./core/task/poll.ts";
+import { eq$0cayhqe as poll_eq$0cayhqe, isPending$07fnw8g, isPending$1imonrp, isPending$189w6zf, isPending$1yqrsts } from "./core/task/poll.ts";
 import type * as Pair from "./fmt.Pair.ts";
 import * as Ahead from "./generics.Ahead.ts";
 import type * as Back from "./generics.Back.ts";
@@ -641,7 +641,7 @@ export function units(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 	}
 	const _227 = items2[0] as rs.Poll<rs.u8> | undefined;
-	const again3: boolean = rs.eqOption(poll_eq$1qrb1lw)(parked3.parked, _227);
+	const again3: boolean = rs.eqOption(poll_eq$0cayhqe)(parked3.parked, _227);
 	const _235: rs.Poll<rs.u8> | undefined = parked3.parked;
 	const _236: rs.Poll<rs.u8> | rs.OuterPending = parked3.ready;
 	const _234: [rs.Poll<rs.u8> | undefined, rs.Poll<rs.u8> | rs.OuterPending, rs.Poll<rs.u8> | undefined] = [_235, _236, Parked.send$task_Poll_u8(parked3, undefined)];
@@ -1165,8 +1165,9 @@ export function projectedCycles(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const shown: rs.String = rs.stringNew();
 	const _78: Swap.Swap<rs.u16[], Flags.Flags, rs.u16, boolean> | undefined = swap.v;
 	if (_78 !== undefined) {
-		const _105: Swap.Swap<rs.u16[], Flags.Flags, rs.u16, boolean> = _78;
-		Swap.show$array1_u16_generics_Flags(_105, shown);
+		const swap2: Swap.Swap<rs.u16[], Flags.Flags, rs.u16, boolean> = _78;
+		const _82: Swap.Swap<rs.u16[], Flags.Flags, rs.u16, boolean> = swap2;
+		Swap.show$array1_u16_generics_Flags(_82, shown);
 	}
 	const _85: string = shown.v;
 	put(out, _85);
@@ -1213,7 +1214,8 @@ export function projectedSelves(data: rs.ByteSlice, out: rs.ByteVec): void {
 	while (at !== undefined) {
 		const next: Carried.Carried<Looped.Looped, Carried.Carried$generics_Looped> = at;
 		depth = rs.u8Add(depth, 1);
-		at = option_asDeref$1kvox4l(next.next);
+		const _29: Carried.Carried<Looped.Looped, Carried.Carried$generics_Looped> | undefined = next.next;
+		at = option_asDeref$1kvox4l(_29);
 	}
 	const _34: rs.RefCell<rs.ByteVec> = log.value;
 	const _33: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_34);
@@ -1247,7 +1249,8 @@ export function projectedSelves(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const next2: Defaulted.Defaulted<Back.Back, Defaulted.Defaulted$generics_Back> = at2;
 		const _69: rs.u8 = next2.id;
 		rs.byteVecPush(ids2, _69);
-		at2 = option_asDeref$19kisz5(next2.next);
+		const _71: Defaulted.Defaulted<Back.Back, Defaulted.Defaulted$generics_Back> | undefined = next2.next;
+		at2 = option_asDeref$19kisz5(_71);
 	}
 	const _76: rs.u8 | undefined = rs.byteSliceFirst(data);
 	const node: Node.Node<Tail.Tail, rs.u8> = new Node.Node(data.length & 0xff, option_map$1htvaju(_76, (_2: rs.u8): Node.Node<Head.Head, Node.Node$generics_Tail> => {
@@ -1320,8 +1323,9 @@ export function projectedSelves(data: rs.ByteSlice, out: rs.ByteVec): void {
 	}
 	const _165: Grove.Grove<Tail.Tail, rs.u8> = grove;
 	if (_165.tag === "Branch") {
-		const _168: rs.u8 = _165._0.item;
-		const _170: Twig.Twig<Sprout.Sprout, Grove.Grove$generics_Tail> | undefined = _165._0.next;
+		const twig2: Twig.Twig<Tail.Tail, rs.u8> = _165._0;
+		const _168: rs.u8 = twig2.item;
+		const _170: Twig.Twig<Sprout.Sprout, Grove.Grove$generics_Tail> | undefined = twig2.next;
 		grown = [_168, option_map$1i2swnz(_170, (t: Twig.Twig<Sprout.Sprout, Grove.Grove$generics_Tail>): boolean => {
 			if (t.item.tag === "Item") {
 				if (t.item._0 === 5) {
@@ -1331,14 +1335,17 @@ export function projectedSelves(data: rs.ByteSlice, out: rs.ByteVec): void {
 			return false;
 		})] as [rs.u8, boolean | undefined];
 	} else {
-		grown = [_165._0, undefined] as [rs.u8, boolean | undefined];
+		const item: rs.u8 = _165._0;
+		grown = [item, undefined] as [rs.u8, boolean | undefined];
 	}
 	const _175: Copse.Copse<Tail.Tail, rs.u8> = copse;
 	if (_175.tag === "Item") {
-		sown = [_175._0, undefined] as [rs.u8, boolean | undefined];
+		const item2: rs.u8 = _175._0;
+		sown = [item2, undefined] as [rs.u8, boolean | undefined];
 	} else {
-		const _178: rs.u8 = _175._0.item;
-		const _180: Shoot.Shoot<Seed.Seed, Copse.Copse$generics_Tail> | undefined = _175._0.next;
+		const shoot2: Shoot.Shoot<Tail.Tail, rs.u8> = _175._0;
+		const _178: rs.u8 = shoot2.item;
+		const _180: Shoot.Shoot<Seed.Seed, Copse.Copse$generics_Tail> | undefined = shoot2.next;
 		sown = [_178, option_map$1avgfgw(_180, (s: Shoot.Shoot<Seed.Seed, Copse.Copse$generics_Tail>): boolean => {
 			if (s.item.tag === "Item") {
 				if (s.item._0 === 6) {

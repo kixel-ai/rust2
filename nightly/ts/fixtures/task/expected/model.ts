@@ -559,7 +559,8 @@ export function held(rx: Consumer.Consumer, index: rs.usize, waiter: Waiter.Wait
 		if (_3 === undefined) {
 			return rs.OuterPending;
 		}
-		const _10: rs.u64 = _3;
+		const value: rs.u64 = _3;
+		const _10: rs.u64 = value;
 		if (rs.u64Rem(_10, 2) === 0) {
 			if (queue.length === rs.usizeAdd(index, 1)) {
 				return rs.Pending;

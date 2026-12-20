@@ -3,7 +3,7 @@
 import * as rs from "./rs.ts";
 import { drop$Result_log_Item_tokio_sync_oneshot_error_RecvError, drop$Result_unit_tokio_sync_mpsc_error_SendError_log_Item, drop$tokio_sync_mpsc_error_TrySendError_log_Item, drop$tuple2_tokio_sync_mpsc_Receiver_T_recv_closure0_log_Item_mut_tokio_sync_oneshot_Receiver_log_Item, drop$tuple2_tokio_sync_mpsc_UnboundedReceiver_T_recv_closure0_log_Item_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_String } from "./lib.ts";
 import { unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
-import { err$0y6pmjv, mapErr$00g6sic as result_mapErr$00g6sic, mapErr$1ju3cd7 as result_mapErr$1ju3cd7, clone$1vu4uk8 as result_clone$1vu4uk8 } from "./core/result.ts";
+import { err$0y6pmjv, mapErr$00g6sic as result_mapErr$00g6sic, mapErr$1ju3cd7 as result_mapErr$1ju3cd7, clone$1twuenq as result_clone$1twuenq } from "./core/result.ts";
 import * as Executor from "./exec.Executor.ts";
 import { note, take as log_take } from "./log.ts";
 import * as Item from "./log.Item.ts";
@@ -109,7 +109,7 @@ export class nextFuture$select_Decoded {
 					const _46: Decoded.Decoded = this.#self;
 					const _35: rs.WatchRef<rs.Result<undefined, rs.String>> = rs.watchBorrow(_46.closed);
 					const _33: rs.Result<undefined, rs.String> = _35.value;
-					const _32: rs.Result<undefined, rs.String> = result_clone$1vu4uk8(_33);
+					const _32: rs.Result<undefined, rs.String> = result_clone$1twuenq(_33);
 					const _31: rs.String | undefined = err$0y6pmjv(_32);
 					_41 = rs.Err(rs.optionUnwrap(_31));
 					_35[Symbol.dispose]();
@@ -161,8 +161,9 @@ export function decoded(data: rs.ByteSlice, out: rs.String): void {
 		if (_35 === 0) {
 			const _37: rs.MpscSender<Item.Item> | undefined = framesTx2;
 			if (_37 !== undefined) {
+				const tx: rs.MpscSender<Item.Item> = _37;
 				const _49: Item.Item = new Item.Item(arg);
-				const _48: rs.Result<undefined, mpsc_error_SendError.SendError<Item.Item>> = rs.mpscUnboundedSend(_37, _49, (a0: Item.Item): mpsc_error_SendError.SendError<Item.Item> => {
+				const _48: rs.Result<undefined, mpsc_error_SendError.SendError<Item.Item>> = rs.mpscUnboundedSend(tx, _49, (a0: Item.Item): mpsc_error_SendError.SendError<Item.Item> => {
 					return new mpsc_error_SendError.SendError(a0);
 				});
 				const part2 = _48.ok;
@@ -175,6 +176,7 @@ export function decoded(data: rs.ByteSlice, out: rs.String): void {
 		} else if (_35 === 1) {
 			const _54: rs.WatchSender<rs.Result<undefined, rs.String>> | undefined = closedTx2;
 			if (_54 !== undefined) {
+				const tx2: rs.WatchSender<rs.Result<undefined, rs.String>> = _54;
 				if (!(arg === 90)) {
 					const args9 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
 					const _60: rs.String = rs.fmtFormat(["e", args9[0]]);
@@ -182,7 +184,7 @@ export function decoded(data: rs.ByteSlice, out: rs.String): void {
 				} else {
 					value = rs.OK;
 				}
-				const part = rs.watchSendReplace(_54, value);
+				const part = rs.watchSendReplace(tx2, value);
 				const args10 = [(f: rs.Formatter) => rs.fmtResult(part, f, rs.fmtUnit, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
 				const _70: rs.String = rs.fmtFormat(["replaced ", args10[0]]);
 				const _69: rs.String = _70;
@@ -338,7 +340,8 @@ export function unbiased(data: rs.ByteSlice, out: rs.String): void {
 		if (_35 === 0) {
 			const _37: rs.MpscSender<Item.Item> | undefined = aTx2;
 			if (_37 !== undefined) {
-				const _47: rs.Result<undefined, TrySendError.TrySendError<Item.Item>> = rs.mpscTrySend(_37, new Item.Item(arg), (a0: Item.Item): TrySendError.TrySendError<Item.Item> => {
+				const tx: rs.MpscSender<Item.Item> = _37;
+				const _47: rs.Result<undefined, TrySendError.TrySendError<Item.Item>> = rs.mpscTrySend(tx, new Item.Item(arg), (a0: Item.Item): TrySendError.TrySendError<Item.Item> => {
 					return { tag: "Full", _0: a0 };
 				}, (a02: Item.Item): TrySendError.TrySendError<Item.Item> => {
 					return { tag: "Closed", _0: a02 };
@@ -359,8 +362,8 @@ export function unbiased(data: rs.ByteSlice, out: rs.String): void {
 			_54.v = undefined;
 			const _53: rs.OneshotSender<Item.Item> | undefined = taken;
 			if (_53 !== undefined) {
-				const tx: rs.OneshotSender<Item.Item> = _53;
-				const _64: rs.Result<undefined, Item.Item> = rs.oneshotSend(tx, new Item.Item(arg));
+				const tx2: rs.OneshotSender<Item.Item> = _53;
+				const _64: rs.Result<undefined, Item.Item> = rs.oneshotSend(tx2, new Item.Item(arg));
 				const part = result_mapErr$00g6sic(_64, (v: Item.Item): rs.u8 => {
 					const _0: rs.u8 = v._0;
 					v[Symbol.dispose]();
