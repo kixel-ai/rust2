@@ -4,7 +4,6 @@
 
 Research with a named consumer and non-blocking post-v1 improvements:
 - [ffi-ergonomics](/quest/m2/ffi-ergonomics/README.md) (per-language scoped-borrow, iterator, error, and TypeScript sugar split out of `m1/ffi-native-surfaces`), and non-ABI FFI follow-ups ([ts-disposable-lint](/quest/m2/ts-disposable-lint.md), `ffi-callback-borrowed-object`, `frame-delivery`, and waiting `private-field-value` on draft PR `#1133`).
-- [rust-pure](/quest/m2/rust-pure/README.md) (type-level linear must-consume check and default LLVM-O3 decoder pilot).
 
 ## Plan
 
