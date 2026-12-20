@@ -39,7 +39,7 @@ use crate::{
 /// Set on rustc's environment to pick what the trampoline does.
 pub const MODE: &str = "VANGO_LINK";
 /// Record the link without running it. The version names the spec format, so it keys the compile.
-const CAPTURE: &str = "capture-v2";
+const CAPTURE: &str = "capture-v3";
 pub const CAPTURE_SYSROOT: &str = "VANGO_CAPTURE_SYSROOT";
 /// Run the real linker named by [`LINKER`].
 pub const EXEC: &str = "exec";
@@ -52,7 +52,7 @@ const TRAMPOLINES: &str = ".vango-link";
 
 pub(crate) mod prelink;
 /// Version both rustc-linked and separately linked executable cache entries together.
-pub const LINK_VERSION: &[u8] = b"vango-link-v6\0";
+pub const LINK_VERSION: &[u8] = b"vango-link-v8\0";
 pub use prelink::{GROUP as PRELINK, SIDECAR as PRELINK_SIDECAR, outputs as prelink_outputs};
 
 /// The third-party crates a link of `unit` through the trampoline may prelink.
@@ -411,7 +411,11 @@ fn exec() -> Result<ExitCode> {
 					.status()
 					.with_context(|| format!("running {}", linker.display()))
 			};
-			let (args, decision) = prelink::apply(&linker, args, &group, &mut run)?;
+			let driver = prelink::Driver {
+				program: &linker,
+				cwd: Path::new("."),
+			};
+			let (args, decision) = prelink::apply(driver, args, &group, &mut run)?;
 			if let Some(decision) = decision {
 				let out = args
 					.windows(2)
@@ -499,6 +503,14 @@ struct Spec {
 	args: Vec<Arg>,
 }
 
+// Capture moves compiler objects into deps/. Keep OUT_DIR objects at their
+// original paths so prelink can still recognize them as native inputs on replay.
+fn compiler_object(path: &Path, deps: &Path, profile: &Path) -> bool {
+	path.strip_prefix(deps)
+		.or_else(|_| path.strip_prefix(profile.join("incremental")))
+		.is_ok_and(|rel| !rel.components().any(|c| c == std::path::Component::ParentDir))
+}
+
 /// Record the link: keep rustc's objects, which it deletes once its linker returns, and write the
 /// arguments to `<output>.vlink.json` without linking.
 fn capture() -> Result<ExitCode> {
@@ -549,7 +561,7 @@ fn capture() -> Result<ExitCode> {
 		}
 		let path = Path::new(arg);
 		// rustc's own objects, including any it reused from the incremental cache.
-		if arg.ends_with(".o") && path.starts_with(profile) {
+		if arg.ends_with(".o") && compiler_object(path, deps, profile) {
 			let name = format!("{stem}.vlink.{}.o", spec.len());
 			let kept = deps.join(&name);
 			let _ = fs::remove_file(&kept);
@@ -1544,7 +1556,11 @@ fn link(
 			cpu += finished;
 			Ok(status)
 		};
-		let (rewritten, decision) = prelink::apply(program, args, &prelinked, &mut link)?;
+		let driver = prelink::Driver {
+			program,
+			cwd: &session.workspace.root,
+		};
+		let (rewritten, decision) = prelink::apply(driver, args, &prelinked, &mut link)?;
 		args = rewritten;
 		files.extend(decision.map(|name| prelink::outputs(deps, &name)).into_iter().flatten());
 	}

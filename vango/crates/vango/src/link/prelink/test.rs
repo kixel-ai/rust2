@@ -1,6 +1,6 @@
-use std::path::Path;
+use std::{fs, path::Path};
 
-use super::{Crate, Group, Line};
+use super::{Crate, Driver, Group, Line, runtime_only};
 
 fn group(files: &[&str]) -> Group {
 	Group {
@@ -52,6 +52,9 @@ fn only_lld_executables_naming_the_group_prelink() {
 	fully_static.push("-static-pie".into());
 	assert!(Line::new(Path::new("cc"), &fully_static, &g).unwrap().is_none());
 	assert!(Line::new(Path::new("ld.lld"), &line, &g).unwrap().is_none());
+	let mut opaque = line.clone();
+	opaque.push("-Wl,@native.rsp".into());
+	assert!(Line::new(Path::new("cc"), &opaque, &g).unwrap().is_none());
 	assert!(
 		Line::new(Path::new("cc"), &line, &group(&["libother-5.rlib"]))
 			.unwrap()
@@ -156,13 +159,13 @@ fn forwarded_search_paths_and_static_state() {
 	a.splice(
 		4..5,
 		args(&[
-			"-Wl,-Bstatic,-lfoo",
+			"-Wl,-Bstatic",
 			"-L/p/deps/rustcABC/tmp",
 			"-Xlinker",
 			"-L",
 			"-Xlinker",
 			"/p/deps/rustcABC/native",
-			"-Wl,-L,/p/deps/rustcABC/dir,-lbar",
+			"-Wl,-L,/p/deps/rustcABC/dir",
 			"-L/keep",
 			"-Xlinker",
 			"-Bstatic",
@@ -175,7 +178,6 @@ fn forwarded_search_paths_and_static_state() {
 	for args in [&proof, &line.shared(&["libfar-2.rlib"])] {
 		assert!(!args.iter().any(|a| a.contains("rustcABC")), "{args:?}");
 		assert!(args.iter().any(|a| a == "-L/keep"));
-		assert!(args.iter().any(|a| a.ends_with("-lbar")));
 	}
 	assert!(
 		proof
@@ -184,22 +186,234 @@ fn forwarded_search_paths_and_static_state() {
 	);
 }
 
+#[test]
+fn explicit_native_and_opaque_inputs_decline_prelinking() {
+	let g = group(&["libfar-2.rlib"]);
+	for option in [
+		"-Wl,--whole-archive",
+		"-Wl,-whole-archive",
+		"-Xlinker /lib/with,comma.a",
+		"/lib/direct.o",
+		"/p/build/app/out/native.o",
+		"-Wl,/p/deps/native.o",
+		"lib.a",
+		"-l:archive",
+		"-l:foo.so.1",
+		"-l :lib.a",
+		"-lfoo.o",
+		"-Wl,--library=:foo",
+		"@opts",
+		"-Wl,-T,script",
+		"-Tscript",
+		"--script=foo",
+		"-Wl,--default-script,foo",
+		"-Wl,--start-lib",
+		"--end-lib",
+		"-Wl,--wrap,sym",
+		"--defsym=sym=1",
+	] {
+		let mut a = args(LINE);
+		a.extend(option.split_whitespace().map(String::from));
+		assert!(Line::new(Path::new("cc"), &a, &g).unwrap().is_none(), "{option}");
+	}
+}
+
+#[test]
+fn paired_operands_are_not_native_inputs() {
+	let g = group(&["libfar-2.rlib"]);
+	let mut a = args(LINE);
+	a.extend(args(&[
+		"-Wl,-rpath,dir.a,--soname,name.o",
+		"-l:libfoo.so",
+		"/p/incremental/app/file.o",
+	]));
+	let line = Line::new(Path::new("cc"), &a, &g).unwrap().unwrap();
+	assert!(line.objects.contains(&Path::new("/p/incremental/app/file.o")));
+	assert!(line.auxiliary.ends_with(&args(&[
+		"-Wl,-rpath",
+		"-Wl,dir.a",
+		"-Wl,--soname",
+		"-Wl,name.o",
+		"-l:libfoo.so"
+	])));
+}
+
+const HEADER: &str = "reference\textracted\tsymbol\n";
+
+fn extraction(path: &Path) -> String {
+	format!("{HEADER}source.o\t{}(helper.o)\thelper\n", path.display())
+}
+
+#[test]
+fn runtime_only_accepts_compiler_and_c_helpers() {
+	let dir = tempfile::tempdir().unwrap();
+	assert!(runtime_only(HEADER, &["missing"], dir.path()));
+	fs::create_dir(dir.path().join("project")).unwrap();
+	for name in [
+		"libgcc.a",
+		"libc_nonshared.a",
+		"libclang_rt.builtins-aarch64.a",
+		"libclang_rt.builtins.a",
+	] {
+		let archive = dir.path().join(name);
+		fs::write(&archive, []).unwrap();
+		assert!(
+			runtime_only(&extraction(Path::new(name)), &["project"], dir.path()),
+			"{name}"
+		);
+	}
+}
+
+#[test]
+fn runtime_only_rejects_stateful_and_unknown_archives() {
+	let dir = tempfile::tempdir().unwrap();
+	for name in ["libgcc_eh.a", "libproject.a", "libclang_rt.builtins-fake.so"] {
+		let archive = dir.path().join(name);
+		fs::write(&archive, []).unwrap();
+		assert!(!runtime_only(&extraction(&archive), &[], dir.path()), "{name}");
+	}
+}
+
+#[test]
+fn runtime_only_requires_a_complete_trace() {
+	let dir = tempfile::tempdir().unwrap();
+	let archive = dir.path().join("libgcc.a");
+	let trace = extraction(&archive);
+	assert!(!runtime_only(&trace, &[], dir.path()));
+	fs::write(archive, []).unwrap();
+	for bad in [
+		String::new(),
+		trace.replace("extracted", "other"),
+		trace.replace("source.o", ""),
+		trace.replace("(helper.o)", "(helper.o"),
+		trace.replace("\thelper\n", "\n"),
+		trace.replace("\thelper\n", "\thelper\textra\n"),
+		format!("{trace}bad\n"),
+	] {
+		assert!(!runtime_only(&bad, &[], dir.path()), "{bad:?}");
+	}
+}
+
+#[test]
+fn runtime_only_rejects_archives_under_explicit_paths() {
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path();
+	let sub = root.join("native");
+	fs::create_dir(&sub).unwrap();
+	let archive = sub.join("libgcc.a");
+	fs::write(&archive, []).unwrap();
+	let trace = extraction(&archive);
+	for path in [
+		"native",
+		"native/../native",
+		".",
+		"missing",
+		"=/native",
+		"$SYSROOT/native",
+	] {
+		assert!(!runtime_only(&trace, &[path], root), "{path:?}");
+	}
+	#[cfg(unix)]
+	{
+		let outside = root.join("outside");
+		fs::create_dir(&outside).unwrap();
+		fs::write(outside.join("libgcc.a"), []).unwrap();
+		std::os::unix::fs::symlink(&outside, sub.join("escape")).unwrap();
+		assert!(!runtime_only(
+			&extraction(Path::new("native/escape/libgcc.a")),
+			&["native"],
+			root
+		));
+		let alias = root.join("alias");
+		std::os::unix::fs::symlink(&sub, &alias).unwrap();
+		assert!(!runtime_only(&trace, &["alias"], root));
+		assert!(!runtime_only(&extraction(&alias.join("libgcc.a")), &["native"], root));
+		let link = root.join("libgcc.a");
+		std::os::unix::fs::symlink(&archive, &link).unwrap();
+		assert!(!runtime_only(&extraction(&link), &["native"], root));
+		let unwinder = root.join("libgcc_eh.a");
+		fs::write(&unwinder, []).unwrap();
+		let redirected = sub.join("libclang_rt.builtins.a");
+		std::os::unix::fs::symlink(unwinder, &redirected).unwrap();
+		assert!(!runtime_only(&extraction(&redirected), &["native"], root));
+		assert!(!runtime_only(&extraction(&redirected), &[], root));
+	}
+}
+
+#[test]
+fn search_paths_survive_static_mode_and_archive_suffixes() {
+	let g = group(&["libfar-2.rlib"]);
+	let dir = tempfile::tempdir().unwrap();
+	let native = dir.path().join("native.a");
+	fs::create_dir(&native).unwrap();
+	let archive = native.join("libgcc.a");
+	fs::write(&archive, []).unwrap();
+	let path = native.to_str().unwrap();
+	for flag in ["-L", "-library-path", "--library-path"] {
+		let join = if flag == "-L" { "" } else { "=" };
+		for option in [format!("-Wl,{flag}{join}{path}"), format!("-Wl,{flag},{path}")] {
+			let mut a = args(&[
+				"-fuse-ld=lld",
+				"/p/deps/libfar-2.rlib",
+				"-o",
+				"/p/deps/app",
+				"-Wl,-Bstatic",
+			]);
+			a.push(option.clone());
+			let line = Line::new(Path::new("cc"), &a, &g).unwrap().unwrap();
+			assert!(
+				!runtime_only(&extraction(&archive), &line.search, dir.path()),
+				"{option}"
+			);
+			for args in [
+				line.shared(&["libfar-2.rlib"]),
+				line.substitute(&["libfar-2.rlib"], Path::new("/p/lib.so"), false)
+					.unwrap(),
+			] {
+				assert!(args.iter().any(|arg| arg.ends_with(path)), "{option}: {args:?}");
+			}
+		}
+	}
+}
+
+#[test]
+fn static_library_operands_decline_prelinking() {
+	let g = group(&["libfar-2.rlib"]);
+	for on in ["Bstatic", "dn", "non_shared"] {
+		for dash in ["-", "--"] {
+			for lib in ["-lfoo", "-l,foo", "-library=bar", "--library,baz"] {
+				let mut a = args(LINE);
+				a.push(format!("-Wl,{dash}{on},--push-state,-Bdynamic,--pop-state,{lib}"));
+				assert!(Line::new(Path::new("cc"), &a, &g).unwrap().is_none(), "{a:?}");
+			}
+		}
+	}
+}
+
 #[cfg(unix)]
 #[test]
 fn concurrent_links_and_a_staged_cache_hit_publish_once() {
-	use std::{fs, os::unix::process::ExitStatusExt, process::ExitStatus, sync::mpsc, thread};
+	use std::{os::unix::process::ExitStatusExt, process::ExitStatus, sync::mpsc, thread};
 	let dir = tempfile::tempdir().unwrap();
 	let deps = dir.path().join("deps");
 	fs::create_dir(&deps).unwrap();
+	let search = dir.path().join("native.o");
+	fs::create_dir(&search).unwrap();
 	fs::write(deps.join("libfar.rlib"), b"!<arch>\n").unwrap();
 	let g = group(&["libfar.rlib"]);
 	let a = args(&[
 		"-fuse-ld=lld",
 		deps.join("libfar.rlib").to_str().unwrap(),
+		"-L",
+		search.to_str().unwrap(),
 		"-o",
 		deps.join("app").to_str().unwrap(),
 	]);
 	let cc = Path::new("cc");
+	let driver = || Driver {
+		program: cc,
+		cwd: Path::new("."),
+	};
 	let name = Line::new(cc, &a, &g).unwrap().unwrap().name(&g);
 	let json = deps.join(format!("{name}.json"));
 	let hit = tempfile::tempdir_in(&deps).unwrap();
@@ -215,10 +429,12 @@ fn concurrent_links_and_a_staged_cache_hit_publish_once() {
 		let first = a.clone();
 		let group = &g;
 		scope.spawn(move || {
-			super::apply(cc, first, group, &mut |args, _| {
+			super::apply(driver(), first, group, &mut |args, _| {
 				if args.iter().any(|a| a == "-shared") {
 					let out = args.windows(2).find(|w| w[0] == "-o").unwrap();
 					fs::write(&out[1], b"local")?;
+					let trace = args.iter().find_map(|a| a.strip_prefix("--why-extract=")).unwrap();
+					fs::write(trace, b"reference\textracted\tsymbol\n")?;
 					started.send(()).unwrap();
 					resume.recv().unwrap();
 				}
@@ -228,7 +444,7 @@ fn concurrent_links_and_a_staged_cache_hit_publish_once() {
 		});
 		wait.recv().unwrap();
 		scope.spawn(|| super::publish(&json, hit.path()).unwrap());
-		scope.spawn(|| super::apply(cc, a.clone(), &g, &mut |_, _| panic!("duplicate link")).unwrap());
+		scope.spawn(|| super::apply(driver(), a.clone(), &g, &mut |_, _| panic!("duplicate link")).unwrap());
 		ready.send(()).unwrap();
 	});
 	assert_eq!(fs::read(json.with_extension("so")).unwrap(), b"local");

@@ -70,8 +70,8 @@ fn eligible(unit: &Unit) -> bool {
 }
 
 /// The third-party crates a link of `unit` may prelink: each library from a registry or git source
-/// that `unit` links, except one that depends on a local crate, and the crates depending on it, whose
-/// symbols the shared library would take from the program. `None` when the unit never prelinks.
+/// it links, excluding local dependencies and their dependents.
+/// `None` when the unit never prelinks.
 pub fn group<'a>(
 	session: &Session,
 	unit: usize,
@@ -85,7 +85,7 @@ pub fn group<'a>(
 		_ => return Ok(None),
 	};
 	let mut hasher = Hasher::new();
-	field(&mut hasher, b"vango-prelink-v4");
+	field(&mut hasher, b"vango-prelink-v6");
 	// The linker and its environment, as the enclosing link keys them.
 	let scope = match linker.digest {
 		Some(digest) => {
@@ -103,19 +103,20 @@ pub fn group<'a>(
 	}
 	// Graph order puts each crate after its dependencies.
 	let mut at = vec![None; units.len()];
-	let mut local = vec![false; units.len()];
+	let mut excluded = vec![false; units.len()];
 	let mut crates = Vec::new();
 	for dep in super::closure(units, unit) {
 		let lib = &units[dep];
-		// An unbundled native library reaches the shared link via -L, outside the rlib.
 		if lib.mode == Mode::RunCustomBuild {
 			let output = built(dep);
-			if output
-				.script
-				.as_ref()
-				.is_some_and(|s| !s.directives.link_search.is_empty())
-			{
-				hasher.update(output.digest.as_bytes());
+			if let Some(script) = &output.script {
+				let directives = &script.directives;
+				if !directives.link_search.is_empty()
+					|| !directives.link_libs.is_empty()
+					|| !directives.link_args.is_empty()
+				{
+					hasher.update(output.digest.as_bytes());
+				}
 			}
 			continue;
 		}
@@ -129,14 +130,8 @@ pub fn group<'a>(
 		if !rlib {
 			continue;
 		}
-		let linked: Vec<usize> = lib
-			.deps
-			.iter()
-			.map(|d| d.unit)
-			.filter(|d| at[*d].is_some() || local[*d])
-			.collect();
-		if session.workspace.is_local(&lib.package) || linked.iter().any(|d| local[*d]) {
-			local[dep] = true;
+		if session.workspace.is_local(&lib.package) || lib.deps.iter().any(|d| excluded[d.unit]) {
+			excluded[dep] = true;
 			continue;
 		}
 		let built = built(dep);
@@ -146,7 +141,7 @@ pub fn group<'a>(
 			.find(|f| f.extension().is_some_and(|e| e == "rlib"))
 			.and_then(|f| f.file_name()?.to_str())
 			.with_context(|| format!("{} built no rlib", lib.target.name))?;
-		let deps: Vec<usize> = linked.iter().filter_map(|d| at[*d]).collect();
+		let deps: Vec<usize> = lib.deps.iter().filter_map(|d| at[d.unit]).collect();
 		field(&mut hasher, file.as_bytes());
 		hasher.update(built.digest.as_bytes());
 		for dep in &deps {
@@ -277,11 +272,22 @@ fn remove_orphan(library: &Path) -> Result<()> {
 /// discarded.
 pub type Run<'a> = dyn FnMut(&[String], bool) -> Result<ExitStatus> + 'a;
 
-/// Rewrite the link `args` of `program` to load `group`'s proven-safe crates from a shared library
+/// Relative search paths and lld trace entries use the driver's working directory.
+pub(super) struct Driver<'a> {
+	pub program: &'a Path,
+	pub cwd: &'a Path,
+}
+
+/// Rewrite the link `args` to load `group`'s proven-safe crates from a shared library
 /// beside the output, deciding and building it the first time its key links. Returns the arguments and
 /// the decision's name, which also names the shared library, or `None` when the link cannot prelink.
-pub fn apply(program: &Path, args: Vec<String>, group: &Group, run: &mut Run) -> Result<(Vec<String>, Option<String>)> {
-	let Some(line) = Line::new(program, &args, group)? else {
+pub(super) fn apply(
+	driver: Driver,
+	args: Vec<String>,
+	group: &Group,
+	run: &mut Run,
+) -> Result<(Vec<String>, Option<String>)> {
+	let Some(line) = Line::new(driver.program, &args, group)? else {
 		return Ok((args, None));
 	};
 	let name = line.name(group);
@@ -291,7 +297,7 @@ pub fn apply(program: &Path, args: Vec<String>, group: &Group, run: &mut Run) ->
 	let decision = match read(&decision_path)? {
 		Some(decision) => decision,
 		None => {
-			let decision = line.decide(program, group, &name, &library, run)?;
+			let decision = line.decide(driver, group, &name, &library, run)?;
 			if decision.crates.is_empty() {
 				remove_orphan(&library)?;
 			}
@@ -310,19 +316,72 @@ pub fn apply(program: &Path, args: Vec<String>, group: &Group, run: &mut Run) ->
 	Ok((out, Some(name)))
 }
 
-/// rustc's own objects and its temporary directory, which change with every compile of the
-/// executable's crate.
-fn own(profile: &Path, deps: &Path, arg: &str) -> bool {
-	let path = Path::new(arg);
-	(arg.ends_with(".o") && path.starts_with(profile))
-		|| path.strip_prefix(deps).is_ok_and(|rel| {
-			rel.components().count() > 1
-				&& rel
-					.components()
-					.next()
-					.and_then(|c| c.as_os_str().to_str())
-					.is_some_and(|c| c.starts_with("rustc"))
-		})
+/// rustc's temporary directory changes on every compile of the executable.
+fn temporary(deps: &Path, arg: &str) -> bool {
+	Path::new(arg).strip_prefix(deps).is_ok_and(|rel| {
+		rel.components().count() > 1
+			&& rel
+				.components()
+				.next()
+				.and_then(|c| c.as_os_str().to_str())
+				.is_some_and(|c| c.starts_with("rustc"))
+	})
+}
+
+// libgcc_eh.a carries process-wide unwinder state.
+fn runtime_archive(path: &Path) -> bool {
+	let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+		return false;
+	};
+	matches!(name, "libc_nonshared.a" | "libgcc.a" | "libclang_rt.builtins.a")
+		|| name.starts_with("libclang_rt.builtins-") && name.ends_with(".a")
+}
+
+/// Whole rlibs don't appear in lld's lazy extraction trace. The C driver
+/// can still supply runtime helpers, such as AArch64 outline atomics.
+fn runtime_only(trace: &str, search: &[&str], cwd: &Path) -> bool {
+	let mut rows = trace.lines().peekable();
+	if rows.next() != Some("reference\textracted\tsymbol") {
+		return false;
+	}
+	if rows.peek().is_none() {
+		return true;
+	}
+	// A linker script can select a runtime-named archive below an explicit
+	// directory. Sysroot-relative paths depend on the driver's implicit flags.
+	let Ok(cwd) = cwd.canonicalize() else { return false };
+	let mut dirs = HashSet::new();
+	for dir in search {
+		if dir.starts_with('=') || dir.starts_with("$SYSROOT") {
+			return false;
+		}
+		let Ok(dir) = cwd.join(dir).canonicalize() else {
+			return false;
+		};
+		dirs.insert(dir);
+	}
+	rows.all(|row| {
+		let mut fields = row.split('\t');
+		if fields.next().is_none_or(str::is_empty) {
+			return false;
+		}
+		let Some((archive, member)) = fields.next().and_then(|s| s.strip_suffix(')')?.rsplit_once('(')) else {
+			return false;
+		};
+		if member.is_empty() || fields.next().is_none_or(str::is_empty) || fields.next().is_some() {
+			return false;
+		}
+		let path = cwd.join(archive);
+		let Ok(file) = path.canonicalize() else { return false };
+		// Resolving the file can erase a search directory above an intermediate symlink.
+		runtime_archive(&path)
+			&& runtime_archive(&file)
+			&& !file.ancestors().any(|dir| dirs.contains(dir))
+			&& path
+				.ancestors()
+				.skip(1)
+				.all(|prefix| prefix.canonicalize().is_ok_and(|dir| !dirs.contains(&dir)))
+	})
 }
 
 /// A link line as [`apply`] reads it.
@@ -330,6 +389,8 @@ struct Line<'a> {
 	args: &'a [String],
 	/// Shared and proof links omit the program's transient inputs and output.
 	auxiliary: Vec<String>,
+	search: Vec<&'a str>,
+	objects: Vec<&'a Path>,
 	deps: PathBuf,
 	profile: PathBuf,
 	/// The group's crate files on the line.
@@ -341,7 +402,9 @@ impl<'a> Line<'a> {
 	/// `group`'s crates.
 	fn new(program: &Path, args: &'a [String], group: &'a Group) -> Result<Option<Self>> {
 		let lld = single_thread(program, args).is_some();
-		let fully_static = args.iter().any(|a| a == "-static" || a == "-static-pie");
+		let fully_static = args
+			.iter()
+			.any(|a| matches!(a.as_str(), "-static" | "--static" | "-static-pie"));
 		if !cc_like(program) || !lld || fully_static {
 			return Ok(None);
 		}
@@ -355,6 +418,8 @@ impl<'a> Line<'a> {
 		let mut line = Self {
 			args,
 			auxiliary: Vec::new(),
+			search: Vec::new(),
+			objects: Vec::new(),
 			deps,
 			profile,
 			present: HashSet::new(),
@@ -382,10 +447,11 @@ impl<'a> Line<'a> {
 				words.push((arg.as_str(), false));
 			}
 		}
-		// Only substitute ordinary archive operands. Forwarded archives must keep their
+		// Response files can hide whole archives. Forwarded rlibs must keep their
 		// driver prefix, and can occur inside a single comma-separated option.
 		if words.iter().any(|(word, forwarded)| {
-			*forwarded && (word.ends_with(".rlib") || matches!(*word, "-static" | "--static" | "-static-pie"))
+			word.starts_with('@')
+				|| *forwarded && (word.ends_with(".rlib") || matches!(*word, "-static" | "--static" | "-static-pie"))
 		}) {
 			return Ok(None);
 		}
@@ -398,29 +464,94 @@ impl<'a> Line<'a> {
 				line.auxiliary.push(word.into());
 			}
 		};
+		// Omitting a static input can bind a reference to a later shared
+		// definition even when both auxiliary links succeed.
+		let mut static_link = false;
+		let mut stack = Vec::new();
 		let mut words = words.into_iter();
 		while let Some((word, forwarded)) = words.next() {
-			match word {
-				"-o" => {
-					words.next().context("missing -o operand")?;
-				}
-				"-L" | "--library-path" => {
-					let dir = words.next().context("missing library path")?;
-					if !own(&line.profile, &line.deps, dir.0) {
-						emit((word, forwarded));
+			// lld accepts one or two dashes for long options. Decode search
+			// paths before -l and file suffixes: a directory can end in .a or .o.
+			let flag = word.strip_prefix('-').filter(|s| s.starts_with('-')).unwrap_or(word);
+			let separate = matches!(flag, "-L" | "-library-path");
+			let path = if separate {
+				Some(words.next().context("missing library path")?)
+			} else {
+				word.strip_prefix("-L")
+					.or_else(|| flag.strip_prefix("-library-path="))
+					.map(|s| (s, forwarded))
+			};
+			if let Some(dir) = path {
+				if !temporary(&line.deps, dir.0) {
+					line.search.push(dir.0);
+					emit((word, forwarded));
+					if separate {
 						emit(dir);
 					}
 				}
-				_ => {
-					let path = word
-						.strip_prefix("-L")
-						.or_else(|| word.strip_prefix("--library-path="))
-						.unwrap_or(word);
-					if !own(&line.profile, &line.deps, path) {
-						emit((word, forwarded));
-					}
-				}
+				continue;
 			}
+			let separate = matches!(flag, "-l" | "-library");
+			let library = if separate {
+				Some(words.next().context("missing library name")?)
+			} else {
+				flag.strip_prefix("-library=")
+					.or_else(|| word.strip_prefix("-l"))
+					.map(|s| (s, forwarded))
+			};
+			if let Some((lib, via_driver)) = library {
+				if static_link
+					|| lib.ends_with(".a")
+					|| lib.ends_with(".o")
+					|| lib.starts_with(':') && !lib.ends_with(".so")
+				{
+					return Ok(None);
+				}
+				emit((word, forwarded));
+				if separate {
+					emit((lib, via_driver));
+				}
+				continue;
+			}
+			match flag.split_once('=').map_or(flag, |(name, _)| name) {
+				"-whole-archive" | "-script" | "-default-script" | "-start-lib" | "-end-lib" | "-wrap" | "-defsym" => {
+					return Ok(None);
+				}
+				_ if flag.starts_with("-T") => return Ok(None),
+				_ => {}
+			}
+			match flag {
+				"-push-state" => stack.push(static_link),
+				"-pop-state" => {
+					let Some(state) = stack.pop() else { return Ok(None) };
+					static_link = state;
+				}
+				"-Bstatic" | "-dn" | "-non_shared" => static_link = true,
+				"-Bdynamic" | "-dy" | "-call_shared" => static_link = false,
+				"-o" | "-output" => {
+					words.next().context("missing output operand")?;
+					continue;
+				}
+				"-rpath" | "-rpath-link" | "-soname" | "-h" | "-dynamic-linker" | "-I" | "-z" | "-m" | "-u"
+				| "-undefined" | "-e" | "-entry" | "-Map" | "-version-script" | "-dynamic-list" | "-exclude-libs" => {
+					emit((word, forwarded));
+					emit(words.next().with_context(|| format!("missing {word} operand"))?);
+					continue;
+				}
+				_ if word.starts_with('-') => {}
+				_ if word.ends_with(".a") => return Ok(None),
+				_ if word.ends_with(".o") => {
+					let object = Path::new(word);
+					if forwarded || !super::compiler_object(object, &line.deps, &line.profile) {
+						return Ok(None);
+					}
+					line.objects.push(object);
+					continue;
+				}
+				_ if temporary(&line.deps, word) => continue,
+				_ => {}
+			}
+			emit((word, forwarded));
 		}
 		Ok(Some(line))
 	}
@@ -476,7 +607,7 @@ impl<'a> Line<'a> {
 		Ok(out)
 	}
 
-	/// The `chosen` crates as one shared library: whole archives, with the native libraries and flags
+	/// The `chosen` crates as one shared library: whole archives, with the dynamic libraries and flags
 	/// of the line, and the toolchain's crates left for the executable to define.
 	fn shared(&self, chosen: &[&str]) -> Vec<String> {
 		let mut out = Vec::new();
@@ -514,13 +645,13 @@ impl<'a> Line<'a> {
 	/// which a whole archive would run or gather even where a static link drops its member (such a crate
 	/// and the crates depending on it stay static), and the shared library of the rest, as whole
 	/// archives, links into an executable made of nothing else from the line: the toolchain's crates,
-	/// the native libraries and flags, `main`, and rustc's allocator shim, which every executable
+	/// the dynamic libraries and flags, `main`, and rustc's allocator shim, which every executable
 	/// defines. lld refuses an executable whose shared libraries leave a symbol undefined, so every
 	/// reference the library keeps then resolves against what the real executable exports, as it would
 	/// in a static link that kept that code. The stub cannot check references in the other direction:
 	/// an executable edit can add a call to a hidden native definition without changing the key.
 	/// Keep those archives and their dependents static too.
-	fn decide(&self, program: &Path, group: &Group, name: &str, library: &Path, run: &mut Run) -> Result<Decision> {
+	fn decide(&self, driver: Driver, group: &Group, name: &str, library: &Path, run: &mut Run) -> Result<Decision> {
 		// Absence from the line alone does not keep a crate's dependents static.
 		let mut excluded = vec![false; group.crates.len()];
 		for (index, krate) in group.crates.iter().enumerate() {
@@ -540,30 +671,43 @@ impl<'a> Line<'a> {
 		if chosen.is_empty() {
 			return Ok(Decision::default());
 		}
-		let thread = single_thread(program, self.args).map(String::from);
+		let thread = single_thread(driver.program, self.args).map(String::from);
 		let scratch = tempfile::tempdir_in(&self.deps)?;
 		let staged = scratch.path().join(format!("{name}.so"));
 
 		let mut build = self.shared(&chosen);
 		build.extend(["-shared".into(), format!("-Wl,-soname,{name}.so"), "-o".into()]);
 		build.push(crate::rustc::utf8(&staged)?.to_owned());
+		let trace = scratch.path().join("extractions");
+		build.extend([
+			"-Xlinker".into(),
+			format!("--why-extract={}", crate::rustc::utf8(&trace)?),
+		]);
 		build.extend(thread.clone());
 		// Whole archives can fail where a static link succeeds, such as a duplicate symbol or a member
 		// built without PIC, so that too keeps the group static.
 		if !settled(run(&build, true)?, library)? {
 			return Ok(Decision::default());
 		}
+		// A dynamic -l search can still select a static archive. Require
+		// evidence from lld before publishing a shared library.
+		let trace = match fs::read_to_string(&trace) {
+			Ok(trace) => trace,
+			Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) => {
+				return Ok(Decision::default());
+			}
+			Err(e) => return Err(e.into()),
+		};
+		if !runtime_only(&trace, &self.search, driver.cwd) {
+			return Ok(Decision::default());
+		}
 
 		let mut proof = self.substitute(&chosen, &staged, false)?;
 		proof.push("-o".into());
 		proof.push(crate::rustc::utf8(&scratch.path().join("proof"))?.to_owned());
-		proof.push("-Wl,--defsym=main=0".into());
-		for object in self
-			.args
-			.iter()
-			.filter(|a| a.ends_with(".o") && Path::new(a).starts_with(&self.profile))
-		{
-			let object = Object::inspect(Path::new(object))?;
+		proof.push("-Wl,--no-allow-shlib-undefined,--defsym=main=0".into());
+		for object in &self.objects {
+			let object = Object::inspect(object)?;
 			if object.shim() {
 				proof.extend(object.defines.iter().map(|symbol| format!("-Wl,--defsym={symbol}=0")));
 			}

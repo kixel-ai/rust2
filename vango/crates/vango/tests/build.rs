@@ -2143,8 +2143,28 @@ mod native_link {
 	}
 
 	#[test]
-	fn prelinked_unbundled() {
+	fn hidden_unbundled() {
+		check(true, Archive::HiddenUnbundled);
+	}
+
+	#[test]
+	fn unbundled() {
 		check(true, Archive::Unbundled);
+	}
+
+	#[test]
+	fn whole_archive_keeps_sibling_static() {
+		check(true, Archive::Whole);
+	}
+
+	#[test]
+	fn unbundled_attribute() {
+		check(true, Archive::Attribute);
+	}
+
+	#[test]
+	fn dynamic_archive_fallback() {
+		check(true, Archive::Dynamic);
 	}
 
 	#[test]
@@ -2152,46 +2172,104 @@ mod native_link {
 		check(false, Archive::External);
 	}
 
+	#[test]
+	fn competing_link_args() {
+		check(true, Archive::Explicit);
+	}
+
+	#[test]
+	fn competing_object() {
+		check(true, Archive::Object);
+	}
+
+	#[test]
+	fn competing_dynamic_search() {
+		check(true, Archive::Search);
+	}
+
+	#[test]
+	fn link_arg_only_script_changes_native_output() {
+		check(true, Archive::Changed);
+	}
+
 	enum Archive {
+		Object,
+		Explicit,
+		Search,
+		Changed,
 		Bundled,
 		Hidden,
+		HiddenUnbundled,
+		Whole,
+		Attribute,
+		Dynamic,
 		Unbundled,
 		External,
 	}
 
 	fn check(registry: bool, archive: Archive) {
 		let external = matches!(archive, Archive::External);
-		let hidden = matches!(archive, Archive::Hidden);
-		let kind = match archive {
-			Archive::Bundled | Archive::Hidden => "static",
-			Archive::Unbundled | Archive::External => "static:-bundle",
+		let hidden = !matches!(archive, Archive::Bundled | Archive::Unbundled | Archive::External);
+		let sibling = registry && matches!(archive, Archive::Whole | Archive::Hidden | Archive::Bundled);
+		let link = match archive {
+			Archive::Bundled | Archive::Hidden => Some("static=value"),
+			Archive::HiddenUnbundled | Archive::Unbundled | Archive::External => Some("static:-bundle=value"),
+			Archive::Whole => Some("static:-bundle,+whole-archive=value"),
+			Archive::Dynamic => Some("value"),
+			Archive::Attribute | Archive::Object | Archive::Explicit | Archive::Search | Archive::Changed => None,
 		};
 		let harness = Harness::serve(|_| {}, |_| {}, |_| {});
 		let dir = harness.root.parent().unwrap();
 		let root = &harness.root;
 		let home = dir.join("home");
+		let sources = home.join("registry/src/index.crates.io-1949cf8c6b5b557f");
 		let leaf = if registry {
-			home.join("registry/src/index.crates.io-1949cf8c6b5b557f/leaf-1.0.0")
+			sources.join("leaf-1.0.0")
 		} else {
 			dir.join("leaf")
 		};
-		for path in [&leaf, root, &root.join("middle")] {
+		let middle = if sibling {
+			sources.join("middle-1.0.0")
+		} else {
+			root.join("middle")
+		};
+		let package = |path: &Path, name: &str, deps: &str| {
 			fs::create_dir_all(path.join("src")).unwrap();
-		}
-		let manifest = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n");
-		fs::write(leaf.join("Cargo.toml"), manifest("leaf")).unwrap();
-		fs::write(leaf.join(".cargo-ok"), "{\"v\":1}").unwrap();
+			fs::write(
+				path.join("Cargo.toml"),
+				format!(
+					"[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n[dependencies]\n{deps}\n"
+				),
+			)
+			.unwrap();
+			if path.starts_with(&sources) {
+				fs::write(path.join(".cargo-ok"), "{\"v\":1}").unwrap();
+				// Let offline Cargo read the same unpacked sources as a directory source.
+				fs::write(path.join(".cargo-checksum.json"), r#"{"files":{},"package":null}"#).unwrap();
+			}
+		};
+		package(&leaf, "leaf", "");
+		let attr = if matches!(archive, Archive::Attribute) {
+			r#"#[link(name="value", kind="static", modifiers="-bundle")]"#
+		} else {
+			""
+		};
 		fs::write(
 			leaf.join("src/lib.rs"),
-			r#"unsafe extern "C" { fn native_value() -> i32; }
-pub fn value() -> i32 { unsafe { native_value() } }
-"#,
+			format!(
+				r#"{attr}
+unsafe extern "C" {{ fn native_value() -> i32; }}
+#[inline(never)]
+pub fn value() -> i32 {{ unsafe {{ native_value() }} }}
+"#
+			),
 		)
 		.unwrap();
-		fs::write(
-			leaf.join("build.rs"),
-			format!(
-				r#"fn main() {{
+		if let Some(link) = link {
+			fs::write(
+				leaf.join("build.rs"),
+				format!(
+					r#"fn main() {{
     println!("cargo::rerun-if-changed=libvalue.a");
     let dir = if {external} {{
         std::env::current_dir().unwrap()
@@ -2201,70 +2279,65 @@ pub fn value() -> i32 { unsafe { native_value() } }
         out
     }};
     println!("cargo::rustc-link-search=native={{}}", dir.display());
-    println!("cargo::rustc-link-lib={kind}=value");
+    println!("cargo::rustc-link-lib={link}");
 }}"#
-			),
-		)
-		.unwrap();
-		let middle = |dep: &str| {
+				),
+			)
+			.unwrap();
+		}
+		let local = format!("leaf = {{ path = {leaf:?} }}");
+		package(&middle, "middle", if registry { "leaf = \"1\"" } else { &local });
+		fs::write(middle.join("src/lib.rs"), "pub fn value() -> i32 { leaf::value() }").unwrap();
+		let (deps, call) = if sibling {
+			let safe = sources.join("safe-1.0.0");
+			package(&safe, "safe", "");
 			fs::write(
-				root.join("middle/Cargo.toml"),
-				format!("{}[dependencies]\nleaf = {dep}\n", manifest("middle")),
+				safe.join("src/lib.rs"),
+				r#"use std::sync::atomic::{AtomicI32, Ordering};
+static CALLS: AtomicI32 = AtomicI32::new(0);
+// AArch64 outline atomics can pull in a helper from libgcc.a.
+#[inline(never)]
+pub fn id(n: i32) -> i32 { n + CALLS.fetch_add(1, Ordering::Relaxed) }
+"#,
+			)
+			.unwrap();
+			("middle = \"1\"\nsafe = \"1\"", "safe::id(middle::value())")
+		} else {
+			("middle = { path = \"middle\" }", "middle::value()")
+		};
+		package(root, "app", &format!("{deps}\n[profile.dev]\ndebug = false"));
+		let app = |body: &str| {
+			fs::write(
+				root.join("src/main.rs"),
+				format!(
+					r#"{body}
+fn main() {{ println!("{{}}", value()); }}
+#[test] fn check() {{ println!("native={{}}", value()); }}
+"#
+				),
 			)
 			.unwrap();
 		};
-		let local = format!("{{ path = {:?} }}", leaf);
-		middle(if registry { "\"1\"" } else { &local });
-		fs::write(
-			root.join("middle/src/lib.rs"),
-			"pub fn value() -> i32 { leaf::value() }",
-		)
-		.unwrap();
-		fs::write(
-			root.join("Cargo.toml"),
-			format!(
-				"{}[dependencies]\nmiddle = {{ path = \"middle\" }}\n[profile.dev]\ndebug = false\n",
-				manifest("app")
-			),
-		)
-		.unwrap();
-		fs::write(
-			root.join("src/main.rs"),
-			r#"fn main() { println!("{}", middle::value()); }
-#[test] fn value() { println!("native={}", middle::value()); }
-"#,
-		)
-		.unwrap();
-		if registry {
-			fs::write(
-				root.join("Cargo.lock"),
-				r#"version = 4
-[[package]]
-name = "app"
-version = "1.0.0"
-dependencies = ["middle"]
-[[package]]
-name = "middle"
-version = "1.0.0"
-dependencies = ["leaf"]
-[[package]]
-name = "leaf"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-"#,
-			)
-			.unwrap();
-		} else {
-			fixture::run(
-				fixture::cargo()
-					.current_dir(root)
-					.args(["generate-lockfile", "--offline"]),
-			);
-		}
-		let archive = |value| {
+		app(&format!("fn value() -> i32 {{ {call} }}"));
+		let search = matches!(archive, Archive::Attribute).then(|| format!("-Lnative={}", leaf.display()));
+		let cargo = |action: &str| {
+			let mut cmd = fixture::cargo();
+			cmd.current_dir(root).args([action, "--offline"]);
+			if registry {
+				cmd.args(["--config", r#"source.crates-io.replace-with="fixture""#, "--config"])
+					.arg(format!("source.fixture.directory={sources:?}"));
+			}
+			if let Some(flag) = &search {
+				cmd.env("RUSTFLAGS", flag);
+			}
+			cmd
+		};
+		fixture::run(&mut cargo("generate-lockfile"));
+		let make_archive = |value| {
+			// Keep a process-local counter so Cargo and Vango expose duplicate native state.
 			fs::write(
 				dir.join("value.c"),
-				format!("int native_value(void) {{ return {value}; }}"),
+				format!("int native_value(void) {{ static int n; return n += {value}; }}"),
 			)
 			.unwrap();
 			let mut cc = Command::new("cc");
@@ -2282,9 +2355,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 		};
 		let profile = root.join("target/vango/debug");
 		let host = fixture::host();
-		let prelink = registry && matches!(host.as_str(), "x86_64-unknown-linux-gnu" | "aarch64-unknown-linux-gnu");
+		let lld = registry && matches!(host.as_str(), "x86_64-unknown-linux-gnu" | "aarch64-unknown-linux-gnu");
+		let prelink = lld && matches!(archive, Archive::Bundled | Archive::Hidden | Archive::Changed);
 		let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output().unwrap();
 		let sysroot = String::from_utf8(sysroot.stdout).unwrap();
+		// On ARM Linux rustc ships lld but does not select it by default.
+		let mut flags = Vec::from_iter(search.iter().cloned());
+		if lld && host == "aarch64-unknown-linux-gnu" {
+			flags.push(format!("-Clink-arg=-B{}/lib/rustlib/{host}/bin/gcc-ld", sysroot.trim()));
+			flags.push("-Clink-arg=-fuse-ld=lld".into());
+		}
+		if matches!(archive, Archive::Object) {
+			// Exercise capture with the real profile paths, without namespace remapping.
+			flags.push("--remap-path-prefix=/unused=/unused".into());
+		}
+		let flags = flags.join(" ");
 		let build = |cache: bool, value: i32| {
 			let mut counts = Vec::new();
 			for args in [&["build", "--explain"][..], &["test", "--no-run"]] {
@@ -2296,15 +2381,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 					cmd.args(args).arg("--no-cache");
 					cmd
 				};
-				// On ARM Linux rustc ships lld but does not select it by default.
-				if prelink && host == "aarch64-unknown-linux-gnu" {
-					command.env(
-						"RUSTFLAGS",
-						format!(
-							"-C link-arg=-B{}/lib/rustlib/{host}/bin/gcc-ld -C link-arg=-fuse-ld=lld",
-							sysroot.trim()
-						),
-					);
+				command.env("RUSTFLAGS", &flags);
+				if matches!(archive, Archive::Object) {
+					command.args(["--target-dir", "src/../target"]);
 				}
 				// Incremental rustc gives object members fresh names in the rlib and lib.rmeta-link.
 				// Compare the archive edit alone, even when the caller sets CARGO_INCREMENTAL.
@@ -2318,12 +2397,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 				counts.push(Harness::counts(&out));
 			}
 			let app = profile.join("app");
-			assert_eq!(prelinked(&app), prelink && !hidden);
 			assert_eq!(run(&app), format!("{value}\n"));
+			assert_eq!(prelinked(&app), prelink);
 			let tests: serde_json::Value =
 				serde_json::from_slice(&fs::read(profile.join("vango-tests.json")).unwrap()).unwrap();
 			let exe = Path::new(tests[0]["executable"].as_str().unwrap());
-			assert_eq!(prelinked(exe), prelink && !hidden);
+			assert_eq!(prelinked(exe), prelink);
 			let out = Command::new(exe).arg("--nocapture").output().unwrap();
 			assert!(
 				out.status.success() && String::from_utf8_lossy(&out.stdout).contains(&format!("native={value}\n"))
@@ -2356,44 +2435,113 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 				fs::read(file).unwrap()
 			})
 		};
-		let compare_cargo = || {
-			// Cargo can use the same unpacked sources offline via a path dependency.
-			middle(&local);
-			fixture::run(fixture::cargo().current_dir(root).args(["build", "--offline"]));
-			assert_eq!(run(&root.join("target/debug/app")), run(&profile.join("app")));
+		let cargo_value = || {
+			fixture::run(&mut cargo("build"));
+			let value = run(&root.join("target/debug/app")).trim().parse::<i32>().unwrap();
+			let test = cargo("test").args(["--", "--nocapture"]).output().unwrap();
+			assert!(test.status.success(), "{}", String::from_utf8_lossy(&test.stderr));
+			assert!(String::from_utf8_lossy(&test.stdout).contains(&format!("native={value}\n")));
+			value
 		};
-		archive(1);
-		build(true, 1);
+		let decisions = || {
+			fs::read_dir(profile.join("deps"))
+				.unwrap()
+				.map(|entry| entry.unwrap().file_name())
+				.filter(|name| name.to_str().unwrap().starts_with("libvango-3p-"))
+				.collect::<std::collections::BTreeSet<_>>()
+		};
+		if matches!(
+			archive,
+			Archive::Object | Archive::Explicit | Archive::Search | Archive::Changed
+		) {
+			let args = match archive {
+				Archive::Object => vec!["{out}/native.o", "{out}/libshared.so"],
+				Archive::Explicit => vec!["{out}/libhidden.a", "{out}/libshared.so"],
+				Archive::Search => vec!["-L{out}", "-lhidden", "-lshared", "-Wl,-rpath,{out}"],
+				_ => vec!["{out}/libshared.so"],
+			};
+			let directives = args
+				.into_iter()
+				.map(|arg| format!(r#"println!("cargo::rustc-link-arg={arg}");"#))
+				.collect::<String>();
+			fs::write(
+				root.join("build.rs"),
+				format!(
+					r#"fn main() {{
+    let out = std::env::var("OUT_DIR").unwrap();
+    for file in ["libhidden.a", "native.o", "libshared.so"] {{
+        println!("cargo::rerun-if-changed={{file}}");
+        std::fs::copy(file, format!("{{out}}/{{file}}")).unwrap();
+    }}
+    {directives}
+}}"#
+				),
+			)
+			.unwrap();
+			make_archive(11);
+			fs::copy(dir.join("value.o"), root.join("native.o")).unwrap();
+			fs::copy(leaf.join("libvalue.a"), root.join("libhidden.a")).unwrap();
+			let shared = |n| {
+				fs::write(
+					dir.join("shared.c"),
+					format!("int native_value(void) {{ return {n}; }}"),
+				)
+				.unwrap();
+				fixture::run(
+					Command::new("cc")
+						.current_dir(dir)
+						.args(["-shared", "-fPIC", "shared.c", "-o"])
+						.arg(root.join("libshared.so")),
+				);
+			};
+			shared(22);
+			let changed = matches!(archive, Archive::Changed);
+			let value = cargo_value();
+			assert_eq!(value, if changed { 22 } else { 11 });
+			build(true, value);
+			if changed {
+				let before = decisions();
+				shared(33);
+				let value = cargo_value();
+				assert_eq!(value, 33);
+				build(true, value);
+				assert_eq!(before != decisions(), lld);
+			}
+			return;
+		}
+		make_archive(1);
+		let initial = cargo_value();
+		assert_eq!(initial, 1);
+		build(true, initial);
 		if hidden {
 			// Only the executable gains a reference. Reuse the decision made when
 			// the call was internal to the candidate shared library.
-			let decisions = || {
-				fs::read_dir(profile.join("deps"))
-					.unwrap()
-					.map(|entry| entry.unwrap().file_name())
-					.filter(|name| name.to_str().unwrap().starts_with("libvango-3p-"))
-					.collect::<std::collections::BTreeSet<_>>()
-			};
 			let before = decisions();
-			assert_eq!(!before.is_empty(), prelink);
-			fs::write(
-				root.join("src/main.rs"),
-				r#"unsafe extern "C" { fn native_value() -> i32; }
-fn sum() -> i32 { middle::value() + unsafe { native_value() } }
-fn main() { println!("{}", sum()); }
-#[test] fn value() { println!("native={}", sum()); }
-"#,
-			)
-			.unwrap();
-			build(true, 2);
+			assert_eq!(
+				!before.is_empty(),
+				lld && matches!(archive, Archive::Hidden | Archive::Dynamic)
+			);
+			app(&format!(
+				r#"unsafe extern "C" {{ fn native_value() -> i32; }}
+fn value() -> i32 {{ {call} + unsafe {{ native_value() }} }}"#
+			));
+			let sum = cargo_value();
+			assert_eq!(sum, 3);
+			build(true, sum);
 			assert_eq!(decisions(), before);
+			for (fresh, cached, ran) in build(true, sum) {
+				assert!(fresh > 0 && cached + ran == 0, "{fresh} {cached} {ran}");
+			}
 			fs::remove_dir_all(&profile).unwrap();
-			build(false, 2);
-			compare_cargo();
+			for (fresh, cached, ran) in build(true, sum) {
+				assert!(cached > 0 && ran == 0, "{fresh} {cached} {ran}");
+			}
+			fs::remove_dir_all(&profile).unwrap();
+			build(false, sum);
 			return;
 		}
 		let before = outputs();
-		archive(2);
+		make_archive(2);
 		// Keep the warm stamps aside while the empty target sees only version 1 in the daemon.
 		let warm = dir.join("warm");
 		fs::rename(&profile, &warm).unwrap();
@@ -2420,7 +2568,7 @@ fn main() { println!("{}", sum()); }
 		fs::rename(warm, &profile).unwrap();
 		build(false, 2);
 		let after = outputs();
-		assert_eq!(before[0] != after[0], kind == "static");
+		assert_eq!(before[0] != after[0], matches!(archive, Archive::Bundled));
 		assert!(before[1..] == after[1..]);
 		fs::remove_dir_all(&profile).unwrap();
 		for (fresh, cached, ran) in build(true, 2) {
@@ -2447,7 +2595,7 @@ fn main() { println!("{}", sum()); }
 				assert!(fresh > 0 && cached == 0 && ran == 1, "{fresh} {cached} {ran}");
 			}
 		}
-		compare_cargo();
+		assert_eq!(cargo_value(), 2);
 	}
 }
 
