@@ -161,6 +161,7 @@ fn workspace() {
 			"rust_pure::pure requires",
 			"unknown rust_pure lint",
 			"requires a function body",
+			"allow(rust_pure::linear) requires a function body",
 			"lib.rs:",
 		],
 	);
@@ -301,6 +302,105 @@ fn panic_paths() {
 		};
 		assert!(report.contains(&format!("partial` reaches {partial}")), "{report}");
 	}
+}
+
+#[test]
+fn linear_values_are_consumed() {
+	let run = |pkg, feature, pass, expected: &[&str]| {
+		check(
+			&[
+				"--annotated-only",
+				"--verbose",
+				"--",
+				"--locked",
+				"-p",
+				pkg,
+				"--lib",
+				"--features",
+				feature,
+			],
+			pass,
+			expected,
+		)
+	};
+	run(
+		"empty",
+		"linear",
+		true,
+		&["retire acknowledged token", "drain and release frames"],
+	);
+	run(
+		"empty",
+		"leaks",
+		false,
+		&[
+			"branch",
+			"overwrite",
+			"_a",
+			"_b",
+			"_c",
+			"ManuallyDrop<linear::AckToken>",
+			"_d",
+			"_e",
+			"_f",
+			"into_iter",
+			"drop",
+			"forget",
+			"ManuallyDrop",
+			"discard",
+			"clear",
+			"pointer",
+			"still live `swapped` in linear::regressions::swap_leak",
+			"still live `replaced` in linear::regressions::replace_leak",
+			"still live `taken` in linear::regressions::local_take",
+			"still live `t` in linear::regressions::fake_take",
+			"still live `a` in linear::regressions::ambiguous",
+			"still live `b` in linear::regressions::ambiguous",
+			"still live `s` in linear::regressions::two_phase",
+			"still live `s` in linear::regressions::conditional_drain",
+			"still live `tokens` in linear::regressions::array_untouched",
+			"still live `[linear::AckToken; 2]` in linear::regressions::array_partial",
+			"unverified linear call to linear::regressions::Sink::consume in linear::regressions::dispatch",
+			"discard in linear::regressions::nested_option",
+			"discard in linear::regressions::nested_tuple",
+			"discard in linear::regressions::nested_mut",
+			"discard in linear::regressions::nested_struct",
+			"discard in linear::regressions::nested_cell",
+			"discard in linear::regressions::ref_mut",
+			"discard in linear::regressions::iter_mut",
+			"discard in linear::regressions::guard_mut",
+			"as_mut in linear::regressions::option_mut",
+			"as_mut in linear::regressions::result_mut",
+			"mem::take in linear::regressions::default_take",
+			"dropping linear value `_tail` in linear::regressions::recursive",
+			"still live `token` in linear::regressions::destructure",
+			"indivisible linear value in linear::regressions::partial",
+			"erasing linear ownership with a cast in linear::regressions::erase",
+			"unverified linear consumer linear::regressions::factory::{closure",
+			"unverified linear consumer linear::regressions::capture::{closure",
+			"mem::forget in linear::regressions::constant",
+			"still live `linear::AckToken` in linear::regressions::promoted",
+			"linear::regressions::zero_repeat",
+			"overwriting linear value `pair` in linear::regressions::overwrite_some",
+		],
+	);
+	check(
+		&[
+			"--annotated-only",
+			"--",
+			"--locked",
+			"-p",
+			"empty",
+			"--bin",
+			"linear_mir",
+		],
+		true,
+		&[],
+	);
+	run("empty", "copy", false, &["cannot mark a Copy type"]);
+	run("mixed", "linear", true, &[]);
+	run("mixed", "linear,good/copy", false, &["cannot mark a Copy type"]);
+	run("mixed", "broken", false, &["unverified linear consumer good::forward"]);
 }
 
 #[test]

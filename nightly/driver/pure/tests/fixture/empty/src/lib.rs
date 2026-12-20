@@ -207,3 +207,12 @@ pub fn comparisons(a: u8, b: u8) {
 	assert_eq!(a, 3);
 	assert_eq!(b, 4);
 }
+
+#[cfg(feature = "linear")]
+pub mod linear;
+
+#[cfg(feature = "invalid")]
+pub trait Sink {
+	#[cfg_attr(rust_pure, allow(rust_pure::linear, reason = "no body to audit"))]
+	fn consume(self);
+}

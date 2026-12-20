@@ -9,3 +9,7 @@ unexpected_cfgs = { level = "deny", check-cfg = ["cfg(rust_pure)"] }
 
 [dependencies]
 good = { path = "../good" }
+
+[features]
+linear = ["good/linear"]
+broken = ["linear"]

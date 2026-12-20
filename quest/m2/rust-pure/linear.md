@@ -2,32 +2,66 @@
 
 ## Goal
 
-Add `#[cfg_attr(rust_pure, rust_pure::linear)]` on structs and enums in [rust2-pure](/nightly/driver/pure/README.md), enforcing true linearity across every checked body: any non-`Copy` value (and any owning wrapper or container holding one, including `Box<T>`, `Vec<T>`, `Rc<T>`, `Arc<T>`, `Option<T>`, `ManuallyDrop<T>`, and user ADTs) marked `rust_pure::linear` must be explicitly moved into a verified consumer, destructured into its fields, or passed to an audited function marked `#[cfg_attr(rust_pure, allow(rust_pure::linear, reason = "..."))]`, and never silently dropped or leaked on any non-cleanup path.
+In [rust2-pure](/nightly/driver/pure/README.md), check every normal path in
+every checked body for leaks of a struct or enum marked
+`#[cfg_attr(rust_pure, rust_pure::linear)]`. The caller must return each
+value or move it to a verified consumer. Only a function audited with
+`#[cfg_attr(rust_pure, allow(rust_pure::linear, reason = "..."))]` can retire
+it. Cover tokens both with and without destructors and report violations
+at the source span with no runtime cost.
 
-This gives `kuic` (currently grepping text MIR with `awk` in `sh/rs/frame-drop.sh`), `moq-net`, and `rust2-ffi` handles a real compiler check with source spans and zero runtime overhead.
-
-Non-goals: runtime linear tracking, verifying `alloc`/`std` container internals via MIR walking (owned linear values in dynamic containers such as `Vec`/`Box` go through an audited `allow(rust_pure::linear)` helper), enforcing linearity across panic/unwind cleanup blocks (`rust2-pure` builds with `-Cpanic=abort`), or requiring linearity by default on unannotated types.
+This lets kuic replace `sh/rs/frame-drop.sh` and gives moq-net and rust2-ffi
+the same check for handles. Exclude panic cleanup paths in the aborting
+build. Leave dynamic container operations to narrow audits.
 
 ## Plan
 
-Decided 2026-12-18 (maintainer, `/quest-plan` and round-3 review checkpoint):
-- ✅ Type-level opt-in (`#[cfg_attr(rust_pure, rust_pure::linear)]` on a struct or enum) enforced across every checked function in the crate and dependents, with `#[cfg_attr(rust_pure, allow(rust_pure::linear, reason = "..."))]` on explicit consume/retire/drop helpers (rejected: function-scoped annotation only; dropping linear types).
-- ✅ Enforce true linearity for any non-`Copy` type—covering zero-drop handle/token types (`!needs_drop`) as well as `Drop` types—using Rust drop-check's field-structural rule with `PhantomData<T>` treated as owning, and emit a compile error if a `Copy` type is marked `rust_pure::linear` (rejected: post-elaboration `Drop`-glue-only check; generic-argument propagation; fixed std container allowlist).
-- ✅ Check linearity locally on pre-elaboration `mir_built` (recording verified workspace consumers beside `.rmeta` for downstream crates) and use a small explicit `core` plumbing table rather than walking `alloc`/`std` post-elaboration MIR, requiring dynamic containers (`Vec`/`Box`) to push/drain linear values through an audited `allow(rust_pure::linear)` helper (rejected: dropping `linear.md`; walking `alloc`/`std` `optimized_mir`).
+[Maintainer decision](https://github.com/kixel-ai/rust2/pull/2058#issuecomment-7878430400)
+after the third review and design advice on 2026-12-19 supersedes the
+earlier guidance on destructuring, alias tracking and the MIR hook.
 
-Implementation guidance:
-- Extend [audit.rs](/nightly/driver/pure/src/audit.rs) to register `rust_pure::linear` on ADTs (`DefKind::Struct`, `DefKind::Enum`) and `allow(rust_pure::linear, reason = "...")` on function bodies, encoding both markers into `.rmeta` so downstream crates see linear ADTs and audited consumers defined in dependencies.
-- Reject `#[cfg_attr(rust_pure, rust_pure::linear)]` on `Copy` types (or ADTs with a `Copy` impl) at the attribute span.
-- Define linear ownership **field-structurally, treating `PhantomData<T>` as owning** (matching Rust's drop-check rules): a type is linear if its ADT carries `rust_pure::linear`, or if any field of a tuple, array, closure, coroutine, or ADT transitively has a linear type—recursing through `PhantomData<T>`'s type argument `T` (so `Box<T>` via `Unique<T>`, `Vec<T>`, `Rc<T>`, `Arc<T>`, `VecDeque<T>`, and `ManuallyDrop<T>` are all linear owners), while keeping non-owning indirection (`&T`, `&mut T`, `*const T`, `*mut T`, `NonNull<T>`, `fn(...)` pointers) non-linear so borrowing wrappers like `slice::Iter<'_, T>` (`PhantomData<&T>`), `cell::Ref<'_, T>`, and `MutexGuard<'_, T>` remain freely droppable.
-- Check linearity locally via a `mir_built` query override in `Check` (before drop elaboration and MIR dead-store elimination steal `mir_built`, so `!needs_drop` tokens and `ManuallyDrop<T>` retain exact move/init state without rebuilding the MIR sysroot at `-Zmir-opt-level=0`):
-  - Track definite-initialization / move state on non-cleanup blocks (`!bb.is_cleanup`) for every local and place of a linear type; flag any non-cleanup `Drop`, overwrite of a live linear place, or `StorageDead` / `Return` with an unmoved linear local or field, reporting the exact source span and binding name.
-  - Because `Check` runs on both primary crates and non-primary workspace dependencies ([lib.rs](/nightly/driver/pure/src/lib.rs#L75-L85)), write each checked workspace crate's verified linear-consuming function `DefPathHash`es into a deterministic sidecar beside its `.rmeta` (avoiding any `hir_attr_map` <-> `mir_built` query cycle).
-- Enforce callee consumption at every move of a linear value into a call:
-  - **Local / workspace callees:** allow moves into a same-crate function verified by `mir_built`, a cross-crate workspace function listed in that crate's verified-consumer sidecar (located via `tcx.used_crate_source`), or any function annotated `#[cfg_attr(rust_pure, allow(rust_pure::linear, reason = "..."))]`. Fail loud if a cross-crate callee lacks verification or an allow marker (so a broken non-primary consumer that discards `AckToken` is rejected at the call site).
-  - **`core`/`std` and external callees:** do not walk `alloc`/`std` `optimized_mir`. Support a small explicit `core` table for pure value-forwarding control flow (`?` / `Try::branch`, `FromResidual::from_residual`, `Option`/`Result` unwrapping and value-forwarding constructors), reject `core::mem::drop`, `core::mem::forget`, `ManuallyDrop::new`, `Box::leak`, `ptr::write`, opaque indirect/trait calls, and any other unverified external/generic callee.
-  - **Dynamic owning containers (`Vec<Linear>`, `Box<Linear>`, `vec::IntoIter<Linear>`):** dropping any such container is rejected because static MIR cannot prove it empty; pushing, boxing, or draining linear values through `Vec`/`Box` (including `for x in vec`) must go through a small audited `#[cfg_attr(rust_pure, allow(rust_pure::linear, reason = "..."))]` helper.
-- Integrate `Effect::Linear` with the audit system so `--verbose` records audited `allow(rust_pure::linear, reason = "...")` consuming and container-drain boundaries.
-- Verify with positive and negative tests in `nightly/driver/pure`:
-  - **Positive:** zero-drop token struct (`struct AckToken(u32)`), `Drop`-bearing struct/enum (matching `kuic::frame::Frame`), `Option<Linear>` / `Result<Linear, E>` with `?`, tuples and closures moving linear values, borrowing wrappers (`frames.iter()`, `Ref<'_, Linear>`, `MutexGuard<'_, Linear>`), verified cross-crate consumer (`kuic_proto::retire(frame)`), explicit destructuring, and an audited `allow(rust_pure::linear)` helper that pushes/drains linear values through `Vec<Linear>` / `Box<Linear>`.
-  - **Negative:** branch-conditional leak, overwrite assignment (`x = new_x`), dropping `Option<Linear>`, `Vec<Linear>`, or `Box<Linear>` directly, `for x in vec` dropping `IntoIter<Linear>`, `core::mem::drop(tok)`, `core::mem::forget(tok)`, `ManuallyDrop::new(tok)`, broken cross-crate consumer discarding `AckToken` in a non-primary crate, and `Copy` + `linear` refusal.
-- Document `rust_pure::linear`, its `core` plumbing table, and the audited container-helper pattern in [nightly/driver/pure/README.md](/nightly/driver/pure/README.md) (and note how `kuic` can replace `sh/rs/frame-drop.sh`).
+- ✅ Treat a marked root as indivisible. Reject field moves and wildcard
+  disposal. Unmarked wrappers can be destructured to consume their linear
+  fields. Refuse a marked type with any `Copy` implementation.
+- ✅ Widen the borrowed place and its prefixes to all possible variants on
+  mutable access, including a shared borrow of interior-mutable storage.
+  Drop alias tracking. Taking from a borrowed slot works, while an owned
+  slot still needs a by-value drain or a fresh match. Reject indirect writes.
+- ✅ Use post-borrowck `mir_promoted` before drop elaboration in place of
+  `mir_built`. Borrow the body and its promotions before rustc steals each
+  through `mir_drops_elaborated_and_const_checked` or `promoted_mir`.
+  Disable incremental compilation so every checked body contributes.
+
+Combine rustc's `MoveData` and `MaybeInitializedPlaces` with monotone enum
+facts through aggregates, moves, discriminants and switch edges across
+blocks. Ignore imaginary edges and cleanup. Check for live obligations at
+overwrites, drops, storage ending and returns. Match MIR operations
+exhaustively and refuse unsupported uses, including erasing casts on
+projected places, unions, raw writes, coroutine state and assembly.
+
+Solve ownership and mutable access together over fields under
+`TypingEnv::post_analysis`. Follow tuples, arrays, closures, recursive ADTs,
+boxes and owning phantom fields in non-`Copy` owners. A `Copy` phantom ID is
+non-owning. References are non-owning too, but mutable capabilities such as
+`Option<&mut T>`, `RefMut`, `IterMut` and `MutexGuard` require checked callees.
+Allow ordinary shared borrows, `Ref` and immutable slice iterators.
+
+- Recognize only the exact core definitions of `Try::branch` and
+  `FromResidual::from_residual` for `Option` and `Result` with no error
+  conversion, `Option` and `Result` unwrapping (`unwrap`, `expect`),
+  `Option::take`, `mem::swap` and `mem::replace`. Remove `mem::take` and
+  both `as_mut` exceptions. Require an audited helper for dynamic containers
+  such as `Vec` and `Box`, including draining them.
+- Check local and workspace consumers transitively, including recursive
+  functions and concrete `Fn`, `FnMut` and `FnOnce` calls. Refuse unchecked
+  generic slots and opaque calls. A closure inside an audited function
+  gets neither a verification record nor its parent's audit.
+- Encode markers and audits in metadata and persist verified consumer
+  hashes beside each workspace crate's metadata. Solve after analysis.
+  Diagnose failures in the primary crate, count linear checks and audits
+  for `--annotated-only`, and report audit reasons under `--verbose`.
+- Exercise the Cargo driver on valid and leaking paths, including
+  cross-crate calls, zero-drop tokens, frames with destructors, nested
+  capabilities, phantom IDs, recursive owners, projected overwrites and
+  erasure, split discriminant switches, promotions and escaped closures.
+  Document the audit pattern and replacement for kuic's script.

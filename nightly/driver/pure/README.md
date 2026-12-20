@@ -42,6 +42,57 @@ fn decode(input: &[u8]) -> Option<u8> {
 }
 ```
 
+### Linear values
+
+Mark a struct or enum with `#[cfg_attr(rust_pure, rust_pure::linear)]` to
+make every instance a must-consume value. Each normal path must return it
+or move it into a verified consumer. Only an audited function can retire
+the marked value. Moving out a field or matching the token with a wildcard
+doesn't discharge it. A marked type cannot implement `Copy`.
+
+```rust
+#[cfg_attr(rust_pure, rust_pure::linear)]
+pub struct AckToken(u64);
+
+#[cfg_attr(rust_pure, allow(rust_pure::linear, reason = "retire acknowledged token"))]
+pub fn retire(_: AckToken) {}
+
+fn finish(pending: Option<AckToken>) {
+    if let Some(token) = pending {
+        retire(token);
+    }
+}
+```
+
+Unmarked wrappers can be destructured to consume their linear fields.
+Ownership follows fields, captures and owning `PhantomData<T>` in non-`Copy`
+owners. A `Copy` ID with a phantom token owns no token. Use a small audited
+helper to push or drain values in opaque containers such as `Vec<AckToken>`
+and `Box<AckToken>`. The caller cannot prove them empty. An audit covers
+the named function only. A closure it returns has no verified consumer
+status from that audit. Use `--verbose` to see the trusted boundaries.
+
+Borrowing does not transfer ownership. Passing mutable access to a
+consumer still requires verification, even inside an `Option<&mut AckToken>`,
+`RefMut` or `MutexGuard`. Shared access to interior-mutable storage counts too.
+Once a local is mutably borrowed, the checker assumes any variant is
+possible. For example, `finish(slot.take())` works with a borrowed
+`slot: &mut Option<AckToken>`. For an owned local, also consume the slot
+by value with `finish(slot)` or match it again before returning.
+
+The checker recognizes the exact core definitions for `?` on `Option` and
+`Result` (with unchanged error type), their `unwrap` and `expect` methods,
+`Option::take`, `mem::swap` and `mem::replace`. Both sides of a swap need
+handling. Other unverified operations on ownership or mutable access,
+including `mem::take` and `Option::as_mut`, need an audit.
+
+This check runs on every invocation, including `--annotated-only`. It uses
+rustc's move paths and initialization dataflow on borrow-checked
+`mir_promoted`, including promotions, before drop elaboration can remove
+moves of tokens without destructors. Cleanup paths are excluded because
+panics abort. Checked workspace crates record verified consumers beside
+their metadata for downstream calls.
+
 Declare the cfg for ordinary Cargo builds.
 
 ```toml
@@ -131,10 +182,10 @@ Checking `Mixer::retire` separately finds the free on failed handoff and
 the yield through `try_send`. These are possible paths, not observations
 of a running audio device.
 
-Keep kuic's `sh/rs/frame-drop.sh` check. It rules out non-cleanup drops
-rooted in a decoded frame. The receive loop legitimately copies incoming
-datagrams into owned storage, and a resource check cannot distinguish
-that allocation from an unwanted frame drop.
+Once kuic marks its frame type and audits its retirement or drain helper, this
+compiler check can replace `sh/rs/frame-drop.sh`. Until that migration lands,
+the script remains a separate check because resource analysis cannot distinguish
+the receive loop's legitimate datagram copies from an unwanted frame drop.
 
 ## Panic boundary
 

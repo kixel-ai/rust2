@@ -168,3 +168,17 @@ pub fn spin() {
 pub fn audited(bytes: &[u8]) -> u8 {
 	bytes[0]
 }
+
+#[cfg(feature="linear")]
+#[cfg_attr(rust_pure,rust_pure::linear)]
+#[cfg_attr(feature = "copy", derive(Clone, Copy))]
+pub struct Token;
+#[cfg(feature="linear")]
+#[cfg_attr(rust_pure,allow(rust_pure::linear,reason="protocol retire"))]
+fn finish(_:Token){}
+#[cfg(feature="linear")]
+pub fn retire(t:Token){finish(t)}
+#[cfg(feature="linear")]
+pub fn broken(_:Token){}
+#[cfg(feature="linear")]
+pub fn forward(t:Token){broken(t)}

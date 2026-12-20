@@ -1,20 +1,24 @@
 //! Cargo wrapper for checking the effects reachable from Rust APIs.
 #![feature(rustc_private)]
 
+extern crate rustc_abi;
 extern crate rustc_ast;
 extern crate rustc_attr_ir;
 extern crate rustc_data_structures;
 extern crate rustc_driver;
 extern crate rustc_hir;
+extern crate rustc_index;
 extern crate rustc_infer;
 extern crate rustc_interface;
 extern crate rustc_middle;
+extern crate rustc_mir_dataflow;
 extern crate rustc_mir_transform;
 extern crate rustc_session;
 extern crate rustc_span;
 extern crate rustc_trait_selection;
 
 mod audit;
+mod linear;
 mod proof;
 mod roots;
 mod verify;
@@ -205,6 +209,7 @@ fn public(effect: Effect, specified: bool) -> bool {
 	match effect {
 		Effect::Impure | Effect::Panic => !specified,
 		Effect::Alloc | Effect::Lock => specified,
+		Effect::Linear => false,
 	}
 }
 
@@ -215,9 +220,13 @@ struct Check {
 }
 impl Callbacks for Check {
 	fn config(&mut self, config: &mut Config) {
+		// Every body must pass the pre-drop linearity sweep, including green
+		// incremental units whose summaries feed downstream consumers.
+		config.opts.incremental = None;
 		config.override_queries = Some(|_, providers| {
 			reach::configure_queries(providers);
 			providers.queries.hir_attr_map = audit::attributes;
+			linear::install(providers);
 		});
 	}
 	fn after_crate_root_parsing(&mut self, compiler: &Compiler, _: &mut rustc_ast::Crate) -> Compilation {
@@ -229,8 +238,8 @@ impl Callbacks for Check {
 		Compilation::Continue
 	}
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+		let mut found = linear::finish(tcx, self);
 		if self.primary {
-			let mut found = false;
 			for (effect, flag, attribute) in EFFECTS {
 				let annotated = self.key.contains("--annotated-only") || !public(effect, self.key.contains(flag));
 				let roots = roots::collect(tcx, annotated, attribute);
@@ -239,6 +248,7 @@ impl Callbacks for Check {
 					verify::check(tcx, roots, effect, self);
 				}
 			}
+
 			tcx.dcx().note(if found {
 				"rust2-pure: checked roots"
 			} else {

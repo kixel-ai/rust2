@@ -27,3 +27,8 @@ pub fn call_dependency() {
 pub fn forwarded(bytes: &[u8]) -> u8 {
 	good::audited(bytes)
 }
+
+#[cfg(feature="linear")]
+pub fn ok(t:good::Token){good::retire(t)}
+#[cfg(feature="broken")]
+pub fn bad(t:good::Token){good::forward(t)}

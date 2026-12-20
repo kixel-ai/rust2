@@ -13,6 +13,7 @@ pub(crate) enum Effect {
 	Panic,
 	Alloc,
 	Lock,
+	Linear,
 }
 
 impl Effect {
@@ -22,6 +23,7 @@ impl Effect {
 			Self::Panic => "rust_pure::panic",
 			Self::Alloc => "rust_pure::alloc",
 			Self::Lock => "rust_pure::lock",
+			Self::Linear => "rust_pure::linear",
 		}
 	}
 }
@@ -52,6 +54,7 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 					"panic" => Effect::Panic,
 					"alloc" => Effect::Alloc,
 					"lock" => Effect::Lock,
+					"linear" => Effect::Linear,
 					_ => {
 						tcx.dcx().span_err(span, "unknown rust_pure lint");
 						continue;
@@ -62,6 +65,7 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 					tcx.dcx().span_err(span, format!("{name} requires allow"));
 				} else if local != ItemLocalId::ZERO
 					|| !matches!(tcx.def_kind(owner.def_id), DefKind::Fn | DefKind::AssocFn)
+					|| (effect == Effect::Linear && info.nodes.node().body_id().is_none())
 				{
 					tcx.dcx()
 						.span_err(span, format!("allow({name}) requires a function body"));
@@ -81,8 +85,26 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 			if prefix.as_str() != "rust_pure" {
 				continue;
 			}
-			if !matches!(rest, [name] if matches!(name.as_str(), "pure" | "no_panic" | "no_alloc" | "no_lock")) {
+			if !matches!(rest, [name] if matches!(name.as_str(), "pure" | "no_panic" | "no_alloc" | "no_lock" | "linear"))
+			{
 				tcx.dcx().span_err(tool.span, "unknown rust_pure attribute");
+			} else if rest[0].as_str() == "linear" {
+				if local != ItemLocalId::ZERO
+					&& matches!(tcx.def_kind(owner.def_id), DefKind::Struct)
+					&& original
+						.get(ItemLocalId::ZERO)
+						.iter()
+						.any(|a| matches!(a,Attribute::Tool(t) if t.span==tool.span))
+				{
+					continue;
+				}
+				if local != ItemLocalId::ZERO || !matches!(tcx.def_kind(owner.def_id), DefKind::Struct | DefKind::Enum)
+				{
+					tcx.dcx()
+						.span_err(tool.span, "rust_pure::linear requires a struct or enum");
+				} else if !matches!(tool.args, AttrArgs::Empty) {
+					tcx.dcx().span_err(tool.span, "rust_pure::linear takes no arguments");
+				}
 			} else if local != ItemLocalId::ZERO
 				|| !matches!(
 					tcx.def_kind(owner.def_id),
