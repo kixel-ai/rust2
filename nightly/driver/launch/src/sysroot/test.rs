@@ -88,6 +88,34 @@ fn a_failed_build_leaves_nothing() {
 	std::fs::remove_dir_all(cache).unwrap();
 }
 
+/// Sysroot identities follow metadata filenames, so equal contents at different paths match.
+#[test]
+fn metadata_distinguishes_sysroots() {
+	let first = scratch("metadata-first");
+	let second = scratch("metadata-second");
+	for dir in [&first, &second] {
+		std::fs::create_dir_all(lib(dir, TARGET)).unwrap();
+		std::fs::write(lib(dir, TARGET).join("libcore-first.rmeta"), "core").unwrap();
+	}
+	assert_eq!(
+		super::metadata(&first, TARGET).unwrap(),
+		super::metadata(&second, TARGET).unwrap()
+	);
+	std::fs::write(lib(&second, TARGET).join("libcore-first.rmeta"), "edit").unwrap();
+	assert_ne!(
+		super::metadata(&first, TARGET).unwrap(),
+		super::metadata(&second, TARGET).unwrap()
+	);
+	std::fs::remove_file(lib(&second, TARGET).join("libcore-first.rmeta")).unwrap();
+	std::fs::write(lib(&second, TARGET).join("libcore-other.rmeta"), "core").unwrap();
+	assert_ne!(
+		super::metadata(&first, TARGET).unwrap(),
+		super::metadata(&second, TARGET).unwrap()
+	);
+	std::fs::remove_dir_all(first).unwrap();
+	std::fs::remove_dir_all(second).unwrap();
+}
+
 /// The key mixes in each part's length, so moving a byte between parts changes it.
 #[test]
 fn the_key_delimits_its_parts() {

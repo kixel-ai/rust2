@@ -5,6 +5,7 @@
 //! [`VAR`] names one, as Nix builds it; otherwise each is built once per toolchain, target, and
 //! profile, offline from the toolchain's `rust-src`, into the user's cache directory.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -24,6 +25,43 @@ pub const PROFILE: &str = include_str!("profile.toml");
 /// Cargo arguments applying the MIR sysroot's profile to a check.
 pub fn profile_args() -> impl Iterator<Item = &'static str> {
 	config_args(PROFILE)
+}
+
+/// A stable identity for the metadata in a sysroot, independent of its path.
+pub fn metadata(dir: &Path, target: &str) -> Result<String, String> {
+	let library = lib(dir, target);
+	let reading = |err| format!("reading {}: {err}", library.display());
+	let mut files = Vec::new();
+	for entry in std::fs::read_dir(&library).map_err(reading)? {
+		let path = entry.map_err(reading)?.path();
+		if path.extension().is_some_and(|ext| ext == "rmeta") {
+			files.push(path);
+		}
+	}
+	files.sort();
+	if files.is_empty() {
+		return Err(format!("{} holds no Rust metadata for {target}", library.display()));
+	}
+	let mut hash = Fnv::new();
+	hash.part(target.as_bytes());
+	for file in files {
+		hash.part(file.file_name().unwrap_or_default().as_encoded_bytes());
+		let mut input = std::fs::File::open(&file).map_err(|err| format!("reading {}: {err}", file.display()))?;
+		let mut bytes = [0; 64 * 1024];
+		let mut len = 0_u64;
+		loop {
+			let read = input
+				.read(&mut bytes)
+				.map_err(|err| format!("reading {}: {err}", file.display()))?;
+			if read == 0 {
+				break;
+			}
+			hash.bytes(&bytes[..read]);
+			len += read as u64;
+		}
+		hash.bytes(&len.to_le_bytes());
+	}
+	Ok(format!("rust2-sysroot-{target}-{:016x}", hash.finish()))
 }
 
 fn config_args(profile: &str) -> impl Iterator<Item = &str> {
@@ -305,14 +343,35 @@ fn toml_string(path: &Path) -> Result<String, String> {
 /// FNV-1a over `parts`, each ended by its length, which is the same on every host and build:
 /// a key names the same sysroot to every launcher.
 fn fnv(parts: &[&[u8]]) -> u64 {
-	let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+	let mut hash = Fnv::new();
 	for part in parts {
-		for byte in part.iter().copied().chain((part.len() as u64).to_le_bytes()) {
-			hash ^= u64::from(byte);
-			hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+		hash.part(part);
+	}
+	hash.finish()
+}
+
+struct Fnv(u64);
+
+impl Fnv {
+	fn new() -> Self {
+		Self(0xcbf2_9ce4_8422_2325)
+	}
+
+	fn bytes(&mut self, bytes: &[u8]) {
+		for byte in bytes {
+			self.0 ^= u64::from(*byte);
+			self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
 		}
 	}
-	hash
+
+	fn part(&mut self, bytes: &[u8]) {
+		self.bytes(bytes);
+		self.bytes(&(bytes.len() as u64).to_le_bytes());
+	}
+
+	fn finish(self) -> u64 {
+		self.0
+	}
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {

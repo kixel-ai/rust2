@@ -27,13 +27,13 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 	invocation.run("rust2-ts", args, |args, added| {
 		// The CLI's, which names it for every compile, so a wrapped call builds none.
 		let sysroot = sysroot::given(cli::TARGET)?.map(sysroot::argument).transpose()?;
-		// Cargo's query of the compiler, whose answer it hashes into every unit's fingerprint
-		// and `-C metadata`: the sysroot is part of what compiles them, so a target
-		// directory keeps what it checks against each sysroot apart.
+		// Cargo hashes this query into every unit's fingerprint. Include the sysroot's content
+		// identity so changing it invalidates Cargo's units without changing the caller's flags.
 		if args[1..] == ["-vV"]
 			&& let Some(sysroot) = &sysroot
 		{
-			println!("rust2-ts-sysroot: {sysroot}");
+			let identity = sysroot::metadata(std::path::Path::new(sysroot), cli::TARGET)?;
+			println!("rust2-ts-sysroot: {identity}");
 		}
 		// The target's crates only: build scripts and proc macros run on the host, with its std.
 		if args.windows(2).any(|w| w[0] == "--target" && w[1] == cli::TARGET)

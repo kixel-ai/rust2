@@ -40,9 +40,8 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	};
 	let sysroot = sysroot::resolve(crate::launch::DRIVER.tool, TARGET)?;
 	// `cargo clean` reads the profiles too. The sysroot is absolute for the wrapper, which
-	// cargo runs elsewhere. The wrapper's version names it, so cargo must not cache that
-	// version by the executables alone, and must hash all of it into `-C metadata`, which on
-	// a nightly it does only with `-Zseparate-nightlies`.
+	// cargo runs elsewhere. The wrapper's `-vV` output names its content, so Cargo fingerprints
+	// every unit with the sysroot while preserving the caller's rustflags.
 	let flate = flate()?;
 	let mut env = vec![
 		(config::env::CONFIG, args.config.as_os_str()),

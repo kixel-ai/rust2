@@ -27,7 +27,8 @@ relative to its root as rustc reads a member's. `--features` and `--no-default-f
 `--all-features`, a feature of the package's dependency, and a `"*"` dev-profile override, which skips workspace members
 but would reach the package there, are refused. Every crate compiles as rustc
 would, through a compiler cache already in `RUSTC_WRAPPER`, such as `vango-shim`, with `rust2-ts` as its compiler and the
-sysroot on its command line, so the cache keys each crate by both; the configured library is also translated, after type and borrow checking, starting from its roots and following
+sysroot on its command line. Cargo fingerprints the sysroot’s metadata through the compiler version, so equivalent paths
+can reuse the same build. The configured library is also translated, after type and borrow checking, starting from its roots and following
 what they reach. Every crate it depends on but std's translates with it as one program,
 as far as the roots reach: each compiles with every function's MIR, and its types and
 calls translate as the package's own do. They compile with `--cfg rust2_ts`, which
