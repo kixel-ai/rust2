@@ -143,6 +143,9 @@ fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: impl FnOnce() -> P
 /// scripts that read `PATH`, such as pyo3's, would otherwise run again each time, and
 /// rebuild the glue.
 fn cargo() -> Command {
+	// Wait for the shared extractor build before shapes or corpus can select a bare nightly
+	// channel for metadata. This also keeps the GNU target install ahead of the extractor.
+	let _ = rust2_ffi();
 	// The outer mbx session already supplies RUSTC_WRAPPER. Re-entering its
 	// Cargo shim for "run" can restore the stable test runner's Clippy wrapper.
 	let mut cmd = Command::new(
@@ -159,6 +162,8 @@ fn cargo() -> Command {
 /// The exporter, whose check inherits the test run's cache session. The glue builds with
 /// this checkout's runtime, not the `rust2-std` crates.io holds.
 fn rust2_ffi() -> Command {
+	// A direct MSVC run can otherwise install MinGW during the extractor build.
+	go_target();
 	let mut cmd = TESTS.ffi(manifest_dir().parent().unwrap());
 	step::nightly_env(&mut cmd, &workspace_dir());
 	cmd.env("RUST2_STD", manifest_dir().join("std"))

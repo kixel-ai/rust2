@@ -114,6 +114,7 @@ impl Project {
 				command.env("RUST2_VM_PREBUILT", artifacts.path());
 			}
 			"ffi" => {
+				repo.ensure_nightly()?;
 				_slot = rust2_step::fixture_run(repo.root(), &mut command)?;
 				command.current_dir(repo.root().join("ffi"));
 			}

@@ -87,6 +87,11 @@ impl Repo {
 		self.command(toolchain, "cargo")
 	}
 
+	/// Prepare the pinned nightly toolchain before stable nextest fans out.
+	pub fn ensure_nightly(&self) -> Result<()> {
+		self.nightly().map(drop)
+	}
+
 	/// Enforce clippy from `command`'s own compile, which a test run then shares.
 	pub fn clippy(&self, toolchain: Toolchain, command: &mut Command) -> Result<()> {
 		let driver = match toolchain {

@@ -241,6 +241,7 @@ fn runtime(repo: &Repo) -> OsString {
 }
 
 fn fixtures(repo: &Repo) -> Result<Command> {
+	repo.ensure_nightly()?;
 	let mut cmd = repo.cargo(Stable)?;
 	repo.clippy(Stable, &mut cmd)?;
 	cmd.args([
