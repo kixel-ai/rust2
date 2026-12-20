@@ -121,8 +121,7 @@ fn census_of(
 	at: &dyn Fn(SourceSpan) -> Result<String, String>,
 ) -> Result<String, String> {
 	let abi = Abi::new(api, lib);
-	// What only C's `std_ref` carries fails the export, as every other binding refuses it,
-	// so the census lists it with the rest, and not among what exports.
+	// A binding still using lent handles can block the whole export.
 	let lent: Vec<Refusal<String>> = (lent_refusals(&abi).into_iter())
 		.map(|(kind, function, _)| Refusal {
 			path: function.shown[1..].join("::"),
@@ -423,12 +422,7 @@ fn locked(
 	breaks.is_empty()
 }
 
-/// The bindings still on lent handles, each of which refuses a function only C's `std_ref`
-/// carries until it moves onto `std_ref`.
-const LENT_BINDINGS: &str = "C++, Go, Kotlin, Python, Swift, and TypeScript";
-
-/// Each function only C's `std_ref` carries, which every binding still on lent handles
-/// refuses, with its kind and why: also C, where its `_ref` twin cannot return it.
+/// Functions that need checked references in every binding, and any missing C twin.
 fn lent_refusals<'a>(abi: &Abi<'a>) -> Vec<(&'static str, &'a ir::Function, String)> {
 	let api = abi.api;
 	let records =
@@ -450,8 +444,8 @@ fn lent_refusals<'a>(abi: &Abi<'a>) -> Vec<(&'static str, &'a ir::Function, Stri
 				Some(_) => "method",
 				None => "fn",
 			};
-			let mut why = format!(
-				"returned borrow of an object that is not Clone, which no lent handle carries and only C's `std_ref` does: {LENT_BINDINGS} refuse it until each takes a `std_ref`"
+			let mut why = String::from(
+				"returned borrow of an object that is not Clone, which bindings still using lent handles cannot carry without `std_ref`",
 			);
 			if let Some(uncarried) = uncarried(abi, function, owner.as_ref()) {
 				why.push_str(&format!(", and C cannot return it either, as {uncarried}"));

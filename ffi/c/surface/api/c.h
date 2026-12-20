@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x9052c10050d000bfULL)
+#define API_CONTRACT ((uint64_t)0x042afa2a129ca739ULL)
 uint64_t api_contract(void);
 #ifndef API_H_TYPES
 #define API_H_TYPES
@@ -2085,12 +2085,14 @@ API_MUST_USE api_Extent_ref api_Extent_as_ref(api_Extent value);
 API_MUST_USE api_Extent api_Extent_clone_ref(api_Extent_ref value, std_status *status);
 typedef struct api_Extent_mut { api_Extent_ref shared; } api_Extent_mut;
 API_MUST_USE api_Extent_mut api_Extent_as_mut(api_Extent value);
+API_MUST_USE api_Extent api_Extent_ref_take(api_Extent_mut value, std_status *status);
 void api_Extent_ref_free(api_Extent_ref value);
 typedef struct api_Hits_ref { std_ref raw; } api_Hits_ref;
 API_MUST_USE api_Hits_ref api_Hits_as_ref(api_Hits value);
 API_MUST_USE api_Hits api_Hits_clone_ref(api_Hits_ref value, std_status *status);
 typedef struct api_Hits_mut { api_Hits_ref shared; } api_Hits_mut;
 API_MUST_USE api_Hits_mut api_Hits_as_mut(api_Hits value);
+API_MUST_USE api_Hits api_Hits_ref_take(api_Hits_mut value, std_status *status);
 void api_Hits_ref_free(api_Hits_ref value);
 typedef struct api_Label_ref { std_ref raw; } api_Label_ref;
 API_MUST_USE api_Label_ref api_Label_as_ref(api_Label value);
@@ -2103,17 +2105,21 @@ API_MUST_USE api_Lamp_ref api_Lamp_as_ref(api_Lamp value);
 API_MUST_USE api_Lamp api_Lamp_clone_ref(api_Lamp_ref value, std_status *status);
 typedef struct api_Lamp_mut { api_Lamp_ref shared; } api_Lamp_mut;
 API_MUST_USE api_Lamp_mut api_Lamp_as_mut(api_Lamp value);
+API_MUST_USE api_Lamp api_Lamp_ref_take(api_Lamp_mut value, std_status *status);
 void api_Lamp_ref_free(api_Lamp_ref value);
 typedef struct api_Packet_ref { std_ref raw; } api_Packet_ref;
 API_MUST_USE api_Packet_ref api_Packet_as_ref(api_Packet value);
 API_MUST_USE api_Packet api_Packet_clone_ref(api_Packet_ref value, std_status *status);
 typedef struct api_Packet_mut { api_Packet_ref shared; } api_Packet_mut;
 API_MUST_USE api_Packet_mut api_Packet_as_mut(api_Packet value);
+API_MUST_USE api_Packet api_Packet_ref_take(api_Packet_mut value, std_status *status);
 void api_Packet_ref_free(api_Packet_ref value);
 typedef struct api_Parcel_ref { std_ref raw; } api_Parcel_ref;
 API_MUST_USE api_Parcel_ref api_Parcel_into_ref(api_Parcel value, std_status *status);
 typedef struct api_Parcel_mut { api_Parcel_ref shared; } api_Parcel_mut;
 API_MUST_USE api_Parcel_mut api_Parcel_into_mut(api_Parcel value, std_status *status);
+API_MUST_USE api_Parcel_ref api_Parcel_copy_ref(api_Parcel value, std_status *status);
+API_MUST_USE api_Parcel_mut api_Parcel_copy_mut(api_Parcel value, std_status *status);
 void api_Parcel_ref_free(api_Parcel_ref value);
 typedef struct api_Peer_ref { std_ref raw; } api_Peer_ref;
 API_MUST_USE api_Peer_ref api_Peer_as_ref(api_Peer value);
@@ -2138,18 +2144,22 @@ API_MUST_USE api_Regs_ref api_Regs_as_ref(api_Regs value);
 API_MUST_USE api_Regs api_Regs_clone_ref(api_Regs_ref value, std_status *status);
 typedef struct api_Regs_mut { api_Regs_ref shared; } api_Regs_mut;
 API_MUST_USE api_Regs_mut api_Regs_as_mut(api_Regs value);
+API_MUST_USE api_Regs api_Regs_ref_take(api_Regs_mut value, std_status *status);
 void api_Regs_ref_free(api_Regs_ref value);
 typedef struct api_Score_ref { std_ref raw; } api_Score_ref;
 API_MUST_USE api_Score_ref api_Score_as_ref(api_Score value);
 API_MUST_USE api_Score api_Score_clone_ref(api_Score_ref value, std_status *status);
 typedef struct api_Score_mut { api_Score_ref shared; } api_Score_mut;
 API_MUST_USE api_Score_mut api_Score_as_mut(api_Score value);
+API_MUST_USE api_Score api_Score_ref_take(api_Score_mut value, std_status *status);
 void api_Score_ref_free(api_Score_ref value);
 typedef struct api_Seat_ref { std_ref raw; } api_Seat_ref;
 API_MUST_USE api_Seat_ref api_Seat_into_ref(api_Seat value, std_status *status);
 API_MUST_USE api_Seat api_Seat_clone_ref(api_Seat_ref value, std_status *status);
 typedef struct api_Seat_mut { api_Seat_ref shared; } api_Seat_mut;
 API_MUST_USE api_Seat_mut api_Seat_into_mut(api_Seat value, std_status *status);
+API_MUST_USE api_Seat_ref api_Seat_copy_ref(api_Seat value, std_status *status);
+API_MUST_USE api_Seat_mut api_Seat_copy_mut(api_Seat value, std_status *status);
 void api_Seat_ref_free(api_Seat_ref value);
 typedef struct api_Span_ref { std_ref raw; } api_Span_ref;
 API_MUST_USE api_Span_ref api_Span_as_ref(api_Span value);
@@ -2167,6 +2177,7 @@ API_MUST_USE api_Walk_ref api_Walk_as_ref(api_Walk value);
 API_MUST_USE api_Walk api_Walk_clone_ref(api_Walk_ref value, std_status *status);
 typedef struct api_Walk_mut { api_Walk_ref shared; } api_Walk_mut;
 API_MUST_USE api_Walk_mut api_Walk_as_mut(api_Walk value);
+API_MUST_USE api_Walk api_Walk_ref_take(api_Walk_mut value, std_status *status);
 void api_Walk_ref_free(api_Walk_ref value);
 typedef struct api_Weighted_ref { std_ref raw; } api_Weighted_ref;
 API_MUST_USE api_Weighted_ref api_Weighted_as_ref(api_Weighted value);

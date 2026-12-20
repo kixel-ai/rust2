@@ -157,25 +157,27 @@ func origin(_ waiter: borrowing Waiter, _ wakes: Cell<Int>, _ before: inout Int)
 	let pair = try OriginProducer.new(OriginConfig.default())
 	let origin = pair._0
 	var driver = pair._1
-	expect(try origin.root().asStr() == "", "an origin's root is empty")
+	expect(try origin.root().asStr().clone() == "", "an origin's root is empty")
 
 	// Scoped beneath a root to a set of path prefixes.
 	var prefixes = Prefixes.new()
 	expect(try prefixes.insert(Prefix.all().rooted("alice")), "a prefix inserts")
 	let scoped = try origin.scope("room", prefixes)
-	expect(try scoped.root().asStr() == "room", "a scope has its root")
-	expect(try scoped.absolute("alice").asStr() == "room/alice", "a scope's paths are absolute")
+	expect(try scoped.root().asStr().clone() == "room", "a scope has its root")
+	let absolute = try scoped.absolute("alice")
+	expect(try absolute.asStr().clone() == "room/alice", "a scope's paths are absolute")
 	let allowed = try scoped.allowed()
 	expect(try allowed.matches("alice/cam"), "a scope allows its prefixes")
 	expect(try !allowed.matches("bob"), "a scope allows nothing else")
 	let consumer = try scoped.consume()
-	expect(try consumer.absolute("bob").asStr() == "room/bob", "a scope's consumer shares its root")
+	let bob = try consumer.absolute("bob")
+	expect(try bob.asStr().clone() == "room/bob", "a scope's consumer shares its root")
 
 	// A broadcast the origin routes is stamped with its path, which its info lends.
 	do {
 		let publication = try origin.route("room/alice", OriginRouteOptions.default())
 		let path = try publication.broadcast().info().pathGet()
-		expect(try path.asStr() == "room/alice", "a broadcast has its path")
+		expect(try path.asStr().clone() == "room/alice", "a broadcast has its path")
 
 		// Paths own their segments, so Swift builds them, and relative ones, from a string.
 		do {
@@ -185,12 +187,13 @@ func origin(_ waiter: borrowing Waiter, _ wakes: Cell<Int>, _ before: inout Int)
 			expect(e == .emptySegment, "an empty segment is its own error")
 		}
 		let cam = try Path.new("cam")
-		expect(try cam.asStr() == "cam", "a path builds from its segments")
+		expect(try cam.asStr().clone() == "cam", "a path builds from its segments")
 		let joined = try path.join(cam)
-		expect(try joined.asStr() == "room/alice/cam", "paths join")
+		expect(try joined.asStr().clone() == "room/alice/cam", "paths join")
 		expect(try same(joined.stripPrefix(path), cam), "a path strips its prefix")
 		expect(try path.stripPrefix(joined) == nil, "a path strips no longer prefix")
-		expect(try joined.resolve(PathRelative.new("../bob")).asStr() == "room/bob", "a relative path resolves")
+		let resolved = try joined.resolve(PathRelative.new("../bob"))
+		expect(try resolved.asStr().clone() == "room/bob", "a relative path resolves")
 	}
 
 	_ = try driver.poll(clockNow(), waiter)
@@ -206,7 +209,7 @@ func script() throws {
 
 	let broadcast = try BroadcastInfo.new().produce()
 	let track = try broadcast.createTrack("video", nil)!
-	expect(try track.name() == "video", "a track has its name")
+	expect(try track.name().clone() == "video", "a track has its name")
 
 	expect(try broadcast.createTrack("video", nil) == nil, "a duplicate track returns None")
 
@@ -292,11 +295,13 @@ func script() throws {
 	// moq-mux reads an OpusHead into hang's catalog config: 44.1 kHz in, stereo, which the
 	// catalog lists at the decoder's 48 kHz, keeping the head as its description.
 	let head = Bytes(Data("OpusHead".utf8) + Data([1, 2, 0x38, 0x01, 0x44, 0xac, 0, 0, 0, 0, 0]))
+	let data = try MuxContainerFmp4Chunk.init_(head).data()
+	expect(try data.clone() == head, "a returned slice keeps the temporary chunk alive")
 	let audio = try head.withSpan { try muxCodecOpusConfig($0) }
 	expect(try audio.sampleRateGet == 48000, "Opus decodes at 48 kHz")
 	expect(try audio.channelCountGet == 2, "the head is stereo")
-	expect(try audio.codecGet == .opus, "the codec is Opus")
-	expect(try audio.descriptionGet == head, "the head is the description")
+	expect(try audio.codecGet.clone() == .opus, "the codec is Opus")
+	expect(try audio.descriptionGet.clone() == head, "the head is the description")
 	// A truncated head is moq-mux's error.
 	do {
 		_ = try head.prefix(8).withSpan { try muxCodecOpusConfig($0) }
@@ -308,7 +313,8 @@ func script() throws {
 	// A subscription's ranges, from any iterable of them: an array.
 	let groups = TrackRange(start: .time(2), end: 6, priority: 0, order: .ascending)
 	let liveRange = TrackRange.default()
-	let ranged = try TrackSubscription.default().withRanges([liveRange, groups]).rangesGet
+	let subscription = try TrackSubscription.default().withRanges([liveRange, groups])
+	let ranged = try subscription.rangesGet.clone()
 	expect(
 		ranged.count == 2 && ranged[0] == liveRange && ranged[1] == groups,
 		"a subscription keeps its ranges"
@@ -337,7 +343,7 @@ func script() throws {
 	// read back as text.
 	var status = try catalog.jsonSnapshotConfig(
 		try publisher.createTrack("status", TrackInfo.default().withTimescale(Timescale.MILLI))!, MuxJsonConfig.default(), MuxJsonOptions.default())
-	expect(try status.name() == "status", "a JSON snapshot has its track's name")
+	expect(try status.name().clone() == "status", "a JSON snapshot has its track's name")
 	expect(try catalog.isClaimedJsonConfig("status"), "the JSON snapshot claims its name")
 	// A value Swift parses is published as the track's latest, which a subscriber reads
 	// back as JSON text.
@@ -351,7 +357,7 @@ func script() throws {
 	}
 	let setAt = try catalog.nextTimestamp()
 	try catalog.mutate({ lent in
-		var sections = try! lent.extGet()
+		var sections = try! lent.extGet().clone()
 		try! sections.set("app", Json.parse(#"{"v": [1, true]}"#))
 		try! lent.extSet(sections)
 	}, setAt)
@@ -390,14 +396,15 @@ func script() throws {
 	}
 	// A session's config, its URL and pinned fingerprints set as Rust assigns them.
 	var connect = TokioConnectConfig.default()
-	var tls = try connect.tlsGet()
+	var tls = try connect.tlsGet().clone()
 	try tls.fingerprintSet(["ab:cd"])
 	try connect.tlsSet(tls)
 	try connect.urlSet(try Url.parse("https://relay.example:4443/demo"))
-	expect(try connect.tlsGet().fingerprintGet == ["ab:cd"], "a TLS config keeps its fingerprints")
-	let url = try connect.urlGet()!
+	expect(try connect.tlsGet().fingerprintGet.clone() == ["ab:cd"], "a TLS config keeps its fingerprints")
+	let url = try connect.urlGet().clone()!
 	let versions = Versions.default()
-	let dialed = try Client.new().withUrl(url.clone()).url()!
+	let configured = try Client.new().withUrl(url.clone())
+	let dialed = try configured.url()!.clone()
 	expect(dialed == url, "a client keeps its URL")
 	expect(try dialed.description == "https://relay.example:4443/demo", "a URL prints as Rust's")
 	// A `Vec<String>`, as an array.
@@ -414,10 +421,10 @@ func script() throws {
 	// The preferred address of each family, which takes only that family.
 	try listen.preferredV4Set(v4)
 	expect(try listen.preferredV4Get == v4 && listen.preferredV6Get == nil, "a listener keeps its preferred IPv4 address")
-	expect(try listen.bindGet == bind, "a listener's config keeps its bind")
+	expect(try listen.bindGet.clone() == bind, "a listener's config keeps its bind")
 	// TLS files, as OS paths, and fingerprints, as strings: none by default.
 	let defaults = TokioTlsConnect.default()
-	expect(try defaults.rootGet.isEmpty && defaults.fingerprintGet.isEmpty, "a default TLS config lists none")
+	expect(try defaults.rootGet.clone().isEmpty && defaults.fingerprintGet.clone().isEmpty, "a default TLS config lists none")
 
 	// A session, as moq.c runs it: a server bound to port 0 reads back the port it got and
 	// serves with one call, in a task of its own, and a client dials it with one call and
@@ -434,9 +441,9 @@ func script() throws {
 		try Bytes("hello".utf8).withSpan { try liveTrack.writeFrame(FrameFrame.new(Timestamp.unscaled(0), $0)) }
 
 		var serverConfig = TokioServerConfig.default()
-		var listen = try serverConfig.listenGet()
+		var listen = try serverConfig.listenGet().clone()
 		try listen.bindSet(.addr(.v6(SocketAddrV6(ip: Ipv6Addr(bits: U128(0)), port: 0))))
-		var tls = try listen.tlsGet()
+		var tls = try listen.tlsGet().clone()
 		try tls.generateSet(["localhost"])
 		try listen.tlsSet(tls)
 		try serverConfig.listenSet(listen)
@@ -450,7 +457,7 @@ func script() throws {
 
 		var connect = TokioConnectConfig.default()
 		try connect.urlSet(try Url.parse("moqt://localhost:\(local.port)"))
-		var insecure = try connect.tlsGet()
+		var insecure = try connect.tlsGet().clone()
 		try insecure.insecureSet(true)
 		try connect.tlsSet(insecure)
 		var clientConfig = TokioClientConfig.default()

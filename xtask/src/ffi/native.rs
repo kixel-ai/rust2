@@ -107,9 +107,7 @@ impl Caller {
 			// Separate from the full export so both builds stay fresh.
 			let mut cmd = cargo(repo, "rustc")?;
 			cmd.args(["--target-dir", STATIC, "--lib", "--crate-type", "staticlib"]);
-			if program == Program::Cpp {
-				cmd.args(["--features", "c"]);
-			}
+			cmd.args(["--features", "c"]);
 			c::native(&mut cmd, Some(&dir.join(STATIC)))?;
 			return program.run(repo, Path::new(STATIC));
 		}

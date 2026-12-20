@@ -139,3 +139,83 @@ fn runtime_names_taken() {
 		}
 	}
 }
+
+#[test]
+fn reserves_only_generated_borrow_protocols() {
+	fn object(name: &str) -> rust2_ir::ir::Object {
+		use rust2_ir::SourceSpan;
+		use rust2_ir::ir::{Home, Object, On, Traits};
+		Object {
+			path: vec!["ns".into(), name.into()],
+			shown: vec!["ns".into(), name.into()],
+			home: Home {
+				krate: "ns".into(),
+				outside: 1,
+			},
+			args: vec![],
+			span: SourceSpan::DUMMY,
+			on: On::ALL,
+			docs: String::new(),
+			deprecated: None,
+			sync: true,
+			send: true,
+			copy: false,
+			shared: false,
+			trivial_drop: false,
+			lifetimes: 0,
+			methods: vec![],
+			traits: Traits::default(),
+			variants: vec![],
+			foreign: false,
+			opaque: None,
+		}
+	}
+
+	let mut api = rust2_ir::ir::Api::of(vec![]);
+	api.objects = ["Key", "KeyRef", "OtherRef", "OtherRefMut"].map(object).into();
+	let abi = super::Abi::new(&api, "ns");
+	let names = super::generate(&abi, "", 0).unwrap().names;
+	assert_eq!(names["type ns::KeyRef"], "KeyRef_");
+	assert_eq!(names["type ns::OtherRef"], "OtherRef");
+	assert_eq!(names["type ns::OtherRefMut"], "OtherRefMut");
+}
+
+#[test]
+fn limited_value_conversions_check_the_target() {
+	use rust2_ir::SourceSpan;
+	use rust2_ir::ir::{Api, Home, On, Record, Traits, Type};
+
+	let mut api = Api::of(vec![]);
+	api.targets.push("other".into());
+	api.records.push(Record {
+		path: vec!["ns".into(), "Page".into()],
+		shown: vec!["ns".into(), "Page".into()],
+		home: Home {
+			krate: "ns".into(),
+			outside: 1,
+		},
+		args: vec![],
+		span: SourceSpan::DUMMY,
+		on: On(2),
+		docs: String::new(),
+		deprecated: None,
+		fields: vec![],
+		tuple: false,
+		methods: vec![],
+		traits: Traits {
+			clone: true,
+			..Traits::default()
+		},
+		opaque: None,
+		sizes: Default::default(),
+	});
+	let mut abi = super::Abi::new(&api, "ns");
+	abi.values.insert("ns_Page".into(), Type::Record(0));
+	let swift = super::generate(&abi, "", 0).unwrap().swift;
+	for (method, call) in [("asRef", "as_ref"), ("asMut", "as_mut"), ("clone", "clone_ref")] {
+		let before = swift.split_once(&format!("ns_Page_{call}(")).unwrap().0;
+		let body = before.rsplit_once("public func ").unwrap().1;
+		assert!(body.starts_with(&format!("{method}() throws")), "{body}");
+		assert!(body.contains(&format!("try Native.on(2, \"{method}\")")), "{body}");
+	}
+}

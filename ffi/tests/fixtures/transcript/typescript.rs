@@ -526,7 +526,7 @@ impl Emitter<'_> {
 				format!("{module}.{m}({v})")
 			}
 			_ => {
-				let stem = value_stem(self.t, ty);
+				let stem = value_stem(self.t, ty, LANGUAGE);
 				let suffix = if self.holds_handles(ty) { "into_ref" } else { "as_ref" };
 				format!("api.{}({v})", camel(&format!("{stem}_{suffix}")))
 			}
@@ -541,7 +541,7 @@ impl Emitter<'_> {
 				format!("{module}.{m}({v})")
 			}
 			_ => {
-				let stem = value_stem(self.t, ty);
+				let stem = value_stem(self.t, ty, LANGUAGE);
 				let suffix = if self.holds_handles(ty) { "into_mut" } else { "as_mut" };
 				format!("api.{}({v})", camel(&format!("{stem}_{suffix}")))
 			}
@@ -555,7 +555,7 @@ impl Emitter<'_> {
 				format!("{module}.cloneRef({v})")
 			}
 			_ => {
-				let stem = value_stem(self.t, ty);
+				let stem = value_stem(self.t, ty, LANGUAGE);
 				format!("api.{}({v})", camel(&format!("{stem}_clone_ref")))
 			}
 		}

@@ -714,7 +714,7 @@ extension Native {
 			self.what = what
 		}
 
-		/// Writeback frees old receiver fields. Only array elements borrow
+		/// Writeback frees old receiver fields. Views and array elements borrow
 		/// a second owner until arena cleanup.
 		enum Mode { case receiver, argument, element }
 		var mode = Mode.receiver
@@ -1154,5 +1154,49 @@ extension Native {
 			signal.wake()
 		}
 		return output.take()!
+	}
+}
+
+/// A checked Rust borrow. Only explicit conversions own storage.
+public struct Ref<T: ~Copyable>: @unchecked Sendable {
+	let raw: std_ref
+	let owner: Native.Loan?
+
+	init(_ raw: std_ref, _ owner: Native.Loan? = nil) {
+		self.raw = raw
+		self.owner = owner
+	}
+}
+
+/// A checked exclusive borrow. Rust checks every reborrow against the original lender.
+public struct RefMut<T: ~Copyable>: @unchecked Sendable {
+	/// A shared reborrow with the same lifetime.
+	public let shared: Ref<T>
+
+	init(_ raw: std_ref, _ owner: Native.Loan? = nil) {
+		shared = Ref(raw, owner)
+	}
+}
+
+extension Native {
+	final class Loan: @unchecked Sendable {
+		let release: () -> Void
+
+		init(_ release: @escaping () -> Void) {
+			self.release = release
+		}
+
+		deinit {
+			release()
+		}
+	}
+}
+
+/// A borrowed Rust error remains checked when caught.
+public struct BorrowError<T: Sendable>: Swift.Error {
+	public let value: T
+
+	init(value: T) {
+		self.value = value
 	}
 }

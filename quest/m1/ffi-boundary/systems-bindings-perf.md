@@ -29,4 +29,3 @@ Per-language fixes (all internal to generated glue/runtime, zero public API brea
 ## Required
 
 - [C++23 floor, Ref/RefMut, and implicit owned-handle borrows](/quest/m1/ffi-native-surfaces/cpp23.md) - avoids throwaway edits on legacy lending paths in `rust2-cpp`
-- [Swift 6.4 Ref/RefMut and ~Copyable borrow protocols](/quest/m1/ffi-native-surfaces/swift64.md) - avoids throwaway edits on legacy lending paths in `rust2-swift`

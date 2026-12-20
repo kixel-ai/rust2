@@ -390,6 +390,18 @@ impl<'a> Header<'a> {
 				));
 				self.line(format!("/** {action} Release its shared field with {stem}_ref_free. */\n{upper}_MUST_USE {stem}_mut {stem}_{exclusive}({value}{status});"));
 			}
+			if abi.copy_handles(ty) {
+				for (suffix, kind) in [("copy_ref", "ref"), ("copy_mut", "mut")] {
+					self.line(format!("/** Copy embedded handles without moving them. Release the conversion with {stem}_ref_free. */\n{upper}_MUST_USE {stem}_{kind} {stem}_{suffix}({value}, std_status *status);"));
+				}
+			}
+			if abi.writes_receiver(ty) {
+				let result = self.decl(
+					&abi.ty(ty),
+					&format!("{stem}_ref_take({stem}_mut value, std_status *status)"),
+				);
+				self.line(format!("/** Move the value out of an owning mutable conversion. Still free its shared field once. */\n{upper}_MUST_USE {result};"));
+			}
 			self.line(format!("/** Free only an owning conversion, never a borrow returned by a call. */\nvoid {stem}_ref_free({stem}_ref value);\n"));
 		}
 

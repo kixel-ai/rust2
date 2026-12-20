@@ -597,6 +597,10 @@ static int refs(void) {
 		       (unsigned long long)api_Fudged_n(copies.ptr[1], NULL));
 		api_vec_Fudged_free(copies);
 		api_Seat seat = {api_Mark_of(3), 5};
+		api_Seat_mut read = api_Seat_copy_mut(seat, NULL);
+		if (api_Seat_count_ref(read.shared, NULL) != 3) return 1;
+		api_Seat_ref_free(read.shared);
+		if (api_Mark_count(seat.mark, NULL) != 3) return 1;
 		api_Seat_ref one = api_Seat_into_ref(seat, NULL);
 		status = 0;
 		(void)api_Mark_count(seat.mark, &status);
@@ -678,6 +682,11 @@ static int refs(void) {
 		printf("absorb (%llu, %llu) %llu %llu\n", (unsigned long long)x, (unsigned long long)y,
 			(unsigned long long)api_Score_count(&sum), (unsigned long long)api_Score_take_ref(b, &status));
 		if (api_Score_count(&original) != 13 || status) return 1;
+		api_Score changed = api_Score_ref_take(a, &status);
+		if (status || api_Score_count(&changed) != api_Score_count(&sum)) return 1;
+		changed = api_Score_ref_take(a, &status);
+		failed |= expect("take twice", status, STD_STATUS_MOVED);
+		status = 0;
 		api_Score_ref_free(a.shared);
 		api_Score_ref_free(b.shared);
 	}

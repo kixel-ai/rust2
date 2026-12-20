@@ -89,7 +89,7 @@ func refusal(_ reason: String) -> Refusal {
 func closedRefusal() -> Refusal {
 	let kept = refusal("z")
 	var moved = UniqueArray<Tuple2<Counter, Refusal>>()
-	moved.append(Tuple2(Counter.new("c", 3), kept))
+	moved.append(Tuple2(try! Counter.new("c", 3), kept))
 	_ = try! reasons(moved, nil)
 	return kept
 }
@@ -245,11 +245,11 @@ func channel() {
 		try await channel.sendLater(Bytes("eager".utf8))
 		print("recv \(text(try await channel.recv()))")
 		// The send happens at the call, and the future borrows the channel and the tag.
-		print("tagged \(try await channel.tagged("tag"))")
+		print("tagged \(try await channel.tagged("tag".asRef()))")
 		let items: ArraySlice<UInt32> = [1, 2, 3]
 		print("itemized \(try await channel.itemized(items.span))")
-		let abc = Array("abc".utf8)[...]
-		print("byte_len \(try await byteLen(abc.span))")
+		let abc = Bytes("abc".utf8).asRef()
+		print("byte_len \(try await byteLen(abc))")
 		try! channel.send(Bytes("sized".utf8))
 		let (payload, size) = try await channel.recvSized()
 		print("sized \(text(payload)) \(size)")
@@ -423,11 +423,41 @@ struct Count: ClashCount {
 /// What the transcript's script says only in Rust, or Swift alone has: its own types'
 /// conversions, the errors and checks it throws, and its protocols.
 func checks() {
+	do {
+		var shelf = try Shelf.new("fiction")
+		try shelf.add(Book.new("one", 1))
+		var book: RefMut<Book> = try shelf.bookMut(0)
+		let other = try Book.new("two", 2)
+		try book.retitle(other.title())
+		let shared: Ref<Book> = try shelf.book(0)
+		check(try shared.same(other), "a mutable borrow updates the original")
+		let (first, second, pages) = try catalog(shared, other, false)
+		check(try first.pages() == pages && second!.pages() == 2, "tuple loans keep their lenders")
+		do {
+			_ = try catalog(shared, other, true)
+			fatalError("catalog succeeded")
+		} catch let error as BorrowError<Ref<Book>> {
+			check(try error.value.pages() == 2, "the error borrows the second book")
+		}
+		let words = "one two".asRef()
+		defer { withExtendedLifetime(words) {} }
+		check(try firstWord(firstWord(words)).clone() == "one", "a returned string lends again")
+	} catch {
+		fatalError("\(error)")
+	}
+
 	var source: [Swift.UInt8] = [1, 2]
 	let snapshot = StaticBytes(source)
 	source[0] = 9
 	let der = Der.fromSlice(snapshot)
 	check(try! der.bytes().first == 1, "StaticBytes snapshots its input")
+
+	let chair = try! seat(Mark.of(7), 2)
+	check(try! (chair.count() == 7 && chair.count() == 7 && chair.mark.count() == 7), "shared receivers keep nested handles")
+	var score = Score.of(5)
+	_ = try! chair.intoRef()
+	check(refused("Score.note") { _ = try score.note(chair.mark) } && score.count() == 5, "a failed check leaves the receiver intact")
+	check(block { try await Clash.int(3).tagged("tag".asRef()) } == "tag Int(3)", "an async value receiver lives through await")
 
 	check(WORD == UInt.max, "a 64-bit host has WORD")
 	check(U128(high: .max, low: .max).description == "340282366920938463463374607431768211455", "a u128's decimal digits")
@@ -476,11 +506,11 @@ func checks() {
 	check(extended(rustMax, .nanoseconds(1)) == nil, "Rust refuses a duration past its longest")
 	durations(rustMax)
 	do {
-		let two = Counter.new("two", 2)
-		let three = Counter.new("three", 3)
+		let two = try! Counter.new("two", 2)
+		let three = try! Counter.new("three", 3)
 		// A list and an option holding a struct beside a class, whose handle each moves.
 		var pairs = UniqueArray<Tuple2<Counter, Refusal>>()
-		pairs.append(Tuple2(Counter.new("a", 1), refusal("x")))
+		pairs.append(Tuple2(try! Counter.new("a", 1), refusal("x")))
 		check(
 			try! reasons(pairs, Tuple2(Counter.new("b", 2), refusal("y")))
 				== "a refused: x, b refused: y",
@@ -508,7 +538,7 @@ func checks() {
 		// member, which cannot throw, traps (the "witness" case).
 		let kept = closedRefusal()
 		var again = UniqueArray<Tuple2<Counter, Refusal>>()
-		again.append(Tuple2(Counter.new("d", 4), kept))
+		again.append(Tuple2(try! Counter.new("d", 4), kept))
 		do {
 			_ = try reasons(again, nil)
 			check(false, "reasons of a closed Refusal throws")
@@ -521,8 +551,8 @@ func checks() {
 		// class it would move, and writes back no value Rust would.
 		let live = refusal("live")
 		var mixed = UniqueArray<Tuple2<Counter, Refusal>>()
-		mixed.append(Tuple2(Counter.new("e", 5), live))
-		mixed.append(Tuple2(Counter.new("f", 6), kept))
+		mixed.append(Tuple2(try! Counter.new("e", 5), live))
+		mixed.append(Tuple2(try! Counter.new("f", 6), kept))
 		check((try? reasons(mixed, nil)) == nil, "reasons of a closed Refusal beside a live one throws")
 		check(live.description == "refused: live", "a refused call leaves the class it would move open")
 		// Nor does it keep a callback it gave before the throw.
@@ -538,13 +568,13 @@ func checks() {
 			check((try? excuse(note, (nested, kept))) == nil, "api_excuse of a closed Refusal throws")
 		}
 		check(dropped() == given + 2, "a call refused before Rust runs frees the buffers it gave")
-		var at = Point(x: 1, y: 2)
+		var at = Point(x: 1, y: 2).asMut()
 		check((try? nudgeBy(&at, kept)) == nil, "api_nudge_by of a closed Refusal throws")
-		check(at == Point(x: 1, y: 2), "a refused call writes nothing back")
+		check(try! at.shared.clone() == Point(x: 1, y: 2), "a refused call writes nothing back")
 		try! nudgeBy(&at, live)
-		check(at == Point(x: 5, y: 6), "a call writes back what Rust left")
+		check(try! at.shared.clone() == Point(x: 5, y: 6), "a call writes back what Rust left")
 		// Each optional borrowed parameter is an overload with and without its label.
-		let one = Counter.new("one", 1)
+		let one = try! Counter.new("one", 1)
 		check(
 			try! two.clamped() == 2 && two.clamped(low: three) == 3 && two.clamped(high: one) == 1
 				&& two.clamped(low: one, high: three) == 2,
@@ -1125,7 +1155,7 @@ func outputs() {
 		return "located \(try await located { Label(name: "home", at: Point(x: 1, y: -2), ttl: ttl) })"
 	}
 	run { "located \(try await located { Label(name: "", at: nil, ttl: nil) })" }
-	run { "adopted \(try await adopted { Counter.new("kept", 41) })" }
+	run { "adopted \(try await adopted { try! Counter.new("kept", 41) })" }
 	run { "placed \(try await placed { () async throws(Api.Error) in Point(x: 3, y: 4) })" }
 	run { "placed \(try await placed { () async throws(Api.Error) -> Point in throw .underflow(by: 5) })" }
 	run {
@@ -1294,7 +1324,9 @@ func address(_ bytes: Bytes) -> UnsafeRawPointer? {
 // second owner of its own buffer each time, so the bytes stay where Rust put them.
 func forward() {
 	let fields = byteFields(true)
-	check(checkFields(fields, fields, [fields], [fields]) == 16 * 128, "lists share Rust ranges")
+	check(try! checkFields(fields, fields, [fields], [fields]) == 16 * 128, "lists share Rust ranges")
+	check(try! checkFields(fields, fields.asRef(), [fields], asRef_slice_ByteFields([fields])) == 16 * 128,
+		"checked borrows share Rust ranges")
 	let channel = Channel.new()
 	let payload = tokenBytes(4, 64)
 	let at = address(payload)
@@ -1308,7 +1340,7 @@ func forward() {
 	let sent = block { try await channel.recv() }
 	check(address(sent) == at.map { $0 + 8 } && sent.count == 56, "a slice sent back is Rust's own")
 	check(Bytes(sent.data) == sent && sent.data.count == 56, "Rust's bytes copy into a Data")
-	packet.advance()
+	try! packet.advance()
 	check(packet.seq == 3 && packet.payload.first == 4 && got.first == 4, "writeback keeps the original bytes alive")
 	// A few bytes `Data` holds inline, which pass back as Swift's.
 	try! channel.send(tokenBytes(6, 3))
@@ -1413,7 +1445,7 @@ func lossless() {
 	// Rust borrows a caller's span in place, and lends a closure each chunk of it in place.
 	lend("abcde") { whole in
 		let base = UInt64(UInt(bitPattern: whole.withUnsafeBufferPointer { $0.baseAddress }))
-		let seen = visitChunks(whole, 2) { chunk in
+		let seen = try! visitChunks(whole, 2) { chunk in
 			guard let chunk else { return 7 }
 			let at = chunk.withUnsafeBufferPointer { UInt64(UInt(bitPattern: $0.baseAddress)) }
 			return (at - base) * 1000 + UInt64(chunk[chunk.count - 1])
@@ -1421,7 +1453,7 @@ func lossless() {
 		check(seen == [98, 2100, 4101, 7], "a closure reads each chunk of a caller's bytes in place")
 	}
 	nonisolated(unsafe) var kept: [Bytes] = []
-	_ = lend("abc") { visitChunks($0, 2) { chunk in
+	_ = lend("abc") { try! visitChunks($0, 2) { chunk in
 		if let chunk {
 			kept.append(Bytes(chunk))
 		}
@@ -1434,9 +1466,9 @@ func lossless() {
 	let ip6 = Ipv6Addr(bits: U128(high: 1 << 48, low: 2))
 	let addrs = [SocketAddr.v4(SocketAddrV4(ip: Ipv4Addr(bits: .max), port: .max)), .v6(SocketAddrV6(ip: ip6, port: 3))]
 	// A key hashes by Rust's `Hash`, which agrees with its `==`.
-	let a = Key.new("a")
-	let b = Key.new("b")
-	check(hashed(a) == hashed(Key.new("a")) && hashed(a) != hashed(b), "a key hashes as Rust's Hash does")
+	let a = try! Key.new("a")
+	let b = try! Key.new("b")
+	check(hashed(a) == hashed(try! Key.new("a")) && hashed(a) != hashed(b), "a key hashes as Rust's Hash does")
 	let edge6 = Ipv6Addr(octets: [0xff, 0xff] + Array(repeating: 0, count: 13) + [1])!
 	// Octets convert both ways, and only exactly as many as the family holds.
 	check(Ipv4Addr(octets: [1, 2, 3, 4]) == Ipv4Addr(1, 2, 3, 4) && Ipv4Addr(1, 2, 3, 4).bits == 0x0102_0304, "IPv4 octets convert")

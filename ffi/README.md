@@ -211,12 +211,13 @@ type that only refused items name, as `std::net::TcpListener` in moq-tokio's
 `server::Streams` is, is one no export returns, so those items are left out with it.
 
 A record or enum holds only values and `Copy` handles: one with a field that does not map,
-or that holds itself, is an object instead, and the census lists it. A borrowed return is
+or that holds itself, is an object instead, and the census lists it. Go, Swift and TypeScript
+use checked borrows where the C ABI provides them. In legacy calls a borrowed return is
 returned as a clone, so it must be `Clone`, and a handle in it is a new handle to the
 clone, but for an object a `&self` method of an object returns borrowed from its receiver
 alone, or an object's `pub` field holds, bare or as an `Option`'s `Some`, through a `Box` too: that one, if not `Clone`, is a lent handle, which holds its receiver and checks it
-on each use, on one thread at a time where the receiver is not `Sync`. Any other borrow of an object that is not `Clone`, as of two arguments or through `&mut`, only C's `_ref` twin
-returns, so the other bindings refuse it. A handle outlives every call, so every lifetime an
+on each use, on one thread at a time where the receiver is not `Sync`. Any other borrow of an object that is not `Clone`, as of two arguments or through `&mut`, requires a checked C entry point,
+so bindings without that support refuse it. A handle outlives every call, so every lifetime an
 object takes is `'static`, as is every lifetime that must outlive one; any other lifetime
 is the call's. A signature may not lend C's borrow for one that is `'static`, but for a
 `&str` or `&[u8]`, which Rust interns, nor return an object that borrows, but for an
@@ -521,7 +522,7 @@ in the [generation benchmark](../bench/generation/README.md).
   by value is, and a `<name>_out` pointer, through which Rust writes what the call left in
   it on every path, its errors included. C keeps what it passed, but for an owned buffer,
   which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned
-  value. C++ takes a reference and Swift an `inout`, each
+  value. C++ takes a reference and Swift an `inout` for this legacy form, each
   assigned what Rust wrote. Go uses checked `RefMut` for non-container values. Kotlin and Python take a `Mut` holding the value, whose
   `value` Rust's write replaces, before any error raises. A record's or enum's `&mut self`
   receiver is one pointer, in and out at once: Rust reads the caller's copy, then frees the
@@ -587,7 +588,12 @@ in the [generation benchmark](../bench/generation/README.md).
   handle usable. Success moves the objects without calling `Clone`. Free the
   original handles and C storage as usual. The conversion owns the Rust values,
   and the caller keeps the original buffers.
-  Reuse the conversion across calls. Read it back explicitly with
+  Records and enums holding only `Copy` handles also provide `<T>_copy_ref`
+  and `<T>_copy_mut`. These copy the Rust values without moving the handles
+  or calling `Clone`. For a value with a mutating method, `<T>_ref_take(mut, &status)`
+  moves the changed value out of its original mutable conversion. Release the
+  empty conversion once with `<T>_ref_free(mut.shared)`.
+  Reuse a live conversion across calls. Read it back explicitly with
   `<T>_clone_ref(mut.shared, &status)` where `T: Clone`. For slices of cloneable
   elements the same helper returns an owned list. Release the conversion exactly once with
   `<T>_ref_free(ref)` or `<T>_ref_free(mut.shared)`. Never use the conversion after
@@ -1096,7 +1102,7 @@ operations carry what the executor needs of its library's threads.
   `<prefix>_*` function up by name: its generated build script sets `rust2_ffi_c_abi` unless a binding
   feature is on and neither `web` nor `c`, whose callers name the functions, is.
   Without it, each C function is a private `extern "C"` the linker drops or inlines into its one caller,
-  so the library has fewer symbols and less code. Swift uses the no-feature build. Go, C and C++ require
+  so the library has fewer symbols and less code. C, C++, Go and Swift require
   `--features c` for retainable strings, the `_ref` twins, their value conversions and release
   functions, `<prefix>_ref_bytes`, `<prefix>_buf_as_ref`, and `<prefix>_str_as_ref`.
 
@@ -1632,8 +1638,9 @@ through its owner's vtable. `_BufOwner`, `Bytes(owner:)`, and the members starti
 marked `@unsafe` (SE-0458), so a caller building with `-strict-memory-safety` is warned, and
 `Bytes(owner:)` derives its bytes from the owner's buffer, so the two cannot disagree. Every
 member is inlinable, so a call into it compiles as one into the export's own runtime, which
-`@_spi` would forbid. It needs Swift 6.2
-and, for `Swift.Duration`, macOS 13 or iOS 16, and builds in either language mode. Every
+`@_spi` would forbid. Build the library with `--features c` for checked references. The generated
+module needs Swift 6.4 with no experimental flags, builds in Swift 5 or 6 language
+mode, and keeps the macOS 13 and iOS 16 deployment floors. Every
 value of a Rust type crosses as one Swift type that holds it exactly, and back unchanged.
 
 - **Names** are as Kotlin's, at the module's top level: types in PascalCase without the
@@ -1644,9 +1651,32 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   are, in any order, a method by its name with its labels: Rust's `delete()` and
   `delete_(a, b)` are `delete()` and `delete(_:_:)`. Parameters have no labels but an optional borrowed object's,
   so a call reads as Rust's, and a
-  constructor such as `new` stays a static function: `Counter.new(1)`.
+  constructor such as `new` stays a static function, as in `try Counter.new("c", 1)`.
+- **Borrowed objects** use one signature per required borrow. For example,
+  `borrowing some BookRef & ~Copyable` accepts a `Book`, `Ref<Book>` or
+  `RefMut<Book>`. An `inout some BookRefMut & ~Copyable` accepts a mutable
+  `Book` or `RefMut<Book>`. Pass owned objects directly without allocating a wrapper.
+  All three support shared methods. Only `Book` and `RefMut<Book>` support mutation.
+- **Borrowed results** use `Ref<T>` or `RefMut<T>` for checked loans, including
+  optional results and tuple elements. Catch a borrowed error as
+  `BorrowError<Ref<T>>` and read its `value`. Sized `Copy + 'static` shared
+  results without embedded loans cross by copy. Text and slices stay borrowed.
+  Use `try book.title().clone()` to copy text and `try loan.shared.clone()`
+  to read back a mutable value that implements `Clone`. A returned reference
+  does not retain its lender. Keep the owner alive through the last use, with
+  `withExtendedLifetime` if necessary. Using a loan after the lender is
+  freed, moved or borrowed exclusively throws `CheckError`.
+- **Borrowed values** that need stable storage take an explicit conversion.
+  Use `let text = "one two".asRef()` before `try firstWord(text)`, or
+  `var p = point.asMut()` before `try nudge(&p, 3)`. Changes stay in the
+  conversion. A type with handles uses `try intoRef()` or `try intoMut()`,
+  consuming those handles, including handles to `Copy` objects. Where several
+  Rust types share one Swift type, named functions such as `asRef_vec_u8`
+  distinguish them. Synchronous calls that cannot return a loan of their
+  input also accept a direct view of text, a plain record or a supported
+  slice, alongside a checked loan. These calls can now throw.
 - **Objects** are noncopyable structs (`~Copyable`) owning their handle, freed in `deinit`,
-  so there is no `close()`, and Swift's compiler checks each move and borrow Rust makes: a
+  so there is no `close()`. Swift checks ownership at the call site. A
   `self` method is `consuming`, a `&mut self` one `mutating`, so its object must be a
   `var`, and a parameter is `consuming` by value, `borrowing` for `&T`, and `inout` for
   `&mut T`. A call on a moved object, or an object lent to a closure kept past its call,
@@ -1700,7 +1730,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   `Debug` `debugDescription`, each trapping as an object's does when it holds one, and `Default` a static `default()`. An **opaque value** is a struct holding its C
   struct, with no public initializer, so only Rust makes one. A record's, data enum's, or
   opaque value's `&mut self` method is `mutating`, and assigns `self` what Rust wrote back
-  once Rust ran.
+  once Rust ran. Checked methods keep the receiver in Rust storage through the call.
+  They move the updated value back without cloning it and leave the original
+  unchanged if an argument check fails.
 - **Bytes** are the runtime's `Bytes`, a `RandomAccessCollection` of `UInt8` whose slices
   are `Bytes` too. Bytes Rust returns lend its buffer until Swift releases the last `Bytes`
   or slice reading it. An immutable buffer can pass back as a second owner even in
@@ -1712,10 +1744,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   `Span<UInt8>`.
 - [Interned inputs](#interned-inputs) take `StaticStr` and `StaticBytes` instead of the ordinary text and byte types below.
 - **Slices** a call borrows, `&[u8]` and `&[T]` of a fixed-width integer or float, are
-  `borrowing Swift.Span<T>`, which Rust reads in place: an array's `span`, or before
+  read in place from a `Swift.Span<T>` for a call-scoped view, using an array's `span`, or before
   Apple's 26 releases its slice's (`array[...]`), or `Bytes` lent by `withSpan`, whose
-  closure is synchronous. An `async` call takes `Bytes` copied to a slice that lives
-  across the `await`, as `let s = Array(bytes)[...]` and then `try await f(s.span)`.
+  closure is synchronous. For a checked async byte loan pass `bytes.asRef()`.
   Bytes Rust lends a closure or trait method are a `Span<UInt8>` of Rust's own memory,
   which the compiler keeps from outliving the call. A `span` property on `Bytes` waits on Swift's lifetime dependencies, still
   experimental, and on `Data` keeping short bytes inline.

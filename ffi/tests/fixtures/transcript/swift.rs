@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use super::ir::{Access, Api, Collection, Family, Int, Mutability, Order, Receiver, Type};
+use super::refs::{BackKind, TwinShape, held_objects, twin_shape, value_stem};
 use super::{Arm, BoundKind, Expr, FnId, Kind, Op, Owner, Pat, Piece, Spec, Step, Transcript, bound, unref};
 
 const LANGUAGE: &str = "Swift";
@@ -128,6 +129,7 @@ pub(crate) fn emit(t: &Transcript) -> String {
 		threw: false,
 		at_root: false,
 		mutated: BTreeSet::new(),
+		loans: BTreeMap::new(),
 		optional: BTreeSet::new(),
 		aliases: BTreeMap::new(),
 		bounds: BTreeSet::new(),
@@ -155,6 +157,7 @@ pub(crate) fn emit(t: &Transcript) -> String {
 struct Model {
 	/// The objects that are noncopyable structs: each but those `Copy` or thrown.
 	structs: BTreeSet<usize>,
+	held: Vec<bool>,
 }
 
 impl Model {
@@ -174,7 +177,14 @@ impl Model {
 		let structs = (0..api.objects.len())
 			.filter(|i| !api.objects[*i].copy && !thrown.contains(i))
 			.collect();
-		Model { structs }
+		Model {
+			structs,
+			held: held_objects(api),
+		}
+	}
+
+	fn twin(&self, t: &Transcript, id: FnId) -> Option<TwinShape> {
+		twin_shape(&t.api, &self.held, t.function(id), Some(id.owner))
 	}
 
 	/// Whether Swift's value of `ty` is noncopyable: it holds an object's struct.
@@ -258,7 +268,7 @@ impl Model {
 	/// target the library may lack.
 	fn throws(&self, t: &Transcript, id: FnId) -> bool {
 		let f = t.function(id);
-		f.future || f.err.is_some() || self.status(t, id) || !t.api.everywhere(f.on)
+		f.future || f.err.is_some() || self.status(t, id) || self.twin(t, id).is_some() || !t.api.everywhere(f.on)
 	}
 
 	/// Whether `id` is a `mutating` method: a value's or a struct's `&mut self`.
@@ -300,6 +310,8 @@ struct Emitter<'t> {
 	at_root: bool,
 	/// The locals Swift changes, each a `var`.
 	mutated: BTreeSet<String>,
+	/// Locals held in Rust storage for mutable value borrows.
+	loans: BTreeMap<String, Type>,
 	/// The locals Swift holds optional, each read unwrapped: a class Rust drops early, or a
 	/// struct passed as an optional `inout`.
 	optional: BTreeSet<String>,
@@ -395,13 +407,20 @@ impl Emitter<'_> {
 				{
 					this.mutated.insert(name.clone());
 				}
-				for (arg, param) in args.iter().zip(&this.t.function(*id).params) {
+				let twin = this.model.twin(this.t, *id);
+				for (k, (arg, param)) in args.iter().zip(&this.t.function(*id).params).enumerate() {
 					if !this.model.inout(&param.ty) {
 						continue;
 					}
 					match &arg.kind {
 						Kind::Var(name) => {
 							this.mutated.insert(name.clone());
+							if let Some((Mutability::Mut, _, ty)) =
+								twin.as_ref().and_then(|tw| tw.param_ref[k].as_ref())
+								&& !matches!(ty, Type::Object(_))
+							{
+								this.loans.insert(name.clone(), ty.clone());
+							}
 						}
 						Kind::Some(inner) => match &inner.kind {
 							Kind::Var(name) => {
@@ -497,8 +516,15 @@ impl Emitter<'_> {
 							false if literalish(value) => format!(": {}", self.sw(&value.ty)),
 							false => String::new(),
 						};
-						let keyword = self.keyword(name);
-						self.line(out, &format!("{keyword} {}{typed} = {v}", kw(name)));
+						if self.loans.contains_key(name) {
+							let tmp = self.fresh("value");
+							self.line(out, &format!("let {tmp}{typed} = {v}"));
+							let loan = self.convert(&self.loans[name], &tmp, Mutability::Mut);
+							self.line(out, &format!("var {} = {loan}", kw(name)));
+						} else {
+							let keyword = self.keyword(name);
+							self.line(out, &format!("{keyword} {}{typed} = {v}", kw(name)));
+						}
 					}
 					(pat, _) => {
 						self.at_root = matches!(value.kind, Kind::Call(..));
@@ -1121,6 +1147,10 @@ impl Emitter<'_> {
 				self.threw |= !self.t.api.everywhere(on);
 				format!("{}.{}()", self.type_name(ty), self.t.member(LANGUAGE, ty, "Default"))
 			}
+			Kind::Var(name) if self.loans.contains_key(name) => {
+				self.threw = true;
+				format!("{}.shared.clone()", self.var(name))
+			}
 			Kind::Var(name) => self.var(name),
 			Kind::Const(c) => format!(
 				"Api.{}",
@@ -1305,7 +1335,17 @@ impl Emitter<'_> {
 	fn labelled(&mut self, values: &[Expr], types: &[Type], labels: &[Option<String>], out: &mut String) -> String {
 		let args: Vec<String> = (values.iter().zip(types).zip(labels))
 			.map(|((v, ty), label)| {
-				let v = self.value(v, ty, out);
+				// An owning conversion consumes even Copy handles nested in the value.
+				// Give the field its own handle so the source local stays usable.
+				let v = if let Type::Object(i) = ty
+					&& matches!(v.kind, Kind::Var(_))
+					&& self.t.api.objects[*i].copy
+				{
+					self.threw = true;
+					format!("{}.{}()", self.value(v, ty, out), self.t.member(LANGUAGE, ty, "Clone"))
+				} else {
+					self.value(v, ty, out)
+				};
 				match label {
 					Some(label) => format!("{label}: {v}"),
 					None => v,
@@ -1434,9 +1474,20 @@ impl Emitter<'_> {
 			.t
 			.named(LANGUAGE, &format!("{key} / omitted {}", omitted_list.join(",")))
 			.to_string();
+		let twin = self.model.twin(self.t, id);
 		let target = match receiver {
 			Some(r) => {
-				let v = self.expr(r, out);
+				// A temporary owned receiver dies before a chained read of its borrow.
+				let v = if matches!(r.kind, Kind::Call(..))
+					&& twin.as_ref().is_some_and(|tw| tw.returns.iter().any(Option::is_some))
+				{
+					let tmp = self.fresh("owner");
+					let value = self.root(r, &r.ty, out);
+					self.line(out, &format!("let {tmp} = {value}"));
+					tmp
+				} else {
+					self.expr(r, out)
+				};
 				let lvalue = matches!(r.kind, Kind::Var(_)) && !self.aliases.contains_key(var_name(r));
 				match self.model.mutating(self.t, id) && !lvalue {
 					// A mutating method of a value no local holds: one holds it for the call.
@@ -1474,6 +1525,16 @@ impl Emitter<'_> {
 				parts.push(format!("{label}: {v}"));
 			} else if self.model.inout(ty) {
 				parts.push(self.inout(arg, ty, out));
+			} else if let Some((Mutability::Not, false, inner)) = twin.as_ref().and_then(|tw| tw.param_ref[k].as_ref())
+				&& !matches!(inner, Type::Object(_))
+			{
+				// The result can borrow this storage. Keep it live through the explicit read below.
+				let value = self.root(arg, ty, out);
+				let tmp = self.fresh("loan");
+				let loan = self.convert(inner, &value, Mutability::Not);
+				self.line(out, &format!("let {tmp} = {loan}"));
+				self.line(out, &format!("defer {{ withExtendedLifetime({tmp}) {{}} }}"));
+				parts.push(tmp);
 			} else if let Some(elem) = self.spanned(ty) {
 				parts.push(self.span(arg, ty, &elem, out));
 			} else {
@@ -1481,9 +1542,35 @@ impl Emitter<'_> {
 			}
 		}
 		let property = self.model.property(self.t, id);
-		match f.access {
+		let call = match f.access {
 			Access::Field { set: false, .. } | Access::Const if property => format!("{target}.{name}"),
 			_ => format!("{target}.{name}({})", parts.join(", ")),
+		};
+		// Object borrows expose their methods directly. Read value borrows explicitly
+		// so Swift's formatting and collection operations see the Rust contents.
+		match twin.as_ref().and_then(|tw| tw.returns.first()).and_then(Option::as_ref) {
+			None | Some((BackKind::Object, _)) => call,
+			Some((_, true)) => format!("{call}?.clone()"),
+			Some((_, false)) => format!("{call}.clone()"),
+		}
+	}
+
+	/// Convert an argument to the exact Rust storage its checked borrow needs.
+	fn convert(&self, ty: &Type, value: &str, m: Mutability) -> String {
+		let suffix = if m == Mutability::Mut { "Mut" } else { "Ref" };
+		let (prefix, method) = if self.model.traits_throw(&self.t.api, ty) {
+			("try! ", "into")
+		} else {
+			("", "as")
+		};
+		match ty {
+			Type::Str | Type::Slice | Type::Int(_) | Type::Record(_) | Type::Enum(_) | Type::Array(_) => {
+				format!("{prefix}{}.{method}{suffix}()", postfix(value))
+			}
+			_ => format!(
+				"{prefix}Api.{method}{suffix}_{}({value})",
+				value_stem(self.t, ty, LANGUAGE)
+			),
 		}
 	}
 

@@ -3,7 +3,7 @@ import Api
 
 #if MOVED
 func moved() {
-	let c = Counter.new("c", 0)
+	let c = try! Counter.new("c", 0)
 	_ = try! c.intoLabel(nil)
 	_ = try! c.get()
 }
@@ -32,7 +32,7 @@ func lentMoved() {
 func spanKept() {
 	Bytes("ab".utf8).withSpan { whole in
 		nonisolated(unsafe) var kept: Swift.Span<UInt8>? = nil
-		_ = visitChunks(whole, 1) { chunk in
+		_ = try! visitChunks(whole, 1) { chunk in
 			kept = chunk
 			return 0
 		}
@@ -53,5 +53,12 @@ func lentKept() {
 		kept.tally = lent
 		return 0
 	}
+}
+#endif
+
+#if SHARED_MUTATION
+func sharedMutation(_ shelf: borrowing Shelf) throws {
+	var book = try shelf.book(0)
+	try book.retitle("changed")
 }
 #endif

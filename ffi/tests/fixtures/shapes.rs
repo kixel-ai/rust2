@@ -2434,6 +2434,25 @@ fn swift(calls: &[Call], source: &str) -> String {
 		true => "try! ",
 		false => "",
 	};
+	let signature = |function: &str| {
+		let at = source.find(&format!("public func {function}(")).unwrap();
+		source[at..].lines().next().unwrap()
+	};
+	// A type with several Rust representations needs its tagged free conversion.
+	let borrow = |function: &str, value: &str, mutable: bool| {
+		let (marker, method) = if mutable {
+			("inout RefMut<", "asMut")
+		} else {
+			("borrowing Ref<", "asRef")
+		};
+		let Some((_, tag)) = signature(function).split_once(marker) else {
+			return value.to_string();
+		};
+		match tag.split_once('>').unwrap().0.strip_prefix("RustValue_shapes_") {
+			Some(stem) => format!("{method}_{stem}({value})"),
+			None => format!("{value}.{method}()"),
+		}
+	};
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
@@ -2444,14 +2463,18 @@ fn swift(calls: &[Call], source: &str) -> String {
 		let make = |seed: u64| format!("{}make{n}({seed})", tr(&[format!("make{n}")]));
 		// Whether `function` borrows its last argument, a slice, as a span.
 		let spans = |function: &str| {
-			let at = source.find(&format!("public func {function}(")).unwrap();
-			source[at..].lines().next().unwrap().contains("borrowing Swift.Span<")
+			let line = signature(function);
+			line.contains("borrowing Swift.Span<")
+				|| line.split_once("some View_").is_some_and(|(_, tail)| {
+					let view = tail.split_whitespace().next().unwrap();
+					source.contains(&format!("extension Swift.Span: View_{view} "))
+				})
 		};
 		let lent = spans(&format!("digest{n}"));
 		// `digest_N` of `v`, lent as a span where it borrows a slice.
 		let digested = |v: &str| match lent {
 			true => format!("lend({v}) {{ {}digest{n}($0) }}", tr(&[format!("digest{n}")])),
-			false => format!("digest{n}({v})"),
+			false => format!("digest{n}({})", borrow(&format!("digest{n}"), v, false)),
 		};
 		let digest = |v: &str| format!("{}{}", tr(&[format!("digest{n}")]), digested(v));
 		let value = match call.kind {
@@ -2475,17 +2498,20 @@ fn swift(calls: &[Call], source: &str) -> String {
 				);
 			}
 			Kind::Swap => {
-				// A value is `inout`; an object's handle is borrowed.
-				let at = source.find(&format!("public func swap{n}(")).unwrap();
-				let (var, arg) = match source[at..].lines().next().unwrap().contains("inout") {
-					true => ("var", "&v"),
-					false => ("let", "v"),
+				let swap = format!("swap{n}");
+				let value = borrow(&swap, &make(seed), true);
+				let after = if signature(&swap).contains("inout RefMut<") {
+					if signature(&format!("digest{n}")).contains("borrowing ") {
+						format!("try digest{n}(v.shared)")
+					} else {
+						format!("try digest{n}(v.shared.clone())")
+					}
+				} else {
+					digest("v")
 				};
 				return format!(
-					"\tdo {{\n\t\t{var} v = {}\n\t\tlet d = {}swap{n}({arg}, {other})\n\t\tprint(\"{label} \\(d) \\({})\")\n\t}}",
-					make(seed),
-					tr(&[format!("swap{n}")]),
-					digest("v")
+					"\tdo {{\n\t\tvar v = {value}\n\t\tlet d = {}swap{n}(&v, {other})\n\t\tprint(\"{label} \\(d) \\({after})\")\n\t}}",
+					tr(&[swap])
 				);
 			}
 			Kind::Pair if spans(&format!("pair{n}")) => format!(
@@ -2499,7 +2525,7 @@ fn swift(calls: &[Call], source: &str) -> String {
 				"{}pair{n}({}, {seed}, {})",
 				tr(&[format!("pair{n}")]),
 				make(seed),
-				make(other)
+				borrow(&format!("pair{n}"), &make(other), false)
 			),
 			Kind::Maybe => match seed % 2 {
 				0 => format!("{}maybe{n}(nil)", tr(&[format!("maybe{n}")])),
@@ -2513,30 +2539,22 @@ fn swift(calls: &[Call], source: &str) -> String {
 				_ if source.contains(&format!("public func maybe{n}(_ v: Option<")) => {
 					format!("{}maybe{n}(Option({}))", tr(&[format!("maybe{n}")]), make(seed))
 				}
-				_ => format!("{}maybe{n}({})", tr(&[format!("maybe{n}")]), make(seed)),
+				_ => format!(
+					"{}maybe{n}({})",
+					tr(&[format!("maybe{n}")]),
+					borrow(&format!("maybe{n}"), &make(seed), false)
+				),
 			},
 			Kind::Held => {
-				// Its methods, which throw where they take its checked handle; a struct's
-				// `swap` is `mutating`.
-				let at = source
-					.find(&format!(" Holder{n}: "))
-					.unwrap_or_else(|| panic!("the Swift declares Holder{n}"));
-				let block = &source[at..at + source[at..].find("\n}\n").unwrap()];
-				let method = |name: &str| {
-					let line = block.lines().find(|l| l.contains(&format!(" func {name}("))).unwrap();
-					(line.contains(" throws "), line.contains(" mutating "))
-				};
-				let t = |name: &str| if method(name).0 { "try " } else { "" };
-				let var = if method("swap").1 { "var" } else { "let" };
+				// Only construction varies. Borrowed methods live on the capability protocols.
+				let holder = source.split_once(&format!("public struct Holder{n}:")).unwrap().1;
+				let new = holder.lines().find(|line| line.contains("static func new(")).unwrap();
+				let t = if new.contains(" throws ") { "try " } else { "" };
 				return format!(
-					"\tdo {{\n\t\t{var} h = {}Holder{n}.new({})\n\t\tlet old = {}h.swap({})\n\t\tlet d = {}h.digest()\n\
-					\t\tlet c = {}h.intoInner()\n\t\tprint(\"{label} \\({}) \\(d) \\({})\")\n\t}}",
-					t("new"),
+					"\tdo {{\n\t\tvar h = {t}Holder{n}.new({})\n\t\tlet old = try h.swap({})\n\t\tlet d = try h.digest()\n\
+					\t\tlet c = try h.intoInner()\n\t\tprint(\"{label} \\({}) \\(d) \\({})\")\n\t}}",
 					make(seed),
-					t("swap"),
 					make(other),
-					t("digest"),
-					t("intoInner"),
 					digest("old"),
 					digest("c")
 				);

@@ -530,13 +530,9 @@ fn python_glue(out: &Path, target: &Path) {
 	run(glue(out, target).args(["--features", "python", "--crate-type", "cdylib"]));
 }
 
-fn glue_staticlib(name: &str, out: &Path, target: &Path, features: Option<&str>) -> HostGlue {
+fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
 	// A --print in RUSTFLAGS makes mbx bypass every dependency. Only the static library needs it.
-	let mut cmd = glue(out, target);
-	if let Some(features) = features {
-		cmd.args(["--features", features]);
-	}
-	let built = run(cmd.args(["--", "--print=native-static-libs"]));
+	let built = run(glue(out, target).args(["--features", "kotlin,c", "--", "--print=native-static-libs"]));
 	let lib = target.join("debug");
 	let staticlib = lib.join(if cfg!(target_env = "msvc") {
 		format!("{name}.lib")
@@ -551,22 +547,10 @@ fn glue_staticlib(name: &str, out: &Path, target: &Path, features: Option<&str>)
 	}
 }
 
-fn host_glue(name: &str, out: &Path, target: &Path) -> HostGlue {
-	glue_staticlib(name, out, target, Some("kotlin,c"))
-}
-
 fn api_host() -> &'static HostGlue {
 	static HOST: OnceLock<HostGlue> = OnceLock::new();
 	TESTS.once(&HOST, "api-host", || {
 		host_glue("api", api_export(), &scratch().join("api/glue"))
-	})
-}
-
-/// The no-feature static library Swift ships with, exercising copy-only string returns.
-fn api_copy_host() -> &'static HostGlue {
-	static HOST: OnceLock<HostGlue> = OnceLock::new();
-	TESTS.once(&HOST, "api-copy-host", || {
-		glue_staticlib("api", api_export(), &scratch().join("api/glue-copy"), None)
 	})
 }
 
@@ -760,8 +744,7 @@ fn assert_only_entries(lib: &Path, entries: &[&str]) {
 fn api_exports() {
 	let api = api_host();
 	let listed = std::fs::read_to_string(api.out.join("exports.txt")).unwrap();
-	// What only C and Web call builds under `c` or `web` (and `node` internally), so Swift's
-	// and Go's libraries lack it.
+	// Swift and Go link the same checked references as C.
 	for only in [
 		"api_ref_bytes c web",
 		"api_buf_as_ref c web",
@@ -3469,7 +3452,7 @@ fn api_swift() {
 		swiftmodule,
 		lib,
 	} = swift_api();
-	let api = api_copy_host();
+	let api = api_host();
 	// The Clang module the test and the contract program import on Linux.
 	let nodump = manifest_dir().join("tests").join("nodump");
 	step::parallel(vec![
@@ -3639,6 +3622,7 @@ fn api_swift() {
 			// on SIL, which type-checking alone skips.
 			let test = manifest_dir().join("tests").join("api_strict.swift");
 			for (case, message) in [
+				("SHARED_MUTATION", "has no member 'retitle'"),
 				("MOVED", "'c' used after consume"),
 				("BOXED_MOVED", "'tail' used after consume"),
 				(
@@ -3820,7 +3804,7 @@ fn api_swift_protocol_nightly() {
 }
 
 fn swift_protocol(scripts: &[protocol::Script]) {
-	let api = api_copy_host();
+	let api = api_host();
 	let swift = swift_api();
 	let dir = scratch().join("api").join("protocol-swift");
 	let exe = dir.join(format!("protocol{EXE_SUFFIX}"));
@@ -6841,22 +6825,16 @@ impl LockBase {
 		// `Gauge::raise` borrows a gauge exclusively, which gives no other call taking one a
 		// status it lacked, in C or Swift: each took one already.
 		let base = baseline.parent().unwrap();
-		let marks = [
-			"lock_Gauge_level(",
-			"lock_Gauge_eq(",
-			"lock_Gauge_debug(",
-			"lock_gauge_level(",
-		];
-		for file in ["include/lock.h", "swift/lock.swift"] {
+		for (file, level, gauge_level) in [
+			("include/lock.h", "lock_Gauge_level(", "lock_gauge_level("),
+			("swift/lock.swift", "lock_Gauge_level_ref(", "lock_gauge_level_ref("),
+		] {
 			let [then, now] = [base, &out].map(|dir| std::fs::read_to_string(dir.join(file)).unwrap());
-			let declared: Vec<&str> = (then.lines())
-				.filter(|line| marks.iter().any(|mark| line.contains(mark)))
-				.collect();
-			assert!(
-				declared.len() >= marks.len(),
-				"{file} lacks some of Gauge's calls: {declared:?}"
-			);
-			for line in declared {
+			for mark in [level, gauge_level, "lock_Gauge_eq(", "lock_Gauge_debug("] {
+				let line = then
+					.lines()
+					.find(|line| line.contains(mark))
+					.unwrap_or_else(|| panic!("{file} lacks {mark}"));
 				assert!(
 					line.contains("status") || line.contains("s_"),
 					"{file}'s call takes no status: {line}"

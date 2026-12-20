@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x06544a6d551845b0ULL)
+#define MOQ_CONTRACT ((uint64_t)0x3e257bcc6dd7460eULL)
 uint64_t moq_contract(void);
 #ifndef MOQ_H_TYPES
 #define MOQ_H_TYPES
@@ -3308,6 +3308,7 @@ MOQ_MUST_USE moq_hang_catalog_Priorities_ref moq_hang_catalog_Priorities_as_ref(
 MOQ_MUST_USE moq_hang_catalog_Priorities moq_hang_catalog_Priorities_clone_ref(moq_hang_catalog_Priorities_ref value, std_status *status);
 typedef struct moq_hang_catalog_Priorities_mut { moq_hang_catalog_Priorities_ref shared; } moq_hang_catalog_Priorities_mut;
 MOQ_MUST_USE moq_hang_catalog_Priorities_mut moq_hang_catalog_Priorities_as_mut(moq_hang_catalog_Priorities value);
+MOQ_MUST_USE moq_hang_catalog_Priorities moq_hang_catalog_Priorities_ref_take(moq_hang_catalog_Priorities_mut value, std_status *status);
 void moq_hang_catalog_Priorities_ref_free(moq_hang_catalog_Priorities_ref value);
 typedef struct moq_hang_catalog_TextFormat_ref { std_ref raw; } moq_hang_catalog_TextFormat_ref;
 MOQ_MUST_USE moq_hang_catalog_TextFormat_ref moq_hang_catalog_TextFormat_as_ref(moq_hang_catalog_TextFormat value);
@@ -3636,66 +3637,77 @@ MOQ_MUST_USE moq_stats_Activity_ref moq_stats_Activity_as_ref(moq_stats_Activity
 MOQ_MUST_USE moq_stats_Activity moq_stats_Activity_clone_ref(moq_stats_Activity_ref value, std_status *status);
 typedef struct moq_stats_Activity_mut { moq_stats_Activity_ref shared; } moq_stats_Activity_mut;
 MOQ_MUST_USE moq_stats_Activity_mut moq_stats_Activity_as_mut(moq_stats_Activity value);
+MOQ_MUST_USE moq_stats_Activity moq_stats_Activity_ref_take(moq_stats_Activity_mut value, std_status *status);
 void moq_stats_Activity_ref_free(moq_stats_Activity_ref value);
 typedef struct moq_stats_Content_ref { std_ref raw; } moq_stats_Content_ref;
 MOQ_MUST_USE moq_stats_Content_ref moq_stats_Content_as_ref(moq_stats_Content value);
 MOQ_MUST_USE moq_stats_Content moq_stats_Content_clone_ref(moq_stats_Content_ref value, std_status *status);
 typedef struct moq_stats_Content_mut { moq_stats_Content_ref shared; } moq_stats_Content_mut;
 MOQ_MUST_USE moq_stats_Content_mut moq_stats_Content_as_mut(moq_stats_Content value);
+MOQ_MUST_USE moq_stats_Content moq_stats_Content_ref_take(moq_stats_Content_mut value, std_status *status);
 void moq_stats_Content_ref_free(moq_stats_Content_ref value);
 typedef struct moq_stats_Failures_ref { std_ref raw; } moq_stats_Failures_ref;
 MOQ_MUST_USE moq_stats_Failures_ref moq_stats_Failures_as_ref(moq_stats_Failures value);
 MOQ_MUST_USE moq_stats_Failures moq_stats_Failures_clone_ref(moq_stats_Failures_ref value, std_status *status);
 typedef struct moq_stats_Failures_mut { moq_stats_Failures_ref shared; } moq_stats_Failures_mut;
 MOQ_MUST_USE moq_stats_Failures_mut moq_stats_Failures_as_mut(moq_stats_Failures value);
+MOQ_MUST_USE moq_stats_Failures moq_stats_Failures_ref_take(moq_stats_Failures_mut value, std_status *status);
 void moq_stats_Failures_ref_free(moq_stats_Failures_ref value);
 typedef struct moq_stats_Presence_ref { std_ref raw; } moq_stats_Presence_ref;
 MOQ_MUST_USE moq_stats_Presence_ref moq_stats_Presence_as_ref(moq_stats_Presence value);
 MOQ_MUST_USE moq_stats_Presence moq_stats_Presence_clone_ref(moq_stats_Presence_ref value, std_status *status);
 typedef struct moq_stats_Presence_mut { moq_stats_Presence_ref shared; } moq_stats_Presence_mut;
 MOQ_MUST_USE moq_stats_Presence_mut moq_stats_Presence_as_mut(moq_stats_Presence value);
+MOQ_MUST_USE moq_stats_Presence moq_stats_Presence_ref_take(moq_stats_Presence_mut value, std_status *status);
 void moq_stats_Presence_ref_free(moq_stats_Presence_ref value);
 typedef struct moq_stats_Refusals_ref { std_ref raw; } moq_stats_Refusals_ref;
 MOQ_MUST_USE moq_stats_Refusals_ref moq_stats_Refusals_as_ref(moq_stats_Refusals value);
 MOQ_MUST_USE moq_stats_Refusals moq_stats_Refusals_clone_ref(moq_stats_Refusals_ref value, std_status *status);
 typedef struct moq_stats_Refusals_mut { moq_stats_Refusals_ref shared; } moq_stats_Refusals_mut;
 MOQ_MUST_USE moq_stats_Refusals_mut moq_stats_Refusals_as_mut(moq_stats_Refusals value);
+MOQ_MUST_USE moq_stats_Refusals moq_stats_Refusals_ref_take(moq_stats_Refusals_mut value, std_status *status);
 void moq_stats_Refusals_ref_free(moq_stats_Refusals_ref value);
 typedef struct moq_stats_RouteCloses_ref { std_ref raw; } moq_stats_RouteCloses_ref;
 MOQ_MUST_USE moq_stats_RouteCloses_ref moq_stats_RouteCloses_as_ref(moq_stats_RouteCloses value);
 MOQ_MUST_USE moq_stats_RouteCloses moq_stats_RouteCloses_clone_ref(moq_stats_RouteCloses_ref value, std_status *status);
 typedef struct moq_stats_RouteCloses_mut { moq_stats_RouteCloses_ref shared; } moq_stats_RouteCloses_mut;
 MOQ_MUST_USE moq_stats_RouteCloses_mut moq_stats_RouteCloses_as_mut(moq_stats_RouteCloses value);
+MOQ_MUST_USE moq_stats_RouteCloses moq_stats_RouteCloses_ref_take(moq_stats_RouteCloses_mut value, std_status *status);
 void moq_stats_RouteCloses_ref_free(moq_stats_RouteCloses_ref value);
 typedef struct moq_stats_RouteRefusals_ref { std_ref raw; } moq_stats_RouteRefusals_ref;
 MOQ_MUST_USE moq_stats_RouteRefusals_ref moq_stats_RouteRefusals_as_ref(moq_stats_RouteRefusals value);
 MOQ_MUST_USE moq_stats_RouteRefusals moq_stats_RouteRefusals_clone_ref(moq_stats_RouteRefusals_ref value, std_status *status);
 typedef struct moq_stats_RouteRefusals_mut { moq_stats_RouteRefusals_ref shared; } moq_stats_RouteRefusals_mut;
 MOQ_MUST_USE moq_stats_RouteRefusals_mut moq_stats_RouteRefusals_as_mut(moq_stats_RouteRefusals value);
+MOQ_MUST_USE moq_stats_RouteRefusals moq_stats_RouteRefusals_ref_take(moq_stats_RouteRefusals_mut value, std_status *status);
 void moq_stats_RouteRefusals_ref_free(moq_stats_RouteRefusals_ref value);
 typedef struct moq_stats_Routes_ref { std_ref raw; } moq_stats_Routes_ref;
 MOQ_MUST_USE moq_stats_Routes_ref moq_stats_Routes_as_ref(moq_stats_Routes value);
 MOQ_MUST_USE moq_stats_Routes moq_stats_Routes_clone_ref(moq_stats_Routes_ref value, std_status *status);
 typedef struct moq_stats_Routes_mut { moq_stats_Routes_ref shared; } moq_stats_Routes_mut;
 MOQ_MUST_USE moq_stats_Routes_mut moq_stats_Routes_as_mut(moq_stats_Routes value);
+MOQ_MUST_USE moq_stats_Routes moq_stats_Routes_ref_take(moq_stats_Routes_mut value, std_status *status);
 void moq_stats_Routes_ref_free(moq_stats_Routes_ref value);
 typedef struct moq_stats_Totals_ref { std_ref raw; } moq_stats_Totals_ref;
 MOQ_MUST_USE moq_stats_Totals_ref moq_stats_Totals_as_ref(moq_stats_Totals value);
 MOQ_MUST_USE moq_stats_Totals moq_stats_Totals_clone_ref(moq_stats_Totals_ref value, std_status *status);
 typedef struct moq_stats_Totals_mut { moq_stats_Totals_ref shared; } moq_stats_Totals_mut;
 MOQ_MUST_USE moq_stats_Totals_mut moq_stats_Totals_as_mut(moq_stats_Totals value);
+MOQ_MUST_USE moq_stats_Totals moq_stats_Totals_ref_take(moq_stats_Totals_mut value, std_status *status);
 void moq_stats_Totals_ref_free(moq_stats_Totals_ref value);
 typedef struct moq_stats_Traffic_ref { std_ref raw; } moq_stats_Traffic_ref;
 MOQ_MUST_USE moq_stats_Traffic_ref moq_stats_Traffic_as_ref(moq_stats_Traffic value);
 MOQ_MUST_USE moq_stats_Traffic moq_stats_Traffic_clone_ref(moq_stats_Traffic_ref value, std_status *status);
 typedef struct moq_stats_Traffic_mut { moq_stats_Traffic_ref shared; } moq_stats_Traffic_mut;
 MOQ_MUST_USE moq_stats_Traffic_mut moq_stats_Traffic_as_mut(moq_stats_Traffic value);
+MOQ_MUST_USE moq_stats_Traffic moq_stats_Traffic_ref_take(moq_stats_Traffic_mut value, std_status *status);
 void moq_stats_Traffic_ref_free(moq_stats_Traffic_ref value);
 typedef struct moq_stats_Withdrawals_ref { std_ref raw; } moq_stats_Withdrawals_ref;
 MOQ_MUST_USE moq_stats_Withdrawals_ref moq_stats_Withdrawals_as_ref(moq_stats_Withdrawals value);
 MOQ_MUST_USE moq_stats_Withdrawals moq_stats_Withdrawals_clone_ref(moq_stats_Withdrawals_ref value, std_status *status);
 typedef struct moq_stats_Withdrawals_mut { moq_stats_Withdrawals_ref shared; } moq_stats_Withdrawals_mut;
 MOQ_MUST_USE moq_stats_Withdrawals_mut moq_stats_Withdrawals_as_mut(moq_stats_Withdrawals value);
+MOQ_MUST_USE moq_stats_Withdrawals moq_stats_Withdrawals_ref_take(moq_stats_Withdrawals_mut value, std_status *status);
 void moq_stats_Withdrawals_ref_free(moq_stats_Withdrawals_ref value);
 typedef struct moq_string_ref { std_ref raw; } moq_string_ref;
 MOQ_MUST_USE moq_string_ref moq_string_as_ref(std_buf value);
@@ -3712,18 +3724,21 @@ MOQ_MUST_USE moq_track_Position_ref moq_track_Position_as_ref(moq_track_Position
 MOQ_MUST_USE moq_track_Position moq_track_Position_clone_ref(moq_track_Position_ref value, std_status *status);
 typedef struct moq_track_Position_mut { moq_track_Position_ref shared; } moq_track_Position_mut;
 MOQ_MUST_USE moq_track_Position_mut moq_track_Position_as_mut(moq_track_Position value);
+MOQ_MUST_USE moq_track_Position moq_track_Position_ref_take(moq_track_Position_mut value, std_status *status);
 void moq_track_Position_ref_free(moq_track_Position_ref value);
 typedef struct moq_transport_Limits_ref { std_ref raw; } moq_transport_Limits_ref;
 MOQ_MUST_USE moq_transport_Limits_ref moq_transport_Limits_as_ref(moq_transport_Limits value);
 MOQ_MUST_USE moq_transport_Limits moq_transport_Limits_clone_ref(moq_transport_Limits_ref value, std_status *status);
 typedef struct moq_transport_Limits_mut { moq_transport_Limits_ref shared; } moq_transport_Limits_mut;
 MOQ_MUST_USE moq_transport_Limits_mut moq_transport_Limits_as_mut(moq_transport_Limits value);
+MOQ_MUST_USE moq_transport_Limits moq_transport_Limits_ref_take(moq_transport_Limits_mut value, std_status *status);
 void moq_transport_Limits_ref_free(moq_transport_Limits_ref value);
 typedef struct moq_transport_ReceiveWindow_ref { std_ref raw; } moq_transport_ReceiveWindow_ref;
 MOQ_MUST_USE moq_transport_ReceiveWindow_ref moq_transport_ReceiveWindow_as_ref(moq_transport_ReceiveWindow value);
 MOQ_MUST_USE moq_transport_ReceiveWindow moq_transport_ReceiveWindow_clone_ref(moq_transport_ReceiveWindow_ref value, std_status *status);
 typedef struct moq_transport_ReceiveWindow_mut { moq_transport_ReceiveWindow_ref shared; } moq_transport_ReceiveWindow_mut;
 MOQ_MUST_USE moq_transport_ReceiveWindow_mut moq_transport_ReceiveWindow_as_mut(moq_transport_ReceiveWindow value);
+MOQ_MUST_USE moq_transport_ReceiveWindow moq_transport_ReceiveWindow_ref_take(moq_transport_ReceiveWindow_mut value, std_status *status);
 void moq_transport_ReceiveWindow_ref_free(moq_transport_ReceiveWindow_ref value);
 typedef struct moq_vec_Version_ref { std_ref raw; } moq_vec_Version_ref;
 MOQ_MUST_USE moq_vec_Version_ref moq_vec_Version_into_ref(moq_vec_Version value, std_status *status);

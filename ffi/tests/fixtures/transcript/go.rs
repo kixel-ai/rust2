@@ -2159,7 +2159,7 @@ fn ref_name(t: &Transcript, ty: &Type) -> String {
 	if matches!(ty, Type::Record(_) | Type::Enum(_)) {
 		return t.type_name(LANGUAGE, ty).to_owned();
 	}
-	value_stem(t, ty)
+	value_stem(t, ty, LANGUAGE)
 		.split('_')
 		.map(|s| {
 			let mut c = s.chars();

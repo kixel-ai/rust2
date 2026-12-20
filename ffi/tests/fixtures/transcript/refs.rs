@@ -313,8 +313,8 @@ pub(super) fn twin_shape(api: &Api, held: &[bool], f: &Function, owner: Option<O
 	})
 }
 
-/// The C stem for a non-Record/Enum value type in `index.ts` (mirroring `abi::exact`).
-pub(super) fn value_stem(t: &Transcript, ty: &Type) -> String {
+/// The C stem of a value conversion, with the binding spelling for named types.
+pub(super) fn value_stem(t: &Transcript, ty: &Type, language: &str) -> String {
 	match ty {
 		Type::Unit => "unit".to_string(),
 		Type::Bool => "bool".to_string(),
@@ -341,11 +341,19 @@ pub(super) fn value_stem(t: &Transcript, ty: &Type) -> String {
 		Type::IpAddr(Family::Any) => "ip_addr".to_string(),
 		Type::IpAddr(Family::V4) => "ipv4_addr".to_string(),
 		Type::IpAddr(Family::V6) => "ipv6_addr".to_string(),
-		Type::Option(inner) => format!("option_{}", value_stem(t, inner)),
-		Type::Result(ok, err) => format!("result_{}_{}", value_stem(t, ok), value_stem(t, err)),
+		Type::Option(inner) => format!("option_{}", value_stem(t, inner, language)),
+		Type::Result(ok, err) => format!(
+			"result_{}_{}",
+			value_stem(t, ok, language),
+			value_stem(t, err, language)
+		),
 		Type::Tuple(parts) => format!(
 			"tuple_{}",
-			parts.iter().map(|p| value_stem(t, p)).collect::<Vec<_>>().join("_")
+			parts
+				.iter()
+				.map(|p| value_stem(t, p, language))
+				.collect::<Vec<_>>()
+				.join("_")
 		),
 		Type::List(c, inner) => {
 			let kind = match c {
@@ -363,10 +371,10 @@ pub(super) fn value_stem(t: &Transcript, ty: &Type) -> String {
 				Collection::JsonMap => "json_map".to_string(),
 				Collection::Iter | Collection::IterRef => "iter".to_string(),
 			};
-			format!("{kind}_{}", value_stem(t, inner))
+			format!("{kind}_{}", value_stem(t, inner, language))
 		}
-		Type::Record(_) | Type::Enum(_) | Type::Object(_) => t.type_name("TypeScript", ty).to_string(),
-		Type::Box(inner) | Type::Arc(inner) | Type::Ref(_, inner) => value_stem(t, inner),
+		Type::Record(_) | Type::Enum(_) | Type::Object(_) => t.type_name(language, ty).to_string(),
+		Type::Box(inner) | Type::Arc(inner) | Type::Ref(_, inner) => value_stem(t, inner, language),
 		other => panic!("value_stem of {other:?}"),
 	}
 }

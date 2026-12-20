@@ -2077,6 +2077,26 @@ impl<'a> Abi<'a> {
 		}
 	}
 
+	/// A record or enum receiver can borrow its Copy handles without moving them.
+	pub fn copy_handles(&self, ty: &Type) -> bool {
+		if !matches!(ty, Type::Record(_) | Type::Enum(_)) {
+			return false;
+		}
+		let mut handles = Vec::new();
+		self.api.handles(ty, &mut handles, &mut Vec::new());
+		!handles.is_empty() && handles.iter().all(|&i| self.api.objects[i].copy)
+	}
+
+	/// Whether a converted receiver can move its value back to the caller after mutation.
+	pub fn writes_receiver(&self, ty: &Type) -> bool {
+		let methods = match ty {
+			Type::Record(i) => &self.api.records[*i].methods,
+			Type::Enum(i) => &self.api.enums[*i].methods,
+			_ => return false,
+		};
+		methods.iter().any(|f| f.receiver == Some(Receiver::Mut))
+	}
+
 	/// Whether a checked value can be read back with ToOwned (a slice yields a Vec).
 	pub fn clone_value(&self, ty: &Type) -> bool {
 		match ty {
@@ -3001,6 +3021,13 @@ impl<'a> Abi<'a> {
 					for suffix in ["ref", shared, "ref_free"]
 						.into_iter()
 						.chain(self.clone_value(ty).then_some("clone_ref"))
+						.chain(self.writes_receiver(ty).then_some("ref_take"))
+						.chain(
+							self.copy_handles(ty)
+								.then_some(["copy_ref", "copy_mut"])
+								.into_iter()
+								.flatten(),
+						)
 						.chain(mutable_value(ty).then_some(["mut", exclusive]).into_iter().flatten())
 					{
 						self.claim(

@@ -847,6 +847,10 @@ impl Model {
 
 	/// Whether Rust's borrow checker would refuse `op` at compile time.
 	fn refused(&self, op: Op) -> bool {
+		// Swift cannot call a mutable method on Ref<Meter>.
+		if matches!(op, Op::MeterReset(h) if self.slots[h].lender.is_some()) {
+			return true;
+		}
 		let aliased = matches!(op, Op::CounterAddTo(h, Some(o)) if h == o);
 		aliased || (!matches!(op, Op::Free(_)) && op.named().iter().any(|&h| self.slots[h].gone))
 	}

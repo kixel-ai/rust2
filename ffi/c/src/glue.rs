@@ -2293,24 +2293,6 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				Type::List(Collection::Slice, item) => self.rust(&Type::List(Collection::Vec, item.clone())),
 				_ => self.rust(ty),
 			};
-			let consume = self.abi.value_status(ty);
-			let (shared, exclusive) = self.abi.value_conversions(ty);
-			let (reserve, status) = if consume {
-				self.move_copies = "true";
-				self.checking.set(true);
-				let reserve = self.reserve(ty, "value");
-				self.checking.set(false);
-				(
-					format!("let takes = &mut rt::Takes::default();\n\t{reserve}\n\ttakes.commit();\n\t"),
-					", status: *mut i32",
-				)
-			} else {
-				(String::new(), "")
-			};
-			self.reserved.set(consume);
-			let lifted = self.lift(ty, "value", "false");
-			self.reserved.set(false);
-			self.move_copies = "false";
 			if self.abi.clone_value(ty) {
 				self.checking.set(true);
 				let (_, hold, pass) = self.held_value(ty, Mutability::Not, "value", "v", false);
@@ -2321,17 +2303,51 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_clone_ref(value: rt::Ref, status: *mut i32) -> {c} {{\n\tlet w = \"{stem}_clone_ref\";\n\t{body}\n}}\n"
 				));
 			}
-			for (suffix, kind) in [(shared, "0"), (exclusive, "rt::OWNED_MUT")] {
-				if suffix == exclusive && !abi::mutable_value(ty) {
-					continue;
-				}
-				let body = format!(
-					"{reserve}let ptr = rt::Object::<{storage}>::new({lifted});\n\trt::Ref {{ ptr, epoch_and_kind: {kind}, ..rt::Ref::none() }}"
+			if self.abi.writes_receiver(ty) {
+				let lowered = self.lower(ty, "taken");
+				let body = wrap(
+					Some("status"),
+					&c,
+					&format!(
+						"if !value.is_owned_mut() {{ return Err(rt::Status::Lent); }}\n\t// SAFETY: the original mutable conversion owns this typed handle until ref_free.\n\tlet taken = unsafe {{ rt::Object::<{storage}>::take(value.ptr, w) }}?;\n\t{lowered}"
+					),
 				);
-				let body = wrap(consume.then_some("status"), "rt::Ref", &body);
 				self.export(format!(
-					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(value: {c}{status}) -> rt::Ref {{\n\tlet w = \"{stem}_{suffix}\";\n\tlet _ = w;\n\t{body}\n}}\n"
+					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_ref_take(value: rt::Ref, status: *mut i32) -> {c} {{\n\tlet w = \"{stem}_ref_take\";\n\t{body}\n}}\n"
 				));
+			}
+			let checked = self.abi.value_status(ty);
+			for ((shared, exclusive), move_copies) in std::iter::once((self.abi.value_conversions(ty), "true"))
+				.chain(self.abi.copy_handles(ty).then_some((("copy_ref", "copy_mut"), "false")))
+			{
+				let (reserve, status) = if checked {
+					self.move_copies = move_copies;
+					self.checking.set(true);
+					let reserve = self.reserve(ty, "value");
+					self.checking.set(false);
+					(
+						format!("let takes = &mut rt::Takes::default();\n\t{reserve}\n\ttakes.commit();\n\t"),
+						", status: *mut i32",
+					)
+				} else {
+					(String::new(), "")
+				};
+				self.reserved.set(checked);
+				let lifted = self.lift(ty, "value", "false");
+				self.reserved.set(false);
+				self.move_copies = "false";
+				for (suffix, kind) in [(shared, "0"), (exclusive, "rt::OWNED_MUT")] {
+					if suffix == exclusive && !abi::mutable_value(ty) {
+						continue;
+					}
+					let body = format!(
+						"{reserve}let ptr = rt::Object::<{storage}>::new({lifted});\n\trt::Ref {{ ptr, epoch_and_kind: {kind}, ..rt::Ref::none() }}"
+					);
+					let body = wrap(checked.then_some("status"), "rt::Ref", &body);
+					self.export(format!(
+						"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(value: {c}{status}) -> rt::Ref {{\n\tlet w = \"{stem}_{suffix}\";\n\tlet _ = w;\n\t{body}\n}}\n"
+					));
+				}
 			}
 			self.export(format!(
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_ref_free(value: rt::Ref) {{\n\tif !value.is_owned() {{ rt::fail(\"{stem}_ref_free\", \"a returned borrow owns nothing\"); }}\n\t// SAFETY: C releases the original conversion once.\n\tunsafe {{ rt::Object::<{storage}>::free(value.ptr) }}\n}}\n"

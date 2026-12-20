@@ -207,7 +207,11 @@ The individual package descriptions below cover the standalone layout.
    target rustflags, which cargo then reads in place of a config's `build.rustflags`.
    No release job builds the sdist on a target; [`test_package.py`](test_package.py) checks
    its archive, its byte-for-byte rebuild, and the backend's target checks.
-6. Swift: static libraries for macOS arm64 at macOS 13, and Mac Catalyst arm64, iOS arm64,
+6. Swift 6.4 uses `--features c` to link the checked `Ref<T>` and `RefMut<T>`
+   entry points in every XCFramework slice. The [Swift binding](../README.md#swift)
+   needs no experimental lifetime flags. The staged and hosted package checks use
+   the Xcode 27 runner for Swift 6.4. The static libraries target macOS arm64 at
+   macOS 13, and Mac Catalyst arm64, iOS arm64,
    and its simulator at iOS 16, the floors of the generated Swift's `Swift.Duration`,
    each checked against every object's declared minimum OS and hidden as the C archive's
    static library is; one XCFramework of the four, zipped by the builder itself,

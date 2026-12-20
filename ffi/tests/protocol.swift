@@ -70,6 +70,7 @@ final class Slot: @unchecked Sendable {
 	var local: Local?
 	var meters: Meters?
 	var meter: Meter?
+	var borrowed: Ref<Meter>?
 	/// What a future's call returned, which the step awaiting it prints.
 	var awaited: String?
 
@@ -86,6 +87,7 @@ final class Slot: @unchecked Sendable {
 		local = nil
 		meters = nil
 		meter = nil
+		borrowed = nil
 		awaited = nil
 	}
 }
@@ -145,7 +147,7 @@ func later(_ slots: [Slot], _ op: String, _ a: Int, _ b: Int, _ c: Int) async ->
 func run(_ slots: [Slot], _ op: String, _ a: Int, _ b: Int, _ c: Int) -> String {
 	caught {
 		switch op {
-		case "counter_new": slots[a].counter = Counter.new("c", UInt64(b))
+		case "counter_new": slots[a].counter = try Counter.new("c", UInt64(b))
 		case "counter_get": return String(try slots[a].counter!.get())
 		case "counter_add":
 			do {
@@ -202,10 +204,12 @@ func run(_ slots: [Slot], _ op: String, _ a: Int, _ b: Int, _ c: Int) -> String 
 		case "meters_new": slots[a].meters = Meters.new()
 		case "meters_first":
 			let made = try slots[b].meters!.first()
-			slots[a].meter = consume made
+			slots[a].borrowed = made
 		case "meters_clear": try slots[a].meters!.clear()
 		case "meter_new": slots[a].meter = Meter.default()
-		case "meter_add": return String(try slots[a].meter!.add(UInt64(b)))
+		case "meter_add":
+			if let borrowed = slots[a].borrowed { return String(try borrowed.add(UInt64(b))) }
+			return String(try slots[a].meter!.add(UInt64(b)))
 		case "meter_reset": try slots[a].meter!.reset()
 		case "free": slots[a].free()
 		case "await": return slots[a].awaited!
