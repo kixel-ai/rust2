@@ -75,6 +75,16 @@ platform = 'cfg(target_os = "windows")'
 filter = "package(vango) & binary(build) & test(/^(a_matching_driver_|abort_tests_|cross_compiles_|test_targets_share_|tests_run_like_)/)"
 test-group = "vango-windows"
 
+# Vango and its shim launch nested Cargo and Vango builds. Keep only those integration
+# binaries within the host's compiler budget.
+[test-groups.vango-linux]
+max-threads = 2
+
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "linux")'
+filter = "(package(vango) & (binary(build) | binary(affected) | binary(splice))) | (package(vango-shim) & binary(shim))"
+test-group = "vango-linux"
+
 # The stable workspace's tests; the drivers' are nightly/'s, with nightly/.config/nextest.toml.
 
 # Keep the test bound from vango, rust2-std and the driver's shared crates.

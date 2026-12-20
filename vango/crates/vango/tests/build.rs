@@ -3165,17 +3165,13 @@ fn runner_times_out_a_case_and_its_descendant() {
 "#,
 	)
 	.unwrap();
-	// Windows can spend the entire case budget creating a newly linked process.
-	// Launch it once for discovery before testing the one-second deadline.
-	#[cfg(windows)]
-	{
-		let listing = h
-			.command(&["test", "--no-sandbox", "-p", "dep", "-j1"])
-			.args(["--", "--list"])
-			.output()
-			.unwrap();
-		assert!(listing.status.success(), "{}", String::from_utf8_lossy(&listing.stderr));
-	}
+	// Launch the freshly linked binary once for discovery before testing the one-second deadline.
+	let listing = h
+		.command(&["test", "--no-sandbox", "-p", "dep", "-j1"])
+		.args(["--", "--list"])
+		.output()
+		.unwrap();
+	assert!(listing.status.success(), "{}", String::from_utf8_lossy(&listing.stderr));
 	let out = h
 		.command(&[
 			"test",
