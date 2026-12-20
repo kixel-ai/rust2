@@ -14,10 +14,11 @@ pub fn test(repo: &Repo) -> Result<()> {
 	let dir = repo.root().join("ffi");
 	// Exercise Kotlin glue, with c keeping the functions Kotlin leaves out.
 	let mut build = repo.cargo(Nightly)?;
+	// A --print in RUSTFLAGS bypasses mbx for every dependency. Only moq needs it.
 	build
 		.current_dir(&dir)
 		.env("CARGO_TARGET_DIR", dir.join("target/check/moq/target"))
-		.env("RUSTFLAGS", RUSTFLAGS)
+		.env("RUSTFLAGS", "-D recursion_depth_exceeding_limit")
 		.args([
 			"rustc",
 			"--color=never",
@@ -30,6 +31,8 @@ pub fn test(repo: &Repo) -> Result<()> {
 			"staticlib",
 			"--features",
 			"kotlin,c",
+			"--",
+			"--print=native-static-libs",
 		]);
 	let native = native(&mut build, None)?;
 	let (cc, lib) = if cfg!(windows) {

@@ -3462,7 +3462,7 @@ fn round_trip(built: &Built, language: &str) {
 			let step = Step {
 				tests: &crate::TESTS,
 				stamp: &step::stamp(&exe),
-				reads: &[&module, &lib],
+				reads: &[&module],
 				writes: &[&exe],
 			};
 			step.compile(super::go(&module, &["build", "-o"]).arg(&exe));

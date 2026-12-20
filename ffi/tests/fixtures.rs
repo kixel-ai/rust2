@@ -104,20 +104,39 @@ fn go_target() -> &'static str {
 	target
 }
 
-/// The static library Go links of the glue crate `lib` in the export `out`: `host`'s,
-/// unless [`go_target`] is another, built then into `glue` with the checked C entry points.
+/// Go links the host archive without LLVM bitcode. For a different [`go_target`],
+/// build with the checked C entry points in `glue` before stripping it.
 fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: impl FnOnce() -> PathBuf) -> PathBuf {
-	if go_target() == host() {
-		return host_lib();
+	let archive = if go_target() == host() {
+		host_lib()
+	} else {
+		run(cargo()
+			.args(["build", "--quiet", "--locked", "--manifest-path"])
+			.arg(out.join("Cargo.toml"))
+			.arg("--target-dir")
+			.arg(glue)
+			.args(["--target", go_target(), "--features", "c"])
+			.env("RUSTFLAGS", "-D warnings"));
+		glue.join(go_target()).join("debug").join(format!("lib{lib}.a"))
+	};
+	// Strip once alongside the build. Each consumer copies the result into its own module.
+	// Nightly Shapes crates share a Cargo target directory.
+	let stripped = glue.with_file_name(format!("lib{lib}-go.a"));
+	let objcopy = llvm_objcopy();
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&stripped),
+		reads: &[&archive, objcopy],
+		writes: &[&stripped],
 	}
-	run(cargo()
-		.args(["build", "--quiet", "--locked", "--manifest-path"])
-		.arg(out.join("Cargo.toml"))
-		.arg("--target-dir")
-		.arg(glue)
-		.args(["--target", go_target(), "--features", "c"])
-		.env("RUSTFLAGS", "-D warnings"));
-	glue.join(go_target()).join("debug").join(format!("lib{lib}.a"))
+	.compile(
+		Command::new(objcopy)
+			.args(["--remove-section=.llvmbc", "--remove-section=.llvmcmd"])
+			.args(["--remove-section=__LLVM,__bitcode", "--remove-section=__LLVM,__cmdline"])
+			.arg(&archive)
+			.arg(&stripped),
+	);
+	stripped
 }
 
 /// Cargo, on a `PATH` without what changes each run, as a Cargo shim's session does: build
@@ -538,7 +557,7 @@ fn api_host() -> &'static HostGlue {
 	})
 }
 
-/// The no-feature static library Swift ship with, exercising copy-only string returns.
+/// The no-feature static library Swift ships with, exercising copy-only string returns.
 fn api_copy_host() -> &'static HostGlue {
 	static HOST: OnceLock<HostGlue> = OnceLock::new();
 	TESTS.once(&HOST, "api-copy-host", || {
@@ -1299,14 +1318,24 @@ fn api_cpp() {
 	step::parallel(jobs);
 }
 
+fn edge_export() -> &'static Path {
+	static OUT: OnceLock<PathBuf> = OnceLock::new();
+	TESTS.once(&OUT, "edge-export", || {
+		let out = scratch().join("edge/out");
+		export("edge", &out, &[], &[]);
+		out
+	})
+}
+
 /// Two exports in one translation unit share rust2-std: each header includes its own copy of
 /// `rust2/std.h` and `rust2/std.hpp`, the same files, so each type is declared once and
 /// C++'s `api::buf` is `edge::buf`, which one export returns and the other takes.
 #[test]
 fn two_exports_share_std() {
-	let out = scratch().join("edge").join("std");
-	export("edge", &out, &[], &[]);
-	let src = out.join("both.cpp");
+	let api = api_export().join("include");
+	let edge = edge_export().join("include");
+	let src = scratch().join("edge/both.cpp");
+	let obj = scratch().join("edge/both.obj");
 	step::write(
 		&src,
 		"#include \"api.hpp\"\n#include \"edge.hpp\"\n\n#include <type_traits>\n\n\
@@ -1316,14 +1345,13 @@ fn two_exports_share_std() {
 		static_assert(std::is_same_v<api::duration, ::std_duration>, \"one std_duration\");\n\
 		static_assert(api::detail::thread::drains != edge::detail::thread::drains, \"each drains its own threads\");\n",
 	);
-	run(&mut cxx_command(
-		&[&api_export().join("include"), &out.join("include")],
-		17,
-		true,
-		&src,
-		&out.join("both.o"),
-		None,
-	));
+	Step {
+		tests: &TESTS,
+		stamp: &step::stamp(&obj),
+		reads: &[&src, &api, &edge],
+		writes: &[&obj],
+	}
+	.compile(&mut cxx_command(&[&api, &edge], 17, true, &src, &obj, None));
 }
 
 /// `Rust2Std`'s raw entry points for bindings are `@unsafe`: a caller building with
@@ -1390,8 +1418,7 @@ fn std_swift_unsafe_bridge() {
 #[test]
 fn two_exports_share_std_swift() {
 	let SwiftApi { swiftmodule, .. } = swift_api();
-	let out = scratch().join("edge").join("std-swift");
-	export("edge", &out, &[], &[]);
+	let out = edge_export();
 	// Without its own copy, Edge's header finds the api export's, whose module map holds it,
 	// as an export's package finds the one std package's. Staged apart from the export, which
 	// its step would otherwise find changed and run again.
@@ -1480,20 +1507,21 @@ fn two_exports_share_kotlin_std() {
 	step::write(&main, TWIN_KOTLIN);
 	let classes = dir.join("classes");
 	let jar = PathBuf::from(coroutines());
-	// The api export's every part and its copy of the package, the one an app holds.
-	let sources = [api.join("kotlin"), out.join("kotlin").join("twin.kt"), main.clone()];
-	let reads: Vec<&Path> = sources.iter().map(PathBuf::as_path).chain([jar.as_path()]).collect();
+	// Compile the second export against the same API and rust2.std classes the script uses.
+	let api_classes = kotlin_classes();
+	let source = out.join("kotlin/twin.kt");
 	Step {
-		tests: &crate::TESTS,
+		tests: &TESTS,
 		stamp: &step::stamp(&classes),
-		reads: &reads,
+		reads: &[api_classes, &jar, &source, &main],
 		writes: &[&classes],
 	}
-	.run(
+	.compile(
 		kotlin_tool("kotlinc")
 			.args(["-Werror", "-cp"])
-			.arg(&jar)
-			.args(&sources)
+			.arg(std::env::join_paths([api_classes, &jar]).unwrap())
+			.arg(&source)
+			.arg(&main)
 			.arg("-d")
 			.arg(&classes),
 	);
@@ -1502,12 +1530,14 @@ fn two_exports_share_kotlin_std() {
 		.arg("-J-Xcheck:jni")
 		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
 		.arg("-cp")
-		.arg(std::env::join_paths([classes.as_path(), &jar]).unwrap())
-		.arg("MainKt"));
+		.arg(std::env::join_paths([classes.as_path(), api_classes, &jar]).unwrap())
+		.arg("caller.MainKt"));
 }
 
 /// [`two_exports_share_kotlin_std`]'s program.
 const TWIN_KOTLIN: &str = r#"@file:OptIn(rust2.std.RuntimeApi::class)
+
+package caller
 
 import rust2.std.Bytes
 
@@ -2006,9 +2036,8 @@ fn api_kotlin() {
 		let packed = scope.spawn(packed_library);
 		let classes = kotlin_classes();
 		let api = api_host();
-		let script = classes.clone();
-		scope.spawn(move || kotlin_script(api, &script));
-		kotlin_callers(api, &classes, &packed.join().unwrap());
+		scope.spawn(move || kotlin_script(api, classes));
+		kotlin_callers(api, classes, &packed.join().unwrap());
 	});
 }
 
@@ -2528,33 +2557,35 @@ fn api_kotlin_protocol_nightly() {
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin-nightly"),
 		&protocol::scripts(PROTOCOL_SEEDS, 2000, 400, protocol::Profile::KOTLIN),
-		&kotlin_reads(&api.lib, &classes).each_ref().map(PathBuf::as_path),
-		|| protocol_kotlin(api, &classes),
+		&kotlin_reads(&api.lib, classes).each_ref().map(PathBuf::as_path),
+		|| protocol_kotlin(api, classes),
 	);
 }
 
 /// The api fixture's Kotlin, `tests/api.kt`, the transcript's script, and
 /// `tests/protocol.kt`, compiled.
-fn kotlin_classes() -> PathBuf {
-	let out = api_export();
-	let classes = scratch().join("api").join("kotlin");
-	let jar = PathBuf::from(coroutines());
-	let script = kotlin_transcript();
-	Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&classes),
-		reads: &[
-			&out.join("kotlin").join("api.kt"),
-			&out.join("kotlin").join("rust2"),
-			&manifest_dir().join("tests").join("api.kt"),
-			&script,
-			&manifest_dir().join("tests").join("protocol.kt"),
-			&jar,
-		],
-		writes: &[&classes],
-	}
-	.compile(&mut kotlinc(out, &script, &classes));
-	classes
+fn kotlin_classes() -> &'static Path {
+	static CLASSES: OnceLock<PathBuf> = OnceLock::new();
+	TESTS.once(&CLASSES, "api-kotlin", || {
+		let out = api_export();
+		let classes = scratch().join("api").join("kotlin");
+		let jar = PathBuf::from(coroutines());
+		let script = kotlin_transcript();
+		Step {
+			tests: &crate::TESTS,
+			stamp: &step::stamp(&classes),
+			reads: &[
+				&out.join("kotlin"),
+				&manifest_dir().join("tests").join("api.kt"),
+				&script,
+				&manifest_dir().join("tests").join("protocol.kt"),
+				&jar,
+			],
+			writes: &[&classes],
+		}
+		.compile(&mut kotlinc(out, &script, &classes));
+		classes
+	})
 }
 
 fn packed_library() -> PathBuf {
@@ -5566,7 +5597,7 @@ fn go_script(dir: &Path, module: &Path) {
 	let step = Step {
 		tests: &crate::TESTS,
 		stamp: &step::stamp(&targets),
-		reads: &[module, api_go_staticlib()],
+		reads: &[module],
 		writes: &[&targets],
 	};
 	step.compile(go(module, &["build", "-o"]).arg(&targets).arg("./targets"));
@@ -5706,7 +5737,7 @@ fn go_build(module: &Path, exe: &Path) {
 	let step = Step {
 		tests: &crate::TESTS,
 		stamp: &step::stamp(exe),
-		reads: &[module, api_go_staticlib()],
+		reads: &[module],
 		writes: &[exe],
 	};
 	step.compile(go(module, &["build", "-o"]).arg(exe));
@@ -6082,9 +6113,8 @@ fn vet(go: &Path) {
 		.env("GOTOOLCHAIN", "local"));
 }
 
-/// Put the static library `lib` in the Go module `export`'s runtime, as the file the
-/// export's one `#cgo LDFLAGS` line links with what else it needs, without the LLVM bitcode
-/// the go command refuses there.
+/// Copy [`go_staticlib`]'s stripped archive into the module's runtime under the name
+/// its `#cgo LDFLAGS` line links.
 fn go_library(lib: &Path, export: &Path) {
 	let rt = std::fs::read_to_string(export.join("rt").join("rt.go")).unwrap();
 	let mut names = rt.lines().filter_map(|line| {
@@ -6094,23 +6124,7 @@ fn go_library(lib: &Path, export: &Path) {
 	let (Some(name), None) = (names.next(), names.next()) else {
 		panic!("the Go links no one library for the host: {rt}");
 	};
-	// Beside the module, so layouts that tests build at once strip apart.
-	let stripped = export.parent().unwrap().with_extension("a");
-	let objcopy = llvm_objcopy();
-	Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&stripped),
-		reads: &[lib, objcopy],
-		writes: &[&stripped],
-	}
-	.compile(
-		Command::new(objcopy)
-			.args(["--remove-section=.llvmbc", "--remove-section=.llvmcmd"])
-			.args(["--remove-section=__LLVM,__bitcode", "--remove-section=__LLVM,__cmdline"])
-			.arg(lib)
-			.arg(&stripped),
-	);
-	step::copy(&stripped, &export.join("rt").join(name));
+	step::copy(lib, &export.join("rt").join(name));
 }
 
 /// The nightly's llvm-objcopy, which reads every target's objects.
