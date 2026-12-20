@@ -35,7 +35,7 @@ pub(crate) struct Build {
 	_scratch: tempfile::TempDir,
 }
 
-pub(crate) fn build(session: &mut Session, common: &Common, ordinary: &Outputs) -> Result<Build> {
+fn runtime() -> Result<&'static [u8]> {
 	#[cfg(all(
 		target_os = "linux",
 		target_env = "gnu",
@@ -48,9 +48,15 @@ pub(crate) fn build(session: &mut Session, common: &Common, ordinary: &Outputs) 
 		any(target_arch = "x86_64", target_arch = "aarch64")
 	)))]
 	let runtime: Option<&[u8]> = None;
-	let bytes = runtime
-		.filter(|_| session.toolchain.target.is_none())
-		.context("indexing requires a native GNU/Linux build")?;
+	runtime.context("indexing requires a native GNU/Linux build")
+}
+
+pub(crate) fn build(session: &mut Session, common: &Common, ordinary: &Outputs) -> Result<Build> {
+	ensure!(
+		session.toolchain.target.is_none(),
+		"indexing requires a native GNU/Linux build"
+	);
+	let bytes = runtime()?;
 	ensure!(
 		ordinary.tests.iter().all(|l| l.applied_patch_digests.is_empty()),
 		"index a pristine build without splices"
@@ -218,7 +224,12 @@ impl<'a> Mode<'a> {
 			}
 		};
 		match prepare() {
-			Ok(c) => launch.coverage = Some(c),
+			Ok(c) => {
+				if matches!(c, Coverage::Record { .. }) {
+					launch.verdict = None;
+				}
+				launch.coverage = Some(c);
+			}
 			Err(e) => eprintln!("vango: affected: unfiltered {} {}: {e}", base.package, base.target),
 		}
 	}
@@ -231,9 +242,16 @@ pub(super) struct Entry {
 }
 
 #[derive(Serialize, Deserialize)]
+enum Observation {
+	Ignored,
+	Untraced,
+	Traced(String),
+}
+
+#[derive(Serialize, Deserialize)]
 pub(super) struct Index {
 	evidence: Evidence,
-	cases: Vec<(String, Option<String>)>,
+	cases: Vec<(String, Observation)>,
 	inputs: BTreeMap<String, InputSet>,
 	entries: Vec<Entry>,
 	hits: BTreeMap<usize, Vec<usize>>,
@@ -307,7 +325,7 @@ impl Index {
 			ensure!(map.matches(inputs)?, "traced fixture changed");
 		}
 		for (name, inputs) in &self.cases {
-			if inputs.is_none() {
+			if matches!(inputs, Observation::Untraced) {
 				selected.insert(name.clone());
 			}
 		}
@@ -435,10 +453,15 @@ impl<'a> Coverage<'a> {
 		let [case] = part.run.cases.as_slice() else {
 			anyhow::bail!("expected one exact case")
 		};
+		if matches!(case.verdict, Verdict::Ignored) {
+			let mut index = index.lock().expect("coverage lock");
+			index.cases.push((case.name.clone(), Observation::Ignored));
+			return Ok(());
+		}
 		let Some(reads) = reads else {
 			let mut index = index.lock().expect("coverage lock");
 			index.incomplete = Some("missing trace");
-			index.cases.push((case.name.clone(), None));
+			index.cases.push((case.name.clone(), Observation::Untraced));
 			return Ok(());
 		};
 		let subprocess = reads.subprocess();
@@ -450,7 +473,7 @@ impl<'a> Coverage<'a> {
 				Ok(bytes) => bytes,
 				Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
 					index.incomplete = Some("missing coverage dump");
-					index.cases.push((case.name.clone(), None));
+					index.cases.push((case.name.clone(), Observation::Untraced));
 					return Ok(());
 				}
 				Err(e) => return Err(e.into()),
@@ -485,9 +508,9 @@ impl<'a> Coverage<'a> {
 		let key = if let Some(inputs) = inputs {
 			let key = cache::digest_of(&serde_json::to_vec(&inputs)?).to_hex().to_string();
 			index.inputs.entry(key.clone()).or_insert(inputs);
-			Some(key)
+			Observation::Traced(key)
 		} else {
-			None
+			Observation::Untraced
 		};
 		index.cases.push((case.name.clone(), key));
 		for entry in hits {
@@ -515,7 +538,11 @@ impl<'a> Coverage<'a> {
 			"vango: affected: indexed {} tests, {} symbols, {} incomplete traces",
 			names.len(),
 			index.hits.len(),
-			index.cases.iter().filter(|(_, v)| v.is_none()).count(),
+			index
+				.cases
+				.iter()
+				.filter(|(_, v)| matches!(v, Observation::Untraced))
+				.count(),
 		);
 		Ok(true)
 	}

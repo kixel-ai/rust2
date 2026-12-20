@@ -284,6 +284,7 @@ impl Type { pub fn hot()->u32 { 30 } }
 pub fn indirect()->u32 { first::hot() }
 pub fn unused()->u32 { 60 }
 #[test] fn owner(){ assert_eq!(first::hot(),10) }
+#[test] #[ignore] fn skipped(){ panic!() }
 #[test] fn control(){}
 "#;
 	fs::write(&source, baseline).unwrap();
@@ -358,7 +359,7 @@ pub fn unused()->u32 { 60 }
 	fs::write(&source, baseline.replace(" 10 ", " 12 ")).unwrap();
 	let log = run("", false);
 	assert!(
-		log.contains("selected 1 of 2") && log.contains("test owner ... FAILED") && !log.contains("test indirect ..."),
+		log.contains("selected 1 of 3") && log.contains("test owner ... FAILED") && !log.contains("test indirect ..."),
 		"{log}"
 	);
 	// Keep the indexed client + other executable while excluding the base test root.

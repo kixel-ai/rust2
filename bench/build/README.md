@@ -1264,6 +1264,33 @@ was empty in both directions on every row. The single doctest ran every time.
 
 </details>
 
+### Selective dirty relinking
+
+Run the first two commands above at the [experiment revision](https://github.com/kixel-ai/rust2/commit/8040b647c0b6cdb9121f852d5e0acb154d653664).
+Each cell gives CPU seconds / billions of user instructions on Fedora x86-64.
+After ordinary selection and full runs, a separate full instrumented run warms
+the compile cache for both comparisons. The selective run builds only selected
+test roots. The oracle links all roots and runs the same selected cases.
+
+| Mode | Clean index | Edit | Ordinary selection | All tests | Warmup | Selective | Oracle |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Core | 255.08 / 1272.01 | First | 26.89 / 193.35 | 38.90 / 331.43 | 157.29 / 919.81 | 149.80 / 913.95 | 155.82 / 919.67 |
+| Core | reused | Second | 22.59 / 194.50 | 39.02 / 331.45 | 157.05 / 919.74 | 155.18 / 915.70 | 153.42 / 919.82 |
+| Async | 573.73 / 1957.41 | First | 56.26 / 349.05 | 92.96 / 583.49 | 182.40 / 1007.93 (failed) | — | — |
+
+The sorted `vango: reached` rows matched exactly for all 12 and 14 core cases.
+Skipping other roots saved less than 1% of retired instructions on each edit.
+Both paths still built and ran the selected instrumented library tests.
+Including the shared index once, the two selective runs cost 560.06 CPU-s
+versus 564.32 for the oracle. Ordinary selection cost 304.56 including indexing,
+and both full runs together cost 77.92 without indexing. These single samples
+do not establish consistent CPU savings.
+
+Async ordinary selection reached 16 of 3009 library and 210 of 591 integration
+tests. Oracle warmup rejected differing paired moq-net compile inputs, so no
+async comparison or second async edit ran. Keep ordinary selection and leave
+dirty verdict reuse disabled.
+
 ## Parallel test targets in vango
 
 On 2026-12-15 on Fedora x86-64 (32 logical CPUs), sharing eight workers across targets let the long `moq-audio` and `moq-json` shards overlap. Wall time fell 45% there while CPU time stayed within 2%. The smaller rust2 run spent less time waiting for separate harnesses to start and exit.

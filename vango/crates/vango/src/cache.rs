@@ -79,6 +79,58 @@ impl Cache {
 		self.clients.is_some()
 	}
 
+	/// Instrumented compiles and their observations live in the daemon's local namespace.
+	pub fn instrumented(&self, invocation: Digest, inputs: &Inputs, root: &Path) -> Result<Lookup<Restored>> {
+		let client = self
+			.clients
+			.as_deref()
+			.and_then(Clients::local_tests)
+			.context("local test cache unavailable")?;
+		self.runtime.block_on(async {
+			let _connection = self.connections.acquire().await?;
+			let sets = match client.input_sets_local(invocation).await {
+				Ok(sets) => sets,
+				Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
+				Err(Error::Corrupt(reason)) => {
+					eprintln!("warning: discarding a damaged instrumented cache index: {reason}");
+					return Ok(Lookup::Miss(Miss::Corrupt));
+				}
+				Err(error) => return Err(error.into()),
+			};
+			for set in sets {
+				if inputs.matches(&set)?
+					&& let Some(hit) = match client.lookup_local(action_key(invocation, &set)).await {
+						Ok(hit) => hit,
+						Err(Error::Busy) => return Ok(Lookup::Miss(Miss::Busy)),
+						Err(Error::Corrupt(reason)) => {
+							eprintln!("warning: discarding a damaged instrumented cache result: {reason}");
+							return Ok(Lookup::Miss(Miss::Corrupt));
+						}
+						Err(error) => return Err(error.into()),
+					} {
+					match restore(hit, set, root).await {
+						Ok(restored) => return Ok(Lookup::Hit(restored)),
+						Err(error) => {
+							let reason = error.downcast_ref::<Error>().and_then(|error| match error {
+								Error::Busy => Some(Miss::Busy),
+								Error::Corrupt(reason) => {
+									eprintln!("warning: discarding a damaged instrumented cache result: {reason}");
+									Some(Miss::Corrupt)
+								}
+								_ => None,
+							});
+							if let Some(reason) = reason {
+								return Ok(Lookup::Miss(reason));
+							}
+							return Err(error);
+						}
+					}
+				}
+			}
+			Ok(Lookup::Miss(Miss::NoObservation))
+		})
+	}
+
 	/// Local-only observations keep the index and its pristine identity under one lease.
 	pub fn local_artifact(&self, invocation: Digest, commit: Digest, pristine: Option<Digest>) -> Result<Vec<u8>> {
 		let client = self
@@ -966,6 +1018,11 @@ impl Inputs<'_> {
 		// Keep ordinary source inputs individual for splice and change attribution.
 		// A path cannot contain NUL, so the group can be checked without parsing JSON.
 		let mut probes = BTreeSet::new();
+		// A splice may already carry probes from the pristine compile. Keep one
+		// canonical group so a partial retrace matches a full one.
+		for group in names.extract_if(.., |name| name.starts_with("probes:")) {
+			probes.extend(group["probes:".len()..].split('\0').map(str::to_owned));
+		}
 		for input in observed {
 			let (kind, path) = vango_exec::traced_kind(&input);
 			let Ok(name) = self.path(path) else { return Ok(false) };

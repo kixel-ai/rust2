@@ -830,6 +830,9 @@ pub fn attempt(
 	let mut names = edit
 		.inputs
 		.dep_info(&fs::read_to_string(dep_info)?, &edit.invocation.cwd, mounts)?;
+	// A cut reads only ancestors, and incremental rustc can reuse queries without
+	// repeating their filesystem probes. Reobserve the baseline inputs too.
+	names.extend(stamp.inputs.0.keys().cloned());
 	if !edit.inputs.compiler_reads(
 		finished.reads,
 		&mut names,
@@ -840,10 +843,6 @@ pub fn attempt(
 			aside.put_back()?;
 		}
 		return refuse("its compiler reads could not be traced");
-	}
-	// A cut reads only ancestors. Any other baseline input invalidates the splice too.
-	if aside.is_none() {
-		names.extend(stamp.inputs.0.keys().cloned());
 	}
 	names.insert("location".into());
 	let Some(inputs) = edit.inputs.observe(names, started)? else {

@@ -142,3 +142,26 @@ fn workspace_parent_probe_is_independent_of_target_depth() {
 	};
 	assert_eq!(ordinary.path(dir.path()).unwrap(), paired.path(dir.path()).unwrap());
 }
+
+#[test]
+fn incremental_probes_merge_into_one_observation() {
+	let dir = tempfile::tempdir().unwrap();
+	let layouts = crate::layout::Layouts::new(dir.path(), "debug", None);
+	let inputs = Inputs {
+		sysroot: None,
+		script: None,
+		workspace: dir.path(),
+		target: dir.path(),
+		env: &BTreeMap::new(),
+		removed: &[],
+	};
+	let mut names = ["probes:link:workspace:b", "probes:link:workspace:a\0link:workspace:b"]
+		.map(str::to_owned)
+		.into();
+	assert!(
+		inputs
+			.compiler_reads(Some(Ok(Default::default())), &mut names, &layouts, None)
+			.unwrap()
+	);
+	assert_eq!(names, ["probes:link:workspace:a\0link:workspace:b".to_owned()].into());
+}

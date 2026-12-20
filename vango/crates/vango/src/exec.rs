@@ -97,6 +97,7 @@ pub struct ScriptRun {
 
 /// The finished graph.
 pub struct Outputs {
+	pub toolchain: Digest,
 	/// Workspace-relative unit identities used for rustc metadata.
 	pub metas: Vec<String>,
 	pub cache: Cache,
@@ -444,6 +445,7 @@ fn schedule_graph(
 		}
 	}
 	Ok(Outputs {
+		toolchain,
 		metas: context.metas,
 		_lock: lock,
 		layouts: context.layouts,
@@ -917,13 +919,19 @@ fn compile(
 			}
 		}
 	}
-	let (lookup, producer) = context.cache.acquire(
-		key,
-		&inputs,
-		out_dir,
-		action,
-		!session.workspace.is_local(&unit.package),
-	)?;
+	let instrumented = matches!(&session.build, crate::Build::Instrumented(c) if c.units.contains(&index));
+	let (lookup, producer) = if instrumented {
+		let lookup = context.cache.instrumented(key, &inputs, out_dir)?;
+		(lookup, None)
+	} else {
+		context.cache.acquire(
+			key,
+			&inputs,
+			out_dir,
+			action,
+			!session.workspace.is_local(&unit.package),
+		)?
+	};
 	let reason = match lookup {
 		Lookup::Hit(restored) => {
 			action.inputs = Some(restored.inputs.clone());
@@ -1196,9 +1204,9 @@ fn compile(
 			} else {
 				None
 			};
-			context
-				.cache
-				.publish(cache::submission(key, observed, finished.cpu_time, outputs), producer);
+			let mut submission = cache::submission(key, observed, finished.cpu_time, outputs);
+			submission.local_only = instrumented;
+			context.cache.publish(submission, producer);
 			if let Some(seed) = seed {
 				context.cache.upload(seed);
 			}
