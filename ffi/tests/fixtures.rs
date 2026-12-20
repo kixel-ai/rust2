@@ -4834,6 +4834,73 @@ fn api_web_package() {
 		serde_json::json!({ "type": "module", "private": true, "dependencies": dependency }).to_string(),
 	);
 	run(npm(&consumer).args(["install", "--offline", "--ignore-scripts"]));
+	// Verify the installed package itself, including every typed export and declaration.
+	let verify = |consumer: &Path| {
+		let mut cmd = Command::new("cargo");
+		cmd.args([
+			"run",
+			"--locked",
+			"--quiet",
+			"-p",
+			"rust2-pack-cli",
+			"--bin",
+			"rust2-pack",
+			"--",
+			"package",
+		])
+		.current_dir(manifest_dir())
+		.arg(consumer)
+		.arg(name)
+		.arg(api_export().join("web"))
+		.arg(std_web().parent().unwrap());
+		cmd
+	};
+	run(&mut verify(&consumer));
+	// Restore the copy between mutations so each failure has a single cause.
+	let copy = dir.join("mutated");
+	step::mirror(&consumer, &copy);
+	for (package, file, from, to, diagnostic) in [
+		(name, "index.d.ts", "export { URL$ as URL };", "", "declaration differs"),
+		(
+			name,
+			"index.d.ts",
+			"hasText(note: Note): boolean",
+			"hasText(note: Note): number",
+			"declaration differs",
+		),
+		(name, "package.json", "./index.d.ts", "./missing.d.ts", "./missing.d.ts"),
+		(name, "package.json", "./*.d.ts", "./missing/*.d.ts", "./missing/*.d.ts"),
+		(
+			"@rust2/std",
+			"package.json",
+			"./std.d.ts",
+			"./missing.d.ts",
+			"./missing.d.ts",
+		),
+		(
+			"@rust2/std",
+			"std.d.ts",
+			"f32Number(v: f32): number",
+			"f32Number(v: f32): string",
+			"declaration differs",
+		),
+	] {
+		let path = copy.join("node_modules").join(package).join(file);
+		let original = std::fs::read_to_string(&path).unwrap();
+		assert_eq!(
+			original.matches(from).count(),
+			1,
+			"{package} {file}: expected one {from}"
+		);
+		step::write(&path, original.replace(from, to));
+		let result = Ran::from(output(&mut verify(&copy)));
+		assert!(
+			!result.ok && result.stderr.contains(package) && result.stderr.contains(diagnostic),
+			"{package} {from}: {}",
+			result.stderr
+		);
+		step::write(&path, original);
+	}
 	// What npm installed is the package's JavaScript and declarations, not its TypeScript.
 	let installed = consumer.join("node_modules").join(name);
 	assert!(installed.join("index.js").exists() && installed.join("index.d.ts").exists());

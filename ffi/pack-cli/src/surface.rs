@@ -112,6 +112,14 @@ pub fn real(path: &Path) -> Result<PathBuf> {
 
 /// Emit declarations together so imports are checked across the generated modules.
 pub fn typescript(root: &Path, std: Option<&Path>) -> Result<String> {
+	let mut parts = Vec::new();
+	for (name, text) in declarations(root, std)? {
+		parts.push(format!("// {name}.ts\n{}\n", text.trim_end()));
+	}
+	Ok(parts.join("\n"))
+}
+
+pub(super) fn declarations(root: &Path, std: Option<&Path>) -> Result<Vec<(String, String)>> {
 	let root = real(root)?;
 	let mut sources = files(&root, "ts")?;
 	sources.retain(|p| !p.to_string_lossy().ends_with(".d.ts"));
@@ -145,9 +153,9 @@ pub fn typescript(root: &Path, std: Option<&Path>) -> Result<String> {
 	for source in sources {
 		let name = relative(&root, &source);
 		let text = fs::read_to_string(tmp.path().join(&name).with_extension("d.ts"))?;
-		parts.push(format!("// {name}\n{}\n", text.replace("\r\n", "\n").trim_end()));
+		parts.push((name.strip_suffix(".ts").unwrap().to_owned(), text.replace("\r\n", "\n")));
 	}
-	Ok(parts.join("\n"))
+	Ok(parts)
 }
 
 /// Each target owns a separate directory for each fixture, even for single-file snapshots.
