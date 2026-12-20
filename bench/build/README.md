@@ -1759,3 +1759,76 @@ Even immediate readiness left median paired gaps of 2.86 s and 3.54 s on rust2 a
 We reverted the scheduler experiment because it left the critical groups waiting. It released only targets whose own objects ruled out sharing. All other captures still had to be examined together for constructor-bearing archives and symbol collisions. The scheduler already waits for each test's transitive archives before compiling it.
 
 The [regression test](https://github.com/kixel-ai/rust2/blob/24bbd319285c4928e3df7a5dcc68ef703cb8a76d/vango/crates/vango/tests/build.rs#L1780) held a compiler open until an isolated link finished. The baseline stalled there. The experiment matched Cargo's test outcomes and restored every action with one job after a three-job cold build. We compared invocation keys only on a separate fixture. On a three-library chain with one isolated and two shared tests, we wiped Vango's target between runs and compared all eight fingerprint invocation keys and the complete launch table against the baseline. All matched. Removing transitive digests from the link key changed both link fingerprints. Comparing the experiment with its new base after merging main also matched.
+
+## Cached linker ThinLTO on Linux ELF
+
+[thinlto.sh](thinlto.sh) builds the pinned `moq-relay` offline after fetching
+dependencies. Run one complete comparison on a Linux host with perf counters.
+
+```bash
+nix develop .#build-experiments --command quest gate bench/build/thinlto.sh --runs 1
+```
+
+Each arm starts with a clean source tree and an empty Cargo target. All use
+moq's release profile (one codegen unit), an explicit native target to keep
+host tools out of the experiment, and the same bundled `gcc-ld/ld.lld`.
+`fat` keeps the shipped fat LTO setting. `rustc-thin` switches it to thin.
+`lld-thin-cached` disables Cargo LTO and passes `-C linker-plugin-lto` to the
+target crates. It starts with an empty 8 GiB cache. The cross-worktree build
+reuses that cache with the same edited sources at a new path and a fresh target.
+
+[edit.sh](edit.sh) inserts a unique marker into the corpus's `moq-net`
+GOAWAY send path. [moq-relay.sh](moq-relay.sh) starts two relays over a Unix
+socket and drains one. The runtime column measures startup through the new
+marker, including process scheduling and session setup. A stale or missing
+marker fails the run. A wrapper times exactly one relay link per build,
+excluding the compiler driver. Only the plugin arm does LTO inside that
+interval. CPU and instructions cover the whole Cargo process tree via
+`perf stat`, including the link.
+
+### Linux ARM64 result, 2026-12-20
+
+One pass on `azure-arm` with 64 jobs, rustc 1.98.1, LLD 22.1.8 and moq
+`142b03bd5c8360444750872223b03db04b106978` produced the following results.
+
+| arm | build | wall (s) | CPU (s) | instructions | ld.lld (s) | stripped bytes | relay startup to marker (s) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| fat | cold | 166.975 | 363.321 | 2203537234902 | 0.074 | 19937792 | - |
+| fat | edit | 160.563 | 226.741 | 1426113447147 | 0.075 | 19938144 | 0.016654 |
+| rustc-thin | cold | 96.003 | 382.589 | 2330767354003 | 0.097 | 21741288 | - |
+| rustc-thin | edit | 92.533 | 251.098 | 1554787210463 | 0.090 | 21741320 | 0.015150 |
+| lld-thin-cached | cold | 99.011 | 377.586 | 2288239125909 | 35.582 | 21514416 | - |
+| lld-thin-cached | edit | 93.880 | 206.188 | 1253040396781 | 35.873 | 21514416 | 0.015942 |
+| lld-thin-cached | cross-worktree | 63.819 | 263.075 | 1481826763909 | 0.301 | 21514416 | 0.016714 |
+
+**Keep vango unchanged.** The cached edit used 18% less CPU than stock
+ThinLTO but showed no clear wall-time win (93.9 vs 92.5 s). Both thin builds
+beat fat on elapsed time in this sample. The cached binary was 7.9% larger
+than fat. That leaves no case here for a vango implementation issue for
+external ThinLTO workspaces or a change to moq's fat-derived profiles.
+A single build per cell cannot resolve small timing differences.
+
+The cache worked. An independent inotify trace of `llvmcache-*` opens and
+renames showed 175 new objects cold, 166 opens and nine new objects after the
+edit, then 175 opens and no new objects across worktrees. Even with those
+166 hits, the edit spent 35.9 s in LLD, about as long as cold. Only the
+identical-source rebuild reduced that to 0.3 s. On an identical action,
+[vangod](../../vango/README.md) can already restore the whole executable.
+
+With one codegen unit per crate, a single large miss can still dominate
+the link. We did not time individual units or test other unit counts.
+Another 58.0 s of the cached edit fell outside the linker entirely.
+
+Five additional two-relay runs per edited binary, alternating forward and
+reverse order, all printed the expected marker. Median startup-to-marker
+latency in milliseconds (range) was 13.88 (13.78–14.92) for fat,
+14.68 (14.53–17.24) for rustc-thin and 14.86 (13.82–16.48) for cached.
+The ranges overlap. This exercise does not measure sustained throughput.
+
+**Threading probe.** We linked four separate Rust bitcode objects (each
+exporting one function, compiled with `-O -C linker-plugin-lto --emit=obj`)
+with the same bundled LLD, `-shared --threads=1 --time-trace
+--time-trace-granularity=0`. The trace showed one distinct thread ID for
+`Run ThinLTO backend thread (in-process)` with `--thinlto-jobs=1` and four
+with `--thinlto-jobs=4`. Set the ThinLTO job bound explicitly even when
+limiting the linker's other threads.

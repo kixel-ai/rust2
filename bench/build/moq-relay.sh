@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs moq-relay until the body edit's marker prints, so a body edit's time ends
-# when the changed code runs. Usage: moq-relay.sh TARGET-DIR EDITED-FILE RESULT-JSON
+# when the changed code runs. Usage: moq-relay.sh TARGET-DIR EDITED-FILE RESULT-JSON [PROFILE]
 #
 # Two relays share a cluster session over a Unix socket, with no TLS: one dials
 # the other, which then gets a SIGTERM and drains that session. The drain sends
@@ -14,7 +14,8 @@ set -euo pipefail
 # EPOCHREALTIME's decimal point is the locale's; the deadline below reads it as `.`.
 export LC_ALL=C
 
-relay=$1/debug/moq-relay file=$2 result=$3 log=${3%.json}.log
+relay=$1/${4:-debug}/moq-relay
+file=$2 result=$3 log=${3%.json}.log
 want=$(sed -n 's/.*"rust2 bench edit \([0-9]*\)".*/\1/p' "$file")
 [[ -n $want ]] || {
     echo "moq-relay.sh: $file has no body edit marker" >&2
