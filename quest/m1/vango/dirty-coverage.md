@@ -10,11 +10,7 @@ Keep ordinary selection in place and block dirty verdict reuse until dirty cover
 
 Require exact per-case reached sets against a full SanCov relink across repeated edits, new and removed callees, indirect calls and teardown. Reject truncated evidence and deliberately wrong mappings. Measure CPU and instructions including indexing on the repeated moq-net edits.
 
-## Waiting
-
-- Maintainer: Selective relinking did not show consistent CPU savings and async coverage remains unproven. Which direction should dirty coverage take?
-  - Keep ordinary selection and revisit the cost of running instrumented cases before another link optimization (Recommended) - skipping other roots saved under 1% of instructions.
-  - Continue selective relinking - first isolate the async input mismatch and demonstrate end-to-end savings.
+Decided 2026-12-20 (maintainer, /quest-run): ✅ Keep ordinary selection and revisit the cost of running instrumented cases before another link optimization — skipping other roots saved under 1% of instructions (rejected: continuing selective relinking).
 
 ## Hosts
 

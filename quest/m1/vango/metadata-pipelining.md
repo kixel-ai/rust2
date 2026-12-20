@@ -26,9 +26,8 @@ We reverted early isolated links because they left the critical dependencies in 
 
 Even immediate group readiness with fixed durations left median gaps of 2.86 and 3.54 seconds on rust2 and 1.57 and 2.66 seconds on moq (LLD and GNU respectively). In the overlap batch, Vango including its daemon retired a paired median 6.4% more instructions than Cargo on rust2 and 6.2% more on moq with LLD, versus 3.6% and 2.3% with GNU. Only LLD uses [prelinking](/vango/crates/vango/src/link/prelink.rs), but these measurements do not isolate its cost.
 
+Decided 2026-12-20 (maintainer, /quest-run): ✅ Reserve a quiet Linux window to repeat the matched stock-rustc comparison without changing grouping, binary digests, or cache keys (rejected: waiving the quiet-host requirement to accept overhead or broaden investigation).
+
 ## Waiting
 
-- Maintainer: Shared-host timing varied too much to establish cold-build parity. Should we reserve a quiet Linux window before deciding whether to accept the overhead or broaden the work?
-  - Reserve a quiet window (Recommended) - repeat the matched stock-rustc comparison without changing grouping, binary digests or cache keys.
-  - Waive the quiet-host requirement and accept the overhead - close the quest without establishing parity.
-  - Waive the quiet-host requirement and broaden the investigation - revisit cold prelinking or unified grouping and measure the impact on warm builds and cache keys.
+- Action: Reserve a quiet Linux window and repeat the matched stock-rustc comparison before closing parity.
