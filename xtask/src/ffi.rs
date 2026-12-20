@@ -289,8 +289,22 @@ fn export(repo: &Repo, driver: &Driver<'_>) -> Result<Command> {
 
 /// A staged API and the exported host must describe one source tree.
 fn write(repo: &Repo, driver: &Driver<'_>, checkout: Option<&Path>) -> Result<()> {
-	let src = Facade::Native.write(repo, checkout)?;
-	let dir = Facade::Native.dir(repo);
+	write_from(repo, driver, checkout, Facade::Native)
+}
+
+pub(crate) fn benchmark_export(repo: &Repo, checkout: &str, features: &[&str]) -> Result<()> {
+	let checkout = (!checkout.is_empty()).then(|| Path::new(checkout));
+	let features = features
+		.iter()
+		.map(|f| Feature::parse(&OsString::from(f)))
+		.collect::<Result<Vec<_>>>()?;
+	write_from(repo, &exporter(repo)?, checkout, Facade::Benchmark)?;
+	native::build(repo, &features)
+}
+
+fn write_from(repo: &Repo, driver: &Driver<'_>, checkout: Option<&Path>, facade: Facade) -> Result<()> {
+	let src = facade.write(repo, checkout)?;
+	let dir = facade.dir(repo);
 	let stamp = dir.join("source");
 	let before = if stamp.try_exists()? {
 		Some(fs::read(stamp)?)
@@ -304,19 +318,8 @@ fn write(repo: &Repo, driver: &Driver<'_>, checkout: Option<&Path>) -> Result<()
 		"--out",
 		"target/export/moq",
 	]);
-	let staged = repo.root().join("ffi/target/moq-api");
-	if staged.try_exists()? {
-		let mut apis = crate::files(&staged, "json")?;
-		apis.sort();
-		for api in apis {
-			if before.is_none() || fs::read(api.with_extension("source")).ok().as_ref() != before.as_ref() {
-				return Err(Error::msg(format!(
-					"{} was staged from other sources: stage it again with just ffi moq-api or delete it",
-					api.display()
-				)));
-			}
-			cmd.arg("--with").arg(api);
-		}
+	for api in staged_apis(&repo.root().join("ffi/target/moq-api"), facade, before.as_deref())? {
+		cmd.arg("--with").arg(api);
 	}
 	run(&mut cmd)?;
 	if before.is_some() && before != moq::source(repo, &src, &dir)? {
@@ -326,6 +329,25 @@ fn write(repo: &Repo, driver: &Driver<'_>, checkout: Option<&Path>) -> Result<()
 		));
 	}
 	Ok(())
+}
+
+fn staged_apis(dir: &Path, facade: Facade, source: Option<&[u8]>) -> Result<Vec<PathBuf>> {
+	// moq-api stages only Native. The benchmark's extra export gives it
+	// a different source stamp even for the same MoQ checkout.
+	if facade != Facade::Native || !dir.try_exists()? {
+		return Ok(Vec::new());
+	}
+	let mut apis = crate::files(dir, "json")?;
+	apis.sort();
+	for api in &apis {
+		if source.is_none() || fs::read(api.with_extension("source")).ok().as_deref() != source {
+			return Err(Error::msg(format!(
+				"{} was staged from other sources: stage it again with just ffi moq-api or delete it",
+				api.display()
+			)));
+		}
+	}
+	Ok(apis)
 }
 
 // The C and surface checks consume only this host's export. Never merge

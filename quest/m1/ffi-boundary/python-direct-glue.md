@@ -9,7 +9,7 @@ Non-goals: switching records to disposable Rust-backed handles, replacing `array
 ## Plan
 
 Decided 2026-12-14 (maintainer, `/quest-plan` in `rust2`):
-- ✅ **Bypass the C ABI in `rust2-py` directly** after `std_ref` migration (matching `node-native-api.md`'s sequencing so only `std_ref` is implemented; rejected: spiking first; keeping the C ABI under Python with incremental fixes only).
+- ✅ **Bypass the C ABI in `rust2-py` directly** after `std_ref` migration (matching the Node-API binding's sequencing so only `std_ref` is implemented; rejected: spiking first; keeping the C ABI under Python with incremental fixes only).
 - ✅ **Keep records as value types (no `close()`/disposal):** implement records as C extension value structs (`PyTypeObject`, like `_n.Value`) holding converted values directly with cached `tp_alloc` and struct-offset getters/setters rather than `PyObject_GenericSetAttr`, relying on `Ref[Record]` for lazy zero-copy borrowed reads (rejected: moving records to disposable Rust-backed lazy-getter handles).
 
 Implementation:

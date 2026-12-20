@@ -14,7 +14,7 @@
 //! function's in camel case.
 //!
 //! Each call reads and writes linear memory at the layouts C's wasm32 ABI gives the C
-//! header's structs, which `rust2-js` computes, and passes each by that ABI: a struct
+//! header's structs, computed here, and passes each by that ABI: a struct
 //! of one scalar as the scalar, any other through a pointer to a copy, and one returned
 //! through a pointer the caller passes first. What JavaScript implements, a trait, a closure,
 //! a waker, a future, or a reader, is a C function the module imports from `rust2`, whose
@@ -29,12 +29,14 @@
 
 use rust2_c::abi::Abi;
 use rust2_ir::Package;
-use rust2_js::{Binding, GLUE, Mode, Output, emit};
+use rust2_js::{GLUE, Output};
+mod emit;
+pub use emit::entry;
 
 #[cfg(test)]
 mod test;
 
-/// The TypeScript runtime shared with Node through its platform-specific regions.
+/// The TypeScript runtime for the Web binding.
 pub const RUNTIME: &str = include_str!("../runtime/rt.ts");
 
 /// The Rust runtime the crate's `web` feature builds.
@@ -207,25 +209,18 @@ pub fn generate(abi: &Abi<'_>, facade: &Package, contract: u64, kio: Option<&str
 		Some(_) => &[GLUE_RUNTIME, CLOCK_RUNTIME],
 		None => &[GLUE_RUNTIME],
 	};
-	emit(
+	emit::emit(
 		abi,
 		facade,
 		contract,
-		Binding {
-			mask: abi
-				.api
-				.targets
-				.iter()
-				.enumerate()
-				.filter(|(i, t)| *i == web || *t == &reduced)
-				.fold(0, |mask, (i, _)| mask | 1 << i),
-			runtime: RUNTIME.to_owned(),
-			runtimes,
-			mode: Mode::Web {
-				target: TARGET,
-				glue: &|space, rust| glue(space, rust, kio),
-			},
-		},
+		abi.api
+			.targets
+			.iter()
+			.enumerate()
+			.filter(|(i, t)| *i == web || *t == &reduced)
+			.fold(0, |mask, (i, _)| mask | 1 << i),
+		runtimes,
+		kio,
 	)
 	.map(Some)
 }

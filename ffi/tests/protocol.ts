@@ -11,7 +11,6 @@
 // but an await's, so a future progresses only as the script awaits.
 
 import * as api from "./web/index.ts";
-import * as rt from "./web/rt.ts";
 import * as std from "@rust2/std";
 import * as Counter from "./web/Counter.ts";
 import * as Draft from "./web/Draft.ts";
@@ -63,7 +62,7 @@ function status(e: unknown): string {
 const show = (v: std.u64 | number | boolean) =>
 	typeof v === "boolean" ? (v ? "1" : "0") : typeof v === "number" ? String(v) : std.u64ToBig(v).toString();
 
-type Value = rt.Handle<any> | std.Ref<any> | std.Call<std.u64 | number>;
+type Value = std.Ref<unknown> | std.Call<std.u64 | number>;
 
 async function run(text: string): Promise<string> {
 	const lines = text.split("\n").filter((line) => line !== "");

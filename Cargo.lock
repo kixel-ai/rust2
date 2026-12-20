@@ -2672,7 +2672,6 @@ dependencies = [
  "rust2-c",
  "rust2-ir",
  "rust2-js",
- "rust2-wasm",
 ]
 
 [[package]]

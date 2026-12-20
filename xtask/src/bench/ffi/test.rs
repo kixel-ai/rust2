@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn node_size_includes_modules_and_runtime_but_measures_the_addon_separately() {
+	let files = [
+		"node/index.js",
+		"node/Frame.d.ts",
+		"js/runtime/std.ts",
+		"node/moq.node",
+		"node/package.json",
+	];
+	let sources: Vec<_> = files
+		.into_iter()
+		.filter(|p| report::node_source(Path::new(p)))
+		.collect();
+	assert_eq!(sources, files[..3]);
+}
+
+#[test]
 fn unavailable_cpu_samples_do_not_hide_wall_throughput() {
 	let dir = tempfile::tempdir().unwrap();
 	let path = dir.path();

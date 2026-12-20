@@ -4,7 +4,6 @@
 // every unmarked line must typecheck cleanly.
 
 import * as api from "./web/index.ts";
-import * as rt from "./web/rt.ts";
 import * as std from "@rust2/std";
 import * as Book from "./web/Book.ts";
 import * as Counter from "./web/Counter.ts";
@@ -59,13 +58,13 @@ export function handleSubtyping(book: Book.Book, counter: Counter.Counter, shelf
 	// @ts-expect-error RefMut<Counter> cannot be consumed by intoLabel
 	Counter.intoLabel(counterMut, undefined);
 
-	// Distinct handle brands are incompatible, and a bare `rt.Handle` (default `string`) is not assignable to any branded handle.
+	// Distinct handle brands are incompatible, and an unbranded owned value is not assignable to any branded handle.
 	// @ts-expect-error Shelf is not assignable to Ref<Book>
 	Book.pages(shelf);
 	// @ts-expect-error Ref<Shelf> is not assignable to Ref<Book>
 	const _wrongRef: std.Ref<Book.Book> = shelf;
-	const bareHandle = shelf as unknown as rt.Handle;
-	// @ts-expect-error bare rt.Handle (brand `string`) is not assignable to Ref<Book>
+	const bareHandle = shelf as unknown as std.Owned<unknown>;
+	// @ts-expect-error an unbranded owned value is not assignable to Ref<Book>
 	Book.pages(bareHandle);
 
 	void [_pages, _r, _rm, _owned, _reborrowed, _badMut, _sum, _wrongRef];

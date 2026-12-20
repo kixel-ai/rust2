@@ -94,6 +94,9 @@ function num(v: std.u64): number {
 
 const U64_MAX = std.u64FromBig(0xffffffffffffffffn);
 
+const pathFrom = rt.pathFrom;
+const pathText = rt.pathText;
+const memorySize = () => rt.mem().buffer.byteLength;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const enc = (text: string) => encoder.encode(text);
@@ -575,8 +578,10 @@ export function checks(): void {
 
 	check(`${std.i64ToBig(api.FAR)}` === "9223372036854775807", "a constant past a safe integer keeps its type");
 	// Only Rust makes an opaque value: a caller's throws, and so does a lookalike passed in.
+	// #region web-opaque
 	const Forged = rt.Opaque as unknown as new (bytes: Uint8Array) => Moment.Moment;
 	throws(() => new Forged(new Uint8Array(16)), TypeError, "a caller's opaque value");
+	// #endregion web-opaque
 	throws(() => Moment.millis({ bytes: new Uint8Array(16) } as unknown as Moment.Moment), RangeError, "a lookalike");
 	// A draft borrows its ledger exclusively: the ledger refuses any other use meanwhile.
 	const ledger = Ledger.new();
@@ -1530,6 +1535,9 @@ async function byteFields(): Promise<void> {
 	for (const full of [false, true]) {
 		const fields = api.byteFields(full);
 		const { payload, extra, parts, item } = fields;
+		check(fields.parts === parts && fields.payload === payload, "repeated record reads preserve identity");
+		check(Object.keys(fields).join() === "payload,extra,parts,item", "record fields enumerate in order");
+		check(JSON.stringify({ ...fields }) === JSON.stringify(fields), "record spread preserves serialization");
 		if (item.tag !== "Data" || !extra) throw new Error("missing bytes");
 		const values = [payload, extra, parts[0]!, item._0];
 		for (const value of values) {
@@ -1559,18 +1567,16 @@ async function byteFields(): Promise<void> {
 			check(!std.bytesIsLent(p) && p.at(0) === 37, "a callback receives a copy");
 			if (nested === undefined || nested === std.None) throw new Error("missing nested bytes");
 			kept = nested.value;
-			// Exercise the direct return writer inside out(), outside the slot setter's frame.
-			const dst = rt.alloc(24, 8); // Three words on either target.
-			rt.copiedBytes(dst, independent);
-			const result = rt.returnedBytes(dst);
+			// A nested native call must transfer its result before releasing its inputs.
+			const result = api.nextPacket({ seq: 1, payload: independent }).payload;
 			check(result.at(0) === 37, "a callback result owns its bytes");
 			close(result);
 			const before = api.dropped();
 			const token = api.tokenBytes(7, 129);
-			rt.copiedBytes(dst, token);
+			const shared = api.nextPacket({ seq: 1, payload: token }).payload;
 			close(token);
 			check(api.dropped() === before, "the callback result keeps the original buffer");
-			close(rt.returnedBytes(dst));
+			close(shared);
 			check(api.dropped() === before + 1, "no callback hold survives the result");
 			return p.length + kept.length;
 		});
@@ -1807,7 +1813,7 @@ function memoryLending(): void {
 		lending = api.dropped() === dropped;
 		check(kept.length < 1000, "lent bytes copy past a quarter of memory");
 	}
-	check((kept.length - 1) << 20 <= rt.mem().buffer.byteLength / 4, "at most a quarter of memory is lent");
+	check((kept.length - 1) << 20 <= memorySize() / 4, "at most a quarter of memory is lent");
 	let before = api.dropped();
 	for (const b of kept) close(b);
 	check(api.dropped() === before + kept.length - 1, "disposing frees each lent");
@@ -1863,7 +1869,7 @@ export function bounds(): void {
 	check(String(api.sameString(std.str("\u{1f600}é\u{10ffff}"))) === "\u{1f600}é\u{10ffff}", "a pair of surrogates");
 	check(String(api.sameString(std.str("\u{feff}hi"))) === "\u{feff}hi", "a leading U+FEFF is text");
 	check(String(api.sameString(std.strFromUtf8(enc("\u{feff}é")))) === "\u{feff}é", "text of UTF-8");
-	check(rt.pathText(api.samePath(rt.pathFrom("\u{feff}a"))) === "\u{feff}a", "a path's leading U+FEFF is text");
+	check(pathText(api.samePath(pathFrom("\u{feff}a"))) === "\u{feff}a", "a path's leading U+FEFF is text");
 	for (const lone of ["\ud800", "a\udc00", "\udbff\ud800", "\udc00\ud800", "é\ud800"]) {
 		throws(() => std.str(lone), RangeError, `a lone surrogate in ${[...lone].map((u) => u.charCodeAt(0))}`);
 	}
@@ -1902,7 +1908,7 @@ export function bounds(): void {
 	throws(() => std.strUtf8Into(copied, new Uint8Array(8), 1.5), RangeError, "a Str's UTF-8 at a fractional offset");
 	throws(() => std.strUtf8Into(copied, [0, 0, 0] as unknown as Uint8Array, 0), TypeError, "a Str's UTF-8 into an array");
 	throws(() => std.strUtf8Length({} as std.Str), TypeError, "the length of a stand-in for text");
-	throws(() => rt.pathFrom("\udc00"), RangeError, "a path of a lone surrogate");
+	throws(() => pathFrom("\udc00"), RangeError, "a path of a lone surrogate");
 	// A `NonZero` is checked as it is made, and its width where a call takes it.
 	for (const zero of [0, -0, { hi: 0, lo: 0 }, { hi: 0, w2: 0, w1: 0, lo: 0 }]) {
 		throws(() => std.nonZero(zero as std.u64), RangeError, `${JSON.stringify(zero)} is no NonZero`);
@@ -1972,8 +1978,8 @@ export function bounds(): void {
 	const stray = { bytes: bytes(0xed, 0xa0, 0x80) };
 	const back = api.samePath(stray);
 	check(back.bytes.length === 3 && [...back.bytes].every((b, i) => b === stray.bytes[i]), "a path that is not UTF-8");
-	check(rt.pathText(back) === "\ufffd\ufffd\ufffd", "a path's text replaces what is not UTF-8");
-	check(rt.pathText(rt.pathFrom("a/é")) === "a/é", "a UTF-8 path as text");
+	check(pathText(back) === "\ufffd\ufffd\ufffd", "a path's text replaces what is not UTF-8");
+	check(pathText(pathFrom("a/é")) === "a/é", "a UTF-8 path as text");
 	// Each invalid lead or broken sequence is replaced as Rust's `from_utf8_lossy` does: by
 	// one U+FFFD for its longest valid prefix, never consuming the byte after it.
 	for (const [path, text] of [
@@ -1987,7 +1993,7 @@ export function bounds(): void {
 		[bytes(0xe2, 0x82, 0x61), "\ufffda"],
 		[bytes(0xf0, 0x9f, 0x98, 0x80), "\u{1f600}"],
 	] as const) {
-		check(rt.pathText({ bytes: path }) === text, `a path of ${[...path]} as text`);
+		check(pathText({ bytes: path }) === text, `a path of ${[...path]} as text`);
 	}
 
 	// An address is its family's octets, and a port, flow label, and scope their ranges.
@@ -2069,10 +2075,10 @@ let growth = 0;
 /** Grow memory from a call into JavaScript, by asking Rust for more bytes than it has free:
  * at first as many as memory holds, then a MiB more each time. */
 function grow(): void {
-	const was = rt.mem().buffer.byteLength;
+	const was = memorySize();
 	growth = Math.max(growth + (1 << 20), was);
 	check(api.tokenBytes(2, growth).length === growth, "the bytes asked for");
-	check(rt.mem().buffer.byteLength > was, "the call grew memory");
+	if (was) check(memorySize() > was, "the call grew memory");
 }
 
 /** What a callback or closure is lent, bytes or text, reads the same once it grows memory,

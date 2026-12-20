@@ -4,8 +4,8 @@
 // and, on Node, the process's CPU time, its own threads included; a browser has no clock of
 // that, so it prints NaN. Its arguments are the module's path, which bench/browser.ts's page
 // serves in a browser, and on Node, moq/bench/hooks-node.c's addon, under Valgrind
-// for swole, which then counts one round. `just ffi bench` runs it over the Node binding's
-// addon too, its imports and load rewritten.
+// for swole, which then counts one round. The Node-API program imports the eager
+// addon and substitutes the native field round trip for Web's internal conversions.
 
 import * as api from "./web/index.ts";
 import * as BroadcastInfo from "./web/BroadcastInfo.ts";
@@ -62,6 +62,13 @@ function per(start: Span, calls = n): Span {
 
 const addon = process.argv[3];
 const hooks = addon === undefined ? undefined : process.getBuiltinModule("node:module").createRequire(import.meta.url)(addon);
+
+// The Web benchmark receives its wasm module as argv[2]. The Node benchmark has a
+// separate entry point and therefore never evaluates this branch.
+if (process.argv[2] !== undefined) {
+	const { readFileSync } = process.getBuiltinModule("node:fs");
+	await api.load(readFileSync(process.argv[2]));
+}
 
 /**
  * The garbage collector, which `--expose-gc` exposes. Under Valgrind each case starts with
@@ -210,7 +217,7 @@ async function readyRead(broadcast: BroadcastProducer.BroadcastProducer, size: n
 function readBack(source: FrameFrame.FrameFrame): std.Bytes {
 	const m = rt.enter();
 	try {
-		// Timestamp, three buffer words, and Instant, sized for the larger (Node) layout.
+		// Room for the timestamp, buffer and Instant in the Web frame.
 		const p = rt.alloc(48, 8);
 		glue.w_frame_Frame(p, source, true);
 		rt.shareAll();
@@ -285,7 +292,8 @@ async function round(): Promise<Map<string, Span>> {
 
 	start = begin();
 	for (let i = 0; i < n; i++) {
-		TrackProducer.info(track)[Symbol.dispose]();
+		// info lends its result. Match the C benchmark's owned return and free.
+		TrackInfo.clone(TrackProducer.info(track))[Symbol.dispose]();
 	}
 	out.set("object", end(start, "object"));
 
@@ -443,8 +451,6 @@ function replay(): void {
 // Under Valgrind, one round, which prints nothing: swole counts each case.
 measured = hooks?.init("ffi/moq/bench/export.ts::ts") ?? false;
 if (measured) replay();
-const { readFileSync } = process.getBuiltinModule("node:fs");
-await api.load(readFileSync(process.argv[2]!));
 const created = ClockInstant.ZERO();
 if (measured) {
 	if (gc === undefined) throw new Error("under Valgrind, Node runs with --expose-gc");

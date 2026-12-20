@@ -319,6 +319,14 @@ fn strip_wasm(bytes: &[u8]) -> Result<Vec<u8>> {
 	Ok(out)
 }
 
+fn js_module(path: &Path) -> bool {
+	path.extension().is_some_and(|ext| ext == "js") || path.to_string_lossy().ends_with(".d.ts")
+}
+
+pub(super) fn node_source(path: &Path) -> bool {
+	js_module(path) || path.ends_with("js/runtime/std.ts")
+}
+
 fn sizes(repo: &Repo, md: &mut String, sample: &mut Sample) -> Result<()> {
 	let dir = repo.root().join("ffi");
 	let export = dir.join("target/export/moq");
@@ -335,7 +343,7 @@ fn sizes(repo: &Repo, md: &mut String, sample: &mut Sample) -> Result<()> {
 		("Python", "python/moq.py", "src/python"),
 		("Swift", "swift @swift/runtime/std.swift", ""),
 		("Go", "go", ""),
-		("Node", "node @js/runtime/std.ts", "src/node @std/node.rs @std/relay.rs"),
+		("Node", "node @js/runtime/std.ts", "src/node @std/relay.rs"),
 		("TypeScript", "web @js/runtime/std.ts", "src/lib.rs src/web"),
 	] {
 		let root = if lang == "TypeScript" { &web } else { &export };
@@ -349,7 +357,8 @@ fn sizes(repo: &Repo, md: &mut String, sample: &mut Sample) -> Result<()> {
 		let mut ours = paths(bindings)?;
 		ours.retain(|p| match lang {
 			"Kotlin" => !p.starts_with(root.join("kotlin/rust2")),
-			"Node" | "TypeScript" => ts(p),
+			"Node" => node_source(p),
+			"TypeScript" => ts(p),
 			_ => true,
 		});
 		let [raw, gzip, _] = compressed(&ours, false)?;
@@ -435,7 +444,7 @@ fn sizes(repo: &Repo, md: &mut String, sample: &mut Sample) -> Result<()> {
 		.arg(format!("--outfile={}", bundle.display())))?;
 	let mut package = files(&[web.join("web")])?;
 	let modules = package.iter().filter(|p| ts(p)).cloned().collect::<Vec<_>>();
-	package.retain(|p| p.extension().is_some_and(|s| s == "js") || p.to_string_lossy().ends_with(".d.ts"));
+	package.retain(|p| js_module(p));
 	for (label, paths) in [
 		("`moq.wasm`, stripped".to_owned(), vec![stripped]),
 		(format!("the TypeScript, {} modules", modules.len()), modules),

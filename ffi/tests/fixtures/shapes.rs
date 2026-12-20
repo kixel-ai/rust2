@@ -3088,12 +3088,20 @@ func failed[A, B any](f func(A) B, err error) B {
 
 ";
 
-/// The web driver, run by Node over the module the export's `web` feature builds, which it
-/// loads from `RUST2_WASM`: each digest, a `u64`, in decimal.
-fn web(built: &Built, calls: &[Call]) -> String {
+/// Both drivers use the same public helper names. Discover those names in Web's
+/// generated calls, then type-check Node's driver against its own declarations.
+fn typescript(built: &Built, calls: &[Call], language: &str) -> String {
 	let web_dir = built.out().join("web");
-	let source = std::fs::read_to_string(web_dir.join("index.ts")).unwrap();
-	let header = std::fs::read_to_string(built.out().join("include").join("shapes.h")).unwrap();
+	let source = std::fs::read_to_string(built.out().join(language).join("index.d.ts")).unwrap();
+	// A declaration can span several lines when an argument is a record.
+	// Read through the final parameter even when an earlier one contains fields.
+	let signatures: std::collections::BTreeMap<_, _> = source
+		.split("export declare function ")
+		.skip(1)
+		.map(|decl| decl.split_once('(').unwrap())
+		.collect();
+	let prefix = built.name();
+	let header = std::fs::read_to_string(built.out().join("include").join(format!("{prefix}.h"))).unwrap();
 
 	// Map C helper symbol (`shapes_<stem>_{as,into}_{ref,mut}` / `_clone_ref`) to `(module, fn_name)`.
 	let mut helpers: std::collections::BTreeMap<String, (String, String)> = std::collections::BTreeMap::new();
@@ -3175,13 +3183,13 @@ fn web(built: &Built, calls: &[Call]) -> String {
 		let label = call.label();
 		let u = |seed: u64| format!("std.u64FromBig({seed}n)");
 		let make = |seed: u64| format!("s.make{n}({})", u(seed));
-		let digest_decl = declaration(&source, &format!("digest{n}("));
+		let digest_decl = signatures[format!("digest{n}").as_str()];
 		let digest_strict_ref = digest_decl.contains("v: std.Ref<")
 			|| digest_decl.contains("v: std.Slice<")
 			|| digest_decl.contains("v: std.ReadonlyBytes")
 			|| digest_decl.contains("v: std.StrRef");
 		let digest_helper = if digest_strict_ref {
-			c_ref_stem(&format!("shapes_digest_{n}_ref"), "v")
+			c_ref_stem(&format!("{prefix}_digest_{n}_ref"), "v")
 				.and_then(|stem| use_helper(&stem, &["as_ref", "into_ref"]))
 		} else {
 			None
@@ -3218,11 +3226,11 @@ fn web(built: &Built, calls: &[Call]) -> String {
 			Kind::Swap => {
 				// Mutable containers use `std.Place<T>`, non-container values use `RefMut<T>` via
 				// `asMut`/`intoMut`, and objects pass directly as owned handles.
-				let declared = declaration(&source, &format!("swap{n}("));
+				let declared = signatures[format!("swap{n}").as_str()];
 				if declared.contains("v: std.Place<") {
 					let mut v = make(seed);
 					if declared.contains("v: std.Place<Uint8Array")
-						&& declaration(&source, &format!("make{n}(")).contains("): std.Bytes")
+						&& signatures[format!("make{n}").as_str()].contains("): std.Bytes")
 					{
 						v.push_str("?.slice()");
 					}
@@ -3232,7 +3240,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 						u(other),
 						digest("v.v")
 					);
-				} else if let Some(stem) = c_ref_stem(&format!("shapes_swap_{n}_ref"), "v")
+				} else if let Some(stem) = c_ref_stem(&format!("{prefix}_swap_{n}_ref"), "v")
 					&& let Some(h_mut) = use_helper(&stem, &["as_mut", "into_mut"])
 				{
 					let digest_accepts_ref = digest_decl.contains("std.Ref<") || digest_decl.contains("std.Slice<");
@@ -3261,13 +3269,13 @@ fn web(built: &Built, calls: &[Call]) -> String {
 				continue;
 			}
 			Kind::Pair => {
-				let pair_decl = declaration(&source, &format!("pair{n}("));
+				let pair_decl = signatures[format!("pair{n}").as_str()];
 				let pair_strict_ref = pair_decl.contains("b: std.Ref<")
 					|| pair_decl.contains("b: std.Slice<")
 					|| pair_decl.contains("b: std.ReadonlyBytes")
 					|| pair_decl.contains("b: std.StrRef");
 				let pair_helper = if pair_strict_ref {
-					c_ref_stem(&format!("shapes_pair_{n}_ref"), "b")
+					c_ref_stem(&format!("{prefix}_pair_{n}_ref"), "b")
 						.and_then(|stem| use_helper(&stem, &["as_ref", "into_ref"]))
 				} else {
 					None
@@ -3311,14 +3319,20 @@ fn web(built: &Built, calls: &[Call]) -> String {
 		};
 		let _ = writeln!(body, "print(`{label} ${{dec({value})}}`);");
 	}
+	let (ext, load) = match language {
+		"node" => ("js", ""),
+		"web" => (
+			"ts",
+			"await s.load(process.getBuiltinModule(\"node:fs\").readFileSync(process.env.RUST2_WASM!));",
+		),
+		_ => unreachable!(),
+	};
 	let imports: String = imports_set
 		.borrow()
 		.iter()
-		.map(|m| format!("import * as {m} from \"./web/{m}.ts\";\n"))
+		.map(|m| format!("import * as {m} from \"./{language}/{m}.{ext}\";\n"))
 		.collect();
-	format!(
-		"{WEB_HEAD}{imports}\nawait s.load(process.getBuiltinModule(\"node:fs\").readFileSync(process.env.RUST2_WASM!));\n\n{body}"
-	)
+	format!("import * as s from \"./{language}/index.{ext}\";\n{TS_HEAD}{imports}\n{load}\n\n{body}")
 }
 
 /// How many options deep the Rust type `ty` is, through the boxes the binding sees through.
@@ -3336,10 +3350,9 @@ fn options(mut ty: &str) -> usize {
 	}
 }
 
-/// The web driver's head: what it imports, and Node's globals, which the binding's types
+/// The TypeScript driver's head: what it imports, and Node's globals, which the binding's types
 /// leave out.
-const WEB_HEAD: &str = "import * as std from \"@rust2/std\";
-import * as s from \"./web/index.ts\";
+const TS_HEAD: &str = "import * as std from \"@rust2/std\";
 
 declare const process: {
 	readonly env: Record<string, string | undefined>;
@@ -3518,29 +3531,30 @@ fn round_trip(built: &Built, language: &str) {
 			step.compile(super::go(&module, &["build", "-o"]).arg(&exe));
 			run(&mut Command::new(&exe))
 		}
-		"web" => {
-			let module = built.web();
+		"web" | "node" => {
+			let binding = dir.join(language);
+			let mut node = Command::new("node");
+			if language == "web" {
+				node.env("RUST2_WASM", built.web());
+				step::mirror(&built.out().join(language), &binding);
+			} else {
+				super::node_addon(built.out(), &built.targets.join("glue-node"), &binding, &name);
+			}
 			let main = dir.join("main.ts");
-			step::mirror(&built.out().join("web"), &dir.join("web"));
 			super::install_std(&dir);
-			step::write(&main, web(built, calls));
-			// Type-checked as a caller's project would be, then run by Node.
+			step::write(&main, typescript(built, calls, language));
 			let config = dir.join("tsconfig.json");
 			step::write(&config, super::TSCONFIG.replace("\"api.ts\"", "\"main.ts\""));
 			let checked = dir.join("checked");
-			let web = dir.join("web");
 			let std = dir.join("node_modules").join("@rust2").join("std");
 			let step = Step {
 				tests: &crate::TESTS,
 				stamp: &step::stamp(&checked),
-				reads: &[&main, &web, &config, &std],
+				reads: &[&main, &binding, &config, &std],
 				writes: &[],
 			};
 			step.compile(Command::new("tsc").arg("-p").arg(&dir));
-			run(Command::new("node")
-				.arg("main.ts")
-				.current_dir(&dir)
-				.env("RUST2_WASM", module))
+			run(node.arg("main.ts").current_dir(&dir))
 		}
 		_ => unreachable!("no driver for {language}"),
 	};
@@ -3638,7 +3652,7 @@ macro_rules! languages {
 	};
 }
 
-languages!(c, cpp, kotlin, python, swift, go, web);
+languages!(c, cpp, kotlin, python, swift, go, web, node);
 
 /// A Go parameter list's parameters, split at the commas outside any brackets, as a generic
 /// type's arguments hold commas of their own.

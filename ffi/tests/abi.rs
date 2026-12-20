@@ -80,19 +80,11 @@ const OPAQUE: [(&str, &str); 4] = [
 
 /// The private constants a binding hard-codes, by file and name, which the snapshot holds
 /// beside every `pub` one. A private constant apart from these is the runtime's own.
-const WIRE: [(&str, &str); 7] = [
+const WIRE: [(&str, &str); 3] = [
 	// A `Bound`'s kinds.
 	("lib.rs", "UNBOUNDED"),
 	("lib.rs", "INCLUDED"),
 	("lib.rs", "EXCLUDED"),
-	// rt.ts's `u64Big` and `i64Big`, by their import's index.
-	("node.rs", "WIDE"),
-	// Whether a `u64` crosses to JavaScript as a number or as std.ts's `{ hi, lo }`.
-	("node.rs", "MAX_SAFE"),
-	// The tokens rt.node.ts takes in each block the addon hands it.
-	("node.rs", "TOKENS"),
-	// What rt.node.ts's `PROTOCOL` checks the addon's natives against.
-	("node.rs", "PROTOCOL"),
 ];
 
 #[test]
@@ -307,9 +299,12 @@ fn snapshot_sees_a_discriminant() {
 #[test]
 fn snapshot_sees_a_constant() {
 	// A private one a binding hard-codes, and any `pub` one, but no other private one.
-	assert!(changes_in("node.rs", "const WIDE: u32 = 0;", "const WIDE: u32 = 4;"));
-	assert!(!changes("const WIDE: u32 = 0;", "const WIDE: u32 = 4;"));
-	assert!(!changes_in("node.rs", "const SPIN: u64 = 20;", "const SPIN: u64 = 50;"));
+	assert!(changes("const INCLUDED: u32 = 0;", "const INCLUDED: u32 = 4;"));
+	assert!(!changes_in(
+		"relay.rs",
+		"const SPIN: u64 = 20;",
+		"const SPIN: u64 = 50;"
+	));
 	assert!(changes(
 		"pub mod node { pub const RUN: i64 = 2; }",
 		"pub mod node { pub const RUN: i64 = 3; }"

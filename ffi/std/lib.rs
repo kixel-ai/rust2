@@ -58,9 +58,7 @@ pub fn derived() -> usize {
 #[cfg(test)]
 pub use lend::{jam as jam_nodes, pooled};
 #[cfg(feature = "node")]
-pub mod node;
-#[cfg(feature = "node")]
-mod relay;
+pub mod relay;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
 use thread::Dropped;
@@ -217,21 +215,23 @@ pub fn status_holder_ptr() -> *const c_char {
 
 /// The [`status_holder`] a call lent to another thread leaves there, which the lending
 /// thread takes as its own with the status the call wrote.
-pub(crate) struct Carry(AtomicPtr<c_char>);
+#[derive(Default)]
+pub struct Carry(AtomicPtr<c_char>);
 
 impl Carry {
-	pub(crate) const fn new() -> Self {
+	/// Start with no borrow holder.
+	pub const fn new() -> Self {
 		Self(AtomicPtr::new(std::ptr::null_mut()))
 	}
 
 	/// Keep this thread's holder: on the thread that ran the call, before it tells the
 	/// lending thread the call returned.
-	pub(crate) fn keep(&self) {
+	pub fn keep(&self) {
 		self.0.store(HOLDER.get().cast_mut(), Ordering::Relaxed);
 	}
 
 	/// Make the kept holder this thread's: on the lending thread, once told.
-	pub(crate) fn give(&self) {
+	pub fn give(&self) {
 		HOLDER.set(self.0.load(Ordering::Relaxed));
 	}
 }
@@ -1836,11 +1836,11 @@ fn exit_thread() {
 /// worker it lent a call to or a home its call waits on: the address of this, on its stack,
 /// which no thread's own id slot shares and which is even. A borrow taken under it ends within the call that made it, so before it.
 #[derive(Default)]
-pub(crate) struct Stand(u16);
+pub struct Stand(u16);
 
 impl Stand {
 	/// Its id, which stays its own while it is neither moved nor dropped.
-	pub(crate) fn id(&self) -> usize {
+	pub fn id(&self) -> usize {
 		std::ptr::from_ref(&self.0) as usize
 	}
 }

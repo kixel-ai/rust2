@@ -1,20 +1,6 @@
 use super::*;
 use rust2_ir::ir::Literal;
 
-/// Node's runtime checks the protocol of the rust2-std it was written beside.
-#[test]
-fn node_protocol_matches_std() {
-	let declared = |source: &str, decl: &str| -> u32 {
-		let at = source.find(decl).unwrap_or_else(|| panic!("no `{decl}`")) + decl.len();
-		let digits: String = source[at..].chars().take_while(char::is_ascii_digit).collect();
-		digits.parse().unwrap()
-	};
-	assert_eq!(
-		declared(NODE_RUNTIME, "\nconst PROTOCOL = "),
-		declared(STD, "\nconst PROTOCOL: u32 = ")
-	);
-}
-
 /// Node serves each 64-bit little-endian target, and no 32-bit pointer ABI of a 64-bit one.
 #[test]
 fn node_targets() {
@@ -92,8 +78,8 @@ fn node_constant_on_some_targets() {
 	let output = generate(&Abi::new(&api, "ns"), &facade, 0)
 		.unwrap()
 		.expect("a target Node serves");
-	let index = &output.files.iter().find(|(name, _)| name == "index.ts").unwrap().1;
-	assert!(index.contains("export const BOTH: boolean = true;"), "{index}");
+	let index = &output.files.iter().find(|(name, _)| name == "index.js").unwrap().1;
+	assert!(index.contains("export const BOTH = true;"), "{index}");
 	// On one of them alone.
 	api.constants.push(constant("WIDE", 0b101));
 	let err = generate(&Abi::new(&api, "ns"), &facade, 0)

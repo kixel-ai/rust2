@@ -221,19 +221,18 @@ pub(crate) fn emit(t: &Transcript, binding: Binding) -> String {
 	};
 	mutated(&t.steps, t, &e.held, &mut e.mutated, &mut e.mutated_refs);
 	let body = e.steps(&t.steps);
-	let dir = match binding {
-		Binding::Web => "web",
-		Binding::Node => "node",
+	let (dir, ext) = match binding {
+		Binding::Web => ("web", "ts"),
+		Binding::Node => ("node", "js"),
 	};
 	let mut out = format!(
 		"// Generated from fixtures/api/examples/transcript.rs by tests/fixtures/transcript.\n\n\
-		import * as api from \"./{dir}/index.ts\";\n\
-		import * as rt from \"./{dir}/rt.ts\";\n\
+		import * as api from \"./{dir}/index.{ext}\";\n\
 		import * as std from \"@rust2/std\";\n\
 		import * as hook from \"./api.ts\";\n",
 	);
 	for module in &e.modules {
-		let _ = writeln!(out, "import * as {module} from \"./{dir}/{module}.ts\";");
+		let _ = writeln!(out, "import * as {module} from \"./{dir}/{module}.{ext}\";");
 	}
 	out.push_str(PRELUDE);
 	out.push_str("\nexport async function script(): Promise<void> {\n\ttry {\n");
@@ -1095,7 +1094,7 @@ impl Emitter<'_> {
 			Kind::Float(f) => float(*f),
 			Kind::Char(c) => format!("std.charCode(0x{:x})", *c as u32),
 			Kind::Str(s) => match unref(&e.ty).base() {
-				Type::Path | Type::PathBuf => format!("rt.pathFrom({})", string(s)),
+				Type::Path | Type::PathBuf => format!("{{ bytes: {} }}", bytes(s.as_bytes())),
 				_ => format!("std.str({})", string(s)),
 			},
 			Kind::Bytes(b) if *unref(&e.ty).base() == Type::Bytes => format!("std.bytes({})", bytes(b)),

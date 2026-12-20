@@ -9,7 +9,7 @@ Non-goals: switching Kotlin records from `data class` value types to disposable 
 ## Plan
 
 Decided 2026-12-14 (maintainer, `/quest-plan` in `rust2`):
-- ✅ **Bypass the C ABI in `rust2-kt` directly** after `std_ref` migration (matching `node-native-api.md`'s sequencing so only `std_ref` is implemented; rejected: spiking first; keeping the C ABI under Kotlin with incremental fixes only).
+- ✅ **Bypass the C ABI in `rust2-kt` directly** after `std_ref` migration (matching the Node-API binding's sequencing so only `std_ref` is implemented; rejected: spiking first; keeping the C ABI under Kotlin with incremental fixes only).
 - ✅ **Keep records as Kotlin `data class` value types (no `close()`/disposal):** pass/return flat records via scalar JNI parameters / TLS direct `ByteBuffer` without `__Writer` allocations or JNI `__return` upcalls, relying on `Ref<Record>` for lazy zero-copy borrowed reads (rejected: moving records to disposable Rust-backed lazy-getter handles).
 
 Implementation:

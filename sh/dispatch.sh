@@ -111,10 +111,10 @@ declare -A scope=(
     [go]="^(ffi/go/|$c_abi|$stable)"
     [kt]="^(ffi/(kt/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
     [py]="^(ffi/(py/|(hash_keys(_test)?|path_components)\.rs$)|$c_abi|$stable)"
-    # Node splices its runtime over Web's. All three embed the npm package's licenses via rust2-js.
+    # Web and Node share the TypeScript surface and package licenses via rust2-js.
     [js]="^(ffi/js/|LICENSE-|$c_abi|$stable)"
     [wasm]="^(ffi/(wasm|js)/|LICENSE-|$c_abi|$stable)"
-    [node]="^(ffi/((node|wasm|js)/|std/(node|relay)\.rs$)|LICENSE-|$c_abi|$stable)"
+    [node]="^(ffi/((node|js)/|std/relay\.rs$)|LICENSE-|$c_abi|$stable)"
     [cancel]="^(cancel/|$stable)"
     [step]="^(step/|$stable)"
     [web]="^(web/(host|codecs|message|streams|transport)/|$stable)"
@@ -376,8 +376,8 @@ test_step() { stable_test -p rust2-step; }
 test_web() { stable_test -p rust2-web-codecs -p rust2-web-host -p rust2-web-message -p rust2-web-message-derive -p rust2-web-streams -p rust2-web-transport; }
 test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
-    # rust2-std has no unit tests of its own yet, so an empty run passes.
-    cargo nextest run --locked -p rust2-std --all-features --no-tests=pass
+    # Exercise the Node relay under its feature, including the host shutdown race.
+    cargo nextest run --locked -p rust2-std --all-features
     stable_test -p rust2-pack -p rust2-pack-cli -E 'not binary(semver)'
     "$python" -I ffi/release/test_package.py
     "$python" -I ffi/release/test_site.py

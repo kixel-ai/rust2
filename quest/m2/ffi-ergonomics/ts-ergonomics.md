@@ -2,7 +2,7 @@
 
 ## Goal
 
-Extend `@rust2/std` and generated TypeScript bindings (`rust2-js`, `rust2-wasm`, plus the shared boundary contract used by [ts-simplify](/quest/m4/ts-simplify/README.md), and native `rust2-node` where compatible with its native Node-API surface from [node-native-api](/quest/m1/node-native-api.md)) with Rank-2 escape-preventing `ScopedRef<T, S>` + `NoEscape<R, S>` on `with*` helpers, compile-time literal smart constructors alongside runtime `try*` constructors, generator-based `std.tryRun` / `std.tryRunAsync` / `std.scoped` / `std.scopedAsync` (`yield*` as `?` with LIFO `[Symbol.dispose]` / `[Symbol.asyncDispose]` cleanup), exhaustive `std.match`, `const` type parameters, `NoInfer<T>`, and collision-free trait disambiguation.
+Extend `@rust2/std` and generated TypeScript bindings (`rust2-js`, `rust2-wasm`, plus the shared boundary contract used by [ts-simplify](/quest/m4/ts-simplify/README.md), and native `rust2-node` where compatible with its native Node-API surface) with Rank-2 escape-preventing `ScopedRef<T, S>` + `NoEscape<R, S>` on `with*` helpers, compile-time literal smart constructors alongside runtime `try*` constructors, generator-based `std.tryRun` / `std.tryRunAsync` / `std.scoped` / `std.scopedAsync` (`yield*` as `?` with LIFO `[Symbol.dispose]` / `[Symbol.asyncDispose]` cleanup), exhaustive `std.match`, `const` type parameters, `NoInfer<T>`, and collision-free trait disambiguation.
 
 Non-goals: duplicating the core `Ref`/`RefMut`/`Owned` + `ReadonlyBytes` `std_ref` migration in [kixel-ai/rust2#2002](https://github.com/kixel-ai/rust2/pull/2002), relying on `using` alone for drop safety (covered by [ts-disposable-lint](/quest/m2/ts-disposable-lint.md)), or requiring mandatory branded wrappers on ordinary narrow integers.
 

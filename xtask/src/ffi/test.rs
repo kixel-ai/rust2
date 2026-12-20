@@ -2,6 +2,21 @@ use super::*;
 use crate::test::args;
 
 #[test]
+fn benchmark_ignores_native_staging_without_invalidating_it() {
+	let dir = tempfile::tempdir().unwrap();
+	let api = dir.path().join("aarch64-linux-android.json");
+	fs::write(&api, "{}").unwrap();
+	fs::write(api.with_extension("source"), b"native").unwrap();
+	assert!(
+		staged_apis(dir.path(), Facade::Benchmark, Some(b"benchmark"))
+			.unwrap()
+			.is_empty()
+	);
+	assert!(staged_apis(dir.path(), Facade::Native, Some(b"other")).is_err());
+	assert_eq!(staged_apis(dir.path(), Facade::Native, Some(b"native")).unwrap(), [api]);
+}
+
+#[test]
 fn each_platform_stages_only_its_target_and_the_run_steps_reuse_the_build() {
 	assert_eq!(
 		parse(OsStr::new("moq-api"), args(&["aarch64-apple-ios", "my checkout"])).unwrap(),

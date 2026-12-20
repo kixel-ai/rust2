@@ -111,8 +111,8 @@ impl Caller {
 			c::native(&mut cmd, Some(&dir.join(STATIC)))?;
 			return program.run(repo, Path::new(STATIC));
 		}
-		build(repo, &[Feature::Python, Feature::C, Feature::Kotlin, Feature::Node])?;
 		if self == Self::All {
+			build(repo, &[Feature::Python, Feature::C, Feature::Kotlin])?;
 			Program::Cpp.run(repo, Path::new(BUILD))?;
 			let native = fs::read_to_string(dir.join(BUILD).join("moq-native"))?;
 			run(command(repo, "cc")?
@@ -145,6 +145,7 @@ impl Caller {
 					.args(args))?;
 			}
 		}
+		build(repo, &[Feature::Node])?;
 		node_program(repo, driver, "target/moq-node", "moq/moq.ts")?;
 		run(command(repo, "tsc")?.args(["-p", "target/moq-node"]))?;
 		let script = "target/moq-node/main.ts";
@@ -409,9 +410,19 @@ pub fn node_program(repo: &Repo, driver: &Driver<'_>, dest: &str, script: &str) 
 	let dir = repo.root().join("ffi").join(dest);
 	clear(&dir)?;
 	fs::create_dir_all(&dir)?;
-	run(command(repo, "cp")?
-		.args(["-R", "target/export/moq/node"])
-		.arg(dir.join("node")))?;
+	// Stage the shipped package. For .js specifiers tsc otherwise prefers a
+	// sibling .ts implementation to the .d.ts an installed caller sees.
+	let binding = dir.join("node");
+	fs::create_dir(&binding)?;
+	for file in fs::read_dir(repo.root().join("ffi/target/export/moq/node"))? {
+		let file = file?;
+		let name = file.file_name();
+		let path = file.path();
+		if path.extension().is_some_and(|ext| ext == "ts") && !name.to_string_lossy().ends_with(".d.ts") {
+			continue;
+		}
+		fs::copy(path, binding.join(name))?;
+	}
 	std_install(repo, driver, dest)?;
 	fs::copy(repo.root().join("ffi").join(script), dir.join("main.ts"))?;
 	fs::write(
@@ -419,11 +430,11 @@ pub fn node_program(repo: &Repo, driver: &Driver<'_>, dest: &str, script: &str) 
 		r#"{
 		"compilerOptions": {
 			"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,
-			"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext",
-			"moduleResolution": "bundler", "allowImportingTsExtensions": true, "verbatimModuleSyntax": true,
-			"erasableSyntaxOnly": true, "skipLibCheck": true, "types": []
+			"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "nodenext",
+			"moduleResolution": "nodenext", "verbatimModuleSyntax": true,
+			"erasableSyntaxOnly": true, "types": []
 		},
-		"include": ["main.ts", "node/*.ts"], "exclude": ["node/*.d.ts"]
+		"include": ["main.ts", "node/*.d.ts"]
 	}"#,
 	)?;
 	Ok(())

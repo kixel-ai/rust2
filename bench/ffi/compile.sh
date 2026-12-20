@@ -41,7 +41,7 @@ hooks() (
 
 # Let only the benchmark's staged runtime force copies or lends, retaining its real memory budget.
 field_threshold() (
-    sed -e 's/^const LEND = 64;$/&\nlet threshold = LEND;\nexport function fieldThreshold(n = LEND): void { threshold = n; }/' -e 's/return len > LEND/return len > threshold/' "$1" >"$1".tmp
+    sed -e 's/^const LEND = 64;$/&\nlet threshold = LEND;\nexport function fieldThreshold(n = LEND) { threshold = n; }/' -e 's/return len > LEND/return len > threshold/' "$1" >"$1".tmp
     grep -q 'return len > threshold' "$1".tmp
     mv "$1".tmp "$1"
 )
@@ -66,14 +66,14 @@ ts_program() (
 node_bench() (
     src=target/bench-node-src
     mkdir -p "$src"
-    sed -e 's|"\./web/|"./node/|' -e '/^const { readFileSync } = /d' \
-        -e 's|^await api\.load(readFileSync(process\.argv\[2\]!));$|await api.load();|' moq/bench/export.ts >"$src/export.ts"
-    grep -qx 'await api.load();' "$src/export.ts" || {
-        echo "node-bench: moq/bench/export.ts no longer loads its module as this rewrites it" >&2
-        exit 1
-    }
+    sed \
+        -e '/^import .* from "\.\/web\/\(glue\|rt\)\.ts";/d' \
+        -e '/^\/\*\* Transfer an owned frame/r moq/bench/fields-node.ts' \
+        -e '/^\/\*\* Transfer an owned frame/,/^async function round(/{ /^async function round(/!d; }' \
+        -e '/if (process\.argv\[2\] !== undefined) {/,+3d' \
+        -e 's|"\./web/\([^"]*\)\.ts"|"./node/\1.js"|' \
+        moq/bench/export.ts >"$src/export.ts"
     ffi bench-node
-    field_threshold target/bench-node/node/rt.ts
     tsc -p target/bench-node
 )
 

@@ -2,12 +2,62 @@
 //! call from the host a worker runs acts as the host's thread through [`ActingGuard`].
 
 use std::cell::Cell;
+use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 use crate as rt;
 
-thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
+thread_local! {
+	static ACTING: Cell<usize> = const { Cell::new(0) };
+	static ON_WAIT: Cell<Option<fn()>> = const { Cell::new(None) };
+}
+
+/// Register the current environment's drain for calls that return from a home thread.
+/// Clear it on teardown, before freeing the environment.
+pub fn on_wait(drain: Option<fn()>) {
+	ON_WAIT.set(drain);
+}
+
+/// Run wakes queued during a home call before returning to the host.
+pub(crate) fn waited() {
+	if let Some(drain) = ON_WAIT.get() {
+		drain();
+	}
+}
+
+/// A cancellation from the host or a worker acting for it waits for the future to drop.
+pub(crate) fn from_js() -> bool {
+	ON_WAIT.get().is_some() || acting().is_some()
+}
+
+/// How long a worker spins for its next call, and JavaScript's thread for its call's end
+/// or a task, before parking: a handoff between spinning threads costs a tenth of one
+/// through a park, so a run of calls keeps both awake, while an idle one parks within this.
+const SPIN: Duration = Duration::from_micros(20);
+
+/// Spin while `f` returns none, until [`SPIN`] passed since it began.
+#[inline]
+pub fn spin<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
+	static PARALLEL: OnceLock<bool> = OnceLock::new();
+	if !*PARALLEL.get_or_init(|| std::thread::available_parallelism().is_ok_and(|n| n.get() > 1)) {
+		return f();
+	}
+	let start = Instant::now();
+	let mut spins = 0u32;
+	loop {
+		if let Some(v) = f() {
+			return Some(v);
+		}
+		spins = spins.wrapping_add(1);
+		// The clock costs a few dozen spins, so it is read once in 64.
+		if spins.is_multiple_of(64) && start.elapsed() >= SPIN {
+			return None;
+		}
+		std::hint::spin_loop();
+	}
+}
 
 /// The thread this one acts as for the handles it borrows, if another: one waiting on it.
 pub(crate) fn acting() -> Option<usize> {
@@ -15,14 +65,20 @@ pub(crate) fn acting() -> Option<usize> {
 }
 
 /// Marks this thread as acting as `id` until dropped, which restores what it acted as before.
-pub(crate) struct ActingGuard {
+pub struct ActingGuard {
 	was: usize,
+	local: PhantomData<*mut ()>,
 }
 
 impl ActingGuard {
-	pub(crate) fn enter(id: usize) -> Self {
+	/// Use the thread identity of a waiting caller.
+	///
+	/// # Safety
+	/// No other thread may act as `id` until this guard is dropped on this thread.
+	pub unsafe fn enter(id: usize) -> Self {
 		Self {
 			was: ACTING.replace(id),
+			local: PhantomData,
 		}
 	}
 }
@@ -35,7 +91,7 @@ impl Drop for ActingGuard {
 
 /// A closure another thread calls once, erased to a function and its data rather than a
 /// `dyn FnOnce`, whose vtable would compile an unused shim of every call's closure.
-pub(crate) struct Run {
+pub struct Run {
 	call: unsafe fn(*mut ()),
 	data: *mut (),
 }
@@ -45,8 +101,9 @@ unsafe impl Send for Run {}
 
 impl Run {
 	/// # Safety
-	/// `f` outlives the call, which takes it, and is not otherwise called or dropped.
-	pub(crate) unsafe fn new<F: FnOnce()>(f: &mut ManuallyDrop<F>) -> Self {
+	/// `f` may run on the receiving thread. Its address stays valid until the call
+	/// completes or is abandoned, and it is not otherwise called or dropped.
+	pub unsafe fn new<F: FnOnce()>(f: &mut ManuallyDrop<F>) -> Self {
 		unsafe fn call<F: FnOnce()>(data: *mut ()) {
 			// SAFETY: `new`'s contract.
 			unsafe { ManuallyDrop::take(&mut *data.cast::<ManuallyDrop<F>>())() }
@@ -59,7 +116,7 @@ impl Run {
 
 	/// # Safety
 	/// What made it is still alive, as [`Run::new`] requires.
-	pub(crate) unsafe fn run(self) {
+	pub unsafe fn run(self) {
 		// SAFETY: the caller's contract.
 		unsafe { (self.call)(self.data) }
 	}
@@ -76,7 +133,7 @@ enum JobState {
 }
 
 /// How a [`Job`] the waiting thread waited on ended.
-pub(crate) enum Outcome {
+pub enum Outcome {
 	Completed,
 	Abandoned,
 }
@@ -100,13 +157,18 @@ pub struct Job {
 }
 
 /// The waiting thread's side of a [`Job`], which [`Self::wait`] consumes.
-pub(crate) struct Submitted {
+pub struct Submitted {
 	job: Arc<Job>,
+	local: PhantomData<*mut ()>,
 }
 
 impl Job {
 	/// A pending job of `run`, for the host's queue, and the waiting thread's side of it.
-	pub(crate) fn submit(run: Run) -> (Arc<Self>, Submitted) {
+	///
+	/// # Safety
+	/// The submitting thread must wait on the returned submission while the host
+	/// acts on its behalf. Only the designated host may run the job.
+	pub unsafe fn submit(run: Run) -> (Arc<Self>, Submitted) {
 		let job = Arc::new(Self {
 			state: Mutex::new(JobState::Pending(run)),
 			thread: rt::thread(),
@@ -115,7 +177,10 @@ impl Job {
 			lend: Mutex::new(None),
 			ran: Condvar::new(),
 		});
-		let submitted = Submitted { job: job.clone() };
+		let submitted = Submitted {
+			job: job.clone(),
+			local: PhantomData,
+		};
 		(job, submitted)
 	}
 
@@ -125,7 +190,7 @@ impl Job {
 
 	/// Run the call on the host thread, acting as the waiting thread, then wake it: only
 	/// once, and never once abandoned.
-	pub(crate) fn run(&self) {
+	pub fn run(&self) {
 		let run = {
 			let mut state = self.lock();
 			match std::mem::replace(&mut *state, JobState::Running) {
@@ -137,7 +202,8 @@ impl Job {
 			}
 		};
 		{
-			let _acting = ActingGuard::enter(self.thread);
+			// SAFETY: the submitter waits while the host serves this job.
+			let _acting = unsafe { ActingGuard::enter(self.thread) };
 			// SAFETY: the waiting thread keeps the call alive until the job ends.
 			unsafe { run.run() };
 		}
@@ -145,7 +211,7 @@ impl Job {
 	}
 
 	/// Whether a call into Rust the job makes is lent to its waiting thread, as it is no home.
-	pub(crate) fn lends(&self) -> bool {
+	pub fn lends(&self) -> bool {
 		!self.home
 	}
 
@@ -153,7 +219,7 @@ impl Job {
 	///
 	/// # Safety
 	/// The job runs, and its host thread keeps what `call` was made of alive until it ran.
-	pub(crate) unsafe fn lend(&self, call: Run) {
+	pub unsafe fn lend(&self, call: Run) {
 		// The host thread waits on each call it lends until it ran, so none is pending.
 		if self
 			.lend
@@ -196,16 +262,23 @@ impl Job {
 	/// After a lent call, until the next or the job's end: the waiter spins a while, as
 	/// Node's worker does, so a run of nested calls hands off through shared memory.
 	fn idle(&self) {
-		crate::node::spin(|| (self.lent() || self.outcome().is_some()).then_some(()));
+		spin(|| (self.lent() || self.outcome().is_some()).then_some(()));
 	}
 
 	/// Abandon the unrun call, as the host exited, and wake the waiting thread.
-	pub(crate) fn abandon(&self) {
+	pub fn abandon(&self) {
 		self.end(JobState::Abandoned);
 	}
 
 	fn end(&self, state: JobState) {
-		*self.lock() = state;
+		let mut current = self.lock();
+		// A waiter owns the closure until completion. Abandoning a running job
+		// would let its waiter free that closure while the host still uses it.
+		if matches!(state, JobState::Abandoned) && !matches!(*current, JobState::Pending(_)) {
+			return;
+		}
+		*current = state;
+		drop(current);
 		self.ran.notify_all();
 		self.waiter.unpark();
 	}
@@ -225,7 +298,7 @@ impl Submitted {
 	/// thread's home is asked, as the call may ask it of the values it holds, or, if this
 	/// thread is no home, each call into Rust the call makes, as a Rust callback's would run
 	/// on its caller.
-	pub(crate) fn wait(self) -> Outcome {
+	pub fn wait(self) -> Outcome {
 		let job = &*self.job;
 		match job.home {
 			true => {
@@ -236,3 +309,6 @@ impl Submitted {
 		job.outcome().expect("the job ended")
 	}
 }
+
+#[cfg(test)]
+mod test;

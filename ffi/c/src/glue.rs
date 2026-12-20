@@ -351,9 +351,9 @@ const NO_MANGLE: &str = "#[unsafe(no_mangle)]\n";
 /// twin: compiled under `c`, `web`, or `node`, so unmigrated bindings' libraries do not carry it.
 const REF_ABI: &str = "#[cfg(any(feature = \"c\", feature = \"web\", feature = \"node\"))]\n";
 
-/// The `cfg` of a legacy C function that has a `_ref` twin: omitted from `--features web` alone
-/// so wasm bundles do not ship dead legacy exports alongside the `_ref` twins JS calls.
-const NO_WEB: &str = "#[cfg(any(not(feature = \"web\"), feature = \"c\", feature = \"kotlin\", feature = \"python\", feature = \"node\"))]\n";
+/// A legacy function with a checked twin is still needed by the default C build,
+/// explicit C builds and bindings that have not yet migrated to `std_ref`.
+const LEGACY_ABI: &str = "#[cfg(any(not(any(feature = \"web\", feature = \"node\")), feature = \"c\", feature = \"kotlin\", feature = \"python\"))]\n";
 
 /// The `cfg` of a C function only the web binding calls, one taking or returning a JavaScript
 /// object: the crate's `web` feature, which builds for wasm32 alone, where the host modules
@@ -826,7 +826,7 @@ pub fn manifest(abi: &Abi<'_>, cargo: &Cargo, out: &Path, web: &str, default: bo
 		python = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3-py311\", \"dep:pyo3-build-config\"{smallvec_feature}]\n\
 		# What web/index.ts calls that the C ABI lacks, built for wasm32-wasip1.\n\
 		web = [\"rust2-std/web\"]\n\
-		# The Node-API addon node/index.ts loads, as node/{lib}.node. Alone, it exports no C function of\n\
+		# The Node-API addon node/index.js loads, as node/{lib}.node. Alone, it exports no C function of\n\
 		# the header.\n\
 		node = [\"rust2-std/node\"]\n\
 		# C and C++ require retainable strings and the `_ref` twins.\n\
@@ -1032,8 +1032,8 @@ struct Gen<'a> {
 	make: String,
 	/// Whether the C functions being written are ones only migrated `std_ref` bindings call, which [`REF_ABI`] gates.
 	c_only: bool,
-	/// Omit legacy exports that have a `_ref` twin when building `--features web` alone.
-	no_web: bool,
+	/// Omit legacy exports with a `_ref` twin from Web and Node builds.
+	legacy_abi: bool,
 	/// Whether the C functions being written are ones only the web binding calls, which
 	/// [`WEB_ONLY`] gates.
 	web_only: bool,
@@ -1121,7 +1121,7 @@ impl Lib<'_> {
 			unwind: self.abi.space("unwind"),
 			make: self.abi.space("make"),
 			c_only: false,
-			no_web: false,
+			legacy_abi: false,
 			web_only: false,
 		};
 		generator.lib();
@@ -1156,8 +1156,8 @@ impl Gen<'_> {
 			WEB_ONLY
 		} else if self.c_only {
 			REF_ABI
-		} else if self.no_web {
-			NO_WEB
+		} else if self.legacy_abi {
+			LEGACY_ABI
 		} else {
 			""
 		}
@@ -2591,7 +2591,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			.chain(refs.map(|refs| ("_ref", "rt::Ref", refs)));
 		for (twin, taken, [this, a, b]) in forms {
 			self.c_only = !twin.is_empty();
-			self.no_web = twin.is_empty() && refable;
+			self.legacy_abi = twin.is_empty() && refable;
 			let dispatch = |glue: &mut Self, function: &str, handles: &[&str], ret: &str| {
 				if !send && !twin.is_empty() {
 					let mut params: Vec<_> = handles.iter().map(|h| format!("{h}: {taken}")).collect();
@@ -2681,7 +2681,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 		}
 		self.c_only = false;
-		self.no_web = false;
+		self.legacy_abi = false;
 		let variants = &self.abi.api.objects[i].variants;
 		if !variants.is_empty() {
 			// Each variant by its index plus one, or `0` for one the export knows no name of,
@@ -3639,9 +3639,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		if !function.strict {
 			let name = self.abi.function_name(function, owner.as_ref().map(|(ty, _)| *ty));
 			*self.holder.borrow_mut() = Some(name);
-			self.no_web = twin.is_some();
+			self.legacy_abi = twin.is_some();
 			self.function_as(function, owner.clone(), None, None);
-			self.no_web = false;
+			self.legacy_abi = false;
 		}
 		if let Some(twin) = twin {
 			*self.holder.borrow_mut() = Some(twin.export.call.name.clone());
@@ -4280,7 +4280,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			// Only a poll of a future that is not `Send` can fail, on another thread.
 			let poll_status = poll.status().unwrap_or("::std::ptr::null_mut()");
 			if twin.is_none() {
-				let prev = std::mem::replace(&mut self.no_web, false);
+				let prev = std::mem::replace(&mut self.legacy_abi, false);
 				self.export(format!(
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(future: *mut rt::Future, waker: rt::Waker{}) -> i32 {{\n\t// SAFETY: as the header says, C polls a live future it made, with places for the results and either the waker the future holds or one it hands over, which even a refused poll takes.\n\tunsafe {{ rt::Future::poll(future, waker, &[{outs}], {err}, {poll_status}, \"{}\") }}\n}}\n",
 				poll.name,
@@ -4291,7 +4291,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {}(future: *mut rt::Future) {{\n\tunsafe {{ rt::Future::free(future) }}\n}}\n",
 				free.name
 			));
-				self.no_web = prev;
+				self.legacy_abi = prev;
 			}
 			// The call and its first poll in one: most futures are ready at once. A failed
 			// check writes its status and returns before `future` is written. It runs on the

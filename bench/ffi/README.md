@@ -1519,10 +1519,151 @@ nix develop .#bench --command quest gate bash -ec '
 
 ## Node-API
 
-The `ts-addon` column runs `export.ts` on Node over the Node binding of the export: the
-web's TypeScript, its imports and load rewritten, over the Node-API addon the export's
-library builds with `--features node`, beside the `ts-node` column's wasm32 stand-in on
-the same Node, so the two differ by what each crossing costs.
+### Direct native generator comparison
+
+One complete run per column on 2026-12-19, azure-x64, Node 24.22.3,
+[MoQ](https://github.com/moq-dev/moq/commit/ad55afde10fea23363751fe1b1426b4db38b6864).
+Compare [main](https://github.com/kixel-ai/rust2/commit/656f17aab6237a2bdd73eaee6c19634e46b7b954)
+with three stages of the direct addon. The
+[first version](https://github.com/kixel-ai/rust2/commit/a83c8bdaf22c4f62cc4c2b2509dfc337c719937b)
+queued finalizers even for disposed objects.
+[Eager disposal](https://github.com/kixel-ai/rust2/commit/f5c007f2efe8456d741cc4c3687bd8d6c153257c)
+also changed pending calls, shared inputs and strings.
+[Weak references](https://github.com/kixel-ai/rust2/commit/76cb48be777816eb6062202cc8ce693f7f06df69)
+replaced finalizers on copied values and non-owning borrows. This version also
+uses direct integer conversion, fixed native callbacks and indexed helper lookup.
+PR Web ran alongside the last comparison. Main needed one caller correction
+to type-check. All runs dispose `TrackInfo.clone(TrackProducer.info(track))`
+because `info` returns a reference. Main's generator and addon were unchanged.
+
+CPU / wall ns per operation. Each program prints wall first, then process CPU.
+
+| Operation | Main Web | PR Web | Main addon | Direct, initial | Eager disposal | Weak references |
+|---|---:|---:|---:|---:|---:|---:|
+| `track.is_closed()` | 313 / 303 | 320 / 307 | 250 / 232 | 186 / 173 | 183 / 167 | 198 / 188 |
+| `demand.start()` | 298 / 300 | 299 / 300 | 231 / 232 | 149 / 150 | 150 / 151 | 163 / 165 |
+| `track.largest()` | 350 / 352 | 385 / 388 | 336 / 339 | 1,299 / 1,311 | 6,032 / 6,084 | 818 / 826 |
+| `track.info()`, clone and dispose | 1,237 / 1,233 | 1,336 / 1,335 | 710 / 705 | 5,998 / 6,047 | 6,550 / 6,590 | 6,036 / 6,090 |
+| write, reused timestamp | 632 / 637 | 623 / 628 | 734 / 738 | 1,392 / 1,403 | 1,524 / 1,534 | 1,450 / 1,462 |
+| write, fresh timestamp | 980 / 978 | 1,037 / 1,039 | 938 / 938 | 3,043 / 3,067 | 3,297 / 3,322 | 2,588 / 2,611 |
+| write and ready read | 2,751 / 2,727 | 2,650 / 2,629 | 3,055 / 3,021 | 17,488 / 17,645 | 9,219 / 9,235 | 7,558 / 7,590 |
+| write and woken read | 8,558 / 6,087 | 8,692 / 6,194 | 10,044 / 7,376 | 101,245 / 89,045 | 41,037 / 22,066 | 38,616 / 20,622 |
+| reader and writer handoff | 8,612 / 6,167 | 8,442 / 6,034 | 11,560 / 8,196 | 59,903 / 34,007 | 41,455 / 22,725 | 41,291 / 22,354 |
+| read one byte from existing payload | 6.0 / 6.1 | 6.4 / 6.4 | 29.8 / 30.0 | 249 / 252 | 251 / 253 | 107 / 108 |
+| frame, 16 B copy | 806 / 809 | 860 / 866 | 673 / 662 | 6,021 / 5,879 | 5,416 / 5,241 | 5,997 / 5,396 |
+| frame, 64 B copy | 853 / 857 | 870 / 876 | 671 / 676 | 5,946 / 5,688 | 6,307 / 6,059 | 6,537 / 5,606 |
+| frame, 100 B loan | 872 / 877 | 983 / 991 | 772 / 777 | 7,368 / 7,223 | 115,529 / 116,371 | 5,119 / 4,823 |
+| frame, 1 MiB loan | 848 / 853 | 986 / 993 | 765 / 773 | 4,354 / 4,389 | 5,371 / 5,415 | 5,752 / 5,829 |
+| 100 B loan left to GC | 3,117 / 1,741 | 2,935 / 1,560 | 3,082 / 1,953 | 7,032 / 6,727 | 7,887 / 7,659 | 4,990 / 5,045 |
+| 1 MiB loan left to GC | 1,260,603 / 840,425 | 1,070,016 / 694,097 | 1,038,158 / 763,118 | 123,836 / 35,593 | 183,781 / 63,825 | 166,934 / 57,701 |
+
+In the last sample the addon spent 21% less CPU than main on the handle
+call and 29% less on the getter. Most compound calls regressed. A write cost
+2.0×, a ready read 2.5×, a woken read 3.8× and a handoff 3.6×. The direct
+path creates an opaque `TrackPosition` for `largest`, a reference box and
+a cloned handle for `info`, and timestamps and instants for frames. Each payload
+access calls a native lender. Pending reads also create wake and cancel functions.
+
+Changing how copies are reclaimed brought `largest` from 6,032 to 818 CPU ns.
+Reading a byte fell from 251 to 107 CPU ns after moving 64-bit validation
+and fixed callbacks into native code. The 100 B field took 116 µs of wall time
+in the eager disposal run and 4.8 µs in the last run. These fixed-order loops
+share a process, so a single row cannot distinguish collection pauses from
+conversion cost. Use the isolated control below to compare copy and loan policies.
+
+The November measurements below used a different host, binding and caller. The
+40 / 25 / 102 ns for the first three calls already differ from today's main.
+The 345 ns eager object and 45 ns scratch return measured representation cost.
+The 230 ns small payload and 264–286 ns loan measured a payload return.
+Here `payload-byte` reads an existing payload. The field rows include a whole frame.
+Main and Web call internal writers, buffer sharing and readers on a lent source.
+The direct binding calls a benchmark-only Rust identity function with the public
+frame and std.Bytes conversions in both directions. It also copies small inputs
+and accounts for native loans with V8. Collection can run during the synchronous
+loop, but the timer excludes finalizers run after it. Compare the streaming rows
+for the same end-to-end operation.
+
+### Disposal during long synchronous loops
+
+The initial direct run reached 23 GiB RSS. Node can defer wrap finalizers through
+an entire chain of microtasks. Explicit disposal released the Rust value, yet
+its wrapper and registration stayed until Node ran the finalizer. The addon
+now removes the wrap at disposal, keeps closed identities in a WeakSet and
+removes pending calls from a native table at settlement. Wakes and cancellations
+use an ID to look up a live call. Copies and non-owning loans now keep their data
+in a native table. A weak reference checks each wrapper's identity before use.
+When the table fills, the addon reclaims entries whose wrappers were collected.
+Objects with destructors still get finalizers.
+
+Run the following after `just ffi moq-node` on each direct revision. In a single
+turn the initial process went from 63 to 131 MiB over 200,000 disposed handles.
+Giving the event loop a turn between batches held the next run at 133 MiB.
+With eager disposal the process went from 63 to 73 MiB in the first batch and
+stayed there, then held at 74 MiB with yields. The full MoQ run still reached
+12 GiB at that stage. The weak reference version peaked at 2.13 GiB
+(GNU time's maximum RSS for `just ffi bench-program ts-addon`).
+
+```sh
+nix develop --command env QUEST_GATE_STAGE=finish quest gate node --expose-gc --input-type=module <<'JS'
+import * as TrackInfo from "./ffi/target/moq-node/node/TrackInfo.js";
+const mib = () => { gc(); return Math.round(process.memoryUsage.rss() / 1048576); };
+for (const yieldBetween of [false, true]) {
+  const samples = [mib()];
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 50000; j++) TrackInfo.default$()[Symbol.dispose]();
+    if (yieldBetween) await new Promise(setImmediate);
+    samples.push(mib());
+  }
+  console.log(yieldBetween, samples);
+  await new Promise(setImmediate);
+}
+JS
+```
+
+### Property names and byte ownership
+
+The [Linux control](node-policies.sh) generates a three-field record and reuses
+the revised Node field loop. It forces both policies in disposable copies of the native
+runtime. Both variants cache std constructors. The cached variant fetches each
+property key from a rooted array, since the supported Node-API cannot root
+individual strings. CPU ns per disposed round trip, one run per variant.
+
+| Payload | Named copy | Named loan | Cached copy | Cached loan |
+|---|---:|---:|---:|---:|
+| 16 B | 2,536 | 4,579 | 2,640 | 3,220 |
+| 64 B | 2,461 | 3,753 | 2,641 | 2,570 |
+| 100 B | 2,508 | 3,065 | 2,551 | 2,327 |
+| 256 B | 2,666 | 3,137 | 3,116 | 2,280 |
+| 1 KiB | 3,095 | 2,698 | 3,625 | 2,691 |
+| 1 MiB | 415,476 | 2,799 | 449,050 | 3,107 |
+
+Keep `napi_set_named_property` for eager records. It won all six copy rows.
+Caching helped most loan rows here, but lost every loan row in the earlier
+eager disposal run. Named writes avoid rooting a property array for every
+record type. Copies beat loans through 256 B with named writes in this run.
+At 64 B the earlier run gave 2,503 CPU ns for a copy and 2,410 for a loan.
+Keep the 64 B cutoff given this variation. Large loans consistently avoided
+a linear copy.
+
+Run the first block separately in each checkout, with the caller correction above
+on main. The second command runs the control on the direct branch.
+
+```sh
+nix develop .#bench --command env QUEST_GATE_STAGE=finish quest gate bash -ec '
+  export RUST2_COUNT_LANGS="ts-node ts-addon"
+  mkdir -p .tmp
+  just ffi bench-build
+  just ffi bench-program ts-node > .tmp/ts-node.tsv
+  just ffi bench-program ts-addon > .tmp/ts-addon.tsv
+'
+nix develop .#bench --command env QUEST_GATE_STAGE=finish quest gate bash bench/ffi/node-policies.sh
+```
+
+### Historical scratch-memory addon
+
+The following measurements and implementation details describe the former addon.
+Its `ts-addon` program used the Web TypeScript over a native library built with
+`--features node`. The `ts-node` program used wasm32 on the same Node.
 
 Measured 2026-11-24 on **fedora**, an AMD Ryzen 9 9950X (32 threads), at
 [the lowering PR](https://github.com/kixel-ai/rust2/pull/1004), moq `1aa86d5e`, alternating

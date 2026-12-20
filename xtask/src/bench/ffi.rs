@@ -193,7 +193,9 @@ fn build(repo: &Repo, checkout: &str, selection: Option<&str>) -> Result<()> {
 			export.push(feature);
 		}
 	}
-	if export.len() > 2 {
+	if needs("ts-addon") {
+		crate::ffi::benchmark_export(repo, checkout, &export[2..])?;
+	} else if export.len() > 2 {
 		recipe(repo, &export)?;
 	} else if needs("rust") {
 		recipe(repo, &["standin", checkout])?;

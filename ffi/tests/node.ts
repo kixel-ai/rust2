@@ -6,28 +6,27 @@
 // each loading the addon at once; and `teardown`, what a worker's environment held as it
 // exited.
 
-import * as api from "./node/index.ts";
-// A second copy of the binding, as its `.js` beside its `.ts` would be.
-import * as copy from "./copy/index.ts";
+import * as api from "./node/index.js";
 import * as check from "./api.ts";
-import * as rt from "./node/rt.ts";
 import * as std from "@rust2/std";
-import * as Channel from "./node/Channel.ts";
-import * as Counter from "./node/Counter.ts";
-import * as Badge from "./node/Badge.ts";
-import * as Badged from "./node/Badged.ts";
-import * as Badging from "./node/Badging.ts";
-import * as Barrier from "./node/Barrier.ts";
-import type { Log } from "./node/Log.ts";
-import * as Local from "./node/Local.ts";
-import * as Logger from "./node/Logger.ts";
-import * as LogKeeper from "./node/LogKeeper.ts";
-import * as LogThread from "./node/LogThread.ts";
-import * as Part from "./node/Part.ts";
-import * as Pinned from "./node/Pinned.ts";
-import * as Spawned from "./node/Spawned.ts";
-import * as Tally from "./node/Tally.ts";
-import * as Token from "./node/Token.ts";
+import * as Clash from "./node/Clash.js";
+import * as Channel from "./node/Channel.js";
+import * as Counter from "./node/Counter.js";
+import * as Badge from "./node/Badge.js";
+import * as Badged from "./node/Badged.js";
+import * as Badging from "./node/Badging.js";
+import * as Barrier from "./node/Barrier.js";
+import * as IoError from "./node/IoError.js";
+import type { Log } from "./node/Log.js";
+import * as Local from "./node/Local.js";
+import * as Logger from "./node/Logger.js";
+import * as LogKeeper from "./node/LogKeeper.js";
+import * as LogThread from "./node/LogThread.js";
+import * as Part from "./node/Part.js";
+import * as Pinned from "./node/Pinned.js";
+import * as Spawned from "./node/Spawned.js";
+import * as Tally from "./node/Tally.js";
+import * as Token from "./node/Token.js";
 import { cancelSibling } from "./call-cancel.ts";
 
 /** A worker of `node:worker_threads`: what `workers` needs of one. */
@@ -104,7 +103,7 @@ async function threads(): Promise<void> {
 	// A call refused before it reached Rust gives Rust no implementation, so none keeps a
 	// token and the next call runs on JavaScript's thread, as the first did.
 	ok(api.onFirstThread(), "the first call runs on JavaScript's thread");
-	const disposed = Counter.new$(std.str("c"), 0);
+	const disposed = Counter.new(std.str("c"), 0);
 	disposed[Symbol.dispose]();
 	let refused = false;
 	try {
@@ -114,12 +113,28 @@ async function threads(): Promise<void> {
 	}
 	ok(refused, "a call of a disposed object throws");
 	ok(api.onFirstThread(), "a call after a refused one runs on JavaScript's thread");
+	for (const input of [new Uint32Array([7, 11]), new Uint32Array()]) {
+		using slice = api.sliceU32AsRef(input);
+		ok(slice.length === input.length && String(api.sliceU32CloneRef(slice)) === String(input), "slice length and contents");
+	}
+	using points = api.slicePointAsRef([{ x: 3, y: 4 }]);
+	ok(points.length === 1 && api.slicePointCloneRef(points)[0]?.x === 3, "record slice length and contents");
+	for (const failure of ["truncated", new Error("truncated"), { message: "ignored", toString: () => "truncated" }, undefined]) {
+		const fail = () => { throw failure; };
+		const expected = failure instanceof Error ? failure.message : String(failure);
+		for (const result of [api.tail({ seek: () => 0, read: fail }, 1), api.seekTo({ seek: fail, read: () => 0 }, 0)]) {
+			if (result.ok) throw new Error("reader unexpectedly succeeded");
+			using error = result.error;
+			ok(IoError.toString(error) === expected, `the reader's exception reaches Rust as ${expected}`);
+		}
+	}
 
 	// A promise's then may close a handle before Rust accepts the foreign future.
-	const waiter = Counter.new$(std.str("future"), 1);
+	const waiter = Counter.new(std.str("future"), 1);
 	const promise = new Promise<void>(() => {});
-	promise.then = (() => {
+	promise.then = ((_: unknown, reject: (error: Error) => void) => {
 		waiter[Symbol.dispose]();
+		reject(new Error("rejected before transfer"));
 		return promise;
 	}) as typeof promise.then;
 	let futureRefused = false;
@@ -139,7 +154,7 @@ async function threads(): Promise<void> {
 	await Promise.resolve();
 	ok(api.onFirstThread(), "a refused future's later rejection leaves the runtime live");
 
-	const acceptedCounter = Counter.new$(std.str("accepted"), 7);
+	const acceptedCounter = Counter.new(std.str("accepted"), 7);
 	const accepted = api.afterCounter(acceptedCounter, new Promise<void>(() => {}));
 	ok(!api.onFirstThread(), "an accepted foreign future keeps its token");
 	accepted.cancel();
@@ -155,12 +170,12 @@ async function threads(): Promise<void> {
 	// The addon holds a plain call's handles before it converts the rest, which may run
 	// JavaScript: a getter of a `u64`'s limbs that disposes the receiver and makes another
 	// object leaves the call its own receiver, whose value was moved out, not the new one.
-	const victim = Counter.new$(std.str("victim"), 1);
+	const victim = Counter.new(std.str("victim"), 1);
 	let replacement: Counter.Counter | undefined;
 	const limbs = {
 		get hi(): number {
 			victim[Symbol.dispose]();
-			replacement = Counter.new$(std.str("replacement"), 100);
+			replacement = Counter.new(std.str("replacement"), 100);
 			return 0x200000;
 		},
 		lo: 0,
@@ -174,16 +189,16 @@ async function threads(): Promise<void> {
 	ok(moved === "Counter.intoSum: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
 	ok(Counter.get(replacement!) === 100, "the object made meanwhile is untouched");
 
-	// A `_ref` call converts arguments before reading `self` into the scratch arena, so a
+	// A `_ref` call checks the receiver after argument conversion, so a
 	// getter disposing `self` fails closed before Rust is called and leaves the new object untouched.
-	const refVictim = Counter.new$(std.str("ref-victim"), 1);
+	const refVictim = Counter.new(std.str("ref-victim"), 1);
 	let refReplacement: Counter.Counter | undefined;
 	let refClosed = "";
 	try {
 		Counter.offset(refVictim, {
 			get hi(): number {
 				refVictim[Symbol.dispose]();
-				refReplacement = Counter.new$(std.str("ref-replacement"), 101);
+				refReplacement = Counter.new(std.str("ref-replacement"), 101);
 				return 0x200000;
 			},
 			lo: 0,
@@ -194,8 +209,54 @@ async function threads(): Promise<void> {
 	ok(refClosed === "Counter is closed", `a ref receiver disposed during lowering: ${refClosed}`);
 	ok(Counter.get(refReplacement!) === 101, "the object made during ref lowering is untouched");
 
-	const conversionLog = Logger.new$(new CountLog());
-	const converting = Counter.new$(std.str("conversion"), 1);
+	// A later getter can retire an owned reference before Rust takes its borrow.
+	const value = Clash.asRef({ tag: "Int", _0: 1 });
+	const bytes = api.bufAsRef(new Uint8Array([7]));
+	const text = api.strAsRef(std.str("name"));
+	function retire(ref: Disposable): std.u64 {
+		return {
+			get hi() {
+				ref[Symbol.dispose]();
+				return 0x200000;
+			},
+			lo: 0,
+		} as unknown as std.u64;
+	}
+	for (const call of [
+		() => Clash.stamp(value, retire(value)),
+		() => api.chunks(bytes, retire(bytes)),
+		() => Counter.seededPoint(text, {
+			get x() {
+				text[Symbol.dispose]();
+				return 1;
+			},
+			y: 0,
+		}),
+	]) {
+		let error = "";
+		try {
+			call();
+		} catch (e) {
+			error = (e as Error).message;
+		}
+		ok(error === "Ref is closed", `an owned reference retired by a getter: ${error}`);
+	}
+
+	using active = api.bufAsRef(new Uint8Array([9]));
+	const lengths = api.visitChunks(active, 1, (chunk) => {
+		let error = "";
+		try {
+			active[Symbol.dispose]();
+		} catch (e) {
+			error = (e as Error).message;
+		}
+		ok(error === "Ref is already borrowed", `disposing a borrowed reference: ${error}`);
+		return chunk?.length ?? 0;
+	});
+	ok(String(lengths) === "1,0" && active.at(0) === 9, "the active borrow survives failed disposal");
+
+	const conversionLog = Logger.new(new CountLog());
+	const converting = Counter.new(std.str("conversion"), 1);
 	const conversionError = new Error("limbs");
 	let caught: unknown;
 	try {
@@ -212,32 +273,28 @@ async function threads(): Promise<void> {
 	ok(caught === conversionError, "releasing a closed handle preserves the conversion exception");
 	conversionLog[Symbol.dispose]();
 
-	// A handle's id read before a reentrant call disposed it, and another object took its
-	// slot, is refused once the addon reads it, never taken for the other object: what any
-	// JavaScript between a call's read of an id and the addon's hold would pass.
-	const stale = Counter.new$(std.str("stale"), 1);
-	const id = stale.p;
+	// A stale handle must never refer to a replacement allocated during a callback.
+	const stale = Counter.new(std.str("stale"), 1);
 	let taker: Counter.Counter | undefined;
 	const reentrant = Logger.new(
 		new (class extends CountLog {
 			override log(level: number, line: std.Str): boolean {
 				stale[Symbol.dispose]();
-				taker = Counter.new$(std.str("taker"), 100);
+				taker = Counter.new(std.str("taker"), 100);
 				return super.log(level, line);
 			}
 		})(),
 	);
 	Logger.write(reentrant, std.str("dispose"));
 	reentrant[Symbol.dispose]();
-	ok(taker!.p % 2 ** 32 === id % 2 ** 32, "the new object took the disposed one's slot");
 	let stalled = "";
 	try {
-		rt.w.api_Counter_into_sum(id, 0);
+		Counter.intoSum(stale, 0);
 	} catch (e) {
 		stalled = (e as Error).message;
 	}
-	ok(stalled === "Counter is closed", `a stale id: ${stalled}`);
-	ok(Counter.get(taker!) === 100, "the object that took its slot is untouched");
+	ok(stalled === "Counter is closed", `a stale handle: ${stalled}`);
+	ok(Counter.get(taker!) === 100, "the replacement is untouched");
 
 	await crossing();
 	ok(api.onFirstThread(), "a call while Rust holds no implementation runs on JavaScript's thread");
@@ -245,8 +302,8 @@ async function threads(): Promise<void> {
 	// A call made while Rust holds an implementation runs on a worker acting as JavaScript's
 	// thread, which meanwhile acts as another: a close the call queues runs there, so its use
 	// of the tally the call still borrows is refused rather than racing the call.
-	const tally = Tally.new$();
-	const barrier = Barrier.new$();
+	const tally = Tally.new();
+	const barrier = Barrier.new();
 	let overlapped = "";
 	const closing = new (class extends CountLog {
 		override close(): void {
@@ -265,7 +322,7 @@ async function threads(): Promise<void> {
 	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
 	// A close a callback's call queues lends none of its own calls into Rust to the thread
 	// waiting on the callback, which that call blocks.
-	const gate = Barrier.new$();
+	const gate = Barrier.new();
 	const closer = new (class extends CountLog {
 		override close(): void {
 			super.close();
@@ -280,7 +337,7 @@ async function threads(): Promise<void> {
 	// A record's or enum's Default holding a value that is not Send makes it on a home, as a
 	// function returning one does, never on the worker that runs calls while Rust holds an
 	// implementation, so its calls still run there once Rust drops it.
-	const holding = Logger.new$(new CountLog());
+	const holding = Logger.new(new CountLog());
 	const badged = Badged.default();
 	const badging = Badging.default();
 	holding[Symbol.dispose]();
@@ -312,7 +369,7 @@ async function threads(): Promise<void> {
 	// A call handing its callback a value that is not Send runs on a home, even on the worker
 	// that runs calls while Rust holds an implementation, so a value the callback makes from
 	// it and keeps stays usable, and drops, once the call returns.
-	const holder = Logger.new$(new CountLog());
+	const holder = Logger.new(new CountLog());
 	let lent: std.Ref<Local.Local> | undefined;
 	let saved: Local.Local | undefined;
 	const counted = api.withLocal((local) => {
@@ -375,7 +432,7 @@ async function threads(): Promise<void> {
  */
 async function crossing(): Promise<void> {
 	// A kept closure, called on another thread after the call that took it returned.
-	const spawned = Spawned.new$(() => 7);
+	const spawned = Spawned.new(() => 7);
 	ok(Spawned.join(spawned) === 7, "a kept closure runs on another thread");
 	// A lent closure, called on another thread the call joins.
 	let kept = 0;
@@ -384,7 +441,7 @@ async function crossing(): Promise<void> {
 
 	// The send lands from another thread while the receive waits, and so does the wake of a
 	// waker Rust keeps.
-	const channel = Channel.new$();
+	const channel = Channel.new();
 	const threaded = Channel.recv(channel);
 	Channel.sendFromThread(channel, new TextEncoder().encode("threaded"));
 	ok(text(await within(threaded, "a wake from another thread")) === "threaded", "recv returns what another thread sent");
@@ -407,7 +464,7 @@ async function crossing(): Promise<void> {
 
 	// An implementation Rust holds, which a later call waits on another thread to call.
 	const heldLog = new CountLog();
-	const logger = Logger.new$(heldLog);
+	const logger = Logger.new(heldLog);
 	ok(Logger.writeFromThread(logger, std.str("held")), "a call into a held implementation from a joined thread");
 	ok(heldLog.lines === 1, "the held implementation logged");
 	logger[Symbol.dispose]();
@@ -416,12 +473,12 @@ async function crossing(): Promise<void> {
 	// A call another thread makes while JavaScript idles reaches it from its event loop,
 	// and one it makes while JavaScript waits in a call, from that wait.
 	const postedLog = new CountLog();
-	const posting = LogThread.new$(postedLog, std.str("posted"));
+	const posting = LogThread.new(postedLog, std.str("posted"));
 	await until(() => postedLog.lines === 1, "a call into JavaScript while its thread idles");
 	ok(LogThread.join(posting), "the posted call was kept");
 	await until(() => postedLog.closes === 1, "an implementation its thread dropped is closed");
 	const waitedLog = new CountLog();
-	ok(LogThread.join(LogThread.new$(waitedLog, std.str("waited"))), "a call into JavaScript while its thread waits in Rust");
+	ok(LogThread.join(LogThread.new(waitedLog, std.str("waited"))), "a call into JavaScript while its thread waits in Rust");
 	ok(waitedLog.lines === 1, "the waited call logged");
 
 	// A returned waker, from its wake and from the close that drops it.
@@ -482,7 +539,7 @@ const kept: unknown[] = [];
  */
 function held(): void {
 	Token.new(1)[Symbol.dispose]();
-	kept.push(Token.new(2), LogKeeper.new$(new CountLog()), api.pendHolding(Token.new(3)));
+	kept.push(Token.new(2), LogKeeper.new(new CountLog()), api.pendHolding(Token.new(3)));
 	process.exit(0);
 }
 
@@ -500,30 +557,12 @@ async function teardown(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-	// TypeScript of another generation than the addon's is refused before `$init`, leaving
-	// the next load free to succeed.
-	const stale = await rt
-		.load("node/api.node", { prefix: "api", space: "api_node", file: "stale.ts", contract: 1n, glue: 1n, stdAbi: 0, targets: [], imports: {} })
-		.then(
-			() => "",
-			(e: unknown) => (e instanceof Error ? e.message : String(e)),
-		);
-	ok(
-		/^stale\.ts and the addon are from different builds: the addon's glue contract is 0x[0-9a-f]{16}, but this binding's is 0x0000000000000001: rebuild one of them$/.test(stale),
-		`a stale load: ${stale}`,
-	);
-	// A path from the working directory, not from the binding's modules, as a caller means it.
-	await api.load("node/api.node");
-	const message = await api.load().then(
-		() => "",
-		(e: unknown) => (e instanceof Error ? e.message : String(e)),
-	);
-	ok(message === "index.ts: the addon is loaded already", "a second load");
-	const copied = await copy.load("node/api.node").then(
-		() => "",
-		(e: unknown) => (e instanceof Error ? e.message : String(e)),
-	);
-	ok(copied.includes("by another copy of its binding"), `a second copy's load: ${copied}`);
+	for (const [module, expected] of [["stale", "disagree"], ["duplicate", "loaded already"]]) {
+		const result = await import(`./node/${module}.js`).then(() => "", (error: Error) => error.message);
+		ok(result.includes(expected), `reject ${module} binding on import: ${result}`);
+	}
+	// A separate native image has its own registration.
+	await import("./copy/index.js");
 	const args = process.argv.slice(2);
 	if (args[0] !== "batch") {
 		return run(args[0]);
@@ -553,9 +592,23 @@ async function run(which: string | undefined): Promise<void> {
 			return teardown();
 		case "futures": {
 			await check.futures();
-			await copy.load("sibling.node");
+			const sibling = await import("./sibling/index.js");
+			using bytes = api.bufAsRef(Uint8Array.of(1, 2, 3));
+			using name = api.strAsRef(std.str("443"));
+			ok(sibling.len(bytes.subarray(1)) === 2, "a sibling reads a narrowed byte view");
+			const port = sibling.port(name);
+			ok(port.ok && port.value === 443, "a sibling reads a text view");
+			for (const escape of [() => sibling.head(bytes, 1), () => sibling.firstWord(name)]) {
+				let message = "";
+				try {
+					escape();
+				} catch (error) {
+					message = (error as Error).message;
+				}
+				ok(message.includes("another instance"), "a sibling cannot return a borrowed view");
+			}
 			using channel = Channel.new();
-			await cancelSibling(Channel.recv(channel), copy.within, () => Channel.send(channel, Uint8Array.of(7)));
+			await cancelSibling(Channel.recv(channel), sibling.within, () => Channel.send(channel, Uint8Array.of(7)));
 			using kept = await Channel.recv(channel);
 			ok(kept.length === 1 && kept.at(0) === 7, "the sibling's drop leaves the next message for the next receive");
 			// A call's signal keeps no listener once the call settles, however it settles.
@@ -574,8 +627,13 @@ async function run(which: string | undefined): Promise<void> {
 			ok(getEventListeners(signal, "abort").length === 0, "the last call to settle removes its signal's listener");
 			return;
 		}
-		case "owned":
+		case "owned": {
+			const log = new CountLog();
+			api.logWaker(log);
+			await check.collect(() => log.closes === 1, "collecting a waker releases its log");
+			ok(log.lines === 1, "a collected waker logs its drop from a joined thread");
 			return check.owned();
+		}
 		case "closed":
 			return check.closedObjects();
 		case "bytes":
@@ -590,10 +648,10 @@ async function run(which: string | undefined): Promise<void> {
 			return check.outputs();
 		case "refs":
 			return check.refs(() => {
-				using pinned = Pinned.new$(42);
+				using pinned = Pinned.new(42);
 				const tally = Pinned.tally(pinned);
 				console.log(`part ${std.u64ToBig(Part.valueGet(Pinned.part(pinned)))}`);
-				using freshTally = Tally.new$();
+				using freshTally = Tally.new();
 				console.log(`tally ${Tally.bump(tally)} ${Tally.eq(freshTally, tally)}`);
 			});
 		default:

@@ -52,24 +52,6 @@ fn std_version_is_on_the_abi_line() {
 	assert_eq!(minor, Some(rust2_c::glue::STD_ABI.to_string().as_str()), "{version}");
 }
 
-/// A field or parameter named as a namespace imports nothing; a member read imports it.
-#[test]
-fn imports_follow_member_reads() {
-	assert_eq!(
-		module_imports("type Rgb = { r: number; g: number };\nfunction f(rt: number) {}"),
-		""
-	);
-	assert_eq!(
-		module_imports("return g.f(rt.alloc(4, 4));"),
-		"import * as rt from \"./rt.ts\";\nimport * as g from \"./glue.ts\";\n"
-	);
-	assert!(!uses("x.rt.y", "rt."));
-	assert_eq!(
-		module_imports("let v: std.u64 = 0;"),
-		"import * as std from \"@rust2/std\";\n"
-	);
-}
-
 fn fields(names: &[&str]) -> Vec<rust2_ir::ir::Field> {
 	(names.iter())
 		.map(|name| rust2_ir::ir::Field {

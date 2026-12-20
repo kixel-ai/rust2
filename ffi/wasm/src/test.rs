@@ -179,3 +179,23 @@ fn host_of_every_module_compiles() {
 		panic!("host.ts of every host module: {e}");
 	}
 }
+
+/// A field or parameter named as a namespace imports nothing; a member read imports it.
+#[test]
+fn imports_follow_member_reads() {
+	use super::emit::module_imports;
+	use rust2_js::uses;
+	assert_eq!(
+		module_imports("type Rgb = { r: number; g: number };\nfunction f(rt: number) {}"),
+		""
+	);
+	assert_eq!(
+		module_imports("return g.f(rt.alloc(4, 4));"),
+		"import * as rt from \"./rt.ts\";\nimport * as g from \"./glue.ts\";\n"
+	);
+	assert!(!uses("x.rt.y", "rt."));
+	assert_eq!(
+		module_imports("let v: std.u64 = 0;"),
+		"import * as std from \"@rust2/std\";\n"
+	);
+}

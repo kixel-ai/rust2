@@ -569,7 +569,7 @@ impl Thread {
 				// What the home queued meanwhile for the JavaScript thread waiting, such as a
 				// wake, runs before the call returns, as it would have on that thread.
 				#[cfg(feature = "node")]
-				crate::node::waited();
+				crate::relay::waited();
 			}
 		}
 		done.holder.give();

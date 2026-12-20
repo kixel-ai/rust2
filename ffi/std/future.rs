@@ -332,7 +332,7 @@ impl Future {
 			// worker, so a free from JavaScript waits for the drop, as it would on its own
 			// thread: what the future borrowed is free again once `cancel()` returns.
 			#[cfg(feature = "node")]
-			let from_js = crate::node::from_js();
+			let from_js = crate::relay::from_js();
 			#[cfg(not(feature = "node"))]
 			let from_js = false;
 			if owner.away() && from_js {

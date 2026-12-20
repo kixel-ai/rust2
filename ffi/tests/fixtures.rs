@@ -4785,6 +4785,111 @@ fn web_without_dispose() {
 	}
 }
 
+/// Install the actual npm tarballs in a clean consumer, without registry access.
+fn install_package(dir: &Path, package: &Path, asset: &str) -> (PathBuf, String) {
+	let manifest: serde_json::Value =
+		serde_json::from_str(&std::fs::read_to_string(package.join("package.json")).unwrap()).unwrap();
+	let name = manifest["name"]
+		.as_str()
+		.expect("package.json names the package")
+		.to_owned();
+	let npm = |dir: &Path| {
+		let mut cmd = Command::new(NPM);
+		cmd.current_dir(dir)
+			.env("npm_config_cache", scratch().join("npm"))
+			.env("npm_config_update_notifier", "false")
+			.env("npm_config_fund", "false")
+			.env("npm_config_audit", "false");
+		cmd
+	};
+	let packed = run(npm(package).args(["pack", "--silent", "--pack-destination"]).arg(dir));
+	let tarball = dir.join(String::from_utf8_lossy(&packed.stdout).trim());
+	let consumer = dir.join("consumer");
+	if consumer.exists() {
+		std::fs::remove_dir_all(&consumer).unwrap();
+	}
+	// `@rust2/std` as npm packs this rust2-ffi's, which the binding depends on.
+	let packed_std = run(npm(std_web()).args(["pack", "--silent", "--pack-destination"]).arg(dir));
+	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
+	run(Command::new("python3")
+		.arg("-I")
+		.arg(manifest_dir().join("release/package.py"))
+		.args(["std", "--record"])
+		.arg(&std_tarball));
+	let dependency = serde_json::json!({
+		(name.as_str()): format!("file:{}", tarball.display()),
+		"@rust2/std": format!("file:{}", std_tarball.display()),
+	});
+	step::write(
+		&consumer.join("package.json"),
+		serde_json::json!({ "type": "module", "private": true, "dependencies": dependency }).to_string(),
+	);
+	run(npm(&consumer).args(["install", "--offline", "--ignore-scripts"]));
+	// What npm installed is the package's JavaScript and declarations, not its TypeScript.
+	let installed = consumer.join("node_modules").join(&name);
+	assert!(installed.join("index.js").exists() && installed.join("index.d.ts").exists());
+	assert!(installed.join(asset).exists());
+	assert!(
+		!installed.join("index.ts").exists(),
+		"the npm package ships its TypeScript"
+	);
+	(consumer, name)
+}
+
+/// Check the installed addon and std declarations with NodeNext resolution, then run the
+/// same transcript against each host's own Node-API implementation.
+#[test]
+fn api_node_package() {
+	let dir = scratch().join("api").join("node-package");
+	let node = node_dir();
+	let package = dir.join("package");
+	step::mirror(&api_export().join("node"), &package);
+	step::copy(&node.join("node/api.node"), &package.join("api.node"));
+	let (consumer, name) = install_package(&dir, &package, "api.node");
+	let imports = run(Command::new("node")
+		.arg(manifest_dir().join("tests/node-package.ts"))
+		.arg(&package)
+		.arg(std_web())
+		.current_dir(&consumer));
+	let imports = String::from_utf8(imports.stdout).unwrap();
+	for file in ["api.ts", "transcript.ts"] {
+		let script = std::fs::read_to_string(node.join(file)).unwrap();
+		let mut caller = String::new();
+		for line in script.lines() {
+			if let Some((before, module)) = line.split_once("from \"./node/") {
+				let module = module.strip_suffix(".js\";").unwrap();
+				let path = if module == "index" {
+					name.clone()
+				} else {
+					format!("{name}/{module}")
+				};
+				caller.push_str(&format!("{before}from {path:?};\n"));
+			} else {
+				caller.push_str(line);
+				caller.push('\n');
+			}
+		}
+		if file == "api.ts" {
+			caller.push_str(&imports);
+			caller.push_str("await script();\n");
+		}
+		step::write(&consumer.join(file), caller);
+	}
+	step::write(&consumer.join("tsconfig.json"), TSCONFIG_PACKAGE);
+	run(Command::new("tsc").arg("-p").arg(&consumer));
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env", "--allow-ffi"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1");
+		}
+		let ran = Ran::from(output(cmd.arg("api.ts").current_dir(&consumer)));
+		assert!(ran.ok, "{runtime} failed to run the installed addon:\n{}", ran.stderr);
+		assert_eq!(ran.stdout, native::transcript(), "{runtime} installed addon");
+	}
+}
+
 /// The web binding as a registry serves it: packed by npm with the module beside it,
 /// installed from that tarball into a project of its own, and `tests/api.ts` importing it by
 /// the package's name type-checks against its declarations alone, with no `skipLibCheck`.
@@ -4797,43 +4902,8 @@ fn api_web_package() {
 	let package = dir.join("package");
 	step::mirror(&api_export().join("web"), &package);
 	step::copy(&web.wasm, &package.join("api.wasm"));
-	let manifest: serde_json::Value =
-		serde_json::from_str(&std::fs::read_to_string(package.join("package.json")).unwrap()).unwrap();
-	let name = manifest["name"].as_str().expect("package.json names the package");
-	let npm = |dir: &Path| {
-		let mut cmd = Command::new(NPM);
-		cmd.current_dir(dir)
-			.env("npm_config_cache", scratch().join("npm"))
-			.env("npm_config_update_notifier", "false")
-			.env("npm_config_fund", "false")
-			.env("npm_config_audit", "false");
-		cmd
-	};
-	let packed = run(npm(&package).args(["pack", "--silent", "--pack-destination"]).arg(&dir));
-	let tarball = dir.join(String::from_utf8_lossy(&packed.stdout).trim());
-	let consumer = dir.join("consumer");
-	if consumer.exists() {
-		std::fs::remove_dir_all(&consumer).unwrap();
-	}
-	// `@rust2/std` as npm packs this rust2-ffi's, which the binding depends on.
-	let packed_std = run(npm(std_web())
-		.args(["pack", "--silent", "--pack-destination"])
-		.arg(&dir));
-	let std_tarball = dir.join(String::from_utf8_lossy(&packed_std.stdout).trim());
-	run(Command::new("python3")
-		.arg("-I")
-		.arg(manifest_dir().join("release/package.py"))
-		.args(["std", "--record"])
-		.arg(&std_tarball));
-	let dependency = serde_json::json!({
-		name: format!("file:{}", tarball.display()),
-		"@rust2/std": format!("file:{}", std_tarball.display()),
-	});
-	step::write(
-		&consumer.join("package.json"),
-		serde_json::json!({ "type": "module", "private": true, "dependencies": dependency }).to_string(),
-	);
-	run(npm(&consumer).args(["install", "--offline", "--ignore-scripts"]));
+	let (consumer, name) = install_package(&dir, &package, "api.wasm");
+	let name = name.as_str();
 	// Verify the installed package itself, including every typed export and declaration.
 	let verify = |consumer: &Path| {
 		let mut cmd = Command::new("cargo");
@@ -4901,14 +4971,6 @@ fn api_web_package() {
 		);
 		step::write(&path, original);
 	}
-	// What npm installed is the package's JavaScript and declarations, not its TypeScript.
-	let installed = consumer.join("node_modules").join(name);
-	assert!(installed.join("index.js").exists() && installed.join("index.d.ts").exists());
-	assert!(installed.join("api.wasm").exists());
-	assert!(
-		!installed.join("index.ts").exists(),
-		"the npm package ships its TypeScript"
-	);
 	// Each import of the binding is of the package instead; the script's own two files,
 	// `api.ts` and the transcript's, still import each other by path.
 	let imports = |script: String| -> String {
@@ -4960,51 +5022,74 @@ fn api_web_package() {
 	}
 }
 
+/// Stage only shipped modules. When a .ts sits beside a .d.ts, tsc resolves even a
+/// .js import to the implementation, hiding errors in the declaration.
+fn node_modules(source: &Path, dest: &Path) {
+	step::mirror(source, dest);
+	for entry in std::fs::read_dir(dest).unwrap() {
+		let path = entry.unwrap().path();
+		if path.extension().is_some_and(|ext| ext == "ts") && !path.to_string_lossy().ends_with(".d.ts") {
+			std::fs::remove_file(path).unwrap();
+		}
+	}
+}
+
+/// Stage the addon under the package name used by its ESM loader.
+fn node_addon(export: &Path, target: &Path, dir: &Path, name: &str) {
+	run(cargo()
+		.args(["build", "--quiet", "--locked", "--manifest-path"])
+		.arg(export.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(target)
+		.args(["--features", "node"])
+		.env("RUSTFLAGS", "-D warnings"));
+	let lib = target.join("debug").join(shared(name));
+	assert_only_entries(&lib, &["napi_register_module_v1"]);
+	node_modules(&export.join("node"), dir);
+	step::copy(&lib, &dir.join(format!("{name}.node")));
+}
+
 /// The api fixture's Node binding, `node/`, beside the addon the crate's `node` feature
-/// builds as `node/api.node`, which `load` finds by default: `tests/node.ts` runs
+/// builds as `node/api.node`, which its index registers at import: `tests/node.ts` runs
 /// `tests/api.ts`'s script and cases through it.
 fn node_dir() -> &'static Path {
 	static BUILT: OnceLock<PathBuf> = OnceLock::new();
 	TESTS.once(&BUILT, "node", || {
 		let dir = scratch().join("api").join("node");
 		let target = scratch().join("api").join("glue-node");
-		run(cargo()
-			.args(["build", "--quiet", "--locked", "--manifest-path"])
-			.arg(api_export().join("Cargo.toml"))
-			.arg("--target-dir")
-			.arg(&target)
-			.args(["--features", "node"])
-			.env("RUSTFLAGS", "-D warnings"));
-		step::mirror(&api_export().join("node"), &dir.join("node"));
-		step::mirror(&api_export().join("node"), &dir.join("copy"));
+		node_addon(api_export(), &target, &dir.join("node"), "api");
+		node_modules(&api_export().join("node"), &dir.join("copy"));
+		node_modules(&api_export().join("node"), &dir.join("sibling"));
 		install_std(&dir);
-		// The library cargo builds, which Node loads by its name.
-		assert_only_entries(&target.join("debug").join(PYTHON_LIB), &["napi_register_module_v1"]);
-		step::copy(
-			&target.join("debug").join(PYTHON_LIB),
-			&dir.join("node").join("api.node"),
-		);
-		step::copy(&target.join("debug").join(PYTHON_LIB), &dir.join("sibling.node"));
-		step::write(&dir.join("api.ts"), node_check());
+		step::copy(&dir.join("node/api.node"), &dir.join("copy/api.node"));
+		step::copy(&dir.join("node/api.node"), &dir.join("sibling/api.node"));
+		// Both loaders resolve the original native image. A stale seal and a
+		// second registration must fail independently during ESM evaluation.
+		let loader = std::fs::read_to_string(dir.join("node/index.js")).unwrap();
+		let stale = loader.replacen(".$init(", ".$init(1n ^ ", 1);
+		assert_ne!(loader, stale);
+		step::write(&dir.join("node/stale.js"), stale);
+		step::write(&dir.join("node/duplicate.js"), loader);
+		step::write(&dir.join("api.ts"), node_imports(&node_check()));
 		step::copy(&manifest_dir().join("tests").join("node.ts"), &dir.join("node.ts"));
+		step::copy(
+			&manifest_dir().join("tests/node-terminate.mjs"),
+			&dir.join("node-terminate.mjs"),
+		);
 		step::copy(
 			&manifest_dir().join("tests").join("call-cancel.ts"),
 			&dir.join("call-cancel.ts"),
 		);
-		step::write(&dir.join("protocol.ts"), node_protocol_script());
+		step::write(&dir.join("protocol.ts"), node_imports(&node_protocol_script()));
 		step::write(
 			&dir.join("ts_surface.ts"),
-			std::fs::read_to_string(manifest_dir().join("tests").join("ts_surface.ts"))
-				.unwrap()
-				.replace("./web/", "./node/"),
+			node_imports(&std::fs::read_to_string(manifest_dir().join("tests").join("ts_surface.ts")).unwrap()),
 		);
 		step::write(
 			&dir.join("transcript.ts"),
 			transcript::typescript::emit(transcript(), transcript::typescript::Binding::Node),
 		);
-		let tsconfig = TSCONFIG
-			.replace("\"web/*.ts\"", "\"node.ts\", \"node/*.ts\"")
-			.replace("web/*.d.ts", "node/*.d.ts");
+		let tsconfig = TSCONFIG.replace("\"web/*.ts\"", "\"node.ts\", \"node/*.d.ts\"");
 		step::write(&dir.join("tsconfig.json"), tsconfig);
 		replayed(
 			"tsc/node",
@@ -5017,11 +5102,48 @@ fn node_dir() -> &'static Path {
 	})
 }
 
+/// Only binding imports change. The driver's own modules are TypeScript on both hosts.
+fn node_imports(script: &str) -> String {
+	script
+		.lines()
+		.map(|line| {
+			if line.starts_with("import ") && (line.contains("./web/") || line.contains("./node/")) {
+				format!("{}\n", line.replace("./web/", "./node/").replace(".ts\";", ".js\";"))
+			} else {
+				format!("{line}\n")
+			}
+		})
+		.collect()
+}
+
 /// `tests/api.ts` importing Node's binding, its cases exported for `tests/node.ts`, which
 /// loads the binding as its `main` does the web's, without its region of wasm32's items,
 /// which tsc would find missing from a binding of native targets alone.
 fn node_check() -> String {
 	let check = binding_check("node");
+	let check = check
+		.replace("import * as rt from \"./node/rt.ts\";\n", "")
+		.replace(
+			"const pathFrom = rt.pathFrom;",
+			"const pathFrom = (value: string) => ({ bytes: enc(String(std.str(value))) });",
+		)
+		.replace(
+			"const pathText = rt.pathText;",
+			"const pathText = (p: std.PathBuf) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(p.bytes);",
+		)
+		// There is no linear memory on Node. Transferring one return must
+		// leave a second live return and the original Rust digest intact.
+		.replace(
+			"const memory = rt.mem().buffer;",
+			"const memory = Digest.sumGet(digest).buffer;",
+		)
+		.replace(
+			"const memorySize = () => rt.mem().buffer.byteLength;",
+			"const memorySize = () => 0;",
+		);
+	let start = check.find("// #region web-opaque").unwrap();
+	let stop = check.find("// #endregion web-opaque").unwrap();
+	let check = format!("{}{}", &check[..start], &check[stop..]);
 	let start = check.find("\t// #region wasm32").expect("api.ts has wasm32's region");
 	let end = "\t// #endregion wasm32\n";
 	let stop = check.find(end).expect("api.ts ends wasm32's region") + end.len();
@@ -5040,8 +5162,8 @@ fn node_check() -> String {
 	check
 }
 
-/// `tests/protocol.ts` running its scripts through Node's binding: importing it, and loading
-/// the addon beside it rather than the web's module.
+/// `tests/protocol.ts` running its scripts through Node's binding: importing it with the
+/// addon beside it rather than the web's module.
 fn node_protocol_script() -> String {
 	let script = std::fs::read_to_string(manifest_dir().join("tests").join("protocol.ts")).unwrap();
 	let load = "await api.load(await WebAssembly.compile(fs.readFileSync(process.env[\"RUST2_WASM\"]!)));";
@@ -5050,15 +5172,30 @@ fn node_protocol_script() -> String {
 		script.contains("from \"./web/"),
 		"protocol.ts imports the binding as this rewrites"
 	);
-	script
-		.replace("from \"./web/", "from \"./node/")
-		.replace(load, "await api.load(\"node/api.node\");")
+	script.replace("from \"./web/", "from \"./node/").replace(load, "")
 }
 
 /// The cases of `tests/node.ts` that must pass, each in a process of its own, besides
 /// [`SHARED_CASES`]: `threads`, `workers`, and `teardown`, then `tests/api.ts`'s but `grown`,
 /// as the addon's memory never grows.
 const NODE_CASES: [&str; 6] = ["threads", "workers", "teardown", "futures", "owned", "bytes"];
+
+/// A worker can be terminated even while its queued close is running.
+#[test]
+fn node_terminate() {
+	run(Command::new("node").arg("node-terminate.mjs").current_dir(node_dir()));
+}
+
+/// Check ownership at the point Rust accepts an argument, including reentry from Clone.
+#[test]
+fn node_arguments() {
+	let dir = package("arguments", &[("src/lib.rs", include_str!("fixtures/node.rs"))]);
+	let export = scratch_export(&dir, &[], &["--", "--offline"]);
+	node_addon(&export, &dir.join("glue"), &dir.join("node"), "arguments");
+	install_std(&dir);
+	step::copy(&manifest_dir().join("tests/node-arguments.mjs"), &dir.join("test.mjs"));
+	run(Command::new("node").args(["--expose-gc", "test.mjs"]).current_dir(dir));
+}
 
 /// The api fixture's Node binding runs `tests/node.ts` on Node, Deno, and Bun, over the
 /// addon the crate's `node` feature builds: it prints what native Rust prints, then passes
@@ -5492,7 +5629,7 @@ const TSCONFIG_FAMILY: &str = r#"{
 }
 "#;
 
-/// What `tsc` checks a caller of the web binding's npm package with: as `TSCONFIG`, but
+/// What `tsc` checks a caller of a binding's npm package with: as `TSCONFIG`, but
 /// resolving the package as Node does, through its `exports` and declarations alone.
 const TSCONFIG_PACKAGE: &str = r#"{
 	"compilerOptions": {

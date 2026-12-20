@@ -73,8 +73,8 @@ Swift, over the C header as a clang module, and `go/` holds it in Go, a package 
 over the C ABI through cgo. When `wasm32-wasip1` is among
 the targets, `web/` holds it in TypeScript for the web, ES modules over the `.wasm` the
 crate builds with `--target wasm32-wasip1 --features web`, and when any 64-bit
-little-endian target is, `node/` holds it for Node, Bun, and Deno, the
-web's TypeScript over a Node-API addon the crate builds with `--features node`.
+little-endian target is, `node/` holds ES modules and declarations for Node, Bun, and
+Deno over a native Node-API addon the crate builds with `--features node`.
 An export again rewrites only the files whose content changed, and removes from
 `include/<prefix>/`, `include/rust2/`, `go/`, `web/`, and `node/` but Node's addon,
 `node/<prefix>.node`, which the consumer stages there, only what it no longer writes, so a
@@ -2509,32 +2509,23 @@ consumers, so neither waits on a registry.
 
 ## Node
 
-`node/` is an npm package of the web's TypeScript API over a Node-API addon, which Node,
-Bun, and Deno load: the library the crate builds with `--features node`, as
-`node/<prefix>.node`, finds Node-API in the process that loads it rather than linking it,
-so no other language loads it. It serves each 64-bit little-endian
-target but wasm32's, whose layouts its TypeScript reads. `load` checks the glue contract as
-the web's does, and `$protocol`, the version of the natives of the rust2-std the addon
-links, against the runtime's, before `$init` or any other call.
+Build the library with `--features node` and stage it as `node/<prefix>.node` beside
+the generated JavaScript and declarations. Importing the package or one of its type
+modules loads that addon immediately on Node, Bun and Deno. There is no `load(path)`.
+Stage a separate package directory for each sibling addon. The native initializer
+checks the binding contract, std ABI and target before registering `@rust2/std` once
+per environment. The contract covers the generated modules, the
+[Node-API runtime](node/runtime/rt.rs) and the [thread relay](std/relay.rs).
 
-- **Calls**: each C function is a native function of the addon, whose arguments are numbers,
-  `boolean`s, handles' ids, and offsets, never a JavaScript object made per call. The
-  native function converts them itself: it holds each
-  handle in the addon's table for the call before converting the rest, throwing if it is
-  closed, and throws a failed status, so a call of numbers and handles alone is one call in
-  its TypeScript. A call that also lowers a value through memory, which may run JavaScript
-  or give Rust a value, reads its handles' ids after that lowering, refusing a closed
-  one, and checks its 64-bit integers before it gives Rust anything, so no check the addon
-  makes after can fail and leave a value given in vain. A 64-bit
-  integer crosses as a number while it is a safe integer, else as `std.u64`'s or `std.i64`'s
-  limbs. A compound value lowers into the addon's scratch memory, one reservation as large
-  as wasm32's memory, committed as the stack reaches it and viewed by one `ArrayBuffer`, as
-  the web's lowers into the module's memory, but at the native C ABI's layouts: a Node-API
-  object costs more to make or read than the scratch memory's bytes. A handle crosses as
-  its id in the addon's table, which its dispose or the collector frees once no call holds
-  it: its slot's index and the slot's generation, which each free bumps, so the addon
-  refuses an id read before its handle closed as closed, whatever JavaScript ran before it
-  held it, rather than take it for the object in its slot now.
+- **Calls** use native functions exported directly by the addon. They convert arguments
+  to the checked C functions' native types, including records, collections, callbacks
+  and futures. Returned records are ordinary eager JavaScript objects. Owned objects
+  use `napi_wrap`. The addon verifies each wrapper against its environment and Rust
+  type, holds the allocation through the call and checks for disposal after reentrant
+  argument conversion. A borrowed box carries its lender and the four words of the
+  checked Rust reference. Explicit disposal and garbage collection release each
+  allocation once. A 64-bit integer crosses as a number while it is a safe integer,
+  otherwise as `std.u64`'s or `std.i64`'s limbs.
 - **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and
   `std.i64`, as each target Node serves is 64-bit; a constant only some of its targets have
   fails the export. A function only some targets have
@@ -2560,7 +2551,7 @@ links, against the runtime's, before `$init` or any other call.
   future's `cancel()` outside its own poll waits for the home to drop it, so what it
   borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive.
 - **Environments**: each Node environment that loads the addon, such as a `worker_threads`
-  worker's, gets its own scratch memory, handle table, imports, worker threads, and queue,
+  worker's, gets its own handle table, imports, worker threads, and queue,
   which its exit frees. Its tokens come in blocks of 2^20 the addon hands it, never reused,
   so a token names its environment: a call or wake through it from any thread reaches that
   environment's JavaScript thread, and a call once that environment exited fails, while a

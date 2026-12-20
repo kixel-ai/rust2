@@ -374,7 +374,7 @@ impl Output {
 					let symbol = web.names.get(key)?;
 					Some((symbol.as_str(), key.starts_with("type ")))
 				});
-				let files = rust2_js::entry(symbols, web)?;
+				let files = rust2_wasm::entry(symbols, web)?;
 				if !files.is_empty() {
 					// npm's spelling of the crate's Python module, which the release builder scopes.
 					let entry = name.replace('_', "-");
@@ -675,6 +675,7 @@ impl Crate<'_> {
 		}
 		if let Some(node) = node {
 			output.file(&out.join("src/node/mod.rs"), &node.glue);
+			output.file(&out.join("src/node/rt.rs"), rust2_node::GLUE_RUNTIME);
 			for (path, text) in &node.files {
 				output.file(&out.join("node").join(path), text);
 			}

@@ -96,6 +96,7 @@ fn checkout(repo: &Repo, name: &str, rev: &str, origin: &str) -> Result<PathBuf>
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Facade {
+	Benchmark,
 	Native,
 	Web,
 	Check,
@@ -106,7 +107,7 @@ pub enum Facade {
 impl Facade {
 	pub fn dir(self, repo: &Repo) -> PathBuf {
 		repo.root().join(match self {
-			Self::Native => "ffi/.work/moq-ffi",
+			Self::Native | Self::Benchmark => "ffi/.work/moq-ffi",
 			Self::Web => "ffi/.work/moq-ffi-web",
 			Self::Check => "ffi/.work/check/moq-ffi",
 			Self::CheckWeb => "ffi/.work/check/moq-ffi-web",
@@ -141,6 +142,10 @@ impl Facade {
 		let mut lib = include_str!("moq/common.rs.in").replace("\r\n", "\n");
 		if !matches!(self, Self::Web | Self::CheckWeb) {
 			lib.push_str(&include_str!("moq/tokio.rs.in").replace("\r\n", "\n"));
+		}
+		if self == Self::Benchmark {
+			// Exercise generated record conversions without the slice copy in Frame::new.
+			lib.push_str("\npub fn bench_read_back(value: frame::Frame) -> frame::Frame { value }\n");
 		}
 		update(&dir.join("src/lib.rs"), lib.as_bytes())?;
 		update(&dir.join("Cargo.lock"), &fs::read(src.join("Cargo.lock"))?)?;
