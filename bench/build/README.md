@@ -1673,7 +1673,7 @@ Units rebuilt only for a dependency are what relinking without rebuilding would 
 
 On 2026-12-18 UTC on quiet `desktop` (x86-64 Linux), `vango-tail.sh` ran ten alternating cold pairs per corpus and linker at dev opt-level 0. Odd pairs ran Vango first and even pairs Cargo first. Each linker ran in its own ten-pair batch. All 80 builds completed, and all 40 Vango traces were complete and cold.
 
-**Not a matched stock-rustc comparison:** this run executed after `#1961` made Clippy with denied warnings the `vango test` default, while a merge had dropped `--no-clippy --allow-warnings` from `vango.sh`. Vango therefore compiled workspace crates through `clippy-driver` (running lint passes with MIR optimizations disabled) while Cargo ran stock `rustc`. Do not use the table below as stock-rustc parity evidence or as a baseline for the follow-up barrier-removal PR; rerun `vango-tail.sh` with the restored `--no-clippy --allow-warnings` flags on a quiet Linux host for a matched baseline. The ratio and differences below are computed per pair before taking the median. Wall times are seconds, with ranges in parentheses.
+**Not a matched stock-rustc comparison:** this run executed after `#1961` made Clippy with denied warnings the `vango test` default, while a merge had dropped `--no-clippy --allow-warnings` from `vango.sh`. Vango therefore compiled workspace crates through `clippy-driver` (running lint passes with MIR optimizations disabled) while Cargo ran stock `rustc`. The [shared-host experiment](#matched-cold-builds-with-early-isolated-links) restores `--no-clippy --allow-warnings`. Cold-build parity remains open pending a matched stock-rustc rerun on a quiet host. The ratio and differences below are computed per pair before taking the median. Wall times are seconds, with ranges in parentheses.
 
 | Linker | Corpus | Cargo (rustc) wall | Vango (Clippy) wall | Vango − Cargo | Vango / Cargo |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -1682,4 +1682,53 @@ On 2026-12-18 UTC on quiet `desktop` (x86-64 Linux), `vango-tail.sh` ran ten alt
 | GNU | rust2 | 17.20 (16.76–19.49) | 21.37 (21.10–22.38) | +4.13 (+2.01–+5.54) | 1.241 (1.103–1.329) |
 | GNU | moq | 46.60 (43.52–69.66) | 53.68 (47.98–79.35) | +7.22 (+2.19–+13.20) | 1.153 (1.043–1.245) |
 
-In that Vango-with-Clippy run, zero-preparation and early-readiness bounds for rust2 were identical at 0.122 s (LLD) and 0.103 s (GNU); for moq, zero-preparation savings were 0.467 s (LLD) and 0.482 s (GNU), and early-readiness bounds were 0.880 s (LLD) and 1.972 s (GNU). Median CPU seconds for Cargo (rustc) versus Vango (Clippy) plus daemon were 153.5 versus 165.4 (LLD rust2), 352.0 versus 382.8 (LLD moq), 161.5 versus 164.2 (GNU rust2), and 405.9 versus 416.8 (GNU moq). Median retired instructions in billions were 991.1 versus 1,072.2, 2,124.6 versus 2,323.8, 1,066.1 versus 1,120.5, and 2,400.8 versus 2,522.6 in the same order. Cold-build parity remains open pending a matched stock-rustc quiet-host rerun.
+In that Vango-with-Clippy run, zero-preparation and early-readiness bounds for rust2 were identical at 0.122 s (LLD) and 0.103 s (GNU); for moq, zero-preparation savings were 0.467 s (LLD) and 0.482 s (GNU), and early-readiness bounds were 0.880 s (LLD) and 1.972 s (GNU). Median CPU seconds for Cargo (rustc) versus Vango (Clippy) plus daemon were 153.5 versus 165.4 (LLD rust2), 352.0 versus 382.8 (LLD moq), 161.5 versus 164.2 (GNU rust2), and 405.9 versus 416.8 (GNU moq). Median retired instructions in billions were 991.1 versus 1,072.2, 2,124.6 versus 2,323.8, 1,066.1 versus 1,120.5, and 2,400.8 versus 2,522.6 in the same order.
+
+#### Matched cold builds with early isolated links
+
+**Starting isolated links early left both corpora slower than Cargo at the median.** On 2026-12-19–20 UTC, [vango-tail.sh](vango-tail.sh) ran the [baseline](https://github.com/kixel-ai/rust2/commit/9c61bb78eed5194d994711b9f07bc745afbb677f) and then the [overlap experiment](https://github.com/kixel-ai/rust2/commit/24bbd319285c4928e3df7a5dcc68ef703cb8a76d) on `desktop` (x86-64 Linux). Each ran LLD then GNU ld, rust2 then moq, ten pairs per combination. Odd pairs ran Vango first, even pairs Cargo first. Both used stock rustc, 32 jobs and dev opt-level 0. Both batches ran through `quest gate` on a shared host. For a parity measurement, follow the [quiet-host procedure](#time-after-the-scheduling-barriers) at each revision. In the second batch replace `copy_tree "$root" "$src"` in the rust2 case of [vango.sh](vango.sh) with `mkdir -p "$src" && git -C "$root" archive 9c61bb78e | tar -x -C "$src"` to hold the workload fixed. Both used the same [moq revision](https://github.com/moq-dev/moq/commit/142b03bd5c8360444750872223b03db04b106978). A directory comparison confirmed both source trees matched across batches.
+
+All 160 builds succeeded. All 80 Vango traces were complete, used `rustc` and had no cache hits. Ordered target names, group executables, isolation reasons and dispatch IDs matched across every pair of Vango runs for each corpus and linker. Both schedulers waited for the binary digest before compiling an integration test that depends on it.
+
+Values are medians (minimum to maximum). Differences (Vango minus Cargo) and ratios (Vango divided by Cargo) are computed within pairs. G counts billions of retired instructions. Build columns exclude the daemon. The [two bounds](#time-after-the-scheduling-barriers) hold durations fixed. To analyze overlapping runs, use the [experimental analyzer](https://github.com/kixel-ai/rust2/blob/24bbd319285c4928e3df7a5dcc68ef703cb8a76d/bench/build/vango-tail.py) with `--count`. It uses the later of the last compile and last link as the finish. Zero preparation moves each link to the earlier of its actual start and the last compile. Immediate readiness starts each at its last member's completion.
+
+| Corpus | Scheduler | Cargo s | Vango s | Paired Δ s | Paired ratio | Zero saving s | Immediate saving s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 LLD | Baseline | 14.89 (14.48 to 19.05) | 18.52 (17.45 to 25.98) | 3.37 (2.67 to 11.50) | 1.224 (1.176 to 1.794) | 0.099 (0.081 to 0.194) | 0.099 (0.081 to 0.194) |
+| rust2 LLD | Overlap | 14.65 (14.37 to 16.06) | 17.68 (17.38 to 18.31) | 2.95 (2.05 to 3.66) | 1.201 (1.127 to 1.249) | 0.089 (0.073 to 0.096) | 0.089 (0.073 to 0.096) |
+| rust2 GNU | Baseline | 18.90 (16.43 to 32.68) | 21.54 (19.98 to 43.54) | 4.85 (2.36 to 10.86) | 1.245 (1.123 to 1.332) | 0.118 (0.082 to 0.438) | 0.118 (0.082 to 0.438) |
+| rust2 GNU | Overlap | 19.74 (15.74 to 23.81) | 22.86 (20.17 to 28.61) | 3.65 (-1.89 to 10.71) | 1.184 (0.916 to 1.598) | 0.104 (0.083 to 0.139) | 0.104 (0.083 to 0.139) |
+| moq LLD | Baseline | 39.86 (37.83 to 47.38) | 45.71 (40.22 to 55.03) | 3.57 (-2.43 to 12.94) | 1.084 (0.949 to 1.342) | 0.420 (0.381 to 0.833) | 0.770 (0.647 to 1.211) |
+| moq LLD | Overlap | 38.06 (37.46 to 43.08) | 41.01 (39.44 to 46.59) | 2.23 (-0.97 to 8.57) | 1.059 (0.978 to 1.225) | 0.381 (0.351 to 0.425) | 0.666 (0.637 to 0.727) |
+| moq GNU | Baseline | 54.43 (40.72 to 79.02) | 60.87 (44.69 to 90.87) | 3.83 (-18.14 to 23.02) | 1.088 (0.770 to 1.389) | 0.484 (0.376 to 1.155) | 2.061 (1.568 to 3.540) |
+| moq GNU | Overlap | 41.02 (39.87 to 54.91) | 44.44 (44.11 to 59.51) | 4.31 (-10.56 to 18.30) | 1.108 (0.808 to 1.444) | 0.369 (0.348 to 0.733) | 1.684 (1.622 to 2.483) |
+
+| Corpus | Scheduler | Cargo CPU s | Vango CPU s | Daemon CPU s | Cargo G | Vango G | Daemon G |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 LLD | Baseline | 146.3 (142.7 to 162.4) | 154.2 (148.7 to 178.9) | 2.1 (2.0 to 2.4) | 984.0 (983.0 to 985.7) | 1040.1 (1038.3 to 1041.7) | 8.0 (7.9 to 8.1) |
+| rust2 LLD | Overlap | 143.7 (142.3 to 148.7) | 149.5 (148.7 to 151.8) | 2.0 (2.0 to 2.1) | 983.4 (983.0 to 986.4) | 1039.1 (1038.1 to 1039.7) | 8.0 (7.9 to 8.1) |
+| rust2 GNU | Baseline | 169.1 (157.1 to 207.8) | 164.0 (156.2 to 215.0) | 2.1 (2.0 to 2.7) | 1060.8 (1060.2 to 1089.7) | 1091.7 (1089.6 to 1114.6) | 7.7 (7.6 to 8.2) |
+| rust2 GNU | Overlap | 169.8 (155.6 to 185.0) | 168.7 (156.5 to 185.6) | 2.1 (2.0 to 2.3) | 1060.7 (1060.0 to 1061.8) | 1090.4 (1089.8 to 1091.3) | 7.7 (7.6 to 7.8) |
+| moq LLD | Baseline | 340.5 (328.2 to 371.7) | 360.3 (340.5 to 406.1) | 4.3 (4.0 to 4.5) | 2106.2 (2098.9 to 2116.1) | 2225.2 (2214.0 to 2241.6) | 16.1 (16.0 to 16.4) |
+| moq LLD | Overlap | 333.9 (325.2 to 348.9) | 345.4 (338.6 to 370.6) | 4.1 (3.9 to 4.3) | 2102.9 (2099.1 to 2131.9) | 2217.9 (2211.8 to 2240.0) | 16.2 (16.0 to 16.4) |
+| moq GNU | Baseline | 442.9 (377.3 to 526.3) | 437.9 (374.2 to 539.3) | 4.5 (3.8 to 5.3) | 2387.5 (2366.5 to 2466.9) | 2424.6 (2405.6 to 2500.7) | 15.3 (15.0 to 15.8) |
+| moq GNU | Overlap | 380.2 (370.5 to 444.6) | 374.4 (370.0 to 442.3) | 3.9 (3.8 to 4.3) | 2369.9 (2364.6 to 2390.6) | 2406.3 (2404.7 to 2416.0) | 15.0 (14.9 to 15.3) |
+
+| Corpus | Scheduler | Split Δ s | Tail Δ s | Vango overhead s | Required lead s | Zero gap s | Immediate gap s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| rust2 LLD | Baseline | 1.18 (0.66 to 8.97) | 1.94 (1.83 to 3.15) | 0.19 (0.17 to 0.25) | 2.07 (1.97 to 3.29) | 3.26 (2.58 to 11.38) | 3.26 (2.58 to 11.38) |
+| rust2 LLD | Overlap | 0.96 (0.03 to 1.65) | 1.84 (1.81 to 1.93) | 0.19 (0.15 to 0.23) | 1.99 (1.95 to 2.05) | 2.86 (1.95 to 3.56) | 2.86 (1.95 to 3.56) |
+| rust2 GNU | Baseline | 0.20 (-1.20 to 3.70) | 3.47 (3.23 to 6.74) | 0.20 (0.17 to 0.82) | 3.62 (3.35 to 7.17) | 4.74 (2.24 to 10.58) | 4.74 (2.24 to 10.58) |
+| rust2 GNU | Overlap | -0.27 (-5.37 to 6.25) | 3.41 (3.16 to 4.34) | 0.18 (0.15 to 0.28) | 3.52 (3.29 to 4.53) | 3.54 (-1.99 to 10.57) | 3.54 (-1.99 to 10.57) |
+| moq LLD | Baseline | 1.61 (-2.96 to 9.33) | 1.33 (-5.53 to 6.52) | 0.55 (0.37 to 0.99) | 1.71 (-4.87 to 7.30) | 3.15 (-3.27 to 12.56) | 2.82 (-3.60 to 12.22) |
+| moq LLD | Overlap | 0.75 (-0.60 to 5.01) | 1.23 (-2.87 to 3.26) | 0.51 (0.39 to 0.56) | 1.58 (-2.39 to 3.56) | 1.86 (-1.32 to 8.19) | 1.57 (-1.66 to 7.91) |
+| moq GNU | Baseline | 1.54 (-7.10 to 5.71) | 4.99 (-16.27 to 16.10) | 0.63 (0.39 to 1.46) | 5.35 (-15.72 to 17.31) | 3.40 (-18.62 to 22.09) | 2.17 (-20.07 to 20.14) |
+| moq GNU | Overlap | 0.41 (-7.35 to 4.15) | 3.38 (-3.58 to 13.84) | 0.48 (0.39 to 0.60) | 3.80 (-3.22 to 14.15) | 3.94 (-10.95 to 17.91) | 2.66 (-12.26 to 16.53) |
+
+In all 40 overlap runs, three isolated links on rust2 or seven on moq started before the last compile. On rust2 the last compile belonged to the last link in every run. On moq the isolated moq-relay integration test finished last in three baseline LLD pairs. The nine-member moq-crypto group finished last in the other baseline runs and every overlap run. Its membership still depends on later captures.
+
+Even immediate readiness left median paired gaps of 2.86 s and 3.54 s on rust2 and 1.57 s and 2.66 s on moq (LLD and GNU ld respectively) in the overlap batch. These are medians of paired residuals. The host was shared and the scheduler batches ran separately. The median paired gap shrank in three series and grew on moq with GNU ld, where Cargo itself went from a median 54.43 s to 41.02 s. The spreads overlap. These runs establish neither a repeatable wall-time improvement nor parity.
+
+We reverted the scheduler experiment because it left the critical groups waiting. It released only targets whose own objects ruled out sharing. All other captures still had to be examined together for constructor-bearing archives and symbol collisions. The scheduler already waits for each test's transitive archives before compiling it.
+
+The [regression test](https://github.com/kixel-ai/rust2/blob/24bbd319285c4928e3df7a5dcc68ef703cb8a76d/vango/crates/vango/tests/build.rs#L1780) held a compiler open until an isolated link finished. The baseline stalled there. The experiment matched Cargo's test outcomes and restored every action with one job after a three-job cold build. We compared invocation keys only on a separate fixture. On a three-library chain with one isolated and two shared tests, we wiped Vango's target between runs and compared all eight fingerprint invocation keys and the complete launch table against the baseline. All matched. Removing transitive digests from the link key changed both link fingerprints. Comparing the experiment with its new base after merging main also matched.
