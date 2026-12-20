@@ -104,6 +104,13 @@ given: str = api.given(rust2_std.Option(None))
 wide: int = api.negated_wide(-(2**127))
 summed: int = api.sum_three(array.array("H", [1, 2, 3]))
 shared: api.Pinboard = api.shared_pinboard()
+
+api.find(b"abc", bytearray(b"b"))
+ledger = api.Ledger.new()
+loan: api.Loan[api.Draft] = ledger.edit()
+loan.lines()  # type: ignore[attr-defined]
+with loan as draft:
+	lines: int = draft.lines()
 static_text = api.StaticStr(api.Str("hello"))
 static_bytes = api.StaticBytes(b"der")
 api.words(static_text)  # type: ignore[arg-type]

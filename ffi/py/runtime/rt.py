@@ -4,6 +4,11 @@
 # exported name clashes with them. What is the same in every export, `rust2_std`, it imports.
 
 
+if not _typing.TYPE_CHECKING:
+	def _loan(value: _T) -> Loan[_T]:
+		return Loan._from_native(value, _n._close_loan)
+
+
 class _Future(_n.Future, _typing.Generic[_T]):
 	"""A Rust future its first poll left pending: awaiting it polls it on the running
 	event loop until it finishes. Cancelling the awaiting task frees it, which cancels it in

@@ -22,6 +22,19 @@ fn module_names_taken() {
 	}
 }
 
+#[test]
+fn public_borrow_types_are_reserved() {
+	for name in ["Loan", "Ref", "RefMut"] {
+		assert!(
+			TAKEN.contains(&name),
+			"the public runtime type `{name}` is not reserved"
+		);
+	}
+	assert_eq!(member("Loan", &[]), "Loan_");
+	assert_eq!(member("Ref", &[]), "Ref_");
+	assert_eq!(member("RefMut", &[]), "RefMut_");
+}
+
 /// `rust2_std`'s ABI is the one the glue's runtime crate is, which each module checks.
 #[test]
 fn std_abi_matches() {

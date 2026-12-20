@@ -88,6 +88,7 @@ const TAKEN: &[&str] = &[
 	"_resume",
 	"_drains",
 	"_node",
+	"_loan",
 	"_std",
 	"_Const",
 	"_PENDING",
@@ -146,6 +147,9 @@ const TAKEN: &[&str] = &[
 	"StaticBytes",
 	"StaticStr",
 	"Str",
+	"Loan",
+	"Ref",
+	"RefMut",
 ];
 
 /// The modules and builtins the generated Python names, each under a `_` alias [`TAKEN`] holds.
@@ -162,7 +166,7 @@ const IMPORTS: &str = "\
 	import weakref as _weakref\n\
 	import rust2_std as _std\n\
 	from rust2_std import Const as _Const\n\
-	from rust2_std import Duration, ForeignReader, Mut, NonZero, Scalar, StaticBytes, StaticStr, Str, Waker\n\
+	from rust2_std import Duration, ForeignReader, Loan, Mut, NonZero, Ref, RefMut, Scalar, StaticBytes, StaticStr, Str, Waker\n\
 	from rust2_std import Record as _Record\n\
 	from builtins import AttributeError as _AttributeError\n\
 	from builtins import BaseException as _BaseException\n\
@@ -320,7 +324,10 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		.chain([
 			"Duration",
 			"ForeignReader",
+			"Loan",
 			"Mut",
+			"Ref",
+			"RefMut",
 			"NonZero",
 			"Scalar",
 			"StaticBytes",
@@ -769,6 +776,11 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// Only handles and foreign readers can borrow through an argument wrapper.
+	fn accepts_ref(inner: &Type) -> bool {
+		matches!(inner.base(), Type::Object(_) | Type::Reader)
+	}
+
 	/// The Python annotation of `Some` of an `Option<ty>`, each as `py` annotates it: an
 	/// `Option` inside is the runtime's `Option`, which tells its `None` from the outer one's.
 	fn py_some(&self, ty: &Type, py: &dyn Fn(&Type) -> String) -> String {
@@ -825,6 +837,13 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("{list}[{}]", self.py_in(inner, list)),
 			Type::Option(inner) => format!("{} | None", self.py_some(inner, &|ty| self.py_in(ty, list))),
 			Type::Result(ok, err) => format!("_std.Result[{}, {}]", self.py_in(ok, list), self.py_in(err, list)),
+			Type::Ref(m, inner) if Self::accepts_ref(inner) => {
+				let name = self.py_ty(inner);
+				match m {
+					crate::ir::Mutability::Not => format!("{name} | Ref[{name}] | RefMut[{name}]"),
+					crate::ir::Mutability::Mut => format!("{name} | RefMut[{name}]"),
+				}
+			}
 			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.py_in(inner, list),
 			Type::Tuple(elements) => {
 				let elements: Vec<String> = elements.iter().map(|e| self.py_in(e, list)).collect();
@@ -926,7 +945,16 @@ impl<'a> Gen<'a> {
 			},
 			// An `Arc` is its object's handle, whose owned value Rust moves into a new one.
 			Type::Box(inner) | Type::Arc(inner) => self.lift_mode(inner, o, t, mode),
-			Type::Ref(_, inner) => self.lift_mode(inner, o, t, mode),
+			Type::Ref(_, inner) if !Self::accepts_ref(inner) => self.lift_mode(inner, o, t, mode),
+			Type::Ref(m, inner) => {
+				let shared = self.register("REF", "Ref".into());
+				let exclusive = match m {
+					crate::ir::Mutability::Not => "None".to_string(),
+					crate::ir::Mutability::Mut => format!("Some({})", self.register("REF_MUT", "RefMut".into())),
+				};
+				let read = self.lift_mode(inner, "referent", t, mode);
+				format!("rt::referent({o}, {shared}, {exclusive}, s).and_then(|referent| {read})")
+			}
 			Type::Record(_) => format!("r_{}({o}, s, {t})", self.c_struct(ty)),
 			Type::Enum(i) if abi.api.enums[*i].variants.iter().any(|v| !abi.api.everywhere(v.on)) => {
 				// Checks the member a value is against the library's target.
@@ -1135,6 +1163,7 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		let api = abi.api;
 
+		self.native("_close_loan", 1, "rt::close_loan(a[0])");
 		self.native("_path_components", 1, "rt::path_components(a[0], s)");
 		self.natives
 			.push("@_staticmethod\ndef _path_components(path: _str, /) -> _bytes: ...\n".into());
@@ -2669,7 +2698,12 @@ impl<'a> Gen<'a> {
 			let ty = owner_ty.expect("a method has its type").clone();
 			py_params.push("self".to_string());
 			py_args.push("self".to_string());
-			native_params.push(format!("p0: {}", self.py_ty(&ty)));
+			let receiver_ty = match receiver {
+				Receiver::Owned => self.py_ty(&ty),
+				Receiver::Ref => self.py_param(&Type::Ref(crate::ir::Mutability::Not, Box::new(ty.clone()))),
+				Receiver::Mut => self.py_param(&Type::Ref(crate::ir::Mutability::Mut, Box::new(ty.clone()))),
+			};
+			native_params.push(format!("p0: {receiver_ty}"));
 			match c {
 				Ty::Handle { .. } => {
 					let ty = match receiver {
@@ -2713,8 +2747,9 @@ impl<'a> Gen<'a> {
 					c_args.push(format!("p{n}"));
 				}
 				(Type::Ref(_, inner), _) if param.ty.written() => {
+					let mut_type = self.register("MUT", "Mut".into());
 					stmts.push(format!(
-						"let h{n} = rt::mut_value(a[{n}], s)?;\n\t\tlet p{n} = {}?;",
+						"let h{n} = rt::mut_value(a[{n}], {mut_type}, s)?;\n\t\tlet p{n} = {}?;",
 						self.lift(inner, &format!("h{n}"), "true")
 					));
 					c_args.push(format!("p{n}"));
@@ -2818,6 +2853,12 @@ impl<'a> Gen<'a> {
 				}
 				false => self.outs(&outs, &written, &function.ok, err.as_ref(), exception.as_deref(), "ret"),
 			};
+			let value = if function.lends_mut {
+				let maker = self.register("LOAN", "_loan".into());
+				format!("rt::loan({value}?, {maker})")
+			} else {
+				value
+			};
 			let args: Vec<String> = c_args.iter().cloned().chain(ptrs).chain(status_arg).collect();
 			let call = match &handed {
 				Some(h) => h.call(&args),
@@ -2918,7 +2959,10 @@ impl<'a> Gen<'a> {
 			false => self.native(&bare, n, &body),
 		}
 		let native = format!("_n.{bare}({})", py_args.join(", "));
-		let ret = self.py_ty(&ok);
+		let mut ret = self.py_ty(&ok);
+		if function.lends_mut {
+			ret = format!("Loan[{ret}]");
+		}
 		let docs = docstring(text.trim(), "\t");
 		let params = py_params.join(", ");
 		// The glue's own is only declared, for type checkers.

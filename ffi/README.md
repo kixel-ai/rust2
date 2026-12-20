@@ -1442,6 +1442,16 @@ the rest cross encoded.
 
 ## Python
 
+Use `with ledger.edit() as draft:` for a method returning a guard that holds an
+exclusive borrow. The returned `Loan[Draft]` exposes the guard only on entry.
+Leaving the block closes the guard even on exceptions. A retained `draft` then
+raises `ValueError` on use. A call already using it finishes before Rust drops it.
+
+Non-optional borrowed object parameters accept the owned handle directly or a checked
+`Ref[T]`/`RefMut[T]` wrapper. Shared parameters accept either wrapper, while
+mutable parameters accept only `RefMut[T]` wrappers. Each call checks the
+wrapped value under the same borrow rules as a direct argument.
+
 `<prefix>.py` is Python over a CPython extension that `--features python` builds into a
 library of its own, with no C function exported, on the stable ABI, so one build loads in CPython 3.11 and later with a GIL.
 It exports PEP 793's `PyModExport_<prefix>` and `PyInit_<prefix>`. A free-threaded CPython
@@ -1481,7 +1491,7 @@ caller imports it with no ignores.
   lists every export, so `from moq import *` reaches one whose Rust name starts with `_`
   too, and none of the module's own imports or helpers.
 - **Objects** are classes owning their handle, freed once their last reference goes,
-  which the caller's reference keeps through a call, so there is no `close()`. A `self`
+  except that a `Loan` closes its guard on context exit. A `self`
   method, or passing the object by value, moves its value out, after which a call raises
   `ValueError`. An `Arc<T>` of one is its class too: one Rust returns shares the `Arc`,
   so a `&mut self` method of it raises `RuntimeError`, and one passed in is lent as `&T` is,
@@ -1630,7 +1640,7 @@ caller imports it with no ignores.
   `Waker` too, which wakes through Rust and drops with its last reference. Any export takes
   another's: its node gives `std_waker()`, a capsule of a new `std_waker`, which wakes and
   drops through the library that made it.
-- **Shared types.** `Duration`, `Waker`, `Mut`, `ForeignReader`, each record's base, and
+- **Shared types.** `Duration`, `Waker`, `Mut`, `Loan`, `Ref`, `RefMut`, `ForeignReader`, each record's base, and
   `Option`, `Ok`, `Err`, `Result`, and `UnitException`, which the module names as
   `rust2_std`'s rather than re-exporting, so no exported name clashes with them, are
   the `rust2_std` package's, the PyPI project `rust2-std`, which every export's module

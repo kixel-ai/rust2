@@ -8,6 +8,8 @@ Non-goals: wrapping lock-free epoch `Ref[T]` values in mandatory `Loan` context 
 
 ## Plan
 
+Python already accepts owned handles and argument wrappers and returns `Loan[T]` for guards. The wrappers currently hold Python values. Move them onto `std_ref`, migrate callback lending and borrowed returns, and add the value-node loans described below.
+
 Decided 2026-12-04, 2026-12-10, and amended 2026-12-12 (maintainer, `/quest-plan` in `rust2`): ✅ land Python `Ref[T]`/`RefMut[T]`, `Loan[T]` context managers (for guards with drop glue and value-node `.as_ref()`/`.as_mut()` loans so v1 return types never break post-v1), and direct owned-handle parameters directly in the split `rust2-py` crate in `m1` without waiting on [iterators.md](/quest/m1/ffi-refs/iterators.md) (which wraps borrowing iterators in the same `Loan[T]` type once `iterators.md` lands; rejected: landing throwaway strict `.as_ref()` on owned handles first; changing guard/value-node return types from bare `Ref[T]` to `Loan[T]` post-v1; bundling with Kotlin).
 
 - Wire `Ref[T]` and `RefMut[T]` over `std_ref` in `rust2-py` (migrating Python off legacy `Object::lent`/`Lender`, replacing implicit `.clone()` on borrowed returns, copying only sized `Copy + 'static` types automatically, and returning `&str`/`&[u8]`/`&[T]` as strict `Ref` with explicit copy).

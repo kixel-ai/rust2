@@ -199,14 +199,14 @@ def catalog(loop):
 	# exclusively until it commits: a call on the producer meanwhile raises before any Rust
 	# code runs.
 	edit_at = producer.next_timestamp()
-	guard = producer.modify(edit_at)
-	expect(guard.to_json().startswith("{"), "a guard reads the catalog it derefs to")
-	try:
-		producer.mutate(count, edit_at)
-		expect(False, "a call on a producer its guard borrows raises")
-	except RuntimeError:
-		pass
-	guard.commit()
+	with producer.modify(edit_at) as guard:
+		expect(guard.to_json().startswith("{"), "a guard reads the catalog it derefs to")
+		try:
+			producer.mutate(count, edit_at)
+			expect(False, "a call on a producer its guard borrows raises")
+		except RuntimeError:
+			pass
+		guard.commit()
 	producer.mutate(count, producer.next_timestamp())
 	expect(read == 2, "a committed guard gives its producer back")
 

@@ -644,19 +644,60 @@ def hash_keys():
 def checks():
 	"""What the transcript's script says only in Rust: Python's own errors and equality."""
 	try:
+		rust2_std.Loan()
+		check(False, "Python makes no loan")
+	except TypeError:
+		pass
+	try:
 		api.Moment()
 		check(False, "Python makes no opaque value")
 	except TypeError:
 		pass
+	book = api.Book.new(api.Str("title"), 1)
+	check(book.same(api.Ref(book)) and book.same(api.RefMut(book)), "a method accepts both shared inputs")
+	check(api.seek_to(api.RefMut(io.BytesIO()), 3) == 3, "an exclusive wrapper permits mutation")
+	try:
+		api.seek_to(api.Ref(io.BytesIO()), 3)
+		check(False, "a shared wrapper cannot grant mutable access")
+	except TypeError:
+		pass
+	shared_value = api.Ref(1)
+	try:
+		api.bumped(shared_value, lambda: api.Scalar("x"))
+		check(False, "a shared wrapper cannot grant mutable value access")
+	except TypeError:
+		pass
+	check(shared_value.value == 1, "a rejected shared wrapper stays unchanged")
 	# A draft borrows its ledger exclusively: the ledger refuses any other use meanwhile.
 	ledger = api.Ledger.new()
-	draft = ledger.edit()
+	loan = ledger.edit()
+	check(not hasattr(loan, "lines"), "a loan exposes no guard methods")
+	with loan as draft:
+		draft.lines()
+		# lasting requires Draft<'static>, even through a shared wrapper.
+		for arg in (draft, api.Ref(draft)):
+			try:
+				api.lasting(arg)
+				check(False, "a scoped draft cannot satisfy a static lifetime")
+			except RuntimeError:
+				pass
+		try:
+			ledger.published()
+			check(False, "a lent ledger refuses a read")
+		except RuntimeError as e:
+			check(str(e) == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", repr(e))
+	ledger.published()
 	try:
-		ledger.published()
-		check(False, "a lent ledger refuses a read")
-	except RuntimeError as e:
-		check(str(e) == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", repr(e))
-	del draft
+		draft.lines()
+		check(False, "an escaped guard must close on exit")
+	except ValueError:
+		pass
+	try:
+		with ledger.edit():
+			raise LookupError
+	except LookupError:
+		pass
+	ledger.published()
 	# Each counter moves in, so a later call raises.
 	counters = api.counters([api.Str("x"), api.Str("y")])
 	api.worth([counters[0]], [counters[1]])

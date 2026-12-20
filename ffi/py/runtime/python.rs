@@ -726,9 +726,20 @@ fn type_name(class: *mut PyObject) -> String {
 	}
 }
 
-/// The value the `Mut` `obj` holds, which a call takes `&mut`, kept for the call.
-pub fn mut_value(obj: *mut PyObject, s: &mut Scope) -> R<*mut PyObject> {
+/// Keep a wrapper's payload alive even if Python changes its value during the call.
+pub fn referent(obj: *mut PyObject, shared: usize, exclusive: Option<usize>, s: &mut Scope) -> R<*mut PyObject> {
+	if !is(obj, shared) {
+		return Ok(obj);
+	}
+	if let Some(index) = exclusive {
+		check(obj, index)?;
+	}
 	attr(obj, &VALUE, s)
+}
+
+/// The value the `Mut` `obj` holds, which a call takes `&mut`, kept for the call.
+pub fn mut_value(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*mut PyObject> {
+	field(obj, index, &VALUE, s)
 }
 
 /// Write `value`, what a call left in a value it took `&mut`, back into the `Mut` `obj`.
@@ -2174,6 +2185,8 @@ pub struct Handle {
 	free: Option<unsafe extern "C" fn(*const c_void)>,
 	/// A lent one's calls holding it, each of which it outlives, as [`Lend`] counts them.
 	lend: Lend,
+	/// Unlike ordinary owners, a guard can close while Python aliases still exist.
+	scoped: bool,
 }
 
 /// A count of what holds a lent thing, closed once its lend ends: twice the holds, plus one
@@ -2248,6 +2261,42 @@ fn handle(raw: *const c_void, index: usize, free: Option<unsafe extern "C" fn(*c
 	}
 }
 
+/// Wrap a freshly allocated guard before handing it to Python.
+pub fn loan(obj: Obj, maker: usize) -> R<Obj> {
+	// SAFETY: the generator only passes the fresh Object returned by a lends_mut call.
+	unsafe { (*handle_of(obj.ptr())).scoped = true };
+	call_py(ty(maker), vec![Ok(obj)])
+}
+
+/// End a guard once, even when Python retains the value bound by the with statement.
+pub fn close_loan(obj: *mut PyObject) -> R<Obj> {
+	// SAFETY: check the extension base before reading its layout, even for direct calls.
+	unsafe {
+		if PyObject_TypeCheck(obj, OBJECT.get().expect("loaded").ptr().cast()) == 0 {
+			return type_error("expected a Rust guard");
+		}
+		let handle = handle_of(obj);
+		if !(*handle).scoped {
+			return type_error("expected a scoped loan");
+		}
+		if (*handle).lend.0.fetch_or(1, Ordering::AcqRel) == 0 {
+			free_guard(handle);
+		}
+	}
+	none()
+}
+
+/// # Safety
+/// The caller won the transition to closed with no active calls and holds the object.
+unsafe fn free_guard(handle: *mut Handle) {
+	// SAFETY: only this transition frees the immutable handle, including on repeated exit.
+	unsafe {
+		let free = (*handle).free.expect("a guard owns its handle");
+		let raw = (*handle).raw;
+		call(|| free(raw));
+	}
+}
+
 /// The handle `obj` owns, an object of the class registered at `index`, for the call,
 /// which the caller's reference keeps; a lent one held until the call returns.
 pub fn hold(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*const c_void> {
@@ -2261,7 +2310,7 @@ pub fn hold(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*const c_void>
 			return expected(obj, index);
 		}
 		let raw = (*handle).raw;
-		if (*handle).free.is_some() {
+		if (*handle).free.is_some() && !(*handle).scoped {
 			return Ok(raw);
 		}
 		if !(*handle).lend.hold() {
@@ -2286,7 +2335,13 @@ pub fn hold_opt(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*const c_v
 /// `obj` is a live object of `Object`, and held.
 unsafe fn release(obj: *mut PyObject) {
 	// SAFETY: the caller's contract.
-	unsafe { (*handle_of(obj)).lend.release() };
+	unsafe {
+		let handle = handle_of(obj);
+		// Exit bars new calls immediately. The last outstanding call releases the guard.
+		if (*handle).lend.0.fetch_sub(2, Ordering::AcqRel) == 3 && (*handle).scoped {
+			free_guard(handle);
+		}
+	}
 }
 
 /// End the lend of `obj`, closing its handle, which Rust frees next: a call still holding
@@ -2309,7 +2364,11 @@ unsafe extern "C" fn handle_dealloc(obj: *mut PyObject) {
 	unsafe {
 		clear_weak(obj);
 		let handle = handle_of(obj);
-		if let Some(free) = (*handle).free.take() {
+		if (*handle).scoped {
+			if (*handle).lend.0.load(Ordering::Acquire) == 0 {
+				free_guard(handle);
+			}
+		} else if let Some(free) = (*handle).free.take() {
 			let raw = std::mem::replace(&mut (*handle).raw, null());
 			if crate::PROVEN && super::trivial_drop((*handle).index) {
 				free(raw);

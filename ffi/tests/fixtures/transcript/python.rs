@@ -845,6 +845,7 @@ impl Emitter<'_> {
 		let name = self.t.name(LANGUAGE, id).to_string();
 		let params: Vec<_> = f.params.iter().map(|p| (p.ty.clone(), p.wrapper())).collect();
 		let access = f.access;
+		let guard = f.lends_mut;
 		let args: Vec<String> = args
 			.iter()
 			.zip(&params)
@@ -866,6 +867,7 @@ impl Emitter<'_> {
 		};
 		match access {
 			Access::Field { set: false, .. } | Access::Const => format!("{target}.{name}"),
+			_ if guard => format!("{target}.{name}({}).__enter__()", args.join(", ")),
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		}
 	}
