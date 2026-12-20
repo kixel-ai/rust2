@@ -1,4 +1,4 @@
-# [S] Kotlin core Ref/RefMut and capability interfaces
+# [L] Kotlin core Ref/RefMut and capability interfaces
 
 ## Goal
 

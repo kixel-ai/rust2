@@ -1,5 +1,9 @@
 # rust2-ffi
 
+Kotlin borrowed object returns use checked `Ref<T>` and `RefMut<T>` handles. Their
+capability interfaces are accepted directly by `&T` and `&mut T` parameters, and a
+borrowed displayable object is rendered while its lender remains live.
+
 A stable Rust CLI that exports a crate's `pub` API as a C ABI and a C header, with no
 attributes in the Rust source. It runs a separate nightly rustc driver, `rust2-extract`.
 Every language's generator but Python's builds on the C ABI.
@@ -1157,6 +1161,10 @@ record's included, and an opaque value as its 64-bit words, as JNI parameters in
 `LongArray` each thread keeps out, with only a record's other fields encoded;
 an opaque value of one word returns as that `Long`. Past the 255 slots a JVM method takes,
 the rest cross encoded.
+
+Checked borrowed object and text returns keep their lender handles reachable. A returned
+borrow of a `Send` but non-`Sync` object remains pinned to the thread that created it, so
+pass it only on that thread, as Rust requires for that value.
 
 - **Files**: a build compiles each `.kt` file the binding writes in `kotlin/`. A file's
   top-level functions, codecs, and constants compile into one class, whose constant pool

@@ -1012,8 +1012,24 @@ impl Emitter<'_> {
 			Access::Field { set: false, .. } | Access::Const => format!("{target}.{name}"),
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		};
+		let materialize = match (&f.ok, access) {
+			(Type::Ref(_, inner), Access::Field { .. }) if matches!(inner.base(), Type::List(..)) => "toList()",
+			_ => "copy()",
+		};
+		// Materialize borrowed values while their temporary owner is still open.
 		let call = match close {
+			Some((handle, tmp))
+				if f.receiver.is_some()
+					&& matches!(&f.ok, Type::Ref(_, inner) if matches!(inner.base(), Type::Str | Type::Slice | Type::Bytes | Type::Vec | Type::List(..) | Type::Tuple(..))) =>
+			{
+				format!("{handle}.use {{ {tmp} -> {call}.{materialize} }}")
+			}
 			Some((handle, tmp)) => format!("{handle}.use {{ {tmp} -> {call} }}"),
+			None if f.receiver.is_some()
+				&& matches!(&f.ok, Type::Ref(_, inner) if matches!(inner.base(), Type::List(..) | Type::Tuple(..))) =>
+			{
+				format!("{call}.{materialize}")
+			}
 			None => call,
 		};
 		match future {

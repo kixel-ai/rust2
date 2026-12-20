@@ -911,7 +911,7 @@ private class __Ring(@kotlin.jvm.JvmField val nursery: __Nursery) {
 }
 
 /** Keeps an object reachable up to here, by the strongest means the platform has. */
-private object __Keep {
+object __Keep {
 	// Decided once, so the compiler folds the branch away.
 	@kotlin.jvm.JvmField val REFERENCE = try {
 		java.lang.ref.Reference::class.java.getMethod("reachabilityFence", Any::class.java)
@@ -925,7 +925,8 @@ private object __Keep {
 	 * Android adds at API 28. Elsewhere a monitor held on [o], which keeps [o] a root while
 	 * held, and which no earlier write is ordered after.
 	 */
-	fun fence(o: Any) {
+	fun fence(o: Any?) {
+		if (o == null) return
 		if (REFERENCE) java.lang.ref.Reference.reachabilityFence(o) else synchronized(o) {}
 	}
 }

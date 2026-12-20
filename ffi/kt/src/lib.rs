@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rust2_c::abi::{self, Abi, Ty, pascal};
+use rust2_c::abi::{self, Abi, Lent, Ty, pascal};
 use rust2_c::doc;
 use rust2_c::glue::rust_c;
 use rust2_c::header::{camel, indent, indent_by, strip_refs};
@@ -48,6 +48,7 @@ use rust2_ir::ir::{
 /// binding names is qualified, so it shadows none.
 const OUTPUT: &str = "T";
 
+const REFS: &str = include_str!("../runtime/refs.kt");
 const RUNTIME: &str = include_str!("../runtime/rt.kt");
 /// The Rust runtime the generated JNI module imports.
 pub const GLUE_RUNTIME: &str = concat!(
@@ -146,6 +147,7 @@ pub struct Output {
 pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, String> {
 	let mut g = Gen {
 		locked: BTreeMap::new(),
+		capabilities: HashMap::new(),
 		key_arrays: HashMap::new(),
 		key_kinds: Default::default(),
 		path_keys: false,
@@ -174,9 +176,23 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		unwind: abi.space("unwind"),
 		fast: String::new(),
 		holders: BTreeMap::new(),
+		borrowed_classes: HashMap::new(),
 	};
 	for name in g.classes.values() {
 		g.names.insert(name.clone(), "a type".to_string());
+	}
+	for i in 0..abi.api.objects.len() {
+		if abi.refable(i) {
+			let name = g.class(&abi.object(i));
+			let names = [
+				format!("{name}Ref"),
+				format!("{name}RefMut"),
+				format!("Borrowed{name}"),
+				format!("Borrowed{name}Mut"),
+			]
+			.map(|n| g.claim(&n, format!("borrow of {name}")));
+			g.capabilities.insert(i, names);
+		}
 	}
 	g.locked = rust2_c::keys::types(abi, &g.classes);
 	g.prepare_keys()?;
@@ -208,9 +224,17 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	let p = &abi.prefix;
 	let mut hasher = StableHasher::new();
 	hasher.write_u64(contract);
-	for part in [&g.types, &top.concat(), &g.natives, &g.glue, RUNTIME, GLUE_RUNTIME]
-		.into_iter()
-		.chain(STD.iter().map(|(_, source)| *source))
+	for part in [
+		&g.types,
+		&top.concat(),
+		&g.natives,
+		&g.glue,
+		REFS,
+		RUNTIME,
+		GLUE_RUNTIME,
+	]
+	.into_iter()
+	.chain(STD.iter().map(|(_, source)| *source))
 	{
 		hasher.write(part.as_bytes());
 	}
@@ -247,6 +271,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	head.push('\n');
 	let mut kotlin = head.clone();
 	kotlin.push_str(BUILTINS);
+	kotlin.push_str(REFS);
 	kotlin.push_str(&g.types);
 	kotlin.push_str(&parts[0].concat());
 	if g.reads {
@@ -612,6 +637,10 @@ const TAKEN: &[&str] = &[
 	"IntArray",
 	"Long",
 	"LongArray",
+	"Ref",
+	"RefMut",
+	"BorrowedStr",
+	"BorrowedBytes",
 	"Short",
 	"ShortArray",
 	"StartSeekable",
@@ -674,10 +703,15 @@ struct Arg {
 	after: Vec<String>,
 	/// The glue's statements before the call, and the C arguments it passes.
 	rust_pre: Vec<String>,
+	/// A consuming conversion can refuse before the call, while earlier lenders need cleanup.
+	conversion_status: Option<String>,
+	/// Cleanup keyed by the input that may lend the result.
+	rust_post_lenders: Vec<(ir::Arg, String)>,
 	rust_args: Vec<String>,
 }
 
 struct Gen<'a> {
+	capabilities: HashMap<usize, [String; 4]>,
 	locked: BTreeMap<String, String>,
 	key_arrays: HashMap<(Type, usize), String>,
 	key_kinds: std::cell::RefCell<keys::Cache>,
@@ -696,6 +730,8 @@ struct Gen<'a> {
 	/// What holds a borrow each function's call takes past it, as an error names it, by
 	/// the function's C name, which `<prefix>_status_holder` gives.
 	holders: BTreeMap<String, String>,
+	/// The generated Kotlin class for each checked borrow type and mutability.
+	borrowed_classes: HashMap<(Type, Mutability), String>,
 	/// The exception class of each error type, by name.
 	exceptions: BTreeMap<String, Type>,
 	/// Each exception class's name, by the Kotlin type it throws.
@@ -917,7 +953,7 @@ impl<'a> Gen<'a> {
 	/// The Kotlin type of `ty` as a value, owning what it holds.
 	fn kt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
-		match ty {
+		match &ty {
 			// An `Arc` of an object is the object's handle.
 			Type::Arc(inner) => self.kt(inner),
 			Type::Result(ok, err) => format!("{}<{}, {}>", self.own("Result"), self.kt(ok), self.kt(err)),
@@ -1679,6 +1715,9 @@ impl<'a> Gen<'a> {
 	}
 
 	fn write(&mut self) {
+		let prefix = &self.abi.prefix;
+		let unwind = &self.unwind;
+		self.native("__copy_ref",&[("jlong","Long");4],("jbyteArray","ByteArray"),&format!("let mut status=0;\n\t\tlet raw=crate::rt::Ref {{ ptr:p0 as usize as _,len:p1 as usize,node:p2 as usize as _,epoch_and_kind:p3 as u64 }};\n\t\tlet buf=crate::{unwind}_{prefix}_ref_bytes(crate::rt::BytesRef {{raw}}, &mut status);\n\t\tif status != 0 {{return rt::refuse(env,status,\"Ref.copy\");}}\n\t\trt::owned(env,buf)"));
 		let abi = self.abi;
 		let api = abi.api;
 
@@ -2057,11 +2096,14 @@ impl<'a> Gen<'a> {
 			)
 		};
 		if t.debug {
+			let modifier = matches!(ty, Type::Object(i) if self.abi.refable(*i))
+				.then_some("override ")
+				.unwrap_or("");
 			body.push(unary(
 				self,
 				"debug",
 				"debug",
-				"/** Rust's `Debug` form. */\n\tfun debug(): kotlin.String",
+				&format!("/** Rust's `Debug` form. */\n\t{modifier}fun debug(): kotlin.String"),
 			));
 			if value {
 				statics.push(bridge("debug", 0, "kotlin.String"));
@@ -2139,8 +2181,15 @@ impl<'a> Gen<'a> {
 			let params = [("jlong", "Long"), ("jlong", "Long")];
 			self.native(&format!("{bare}_eq"), &params, ("jboolean", "Boolean"), &rust);
 			let hash = hash_code(self);
+			let borrowed = if let Type::Object(i) = ty
+				&& let Some([r, ..]) = self.capabilities.get(i)
+			{
+				format!("\n\t\tis {r} -> other.equals(this)")
+			} else {
+				String::new()
+			};
 			body.push(format!(
-				"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean =\n\t\tother is {class} && handle.hold {{ a -> other.handle.hold {{ b -> _Native.{bare}_eq(a, b) }} }}\n\n{hash}"
+				"\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = when (other) {{\n\t\tis {class} -> handle.hold {{ a -> other.handle.hold {{ b -> _Native.{bare}_eq(a, b) }} }}{borrowed}\n\t\telse -> false\n\t}}\n\n{hash}"
 			));
 		}
 		// Rust's `partial_cmp` as `partialCompareTo`, null when unordered, and with `Ord` its
@@ -2722,6 +2771,301 @@ impl<'a> Gen<'a> {
 		);
 	}
 
+	fn twin(&self, f: &Function, owner: Option<&Ty>) -> Option<abi::Twin> {
+		self.abi.twin(f, owner).filter(|t| {
+			// Local JNI buffers cannot outlive an asynchronous future. Keep such calls on
+			// the owning ABI until the future can carry an owned lender.
+			if f.future
+				&& f.params.iter().zip(&t.params).any(|(param, lent)| {
+					matches!(
+						param.ty.base(),
+						Type::Str | Type::String | Type::Slice | Type::Bytes | Type::Vec
+					) && lent.is_some()
+				}) {
+				return false;
+			}
+			{
+				// A shared Kotlin value keeps its handles. Only records and enums have
+				// a conversion that copies those handles into the temporary loan.
+				let consumes = |lent: &Lent, mutable: bool| {
+					matches!(lent, Lent::Value(value) if self.abi.value_status(value)
+						&& (mutable || !self.abi.copy_handles(value)))
+				};
+				if t.receiver
+					.as_ref()
+					.is_some_and(|l| consumes(l, f.receiver == Some(Receiver::Mut)))
+					|| t.params.iter().flatten().any(|l| consumes(l, false))
+				{
+					return false;
+				}
+				// The borrowed-return writers carry no `Mut<T>` write-backs, and only an
+				// object's borrowed error is cloned, so other calls stay on the owning ABI.
+				let borrows_back = t.returns.iter().any(Option::is_some);
+				!(borrows_back && f.params.iter().any(|p| matches!(p.ty, Type::Ref(..)) && p.ty.written()))
+					&& !(f.err.is_some()
+						&& t.returns
+							.last()
+							.is_some_and(|b| b.as_ref().is_some_and(|b| !matches!(b.lent, Lent::Object(_)))))
+					&& !f.params.iter().zip(&t.params).any(
+						|(p, l)| matches!(p.ty, Type::Ref(Mutability::Mut, _) if matches!(l, Some(Lent::Value(_)))),
+					)
+					&& t.returns
+						.iter()
+						.enumerate()
+						.filter_map(|(slot, back)| back.as_ref().map(|back| (slot, back)))
+						.all(|(slot, back)| {
+							let call_scoped = {
+								let lends = |l: Option<&Lent>| match l {
+									Some(Lent::Value(_)) => true,
+									Some(Lent::Str | Lent::Bytes) => !matches!(back.lent, Lent::Object(_)),
+									_ => false,
+								};
+								f.slots().nth(slot).is_some_and(|(_, lenders, _)| {
+									lenders.iter().any(|source| match source {
+										ir::Arg::Receiver => lends(t.receiver.as_ref()),
+										ir::Arg::Param(index) => lends(t.params.get(*index).and_then(Option::as_ref)),
+										ir::Arg::Unpassed | ir::Arg::Static => false,
+									})
+								})
+							};
+							// A text key may share a lifetime with an object without
+							// storing it. Other loans must be copied before the call ends.
+							if !call_scoped {
+								return true;
+							}
+							// A single returned conversion can be materialized before its call-scoped
+							// lender is freed. Compound and non-container optional returns need an
+							// owning borrow token, which this ABI does not carry yet.
+							t.returns.len() == 1
+								&& !matches!(f.ok, Type::Tuple(_))
+								&& (!back.optional
+									|| matches!(
+										back.lent,
+										Lent::Str | Lent::Bytes | Lent::Value(Type::String | Type::Vec | Type::Bytes)
+									))
+								&& matches!(back.lent, Lent::Str | Lent::Bytes | Lent::Value(_))
+						})
+			}
+		})
+	}
+
+	/// The owned arm exists only inside the hold. The borrowed arm forwards its original epoch.
+	fn borrow_arg(&mut self, e: &str, mutable: bool, n: &mut usize) -> Arg {
+		let [p, l, node, k] = std::array::from_fn(|_| {
+			let p = format!("p{n}");
+			*n += 1;
+			p
+		});
+		let h = self.fresh("ptr");
+		let r = self.fresh("loan");
+		let kind = if mutable { "1L" } else { "0L" };
+		Arg {
+			jni: vec!["jlong"; 4],
+			native: vec!["Long".into(); 4],
+			open: Some(format!("{e}.__handle.hold {{ {h} ->")),
+			inside: vec![format!("val {r} = {e} as? Ref<*>")],
+			exprs: vec![
+				h,
+				format!("{r}?.__len ?: 0L"),
+				format!("{r}?.__node ?: 0L"),
+				format!("{r}?.__epoch ?: {kind}"),
+			],
+			rust_args: vec![format!(
+				"crate::rt::Ref {{ptr:{p} as usize as _,len:{l} as usize,node:{node} as usize as _,epoch_and_kind:{k} as u64}}"
+			)],
+			..Arg::default()
+		}
+	}
+
+	/// A value or text argument lowered into a call-scoped `std_ref`.
+	fn value_borrow_arg(&mut self, ty: &Type, c: &Ty, e: &str, m: Mutability, n: &mut usize, source: ir::Arg) -> Arg {
+		// Written references are exposed as `Mut<T>` in Kotlin. Encode the value behind
+		// that wrapper while retaining the original reference type for the C loan.
+		let source_e = if ty.written() {
+			format!("{e}.value")
+		} else {
+			e.to_string()
+		};
+		let source_c = match c {
+			Ty::View(_) | Ty::Ref(_) => self.abi.ty(ty),
+			Ty::StrRef | Ty::BytesRef => Ty::Buf,
+			other => other.clone(),
+		};
+		let source_c = match ty.base() {
+			Type::Str | Type::String => Ty::StaticStr,
+			_ => source_c,
+		};
+		let mut arg = self.arg(ty, &source_c, &source_e, n, None);
+		// The borrow conversions read their input without taking it, so an encoded value
+		// is read as views the reader keeps through the call rather than owned buffers.
+		for line in &mut arg.rust_pre {
+			*line = line.replace("rt::Reader::taking(", "rt::Reader::new(");
+		}
+		let raw = arg.rust_args.pop().expect("a value borrow has one C argument");
+		// A byte view, a checked slice, and a borrow conversion all read the buffer
+		// returned by passed without taking it, so it is freed after the call.
+		let raw = if matches!(c, Ty::BytesRef | Ty::StrRef)
+			|| matches!(source_c, Ty::Buf)
+			|| matches!(c, Ty::View(_)) && matches!(ty.base(), Type::Slice)
+		{
+			let input = self.fresh("input");
+			arg.rust_pre.push(format!("let {input} = {raw};"));
+			arg.rust_post_lenders.push((source, format!("{input}.free();")));
+			input
+		} else {
+			raw
+		};
+		arg.rust_args = vec![match c {
+			Ty::View(view) => format!("crate::{view} {{ is_view: true, value: crate::ViewValue {{ view: {raw} }} }}"),
+			Ty::StrRef | Ty::BytesRef => {
+				let new = if m == Mutability::Mut { "new_mut" } else { "new_local" };
+				let bytes = format!(
+					"crate::rt::BytesRef {{ raw: crate::rt::Ref::{new}({raw}.ptr.cast(), {raw}.len, &[], false) }}"
+				);
+				if matches!(c, Ty::StrRef) {
+					format!("crate::rt::StrRef {{ bytes: {bytes} }}")
+				} else {
+					bytes
+				}
+			}
+			Ty::Ref(_) => {
+				let value = strip_refs(ty);
+				let stem = self.abi.value_stem(&value);
+				let (shared, exclusive) = self.abi.value_conversions(&value);
+				let conversion = match m {
+					Mutability::Mut => exclusive,
+					Mutability::Not if self.abi.copy_handles(&value) => "copy_ref",
+					Mutability::Not => shared,
+				};
+				let status = if self.abi.value_status(&value) {
+					let status = self.fresh("conversion_status");
+					arg.rust_pre.push(format!("let mut {status} = 0;"));
+					arg.conversion_status = Some(status.clone());
+					format!(", &mut {status}")
+				} else {
+					String::new()
+				};
+				let local = self.fresh("value_ref");
+				arg.rust_pre.push(format!(
+					"let {local} = crate::{}_{stem}_{conversion}({raw}{status});",
+					self.unwind
+				));
+				arg.rust_post_lenders
+					.push((source, format!("crate::{}_{stem}_ref_free({local});", self.unwind)));
+				local
+			}
+			other => unreachable!("{other:?} is not a borrow C type"),
+		}];
+		arg
+	}
+
+	/// The Kotlin class of a borrowed return, declaring a checked value borrow when needed.
+	fn borrowed_return_class(&mut self, ty: &Type, m: Mutability) -> String {
+		let ty = strip_refs(ty);
+		let key = (ty.clone(), m);
+		if let Some(class) = self.borrowed_classes.get(&key) {
+			return class.clone();
+		}
+		let kt = self.kt(&ty);
+		let raw = kt.rsplit('.').next().unwrap_or(&kt);
+		let mut base: String = raw.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+		match &ty {
+			Type::Option(_) => base.insert_str(0, "Option"),
+			Type::Tuple(elements) => base = format!("Tuple{}{}", elements.len(), base),
+			Type::Result(..) => base.insert_str(0, "Result"),
+			Type::List(..) => base.insert_str(0, "List"),
+			_ => {}
+		}
+		let base = if base.is_empty() { "Value".to_string() } else { base };
+		let name = format!("Borrowed{base}{}", if m == Mutability::Mut { "Mut" } else { "" });
+		let what = format!("borrow of {base} ({})", self.abi.value_stem(&ty));
+		let mut class = name.clone();
+		if self.names.get(&class) != Some(&what) {
+			if taken(&class) || self.names.contains_key(&class) {
+				class = self.claim(&class, what.clone());
+			} else {
+				self.names.insert(class.clone(), what);
+			}
+			let parent = if m == Mutability::Mut { "RefMut" } else { "Ref" };
+			let r = self.fresh("r");
+			let copy = self.read(&ty, &r, true);
+			let stem = self.abi.value_stem(&ty);
+			let clone_name = self.fresh("clone");
+			let symbol = format!("{}_{}_clone_ref", self.unwind, stem);
+			self.native(
+				&clone_name,
+				&[("jlong", "Long"); 4],
+				("jbyteArray", "ByteArray"),
+				&format!(
+					"let mut status = 0;\n\t\tlet raw = crate::rt::Ref {{ ptr: p0 as usize as _, len: p1 as usize, node: p2 as usize as _, epoch_and_kind: p3 as u64 }};\n\t\tlet ret = crate::{symbol}(raw, &mut status);\n\t\tif status != 0 {{ return rt::refuse(env, status, \"{class}.copy\"); }}\n\t\tlet mut w = rt::Writer::default();\n\t\tw.put(ret);\n\t\tw.array(env)"
+				),
+			);
+			let components = match ty.base() {
+				Type::Tuple(parts) => parts
+					.iter()
+					.enumerate()
+					.map(|(n, part)| {
+						format!(
+							"\n\toperator fun component{}(): {} = copy().{}",
+							n + 1,
+							self.kt(part),
+							ordinal(n)
+						)
+					})
+					.collect::<String>(),
+				_ => String::new(),
+			};
+			self.types.push_str(&format!(
+				"/** A checked borrow of [{kt}]. */\nclass {class} internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : {parent}<{kt}>(ptr, len, node, epoch, lenders) {{\n\t/** Copy the borrowed value into an independent value. */\n\tfun copy(): {kt} = __borrow.hold {{ p -> _Native.__Reader(_Native.{clone_name}(p, __len, __node, __epoch)).let {{ {r} -> {copy} }} }}.also {{ _Native.__Keep.fence(this) }}\n{components}\n}}\n\n"
+			));
+		}
+		self.borrowed_classes.insert(key, class.clone());
+		class
+	}
+
+	/// Only the outer tuple is split into ABI slots. A nested tuple travels as one value.
+	fn borrowed_return(
+		&mut self,
+		function: &Function,
+		returns: &[Option<abi::Back>],
+		lenders: &str,
+	) -> (String, String) {
+		let count = returns.len() - usize::from(function.err.is_some());
+		let (types, values): (Vec<_>, Vec<_>) = function
+			.slots()
+			.zip(&returns[..count])
+			.enumerate()
+			.map(|(n, ((ty, _, _), back))| {
+				let Some(back) = back else {
+					return (self.kt(ty), self.read_value(ty, "r"));
+				};
+				let class = self.loan_class(back);
+				let make = format!("{class}(loan{n}[0], loan{n}[1], loan{n}[2], loan{n}[3], {lenders})");
+				if back.optional {
+					(format!("{class}?"), format!("if (loan{n}[0] == 0L) null else {make}"))
+				} else {
+					(class, make)
+				}
+			})
+			.unzip();
+		match &function.ok {
+			Type::Tuple(elements) => (
+				self.tuple_of(elements, types),
+				format!("{}({})", self.tuple_class(elements), values.join(", ")),
+			),
+			_ => (types.into_iter().next().unwrap(), values.into_iter().next().unwrap()),
+		}
+	}
+
+	fn loan_class(&mut self, back: &abi::Back) -> String {
+		match &back.lent {
+			Lent::Object(i) => self.own(&self.capabilities[i][2 + usize::from(back.m == Mutability::Mut)]),
+			Lent::Str => "BorrowedStr".into(),
+			Lent::Bytes => "BorrowedBytes".into(),
+			Lent::Value(ty) => self.borrowed_return_class(ty, back.m),
+		}
+	}
+
 	fn object(&mut self, i: usize) {
 		let abi = self.abi;
 		let object = &abi.api.objects[i];
@@ -2778,6 +3122,16 @@ impl<'a> Gen<'a> {
 		);
 		let jvm_taken: Vec<String> = jvm_names(&body).chain(jvm_names(&statics)).collect();
 		let jvm = self.jvm_named(&object.methods, (Some(&owner), Some(&ty)), &methods, &jvm_taken);
+		let mut shared: Vec<String> = Vec::new();
+		let mut exclusive: Vec<String> = Vec::new();
+		if abi.refable(i) && object.traits.clone {
+			let mut arg = self.borrow_arg("this", false, &mut 0);
+			let raw = &arg.rust_args[0];
+			self.native(&format!("{bare}_clone_ref"), &[("jlong","Long");4], ("jlong","Long"), &format!("let mut status=0;\n\t\tlet ret=crate::{u_}_clone_ref({raw},&mut status);\n\t\tif status != 0 {{return rt::refuse(env,status,\"{name}.clone\");}}\n\t\tret as usize as jlong"));
+			let open = arg.open.take().unwrap();
+			shared.push(format!("\t/** Clone the borrowed value into a new handle. */\n\tfun clone(): {name} = {open}\n\t\t{}\n\t\t{name}(_Native.{bare}_clone_ref({})).also {{ _Native.__Keep.fence(this) }}\n\t}}\n",arg.inside[0],arg.exprs.join(", ")));
+			body.retain(|m| !m.contains("fun clone():"));
+		}
 		for ((method, member), jvm) in object.methods.iter().zip(&methods).zip(&jvm) {
 			let place = match method.receiver {
 				Some(_) => Place::Member,
@@ -2789,7 +3143,13 @@ impl<'a> Gen<'a> {
 				Place::Static => names(&statics),
 			};
 			if let Some(code) = self.function(method, (Some(&owner), Some(&ty)), place, (member, jvm), &own) {
-				put_function(code, place, false, &mut body, &mut statics);
+				let interface = self.twin(method, Some(&owner)).and_then(|t| t.receiver).is_some();
+				let target = match interface {
+					true if method.receiver == Some(Receiver::Mut) => &mut exclusive,
+					true => &mut shared,
+					false => &mut body,
+				};
+				put_function(code, place, false, target, &mut statics);
 			}
 		}
 		// Each stream's flow, after every Rust method, so a Rust name keeps itself.
@@ -2809,15 +3169,137 @@ impl<'a> Gen<'a> {
 				&mut self.locked,
 			));
 		}
+		// Borrowed objects keep the Rust trait surface through the checked reference ABI.
+		// This avoids falling back to Kotlin identity strings while the lender is alive.
+		let ref_raw = |p: usize| {
+			format!(
+				"crate::rt::Ref {{ ptr: p{p} as usize as _, len: p{} as usize, node: p{} as usize as _, epoch_and_kind: p{} as u64 }}",
+				p + 1,
+				p + 2,
+				p + 3,
+			)
+		};
+		let mut ref_text = |suffix: &str| {
+			self.native(
+				&format!("{bare}_{suffix}_ref"),
+				&[("jlong", "Long"); 4],
+				("jbyteArray", "ByteArray"),
+				&format!(
+					"let mut status = 0;\n\t\tlet ret = crate::{u_}_{suffix}_ref({}, &mut status);\n\t\tif status != 0 {{ return rt::refuse(env, status, \"{name}.{suffix}\"); }}\n\t\trt::owned(env, ret)",
+					ref_raw(0)
+				),
+			);
+		};
+		if abi.refable(i) && object.traits.display {
+			ref_text("to_string");
+		}
+		if abi.refable(i) && object.traits.debug {
+			ref_text("debug");
+		}
+		if abi.refable(i) && object.traits.eq {
+			self.native(
+				&format!("{bare}_eq_ref"),
+				&[("jlong", "Long"); 8],
+				("jboolean", "Boolean"),
+				&format!(
+					"let mut status = 0; let ret = crate::{u_}_eq_ref({}, {}, &mut status); if status != 0 {{ return rt::refuse(env, status, \"{name}.equals\"); }} ret",
+					ref_raw(0),
+					ref_raw(4)
+				),
+			);
+		}
+		if abi.refable(i) && object.traits.hash {
+			self.native(
+				&format!("{bare}_hash_ref"),
+				&[("jlong", "Long"); 4],
+				("jlong", "Long"),
+				&format!("let mut status = 0; let ret = crate::{u_}_hash_ref({}, &mut status); if status != 0 {{ return rt::refuse(env, status, \"{name}.hashCode\"); }} ret as jlong", ref_raw(0)),
+			);
+		}
+		if abi.refable(i) && object.traits.ord != Order::None {
+			for suffix in ["partial_cmp", "cmp"] {
+				if suffix == "cmp" && object.traits.ord != Order::Total {
+					continue;
+				}
+				self.native(
+					&format!("{bare}_{suffix}_ref"),
+					&[("jlong", "Long"); 8],
+					("jint", "Int"),
+					&format!("let mut status = 0; let ret = crate::{u_}_{suffix}_ref({}, {}, &mut status); if status != 0 {{ return rt::refuse(env, status, \"{name}.{suffix}\"); }} ret as jint", ref_raw(0), ref_raw(4)),
+				);
+			}
+		}
+		if object.traits.debug {
+			shared.push("\tfun debug(): kotlin.String\n".to_string());
+		}
 		self.distinct(&rust, &names(&body));
 		self.distinct(&rust, &names(&statics));
 		if !statics.is_empty() {
 			body.push(format!("\tcompanion object {{\n{}\t}}\n", statics.join("\n")));
 		}
+		let capability = if let Some([r, m, b, bm]) = self.capabilities.get(&i) {
+			let _ = write!(
+				self.types,
+				"/** Shared access to [{name}]. */\n@kotlin.Suppress(\"INAPPLICABLE_JVM_NAME\")\nsealed interface {r} {{\n{}}}\n\n/** Exclusive access to [{name}]. */\n@kotlin.Suppress(\"INAPPLICABLE_JVM_NAME\")\nsealed interface {m} : {r} {{\n{}}}\n\n",
+				shared.join("\n"),
+				exclusive.join("\n")
+			);
+			for (class, base, cap) in [(b, "Ref", r), (bm, "RefMut", m)] {
+				let mut trait_methods = String::new();
+				let compare = |suffix: &str| {
+					format!(
+						"try {{ __borrow.hold {{ p -> other.__handle.hold {{ q -> val ref = other as? Ref<*>; _Native.{bare}_{suffix}_ref(p, __len, __node, __epoch, q, ref?.__len ?: 0L, ref?.__node ?: 0L, ref?.__epoch ?: 0L) }} }} }} finally {{ _Native.__Keep.fence(this); _Native.__Keep.fence(other) }}"
+					)
+				};
+				if object.traits.eq {
+					trait_methods.push_str(&format!(
+						"\n\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = other is {r} && {}",
+						compare("eq")
+					));
+				}
+				if object.traits.hash {
+					trait_methods.push_str(&format!("\n\toverride fun hashCode(): kotlin.Int = try {{ __borrow.hold {{ p -> _Native.{bare}_hash_ref(p, __len, __node, __epoch).hashCode() }} }} finally {{ _Native.__Keep.fence(this) }}"));
+				} else if object.traits.eq {
+					trait_methods.push_str("\n\toverride fun hashCode(): kotlin.Int = 0");
+				}
+				if object.traits.ord == Order::Total {
+					trait_methods.push_str(&format!(
+						"\n\toverride fun compareTo(other: {r}): kotlin.Int = {}",
+						compare("cmp")
+					));
+				}
+				if object.traits.display {
+					trait_methods.push_str(&format!(
+						"\n\toverride fun toString(): kotlin.String = __borrow.hold {{ p -> _Native.{bare}_to_string_ref(p, __len, __node, __epoch).decodeToString() }}.also {{ _Native.__Keep.fence(this) }}"
+					));
+				}
+				if object.traits.debug {
+					trait_methods.push_str(&format!(
+						"\n\toverride fun debug(): kotlin.String = __borrow.hold {{ p -> _Native.{bare}_debug_ref(p, __len, __node, __epoch).decodeToString() }}.also {{ _Native.__Keep.fence(this) }}"
+					));
+				}
+				let _ = writeln!(
+					self.types,
+					"/** A checked borrow of [{name}]. */\nclass {class} internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : {base}<{name}>(ptr, len, node, epoch, lenders), {cap}{ord} {{{trait_methods}\n}}\n",
+					ord = if object.traits.ord == Order::Total {
+						format!(", kotlin.Comparable<{r}>")
+					} else {
+						String::new()
+					},
+				);
+			}
+			let _ = writeln!(
+				self.types,
+				"internal val {r}.__handle: _Native.__Handle get() = when (this) {{\n\tis {name} -> handle\n\tis {b} -> __borrow\n\tis {bm} -> __borrow\n}}\n"
+			);
+			format!(", {m}")
+		} else {
+			String::new()
+		};
 		let text = format!("{rust}\n\n{}", object.docs);
 		let _ = write!(
 			self.types,
-			"{}class {name} internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, _HandleBearing{} {{\n{}}}\n\n",
+			"{}class {name} internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, _HandleBearing{capability}{} {{\n{}}}\n\n",
 			docs(text.trim(), object.deprecated.as_deref(), ""),
 			comparable(object.traits.ord, &name, ", "),
 			body.join("\n")
@@ -3656,13 +4138,33 @@ impl<'a> Gen<'a> {
 		};
 		// Named as Rust's path is, whatever C's clashes rename.
 		let rust = own.unwrap_or_else(|| self.bare(&export.named)).to_string();
-		let member = member(&rust, reserved);
-		let member = member.trim_matches('`');
+		let mut member = member(&rust, reserved).trim_matches('`').to_string();
 		let receiver = function.receiver.filter(|_| owner.is_some());
 		let property = matches!(
 			(function.access, place, receiver),
 			(Access::Field { .. }, Place::Member, _) | (Access::Const, _, None)
 		) && function.params.is_empty();
+		let borrowed_object_method = place == Place::Member
+			&& matches!(owner_ty, Some(Type::Object(_)))
+			&& receiver.is_some()
+			&& !property
+			&& export.future.is_none()
+			&& self.twin(function, owner).and_then(|t| t.receiver).is_some();
+		let object_params = function
+			.params
+			.iter()
+			.filter(|p| p.ty != Type::Jni(Jni::Env))
+			.map(|p| match &p.ty {
+				Type::Int(Int::I64) => "kotlin.Long".to_string(),
+				Type::Int(Int::I32) => "kotlin.Int".to_string(),
+				_ => String::new(),
+			})
+			.collect::<Vec<_>>();
+		let object_params = object_params.iter().map(String::as_str).collect::<Vec<_>>();
+		if borrowed_object_method && object_method(&member, &object_params) {
+			member.push('_');
+		}
+		let member = member.as_str();
 		let declared = match (property, function.access) {
 			(true, Access::Const) => format!("val {}", member.to_uppercase()),
 			(true, _) => format!("val {member}"),
@@ -3700,10 +4202,14 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		// A value is immutable in Kotlin, so its `&mut self` method returns it as the call
 		// left it, calling the C function in place on a copy it hands back.
-		let handed = (owner.zip(owner_ty)).and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
-		let (back, export, handed) = match handed {
-			Some((back, export, handed)) => (Some(back), export, Some(handed)),
-			None => (None, abi.export(function, owner), None),
+		let handed_back = (owner.zip(owner_ty)).and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
+		let (back, export, handed, borrowed, params, returns) = if let Some((back, export, handed)) = handed_back {
+			let params = Vec::new();
+			(Some(back), export, Some(handed), None, params, Vec::new())
+		} else if let Some(t) = self.twin(function, owner) {
+			(None, t.export, None, t.receiver, t.params, t.returns)
+		} else {
+			(None, abi.export(function, owner), None, None, Vec::new(), Vec::new())
 		};
 		let function = back.as_ref().unwrap_or(function);
 		self.params = locals(&function.params);
@@ -3756,6 +4262,34 @@ impl<'a> Gen<'a> {
 			let (_, c) = c_params.next().expect("a method has its receiver");
 			let ty = owner_ty.expect("a method has its type").clone();
 			let arg = match c {
+				Ty::Ref(_) => match borrowed {
+					Some(Lent::Object(_)) => self.borrow_arg("this", receiver == Receiver::Mut, &mut n),
+					Some(Lent::Str | Lent::Bytes | Lent::Value(_)) => self.value_borrow_arg(
+						owner_ty.expect("a borrowed value receiver"),
+						c,
+						"this",
+						if receiver == Receiver::Mut {
+							Mutability::Mut
+						} else {
+							Mutability::Not
+						},
+						&mut n,
+						ir::Arg::Receiver,
+					),
+					None => unreachable!("a ref receiver has a twin referent"),
+				},
+				Ty::View(_) | Ty::StrRef | Ty::BytesRef => self.value_borrow_arg(
+					owner_ty.expect("a borrowed value receiver").base(),
+					c,
+					"this",
+					if receiver == Receiver::Mut {
+						Mutability::Mut
+					} else {
+						Mutability::Not
+					},
+					&mut n,
+					ir::Arg::Receiver,
+				),
 				Ty::Handle { .. } => {
 					let mut arg = Arg::default();
 					let p = format!("p{n}");
@@ -3782,7 +4316,7 @@ impl<'a> Gen<'a> {
 		let names = self.params.clone();
 		// Each parameter Rust writes back, by its Kotlin name, and what it holds.
 		let mut written: Vec<(String, Type)> = Vec::new();
-		for (param, name) in function.params.iter().zip(&names) {
+		for (index, (param, name)) in function.params.iter().zip(&names).enumerate() {
 			let (_, c) = c_params.next().expect("each parameter has its C one");
 			// The env of the thread calling, which JNI passes the native method.
 			if param.ty == Type::Jni(Jni::Env) {
@@ -3790,6 +4324,28 @@ impl<'a> Gen<'a> {
 					rust_args: vec!["env as _".to_string()],
 					..Arg::default()
 				});
+				continue;
+			}
+			if let Some(Some(lent)) = params.get(index) {
+				let mutable = matches!(param.ty, Type::Ref(Mutability::Mut, _));
+				match lent {
+					Lent::Object(i) => {
+						let cap = self.own(&self.capabilities[i][usize::from(mutable)]);
+						kt_params.push(format!("{name}: {cap}"));
+						args.push(self.borrow_arg(name, mutable, &mut n));
+					}
+					Lent::Str | Lent::Bytes | Lent::Value(_) => {
+						kt_params.push(format!("{name}: {}", self.function_param(param)));
+						args.push(self.value_borrow_arg(
+							&param.ty,
+							c,
+							name,
+							if mutable { Mutability::Mut } else { Mutability::Not },
+							&mut n,
+							ir::Arg::Param(index),
+						));
+					}
+				}
 				continue;
 			}
 			kt_params.push(format!("{name}: {}", self.function_param(param)));
@@ -3832,13 +4388,19 @@ impl<'a> Gen<'a> {
 			);
 		}
 		let outs: Vec<(String, Ty)> = c_params.filter(|(_, ty)| !abi::is_status(ty)).cloned().collect();
-		// A failed check writes its status, which the glue throws once the call returns.
+		let returned_lenders: Vec<ir::Arg> = returns
+			.iter()
+			.enumerate()
+			.filter(|(_, back)| back.is_some())
+			.flat_map(|(slot, _)| {
+				function
+					.slots()
+					.nth(slot)
+					.map(|(_, lenders, _)| lenders.iter().copied())
+			})
+			.flatten()
+			.collect();
 		let status = export.call.status().is_some();
-		let check = match status {
-			true => format!("\n\t\tif status != 0 {{\n\t\t\treturn rt::refuse(env, status, \"{host}\");\n\t\t}}"),
-			false => String::new(),
-		};
-
 		let native_params: Vec<(&str, String)> = args
 			.iter()
 			.flat_map(|a| a.jni.iter().copied().zip(a.native.iter().cloned()))
@@ -3861,7 +4423,20 @@ impl<'a> Gen<'a> {
 		// A future's call also takes the signal its waker parks, if its first poll pends.
 		let signal = export.future.is_some().then(|| self.fresh("s"));
 		exprs.extend(signal.clone());
-		let mut rust_pre: Vec<String> = args.iter().flat_map(|a| a.rust_pre.clone()).collect();
+		let mut rust_pre = Vec::new();
+		for (index, arg) in args.iter().enumerate() {
+			rust_pre.extend_from_slice(&arg.rust_pre);
+			if let Some(status) = &arg.conversion_status {
+				let cleanup = args[..index]
+					.iter()
+					.flat_map(|arg| &arg.rust_post_lenders)
+					.map(|(_, free)| free.as_str())
+					.collect::<String>();
+				rust_pre.push(format!(
+					"if {status} != 0 {{ {cleanup} return rt::refuse(env, {status}, \"std_ref\"); }}"
+				));
+			}
+		}
 		if status {
 			rust_pre.push("let mut status = 0;".to_string());
 		}
@@ -3879,7 +4454,95 @@ impl<'a> Gen<'a> {
 			Type::Tuple(elements) if elements.len() == 1 => strip_refs(&elements[0]),
 			ok => strip_refs(ok),
 		};
-		let ret_kt = self.kt(&strip_refs(&function.ok));
+		let any_returned_ref = returns.iter().any(Option::is_some);
+		let returned_ref = (outs.is_empty() && returns.len() == 1)
+			.then(|| returns.first().and_then(Option::as_ref))
+			.flatten()
+			.map(|b| {
+				let raw = match &b.lent {
+					Lent::Str => "ret.bytes.raw",
+					Lent::Bytes => "ret.raw",
+					Lent::Object(_) | Lent::Value(_) => "ret",
+				};
+				(b, b.optional, raw)
+			});
+		// A value passed through a serialized `std_ref` has no Rust object handle after the
+		// JNI call returns. Materialize a borrowed result while its call-scoped loan still
+		// exists instead of exposing a dangling Kotlin borrow.
+		let clone_back = returns.first().and_then(Option::as_ref);
+		let conversion_returned = args.iter().any(|arg| {
+			arg.rust_post_lenders
+				.iter()
+				.any(|(source, _)| returned_lenders.contains(source))
+		});
+		let clone_return = returned_ref.is_some()
+			&& clone_back.is_some_and(|b| {
+				(matches!(b.lent, Lent::Value(_))
+					&& (!b.optional || matches!(b.lent, Lent::Value(Type::String | Type::Vec | Type::Bytes))))
+					|| (matches!(b.lent, Lent::Str | Lent::Bytes)
+						&& (conversion_returned
+							|| borrowed.as_ref().is_some_and(|l| matches!(l, Lent::Str | Lent::Bytes))))
+			})
+			&& (borrowed
+				.as_ref()
+				.is_some_and(|l| matches!(l, Lent::Str | Lent::Bytes | Lent::Value(_)))
+				|| conversion_returned);
+		// Only a clone reads call-scoped storage after the call. An object
+		// loan cannot point into a temporary text or byte buffer.
+		let mut rust_post = String::new();
+		let mut returned_cleanup = String::new();
+		for (source, cleanup) in args.iter().flat_map(|arg| &arg.rust_post_lenders) {
+			if clone_return && returned_lenders.contains(source) {
+				returned_cleanup.push_str(cleanup);
+			} else {
+				rust_post.push_str(cleanup);
+			}
+		}
+		let check = match status {
+			true => format!(
+				"\n\t\t{rust_post}\n\t\tif status != 0 {{\n\t\t\treturn rt::refuse(env, status, \"{host}\");\n\t\t}}"
+			),
+			false if rust_post.is_empty() => String::new(),
+			false => format!("\n\t\t{rust_post}"),
+		};
+		// A cloned return declares no borrowed class.
+		let returned_ref = returned_ref.map(|(b, optional, raw)| {
+			let class = if clone_return {
+				String::new()
+			} else {
+				self.loan_class(b)
+			};
+			(class, optional, raw)
+		});
+		// Keep every value that can lend the returned borrow strongly reachable. The checked
+		// handles still decide whether using it is valid after a lender closes.
+		let lenders = any_returned_ref.then(|| {
+			let mut lenders = Vec::new();
+			if borrowed.is_some() {
+				lenders.push("this".to_string());
+			}
+			lenders.extend(
+				params
+					.iter()
+					.zip(names.iter())
+					.filter(|(lent, _)| lent.is_some())
+					.map(|(_, name)| name.clone()),
+			);
+			format!("arrayOf<Any?>({})", lenders.join(", "))
+		});
+		let compound = (any_returned_ref && returned_ref.is_none())
+			.then(|| self.borrowed_return(function, &returns, lenders.as_deref().unwrap()));
+		let ret_kt = if clone_return {
+			self.kt(&strip_refs(&function.ok))
+		} else {
+			match &returned_ref {
+				Some((class, true, _)) => format!("{class}?"),
+				Some((class, false, _)) => class.clone(),
+				None => compound
+					.as_ref()
+					.map_or_else(|| self.kt(&strip_refs(&function.ok)), |(ty, _)| ty.clone()),
+			}
+		};
 		// What crosses: a tuple of one's element, before it is wrapped.
 		let ok_kt = self.kt(&ok);
 		let err = function.err.as_ref().map(strip_refs);
@@ -3887,8 +4550,8 @@ impl<'a> Gen<'a> {
 		// A record returned directly crosses as its scalars, set into slots the call takes,
 		// and its other fields encoded into the `byte[]` it returns; an opaque value as its
 		// words, unless it returns its one word itself.
-		let flat = match (&export.future, outs.is_empty()) {
-			(None, true) if self.room > 0 => direct_record(&ok)
+		let flat = match (&export.future, outs.is_empty(), any_returned_ref) {
+			(None, true, false) if self.room > 0 => direct_record(&ok)
 				.filter(|(i, option)| *option || !abi.api.records[*i].opaque.is_some_and(|o| one_word(&o))),
 			_ => None,
 		};
@@ -4032,6 +4695,247 @@ impl<'a> Gen<'a> {
 			} else {
 				format!("({awaited}) as {ok_kt}")
 			};
+		} else if clone_return {
+			let optional = clone_back.is_some_and(|b| b.optional);
+			let lent = &clone_back.expect("a cloned return has a referent").lent;
+			let value_ty = match lent {
+				Lent::Str => Type::String,
+				Lent::Bytes => Type::Bytes,
+				Lent::Value(ty) => ty.clone(),
+				Lent::Object(_) => unreachable!("object returns are not cloned"),
+			};
+			let clone = match lent {
+				Lent::Str => format!(
+					"crate::{unwind}_{}_ref_bytes(source.bytes, &mut clone_status)",
+					self.abi.prefix
+				),
+				Lent::Bytes => format!(
+					"crate::{unwind}_{}_ref_bytes(source, &mut clone_status)",
+					self.abi.prefix
+				),
+				Lent::Value(_) => {
+					let stem_ty = strip_refs(&function.ok);
+					let stem = self.abi.value_stem(if optional { &value_ty } else { &stem_ty });
+					format!("crate::{unwind}_{stem}_clone_ref(source, &mut clone_status)")
+				}
+				Lent::Object(_) => unreachable!("object returns are not cloned"),
+			};
+			let source_null = match lent {
+				Lent::Str => "source.bytes.raw.ptr.is_null()",
+				Lent::Bytes => "source.raw.ptr.is_null()",
+				Lent::Value(_) => "source.ptr.is_null()",
+				Lent::Object(_) => unreachable!("object returns are not cloned"),
+			};
+			let native = native_params.iter().map(|(j, k)| (*j, k.as_str())).collect::<Vec<_>>();
+			self.native(
+				&bare,
+				&native,
+				("jbyteArray", "ByteArray"),
+				&format!(
+					"{}\n\t\tlet source = {};\n\t\t{rust_post}\n\t\tif status != 0 {{ {returned_cleanup} return rt::refuse(env, status, \"{host}\"); }}\n\t\tlet mut clone_status = 0;\n\t\tlet mut w = rt::Writer::default();\n\t\t{}\n\t\tw.array(env)",
+					rust_pre.join("\n\t\t"),
+					rust_call(&[]),
+					{
+						let cloned = format!(
+							"let ret = {clone}; {returned_cleanup} if clone_status != 0 {{ return rt::refuse(env, clone_status, \"{host}.clone\"); }} {};",
+							put(&value_ty, "ret")
+						);
+						if optional {
+							format!("if {source_null} {{ {returned_cleanup} w.put(crate::rt::Buf::NONE); }} else {{ {cloned} }}")
+						} else {
+							cloned
+						}
+					}
+				),
+			);
+			let invoke = if after.is_empty() {
+				format!("_Native.{bare}({})", exprs.join(", "))
+			} else {
+				let moving = self.moving(&exprs, |args| format!("_Native.{bare}({args})"), &after);
+				self.refused_first(&bare, moving)
+			};
+			value = format!(
+				"_Native.__Reader({invoke}).let {{ r -> {} }}",
+				self.read_value(&strip_refs(&function.ok), "r")
+			);
+		} else if let Some((class, optional, raw)) = returned_ref {
+			let mut native = native_params.iter().map(|(j, k)| (*j, k.as_str())).collect::<Vec<_>>();
+			let slot = native.len();
+			native.push(("jlongArray", "kotlin.LongArray"));
+			self.slots = self.slots.max(4);
+			self.native(&bare,&native,("()","Unit"),&format!("{}\n\t\tlet ret = {};{check}\n\t\tlet loan = {raw};\n\t\trt::slots(env, p{slot}, &[loan.ptr as usize as i64, loan.len as i64, loan.node as usize as i64, loan.epoch_and_kind as i64]);",rust_pre.join("\n\t\t"),rust_call(&[])));
+			let a = self.fresh("loan");
+			exprs.push(a.clone());
+			let invoke = if after.is_empty() {
+				format!("_Native.{bare}({})", exprs.join(", "))
+			} else {
+				let moving = self.moving(&exprs, |args| format!("_Native.{bare}({args})"), &after);
+				self.refused_first(&bare, moving)
+			};
+			let make = format!(
+				"{class}({a}[0], {a}[1], {a}[2], {a}[3], {})",
+				lenders.as_deref().unwrap_or("emptyArray<Any?>()")
+			);
+			let make = if optional {
+				format!("if ({a}[0] == 0L) null else {make}")
+			} else {
+				make
+			};
+			value = format!("_Native.__slots.get()!!.let {{ {a} -> {invoke}; {make} }}");
+		} else if any_returned_ref {
+			// A tuple or result may contain several checked borrows. Each `std_ref` gets its
+			// own JNI slot array, while the remaining scalar outputs use the ordinary writer.
+			// Only success values have slots here. Unit has no out pointer and
+			// the error is handled separately using its original loan metadata.
+			let success = match &function.ok {
+				Type::Unit => &[][..],
+				Type::Tuple(fields) => fields.as_slice(),
+				ty => std::slice::from_ref(ty),
+			};
+			let return_outs = &outs[written.len()..];
+			let mut native = native_params.iter().map(|(j, k)| (*j, k.as_str())).collect::<Vec<_>>();
+			let mut loan_names = Vec::new();
+			let ptrs = outs
+				.iter()
+				.map(|(name, _)| format!("o_{name}.as_mut_ptr()"))
+				.collect::<Vec<_>>();
+			let mut writes = written
+				.iter()
+				.map(|(name, ty)| format!("{};", put(ty, &format!("o_{name}.assume_init()"))))
+				.collect::<Vec<_>>();
+			for (n, ((name, _), ty)) in return_outs.iter().zip(success).enumerate() {
+				if returns[n].is_some() {
+					let loan = format!("loan{n}");
+					loan_names.push((n, loan.clone()));
+					native.push(("jlongArray", "kotlin.LongArray"));
+				} else {
+					writes.push(format!("{};", put(ty, &format!("o_{name}.assume_init()"))));
+				}
+			}
+			let decl = outs
+				.iter()
+				.map(|(name, _)| format!("let mut o_{name} = std::mem::MaybeUninit::zeroed();"))
+				.collect::<Vec<_>>()
+				.join("\n\t\t");
+			let loan_fields = loan_names
+				.iter()
+				.map(|(n, loan)| match &returns[*n].as_ref().expect("a returned loan").lent {
+					Lent::Str => [
+						format!("{loan}.bytes.raw.ptr"),
+						format!("{loan}.bytes.raw.len"),
+						format!("{loan}.bytes.raw.node"),
+						format!("{loan}.bytes.raw.epoch_and_kind"),
+					],
+					Lent::Bytes => [
+						format!("{loan}.raw.ptr"),
+						format!("{loan}.raw.len"),
+						format!("{loan}.raw.node"),
+						format!("{loan}.raw.epoch_and_kind"),
+					],
+					Lent::Object(_) | Lent::Value(_) => [
+						format!("{loan}.ptr"),
+						format!("{loan}.len"),
+						format!("{loan}.node"),
+						format!("{loan}.epoch_and_kind"),
+					],
+				})
+				.collect::<Vec<_>>();
+			let slots = loan_names
+				.iter()
+				.zip(&loan_fields)
+				.map(|((n, loan), fields)| format!("let {loan} = o_{}.assume_init();\n\t\trt::slots(env, p{}, &[{} as usize as i64, {} as i64, {} as usize as i64, {} as i64]);", return_outs[*n].0, native_params.len() + loan_names.iter().position(|(i, _)| i == n).unwrap(), fields[0], fields[1], fields[2], fields[3]))
+				.collect::<Vec<_>>()
+				.join("\n\t\t");
+			let raw = writes.is_empty();
+			let error_put = function.err.as_ref().map(|err| {
+				let Some(back) = returns.last().and_then(Option::as_ref) else {
+					return put_error(err, &outs);
+				};
+				let Lent::Object(i) = back.lent else {
+					unreachable!("twin keeps only an object's borrowed error")
+				};
+				let raw = format!("o_{}.assume_init()", outs.last().expect("an error out").0);
+				let u_name = format!("{}_{}", self.unwind, self.abi.object(i));
+				let u = rust2_c::abi::stem(&u_name);
+				format!(
+					"let mut clone_status = 0; let ret = crate::{u}_clone_ref({raw}, &mut clone_status); if clone_status != 0 {{ return rt::refuse(env, clone_status, \"{host}.clone\"); }} {};",
+					put(err, "ret")
+				)
+			});
+			let error = function.err.as_ref().map(|_err| {
+				let error_writes = written
+					.iter()
+					.zip(&outs)
+					.map(|((_, ty), (name, _))| format!("{};", put(ty, &format!("o_{name}.assume_init()"))))
+					.collect::<Vec<_>>()
+					.join(" ");
+				let error_payload = format!("{} {}", error_writes, error_put.as_deref().unwrap_or_default());
+				format!(
+					"\n\t\tif !ok {{\n\t\t\tlet mut w = rt::Writer::default();\n\t\t\t{error_payload}\n\t\t\trt::raise(env, w);\n\t\t\treturn {};\n\t\t}}",
+					if raw { "()" } else { "std::ptr::null_mut()" },
+				)
+			});
+			let call = if function.err.is_some() {
+				format!("let ok = {};{check}", rust_call(&ptrs))
+			} else {
+				format!("{};{check}", rust_call(&ptrs))
+			};
+			let body = format!(
+				"{}\n\t\t{decl}\n\t\t{call}{}\n\t\t{slots}\n\t\t{}",
+				rust_pre.join("\n\t\t"),
+				error.as_deref().unwrap_or_default(),
+				if raw {
+					"()".to_string()
+				} else {
+					format!("let mut w = rt::Writer::default(); {} w.array(env)", writes.join(" "))
+				},
+			);
+			self.native(
+				&bare,
+				&native,
+				if raw {
+					("()", "Unit")
+				} else {
+					("jbyteArray", "ByteArray")
+				},
+				&body,
+			);
+			let mut call_args = exprs.clone();
+			for (_, loan) in &loan_names {
+				call_args.push(loan.clone());
+			}
+			let invoke = if after.is_empty() {
+				format!("_Native.{bare}({})", call_args.join(", "))
+			} else {
+				let moving = self.moving(&call_args, |args| format!("_Native.{bare}({args})"), &after);
+				self.refused_first(&bare, moving)
+			};
+			let invoke = if let Some(err) = err.as_ref() {
+				let r = self.fresh("r");
+				let exception = exception.as_deref().expect("a result's exception");
+				let thrown = self.thrown(exception, err, &r);
+				let written_error = written
+					.iter()
+					.map(|(name, ty)| format!("{name}.value = {}", self.read_value(ty, &r)))
+					.collect::<Vec<_>>()
+					.join("; ");
+				format!(
+					"try {{ {invoke} }} catch (f: _Native.__Failed) {{ _Native.__Reader(f.error).let {{ {r} -> {written_error}; throw {thrown} }} }}"
+				)
+			} else {
+				invoke
+			};
+			let (_, make) = compound.expect("compound borrow return");
+			let declarations = loan_names
+				.iter()
+				.map(|(_, loan)| format!("val {loan} = kotlin.LongArray(4); "))
+				.collect::<String>();
+			let result = if raw {
+				format!("{invoke}; {make}")
+			} else {
+				format!("_Native.__Reader({invoke}).let {{ r -> {make} }}")
+			};
+			value = format!("kotlin.run {{ {declarations}{result} }}");
 		} else if written.is_empty()
 			&& matches!(&function.ok, Type::Tuple(elements) if elements.len() > 1 && elements.iter().map(|ty| match abi.ty(ty) { Ty::Int(Int::I64 | Int::U64 | Int::Isize | Int::Usize) | Ty::F64 | Ty::Handle { .. } => 2, _ => 1 }).sum::<usize>() + usize::from(err.is_some()) <= 255 && elements.iter().all(|ty| matches!(abi.ty(ty), Ty::Bool | Ty::Int(_) | Ty::F32 | Ty::F64 | Ty::Char | Ty::Enum(_) | Ty::Handle { .. })))
 		{
@@ -4404,7 +5308,7 @@ impl<'a> Gen<'a> {
 			};
 		}
 
-		let value = match &single {
+		let value = match single.as_ref().filter(|_| !any_returned_ref) {
 			Some(class) => format!("{class}({value})"),
 			None => value,
 		};
@@ -4417,6 +5321,28 @@ impl<'a> Gen<'a> {
 				Some(open) => format!("{open}\n{}\n}}", indent_by(&inner.join("\n"), 1)),
 				None => inner.join("\n"),
 			};
+		}
+		// Keep every lender reachable through the native call, including a suspended call's
+		// completion. The returned Ref also stores these values for its later uses.
+		let mut fences = Vec::new();
+		if borrowed.is_some() {
+			fences.push("this".to_string());
+		}
+		fences.extend(
+			params
+				.iter()
+				.zip(names.iter())
+				.filter(|(lent, _)| lent.is_some())
+				.map(|(_, name)| name.clone()),
+		);
+		if !fences.is_empty() {
+			let result = self.fresh("result");
+			let keep = fences
+				.iter()
+				.map(|name| format!("_Native.__Keep.fence({name})"))
+				.collect::<Vec<_>>()
+				.join("; ");
+			code = format!("run {{ val {result} = {code}; {keep}; {result} }}");
 		}
 
 		let mut text = doc::sections(&function.docs).body;
@@ -4544,7 +5470,7 @@ impl<'a> Gen<'a> {
 			}
 			let lent = (function.params.iter()).filter(|p| p.ty != Type::Jni(Jni::Env));
 			for (k, p) in lent.enumerate() {
-				let kt = self.function_param(p);
+				let kt = kt_params[k].split_once(": ").unwrap().1;
 				let (optional, unwrap) = match boxed(abi.api, &p.ty) {
 					true => ("?", "!!"),
 					false => ("", ""),
@@ -4569,8 +5495,9 @@ impl<'a> Gen<'a> {
 				true => "@kotlin.jvm.JvmStatic\n",
 				false => "",
 			};
+			let visibility = if matches!(borrowed, Some(Lent::Object(_))) { "" } else { "internal " };
 			let bridge = format!(
-				"/** [{}] as Java calls it, passing each value class as its class. */\n{}{statics}@kotlin.jvm.JvmName(\"{jvm}\")\n{throws}internal {suspend}fun {generic}`{jvm}-java`({}){ret} = {call}\n",
+				"/** [{}] as Java calls it, passing each value class as its class. */\n{}{statics}@kotlin.jvm.JvmName(\"{jvm}\")\n{throws}{visibility}{suspend}fun {generic}`{jvm}-java`({}){ret} = {call}\n",
 				member.trim_matches('`'),
 				docs("", function.deprecated.as_deref(), ""),
 				params.join(", ")
@@ -4844,6 +5771,7 @@ fn c_slots(c: &Ty) -> usize {
 		Ty::Void | Ty::Out(_) | Ty::Data | Ty::Poll => 0,
 		Ty::Int(int) if jni_int(*int) == "jlong" => 2,
 		Ty::F64 | Ty::Handle { .. } | Ty::Future(_) | Ty::Slot(_) => 2,
+		Ty::Ref(_) | Ty::BytesRef | Ty::StrRef => 8,
 		Ty::Buf => 5,
 		Ty::U128 | Ty::Duration | Ty::SocketAddr(_) | Ty::IpAddr(_) | Ty::Struct(_) | Ty::In(_) => 2,
 		_ => 1,

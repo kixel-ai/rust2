@@ -2090,6 +2090,31 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 			.arg(&callers)
 			.arg(manifest_dir().join("tests").join("Caller.java")),
 	);
+	// A shared borrow cannot satisfy a mutable-borrow parameter. Keep this as a compiler
+	// negative test so the generated `LedgerRef` and `LedgerRefMut` interfaces stay distinct.
+	let negative = scratch().join("api").join("kotlin-negative");
+	let negative_src = negative.join("Wrong.kt");
+	step::write(
+		&negative_src,
+		"import api.LedgerRef\nimport api.LedgerRefMut\n\nfun needsMutable(value: LedgerRefMut) {}\nfun wrong(value: LedgerRef) { needsMutable(value) }\n",
+	);
+	let output = kotlin_tool("kotlinc")
+		.args(["-Werror", "-cp"])
+		.arg(classes)
+		.arg(&negative_src)
+		.arg("-d")
+		.arg(negative.join("classes"))
+		.output()
+		.expect("kotlinc runs the Kotlin negative compile test");
+	assert!(
+		!output.status.success(),
+		"Kotlin accepted a shared borrow where a mutable borrow is required"
+	);
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(
+		stderr.contains("type mismatch") || stderr.contains("LedgerRefMut"),
+		"Kotlin negative test failed for an unrelated reason: {stderr}"
+	);
 	let caller = run(Command::new("java")
 		.arg(format!("-Djava.library.path={}", api.lib.display()))
 		.arg("-cp")
@@ -2103,7 +2128,10 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 	for method in ["divide", "corner", "fingerprint", "return_values"] {
 		let declaration = generated
 			.lines()
-			.find(|line| line.contains(&format!("external fun {method}(")))
+			.find(|line| {
+				line.contains(&format!("external fun {method}("))
+					|| line.contains(&format!("external fun {method}_ref("))
+			})
 			.expect("return method");
 		assert!(
 			!declaration.ends_with(": ByteArray") && !declaration.ends_with(": ByteArray?"),

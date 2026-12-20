@@ -140,7 +140,21 @@ fun usizeMax(): ULong = if (pointerBits(platform()) == 64u) ULong.MAX_VALUE else
 /** The library's `isize::MIN` and `isize::MAX`. */
 fun isizeRange(): LongRange = if (pointerBits(platform()) == 64u) Long.MIN_VALUE..Long.MAX_VALUE else Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()
 
-fun script() = transcript()
+fun script() {
+	classic().use { book ->
+		book.clone().use { owned ->
+			check(owned.equals(book) && book.equals(owned))
+			val (first, second, pages) = catalog(book, owned, false)
+			first.use {
+				checkNotNull(second).use { other ->
+					check(other.same(first) && other.pages() == pages)
+					check(hashSetOf<BookRef>(owned, book, first, other).size == 1)
+				}
+			}
+		}
+	}
+	transcript()
+}
 
 // A channel's futures, on a dispatcher the script drains, so it sees the receive pend and
 // its wake queue the resume.
@@ -525,6 +539,18 @@ fun hashKeys() {
  * value exactly.
  */
 fun checks() {
+	Mark.of(7uL).use { mark ->
+		val seat = Seat(mark, 1u)
+		check(seat.count() == 7uL && mark.count() == 7uL, "a shared record keeps its mark")
+		mark.add(1uL)
+		check(seat.count() == 8uL, "a second borrow reads the same mark")
+	}
+	Shelf.new(Str("library")).use { shelf ->
+		shelf.add(Book.new(Str("book"), 12u))
+		val book = shelf.titled(Str("book"))
+		check(book.pages() == 12u, "a book outlives the temporary title")
+	}
+
 	val staticSource = byteArrayOf(1, 2)
 	val snapshot = rust2.std.StaticBytes(staticSource)
 	staticSource[0] = 9
@@ -546,8 +572,8 @@ fun checks() {
 	// Methods named as `java.lang.Object`'s, apart from them on the JVM, or in Kotlin too where
 	// an interface's would override them.
 	ClashStore.new(1u).use { store ->
-		store.wait()
-		store.finalize()
+		store.wait_()
+		store.finalize_()
 		check(store.free() == 1u, "methods named as java.lang.Object's")
 	}
 	var waits = 0
@@ -1321,10 +1347,10 @@ fun owned() {
 		false
 	}
 
-	// Bytes outlive the object that returned them and the record that held them.
+	// Explicit copies outlive the object that returned them and the record that held them.
 	val body = ByteArray(2048) { 'b'.code.toByte() }
 	val message = Message.new(Stamp.fromMillis(1u), Bytes(body))
-	val payload = message.payloadGet
+	val payload = message.payloadGet.copy()
 	message.close()
 	val carried = nextPacket(Packet(1u, Bytes(body))).payload
 	uncollected(before + 1u, "the GC frees nothing still reachable")

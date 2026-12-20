@@ -177,8 +177,8 @@ fun main() {
 	val audio = muxCodecOpusConfig(Bytes(head))
 	expect(audio.sampleRateGet == 48000u, "Opus decodes at 48 kHz")
 	expect(audio.channelCountGet == 2u, "the head is stereo")
-	expect(audio.codecGet == HangCatalogAudioCodec.Opus, "the codec is Opus")
-	expect(audio.descriptionGet?.toByteArray()?.contentEquals(head) == true, "the head is the description")
+	expect(audio.codecGet.copy() == HangCatalogAudioCodec.Opus, "the codec is Opus")
+	expect(audio.descriptionGet.copy()?.toByteArray()?.contentEquals(head) == true, "the head is the description")
 	// A truncated head is moq-mux's error.
 	try {
 		muxCodecOpusConfig(Bytes(head.copyOf(8)))
@@ -190,7 +190,7 @@ fun main() {
 	// A subscription's ranges, from any iterable of them: a list.
 	val times = TrackRange(TrackStart.Time(2u), 6u, 0, TrackOrder.ASCENDING)
 	val ranges = listOf(TrackRange.default(), times)
-	val ranged = TrackSubscription.default().withRanges(ranges).rangesGet
+	val ranged = TrackSubscription.default().withRanges(ranges).rangesGet.copy()
 	expect(ranged == ranges, "a subscription keeps its ranges")
 	expect(ranged[1].start == TrackStart.Time(2u), "a range starts at its first time")
 	expect(ranged[1].end == 6uL, "a range ends at its last time, included")
@@ -222,7 +222,7 @@ fun main() {
 		expect(frame?.payload?.toByteArray()?.decodeToString() == """{"on":true}""", "a subscriber reads the latest value")
 	}
 	catalog.mutate({ lent ->
-		val sections = lent.extGet
+		val sections = lent.extGet.clone()
 		sections.set(Str("app"), Json.parse(Str("""{"v": [1, true]}""")))
 		lent.extSet(sections)
 	}, catalog.nextTimestamp())
@@ -259,16 +259,16 @@ fun main() {
 	}
 	// A session's config, its URL and pinned fingerprints set as Rust assigns them.
 	val connect = TokioConnectConfig.default()
-	connect.tlsGet.use { tls ->
+	connect.tlsGet.clone().use { tls ->
 		tls.fingerprintSet(listOf(Str("ab:cd")))
 		connect.tlsSet(tls)
 	}
 	connect.urlSet(Url.parse(Str("https://relay.example:4443/demo")))
-	connect.tlsGet.use { tls -> expect(tls.fingerprintGet == listOf(Str("ab:cd")), "a TLS config keeps its fingerprints") }
-	val url = connect.urlGet!!
+	connect.tlsGet.clone().use { tls -> expect(tls.fingerprintGet.copy() == listOf(Str("ab:cd")), "a TLS config keeps its fingerprints") }
+	val url = connect.urlGet.copy()
 	connect.close()
-	expect(url.toString() == "https://relay.example:4443/demo", "a URL prints as Rust's")
-	url.close()
+	expect(url?.toString() == "https://relay.example:4443/demo", "a URL prints as Rust's")
+	url?.close()
 	val versions = Versions.default()
 	// A `Vec<String>`, as a List.
 	expect(ALPNS.isNotEmpty(), "a constant slice crosses as a List")
@@ -287,11 +287,11 @@ fun main() {
 		// The preferred address of each family, which takes only that family.
 		listen.preferredV4Set(preferred)
 		expect(listen.preferredV4Get == preferred && listen.preferredV6Get == null, "a listener keeps its preferred IPv4 address")
-		expect(listen.bindGet == bind, "a listener's config keeps its bind")
+		expect(listen.bindGet.copy() == bind, "a listener's config keeps its bind")
 	}
 	// TLS files, as OS paths, and fingerprints, as strings: none by default.
 	TokioTlsConnect.default().use { tls ->
-		expect(tls.rootGet.isEmpty() && tls.fingerprintGet.isEmpty(), "a default TLS config lists none")
+		expect(tls.rootGet.copy().isEmpty() && tls.fingerprintGet.copy().isEmpty(), "a default TLS config lists none")
 	}
 
 	// A session, as moq.c runs it: a server bound to port 0 reads back the port it got and
@@ -306,9 +306,9 @@ fun main() {
 			liveTrack.writeFrame(FrameFrame.new(Timestamp.unscaled(0u), Bytes("hello".encodeToByteArray())))
 
 			val serverConfig = TokioServerConfig.default()
-			val listen = serverConfig.listenGet
+			val listen = serverConfig.listenGet.clone()
 			listen.bindSet(TokioListenBind.Addr(SocketAddrV6(Ipv6Addr(ByteArray(16)), 0u)))
-			val tls = listen.tlsGet
+			val tls = listen.tlsGet.clone()
 			tls.generateSet(listOf(Str("localhost")))
 			listen.tlsSet(tls)
 			serverConfig.listenSet(listen)
@@ -319,7 +319,7 @@ fun main() {
 
 			val connect = TokioConnectConfig.default()
 			connect.urlSet(Url.parse(Str("moqt://localhost:${local.port}")))
-			val insecure = connect.tlsGet
+			val insecure = connect.tlsGet.clone()
 			insecure.insecureSet(true)
 			connect.tlsSet(insecure)
 			val clientConfig = TokioClientConfig.default()
