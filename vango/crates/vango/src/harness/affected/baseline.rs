@@ -320,7 +320,7 @@ impl<'a> Baseline<'a> {
 			.digest
 			.context("unknown linker identity")?;
 		let invocation = cache::digest_of(&serde_json::to_vec(&(
-			"vango-coverage/2",
+			"vango-coverage/3",
 			&outputs.metas[base.unit],
 			&platform.triple,
 			&session.toolchain.sysroot,

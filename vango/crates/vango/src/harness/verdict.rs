@@ -39,7 +39,7 @@ impl<'a> Target<'a> {
 	pub fn new(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Option<Self>> {
 		let launch = outputs.tests.iter().find(|t| t.unit == root).unwrap();
 		let mut hash = Hasher::new();
-		hash.update(b"vango-test-v5-events-native");
+		hash.update(b"vango-test-v6-events-native");
 		let unit = &session.graph.units[root];
 		hash.update(include_bytes!("adapter.rs"));
 		// Captured links omit the unified executable digest. A literal linker

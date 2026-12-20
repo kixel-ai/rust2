@@ -3670,6 +3670,63 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 	assert!(!ok && !hit, "{log}");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn runner_tracks_tls_bundles_without_exposing_siblings() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test]
+fn roots() {
+    use std::{fs, io::ErrorKind, path::Path};
+    let bundles = [
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/etc/ssl/cert.pem",
+        "/etc/pki/tls/cert.pem",
+    ];
+    for bundle in bundles {
+        if Path::new(bundle).is_file() {
+            let pem = fs::read_to_string(bundle).unwrap();
+            assert!(pem.contains("-----BEGIN CERTIFICATE-----"));
+        }
+    }
+    let sibling = "/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem";
+    if Path::new(sibling).is_file() {
+        assert_eq!(fs::read(sibling).unwrap_err().kind(), ErrorKind::PermissionDenied);
+    }
+    assert_eq!(fs::read("/etc/passwd").unwrap_err().kind(), ErrorKind::PermissionDenied);
+    match fs::read(std::env::var_os("SSL_CERT_FILE").unwrap()) {
+        Ok(bytes) => assert_eq!(bytes, b"trusted"),
+        Err(e) => assert_eq!(e.kind(), ErrorKind::NotFound),
+    }
+}
+"#,
+	)
+	.unwrap();
+	let bundle = h.root.join("dep/bundle.pem");
+	let run = |success, hit| {
+		let output = h
+			.command(&["test", "-p", "dep", "-v"])
+			.env("SSL_CERT_FILE", "bundle.pem")
+			.env("GLIBC_TUNABLES", "glibc.malloc.arena_max=1")
+			.output()
+			.unwrap();
+		let log = String::from_utf8_lossy(&output.stderr);
+		assert_eq!(output.status.success(), success, "{log}");
+		assert_eq!(log.contains("Cached test verdict"), hit, "{log}");
+	};
+	run(true, false);
+	run(true, true);
+	fs::write(&bundle, "trusted").unwrap();
+	run(true, false);
+	run(true, true);
+	fs::write(bundle, "untrusted").unwrap();
+	run(false, false);
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn runner_pins_clock_and_randomness_and_refuses_sleep() {

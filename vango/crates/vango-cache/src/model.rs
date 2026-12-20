@@ -68,7 +68,9 @@ impl InputSet {
 			match digest(name) {
 				Ok(actual) if actual == *expected => {}
 				Ok(_) => return Ok(false),
-				Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+				Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied) => {
+					return Ok(false);
+				}
 				Err(error) => return Err(error),
 			}
 		}

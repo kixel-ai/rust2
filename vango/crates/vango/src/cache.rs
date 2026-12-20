@@ -636,7 +636,9 @@ impl Inputs<'_> {
 		for (name, expected) in &inputs.0 {
 			match self.rehash(name, &mut latest) {
 				Ok(actual) if actual == *expected => continue,
-				Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+				Err(error) if !matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied) => {
+					return Err(error);
+				}
 				_ => changed.push(name.clone()),
 			}
 		}
@@ -899,7 +901,9 @@ impl Inputs<'_> {
 					inputs.0.insert(name, digest);
 				}
 				Ok(_) => return Ok(None),
-				Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+				Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied) => {
+					return Ok(None);
+				}
 				Err(e) => return Err(e).with_context(|| format!("observing {name}")),
 			}
 		}
