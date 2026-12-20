@@ -1816,9 +1816,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
 
 `go/` holds a Go package per crate whose items the facade exports, over the C header
 through cgo, for Go 1.24 or later, and the runtime they share, `go/rt`. Each includes
-`<prefix>.h` from `go/rt`, so `go/` is a whole module, as a release's zip holds it. The
-runtime links each exported target's static library from beside itself, as
-`rt/lib<prefix>_<goos>_<goarch>.a`, by a `#cgo <goos>,<goarch> LDFLAGS` line naming it and the
+`<prefix>.h` from `go/rt`. The raw export links archives beside the runtime in `rt/`.
+[Releases](release/README.md) put each archive in a separate `internal/<platform>` module. The runtime imports the selected archive
+module, whose `archive.go` links `lib<prefix>_<goos>_<goarch>.a` with a `#cgo LDFLAGS` line naming it and the
 system libraries it needs, as rustc's `--print native-static-libs` prints them, which the
 check of each target reads from its crates' `#[link]` attributes and build scripts. So a
 build needs no `CGO_LDFLAGS`, and on a platform with no library, `rt/platform.go` fails to
@@ -1829,7 +1829,7 @@ system, as winapi's `winapi_<dll>` import libraries for MinGW, is not found wher
 links: the release builder exports and builds with `WINAPI_NO_BUNDLED_LIBRARIES=1`, so
 winapi links the system's; Linux and macOS lines exclude Android
 and iOS, which Go also counts as `linux` and `darwin`. The export puts no library there.
-Build the generated crate with `--features c` for checked borrows and copy the static library in, as [the release builder](release/README.md) does, without the LLVM bitcode
+For a raw export, build the generated crate with `--features c` for checked borrows and copy the static library into `rt/` without the LLVM bitcode
 (`.llvmbc`, `__LLVM`) that Go refuses, from 1.26.11 and 1.27.4, in an archive a `#cgo` line
 names. To strip unused functions from the linked executable, pass
 `-ldflags=-extldflags=-Wl,-dead_strip` on Apple platforms or

@@ -254,12 +254,12 @@ This checks those APIs, not a glob export of every media item.
 
 ### Generated release archives
 
-On mini, the four-crate facade above produced one Go module of 92,065,173 bytes
-zipped and 417,973,419 bytes unpacked (398.6 MiB). Keep the single module below
-the 450 MiB budget. The zip included all eight archives, the generated packages
-and the runtime. Run the release builder on each triple in `GO_TARGETS`, then
-`go_modules` on their combined output. Measure the zip length and the sum of
-`ZipInfo.file_size` for every entry. This measurement used Rust 1.98.1, except
+The four-crate single-module control on mini produced 92,065,173 bytes zipped
+and 417,973,419 bytes unpacked (398.6 MiB). The zip included all eight archives,
+the generated packages and the runtime. Current releases emit one binding module
+and one archive module per target. Run the release builder on each triple in
+`GO_TARGETS`, then `go_modules` on their combined output. Measure the zip length
+and the sum of `ZipInfo.file_size` for every returned module separately. The control used Rust 1.98.1, except
 for Windows GNU, which used the extractor's pinned nightly with GNU dlltool to
 match the staged link flags. The non-Apple targets were cross-compiled on macOS.
 
@@ -327,6 +327,40 @@ net-only page ships less. The stand-ins for `wasm32-wasip1`, release profile (fa
 So the web package needs at least two module variants, net-only and full. The TypeScript
 binding is already a module per type, so a bundler drops the TypeScript of unused crates by
 itself.
+
+### Two-variant Go archives
+
+The [mixed MoQ run](https://github.com/kixel-ai/rust2/actions/runs/50251848756)
+kept networking, Tokio and hang in both variants and made mux optional.
+It exported 8,313 `moq_` definitions per target against the four-crate
+control's 610. Both [control](https://github.com/kixel-ai/rust2/blob/7da31dc604616fd3c6458027106bb5e609df57cf/ffi/release/package.py)
+and [mixed](https://github.com/kixel-ai/rust2/blob/8ba7a71fa1f863d342317082832c5e883c67d771/ffi/release/package.py)
+ran the same private-name compaction except on Windows GNU.
+
+| Target | Archive bytes | Text bytes | Compacted definitions | Compacted name bytes |
+| --- | ---: | ---: | ---: | ---: |
+| android_amd64 | 79,377,900 | 31,740,415 | 825 | 17,019 |
+| android_arm64 | 76,348,068 | 25,942,228 | 823 | 16,971 |
+| darwin_amd64 | 75,872,912 | 40,127,976 | 75,912 | 1,676,072 |
+| darwin_arm64 | 74,447,416 | 32,907,488 | 75,600 | 1,668,896 |
+| ios_arm64 | 75,234,656 | 33,511,616 | 76,168 | 1,681,960 |
+| linux_amd64 | 79,032,088 | 31,771,262 | 823 | 16,977 |
+| linux_arm64 | 77,521,954 | 25,759,004 | 923 | 19,071 |
+| windows_amd64 | 53,802,154 | 31,847,475 | 0 | 0 |
+
+From each build artifact's `go/libmoq_*.a`, sum sections starting with
+`.text` or `__text` in `llvm-size -A -d`. In
+`llvm-nm -g --defined-only --no-llvm-bc -P`, count names matching
+`^[.][0-9a-f]{16}[.][0-9a-f]+$` and sum their lengths. These lengths
+exclude repeated references and archive indexes. Ignore leading underscores
+when counting `moq_` definitions.
+
+The eight compacted-build archives alone total 591,637,148 bytes, over the
+471,859,200-byte nightly budget even without the bindings. The whole module
+grew from 417,973,419 to 609,005,903 bytes. The different exports prevent
+attributing the increase to LTO alone. Splitting puts each archive under
+its own cap. These pre-split numbers do not measure the vendor tree after
+removing compaction.
 
 ## The shared `rs` package
 

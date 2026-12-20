@@ -1,4 +1,4 @@
-"""Build and check the Python wheels, Swift package, C archives, Go module, Kotlin jar and Android library, and web package of a crate's rust2-ffi export.
+"""Build and check the Python wheels, Swift package, C archives, Go modules, Kotlin jar and Android library, and web package of a crate's rust2-ffi export.
 
 bindings.yml runs each step on the host it needs; release.yml is the caller `init` writes.
 Every fact about the package comes from Cargo metadata or the export, so nothing here
@@ -172,7 +172,7 @@ ZIP_EPOCH = backend.ZIP_EPOCH
 # and dlltool names a Windows GNU library's import symbols after one target directory, from any checkout.
 LINK = Path("C:/rust2-ffi") if sys.platform == "win32" else Path("/tmp/rust2-ffi")
 # The target directory every build of a target shares unless one of its settings keeps it
-# apart: the wheels', the C and JVM libraries', and the Go module's static libraries. Cargo reuses each dependency built with the same features, profile, and
+# apart: the wheels', the C and JVM libraries', and the Go archives. Cargo reuses each dependency built with the same features, profile, and
 # flags, and relinks each generated crate after the previous build has taken its library.
 # The Swift and Android libraries' line tables change the profile, which shares nothing, and
 # an Apple build at a deployment target of its own builds apart, since cargo does not rebuild
@@ -3075,10 +3075,11 @@ def tar_diff(one, two):
 
 
 def same(first, second):
-    """Fail unless two builds' wheels, sdist, static libraries, C archives, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, `@rust2/std`'s included, the Go module's included, are the same bytes, naming what differs."""
+    """Fail unless two builds' packages, including every Go proxy file, are the same bytes."""
     found = {}
-    patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "go/*.a", "c/*.tar.gz", "c/*.zip",
-                "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "std/*.tgz", "*.cdx.json")
+    patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "go/*.a", "**/@v/*.zip", "**/@v/*.mod",
+                "**/@v/*.info", "**/@v/list", "c/*.tar.gz", "c/*.zip", "android/*/*.so", "android-symbols/*/*.so",
+                "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "std/*.tgz", "*.cdx.json")
     patterns += ("default/android/*/*.so", "default/android-symbols/*/*.so", "default/jvm/*/*")
     for root in (Path(first), Path(second)):
         found[root] = {p.relative_to(root).as_posix(): p for pattern in patterns for p in root.glob(pattern) if p.is_file()}
@@ -3235,7 +3236,7 @@ def fix_import_names(path):
 
 
 def go_library(args, export_dir, lib, target, library, native, out):
-    """The Go module's copy of `target`'s library: checked against the export's #cgo line,
+    """The Go archive's copy of `target`'s library: checked against the export's #cgo line,
     without debug info, which only bloats the module, or the bitcode the go command refuses."""
     want = go_links(export_dir, lib, target)
     if native != want:
@@ -3243,20 +3244,7 @@ def go_library(args, export_dir, lib, target, library, native, out):
     objcopy = llvm_tool(args.manifest_path, "llvm-objcopy")
     dest = out / "go" / f"lib{lib}_{GO_TARGETS[target]}.a"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    # Go caps the whole uncompressed module. Preserve the public C ABI and
-    # isolation digest, but omit private Rust names from the archive's string
-    # tables and index. Every definition and reference gets the same name.
-    with tempfile.TemporaryDirectory() as tmp:
-        flags = []
-        if "windows-gnu" not in target:
-            nm = llvm_tool(args.manifest_path, "llvm-nm")
-            symbols = defined(output(nm, "--extern-only", "--no-llvm-bc", "-P", library))
-            private = sorted(symbols - c_abi(export_dir, target, ("c",)))
-            digest = hashlib.sha256(library.read_bytes()).hexdigest()[:16]
-            pairs = Path(tmp) / "compact.txt"
-            pairs.write_text("".join(f"{old} .{digest}.{i:x}\n" for i, old in enumerate(private)), encoding="utf-8")
-            flags.append(f"--redefine-syms={pairs}")
-        run(objcopy, "--strip-debug", *(f"--remove-section={s}" for s in LTO_SECTIONS), *flags, library, dest)
+    run(objcopy, "--strip-debug", *(f"--remove-section={s}" for s in LTO_SECTIONS), library, dest)
     if "windows-gnu" in target:
         fix_import_names(dest)
 
@@ -3337,7 +3325,7 @@ def build(args):
                     static.mkdir(parents=True)
                     shutil.copy(library, static)
                     (static / "native.txt").write_text(native + "\n", encoding="utf-8")
-                    # The Go module links the Swift package's macOS library, at its floor.
+                    # The Go export links the Swift package's macOS library, at its floor.
                     if target in GO_TARGETS:
                         go_library(args, through, lib, target, library, native, out)
             elif target in GO_TARGETS:
@@ -3438,9 +3426,11 @@ def write_go_module(module, version, files, out, epoch):
 
 
 def go_modules(info, export, libs, out):
-    """Write one module with every binding package and target archive to a GOPROXY tree."""
+    """Write the binding module and each platform's archive module to a GOPROXY tree."""
     module, version = go_module_path(export), go_version(info["version"])
     check_major(module, version)
+    major = re.search(r"/v[0-9]+$", module)
+    base, suffix = (module[:major.start()], major[0]) if major else (module, "")
     root = Path(export) / "go"
     files = {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
     notices = {p.name: p.read_bytes() for p in licenses(info)}
@@ -3455,10 +3445,6 @@ def go_modules(info, export, libs, out):
     if found != links.keys():
         raise SystemExit(f"the Go module links {sorted(links)}, given {sorted(found)}")
 
-    # Keep the export's target-specific #cgo directives. One module version
-    # selects both the bindings and the exact archive each target links.
-    for archive in sorted(links):
-        files[f"rt/{archive}"] = (libs / archive).read_bytes()
     mod = files["go.mod"].decode()
     # The export brings a go.mod in its own form to at least its checkout's requirement, which
     # the block below states instead. A newer patch a caller pinned is one that check would not
@@ -3474,7 +3460,26 @@ def go_modules(info, export, libs, out):
     if STD_GO in mod:
         raise SystemExit(f"the export's go.mod names {STD_GO} other than as this checkout's export writes it")
     files["go.mod"] = (mod.rstrip() + f"\n\nrequire {STD_GO} v{std}\n").encode()
-    return [write_go_module(module, version, {**files, **notices}, out, info["epoch"])]
+
+    files["rt/rt.go"] = GO_LINK.sub("", rt).encode()
+    requires, archives = [], []
+    for archive, platform in sorted(platforms.items()):
+        link = links[archive]
+        native = f"{base}/internal/{platform}{suffix}"
+        check_major(native, version)
+        requires.append(f"\t{native} {version}\n")
+        constraint = " && ".join(link["tags"].split(","))
+        files[f"rt/link_{platform}.go"] = f'//go:build {constraint}\n\npackage rt\n\nimport _ "{native}"\n'.encode()
+        source = f'package archive\n\n// #cgo LDFLAGS: ${{SRCDIR}}/{archive}{link["libs"]}\nimport "C"\n'
+        # A newer indirect archive requirement must also raise the binding version,
+        # so go get downgrades both together even after go mod tidy.
+        manifest = f"module {native}\n\ngo 1.24\n\nrequire {module} {version}\n"
+        native_files = {**notices, "go.mod": manifest.encode(), "archive.go": source.encode(),
+                        archive: (libs / archive).read_bytes()}
+        archives.append(write_go_module(native, version, native_files, out, info["epoch"]))
+    # Each archive module is a direct dependency, released at the binding's version.
+    files["go.mod"] = files["go.mod"].rstrip() + ("\n\nrequire (\n" + "".join(requires) + ")\n").encode()
+    return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]
 
 
 def zip_root(name):
@@ -3485,14 +3490,15 @@ def zip_root(name):
     return match.groups()
 
 
-def consume_go(proxy, check, native):
-    """Build and run a check program, or else an import of the runtime, against the module
-    unpacked from its zip, in a new module of its own: no checkout, Rust, or CGO_LDFLAGS.
+def consume_go(proxy, check, native, prefix=None):
+    """Build and run a check against a local Go proxy, with no checkout, Rust, or CGO_LDFLAGS.
+    Dotted releases are fetched from the proxy and then built again from their vendor tree.
     The check's directory is the program's package, `check.go` beside the files it reads."""
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
+        proxy = Path(proxy).resolve()
         bindings, modules = [], {}
-        for archive in sorted(Path(proxy).rglob("*.zip")):
+        for archive in sorted(proxy.rglob("*.zip")):
             with zipfile.ZipFile(archive) as z:
                 name, version = zip_root(z.namelist()[0])
                 if name in modules:
@@ -3500,10 +3506,12 @@ def consume_go(proxy, check, native):
                 modules[name] = version
                 if f"{name}@{version}/rt/rt.go" in z.namelist():
                     bindings.append(name)
-                z.extractall(work / "mod")
+                if "." not in name.split("/", 1)[0]:
+                    z.extractall(work / "mod")
         if len(bindings) != 1:
             raise SystemExit(f"expected one Go binding module in {proxy}, found {bindings}")
         module = bindings[0]
+        dotted = "." in module.split("/", 1)[0]
         consumer = work / "consumer"
         consumer.mkdir()
         if check:
@@ -3511,25 +3519,48 @@ def consume_go(proxy, check, native):
             shutil.copytree(check, consumer, dirs_exist_ok=True)
         else:
             (consumer / "main.go").write_text(f'package main\n\nimport _ "{module}/rt"\n\nfunc main() {{}}\n', encoding="utf-8")
-        # After the check's files, which hold no module of their own.
-        # Exports such as the api fixture use a bare module path, which Go accepts only locally.
-        replacements = "".join(f"replace {name} => ../mod/{name}@{version}\n" for name, version in modules.items())
-        # rust2-std's Go module as this checkout has it, which the module mirror may not serve yet.
-        replacements += f"replace {STD_GO} => {(ROOT / STD_GO_DIR).as_posix()}\n"
-        (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {modules[module]}\n\n{replacements}",
-                                         encoding="utf-8")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("CGO_") or k == "CGO_ENABLED"}
-        env.update(CGO_ENABLED="1", GOFLAGS="-mod=mod", GOMODCACHE=str(work / "cache"), GONOPROXY="none",
-                   GOPROXY="off", GOTOOLCHAIN="local", GOWORK="off")
-        run("go", "vet", f"{module}/...", ".", cwd=consumer, env=env)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CGO_")}
+        cache = work / "cache"
+        env.update(CGO_ENABLED="1", GOFLAGS="-mod=mod", GOMODCACHE=str(cache), GONOPROXY="none",
+                   GOPROXY="off", GOTOOLCHAIN="local", GOWORK="off", GOSUMDB="off")
+        mod = f"module consumer\n\ngo 1.24\n\nrequire {module} {modules[module]}\n"
+        if dotted:
+            if check and prefix:
+                run("go", "run", HERE / "imports.go", prefix, module, *consumer.rglob("*.go"), cwd=consumer, env=env)
+            # Serve the checkout's std locally even before its tag exists.
+            std = work / "std"
+            write_go_module(STD_GO, f"v{std_version('go')}", std_go_files(), std, ZIP_EPOCH)
+            env["GOPROXY"] = f"{proxy.as_uri()},{std.as_uri()}"
+        else:
+            # A proxy refuses bare module paths such as the api fixture's.
+            mod += "".join(f"replace {name} => ../mod/{name}@{version}\n" for name, version in modules.items())
+            mod += f"replace {STD_GO} => {(ROOT / STD_GO_DIR).as_posix()}\n"
+        (consumer / "go.mod").write_text(mod, encoding="utf-8")
         exe = consumer / ("check.exe" if sys.platform == "win32" else "check")
-        run("go", "build", "-o", exe, ".", cwd=consumer, env=env)
-        result = subprocess.run([exe], capture_output=True, cwd=consumer)
-    sys.stderr.buffer.write(result.stderr)
-    if result.returncode:
-        raise SystemExit(f"{check or 'the import'} failed on the Go module with status {result.returncode}")
-    if native and check:
-        compare(Path(native).read_bytes(), result.stdout, "Go module")
+
+        def build_and_run(*flags):
+            run("go", "build", *flags, "-o", exe, ".", cwd=consumer, env=env)
+            result = run(exe, capture_output=True, cwd=consumer)
+            if result.stderr:
+                sys.stderr.buffer.write(result.stderr)
+                sys.stderr.flush()
+            if native and check:
+                compare(Path(native).read_bytes(), result.stdout, "Go module")
+
+        build_and_run()
+        if dotted:
+            # tidy and vendor resolve all build tags. Check lazy fetching before either.
+            host = "_".join(output("go", "env", "GOOS", "GOARCH", env=env).splitlines())
+            fetched = {name for name, version in modules.items() if name != module and
+                       (cache / "cache/download" / escape(name) / "@v" / f"{version}.zip").is_file()}
+            base = re.sub(r"/v[0-9]+$", "", module)
+            if fetched != {f"{base}/internal/{host}{module[len(base):]}"}:
+                raise SystemExit(f"expected only {host}'s archive from the proxy, fetched {sorted(fetched)}")
+        run("go", "vet", f"{module}/...", ".", cwd=consumer, env=env)
+        if dotted:
+            run("go", "mod", "tidy", cwd=consumer, env=env)
+            run("go", "mod", "vendor", cwd=consumer, env=env)
+            build_and_run("-mod=vendor")
 
 
 def package_name(info, scope):
@@ -5179,6 +5210,7 @@ def main():
     p.add_argument("--out", required=True)
     p = sub.add_parser("consume-go", help="run a check program, or an import, on the unpacked Go module")
     p.add_argument("--proxy", required=True, help="the directory `go` wrote")
+    p.add_argument("--prefix", help="the local binding prefix imported by the check")
     p.add_argument("--check")
     p.add_argument("--native")
     p = sub.add_parser("maven", help="write the jar, the AAR, and the files Maven Central requires beside them as a Maven repository")
@@ -5309,7 +5341,7 @@ def main():
         report_sizes("Go modules", go_modules(facts(args.manifest_path), args.export, args.libs, args.out), "go",
                      args.size_limit_percent)
     elif args.command == "consume-go":
-        consume_go(args.proxy, args.check, args.native)
+        consume_go(args.proxy, args.check, args.native, args.prefix)
     elif args.command == "maven":
         print(maven(args))
     elif args.command == "consume-android":
