@@ -102,6 +102,9 @@ void broken() {
 	// A failure dropped unseen.
 	api::Counter c = api::Counter::new_("c", 0);
 	c.add(1);
+#elif CASE == 14
+	// A monadic result still carries a failure that must be read.
+	api::odd(2).transform([](unsigned) {});
 #elif CASE == 13
 	// A loan from a temporary owner cannot be used after the semicolon.
 	auto loan = api::Counter::new_("c", 0).name();

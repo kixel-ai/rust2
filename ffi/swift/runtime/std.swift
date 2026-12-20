@@ -137,7 +137,7 @@ public struct RustDuration: Hashable, Comparable, Sendable {
 	}
 
 	/// `secs` seconds and `nanos` nanoseconds, throwing unless `nanos` is below a second.
-	@inlinable public init(secs: UInt64, nanos: UInt32) throws {
+	@inlinable public init(secs: UInt64, nanos: UInt32) throws(CheckError) {
 		guard nanos < 1_000_000_000 else {
 			throw CheckError(function: "RustDuration(secs:nanos:)", message: "\(nanos) nanoseconds are a second or more")
 		}
@@ -166,7 +166,7 @@ public struct RustDuration: Hashable, Comparable, Sendable {
 
 	/// `duration`, throwing for one that is negative, has a part below a nanosecond, or is
 	/// past Rust's longest, `UInt64.max` seconds and 999,999,999 nanoseconds.
-	@inlinable public init(_ duration: Swift.Duration) throws {
+	@inlinable public init(_ duration: Swift.Duration) throws(CheckError) {
 		let what = "RustDuration(_:)"
 		guard duration >= .zero else {
 			throw CheckError(function: what, message: "a negative duration")
@@ -418,7 +418,7 @@ public struct NonZero<T: Hashable & Comparable & Sendable & CustomStringConverti
 	}
 
 	/// `value`, throwing for a zero.
-	@inlinable public init(_ value: T) throws {
+	@inlinable public init(_ value: T) throws(CheckError) {
 		guard value != 0 else {
 			throw CheckError(function: "NonZero(_:)", message: "a NonZero is zero")
 		}
@@ -507,6 +507,22 @@ public struct CheckError: Swift.Error, CustomStringConvertible, Sendable {
 	}
 
 	@inlinable public var description: Swift.String { "\(function): \(message)" }
+}
+
+/// A synchronous call that can fail before Rust runs or return a Rust error.
+public enum CallError<E: Swift.Error>: Swift.Error, CustomStringConvertible {
+	/// The binding refused the call.
+	case check(CheckError)
+	/// Rust returned `Err`.
+	case err(E)
+
+	/// Callbacks pass the underlying message back to Rust.
+	@inlinable public var description: Swift.String {
+		switch self {
+		case .check(let check): check.description
+		case .err(let error): "\(error)"
+		}
+	}
 }
 
 /// Where a seek counts its offset from, as swift-system's `FileDescriptor.SeekOrigin` and

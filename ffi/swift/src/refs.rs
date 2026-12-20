@@ -57,7 +57,7 @@ extension {ty} {{
 }}
 
 extension Ref where T == {tag} {{
-	public func clone() throws -> {ty} {{
+	public func clone() throws(CheckError) -> {ty} {{
 		defer {{ Swift.withExtendedLifetime(owner) {{}} }}
 		var status: Swift.Int32 = 0
 		let copy = {p}_ref_bytes(.init(raw: raw), &status)
@@ -111,7 +111,7 @@ extension Ref where T == {tag} {{
 					));
 				}
 				let lowered = self.lower(ty, value);
-				let throws = if status || limited { " throws" } else { "" };
+				let throws = if status || limited { " throws(CheckError)" } else { "" };
 				let arg = if status {
 					body.push("var status: Swift.Int32 = 0".into());
 					", &status"
@@ -125,7 +125,11 @@ extension Ref where T == {tag} {{
 				body.push(format!(
 					"return Ref{suffix}(loan.raw, Native.Loan {{ {stem}_ref_free(loan) }})"
 				));
-				let body = indent(&body.join("\n"));
+				let mut body = body.join("\n");
+				if self.throwing(ty) {
+					body = super::checked_body(&body);
+				}
+				let body = indent(&body);
 				let body = if tag == sw {
 					format!("{}\n\t", indent(&body))
 				} else {
@@ -157,7 +161,7 @@ extension Ref where T == {tag} {{
 		let _ = write!(
 			self.types,
 			r#"extension Ref where T == {tag} {{
-	public func clone() throws -> {sw} {{
+	public func clone() throws(CheckError) -> {sw} {{
 		defer {{ Swift.withExtendedLifetime(owner) {{}} }}
 		var status: Swift.Int32 = 0
 		{guard}let copy = {stem}_clone_ref(.init(raw: raw), &status)
@@ -248,7 +252,7 @@ extension RefMut: {protocol}, {protocol_mut} where T == {name} {{
 					self.types,
 					r#"extension Ref where T == {name} {{
 	public var {member}: Swift.String {{
-		get throws {{
+		get throws(CheckError) {{
 			var status: Swift.Int32 = 0
 			let text = {stem}_{suffix}_ref(.init(raw: raw), &status)
 			try Native.status(status, "{name}.{member}")

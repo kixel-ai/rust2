@@ -20,17 +20,15 @@ func check(_ ok: Bool, _ what: String) {
 }
 
 /// Check that `body` throws the CheckError of `function`, which the library's target lacks.
-func lacks(_ function: String, _ body: () throws -> Void) {
+func lacks(_ function: String, _ body: () throws(CheckError) -> Void) {
 	do {
 		try body()
 		check(false, "\(function) throws off its target")
-	} catch let e as CheckError {
+	} catch let e {
 		check(
 			e.function == function && e.message == "it is not on this library's target",
 			"\(function) threw \(e)"
 		)
-	} catch {
-		check(false, "\(function) threw \(error)")
 	}
 }
 
@@ -64,8 +62,17 @@ struct Targets {
 	static func main() {
 		switch CommandLine.arguments.dropFirst().first {
 		case nil:
-			lacks("wasmOnly") { _ = try wasmOnly() }
-			lacks("Page.default") { _ = try Page.default() }
+			lacks("wasmOnly") { () throws(CheckError) in _ = try wasmOnly() }
+			lacks("Page.default") { () throws(CheckError) in _ = try Page.default() }
+			do throws(CallError<Api.Error>) {
+				_ = try wasmTake(try! Counter.new("target", 1))
+				check(false, "wasmTake ran off its target")
+			} catch {
+				switch error {
+				case .check(let checkError): check(checkError.function == "wasmTake", "wrong unavailable item")
+				case .err: check(false, "Rust ran before the target check")
+				}
+			}
 			// Unix and WASI have a path that is not UTF-8, Windows does not, so the builder's
 			// export serves it with a throw.
 			let strayPath = stray()

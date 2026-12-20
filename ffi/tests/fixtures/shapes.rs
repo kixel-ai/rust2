@@ -2119,6 +2119,11 @@ fn cpp(built: &Built, calls: &[Call]) -> String {
 			if let Some((_, rest)) = decl.split_once("::rs::ref<") {
 				let ty = rest.split_once('>').unwrap().0;
 				if ty.contains("::values::") {
+					// A callback lends views, including inside nested options. The
+					// value owner takes buffers, whose conversion is explicit.
+					if call.kind == Kind::Lent {
+						return format!("keep({ty}(decltype({})({v}))).as_ref()", make(seed));
+					}
 					return format!("keep({ty}({v})).as_ref()");
 				}
 				return format!("keep({v})");
@@ -2455,7 +2460,7 @@ fn swift(calls: &[Call], source: &str) -> String {
 		let at = source
 			.find(&format!("public func {function}("))
 			.unwrap_or_else(|| panic!("the Swift declares {function}"));
-		source[at..].lines().next().unwrap().contains(" throws ")
+		source[at..].lines().next().unwrap().contains(" throws")
 	};
 	// `try` where an expression's call throws: a closure, which cannot, aborts instead.
 	let tr = |functions: &[String]| match functions.iter().any(|f| throws(f)) {
@@ -2511,19 +2516,15 @@ fn swift(calls: &[Call], source: &str) -> String {
 		let digest = |v: &str| format!("{}{}", tr(&[format!("digest{n}")]), digested(v));
 		let value = match call.kind {
 			Kind::Try => {
-				// What it throws: an error holding the value, or the value, which is one.
-				let at = source.find(&format!("public func try{n}(")).unwrap();
-				let body = &source[at..at + source[at..].find("\n}\n").unwrap()];
-				let thrown = body.split_once("\n\tthrow ").expect("try_N throws").1;
-				let (thrown, error) = match thrown.split_once("(error: ") {
-					Some((thrown, _)) if !thrown.contains([' ', '(']) => (thrown, "e.error"),
-					_ => {
-						let declared = body.lines().next().unwrap();
-						(declared.split_once("throws -> ").unwrap().1.trim_end_matches(" {"), "e")
-					}
+				let declared = signature(&format!("try{n}"));
+				let (thrown, value) = declared.split_once(" throws(").unwrap().1.split_once(") -> ").unwrap();
+				let error = if thrown == value.trim_end_matches(" {") {
+					"e"
+				} else {
+					"e.error"
 				};
 				return format!(
-					"\tdo {{\n\t\tlet v = try try{n}({seed})\n\t\tprint(\"{label} ok \\({})\")\n\
+					"\tdo throws(any Swift.Error) {{\n\t\tlet v = try try{n}({seed})\n\t\tprint(\"{label} ok \\({})\")\n\
 					\t}} catch let e as {thrown} {{\n\t\tprint(\"{label} err \\({})\")\n\t}}",
 					digest("v"),
 					digest(error)
@@ -2581,7 +2582,7 @@ fn swift(calls: &[Call], source: &str) -> String {
 				// Only construction varies. Borrowed methods live on the capability protocols.
 				let holder = source.split_once(&format!("public struct Holder{n}:")).unwrap().1;
 				let new = holder.lines().find(|line| line.contains("static func new(")).unwrap();
-				let t = if new.contains(" throws ") { "try " } else { "" };
+				let t = if new.contains(" throws") { "try " } else { "" };
 				return format!(
 					"\tdo {{\n\t\tvar h = {t}Holder{n}.new({})\n\t\tlet old = try h.swap({})\n\t\tlet d = try h.digest()\n\
 					\t\tlet c = try h.intoInner()\n\t\tprint(\"{label} \\({}) \\(d) \\({})\")\n\t}}",

@@ -164,11 +164,11 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		\t/// The index of the library's target among those this file serves.\n\
 		\tstatic let target = Swift.UInt64({p}_target())\n\n\
 		\t/// Throws unless the library's target is among those of `on`, as the item `what` is.\n\
-		\tstatic func on(_ on: Swift.UInt64, _ what: Swift.String) throws {{\n\t\tif (on >> target) & 1 == 0 {{\n\t\t\tthrow CheckError(function: what, message: \"it is not on this library's target\")\n\t\t}}\n\t}}\n\n\
+		\tstatic func on(_ on: Swift.UInt64, _ what: Swift.String) throws(CheckError) {{\n\t\tif (on >> target) & 1 == 0 {{\n\t\t\tthrow CheckError(function: what, message: \"it is not on this library's target\")\n\t\t}}\n\t}}\n\n\
 		\t/// Traps unless the library's target is among those of `on`, where nothing can throw.\n\
 		\tstatic func onOrTrap(_ on: Swift.UInt64, _ what: Swift.String) {{\n\t\tif (on >> target) & 1 == 0 {{\n\t\t\tfatalError(\"\\(what): it is not on this library's target\")\n\t\t}}\n\t}}\n\n\
 		\t/// Throws what `status`, written by a call of `what`, says it failed, if anything.\n\
-		\t@inline(__always)\n\tstatic func status(_ status: Swift.Int32, _ what: Swift.StaticString) throws {{\n\t\tif status != 0 {{\n\t\t\tthrow failure(status, what)\n\t\t}}\n\t}}\n\n\
+		\t@inline(__always)\n\tstatic func status(_ status: Swift.Int32, _ what: Swift.StaticString) throws(CheckError) {{\n\t\tif status != 0 {{\n\t\t\tthrow failure(status, what)\n\t\t}}\n\t}}\n\n\
 		\t/// The error `status` says a call of `what` failed with: out of line, so each call that\n\
 		\t/// checks one stays small enough for its caller to inline.\n\
 		\t@inline(never)\n\tstatic func failure(_ status: Swift.Int32, _ what: Swift.StaticString) -> CheckError {{\n\t\tvar message = Swift.String(cString: {p}_status_message(status))\n\t\tif let holder = {p}_status_holder() {{\n\t\t\tmessage += \" by \" + Native.holder(Swift.String(cString: holder))\n\t\t}}\n\t\treturn CheckError(function: \"\\(what)\", message: message)\n\t}}\n\n\
@@ -305,6 +305,7 @@ const TAKEN: &[&str] = &[
 	"StaticStr",
 	"StaticBytes",
 	"CancellationError",
+	"CallError",
 	"CheckError",
 	"Comparable",
 	"CustomDebugStringConvertible",
@@ -1205,10 +1206,10 @@ impl<'a> Gen<'a> {
 		);
 		let code = match unique {
 			true => format!(
-				"/// A Rust `[T; {n}]` of items Swift cannot copy: exactly {n}.\npublic struct {name}<Element: ~Copyable>: ~Copyable {{\n\tpublic let items: UniqueArray<Element>\n\n\t/// The {n} items Rust returned.\n\tinit(unchecked items: consuming UniqueArray<Element>) {{\n\t\tself.items = items\n\t}}\n\n\t/// `items`, throwing a `CheckError` unless it holds exactly {n}.\n\tpublic init(_ items: consuming UniqueArray<Element>) throws {{\n{check}\t\tself.items = items\n\t}}\n}}\n\nextension {name}: Swift.Sendable where Element: Swift.Sendable & ~Copyable {{}}\n\n"
+				"/// A Rust `[T; {n}]` of items Swift cannot copy: exactly {n}.\npublic struct {name}<Element: ~Copyable>: ~Copyable {{\n\tpublic let items: UniqueArray<Element>\n\n\t/// The {n} items Rust returned.\n\tinit(unchecked items: consuming UniqueArray<Element>) {{\n\t\tself.items = items\n\t}}\n\n\t/// `items`, throwing a `CheckError` unless it holds exactly {n}.\n\tpublic init(_ items: consuming UniqueArray<Element>) throws(CheckError) {{\n{check}\t\tself.items = items\n\t}}\n}}\n\nextension {name}: Swift.Sendable where Element: Swift.Sendable & ~Copyable {{}}\n\n"
 			),
 			false => format!(
-				"/// A Rust `[T; {n}]`: exactly {n} items.\npublic struct {name}<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {{\n\tvar _items: [Element]\n\n\t/// The {n} items Rust returned.\n\tinit(unchecked items: [Element]) {{\n\t\t_items = items\n\t}}\n\n\t/// `items`, throwing a `CheckError` unless it holds exactly {n}.\n\tpublic init(_ items: [Element]) throws {{\n{check}\t\t_items = items\n\t}}\n\n\t/// Its {n} items.\n\tpublic var items: [Element] {{ _items }}\n\n\tpublic var startIndex: Swift.Int {{ 0 }}\n\tpublic var endIndex: Swift.Int {{ {n} }}\n\n\tpublic subscript(i: Swift.Int) -> Element {{\n\t\tget {{ _items[i] }}\n\t\tset {{ _items[i] = newValue }}\n\t}}\n}}\n\nextension {name}: Swift.Equatable where Element: Swift.Equatable {{}}\n\nextension {name}: Swift.Hashable where Element: Swift.Hashable {{}}\n\nextension {name}: Swift.Sendable where Element: Swift.Sendable {{}}\n\n"
+				"/// A Rust `[T; {n}]`: exactly {n} items.\npublic struct {name}<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {{\n\tvar _items: [Element]\n\n\t/// The {n} items Rust returned.\n\tinit(unchecked items: [Element]) {{\n\t\t_items = items\n\t}}\n\n\t/// `items`, throwing a `CheckError` unless it holds exactly {n}.\n\tpublic init(_ items: [Element]) throws(CheckError) {{\n{check}\t\t_items = items\n\t}}\n\n\t/// Its {n} items.\n\tpublic var items: [Element] {{ _items }}\n\n\tpublic var startIndex: Swift.Int {{ 0 }}\n\tpublic var endIndex: Swift.Int {{ {n} }}\n\n\tpublic subscript(i: Swift.Int) -> Element {{\n\t\tget {{ _items[i] }}\n\t\tset {{ _items[i] = newValue }}\n\t}}\n}}\n\nextension {name}: Swift.Equatable where Element: Swift.Equatable {{}}\n\nextension {name}: Swift.Hashable where Element: Swift.Hashable {{}}\n\nextension {name}: Swift.Sendable where Element: Swift.Sendable {{}}\n\n"
 			),
 		};
 		self.types.push_str(&code);
@@ -1367,8 +1368,16 @@ impl<'a> Gen<'a> {
 				),
 			}
 		};
+		let erased = status && ((object && !unique) || self.throwing(ty));
+		let checked = |body: String| {
+			if erased {
+				checked_body(&body.replace("\n\t\t", "\n")).replace('\n', "\n\t\t")
+			} else {
+				body
+			}
+		};
 		let throws = match status {
-			true => " throws",
+			true => " throws(CheckError)",
 			false => "",
 		};
 		let borrowing = match unique {
@@ -1387,7 +1396,10 @@ impl<'a> Gen<'a> {
 		// A text property's body: a witness of a copyable type, else, as Swift conforms no
 		// noncopyable type to `CustomStringConvertible` yet, a getter that throws if it can.
 		let getter = |body: String| match (status, unique) {
-			(true, true) => format!("get throws {{\n\t\t\t{}\n\t\t}}", body.replace("\n\t\t", "\n\t\t\t")),
+			(true, true) => format!(
+				"get throws(CheckError) {{\n\t\t\t{}\n\t\t}}",
+				checked(body).replace("\n\t\t", "\n\t\t\t")
+			),
 			_ => trap(body),
 		};
 		let text = |r: &str| format!("Native.string({r})");
@@ -1417,7 +1429,7 @@ impl<'a> Gen<'a> {
 			let lift = |r: &str| format!("{name}(raw: {r})");
 			body.push(format!(
 				"\t/// A new handle to a clone.\n\tpublic func clone(){throws} -> {name} {{\n\t\t{}\n\t}}\n",
-				unary("clone", "clone", &lift)
+				checked(unary("clone", "clone", &lift))
 			));
 		}
 		if t.eq {
@@ -1444,12 +1456,12 @@ impl<'a> Gen<'a> {
 			let ordering = |r: &str| r.to_string();
 			body.push(format!(
 				"\t/// Rust's `partial_cmp`: -1, 0, 1, or 2 when unordered.\n\tstatic func _partialCmp(_ a: {borrowing}{name}, _ b: {borrowing}{name}){throws} -> Swift.Int8 {{\n\t\t{}\n\t}}\n",
-				binary("partial_cmp", "<", &ordering)
+				checked(binary("partial_cmp", "<", &ordering))
 			));
 			let (try_, throws) = match (status, witness) {
 				(false, _) => ("", ""),
 				(true, true) => ("try! ", ""),
-				(true, false) => ("try ", " throws"),
+				(true, false) => ("try ", " throws(CheckError)"),
 			};
 			for (op, test) in [
 				("<", "c_ == -1"),
@@ -1481,7 +1493,7 @@ impl<'a> Gen<'a> {
 			// A constructor the target lacks throws, as a function's call does.
 			let limited = !self.abi.api.on_all_static_targets(self.on);
 			let throws = match limited {
-				true => " throws",
+				true => " throws(CheckError)",
 				false => "",
 			};
 			body.push(format!(
@@ -2005,7 +2017,11 @@ impl<'a> Gen<'a> {
 			// The trampoline calls the requirement, which an `@available` deprecation would warn
 			// of, and Swift has no way to silence one: its docs say it instead, to the
 			// implementation Rust calls.
-			let mut text = self.function_docs(method, doc::sections(&method.docs).body);
+			let error = method.err.as_ref().map(|err| {
+				self.thrown(err);
+				self.thrown_type(err)
+			});
+			let mut text = Self::function_docs(method, doc::sections(&method.docs).body, error, false);
 			match method.deprecated.as_deref() {
 				Some("") => text.push_str("\n\nDeprecated."),
 				Some(note) => text.push_str(&format!("\n\nDeprecated: {note}")),
@@ -3058,10 +3074,35 @@ impl<'a> Gen<'a> {
 		if function.future {
 			text.push_str("\n\nA cancelled task cancels it in Rust, losing nothing, and throws `CancellationError`.");
 		}
-		let effects = match (function.future, throws) {
-			(true, _) => " async throws",
-			(false, true) => " throws",
-			(false, false) => "",
+		let mut body = body.join("\n");
+		let error = err.as_ref().map(|err| match err_back {
+			Some(back) => format!("BorrowError<{}>", self.back(back, None)),
+			None => self.thrown_type(err),
+		});
+		let effects = if function.future {
+			" async throws".to_string()
+		} else if let Some(error) = &error {
+			if status || !everywhere {
+				body = format!(
+					"do {{\n{}\n}} catch let check as CheckError {{\n\tthrow .check(check)\n}} catch {{\n\tthrow .err(error as! {error})\n}}",
+					indent(&body)
+				);
+				format!(" throws(CallError<{error}>)")
+			} else {
+				if args.iter().any(|a| a.open.is_some()) {
+					body = narrow_body(&body, error);
+				}
+				format!(" throws({error})")
+			}
+		} else if throws {
+			if args.iter().any(|a| a.open.is_some() || a.throws)
+				|| (receiver.is_some() && owner_ty.is_some_and(|ty| self.throwing(ty)))
+			{
+				body = checked_body(&body);
+			}
+			" throws(CheckError)".to_string()
+		} else {
+			String::new()
 		};
 		let ret = match ok {
 			Type::Unit => String::new(),
@@ -3071,7 +3112,6 @@ impl<'a> Gen<'a> {
 			true => "static ",
 			false => "",
 		};
-		let body = body.join("\n");
 		let labels: Vec<String> = match var {
 			true => Vec::new(),
 			false => (params.iter())
@@ -3115,7 +3155,7 @@ impl<'a> Gen<'a> {
 			),
 		};
 		let body = match var && throws {
-			true => format!("get throws {{\n{}\n}}", indent(&body)),
+			true => format!("get throws(CheckError) {{\n{}\n}}", indent(&body)),
 			false => body,
 		};
 		self.docc.insert(
@@ -3125,7 +3165,7 @@ impl<'a> Gen<'a> {
 				false => docc_call(&member, labels.iter().map(String::as_str)),
 			},
 		);
-		let text = self.function_docs(function, text);
+		let text = Self::function_docs(function, text, error, !function.future && (status || !everywhere));
 		let code = format!(
 			"{}{head} {{\n{}\n}}\n",
 			docs(&text, function.deprecated.as_deref(), ""),
@@ -3161,20 +3201,20 @@ impl<'a> Gen<'a> {
 
 	/// `text`, a function's docs without its sections, then its `# Errors` as what it throws,
 	/// and its `# Panics` as when it aborts.
-	fn function_docs(&mut self, function: &Function, text: String) -> String {
+	fn function_docs(function: &Function, text: String, thrown: Option<String>, checked: bool) -> String {
 		let sections = doc::sections(&function.docs);
 		let mut text = text.trim().to_string();
 		if let Some(panics) = &sections.panics {
 			let _ = write!(text, "\n\n# Aborts\n\n{panics}");
 		}
-		match (&sections.errors, &function.err) {
-			(Some(errors), Some(err)) => {
-				let thrown = match self.thrown(err) {
-					Thrown::Itself => self.sw(err),
-					Thrown::Wrapped(name) => name,
-					Thrown::Unit => "UnitError".to_string(),
+		match (&sections.errors, thrown) {
+			(Some(errors), Some(thrown)) => {
+				let error = if checked {
+					format!("`CallError<{thrown}>.err`")
+				} else {
+					format!("``{thrown}``")
 				};
-				let _ = write!(text, "\n\n- Throws: ``{thrown}``: {errors}");
+				let _ = write!(text, "\n\n- Throws: {error}: {errors}");
 			}
 			(Some(errors), None) => {
 				let _ = write!(text, "\n\n# Errors\n\n{errors}");
@@ -3363,6 +3403,19 @@ impl<'a> Gen<'a> {
 			}
 		}
 	}
+}
+
+/// The runtime's buffer and handle closures erase the thrown type. Only the generated
+/// body can throw through them, and Rust callbacks return their failures through C.
+fn narrow_body(body: &str, error: &str) -> String {
+	format!(
+		"do throws(any Swift.Error) {{\n{}\n}} catch {{\n\tthrow error as! {error}\n}}",
+		indent(body)
+	)
+}
+
+fn checked_body(body: &str) -> String {
+	narrow_body(body, "CheckError")
 }
 
 /// How a function throws its error.

@@ -1073,7 +1073,15 @@ operations carry what the executor needs of its library's threads.
   inside one the runtime's `option<T>`, a `std::optional` of its own type, so
   `Option<Option<T>>` is `std::optional<option<T>>`. A tuple is a `std::tuple`, and
   `Result<T, E>` a `result<T, E>`, returned or inside another value, whose `value()` aborts
-  on an error, and whose error for `()` is the runtime's empty `unit`. A `[u8; N]` is a
+  on an error. So does `operator*`, and `error()` aborts on success. The error for `()` is
+  the runtime's empty `unit`. Chain calls with `and_then` and `or_else`, whose callbacks
+  return a `result`, or map either side with `transform` and `transform_error`. A
+  `result<void, E>` calls its success callback without arguments. Use `r.to_expected()`
+  to copy or `std::move(r).to_expected()` to move into `std::expected<T, E>`, and
+  `rs::result(expected)` to come back. A direct cast to `std::expected<bool, E>` can
+  take the success flag as its payload. On an error, dereferencing a standard
+  `expected` is undefined and its `value()` throws or aborts with exceptions off.
+  A `[u8; N]` is a
   `std::array<std::uint8_t, N>`, and a `[T; N]` a `std::array<T, N>`, whose length C++
   checks as it compiles, but for a parameter whose items hold bytes, taken as `items` or
   `taken`, which aborts for another length before the call. A `result`, `future`, `task`, or
@@ -1667,7 +1675,7 @@ static library. It imports swift-collections' `BasicContainers` for `UniqueArray
 `rust2-step` builds at the version the tests pin, 1.7.5, and imports and
 re-exports rust2-std's Swift, the module `Rust2Std` of [`swift/runtime/std.swift`](swift/runtime/std.swift),
 which `rust2-step` also builds. It provides the types every export shares, `Bytes`, `RustDuration`,
-`PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
+`PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`, `CallError`,
 `UnitError`, and `SeekableReader`, so two exports'
 modules in one app agree on them, and a `Bytes` one returns passes to the other as is. It
 imports `std.h`'s clang module, `CRust2Std`, whose module map the export writes beside its copy,
@@ -1698,8 +1706,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   `Book` or `RefMut<Book>`. Pass owned objects directly without allocating a wrapper.
   All three support shared methods. Only `Book` and `RefMut<Book>` support mutation.
 - **Borrowed results** use `Ref<T>` or `RefMut<T>` for checked loans, including
-  optional results and tuple elements. Catch a borrowed error as
-  `BorrowError<Ref<T>>` and read its `value`. Sized `Copy + 'static` shared
+  optional results and tuple elements. For a checked call such as `catalog`,
+  use `catch CallError<BorrowError<Ref<Book>>>.err(let error)` and read
+  `error.value`. The `.check` case reports a binding failure. Sized `Copy + 'static` shared
   results without embedded loans cross by copy. Text and slices stay borrowed.
   Use `try book.title().clone()` to copy text and `try loan.shared.clone()`
   to read back a mutable value that implements `Clone`. A returned reference
@@ -1806,7 +1815,12 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   taking one checks it and a type holding one keeps its protocols; `NonZero<u128>` and
   `NonZero<i128>` are `NonZero<U128>` and `NonZero<I128>`. An `Err` is thrown: an exported type as itself, which conforms to
   `Swift.Error`, `()` as the runtime's `UnitError`, and any other in a generated
-  `<T>Error` holding it, whose `init(error:)` makes one for a closure to throw back. A
+  `<T>Error` holding it, whose `init(error:)` makes one for a closure to throw back.
+  Synchronous calls declare `throws(E)` for that error alone and `throws(CheckError)`
+  for a handle or target check alone. When both can fail, catch
+  `CallError<E>.check(let check)` before Rust runs or `CallError<E>.err(let e)` for
+  Rust's error. Async calls keep untyped `async throws` so cancellation still raises
+  `CancellationError`. A
   `Result` inside another type is the runtime's `RustResult<T, E>` of `.ok` and `.err`,
   not `Result`, which would shadow Swift's. A `[u8; N]` is a
   generated `ArrayU8x<N>`, a collection holding its bytes inline in C's struct, made by a

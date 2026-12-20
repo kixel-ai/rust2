@@ -5002,6 +5002,7 @@ namespace rs::detail {
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <expected>
 #include <functional>
 #include <initializer_list>
 #include <ios>
@@ -5179,31 +5180,23 @@ namespace rs {
 		bool empty() const noexcept;
 	};
 	template <class T, class E> class [[nodiscard]] result {
-		static result ok(T value);
+		result() requires ::std::is_void_v<T> = default;
+		explicit result(::std::expected<T, E> value);
+		::std::expected<T, E> to_expected() const &;
+		::std::expected<T, E> to_expected() &&;
+		template <class U = T> static result ok(::std::type_identity_t<U> value) requires ::std::is_same_v<U, T>;
+		static result ok() requires ::std::is_void_v<T>;
 		static result err(E error);
 		bool has_value() const noexcept;
 		explicit operator bool() const noexcept;
-		T &value() &;
-		const T &value() const &;
-		T &&value() &&;
-		T &operator*() &;
-		const T &operator*() const &;
-		T &&operator*() &&;
-		T *operator->();
-		const T *operator->() const;
-		E &error() &;
-		const E &error() const &;
-		E &&error() &&;
-	};
-	template <class E> class [[nodiscard]] result<void, E> {
-		static result ok();
-		static result err(E error);
-		bool has_value() const noexcept;
-		explicit operator bool() const noexcept;
-		void value() const noexcept;
-		E &error() &;
-		const E &error() const &;
-		E &&error() &&;
+		decltype(auto) value(this auto &&self);
+		decltype(auto) operator*(this auto &&self);
+		auto operator->(this auto &&self) requires (!::std::is_void_v<T>);
+		decltype(auto) error(this auto &&self);
+		template <class F> auto and_then(this auto &&self, F &&f);
+		template <class F> auto transform(this auto &&self, F &&f);
+		template <class F> auto or_else(this auto &&self, F &&f);
+		template <class F> auto transform_error(this auto &&self, F &&f);
 	};
 	template <class T> class option : public ::std::optional<T> {
 		using ::std::optional<T>::optional;

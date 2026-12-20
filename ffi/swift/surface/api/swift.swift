@@ -37,7 +37,7 @@ public struct RangeUsize: Hashable, Sendable {
 	@inlinable public init(start: Swift.UInt, end: Swift.UInt)
 }
 public struct FixedArray2<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
-	@inlinable public init(_ items: [Element]) throws
+	@inlinable public init(_ items: [Element]) throws(CheckError)
 	@inlinable public var items: [Element] { get }
 	@inlinable public var startIndex: Swift.Int { get }
 	@inlinable public var endIndex: Swift.Int { get }
@@ -47,7 +47,7 @@ extension FixedArray2: Swift.Equatable where Element: Swift.Equatable {}
 extension FixedArray2: Swift.Hashable where Element: Swift.Hashable {}
 extension FixedArray2: Swift.Sendable where Element: Swift.Sendable {}
 public struct FixedArray3<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
-	@inlinable public init(_ items: [Element]) throws
+	@inlinable public init(_ items: [Element]) throws(CheckError)
 	@inlinable public var items: [Element] { get }
 	@inlinable public var startIndex: Swift.Int { get }
 	@inlinable public var endIndex: Swift.Int { get }
@@ -98,14 +98,14 @@ extension Swift.String {
 	@inlinable public func asRef() -> Ref<RustStr>
 }
 extension Ref where T == RustStr {
-	@inlinable public func clone() throws -> Swift.String
+	@inlinable public func clone() throws(CheckError) -> Swift.String
 }
 public enum RustSliceU8 {}
 extension Bytes {
 	@inlinable public func asRef() -> Ref<RustSliceU8>
 }
 extension Ref where T == RustSliceU8 {
-	@inlinable public func clone() throws -> Bytes
+	@inlinable public func clone() throws(CheckError) -> Bytes
 }
 extension ByteFields {
 	@inlinable public func asRef() -> Ref<ByteFields>
@@ -114,7 +114,7 @@ extension ByteFields {
 	@inlinable public func asMut() -> RefMut<ByteFields>
 }
 extension Ref where T == ByteFields {
-	@inlinable public func clone() throws -> ByteFields
+	@inlinable public func clone() throws(CheckError) -> ByteFields
 }
 extension Clash {
 	@inlinable public func asRef() -> Ref<Clash>
@@ -123,7 +123,7 @@ extension Clash {
 	@inlinable public func asMut() -> RefMut<Clash>
 }
 extension Ref where T == Clash {
-	@inlinable public func clone() throws -> Clash
+	@inlinable public func clone() throws(CheckError) -> Clash
 }
 extension Event {
 	@inlinable public func asRef() -> Ref<Event>
@@ -132,7 +132,7 @@ extension Event {
 	@inlinable public func asMut() -> RefMut<Event>
 }
 extension Ref where T == Event {
-	@inlinable public func clone() throws -> Event
+	@inlinable public func clone() throws(CheckError) -> Event
 }
 extension Extent {
 	@inlinable public func asRef() -> Ref<Extent>
@@ -141,7 +141,7 @@ extension Extent {
 	@inlinable public func asMut() -> RefMut<Extent>
 }
 extension Ref where T == Extent {
-	@inlinable public func clone() throws -> Extent
+	@inlinable public func clone() throws(CheckError) -> Extent
 }
 extension Hits {
 	@inlinable public func asRef() -> Ref<Hits>
@@ -150,7 +150,7 @@ extension Hits {
 	@inlinable public func asMut() -> RefMut<Hits>
 }
 extension Ref where T == Hits {
-	@inlinable public func clone() throws -> Hits
+	@inlinable public func clone() throws(CheckError) -> Hits
 }
 extension Label {
 	@inlinable public func asRef() -> Ref<Label>
@@ -159,7 +159,7 @@ extension Label {
 	@inlinable public func asMut() -> RefMut<Label>
 }
 extension Ref where T == Label {
-	@inlinable public func clone() throws -> Label
+	@inlinable public func clone() throws(CheckError) -> Label
 }
 extension Lamp {
 	@inlinable public func asRef() -> Ref<Lamp>
@@ -168,7 +168,7 @@ extension Lamp {
 	@inlinable public func asMut() -> RefMut<Lamp>
 }
 extension Ref where T == Lamp {
-	@inlinable public func clone() throws -> Lamp
+	@inlinable public func clone() throws(CheckError) -> Lamp
 }
 extension Packet {
 	@inlinable public func asRef() -> Ref<Packet>
@@ -177,13 +177,13 @@ extension Packet {
 	@inlinable public func asMut() -> RefMut<Packet>
 }
 extension Ref where T == Packet {
-	@inlinable public func clone() throws -> Packet
+	@inlinable public func clone() throws(CheckError) -> Packet
 }
 extension Parcel {
-	@inlinable public func intoRef() throws -> Ref<Parcel>
+	@inlinable public func intoRef() throws(CheckError) -> Ref<Parcel>
 }
 extension Parcel {
-	@inlinable public func intoMut() throws -> RefMut<Parcel>
+	@inlinable public func intoMut() throws(CheckError) -> RefMut<Parcel>
 }
 extension Peer {
 	@inlinable public func asRef() -> Ref<Peer>
@@ -192,7 +192,7 @@ extension Peer {
 	@inlinable public func asMut() -> RefMut<Peer>
 }
 extension Ref where T == Peer {
-	@inlinable public func clone() throws -> Peer
+	@inlinable public func clone() throws(CheckError) -> Peer
 }
 extension Point {
 	@inlinable public func asRef() -> Ref<Point>
@@ -201,7 +201,7 @@ extension Point {
 	@inlinable public func asMut() -> RefMut<Point>
 }
 extension Ref where T == Point {
-	@inlinable public func clone() throws -> Point
+	@inlinable public func clone() throws(CheckError) -> Point
 }
 extension Reading {
 	@inlinable public func asRef() -> Ref<Reading>
@@ -210,7 +210,7 @@ extension Reading {
 	@inlinable public func asMut() -> RefMut<Reading>
 }
 extension Ref where T == Reading {
-	@inlinable public func clone() throws -> Reading
+	@inlinable public func clone() throws(CheckError) -> Reading
 }
 extension Regs {
 	@inlinable public func asRef() -> Ref<Regs>
@@ -219,7 +219,7 @@ extension Regs {
 	@inlinable public func asMut() -> RefMut<Regs>
 }
 extension Ref where T == Regs {
-	@inlinable public func clone() throws -> Regs
+	@inlinable public func clone() throws(CheckError) -> Regs
 }
 extension Score {
 	@inlinable public func asRef() -> Ref<Score>
@@ -228,16 +228,16 @@ extension Score {
 	@inlinable public func asMut() -> RefMut<Score>
 }
 extension Ref where T == Score {
-	@inlinable public func clone() throws -> Score
+	@inlinable public func clone() throws(CheckError) -> Score
 }
 extension Seat {
-	@inlinable public func intoRef() throws -> Ref<Seat>
+	@inlinable public func intoRef() throws(CheckError) -> Ref<Seat>
 }
 extension Seat {
-	@inlinable public func intoMut() throws -> RefMut<Seat>
+	@inlinable public func intoMut() throws(CheckError) -> RefMut<Seat>
 }
 extension Ref where T == Seat {
-	@inlinable public func clone() throws -> Seat
+	@inlinable public func clone() throws(CheckError) -> Seat
 }
 extension Span {
 	@inlinable public func asRef() -> Ref<Span>
@@ -246,7 +246,7 @@ extension Span {
 	@inlinable public func asMut() -> RefMut<Span>
 }
 extension Ref where T == Span {
-	@inlinable public func clone() throws -> Span
+	@inlinable public func clone() throws(CheckError) -> Span
 }
 extension Stamped {
 	@inlinable public func asRef() -> Ref<Stamped>
@@ -261,7 +261,7 @@ extension Walk {
 	@inlinable public func asMut() -> RefMut<Walk>
 }
 extension Ref where T == Walk {
-	@inlinable public func clone() throws -> Walk
+	@inlinable public func clone() throws(CheckError) -> Walk
 }
 extension Weighted {
 	@inlinable public func asRef() -> Ref<Weighted>
@@ -276,7 +276,7 @@ extension Window {
 	@inlinable public func asMut() -> RefMut<Window>
 }
 extension Ref where T == Window {
-	@inlinable public func clone() throws -> Window
+	@inlinable public func clone() throws(CheckError) -> Window
 }
 extension Word {
 	@inlinable public func asRef() -> Ref<Word>
@@ -285,7 +285,7 @@ extension Word {
 	@inlinable public func asMut() -> RefMut<Word>
 }
 extension Ref where T == Word {
-	@inlinable public func clone() throws -> Word
+	@inlinable public func clone() throws(CheckError) -> Word
 }
 extension ArrayU8x3 {
 	@inlinable public func asRef() -> Ref<ArrayU8x3>
@@ -294,12 +294,12 @@ extension ArrayU8x3 {
 	@inlinable public func asMut() -> RefMut<ArrayU8x3>
 }
 extension Ref where T == ArrayU8x3 {
-	@inlinable public func clone() throws -> ArrayU8x3
+	@inlinable public func clone() throws(CheckError) -> ArrayU8x3
 }
 public enum RustValue_api_bytes {}
 @inlinable public func asRef_bytes(_ value: Bytes) -> Ref<RustValue_api_bytes>
 extension Ref where T == RustValue_api_bytes {
-	@inlinable public func clone() throws -> Bytes
+	@inlinable public func clone() throws(CheckError) -> Bytes
 }
 public enum RustValue_api_hash_set_PathEntry {}
 @inlinable public func asRef_hash_set_PathEntry(_ value: [PathEntry]) -> Ref<RustValue_api_hash_set_PathEntry>
@@ -307,69 +307,69 @@ public enum RustValue_api_option_Reading {}
 @inlinable public func asRef_option_Reading(_ value: Reading?) -> Ref<RustValue_api_option_Reading>
 @inlinable public func asMut_option_Reading(_ value: Reading?) -> RefMut<RustValue_api_option_Reading>
 extension Ref where T == RustValue_api_option_Reading {
-	@inlinable public func clone() throws -> Reading?
+	@inlinable public func clone() throws(CheckError) -> Reading?
 }
 public enum RustValue_api_slice_ByteFields {}
 @inlinable public func asRef_slice_ByteFields(_ value: [ByteFields]) -> Ref<RustValue_api_slice_ByteFields>
 extension Ref where T == RustValue_api_slice_ByteFields {
-	@inlinable public func clone() throws -> [ByteFields]
+	@inlinable public func clone() throws(CheckError) -> [ByteFields]
 }
 public enum RustValue_api_slice_Fudged {}
-@inlinable public func intoRef_slice_Fudged(_ value: consuming UniqueArray<Fudged>) throws -> Ref<RustValue_api_slice_Fudged>
+@inlinable public func intoRef_slice_Fudged(_ value: consuming UniqueArray<Fudged>) throws(CheckError) -> Ref<RustValue_api_slice_Fudged>
 extension Ref where T == RustValue_api_slice_Fudged {
-	@inlinable public func clone() throws -> UniqueArray<Fudged>
+	@inlinable public func clone() throws(CheckError) -> UniqueArray<Fudged>
 }
 public enum RustValue_api_slice_Label {}
 @inlinable public func asRef_slice_Label(_ value: [Label]) -> Ref<RustValue_api_slice_Label>
 extension Ref where T == RustValue_api_slice_Label {
-	@inlinable public func clone() throws -> [Label]
+	@inlinable public func clone() throws(CheckError) -> [Label]
 }
 public enum RustValue_api_slice_Point {}
 @inlinable public func asRef_slice_Point(_ value: [Point]) -> Ref<RustValue_api_slice_Point>
 extension Ref where T == RustValue_api_slice_Point {
-	@inlinable public func clone() throws -> [Point]
+	@inlinable public func clone() throws(CheckError) -> [Point]
 }
 public enum RustValue_api_slice_Ticket {}
 @inlinable public func asRef_slice_Ticket(_ value: [Ticket]) -> Ref<RustValue_api_slice_Ticket>
 extension Ref where T == RustValue_api_slice_Ticket {
-	@inlinable public func clone() throws -> [Ticket]
+	@inlinable public func clone() throws(CheckError) -> [Ticket]
 }
 public enum RustValue_api_slice_bytes {}
 @inlinable public func asRef_slice_bytes(_ value: [Bytes]) -> Ref<RustValue_api_slice_bytes>
 extension Ref where T == RustValue_api_slice_bytes {
-	@inlinable public func clone() throws -> [Bytes]
+	@inlinable public func clone() throws(CheckError) -> [Bytes]
 }
 public enum RustValue_api_slice_i64 {}
 @inlinable public func asRef_slice_i64(_ value: [Swift.Int64]) -> Ref<RustValue_api_slice_i64>
 extension Ref where T == RustValue_api_slice_i64 {
-	@inlinable public func clone() throws -> [Swift.Int64]
+	@inlinable public func clone() throws(CheckError) -> [Swift.Int64]
 }
 public enum RustValue_api_slice_string {}
 @inlinable public func asRef_slice_string(_ value: [Swift.String]) -> Ref<RustValue_api_slice_string>
 extension Ref where T == RustValue_api_slice_string {
-	@inlinable public func clone() throws -> [Swift.String]
+	@inlinable public func clone() throws(CheckError) -> [Swift.String]
 }
 public enum RustValue_api_slice_u32 {}
 @inlinable public func asRef_slice_u32(_ value: [Swift.UInt32]) -> Ref<RustValue_api_slice_u32>
 extension Ref where T == RustValue_api_slice_u32 {
-	@inlinable public func clone() throws -> [Swift.UInt32]
+	@inlinable public func clone() throws(CheckError) -> [Swift.UInt32]
 }
 public enum RustValue_api_string {}
 @inlinable public func asRef_string(_ value: Swift.String) -> Ref<RustValue_api_string>
 extension Ref where T == RustValue_api_string {
-	@inlinable public func clone() throws -> Swift.String
+	@inlinable public func clone() throws(CheckError) -> Swift.String
 }
 public enum RustValue_api_tuple_vec_u8 {}
 @inlinable public func asRef_tuple_vec_u8(_ value: Bytes) -> Ref<RustValue_api_tuple_vec_u8>
 @inlinable public func asMut_tuple_vec_u8(_ value: Bytes) -> RefMut<RustValue_api_tuple_vec_u8>
 extension Ref where T == RustValue_api_tuple_vec_u8 {
-	@inlinable public func clone() throws -> Bytes
+	@inlinable public func clone() throws(CheckError) -> Bytes
 }
 public enum RustValue_api_tuple_vec_u8_u32 {}
 @inlinable public func asRef_tuple_vec_u8_u32(_ value: (Bytes, Swift.UInt32)) -> Ref<RustValue_api_tuple_vec_u8_u32>
 @inlinable public func asMut_tuple_vec_u8_u32(_ value: (Bytes, Swift.UInt32)) -> RefMut<RustValue_api_tuple_vec_u8_u32>
 extension Ref where T == RustValue_api_tuple_vec_u8_u32 {
-	@inlinable public func clone() throws -> (Bytes, Swift.UInt32)
+	@inlinable public func clone() throws(CheckError) -> (Bytes, Swift.UInt32)
 }
 extension Swift.UInt32 {
 	@inlinable public func asRef() -> Ref<Swift.UInt32>
@@ -378,17 +378,17 @@ extension Swift.UInt32 {
 	@inlinable public func asMut() -> RefMut<Swift.UInt32>
 }
 extension Ref where T == Swift.UInt32 {
-	@inlinable public func clone() throws -> Swift.UInt32
+	@inlinable public func clone() throws(CheckError) -> Swift.UInt32
 }
 public enum RustValue_api_vec_Point {}
 @inlinable public func asRef_vec_Point(_ value: [Point]) -> Ref<RustValue_api_vec_Point>
 extension Ref where T == RustValue_api_vec_Point {
-	@inlinable public func clone() throws -> [Point]
+	@inlinable public func clone() throws(CheckError) -> [Point]
 }
 public enum RustValue_api_vec_u8 {}
 @inlinable public func asRef_vec_u8(_ value: Bytes) -> Ref<RustValue_api_vec_u8>
 extension Ref where T == RustValue_api_vec_u8 {
-	@inlinable public func clone() throws -> Bytes
+	@inlinable public func clone() throws(CheckError) -> Bytes
 }
 public protocol View_api_ByteFields_arg: ~Copyable, ~Escapable {
 	func _api_ByteFields_arg<R: ~Copyable>(_ body: (api_ByteFields_arg) throws -> R) throws -> R
@@ -546,13 +546,13 @@ public struct Weighted: Sendable {
 	public var score: Score
 	public var weight: Swift.UInt32
 	@inlinable public init(score: Score, weight: Swift.UInt32)
-	@inlinable public func total() throws -> Swift.UInt64
+	@inlinable public func total() throws(CheckError) -> Swift.UInt64
 }
 public struct Stamped: Sendable {
 	public var at: Stamp
 	public var count: Swift.UInt32
 	@inlinable public init(at: Stamp, count: Swift.UInt32)
-	@inlinable public func total() throws -> Swift.UInt64
+	@inlinable public func total() throws(CheckError) -> Swift.UInt64
 }
 public struct CancellationError_: Sendable {
 	public var code: Swift.UInt32
@@ -624,7 +624,7 @@ public struct Reading: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(ok: Swift.Bool, level: Swift.Float, ratio: Swift.Double, mark: Swift.Unicode.Scalar, shape: Shape, at: Point, note: Swift.String, count: Swift.UInt64, offset: Swift.Int8, len: Swift.UInt, tag: Swift.UInt16)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Reading, b: Reading) -> Swift.Bool
-	@inlinable public func next() throws -> Reading?
+	@inlinable public func next() throws(CheckError) -> Reading?
 }
 public struct Packaged: Sendable, CustomDebugStringConvertible, Equatable {
 	public var api: Swift.UInt32
@@ -640,7 +640,7 @@ public struct Atlas: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(points: [(Swift.String, Point)], ids: [Swift.UInt32])
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Atlas, b: Atlas) -> Swift.Bool
-	@inlinable public func with(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ at: Point) throws -> Atlas
+	@inlinable public func with(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ at: Point) throws(CheckError) -> Atlas
 }
 public struct Span: Sendable, CustomDebugStringConvertible, Equatable {
 	public var bounds: (Swift.UInt32, Swift.UInt32)
@@ -655,7 +655,7 @@ public struct Window: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(range: RangeU64, end: BoundU64)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Window, b: Window) -> Swift.Bool
-	@inlinable public func contains(_ n: Swift.UInt64) throws -> Swift.Bool
+	@inlinable public func contains(_ n: Swift.UInt64) throws(CheckError) -> Swift.Bool
 }
 public struct Ticket: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -671,7 +671,7 @@ public struct Seat: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(mark: Mark, row: Swift.UInt32)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Seat, b: Seat) -> Swift.Bool
-	@inlinable public func count() throws -> Swift.UInt64
+	@inlinable public func count() throws(CheckError) -> Swift.UInt64
 }
 public struct Stamp: Sendable, CustomDebugStringConvertible, Equatable, Comparable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -741,35 +741,35 @@ public struct Score: Sendable, CustomDebugStringConvertible {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func of(_ count: Swift.UInt64) -> Score
 	@inlinable public func count() -> Swift.UInt64
-	@inlinable public mutating func add(_ other: Score) throws
+	@inlinable public mutating func add(_ other: Score) throws(CheckError)
 	@inlinable public func doubled() -> Score
-	@inlinable public mutating func take() throws -> Swift.UInt64
-	@inlinable public mutating func note(_ mark: Mark) throws -> Swift.UInt64
-	@inlinable public mutating func absorb(_ other: inout RefMut<Score>) throws -> (Swift.UInt64, Swift.UInt64)
+	@inlinable public mutating func take() throws(CheckError) -> Swift.UInt64
+	@inlinable public mutating func note(_ mark: Mark) throws(CheckError) -> Swift.UInt64
+	@inlinable public mutating func absorb(_ other: inout RefMut<Score>) throws(CheckError) -> (Swift.UInt64, Swift.UInt64)
 }
 public struct Hits: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Hits, b: Hits) -> Swift.Bool
 	@inlinable public static func `default`() -> Hits
 	@inlinable public var hitsGet: Swift.UInt64 { get }
-	@inlinable public mutating func hitsSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func hitsSet(_ value: Swift.UInt64) throws(CheckError)
 	@inlinable public var missesGet: Swift.UInt64 { get }
-	@inlinable public mutating func missesSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func missesSet(_ value: Swift.UInt64) throws(CheckError)
 	@inlinable public static func of(_ hits: Swift.UInt64, _ misses: Swift.UInt64) -> Hits
-	@inlinable public mutating func add(_ other: Hits) throws
-	@inlinable public mutating func eq(_ other: Hits) throws -> Swift.Bool
+	@inlinable public mutating func add(_ other: Hits) throws(CheckError)
+	@inlinable public mutating func eq(_ other: Hits) throws(CheckError) -> Swift.Bool
 }
 public struct Regs: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Regs, b: Regs) -> Swift.Bool
 	@inlinable public var fcwGet: Swift.UInt16 { get }
-	@inlinable public mutating func fcwSet(_ value: Swift.UInt16) throws
+	@inlinable public mutating func fcwSet(_ value: Swift.UInt16) throws(CheckError)
 	@inlinable public var wideGet: Swift.UInt64 { get }
-	@inlinable public mutating func wideSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func wideSet(_ value: Swift.UInt64) throws(CheckError)
 	@inlinable public var atGet: Point { get }
-	@inlinable public mutating func atSet(_ value: Point) throws
+	@inlinable public mutating func atSet(_ value: Point) throws(CheckError)
 	@inlinable public var tagGet: Swift.UInt8 { get }
-	@inlinable public mutating func tagSet(_ value: Swift.UInt8) throws
+	@inlinable public mutating func tagSet(_ value: Swift.UInt8) throws(CheckError)
 	@inlinable public static func new(_ fcw: Swift.UInt16, _ wide: Swift.UInt64, _ at: Point) -> Regs
 	@inlinable public func seed() -> Swift.UInt8
 }
@@ -777,17 +777,17 @@ public struct Extent: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Extent, b: Extent) -> Swift.Bool
 	@inlinable public var startGet: Swift.UInt64 { get }
-	@inlinable public mutating func startSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func startSet(_ value: Swift.UInt64) throws(CheckError)
 	@inlinable public static func new(_ start: Swift.UInt64, _ len: Swift.UInt64) -> Extent
 	@inlinable public func end() -> Swift.UInt64
-	@inlinable public mutating func slide(_ by: Swift.UInt64) throws -> Swift.UInt64
+	@inlinable public mutating func slide(_ by: Swift.UInt64) throws(CheckError) -> Swift.UInt64
 }
 public struct Badged: Equatable {
 	public var badge: Badge
 	@inlinable public init(badge: Badge)
 	@inlinable public static func == (a: Badged, b: Badged) -> Swift.Bool
 	@inlinable public static func `default`() -> Badged
-	@inlinable public func onOwnThread() throws -> Swift.Bool
+	@inlinable public func onOwnThread() throws(CheckError) -> Swift.Bool
 }
 public struct MaybeBadged {
 	public var badge: Badge?
@@ -804,7 +804,7 @@ public struct Packet: Sendable {
 	public var seq: Swift.UInt32
 	public var payload: Bytes
 	@inlinable public init(seq: Swift.UInt32, payload: Bytes)
-	@inlinable public mutating func advance() throws
+	@inlinable public mutating func advance() throws(CheckError)
 }
 public struct ByteFields: Sendable {
 	public var payload: Bytes
@@ -915,8 +915,8 @@ public struct Peer: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(addr: SocketAddr, names: [Swift.String])
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Peer, b: Peer) -> Swift.Bool
-	@inlinable public func aliases() throws -> [Swift.String]
-	@inlinable public func next(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Peer
+	@inlinable public func aliases() throws(CheckError) -> [Swift.String]
+	@inlinable public func next(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Peer
 }
 public struct Shadowed: Sendable, CustomDebugStringConvertible, Equatable {
 	public var other: [Swift.Int32]
@@ -971,7 +971,7 @@ public struct Page: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(size: Swift.UInt32)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Page, b: Page) -> Swift.Bool
-	@inlinable public static func `default`() throws -> Page
+	@inlinable public static func `default`() throws(CheckError) -> Page
 }
 public struct Booth: Sendable, CustomDebugStringConvertible, Equatable {
 	public var mark: Mark
@@ -1040,7 +1040,7 @@ public struct Spot: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(x: Swift.UInt32, y: Swift.UInt32)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Spot, b: Spot) -> Swift.Bool
-	@inlinable public static func deserialize(_ deserializer: consuming Json) throws -> Spot
+	@inlinable public static func deserialize(_ deserializer: consuming Json) throws(CallError<StringError>) -> Spot
 }
 public struct Deprecated: Sendable, CustomDebugStringConvertible, Equatable {
 	public var on: Swift.Bool
@@ -1058,7 +1058,7 @@ public struct Dial: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Dial, b: Dial) -> Swift.Bool
 	@inlinable public static func `default`() -> Dial
-	@inlinable public func turn(_ by: Swift.UInt64) throws -> Dial
+	@inlinable public func turn(_ by: Swift.UInt64) throws(Error) -> Dial
 	@available(*, deprecated, message: "turn it by `LIMIT` with `Dial::turn`") @inlinable public func max() -> Dial
 }
 @available(*, deprecated, message: "use `Dial`, whose 'level' is \"the same\" at $0\nand past it") public struct Knob: Sendable, CustomDebugStringConvertible, Equatable {
@@ -1076,7 +1076,7 @@ public struct Walk: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Walk, b: Walk) -> Swift.Bool
 	@inlinable public static func `default`() -> Walk
-	@inlinable public mutating func step(_ n: Swift.UInt32, _ last: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.UInt32
+	@inlinable public mutating func step(_ n: Swift.UInt32, _ last: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.UInt32
 }
 public struct Cell: Sendable, CustomDebugStringConvertible, Hashable {
 	public var row: Swift.UInt32
@@ -1289,7 +1289,7 @@ public enum Shape: Sendable, CustomDebugStringConvertible, Equatable {
 	case square
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Shape, b: Shape) -> Swift.Bool
-	@inlinable public static func valueOf(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Shape?
+	@inlinable public static func valueOf(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Shape?
 	@inlinable public static var ALL: [Shape] { get }
 	@inlinable public static var BOTH: FixedArray2<Shape> { get }
 }
@@ -1320,18 +1320,18 @@ public enum Clash: Sendable, CustomDebugStringConvertible, Equatable {
 	case moment(Moment)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Clash, b: Clash) -> Swift.Bool
-	@inlinable public func point() throws -> Point?
+	@inlinable public func point() throws(CheckError) -> Point?
 	@inlinable public static func of(_ value: Swift.Double) -> Clash
-	@inlinable public func bytes() throws -> Bytes
-	@inlinable public func reading(_ kotlin: Swift.UInt32) throws -> Reading
-	@inlinable public static func listed(_ java: [Swift.UInt32], _ kotlin: inout RefMut<Swift.UInt32>) throws -> [[Swift.UInt32]]
+	@inlinable public func bytes() throws(CheckError) -> Bytes
+	@inlinable public func reading(_ kotlin: Swift.UInt32) throws(CheckError) -> Reading
+	@inlinable public static func listed(_ java: [Swift.UInt32], _ kotlin: inout RefMut<Swift.UInt32>) throws(CheckError) -> [[Swift.UInt32]]
 	@inlinable nonisolated(nonsending) public static func after(_ first: @escaping @Sendable () async -> Void, _ kotlin: Swift.Double) async throws -> Clash
-	@inlinable public func joined(_ lent: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ owned: Bytes, _ maybe: Bytes?) throws -> Bytes
+	@inlinable public func joined(_ lent: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ owned: Bytes, _ maybe: Bytes?) throws(CheckError) -> Bytes
 	@inlinable nonisolated(nonsending) public func tagged(_ tag: borrowing Ref<RustStr>) async throws -> Swift.String
-	@inlinable public func stamp(_ kotlin: Swift.UInt64) throws -> Stamp
-	@inlinable public func moment(_ kotlin: Swift.UInt64) throws -> Moment
+	@inlinable public func stamp(_ kotlin: Swift.UInt64) throws(CheckError) -> Stamp
+	@inlinable public func moment(_ kotlin: Swift.UInt64) throws(CheckError) -> Moment
 	@inlinable public static func at(_ api: Point) -> Clash
-	@inlinable public func describe(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ n: Swift.UInt32, _ shape: Shape, _ out: inout RefMut<Swift.UInt32>) throws -> Swift.String
+	@inlinable public func describe(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ n: Swift.UInt32, _ shape: Shape, _ out: inout RefMut<Swift.UInt32>) throws(CheckError) -> Swift.String
 }
 public enum Stage: Sendable, CustomDebugStringConvertible, Equatable {
 	case init_(Swift.UInt32)
@@ -1356,9 +1356,9 @@ public enum Badging {
 	case blank
 	case badge(Badge)
 	@inlinable public static func `default`() -> Badging
-	@inlinable public func badge() throws -> Badge?
-	@inlinable public func onOwnThread() throws -> Swift.Bool
-	@inlinable public func local() throws -> Local
+	@inlinable public func badge() throws(CheckError) -> Badge?
+	@inlinable public func onOwnThread() throws(CheckError) -> Swift.Bool
+	@inlinable public func local() throws(CheckError) -> Local
 }
 public enum ByteItem: Sendable {
 	case empty
@@ -1421,7 +1421,7 @@ public enum Lamp: Sendable, CustomDebugStringConvertible, Equatable {
 	case on(level: Swift.UInt8)
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Lamp, b: Lamp) -> Swift.Bool
-	@inlinable public mutating func toggle() throws -> Swift.Bool
+	@inlinable public mutating func toggle() throws(CheckError) -> Swift.Bool
 }
 public enum Marks: Sendable, CustomDebugStringConvertible, Equatable {
 	case blank
@@ -1522,35 +1522,35 @@ extension RefMut: BoardRef, BoardRefMut where T == Board {
 extension BoardRef where Self: ~Copyable {}
 extension BoardRefMut where Self: ~Copyable {}
 extension BoardRef where Self: ~Copyable {
-	@inlinable public func ranked() throws -> UniqueArray<Tuple2<Swift.String, Counter>>
+	@inlinable public func ranked() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, Counter>>
 }
 extension BoardRef where Self: ~Copyable {
-	@inlinable public func best() throws -> Counter
+	@inlinable public func best() throws(CheckError) -> Counter
 }
 public struct Board: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ counters: consuming UniqueArray<Tuple2<Swift.String, Counter>>) throws -> Board
-	@inlinable public consuming func intoCounters() throws -> UniqueArray<Tuple2<Swift.String, Counter>>
+	@inlinable public static func new(_ counters: consuming UniqueArray<Tuple2<Swift.String, Counter>>) throws(CheckError) -> Board
+	@inlinable public consuming func intoCounters() throws(CheckError) -> UniqueArray<Tuple2<Swift.String, Counter>>
 }
 public struct Tab: ~Copyable, @unchecked Sendable {
-	@inlinable public func ledgerGet() throws -> Ledger
+	@inlinable public func ledgerGet() throws(CheckError) -> Ledger
 	@inlinable public var labelGet: Swift.String { get }
 }
 public struct Receipt: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> Receipt
-	@inlinable public func count() throws -> Swift.UInt32
+	@inlinable public func clone() throws(CheckError) -> Receipt
+	@inlinable public func count() throws(CheckError) -> Swift.UInt32
 }
 public struct Draft: ~Copyable {
-	@inlinable public func edited() throws -> Swift.Bool
-	@inlinable public func describe() throws -> Swift.String
-	@inlinable public consuming func commit() throws -> Swift.UInt32
+	@inlinable public func edited() throws(CheckError) -> Swift.Bool
+	@inlinable public func describe() throws(CheckError) -> Swift.String
+	@inlinable public consuming func commit() throws(CheckError) -> Swift.UInt32
 	@inlinable public var titleGet: Swift.String { get }
-	@inlinable public mutating func titleSet(_ value: Swift.String) throws
-	@inlinable public func lines() throws -> Swift.UInt32
-	@inlinable public mutating func write(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws
+	@inlinable public mutating func titleSet(_ value: Swift.String) throws(CheckError)
+	@inlinable public func lines() throws(CheckError) -> Swift.UInt32
+	@inlinable public mutating func write(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError)
 }
 public struct FiledReceipt: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> FiledReceipt
-	@inlinable public func count() throws -> Swift.UInt32
+	@inlinable public func clone() throws(CheckError) -> FiledReceipt
+	@inlinable public func count() throws(CheckError) -> Swift.UInt32
 }
 public protocol PadU16Ref: ~Copyable {
 	func _withPadU16<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Pad_u16_ref) throws -> R) throws -> R
@@ -1572,19 +1572,19 @@ extension RefMut: PadU16Ref, PadU16RefMut where T == PadU16 {
 extension PadU16Ref where Self: ~Copyable {}
 extension PadU16RefMut where Self: ~Copyable {}
 extension PadU16Ref where Self: ~Copyable {
-	@inlinable public func tag() throws -> Swift.UInt16
+	@inlinable public func tag() throws(CheckError) -> Swift.UInt16
 }
 extension PadU16Ref where Self: ~Copyable {
-	@inlinable public func title() throws -> Swift.UInt16
+	@inlinable public func title() throws(CheckError) -> Swift.UInt16
 }
 extension PadU16Ref where Self: ~Copyable {
 	@inlinable public var titleGet: Ref<RustValue_api_string> { get }
 }
 extension PadU16Ref where Self: ~Copyable {
-	@inlinable public func lines() throws -> Swift.UInt32
+	@inlinable public func lines() throws(CheckError) -> Swift.UInt32
 }
 extension PadU16Ref where Self: ~Copyable {
-	@inlinable public func describe() throws -> Swift.String
+	@inlinable public func describe() throws(CheckError) -> Swift.String
 }
 public struct PadU16: ~Copyable, @unchecked Sendable {
 	@inlinable public static func wide() -> PadU16
@@ -1609,13 +1609,13 @@ extension RefMut: PadU8Ref, PadU8RefMut where T == PadU8 {
 extension PadU8Ref where Self: ~Copyable {}
 extension PadU8RefMut where Self: ~Copyable {}
 extension PadU8Ref where Self: ~Copyable {
-	@inlinable public func describe() throws -> Swift.String
+	@inlinable public func describe() throws(CheckError) -> Swift.String
 }
 extension PadU8Ref where Self: ~Copyable {
 	@inlinable public var titleGet: Ref<RustValue_api_string> { get }
 }
 extension PadU8Ref where Self: ~Copyable {
-	@inlinable public func lines() throws -> Swift.UInt32
+	@inlinable public func lines() throws(CheckError) -> Swift.UInt32
 }
 public struct PadU8: ~Copyable, @unchecked Sendable {
 	@inlinable public static func small() -> PadU8
@@ -1643,7 +1643,7 @@ extension LayeredRef where Self: ~Copyable {
 	@inlinable public var titleGet: Ref<RustValue_api_string> { get }
 }
 extension LayeredRef where Self: ~Copyable {
-	@inlinable public func lines() throws -> Swift.UInt32
+	@inlinable public func lines() throws(CheckError) -> Swift.UInt32
 }
 public struct Layered: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> Layered
@@ -1668,28 +1668,28 @@ extension RefMut: MarkerRef, MarkerRefMut where T == Marker {
 extension MarkerRef where Self: ~Copyable {}
 extension MarkerRefMut where Self: ~Copyable {}
 extension MarkerRef where Self: ~Copyable {
-	@inlinable public func label() throws -> Swift.String
+	@inlinable public func label() throws(CheckError) -> Swift.String
 }
 extension MarkerRef where Self: ~Copyable {
-	@inlinable public func x() throws -> Swift.Int32
+	@inlinable public func x() throws(CheckError) -> Swift.Int32
 }
 extension MarkerRef where Self: ~Copyable {
 	@inlinable public var xGet: Swift.Int32 { get }
 }
 extension MarkerRefMut where Self: ~Copyable {
-	@inlinable public mutating func xSet(_ value: Swift.Int32) throws
+	@inlinable public mutating func xSet(_ value: Swift.Int32) throws(CheckError)
 }
 extension MarkerRef where Self: ~Copyable {
 	@inlinable public var yGet: Swift.Int32 { get }
 }
 extension MarkerRefMut where Self: ~Copyable {
-	@inlinable public mutating func ySet(_ value: Swift.Int32) throws
+	@inlinable public mutating func ySet(_ value: Swift.Int32) throws(CheckError)
 }
 extension MarkerRef where Self: ~Copyable {
-	@inlinable public func offset(_ dx: Swift.Int32, _ dy: Swift.Int32) throws -> Point
+	@inlinable public func offset(_ dx: Swift.Int32, _ dy: Swift.Int32) throws(CheckError) -> Point
 }
 public struct Marker: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ label: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ x: Swift.Int32, _ y: Swift.Int32) throws -> Marker
+	@inlinable public static func new(_ label: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ x: Swift.Int32, _ y: Swift.Int32) throws(CheckError) -> Marker
 	@inlinable public static func y() -> Swift.Int32
 }
 public protocol BatchRef: ~Copyable {
@@ -1712,10 +1712,10 @@ extension RefMut: BatchRef, BatchRefMut where T == Batch {
 extension BatchRef where Self: ~Copyable {}
 extension BatchRefMut where Self: ~Copyable {}
 extension BatchRefMut where Self: ~Copyable {
-	@inlinable public mutating func push(_ v: Swift.UInt32) throws -> Swift.Bool
+	@inlinable public mutating func push(_ v: Swift.UInt32) throws(CheckError) -> Swift.Bool
 }
 extension BatchRef where Self: ~Copyable {
-	@inlinable public func capacity() throws -> Swift.UInt
+	@inlinable public func capacity() throws(CheckError) -> Swift.UInt
 }
 public struct Batch: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> Batch
@@ -1740,10 +1740,10 @@ extension RefMut: Batch2Ref, Batch2RefMut where T == Batch2 {
 extension Batch2Ref where Self: ~Copyable {}
 extension Batch2RefMut where Self: ~Copyable {}
 extension Batch2RefMut where Self: ~Copyable {
-	@inlinable public mutating func push(_ v: Swift.UInt32) throws -> Swift.Bool
+	@inlinable public mutating func push(_ v: Swift.UInt32) throws(CheckError) -> Swift.Bool
 }
 extension Batch2Ref where Self: ~Copyable {
-	@inlinable public func capacity() throws -> Swift.UInt
+	@inlinable public func capacity() throws(CheckError) -> Swift.UInt
 }
 public struct Batch2: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> Batch2
@@ -1768,10 +1768,10 @@ extension RefMut: WaiterRef, WaiterRefMut where T == Waiter {
 extension WaiterRef where Self: ~Copyable {}
 extension WaiterRefMut where Self: ~Copyable {}
 extension WaiterRef where Self: ~Copyable {
-	@inlinable public func waker() throws -> @Sendable () -> Void
+	@inlinable public func waker() throws(CheckError) -> @Sendable () -> Void
 }
 extension WaiterRef where Self: ~Copyable {
-	@inlinable public func context() throws -> @Sendable () -> Void
+	@inlinable public func context() throws(CheckError) -> @Sendable () -> Void
 }
 public struct Waiter: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ waker: @escaping @Sendable () -> Void) -> Waiter
@@ -1908,34 +1908,34 @@ extension FolioRef where Self: ~Copyable {
 	@inlinable public var pageGet: Swift.UInt16 { get }
 }
 extension FolioRefMut where Self: ~Copyable {
-	@inlinable public mutating func pageSet(_ value: Swift.UInt16) throws
+	@inlinable public mutating func pageSet(_ value: Swift.UInt16) throws(CheckError)
 }
 extension FolioRef where Self: ~Copyable {
 	@inlinable public var titleGet: Swift.String { get }
 }
 extension FolioRefMut where Self: ~Copyable {
-	@inlinable public mutating func titleSet(_ value: Swift.String) throws
+	@inlinable public mutating func titleSet(_ value: Swift.String) throws(CheckError)
 }
 extension FolioRef where Self: ~Copyable {
 	@inlinable public var noteGet: Swift.String? { get }
 }
 extension FolioRefMut where Self: ~Copyable {
-	@inlinable public mutating func noteSet(_ value: Swift.String?) throws
+	@inlinable public mutating func noteSet(_ value: Swift.String?) throws(CheckError)
 }
 extension FolioRef where Self: ~Copyable {
-	@inlinable public func haspGet() throws -> Ref<Hasp>
+	@inlinable public func haspGet() throws(CheckError) -> Ref<Hasp>
 }
 extension FolioRefMut where Self: ~Copyable {
-	@inlinable public mutating func haspSet(_ value: consuming Hasp) throws
+	@inlinable public mutating func haspSet(_ value: consuming Hasp) throws(CheckError)
 }
 extension FolioRef where Self: ~Copyable {
-	@inlinable public func dockGet() throws -> Ref<Hasp>
+	@inlinable public func dockGet() throws(CheckError) -> Ref<Hasp>
 }
 extension FolioRef where Self: ~Copyable {
-	@inlinable public func seed() throws -> Swift.UInt8
+	@inlinable public func seed() throws(CheckError) -> Swift.UInt8
 }
 public struct Folio: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ page: Swift.UInt16, _ title: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Folio
+	@inlinable public static func new(_ page: Swift.UInt16, _ title: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Folio
 }
 public protocol MoorRef: ~Copyable {
 	func _withMoor<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Moor_ref) throws -> R) throws -> R
@@ -1957,10 +1957,10 @@ extension RefMut: MoorRef, MoorRefMut where T == Moor {
 extension MoorRef where Self: ~Copyable {}
 extension MoorRefMut where Self: ~Copyable {}
 extension MoorRef where Self: ~Copyable {
-	@inlinable public func haspGet() throws -> Ref<Hasp>
+	@inlinable public func haspGet() throws(CheckError) -> Ref<Hasp>
 }
 extension MoorRefMut where Self: ~Copyable {
-	@inlinable public mutating func reset() throws
+	@inlinable public mutating func reset() throws(CheckError)
 }
 public struct Moor: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ set: Swift.Bool) -> Moor
@@ -1985,10 +1985,10 @@ extension RefMut: LoggerRef, LoggerRefMut where T == Logger {
 extension LoggerRef where Self: ~Copyable {}
 extension LoggerRefMut where Self: ~Copyable {}
 extension LoggerRef where Self: ~Copyable {
-	@inlinable public func write(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.Bool
+	@inlinable public func write(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.Bool
 }
 extension LoggerRef where Self: ~Copyable {
-	@inlinable public func writeFromThread(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.Bool
+	@inlinable public func writeFromThread(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.Bool
 }
 public struct Logger: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ sink: any Log) -> Logger
@@ -2013,10 +2013,10 @@ extension RefMut: JournalRef, JournalRefMut where T == Journal {
 extension JournalRef where Self: ~Copyable {}
 extension JournalRefMut where Self: ~Copyable {}
 extension JournalRefMut where Self: ~Copyable {
-	@inlinable public mutating func redirect(_ sink: any Log) throws
+	@inlinable public mutating func redirect(_ sink: any Log) throws(CheckError)
 }
 extension JournalRef where Self: ~Copyable {
-	@inlinable public func write(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.Bool
+	@inlinable public func write(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.Bool
 }
 public struct Journal: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ sink: any Log) -> Journal
@@ -2041,7 +2041,7 @@ extension RefMut: EpilogueRef, EpilogueRefMut where T == Epilogue {
 extension EpilogueRef where Self: ~Copyable {}
 extension EpilogueRefMut where Self: ~Copyable {}
 extension EpilogueRefMut where Self: ~Copyable {
-	@inlinable public mutating func redirect(_ sink: any Log) throws
+	@inlinable public mutating func redirect(_ sink: any Log) throws(CheckError)
 }
 public struct Epilogue: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ sink: any Log, _ id: Swift.UInt32) -> Epilogue
@@ -2069,25 +2069,25 @@ extension WrappedRef where Self: ~Copyable {
 	@inlinable public var nGet: Swift.UInt64 { get }
 }
 extension WrappedRefMut where Self: ~Copyable {
-	@inlinable public mutating func nSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func nSet(_ value: Swift.UInt64) throws(CheckError)
 }
 extension WrappedRef where Self: ~Copyable {
 	@inlinable public var onGet: Swift.Bool { get }
 }
 extension WrappedRefMut where Self: ~Copyable {
-	@inlinable public mutating func onSet(_ value: Swift.Bool) throws
+	@inlinable public mutating func onSet(_ value: Swift.Bool) throws(CheckError)
 }
 extension WrappedRef where Self: ~Copyable {
-	@inlinable public func count() throws -> Swift.UInt64
+	@inlinable public func count() throws(CheckError) -> Swift.UInt64
 }
 extension WrappedRefMut where Self: ~Copyable {
-	@inlinable public mutating func recount(_ n: Swift.UInt64) throws
+	@inlinable public mutating func recount(_ n: Swift.UInt64) throws(CheckError)
 }
 extension WrappedRef where Self: ~Copyable {
-	@inlinable public func steps() throws -> Swift.UInt64
+	@inlinable public func steps() throws(CheckError) -> Swift.UInt64
 }
 extension WrappedRef where Self: ~Copyable {
-	@inlinable public func locals() throws -> Swift.UInt32
+	@inlinable public func locals() throws(CheckError) -> Swift.UInt32
 }
 public struct Wrapped: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ n: Swift.UInt64) -> Wrapped
@@ -2112,10 +2112,10 @@ extension RefMut: BufferRef, BufferRefMut where T == Buffer {
 extension BufferRef where Self: ~Copyable {}
 extension BufferRefMut where Self: ~Copyable {}
 extension BufferRefMut where Self: ~Copyable {
-	@inlinable public mutating func blank() throws
+	@inlinable public mutating func blank() throws(CheckError)
 }
 extension BufferRef where Self: ~Copyable {
-	@inlinable public func zeroed() throws -> Swift.Bool
+	@inlinable public func zeroed() throws(CheckError) -> Swift.Bool
 }
 public struct Buffer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ len: Swift.UInt32) -> Buffer
@@ -2166,22 +2166,22 @@ extension RetryRef where Self: ~Copyable {
 	@inlinable public var limitGet: Swift.UInt32? { get }
 }
 extension RetryRefMut where Self: ~Copyable {
-	@inlinable public mutating func limitSet(_ value: Swift.UInt32?) throws
+	@inlinable public mutating func limitSet(_ value: Swift.UInt32?) throws(CheckError)
 }
 extension RetryRef where Self: ~Copyable {
 	@inlinable public var delayGet: Swift.UInt32? { get }
 }
 extension RetryRefMut where Self: ~Copyable {
-	@inlinable public mutating func delaySet(_ value: Swift.UInt32?) throws
+	@inlinable public mutating func delaySet(_ value: Swift.UInt32?) throws(CheckError)
 }
 extension RetryRef where Self: ~Copyable {
-	@inlinable public func limit() throws -> Swift.UInt32
+	@inlinable public func limit() throws(CheckError) -> Swift.UInt32
 }
 extension RetryRef where Self: ~Copyable {
-	@inlinable public func delay() throws -> Swift.UInt32
+	@inlinable public func delay() throws(CheckError) -> Swift.UInt32
 }
 extension RetryRefMut where Self: ~Copyable {
-	@inlinable public mutating func setLimit(_ limit: Swift.UInt32) throws
+	@inlinable public mutating func setLimit(_ limit: Swift.UInt32) throws(CheckError)
 }
 public struct Retry: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ limit: Swift.UInt32?) -> Retry
@@ -2209,10 +2209,10 @@ extension DigestRef where Self: ~Copyable {
 	@inlinable public var sumGet: ArrayU8x4 { get }
 }
 extension DigestRefMut where Self: ~Copyable {
-	@inlinable public mutating func sumSet(_ value: ArrayU8x4) throws
+	@inlinable public mutating func sumSet(_ value: ArrayU8x4) throws(CheckError)
 }
 extension DigestRef where Self: ~Copyable {
-	@inlinable public func flipped(_ mask: ArrayU8x4) throws -> ArrayU8x4
+	@inlinable public func flipped(_ mask: ArrayU8x4) throws(CheckError) -> ArrayU8x4
 }
 public struct Digest: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> Digest
@@ -2237,7 +2237,7 @@ extension RefMut: CursorRef, CursorRefMut where T == Cursor {
 extension CursorRef where Self: ~Copyable {}
 extension CursorRefMut where Self: ~Copyable {}
 extension CursorRef where Self: ~Copyable {
-	@inlinable public func at() throws -> Swift.UInt64
+	@inlinable public func at() throws(CheckError) -> Swift.UInt64
 }
 public struct Cursor: ~Copyable, @unchecked Sendable {}
 public protocol OuterInnerU8Ref: ~Copyable {
@@ -2260,7 +2260,7 @@ extension RefMut: OuterInnerU8Ref, OuterInnerU8RefMut where T == OuterInnerU8 {
 extension OuterInnerU8Ref where Self: ~Copyable {}
 extension OuterInnerU8RefMut where Self: ~Copyable {}
 extension OuterInnerU8Ref where Self: ~Copyable {
-	@inlinable public func get() throws -> Swift.UInt8
+	@inlinable public func get() throws(CheckError) -> Swift.UInt8
 }
 public struct OuterInnerU8: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ value: Swift.UInt8) -> OuterInnerU8
@@ -2288,7 +2288,7 @@ extension SlotU32Ref where Self: ~Copyable {
 	@inlinable public var valueGet: Swift.UInt32 { get }
 }
 extension SlotU32RefMut where Self: ~Copyable {
-	@inlinable public mutating func valueSet(_ value: Swift.UInt32) throws
+	@inlinable public mutating func valueSet(_ value: Swift.UInt32) throws(CheckError)
 }
 public struct SlotU32: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ value: Swift.UInt32) -> SlotU32
@@ -2316,10 +2316,10 @@ extension SlotU8Ref where Self: ~Copyable {
 	@inlinable public var valueGet: Swift.UInt8 { get }
 }
 extension SlotU8RefMut where Self: ~Copyable {
-	@inlinable public mutating func valueSet(_ value: Swift.UInt8) throws
+	@inlinable public mutating func valueSet(_ value: Swift.UInt8) throws(CheckError)
 }
 extension SlotU8Ref where Self: ~Copyable {
-	@inlinable public func value() throws -> Swift.UInt16
+	@inlinable public func value() throws(CheckError) -> Swift.UInt16
 }
 public struct SlotU8: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ value: Swift.UInt8) -> SlotU8
@@ -2344,13 +2344,13 @@ extension RefMut: ResolvingRef, ResolvingRefMut where T == Resolving {
 extension ResolvingRef where Self: ~Copyable {}
 extension ResolvingRefMut where Self: ~Copyable {}
 extension ResolvingRef where Self: ~Copyable {
-	@inlinable public func _0_get() throws -> TlsResolver
+	@inlinable public func _0_get() throws(CheckError) -> TlsResolver
 }
 extension ResolvingRefMut where Self: ~Copyable {
-	@inlinable public mutating func _0_set(_ value: consuming TlsResolver) throws
+	@inlinable public mutating func _0_set(_ value: consuming TlsResolver) throws(CheckError)
 }
 public struct Resolving: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Resolving
+	@inlinable public static func new(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Resolving
 }
 public protocol CodecsRef: ~Copyable {
 	func _withCodecs<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Codecs_ref) throws -> R) throws -> R
@@ -2372,13 +2372,13 @@ extension RefMut: CodecsRef, CodecsRefMut where T == Codecs {
 extension CodecsRef where Self: ~Copyable {}
 extension CodecsRefMut where Self: ~Copyable {}
 extension CodecsRef where Self: ~Copyable {
-	@inlinable public func listGet() throws -> UniqueArray<TlsCodec>
+	@inlinable public func listGet() throws(CheckError) -> UniqueArray<TlsCodec>
 }
 extension CodecsRefMut where Self: ~Copyable {
-	@inlinable public mutating func listSet(_ value: consuming UniqueArray<TlsCodec>) throws
+	@inlinable public mutating func listSet(_ value: consuming UniqueArray<TlsCodec>) throws(CheckError)
 }
 extension CodecsRefMut where Self: ~Copyable {
-	@inlinable public mutating func ids() throws -> Swift.UInt32
+	@inlinable public mutating func ids() throws(CheckError) -> Swift.UInt32
 }
 public struct Codecs: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Codecs
@@ -2404,10 +2404,10 @@ extension RefMut: DerRef, DerRefMut where T == Der {
 extension DerRef where Self: ~Copyable {}
 extension DerRefMut where Self: ~Copyable {}
 extension DerRef where Self: ~Copyable {
-	@inlinable public func shares(_ other: borrowing some DerRef & ~Copyable) throws -> Swift.Bool
+	@inlinable public func shares(_ other: borrowing some DerRef & ~Copyable) throws(CheckError) -> Swift.Bool
 }
 extension DerRef where Self: ~Copyable {
-	@inlinable public func bytes() throws -> Bytes
+	@inlinable public func bytes() throws(CheckError) -> Bytes
 }
 public struct Der: ~Copyable, @unchecked Sendable {
 	@inlinable public static func fromSlice(_ bytes: borrowing StaticBytes) -> Der
@@ -2435,10 +2435,10 @@ extension VerbosityRef where Self: ~Copyable {
 	@inlinable public var levelGet: Level { get }
 }
 extension VerbosityRefMut where Self: ~Copyable {
-	@inlinable public mutating func levelSet(_ value: Level) throws
+	@inlinable public mutating func levelSet(_ value: Level) throws(CheckError)
 }
 extension VerbosityRef where Self: ~Copyable {
-	@inlinable public func filter() throws -> Level?
+	@inlinable public func filter() throws(CheckError) -> Level?
 }
 public struct Verbosity: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ level: Level) -> Verbosity
@@ -2463,13 +2463,13 @@ extension RefMut: SiteRef, SiteRefMut where T == Site {
 extension SiteRef where Self: ~Copyable {}
 extension SiteRefMut where Self: ~Copyable {}
 extension SiteRef where Self: ~Copyable {
-	@inlinable public func homeGet() throws -> Ref<Url>
+	@inlinable public func homeGet() throws(CheckError) -> Ref<Url>
 }
 extension SiteRefMut where Self: ~Copyable {
-	@inlinable public mutating func homeSet(_ value: consuming Url) throws
+	@inlinable public mutating func homeSet(_ value: consuming Url) throws(CheckError)
 }
 public struct Site: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ home: consuming Url) throws -> Site
+	@inlinable public static func new(_ home: consuming Url) throws(CheckError) -> Site
 }
 public protocol TrailRef: ~Copyable {
 	func _withTrail<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Trail_ref) throws -> R) throws -> R
@@ -2491,28 +2491,28 @@ extension RefMut: TrailRef, TrailRefMut where T == Trail {
 extension TrailRef where Self: ~Copyable {}
 extension TrailRefMut where Self: ~Copyable {}
 extension TrailRef where Self: ~Copyable {
-	@inlinable public func points() throws -> Ref<RustValue_api_slice_Point>
+	@inlinable public func points() throws(CheckError) -> Ref<RustValue_api_slice_Point>
 }
 extension TrailRef where Self: ~Copyable {
-	@inlinable public func labels() throws -> Ref<RustValue_api_slice_Label>
+	@inlinable public func labels() throws(CheckError) -> Ref<RustValue_api_slice_Label>
 }
 extension TrailRef where Self: ~Copyable {
-	@inlinable public func iter() throws -> [Point]
+	@inlinable public func iter() throws(CheckError) -> [Point]
 }
 extension TrailRef where Self: ~Copyable {
-	@inlinable public func names() throws -> [Swift.String]
+	@inlinable public func names() throws(CheckError) -> [Swift.String]
 }
 extension TrailRef where Self: ~Copyable {
-	@inlinable public func beyond(_ x: Swift.Int32) throws -> [Point]
+	@inlinable public func beyond(_ x: Swift.Int32) throws(CheckError) -> [Point]
 }
 extension TrailRef where Self: ~Copyable {
-	@inlinable public func bytes() throws -> Bytes
+	@inlinable public func bytes() throws(CheckError) -> Bytes
 }
 extension TrailRefMut where Self: ~Copyable {
-	@inlinable public mutating func drain() throws -> [Label]
+	@inlinable public mutating func drain() throws(CheckError) -> [Label]
 }
 public struct Trail: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ points: borrowing some View_api_slice_Point_arg & ~Copyable & ~Escapable, _ names: borrowing some View_api_slice_string_arg & ~Copyable & ~Escapable) throws -> Trail
+	@inlinable public static func new(_ points: borrowing some View_api_slice_Point_arg & ~Copyable & ~Escapable, _ names: borrowing some View_api_slice_string_arg & ~Copyable & ~Escapable) throws(CheckError) -> Trail
 }
 public protocol WorkerRef: ~Copyable {
 	func _withWorker<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Worker_ref) throws -> R) throws -> R
@@ -2534,10 +2534,10 @@ extension RefMut: WorkerRef, WorkerRefMut where T == Worker {
 extension WorkerRef where Self: ~Copyable {}
 extension WorkerRefMut where Self: ~Copyable {}
 extension WorkerRef where Self: ~Copyable {
-	@inlinable public func id() throws -> Swift.UInt32
+	@inlinable public func id() throws(CheckError) -> Swift.UInt32
 }
 public struct Worker: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ id: Swift.UInt32) throws -> Worker
+	@inlinable public static func new(_ id: Swift.UInt32) throws(CheckError) -> Worker
 }
 public protocol HandleRef: ~Copyable {
 	func _withHandle<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Handle_ref) throws -> R) throws -> R
@@ -2559,7 +2559,7 @@ extension RefMut: HandleRef, HandleRefMut where T == Handle {
 extension HandleRef where Self: ~Copyable {}
 extension HandleRefMut where Self: ~Copyable {}
 extension HandleRef where Self: ~Copyable {
-	@inlinable public func count() throws -> Swift.UInt32
+	@inlinable public func count() throws(CheckError) -> Swift.UInt32
 }
 public struct Handle: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ count: Swift.UInt32) -> Handle
@@ -2588,7 +2588,7 @@ extension HolderRef where Self: ~Copyable {
 	@available(*, deprecated, message: "use `Dial`, whose 'level' is \"the same\" at $0\nand past it") @inlinable public var levelGet: Swift.UInt64 { get }
 }
 extension HolderRef where Self: ~Copyable {
-	@available(*, deprecated, message: "use `Dial`, whose 'level' is \"the same\" at $0\nand past it") @inlinable public func doubled() throws -> Swift.UInt64
+	@available(*, deprecated, message: "use `Dial`, whose 'level' is \"the same\" at $0\nand past it") @inlinable public func doubled() throws(CheckError) -> Swift.UInt64
 }
 public struct Holder: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ level: Swift.UInt64) -> Holder
@@ -2613,7 +2613,7 @@ extension RefMut: TagRef, TagRefMut where T == Tag {
 extension TagRef where Self: ~Copyable {}
 extension TagRefMut where Self: ~Copyable {}
 extension TagRefMut where Self: ~Copyable {
-	@inlinable public mutating func tagged(_ n: inout RefMut<Swift.UInt32>, _ f: @Sendable () -> Swift.Unicode.Scalar) throws -> Ref<RustStr>
+	@inlinable public mutating func tagged(_ n: inout RefMut<Swift.UInt32>, _ f: @Sendable () -> Swift.Unicode.Scalar) throws(CheckError) -> Ref<RustStr>
 }
 public struct Tag: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Tag
@@ -2642,31 +2642,31 @@ extension ShelfRef where Self: ~Copyable {
 	@inlinable public var genreGet: Ref<RustStr> { get }
 }
 extension ShelfRefMut where Self: ~Copyable {
-	@inlinable public mutating func add(_ book: Book) throws
+	@inlinable public mutating func add(_ book: Book) throws(CheckError)
 }
 extension ShelfRef where Self: ~Copyable {
-	@inlinable public func book(_ at: Swift.UInt32) throws -> Ref<Book>
+	@inlinable public func book(_ at: Swift.UInt32) throws(CheckError) -> Ref<Book>
 }
 extension ShelfRefMut where Self: ~Copyable {
-	@inlinable public mutating func bookMut(_ at: Swift.UInt32) throws -> RefMut<Book>
+	@inlinable public mutating func bookMut(_ at: Swift.UInt32) throws(CheckError) -> RefMut<Book>
 }
 extension ShelfRef where Self: ~Copyable {
-	@inlinable public func label() throws -> Ref<RustStr>
+	@inlinable public func label() throws(CheckError) -> Ref<RustStr>
 }
 extension ShelfRef where Self: ~Copyable {
-	@inlinable public func find(_ title: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Ref<Book>?
+	@inlinable public func find(_ title: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Ref<Book>?
 }
 extension ShelfRef where Self: ~Copyable {
-	@inlinable public func firstTitle() throws -> Ref<RustStr>?
+	@inlinable public func firstTitle() throws(CheckError) -> Ref<RustStr>?
 }
 extension ShelfRef where Self: ~Copyable {
-	@inlinable public func tuck(_ first: consuming Leaf, _ second: consuming Leaf) throws -> Ref<RustStr>
+	@inlinable public func tuck(_ first: consuming Leaf, _ second: consuming Leaf) throws(CheckError) -> Ref<RustStr>
 }
 extension ShelfRef where Self: ~Copyable {
-	@inlinable public func titled(_ title: borrowing Ref<RustStr>) throws -> Ref<Book>
+	@inlinable public func titled(_ title: borrowing Ref<RustStr>) throws(CheckError) -> Ref<Book>
 }
 public struct Shelf: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ label: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Shelf
+	@inlinable public static func new(_ label: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Shelf
 }
 public protocol LeafRef: ~Copyable {
 	func _withLeaf<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Leaf_ref) throws -> R) throws -> R
@@ -2688,7 +2688,7 @@ extension RefMut: LeafRef, LeafRefMut where T == Leaf {
 extension LeafRef where Self: ~Copyable {}
 extension LeafRefMut where Self: ~Copyable {}
 public struct Leaf: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Leaf
+	@inlinable public static func new(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Leaf
 }
 public protocol SatchelRef: ~Copyable {
 	func _withSatchel<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Satchel_ref) throws -> R) throws -> R
@@ -2713,13 +2713,13 @@ extension SatchelRef where Self: ~Copyable {
 	@inlinable public var bookGet: Book { get }
 }
 extension SatchelRefMut where Self: ~Copyable {
-	@inlinable public mutating func bookSet(_ value: Book) throws
+	@inlinable public mutating func bookSet(_ value: Book) throws(CheckError)
 }
 extension SatchelRef where Self: ~Copyable {
-	@inlinable public func seed() throws -> Swift.UInt8
+	@inlinable public func seed() throws(CheckError) -> Swift.UInt8
 }
 public struct Satchel: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ book: Book) throws -> Satchel
+	@inlinable public static func new(_ book: Book) throws(CheckError) -> Satchel
 }
 public protocol KeyIndexRef: ~Copyable {
 	func _withKeyIndex<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_KeyIndex_ref) throws -> R) throws -> R
@@ -2741,10 +2741,10 @@ extension RefMut: KeyIndexRef, KeyIndexRefMut where T == KeyIndex {
 extension KeyIndexRef where Self: ~Copyable {}
 extension KeyIndexRefMut where Self: ~Copyable {}
 extension KeyIndexRef where Self: ~Copyable {
-	@inlinable public func contains(_ key: borrowing some KeyRef & ~Copyable) throws -> Swift.Bool
+	@inlinable public func contains(_ key: borrowing some KeyRef & ~Copyable) throws(CheckError) -> Swift.Bool
 }
 public struct KeyIndex: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ keys: consuming UniqueArray<Key>) throws -> KeyIndex
+	@inlinable public static func new(_ keys: consuming UniqueArray<Key>) throws(CheckError) -> KeyIndex
 }
 public protocol AreaRef: ~Copyable {
 	func _withArea<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Area_ref) throws -> R) throws -> R
@@ -2769,20 +2769,20 @@ extension Ref where T == Area {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Area {
-	@inlinable public func clone() throws -> Area
+	@inlinable public func clone() throws(CheckError) -> Area
 }
 extension AreaRef where Self: ~Copyable {
-	@inlinable public func size() throws -> Size
+	@inlinable public func size() throws(CheckError) -> Size
 }
 extension AreaRef where Self: ~Copyable {
-	@inlinable public func pixels() throws -> Swift.UInt64
+	@inlinable public func pixels() throws(CheckError) -> Swift.UInt64
 }
 extension AreaRef where Self: ~Copyable {
-	@inlinable public func scaledPoint(_ by: Point) throws -> Swift.UInt64
+	@inlinable public func scaledPoint(_ by: Point) throws(CheckError) -> Swift.UInt64
 }
 public struct Area: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Area
+	@inlinable public func clone() throws(CheckError) -> Area
 	@inlinable public static func new(_ size: Size) -> Area
 }
 public protocol CounterRef: ~Copyable {
@@ -2808,43 +2808,43 @@ extension Ref where T == Counter {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Counter {
-	@inlinable public func clone() throws -> Counter
+	@inlinable public func clone() throws(CheckError) -> Counter
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func get() throws -> Swift.UInt64
+	@inlinable public func get() throws(CheckError) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func offset(_ handle: Swift.UInt64, _ h: Swift.UInt64) throws -> Swift.UInt64
+	@inlinable public func offset(_ handle: Swift.UInt64, _ h: Swift.UInt64) throws(CheckError) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func name() throws -> Ref<RustStr>
+	@inlinable public func name() throws(CheckError) -> Ref<RustStr>
 }
 extension CounterRefMut where Self: ~Copyable {
-	@inlinable public mutating func add(_ n: Swift.UInt64) throws -> Swift.UInt64
+	@inlinable public mutating func add(_ n: Swift.UInt64) throws(CallError<Error>) -> Swift.UInt64
 }
 extension CounterRefMut where Self: ~Copyable {
-	@inlinable public mutating func sub(_ n: Swift.UInt64) throws -> Swift.UInt64
+	@inlinable public mutating func sub(_ n: Swift.UInt64) throws(CallError<Error>) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func edited() throws -> Swift.Bool
+	@inlinable public func edited() throws(CheckError) -> Swift.Bool
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func plus() throws -> Swift.UInt64
+	@inlinable public func plus() throws(CheckError) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func plus(other: borrowing Counter) throws -> Swift.UInt64
+	@inlinable public func plus(other: borrowing Counter) throws(CheckError) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func clamped() throws -> Swift.UInt64
+	@inlinable public func clamped() throws(CheckError) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func clamped(low: borrowing Counter) throws -> Swift.UInt64
+	@inlinable public func clamped(low: borrowing Counter) throws(CheckError) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func clamped(high: borrowing Counter) throws -> Swift.UInt64
+	@inlinable public func clamped(high: borrowing Counter) throws(CheckError) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func clamped(low: borrowing Counter, high: borrowing Counter) throws -> Swift.UInt64
+	@inlinable public func clamped(low: borrowing Counter, high: borrowing Counter) throws(CheckError) -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func plusLater() async throws -> Swift.UInt64
@@ -2853,29 +2853,29 @@ extension CounterRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func plusLater(other: borrowing Counter) async throws -> Swift.UInt64
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func addTo(_ other: inout Counter?) throws -> Swift.Bool
+	@inlinable public func addTo(_ other: inout Counter?) throws(CheckError) -> Swift.Bool
 }
 extension CounterRefMut where Self: ~Copyable {
-	@inlinable public mutating func rename(_ name: Swift.String) throws
+	@inlinable public mutating func rename(_ name: Swift.String) throws(CheckError)
 }
 extension CounterRef where Self: ~Copyable {
-	@inlinable public func `is`(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.Bool
+	@inlinable public func `is`(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.Bool
 }
 public struct Counter: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Counter
+	@inlinable public func clone() throws(CheckError) -> Counter
 	@inlinable public static func `default`() -> Counter
-	@inlinable public static func new(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ start: Swift.UInt64) throws -> Counter
-	@inlinable public consuming func intoSum(_ close: Swift.UInt64) throws -> Swift.UInt64
-	@inlinable public consuming func intoLabel(_ at: Point?) throws -> Label
-	@inlinable public consuming func split(_ at: Swift.UInt64) throws -> Tuple2<Counter, Counter>
-	@inlinable public consuming func halves() throws -> Tuple2<Counter, FixedArray2<Swift.UInt32>>
-	@inlinable public consuming func halvesListed() throws -> Tuple2<Counter, [Swift.UInt32]>
-	@inlinable public static func seededPoint(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: Point) throws -> Counter
-	@inlinable public static func seededCounter(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: borrowing some CounterRef & ~Copyable) throws -> Counter
-	@inlinable public static func seededSize(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: Size) throws -> Counter
-	@inlinable public static func seededWrapU32(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: WrapU32) throws -> Counter
-	@inlinable public static func seededPolarPoint(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: PolarPoint) throws -> Counter
+	@inlinable public static func new(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ start: Swift.UInt64) throws(CheckError) -> Counter
+	@inlinable public consuming func intoSum(_ close: Swift.UInt64) throws(CheckError) -> Swift.UInt64
+	@inlinable public consuming func intoLabel(_ at: Point?) throws(CheckError) -> Label
+	@inlinable public consuming func split(_ at: Swift.UInt64) throws(CheckError) -> Tuple2<Counter, Counter>
+	@inlinable public consuming func halves() throws(CheckError) -> Tuple2<Counter, FixedArray2<Swift.UInt32>>
+	@inlinable public consuming func halvesListed() throws(CheckError) -> Tuple2<Counter, [Swift.UInt32]>
+	@inlinable public static func seededPoint(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: Point) throws(CheckError) -> Counter
+	@inlinable public static func seededCounter(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: borrowing some CounterRef & ~Copyable) throws(CheckError) -> Counter
+	@inlinable public static func seededSize(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: Size) throws(CheckError) -> Counter
+	@inlinable public static func seededWrapU32(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: WrapU32) throws(CheckError) -> Counter
+	@inlinable public static func seededPolarPoint(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ from: PolarPoint) throws(CheckError) -> Counter
 }
 public protocol MeterRef: ~Copyable {
 	func _withMeter<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Meter_ref) throws -> R) throws -> R
@@ -2897,16 +2897,16 @@ extension RefMut: MeterRef, MeterRefMut where T == Meter {
 extension MeterRef where Self: ~Copyable {}
 extension MeterRefMut where Self: ~Copyable {}
 extension MeterRef where Self: ~Copyable {
-	@inlinable public func add(_ n: Swift.UInt64) throws -> Swift.UInt64
+	@inlinable public func add(_ n: Swift.UInt64) throws(CheckError) -> Swift.UInt64
 }
 extension MeterRef where Self: ~Copyable {
-	@inlinable public func count() throws -> Swift.UInt64
+	@inlinable public func count() throws(CheckError) -> Swift.UInt64
 }
 extension MeterRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func sumLater(_ other: borrowing some MeterRef & ~Copyable) async throws -> Swift.UInt64
 }
 extension MeterRefMut where Self: ~Copyable {
-	@inlinable public mutating func reset() throws
+	@inlinable public mutating func reset() throws(CheckError)
 }
 public struct Meter: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Meter
@@ -2931,22 +2931,22 @@ extension RefMut: MetersRef, MetersRefMut where T == Meters {
 extension MetersRef where Self: ~Copyable {}
 extension MetersRefMut where Self: ~Copyable {}
 extension MetersRef where Self: ~Copyable {
-	@inlinable public func lastGet() throws -> Ref<Meter>
+	@inlinable public func lastGet() throws(CheckError) -> Ref<Meter>
 }
 extension MetersRefMut where Self: ~Copyable {
-	@inlinable public mutating func lastSet(_ value: consuming Meter) throws
+	@inlinable public mutating func lastSet(_ value: consuming Meter) throws(CheckError)
 }
 extension MetersRef where Self: ~Copyable {
-	@inlinable public func spareGet() throws -> Ref<Meter>?
+	@inlinable public func spareGet() throws(CheckError) -> Ref<Meter>?
 }
 extension MetersRefMut where Self: ~Copyable {
-	@inlinable public mutating func spareSet(_ value: consuming Meter?) throws
+	@inlinable public mutating func spareSet(_ value: consuming Meter?) throws(CheckError)
 }
 extension MetersRef where Self: ~Copyable {
-	@inlinable public func first() throws -> Ref<Meter>
+	@inlinable public func first() throws(CheckError) -> Ref<Meter>
 }
 extension MetersRefMut where Self: ~Copyable {
-	@inlinable public mutating func clear() throws
+	@inlinable public mutating func clear() throws(CheckError)
 }
 public struct Meters: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Meters
@@ -2972,23 +2972,23 @@ extension RefMut: RegistryRef, RegistryRefMut where T == Registry {
 extension RegistryRef where Self: ~Copyable {}
 extension RegistryRefMut where Self: ~Copyable {}
 extension RegistryRef where Self: ~Copyable {
-	@inlinable public func firstGet() throws -> Ref<Counter>
+	@inlinable public func firstGet() throws(CheckError) -> Ref<Counter>
 }
 extension RegistryRefMut where Self: ~Copyable {
-	@inlinable public mutating func firstSet(_ value: consuming Counter) throws
+	@inlinable public mutating func firstSet(_ value: consuming Counter) throws(CheckError)
 }
 extension RegistryRef where Self: ~Copyable {
-	@inlinable public func last() throws -> Ref<Counter>?
+	@inlinable public func last() throws(CheckError) -> Ref<Counter>?
 }
 extension RegistryRefMut where Self: ~Copyable {
-	@inlinable public mutating func push(_ counter: consuming Counter) throws
+	@inlinable public mutating func push(_ counter: consuming Counter) throws(CheckError)
 }
 extension RegistryRefMut where Self: ~Copyable {
-	@inlinable public mutating func edit(_ edit: @Sendable (inout Counter) -> Swift.Bool) throws -> Swift.Bool
+	@inlinable public mutating func edit(_ edit: @Sendable (inout Counter) -> Swift.Bool) throws(CheckError) -> Swift.Bool
 }
 public struct Registry: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Registry
-	@inlinable public static func new(_ first: consuming Counter) throws -> Registry
+	@inlinable public static func new(_ first: consuming Counter) throws(CheckError) -> Registry
 }
 public protocol LedgerRef: ~Copyable {
 	func _withLedger<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Ledger_ref) throws -> R) throws -> R
@@ -3010,31 +3010,31 @@ extension RefMut: LedgerRef, LedgerRefMut where T == Ledger {
 extension LedgerRef where Self: ~Copyable {}
 extension LedgerRefMut where Self: ~Copyable {}
 extension LedgerRef where Self: ~Copyable {
-	@inlinable public func published() throws -> Swift.UInt32
+	@inlinable public func published() throws(CheckError) -> Swift.UInt32
 }
 extension LedgerRef where Self: ~Copyable {
-	@inlinable public func title() throws -> Swift.String
+	@inlinable public func title() throws(CheckError) -> Swift.String
 }
 extension LedgerRefMut where Self: ~Copyable {
-	@inlinable public mutating func seal() throws
+	@inlinable public mutating func seal() throws(CheckError)
 }
 public struct Ledger: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Ledger
 	@inlinable public static func new() -> Ledger
-	@inlinable public mutating func edit() throws -> Draft
-	@inlinable public mutating func receipt() throws -> Receipt
-	@inlinable public mutating func noted() throws -> Receipt
-	@inlinable public mutating func fileReceipt(_ item: consuming Receipt) throws -> FiledReceipt
-	@inlinable public mutating func tab() throws -> Tab
-	@inlinable public mutating func slip() throws -> Slip
+	@inlinable public mutating func edit() throws(CallError<Error>) -> Draft
+	@inlinable public mutating func receipt() throws(CheckError) -> Receipt
+	@inlinable public mutating func noted() throws(CheckError) -> Receipt
+	@inlinable public mutating func fileReceipt(_ item: consuming Receipt) throws(CheckError) -> FiledReceipt
+	@inlinable public mutating func tab() throws(CheckError) -> Tab
+	@inlinable public mutating func slip() throws(CheckError) -> Slip
 }
 public struct Slip: ~Copyable {
-	@inlinable public func clone() throws -> Slip
-	@inlinable public func receiptGet() throws -> Receipt
-	@inlinable public mutating func receiptSet(_ value: consuming Receipt) throws
-	@inlinable public func globalGet() throws -> Receipt
-	@inlinable public mutating func globalSet(_ value: consuming Receipt) throws
-	@inlinable public func count() throws -> Swift.UInt32
+	@inlinable public func clone() throws(CheckError) -> Slip
+	@inlinable public func receiptGet() throws(CheckError) -> Receipt
+	@inlinable public mutating func receiptSet(_ value: consuming Receipt) throws(CheckError)
+	@inlinable public func globalGet() throws(CheckError) -> Receipt
+	@inlinable public mutating func globalSet(_ value: consuming Receipt) throws(CheckError)
+	@inlinable public func count() throws(CheckError) -> Swift.UInt32
 }
 public protocol SheetRef: ~Copyable {
 	func _withSheet<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Sheet_ref) throws -> R) throws -> R
@@ -3059,26 +3059,26 @@ extension Ref where T == Sheet {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Sheet {
-	@inlinable public func clone() throws -> Sheet
+	@inlinable public func clone() throws(CheckError) -> Sheet
 }
 extension SheetRef where Self: ~Copyable {
 	@inlinable public var titleGet: Ref<RustValue_api_string> { get }
 }
 extension SheetRefMut where Self: ~Copyable {
-	@inlinable public mutating func titleSet(_ value: Swift.String) throws
+	@inlinable public mutating func titleSet(_ value: Swift.String) throws(CheckError)
 }
 extension SheetRef where Self: ~Copyable {
-	@inlinable public func lines() throws -> Swift.UInt32
+	@inlinable public func lines() throws(CheckError) -> Swift.UInt32
 }
 extension SheetRefMut where Self: ~Copyable {
-	@inlinable public mutating func write(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws
+	@inlinable public mutating func write(_ line: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError)
 }
 extension SheetRef where Self: ~Copyable {
-	@inlinable public func describe() throws -> Swift.String
+	@inlinable public func describe() throws(CheckError) -> Swift.String
 }
 public struct Sheet: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Sheet
+	@inlinable public func clone() throws(CheckError) -> Sheet
 	@inlinable public static func `default`() -> Sheet
 	@inlinable public static func new() -> Sheet
 }
@@ -3105,23 +3105,23 @@ extension Ref where T == Name {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Name {
-	@inlinable public func clone() throws -> Name
+	@inlinable public func clone() throws(CheckError) -> Name
 }
 extension NameRef where Self: ~Copyable {
-	@inlinable public func asStr() throws -> Ref<RustStr>
+	@inlinable public func asStr() throws(CheckError) -> Ref<RustStr>
 }
 extension NameRef where Self: ~Copyable {
-	@inlinable public func join(_ other: borrowing some NameRef & ~Copyable) throws -> Name
+	@inlinable public func join(_ other: borrowing some NameRef & ~Copyable) throws(CheckError) -> Name
 }
 extension NameRef where Self: ~Copyable {
-	@inlinable public func shares(_ other: borrowing some NameRef & ~Copyable) throws -> Swift.Bool
+	@inlinable public func shares(_ other: borrowing some NameRef & ~Copyable) throws(CheckError) -> Swift.Bool
 }
 extension NameRefMut where Self: ~Copyable {
-	@inlinable public mutating func rename(_ text: Swift.String) throws
+	@inlinable public mutating func rename(_ text: Swift.String) throws(CheckError)
 }
 public struct Name: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Name
+	@inlinable public func clone() throws(CheckError) -> Name
 	@inlinable public static func == (a: borrowing Name, b: borrowing Name) -> Swift.Bool
 	@inlinable public static func owned(_ text: Swift.String) -> Name
 	@inlinable public static func borrowed(_ text: StaticStr) -> Name
@@ -3149,19 +3149,19 @@ extension RefMut: ChannelRef, ChannelRefMut where T == Channel {
 extension ChannelRef where Self: ~Copyable {}
 extension ChannelRefMut where Self: ~Copyable {}
 extension Ref where T == Channel {
-	@inlinable public func clone() throws -> Channel
+	@inlinable public func clone() throws(CheckError) -> Channel
 }
 extension ChannelRefMut where Self: ~Copyable {
-	@inlinable public mutating func clear() throws
+	@inlinable public mutating func clear() throws(CheckError)
 }
 extension ChannelRef where Self: ~Copyable {
-	@inlinable public func send(_ payload: Bytes) throws
+	@inlinable public func send(_ payload: Bytes) throws(CheckError)
 }
 extension ChannelRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func recv() async throws -> Bytes
 }
 extension ChannelRef where Self: ~Copyable {
-	@inlinable public func notify(_ waker: @escaping @Sendable () -> Void) throws
+	@inlinable public func notify(_ waker: @escaping @Sendable () -> Void) throws(CheckError)
 }
 extension ChannelRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func sendLater(_ payload: Bytes) async throws
@@ -3179,7 +3179,7 @@ extension ChannelRefMut where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public mutating func pollMeasure(_ extra: Swift.UInt) async throws -> Swift.UInt
 }
 extension ChannelRef where Self: ~Copyable {
-	@inlinable public func listen(_ cx: @escaping @Sendable () -> Void) throws
+	@inlinable public func listen(_ cx: @escaping @Sendable () -> Void) throws(CheckError)
 }
 extension ChannelRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func recvSized() async throws -> (Bytes, Swift.UInt)
@@ -3188,36 +3188,36 @@ extension ChannelRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func recvNonempty() async throws -> Bytes
 }
 extension ChannelRef where Self: ~Copyable {
-	@inlinable public func feed() throws -> Feed
+	@inlinable public func feed() throws(CheckError) -> Feed
 }
 extension ChannelRef where Self: ~Copyable {
-	@inlinable public func sendFromThread(_ payload: Bytes) throws
+	@inlinable public func sendFromThread(_ payload: Bytes) throws(CheckError)
 }
 public struct Channel: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> Channel
+	@inlinable public func clone() throws(CheckError) -> Channel
 	@inlinable public static func `default`() -> Channel
 	@inlinable public static func new() -> Channel
 }
 public final class Gap: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Gap
+	@inlinable public func clone() throws(CheckError) -> Gap
 	@inlinable public static func == (a: Gap, b: Gap) -> Swift.Bool
 	@inlinable public static func new(_ wide: Swift.UInt64, _ narrow: Swift.UInt8) -> Gap
-	@inlinable public func sum() throws -> Swift.UInt64
+	@inlinable public func sum() throws(CheckError) -> Swift.UInt64
 }
 public final class Berth: @unchecked Sendable, CustomDebugStringConvertible {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Berth
+	@inlinable public func clone() throws(CheckError) -> Berth
 	@inlinable public static func new(_ at: Swift.UInt32?) -> Berth
-	@inlinable public func at() throws -> Swift.UInt32?
+	@inlinable public func at() throws(CheckError) -> Swift.UInt32?
 }
 public final class Mark: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Mark
+	@inlinable public func clone() throws(CheckError) -> Mark
 	@inlinable public static func == (a: Mark, b: Mark) -> Swift.Bool
 	@inlinable public static func of(_ count: Swift.UInt64) -> Mark
-	@inlinable public func count() throws -> Swift.UInt64
-	@inlinable public func add(_ by: Swift.UInt64) throws
+	@inlinable public func count() throws(CheckError) -> Swift.UInt64
+	@inlinable public func add(_ by: Swift.UInt64) throws(CheckError)
 }
 public protocol HaspRef: ~Copyable {
 	func _withHasp<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Hasp_ref) throws -> R) throws -> R
@@ -3239,7 +3239,7 @@ extension RefMut: HaspRef, HaspRefMut where T == Hasp {
 extension HaspRef where Self: ~Copyable {}
 extension HaspRefMut where Self: ~Copyable {}
 extension HaspRef where Self: ~Copyable {
-	@inlinable public func set() throws -> Swift.Bool
+	@inlinable public func set() throws(CheckError) -> Swift.Bool
 }
 public struct Hasp: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Hasp
@@ -3267,26 +3267,26 @@ extension Ref where T == Message {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Message {
-	@inlinable public func clone() throws -> Message
+	@inlinable public func clone() throws(CheckError) -> Message
 }
 extension MessageRef where Self: ~Copyable {
 	@inlinable public var stampGet: Stamp? { get }
 }
 extension MessageRefMut where Self: ~Copyable {
-	@inlinable public mutating func stampSet(_ value: Stamp?) throws
+	@inlinable public mutating func stampSet(_ value: Stamp?) throws(CheckError)
 }
 extension MessageRef where Self: ~Copyable {
 	@inlinable public var payloadGet: Ref<RustSliceU8> { get }
 }
 extension MessageRefMut where Self: ~Copyable {
-	@inlinable public mutating func payloadSet(_ value: Bytes) throws
+	@inlinable public mutating func payloadSet(_ value: Bytes) throws(CheckError)
 }
 extension MessageRef where Self: ~Copyable {
-	@inlinable public func sent() throws -> Swift.Bool
+	@inlinable public func sent() throws(CheckError) -> Swift.Bool
 }
 public struct Message: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Message
+	@inlinable public func clone() throws(CheckError) -> Message
 	@inlinable public static func new(_ stamp: Stamp?, _ payload: Bytes) -> Message
 }
 public protocol NodeRef: ~Copyable {
@@ -3315,23 +3315,23 @@ extension NodeRef where Self: ~Copyable {
 	@inlinable public var valueGet: Swift.UInt64 { get }
 }
 extension NodeRefMut where Self: ~Copyable {
-	@inlinable public mutating func valueSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func valueSet(_ value: Swift.UInt64) throws(CheckError)
 }
 extension NodeRef where Self: ~Copyable {
-	@inlinable public func nextGet() throws -> Ref<Node>?
+	@inlinable public func nextGet() throws(CheckError) -> Ref<Node>?
 }
 extension NodeRefMut where Self: ~Copyable {
-	@inlinable public mutating func nextSet(_ value: consuming Node?) throws
+	@inlinable public mutating func nextSet(_ value: consuming Node?) throws(CheckError)
 }
 extension NodeRefMut where Self: ~Copyable {
-	@inlinable public mutating func push(_ value: Swift.UInt64) throws
+	@inlinable public mutating func push(_ value: Swift.UInt64) throws(CheckError)
 }
 extension NodeRef where Self: ~Copyable {
-	@inlinable public func sum() throws -> Swift.UInt64
+	@inlinable public func sum() throws(CheckError) -> Swift.UInt64
 }
 public struct Node: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func new(_ value: Swift.UInt64, _ next: consuming Node?) throws -> Node
+	@inlinable public static func new(_ value: Swift.UInt64, _ next: consuming Node?) throws(CheckError) -> Node
 }
 public protocol TallyRef: ~Copyable {
 	func _withTally<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Tally_ref) throws -> R) throws -> R
@@ -3356,10 +3356,10 @@ extension Ref where T == Tally {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension TallyRef where Self: ~Copyable {
-	@inlinable public func bump() throws -> Swift.UInt32
+	@inlinable public func bump() throws(CheckError) -> Swift.UInt32
 }
 extension TallyRef where Self: ~Copyable {
-	@inlinable public func holdDropping(_ log: any Log, _ barrier: borrowing some BarrierRef & ~Copyable) throws -> Swift.UInt32
+	@inlinable public func holdDropping(_ log: any Log, _ barrier: borrowing some BarrierRef & ~Copyable) throws(CheckError) -> Swift.UInt32
 }
 public struct Tally: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3391,10 +3391,10 @@ extension RefMut: TalliesRef, TalliesRefMut where T == Tallies {
 extension TalliesRef where Self: ~Copyable {}
 extension TalliesRefMut where Self: ~Copyable {}
 extension TalliesRef where Self: ~Copyable {
-	@inlinable public func first() throws -> Ref<Tally>
+	@inlinable public func first() throws(CheckError) -> Ref<Tally>
 }
 extension TalliesRef where Self: ~Copyable {
-	@inlinable public func meters() throws -> Ref<Meters>
+	@inlinable public func meters() throws(CheckError) -> Ref<Meters>
 }
 public struct Tallies: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Tallies
@@ -3420,31 +3420,31 @@ extension RefMut: LocalRef, LocalRefMut where T == Local {
 extension LocalRef where Self: ~Copyable {}
 extension LocalRefMut where Self: ~Copyable {}
 extension Ref where T == Local {
-	@inlinable public func clone() throws -> Local
+	@inlinable public func clone() throws(CheckError) -> Local
 }
 extension LocalRef where Self: ~Copyable {
-	@inlinable public func view() throws -> Ref<Local>
+	@inlinable public func view() throws(CheckError) -> Ref<Local>
 }
 extension LocalRefMut where Self: ~Copyable {
-	@inlinable public mutating func viewMut() throws -> RefMut<Local>
+	@inlinable public mutating func viewMut() throws(CheckError) -> RefMut<Local>
 }
 extension LocalRef where Self: ~Copyable {
-	@inlinable public func bump() throws -> Swift.UInt32
+	@inlinable public func bump() throws(CheckError) -> Swift.UInt32
 }
 extension LocalRef where Self: ~Copyable {
-	@inlinable public func share() throws -> Local
+	@inlinable public func share() throws(CheckError) -> Local
 }
 extension LocalRef where Self: ~Copyable {
-	@inlinable public func visit(_ f: @Sendable () -> Swift.UInt32) throws -> Swift.UInt32
+	@inlinable public func visit(_ f: @Sendable () -> Swift.UInt32) throws(CheckError) -> Swift.UInt32
 }
 extension LocalRef where Self: ~Copyable {
-	@inlinable public func threadNumber() throws -> Swift.UInt64
+	@inlinable public func threadNumber() throws(CheckError) -> Swift.UInt64
 }
 extension LocalRef where Self: ~Copyable {
-	@inlinable public func onOwnThread() throws -> Swift.Bool
+	@inlinable public func onOwnThread() throws(CheckError) -> Swift.Bool
 }
 public struct Local: ~Copyable {
-	@inlinable public func clone() throws -> Local
+	@inlinable public func clone() throws(CheckError) -> Local
 	@inlinable public static func == (a: borrowing Local, b: borrowing Local) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> Local
@@ -3456,10 +3456,10 @@ public struct Local: ~Copyable {
 extension Local: Hashable {}
 #endif
 public final class Badge: Equatable {
-	@inlinable public func clone() throws -> Badge
+	@inlinable public func clone() throws(CheckError) -> Badge
 	@inlinable public static func == (a: Badge, b: Badge) -> Swift.Bool
 	@inlinable public static func `default`() -> Badge
-	@inlinable public func onOwnThread() throws -> Swift.Bool
+	@inlinable public func onOwnThread() throws(CheckError) -> Swift.Bool
 }
 public protocol FudgedRef: ~Copyable {
 	func _withFudged<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Fudged_ref) throws -> R) throws -> R
@@ -3484,14 +3484,14 @@ extension Ref where T == Fudged {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Fudged {
-	@inlinable public func clone() throws -> Fudged
+	@inlinable public func clone() throws(CheckError) -> Fudged
 }
 extension FudgedRef where Self: ~Copyable {
-	@inlinable public func n() throws -> Swift.UInt64
+	@inlinable public func n() throws(CheckError) -> Swift.UInt64
 }
 public struct Fudged: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Fudged
+	@inlinable public func clone() throws(CheckError) -> Fudged
 	@inlinable public static func new(_ n: Swift.UInt64) -> Fudged
 }
 public protocol PlainRef: ~Copyable {
@@ -3520,25 +3520,25 @@ extension PlainRef where Self: ~Copyable {
 	@inlinable public var nGet: Swift.UInt64 { get }
 }
 extension PlainRefMut where Self: ~Copyable {
-	@inlinable public mutating func nSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func nSet(_ value: Swift.UInt64) throws(CheckError)
 }
 extension PlainRef where Self: ~Copyable {
 	@inlinable public var onGet: Swift.Bool { get }
 }
 extension PlainRefMut where Self: ~Copyable {
-	@inlinable public mutating func onSet(_ value: Swift.Bool) throws
+	@inlinable public mutating func onSet(_ value: Swift.Bool) throws(CheckError)
 }
 extension PlainRef where Self: ~Copyable {
-	@inlinable public func count() throws -> Swift.UInt64
+	@inlinable public func count() throws(CheckError) -> Swift.UInt64
 }
 extension PlainRefMut where Self: ~Copyable {
-	@inlinable public mutating func recount(_ n: Swift.UInt64) throws
+	@inlinable public mutating func recount(_ n: Swift.UInt64) throws(CheckError)
 }
 extension PlainRef where Self: ~Copyable {
-	@inlinable public func steps() throws -> Swift.UInt64
+	@inlinable public func steps() throws(CheckError) -> Swift.UInt64
 }
 extension PlainRef where Self: ~Copyable {
-	@inlinable public func locals() throws -> Swift.UInt32
+	@inlinable public func locals() throws(CheckError) -> Swift.UInt32
 }
 public struct Plain: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3600,13 +3600,13 @@ extension RefMut: GaugeRef, GaugeRefMut where T == Gauge {
 extension GaugeRef where Self: ~Copyable {}
 extension GaugeRefMut where Self: ~Copyable {}
 extension Ref where T == Gauge {
-	@inlinable public func clone() throws -> Gauge
+	@inlinable public func clone() throws(CheckError) -> Gauge
 }
 extension GaugeRef where Self: ~Copyable {
-	@inlinable public func set(_ level: Swift.UInt64) throws
+	@inlinable public func set(_ level: Swift.UInt64) throws(CheckError)
 }
 extension GaugeRef where Self: ~Copyable {
-	@inlinable public func level() throws -> Swift.UInt64
+	@inlinable public func level() throws(CheckError) -> Swift.UInt64
 }
 extension GaugeRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func later() async throws -> Swift.UInt64
@@ -3615,9 +3615,9 @@ extension GaugeRef where Self: ~Copyable {
 	@inlinable nonisolated(nonsending) public func reaches(_ this: Swift.UInt64) async throws -> Swift.Bool
 }
 public struct Gauge: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> Gauge
+	@inlinable public func clone() throws(CheckError) -> Gauge
 	@inlinable public static func new(_ level: Swift.UInt64) -> Gauge
-	@inlinable public consuming func intoLevel() throws -> Swift.UInt64
+	@inlinable public consuming func intoLevel() throws(CheckError) -> Swift.UInt64
 }
 public protocol LatchRef: ~Copyable {
 	func _withLatch<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Latch_ref) throws -> R) throws -> R
@@ -3639,16 +3639,16 @@ extension RefMut: LatchRef, LatchRefMut where T == Latch {
 extension LatchRef where Self: ~Copyable {}
 extension LatchRefMut where Self: ~Copyable {}
 extension Ref where T == Latch {
-	@inlinable public func clone() throws -> Latch
+	@inlinable public func clone() throws(CheckError) -> Latch
 }
 extension LatchRef where Self: ~Copyable {
-	@inlinable public func set(_ value: Swift.UInt32) throws -> Swift.Bool
+	@inlinable public func set(_ value: Swift.UInt32) throws(CheckError) -> Swift.Bool
 }
 extension LatchRef where Self: ~Copyable {
-	@inlinable public func get() throws -> Swift.UInt32?
+	@inlinable public func get() throws(CheckError) -> Swift.UInt32?
 }
 public struct Latch: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> Latch
+	@inlinable public func clone() throws(CheckError) -> Latch
 	@inlinable public static func `default`() -> Latch
 }
 public protocol TokenRef: ~Copyable {
@@ -3671,19 +3671,19 @@ extension RefMut: TokenRef, TokenRefMut where T == Token {
 extension TokenRef where Self: ~Copyable {}
 extension TokenRefMut where Self: ~Copyable {}
 extension Ref where T == Token {
-	@inlinable public func clone() throws -> Token
+	@inlinable public func clone() throws(CheckError) -> Token
 }
 extension TokenRef where Self: ~Copyable {
 	@inlinable public var idGet: Swift.UInt32 { get }
 }
 extension TokenRefMut where Self: ~Copyable {
-	@inlinable public mutating func idSet(_ value: Swift.UInt32) throws
+	@inlinable public mutating func idSet(_ value: Swift.UInt32) throws(CheckError)
 }
 extension TokenRef where Self: ~Copyable {
-	@inlinable public func twice() throws -> UniqueArray<Token>
+	@inlinable public func twice() throws(CheckError) -> UniqueArray<Token>
 }
 public struct Token: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> Token
+	@inlinable public func clone() throws(CheckError) -> Token
 	@inlinable public static func new(_ id: Swift.UInt32) -> Token
 }
 public protocol StackRef: ~Copyable {
@@ -3709,28 +3709,28 @@ extension Ref where T == Stack {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension StackRefMut where Self: ~Copyable {
-	@inlinable public mutating func push(_ item: consuming Counter) throws
+	@inlinable public mutating func push(_ item: consuming Counter) throws(CheckError)
 }
 extension StackRefMut where Self: ~Copyable {
-	@inlinable public mutating func pop() throws -> Counter?
+	@inlinable public mutating func pop() throws(CheckError) -> Counter?
 }
 extension StackRef where Self: ~Copyable {
-	@inlinable public func depth() throws -> Swift.UInt
+	@inlinable public func depth() throws(CheckError) -> Swift.UInt
 }
 extension StackRef where Self: ~Copyable {
-	@inlinable public func depthPastPoint(_ from: Point) throws -> Swift.UInt64
+	@inlinable public func depthPastPoint(_ from: Point) throws(CheckError) -> Swift.UInt64
 }
 extension StackRef where Self: ~Copyable {
-	@inlinable public func depthPastCounter(_ from: borrowing some CounterRef & ~Copyable) throws -> Swift.UInt64
+	@inlinable public func depthPastCounter(_ from: borrowing some CounterRef & ~Copyable) throws(CheckError) -> Swift.UInt64
 }
 extension StackRef where Self: ~Copyable {
-	@inlinable public func depthPastSize(_ from: Size) throws -> Swift.UInt64
+	@inlinable public func depthPastSize(_ from: Size) throws(CheckError) -> Swift.UInt64
 }
 extension StackRef where Self: ~Copyable {
-	@inlinable public func depthPastWrapU32(_ from: WrapU32) throws -> Swift.UInt64
+	@inlinable public func depthPastWrapU32(_ from: WrapU32) throws(CheckError) -> Swift.UInt64
 }
 extension StackRef where Self: ~Copyable {
-	@inlinable public func depthPastPolarPoint(_ from: PolarPoint) throws -> Swift.UInt64
+	@inlinable public func depthPastPolarPoint(_ from: PolarPoint) throws(CheckError) -> Swift.UInt64
 }
 public struct Stack: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3850,10 +3850,10 @@ extension Ref where T == Quantity {
 public struct Quantity: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: borrowing Quantity, b: borrowing Quantity) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
-	@inlinable public static func > (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing Quantity, b: borrowing Quantity) throws(CheckError) -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Quantity, b: borrowing Quantity) throws(CheckError) -> Swift.Bool
+	@inlinable public static func > (a: borrowing Quantity, b: borrowing Quantity) throws(CheckError) -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Quantity, b: borrowing Quantity) throws(CheckError) -> Swift.Bool
 	@inlinable public static func new(_ value: Swift.Int64, _ unit: Swift.Unicode.Scalar) -> Quantity
 }
 #if compiler(>=6.4)
@@ -3884,12 +3884,12 @@ extension Ref where T == Pass {
 public struct Pass: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: borrowing Pass, b: borrowing Pass) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
-	@inlinable public static func > (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing Pass, b: borrowing Pass) throws(CheckError) -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Pass, b: borrowing Pass) throws(CheckError) -> Swift.Bool
+	@inlinable public static func > (a: borrowing Pass, b: borrowing Pass) throws(CheckError) -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Pass, b: borrowing Pass) throws(CheckError) -> Swift.Bool
 	@inlinable public static func new(_ number: Swift.UInt32) -> Pass
-	@inlinable public consuming func redeem() throws -> Swift.UInt32
+	@inlinable public consuming func redeem() throws(CheckError) -> Swift.UInt32
 }
 #if compiler(>=6.4)
 extension Pass: Equatable {}
@@ -3917,17 +3917,17 @@ extension Ref where T == Key {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Key {
-	@inlinable public func clone() throws -> Key
+	@inlinable public func clone() throws(CheckError) -> Key
 }
 extension KeyRef where Self: ~Copyable {
-	@inlinable public func hashOf() throws -> Swift.UInt64
+	@inlinable public func hashOf() throws(CheckError) -> Swift.UInt64
 }
 public struct Key: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Key
+	@inlinable public func clone() throws(CheckError) -> Key
 	@inlinable public static func == (a: borrowing Key, b: borrowing Key) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
-	@inlinable public static func new(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Key
+	@inlinable public static func new(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Key
 }
 #if compiler(>=6.4)
 extension Key: Hashable {}
@@ -3955,16 +3955,16 @@ extension Ref where T == Pinboard {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension PinboardRef where Self: ~Copyable {
-	@inlinable public func post(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws
+	@inlinable public func post(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError)
 }
 extension PinboardRef where Self: ~Copyable {
-	@inlinable public func posts() throws -> Swift.String
+	@inlinable public func posts() throws(CheckError) -> Swift.String
 }
 extension PinboardRef where Self: ~Copyable {
-	@inlinable public func takePosts() throws -> Swift.String
+	@inlinable public func takePosts() throws(CheckError) -> Swift.String
 }
 extension PinboardRefMut where Self: ~Copyable {
-	@inlinable public mutating func clear() throws
+	@inlinable public mutating func clear() throws(CheckError)
 }
 public struct Pinboard: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -3994,25 +3994,25 @@ extension Ref where T == Book {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Book {
-	@inlinable public func clone() throws -> Book
+	@inlinable public func clone() throws(CheckError) -> Book
 }
 extension BookRef where Self: ~Copyable {
-	@inlinable public func title() throws -> Ref<RustStr>
+	@inlinable public func title() throws(CheckError) -> Ref<RustStr>
 }
 extension BookRef where Self: ~Copyable {
-	@inlinable public func pages() throws -> Swift.UInt32
+	@inlinable public func pages() throws(CheckError) -> Swift.UInt32
 }
 extension BookRefMut where Self: ~Copyable {
-	@inlinable public mutating func retitle(_ title: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws
+	@inlinable public mutating func retitle(_ title: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError)
 }
 extension BookRef where Self: ~Copyable {
-	@inlinable public func same(_ other: borrowing some BookRef & ~Copyable) throws -> Swift.Bool
+	@inlinable public func same(_ other: borrowing some BookRef & ~Copyable) throws(CheckError) -> Swift.Bool
 }
 public final class Book: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Book
+	@inlinable public func clone() throws(CheckError) -> Book
 	@inlinable public static func == (a: Book, b: Book) -> Swift.Bool
-	@inlinable public static func new(_ title: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ pages: Swift.UInt32) throws -> Book
+	@inlinable public static func new(_ title: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ pages: Swift.UInt32) throws(CheckError) -> Book
 }
 public protocol UniqueKeyRef: ~Copyable {
 	func _withUniqueKey<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_UniqueKey_ref) throws -> R) throws -> R
@@ -4034,14 +4034,14 @@ extension RefMut: UniqueKeyRef, UniqueKeyRefMut where T == UniqueKey {
 extension UniqueKeyRef where Self: ~Copyable {}
 extension UniqueKeyRefMut where Self: ~Copyable {}
 extension UniqueKeyRef where Self: ~Copyable {
-	@inlinable public func name() throws -> Swift.String
+	@inlinable public func name() throws(CheckError) -> Swift.String
 }
 public struct UniqueKey: ~Copyable, @unchecked Sendable {
 	@inlinable public static func == (a: borrowing UniqueKey, b: borrowing UniqueKey) -> Swift.Bool
-	@inlinable public static func < (a: borrowing UniqueKey, b: borrowing UniqueKey) throws -> Swift.Bool
-	@inlinable public static func <= (a: borrowing UniqueKey, b: borrowing UniqueKey) throws -> Swift.Bool
-	@inlinable public static func > (a: borrowing UniqueKey, b: borrowing UniqueKey) throws -> Swift.Bool
-	@inlinable public static func >= (a: borrowing UniqueKey, b: borrowing UniqueKey) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing UniqueKey, b: borrowing UniqueKey) throws(CheckError) -> Swift.Bool
+	@inlinable public static func <= (a: borrowing UniqueKey, b: borrowing UniqueKey) throws(CheckError) -> Swift.Bool
+	@inlinable public static func > (a: borrowing UniqueKey, b: borrowing UniqueKey) throws(CheckError) -> Swift.Bool
+	@inlinable public static func >= (a: borrowing UniqueKey, b: borrowing UniqueKey) throws(CheckError) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func new(_ name: Swift.String) -> UniqueKey
 }
@@ -4049,7 +4049,7 @@ public struct UniqueKey: ~Copyable, @unchecked Sendable {
 extension UniqueKey: Hashable {}
 #endif
 public final class CopyKey: @unchecked Sendable, Hashable {
-	@inlinable public func clone() throws -> CopyKey
+	@inlinable public func clone() throws(CheckError) -> CopyKey
 	@inlinable public static func == (a: CopyKey, b: CopyKey) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func new(_ id: Swift.UInt32) -> CopyKey
@@ -4074,15 +4074,15 @@ extension RefMut: KeyBagRef, KeyBagRefMut where T == KeyBag {
 extension KeyBagRef where Self: ~Copyable {}
 extension KeyBagRefMut where Self: ~Copyable {}
 extension KeyBagRef where Self: ~Copyable {
-	@inlinable public func keyGet() throws -> Ref<Key>
+	@inlinable public func keyGet() throws(CheckError) -> Ref<Key>
 }
 extension KeyBagRefMut where Self: ~Copyable {
-	@inlinable public mutating func keySet(_ value: consuming Key) throws
+	@inlinable public mutating func keySet(_ value: consuming Key) throws(CheckError)
 }
 public struct KeyBag: ~Copyable, @unchecked Sendable {
 	@inlinable public static func == (a: borrowing KeyBag, b: borrowing KeyBag) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
-	@inlinable public static func new(_ key: consuming Key) throws -> KeyBag
+	@inlinable public static func new(_ key: consuming Key) throws(CheckError) -> KeyBag
 }
 #if compiler(>=6.4)
 extension KeyBag: Hashable {}
@@ -4107,10 +4107,10 @@ extension RefMut: ClashSeedRef, ClashSeedRefMut where T == ClashSeed {
 extension ClashSeedRef where Self: ~Copyable {}
 extension ClashSeedRefMut where Self: ~Copyable {}
 extension ClashSeedRef where Self: ~Copyable {
-	@inlinable public func value() throws -> Swift.UInt32
+	@inlinable public func value() throws(CheckError) -> Swift.UInt32
 }
 extension ClashSeedRef where Self: ~Copyable {
-	@inlinable public func bool() throws -> Swift.Bool
+	@inlinable public func bool() throws(CheckError) -> Swift.Bool
 }
 public struct ClashSeed: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> ClashSeed
@@ -4136,7 +4136,7 @@ extension RefMut: ClashEmptyStringRef, ClashEmptyStringRefMut where T == ClashEm
 extension ClashEmptyStringRef where Self: ~Copyable {}
 extension ClashEmptyStringRefMut where Self: ~Copyable {}
 extension ClashEmptyStringRef where Self: ~Copyable {
-	@inlinable public func isEmpty() throws -> Swift.Bool
+	@inlinable public func isEmpty() throws(CheckError) -> Swift.Bool
 }
 public struct ClashEmptyString: ~Copyable, @unchecked Sendable {}
 public protocol ClashStoreRef: ~Copyable {
@@ -4159,25 +4159,25 @@ extension RefMut: ClashStoreRef, ClashStoreRefMut where T == ClashStore {
 extension ClashStoreRef where Self: ~Copyable {}
 extension ClashStoreRefMut where Self: ~Copyable {}
 extension ClashStoreRef where Self: ~Copyable {
-	@inlinable public func free() throws -> Swift.UInt32
+	@inlinable public func free() throws(CheckError) -> Swift.UInt32
 }
 extension ClashStoreRef where Self: ~Copyable {
-	@inlinable public func close() throws -> Swift.UInt32
+	@inlinable public func close() throws(CheckError) -> Swift.UInt32
 }
 extension ClashStoreRef where Self: ~Copyable {
-	@inlinable public func wait() throws
+	@inlinable public func wait() throws(CheckError)
 }
 extension ClashStoreRef where Self: ~Copyable {
-	@inlinable public func finalize() throws
+	@inlinable public func finalize() throws(CheckError)
 }
 extension ClashStoreRef where Self: ~Copyable {
-	@inlinable public func take(_ ticket: Ticket) throws -> Swift.UInt32
+	@inlinable public func take(_ ticket: Ticket) throws(CheckError) -> Swift.UInt32
 }
 extension ClashStoreRef where Self: ~Copyable {
-	@inlinable public func count() throws -> Swift.UInt32
+	@inlinable public func count() throws(CheckError) -> Swift.UInt32
 }
 extension ClashStoreRef where Self: ~Copyable {
-	@inlinable public func `open`() throws -> Swift.UInt32
+	@inlinable public func `open`() throws(CheckError) -> Swift.UInt32
 }
 public struct ClashStore: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ count: Swift.UInt32) -> ClashStore
@@ -4205,13 +4205,13 @@ extension RefMut: ClashReaderRef, ClashReaderRefMut where T == ClashReader {
 extension ClashReaderRef where Self: ~Copyable {}
 extension ClashReaderRefMut where Self: ~Copyable {}
 extension ClashReaderRefMut where Self: ~Copyable {
-	@inlinable public mutating func readByte() throws -> Swift.UInt8
+	@inlinable public mutating func readByte() throws(CallError<ClashMalformed>) -> Swift.UInt8
 }
 extension ClashReaderRefMut where Self: ~Copyable {
-	@inlinable public mutating func unreadByte() throws
+	@inlinable public mutating func unreadByte() throws(CallError<ClashMalformed>)
 }
 extension ClashReaderRef where Self: ~Copyable {
-	@inlinable public func wait(_ ms: Swift.UInt64) throws
+	@inlinable public func wait(_ ms: Swift.UInt64) throws(CheckError)
 }
 public struct ClashReader: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ bytes: Bytes) -> ClashReader
@@ -4242,20 +4242,20 @@ extension Ref where T == ClashNotch {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == ClashNotch {
-	@inlinable public func clone() throws -> ClashNotch
+	@inlinable public func clone() throws(CheckError) -> ClashNotch
 }
 extension ClashNotchRef where Self: ~Copyable {
-	@inlinable public func count() throws -> Swift.UInt32
+	@inlinable public func count() throws(CheckError) -> Swift.UInt32
 }
 public struct ClashNotch: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> ClashNotch
+	@inlinable public func clone() throws(CheckError) -> ClashNotch
 	@inlinable public static func == (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func < (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
-	@inlinable public static func <= (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
-	@inlinable public static func > (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
-	@inlinable public static func >= (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing ClashNotch, b: borrowing ClashNotch) throws(CheckError) -> Swift.Bool
+	@inlinable public static func <= (a: borrowing ClashNotch, b: borrowing ClashNotch) throws(CheckError) -> Swift.Bool
+	@inlinable public static func > (a: borrowing ClashNotch, b: borrowing ClashNotch) throws(CheckError) -> Swift.Bool
+	@inlinable public static func >= (a: borrowing ClashNotch, b: borrowing ClashNotch) throws(CheckError) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static func `default`() -> ClashNotch
 	@inlinable public static func new(_ count: Swift.UInt32) -> ClashNotch
@@ -4283,10 +4283,10 @@ extension RefMut: TlsSessionRef, TlsSessionRefMut where T == TlsSession {
 extension TlsSessionRef where Self: ~Copyable {}
 extension TlsSessionRefMut where Self: ~Copyable {}
 extension TlsSessionRef where Self: ~Copyable {
-	@inlinable public func alpn() throws -> Swift.String
+	@inlinable public func alpn() throws(CheckError) -> Swift.String
 }
 extension TlsSessionRef where Self: ~Copyable {
-	@inlinable public func lifetime() throws -> TlsPolicyLifetime
+	@inlinable public func lifetime() throws(CheckError) -> TlsPolicyLifetime
 }
 public struct TlsSession: ~Copyable, @unchecked Sendable {}
 public protocol UrlRef: ~Copyable {
@@ -4315,19 +4315,19 @@ extension Ref where T == Url {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension Ref where T == Url {
-	@inlinable public func clone() throws -> Url
+	@inlinable public func clone() throws(CheckError) -> Url
 }
 public struct Url: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Url
+	@inlinable public func clone() throws(CheckError) -> Url
 	@inlinable public static func == (a: borrowing Url, b: borrowing Url) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
-	@inlinable public static func > (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Url, b: borrowing Url) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing Url, b: borrowing Url) throws(CheckError) -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Url, b: borrowing Url) throws(CheckError) -> Swift.Bool
+	@inlinable public static func > (a: borrowing Url, b: borrowing Url) throws(CheckError) -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Url, b: borrowing Url) throws(CheckError) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
-	@inlinable public static func parse(_ input: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Url
+	@inlinable public static func parse(_ input: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CallError<StringError>) -> Url
 }
 #if compiler(>=6.4)
 extension Url: Hashable {}
@@ -4352,14 +4352,14 @@ extension RefMut: JsonRef, JsonRefMut where T == Json {
 extension JsonRef where Self: ~Copyable {}
 extension JsonRefMut where Self: ~Copyable {}
 extension JsonRef where Self: ~Copyable {
-	@inlinable public func toText() throws -> Swift.String
+	@inlinable public func toText() throws(CheckError) -> Swift.String
 }
 public struct Json: ~Copyable, @unchecked Sendable {
-	@inlinable public static func parse(_ input: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Json
+	@inlinable public static func parse(_ input: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CallError<StringError>) -> Json
 }
 public final class Instant: @unchecked Sendable, CustomDebugStringConvertible, Hashable, Comparable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() throws -> Instant
+	@inlinable public func clone() throws(CheckError) -> Instant
 	@inlinable public static func == (a: Instant, b: Instant) -> Swift.Bool
 	@inlinable public static func < (a: Instant, b: Instant) -> Swift.Bool
 	@inlinable public static func <= (a: Instant, b: Instant) -> Swift.Bool
@@ -4393,10 +4393,10 @@ extension Ref where T == IoError {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension IoErrorRef where Self: ~Copyable {
-	@inlinable public func kind() throws -> IoErrorKind
+	@inlinable public func kind() throws(CheckError) -> IoErrorKind
 }
 extension IoErrorRef where Self: ~Copyable {
-	@inlinable public func rawOsError() throws -> Swift.Int32?
+	@inlinable public func rawOsError() throws(CheckError) -> Swift.Int32?
 }
 public final class IoError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
 	@inlinable public var description: Swift.String { get }
@@ -4404,11 +4404,11 @@ public final class IoError: @unchecked Sendable, CustomStringConvertible, Custom
 }
 public struct StdNumParseIntError: ~Copyable, @unchecked Sendable {}
 public struct TlsConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> TlsConfig
+	@inlinable public func clone() throws(CheckError) -> TlsConfig
 }
 public struct TlsCert: ~Copyable, @unchecked Sendable {}
 public struct TlsResolver: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() throws -> TlsResolver
+	@inlinable public func clone() throws(CheckError) -> TlsResolver
 }
 public struct TlsCodec: ~Copyable, @unchecked Sendable {}
 public protocol SpawnedRef: ~Copyable {
@@ -4431,8 +4431,8 @@ extension RefMut: SpawnedRef, SpawnedRefMut where T == Spawned {
 extension SpawnedRef where Self: ~Copyable {}
 extension SpawnedRefMut where Self: ~Copyable {}
 public struct Spawned: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ task: @escaping @Sendable () -> Swift.UInt32) throws -> Spawned
-	@inlinable public consuming func join() throws -> Swift.UInt32
+	@inlinable public static func new(_ task: @escaping @Sendable () -> Swift.UInt32) throws(CheckError) -> Spawned
+	@inlinable public consuming func join() throws(CheckError) -> Swift.UInt32
 }
 public protocol LogThreadRef: ~Copyable {
 	func _withLogThread<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_LogThread_ref) throws -> R) throws -> R
@@ -4454,8 +4454,8 @@ extension RefMut: LogThreadRef, LogThreadRefMut where T == LogThread {
 extension LogThreadRef where Self: ~Copyable {}
 extension LogThreadRefMut where Self: ~Copyable {}
 public struct LogThread: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ log: any Log, _ line: Swift.String) throws -> LogThread
-	@inlinable public consuming func join() throws -> Swift.Bool
+	@inlinable public static func new(_ log: any Log, _ line: Swift.String) throws(CheckError) -> LogThread
+	@inlinable public consuming func join() throws(CheckError) -> Swift.Bool
 }
 public protocol LogKeeperRef: ~Copyable {
 	func _withLogKeeper<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_LogKeeper_ref) throws -> R) throws -> R
@@ -4477,7 +4477,7 @@ extension RefMut: LogKeeperRef, LogKeeperRefMut where T == LogKeeper {
 extension LogKeeperRef where Self: ~Copyable {}
 extension LogKeeperRefMut where Self: ~Copyable {}
 public struct LogKeeper: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ log: any Log) throws -> LogKeeper
+	@inlinable public static func new(_ log: any Log) throws(CheckError) -> LogKeeper
 }
 public protocol PinnedRef: ~Copyable {
 	func _withPinned<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Pinned_ref) throws -> R) throws -> R
@@ -4499,19 +4499,19 @@ extension RefMut: PinnedRef, PinnedRefMut where T == Pinned {
 extension PinnedRef where Self: ~Copyable {}
 extension PinnedRefMut where Self: ~Copyable {}
 extension PinnedRef where Self: ~Copyable {
-	@inlinable public func valueGet() throws -> Swift.UInt64
+	@inlinable public func valueGet() throws(CheckError) -> Swift.UInt64
 }
 extension PinnedRefMut where Self: ~Copyable {
-	@inlinable public mutating func valueSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func valueSet(_ value: Swift.UInt64) throws(CheckError)
 }
 extension PinnedRef where Self: ~Copyable {
-	@inlinable public func tally() throws -> Ref<Tally>
+	@inlinable public func tally() throws(CheckError) -> Ref<Tally>
 }
 extension PinnedRef where Self: ~Copyable {
-	@inlinable public func part() throws -> Ref<Part>
+	@inlinable public func part() throws(CheckError) -> Ref<Part>
 }
 public struct Pinned: ~Copyable {
-	@inlinable public static func new(_ value: Swift.UInt64) throws -> Pinned
+	@inlinable public static func new(_ value: Swift.UInt64) throws(CheckError) -> Pinned
 }
 public protocol GuardedRef: ~Copyable {
 	func _withGuarded<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Guarded_ref) throws -> R) throws -> R
@@ -4533,22 +4533,22 @@ extension RefMut: GuardedRef, GuardedRefMut where T == Guarded {
 extension GuardedRef where Self: ~Copyable {}
 extension GuardedRefMut where Self: ~Copyable {}
 extension GuardedRef where Self: ~Copyable {
-	@inlinable public func nGet() throws -> Swift.UInt64
+	@inlinable public func nGet() throws(CheckError) -> Swift.UInt64
 }
 extension GuardedRef where Self: ~Copyable {
-	@inlinable public func onGet() throws -> Swift.Bool
+	@inlinable public func onGet() throws(CheckError) -> Swift.Bool
 }
 extension GuardedRef where Self: ~Copyable {
-	@inlinable public func count() throws -> Swift.UInt64
+	@inlinable public func count() throws(CheckError) -> Swift.UInt64
 }
 extension GuardedRef where Self: ~Copyable {
-	@inlinable public func steps() throws -> Swift.UInt64
+	@inlinable public func steps() throws(CheckError) -> Swift.UInt64
 }
 extension GuardedRef where Self: ~Copyable {
-	@inlinable public func locals() throws -> Swift.UInt32
+	@inlinable public func locals() throws(CheckError) -> Swift.UInt32
 }
 public struct Guarded: ~Copyable, @unchecked Sendable {
-	@inlinable public static func new(_ n: Swift.UInt64) throws -> Guarded
+	@inlinable public static func new(_ n: Swift.UInt64) throws(CheckError) -> Guarded
 }
 public protocol BarrierRef: ~Copyable {
 	func _withBarrier<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Barrier_ref) throws -> R) throws -> R
@@ -4570,11 +4570,11 @@ extension RefMut: BarrierRef, BarrierRefMut where T == Barrier {
 extension BarrierRef where Self: ~Copyable {}
 extension BarrierRefMut where Self: ~Copyable {}
 extension BarrierRef where Self: ~Copyable {
-	@inlinable public func `open`() throws
+	@inlinable public func `open`() throws(CheckError)
 }
 public struct Barrier: ~Copyable, @unchecked Sendable {
-	@inlinable public static func `default`() throws -> Barrier
-	@inlinable public static func new() throws -> Barrier
+	@inlinable public static func `default`() throws(CheckError) -> Barrier
+	@inlinable public static func new() throws(CheckError) -> Barrier
 }
 public protocol HookedRef: ~Copyable {
 	func _withHooked<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Hooked_ref) throws -> R) throws -> R
@@ -4599,18 +4599,18 @@ extension Ref where T == Hooked {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension HookedRef where Self: ~Copyable {
-	@inlinable public func nGet() throws -> Swift.UInt64
+	@inlinable public func nGet() throws(CheckError) -> Swift.UInt64
 }
 extension HookedRefMut where Self: ~Copyable {
-	@inlinable public mutating func nSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func nSet(_ value: Swift.UInt64) throws(CheckError)
 }
 extension HookedRef where Self: ~Copyable {
-	@inlinable public func count() throws -> Swift.UInt64
+	@inlinable public func count() throws(CheckError) -> Swift.UInt64
 }
 public struct Hooked: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: borrowing Hooked, b: borrowing Hooked) -> Swift.Bool
-	@inlinable public static func new(_ n: Swift.UInt64) throws -> Hooked
+	@inlinable public static func new(_ n: Swift.UInt64) throws(CheckError) -> Hooked
 }
 #if compiler(>=6.4)
 extension Hooked: Equatable {}
@@ -4638,15 +4638,15 @@ extension Ref where T == Forged {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension ForgedRef where Self: ~Copyable {
-	@inlinable public func nGet() throws -> Swift.UInt64
+	@inlinable public func nGet() throws(CheckError) -> Swift.UInt64
 }
 extension ForgedRefMut where Self: ~Copyable {
-	@inlinable public mutating func nSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func nSet(_ value: Swift.UInt64) throws(CheckError)
 }
 public struct Forged: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: borrowing Forged, b: borrowing Forged) -> Swift.Bool
-	@inlinable public static func new(_ n: Swift.UInt64) throws -> Forged
+	@inlinable public static func new(_ n: Swift.UInt64) throws(CheckError) -> Forged
 }
 #if compiler(>=6.4)
 extension Forged: Equatable {}
@@ -4674,10 +4674,10 @@ extension Ref where T == Part {
 	@inlinable public var debugDescription: Swift.String { get }
 }
 extension PartRef where Self: ~Copyable {
-	@inlinable public func valueGet() throws -> Swift.UInt64
+	@inlinable public func valueGet() throws(CheckError) -> Swift.UInt64
 }
 extension PartRefMut where Self: ~Copyable {
-	@inlinable public mutating func valueSet(_ value: Swift.UInt64) throws
+	@inlinable public mutating func valueSet(_ value: Swift.UInt64) throws(CheckError)
 }
 public struct Part: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -4762,50 +4762,50 @@ public let URL: Swift.UInt64
 public let WORD: Swift.UInt
 #endif
 @inlinable public func hasText(_ note: Note) -> Swift.Bool
-@inlinable public func marked(_ apiMarked: Mark) throws -> Swift.UInt64
+@inlinable public func marked(_ apiMarked: Mark) throws(CheckError) -> Swift.UInt64
 @inlinable public func reading(_ n: Swift.UInt32) -> Reading?
 @inlinable public func readingDebug(_ n: Swift.UInt32) -> Swift.String
 @inlinable public func readingEcho(_ reading: Reading?) -> Reading?
-@inlinable public func readingBump(_ reading: inout RefMut<RustValue_api_option_Reading>) throws
+@inlinable public func readingBump(_ reading: inout RefMut<RustValue_api_option_Reading>) throws(CheckError)
 @inlinable nonisolated(nonsending) public func afterCounter(_ counter: borrowing some CounterRef & ~Copyable, _ first: @escaping @Sendable () async -> Void) async throws -> Swift.UInt64
 @inlinable public func advance(_ stage: Stage) -> Stage
-@inlinable public func namesSorted(_ named: consuming Tuple2<Counter, [Swift.UInt32: Swift.String]>) throws -> Tuple2<Counter, [(Swift.UInt32, Swift.String)]>
-@inlinable public func namesListed(_ named: consuming Tuple2<Counter, [(Swift.UInt32, Swift.String)]>?) throws -> Tuple2<Counter, [(Swift.UInt32, Swift.String)]>?
-@inlinable public func regroup(_ outer: consuming Tuple2<Counter, Tuple2<Counter, Swift.UInt32>>) throws -> Tuple3<Swift.UInt32, Tuple2<Swift.UInt32, Counter>, Counter>
-@inlinable public func only(_ counter: consuming Counter) throws -> Counter
+@inlinable public func namesSorted(_ named: consuming Tuple2<Counter, [Swift.UInt32: Swift.String]>) throws(CheckError) -> Tuple2<Counter, [(Swift.UInt32, Swift.String)]>
+@inlinable public func namesListed(_ named: consuming Tuple2<Counter, [(Swift.UInt32, Swift.String)]>?) throws(CheckError) -> Tuple2<Counter, [(Swift.UInt32, Swift.String)]>?
+@inlinable public func regroup(_ outer: consuming Tuple2<Counter, Tuple2<Counter, Swift.UInt32>>) throws(CheckError) -> Tuple3<Swift.UInt32, Tuple2<Swift.UInt32, Counter>, Counter>
+@inlinable public func only(_ counter: consuming Counter) throws(CheckError) -> Counter
 @inlinable public func widths(_ n: Swift.UInt64) -> (Swift.UInt8, Swift.Int16, Swift.UInt32, Swift.UInt64)
-@inlinable public func divide(_ a: Swift.UInt64, _ b: Swift.UInt64) throws -> (Swift.UInt64, Swift.UInt64)
-@inlinable public func corner(_ unit: Swift.Bool) throws -> (Swift.UInt32, Swift.UInt32)
+@inlinable public func divide(_ a: Swift.UInt64, _ b: Swift.UInt64) throws(Error) -> (Swift.UInt64, Swift.UInt64)
+@inlinable public func corner(_ unit: Swift.Bool) throws(Error) -> (Swift.UInt32, Swift.UInt32)
 @inlinable nonisolated(nonsending) public func cornerLater() async throws -> (Swift.UInt32, Swift.UInt32)
 @inlinable public func spread(_ n: Swift.UInt64) -> (Swift.UInt8, Swift.Int16, Swift.UInt32, Swift.UInt64)?
-@inlinable public func find(_ haystack: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ needle: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws -> (Swift.UInt, Swift.UInt)?
-@inlinable public func rows(_ points: borrowing some View_api_slice_Point_arg & ~Copyable & ~Escapable) throws -> [(Swift.String, Shape, Point)]
-@inlinable public func port(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.UInt16
+@inlinable public func find(_ haystack: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ needle: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws(CheckError) -> (Swift.UInt, Swift.UInt)?
+@inlinable public func rows(_ points: borrowing some View_api_slice_Point_arg & ~Copyable & ~Escapable) throws(CheckError) -> [(Swift.String, Shape, Point)]
+@inlinable public func port(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CallError<StringError>) -> Swift.UInt16
 @inlinable public func span(_ start: Swift.UInt32, _ end: Swift.UInt32) -> Swift.UInt32
-@inlinable public func halves(_ span: borrowing some View_api_Span_arg & ~Copyable & ~Escapable) throws -> ((Swift.UInt32, Swift.UInt32), (Swift.UInt32, Swift.UInt32))
+@inlinable public func halves(_ span: borrowing some View_api_Span_arg & ~Copyable & ~Escapable) throws(CheckError) -> ((Swift.UInt32, Swift.UInt32), (Swift.UInt32, Swift.UInt32))
 @inlinable public func doubled(_ value: Swift.UInt32??) -> Swift.UInt32??
 @inlinable public func title(_ formal: Swift.Bool) -> Swift.String?
-@inlinable public func named(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.String?
-@inlinable public func lentBack(_ value: borrowing Ref<RustValue_api_tuple_vec_u8>) throws -> Ref<RustValue_api_tuple_vec_u8>
+@inlinable public func named(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.String?
+@inlinable public func lentBack(_ value: borrowing Ref<RustValue_api_tuple_vec_u8>) throws(CheckError) -> Ref<RustValue_api_tuple_vec_u8>
 @inlinable public func boxedTuple(_ bytes: Bytes) -> Bytes
 @inlinable public func swapped(_ pair: (Swift.String, Swift.UInt32)) -> (Swift.UInt32, Swift.String)
-@inlinable public func lasting(_ draft: borrowing Draft) throws -> Swift.Bool
-@inlinable public func stored(_ receipt: consuming Receipt) throws -> Swift.UInt32
-@inlinable public func tallied(_ receipt: consuming Receipt) throws -> Swift.UInt32
-@inlinable public func summedUpReceipt(_ totaled: consuming Receipt) throws -> Swift.UInt32
-@inlinable public func erased(_ receipt: consuming Receipt) throws -> Swift.UInt32
-@inlinable public func longer(_ a: consuming Name, _ b: borrowing some NameRef & ~Copyable) throws -> Name
+@inlinable public func lasting(_ draft: borrowing Draft) throws(CheckError) -> Swift.Bool
+@inlinable public func stored(_ receipt: consuming Receipt) throws(CheckError) -> Swift.UInt32
+@inlinable public func tallied(_ receipt: consuming Receipt) throws(CheckError) -> Swift.UInt32
+@inlinable public func summedUpReceipt(_ totaled: consuming Receipt) throws(CheckError) -> Swift.UInt32
+@inlinable public func erased(_ receipt: consuming Receipt) throws(CheckError) -> Swift.UInt32
+@inlinable public func longer(_ a: consuming Name, _ b: borrowing some NameRef & ~Copyable) throws(CheckError) -> Name
 @inlinable public func unnamed() -> Name
 @inlinable public func total(_ range: RangeU64) -> Swift.UInt64
 @inlinable public func reach(_ start: Swift.UInt32, _ end: Swift.UInt32) -> Swift.UInt32
 @inlinable public func scaled(_ v: U128, _ by: Swift.UInt64) -> U128?
 @inlinable public func pair() -> Batch2
-@inlinable public func drain4(_ batch: inout some BatchRefMut & ~Copyable) throws -> Swift.UInt64
-@inlinable public func drain2(_ batch: inout some Batch2RefMut & ~Copyable) throws -> Swift.UInt64
-@inlinable public func capacities44(_ a: borrowing some BatchRef & ~Copyable, _ b: borrowing some BatchRef & ~Copyable) throws -> Swift.UInt
-@inlinable public func capacities42(_ a: borrowing some BatchRef & ~Copyable, _ b: borrowing some Batch2Ref & ~Copyable) throws -> Swift.UInt
-@inlinable public func capacities24(_ a: borrowing some Batch2Ref & ~Copyable, _ b: borrowing some BatchRef & ~Copyable) throws -> Swift.UInt
-@inlinable public func capacities22(_ a: borrowing some Batch2Ref & ~Copyable, _ b: borrowing some Batch2Ref & ~Copyable) throws -> Swift.UInt
+@inlinable public func drain4(_ batch: inout some BatchRefMut & ~Copyable) throws(CheckError) -> Swift.UInt64
+@inlinable public func drain2(_ batch: inout some Batch2RefMut & ~Copyable) throws(CheckError) -> Swift.UInt64
+@inlinable public func capacities44(_ a: borrowing some BatchRef & ~Copyable, _ b: borrowing some BatchRef & ~Copyable) throws(CheckError) -> Swift.UInt
+@inlinable public func capacities42(_ a: borrowing some BatchRef & ~Copyable, _ b: borrowing some Batch2Ref & ~Copyable) throws(CheckError) -> Swift.UInt
+@inlinable public func capacities24(_ a: borrowing some Batch2Ref & ~Copyable, _ b: borrowing some BatchRef & ~Copyable) throws(CheckError) -> Swift.UInt
+@inlinable public func capacities22(_ a: borrowing some Batch2Ref & ~Copyable, _ b: borrowing some Batch2Ref & ~Copyable) throws(CheckError) -> Swift.UInt
 @inlinable nonisolated(nonsending) public func fill4(_ batch: inout some BatchRefMut & ~Copyable, _ v: Swift.UInt32) async throws -> [Swift.UInt32]
 @inlinable nonisolated(nonsending) public func fill2(_ batch: inout some Batch2RefMut & ~Copyable, _ v: Swift.UInt32) async throws -> [Swift.UInt32]
 @inlinable public func widen(_ range: RangeU64, _ by: Swift.UInt64) -> RangeU64
@@ -4814,21 +4814,21 @@ public let WORD: Swift.UInt
 @inlinable public func count(_ range: BoundsU64) -> Swift.UInt
 @inlinable public func end(_ limit: Swift.UInt64) -> BoundU64
 @inlinable public func ends(_ limit: Swift.UInt64) -> (BoundU64, BoundU64)
-@inlinable public func below(_ n: Swift.UInt64, _ limit: Swift.UInt64) throws -> Swift.UInt64
+@inlinable public func below(_ n: Swift.UInt64, _ limit: Swift.UInt64) throws(BoundsU64Error) -> Swift.UInt64
 @inlinable nonisolated(nonsending) public func drive(_ start: Moment, _ poll: @escaping @Sendable (Moment, borrowing Waiter) throws -> Moment?) async throws -> Swift.String
 @inlinable public func made(_ n: Swift.UInt32, _ make: @Sendable (Swift.UInt32) -> Swift.String) -> Swift.String
 @inlinable public func tickets(_ entries: [(Swift.String, Ticket)]) -> [(Swift.String, Ticket)]
 @inlinable public func reissue(_ ticket: Ticket, _ swap: @Sendable (Ticket) -> Ticket) -> Ticket
 @inlinable public func reissueLent(_ ticket: Ticket, _ swap: @Sendable (Ticket) -> Ticket) -> Ticket
-@inlinable public func seat(_ mark: Mark, _ row: Swift.UInt32) throws -> Seat
-@inlinable public func admit(_ entry: consuming Tuple4<Counter, Mark, Seat, Choice>) throws -> Swift.UInt64
-@inlinable public func choose(_ choice: Choice) throws -> Swift.UInt64
-@inlinable public func heft(_ marked: (Mark, Bytes), _ lent: borrowing Ref<Parcel>, _ moved: consuming Tuple2<Counter, Bytes>) throws -> Swift.UInt64
-@inlinable public func spend(_ e: consuming Counter, _ it: consuming Counter) throws -> Swift.UInt64
+@inlinable public func seat(_ mark: Mark, _ row: Swift.UInt32) throws(CheckError) -> Seat
+@inlinable public func admit(_ entry: consuming Tuple4<Counter, Mark, Seat, Choice>) throws(CheckError) -> Swift.UInt64
+@inlinable public func choose(_ choice: Choice) throws(CheckError) -> Swift.UInt64
+@inlinable public func heft(_ marked: (Mark, Bytes), _ lent: borrowing Ref<Parcel>, _ moved: consuming Tuple2<Counter, Bytes>) throws(CheckError) -> Swift.UInt64
+@inlinable public func spend(_ e: consuming Counter, _ it: consuming Counter) throws(CallError<StringError>) -> Swift.UInt64
 @inlinable public func isKept(_ status: Status) -> Swift.Bool
-@inlinable public func attempt(_ check: @Sendable () throws -> Void) throws
-@inlinable public func tail(_ file: inout some SeekableReader, _ len: Swift.UInt64) throws -> (Bytes, Swift.UInt64)
-@inlinable public func seekTo(_ file: inout some SeekableReader, _ at: Swift.UInt64) throws -> Swift.UInt64
+@inlinable public func attempt(_ check: @Sendable () throws -> Void) throws(StringError)
+@inlinable public func tail(_ file: inout some SeekableReader, _ len: Swift.UInt64) throws(IoError) -> (Bytes, Swift.UInt64)
+@inlinable public func seekTo(_ file: inout some SeekableReader, _ at: Swift.UInt64) throws(IoError) -> Swift.UInt64
 @inlinable nonisolated(nonsending) public func halved(_ n: Swift.UInt32) async throws -> Swift.UInt32?
 @inlinable nonisolated(nonsending) public func yielded(_ value: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func after(_ first: @escaping @Sendable () async -> Void, _ value: Swift.UInt32) async throws -> Swift.UInt32
@@ -4851,10 +4851,10 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func consume(_ future: @escaping @Sendable () async -> Void) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func within<T: Sendable>(_ polls: Swift.UInt32, _ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable nonisolated(nonsending) public func withinAt<T: Sendable>(_ now: Stamp, _ deadline: Stamp, _ future: @escaping @Sendable () async throws -> T) async throws -> T
-@inlinable public func past(_ at: Stamp, _ deadline: Stamp) throws -> Stamp
-@inlinable public func odd(_ n: Swift.UInt32) throws -> Swift.UInt32
-@inlinable public func momentAt(_ ticks: Swift.UInt64, _ rate: Swift.UInt64) throws -> Moment
-@inlinable public func stampAt(_ millis: Swift.UInt64) throws -> Stamp
+@inlinable public func past(_ at: Stamp, _ deadline: Stamp) throws(Stamp) -> Stamp
+@inlinable public func odd(_ n: Swift.UInt32) throws(U32Error) -> Swift.UInt32
+@inlinable public func momentAt(_ ticks: Swift.UInt64, _ rate: Swift.UInt64) throws(StringError) -> Moment
+@inlinable public func stampAt(_ millis: Swift.UInt64) throws(StringError) -> Stamp
 @inlinable public func shifted(_ moment: Moment, _ shift: @Sendable (Moment) -> Moment) -> Moment
 @inlinable public func jvmSum(_ field: JvmField, _ method: JvmStatic, _ opt: OptIn) -> Swift.UInt32
 @inlinable public func clockedAfter(_ clocked: Clocked, _ ticks: Swift.UInt64) -> Clocked
@@ -4863,23 +4863,23 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func counted(_ n: Swift.UInt32, _ count: @Sendable (Swift.UInt32) -> Void) async throws -> Swift.UInt32
 @inlinable public func filter(_ lines: Bytes, _ keep: @Sendable (Swift.UInt8, Swift.String) -> Swift.Bool) -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func logLater(_ log: any Log) async throws -> Swift.Bool
-@inlinable public func logCounts(_ log: any Log, _ level: Swift.UInt8, _ counter: borrowing some CounterRef & ~Copyable, _ more: consuming UniqueArray<Counter>) throws -> Swift.UInt32
+@inlinable public func logCounts(_ log: any Log, _ level: Swift.UInt8, _ counter: borrowing some CounterRef & ~Copyable, _ more: consuming UniqueArray<Counter>) throws(CheckError) -> Swift.UInt32
 @inlinable public func onFirstThread() -> Swift.Bool
 @inlinable public func localsDropped() -> Swift.UInt32
-@inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws -> Swift.Bool
-@inlinable public func badgesHeld(_ badges: [Badged]?) throws -> Swift.UInt32?
-@inlinable public func badgedFill(_ slot: inout Badged?) throws -> Swift.Bool
-@inlinable public func localByBadges(_ badges: [Badged]) throws -> Local
-@inlinable public func localByBadging(_ badging: Badging) throws -> Local
-@inlinable public func localByMaybe(_ maybe: MaybeBadged) throws -> Local
-@inlinable public func localByPair(_ pair: (Swift.UInt32, Badge?)) throws -> Local
-@inlinable public func fudgedSlice() throws -> Ref<RustValue_api_slice_Fudged>
-@inlinable public func localOrNew() throws -> Local
-@inlinable public func localOrNew(local: borrowing Local) throws -> Local
+@inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws(CheckError) -> Swift.Bool
+@inlinable public func badgesHeld(_ badges: [Badged]?) throws(CheckError) -> Swift.UInt32?
+@inlinable public func badgedFill(_ slot: inout Badged?) throws(CheckError) -> Swift.Bool
+@inlinable public func localByBadges(_ badges: [Badged]) throws(CheckError) -> Local
+@inlinable public func localByBadging(_ badging: Badging) throws(CheckError) -> Local
+@inlinable public func localByMaybe(_ maybe: MaybeBadged) throws(CheckError) -> Local
+@inlinable public func localByPair(_ pair: (Swift.UInt32, Badge?)) throws(CheckError) -> Local
+@inlinable public func fudgedSlice() throws(CheckError) -> Ref<RustValue_api_slice_Fudged>
+@inlinable public func localOrNew() throws(CheckError) -> Local
+@inlinable public func localOrNew(local: borrowing Local) throws(CheckError) -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater(local: borrowing Local) async throws -> Local
-@inlinable public func bumpEither(_ second: borrowing some LocalRef & ~Copyable) throws -> Swift.UInt32
-@inlinable public func bumpEither(first: borrowing Local, _ second: borrowing some LocalRef & ~Copyable) throws -> Swift.UInt32
+@inlinable public func bumpEither(_ second: borrowing some LocalRef & ~Copyable) throws(CheckError) -> Swift.UInt32
+@inlinable public func bumpEither(first: borrowing Local, _ second: borrowing some LocalRef & ~Copyable) throws(CheckError) -> Swift.UInt32
 @inlinable public func withLocal(_ f: @Sendable (borrowing Local) -> Swift.UInt32) -> Swift.UInt32
 @inlinable public func withMark(_ mark: Swift.UInt32, _ f: @Sendable () -> Swift.UInt32) -> Swift.UInt32
 @inlinable public func threadMark() -> Swift.UInt32
@@ -4888,40 +4888,40 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func localLater(_ n: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func foundLater(_ n: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func pollTripled(_ n: Swift.UInt32) async throws -> Swift.UInt32
-@inlinable public func watch(_ gauge: borrowing some GaugeRef & ~Copyable, _ watch: @Sendable (borrowing Gauge) -> Swift.UInt64) throws -> Swift.UInt64
+@inlinable public func watch(_ gauge: borrowing some GaugeRef & ~Copyable, _ watch: @Sendable (borrowing Gauge) -> Swift.UInt64) throws(CheckError) -> Swift.UInt64
 @inlinable public func tokenBytes(_ id: Swift.UInt32, _ len: Swift.UInt32) -> Bytes
 @inlinable public func tokenSlice(_ id: Swift.UInt32, _ len: Swift.UInt32, _ of: Swift.UInt32) -> Bytes
 @inlinable public func byteFields(_ full: Swift.Bool) -> ByteFields
-@inlinable public func checkFields(_ value: ByteFields, _ borrowed: borrowing some View_api_ByteFields_arg & ~Copyable & ~Escapable, _ batch: [ByteFields], _ slice: borrowing some View_api_slice_ByteFields_arg & ~Copyable & ~Escapable) throws -> Swift.UInt
+@inlinable public func checkFields(_ value: ByteFields, _ borrowed: borrowing some View_api_ByteFields_arg & ~Copyable & ~Escapable, _ batch: [ByteFields], _ slice: borrowing some View_api_slice_ByteFields_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.UInt
 @inlinable public func readField(_ read: @Sendable (Bytes, Option<Bytes>?) -> Swift.UInt) -> Swift.UInt
 @inlinable public func callPacket(_ make: @Sendable () -> Packet) -> Swift.UInt
 @inlinable public func callParcel(_ make: @Sendable () -> Parcel) -> Swift.UInt64
 @inlinable public func callBatch(_ make: @escaping @Sendable (Swift.UInt32) throws -> PacketBatch?) -> Swift.UInt
 @inlinable nonisolated(nonsending) public func returnPacket(_ make: @escaping @Sendable () async -> Packet) async throws -> Swift.UInt
 @inlinable public func nextPacket(_ packet: Packet) -> Packet
-@inlinable public func fingerprint(_ hex: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> ArrayU8x4
+@inlinable public func fingerprint(_ hex: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CallError<StringError>) -> ArrayU8x4
 @inlinable public func dropped() -> Swift.UInt32
-@inlinable public func bumpBoth(_ a: borrowing some TallyRef & ~Copyable, _ b: borrowing some TallyRef & ~Copyable) throws -> Swift.UInt32
+@inlinable public func bumpBoth(_ a: borrowing some TallyRef & ~Copyable, _ b: borrowing some TallyRef & ~Copyable) throws(CheckError) -> Swift.UInt32
 @inlinable public func offset(_ by: @Sendable () -> Swift.UInt32, _ byData: Swift.UInt32) -> Swift.UInt32
 @inlinable public func shift(_ by: @Sendable () -> Swift.UInt32, _ cBy: Swift.UInt32) -> Swift.UInt32
 @inlinable public func walk(_ steps: Swift.UInt64, _ visit: @Sendable (borrowing Cursor) -> Swift.UInt64) -> Swift.UInt64
 @inlinable public func each(_ steps: Swift.UInt32, _ visit: @Sendable (Swift.UInt32) -> Void) -> Swift.UInt32
-@inlinable public func peek(_ tally: borrowing some TallyRef & ~Copyable, _ peek: @Sendable (borrowing Tally) -> Swift.UInt32) throws -> Swift.UInt32
-@inlinable public func len(_ payload: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws -> Swift.UInt
+@inlinable public func peek(_ tally: borrowing some TallyRef & ~Copyable, _ peek: @Sendable (borrowing Tally) -> Swift.UInt32) throws(CheckError) -> Swift.UInt32
+@inlinable public func len(_ payload: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.UInt
 @inlinable public func hex(_ payload: Bytes) -> Swift.String
 @inlinable public func timedHex(_ payload: Bytes) -> Swift.String
-@inlinable public func sampleHex(_ sample: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws -> Swift.String
+@inlinable public func sampleHex(_ sample: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.String
 @inlinable public func queuedHex(_ queued: Bytes) -> Swift.String
 @inlinable public func tickName(_ tick: Label) -> Swift.String
 @inlinable public func rootedName(_ rooted: Label) -> Swift.String
-@inlinable public func storedText(_ stored: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.String
+@inlinable public func storedText(_ stored: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.String
 @inlinable public func layerName(_ layer: Label) -> Swift.String
 @inlinable public func greet(_ name: Swift.String, _ shape: Shape) -> Swift.String
-@inlinable public func describe(_ event: borrowing Ref<Event>) throws -> Swift.String
+@inlinable public func describe(_ event: borrowing Ref<Event>) throws(CheckError) -> Swift.String
 @inlinable public func tag(_ size: Size, _ tag: Swift.UInt8) -> PairSizeU8
 @inlinable public func cross(_ left: LeftRightU8, _ right: RightLeftU8) -> Swift.UInt8
 @inlinable public func keptPoint(_ from: Point) -> Swift.UInt64
-@inlinable public func keptCounter(_ from: consuming Counter) throws -> Swift.UInt64
+@inlinable public func keptCounter(_ from: consuming Counter) throws(CheckError) -> Swift.UInt64
 @inlinable public func keptSize(_ from: Size) -> Swift.UInt64
 @inlinable public func keptWrapU32(_ from: WrapU32) -> Swift.UInt64
 @inlinable public func keptPolarPoint(_ from: PolarPoint) -> Swift.UInt64
@@ -4939,98 +4939,98 @@ public let WORD: Swift.UInt
 @inlinable public func wind(_ whole: PolarTurn, _ part: Polar_Turn) -> Swift.UInt32
 @inlinable public func area(_ size: Size) -> Swift.UInt64
 @inlinable public func seedsPointPoint(_ from: Point) -> Swift.UInt64
-@inlinable public func seedsPointCounter(_ from: borrowing some CounterRef & ~Copyable) throws -> Swift.UInt64
+@inlinable public func seedsPointCounter(_ from: borrowing some CounterRef & ~Copyable) throws(CheckError) -> Swift.UInt64
 @inlinable public func seedsPointSize(_ from: Size) -> Swift.UInt64
 @inlinable public func seedsPointWrapU32(_ from: WrapU32) -> Swift.UInt64
 @inlinable public func seedsPointPolarPoint(_ from: PolarPoint) -> Swift.UInt64
 @inlinable public func seedsCounterPoint(_ from: Point) -> Swift.UInt64
-@inlinable public func seedsCounterCounter(_ from: borrowing some CounterRef & ~Copyable) throws -> Swift.UInt64
+@inlinable public func seedsCounterCounter(_ from: borrowing some CounterRef & ~Copyable) throws(CheckError) -> Swift.UInt64
 @inlinable public func seedsCounterSize(_ from: Size) -> Swift.UInt64
 @inlinable public func seedsCounterWrapU32(_ from: WrapU32) -> Swift.UInt64
 @inlinable public func seedsCounterPolarPoint(_ from: PolarPoint) -> Swift.UInt64
-@inlinable public func grow(_ area: borrowing some AreaRef & ~Copyable, _ by: Swift.UInt32) throws -> Area
+@inlinable public func grow(_ area: borrowing some AreaRef & ~Copyable, _ by: Swift.UInt32) throws(CheckError) -> Area
 @inlinable public func wide(_ value: Swift.UInt32) -> SlotU32
-@inlinable public func host(_ url: borrowing some UrlRef & ~Copyable) throws -> Swift.String?
-@inlinable public func resolve(_ base: consuming Url, _ path: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Url
+@inlinable public func host(_ url: borrowing some UrlRef & ~Copyable) throws(CheckError) -> Swift.String?
+@inlinable public func resolve(_ base: consuming Url, _ path: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CallError<StringError>) -> Url
 @inlinable public func ports(_ addrs: [SocketAddr]) -> [Swift.UInt16]
 @inlinable public func doubledTtl(_ ttl: RustDuration) -> RustDuration
-@inlinable public func file(_ dir: PathBuf, _ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> PathBuf
+@inlinable public func file(_ dir: PathBuf, _ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> PathBuf
 @inlinable public func stray() -> PathBuf
 @inlinable public func visitStray(_ visit: @Sendable (PathBuf) -> Void)
 @inlinable public func nextChar(_ c: Swift.Unicode.Scalar) -> Swift.Unicode.Scalar?
 @inlinable public func extended(_ duration: RustDuration, _ by: RustDuration) -> RustDuration?
 @inlinable public func parents(_ paths: [PathBuf]) -> [PathBuf?]
-@inlinable public func words(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> [Swift.String]
+@inlinable public func words(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> [Swift.String]
 @inlinable public func sentence(_ words: [Swift.String]?) -> Swift.String
 @inlinable public func putNumber(_ value: Swift.UInt32, _ buf: inout Bytes)
 @inlinable public func secondLater(_ w235: RustDuration) -> RustDuration
-@inlinable public func digit(_ r: inout Bytes) throws -> Swift.UInt8
-@inlinable public func pushCounted(_ entry: inout RefMut<RustValue_api_tuple_vec_u8_u32>, _ byte: Swift.UInt8) throws -> Swift.UInt32
-@inlinable public func nudge(_ point: inout RefMut<Point>, _ by: Swift.Int32) throws
-@inlinable public func nudgeBy(_ point: inout RefMut<Point>, _ refusal: borrowing some RefusalRef & ~Copyable) throws
-@inlinable public func secure(_ alpn: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> TlsConfig
-@inlinable public func alpn(_ config: consuming TlsConfig) throws -> Swift.String
-@inlinable public func alpnLent(_ config: borrowing TlsConfig) throws -> Swift.String
-@inlinable public func certify(_ der: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws -> TlsCert
+@inlinable public func digit(_ r: inout Bytes) throws(Error) -> Swift.UInt8
+@inlinable public func pushCounted(_ entry: inout RefMut<RustValue_api_tuple_vec_u8_u32>, _ byte: Swift.UInt8) throws(CheckError) -> Swift.UInt32
+@inlinable public func nudge(_ point: inout RefMut<Point>, _ by: Swift.Int32) throws(CheckError)
+@inlinable public func nudgeBy(_ point: inout RefMut<Point>, _ refusal: borrowing some RefusalRef & ~Copyable) throws(CheckError)
+@inlinable public func secure(_ alpn: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> TlsConfig
+@inlinable public func alpn(_ config: consuming TlsConfig) throws(CheckError) -> Swift.String
+@inlinable public func alpnLent(_ config: borrowing TlsConfig) throws(CheckError) -> Swift.String
+@inlinable public func certify(_ der: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws(CheckError) -> TlsCert
 @inlinable nonisolated(nonsending) public func byteLen(_ bytes: borrowing Ref<RustSliceU8>) async throws -> Swift.UInt
-@inlinable public func certLen(_ cert: borrowing TlsCert) throws -> Swift.UInt
-@inlinable public func certDer(_ cert: consuming TlsCert) throws -> Bytes
-@inlinable public func chainLen(_ chain: consuming UniqueArray<TlsCert>) throws -> Swift.UInt
-@inlinable public func verify(_ cert: borrowing TlsCert) throws -> Swift.UInt32
-@inlinable public func parseCert(_ text: borrowing Ref<RustStr>) throws -> Swift.UInt32
+@inlinable public func certLen(_ cert: borrowing TlsCert) throws(CheckError) -> Swift.UInt
+@inlinable public func certDer(_ cert: consuming TlsCert) throws(CheckError) -> Bytes
+@inlinable public func chainLen(_ chain: consuming UniqueArray<TlsCert>) throws(CheckError) -> Swift.UInt
+@inlinable public func verify(_ cert: borrowing TlsCert) throws(CallError<StringError>) -> Swift.UInt32
+@inlinable public func parseCert(_ text: borrowing Ref<RustStr>) throws(CallError<StringError>) -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func parseLater(_ text: borrowing Ref<RustStr>) async throws -> Swift.UInt32
-@inlinable public func resolver(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> TlsResolver
-@inlinable public func resolved(_ resolver: consuming TlsResolver) throws -> Swift.String
-@inlinable public func failure(_ message: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> IoError
-@inlinable public func failureMessage(_ error: borrowing some IoErrorRef & ~Copyable) throws -> Swift.String
-@inlinable public func failureKind(_ error: IoError) throws -> Swift.String
-@inlinable public func failureCode(_ error: IoError) throws -> Swift.Int32?
-@inlinable public func attemptIo(_ code: Swift.Int32, _ message: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ invalid: Swift.Bool) throws -> Swift.UInt32
-@inlinable public func attemptFuturesIo(_ code: Swift.Int32) throws -> Swift.UInt32
-@inlinable public func unparsed(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> StdNumParseIntError
-@inlinable public func unparsedMessage(_ error: borrowing StdNumParseIntError) throws -> Swift.String
-@inlinable public func unparsedKind(_ error: consuming StdNumParseIntError) throws -> Swift.String
+@inlinable public func resolver(_ name: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> TlsResolver
+@inlinable public func resolved(_ resolver: consuming TlsResolver) throws(CheckError) -> Swift.String
+@inlinable public func failure(_ message: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> IoError
+@inlinable public func failureMessage(_ error: borrowing some IoErrorRef & ~Copyable) throws(CheckError) -> Swift.String
+@inlinable public func failureKind(_ error: IoError) throws(CheckError) -> Swift.String
+@inlinable public func failureCode(_ error: IoError) throws(CheckError) -> Swift.Int32?
+@inlinable public func attemptIo(_ code: Swift.Int32, _ message: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ invalid: Swift.Bool) throws(CallError<IoError>) -> Swift.UInt32
+@inlinable public func attemptFuturesIo(_ code: Swift.Int32) throws(IoError) -> Swift.UInt32
+@inlinable public func unparsed(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> StdNumParseIntError
+@inlinable public func unparsedMessage(_ error: borrowing StdNumParseIntError) throws(CheckError) -> Swift.String
+@inlinable public func unparsedKind(_ error: consuming StdNumParseIntError) throws(CheckError) -> Swift.String
 @inlinable public func sumAll(_ items: [Swift.UInt32]) -> Swift.UInt32
-@inlinable public func heavierCounter(_ a: borrowing some CounterRef & ~Copyable, _ b: borrowing some CounterRef & ~Copyable) throws -> Ref<Counter>
-@inlinable public func weighAllCounter(_ items: consuming UniqueArray<Counter>) throws -> Swift.UInt64
+@inlinable public func heavierCounter(_ a: borrowing some CounterRef & ~Copyable, _ b: borrowing some CounterRef & ~Copyable) throws(CheckError) -> Ref<Counter>
+@inlinable public func weighAllCounter(_ items: consuming UniqueArray<Counter>) throws(CheckError) -> Swift.UInt64
 @inlinable public func offeredLen(_ alpns: [Bytes]) -> Swift.UInt
 @inlinable public func joinWords(_ words: [Swift.String]) -> Swift.String
-@inlinable public func resume(_ alpn: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ seconds: Swift.UInt32) throws -> TlsSession
+@inlinable public func resume(_ alpn: borrowing some View_api_str_arg & ~Copyable & ~Escapable, _ seconds: Swift.UInt32) throws(CallError<StringError>) -> TlsSession
 @inlinable public func either(_ text: Swift.String?) -> Swift.UInt
 @inlinable nonisolated(nonsending) public func eitherLater(_ text: Swift.String?) async throws -> Swift.UInt
-@inlinable public func prefixed(_ payload: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ prefix: borrowing Swift.Span<Swift.UInt8>?) throws -> Bytes
+@inlinable public func prefixed(_ payload: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ prefix: borrowing Swift.Span<Swift.UInt8>?) throws(CheckError) -> Bytes
 @inlinable public func sumLists(_ a: [Swift.Int32], _ b: borrowing Swift.Span<Swift.Int32>?, _ c: [Swift.Int32]?) -> Swift.Int32
 @inlinable public func coordinates(_ point: Point?) -> Swift.Int32
-@inlinable public func chunks(_ bytes: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ size: Swift.UInt) throws -> [Bytes]
+@inlinable public func chunks(_ bytes: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ size: Swift.UInt) throws(CheckError) -> [Bytes]
 @inlinable public func counters(_ names: [Swift.String]) -> UniqueArray<Counter>
-@inlinable public func worth(_ some: consuming UniqueArray<Counter>?, _ boxed: consuming UniqueArray<Counter>) throws -> Swift.UInt64
-@inlinable public func heldCount(_ held: consuming Counter?) throws -> Swift.UInt64?
+@inlinable public func worth(_ some: consuming UniqueArray<Counter>?, _ boxed: consuming UniqueArray<Counter>) throws(CheckError) -> Swift.UInt64
+@inlinable public func heldCount(_ held: consuming Counter?) throws(CheckError) -> Swift.UInt64?
 @inlinable public func boxedCounter(_ name: Swift.String?) -> Counter?
-@inlinable public func boxedName(_ boxed: consuming Counter?) throws -> Swift.String?
+@inlinable public func boxedName(_ boxed: consuming Counter?) throws(CheckError) -> Swift.String?
 @inlinable public func less(_ value: Swift.UInt32, _ value2: Swift.UInt32) -> Swift.UInt32
 @inlinable public func sums(_ rows: [[Swift.UInt32]]) -> [Swift.UInt32]
 @inlinable public func least(_ sets: [[Swift.UInt32]]) -> [[Swift.UInt32]]
 @inlinable public func splitLast(_ items: [Swift.Int32]) -> ([Swift.Int32], Swift.UInt32)
-@inlinable public func sumU32(_ items: borrowing some View_api_slice_u32_arg & ~Copyable & ~Escapable) throws -> Swift.UInt64
-@inlinable public func doubledI64(_ items: borrowing some View_api_slice_i64_arg & ~Copyable & ~Escapable) throws -> [Swift.Int64]
-@inlinable public func visitChunks(_ payload: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ size: Swift.UInt, _ visit: @Sendable (Swift.Span<Swift.UInt8>?) -> Swift.UInt64) throws -> [Swift.UInt64]
+@inlinable public func sumU32(_ items: borrowing some View_api_slice_u32_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.UInt64
+@inlinable public func doubledI64(_ items: borrowing some View_api_slice_i64_arg & ~Copyable & ~Escapable) throws(CheckError) -> [Swift.Int64]
+@inlinable public func visitChunks(_ payload: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable, _ size: Swift.UInt, _ visit: @Sendable (Swift.Span<Swift.UInt8>?) -> Swift.UInt64) throws(CheckError) -> [Swift.UInt64]
 @inlinable public func scanned(_ scan: any Scan, _ payload: Bytes) -> Swift.UInt64
 @inlinable public func boxedFloats(_ items: [Swift.Double]) -> [Swift.Double]
 @inlinable public func summed(_ points: [Point]) -> Point
 @inlinable public func breadth(_ limits: LimitsDuration) -> RustDuration
 @inlinable public func byteLimits(_ low: Bytes, _ high: Bytes) -> LimitsBytes
-@inlinable public func joined(_ parts: borrowing some View_api_slice_bytes_arg & ~Copyable & ~Escapable) throws -> Bytes
-@inlinable public func firstOf(_ items: borrowing Ref<RustValue_api_slice_string>) throws -> Ref<RustValue_api_string>?
-@inlinable public func readLen(_ reader: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws -> Swift.UInt64
+@inlinable public func joined(_ parts: borrowing some View_api_slice_bytes_arg & ~Copyable & ~Escapable) throws(CheckError) -> Bytes
+@inlinable public func firstOf(_ items: borrowing Ref<RustValue_api_slice_string>) throws(CheckError) -> Ref<RustValue_api_string>?
+@inlinable public func readLen(_ reader: borrowing some View_api_bytes_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.UInt64
 @inlinable public func longest(_ words: [Swift.String]) -> Swift.UInt
-@inlinable public func encode(_ value: borrowing some JsonRef & ~Copyable) throws -> Swift.String
-@inlinable public func tagged(_ doc: consuming Json, _ tag: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Json
-@inlinable public func entries(_ entries: consuming UniqueArray<Tuple2<Swift.String, Json>>, _ tag: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> UniqueArray<Tuple2<Swift.String, Json>>
-@inlinable public func sections(_ entries: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws -> UniqueArray<Tuple2<Swift.String, Json>>
+@inlinable public func encode(_ value: borrowing some JsonRef & ~Copyable) throws(CheckError) -> Swift.String
+@inlinable public func tagged(_ doc: consuming Json, _ tag: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Json
+@inlinable public func entries(_ entries: consuming UniqueArray<Tuple2<Swift.String, Json>>, _ tag: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> UniqueArray<Tuple2<Swift.String, Json>>
+@inlinable public func sections(_ entries: consuming UniqueArray<Tuple2<Swift.String, Json>>) throws(CheckError) -> UniqueArray<Tuple2<Swift.String, Json>>
 @inlinable public func now() -> Instant
-@inlinable public func later(_ at: Instant, _ by: RustDuration) throws -> Instant
-@inlinable public func since(_ later: Instant, _ earlier: Instant) throws -> RustDuration
-@inlinable public func hasInstant(_ at: Instant?) throws -> Swift.Bool
+@inlinable public func later(_ at: Instant, _ by: RustDuration) throws(CheckError) -> Instant
+@inlinable public func since(_ later: Instant, _ earlier: Instant) throws(CheckError) -> RustDuration
+@inlinable public func hasInstant(_ at: Instant?) throws(CheckError) -> Swift.Bool
 @inlinable public func louder(_ filter: Level?) -> Level?
 @inlinable public func spell(_ filter: Level?) -> Swift.String
 @inlinable public var GREETINGS: [Swift.String] { get }
@@ -5039,29 +5039,29 @@ public let WORD: Swift.UInt
 @inlinable public func nexts(_ v4: SocketAddrV4, _ v6: SocketAddrV6) -> (SocketAddrV4, SocketAddrV6)
 @inlinable public func nextIps(_ v4: Ipv4Addr, _ v6: Ipv6Addr) -> (Ipv4Addr, Ipv6Addr)
 @inlinable public func flip(_ ip: IpAddr) -> IpAddr
-@inlinable public func reasons(_ pairs: consuming UniqueArray<Tuple2<Counter, Refusal>>, _ last: consuming Tuple2<Counter, Refusal>?) throws -> Swift.String
-@inlinable public func excuse(_ note: Bytes, _ entry: (Bytes, Refusal)) throws -> Swift.UInt
-@inlinable public func relay(_ log: any Log, _ refusals: [Refusal]) throws -> Swift.UInt32
-@inlinable public func refuse(_ reason: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.UInt32
-@inlinable public func jam(_ n: Swift.UInt32) throws -> Swift.UInt32
+@inlinable public func reasons(_ pairs: consuming UniqueArray<Tuple2<Counter, Refusal>>, _ last: consuming Tuple2<Counter, Refusal>?) throws(CheckError) -> Swift.String
+@inlinable public func excuse(_ note: Bytes, _ entry: (Bytes, Refusal)) throws(CheckError) -> Swift.UInt
+@inlinable public func relay(_ log: any Log, _ refusals: [Refusal]) throws(CheckError) -> Swift.UInt32
+@inlinable public func refuse(_ reason: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CallError<Refusal>) -> Swift.UInt32
+@inlinable public func jam(_ n: Swift.UInt32) throws(Fault) -> Swift.UInt32
 @inlinable public func platform() -> Platform
 @inlinable public func pointerBits(_ platform: Platform) -> Swift.UInt32
 @inlinable public func sameLabelled(_ labelled: Labelled) -> Labelled
 @inlinable public func placement() -> Placement
 @inlinable public func isFamily(_ family: Family) -> Swift.Bool
-@inlinable public func wasmOnly() throws -> Swift.UInt32
-@inlinable public func wasmTake(_ counter: consuming Counter) throws -> Swift.UInt64
-@inlinable public func wasmLog(_ log: any Log) throws
-@inlinable public func boothCount(_ booth: Booth) throws -> Swift.UInt64
-@inlinable public func page() throws -> Page
-@inlinable public func beats(_ beat: any Beat) throws -> Swift.UInt32
+@inlinable public func wasmOnly() throws(CheckError) -> Swift.UInt32
+@inlinable public func wasmTake(_ counter: consuming Counter) throws(CallError<Error>) -> Swift.UInt64
+@inlinable public func wasmLog(_ log: any Log) throws(CheckError)
+@inlinable public func boothCount(_ booth: Booth) throws(CheckError) -> Swift.UInt64
+@inlinable public func page() throws(CheckError) -> Page
+@inlinable public func beats(_ beat: any Beat) throws(CheckError) -> Swift.UInt32
 @inlinable public func paired(_ f: @Sendable () -> Swift.UInt8, _ fUnwind: @Sendable () -> Swift.UInt8) -> Swift.UInt8
 @inlinable public func same(_ a: Swift.Double, _ b: Swift.Double) -> Swift.Int32
 @inlinable public func errno() -> Swift.Int32
 @inlinable public func assert(_ holds: Swift.Bool) -> Swift.Bool
 @inlinable public func offsetof(_ field: Swift.UInt8) -> Swift.UInt8
-@inlinable public func returnValues(_ point: inout RefMut<Point>, _ fail: Swift.Bool) throws -> (Swift.String, (Swift.UInt8, Swift.Int16, Swift.UInt32, Swift.UInt64)?, [Bytes])
-@inlinable public func returnMoved(_ counter: consuming Counter, _ fail: Swift.Bool) throws -> Counter
+@inlinable public func returnValues(_ point: inout RefMut<Point>, _ fail: Swift.Bool) throws(CallError<Error>) -> (Swift.String, (Swift.UInt8, Swift.Int16, Swift.UInt32, Swift.UInt64)?, [Bytes])
+@inlinable public func returnMoved(_ counter: consuming Counter, _ fail: Swift.Bool) throws(CallError<Error>) -> Counter
 @inlinable public func nonZeros() -> NonZeros
 @inlinable public func describeNonZeros(_ nonZeros: NonZeros) -> Swift.String
 @inlinable public func nextHop(_ hop: NonZero<Swift.UInt64>?) -> NonZero<Swift.UInt64>?
@@ -5079,17 +5079,17 @@ public let WORD: Swift.UInt
 @inlinable public func sameSocketAddrV4(_ v: SocketAddrV4) -> SocketAddrV4
 @inlinable public func sameSocketAddrV6(_ v: SocketAddrV6) -> SocketAddrV6
 @inlinable public func sameIpAddr(_ v: IpAddr) -> IpAddr
-@inlinable public func unescaped(_ text: borrowing Ref<RustStr>) throws -> Swift.String
+@inlinable public func unescaped(_ text: borrowing Ref<RustStr>) throws(CheckError) -> Swift.String
 @inlinable nonisolated(nonsending) public func unescapedLater(_ text: borrowing Ref<RustStr>) async throws -> Swift.String
 @inlinable nonisolated(nonsending) public func unescapedMaybe(_ text: Swift.String?) async throws -> Swift.String?
-@inlinable public func unzeroed(_ bytes: borrowing Ref<RustSliceU8>) throws -> Bytes
+@inlinable public func unzeroed(_ bytes: borrowing Ref<RustSliceU8>) throws(CheckError) -> Bytes
 @inlinable public func deprecated(_ note: Swift.UInt8) -> Swift.UInt8
 @inlinable public func deprecated_(_ note: Swift.UInt8) -> Swift.UInt8
 @inlinable public func all(_ note: Swift.UInt8) -> Swift.UInt8
 @inlinable public func all_(_ note: Swift.UInt8) -> Swift.UInt8
 @available(*, deprecated) @inlinable public func knob(_ dial: Dial) -> Knob
 @available(*, deprecated, message: "read its `level`") @inlinable nonisolated(nonsending) public func levelLater(_ dial: Dial) async throws -> Swift.UInt64
-@inlinable public func turned(_ dial: Dial, _ turner: any Turner) throws -> Dial
+@inlinable public func turned(_ dial: Dial, _ turner: any Turner) throws(Error) -> Dial
 @inlinable public func undone(_ undo: any Undo, _ n: Swift.UInt32) -> Swift.UInt32
 @inlinable public func unwound() -> Swift.UInt32
 @inlinable public func measured(_ f: @Sendable () -> Swift.UInt) -> Swift.UInt
@@ -5100,13 +5100,13 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func letteredLater(_ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
 @inlinable nonisolated(nonsending) public func letteredLater(local: borrowing Local, _ f: @escaping @Sendable () -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
 @inlinable nonisolated(nonsending) public func letteredWithLocal(_ f: @escaping @Sendable (borrowing Local) -> Swift.Unicode.Scalar) async throws -> Swift.Unicode.Scalar
-@inlinable public func bumped(_ n: inout RefMut<Swift.UInt32>, _ f: @Sendable () -> Swift.Unicode.Scalar) throws -> Swift.Unicode.Scalar
+@inlinable public func bumped(_ n: inout RefMut<Swift.UInt32>, _ f: @Sendable () -> Swift.Unicode.Scalar) throws(CheckError) -> Swift.Unicode.Scalar
 @inlinable public func stretched(_ stretch: any Stretch) -> Swift.UInt
-@inlinable public func halve(_ v: Swift.UInt32) throws -> Swift.UInt32
+@inlinable public func halve(_ v: Swift.UInt32) throws(UnitError) -> Swift.UInt32
 @inlinable public func sharedPinboard() -> Pinboard
-@inlinable public func isSharedPinboard(_ pinboard: borrowing Pinboard, _ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.Bool
+@inlinable public func isSharedPinboard(_ pinboard: borrowing Pinboard, _ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.Bool
 @inlinable public func sharedGauge() -> Gauge
-@inlinable public func isSharedGauge(_ gauge: borrowing Gauge, _ level: Swift.UInt64) throws -> Swift.Bool
+@inlinable public func isSharedGauge(_ gauge: borrowing Gauge, _ level: Swift.UInt64) throws(CheckError) -> Swift.Bool
 @inlinable public func doubledResults(_ results: [RustResult<Swift.UInt32, Swift.String>]) -> [RustResult<Swift.UInt32, Swift.String>]
 @inlinable public func results(_ n: Swift.UInt32) -> [RustResult<Swift.UInt32, Swift.String>]
 @inlinable public func described(_ results: [RustResult<Swift.UInt32, Swift.String>]) -> Swift.String
@@ -5116,36 +5116,36 @@ public let WORD: Swift.UInt
 @inlinable public func sumPairs(_ v: [FixedArray2<Swift.UInt32>]) -> Swift.UInt64
 @inlinable public func sumTriples(_ v: [FixedArray3<Swift.UInt32>]) -> Swift.UInt64
 @inlinable public func negatedWide(_ v: I128) -> I128
-@inlinable public func wordCounts(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> [(Swift.String, Swift.UInt32)]
-@inlinable public func countOf(_ counts: [(Swift.String, Swift.UInt32)], _ word: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws -> Swift.UInt32
+@inlinable public func wordCounts(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> [(Swift.String, Swift.UInt32)]
+@inlinable public func countOf(_ counts: [(Swift.String, Swift.UInt32)], _ word: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.UInt32
 @inlinable public func grid(_ n: Swift.UInt32) -> Grid
 @inlinable public func sameGrid(_ a: Grid, _ b: Grid) -> Swift.Bool
 @inlinable public func doubledCounts(_ counts: [Swift.UInt32: Swift.UInt32]) -> [Swift.UInt32: Swift.UInt32]
 @inlinable public func fallen() -> Swift.String
 @inlinable public func internedName(_ name: StaticStr) -> Swift.String
-@inlinable public func firstWord(_ text: borrowing Ref<RustStr>) throws -> Ref<RustStr>
-@inlinable public func head(_ bytes: borrowing Ref<RustSliceU8>, _ n: Swift.UInt32) throws -> Ref<RustSliceU8>
-@inlinable public func catalog(_ first: borrowing some BookRef & ~Copyable, _ second: borrowing some BookRef & ~Copyable, _ fail: Swift.Bool) throws -> (Ref<Book>, Ref<Book>?, Swift.UInt32)
-@inlinable public func pairMut(_ shelf: inout some ShelfRefMut & ~Copyable) throws -> (RefMut<Book>, RefMut<Book>)
+@inlinable public func firstWord(_ text: borrowing Ref<RustStr>) throws(CheckError) -> Ref<RustStr>
+@inlinable public func head(_ bytes: borrowing Ref<RustSliceU8>, _ n: Swift.UInt32) throws(CheckError) -> Ref<RustSliceU8>
+@inlinable public func catalog(_ first: borrowing some BookRef & ~Copyable, _ second: borrowing some BookRef & ~Copyable, _ fail: Swift.Bool) throws(CallError<BorrowError<Ref<Book>>>) -> (Ref<Book>, Ref<Book>?, Swift.UInt32)
+@inlinable public func pairMut(_ shelf: inout some ShelfRefMut & ~Copyable) throws(CheckError) -> (RefMut<Book>, RefMut<Book>)
 @inlinable nonisolated(nonsending) public func readLater(_ book: inout some BookRefMut & ~Copyable, _ other: borrowing some BookRef & ~Copyable, _ first: borrowing some LeafRef & ~Copyable, _ second: borrowing some LeafRef & ~Copyable) async throws -> Swift.UInt32
-@inlinable public func thicker(_ a: borrowing some BookRef & ~Copyable, _ b: borrowing some BookRef & ~Copyable) throws -> Ref<Book>
-@inlinable public func classic() throws -> Ref<Book>
-@inlinable public func firstOver(_ shelf: borrowing some ShelfRef & ~Copyable, _ than: borrowing some BookRef & ~Copyable) throws -> Ref<Book>
+@inlinable public func thicker(_ a: borrowing some BookRef & ~Copyable, _ b: borrowing some BookRef & ~Copyable) throws(CheckError) -> Ref<Book>
+@inlinable public func classic() throws(CheckError) -> Ref<Book>
+@inlinable public func firstOver(_ shelf: borrowing some ShelfRef & ~Copyable, _ than: borrowing some BookRef & ~Copyable) throws(CheckError) -> Ref<Book>
 @inlinable public func sharedKeys() -> UniqueArray<Key>
 @inlinable public func sharedKeyMap() -> UniqueArray<Tuple2<Key, Swift.UInt32>>
-@inlinable public func hasEntry(_ keys: borrowing Ref<RustValue_api_hash_set_PathEntry>, _ key: PathEntry) throws -> Swift.Bool
-@inlinable public func readWord(_ word: borrowing Ref<Word>) throws -> Swift.UInt32
-@inlinable public func wordView(_ word: borrowing Ref<Word>) throws -> Ref<Word>
-@inlinable public func labelName(_ label: borrowing Ref<Label>) throws -> Ref<RustValue_api_string>
-@inlinable public func textOf(_ name: borrowing Ref<RustValue_api_string>) throws -> Ref<RustStr>
-@inlinable public func suffix(_ points: borrowing Ref<RustValue_api_slice_Point>) throws -> Ref<RustValue_api_slice_Point>
-@inlinable public func pointsView(_ points: borrowing Ref<RustValue_api_vec_Point>) throws -> Ref<RustValue_api_slice_Point>
-@inlinable public func cowWords(_ label: borrowing some View_api_Label_arg & ~Copyable & ~Escapable) throws -> [Swift.String]
-@inlinable public func firstTicket(_ items: borrowing Ref<RustValue_api_slice_Ticket>, _ fallback: Ticket) throws -> Ticket
-@inlinable public func renameLabel(_ label: inout RefMut<Label>, _ name: Swift.String) throws
-@inlinable public func arrayView(_ input: borrowing Ref<ArrayU8x3>) throws -> Ref<RustSliceU8>
-@inlinable public func vecView(_ input: borrowing Ref<RustValue_api_vec_u8>) throws -> Ref<RustSliceU8>
-@inlinable public func bytesView(_ input: borrowing Ref<RustValue_api_bytes>) throws -> Ref<RustSliceU8>
+@inlinable public func hasEntry(_ keys: borrowing Ref<RustValue_api_hash_set_PathEntry>, _ key: PathEntry) throws(CheckError) -> Swift.Bool
+@inlinable public func readWord(_ word: borrowing Ref<Word>) throws(CheckError) -> Swift.UInt32
+@inlinable public func wordView(_ word: borrowing Ref<Word>) throws(CheckError) -> Ref<Word>
+@inlinable public func labelName(_ label: borrowing Ref<Label>) throws(CheckError) -> Ref<RustValue_api_string>
+@inlinable public func textOf(_ name: borrowing Ref<RustValue_api_string>) throws(CheckError) -> Ref<RustStr>
+@inlinable public func suffix(_ points: borrowing Ref<RustValue_api_slice_Point>) throws(CheckError) -> Ref<RustValue_api_slice_Point>
+@inlinable public func pointsView(_ points: borrowing Ref<RustValue_api_vec_Point>) throws(CheckError) -> Ref<RustValue_api_slice_Point>
+@inlinable public func cowWords(_ label: borrowing some View_api_Label_arg & ~Copyable & ~Escapable) throws(CheckError) -> [Swift.String]
+@inlinable public func firstTicket(_ items: borrowing Ref<RustValue_api_slice_Ticket>, _ fallback: Ticket) throws(CheckError) -> Ticket
+@inlinable public func renameLabel(_ label: inout RefMut<Label>, _ name: Swift.String) throws(CheckError)
+@inlinable public func arrayView(_ input: borrowing Ref<ArrayU8x3>) throws(CheckError) -> Ref<RustSliceU8>
+@inlinable public func vecView(_ input: borrowing Ref<RustValue_api_vec_u8>) throws(CheckError) -> Ref<RustSliceU8>
+@inlinable public func bytesView(_ input: borrowing Ref<RustValue_api_bytes>) throws(CheckError) -> Ref<RustSliceU8>
 @inlinable public func crowded(_ reading: Reading, _ a: Stamp, _ b: Stamp, _ n0: Swift.UInt64, _ n1: Swift.UInt64, _ n2: Swift.UInt64, _ n3: Swift.UInt64, _ n4: Swift.UInt64, _ n5: Swift.UInt64, _ n6: Swift.UInt64, _ n7: Swift.UInt64, _ n8: Swift.UInt64, _ n9: Swift.UInt64, _ n10: Swift.UInt64, _ n11: Swift.UInt64, _ n12: Swift.UInt64, _ n13: Swift.UInt64, _ n14: Swift.UInt64, _ n15: Swift.UInt64, _ n16: Swift.UInt64, _ n17: Swift.UInt64, _ n18: Swift.UInt64, _ n19: Swift.UInt64, _ n20: Swift.UInt64, _ n21: Swift.UInt64, _ n22: Swift.UInt64, _ n23: Swift.UInt64, _ n24: Swift.UInt64, _ n25: Swift.UInt64, _ n26: Swift.UInt64, _ n27: Swift.UInt64, _ n28: Swift.UInt64, _ n29: Swift.UInt64, _ n30: Swift.UInt64, _ n31: Swift.UInt64, _ n32: Swift.UInt64, _ n33: Swift.UInt64, _ n34: Swift.UInt64, _ n35: Swift.UInt64, _ n36: Swift.UInt64, _ n37: Swift.UInt64, _ n38: Swift.UInt64, _ n39: Swift.UInt64, _ n40: Swift.UInt64, _ n41: Swift.UInt64, _ n42: Swift.UInt64, _ n43: Swift.UInt64, _ n44: Swift.UInt64, _ n45: Swift.UInt64, _ n46: Swift.UInt64, _ n47: Swift.UInt64, _ n48: Swift.UInt64, _ n49: Swift.UInt64, _ n50: Swift.UInt64, _ n51: Swift.UInt64, _ n52: Swift.UInt64, _ n53: Swift.UInt64, _ n54: Swift.UInt64, _ n55: Swift.UInt64, _ n56: Swift.UInt64, _ n57: Swift.UInt64, _ n58: Swift.UInt64, _ n59: Swift.UInt64, _ n60: Swift.UInt64, _ n61: Swift.UInt64, _ n62: Swift.UInt64, _ n63: Swift.UInt64, _ n64: Swift.UInt64, _ n65: Swift.UInt64, _ n66: Swift.UInt64, _ n67: Swift.UInt64, _ n68: Swift.UInt64, _ n69: Swift.UInt64, _ n70: Swift.UInt64, _ n71: Swift.UInt64, _ n72: Swift.UInt64, _ n73: Swift.UInt64, _ n74: Swift.UInt64, _ n75: Swift.UInt64, _ n76: Swift.UInt64, _ n77: Swift.UInt64, _ n78: Swift.UInt64, _ n79: Swift.UInt64, _ n80: Swift.UInt64, _ n81: Swift.UInt64, _ n82: Swift.UInt64, _ n83: Swift.UInt64, _ n84: Swift.UInt64, _ n85: Swift.UInt64, _ n86: Swift.UInt64, _ n87: Swift.UInt64, _ n88: Swift.UInt64, _ n89: Swift.UInt64, _ n90: Swift.UInt64, _ n91: Swift.UInt64, _ n92: Swift.UInt64, _ n93: Swift.UInt64, _ n94: Swift.UInt64, _ n95: Swift.UInt64, _ n96: Swift.UInt64, _ n97: Swift.UInt64, _ n98: Swift.UInt64, _ n99: Swift.UInt64, _ n100: Swift.UInt64, _ n101: Swift.UInt64, _ n102: Swift.UInt64, _ n103: Swift.UInt64, _ n104: Swift.UInt64, _ n105: Swift.UInt64, _ n106: Swift.UInt64, _ n107: Swift.UInt64, _ n108: Swift.UInt64, _ n109: Swift.UInt64, _ n110: Swift.UInt64, _ n111: Swift.UInt64, _ n112: Swift.UInt64, _ n113: Swift.UInt64, _ n114: Swift.UInt64, _ n115: Swift.UInt64, _ n116: Swift.UInt64, _ n117: Swift.UInt64, _ n118: Swift.UInt64) -> Swift.UInt64
 @inlinable public func crammed(_ a: Moment, _ b: Moment, _ n0: Swift.UInt64, _ n1: Swift.UInt64, _ n2: Swift.UInt64, _ n3: Swift.UInt64, _ n4: Swift.UInt64, _ n5: Swift.UInt64, _ n6: Swift.UInt64, _ n7: Swift.UInt64, _ n8: Swift.UInt64, _ n9: Swift.UInt64, _ n10: Swift.UInt64, _ n11: Swift.UInt64, _ n12: Swift.UInt64, _ n13: Swift.UInt64, _ n14: Swift.UInt64, _ n15: Swift.UInt64, _ n16: Swift.UInt64, _ n17: Swift.UInt64, _ n18: Swift.UInt64, _ n19: Swift.UInt64, _ n20: Swift.UInt64, _ n21: Swift.UInt64, _ n22: Swift.UInt64, _ n23: Swift.UInt64, _ n24: Swift.UInt64, _ n25: Swift.UInt64, _ n26: Swift.UInt64, _ n27: Swift.UInt64, _ n28: Swift.UInt64, _ n29: Swift.UInt64, _ n30: Swift.UInt64, _ n31: Swift.UInt64, _ n32: Swift.UInt64, _ n33: Swift.UInt64, _ n34: Swift.UInt64, _ n35: Swift.UInt64, _ n36: Swift.UInt64, _ n37: Swift.UInt64, _ n38: Swift.UInt64, _ n39: Swift.UInt64, _ n40: Swift.UInt64, _ n41: Swift.UInt64, _ n42: Swift.UInt64, _ n43: Swift.UInt64, _ n44: Swift.UInt64, _ n45: Swift.UInt64, _ n46: Swift.UInt64, _ n47: Swift.UInt64, _ n48: Swift.UInt64, _ n49: Swift.UInt64, _ n50: Swift.UInt64, _ n51: Swift.UInt64, _ n52: Swift.UInt64, _ n53: Swift.UInt64, _ n54: Swift.UInt64, _ n55: Swift.UInt64, _ n56: Swift.UInt64, _ n57: Swift.UInt64, _ n58: Swift.UInt64, _ n59: Swift.UInt64, _ n60: Swift.UInt64, _ n61: Swift.UInt64, _ n62: Swift.UInt64, _ n63: Swift.UInt64, _ n64: Swift.UInt64, _ n65: Swift.UInt64, _ n66: Swift.UInt64, _ n67: Swift.UInt64, _ n68: Swift.UInt64, _ n69: Swift.UInt64, _ n70: Swift.UInt64, _ n71: Swift.UInt64, _ n72: Swift.UInt64, _ n73: Swift.UInt64, _ n74: Swift.UInt64, _ n75: Swift.UInt64, _ n76: Swift.UInt64, _ n77: Swift.UInt64, _ n78: Swift.UInt64, _ n79: Swift.UInt64, _ n80: Swift.UInt64, _ n81: Swift.UInt64, _ n82: Swift.UInt64, _ n83: Swift.UInt64, _ n84: Swift.UInt64, _ n85: Swift.UInt64, _ n86: Swift.UInt64, _ n87: Swift.UInt64, _ n88: Swift.UInt64, _ n89: Swift.UInt64, _ n90: Swift.UInt64, _ n91: Swift.UInt64, _ n92: Swift.UInt64, _ n93: Swift.UInt64, _ n94: Swift.UInt64, _ n95: Swift.UInt64, _ n96: Swift.UInt64, _ n97: Swift.UInt64, _ n98: Swift.UInt64, _ n99: Swift.UInt64, _ n100: Swift.UInt64, _ n101: Swift.UInt64, _ n102: Swift.UInt64, _ n103: Swift.UInt64, _ n104: Swift.UInt64, _ n105: Swift.UInt64, _ n106: Swift.UInt64, _ n107: Swift.UInt64, _ n108: Swift.UInt64, _ n109: Swift.UInt64, _ n110: Swift.UInt64, _ n111: Swift.UInt64, _ n112: Swift.UInt64, _ n113: Swift.UInt64, _ n114: Swift.UInt64, _ n115: Swift.UInt64, _ n116: Swift.UInt64, _ n117: Swift.UInt64, _ n118: Swift.UInt64, _ n119: Swift.UInt64, _ n120: Swift.UInt64, _ n121: Swift.UInt64, _ n122: Swift.UInt64, _ n123: Swift.UInt64) -> Swift.UInt64
 @inlinable public func pathKeys(_ keys: [PathBuf]) -> [PathBuf]
@@ -5181,17 +5181,17 @@ public let WORD: Swift.UInt
 @inlinable public func keyBounds(_ keys: [BoundU64]) -> [BoundU64]
 @inlinable public func keyNumbers(_ keys: [(RustDuration, NonZero<Swift.UInt32>, U128, I128)]) -> [(RustDuration, NonZero<Swift.UInt32>, U128, I128)]
 @inlinable public func keyTuple(_ keys: [([Swift.UInt32], Option<Swift.UInt32>?, RustResult<Swift.UInt32, Swift.String>, SocketAddr)]) -> [([Swift.UInt32], Option<Swift.UInt32>?, RustResult<Swift.UInt32, Swift.String>, SocketAddr)]
-@inlinable public func keyHandles(_ keys: consuming UniqueArray<Key>) throws -> UniqueArray<Key>
-@inlinable public func keyHandleMap(_ keys: consuming UniqueArray<Tuple2<Key, Swift.UInt32>>) throws -> UniqueArray<Tuple2<Key, Swift.UInt32>>
-@inlinable public func keyHandleLists(_ keys: consuming UniqueArray<UniqueArray<Key>>) throws -> UniqueArray<UniqueArray<Key>>
-@inlinable public func keyHandlePairs(_ keys: consuming UniqueArray<Tuple2<Key, [Swift.UInt32]>>) throws -> UniqueArray<Tuple2<Key, [Swift.UInt32]>>
-@inlinable public func keyBags(_ keys: consuming UniqueArray<KeyBag>) throws -> UniqueArray<KeyBag>
-@inlinable public func copyKeys(_ keys: [KeyRef_]) throws -> [KeyRef_]
-@inlinable public func idKeys(_ keys: [IdKey]) throws -> [IdKey]
-@inlinable public func uniqueKeys(_ keys: consuming UniqueArray<UniqueKey>) throws -> UniqueArray<UniqueKey>
-@inlinable public func uniqueMap(_ keys: consuming UniqueArray<Tuple2<UniqueKey, Swift.UInt32>>) throws -> UniqueArray<Tuple2<UniqueKey, Swift.UInt32>>
-@inlinable public func uniqueLists(_ keys: consuming UniqueArray<UniqueArray<UniqueKey>>) throws -> UniqueArray<UniqueArray<UniqueKey>>
-@inlinable public func uniqueTrees(_ keys: consuming UniqueArray<UniqueArray<UniqueKey>>) throws -> UniqueArray<UniqueArray<UniqueKey>>
+@inlinable public func keyHandles(_ keys: consuming UniqueArray<Key>) throws(CheckError) -> UniqueArray<Key>
+@inlinable public func keyHandleMap(_ keys: consuming UniqueArray<Tuple2<Key, Swift.UInt32>>) throws(CheckError) -> UniqueArray<Tuple2<Key, Swift.UInt32>>
+@inlinable public func keyHandleLists(_ keys: consuming UniqueArray<UniqueArray<Key>>) throws(CheckError) -> UniqueArray<UniqueArray<Key>>
+@inlinable public func keyHandlePairs(_ keys: consuming UniqueArray<Tuple2<Key, [Swift.UInt32]>>) throws(CheckError) -> UniqueArray<Tuple2<Key, [Swift.UInt32]>>
+@inlinable public func keyBags(_ keys: consuming UniqueArray<KeyBag>) throws(CheckError) -> UniqueArray<KeyBag>
+@inlinable public func copyKeys(_ keys: [KeyRef_]) throws(CheckError) -> [KeyRef_]
+@inlinable public func idKeys(_ keys: [IdKey]) throws(CheckError) -> [IdKey]
+@inlinable public func uniqueKeys(_ keys: consuming UniqueArray<UniqueKey>) throws(CheckError) -> UniqueArray<UniqueKey>
+@inlinable public func uniqueMap(_ keys: consuming UniqueArray<Tuple2<UniqueKey, Swift.UInt32>>) throws(CheckError) -> UniqueArray<Tuple2<UniqueKey, Swift.UInt32>>
+@inlinable public func uniqueLists(_ keys: consuming UniqueArray<UniqueArray<UniqueKey>>) throws(CheckError) -> UniqueArray<UniqueArray<UniqueKey>>
+@inlinable public func uniqueTrees(_ keys: consuming UniqueArray<UniqueArray<UniqueKey>>) throws(CheckError) -> UniqueArray<UniqueArray<UniqueKey>>
 @inlinable public func jniOne() -> Swift.UInt32
 @inlinable public func polarPoint(_ distance: Swift.UInt32) -> PolarPoint?
 @inlinable public func macrosStreamed(_ streams: MacrosStreams, _ errno: Swift.UInt8) -> Swift.UInt32
@@ -5209,23 +5209,23 @@ public let WORD: Swift.UInt
 @inlinable public func clashCounted(_ count: any ClashCount) -> Swift.UInt32
 @inlinable public func clashErase_() -> Swift.UInt8
 @inlinable public func clashErase() -> Swift.UInt8
-@inlinable public func clashLend_() throws -> Swift.UInt32
-@inlinable public func clashLend_(store: borrowing ClashStore) throws -> Swift.UInt32
+@inlinable public func clashLend_() throws(CheckError) -> Swift.UInt32
+@inlinable public func clashLend_(store: borrowing ClashStore) throws(CheckError) -> Swift.UInt32
 @inlinable public func clashLend() -> Swift.UInt32
 @inlinable public func clashRun(_ work2: @Sendable () -> Swift.UInt8, _ work: Swift.UInt8) -> Swift.UInt32
-@inlinable public func clashAudible(_ tone: ClashTone) throws -> ClashTone
+@inlinable public func clashAudible(_ tone: ClashTone) throws(VecClashToneError) -> ClashTone
 @inlinable public func clashNested(_ a: ((Swift.UInt8, Swift.UInt16), Swift.UInt32)?, _ b: (Swift.UInt8, Swift.UInt16, Swift.UInt32)?) -> Swift.UInt32
 @inlinable public func clashAudioEncoderFinish() -> Swift.UInt8
 @inlinable public func clashAudioEncoderFinish_() -> Swift.UInt8
-@inlinable public func emitFromThread(_ log: any Log, _ lines: Bytes) throws -> Swift.UInt32
+@inlinable public func emitFromThread(_ log: any Log, _ lines: Bytes) throws(CheckError) -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func emitLater(_ log: any Log, _ lines: Bytes) async throws -> Swift.UInt32
-@inlinable public func logReleased(_ log: any Log, _ line: Swift.String) throws
-@inlinable public func releaseLogs() throws
+@inlinable public func logReleased(_ log: any Log, _ line: Swift.String) throws(CheckError)
+@inlinable public func releaseLogs() throws(CheckError)
 @inlinable nonisolated(nonsending) public func logOnDrop(_ log: any Log) async throws
 @inlinable nonisolated(nonsending) public func pendHolding(_ token: consuming Token) async throws
-@inlinable public func logWaker(_ log: any Log) throws -> @Sendable () -> Void
-@inlinable public func hook(_ f: @escaping @Sendable () -> Void) throws
-@inlinable public func unhook() throws
+@inlinable public func logWaker(_ log: any Log) throws(CheckError) -> @Sendable () -> Void
+@inlinable public func hook(_ f: @escaping @Sendable () -> Void) throws(CheckError)
+@inlinable public func unhook() throws(CheckError)
 
 // Rust2Std/std.swift
 public struct Ipv4Addr: Hashable, Sendable {
@@ -5268,12 +5268,12 @@ public struct RustDuration: Hashable, Comparable, Sendable {
 	public let secs: UInt64
 	public let nanos: UInt32
 	@unsafe @inlinable public init(unsafeC c: std_duration)
-	@inlinable public init(secs: UInt64, nanos: UInt32) throws
+	@inlinable public init(secs: UInt64, nanos: UInt32) throws(CheckError)
 	@inlinable public static func seconds(_ secs: UInt64) -> RustDuration
 	@inlinable public static func milliseconds(_ millis: UInt64) -> RustDuration
 	@inlinable public static func microseconds(_ micros: UInt64) -> RustDuration
 	@inlinable public static func nanoseconds(_ nanos: UInt64) -> RustDuration
-	@inlinable public init(_ duration: Swift.Duration) throws
+	@inlinable public init(_ duration: Swift.Duration) throws(CheckError)
 	@inlinable public var duration: Swift.Duration { get }
 	@inlinable public static func < (a: RustDuration, b: RustDuration) -> Bool
 }
@@ -5322,7 +5322,7 @@ public struct I128: Hashable, Comparable, Sendable, CustomStringConvertible, Swi
 public struct NonZero<T: Hashable & Comparable & Sendable & CustomStringConvertible & Swift.ExpressibleByIntegerLiteral>: Hashable, Comparable, Sendable, CustomStringConvertible {
 	public let value: T
 	@unsafe @inlinable public init(unsafeUnchecked value: T)
-	@inlinable public init(_ value: T) throws
+	@inlinable public init(_ value: T) throws(CheckError)
 	@inlinable public static func < (a: NonZero, b: NonZero) -> Swift.Bool
 	@inlinable public var description: Swift.String { get }
 }
@@ -5356,6 +5356,11 @@ public struct CheckError: Swift.Error, CustomStringConvertible, Sendable {
 	public let function: Swift.String
 	public let message: Swift.String
 	@inlinable public init(function: Swift.String, message: Swift.String)
+	@inlinable public var description: Swift.String { get }
+}
+public enum CallError<E: Swift.Error>: Swift.Error, CustomStringConvertible {
+	case check(CheckError)
+	case err(E)
 	@inlinable public var description: Swift.String { get }
 }
 public enum SeekOrigin: Sendable {

@@ -572,6 +572,39 @@ int check(bool ok, const char *what) {
 // operators, each checked by an assertion.
 int checks() {
 	{
+		using R = api::result<std::uint32_t, std::uint32_t>;
+		using Expected = std::expected<std::uint32_t, std::uint32_t>;
+		static_assert(!std::is_convertible_v<R, Expected> && !std::is_convertible_v<Expected, R>);
+		for (auto n : {3u, 4u}) {
+			const auto original = api::odd(n);
+			auto expected = original.to_expected();
+			check(expected.has_value() == (n == 3), "expected preserves Rust's result tag");
+			unsigned calls = 0;
+			auto mapped = R(expected)
+			                  .and_then([&](unsigned v) { ++calls; return api::odd(v + 2); })
+			                  .transform([](unsigned v) { return v * 2; })
+			                  .transform_error([](unsigned e) { return std::make_unique<unsigned>(e); })
+			                  .or_else([&](auto e) { ++calls; return R::ok(*e); });
+			check(calls == 1 && *mapped == (n == 3 ? 10u : 4u), "only the active branch runs");
+		}
+		using Flag = api::result<bool, unsigned>;
+		auto flag = Flag::ok(false);
+		check(flag.to_expected() == false && std::as_const(flag).to_expected() == false &&
+		          std::move(flag).to_expected() == false, "false is a successful payload");
+		check(Flag::err(7).to_expected() == std::unexpected(7u), "failure is not a boolean payload");
+		auto owned = api::odd(3).transform([](unsigned n) { return std::make_unique<unsigned>(n); });
+		auto round_trip = rs::result(std::move(owned).to_expected());
+		check(**round_trip == 3, "a move-only value crosses both ways");
+		using Unit = api::result<void, unsigned>;
+		using Void = std::expected<void, unsigned>;
+		auto unit = api::odd(3).transform([](unsigned) {});
+		auto next = Unit(unit.to_expected()).and_then([] { return api::odd(5); });
+		check(*next == 5, "void success invokes a nullary continuation");
+		auto err = Unit(Void(std::unexpect, 7)).transform([] { return 0; });
+		check(err.error() == 7, "void failure propagates");
+	}
+
+	{
 		std::vector<std::uint8_t> source{1, 2};
 		rs::static_bytes snapshot(source);
 		source[0] = 9;
@@ -1386,6 +1419,10 @@ int broken(const char *which) {
 	} else if (std::strcmp(which, "value") == 0) {
 		api::Counter c = api::Counter::new_("c", 0);
 		c.sub(1).value();
+	} else if (std::strcmp(which, "deref") == 0) {
+		(void)*api::odd(2);
+	} else if (std::strcmp(which, "error") == 0) {
+		(void)api::odd(1).error();
 	} else if (std::strcmp(which, "finished") == 0) {
 		api::Channel channel = api::Channel::new_();
 		channel.send("x");

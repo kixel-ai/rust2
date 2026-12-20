@@ -152,7 +152,7 @@ func run(_ slots: [Slot], _ op: String, _ a: Int, _ b: Int, _ c: Int) -> String 
 		case "counter_add":
 			do {
 				return String(try slots[a].counter!.add(UInt64(b)))
-			} catch let check as CheckError {
+			} catch CallError<Api.Error>.check(let check) {
 				throw check
 			} catch {
 				return "error"
@@ -175,7 +175,7 @@ func run(_ slots: [Slot], _ op: String, _ a: Int, _ b: Int, _ c: Int) -> String 
 				let made = try slots[b].ledger!.edit()
 				slots[a].draft = consume made
 				return "1"
-			} catch let check as CheckError {
+			} catch CallError<Api.Error>.check(let check) {
 				throw check
 			} catch {
 				return "error"

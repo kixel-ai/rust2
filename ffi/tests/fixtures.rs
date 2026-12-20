@@ -1682,6 +1682,8 @@ fn cpp_standard(include: &Path, generated: &Path, standard: u8, plain: bool) {
 		("shared moved out", "Gauge::into_level: a handle's value was moved out"),
 		("lent copied", "a lent object was copied past its call"),
 		("value", "value() of a result that holds an error"),
+		("deref", "value() of a result that holds an error"),
+		("error", "error() of a result that holds a value"),
 		(
 			"finished",
 			"api_Channel_recv_poll: a future is polled after it finished",
@@ -1878,6 +1880,7 @@ fn cpp_strict(include: &Path, generated: &Path) {
 			"ignoring return value of type 'task' declared with 'nodiscard' attribute",
 		),
 		(11, "ignoring return value of type 'result<"),
+		(14, "ignoring return value of type 'result<"),
 		(12, "local variable 'bytes' does not live long enough"),
 	] {
 		if case == 12 && !lifetimes {
@@ -3666,6 +3669,7 @@ fn api_swift() {
 			// on SIL, which type-checking alone skips.
 			let test = manifest_dir().join("tests").join("api_strict.swift");
 			for (case, message) in [
+				("WRONG_ERROR", "cannot be converted to error type"),
 				("SHARED_MUTATION", "has no member 'retitle'"),
 				("MOVED", "'c' used after consume"),
 				("BOXED_MOVED", "'tail' used after consume"),

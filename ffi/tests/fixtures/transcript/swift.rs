@@ -89,6 +89,8 @@ func _padded<T: BinaryInteger>(_ value: T, _ width: Int) -> String {
 func _err<T: ~Copyable, E: Swift.Error>(_: E.Type, _ body: () throws -> T) -> E {
 	do {
 		_ = try body()
+	} catch CallError<E>.err(let error) {
+		return error
 	} catch let error as E {
 		return error
 	} catch {
@@ -102,7 +104,7 @@ func _fails<T: ~Copyable, E: Swift.Error>(_: E.Type, _ body: () throws -> T) -> 
 	do {
 		_ = try body()
 		return false
-	} catch is E {
+	} catch CallError<E>.err, is E {
 		return true
 	} catch {
 		fatalError("\(error)")
@@ -696,7 +698,7 @@ impl Emitter<'_> {
 			}
 			Type::Result(ok_ty, err_ty) => {
 				let (exception, wrapped) = self.exception(err_ty);
-				self.line(out, "do {");
+				self.line(out, "do throws(any Swift.Error) {");
 				self.depth += 1;
 				let mut body = String::new();
 				let v = self.rooted("try ", &mut body, |this, out| this.value(value, &value.ty, out));
@@ -709,7 +711,10 @@ impl Emitter<'_> {
 				out.push_str(&body);
 				self.depth -= 1;
 				let e = self.fresh("e");
-				self.line(out, &format!("}} catch let {e} as {exception} {{"));
+				self.line(
+					out,
+					&format!("}} catch let {e} as {exception}, CallError<{exception}>.err(let {e}) {{"),
+				);
 				self.depth += 1;
 				let mut body = String::new();
 				if let Some(pat) = &err.pat {

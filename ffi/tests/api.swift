@@ -79,7 +79,7 @@ func lend<R: ~Copyable>(_ text: String, _ body: (Swift.Span<UInt8>) throws -> R)
 func refusal(_ reason: String) -> Refusal {
 	do {
 		_ = try refuse(reason)
-	} catch let refusal as Refusal {
+	} catch CallError<Refusal>.err(let refusal) {
 		return refusal
 	} catch {}
 	fatalError("refuse returned")
@@ -310,10 +310,8 @@ func readers() {
 	var far = Far()
 	do {
 		print("sought \(try seekTo(&far, UInt64.max))")
-	} catch let e as IoError {
-		print("sought error \(e)")
 	} catch {
-		check(false, "seekTo throws its io::Error's message")
+		print("sought error \(error)")
 	}
 }
 
@@ -436,7 +434,7 @@ func checks() {
 		do {
 			_ = try catalog(shared, other, true)
 			fatalError("catalog succeeded")
-		} catch let error as BorrowError<Ref<Book>> {
+		} catch CallError<BorrowError<Ref<Book>>>.err(let error) {
 			check(try error.value.pages() == 2, "the error borrows the second book")
 		}
 		let words = "one two".asRef()
@@ -542,10 +540,8 @@ func checks() {
 		do {
 			_ = try reasons(again, nil)
 			check(false, "reasons of a closed Refusal throws")
-		} catch let e as CheckError {
+		} catch let e {
 			check(e.function == "reasons" && e.message == "Refusal is closed", "reasons threw \(e)")
-		} catch {
-			check(false, "reasons threw \(error)")
 		}
 		// A call that throws before Rust runs changes none of its arguments: it closes no
 		// class it would move, and writes back no value Rust would.
@@ -589,15 +585,13 @@ func checks() {
 		do {
 			_ = try ledger.published()
 			check(false, "a lent ledger refuses a read")
-		} catch let e as CheckError {
+		} catch let e {
 			check(
 				e.function == "Ledger.published"
 					&& e.message == "a handle is borrowed exclusively by the value Ledger.edit returned",
 
 				"a lent ledger threw \(e)"
 			)
-		} catch {
-			check(false, "a lent ledger threw \(error)")
 		}
 		_ = consume draft
 	}
@@ -773,7 +767,7 @@ func futures() {
 		do {
 			_ = try attemptIo(0, "", false)
 			check(false, "attemptIo fails")
-		} catch let sync as IoError {
+		} catch CallError<IoError>.err(let sync) {
 			check(try! missing!.kind() == (try! sync.kind()) && String(reflecting: try! missing!.kind()) == "NotFound", "a future's object error reads its kind")
 		} catch {
 			check(false, "attemptIo threw \(error)")
@@ -782,9 +776,8 @@ func futures() {
 		do {
 			_ = try missing!.kind()
 			check(false, "a future's object error moved back is closed")
-		} catch is CheckError {}
-		catch {
-			check(false, "a moved object error threw \(error)")
+		} catch {
+			let _: CheckError = error
 		}
 	}
 
@@ -804,11 +797,11 @@ func futures() {
 		let thrown = Cell<String?>(nil)
 		let done = DispatchSemaphore(value: 0)
 		Thread.detachNewThread {
-			do {
+			do throws(CheckError) {
 				_ = try held.value!.local.bump()
-			} catch let e as CheckError {
+			} catch let e {
 				thrown.value = "\(e.function): \(e.message)"
-			} catch {}
+			}
 			done.signal()
 		}
 		done.wait()
@@ -1182,6 +1175,8 @@ func outputs() {
 	}
 	let none = callBatch { _ in nil }
 	let failed = callBatch { _ in throw StringError(error: "oops") }
+	let wrapped = callBatch { _ in _ = try fingerprint(""); return nil }
+	check(wrapped == "0 hex digits, not 8".utf8.count, "a callback preserves the Rust error message")
 	print("batch \(some) \(none) \(failed)")
 }
 
@@ -1501,13 +1496,11 @@ func broken(_ which: String) {
 		try! meters.clear()
 		do {
 			_ = try first.count()
-		} catch let e as CheckError {
+		} catch let e {
 			// Rust ran nothing, so its meters still clear.
 			check(e.function == "Meter.count", "a check names its function")
 			try! meters.clear()
 			fatalError(e.description)
-		} catch {
-			check(false, "a failed check throws a CheckError")
 		}
 	// A failed check in a protocol's member, `description` through interpolation, which
 	// cannot throw, so traps.

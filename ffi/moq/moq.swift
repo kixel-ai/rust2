@@ -183,7 +183,7 @@ func origin(_ waiter: borrowing Waiter, _ wakes: Cell<Int>, _ before: inout Int)
 		do {
 			_ = try Path.new("/cam/")
 			expect(false, "a path with an empty segment is an error")
-		} catch let e as PathError {
+		} catch CallError<PathError>.err(let e) {
 			expect(e == .emptySegment, "an empty segment is its own error")
 		}
 		let cam = try Path.new("cam")
@@ -261,7 +261,7 @@ func script() throws {
 	do {
 		try Bytes("late".utf8).withSpan { try writer.writeFrame(FrameFrame.new(at, $0)) }
 		expect(false, "a timed frame on an untimed track is an error")
-	} catch let e as Moq.Error {
+	} catch CallError<Moq.Error>.err(let e) {
 		expect("\(e)" == "frame timestamp doesn't fit its track", "the late frame's error is Rust's")
 	}
 	expect(try at.asSecs() == 1, "a copied timestamp stays usable")
@@ -288,7 +288,7 @@ func script() throws {
 	do {
 		_ = try driver.poll(clockNow(), waiter)
 		expect(false, "a driver whose origin is gone finishes")
-	} catch let e as Moq.Error {
+	} catch CallError<Moq.Error>.err(let e) {
 		expect("\(e)" == "closed", "a finished driver's error is Rust's")
 	}
 
@@ -306,7 +306,7 @@ func script() throws {
 	do {
 		_ = try head.prefix(8).withSpan { try muxCodecOpusConfig($0) }
 		expect(false, "a truncated head is an error")
-	} catch let e as MuxError {
+	} catch CallError<MuxError>.err(let e) {
 		expect(!"\(e)".isEmpty, "a truncated head's error has a message")
 	}
 
@@ -372,14 +372,14 @@ func script() throws {
 	do {
 		_ = try Json.parse(#"{"v":"#)
 		expect(false, "malformed JSON fails to parse")
-	} catch let e as StringError {
+	} catch CallError<StringError>.err(let e) {
 		expect(e.error == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
 	}
 	do {
 		var hang = HangCatalog_Extra_.default()
 		try hang.set("json", Json.parse("1"))
 		expect(false, "a reserved section is an error")
-	} catch let e as HangError {
+	} catch CallError<HangError>.err(let e) {
 		expect("\(e)" == "reserved catalog section: json", "a reserved section is hang's error")
 	}
 
@@ -391,7 +391,7 @@ func script() throws {
 	do {
 		_ = try Url.parse("relay.example")
 		expect(false, "a relative URL is an error")
-	} catch let e as StringError {
+	} catch CallError<StringError>.err(let e) {
 		expect(e.error == "relative URL without a base", "a URL's parse error is Rust's")
 	}
 	// A session's config, its URL and pinned fingerprints set as Rust assigns them.

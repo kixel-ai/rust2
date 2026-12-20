@@ -1,4 +1,4 @@
-// Each case must fail Swift ownership checking on SIL.
+// Each case must fail Swift compilation.
 import Api
 
 #if MOVED
@@ -60,5 +60,11 @@ func lentKept() {
 func sharedMutation(_ shelf: borrowing Shelf) throws {
 	var book = try shelf.book(0)
 	try book.retitle("changed")
+}
+#endif
+
+#if WRONG_ERROR
+func wrongError() throws(CheckError) {
+	_ = try divide(1, 0)
 }
 #endif

@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <expected>
 #include <functional>
 #include <initializer_list>
 #include <ios>
@@ -985,111 +986,78 @@ public:
 // What a fallible call returns: its value, or the error that stopped it.
 template <class T, class E>
 class [[nodiscard]] result {
-	::std::variant<T, E> value_;
+	::std::expected<T, E> value_;
 
-	template <::std::size_t I, class A>
-	result(::std::in_place_index_t<I> index, A &&arg) : value_(index, ::std::forward<A>(arg)) {}
-
-	void check() const noexcept {
-		if (value_.index() != 0) {
-			detail::fail("value() of a result that holds an error");
-		}
+	// Adapt a result-returning continuation to expected's monadic operations.
+	template <class F>
+	static auto continuation(F &&f) {
+		return [&f](auto &&...args) {
+			return ::std::invoke(::std::forward<F>(f), ::std::forward<decltype(args)>(args)...).to_expected();
+		};
 	}
-
-public:
-	static result ok(T value) {
-		return result(::std::in_place_index<0>, ::std::move(value));
-	}
-	static result err(E error) {
-		return result(::std::in_place_index<1>, ::std::move(error));
-	}
-
-	bool has_value() const noexcept {
-		return value_.index() == 0;
-	}
-	explicit operator bool() const noexcept {
-		return has_value();
-	}
-	// The value, aborting if it holds an error.
-	T &value() & {
-		check();
-		return *::std::get_if<0>(&value_);
-	}
-	const T &value() const & {
-		check();
-		return *::std::get_if<0>(&value_);
-	}
-	T &&value() && {
-		check();
-		return ::std::move(*::std::get_if<0>(&value_));
-	}
-	T &operator*() & {
-		return value();
-	}
-	const T &operator*() const & {
-		return value();
-	}
-	T &&operator*() && {
-		return ::std::move(*this).value();
-	}
-	T *operator->() {
-		return &value();
-	}
-	const T *operator->() const {
-		return &value();
-	}
-	// The error, aborting if it holds a value.
-	E &error() & {
-		if (value_.index() != 1) {
-			detail::fail("error() of a result that holds a value");
-		}
-		return *::std::get_if<1>(&value_);
-	}
-	const E &error() const & {
-		return const_cast<result *>(this)->error();
-	}
-	E &&error() && {
-		return ::std::move(error());
-	}
-};
-
-template <class E>
-class [[nodiscard]] result<void, E> {
-	::std::optional<E> error_;
 
 public:
-	static result ok() {
+	result() requires ::std::is_void_v<T> = default;
+	explicit result(::std::expected<T, E> value) : value_(::std::move(value)) {}
+	::std::expected<T, E> to_expected() const & {
+		return value_;
+	}
+	::std::expected<T, E> to_expected() && {
+		return ::std::move(value_);
+	}
+
+	template <class U = T>
+	static result ok(::std::type_identity_t<U> value) requires ::std::is_same_v<U, T> {
+		return result(::std::expected<T, E>(::std::in_place, ::std::move(value)));
+	}
+	static result ok() requires ::std::is_void_v<T> {
 		return result();
 	}
 	static result err(E error) {
-		result r;
-		r.error_.emplace(::std::move(error));
-		return r;
+		return result(::std::unexpected(::std::move(error)));
 	}
 
 	bool has_value() const noexcept {
-		return !error_.has_value();
+		return value_.has_value();
 	}
 	explicit operator bool() const noexcept {
 		return has_value();
 	}
-	// Aborts if it holds an error.
-	void value() const noexcept {
-		if (error_.has_value()) {
+	// Check before dereferencing even with exceptions disabled.
+	decltype(auto) value(this auto &&self) {
+		if (!self) {
 			detail::fail("value() of a result that holds an error");
 		}
+		return *::std::forward<decltype(self)>(self).value_;
 	}
-	E &error() & {
-		if (!error_.has_value()) {
+	decltype(auto) operator*(this auto &&self) {
+		return ::std::forward<decltype(self)>(self).value();
+	}
+	auto operator->(this auto &&self) requires (!::std::is_void_v<T>) {
+		return ::std::addressof(self.value());
+	}
+	decltype(auto) error(this auto &&self) {
+		if (self) {
 			detail::fail("error() of a result that holds a value");
 		}
-		return *error_;
+		return ::std::forward<decltype(self)>(self).value_.error();
 	}
-	const E &error() const & {
-		return const_cast<result *>(this)->error();
+
+	template <class F>
+	auto and_then(this auto &&self, F &&f) {
+		return ::rs::result(::std::forward<decltype(self)>(self).value_.and_then(continuation(::std::forward<F>(f))));
 	}
-	E &&error() && {
-		return ::std::move(error());
+	template <class F>
+	auto transform(this auto &&self, F &&f) {
+		return ::rs::result(::std::forward<decltype(self)>(self).value_.transform(::std::forward<F>(f)));
+	}
+	template <class F>
+	auto or_else(this auto &&self, F &&f) {
+		return ::rs::result(::std::forward<decltype(self)>(self).value_.or_else(continuation(::std::forward<F>(f))));
+	}
+	template <class F>
+	auto transform_error(this auto &&self, F &&f) {
+		return ::rs::result(::std::forward<decltype(self)>(self).value_.transform_error(::std::forward<F>(f)));
 	}
 };
 
