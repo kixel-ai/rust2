@@ -20,4 +20,3 @@ Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.m
 ## Required
 
 - [Python](/quest/m1/ffi-native-surfaces/python.md) - moves Python off `Object::lent`/`Lender`
-- [Kotlin](/quest/m1/ffi-native-surfaces/kotlin.md) - moves Kotlin off `Object::lent`/`Lender`
