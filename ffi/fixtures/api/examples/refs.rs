@@ -162,7 +162,12 @@ fn main() {
 	);
 	let (light, heavy) = (Counter::new("light", 1), Counter::new("heavy", 2));
 	println!("heavier {}", heavier(&light, &heavy).get());
+	let escaped: &'static mut api::Hasp = Moor::new(true).hasp;
 	let moor = Moor::new(false);
+	let other = Moor::new(false);
+	assert!(escaped.set());
+	assert!(!other.hasp.set());
 	let moored = &*moor.hasp;
+	assert!(!std::ptr::eq(moored, other.hasp));
 	println!("moored {} {}", moored.set(), moored.set());
 }

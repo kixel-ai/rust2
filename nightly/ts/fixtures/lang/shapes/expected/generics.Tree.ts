@@ -17,9 +17,11 @@ export function items$array1_u8(self: Tree<Uint8Array, rs.u8>, out: rs.ByteVec):
 	for (const _6 of iterS) {
 		const _11: rs.u8 = _6.item;
 		rs.byteVecPush(out, _11);
-		if (_6.below !== undefined) {
-			const _17: Tree<Uint8Array, rs.u8> = _6.below;
-			items$array1_u8(_17, out);
+		const _12: Tree<Uint8Array, rs.u8> | undefined = _6.below;
+		if (_12 !== undefined) {
+			const below: Tree<Uint8Array, rs.u8> = _12;
+			const _16: Tree<Uint8Array, rs.u8> = below;
+			items$array1_u8(_16, out);
 		}
 	}
 }

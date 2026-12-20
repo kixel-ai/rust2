@@ -194,7 +194,8 @@ export function splits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const split: [rs.ByteSlice, rs.ByteSlice] | undefined = rs.byteSliceSplitAtChecked(data, 4);
 		b5: {
 			if (split !== undefined) {
-				const _227: rs.ByteSlice = split[0];
+				const word: rs.ByteSlice = split[0];
+				const _227: rs.ByteSlice = word;
 				if ((_227.data[_227.start + 0] & 1) === 0) {
 					const _152: rs.u32 = rs.u32WrappingAdd(((split[0].data[split[0].start + 0] << 24) | (split[0].data[split[0].start + 1] << 16) | (split[0].data[split[0].start + 2] << 8) | split[0].data[split[0].start + 3]) >>> 0, 3);
 					const _149: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_152));

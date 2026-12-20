@@ -2,6 +2,12 @@
 
 import * as rs from "./rs.ts";
 
+export function fmt$fmt_Debug(self: Noted, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.refCellDebug(self._1.value, f, (value: rs.ByteVec, f: rs.Formatter) => rs.fmtList(rs.byteVecView(value), f, rs.u8Debug));
+	return rs.fmtDebugFields(f, "Noted", [_4, _6]);
+}
+
 /** A byte that writes itself into the log as it drops. */
 export class Noted {
 	_0: rs.u8;

@@ -112,9 +112,11 @@ struct Server {
 	/// Commits whose offer the daemon has accepted and not yet settled, which `flush` waits out.
 	commits: watch::Sender<usize>,
 	link: Option<Arc<Link>>,
+	#[cfg(test)]
+	waits: test::Waits,
 }
 
-/// Counts one accepted commit until it settles.
+/// Counts an operation until it settles.
 struct InFlight<'a>(&'a watch::Sender<usize>);
 
 impl<'a> InFlight<'a> {
@@ -221,6 +223,8 @@ impl Daemon {
 				commits: watch::Sender::new(0),
 				imports: Mutex::default(),
 				link: None,
+				#[cfg(test)]
+				waits: test::Waits::default(),
 			}),
 		}
 	}
@@ -385,7 +389,11 @@ fn system_listeners(root: &Path, mut sockets: Vec<SystemSocket>) -> Result<Vec<L
 
 impl Server {
 	async fn handle(&self, peer: &mut Peer, access: Access, connection: OwnedSemaphorePermit) -> Result<()> {
-		let (request, buffer) = peer.receive(None).await?;
+		let (request, buffer) = {
+			#[cfg(test)]
+			let _receiving = InFlight::new(&self.waits.requests);
+			peer.receive(None).await?
+		};
 		// Only a commit keeps what its request parsed into, until it has spilled its offer.
 		let buffer = buffer.filter(|_| matches!(request, Request::Commit { .. }));
 		match request {
@@ -595,7 +603,11 @@ impl Server {
 	async fn restore(&self, peer: &mut Peer, lease: Lease) -> Result<()> {
 		let lease = Arc::new(lease);
 		loop {
-			let (message, _) = peer.receive(None).await?;
+			let (message, _) = {
+				#[cfg(test)]
+				let _waiting = InFlight::new(&self.waits.leases);
+				peer.receive(None).await?
+			};
 			match message {
 				Restore::KeepAlive => {}
 				Restore::Finish { used } => {
@@ -729,7 +741,11 @@ impl Server {
 			let mut file = tokio::io::BufWriter::with_capacity(size.min(4 * CHUNK as u64) as usize, file);
 			let mut remaining = size;
 			while remaining > 0 {
-				let bytes = upload.read(remaining).await?;
+				let bytes = {
+					#[cfg(test)]
+					let _waiting = (remaining < size).then(|| InFlight::new(&self.waits.uploads));
+					upload.read(remaining).await?
+				};
 				remaining -= bytes.len() as u64;
 				if staging.charge(bytes.len() as u64).is_err() {
 					// Free this upload's staged files and share first, so concurrent uploads that fit still

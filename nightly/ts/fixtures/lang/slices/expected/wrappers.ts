@@ -697,7 +697,8 @@ export function wrappers(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			if (_467 === rs.DONE) {
 				break;
 			}
-			const _473: rs.u8 = _467[0];
+			const k: rs.u8 = _467[0];
+			const _473: rs.u8 = k;
 			rs.byteVecPush(out, _473);
 			const _475: rs.u8 = _467[1] & 0xff;
 			rs.byteVecPush(out, _475);

@@ -675,7 +675,8 @@ export function parts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			rs.byteVecPush(out, 253);
 		} else {
 			_168[1].v = rs.strToAsciiUppercase(_168[1].v);
-			const _181: rs.usize = rs.stringLen(_168[0].v);
+			const _182: string = _168[0].v;
+			const _181: rs.usize = rs.stringLen(_182);
 			const part2 = rs.min(b, _181);
 			const _178: rs.Place<string> | undefined = rs.strGetMut(_168[0], part2);
 			putUpper(out, _178);

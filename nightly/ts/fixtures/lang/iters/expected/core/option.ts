@@ -446,11 +446,12 @@ export function filter$17oqlm6(self: rs.u8 | undefined, predicate: (a0: rs.u8) =
 	return undefined;
 }
 
-export function clone$0dg4ec5(self: rs.String | undefined): rs.String | undefined {
+export function clone$0ztc1wt(self: rs.String | undefined): rs.String | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.stringClone(self);
+	const x: rs.String = self;
+	return rs.stringClone(x);
 }
 
 //# sourceMappingURL=option.ts.map

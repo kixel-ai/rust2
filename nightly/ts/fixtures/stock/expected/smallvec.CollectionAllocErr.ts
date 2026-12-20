@@ -6,7 +6,8 @@ export function fmt$fmt_Debug(self: CollectionAllocErr, f: rs.Formatter): rs.Res
 	if (self.tag === "CapacityOverflow") {
 		return rs.fmtWriteStr(f, "CapacityOverflow");
 	}
-	const _7: rs.Fmt = (f: rs.Formatter) => rs.fmtLayoutDebug(self.layout, f);
+	const __self0: rs.Layout = self.layout;
+	const _7: rs.Fmt = (f: rs.Formatter) => rs.fmtLayoutDebug(__self0, f);
 	return rs.fmtDebugFields(f, "AllocErr layout", [_7]);
 }
 

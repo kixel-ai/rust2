@@ -8,14 +8,16 @@ export function fmt$fmt_Debug(self: Shape, f: rs.Formatter): rs.Result<undefined
 		return rs.fmtWriteStr(f, "Dot");
 	}
 	if (self.tag === "Line") {
-		const _8: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(self._0, f);
-		const _9: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(self._1, f);
-		return rs.fmtDebugFields(f, "Line", [_8, _9]);
+		const __self0: Point.Point = self._0;
+		const __self1: Point.Point = self._1;
+		const _9: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(__self1, f);
+		return rs.fmtDebugFields(f, "Line", [(f: rs.Formatter) => Point.fmt$fmt_Debug(__self0, f), _9]);
 	}
-	const _15: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(self.corner, f);
-	const _16: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self.width, f);
-	const _17: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self.height, f);
-	return rs.fmtDebugFields(f, "Rect corner width height", [_15, _16, _17]);
+	const __self02: Point.Point = self.corner;
+	const __self12: rs.u16 = self.width;
+	const __self2: rs.u16 = self.height;
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(__self2, f);
+	return rs.fmtDebugFields(f, "Rect corner width height", [(f: rs.Formatter) => Point.fmt$fmt_Debug(__self02, f), (f: rs.Formatter) => rs.u16Debug(__self12, f), _17]);
 }
 
 export function eq$cmp_PartialEq(self: Shape, other: Shape): boolean {
@@ -24,16 +26,26 @@ export function eq$cmp_PartialEq(self: Shape, other: Shape): boolean {
 	}
 	if (self.tag === "Line") {
 		if (other.tag === "Line") {
-			if (!Point.eq$cmp_PartialEq(self._0, other._0)) {
+			const __self0: Point.Point = self._0;
+			const __self1: Point.Point = self._1;
+			const __arg10: Point.Point = other._0;
+			const __arg11: Point.Point = other._1;
+			if (!Point.eq$cmp_PartialEq(__self0, __arg10)) {
 				return false;
 			}
-			return Point.eq$cmp_PartialEq(self._1, other._1);
+			return Point.eq$cmp_PartialEq(__self1, __arg11);
 		}
 	} else if (self.tag === "Rect") {
 		if (other.tag === "Rect") {
-			if (self.width === other.width) {
-				if (self.height === other.height) {
-					return Point.eq$cmp_PartialEq(self.corner, other.corner);
+			const __self02: Point.Point = self.corner;
+			const __self12: rs.u16 = self.width;
+			const __self2: rs.u16 = self.height;
+			const __arg102: Point.Point = other.corner;
+			const __arg112: rs.u16 = other.width;
+			const __arg12: rs.u16 = other.height;
+			if (__self12 === __arg112) {
+				if (__self2 === __arg12) {
+					return Point.eq$cmp_PartialEq(__self02, __arg102);
 				}
 			}
 			return false;

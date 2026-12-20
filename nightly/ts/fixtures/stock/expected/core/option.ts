@@ -344,11 +344,12 @@ export function filter$1dekxnf(self: [RangeStartWrapper.RangeStartWrapper<rs.u64
 	return undefined;
 }
 
-export function clone$1i3gmk3(self: rs.ByteSlice | undefined): rs.ByteSlice | undefined {
+export function clone$16vt9hu(self: rs.ByteSlice | undefined): rs.ByteSlice | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.bytesClone(self);
+	const x: rs.ByteSlice = self;
+	return rs.bytesClone(x);
 }
 
 //# sourceMappingURL=option.ts.map

@@ -144,7 +144,9 @@ export function rebase(self: Prefix, root: string): Prefix | undefined {
 			const _19: string = rs.strSlice(self.text.v, end);
 			return { text: rs.stringFrom(_19) };
 		}
-		if (!(_10 === _9[1] as string)) {
+		const theirs: string = _10;
+		const ours: string = _9[1] as string;
+		if (!(theirs === ours)) {
 			return undefined;
 		}
 		end = rs.usizeAdd(end, rs.usizeAdd(rs.stringLen(_9[1] as string), 1));

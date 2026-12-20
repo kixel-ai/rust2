@@ -317,7 +317,8 @@ export function slots$Option_u16(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const uninit = _95;
 					uninit.v = of$spare_Item_Option_u16(_100);
 					uninit;
-					const _102: rs.u16 | undefined = _95.v;
+					const _103: rs.u16 | undefined = _95.v;
+					const _102: rs.u16 | undefined = _103;
 					put$spare_Item_Option_u16(_102, out);
 					undefined;
 				}
@@ -465,7 +466,8 @@ export function slots$String(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const uninit = _95;
 					uninit.v = of$spare_Item_String(_100);
 					uninit.v;
-					const _102: rs.String = _95.v;
+					const _103: rs.String = _95.v;
+					const _102: rs.String = _103;
 					put$spare_Item_String(_102, out);
 					undefined;
 				}
@@ -612,7 +614,8 @@ export function slots$spare_Noted(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const uninit = _95;
 					rs.ptrWrite(uninit, Noted.of$spare_Item(_100));
 					uninit;
-					const _102: Noted.Noted = _95;
+					const _103: Noted.Noted = _95;
+					const _102: Noted.Noted = _103;
 					Noted.put$spare_Item(_102, out);
 					_95[Symbol.dispose]();
 				}
@@ -761,7 +764,8 @@ export function slots$spare_Pair(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const uninit = _95;
 					rs.ptrWrite(uninit, spare_Pair.of$spare_Item(_100));
 					uninit;
-					const _102: spare_Pair.Pair = _95;
+					const _103: spare_Pair.Pair = _95;
+					const _102: spare_Pair.Pair = _103;
 					spare_Pair.put$spare_Item(_102, out);
 					undefined;
 				}
@@ -907,7 +911,8 @@ export function slots$tuple2_u8_u32(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const uninit = _95;
 					rs.ptrWrite(uninit, copy$tuple2_u8_u32(of$spare_Item_tuple2_u8_u32(_100)));
 					uninit;
-					const _102: [rs.u8, rs.u32] = _95;
+					const _103: [rs.u8, rs.u32] = _95;
+					const _102: [rs.u8, rs.u32] = _103;
 					put$spare_Item_tuple2_u8_u32(_102, out);
 					undefined;
 				}
@@ -1053,7 +1058,8 @@ export function slots$u32(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const uninit = _95;
 					uninit.v = of$spare_Item_u32(_100);
 					uninit;
-					const _102: rs.u32 = _95.v;
+					const _103: rs.u32 = _95.v;
+					const _102: rs.u32 = _103;
 					put$spare_Item_u32(_102, out);
 					undefined;
 				}

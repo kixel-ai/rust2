@@ -12,7 +12,7 @@ import * as Pair from "./clones.Pair.ts";
 import * as Plan from "./clones.Plan.ts";
 import * as Slot from "./clones.Slot.ts";
 import { then$0ba40i0, then$1uqvqbl } from "./core/bool.ts";
-import { isSomeAnd$1s2u5lz, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$0ai5xz4 as option_map$0ai5xz4, map$0xjdmw3 as option_map$0xjdmw3, mapOr$0t9mel9 as option_mapOr$0t9mel9, mapOr$1j422ta as option_mapOr$1j422ta, mapOr$15gmqsv as option_mapOr$15gmqsv, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$1cbhbhx as option_mapOr$1cbhbhx, clone$08dkjss as option_clone$08dkjss, clone$1jx0028 as option_clone$1jx0028 } from "./core/option.ts";
+import { isSomeAnd$1s2u5lz, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$0ai5xz4 as option_map$0ai5xz4, map$0xjdmw3 as option_map$0xjdmw3, mapOr$0t9mel9 as option_mapOr$0t9mel9, mapOr$1j422ta as option_mapOr$1j422ta, mapOr$15gmqsv as option_mapOr$15gmqsv, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$1cbhbhx as option_mapOr$1cbhbhx, clone$08dkjss as option_clone$08dkjss, clone$08zaig7 as option_clone$08zaig7 } from "./core/option.ts";
 
 /** Puts what was logged since the last flush, after a marker. */
 export function flush(log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
@@ -9545,7 +9545,7 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 	const c: rs.Place<clones_Logged.Logged[] | undefined> = { v: undefined as never };
 	const a3: rs.Place<rs.Vec<clones_Logged.Logged> | undefined> = { v: undefined as never };
 	let _156!: rs.usize;
-	const a5: rs.Place<rs.Slice<clones_Logged.Logged>> = { v: undefined as never };
+	const a6: rs.Place<rs.Slice<clones_Logged.Logged>> = { v: undefined as never };
 	const c3: rs.Place<rs.ArraySlice<rs.Slice<clones_Logged.Logged>>> = { v: undefined as never };
 	const some: rs.Place<Kept.Kept | undefined> = { v: undefined as never };
 	const _6: rs.ByteVec = new rs.ByteVec();
@@ -9575,8 +9575,8 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		const _43: rs.Iter<clones_Logged.Logged> = rs.iterMap(new rs.Range(0, n2), _64);
 		return rs.iterToVec(_43, undefined, 8, true);
 	};
-	const _14: (a0: rs.Slice<clones_Logged.Logged>, a1: rs.ByteVec) => undefined = (a7: rs.Slice<clones_Logged.Logged>, out2: rs.ByteVec): undefined => {
-		const _510: rs.Iter<clones_Logged.Logged> = rs.iterSlice(rs.sliceItems(a7));
+	const _14: (a0: rs.Slice<clones_Logged.Logged>, a1: rs.ByteVec) => undefined = (a8: rs.Slice<clones_Logged.Logged>, out2: rs.ByteVec): undefined => {
+		const _510: rs.Iter<clones_Logged.Logged> = rs.iterSlice(rs.sliceItems(a8));
 		const _47: rs.Iter<rs.u8> = rs.iterMap(_510, clones_Logged.id);
 		rs.iterExtendBytes(out2, _47, undefined, true);
 	};
@@ -9605,8 +9605,8 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		const _36: rs.u8 = a.v !== undefined ? 1 : 0;
 		rs.byteVecPush(out, _36);
 		if (a.v !== undefined) {
-			const part54 = rs.sliceFrom(a.v);
-			_14(part54, out);
+			const a2: rs.Slice<clones_Logged.Logged> = rs.sliceFrom(a.v);
+			_14(a2, out);
 		}
 		c.v = pick(4);
 		c.v = rs.optionCloneFrom(c.v, a.v, (a: clones_Logged.Logged[]) => a.map(clones_Logged.clone$Clone), drop$array2_clones_Logged, rs.arrayCloneFromFn(clones_Logged.clone$Clone, rs.drop));
@@ -9638,7 +9638,8 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		const _78: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_78, out);
 		if (a3.v !== undefined) {
-			const part50 = rs.sliceFrom(a3.v.items);
+			const a4: rs.Vec<clones_Logged.Logged> = a3.v;
+			const part50 = rs.sliceFrom(a4.items);
 			_14(part50, out);
 		}
 		const _88: [rs.Vec<clones_Logged.Logged> | undefined, rs.Vec<clones_Logged.Logged> | undefined] = [a3.v, b2];
@@ -9647,19 +9648,19 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		flush(_91, out);
 	} else if (_15 === 2) {
 		const part42 = len(0);
-		const a4: rs.Vec<clones_Logged.Logged> = row(0, part42);
+		const a5: rs.Vec<clones_Logged.Logged> = row(0, part42);
 		const _101: rs.usize = len(1);
-		rs.vecReserve(a4, _101, 8);
+		rs.vecReserve(a5, _101, 8);
 		const part43 = len(4);
 		const b3: rs.Vec<clones_Logged.Logged> = row(4, part43);
 		const _111: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_111, out);
-		rs.vecCloneFrom(a4, b3, 8, clones_Logged.clone$Clone, rs.drop);
+		rs.vecCloneFrom(a5, b3, 8, clones_Logged.clone$Clone, rs.drop);
 		const _117: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_117, out);
-		const part44 = rs.sliceFrom(a4.items);
+		const part44 = rs.sliceFrom(a5.items);
 		_14(part44, out);
-		const _125: rs.u8 = rs.vecCapacity(a4, 8) & 0xff;
+		const _125: rs.u8 = rs.vecCapacity(a5, 8) & 0xff;
 		rs.byteVecPush(out, _125);
 		const part45 = len(8);
 		const c2: rs.Vec<clones_Logged.Logged> = row(8, part45);
@@ -9669,7 +9670,7 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		const part46 = rs.sliceFrom(c2.items);
 		_14(part46, out);
 		const _146: rs.Slice<clones_Logged.Logged> = rs.sliceFrom(b3.items);
-		rs.vecCloneFrom(a4, _146, 8, clones_Logged.clone$Clone, rs.drop);
+		rs.vecCloneFrom(a5, _146, 8, clones_Logged.clone$Clone, rs.drop);
 		const _150: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_150, out);
 		const d: rs.Vec<clones_Logged.Logged> = new rs.Vec();
@@ -9688,7 +9689,7 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		rs.byteVecPush(out, _177);
 		const _181: rs.Vec<clones_Logged.Logged> = d;
 		rs.dropVec(_181);
-		const _183: [rs.Vec<clones_Logged.Logged>, rs.Vec<clones_Logged.Logged>, rs.Vec<clones_Logged.Logged>] = [a4, b3, c2];
+		const _183: [rs.Vec<clones_Logged.Logged>, rs.Vec<clones_Logged.Logged>, rs.Vec<clones_Logged.Logged>] = [a5, b3, c2];
 		drop$tuple3_Vec_clones_Logged_Vec_clones_Logged_Vec_clones_Logged(_183);
 		const _187: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_187, out);
@@ -9837,16 +9838,16 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 	} else if (_15 === 6) {
 		const part5 = len(0);
 		const _484: rs.Vec<clones_Logged.Logged> = row(0, part5);
-		a5.v = rs.sliceFrom(_484.items);
+		a6.v = rs.sliceFrom(_484.items);
 		const part6 = len(4);
 		const _491: rs.Vec<clones_Logged.Logged> = row(4, part6);
 		const b4: rs.Slice<clones_Logged.Logged> = rs.sliceFrom(_491.items);
 		const _498: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_498, out);
-		a5.v = rs.boxSliceCloneFrom(a5.v, b4, clones_Logged.clone$Clone, rs.drop);
+		a6.v = rs.boxSliceCloneFrom(a6.v, b4, clones_Logged.clone$Clone, rs.drop);
 		const _504: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_504, out);
-		const part7 = a5.v;
+		const part7 = a6.v;
 		_14(part7, out);
 		const ones: (a0: rs.usize, a1: rs.usize) => rs.ArraySlice<rs.Slice<clones_Logged.Logged>> = (from2: rs.usize, n3: rs.usize): rs.ArraySlice<rs.Slice<clones_Logged.Logged>> => {
 			const _69: (a0: rs.usize) => clones_Logged.Logged[] = (i8: rs.usize): clones_Logged.Logged[] => {
@@ -9866,7 +9867,7 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		c3.v = rs.arraySliceBoxCloneFrom(c3.v, d2, rs.sliceFrom, (a: clones_Logged.Logged[]) => a.map(clones_Logged.clone$Clone), drop$array1_clones_Logged, rs.arrayCloneFromFn(clones_Logged.clone$Clone, rs.drop));
 		const _533: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_533, out);
-		const _536: [rs.Slice<clones_Logged.Logged>, rs.Slice<clones_Logged.Logged>, rs.ArraySlice<rs.Slice<clones_Logged.Logged>>, rs.ArraySlice<rs.Slice<clones_Logged.Logged>>] = [a5.v, b4, c3.v, d2];
+		const _536: [rs.Slice<clones_Logged.Logged>, rs.Slice<clones_Logged.Logged>, rs.ArraySlice<rs.Slice<clones_Logged.Logged>>, rs.ArraySlice<rs.Slice<clones_Logged.Logged>>] = [a6.v, b4, c3.v, d2];
 		drop$tuple4_boxed_Box_slice_clones_Logged_boxed_Box_slice_clones_Logged_boxed_Box_slice_array1_clones_Logged_boxed_Box_slice_array1_clones_Logged(_536);
 		const _540: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_540, out);
@@ -9877,9 +9878,9 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		};
 		const _547: Kept.Kept = kept(0);
 		const _546: Kept.Kept[] = [_547, kept(1)];
-		const a6: rs.Vec<Kept.Kept> = rs.vecFrom(_546);
+		const a7: rs.Vec<Kept.Kept> = rs.vecFrom(_546);
 		const _555: rs.usize = len(0);
-		rs.vecTruncate(a6, _555, rs.drop);
+		rs.vecTruncate(a7, _555, rs.drop);
 		const _560: rs.Range<rs.usize> = new rs.Range(0, len(1));
 		const _564: (a0: rs.usize) => Kept.Kept = (i6: rs.usize): Kept.Kept => {
 			const part4 = rs.usizeAdd(2, i6);
@@ -9889,7 +9890,7 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		const b5: rs.Vec<Kept.Kept> = rs.iterToVec(_559, undefined, 8, true);
 		const _567: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_567, out);
-		rs.vecCloneFrom(a6, b5, 8, Kept.clone$Clone, rs.drop, rs.cloneFromFn(Kept.cloneFrom$Clone as (a0: Kept.Kept, a1: Kept.Kept) => undefined));
+		rs.vecCloneFrom(a7, b5, 8, Kept.clone$Clone, rs.drop, rs.cloneFromFn(Kept.cloneFrom$Clone as (a0: Kept.Kept, a1: Kept.Kept) => undefined));
 		const _573: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_573, out);
 		const _577: Kept.Kept = kept(5);
@@ -9927,7 +9928,7 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		rs.dropAll(_623, drop$clones_Slot);
 		const _631: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_631, out);
-		const _634: [rs.Vec<Kept.Kept>, rs.Vec<Kept.Kept>, Kept.Kept[][], Kept.Kept | undefined, Slot.Slot[]] = [a6, b5, grid2, some.v, slots];
+		const _634: [rs.Vec<Kept.Kept>, rs.Vec<Kept.Kept>, Kept.Kept[][], Kept.Kept | undefined, Slot.Slot[]] = [a7, b5, grid2, some.v, slots];
 		drop$tuple5_Vec_clones_Kept_Vec_clones_Kept_array1_array2_clones_Kept_Option_clones_Kept_array2_clones_Slot(_634);
 		const _640: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_640, out);
@@ -10059,9 +10060,9 @@ export function repeats(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const part10 = at(0);
 		const _157: clones_Logged.Logged | undefined = logged(part10);
 		const _164: rs.usize = n(1);
-		const some: rs.Vec<clones_Logged.Logged | undefined> = rs.vecFromElem(_157, _164, option_clone$1jx0028, rs.drop);
+		const some: rs.Vec<clones_Logged.Logged | undefined> = rs.vecFromElem(_157, _164, option_clone$08zaig7, rs.drop);
 		const _169: rs.usize = n(2);
-		const none: rs.Vec<clones_Logged.Logged | undefined> = rs.vecFromElem(undefined as clones_Logged.Logged | undefined, _169, option_clone$1jx0028, rs.drop);
+		const none: rs.Vec<clones_Logged.Logged | undefined> = rs.vecFromElem(undefined as clones_Logged.Logged | undefined, _169, option_clone$08zaig7, rs.drop);
 		const _173: rs.RefCell<rs.ByteVec> = log.value;
 		flush(_173, out);
 		const _178: rs.Slice<clones_Logged.Logged | undefined> = rs.sliceFrom(some.items);

@@ -73,6 +73,62 @@ impl Harness {
 		)
 	}
 
+	/// Keep driver and Cargo-equivalence tests focused on the packages they launch.
+	fn minimal_workspace(prepare: impl FnOnce(&Path)) -> Self {
+		Self::test_workspace(|root| {
+			let path = root.join("Cargo.toml");
+			let mut manifest = fs::read_to_string(&path).unwrap().parse::<toml::Table>().unwrap();
+			manifest["workspace"].as_table_mut().unwrap().insert(
+				"members".into(),
+				toml::Value::Array(vec!["app".into(), "macros".into(), "helper".into()]),
+			);
+			fs::write(path, toml::to_string(&manifest).unwrap()).unwrap();
+
+			fs::write(
+				root.join("app/Cargo.toml"),
+				r#"[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+macros = { path = "../macros" }
+
+[dev-dependencies]
+helper = { path = "../helper", features = ["testing"] }
+
+[[test]]
+name = "custom"
+harness = false
+"#,
+			)
+			.unwrap();
+			fs::remove_file(root.join("app/build.rs")).unwrap();
+			fs::write(
+				root.join("app/src/lib.rs"),
+				r#"pub fn line() -> String {
+	format!("{}", macros::answer!())
+}
+
+pub fn double(value: u32) -> u32 {
+	value * 2
+}
+
+#[cfg(test)]
+mod test {
+	#[test]
+	fn doubles() {
+		assert_eq!(super::double(3), 6);
+		assert!(helper::testing());
+	}
+}
+"#,
+			)
+			.unwrap();
+			prepare(root);
+		})
+	}
+
 	/// Replace the app before locking so repeated builds only compile the graph under test.
 	fn small_app(manifest: &str, lib: &str, prepare: impl FnOnce(&Path)) -> Self {
 		Self::test_workspace(|root| {
@@ -122,6 +178,20 @@ edition = "2024"
 		configure: impl FnOnce(&mut Config),
 		bound: impl FnOnce(&Daemon) + Send + 'static,
 	) -> Self {
+		Self::serve(
+			|root| {
+				fixture::write_with(root, prepare);
+			},
+			configure,
+			bound,
+		)
+	}
+
+	fn serve(
+		setup: impl FnOnce(&Path),
+		configure: impl FnOnce(&mut Config),
+		bound: impl FnOnce(&Daemon) + Send + 'static,
+	) -> Self {
 		let mut builder = tempfile::Builder::new();
 		#[cfg(unix)]
 		{
@@ -129,7 +199,8 @@ edition = "2024"
 			builder.permissions(fs::Permissions::from_mode(0o700));
 		}
 		let dir = builder.prefix("vango").tempdir().unwrap();
-		let root = fixture::write_with(&dir.path().join("ws"), prepare);
+		let root = dir.path().join("ws");
+		setup(&root);
 		#[cfg(unix)]
 		let socket = dir.path().join("vango.sock");
 		#[cfg(windows)]
@@ -389,7 +460,7 @@ fn cargo_results(root: &Path, args: &[&str]) -> Vec<String> {
 #[test]
 fn tests_run_like_cargo() {
 	let harness = if cfg!(windows) {
-		Harness::test_workspace(|_| {})
+		Harness::minimal_workspace(|_| {})
 	} else {
 		Harness::new()
 	};
@@ -435,7 +506,16 @@ fn platform() {
 	assert!(line().contains("target="));
 }
 "#,
-		|root| fs::write(root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap(),
+		|root| {
+			let path = root.join("Cargo.toml");
+			let mut manifest = fs::read_to_string(&path).unwrap().parse::<toml::Table>().unwrap();
+			manifest["workspace"].as_table_mut().unwrap().insert(
+				"members".into(),
+				toml::Value::Array(vec!["app".into(), "macros".into(), "sys".into()]),
+			);
+			fs::write(path, toml::to_string(&manifest).unwrap()).unwrap();
+			fs::write(root.join("sys/build.rs"), PLATFORM_SCRIPT).unwrap();
+		},
 	);
 	let host = fixture::host();
 	harness.vango(&["build", "-p", "app", "--target", "wasm32-wasip1"]);
@@ -1231,7 +1311,7 @@ fn main() {
 /// `vango test -p app` with the stub on `PATH` and `vars` set, on a fresh daemon: the modes the
 /// stub ran in, and vango's stderr.
 fn with_stub(driver: &Path, vars: &[&str]) -> (String, String) {
-	let harness = Harness::test_workspace(|_| {});
+	let harness = Harness::minimal_workspace(|_| {});
 	let bin = harness._dir.path().join("driver");
 	fs::create_dir_all(&bin).unwrap();
 	// The stub records modes beside its executable, so each run needs its own directory.
@@ -2063,16 +2143,16 @@ mod native_link {
 			Archive::Bundled | Archive::Hidden => "static",
 			Archive::Unbundled | Archive::External => "static:-bundle",
 		};
-		let harness = Harness::new();
+		let harness = Harness::serve(|_| {}, |_| {}, |_| {});
 		let dir = harness.root.parent().unwrap();
-		let root = dir.join("native");
+		let root = &harness.root;
 		let home = dir.join("home");
 		let leaf = if registry {
 			home.join("registry/src/index.crates.io-1949cf8c6b5b557f/leaf-1.0.0")
 		} else {
 			dir.join("leaf")
 		};
-		for path in [&leaf, &root, &root.join("middle")] {
+		for path in [&leaf, root, &root.join("middle")] {
 			fs::create_dir_all(path.join("src")).unwrap();
 		}
 		let manifest = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2024\"\n");
@@ -2154,7 +2234,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 		} else {
 			fixture::run(
 				fixture::cargo()
-					.current_dir(&root)
+					.current_dir(root)
 					.args(["generate-lockfile", "--offline"]),
 			);
 		}
@@ -2203,7 +2283,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 						),
 					);
 				}
-				let out = command.current_dir(&root).env("CARGO_HOME", &home).output().unwrap();
+				// Incremental rustc gives object members fresh names in the rlib and lib.rmeta-link.
+				// Compare the archive edit alone, even when the caller sets CARGO_INCREMENTAL.
+				let out = command
+					.current_dir(root)
+					.env("CARGO_HOME", &home)
+					.env("CARGO_INCREMENTAL", "0")
+					.output()
+					.unwrap();
 				assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 				counts.push(Harness::counts(&out));
 			}
@@ -2228,10 +2315,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 				("middle", "rmeta"),
 			]
 			.map(|(name, ext)| {
-				let file = fs::read_dir(profile.join("deps"))
+				let candidates = fs::read_dir(profile.join("deps"))
 					.unwrap()
 					.map(|e| e.unwrap().path())
-					.find(|p| {
+					.filter(|p| {
 						p.file_name()
 							.unwrap()
 							.to_str()
@@ -2239,14 +2326,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 							.starts_with(&format!("lib{name}-"))
 							&& p.extension().unwrap() == ext
 					})
-					.unwrap();
+					.collect::<Vec<_>>();
+				let [file] = candidates.as_slice() else {
+					panic!("{name}.{ext} candidates: {candidates:?}")
+				};
 				fs::read(file).unwrap()
 			})
 		};
 		let compare_cargo = || {
 			// Cargo can use the same unpacked sources offline via a path dependency.
 			middle(&local);
-			fixture::run(fixture::cargo().current_dir(&root).args(["build", "--offline"]));
+			fixture::run(fixture::cargo().current_dir(root).args(["build", "--offline"]));
 			assert_eq!(run(&root.join("target/debug/app")), run(&profile.join("app")));
 		};
 		archive(1);
@@ -2808,6 +2898,104 @@ fn runner_writes_the_whole_log() {
 		assert_eq!(
 			fs::read_to_string(h.root.join("dep/results.log")).unwrap(),
 			"ok a\nok b\nok c\n"
+		);
+	}
+}
+
+#[test]
+fn runner_lists_large_benchmark_partition() {
+	let h = Harness::new();
+	let mut source =
+		String::from("#![feature(test)]\nextern crate test;\n#[bench] fn bench(_: &mut test::Bencher) {}\n");
+	// Selected names alone exceed CreateProcess's 32K command line.
+	for i in 0..256 {
+		source.push_str(&format!("#[test] fn case_{i:0130}() {{}}\n"));
+	}
+	fs::write(h.root.join("dep/src/lib.rs"), source).unwrap();
+	let out = h
+		.command(&["test", "--host", "-p", "dep", "--lib", "--partition", "count:1/1"])
+		.env("RUSTC_BOOTSTRAP", "1")
+		.args(["--", "--list", "-Z", "unstable-options", "--format=json"])
+		.output()
+		.unwrap();
+	assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+	let events = String::from_utf8(out.stdout)
+		.unwrap()
+		.lines()
+		.map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+		.collect::<Vec<_>>();
+	assert_eq!(events.len(), 259);
+	assert_eq!(events[1]["type"], "benchmark");
+	assert_eq!(events[1]["start_line"], 3);
+	assert_eq!(events[258]["benchmarks"], 1);
+	assert_eq!(events[258]["tests"], 256);
+}
+
+#[test]
+fn runner_filtered_discovery() {
+	let h = Harness::new();
+	let reason = "first \"quote\" \\path\r\n{ \"type\": \"suite\", \"event\": \"completed\" }\nlast";
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		format!(
+			r#"
+#[test] #[ignore = {reason:?}] fn a() {{}}
+#[test] fn b() {{panic!()}}
+#[test] #[ignore] fn c() {{}}
+#[test] #[ignore = ""] fn d() {{}}
+#[test] #[ignore = "literal\\n"] fn e() {{}}
+"#
+		),
+	)
+	.unwrap();
+	let list = |stock: bool, selector: &[&str], args: &[&str]| {
+		let mut cmd = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		cmd.env("RUSTC_BOOTSTRAP", if stock { "-1" } else { "1" });
+		if stock {
+			cmd.env("CARGO_TARGET_DIR", h.root.join("stock"));
+		}
+		let out = cmd
+			.args(selector)
+			.args(["--", "--list", "-Z", "unstable-options", "--format=json"])
+			.args(args)
+			.output()
+			.unwrap();
+		let err = String::from_utf8_lossy(&out.stderr);
+		assert!(
+			out.status.success() && !err.contains("using isolated stock"),
+			"stock={stock} {selector:?} {args:?} {err}"
+		);
+		String::from_utf8(out.stdout)
+			.unwrap()
+			.lines()
+			.map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+			.collect::<Vec<_>>()
+	};
+	let direct = list(false, &[], &["--exact", "b"]);
+	for stock in [false, true] {
+		assert_eq!(list(stock, &["-E", "test(=b)"], &[]), direct);
+		let all = ["-E", "all()"];
+		assert_eq!(list(stock, &all, &["--skip", "a", "--exact", "--", "a", "b"]), direct);
+		let cases = list(stock, &["--partition", "count:1/2"], &["--include-ignored"]);
+		assert_eq!(cases[1]["name"], "a");
+		assert_eq!(cases[1]["ignore_message"], reason);
+		assert_eq!(cases[1]["ignore"], true);
+		assert_eq!(cases[1]["start_line"], 2);
+		assert_eq!(cases[2], direct[1]);
+		assert_eq!(cases[3]["name"], "d");
+		assert_eq!(
+			cases[4],
+			serde_json::json!({"type":"suite","event":"completed","total":3,"tests":3,"ignored":2,"benchmarks":0})
+		);
+		let empty = list(stock, &all, &["--skip", "b"]);
+		assert_eq!(empty.len(), 2);
+		assert_eq!(empty[1]["total"], 0);
+		let ignored = list(stock, &all, &["--ignored"]);
+		assert_eq!(ignored[1], cases[1]);
+		assert_eq!(ignored[2]["name"], "c");
+		assert_eq!(
+			ignored[4]["ignore_message"],
+			if stock { "literal\n" } else { "literal\\n" }
 		);
 	}
 }
@@ -3480,6 +3668,63 @@ fn runner_traces_child_fixtures_and_enumerated_environment() {
 	fs::write(other.join("dep/input"), "fail").unwrap();
 	let (ok, hit, log) = run(&other, "b", "GITHUB_REF");
 	assert!(!ok && !hit, "{log}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn runner_tracks_tls_bundles_without_exposing_siblings() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test]
+fn roots() {
+    use std::{fs, io::ErrorKind, path::Path};
+    let bundles = [
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/etc/ssl/cert.pem",
+        "/etc/pki/tls/cert.pem",
+    ];
+    for bundle in bundles {
+        if Path::new(bundle).is_file() {
+            let pem = fs::read_to_string(bundle).unwrap();
+            assert!(pem.contains("-----BEGIN CERTIFICATE-----"));
+        }
+    }
+    let sibling = "/etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem";
+    if Path::new(sibling).is_file() {
+        assert_eq!(fs::read(sibling).unwrap_err().kind(), ErrorKind::PermissionDenied);
+    }
+    assert_eq!(fs::read("/etc/passwd").unwrap_err().kind(), ErrorKind::PermissionDenied);
+    match fs::read(std::env::var_os("SSL_CERT_FILE").unwrap()) {
+        Ok(bytes) => assert_eq!(bytes, b"trusted"),
+        Err(e) => assert_eq!(e.kind(), ErrorKind::NotFound),
+    }
+}
+"#,
+	)
+	.unwrap();
+	let bundle = h.root.join("dep/bundle.pem");
+	let run = |success, hit| {
+		let output = h
+			.command(&["test", "-p", "dep", "-v"])
+			.env("SSL_CERT_FILE", "bundle.pem")
+			.env("GLIBC_TUNABLES", "glibc.malloc.arena_max=1")
+			.output()
+			.unwrap();
+		let log = String::from_utf8_lossy(&output.stderr);
+		assert_eq!(output.status.success(), success, "{log}");
+		assert_eq!(log.contains("Cached test verdict"), hit, "{log}");
+	};
+	run(true, false);
+	run(true, true);
+	fs::write(&bundle, "trusted").unwrap();
+	run(true, false);
+	run(true, true);
+	fs::write(bundle, "untrusted").unwrap();
+	run(false, false);
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -4660,4 +4905,219 @@ fn fetches_missing_git_checkout_once() {
 		fs::read_to_string(root.join("calls")).unwrap(),
 		"fetch\nfetch --locked\n"
 	);
+}
+
+#[test]
+fn cargo_message_format() {
+	let h = Harness::small_app("[lib]\ndoc=false\n", "pub fn f(){let unused=1;}", |root| {
+		fs::remove_file(root.join("app/build.rs")).unwrap();
+	});
+	let compare = |format: &str, success: bool| {
+		let args = ["build", "-p", "app", "--lib", "--message-format", format];
+		let stock = cargo().current_dir(&h.root).args(args).output().unwrap();
+		let actual = h.command(&args).arg("--allow-warnings").output().unwrap();
+		let records = |output: Output| {
+			assert_eq!(
+				output.status.success(),
+				success,
+				"{}",
+				String::from_utf8_lossy(&output.stderr)
+			);
+			String::from_utf8(output.stdout)
+				.unwrap()
+				.lines()
+				.map(|line| {
+					let mut record: serde_json::Value = serde_json::from_str(line).unwrap();
+					if let Some(files) = record.get_mut("filenames").and_then(serde_json::Value::as_array_mut) {
+						for file in files {
+							let path = Path::new(file.as_str().unwrap());
+							assert!(path.is_file(), "{}", path.display());
+							*file = serde_json::json!(path.extension().unwrap().to_str().unwrap());
+						}
+					}
+					record
+				})
+				.collect::<Vec<_>>()
+		};
+		assert_eq!(records(actual), records(stock));
+	};
+	compare("json", true);
+	compare("json,json-diagnostic-rendered-ansi", true);
+	fs::remove_dir_all(h.root.join("target/vango")).unwrap();
+	compare("json", true);
+	compare("json-render-diagnostics", true);
+	fs::write(h.root.join("app/src/lib.rs"), "compile_error!(\"broken\");").unwrap();
+	compare("json", false);
+	fs::write(h.root.join("app/src/lib.rs"), "pub fn f()->u32{false}").unwrap();
+	compare("json", false);
+	compare("json,json-diagnostic-short", false);
+}
+
+#[test]
+fn cargo_message_format_conflicts() {
+	for format in [
+		"json,json",
+		"short,json-diagnostic-short",
+		"json-render-diagnostics,human",
+	] {
+		let args = ["build", "--message-format", format];
+		let expected = cargo().args(args).output().unwrap();
+		let actual = Command::new(env!("CARGO_BIN_EXE_vango")).args(args).output().unwrap();
+		assert!(!actual.status.success());
+		assert_eq!(
+			String::from_utf8(actual.stderr).unwrap(),
+			String::from_utf8(expected.stderr).unwrap()
+		);
+	}
+}
+
+#[test]
+fn cargo_message_format_test_executables() {
+	let h = Harness::small_app(
+		"",
+		r#"#[test] fn passes(){std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();}"#,
+		|root| {
+			fs::remove_file(root.join("app/build.rs")).unwrap();
+			fs::remove_file(root.join("app/src/main.rs")).unwrap();
+			fs::write(root.join("app/tests/custom.rs"), "#[test] fn integration(){}").unwrap();
+		},
+	);
+	let args = [
+		"test",
+		"--no-run",
+		"-p",
+		"app",
+		"--lib",
+		"--test",
+		"custom",
+		"--message-format=json",
+	];
+	let compare = |out: Output| {
+		assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+		let mut targets = Vec::new();
+		for line in String::from_utf8(out.stdout).unwrap().lines() {
+			let mut msg: serde_json::Value = serde_json::from_str(line).unwrap();
+			if msg["profile"]["test"] != true {
+				continue;
+			}
+			let executable = msg["executable"].take();
+			let listed = Command::new(executable.as_str().unwrap())
+				.env_remove("VANGO_TEST_ID")
+				.arg("--list")
+				.output()
+				.unwrap();
+			assert!(listed.status.success(), "{}", String::from_utf8_lossy(&listed.stderr));
+			msg["listed"] = String::from_utf8(listed.stdout).unwrap().into();
+			let run = Command::new(executable.as_str().unwrap())
+				.env_remove("VANGO_TEST_ID")
+				.output()
+				.unwrap();
+			assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
+			assert!(Path::new(executable.as_str().unwrap()).is_file());
+			assert_eq!(msg["filenames"].take(), serde_json::json!([executable]));
+			targets.push(msg);
+		}
+		targets.sort_by_key(|target| target["target"]["name"].to_string());
+		targets
+	};
+	let stock = compare(cargo().current_dir(&h.root).args(args).output().unwrap());
+	assert_eq!(stock.len(), 2);
+	assert_eq!(compare(h.vango(&args)), stock);
+}
+
+#[test]
+fn bootstrap_switches_warm_libtest_and_matches_cargo() {
+	let h = Harness::test_workspace(|_| {});
+	fs::create_dir_all(h.root.join(".cargo")).unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test]
+fn bootstrap() {
+    let value = option_env!("RUSTC_BOOTSTRAP");
+    assert_eq!(value, std::env::var("RUSTC_BOOTSTRAP").ok().as_deref());
+    assert_eq!(format!("{value:?}"), std::env::var("EXPECTED").unwrap());
+    if std::env::var_os("CHECK_EVENTS").is_some() {
+        assert_eq!(std::env::var_os("VANGO_EVENTS").is_some(), value != Some("-1"));
+    }
+}
+"#,
+	)
+	.unwrap();
+	for (inherited, config, expected) in [
+		(None, "", None),
+		(Some("1"), r#"{value="-1", force=true}"#, Some("-1")),
+		(Some("-1"), r#"{value="1", force=true}"#, Some("1")),
+		(Some("-1"), r#""1""#, Some("-1")),
+		(Some("1"), r#""-1""#, Some("1")),
+		(None, r#""-1""#, Some("-1")),
+		(Some(""), r#""-1""#, Some("")),
+		(None, r#""other,dep""#, Some("other,dep")),
+	] {
+		let file = if config.is_empty() {
+			String::new()
+		} else {
+			format!("[env]\nRUSTC_BOOTSTRAP = {config}\n")
+		};
+		fs::write(h.root.join(".cargo/config.toml"), file).unwrap();
+		let mut reference = cargo();
+		reference.current_dir(&h.root).args(["test", "-p", "dep", "--lib"]);
+		let mut vango = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		vango.env("CHECK_EVENTS", "1");
+		for command in [&mut reference, &mut vango] {
+			command
+				.env_remove("RUSTC_BOOTSTRAP")
+				.env("EXPECTED", format!("{expected:?}"));
+			if let Some(value) = inherited {
+				command.env("RUSTC_BOOTSTRAP", value);
+			}
+			let out = command.output().unwrap();
+			assert!(
+				out.status.success(),
+				"{command:?} {config}\n{}\n{}",
+				String::from_utf8_lossy(&out.stdout),
+				String::from_utf8_lossy(&out.stderr)
+			);
+		}
+	}
+}
+
+#[test]
+fn bootstrap_controls_cfg_and_abort_tests() {
+	let h = Harness::test_workspace(|_| {});
+	fs::create_dir_all(h.root.join(".cargo")).unwrap();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test]
+fn strategy() {
+    assert_eq!(cfg!(panic="abort"), env!("RUSTC_BOOTSTRAP") == "1");
+}
+"#,
+	)
+	.unwrap();
+	for (inherited, forced, flags, success) in [
+		("-1", "1", true, true),
+		("1", "-1", false, true),
+		("1", "-1", true, false),
+	] {
+		fs::write(
+			h.root.join(".cargo/config.toml"),
+			format!("[env]\nRUSTC_BOOTSTRAP = {{value='{forced}', force=true}}\n[unstable]\npanic-abort-tests=true\n"),
+		)
+		.unwrap();
+		let mut command = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		command
+			.env("CARGO_PROFILE_DEV_PANIC", "abort")
+			.env("RUSTC_BOOTSTRAP", inherited);
+		if flags {
+			command.env("RUSTFLAGS", "-Zunstable-options");
+		}
+		let out = command.output().unwrap();
+		let stderr = String::from_utf8_lossy(&out.stderr);
+		assert_eq!(out.status.success(), success, "{stderr}");
+		if !success {
+			assert!(stderr.contains("--print cfg"), "{stderr}");
+		}
+	}
 }

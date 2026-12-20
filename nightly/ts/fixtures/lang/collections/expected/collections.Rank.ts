@@ -8,14 +8,20 @@ export function eq$cmp_PartialEq(self: Rank, other: Rank): boolean {
 	}
 	if (self.tag === "Mid") {
 		if (other.tag === "Mid") {
-			return self._0 === other._0;
+			const __self0: rs.u8 = self._0;
+			const __arg10: rs.u8 = other._0;
+			return __self0 === __arg10;
 		}
 	} else if (self.tag === "High") {
 		if (other.tag === "High") {
-			if (!(self.x === other.x)) {
+			const __self02: rs.u8 = self.x;
+			const __self1: rs.u8 = self.y;
+			const __arg102: rs.u8 = other.x;
+			const __arg11: rs.u8 = other.y;
+			if (!(__self02 === __arg102)) {
 				return false;
 			}
-			return self.y === other.y;
+			return __self1 === __arg11;
 		}
 	}
 	return true;
@@ -25,23 +31,32 @@ export function hash$Hash_hash_DefaultHasher(self: Rank, state: rs.Hasher): void
 	const _5: rs.isize = { Low: 0, Mid: 1, High: 2 }[self.tag];
 	rs.hashIsize(_5, state);
 	if (self.tag === "Mid") {
-		rs.hash8(self._0, state);
+		const __self0: rs.u8 = self._0;
+		rs.hash8(__self0, state);
 	} else if (self.tag === "High") {
-		rs.hash8(self.x, state);
-		rs.hash8(self.y, state);
+		const __self02: rs.u8 = self.x;
+		const __self1: rs.u8 = self.y;
+		rs.hash8(__self02, state);
+		rs.hash8(__self1, state);
 	}
 }
 
 export function cmp$cmp_Ord(self: Rank, other: Rank): rs.Ordering {
 	if (self.tag === "Mid") {
 		if (other.tag === "Mid") {
-			return rs.cmp(self._0, other._0);
+			const __self0: rs.u8 = self._0;
+			const __arg10: rs.u8 = other._0;
+			return rs.cmp(__self0, __arg10);
 		}
 	} else if (self.tag === "High") {
 		if (other.tag === "High") {
-			const cmp: rs.Ordering = rs.cmp(self.x, other.x);
+			const __self02: rs.u8 = self.x;
+			const __self1: rs.u8 = self.y;
+			const __arg102: rs.u8 = other.x;
+			const __arg11: rs.u8 = other.y;
+			const cmp: rs.Ordering = rs.cmp(__self02, __arg102);
 			if (cmp === 0) {
-				return rs.cmp(self.y, other.y);
+				return rs.cmp(__self1, __arg11);
 			}
 			return cmp;
 		}

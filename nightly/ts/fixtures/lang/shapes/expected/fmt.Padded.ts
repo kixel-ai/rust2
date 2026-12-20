@@ -10,7 +10,8 @@ export interface Padded {
 export function fmt$fmt_Display(self: Padded, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _3: rs.usize | undefined = rs.fmtWidth(f);
 	if (_3 !== undefined) {
-		if (_3 > 20) {
+		const width2: rs.usize = _3;
+		if (width2 > 20) {
 			return rs.fmtWriteStr(f, "wide");
 		}
 	}

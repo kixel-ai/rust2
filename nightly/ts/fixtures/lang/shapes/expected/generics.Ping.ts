@@ -21,11 +21,15 @@ export function ids$generics_Rally(self: Ping<Rally.Rally, Pong.Pong$generics_Ra
 	const _4: rs.u8 = self.id;
 	rs.byteVecPush(out, _4);
 	if (self.pong !== undefined) {
-		if (self.pong.tag === "Hit") {
-			const _13: rs.u8 = self.pong._0;
+		const pong: Pong.Pong<Rally.Rally, Ping$generics_Rally> = self.pong;
+		const _8: Pong.Pong<Rally.Rally, Ping$generics_Rally> = pong;
+		if (_8.tag === "Hit") {
+			const id: rs.u8 = _8._0;
+			const ping: Ping<Rally.Rally, Pong.Pong$generics_Rally> = _8._1;
+			const _13: rs.u8 = id;
 			rs.byteVecPush(out, _13);
-			const _17: Ping<Rally.Rally, Pong.Pong$generics_Rally> = self.pong._1;
-			ids$generics_Rally(_17, out);
+			const _15: Ping<Rally.Rally, Pong.Pong$generics_Rally> = ping;
+			ids$generics_Rally(_15, out);
 		}
 	}
 }

@@ -9,7 +9,7 @@ import * as Kept from "./conversions.Kept.ts";
 import * as conversions_Logged from "./conversions.Logged.ts";
 import * as conversions_Named from "./conversions.Named.ts";
 import { thenSome$1gvhopg, then$1ldvmdq } from "./core/bool.ts";
-import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$0p0isgh as option_mapOr$0p0isgh, clone$0wpatp7 as option_clone$0wpatp7, clone$13oewp0 as option_clone$13oewp0, clone$0xr8mw0 as option_clone$0xr8mw0, clone$17fv6u9 as option_clone$17fv6u9, clone$0fp7wpk as option_clone$0fp7wpk, clone$1lfse5o as option_clone$1lfse5o, clone$08wmfj8 as option_clone$08wmfj8, clone$1aebjgp as option_clone$1aebjgp } from "./core/option.ts";
+import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$0p0isgh as option_mapOr$0p0isgh, clone$0wpatp7 as option_clone$0wpatp7, clone$0ncyrgn as option_clone$0ncyrgn, clone$182o3ao as option_clone$182o3ao, clone$01c2r6j as option_clone$01c2r6j, clone$1u7pk4s as option_clone$1u7pk4s, clone$1lfse5o as option_clone$1lfse5o, clone$08wmfj8 as option_clone$08wmfj8, clone$1aebjgp as option_clone$1aebjgp } from "./core/option.ts";
 
 /** The byte at `at`, past `data`'s end its index. */
 export function byte(data: rs.ByteSlice, at: rs.usize): rs.u8 {
@@ -86,7 +86,8 @@ export function put$conversions_Value_Option_u16(self: rs.u16 | undefined, out: 
 	if (self === undefined) {
 		rs.byteVecPush(out, 255);
 	} else {
-		const _6: rs.u16 = self;
+		const x: rs.u16 = self;
+		const _6: rs.u16 = x;
 		const _5: Uint8Array = rs.u16ToBeBytes(_6);
 		rs.iterExtendBytes(out, rs.iterSlice(_5), undefined, true);
 	}
@@ -4939,8 +4940,8 @@ export function boxed$Option_u16(data: rs.ByteSlice, out: rs.ByteVec): void {
 	});
 	const _71: rs.Slice<rs.u16 | undefined> = rs.sliceFrom(slots);
 	const iterS: Array<rs.u16 | undefined> = rs.sliceItems(_71);
-	for (const _73 of iterS) {
-		put$conversions_Value_Option_u16(_73, out);
+	for (const _78 of iterS) {
+		put$conversions_Value_Option_u16(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;
@@ -5048,8 +5049,8 @@ export function boxed$String(data: rs.ByteSlice, out: rs.ByteVec): void {
 	}, undefined, rs.stringCloneFromFn());
 	const _71: rs.Slice<rs.String> = rs.sliceFrom(slots);
 	const iterS: rs.String[] = rs.sliceItems(_71);
-	for (const _114 of iterS) {
-		put$conversions_Value_String(_114, out);
+	for (const _78 of iterS) {
+		put$conversions_Value_String(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;
@@ -5159,8 +5160,8 @@ export function boxed$Vec_u32(data: rs.ByteSlice, out: rs.ByteVec): void {
 	}, undefined, rs.vecCloneFromFn(4));
 	const _71: rs.Slice<rs.Vec<rs.u32>> = rs.sliceFrom(slots);
 	const iterS: rs.Vec<rs.u32>[] = rs.sliceItems(_71);
-	for (const _114 of iterS) {
-		put$conversions_Value_Vec_u32(_114, out);
+	for (const _78 of iterS) {
+		put$conversions_Value_Vec_u32(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;
@@ -5270,8 +5271,8 @@ export function boxed$Vec_u8(data: rs.ByteSlice, out: rs.ByteVec): void {
 	}, undefined, rs.byteVecCloneFromFn());
 	const _71: rs.Slice<rs.ByteVec> = rs.sliceFrom(slots);
 	const iterS: rs.ByteVec[] = rs.sliceItems(_71);
-	for (const _114 of iterS) {
-		put$conversions_Value_Vec_u8(_114, out);
+	for (const _78 of iterS) {
+		put$conversions_Value_Vec_u8(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;
@@ -5341,13 +5342,13 @@ export function boxed$array0_u8(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _33: Uint8Array = _34;
 	maybe.v = _33;
 	const _38: Uint8Array | undefined = copy$array_u8(boxed.v);
-	maybe.v = option_clone$13oewp0(_38);
-	maybe.v = option_clone$13oewp0(undefined);
+	maybe.v = option_clone$0ncyrgn(_38);
+	maybe.v = option_clone$0ncyrgn(undefined);
 	const _46: boolean = maybe.v === undefined;
 	const _45: rs.u8 = _46 ? 1 : 0;
 	rs.byteVecPush(out, _45);
 	const _51: Uint8Array | undefined = copy$array_u8(source);
-	maybe.v = option_clone$13oewp0(_51);
+	maybe.v = option_clone$0ncyrgn(_51);
 	const _55: rs.Iter<Uint8Array> = rs.iterOption(maybe.v);
 	rs.iterForEach(_55, (x: Uint8Array): undefined => {
 		const _3: rs.ByteSlice = rs.byteSliceFrom(x);
@@ -5434,13 +5435,13 @@ export function boxed$array1_u8(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _33: Uint8Array = _34;
 	maybe.v = _33;
 	const _38: Uint8Array | undefined = copy$array_u8(boxed.v);
-	maybe.v = option_clone$13oewp0(_38);
-	maybe.v = option_clone$13oewp0(undefined);
+	maybe.v = option_clone$0ncyrgn(_38);
+	maybe.v = option_clone$0ncyrgn(undefined);
 	const _46: boolean = maybe.v === undefined;
 	const _45: rs.u8 = _46 ? 1 : 0;
 	rs.byteVecPush(out, _45);
 	const _51: Uint8Array | undefined = copy$array_u8(source);
-	maybe.v = option_clone$13oewp0(_51);
+	maybe.v = option_clone$0ncyrgn(_51);
 	const _55: rs.Iter<Uint8Array> = rs.iterOption(maybe.v);
 	rs.iterForEach(_55, (x: Uint8Array): undefined => {
 		const _3: rs.ByteSlice = rs.byteSliceFrom(x);
@@ -5527,13 +5528,13 @@ export function boxed$array2_u32(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _33: rs.u32[] = _34;
 	maybe.v = _33;
 	const _38: rs.u32[] | undefined = copy$array_u32(boxed.v);
-	maybe.v = option_clone$0xr8mw0(_38);
-	maybe.v = option_clone$0xr8mw0(undefined);
+	maybe.v = option_clone$182o3ao(_38);
+	maybe.v = option_clone$182o3ao(undefined);
 	const _46: boolean = maybe.v === undefined;
 	const _45: rs.u8 = _46 ? 1 : 0;
 	rs.byteVecPush(out, _45);
 	const _51: rs.u32[] | undefined = copy$array_u32(source);
-	maybe.v = option_clone$0xr8mw0(_51);
+	maybe.v = option_clone$182o3ao(_51);
 	const _55: rs.Iter<rs.u32[]> = rs.iterOption(maybe.v);
 	rs.iterForEach(_55, (x: rs.u32[]): undefined => {
 		const _3: rs.Slice<rs.u32> = rs.sliceFrom(x);
@@ -5620,13 +5621,13 @@ export function boxed$array3_u8(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _33: Uint8Array = _34;
 	maybe.v = _33;
 	const _38: Uint8Array | undefined = copy$array_u8(boxed.v);
-	maybe.v = option_clone$13oewp0(_38);
-	maybe.v = option_clone$13oewp0(undefined);
+	maybe.v = option_clone$0ncyrgn(_38);
+	maybe.v = option_clone$0ncyrgn(undefined);
 	const _46: boolean = maybe.v === undefined;
 	const _45: rs.u8 = _46 ? 1 : 0;
 	rs.byteVecPush(out, _45);
 	const _51: Uint8Array | undefined = copy$array_u8(source);
-	maybe.v = option_clone$13oewp0(_51);
+	maybe.v = option_clone$0ncyrgn(_51);
 	const _55: rs.Iter<Uint8Array> = rs.iterOption(maybe.v);
 	rs.iterForEach(_55, (x: Uint8Array): undefined => {
 		const _3: rs.ByteSlice = rs.byteSliceFrom(x);
@@ -5713,13 +5714,13 @@ export function boxed$array40_u8(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _33: Uint8Array = _34;
 	maybe.v = _33;
 	const _38: Uint8Array | undefined = copy$array_u8(boxed.v);
-	maybe.v = option_clone$13oewp0(_38);
-	maybe.v = option_clone$13oewp0(undefined);
+	maybe.v = option_clone$0ncyrgn(_38);
+	maybe.v = option_clone$0ncyrgn(undefined);
 	const _46: boolean = maybe.v === undefined;
 	const _45: rs.u8 = _46 ? 1 : 0;
 	rs.byteVecPush(out, _45);
 	const _51: Uint8Array | undefined = copy$array_u8(source);
-	maybe.v = option_clone$13oewp0(_51);
+	maybe.v = option_clone$0ncyrgn(_51);
 	const _55: rs.Iter<Uint8Array> = rs.iterOption(maybe.v);
 	rs.iterForEach(_55, (x: Uint8Array): undefined => {
 		const _3: rs.ByteSlice = rs.byteSliceFrom(x);
@@ -5814,18 +5815,18 @@ export function boxed$conversions_Logged(data: rs.ByteSlice, out: rs.ByteVec): v
 	maybe.v = _33;
 	const _38: conversions_Logged.Logged | undefined = conversions_Logged.clone$Clone(boxed.v);
 	const old4 = maybe.v;
-	maybe.v = option_clone$17fv6u9(_38);
+	maybe.v = option_clone$01c2r6j(_38);
 	rs.drop(old4);
 	rs.drop(_38);
 	const old5 = maybe.v;
-	maybe.v = option_clone$17fv6u9(undefined);
+	maybe.v = option_clone$01c2r6j(undefined);
 	rs.drop(old5);
 	const _46: boolean = maybe.v === undefined;
 	const _45: rs.u8 = _46 ? 1 : 0;
 	rs.byteVecPush(out, _45);
 	const _51: conversions_Logged.Logged | undefined = conversions_Logged.clone$Clone(source);
 	const old6 = maybe.v;
-	maybe.v = option_clone$17fv6u9(_51);
+	maybe.v = option_clone$01c2r6j(_51);
 	rs.drop(old6);
 	rs.drop(_51);
 	const _55: rs.Iter<conversions_Logged.Logged> = rs.iterOption(maybe.v);
@@ -5846,8 +5847,8 @@ export function boxed$conversions_Logged(data: rs.ByteSlice, out: rs.ByteVec): v
 	rs.dropAll(_68);
 	const _71: rs.Slice<conversions_Logged.Logged> = rs.sliceFrom(slots);
 	const iterS: conversions_Logged.Logged[] = rs.sliceItems(_71);
-	for (const _114 of iterS) {
-		conversions_Logged.put$conversions_Value(_114, out);
+	for (const _78 of iterS) {
+		conversions_Logged.put$conversions_Value(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;
@@ -5919,13 +5920,13 @@ export function boxed$conversions_Named(data: rs.ByteSlice, out: rs.ByteVec): vo
 	const _33: conversions_Named.Named = _34;
 	maybe.v = _33;
 	const _38: conversions_Named.Named | undefined = conversions_Named.clone$Clone(boxed.v);
-	maybe.v = option_clone$0fp7wpk(_38);
-	maybe.v = option_clone$0fp7wpk(undefined);
+	maybe.v = option_clone$1u7pk4s(_38);
+	maybe.v = option_clone$1u7pk4s(undefined);
 	const _46: boolean = maybe.v === undefined;
 	const _45: rs.u8 = _46 ? 1 : 0;
 	rs.byteVecPush(out, _45);
 	const _51: conversions_Named.Named | undefined = conversions_Named.clone$Clone(source);
-	maybe.v = option_clone$0fp7wpk(_51);
+	maybe.v = option_clone$1u7pk4s(_51);
 	const _55: rs.Iter<conversions_Named.Named> = rs.iterOption(maybe.v);
 	rs.iterForEach(_55, (x: conversions_Named.Named): undefined => {
 		const _42: conversions_Named.Named = x;
@@ -5942,8 +5943,8 @@ export function boxed$conversions_Named(data: rs.ByteSlice, out: rs.ByteVec): vo
 	});
 	const _71: rs.Slice<conversions_Named.Named> = rs.sliceFrom(slots);
 	const iterS: conversions_Named.Named[] = rs.sliceItems(_71);
-	for (const _114 of iterS) {
-		conversions_Named.put$conversions_Value(_114, out);
+	for (const _78 of iterS) {
+		conversions_Named.put$conversions_Value(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;
@@ -6029,8 +6030,8 @@ export function boxed$u32(data: rs.ByteSlice, out: rs.ByteVec): void {
 	});
 	const _71: rs.Slice<rs.u32> = rs.sliceFrom(slots);
 	const iterS: rs.u32[] = rs.sliceItems(_71);
-	for (const _73 of iterS) {
-		put$conversions_Value_u32(_73, out);
+	for (const _78 of iterS) {
+		put$conversions_Value_u32(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;
@@ -6116,8 +6117,8 @@ export function boxed$u64(data: rs.ByteSlice, out: rs.ByteVec): void {
 	});
 	const _71: rs.Slice<rs.u64> = rs.sliceFrom(slots);
 	const iterS: rs.u64[] = rs.sliceItems(_71);
-	for (const _73 of iterS) {
-		put$conversions_Value_u64(_73, out);
+	for (const _78 of iterS) {
+		put$conversions_Value_u64(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;
@@ -6203,8 +6204,8 @@ export function boxed$u8(data: rs.ByteSlice, out: rs.ByteVec): void {
 	});
 	const _71: rs.Slice<rs.u8> = rs.sliceFrom(slots);
 	const iterS: rs.u8[] = rs.sliceItems(_71);
-	for (const _73 of iterS) {
-		put$conversions_Value_u8(_73, out);
+	for (const _78 of iterS) {
+		put$conversions_Value_u8(_78, out);
 	}
 	const _80: rs.u8 = rs.u8Rem(byte(data, 25), 3);
 	const n: rs.usize = _80 as rs.usize;

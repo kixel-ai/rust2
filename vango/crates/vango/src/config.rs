@@ -3,6 +3,7 @@
 use std::{
 	collections::BTreeMap,
 	env,
+	ffi::OsString,
 	path::{Path, PathBuf},
 };
 
@@ -31,8 +32,8 @@ const INERT: &[&str] = &[
 /// Settings merged from `.cargo/config.toml` files and `CARGO_*` variables.
 #[derive(Debug, Default)]
 pub struct Config {
-	/// `[env]` values, already resolved against their configuration file.
-	pub env: BTreeMap<String, EnvValue>,
+	/// `[env]` overrides remaining after inheritance and relative path resolution.
+	pub env: BTreeMap<String, String>,
 	pub build_rustflags: Option<Vec<String>>,
 	/// `[target.<triple>]` and `[target.'cfg(..)']` tables.
 	pub targets: BTreeMap<String, TargetConfig>,
@@ -55,14 +56,6 @@ pub struct Config {
 	pub sources: Sources,
 }
 
-/// One `[env]` entry.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct EnvValue {
-	pub value: String,
-	/// Replace a variable the caller's environment already sets.
-	pub force: bool,
-}
-
 /// One `[target]` table.
 #[derive(Debug, Default)]
 pub struct TargetConfig {
@@ -74,6 +67,11 @@ pub struct TargetConfig {
 }
 
 impl Config {
+	/// Resolve a variable using Cargo's `[env]` precedence.
+	pub fn effective_env(&self, name: &str) -> Option<OsString> {
+		self.env.get(name).map(OsString::from).or_else(|| env::var_os(name))
+	}
+
 	/// Read every configuration file that applies to `cwd`, then the `CARGO_*` overrides.
 	pub fn load(cwd: &Path) -> Result<Self> {
 		let mut table = config::load(cwd, config::cargo_home().as_deref())?;
@@ -140,8 +138,8 @@ impl Config {
 
 	fn env_table(&mut self, value: Value) -> Result<()> {
 		for (key, value) in table_of(value, "env")? {
-			let entry = match value {
-				Value::String(value) => EnvValue { value, force: false },
+			let (value, force) = match value {
+				Value::String(value) => (value, false),
 				Value::Table(mut table) => {
 					let value = string_of(
 						table.remove("value").context("`[env]` table needs a value")?,
@@ -153,14 +151,13 @@ impl Config {
 					if let Some(key) = table.keys().next() {
 						bail!("unknown `[env]` key `{key}`");
 					}
-					EnvValue {
-						value,
-						force: force.unwrap_or(false),
-					}
+					(value, force.unwrap_or(false))
 				}
 				_ => bail!("`[env].{key}` must be a string or a table"),
 			};
-			self.env.insert(key, entry);
+			if force || env::var_os(&key).is_none() {
+				self.env.insert(key, value);
+			}
 		}
 		Ok(())
 	}

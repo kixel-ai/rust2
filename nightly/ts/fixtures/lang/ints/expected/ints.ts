@@ -5,7 +5,7 @@ import { copy$array_u8 } from "./lib.ts";
 import { toDigit$14z95r4 } from "./core/char/methods.ts";
 import { fromStr$027mcz6 as num_fromStr$027mcz6, fromStr$1jycxvw as num_fromStr$1jycxvw, fromStr$0wyxnp7 as num_fromStr$0wyxnp7, fromStr$16b5kh6 as num_fromStr$16b5kh6, fromStr$157q9ls as num_fromStr$157q9ls, fromStr$0bgj4gx as num_fromStr$0bgj4gx, fromStrRadix$0k9ipa6 as num_fromStrRadix$0k9ipa6, fromStrRadix$1arusl0 as num_fromStrRadix$1arusl0, fromStrRadix$0imjqda as num_fromStrRadix$0imjqda, fromStrRadix$0xu3i8l as num_fromStrRadix$0xu3i8l, fromStrRadix$1o8inau as num_fromStrRadix$1o8inau, fromStrRadix$18pxtrc as num_fromStrRadix$18pxtrc, fromStr$19fo6x7 as num_fromStr$19fo6x7, fromStr$12vjstp as num_fromStr$12vjstp, fromStr$1ceyrml as num_fromStr$1ceyrml, fromStr$0vwu1a1 as num_fromStr$0vwu1a1, fromStr$1kbcviu as num_fromStr$1kbcviu, fromStr$0z9cab3 as num_fromStr$0z9cab3, fromStrRadix$0yb23bx as num_fromStrRadix$0yb23bx, fromStrRadix$0k5qosn as num_fromStrRadix$0k5qosn, fromStrRadix$118ek5f as num_fromStrRadix$118ek5f, fromStrRadix$0wqfgko as num_fromStrRadix$0wqfgko, fromStrRadix$1c4hqi0 as num_fromStrRadix$1c4hqi0, fromStrRadix$1wtyxdj as num_fromStrRadix$1wtyxdj } from "./core/num.ts";
 import { isSomeAnd$1s2u5lz, unwrapOr$1b5hww3 as option_unwrapOr$1b5hww3, unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
-import { eq$1o2c9h9 as result_eq$1o2c9h9, eq$0zqqsur as result_eq$0zqqsur, eq$0f4q5sk as result_eq$0f4q5sk, eq$12fysd9 as result_eq$12fysd9, eq$0g4cq9b as result_eq$0g4cq9b, eq$0a3yvnt as result_eq$0a3yvnt, eq$04o4aqp as result_eq$04o4aqp, eq$06v73px as result_eq$06v73px, eq$08c3ca7 as result_eq$08c3ca7, eq$07qa6jl as result_eq$07qa6jl, eq$0qlnrz6 as result_eq$0qlnrz6, eq$1nxe4h7 as result_eq$1nxe4h7, unwrapOr$0a3q6xs as result_unwrapOr$0a3q6xs, unwrapOr$09f0got as result_unwrapOr$09f0got, unwrapOr$0z0v7fv as result_unwrapOr$0z0v7fv } from "./core/result.ts";
+import { eq$0jkgnlk as result_eq$0jkgnlk, eq$1c4v9pz as result_eq$1c4v9pz, eq$0ndcgqq as result_eq$0ndcgqq, eq$0ayk9w6 as result_eq$0ayk9w6, eq$1x7b151 as result_eq$1x7b151, eq$05fxr8h as result_eq$05fxr8h, eq$0njp97v as result_eq$0njp97v, eq$0xsh5h0 as result_eq$0xsh5h0, eq$1k4abrj as result_eq$1k4abrj, eq$15psud3 as result_eq$15psud3, eq$18rxh9p as result_eq$18rxh9p, eq$0qelh4f as result_eq$0qelh4f, unwrapOr$0a3q6xs as result_unwrapOr$0a3q6xs, unwrapOr$09f0got as result_unwrapOr$09f0got, unwrapOr$0z0v7fv as result_unwrapOr$0z0v7fv } from "./core/result.ts";
 import { parse$0jm77zk, parse$0ggo8iw, parse$13lphgh, parse$00j5eja, parse$07xy6q7, parse$17sfvmq, parse$1mkc8y4, parse$10billb, parse$04qstcq, parse$0eb8g3c, parse$120bca6, parse$1sfmkm0 } from "./core/str.ts";
 import { put } from "./harness.ts";
 import * as Scaled from "./ints.Scaled.ts";
@@ -7696,7 +7696,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _35);
 			const into: rs.Result<rs.u8, never> = rs.Ok(v);
 			const w2: rs.u8 = (into as { ok: true; value: rs.u8 }).value;
-			const _44: boolean = result_eq$0qlnrz6(into, named);
+			const _44: boolean = result_eq$18rxh9p(into, named);
 			const _43: rs.u8 = _44 ? 1 : 0;
 			const _49: boolean = w2 === v;
 			const _42: rs.u8 = _43 | (((_49 ? 1 : 0) << 1) & 0xff);
@@ -7707,7 +7707,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _57);
 			const into2: rs.Result<rs.u16, never> = rs.Ok(v as rs.u16);
 			const w4: rs.u16 = (into2 as { ok: true; value: rs.u16 }).value;
-			const _66: boolean = result_eq$06v73px(into2, named2);
+			const _66: boolean = result_eq$0xsh5h0(into2, named2);
 			const _65: rs.u8 = _66 ? 1 : 0;
 			const _71: boolean = w4 === v as rs.u16;
 			const _64: rs.u8 = _65 | (((_71 ? 1 : 0) << 1) & 0xff);
@@ -7718,7 +7718,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _79);
 			const into3: rs.Result<rs.u32, never> = rs.Ok(v as rs.u32);
 			const w6: rs.u32 = (into3 as { ok: true; value: rs.u32 }).value;
-			const _88: boolean = result_eq$08c3ca7(into3, named3);
+			const _88: boolean = result_eq$1k4abrj(into3, named3);
 			const _87: rs.u8 = _88 ? 1 : 0;
 			const _93: boolean = w6 === v as rs.u32;
 			const _86: rs.u8 = _87 | (((_93 ? 1 : 0) << 1) & 0xff);
@@ -7729,7 +7729,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _101);
 			const into4: rs.Result<rs.u64, never> = rs.Ok(v as rs.u64);
 			const w8: rs.u64 = (into4 as { ok: true; value: rs.u64 }).value;
-			const _110: boolean = result_eq$07qa6jl(into4, named4);
+			const _110: boolean = result_eq$15psud3(into4, named4);
 			const _109: rs.u8 = _110 ? 1 : 0;
 			const _116: rs.u64 = v as rs.u64;
 			const _115: boolean = typeof w8 === "number" && typeof _116 === "number" ? w8 === _116 : rs.u64Eq(w8, _116);
@@ -7741,7 +7741,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _123);
 			const into5: rs.Result<rs.u128, never> = rs.Ok(v as rs.u128);
 			const w10: rs.u128 = (into5 as { ok: true; value: rs.u128 }).value;
-			const _132: boolean = result_eq$04o4aqp(into5, named5);
+			const _132: boolean = result_eq$0njp97v(into5, named5);
 			const _131: rs.u8 = _132 ? 1 : 0;
 			const _138: rs.u128 = v as rs.u128;
 			const _137: boolean = typeof w10 === "number" && typeof _138 === "number" ? w10 === _138 : rs.u128Eq(w10, _138);
@@ -7753,7 +7753,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _145);
 			const into6: rs.Result<rs.usize, never> = rs.Ok(v as rs.usize);
 			const w12: rs.usize = (into6 as { ok: true; value: rs.usize }).value;
-			const _154: boolean = result_eq$1nxe4h7(into6, named6);
+			const _154: boolean = result_eq$0qelh4f(into6, named6);
 			const _153: rs.u8 = _154 ? 1 : 0;
 			const _159: boolean = w12 === v as rs.usize;
 			const _152: rs.u8 = _153 | (((_159 ? 1 : 0) << 1) & 0xff);
@@ -7764,7 +7764,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _167);
 			const into7: rs.Result<rs.i16, never> = rs.Ok(v as rs.i16);
 			const w14: rs.i16 = (into7 as { ok: true; value: rs.i16 }).value;
-			const _176: boolean = result_eq$0zqqsur(into7, named7);
+			const _176: boolean = result_eq$1c4v9pz(into7, named7);
 			const _175: rs.u8 = _176 ? 1 : 0;
 			const _181: boolean = w14 === v as rs.i16;
 			const _174: rs.u8 = _175 | (((_181 ? 1 : 0) << 1) & 0xff);
@@ -7775,7 +7775,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _189);
 			const into8: rs.Result<rs.i32, never> = rs.Ok(v as rs.i32);
 			const w16: rs.i32 = (into8 as { ok: true; value: rs.i32 }).value;
-			const _198: boolean = result_eq$0f4q5sk(into8, named8);
+			const _198: boolean = result_eq$0ndcgqq(into8, named8);
 			const _197: rs.u8 = _198 ? 1 : 0;
 			const _203: boolean = w16 === v as rs.i32;
 			const _196: rs.u8 = _197 | (((_203 ? 1 : 0) << 1) & 0xff);
@@ -7786,7 +7786,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _211);
 			const into9: rs.Result<rs.i64, never> = rs.Ok(v as rs.i64);
 			const w18: rs.i64 = (into9 as { ok: true; value: rs.i64 }).value;
-			const _220: boolean = result_eq$12fysd9(into9, named9);
+			const _220: boolean = result_eq$0ayk9w6(into9, named9);
 			const _219: rs.u8 = _220 ? 1 : 0;
 			const _226: rs.i64 = v as rs.i64;
 			const _225: boolean = typeof w18 === "number" && typeof _226 === "number" ? w18 === _226 : rs.i64Eq(w18, _226);
@@ -7798,7 +7798,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _233);
 			const into10: rs.Result<rs.i128, never> = rs.Ok(v as rs.i128);
 			const w20: rs.i128 = (into10 as { ok: true; value: rs.i128 }).value;
-			const _242: boolean = result_eq$1o2c9h9(into10, named10);
+			const _242: boolean = result_eq$0jkgnlk(into10, named10);
 			const _241: rs.u8 = _242 ? 1 : 0;
 			const _248: rs.i128 = v as rs.i128;
 			const _247: boolean = typeof w20 === "number" && typeof _248 === "number" ? w20 === _248 : rs.i128Eq(w20, _248);
@@ -7810,7 +7810,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _255);
 			const into11: rs.Result<rs.isize, never> = rs.Ok(v as rs.isize);
 			const w22: rs.isize = (into11 as { ok: true; value: rs.isize }).value;
-			const _264: boolean = result_eq$0a3yvnt(into11, named11);
+			const _264: boolean = result_eq$05fxr8h(into11, named11);
 			const _263: rs.u8 = _264 ? 1 : 0;
 			const _269: boolean = w22 === v as rs.isize;
 			const _262: rs.u8 = _263 | (((_269 ? 1 : 0) << 1) & 0xff);
@@ -7839,7 +7839,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _302);
 			const into12: rs.Result<rs.u16, never> = rs.Ok(v2);
 			const w24: rs.u16 = (into12 as { ok: true; value: rs.u16 }).value;
-			const _311: boolean = result_eq$06v73px(into12, named12);
+			const _311: boolean = result_eq$0xsh5h0(into12, named12);
 			const _310: rs.u8 = _311 ? 1 : 0;
 			const _316: boolean = w24 === v2;
 			const _309: rs.u8 = _310 | (((_316 ? 1 : 0) << 1) & 0xff);
@@ -7850,7 +7850,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _324);
 			const into13: rs.Result<rs.u32, never> = rs.Ok(v2 as rs.u32);
 			const w26: rs.u32 = (into13 as { ok: true; value: rs.u32 }).value;
-			const _333: boolean = result_eq$08c3ca7(into13, named13);
+			const _333: boolean = result_eq$1k4abrj(into13, named13);
 			const _332: rs.u8 = _333 ? 1 : 0;
 			const _338: boolean = w26 === v2 as rs.u32;
 			const _331: rs.u8 = _332 | (((_338 ? 1 : 0) << 1) & 0xff);
@@ -7861,7 +7861,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _346);
 			const into14: rs.Result<rs.u64, never> = rs.Ok(v2 as rs.u64);
 			const w28: rs.u64 = (into14 as { ok: true; value: rs.u64 }).value;
-			const _355: boolean = result_eq$07qa6jl(into14, named14);
+			const _355: boolean = result_eq$15psud3(into14, named14);
 			const _354: rs.u8 = _355 ? 1 : 0;
 			const _361: rs.u64 = v2 as rs.u64;
 			const _360: boolean = typeof w28 === "number" && typeof _361 === "number" ? w28 === _361 : rs.u64Eq(w28, _361);
@@ -7873,7 +7873,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _368);
 			const into15: rs.Result<rs.u128, never> = rs.Ok(v2 as rs.u128);
 			const w30: rs.u128 = (into15 as { ok: true; value: rs.u128 }).value;
-			const _377: boolean = result_eq$04o4aqp(into15, named15);
+			const _377: boolean = result_eq$0njp97v(into15, named15);
 			const _376: rs.u8 = _377 ? 1 : 0;
 			const _383: rs.u128 = v2 as rs.u128;
 			const _382: boolean = typeof w30 === "number" && typeof _383 === "number" ? w30 === _383 : rs.u128Eq(w30, _383);
@@ -7885,7 +7885,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _390);
 			const into16: rs.Result<rs.usize, never> = rs.Ok(v2 as rs.usize);
 			const w32: rs.usize = (into16 as { ok: true; value: rs.usize }).value;
-			const _399: boolean = result_eq$1nxe4h7(into16, named16);
+			const _399: boolean = result_eq$0qelh4f(into16, named16);
 			const _398: rs.u8 = _399 ? 1 : 0;
 			const _404: boolean = w32 === v2 as rs.usize;
 			const _397: rs.u8 = _398 | (((_404 ? 1 : 0) << 1) & 0xff);
@@ -7896,7 +7896,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _412);
 			const into17: rs.Result<rs.i32, never> = rs.Ok(v2 as rs.i32);
 			const w34: rs.i32 = (into17 as { ok: true; value: rs.i32 }).value;
-			const _421: boolean = result_eq$0f4q5sk(into17, named17);
+			const _421: boolean = result_eq$0ndcgqq(into17, named17);
 			const _420: rs.u8 = _421 ? 1 : 0;
 			const _426: boolean = w34 === v2 as rs.i32;
 			const _419: rs.u8 = _420 | (((_426 ? 1 : 0) << 1) & 0xff);
@@ -7907,7 +7907,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _434);
 			const into18: rs.Result<rs.i64, never> = rs.Ok(v2 as rs.i64);
 			const w36: rs.i64 = (into18 as { ok: true; value: rs.i64 }).value;
-			const _443: boolean = result_eq$12fysd9(into18, named18);
+			const _443: boolean = result_eq$0ayk9w6(into18, named18);
 			const _442: rs.u8 = _443 ? 1 : 0;
 			const _449: rs.i64 = v2 as rs.i64;
 			const _448: boolean = typeof w36 === "number" && typeof _449 === "number" ? w36 === _449 : rs.i64Eq(w36, _449);
@@ -7919,7 +7919,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _456);
 			const into19: rs.Result<rs.i128, never> = rs.Ok(v2 as rs.i128);
 			const w38: rs.i128 = (into19 as { ok: true; value: rs.i128 }).value;
-			const _465: boolean = result_eq$1o2c9h9(into19, named19);
+			const _465: boolean = result_eq$0jkgnlk(into19, named19);
 			const _464: rs.u8 = _465 ? 1 : 0;
 			const _471: rs.i128 = v2 as rs.i128;
 			const _470: boolean = typeof w38 === "number" && typeof _471 === "number" ? w38 === _471 : rs.i128Eq(w38, _471);
@@ -7949,7 +7949,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _503);
 			const into20: rs.Result<rs.u32, never> = rs.Ok(v3);
 			const w40: rs.u32 = (into20 as { ok: true; value: rs.u32 }).value;
-			const _512: boolean = result_eq$08c3ca7(into20, named20);
+			const _512: boolean = result_eq$1k4abrj(into20, named20);
 			const _511: rs.u8 = _512 ? 1 : 0;
 			const _517: boolean = w40 === v3;
 			const _510: rs.u8 = _511 | (((_517 ? 1 : 0) << 1) & 0xff);
@@ -7960,7 +7960,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _525);
 			const into21: rs.Result<rs.u64, never> = rs.Ok(v3 as rs.u64);
 			const w42: rs.u64 = (into21 as { ok: true; value: rs.u64 }).value;
-			const _534: boolean = result_eq$07qa6jl(into21, named21);
+			const _534: boolean = result_eq$15psud3(into21, named21);
 			const _533: rs.u8 = _534 ? 1 : 0;
 			const _540: rs.u64 = v3 as rs.u64;
 			const _539: boolean = typeof w42 === "number" && typeof _540 === "number" ? w42 === _540 : rs.u64Eq(w42, _540);
@@ -7972,7 +7972,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _547);
 			const into22: rs.Result<rs.u128, never> = rs.Ok(v3 as rs.u128);
 			const w44: rs.u128 = (into22 as { ok: true; value: rs.u128 }).value;
-			const _556: boolean = result_eq$04o4aqp(into22, named22);
+			const _556: boolean = result_eq$0njp97v(into22, named22);
 			const _555: rs.u8 = _556 ? 1 : 0;
 			const _562: rs.u128 = v3 as rs.u128;
 			const _561: boolean = typeof w44 === "number" && typeof _562 === "number" ? w44 === _562 : rs.u128Eq(w44, _562);
@@ -7984,7 +7984,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _569);
 			const into23: rs.Result<rs.i64, never> = rs.Ok(v3 as rs.i64);
 			const w46: rs.i64 = (into23 as { ok: true; value: rs.i64 }).value;
-			const _578: boolean = result_eq$12fysd9(into23, named23);
+			const _578: boolean = result_eq$0ayk9w6(into23, named23);
 			const _577: rs.u8 = _578 ? 1 : 0;
 			const _584: rs.i64 = v3 as rs.i64;
 			const _583: boolean = typeof w46 === "number" && typeof _584 === "number" ? w46 === _584 : rs.i64Eq(w46, _584);
@@ -7996,7 +7996,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _591);
 			const into24: rs.Result<rs.i128, never> = rs.Ok(v3 as rs.i128);
 			const w48: rs.i128 = (into24 as { ok: true; value: rs.i128 }).value;
-			const _600: boolean = result_eq$1o2c9h9(into24, named24);
+			const _600: boolean = result_eq$0jkgnlk(into24, named24);
 			const _599: rs.u8 = _600 ? 1 : 0;
 			const _606: rs.i128 = v3 as rs.i128;
 			const _605: boolean = typeof w48 === "number" && typeof _606 === "number" ? w48 === _606 : rs.i128Eq(w48, _606);
@@ -8026,7 +8026,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _638);
 			const into25: rs.Result<rs.u64, never> = rs.Ok(v4);
 			const w50: rs.u64 = (into25 as { ok: true; value: rs.u64 }).value;
-			const _647: boolean = result_eq$07qa6jl(into25, named25);
+			const _647: boolean = result_eq$15psud3(into25, named25);
 			const _646: rs.u8 = _647 ? 1 : 0;
 			const _653: rs.u64 = v4;
 			const _652: boolean = typeof w50 === "number" && typeof _653 === "number" ? w50 === _653 : rs.u64Eq(w50, _653);
@@ -8038,7 +8038,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _660);
 			const into26: rs.Result<rs.u128, never> = rs.Ok(rs.u128Cast(v4));
 			const w52: rs.u128 = (into26 as { ok: true; value: rs.u128 }).value;
-			const _669: boolean = result_eq$04o4aqp(into26, named26);
+			const _669: boolean = result_eq$0njp97v(into26, named26);
 			const _668: rs.u8 = _669 ? 1 : 0;
 			const _675: rs.u128 = rs.u128Cast(v4);
 			const _674: boolean = typeof w52 === "number" && typeof _675 === "number" ? w52 === _675 : rs.u128Eq(w52, _675);
@@ -8050,7 +8050,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _682);
 			const into27: rs.Result<rs.i128, never> = rs.Ok(rs.i128Cast(v4));
 			const w54: rs.i128 = (into27 as { ok: true; value: rs.i128 }).value;
-			const _691: boolean = result_eq$1o2c9h9(into27, named27);
+			const _691: boolean = result_eq$0jkgnlk(into27, named27);
 			const _690: rs.u8 = _691 ? 1 : 0;
 			const _697: rs.i128 = rs.i128Cast(v4);
 			const _696: boolean = typeof w54 === "number" && typeof _697 === "number" ? w54 === _697 : rs.i128Eq(w54, _697);
@@ -8080,7 +8080,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _729);
 			const into28: rs.Result<rs.u128, never> = rs.Ok(v5);
 			const w56: rs.u128 = (into28 as { ok: true; value: rs.u128 }).value;
-			const _738: boolean = result_eq$04o4aqp(into28, named28);
+			const _738: boolean = result_eq$0njp97v(into28, named28);
 			const _737: rs.u8 = _738 ? 1 : 0;
 			const _744: rs.u128 = v5;
 			const _743: boolean = typeof w56 === "number" && typeof _744 === "number" ? w56 === _744 : rs.u128Eq(w56, _744);
@@ -8110,7 +8110,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _776);
 			const into29: rs.Result<rs.usize, never> = rs.Ok(v6);
 			const w58: rs.usize = (into29 as { ok: true; value: rs.usize }).value;
-			const _785: boolean = result_eq$1nxe4h7(into29, named29);
+			const _785: boolean = result_eq$0qelh4f(into29, named29);
 			const _784: rs.u8 = _785 ? 1 : 0;
 			const _790: boolean = w58 === v6;
 			const _783: rs.u8 = _784 | (((_790 ? 1 : 0) << 1) & 0xff);
@@ -8139,7 +8139,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _823);
 			const into30: rs.Result<rs.i8, never> = rs.Ok(v7);
 			const w60: rs.i8 = (into30 as { ok: true; value: rs.i8 }).value;
-			const _832: boolean = result_eq$0g4cq9b(into30, named30);
+			const _832: boolean = result_eq$1x7b151(into30, named30);
 			const _831: rs.u8 = _832 ? 1 : 0;
 			const _837: boolean = w60 === v7;
 			const _830: rs.u8 = _831 | (((_837 ? 1 : 0) << 1) & 0xff);
@@ -8150,7 +8150,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _845);
 			const into31: rs.Result<rs.i16, never> = rs.Ok(v7 as rs.i16);
 			const w62: rs.i16 = (into31 as { ok: true; value: rs.i16 }).value;
-			const _854: boolean = result_eq$0zqqsur(into31, named31);
+			const _854: boolean = result_eq$1c4v9pz(into31, named31);
 			const _853: rs.u8 = _854 ? 1 : 0;
 			const _859: boolean = w62 === v7 as rs.i16;
 			const _852: rs.u8 = _853 | (((_859 ? 1 : 0) << 1) & 0xff);
@@ -8161,7 +8161,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _867);
 			const into32: rs.Result<rs.i32, never> = rs.Ok(v7 as rs.i32);
 			const w64: rs.i32 = (into32 as { ok: true; value: rs.i32 }).value;
-			const _876: boolean = result_eq$0f4q5sk(into32, named32);
+			const _876: boolean = result_eq$0ndcgqq(into32, named32);
 			const _875: rs.u8 = _876 ? 1 : 0;
 			const _881: boolean = w64 === v7 as rs.i32;
 			const _874: rs.u8 = _875 | (((_881 ? 1 : 0) << 1) & 0xff);
@@ -8172,7 +8172,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _889);
 			const into33: rs.Result<rs.i64, never> = rs.Ok(v7 as rs.i64);
 			const w66: rs.i64 = (into33 as { ok: true; value: rs.i64 }).value;
-			const _898: boolean = result_eq$12fysd9(into33, named33);
+			const _898: boolean = result_eq$0ayk9w6(into33, named33);
 			const _897: rs.u8 = _898 ? 1 : 0;
 			const _904: rs.i64 = v7 as rs.i64;
 			const _903: boolean = typeof w66 === "number" && typeof _904 === "number" ? w66 === _904 : rs.i64Eq(w66, _904);
@@ -8184,7 +8184,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _911);
 			const into34: rs.Result<rs.i128, never> = rs.Ok(v7 as rs.i128);
 			const w68: rs.i128 = (into34 as { ok: true; value: rs.i128 }).value;
-			const _920: boolean = result_eq$1o2c9h9(into34, named34);
+			const _920: boolean = result_eq$0jkgnlk(into34, named34);
 			const _919: rs.u8 = _920 ? 1 : 0;
 			const _926: rs.i128 = v7 as rs.i128;
 			const _925: boolean = typeof w68 === "number" && typeof _926 === "number" ? w68 === _926 : rs.i128Eq(w68, _926);
@@ -8196,7 +8196,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _933);
 			const into35: rs.Result<rs.isize, never> = rs.Ok(v7 as rs.isize);
 			const w70: rs.isize = (into35 as { ok: true; value: rs.isize }).value;
-			const _942: boolean = result_eq$0a3yvnt(into35, named35);
+			const _942: boolean = result_eq$05fxr8h(into35, named35);
 			const _941: rs.u8 = _942 ? 1 : 0;
 			const _947: boolean = w70 === v7 as rs.isize;
 			const _940: rs.u8 = _941 | (((_947 ? 1 : 0) << 1) & 0xff);
@@ -8225,7 +8225,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _980);
 			const into36: rs.Result<rs.i16, never> = rs.Ok(v8);
 			const w72: rs.i16 = (into36 as { ok: true; value: rs.i16 }).value;
-			const _989: boolean = result_eq$0zqqsur(into36, named36);
+			const _989: boolean = result_eq$1c4v9pz(into36, named36);
 			const _988: rs.u8 = _989 ? 1 : 0;
 			const _994: boolean = w72 === v8;
 			const _987: rs.u8 = _988 | (((_994 ? 1 : 0) << 1) & 0xff);
@@ -8236,7 +8236,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1002);
 			const into37: rs.Result<rs.i32, never> = rs.Ok(v8 as rs.i32);
 			const w74: rs.i32 = (into37 as { ok: true; value: rs.i32 }).value;
-			const _1011: boolean = result_eq$0f4q5sk(into37, named37);
+			const _1011: boolean = result_eq$0ndcgqq(into37, named37);
 			const _1010: rs.u8 = _1011 ? 1 : 0;
 			const _1016: boolean = w74 === v8 as rs.i32;
 			const _1009: rs.u8 = _1010 | (((_1016 ? 1 : 0) << 1) & 0xff);
@@ -8247,7 +8247,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1024);
 			const into38: rs.Result<rs.i64, never> = rs.Ok(v8 as rs.i64);
 			const w76: rs.i64 = (into38 as { ok: true; value: rs.i64 }).value;
-			const _1033: boolean = result_eq$12fysd9(into38, named38);
+			const _1033: boolean = result_eq$0ayk9w6(into38, named38);
 			const _1032: rs.u8 = _1033 ? 1 : 0;
 			const _1039: rs.i64 = v8 as rs.i64;
 			const _1038: boolean = typeof w76 === "number" && typeof _1039 === "number" ? w76 === _1039 : rs.i64Eq(w76, _1039);
@@ -8259,7 +8259,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1046);
 			const into39: rs.Result<rs.i128, never> = rs.Ok(v8 as rs.i128);
 			const w78: rs.i128 = (into39 as { ok: true; value: rs.i128 }).value;
-			const _1055: boolean = result_eq$1o2c9h9(into39, named39);
+			const _1055: boolean = result_eq$0jkgnlk(into39, named39);
 			const _1054: rs.u8 = _1055 ? 1 : 0;
 			const _1061: rs.i128 = v8 as rs.i128;
 			const _1060: boolean = typeof w78 === "number" && typeof _1061 === "number" ? w78 === _1061 : rs.i128Eq(w78, _1061);
@@ -8271,7 +8271,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1068);
 			const into40: rs.Result<rs.isize, never> = rs.Ok(v8 as rs.isize);
 			const w80: rs.isize = (into40 as { ok: true; value: rs.isize }).value;
-			const _1077: boolean = result_eq$0a3yvnt(into40, named40);
+			const _1077: boolean = result_eq$05fxr8h(into40, named40);
 			const _1076: rs.u8 = _1077 ? 1 : 0;
 			const _1082: boolean = w80 === v8 as rs.isize;
 			const _1075: rs.u8 = _1076 | (((_1082 ? 1 : 0) << 1) & 0xff);
@@ -8300,7 +8300,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1115);
 			const into41: rs.Result<rs.i32, never> = rs.Ok(v9);
 			const w82: rs.i32 = (into41 as { ok: true; value: rs.i32 }).value;
-			const _1124: boolean = result_eq$0f4q5sk(into41, named41);
+			const _1124: boolean = result_eq$0ndcgqq(into41, named41);
 			const _1123: rs.u8 = _1124 ? 1 : 0;
 			const _1129: boolean = w82 === v9;
 			const _1122: rs.u8 = _1123 | (((_1129 ? 1 : 0) << 1) & 0xff);
@@ -8311,7 +8311,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1137);
 			const into42: rs.Result<rs.i64, never> = rs.Ok(v9 as rs.i64);
 			const w84: rs.i64 = (into42 as { ok: true; value: rs.i64 }).value;
-			const _1146: boolean = result_eq$12fysd9(into42, named42);
+			const _1146: boolean = result_eq$0ayk9w6(into42, named42);
 			const _1145: rs.u8 = _1146 ? 1 : 0;
 			const _1152: rs.i64 = v9 as rs.i64;
 			const _1151: boolean = typeof w84 === "number" && typeof _1152 === "number" ? w84 === _1152 : rs.i64Eq(w84, _1152);
@@ -8323,7 +8323,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1159);
 			const into43: rs.Result<rs.i128, never> = rs.Ok(v9 as rs.i128);
 			const w86: rs.i128 = (into43 as { ok: true; value: rs.i128 }).value;
-			const _1168: boolean = result_eq$1o2c9h9(into43, named43);
+			const _1168: boolean = result_eq$0jkgnlk(into43, named43);
 			const _1167: rs.u8 = _1168 ? 1 : 0;
 			const _1174: rs.i128 = v9 as rs.i128;
 			const _1173: boolean = typeof w86 === "number" && typeof _1174 === "number" ? w86 === _1174 : rs.i128Eq(w86, _1174);
@@ -8353,7 +8353,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1206);
 			const into44: rs.Result<rs.i64, never> = rs.Ok(v10);
 			const w88: rs.i64 = (into44 as { ok: true; value: rs.i64 }).value;
-			const _1215: boolean = result_eq$12fysd9(into44, named44);
+			const _1215: boolean = result_eq$0ayk9w6(into44, named44);
 			const _1214: rs.u8 = _1215 ? 1 : 0;
 			const _1221: rs.i64 = v10;
 			const _1220: boolean = typeof w88 === "number" && typeof _1221 === "number" ? w88 === _1221 : rs.i64Eq(w88, _1221);
@@ -8365,7 +8365,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1228);
 			const into45: rs.Result<rs.i128, never> = rs.Ok(rs.i128Cast(v10));
 			const w90: rs.i128 = (into45 as { ok: true; value: rs.i128 }).value;
-			const _1237: boolean = result_eq$1o2c9h9(into45, named45);
+			const _1237: boolean = result_eq$0jkgnlk(into45, named45);
 			const _1236: rs.u8 = _1237 ? 1 : 0;
 			const _1243: rs.i128 = rs.i128Cast(v10);
 			const _1242: boolean = typeof w90 === "number" && typeof _1243 === "number" ? w90 === _1243 : rs.i128Eq(w90, _1243);
@@ -8395,7 +8395,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1275);
 			const into46: rs.Result<rs.i128, never> = rs.Ok(v11);
 			const w92: rs.i128 = (into46 as { ok: true; value: rs.i128 }).value;
-			const _1284: boolean = result_eq$1o2c9h9(into46, named46);
+			const _1284: boolean = result_eq$0jkgnlk(into46, named46);
 			const _1283: rs.u8 = _1284 ? 1 : 0;
 			const _1290: rs.i128 = v11;
 			const _1289: boolean = typeof w92 === "number" && typeof _1290 === "number" ? w92 === _1290 : rs.i128Eq(w92, _1290);
@@ -8425,7 +8425,7 @@ export function widenings(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			rs.byteVecExtendFromSlice(out, _1322);
 			const into47: rs.Result<rs.isize, never> = rs.Ok(v12);
 			const w94: rs.isize = (into47 as { ok: true; value: rs.isize }).value;
-			const _1331: boolean = result_eq$0a3yvnt(into47, named47);
+			const _1331: boolean = result_eq$05fxr8h(into47, named47);
 			const _1330: rs.u8 = _1331 ? 1 : 0;
 			const _1336: boolean = w94 === v12;
 			const _1329: rs.u8 = _1330 | (((_1336 ? 1 : 0) << 1) & 0xff);

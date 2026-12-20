@@ -6,9 +6,12 @@ import { record } from "./hashes.ts";
 
 export function clone$Clone(self: Switch): Switch {
 	if (self.tag === "Log") {
-		return { tag: "Log", _0: self._0 } as Switch;
+		const __self0: rs.RefCell<rs.ByteVec> = self._0;
+		return { tag: "Log", _0: __self0 } as Switch;
 	}
-	return { tag: "Sum", _0: self._0, _1: self._1 } as Switch;
+	const __self02: rs.RefCell<rs.ByteVec> = self._0;
+	const __self1: rs.u64 = self._1;
+	return { tag: "Sum", _0: __self02, _1: __self1 } as Switch;
 }
 
 /**
@@ -59,8 +62,8 @@ export function write$hash_Hasher(self: rs.Place<Switch>, bytes: rs.ByteSlice): 
 export function writeU8$hash_Hasher(self: rs.Place<Switch>, i: rs.u8): void {
 	if (self.v.tag === "Log") {
 		if (!(rs.u8Rem(i, 4) === 0)) {
-			const log2: rs.RefCell<rs.ByteVec> = self.v._0;
-			record(log2, 1, rs.byteSliceFrom(Uint8Array.of(i)));
+			const log3: rs.RefCell<rs.ByteVec> = self.v._0;
+			record(log3, 1, rs.byteSliceFrom(Uint8Array.of(i)));
 		} else {
 			const _9: Switch = { tag: "Sum", _0: self.v._0, _1: i as rs.u64 };
 			drop$hashes_Switch(self.v);

@@ -56,7 +56,7 @@ struct Receiver {
 #[derive(Clone, Serialize, Deserialize)]
 enum Call {
 	Map(map::Layout, map::Op),
-	SplitBytes(bool),
+	Buffer(buffer::Op),
 	MapEntry(Option<usize>, DropId),
 	MapLen,
 	Dynamic,
@@ -667,6 +667,8 @@ enum Value {
 	Slice(Slice),
 	// Runtime-only variants follow all serialized discriminants.
 	#[serde(skip)]
+	Buffer(buffer::Buffer),
+	#[serde(skip)]
 	Utf8Error(std::string::FromUtf8Error),
 	#[serde(skip)]
 	Hasher(Box<hash::State>),
@@ -805,6 +807,11 @@ impl Program {
 		}
 		let (variant, fields) = match self.arena.take(at)? {
 			Value::Fields(v) | Value::Vector(v) => (0, v),
+			Value::Buffer(buffer) => {
+				// Buffer elements are always u8 and have no guest destructor.
+				self.arena.discard(Value::Buffer(buffer))?;
+				(0, vec![])
+			}
 			Value::Enum(i, v) => (i.as_usize(), v),
 			Value::ArrayIter(v) => (0, v.into()),
 			Value::Boxed(inner) => (0, vec![inner]),
@@ -1089,7 +1096,7 @@ impl Program {
 
 	fn dispatch(&mut self, call: Call, locals: &[Address], args: Vec<Value>) -> Result<Value> {
 		Ok(match call {
-			Call::SplitBytes(advance) => self.split_bytes(advance, args)?,
+			Call::Buffer(op) => self.buffer_op(op, args)?,
 			Call::Map(layout, op) => self.map_op(layout, op, args)?,
 			Call::MapEntry(default, drop) => self.map_entry(default, drop, args)?,
 			Call::MapLen => {
@@ -1548,6 +1555,11 @@ impl Arena<Value> {
 		match value {
 			Value::Fields(fields) | Value::Enum(_, fields) | Value::Vector(fields) => {
 				for field in fields {
+					self.release(field)?
+				}
+			}
+			Value::Buffer(buffer) => {
+				for &field in buffer.live() {
 					self.release(field)?
 				}
 			}

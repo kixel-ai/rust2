@@ -5,9 +5,11 @@ import type * as Item from "./log.Item.ts";
 
 export function clone$Clone(self: Tx): Tx {
 	if (self.tag === "Bounded") {
-		return { tag: "Bounded", _0: rs.mpscSenderClone(self._0) } as Tx;
+		const __self0: rs.MpscSender<Item.Item> = self._0;
+		return { tag: "Bounded", _0: rs.mpscSenderClone(__self0) } as Tx;
 	}
-	return { tag: "Unbounded", _0: rs.mpscSenderClone(self._0) } as Tx;
+	const __self02: rs.MpscSender<Item.Item> = self._0;
+	return { tag: "Unbounded", _0: rs.mpscSenderClone(__self02) } as Tx;
 }
 
 /** A sender of either kind. */

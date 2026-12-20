@@ -43,7 +43,7 @@ fn poll_once<F: Future + ?Sized>(f: Pin<&mut F>) -> Poll<F::Output> {
 }
 
 /// `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds.
-fn debug(out: &mut Vec<u8>, value: &impl Debug) {
+pub(super) fn debug(out: &mut Vec<u8>, value: &impl Debug) {
 	crate::harness::put(out, &format!("{value:?}"));
 	crate::harness::put(out, &format!("{value:#?}"));
 }

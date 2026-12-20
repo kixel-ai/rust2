@@ -852,12 +852,21 @@ pub fn tests(context: &Ctx, built: &[Arc<Built>]) -> Result<(Vec<Launch>, Vec<Or
 	let mut members = inspect(&specs, session.jobs, |&(root, spec)| load(context, root, spec))?;
 	// A crate only some targets link reaches the others too, so targets share a binary only with
 	// those linking the same constructor-carrying crates.
-	let candidates: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_none()).collect();
+	let instrumented = matches!(session.build, crate::Build::Instrumented(_));
+	let candidates: Vec<usize> = if !instrumented {
+		(0..members.len()).filter(|i| members[*i].isolated.is_none()).collect()
+	} else {
+		Vec::new()
+	};
 	let paths: Vec<_> = partial(&members, &candidates).into_iter().collect();
 	let inspected = inspect(&paths, session.jobs, |path| inspect_rlib(path))?;
 	let rlibs: HashMap<_, _> = paths.into_iter().zip(inspected).collect();
 	let mut groups: BTreeMap<GroupKey, Vec<usize>> = BTreeMap::new();
-	let mut alone: Vec<usize> = (0..members.len()).filter(|i| members[*i].isolated.is_some()).collect();
+	let mut alone: Vec<usize> = if instrumented {
+		(0..members.len()).collect()
+	} else {
+		(0..members.len()).filter(|i| members[*i].isolated.is_some()).collect()
+	};
 	for &index in &candidates {
 		let member = &members[index];
 		let mut sections = Vec::new();
@@ -1312,6 +1321,10 @@ fn link(
 	// and everything each target depends on.
 	let mut hasher = Hasher::new();
 	hasher.update(LINK_VERSION);
+	let dispatch = unified.map(|_| dispatcher(group));
+	if let Some(source) = &dispatch {
+		field(&mut hasher, source.as_bytes());
+	}
 	hasher.update(context.toolchain.as_bytes());
 	let scope = match linker.digest {
 		Some(linker) => {
@@ -1419,16 +1432,22 @@ fn link(
 			native,
 		})
 	};
-	let reason = match context.cache.fetch(key, &inputs, deps, action)? {
-		Lookup::Hit(restored) => {
-			ensure!(
-				restored.files.first() == Some(&exe),
-				"a cached link restored unexpected files"
-			);
-			action.inputs = Some(restored.inputs.clone());
-			return record(&restored.files, Origin::Cache(restored.source), Some(restored.inputs));
+	// The private SanCov image dies with its scratch tree. Only retain its compile inputs.
+	let instrumented = matches!(session.build, crate::Build::Instrumented(_));
+	let reason = if instrumented {
+		vango_cache::telemetry::Miss::Disabled
+	} else {
+		match context.cache.fetch(key, &inputs, deps, action)? {
+			Lookup::Hit(restored) => {
+				ensure!(
+					restored.files.first() == Some(&exe),
+					"a cached link restored unexpected files"
+				);
+				action.inputs = Some(restored.inputs.clone());
+				return record(&restored.files, Origin::Cache(restored.source), Some(restored.inputs));
+			}
+			Lookup::Miss(reason) => reason,
 		}
-		Lookup::Miss(reason) => reason,
 	};
 
 	// As with compiles, only a local run waits for a job token.
@@ -1436,8 +1455,7 @@ fn link(
 	let scratch = tempfile::tempdir_in(&layout.tmp)?;
 	let mut cpu = Duration::ZERO;
 	let mut objects: Vec<PathBuf> = Vec::new();
-	if unified.is_some() {
-		let dispatch = dispatcher(group);
+	if let Some(dispatch) = dispatch {
 		let source = scratch.path().join("dispatch.c");
 		fs::write(&source, dispatch)?;
 		let object = scratch.path().join("dispatch.o");
@@ -1560,6 +1578,7 @@ fn link(
 	};
 	action.inputs = inputs.observe(names, started)?;
 	if complete
+		&& !instrumented
 		&& context.cache.enabled()
 		&& let Some(observed) = &action.inputs
 	{
@@ -1618,23 +1637,50 @@ pub(crate) fn entry(stem: &str) -> String {
 	format!("__vango_entry_{}", stem.replace('-', "_"))
 }
 
-/// The C `main` that runs the target `VANGO_TEST_ID` names.
+// Keep aliases beside the executable for $ORIGIN. Hash the id so rustc's output
+// discovery cannot mistake the alias for another file with the unit's suffix.
+fn alias(id: &str) -> String {
+	format!("vango-launch-{}", crate::cache::digest_of(id.as_bytes()).to_hex())
+}
+
+impl Launch {
+	/// Publish a path that selects this target even outside the Vango harness.
+	pub fn publish(&self) -> Result<PathBuf> {
+		let Some(id) = &self.test_id else {
+			return Ok(self.executable.clone());
+		};
+		let path = self.executable.with_file_name(alias(id));
+		if path.try_exists()? {
+			fs::remove_file(&path)?;
+		}
+		fs::hard_link(&self.executable, &path)?;
+		Ok(path)
+	}
+}
+
+/// The harness selects by environment. External callers select by executable name.
 fn dispatcher(group: &[&Member]) -> String {
 	let mut source = String::from("#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n");
 	for member in group {
 		source.push_str(&format!("int {}(int, char **);\n", entry(&member.stem)));
 	}
 	source.push_str(&format!(
-		"int main(int argc, char **argv) {{\n\tconst char *id = getenv(\"{TEST_ID}\");\n\tif (id == NULL) {{\n\t\tfputs(\"vango: set {TEST_ID} to choose a test target in this binary\\n\", stderr);\n\t\treturn 101;\n\t}}\n"
+		r#"int main(int argc, char **argv) {{
+	const char *path = argc ? argv[0] : "";
+	const char *slash = strrchr(path, '/');
+	const char *name = slash ? slash + 1 : path;
+	const char *id = strncmp(name, "vango-launch-", sizeof("vango-launch-") - 1) ? getenv("{TEST_ID}") : NULL;
+"#
 	));
 	for member in group {
 		source.push_str(&format!(
-			"\tif (strcmp(id, \"{}\") == 0) return {}(argc, argv);\n",
+			"\tif (strcmp(name, \"{}\") == 0 || (id && strcmp(id, \"{}\") == 0)) return {}(argc, argv);\n",
+			alias(&member.stem),
 			member.stem,
 			entry(&member.stem)
 		));
 	}
-	source.push_str("\tfprintf(stderr, \"vango: no test target %s in this binary\\n\", id);\n\treturn 101;\n}\n");
+	source.push_str(&format!("\tif (!id) fputs(\"vango: set {TEST_ID} to choose a test target in this binary\\n\", stderr);\n\telse fprintf(stderr, \"vango: no test target %s in this binary\\n\", id);\n\treturn 101;\n}}\n"));
 	source
 }
 

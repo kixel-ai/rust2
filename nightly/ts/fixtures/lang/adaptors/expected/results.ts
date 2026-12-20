@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { copy$Result_array0_u8_u8, copy$Result_array1_u8_u8, copy$Result_array5_u8_u8, drop$Result_results_Logged_results_Logged } from "./lib.ts";
-import { unwrapOr$0xy2nem as option_unwrapOr$0xy2nem, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$0v4858c as option_map$0v4858c, map$19j0k5n as option_map$19j0k5n, map$1j84tb5 as option_map$1j84tb5, map$1892be2 as option_map$1892be2, mapOr$0mkqwg8 as option_mapOr$0mkqwg8, mapOr$1cbhbhx as option_mapOr$1cbhbhx, filter$17oqlm6, clone$0e53k5z as option_clone$0e53k5z } from "./core/option.ts";
+import { unwrapOr$0xy2nem as option_unwrapOr$0xy2nem, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$0v4858c as option_map$0v4858c, map$19j0k5n as option_map$19j0k5n, map$1j84tb5 as option_map$1j84tb5, map$1892be2 as option_map$1892be2, mapOr$0mkqwg8 as option_mapOr$0mkqwg8, mapOr$1cbhbhx as option_mapOr$1cbhbhx, filter$17oqlm6, clone$1krcx2f as option_clone$1krcx2f } from "./core/option.ts";
 import { map$1gce14u as result_map$1gce14u } from "./core/result.ts";
 import * as results_Logged from "./results.Logged.ts";
 
@@ -390,15 +390,15 @@ export function nested(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _14!: rs.u8;
 	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 	const _4: rs.Iter<rs.Result<rs.u8 | undefined, rs.u8>> = rs.iterMap(_5, (_2: rs.u8): rs.Result<rs.u8 | undefined, rs.u8> => {
-		const b: rs.u8 = _2;
-		const _42: rs.u8 = rs.u8Rem(b, 4);
+		const b2: rs.u8 = _2;
+		const _42: rs.u8 = rs.u8Rem(b2, 4);
 		if (_42 === 0) {
-			return rs.Err(b);
+			return rs.Err(b2);
 		}
 		if (_42 === 1) {
 			return rs.OK;
 		}
-		return rs.Ok(b);
+		return rs.Ok(b2);
 	});
 	const results: rs.Vec<rs.Result<rs.u8 | undefined, rs.u8>> = rs.iterToVec(_4, undefined, 2, true);
 	const iterS: rs.Result<rs.u8 | undefined, rs.u8>[] = results.items;
@@ -410,7 +410,8 @@ export function nested(data: rs.ByteSlice, out: rs.ByteVec): void {
 		} else if (_15 === undefined) {
 			_14 = 163;
 		} else {
-			_14 = _15;
+			const b: rs.u8 = _15;
+			_14 = b;
 		}
 		rs.byteVecPush(out, _14);
 	}
@@ -1010,7 +1011,8 @@ export function optionSlices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): 
 				const _76: rs.u16 = rs.intRotateLeft(_77, 3, 16, false);
 				_71.data[_71.start + 0] = _76;
 			}
-			const _79: rs.u8 = rs.optionAsSlice(iterS2[_60]).length & 0xff;
+			const _82: rs.u16 | undefined = iterS2[_60];
+			const _79: rs.u8 = rs.optionAsSlice(_82).length & 0xff;
 			rs.byteVecPush(out, _79);
 		}
 		swapHalves(rs.place(() => wides[1], (value6) => wides[1] = value6));
@@ -1028,7 +1030,7 @@ export function optionSlices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): 
 			const _34: rs.usize = _42 as rs.usize;
 			return rs.byteVecOf(b2, _34);
 		});
-		const other: rs.ByteVec | undefined = option_clone$0e53k5z(words.v);
+		const other: rs.ByteVec | undefined = option_clone$1krcx2f(words.v);
 		const _107: rs.Slice<rs.ByteVec> = words.v === undefined ? rs.sliceFrom([]) : rs.sliceIn(words.v);
 		const iterS5: rs.ByteVec[] = rs.sliceItems(_107);
 		for (const _110 of iterS5) {

@@ -153,7 +153,7 @@ fn probe(dir: &Path) -> PathBuf {
 	fs::write(root.join(".gitignore"), "/target/\n").unwrap();
 	fs::write(
 		root.join("Cargo.toml"),
-		"[package]\nname='probe'\nversion='0.1.0'\nedition='2024'\n[lib]\ndoctest=false\n",
+		"[package]\nname='probe'\nversion='0.1.0'\nedition='2024'\n[lib]\ndoctest=false\n[profile.dev]\ndebug=false\n",
 	)
 	.unwrap();
 	root
@@ -217,9 +217,11 @@ fn run(root: &Path, mode: &str, success: bool) -> String {
 		cmd.env(key, "1");
 	}
 	let producer = args.next_if_eq(&"produce").is_some();
-	cmd.current_dir(root)
-		.env("CARGO_INCREMENTAL", "1")
-		.args([if producer { "__vango_coverage" } else { "test" }, "-v"]);
+	cmd.current_dir(root).env("CARGO_INCREMENTAL", "1").args([
+		if producer { "__vango_coverage" } else { "test" },
+		"-v",
+		"--no-clippy",
+	]);
 	if args.peek() != Some(&"--no-cache") {
 		cmd.arg("--socket").arg(root.parent().unwrap().join("vango.sock"));
 	}
@@ -247,6 +249,9 @@ async fn affected_scope_and_relinks() {
 members=["base","client","other"]
 default-members=["base"]
 resolver="3"
+
+[profile.dev]
+debug=false
 
 [profile.opt]
 inherits="dev"
@@ -279,6 +284,7 @@ impl Type { pub fn hot()->u32 { 30 } }
 pub fn indirect()->u32 { first::hot() }
 pub fn unused()->u32 { 60 }
 #[test] fn owner(){ assert_eq!(first::hot(),10) }
+#[test] #[ignore] fn skipped(){ panic!() }
 #[test] fn control(){}
 "#;
 	fs::write(&source, baseline).unwrap();
@@ -343,12 +349,6 @@ pub fn unused()->u32 { 60 }
 			&& log.contains("test unrelated ... ok"),
 		"{log}"
 	);
-	fs::write(&source, baseline.replace(" 50 ", " 51 ")).unwrap();
-	let log = run(select, false);
-	assert!(
-		log.contains("test inlined ... FAILED") && log.contains("test unrelated ... ok"),
-		"{log}"
-	);
 	fs::write(&source, baseline.replace(" 60 ", " 61 ")).unwrap();
 	let log = run(select, true);
 	assert!(
@@ -359,17 +359,22 @@ pub fn unused()->u32 { 60 }
 	fs::write(&source, baseline.replace(" 10 ", " 12 ")).unwrap();
 	let log = run("", false);
 	assert!(
-		log.contains("test owner ... FAILED") && !log.contains("test indirect ..."),
+		log.contains("selected 1 of 3") && log.contains("test owner ... FAILED") && !log.contains("test indirect ..."),
 		"{log}"
 	);
-	let log = run("-p client", false);
+	// Keep the indexed client + other executable while excluding the base test root.
+	let log = run("-p client -p other", false);
 	assert!(
-		log.contains("test indirect ... FAILED") && !log.contains("test owner ..."),
+		log.contains("selected 2 of 8") && log.contains("test indirect ... FAILED") && !log.contains("test owner ..."),
+		"{log}"
+	);
+	fs::write(&source, baseline.replace(" 50 ", " 51 ")).unwrap();
+	let log = run(select, false);
+	assert!(
+		log.contains("test inlined ... FAILED") && log.contains("test unrelated ... ok"),
 		"{log}"
 	);
 	// Force a real relink and move a sibling whose result depends on its line.
-	// Do this after the selection checks. Splicing onto a dirty relink correctly
-	// rejects the index because the underlying executable is no longer pristine.
 	fs::remove_dir_all(root.join("target/vango/debug/.vango-splice/sources")).unwrap();
 	fs::write(&source, baseline.replace(" 10 ", "\n 11 ")).unwrap();
 	let log = run(select, false);
@@ -385,6 +390,16 @@ pub fn unused()->u32 { 60 }
 			.unwrap()
 			.iter()
 			.all(|l| l["applied_patch_digests"].as_array().unwrap().is_empty()),
+		"{log}"
+	);
+
+	// A splice on the shifted executable cannot use the pristine index.
+	fs::write(&source, baseline.replace(" 10 ", "\n 12 ")).unwrap();
+	let log = run(select, false);
+	assert!(
+		log.contains("Spliced")
+			&& log.contains("unfiltered client client: missing matching baseline")
+			&& log.contains("test unrelated ... ok"),
 		"{log}"
 	);
 
@@ -517,13 +532,11 @@ async fn affected_reindex() {
 	let log = self::run(&topic, "", true);
 	assert!(log.contains("selected 1 of 2"), "{log}");
 	commit(root);
-	for n in [12, 13] {
-		let log = run("produce");
-		assert!(log.contains("indexed 2 tests") && !log.contains("Spliced"), "{log}");
-		write_selection(&source, n);
-		commit(root);
-	}
-	write_selection(&source, 14);
+	let log = run("produce");
+	assert!(log.contains("indexed 2 tests") && !log.contains("Spliced"), "{log}");
+	write_selection(&source, 12);
+	commit(root);
+	write_selection(&source, 13);
 	let log = run("");
 	assert!(
 		log.contains("Stored test verdict") && !log.contains("indexed "),

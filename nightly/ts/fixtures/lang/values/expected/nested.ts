@@ -244,10 +244,12 @@ export function keys(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_109 === rs.DONE) {
 			break;
 		}
-		const _117: rs.u8 | undefined | rs.None = _109[0][0];
+		const o: rs.u8 | undefined | rs.None = _109[0][0];
+		const n: rs.u8 = _109[0][1];
+		const _117: rs.u8 | undefined | rs.None = o;
 		const _116: rs.u8 = code(_117);
 		rs.byteVecPush(out, _116);
-		const _119: rs.u8 = _109[0][1];
+		const _119: rs.u8 = n;
 		rs.byteVecPush(out, _119);
 		const _121: rs.u8 = _109[1];
 		rs.byteVecPush(out, _121);
@@ -1349,7 +1351,8 @@ export function units(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _15: rs.u8 | undefined = rs.byteSliceFirst(data);
 	b0: {
 		if (_15 !== undefined) {
-			const _21: rs.u8 = _15;
+			const b: rs.u8 = _15;
+			const _21: rs.u8 = b;
 			if (rs.u8Rem(_21, 2) === 0) {
 				f = ignore as (a0: rs.u8) => undefined;
 				break b0;
@@ -1390,8 +1393,8 @@ export function units(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _74: rs.u8 | undefined = rs.byteSliceFirst(data);
 	const o: undefined | rs.None = option_map$057a36e(_74, (_26: rs.u8): undefined => {});
 	const _77: rs.u8 | undefined = rs.byteSliceGet(data, 1);
-	const _76: rs.u8 | undefined = filter$17oqlm6(_77, (b: rs.u8): boolean => {
-		return rs.u8Rem(b, 2) === 0;
+	const _76: rs.u8 | undefined = filter$17oqlm6(_77, (b2: rs.u8): boolean => {
+		return rs.u8Rem(b2, 2) === 0;
 	});
 	const none: undefined | rs.None = option_map$057a36e(_76, (_28: rs.u8): undefined => {});
 	const _81: rs.u8 | undefined = rs.byteSliceFirst(data);

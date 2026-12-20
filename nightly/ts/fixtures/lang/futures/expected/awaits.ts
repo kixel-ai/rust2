@@ -5,11 +5,9 @@ import * as Countdown from "./awaits.Countdown.ts";
 import * as Noted from "./awaits.Noted.ts";
 import * as Yield from "./awaits.Yield.ts";
 import { unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
+import { debug$Rc_cmp_Reverse_u8, debug$cell_Ref_cmp_Reverse_u8, debug$sync_Arc_panic_AssertUnwindSafe_u8 } from "./futures.ts";
 
-/**
- * The iterators `kind` picks, each over at most 16 bytes, dropped after each number of
- * polls until one is ready, with what each drop logs.
- */
+/** Run the selected future at every cancellation point or format wrapped values. */
 export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const part = rs.min(data.length, 16);
 	const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, part);
@@ -24,7 +22,7 @@ export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		};
 		return rs.iterMap(_2, _3);
 	};
-	const _13: rs.u8 = rs.u8Rem(kind, 11);
+	const _13: rs.u8 = rs.u8Rem(kind, 14);
 	if (_13 === 0) {
 		const _15: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
 			const _317: rs.Iter<Noted.Noted> = items();
@@ -52,8 +50,8 @@ export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		run$awaits_each_closure0_collections_btree_set_IntoIter_awaits_Noted_awaits_awaits_closure3(_23, _25, out);
 	} else if (_13 === 3) {
 		const _27: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
-			const _510: rs.Iter<Noted.Noted> = items();
-			const _412: rs.Iter<[rs.u8, Noted.Noted]> = rs.iterMap(_510, (l2: Noted.Noted): [rs.u8, Noted.Noted] => {
+			const _512: rs.Iter<Noted.Noted> = items();
+			const _412: rs.Iter<[rs.u8, Noted.Noted]> = rs.iterMap(_512, (l2: Noted.Noted): [rs.u8, Noted.Noted] => {
 				return [l2._0, l2] as [rs.u8, Noted.Noted];
 			});
 			const _313: rs.BTreeMap<rs.u8, Noted.Noted> = rs.btreeCollect(rs.btreeNew(rs.cmp) as rs.BTreeMap<rs.u8, Noted.Noted>, rs.iterToVec(_412, undefined, 12, true).items, 12, true, undefined, undefined, rs.drop);
@@ -73,9 +71,9 @@ export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	} else if (_13 === 5) {
 		const _35: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
 			const _73: rs.Iter<Noted.Noted> = items();
-			const _64: rs.Vec<Noted.Noted> = rs.iterToVec(_73, undefined, 8, true);
-			const _58: rs.Iter<Noted.Noted> = rs.vecIntoIter(_64, rs.drop);
-			const _410: rs.Iter<Noted.Noted> = rs.iterRev(_58);
+			const _65: rs.Vec<Noted.Noted> = rs.iterToVec(_73, undefined, 8, true);
+			const _510: rs.Iter<Noted.Noted> = rs.vecIntoIter(_65, rs.drop);
+			const _410: rs.Iter<Noted.Noted> = rs.iterRev(_510);
 			const _311: rs.Iter<Noted.Noted> = rs.iterSkip(_410, 1, rs.drop);
 			const _211: rs.Iter<Noted.Noted> = rs.iterStepBy(_311, 2, rs.drop);
 			return new eachFuture$iter_StepBy_iter_Skip_iter_Rev_vec_IntoIter_awaits_Noted(_211);
@@ -92,8 +90,8 @@ export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}, rs.drop);
 			const _8: rs.Iter<Noted.Noted> = items();
 			const _72: rs.VecDeque<Noted.Noted> = rs.dequeFromVec(rs.iterToVec(_8, undefined, 8, true), 8) as rs.VecDeque<Noted.Noted>;
-			const _63: rs.Iter<Noted.Noted> = rs.iterChain(kept, rs.dequeIntoIter(_72, rs.drop));
-			return new eachFuture$iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_awaits_closure7_closure0_collections_vec_deque_IntoIter_awaits_Noted(_63);
+			const _64: rs.Iter<Noted.Noted> = rs.iterChain(kept, rs.dequeIntoIter(_72, rs.drop));
+			return new eachFuture$iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_awaits_closure7_closure0_collections_vec_deque_IntoIter_awaits_Noted(_64);
 		};
 		const _41: rs.RefCell<rs.ByteVec> = log.value;
 		run$awaits_each_closure0_iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_awaits_closure7_closure0_collections_vec_deque_IntoIter_awaits_Noted_awaits_awaits_closure7(_39, _41, out);
@@ -120,7 +118,7 @@ export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		};
 		const _52: rs.RefCell<rs.ByteVec> = log.value;
 		run$awaits_borrowed_closure0_awaits_awaits_closure10(_50, _52, out);
-	} else {
+	} else if (_13 === 10) {
 		const _55: rs.RefCell<rs.ByteVec> = log.value;
 		run$awaits_hashed_closure0_awaits_awaits_closure11((): rs.Future<rs.u8> => {
 			const _42: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
@@ -128,8 +126,237 @@ export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _24: rs.HashSet<rs.u8> = rs.hashExtendKeys(rs.hashNew() as rs.HashSet<rs.u8>, _32, undefined, undefined, 469762048);
 			return new hashedFuture(_24);
 		}, _55, out);
+	} else if (_13 === 11) {
+		const _57: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			return new decoderFuture(data2, log);
+		};
+		const _59: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_decoder_closure0_awaits_awaits_closure12(_57, _59, out);
+	} else if (_13 === 12) {
+		const _62: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_narrowed_closure_closure0_awaits_awaits_closure13((): rs.Future<rs.u8> => {
+			return new narrowedClosureFuture(data2);
+		}, _62, out);
+	} else {
+		wrappedDebug(data2, out);
 	}
 	log[Symbol.dispose]();
+}
+
+export class decoderFuture {
+	#state: number = 0;
+	#data: rs.ByteSlice;
+	#log: rs.Arc<rs.RefCell<rs.ByteVec>>;
+	#config!: Noted.Noted | undefined;
+	#packets!: rs.Iter<rs.u8>;
+	#awaitee!: rs.Future<rs.u8 | undefined>;
+
+	constructor(data: rs.ByteSlice, log: rs.Arc<rs.RefCell<rs.ByteVec>>) {
+		this.#data = data;
+		this.#log = log;
+	}
+
+	[Symbol.dispose](): void {
+		if (this.#state === 3) {
+			rs.drop(this.#awaitee);
+			rs.drop(this.#config);
+		}
+	}
+
+	poll(_2: rs.Context): rs.Poll<rs.u8> {
+		let header!: Noted.Noted;
+		let bb0: number = 0;
+		while (true) {
+			switch (bb0) {
+				case 0:
+					if (this.#state === 0) {
+						const data: rs.ByteSlice = this.#data;
+						this.#config = undefined as Noted.Noted | undefined;
+						this.#packets = rs.iterSlice(rs.byteSliceView(data));
+						bb0 = 2;
+						continue;
+					}
+					if (this.#state === 1) {
+						rs.asyncFnResumed();
+					} else {
+						bb0 = 4;
+						continue;
+					}
+				case 2:
+					const _5: rs.Future<rs.u8 | undefined> = new decoderFuture$closure0(this.#packets);
+					this.#awaitee = _5;
+					bb0 = 4;
+					continue;
+				case 4:
+					const _8: rs.Future<rs.u8 | undefined> = this.#awaitee;
+					const _10: rs.Context = _2;
+					const _7: rs.Poll<rs.u8 | undefined> = _8.poll(_10);
+					if (_7 !== rs.Pending) {
+						const result: rs.u8 | undefined = _7;
+						rs.drop(this.#awaitee);
+						if (result !== undefined) {
+							const byte: rs.u8 = result;
+							const _44: rs.Arc<rs.RefCell<rs.ByteVec>> = this.#log;
+							header = new Noted.Noted(byte, rs.arcClone(_44));
+							if (this.#config !== undefined) {
+								const previous: Noted.Noted = this.#config;
+								if (!Noted.eq$cmp_PartialEq(previous, header)) {
+									rs.assertFailed("==", (f: rs.Formatter) => Noted.fmt$fmt_Debug(previous, f), (f: rs.Formatter) => Noted.fmt$fmt_Debug(header, f), undefined as rs.Arguments | undefined);
+								} else {
+									bb0 = 18;
+									continue;
+								}
+							} else {
+								bb0 = 18;
+								continue;
+							}
+						} else {
+							const _39: Noted.Noted | undefined = this.#config;
+							const _38: Noted.Noted = rs.optionUnwrap(_39);
+							const _41: rs.u8 = _38._0;
+							_38[Symbol.dispose]();
+							this.#state = 1;
+							return _41;
+						}
+					} else {
+						this.#state = 3;
+						return rs.Pending;
+					}
+				case 18:
+					const _32: Noted.Noted | undefined = header;
+					rs.drop(this.#config);
+					this.#config = _32;
+					const _45: rs.Arc<rs.RefCell<rs.ByteVec>> = this.#log;
+					const _37: rs.RefCell<rs.ByteVec> = _45.value;
+					const _36: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_37);
+					rs.byteVecPush(_36.value, 253);
+					rs.refMutRelease(_36);
+					bb0 = 2;
+					continue;
+			}
+		}
+	}
+}
+
+export class decoderFuture$closure0 {
+	#state: number = 0;
+	#packets: rs.Iter<rs.u8>;
+	#awaitee!: Yield.Yield;
+
+	constructor(packets: rs.Iter<rs.u8>) {
+		this.#packets = packets;
+	}
+
+	[Symbol.dispose](): void {
+	}
+
+	poll(_2: rs.Context): rs.Poll<rs.u8 | undefined> {
+		if (this.#state === 0) {
+			this.#awaitee = { _0: false };
+		} else if (this.#state === 1) {
+			rs.asyncFnResumed();
+		}
+		const _6: Yield.Yield = this.#awaitee;
+		const _8: rs.Context = _2;
+		const _5: rs.Poll<undefined> = Yield.poll$Future(_6, _8);
+		if (_5 !== rs.Pending) {
+			const _13: rs.Iter<rs.u8> = this.#packets;
+			const _0: rs.Poll<rs.u8 | undefined> = rs.iterToOption(_13.next());
+			this.#state = 1;
+			return _0;
+		}
+		this.#state = 3;
+		return rs.Pending;
+	}
+}
+
+export class narrowedClosureFuture {
+	#state: number = 0;
+	#data: rs.ByteSlice;
+	#config!: rs.u8 | undefined;
+	#sum!: rs.u8;
+	#iter!: rs.Iter<rs.u8>;
+	#read!: () => rs.u8;
+	#awaitee!: Yield.Yield;
+
+	constructor(data: rs.ByteSlice) {
+		this.#data = data;
+	}
+
+	[Symbol.dispose](): void {
+	}
+
+	poll(_2: rs.Context): rs.Poll<rs.u8> {
+		let bb0: number = 0;
+		while (true) {
+			switch (bb0) {
+				case 0:
+					if (this.#state === 0) {
+						const data: rs.ByteSlice = this.#data;
+						const _4: rs.u8 | undefined = rs.byteSliceFirst(data);
+						this.#config = _4;
+						this.#sum = 0;
+						this.#iter = rs.iterSlice(rs.byteSliceView(data));
+						bb0 = 4;
+						continue;
+					}
+					if (this.#state === 1) {
+						rs.asyncFnResumed();
+					} else {
+						bb0 = 11;
+						continue;
+					}
+				case 4:
+					const _6: rs.u8 | rs.Done = this.#iter.next();
+					if (_6 === rs.DONE) {
+						bb0 = 18;
+						continue;
+					}
+					if (this.#config !== undefined) {
+						const value: rs.u8 = this.#config;
+						this.#read = (): rs.u8 => {
+							return value;
+						};
+						this.#awaitee = { _0: false };
+						bb0 = 11;
+						continue;
+					}
+					bb0 = 18;
+					continue;
+				case 11:
+					const _15: Yield.Yield = this.#awaitee;
+					const _17: rs.Context = _2;
+					const _14: rs.Poll<undefined> = Yield.poll$Future(_15, _17);
+					if (_14 !== rs.Pending) {
+						const _23: rs.u8 = this.#sum;
+						const _24: rs.u8 = this.#read();
+						this.#sum = rs.u8WrappingAdd(_23, _24);
+						bb0 = 4;
+						continue;
+					}
+					this.#state = 3;
+					return rs.Pending;
+				case 18:
+					const _0: rs.Poll<rs.u8> = this.#sum;
+					this.#state = 1;
+					return _0;
+			}
+		}
+	}
+}
+
+/** Formatting wrapped values must reach the wrapped value through each guard. */
+export function wrappedDebug(data: rs.ByteSlice, out: rs.ByteVec): void {
+	const _5: rs.Arc<rs.u8> = new rs.Arc(data.length & 0xff);
+	debug$Rc_cmp_Reverse_u8(out, _5);
+	_5[Symbol.dispose]();
+	const _11: rs.Arc<rs.u8> = new rs.Arc(data.length & 0xff);
+	debug$sync_Arc_panic_AssertUnwindSafe_u8(out, _11);
+	_11[Symbol.dispose]();
+	const cell: rs.RefCell<rs.u8> = new rs.RefCell(data.length & 0xff);
+	const _21: rs.RefCell<rs.u8> = rs.refCellBorrow(cell);
+	debug$cell_Ref_cmp_Reverse_u8(out, _21);
+	rs.refRelease(_21);
 }
 
 /**
@@ -137,6 +364,49 @@ export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_borrowed_closure0_awaits_awaits_closure10(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
+	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
+			}
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
+		}
+	}
+}
+
+/**
+ * Each future `make` makes, polled one more time than the last until one is ready, then
+ * dropped: what it gives, or that it is still pending, and what dropping it logs.
+ */
+export function run$awaits_decoder_closure0_awaits_awaits_closure12(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
 	const _5: rs.Waker = rs.NOOP_WAKER;
 	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
@@ -567,6 +837,49 @@ export function run$awaits_hashed_closure0_awaits_awaits_closure11(make: () => r
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_inline_closure0_awaits_awaits_closure9(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
+	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
+			}
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
+		}
+	}
+}
+
+/**
+ * Each future `make` makes, polled one more time than the last until one is ready, then
+ * dropped: what it gives, or that it is still pending, and what dropping it logs.
+ */
+export function run$awaits_narrowed_closure_closure0_awaits_awaits_closure13(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
 	const _5: rs.Waker = rs.NOOP_WAKER;
 	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);

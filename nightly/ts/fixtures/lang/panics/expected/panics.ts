@@ -4,7 +4,7 @@ import * as rs from "./rs.ts";
 import { copy$panics_Point, drop$Result_u8_boxed_Box_dyn_Any_marker_Send, of$String, of$ref_str, of$u8 } from "./lib.ts";
 import type * as Any from "./core/any.Any.ts";
 import { unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
-import { asRef$11fb4n1, mapOr$0t1td2w as result_mapOr$0t1td2w } from "./core/result.ts";
+import { asRef$16wizcj, mapOr$0t1td2w as result_mapOr$0t1td2w } from "./core/result.ts";
 import { isPending$189w6zf } from "./core/task/poll.ts";
 import { text } from "./harness.ts";
 import * as Countdown from "./panics.Countdown.ts";
@@ -388,7 +388,7 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		};
 		const r4: rs.Result<rs.u8, Any.Any> = rs.Ok(_111());
 		const _117: boolean = r4.ok;
-		const _121: rs.Result<rs.u8, Any.Any> = asRef$11fb4n1(r4);
+		const _121: rs.Result<rs.u8, Any.Any> = asRef$16wizcj(r4);
 		const _120: rs.u8 = result_mapOr$0t1td2w(_121, 0, (n2: rs.u8): rs.u8 => {
 			return n2;
 		});

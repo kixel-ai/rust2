@@ -27,6 +27,9 @@ allow_attributes_without_reason = "warn"
 [profile.dev.package.rust2-driver]
 opt-level = 3
 
+[profile.dev.package.rust2-driver-launch]
+opt-level = 3
+
 [profile.dev.package.rust2-extract]
 opt-level = 3
 

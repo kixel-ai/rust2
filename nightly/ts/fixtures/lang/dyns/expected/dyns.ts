@@ -212,9 +212,9 @@ export function dyns(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		sum.v = 0;
 		const iterS: Named.Named[] = shapes.items;
-		for (const _225 of iterS) {
+		for (const _155 of iterS) {
 			const _156: rs.Place<rs.u32> = sum;
-			_225.tally$Shape(_156);
+			_155.tally$Shape(_156);
 		}
 		const _167: Tri.Tri = tri.v;
 		const at2 = rs.idx(shapes.items, 0);
@@ -533,8 +533,8 @@ export function key$dyns_Keyed_u32(self: rs.u32): rs.u32 {
 export function kind(a: Any.Any): rs.String {
 	const _2: Square.Square | undefined = a instanceof of$dyns_Square ? a.v : undefined;
 	if (_2 !== undefined) {
-		const arg = _2.side;
-		const args9 = [(f: rs.Formatter) => rs.u16Display(arg, f)];
+		const _8: rs.u16 = _2.side;
+		const args9 = [(f: rs.Formatter) => rs.u16Display(_8, f)];
 		const _5: rs.String = rs.fmtFormat(["square ", args9[0]]);
 		return _5;
 	}
@@ -696,8 +696,10 @@ export function anys(data: rs.ByteSlice, out: rs.ByteVec): void {
 			if (_167 === rs.DONE) {
 				break;
 			}
-			const _172: undefined | rs.None = _167 instanceof of$unit ? _167.v : _167 instanceof ofPlace$unit ? _167.v.v : rs.None;
-			const _175: rs.u8 | undefined | rs.None = _167 instanceof of$Option_u8 ? _167.v : _167 instanceof ofPlace$Option_u8 ? _167.v.v : rs.None;
+			const _173: Any.Any = _167;
+			const _172: undefined | rs.None = _173 instanceof of$unit ? _173.v : _173 instanceof ofPlace$unit ? _173.v.v : rs.None;
+			const _176: Any.Any = _167;
+			const _175: rs.u8 | undefined | rs.None = _176 instanceof of$Option_u8 ? _176.v : _176 instanceof ofPlace$Option_u8 ? _176.v.v : rs.None;
 			const arg4 = [_172, _175] as [undefined | rs.None, rs.u8 | undefined | rs.None];
 			const args48 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(arg4[0], f, rs.fmtUnit, rs.None), (f: rs.Formatter) => rs.fmtOption(arg4[1], f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug), rs.None)], f)];
 			const _181: rs.String = rs.fmtFormat([args48[0]]);
@@ -772,8 +774,8 @@ export function anys(data: rs.ByteSlice, out: rs.ByteVec): void {
 				const _264: string = _266.v;
 				put(out, _264);
 			} else if (!(rs.usizeRem(i2, 2) === 0)) {
-				const other2: Any.Any = _261.error;
-				const _282: rs.Result<rs.u8, Any.Any> = other2 instanceof of$u8 ? rs.Ok(other2.v) : rs.Err(other2);
+				const other3: Any.Any = _261.error;
+				const _282: rs.Result<rs.u8, Any.Any> = other3 instanceof of$u8 ? rs.Ok(other3.v) : rs.Err(other3);
 				if (_282.ok) {
 					const arg8 = _282.value;
 					const args52 = [(f: rs.Formatter) => rs.u8Display(arg8, f)];
@@ -782,14 +784,14 @@ export function anys(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const _285: string = _287.v;
 					put(out, _285);
 				} else {
-					const other3: Any.Any = _282.error;
-					const part3 = kind(other3);
+					const other4: Any.Any = _282.error;
+					const part3 = kind(other4);
 					const args51 = [(f: rs.Formatter) => rs.fmtPad(f, part3.v)];
 					const _300: rs.String = rs.fmtFormat([args51[0], " "]);
 					const _299: rs.String = _300;
 					const _297: string = _299.v;
 					put(out, _297);
-					rs.drop(other3);
+					rs.drop(other4);
 				}
 			} else {
 				const other: Any.Any = _261.error;
@@ -806,8 +808,8 @@ export function anys(data: rs.ByteSlice, out: rs.ByteVec): void {
 			if (_316 === rs.DONE) {
 				break;
 			}
-			const _542: Any.Any = _316.v;
-			const _328: rs.String = kind(_542);
+			const _329: Any.Any = _316.v;
+			const _328: rs.String = kind(_329);
 			const _543: Any.Any = _316.v;
 			const _331: boolean = bump(_543, a);
 			const _334: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _328.v);

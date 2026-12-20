@@ -175,3 +175,32 @@ fn vet_reads_standard_methods_as_its_check_does() {
 	assert!(vetted("GobEncode", &["uint8"], &["[]byte", "error"], false));
 	assert!(!vetted("Read", &[], &[], false));
 }
+
+#[test]
+fn distinct_slice_loans() {
+	let read = |name: &str, item| {
+		let mut f = ir::Function::bare(name);
+		f.params.push(ir::Param {
+			name: "items".into(),
+			ty: Type::Ref(
+				ir::Mutability::Not,
+				Box::new(Type::List(Collection::Slice, Box::new(item))),
+			),
+			interned: false,
+		});
+		f
+	};
+	let api = ir::Api::of(vec![read("vectors", Type::Vec), read("buffers", Type::Bytes)]);
+	let output = generate(&Abi::new(&api, "ns"), "ns", 0, "ns").unwrap();
+	let source = &output.files.iter().find(|(p, _)| p == "ns/ns.go").unwrap().1;
+	let argument = |name: &str| {
+		source
+			.split_once(&format!("func {name}(items "))
+			.unwrap()
+			.1
+			.split_once(')')
+			.unwrap()
+			.0
+	};
+	assert_ne!(argument("Vectors"), argument("Buffers"));
+}

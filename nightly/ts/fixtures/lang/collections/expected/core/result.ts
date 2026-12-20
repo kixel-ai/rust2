@@ -4,24 +4,32 @@ import * as rs from "../rs.ts";
 import * as ByRef from "../collections.ByRef.ts";
 import * as ByVal from "../collections.ByVal.ts";
 
-export function eq$1a91ieh(self: rs.Result<ByRef.ByRef, rs.u8>, other: rs.Result<ByRef.ByRef, rs.u8>): boolean {
+export function eq$1j85tl5(self: rs.Result<ByRef.ByRef, rs.u8>, other: rs.Result<ByRef.ByRef, rs.u8>): boolean {
 	if (!((self.ok ? 0 : 1) === (other.ok ? 0 : 1))) {
 		return false;
 	}
 	if (self.ok) {
-		return ByRef.eq$cmp_PartialEq_ref(self.value, (other as { ok: true; value: ByRef.ByRef }).value);
+		const __self0: ByRef.ByRef = self.value;
+		const __arg10: ByRef.ByRef = (other as { ok: true; value: ByRef.ByRef }).value;
+		return ByRef.eq$cmp_PartialEq_ref(__self0, __arg10);
 	}
-	return self.error === (other as { ok: false; error: rs.u8 }).error;
+	const __self02: rs.u8 = self.error;
+	const __arg102: rs.u8 = (other as { ok: false; error: rs.u8 }).error;
+	return __self02 === __arg102;
 }
 
-export function eq$122baxc(self: rs.Result<ByVal.ByVal, rs.u8>, other: rs.Result<ByVal.ByVal, rs.u8>): boolean {
+export function eq$001hpvg(self: rs.Result<ByVal.ByVal, rs.u8>, other: rs.Result<ByVal.ByVal, rs.u8>): boolean {
 	if (!((self.ok ? 0 : 1) === (other.ok ? 0 : 1))) {
 		return false;
 	}
 	if (self.ok) {
-		return ByVal.eq$cmp_PartialEq(self.value, (other as { ok: true; value: ByVal.ByVal }).value);
+		const __self0: ByVal.ByVal = self.value;
+		const __arg10: ByVal.ByVal = (other as { ok: true; value: ByVal.ByVal }).value;
+		return ByVal.eq$cmp_PartialEq(__self0, __arg10);
 	}
-	return self.error === (other as { ok: false; error: rs.u8 }).error;
+	const __self02: rs.u8 = self.error;
+	const __arg102: rs.u8 = (other as { ok: false; error: rs.u8 }).error;
+	return __self02 === __arg102;
 }
 
 export function unwrapOrElse$07dotvt(self: rs.Result<rs.Vec<rs.u64[]>, rs.Vec<rs.u64[]>>, op: (a0: rs.Vec<rs.u64[]>) => rs.Vec<rs.u64[]>): rs.Vec<rs.u64[]> {

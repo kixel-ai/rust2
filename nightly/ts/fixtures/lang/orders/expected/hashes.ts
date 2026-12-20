@@ -1505,9 +1505,11 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _61: rs.Vec<[Key.Key, rs.u8]> = held;
 	const iterS: [Key.Key, rs.u8][] = _61.items;
 	for (const _63 of iterS) {
-		const _70: rs.u8 = _63[0]._0 & 0xff;
+		const n: rs.u16 = _63[0]._0;
+		const text_: rs.String = _63[0]._1;
+		const _70: rs.u8 = n & 0xff;
 		rs.byteVecPush(out, _70);
-		const _73: string = _63[0]._1.v;
+		const _73: string = text_.v;
 		harness_put(out, _73);
 		const _75: rs.u8 = _63[1];
 		rs.byteVecPush(out, _75);
@@ -1970,9 +1972,11 @@ export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _145: rs.Vec<[Key.Key, rs.u8]> = entries;
 	const iterS: [Key.Key, rs.u8][] = _145.items;
 	for (const _147 of iterS) {
-		const _154: rs.u8 = _147[0]._0 & 0xff;
+		const n2: rs.u16 = _147[0]._0;
+		const text_: rs.String = _147[0]._1;
+		const _154: rs.u8 = n2 & 0xff;
 		rs.byteVecPush(out, _154);
-		const _157: string = _147[0]._1.v;
+		const _157: string = text_.v;
 		harness_put(out, _157);
 		const _159: rs.u8 = _147[1];
 		rs.byteVecPush(out, _159);

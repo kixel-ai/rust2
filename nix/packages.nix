@@ -179,6 +179,7 @@ let
                 name == "pure"
               ) "--set-default RUST2_SYSROOT ${rust2-ts-std} --set-default RUST2_TOOLCHAIN ${tsToolchain}"
             } \
+            ${pkgs.lib.optionalString (name == "vm") "--set RUST2_TOOLCHAIN ${tsToolchain}"} \
             --suffix PATH : ${tsToolchain}/bin \
             --set-default RUSTC ${tsToolchain}/bin/rustc
         '';
@@ -236,6 +237,35 @@ let
         ];
         buildInputs = driverLibs;
         doCheck = false;
+      };
+  vm = driverPackage "vm" "rust2-vm" [ ];
+  vango =
+    (pkgs.makeRustPlatform {
+      cargo = toolchain;
+      rustc = toolchain;
+    }).buildRustPackage
+      {
+        pname = "vango";
+        version = "0.1.0";
+        src = stableSrc [ ../vango ];
+        postPatch = workspaceStubs;
+        buildAndTestSubdir = "vango/crates/vango";
+        cargoLock.lockFile = ../Cargo.lock;
+        cargoBuildFlags = [
+          "--package"
+          "vango"
+        ];
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [
+          pkgs.aws-lc
+          pkgs.sqlite
+          pkgs.zstd
+        ];
+        doCheck = false;
+        postInstall = ''
+          mkdir -p $out/libexec
+          ln -s ${vm}/bin/rust2-vm $out/libexec/rust2-vm
+        '';
       };
   rust2-ffi =
     (pkgs.makeRustPlatform {
@@ -309,6 +339,7 @@ in
     lite = driverPackage "lite" "rust2-lite" [ ];
     pure = driverPackage "pure" "rust2-pure" [ ];
     ffi = rust2-ffi;
+    inherit vm vango;
     release = rust2-release;
     # Built only when a recipe running on it asks: it compiles from source.
     inherit mise;

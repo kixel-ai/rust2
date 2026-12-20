@@ -2469,9 +2469,12 @@ pub struct Moor {
 impl Moor {
 	/// A holder of a flag, set as `set` says.
 	pub fn new(set: bool) -> Self {
-		Self {
-			hasp: Box::leak(Box::new(Hasp(std::sync::atomic::AtomicBool::new(set)))),
-		}
+		// The field can escape its holder. Keep each allocation reachable for the
+		// process lifetime without retaining a second reference or ever reusing it.
+		static FLAGS: Mutex<Vec<std::sync::atomic::AtomicPtr<Hasp>>> = Mutex::new(Vec::new());
+		let hasp = Box::leak(Box::new(Hasp(std::sync::atomic::AtomicBool::new(set))));
+		FLAGS.lock().unwrap().push(std::sync::atomic::AtomicPtr::new(hasp));
+		Self { hasp }
 	}
 
 	/// Replaces the flag with an unset one, borrowing this exclusively.
@@ -3783,6 +3786,7 @@ pub fn token_slice(id: u32, len: u32, of: u32) -> Bytes {
 }
 
 /// A payload and its sequence number: a record, whose bytes cross in both ways.
+#[derive(Clone)]
 pub struct Packet {
 	pub seq: u32,
 	pub payload: Bytes,

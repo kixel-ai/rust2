@@ -56,7 +56,7 @@ jobs:
       - name: Coverage
         env:
           MODULES: ${{ matrix.modules }}
-        # The flake's strace, patched for a race 7.3 aborts the trace on.
+        # The flake's strace, patched for a race 7.3 aborts the trace on, and its locked Quest CLI for the `quest` module.
         run: |
           # Ubuntu 24.04 restricts the user namespaces Vango needs for canonical mounts.
           # Lift only that restriction on the disposable runner for the Vango shard.
@@ -67,7 +67,7 @@ jobs:
             trap 'sudo sysctl -w "$key=$previous"' EXIT
           fi
           read -ra modules <<<"$MODULES"
-          nix develop --command nix shell .#strace --command python3 -I sh/coverage.py "${modules[@]}"
+          nix develop --command nix shell .#strace .#quest --command sh -c 'quest --version && exec python3 -I sh/coverage.py "$@"' _ "${modules[@]}"
 
       - name: Upload the failed traces
         if: failure()
@@ -146,7 +146,9 @@ jobs:
 
       # The packages moq consumes as flake inputs.
       - name: Build
-        run: nix build .#ts .#ffi
+        run: nix build .#ts .#ffi .#vango .#vm
+      - name: Test the installed MIR pair offline
+        run: nix develop --command bash sh/vango-packages.sh result-2 result-3
 
       # A fresh salt for the differential tests' random inputs, so each night samples new ones:
       # the log and a failure print it, and RUST2_TS_SALT=<salt> repeats the run.
@@ -670,7 +672,7 @@ jobs:
 
       # The warm export rows go through mbx, into a store of each round's own: the job
       # neither restores nor saves a cache, and its cold rows bypass mbx.
-      - uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
+      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
         with:
           backend: local
       - name: Cargo shim

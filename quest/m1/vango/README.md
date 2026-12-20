@@ -20,5 +20,4 @@ This epic completes when all child quests land and `vango` builds and tests `moq
 
 ## Related
 
-- [vango-ecosystem: external Rust workspace parity and benchmarks](/quest/m2/vango-ecosystem/README.md) - Cargo compatibility, CLI/fetch, Hub TLS, `nextest` ergonomics, and pinned `tokio`/`quinn` benchmarks
 - [ELF splicing in vango](/vango/README.md#splice-body-only-edits) - body-only edits spliced into linked binaries

@@ -209,6 +209,20 @@ fn filesystem(
 			paths.push(dir.to_owned());
 		}
 	}
+	// These entrypoints may resolve outside the allowed certificate directories.
+	// Grant only each bundle file, excluding sibling email and code-signing roots.
+	for bundle in [
+		"/etc/ssl/certs/ca-certificates.crt",
+		"/etc/pki/tls/certs/ca-bundle.crt",
+		"/etc/ssl/ca-bundle.pem",
+		"/etc/ssl/cert.pem",
+		"/etc/pki/tls/cert.pem",
+	] {
+		let bundle = Path::new(bundle);
+		if bundle.is_file() {
+			rules = rules.add_rule(PathBeneath::new(PathFd::new(bundle)?, AccessFs::ReadFile))?;
+		}
+	}
 	if let Some(libraries) = libraries {
 		for dir in std::env::split_paths(libraries) {
 			if dir.is_absolute() && dir.try_exists()? {

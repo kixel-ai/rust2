@@ -192,7 +192,8 @@ struct TomlTarget {
 	plugin: Option<bool>,
 	required_features: Option<Vec<String>>,
 	edition: Option<String>,
-	doc_scrape_examples: Option<bool>,
+	#[serde(rename = "doc-scrape-examples")]
+	_doc_scrape_examples: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -954,6 +955,7 @@ impl Manifest {
 				test: false,
 				bench: false,
 				doctest: false,
+				doc: false,
 				harness: true,
 			});
 		}
@@ -1048,7 +1050,11 @@ impl Manifest {
 		if toml.plugin.is_some() {
 			bail!("{}: target `{name}` sets the removed `plugin` key", self.path.display());
 		}
-		let _ = (toml.doc, toml.doc_scrape_examples);
+		let doc = toml.doc.unwrap_or_else(|| {
+			!kind
+				.iter()
+				.any(|k| matches!(k, TargetKind::Example | TargetKind::Test | TargetKind::Bench))
+		});
 		let path = toml.path.as_deref().expect("paths are inferred first");
 		Ok(Target {
 			name: name.to_owned(),
@@ -1065,6 +1071,7 @@ impl Manifest {
 			required_features: toml.required_features.clone().unwrap_or_default(),
 			test: toml.test.unwrap_or(test),
 			doctest: toml.doctest.unwrap_or(doctest),
+			doc,
 			harness: toml.harness.unwrap_or(true),
 		})
 	}

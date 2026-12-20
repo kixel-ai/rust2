@@ -3,6 +3,7 @@ use super::*;
 use crate::{
 	Toolchain::{Nightly, Stable},
 	clear,
+	driver::Driver,
 	moq::{Consumer, Facade},
 	run,
 };
@@ -10,6 +11,12 @@ use std::io::Write;
 use std::path::PathBuf;
 
 pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
+	// Keep the timed stand-in process on the benchmark's own editable checkout.
+	if let [task, tree] = args.as_slice()
+		&& task == "standin"
+	{
+		return Facade::Generation.write(repo, Some(Path::new(tree))).map(drop);
+	}
 	let dir = repo.root().join("target/generation");
 	let mut results = dir.join("results.tsv");
 	let mut rounds = 3;
@@ -44,11 +51,11 @@ pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 			)));
 		}
 	}
-	fs::create_dir_all(dir.join("bin"))?;
-	if routes.iter().any(|name| name != "ts") {
-		// The cargo cache can evict the original launcher between rounds.
-		fs::copy(std::env::current_exe()?, dir.join("bin/xtask"))?;
-	}
+	let xtask = routes
+		.iter()
+		.any(|name| name != "ts")
+		.then(|| rust2_step::Staged::current(&repo.root().join(".work/stage")))
+		.transpose()?;
 	fs::create_dir_all(results.parent().unwrap_or(Path::new(".")))?;
 	let mut log = fs::File::create(&results)?;
 	for name in routes {
@@ -58,54 +65,42 @@ pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 			(Consumer::Ffi, "ffi", "ffi", "rust2-ffi")
 		};
 		let tree = consumer.named_pin(repo, &format!("generation-{kind}"))?;
-		let route = Route {
-			repo,
-			tree,
-			name: &name,
-			out: dir.join(&name),
-			exe: dir.join("bin").join(exe),
-			project: repo.root().join(project),
-			kind,
-			incremental,
-			verify,
-		};
-		let builds = if kind == "ffi" {
-			vec![(Stable, exe), (Nightly, "rust2-extract")]
-		} else {
-			vec![(Nightly, exe)]
-		};
-		for (toolchain, name) in builds {
-			let mut build = route.local(repo.cargo(toolchain)?);
-			build.args([
+		let build = |toolchain, name: &str| {
+			let mut cmd = local(repo.cargo(toolchain)?, incremental);
+			cmd.args([
 				"build",
 				"--release",
 				"--locked",
 				"--message-format=json-render-diagnostics",
 			]);
 			if kind == "ffi" {
-				build.args(["--bin", name]);
+				cmd.args(["--bin", name]);
 			} else {
-				build.args(["--package", "rust2-ts", "--bins"]);
+				cmd.args(["--package", name, "--bins"]);
 			}
-			// Keep both launcher and driver even if mbx evicts the original mid-run.
-			let mut found = false;
-			for line in text(&mut build)?.lines() {
-				let msg = json(line.as_bytes())?;
-				if let Some(path) = msg["executable"].as_str() {
-					let path = Path::new(path);
-					let dst = dir.join("bin").join(path.file_name().unwrap());
-					fs::copy(path, &dst)?;
-					found |= dst == dir.join("bin").join(name);
-				}
-			}
-			if !found {
-				return Err(Error::msg(format!("cargo built no {name}")));
-			}
-		}
+			Driver::build(repo, &mut cmd, name)
+		};
+		let driver = if kind == "ffi" {
+			build(Stable, exe)?.with_extractor(build(Nightly, "rust2-extract")?)
+		} else {
+			build(Nightly, exe)?
+		};
+		let route = Route {
+			repo,
+			tree,
+			name: &name,
+			out: dir.join(&name),
+			driver,
+			xtask: xtask.as_ref(),
+			project: repo.root().join(project),
+			kind,
+			incremental,
+			verify,
+		};
 		clear(&route.out)?;
 		clear(&route.tree.join("target"))?;
 		if kind == "ffi" {
-			clear(&Facade::Native.dir(repo).join("target"))?;
+			clear(&Facade::Generation.dir(repo).join("target"))?;
 		}
 		let baseline = route.scenario("cold", 1, &mut log)?;
 		for round in 1..=rounds {
@@ -128,12 +123,21 @@ pub(super) fn execute(repo: &Repo, args: Vec<String>) -> Result<()> {
 	report(&results)
 }
 
+fn local(mut cmd: Command, incremental: bool) -> Command {
+	cmd.env_remove("MBX_REMOTE_URL").env_remove("MBX_REMOTE_TOKEN_FILE");
+	if incremental {
+		cmd.env("CARGO_INCREMENTAL", "1");
+	}
+	cmd
+}
+
 struct Route<'a> {
 	repo: &'a Repo,
 	tree: PathBuf,
 	name: &'a str,
 	out: PathBuf,
-	exe: PathBuf,
+	driver: Driver<'a>,
+	xtask: Option<&'a rust2_step::Staged>,
 	project: PathBuf,
 	kind: &'a str,
 	incremental: bool,
@@ -143,14 +147,7 @@ impl Route<'_> {
 	fn cmd(&self, program: impl AsRef<std::ffi::OsStr>) -> Result<Command> {
 		let mut cmd = self.repo.command(Nightly, program)?;
 		cmd.current_dir(self.repo.root());
-		Ok(self.local(cmd))
-	}
-	fn local(&self, mut cmd: Command) -> Command {
-		cmd.env_remove("MBX_REMOTE_URL").env_remove("MBX_REMOTE_TOKEN_FILE");
-		if self.incremental {
-			cmd.env("CARGO_INCREMENTAL", "1");
-		}
-		cmd
+		Ok(local(cmd, self.incremental))
 	}
 	fn restore(&self) -> Result<()> {
 		run(self
@@ -159,7 +156,7 @@ impl Route<'_> {
 			.args(["checkout", "--quiet", "--", "rs/moq-net"]))
 	}
 	fn translate(&self, out: &Path) -> Result<Command> {
-		let mut cmd = self.cmd(&self.exe)?;
+		let mut cmd = local(self.driver.command()?, self.incremental);
 		cmd.current_dir(&self.project);
 		if self.kind == "ts" {
 			cmd.arg("--config")
@@ -169,12 +166,15 @@ impl Route<'_> {
 				.arg("--out")
 				.arg(out);
 		} else {
-			cmd.env("RUST2_EXTRACT", self.exe.with_file_name("rust2-extract"))
-				.env("RUST2_STD", self.project.join("std"))
-				.arg("--manifest-path")
-				.arg(Facade::Native.dir(self.repo).join("Cargo.toml"))
-				.arg("--out")
-				.arg(out.join("export"));
+			cmd.env(
+				"CARGO_TARGET_DIR",
+				Facade::Generation.dir(self.repo).join("target/rust2-ffi"),
+			)
+			.env("RUST2_STD", self.project.join("std"))
+			.arg("--manifest-path")
+			.arg(Facade::Generation.dir(self.repo).join("Cargo.toml"))
+			.arg("--out")
+			.arg(out.join("export"));
 		}
 		Ok(cmd)
 	}
@@ -236,8 +236,8 @@ impl Route<'_> {
 		} else {
 			stage(
 				"standin",
-				self.local(self.repo.command(Stable, self.exe.with_file_name("xtask"))?)
-					.args(["ffi", "standin"])
+				local(self.repo.command(Stable, self.xtask.unwrap().path())?, self.incremental)
+					.args(["bench", "generation", "standin"])
 					.arg(&self.tree),
 			)?;
 			stage("export", &mut self.translate(out)?)?;

@@ -2691,6 +2691,23 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		let line = &source[at + 7 + function.len()..];
 		line[..line.find(") ").unwrap()].to_string()
 	};
+	// Match both types since distinct Rust inputs can share a Go representation.
+	let conversions: std::collections::BTreeMap<_, _> = source
+		.lines()
+		.filter_map(|line| {
+			let (name, signature) = line.strip_prefix("func ")?.split_once("(v ")?;
+			if !["AsRef", "AsMut", "IntoRef", "IntoMut"]
+				.iter()
+				.any(|suffix| name.ends_with(suffix))
+			{
+				return None;
+			}
+			let (input, result) = signature.split_once(") ")?;
+			let result = result.strip_suffix(" {")?;
+			let checked = result.strip_prefix('(').and_then(|r| r.strip_suffix(", error)"));
+			Some(((input, checked.unwrap_or(result)), (name, checked.is_some())))
+		})
+		.collect();
 	let mut sinks = String::new();
 	// Each sink's class, defined by its first call the driver runs.
 	let mut echoes = std::collections::BTreeSet::new();
@@ -2699,11 +2716,47 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		let other = call.other();
 		let label = call.label();
 		let made = |seed: u64| value(&format!("Make{n}"), format!("s.Make{n}({seed})"));
-		let digest = |v: &str| format!("one(s.Digest{n}({v}))");
+		let types = result_types(&format!("Make{n}")).0;
+		let input = if types.len() == 1 {
+			types[0].clone()
+		} else {
+			format!("p_rt.Tuple{}[{}]", types.len(), types.join(", "))
+		};
+		let parameter = |name: &str, i: usize| go_params(&params(name))[i].split_once(' ').unwrap().1.to_owned();
+		let convert = |ty: &str| {
+			if let Some((name, checked)) = conversions.get(&(input.as_str(), ty)) {
+				return if *checked {
+					format!("liftErr(s.{name})")
+				} else {
+					format!("s.{name}")
+				};
+			}
+			let access = if ty.starts_with("p_rt.RefMut[") {
+				"mutOf"
+			} else {
+				"refOf"
+			};
+			format!("{access}(s.Make{n})")
+		};
+		let digest_ty = parameter(&format!("Digest{n}"), 0);
+		let digest_function = || {
+			if digest_ty.starts_with("p_rt.Arg[p_rt.Slice[") {
+				format!("sliceDigest(s.Digest{n})")
+			} else if digest_ty.starts_with("p_rt.Arg[") {
+				format!("viewDigest(s.Digest{n})")
+			} else if digest_ty.starts_with("p_rt.Ref[") {
+				format!("borrowDigest({},s.Digest{n})", convert(&digest_ty))
+			} else if results(&format!("Digest{n}")).1 {
+				format!("liftErr(s.Digest{n})")
+			} else {
+				format!("lift(s.Digest{n})")
+			}
+		};
+		let digest = |v: &str| format!("{}({v})", digest_function());
 		// The parameter `v` of `function` takes a value where `Digest` takes it as is: an
 		// object's handle, which it borrows.
 		let handle = |function: &str| {
-			let digested = params(&format!("Digest{n}"));
+			let digested = format!("v {input}");
 			go_params(&params(function))
 				.into_iter()
 				.any(|p| p.starts_with("v ") && p == digested)
@@ -2718,27 +2771,71 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 						(names.join(", "), format!("tuple{k}({})", names.join(", ")))
 					}
 				};
-				let lift = if results(&format!("Digest{n}")).1 {
-					"liftErr"
-				} else {
-					"lift"
-				};
 				return format!(
 					"\t{{\n\t\t{values}, err := s.Try{n}({seed})\n\t\tif err == nil {{\n\
 					\t\t\tfmt.Println(\"{label} ok\", {})\n\t\t}} else {{\n\
-					\t\t\tfmt.Println(\"{label} err\", failed({lift}(s.Digest{n}), err))\n\t\t}}\n\t}}",
-					digest(&v)
+					\t\t\tfmt.Println(\"{label} err\", failed({}, err))\n\t\t}}\n\t}}",
+					digest(&v),
+					digest_function()
 				);
 			}
 			Kind::Swap => {
-				let arg = if handle(&format!("Swap{n}")) { "v" } else { "&v" };
+				if handle(&format!("Swap{n}")) {
+					return format!(
+						"\t{{\n\t\tv := {}\n\t\td := one(s.Swap{n}(v, {other}))\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
+						made(seed),
+						digest("v")
+					);
+				}
+				let ty = parameter(&format!("Swap{n}"), 0);
+				if ty.starts_with("p_rt.RefMut[") {
+					let conv = convert(&ty);
+					let after = if digest_ty.starts_with("p_rt.Arg[") {
+						format!("one(s.Digest{n}(rt.Loan(m.AsRef())))")
+					} else if digest_ty.starts_with("p_rt.Ref[") {
+						format!("one(s.Digest{n}(m.AsRef()))")
+					} else {
+						let (helper, _) = conversions[&(input.as_str(), ty.as_str())];
+						digest(&format!(
+							"one(s.{}CloneRef(m.AsRef()))",
+							helper.strip_suffix("AsMut").unwrap()
+						))
+					};
+					return format!(
+						"\t{{\n\t\tm := {conv}({})\n\t\td := one(s.Swap{n}(m, {other}))\n\t\tfmt.Println(\"{label}\", d, {after})\n\t\tcheck(m.Close())\n\t}}",
+						made(seed)
+					);
+				}
 				return format!(
-					"\t{{\n\t\tv := {}\n\t\td := one(s.Swap{n}({arg}, {other}))\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
+					"\t{{\n\t\tv := {}\n\t\td := one(s.Swap{n}(&v, {other}))\n\t\tfmt.Println(\"{label}\", d, {})\n\t}}",
 					made(seed),
 					digest("v")
 				);
 			}
-			Kind::Pair => format!("one(s.Pair{n}({}, {seed}, {}))", made(seed), made(other)),
+			Kind::Pair => {
+				let ty = parameter(&format!("Pair{n}"), 2);
+				if ty.starts_with("p_rt.Ref[") {
+					let conv = convert(&ty);
+					return format!(
+						"\t{{\n\t\tr := {conv}({})\n\t\tfmt.Println(\"{label}\",one(s.Pair{n}({}, {seed}, r)))\n\t\tcheck(r.Close())\n\t}}",
+						made(other),
+						made(seed)
+					);
+				}
+				if ty.starts_with("p_rt.Arg[p_rt.Slice[") {
+					return format!(
+						"\tfmt.Println(\"{label}\", slicePair(s.Pair{n}, {}, {seed}, {}))",
+						made(seed),
+						made(other)
+					);
+				}
+				let other = if ty.starts_with("p_rt.Arg[") {
+					format!("rt.View({})", made(other))
+				} else {
+					made(other)
+				};
+				format!("one(s.Pair{n}({}, {seed}, {other}))", made(seed))
+			}
 			Kind::Maybe => match (seed % 2, handle(&format!("Maybe{n}"))) {
 				(0, _) => format!("one(s.Maybe{n}(nil))"),
 				(_, true) => format!("one(s.Maybe{n}({}))", made(seed)),
@@ -2807,15 +2904,10 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			Kind::Echo => {
 				let made = value(&format!("Make{n}"), format!("s.Make{n}({seed})"));
 				let echoed = value(&format!("Echo{n}"), format!("s.Echo{n}({made})"));
-				format!("one(s.Digest{n}({echoed}))")
+				digest(&echoed)
 			}
 			Kind::Lent | Kind::Peek => {
 				let item = if call.kind == Kind::Lent { "Lent" } else { "Peek" };
-				let lift = if results(&format!("Digest{n}")).1 {
-					"liftErr"
-				} else {
-					"lift"
-				};
 				// A callback takes the bytes Rust lends it as a `[]byte`, which `Digest` takes
 				// as a `std.Bytes`.
 				let at = source.find(&format!("\nfunc {item}{n}(")).unwrap();
@@ -2825,7 +2917,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					_ if line.contains("func(*[]byte)") => "bytesOptIn",
 					_ => "",
 				};
-				format!("s.{item}{n}({seed}, {adapt}({lift}(s.Digest{n})))")
+				format!("s.{item}{n}({seed}, {adapt}({}))", digest_function())
 			}
 			Kind::Made => {
 				let lift = if results(&format!("Make{n}")).1 {
@@ -2838,7 +2930,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			Kind::Later => {
 				let made = value(&format!("Make{n}"), format!("s.Make{n}({seed})"));
 				let later = value(&format!("Later{n}"), format!("s.Later{n}(ctx, {made})"));
-				format!("one(s.Digest{n}({later}))")
+				digest(&later)
 			}
 		};
 		format!("\tfmt.Println(\"{label}\", {printed})")
@@ -2871,7 +2963,33 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 /// takes it; `someOf` and its kin are an `Option` a call returned as the `std.Option` an
 /// `Option` of it holds; `failed` is what `f` returns of the value a `Result`'s error holds,
 /// an object that is the error or the `Value` of the runtime's error of it.
-const GO_HELPERS: &str = "func ptr[T any](v T) *T {
+const GO_HELPERS: &str = "func check(err error) { if err != nil { panic(err) } }
+
+func refOf[T any, A interface{ AsRef() rt.Ref[T] }](_ func(uint64) A) func(A) rt.Ref[T] {
+ return func(v A) rt.Ref[T] { return v.AsRef() }
+}
+
+func mutOf[T any, A interface{ AsMut() rt.RefMut[T] }](_ func(uint64) A) func(A) rt.RefMut[T] {
+ return func(v A) rt.RefMut[T] { return v.AsMut() }
+}
+
+func borrowDigest[A,T any](borrow func(A) rt.Ref[T], digest func(rt.Ref[T]) (uint64,error)) func(A) uint64 {
+ return func(v A) uint64 { r:=borrow(v); defer func(){ check(r.Close()) }(); return one(digest(r)) }
+}
+
+func sliceDigest[A,T any](digest func(rt.Arg[rt.Slice[A,T]]) (uint64,error)) func([]A) uint64 {
+ return func(v []A) uint64 { return one(digest(rt.View[rt.Slice[A,T]](v))) }
+}
+
+func slicePair[A,T any](pair func([]A,uint64,rt.Arg[rt.Slice[A,T]]) (uint64,error), a []A, seed uint64, b []A) uint64 {
+ return one(pair(a,seed,rt.View[rt.Slice[A,T]](b)))
+}
+
+func viewDigest[A any](digest func(rt.Arg[A]) (uint64,error)) func(A) uint64 {
+ return func(v A) uint64 { return one(digest(rt.View(v))) }
+}
+
+func ptr[T any](v T) *T {
 	return &v
 }
 
@@ -3344,7 +3462,7 @@ fn round_trip(built: &Built, language: &str) {
 			let step = Step {
 				tests: &crate::TESTS,
 				stamp: &step::stamp(&exe),
-				reads: &[&module, &lib],
+				reads: &[&module],
 				writes: &[&exe],
 			};
 			step.compile(super::go(&module, &["build", "-o"]).arg(&exe));

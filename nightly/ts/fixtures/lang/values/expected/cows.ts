@@ -383,11 +383,13 @@ export function variants(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const _112: string = s.v;
 		c2.v = cow(_112, owned);
 		if (c2.v instanceof rs.Borrowed) {
-			const _391: string = (c2.v as rs.Borrowed<string>).slice;
+			const b: string = (c2.v as rs.Borrowed<string>).slice;
+			const _391: string = b;
 			harness_put(out, _391);
 		} else {
+			const o: rs.String = c2.v as rs.String;
 			rs.byteVecPush(out, 238);
-			const _121: string = (c2.v as rs.String).v;
+			const _121: string = o.v;
 			harness_put(out, _121);
 		}
 		if (!(c2.v instanceof rs.Borrowed)) {
@@ -422,7 +424,8 @@ export function variants(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			harness_put(out, _392);
 			borrowed.slice = first;
 		} else {
-			const _166: string = (e.v as rs.String).v;
+			const _167: rs.String = e.v as rs.String;
+			const _166: string = _167.v;
 			const _165: rs.Iter<rs.char> = rs.strChars(_166);
 			const _163: rs.char | undefined = rs.iterToOption(_165.next());
 			const _162: rs.usize = option_mapOr$11voo9p(_163, 0, (a05: rs.char): rs.usize => {
@@ -436,8 +439,8 @@ export function variants(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const _173: string = rs.strCowStr(kept2);
 		harness_put(out, _173);
 		if (c2.v instanceof rs.Borrowed) {
-			const b: string = (c2.v as rs.Borrowed<string>).slice;
-			made2 = rs.strToUppercase(b);
+			const b2: string = (c2.v as rs.Borrowed<string>).slice;
+			made2 = rs.strToUppercase(b2);
 		} else {
 			made2 = c2.v as rs.String;
 		}
@@ -447,10 +450,11 @@ export function variants(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		let d: rs.StrCow = cow(first, _183);
 		b18: {
 			if (d instanceof rs.Borrowed) {
-				const _393: string = (d as rs.Borrowed<string>).slice;
+				const b4: string = (d as rs.Borrowed<string>).slice;
+				const _393: string = b4;
 				if (!(_393.length === 0)) {
-					const b2: string = (d as rs.Borrowed<string>).slice;
-					const _191: rs.Iter<rs.char> = rs.strChars(b2);
+					const b3: string = (d as rs.Borrowed<string>).slice;
+					const _191: rs.Iter<rs.char> = rs.strChars(b3);
 					const _190: rs.Iter<rs.char> = rs.iterSkip(_191, 1);
 					_184 = rs.stringFromChars(_190);
 					break b18;
@@ -611,11 +615,11 @@ export function variants(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const _379: rs.u8 = borrows(named.name);
 		rs.byteVecPush(out, _379);
 		const _383: rs.Iter<rs.StrCow> = rs.vecIntoIter(parts);
-		const o2: rs.StrCow | undefined = rs.iterNth(_383, 1);
-		const _386: rs.StrCow | undefined = o2;
+		const o3: rs.StrCow | undefined = rs.iterNth(_383, 1);
+		const _386: rs.StrCow | undefined = o3;
 		const _385: rs.u8 = option_mapOr$03q317x(_386, 2, borrows);
 		rs.byteVecPush(out, _385);
-		const _390: rs.String | undefined = option_map$16d65uw(o2, (a04: rs.StrCow): rs.String => {
+		const _390: rs.String | undefined = option_map$16d65uw(o3, (a04: rs.StrCow): rs.String => {
 			return rs.strCowIntoOwned(a04);
 		});
 		const _389: rs.u8 = option_mapOr$1kr6hrq(_390, 0, (t: rs.String): rs.u8 => {
@@ -876,11 +880,13 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _277: rs.Slice<rs.u16> = rs.sliceFrom(v.items);
 		c3.v = cowOf(_277, owned);
 		if (c3.v instanceof rs.Borrowed) {
-			const _579: rs.Slice<rs.u16> = (c3.v as rs.Borrowed<rs.Slice<rs.u16>>).slice;
+			const s: rs.Slice<rs.u16> = (c3.v as rs.Borrowed<rs.Slice<rs.u16>>).slice;
+			const _579: rs.Slice<rs.u16> = s;
 			putWords(out, _579);
 		} else {
+			const o: rs.Vec<rs.u16> = c3.v as rs.Vec<rs.u16>;
 			rs.byteVecPush(out, 238);
-			const _286: rs.Slice<rs.u16> = rs.sliceFrom((c3.v as rs.Vec<rs.u16>).items);
+			const _286: rs.Slice<rs.u16> = rs.sliceFrom(o.items);
 			putWords(out, _286);
 		}
 		if (!(c3.v instanceof rs.Borrowed)) {
@@ -921,7 +927,8 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			rs.vecTruncate(e.v as rs.Vec<rs.u16>, 1);
 			const _336: rs.Vec<rs.u16> = rs.vecFrom(rs.sliceToArray(half));
 			(e.v as rs.Vec<rs.u16>) = _336;
-			const _338: rs.u8 = (e.v as rs.Vec<rs.u16>).items.length & 0xff;
+			const _340: rs.Vec<rs.u16> = e.v as rs.Vec<rs.u16>;
+			const _338: rs.u8 = _340.items.length & 0xff;
 			rs.byteVecPush(out, _338);
 		}
 		const _342: rs.Slice<rs.u16> = rs.cowSlice(e.v);
@@ -929,8 +936,8 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _345: rs.Slice<rs.u16> = rs.cowSlice(kept2);
 		putWords(out, _345);
 		if (c3.v instanceof rs.Borrowed) {
-			const s: rs.Slice<rs.u16> = (c3.v as rs.Borrowed<rs.Slice<rs.u16>>).slice;
-			const _352: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(s));
+			const s2: rs.Slice<rs.u16> = (c3.v as rs.Borrowed<rs.Slice<rs.u16>>).slice;
+			const _352: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(s2));
 			const _351: rs.Iter<rs.u16> = rs.iterRev(_352);
 			const _350: rs.Iter<rs.u16> = _351;
 			made = rs.iterToVec(_350, undefined, 2, true);
@@ -942,9 +949,10 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		let d: rs.Cow<rs.u16> = cowOf(half, !owned);
 		b16: {
 			if (d instanceof rs.Borrowed) {
-				if ((d as rs.Borrowed<rs.Slice<rs.u16>>).slice.length > 1) {
-					const s2: rs.Slice<rs.u16> = (d as rs.Borrowed<rs.Slice<rs.u16>>).slice;
-					const _366: rs.Slice<rs.u16> = rs.sliceRange(s2, 1);
+				const s4: rs.Slice<rs.u16> = (d as rs.Borrowed<rs.Slice<rs.u16>>).slice;
+				if (s4.length > 1) {
+					const s3: rs.Slice<rs.u16> = (d as rs.Borrowed<rs.Slice<rs.u16>>).slice;
+					const _366: rs.Slice<rs.u16> = rs.sliceRange(s3, 1);
 					_359 = rs.vecFrom(rs.sliceToArray(_366));
 					break b16;
 				}
@@ -1375,7 +1383,8 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		putWords(out, _102);
 		const _104: rs.Cow<rs.u16> = c2.v;
 		if (!(_104 instanceof rs.Borrowed)) {
-			const _108: rs.u8 = rs.vecCapacity(_104 as rs.Vec<rs.u16>, 2) & 0xff;
+			const v: rs.Vec<rs.u16> = _104 as rs.Vec<rs.u16>;
+			const _108: rs.u8 = rs.vecCapacity(v, 2) & 0xff;
 			rs.byteVecPush(out, _108);
 		}
 		const _116: rs.Slice<rs.u16> = rs.sliceFrom(from2.items);
@@ -1402,7 +1411,8 @@ export function cloneFroms(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		rs.byteVecExtendFromSlice(out, _136);
 		const _138: rs.ByteCow = c3.v;
 		if (!(_138 instanceof rs.ByteSlice)) {
-			const _142: rs.u8 = (_138 as rs.ByteVec).data.length & 0xff;
+			const v2: rs.ByteVec = _138 as rs.ByteVec;
+			const _142: rs.u8 = v2.data.length & 0xff;
 			rs.byteVecPush(out, _142);
 		}
 		const _146: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_16[0]));

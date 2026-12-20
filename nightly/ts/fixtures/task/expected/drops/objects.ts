@@ -4,7 +4,7 @@ import * as rs from "../rs.ts";
 import { drop$Option_Result_boxed_Box_model_Guard_boxed_Box_dyn_Any as lib_drop$Option_Result_boxed_Box_model_Guard_boxed_Box_dyn_Any, drop$Option_sync_Arc_tuple2_model_Guard_model_Guard as lib_drop$Option_sync_Arc_tuple2_model_Guard_model_Guard, drop$Result_boxed_Box_model_Guard_boxed_Box_dyn_Any as lib_drop$Result_boxed_Box_model_Guard_boxed_Box_dyn_Any, drop$drops_Held as lib_drop$drops_Held, drop$drops_Wrap_u32 as lib_drop$drops_Wrap_u32, of$drops_Held, of$drops_Wrap_u32, of$model_Guard, of$tuple2_model_Guard_model_Guard, of$u32, ofPlace$drops_Held } from "../lib.ts";
 import type * as Any from "../core/any.Any.ts";
 import { map$0yit7nw as option_map$0yit7nw, map$1b642uu as option_map$1b642uu, map$0cktt1a as option_map$0cktt1a, map$0chhxcr as option_map$0chhxcr, map$0cxn9jm as option_map$0cxn9jm, mapOr$1uf7d6r as option_mapOr$1uf7d6r, mapOr$0qqq10t as option_mapOr$0qqq10t } from "../core/option.ts";
-import { ok$0zdozqw, asRef$165wjcp, map$1tyqw7c as result_map$1tyqw7c } from "../core/result.ts";
+import { ok$0zdozqw, asRef$1xdhgfy, map$1tyqw7c as result_map$1tyqw7c } from "../core/result.ts";
 import type * as Part from "../drops/objects.Part.ts";
 import type * as Held from "../drops.Held.ts";
 import * as Wrap from "../drops.Wrap.ts";
@@ -264,7 +264,7 @@ export function anys(log: Log.Log, id: rs.u32): void {
 	});
 	const _45: rs.Result<Guard.Guard, Any.Any> | undefined = last;
 	const part = option_map$0cktt1a(_45, (g: rs.Result<Guard.Guard, Any.Any>): boolean => {
-		const _52: rs.Result<Guard.Guard, Any.Any> = asRef$165wjcp(g);
+		const _52: rs.Result<Guard.Guard, Any.Any> = asRef$1xdhgfy(g);
 		const _42: rs.Result<rs.u32, Any.Any> = result_map$1tyqw7c(_52, (g2: Guard.Guard): rs.u32 => {
 			const _43: Guard.Guard = g2;
 			return Guard.id(_43);

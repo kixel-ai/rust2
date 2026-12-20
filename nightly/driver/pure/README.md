@@ -202,8 +202,58 @@ This covers only that body, independently of any purity audit.
 
 ### Decoder checks
 
-The original MIR-only pilot used the equivalent of `--allow-impure --no-llvm-proof -- --locked --lib -p PACKAGE` on [moq](https://github.com/moq-dev/moq/commit/eecd03aef772ae26028dc05e01ec269ad996512a) with `--features _fuzz` and [rind](https://github.com/kixel-ai/rind/commit/185f97a4452d1ac4db8e32971e0357ed3e8442f6). All three refused. These are MIR witnesses, including deliberate harness assertions and constant shifts. No malformed input was shown to panic a production decoder.
+Of 29 decoder roots, **one reached LLVM-O3**. The other 28 stopped at MIR.
+No malformed input was shown to panic a decoder.
 
-- moq-net — QUIC width shift in coding/varint.rs:246, short input length increment in coding/decode.rs:249, announce counter in lite/compress.rs:80. Harness indexing, arithmetic, expect and assertions in fuzz.rs at 483, 1263, 1385, 1419, 1496, 1646, 1665, 1704 and 1771.
-- kuic — transport parameter shift at transport_parameters.rs:554, skipped packet indexing and ACK increment at fuzz.rs:159 and 360, mux indexing at connection/mux/fuzz.rs:19, benchmark arithmetic and indexing at fuzz/bench.rs:63, 100, 117 and 144.
-- rind — SPKI through ASN.1 length shift at high/asn1.rs:842, ECDSA through high/sec1.rs:60, SLH-DSA length mismatch at high/signature/slh_dsa.rs:102. PKCS#1, PKCS#8 and SPKI roots also reach entry counter increments at low/entry.rs:49 and 77. Agreement and ECDSA private key dispatch remain opaque at high/agreement.rs:157 and high/signature/ecdsa.rs:585.
+- **moq-net** — One `overflow` survived in
+  [Decoder::slice → short](https://github.com/moq-dev/moq/blob/cc7d1ea1a758290418434211d15690075eb46394/rs/moq-net/src/coding/decode.rs#L164-L201).
+  A failed split calls `short`, which subtracts the remaining length from
+  the original length before saturating addition. Construction sets them
+  equal. Reads consume a prefix or restore a previous slice. Even after
+  inlining, LLVM lacks that receiver invariant at entry to `slice`.
+  [Caller checks](https://github.com/kixel-ai/rust2/issues/2076) would need
+  to establish it upstream. All seven other LLVM trap classes were absent.
+  Deallocation blocked `Decoder::varint` and `bytes` (three MIR overflow
+  witnesses each). The concrete QUIC reader also reached dynamic formatting
+  and deferred calls (38 MIR witnesses). `AnnounceDecoder::start` reached
+  allocation, indirect hash table calls, formatting and deferred calls (134).
+  Its counter increment has no demonstrated overflowing input sequence.
+- **kuic** — `TransportParameters::read` on a byte slice reached dynamic
+  formatting and deferred calls. Its 548 MIR witnesses comprised 231 bounds,
+  29 overflow, 53 slice, 105 div-by-zero, 17 unwrap/expect and 113 explicit-panic.
+- **rind** — Agreement and ECDSA private-key PKCS#8 and SEC1 constructors
+  stopped at function pointers. The other 19 roots reported deferred calls
+  and opaque operations including dynamic formatting, assembly, CPU intrinsics,
+  allocator and OS imports, and indirect dispatch. ML-DSA and SLH-DSA also
+  depend on generic parameter sets. ASN.1 shifts and debug entry counters
+  remain MIR witnesses. None of the three crates reported an incomplete LLVM
+  call graph after entering LLVM. Skipped roots give no evidence of folding.
+
+Reproduce on x86_64 Linux with [rust2](https://github.com/kixel-ai/rust2/commit/3776a7953d6255741027f8a44309ebb15793fbc5)
+(nightly-2026-11-12), [moq](https://github.com/moq-dev/moq/commit/cc7d1ea1a758290418434211d15690075eb46394)
+and [rind](https://github.com/kixel-ai/rind/commit/20ae287287f82478f2df6fced0480c5aa0133f4d).
+Use fresh disposable consumer copies under `.tmp` in rust2. The full
+`--allow-impure` moq-net run was interrupted after
+[106 GiB of diagnostics](https://github.com/kixel-ai/rust2/issues/2075).
+These commands select only `no_panic` with the default LLVM pass, dev profile
+and default features (unsafe for moq-net, none for kuic, ml-dsa and slh-dsa
+for rind). The wrappers instantiate generic readers without `_fuzz` assertions.
+Exclude the incidental AnnounceEncoder::start from the tally.
+Run each check independently in `nix develop`. All three exit nonzero.
+
+```sh
+attr='#[cfg_attr(rust_pure, rust_pure::no_panic)]'
+net=.tmp/moq/rs/moq-net/src
+sed -Ei "/pub fn (slice|varint|bytes)\\(/i $attr" "$net/coding/decode.rs"
+sed -i "/pub fn start(/i $attr" "$net/lite/compress.rs"
+sed -Ei "/pub fn from_(spki|pkcs1|pkcs8|sec1)\\(/i $attr" \
+  .tmp/rind/rind/src/high/{agreement,oaep,signature/{any,ecdsa,ed25519,ed448,ml_dsa,rsa,slh_dsa}}.rs
+printf '\n%s\n#[unsafe(no_mangle)]\npub fn pilot(mut b: &[u8]) -> bool { decode_quic(&mut b).is_ok() }\n' \
+  "$attr" >> "$net/coding/varint.rs"
+printf '\n%s\n#[unsafe(no_mangle)]\npub fn pilot(side: Side, mut b: &[u8]) -> bool { TransportParameters::read(side, &mut b).is_ok() }\n' \
+  "$attr" >> .tmp/moq/rs/kuic/src/transport_parameters.rs
+
+just driver pure --manifest-path "$PWD/.tmp/moq/Cargo.toml" --annotated-only -- --locked --lib -p moq-net
+just driver pure --manifest-path "$PWD/.tmp/moq/Cargo.toml" --annotated-only -- --locked --lib -p kuic
+just driver pure --manifest-path "$PWD/.tmp/rind/Cargo.toml" --annotated-only -- --locked --lib -p rind
+```

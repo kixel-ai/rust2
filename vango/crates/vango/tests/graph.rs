@@ -11,7 +11,16 @@ use std::{
 
 use serde_json::Value;
 
-type Key = (String, String, Vec<String>, String, Vec<String>, String, Option<String>);
+type Key = (
+	String,
+	String,
+	Vec<String>,
+	String,
+	Vec<String>,
+	String,
+	Option<String>,
+	bool,
+);
 type Units = BTreeMap<Key, BTreeSet<(Key, String)>>;
 
 /// Units by identity, each with the set of `(dependency identity, extern name)` edges.
@@ -33,6 +42,7 @@ fn normalize(graph: &Value) -> (Units, BTreeSet<Key>) {
 				features,
 				profile(&unit["profile"], &mode),
 				unit["platform"].as_str().map(String::from),
+				unit["target"]["doc"].as_bool().unwrap(),
 			)
 		})
 		.collect();

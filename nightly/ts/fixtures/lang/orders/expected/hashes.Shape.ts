@@ -10,10 +10,13 @@ export function hash$Hash_hash_DefaultHasher(self: Shape, state: rs.Hasher): voi
 	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
 	rs.hashIsize(_5, state);
 	if (self.tag === "Line") {
-		rs.hash32(self._0, state);
+		const __self0: rs.u32 = self._0;
+		rs.hash32(__self0, state);
 	} else if (self.tag === "Rect") {
-		rs.hashI16(self.w, state);
-		rs.hashI16(self.h, state);
+		const __self02: rs.i16 = self.w;
+		const __self1: rs.i16 = self.h;
+		rs.hashI16(__self02, state);
+		rs.hashI16(__self1, state);
 	}
 }
 
@@ -21,10 +24,13 @@ export function hash$Hash_hashes_Bare(self: Shape, state: Bare.Bare): void {
 	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
 	rs.hashIsize(_5, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
 	if (self.tag === "Line") {
-		rs.hash32(self._0, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
+		const __self0: rs.u32 = self._0;
+		rs.hash32(__self0, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
 	} else if (self.tag === "Rect") {
-		rs.hashI16(self.w, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
-		rs.hashI16(self.h, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
+		const __self02: rs.i16 = self.w;
+		const __self1: rs.i16 = self.h;
+		rs.hashI16(__self02, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
+		rs.hashI16(__self1, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
 	}
 }
 
@@ -32,10 +38,13 @@ export function hash$Hash_hashes_Full(self: Shape, state: Full.Full): void {
 	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
 	rs.hashIsize(_5, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
 	if (self.tag === "Line") {
-		rs.hash32(self._0, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
+		const __self0: rs.u32 = self._0;
+		rs.hash32(__self0, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
 	} else if (self.tag === "Rect") {
-		rs.hashI16(self.w, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
-		rs.hashI16(self.h, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
+		const __self02: rs.i16 = self.w;
+		const __self1: rs.i16 = self.h;
+		rs.hashI16(__self02, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
+		rs.hashI16(__self1, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
 	}
 }
 
@@ -43,10 +52,13 @@ export function hash$Hash_hashes_Partial(self: Shape, state: Partial.Partial): v
 	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
 	rs.hashIsize(_5, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
 	if (self.tag === "Line") {
-		rs.hash32(self._0, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
+		const __self0: rs.u32 = self._0;
+		rs.hash32(__self0, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
 	} else if (self.tag === "Rect") {
-		rs.hashI16(self.w, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
-		rs.hashI16(self.h, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
+		const __self02: rs.i16 = self.w;
+		const __self1: rs.i16 = self.h;
+		rs.hashI16(__self02, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
+		rs.hashI16(__self1, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
 	}
 }
 
@@ -54,10 +66,13 @@ export function hash$Hash_hashes_Switch(self: Shape, state: rs.Place<Switch.Swit
 	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
 	rs.hashIsize(_5, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 	if (self.tag === "Line") {
-		rs.hash32(self._0, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
+		const __self0: rs.u32 = self._0;
+		rs.hash32(__self0, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 	} else if (self.tag === "Rect") {
-		rs.hashI16(self.w, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
-		rs.hashI16(self.h, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
+		const __self02: rs.i16 = self.w;
+		const __self1: rs.i16 = self.h;
+		rs.hashI16(__self02, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
+		rs.hashI16(__self1, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 	}
 }
 

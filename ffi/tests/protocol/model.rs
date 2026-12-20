@@ -79,7 +79,7 @@ pub struct Profile {
 	/// or its exit never calls: then what is left queued drops as each thread exits, which
 	/// no step sees.
 	pub drain: bool,
-	/// Shared borrows returned by a call are non-owning `Ref<T>` values with no `dispose()`,
+	/// Shared borrows returned by a call are non-owning `Ref<T>` values,
 	/// so they cannot be dropped.
 	pub borrowed_refs: bool,
 }
@@ -155,6 +155,7 @@ impl Profile {
 	/// on a home; the collector frees in its own time, so `Close()`, which drops, ends
 	/// each object; and a future is a blocking call, made and run to its end in one step.
 	pub const GO: Self = Self {
+		borrowed_refs: true,
 		homes: false,
 		homed: true,
 		frees: false,

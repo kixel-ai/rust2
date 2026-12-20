@@ -20,6 +20,15 @@ Decided 2026-12-17 (afk, /quest-afk): Keep the digest memo, change-time checks a
 
 Repeat ten alternating pairs per corpus and linker on a quiet Linux host with [vango-tail.sh](/bench/build/vango-tail.sh). Report run order, paired wall differences and ratios with spread, both bounds and separate build and daemon CPU and retired instructions. Keep parity open until the matched runs establish it.
 
-**Quiet-host ten-pair status.**
+[Matched cold builds with early isolated links](/bench/build/README.md#matched-cold-builds-with-early-isolated-links) used stock rustc on a shared host on 2026-12-19–20. This does not meet the quiet-host requirement. The moq GNU Cargo median drifted from 54.43 to 41.02 seconds between batches. Three of four median gaps narrowed, but the ranges overlap.
 
-The 2026-12-18 quiet-host `desktop` ten-pair run recorded in [bench/build/README.md](/bench/build/README.md#quiet-host-ten-pair-run-vango-with-clippy-not-matched) ran after `#1961` made Clippy with denied warnings the `vango test` default while a merge had dropped `--no-clippy --allow-warnings` from `vango.sh`, so Vango compiled through `clippy-driver` while Cargo ran stock `rustc`. Those numbers are therefore Vango-with-Clippy measurements and not matched stock-rustc parity evidence. `vango.sh` now restores `--no-clippy --allow-warnings`, drops the removed `--no-fail-fast` flag, and uses `vango explain --json`. Cold-build parity remains open; rerun `vango-tail.sh` on a quiet Linux host for a matched stock-rustc baseline before and after removing the compile-before-link scheduling barrier.
+We reverted early isolated links because they left the critical dependencies in place. In every overlap run, the final rust2 group included the last compile and the nine-member moq-crypto group finished last on moq. Its membership still depends on the other captures. Group membership, isolation and launch order matched on both corpora. We compared invocation keys only on a separate three-library fixture, where all eight matched.
+
+Even immediate group readiness with fixed durations left median gaps of 2.86 and 3.54 seconds on rust2 and 1.57 and 2.66 seconds on moq (LLD and GNU respectively). In the overlap batch, Vango including its daemon retired a paired median 6.4% more instructions than Cargo on rust2 and 6.2% more on moq with LLD, versus 3.6% and 2.3% with GNU. Only LLD uses [prelinking](/vango/crates/vango/src/link/prelink.rs), but these measurements do not isolate its cost.
+
+## Waiting
+
+- Maintainer: Shared-host timing varied too much to establish cold-build parity. Should we reserve a quiet Linux window before deciding whether to accept the overhead or broaden the work?
+  - Reserve a quiet window (Recommended) - repeat the matched stock-rustc comparison without changing grouping, binary digests or cache keys.
+  - Waive the quiet-host requirement and accept the overhead - close the quest without establishing parity.
+  - Waive the quiet-host requirement and broaden the investigation - revisit cold prelinking or unified grouping and measure the impact on warm builds and cache keys.

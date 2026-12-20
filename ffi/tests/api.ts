@@ -1408,6 +1408,11 @@ export async function closedObjects(): Promise<void> {
 	const spared = new CountLog();
 	const digest = Digest.new();
 	throws(() => Digest.flipped(digest, bytes(1, 2, 3)), RangeError, "3 bytes are no [u8; 4]");
+	const returned = Digest.flipped(digest, bytes(1, 2, 3, 4));
+	const memory = rt.mem().buffer;
+	const transferred = structuredClone(returned, { transfer: [returned.buffer] });
+	check(returned.byteLength === 0 && transferred.buffer.byteLength === 4 && hex(transferred) === "01020304", "only the returned bytes transfer");
+	check(memory.byteLength !== 0 && hex(Digest.sumGet(digest)) === "00000000", "the binding retains its own memory");
 	close(digest);
 	throws(() => api.logCounts(spared, 256, open, []), RangeError, "an integer out of range beside an implementation");
 	closed(() => api.logCounts(spared, 0, c, []), "Counter", "a disposed object beside an implementation", "logCounts:");

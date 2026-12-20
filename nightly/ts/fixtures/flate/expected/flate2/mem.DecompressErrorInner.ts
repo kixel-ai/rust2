@@ -5,10 +5,12 @@ import * as ErrorMessage from "../flate2/ffi/zlib_rs.ErrorMessage.ts";
 
 export function fmt$fmt_Debug(self: DecompressErrorInner, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "General") {
-		const _6: rs.Fmt = (f: rs.Formatter) => ErrorMessage.fmt$fmt_Debug(self.msg, f);
+		const __self0: ErrorMessage.ErrorMessage = self.msg;
+		const _6: rs.Fmt = (f: rs.Formatter) => ErrorMessage.fmt$fmt_Debug(__self0, f);
 		return rs.fmtDebugFields(f, "General msg", [_6]);
 	}
-	const _10: rs.Fmt = (f: rs.Formatter) => rs.u32Debug(self._0, f);
+	const __self02: rs.u32 = self._0;
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.u32Debug(__self02, f);
 	return rs.fmtDebugFields(f, "NeedsDictionary", [_10]);
 }
 

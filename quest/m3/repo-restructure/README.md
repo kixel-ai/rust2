@@ -11,7 +11,7 @@ Non-goals: duplicating `m0` target/driver deletions, duplicating `ffi-split` bac
 This epic establishes the repository layout and Rust tooling foundation alongside ffi-split once the `m0` cuts land:
 
 - Flip the workspace default so the root `Cargo.toml` and `rust-toolchain.toml` are stable Rust and only `rustc_private` crates live under `nightly/`, while keeping `release/` top-level inside the root stable workspace and extracting `step/` (`rust2-step`) to remove cross-project `#[path]` reach-ins.
-- Gate `ffi-split` only on `workspace-flip` (applying only path-only updates in `ffi/release/package.py` as runtime files move into `ffi/<target>/`), grow the `ffi/pack/` library (which holds `rust2-std`'s freeze and the `oxc` web ABI check), and then plug all 8 per-target Rust packagers and Rust surface checkers into the split `ffi/<target>/` vertical slices with the `rust2-pack` CLI binary wired above the target crates.
+- Keep the split `ffi/<target>/` crates focused on code generation and runtimes. Put the six binding packagers in `ffi/pack/` so packaging dependencies stay out of `rust2-ffi` and per-target checks.
 - Keep the project recipes and `cut` in top-level `xtask/` (with crate freezes in `rust2-pack`, `sh/canary.sh` staying standalone for pre-Nix bootstrap, a thin root `justfile` of aliases, unified `.work/moq` checkout management keeping independent `ffi` and `ts` pins, and benchmark runners in `xtask` with an independent build pin in `moq.toml`), split `flake.nix` into `nix/*.nix` modules, and generate `mise.windows.toml` directly from `flake.nix`'s `toolVersions`.
 
 ## Related

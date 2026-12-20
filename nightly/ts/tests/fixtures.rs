@@ -1790,22 +1790,15 @@ fn reject_census() {
 	expect(&fixture("reject").join("census.txt"), &listed(errors));
 }
 
-/// One target directory keeps what it checked against each sysroot apart: a crate
-/// checked against another std is never loaded. Switching sysroots checks a registry
-/// dependency again, and switching back checks none. The other sysroot is the same std by
-/// another path, which is all that tells sysroots apart.
+/// Cargo reuses a registry dependency across equivalent sysroots and rebuilds it when
+/// the metadata changes in place.
 #[test]
 fn sysroot() {
 	unless_passed("sysroot", "census", || {
-		let Some(std) = std::env::var("RUST2_SYSROOT").ok().filter(|dir| !dir.is_empty()) else {
-			// The user cache's sysroot, whose path the test cannot name.
-			return;
-		};
-		let name = Path::new(&std).file_name().unwrap().to_str().unwrap();
-		let other = format!("{std}/../{name}");
+		let std = sysroot::resolve("rust2-ts", TARGET).unwrap();
 		let dir = scratch().join("sysroot");
 		let _ = std::fs::remove_dir_all(&dir);
-		let checked = |sysroot: &str| {
+		let checked = |sysroot: &Path| {
 			let output = Command::new(TESTS.driver())
 				.arg("--config")
 				.arg(fixture("census").join("ts.toml"))
@@ -1818,7 +1811,8 @@ fn sysroot() {
 			let stderr = String::from_utf8_lossy(&output.stderr);
 			assert!(
 				output.status.success(),
-				"the census against {sysroot} failed:\n{stderr}"
+				"the census against {} failed:\n{stderr}",
+				sysroot.display()
 			);
 			stderr
 				.lines()
@@ -1826,17 +1820,29 @@ fn sysroot() {
 				.map(|line| line.split(' ').next().unwrap().to_string())
 				.collect::<Vec<_>>()
 		};
-		let all = checked(&std);
+		let other = dir.join("other");
+		let lib = Path::new("lib/rustlib").join(TARGET).join("lib");
+		let copy = other.join(&lib);
+		std::fs::create_dir_all(&copy).unwrap();
+		for entry in std::fs::read_dir(std.join(lib)).unwrap() {
+			let entry = entry.unwrap();
+			if entry.path().extension().is_some_and(|ext| ext == "rmeta") {
+				std::fs::copy(entry.path(), copy.join(entry.file_name())).unwrap();
+			}
+		}
+		// Change only metadata that rustc never loads, leaving every dependency valid.
+		let probe = copy.join("libprobe.rmeta");
+		std::fs::write(&probe, b"before").unwrap();
+		let all = checked(&other);
 		assert!(all.iter().any(|c| c == "bytes"), "bytes was not checked: {all:?}");
-		assert_eq!(
-			checked(&other),
-			all,
-			"switching to {other} kept a crate checked against {std}"
+		assert!(
+			!checked(&other.join("../other")).iter().any(|c| c == "bytes"),
+			"equivalent sysroot did not reuse the registry dependency"
 		);
-		assert_eq!(
-			checked(&std),
-			["census-fixture"],
-			"switching back to {std} checked its crates again"
+		std::fs::write(probe, b"after!").unwrap();
+		assert!(
+			checked(&other).iter().any(|c| c == "bytes"),
+			"changed sysroot content did not rebuild the registry dependency"
 		);
 	});
 }

@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tempfile::TempDir;
 use tokio::{
 	io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
-	sync::Semaphore,
+	sync::{Semaphore, watch},
 	task::JoinSet,
 	time::Instant,
 };
@@ -83,6 +83,13 @@ fn serve_with(sockets: usize, remote: Option<crate::Remote>) -> Fixture {
 		slots,
 		restores,
 	}
+}
+
+#[derive(Default)]
+pub(super) struct Waits {
+	pub(super) requests: watch::Sender<usize>,
+	pub(super) leases: watch::Sender<usize>,
+	pub(super) uploads: watch::Sender<usize>,
 }
 
 #[test]
@@ -241,34 +248,44 @@ async fn a_full_pool_replies_busy_after_its_bounded_wait() {
 	assert!(client.lookup(blake3::hash(b"absent")).await.unwrap().is_none());
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn peers_hold_no_pool_slot_while_the_daemon_waits_on_them() {
 	let fixture = serve(2);
 	let slow = fixture.client(0);
 	let leased = action("leased", None);
 	let key = leased.key;
 	slow.commit(leased).await.unwrap();
-	// On one role's socket, more peers than the pool has slots stall in each wait on a peer: reading a
-	// request, a lease between reads, and an upload.
-	let mut stalled = Vec::new();
-	for _ in 0..=SLOTS {
-		let mut request = connect(&fixture, 0).await;
-		request.write_all(&[1, 0]).await.unwrap();
-		stalled.push(request);
-	}
-	let mut leases = Vec::new();
-	for _ in 0..=SLOTS {
-		leases.push(slow.lookup(key).await.unwrap().unwrap());
-	}
-	for index in 0..=SLOTS {
-		let (mut upload, ready) = offer(&fixture, 0, &format!("upload {index}"), 2 * INLINE).await;
-		assert!(matches!(ready.unwrap(), Reply::Ready));
-		upload.write_all(&[7; 1024]).await.unwrap();
-		stalled.push(upload);
-	}
-	// Another role's requests still run at once.
+
+	// One peer per wait suffices because even one missing permit fails the check.
+	let waits = &fixture.server.waits;
+	let check = async |state: &watch::Sender<usize>| {
+		state.subscribe().wait_for(|count| *count == 1).await.unwrap();
+		assert_eq!(fixture.slots.available_permits(), SLOTS);
+	};
+
+	let mut request = connect(&fixture, 0).await;
+	let frame = crate::protocol::frame(&Request::Status, FRAME).unwrap();
+	request.write_all(&frame[..2]).await.unwrap();
+	check(&waits.requests).await;
+
+	let mut lease = slow.lookup(key).await.unwrap().unwrap();
+	lease
+		.read(0, |data| std::io::copy(data, &mut std::io::sink()))
+		.await
+		.unwrap();
+	let held = fixture.slots.clone().acquire_owned().await.unwrap();
+	waits.leases.subscribe().wait_for(|count| *count == 1).await.unwrap();
+	assert_eq!(fixture.slots.available_permits(), SLOTS - 1);
+	drop(held);
+	assert_eq!(fixture.slots.available_permits(), SLOTS);
+
+	let (mut upload, ready) = offer(&fixture, 0, "upload", 2 * INLINE).await;
+	assert!(matches!(ready.unwrap(), Reply::Ready));
+	upload.write_all(&[7]).await.unwrap();
+	check(&waits.uploads).await;
+
+	// Another role's requests complete while the stalled peers remain active.
 	let other = fixture.client(1);
-	let started = Instant::now();
 	let observation = Observation {
 		invocation: blake3::hash(b"other"),
 		inputs: InputSet::default(),
@@ -283,8 +300,17 @@ async fn peers_hold_no_pool_slot_while_the_daemon_waits_on_them() {
 		.await
 		.unwrap();
 	hit.finish(true).await.unwrap();
-	assert!(started.elapsed() < QUEUE);
-	drop((stalled, leases));
+	// Resume each original connection to rule out a timeout or disconnect during the other role's work.
+	assert_eq!(fixture.slots.available_permits(), SLOTS);
+	request.write_all(&frame[2..]).await.unwrap();
+	assert!(matches!(reply(&mut request).await.unwrap(), Reply::Status(_)));
+	lease.finish(true).await.unwrap();
+	upload_bytes(&mut upload, 2 * INLINE as usize - 1).await;
+	send(&mut upload, &()).await.unwrap();
+	assert!(matches!(
+		reply(&mut upload).await.unwrap(),
+		Reply::Committed(CommitOutcome::Stored)
+	));
 }
 
 #[tokio::test(start_paused = true)]

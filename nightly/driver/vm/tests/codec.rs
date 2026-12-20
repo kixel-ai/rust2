@@ -82,6 +82,79 @@ fn captured() {
 }
 
 #[test]
+fn captured_sliding_buffer() {
+    use bytes::{Buf, BufMut, Bytes, BytesMut};
+    let mut b = BytesMut::with_capacity(32);
+    b.put_slice(b"abcdef");
+    b.advance(2);
+    b.put_slice(b"gh");
+    assert_eq!(b.chunk(), b"cdefgh");
+    let saved = b.clone();
+    let mut head = b.split_to(1);
+    b.truncate(3);
+    b[0] = b'x';
+    head[0] = b'y';
+    assert_eq!(saved.chunk(), b"cdefgh");
+    assert_eq!(head.chunk(), b"y");
+    assert_eq!(b.chunk(), b"xef");
+    assert_eq!(Bytes::from(String::from("abc")).chunk(), b"abc");
+    assert_eq!(Bytes::from(vec![1,2,3]).chunk(), &[1,2,3]);
+
+    for initial in [7usize, 107, 193] {
+        let mut seed = initial;
+        let mut data = BytesMut::default();
+        let mut model = Vec::new();
+        for _ in 0..256 {
+            seed = (seed * 251 + 17) % 65521;
+            let n = (seed / 8) % (model.len() + 1);
+            let op = seed % 8;
+            match op {
+                0 => data.advance(n),
+                1 => {
+                    let mut prefix = data.split_to(n);
+                    assert_eq!(prefix.chunk(), &model[..n]);
+                    prefix.put_u8(42);
+                }
+                2 => assert_eq!(data.copy_to_bytes(n).chunk(), &model[..n]),
+                3 => {
+                    data.truncate(n);
+                    model.truncate(n);
+                }
+                4 => {
+                    let mut frozen = data.freeze();
+                    let saved = frozen.clone();
+                    assert_eq!(frozen.copy_to_bytes(n).chunk(), &model[..n]);
+                    assert!(saved == Bytes::copy_from_slice(&model));
+                    data = BytesMut::from(frozen);
+                }
+                _ => {
+                    let block = [seed as u8, 2, 3, 4, 5];
+                    data.put_slice(&block);
+                    model.extend_from_slice(&block);
+                }
+            }
+            if op <= 2 || op == 4 {
+                model = model[n..].to_vec();
+            }
+            assert_eq!(data.remaining(), model.len());
+            assert_eq!(data.chunk(), model.as_slice());
+            let mut index = 0;
+            for byte in &data {
+                assert_eq!(*byte, model[index]);
+                index += 1;
+            }
+            assert_eq!(index, model.len());
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "capacity overflow")]
+fn captured_capacity() {
+    let _ = bytes::BytesMut::with_capacity(usize::MAX);
+}
+
+#[test]
 #[should_panic(expected = "cannot advance past `remaining`: 3 <= 2")]
 fn captured_advance() {
     use bytes::{Buf, Bytes};
@@ -108,7 +181,7 @@ fn captured_copy() {
 		.env_remove("CARGO_BUILD_WARNINGS")
 		.env_remove("RUSTFLAGS")
 		.env_remove("CARGO_ENCODED_RUSTFLAGS");
-	assert!(run(cmd.args(["test", "--lib"])).contains("4 passed"));
+	assert!(run(cmd.args(["test", "--lib"])).contains("6 passed"));
 	for args in [
 		&["check"][..],
 		&["test"],
@@ -119,7 +192,7 @@ fn captured_copy() {
 			.env_remove("RUSTFLAGS")
 			.env_remove("CARGO_ENCODED_RUSTFLAGS")
 			.args(args));
-		assert!(text.contains("pass tests=4"), "{text}");
+		assert!(text.contains("pass tests=6"), "{text}");
 	}
 }
 

@@ -48,6 +48,14 @@ measure_case() {
     awk -F, '$3 ~ /task-clock/ {print $1, $2, $3}' "$scratch/$label.perf"
     grep -E 'vango: affected:|Cached test verdict' "$scratch/$label.err" || :
 }
+require_hit() {
+    local log=$scratch/$1.err
+    grep -q 'affected: selected' "$log" || die "no coverage hit in $1"
+    # An integration test can still hit when the library lost its compile evidence.
+    if grep -q 'affected: unfiltered moq-net moq_net:' "$log"; then
+        die "no library coverage hit in $1"
+    fi
+}
 for mode in core async; do
     args=(--no-clippy --allow-warnings --socket "$sockets/local.sock" -p moq-net -v)
     if [[ $mode == async ]]; then args+=(-F async); fi
@@ -64,13 +72,13 @@ for mode in core async; do
     measure_case "$mode-produce" vango __vango_coverage "${args[@]}"
     sed -i 's/div_ceil(1_000_000)/div_ceil(1000 * 1000)/' "$source"
     measure_case "$mode-hit" "${test_cmd[@]}"
-    grep -q 'affected: selected' "$scratch/$mode-hit.err" || die "no coverage hit"
+    require_hit "$mode-hit"
     measure_case "$mode-full" "${test_cmd[@]}" --all-tests
     measure_case "$mode-replay" "${test_cmd[@]}" --all-tests
     sed -i 's/self.consumer.clone()$/let consumer = \&self.consumer; consumer.clone()/' "$source"
     grep -q 'let consumer = &self.consumer;' "$source" || die "missing second edit"
     measure_case "$mode-second" "${test_cmd[@]}"
-    grep -q 'affected: selected' "$scratch/$mode-second.err" || die "no second coverage hit"
+    require_hit "$mode-second"
     measure_case "$mode-repeat" "${test_cmd[@]}"
     measure_case "$mode-second-full" "${test_cmd[@]}" --all-tests
     git restore "$source"

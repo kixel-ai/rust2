@@ -1230,7 +1230,8 @@ export function rescale(selector: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 				};
 				const _44: rs.u64 | undefined = option_map$01g78lw(_45, _46);
 				if (_44 !== undefined) {
-					if (rs.u64Le(_44, { hi: 0x1fffffff, lo: 0xffffffff } as rs.u64)) {
+					const v2: rs.u64 = _44;
+					if (rs.u64Le(v2, { hi: 0x1fffffff, lo: 0xffffffff } as rs.u64)) {
 						scaled = _44;
 						break b2;
 					}

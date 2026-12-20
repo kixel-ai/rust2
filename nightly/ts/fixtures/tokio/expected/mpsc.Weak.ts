@@ -5,9 +5,11 @@ import type * as Item from "./log.Item.ts";
 
 export function clone$Clone(self: Weak): Weak {
 	if (self.tag === "Bounded") {
-		return { tag: "Bounded", _0: rs.mpscWeakClone(self._0) } as Weak;
+		const __self0: rs.MpscWeakSender<Item.Item> = self._0;
+		return { tag: "Bounded", _0: rs.mpscWeakClone(__self0) } as Weak;
 	}
-	return { tag: "Unbounded", _0: rs.mpscWeakClone(self._0) } as Weak;
+	const __self02: rs.MpscWeakSender<Item.Item> = self._0;
+	return { tag: "Unbounded", _0: rs.mpscWeakClone(__self02) } as Weak;
 }
 
 /** A weak sender of either kind. */

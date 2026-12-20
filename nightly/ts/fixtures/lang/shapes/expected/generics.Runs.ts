@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { copy$array_u16, copy$array_u8 } from "./lib.ts";
-import { clone$14vwxlf as option_clone$14vwxlf, clone$0e53k5z as option_clone$0e53k5z } from "./core/option.ts";
+import { clone$0q9ulmj as option_clone$0q9ulmj, clone$1krcx2f as option_clone$1krcx2f } from "./core/option.ts";
 import type * as Run from "./generics.Run.ts";
 
 export function clone$Clone_u16(self: Runs<rs.u16>): Runs<rs.u16> {
@@ -13,7 +13,7 @@ export function clone$Clone_u16(self: Runs<rs.u16>): Runs<rs.u16> {
 	const _8: rs.Slice<rs.u16> = rs.sliceFrom(rs.sliceToArray(self.boxed as rs.Slice<rs.u16>));
 	const _10: rs.Cow<rs.u16> = rs.cowClone(self.cow as rs.Cow<rs.u16>);
 	const _12: rs.Vec<rs.u16[]> = rs.vecFrom((self.pairs as rs.Vec<rs.u16[]>).items.map(copy$array_u16));
-	return new Runs(_2, _4, _6, _8, _10, _12 as rs.Vec<rs.ArrayOf<rs.u16>>, option_clone$14vwxlf(self.maybe as rs.Vec<rs.u16> | undefined));
+	return new Runs(_2, _4, _6, _8, _10, _12 as rs.Vec<rs.ArrayOf<rs.u16>>, option_clone$0q9ulmj(self.maybe as rs.Vec<rs.u16> | undefined));
 }
 
 export function clone$Clone_u8(self: Runs<rs.u8>): Runs<rs.u8> {
@@ -24,7 +24,7 @@ export function clone$Clone_u8(self: Runs<rs.u8>): Runs<rs.u8> {
 	const _8: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(self.boxed as rs.ByteSlice));
 	const _10: rs.ByteCow = rs.byteCowClone(self.cow as rs.ByteCow);
 	const _12: rs.Vec<Uint8Array> = rs.vecFrom((self.pairs as rs.Vec<Uint8Array>).items.map(copy$array_u8));
-	return new Runs(_2, _4, _6, _8, _10, _12 as rs.Vec<rs.ArrayOf<rs.u8>>, option_clone$0e53k5z(self.maybe as rs.ByteVec | undefined));
+	return new Runs(_2, _4, _6, _8, _10, _12 as rs.Vec<rs.ArrayOf<rs.u8>>, option_clone$1krcx2f(self.maybe as rs.ByteVec | undefined));
 }
 
 export function fmt$fmt_Debug_u16(self: Runs<rs.u16>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {

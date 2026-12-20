@@ -8,7 +8,7 @@ import type * as Error from "./core/error.Error.ts";
 import { fromStr$1kbcviu as num_fromStr$1kbcviu } from "./core/num.ts";
 import { eq$1uroq6x as num_error_eq$1uroq6x } from "./core/num/error.ts";
 import { map$1hw1osb as option_map$1hw1osb, map$0jqf1o0 as option_map$0jqf1o0, map$0p4jgzx as option_map$0p4jgzx } from "./core/option.ts";
-import { eq$0ypn0py as result_eq$0ypn0py, eq$1amzj8d as result_eq$1amzj8d, eq$1h622n4 as result_eq$1h622n4, eq$0q0qbov as result_eq$0q0qbov, eq$1w4olsu as result_eq$1w4olsu, eq$1nt6phd as result_eq$1nt6phd, eq$0y6o605 as result_eq$0y6o605, eq$1ow2tmy as result_eq$1ow2tmy, eq$17fo3dq as result_eq$17fo3dq, eq$0trkzzw as result_eq$0trkzzw, eq$1fss0tv as result_eq$1fss0tv, eq$0rz6big as result_eq$0rz6big, eq$06v73px as result_eq$06v73px, eq$096f56j as result_eq$096f56j, eq$031vf96 as result_eq$031vf96, eq$1qyqhny as result_eq$1qyqhny, eq$0hvarbg as result_eq$0hvarbg, eq$03c8d7v as result_eq$03c8d7v, err$11tr79p, err$0bvotqj, err$1tv7qwu, err$069ojhs, map$1tgq6t2 as result_map$1tgq6t2, map$1iz7wkr as result_map$1iz7wkr, map$0njpl69 as result_map$0njpl69, map$0csvins as result_map$0csvins, mapErr$0fh8nlu as result_mapErr$0fh8nlu, mapErr$00qfg9b as result_mapErr$00qfg9b, mapErr$1hrfyxi as result_mapErr$1hrfyxi, mapErr$1r81vhz as result_mapErr$1r81vhz, mapErr$145x9q0 as result_mapErr$145x9q0, mapErr$1asw9f2 as result_mapErr$1asw9f2, clone$0688qis as result_clone$0688qis } from "./core/result.ts";
+import { eq$1xnkusi as result_eq$1xnkusi, eq$0ukz387 as result_eq$0ukz387, eq$0l99w3h as result_eq$0l99w3h, eq$1bu12mm as result_eq$1bu12mm, eq$04ailq6 as result_eq$04ailq6, eq$0vg0mne as result_eq$0vg0mne, eq$1iuxi6p as result_eq$1iuxi6p, eq$0pug8gc as result_eq$0pug8gc, eq$0z6ndk2 as result_eq$0z6ndk2, eq$1mqw7y3 as result_eq$1mqw7y3, eq$0azbsx0 as result_eq$0azbsx0, eq$01uw851 as result_eq$01uw851, eq$0xsh5h0 as result_eq$0xsh5h0, eq$0vgatrl as result_eq$0vgatrl, eq$0g29q15 as result_eq$0g29q15, eq$0fgbq9y as result_eq$0fgbq9y, eq$084d42g as result_eq$084d42g, eq$1laakfy as result_eq$1laakfy, err$11tr79p, err$0bvotqj, err$1tv7qwu, err$069ojhs, map$1tgq6t2 as result_map$1tgq6t2, map$1iz7wkr as result_map$1iz7wkr, map$0njpl69 as result_map$0njpl69, map$0csvins as result_map$0csvins, mapErr$0fh8nlu as result_mapErr$0fh8nlu, mapErr$00qfg9b as result_mapErr$00qfg9b, mapErr$1hrfyxi as result_mapErr$1hrfyxi, mapErr$1r81vhz as result_mapErr$1r81vhz, mapErr$145x9q0 as result_mapErr$145x9q0, mapErr$1asw9f2 as result_mapErr$1asw9f2, clone$00srpad as result_clone$00srpad } from "./core/result.ts";
 import { parse$1yfzdza, parse$11mrjrv, parse$0jm77zk, parse$07xy6q7, parse$0tgmudr, parse$0eb8g3c, parse$120bca6 } from "./core/str.ts";
 import { eq$1lr55px as str_error_eq$1lr55px } from "./core/str/error.ts";
 import * as Bad from "./errors.Bad.ts";
@@ -33,9 +33,9 @@ export function pairs$Option_Result_u8_num_ParseIntError(values: rs.Slice<rs.Res
 				continue l1;
 			}
 			const b: rs.Result<rs.u8, rs.ParseIntError> | undefined = _11;
-			const _18: boolean = rs.eqOption(result_eq$1qyqhny)(a, b);
+			const _18: boolean = rs.eqOption(result_eq$0fgbq9y)(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !rs.eqOption(result_eq$1qyqhny)(a, b);
+			const _23: boolean = !rs.eqOption(result_eq$0fgbq9y)(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -54,9 +54,9 @@ export function pairs$Result_Option_u8_num_ParseIntError(values: rs.Slice<rs.Res
 				continue l1;
 			}
 			const b: rs.Result<rs.u8 | undefined, rs.ParseIntError> = _11;
-			const _18: boolean = result_eq$0ypn0py(a, b);
+			const _18: boolean = result_eq$1xnkusi(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$0ypn0py(a, b);
+			const _23: boolean = !result_eq$1xnkusi(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -75,9 +75,9 @@ export function pairs$Result_Result_char_char_ParseCharError_str_ParseBoolError(
 				continue l1;
 			}
 			const b: rs.Result<rs.Result<rs.char, rs.ParseCharError>, rs.ParseBoolError> = _11;
-			const _18: boolean = result_eq$1amzj8d(a, b);
+			const _18: boolean = result_eq$0ukz387(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$1amzj8d(a, b);
+			const _23: boolean = !result_eq$0ukz387(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -96,9 +96,9 @@ export function pairs$Result_String_string_FromUtf8Error(values: rs.Slice<rs.Res
 				continue l1;
 			}
 			const b: rs.Result<rs.String, rs.FromUtf8Error> = _11;
-			const _18: boolean = result_eq$1h622n4(a, b);
+			const _18: boolean = result_eq$0l99w3h(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$1h622n4(a, b);
+			const _23: boolean = !result_eq$0l99w3h(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -117,9 +117,9 @@ export function pairs$Result_bool_str_ParseBoolError(values: rs.Slice<rs.Result<
 				continue l1;
 			}
 			const b: rs.Result<boolean, rs.ParseBoolError> = _11;
-			const _18: boolean = result_eq$0q0qbov(a, b);
+			const _18: boolean = result_eq$1bu12mm(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$0q0qbov(a, b);
+			const _23: boolean = !result_eq$1bu12mm(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -138,9 +138,9 @@ export function pairs$Result_char_char_ParseCharError(values: rs.Slice<rs.Result
 				continue l1;
 			}
 			const b: rs.Result<rs.char, rs.ParseCharError> = _11;
-			const _18: boolean = result_eq$1w4olsu(a, b);
+			const _18: boolean = result_eq$04ailq6(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$1w4olsu(a, b);
+			const _23: boolean = !result_eq$04ailq6(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -159,9 +159,9 @@ export function pairs$Result_f64_num_ParseFloatError(values: rs.Slice<rs.Result<
 				continue l1;
 			}
 			const b: rs.Result<rs.f64, rs.ParseFloatError> = _11;
-			const _18: boolean = result_eq$1nt6phd(a, b);
+			const _18: boolean = result_eq$0vg0mne(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$1nt6phd(a, b);
+			const _23: boolean = !result_eq$0vg0mne(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -180,9 +180,9 @@ export function pairs$Result_i128_num_ParseIntError(values: rs.Slice<rs.Result<r
 				continue l1;
 			}
 			const b: rs.Result<rs.i128, rs.ParseIntError> = _11;
-			const _18: boolean = result_eq$0y6o605(a, b);
+			const _18: boolean = result_eq$1iuxi6p(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$0y6o605(a, b);
+			const _23: boolean = !result_eq$1iuxi6p(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -201,9 +201,9 @@ export function pairs$Result_i8_num_ParseIntError(values: rs.Slice<rs.Result<rs.
 				continue l1;
 			}
 			const b: rs.Result<rs.i8, rs.ParseIntError> = _11;
-			const _18: boolean = result_eq$1ow2tmy(a, b);
+			const _18: boolean = result_eq$0pug8gc(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$1ow2tmy(a, b);
+			const _23: boolean = !result_eq$0pug8gc(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -222,9 +222,9 @@ export function pairs$Result_i8_num_TryFromIntError(values: rs.Slice<rs.Result<r
 				continue l1;
 			}
 			const b: rs.Result<rs.i8, rs.TryFromIntError> = _11;
-			const _18: boolean = result_eq$17fo3dq(a, b);
+			const _18: boolean = result_eq$0z6ndk2(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$17fo3dq(a, b);
+			const _23: boolean = !result_eq$0z6ndk2(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -243,9 +243,9 @@ export function pairs$Result_num_NonZero_u32_num_ParseIntError(values: rs.Slice<
 				continue l1;
 			}
 			const b: rs.Result<rs.u32, rs.ParseIntError> = _11;
-			const _18: boolean = result_eq$0trkzzw(a, b);
+			const _18: boolean = result_eq$1mqw7y3(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$0trkzzw(a, b);
+			const _23: boolean = !result_eq$1mqw7y3(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -264,9 +264,9 @@ export function pairs$Result_ref_str_str_Utf8Error(values: rs.Slice<rs.Result<st
 				continue l1;
 			}
 			const b: rs.Result<string, rs.Utf8Error> = _11;
-			const _18: boolean = result_eq$1fss0tv(a, b);
+			const _18: boolean = result_eq$0azbsx0(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$1fss0tv(a, b);
+			const _23: boolean = !result_eq$0azbsx0(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -285,9 +285,9 @@ export function pairs$Result_time_Duration_time_TryFromFloatSecsError(values: rs
 				continue l1;
 			}
 			const b: rs.Result<rs.Duration, rs.TryFromFloatSecsError> = _11;
-			const _18: boolean = result_eq$0rz6big(a, b);
+			const _18: boolean = result_eq$01uw851(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$0rz6big(a, b);
+			const _23: boolean = !result_eq$01uw851(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -306,9 +306,9 @@ export function pairs$Result_u16_never(values: rs.Slice<rs.Result<rs.u16, never>
 				continue l1;
 			}
 			const b: rs.Result<rs.u16, never> = _11;
-			const _18: boolean = result_eq$06v73px(a, b);
+			const _18: boolean = result_eq$0xsh5h0(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$06v73px(a, b);
+			const _23: boolean = !result_eq$0xsh5h0(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -327,9 +327,9 @@ export function pairs$Result_u64_num_ParseIntError(values: rs.Slice<rs.Result<rs
 				continue l1;
 			}
 			const b: rs.Result<rs.u64, rs.ParseIntError> = _11;
-			const _18: boolean = result_eq$096f56j(a, b);
+			const _18: boolean = result_eq$0vgatrl(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$096f56j(a, b);
+			const _23: boolean = !result_eq$0vgatrl(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -348,9 +348,9 @@ export function pairs$Result_u8_num_IntErrorKind(values: rs.Slice<rs.Result<rs.u
 				continue l1;
 			}
 			const b: rs.Result<rs.u8, rs.IntErrorKind> = _11;
-			const _18: boolean = result_eq$031vf96(a, b);
+			const _18: boolean = result_eq$0g29q15(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$031vf96(a, b);
+			const _23: boolean = !result_eq$0g29q15(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -369,9 +369,9 @@ export function pairs$Result_u8_num_ParseIntError(values: rs.Slice<rs.Result<rs.
 				continue l1;
 			}
 			const b: rs.Result<rs.u8, rs.ParseIntError> = _11;
-			const _18: boolean = result_eq$1qyqhny(a, b);
+			const _18: boolean = result_eq$0fgbq9y(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$1qyqhny(a, b);
+			const _23: boolean = !result_eq$0fgbq9y(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -390,9 +390,9 @@ export function pairs$Result_unit_collections_TryReserveError(values: rs.Slice<r
 				continue l1;
 			}
 			const b: rs.Result<undefined, rs.TryReserveError> = _11;
-			const _18: boolean = result_eq$0hvarbg(a, b);
+			const _18: boolean = result_eq$084d42g(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$0hvarbg(a, b);
+			const _23: boolean = !result_eq$084d42g(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -411,9 +411,9 @@ export function pairs$Result_unit_fmt_Error(values: rs.Slice<rs.Result<undefined
 				continue l1;
 			}
 			const b: rs.Result<undefined, rs.FmtError> = _11;
-			const _18: boolean = result_eq$03c8d7v(a, b);
+			const _18: boolean = result_eq$1laakfy(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !result_eq$03c8d7v(a, b);
+			const _23: boolean = !result_eq$1laakfy(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -432,9 +432,9 @@ export function pairs$Vec_Result_bool_str_ParseBoolError(values: rs.Slice<rs.Vec
 				continue l1;
 			}
 			const b: rs.Vec<rs.Result<boolean, rs.ParseBoolError>> = _11;
-			const _18: boolean = rs.eqSlice(result_eq$0q0qbov)(a, b);
+			const _18: boolean = rs.eqSlice(result_eq$1bu12mm)(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !rs.eqSlice(result_eq$0q0qbov)(a, b);
+			const _23: boolean = !rs.eqSlice(result_eq$1bu12mm)(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -537,9 +537,9 @@ export function pairs$tuple2_Result_char_char_ParseCharError_usize(values: rs.Sl
 				continue l1;
 			}
 			const b: [rs.Result<rs.char, rs.ParseCharError>, rs.usize] = _11;
-			const _18: boolean = rs.eqTuple([result_eq$1w4olsu, rs.same])(a, b);
+			const _18: boolean = rs.eqTuple([result_eq$04ailq6, rs.same])(a, b);
 			const _17: rs.u8 = _18 ? 1 : 0;
-			const _23: boolean = !rs.eqTuple([result_eq$1w4olsu, rs.same])(a, b);
+			const _23: boolean = !rs.eqTuple([result_eq$04ailq6, rs.same])(a, b);
 			const _16: rs.u8 = _17 | (((_23 ? 1 : 0) << 1) & 0xff);
 			rs.byteVecPush(out, _16);
 		}
@@ -826,14 +826,14 @@ export function eqs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _160: rs.Slice<rs.Result<undefined, rs.TryReserveError>> = rs.sliceFrom(v7.items);
 		const _159: rs.Iter<rs.Result<undefined, rs.TryReserveError>> = rs.iterSlice(rs.sliceItems(_160));
 		const _158: rs.Iter<rs.TryReserveError> = rs.iterFilterMap(_159, (r: rs.Result<undefined, rs.TryReserveError>): rs.TryReserveError | undefined => {
-			const _312: rs.Result<undefined, rs.TryReserveError> = result_clone$0688qis(r);
+			const _312: rs.Result<undefined, rs.TryReserveError> = result_clone$00srpad(r);
 			return err$069ojhs(_312);
 		});
 		const _157: rs.Vec<rs.TryReserveError> = rs.iterToVec(_158, "next", 8);
 		const _155: rs.Slice<rs.TryReserveError> = rs.sliceFrom(_157.items);
 		pairs$collections_TryReserveError(_155, out);
-		const _166: rs.Slice<rs.Vec<rs.Result<undefined, rs.TryReserveError>>> = rs.sliceFrom([rs.vecFrom(v7.items.map(result_clone$0688qis)), v7]);
-		const _165: rs.Vec<rs.Result<undefined, rs.TryReserveError>> = rs.slicesJoin(_166, 8, undefined, rs.vecSlice, result_clone$0688qis);
+		const _166: rs.Slice<rs.Vec<rs.Result<undefined, rs.TryReserveError>>> = rs.sliceFrom([rs.vecFrom(v7.items.map(result_clone$00srpad)), v7]);
+		const _165: rs.Vec<rs.Result<undefined, rs.TryReserveError>> = rs.slicesJoin(_166, 8, undefined, rs.vecSlice, result_clone$00srpad);
 		const _163: rs.Slice<rs.Result<undefined, rs.TryReserveError>> = rs.sliceFrom(_165.items);
 		pairs$Result_unit_collections_TryReserveError(_163, out);
 	} else {
@@ -1057,25 +1057,26 @@ export function objects(data: rs.ByteSlice, out: rs.ByteVec): void {
 		set$0myy5ge(DROPPED, 0);
 		const _142: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data, 2)));
 		const _143: (a0: rs.u8) => rs.Result<rs.u8, Error.Error> = (_2: rs.u8): rs.Result<rs.u8, Error.Error> => {
-			const n: rs.u8 = _2;
+			const n2: rs.u8 = _2;
 			const _5: rs.u8 = a;
-			const _4: rs.u8 = rs.u8WrappingAdd(_5, n);
-			return checked(_4, n);
+			const _4: rs.u8 = rs.u8WrappingAdd(_5, n2);
+			return checked(_4, n2);
 		};
 		const _141: rs.Iter<rs.Result<rs.u8, Error.Error>> = rs.iterMap(_142, _143);
 		const results: rs.Vec<rs.Result<rs.u8, Error.Error>> = rs.iterToVec(_141, undefined, 8, true);
 		const iterS: rs.Result<rs.u8, Error.Error>[] = results.items;
 		for (const _149 of iterS) {
 			if (_149.ok) {
-				const arg = _149.value;
-				const args48 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+				const n: rs.u8 = _149.value;
+				const args48 = [(f: rs.Formatter) => rs.u8Display(n, f)];
 				const _158: rs.String = rs.fmtFormat([args48[0], " "]);
 				const _157: rs.String = _158;
 				const _155: string = _157.v;
 				harness_put(out, _155);
 			} else {
-				const _175: Error.Error = _149.error;
-				const part2 = chain(_175);
+				const e: Error.Error = _149.error;
+				const _176: Error.Error = e;
+				const part2 = chain(_176);
 				const args47 = [(f: rs.Formatter) => rs.fmtPad(f, part2.v)];
 				const _170: rs.String = rs.fmtFormat([args47[0], " "]);
 				const _169: rs.String = _170;
@@ -1129,8 +1130,8 @@ export function objects(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _264: Error.Error[] = [coded2, _266, new of$num_ParseIntError(_271)];
 		const errors: rs.Vec<Error.Error> = rs.vecFrom(_264);
 		const iterS2: Error.Error[] = errors.items;
-		for (const _425 of iterS2) {
-			const part8 = downcast(_425);
+		for (const _290 of iterS2) {
+			const part8 = downcast(_290);
 			const args54 = [(f: rs.Formatter) => rs.fmtPad(f, part8.v)];
 			const _285: rs.String = rs.fmtFormat([args54[0], " "]);
 			const _284: rs.String = _285;
@@ -1138,22 +1139,22 @@ export function objects(data: rs.ByteSlice, out: rs.ByteVec): void {
 			harness_put(out, _282);
 		}
 		const leaf2: Leaf.Leaf = new Leaf.Leaf(a);
-		const e: Error.Error = new of$errors_Leaf(leaf2);
-		const _298: Leaf.Leaf | undefined = e instanceof of$errors_Leaf ? e.v : undefined;
+		const e2: Error.Error = new of$errors_Leaf(leaf2);
+		const _298: Leaf.Leaf | undefined = e2 instanceof of$errors_Leaf ? e2.v : undefined;
 		if (_298 !== undefined) {
 			const _302: rs.u8 = _298.code;
 			_298.code = rs.u8WrappingAdd(_302, b);
 		}
-		const arg2 = leaf2.code;
-		const args55 = [(f: rs.Formatter) => rs.u8Display(arg2, f)];
+		const arg = leaf2.code;
+		const args55 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
 		const _307: rs.String = rs.fmtFormat([args55[0], " "]);
 		const _306: rs.String = _307;
 		const _304: string = _306.v;
 		harness_put(out, _304);
 		set$0myy5ge(DROPPED, 0);
 		const iterS3: Error.Error[] = errors.items;
-		for (const e2 of iterS3) {
-			const _324: rs.Result<Failure.Failure, Error.Error> = e2 instanceof of$errors_Failure ? rs.Ok(e2.v) : rs.Err(e2);
+		for (const e3 of iterS3) {
+			const _324: rs.Result<Failure.Failure, Error.Error> = e3 instanceof of$errors_Failure ? rs.Ok(e3.v) : rs.Err(e3);
 			if (_324.ok) {
 				f = _324.value;
 				const _334: rs.u8 = Failure.code$errors_Coded(f);
@@ -1166,13 +1167,13 @@ export function objects(data: rs.ByteSlice, out: rs.ByteVec): void {
 				harness_put(out, _327);
 				drop$errors_Failure(f);
 			} else {
-				const e3: Error.Error = _324.error;
-				const _345: rs.Result<Leaf.Leaf, Error.Error> = e3 instanceof of$errors_Leaf ? rs.Ok(e3.v) : rs.Err(e3);
+				const e4: Error.Error = _324.error;
+				const _345: rs.Result<Leaf.Leaf, Error.Error> = e4 instanceof of$errors_Leaf ? rs.Ok(e4.v) : rs.Err(e4);
 				if (_345.ok) {
 					const l: Leaf.Leaf = _345.value;
 					const _356: rs.u32 = get$0q7640n(DROPPED);
-					const arg3 = l.code;
-					const _359: rs.Fmt = (f: rs.Formatter) => rs.u8Display(arg3, f);
+					const arg2 = l.code;
+					const _359: rs.Fmt = (f: rs.Formatter) => rs.u8Display(arg2, f);
 					const args57 = [_359, (f: rs.Formatter) => rs.u32Display(_356, f)];
 					const _351: rs.String = rs.fmtFormat(["leaf ", args57[0], " ", args57[1], " "]);
 					const _350: rs.String = _351;
@@ -1180,13 +1181,13 @@ export function objects(data: rs.ByteSlice, out: rs.ByteVec): void {
 					harness_put(out, _348);
 					l[Symbol.dispose]();
 				} else {
-					const e4: Error.Error = _345.error;
-					const args56 = [(f: rs.Formatter) => e4.fmt$Display(f)];
+					const e5: Error.Error = _345.error;
+					const args56 = [(f: rs.Formatter) => e5.fmt$Display(f)];
 					const _367: rs.String = rs.fmtFormat([args56[0], " "]);
 					const _366: rs.String = _367;
 					const _364: string = _366.v;
 					harness_put(out, _364);
-					rs.drop(e4);
+					rs.drop(e5);
 				}
 			}
 		}
@@ -1198,18 +1199,18 @@ export function objects(data: rs.ByteSlice, out: rs.ByteVec): void {
 		harness_put(out, _376);
 		const _391: rs.u8 = rs.u8WrappingMul(a, 4);
 		const _390: rs.Result<rs.u8, Error.Error> = checked(b, _391);
-		const sent: rs.Result<rs.u8, rs.Result<rs.u8, Error.Error>> = result_mapErr$1hrfyxi(_390, (e5: Error.Error): rs.Result<rs.u8, Error.Error> => {
-			const _3: rs.Result<Failure.Failure, Error.Error> = e5 instanceof of$errors_Failure ? rs.Ok(e5.v) : rs.Err(e5);
+		const sent: rs.Result<rs.u8, rs.Result<rs.u8, Error.Error>> = result_mapErr$1hrfyxi(_390, (e6: Error.Error): rs.Result<rs.u8, Error.Error> => {
+			const _3: rs.Result<Failure.Failure, Error.Error> = e6 instanceof of$errors_Failure ? rs.Ok(e6.v) : rs.Err(e6);
 			return result_map$1iz7wkr(_3, (f2: Failure.Failure): rs.u8 => {
 				const _03: rs.u8 = Failure.code$errors_Coded(f2);
 				drop$errors_Failure(f2);
 				return _03;
 			});
 		});
-		const part10 = result_mapErr$00qfg9b(sent, (e6: rs.Result<rs.u8, Error.Error>): rs.Result<rs.u8, rs.String> => {
-			return result_mapErr$1r81vhz(e6, (e7: Error.Error): rs.String => {
-				const _05: rs.String = rs.fmtToString((f: rs.Formatter) => e7.fmt$Display(f));
-				rs.drop(e7);
+		const part10 = result_mapErr$00qfg9b(sent, (e7: rs.Result<rs.u8, Error.Error>): rs.Result<rs.u8, rs.String> => {
+			return result_mapErr$1r81vhz(e7, (e8: Error.Error): rs.String => {
+				const _05: rs.String = rs.fmtToString((f: rs.Formatter) => e8.fmt$Display(f));
+				rs.drop(e8);
 				return _05;
 			});
 		});

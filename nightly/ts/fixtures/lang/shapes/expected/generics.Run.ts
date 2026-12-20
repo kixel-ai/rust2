@@ -4,13 +4,13 @@ import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug_u16(self: Run<rs.u16>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Listed") {
-		const arg = self._0 as rs.Vec<rs.u16>;
-		const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(arg.items, f, rs.u16Debug);
+		const __self0: rs.Vec<rs.u16> = self._0 as rs.Vec<rs.u16>;
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(__self0.items, f, rs.u16Debug);
 		return rs.fmtDebugFields(f, "Listed", [_6]);
 	}
 	if (self.tag === "Fixed") {
-		const __self0: rs.Slice<rs.u16> = rs.sliceFrom(self.array as rs.u16[]);
-		const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.sliceItems(__self0), f, rs.u16Debug);
+		const __self02: rs.Slice<rs.u16> = rs.sliceFrom(self.array as rs.u16[]);
+		const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.sliceItems(__self02), f, rs.u16Debug);
 		return rs.fmtDebugFields(f, "Fixed array", [_10]);
 	}
 	return rs.fmtWriteStr(f, "Empty");
@@ -18,13 +18,13 @@ export function fmt$fmt_Debug_u16(self: Run<rs.u16>, f: rs.Formatter): rs.Result
 
 export function fmt$fmt_Debug_u8(self: Run<rs.u8>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Listed") {
-		const arg = self._0 as rs.ByteVec;
-		const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(arg), f, rs.u8Debug);
+		const __self0: rs.ByteVec = self._0 as rs.ByteVec;
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(__self0), f, rs.u8Debug);
 		return rs.fmtDebugFields(f, "Listed", [_6]);
 	}
 	if (self.tag === "Fixed") {
-		const __self0: rs.ByteSlice = rs.byteSliceFrom(self.array as Uint8Array);
-		const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug);
+		const __self02: rs.ByteSlice = rs.byteSliceFrom(self.array as Uint8Array);
+		const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self02), f, rs.u8Debug);
 		return rs.fmtDebugFields(f, "Fixed array", [_10]);
 	}
 	return rs.fmtWriteStr(f, "Empty");
@@ -38,7 +38,8 @@ export type Run<T> =
 
 export function first$u16(self: Run<rs.u16>): rs.u16 | undefined {
 	if (self.tag === "Listed") {
-		const _5: rs.Slice<rs.u16> = rs.sliceFrom((self._0 as rs.Vec<rs.u16>).items);
+		const list: rs.Vec<rs.u16> = self._0 as rs.Vec<rs.u16>;
+		const _5: rs.Slice<rs.u16> = rs.sliceFrom(list.items);
 		const _4: rs.u16 | undefined = rs.sliceFirst(_5);
 		return _4;
 	}
@@ -51,7 +52,8 @@ export function first$u16(self: Run<rs.u16>): rs.u16 | undefined {
 
 export function first$u8(self: Run<rs.u8>): rs.u8 | undefined {
 	if (self.tag === "Listed") {
-		const _5: rs.ByteSlice = rs.byteVecSlice(self._0 as rs.ByteVec);
+		const list: rs.ByteVec = self._0 as rs.ByteVec;
+		const _5: rs.ByteSlice = rs.byteVecSlice(list);
 		const _4: rs.u8 | undefined = rs.byteSliceFirst(_5);
 		return _4;
 	}

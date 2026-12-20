@@ -1,4 +1,4 @@
-"""The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
+"""Tests of the release builder, including native toolchain probes where available."""
 
 import base64
 import contextlib
@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import platform
 import plistlib
 import re
 import shlex
@@ -74,6 +75,41 @@ def go_libs(root):
 
 
 class Features(unittest.TestCase):
+    @unittest.skipUnless(platform.system() == "Darwin" and platform.machine() == "arm64", "Apple Silicon linker")
+    def test_dead_strip_assembly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Like OpenH264's mc_aarch64_neon.S, the second entry reads a constant before the first
+            # with an assembler-resolved displacement. Splitting at either label breaks it.
+            (root / "probe.s").write_text("""
+                .text
+                .p2align 2
+            table:
+                .long 42
+                .globl _WelsFirst_AArch64_neon
+            _WelsFirst_AArch64_neon:
+                ret
+                .globl _WelsLast_AArch64_neon
+            _WelsLast_AArch64_neon:
+                ldr w0, table
+                ret
+            """)
+            (root / "probe.c").write_text("""
+                extern int WelsLast_AArch64_neon(void);
+                int media(void) { return WelsLast_AArch64_neon() != 42; }
+                int main(void) { return MEDIA ? media() : 0; }
+            """)
+            obj = "probe_aarch64_neon.o"
+            archive = root / "probe.a"
+            clang = ["/usr/bin/xcrun", "--sdk", "macosx", "clang"]
+            package.run(*clang, "-c", "probe.s", "-o", obj, cwd=root)
+            package.run("/usr/bin/ar", "rcs", archive, obj, cwd=root)
+            package.strip_neon(archive)
+            for media in (0, 1):
+                package.run(*clang, f"-DMEDIA={media}", "probe.c", archive, "-Wl,-dead_strip", "-o", "app", cwd=root)
+                self.assertEqual("WelsLast" in package.output("/usr/bin/nm", "app", cwd=root), bool(media))
+                package.run(root / "app")
+
     def test_exclusions(self):
         valid = {"aarch64-linux-android": ["mediacodec"]}
         self.assertEqual(package.exclusions(json.dumps(valid)), valid)
@@ -998,14 +1034,29 @@ class Go(unittest.TestCase):
             self.assertEqual(main, proxy / module / "@v" / f"{version}.zip")
             self.assertEqual(json.loads(main.with_suffix(".info").read_text()), {"Version": version})
             self.assertEqual(main.with_name("list").read_text(), version + "\n")
-            self.assertEqual(archives, [])
+            self.assertEqual(len(archives), len(package.GO_TARGETS))
             with zipfile.ZipFile(main) as z:
                 prefix = f"{module}@{version}/"
                 self.assertEqual(z.read(prefix + "go.mod"), main.with_suffix(".mod").read_bytes())
                 self.assertIn(f"require {package.STD_GO} v{package.std_version('go')}\n", z.read(prefix + "go.mod").decode())
-                self.assertEqual(z.read(prefix + "rt/rt.go"), (built / "go/rt/rt.go").read_bytes())
-                for platform in package.GO_TARGETS.values():
-                    self.assertEqual(z.read(prefix + f"rt/libmoq_{platform}.a"), b"!<arch>\n")
+                self.assertNotIn(b"#cgo", z.read(prefix + "rt/rt.go"))
+                self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
+                self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
+                                 '//go:build darwin && !ios && arm64\n\npackage rt\n\n'
+                                 'import _ "moq.dev/moq-ffi/internal/darwin_arm64/v2"\n')
+            for platform in package.GO_TARGETS.values():
+                native = f"moq.dev/moq-ffi/internal/{platform}/v2"
+                with zipfile.ZipFile(proxy / native / "@v" / f"{version}.zip") as z:
+                    prefix = f"{native}@{version}/"
+                    self.assertEqual({n.removeprefix(prefix) for n in z.namelist()},
+                                     {"LICENSE-MIT", "go.mod", "archive.go", f"libmoq_{platform}.a"})
+                    self.assertIn(f'LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc', z.read(prefix + "archive.go").decode())
+
+            package.go_modules(facts, built, root / "libs", root / "again")
+            package.same(proxy, root / "again")
+            (root / "again" / archives[0].relative_to(proxy)).with_suffix(".mod").write_text("changed")
+            with self.assertRaisesRegex(SystemExit, "other bytes"):
+                package.same(proxy, root / "again")
 
             # A newer patch a caller pinned fails, since a tagged build checks only that the
             # checkout's version is tagged; an older one takes the checkout's.
@@ -1031,8 +1082,8 @@ class Go(unittest.TestCase):
             env = {**os.environ, "GOPROXY": proxy.as_uri(), "GOSUMDB": "off", "GOMODCACHE": str(root / "cache"),
                    "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GONOPROXY": "none"}
             subprocess.run(["go", "mod", "tidy"], cwd=consumer, env=env, check=True, capture_output=True)
-            self.assertTrue((root / "cache/cache/download" / main.relative_to(proxy)).is_file())
-
+            for archive in [main, *archives]:
+                self.assertTrue((root / "cache/cache/download" / archive.relative_to(proxy)).is_file(), archive)
             # The module ships exactly the libraries the runtime links.
             (root / "libs/libmoq_linux_arm64.a").unlink()
             with self.assertRaises(SystemExit):
@@ -1043,7 +1094,7 @@ class Go(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 package.go_modules(facts, built, root / "libs", root / "third")
 
-    def test_a_downgrade_links_its_own_releases_archive(self):
+    def test_upgrades_and_downgrades_link_the_matching_archive(self):
         # A host build, so no inherited target or cgo settings.
         go_env = {**{k: v for k, v in os.environ.items() if k not in ("GOOS", "GOARCH") and not k.startswith("CGO_")},
                   "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": ""}
@@ -1079,6 +1130,13 @@ class Go(unittest.TestCase):
                         with into.open("ab") as f:
                             f.write(path.read_bytes())
 
+            check = root / "check"
+            check.mkdir()
+            (check / "check.go").write_text('package main\nimport "fmt"\nimport "moq/rt"\n'
+                                            'func main() { fmt.Println("moq/rt", rt.Answer()) }\n')
+            (root / "native").write_text("moq/rt 2\n", newline="\n")
+            package.consume_go(release / "proxy", check, root / "native", "moq")
+
             # rust2-std's Go module, which each binding requires, as its tag publishes it.
             package.write_go_module(package.STD_GO, f"v{package.std_version('go')}", package.std_go_files(), proxy,
                                     1_700_000_000)
@@ -1096,12 +1154,14 @@ class Go(unittest.TestCase):
 
             go("mod", "tidy")
             self.assertEqual(go("run", "."), "2\n")
-            go("get", f"{module}@v1.0.0")
-            go("mod", "tidy")
-            selected = go("list", "-m", "all")
-            self.assertIn(f"{module} v1.0.0", selected.splitlines())
-            self.assertNotIn(f"{module}/internal/", selected)
-            self.assertEqual(go("run", "."), "1\n")
+            for version, answer in [("v1.0.0", 1), ("v1.1.0", 2)]:
+                go("get", f"{module}@{version}")
+                go("mod", "tidy")
+                selected = go("list", "-m", "all").splitlines()
+                self.assertIn(f"{module} {version}", selected)
+                for platform in package.GO_TARGETS.values():
+                    self.assertIn(f"{module}/internal/{platform} {version}", selected)
+                self.assertEqual(go("run", "."), f"{answer}\n")
 
     def test_refuses_names_a_case_folds_together(self):
         with tempfile.TemporaryDirectory() as root:

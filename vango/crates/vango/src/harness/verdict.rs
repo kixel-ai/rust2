@@ -24,7 +24,13 @@ impl<'a> Target<'a> {
 	// that the per-target batch verdict cannot account for.
 	pub(super) fn coverage(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Self> {
 		let mut hash = Hasher::new();
-		if outputs.layouts.get(session.graph.units[root].kind).adapter.is_some() {
+		let unit = &session.graph.units[root];
+		if outputs
+			.layouts
+			.get(unit.kind)
+			.adapters
+			.contains_key(&unit.profile.panic)
+		{
 			hash.update(include_bytes!("adapter.rs"));
 		}
 		Self::runtime(session, outputs, root, library, hash)?.ok_or_else(|| anyhow::anyhow!("missing CPU flags"))
@@ -33,7 +39,7 @@ impl<'a> Target<'a> {
 	pub fn new(session: &'a Session, outputs: &'a Outputs, root: usize, library: &Path) -> Result<Option<Self>> {
 		let launch = outputs.tests.iter().find(|t| t.unit == root).unwrap();
 		let mut hash = Hasher::new();
-		hash.update(b"vango-test-v5-events-native");
+		hash.update(b"vango-test-v6-events-native");
 		let unit = &session.graph.units[root];
 		hash.update(include_bytes!("adapter.rs"));
 		// Captured links omit the unified executable digest. A literal linker

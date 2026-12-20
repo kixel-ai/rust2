@@ -25,9 +25,8 @@ const FakeSymbol = Object.defineProperties(
 	Object.fromEntries(Reflect.ownKeys(Symbol).filter((key) => key !== "dispose" && key !== "asyncDispose").map((key) => [key, Object.getOwnPropertyDescriptor(Symbol, key)!])),
 );
 
-// What a browser gives the runtime that a bare context lacks.
-const { AbortSignal, EventTarget, TextEncoder, TextDecoder, URL, console, queueMicrotask, setTimeout, clearTimeout, performance } = globalThis;
-const context = vm.createContext({ Symbol: FakeSymbol, AbortSignal, EventTarget, TextEncoder, TextDecoder, URL, console, queueMicrotask, setTimeout, clearTimeout, performance });
+// A bare realm also catches eager access to APIs absent from audio worklets.
+const context = vm.createContext({ Symbol: FakeSymbol });
 if (vm.runInContext("typeof Symbol.dispose", context) !== "undefined") throw new Error("the context's Symbol still has dispose");
 
 // `@rust2/std` as a lazy module: its code runs on the first property read of what `require`
@@ -73,3 +72,33 @@ for (const [name, value] of Object.entries(exported)) {
 	check(name, value.prototype);
 }
 if (disposing === 0) throw new Error("no exported class disposes under the registry's symbol");
+
+// Text and cancellation still fail explicitly when requested in this realm.
+if (isStd) {
+	for (const [expression, missing] of [
+		['std.str("x")', "TextEncoder"],
+		["std.strFromUtf8(new Uint8Array())", "TextDecoder"],
+		["std.ready(1).withSignal({})", "AbortSignal"],
+	]) {
+		try {
+			vm.runInContext(expression, context);
+		} catch (error) {
+			if (String(error).includes(missing)) continue;
+			throw error;
+		}
+		throw new Error(`${expression} succeeded without ${missing}`);
+	}
+}
+
+// A callback failure must poison the module even when Rust cannot print the message.
+if (!isStd) {
+	for (const call of [() => (exported.abort as (message: string) => never)("bad gain"), exported.enter as () => number]) {
+		try {
+			call();
+		} catch (error) {
+			if (String((error as Error).cause) === "Error: bad gain") continue;
+			throw error;
+		}
+		throw new Error("the module survived an abort");
+	}
+}

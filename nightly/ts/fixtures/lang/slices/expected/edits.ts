@@ -3,7 +3,7 @@
 import * as rs from "./rs.ts";
 import { copy$Option_array2_u16, copy$array_char, copy$array_u16, copy$array_u8, copy$edits_Lean, copy$edits_Stamp, copy$tuple2_u8_u16 } from "./lib.ts";
 import { thenSome$0quywni } from "./core/bool.ts";
-import { unwrapOr$1fms76t as option_unwrapOr$1fms76t, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$0esazhq as option_map$0esazhq, map$1o3cool as option_map$1o3cool, mapOr$0hcycjt as option_mapOr$0hcycjt, mapOr$1d079nh as option_mapOr$1d079nh, filter$09sbid1, clone$0vcwlo5 as option_clone$0vcwlo5 } from "./core/option.ts";
+import { unwrapOr$1fms76t as option_unwrapOr$1fms76t, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$0esazhq as option_map$0esazhq, map$1o3cool as option_map$1o3cool, mapOr$0hcycjt as option_mapOr$0hcycjt, mapOr$1d079nh as option_mapOr$1d079nh, filter$09sbid1, clone$054vifa as option_clone$054vifa } from "./core/option.ts";
 import * as Down from "./edits.Down.ts";
 import * as edits_Held from "./edits.Held.ts";
 import * as Hinted from "./edits.Hinted.ts";
@@ -72,7 +72,9 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		});
 		const iterS: [rs.u16, rs.u16][] = pairs.items;
 		for (const _33 of iterS) {
-			const _39: rs.Slice<rs.u16> = rs.sliceFrom([_33[0], _33[1]]);
+			const a: rs.u16 = _33[0];
+			const b: rs.u16 = _33[1];
+			const _39: rs.Slice<rs.u16> = rs.sliceFrom([a, b]);
 			putU16s(out, _39);
 		}
 		const _46: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
@@ -168,19 +170,20 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _127: rs.Iter<Named.Named> = rs.iterMap(_128, _131);
 		const tested: rs.Vec<Named.Named> = rs.iterToVec(_127, undefined, 16, true);
 		const seen2: rs.Vec<rs.u16> = new rs.Vec();
-		const _136: (a0: Named.Named, a1: Named.Named) => boolean = (a3: Named.Named, b10: Named.Named): boolean => {
-			const _524: rs.u16 = a3.id;
+		const _136: (a0: Named.Named, a1: Named.Named) => boolean = (a8: Named.Named, b15: Named.Named): boolean => {
+			const _524: rs.u16 = a8.id;
 			seen2.items.push(_524);
-			const _712: rs.u16 = b10.id;
+			const _712: rs.u16 = b15.id;
 			seen2.items.push(_712);
-			return rs.eqStr(a3.name, b10.name);
+			return rs.eqStr(a8.name, b15.name);
 		};
 		rs.vecDedupBy(tested, _136);
 		const _139: rs.Slice<rs.u16> = rs.sliceFrom(seen2.items);
 		putU16s(out, _139);
 		const iterS4: Named.Named[] = tested.items;
 		for (const _144 of iterS4) {
-			const _149: string = _144.name.v;
+			const _150: rs.String = _144.name;
+			const _149: string = _150.v;
 			harness_put(out, _149);
 		}
 		const _153: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
@@ -200,8 +203,8 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		putU16s(out, _166);
 		const v5: rs.Vec<rs.u16> = rs.vecFrom(words.items.slice());
 		const _171: rs.Slice<rs.u16> = rs.sliceFrom(v5.items);
-		rs.sliceSortUnstable(_171, rs.cmpLt((a: rs.u16, b6: rs.u16): rs.Ordering => {
-			return rs.cmp(b6, a);
+		rs.sliceSortUnstable(_171, rs.cmpLt((a6: rs.u16, b11: rs.u16): rs.Ordering => {
+			return rs.cmp(b11, a6);
 		}), 2, true, true);
 		const _174: rs.Slice<rs.u16> = rs.sliceFrom(v5.items);
 		putU16s(out, _174);
@@ -220,18 +223,22 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}, rs.lt), 4, true);
 		const iterS5: [rs.u16, rs.u16][] = pairs2.items;
 		for (const _188 of iterS5) {
-			const _194: rs.Slice<rs.u16> = rs.sliceFrom([_188[0], _188[1]]);
+			const a2: rs.u16 = _188[0];
+			const b2: rs.u16 = _188[1];
+			const _194: rs.Slice<rs.u16> = rs.sliceFrom([a2, b2]);
 			putU16s(out, _194);
 		}
 		const _200: rs.Slice<[rs.u16, rs.u16]> = rs.sliceFrom(pairs2.items);
 		rs.sliceSortUnstable(_200, rs.keyLt((_220: [rs.u16, rs.u16]): [rs.u16, rs.u16, rs.u16] => {
-			const a2: rs.u16 = _220[0];
-			const b7: rs.u16 = _220[1];
-			return [rs.u16Rem(b7, 3), a2, b7] as [rs.u16, rs.u16, rs.u16];
+			const a7: rs.u16 = _220[0];
+			const b12: rs.u16 = _220[1];
+			return [rs.u16Rem(b12, 3), a7, b12] as [rs.u16, rs.u16, rs.u16];
 		}, rs.cmpLt(rs.cmpTuple<[rs.u16, rs.u16, rs.u16], rs.Ordering | undefined>([rs.cmp, rs.cmp, rs.cmp]))), 4, true, true);
 		const iterS6: [rs.u16, rs.u16][] = pairs2.items;
 		for (const _205 of iterS6) {
-			const _211: rs.Slice<rs.u16> = rs.sliceFrom([_205[0], _205[1]]);
+			const a3: rs.u16 = _205[0];
+			const b3: rs.u16 = _205[1];
+			const _211: rs.Slice<rs.u16> = rs.sliceFrom([a3, b3]);
 			putU16s(out, _211);
 		}
 		const _217: rs.Slice<[rs.u16, rs.u16]> = rs.sliceFrom(pairs2.items);
@@ -240,7 +247,9 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}), 4, true);
 		const iterS7: [rs.u16, rs.u16][] = pairs2.items;
 		for (const _222 of iterS7) {
-			const _228: rs.Slice<rs.u16> = rs.sliceFrom([_222[0], _222[1]]);
+			const a4: rs.u16 = _222[0];
+			const b4: rs.u16 = _222[1];
+			const _228: rs.Slice<rs.u16> = rs.sliceFrom([a4, b4]);
 			putU16s(out, _228);
 		}
 		const _236: rs.Slice<rs.u16> = rs.sliceFrom(words.items);
@@ -264,8 +273,8 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		const _256: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _255: rs.Iter<rs.String> = rs.iterMap(_256, (_223: rs.u8): rs.String => {
-			const b8: rs.u8 = _223;
-			const _421: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(b8, rs.u8Div(b8, 16)));
+			const b13: rs.u8 = _223;
+			const _421: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(b13, rs.u8Div(b13, 16)));
 			return text(_421);
 		});
 		const names3: rs.Vec<rs.String> = rs.iterToVec(_255, undefined, 12, true);
@@ -301,8 +310,10 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		const iterS10: [rs.u16, rs.u16 | undefined][] = runs.items;
 		for (const _301 of iterS10) {
-			const _310: rs.u16 = _301[0];
-			const _312: rs.u16 | undefined = _301[1];
+			const a5: rs.u16 = _301[0];
+			const b5: rs.u16 | undefined = _301[1];
+			const _310: rs.u16 = a5;
+			const _312: rs.u16 | undefined = b5;
 			const _307: rs.Slice<rs.u16> = rs.sliceFrom([_310, option_unwrapOr$1szdyfq(_312, 65535)]);
 			putU16s(out, _307);
 		}
@@ -376,10 +387,10 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		rs.byteVecPush(out, _443);
 		const _448: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _447: rs.Iter<rs.Vec<rs.u16>> = rs.iterMap(_448, (_29: rs.u8): rs.Vec<rs.u16> => {
-			const b5: rs.u8 = _29;
-			const _57: rs.Range<rs.u8> = new rs.Range(0, rs.u8Rem(b5, 3));
+			const b10: rs.u8 = _29;
+			const _57: rs.Range<rs.u8> = new rs.Range(0, rs.u8Rem(b10, 3));
 			const _85: (a0: rs.u8) => rs.u16 = (i4: rs.u8): rs.u16 => {
-				return rs.u16Add(i4 as rs.u16, b5 as rs.u16);
+				return rs.u16Add(i4 as rs.u16, b10 as rs.u16);
 			};
 			const _414: rs.Iter<rs.u16> = rs.iterMap(_57, _85);
 			return rs.iterToVec(_414, undefined, 2, true);
@@ -525,12 +536,12 @@ export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			return rs.u8Rem(at(3), 2) === 0;
 		};
 		const held: Named.Named | undefined = filter$09sbid1(_681, _682);
-		const again: Named.Named | undefined = option_clone$0vcwlo5(held);
-		const _690: rs.u16 | undefined = option_map$0esazhq(again, (b3: Named.Named): rs.u16 => {
-			return b3.id;
+		const again: Named.Named | undefined = option_clone$054vifa(held);
+		const _690: rs.u16 | undefined = option_map$0esazhq(again, (b8: Named.Named): rs.u16 => {
+			return b8.id;
 		});
-		const _692: rs.u16 | undefined = option_map$0esazhq(held, (b4: Named.Named): rs.u16 => {
-			return b4.id;
+		const _692: rs.u16 | undefined = option_map$0esazhq(held, (b9: Named.Named): rs.u16 => {
+			return b9.id;
 		});
 		const _687: rs.u8 = _690 === _692 ? 1 : 0;
 		rs.byteVecPush(out, _687);
@@ -1505,8 +1516,8 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		rs.refRelease(_121);
 		const _125: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _124: rs.Iter<rs.u16> = rs.iterMap(_125, (_234: rs.u8): rs.u16 => {
-			const b9: rs.u8 = _234;
-			return ((b9 as rs.u16) << 4) & 0xffff;
+			const b10: rs.u8 = _234;
+			return ((b10 as rs.u16) << 4) & 0xffff;
 		});
 		const v2: rs.Vec<rs.u16> = rs.iterToVec(_124, undefined, 2, true);
 		const _127: rs.u8 = (kind >> 3) & 3;
@@ -1549,8 +1560,8 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const _200: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _199: rs.Iter<rs.u8> = rs.iterTake(_200, 4);
 		const _201: (a0: rs.u8) => Named.Named = (_225: rs.u8): Named.Named => {
-			const b5: rs.u8 = _225;
-			return _196(b5 as rs.u16);
+			const b6: rs.u8 = _225;
+			return _196(b6 as rs.u16);
 		};
 		const _198: rs.Iter<Named.Named> = rs.iterMap(_199, _201);
 		const v3: rs.Vec<Named.Named> = rs.iterToVec(_198, undefined, 16, true);
@@ -1576,7 +1587,8 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		}
 		const iterS2: Named.Named[] = v3.items;
 		for (const _236 of iterS2) {
-			const _241: string = _236.name.v;
+			const _242: rs.String = _236.name;
+			const _241: string = _242.v;
 			harness_put(out, _241);
 			const _245: rs.u16 = _236.id;
 			const _244: Uint8Array = rs.u16ToBeBytes(_245);
@@ -1585,8 +1597,8 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const _249: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _248: rs.Iter<rs.u8> = rs.iterTake(_249, 3);
 		const _247: rs.Iter<rs.u16[]> = rs.iterMap(_248, (_226: rs.u8): rs.u16[] => {
-			const b6: rs.u8 = _226;
-			return [b6 as rs.u16, 0];
+			const b7: rs.u8 = _226;
+			return [b7 as rs.u16, 0];
 		});
 		const pairs: rs.Vec<rs.u16[]> = rs.iterToVec(_247, undefined, 4, true);
 		const _253: rs.u8 = rs.u8Rem(at(1), 7);
@@ -1659,9 +1671,11 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		}
 		const iterS3: [rs.u8, rs.u16][] = tuples.items;
 		for (const _349 of iterS3) {
-			const _355: rs.u8 = _349[0];
+			const a: rs.u8 = _349[0];
+			const b: rs.u16 = _349[1];
+			const _355: rs.u8 = a;
 			rs.byteVecPush(out, _355);
-			const _358: rs.u16 = _349[1];
+			const _358: rs.u16 = b;
 			const _357: Uint8Array = rs.u16ToBeBytes(_358);
 			rs.iterExtendBytes(out, rs.iterSlice(_357), undefined, true);
 		}
@@ -1838,8 +1852,8 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		rs.refRelease(_619);
 		const _623: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _622: rs.Iter<rs.u16> = rs.iterMap(_623, (_222: rs.u8): rs.u16 => {
-			const b4: rs.u8 = _222;
-			return b4 as rs.u16;
+			const b5: rs.u8 = _222;
+			return b5 as rs.u16;
 		});
 		const q2: rs.VecDeque<rs.u16> = rs.dequeFromVec(rs.iterToVec(_622, undefined, 2, true), 2) as rs.VecDeque<rs.u16>;
 		const _629: rs.u8 = at(5);
@@ -1851,8 +1865,8 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 	} else if (_12 === 4) {
 		const _643: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _642: rs.Iter<rs.u16> = rs.iterMap(_643, (_29: rs.u8): rs.u16 => {
-			const b2: rs.u8 = _29;
-			return b2 as rs.u16;
+			const b3: rs.u8 = _29;
+			return b3 as rs.u16;
 		});
 		const q3: rs.VecDeque<rs.u16> = rs.dequeFromVec(rs.iterToVec(_642, undefined, 2, true), 2) as rs.VecDeque<rs.u16>;
 		const _646: rs.u8 = at(0);
@@ -1919,7 +1933,8 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 			if (_724 === rs.DONE) {
 				break;
 			}
-			const _729: string = _724.name.v;
+			const _730: rs.String = _724.name;
+			const _729: string = _730.v;
 			harness_put(out, _729);
 		}
 		const _733: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
@@ -1984,8 +1999,8 @@ export function resizes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const _828: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _827: rs.Iter<rs.u8> = rs.iterTake(_828, 4);
 		const _826: rs.Iter<rs.u16[]> = rs.iterMap(_827, (_25: rs.u8): rs.u16[] => {
-			const b: rs.u8 = _25;
-			return [b as rs.u16, 0];
+			const b2: rs.u8 = _25;
+			return [b2 as rs.u16, 0];
 		});
 		const pairs2: rs.VecDeque<rs.u16[]> = rs.dequeFromVec(rs.iterToVec(_826, undefined, 4, true), 4) as rs.VecDeque<rs.u16[]>;
 		const _832: rs.u8 = rs.u8Rem(at(4), 7);
@@ -2228,8 +2243,8 @@ export function extracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const r: rs.Range<rs.usize> = within(_21, _24, _27);
 		const captured2 = tracked(224);
 		const it: rs.Iter<Tracked.Tracked> = rs.vecExtractIf(v, r, rs.closure((t5: Tracked.Tracked): boolean => {
-			const _174: rs.RefCell<rs.ByteVec> = captured2.log;
-			const _716: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_174);
+			const _175: rs.RefCell<rs.ByteVec> = captured2.log;
+			const _716: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_175);
 			const _812: Uint8Array = Uint8Array.of(225, t5.id);
 			rs.iterExtendBytes(_716.value, rs.iterSlice(_812), undefined, true);
 			rs.refMutRelease(_716);
@@ -2311,7 +2326,8 @@ export function extracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			if (_130 === rs.DONE) {
 				break;
 			}
-			const _135: string = _130.name.v;
+			const _136: rs.String = _130.name;
+			const _135: string = _136.v;
 			harness_put(out, _135);
 		}
 		const bytes: rs.ByteVec = rs.byteSliceToByteVec(data);
@@ -2659,7 +2675,8 @@ export function extracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		}
 		const iterS3: Named.Named[] = flat3.items;
 		for (const _616 of iterS3) {
-			const _621: string = _616.name.v;
+			const _622: rs.String = _616.name;
+			const _621: string = _622.v;
 			harness_put(out, _621);
 		}
 		const _625: rs.Iter<rs.ByteSlice> = rs.byteSliceChunksExact(data, 2);
@@ -2907,7 +2924,8 @@ export function extracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			if (_984 === rs.DONE) {
 				break;
 			}
-			const _989: string = _984.name.v;
+			const _990: rs.String = _984.name;
+			const _989: string = _990.v;
 			harness_put(out, _989);
 		}
 	}

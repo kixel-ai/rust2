@@ -47,8 +47,8 @@ export function run(self: Machine, n: rs.u8): rs.u8 {
 	}
 	if (self.state.tag === "Line") {
 		const seen: rs.u8 = peek(self);
-		const _16: rs.u8 = self.state._1.y & 0xff;
-		return _16 ^ seen;
+		const to2: Point.Point = self.state._1;
+		return (to2.y & 0xff) ^ seen;
 	}
 	const width: rs.u16 = self.state.width;
 	const _20: rs.u8 = self.state.height & 0xff;

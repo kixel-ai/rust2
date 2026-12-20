@@ -41,7 +41,7 @@ use crate::{
 	Session,
 	cache::{self, Inputs},
 	dedup::{self, Driver, Overlay},
-	exec::{Built, Ctx, Origin, Stamp, describe, files_digest, render, replay, warned},
+	exec::{Built, Ctx, Origin, Stamp, describe, files_digest, warned},
 	layout::{Layout, crate_name},
 	link::{self, Launch, Plan},
 	package::CrateType,
@@ -661,12 +661,20 @@ pub fn attempt(
 			action.spliced = true;
 			action.seed = previous.seed;
 			action.changes.clone_from(&previous.changes);
-			let warned = warned(&previous.edit.diagnostics)?;
+			// Only buffered messages were discarded with the first pass.
+			let warned = if session.diagnostic_format().buffered() {
+				context.replay(index, &previous.edit.diagnostics, context.mounts_for(unit))?
+			} else {
+				warned(&previous.edit.diagnostics)?
+			};
 			let time = previous.cpu_time;
 			splicer.pending.lock().expect("unpoisoned").push(previous);
 			(Origin::Spliced(time), warned)
 		} else {
-			(Origin::Kept, replay(&saved.diagnostics, context.mounts_for(unit))?)
+			(
+				Origin::Kept,
+				context.replay(index, &saved.diagnostics, context.mounts_for(unit))?,
+			)
 		};
 		return Ok(Some(Built {
 			files: stamp.files,
@@ -761,7 +769,7 @@ pub fn attempt(
 					start.elapsed()
 				);
 			}
-			replay(&finished.stderr, mounts)?;
+			context.replay(index, &finished.stderr, mounts)?;
 			Some(finished)
 		} else {
 			refused_cpu = finished.cpu_time;
@@ -793,7 +801,7 @@ pub fn attempt(
 		action.record_seed(incremental);
 		let start = Instant::now();
 		let mut finished = process::run(&invocation, &context.jobserver, mounts, |line| {
-			render(line, mounts);
+			context.render(index, line, mounts);
 		})?;
 		finished.cpu_time += refused_cpu;
 		if session.verbose {
@@ -822,6 +830,9 @@ pub fn attempt(
 	let mut names = edit
 		.inputs
 		.dep_info(&fs::read_to_string(dep_info)?, &edit.invocation.cwd, mounts)?;
+	// A cut reads only ancestors, and incremental rustc can reuse queries without
+	// repeating their filesystem probes. Reobserve the baseline inputs too.
+	names.extend(stamp.inputs.0.keys().cloned());
 	if !edit.inputs.compiler_reads(
 		finished.reads,
 		&mut names,
@@ -832,10 +843,6 @@ pub fn attempt(
 			aside.put_back()?;
 		}
 		return refuse("its compiler reads could not be traced");
-	}
-	// A cut reads only ancestors. Any other baseline input invalidates the splice too.
-	if aside.is_none() {
-		names.extend(stamp.inputs.0.keys().cloned());
 	}
 	names.insert("location".into());
 	let Some(inputs) = edit.inputs.observe(names, started)? else {

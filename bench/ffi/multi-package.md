@@ -254,29 +254,65 @@ This checks those APIs, not a glob export of every media item.
 
 ### Generated release archives
 
-On mini, the four-crate facade above produced one Go module of 92,065,173 bytes
-zipped and 417,973,419 bytes unpacked (398.6 MiB). Keep the single module below
-the 450 MiB budget. The zip included all eight archives, the generated packages
-and the runtime. Run the release builder on each triple in \`GO_TARGETS\`, then
-\`go_modules\` on their combined output. Measure the zip length and the sum of
-\`ZipInfo.file_size\` for every entry. This measurement used Rust 1.98.1, except
+The four-crate single-module control on mini produced 92,065,173 bytes zipped
+and 417,973,419 bytes unpacked (398.6 MiB). The zip included all eight archives,
+the generated packages and the runtime. Current releases emit one binding module
+and one archive module per target. Run the release builder on each triple in
+`GO_TARGETS`, then `go_modules` on their combined output. Measure the zip length
+and the sum of `ZipInfo.file_size` for every returned module separately. The control used Rust 1.98.1, except
 for Windows GNU, which used the extractor's pinned nightly with GNU dlltool to
 match the staged link flags. The non-Apple targets were cross-compiled on macOS.
 
-Check the external definitions with \`llvm-nm -g --no-llvm-bc -P\` after
-\`go_library\`. All eight retained the 610 C symbols. On the seven targets that
+Check the external definitions with `llvm-nm -g --no-llvm-bc -P` after
+`go_library`. All eight retained the 610 C symbols. On the seven targets that
 isolate symbols every other external definition had the private digest prefix.
-The Windows GNU archive retains its import names. \`consume_go\` vetted the module
-and ran a macOS arm64 consumer calling \`net.RateFromKbps(96).AsBps()\`.
+The Windows GNU archive retains its import names. `consume_go` vetted the module
+and ran a macOS arm64 consumer calling `net.RateFromKbps(96).AsBps()`.
 
-The small probe above understates what the generated bindings retain. Link
-\`moq_net_Rate_from_kbps\` and \`moq_net_Rate_as_bps\` with \`-Wl,-dead_strip,-map,link.map\`
-against the macOS static library from \`c_archive\` and the iOS device archive
-from \`staticlib\`. With ThinLTO and 16 codegen units both link maps still had
-66 live Wels assembly symbols, with no kodecs-opus symbols or audio or video
-entry points. The macOS archive also passed the two link orders beside a Rust
-1.96.0 static library. The sizes above for the three-function probe apply
-only to that probe.
+The three-function probe misses a dependency in the full generated bindings.
+On Apple Silicon, run these commands in the dev shell after `just ffi standin`,
+with Xcode, both Rust targets and [the release tools](release-lto.md) available.
+As in `apple-size.sh`, set `IOS_STD` to the stable iOS standard library prefix
+when it lives outside the toolchain. Extraction also needs the nightly iOS std.
+
+```sh
+quest gate bash bench/ffi/media.sh --target aarch64-apple-darwin --target aarch64-apple-ios
+quest gate python3 bench/ffi/apple_media.py
+```
+
+The probe takes the macOS arm64 static library from `c_archive` and the iOS
+device library from `staticlib` after symbol isolation. Both use ThinLTO with
+16 codegen units. It links two C callers per archive with `-Wl,-dead_strip`,
+counts live symbols and bytes before the dead-stripped rows in each map, and
+runs both callers on macOS. One checks that 96 kbps converts to 96,000 bps.
+The other encodes a gray frame with OpenH264 and PCM with kodecs-opus and
+compares both encoded packets with native Rust.
+
+On mini (Rust 1.98.1, Xcode 27.2), five alternating links of the same archive
+before and after marking the assembly gave these stripped net-only sizes in
+bytes. Both links wrote `sizes` because the macOS signature includes the name.
+
+| Target | Before | After | Saved |
+|---|---:|---:|---:|
+| macOS arm64 | 57,240 | 16,840 | 40,400 |
+| iOS arm64 | 73,168 | 33,000 | 40,168 |
+
+On both targets the original maps had 66 live Wels symbols (17,068 bytes)
+and 42,756 bytes across their NEON members including local labels. Both
+counts fell to zero. Opus and media entry points stayed at zero. Both media
+callers kept all 42,756 assembly bytes and both entry points. The macOS
+caller matched the native 270-byte H.264 and 422-byte Opus packets. The iOS
+caller was link-tested only.
+
+On the original macOS link, add `-Wl,-why_load,-why_live,_WelsCopy8x8_AArch64_neon`
+before symbol isolation. `moq_net_Rate_as_bps` pulls in a codegen unit that
+also contains video configuration code. Relocations in dead functions pull in
+the encoder and eventually a reference to `_WelsCopy16x16NotAligned_AArch64_neon`
+extracts `copy_mb_aarch64_neon.o`. The linker reports `dont-dead-strip` at the
+assembly itself. The NEON members in openh264-sys2 0.9.10 have no
+`MH_SUBSECTIONS_VIA_SYMBOLS`. The packager sets it and marks later text labels
+with `N_ALT_ENTRY` so that the linker can drop a whole member but cannot move
+a label away from its assembler-resolved branches or constants.
 
 **WASM modules keep what they export.** `wasm-ld` collects garbage, but every C function is a
 module export, and the web binding loads the module whole. A net-only module is the only way a
@@ -291,6 +327,40 @@ net-only page ships less. The stand-ins for `wasm32-wasip1`, release profile (fa
 So the web package needs at least two module variants, net-only and full. The TypeScript
 binding is already a module per type, so a bundler drops the TypeScript of unused crates by
 itself.
+
+### Two-variant Go archives
+
+The [mixed MoQ run](https://github.com/kixel-ai/rust2/actions/runs/50251848756)
+kept networking, Tokio and hang in both variants and made mux optional.
+It exported 8,313 `moq_` definitions per target against the four-crate
+control's 610. Both [control](https://github.com/kixel-ai/rust2/blob/7da31dc604616fd3c6458027106bb5e609df57cf/ffi/release/package.py)
+and [mixed](https://github.com/kixel-ai/rust2/blob/8ba7a71fa1f863d342317082832c5e883c67d771/ffi/release/package.py)
+ran the same private-name compaction except on Windows GNU.
+
+| Target | Archive bytes | Text bytes | Compacted definitions | Compacted name bytes |
+| --- | ---: | ---: | ---: | ---: |
+| android_amd64 | 79,377,900 | 31,740,415 | 825 | 17,019 |
+| android_arm64 | 76,348,068 | 25,942,228 | 823 | 16,971 |
+| darwin_amd64 | 75,872,912 | 40,127,976 | 75,912 | 1,676,072 |
+| darwin_arm64 | 74,447,416 | 32,907,488 | 75,600 | 1,668,896 |
+| ios_arm64 | 75,234,656 | 33,511,616 | 76,168 | 1,681,960 |
+| linux_amd64 | 79,032,088 | 31,771,262 | 823 | 16,977 |
+| linux_arm64 | 77,521,954 | 25,759,004 | 923 | 19,071 |
+| windows_amd64 | 53,802,154 | 31,847,475 | 0 | 0 |
+
+From each build artifact's `go/libmoq_*.a`, sum sections starting with
+`.text` or `__text` in `llvm-size -A -d`. In
+`llvm-nm -g --defined-only --no-llvm-bc -P`, count names matching
+`^[.][0-9a-f]{16}[.][0-9a-f]+$` and sum their lengths. These lengths
+exclude repeated references and archive indexes. Ignore leading underscores
+when counting `moq_` definitions.
+
+The eight compacted-build archives alone total 591,637,148 bytes, over the
+471,859,200-byte nightly budget even without the bindings. The whole module
+grew from 417,973,419 to 609,005,903 bytes. The different exports prevent
+attributing the increase to LTO alone. Splitting puts each archive under
+its own cap. These pre-split numbers do not measure the vendor tree after
+removing compaction.
 
 ## The shared `rs` package
 

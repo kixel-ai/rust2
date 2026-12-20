@@ -1094,11 +1094,51 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		(1..=self.mir.arg_count).contains(&local.as_usize())
 	}
 
+	/// TypeScript forgets a field's narrowing inside a callback. Keep the shared
+	/// borrow where the guard applies, even when its only use would fold into a tuple.
+	/// A mutable borrow must still write through to the original place.
+	fn narrowed_shared_borrow(&self, local: Local) -> bool {
+		let Some(Rvalue::Ref(_, mir::BorrowKind::Shared, from)) = self.def_rvalue(local) else {
+			return false;
+		};
+		let mut place = *from;
+		for _ in 0..self.mir.local_decls.len() {
+			place = self.through_boxes(place);
+			let root = place.local;
+			if place.iter_projections().any(|(base, elem)| {
+				matches!(elem, mir::ProjectionElem::Downcast(..))
+					&& base.ty(&self.mir.local_decls, self.tcx).ty.is_enum()
+					&& !(base.projection.is_empty() && self.is_arg(root) && self.defs[root] == 0 && !self.mutated[root])
+			}) {
+				return true;
+			}
+			// An owned move already captured its payload. Only a dereference can
+			// still name the original place through a reference.
+			let [mir::ProjectionElem::Deref, rest @ ..] = place.projection.as_slice() else {
+				break;
+			};
+			if self.is_arg(root) || self.defs[root] != 1 || !self.mir.local_decls[root].ty.is_ref() {
+				break;
+			}
+			place = match self.def_rvalue(root) {
+				Some(Rvalue::Ref(_, _, p)) => p.project_deeper(rest, self.tcx),
+				Some(Rvalue::Use(Operand::Copy(p) | Operand::Move(p), _) | Rvalue::CopyForDeref(p)) => {
+					p.project_deeper(place.projection, self.tcx)
+				}
+				_ => break,
+			};
+		}
+		false
+	}
+
 	/// Whether `local` is a reference assigned once from a place that stays put, which
 	/// every read can read in its place, or a box's pointer, which is the box in JS.
 	fn alias(&self, local: Local) -> bool {
 		let mir = self.mir;
 		if self.is_arg(local) || self.defs[local] != 1 || self.borrowed[local] {
+			return false;
+		}
+		if self.narrowed_shared_borrow(local) {
 			return false;
 		}
 		let Some(rvalue) = self.def_rvalue(local) else {
@@ -2011,6 +2051,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			&& self.uses[local] == 1
 			&& !self.borrowed[local]
 			&& !self.is_arg(local)
+			&& !self.narrowed_shared_borrow(local)
 	}
 
 	/// Whether the aggregate assigned to `local` is read by its fields as its operands: it
@@ -4016,102 +4057,139 @@ fn strip_assignments(stmts: &mut Vec<Stmt>, unread: &FxHashSet<String>) {
 	stmts.retain(|s| !matches!(&s.kind, StmtKind::Expr(e) if inert(e)));
 }
 
-/// Declare each variable declared up front at the assignment that first names it, where
-/// everything else that names it follows in the same block: no path reaches those without
-/// passing the assignment. `const` if nothing assigns it again. Those `widened` keep
-/// the type their value was given.
+struct Declaration {
+	ty: Type,
+	uses: usize,
+	writes: usize,
+	seen: usize,
+}
+
+/// Count all locals together. A declaration can move to an assignment only if
+/// it is the first use and its block contains every subsequent use.
 fn declare_in_place(stmts: &mut Vec<Stmt>, widened: &FxHashSet<String>) {
-	let declared: Vec<(String, Type)> = stmts
+	let mut locals: FxHashMap<_, _> = stmts
 		.iter()
 		.filter_map(|s| match &s.kind {
-			StmtKind::Declare { name, ty } => Some((name.clone(), ty.clone())),
+			StmtKind::Declare { name, ty } => Some((
+				name.clone(),
+				Declaration {
+					ty: ty.clone(),
+					uses: 0,
+					writes: 0,
+					seen: 0,
+				},
+			)),
 			_ => None,
 		})
 		.collect();
-	for (name, ty) in declared {
-		let total = list_names(stmts, &name);
-		let mut writes = 0;
-		stmts
-			.iter()
-			.for_each(|s| visit_stmt(s, &mut |e| writes += writes_of(e, &name)));
-		let widened = widened.contains(&name);
-		if total > 0 && place_declaration(stmts, &name, &ty, total, writes > 1, widened) {
-			stmts.retain(|s| !matches!(&s.kind, StmtKind::Declare { name: n, .. } if *n == name));
-		}
+	if locals.is_empty() {
+		return;
 	}
+	for stmt in stmts.iter() {
+		visit_stmt(stmt, &mut |e| {
+			visit_expr(e, &mut |e| match e {
+				Expr::Ident(name) => {
+					if let Some(local) = locals.get_mut(name) {
+						local.uses += 1;
+					}
+				}
+				Expr::Assign(target, _) | Expr::Postfix(target, _) => {
+					if let Some(local) = assigned_name(target).and_then(|name| locals.get_mut(name)) {
+						local.writes += 1;
+					}
+				}
+				_ => {}
+			})
+		});
+	}
+	place_declarations(stmts, &mut locals, widened);
+	stmts.retain(|s| match &s.kind {
+		StmtKind::Declare { name, .. } => locals.contains_key(name),
+		_ => true,
+	});
 }
 
-/// Turn the statement that first names `name` into its declaration, if it assigns it and
-/// all `total` statements naming it follow in its block. A `widened` value keeps its
-/// `as`, which then types the variable.
-fn place_declaration(stmts: &mut [Stmt], name: &str, ty: &Type, total: usize, mutable: bool, widened: bool) -> bool {
-	let Some(i) = stmts.iter().position(|s| stmt_names(s, name) > 0) else {
-		return false;
+/// Consider only direct assignments. At block exit, a candidate still missing
+/// uses would hide the variable from a later statement outside this block.
+fn place_declarations(stmts: &mut [Stmt], locals: &mut FxHashMap<String, Declaration>, widened: &FxHashSet<String>) {
+	let see = |expr: &Expr, locals: &mut FxHashMap<String, Declaration>| {
+		visit_expr(expr, &mut |e| {
+			if let Expr::Ident(name) = e
+				&& let Some(local) = locals.get_mut(name)
+			{
+				local.seen += 1;
+			}
+		});
 	};
-	let assigns = matches!(&stmts[i].kind, StmtKind::Expr(Expr::Assign(target, value))
-		if matches!(&**target, Expr::Ident(n) if n == name) && expr_names(value, name) == 0);
-	if assigns {
-		if list_names(&stmts[i..], name) != total {
-			return false;
+	let mut candidates = Vec::new();
+	for (i, stmt) in stmts.iter_mut().enumerate() {
+		match &mut stmt.kind {
+			StmtKind::If { cond, then, els } => {
+				see(cond, locals);
+				place_declarations(then, locals, widened);
+				place_declarations(els, locals, widened);
+			}
+			StmtKind::While { cond: e, body, .. } | StmtKind::ForOf { iter: e, body, .. } => {
+				see(e, locals);
+				place_declarations(body, locals, widened);
+			}
+			StmtKind::Block { body, .. } => place_declarations(body, locals, widened),
+			StmtKind::Switch {
+				disc, cases, default, ..
+			} => {
+				see(disc, locals);
+				for (value, body) in cases {
+					see(value, locals);
+					place_declarations(body, locals, widened);
+				}
+				place_declarations(default, locals, widened);
+			}
+			StmtKind::Expr(Expr::Assign(target, value)) => {
+				// A self-read on the right also prevents moving the declaration.
+				see(value, locals);
+				if let Expr::Ident(name) = &**target
+					&& locals.get(name).is_some_and(|local| local.seen == 0)
+				{
+					candidates.push((i, name.clone()));
+				}
+				see(target, locals);
+			}
+			_ => visit_stmt(stmt, &mut |e| see(e, locals)),
 		}
+	}
+	for (i, name) in candidates {
+		let local = &locals[&name];
+		if local.seen != local.uses {
+			continue;
+		}
+		let Declaration { ty, writes, .. } = locals.remove(&name).unwrap();
+		let mutable = writes > 1;
+		let widened = widened.contains(&name);
 		let StmtKind::Expr(Expr::Assign(_, value)) = std::mem::replace(&mut stmts[i].kind, StmtKind::Break(None))
 		else {
-			unreachable!("checked above")
+			unreachable!("candidate assignment")
 		};
 		stmts[i].kind = match *value {
-			Expr::As(_, ref t) if widened && t == ty => StmtKind::decl(mutable, name, None, Some(*value)),
+			Expr::As(_, ref t) if widened && *t == ty => StmtKind::decl(mutable, name, None, Some(*value)),
 			value if widened => StmtKind::Decl {
 				mutable,
-				name: name.into(),
-				ty: Some(ty.clone()),
+				name,
+				ty: Some(ty),
 				init: Some(value),
 			},
-			value => StmtKind::decl(mutable, name, Some(ty.clone()), Some(value)),
+			value => StmtKind::decl(mutable, name, Some(ty), Some(value)),
 		};
-		return true;
-	}
-	// Else everything naming it must be in one block of this statement.
-	if stmt_names(&stmts[i], name) != total {
-		return false;
-	}
-	let place = |body: &mut Vec<Stmt>| {
-		list_names(body, name) == total && place_declaration(body, name, ty, total, mutable, widened)
-	};
-	match &mut stmts[i].kind {
-		StmtKind::If { then, els, .. } => place(then) || place(els),
-		StmtKind::While { body, .. } | StmtKind::ForOf { body, .. } | StmtKind::Block { body, .. } => place(body),
-		StmtKind::Switch { cases, default, .. } => cases.iter_mut().any(|(_, body)| place(body)) || place(default),
-		_ => false,
 	}
 }
 
 /// How many times the statements name `name`, read or assigned.
 pub(super) fn list_names(stmts: &[Stmt], name: &str) -> usize {
-	stmts.iter().map(|s| stmt_names(s, name)).sum()
-}
-
-fn stmt_names(stmt: &Stmt, name: &str) -> usize {
 	let mut n = 0;
-	visit_stmt(stmt, &mut |e| n += expr_names(e, name));
-	n
-}
-
-fn expr_names(e: &Expr, name: &str) -> usize {
-	let mut n = 0;
-	visit_expr(e, &mut |e| n += matches!(e, Expr::Ident(i) if i == name) as usize);
-	n
-}
-
-/// How many times `e` itself assigns `name`.
-fn writes_of(e: &Expr, name: &str) -> usize {
-	let mut n = 0;
-	visit_expr(e, &mut |e| {
-		if let Expr::Assign(target, _) | Expr::Postfix(target, _) = e
-			&& assigned_name(target) == Some(name)
-		{
-			n += 1;
-		}
-	});
+	for stmt in stmts {
+		visit_stmt(stmt, &mut |e| {
+			visit_expr(e, &mut |e| n += matches!(e, Expr::Ident(i) if i == name) as usize)
+		});
+	}
 	n
 }
 

@@ -6,11 +6,13 @@ import * as Point from "./shapes.Point.ts";
 
 export function fmt$fmt_Debug_shapes_Point_u8(self: Either<Point.Point, rs.u8>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Left") {
-		const _6: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(self._0, f);
+		const __self0: Point.Point = self._0;
+		const _6: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(__self0, f);
 		return rs.fmtDebugFields(f, "Left", [_6]);
 	}
 	if (self.tag === "Right") {
-		const _10: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.value, f);
+		const __self02: rs.u8 = self.value;
+		const _10: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(__self02, f);
 		return rs.fmtDebugFields(f, "Right value", [_10]);
 	}
 	return rs.fmtWriteStr(f, "Neither");
@@ -18,11 +20,13 @@ export function fmt$fmt_Debug_shapes_Point_u8(self: Either<Point.Point, rs.u8>, 
 
 export function fmt$fmt_Debug_u8_shapes_Point(self: Either<rs.u8, Point.Point>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Left") {
-		const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+		const __self0: rs.u8 = self._0;
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(__self0, f);
 		return rs.fmtDebugFields(f, "Left", [_6]);
 	}
 	if (self.tag === "Right") {
-		const _10: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(self.value, f);
+		const __self02: Point.Point = self.value;
+		const _10: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(__self02, f);
 		return rs.fmtDebugFields(f, "Right value", [_10]);
 	}
 	return rs.fmtWriteStr(f, "Neither");
@@ -30,11 +34,13 @@ export function fmt$fmt_Debug_u8_shapes_Point(self: Either<rs.u8, Point.Point>, 
 
 export function fmt$fmt_Debug_u8_u16(self: Either<rs.u8, rs.u16>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Left") {
-		const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+		const __self0: rs.u8 = self._0;
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(__self0, f);
 		return rs.fmtDebugFields(f, "Left", [_6]);
 	}
 	if (self.tag === "Right") {
-		const _10: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self.value, f);
+		const __self02: rs.u16 = self.value;
+		const _10: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(__self02, f);
 		return rs.fmtDebugFields(f, "Right value", [_10]);
 	}
 	return rs.fmtWriteStr(f, "Neither");

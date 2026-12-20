@@ -81,7 +81,8 @@ jobs:
       # moq's wasm32 stand-in, which leaves moq-tokio out, as no wasm32 target builds it.
       web-manifest-path: ffi/.work/moq-ffi-web/Cargo.toml
       scope: kixel-ai
-      # Under the export's own module, `moq`, which moq.go imports.
+      # A dotted module path is required for GOPROXY. The consumer rewrites moq/ imports in its check.
+      go-module: moq.dev/moq-ffi
       go-check: ffi/moq/moq.go
       # moq's own namespace, as it stands in for dev.moq:moq-ffi: its Maven repository,
       # version 0.0.0, is the bundle moq's Central Portal validates (ffi/release/central.sh).

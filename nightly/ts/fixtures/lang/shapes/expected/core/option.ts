@@ -327,18 +327,20 @@ export function andThen$1euhlro(self: rs.u8 | undefined, f: (a0: rs.u8) => rs.u8
 	return f(x);
 }
 
-export function clone$14vwxlf(self: rs.Vec<rs.u16> | undefined): rs.Vec<rs.u16> | undefined {
+export function clone$0q9ulmj(self: rs.Vec<rs.u16> | undefined): rs.Vec<rs.u16> | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.vecFrom(self.items.slice());
+	const x: rs.Vec<rs.u16> = self;
+	return rs.vecFrom(x.items.slice());
 }
 
-export function clone$0e53k5z(self: rs.ByteVec | undefined): rs.ByteVec | undefined {
+export function clone$1krcx2f(self: rs.ByteVec | undefined): rs.ByteVec | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.byteVecFrom(rs.byteVecView(self));
+	const x: rs.ByteVec = self;
+	return rs.byteVecFrom(rs.byteVecView(x));
 }
 
 //# sourceMappingURL=option.ts.map

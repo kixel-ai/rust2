@@ -96,6 +96,14 @@ struct Selection<'a> {
 	#[serde(skip)]
 	vango: Option<(&'a str, &'a str)>,
 }
+
+#[derive(serde::Serialize)]
+struct VmToolchain {
+	protocol: u32,
+	rustc: PathBuf,
+	sysroot: PathBuf,
+	rustc_version: String,
+}
 impl Selection<'_> {
 	fn matches(&self, name: &str) -> bool {
 		(self.include.is_empty() || self.include.iter().any(|s| name.contains(s)))
@@ -114,8 +122,24 @@ fn cli(args: &[String]) -> Result<ExitCode> {
 	let mode = match command {
 		Some("--print-mir-toolchain") if args.len() == 0 => {
 			let rustc = launch::Toolchain::resolve("rust2-vm")?.bin("rustc");
+			let version = Command::new(&rustc).arg("-vV").output()?;
+			if !version.status.success() {
+				return Err("rustc -vV failed".into());
+			}
+			let linked = Command::new(env::current_exe()?).arg("-vV").output()?;
+			if !linked.status.success() || linked.stdout != version.stdout {
+				return Err("rust2-vm is linked to a different rustc than its RUST2_TOOLCHAIN".into());
+			}
 			let root = launch::sysroot::test_sysroot("rust2-vm", host_tuple())?;
-			println!("{}", serde_json::to_string(&(rustc, root))?);
+			println!(
+				"{}",
+				serde_json::to_string(&VmToolchain {
+					protocol: 1,
+					rustc,
+					sysroot: root,
+					rustc_version: String::from_utf8(version.stdout)?,
+				})?
+			);
 			return Ok(ExitCode::SUCCESS);
 		}
 		Some("test") => Mode::Test,

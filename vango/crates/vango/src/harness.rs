@@ -595,7 +595,12 @@ fn prepare<'a>(
 			.iter()
 			.map(|(k, v)| (OsString::from(k), OsString::from(v))),
 	);
-	for key in ["VANGO_SUMMARY_DIR", "VANGO_EVENTS", "VANGO_NATIVE_FORMAT"] {
+	for key in [
+		"VANGO_SUMMARY_DIR",
+		"VANGO_EVENTS",
+		"VANGO_NATIVE_FORMAT",
+		crate::mir::VM_ENV,
+	] {
 		environment.remove(std::ffi::OsStr::new(key));
 	}
 	environment.insert(
@@ -645,7 +650,11 @@ fn prepare<'a>(
 		slow_timeout: options.slow_timeout,
 		retries: options.retries,
 		label: unit.target.name.clone(),
-		adapted: outputs.layouts.get(unit.kind).adapter.is_some(),
+		adapted: outputs
+			.layouts
+			.get(unit.kind)
+			.adapters
+			.contains_key(&unit.profile.panic),
 		environment,
 	})
 }

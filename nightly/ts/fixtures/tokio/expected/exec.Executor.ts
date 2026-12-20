@@ -298,10 +298,12 @@ export function run(self: Executor): void {
 				const at = rs.idx(self.tasks.items, id);
 				const _20: exec_Task.Task | undefined = self.tasks.items[at];
 				if (_20 !== undefined) {
-					const _26: Flag.Flag = _20.flag.value;
+					const _27: rs.Arc<Flag.Flag> = _20.flag;
+					const _26: Flag.Flag = _27.value;
 					if (rs.atomicSwap(_26._0, false, 0)) {
 						polled = true;
-						const cx: rs.Context = _20.waker;
+						const _30: rs.Waker = _20.waker;
+						const cx: rs.Context = _30;
 						const _32: rs.Future<rs.String> = _20.future;
 						const _31: rs.Poll<rs.String> = _32.poll(cx);
 						if (_31 !== rs.Pending) {

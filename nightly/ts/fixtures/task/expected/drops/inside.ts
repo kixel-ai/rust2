@@ -181,7 +181,8 @@ export function inside(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			if (_298 === rs.DONE) {
 				break;
 			}
-			Guard.note(_298[1], "ranged");
+			const _303: Guard.Guard = _298[1];
+			Guard.note(_303, "ranged");
 		}
 		const set: rs.BTreeSet<rs.usize> = rs.btreeExtendKeys(rs.btreeNew(rs.cmp) as rs.BTreeSet<rs.usize>, new rs.Range(0, 5), true, undefined, undefined, 4, true);
 		const _316: Spent.Spent = new Spent.Spent(guard(4), 3, 5);

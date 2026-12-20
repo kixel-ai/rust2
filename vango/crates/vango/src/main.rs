@@ -10,6 +10,7 @@ mod foreign;
 mod harness;
 mod layout;
 mod link;
+mod message;
 mod mir;
 mod process;
 mod profile;
@@ -155,6 +156,9 @@ enum Command {
 
 #[derive(Args)]
 struct Common {
+	/// Render diagnostics using Cargo's message protocol.
+	#[arg(long, value_enum, value_delimiter = ',')]
+	message_format: Vec<message::OptionName>,
 	#[command(flatten)]
 	targets: targets::Targets,
 	#[arg(long, requires = "workspace", value_name = "SPEC")]
@@ -233,6 +237,7 @@ pub struct Session {
 	pub profile_dir: String,
 	pub jobs: usize,
 	pub verbose: bool,
+	message_format: message::Format,
 }
 
 fn main() -> ExitCode {
@@ -297,6 +302,10 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 			args,
 		} => {
 			anyhow::ensure!(
+				!(options.vm.enabled() && !common.message_format.is_empty()),
+				"--message-format is unsupported with --mir"
+			);
+			anyhow::ensure!(
 				options.vm.enabled() || filter.len() <= 1,
 				"pass additional native test filters after --"
 			);
@@ -346,6 +355,10 @@ fn run(cli: Cli, producer: bool) -> Result<ExitCode> {
 			result
 		}
 		Command::Units { common, of } => {
+			anyhow::ensure!(
+				common.message_format.is_empty(),
+				"--message-format is unsupported with `units`"
+			);
 			let command = match of.as_str() {
 				"build" => UnitCommand::Build,
 				"check" => UnitCommand::Check,
@@ -400,6 +413,7 @@ fn execute(
 }
 
 fn load(common: &Common, command: UnitCommand, policy: Policy<'_>) -> Result<Session> {
+	let message_format = message::Format::parse(&common.message_format)?;
 	let cwd = env::current_dir()?;
 	let mut config = Config::load(&cwd)?;
 	if let Some(dir) = &common.target_dir {
@@ -559,6 +573,7 @@ fn load(common: &Common, command: UnitCommand, policy: Policy<'_>) -> Result<Ses
 		profile_dir,
 		jobs,
 		verbose: common.verbose,
+		message_format,
 	})
 }
 

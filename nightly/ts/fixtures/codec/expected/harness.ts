@@ -136,8 +136,9 @@ export function decodeError(out: rs.ByteVec, err: DecodeError.DecodeError): void
 	} else if (err.tag === "InvalidString") {
 		rs.byteVecPush(out, 2);
 	} else if (err.tag === "InvalidMessage") {
+		const id: rs.u64 = err._0;
 		rs.byteVecPush(out, 3);
-		const _8: rs.u64 = err._0;
+		const _8: rs.u64 = id;
 		putU64(out, _8);
 	} else if (err.tag === "InvalidSubscribeLocation") {
 		rs.byteVecPush(out, 4);
@@ -150,10 +151,12 @@ export function decodeError(out: rs.ByteVec, err: DecodeError.DecodeError): void
 	} else if (err.tag === "ExpectedEnd") {
 		rs.byteVecPush(out, 8);
 	} else if (err.tag === "MessageTooLarge") {
+		const size: rs.usize = err.size;
+		const max: rs.usize = err.max;
 		rs.byteVecPush(out, 9);
-		const _13: rs.usize = err.size;
+		const _13: rs.usize = size;
 		putUsize(out, _13);
-		const _15: rs.usize = err.max;
+		const _15: rs.usize = max;
 		putUsize(out, _15);
 	} else if (err.tag === "ExpectedData") {
 		rs.byteVecPush(out, 10);

@@ -3,7 +3,7 @@
 import * as rs from "../../rs.ts";
 import { drop$tuple2_tokio_sync_mpsc_unbounded_UnboundedReceiver_T_recv_closure0_web_codecs_EncodedFrame_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_web_codecs_Error as lib_drop$tuple2_tokio_sync_mpsc_unbounded_UnboundedReceiver_T_recv_closure0_web_codecs_EncodedFrame_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_web_codecs_Error, drop$wasm_bindgen_futures_JsFuture_js_sys_Undefined as lib_drop$wasm_bindgen_futures_JsFuture_js_sys_Undefined, drop$wasm_bindgen_futures_JsFuture_web_sys_VideoEncoderSupport as lib_drop$wasm_bindgen_futures_JsFuture_web_sys_VideoEncoderSupport } from "../../lib.ts";
 import { unwrapOr$121j18u as option_unwrapOr$121j18u } from "../../core/option.ts";
-import { err$1ysau7k, clone$0m325qs as result_clone$0m325qs } from "../../core/result.ts";
+import { err$1ysau7k, clone$1hiepjq as result_clone$1hiepjq } from "../../core/result.ts";
 import * as JsFuture from "../../js_sys/futures.JsFuture.ts";
 import type * as watch_error_RecvError from "../../tokio/sync/watch/error.RecvError.ts";
 import { uncheckedInto$wasm_bindgen_JsCast_web_sys_VideoEncoderSupport_web_sys_VideoEncoderSupport } from "../../wasm_bindgen/cast.ts";
@@ -125,7 +125,8 @@ export function from$convert_From_ref_web_codecs_VideoEncoderConfig_web_sys_Vide
 		undefined;
 	}
 	if (this_.scalabilityMode !== undefined) {
-		const _41: string = this_.scalabilityMode.v;
+		const value5: rs.String = this_.scalabilityMode;
+		const _41: string = value5.v;
 		rs.jsAny(config).scalabilityMode = _41;
 		undefined;
 		return config;
@@ -273,7 +274,7 @@ export class frameFuture$web_codecs_VideoEncoded {
 					const _46: VideoEncoded.VideoEncoded = this.#self;
 					const _35: rs.WatchRef<rs.Result<undefined, web_codecs_error_Error.Error>> = rs.watchBorrow(_46.closed);
 					const _33: rs.Result<undefined, web_codecs_error_Error.Error> = _35.value;
-					const _32: rs.Result<undefined, web_codecs_error_Error.Error> = result_clone$0m325qs(_33);
+					const _32: rs.Result<undefined, web_codecs_error_Error.Error> = result_clone$1hiepjq(_33);
 					const _31: web_codecs_error_Error.Error | undefined = err$1ysau7k(_32);
 					_41 = rs.Err(rs.optionUnwrap(_31));
 					_35[Symbol.dispose]();

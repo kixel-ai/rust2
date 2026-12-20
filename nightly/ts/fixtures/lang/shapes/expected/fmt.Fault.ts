@@ -9,15 +9,18 @@ export function fmt$fmt_Debug(self: Fault, f: rs.Formatter): rs.Result<undefined
 		return rs.fmtWriteStr(f, "Short");
 	}
 	if (self.tag === "Code") {
-		const _7: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self._0, f);
+		const __self0: rs.u16 = self._0;
+		const _7: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(__self0, f);
 		return rs.fmtDebugFields(f, "Code", [_7]);
 	}
 	if (self.tag === "TooLarge") {
-		const _12: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(self.size, f);
-		const _13: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(self.max, f);
-		return rs.fmtDebugFields(f, "TooLarge size max", [_12, _13]);
+		const __self02: rs.usize = self.size;
+		const __self1: rs.usize = self.max;
+		const _13: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(__self1, f);
+		return rs.fmtDebugFields(f, "TooLarge size max", [(f: rs.Formatter) => rs.usizeDebug(__self02, f), _13]);
 	}
-	const _17: rs.Fmt = (f: rs.Formatter) => Pair.fmt$fmt_Debug(self._0, f);
+	const __self03: Pair.Pair = self._0;
+	const _17: rs.Fmt = (f: rs.Formatter) => Pair.fmt$fmt_Debug(__self03, f);
 	return rs.fmtDebugFields(f, "At", [_17]);
 }
 
@@ -36,19 +39,19 @@ export function fmt$fmt_Display(self: Fault, f: rs.Formatter): rs.Result<undefin
 		return rs.fmtPad(f, "short buffer");
 	}
 	if (self.tag === "Code") {
-		const arg4 = self._0;
-		const args9 = [(f: rs.Formatter) => rs.u16LowerHex(arg4, f)];
+		const code: rs.u16 = self._0;
+		const args9 = [(f: rs.Formatter) => rs.u16LowerHex(code, f)];
 		return rs.fmtWriteFmt(f, ["code=", rs.fmtSpec({ alternate: true, zero: true, width: 6 }, args9[0])]);
 	}
 	if (self.tag === "TooLarge") {
-		const arg2 = self.size;
-		const _20: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(arg2, f);
-		const arg3 = self.max;
-		const args8 = [_20, (f: rs.Formatter) => rs.usizeDisplay(arg3, f)];
+		const size: rs.usize = self.size;
+		const max: rs.usize = self.max;
+		const _20: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(size, f);
+		const args8 = [_20, (f: rs.Formatter) => rs.usizeDisplay(max, f)];
 		return rs.fmtWriteFmt(f, [args8[0], " bytes exceeds the ", args8[1], " byte limit"]);
 	}
-	const arg = self._0;
-	const args7 = [(f: rs.Formatter) => Pair.fmt$fmt_Debug(arg, f)];
+	const pair: Pair.Pair = self._0;
+	const args7 = [(f: rs.Formatter) => Pair.fmt$fmt_Debug(pair, f)];
 	return rs.fmtWriteFmt(f, ["at ", args7[0]]);
 }
 

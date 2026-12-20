@@ -1,7 +1,7 @@
 # Binding releases
 
 A crate's [rust2-ffi](/ffi/README.md) export, released as Python wheels and an sdist, a Swift package,
-C and C++ archives, a Go module, a Kotlin library for desktop JVMs and Android on Maven
+C and C++ archives, Go modules, a Kotlin library for desktop JVMs and Android on Maven
 Central, and a web package on npm. Two halves, split where Cargo's knowledge ends:
 
 - **The builder**, [`bindings.yml`](/.github/workflows/bindings.yml) over `package.py`,
@@ -37,8 +37,9 @@ either, the lines that would are written commented out. Then, outside the reposi
 - create the mirror repository, install a GitHub App on it with contents write, and put its
   `APP_CLIENT_ID` and `APP_PRIVATE_KEY` in a `swift-mirror` environment that only release
   tags may deploy to;
-- serve the build's `<crate>-go` artifact, one module with its archives laid out as a GOPROXY serves them, from a
-  module proxy: on a host you control, a `go-import` tag of type `mod` names it, but Go
+- serve the build's `<crate>-go` artifact, the binding and all eight archive modules together, from a
+  module proxy: on a host you control, use one `go-import` tag of type `mod` for the
+  common prefix (the binding path without any trailing `/vN`). Go
   resolves a `github.com` path by git alone, so its consumers set `GOPROXY` to the proxy, then
   Go's default, `https://proxy.golang.org,direct`, which serves rust2-std's Go module. No
   job publishes it: a git mirror holds no library over GitHub's 100 MiB, and a proxy is the
@@ -144,7 +145,7 @@ requires the full library even if the default build contains the owning crate.
   the release version and the full build appends `.1`, including after a
   prerelease tag. The strict range `[V.0,V.1]` prefers the smaller build.
   A binding that needs the full build pins `[V.1]`.
-- Swift products, C and C++ headers, and packages within a single Go module
+- Swift products, C and C++ headers, and packages within the Go binding and its archive modules
   share one full static archive per target. When features split the family,
   Apple archives use ThinLTO to let ld64 remove optional codec data.
   See the [link measurements](/bench/ffi/multi-package.md#apple-codecs).
@@ -277,8 +278,12 @@ The individual package descriptions below cover the standalone layout.
    So its std and compiler-builtins, with unmangled symbols such as `rust_eh_personality`
    and `__addvdi3`, cannot clash with another Rust static library in the same program,
    built by any toolchain, nor with another version of its own. Each object keeps its
-   sections whole: a relocatable link would drop Mach-O's DWARF, and with `--gc-sections`
-   lld drops ELF's unwind tables. Each build checks it by linking one beside it, built by
+   sections whole. A relocatable link would drop Mach-O's DWARF, and with `--gc-sections`
+   lld drops ELF's unwind tables. On Apple arm64, the builder marks each OpenH264 NEON
+   assembly member as a single unit the linker can discard. A reference to any entry
+   keeps the whole text section, including its local branches and constants. See the
+   [generated archive probe](../../bench/ffi/multi-package.md#generated-release-archives).
+   Each build checks coexistence by linking another library beside it, built by
    a released stable toolchain two releases older (three from a nightly) without the
    crate's compiler flags, in either order, and running the program where the host can:
    one the same toolchain built would link even unhidden, since the linker takes std's
@@ -286,7 +291,8 @@ The individual package descriptions below cover the standalone layout.
    COFF has no visibility, and the members `dlltool` makes for raw-dylib imports must keep
    their names. A C program with two Rust static libraries there links the DLL instead.
 8. Go: the export's packages at the module path and `v<version>`, with the major
-   version's `/vN` suffix checked. The runtime's `#cgo` line for each target links
+   version's `/vN` suffix checked. The runtime imports one archive package under the
+   target's build constraint. Its `#cgo` line links
    `lib<prefix>_<goos>_<goarch>.a` for `linux/amd64` and `linux/arm64` (built against
    glibc 2.28), `darwin/amd64`, `darwin/arm64` and `ios/arm64` (the latter two the Swift
    package's macOS and iOS device libraries, at its floors; no consumer here runs iOS), `android/arm64` and
@@ -296,17 +302,20 @@ The individual package descriptions below cover the standalone layout.
    library must need exactly the system libraries the export's line names, as rustc prints
    them building it, is hidden as the C archive's static library is, and loses its debug
    info and the LLVM bitcode Go refuses. The Windows library is not hidden, so a Go program
-   on Windows cannot also link a Rust static library another toolchain built. One module holds
-   the binding and every archive in `rt/`, keeping them together across upgrades and
-   downgrades. Only the target's archive is linked. To strip unused functions, pass
+   on Windows cannot also link a Rust static library another toolchain built. Each archive lives at
+   `<base>/internal/<goos>_<goarch>` followed by the binding's major suffix, if any.
+   Each side requires the other at the release version so upgrades and downgrades select
+   matching libraries. Keep the same binding imports, update the binding with `go get`,
+   run `go mod tidy` and refresh any vendor tree with `go mod vendor`. A fresh build fetches
+   only the target's archive. Tidy and vendor resolve all targets. To strip unused functions, pass
    `-ldflags=-extldflags=-Wl,-dead_strip` on Apple platforms or
    `-ldflags=-extldflags=-Wl,--gc-sections` on ELF and Windows MinGW GNU ld.
    The binding also requires rust2-std's Go module ([std packages](#std-packages)), which a
    tagged build checks std.yml has tagged (`package.py std --published <rust2> --language go`),
    and which the consumer check takes from the builder's checkout.
-   The module's
+   Each module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
-   serving earlier releases appends to the binding's own, are laid out as a GOPROXY serves them, under Go's 500 MiB
+   serving earlier releases appends to that module's list, are laid out as a GOPROXY serves them, under Go's 500 MiB
    limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)).
 9. Kotlin, with a `maven-group`: a library per desktop target, the wheels', built with
     `--features kotlin` as the wheels are, and a library per ABI the AAR holds, `arm64-v8a`,
@@ -364,8 +373,8 @@ The individual package descriptions below cover the standalone layout.
     the check, whose bundled privacy manifest must declare what the executable imports;
     and each C archive unpacked alone, built by a new CMake project through its config
     package, and on Linux and macOS by pkg-config, linking each library,
-    where a shared consumer must record the versioned name; and the Go module, unpacked from
-    its zip into a new module that requires it, vetted, built with the newest Go and no
+    where a shared consumer must record the versioned name; and the Go binding, built from a fresh file proxy
+    and again from vendored sources (local replacements for bare paths), vetted with the newest Go and no
     `CGO_LDFLAGS`, and run on Linux x64 and arm64, macOS on arm64 and x86_64, and Windows;
     and a new Gradle JVM app, Kotlin's Gradle plugin compiling the check, depending on the
     library through its Maven repository as on Central, which must resolve the jar and XZ
@@ -478,8 +487,8 @@ each language, published once by rust2, so two exports in one program share it: 
   checkout makes it, never a published one: the C and Python consumers install the package
   `package.py std` writes beside the export's, the Swift consumer's package depends on the
   Swift one unpacked by path, the JVM and Android consumers resolve the Kotlin package from
-  the Maven repository `package.py std --maven --local` writes, the Go consumer replaces the
-  Go module with the checkout's directory, and the export writes the runtime's headers under
+  the Maven repository `package.py std --maven --local` writes, the Go consumer stages the
+  checkout's std in a local proxy or replaces it by directory for bare paths, and the export writes the runtime's headers under
   `include/rust2/`, with std.h's module map for Swift, for rust2's tests and for the packages
   whose cgo includes them (Go), writes the
   `rust2.std` sources under `kotlin/rust2/std/` for rust2's tests and a build from source, and
@@ -574,8 +583,8 @@ holding exactly the files it would upload, and anyone with the commit can check 
 - **Checked.** The Swift job builds the XCFramework twice and fails unless both ZIPs match.
   With `reproduce: true`, every build host builds a second time, from a second checkout and
   export a level deeper, and `package.py same` fails unless each wheel, static library, C
-  archive, and Kotlin library, the Go module's included, matches byte for
-  byte; the Maven job builds its repository and its Android symbols ZIP a second time from a copy of the export a level
+  archive, and Kotlin library matches byte for byte. The Go job compares every proxy
+  file after reassembling the modules from a copy of the export. The Maven job builds its repository and its Android symbols ZIP a second time from a copy of the export a level
   deeper, which must match too, and the web job builds its npm tarball from the second
   checkout; rust2 turns it on for its api fixture. It doubles the build and shares the same 120-minute
   build-job cap as ordinary runs, including in nightlies. Use it only when both builds

@@ -7,7 +7,8 @@ export function fmt$fmt_Display(self: SessionError, __formatter: rs.Formatter): 
 	if (self.tag === "ProtocolViolation") {
 		return rs.fmtWriteStr(__formatter, "protocol violation");
 	}
-	const arg = asDisplay$thiserror___private21_AsDisplay_ref_u16(self._0);
+	const _02: rs.u16 = self._0;
+	const arg = asDisplay$thiserror___private21_AsDisplay_ref_u16(_02);
 	const args3 = [(f: rs.Formatter) => rs.u16Display(arg, f)];
 	return rs.fmtWriteFmt(__formatter, ["app code=", args3[0]]);
 }
@@ -16,7 +17,8 @@ export function fmt$fmt_Debug(self: SessionError, f: rs.Formatter): rs.Result<un
 	if (self.tag === "ProtocolViolation") {
 		return rs.fmtWriteStr(f, "ProtocolViolation");
 	}
-	const _7: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self._0, f);
+	const __self0: rs.u16 = self._0;
+	const _7: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(__self0, f);
 	return rs.fmtDebugFields(f, "App", [_7]);
 }
 

@@ -7,7 +7,7 @@ import { eq$1efmo6b as convert_eq$1efmo6b } from "./core/char/convert.ts";
 import { eq$1qya0xd as decode_eq$1qya0xd } from "./core/char/decode.ts";
 import { isDigit$1ikz2wr } from "./core/char/methods.ts";
 import { unwrapOr$04rqm9m as option_unwrapOr$04rqm9m, unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$1wlsr3s as option_mapOr$1wlsr3s, mapOr$1d4bp7c as option_mapOr$1d4bp7c, mapOr$1cbhbhx as option_mapOr$1cbhbhx } from "./core/option.ts";
-import { eq$1k9tumx as result_eq$1k9tumx, map$1385shm as result_map$1385shm, and$02o4suw as result_and$02o4suw, unwrapOr$1yj84xe as result_unwrapOr$1yj84xe } from "./core/result.ts";
+import { eq$0haruad as result_eq$0haruad, map$1385shm as result_map$1385shm, and$02o4suw as result_and$02o4suw, unwrapOr$1yj84xe as result_unwrapOr$1yj84xe } from "./core/result.ts";
 import { put as harness_put, text } from "./harness.ts";
 
 /** The scalars to try: the edges, then each big-endian `u32` in `data`, zero-padded. */
@@ -723,10 +723,11 @@ export function decodes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 			const r: rs.Result<rs.char, rs.DecodeUtf16Error> = _33;
 			const _40: rs.Result<rs.char, rs.DecodeUtf16Error> | undefined = ahead;
 			const _43: rs.Result<rs.char, rs.DecodeUtf16Error> | undefined = r;
-			const _37: rs.u8 = rs.eqOption(result_eq$1k9tumx)(_40, _43) ? 1 : 0;
+			const _37: rs.u8 = rs.eqOption(result_eq$0haruad)(_40, _43) ? 1 : 0;
 			rs.byteVecPush(out, _37);
 			if (r.ok) {
-				const _52: rs.char = r.value;
+				const c: rs.char = r.value;
+				const _52: rs.char = c;
 				const _51: rs.u32 = _52 as rs.u32;
 				const _48: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_51));
 				rs.byteVecExtendFromSlice(out, _48);

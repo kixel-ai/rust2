@@ -104,21 +104,39 @@ fn go_target() -> &'static str {
 	target
 }
 
-/// The static library Go links of the glue crate `lib` in the export `out`: `host`'s,
-/// unless [`go_target`] is another, built then into `glue` with no binding's feature, as Go
-/// needs only the C ABI.
+/// Go links the host archive without LLVM bitcode. For a different [`go_target`],
+/// build with the checked C entry points in `glue` before stripping it.
 fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: impl FnOnce() -> PathBuf) -> PathBuf {
-	if go_target() == host() {
-		return host_lib();
+	let archive = if go_target() == host() {
+		host_lib()
+	} else {
+		run(cargo()
+			.args(["build", "--quiet", "--locked", "--manifest-path"])
+			.arg(out.join("Cargo.toml"))
+			.arg("--target-dir")
+			.arg(glue)
+			.args(["--target", go_target(), "--features", "c"])
+			.env("RUSTFLAGS", "-D warnings"));
+		glue.join(go_target()).join("debug").join(format!("lib{lib}.a"))
+	};
+	// Strip once alongside the build. Each consumer copies the result into its own module.
+	// Nightly Shapes crates share a Cargo target directory.
+	let stripped = glue.with_file_name(format!("lib{lib}-go.a"));
+	let objcopy = llvm_objcopy();
+	Step {
+		tests: &crate::TESTS,
+		stamp: &step::stamp(&stripped),
+		reads: &[&archive, objcopy],
+		writes: &[&stripped],
 	}
-	run(cargo()
-		.args(["build", "--quiet", "--locked", "--manifest-path"])
-		.arg(out.join("Cargo.toml"))
-		.arg("--target-dir")
-		.arg(glue)
-		.args(["--target", go_target()])
-		.env("RUSTFLAGS", "-D warnings"));
-	glue.join(go_target()).join("debug").join(format!("lib{lib}.a"))
+	.compile(
+		Command::new(objcopy)
+			.args(["--remove-section=.llvmbc", "--remove-section=.llvmcmd"])
+			.args(["--remove-section=__LLVM,__bitcode", "--remove-section=__LLVM,__cmdline"])
+			.arg(&archive)
+			.arg(&stripped),
+	);
+	stripped
 }
 
 /// Cargo, on a `PATH` without what changes each run, as a Cargo shim's session does: build
@@ -370,7 +388,7 @@ fn api_go_staticlib() -> &'static Path {
 	static LIB: OnceLock<PathBuf> = OnceLock::new();
 	TESTS.once(&LIB, "api-go", || {
 		go_staticlib(api_export(), &scratch().join("api/glue-go"), "api", || {
-			api_copy_host().staticlib.clone()
+			api_host().staticlib.clone()
 		})
 	})
 }
@@ -539,7 +557,7 @@ fn api_host() -> &'static HostGlue {
 	})
 }
 
-/// The no-feature static library Go and Swift ship with, exercising copy-only string returns.
+/// The no-feature static library Swift ships with, exercising copy-only string returns.
 fn api_copy_host() -> &'static HostGlue {
 	static HOST: OnceLock<HostGlue> = OnceLock::new();
 	TESTS.once(&HOST, "api-copy-host", || {
@@ -1300,14 +1318,24 @@ fn api_cpp() {
 	step::parallel(jobs);
 }
 
+fn edge_export() -> &'static Path {
+	static OUT: OnceLock<PathBuf> = OnceLock::new();
+	TESTS.once(&OUT, "edge-export", || {
+		let out = scratch().join("edge/out");
+		export("edge", &out, &[], &[]);
+		out
+	})
+}
+
 /// Two exports in one translation unit share rust2-std: each header includes its own copy of
 /// `rust2/std.h` and `rust2/std.hpp`, the same files, so each type is declared once and
 /// C++'s `api::buf` is `edge::buf`, which one export returns and the other takes.
 #[test]
 fn two_exports_share_std() {
-	let out = scratch().join("edge").join("std");
-	export("edge", &out, &[], &[]);
-	let src = out.join("both.cpp");
+	let api = api_export().join("include");
+	let edge = edge_export().join("include");
+	let src = scratch().join("edge/both.cpp");
+	let obj = scratch().join("edge/both.obj");
 	step::write(
 		&src,
 		"#include \"api.hpp\"\n#include \"edge.hpp\"\n\n#include <type_traits>\n\n\
@@ -1317,14 +1345,13 @@ fn two_exports_share_std() {
 		static_assert(std::is_same_v<api::duration, ::std_duration>, \"one std_duration\");\n\
 		static_assert(api::detail::thread::drains != edge::detail::thread::drains, \"each drains its own threads\");\n",
 	);
-	run(&mut cxx_command(
-		&[&api_export().join("include"), &out.join("include")],
-		17,
-		true,
-		&src,
-		&out.join("both.o"),
-		None,
-	));
+	Step {
+		tests: &TESTS,
+		stamp: &step::stamp(&obj),
+		reads: &[&src, &api, &edge],
+		writes: &[&obj],
+	}
+	.compile(&mut cxx_command(&[&api, &edge], 17, true, &src, &obj, None));
 }
 
 /// `Rust2Std`'s raw entry points for bindings are `@unsafe`: a caller building with
@@ -1391,8 +1418,7 @@ fn std_swift_unsafe_bridge() {
 #[test]
 fn two_exports_share_std_swift() {
 	let SwiftApi { swiftmodule, .. } = swift_api();
-	let out = scratch().join("edge").join("std-swift");
-	export("edge", &out, &[], &[]);
+	let out = edge_export();
 	// Without its own copy, Edge's header finds the api export's, whose module map holds it,
 	// as an export's package finds the one std package's. Staged apart from the export, which
 	// its step would otherwise find changed and run again.
@@ -1481,20 +1507,21 @@ fn two_exports_share_kotlin_std() {
 	step::write(&main, TWIN_KOTLIN);
 	let classes = dir.join("classes");
 	let jar = PathBuf::from(coroutines());
-	// The api export's every part and its copy of the package, the one an app holds.
-	let sources = [api.join("kotlin"), out.join("kotlin").join("twin.kt"), main.clone()];
-	let reads: Vec<&Path> = sources.iter().map(PathBuf::as_path).chain([jar.as_path()]).collect();
+	// Compile the second export against the same API and rust2.std classes the script uses.
+	let api_classes = kotlin_classes();
+	let source = out.join("kotlin/twin.kt");
 	Step {
-		tests: &crate::TESTS,
+		tests: &TESTS,
 		stamp: &step::stamp(&classes),
-		reads: &reads,
+		reads: &[api_classes, &jar, &source, &main],
 		writes: &[&classes],
 	}
-	.run(
+	.compile(
 		kotlin_tool("kotlinc")
 			.args(["-Werror", "-cp"])
-			.arg(&jar)
-			.args(&sources)
+			.arg(std::env::join_paths([api_classes, &jar]).unwrap())
+			.arg(&source)
+			.arg(&main)
 			.arg("-d")
 			.arg(&classes),
 	);
@@ -1503,12 +1530,14 @@ fn two_exports_share_kotlin_std() {
 		.arg("-J-Xcheck:jni")
 		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
 		.arg("-cp")
-		.arg(std::env::join_paths([classes.as_path(), &jar]).unwrap())
-		.arg("MainKt"));
+		.arg(std::env::join_paths([classes.as_path(), api_classes, &jar]).unwrap())
+		.arg("caller.MainKt"));
 }
 
 /// [`two_exports_share_kotlin_std`]'s program.
 const TWIN_KOTLIN: &str = r#"@file:OptIn(rust2.std.RuntimeApi::class)
+
+package caller
 
 import rust2.std.Bytes
 
@@ -2007,9 +2036,8 @@ fn api_kotlin() {
 		let packed = scope.spawn(packed_library);
 		let classes = kotlin_classes();
 		let api = api_host();
-		let script = classes.clone();
-		scope.spawn(move || kotlin_script(api, &script));
-		kotlin_callers(api, &classes, &packed.join().unwrap());
+		scope.spawn(move || kotlin_script(api, classes));
+		kotlin_callers(api, classes, &packed.join().unwrap());
 	});
 }
 
@@ -2529,33 +2557,35 @@ fn api_kotlin_protocol_nightly() {
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin-nightly"),
 		&protocol::scripts(PROTOCOL_SEEDS, 2000, 400, protocol::Profile::KOTLIN),
-		&kotlin_reads(&api.lib, &classes).each_ref().map(PathBuf::as_path),
-		|| protocol_kotlin(api, &classes),
+		&kotlin_reads(&api.lib, classes).each_ref().map(PathBuf::as_path),
+		|| protocol_kotlin(api, classes),
 	);
 }
 
 /// The api fixture's Kotlin, `tests/api.kt`, the transcript's script, and
 /// `tests/protocol.kt`, compiled.
-fn kotlin_classes() -> PathBuf {
-	let out = api_export();
-	let classes = scratch().join("api").join("kotlin");
-	let jar = PathBuf::from(coroutines());
-	let script = kotlin_transcript();
-	Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&classes),
-		reads: &[
-			&out.join("kotlin").join("api.kt"),
-			&out.join("kotlin").join("rust2"),
-			&manifest_dir().join("tests").join("api.kt"),
-			&script,
-			&manifest_dir().join("tests").join("protocol.kt"),
-			&jar,
-		],
-		writes: &[&classes],
-	}
-	.compile(&mut kotlinc(out, &script, &classes));
-	classes
+fn kotlin_classes() -> &'static Path {
+	static CLASSES: OnceLock<PathBuf> = OnceLock::new();
+	TESTS.once(&CLASSES, "api-kotlin", || {
+		let out = api_export();
+		let classes = scratch().join("api").join("kotlin");
+		let jar = PathBuf::from(coroutines());
+		let script = kotlin_transcript();
+		Step {
+			tests: &crate::TESTS,
+			stamp: &step::stamp(&classes),
+			reads: &[
+				&out.join("kotlin"),
+				&manifest_dir().join("tests").join("api.kt"),
+				&script,
+				&manifest_dir().join("tests").join("protocol.kt"),
+				&jar,
+			],
+			writes: &[&classes],
+		}
+		.compile(&mut kotlinc(out, &script, &classes));
+		classes
+	})
 }
 
 fn packed_library() -> PathBuf {
@@ -5134,6 +5164,33 @@ fn api_browsers() {
 	}
 }
 
+/// Compare a worklet's rendered samples with the same DSP running natively.
+#[test]
+#[ignore = "the nightly's, in the bench shell: just ffi browsers"]
+fn audioworklet_browsers() {
+	#[path = "../fixtures/dsp/src/lib.rs"]
+	mod dsp;
+	let web = fixture_web("dsp", &["audioworklet"], &[]);
+	let expected = dsp::attenuate((0..512).map(|i| i as f32 / 256.0 - 1.0).collect());
+	for browser in ["chromium", "firefox", "webkit"]
+		.into_iter()
+		.filter(|browser| *browser != "webkit" || cfg!(target_os = "linux"))
+	{
+		let output = run(Command::new("bun")
+			.arg(manifest_dir().join("tests/browser.ts"))
+			.args([browser, "native"])
+			.arg(&web.dir)
+			.arg("audioworklet")
+			.arg(&web.wasm)
+			.arg(scratch().join("dsp").join(browser))
+			.arg("-"));
+		let ran: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+		assert!(ran["ok"] == true, "{browser}: {ran}");
+		let samples: Vec<f32> = serde_json::from_str(ran["stdout"].as_str().unwrap()).unwrap();
+		assert_eq!(samples, expected, "{browser}");
+	}
+}
+
 /// `web_clock`'s check in headless Chromium, Firefox, and WebKit, as `api_browsers` runs
 /// `api_web`'s, in the browser's own event loop.
 #[test]
@@ -5540,7 +5597,7 @@ fn go_script(dir: &Path, module: &Path) {
 	let step = Step {
 		tests: &crate::TESTS,
 		stamp: &step::stamp(&targets),
-		reads: &[module, api_go_staticlib()],
+		reads: &[module],
 		writes: &[&targets],
 	};
 	step.compile(go(module, &["build", "-o"]).arg(&targets).arg("./targets"));
@@ -5680,7 +5737,7 @@ fn go_build(module: &Path, exe: &Path) {
 	let step = Step {
 		tests: &crate::TESTS,
 		stamp: &step::stamp(exe),
-		reads: &[module, api_go_staticlib()],
+		reads: &[module],
 		writes: &[exe],
 	};
 	step.compile(go(module, &["build", "-o"]).arg(exe));
@@ -5763,6 +5820,24 @@ fn go_module() {
 	vet(&own.join("go"));
 }
 
+fn export_files(out: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+	let mut found = BTreeMap::new();
+	let mut dirs = vec![out.to_path_buf()];
+	while let Some(dir) = dirs.pop() {
+		for entry in std::fs::read_dir(&dir).unwrap() {
+			let path = entry.unwrap().path();
+			match path.is_dir() {
+				true => dirs.push(path),
+				false => {
+					let name = path.strip_prefix(out).unwrap().to_path_buf();
+					found.insert(name, std::fs::read(&path).unwrap());
+				}
+			}
+		}
+	}
+	found
+}
+
 /// A checkout at another path, with the export beside it as before, exports the same
 /// bytes: the crate's version hashes its manifest, which names the facade, its sibling
 /// crates, and the runtime `RUST2_STD` patches in relative to the export, and cargo hashes
@@ -5801,21 +5876,7 @@ fn export_is_relocatable() {
 					.env("CARGO_TARGET_DIR", checkout.join("build")),
 			)
 		});
-		let mut found = std::collections::BTreeMap::new();
-		let mut dirs = vec![out.clone()];
-		while let Some(dir) = dirs.pop() {
-			for entry in std::fs::read_dir(&dir).unwrap() {
-				let path = entry.unwrap().path();
-				match path.is_dir() {
-					true => dirs.push(path),
-					false => {
-						let name = path.strip_prefix(&out).unwrap().to_path_buf();
-						found.insert(name, std::fs::read(&path).unwrap());
-					}
-				}
-			}
-		}
-		found
+		export_files(&out)
 	};
 	// With no symlink in it, which an export's own path must lack to be written relative.
 	let root = std::fs::canonicalize(scratch()).unwrap().join("relocatable");
@@ -6052,9 +6113,8 @@ fn vet(go: &Path) {
 		.env("GOTOOLCHAIN", "local"));
 }
 
-/// Put the static library `lib` in the Go module `export`'s runtime, as the file the
-/// export's one `#cgo LDFLAGS` line links with what else it needs, without the LLVM bitcode
-/// the go command refuses there.
+/// Copy [`go_staticlib`]'s stripped archive into the module's runtime under the name
+/// its `#cgo LDFLAGS` line links.
 fn go_library(lib: &Path, export: &Path) {
 	let rt = std::fs::read_to_string(export.join("rt").join("rt.go")).unwrap();
 	let mut names = rt.lines().filter_map(|line| {
@@ -6064,23 +6124,7 @@ fn go_library(lib: &Path, export: &Path) {
 	let (Some(name), None) = (names.next(), names.next()) else {
 		panic!("the Go links no one library for the host: {rt}");
 	};
-	// Beside the module, so layouts that tests build at once strip apart.
-	let stripped = export.parent().unwrap().with_extension("a");
-	let objcopy = llvm_objcopy();
-	Step {
-		tests: &crate::TESTS,
-		stamp: &step::stamp(&stripped),
-		reads: &[lib, objcopy],
-		writes: &[&stripped],
-	}
-	.compile(
-		Command::new(objcopy)
-			.args(["--remove-section=.llvmbc", "--remove-section=.llvmcmd"])
-			.args(["--remove-section=__LLVM,__bitcode", "--remove-section=__LLVM,__cmdline"])
-			.arg(lib)
-			.arg(&stripped),
-	);
-	step::copy(&stripped, &export.join("rt").join(name));
+	step::copy(lib, &export.join("rt").join(name));
 }
 
 /// The nightly's llvm-objcopy, which reads every target's objects.
@@ -7231,7 +7275,18 @@ fn argfile() {
 fn remapped_spans() {
 	// With no symlink in it, so each spelling of the root is the one given here.
 	let scratch = std::fs::canonicalize(scratch()).unwrap();
-	let root = scratch.join("remapped_spans");
+	let physical = scratch.join("span-build");
+	let root = physical.join("remapped_spans");
+	let session = |name: &str, target: &Path| {
+		let dir = scratch.join(format!("span-session-{name}"));
+		std::fs::create_dir_all(&dir).unwrap();
+		let link = dir.join("target");
+		if link.symlink_metadata().is_err() {
+			std::os::unix::fs::symlink(target, &link).unwrap();
+		}
+		dir
+	};
+	let mbx = session("linked", &physical);
 	write_all(
 		&root,
 		&[
@@ -7268,7 +7323,7 @@ fn remapped_spans() {
 			(
 				"remap.sh",
 				"#!/bin/sh\ncase \" $* \" in\n*' --crate-name remapped '*) exec \"$@\" ;;\nesac\n\
-				exec \"$@\" \"--remap-path-prefix=$MBX_WORKSPACE_ROOT=\\${workspace}\"\n",
+				exec \"$@\" \"--remap-path-prefix=$REMAP_FROM=$REMAP_TO\"\n",
 			),
 			// vango-shim compiles each crate but the facade too, from the workspace's root.
 			(
@@ -7287,9 +7342,10 @@ fn remapped_spans() {
 		Plain,
 		/// mbx, with its session's root.
 		Mbx(&'a Path),
+		Target(&'a Path),
 		Shim,
 	}
-	let linked = scratch.join("remapped_spans_link");
+	let linked = scratch.join("span-build-link");
 	if std::fs::symlink_metadata(&linked).is_err() {
 		std::os::unix::fs::symlink(&root, &linked).unwrap();
 	}
@@ -7309,9 +7365,15 @@ fn remapped_spans() {
 			.env_remove("MBX_WORKSPACE_ROOT");
 		match cache {
 			Cache::Plain => {}
-			Cache::Mbx(session) => {
+			Cache::Mbx(session) | Cache::Target(session) => {
+				let (from, to) = match cache {
+					Cache::Target(_) => (physical.as_path(), "${workspace}/target"),
+					_ => (session, "${workspace}"),
+				};
 				export
 					.env("RUSTC_WRAPPER", root.join("remap.sh"))
+					.env("REMAP_FROM", from)
+					.env("REMAP_TO", to)
 					.env("MBX_WORKSPACE_ROOT", session);
 			}
 			Cache::Shim => {
@@ -7349,6 +7411,8 @@ fn remapped_spans() {
 	assert_eq!(spans("remapped", &root, Cache::Mbx(&root)), plain);
 	// A session outside the workspace, as the tests' own holds each export under it.
 	assert_eq!(spans("session", &root, Cache::Mbx(&scratch)), plain);
+	assert_eq!(spans("target-link", &root, Cache::Target(&mbx)), plain);
+	assert!(export_files(&root.join("plain")) == export_files(&root.join("target-link")));
 	assert_eq!(spans("shim", &root, Cache::Shim), plain);
 	assert_eq!(spans("linked", &linked, Cache::Plain), plain);
 
@@ -7370,6 +7434,7 @@ fn remapped_spans() {
 		("plain", Cache::Plain),
 		("remapped", Cache::Mbx(&root)),
 		("session", Cache::Mbx(&scratch)),
+		("target-link", Cache::Target(&mbx)),
 		("shim", Cache::Shim),
 	] {
 		diagnostics(
@@ -7398,6 +7463,30 @@ fn remapped_spans() {
 				"the API breaks the baseline at fn `remapped::three`",
 				"| pub fn three() -> u64 {",
 			)],
+		);
+	}
+	// Only the mapped copy changes. rustc still compiles the original dependency.
+	let items = "sibling/src/items.rs";
+	let source = std::fs::read_to_string(root.join(items)).unwrap();
+	for (case, target, contents) in [
+		("missing", scratch.join("absent"), None),
+		("outside", scratch.join("unapproved"), Some(source.clone())),
+		("stale", root.join("stale-copy"), Some(source.replace("three", "other"))),
+	] {
+		if let Some(contents) = contents {
+			let copy = target.join("remapped_spans").join(items);
+			std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+			std::fs::write(copy, contents).unwrap();
+		}
+		let dir = session(case, &target);
+		let cache = Cache::Target(&dir);
+		let output = output(exporter(case, &root, cache).args(["--", "--features", "refuse"]));
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(!output.status.success(), "{stderr}");
+		assert!(stderr.contains("cannot export fn `unsupported`"), "{stderr}");
+		assert!(
+			stderr.contains("--> ${workspace}/target/remapped_spans/sibling/src/items.rs:"),
+			"{stderr}"
 		);
 	}
 }

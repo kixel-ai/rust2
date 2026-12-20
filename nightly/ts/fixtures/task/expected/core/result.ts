@@ -47,18 +47,22 @@ export function err$1guw4rh(self: rs.Result<Guard.Guard, Guard.Guard>): Guard.Gu
 	return _0;
 }
 
-export function asRef$165wjcp(self: rs.Result<Guard.Guard, Any.Any>): rs.Result<Guard.Guard, Any.Any> {
+export function asRef$1xdhgfy(self: rs.Result<Guard.Guard, Any.Any>): rs.Result<Guard.Guard, Any.Any> {
 	if (self.ok) {
-		return rs.Ok(self.value);
+		const x: Guard.Guard = self.value;
+		return rs.Ok(x);
 	}
-	return rs.Err(self.error);
+	const x2: Any.Any = self.error;
+	return rs.Err(x2);
 }
 
-export function asRef$0auemm6(self: rs.Result<Guard.Guard, rs.u8>): rs.Result<Guard.Guard, rs.u8> {
+export function asRef$0lnvmvr(self: rs.Result<Guard.Guard, rs.u8>): rs.Result<Guard.Guard, rs.u8> {
 	if (self.ok) {
-		return rs.Ok(self.value);
+		const x: Guard.Guard = self.value;
+		return rs.Ok(x);
 	}
-	return rs.Err(self.error);
+	const x2: rs.u8 = self.error;
+	return rs.Err(x2);
 }
 
 export function map$1tyqw7c(self: rs.Result<Guard.Guard, Any.Any>, op: (a0: Guard.Guard) => rs.u32): rs.Result<rs.u32, Any.Any> {

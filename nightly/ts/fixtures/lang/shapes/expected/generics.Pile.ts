@@ -26,12 +26,16 @@ export function push$generics_Flags(self: Pile<Flags.Flags, boolean>, item: bool
 export function items$array2_u8(self: Pile<Uint8Array, rs.u8>, out: rs.ByteVec): void {
 	if (self.tag !== "Empty") {
 		if (self.tag === "Full") {
-			const _5: rs.u8 = self._0;
+			const item: rs.u8 = self._0;
+			const _5: rs.u8 = item;
 			rs.byteVecPush(out, _5);
 		} else {
-			const _9: rs.u8 = self.item;
+			const item2: rs.u8 = self.item;
+			const next: Pile<Uint8Array, rs.u8> = self.next;
+			const _9: rs.u8 = item2;
 			rs.byteVecPush(out, _9);
-			items$array2_u8(self.next, out);
+			const _11: Pile<Uint8Array, rs.u8> = next;
+			items$array2_u8(_11, out);
 		}
 	}
 }
@@ -39,12 +43,16 @@ export function items$array2_u8(self: Pile<Uint8Array, rs.u8>, out: rs.ByteVec):
 export function items$generics_Flags(self: Pile<Flags.Flags, boolean>, out: rs.Vec<boolean>): void {
 	if (self.tag !== "Empty") {
 		if (self.tag === "Full") {
-			const _5: boolean = self._0;
+			const item: boolean = self._0;
+			const _5: boolean = item;
 			out.items.push(_5);
 		} else {
-			const _9: boolean = self.item;
+			const item2: boolean = self.item;
+			const next: Pile<Flags.Flags, boolean> = self.next;
+			const _9: boolean = item2;
 			out.items.push(_9);
-			items$generics_Flags(self.next, out);
+			const _11: Pile<Flags.Flags, boolean> = next;
+			items$generics_Flags(_11, out);
 		}
 	}
 }

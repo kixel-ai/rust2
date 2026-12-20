@@ -7,14 +7,17 @@ import * as Leaf from "./errors.Leaf.ts";
 
 export function fmt$fmt_Debug(self: Failure, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Short") {
-		const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+		const __self0: rs.u8 = self._0;
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(__self0, f);
 		return rs.fmtDebugFields(f, "Short", [_6]);
 	}
 	if (self.tag === "Wrapped") {
-		const _10: rs.Fmt = (f: rs.Formatter) => Leaf.fmt$fmt_Debug(self._0, f);
+		const __self02: Leaf.Leaf = self._0;
+		const _10: rs.Fmt = (f: rs.Formatter) => Leaf.fmt$fmt_Debug(__self02, f);
 		return rs.fmtDebugFields(f, "Wrapped", [_10]);
 	}
-	const _14: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDebug(self._0, f);
+	const __self03: rs.ParseIntError = self._0;
+	const _14: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDebug(__self03, f);
 	return rs.fmtDebugFields(f, "Parse", [_14]);
 }
 
@@ -26,8 +29,8 @@ export type Failure =
 
 export function fmt$fmt_Display(self: Failure, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Short") {
-		const arg = self._0;
-		const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+		const n: rs.u8 = self._0;
+		const args3 = [(f: rs.Formatter) => rs.u8Display(n, f)];
 		return rs.fmtWriteFmt(f, ["short by ", args3[0]]);
 	}
 	if (self.tag === "Wrapped") {
@@ -41,9 +44,11 @@ export function source$Error(self: Failure): Error.Error | undefined {
 		return undefined;
 	}
 	if (self.tag === "Wrapped") {
-		return new of$errors_Leaf(self._0);
+		const leaf: Leaf.Leaf = self._0;
+		return new of$errors_Leaf(leaf);
 	}
-	return new of$num_ParseIntError(self._0);
+	const e: rs.ParseIntError = self._0;
+	return new of$num_ParseIntError(e);
 }
 
 export function code$errors_Coded(self: Failure): rs.u8 {
@@ -51,7 +56,8 @@ export function code$errors_Coded(self: Failure): rs.u8 {
 		return self._0;
 	}
 	if (self.tag === "Wrapped") {
-		return self._0.code;
+		const leaf: Leaf.Leaf = self._0;
+		return leaf.code;
 	}
 	return 0;
 }

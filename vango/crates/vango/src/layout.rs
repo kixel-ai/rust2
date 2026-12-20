@@ -2,10 +2,14 @@
 //! With `--target`, target units write under `<target-dir>/vango/<triple>/<profile>` instead, as Cargo
 //! splits `target/<triple>/<profile>` from the host's `target/<profile>`.
 
-use std::path::{Path, PathBuf};
+use std::{
+	collections::BTreeMap,
+	path::{Path, PathBuf},
+};
 
 use crate::{
 	package::CrateType,
+	profile::Panic,
 	unit::{CompileKind, Mode, Unit},
 };
 
@@ -38,7 +42,7 @@ impl Layouts {
 
 pub struct Layout {
 	/// Compatible libtest adapter, when the selected compiler supports one.
-	pub adapter: Option<PathBuf>,
+	pub adapters: BTreeMap<Panic, PathBuf>,
 	/// `<target-dir>/vango`, which every layout shares and cache keys name paths relative to.
 	pub root: PathBuf,
 	/// `<target-dir>/vango/[<triple>/]<profile>`, where final binaries are copied.
@@ -63,7 +67,7 @@ impl Layout {
 			None => root.join(profile_dir),
 		};
 		Self {
-			adapter: None,
+			adapters: BTreeMap::new(),
 			deps: dest.join("deps"),
 			dylib: dest.join("dylib"),
 			build: dest.join("build"),

@@ -57,4 +57,3 @@ Paused 2026-12-01 ([comment](https://github.com/kixel-ai/rust2/pull/1152#issueco
 ## Waiting
 
 - Maintainer: paused 2026-12-01; resume when the maintainer restarts it. The epic [nightly-green](/quest/m0/nightly-green/README.md) proceeds without it
-- kixel-ai/quest: quest/m0/ci/nightly-batch.md lands; check it is deleted on main

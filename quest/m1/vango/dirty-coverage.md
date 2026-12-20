@@ -6,11 +6,15 @@ Repeated edits collect the same reached functions as a normally linked instrumen
 
 ## Plan
 
-Decided 2026-12-17 (afk, /quest-afk): Retain a clean instrumented baseline separate from the ordinary executable. Reconcile both guard and PC ranges when splicing dirty definitions. Keep current selection when correctness or savings cannot be established.
+Keep ordinary selection in place and block dirty verdict reuse until dirty coverage proves both equivalence and savings. [Selective relinking](/bench/build/README.md#selective-dirty-relinking) compiled the selected instrumented roots because cached clean objects can reference generic instances a dirty library no longer exports. Core reached sets matched, but the second edit cost 155.18 CPU-s versus 153.42 for a full relink. Async rejected differing paired compile inputs before comparison.
 
-[Default selection](https://github.com/kixel-ai/rust2/pull/1950) keeps the expensive dirty build off the default path. `harness/affected.rs` builds the paired image in a temporary tree. Key and retain its immutable artifacts by matching source, target, toolchain, runtime, instrumentation and link inputs. Patch a private copy. In `splice/elf.rs` and `preload/coverage.rs`, give patched guards an unambiguous mapping to their own PC entries, accounting for relocated PCs, replaced code, early calls and finalizers. Never index new segments relative to the old guard start without proving range and alignment. Reject stale, incomplete or ambiguous mappings and traces.
+Require exact per-case reached sets against a full SanCov relink across repeated edits, new and removed callees, indirect calls and teardown. Reject truncated evidence and deliberately wrong mappings. Measure CPU and instructions including indexing on the repeated moq-net edits.
 
-Compare exact per-case reached sets against a normally relinked SanCov oracle across repeated edits, new and removed callees, indirect calls and teardown. Exercise truncated evidence and a deliberately wrong mapping. Measure end-to-end CPU and instructions with `bench/build/vango-affected.sh` on the repeated moq-net edit, including baseline cost. If the approach fails either condition, retain existing selection, record the evidence and leave this quest and its issue open for a maintainer decision. Verdict reuse stays blocked.
+## Waiting
+
+- Maintainer: Selective relinking did not show consistent CPU savings and async coverage remains unproven. Which direction should dirty coverage take?
+  - Keep ordinary selection and revisit the cost of running instrumented cases before another link optimization (Recommended) - skipping other roots saved under 1% of instructions.
+  - Continue selective relinking - first isolate the async input mismatch and demonstrate end-to-end savings.
 
 ## Hosts
 

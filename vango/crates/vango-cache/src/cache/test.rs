@@ -1,6 +1,19 @@
 use super::*;
 use crate::{Artifact, Config, Daemon, Mode, Observation, Output, Payload, Role};
 
+#[test]
+fn unreadable_input_is_a_miss() {
+	let input = InputSet(std::collections::BTreeMap::from([(
+		"external:file".into(),
+		blake3::hash(b"old"),
+	)]));
+	assert!(
+		!input
+			.matches(|_| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)))
+			.unwrap()
+	);
+}
+
 #[tokio::test]
 async fn agent_observation_and_result_cannot_satisfy_ci() {
 	let dir = tempfile::Builder::new()

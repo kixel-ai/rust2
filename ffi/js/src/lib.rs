@@ -160,6 +160,20 @@ const RESERVED: &[&str] = &[
 	"std",
 ];
 
+/// Only lifted values guarantee a private copy. Parameters and shared declarations accept either backing.
+#[derive(Clone, Copy)]
+enum Position {
+	Shared,
+	Output,
+}
+
+fn bytes_t(position: Position) -> String {
+	match position {
+		Position::Shared => "Uint8Array".to_string(),
+		Position::Output => "Uint8Array<ArrayBuffer>".to_string(),
+	}
+}
+
 /// Who holds a buffer written into a call's scratch memory.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Write {
@@ -898,8 +912,12 @@ impl<'a> Gen<'a> {
 
 	// Types.
 
-	/// The TypeScript type of `ty`, as a value, a parameter, or a result.
+	/// The type accepted from JavaScript, including fields that cross both ways.
 	fn tt(&mut self, ty: &Type) -> String {
+		self.type_at(ty, Position::Shared)
+	}
+
+	fn type_at(&mut self, ty: &Type, position: Position) -> String {
 		let abi = self.abi;
 		match ty {
 			Type::ValueFuture(output) => format!("Promise<{}>", self.resolved_t(output)),
@@ -928,7 +946,7 @@ impl<'a> Gen<'a> {
 			Type::I128 => "std.i128".to_string(),
 			Type::Str | Type::String => "std.Str".to_string(),
 			Type::Bytes => "std.Bytes".to_string(),
-			Type::Slice | Type::Vec | Type::Array(_) => "Uint8Array".to_string(),
+			Type::Slice | Type::Vec | Type::Array(_) => bytes_t(position),
 			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
 			Type::Duration => "std.Duration".to_string(),
 			Type::SocketAddr(Family::Any) => "std.SocketAddr".to_string(),
@@ -937,13 +955,20 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::Any) => "std.IpAddr".to_string(),
 			Type::IpAddr(Family::V4) => "std.Ipv4Addr".to_string(),
 			Type::IpAddr(Family::V6) => "std.Ipv6Addr".to_string(),
-			Type::List(..) if let Some(block) = ty.block() => typed_array(block).to_string(),
+			Type::List(..) if let Some(block) = ty.block() => match block {
+				Type::Int(Int::U8) => bytes_t(position),
+				_ => typed_array(block).to_string(),
+			},
 			Type::List(_, inner) if let Some(native) = self.native(ty) => match (native, &**inner) {
-				(Native::Map, Type::Tuple(pair)) => format!("Map<{}, {}>", self.tt(&pair[0]), self.tt(&pair[1])),
-				(_, inner) => format!("Set<{}>", self.tt(inner)),
+				(Native::Map, Type::Tuple(pair)) => format!(
+					"Map<{}, {}>",
+					self.type_at(&pair[0], position),
+					self.type_at(&pair[1], position)
+				),
+				(_, inner) => format!("Set<{}>", self.type_at(inner, position)),
 			},
 			Type::List(_, inner) => {
-				let inner = self.tt(inner);
+				let inner = self.type_at(inner, position);
 				match inner.contains(' ') {
 					true => format!("({inner})[]"),
 					false => format!("{inner}[]"),
@@ -958,13 +983,13 @@ impl<'a> Gen<'a> {
 					true => "std.None",
 					false => "undefined",
 				};
-				format!("{} | {none}", self.inner_t(inner))
+				format!("{} | {none}", self.inner_t(inner, position))
 			}
 			Type::Result(ok, err) => {
-				let ok_t = self.tt(ok);
-				format!("std.Result<{}, {}>", self.value(ok, &ok_t), self.err_t(err))
+				let ok_t = self.type_at(ok, position);
+				format!("std.Result<{}, {}>", self.value(ok, &ok_t), self.err_t(err, position))
 			}
-			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.tt(inner),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.type_at(inner, position),
 			Type::Record(i) => self.named(self.class(&abi.record(*i))),
 			Type::Enum(i) => self.named(self.class(&abi.enumeration(*i))),
 			Type::Object(i) => self.named(self.class(&abi.object(*i))),
@@ -978,7 +1003,11 @@ impl<'a> Gen<'a> {
 					ok => self.tt(ok),
 				};
 				let ret = match &closure.err {
-					Some(err) => format!("std.Result<{}, {}>", self.value(&closure.ok, &ok), self.err_t(err)),
+					Some(err) => format!(
+						"std.Result<{}, {}>",
+						self.value(&closure.ok, &ok),
+						self.err_t(err, Position::Shared)
+					),
 					None => ok,
 				};
 				format!("({}) => {ret}", params.join(", "))
@@ -998,7 +1027,7 @@ impl<'a> Gen<'a> {
 				format!("{{ start: {bound}; end: {bound} }}")
 			}
 			Type::Tuple(elements) => {
-				let elements: Vec<String> = elements.iter().map(|e| self.tt(e)).collect();
+				let elements: Vec<String> = elements.iter().map(|e| self.type_at(e, position)).collect();
 				format!("[{}]", elements.join(", "))
 			}
 		}
@@ -1319,18 +1348,18 @@ impl<'a> Gen<'a> {
 
 	/// The TypeScript type of `ty` inside an `Option`: an `Option` there is a `std.Option`,
 	/// as a nullable of a nullable would merge their `None`s.
-	fn inner_t(&mut self, ty: &Type) -> String {
+	fn inner_t(&mut self, ty: &Type, position: Position) -> String {
 		match ty.base() {
-			Type::Option(inner) => format!("std.Option<{}>", self.tt(inner)),
-			_ => self.tt(ty),
+			Type::Option(inner) => format!("std.Option<{}>", self.type_at(inner, position)),
+			_ => self.type_at(ty, position),
 		}
 	}
 
 	/// The TypeScript type of a `Result`'s error `err`: `std.UnitError` for `()`.
-	fn err_t(&mut self, err: &Type) -> String {
+	fn err_t(&mut self, err: &Type, position: Position) -> String {
 		match err {
 			Type::Unit => "std.UnitError".to_string(),
-			err => self.tt(err),
+			err => self.type_at(err, position),
 		}
 	}
 
@@ -2146,7 +2175,7 @@ impl<'a> Gen<'a> {
 		let name = self.helper_name(&format!("r_{}", self.bare(&c)));
 		self.readers.insert(ty.clone(), name.clone());
 		let module = std::mem::replace(&mut self.module, "glue".to_string());
-		let t = self.tt(ty);
+		let t = self.type_at(ty, Position::Output);
 		let body = self.read_body(ty, &c).replace("void o;\n\t", "");
 		let body = match uses(&body, "o") {
 			true => body,
@@ -2264,7 +2293,7 @@ impl<'a> Gen<'a> {
 				let l = self.layout(&abi.ty(elem));
 				let stride = round(l.size, l.align);
 				let item = self.get_o(elem, &format!("ptr + i * {stride}"));
-				let t = self.tt(elem);
+				let t = self.type_at(elem, Position::Output);
 				let made = made(self.native(ty));
 				self.called(&format!("{c_}_free"), &[Ty::Struct(c.to_string())], &Ty::Void);
 				format!(
@@ -2285,7 +2314,7 @@ impl<'a> Gen<'a> {
 					round(l.size, l.align)
 				};
 				let item = self.get_o(elem, &format!("ptr + i * {stride}"));
-				let t = self.tt(elem);
+				let t = self.type_at(elem, Position::Output);
 				let made = made(self.native(ty));
 				format!(
 					"const d = rt.dv();\n\tconst ptr = d.getUint32(p, true);\n\tconst len = d.getUint32(p + 4, true);\n\tconst out: ({t})[] = [];\n\tfor (let i = 0; i < len; i++) out.push({item});\n\tif (o) {{\n\t\trt.dv().setUint32(p + 4, 0, true);\n\t\trt.w.{c_}_free(p);\n\t}}\n\treturn {made};"
@@ -3880,12 +3909,12 @@ impl Gen<'_> {
 		// Typed as inside `next`'s return, where a direct `Vec<u8>` also lends.
 		let item_t = match lends(&item) {
 			true => "std.Bytes".to_string(),
-			false => self.inner_t(&item),
+			false => self.inner_t(&item, Position::Output),
 		};
 		let none = none_of(&item);
 		let (item_t, end) = match &method.err {
 			Some(err) => {
-				let err_t = self.err_t(&strip_refs(err));
+				let err_t = self.err_t(&strip_refs(err), Position::Output);
 				let item_t = format!("std.Result<{}, {err_t}>", self.value(&item, &item_t));
 				(item_t, "then its `Err` last, if it fails")
 			}
@@ -3912,7 +3941,7 @@ impl Gen<'_> {
 			Type::Waker => "std.Waker".to_string(),
 			ty if lends(ty) => "std.Bytes".to_string(),
 			Type::Option(inner) if lends(inner) => "std.Bytes | undefined".to_string(),
-			_ => self.tt(ty),
+			_ => self.type_at(ty, Position::Output),
 		}
 	}
 
@@ -3931,7 +3960,7 @@ impl Gen<'_> {
 		let ok_t = self.param_t(&output.ok);
 		match &output.err {
 			Some(err) => {
-				let err_t = self.err_t(err);
+				let err_t = self.err_t(err, Position::Shared);
 				format!("std.Result<{}, {err_t}>", self.value(&output.ok, &ok_t))
 			}
 			None => ok_t,
@@ -4742,7 +4771,7 @@ impl Gen<'_> {
 				let parts: Vec<String> = (elements.iter().enumerate())
 					.map(|(n, e)| match twin_returns.get(n).and_then(|b| b.as_ref()) {
 						Some(back) => self.back_t(back),
-						None => self.tt(&strip_refs(e)),
+						None => self.type_at(&strip_refs(e), Position::Output),
 					})
 					.collect();
 				format!("[{}]", parts.join(", "))
@@ -4758,7 +4787,7 @@ impl Gen<'_> {
 			Some(err) => {
 				let err_t = match err_back {
 					Some(back) => self.back_t(back),
-					None => self.err_t(err),
+					None => self.err_t(err, Position::Output),
 				};
 				format!("std.Result<{}, {err_t}>", self.value(&ok, &ok_t))
 			}
@@ -4812,7 +4841,7 @@ impl Gen<'_> {
 			self.payload = "unknown";
 			let value_g = match &err {
 				Some(err) => {
-					let err_t = self.err_t(err);
+					let err_t = self.err_t(err, Position::Output);
 					let ok_t = self.returned_t(&ok);
 					format!("std.Result<{}, {err_t}>", self.value(&ok, &ok_t))
 				}

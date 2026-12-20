@@ -756,12 +756,12 @@ export function options(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _106: Side.Side | undefined = t;
 		const _86: rs.u8 = _87 | (((!rs.eqOption(Side.eq$cmp_PartialEq)(_103, _106) ? 1 : 0) << 2) & 0xff);
 		rs.byteVecPush(out, _86);
-		const _112: (a0: Hop.Hop) => [rs.u64, rs.u64] = (h2: Hop.Hop): [rs.u64, rs.u64] => {
-			return [h2._0, d as rs.u64] as [rs.u64, rs.u64];
+		const _112: (a0: Hop.Hop) => [rs.u64, rs.u64] = (h3: Hop.Hop): [rs.u64, rs.u64] => {
+			return [h3._0, d as rs.u64] as [rs.u64, rs.u64];
 		};
 		const _111: [rs.u64, rs.u64] | undefined = option_map$03mnnw6(a, _112);
-		const _115: (a0: Hop.Hop) => [rs.u64, rs.u64] = (h3: Hop.Hop): [rs.u64, rs.u64] => {
-			return [h3._0, c as rs.u64] as [rs.u64, rs.u64];
+		const _115: (a0: Hop.Hop) => [rs.u64, rs.u64] = (h4: Hop.Hop): [rs.u64, rs.u64] => {
+			return [h4._0, c as rs.u64] as [rs.u64, rs.u64];
 		};
 		const pairs: [[rs.u64, rs.u64] | undefined, [rs.u64, rs.u64] | undefined] = [_111, option_map$03mnnw6(b, _115)];
 		const _122: [rs.u64, rs.u64] | undefined = copy$Option_tuple2_u64_u64(_111);
@@ -872,19 +872,22 @@ export function options(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_352 === rs.DONE) {
 			break;
 		}
-		const _359: rs.u8 = _352[0][0];
+		const n2: rs.u8 = _352[0][0];
+		const h2: Horizon.Horizon = _352[0][1];
+		const _359: rs.u8 = n2;
 		rs.byteVecPush(out, _359);
-		const _365: Hop.Hop | undefined = copy$Option_keys_Hop(_352[0][1].exclude);
-		const _364: rs.u64 = option_mapOr$1oejogn(_365, 0, (h4: Hop.Hop): rs.u64 => {
-			return h4._0;
+		const _365: Hop.Hop | undefined = copy$Option_keys_Hop(h2.exclude);
+		const _364: rs.u64 = option_mapOr$1oejogn(_365, 0, (h5: Hop.Hop): rs.u64 => {
+			return h5._0;
 		});
 		const _361: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(_364));
 		rs.byteVecExtendFromSlice(out, _361);
-		const _367: rs.u8 = (_352[0][1].exclude !== undefined ? 1 : 0) | (((_352[0][1].local ? 1 : 0) << 1) & 0xff);
+		const _370: Hop.Hop | undefined = h2.exclude;
+		const _367: rs.u8 = (_370 !== undefined ? 1 : 0) | (((h2.local ? 1 : 0) << 1) & 0xff);
 		rs.byteVecPush(out, _367);
 		const _377: rs.u8 = _352[1];
 		rs.byteVecPush(out, _377);
-		const _383: [rs.u8, Horizon.Horizon] = [_352[0][0], copy$keys_Horizon(_352[0][1])];
+		const _383: [rs.u8, Horizon.Horizon] = [n2, copy$keys_Horizon(h2)];
 		const _379: rs.u8 = rs.hashIndex(hashed, _383);
 		rs.byteVecPush(out, _379);
 	}
@@ -1010,17 +1013,20 @@ export function places(data: rs.ByteSlice, out: rs.ByteVec): void {
 		} else if (_18 === 2) {
 			const _35: rs.Entry<rs.u8, rs.usize> = rs.entry(counts, k);
 			if (!rs.entryOccupied(_35)) {
-				const e3: rs.Entry<rs.u8, rs.usize> = _35;
-				const _50: rs.Place<rs.usize> = rs.entryOrInsertMut(e3, i);
+				const e4: rs.Entry<rs.u8, rs.usize> = _35;
+				const _50: rs.Place<rs.usize> = rs.entryOrInsertMut(e4, i);
 				_50.v = rs.usizeAdd(_50.v, 2);
-			} else if (!(rs.entryGet(_35) > 1)) {
-				const e2: rs.Entry<rs.u8, rs.usize> = _35;
-				const _47: rs.Place<rs.usize> = rs.entryGetMut(e2);
-				_47.v = rs.usizeAdd(_47.v, 7);
 			} else {
-				const e: rs.Entry<rs.u8, rs.usize> = _35;
-				const _43: rs.Place<rs.usize> = rs.entryGetMut(e);
-				_43.v = rs.usizeMul(_43.v, 3);
+				const e2: rs.Entry<rs.u8, rs.usize> = _35;
+				if (!(rs.entryGet(e2) > 1)) {
+					const e3: rs.Entry<rs.u8, rs.usize> = _35;
+					const _47: rs.Place<rs.usize> = rs.entryGetMut(e3);
+					_47.v = rs.usizeAdd(_47.v, 7);
+				} else {
+					const e: rs.Entry<rs.u8, rs.usize> = _35;
+					const _43: rs.Place<rs.usize> = rs.entryGetMut(e);
+					_43.v = rs.usizeMul(_43.v, 3);
+				}
 			}
 		} else if (_18 === 3) {
 			const _53: rs.Entry<rs.u8, rs.usize> = rs.entry(counts, k);
@@ -1070,18 +1076,19 @@ export function places(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _116: Hop.Hop = { _0: rs.u64Rem(b as rs.u64, 5) };
 		const _114: rs.Entry<Hop.Hop, rs.u16> = rs.entry(hops, _116);
 		if (rs.entryOccupied(_114)) {
-			if (!(rs.entryGet(_114) > 4096)) {
-				const e5: rs.Entry<Hop.Hop, rs.u16> = _114;
-				const _130: rs.Place<rs.u16> = rs.entryGetMut(e5);
+			const e6: rs.Entry<Hop.Hop, rs.u16> = _114;
+			if (!(rs.entryGet(e6) > 4096)) {
+				const e7: rs.Entry<Hop.Hop, rs.u16> = _114;
+				const _130: rs.Place<rs.u16> = rs.entryGetMut(e7);
 				_130.v = _130.v | 1;
 			} else {
-				const e4: rs.Entry<Hop.Hop, rs.u16> = _114;
-				const _126: rs.Place<rs.u16> = rs.entryGetMut(e4);
+				const e5: rs.Entry<Hop.Hop, rs.u16> = _114;
+				const _126: rs.Place<rs.u16> = rs.entryGetMut(e5);
 				_126.v = rs.u16Sub(_126.v, 4096);
 			}
 		} else {
-			const e6: rs.Entry<Hop.Hop, rs.u16> = _114;
-			const _132: rs.Place<rs.u16> = rs.entryOrInsertMut(e6, b as rs.u16);
+			const e8: rs.Entry<Hop.Hop, rs.u16> = _114;
+			const _132: rs.Place<rs.u16> = rs.entryOrInsertMut(e8, b as rs.u16);
 			_132.v = (_132.v << 4) & 0xffff;
 		}
 		const _139: Hop.Hop = { _0: rs.u64Rem(b as rs.u64, 3) };
@@ -1195,11 +1202,13 @@ export function places(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_290 === rs.DONE) {
 			break;
 		}
+		const a: rs.u8 = _290[1][0];
+		const b3: rs.u8 = _290[1][1];
 		const _297: rs.u8 = rs.u64Low(_290[0]._0) & 0xff;
 		rs.byteVecPush(out, _297);
-		const _300: rs.u8 = _290[1][0];
+		const _300: rs.u8 = a;
 		rs.byteVecPush(out, _300);
-		const _302: rs.u8 = _290[1][1];
+		const _302: rs.u8 = b3;
 		rs.byteVecPush(out, _302);
 	}
 }
@@ -1608,9 +1617,10 @@ export function lentKeys(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 	rs.sliceSort(_131, rs.cmpLt(rs.cmpTuple<[Uint8Array, rs.u8], rs.Ordering | undefined>([rs.cmpBytes, rs.cmp])), 3, true);
 	const iterS2: [Uint8Array, rs.u8][] = entries.items;
 	for (const _136 of iterS2) {
-		const _142: rs.ByteSlice = rs.byteSliceFrom(_136[0]);
-		rs.byteVecExtendFromSlice(out, _142);
-		const _144: rs.u8 = _136[1];
+		const k2: rs.ByteSlice = rs.byteSliceFrom(_136[0]);
+		const v: rs.u8 = _136[1];
+		rs.byteVecExtendFromSlice(out, k2);
+		const _144: rs.u8 = v;
 		rs.byteVecPush(out, _144);
 	}
 	let sum: rs.u8 = 0;
@@ -1681,10 +1691,10 @@ export function lentKeys(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const _210: Uint8Array = Uint8Array.of(1, _211, _216, rs.entryGet(o));
 		rs.iterExtendBytes(out, rs.iterSlice(_210), undefined, true);
 	} else {
-		const v: rs.Entry<Uint8Array, rs.u8> = _206;
-		const _227: rs.ByteSlice = rs.byteSliceFrom(rs.entryKey(v));
+		const v2: rs.Entry<Uint8Array, rs.u8> = _206;
+		const _227: rs.ByteSlice = rs.byteSliceFrom(rs.entryKey(v2));
 		const _226: rs.u8 = _227.data[_227.start + 0];
-		const _232: rs.ByteSlice = rs.byteSliceFrom(rs.entryKey(v));
+		const _232: rs.ByteSlice = rs.byteSliceFrom(rs.entryKey(v2));
 		const _225: Uint8Array = Uint8Array.of(0, _226, _232.data[_232.start + 1]);
 		rs.iterExtendBytes(out, rs.iterSlice(_225), undefined, true);
 	}
@@ -1702,10 +1712,10 @@ export function lentKeys(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 	rs.byteVecPush(out, _242);
 	const _251: rs.Entry<Uint8Array, rs.u8> = rs.entry(tree, copy$array_u8(probe));
 	if (!rs.entryOccupied(_251)) {
-		const v2: rs.Entry<Uint8Array, rs.u8> = _251;
-		const _272: rs.ByteSlice = rs.byteSliceFrom(rs.entryKey(v2));
+		const v3: rs.Entry<Uint8Array, rs.u8> = _251;
+		const _272: rs.ByteSlice = rs.byteSliceFrom(rs.entryKey(v3));
 		const _271: rs.u8 = _272.data[_272.start + 0];
-		const _277: rs.ByteSlice = rs.byteSliceFrom(rs.entryKey(v2));
+		const _277: rs.ByteSlice = rs.byteSliceFrom(rs.entryKey(v3));
 		const _270: Uint8Array = Uint8Array.of(0, _271, _277.data[_277.start + 1]);
 		rs.iterExtendBytes(out, rs.iterSlice(_270), undefined, true);
 	} else {
@@ -1923,10 +1933,10 @@ export function lentKeys(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		return rs.byteSliceToArray(k11);
 	});
 	rs.iterExtendBytes(out, rs.iterSlice(_501), undefined, true);
-	const f3 = (k12: rs.ByteSlice, v3: rs.Place<rs.u8>): boolean => {
+	const f3 = (k12: rs.ByteSlice, v4: rs.Place<rs.u8>): boolean => {
 		const _514: rs.u8 = k12.data[k12.start + 0];
 		if (!(_514 <= k12.data[k12.start + 1])) {
-			return rs.u8Rem(v3.v, 2) === 0;
+			return rs.u8Rem(v4.v, 2) === 0;
 		}
 		return true;
 	};
@@ -2489,9 +2499,10 @@ export function keyed$Option_u8_2_keys_arrays_closure5(data: rs.ByteSlice, make:
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<rs.u8 | undefined> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<rs.u8 | undefined> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(rs.cmpOption(rs.cmp))(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(rs.cmpOption(rs.cmp))(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<rs.u8 | undefined> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -2739,8 +2750,8 @@ export function keyed$Option_u8_2_keys_arrays_closure5(data: rs.ByteSlice, make:
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => rs.u8 | undefined | rs.None = (_215: rs.u8): rs.u8 | undefined | rs.None => {
-		const _517: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => rs.u8 | undefined | rs.None = (_218: rs.u8): rs.u8 | undefined | rs.None => {
+		const _517: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(make(_218));
 		const _418: rs.u8 | undefined | rs.None = rs.sliceFirst(_517, rs.None);
 		return _418;
 	};
@@ -2945,9 +2956,10 @@ export function keyed$bool_2_keys_arrays_closure4(data: rs.ByteSlice, make: (a0:
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<boolean> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<boolean> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<boolean> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -3195,8 +3207,8 @@ export function keyed$bool_2_keys_arrays_closure4(data: rs.ByteSlice, make: (a0:
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => boolean | undefined = (_215: rs.u8): boolean | undefined => {
-		const _517: rs.Slice<boolean> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => boolean | undefined = (_218: rs.u8): boolean | undefined => {
+		const _517: rs.Slice<boolean> = rs.sliceFrom(make(_218));
 		const _418: boolean | undefined = rs.sliceFirst(_517);
 		return _418;
 	};
@@ -3401,9 +3413,10 @@ export function keyed$char_2_keys_arrays_closure3(data: rs.ByteSlice, make: (a0:
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<rs.char> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<rs.char> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<rs.char> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -3651,8 +3664,8 @@ export function keyed$char_2_keys_arrays_closure3(data: rs.ByteSlice, make: (a0:
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => rs.char | undefined = (_215: rs.u8): rs.char | undefined => {
-		const _517: rs.Slice<rs.char> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => rs.char | undefined = (_218: rs.u8): rs.char | undefined => {
+		const _517: rs.Slice<rs.char> = rs.sliceFrom(make(_218));
 		const _418: rs.char | undefined = rs.sliceFirst(_517);
 		return _418;
 	};
@@ -3857,9 +3870,10 @@ export function keyed$i32_2_keys_arrays_closure2(data: rs.ByteSlice, make: (a0: 
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<rs.i32> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<rs.i32> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<rs.i32> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -4107,8 +4121,8 @@ export function keyed$i32_2_keys_arrays_closure2(data: rs.ByteSlice, make: (a0: 
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => rs.i32 | undefined = (_215: rs.u8): rs.i32 | undefined => {
-		const _517: rs.Slice<rs.i32> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => rs.i32 | undefined = (_218: rs.u8): rs.i32 | undefined => {
+		const _517: rs.Slice<rs.i32> = rs.sliceFrom(make(_218));
 		const _418: rs.i32 | undefined = rs.sliceFirst(_517);
 		return _418;
 	};
@@ -4313,9 +4327,10 @@ export function keyed$keys_Hop_2_keys_arrays_closure6(data: rs.ByteSlice, make: 
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<Hop.Hop> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<Hop.Hop> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(Hop.partialCmp$cmp_PartialOrd)(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(Hop.partialCmp$cmp_PartialOrd)(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<Hop.Hop> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -4563,8 +4578,8 @@ export function keyed$keys_Hop_2_keys_arrays_closure6(data: rs.ByteSlice, make: 
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => Hop.Hop | undefined = (_215: rs.u8): Hop.Hop | undefined => {
-		const _517: rs.Slice<Hop.Hop> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => Hop.Hop | undefined = (_218: rs.u8): Hop.Hop | undefined => {
+		const _517: rs.Slice<Hop.Hop> = rs.sliceFrom(make(_218));
 		const _418: Hop.Hop | undefined = rs.sliceFirst(_517);
 		return copy$Option_keys_Hop(_418);
 	};
@@ -4769,9 +4784,10 @@ export function keyed$u16_2_keys_arrays_closure0(data: rs.ByteSlice, make: (a0: 
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<rs.u16> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<rs.u16> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<rs.u16> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -5019,8 +5035,8 @@ export function keyed$u16_2_keys_arrays_closure0(data: rs.ByteSlice, make: (a0: 
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => rs.u16 | undefined = (_215: rs.u8): rs.u16 | undefined => {
-		const _517: rs.Slice<rs.u16> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => rs.u16 | undefined = (_218: rs.u8): rs.u16 | undefined => {
+		const _517: rs.Slice<rs.u16> = rs.sliceFrom(make(_218));
 		const _418: rs.u16 | undefined = rs.sliceFirst(_517);
 		return _418;
 	};
@@ -5225,9 +5241,10 @@ export function keyed$u32_0_keys_arrays_closure7(data: rs.ByteSlice, make: (a0: 
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<rs.u32> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<rs.u32> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<rs.u32> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -5475,8 +5492,8 @@ export function keyed$u32_0_keys_arrays_closure7(data: rs.ByteSlice, make: (a0: 
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => rs.u32 | undefined = (_215: rs.u8): rs.u32 | undefined => {
-		const _517: rs.Slice<rs.u32> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => rs.u32 | undefined = (_218: rs.u8): rs.u32 | undefined => {
+		const _517: rs.Slice<rs.u32> = rs.sliceFrom(make(_218));
 		const _418: rs.u32 | undefined = rs.sliceFirst(_517);
 		return _418;
 	};
@@ -5681,9 +5698,10 @@ export function keyed$u32_275_keys_arrays_closure8(data: rs.ByteSlice, make: (a0
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<rs.u32> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<rs.u32> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<rs.u32> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -5931,8 +5949,8 @@ export function keyed$u32_275_keys_arrays_closure8(data: rs.ByteSlice, make: (a0
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => rs.u32 | undefined = (_215: rs.u8): rs.u32 | undefined => {
-		const _517: rs.Slice<rs.u32> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => rs.u32 | undefined = (_218: rs.u8): rs.u32 | undefined => {
+		const _517: rs.Slice<rs.u32> = rs.sliceFrom(make(_218));
 		const _418: rs.u32 | undefined = rs.sliceFirst(_517);
 		return _418;
 	};
@@ -6137,9 +6155,10 @@ export function keyed$u64_2_keys_arrays_closure1(data: rs.ByteSlice, make: (a0: 
 			break;
 		}
 		rs.idx(_206, 0);
+		const _214: rs.Slice<rs.u64> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
 		const _594: rs.Slice<rs.u64> = _206.data[_206.start + 1];
-		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_206.data[_206.start + 0], _594) === -1 ? 1 : 0;
+		const _212: rs.u8 = rs.cmpSlice(rs.cmp)(_214, _594) === -1 ? 1 : 0;
 		rs.idx(_206, 0);
 		const _595: rs.Slice<rs.u64> = _206.data[_206.start + 0];
 		rs.idx(_206, 1);
@@ -6387,8 +6406,8 @@ export function keyed$u64_2_keys_arrays_closure1(data: rs.ByteSlice, make: (a0: 
 	const _550: rs.u8 = rs.hashContains(options, undefined) ? 1 : 0;
 	rs.byteVecPush(out, _550);
 	const _556: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _557: (a0: rs.u8) => rs.u64 | undefined = (_215: rs.u8): rs.u64 | undefined => {
-		const _517: rs.Slice<rs.u64> = rs.sliceFrom(make(_215));
+	const _557: (a0: rs.u8) => rs.u64 | undefined = (_218: rs.u8): rs.u64 | undefined => {
+		const _517: rs.Slice<rs.u64> = rs.sliceFrom(make(_218));
 		const _418: rs.u64 | undefined = rs.sliceFirst(_517);
 		return _418;
 	};
@@ -6581,8 +6600,7 @@ export function taken$0_keys_byte_refs_closure1(data: rs.ByteSlice, make: (a0: r
 	for (const _155 of iterS) {
 		const k: rs.ByteSlice = rs.byteSliceFrom(_155[0]);
 		const v: rs.ByteSlice = rs.byteSliceFrom(_155[1]);
-		const _163: rs.ByteSlice = k;
-		const _162: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_163));
+		const _162: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(k));
 		const _161: rs.Iter<rs.u8> = rs.iterChain(_162, rs.iterSlice(rs.byteSliceView(v)));
 		rs.iterExtendBytes(out, _161, undefined, true);
 	}
@@ -7090,8 +7108,7 @@ export function taken$2_keys_byte_refs_closure0(data: rs.ByteSlice, make: (a0: r
 	for (const _155 of iterS) {
 		const k: rs.ByteSlice = rs.byteSliceFrom(_155[0]);
 		const v: rs.ByteSlice = rs.byteSliceFrom(_155[1]);
-		const _163: rs.ByteSlice = k;
-		const _162: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_163));
+		const _162: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(k));
 		const _161: rs.Iter<rs.u8> = rs.iterChain(_162, rs.iterSlice(rs.byteSliceView(v)));
 		rs.iterExtendBytes(out, _161, undefined, true);
 	}

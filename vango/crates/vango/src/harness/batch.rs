@@ -9,6 +9,7 @@ use std::{
 };
 
 mod events;
+mod listing;
 #[cfg(test)]
 mod test;
 
@@ -105,66 +106,40 @@ pub(super) fn whole(launch: &Launch, args: &[String], name: Option<&str>, stdout
 	})
 }
 
-// Keep discovery arguments independent of the number of selected tests. A single
-// partition can exceed CreateProcess's command-line limit even on ordinary suites.
-fn selected_listing(output: &[u8], names: &[String], quiet: bool, json: bool, stdout: &mut Vec<u8>) -> Result<()> {
-	let mut selected: HashSet<_> = names.iter().map(String::as_str).collect();
-	let mut benchmarks = 0;
-	let mut ignored = 0;
-	for line in std::str::from_utf8(output)?.lines() {
-		if json {
-			let mut event: serde_json::Value = serde_json::from_str(line)?;
-			match event["event"].as_str() {
-				Some("discovery") => (),
-				Some("discovered") => {
-					if !selected.remove(event["name"].as_str().context("missing discovery name")?) {
-						continue;
-					}
-					benchmarks += usize::from(event["type"] == "benchmark");
-					ignored += usize::from(event["ignore"] == true);
-				}
-				Some("completed") => {
-					event["total"] = names.len().into();
-					event["tests"] = (names.len() - benchmarks).into();
-					event["benchmarks"] = benchmarks.into();
-					event["ignored"] = ignored.into();
-					writeln!(stdout, "{event}")?;
-					continue;
-				}
-				_ => anyhow::bail!("invalid libtest discovery event: {line}"),
-			}
-		} else {
-			let Some((name, kind @ ("test" | "benchmark"))) = line.rsplit_once(": ") else {
-				continue;
-			};
-			if !selected.remove(name) {
-				continue;
-			}
-			benchmarks += usize::from(kind == "benchmark");
-		}
-		writeln!(stdout, "{line}")?;
-	}
-	anyhow::ensure!(selected.is_empty(), "libtest listing changed during selection");
-	if !json && !quiet {
-		if !names.is_empty() {
-			writeln!(stdout)?;
-		}
-		let tests = names.len() - benchmarks;
-		let plural = |n| if n == 1 { "" } else { "s" };
-		writeln!(
-			stdout,
-			"{tests} test{}, {benchmarks} benchmark{}",
-			plural(tests),
-			plural(benchmarks)
-		)?;
-	}
-	Ok(())
+fn event_stream(
+	launch: &Launch,
+	batch: &std::path::Path,
+	command: &mut std::process::Command,
+) -> Result<tempfile::NamedTempFile> {
+	let dir = if launch.workspace.is_some() {
+		batch.join("tmp")
+	} else {
+		batch.to_owned()
+	};
+	let stream = tempfile::NamedTempFile::new_in(dir)?;
+	let path = stream.path();
+	#[cfg(unix)]
+	let guest = if launch.workspace.is_some() {
+		launch.target_tmp.join(path.file_name().unwrap())
+	} else {
+		path.to_owned()
+	};
+	#[cfg(not(unix))]
+	let guest = path;
+	command.env("VANGO_EVENTS", guest);
+	Ok(stream)
 }
 
-fn list(launch: &Launch, args: &[String], run: &mut Run) -> Result<Vec<String>> {
+fn snapshot(launch: &Launch, args: &[String], run: &mut Run, adapted: bool) -> Result<Vec<u8>> {
 	let batch = tempfile::tempdir()?;
 	let mut command = launch.command(batch.path())?;
-	command.args(args).arg("--list");
+	let stream = if adapted {
+		command.args(args);
+		Some(event_stream(launch, batch.path(), &mut command)?)
+	} else {
+		command.arg("--list").args(args);
+		None
+	};
 	let mut output = Vec::new();
 	let start = Instant::now();
 	let (status, cpu) = launch.execute(
@@ -184,6 +159,17 @@ fn list(launch: &Launch, args: &[String], run: &mut Run) -> Result<Vec<String>> 
 			elapsed: start.elapsed(),
 			verdict: Verdict::Failed(why),
 		});
+		return Ok(Vec::new());
+	}
+	match stream {
+		Some(file) => Ok(std::fs::read(file.path())?),
+		None => Ok(output),
+	}
+}
+
+fn list(launch: &Launch, args: &[String], run: &mut Run) -> Result<Vec<String>> {
+	let output = snapshot(launch, args, run, false)?;
+	if !run.success() {
 		return Ok(Vec::new());
 	}
 	let text = std::str::from_utf8(&output)?;
@@ -234,13 +220,25 @@ pub(super) fn discover(
 		.is_some_and(|v| v != "0");
 	let mut logfile = None;
 	let mut quiet = false;
-	let mut json = false;
+	let mut output_format = None;
 	let mut filters = Vec::new();
 	let mut skips = Vec::new();
 	let mut exact = false;
 	let mut special = false;
-	let mut iter = args.iter().filter(|arg| arg.as_str() != "--list");
+	let mut listing = false;
+	let mut iter = args.iter();
+
 	while let Some(arg) = iter.next() {
+		if arg == "--list" {
+			listing = true;
+			continue;
+		}
+		if arg == "--" {
+			special = true;
+			discovery.push(arg.clone());
+			discovery.extend(iter.cloned());
+			break;
+		}
 		let key = arg.split('=').next().unwrap();
 		let value = if key == arg
 			&& matches!(
@@ -254,10 +252,12 @@ pub(super) fn discover(
 		run_ignored |= matches!(key, "--ignored" | "--include-ignored");
 		uncaptured |= matches!(key, "--nocapture" | "--no-capture");
 		exact |= key == "--exact";
-		special |= matches!(key, "--ignored" | "--exclude-should-panic" | "--");
+		special |= matches!(key, "--ignored" | "--exclude-should-panic");
 		let option = std::iter::once(arg).chain(value);
 		let setting = arg.split_once('=').map(|(_, v)| v).or(value.map(String::as_str));
-		json |= key == "--format" && setting == Some("json");
+		if key == "--format" {
+			output_format = setting;
+		}
 		if key == "--skip" {
 			skips.push(setting.context("missing skip filter")?);
 		} else if !arg.starts_with('-') {
@@ -289,6 +289,54 @@ pub(super) fn discover(
 		if arg.starts_with('-') && !matches!(key, "--exact" | "--skip" | "--test-threads") {
 			flags.extend(option.cloned());
 		}
+	}
+	if listing && selection.active() {
+		let format = match output_format {
+			Some("json") => listing::Format::Json,
+			Some("terse") => listing::Format::Terse,
+			None if quiet => listing::Format::Terse,
+			_ => listing::Format::Pretty,
+		};
+		let records = if launch.adapted {
+			let bytes = snapshot(launch, args, run, true)?;
+			if !run.success() {
+				return Ok(None);
+			}
+			listing::decode(&bytes)?
+		} else {
+			let inventory = list(launch, &discovery, run)?;
+			if !run.success() {
+				return Ok(None);
+			}
+			let ignored = list(launch, &["--ignored".into()], run)?.into_iter().collect();
+			if !run.success() {
+				return Ok(None);
+			}
+			let mut output = Vec::new();
+			// Stock libtest writes every discovered case to --logfile before Vango
+			// applies its selection. Keep discovery side-effect free, then publish
+			// only the selected records below.
+			let mut stock_args = args.to_vec();
+			let mut i = 0;
+			while i < stock_args.len() {
+				if stock_args[i] == "--logfile" {
+					stock_args.drain(i..=i + 1);
+				} else if stock_args[i].starts_with("--logfile=") {
+					stock_args.remove(i);
+				} else {
+					i += 1;
+				}
+			}
+			let result = whole(launch, &stock_args, None, &mut output)?;
+			run.cpu += result.cpu;
+			run.cases.extend(result.cases);
+			if !run.success() {
+				return Ok(None);
+			}
+			listing::stock(&output, &inventory, &ignored, format)?
+		};
+		listing::publish(records, selection, run_ignored, format, stdout)?;
+		return Ok(None);
 	}
 	// A plain listing contains the total as well as all names. Resolve ordinary
 	// name filters against that one snapshot. Only libtest knows panic/ignore metadata.
@@ -327,17 +375,6 @@ pub(super) fn discover(
 			names.retain(|n| !ignored.contains(n));
 		}
 		selection.apply(&mut names, &ignored);
-		if args.iter().any(|arg| arg == "--list") {
-			flags.push("--list".into());
-			let mut output = Vec::new();
-			let listing = whole(launch, &flags, None, &mut output)?;
-			if listing.success() {
-				selected_listing(&output, &names, quiet, json, stdout)?;
-			}
-			run.cpu += listing.cpu;
-			run.cases.extend(listing.cases);
-			return Ok(None);
-		}
 	}
 	// Preserve constructor output and the native empty-suite summary. Once
 	// Vango has applied a filterset or partition, replaying the original
@@ -611,22 +648,7 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 	}
 	let started = std::time::SystemTime::now();
 	let mut reads = None;
-	let dir = if launch.workspace.is_some() {
-		batch.path().join("tmp")
-	} else {
-		batch.path().to_owned()
-	};
-	let stream = tempfile::NamedTempFile::new_in(dir)?;
-	let path = stream.path();
-	#[cfg(unix)]
-	let guest = if launch.workspace.is_some() {
-		launch.target_tmp.join(path.file_name().unwrap())
-	} else {
-		path.to_owned()
-	};
-	#[cfg(not(unix))]
-	let guest = path;
-	command.env("VANGO_EVENTS", guest);
+	let stream = event_stream(launch, batch.path(), &mut command)?;
 	if native {
 		command.env("VANGO_NATIVE_FORMAT", "1");
 	}

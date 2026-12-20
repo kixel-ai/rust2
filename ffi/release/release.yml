@@ -29,8 +29,8 @@ name: Release @NAME@ bindings
 #   secrets, as Central has no trusted publishing.
 #
 # Serve the whole @NAME@-go artifact from a module proxy. It contains @GO_MODULE@ with
-# its per-target archives in one module, with .info, .mod, .zip, and list. On a
-# host you control, a go-import tag of type `mod` names it, but Go resolves a github.com path
+# one internal module per target, each with .info, .mod, .zip, and list. Use one
+# go-import tag of type `mod` for the binding path without its trailing /vN. Go resolves a github.com path
 # by git alone, so its consumers set GOPROXY to the proxy, then Go's default,
 # https://proxy.golang.org,direct, which serves rust2-std's Go module. A git mirror holds no
 # library over GitHub's 100 MiB.

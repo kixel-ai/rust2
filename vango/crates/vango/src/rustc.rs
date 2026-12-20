@@ -111,7 +111,7 @@ pub fn compile(
 			args.extend(["--cfg".into(), "test".into()]);
 		} else {
 			args.push("--test".into());
-			if let Some(adapter) = &layout.adapter {
+			if let Some(adapter) = layout.adapters.get(&profile.panic) {
 				let adapter = mounts.map_or_else(|| adapter.clone(), |m| m.guest(adapter));
 				args.extend(["--extern".into(), format!("test={}", utf8(&adapter)?)]);
 			}
@@ -533,12 +533,7 @@ fn check_cfg(package: &Package, extra: &[String]) -> Vec<String> {
 
 /// The `CARGO_PKG_*` variables and `[env]` configuration every action of a package sees.
 pub fn package_env(session: &Session, package: &Package, unit: &Unit) -> Result<BTreeMap<String, String>> {
-	let mut env = BTreeMap::new();
-	for (name, value) in &session.config.env {
-		if value.force || std::env::var_os(name).is_none() {
-			env.insert(name.clone(), value.value.clone());
-		}
-	}
+	let mut env = session.config.env.clone();
 	let manifest = package.manifest_path.as_path();
 	let dir = manifest.parent().context("manifest has no directory")?;
 	let version = &package.version;

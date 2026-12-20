@@ -357,11 +357,12 @@ export function mapOr$1cbhbhx(self: rs.usize | undefined, default_: rs.u8, f: (a
 	return f(t);
 }
 
-export function clone$0dg4ec5(self: rs.String | undefined): rs.String | undefined {
+export function clone$0ztc1wt(self: rs.String | undefined): rs.String | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.stringClone(self);
+	const x: rs.String = self;
+	return rs.stringClone(x);
 }
 
 export function flatten$0ux6gqw(self: rs.u8 | undefined | rs.None): rs.u8 | undefined {

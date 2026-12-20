@@ -30,11 +30,14 @@ export function take$drops_objects_Part(self: Held): rs.u32 {
 
 export function id$drops_objects_Part(self: Held): rs.u32 {
 	if (self.tag === "One") {
-		return Guard.id(self._0);
+		const g: Guard.Guard = self._0;
+		return Guard.id(g);
 	}
 	if (self.tag === "Two") {
-		const _6: rs.u32 = Guard.id(self._0);
-		return rs.u32Add(_6, Guard.id(self._1));
+		const a: Guard.Guard = self._0;
+		const b: Guard.Guard = self._1;
+		const _6: rs.u32 = Guard.id(a);
+		return rs.u32Add(_6, Guard.id(b));
 	}
 	return 0;
 }

@@ -15,10 +15,30 @@ let
       webkit = pkgs.lib.findFirst (
         name: pkgs.lib.hasPrefix "webkit-" name
       ) (throw "playwright-driver ships no WebKit") (builtins.attrNames browsers.passthru.entries);
+      gstPlugins = pkgs.linkFarm "rust2-webkit-gstreamer" [
+        {
+          name = "lib/gstreamer-1.0/libgstvpx.so";
+          path = "${pkgs.gst_all_1.gst-plugins-good}/lib/gstreamer-1.0/libgstvpx.so";
+        }
+        {
+          name = "lib/gstreamer-1.0/libgstapp.so";
+          path = "${pkgs.gst_all_1.gst-plugins-base}/lib/gstreamer-1.0/libgstapp.so";
+        }
+        {
+          name = "lib/gstreamer-1.0/libgstvideoconvertscale.so";
+          path = "${pkgs.gst_all_1.gst-plugins-base}/lib/gstreamer-1.0/libgstvideoconvertscale.so";
+        }
+        {
+          name = "lib/gstreamer-1.0/libgstopus.so";
+          path = "${pkgs.gst_all_1.gst-plugins-base}/lib/gstreamer-1.0/libgstopus.so";
+        }
+      ];
     in
     pkgs.writeShellScriptBin "webkit-headless" ''
       export LIBGL_ALWAYS_SOFTWARE=1
       export __EGL_VENDOR_LIBRARY_DIRS=${pkgs.mesa}/share/glvnd/egl_vendor.d
+      export GST_PLUGIN_SYSTEM_PATH_1_0=${gstPlugins}/lib/gstreamer-1.0
+      export GST_REGISTRY_1_0=''${XDG_CACHE_HOME:-''${TMPDIR:-/tmp}}/rust2-webkit-gstreamer.bin
       exec ${browsers.passthru.entries.${webkit}}/minibrowser-wpe/MiniBrowser --headless "$@"
     '';
   # Vite and webpack, as ffi/tests/bundlers locks them, which `family_bundles` builds a crate
@@ -146,7 +166,6 @@ let
   defaultTools = [
     {
       packages = with pkgs; [
-        quest-cli
         gh
         cargo-deny
         actionlint

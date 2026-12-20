@@ -359,7 +359,7 @@ type held_ struct {
 }
 
 // A receiver can be overwritten by Rust, which frees its old fields.
-// Only list elements borrow a second owner until arena cleanup.
+// List elements and tagged views borrow a second owner until arena cleanup.
 type bufferMode_ uint8
 
 const (
@@ -622,4 +622,16 @@ func await_(ctx context.Context, poll func(cWaker) (bool, error)) error {
 			return err
 		}
 	}
+}
+
+// The C ABI wraps std_ref in a single-field struct for each referent.
+// Copy its bits without converting dangling empty-slice addresses into Go pointers.
+func rawRef_[T any](r T) rt.Raw_ { return *(*rt.Raw_)(unsafe.Pointer(&r)) }
+func typedRef_[T any](r rt.Raw_) T { return *(*T)(unsafe.Pointer(&r)) }
+
+func optionalRef_[T any](r T, raw rt.Raw_) *T {
+	if raw.Ptr == 0 {
+		return nil
+	}
+	return &r
 }
