@@ -80,8 +80,7 @@ impl Targets {
 		if command == Command::Run {
 			ensure!(
 				!plural
-					&& !self.lib
-					&& self.test.is_empty()
+					&& !self.lib && self.test.is_empty()
 					&& self.bench.is_empty()
 					&& self.bin.len() + self.example.len() <= 1,
 				"run requires a binary or executable example"
@@ -134,9 +133,7 @@ impl Targets {
 			};
 			if !filtered {
 				if command == Command::Test
-					&& lib
-					&& !mir
-					&& (self.doc || target.doctest)
+					&& lib && !mir && (self.doc || target.doctest)
 					&& target
 						.crate_types
 						.iter()

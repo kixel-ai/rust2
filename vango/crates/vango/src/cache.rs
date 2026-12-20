@@ -577,12 +577,10 @@ impl Inputs<'_> {
 			name,
 			"CARGO_MANIFEST_DIR"
 				| "CARGO_MANIFEST_PATH"
-				| "OUT_DIR"
-				| "CARGO_TARGET_TMPDIR"
+				| "OUT_DIR" | "CARGO_TARGET_TMPDIR"
 				| "VANGO_LINKER"
 				| crate::link::CAPTURE_SYSROOT
-				| "RUSTC"
-				| "RUSTDOC"
+				| "RUSTC" | "RUSTDOC"
 				| "RUSTC_LINKER"
 				| "CARGO"
 		) || name.starts_with("CARGO_BIN_EXE_")

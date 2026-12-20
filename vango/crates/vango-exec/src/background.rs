@@ -157,19 +157,18 @@ fn spawn(control: std::io::PipeWriter) -> std::io::Result<std::os::windows::io::
 			size_of_val(&handles),
 			null_mut(),
 			null(),
-		) != 0
-			&& CreateProcessW(
-				exe.as_ptr(),
-				command.as_mut_ptr(),
-				null(),
-				null(),
-				1,
-				EXTENDED_STARTUPINFO_PRESENT,
-				null(),
-				null(),
-				&startup.StartupInfo,
-				&mut child,
-			) != 0;
+		) != 0 && CreateProcessW(
+			exe.as_ptr(),
+			command.as_mut_ptr(),
+			null(),
+			null(),
+			1,
+			EXTENDED_STARTUPINFO_PRESENT,
+			null(),
+			null(),
+			&startup.StartupInfo,
+			&mut child,
+		) != 0;
 		let error = io::Error::last_os_error();
 		DeleteProcThreadAttributeList(list);
 		if !launched {
@@ -258,8 +257,7 @@ impl Background {
 				if sink
 					.try_clone()
 					.and_then(|out| redirect(STD_OUTPUT_HANDLE, out))
-					.is_err()
-					|| redirect(STD_ERROR_HANDLE, sink).is_err()
+					.is_err() || redirect(STD_ERROR_HANDLE, sink).is_err()
 				{
 					return;
 				}

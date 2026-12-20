@@ -754,14 +754,10 @@ pub fn cross(lints: &crate::Lints, fail_fast: bool) -> Result<ExitCode> {
 				arg.to_str(),
 				Some(
 					"--cross"
-						| "--no-clippy"
-						| "--allow-warnings"
-						| "--fail-fast"
-						| "--all-tests"
-						| "--host"
-						| "--no-cache"
-						| "--no-sandbox"
-						| "--real-time"
+						| "--no-clippy" | "--allow-warnings"
+						| "--fail-fast" | "--all-tests"
+						| "--host" | "--no-cache"
+						| "--no-sandbox" | "--real-time"
 				)
 			) {
 			continue;

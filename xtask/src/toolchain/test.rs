@@ -12,7 +12,7 @@ fn channel_reads_the_dated_nightly() {
 #[test]
 fn channel_refuses_anything_but_a_dated_nightly() {
 	for text in [
-		"[toolchain]\nchannel = \"1.100\"\n",
+		"[toolchain]\nchannel = \"1.98.1\"\n",
 		"[toolchain]\nchannel = \"nightly\"\n",
 		"[toolchain]\nchannel = \"nightly-2026-1-12\"\n",
 		"[toolchain]\n",

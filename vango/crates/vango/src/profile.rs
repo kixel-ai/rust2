@@ -216,26 +216,16 @@ impl Profiles {
 		if matches!(
 			lower.as_str(),
 			"debug"
-				| "doc"
-				| "build-override"
-				| "build"
-				| "check"
-				| "clean"
-				| "config"
-				| "fetch"
-				| "fix"
-				| "install"
-				| "metadata"
-				| "package"
-				| "publish"
-				| "report"
-				| "root"
-				| "run"
-				| "rust"
-				| "rustc"
-				| "rustdoc"
-				| "target"
-				| "tmp"
+				| "doc" | "build-override"
+				| "build" | "check"
+				| "clean" | "config"
+				| "fetch" | "fix"
+				| "install" | "metadata"
+				| "package" | "publish"
+				| "report" | "root"
+				| "run" | "rust"
+				| "rustc" | "rustdoc"
+				| "target" | "tmp"
 				| "uninstall"
 		) || lower.starts_with("cargo")
 		{
@@ -314,8 +304,7 @@ impl Profiles {
 				continue;
 			};
 			if !member
-				&& !host
-				&& let Some(all) = packages.get("*")
+				&& !host && let Some(all) = packages.get("*")
 			{
 				apply(&mut profile, all)?;
 			}

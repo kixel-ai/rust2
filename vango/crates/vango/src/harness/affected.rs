@@ -366,8 +366,7 @@ impl<'a> Coverage<'a> {
 			.section_by_name("__sancov_guards")
 			.context("missing guards")?
 			.data()?
-			.len()
-			/ 4;
+			.len() / 4;
 		ensure!(
 			count > 0
 				&& elf

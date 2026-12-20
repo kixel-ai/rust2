@@ -380,8 +380,7 @@ impl Plan {
 		if noexecstack || forced {
 			if noexecstack
 				&& !language_override
-				&& compile
-				&& !preprocess
+				&& compile && !preprocess
 				&& unsupported.is_none()
 				&& let [source] = sources.as_slice()
 				&& (source.ends_with(".S") || source.ends_with(".s"))
