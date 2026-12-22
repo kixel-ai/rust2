@@ -6,7 +6,7 @@ Replace the binding release scripts with `rust2-pack` while preserving package l
 
 ## Plan
 
-Keep the eight code generators and their runtime files independent of packaging. Share the host build directly across the Rust modules in `ffi/pack/`. Consolidate packaging, surface checks and std freeze checks into one `rust2-pack` CLI, preserving the release hook and both surface callers. Leave the crate publisher in `std.yml` to [first release cut verification](/quest/m3/verify-first-release-cut.md).
+Keep the eight code generators and their runtime files independent of packaging. Share the host build directly across the Rust modules in `ffi/pack/`. Extend the one `rust2-pack` CLI, which already holds the surface and `rust2-std` freeze checks, with packaging and the remaining std checks. Leave the crate publisher in `std.yml` to [first release cut verification](/quest/m3/verify-first-release-cut.md).
 
 Only unprivileged jobs build the packager. A digest from that build identifies the binary but cannot make it safe to execute under a publishing identity. Pass packages as data checked against protected records, with a minimal pinned `central.sh` for signing and upload in both `std.yml` and the caller's generated `release.yml`.
 
