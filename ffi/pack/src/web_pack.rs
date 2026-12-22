@@ -1,15 +1,26 @@
 //! Build and pack a Web export while retaining the exporter and extractor stages.
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use rust2_step::Staged;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
+	collections::{BTreeMap, BTreeSet},
 	fs,
 	path::{Path, PathBuf},
 	process::Command,
 };
 
 const TARGET: &str = "wasm32-wasip1";
+type FeaturePlan = (Vec<String>, Vec<(String, String, Vec<String>)>);
+
+struct Export<'a> {
+	out: Option<&'a Path>,
+	api: Option<&'a Path>,
+	with_default: Option<&'a Path>,
+	features: Option<&'a [String]>,
+	unify: Option<&'a [(String, String, Vec<String>)]>,
+}
 
 /// Run the Web packager. The staged binaries stay borrowed by the closure until every Cargo
 /// invocation and generated package has completed, so Cargo cannot remove a helper in use.
@@ -35,6 +46,7 @@ pub fn run(args: &[String]) -> Result<()> {
 			fs::remove_dir_all(path)?;
 		}
 	}
+	let _ = fs::remove_file(out.join("packages.json"));
 	for entry in out.read_dir().into_iter().flatten().flatten() {
 		let path = entry.path();
 		if path.extension().is_some_and(|x| x == "tgz") {
@@ -46,24 +58,90 @@ pub fn run(args: &[String]) -> Result<()> {
 	let ffi = stage(&root, &root.join("ffi/cli/Cargo.toml"), "rust2-ffi")?;
 	let extract = stage(&root, &root.join("nightly/extract/Cargo.toml"), "rust2-extract")?;
 	let result = (|| {
+		ensure_target(&manifest)?;
 		let export = out.join("export");
-		run_export(&ffi, &extract, &manifest, &export, args)?;
-		let wasm = build_wasm(&manifest, &export, &package, args)?;
-		let npm = make_web_package(&export.join("web"), &wasm, None, &out, scope, &package)?;
-		let std = pack_std(&ffi, &out)?;
-		// Keep a machine-readable record beside the tarballs. This is intentionally independent
-		// of the source checkout and is stable across runners.
-		fs::write(
-			out.join("packages.json"),
-			serde_json::to_vec_pretty(&serde_json::json!({
-				"name": format!("@{scope}/{}", package.name),
-				"wasm": wasm.strip_prefix(&out).unwrap_or(&wasm),
-				"web": npm.file_name(),
-				"std": std.file_name(),
-			}))?,
+		let profile = release_opt_level(&package.workspace.join("Cargo.toml"))?;
+		let reduced = default_args(&manifest, &package, args)?;
+		let reduced_api = if let Some((flags, unify)) = &reduced {
+			let path = out.join("default.json");
+			run_export(
+				&ffi,
+				&extract,
+				&manifest,
+				&package,
+				args,
+				Export {
+					out: None,
+					api: Some(&path),
+					with_default: None,
+					features: Some(flags),
+					unify: Some(unify),
+				},
+			)?;
+			Some(path)
+		} else {
+			None
+		};
+		run_export(
+			&ffi,
+			&extract,
+			&manifest,
+			&package,
+			args,
+			Export {
+				out: Some(&export),
+				api: None,
+				with_default: reduced_api.as_deref(),
+				features: None,
+				unify: None,
+			},
 		)?;
+		let wasm = build_wasm(&export, &package, profile.as_deref())?;
+		let reduced_wasm = if reduced_api.is_some() {
+			let default = out.join("default");
+			fs::create_dir_all(&default)?;
+			run_export(
+				&ffi,
+				&extract,
+				&manifest,
+				&package,
+				args,
+				Export {
+					out: Some(&default),
+					api: None,
+					with_default: None,
+					features: reduced.as_ref().map(|(flags, _)| flags.as_slice()),
+					unify: reduced.as_ref().map(|(_, unify)| unify.as_slice()),
+				},
+			)?;
+			Some(build_wasm(&default, &package, profile.as_deref())?)
+		} else {
+			None
+		};
+		let initial = make_web_package(
+			&export.join("web"),
+			&wasm,
+			reduced_wasm.as_deref(),
+			&out,
+			scope,
+			&package,
+		)?;
+		let packages = make_family_packages(&out.join("npm"), &export, scope, reduced_wasm.as_deref())?;
+		let _ = fs::remove_file(initial);
+		let _aggregate = pack_npm(&out.join("npm"), &out)?;
+		for package in packages {
+			pack_npm(&package, &out)?;
+		}
+		let _std = pack_std(&ffi, &out)?;
+		write_sbom(&export.join("Cargo.toml"), &package, &out)?;
+		let percent = option(args, "--size-limit-percent").unwrap_or("100").parse()?;
+		let tarballs = fs::read_dir(&out)?
+			.filter_map(|entry| entry.ok().map(|entry| entry.path()))
+			.filter(|path| path.extension().is_some_and(|extension| extension == "tgz"))
+			.collect::<Vec<_>>();
+		crate::checks::sizes("Web npm package", Some("npm"), percent, &tarballs)?;
 		if let Some(example) = option(args, "--example").filter(|x| !x.is_empty()) {
-			build_example(&manifest, &out, example, args)?;
+			build_example(&manifest, &out, example, &package, args)?;
 		}
 		Ok::<_, anyhow::Error>(())
 	})();
@@ -78,6 +156,37 @@ pub fn run(args: &[String]) -> Result<()> {
 	drop(extract);
 	drop(ffi);
 	result
+}
+
+fn ensure_target(manifest: &Path) -> Result<()> {
+	if Command::new("rustup")
+		.arg("--version")
+		.output()
+		.is_ok_and(|output| output.status.success())
+	{
+		let output = Command::new("rustup")
+			.args(["target", "add", TARGET])
+			.current_dir(manifest.parent().unwrap_or(Path::new(".")))
+			.output()?;
+		ensure!(
+			output.status.success(),
+			"rustup target add {TARGET} failed: {}",
+			String::from_utf8_lossy(&output.stderr)
+		);
+		return Ok(());
+	}
+	let output = Command::new("rustc")
+		.args(["--print", "sysroot"])
+		.current_dir(manifest.parent().unwrap_or(Path::new(".")))
+		.output()?;
+	ensure!(output.status.success(), "rustc --print sysroot failed");
+	let sysroot = PathBuf::from(String::from_utf8(output.stdout)?.trim());
+	ensure!(
+		sysroot.join("lib/rustlib").join(TARGET).is_dir(),
+		"the toolchain building {} has no {TARGET} target, and no rustup can add it",
+		manifest.display()
+	);
+	Ok(())
 }
 
 /// Pack the aggregate and per-crate Web packages from an already generated family export.
@@ -105,6 +214,13 @@ struct Package {
 	name: String,
 	lib: String,
 	version: String,
+	directory: PathBuf,
+	workspace: PathBuf,
+	description: Option<String>,
+	license: Option<String>,
+	repository: Option<String>,
+	homepage: Option<String>,
+	features: BTreeMap<String, Vec<String>>,
 }
 fn package_info(manifest: &Path) -> Result<Package> {
 	let output = Command::new("cargo")
@@ -141,11 +257,49 @@ fn package_info(manifest: &Path) -> Result<Package> {
 		name: package["name"].as_str().context("package has no name")?.into(),
 		lib,
 		version: package["version"].as_str().context("package has no version")?.into(),
+		directory: manifest.parent().context("manifest has no parent")?.to_owned(),
+		workspace: PathBuf::from(
+			json["workspace_root"]
+				.as_str()
+				.context("metadata has no workspace root")?,
+		),
+		description: package["description"].as_str().map(str::to_owned),
+		license: package["license"].as_str().map(str::to_owned),
+		repository: package["repository"].as_str().map(str::to_owned),
+		homepage: package["homepage"].as_str().map(str::to_owned),
+		features: package["features"]
+			.as_object()
+			.map(|features| {
+				features
+					.iter()
+					.map(|(name, values)| {
+						let values = values
+							.as_array()
+							.context("package feature list is not an array")?
+							.iter()
+							.map(|value| {
+								value
+									.as_str()
+									.context("package feature edge is not a string")
+									.map(str::to_owned)
+							})
+							.collect::<Result<Vec<_>>>()?;
+						Ok((name.clone(), values))
+					})
+					.collect::<Result<BTreeMap<_, _>>>()
+			})
+			.transpose()?
+			.unwrap_or_default(),
 	})
 }
 
 fn stage(root: &Path, manifest: &Path, name: &str) -> Result<Staged> {
-	let mut command = Command::new("cargo");
+	let program = if name == "rust2-extract" && std::env::var_os("RUST2_TOOLCHAIN").is_some() {
+		root.join("sh/rustup-cargo.sh")
+	} else {
+		PathBuf::from("cargo")
+	};
+	let mut command = Command::new(program);
 	command
 		.args([
 			"build",
@@ -157,42 +311,78 @@ fn stage(root: &Path, manifest: &Path, name: &str) -> Result<Staged> {
 		])
 		.arg(manifest);
 	if name == "rust2-extract" {
-		command.current_dir(root.join("nightly")).env_remove("RUSTUP_TOOLCHAIN");
+		command.current_dir(root.join("nightly"));
 	} else {
 		command.current_dir(root);
+	}
+	for variable in [
+		"CARGO",
+		"RUSTUP_TOOLCHAIN",
+		"RUSTC_WORKSPACE_WRAPPER",
+		"CARGO_BUILD_WARNINGS",
+	] {
+		command.env_remove(variable);
+	}
+	if name == "rust2-extract" && std::env::var_os("RUST2_TOOLCHAIN").is_some() {
+		command.env("RUST2_TOOLCHAIN", std::env::var_os("RUST2_TOOLCHAIN").unwrap());
 	}
 	Staged::build(&root.join(".work/stage/rust2-pack"), &mut command, name).with_context(|| format!("staging {name}"))
 }
 
-fn run_export(ffi: &Staged, extract: &Staged, manifest: &Path, out: &Path, args: &[String]) -> Result<()> {
+fn run_export(
+	ffi: &Staged,
+	extract: &Staged,
+	manifest: &Path,
+	package: &Package,
+	args: &[String],
+	export: Export<'_>,
+) -> Result<()> {
 	let mut command = Command::new(ffi.path());
 	command
 		.env("RUST2_EXTRACT", extract.path())
 		.args(["--manifest-path"])
 		.arg(manifest)
-		.args(["--target", TARGET, "--out"])
-		.arg(out)
-		.args(["--no-baseline"]);
+		.args(["--target", TARGET]);
+	if let Some(out) = export.out {
+		command.args(["--out"]).arg(out);
+	} else if let Some(api) = export.api {
+		command.args(["--api"]).arg(api);
+	} else {
+		bail!("Web export needs --out or --api");
+	}
+	if let Some(default) = export.with_default {
+		command.args(["--with-default"]).arg(default);
+	}
+	command.args(["--no-baseline"]);
+	if let Some(unify) = export.unify.filter(|values| !values.is_empty()) {
+		command.env("RUST2_FFI_UNIFY", serde_json::to_string(unify)?);
+	}
 	command.arg("--");
-	command.args(feature_args(args, true)?);
+	command.args(
+		export
+			.features
+			.map_or_else(|| feature_args(package, args), |features| Ok(features.to_vec()))?,
+	);
+	with_web_flags(&mut command);
 	let status = command.status().context("running rust2-ffi")?;
 	ensure!(status.success(), "rust2-ffi failed with {status}");
 	Ok(())
 }
 
-fn build_wasm(manifest: &Path, export: &Path, package: &Package, args: &[String]) -> Result<PathBuf> {
+fn build_wasm(export: &Path, package: &Package, opt_level: Option<&str>) -> Result<PathBuf> {
 	let target = export.join("target");
 	let mut command = Command::new("cargo");
 	command
-		.current_dir(manifest.parent().unwrap_or(Path::new(".")))
+		.current_dir(export)
 		.args(["build", "--locked", "--release", "--manifest-path"])
 		.arg(export.join("Cargo.toml"))
 		.args(["--target", TARGET, "--target-dir"])
 		.arg(&target);
-	command.args(feature_args(args, true)?);
-	if let Some(level) = release_opt_level(manifest)? {
+	command.args(["--features", "web"]);
+	if let Some(level) = opt_level {
 		command.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", level);
 	}
+	with_web_flags(&mut command);
 	let output = command.output().context("building wasm")?;
 	ensure!(
 		output.status.success(),
@@ -205,6 +395,22 @@ fn build_wasm(manifest: &Path, export: &Path, package: &Package, args: &[String]
 		.join(format!("{}.wasm", package.lib));
 	ensure!(path.is_file(), "wasm build wrote no {}", path.display());
 	Ok(path)
+}
+
+fn with_web_flags(command: &mut Command) {
+	const SIMD: &str = "-Ctarget-feature=+simd128";
+	if let Some(flags) = std::env::var_os("CARGO_ENCODED_RUSTFLAGS") {
+		let mut value = flags.to_string_lossy().into_owned();
+		if !value.is_empty() {
+			value.push('\x1f');
+		}
+		value.push_str(SIMD);
+		command.env("CARGO_ENCODED_RUSTFLAGS", value);
+	} else if let Some(flags) = std::env::var_os("RUSTFLAGS") {
+		command.env("RUSTFLAGS", format!("{} {SIMD}", flags.to_string_lossy()));
+	} else {
+		command.env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", SIMD);
+	}
 }
 
 fn make_web_package(
@@ -221,6 +427,9 @@ fn make_web_package(
 		fs::remove_dir_all(&npm)?;
 	}
 	fs::create_dir_all(&npm)?;
+	for license in licenses(package) {
+		fs::copy(&license, npm.join(license.file_name().context("license has no name")?))?;
+	}
 	for entry in fs::read_dir(web)? {
 		let path = entry?.path();
 		if path.extension().is_some_and(|ext| ext == "js" || ext == "ts")
@@ -232,6 +441,31 @@ fn make_web_package(
 	let mut manifest: Value = serde_json::from_slice(&fs::read(npm.join("package.json"))?)?;
 	manifest["name"] = Value::String(format!("@{scope}/{}", package.name));
 	manifest["version"] = Value::String(package.version.clone());
+	if let Some(description) = &package.description {
+		manifest["description"] = Value::String(description.split_whitespace().collect::<Vec<_>>().join(" "));
+	}
+	if let Some(license) = &package.license {
+		manifest["license"] = Value::String(license.clone());
+	}
+	if let Some(repository) = &package.repository {
+		manifest["repository"] = serde_json::json!({"type": "git", "url": format!("git+{repository}")});
+	}
+	if let Some(homepage) = &package.homepage {
+		manifest["homepage"] = Value::String(homepage.clone());
+	}
+	ensure!(
+		manifest
+			.get("dependencies")
+			.and_then(Value::as_object)
+			.is_none_or(|dependencies| dependencies.is_empty()),
+		"Web package has dependencies"
+	);
+	ensure!(
+		manifest["peerDependencies"]
+			.as_object()
+			.is_some_and(|peers| peers.len() == 1 && peers.contains_key("@rust2/std")),
+		"Web package must peer-depend on @rust2/std alone"
+	);
 	let files = manifest["files"]
 		.as_array_mut()
 		.context("Web package has no files list")?;
@@ -250,6 +484,15 @@ fn make_web_package(
 			.as_object_mut()
 			.context("Web package has no exports")?;
 		exports.insert(format!("./{name}"), Value::String(format!("./{name}")));
+	}
+	let files = manifest["files"]
+		.as_array_mut()
+		.context("Web package has no files list")?;
+	for license in licenses(package) {
+		let name = license.file_name().context("license has no name")?.to_string_lossy();
+		if !files.iter().any(|item| item.as_str() == Some(&name)) {
+			files.push(Value::String(name.into_owned()));
+		}
 	}
 	fs::write(npm.join("package.json"), serde_json::to_vec_pretty(&manifest)?)?;
 	pack_npm(&npm, out)
@@ -462,7 +705,118 @@ fn pack_npm(package: &Path, out: &Path) -> Result<PathBuf> {
 	ensure!(path.is_file(), "npm pack wrote no {}", path.display());
 	Ok(path)
 }
-fn build_example(manifest: &Path, out: &Path, example: &str, args: &[String]) -> Result<()> {
+
+fn licenses(package: &Package) -> Vec<PathBuf> {
+	let mut paths = Vec::new();
+	if let Some(path) = package
+		.directory
+		.join("LICENSE")
+		.is_file()
+		.then(|| package.directory.join("LICENSE"))
+	{
+		paths.push(path);
+	}
+	for entry in fs::read_dir(&package.directory).into_iter().flatten().flatten() {
+		let path = entry.path();
+		if path.is_file()
+			&& path
+				.file_name()
+				.and_then(|name| name.to_str())
+				.is_some_and(|name| matches!(name, "COPYING" | "NOTICE" | "LICENSE-MIT" | "LICENSE-APACHE"))
+			&& !paths.contains(&path)
+		{
+			paths.push(path);
+		}
+	}
+	paths.sort();
+	paths
+}
+
+fn write_sbom(manifest: &Path, package: &Package, out: &Path) -> Result<()> {
+	let output = Command::new("cargo")
+		.args([
+			"metadata",
+			"--locked",
+			"--format-version",
+			"1",
+			"--features",
+			"web",
+			"--manifest-path",
+		])
+		.arg(manifest)
+		.output()?;
+	ensure!(
+		output.status.success(),
+		"cargo metadata failed: {}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	let metadata: Value = serde_json::from_slice(&output.stdout)?;
+	let packages = metadata["packages"].as_array().cloned().unwrap_or_default();
+	let root = format!("pkg:cargo/{}@{}", package.name, package.version);
+	let purl = |value: &Value| {
+		value["name"]
+			.as_str()
+			.zip(value["version"].as_str())
+			.map(|(name, version)| format!("pkg:cargo/{name}@{version}"))
+	};
+	let ids = packages
+		.iter()
+		.filter_map(|value| value["id"].as_str().zip(purl(value)))
+		.map(|(id, purl)| (id.to_owned(), purl))
+		.collect::<BTreeMap<_, _>>();
+	let components = packages.iter().filter_map(|value| {
+		let name = value["name"].as_str()?;
+		let version = value["version"].as_str()?;
+		if name == package.name && version == package.version {
+			return None;
+		}
+		Some(serde_json::json!({"type":"library", "bom-ref": format!("pkg:cargo/{name}@{version}"), "name":name, "version":version, "purl":format!("pkg:cargo/{name}@{version}")}))
+	}).collect::<Vec<_>>();
+	let dependencies = metadata["resolve"]["nodes"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.filter_map(|node| {
+			let id = node["id"].as_str()?;
+			let reference = if node["id"] == metadata["resolve"]["root"] {
+				root.clone()
+			} else {
+				ids.get(id)?.clone()
+			};
+			let depends_on = node["deps"]
+				.as_array()
+				.into_iter()
+				.flatten()
+				.filter_map(|dependency| dependency["pkg"].as_str().and_then(|pkg| ids.get(pkg).cloned()))
+				.collect::<Vec<_>>();
+			Some(serde_json::json!({"ref": reference, "dependsOn": depends_on}))
+		})
+		.collect::<Vec<_>>();
+	let mut document = serde_json::json!({
+		"bomFormat": "CycloneDX",
+		"specVersion": "1.6",
+		"version": 1,
+		"serialNumber": "",
+		"metadata": {"component": {"type":"library", "bom-ref":root, "name":package.name, "version":package.version, "purl":root}},
+		"components": components,
+		"dependencies": dependencies,
+	});
+	let canonical = serde_json::to_vec(&document)?;
+	let hash = Sha256::digest(canonical);
+	let hex = hash.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+	let serial = format!(
+		"urn:uuid:{}-{}-{}-{}-{}",
+		&hex[0..8],
+		&hex[8..12],
+		&hex[12..16],
+		&hex[16..20],
+		&hex[20..32]
+	);
+	document["serialNumber"] = Value::String(serial);
+	fs::write(out.join("sbom.cdx.json"), serde_json::to_vec_pretty(&document)?)?;
+	Ok(())
+}
+fn build_example(manifest: &Path, out: &Path, example: &str, package: &Package, args: &[String]) -> Result<()> {
 	let target = out.join("native-target");
 	let mut command = Command::new("cargo");
 	command
@@ -470,7 +824,7 @@ fn build_example(manifest: &Path, out: &Path, example: &str, args: &[String]) ->
 		.arg(manifest)
 		.args(["--example", example, "--target", TARGET, "--target-dir"])
 		.arg(&target);
-	command.args(feature_args(args, false)?);
+	command.args(feature_args(package, args)?);
 	let output = command.output()?;
 	ensure!(
 		output.status.success(),
@@ -500,27 +854,165 @@ fn release_opt_level(manifest: &Path) -> Result<Option<String>> {
 		.is_none()
 		.then(|| "s".into()))
 }
-fn feature_args(args: &[String], web: bool) -> Result<Vec<String>> {
-	let excluded = option(args, "--exclude-features")
-		.map(serde_json::from_str::<Value>)
-		.transpose()?
-		.and_then(|value| {
-			value
-				.get(TARGET)
-				.and_then(Value::as_array)
-				.map(|items| !items.is_empty())
-		})
-		.unwrap_or(false);
-	let mut result = Vec::new();
-	if web {
-		result.extend(["--features".into(), "web".into()]);
+fn feature_args(package: &Package, args: &[String]) -> Result<Vec<String>> {
+	let excluded = if let Some(raw) = option(args, "--exclude-features") {
+		let value: Value = serde_json::from_str(raw)?;
+		value
+			.get(TARGET)
+			.and_then(Value::as_array)
+			.map(|items| {
+				items
+					.iter()
+					.map(|item| {
+						item.as_str()
+							.context("excluded feature is not a string")
+							.map(str::to_owned)
+					})
+					.collect::<Result<BTreeSet<_>>>()
+			})
+			.transpose()?
+			.unwrap_or_default()
+	} else {
+		BTreeSet::new()
+	};
+	if excluded.is_empty() {
+		return Ok(match option(args, "--features").filter(|value| !value.is_empty()) {
+			Some(features) => vec!["--features".into(), features.into()],
+			None if option(args, "--features").is_some() => vec!["--all-features".into()],
+			None if package.features.contains_key("default") => vec!["--features".into(), "default".into()],
+			None => vec!["--no-default-features".into()],
+		});
 	}
-	match option(args, "--features").filter(|value| !value.is_empty()) {
-		Some(features) => result.extend(["--features".into(), features.into()]),
-		None if excluded => result.push("--no-default-features".into()),
-		None => result.push("--all-features".into()),
+	let mut selected: BTreeSet<String> = option(args, "--features")
+		.filter(|value| !value.is_empty())
+		.map(|value| value.replace(',', " ").split_whitespace().map(str::to_owned).collect())
+		.unwrap_or_else(|| package.features.keys().cloned().collect());
+	if package.features.contains_key("default") {
+		selected.insert("default".into());
 	}
-	Ok(result)
+	for name in selected.union(&excluded) {
+		ensure!(
+			package.features.contains_key(name),
+			"unknown feature {name} for {TARGET}"
+		);
+	}
+	let mut blocked = excluded.clone();
+	loop {
+		let more: BTreeSet<_> = package
+			.features
+			.iter()
+			.filter(|(_, edges)| edges.iter().any(|edge| blocked.contains(edge)))
+			.map(|(name, _)| name.clone())
+			.filter(|name| !blocked.contains(name))
+			.collect();
+		if more.is_empty() {
+			break;
+		}
+		blocked.extend(more);
+	}
+	let mut pending: Vec<_> = selected.into_iter().collect();
+	let mut result = BTreeSet::new();
+	let mut seen = BTreeSet::new();
+	while let Some(name) = pending.pop() {
+		if !seen.insert(name.clone()) || excluded.contains(&name) {
+			continue;
+		}
+		if !blocked.contains(&name) {
+			result.insert(name);
+			continue;
+		}
+		for edge in &package.features[&name] {
+			ensure!(
+				package.features.contains_key(edge),
+				"cannot preserve {edge} while splitting feature {name}"
+			);
+			pending.push(edge.clone());
+		}
+	}
+	let mut args = vec!["--no-default-features".into()];
+	if !result.is_empty() {
+		args.extend(["--features".into(), result.into_iter().collect::<Vec<_>>().join(",")]);
+	}
+	Ok(args)
+}
+
+fn default_args(manifest: &Path, package: &Package, args: &[String]) -> Result<Option<FeaturePlan>> {
+	let limits = option(args, "--exclude-features").unwrap_or("{}");
+	let full = feature_args(package, args)?;
+	let reduced_args = feature_args(package, &["--exclude-features".into(), limits.into()])?;
+	let tree = |flags: &[String]| -> Result<BTreeMap<String, BTreeSet<String>>> {
+		let output = Command::new("cargo")
+			.args(["tree", "--color", "never", "--manifest-path"])
+			.arg(manifest)
+			.args([
+				"--target",
+				TARGET,
+				"--prefix",
+				"none",
+				"--edges",
+				"normal,no-proc-macro",
+				"--format",
+				"{p}|{f}",
+			])
+			.args(flags)
+			.output()?;
+		ensure!(
+			output.status.success(),
+			"cargo tree failed: {}",
+			String::from_utf8_lossy(&output.stderr)
+		);
+		let mut graph = BTreeMap::new();
+		for row in String::from_utf8(output.stdout)?.lines() {
+			let (label, enabled) = row
+				.trim_end_matches(" (*)")
+				.rsplit_once('|')
+				.context("cargo tree row has no feature separator")?;
+			graph
+				.entry(label.to_owned())
+				.or_insert_with(BTreeSet::new)
+				.extend(enabled.split(',').filter(|value| !value.is_empty()).map(str::to_owned));
+		}
+		Ok(graph)
+	};
+	let full_tree = tree(&full)?;
+	let reduced_tree = tree(&reduced_args)?;
+	let Some(root) = full_tree.keys().next() else {
+		bail!("cargo tree returned no package")
+	};
+	if reduced_tree.get(root) == full_tree.get(root) {
+		return Ok(None);
+	}
+	let reduced_root = reduced_tree
+		.get(root)
+		.context("reduced cargo tree omitted the root package")?;
+	let full_root = full_tree
+		.get(root)
+		.context("full cargo tree omitted the root package")?;
+	ensure!(
+		reduced_root < full_root,
+		"{TARGET}: default features must be a subset of the release features"
+	);
+	let mut extra = Vec::new();
+	for (name, enabled) in reduced_tree {
+		if name == *root {
+			continue;
+		}
+		let full_enabled = full_tree
+			.get(&name)
+			.context("default resolution has no compatible full resolution")?;
+		ensure!(
+			enabled.is_subset(full_enabled),
+			"{TARGET}: {name} has no compatible full resolution"
+		);
+		let added = full_enabled.difference(&enabled).cloned().collect::<Vec<_>>();
+		if !added.is_empty() {
+			let mut parts = name.split_whitespace();
+			let crate_name = parts.next().unwrap_or(name.as_str()).to_owned();
+			let version = parts.next().unwrap_or_default().trim_start_matches('v').to_owned();
+			extra.push((crate_name, version, added));
+		}
+	}
+	Ok(Some((reduced_args, extra)))
 }
 fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 	args.iter()
@@ -542,3 +1034,6 @@ fn absolute(path: &Path) -> Result<PathBuf> {
 fn value<'a>(args: &'a [String], name: &str) -> Result<&'a str> {
 	option(args, name).with_context(|| format!("usage: missing {name}"))
 }
+
+#[cfg(test)]
+mod test;

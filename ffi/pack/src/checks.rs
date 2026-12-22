@@ -119,37 +119,42 @@ fn files(root: &Path) -> Result<BTreeMap<String, PathBuf>> {
 fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, PathBuf>) -> Result<()> {
 	for item in fs::read_dir(dir)? {
 		let path = item?.path();
+		let relative = path.strip_prefix(root)?.to_string_lossy().replace('\\', "/");
+		if relative.split('/').any(|part| part == "std-maven") {
+			continue;
+		}
 		if path.is_dir() {
 			walk(root, &path, out)?;
-		} else if path.is_file() && relevant(&path) {
-			out.insert(path.strip_prefix(root)?.to_string_lossy().replace('\\', "/"), path);
+		} else if path.is_file() && relevant(&relative) {
+			out.insert(relative, path);
 		}
 	}
 	Ok(())
 }
-fn relevant(path: &Path) -> bool {
-	matches!(
-		path.extension().and_then(|x| x.to_str()),
-		Some(
-			"whl"
-				| "gz"
-				| "zip"
-				| "tgz"
-				| "jar"
-				| "aar"
-				| "so"
-				| "a"
-				| "dll"
-				| "dylib"
-				| "cdx"
-				| "pom"
-				| "module"
-				| "mod"
-				| "info"
-		)
-	) || path
-		.file_name()
-		.is_some_and(|n| n == "list" || n == "go.mod" || n == "go.sum" || n == "api.json")
+fn relevant(path: &str) -> bool {
+	let parts = path.split('/').collect::<Vec<_>>();
+	let name = parts.last().copied().unwrap_or_default();
+	let extension = name.rsplit_once('.').map(|(_, ext)| ext);
+	let under = |directory: &str| parts.first().is_some_and(|part| *part == directory);
+	let nested = |directory: &str| parts.len() >= 2 && parts[..parts.len() - 1].contains(&directory);
+	(under("wheels") && name.ends_with(".whl"))
+		|| (under("sdist") && name.ends_with(".tar.gz"))
+		|| (under("static") && name.ends_with(".a"))
+		|| (under("go") && name.ends_with(".a"))
+		|| (nested("@v") && (matches!(name, "list" | "go.mod" | "go.sum" | "info") || name.ends_with(".zip")))
+		|| (under("c") && matches!(extension, Some("gz" | "zip")))
+		|| (under("android") && name.ends_with(".so"))
+		|| (under("android-symbols") && name.ends_with(".so"))
+		|| (under("symbols") && name.ends_with(".zip"))
+		|| (under("jvm") && extension.is_some())
+		|| (under("maven") && extension.is_some())
+		|| (under("default")
+			&& parts
+				.get(1)
+				.is_some_and(|part| *part == "android" || *part == "android-symbols" || *part == "jvm")
+			&& extension.is_some())
+		|| name.ends_with(".tgz")
+		|| name.ends_with(".cdx.json")
 }
 
 /// Print a package size table and enforce a registry cap.
@@ -165,38 +170,107 @@ pub fn sizes(title: &str, registry: Option<&str>, percent: u64, paths: &[PathBuf
 	let mut rows = Vec::new();
 	for path in paths {
 		ensure!(path.exists(), "{} is no package to report the size of", path.display());
-		let size = if path.is_file() {
-			fs::metadata(path)?.len()
-		} else {
-			files(path)?
-				.values()
-				.map(|p| fs::metadata(p).map(|m| m.len()))
-				.collect::<std::io::Result<Vec<_>>>()?
-				.into_iter()
-				.sum()
-		};
+		let (size, unpacked) = package_sizes(path)?;
 		rows.push((
 			path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
 			size,
+			unpacked,
 		));
 	}
 	ensure!(!rows.is_empty(), "{title}: no package to report the size of");
-	println!("### {title}\n\n| Package | Size |\n| --- | ---: |");
-	for (name, size) in &rows {
-		println!("| `{name}` | {:.2} MiB |", *size as f64 / 1_048_576.0);
+	if let Some(cap) = cap {
+		println!(
+			"### {title}\n\nEach against {}'s limit of {:.2} MiB{}.\n\n| Package | Size | Unpacked | Share of cap |\n| --- | ---: | ---: | ---: |",
+			registry.unwrap_or_default(),
+			cap as f64 / 1_048_576.0,
+			if registry == Some("go") {
+				", packed and unpacked"
+			} else {
+				""
+			}
+		);
+	} else {
+		println!("### {title}\n\n| Package | Size | Unpacked |\n| --- | ---: | ---: |");
+	}
+	for (name, size, unpacked) in &rows {
+		let used = if registry == Some("go") {
+			(*size).max(*unpacked)
+		} else {
+			*size
+		};
+		if let Some(cap) = cap {
+			println!(
+				"| `{name}` | {:.2} MiB | {:.2} MiB | {:.2}% |",
+				*size as f64 / 1_048_576.0,
+				*unpacked as f64 / 1_048_576.0,
+				used as f64 / cap as f64 * 100.0
+			);
+		} else {
+			println!(
+				"| `{name}` | {:.2} MiB | {:.2} MiB |",
+				*size as f64 / 1_048_576.0,
+				*unpacked as f64 / 1_048_576.0
+			);
+		}
 		if let Some(cap) = cap {
 			ensure!(
-				*size * 100 <= cap * percent,
-				"{name} is {size} bytes, over the {percent}% threshold of {} bytes",
+				used * 100 <= cap * percent,
+				"{name} is {used} bytes, over the {percent}% threshold of {} bytes",
 				cap * percent / 100
 			);
 		}
 	}
 	if rows.len() > 1 {
 		println!(
-			"| **Total** | **{:.2} MiB** |",
-			rows.iter().map(|(_, size)| *size).sum::<u64>() as f64 / 1_048_576.0
+			"| **Total** | **{:.2} MiB** | **{:.2} MiB** |{}",
+			rows.iter().map(|(_, size, _)| *size).sum::<u64>() as f64 / 1_048_576.0,
+			rows.iter().map(|(_, _, unpacked)| *unpacked).sum::<u64>() as f64 / 1_048_576.0,
+			if cap.is_some() { " |" } else { "" }
 		);
+	}
+	Ok(())
+}
+
+fn package_sizes(path: &Path) -> Result<(u64, u64)> {
+	if path.is_dir() {
+		let mut paths = Vec::new();
+		all_files(path, &mut paths)?;
+		let size = paths
+			.iter()
+			.map(|p| fs::metadata(p).map(|m| m.len()))
+			.collect::<std::io::Result<Vec<_>>>()?
+			.into_iter()
+			.sum();
+		return Ok((size, size));
+	}
+	let size = fs::metadata(path)?.len();
+	if path
+		.file_name()
+		.is_some_and(|name| name.to_string_lossy().ends_with(".tgz"))
+	{
+		let file = fs::File::open(path)?;
+		let decoder = flate2::read::GzDecoder::new(file);
+		let mut archive = tar::Archive::new(decoder);
+		let unpacked = archive
+			.entries()?
+			.filter_map(Result::ok)
+			.filter(|entry| entry.header().entry_type().is_file())
+			.map(|entry| entry.header().size().unwrap_or(0))
+			.sum();
+		Ok((size, unpacked))
+	} else {
+		Ok((size, size))
+	}
+}
+
+fn all_files(dir: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
+	for entry in fs::read_dir(dir)? {
+		let path = entry?.path();
+		if path.is_dir() {
+			all_files(&path, paths)?;
+		} else if path.is_file() {
+			paths.push(path);
+		}
 	}
 	Ok(())
 }
@@ -273,7 +347,7 @@ pub fn previous(manifest: &Path, repository: &str, out: &Path) -> Result<()> {
 			r["tag_name"]
 				.as_str()
 				.and_then(|tag| tag.strip_prefix(&format!("{name}-v")))
-				.filter(|v| v.split('.').count() == 3)
+				.filter(|v| parse_semver(v).is_some())
 				.map(str::to_owned)
 		})
 		.collect::<Vec<_>>();
@@ -316,29 +390,39 @@ pub fn previous(manifest: &Path, repository: &str, out: &Path) -> Result<()> {
 	Ok(())
 }
 
-fn semver_key(version: &str) -> (u64, u64, u64, u64, u64) {
+fn parse_semver(version: &str) -> Option<(u64, u64, u64, u64, u64)> {
 	let (base, pre) = version.split_once('-').map_or((version, None), |(a, b)| (a, Some(b)));
-	let mut n = base.split('.').map(|v| v.parse().unwrap_or(0));
-	let rank = pre.map_or(3, |p| {
-		if p.starts_with("alpha") {
-			0
-		} else if p.starts_with("beta") {
-			1
-		} else {
-			2
+	let mut numbers = base.split('.');
+	let parse = |value: Option<&str>| {
+		value
+			.filter(|value| !value.is_empty() && (value == &"0" || !value.starts_with('0')))?
+			.parse()
+			.ok()
+	};
+	let key = (parse(numbers.next())?, parse(numbers.next())?, parse(numbers.next())?);
+	if numbers.next().is_some() {
+		return None;
+	}
+	let (rank, number) = match pre {
+		None => (3, 0),
+		Some(pre) => {
+			let (label, number) = pre.split_once('.')?;
+			let rank = match label {
+				"alpha" => 0,
+				"beta" => 1,
+				"rc" => 2,
+				_ => return None,
+			};
+			if number.is_empty() || (number != "0" && number.starts_with('0')) {
+				return None;
+			}
+			(rank, number.parse().ok()?)
 		}
-	});
-	let number = pre
-		.and_then(|p| p.rsplit('.').next())
-		.and_then(|n| n.parse().ok())
-		.unwrap_or(0);
-	(
-		n.next().unwrap_or(0),
-		n.next().unwrap_or(0),
-		n.next().unwrap_or(0),
-		rank,
-		number,
-	)
+	};
+	Some((key.0, key.1, key.2, rank, number))
+}
+fn semver_key(version: &str) -> (u64, u64, u64, u64, u64) {
+	parse_semver(version).unwrap_or((0, 0, 0, 0, 0))
 }
 fn compatible_version(old: &str, new: &str) -> bool {
 	let a = semver_key(old);
@@ -652,30 +736,168 @@ pub fn changes(old: Option<&Path>, new: &Path, since: &str) -> Result<()> {
 }
 fn flatten_api(api: &Value) -> BTreeMap<String, String> {
 	let mut out = BTreeMap::new();
-	if let Some(object) = api.get("api").and_then(Value::as_object) {
-		for (kind, values) in object {
-			if let Some(values) = values.as_array() {
-				for value in values {
-					let name = value
-						.get("shown")
-						.or_else(|| value.get("path"))
-						.and_then(Value::as_array)
-						.map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("::"))
-						.or_else(|| {
-							value
-								.get("shown")
-								.or_else(|| value.get("path"))
-								.and_then(Value::as_str)
-								.map(str::to_owned)
-						});
-					if let Some(name) = name {
-						out.insert(format!("{kind} `{name}`"), value.to_string());
+	let Some(object) = api.get("api").and_then(Value::as_object) else {
+		return out;
+	};
+	let targets = object
+		.get("targets")
+		.and_then(Value::as_array)
+		.cloned()
+		.unwrap_or_default();
+	let name = |kind: &str, index: usize| -> Option<String> {
+		object
+			.get(kind)?
+			.as_array()?
+			.get(index)?
+			.get("shown")
+			.or_else(|| object.get(kind)?.as_array()?.get(index)?.get("path"))
+			.map(api_path)
+	};
+	for (kind, label) in [
+		("records", "struct"),
+		("enums", "enum"),
+		("objects", "type"),
+		("callbacks", "trait"),
+		("functions", "fn"),
+		("constants", "const"),
+	] {
+		let Some(values) = object.get(kind).and_then(Value::as_array) else {
+			continue;
+		};
+		for value in values {
+			let Some(path) = value.get("shown").or_else(|| value.get("path")).map(api_path) else {
+				continue;
+			};
+			let label = if kind == "functions" { accessor(value) } else { label };
+			out.insert(format!("{label} `{path}`"), normalize_api(value, &targets, &name));
+			if kind != "functions" {
+				for method in value.get("methods").and_then(Value::as_array).into_iter().flatten() {
+					if let Some(method_path) = method.get("shown").or_else(|| method.get("path")).map(api_path) {
+						out.insert(
+							format!("{} `{method_path}`", accessor(method)),
+							normalize_api(method, &targets, &name),
+						);
 					}
 				}
 			}
 		}
 	}
 	out
+}
+
+fn api_path(value: &Value) -> String {
+	value
+		.as_array()
+		.map(|parts| parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("::"))
+		.or_else(|| value.as_str().map(str::to_owned))
+		.unwrap_or_default()
+}
+
+fn accessor(value: &Value) -> &'static str {
+	value
+		.get("access")
+		.and_then(|access| access.get("Field"))
+		.and_then(|field| field.get("set"))
+		.and_then(Value::as_bool)
+		.map_or("fn", |set| if set { "set" } else { "get" })
+}
+
+fn normalize_api(value: &Value, targets: &[Value], names: &impl Fn(&str, usize) -> Option<String>) -> String {
+	fn resolve(value: &Value, targets: &[Value], names: &impl Fn(&str, usize) -> Option<String>) -> Value {
+		match value {
+			Value::Object(object) => {
+				if let Some(on) = object.get("on").and_then(Value::as_u64) {
+					let mut clone = object.clone();
+					clone.insert(
+						"on".into(),
+						Value::Array(
+							targets
+								.iter()
+								.enumerate()
+								.filter(|(i, _)| on & (1 << i) != 0)
+								.map(|(_, target)| target.clone())
+								.collect(),
+						),
+					);
+					return resolve(&Value::Object(clone), targets, names);
+				}
+				if object.len() == 1 {
+					if let Some(index) = object
+						.get("Record")
+						.and_then(Value::as_u64)
+						.and_then(|i| usize::try_from(i).ok())
+					{
+						return serde_json::json!({"Record": names("records", index)});
+					}
+					if let Some(index) = object
+						.get("Enum")
+						.and_then(Value::as_u64)
+						.and_then(|i| usize::try_from(i).ok())
+					{
+						return serde_json::json!({"Enum": names("enums", index)});
+					}
+					if let Some(index) = object
+						.get("Object")
+						.and_then(Value::as_u64)
+						.and_then(|i| usize::try_from(i).ok())
+					{
+						return serde_json::json!({"Object": names("objects", index)});
+					}
+					if let Some(values) = object.get("Callback").and_then(Value::as_array)
+						&& let Some(index) = values
+							.first()
+							.and_then(Value::as_u64)
+							.and_then(|i| usize::try_from(i).ok())
+					{
+						let mut callback = vec![Value::String(names("callbacks", index).unwrap_or_default())];
+						callback.extend(values.iter().skip(1).map(|value| resolve(value, targets, names)));
+						return serde_json::json!({"Callback": callback});
+					}
+				}
+				if let Some(made) = object.get("Made").and_then(Value::as_object)
+					&& let Some(index) = made
+						.get("object")
+						.and_then(Value::as_u64)
+						.and_then(|i| usize::try_from(i).ok())
+				{
+					let mut made = made.clone();
+					made.insert(
+						"object".into(),
+						Value::String(names("objects", index).unwrap_or_default()),
+					);
+					return serde_json::json!({"Made": made});
+				}
+				Value::Object(
+					object
+						.iter()
+						.filter(|(key, _)| {
+							!matches!(
+								key.as_str(),
+								"docs"
+									| "span"
+									| "methods"
+									| "leaf"
+									| "leaf_eq"
+									| "leaf_hash"
+									| "leaf_sized"
+									| "sizes"
+									| "no_block"
+									| "no_foreign_callback"
+									| "trivial_drop"
+									| "read"
+									| "unfrozen"
+									| "copy"
+							)
+						})
+						.map(|(key, value)| (key.clone(), resolve(value, targets, names)))
+						.collect(),
+				)
+			}
+			Value::Array(values) => Value::Array(values.iter().map(|value| resolve(value, targets, names)).collect()),
+			value => value.clone(),
+		}
+	}
+	resolve(value, targets, names).to_string()
 }
 
 fn command(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<Vec<u8>> {

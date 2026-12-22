@@ -2691,6 +2691,7 @@ dependencies = [
  "rust2-step",
  "serde",
  "serde_json",
+ "sha2",
  "similar",
  "tar",
  "tempfile",

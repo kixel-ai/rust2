@@ -19,7 +19,6 @@ Decided 2026-12-22 (maintainer, /quest-import): ✅ Start only after both core-a
 
 ## Required
 
-- [Shared packaging and Web](/quest/m3/repo-restructure/rust2-pack-targets/core-and-web.md) - supplies the binary distribution, shared checks and archive writer
 - [Std releases and freeze](/quest/m3/repo-restructure/rust2-pack-targets/std-releases.md) - supplies the Rust std packages and freeze
 
 ## Related

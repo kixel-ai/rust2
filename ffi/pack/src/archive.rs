@@ -44,6 +44,11 @@ pub fn pack(root: &Path, output: &Path, stamp: i64, executable: &[PathBuf]) -> R
 fn collect(root: &Path, entries: &mut Vec<PathBuf>) -> Result<()> {
 	for entry in fs::read_dir(root).with_context(|| format!("reading {}", root.display()))? {
 		let path = entry?.path();
+		ensure!(
+			!path.is_symlink(),
+			"ZIP archives cannot contain symlink {}",
+			path.display()
+		);
 		entries.push(path.clone());
 		if path.is_dir() && !path.is_symlink() {
 			collect(&path, entries)?;
@@ -154,7 +159,7 @@ fn write_zip(
 	for (name, method, date, time, crc, compressed, size, offset, directory, mode) in &central {
 		write_u32(&mut out, 0x02014b50);
 		write_u16(&mut out, 20);
-		write_u16(&mut out, 20);
+		write_u16(&mut out, (3 << 8) | 20);
 		write_u16(&mut out, 0);
 		write_u16(&mut out, *method);
 		write_u16(&mut out, *time);
@@ -194,9 +199,7 @@ fn write_tar(
 	executable: &std::collections::BTreeSet<String>,
 ) -> Result<()> {
 	let file = fs::File::create(output)?;
-	let encoder = flate2::GzBuilder::new()
-		.mtime(stamp.max(0) as u32)
-		.write(file, Compression::best());
+	let encoder = flate2::GzBuilder::new().mtime(0).write(file, Compression::best());
 	let mut archive = tar::Builder::new(encoder);
 	let root_name = root
 		.file_name()
@@ -214,20 +217,19 @@ fn write_tar(
 				path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/")
 			)
 		};
-		let mut header = tar::Header::new_ustar();
+		let mut header = tar::Header::new_gnu();
 		header.set_mtime(stamp.max(0) as u64);
 		header.set_uid(0);
 		header.set_gid(0);
 		header.set_username("")?;
 		header.set_groupname("")?;
 		let directory = path.is_dir();
-		let mode = if directory
-			|| executable.contains(
-				path.strip_prefix(root)
-					.unwrap_or(Path::new(""))
-					.to_string_lossy()
-					.as_ref(),
-			) {
+		let relative = path
+			.strip_prefix(root)
+			.unwrap_or(Path::new(""))
+			.to_string_lossy()
+			.replace('\\', "/");
+		let mode = if directory || executable.contains(&relative) {
 			0o755
 		} else {
 			0o644
@@ -246,7 +248,7 @@ fn write_tar(
 		} else {
 			let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
 			header.set_size(data.len() as u64);
-			header.set_mode(0o100000 | mode);
+			header.set_mode(mode);
 			archive.append_data(&mut header, rel, data.as_slice())?;
 		}
 	}
@@ -270,3 +272,6 @@ fn write_u16(out: &mut Vec<u8>, n: u16) {
 fn write_u32(out: &mut Vec<u8>, n: u32) {
 	out.extend_from_slice(&n.to_le_bytes());
 }
+
+#[cfg(test)]
+mod test;
