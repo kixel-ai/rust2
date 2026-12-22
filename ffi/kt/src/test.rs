@@ -435,10 +435,11 @@ fn each_argument_is_a_view_or_a_loan() {
 fn borrowed_traits_keep_lenders_through_jni() {
 	let output = books_with(crate::ir::Function::bare("empty"));
 	let kotlin = &output.kotlin[0].1;
-	for op in ["eq", "cmp", "hash"] {
+	// Each borrow class has its own, but for the order, which their shared interface defaults.
+	for (op, count) in [("eq", 2), ("partial_cmp", 1), ("cmp", 1), ("hash", 2)] {
 		let call = format!("_Native.Book_{op}_ref(");
 		let calls: Vec<_> = kotlin.lines().filter_map(|line| line.split_once(&call)).collect();
-		assert_eq!(calls.len(), 2);
+		assert_eq!(calls.len(), count, "{op}");
 		for (_, after) in calls {
 			assert!(after.contains("fence(this)"));
 			if op != "hash" {
@@ -454,8 +455,8 @@ fn borrowed_traits_keep_lenders_through_jni() {
 fn rules_keep_borrows_unmerged() {
 	let output = books_with(crate::ir::Function::bare("empty"));
 	let interfaces: Vec<_> = (output.kotlin[0].1.lines())
-		.filter_map(|line| line.strip_prefix("sealed interface ")?.strip_suffix(" {"))
-		.filter(|name| !name.contains(" : "))
+		.filter_map(|line| line.strip_prefix("sealed interface ")?.split([' ', ':']).next())
+		.filter(|name| !name.ends_with("RefMut"))
 		.collect();
 	assert!(!interfaces.is_empty());
 	for name in interfaces {

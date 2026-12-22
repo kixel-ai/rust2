@@ -1186,7 +1186,7 @@ STD_FILES = {
     "c": {"include/rust2/std.h": C_RUNTIME / "std.h", "include/rust2/std.hpp": C_RUNTIME / "std.hpp"},
     # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
-    "kotlin": {"rust2/std/std.kt": KT_RUNTIME / "std.kt", "rust2/std/types.kt": KT_RUNTIME / "types.kt"},
+    "kotlin": {f"rust2/std/{name}": KT_RUNTIME / name for name in ("handle.kt", "refs.kt", "std.kt", "types.kt")},
     "python": {"rust2_std/__init__.py": PY_RUNTIME / "std.py"},
     "swift": {"Sources/Rust2Std/std.swift": SWIFT_RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": C_RUNTIME / "std.h"},
 }

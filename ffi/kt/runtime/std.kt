@@ -1,8 +1,8 @@
 // rust2-std's Kotlin package: what every rust2 export's Kotlin binding shares, whatever its
-// package, so two exports in one app agree on `Bytes`, `Waker`, `Mut`, and the types of
-// types.kt. Each export's library registers the native methods `Bytes` reads Rust's memory
-// through as it loads, all alike, since each reads and frees through the buffer's owner. Do
-// not edit a copy.
+// package, so two exports in one app agree on `Bytes`, `Waker`, `Mut`, the types of types.kt,
+// and the borrows of refs.kt. Each export's library registers the native methods `Bytes` reads
+// Rust's memory through as it loads, all alike, since each reads and frees through the buffer's
+// owner. Do not edit a copy.
 
 @file:kotlin.jvm.JvmName("Std")
 @file:kotlin.OptIn(RuntimeApi::class, kotlin.ExperimentalUnsignedTypes::class)
@@ -18,13 +18,15 @@ package rust2.std
 val ABI: Int = 2
 
 /**
- * Marks what only rust2's generated bindings use: how a [Bytes] or a value of types.kt
- * crosses JNI, which changes with rust2-std's ABI. Plain Java cannot reach any of it.
+ * Marks what only rust2's generated bindings use: how a [Bytes], a borrow, or a value of
+ * types.kt crosses JNI, and the handles they own, which change with rust2-std's ABI. A
+ * public type's marked functions and properties are hidden from plain Java.
  */
 @kotlin.RequiresOptIn("only rust2's generated bindings use this, which changes with rust2-std's ABI", kotlin.RequiresOptIn.Level.ERROR)
 @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY)
 @kotlin.annotation.Target(
 	kotlin.annotation.AnnotationTarget.CLASS,
+	kotlin.annotation.AnnotationTarget.CONSTRUCTOR,
 	kotlin.annotation.AnnotationTarget.FUNCTION,
 	kotlin.annotation.AnnotationTarget.PROPERTY,
 )
@@ -291,53 +293,14 @@ internal object Natives {
 	@kotlin.jvm.JvmStatic external fun free(owner: Long, lender: Long)
 }
 
-/**
- * Frees a lent buffer once the GC collects its [Lent]: a phantom reference, which one daemon
- * thread takes off one queue, as every JVM and Android level has.
- */
-private class Free(lent: Lent, private val owner: Long, private val lender: Long) : java.lang.ref.PhantomReference<Any>(lent, QUEUE) {
-	// The GC enqueues only a reference still reachable, so each is linked from its stripe's
-	// head until freed. The stripe is the making thread's, so threads lending at once rarely
-	// share a lock.
-	private var prev: Free? = null
-	private var next: Free? = null
-	private val stripe = STRIPES[java.lang.Thread.currentThread().hashCode() and (STRIPES.size - 1)]
-
+/** Frees a lent buffer once the GC collects its [Lent], which nothing does sooner. */
+private class Free(lent: Lent, private val owner: Long, private val lender: Long) : __Cleanup(lent) {
 	init {
-		val s = stripe
-		synchronized(s) {
-			next = s.head
-			s.head?.prev = this
-			s.head = this
-		}
+		track()
 	}
 
-	fun collected() {
-		val s = stripe
-		synchronized(s) {
-			prev?.next = next
-			next?.prev = prev
-			if (s.head === this) s.head = next
-		}
+	override fun collected() {
+		untrack()
 		Natives.free(owner, lender)
-	}
-
-	private class Stripe {
-		@kotlin.jvm.JvmField var head: Free? = null
-	}
-
-	private companion object {
-		val QUEUE = java.lang.ref.ReferenceQueue<Any>()
-
-		// A power of two, past the cores a phone or most servers have.
-		val STRIPES = Array(64) { Stripe() }
-
-		init {
-			val thread = java.lang.Thread({
-				while (true) (QUEUE.remove() as Free).collected()
-			}, "rust2-std cleaner")
-			thread.isDaemon = true
-			thread.start()
-		}
 	}
 }

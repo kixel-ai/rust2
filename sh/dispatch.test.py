@@ -143,6 +143,8 @@ class SelectTests(unittest.TestCase):
             (["ffi/kt/runtime/jni.rs"], ["lint", "quest", "kt", "ffi", "interop"]),
             (["ffi/kt/runtime/std.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
             (["ffi/kt/runtime/types.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
+            (["ffi/kt/runtime/refs.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
+            (["ffi/kt/runtime/handle.kt"], ["lint", "quest", "package", "kt", "ffi", "interop"]),
             (["ffi/py/src/lib.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),

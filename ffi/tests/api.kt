@@ -623,6 +623,7 @@ fun checks() {
 		store.finalize_()
 		check(store.free() == 1u, "methods named as java.lang.Object's")
 	}
+	ClashReader.new(Bytes(byteArrayOf(1))).use { it.wait_(1uL) }
 	var waits = 0
 	val source = object : ClashSource {
 		override fun wait_() {

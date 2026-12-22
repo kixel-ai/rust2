@@ -1510,18 +1510,12 @@ fn two_exports_share_std_swift() {
 /// second library to load registered the `Bytes` natives last: the first lends 66 MiB, past
 /// its 64 MiB budget, one MiB at a time, each freed before the next and lent, not copied, as
 /// only its own frees take bytes off its budget, and the second still lends after them all.
+/// They share its borrow types too, each borrow copied, closed, and drained through the library
+/// that made it, whichever loaded last, and refused by the other's calls.
 #[test]
 fn two_exports_share_kotlin_std() {
 	let api = api_export();
-	let twin = package(
-		"twin",
-		&[(
-			"src/lib.rs",
-			"pub fn intern(text: &'static str, bytes: &'static [u8]) -> bool { text.as_bytes() == bytes }\n\n\
-			/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
-			/// `len` bytes of `byte`.\npub fn fill(byte: u8, len: u32) -> Vec<u8> {\n\tvec![byte; len as usize]\n}\n",
-		)],
-	);
+	let twin = package("twin", &[("src/lib.rs", TWIN_RUST)]);
 	let out = scratch_export(&twin, &[], &[]);
 	let glue = twin.join("glue");
 	run(cargo()
@@ -1552,7 +1546,9 @@ fn two_exports_share_kotlin_std() {
 	assert_eq!(std(api), std(&out), "the two exports write other rust2.std packages");
 	let dir = scratch().join("twin").join("kotlin");
 	let main = dir.join("main.kt");
+	let borrows = dir.join("borrows.kt");
 	step::write(&main, TWIN_KOTLIN);
+	step::write(&borrows, TWIN_BORROWS);
 	let classes = dir.join("classes");
 	let jar = PathBuf::from(coroutines());
 	// Compile the second export against the same API and rust2.std classes the script uses.
@@ -1561,7 +1557,7 @@ fn two_exports_share_kotlin_std() {
 	Step {
 		tests: &TESTS,
 		stamp: &step::stamp(&classes),
-		reads: &[api_classes, &jar, &source, &main],
+		reads: &[api_classes, &jar, &source, &main, &borrows],
 		writes: &[&classes],
 	}
 	.compile(
@@ -1570,17 +1566,243 @@ fn two_exports_share_kotlin_std() {
 			.arg(std::env::join_paths([api_classes, &jar]).unwrap())
 			.arg(&source)
 			.arg(&main)
+			.arg(&borrows)
 			.arg("-d")
 			.arg(&classes),
 	);
 	let libs = std::env::join_paths([api_host().lib.as_path(), &glue.join("debug")]).unwrap();
-	run(kotlin_run()
-		.arg("-J-Xcheck:jni")
-		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
-		.arg("-cp")
-		.arg(std::env::join_paths([classes.as_path(), api_classes, &jar]).unwrap())
-		.arg("caller.MainKt"));
+	for program in ["caller.MainKt", "caller.BorrowsKt"] {
+		run(kotlin_run()
+			.arg("-J-Xcheck:jni")
+			.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
+			.arg("-cp")
+			.arg(std::env::join_paths([classes.as_path(), api_classes, &jar]).unwrap())
+			.arg(program));
+	}
 }
+
+/// [`two_exports_share_kotlin_std`]'s second export, whose `Label` and `first_word` are named
+/// as the api fixture's.
+const TWIN_RUST: &str = r#"use std::cell::Cell;
+use std::rc::Rc;
+
+pub fn intern(text: &'static str, bytes: &'static [u8]) -> bool {
+	text.as_bytes() == bytes
+}
+
+/// The bytes given, returned.
+pub fn echo(bytes: Vec<u8>) -> Vec<u8> {
+	bytes
+}
+
+/// `len` bytes of `byte`.
+pub fn fill(byte: u8, len: u32) -> Vec<u8> {
+	vec![byte; len as usize]
+}
+
+/// The first word of `text`, lent from it.
+pub fn first_word(text: &str) -> &str {
+	text.split(' ').next().unwrap_or_default()
+}
+
+/// How many bytes `bytes` are.
+pub fn count(bytes: &[u8]) -> u32 {
+	bytes.len() as u32
+}
+
+/// A record laid out apart from the api fixture's of its name.
+pub struct Label {
+	pub id: u64,
+	pub name: String,
+}
+
+/// The label's name, lent from it.
+pub fn label_name(label: &Label) -> &str {
+	&label.name
+}
+
+/// A totally ordered object.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Rank(String);
+
+impl Rank {
+	pub fn new(name: String) -> Self {
+		Self(name)
+	}
+
+	/// This rank, lent.
+	pub fn lent(&self) -> &Self {
+		self
+	}
+
+	/// This rank, lent exclusively.
+	pub fn lent_mut(&mut self) -> &mut Self {
+		self
+	}
+
+	/// How many bytes name it.
+	pub fn len(&self) -> usize {
+		self.0.len()
+	}
+
+	pub fn is_empty(&self) -> bool {
+		self.0.is_empty()
+	}
+}
+
+/// A partially ordered object.
+#[derive(PartialEq, PartialOrd)]
+pub struct Weight(f64);
+
+impl Weight {
+	pub fn new(grams: f64) -> Self {
+		Self(grams)
+	}
+
+	/// This weight, lent.
+	pub fn lent(&self) -> &Self {
+		self
+	}
+}
+
+/// What calls back as it drops.
+pub struct Fuse(Box<dyn Fn() -> char + Send + Sync>);
+
+impl Fuse {
+	pub fn new(lit: impl Fn() -> char + Send + Sync + 'static) -> Self {
+		Self(Box::new(lit))
+	}
+}
+
+impl Drop for Fuse {
+	fn drop(&mut self) {
+		(self.0)();
+	}
+}
+
+/// A pad which stays on its thread.
+pub struct Pad(Rc<Cell<u32>>);
+
+impl Pad {
+	pub fn new() -> Self {
+		Self(Rc::new(Cell::new(0)))
+	}
+
+	/// A leaf borrowing the pad until it drops.
+	pub fn leaf(&mut self) -> Leaf<'_> {
+		Leaf(&self.0)
+	}
+}
+
+impl Default for Pad {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
+/// A leaf of a pad, which stays on its thread too.
+pub struct Leaf<'a>(&'a Rc<Cell<u32>>);
+
+impl Leaf<'_> {
+	/// Count once.
+	pub fn turn(&self) -> u32 {
+		self.0.set(self.0.get() + 1);
+		self.0.get()
+	}
+}
+"#;
+
+/// [`two_exports_share_kotlin_std`]'s program of borrows, which loads the twin first.
+const TWIN_BORROWS: &str = r#"package caller
+
+import api.asRef as apiRef
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+import rust2.std.*
+import twin.asRef as twinRef
+
+fun thrown(block: () -> Unit): Throwable? = runCatching(block).exceptionOrNull()
+
+fun refused(what: String, block: () -> Unit) {
+	val e = thrown(block)
+	check(e is ClassCastException && e.message == "a borrow another export's library made", "$what is refused: $e")
+}
+
+fun main() {
+	val text = Str("one two").twinRef()
+	val word: BorrowedStr = twin.firstWord(text)
+	val pad = twin.Pad.new()
+	val leaf = pad.leaf()
+	check(leaf.turn() == 1u, "a leaf counts")
+	// The api fixture's library loads now, after every value of the twin's above.
+	val other = Str("one three").apiRef()
+	val words: List<BorrowedStr> = listOf(word, api.firstWord(other))
+	check(words[0] == words[1] && words.toSet().size == 1, "borrows of two exports share a type, each copied by its own library")
+	check(Bytes(byteArrayOf(1)).twinRef() == Bytes(byteArrayOf(1)).apiRef(), "borrowed bytes compare across exports")
+
+	refused("the twin's text, by the api fixture,") { api.firstWord(word) }
+	refused("the api fixture's text, by the twin,") { twin.firstWord(other) }
+	refused("the api fixture's bytes, as a view,") { twin.count(Bytes(byteArrayOf(1)).apiRef()) }
+	check(twin.count(Bytes(byteArrayOf(1)).twinRef()) == 1u, "the twin's own bytes pass as a view")
+	val label = api.Label(Str("red"), null, null).apiRef()
+	@Suppress("UNCHECKED_CAST")
+	refused("a record of one name, through a cast,") { twin.labelName(label as Ref<twin.Label>) }
+
+	// Closed through the twin, whose borrow table alone ends what it lent.
+	text.close()
+	check(thrown { word.copy() } is IllegalStateException, "a closed value ends what the twin lent")
+	check(words[1].copy() == Str("one"), "and nothing the api fixture did")
+
+	// A leaf another thread closes drops on this one, whose drain, in the twin, ends its borrow
+	// of the pad as the pad's close is refused.
+	check(thrown { pad.close() } is IllegalStateException, "a pad a leaf borrows refuses its close")
+	thread { leaf.close() }.join()
+	pad.close()
+	check(thrown { pad.leaf() }?.message == "Pad is closed", "a close drains its own library's drops and tries again")
+
+	val low = twin.Rank.new(Str("a"))
+	val high = twin.Rank.new(Str("b"))
+	val held = twin.Rank.new(Str("c"))
+	val exclusive = held.lentMut()
+	for ((a, b, c) in listOf(listOf(low, high, exclusive), listOf(low.lent(), high.lent(), exclusive), listOf(low, high.lent(), exclusive), listOf(low.lent(), high, exclusive))) {
+		check(a < b && b > a && b < c && c > a && a.compareTo(low) == 0 && low.compareTo(a) == 0, "a rank orders with its borrows, either way")
+		check(a.partialCompareTo(b) == -1 && b.partialCompareTo(a) == 1 && c.partialCompareTo(b) == 1, "partially too")
+		check(a == low && low == a && a.hashCode() == low.hashCode() && a != b, "a rank equals its borrows, either way")
+	}
+	check(listOf(high, low).sorted() == listOf(low, high) && maxOf(low, high) == high, "ranks sort")
+	check(held > low && thrown { exclusive > low } is IllegalStateException, "a comparison of the lender ends its exclusive borrow")
+	check(low.lent().len() == USize(1uL), "a borrow returns a value class")
+	val grams = twin.Weight.new(1.0)
+	val none = twin.Weight.new(Double.NaN)
+	check(grams.partialCompareTo(none.lent()) == null && none.lent().partialCompareTo(grams) == null, "an unordered borrow is null either way")
+	check(grams.partialCompareTo(grams.lent()) == 0 && grams.lent().partialCompareTo(twin.Weight.new(2.0)) == -1, "a partial order needs no Ord")
+
+	// The exports share one cleaner, which outlives a drop the twin's throws on it.
+	val threw = AtomicReference<Throwable>()
+	Thread.setDefaultUncaughtExceptionHandler { _, e -> threw.set(e) }
+	lapse()
+	until("the GC frees the fuse, whose drop throws") { threw.get() != null }
+	check(threw.get() is IllegalArgumentException, "what a drop threw is uncaught: ${threw.get()}")
+	val before = api.dropped()
+	check(api.tokenBytes(1u, 4096u).size == 4096, "the api fixture lends 4 KiB")
+	until("the GC frees the api fixture's bytes after") { api.dropped() > before }
+}
+
+// Leave a fuse unreached, and push it out of this thread's nursery.
+fun lapse() {
+	twin.Fuse.new { Scalar(0xD800) }
+	repeat(64) { twin.Weight.new(0.0) }
+}
+
+fun until(what: String, done: () -> Boolean) {
+	val deadline = System.nanoTime() + 10_000_000_000L
+	while (!done()) {
+		check(System.nanoTime() < deadline, what)
+		Runtime.getRuntime().gc()
+		Thread.sleep(1)
+	}
+}
+"#;
 
 /// [`two_exports_share_kotlin_std`]'s program.
 const TWIN_KOTLIN: &str = r#"@file:OptIn(rust2.std.RuntimeApi::class)
@@ -2207,7 +2429,7 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 	step::write(
 		&negative_src,
 		format!(
-			"import api.*\nimport rust2.std.Str\nfun needsMutable(value: LedgerRefMut) {{}}\n{}\n",
+			"import api.*\nimport rust2.std.Ref\nimport rust2.std.Str\nfun needsMutable(value: LedgerRefMut) {{}}\n{}\n",
 			refused.join("\n")
 		),
 	);
@@ -2226,7 +2448,7 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 		.collect();
 	assert_eq!(
 		errors,
-		[4, 5, 6, 7, 8, 9],
+		[5, 6, 7, 8, 9, 10],
 		"Kotlin refuses each misuse of a borrow, and nothing else: {stderr}"
 	);
 	let caller = run(Command::new("java")
@@ -3002,6 +3224,32 @@ fn java_reaches(declared: &[(String, String, Vec<String>)]) {
 		"while",
 	];
 	let classes: BTreeSet<&str> = declared.iter().map(|(class, ..)| class.as_str()).collect();
+	// Whether every class that implements `interface`, the shared or exclusive access to an
+	// object, has the bridge `name`: Kotlin declares nothing `internal` in an interface.
+	let bridged = |interface: &str, name: &str| {
+		let mut kinds = BTreeSet::from([interface]);
+		// An exclusive access extends the shared one, whichever javap lists first.
+		for _ in 0..2 {
+			for (class, header, _) in declared {
+				if header
+					.split([' ', ','])
+					.skip_while(|w| *w != class)
+					.any(|w| kinds.contains(w))
+				{
+					kinds.insert(class);
+				}
+			}
+		}
+		let mut classes = (declared.iter())
+			.filter(|(class, header, _)| kinds.contains(class.as_str()) && header.contains(" class "))
+			.peekable();
+		classes.peek().is_some()
+			&& classes.all(|(.., methods)| {
+				methods
+					.iter()
+					.any(|m| !m.contains(" static ") && m.contains(&format!(" {name}(")))
+			})
+	};
 	let mut unreachable = Vec::new();
 	for (class, header, methods) in declared {
 		// The runtime's internals, which only the generated code calls.
@@ -3037,6 +3285,10 @@ fn java_reaches(declared: &[(String, String, Vec<String>)]) {
 		let twin = |method: &str, name: &str| {
 			if let Some(base) = name.strip_suffix("-kotlin") {
 				let base = if base == "default" { "default_" } else { base };
+				let interface = class.strip_suffix("$DefaultImpls").unwrap_or(class);
+				if interface.ends_with("Ref") || interface.ends_with("RefMut") {
+					return bridged(interface, base);
+				}
 				return called.contains(&(base.to_string(), method.contains(" static ")));
 			}
 			let base = name.split('-').next().unwrap();

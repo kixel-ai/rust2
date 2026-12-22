@@ -1,34 +1,6 @@
 // api.kt
-open class Ref<T> internal constructor(ptr: Long, internal val __len: Long, internal val __node: Long, internal val __epoch: Long, private val __lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), kind: String = "", free: _Native.__Drop? = null) : AutoCloseable, Arg<T> {
-	final override fun close()
-}
-open class RefMut<T> internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), kind: String = "", free: _Native.__Drop? = null) : Ref<T>(ptr, len, node, epoch, lenders, kind, free)
 fun Str.asRef(): BorrowedStr
 fun Bytes.asRef(): BorrowedBytes
-class BorrowedStr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), free: _Native.__Drop? = null) : Ref<Str>(ptr, len, node, epoch, lenders, "str", free) {
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	override fun toString(): String
-	fun copy(): Str
-}
-class BorrowedStrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Str>(ptr, len, node, epoch, lenders, "str") {
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	override fun toString(): String
-	fun copy(): Str
-}
-class BorrowedBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), free: _Native.__Drop? = null) : Ref<Bytes>(ptr, len, node, epoch, lenders, "[u8]", free) {
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	fun toByteArray(): ByteArray
-	fun copy(): Bytes
-}
-class BorrowedBytesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Bytes>(ptr, len, node, epoch, lenders, "[u8]") {
-	override fun equals(other: Any?): Boolean
-	override fun hashCode(): Int
-	fun toByteArray(): ByteArray
-	fun copy(): Bytes
-}
 class ArrayTaggedx2(items: kotlin.collections.List<rust2.std.Key<api.Tagged>>) : rust2.std.HandleBearing {
 	@rust2.std.RuntimeApi override val __hasHandle = values.any { rust2.std.Eq.member(it) }
 	val size: kotlin.Int
@@ -906,8 +878,8 @@ enum class Level(internal val value: Int) : rust2.std.Keyable {
 	fun best(): api.Counter
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BoardRefMut : BoardRef {}
-class BorrowedBoard internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Board>(ptr, len, node, epoch, lenders), BoardRef {}
-class BorrowedBoardMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Board>(ptr, len, node, epoch, lenders), BoardRefMut {}
+class BorrowedBoard internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Board>(_Native, ptr, len, node, epoch, lenders), BoardRef {}
+class BorrowedBoardMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Board>(_Native, ptr, len, node, epoch, lenders), BoardRefMut {}
 class Board internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BoardRefMut {
 	override fun close()
 	fun intoCounters(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, api.Counter>>
@@ -949,8 +921,8 @@ sealed interface RustString
 	fun describe(): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PadU16RefMut : PadU16Ref {}
-class BorrowedPadU16 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PadU16>(ptr, len, node, epoch, lenders), PadU16Ref {}
-class BorrowedPadU16Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PadU16>(ptr, len, node, epoch, lenders), PadU16RefMut {}
+class BorrowedPadU16 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PadU16>(_Native, ptr, len, node, epoch, lenders), PadU16Ref {}
+class BorrowedPadU16Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PadU16>(_Native, ptr, len, node, epoch, lenders), PadU16RefMut {}
 class PadU16 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PadU16RefMut {
 	override fun close()
 	companion object {
@@ -963,8 +935,8 @@ class PadU16 internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	@kotlin.jvm.JvmName("lines") fun lines(): kotlin.UInt
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PadU8RefMut : PadU8Ref {}
-class BorrowedPadU8 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PadU8>(ptr, len, node, epoch, lenders), PadU8Ref {}
-class BorrowedPadU8Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PadU8>(ptr, len, node, epoch, lenders), PadU8RefMut {}
+class BorrowedPadU8 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PadU8>(_Native, ptr, len, node, epoch, lenders), PadU8Ref {}
+class BorrowedPadU8Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PadU8>(_Native, ptr, len, node, epoch, lenders), PadU8RefMut {}
 class PadU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PadU8RefMut {
 	override fun close()
 	companion object {
@@ -976,8 +948,8 @@ class PadU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	@kotlin.jvm.JvmName("lines") fun lines(): kotlin.UInt
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LayeredRefMut : LayeredRef {}
-class BorrowedLayered internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Layered>(ptr, len, node, epoch, lenders), LayeredRef {}
-class BorrowedLayeredMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Layered>(ptr, len, node, epoch, lenders), LayeredRefMut {}
+class BorrowedLayered internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Layered>(_Native, ptr, len, node, epoch, lenders), LayeredRef {}
+class BorrowedLayeredMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Layered>(_Native, ptr, len, node, epoch, lenders), LayeredRefMut {}
 class Layered internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LayeredRefMut {
 	override fun close()
 	companion object {
@@ -995,8 +967,8 @@ class Layered internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun xSet(value: kotlin.Int)
 	fun ySet(value: kotlin.Int)
 }
-class BorrowedMarker internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Marker>(ptr, len, node, epoch, lenders), MarkerRef {}
-class BorrowedMarkerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Marker>(ptr, len, node, epoch, lenders), MarkerRefMut {}
+class BorrowedMarker internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Marker>(_Native, ptr, len, node, epoch, lenders), MarkerRef {}
+class BorrowedMarkerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Marker>(_Native, ptr, len, node, epoch, lenders), MarkerRefMut {}
 class Marker internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MarkerRefMut {
 	override fun close()
 	companion object {
@@ -1006,13 +978,12 @@ class Marker internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BatchRef {
 	@kotlin.jvm.JvmName("capacity-kotlin") fun capacity(): rust2.std.USize
-	@kotlin.jvm.JvmName("capacity") fun `capacity-java`(): rust2.std.USize?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BatchRefMut : BatchRef {
 	@kotlin.jvm.JvmName("push") fun push(v: kotlin.UInt): kotlin.Boolean
 }
-class BorrowedBatch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Batch>(ptr, len, node, epoch, lenders), BatchRef {}
-class BorrowedBatchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Batch>(ptr, len, node, epoch, lenders), BatchRefMut {}
+class BorrowedBatch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Batch>(_Native, ptr, len, node, epoch, lenders), BatchRef {}
+class BorrowedBatchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Batch>(_Native, ptr, len, node, epoch, lenders), BatchRefMut {}
 class Batch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BatchRefMut {
 	override fun close()
 	companion object {
@@ -1021,13 +992,12 @@ class Batch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface Batch2Ref {
 	@kotlin.jvm.JvmName("capacity-kotlin") fun capacity(): rust2.std.USize
-	@kotlin.jvm.JvmName("capacity") fun `capacity-java`(): rust2.std.USize?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface Batch2RefMut : Batch2Ref {
 	@kotlin.jvm.JvmName("push") fun push(v: kotlin.UInt): kotlin.Boolean
 }
-class BorrowedBatch2 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Batch2>(ptr, len, node, epoch, lenders), Batch2Ref {}
-class BorrowedBatch2Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Batch2>(ptr, len, node, epoch, lenders), Batch2RefMut {}
+class BorrowedBatch2 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Batch2>(_Native, ptr, len, node, epoch, lenders), Batch2Ref {}
+class BorrowedBatch2Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Batch2>(_Native, ptr, len, node, epoch, lenders), Batch2RefMut {}
 class Batch2 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, Batch2RefMut {
 	override fun close()
 	companion object {
@@ -1039,8 +1009,8 @@ class Batch2 internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun context(): rust2.std.Waker
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface WaiterRefMut : WaiterRef {}
-class BorrowedWaiter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Waiter>(ptr, len, node, epoch, lenders), WaiterRef {}
-class BorrowedWaiterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Waiter>(ptr, len, node, epoch, lenders), WaiterRefMut {}
+class BorrowedWaiter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Waiter>(_Native, ptr, len, node, epoch, lenders), WaiterRef {}
+class BorrowedWaiterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Waiter>(_Native, ptr, len, node, epoch, lenders), WaiterRefMut {}
 class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, WaiterRefMut {
 	override fun close()
 	companion object {
@@ -1052,8 +1022,8 @@ class Waiter internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface FeedRefMut : FeedRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun next(): rust2.std.Bytes?
 }
-class BorrowedFeed internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Feed>(ptr, len, node, epoch, lenders), FeedRef {}
-class BorrowedFeedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Feed>(ptr, len, node, epoch, lenders), FeedRefMut {}
+class BorrowedFeed internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Feed>(_Native, ptr, len, node, epoch, lenders), FeedRef {}
+class BorrowedFeedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Feed>(_Native, ptr, len, node, epoch, lenders), FeedRefMut {}
 class Feed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, FeedRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<rust2.std.Bytes>
@@ -1062,8 +1032,8 @@ class Feed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface CountdownRefMut : CountdownRef {
 	@kotlin.jvm.JvmName("next") suspend fun next(): kotlin.UInt?
 }
-class BorrowedCountdown internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Countdown>(ptr, len, node, epoch, lenders), CountdownRef {}
-class BorrowedCountdownMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Countdown>(ptr, len, node, epoch, lenders), CountdownRefMut {}
+class BorrowedCountdown internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Countdown>(_Native, ptr, len, node, epoch, lenders), CountdownRef {}
+class BorrowedCountdownMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Countdown>(_Native, ptr, len, node, epoch, lenders), CountdownRefMut {}
 class Countdown internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, CountdownRefMut {
 	override fun close()
 	fun asFlow(): kotlinx.coroutines.flow.Flow<kotlin.UInt>
@@ -1076,8 +1046,8 @@ class Countdown internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RetiredRefMut : RetiredRef {
 	@kotlin.Deprecated("count with `Countdown`") @kotlin.jvm.JvmName("next") suspend fun next(): kotlin.UInt?
 }
-class BorrowedRetired internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Retired>(ptr, len, node, epoch, lenders), RetiredRef {}
-class BorrowedRetiredMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Retired>(ptr, len, node, epoch, lenders), RetiredRefMut {}
+class BorrowedRetired internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Retired>(_Native, ptr, len, node, epoch, lenders), RetiredRef {}
+class BorrowedRetiredMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Retired>(_Native, ptr, len, node, epoch, lenders), RetiredRefMut {}
 class Retired internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RetiredRefMut {
 	override fun close()
 	@kotlin.Deprecated("count with `Countdown`") fun asFlow(): kotlinx.coroutines.flow.Flow<kotlin.UInt>
@@ -1099,8 +1069,8 @@ class Retired internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun noteSet(value: rust2.std.Str?)
 	fun haspSet(value: api.Hasp)
 }
-class BorrowedFolio internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Folio>(ptr, len, node, epoch, lenders), FolioRef {}
-class BorrowedFolioMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Folio>(ptr, len, node, epoch, lenders), FolioRefMut {}
+class BorrowedFolio internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Folio>(_Native, ptr, len, node, epoch, lenders), FolioRef {}
+class BorrowedFolioMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Folio>(_Native, ptr, len, node, epoch, lenders), FolioRefMut {}
 class Folio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, FolioRefMut {
 	override fun close()
 	companion object {
@@ -1113,8 +1083,8 @@ class Folio internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoorRefMut : MoorRef {
 	fun reset()
 }
-class BorrowedMoor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Moor>(ptr, len, node, epoch, lenders), MoorRef {}
-class BorrowedMoorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Moor>(ptr, len, node, epoch, lenders), MoorRefMut {}
+class BorrowedMoor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Moor>(_Native, ptr, len, node, epoch, lenders), MoorRef {}
+class BorrowedMoorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Moor>(_Native, ptr, len, node, epoch, lenders), MoorRefMut {}
 class Moor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MoorRefMut {
 	override fun close()
 	companion object {
@@ -1126,8 +1096,8 @@ class Moor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun writeFromThread(line: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LoggerRefMut : LoggerRef {}
-class BorrowedLogger internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Logger>(ptr, len, node, epoch, lenders), LoggerRef {}
-class BorrowedLoggerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Logger>(ptr, len, node, epoch, lenders), LoggerRefMut {}
+class BorrowedLogger internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Logger>(_Native, ptr, len, node, epoch, lenders), LoggerRef {}
+class BorrowedLoggerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Logger>(_Native, ptr, len, node, epoch, lenders), LoggerRefMut {}
 class Logger internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LoggerRefMut {
 	override fun close()
 	companion object {
@@ -1140,8 +1110,8 @@ class Logger internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface JournalRefMut : JournalRef {
 	fun redirect(sink: api.Log)
 }
-class BorrowedJournal internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Journal>(ptr, len, node, epoch, lenders), JournalRef {}
-class BorrowedJournalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Journal>(ptr, len, node, epoch, lenders), JournalRefMut {}
+class BorrowedJournal internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Journal>(_Native, ptr, len, node, epoch, lenders), JournalRef {}
+class BorrowedJournalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Journal>(_Native, ptr, len, node, epoch, lenders), JournalRefMut {}
 class Journal internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, JournalRefMut {
 	override fun close()
 	companion object {
@@ -1152,8 +1122,8 @@ class Journal internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface EpilogueRefMut : EpilogueRef {
 	fun redirect(sink: api.Log)
 }
-class BorrowedEpilogue internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Epilogue>(ptr, len, node, epoch, lenders), EpilogueRef {}
-class BorrowedEpilogueMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Epilogue>(ptr, len, node, epoch, lenders), EpilogueRefMut {}
+class BorrowedEpilogue internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Epilogue>(_Native, ptr, len, node, epoch, lenders), EpilogueRef {}
+class BorrowedEpilogueMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Epilogue>(_Native, ptr, len, node, epoch, lenders), EpilogueRefMut {}
 class Epilogue internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, EpilogueRefMut {
 	override fun close()
 	companion object {
@@ -1178,8 +1148,8 @@ class Epilogue internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	fun onSet(value: kotlin.Boolean)
 	@kotlin.jvm.JvmName("recount") fun recount(n: kotlin.ULong)
 }
-class BorrowedWrapped internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Wrapped>(ptr, len, node, epoch, lenders), WrappedRef {}
-class BorrowedWrappedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Wrapped>(ptr, len, node, epoch, lenders), WrappedRefMut {}
+class BorrowedWrapped internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Wrapped>(_Native, ptr, len, node, epoch, lenders), WrappedRef {}
+class BorrowedWrappedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Wrapped>(_Native, ptr, len, node, epoch, lenders), WrappedRefMut {}
 class Wrapped internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, WrappedRefMut {
 	override fun close()
 	companion object {
@@ -1190,8 +1160,8 @@ class Wrapped internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun labeled(): api.BorrowedLabeled
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RelabeledRefMut : RelabeledRef {}
-class BorrowedRelabeled internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Relabeled>(ptr, len, node, epoch, lenders), RelabeledRef {}
-class BorrowedRelabeledMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Relabeled>(ptr, len, node, epoch, lenders), RelabeledRefMut {}
+class BorrowedRelabeled internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Relabeled>(_Native, ptr, len, node, epoch, lenders), RelabeledRef {}
+class BorrowedRelabeledMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Relabeled>(_Native, ptr, len, node, epoch, lenders), RelabeledRefMut {}
 class Relabeled internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RelabeledRefMut {
 	override fun close()
 	companion object {
@@ -1204,8 +1174,8 @@ class Relabeled internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BufferRefMut : BufferRef {
 	fun blank()
 }
-class BorrowedBuffer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Buffer>(ptr, len, node, epoch, lenders), BufferRef {}
-class BorrowedBufferMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Buffer>(ptr, len, node, epoch, lenders), BufferRefMut {}
+class BorrowedBuffer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Buffer>(_Native, ptr, len, node, epoch, lenders), BufferRef {}
+class BorrowedBufferMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Buffer>(_Native, ptr, len, node, epoch, lenders), BufferRefMut {}
 class Buffer internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BufferRefMut {
 	override fun close()
 	companion object {
@@ -1214,8 +1184,8 @@ class Buffer internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LocalWaiterRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LocalWaiterRefMut : LocalWaiterRef {}
-class BorrowedLocalWaiter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<LocalWaiter>(ptr, len, node, epoch, lenders), LocalWaiterRef {}
-class BorrowedLocalWaiterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<LocalWaiter>(ptr, len, node, epoch, lenders), LocalWaiterRefMut {}
+class BorrowedLocalWaiter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<LocalWaiter>(_Native, ptr, len, node, epoch, lenders), LocalWaiterRef {}
+class BorrowedLocalWaiterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<LocalWaiter>(_Native, ptr, len, node, epoch, lenders), LocalWaiterRefMut {}
 class LocalWaiter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LocalWaiterRefMut {
 	override fun close()
 	companion object {
@@ -1234,8 +1204,8 @@ class LocalWaiter internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	@kotlin.jvm.JvmName("delaySet") fun delaySet(value: kotlin.UInt?)
 	@kotlin.jvm.JvmName("setLimit") fun setLimit(limit: kotlin.UInt)
 }
-class BorrowedRetry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Retry>(ptr, len, node, epoch, lenders), RetryRef {}
-class BorrowedRetryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Retry>(ptr, len, node, epoch, lenders), RetryRefMut {}
+class BorrowedRetry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Retry>(_Native, ptr, len, node, epoch, lenders), RetryRef {}
+class BorrowedRetryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Retry>(_Native, ptr, len, node, epoch, lenders), RetryRefMut {}
 class Retry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RetryRefMut {
 	override fun close()
 	companion object {
@@ -1249,8 +1219,8 @@ class Retry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface DigestRefMut : DigestRef {
 	fun sumSet(value: ArrayU8x4)
 }
-class BorrowedDigest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Digest>(ptr, len, node, epoch, lenders), DigestRef {}
-class BorrowedDigestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Digest>(ptr, len, node, epoch, lenders), DigestRefMut {}
+class BorrowedDigest internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Digest>(_Native, ptr, len, node, epoch, lenders), DigestRef {}
+class BorrowedDigestMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Digest>(_Native, ptr, len, node, epoch, lenders), DigestRefMut {}
 class Digest internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, DigestRefMut {
 	override fun close()
 	companion object {
@@ -1261,8 +1231,8 @@ class Digest internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	@kotlin.jvm.JvmName("at") fun at(): kotlin.ULong
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface CursorRefMut : CursorRef {}
-class BorrowedCursor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Cursor>(ptr, len, node, epoch, lenders), CursorRef {}
-class BorrowedCursorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Cursor>(ptr, len, node, epoch, lenders), CursorRefMut {}
+class BorrowedCursor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Cursor>(_Native, ptr, len, node, epoch, lenders), CursorRef {}
+class BorrowedCursorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Cursor>(_Native, ptr, len, node, epoch, lenders), CursorRefMut {}
 class Cursor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, CursorRefMut {
 	override fun close()
 }
@@ -1270,8 +1240,8 @@ class Cursor internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	@kotlin.jvm.JvmName("get") fun get(): kotlin.UByte
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface OuterInnerU8RefMut : OuterInnerU8Ref {}
-class BorrowedOuterInnerU8 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OuterInnerU8>(ptr, len, node, epoch, lenders), OuterInnerU8Ref {}
-class BorrowedOuterInnerU8Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OuterInnerU8>(ptr, len, node, epoch, lenders), OuterInnerU8RefMut {}
+class BorrowedOuterInnerU8 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<OuterInnerU8>(_Native, ptr, len, node, epoch, lenders), OuterInnerU8Ref {}
+class BorrowedOuterInnerU8Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<OuterInnerU8>(_Native, ptr, len, node, epoch, lenders), OuterInnerU8RefMut {}
 class OuterInnerU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, OuterInnerU8RefMut {
 	override fun close()
 	companion object {
@@ -1284,8 +1254,8 @@ class OuterInnerU8 internal constructor(raw: Long, lent: Boolean = false) : Auto
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface SlotU32RefMut : SlotU32Ref {
 	@kotlin.jvm.JvmName("valueSet") fun valueSet(value: kotlin.UInt)
 }
-class BorrowedSlotU32 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<SlotU32>(ptr, len, node, epoch, lenders), SlotU32Ref {}
-class BorrowedSlotU32Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<SlotU32>(ptr, len, node, epoch, lenders), SlotU32RefMut {}
+class BorrowedSlotU32 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<SlotU32>(_Native, ptr, len, node, epoch, lenders), SlotU32Ref {}
+class BorrowedSlotU32Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<SlotU32>(_Native, ptr, len, node, epoch, lenders), SlotU32RefMut {}
 class SlotU32 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, SlotU32RefMut {
 	override fun close()
 	companion object {
@@ -1299,8 +1269,8 @@ class SlotU32 internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface SlotU8RefMut : SlotU8Ref {
 	@kotlin.jvm.JvmName("valueSet") fun valueSet(value: kotlin.UByte)
 }
-class BorrowedSlotU8 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<SlotU8>(ptr, len, node, epoch, lenders), SlotU8Ref {}
-class BorrowedSlotU8Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<SlotU8>(ptr, len, node, epoch, lenders), SlotU8RefMut {}
+class BorrowedSlotU8 internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<SlotU8>(_Native, ptr, len, node, epoch, lenders), SlotU8Ref {}
+class BorrowedSlotU8Mut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<SlotU8>(_Native, ptr, len, node, epoch, lenders), SlotU8RefMut {}
 class SlotU8 internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, SlotU8RefMut {
 	override fun close()
 	companion object {
@@ -1313,8 +1283,8 @@ class SlotU8 internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ResolvingRefMut : ResolvingRef {
 	fun _0_set(value: api.TlsResolver)
 }
-class BorrowedResolving internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Resolving>(ptr, len, node, epoch, lenders), ResolvingRef {}
-class BorrowedResolvingMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Resolving>(ptr, len, node, epoch, lenders), ResolvingRefMut {}
+class BorrowedResolving internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Resolving>(_Native, ptr, len, node, epoch, lenders), ResolvingRef {}
+class BorrowedResolvingMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Resolving>(_Native, ptr, len, node, epoch, lenders), ResolvingRefMut {}
 class Resolving internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ResolvingRefMut {
 	override fun close()
 	companion object {
@@ -1328,8 +1298,8 @@ class Resolving internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun listSet(value: kotlin.collections.List<api.TlsCodec>)
 	@kotlin.jvm.JvmName("ids") fun ids(): kotlin.UInt
 }
-class BorrowedCodecs internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Codecs>(ptr, len, node, epoch, lenders), CodecsRef {}
-class BorrowedCodecsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Codecs>(ptr, len, node, epoch, lenders), CodecsRefMut {}
+class BorrowedCodecs internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Codecs>(_Native, ptr, len, node, epoch, lenders), CodecsRef {}
+class BorrowedCodecsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Codecs>(_Native, ptr, len, node, epoch, lenders), CodecsRefMut {}
 class Codecs internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, CodecsRefMut {
 	override fun close()
 	companion object {
@@ -1342,8 +1312,8 @@ class Codecs internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun bytes(): rust2.std.Bytes
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface DerRefMut : DerRef {}
-class BorrowedDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Der>(ptr, len, node, epoch, lenders), DerRef {}
-class BorrowedDerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Der>(ptr, len, node, epoch, lenders), DerRefMut {}
+class BorrowedDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Der>(_Native, ptr, len, node, epoch, lenders), DerRef {}
+class BorrowedDerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Der>(_Native, ptr, len, node, epoch, lenders), DerRefMut {}
 class Der internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, DerRefMut {
 	override fun close()
 	companion object {
@@ -1357,8 +1327,8 @@ class Der internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface VerbosityRefMut : VerbosityRef {
 	fun levelSet(value: api.Level)
 }
-class BorrowedVerbosity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Verbosity>(ptr, len, node, epoch, lenders), VerbosityRef {}
-class BorrowedVerbosityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Verbosity>(ptr, len, node, epoch, lenders), VerbosityRefMut {}
+class BorrowedVerbosity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Verbosity>(_Native, ptr, len, node, epoch, lenders), VerbosityRef {}
+class BorrowedVerbosityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Verbosity>(_Native, ptr, len, node, epoch, lenders), VerbosityRefMut {}
 class Verbosity internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, VerbosityRefMut {
 	override fun close()
 	companion object {
@@ -1371,8 +1341,8 @@ class Verbosity internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface SiteRefMut : SiteRef {
 	fun homeSet(value: api.Url)
 }
-class BorrowedSite internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Site>(ptr, len, node, epoch, lenders), SiteRef {}
-class BorrowedSiteMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Site>(ptr, len, node, epoch, lenders), SiteRefMut {}
+class BorrowedSite internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Site>(_Native, ptr, len, node, epoch, lenders), SiteRef {}
+class BorrowedSiteMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Site>(_Native, ptr, len, node, epoch, lenders), SiteRefMut {}
 class Site internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, SiteRefMut {
 	override fun close()
 	companion object {
@@ -1390,8 +1360,8 @@ class Site internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrailRefMut : TrailRef {
 	fun drain(): kotlin.collections.List<api.Label>
 }
-class BorrowedTrail internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Trail>(ptr, len, node, epoch, lenders), TrailRef {}
-class BorrowedTrailMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Trail>(ptr, len, node, epoch, lenders), TrailRefMut {}
+class BorrowedTrail internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Trail>(_Native, ptr, len, node, epoch, lenders), TrailRef {}
+class BorrowedTrailMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Trail>(_Native, ptr, len, node, epoch, lenders), TrailRefMut {}
 class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrailRefMut {
 	override fun close()
 	companion object {
@@ -1402,8 +1372,8 @@ class Trail internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	@kotlin.jvm.JvmName("id") fun id(): kotlin.UInt
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface WorkerRefMut : WorkerRef {}
-class BorrowedWorker internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Worker>(ptr, len, node, epoch, lenders), WorkerRef {}
-class BorrowedWorkerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Worker>(ptr, len, node, epoch, lenders), WorkerRefMut {}
+class BorrowedWorker internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Worker>(_Native, ptr, len, node, epoch, lenders), WorkerRef {}
+class BorrowedWorkerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Worker>(_Native, ptr, len, node, epoch, lenders), WorkerRefMut {}
 class Worker internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, WorkerRefMut {
 	override fun close()
 	companion object {
@@ -1414,8 +1384,8 @@ class Worker internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HandleRefMut : HandleRef {}
-class BorrowedHandle internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Handle>(ptr, len, node, epoch, lenders), HandleRef {}
-class BorrowedHandleMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Handle>(ptr, len, node, epoch, lenders), HandleRefMut {}
+class BorrowedHandle internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Handle>(_Native, ptr, len, node, epoch, lenders), HandleRef {}
+class BorrowedHandleMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Handle>(_Native, ptr, len, node, epoch, lenders), HandleRefMut {}
 class Handle internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, HandleRefMut {
 	override fun close()
 	companion object {
@@ -1428,8 +1398,8 @@ class Handle internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	@kotlin.Deprecated("use `Dial`, whose 'level' is \"the same\" at \$0\nand past it") @kotlin.jvm.JvmName("doubled") fun doubled(): kotlin.ULong
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HolderRefMut : HolderRef {}
-class BorrowedHolder internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Holder>(ptr, len, node, epoch, lenders), HolderRef {}
-class BorrowedHolderMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Holder>(ptr, len, node, epoch, lenders), HolderRefMut {}
+class BorrowedHolder internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Holder>(_Native, ptr, len, node, epoch, lenders), HolderRef {}
+class BorrowedHolderMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Holder>(_Native, ptr, len, node, epoch, lenders), HolderRefMut {}
 class Holder internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, HolderRefMut {
 	override fun close()
 	companion object {
@@ -1440,8 +1410,8 @@ class Holder internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TagRefMut : TagRef {
 	fun tagged(n: RefMut<kotlin.UInt>, f: () -> rust2.std.Scalar): BorrowedStr
 }
-class BorrowedTag internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tag>(ptr, len, node, epoch, lenders), TagRef {}
-class BorrowedTagMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tag>(ptr, len, node, epoch, lenders), TagRefMut {}
+class BorrowedTag internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tag>(_Native, ptr, len, node, epoch, lenders), TagRef {}
+class BorrowedTagMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tag>(_Native, ptr, len, node, epoch, lenders), TagRefMut {}
 class Tag internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TagRefMut {
 	override fun close()
 	companion object {
@@ -1462,8 +1432,8 @@ class Tag internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 	fun add(book: api.Book)
 	@kotlin.jvm.JvmName("bookMut") fun bookMut(at: kotlin.UInt): api.BorrowedBookMut
 }
-class BorrowedShelf internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Shelf>(ptr, len, node, epoch, lenders), ShelfRef {}
-class BorrowedShelfMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Shelf>(ptr, len, node, epoch, lenders), ShelfRefMut {}
+class BorrowedShelf internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Shelf>(_Native, ptr, len, node, epoch, lenders), ShelfRef {}
+class BorrowedShelfMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Shelf>(_Native, ptr, len, node, epoch, lenders), ShelfRefMut {}
 class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ShelfRefMut {
 	override fun close()
 	companion object {
@@ -1478,8 +1448,8 @@ class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun bytesPast(mark: Ref<Str>): BorrowedBytesMut
 	fun textPast(mark: Ref<Str>): BorrowedStrMut?
 }
-class BorrowedScratch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Scratch>(ptr, len, node, epoch, lenders), ScratchRef {}
-class BorrowedScratchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Scratch>(ptr, len, node, epoch, lenders), ScratchRefMut {}
+class BorrowedScratch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Scratch>(_Native, ptr, len, node, epoch, lenders), ScratchRef {}
+class BorrowedScratchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Scratch>(_Native, ptr, len, node, epoch, lenders), ScratchRefMut {}
 class Scratch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ScratchRefMut {
 	override fun close()
 	companion object {
@@ -1488,8 +1458,8 @@ class Scratch internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LeafRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LeafRefMut : LeafRef {}
-class BorrowedLeaf internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Leaf>(ptr, len, node, epoch, lenders), LeafRef {}
-class BorrowedLeafMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Leaf>(ptr, len, node, epoch, lenders), LeafRefMut {}
+class BorrowedLeaf internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Leaf>(_Native, ptr, len, node, epoch, lenders), LeafRef {}
+class BorrowedLeafMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Leaf>(_Native, ptr, len, node, epoch, lenders), LeafRefMut {}
 class Leaf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LeafRefMut {
 	override fun close()
 	companion object {
@@ -1503,8 +1473,8 @@ class Leaf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface SatchelRefMut : SatchelRef {
 	fun bookSet(value: api.Book)
 }
-class BorrowedSatchel internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Satchel>(ptr, len, node, epoch, lenders), SatchelRef {}
-class BorrowedSatchelMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Satchel>(ptr, len, node, epoch, lenders), SatchelRefMut {}
+class BorrowedSatchel internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Satchel>(_Native, ptr, len, node, epoch, lenders), SatchelRef {}
+class BorrowedSatchelMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Satchel>(_Native, ptr, len, node, epoch, lenders), SatchelRefMut {}
 class Satchel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, SatchelRefMut {
 	override fun close()
 	companion object {
@@ -1515,8 +1485,8 @@ class Satchel internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun contains(key: api.KeyRef_): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface KeyIndexRefMut : KeyIndexRef {}
-class BorrowedKeyIndex internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KeyIndex>(ptr, len, node, epoch, lenders), KeyIndexRef {}
-class BorrowedKeyIndexMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KeyIndex>(ptr, len, node, epoch, lenders), KeyIndexRefMut {}
+class BorrowedKeyIndex internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KeyIndex>(_Native, ptr, len, node, epoch, lenders), KeyIndexRef {}
+class BorrowedKeyIndexMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KeyIndex>(_Native, ptr, len, node, epoch, lenders), KeyIndexRefMut {}
 class KeyIndex internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, KeyIndexRefMut {
 	override fun close()
 	companion object {
@@ -1534,8 +1504,8 @@ class KeyIndex internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	fun pairs(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, rust2.std.Str>>
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LexiconRefMut : LexiconRef {}
-class BorrowedLexicon internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Lexicon>(ptr, len, node, epoch, lenders), LexiconRef {}
-class BorrowedLexiconMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Lexicon>(ptr, len, node, epoch, lenders), LexiconRefMut {}
+class BorrowedLexicon internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Lexicon>(_Native, ptr, len, node, epoch, lenders), LexiconRef {}
+class BorrowedLexiconMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Lexicon>(_Native, ptr, len, node, epoch, lenders), LexiconRefMut {}
 class Lexicon internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LexiconRefMut {
 	override fun close()
 	companion object {
@@ -1551,10 +1521,10 @@ class Lexicon internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AreaRefMut : AreaRef {}
-class BorrowedArea internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Area>(ptr, len, node, epoch, lenders), AreaRef {
+class BorrowedArea internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Area>(_Native, ptr, len, node, epoch, lenders), AreaRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedAreaMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Area>(ptr, len, node, epoch, lenders), AreaRefMut {
+class BorrowedAreaMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Area>(_Native, ptr, len, node, epoch, lenders), AreaRefMut {
 	override fun debug(): kotlin.String
 }
 class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, AreaRefMut {
@@ -1588,10 +1558,10 @@ data class Tuple2<T1, T2>(val first: T1, val second: T2) : rust2.std.Keyable {
 	@kotlin.jvm.JvmName("sub") @kotlin.jvm.Throws(ErrorException::class) fun sub(n: kotlin.ULong): kotlin.ULong
 	fun rename(name: rust2.std.Str)
 }
-class BorrowedCounter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Counter>(ptr, len, node, epoch, lenders), CounterRef {
+class BorrowedCounter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Counter>(_Native, ptr, len, node, epoch, lenders), CounterRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedCounterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Counter>(ptr, len, node, epoch, lenders), CounterRefMut {
+class BorrowedCounterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Counter>(_Native, ptr, len, node, epoch, lenders), CounterRefMut {
 	override fun debug(): kotlin.String
 }
 class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, CounterRefMut {
@@ -1621,8 +1591,8 @@ class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MeterRefMut : MeterRef {
 	fun reset()
 }
-class BorrowedMeter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Meter>(ptr, len, node, epoch, lenders), MeterRef {}
-class BorrowedMeterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Meter>(ptr, len, node, epoch, lenders), MeterRefMut {}
+class BorrowedMeter internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Meter>(_Native, ptr, len, node, epoch, lenders), MeterRef {}
+class BorrowedMeterMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Meter>(_Native, ptr, len, node, epoch, lenders), MeterRefMut {}
 class Meter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MeterRefMut {
 	override fun close()
 	companion object {
@@ -1639,8 +1609,8 @@ class Meter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun spareSet(value: api.Meter?)
 	fun clear()
 }
-class BorrowedMeters internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Meters>(ptr, len, node, epoch, lenders), MetersRef {}
-class BorrowedMetersMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Meters>(ptr, len, node, epoch, lenders), MetersRefMut {}
+class BorrowedMeters internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Meters>(_Native, ptr, len, node, epoch, lenders), MetersRef {}
+class BorrowedMetersMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Meters>(_Native, ptr, len, node, epoch, lenders), MetersRefMut {}
 class Meters internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MetersRefMut {
 	override fun close()
 	companion object {
@@ -1657,8 +1627,8 @@ class Meters internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun push(counter: api.Counter)
 	fun edit(edit: (api.Counter) -> kotlin.Boolean): kotlin.Boolean
 }
-class BorrowedRegistry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Registry>(ptr, len, node, epoch, lenders), RegistryRef {}
-class BorrowedRegistryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Registry>(ptr, len, node, epoch, lenders), RegistryRefMut {}
+class BorrowedRegistry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Registry>(_Native, ptr, len, node, epoch, lenders), RegistryRef {}
+class BorrowedRegistryMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Registry>(_Native, ptr, len, node, epoch, lenders), RegistryRefMut {}
 class Registry internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RegistryRefMut {
 	override fun close()
 	companion object {
@@ -1673,8 +1643,8 @@ class Registry internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LedgerRefMut : LedgerRef {
 	fun seal()
 }
-class BorrowedLedger internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Ledger>(ptr, len, node, epoch, lenders), LedgerRef {}
-class BorrowedLedgerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Ledger>(ptr, len, node, epoch, lenders), LedgerRefMut {}
+class BorrowedLedger internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Ledger>(_Native, ptr, len, node, epoch, lenders), LedgerRef {}
+class BorrowedLedgerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Ledger>(_Native, ptr, len, node, epoch, lenders), LedgerRefMut {}
 class Ledger internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LedgerRefMut {
 	override fun close()
 	@kotlin.jvm.Throws(ErrorException::class) fun edit(): api.Draft
@@ -1708,10 +1678,10 @@ class Slip internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun titleSet(value: rust2.std.Str)
 	fun write(line: rust2.std.Arg<rust2.std.Str>)
 }
-class BorrowedSheet internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Sheet>(ptr, len, node, epoch, lenders), SheetRef {
+class BorrowedSheet internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Sheet>(_Native, ptr, len, node, epoch, lenders), SheetRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedSheetMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Sheet>(ptr, len, node, epoch, lenders), SheetRefMut {
+class BorrowedSheetMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Sheet>(_Native, ptr, len, node, epoch, lenders), SheetRefMut {
 	override fun debug(): kotlin.String
 }
 class Sheet internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, SheetRefMut {
@@ -1732,12 +1702,12 @@ class Sheet internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface NameRefMut : NameRef {
 	fun rename(text: rust2.std.Str)
 }
-class BorrowedName internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Name>(ptr, len, node, epoch, lenders), NameRef {
+class BorrowedName internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Name>(_Native, ptr, len, node, epoch, lenders), NameRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedNameMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Name>(ptr, len, node, epoch, lenders), NameRefMut {
+class BorrowedNameMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Name>(_Native, ptr, len, node, epoch, lenders), NameRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -1760,7 +1730,6 @@ class Name internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	suspend fun sendLater(payload: rust2.std.Bytes)
 	suspend fun tagged(tag: Ref<Str>): rust2.std.Str
 	@kotlin.jvm.JvmName("itemized-kotlin") suspend fun itemized(items: kotlin.UIntArray?): rust2.std.USize
-	@kotlin.jvm.JvmName("itemized") suspend fun `itemized-java`(_0: kotlin.UIntArray?): rust2.std.USize?
 	suspend fun pollTake(): rust2.std.Bytes
 	fun listen(cx: rust2.std.Waker)
 	suspend fun recvSized(): kotlin.Pair<rust2.std.Bytes, rust2.std.USize>
@@ -1771,10 +1740,9 @@ class Name internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ChannelRefMut : ChannelRef {
 	fun clear()
 	@kotlin.jvm.JvmName("pollMeasure-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun pollMeasure(extra: rust2.std.USize): rust2.std.USize
-	@kotlin.jvm.JvmName("pollMeasure") @kotlin.jvm.Throws(ErrorException::class) suspend fun `pollMeasure-java`(_0: rust2.std.USize?): rust2.std.USize?
 }
-class BorrowedChannel internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Channel>(ptr, len, node, epoch, lenders), ChannelRef {}
-class BorrowedChannelMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Channel>(ptr, len, node, epoch, lenders), ChannelRefMut {}
+class BorrowedChannel internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Channel>(_Native, ptr, len, node, epoch, lenders), ChannelRef {}
+class BorrowedChannelMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Channel>(_Native, ptr, len, node, epoch, lenders), ChannelRefMut {}
 class Channel internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ChannelRefMut {
 	override fun close()
 	companion object {
@@ -1818,8 +1786,8 @@ class Mark internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun set(): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HaspRefMut : HaspRef {}
-class BorrowedHasp internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Hasp>(ptr, len, node, epoch, lenders), HaspRef {}
-class BorrowedHaspMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Hasp>(ptr, len, node, epoch, lenders), HaspRefMut {}
+class BorrowedHasp internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Hasp>(_Native, ptr, len, node, epoch, lenders), HaspRef {}
+class BorrowedHaspMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Hasp>(_Native, ptr, len, node, epoch, lenders), HaspRefMut {}
 class Hasp internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, HaspRefMut {
 	override fun close()
 	companion object {
@@ -1837,10 +1805,10 @@ class Hasp internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	@kotlin.jvm.JvmName("stampSet") fun stampSet(value: api.Stamp?)
 	fun payloadSet(value: rust2.std.Bytes)
 }
-class BorrowedMessage internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Message>(ptr, len, node, epoch, lenders), MessageRef {
+class BorrowedMessage internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Message>(_Native, ptr, len, node, epoch, lenders), MessageRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedMessageMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Message>(ptr, len, node, epoch, lenders), MessageRefMut {
+class BorrowedMessageMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Message>(_Native, ptr, len, node, epoch, lenders), MessageRefMut {
 	override fun debug(): kotlin.String
 }
 class Message internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MessageRefMut {
@@ -1861,10 +1829,10 @@ class Message internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun nextSet(value: api.Node?)
 	@kotlin.jvm.JvmName("push") fun push(value: kotlin.ULong)
 }
-class BorrowedNode internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Node>(ptr, len, node, epoch, lenders), NodeRef {
+class BorrowedNode internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Node>(_Native, ptr, len, node, epoch, lenders), NodeRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedNodeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Node>(ptr, len, node, epoch, lenders), NodeRefMut {
+class BorrowedNodeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Node>(_Native, ptr, len, node, epoch, lenders), NodeRefMut {
 	override fun debug(): kotlin.String
 }
 class Node internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, NodeRefMut {
@@ -1880,12 +1848,12 @@ class Node internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TallyRefMut : TallyRef {}
-class BorrowedTally internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tally>(ptr, len, node, epoch, lenders), TallyRef {
+class BorrowedTally internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tally>(_Native, ptr, len, node, epoch, lenders), TallyRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedTallyMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tally>(ptr, len, node, epoch, lenders), TallyRefMut {
+class BorrowedTallyMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tally>(_Native, ptr, len, node, epoch, lenders), TallyRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -1906,8 +1874,8 @@ class Tally internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun meters(): api.BorrowedMeters
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TalliesRefMut : TalliesRef {}
-class BorrowedTallies internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tallies>(ptr, len, node, epoch, lenders), TalliesRef {}
-class BorrowedTalliesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tallies>(ptr, len, node, epoch, lenders), TalliesRefMut {}
+class BorrowedTallies internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tallies>(_Native, ptr, len, node, epoch, lenders), TalliesRef {}
+class BorrowedTalliesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tallies>(_Native, ptr, len, node, epoch, lenders), TalliesRefMut {}
 class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TalliesRefMut {
 	override fun close()
 	companion object {
@@ -1927,11 +1895,11 @@ class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LocalRefMut : LocalRef {
 	fun viewMut(): api.BorrowedLocalMut
 }
-class BorrowedLocal internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Local>(ptr, len, node, epoch, lenders), LocalRef {
+class BorrowedLocal internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Local>(_Native, ptr, len, node, epoch, lenders), LocalRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
-class BorrowedLocalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Local>(ptr, len, node, epoch, lenders), LocalRefMut {
+class BorrowedLocalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Local>(_Native, ptr, len, node, epoch, lenders), LocalRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
@@ -1962,10 +1930,10 @@ class Badge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface FudgedRefMut : FudgedRef {}
-class BorrowedFudged internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Fudged>(ptr, len, node, epoch, lenders), FudgedRef {
+class BorrowedFudged internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Fudged>(_Native, ptr, len, node, epoch, lenders), FudgedRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedFudgedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Fudged>(ptr, len, node, epoch, lenders), FudgedRefMut {
+class BorrowedFudgedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Fudged>(_Native, ptr, len, node, epoch, lenders), FudgedRefMut {
 	override fun debug(): kotlin.String
 }
 class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, FudgedRefMut {
@@ -1994,12 +1962,12 @@ class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun onSet(value: kotlin.Boolean)
 	@kotlin.jvm.JvmName("recount") fun recount(n: kotlin.ULong)
 }
-class BorrowedPlain internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Plain>(ptr, len, node, epoch, lenders), PlainRef {
+class BorrowedPlain internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Plain>(_Native, ptr, len, node, epoch, lenders), PlainRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedPlainMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Plain>(ptr, len, node, epoch, lenders), PlainRefMut {
+class BorrowedPlainMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Plain>(_Native, ptr, len, node, epoch, lenders), PlainRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2017,12 +1985,12 @@ class Plain internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PlainStateRefMut : PlainStateRef {}
-class BorrowedPlainState internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PlainState>(ptr, len, node, epoch, lenders), PlainStateRef {
+class BorrowedPlainState internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PlainState>(_Native, ptr, len, node, epoch, lenders), PlainStateRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedPlainStateMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PlainState>(ptr, len, node, epoch, lenders), PlainStateRefMut {
+class BorrowedPlainStateMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PlainState>(_Native, ptr, len, node, epoch, lenders), PlainStateRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2038,12 +2006,12 @@ class PlainState internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LabeledRefMut : LabeledRef {}
-class BorrowedLabeled internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Labeled>(ptr, len, node, epoch, lenders), LabeledRef {
+class BorrowedLabeled internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Labeled>(_Native, ptr, len, node, epoch, lenders), LabeledRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedLabeledMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Labeled>(ptr, len, node, epoch, lenders), LabeledRefMut {
+class BorrowedLabeledMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Labeled>(_Native, ptr, len, node, epoch, lenders), LabeledRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2065,8 +2033,8 @@ class Labeled internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	@kotlin.jvm.JvmName("reaches") suspend fun reaches(`this`: kotlin.ULong): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GaugeRefMut : GaugeRef {}
-class BorrowedGauge internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Gauge>(ptr, len, node, epoch, lenders), GaugeRef {}
-class BorrowedGaugeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Gauge>(ptr, len, node, epoch, lenders), GaugeRefMut {}
+class BorrowedGauge internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Gauge>(_Native, ptr, len, node, epoch, lenders), GaugeRef {}
+class BorrowedGaugeMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Gauge>(_Native, ptr, len, node, epoch, lenders), GaugeRefMut {}
 class Gauge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, GaugeRefMut {
 	override fun close()
 	@kotlin.jvm.JvmName("intoLevel") fun intoLevel(): kotlin.ULong
@@ -2080,8 +2048,8 @@ class Gauge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	@kotlin.jvm.JvmName("get") fun get(): kotlin.UInt?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LatchRefMut : LatchRef {}
-class BorrowedLatch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Latch>(ptr, len, node, epoch, lenders), LatchRef {}
-class BorrowedLatchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Latch>(ptr, len, node, epoch, lenders), LatchRefMut {}
+class BorrowedLatch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Latch>(_Native, ptr, len, node, epoch, lenders), LatchRef {}
+class BorrowedLatchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Latch>(_Native, ptr, len, node, epoch, lenders), LatchRefMut {}
 class Latch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LatchRefMut {
 	override fun close()
 	companion object {
@@ -2096,8 +2064,8 @@ class Latch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokenRefMut : TokenRef {
 	@kotlin.jvm.JvmName("idSet") fun idSet(value: kotlin.UInt)
 }
-class BorrowedToken internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Token>(ptr, len, node, epoch, lenders), TokenRef {}
-class BorrowedTokenMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Token>(ptr, len, node, epoch, lenders), TokenRefMut {}
+class BorrowedToken internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Token>(_Native, ptr, len, node, epoch, lenders), TokenRef {}
+class BorrowedTokenMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Token>(_Native, ptr, len, node, epoch, lenders), TokenRefMut {}
 class Token internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokenRefMut {
 	override fun close()
 	companion object {
@@ -2106,7 +2074,6 @@ class Token internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StackRef {
 	@kotlin.jvm.JvmName("depth-kotlin") fun depth(): rust2.std.USize
-	@kotlin.jvm.JvmName("depth") fun `depth-java`(): rust2.std.USize?
 	@kotlin.jvm.JvmName("depthPastPoint") fun depthPastPoint(from: api.Point): kotlin.ULong
 	@kotlin.jvm.JvmName("depthPastCounter") fun depthPastCounter(from: api.CounterRef): kotlin.ULong
 	@kotlin.jvm.JvmName("depthPastSize") fun depthPastSize(from: api.Size): kotlin.ULong
@@ -2118,10 +2085,10 @@ class Token internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun push(item: api.Counter)
 	fun pop(): api.Counter?
 }
-class BorrowedStack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Stack>(ptr, len, node, epoch, lenders), StackRef {
+class BorrowedStack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Stack>(_Native, ptr, len, node, epoch, lenders), StackRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedStackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Stack>(ptr, len, node, epoch, lenders), StackRefMut {
+class BorrowedStackMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Stack>(_Native, ptr, len, node, epoch, lenders), StackRefMut {
 	override fun debug(): kotlin.String
 }
 class Stack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, StackRefMut {
@@ -2136,11 +2103,11 @@ class Stack internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RefusalRefMut : RefusalRef {}
-class BorrowedRefusal internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Refusal>(ptr, len, node, epoch, lenders), RefusalRef {
+class BorrowedRefusal internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Refusal>(_Native, ptr, len, node, epoch, lenders), RefusalRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedRefusalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Refusal>(ptr, len, node, epoch, lenders), RefusalRefMut {
+class BorrowedRefusalMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Refusal>(_Native, ptr, len, node, epoch, lenders), RefusalRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -2153,11 +2120,11 @@ class Refusal internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface FaultRefMut : FaultRef {}
-class BorrowedFault internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Fault>(ptr, len, node, epoch, lenders), FaultRef {
+class BorrowedFault internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Fault>(_Native, ptr, len, node, epoch, lenders), FaultRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedFaultMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Fault>(ptr, len, node, epoch, lenders), FaultRefMut {
+class BorrowedFaultMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Fault>(_Native, ptr, len, node, epoch, lenders), FaultRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -2170,12 +2137,12 @@ class Fault internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface CRefMut : CRef {}
-class BorrowedC internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<C>(ptr, len, node, epoch, lenders), CRef {
+class BorrowedC internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<C>(_Native, ptr, len, node, epoch, lenders), CRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedCMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<C>(ptr, len, node, epoch, lenders), CRefMut {
+class BorrowedCMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<C>(_Native, ptr, len, node, epoch, lenders), CRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2190,15 +2157,16 @@ class C internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, 
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface QuantityRef {
+	fun partialCompareTo(other: QuantityRef): kotlin.Int?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface QuantityRefMut : QuantityRef {}
-class BorrowedQuantity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Quantity>(ptr, len, node, epoch, lenders), QuantityRef {
+class BorrowedQuantity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Quantity>(_Native, ptr, len, node, epoch, lenders), QuantityRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedQuantityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Quantity>(ptr, len, node, epoch, lenders), QuantityRefMut {
+class BorrowedQuantityMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Quantity>(_Native, ptr, len, node, epoch, lenders), QuantityRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2208,34 +2176,31 @@ class Quantity internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: api.Quantity): kotlin.Int?
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_-kotlin") fun new(value: kotlin.Long, unit: rust2.std.Scalar): api.Quantity
 	}
 }
-@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PassRef {
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PassRef : kotlin.Comparable<PassRef> {
+	fun partialCompareTo(other: PassRef): kotlin.Int?
+	override fun compareTo(other: PassRef): kotlin.Int
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PassRefMut : PassRef {}
-class BorrowedPass internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Pass>(ptr, len, node, epoch, lenders), PassRef, kotlin.Comparable<PassRef> {
+class BorrowedPass internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Pass>(_Native, ptr, len, node, epoch, lenders), PassRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: PassRef): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedPassMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Pass>(ptr, len, node, epoch, lenders), PassRefMut, kotlin.Comparable<PassRef> {
+class BorrowedPassMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Pass>(_Native, ptr, len, node, epoch, lenders), PassRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: PassRef): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class Pass internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PassRefMut, kotlin.Comparable<Pass> {
+class Pass internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PassRefMut {
 	override fun close()
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: api.Pass): kotlin.Int?
-	override fun compareTo(other: api.Pass): kotlin.Int
 	@kotlin.jvm.JvmName("redeem") fun redeem(): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(number: kotlin.UInt): api.Pass
@@ -2247,12 +2212,12 @@ class Pass internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface KeyRefMut : KeyRef_ {}
-class BorrowedKey internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Key>(ptr, len, node, epoch, lenders), KeyRef_ {
+class BorrowedKey internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Key>(_Native, ptr, len, node, epoch, lenders), KeyRef_ {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedKeyMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Key>(ptr, len, node, epoch, lenders), KeyRefMut {
+class BorrowedKeyMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Key>(_Native, ptr, len, node, epoch, lenders), KeyRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2275,10 +2240,10 @@ class Key internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PinboardRefMut : PinboardRef {
 	fun clear()
 }
-class BorrowedPinboard internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Pinboard>(ptr, len, node, epoch, lenders), PinboardRef {
+class BorrowedPinboard internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Pinboard>(_Native, ptr, len, node, epoch, lenders), PinboardRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedPinboardMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Pinboard>(ptr, len, node, epoch, lenders), PinboardRefMut {
+class BorrowedPinboardMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Pinboard>(_Native, ptr, len, node, epoch, lenders), PinboardRefMut {
 	override fun debug(): kotlin.String
 }
 class Pinboard internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PinboardRefMut {
@@ -2299,12 +2264,12 @@ class Pinboard internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BookRefMut : BookRef {
 	fun retitle(title: rust2.std.Arg<rust2.std.Str>)
 }
-class BorrowedBook internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Book>(ptr, len, node, epoch, lenders), BookRef {
+class BorrowedBook internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Book>(_Native, ptr, len, node, epoch, lenders), BookRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedBookMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Book>(ptr, len, node, epoch, lenders), BookRefMut {
+class BorrowedBookMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Book>(_Native, ptr, len, node, epoch, lenders), BookRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2318,26 +2283,24 @@ class Book internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(title: rust2.std.Arg<rust2.std.Str>, pages: kotlin.UInt): api.Book
 	}
 }
-@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UniqueKeyRef {
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UniqueKeyRef : kotlin.Comparable<UniqueKeyRef> {
+	fun partialCompareTo(other: UniqueKeyRef): kotlin.Int?
+	override fun compareTo(other: UniqueKeyRef): kotlin.Int
 	fun name(): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UniqueKeyRefMut : UniqueKeyRef {}
-class BorrowedUniqueKey internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<UniqueKey>(ptr, len, node, epoch, lenders), UniqueKeyRef, kotlin.Comparable<UniqueKeyRef> {
+class BorrowedUniqueKey internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<UniqueKey>(_Native, ptr, len, node, epoch, lenders), UniqueKeyRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: UniqueKeyRef): kotlin.Int
 }
-class BorrowedUniqueKeyMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<UniqueKey>(ptr, len, node, epoch, lenders), UniqueKeyRefMut, kotlin.Comparable<UniqueKeyRef> {
+class BorrowedUniqueKeyMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<UniqueKey>(_Native, ptr, len, node, epoch, lenders), UniqueKeyRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: UniqueKeyRef): kotlin.Int
 }
-class UniqueKey internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, UniqueKeyRefMut, kotlin.Comparable<UniqueKey> {
+class UniqueKey internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, UniqueKeyRefMut {
 	override fun close()
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: api.UniqueKey): kotlin.Int?
-	override fun compareTo(other: api.UniqueKey): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(name: rust2.std.Str): api.UniqueKey
 	}
@@ -2357,11 +2320,11 @@ class CopyKey internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface KeyBagRefMut : KeyBagRef {
 	fun keySet(value: api.Key)
 }
-class BorrowedKeyBag internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KeyBag>(ptr, len, node, epoch, lenders), KeyBagRef {
+class BorrowedKeyBag internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<KeyBag>(_Native, ptr, len, node, epoch, lenders), KeyBagRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
-class BorrowedKeyBagMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KeyBag>(ptr, len, node, epoch, lenders), KeyBagRefMut {
+class BorrowedKeyBagMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<KeyBag>(_Native, ptr, len, node, epoch, lenders), KeyBagRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
@@ -2378,8 +2341,8 @@ class KeyBag internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	fun bool(): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashSeedRefMut : ClashSeedRef {}
-class BorrowedClashSeed internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashSeed>(ptr, len, node, epoch, lenders), ClashSeedRef {}
-class BorrowedClashSeedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashSeed>(ptr, len, node, epoch, lenders), ClashSeedRefMut {}
+class BorrowedClashSeed internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashSeed>(_Native, ptr, len, node, epoch, lenders), ClashSeedRef {}
+class BorrowedClashSeedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashSeed>(_Native, ptr, len, node, epoch, lenders), ClashSeedRefMut {}
 class ClashSeed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClashSeedRefMut {
 	override fun close()
 	companion object {
@@ -2391,8 +2354,8 @@ class ClashSeed internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 	fun isEmpty(): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashEmptyStringRefMut : ClashEmptyStringRef {}
-class BorrowedClashEmptyString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashEmptyString>(ptr, len, node, epoch, lenders), ClashEmptyStringRef {}
-class BorrowedClashEmptyStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashEmptyString>(ptr, len, node, epoch, lenders), ClashEmptyStringRefMut {}
+class BorrowedClashEmptyString internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashEmptyString>(_Native, ptr, len, node, epoch, lenders), ClashEmptyStringRef {}
+class BorrowedClashEmptyStringMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashEmptyString>(_Native, ptr, len, node, epoch, lenders), ClashEmptyStringRefMut {}
 class ClashEmptyString internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClashEmptyStringRefMut {
 	override fun close()
 }
@@ -2402,13 +2365,12 @@ class ClashEmptyString internal constructor(raw: Long, lent: Boolean = false) : 
 	fun wait_()
 	fun finalize_()
 	@kotlin.jvm.JvmName("take-kotlin") fun take(ticket: api.Ticket): kotlin.UInt
-	@kotlin.jvm.JvmName("take") fun `take-java`(_0: api.Ticket?): kotlin.UInt
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
 	@kotlin.jvm.JvmName("open") fun open(): kotlin.UInt
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashStoreRefMut : ClashStoreRef {}
-class BorrowedClashStore internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashStore>(ptr, len, node, epoch, lenders), ClashStoreRef {}
-class BorrowedClashStoreMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashStore>(ptr, len, node, epoch, lenders), ClashStoreRefMut {}
+class BorrowedClashStore internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashStore>(_Native, ptr, len, node, epoch, lenders), ClashStoreRef {}
+class BorrowedClashStoreMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashStore>(_Native, ptr, len, node, epoch, lenders), ClashStoreRefMut {}
 class ClashStore internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClashStoreRefMut {
 	override fun close()
 	companion object {
@@ -2419,48 +2381,46 @@ class ClashStore internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashReaderRef {
-	@kotlin.jvm.JvmName("wait_") fun wait(ms: kotlin.ULong)
+	@kotlin.jvm.JvmName("wait_") fun wait_(ms: kotlin.ULong)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashReaderRefMut : ClashReaderRef {
 	@kotlin.jvm.JvmName("readByte") @kotlin.jvm.Throws(ClashMalformedException::class) fun readByte(): kotlin.UByte
 	@kotlin.jvm.Throws(ClashMalformedException::class) fun unreadByte()
 }
-class BorrowedClashReader internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashReader>(ptr, len, node, epoch, lenders), ClashReaderRef {}
-class BorrowedClashReaderMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashReader>(ptr, len, node, epoch, lenders), ClashReaderRefMut {}
+class BorrowedClashReader internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashReader>(_Native, ptr, len, node, epoch, lenders), ClashReaderRef {}
+class BorrowedClashReaderMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashReader>(_Native, ptr, len, node, epoch, lenders), ClashReaderRefMut {}
 class ClashReader internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClashReaderRefMut {
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(bytes: rust2.std.Bytes): api.ClashReader
 	}
 }
-@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashNotchRef {
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashNotchRef : kotlin.Comparable<ClashNotchRef> {
+	fun partialCompareTo(other: ClashNotchRef): kotlin.Int?
+	override fun compareTo(other: ClashNotchRef): kotlin.Int
 	fun clone(): ClashNotch
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.UInt
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ClashNotchRefMut : ClashNotchRef {}
-class BorrowedClashNotch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashNotch>(ptr, len, node, epoch, lenders), ClashNotchRef, kotlin.Comparable<ClashNotchRef> {
+class BorrowedClashNotch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<ClashNotch>(_Native, ptr, len, node, epoch, lenders), ClashNotchRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: ClashNotchRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedClashNotchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashNotch>(ptr, len, node, epoch, lenders), ClashNotchRefMut, kotlin.Comparable<ClashNotchRef> {
+class BorrowedClashNotchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<ClashNotch>(_Native, ptr, len, node, epoch, lenders), ClashNotchRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: ClashNotchRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class ClashNotch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClashNotchRefMut, kotlin.Comparable<ClashNotch> {
+class ClashNotch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ClashNotchRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: api.ClashNotch): kotlin.Int?
-	override fun compareTo(other: api.ClashNotch): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.ClashNotch
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(count: kotlin.UInt): api.ClashNotch
@@ -2471,38 +2431,36 @@ class ClashNotch internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun lifetime(): api.TlsPolicyLifetime
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TlsSessionRefMut : TlsSessionRef {}
-class BorrowedTlsSession internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TlsSession>(ptr, len, node, epoch, lenders), TlsSessionRef {}
-class BorrowedTlsSessionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TlsSession>(ptr, len, node, epoch, lenders), TlsSessionRefMut {}
+class BorrowedTlsSession internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<TlsSession>(_Native, ptr, len, node, epoch, lenders), TlsSessionRef {}
+class BorrowedTlsSessionMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<TlsSession>(_Native, ptr, len, node, epoch, lenders), TlsSessionRefMut {}
 class TlsSession internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TlsSessionRefMut {
 	override fun close()
 }
-@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UrlRef {
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UrlRef : kotlin.Comparable<UrlRef> {
+	fun partialCompareTo(other: UrlRef): kotlin.Int?
+	override fun compareTo(other: UrlRef): kotlin.Int
 	fun clone(): Url
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface UrlRefMut : UrlRef {}
-class BorrowedUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Url>(ptr, len, node, epoch, lenders), UrlRef, kotlin.Comparable<UrlRef> {
+class BorrowedUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Url>(_Native, ptr, len, node, epoch, lenders), UrlRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: UrlRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedUrlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Url>(ptr, len, node, epoch, lenders), UrlRefMut, kotlin.Comparable<UrlRef> {
+class BorrowedUrlMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Url>(_Native, ptr, len, node, epoch, lenders), UrlRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	override fun compareTo(other: UrlRef): kotlin.Int
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, UrlRefMut, kotlin.Comparable<Url> {
+class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, UrlRefMut {
 	override fun close()
 	final override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
-	fun partialCompareTo(other: api.Url): kotlin.Int?
-	override fun compareTo(other: api.Url): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Arg<rust2.std.Str>): api.Url
 	}
@@ -2511,8 +2469,8 @@ class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 	fun toText(): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface JsonRefMut : JsonRef {}
-class BorrowedJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Json>(ptr, len, node, epoch, lenders), JsonRef {}
-class BorrowedJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Json>(ptr, len, node, epoch, lenders), JsonRefMut {}
+class BorrowedJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Json>(_Native, ptr, len, node, epoch, lenders), JsonRef {}
+class BorrowedJsonMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Json>(_Native, ptr, len, node, epoch, lenders), JsonRefMut {}
 class Json internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, JsonRefMut {
 	override fun close()
 	companion object {
@@ -2534,11 +2492,11 @@ class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface IoErrorRefMut : IoErrorRef {}
-class BorrowedIoError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<IoError>(ptr, len, node, epoch, lenders), IoErrorRef {
+class BorrowedIoError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<IoError>(_Native, ptr, len, node, epoch, lenders), IoErrorRef {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedIoErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<IoError>(ptr, len, node, epoch, lenders), IoErrorRefMut {
+class BorrowedIoErrorMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<IoError>(_Native, ptr, len, node, epoch, lenders), IoErrorRefMut {
 	override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
@@ -2566,8 +2524,8 @@ class TlsCodec internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface SpawnedRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface SpawnedRefMut : SpawnedRef {}
-class BorrowedSpawned internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Spawned>(ptr, len, node, epoch, lenders), SpawnedRef {}
-class BorrowedSpawnedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Spawned>(ptr, len, node, epoch, lenders), SpawnedRefMut {}
+class BorrowedSpawned internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Spawned>(_Native, ptr, len, node, epoch, lenders), SpawnedRef {}
+class BorrowedSpawnedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Spawned>(_Native, ptr, len, node, epoch, lenders), SpawnedRefMut {}
 class Spawned internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, SpawnedRefMut {
 	override fun close()
 	@kotlin.jvm.JvmName("join") fun join(): kotlin.UInt
@@ -2577,8 +2535,8 @@ class Spawned internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LogThreadRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LogThreadRefMut : LogThreadRef {}
-class BorrowedLogThread internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<LogThread>(ptr, len, node, epoch, lenders), LogThreadRef {}
-class BorrowedLogThreadMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<LogThread>(ptr, len, node, epoch, lenders), LogThreadRefMut {}
+class BorrowedLogThread internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<LogThread>(_Native, ptr, len, node, epoch, lenders), LogThreadRef {}
+class BorrowedLogThreadMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<LogThread>(_Native, ptr, len, node, epoch, lenders), LogThreadRefMut {}
 class LogThread internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LogThreadRefMut {
 	override fun close()
 	fun join(): kotlin.Boolean
@@ -2588,8 +2546,8 @@ class LogThread internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LogKeeperRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LogKeeperRefMut : LogKeeperRef {}
-class BorrowedLogKeeper internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<LogKeeper>(ptr, len, node, epoch, lenders), LogKeeperRef {}
-class BorrowedLogKeeperMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<LogKeeper>(ptr, len, node, epoch, lenders), LogKeeperRefMut {}
+class BorrowedLogKeeper internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<LogKeeper>(_Native, ptr, len, node, epoch, lenders), LogKeeperRef {}
+class BorrowedLogKeeperMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<LogKeeper>(_Native, ptr, len, node, epoch, lenders), LogKeeperRefMut {}
 class LogKeeper internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LogKeeperRefMut {
 	override fun close()
 	companion object {
@@ -2604,8 +2562,8 @@ class LogKeeper internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PinnedRefMut : PinnedRef {
 	@kotlin.jvm.JvmName("valueSet") fun valueSet(value: kotlin.ULong)
 }
-class BorrowedPinned internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Pinned>(ptr, len, node, epoch, lenders), PinnedRef {}
-class BorrowedPinnedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Pinned>(ptr, len, node, epoch, lenders), PinnedRefMut {}
+class BorrowedPinned internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Pinned>(_Native, ptr, len, node, epoch, lenders), PinnedRef {}
+class BorrowedPinnedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Pinned>(_Native, ptr, len, node, epoch, lenders), PinnedRefMut {}
 class Pinned internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PinnedRefMut {
 	override fun close()
 	companion object {
@@ -2626,8 +2584,8 @@ class Pinned internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	@kotlin.jvm.JvmName("beside") fun beside(text: rust2.std.Arg<rust2.std.Str>): kotlin.ULongArray
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GuardedRefMut : GuardedRef {}
-class BorrowedGuarded internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Guarded>(ptr, len, node, epoch, lenders), GuardedRef {}
-class BorrowedGuardedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Guarded>(ptr, len, node, epoch, lenders), GuardedRefMut {}
+class BorrowedGuarded internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Guarded>(_Native, ptr, len, node, epoch, lenders), GuardedRef {}
+class BorrowedGuardedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Guarded>(_Native, ptr, len, node, epoch, lenders), GuardedRefMut {}
 class Guarded internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, GuardedRefMut {
 	override fun close()
 	companion object {
@@ -2638,8 +2596,8 @@ class Guarded internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun open()
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BarrierRefMut : BarrierRef {}
-class BorrowedBarrier internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Barrier>(ptr, len, node, epoch, lenders), BarrierRef {}
-class BorrowedBarrierMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Barrier>(ptr, len, node, epoch, lenders), BarrierRefMut {}
+class BorrowedBarrier internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Barrier>(_Native, ptr, len, node, epoch, lenders), BarrierRef {}
+class BorrowedBarrierMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Barrier>(_Native, ptr, len, node, epoch, lenders), BarrierRefMut {}
 class Barrier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BarrierRefMut {
 	override fun close()
 	companion object {
@@ -2655,12 +2613,12 @@ class Barrier internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HookedRefMut : HookedRef {
 	@kotlin.jvm.JvmName("nSet") fun nSet(value: kotlin.ULong)
 }
-class BorrowedHooked internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Hooked>(ptr, len, node, epoch, lenders), HookedRef {
+class BorrowedHooked internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Hooked>(_Native, ptr, len, node, epoch, lenders), HookedRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedHookedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Hooked>(ptr, len, node, epoch, lenders), HookedRefMut {
+class BorrowedHookedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Hooked>(_Native, ptr, len, node, epoch, lenders), HookedRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2681,12 +2639,12 @@ class Hooked internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ForgedRefMut : ForgedRef {
 	@kotlin.jvm.JvmName("nSet") fun nSet(value: kotlin.ULong)
 }
-class BorrowedForged internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Forged>(ptr, len, node, epoch, lenders), ForgedRef {
+class BorrowedForged internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Forged>(_Native, ptr, len, node, epoch, lenders), ForgedRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedForgedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Forged>(ptr, len, node, epoch, lenders), ForgedRefMut {
+class BorrowedForgedMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Forged>(_Native, ptr, len, node, epoch, lenders), ForgedRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2707,12 +2665,12 @@ class Forged internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PartRefMut : PartRef {
 	@kotlin.jvm.JvmName("valueSet") fun valueSet(value: kotlin.ULong)
 }
-class BorrowedPart internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Part>(ptr, len, node, epoch, lenders), PartRef {
+class BorrowedPart internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Part>(_Native, ptr, len, node, epoch, lenders), PartRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
 }
-class BorrowedPartMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Part>(ptr, len, node, epoch, lenders), PartRefMut {
+class BorrowedPartMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Part>(_Native, ptr, len, node, epoch, lenders), PartRefMut {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 	override fun debug(): kotlin.String
@@ -2731,10 +2689,10 @@ sealed interface RustSetRung
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TolledRefMut : TolledRef {}
-class BorrowedTolled internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tolled>(ptr, len, node, epoch, lenders), TolledRef {
+class BorrowedTolled internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tolled>(_Native, ptr, len, node, epoch, lenders), TolledRef {
 	override fun debug(): kotlin.String
 }
-class BorrowedTolledMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tolled>(ptr, len, node, epoch, lenders), TolledRefMut {
+class BorrowedTolledMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tolled>(_Native, ptr, len, node, epoch, lenders), TolledRefMut {
 	override fun debug(): kotlin.String
 }
 class Tolled internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TolledRefMut {
@@ -2849,6 +2807,7 @@ interface ClashCount {
 		@kotlin.jvm.JvmStatic fun of(java: Java): ClashCount
 	}
 }
+sealed interface RustOptionReading
 data class Tuple1<T1>(val first: T1) : rust2.std.Keyable {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
@@ -2861,7 +2820,6 @@ data class Tuple4<T1, T2, T3, T4>(val first: T1, val second: T2, val third: T3, 
 	@rust2.std.RuntimeApi override fun __keyClone(): kotlin.Any
 	@rust2.std.RuntimeApi override fun __keySnapshot(): rust2.std.KeySnapshot
 }
-sealed interface RustOptionReading
 sealed interface RustTupleVecU8
 sealed interface RustTupleVecU8U32
 sealed interface RustSliceBytes {
@@ -3505,9 +3463,65 @@ interface StartSeekable {
 package dalvik.annotation.optimization
 @Retention(AnnotationRetention.BINARY) @Target(AnnotationTarget.FUNCTION) annotation class FastNative
 
+// rust2/std/handle.kt
+@RuntimeApi class __Handle(owner: Any, @kotlin.jvm.JvmField val raw: Long, private val free: __Drop?, private val type: String, private val drop: __Checked? = null, @kotlin.jvm.JvmField internal val roots: kotlin.Array<__Handle>? = null) {
+	fun hold(): Int
+	fun release(slot: Int)
+	fun close(owner: Any)
+	fun end()
+	fun abandon()
+	inline fun <R> hold(block: (Long) -> R): R
+}
+@RuntimeApi object __Keep {
+	@kotlin.jvm.JvmField val REFERENCE = try { java.lang.ref.Reference::class.java.getMethod("reachabilityFence", Any::class.java) true } catch (e: NoSuchMethodException) { false }
+	fun fence(o: Any?)
+}
+@RuntimeApi fun interface __Drop {
+	fun drop(raw: Long)
+}
+@RuntimeApi interface __Checked {
+	fun close(raw: Long, closing: __Handle?)
+	fun drain(raw: Long): Boolean
+}
+
+// rust2/std/refs.kt
+@RuntimeApi interface __Library {
+	fun __copy(ptr: Long, len: Long, node: Long, epoch: Long): ByteArray
+}
+open class Ref<T> @RuntimeApi constructor(private val __library: __Library, ptr: Long, @RuntimeApi @get:kotlin.jvm.JvmSynthetic val __len: Long, @RuntimeApi @get:kotlin.jvm.JvmSynthetic val __node: Long, @RuntimeApi @get:kotlin.jvm.JvmSynthetic val __epoch: Long, private val __lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), kind: String? = null, free: __Drop? = null) : AutoCloseable, Arg<T> {
+	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val __borrow: __Handle
+	final override fun close()
+	@RuntimeApi @kotlin.jvm.JvmSynthetic fun __of(library: __Library, kind: String): __Handle
+}
+open class RefMut<T> @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), kind: String? = null, free: __Drop? = null) : Ref<T>(library, ptr, len, node, epoch, lenders, kind, free)
+class BorrowedStr @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), free: __Drop? = null) : Ref<Str>(library, ptr, len, node, epoch, lenders, "str", free) {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	fun copy(): Str
+}
+class BorrowedStrMut @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Str>(library, ptr, len, node, epoch, lenders, "str") {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	fun copy(): Str
+}
+class BorrowedBytes @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), free: __Drop? = null) : Ref<Bytes>(library, ptr, len, node, epoch, lenders, "[u8]", free) {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	fun toByteArray(): ByteArray
+	fun copy(): Bytes
+}
+class BorrowedBytesMut @RuntimeApi constructor(library: __Library, ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Bytes>(library, ptr, len, node, epoch, lenders, "[u8]") {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	fun toByteArray(): ByteArray
+	fun copy(): Bytes
+}
+
 // rust2/std/std.kt
 @kotlin.jvm.JvmField val ABI: Int
-@kotlin.RequiresOptIn("only rust2's generated bindings use this, which changes with rust2-std's ABI", kotlin.RequiresOptIn.Level.ERROR) @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY) @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.CLASS, kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.PROPERTY)
+@kotlin.RequiresOptIn("only rust2's generated bindings use this, which changes with rust2-std's ABI", kotlin.RequiresOptIn.Level.ERROR) @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY) @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.CLASS, kotlin.annotation.AnnotationTarget.CONSTRUCTOR, kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.PROPERTY)
 annotation class RuntimeApi
 fun interface Waker {
 	fun wake()

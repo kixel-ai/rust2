@@ -1356,7 +1356,8 @@ class Std(unittest.TestCase):
             root = Path(tmp)
             # Include Swift's module map too, which the builder rewrites for SwiftPM.
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/c/runtime/std.h",
-                         "ffi/c/runtime/std.hpp", "ffi/kt/runtime/std.kt", "ffi/kt/runtime/types.kt", "ffi/py/runtime/std.py",
+                         "ffi/c/runtime/std.hpp", "ffi/py/runtime/std.py",
+                         *(f"ffi/kt/runtime/{Path(name).name}" for name in package.STD_FILES["kotlin"]),
                          "ffi/swift/runtime/std.swift", "ffi/swift/runtime/module.modulemap",
                          "LICENSE-APACHE", "LICENSE-MIT",
                          *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
@@ -1379,7 +1380,7 @@ class Std(unittest.TestCase):
             git("add", ".")
             git("commit", "-q", "-m", "base")
             files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/c/runtime/std.hpp"},
-                     "kotlin": {"rust2/std/std.kt": root / "ffi/kt/runtime/std.kt", "rust2/std/types.kt": kotlin},
+                     "kotlin": {name: kotlin.parent / Path(name).name for name in package.STD_FILES["kotlin"]},
                      "python": {"rust2_std/__init__.py": module},
                      "swift": {"Sources/Rust2Std/std.swift": swift, "Sources/CRust2Std/include/rust2/std.h": header}}
             # The base's builder writes the same packages each time a commit is checked, so each
@@ -1637,7 +1638,8 @@ class Std(unittest.TestCase):
             self.assertEqual(jar.read_bytes(), again.read_bytes())
             self.assertEqual(jar.name, f"rust2-std-{version}-sources.jar")
             with zipfile.ZipFile(jar) as archive:
-                self.assertEqual(archive.namelist(), ["rust2/std/std.kt", "rust2/std/types.kt", "META-INF/LICENSE-APACHE",
+                self.assertEqual(archive.namelist(), ["rust2/std/handle.kt", "rust2/std/refs.kt", "rust2/std/std.kt",
+                                                      "rust2/std/types.kt", "META-INF/LICENSE-APACHE",
                                                       "META-INF/LICENSE-MIT"])
                 self.assertEqual(archive.read("rust2/std/std.kt"),
                                  package.STD_FILES["kotlin"]["rust2/std/std.kt"].read_bytes().replace(b"\r\n", b"\n"))

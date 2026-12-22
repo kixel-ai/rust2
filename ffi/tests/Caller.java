@@ -7,9 +7,12 @@
 // from them, and callback interfaces it implements.
 
 import api.ApiKt;
+import api.Batch;
 import api.Berth;
 import api.Bound;
+import api.BorrowedBatchMut;
 import api.BoundIsize;
+import api.ClashReader;
 import api.ClashStore;
 import api.Hits;
 import api.IoErrorException;
@@ -30,6 +33,7 @@ import api.StartSeekable;
 import api.StringException;
 import api.Ticket;
 import api.UIntException;
+import api.UniqueKey;
 import api.Url;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -156,6 +160,15 @@ class Caller {
 		try (Berth berth = Berth.new_(Unsigned.box(-2))) {
 			check(Unsigned.bits(berth.at()) == -2, "a nullable unsigned integer is boxed and unboxed");
 		}
+		try (Batch batch = Batch.new_()) {
+			check(USize.value(batch.capacity()) == 4L, "an object's method returns a usize as its class");
+		}
+		try (ClashReader reader = ClashReader.new_(new Bytes(new byte[] {1}))) {
+			reader.wait_(1L);
+		}
+		try (UniqueKey low = UniqueKey.new_(new Str("a")); UniqueKey high = UniqueKey.new_(new Str("b"))) {
+			check(Collections.max(List.of(high, low)) == high && low.compareTo(high) < 0 && low.partialCompareTo(high) == -1, "an ordered object is Comparable");
+		}
 		check(USize.value(ApiKt.measured(() -> USize.of(-2L))) == -1L, "a closure returns a usize as its class");
 		check(Scalar.value(ApiKt.sameChar(Scalar.of(0x1F600))) == 0x1F600 && ApiKt.sameString(new Str("é")).toString().equals("é"), "a char and text cross as the runtime's classes");
 		try {
@@ -195,6 +208,11 @@ class Caller {
 		doubled.copyInto(input, 0, doubled.getSize());
 		check(input.position() == 10 && input.get(9) == 5 && input.get(4) == 5 && input.get(5) == 1, "bytes cross a direct ByteBuffer both ways");
 		System.out.println("java");
+	}
+
+	/** Compiled only, as no call lends a batch: a borrow has the methods Java calls the object's by. */
+	static USize capacity(BorrowedBatchMut batch) {
+		return batch.capacity();
 	}
 
 	static void check(boolean ok, String what) {

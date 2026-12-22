@@ -48,7 +48,8 @@ use rust2_ir::ir::{
 /// binding names is qualified, so it shadows none.
 const OUTPUT: &str = "T";
 
-const REFS: &str = include_str!("../runtime/refs.kt");
+/// The conversions of text and bytes into borrows, each made by the export's own library.
+const LEND: &str = include_str!("../runtime/lend.kt");
 const RUNTIME: &str = include_str!("../runtime/rt.kt");
 /// The Rust runtime the generated JNI module imports.
 pub const GLUE_RUNTIME: &str = concat!(
@@ -57,10 +58,13 @@ pub const GLUE_RUNTIME: &str = concat!(
 );
 /// The `rust2.std` package's files, by their path below the export's `kotlin/`, which it
 /// writes for rust2's tests and a build from source, as its Maven package requires the
-/// published one: `Bytes`, `Waker`, and `Mut`; the std values; and the annotation a fast
-/// native method takes, for a build without it.
-pub const STD: [(&str, &str); 3] = [
+/// published one: `Bytes`, `Waker`, and `Mut`; the borrows; the handles they and the
+/// exports' objects own; the std values; and the annotation a fast native method takes, for a
+/// build without it.
+pub const STD: [(&str, &str); 5] = [
 	("rust2/std/std.kt", include_str!("../runtime/std.kt")),
+	("rust2/std/refs.kt", include_str!("../runtime/refs.kt")),
+	("rust2/std/handle.kt", include_str!("../runtime/handle.kt")),
 	("rust2/std/types.kt", include_str!("../runtime/types.kt")),
 	("rust2/std/FastNative.kt", include_str!("../runtime/FastNative.kt")),
 ];
@@ -70,6 +74,10 @@ const STD_NAMES: &[&str] = &[
 	"StaticStr",
 	"StaticBytes",
 	"Arg",
+	"BorrowedBytes",
+	"BorrowedBytesMut",
+	"BorrowedStr",
+	"BorrowedStrMut",
 	"Bytes",
 	"Duration",
 	"I128",
@@ -92,6 +100,8 @@ const STD_NAMES: &[&str] = &[
 	"NonZeroUSize",
 	"Option",
 	"PathBuf",
+	"Ref",
+	"RefMut",
 	"Result",
 	"Scalar",
 	"SocketAddr",
@@ -235,7 +245,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 		&top.concat(),
 		&g.natives,
 		&g.glue,
-		REFS,
+		LEND,
 		RUNTIME,
 		GLUE_RUNTIME,
 	]
@@ -277,7 +287,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	head.push('\n');
 	let mut kotlin = head.clone();
 	kotlin.push_str(BUILTINS);
-	kotlin.push_str(REFS);
+	kotlin.push_str(LEND);
 	kotlin.push_str(&g.types);
 	kotlin.push_str(&parts[0].concat());
 	if g.reads {
@@ -331,7 +341,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	}
 	let _ = write!(
 		kotlin,
-		"internal object _Native {{\n\tinit {{\n\t\t__load(\"{p}\")\n\t\t// Checked before any other call, which it readies the library for: a Kotlin file\n\t\t// and a library from different builds must not mix.\n\t\tkotlin.check(__contract().toULong() == 0x{contract:016x}uL) {{ \"{p}.kt and the library are from different builds\" }}\n\t\tkotlin.check(__std_abi() == {std_abi}) {{ \"{p}.kt and the library use different std ABIs\" }}\n\t\tkotlin.check(rust2.std.ABI == {std_abi}) {{ \"{p}.kt needs rust2-std of std ABI {std_abi}, not ${{rust2.std.ABI}}\" }}\n\t\t// A `usize` checks its width as it is made, against the process's pointers, which the\n\t\t// library's must match.\n\t\tkotlin.check(__usize_max().toULong() == rust2.std.USize.MAX.value) {{ \"{p}'s library and the process differ in pointer width\" }}\n\t\t// Only once every check passes, so a library of another std ABI never takes over the\n\t\t// natives other exports' `Bytes` read through.\n\t\t__std(Bytes.natives())\n\t\tBytes.registered()\n\t}}\n\n\tfun ensureLoaded() = kotlin.Unit\n\n\t@kotlin.jvm.JvmStatic external fun __contract(): Long\n\n\t@kotlin.jvm.JvmStatic external fun __std(std: java.lang.Class<*>)\n\n\t@kotlin.jvm.JvmStatic external fun __std_abi(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __target(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __usize_max(): Long\n\n\t/** The index of the library's target among those this file serves. */\n\tprivate val target = __target()\n\n\t/** Throws unless the library's target is among those of [on], as the item [what] is. */\n\tfun check(on: ULong, what: String) {{\n\t\tif ((on shr target) and 1uL == 0uL) throw kotlin.UnsupportedOperationException(\"$what: it is not on this library's target\")\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __waker_new(waker: Waker): Long\n\n\t@kotlin.jvm.JvmStatic external fun __waker_free(node: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_wake(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_drop(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __lender(): Long\n\n\t/** What frees the bytes the library lends, which each `Bytes` it lends holds, so any library frees them through it. */\n\tprivate val lender = __lender()\n\n\t@kotlin.jvm.JvmStatic external fun __close_drain(raw: Long): Boolean\n\n\t@kotlin.jvm.JvmStatic private fun __wake(waker: Any) = (waker as Waker).wake()\n\n\t@kotlin.jvm.JvmStatic private fun __poll(pollable: Any, waker: Long): Boolean = (pollable as __Pollable).poll(waker)\n\n\t@kotlin.jvm.JvmStatic private fun __free(implementation: Any) {{\n\t\tval closed = if (implementation is __Wraps) implementation.__wrapped else implementation\n\t\tif (closed is AutoCloseable) closed.close()\n\t}}\n\n\t/** The encoded error a native call raised, which its function throws as its exception. No stack trace: it is caught at once. */\n\tclass __Failed(@kotlin.jvm.JvmField val error: ByteArray) : kotlin.RuntimeException(null, null, false, false)\n\n\t@kotlin.jvm.JvmStatic private fun __failed(error: ByteArray): Throwable = __Failed(error)\n\n\t/** A call a failed run-time check refused, before it moved or changed anything. */\n\tclass __Refused(message: String) : kotlin.IllegalStateException(message)\n\n\t@kotlin.jvm.JvmStatic private fun __refused(message: String): Throwable = __Refused(message)\n\n\t/** A call a closure it reached refused, by making a value its Rust type cannot hold, as [rust2.std.InvalidValueException] refuses one: the call ran, so what it moved is gone. */\n\tclass __Unwound(cause: Throwable) : kotlin.IllegalArgumentException(cause.message, cause)\n\n\t/** What a closure's [thrown] unwinds Rust with, to the native method below: none, which aborts, unless the binding refused a value. */\n\t@kotlin.jvm.JvmStatic private fun __unwound(thrown: Throwable): Throwable? = when (thrown) {{\n\t\tis __Unwound -> thrown\n\t\tis rust2.std.InvalidValueException -> __Unwound(thrown)\n\t\telse -> null\n\t}}\n\n{helpers}{}{}}}\n",
+		"internal object _Native : __Library {{\n\tinit {{\n\t\t__load(\"{p}\")\n\t\t// Checked before any other call, which it readies the library for: a Kotlin file\n\t\t// and a library from different builds must not mix.\n\t\tkotlin.check(__contract().toULong() == 0x{contract:016x}uL) {{ \"{p}.kt and the library are from different builds\" }}\n\t\tkotlin.check(__std_abi() == {std_abi}) {{ \"{p}.kt and the library use different std ABIs\" }}\n\t\tkotlin.check(rust2.std.ABI == {std_abi}) {{ \"{p}.kt needs rust2-std of std ABI {std_abi}, not ${{rust2.std.ABI}}\" }}\n\t\t// A `usize` checks its width as it is made, against the process's pointers, which the\n\t\t// library's must match.\n\t\tkotlin.check(__usize_max().toULong() == rust2.std.USize.MAX.value) {{ \"{p}'s library and the process differ in pointer width\" }}\n\t\t// Only once every check passes, so a library of another std ABI never takes over the\n\t\t// natives other exports' `Bytes` read through.\n\t\t__std(Bytes.natives())\n\t\tBytes.registered()\n\t}}\n\n\tfun ensureLoaded() = kotlin.Unit\n\n\t@kotlin.jvm.JvmStatic external fun __contract(): Long\n\n\t@kotlin.jvm.JvmStatic external fun __std(std: java.lang.Class<*>)\n\n\t@kotlin.jvm.JvmStatic external fun __std_abi(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __target(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __usize_max(): Long\n\n\t/** The index of the library's target among those this file serves. */\n\tprivate val target = __target()\n\n\t/** Throws unless the library's target is among those of [on], as the item [what] is. */\n\tfun check(on: ULong, what: String) {{\n\t\tif ((on shr target) and 1uL == 0uL) throw kotlin.UnsupportedOperationException(\"$what: it is not on this library's target\")\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __waker_new(waker: Waker): Long\n\n\t@kotlin.jvm.JvmStatic external fun __waker_free(node: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_wake(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_drop(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __lender(): Long\n\n\t/** What frees the bytes the library lends, which each `Bytes` it lends holds, so any library frees them through it. */\n\tprivate val lender = __lender()\n\n\t@kotlin.jvm.JvmStatic external fun __close_drain(raw: Long): Boolean\n\n\t@kotlin.jvm.JvmStatic private fun __wake(waker: Any) = (waker as Waker).wake()\n\n\t@kotlin.jvm.JvmStatic private fun __poll(pollable: Any, waker: Long): Boolean = (pollable as __Pollable).poll(waker)\n\n\t@kotlin.jvm.JvmStatic private fun __free(implementation: Any) {{\n\t\tval closed = if (implementation is __Wraps) implementation.__wrapped else implementation\n\t\tif (closed is AutoCloseable) closed.close()\n\t}}\n\n\t/** The encoded error a native call raised, which its function throws as its exception. No stack trace: it is caught at once. */\n\tclass __Failed(@kotlin.jvm.JvmField val error: ByteArray) : kotlin.RuntimeException(null, null, false, false)\n\n\t@kotlin.jvm.JvmStatic private fun __failed(error: ByteArray): Throwable = __Failed(error)\n\n\t/** A call a failed run-time check refused, before it moved or changed anything. */\n\tclass __Refused(message: String) : kotlin.IllegalStateException(message)\n\n\t@kotlin.jvm.JvmStatic private fun __refused(message: String): Throwable = __Refused(message)\n\n\t/** A call a closure it reached refused, by making a value its Rust type cannot hold, as [rust2.std.InvalidValueException] refuses one: the call ran, so what it moved is gone. */\n\tclass __Unwound(cause: Throwable) : kotlin.IllegalArgumentException(cause.message, cause)\n\n\t/** What a closure's [thrown] unwinds Rust with, to the native method below: none, which aborts, unless the binding refused a value. */\n\t@kotlin.jvm.JvmStatic private fun __unwound(thrown: Throwable): Throwable? = when (thrown) {{\n\t\tis __Unwound -> thrown\n\t\tis rust2.std.InvalidValueException -> __Unwound(thrown)\n\t\telse -> null\n\t}}\n\n{helpers}{}{}}}\n",
 		g.natives,
 		indent_by(RUNTIME, 1),
 		std_abi = rust2_c::glue::STD_ABI,
@@ -421,7 +431,7 @@ pub fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<Output, 
 	if abi.checked.contains(&true) {
 		let _ = write!(
 			rules,
-			"\n-keepclassmembernames class {p}._Native$__Handle {{\n\tlong state;\n}}\n"
+			"\n-keepclassmembernames class rust2.std.__Handle {{\n\tlong state;\n}}\n"
 		);
 	}
 	// ART reads `@FastNative` off the dex, and `__contract` registers each method it marks,
@@ -629,6 +639,11 @@ const IMPORTS: &[&str] = &[
 	"rust2.std.Keyable as _Keyable",
 	"rust2.std.KeySnapshot as _KeySnapshot",
 	"rust2.std.HandleBearing as _HandleBearing",
+	"rust2.std.__Checked",
+	"rust2.std.__Drop",
+	"rust2.std.__Handle",
+	"rust2.std.__Keep",
+	"rust2.std.__Library",
 	"kotlin.Double",
 	"kotlin.Double as _Double",
 	"kotlin.Float",
@@ -662,12 +677,6 @@ const TAKEN: &[&str] = &[
 	"IntArray",
 	"Long",
 	"LongArray",
-	"Ref",
-	"RefMut",
-	"BorrowedStr",
-	"BorrowedStrMut",
-	"BorrowedBytes",
-	"BorrowedBytesMut",
 	"Short",
 	"ShortArray",
 	"StartSeekable",
@@ -2296,7 +2305,8 @@ impl<'a> Gen<'a> {
 		let plain = matches!(ty, Type::Enum(i) if self.abi.api.enums[*i].plain());
 		for &(_, suffix) in rust2_c::header::comparisons(t.ord) {
 			let member = suffix == "cmp";
-			if member && plain {
+			// An object with borrows compares through what each of them is too.
+			if member && plain || matches!(ty, Type::Object(i) if self.capabilities.contains_key(i)) {
 				continue;
 			}
 			let (params, call, kt): (Vec<(&str, &str)>, _, _) = match object {
@@ -2947,7 +2957,7 @@ impl<'a> Gen<'a> {
 	fn loan_arg(&mut self, lent: &Lent, mutable: bool, c: &Ty, e: &str, n: &mut usize) -> Arg {
 		match lent {
 			Lent::Object(_) => self.object_arg(e, mutable, c, n),
-			_ => self.borrow_arg(e, &format!("{e}.__of(\"{}\")", self.kind(lent)), c, n),
+			_ => self.borrow_arg(e, &format!("{e}.__of(_Native, \"{}\")", self.kind(lent)), c, n),
 		}
 	}
 
@@ -2966,7 +2976,7 @@ impl<'a> Gen<'a> {
 		};
 		let mut arg = Arg {
 			open: vec![format!(
-				"_Native.hold(({e} as? Ref<*>)?.__of(\"{}\")) {{ {h} ->",
+				"_Native.hold(({e} as? Ref<*>)?.__of(_Native, \"{}\")) {{ {h} ->",
 				self.kind(lent)
 			)],
 			inside: vec![
@@ -3163,8 +3173,9 @@ impl<'a> Gen<'a> {
 		let class = self.loan_ty(&back.lent, back.m);
 		let words = words.join(", ");
 		match back.lent {
-			Lent::Value(_) => format!("{class}({words}, {lenders}, \"{}\")", self.kind(&back.lent)),
-			_ => format!("{class}({words}, {lenders})"),
+			Lent::Value(_) => format!("{class}(_Native, {words}, {lenders}, \"{}\")", self.kind(&back.lent)),
+			Lent::Object(_) => format!("{class}({words}, {lenders})"),
+			_ => format!("{class}(_Native, {words}, {lenders})"),
 		}
 	}
 
@@ -3270,7 +3281,7 @@ impl<'a> Gen<'a> {
 		let bare = self.bare(&stem).to_string();
 		let lent = Lent::Value(ty.clone());
 		let of = format!("Ref<{}>", self.referent(ty));
-		let handle = format!("this.__of(\"{}\")", self.kind(&lent));
+		let handle = format!("this.__of(_Native, \"{}\")", self.kind(&lent));
 		let u = format!("{}_{stem}", self.unwind);
 		if abi.clone_value(ty) {
 			let mut arg = self.borrow_arg("this", &handle, &Ty::Ref(String::new()), &mut 0);
@@ -3289,7 +3300,7 @@ impl<'a> Gen<'a> {
 			let open = arg.open.pop().expect("a borrow holds its handle");
 			let (pinned, bridge) = self.copy_names(&of, "copy", &format!("copy_{bare}"), ty);
 			self.top.push(format!(
-				"/** A copy of the value borrowed, independent of it. */\n{pinned}fun {of}.copy(): {kt} = {open}\n\t_Native.__Reader(_Native.{name}({})).let {{ r -> {copy} }}\n}}.also {{ _ -> _Native.__Keep.fence(this) }}\n\n{bridge}",
+				"/** A copy of the value borrowed, independent of it. */\n{pinned}fun {of}.copy(): {kt} = {open}\n\t_Native.__Reader(_Native.{name}({})).let {{ r -> {copy} }}\n}}.also {{ _ -> __Keep.fence(this) }}\n\n{bridge}",
 				arg.exprs.join(", ")
 			));
 			if let Type::Tuple(parts) = ty {
@@ -3446,7 +3457,7 @@ impl<'a> Gen<'a> {
 			(false, false) => String::new(),
 		};
 		self.top.push(format!(
-			"{}{pinned}fun {kt}.{member}(): {of} {{\n\tval {ptr} = {}\n\treturn {class}({ptr}, 0L, 0L, {kind}L, kind = \"{bare}\", free = _Native.__Drop {{ _Native.{free}(it, {kind}L) }})\n}}\n\n",
+			"{}{pinned}fun {kt}.{member}(): {of} {{\n\tval {ptr} = {}\n\treturn {class}(_Native, {ptr}, 0L, 0L, {kind}L, kind = \"{bare}\", free = __Drop {{ _Native.{free}(it, {kind}L) }})\n}}\n\n",
 			docs(&doc, None, ""),
 			call.replace('\n', "\n\t"),
 		));
@@ -3489,11 +3500,11 @@ impl<'a> Gen<'a> {
 					),
 				);
 				format!(
-					"\tinternal val handle = _Native.__Handle(this, raw, if (lent) null else _Native.__Drop {{ _Native.{bare}_free(it) }}, \"{name}\", if (lent) null else _Native.__Close {{ p, closing -> _Native.{bare}_drop(p, closing) }})\n\n\t/** Drop the value now, as Rust's drop does, and free the handle once no call holds it: a call after this throws, and one still borrowing the value makes this throw. */\n\toverride fun close() = handle.close(this)\n"
+					"\tinternal val handle = __Handle(this, raw, if (lent) null else __Drop {{ _Native.{bare}_free(it) }}, \"{name}\", if (lent) null else _Native.__Close {{ p, closing -> _Native.{bare}_drop(p, closing) }})\n\n\t/** Drop the value now, as Rust's drop does, and free the handle once no call holds it: a call after this throws, and one still borrowing the value makes this throw. */\n\toverride fun close() = handle.close(this)\n"
 				)
 			}
 			false => format!(
-				"\tinternal val handle = _Native.__Handle(this, raw, if (lent) null else _Native.__Drop {{ _Native.{bare}_free(it) }}, \"{name}\")\n\n\t/** Free the handle now: a call after this throws, and one still running makes this throw. */\n\toverride fun close() = handle.close(this)\n"
+				"\tinternal val handle = __Handle(this, raw, if (lent) null else __Drop {{ _Native.{bare}_free(it) }}, \"{name}\")\n\n\t/** Free the handle now: a call after this throws, and one still running makes this throw. */\n\toverride fun close() = handle.close(this)\n"
 			),
 		}];
 		let mut statics = Vec::new();
@@ -3502,7 +3513,12 @@ impl<'a> Gen<'a> {
 			name: c.clone(),
 			constant: false,
 		};
-		let (own_members, own_statics) = (names(&body), names(&statics));
+		let mut shared: Vec<String> = Vec::new();
+		if let Some([r, ..]) = self.capabilities.get(&i) {
+			shared.extend(ordering(object.traits.ord, r, &bare));
+		}
+		let own = [&body[..], &shared].concat();
+		let (own_members, own_statics) = (names(&own), names(&statics));
 		let methods = self.methods_named(
 			&object.methods,
 			(Some(&owner), Some(&ty)),
@@ -3512,16 +3528,18 @@ impl<'a> Gen<'a> {
 				Place::Loan => unreachable!("a borrow's methods are named as its value's are"),
 			},
 		);
-		let jvm_taken: Vec<String> = jvm_names(&body).chain(jvm_names(&statics)).collect();
+		let jvm_taken: Vec<String> = jvm_names(&own).chain(jvm_names(&statics)).collect();
 		let jvm = self.jvm_named(&object.methods, (Some(&owner), Some(&ty)), &methods, &jvm_taken);
-		let mut shared: Vec<String> = Vec::new();
 		let mut exclusive: Vec<String> = Vec::new();
+		// What Java calls a borrowed method through, on each class rather than its interface,
+		// where Kotlin has no `internal`: of a shared borrow, then of an exclusive one.
+		let mut bridges: [Vec<String>; 2] = Default::default();
 		if abi.refable(i) && object.traits.clone {
 			let mut arg = self.object_arg("this", false, &Ty::Ref(String::new()), &mut 0);
 			let raw = &arg.rust_args[0];
 			self.native(&format!("{bare}_clone_ref"), &[("jlong","Long");4], ("jlong","Long"), &format!("let mut status=0;\n\t\tlet ret=crate::{u_}_clone_ref({raw},&mut status);\n\t\tif status != 0 {{return rt::refuse(env,status,\"{name}.clone\");}}\n\t\tret as usize as jlong"));
 			let open = arg.open.pop().expect("a borrow holds its handle");
-			shared.push(format!("\t/** Clone the borrowed value into a new handle. */\n\tfun clone(): {name} = {open}\n\t\t{}\n\t\t{name}(_Native.{bare}_clone_ref({})).also {{ _Native.__Keep.fence(this) }}\n\t}}\n",arg.inside[0],arg.exprs.join(", ")));
+			shared.push(format!("\t/** Clone the borrowed value into a new handle. */\n\tfun clone(): {name} = {open}\n\t\t{}\n\t\t{name}(_Native.{bare}_clone_ref({})).also {{ __Keep.fence(this) }}\n\t}}\n",arg.inside[0],arg.exprs.join(", ")));
 			body.retain(|m| !m.contains("fun clone():"));
 		}
 		for ((method, member), jvm) in object.methods.iter().zip(&methods).zip(&jvm) {
@@ -3535,15 +3553,17 @@ impl<'a> Gen<'a> {
 				None => names(&statics),
 			};
 			if let Some(code) = self.function(method, (Some(&owner), Some(&ty)), place, (member, jvm), &own) {
-				let interface = abi.twin(method, Some(&owner)).and_then(|t| t.receiver).is_some();
-				let target = match interface {
-					true if method.receiver == Some(Receiver::Mut) => &mut exclusive,
-					true => &mut shared,
-					false => &mut body,
-				};
-				put_function(code, place, false, target, &mut statics);
+				if abi.twin(method, Some(&owner)).and_then(|t| t.receiver).is_none() {
+					put_function(code, place, false, &mut body, &mut statics);
+					continue;
+				}
+				let (code, bridge) = code;
+				let mutable = method.receiver == Some(Receiver::Mut);
+				if mutable { &mut exclusive } else { &mut shared }.push(code);
+				bridges[usize::from(mutable)].extend(bridge);
 			}
 		}
+		body.extend(bridges.concat());
 		// Each stream's flow, after every Rust method, so a Rust name keeps itself.
 		for method in &object.methods {
 			let key = rust2_c::keys::function_key(method);
@@ -3609,15 +3629,17 @@ impl<'a> Gen<'a> {
 			);
 		}
 		if abi.refable(i) && object.traits.ord != Order::None {
-			for suffix in ["partial_cmp", "cmp"] {
-				if suffix == "cmp" && object.traits.ord != Order::Total {
-					continue;
-				}
+			for &(_, suffix) in rust2_c::header::comparisons(object.traits.ord) {
+				let member = if suffix == "cmp" {
+					"compareTo"
+				} else {
+					"partialCompareTo"
+				};
 				self.native(
 					&format!("{bare}_{suffix}_ref"),
 					&[("jlong", "Long"); 8],
 					("jint", "Int"),
-					&format!("let mut status = 0; let ret = crate::{u_}_{suffix}_ref({}, {}, &mut status); if status != 0 {{ return rt::refuse(env, status, \"{name}.{suffix}\"); }} ret as jint", ref_raw(0), ref_raw(4)),
+					&format!("let mut status = 0; let ret = crate::{u_}_{suffix}_ref({}, {}, &mut status); if status != 0 {{ return rt::refuse(env, status, \"{name}.{member}\"); }} ret as jint", ref_raw(0), ref_raw(4)),
 				);
 			}
 		}
@@ -3632,68 +3654,53 @@ impl<'a> Gen<'a> {
 		let capability = if let Some([r, m, b, bm]) = self.capabilities.get(&i) {
 			let _ = write!(
 				self.types,
-				"/** Shared access to [{name}]. */\n@kotlin.Suppress(\"INAPPLICABLE_JVM_NAME\")\nsealed interface {r} {{\n{}}}\n\n/** Exclusive access to [{name}]. */\n@kotlin.Suppress(\"INAPPLICABLE_JVM_NAME\")\nsealed interface {m} : {r} {{\n{}}}\n\n",
+				"/** Shared access to [{name}]. */\n@kotlin.Suppress(\"INAPPLICABLE_JVM_NAME\")\nsealed interface {r}{} {{\n{}}}\n\n/** Exclusive access to [{name}]. */\n@kotlin.Suppress(\"INAPPLICABLE_JVM_NAME\")\nsealed interface {m} : {r} {{\n{}}}\n\n",
+				comparable(object.traits.ord, r, " : "),
 				shared.join("\n"),
 				exclusive.join("\n")
 			);
-			for (class, base, cap) in [(b, "Ref", r), (bm, "RefMut", m)] {
+			for (class, base, cap, bridges) in [(b, "Ref", r, &bridges[..1]), (bm, "RefMut", m, &bridges[..])] {
 				let mut trait_methods = String::new();
-				let compare = |suffix: &str| {
-					format!(
-						"try {{ __borrow.hold {{ p -> other.__handle.hold {{ q -> val ref = other as? Ref<*>; _Native.{bare}_{suffix}_ref(p, __len, __node, __epoch, q, ref?.__len ?: 0L, ref?.__node ?: 0L, ref?.__epoch ?: 0L) }} }} }} finally {{ _Native.__Keep.fence(this); _Native.__Keep.fence(other) }}"
-					)
-				};
 				if object.traits.eq {
 					trait_methods.push_str(&format!(
 						"\n\toverride fun equals(other: kotlin.Any?): kotlin.Boolean = other is {r} && {}",
-						compare("eq")
+						compare_refs(&bare, "eq")
 					));
 				}
 				if object.traits.hash {
-					trait_methods.push_str(&format!("\n\toverride fun hashCode(): kotlin.Int = try {{ __borrow.hold {{ p -> _Native.{bare}_hash_ref(p, __len, __node, __epoch).hashCode() }} }} finally {{ _Native.__Keep.fence(this) }}"));
+					trait_methods.push_str(&format!("\n\toverride fun hashCode(): kotlin.Int = try {{ __borrow.hold {{ p -> _Native.{bare}_hash_ref(p, __len, __node, __epoch).hashCode() }} }} finally {{ __Keep.fence(this) }}"));
 				} else if object.traits.eq {
 					trait_methods.push_str("\n\toverride fun hashCode(): kotlin.Int = 0");
 				}
-				if object.traits.ord == Order::Total {
-					trait_methods.push_str(&format!(
-						"\n\toverride fun compareTo(other: {r}): kotlin.Int = {}",
-						compare("cmp")
-					));
-				}
 				if object.traits.display {
 					trait_methods.push_str(&format!(
-						"\n\toverride fun toString(): kotlin.String = __borrow.hold {{ p -> _Native.{bare}_to_string_ref(p, __len, __node, __epoch).decodeToString() }}.also {{ _Native.__Keep.fence(this) }}"
+						"\n\toverride fun toString(): kotlin.String = __borrow.hold {{ p -> _Native.{bare}_to_string_ref(p, __len, __node, __epoch).decodeToString() }}.also {{ __Keep.fence(this) }}"
 					));
 				}
 				if object.traits.debug {
 					trait_methods.push_str(&format!(
-						"\n\toverride fun debug(): kotlin.String = __borrow.hold {{ p -> _Native.{bare}_debug_ref(p, __len, __node, __epoch).decodeToString() }}.also {{ _Native.__Keep.fence(this) }}"
+						"\n\toverride fun debug(): kotlin.String = __borrow.hold {{ p -> _Native.{bare}_debug_ref(p, __len, __node, __epoch).decodeToString() }}.also {{ __Keep.fence(this) }}"
 					));
 				}
 				let _ = writeln!(
 					self.types,
-					"/** A checked borrow of [{name}]. */\nclass {class} internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : {base}<{name}>(ptr, len, node, epoch, lenders), {cap}{ord} {{{trait_methods}\n}}\n",
-					ord = if object.traits.ord == Order::Total {
-						format!(", kotlin.Comparable<{r}>")
-					} else {
-						String::new()
-					},
+					"/** A checked borrow of [{name}]. */\nclass {class} internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : {base}<{name}>(_Native, ptr, len, node, epoch, lenders), {cap} {{{trait_methods}\n{}}}\n",
+					bridges.concat().join("\n")
 				);
 			}
 			let _ = writeln!(
 				self.types,
-				"internal val {r}.__handle: _Native.__Handle get() = when (this) {{\n\tis {name} -> handle\n\tis {b} -> __borrow\n\tis {bm} -> __borrow\n}}\n"
+				"internal val {r}.__handle: __Handle get() = when (this) {{\n\tis {name} -> handle\n\tis {b} -> __borrow\n\tis {bm} -> __borrow\n}}\n"
 			);
 			format!(", {m}")
 		} else {
-			String::new()
+			comparable(object.traits.ord, &name, ", ")
 		};
 		let text = format!("{rust}\n\n{}", object.docs);
 		let _ = write!(
 			self.types,
-			"{}class {name} internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, _HandleBearing{capability}{} {{\n{}}}\n\n",
+			"{}class {name} internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, _HandleBearing{capability} {{\n{}}}\n\n",
 			docs(text.trim(), object.deprecated.as_deref(), ""),
-			comparable(object.traits.ord, &name, ", "),
 			body.join("\n")
 		);
 	}
@@ -4421,29 +4428,17 @@ impl<'a> Gen<'a> {
 			};
 			let (name, declared) = self.spelled(method, (owner, owner_ty), place);
 			let kind = declared.split_once(' ').map_or("fun", |(kind, _)| kind);
-			// The JVM types of the parameters `function_on` declares, which `object_method` reads.
+			// What `function_on` declares.
 			let (back, export) = match (owner.zip(owner_ty)).and_then(|(o, ty)| abi.handed_back(method, o, ty)) {
 				Some((back, export, _)) => (Some(back), export),
 				None => (None, abi.export(method, owner)),
 			};
 			let function = back.as_ref().unwrap_or(method);
-			// A value class's member is Java's as a static taking the value first.
-			let value = (place == Place::Member && owner_ty.is_some_and(|ty| boxed(abi.api, ty)))
-				.then(|| self.kt(owner_ty.expect("a member has its type")));
-			let params: Vec<String> = match export.future {
-				Some(_) => vec!["kotlin.coroutines.Continuation".to_string()],
-				None => (value.into_iter())
-					.chain(
-						(function.params.iter())
-							.filter(|p| p.ty != Type::Jni(Jni::Env))
-							// What the JVM passes, which `Object`'s methods are matched by.
-							.map(|p| match lowered(&p.ty) {
-								Some(primitive) => primitive.to_string(),
-								None => self.function_param(p),
-							}),
-					)
-					.collect(),
-			};
+			// A value class's member is Java's as a static taking the value first, and a future's
+			// takes its continuation last, neither of which `Object`'s methods do.
+			let apart =
+				export.future.is_some() || (place == Place::Member && owner_ty.is_some_and(|ty| boxed(abi.api, ty)));
+			let params = (!apart).then(|| jvm_params(function));
 			rust.push(name);
 			spelled.push(jvm_name(&format!("{kind} {member}")));
 			getters.push(kind == "val");
@@ -4452,8 +4447,8 @@ impl<'a> Gen<'a> {
 		let rust: Vec<&str> = rust.iter().map(String::as_str).collect();
 		let own = |rust: &str, jvm: &str| jvm == rust || abi::snake(jvm) == rust;
 		let taken = |k: usize, jvm: &str| {
-			let params: Vec<&str> = types[k].iter().map(String::as_str).collect();
-			taken.iter().any(|t| t == jvm) || java_keyword(jvm) || (!getters[k] && object_method(jvm, &params))
+			let object = types[k].as_ref().is_some_and(|params| object_method(jvm, params));
+			taken.iter().any(|t| t == jvm) || java_keyword(jvm) || (!getters[k] && object)
 		};
 		abi::named(&rust, spelled, own, taken, abi::underscored)
 	}
@@ -4554,18 +4549,7 @@ impl<'a> Gen<'a> {
 			&& !property
 			&& export.future.is_none()
 			&& abi.twin(function, owner).and_then(|t| t.receiver).is_some();
-		let object_params = function
-			.params
-			.iter()
-			.filter(|p| p.ty != Type::Jni(Jni::Env))
-			.map(|p| match &p.ty {
-				Type::Int(Int::I64) => "kotlin.Long".to_string(),
-				Type::Int(Int::I32) => "kotlin.Int".to_string(),
-				_ => String::new(),
-			})
-			.collect::<Vec<_>>();
-		let object_params = object_params.iter().map(String::as_str).collect::<Vec<_>>();
-		if borrowed_object_method && object_method(&member, &object_params) {
+		if borrowed_object_method && object_method(&member, &jvm_params(function)) {
 			member.push('_');
 		}
 		let member = member.as_str();
@@ -5493,7 +5477,7 @@ impl<'a> Gen<'a> {
 			let result = self.fresh("result");
 			let keep = fences
 				.iter()
-				.map(|name| format!("_Native.__Keep.fence({name})"))
+				.map(|name| format!("__Keep.fence({name})"))
 				.collect::<Vec<_>>()
 				.join("; ");
 			code = format!("run {{ val {result} = {code}; {keep}; {result} }}");
@@ -5663,9 +5647,8 @@ impl<'a> Gen<'a> {
 				true => "@kotlin.jvm.JvmStatic\n",
 				false => "",
 			};
-			let visibility = if matches!(borrowed, Some(Lent::Object(_))) { "" } else { "internal " };
 			let bridge = format!(
-				"/** [{}] as Java calls it, passing each value class as its class. */\n{}{statics}@kotlin.jvm.JvmName(\"{jvm}\")\n{throws}{visibility}{suspend}fun {generic}{on}`{jvm}-java`({}){ret} = {call}\n",
+				"/** [{}] as Java calls it, passing each value class as its class. */\n{}{statics}@kotlin.jvm.JvmName(\"{jvm}\")\n{throws}internal {suspend}fun {generic}{on}`{jvm}-java`({}){ret} = {call}\n",
 				member.trim_matches('`'),
 				docs("", function.deprecated.as_deref(), ""),
 				params.join(", ")
@@ -6301,6 +6284,32 @@ fn comparable(ord: Order, name: &str, sep: &str) -> String {
 	}
 }
 
+/// The Kotlin call of an object `bare`'s native comparison `suffix` of `this` with `other`,
+/// each the object itself or a borrow of it, which Rust checks.
+fn compare_refs(bare: &str, suffix: &str) -> String {
+	format!(
+		"try {{ __handle.hold {{ p -> other.__handle.hold {{ q -> val a = this as? Ref<*>; val b = other as? Ref<*>; _Native.{bare}_{suffix}_ref(p, a?.__len ?: 0L, a?.__node ?: 0L, a?.__epoch ?: 0L, q, b?.__len ?: 0L, b?.__node ?: 0L, b?.__epoch ?: 0L) }} }} }} finally {{ __Keep.fence(this); __Keep.fence(other) }}"
+	)
+}
+
+/// The members of an object `bare`'s interface `shared`, which it and its borrows are, that
+/// order any two of them as `ord` does.
+fn ordering(ord: Order, shared: &str, bare: &str) -> Vec<String> {
+	(rust2_c::header::comparisons(ord).iter())
+		.map(|&(_, suffix)| {
+			let compared = compare_refs(bare, suffix);
+			match suffix {
+				"cmp" => format!(
+					"\t/** Rust's `Ord`: -1, 0, or 1 as this is less than, equal to, or greater than `other`. */\n\toverride fun compareTo(other: {shared}): kotlin.Int = {compared}\n"
+				),
+				_ => format!(
+					"\t/** Rust's `PartialOrd`: -1, 0, or 1 as this is less than, equal to, or greater than `other`, or null when the two are unordered. */\n\tfun partialCompareTo(other: {shared}): kotlin.Int? = {compared}.takeIf {{ it != 2 }}\n"
+				),
+			}
+		})
+		.collect()
+}
+
 /// The properties of an opaque value's class holding it, a word each: a value class's
 /// `bits`, or `w0` and on.
 fn holders(opaque: &Opaque) -> Vec<String> {
@@ -6840,6 +6849,24 @@ fn object_method(name: &str, params: &[&str]) -> bool {
 		"wait" => matches!(params, [] | ["kotlin.Long"] | ["kotlin.Long", "kotlin.Int"]),
 		_ => false,
 	}
+}
+
+/// The Kotlin type of each `long` or `int` the JVM passes `function`, and nothing for a
+/// parameter of any other type, as [`object_method`] reads them.
+fn jvm_params(function: &Function) -> Vec<&'static str> {
+	fn passed(ty: &Type) -> &'static str {
+		match ty {
+			Type::Int(Int::I64) => "kotlin.Long",
+			Type::Int(Int::I32) => "kotlin.Int",
+			Type::Box(inner) => passed(inner),
+			Type::Ref(_, inner) if !ty.written() => passed(inner),
+			_ => lowered(ty).unwrap_or_default(),
+		}
+	}
+	(function.params.iter())
+		.filter(|p| p.ty != Type::Jni(Jni::Env))
+		.map(|p| passed(&p.ty))
+		.collect()
 }
 
 /// The JVM method each of `code`'s members compiles to: the one its `@JvmName` names, or
