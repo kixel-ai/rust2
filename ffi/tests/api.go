@@ -438,6 +438,21 @@ func checks() {
 		ok(right.Close())
 	}
 	{
+		scratch := must(api.NewScratch(rt.View(str("ab cd"))))
+		var bytes rt.RefMut[std.Bytes] = must(scratch.BytesMut())
+		storage := must(api.Head(bytes.AsRef(), 2))
+		check(string(must(api.SliceU8CloneRef(storage)).Copy()) == "ab", "a mutable byte loan lends a shared one")
+		var text rt.RefMut[std.Str] = must(scratch.TextMut())
+		check(must(api.StrCloneRef(must(api.FirstWord(text.AsRef())))) == str("ab"), "a mutable text loan lends a shared one")
+		_, err := api.SliceU8CloneRef(bytes.AsRef())
+		check(errors.Is(err, std.ErrClosed), "a mutable loan ends at the next one")
+		someBytes, someText, err := scratch.PartsMut()
+		ok(err)
+		check(string(must(api.SliceU8CloneRef(someBytes.AsRef())).Copy()) == "ab cd" && must(api.StrCloneRef(someText.AsRef())) == str("ab cd"), "mutable byte and text loans of one call live together")
+		noBytes, noText, err := must(api.NewScratch(rt.View(str("")))).PartsMut()
+		check(err == nil && noBytes == nil && noText == nil, "an absent mutable loan is nil")
+	}
+	{
 		storage := api.SliceU8AsRef(std.NewBytes([]byte("abc")))
 		arg := rt.Loan(storage)
 		check(must(api.Len(arg)) == 3, "a tagged argument accepts reusable storage")

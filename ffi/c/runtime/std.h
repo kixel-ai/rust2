@@ -162,6 +162,19 @@ typedef struct std_str_ref {
 	std_bytes_ref bytes;
 } std_str_ref;
 
+/** An exclusive borrow of a `[u8]`, which only a _ref function returning a `&mut [u8]` makes.
+ * Its shared is the same borrow as a `&[u8]`. */
+typedef struct std_bytes_mut {
+	std_bytes_ref shared;
+} std_bytes_mut;
+
+/** An exclusive borrow of a `str`, which only a _ref function returning a `&mut str` makes.
+ * Its shared is the same borrow as a `&str`, and nothing here lends its bytes to write, as they
+ * must stay UTF-8. */
+typedef struct std_str_mut {
+	std_str_ref shared;
+} std_str_mut;
+
 /** Wakes a future's poller: wake may be called from any thread, any number of times, until
  * drop releases data. A poll given a waker whose wake, drop, and data all match the waker its
  * future holds from an earlier poll reuses that one; it takes over any other, even when it

@@ -170,4 +170,12 @@ fn main() {
 	let moored = &*moor.hasp;
 	assert!(!std::ptr::eq(moored, other.hasp));
 	println!("moored {} {}", moored.set(), moored.set());
+	let mut scratch = api::Scratch::new("ab cd");
+	println!("bytes mut {:?}", head(scratch.bytes_mut(), 2));
+	println!("text mut {}", first_word(scratch.text_mut()));
+	let (bytes, text) = scratch.parts_mut();
+	println!("parts mut {:?} {}", bytes.unwrap(), text.unwrap());
+	let mut blank = api::Scratch::new("");
+	let (bytes, text) = blank.parts_mut();
+	println!("blank mut {} {}", bytes.is_none(), text.is_none());
 }

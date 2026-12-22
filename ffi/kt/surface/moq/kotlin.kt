@@ -9,7 +9,19 @@ class BorrowedStr internal constructor(ptr: Long, len: Long, node: Long, epoch: 
 	override fun toString(): String
 	fun copy(): Str
 }
+class BorrowedStrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Str>(ptr, len, node, epoch, lenders) {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	fun copy(): Str
+}
 class BorrowedBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Bytes>(ptr, len, node, epoch, lenders) {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	fun toByteArray(): ByteArray
+	fun copy(): Bytes
+}
+class BorrowedBytesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Bytes>(ptr, len, node, epoch, lenders) {
 	override fun equals(other: Any?): Boolean
 	override fun hashCode(): Int
 	fun toByteArray(): ByteArray

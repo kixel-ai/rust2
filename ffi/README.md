@@ -583,6 +583,11 @@ in the [generation benchmark](../bench/generation/README.md).
   Each type wraps the same `std_ref` layout. C rejects a borrow of the wrong type.
   Use a `<T>_mut`'s `shared` field as a `<T>_ref`, and a `std_str_ref`'s `bytes` field as a
   `std_bytes_ref` for `[u8]`. Never construct a borrow from raw fields.
+  A returned `&mut [u8]` or `&mut str` is a `std_bytes_mut` or a `std_str_mut`, whose `shared`
+  field is the `std_bytes_ref` or `std_str_ref`. In C++, Swift, Go, Kotlin, and TypeScript it is
+  the mutable loan of the same referent (`std.BytesRefMut` and `std.StrRefMut` in TypeScript), read
+  and passed on as a shared one. No binding writes through it, so text stays UTF-8.
+  Python copies it out, as it does every returned borrow.
   For a record, scalar or list without handles, `<T>_as_ref(value)` copies it into Rust storage
   once. The caller keeps the original C value and its buffers and can free them
   immediately. For a non-container value,
@@ -752,7 +757,7 @@ in the [generation benchmark](../bench/generation/README.md).
   [`c/runtime/std.h`](c/runtime/std.h), which the export writes as `include/rust2/std.h` and
   each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_static_str`, `std_static_bytes`, `std_duration`,
   `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
-  `std_ref`, the layout of a borrow C holds between calls, `std_bytes_ref`, one of a byte slice, `std_str_ref`, one of a `str`, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  `std_ref`, the layout of a borrow C holds between calls, `std_bytes_ref`, one of a byte slice, `std_str_ref`, one of a `str`, `std_bytes_mut` and `std_str_mut`, exclusive ones, `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
   and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
   of. So two exports' headers in one translation unit declare each type once, and a
   `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding

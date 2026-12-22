@@ -974,6 +974,7 @@ impl<'a> Header<'a> {
 	{d}::value<::std_buf, &::{p}_buf_free> raw_;
 	::std_ref loan_;
 	friend class ::rs::ref<{name}>;
+	static ::std_ref reborrow_(::std_ref r) {{ return ::{p}_reborrow(r{status}); }}
 	static ::rs::buf clone_ref_(::std_ref r) {{
 		return {d}::access::adopt(::{p}_ref_bytes(::std_bytes_ref{{r}}{status}));
 	}}
@@ -2259,7 +2260,8 @@ template <> struct ref_mut_proxy<{name}> : ref_proxy<{name}> {{
 			};
 		};
 		let raw = match (&back.lent, back.m) {
-			(abi::Lent::Str, _) => "bytes.raw",
+			(abi::Lent::Str, Mutability::Not) => "bytes.raw",
+			(abi::Lent::Str, Mutability::Mut) => "shared.bytes.raw",
 			(_, Mutability::Mut) => "shared.raw",
 			_ => "raw",
 		};

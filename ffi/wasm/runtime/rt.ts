@@ -18,6 +18,7 @@ import {
 	failed,
 	i64OfBig,
 	type Owned,
+	type BytesRefMut,
 	type OwnedReadonlyBytes,
 	type OwnedRef,
 	type OwnedRefMut,
@@ -35,6 +36,7 @@ import {
 	type Slice,
 	type SliceMut,
 	statusError,
+	type StrRefMut,
 	type StrRef,
 	strRefMake,
 	strRefMakeOwned,
@@ -1176,6 +1178,26 @@ export function strRefGet(p: number, keep?: unknown): StrRef {
 export function strRefGetOr(p: number, keep?: unknown): StrRef | undefined {
 	const raw = rawRefRead(p);
 	return raw.ptr === NULL ? undefined : strRefMake(raw, inst.refOps, Number(raw.len), keep);
+}
+
+/** Read a non-owning `BytesRefMut` returned at `p`. */
+export function bytesRefMutGet(p: number, keep?: unknown): BytesRefMut {
+	return bytesRefGet(p, keep) as BytesRefMut;
+}
+
+/** Read an optional non-owning `BytesRefMut` returned at `p`. */
+export function bytesRefMutGetOr(p: number, keep?: unknown): BytesRefMut | undefined {
+	return bytesRefGetOr(p, keep) as BytesRefMut | undefined;
+}
+
+/** Read a non-owning `StrRefMut` returned at `p`. */
+export function strRefMutGet(p: number, keep?: unknown): StrRefMut {
+	return strRefGet(p, keep) as StrRefMut;
+}
+
+/** Read an optional non-owning `StrRefMut` returned at `p`. */
+export function strRefMutGetOr(p: number, keep?: unknown): StrRefMut | undefined {
+	return strRefGetOr(p, keep) as StrRefMut | undefined;
 }
 
 /** Read a disposable owned value-node `OwnedRef<T>` returned at `p`, freed by `free`. */

@@ -441,6 +441,23 @@ func checks() {
 		let words = "one two".asRef()
 		defer { withExtendedLifetime(words) {} }
 		check(try firstWord(firstWord(words)).clone() == "one", "a returned string lends again")
+
+		var scratch = try Scratch.new("ab cd")
+		let bytes: RefMut<RustSliceU8> = try scratch.bytesMut()
+		check(try head(bytes.shared, 2).clone() == Bytes([97, 98]), "a mutable byte loan lends a shared one")
+		let text: RefMut<RustStr> = try scratch.textMut()
+		check(try firstWord(text.shared).clone() == "ab", "a mutable text loan lends a shared one")
+		do {
+			_ = try bytes.shared.clone()
+			fatalError("a mutable byte loan outlived another")
+		} catch {}
+		let (someBytes, someText) = try scratch.partsMut()
+		check(
+			try someBytes!.shared.clone() == Bytes([97, 98, 32, 99, 100]) && someText!.shared.clone() == "ab cd",
+			"mutable byte and text loans of one call live together")
+		var blank = try Scratch.new("")
+		let (noBytes, noText) = try blank.partsMut()
+		check(noBytes == nil && noText == nil, "an absent mutable loan is nil")
 	} catch {
 		fatalError("\(error)")
 	}

@@ -262,6 +262,11 @@ export interface StrRef extends Ref<str> {
     utf8(): Uint8Array<ArrayBuffer>;
     asBytes(): ReadonlyBytes;
 }
+export interface BytesRefMut extends ReadonlyBytes, SliceMut<Tagged<number, "u8">> {
+    readonly length: number;
+}
+export interface StrRefMut extends StrRef, RefMut<str> {
+}
 export interface OwnedRef<out T> extends Ref<T>, Disposable {
 }
 export interface OwnedRefMut<in out T> extends RefMut<T>, Disposable {

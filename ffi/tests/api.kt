@@ -551,6 +551,27 @@ fun checks() {
 		check(book.pages() == 12u, "a book outlives the temporary title")
 	}
 
+	Scratch.new(Str("ab cd")).use { scratch ->
+		val bytes: RefMut<Bytes> = scratch.bytesMut()
+		check((bytes as BorrowedBytesMut).copy() == Bytes("ab cd".toByteArray()), "a mutable byte loan reads its bytes")
+		val text: RefMut<Str> = scratch.textMut()
+		check((text as BorrowedStrMut).copy() == Str("ab cd") && "$text" == "ab cd", "a mutable text loan reads its text")
+		check(runCatching { bytes.copy() }.isFailure, "a mutable loan ends at the next one")
+		val (someBytes, someText) = scratch.partsMut()
+		check(
+			"${someText!!}" == "ab cd" && someBytes!!.toByteArray().contentEquals("ab cd".toByteArray()),
+			"mutable byte and text loans of one call live together",
+		)
+		check(
+			scratch.bytesPast(Str("b ")) == Bytes("cd".toByteArray()) && scratch.textPast(Str("b ")) == Str("cd"),
+			"a mutable loan tied to call-scoped text is copied out",
+		)
+		check(scratch.textPast(Str("z")) == null, "an absent copied mutable loan is null")
+	}
+	Scratch.new(Str("")).use { blank ->
+		check(blank.partsMut().let { it.first == null && it.second == null }, "an absent mutable loan is null")
+	}
+
 	val staticSource = byteArrayOf(1, 2)
 	val snapshot = rust2.std.StaticBytes(staticSource)
 	staticSource[0] = 9

@@ -2163,6 +2163,8 @@ impl<'a> Abi<'a> {
 		let name = match lent {
 			Lent::Object(i) => self.object(*i),
 			Lent::Value(ty) => self.value_stem(ty),
+			Lent::Str if m == Mutability::Mut => return Ty::Ref(std_c("str_mut")),
+			Lent::Bytes if m == Mutability::Mut => return Ty::Ref(std_c("bytes_mut")),
 			Lent::Str => return Ty::StrRef,
 			Lent::Bytes => return Ty::BytesRef,
 		};

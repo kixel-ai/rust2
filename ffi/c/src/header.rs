@@ -1021,11 +1021,20 @@ typedef struct {future} {{
 				let Some(abi::Back { m, lent, optional }) = back else {
 					continue;
 				};
+				let shared = match m {
+					crate::ir::Mutability::Not => "",
+					crate::ir::Mutability::Mut => "shared ",
+				};
 				let what = match lent {
 					abi::Lent::Object(i) => self.abi.object(*i),
 					abi::Lent::Value(ty) => self.abi.value_stem(ty),
 					abi::Lent::Str => format!(
-						"text as a std_str_ref, whose bytes {}_ref_bytes copies,",
+						"text as a {}, whose {shared}bytes {}_ref_bytes copies,",
+						if shared.is_empty() {
+							"std_str_ref"
+						} else {
+							"std_str_mut"
+						},
 						self.abi.prefix
 					),
 					abi::Lent::Bytes => format!("bytes, which {}_ref_bytes copies,", self.abi.prefix),

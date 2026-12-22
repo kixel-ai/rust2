@@ -7373,6 +7373,51 @@ impl Shelf {
 	}
 }
 
+/// Bytes and text a call lends mutably.
+pub struct Scratch {
+	bytes: Vec<u8>,
+	text: String,
+}
+
+impl Scratch {
+	pub fn new(text: &str) -> Scratch {
+		Scratch {
+			bytes: text.as_bytes().to_vec(),
+			text: text.to_string(),
+		}
+	}
+
+	/// Its bytes, lent mutably from it.
+	pub fn bytes_mut(&mut self) -> &mut [u8] {
+		&mut self.bytes
+	}
+
+	/// Its text, lent mutably from it.
+	pub fn text_mut(&mut self) -> &mut str {
+		&mut self.text
+	}
+
+	/// Its bytes and text, if it holds any, lent mutably apart.
+	pub fn parts_mut(&mut self) -> (Option<&mut [u8]>, Option<&mut str>) {
+		(
+			(!self.bytes.is_empty()).then_some(&mut self.bytes[..]),
+			(!self.text.is_empty()).then_some(&mut self.text[..]),
+		)
+	}
+
+	/// Its bytes past the first `mark`, or none, tied to `mark` as well.
+	pub fn bytes_past<'a>(&'a mut self, mark: &'a str) -> &'a mut [u8] {
+		let at = self.text.find(mark).map_or(self.bytes.len(), |at| at + mark.len());
+		&mut self.bytes[at..]
+	}
+
+	/// Its text past the first `mark`, if it holds one, tied to `mark` as well.
+	pub fn text_past<'a>(&'a mut self, mark: &'a str) -> Option<&'a mut str> {
+		let at = self.text.find(mark)? + mark.len();
+		Some(&mut self.text[at..])
+	}
+}
+
 /// The names of the [`Leaf`]s dropped, in order, since this last read them.
 static FALLEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 

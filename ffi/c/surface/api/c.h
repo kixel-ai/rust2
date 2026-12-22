@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x042afa2a129ca739ULL)
+#define API_CONTRACT ((uint64_t)0x1e5b22217d9ca4e4ULL)
 uint64_t api_contract(void);
 #ifndef API_H_TYPES
 #define API_H_TYPES
@@ -158,6 +158,9 @@ typedef struct api_Tag_mut { api_Tag_ref shared; } api_Tag_mut;
 typedef struct api_Shelf api_Shelf;
 typedef struct api_Shelf_ref { std_ref raw; } api_Shelf_ref;
 typedef struct api_Shelf_mut { api_Shelf_ref shared; } api_Shelf_mut;
+typedef struct api_Scratch api_Scratch;
+typedef struct api_Scratch_ref { std_ref raw; } api_Scratch_ref;
+typedef struct api_Scratch_mut { api_Scratch_ref shared; } api_Scratch_mut;
 typedef struct api_Leaf api_Leaf;
 typedef struct api_Leaf_ref { std_ref raw; } api_Leaf_ref;
 typedef struct api_Leaf_mut { api_Leaf_ref shared; } api_Leaf_mut;
@@ -3619,6 +3622,28 @@ API_MUST_USE std_buf api_Shelf_tuck(const api_Shelf *self, api_Leaf *first, api_
 std_str_ref api_Shelf_tuck_ref(api_Shelf_ref self, api_Leaf *first, api_Leaf *second, std_status *status);
 API_MUST_USE api_Book *api_Shelf_titled(const api_Shelf *self, std_buf title, std_status *status);
 api_Book_ref api_Shelf_titled_ref(api_Shelf_ref self, std_str_ref title, std_status *status);
+void api_Scratch_free(api_Scratch *self);
+void api_Scratch_drop(api_Scratch *self, std_status *status);
+static inline api_Scratch_ref api_Scratch_as_ref(const api_Scratch *self) {
+	api_Scratch_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Scratch_mut api_Scratch_as_mut(api_Scratch *self) {
+	api_Scratch_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Scratch *api_Scratch_new(std_buf text);
+API_MUST_USE api_Scratch *api_Scratch_new_ref(api_str_arg text, std_status *status);
+API_MUST_USE std_buf api_Scratch_bytes_mut(api_Scratch *self, std_status *status);
+std_bytes_mut api_Scratch_bytes_mut_ref(api_Scratch_mut self, std_status *status);
+API_MUST_USE std_buf api_Scratch_text_mut(api_Scratch *self, std_status *status);
+std_str_mut api_Scratch_text_mut_ref(api_Scratch_mut self, std_status *status);
+void api_Scratch_parts_mut(api_Scratch *self, std_buf *out0, std_buf *out1, std_status *status);
+void api_Scratch_parts_mut_ref(api_Scratch_mut self, std_bytes_mut *out0, std_str_mut *out1, std_status *status);
+API_MUST_USE std_buf api_Scratch_bytes_past(api_Scratch *self, std_buf mark, std_status *status);
+std_bytes_mut api_Scratch_bytes_past_ref(api_Scratch_mut self, std_str_ref mark, std_status *status);
+API_MUST_USE std_buf api_Scratch_text_past(api_Scratch *self, std_buf mark, std_status *status);
+std_str_mut api_Scratch_text_past_ref(api_Scratch_mut self, std_str_ref mark, std_status *status);
 void api_Leaf_free(api_Leaf *self);
 void api_Leaf_drop(api_Leaf *self, std_status *status);
 static inline api_Leaf_ref api_Leaf_as_ref(const api_Leaf *self) {
@@ -5832,6 +5857,12 @@ typedef struct std_bytes_ref {
 typedef struct std_str_ref {
 	std_bytes_ref bytes;
 } std_str_ref;
+typedef struct std_bytes_mut {
+	std_bytes_ref shared;
+} std_bytes_mut;
+typedef struct std_str_mut {
+	std_str_ref shared;
+} std_str_mut;
 typedef struct std_waker {
 	void (*wake)(void *data);
 	void (*drop)(void *data);

@@ -1956,6 +1956,18 @@ export declare function asRef(value: Score): std.OwnedRef<std.Tagged<Score, "api
 export declare function asMut(value: Score): std.OwnedRefMut<std.Tagged<Score, "api_Score">>;
 export declare function cloneRef(self: std.Ref<std.Tagged<Score, "api_Score">>): Score;
 
+// Scratch.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type Scratch = rt.Handle<"Scratch">;
+export declare function new$(text: std.Str | std.StrRef): Scratch;
+export declare function bytesMut(self: std.RefMut<Scratch>): std.BytesRefMut;
+export declare function textMut(self: std.RefMut<Scratch>): std.StrRefMut;
+export declare function partsMut(self: std.RefMut<Scratch>): [std.BytesRefMut | undefined, std.StrRefMut | undefined];
+export declare function bytesPast(self: std.RefMut<Scratch>, mark: std.StrRef): std.BytesRefMut;
+export declare function textPast(self: std.RefMut<Scratch>, mark: std.StrRef): std.StrRefMut | undefined;
+export { new$ as new };
+
 // Seat.ts
 import * as std from "@rust2/std";
 import type { Mark } from "./Mark.ts";
@@ -2760,6 +2772,7 @@ export declare const k_Resolving: rt.Kind;
 export declare const k_Retired: rt.Kind;
 export declare const k_Retry: rt.Kind;
 export declare const k_Satchel: rt.Kind;
+export declare const k_Scratch: rt.Kind;
 export declare const k_Sheet: rt.Kind;
 export declare const k_Shelf: rt.Kind;
 export declare const k_Site: rt.Kind;
@@ -4423,7 +4436,7 @@ export declare function bufAsRef(data: Uint8Array | std.Bytes): std.OwnedReadonl
 export { URL$ as URL };
 
 // rt.ts
-import { Bytes, type Owned, type OwnedReadonlyBytes, type OwnedRef, type OwnedRefMut, type OwnedSlice, type OwnedStrRef, type ReadonlyBytes, type Ref, type RefMut, type Slice, type SliceMut, type StrRef, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type StaticBytes, type StaticStr, type Str, type u128, type u64, type Waker } from "@rust2/std";
+import { Bytes, type Owned, type BytesRefMut, type OwnedReadonlyBytes, type OwnedRef, type OwnedRefMut, type OwnedSlice, type OwnedStrRef, type ReadonlyBytes, type Ref, type RefMut, type Slice, type SliceMut, type StrRefMut, type StrRef, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type StaticBytes, type StaticStr, type Str, type u128, type u64, type Waker } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
@@ -4522,6 +4535,10 @@ export declare function bytesRefGet(p: number, keep?: unknown): ReadonlyBytes;
 export declare function bytesRefGetOr(p: number, keep?: unknown): ReadonlyBytes | undefined;
 export declare function strRefGet(p: number, keep?: unknown): StrRef;
 export declare function strRefGetOr(p: number, keep?: unknown): StrRef | undefined;
+export declare function bytesRefMutGet(p: number, keep?: unknown): BytesRefMut;
+export declare function bytesRefMutGetOr(p: number, keep?: unknown): BytesRefMut | undefined;
+export declare function strRefMutGet(p: number, keep?: unknown): StrRefMut;
+export declare function strRefMutGetOr(p: number, keep?: unknown): StrRefMut | undefined;
 export declare function ownedRefGet<T>(p: number, free: string, tag: string, len?: number): OwnedRef<T>;
 export declare function ownedRefMutGet<T>(p: number, free: string, tag: string, len?: number): OwnedRefMut<T>;
 export declare function ownedSliceGet<T>(p: number, free: string, tag: string, len: number): OwnedSlice<T>;

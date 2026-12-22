@@ -894,7 +894,7 @@ fn typed_refs(api: &HostGlue) {
 		std::fs::write(
 			&src,
 			format!(
-				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern std_buf buf;\n\
+				"#include \"api.h\"\nextern api_Book *book;\nextern api_Shelf *shelf;\nextern api_Scratch *scratch;\nextern std_buf buf;\n\
                 void f(void);\nvoid f(void) {{\n\tstd_status status = 0;\n\t(void){call};\n}}\n"
 			),
 		)
@@ -931,6 +931,14 @@ fn typed_refs(api: &HostGlue) {
 			"api_Score_mut",
 		),
 		("api_Book_pages_ref(api_Shelf_as_ref(shelf), &status)", "api_Book_ref"),
+		(
+			"api_head_ref(api_Scratch_bytes_mut_ref(api_Scratch_as_mut(scratch), &status), 1, &status)",
+			"std_bytes_ref",
+		),
+		(
+			"api_first_word_ref(api_Scratch_text_mut_ref(api_Scratch_as_mut(scratch), &status), &status)",
+			"std_str_ref",
+		),
 		("api_Book_pages_ref(api_buf_as_ref(buf), &status)", "api_Book_ref"),
 		(
 			"api_Book_retitle_ref(api_Book_as_ref(book), (api_str_arg){.loan = api_str_as_ref(buf)}, &status)",
@@ -1742,6 +1750,7 @@ fn cpp_standard(include: &Path, generated: &Path, standard: u8, plain: bool) {
 		("owner destroyed", outlived!("Counter")),
 		("value destroyed", outlived!("str")),
 		("value mutated", outlived!("Point")),
+		("bytes mutated", outlived!("slice_u8")),
 		("parent mutated", outlived!("Counter")),
 		(
 			"lent ledger",

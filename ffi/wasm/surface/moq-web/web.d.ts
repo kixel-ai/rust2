@@ -12775,7 +12775,7 @@ export declare function strAsRef(text: std.Str): std.OwnedStrRef;
 export declare function bufAsRef(data: Uint8Array | std.Bytes): std.OwnedReadonlyBytes;
 
 // rt.ts
-import { Bytes, type Owned, type OwnedReadonlyBytes, type OwnedRef, type OwnedRefMut, type OwnedSlice, type OwnedStrRef, type ReadonlyBytes, type Ref, type RefMut, type Slice, type SliceMut, type StrRef, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type StaticBytes, type StaticStr, type Str, type u128, type u64, type Waker } from "@rust2/std";
+import { Bytes, type Owned, type BytesRefMut, type OwnedReadonlyBytes, type OwnedRef, type OwnedRefMut, type OwnedSlice, type OwnedStrRef, type ReadonlyBytes, type Ref, type RefMut, type Slice, type SliceMut, type StrRefMut, type StrRef, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type StaticBytes, type StaticStr, type Str, type u128, type u64, type Waker } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
@@ -12874,6 +12874,10 @@ export declare function bytesRefGet(p: number, keep?: unknown): ReadonlyBytes;
 export declare function bytesRefGetOr(p: number, keep?: unknown): ReadonlyBytes | undefined;
 export declare function strRefGet(p: number, keep?: unknown): StrRef;
 export declare function strRefGetOr(p: number, keep?: unknown): StrRef | undefined;
+export declare function bytesRefMutGet(p: number, keep?: unknown): BytesRefMut;
+export declare function bytesRefMutGetOr(p: number, keep?: unknown): BytesRefMut | undefined;
+export declare function strRefMutGet(p: number, keep?: unknown): StrRefMut;
+export declare function strRefMutGetOr(p: number, keep?: unknown): StrRefMut | undefined;
 export declare function ownedRefGet<T>(p: number, free: string, tag: string, len?: number): OwnedRef<T>;
 export declare function ownedRefMutGet<T>(p: number, free: string, tag: string, len?: number): OwnedRefMut<T>;
 export declare function ownedSliceGet<T>(p: number, free: string, tag: string, len: number): OwnedSlice<T>;

@@ -1348,6 +1348,21 @@ int lifetimes() {
 		check(book->pages() == pages && maybe && (*maybe)->pages() == 2, "tuple slots keep independent loans");
 		check(api::catalog(first, second, true).error()->title().clone().str() == "two", "a checked error loan");
 	}
+	{
+		auto scratch = api::Scratch::new_("ab cd");
+		rs::ref_mut<api::values::slice_u8> bytes = scratch.bytes_mut();
+		static_assert(!std::is_convertible_v<decltype(scratch.bytes_mut()), rs::ref_mut<api::values::str>>);
+		check(api::head(bytes, 2).clone().str() == "ab", "a mutable byte loan lends a shared one");
+		rs::ref_mut<api::values::str> text = scratch.text_mut();
+		check(api::first_word(text).clone().str() == "ab", "a mutable text loan lends a shared one");
+		auto [some_bytes, some_text] = scratch.parts_mut();
+		check(rs::ref<api::values::slice_u8>(*some_bytes).clone().str() == "ab cd" &&
+		          rs::ref<api::values::str>(*some_text).clone().str() == "ab cd",
+		      "mutable byte and text loans of one call live together");
+		auto blank = api::Scratch::new_("");
+		auto [no_bytes, no_text] = blank.parts_mut();
+		check(!no_bytes && !no_text, "an absent mutable loan is nullopt");
+	}
 	// Returned bytes own Rust's buffer, so they outlive the object they came from; a view
 	// or span of them lasts only as long as they do.
 	{
@@ -1495,6 +1510,11 @@ int broken(const char *which) {
 			saved.emplace(api::first_word(words.as_ref()));
 		}
 		(void)saved->clone();
+	} else if (std::strcmp(which, "bytes mutated") == 0) {
+		auto scratch = api::Scratch::new_("ab");
+		auto bytes = scratch.bytes_mut();
+		(void)scratch.text_mut();
+		(void)rs::ref<api::values::slice_u8>(bytes);
 	} else if (std::strcmp(which, "value mutated") == 0) {
 		api::values::Point owner(api::Point{1, 2});
 		auto parent = owner.as_mut();

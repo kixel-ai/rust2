@@ -344,8 +344,13 @@ impl Gen<'_> {
 				let tag = self.abi.value_stem(ty);
 				format!("rt.refMutGet{or}<{t}>({p}, \"{tag}\"{tail})")
 			}
-			(Mutability::Mut, Lent::Bytes | Lent::Str) => {
-				unreachable!("Rust &mut [u8] and &mut str are not Lent::Bytes/Str")
+			(Mutability::Mut, Lent::Bytes) => {
+				self.uses_bytes_ref = true;
+				format!("rt.bytesRefMutGet{or}({p}{tail})")
+			}
+			(Mutability::Mut, Lent::Str) => {
+				self.uses_str_ref = true;
+				format!("rt.strRefMutGet{or}({p}{tail})")
 			}
 		}
 	}

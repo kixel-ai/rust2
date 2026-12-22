@@ -26,11 +26,19 @@ class BorrowedStr internal constructor(ptr: Long, len: Long, node: Long, epoch: 
 	override fun toString(): String = copy().toString()
 
 	/** Copy into an independent Str. */
-	fun copy(): Str = __borrow.hold {
-		val copy = Str.of(_Native.__copy_ref(it, __len, __node, __epoch))
-		_Native.__Keep.fence(this)
-		copy
-	}
+	fun copy(): Str = Str.of(__bytes_of(this))
+}
+
+/** UTF-8 text borrowed exclusively. */
+class BorrowedStrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) :
+	RefMut<Str>(ptr, len, node, epoch, lenders) {
+	override fun equals(other: Any?): Boolean = other is BorrowedStrMut && copy() == other.copy()
+	override fun hashCode(): Int = copy().hashCode()
+	/** Copy into an independent string. */
+	override fun toString(): String = copy().toString()
+
+	/** Copy into an independent Str. */
+	fun copy(): Str = Str.of(__bytes_of(this))
 }
 
 /** A borrowed byte slice. */
@@ -39,13 +47,27 @@ class BorrowedBytes internal constructor(ptr: Long, len: Long, node: Long, epoch
 	override fun equals(other: Any?): Boolean = other is BorrowedBytes && copy() == other.copy()
 	override fun hashCode(): Int = copy().hashCode()
 	/** Copy into an independent buffer. */
-	fun toByteArray(): ByteArray = __borrow.hold {
-		val copy = _Native.__copy_ref(it, __len, __node, __epoch)
-		_Native.__Keep.fence(this)
-		copy
-	}
+	fun toByteArray(): ByteArray = __bytes_of(this)
 
 	/** Copy into independent bytes. */
 	fun copy(): Bytes = Bytes(toByteArray())
 }
 
+/** A byte slice borrowed exclusively. */
+class BorrowedBytesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) :
+	RefMut<Bytes>(ptr, len, node, epoch, lenders) {
+	override fun equals(other: Any?): Boolean = other is BorrowedBytesMut && copy() == other.copy()
+	override fun hashCode(): Int = copy().hashCode()
+	/** Copy into an independent buffer. */
+	fun toByteArray(): ByteArray = __bytes_of(this)
+
+	/** Copy into independent bytes. */
+	fun copy(): Bytes = Bytes(toByteArray())
+}
+
+/** What `ref`, a borrow of bytes or text, holds, copied. */
+internal fun __bytes_of(ref: Ref<*>): ByteArray = ref.__borrow.hold {
+	val copy = _Native.__copy_ref(it, ref.__len, ref.__node, ref.__epoch)
+	_Native.__Keep.fence(ref)
+	copy
+}

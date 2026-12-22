@@ -565,6 +565,11 @@ func ScoreAsMut(v Score) p_rt.RefMut[Score]
 func ScoreAsRef(v Score) p_rt.Ref[Score]
 func ScoreNoteRef(self p_rt.RefMut[Score], mark *Mark) (uint64, error)
 func ScoreTakeRef(self p_rt.RefMut[Score]) (uint64, error)
+func ScratchBytesMutRef(self p_rt.RefMut[Scratch]) (p_rt.RefMut[p_std.Bytes], error)
+func ScratchBytesPastRef(self p_rt.RefMut[Scratch], mark p_rt.Ref[p_std.Str]) (p_rt.RefMut[p_std.Bytes], error)
+func ScratchPartsMutRef(self p_rt.RefMut[Scratch]) (*p_rt.RefMut[p_std.Bytes], *p_rt.RefMut[p_std.Str], error)
+func ScratchTextMutRef(self p_rt.RefMut[Scratch]) (p_rt.RefMut[p_std.Str], error)
+func ScratchTextPastRef(self p_rt.RefMut[Scratch], mark p_rt.Ref[p_std.Str]) (*p_rt.RefMut[p_std.Str], error)
 func SeatCountRef(self p_rt.Ref[Seat]) (uint64, error)
 func SeatIntoMut(v Seat) (p_rt.RefMut[Seat], error)
 func SeatIntoRef(v Seat) (p_rt.Ref[Seat], error)
@@ -2678,6 +2683,18 @@ func ScoreOf(count uint64) Score
 func (self Score) Count() uint64
 func (self Score) Doubled() Score
 func (self Score) GoString() string
+type Scratch struct {
+	Handle_ *p_rt.Handle_
+}
+func NewScratch(text p_rt.Arg[p_std.Str]) (*Scratch, error)
+func (self *Scratch) AsMut() p_rt.RefMut[Scratch]
+func (self *Scratch) AsRef() p_rt.Ref[Scratch]
+func (self *Scratch) BytesMut() (p_rt.RefMut[p_std.Bytes], error)
+func (self *Scratch) BytesPast(mark p_rt.Ref[p_std.Str]) (p_rt.RefMut[p_std.Bytes], error)
+func (self *Scratch) Close() error
+func (self *Scratch) PartsMut() (*p_rt.RefMut[p_std.Bytes], *p_rt.RefMut[p_std.Str], error)
+func (self *Scratch) TextMut() (p_rt.RefMut[p_std.Str], error)
+func (self *Scratch) TextPast(mark p_rt.Ref[p_std.Str]) (*p_rt.RefMut[p_std.Str], error)
 type Seat struct {
 	Mark *Mark
 	Row  uint32

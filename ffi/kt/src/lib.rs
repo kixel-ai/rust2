@@ -658,7 +658,9 @@ const TAKEN: &[&str] = &[
 	"Ref",
 	"RefMut",
 	"BorrowedStr",
+	"BorrowedStrMut",
 	"BorrowedBytes",
+	"BorrowedBytesMut",
 	"Short",
 	"ShortArray",
 	"StartSeekable",
@@ -3078,6 +3080,8 @@ impl<'a> Gen<'a> {
 	fn loan_class(&mut self, back: &abi::Back) -> String {
 		match &back.lent {
 			Lent::Object(i) => self.own(&self.capabilities[i][2 + usize::from(back.m == Mutability::Mut)]),
+			Lent::Str if back.m == Mutability::Mut => "BorrowedStrMut".into(),
+			Lent::Bytes if back.m == Mutability::Mut => "BorrowedBytesMut".into(),
 			Lent::Str => "BorrowedStr".into(),
 			Lent::Bytes => "BorrowedBytes".into(),
 			Lent::Value(ty) => self.borrowed_return_class(ty, back.m),
@@ -4478,6 +4482,7 @@ impl<'a> Gen<'a> {
 			.flatten()
 			.map(|b| {
 				let raw = match &b.lent {
+					_ if b.m == Mutability::Mut => "ret",
 					Lent::Str => "ret.bytes.raw",
 					Lent::Bytes => "ret.raw",
 					Lent::Object(_) | Lent::Value(_) => "ret",
@@ -4714,8 +4719,15 @@ impl<'a> Gen<'a> {
 				format!("({awaited}) as {ok_kt}")
 			};
 		} else if clone_return {
-			let optional = clone_back.is_some_and(|b| b.optional);
-			let lent = &clone_back.expect("a cloned return has a referent").lent;
+			let back = clone_back.expect("a cloned return has a referent");
+			let optional = back.optional;
+			let lent = &back.lent;
+			// A mutable carrier is the bare `std_ref`, as at the direct return above.
+			let (bytes, bytes_raw) = match (lent, back.m) {
+				(_, Mutability::Mut) => ("crate::rt::BytesRef { raw: source }", "source"),
+				(Lent::Str, _) => ("source.bytes", "source.bytes.raw"),
+				_ => ("source", "source.raw"),
+			};
 			let value_ty = match lent {
 				Lent::Str => Type::String,
 				Lent::Bytes => Type::Bytes,
@@ -4723,12 +4735,8 @@ impl<'a> Gen<'a> {
 				Lent::Object(_) => unreachable!("object returns are not cloned"),
 			};
 			let clone = match lent {
-				Lent::Str => format!(
-					"crate::{unwind}_{}_ref_bytes(source.bytes, &mut clone_status)",
-					self.abi.prefix
-				),
-				Lent::Bytes => format!(
-					"crate::{unwind}_{}_ref_bytes(source, &mut clone_status)",
+				Lent::Str | Lent::Bytes => format!(
+					"crate::{unwind}_{}_ref_bytes({bytes}, &mut clone_status)",
 					self.abi.prefix
 				),
 				Lent::Value(_) => {
@@ -4739,9 +4747,8 @@ impl<'a> Gen<'a> {
 				Lent::Object(_) => unreachable!("object returns are not cloned"),
 			};
 			let source_null = match lent {
-				Lent::Str => "source.bytes.raw.ptr.is_null()",
-				Lent::Bytes => "source.raw.ptr.is_null()",
-				Lent::Value(_) => "source.ptr.is_null()",
+				Lent::Str | Lent::Bytes => format!("{bytes_raw}.ptr.is_null()"),
+				Lent::Value(_) => "source.ptr.is_null()".to_string(),
 				Lent::Object(_) => unreachable!("object returns are not cloned"),
 			};
 			let native = native_params.iter().map(|(j, k)| (*j, k.as_str())).collect::<Vec<_>>();
@@ -4837,25 +4844,15 @@ impl<'a> Gen<'a> {
 				.join("\n\t\t");
 			let loan_fields = loan_names
 				.iter()
-				.map(|(n, loan)| match &returns[*n].as_ref().expect("a returned loan").lent {
-					Lent::Str => [
-						format!("{loan}.bytes.raw.ptr"),
-						format!("{loan}.bytes.raw.len"),
-						format!("{loan}.bytes.raw.node"),
-						format!("{loan}.bytes.raw.epoch_and_kind"),
-					],
-					Lent::Bytes => [
-						format!("{loan}.raw.ptr"),
-						format!("{loan}.raw.len"),
-						format!("{loan}.raw.node"),
-						format!("{loan}.raw.epoch_and_kind"),
-					],
-					Lent::Object(_) | Lent::Value(_) => [
-						format!("{loan}.ptr"),
-						format!("{loan}.len"),
-						format!("{loan}.node"),
-						format!("{loan}.epoch_and_kind"),
-					],
+				.map(|(n, loan)| {
+					let back = returns[*n].as_ref().expect("a returned loan");
+					let raw = match &back.lent {
+						_ if back.m == Mutability::Mut => "",
+						Lent::Str => ".bytes.raw",
+						Lent::Bytes => ".raw",
+						Lent::Object(_) | Lent::Value(_) => "",
+					};
+					["ptr", "len", "node", "epoch_and_kind"].map(|field| format!("{loan}{raw}.{field}"))
 				})
 				.collect::<Vec<_>>();
 			let slots = loan_names

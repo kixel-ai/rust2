@@ -1977,6 +1977,18 @@ export declare function asRef(value: Score): std.OwnedRef<std.Tagged<Score, "api
 export declare function asMut(value: Score): std.OwnedRefMut<std.Tagged<Score, "api_Score">>;
 export declare function cloneRef(self: std.Ref<std.Tagged<Score, "api_Score">>): Score;
 
+// Scratch.d.ts
+import * as std from "@rust2/std";
+declare const brand$: unique symbol;
+export type Scratch = std.Owned<Scratch> & {readonly [brand$]: true};
+export declare function new$(text: std.Str | std.StrRef): Scratch;
+export { new$ as new };
+export declare function bytesMut(self: std.RefMut<Scratch>): std.BytesRefMut;
+export declare function textMut(self: std.RefMut<Scratch>): std.StrRefMut;
+export declare function partsMut(self: std.RefMut<Scratch>): [std.BytesRefMut | undefined, std.StrRefMut | undefined];
+export declare function bytesPast(self: std.RefMut<Scratch>, mark: std.StrRef): std.BytesRefMut;
+export declare function textPast(self: std.RefMut<Scratch>, mark: std.StrRef): std.StrRefMut | undefined;
+
 // Seat.d.ts
 import * as std from "@rust2/std";
 import type { Mark } from "./Mark.js";

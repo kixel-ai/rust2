@@ -1042,6 +1042,30 @@ static int refs(void) {
 	if (moored.raw.ptr == other_moored.raw.ptr) failed = 1;
 	bool was = api_Hasp_set_ref(moored, &status);
 	printf("moored %s %s\n", was ? "true" : "false", api_Hasp_set_ref(moored, &status) ? "true" : "false");
+	/* A &mut [u8] and a &mut str cross as carriers of their own, whose shared lends on. */
+	api_Scratch *scratch = api_Scratch_new(str("ab cd"));
+	std_bytes_mut bytes_mut = api_Scratch_bytes_mut_ref(api_Scratch_as_mut(scratch), &status);
+	print_bytes("bytes mut ", api_head_ref(bytes_mut.shared, 2, &status));
+	std_str_mut text_mut = api_Scratch_text_mut_ref(api_Scratch_as_mut(scratch), &status);
+	print_ref("text mut ", api_first_word_ref(text_mut.shared, &status), "\n");
+	std_status stale = 0;
+	api_buf_free(api_ref_bytes(bytes_mut.shared, &stale));
+	failed |= expect("a &mut [u8] past the next &mut borrow", stale, STD_STATUS_OUTLIVED);
+	api_Scratch_parts_mut_ref(api_Scratch_as_mut(scratch), &bytes_mut, &text_mut, &status);
+	std_buf parts = api_ref_bytes(bytes_mut.shared, &status);
+	printf("parts mut [");
+	for (size_t i = 0; i < parts.len; i++) printf("%s%u", i ? ", " : "", parts.ptr[i]);
+	api_buf_free(parts);
+	print_ref("] ", text_mut.shared, "\n");
+	api_Scratch_free(scratch);
+	scratch = api_Scratch_new(str(""));
+	api_Scratch_parts_mut_ref(api_Scratch_as_mut(scratch), &bytes_mut, &text_mut, &status);
+	printf(
+		"blank mut %s %s\n",
+		bytes_mut.shared.raw.ptr ? "false" : "true",
+		text_mut.shared.bytes.raw.ptr ? "false" : "true"
+	);
+	api_Scratch_free(scratch);
 	failed |= expect("an instance's borrow and a &'static mut field's", status, 0);
 
 	/* let h = heavier(&light, &heavy); drop(light); h.get() // refused, though h is heavy */

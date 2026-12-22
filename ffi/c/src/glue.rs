@@ -4587,8 +4587,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			Mutability::Not => format!("rt::Ref::new(p, n, &[{lends}])"),
 		};
 		// A `str` crosses as a `std_str_ref`, UTF-8 as Rust's `&str` is. Each carrier wraps the
-		// same `std_ref`, so `None`'s null one wraps as a borrow does.
+		// same `std_ref`, so `None`'s null one wraps as a borrow does, and a `&mut` one is it alone.
 		let (carrier, open, close) = match lent {
+			_ if *m == Mutability::Mut => ("rt::Ref", "", ""),
 			abi::Lent::Str => ("rt::StrRef", "rt::StrRef { bytes: rt::BytesRef { raw: ", " } }"),
 			abi::Lent::Bytes => ("rt::BytesRef", "rt::BytesRef { raw: ", " }"),
 			abi::Lent::Object(_) | abi::Lent::Value(_) => ("rt::Ref", "", ""),

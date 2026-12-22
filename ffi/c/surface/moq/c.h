@@ -20163,6 +20163,12 @@ typedef struct std_bytes_ref {
 typedef struct std_str_ref {
 	std_bytes_ref bytes;
 } std_str_ref;
+typedef struct std_bytes_mut {
+	std_bytes_ref shared;
+} std_bytes_mut;
+typedef struct std_str_mut {
+	std_str_ref shared;
+} std_str_mut;
 typedef struct std_waker {
 	void (*wake)(void *data);
 	void (*drop)(void *data);

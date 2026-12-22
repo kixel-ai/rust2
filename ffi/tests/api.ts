@@ -61,6 +61,7 @@ import * as Registry from "./web/Registry.ts";
 import * as Score from "./web/Score.ts";
 import * as Seat from "./web/Seat.ts";
 import * as Shape from "./web/Shape.ts";
+import * as Scratch from "./web/Scratch.ts";
 import * as Shelf from "./web/Shelf.ts";
 import * as Tally from "./web/Tally.ts";
 import * as Ticket from "./web/Ticket.ts";
@@ -2623,6 +2624,16 @@ export async function refs(pinned?: () => void): Promise<void> {
 	using moor = Moor.new(false);
 	const moored = Moor.haspGet(moor);
 	print(`moored ${Hasp.set(moored)} ${Hasp.set(moored)}`);
+	using scratch = Scratch.new(std.str("ab cd"));
+	const bytesMut = Scratch.bytesMut(scratch);
+	print(`bytes mut ${list(api.head(bytesMut, 2))}`);
+	print(`text mut ${api.firstWord(Scratch.textMut(scratch)).toString()}`);
+	outlived(() => bytesMut.slice(), "BytesRefMut outlived the next &mut borrow");
+	const [someBytes, someText] = Scratch.partsMut(scratch);
+	print(`parts mut ${list(someBytes!)} ${someText!.toString()}`);
+	using blank = Scratch.new(std.str(""));
+	const [noBytes, noText] = Scratch.partsMut(blank);
+	print(`blank mut ${noBytes === undefined} ${noText === undefined}`);
 
 	// 21. Runtime ABI tag checks prevent untyped/cast mismatched refs and handles from reaching Rust.
 	throws(() => api.sumU32(arrView as unknown as Uint32Array), TypeError, "ReadonlyBytes rejected as &[u32] at runtime");

@@ -13,6 +13,7 @@ import type { Label } from "./web/Label.ts";
 import * as Local from "./web/Local.ts";
 import * as Message from "./web/Message.ts";
 import type { Point } from "./web/Point.ts";
+import * as Scratch from "./web/Scratch.ts";
 import * as Shelf from "./web/Shelf.ts";
 
 // 1. Owned<T> <: RefMut<T> <: Ref<T>: handles pass directly to &T, &mut T, and owned T.
@@ -142,6 +143,7 @@ export function readonlyBytes(
 	i64Slice: std.Slice<std.Tagged<std.i64, "i64">>,
 	pointRef: std.Ref<std.Tagged<std.DeepReadonly<Point>, "api_Point">>,
 	msg: Message.Message,
+	scratch: Scratch.Scratch,
 ): void {
 	const _len: number = b.length;
 	const _at: number | undefined = b.at(0);
@@ -189,6 +191,16 @@ export function readonlyBytes(
 	// @ts-expect-error ReadonlyBytes (&[u8]) is not Ref<FixedArray<u8, 3>> (&[u8; 3])
 	api.arrayView(b);
 
+	// `&mut [u8]` and `&mut str` reborrow as their shared forms, and no shared one is exclusive.
+	const _bytesMut: std.BytesRefMut = Scratch.bytesMut(scratch);
+	const _bytesShared: std.ReadonlyBytes = _bytesMut;
+	const _textMut: std.StrRefMut = Scratch.textMut(scratch);
+	const _textShared: std.StrRef = _textMut;
+	// @ts-expect-error ReadonlyBytes (&[u8]) is not BytesRefMut (&mut [u8])
+	const _badBytesMut: std.BytesRefMut = _bytesShared;
+	// @ts-expect-error StrRef (&str) is not StrRefMut (&mut str)
+	const _badTextMut: std.StrRefMut = _textShared;
+
 	// Borrowed `&Bytes` returns `ReadonlyBytes` directly (no `Ref<Bytes>` wrapper).
 	const _payload: std.ReadonlyBytes = Message.payloadGet(msg);
 	const _payloadHead: std.ReadonlyBytes = api.head(_payload, 2);
@@ -197,6 +209,9 @@ export function readonlyBytes(
 	const _badPayload: Uint8Array = Message.payloadGet(msg);
 
 	void [
+		_textShared,
+		_badBytesMut,
+		_badTextMut,
 		_len,
 		_at,
 		_copy1,

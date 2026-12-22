@@ -2668,6 +2668,43 @@ extension ShelfRef where Self: ~Copyable {
 public struct Shelf: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ label: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Shelf
 }
+public protocol ScratchRef: ~Copyable {
+	func _withScratch<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Scratch_ref) throws -> R) throws -> R
+}
+public protocol ScratchRefMut: ScratchRef, ~Copyable {
+	mutating func _withScratchMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Scratch_mut) throws -> R) throws -> R
+}
+extension Scratch: ScratchRefMut {
+	@inlinable public func _withScratch<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Scratch_ref) throws -> R) throws -> R
+	@inlinable public func _withScratchMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Scratch_mut) throws -> R) throws -> R
+}
+extension Ref: ScratchRef where T == Scratch {
+	@inlinable public func _withScratch<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Scratch_ref) throws -> R) throws -> R
+}
+extension RefMut: ScratchRef, ScratchRefMut where T == Scratch {
+	@inlinable public func _withScratch<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Scratch_ref) throws -> R) throws -> R
+	@inlinable public mutating func _withScratchMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Scratch_mut) throws -> R) throws -> R
+}
+extension ScratchRef where Self: ~Copyable {}
+extension ScratchRefMut where Self: ~Copyable {}
+extension ScratchRefMut where Self: ~Copyable {
+	@inlinable public mutating func bytesMut() throws(CheckError) -> RefMut<RustSliceU8>
+}
+extension ScratchRefMut where Self: ~Copyable {
+	@inlinable public mutating func textMut() throws(CheckError) -> RefMut<RustStr>
+}
+extension ScratchRefMut where Self: ~Copyable {
+	@inlinable public mutating func partsMut() throws(CheckError) -> (RefMut<RustSliceU8>?, RefMut<RustStr>?)
+}
+extension ScratchRefMut where Self: ~Copyable {
+	@inlinable public mutating func bytesPast(_ mark: borrowing Ref<RustStr>) throws(CheckError) -> RefMut<RustSliceU8>
+}
+extension ScratchRefMut where Self: ~Copyable {
+	@inlinable public mutating func textPast(_ mark: borrowing Ref<RustStr>) throws(CheckError) -> RefMut<RustStr>?
+}
+public struct Scratch: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Scratch
+}
 public protocol LeafRef: ~Copyable {
 	func _withLeaf<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Leaf_ref) throws -> R) throws -> R
 }

@@ -9,7 +9,19 @@ class BorrowedStr internal constructor(ptr: Long, len: Long, node: Long, epoch: 
 	override fun toString(): String
 	fun copy(): Str
 }
+class BorrowedStrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Str>(ptr, len, node, epoch, lenders) {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	fun copy(): Str
+}
 class BorrowedBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Bytes>(ptr, len, node, epoch, lenders) {
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	fun toByteArray(): ByteArray
+	fun copy(): Bytes
+}
+class BorrowedBytesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Bytes>(ptr, len, node, epoch, lenders) {
 	override fun equals(other: Any?): Boolean
 	override fun hashCode(): Int
 	fun toByteArray(): ByteArray
@@ -1432,6 +1444,22 @@ class Shelf internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: rust2.std.Str): api.Shelf
+	}
+}
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ScratchRef {}
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ScratchRefMut : ScratchRef {
+	fun bytesMut(): BorrowedBytesMut
+	fun textMut(): BorrowedStrMut
+	fun partsMut(): kotlin.Pair<BorrowedBytesMut?, BorrowedStrMut?>
+	fun bytesPast(mark: rust2.std.Str): rust2.std.Bytes
+	fun textPast(mark: rust2.std.Str): rust2.std.Str?
+}
+class BorrowedScratch internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Scratch>(ptr, len, node, epoch, lenders), ScratchRef {}
+class BorrowedScratchMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Scratch>(ptr, len, node, epoch, lenders), ScratchRefMut {}
+class Scratch internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, ScratchRefMut {
+	override fun close()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(text: rust2.std.Str): api.Scratch
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LeafRef {}

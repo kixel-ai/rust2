@@ -686,8 +686,13 @@ impl<'a> Surface<'a> {
 				let inner = self.value_ref_inner_t(ty, true);
 				format!("std.RefMut<{inner}>")
 			}
-			(Mutability::Mut, Lent::Bytes | Lent::Str) => {
-				unreachable!("Rust &mut [u8] and &mut str are not Lent::Bytes/Str")
+			(Mutability::Mut, Lent::Bytes) => {
+				self.uses_bytes_ref = true;
+				"std.BytesRefMut".to_string()
+			}
+			(Mutability::Mut, Lent::Str) => {
+				self.uses_str_ref = true;
+				"std.StrRefMut".to_string()
 			}
 		}
 	}

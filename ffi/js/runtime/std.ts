@@ -1320,6 +1320,17 @@ export interface StrRef extends Ref<str> {
 	asBytes(): ReadonlyBytes;
 }
 
+/** An exclusive Rust byte slice borrow `&mut [u8]`, readable and reborrowable as `ReadonlyBytes`. */
+export interface BytesRefMut extends ReadonlyBytes, SliceMut<Tagged<number, "u8">> {
+	readonly length: number;
+}
+
+/**
+ * An exclusive Rust text borrow `&mut str`, readable and reborrowable as `StrRef`. It lends no
+ * writable bytes, which must stay UTF-8.
+ */
+export interface StrRefMut extends StrRef, RefMut<str> {}
+
 /** A `Ref<T>` backed by a Rust-owned value node, which `[Symbol.dispose]` frees. */
 export interface OwnedRef<out T> extends Ref<T>, Disposable {}
 /** A `RefMut<T>` backed by a Rust-owned value node, which `[Symbol.dispose]` frees. */

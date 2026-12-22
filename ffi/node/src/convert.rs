@@ -48,6 +48,7 @@ impl Gen<'_> {
 	pub(super) fn back(&self, b: &Back, e: &str, keep: &str) -> String {
 		let tag = self.ref_tag(&b.lent);
 		let raw = match b.lent {
+			_ if b.m == Mutability::Mut => "",
 			Lent::Bytes => ".raw",
 			Lent::Str => ".bytes.raw",
 			_ => "",

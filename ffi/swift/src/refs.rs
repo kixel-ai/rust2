@@ -25,7 +25,8 @@ impl Gen<'_> {
 			return if back.optional { format!("{ty}?") } else { ty };
 		};
 		let raw = match (&back.lent, back.m) {
-			(Lent::Str, _) => format!("{e}.bytes.raw"),
+			(Lent::Str, Mutability::Not) => format!("{e}.bytes.raw"),
+			(Lent::Str, Mutability::Mut) => format!("{e}.shared.bytes.raw"),
 			(_, Mutability::Mut) => format!("{e}.shared.raw"),
 			_ => format!("{e}.raw"),
 		};

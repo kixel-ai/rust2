@@ -381,6 +381,16 @@ namespace api {
 		RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> tuck(::api::Leaf first, ::api::Leaf second) const RUST2_FFI_LIFETIMEBOUND;
 		RUST2_FFI_CALLABLE ::rs::ref<::api::Book> titled(::rs::ref<::api::values::str> title) const RUST2_FFI_LIFETIMEBOUND;
 	};
+	class RUST2_FFI_CONSUMABLE Scratch {
+		RUST2_FFI_UNCONSUMED Scratch(Scratch &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Scratch &operator=(Scratch &&other) noexcept = default;
+		static ::api::Scratch new_(::rs::argument<::api::values::str, ::rs::view> text);
+		RUST2_FFI_CALLABLE ::rs::ref_mut<::api::values::slice_u8> bytes_mut() RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref_mut<::api::values::str> text_mut() RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::std::tuple<::std::optional<::rs::ref_mut<::api::values::slice_u8>>, ::std::optional<::rs::ref_mut<::api::values::str>>> parts_mut() RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::rs::ref_mut<::api::values::slice_u8> bytes_past(::rs::ref<::api::values::str> mark) RUST2_FFI_LIFETIMEBOUND;
+		RUST2_FFI_CALLABLE ::std::optional<::rs::ref_mut<::api::values::str>> text_past(::rs::ref<::api::values::str> mark) RUST2_FFI_LIFETIMEBOUND;
+	};
 	class RUST2_FFI_CONSUMABLE Leaf {
 		RUST2_FFI_UNCONSUMED Leaf(Leaf &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Leaf &operator=(Leaf &&other) noexcept = default;
@@ -3174,6 +3184,19 @@ namespace rs::detail {
 		void add(::api::Book book);
 		::rs::ref_mut<::api::Book> book_mut(::std::uint32_t at);
 	};
+	template <> struct ref_proxy<::api::Scratch> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+	};
+	template <> struct ref_mut_proxy<::api::Scratch> : ref_proxy<::api::Scratch> {
+		using ref_proxy<::api::Scratch>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+		::rs::ref_mut<::api::values::slice_u8> bytes_mut();
+		::rs::ref_mut<::api::values::str> text_mut();
+		::std::tuple<::std::optional<::rs::ref_mut<::api::values::slice_u8>>, ::std::optional<::rs::ref_mut<::api::values::str>>> parts_mut();
+		::rs::ref_mut<::api::values::slice_u8> bytes_past(::rs::ref<::api::values::str> mark);
+		::std::optional<::rs::ref_mut<::api::values::str>> text_past(::rs::ref<::api::values::str> mark);
+	};
 	template <> struct ref_proxy<::api::Satchel> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
@@ -4057,6 +4080,8 @@ extern "C" ::std_ref api_Tag_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Tag_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Shelf_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Shelf_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Scratch_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Scratch_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Leaf_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Leaf_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Satchel_lend_ref(::std_ref, ::std_status *);
@@ -4388,6 +4413,7 @@ namespace api {
 	class Holder;
 	class Tag;
 	class Shelf;
+	class Scratch;
 	class Leaf;
 	class Satchel;
 	class KeyIndex;
