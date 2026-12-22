@@ -1,11 +1,14 @@
 //! The runtime the Python glue's extension functions share: the conversions between
-//! Python's values and the C ABI's, the handles objects own, and the queue a future's
-//! and a waker's wakes reach the event loop through.
+//! Python's values and Rust's, the handles objects own, and the queue a future's and a
+//! waker's wakes reach the event loop through.
 //!
 //! A thread is attached while it may touch Python: it holds the GIL, as a call from Python
-//! does. The glue is attached only while it touches Python: it detaches around each call
-//! into the C ABI, so Rust may call Python back from any thread, as a lent closure or a
-//! trait method, while the caller waits. A wake never attaches: it queues a token and writes a byte to a
+//! does. The glue is attached only while it touches Python: it parses a call's arguments
+//! attached, detaches for the call itself, with every check and move of its arguments, so
+//! Rust may call Python back from any thread, as a lent closure or a trait method, while the
+//! caller waits, and makes what it returned Python's attached again. No code of the API runs
+//! attached but what `CallClass` proves waits on nothing: a value parsed or returned is
+//! moved, never cloned, compared, or dropped. A wake never attaches: it queues a token and writes a byte to a
 //! socket the event loop reads, and the loop does the rest. A wake on the loop's own
 //! thread, during a call, writes nothing: the call schedules the loop's dispatch once it
 //! returns.
@@ -147,46 +150,191 @@ pub fn wrap(f: impl FnOnce() -> R<Obj>) -> *mut PyObject {
 	}
 }
 
-/// The `n` arguments of a fast call of `name`.
-///
-/// # Safety
-/// `args` points at `nargs` live objects.
-pub unsafe fn args<'a>(args: *mut *mut PyObject, nargs: Py_ssize_t, n: usize, name: &str) -> R<&'a [*mut PyObject]> {
-	if nargs as usize != n {
-		return type_error(&format!("{name}() takes {n} arguments ({nargs} given)"));
-	}
-	match n {
-		0 => Ok(&[]),
-		// SAFETY: the caller's contract.
-		n => Ok(unsafe { std::slice::from_raw_parts(args, n) }),
+/// What a call may do while other threads wait on the GIL, as rust2-ffi's `CallClass` says.
+#[derive(Clone, Copy)]
+pub enum Region {
+	/// Anything, so it is made detached.
+	Open,
+	/// Wait, but call nothing of Python's.
+	Quiet,
+	/// Neither, so it keeps the GIL.
+	Bounded,
+}
+
+/// A function Python calls.
+pub struct Call {
+	/// Its Python name, which a wrong call's error and a failed check's name it by.
+	pub name: &'static str,
+	/// Its parameters' names, in order after its `self` if it is a method.
+	pub names: &'static [&'static str],
+	pub region: Region,
+}
+
+/// The arguments of a call, one for each of its [`Call::names`], live until it returns.
+pub struct Args {
+	/// Its `self`, if it is a method.
+	pub this: *mut PyObject,
+	args: *const *mut PyObject,
+}
+
+impl Args {
+	/// Argument `n`, after any `self`.
+	///
+	/// # Safety
+	/// The call has more than `n` parameters.
+	#[inline(always)]
+	pub unsafe fn at(&self, n: usize) -> *mut PyObject {
+		// SAFETY: the caller's contract; [`entered`] counted them.
+		unsafe { *self.args.add(n) }
 	}
 }
 
-/// The arguments of a call of `name`, a function Python calls directly whose parameters
-/// are `names`, in their order after `this`, its `self` if it is a method: `n`
-/// positional ones at `a`, then one for each name in `kw`. A wrong call raises as Python
-/// raises for a `def` with these parameters.
+/// Run `then` with the arguments of a call of the function `of` describes: `n` positional
+/// ones at `a`, then one for each name in `kw`. A wrong call raises as Python raises for a
+/// `def` with these parameters.
 ///
 /// # Safety
-/// `a` points at `n` live objects, then one for each name in `kw`, a tuple of `str` or
-/// null.
-pub unsafe fn params<const N: usize>(
-	this: Option<*mut PyObject>,
+/// `a` points at `n` live objects, then one for each name in `kw`, a tuple of `str` or null.
+#[inline]
+pub unsafe fn entered(
+	of: &'static Call,
+	this: *mut PyObject,
 	a: *const *mut PyObject,
 	n: Py_ssize_t,
 	kw: *mut PyObject,
-	names: &[&str],
-	name: &str,
-) -> R<[*mut PyObject; N]> {
-	let mut out = [null_mut(); N];
-	let skip = match this {
-		Some(this) => {
-			out[0] = this;
-			1
+	then: impl FnOnce(&Args) -> R<Obj>,
+) -> *mut PyObject {
+	let mut out: Vec<*mut PyObject>;
+	let mut args = a;
+	// Every argument by position, as most calls pass them, is read where the caller put it.
+	if !kw.is_null() || n as usize != of.names.len() {
+		out = vec![null_mut(); of.names.len()];
+		// SAFETY: the caller's contract.
+		if unsafe { named(&mut out, usize::from(!this.is_null()), a, n as usize, kw, of) }.is_err() {
+			return null_mut();
 		}
-		None => 0,
-	};
-	let n = n as usize;
+		args = out.as_ptr();
+	}
+	match then(&Args { this, args }) {
+		Ok(obj) => obj.into_ptr(),
+		Err(Raised) => null_mut(),
+	}
+}
+
+/// Make a call of the function `of` describes, which every extension function that passes and
+/// returns the same types shares: `parse` reads its arguments, holding in a [`Held`] what the
+/// call must outlive; `body` makes the call, or fails a check, having moved nothing; and
+/// `lower` makes the result Python's.
+///
+/// # Safety
+/// As [`entered`]'s.
+#[allow(improper_ctypes_definitions, reason = "only the glue calls it: `C` so no panic leaves it")]
+pub unsafe extern "C" fn run<A, T>(
+	of: &'static Call,
+	this: *mut PyObject,
+	a: *const *mut PyObject,
+	n: Py_ssize_t,
+	kw: *mut PyObject,
+	parse: fn(&Args, &mut Held) -> R<A>,
+	body: fn(A, &'static str) -> Result<T, rt::Status>,
+	lower: fn(T, &Args) -> R<Obj>,
+) -> *mut PyObject {
+	// SAFETY: the caller's contract.
+	unsafe {
+		entered(of, this, a, n, kw, |args| {
+			let mut held = Held::default();
+			let parsed = parse(args, &mut held)?;
+			let detached = enter(of.region, held.indirect);
+			let result = body(parsed, of.name);
+			detached.leave();
+			match result {
+				Ok(result) => lower(result, args),
+				Err(status) => Err(failed(status, of.name)),
+			}
+		})
+	}
+}
+
+/// [`run`], of one whose `body` makes a future of a `T`, which `finish`, given it, ends:
+/// polled at once unless `eager`, as [`start`] says.
+///
+/// # Safety
+/// As [`entered`]'s, and `body` returns a new future that `finish` ends.
+#[allow(improper_ctypes_definitions, reason = "as `run`")]
+pub unsafe extern "C" fn spawn<A, T>(
+	of: &'static Call,
+	this: *mut PyObject,
+	a: *const *mut PyObject,
+	n: Py_ssize_t,
+	kw: *mut PyObject,
+	parse: fn(&Args, &mut Held) -> R<A>,
+	body: fn(A, &'static str, Finish<T>) -> Result<*mut rt::Future, rt::Status>,
+	lower: fn(T) -> R<Obj>,
+	eager: bool,
+) -> *mut PyObject {
+	// SAFETY: the caller's contract.
+	unsafe {
+		entered(of, this, a, n, kw, |args| {
+			let mut held = Held::default();
+			let parsed = parse(args, &mut held)?;
+			let detached = enter(of.region, held.indirect);
+			let result = body(parsed, of.name, finish::<T>);
+			detached.leave();
+			match result {
+				Ok(raw) => start(raw, lower, of.name, held, eager),
+				Err(status) => Err(failed(status, of.name)),
+			}
+		})
+	}
+}
+
+/// A call into the API being made, detached or not: a panic of it aborts here, so nothing
+/// unwinds past it unattached.
+#[must_use]
+struct Entered(Option<Detached>);
+
+/// Enter a call of `region`, one of whose borrows is `indirect`, whose check the region does
+/// not cover.
+#[inline(never)]
+fn enter(region: Region, indirect: bool) -> Entered {
+	Entered(match region {
+		// One the build runs the proven bodies of.
+		Region::Bounded if crate::PROVEN && !indirect => None,
+		Region::Quiet => Some(Detached::new(!indirect)),
+		Region::Open | Region::Bounded => Some(Detached::new(false)),
+	})
+}
+
+impl Entered {
+	#[inline(never)]
+	fn leave(mut self) {
+		if let Some(detached) = self.0.take() {
+			detached.attach();
+		}
+		std::mem::forget(self);
+	}
+}
+
+impl Drop for Entered {
+	#[cold]
+	#[inline(never)]
+	fn drop(&mut self) {
+		std::process::abort();
+	}
+}
+
+/// [`entered`]'s arguments into `out`, after a method's `self`, `skip` of them.
+#[cold]
+#[inline(never)]
+unsafe fn named(
+	out: &mut [*mut PyObject],
+	skip: usize,
+	a: *const *mut PyObject,
+	n: usize,
+	kw: *mut PyObject,
+	of: &Call,
+) -> R<()> {
+	let Call { name, names, .. } = of;
 	if n > names.len() {
 		let (takes, given) = (names.len() + skip, n + skip);
 		let s = if takes == 1 { "" } else { "s" };
@@ -196,7 +344,7 @@ pub unsafe fn params<const N: usize>(
 	// SAFETY: the caller's contract; `a` may be null when it points at nothing.
 	unsafe {
 		if n != 0 {
-			out[skip..skip + n].copy_from_slice(std::slice::from_raw_parts(a, n));
+			out[..n].copy_from_slice(std::slice::from_raw_parts(a, n));
 		}
 		if !kw.is_null() {
 			for k in 0..PyTuple_Size(kw) {
@@ -210,16 +358,16 @@ pub unsafe fn params<const N: usize>(
 				let Some(p) = names.iter().position(|name| *name == key) else {
 					return type_error(&format!("{name}() got an unexpected keyword argument '{key}'"));
 				};
-				if !out[skip + p].is_null() {
+				if !out[p].is_null() {
 					return type_error(&format!("{name}() got multiple values for argument '{key}'"));
 				}
-				out[skip + p] = *a.add(n + k as usize);
+				out[p] = *a.add(n + k as usize);
 			}
 		}
 	}
 	let missing: Vec<String> = names
 		.iter()
-		.zip(&out[skip..])
+		.zip(out.iter())
 		.filter(|(_, arg)| arg.is_null())
 		.map(|(name, _)| format!("'{name}'"))
 		.collect();
@@ -234,46 +382,62 @@ pub unsafe fn params<const N: usize>(
 			missing.len()
 		));
 	}
-	Ok(out)
+	Ok(())
 }
 
-/// Call into the C ABI detached, the GIL released, so Rust may call Python back from any
+/// Call into the API detached, the GIL released, so Rust may call Python back from any
 /// thread while this one waits, then resume what it woke on this thread's loop.
+#[inline]
 pub fn call<T>(f: impl FnOnce() -> T) -> T {
-	detached(false, f)
-}
-
-/// Callback-free calls still release the GIL, but cannot wake a waiter inline.
-pub fn detached<T>(no_foreign_callback: bool, f: impl FnOnce() -> T) -> T {
-	// A call inside another keeps its loop: none starts on a thread one runs on.
-	let outer = RUNNING.get();
-	if !(crate::PROVEN && no_foreign_callback)
-		&& outer == 0
-		&& WAITS.with_borrow(|waits| waits.as_ref().is_some_and(|w| w.load(Ordering::Relaxed) != 0))
-	{
-		RUNNING.set(waited_loop());
-	}
-	// SAFETY: this thread is attached, and touches no Python object until it attaches again.
-	let state = unsafe { PyEval_SaveThread() };
+	let detached = enter(Region::Open, false);
 	let result = f();
-	// SAFETY: released just above.
-	unsafe { PyEval_RestoreThread(state) };
-	RUNNING.set(outer);
-	// First, as a drain it queues at once may be one to resume.
-	if rt::Thread::made() {
-		drains();
-	}
-	if !RESUMES.with_borrow(Vec::is_empty) {
-		resume();
-	}
+	detached.leave();
 	result
 }
 
+/// This thread while a call into the API runs.
+struct Detached {
+	state: *mut PyThreadState,
+	/// The loop an outer call runs on, as [`RUNNING`] held it.
+	outer: usize,
+}
+
+impl Detached {
+	/// Detach. Out of line, as [`Self::attach`] is, so an extension function carries only the
+	/// two calls.
+	#[inline(never)]
+	fn new(no_foreign_callback: bool) -> Self {
+		// A call inside another keeps its loop: none starts on a thread one runs on.
+		let outer = RUNNING.get();
+		if !(crate::PROVEN && no_foreign_callback)
+			&& outer == 0
+			&& WAITS.with_borrow(|waits| waits.as_ref().is_some_and(|w| w.load(Ordering::Relaxed) != 0))
+		{
+			RUNNING.set(waited_loop());
+		}
+		// SAFETY: this thread is attached, and touches no Python object until it attaches again.
+		let state = unsafe { PyEval_SaveThread() };
+		Self { state, outer }
+	}
+
+	#[inline(never)]
+	fn attach(self) {
+		// SAFETY: `new` released it on this thread.
+		unsafe { PyEval_RestoreThread(self.state) };
+		RUNNING.set(self.outer);
+		// First, as a drain it queues at once may be one to resume.
+		if rt::Thread::made() {
+			drains();
+		}
+		if !RESUMES.with_borrow(Vec::is_empty) {
+			resume();
+		}
+	}
+}
+
 /// The event loop running here, forgetting what waited once none runs: [`call`]'s branch for
-/// a thread something waits on a loop from, kept out of line so every extension function
-/// that inlines `call` doesn't carry it (3.4% of the extension's code).
+/// a thread something waits on a loop from.
 #[cold]
-#[inline(never)]
 fn waited_loop() -> usize {
 	let running = running_loop();
 	if running == 0 {
@@ -281,17 +445,6 @@ fn waited_loop() -> usize {
 		WAITS.take();
 	}
 	running
-}
-
-/// Make a call `CallClass::bounded` proves, attached, keeping any GIL, which nothing in it
-/// waits on, when the build runs the bodies the proof saw and each borrow is `direct`, whose
-/// check it covers; else as [`call`] makes any other.
-#[inline]
-pub fn bounded<T>(direct: bool, f: impl FnOnce() -> T) -> T {
-	match crate::PROVEN && direct {
-		true => f(),
-		false => call(f),
-	}
 }
 
 /// The token of a drain, which no future or `Waker` takes.
@@ -460,117 +613,133 @@ impl Key {
 	}
 }
 
-/// What a call borrows from Python until it returns: the objects and copies whose memory
-/// it reads, the lent handles it holds, and what it gives Rust, taken back if the call
-/// never happens.
+/// What a call holds of its arguments until it returns: a reference to each object nested in
+/// one, whose handle it reads, and each lent handle and borrow, whose lend outlives it. Inline,
+/// as a call holds few, so holding one allocates nothing.
 #[derive(Default)]
-pub struct Scope {
-	keep: Vec<Obj>,
-	arrays: Vec<Box<dyn std::any::Any>>,
-	/// The lent handles held. Inline, as a call holds few, so holding one allocates nothing.
-	held: smallvec::SmallVec<[Obj; 4]>,
-	/// The objects Rust lends a callback, ended once it returns.
-	lent: Vec<Obj>,
-	/// Python implementations and wakers given to Rust, taken back unless the call
-	/// happens.
-	given: Vec<Obj>,
-	nodes: Vec<rt::Waker>,
-	/// Awaitables given to Rust, freed unless the call happens.
-	futures: Vec<rt::ForeignFuture>,
-	/// Buffers handed to Rust, which takes them, freed unless the call happens.
-	bufs: Vec<rt::Buf>,
+pub struct Held {
+	holds: std::mem::ManuallyDrop<smallvec::SmallVec<[Hold; 2]>>,
+	/// Whether a borrow the call passes costs more to check than an owned handle does, as
+	/// `rt::Ref::is_direct` says.
+	indirect: bool,
 }
 
-impl Scope {
-	/// Keep `obj` until the call returns, returning it borrowed.
-	pub fn keep(&mut self, obj: Obj) -> *mut PyObject {
+impl Drop for Held {
+	#[inline]
+	fn drop(&mut self) {
+		// `started` may have emptied a list that spilled to the heap.
+		if !self.holds.is_empty() || self.holds.spilled() {
+			// SAFETY: once, as it drops.
+			unsafe { release_all(&mut self.holds) };
+		}
+	}
+}
+
+/// Drop `holds`, out of line, as most calls hold nothing.
+///
+/// # Safety
+/// Nothing uses it again.
+#[inline(never)]
+unsafe fn release_all(holds: &mut std::mem::ManuallyDrop<smallvec::SmallVec<[Hold; 2]>>) {
+	// SAFETY: the caller's contract.
+	unsafe { std::mem::ManuallyDrop::drop(holds) };
+}
+
+struct Hold {
+	obj: Obj,
+	/// Whether `obj` is a `Holdable` whose lend this holds.
+	lent: bool,
+}
+
+impl Held {
+	/// Keep `obj`, an object nested in an argument, returning it borrowed.
+	fn keep(&mut self, obj: Obj) -> *mut PyObject {
 		let ptr = obj.ptr();
-		self.keep.push(obj);
+		self.holds.push(Hold { obj, lent: false });
 		ptr
 	}
 
-	/// Note that the call happened: what it was given is Rust's.
-	pub fn done(&mut self) {
-		self.given();
-	}
-
-	/// Raise for the call of `what` unless its `status` is zero: a run-time check failed,
-	/// so Rust moved nothing out, though it took and dropped what it was given.
-	pub fn status(&mut self, status: i32, what: &str) -> R<()> {
-		if status == 0 {
-			return Ok(());
+	/// Hold `obj` too, unless what lent it ended.
+	///
+	/// # Safety
+	/// `obj` is live, and of a class that subclasses `Object` or `Ref`.
+	unsafe fn lend(&mut self, obj: *mut PyObject) -> R<()> {
+		// SAFETY: the caller's contract. Each field is read through the pointer, as `weakref`
+		// may write the weak list beside them meanwhile.
+		unsafe {
+			let head = holdable(obj);
+			if !(*head).lend.hold() {
+				return value_error(&format!("{} is closed", type_name(ty((*head).index))));
+			}
+			let obj = Obj::borrowed(obj);
+			self.holds.push(Hold { obj, lent: true });
 		}
-		self.given();
-		check_status(status, what)
-	}
-
-	/// Note that what the call was given is Rust's.
-	fn given(&mut self) {
-		while let Some(given) = self.given.pop() {
-			given.into_ptr();
-		}
-		self.nodes.clear();
-		self.futures.clear();
-		self.bufs.clear();
-	}
-
-	/// The handles held, which a future keeps until it ends.
-	pub fn take_held(&mut self) -> Vec<Obj> {
-		self.held.drain(..).collect()
+		Ok(())
 	}
 }
 
-/// Raise for `what` unless its `status` is zero, as [`Scope::status`] does: a poll's.
-pub fn check_status(status: i32, what: &str) -> R<()> {
-	if status == 0 {
-		return Ok(());
+impl Drop for Hold {
+	fn drop(&mut self) {
+		if self.lent {
+			// SAFETY: a lent object this holds.
+			unsafe { aside(|| release(self.obj.ptr())) };
+		}
 	}
-	let mut message = format!("{what}: {}", rt::Status::text(status).to_string_lossy());
-	if let Some(holder) = super::holder() {
-		message = format!("{message} by {holder}");
+}
+
+/// The objects Rust lends a callback, each ended once the callback returns.
+#[derive(Default)]
+pub struct Lends(smallvec::SmallVec<[Obj; 2]>);
+
+impl Drop for Lends {
+	fn drop(&mut self) {
+		for lent in &self.0 {
+			// SAFETY: an object [`lent_ref`] made.
+			unsafe { end(lent.ptr()) };
+		}
+	}
+}
+
+/// Raise the `status` a check of the call of `what` failed with: Rust moved nothing out.
+#[cold]
+#[inline(never)]
+fn failed(status: rt::Status, what: &str) -> Raised {
+	let mut message = format!("{what}: {}", status.message());
+	if let Some(holder) = status.holder() {
+		message = format!("{message} by {}", holder.to_string_lossy());
 	}
 	// A value moved out or outlived is as a closed one, and any other check is a misuse.
 	// SAFETY: static exception types.
-	let exc = match rt::Status::of(status) {
-		Some(rt::Status::Moved | rt::Status::Outlived) => unsafe { PyExc_ValueError },
+	let exc = match status {
+		rt::Status::Moved | rt::Status::Outlived => unsafe { PyExc_ValueError },
 		_ => unsafe { PyExc_RuntimeError },
 	};
-	raise(exc, &message)
+	match raise::<()>(exc, &message) {
+		Ok(()) => unreachable!("raised"),
+		Err(raised) => raised,
+	}
 }
 
-// Popping rather than draining, as each call drops a scope whose lists are mostly empty.
-impl Drop for Scope {
-	fn drop(&mut self) {
-		while let Some(buf) = self.bufs.pop() {
-			// SAFETY: a buffer the call never took.
-			unsafe { buf.free() };
-		}
-		while let Some(waker) = self.nodes.pop() {
-			// SAFETY: a waker the call never took.
-			unsafe { waker.release() };
-		}
-		if !self.futures.is_empty() {
-			// SAFETY: the thread is attached. The exception that failed the call is kept aside
-			// while the frees run Python, and put back after.
-			unsafe {
-				let (mut kind, mut value, mut trace) = (null_mut(), null_mut(), null_mut());
-				PyErr_Fetch(&mut kind, &mut value, &mut trace);
-				while let Some(future) = self.futures.pop() {
-					// An awaitable the call never took, so a supplied future the caller still owns.
-					pollable_discard(future.data);
-				}
-				PyErr_Restore(kind, value, trace);
-			}
-		}
-		while let Some(lent) = self.lent.pop() {
-			// SAFETY: an object [`lent`] or [`lent_ref`] made.
-			unsafe { end(lent.ptr()) };
-		}
-		while let Some(held) = self.held.pop() {
-			// SAFETY: a handle this scope holds.
-			unsafe { release(held.ptr()) };
-		}
+/// Run `f` with the exception set, if one is, kept aside while it may run Python, and put back
+/// after.
+///
+/// # Safety
+/// The thread is attached.
+unsafe fn aside(f: impl FnOnce()) {
+	// SAFETY: the caller's contract.
+	unsafe {
+		let (mut kind, mut value, mut trace) = (null_mut(), null_mut(), null_mut());
+		PyErr_Fetch(&mut kind, &mut value, &mut trace);
+		f();
+		PyErr_Restore(kind, value, trace);
 	}
+}
+
+/// A parameter a call only reads for its length: a value it parsed, or a borrow of one Rust
+/// holds.
+pub enum View<V, L> {
+	Value(V),
+	Loan(L),
 }
 
 /// What the generated Python registers: the classes, by the index the glue names each with,
@@ -578,6 +747,8 @@ impl Drop for Scope {
 struct Registry {
 	types: Box<[Obj]>,
 	members: Box<[OnceLock<Vec<(i64, Obj)>>]>,
+	/// Where each class of [`Fields`] keeps them.
+	layouts: Box<[OnceLock<Layout>]>,
 }
 
 // SAFETY: its objects live for the process, and only threads attached to the interpreter
@@ -635,6 +806,7 @@ unsafe extern "C" fn register(_: *mut PyObject, args: *mut *mut PyObject, nargs:
 			// SAFETY: each argument a live class.
 			types: args.iter().map(|&class| unsafe { Obj::borrowed(class) }).collect(),
 			members: args.iter().map(|_| OnceLock::new()).collect(),
+			layouts: args.iter().map(|_| OnceLock::new()).collect(),
 		}));
 		REGISTRY.store(std::ptr::from_ref(registry).cast_mut(), Ordering::Release);
 		// SAFETY: the thread is attached, and each member's index one `_register` was passed.
@@ -670,7 +842,7 @@ unsafe fn install(registry: &Registry) -> R<()> {
 						staticmethod = Some(Obj::new(PyObject_GetAttrString(builtins.ptr(), c"staticmethod".as_ptr()))?);
 					}
 					let wrap = staticmethod.as_ref().expect("just set").ptr();
-					(*class, def.ml_name, call_py(wrap, vec![f]).map_or(null_mut(), Obj::into_ptr))
+					(*class, def.ml_name, call_py(wrap, [f]).map_or(null_mut(), Obj::into_ptr))
 				}
 			};
 			let value = Obj::new(value)?;
@@ -727,9 +899,9 @@ fn type_name(class: *mut PyObject) -> String {
 	}
 }
 
-/// The value the `Mut` `obj` holds, which a call takes `&mut`, kept for the call.
-pub fn mut_value(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*mut PyObject> {
-	field(obj, index, &VALUE, s)
+/// The value the `Mut` `obj` holds, which a call takes `&mut`.
+pub fn mut_value(obj: *mut PyObject, index: usize) -> R<Obj> {
+	field(obj, index, &VALUE)
 }
 
 /// Write `value`, what a call left in a value it took `&mut`, back into the `Mut` `obj`.
@@ -742,11 +914,10 @@ pub fn set_mut(obj: *mut PyObject, value: R<Obj>) -> R<()> {
 	}
 }
 
-/// The attribute `key` of `obj`, kept for the call.
-pub fn attr(obj: *mut PyObject, key: &Key, s: &mut Scope) -> R<*mut PyObject> {
+/// The attribute `key` of `obj`.
+pub fn attr(obj: *mut PyObject, key: &Key) -> R<Obj> {
 	// SAFETY: the thread is attached, and `obj` is live.
-	let value = unsafe { Obj::new(PyObject_GetAttr(obj, key.get()?)) }?;
-	Ok(s.keep(value))
+	unsafe { Obj::new(PyObject_GetAttr(obj, key.get()?)) }
 }
 
 pub fn bool_in(obj: *mut PyObject) -> R<bool> {
@@ -791,28 +962,35 @@ pub fn int_in<T: TryFrom<i128>>(obj: *mut PyObject) -> R<T> {
 	T::try_from(value).or_else(|_| overflow_int::<T>())
 }
 
-/// A `NonZero<T>`'s integer, from the runtime's `NonZero`, as `int_in`: one made bypassing
-/// its constructor, which checks it, raises `ValueError` for a zero still.
-pub fn nonzero_in<T: TryFrom<i128> + Default + PartialEq>(obj: *mut PyObject) -> R<T> {
-	if !is(obj, T_NONZERO) {
-		return expected(obj, T_NONZERO);
-	}
-	let value = int_in::<T>(obj)?;
-	match value == T::default() {
-		true => value_error("a NonZero is zero"),
-		false => Ok(value),
+/// A `NonZero<T>`, from the runtime's `NonZero`, whose integer `read` reads: one made
+/// bypassing its constructor, which checks it, raises `ValueError` for a zero still.
+pub fn nonzero_in<T, N>(
+	obj: *mut PyObject,
+	read: fn(*mut PyObject) -> R<T>,
+	of: fn(T) -> Option<N>,
+) -> R<N> {
+	check(obj, T_NONZERO)?;
+	match of(read(obj)?) {
+		Some(value) => Ok(value),
+		None => value_error("a NonZero is zero"),
 	}
 }
 
 /// The runtime's `NonZero` of a nonzero `int` Rust returned, made by `int`'s own
 /// constructor, which skips `NonZero`'s Python `__new__`, whose check a `NonZero<T>` passes.
 pub fn nonzero_out(int: R<Obj>) -> R<Obj> {
-	let args = tuple(vec![int])?;
-	// SAFETY: the thread is attached; `int`'s `tp_new` takes a subclass and, as `int(x)`
+	subclassed(int, &raw mut PyLong_Type, T_NONZERO)
+}
+
+/// `value`, a `base`, as the class registered at `index`, which subclasses it, made by the
+/// base's own constructor, which copies it and skips the subclass's Python `__new__`.
+fn subclassed(value: R<Obj>, base: *mut PyTypeObject, index: usize) -> R<Obj> {
+	let args = tuple([value])?;
+	// SAFETY: the thread is attached; a builtin's `tp_new` takes a subclass and, as `int(x)`
 	// does, its arguments.
 	unsafe {
-		let new: newfunc = std::mem::transmute(PyType_GetSlot(&raw mut PyLong_Type, Py_tp_new));
-		Obj::new(new(ty(T_NONZERO).cast(), args.ptr(), null_mut()))
+		let new: newfunc = std::mem::transmute(PyType_GetSlot(base, Py_tp_new));
+		Obj::new(new(ty(index).cast(), args.ptr(), null_mut()))
 	}
 }
 
@@ -832,7 +1010,7 @@ pub fn uint_out(value: u64) -> R<Obj> {
 }
 
 /// A `u128`, from any `int` or object with `__index__` in its range.
-pub fn u128_in(obj: *mut PyObject) -> R<rt::U128> {
+pub fn u128_in(obj: *mut PyObject) -> R<u128> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		let index = Obj::new(PyNumber_Index(obj))?;
@@ -848,24 +1026,24 @@ pub fn u128_in(obj: *mut PyObject) -> R<rt::U128> {
 		if lo == u64::MAX && !PyErr_Occurred().is_null() {
 			return Err(Raised);
 		}
-		Ok(rt::U128 { lo, hi })
+		Ok(u128::from(hi) << 64 | u128::from(lo))
 	}
 }
 
-pub fn u128_out(value: rt::U128) -> R<Obj> {
-	let lo = uint_out(value.lo)?;
-	if value.hi == 0 {
+pub fn u128_out(value: u128) -> R<Obj> {
+	let (lo, hi) = (uint_out(value as u64)?, (value >> 64) as u64);
+	if hi == 0 {
 		return Ok(lo);
 	}
 	// SAFETY: the thread is attached, and each operand is live.
 	unsafe {
-		let high = Obj::new(PyNumber_Lshift(uint_out(value.hi)?.ptr(), uint_out(64)?.ptr()))?;
+		let high = Obj::new(PyNumber_Lshift(uint_out(hi)?.ptr(), uint_out(64)?.ptr()))?;
 		Obj::new(PyNumber_Or(high.ptr(), lo.ptr()))
 	}
 }
 
-/// An `i128`'s two's complement bits, from any `int` or object with `__index__` in its range.
-pub fn i128_in(obj: *mut PyObject) -> R<rt::U128> {
+/// An `i128`, from any `int` or object with `__index__` in its range.
+pub fn i128_in(obj: *mut PyObject) -> R<i128> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		let index = Obj::new(PyNumber_Index(obj))?;
@@ -885,45 +1063,38 @@ pub fn i128_in(obj: *mut PyObject) -> R<rt::U128> {
 		if lo == u64::MAX && !PyErr_Occurred().is_null() {
 			return Err(Raised);
 		}
-		Ok(rt::U128 { lo, hi: hi as u64 })
+		Ok(i128::from(hi) << 64 | i128::from(lo))
 	}
 }
 
-/// An `i128` of the two's complement bits `value`.
-pub fn i128_out(value: rt::U128) -> R<Obj> {
-	match value.hi as i64 {
-		0 => uint_out(value.lo),
-		-1 if (value.lo as i64) < 0 => int_out(value.lo as i64),
+pub fn i128_out(value: i128) -> R<Obj> {
+	let lo = value as u64;
+	match (value >> 64) as i64 {
+		0 => uint_out(lo),
+		-1 if (lo as i64) < 0 => int_out(lo as i64),
 		hi => {
 			// SAFETY: the thread is attached, and each operand is live; `|` of a negative
-			// int takes its two's complement, so the low bits are `lo`'s.
+			// int takes its two's complement, so the low bits are `lo`.
 			unsafe {
 				let high = Obj::new(PyNumber_Lshift(int_out(hi)?.ptr(), uint_out(64)?.ptr()))?;
-				Obj::new(PyNumber_Or(high.ptr(), uint_out(value.lo)?.ptr()))
+				Obj::new(PyNumber_Or(high.ptr(), uint_out(lo)?.ptr()))
 			}
 		}
 	}
 }
 
-/// A wide `NonZero`'s bits, which `bits` reads of `obj`, raising `TypeError` unless it is the
-/// runtime's `NonZero` and `ValueError` if they are zero.
-pub fn nonzero_wide(obj: *mut PyObject, bits: fn(*mut PyObject) -> R<rt::U128>) -> R<rt::U128> {
-	if !is(obj, T_NONZERO) {
-		return expected(obj, T_NONZERO);
-	}
-	let bits = bits(obj)?;
-	match bits.lo == 0 && bits.hi == 0 {
-		true => value_error("a NonZero is zero"),
-		false => Ok(bits),
-	}
+/// A `[T; N]`'s items, which `list` read, raising `ValueError` unless there are `N`.
+pub fn sized<T, const N: usize>(list: R<Vec<T>>) -> R<[T; N]> {
+	let list = counted(list, N)?;
+	Ok(<[T; N]>::try_from(list).unwrap_or_else(|_| unreachable!("just counted")))
 }
 
-/// A `[T; n]`'s items, which `list` read, raising `ValueError` unless there are `n`.
-pub fn sized<T>(list: R<rt::List<T>>, n: usize) -> R<rt::List<T>> {
+/// An array's `n` items, as [`sized`] checks them, which the call makes the array.
+pub fn counted<T>(list: R<Vec<T>>, n: usize) -> R<Vec<T>> {
 	let list = list?;
-	match list.len == n {
+	match list.len() == n {
 		true => Ok(list),
-		false => value_error(&format!("expected an array of {n} items, got {}", list.len)),
+		false => value_error(&format!("expected an array of {n} items, got {}", list.len())),
 	}
 }
 
@@ -980,71 +1151,53 @@ pub fn f32_out(value: f32) -> R<Obj> {
 
 /// A `char`, from the runtime's `Scalar`: one made bypassing its constructor, which checks
 /// it, raises still for what is not one Unicode scalar value.
-pub fn char_in(obj: *mut PyObject) -> R<u32> {
+pub fn char_in(obj: *mut PyObject) -> R<char> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		if !is(obj, T_SCALAR) || PyUnicode_GetLength(obj) != 1 {
 			return expected(obj, T_SCALAR);
 		}
-		let code = PyUnicode_ReadChar(obj, 0);
-		match char::from_u32(code) {
-			Some(_) => Ok(code),
+		match char::from_u32(PyUnicode_ReadChar(obj, 0)) {
+			Some(char) => Ok(char),
 			None => value_error("a surrogate is no Rust char"),
 		}
 	}
 }
 
-pub fn char_out(code: u32) -> R<Obj> {
+pub fn char_out(char: char) -> R<Obj> {
 	// SAFETY: the thread is attached.
-	let text = unsafe { Obj::new(PyUnicode_FromOrdinal(code as c_int)) }?;
-	of_str(text, T_SCALAR)
+	let text = unsafe { Obj::new(PyUnicode_FromOrdinal(u32::from(char) as c_int)) };
+	subclassed(text, &raw mut PyUnicode_Type, T_SCALAR)
 }
 
-/// `text` as the runtime's subclass of `str` registered at `index`, made by `str`'s own
-/// constructor, which skips the subclass's Python `__new__`, whose check Rust's text passes.
-fn of_str(text: Obj, index: usize) -> R<Obj> {
-	let args = tuple(vec![Ok(text)])?;
-	// SAFETY: the thread is attached; `str`'s `tp_new` takes a subclass and, as `str(text)`
-	// does, its arguments.
-	unsafe {
-		let new: newfunc = std::mem::transmute(PyType_GetSlot(&raw mut PyUnicode_Type, Py_tp_new));
-		Obj::new(new(ty(index).cast(), args.ptr(), null_mut()))
-	}
+/// The runtime's `Str`'s UTF-8, which Python caches in the string, so it lives as long as
+/// `obj`: the caller keeps `obj` for the call. CPython's UTF-8 of a `str` is UTF-8, raising
+/// for a lone surrogate in one made bypassing `Str`'s constructor, so nothing scans it.
+pub fn str_in<'a>(obj: *mut PyObject) -> R<&'a str> {
+	check(obj, T_STR)?;
+	utf8(obj)
 }
 
-/// A view of the runtime's `Str`'s UTF-8, which Python caches in the string, so it lives as
-/// long as `obj`: the caller keeps `obj` for the call. CPython's UTF-8 of a `str` is UTF-8,
-/// raising for a lone surrogate in one made bypassing `Str`'s constructor, so the glue reads
-/// it as text unchecked.
-pub fn str_in(obj: *mut PyObject) -> R<rt::Buf> {
-	if !is(obj, T_STR) {
-		return expected(obj, T_STR);
-	}
-	Ok(rt::Buf::text(utf8(obj)?))
+/// [`str_in`]'s text as Rust's own.
+pub fn string_in(obj: *mut PyObject) -> R<String> {
+	str_in(obj).map(str::to_owned)
 }
 
 static STATIC_VALUE: Key = Key::new(c"_value");
 
 /// Only the explicit wrappers opt in to permanent storage.
-pub fn static_str(obj: *mut PyObject, s: &mut Scope) -> R<rt::Buf> {
-	if !is(obj, T_STATIC_STR) {
-		return expected(obj, T_STATIC_STR);
-	}
-	str_in(attr(obj, &STATIC_VALUE, s)?)
+pub fn static_str(obj: *mut PyObject) -> R<String> {
+	string_in(field(obj, T_STATIC_STR, &STATIC_VALUE)?.ptr())
 }
 
-/// Keep the snapshot in scope while Rust borrows it.
-pub fn static_bytes(obj: *mut PyObject, s: &mut Scope) -> R<rt::Buf> {
-	if !is(obj, T_STATIC_BYTES) {
-		return expected(obj, T_STATIC_BYTES);
-	}
-	bytes_in(attr(obj, &STATIC_VALUE, s)?, s, false)
+pub fn static_bytes(obj: *mut PyObject) -> R<Vec<u8>> {
+	vec_in(field(obj, T_STATIC_BYTES, &STATIC_VALUE)?.ptr())
 }
 
-/// A view of any `str`'s UTF-8, as text an awaitable produces or raises, which Python hands
-/// back rather than passing to a call: the caller keeps `obj` for the view.
-pub fn text_in(obj: *mut PyObject) -> R<rt::Buf> {
-	Ok(rt::Buf::text(utf8(obj)?))
+/// Any `str`'s text, as an awaitable produces or raises and a closure returns, which Python
+/// hands back rather than passing to a call.
+pub fn text_in(obj: *mut PyObject) -> R<String> {
+	utf8(obj).map(str::to_owned)
 }
 
 /// A `str`'s UTF-8, of any `str`, as the runtime reads a socket address's host or an
@@ -1066,48 +1219,47 @@ fn utf8<'a>(obj: *mut PyObject) -> R<&'a str> {
 	}
 }
 
-/// The runtime's `Str` of a buffer of UTF-8 Rust returned, freeing it.
-pub fn str_out(buf: rt::Buf) -> R<Obj> {
-	// SAFETY: a buffer Rust returned, freed once copied.
-	let text = unsafe {
-		let text = Obj::new(PyUnicode_FromStringAndSize(buf.ptr.cast(), buf.len as Py_ssize_t));
-		buf.free();
-		text
-	}?;
-	of_str(text, T_STR)
+/// The runtime's `Str` of `text`.
+pub fn str_out(text: &str) -> R<Obj> {
+	subclassed(text_out(text), &raw mut PyUnicode_Type, T_STR)
 }
 
-/// A `str` of a buffer of UTF-8 Rust returned, freeing it: text Python reads alone, as an
-/// object's `__str__` and `__repr__` are.
-pub fn text_out(buf: rt::Buf) -> R<Obj> {
-	// SAFETY: a buffer Rust returned, freed once copied.
-	unsafe {
-		let str = Obj::new(PyUnicode_FromStringAndSize(buf.ptr.cast(), buf.len as Py_ssize_t));
-		buf.free();
-		str
+/// A `str` of `text`: text Python reads alone, as an object's `__str__` and `__repr__` are.
+pub fn text_out(text: &str) -> R<Obj> {
+	// SAFETY: the thread is attached.
+	unsafe { Obj::new(PyUnicode_FromStringAndSize(text.as_ptr().cast(), text.len() as Py_ssize_t)) }
+}
+
+/// Bytes a call reads: in place where nothing changes them, as another thread could write
+/// any other buffer while the call runs without the GIL.
+pub enum BytesIn<'a> {
+	/// A `bytes`', which the caller keeps for the call.
+	Borrowed(&'a [u8]),
+	/// Rust's own, shared, since releasing the view of them mid-call could free them.
+	Shared(bytes::Bytes),
+	/// A copy of any other buffer's.
+	Copied(Vec<u8>),
+}
+
+impl std::ops::Deref for BytesIn<'_> {
+	type Target = [u8];
+
+	fn deref(&self) -> &[u8] {
+		match self {
+			Self::Borrowed(bytes) => bytes,
+			Self::Shared(bytes) => bytes,
+			Self::Copied(bytes) => bytes,
+		}
 	}
 }
 
 /// The bytes of `bytes`, or of a `memoryview` of Rust's, read in place, or of any other
-/// object with the buffer protocol, such as a `bytearray`, copied: the call runs without
-/// the GIL, so another thread could write storage that is not immutable while Rust reads
-/// it. Where Rust takes the buffer, `take`, Rust's bytes cross shared and a copy crosses
-/// as Rust's own, so neither is copied again.
-pub fn bytes_in(obj: *mut PyObject, s: &mut Scope, take: bool) -> R<rt::Buf> {
+/// object with the buffer protocol, such as a `bytearray`, copied.
+pub fn bytes_in<'a>(obj: *mut PyObject) -> R<BytesIn<'a>> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		if PyBytes_Check(obj) != 0 {
-			let mut ptr: *mut c_char = null_mut();
-			let mut len = 0;
-			if PyBytes_AsStringAndSize(obj, &mut ptr, &mut len) != 0 {
-				return Err(Raised);
-			}
-			// A `bytes` never changes, and the caller keeps it for the call.
-			return Ok(rt::Buf {
-				ptr: ptr.cast_const().cast(),
-				len: len as usize,
-				owner: null_mut(),
-			});
+			return Ok(BytesIn::Borrowed(bytes_of_py(obj)?));
 		}
 		// SAFETY: `Py_buffer` is plain data, which the call fills. Its format, which a
 		// `memoryview` passes on, marks Rust's bytes.
@@ -1115,50 +1267,52 @@ pub fn bytes_in(obj: *mut PyObject, s: &mut Scope, take: bool) -> R<rt::Buf> {
 		if PyObject_GetBuffer(obj, &mut view, PyBUF_FORMAT | PyBUF_ND) != 0 {
 			return Err(Raised);
 		}
-		let ptr = view.buf.cast_const().cast::<u8>();
-		let len = view.len as usize;
-		let buf = match (std::ptr::eq(view.format, RUST_FORMAT.as_ptr()), take) {
-			// Rust's, which never change, read in place: a second owner of them kept for
-			// the call, since releasing `obj`, a view, mid-call could free them.
-			(true, false) => {
-				s.arrays.push(Box::new((*bytes_of(view.internal.cast())).buf.shared("python")));
-				rt::Buf {
-					ptr,
-					len,
-					owner: null_mut(),
-				}
-			}
-			(true, true) => {
-				let shared = (*bytes_of(view.internal.cast())).buf.share("python");
-				s.bufs.push(shared);
-				rt::Buf { ptr, len, ..shared }
-			}
-			(false, _) => {
-				let mut copy = Vec::with_capacity(len);
-				// The GIL keeps every Python writer out.
-				std::ptr::copy_nonoverlapping(ptr, copy.as_mut_ptr(), len);
-				copy.set_len(len);
-				match take {
-					true => {
-						let owned = rt::Buf::vec(copy);
-						s.bufs.push(owned);
-						owned
-					}
-					false => {
-						let buf = rt::Buf {
-							ptr: copy.as_ptr(),
-							len: copy.len(),
-							owner: null_mut(),
-						};
-						s.arrays.push(Box::new(copy));
-						buf
-					}
-				}
-			}
+		// The GIL keeps every Python writer out.
+		let bytes = match view.len {
+			0 => &[],
+			len => std::slice::from_raw_parts(view.buf.cast_const().cast::<u8>(), len as usize),
+		};
+		let read = match std::ptr::eq(view.format, RUST_FORMAT.as_ptr()) {
+			true => BytesIn::Shared((*bytes_of(view.internal.cast())).bytes.slice_ref(bytes)),
+			false => BytesIn::Copied(bytes.to_vec()),
 		};
 		PyBuffer_Release(&mut view);
-		Ok(buf)
+		Ok(read)
 	}
+}
+
+/// The bytes of `obj`, a `bytes`, which never change while it lives.
+///
+/// # Safety
+/// The thread is attached, and `obj` a live `bytes`, which outlives `'a`.
+unsafe fn bytes_of_py<'a>(obj: *mut PyObject) -> R<&'a [u8]> {
+	let mut ptr: *mut c_char = null_mut();
+	let mut len = 0;
+	// SAFETY: the caller's contract; CPython's bytes pointer is never null.
+	unsafe {
+		if PyBytes_AsStringAndSize(obj, &mut ptr, &mut len) != 0 {
+			return Err(Raised);
+		}
+		Ok(std::slice::from_raw_parts(ptr.cast_const().cast(), len as usize))
+	}
+}
+
+/// [`bytes_in`]'s bytes as Rust's own.
+pub fn vec_in(obj: *mut PyObject) -> R<Vec<u8>> {
+	Ok(match bytes_in(obj)? {
+		BytesIn::Borrowed(bytes) => bytes.to_vec(),
+		BytesIn::Shared(bytes) => bytes.into(),
+		BytesIn::Copied(bytes) => bytes,
+	})
+}
+
+/// [`bytes_in`]'s bytes as a `Bytes`, sharing Rust's.
+pub fn shared_in(obj: *mut PyObject) -> R<bytes::Bytes> {
+	Ok(match bytes_in(obj)? {
+		BytesIn::Borrowed(bytes) => bytes::Bytes::copy_from_slice(bytes),
+		BytesIn::Shared(bytes) => bytes,
+		BytesIn::Copied(bytes) => bytes.into(),
+	})
 }
 
 /// The format of a view of Rust's bytes: unsigned bytes, at an address no other exporter
@@ -1167,21 +1321,11 @@ static RUST_FORMAT: [c_char; 2] = [b'B' as c_char, 0];
 
 /// Bytes Rust returned, as a read-only `memoryview` that lends them without a copy until
 /// it and every view of it are released.
-pub fn bytes_out(buf: rt::Buf) -> R<Obj> {
-	// A view Rust lent only for a call is copied into a buffer of its own.
-	let buf = match buf.owner.is_null() {
-		// SAFETY: a buffer Rust lent for the call.
-		true => rt::Buf::owned(bytes::Bytes::copy_from_slice(unsafe { buf.bytes("python") })),
-		false => buf,
-	};
+pub fn bytes_out(bytes: bytes::Bytes) -> R<Obj> {
 	// SAFETY: the thread is attached, and the owner type's slots are this module's.
 	unsafe {
-		let owner = PyType_GenericAlloc(BYTES.get().expect("loaded").ptr().cast(), 0);
-		let Ok(owner) = Obj::new(owner) else {
-			buf.free();
-			return Err(Raised);
-		};
-		(*bytes_of(owner.ptr())).buf = buf;
+		let owner = Obj::new(PyType_GenericAlloc(BYTES.get().expect("loaded").ptr().cast(), 0))?;
+		std::ptr::write(&raw mut (*bytes_of(owner.ptr())).bytes, bytes);
 		Obj::new(PyMemoryView_FromObject(owner.ptr()))
 	}
 }
@@ -1219,8 +1363,8 @@ number!(
 	f32 => c"f" Float, f64 => c"d" Float
 );
 
-/// `array.array`, and its `frombytes`.
-static ARRAY: OnceLock<(Static, Static)> = OnceLock::new();
+/// An `array.array` of one zero of each of [`NUMBERS`], which [`block_out`] repeats.
+static ARRAYS: OnceLock<Vec<Static>> = OnceLock::new();
 
 /// The kind of number a buffer's `struct` format holds, if a single native one: its byte
 /// order the host's, its width the buffer's own `itemsize`.
@@ -1246,7 +1390,7 @@ fn kind(format: &[u8]) -> Option<Kind> {
 /// dimension and C-contiguous, such as an `array.array`, a `memoryview` cast to their
 /// format, or a numpy array: copied once, as the call runs without the GIL and another
 /// thread could write them while Rust reads.
-pub fn block_in<T: Number>(obj: *mut PyObject, s: &mut Scope) -> R<rt::List<T>> {
+pub fn block_in<T: Number>(obj: *mut PyObject) -> R<Vec<T>> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		// SAFETY: `Py_buffer` is plain data, which the call fills.
@@ -1279,53 +1423,62 @@ pub fn block_in<T: Number>(obj: *mut PyObject, s: &mut Scope) -> R<rt::List<T>> 
 		);
 		items.set_len(len);
 		PyBuffer_Release(&mut view);
-		let items = Box::new(items);
-		let list = rt::List {
-			ptr: items.as_ptr(),
-			len: items.len(),
-			owner: null_mut(),
-		};
-		s.arrays.push(items);
-		Ok(list)
+		Ok(items)
 	}
 }
 
 /// Numbers Rust returned, as an `array.array` of their typecode, filled in one copy.
-pub fn block_out<T: Number>(list: rt::List<T>) -> R<Obj> {
-	let out = (|| {
-		let (array, frombytes) = ARRAY.get().expect("loaded");
-		// SAFETY: the thread is attached.
-		let code = unsafe { Obj::new(PyUnicode_FromString(T::CODE.as_ptr())) };
-		let out = call_py(array.ptr(), vec![code])?;
-		if list.len > 0 {
-			// SAFETY: an array Rust returned, live until it is freed below.
-			let view = unsafe {
-				Obj::new(PyMemoryView_FromMemory(
-					list.ptr.cast_mut().cast(),
-					(list.len * size_of::<T>()) as Py_ssize_t,
-					PyBUF_READ,
-				))
-			};
-			// SAFETY: the thread is attached, and `out` is live.
-			call_py(frombytes.ptr(), vec![Ok(unsafe { Obj::borrowed(out.ptr()) }), view])?;
-		}
-		Ok(out)
-	})();
-	// SAFETY: an array Rust returned, of numbers, which hold nothing.
-	unsafe { list.free("python", |_| {}) };
-	out
+pub fn block_out<T: Number>(items: &[T]) -> R<Obj> {
+	let index = NUMBERS.iter().position(|(code, _)| *code == T::CODE).expect("each number is listed");
+	// SAFETY: a number holds no padding.
+	unsafe { array_of(index, items.len(), items.as_ptr().cast(), size_of_val(items)) }
 }
 
-/// Note `array.array`, failing unless each number's typecode is exactly as wide.
+static FROMBYTES: Key = Key::new(c"frombytes");
+
+/// An `array.array` of the typecode at `index` of [`NUMBERS`] and `len` items, the `size` bytes
+/// at `items`. The stable ABI makes no array without writing its storage, so a short one is a
+/// cached array of one repeated, then filled through its buffer, and a long one grows from
+/// empty by `frombytes`: two more calls, which cost less than writing it twice from about
+/// 11 KB (measured on aarch64 with CPython 3.14).
+///
+/// # Safety
+/// `items` points at `size` bytes, `len` items' of that typecode.
+unsafe fn array_of(index: usize, len: usize, items: *const u8, size: usize) -> R<Obj> {
+	let one = &ARRAYS.get().expect("loaded")[index];
+	let long = size >= 16 << 10;
+	// SAFETY: the thread is attached, nothing else holds the new array, and the view of `items`
+	// is dropped before the call returns, kept by nothing `frombytes` runs.
+	unsafe {
+		let out = Obj::new(PySequence_Repeat(one.ptr(), if long { 0 } else { len as Py_ssize_t }))?;
+		if long {
+			let view = PyMemoryView_FromMemory(items.cast_mut().cast(), size as Py_ssize_t, PyBUF_READ);
+			call_method(out.ptr(), &FROMBYTES, [Obj::new(view)])?;
+		} else if size > 0 {
+			let mut view: Py_buffer = std::mem::zeroed();
+			if PyObject_GetBuffer(out.ptr(), &mut view, PyBUF_WRITABLE) != 0 {
+				return Err(Raised);
+			}
+			assert_eq!(view.len as usize, size, "an array of {len} items");
+			// SAFETY: as long as the bytes, and apart from them.
+			std::ptr::copy_nonoverlapping(items, view.buf.cast::<u8>(), size);
+			PyBuffer_Release(&mut view);
+		}
+		Ok(out)
+	}
+}
+
+/// Make each of [`ARRAYS`], failing unless each number's typecode is exactly as wide.
 unsafe fn arrays() -> R<()> {
 	// SAFETY: the thread is attached.
 	unsafe {
 		let module = Obj::new(PyImport_ImportModule(c"array".as_ptr()))?;
 		let array = Obj::new(PyObject_GetAttrString(module.ptr(), c"array".as_ptr()))?;
-		let frombytes = Obj::new(PyObject_GetAttrString(array.ptr(), c"frombytes".as_ptr()))?;
+		let mut arrays = Vec::new();
 		for &(code, size) in NUMBERS {
-			let empty = call_py(array.ptr(), vec![Obj::new(PyUnicode_FromString(code.as_ptr()))])?;
-			let width = Obj::new(PyObject_GetAttrString(empty.ptr(), c"itemsize".as_ptr()))?;
+			let zero = tuple([int_out(0)]);
+			let one = call_py(array.ptr(), [Obj::new(PyUnicode_FromString(code.as_ptr())), zero])?;
+			let width = Obj::new(PyObject_GetAttrString(one.ptr(), c"itemsize".as_ptr()))?;
 			let width = PyLong_AsSsize_t(width.ptr());
 			if width != size as Py_ssize_t {
 				return raise(
@@ -1336,8 +1489,9 @@ unsafe fn arrays() -> R<()> {
 					),
 				);
 			}
+			arrays.push(Static(one));
 		}
-		let _ = ARRAY.set((Static(array), Static(frombytes)));
+		let _ = ARRAYS.set(arrays);
 	}
 	Ok(())
 }
@@ -1349,23 +1503,17 @@ pub fn array_in<const N: usize>(obj: *mut PyObject) -> R<[u8; N]> {
 		if PyBytes_Check(obj) == 0 {
 			return expected_named(obj, "bytes");
 		}
-		let mut ptr: *mut c_char = null_mut();
-		let mut len = 0;
-		if PyBytes_AsStringAndSize(obj, &mut ptr, &mut len) != 0 {
-			return Err(Raised);
-		}
-		match <[u8; N]>::try_from(std::slice::from_raw_parts(ptr.cast_const().cast::<u8>(), len as usize)) {
+		let bytes = bytes_of_py(obj)?;
+		match <[u8; N]>::try_from(bytes) {
 			Ok(items) => Ok(items),
-			Err(_) => value_error(&format!("{len} bytes, not {N}")),
+			Err(_) => value_error(&format!("{} bytes, not {N}", bytes.len())),
 		}
 	}
 }
 
 /// A `[u8; N]` as its class, `bytes` of exactly `N`, registered at `index`.
 pub fn array_out(items: &[u8], index: usize) -> R<Obj> {
-	// SAFETY: the thread is attached.
-	let bytes = unsafe { Obj::new(PyBytes_FromStringAndSize(items.as_ptr().cast(), items.len() as Py_ssize_t)) };
-	call_py(ty(index), vec![bytes])
+	call_py(ty(index), [lent_bytes(items)])
 }
 
 /// A `Value`'s data, before its bytes.
@@ -1385,8 +1533,7 @@ pub fn value_in<T: Copy>(obj: *mut PyObject, index: usize) -> R<T> {
 		return expected(obj, index);
 	}
 	// SAFETY: the thread is attached, and `obj` a `Value`; once its index matches, one
-	// `value_out` made of a `T`, which its class always holds; `T` is a struct of
-	// `MaybeUninit` units.
+	// `value_out` made of a `T`, which its class always holds.
 	unsafe {
 		if (*value_head(obj)).index != index {
 			return expected(obj, index);
@@ -1399,10 +1546,10 @@ pub fn value_in<T: Copy>(obj: *mut PyObject, index: usize) -> R<T> {
 pub fn value_out<T: Copy>(index: usize, value: T) -> R<Obj> {
 	let class = ty(index);
 	// SAFETY: the thread is attached, `class` subclasses `Value`, whose items are its bytes, and
-	// the object is `size_of::<T>()` of them past its header.
+	// the object is `size_of::<T>()` of them past its header. A class Python code defines
+	// allocates by `PyType_GenericAlloc`, whatever its bases do.
 	unsafe {
-		let alloc: allocfunc = std::mem::transmute(PyType_GetSlot(class.cast(), Py_tp_alloc));
-		let obj = Obj::new(alloc(class.cast(), size_of::<T>() as Py_ssize_t))?;
+		let obj = Obj::new(PyType_GenericAlloc(class.cast(), size_of::<T>() as Py_ssize_t))?;
 		(*value_head(obj.ptr())).weaklist = null_mut();
 		(*value_head(obj.ptr())).index = index;
 		value_bytes(obj.ptr()).cast::<T>().write_unaligned(value);
@@ -1429,72 +1576,63 @@ unsafe fn value_bytes(obj: *mut PyObject) -> *mut u8 {
 	unsafe { value_head(obj).add(1).cast() }
 }
 
-/// Bytes Rust lends a callback for its call, copied into `bytes`.
-pub fn lent_bytes(buf: rt::Buf) -> R<Obj> {
-	// SAFETY: the thread is attached, and a buffer Rust lent for the call.
-	unsafe {
-		let bytes = buf.bytes("python");
-		Obj::new(PyBytes_FromStringAndSize(bytes.as_ptr().cast(), bytes.len() as Py_ssize_t))
-	}
+/// A `bytes` of `bytes`, such as those Rust lends a callback for its call.
+pub fn lent_bytes(bytes: &[u8]) -> R<Obj> {
+	// SAFETY: the thread is attached.
+	unsafe { Obj::new(PyBytes_FromStringAndSize(bytes.as_ptr().cast(), bytes.len() as Py_ssize_t)) }
 }
 
-/// A path's bytes, from a `str`, `bytes`, or `os.PathLike`, as `os.fsencode` encodes it,
-/// so a name a Unix path holds that is not UTF-8 crosses as it came, and so does a NUL,
-/// which a Rust path holds and `PyUnicode_FSConverter` refuses.
-pub fn path_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::Buf> {
+/// A path, from a `str`, `bytes`, or `os.PathLike`, as `os.fsencode` encodes it, so a name a
+/// Unix path holds that is not UTF-8 crosses as it came, and so does a NUL, which a Rust path
+/// holds and `PyUnicode_FSConverter` refuses.
+pub fn path_in(obj: *mut PyObject) -> R<std::path::PathBuf> {
 	// SAFETY: the thread is attached, and `obj` is live; each call returns a new reference.
 	unsafe {
-		let path = s.keep(Obj::new(PyOS_FSPath(obj))?);
-		let encoded = match PyBytes_Check(path) != 0 {
+		let path = Obj::new(PyOS_FSPath(obj))?;
+		let encoded = match PyBytes_Check(path.ptr()) != 0 {
 			true => path,
-			false => s.keep(Obj::new(PyUnicode_EncodeFSDefault(path))?),
+			false => Obj::new(PyUnicode_EncodeFSDefault(path.ptr()))?,
 		};
-		let mut ptr: *mut c_char = null_mut();
-		let mut len = 0;
-		if PyBytes_AsStringAndSize(encoded, &mut ptr, &mut len) != 0 {
-			return Err(Raised);
-		}
-		// Windows' file system encoding passes a surrogate through, but a lead and a trail
-		// written apart are no path, which WTF-8 writes as the scalar they make.
-		#[cfg(windows)]
-		{
-			let bytes = std::slice::from_raw_parts(ptr.cast::<u8>(), len as usize);
-			if std::str::from_utf8(bytes).is_err() && rt::wtf8(bytes).is_none() {
-				return value_error("a str with a surrogate pair apart is no Windows path");
-			}
-		}
-		Ok(rt::Buf {
-			ptr: ptr.cast_const().cast(),
-			len: len as usize,
-			owner: null_mut(),
-		})
+		path_of(bytes_of_py(encoded.ptr())?)
 	}
 }
 
-/// A path Rust returned, as a `str` `os.fsdecode` decodes, freeing it.
-pub fn path_out(buf: rt::Buf) -> R<Obj> {
-	// SAFETY: a buffer Rust returned, freed once decoded.
-	unsafe {
-		let path = Obj::new(PyUnicode_DecodeFSDefaultAndSize(buf.ptr.cast(), buf.len as Py_ssize_t));
-		buf.free();
-		path
+#[cfg(unix)]
+fn path_of(bytes: &[u8]) -> R<std::path::PathBuf> {
+	Ok(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(bytes).into())
+}
+
+/// The path of Windows' file system encoding, which passes a surrogate through, but a lead and
+/// a trail written apart are no path, which WTF-8 writes as the scalar they make.
+#[cfg(windows)]
+fn path_of(bytes: &[u8]) -> R<std::path::PathBuf> {
+	match std::str::from_utf8(bytes) {
+		Ok(text) => Ok(text.into()),
+		Err(_) => match rt::wtf8(bytes) {
+			Some(units) => Ok(<std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(&units).into()),
+			None => value_error("a str with a surrogate pair apart is no Windows path"),
+		},
 	}
+}
+
+/// A path Rust returned, as a `str` `os.fsdecode` decodes.
+pub fn path_out(path: &std::path::Path) -> R<Obj> {
+	let bytes = path.as_os_str().as_encoded_bytes();
+	// SAFETY: the thread is attached.
+	unsafe { Obj::new(PyUnicode_DecodeFSDefaultAndSize(bytes.as_ptr().cast(), bytes.len() as Py_ssize_t)) }
 }
 
 /// A `Duration`, from the runtime's `Duration`: seconds a `u64` holds, and nanoseconds below
 /// a billion, else `OverflowError` or `ValueError`.
-pub fn duration_in(obj: *mut PyObject) -> R<rt::Duration> {
+pub fn duration_in(obj: *mut PyObject) -> R<std::time::Duration> {
 	if !is(obj, T_DURATION) {
 		return expected(obj, T_DURATION);
 	}
 	// SAFETY: the thread is attached, and `obj` a `Duration`, a tuple of its two fields.
 	let (secs, nanos) = unsafe { (PyTuple_GetItem(obj, 0), PyTuple_GetItem(obj, 1)) };
-	let duration = rt::Duration {
-		secs: int_in(secs)?,
-		nanos: int_in(nanos)?,
-	};
-	match duration.nanos < 1_000_000_000 {
-		true => Ok(duration),
+	let (secs, nanos) = (int_in(secs)?, int_in(nanos)?);
+	match nanos < 1_000_000_000 {
+		true => Ok(std::time::Duration::new(secs, nanos)),
 		false => value_error("a Duration's nanos are below a billion"),
 	}
 }
@@ -1502,18 +1640,12 @@ pub fn duration_in(obj: *mut PyObject) -> R<rt::Duration> {
 /// The runtime's `Duration`, made by `tuple`'s own constructor, which (unlike a bare
 /// allocation) marks the hash CPython 3.14+ caches as not yet computed, and skips the
 /// `NamedTuple`'s Python `__new__`.
-pub fn duration_out(duration: rt::Duration) -> R<Obj> {
-	let items = tuple(vec![uint_out(duration.secs), uint_out(duration.nanos.into())]);
-	let args = tuple(vec![items])?;
-	// SAFETY: the thread is attached; `tuple`'s `tp_new` takes a subclass and, as `tuple(items)`
-	// does, its arguments.
-	unsafe {
-		let new: newfunc = std::mem::transmute(PyType_GetSlot(&raw mut PyTuple_Type, Py_tp_new));
-		Obj::new(new(ty(T_DURATION).cast(), args.ptr(), null_mut()))
-	}
+pub fn duration_out(duration: std::time::Duration) -> R<Obj> {
+	let items = tuple([uint_out(duration.as_secs()), uint_out(duration.subsec_nanos().into())]);
+	subclassed(items, &raw mut PyTuple_Type, T_DURATION)
 }
 
-/// Which addresses a socket address type holds.
+/// Which addresses a socket or IP address type holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Family {
 	Any,
@@ -1523,22 +1655,22 @@ enum Family {
 
 /// A socket address, from a tuple as Python's `socket` module writes one: `(host, port)`,
 /// or for IPv6, `(host, port, flowinfo, scope_id)`, its host a numeric address.
-pub fn addr_in(obj: *mut PyObject) -> R<rt::SocketAddr> {
-	socket_in(obj, Family::Any).map(rt::SocketAddr::lower)
+pub fn addr_in(obj: *mut PyObject) -> R<std::net::SocketAddr> {
+	socket_in(obj, Family::Any)
 }
 
 /// An IPv4 socket address, as [`addr_in`] takes one.
-pub fn addr_v4_in(obj: *mut PyObject) -> R<rt::SocketAddrV4> {
+pub fn addr_v4_in(obj: *mut PyObject) -> R<std::net::SocketAddrV4> {
 	match socket_in(obj, Family::V4)? {
-		std::net::SocketAddr::V4(addr) => Ok(rt::SocketAddrV4::lower(addr)),
+		std::net::SocketAddr::V4(addr) => Ok(addr),
 		std::net::SocketAddr::V6(_) => unreachable!("checked IPv4"),
 	}
 }
 
 /// An IPv6 socket address, as [`addr_in`] takes one.
-pub fn addr_v6_in(obj: *mut PyObject) -> R<rt::SocketAddrV6> {
+pub fn addr_v6_in(obj: *mut PyObject) -> R<std::net::SocketAddrV6> {
 	match socket_in(obj, Family::V6)? {
-		std::net::SocketAddr::V6(addr) => Ok(rt::SocketAddrV6::lower(addr)),
+		std::net::SocketAddr::V6(addr) => Ok(addr),
 		std::net::SocketAddr::V4(_) => unreachable!("checked IPv6"),
 	}
 }
@@ -1578,63 +1710,59 @@ fn socket_in(obj: *mut PyObject, family: Family) -> R<std::net::SocketAddr> {
 	}
 }
 
-pub fn addr_v4_out(addr: rt::SocketAddrV4) -> R<Obj> {
-	socket_out(addr.lift().into())
+pub fn addr_v4_out(addr: std::net::SocketAddrV4) -> R<Obj> {
+	addr_out(addr.into())
 }
 
-pub fn addr_v6_out(addr: rt::SocketAddrV6) -> R<Obj> {
-	socket_out(addr.lift().into())
-}
-
-pub fn addr_out(addr: rt::SocketAddr) -> R<Obj> {
-	// SAFETY: Rust handed it over, as `lower` writes it, with the member its `v6` names.
-	socket_out(unsafe { addr.lift() })
+pub fn addr_v6_out(addr: std::net::SocketAddrV6) -> R<Obj> {
+	addr_out(addr.into())
 }
 
 /// A socket address as Python's `socket` module writes one.
-fn socket_out(addr: std::net::SocketAddr) -> R<Obj> {
-	let text = |ip: &dyn std::fmt::Display| {
-		let text = ip.to_string();
-		// SAFETY: the thread is attached.
-		unsafe { Obj::new(PyUnicode_FromStringAndSize(text.as_ptr().cast(), text.len() as Py_ssize_t)) }
-	};
+pub fn addr_out(addr: std::net::SocketAddr) -> R<Obj> {
+	// The longest is an IPv4-mapped IPv6 one's 45 bytes.
+	let mut text = [0; 46];
+	let mut rest = &mut text[..];
+	write!(rest, "{}", addr.ip()).expect("room for any address");
+	let free = rest.len();
+	let host = std::str::from_utf8(&text[..text.len() - free]).expect("ASCII");
+	let (host, port) = (text_out(host), uint_out(addr.port().into()));
 	match addr {
-		std::net::SocketAddr::V4(v4) => tuple(vec![text(v4.ip()), uint_out(v4.port().into())]),
-		std::net::SocketAddr::V6(v6) => tuple(vec![
-			text(v6.ip()),
-			uint_out(v6.port().into()),
+		std::net::SocketAddr::V4(_) => tuple([host, port]),
+		std::net::SocketAddr::V6(v6) => tuple([
+			host,
+			port,
 			uint_out(v6.flowinfo().into()),
 			uint_out(v6.scope_id().into()),
 		]),
 	}
 }
 
-static PACKED: Key = Key::new(c"packed");
 static SCOPE_ID: Key = Key::new(c"scope_id");
 
 /// An IP address, from an `ipaddress.IPv4Address` or an `IPv6Address` without a scope,
 /// which Rust's `IpAddr` has no room for.
-pub fn ip_in(obj: *mut PyObject) -> R<rt::IpAddr> {
-	address_in(obj, Family::Any).map(rt::IpAddr::lower)
+pub fn ip_in(obj: *mut PyObject) -> R<std::net::IpAddr> {
+	address_in(obj, Family::Any)
 }
 
 /// An IPv4 address, from an `ipaddress.IPv4Address`.
-pub fn ipv4_in(obj: *mut PyObject) -> R<rt::Ipv4Addr> {
+pub fn ipv4_in(obj: *mut PyObject) -> R<std::net::Ipv4Addr> {
 	match address_in(obj, Family::V4)? {
-		std::net::IpAddr::V4(ip) => Ok(rt::Ipv4Addr::lower(ip)),
+		std::net::IpAddr::V4(ip) => Ok(ip),
 		std::net::IpAddr::V6(_) => unreachable!("checked IPv4"),
 	}
 }
 
 /// An IPv6 address, from an `ipaddress.IPv6Address` without a scope.
-pub fn ipv6_in(obj: *mut PyObject) -> R<rt::Ipv6Addr> {
+pub fn ipv6_in(obj: *mut PyObject) -> R<std::net::Ipv6Addr> {
 	match address_in(obj, Family::V6)? {
-		std::net::IpAddr::V6(ip) => Ok(rt::Ipv6Addr::lower(ip)),
+		std::net::IpAddr::V6(ip) => Ok(ip),
 		std::net::IpAddr::V4(_) => unreachable!("checked IPv6"),
 	}
 }
 
-/// An IP address of `family`, as [`ip_in`] takes one.
+/// An IP address of `family`, as [`ip_in`] takes one: the integer it is.
 fn address_in(obj: *mut PyObject, family: Family) -> R<std::net::IpAddr> {
 	let v6 = match (is(obj, T_IPV4), is(obj, T_IPV6)) {
 		(true, _) if family == Family::V6 => return value_error("an IPv4 address has no Rust Ipv6Addr"),
@@ -1645,39 +1773,31 @@ fn address_in(obj: *mut PyObject, family: Family) -> R<std::net::IpAddr> {
 		_ if family == Family::V6 => return expected(obj, T_IPV6),
 		_ => return expected_named(obj, "an IPv4Address or IPv6Address"),
 	};
-	let mut s = Scope::default();
-	if v6 && !is_none(attr(obj, &SCOPE_ID, &mut s)?) {
+	if v6 && !is_none(attr(obj, &SCOPE_ID)?.ptr()) {
 		return value_error("an IPv6 address with a scope has no Rust IpAddr");
 	}
-	let packed = attr(obj, &PACKED, &mut s)?;
+	// SAFETY: the thread is attached, and `obj` is live.
+	let int = unsafe { Obj::new(PyNumber_Long(obj)) }?;
 	Ok(match v6 {
-		true => std::net::Ipv6Addr::from(array_in::<16>(packed)?).into(),
-		false => std::net::Ipv4Addr::from(array_in::<4>(packed)?).into(),
+		true => std::net::Ipv6Addr::from_bits(u128_in(int.ptr())?).into(),
+		false => std::net::Ipv4Addr::from_bits(int_in(int.ptr())?).into(),
 	})
 }
 
-pub fn ip_out(ip: rt::IpAddr) -> R<Obj> {
-	// SAFETY: Rust handed it over, as `lower` writes it, with the member its `v6` names.
-	address_out(unsafe { ip.lift() })
-}
-
-pub fn ipv4_out(ip: rt::Ipv4Addr) -> R<Obj> {
-	address_out(ip.lift().into())
-}
-
-pub fn ipv6_out(ip: rt::Ipv6Addr) -> R<Obj> {
-	address_out(ip.lift().into())
-}
-
 /// An `ipaddress.IPv4Address` or `IPv6Address`.
-fn address_out(ip: std::net::IpAddr) -> R<Obj> {
-	let (class, packed) = match ip {
-		std::net::IpAddr::V4(v4) => (T_IPV4, v4.octets().to_vec()),
-		std::net::IpAddr::V6(v6) => (T_IPV6, v6.octets().to_vec()),
-	};
-	// SAFETY: the thread is attached.
-	let packed = unsafe { Obj::new(PyBytes_FromStringAndSize(packed.as_ptr().cast(), packed.len() as Py_ssize_t)) };
-	call_py(ty(class), vec![packed])
+pub fn ip_out(ip: std::net::IpAddr) -> R<Obj> {
+	match ip {
+		std::net::IpAddr::V4(ip) => ipv4_out(ip),
+		std::net::IpAddr::V6(ip) => ipv6_out(ip),
+	}
+}
+
+pub fn ipv4_out(ip: std::net::Ipv4Addr) -> R<Obj> {
+	call_py(ty(T_IPV4), [uint_out(ip.to_bits().into())])
+}
+
+pub fn ipv6_out(ip: std::net::Ipv6Addr) -> R<Obj> {
+	call_py(ty(T_IPV6), [u128_out(ip.to_bits())])
 }
 
 static START: Key = Key::new(c"start");
@@ -1685,197 +1805,303 @@ static STOP: Key = Key::new(c"stop");
 static STEP: Key = Key::new(c"step");
 
 /// A `Range`, from a `range` of step 1.
-pub fn range_in<T: TryFrom<i128>>(obj: *mut PyObject) -> R<rt::Range<T>> {
+pub fn range_in<T: TryFrom<i128>>(obj: *mut PyObject) -> R<std::ops::Range<T>> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	if unsafe { PyObject_TypeCheck(obj, &raw mut PyRange_Type) } == 0 {
 		return expected_named(obj, "range");
 	}
-	let mut s = Scope::default();
-	if int_in::<i64>(attr(obj, &STEP, &mut s)?)? != 1 {
+	if int_in::<i64>(attr(obj, &STEP)?.ptr())? != 1 {
 		return value_error("a range of a step other than 1 has no Rust Range");
 	}
-	Ok(rt::Range {
-		start: int_in(attr(obj, &START, &mut s)?)?,
-		end: int_in(attr(obj, &STOP, &mut s)?)?,
-	})
+	Ok(int_in(attr(obj, &START)?.ptr())?..int_in(attr(obj, &STOP)?.ptr())?)
 }
 
 pub fn range_out(start: R<Obj>, end: R<Obj>) -> R<Obj> {
-	let args = tuple(vec![start, end])?;
-	// SAFETY: the thread is attached.
-	unsafe { Obj::new(PyObject_CallObject((&raw mut PyRange_Type).cast(), args.ptr())) }
+	call_py((&raw mut PyRange_Type).cast(), [start, end])
 }
 
-/// A tuple of `items`, each made before any error is returned, so each frees what Rust
-/// handed over.
-pub fn tuple(items: Vec<R<Obj>>) -> R<Obj> {
-	// SAFETY: the thread is attached.
+/// A `Bound`'s kind, a member of the class registered at `index`, and `value`, which an
+/// unbounded one ignores.
+pub fn bound_in<T>(kind: &Obj, index: usize, value: R<T>) -> R<std::ops::Bound<T>> {
+	let (kind, value) = (member_in(kind.ptr(), index)?, value?);
+	Ok(match kind {
+		0 => std::ops::Bound::Unbounded,
+		1 => std::ops::Bound::Included(value),
+		_ => std::ops::Bound::Excluded(value),
+	})
+}
+
+/// The kind of `bound`, a member of the class registered at `index`, and its value, or that
+/// type's zero for an unbounded one.
+pub fn bound_out<T: Default>(bound: std::ops::Bound<T>, index: usize) -> (R<Obj>, T) {
+	let (kind, value) = match bound {
+		std::ops::Bound::Unbounded => (0, T::default()),
+		std::ops::Bound::Included(value) => (1, value),
+		std::ops::Bound::Excluded(value) => (2, value),
+	};
+	(member(index, kind), value)
+}
+
+/// A tuple of `items`, each made before any error is returned, so what Rust handed over is
+/// all Python's to free.
+#[inline]
+pub fn tuple<const N: usize>(mut items: [R<Obj>; N]) -> R<Obj> {
+	tuple_of(&mut items)
+}
+
+#[inline(never)]
+fn tuple_of(items: &mut [R<Obj>]) -> R<Obj> {
+	if items.iter().any(Result::is_err) {
+		return Err(Raised);
+	}
+	// SAFETY: the thread is attached; the new tuple takes each item.
 	unsafe {
-		let tuple = Obj::new(PyTuple_New(items.len() as Py_ssize_t));
-		let mut raised = false;
-		for (n, item) in items.into_iter().enumerate() {
-			match (&tuple, item) {
-				(Ok(tuple), Ok(item)) => {
-					PyTuple_SetItem(tuple.ptr(), n as Py_ssize_t, item.into_ptr());
-				}
-				(_, Err(Raised)) => raised = true,
-				(Err(Raised), Ok(_)) => {}
-			}
+		let tuple = Obj::new(PyTuple_New(items.len() as Py_ssize_t))?;
+		for (n, item) in items.iter_mut().enumerate() {
+			let item = std::mem::replace(item, Err(Raised))?;
+			PyTuple_SetItem(tuple.ptr(), n as Py_ssize_t, item.into_ptr());
 		}
-		match raised {
-			true => Err(Raised),
-			false => tuple,
-		}
+		Ok(tuple)
 	}
 }
 
-/// The item `n` of a tuple of `len`, or a `TypeError`.
-pub fn tuple_item(obj: *mut PyObject, n: usize, len: usize) -> R<*mut PyObject> {
+/// The `N` items of a tuple of as many, which borrow from it, or a `TypeError`.
+#[inline]
+pub fn items<const N: usize>(obj: *mut PyObject) -> R<[*mut PyObject; N]> {
+	let mut out = [null_mut(); N];
+	items_of(obj, &mut out)?;
+	Ok(out)
+}
+
+#[inline(never)]
+fn items_of(obj: *mut PyObject, out: &mut [*mut PyObject]) -> R<()> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
-		if PyTuple_Check(obj) == 0 || PyTuple_Size(obj) != len as Py_ssize_t {
-			return expected_named(obj, &format!("a tuple of {len}"));
+		if PyTuple_Check(obj) == 0 || PyTuple_Size(obj) != out.len() as Py_ssize_t {
+			return expected_named(obj, &format!("a tuple of {}", out.len()));
 		}
-		Ok(PyTuple_GetItem(obj, n as Py_ssize_t))
+		for (n, item) in out.iter_mut().enumerate() {
+			*item = PyTuple_GetItem(obj, n as Py_ssize_t);
+		}
 	}
+	Ok(())
 }
 
-/// A `Vec` of the items any iterable yields, each read by `each`, held for the call.
-pub fn list_in<T: Copy + 'static>(
-	obj: *mut PyObject,
-	s: &mut Scope,
-	mut each: impl FnMut(*mut PyObject, &mut Scope) -> R<T>,
-) -> R<rt::List<T>> {
+/// The items any iterable yields, each read by `each`, which keeps what it needs past its
+/// return.
+pub fn list_in<T>(obj: *mut PyObject, mut each: impl FnMut(*mut PyObject) -> R<T>) -> R<Vec<T>> {
+	let iter = iterated(obj)?;
+	let mut items = Vec::new();
+	while let Some(item) = next(&iter)? {
+		items.push(each(item.ptr())?);
+	}
+	Ok(items)
+}
+
+fn iterated(obj: *mut PyObject) -> R<Obj> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		// A str iterates its characters, which no Rust list of strings means.
 		if PyUnicode_Check(obj) != 0 {
 			return expected_named(obj, "a list");
 		}
-		let iter = Obj::new(PyObject_GetIter(obj))?;
-		let mut items = Vec::new();
-		loop {
-			let item = PyIter_Next(iter.ptr());
-			if item.is_null() {
-				if !PyErr_Occurred().is_null() {
-					return Err(Raised);
-				}
-				break;
-			}
-			let item = s.keep(Obj::new(item)?);
-			items.push(each(item, s)?);
-		}
-		let items = Box::new(items);
-		let list = rt::List {
-			ptr: items.as_ptr(),
-			len: items.len(),
-			owner: null_mut(),
-		};
-		s.arrays.push(items);
-		Ok(list)
+		Obj::new(PyObject_GetIter(obj))
 	}
 }
 
-/// A `list` of the elements of an array Rust returned, each made by `each`, which frees
-/// what it holds, before the array is freed.
-pub fn list_out<T: Copy + 'static>(list: rt::List<T>, mut each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
-	// SAFETY: an array Rust returned, whose elements `each` takes.
-	let items: Vec<R<Obj>> = unsafe { list.items("python") }.iter().map(|&item| each(item)).collect();
-	// SAFETY: as above, with its elements taken.
-	unsafe { rt::List { len: 0, ..list }.free("python", |_| {}) };
-	// SAFETY: the thread is attached.
+/// The next item of the iterator `iter`, or none once it ends.
+fn next(iter: &Obj) -> R<Option<Obj>> {
+	// SAFETY: the thread is attached, and `iter` a live iterator.
 	unsafe {
-		let out = Obj::new(PyList_New(items.len() as Py_ssize_t));
-		let mut raised = false;
-		for (n, item) in items.into_iter().enumerate() {
-			match (&out, item) {
-				(Ok(out), Ok(item)) => {
-					PyList_SetItem(out.ptr(), n as Py_ssize_t, item.into_ptr());
-				}
-				(_, Err(Raised)) => raised = true,
-				(Err(Raised), Ok(_)) => {}
-			}
-		}
-		match raised {
-			true => Err(Raised),
-			false => out,
+		match NonNull::new(PyIter_Next(iter.ptr())) {
+			Some(item) => Ok(Some(Obj(item))),
+			None if PyErr_Occurred().is_null() => Ok(None),
+			None => Err(Raised),
 		}
 	}
 }
 
-/// The `(key, value)` pairs of any mapping, each read by `each` as a tuple of two, held for
-/// the call: a native `HashMap`, whose keys the mapping holds apart as Rust's `Eq` does.
-pub fn map_in<T: Copy + 'static>(
-	obj: *mut PyObject,
-	s: &mut Scope,
-	each: impl FnMut(*mut PyObject, &mut Scope) -> R<T>,
-) -> R<rt::List<T>> {
+/// A `list` of `items`, each made by `each`. Every one is made before any error is returned,
+/// so what Rust handed over is all Python's to free.
+pub fn list_out<T>(items: impl ExactSizeIterator<Item = T>, mut each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	// SAFETY: the thread is attached; the new list takes each item, in range, as `items` tells
+	// its own length.
+	unsafe {
+		let mut out = Obj::new(PyList_New(items.len() as Py_ssize_t));
+		for (n, item) in items.enumerate() {
+			let set = match (&out, each(item)) {
+				(Ok(list), Ok(item)) => PyList_SetItem(list.ptr(), n as Py_ssize_t, item.into_ptr()) == 0,
+				_ => false,
+			};
+			if !set {
+				out = Err(Raised);
+			}
+		}
+		out
+	}
+}
+
+/// The `(key, value)` pairs of any mapping, each read by `each` as a tuple of two: a native
+/// `HashMap`, whose keys the mapping holds apart as Rust's `Eq` does.
+pub fn map_in<T>(obj: *mut PyObject, each: impl FnMut(*mut PyObject) -> R<T>) -> R<Vec<T>> {
 	// SAFETY: the thread is attached, and `obj` is live.
-	unsafe {
+	let items = unsafe {
 		// A list of pairs has no `items`, which `PyMapping_Items` would raise as an
 		// `AttributeError`, no `TypeError`.
 		if PyDict_Check(obj) == 0 && PyObject_HasAttrString(obj, c"items".as_ptr()) == 0 {
 			return expected_named(obj, "a mapping");
 		}
-		let items = s.keep(Obj::new(PyMapping_Items(obj))?);
-		list_in(items, s, each)
-	}
+		Obj::new(PyMapping_Items(obj))
+	}?;
+	list_in(items.ptr(), each)
 }
 
-/// A `dict` of the pairs of an array Rust returned, each made a tuple of two by `each`, as
-/// `list_out` makes them.
-pub fn dict_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
-	let pairs = list_out(list, each)?;
-	// SAFETY: the thread is attached, and `pairs` a list of tuples of two.
+/// A `dict` of `pairs`, each made a key and a value by `each`, as [`list_out`] makes items.
+pub fn dict_out<T>(pairs: impl Iterator<Item = T>, mut each: impl FnMut(T) -> [R<Obj>; 2]) -> R<Obj> {
+	// SAFETY: the thread is attached.
 	unsafe {
-		let dict = Obj::new(PyDict_New())?;
-		match PyDict_MergeFromSeq2(dict.ptr(), pairs.ptr(), 1) {
-			0 => Ok(dict),
-			_ => Err(Raised),
-		}
-	}
-}
-
-/// A `set` of the items of an array Rust returned, each made by `each`, as `list_out` makes
-/// them.
-pub fn set_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
-	let items = list_out(list, each)?;
-	// SAFETY: the thread is attached, and `items` a list.
-	unsafe { Obj::new(PySet_New(items.ptr())) }
-}
-
-/// An instance of the class registered at `index` with `fields` set, each made before
-/// any error is returned, so each frees what Rust handed over. Made as `object.__new__`
-/// makes one and set as `object.__setattr__` sets, so no `__init__` runs.
-pub fn record(index: usize, fields: Vec<(&Key, R<Obj>)>) -> R<Obj> {
-	let class = ty(index);
-	// SAFETY: the thread is attached, and `class` a class of the generated Python.
-	unsafe {
-		let alloc: allocfunc = std::mem::transmute(PyType_GetSlot(class.cast(), Py_tp_alloc));
-		let obj = Obj::new(alloc(class.cast(), 0));
-		let mut raised = false;
-		for (key, value) in fields {
-			match (&obj, value, key.get()) {
-				(Ok(obj), Ok(value), Ok(key)) => {
-					raised |= PyObject_GenericSetAttr(obj.ptr(), key, value.ptr()) != 0;
-				}
-				_ => raised = true,
+		let mut out = Obj::new(PyDict_New());
+		for pair in pairs {
+			let set = match (&out, each(pair)) {
+				(Ok(dict), [Ok(key), Ok(value)]) => PyDict_SetItem(dict.ptr(), key.ptr(), value.ptr()) == 0,
+				_ => false,
+			};
+			if !set {
+				out = Err(Raised);
 			}
 		}
-		match raised {
-			true => Err(Raised),
-			false => obj,
+		out
+	}
+}
+
+/// A `set` of `items`, each made by `each`, as [`list_out`] makes them.
+pub fn set_out<T>(items: impl Iterator<Item = T>, mut each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	// SAFETY: the thread is attached.
+	unsafe {
+		let mut out = Obj::new(PySet_New(null_mut()));
+		for item in items {
+			let added = match (&out, each(item)) {
+				(Ok(set), Ok(item)) => PySet_Add(set.ptr(), item.ptr()) == 0,
+				_ => false,
+			};
+			if !added {
+				out = Err(Raised);
+			}
+		}
+		out
+	}
+}
+
+/// A record's or a variant's class, by its index in the registry, and its fields, in the
+/// order the glue passes them.
+pub struct Fields<const N: usize>(pub usize, pub [&'static Key; N]);
+
+/// Where the instances of a class keep its [`Fields`], read once from the class: each field's
+/// slot, from its object's address, or none for one that is no slot of the class's own, which
+/// is read and set by name.
+struct Layout(Box<[Option<usize>]>);
+
+impl Layout {
+	/// The layout of `class`, a class of the generated Python with `__slots__`.
+	///
+	/// # Safety
+	/// The thread is attached, and `class` a live heap type.
+	unsafe fn of(class: *mut PyObject, keys: &[&Key]) -> Self {
+		// SAFETY: the caller's contract; a type's member table ends with a null name, and lives
+		// as long as the type.
+		unsafe {
+			let class = class.cast();
+			let mut slots = vec![None; keys.len()].into_boxed_slice();
+			let mut member = PyType_GetSlot(class, Py_tp_members).cast::<PyMemberDef>();
+			while !member.is_null() && !(*member).name.is_null() {
+				let name = CStr::from_ptr((*member).name);
+				// A slot Python declares holds an object, or null while unset.
+				if (*member).type_code == Py_T_OBJECT_EX && (*member).flags == 0
+					&& let Some(n) = keys.iter().position(|key| key.0 == name)
+				{
+					slots[n] = usize::try_from((*member).offset).ok();
+				}
+				member = member.add(1);
+			}
+			Self(slots)
 		}
 	}
 }
 
-/// The field `key` of a record or variant, after checking `obj` is of the class
-/// registered at `index`.
-pub fn field(obj: *mut PyObject, index: usize, key: &Key, s: &mut Scope) -> R<*mut PyObject> {
-	match is(obj, index) {
-		true => attr(obj, key, s),
-		false => expected(obj, index),
+/// An instance of the class of `of` with its fields `values`, each made before any error is
+/// returned, so what Rust handed over is all Python's to free. Made as `object.__new__`
+/// makes one, each field stored in its slot, so no `__init__` runs.
+#[inline]
+pub fn record<const N: usize>(of: &'static Fields<N>, mut values: [R<Obj>; N]) -> R<Obj> {
+	record_of(of.0, &of.1, &mut values)
+}
+
+#[inline(never)]
+fn record_of(index: usize, keys: &[&'static Key], values: &mut [R<Obj>]) -> R<Obj> {
+	if values.iter().any(Result::is_err) {
+		return Err(Raised);
 	}
+	let registry = registry();
+	let class = registry.types[index].ptr();
+	// SAFETY: the thread is attached, and `class` a class of the generated Python, which
+	// allocates by `PyType_GenericAlloc` as each class Python code defines does, and whose new
+	// instance's slots are null until written here, before any other code sees it.
+	unsafe {
+		let layout = registry.layouts[index].get_or_init(|| Layout::of(class, keys));
+		let obj = Obj::new(PyType_GenericAlloc(class.cast(), 0))?;
+		for ((slot, key), value) in layout.0.iter().zip(keys).zip(values) {
+			let value = std::mem::replace(value, Err(Raised))?;
+			match *slot {
+				Some(at) => obj.ptr().byte_add(at).cast::<*mut PyObject>().write(value.into_ptr()),
+				None if PyObject_GenericSetAttr(obj.ptr(), key.get()?, value.ptr()) != 0 => return Err(Raised),
+				None => {}
+			}
+		}
+		Ok(obj)
+	}
+}
+
+/// The fields of `obj`, after checking it is of the class of `of`.
+#[inline]
+pub fn fields<const N: usize>(obj: *mut PyObject, of: &'static Fields<N>) -> R<[Obj; N]> {
+	let mut out = [const { None }; N];
+	fields_of(obj, of.0, &of.1, &mut out)?;
+	// SAFETY: `fields_of` read each.
+	Ok(out.map(|field| unsafe { field.unwrap_unchecked() }))
+}
+
+#[inline(never)]
+fn fields_of(obj: *mut PyObject, index: usize, keys: &[&'static Key], out: &mut [Option<Obj>]) -> R<()> {
+	let registry = registry();
+	let class = registry.types[index].ptr();
+	// A subclass may answer for a field itself, as a property.
+	// SAFETY: `obj` is live.
+	let exact = unsafe { Py_TYPE(obj) }.cast() == class;
+	if !exact {
+		check(obj, index)?;
+	}
+	// SAFETY: the thread is attached, and `class` a class of the generated Python.
+	let layout = registry.layouts[index].get_or_init(|| unsafe { Layout::of(class, keys) });
+	for ((slot, key), out) in layout.0.iter().zip(keys).zip(out) {
+		let held = match *slot {
+			// SAFETY: the slot of a live instance of `class`, which holds an object or null.
+			Some(at) if exact => unsafe { obj.byte_add(at).cast::<*mut PyObject>().read() },
+			_ => null_mut(),
+		};
+		*out = Some(match held.is_null() {
+			// One never set, which raises as Python does.
+			true => attr(obj, key)?,
+			// SAFETY: a live object the slot holds.
+			false => unsafe { Obj::borrowed(held) },
+		});
+	}
+	Ok(())
+}
+
+/// The field `key` of `obj`, after checking it is of the class registered at `index`.
+pub fn field(obj: *mut PyObject, index: usize, key: &Key) -> R<Obj> {
+	check(obj, index)?;
+	attr(obj, key)
 }
 
 /// Check `obj` is of the class registered at `index`.
@@ -1897,20 +2123,10 @@ fn members(index: usize) -> R<&'static [(i64, Obj)]> {
 	if cell.get().is_none() {
 		let mut members = Vec::new();
 		// SAFETY: the thread is attached, and an `Enum` class iterates its members.
-		unsafe {
-			let iter = Obj::new(PyObject_GetIter(registry.types[index].ptr()))?;
-			loop {
-				let member = PyIter_Next(iter.ptr());
-				if member.is_null() {
-					if !PyErr_Occurred().is_null() {
-						return Err(Raised);
-					}
-					break;
-				}
-				let member = Obj::new(member)?;
-				let value = Obj::new(PyObject_GetAttr(member.ptr(), VALUE.get()?))?;
-				members.push((int_in::<i64>(value.ptr())?, member));
-			}
+		let iter = unsafe { Obj::new(PyObject_GetIter(registry.types[index].ptr())) }?;
+		while let Some(member) = next(&iter)? {
+			let value = attr(member.ptr(), &VALUE)?;
+			members.push((int_in::<i64>(value.ptr())?, member));
 		}
 		let _ = cell.set(members);
 	}
@@ -1927,237 +2143,283 @@ pub fn member(index: usize, value: i64) -> R<Obj> {
 }
 
 /// The discriminant of `obj`, a member of the plain enum registered at `index`.
-pub fn member_in(obj: *mut PyObject, index: usize) -> R<i32> {
+pub fn member_in(obj: *mut PyObject, index: usize) -> R<i64> {
 	match members(index)?.iter().find(|(_, m)| m.ptr() == obj) {
-		Some((value, _)) => Ok(*value as i32),
+		Some((value, _)) => Ok(*value),
 		None => expected(obj, index),
 	}
 }
 
 /// Raise the exception class registered at `index`, holding `error`: the subclass of its
 /// variant, for an enum's, which the class makes.
+#[cold]
 pub fn raise_error<T>(index: usize, error: R<Obj>) -> R<T> {
-	let args = tuple(vec![error])?;
+	let exc = call_py(ty(index), [error])?;
 	// SAFETY: the thread is attached, and the class an exception's.
-	unsafe {
-		let exc = Obj::new(PyObject_CallObject(ty(index), args.ptr()))?;
-		PyErr_SetObject(Py_TYPE(exc.ptr()).cast(), exc.ptr());
-	}
+	unsafe { PyErr_SetObject(Py_TYPE(exc.ptr()).cast(), exc.ptr()) };
 	Err(Raised)
 }
 
 /// Call `callable` with `args`, each made before any error is returned.
-pub fn call_py(callable: *mut PyObject, args: Vec<R<Obj>>) -> R<Obj> {
-	let args = tuple(args)?;
+#[inline]
+pub fn call_py<const N: usize>(callable: *mut PyObject, mut args: [R<Obj>; N]) -> R<Obj> {
+	call_with(callable, &mut args)
+}
+
+#[inline(never)]
+fn call_with(callable: *mut PyObject, args: &mut [R<Obj>]) -> R<Obj> {
+	let args = tuple_of(args)?;
 	// SAFETY: the thread is attached, and `callable` is live.
 	unsafe { Obj::new(PyObject_CallObject(callable, args.ptr())) }
 }
 
 /// Call the method `key` of `obj` with `args`.
-pub fn call_method(obj: *mut PyObject, key: &Key, args: Vec<R<Obj>>) -> R<Obj> {
-	// SAFETY: the thread is attached, and `obj` is live.
-	let method = unsafe { Obj::new(PyObject_GetAttr(obj, key.get()?)) }?;
+#[inline]
+pub fn call_method<const N: usize>(obj: *mut PyObject, key: &Key, args: [R<Obj>; N]) -> R<Obj> {
+	let method = attr(obj, key);
+	// Dropped with `args` if there is none.
+	let method = method?;
 	call_py(method.ptr(), args)
 }
 
-/// A Python implementation of a trait, an instance of the abstract class registered at
-/// `index`, given to Rust: a reference Rust drops through [`free_callback`], or the scope
-/// drops if the call never happens.
-pub fn callback(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*mut c_void> {
-	check(obj, index)?;
-	// SAFETY: the thread is attached, and `obj` is live.
-	let given = unsafe { Obj::borrowed(obj) };
-	let ptr = given.ptr();
-	s.given.push(given);
-	Ok(ptr.cast())
-}
+/// A Python object Rust holds past the thread that gave it: whichever thread drops it
+/// attaches to.
+pub struct Kept(NonNull<PyObject>);
 
-/// A callable Rust calls only during the call, as a closure's data: the caller's reference
-/// outlives it.
-pub fn closure(obj: *mut PyObject) -> R<*mut c_void> {
-	// SAFETY: the thread is attached, and `obj` is live.
-	match unsafe { PyCallable_Check(obj) } {
-		0 => expected_named(obj, "a callable"),
-		_ => Ok(obj.cast()),
+// SAFETY: only an attached thread touches the object.
+unsafe impl Send for Kept {}
+// SAFETY: as above.
+unsafe impl Sync for Kept {}
+
+impl Kept {
+	/// `obj`, for Rust to hold.
+	pub fn new(obj: Obj) -> Self {
+		Self(NonNull::new(obj.into_ptr()).expect("a live object"))
+	}
+
+	/// The object, through a method so a closure captures the `Kept` whole.
+	pub fn get(&self) -> *mut PyObject {
+		self.0.as_ptr()
+	}
+
+	/// The reference, for an attached thread.
+	fn into_obj(self) -> Obj {
+		let obj = Obj(self.0);
+		std::mem::forget(self);
+		obj
 	}
 }
 
-/// A callable Rust keeps past the call, as a kept closure's data: a reference Rust drops
-/// through [`free_closure`], or the scope drops if the call never happens.
-pub fn kept(obj: *mut PyObject, s: &mut Scope) -> R<*mut c_void> {
+impl Drop for Kept {
+	fn drop(&mut self) {
+		let obj = self.0;
+		attached(|| drop(Obj(obj)));
+	}
+}
+
+/// Run `f` attached, which a drop may do from any thread, with the exception set here, if one
+/// is, put back after.
+fn attached(f: impl FnOnce()) {
+	// SAFETY: any thread may attach.
+	unsafe {
+		let gil = PyGILState_Ensure();
+		aside(f);
+		PyGILState_Release(gil);
+	}
+}
+
+/// A callable Rust calls only during the call, from any thread: the caller's reference
+/// outlives it.
+#[derive(Clone, Copy)]
+pub struct Passed(*mut PyObject);
+
+// SAFETY: only an attached thread touches the object.
+unsafe impl Send for Passed {}
+// SAFETY: as above.
+unsafe impl Sync for Passed {}
+
+impl Passed {
+	/// The callable, through a method so a closure captures the `Passed` whole.
+	pub fn get(&self) -> *mut PyObject {
+		self.0
+	}
+}
+
+/// What a call makes of `T`, once every check passed, by calling `F` with it.
+pub struct Later<T, F>(T, F);
+
+impl<T, U, F: FnOnce(T) -> U> Later<T, F> {
+	pub fn lift(self, _: &str) -> U {
+		(self.1)(self.0)
+	}
+}
+
+/// A Python implementation of a trait, an instance of the abstract class registered at
+/// `index`, given to Rust as what `make` wraps it in once the call is made.
+pub fn callback<T, F: FnOnce(Given) -> T>(obj: *mut PyObject, index: usize, make: F) -> R<Later<Kept, impl FnOnce(Kept) -> T>> {
+	check(obj, index)?;
+	// SAFETY: the thread is attached, and `obj` is live.
+	let given = Kept::new(unsafe { Obj::borrowed(obj) });
+	Ok(Later(given, |given| make(Given(Some(given)))))
+}
+
+/// A Python implementation of a trait Rust owns, closed as Rust drops it, from any thread, if
+/// it has a `close` method.
+pub struct Given(Option<Kept>);
+
+impl Given {
+	pub fn get(&self) -> *mut PyObject {
+		self.0.as_ref().expect("given until dropped").get()
+	}
+}
+
+static CLOSE: Key = Key::new(c"close");
+static DISCARD: Key = Key::new(c"discard");
+
+impl Drop for Given {
+	fn drop(&mut self) {
+		let given = self.0.take().expect("given until dropped");
+		upcall("free", || {
+			let obj = given.into_obj();
+			// SAFETY: the thread is attached.
+			if unsafe { PyObject_HasAttr(obj.ptr(), CLOSE.get()?) } == 1 {
+				call_method(obj.ptr(), &CLOSE, [])?;
+			}
+			Ok(())
+		});
+	}
+}
+
+/// A callable Rust calls only during the call.
+pub fn closure(obj: *mut PyObject) -> R<Passed> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	match unsafe { PyCallable_Check(obj) } {
+		0 => expected_named(obj, "a callable"),
+		_ => Ok(Passed(obj)),
+	}
+}
+
+/// A callable Rust keeps past the call.
+pub fn kept(obj: *mut PyObject) -> R<Kept> {
 	closure(obj)?;
 	// SAFETY: the thread is attached, and `obj` is live.
-	let given = unsafe { Obj::borrowed(obj) };
-	let ptr = given.ptr();
-	s.given.push(given);
-	Ok(ptr.cast())
-}
-
-/// Let go of a callable [`kept`] gave Rust, from any thread.
-///
-/// # Safety
-/// `data` is a reference [`kept`] gave Rust, freed once.
-pub unsafe extern "C" fn free_closure(data: *mut c_void) {
-	upcall("free", || {
-		// SAFETY: the reference Rust held.
-		drop(unsafe { Obj::new(data.cast()) }?);
-		Ok(())
-	})
-}
-
-/// A copy of any `str`'s UTF-8 that Rust owns, as `<prefix>_buf_copy` makes one: text a
-/// closure returns, or an exception's message. Python hands it back rather than passing it
-/// to a call, so a plain `str` does, its UTF-8 checked as CPython encodes it.
-pub fn text_given(obj: *mut PyObject) -> R<rt::Buf> {
-	Ok(rt::Buf::vec(utf8(obj)?.as_bytes().to_vec()))
+	Ok(Kept::new(unsafe { Obj::borrowed(obj) }))
 }
 
 static ERROR: Key = Key::new(c"error");
 
 /// The message of the exception raised, if it is an instance of `class`, which it clears,
-/// read by `message`: a copy Rust owns, as a closure or reader fails with one. An exception
-/// of any other class stays raised.
-fn caught(class: *mut PyObject, message: impl FnOnce(*mut PyObject) -> R<Obj>) -> R<rt::Buf> {
+/// read by `message`, as a closure or reader fails with one. An exception of any other class
+/// stays raised.
+fn caught(class: *mut PyObject, message: impl FnOnce(*mut PyObject) -> R<Obj>) -> R<String> {
 	// SAFETY: the thread is attached, and an exception is set.
 	unsafe {
 		if PyErr_ExceptionMatches(class) == 0 {
 			return Err(Raised);
 		}
-		let (mut kind, mut value, mut trace) = (null_mut(), null_mut(), null_mut());
-		PyErr_Fetch(&mut kind, &mut value, &mut trace);
-		PyErr_NormalizeException(&mut kind, &mut value, &mut trace);
-		let _ = (Obj::new(kind), Obj::new(trace));
-		let value = Obj::new(value)?;
-		let message = message(value.ptr())?;
-		text_given(message.ptr())
+		text_in(message(raised().ptr())?.ptr())
 	}
 }
 
 /// The error a closure failed with, an instance of the exception class registered at
 /// `index`, which a Rust `String` error raises: its `error`.
-pub fn closure_error(index: usize) -> R<rt::Buf> {
-	caught(ty(index), |exc| {
-		// SAFETY: the thread is attached, and `exc` is live.
-		unsafe { Obj::new(PyObject_GetAttr(exc, ERROR.get()?)) }
-	})
+pub fn closure_error(index: usize) -> R<String> {
+	caught(ty(index), |exc| attr(exc, &ERROR))
 }
 
 static READINTO: Key = Key::new(c"readinto");
 static SEEK: Key = Key::new(c"seek");
 static RELEASE: Key = Key::new(c"release");
 
-/// A Python reader, lent to Rust for the call as its data: anything with `readinto` and
-/// `seek`, as a binary file has, which the caller's reference outlives.
-pub fn reader_in(obj: *mut PyObject) -> R<rt::ForeignReader> {
+/// A Python reader, lent to Rust for the call: anything with `readinto` and `seek`, as a
+/// binary file has, which the caller's reference outlives.
+pub fn reader_in(obj: *mut PyObject) -> R<Reading> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	let readable = unsafe { PyObject_HasAttr(obj, READINTO.get()?) == 1 && PyObject_HasAttr(obj, SEEK.get()?) == 1 };
 	match readable {
-		true => Ok(rt::ForeignReader {
-			read: Some(reader_read),
-			seek: Some(reader_seek),
-			data: obj.cast(),
-		}),
+		true => Ok(Reading(Passed(obj))),
 		false => expected_named(obj, "a reader with readinto and seek"),
 	}
 }
 
-/// The `read` of a reader [`reader_in`] lent: `readinto` of a `memoryview` of Rust's
-/// buffer, which a [`Lent`] exports for the read alone. A view of it kept past the read,
-/// such as a slice, would write Rust's buffer once it is gone, so it aborts. An `OSError`
-/// fails the read with its message.
-unsafe extern "C" fn reader_read(data: *mut c_void, buf: *mut u8, len: usize, n: *mut usize, err: *mut rt::Buf) -> bool {
-	upcall("read", || {
-		let lent = lend(buf, len)?;
-		// SAFETY: the thread is attached, and `lent` is live.
-		let view = unsafe { Obj::new(PyMemoryView_FromObject(lent.ptr())) }?;
-		// SAFETY: as above, for `view`.
-		let read = match call_method(data.cast(), &READINTO, vec![Ok(unsafe { Obj::borrowed(view.ptr()) })]) {
-			Ok(read) => Ok(read),
-			// SAFETY: the thread is attached.
-			Err(Raised) => Err(caught(unsafe { PyExc_OSError }, str_of)?),
-		};
-		let released = call_method(view.ptr(), &RELEASE, Vec::new());
-		drop(view);
-		// SAFETY: a live `Lent`, which exports nothing more once closed.
-		let kept = unsafe { (*lent_of(lent.ptr())).exports.close() };
-		if released.is_err() || kept {
-			if released.is_err() {
-				// SAFETY: the thread is attached, and an exception is set.
-				unsafe { PyErr_Print() };
-			}
-			rt::fail("read", "a reader kept a view of its buffer past the read");
-		}
-		let read = match read {
-			Ok(read) => read,
-			Err(message) => {
-				// SAFETY: Rust's out pointer, which it reads only on failure.
-				unsafe { err.write(message) };
-				return Ok(false);
-			}
-		};
-		if is_none(read.ptr()) {
-			// SAFETY: as above.
-			unsafe { err.write(rt::Buf::string("a reader has no bytes ready".to_string())) };
-			return Ok(false);
-		}
-		// SAFETY: Rust's out pointer.
-		unsafe { n.write(int_in::<usize>(read.ptr())?) };
-		Ok(true)
-	})
+/// A reader [`reader_in`] lent, for the call to lift.
+pub struct Reading(Passed);
+
+impl Reading {
+	/// Rust's reader, for the call of `what`.
+	pub fn lift(self, what: &'static str) -> Reader {
+		Reader(self.0, what)
+	}
 }
 
-/// The `seek` of a reader [`reader_in`] lent: `seek(offset, whence)`, whose `whence` is
-/// Python's `os.SEEK_SET`, `SEEK_CUR`, or `SEEK_END` as it is C's. An `OSError` fails the
-/// seek with its message.
-unsafe extern "C" fn reader_seek(data: *mut c_void, whence: c_int, offset: i64, position: *mut u64, err: *mut rt::Buf) -> bool {
-	upcall("seek", || {
-		// From the start, the offset's bits are unsigned, as Python's int takes them.
-		let offset = match whence {
-			0 => uint_out(offset.cast_unsigned()),
-			_ => int_out(offset),
-		};
-		let args = vec![offset, int_out(i64::from(whence))];
-		match call_method(data.cast(), &SEEK, args) {
-			Ok(at) => {
-				// SAFETY: Rust's out pointer.
-				unsafe { position.write(int_in::<u64>(at.ptr())?) };
-				Ok(true)
+/// The reader [`reader_in`] lent. An `OSError` either call raises fails Rust's with its
+/// message, and any other exception aborts.
+pub struct Reader(Passed, &'static str);
+
+impl std::io::Read for Reader {
+	/// `readinto` of a `memoryview` of `buf`, which a [`Lent`] lends for the read alone. A
+	/// view of it kept past the read, such as a slice, would write Rust's buffer once it is
+	/// gone, so it aborts.
+	fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+		let len = buf.len();
+		let read = upcall("read", || {
+			let lent = lend(buf)?;
+			// SAFETY: the thread is attached, and `lent` is live.
+			let view = unsafe { Obj::new(PyMemoryView_FromObject(lent.ptr())) }?;
+			// SAFETY: as above, for `view`.
+			let read = match call_method(self.0.get(), &READINTO, [Ok(unsafe { Obj::borrowed(view.ptr()) })]) {
+				Ok(read) => Ok(read),
+				// SAFETY: a static exception type.
+				Err(Raised) => Err(caught(unsafe { PyExc_OSError }, str_of)?),
+			};
+			let released = call_method(view.ptr(), &RELEASE, []);
+			drop(view);
+			// SAFETY: a live `Lent`, which exports nothing more once closed.
+			let kept = unsafe { (*lent_of(lent.ptr())).exports.close() };
+			if released.is_err() || kept {
+				if released.is_err() {
+					// SAFETY: the thread is attached, and an exception is set.
+					unsafe { PyErr_Print() };
+				}
+				rt::fail("read", "a reader kept a view of its buffer past the read");
 			}
-			Err(Raised) => {
-				// SAFETY: the thread is attached.
-				let message = caught(unsafe { PyExc_OSError }, str_of)?;
-				// SAFETY: Rust's out pointer, which it reads only on failure.
-				unsafe { err.write(message) };
-				Ok(false)
+			match read {
+				Ok(read) if is_none(read.ptr()) => Ok(Err("a reader has no bytes ready".to_string())),
+				Ok(read) => Ok(Ok(int_in::<usize>(read.ptr())?)),
+				Err(message) => Ok(Err(message)),
 			}
+		});
+		match read {
+			Ok(n) if n > len => rt::fail(self.1, "a reader read more than it was asked"),
+			read => read.map_err(std::io::Error::other),
 		}
-	})
+	}
+}
+
+impl std::io::Seek for Reader {
+	/// `seek(offset, whence)`, whose `whence` is Python's `os.SEEK_SET`, `SEEK_CUR`, or
+	/// `SEEK_END`.
+	fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+		let at = upcall("seek", || {
+			let (offset, whence) = match pos {
+				std::io::SeekFrom::Start(offset) => (uint_out(offset), 0),
+				std::io::SeekFrom::Current(offset) => (int_out(offset), 1),
+				std::io::SeekFrom::End(offset) => (int_out(offset), 2),
+			};
+			match call_method(self.0.get(), &SEEK, [offset, int_out(whence)]) {
+				Ok(at) => Ok(Ok(int_in::<u64>(at.ptr())?)),
+				// SAFETY: a static exception type.
+				Err(Raised) => Ok(Err(caught(unsafe { PyExc_OSError }, str_of)?)),
+			}
+		});
+		at.map_err(std::io::Error::other)
+	}
 }
 
 /// `str(obj)`.
 fn str_of(obj: *mut PyObject) -> R<Obj> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe { Obj::new(PyObject_Str(obj)) }
-}
-
-static CLOSE: Key = Key::new(c"close");
-static DISCARD: Key = Key::new(c"discard");
-
-/// Let go of a Python implementation of a trait, from any thread: closed first if it has
-/// a `close` method.
-///
-/// # Safety
-/// `data` is a reference [`callback`] gave Rust, freed once.
-pub unsafe extern "C" fn free_callback(data: *mut c_void) {
-	upcall("free", || {
-		// SAFETY: the reference Rust held.
-		let obj = unsafe { Obj::new(data.cast()) }?;
-		// SAFETY: the thread is attached.
-		if unsafe { PyObject_HasAttr(obj.ptr(), CLOSE.get()?) } == 1 {
-			call_method(obj.ptr(), &CLOSE, Vec::new())?;
-		}
-		Ok(())
-	})
 }
 
 /// What a call can hold: the start of the data of an `Object` and of a `Ref`.
@@ -2173,6 +2435,9 @@ struct Holdable {
 	scoped: bool,
 }
 
+/// What frees a handle or a value [`converted`] made, given its address.
+pub type Free = unsafe fn(*const c_void);
+
 /// An object owning a handle Rust returned, or one Rust lends for a call: the data of an
 /// instance of a class of the generated Python, which subclasses `Object`. An owned one is
 /// freed once its last reference goes, which no call outlives: Rust's own check fails a use
@@ -2182,7 +2447,7 @@ pub struct Handle {
 	head: Holdable,
 	raw: *const c_void,
 	/// What frees the handle: none for one Rust lends, or once freed.
-	free: Option<unsafe extern "C" fn(*const c_void)>,
+	free: Option<Free>,
 }
 
 /// A borrow Rust checks on each use: the data of an instance of a class of the generated
@@ -2203,7 +2468,7 @@ struct Reference {
 #[derive(Clone, Copy)]
 pub enum Made {
 	/// A value in Rust storage, which this frees.
-	Value(unsafe extern "C" fn(rt::Ref)),
+	Value(Free),
 	/// The bytes of a `str` or slice.
 	Bytes(rt::Buf),
 }
@@ -2239,28 +2504,30 @@ unsafe fn handle_of(obj: *mut PyObject) -> *mut Handle {
 }
 
 /// A new object of the class registered at `index` owning `raw`, which `free` frees.
-pub fn object(raw: *const c_void, index: usize, free: unsafe extern "C" fn(*const c_void)) -> R<Obj> {
+pub fn object(raw: *const c_void, index: usize, free: Free) -> R<Obj> {
 	handle(raw, index, Some(free))
 }
 
-/// [`object`], or `None` for a null handle.
-pub fn object_opt(raw: *const c_void, index: usize, free: unsafe extern "C" fn(*const c_void)) -> R<Obj> {
-	match raw.is_null() {
-		true => none(),
-		false => object(raw, index, free),
+/// [`object`] of a handle just made of a value that is not `Send`: the call that returned the
+/// value attached before the handle was made, so its thread's wake is asked for here.
+pub fn unsent(raw: *const c_void, index: usize, free: Free) -> R<Obj> {
+	let obj = object(raw, index, free);
+	if rt::Thread::made() {
+		drains();
 	}
+	obj
 }
 
-/// An object of the class registered at `index` for a handle Rust lends a callback,
-/// ended once the scope `s` of the call ends.
-pub fn lent(raw: *const c_void, index: usize, s: &mut Scope) -> R<Obj> {
+/// An object of the class registered at `index` for a handle Rust lends a callback, ended
+/// once `lends` drops.
+pub fn lent(raw: *const c_void, index: usize, lends: &mut Lends) -> R<Obj> {
 	let obj = handle(raw, index, None)?;
 	// SAFETY: `obj` is live.
-	s.lent.push(unsafe { Obj::borrowed(obj.ptr()) });
+	lends.0.push(unsafe { Obj::borrowed(obj.ptr()) });
 	Ok(obj)
 }
 
-fn handle(raw: *const c_void, index: usize, free: Option<unsafe extern "C" fn(*const c_void)>) -> R<Obj> {
+fn handle(raw: *const c_void, index: usize, free: Option<Free>) -> R<Obj> {
 	let class = ty(index);
 	// SAFETY: `class` subclasses `Object` with no fields of its own, and the allocation is
 	// zeroed, which is an unheld lend and no weak references.
@@ -2268,7 +2535,7 @@ fn handle(raw: *const c_void, index: usize, free: Option<unsafe extern "C" fn(*c
 		let obj = PyType_GenericAlloc(class.cast(), 0);
 		let Ok(obj) = Obj::new(obj) else {
 			if let Some(free) = free {
-				free(raw);
+				call(|| free(raw));
 			}
 			return Err(Raised);
 		};
@@ -2284,7 +2551,7 @@ fn handle(raw: *const c_void, index: usize, free: Option<unsafe extern "C" fn(*c
 pub fn loan(obj: Obj, maker: usize) -> R<Obj> {
 	// SAFETY: the generator only passes the fresh Object returned by a lends_mut call.
 	unsafe { (*holdable(obj.ptr())).scoped = true };
-	call_py(ty(maker), vec![Ok(obj)])
+	call_py(ty(maker), [Ok(obj)])
 }
 
 /// The start of the data of `obj`.
@@ -2339,32 +2606,15 @@ unsafe fn free_made(made: Made, raw: rt::Ref) {
 	// SAFETY: the caller's contract.
 	call(|| unsafe {
 		match made {
-			Made::Value(free) => free(raw),
+			Made::Value(free) => free(raw.ptr),
 			Made::Bytes(buf) => buf.free(),
 		}
 	});
 }
 
-/// Hold `obj` until the call returns, unless what lent it ended.
-///
-/// # Safety
-/// `obj` is live, and of a class that subclasses `Object` or `Ref`.
-unsafe fn hold_lent(obj: *mut PyObject, s: &mut Scope) -> R<()> {
-	// SAFETY: the caller's contract. Each field is read through the pointer, as `weakref`
-	// may write the weak list beside them meanwhile.
-	unsafe {
-		let head = holdable(obj);
-		if !(*head).lend.hold() {
-			return value_error(&format!("{} is closed", type_name(ty((*head).index))));
-		}
-		s.held.push(Obj::borrowed(obj));
-	}
-	Ok(())
-}
-
-/// The handle `obj` owns, an object of the class registered at `index`, for the call,
-/// which the caller's reference keeps; a lent one held until the call returns.
-pub fn hold(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*const c_void> {
+/// The handle `obj` owns, a call's own argument of the class registered at `index`, for the
+/// call, which the caller's reference keeps; a lent one held until `s` drops.
+pub fn hold(obj: *mut PyObject, index: usize, s: &mut Held) -> R<*const c_void> {
 	check(obj, index)?;
 	// SAFETY: an object of a class that subclasses `Object`, whose index, handle, and
 	// free change only as it is made and freed.
@@ -2374,16 +2624,33 @@ pub fn hold(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*const c_void>
 			return expected(obj, index);
 		}
 		if (*handle).free.is_none() || (*handle).head.scoped {
-			hold_lent(obj, s)?;
+			s.lend(obj)?;
 		}
 		Ok((*handle).raw)
+	}
+}
+
+/// [`hold`], of an object nested in an argument, which `s` keeps too: what holds it may let go
+/// of it meanwhile.
+pub fn held(obj: *mut PyObject, index: usize, s: &mut Held) -> R<*const c_void> {
+	let raw = hold(obj, index, s)?;
+	// SAFETY: the thread is attached, and `obj` is live.
+	s.keep(unsafe { Obj::borrowed(obj) });
+	Ok(raw)
+}
+
+/// `read` of `obj`, [`hold`] or [`held`], or a null handle for `None`.
+pub fn opt(obj: *mut PyObject, index: usize, s: &mut Held, read: fn(*mut PyObject, usize, &mut Held) -> R<*const c_void>) -> R<*const c_void> {
+	match is_none(obj) {
+		true => Ok(null()),
+		false => read(obj, index, s),
 	}
 }
 
 /// The borrow `obj` is, if of the class registered at `shared`, or its subclass at
 /// `exclusive`, for the call, or the future it starts, which keeps it, and so what it keeps
 /// alive, and holds the loan it derives from, so leaving the `with` frees that only after.
-pub fn loaned(obj: *mut PyObject, shared: usize, exclusive: usize, s: &mut Scope) -> R<Option<rt::Ref>> {
+pub fn loaned(obj: *mut PyObject, shared: usize, exclusive: usize, s: &mut Held) -> R<Option<rt::Ref>> {
 	if !is(obj, shared) {
 		return Ok(None);
 	}
@@ -2394,9 +2661,10 @@ pub fn loaned(obj: *mut PyObject, shared: usize, exclusive: usize, s: &mut Scope
 		if index != shared && index != exclusive {
 			return expected(obj, shared);
 		}
-		hold_lent(obj, s)?;
+		s.lend(obj)?;
+		s.indirect |= !(*reference).raw.is_direct();
 		for_owners((*reference).keep, |owner| match (*holdable(owner)).scoped {
-			true => hold_lent(owner, s),
+			true => s.lend(owner),
 			false => Ok(()),
 		})?;
 		Ok(Some((*reference).raw))
@@ -2421,7 +2689,7 @@ unsafe fn for_owners(keep: *mut PyObject, mut f: impl FnMut(*mut PyObject) -> R<
 }
 
 /// [`loaned`], which `obj` must be.
-pub fn borrow(obj: *mut PyObject, shared: usize, exclusive: usize, s: &mut Scope) -> R<rt::Ref> {
+pub fn borrow(obj: *mut PyObject, shared: usize, exclusive: usize, s: &mut Held) -> R<rt::Ref> {
 	match loaned(obj, shared, exclusive, s)? {
 		Some(raw) => Ok(raw),
 		None => expected(obj, shared),
@@ -2436,7 +2704,7 @@ pub fn object_ref(
 	index: usize,
 	refs: Option<(usize, usize)>,
 	exclusive: bool,
-	s: &mut Scope,
+	s: &mut Held,
 ) -> R<rt::Ref> {
 	if let Some((own, subclass)) = refs
 		&& !is(obj, index)
@@ -2514,8 +2782,8 @@ pub fn reference(raw: rt::Ref, index: usize, lenders: &[*mut PyObject]) -> R<Obj
 		[one] => reference_of(raw, index, one, None),
 		_ => {
 			// SAFETY: each owner is live, kept by an argument of the call.
-			let owners = tuple(owners.iter().map(|&obj| Ok(unsafe { Obj::borrowed(obj) })).collect())?;
-			reference_of(raw, index, owners.ptr(), None)
+			let mut owners: Vec<R<Obj>> = owners.iter().map(|&obj| Ok(unsafe { Obj::borrowed(obj) })).collect();
+			reference_of(raw, index, tuple_of(&mut owners)?.ptr(), None)
 		}
 	}
 }
@@ -2529,11 +2797,11 @@ pub fn reference_opt(raw: rt::Ref, index: usize, lenders: &[*mut PyObject]) -> R
 }
 
 /// A borrow of the class registered at `index` of a handle Rust lends a callback, ended once
-/// the scope `s` of the call ends.
-pub fn lent_ref(raw: *const c_void, index: usize, exclusive: bool, s: &mut Scope) -> R<Obj> {
+/// `lends` drops.
+pub fn lent_ref(raw: *const c_void, index: usize, exclusive: bool, lends: &mut Lends) -> R<Obj> {
 	let obj = reference_of(direct(raw, exclusive), index, null_mut(), None)?;
 	// SAFETY: `obj` is live.
-	s.lent.push(unsafe { Obj::borrowed(obj.ptr()) });
+	lends.0.push(unsafe { Obj::borrowed(obj.ptr()) });
 	Ok(obj)
 }
 
@@ -2541,7 +2809,7 @@ pub fn lent_ref(raw: *const c_void, index: usize, exclusive: bool, s: &mut Scope
 /// `Loan` that `maker` makes, which ends it.
 pub fn converted(raw: rt::Ref, index: usize, made: Made, maker: usize) -> R<Obj> {
 	match reference_of(raw, index, null_mut(), Some(made)) {
-		Ok(obj) => call_py(ty(maker), vec![Ok(obj)]),
+		Ok(obj) => call_py(ty(maker), [Ok(obj)]),
 		Err(raised) => {
 			// SAFETY: made just now, and nothing else frees it.
 			unsafe { free_made(made, raw) };
@@ -2550,23 +2818,12 @@ pub fn converted(raw: rt::Ref, index: usize, made: Made, maker: usize) -> R<Obj>
 	}
 }
 
-/// [`converted`], of a copy of the bytes `view` reads.
-pub fn converted_bytes(view: rt::Buf, index: usize, maker: usize) -> R<Obj> {
-	// SAFETY: a view of bytes the caller keeps for the call, copied into a buffer that
-	// outlives its borrow.
-	let (buf, raw) = unsafe {
-		let buf = rt::Buf::owned(bytes::Bytes::copy_from_slice(view.bytes("python")));
-		(buf, buf.lend("python").raw)
-	};
+/// [`converted`], of a copy of `bytes`.
+pub fn converted_bytes(bytes: &[u8], index: usize, maker: usize) -> R<Obj> {
+	let buf = rt::Buf::owned(bytes::Bytes::copy_from_slice(bytes));
+	// SAFETY: a buffer that outlives its borrow.
+	let raw = unsafe { buf.lend("python") }.raw;
 	converted(raw, index, Made::Bytes(buf), maker)
-}
-
-/// [`hold`], or a null handle for `None`.
-pub fn hold_opt(obj: *mut PyObject, index: usize, s: &mut Scope) -> R<*const c_void> {
-	match is_none(obj) {
-		true => Ok(null()),
-		false => hold(obj, index, s),
-	}
 }
 
 /// Let go of a call's hold of `obj`.
@@ -2725,7 +2982,7 @@ unsafe fn dealloc(obj: *mut PyObject) {
 /// The owner of bytes Rust returned, which a `memoryview` reads in place.
 #[repr(C)]
 struct Bytes {
-	buf: rt::Buf,
+	bytes: bytes::Bytes,
 }
 
 /// The bytes `obj`, a `Bytes`, owns.
@@ -2773,15 +3030,15 @@ unsafe fn lent_of(obj: *mut PyObject) -> *mut Lent {
 	unsafe { data(obj) }
 }
 
-/// A [`Lent`] of Rust's `len` bytes at `buf`.
-fn lend(buf: *mut u8, len: usize) -> R<Obj> {
+/// A [`Lent`] of `buf`.
+fn lend(buf: &mut [u8]) -> R<Obj> {
 	let class = LENT.get().expect("loaded").ptr();
 	// SAFETY: the thread is attached, and `class` is `Lent`'s.
 	unsafe {
 		let obj = Obj::new(PyType_GenericAlloc(class.cast(), 0))?;
 		let lent = lent_of(obj.ptr());
-		(*lent).buf = buf;
-		(*lent).len = len;
+		(*lent).buf = buf.as_mut_ptr();
+		(*lent).len = buf.len();
 		Ok(obj)
 	}
 }
@@ -2815,8 +3072,8 @@ unsafe extern "C" fn lent_dealloc(obj: *mut PyObject) {
 unsafe extern "C" fn bytes_getbuffer(obj: *mut PyObject, view: *mut Py_buffer, flags: c_int) -> c_int {
 	// SAFETY: Python asks a live `Bytes` for a view.
 	unsafe {
-		let buf = (*bytes_of(obj)).buf;
-		let filled = PyBuffer_FillInfo(view, obj, buf.ptr.cast_mut().cast(), buf.len as Py_ssize_t, 1, flags);
+		let bytes = &(*bytes_of(obj)).bytes;
+		let filled = PyBuffer_FillInfo(view, obj, bytes.as_ptr().cast_mut().cast(), bytes.len() as Py_ssize_t, 1, flags);
 		// A `memoryview` keeps both in each view of it, its slices included.
 		if filled == 0 && !(*view).format.is_null() {
 			(*view).format = RUST_FORMAT.as_ptr().cast_mut();
@@ -2829,7 +3086,7 @@ unsafe extern "C" fn bytes_getbuffer(obj: *mut PyObject, view: *mut Py_buffer, f
 unsafe extern "C" fn bytes_dealloc(obj: *mut PyObject) {
 	// SAFETY: Python deallocates a `Bytes` once no view of it is left.
 	unsafe {
-		(*bytes_of(obj)).buf.free();
+		std::ptr::drop_in_place(&raw mut (*bytes_of(obj)).bytes);
 		dealloc(obj);
 	}
 }
@@ -3046,6 +3303,16 @@ impl WakerNode {
 	}
 }
 
+impl std::task::Wake for WakerNode {
+	fn wake(self: Arc<Self>) {
+		Self::wake(&self);
+	}
+
+	fn wake_by_ref(self: &Arc<Self>) {
+		Self::wake(self);
+	}
+}
+
 impl Drop for WakerNode {
 	fn drop(&mut self) {
 		self.queue.waits.fetch_sub(1, Ordering::Relaxed);
@@ -3095,7 +3362,8 @@ unsafe fn queue_obj(obj: *mut PyObject) -> *mut QueueObj {
 
 unsafe extern "C" fn queue_new(class: *mut PyTypeObject, args: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
 	wrap(|| {
-		let event_loop = tuple_item(args, 0, 1)? as usize;
+		let [event_loop] = items(args)?;
+		let event_loop = event_loop as usize;
 		let (tx, rx) = match socket_pair() {
 			Ok(pair) => pair,
 			// SAFETY: a static exception type.
@@ -3155,10 +3423,7 @@ unsafe extern "C" fn queue_take(obj: *mut PyObject, read: *mut PyObject) -> *mut
 	let queue = unsafe { (*queue_obj(obj)).queue.as_ref() }.expect("a live queue");
 	// SAFETY: comparing addresses.
 	let tokens = queue.take(read == unsafe { Py_True() });
-	wrap(|| {
-		let list = rt::List::owned(tokens);
-		list_out(list, int_out)
-	})
+	wrap(|| list_out(tokens.into_iter(), int_out))
 }
 
 /// `signaled()`: whether a wake wrote a byte the loop has yet to take. The socket alone
@@ -3186,7 +3451,8 @@ unsafe fn node_obj(obj: *mut PyObject) -> *mut NodeObj {
 
 unsafe extern "C" fn node_new(class: *mut PyTypeObject, args: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
 	wrap(|| {
-		let queue = queue_of(tuple_item(args, 0, 1)?)?;
+		let [queue] = items(args)?;
+		let queue = queue_of(queue)?;
 		// SAFETY: the thread is attached, and `class` is `Node`.
 		unsafe {
 			let obj = Obj::new(PyType_GenericAlloc(class, 0))?;
@@ -3219,22 +3485,20 @@ unsafe extern "C" fn node_token(obj: *mut PyObject, _: *mut PyObject) -> *mut Py
 
 static NODE_ATTR: Key = Key::new(c"_node");
 
-/// A Python `Waker` passed by value: Rust holds a new reference to its node, or a clone
-/// of the waker it returned.
-pub fn waker_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::Waker> {
-	let node = attr(obj, &NODE_ATTR, s)?;
-	let waker = if is_type(node, &NODE) {
+/// A Python `Waker` passed by value: Rust holds its node, or a clone of the waker it
+/// returned.
+pub fn waker_in(obj: *mut PyObject) -> R<std::task::Waker> {
+	let node = attr(obj, &NODE_ATTR)?;
+	if is_type(node.ptr(), &NODE) {
 		// SAFETY: a `Node`, which holds its node until deallocated.
-		let node = unsafe { (*node_obj(node)).node.clone() }.expect("a live node");
-		node.give()
-	} else if is_type(node, &RETURNED) {
+		let node = unsafe { (*node_obj(node.ptr())).node.clone() }.expect("a live node");
+		Ok(node.into())
+	} else if is_type(node.ptr(), &RETURNED) {
 		// SAFETY: a `Returned`, which holds its waker until deallocated.
-		rt::Waker::lower(unsafe { (*returned_obj(node)).waker.clone() })
+		Ok(unsafe { (*returned_obj(node.ptr())).waker.clone() })
 	} else {
-		foreign_waker(obj, node)?
-	};
-	s.nodes.push(waker);
-	Ok(waker)
+		foreign_waker(obj, node.ptr())
+	}
 }
 
 static STD_WAKER_ATTR: Key = Key::new(c"std_waker");
@@ -3245,9 +3509,8 @@ const STD_WAKER: &CStr = c"rust2_std.waker";
 
 /// The waker of `node`, another rust2 export's node of the `Waker` `obj`, taken from the
 /// capsule its `std_waker()` gives, so it wakes through that export's library.
-fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
-	// SAFETY: the thread is attached, and `node` is live.
-	let Ok(method) = (unsafe { Obj::new(PyObject_GetAttr(node, STD_WAKER_ATTR.get()?)) }) else {
+fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<std::task::Waker> {
+	let Ok(method) = attr(node, &STD_WAKER_ATTR) else {
 		// SAFETY: the thread is attached, and the lookup raised.
 		if unsafe { PyErr_ExceptionMatches(PyExc_AttributeError) } == 0 {
 			return Err(Raised);
@@ -3256,7 +3519,7 @@ fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
 		unsafe { PyErr_Clear() };
 		return expected_named(obj, "Waker");
 	};
-	let capsule = call_py(method.ptr(), vec![])?;
+	let capsule = call_py(method.ptr(), [])?;
 	// SAFETY: the thread is attached, and `capsule` is live.
 	let given = unsafe { PyCapsule_GetPointer(capsule.ptr(), STD_WAKER.as_ptr()) }.cast::<rt::Waker>();
 	if given.is_null() {
@@ -3278,7 +3541,9 @@ fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
 		// Taken already: a no-op waker would leave its future pending for good.
 		return expected_named(obj, "Waker");
 	}
-	Ok(waker)
+	// SAFETY: a C waker its capsule owned, taken just now, whose functions may be called from
+	// any thread.
+	Ok(unsafe { waker.lift() })
 }
 
 /// `waker` in a capsule of the name [`STD_WAKER`], which releases it unless another export's
@@ -3307,7 +3572,7 @@ unsafe extern "C" fn std_waker_free(capsule: *mut PyObject) {
 /// `std_waker()`: a new C waker of the node, in a capsule any rust2 export's extension takes.
 unsafe extern "C" fn node_std_waker(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
 	// SAFETY: Python calls it on a `Node`.
-	let node = unsafe { (*node_obj(obj)).node.as_ref() }.expect("a live node");
+	let node = unsafe { (*node_obj(obj)).node.clone() }.expect("a live node");
 	std_waker_out(node.give())
 }
 
@@ -3315,64 +3580,126 @@ unsafe extern "C" fn node_std_waker(obj: *mut PyObject, _: *mut PyObject) -> *mu
 struct Ended {
 	done: AtomicBool,
 	/// The latest poll's waker, which the end wakes.
-	waker: Mutex<Option<rt::Waker>>,
+	waker: Mutex<Option<std::task::Waker>>,
 	/// Whether its ready poll takes the awaitable's outcome, a raise included, as a payload's
 	/// or a value's: else its output is nothing, and a raise aborts.
 	kept: bool,
-	/// A kept outcome, set before `done`, which its ready poll takes. Dropped only attached,
-	/// as the capsule and the `Pollable` sharing it are.
+	/// A kept outcome, set before `done`, which its ready poll takes.
 	outcome: Mutex<Option<Outcome>>,
 }
-
-// SAFETY: a waker may be woken and dropped from any thread, and an outcome is dropped only
-// attached, as the `Ended` holding it is.
-unsafe impl Send for Ended {}
-// SAFETY: as above, and the mutexes guard them.
-unsafe impl Sync for Ended {}
 
 /// What an awaitable whose outcome is kept produced: its value, or the exception it raised,
 /// its traceback on it. A payload carries it through Rust and back.
 pub enum Outcome {
-	Value(Obj),
-	Raised(Obj),
+	Value(Kept),
+	Raised(Kept),
 }
 
-/// What tells this module's payloads from any other producer's, another module's of this
-/// runtime included: its address, of a writable static, which no linker folds into another.
-static PAYLOAD_TAG: AtomicU8 = AtomicU8::new(0);
-
-fn payload_tag() -> *const c_void {
-	(&raw const PAYLOAD_TAG).cast()
-}
+/// A payload, whose type no other producer's is: another module of this runtime has its own.
+pub type Payload = Box<dyn std::any::Any + Send + Sync>;
 
 impl Ended {
 	/// The latest poll's waker, taken out.
-	fn take(&self) -> Option<rt::Waker> {
+	fn take(&self) -> Option<std::task::Waker> {
 		self.waker.lock().unwrap_or_else(|e| e.into_inner()).take()
 	}
 }
 
-/// A `_Pollable` Rust polls as a future: its first poll starts it.
+/// A `_Pollable` Rust polls as a future: its first poll starts it, and dropping it cancels its
+/// task, or lets it alone where the call never took it.
 struct Pollable {
-	obj: Obj,
+	obj: Option<Kept>,
 	ended: Arc<Ended>,
 	started: bool,
+	/// Whether the call took it.
+	taken: bool,
 }
 
 static ENDED_METHODS: Methods<2> = Methods::new([onearg(c"ended", pollable_ended), END]);
 
-/// An awaitable passed by value, as `_Pollable` runs it on the running event loop: Rust
-/// polls it and frees it, or the scope does if the call never happens.
-pub fn future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
-	pollable_in(obj, false, s)
+impl Pollable {
+	/// Whether it ended, else to wake `cx` once it does.
+	fn poll(&mut self, cx: &std::task::Context<'_>) -> bool {
+		if self.ended.done.load(Ordering::Acquire) {
+			return true;
+		}
+		let old = self.ended.waker.lock().unwrap_or_else(|e| e.into_inner()).replace(cx.waker().clone());
+		// Dropped past the lock, as it may run any code.
+		drop(old);
+		if !self.started {
+			self.started = true;
+			upcall("poll", || {
+				let ended = Box::into_raw(Box::new(self.ended.clone()));
+				// SAFETY: the thread is attached; the capsule owns `ended` until it is collected.
+				let capsule = unsafe { Obj::new(PyCapsule_New(ended.cast(), null(), Some(ended_free))) }?;
+				// SAFETY: as above; the method table lives for the interpreter's life.
+				let ended = unsafe { Obj::new(PyCMethod_New(ENDED_METHODS.ptr(), capsule.ptr(), null_mut(), null_mut())) };
+				let obj = self.obj.as_ref().expect("held until dropped").get();
+				call_method(obj, &START, [ended]).map(drop)
+			});
+		}
+		// It may have ended before the waker was in place, which it then never woke.
+		if self.ended.done.load(Ordering::Acquire) {
+			drop(self.ended.take());
+			return true;
+		}
+		false
+	}
 }
 
-/// An awaitable as [`future_in`] takes one, whose outcome its ready poll takes if `kept`.
-fn pollable_in(obj: *mut PyObject, kept: bool, s: &mut Scope) -> R<rt::ForeignFuture> {
+impl Drop for Pollable {
+	fn drop(&mut self) {
+		drop(self.ended.take());
+		let obj = self.obj.take().expect("held until dropped");
+		let end = match self.taken {
+			true => &CLOSE,
+			false => &DISCARD,
+		};
+		// A call that failed may drop it with its exception set.
+		attached(|| {
+			let obj = obj.into_obj();
+			upcall("free", || call_method(obj.ptr(), end, []).map(drop));
+		});
+	}
+}
+
+/// An awaitable a call takes, whose output `take` makes of its outcome, if it is kept.
+pub struct Awaitable<T> {
+	pollable: Pollable,
+	take: fn(Option<Outcome>) -> T,
+}
+
+impl<T: 'static> Awaitable<T> {
+	/// The future Rust polls, from any thread, and drops, once the call takes it.
+	pub fn lift(mut self, _: &str) -> std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>> {
+		self.pollable.taken = true;
+		Box::pin(self)
+	}
+}
+
+impl<T> std::future::Future for Awaitable<T> {
+	type Output = T;
+
+	fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<T> {
+		if !self.pollable.poll(cx) {
+			return std::task::Poll::Pending;
+		}
+		let ended = &self.pollable.ended;
+		// Set before `done`, which the poll saw.
+		let outcome = ended.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
+		if ended.kept && outcome.is_none() {
+			rt::fail("poll", "an awaitable ended with no outcome");
+		}
+		std::task::Poll::Ready((self.take)(outcome))
+	}
+}
+
+/// `obj`, an awaitable, as `_Pollable` runs it on the running event loop.
+fn awaitable<T>(obj: *mut PyObject, kept: bool, take: fn(Option<Outcome>) -> T) -> R<Awaitable<T>> {
 	// SAFETY: the thread is attached, and `obj` is live.
-	let obj = call_py(ty(T_POLLABLE), vec![Ok(unsafe { Obj::borrowed(obj) })])?;
-	let pollable = Box::new(Pollable {
-		obj,
+	let obj = call_py(ty(T_POLLABLE), [Ok(unsafe { Obj::borrowed(obj) })])?;
+	let pollable = Pollable {
+		obj: Some(Kept::new(obj)),
 		ended: Arc::new(Ended {
 			done: AtomicBool::new(false),
 			waker: Mutex::new(None),
@@ -3380,83 +3707,44 @@ fn pollable_in(obj: *mut PyObject, kept: bool, s: &mut Scope) -> R<rt::ForeignFu
 			outcome: Mutex::new(None),
 		}),
 		started: false,
-	});
-	let future = rt::ForeignFuture {
-		poll: Some(pollable_poll),
-		free: Some(pollable_free),
-		data: Box::into_raw(pollable).cast(),
+		taken: false,
 	};
-	s.futures.push(future);
-	Ok(future)
+	Ok(Awaitable { pollable, take })
 }
 
-/// `obj`, an awaitable, as the future of the payload a function generic over its input
-/// future's output takes: the awaitable's value, or the exception it raised.
-pub fn payload_future_in(obj: *mut PyObject, s: &mut Scope) -> R<crate::PayloadFuture> {
-	let future = pollable_in(obj, true, s)?;
-	Ok(crate::PayloadFuture {
-		poll: Some(pollable_poll_payload),
-		free: future.free,
-		data: future.data,
-	})
+/// An awaitable passed by value, whose output is nothing.
+pub fn future_in(obj: *mut PyObject) -> R<Awaitable<()>> {
+	awaitable(obj, false, |_| ())
 }
 
-/// The outcome of the awaitable of `data`, which a ready poll takes once.
-///
-/// # Safety
-/// `data` is a live `Pollable` whose outcome is kept, which the poll calling this saw done.
-unsafe fn outcome(data: *mut c_void) -> Outcome {
-	// SAFETY: the caller's contract. The poll that saw it done reads the outcome set before
-	// `done`.
-	let pollable = unsafe { &*data.cast::<Pollable>() };
-	let taken = pollable.ended.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
-	taken.unwrap_or_else(|| rt::fail("poll", "an awaitable ended with no outcome"))
+/// An awaitable as the future of the payload a function generic over its input future's output
+/// takes: the awaitable's value, or the exception it raised.
+pub fn payload_future_in(obj: *mut PyObject) -> R<Awaitable<Payload>> {
+	awaitable(obj, true, |outcome| Box::new(outcome.expect("a kept outcome")))
 }
 
-/// `obj`, an awaitable, as the future of a value: the glue's poll, [`poll_value`], sets its
-/// value, or the error of the exception it raised, in the poll's slot.
-pub fn value_future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
-	pollable_in(obj, true, s)
-}
-
-/// Poll an awaitable [`value_future_in`] took as [`pollable_poll`] does, and once it is
-/// ready, pass its outcome to `set`, which sets it in the poll's slot, attached, as Python
-/// lets any thread lower a value: an exception `set` raises aborts, as no caller awaits the
-/// poll to raise it in.
-///
-/// # Safety
-/// As [`pollable_poll`]'s.
-pub unsafe fn poll_value(data: *mut c_void, waker: rt::Waker, set: impl FnOnce(Outcome) -> R<()>) -> bool {
-	// SAFETY: the caller's contract.
-	if !unsafe { pollable_poll(data, waker) } {
-		return false;
-	}
-	// SAFETY: as above, whose outcome `value_future_in` kept.
-	let outcome = unsafe { outcome(data) };
-	upcall("poll", || set(outcome));
-	true
+/// An awaitable as the future of what `take` makes of its outcome, detached.
+pub fn value_future_in<T>(obj: *mut PyObject, take: fn(Option<Outcome>) -> T) -> R<Awaitable<T>> {
+	awaitable(obj, true, take)
 }
 
 /// The error of `exc`, an exception an awaitable of a value raised, if it is an instance of
 /// the class registered at `index`, the one its `Result`'s error raises: else `exc` raised
-/// again, which aborts the poll.
-pub fn raised_error(exc: Obj, index: usize) -> R<Obj> {
+/// again, which aborts the poll, as no caller awaits it to raise it in.
+pub fn raised_error(exc: &Kept, index: usize) -> R<Obj> {
 	// SAFETY: the thread is attached, and `exc` and the class are live.
-	match unsafe { PyObject_IsInstance(exc.ptr(), ty(index)) } {
-		1 => {
-			// SAFETY: as above.
-			unsafe { Obj::new(PyObject_GetAttr(exc.ptr(), ERROR.get()?)) }
-		}
+	match unsafe { PyObject_IsInstance(exc.get(), ty(index)) } {
+		1 => attr(exc.get(), &ERROR),
 		0 => reraise(exc),
 		_ => Err(Raised),
 	}
 }
 
 /// Raise `exc` again, with its traceback.
-pub fn reraise<T>(exc: Obj) -> R<T> {
-	let exc = exc.into_ptr();
+pub fn reraise<T>(exc: &Kept) -> R<T> {
 	// SAFETY: the thread is attached; the restore steals a reference to each.
 	unsafe {
+		let exc = Obj::borrowed(exc.get()).into_ptr();
 		let kind = Py_TYPE(exc).cast::<PyObject>();
 		Py_IncRef(kind);
 		PyErr_Restore(kind, exc, PyException_GetTraceback(exc));
@@ -3464,46 +3752,15 @@ pub fn reraise<T>(exc: Obj) -> R<T> {
 	Err(Raised)
 }
 
-/// Poll an awaitable as [`pollable_poll`] does, writing its outcome's payload once it is ready.
-unsafe extern "C" fn pollable_poll_payload(data: *mut c_void, waker: rt::Waker, out: *mut crate::Payload) -> bool {
-	// SAFETY: the foreign future's contract, as Rust polls this one.
-	if !unsafe { pollable_poll(data, waker) } {
-		return false;
-	}
-	// SAFETY: as above, a payload's, whose outcome is kept.
-	let outcome = unsafe { outcome(data) };
-	// SAFETY: a ready poll writes the payload Rust reads, which owns the outcome until
-	// `payload_free` or `payload_out` takes it.
-	unsafe {
-		out.write(crate::Payload {
-			data: Box::into_raw(Box::new(outcome)).cast(),
-			free: Some(payload_free),
-			tag: payload_tag(),
-		})
-	};
-	true
-}
-
-/// Release the outcome of a payload Rust drops, from any thread.
-unsafe extern "C" fn payload_free(data: *mut c_void) {
-	upcall("free", || {
-		// SAFETY: an outcome `pollable_poll_payload` boxed, released once.
-		drop(unsafe { Box::from_raw(data.cast::<Outcome>()) });
-		Ok(())
-	})
-}
-
 /// The value of a payload Rust handed back, or its exception, raised again with its
-/// traceback. Any other producer's payload aborts, as no value of it may be read.
-pub fn payload_out(payload: crate::Payload) -> R<Obj> {
-	if payload.tag != payload_tag() || payload.data.is_null() {
-		rt::fail("payload", "a payload another producer made reached Python");
-	}
-	// SAFETY: this module's tag, so an outcome `pollable_poll_payload` boxed, which Rust handed
-	// over.
-	match *unsafe { Box::from_raw(payload.data.cast::<Outcome>()) } {
-		Outcome::Value(value) => Ok(value),
-		Outcome::Raised(exc) => reraise(exc),
+/// traceback.
+pub fn payload_out(payload: Payload) -> R<Obj> {
+	let Ok(outcome) = payload.downcast::<Outcome>() else {
+		unreachable!("only an awaitable's outcome stands for an output a type parameter leaves free")
+	};
+	match *outcome {
+		Outcome::Value(value) => Ok(value.into_obj()),
+		Outcome::Raised(exc) => reraise(&exc),
 	}
 }
 
@@ -3527,85 +3784,23 @@ unsafe fn raised() -> Obj {
 	}
 }
 
-/// Poll an awaitable from any thread: the first poll starts its task.
-unsafe extern "C" fn pollable_poll(data: *mut c_void, waker: rt::Waker) -> bool {
-	// SAFETY: Rust polls it one poll at a time, and frees it after the last.
-	let pollable = unsafe { &mut *data.cast::<Pollable>() };
-	if pollable.ended.done.load(Ordering::Acquire) {
-		// SAFETY: a waker Rust gave, used no more.
-		unsafe { waker.release() };
-		return true;
-	}
-	let old = pollable.ended.waker.lock().unwrap_or_else(|e| e.into_inner()).replace(waker);
-	if let Some(old) = old {
-		// SAFETY: a waker Rust gave, used no more.
-		unsafe { old.release() };
-	}
-	if !pollable.started {
-		pollable.started = true;
-		upcall("poll", || {
-			let ended = Box::into_raw(Box::new(pollable.ended.clone()));
-			// SAFETY: the thread is attached; the capsule owns `ended` until it is collected.
-			let capsule = unsafe { Obj::new(PyCapsule_New(ended.cast(), null(), Some(ended_free))) }?;
-			// SAFETY: as above; the method table lives for the interpreter's life.
-			let ended = unsafe { Obj::new(PyCMethod_New(ENDED_METHODS.ptr(), capsule.ptr(), null_mut(), null_mut())) }?;
-			call_method(pollable.obj.ptr(), &START, vec![Ok(ended)]).map(drop)
-		});
-	}
-	// It may have ended before the waker was in place, which it then never woke.
-	if pollable.ended.done.load(Ordering::Acquire) {
-		if let Some(waker) = pollable.ended.take() {
-			// SAFETY: a waker Rust gave, used no more.
-			unsafe { waker.release() };
-		}
-		return true;
-	}
-	false
-}
-
-/// Free an awaitable Rust polled, from any thread, cancelling its task.
-unsafe extern "C" fn pollable_free(data: *mut c_void) {
-	// SAFETY: Rust frees it once.
-	let pollable = unsafe { Box::from_raw(data.cast::<Pollable>()) };
-	if let Some(waker) = pollable.ended.take() {
-		// SAFETY: a waker Rust gave, used no more.
-		unsafe { waker.release() };
-	}
-	upcall("free", || {
-		call_method(pollable.obj.ptr(), &CLOSE, Vec::new())?;
-		drop(pollable);
-		Ok(())
-	});
-}
-
-/// Let go of an awaitable a failed call never handed Rust, which leaves a supplied future alone.
-unsafe fn pollable_discard(data: *mut c_void) {
-	// SAFETY: the scope frees each untaken one once.
-	let pollable = unsafe { Box::from_raw(data.cast::<Pollable>()) };
-	upcall("free", || {
-		call_method(pollable.obj.ptr(), &DISCARD, Vec::new())?;
-		drop(pollable);
-		Ok(())
-	});
-}
-
 unsafe extern "C" fn ended_free(capsule: *mut PyObject) {
-	// SAFETY: the capsule holds what `pollable_poll` boxed.
+	// SAFETY: the capsule holds what `Pollable::poll` boxed.
 	drop(unsafe { Box::from_raw(PyCapsule_GetPointer(capsule, null()).cast::<Arc<Ended>>()) });
 }
 
 static RESULT: Key = Key::new(c"result");
 
-/// `ended(task)`: the awaitable's task finished, on its loop, while Rust held it. A payload
-/// awaitable's outcome is its value or the exception it raised, a cancel by anyone but Rust
-/// included. Any other that raised aborts, as a callback that raises does.
+/// `ended(task)`: the awaitable's task finished, on its loop, while Rust held it. A kept
+/// outcome is its value or the exception it raised, a cancel by anyone but Rust included. Any
+/// other that raised aborts, as a callback that raises does.
 unsafe extern "C" fn pollable_ended(capsule: *mut PyObject, task: *mut PyObject) -> *mut PyObject {
-	// SAFETY: the capsule holds what `pollable_poll` boxed, until it is collected.
+	// SAFETY: the capsule holds what `Pollable::poll` boxed, until it is collected.
 	let ended = unsafe { &*PyCapsule_GetPointer(capsule, null()).cast::<Arc<Ended>>() };
-	let outcome = match call_method(task, &RESULT, Vec::new()) {
-		Ok(value) => Outcome::Value(value),
+	let outcome = match call_method(task, &RESULT, []) {
+		Ok(value) => Outcome::Value(Kept::new(value)),
 		// SAFETY: the thread is attached, and an exception is set.
-		Err(Raised) if ended.kept => Outcome::Raised(unsafe { raised() }),
+		Err(Raised) if ended.kept => Outcome::Raised(Kept::new(unsafe { raised() })),
 		Err(Raised) => {
 			// SAFETY: as above.
 			unsafe { PyErr_Print() };
@@ -3617,11 +3812,7 @@ unsafe extern "C" fn pollable_ended(capsule: *mut PyObject, task: *mut PyObject)
 	}
 	ended.done.store(true, Ordering::Release);
 	if let Some(waker) = ended.take() {
-		// SAFETY: the latest poll's waker, taken out once.
-		unsafe {
-			waker.wake();
-			waker.release();
-		}
+		waker.wake();
 	}
 	none().map_or(null_mut(), Obj::into_ptr)
 }
@@ -3641,20 +3832,37 @@ unsafe fn returned_obj(obj: *mut PyObject) -> *mut ReturnedObj {
 	unsafe { data(obj) }
 }
 
+/// What a function returning a waker returns: it, or a context of it.
+pub trait Wakes {
+	fn waker(self) -> std::task::Waker;
+}
+
+impl Wakes for std::task::Waker {
+	fn waker(self) -> std::task::Waker {
+		self
+	}
+}
+
+impl Wakes for std::task::Context<'_> {
+	fn waker(self) -> std::task::Waker {
+		std::task::Context::waker(&self).clone()
+	}
+}
+
+/// The waker of what a call returned.
+pub fn waker(wakes: impl Wakes) -> std::task::Waker {
+	wakes.waker()
+}
+
 /// A waker Rust returned, as a `Waker` whose node is a `Returned`.
-///
-/// # Safety
-/// As [`rt::Waker::lift`]'s.
-pub unsafe fn waker_out(waker: rt::Waker) -> R<Obj> {
-	// SAFETY: the caller's contract.
-	let waker = unsafe { waker.lift() };
+pub fn waker_out(waker: std::task::Waker) -> R<Obj> {
 	let returned = RETURNED.get().expect("made with the module").ptr().cast();
 	// SAFETY: the thread is attached, `returned` is `Returned`, and `T_WAKER` the `Waker` class.
 	unsafe {
 		let node = Obj::new(PyType_GenericAlloc(returned, 0))?;
 		std::ptr::write(&raw mut (*returned_obj(node.ptr())).waker, waker);
 		let new = Obj::new(PyObject_GetAttrString((&raw mut PyBaseObject_Type).cast(), c"__new__".as_ptr()))?;
-		let obj = Obj::new(PyObject_CallObject(new.ptr(), tuple(vec![Ok(Obj::borrowed(ty(T_WAKER)))])?.ptr()))?;
+		let obj = call_py(new.ptr(), [Ok(Obj::borrowed(ty(T_WAKER)))])?;
 		if PyObject_SetAttr(obj.ptr(), NODE_ATTR.get()?, node.ptr()) != 0 {
 			return Err(Raised);
 		}
@@ -3682,11 +3890,47 @@ unsafe extern "C" fn returned_dealloc(obj: *mut PyObject) {
 	}
 }
 
-/// Poll a future once with a waker, returning its value once it finishes.
-pub type Poll = unsafe fn(*mut c_void, rt::Waker) -> R<Option<Obj>>;
+/// What ends a future of a `T`: it hands the output to the poll that finished it.
+pub type Finish<T> = fn(T, &[*mut c_void], *mut c_void) -> i32;
 
-/// `Future`: a C ABI future its first poll left pending, which `__await__` polls on its
-/// loop's queue until it finishes, and frees once it does or is closed, cancelling it.
+/// The [`Finish`] of a future whose polls are each a [`poll`].
+fn finish<T>(output: T, outs: &[*mut c_void], _: *mut c_void) -> i32 {
+	// SAFETY: `poll` passes its slot of a `T` alone.
+	unsafe { outs[0].cast::<Option<T>>().write(Some(output)) };
+	rt::READY
+}
+
+/// What polls a future of one output type, and makes its value Python's.
+#[derive(Clone, Copy)]
+struct Poll {
+	/// [`poll`] of that type.
+	poll: unsafe fn(&Self, *mut rt::Future, rt::Waker) -> R<Option<Obj>>,
+	/// Its `fn(T) -> R<Obj>`.
+	lower: *const (),
+	/// The function that made it, as its Python name.
+	what: &'static str,
+}
+
+/// Poll `future`, of a `T`, once with `waker`, returning its value once it finishes.
+///
+/// # Safety
+/// `future` is live, ended by [`finish`] of `T`, and `of.lower` a `fn(T) -> R<Obj>`.
+unsafe fn poll<T>(of: &Poll, future: *mut rt::Future, waker: rt::Waker) -> R<Option<Obj>> {
+	let mut output = None::<T>;
+	let mut status = 0;
+	let out = (&raw mut output).cast();
+	// SAFETY: the caller's contract; a ready poll writes its output through `out`.
+	call(|| unsafe { rt::Future::poll(future, waker, &[out], null_mut(), &mut status, of.what) });
+	if let Some(status) = rt::Status::of(status) {
+		return Err(failed(status, of.what));
+	}
+	// SAFETY: the caller's contract.
+	let lower = unsafe { std::mem::transmute::<*const (), fn(T) -> R<Obj>>(of.lower) };
+	output.map(lower).transpose()
+}
+
+/// `Future`: a future its first poll left pending, which `__await__` polls on its loop's
+/// queue until it finishes, and frees once it does or is closed, cancelling it.
 pub struct Future {
 	token: i64,
 	/// Whether an `await` took it, after which another raises, as awaiting a coroutine
@@ -3699,11 +3943,10 @@ pub struct Future {
 
 /// Resources owned by a live (not yet ended) [`Future`].
 struct LiveFuture {
-	raw: *mut c_void,
+	raw: *mut rt::Future,
 	poll: Poll,
-	free: unsafe fn(*mut c_void),
-	/// The handles the call holds until the future ends.
-	held: Vec<Obj>,
+	/// What the call holds until the future ends.
+	held: Held,
 }
 
 /// Where a [`Future`] is: idle, polled, closed while it polls, which that poll then ends, or
@@ -3728,15 +3971,15 @@ struct ActiveFuture {
 
 /// What a future that ended lets go of, once out of its lock, as each may run Python.
 struct Ending {
-	free: (unsafe fn(*mut c_void), *mut c_void),
+	raw: *mut rt::Future,
 	node: Option<Arc<FutureNode>>,
-	held: Vec<Obj>,
+	held: Held,
 }
 
 impl LiveFuture {
 	fn into_ending(self, node: Option<Arc<FutureNode>>) -> Ending {
 		Ending {
-			free: (self.free, self.raw),
+			raw: self.raw,
 			node,
 			held: self.held,
 		}
@@ -3744,7 +3987,7 @@ impl LiveFuture {
 }
 
 impl IdleFuture {
-	fn start_poll(self, token: i64, queue: Arc<Queue>) -> (ActiveFuture, Poll, *mut c_void, Arc<FutureNode>) {
+	fn start_poll(self, token: i64, queue: Arc<Queue>) -> (ActiveFuture, Poll, *mut rt::Future, Arc<FutureNode>) {
 		let poll = self.live.poll;
 		let raw = self.live.raw;
 		let node = self.node.unwrap_or_else(|| FutureNode::new(token, queue));
@@ -3774,22 +4017,19 @@ impl ActiveFuture {
 }
 
 impl Ending {
-	/// Free the C future, cancelling it unless it finished, wake it for good, so a wake Rust
+	/// Free the future, cancelling it unless it finished, wake it for good, so a wake Rust
 	/// makes after queues nothing, and let go of its holds. A parked one is queued, as a
 	/// wake would, so an `await` of it resumes to find it ended.
 	fn finish(self) {
-		let (free, raw) = self.free;
+		let raw = self.raw;
 		// SAFETY: the future, which ended, is freed once.
-		call(|| unsafe { free(raw) });
+		call(|| unsafe { rt::Future::free(raw) });
 		if let Some(node) = self.node
 			&& node.enter(NodeState::Woken) == NodeState::Parked
 		{
 			node.queue.push(node.token);
 		}
-		for held in self.held {
-			// SAFETY: a handle the call held, which the future held since.
-			unsafe { release(held.ptr()) };
-		}
+		drop(self.held);
 	}
 }
 
@@ -3798,7 +4038,7 @@ impl Ending {
 struct ActivePoll<'a> {
 	future: &'a Future,
 	poll: Poll,
-	raw: *mut c_void,
+	raw: *mut rt::Future,
 	node: Arc<FutureNode>,
 }
 
@@ -3807,14 +4047,14 @@ impl<'a> ActivePoll<'a> {
 		self.node.queue.here();
 		loop {
 			let first = self.node.enter(NodeState::Polling) == NodeState::Idle;
-			// The first poll with the node gives the C ABI a reference, which it keeps
+			// The first poll with the node gives the future a reference, which it keeps
 			// while it reuses the waker.
 			let waker = match first {
 				true => self.node.give(),
 				false => self.node.lend(),
 			};
-			// SAFETY: the live C future, which no close frees while this poll runs.
-			let done = unsafe { (self.poll)(self.raw, waker) };
+			// SAFETY: the live future, which no close frees while this poll runs.
+			let done = unsafe { (self.poll.poll)(&self.poll, self.raw, waker) };
 			let mut state = self.future.lock();
 			match std::mem::replace(&mut *state, FutureState::Ended) {
 				FutureState::Closing(closing) => {
@@ -3909,13 +4149,32 @@ unsafe fn future_of<'a>(obj: *mut PyObject) -> &'a Future {
 
 static PENDING: Class = OnceLock::new();
 
-/// A future the call `raw` made, polled at once unless `eager`, since a function that is
-/// not `async` ran at the call and is polled when awaited: its value if ready, or else the
-/// awaitable that polls it again, holding what the call held.
+/// The future `raw` a call of `what` made, whose output `lower` makes Python's: polled at once
+/// unless `eager`, since a function that is not `async` ran at the call and is polled when
+/// awaited. Its value if ready, or else the awaitable that polls it again, holding the lends
+/// `held` holds.
 ///
 /// # Safety
-/// `raw` is a live future that `poll` and `free` take.
-pub unsafe fn start(raw: *mut c_void, poll: Poll, free: unsafe fn(*mut c_void), s: &mut Scope, eager: bool) -> R<Obj> {
+/// `raw` is a new future that [`finish`] of this `T` ends.
+unsafe fn start<T>(
+	raw: *mut rt::Future,
+	lower: fn(T) -> R<Obj>,
+	what: &'static str,
+	held: Held,
+	eager: bool,
+) -> R<Obj> {
+	let poll = Poll {
+		poll: poll::<T>,
+		lower: lower as *const (),
+		what,
+	};
+	// SAFETY: the caller's contract.
+	unsafe { started(raw, poll, held, eager) }
+}
+
+/// # Safety
+/// As [`start`]'s, of the type of `poll`.
+unsafe fn started(raw: *mut rt::Future, poll: Poll, mut held: Held, eager: bool) -> R<Obj> {
 	if !eager {
 		let none = rt::Waker {
 			wake: None,
@@ -3923,33 +4182,29 @@ pub unsafe fn start(raw: *mut c_void, poll: Poll, free: unsafe fn(*mut c_void), 
 			data: null_mut(),
 		};
 		// SAFETY: the caller's contract.
-		match unsafe { poll(raw, none) } {
+		match unsafe { (poll.poll)(&poll, raw, none) } {
 			Ok(None) => {}
 			done => {
 				// SAFETY: as above, and finished or failed.
-				call(|| unsafe { free(raw) });
+				call(|| unsafe { rt::Future::free(raw) });
 				return done.map(|value| value.expect("ready"));
 			}
 		}
 	}
+	held.holds.retain(|hold| hold.lent);
 	// SAFETY: the registered class subclasses `Future`, whose data is written before any
 	// other code sees the object.
 	unsafe {
 		let obj = PyType_GenericAlloc(ty(T_FUTURE).cast(), 0);
 		let Ok(obj) = Obj::new(obj) else {
-			call(|| free(raw));
+			call(|| rt::Future::free(raw));
 			return Err(Raised);
 		};
 		let future = Future {
 			token: TOKENS.fetch_add(1, Ordering::Relaxed),
 			claimed: AtomicBool::new(false),
 			state: Mutex::new(FutureState::Idle(IdleFuture {
-				live: LiveFuture {
-					raw,
-					poll,
-					free,
-					held: s.take_held(),
-				},
+				live: LiveFuture { raw, poll, held },
 				node: None,
 			})),
 		};
@@ -3970,9 +4225,11 @@ unsafe extern "C" fn future_poll(obj: *mut PyObject, args: *mut *mut PyObject, n
 	// SAFETY: Python calls it on a `Future`, whose reference it holds for the call.
 	let future = unsafe { future_of(obj) };
 	wrap(|| {
-		// SAFETY: Python's call.
-		let args = unsafe { self::args(args, nargs, 1, "poll") }?;
-		let queue = queue_of(args[0])?;
+		if nargs != 1 {
+			return type_error(&format!("poll() takes 1 arguments ({nargs} given)"));
+		}
+		// SAFETY: Python passed the one argument counted.
+		let queue = queue_of(unsafe { *args })?;
 		match future.begin_poll(queue) {
 			Ok(active) => active.drive(),
 			Err(Refused::Ended) => value_error("the future ended"),
@@ -4414,7 +4671,7 @@ unsafe fn runtime(module: *mut PyObject) -> R<()> {
 			let get = Obj::new(PyObject_GetAttrString(asyncio.ptr(), c"_get_running_loop".as_ptr()))?;
 			let _ = GET_RUNNING_LOOP.set(Static(get));
 		}
-		if ARRAY.get().is_none() {
+		if ARRAYS.get().is_none() {
 			arrays()?;
 		}
 	}
@@ -4430,33 +4687,24 @@ const fn slot(slot: c_int, pfunc: *mut c_void) -> PyType_Slot {
 	PyType_Slot { slot, pfunc }
 }
 
-/// Component bytes for the path the caller keeps alive through this call.
-pub fn path_components(obj: *mut PyObject, s: &mut Scope) -> R<Obj> {
-	let buf = path_in(obj, s)?;
-	// SAFETY: the encoded path is held by the caller's scope.
-	let held = unsafe { buf.hold_path("PathKey") };
-	lent_bytes(rt::Buf::view(&components(held.path())))
+/// The components of the path `obj` is, as a `PathKey` compares them.
+pub fn path_components(obj: *mut PyObject) -> R<Obj> {
+	lent_bytes(&components(&path_in(obj)?))
 }
 
-/// Preserve spelling and decode the comparison key before releasing Rust's buffer.
-pub fn path_key(buf: rt::Buf, make: usize) -> R<Obj> {
-	// SAFETY: Rust returned a valid path. A view leaves ownership with path_out.
-	let held = unsafe { rt::Buf::view(buf.bytes("PathKey")).hold_path("PathKey") };
-	let encoded = components(held.path());
-	call_py(ty(make), vec![path_out(buf), lent_bytes(rt::Buf::view(&encoded))])
+/// The `PathKey` of `path`, which the class registered at `make` makes of its spelling and
+/// components.
+pub fn path_key(path: &std::path::Path, make: usize) -> R<Obj> {
+	call_py(ty(make), [path_out(path), lent_bytes(&components(path))])
 }
 
-pub fn key_bytes(buf: rt::Buf) -> R<Obj> {
-	let result = lent_bytes(buf);
-	// SAFETY: Rust returned this buffer and the copy no longer borrows it.
-	unsafe { buf.free() };
-	result
-}
-
-pub fn key_input(obj: *mut PyObject, s: &mut Scope) -> R<rt::Buf> {
-	// SAFETY: a live Python object on the attached thread.
-	if unsafe { PyBytes_Check(obj) } == 0 {
-		return type_error("expected immutable bytes");
+/// A key's bytes, which only `bytes` holds, as nothing changes them.
+pub fn key_in(obj: *mut PyObject) -> R<Vec<u8>> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		match PyBytes_Check(obj) {
+			0 => type_error("expected immutable bytes"),
+			_ => Ok(bytes_of_py(obj)?.to_vec()),
+		}
 	}
-	bytes_in(obj, s, false)
 }

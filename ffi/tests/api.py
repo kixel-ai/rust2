@@ -657,6 +657,14 @@ def checks():
 		check(False, "Python makes no opaque value")
 	except TypeError:
 		pass
+	# What the transcript has no form for of the words borrowed inside what a method returns.
+	lexicon = api.Lexicon.new()
+	match [lexicon.either(n) for n in (1, 2, 4)]:
+		case [rust2_std.Ok(word), rust2_std.Err(cow), None]:
+			check((word, cow) == ("birch", "cedar"), "a borrow and a cow in a nested result")
+		case other:
+			check(False, f"a borrow and a cow in a nested result, not {other!r}")
+	check(list(lexicon.pairs()) == [("cedar", "ash"), ("elm", "birch")], "a map of cows to borrows")
 	book = api.Book.new(api.Str("title"), 1)
 	for made in (api.Ref, api.RefMut, api.BookRef, api.BookRefMut, api.StrRef):
 		try:
@@ -694,15 +702,15 @@ def checks():
 	except LookupError:
 		pass
 	ledger.published()
-	# Each counter moves in, so a later call raises.
+	# Each counter moves in, so a later call raises, naming no borrow an earlier call met.
 	counters = api.counters([api.Str("x"), api.Str("y")])
 	api.worth([counters[0]], [counters[1]])
 	for counter in counters:
 		try:
 			counter.get()
 			check(False, "a counter moved in is closed")
-		except ValueError:
-			pass
+		except ValueError as e:
+			check(str(e) == "Counter.get: a handle's value was moved out", repr(e))
 	# A record compares a buffer passed in by its numbers, as Rust does, not by its own `==`.
 	held = [api.Shadowed(Elementwise("i", items), 1, 2) for items in [[1, 2], [1, 2], [1, 3]]]
 	check(held[0] == held[1] and not held[0] == held[2], "a record compares a buffer by its numbers")
@@ -803,6 +811,50 @@ def borrows():
 		check(raises(TypeError, lambda: api.first_word(label), "expected StrRef, got Label"), "and of text alone")
 	with api.slice_u8_as_ref(bytearray(b"abc")) as bytes_ref:
 		check(data(api.head(bytes_ref, 2).clone()) == b"ab", "lent bytes")
+	# A value's method lends a tuple, an option and an error from its receiver.
+	with api.Label(api.Str("red cedar"), None, None).as_ref() as cedar:
+		first, rest = cedar.words()
+		check(type(first) is api.StrRef and (first, rest) == ("red", "cedar"), "a method lends a tuple from its receiver")
+		check(api.first_word(rest) == "cedar", "what a method lent lends on")
+	check(raises(ValueError, first.clone, "LabelRef is closed") and raises(ValueError, rest.clone), "a loan ends what its methods lent")
+	check(raises(ValueError, cedar.words, "LabelRef is closed"), "a closed borrow's method lends nothing")
+	with api.Label(api.Str("ash"), None, None).as_ref() as ash:
+		check(ash.words() == ("ash", None), "an optional borrow is None")
+	with api.Label(api.Str(""), None, None).as_ref() as blank:
+		try:
+			blank.words()
+			check(False, "an error lent from the receiver raises")
+		except api.StringRefException as e:
+			error = e.error
+			check(type(error) is api.StringRef and error == "", "its exception holds the borrow")
+	check(raises(ValueError, error.clone, "LabelRef is closed"), "and the borrow ends with its lender")
+	# A method that changes a record hands it back beside what it lends from its argument.
+	walk = api.Walk(0, api.Str(""))
+	check(raises(TypeError, lambda: walk.feed(api.Str("one two")), "expected StrRef, got Str"), "fed text must outlast its call")
+	with api.str_as_ref(api.Str("one held it")) as fed:
+		walked, rest = walk.feed(fed)
+		check(walked == api.Walk(1, api.Str("one")) and rest == "held it", "a method changes its record and lends from its argument")
+		check(walk == api.Walk(0, api.Str("")), "the record passed never changes")
+		again, last = walked.feed(rest)
+		check(again == api.Walk(2, api.Str("held")) and last == "it", "what it lent feeds it again")
+	check(raises(ValueError, rest.clone) and raises(ValueError, last.clone), "a loan ends all that was fed from it")
+	check(raises(ValueError, lambda: walk.feed(fed), "StrRef is closed"), "ended text feeds nothing")
+	# A list of records holding handles moves in with them, and lends one.
+	near, far = api.Mark.of(3), api.Mark.of(1)
+	with api.slice_seat_into_ref([api.Seat(far, 9), api.Seat(near, 2)]) as seats:
+		check(raises(ValueError, near.count) and raises(ValueError, far.count), "the handles a lent list holds move")
+		front = api.front_seat(seats)
+		check(type(front) is api.SeatRef and front.count() == 3, "a list lends what it holds")
+		seat = front.clone()
+		check(seat.row == 2 and seat.mark.count() == 3, "a lent record copies out, handle and all")
+	check(raises(ValueError, front.count, "SliceSeatRef is closed") and seat.count() == 3, "a copy outlives the loan")
+	check(raises(ValueError, lambda: api.front_seat(seats), "SliceSeatRef is closed"), "an ended list lends nothing")
+	with api.slice_seat_into_ref([]) as seats:
+		check(api.front_seat(seats) is None, "an empty list lends no seat")
+	# One moved handle refuses the list, and leaves the others where they were.
+	kept = api.Mark.of(5)
+	check(raises(ValueError, lambda: api.slice_seat_into_ref([api.Seat(kept, 1), api.Seat(near, 2)]).__enter__()), "a moved handle is lent to nothing")
+	check(kept.count() == 5, "a refused list moves no handle")
 	# `&mut [u8]` and `&mut str` lend on as shared ones, and end at the next `&mut` use.
 	scratch = api.Scratch.new(api.Str("ab cd"))
 	raw = scratch.bytes_mut()
@@ -1054,6 +1106,18 @@ def futures():
 		check(api.locals_dropped() == before + 1, "a local freed elsewhere drops on its idle loop")
 
 	loop.run_until_complete(idle())
+
+	# In a loop of its own, whose thread has no wake yet, one made as the last call into Rust
+	# has the wake already, so its drop waits for no other call.
+	async def last() -> None:
+		before = api.locals_dropped()
+		held = [api.Local.new()]
+		freed = asyncio.get_running_loop().create_future()
+		free_elsewhere(held, lambda: freed.get_loop().call_soon_threadsafe(freed.set_result, None))
+		await freed
+		check(api.locals_dropped() == before + 1, "a local made by the last call drops on its idle loop")
+
+	asyncio.run(last())
 
 	# Cancelled between its wake and its poll, a receive loses nothing: the payload stays
 	# for the next.
@@ -1465,6 +1529,17 @@ async def foreign():
 		raise AssertionError("a str is no u32")
 	await asyncio.sleep(0)
 	check(not untaken.cancelled(), "a call that fails before Rust takes a future leaves it alone")
+	# Nor does Rust take it if the call then fails a check of its other arguments.
+	moved = api.Counter.new(api.Str("moved"), 1)
+	api.worth([moved], [])
+	try:
+		await api.after_counter(moved, untaken)
+		check(False, "a counter moved in is closed")
+	except ValueError:
+		pass
+	for _ in range(3):
+		await asyncio.sleep(0)
+	check(not untaken.cancelled(), "a call that fails a check leaves a future alone")
 	untaken.cancel()
 
 	# Rust waits on a coroutine that waits, which wakes it once it ends.
@@ -1830,6 +1905,10 @@ def values():
 	# and returns as an array of them.
 	edges = api.Numbers.edges()
 	check(type(edges.u32s) is array.array and edges.u32s.typecode == "I", "a u32 list is an array of 'I'")
+	# A short one and a long one are made apart, from 16 KiB.
+	for n in (0, 1, 2047, 2048, 5000):
+		doubled = api.doubled_i64(array.array("q", range(n)))
+		check(type(doubled) is array.array and doubled == array.array("q", range(0, 2 * n, 2)), f"{n} numbers return")
 	raises(TypeError, lambda: api.sum_u32(array.array("i", [1])), "an i32 buffer is no u32 list")
 	raises(TypeError, lambda: api.sum_u32(array.array("H", [1])), "a u16 buffer is no u32 list")
 	raises(TypeError, lambda: api.sum_u32(b"\0\0\0\0"), "bytes are no u32 list")

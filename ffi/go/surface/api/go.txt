@@ -362,6 +362,14 @@ func LetteredLater(ctx context.Context, local *Local, f func() p_std.Scalar) (p_
 func LetteredSoon(ctx context.Context, local *Local, f func() p_std.Scalar) (p_std.Scalar, error)
 func LetteredWithLocal(ctx context.Context, f func(*Local) p_std.Scalar) (p_std.Scalar, error)
 func LevelLater(ctx context.Context, dial Dial) (uint64, error)
+func LexiconBoxedRef(self p_rt.Ref[Lexicon]) (p_std.Str, error)
+func LexiconBytesRef(self p_rt.Ref[Lexicon]) ([]p_std.Bytes, error)
+func LexiconCowsRef(self p_rt.Ref[Lexicon]) ([]p_std.Str, error)
+func LexiconEitherRef(self p_rt.Ref[Lexicon], n uint32) (*p_std.Result[p_std.Str, p_std.Str], error)
+func LexiconLastRef(self p_rt.Ref[Lexicon]) (*p_std.Str, error)
+func LexiconLentRef(self p_rt.Ref[Lexicon]) ([]p_std.Str, error)
+func LexiconPairsRef(self p_rt.Ref[Lexicon]) ([]p_rt.Tuple2[p_std.Str, p_std.Str], error)
+func LexiconWordsRef(self p_rt.Ref[Lexicon]) ([]p_std.Str, error)
 func LocalBumpRef(self p_rt.Ref[Local]) (uint32, error)
 func LocalLater(ctx context.Context, n uint32) (uint32, error)
 func LocalOnOwnThreadRef(self p_rt.Ref[Local]) (bool, error)
@@ -2020,6 +2028,22 @@ type LeftU8 struct {
 }
 func (self LeftU8) Equal(other LeftU8) bool
 func (self LeftU8) GoString() string
+type Lexicon struct {
+	Handle_ *p_rt.Handle_
+}
+func LexiconDefault() *Lexicon
+func NewLexicon() *Lexicon
+func (self *Lexicon) AsMut() p_rt.RefMut[Lexicon]
+func (self *Lexicon) AsRef() p_rt.Ref[Lexicon]
+func (self *Lexicon) Boxed() (p_std.Str, error)
+func (self *Lexicon) Bytes() ([]p_std.Bytes, error)
+func (self *Lexicon) Close() error
+func (self *Lexicon) Cows() ([]p_std.Str, error)
+func (self *Lexicon) Either(n uint32) (*p_std.Result[p_std.Str, p_std.Str], error)
+func (self *Lexicon) Last() (*p_std.Str, error)
+func (self *Lexicon) Lent() ([]p_std.Str, error)
+func (self *Lexicon) Pairs() ([]p_rt.Tuple2[p_std.Str, p_std.Str], error)
+func (self *Lexicon) Words() ([]p_std.Str, error)
 type LimitsBytes struct {
 	Low  p_std.Bytes
 	High p_std.Bytes

@@ -1585,10 +1585,11 @@ It exports PEP 793's `PyModExport_<prefix>` and `PyInit_<prefix>`. A free-thread
 refuses it at import with an `ImportError` from the module, which would otherwise crash
 loading it before 3.15. The module
 loads the library from beside itself: `lib<prefix>.so`, `lib<prefix>.dylib`, or
-`<prefix>.dll`. Its glue, about 40 times as fast as `ctypes`, converts each Python value to
-the C value and calls the C ABI function in-process, so a call is one crossing, which
-releases the GIL while Rust runs,
-so Rust may call Python back from any thread meanwhile. A bounded call keeps it: one whose body,
+`<prefix>.dll`. Its glue, about 40 times as fast as `ctypes`, reads each Python value into
+the Rust value and calls the facade's own function, with no C ABI between, so its build compiles
+none of the C functions in `src/c.rs`. A call is one crossing, which releases the GIL while Rust
+runs, so Rust may call Python back from any thread meanwhile. Every handle it borrows or moves
+is checked before any value moves, so a refused call leaves each as it was. A bounded call keeps it: one whose body,
 and each `Deref`'s on the way, the export proves from their MIR to run no code but std's in a
 bounded number of steps, and whose glue runs none either, or a `PartialEq` or `Hash` of a
 built-in derive, or std's, down to primitives. The glue may allocate, as for a handle, text or

@@ -2860,6 +2860,53 @@ extension KeyIndexRef where Self: ~Copyable {
 public struct KeyIndex: ~Copyable, @unchecked Sendable {
 	public static func new(_ keys: consuming UniqueArray<Key>) throws(CheckError) -> KeyIndex
 }
+public protocol LexiconRef: ~Copyable {
+	func _withLexicon<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_ref) throws -> R) throws -> R
+}
+public protocol LexiconRefMut: LexiconRef, ~Copyable {
+	mutating func _withLexiconMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_mut) throws -> R) throws -> R
+}
+extension Lexicon: LexiconRefMut {
+	@inlinable public func _withLexicon<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_ref) throws -> R) throws -> R
+	@inlinable public func _withLexiconMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_mut) throws -> R) throws -> R
+}
+extension Ref: LexiconRef where T == Lexicon {
+	@inlinable public func _withLexicon<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_ref) throws -> R) throws -> R
+}
+extension RefMut: LexiconRef, LexiconRefMut where T == Lexicon {
+	@inlinable public func _withLexicon<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_ref) throws -> R) throws -> R
+	@inlinable public mutating func _withLexiconMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Lexicon_mut) throws -> R) throws -> R
+}
+extension LexiconRef where Self: ~Copyable {}
+extension LexiconRefMut where Self: ~Copyable {}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func words() throws(CheckError) -> [Swift.String]
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func cows() throws(CheckError) -> [Swift.String]
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func lent() throws(CheckError) -> [Swift.String]
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func either(_ n: Swift.UInt32) throws(CheckError) -> RustResult<Swift.String, Swift.String>?
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func last() throws(CheckError) -> Swift.String?
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func boxed() throws(CheckError) -> Swift.String
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func bytes() throws(CheckError) -> [Bytes]
+}
+extension LexiconRef where Self: ~Copyable {
+	@inlinable public func pairs() throws(CheckError) -> [(Swift.String, Swift.String)]
+}
+public struct Lexicon: ~Copyable, @unchecked Sendable {
+	@inlinable public static func `default`() -> Lexicon
+	@inlinable public static func new() -> Lexicon
+}
 public protocol AreaRef: ~Copyable {
 	func _withArea<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Area_ref) throws -> R) throws -> R
 }

@@ -29,6 +29,25 @@ mod test;
 ///   What would run a crate's code is refused: a `Clone`, a `Display`, the `Hash` or `Ord` of
 ///   a key, a `Drop`, a custom allocator, and anything the binding itself implements.
 ///
+/// Python's glue calls the crate's API itself, in three steps, and its class is of the second,
+/// which alone runs a crate's code: the checks of what it borrows and moves, each collection
+/// built by its items' `Hash` or `Ord`, the call, and the `Clone` of each borrow it returns.
+/// The first reads Python's arguments into Rust's own values and the third writes the result
+/// as Python's. Both hold the GIL in every class, as Python's API asks, so neither may wait on
+/// or run foreign Rust, and neither does:
+///
+/// - Each moves values field by field, and copies text, bytes and numbers. The first reads a
+///   handle's address alone, checking nothing, and leaves a keyed collection the list of its
+///   items. The third iterates what the call returned and makes each object's handle, which
+///   allocates a node: that of a value that is not `Send` notes its thread, and drains nothing.
+/// - What either drops is the glue's: a list, a string, or a handle refused halfway, whose free
+///   may run a crate's `Drop` and so releases the GIL around it.
+/// - The crate's global allocator serves their copies, as it did any class's conversions before.
+///   A custom one that waits on the GIL is refused nowhere, so must not.
+///
+/// So the third class still counts those copies as allocating, though they are made outside the
+/// call: a binding over the C ABI makes them inside it, and one rule serves both.
+///
 /// It says nothing of a borrow C holds between calls, whose check walks what lent it, as far
 /// as the caller made that go: a binding keeps its lock only while each it passes is
 /// [`direct`].

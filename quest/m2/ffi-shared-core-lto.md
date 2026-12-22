@@ -15,9 +15,9 @@ Decided 2026-12-19 (maintainer, `/quest-run`): ✅ defer this 2026-12-12 arm fro
 
 ## Required
 
-- [Python direct glue](/quest/m1/ffi-boundary/python-direct-glue.md) - sets the Python glue boundary this arm measures
 - [Kotlin direct glue](/quest/m1/ffi-boundary/kotlin-direct-glue.md) - sets the JVM glue boundary this arm measures
 
 ## Related
 
+- [Python direct glue](https://github.com/kixel-ai/rust2/pull/2152) - set the Python glue boundary this arm measures
 - [ffi-release-lto-time](/quest/m1/ffi-release-lto-time.md) - measured the mixed baseline, ThinLTO, and job splits

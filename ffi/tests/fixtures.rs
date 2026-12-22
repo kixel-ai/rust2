@@ -1267,7 +1267,9 @@ fn api_miri() {
 	for file in ["Cargo.toml", "Cargo.lock", "build.rs"] {
 		std::fs::copy(api_export().join(file), copy.join(file)).unwrap();
 	}
-	std::fs::copy(api_export().join("src").join("lib.rs"), copy.join("src").join("lib.rs")).unwrap();
+	for file in ["lib.rs", "c.rs"] {
+		std::fs::copy(api_export().join("src").join(file), copy.join("src").join(file)).unwrap();
+	}
 	let mut lib = std::fs::read_to_string(copy.join("src").join("lib.rs")).unwrap();
 	for (module, file) in [("miri", "api.rs"), ("protocol", "protocol.rs")] {
 		lib.push_str(&format!(
@@ -3422,8 +3424,8 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path) {
 			"ip scope",
 			"ValueError: an IPv6 address with a scope has no Rust IpAddr",
 		),
-		("kept threw", "api_Spawned_new: a call into Python raised"),
-		("returned", "api_made: a call into Python raised"),
+		("kept threw", "Spawned.new: a call into Python raised"),
+		("returned", "made: a call into Python raised"),
 		("reader kept", "read: a reader kept a view of its buffer past the read"),
 	] {
 		let output = python(dir, &[case], false);
@@ -4564,7 +4566,7 @@ fn clock_web() -> &'static ClockWeb {
 		let root = scratch().join("clock");
 		let out = root.join("out");
 		export("clock", &out, &[WEB], &[]);
-		let glue = std::fs::read_to_string(out.join("src").join("lib.rs")).unwrap();
+		let glue = std::fs::read_to_string(out.join("src").join("c.rs")).unwrap();
 		assert!(glue.contains("crate::web::clock()"), "the C functions enter no clock");
 		// It reaches no host module, so its binding carries none of their shims.
 		let host = std::fs::read_to_string(out.join("web").join("host.ts")).unwrap();
@@ -6347,7 +6349,7 @@ fn unreached_types() {
 		.arg(&out)
 		.args(["--", "--no-default-features"])
 		.env("CARGO_TARGET_DIR", package.join("build")));
-	let glue = std::fs::read_to_string(out.join("src/lib.rs")).unwrap();
+	let glue = std::fs::read_to_string(out.join("src/c.rs")).unwrap();
 	// An `impl Iterator + '_` collected at the call holds no borrow past it.
 	assert!(glue.contains("fn pkg_copied("), "{glue}");
 	// So does one returning another's, whose hidden type is revealed in full.
@@ -8542,7 +8544,7 @@ fn opaque_values() {
 			"{handle} is no handle:\n{header}"
 		);
 	}
-	let glue = std::fs::read_to_string(package.join("out/src/lib.rs")).unwrap();
+	let glue = std::fs::read_to_string(package.join("out/src/c.rs")).unwrap();
 	assert!(
 		glue.contains("const SIZE: usize = 8;") && !glue.contains("PADDING"),
 		"Flag's size is not asserted:\n{glue}"
@@ -10185,30 +10187,33 @@ pub fn rungs(rungs: &std::collections::BTreeSet<Rung>) -> u64 { rungs.len() as u
 		// under the system's allocator.
 		let python = std::fs::read_to_string(out.join("src/python/mod.rs")).unwrap();
 		let made = |item: &str| {
-			let calls = ["(", "_ref("].map(|end| format!("|| crate::{name}_{item}{end}"));
-			let line = (python.lines())
-				.find(|line| calls.iter().any(|call| line.contains(call)))
-				.unwrap_or_else(|| panic!("no call of {item}"));
-			let how = line.split("rt::").nth(1).expect("each call goes through the runtime");
-			how.split('(').next().unwrap().to_string()
+			let entries = ["(", "_ref("].map(|end| format!(" fn f_{item}{end}"));
+			let at = (entries.iter())
+				.find_map(|entry| python.find(entry))
+				.unwrap_or_else(|| panic!("no entry of {item}"));
+			let region = python[at..]
+				.split("py::Region::")
+				.nth(1)
+				.expect("each call names its region");
+			region.split(' ').next().unwrap().to_string()
 		};
 		let allocating = match allocator {
-			"" => "bounded",
-			_ => "call",
+			"" => "Bounded",
+			_ => "Open",
 		};
 		for (item, how) in [
-			("invert", "bounded"),
-			("counted", "bounded"),
-			("pair", "bounded"),
-			("result_", "bounded"),
+			("invert", "Bounded"),
+			("counted", "Bounded"),
+			("pair", "Bounded"),
+			("result_", "Bounded"),
 			// Borrows, of what outlives the call or of what its argument already owns.
-			("mode", "bounded"),
-			("within", "bounded"),
-			("rungs", "bounded"),
-			("Plain_read", "bounded"),
-			("Plain_lent", "bounded"),
-			("Plain_sized", "bounded"),
-			("Name_text", "bounded"),
+			("mode", "Bounded"),
+			("within", "Bounded"),
+			("rungs", "Bounded"),
+			("Plain_read", "Bounded"),
+			("Plain_lent", "Bounded"),
+			("Plain_sized", "Bounded"),
+			("Name_text", "Bounded"),
 			("Plain_again", allocating),
 			("Plain_perhaps", allocating),
 			("Plain_kept", allocating),
@@ -10217,12 +10222,12 @@ pub fn rungs(rungs: &std::collections::BTreeSet<Rung>) -> u64 { rungs.len() as u
 			// It frees the buffer Python hands over.
 			("measured", allocating),
 			// A loop, which waits on nothing but has no bound.
-			("walk", "detached"),
+			("walk", "Quiet"),
 			// What each glue runs of the crate's: a `Display`, a `Clone`, and an `Ord`.
-			("Plain_denied", "call"),
-			("names", "call"),
-			("set_Rung_as", "call"),
-			("lock", "call"),
+			("Plain_denied", "Open"),
+			("names", "Open"),
+			("set_Rung_as", "Open"),
+			("lock", "Open"),
 		] {
 			assert_eq!(made(item), how, "{name}::{item}");
 		}

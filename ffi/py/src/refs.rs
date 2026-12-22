@@ -188,7 +188,7 @@ impl Gen<'_> {
 		}
 	}
 
-	/// The glue's expression, a `rt::Ref`, of the Python object `o` as a `m` borrow of `lent`.
+	/// The glue's expression, an `rt::Ref`, of the Python object `o` as a `m` borrow of `lent`.
 	pub(super) fn borrow(&self, lent: &Lent, m: Mutability, o: &str) -> String {
 		let consts = self.ref_consts(lent, m);
 		match lent {
@@ -198,32 +198,29 @@ impl Gen<'_> {
 					|(own, subclass)| format!("Some(({own}, {subclass}))"),
 				);
 				format!(
-					"rt::object_ref({o}, {}, {refs}, {}, s)?",
+					"py::object_ref({o}, {}, {refs}, {}, s)?",
 					self.t(&self.abi.object(*i)),
 					m == Mutability::Mut
 				)
 			}
 			_ => {
 				let (own, subclass) = consts.expect("each borrow a parameter takes has a class");
-				typed(lent, &format!("rt::borrow({o}, {own}, {subclass}, s)?"))
+				format!("py::borrow({o}, {own}, {subclass}, s)?")
 			}
 		}
 	}
 
 	/// The Python annotation of a parameter a call views, a value of type `ty` or a borrow of
-	/// one, and the glue's expression of the Python object `o` as the C struct `view`.
-	pub(super) fn view(&mut self, view: &str, lent: &Lent, ty: &Type, o: &str) -> (String, String) {
-		// Rust only reads it, so takes nothing of it.
-		let plain = self.lift(ty, o, "false");
-		let plain = format!("crate::{view} {{ is_view: true, value: crate::ViewValue {{ view: {plain}? }} }}");
+	/// one, and the glue's expression of the Python object `o` as a `View` of either.
+	pub(super) fn view(&mut self, lent: &Lent, ty: &Type, o: &str) -> (String, String) {
+		let plain = format!("View::Value({}?)", self.lift(ty, o, Hold::Lent));
 		let annotation = self.py_param(ty);
 		match self.ref_consts(lent, Mutability::Not) {
 			None => (annotation, plain),
 			Some((own, subclass)) => (
 				format!("{annotation} | {}", self.borrow_ty(lent, Mutability::Not)),
 				format!(
-					"match rt::loaned({o}, {own}, {subclass}, s)? {{ Some(raw) => crate::{view} {{ is_view: false, value: crate::ViewValue {{ loan: {} }} }}, None => {plain} }}",
-					typed(lent, "raw")
+					"match py::loaned({o}, {own}, {subclass}, s)? {{ Some(at) => View::Loan(at), None => {plain} }}"
 				),
 			),
 		}
@@ -242,15 +239,16 @@ impl Gen<'_> {
 
 	/// What each slot `function` returns through `twin` borrows, and the glue's expression of
 	/// the arguments that lent it, which its Python object keeps alive.
-	pub(super) fn lenders(function: &Function, twin: &abi::Twin) -> Vec<Lender> {
+	/// `arg` gives the glue's expression of each argument by its place, a receiver's first.
+	pub(super) fn lenders(function: &Function, twin: &abi::Twin, arg: impl Fn(usize) -> String) -> Vec<Lender> {
 		let first = usize::from(function.receiver.is_some());
 		(function.slots().zip(&twin.returns))
 			.map(|((_, lenders, _), back)| {
 				let mut args: Vec<String> = Vec::new();
 				for lender in lenders {
 					let arg = match lender {
-						Arg::Receiver => "a[0]".to_string(),
-						Arg::Param(n) => format!("a[{}]", n + first),
+						Arg::Receiver => arg(0),
+						Arg::Param(n) => arg(n + first),
 						Arg::Static | Arg::Unpassed => continue,
 					};
 					if !args.contains(&arg) {
@@ -266,14 +264,7 @@ impl Gen<'_> {
 	/// value of type `ty`.
 	pub(super) fn returned(&mut self, ty: &Type, v: &str, lender: Option<&Lender>) -> String {
 		let Some(Some((back, lenders))) = lender else {
-			return self.lower(&strip_refs(ty), v);
-		};
-		let raw = match back.lent {
-			// A mutable carrier is the `std_ref` alone.
-			_ if back.m == Mutability::Mut => "",
-			Lent::Str => ".bytes.raw",
-			Lent::Bytes => ".raw",
-			_ => "",
+			return self.lower(ty, v);
 		};
 		let make = match back.optional {
 			true => "reference_opt",
@@ -282,14 +273,14 @@ impl Gen<'_> {
 		let (t, _) = self
 			.ref_consts(&back.lent, back.m)
 			.expect("each returned borrow has a class");
-		format!("rt::{make}({v}{raw}, {t}, {lenders})")
+		format!("py::{make}({v}, {t}, {lenders})")
 	}
 
 	/// The glue's expression, an `R<Obj>`, of the handle `p` Rust lends a callback as a `m`
 	/// borrow of `lent`.
 	pub(super) fn lent_ref(&self, lent: &Lent, m: Mutability, p: &str) -> String {
 		let (t, _) = self.ref_consts(lent, m).expect("each lent borrow has a class");
-		format!("rt::lent_ref({p}, {t}, {}, s)", m == Mutability::Mut)
+		format!("py::lent_ref({p}, {t}, {}, l)", m == Mutability::Mut)
 	}
 
 	/// The conversions of a value of `lent` that make a borrow Rust checks, each in a `Loan`:
@@ -309,9 +300,9 @@ impl Gen<'_> {
 		};
 		let on = std::mem::replace(&mut self.on, abi.on(&ty));
 		let maker = self.register("LOAN", "_loan".into());
-		let handles = abi.value_status(&ty);
+		// Its handles are `Copy`, so borrowing it takes none from the caller.
+		let moves = !matches!(lent, Lent::Value(ty) if abi.copy_handles(ty));
 		let (names, c_names) = match lent {
-			// Its handles are `Copy`, so borrowing it takes none from the caller.
 			Lent::Value(ty) if abi.copy_handles(ty) => (("as_ref", "as_mut"), ("copy_ref", "copy_mut")),
 			Lent::Value(ty) => (abi.value_conversions(ty), abi.value_conversions(ty)),
 			_ => (("as_ref", "as_mut"), ("as_ref", "as_mut")),
@@ -333,10 +324,6 @@ impl Gen<'_> {
 					self.claim(&name, format!("the conversion to `{class}`"))
 				}
 			};
-			let host = match &owner {
-				Some((_, owner)) => format!("{owner}.{member}"),
-				None => member.clone(),
-			};
 			let docs = format!(
 				"{} into Rust for `with` to lend as a `{class}`, freed as the block ends.",
 				match name.starts_with("into") {
@@ -344,28 +331,36 @@ impl Gen<'_> {
 					false => "Copy this value",
 				}
 			);
-			let read = self.lift(&ty, "a[0]", "false");
+			let arg = match &owner {
+				Some(_) => "a.this",
+				None => "a.at(0)",
+			};
+			let read = format!("{}?", self.lift(&ty, arg, Hold::Lent));
 			let (t, _) = self.ref_consts(lent, m).expect("just named");
-			let body = match lent {
+			let steps = match lent {
+				// Copied attached, as only bytes are.
 				Lent::Str | Lent::Bytes => {
-					format!("let p0 = {read}?;\n\t\trt::converted_bytes(p0, {t}, {maker})")
+					let bytes = match lent {
+						Lent::Str => "p0.as_bytes()",
+						_ => "&p0",
+					};
+					let made = rust2_c::glue::Body {
+						code: "p0".to_string(),
+						fallible: false,
+						handles: false,
+					};
+					let lower = format!("{{ let p0 = r; py::converted_bytes({bytes}, {t}, {maker}) }}");
+					Steps::new(&[("p0", read)], CallClass::Bounded, made, lower)
 				}
 				_ => {
-					let (status, arg, check) = match handles {
-						true => (
-							"let mut status = 0;\n\t\t",
-							", &mut status",
-							format!("\n\t\ts.status(status, \"{host}\")?;"),
-						),
-						false => ("", "", String::new()),
-					};
-					format!(
-						"let p0 = {read}?;\n\t\t{status}let ret = rt::call(|| crate::{stem}_{c_name}(p0{arg}));{check}\n\t\ts.done();\n\t\trt::converted(ret, {t}, rt::Made::Value(crate::{stem}_ref_free), {maker})"
-					)
+					let made = self.rust.convert(&ty, m == Mutability::Mut, moves);
+					let free = self.rust.free_converted(&ty);
+					let lower = format!("py::converted(r, {t}, py::Made::Value({free}), {maker})");
+					Steps::new(&[("p0", read)], CallClass::Open, made, lower)
 				}
 			};
 			let params = ["value".to_string()];
-			let d = Direct {
+			let d = Native {
 				member: &member,
 				place: match owner {
 					Some(_) => Place::Member,
@@ -379,7 +374,7 @@ impl Gen<'_> {
 				},
 				docs: &docs,
 			};
-			self.direct(&format!("{bare}_{c_name}"), d, &body);
+			self.direct(&format!("{bare}_{c_name}"), d, &steps);
 			let param = match owner {
 				Some(_) => "self".to_string(),
 				None => format!("value: {}", self.py_param(&ty)),
@@ -467,15 +462,13 @@ impl Gen<'_> {
 		let bare = self.bare(&stem).to_string();
 		let class = &refs.shared;
 		let on = std::mem::replace(&mut self.on, self.abi.on(&ty));
-		let read = self.borrow(lent, Mutability::Not, "a[0]");
-		let (c_name, arg) = match lent {
-			Lent::Str => (self.abi.rt("ref_bytes"), "p0.bytes"),
-			Lent::Bytes => (self.abi.rt("ref_bytes"), "p0"),
-			_ => (format!("{stem}_clone_ref"), "p0"),
-		};
-		let lower = self.lower(&ty, "ret");
+		let read = self.borrow(lent, Mutability::Not, "a.this");
+		let made = (self.rust).reading(&ty, true, &["p0"], |args| {
+			format!("::std::borrow::ToOwned::to_owned({})", args[0])
+		});
+		let lower = self.lower(&ty, "r");
 		let docs = "A copy of the value.";
-		let d = Direct {
+		let d = Native {
 			member: "clone",
 			place: Place::Member,
 			property: false,
@@ -486,9 +479,7 @@ impl Gen<'_> {
 		self.direct(
 			&format!("{bare}_clone_ref"),
 			d,
-			&format!(
-				"let p0 = {read};\n\t\tlet mut status = 0;\n\t\tlet ret = rt::call(|| crate::{c_name}({arg}, &mut status));\n\t\ts.status(status, \"{class}.clone\")?;\n\t\ts.done();\n\t\t{lower}"
-			),
+			&Steps::new(&[("p0", read)], CallClass::Open, made, lower),
 		);
 		self.on = on;
 		body.native
@@ -519,14 +510,5 @@ pub(super) fn lent_ty(lent: &Lent) -> Type {
 		Lent::Value(ty) => ty.clone(),
 		Lent::Str => Type::Str,
 		Lent::Bytes => Type::Slice,
-	}
-}
-
-/// The glue's expression of the `rt::Ref` `raw` as the C type of a borrow of `lent`.
-fn typed(lent: &Lent, raw: &str) -> String {
-	match lent {
-		Lent::Str => format!("crate::rt::StrRef {{ bytes: crate::rt::BytesRef {{ raw: {raw} }} }}"),
-		Lent::Bytes => format!("crate::rt::BytesRef {{ raw: {raw} }}"),
-		_ => raw.to_string(),
 	}
 }

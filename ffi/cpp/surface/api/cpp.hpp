@@ -422,6 +422,20 @@ namespace api {
 		static ::api::KeyIndex new_(::std::vector<::api::Key> keys);
 		RUST2_FFI_CALLABLE bool contains(::rs::ref<::api::Key> key) const;
 	};
+	class RUST2_FFI_CONSUMABLE Lexicon {
+		RUST2_FFI_UNCONSUMED Lexicon(Lexicon &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Lexicon &operator=(Lexicon &&other) noexcept = default;
+		static Lexicon default_();
+		static ::api::Lexicon new_();
+		RUST2_FFI_CALLABLE ::std::vector<::api::str> words() const;
+		RUST2_FFI_CALLABLE ::std::vector<::api::str> cows() const;
+		RUST2_FFI_CALLABLE ::std::vector<::api::str> lent() const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::result<::api::str, ::api::str>> either(::std::uint32_t n) const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::str> last() const;
+		RUST2_FFI_CALLABLE ::api::str boxed() const;
+		RUST2_FFI_CALLABLE ::std::vector<::api::buf> bytes() const;
+		RUST2_FFI_CALLABLE ::std::vector<::std::tuple<::api::str, ::api::str>> pairs() const;
+	};
 	class RUST2_FFI_CONSUMABLE Counter {
 		RUST2_FFI_UNCONSUMED Counter(Counter &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Counter &operator=(Counter &&other) noexcept = default;
@@ -3314,6 +3328,22 @@ namespace rs::detail {
 		using ref_proxy<::api::KeyIndex>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 	};
+	template <> struct ref_proxy<::api::Lexicon> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::std::vector<::api::str> words() const;
+		::std::vector<::api::str> cows() const;
+		::std::vector<::api::str> lent() const;
+		::std::optional<::api::result<::api::str, ::api::str>> either(::std::uint32_t n) const;
+		::std::optional<::api::str> last() const;
+		::api::str boxed() const;
+		::std::vector<::api::buf> bytes() const;
+		::std::vector<::std::tuple<::api::str, ::api::str>> pairs() const;
+	};
+	template <> struct ref_mut_proxy<::api::Lexicon> : ref_proxy<::api::Lexicon> {
+		using ref_proxy<::api::Lexicon>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
 	template <> struct ref_proxy<::api::Counter> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
@@ -4230,6 +4260,8 @@ extern "C" ::std_ref api_Satchel_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Satchel_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_KeyIndex_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_KeyIndex_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Lexicon_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Lexicon_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Area_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Area_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Counter_lend_ref(::std_ref, ::std_status *);
@@ -4569,6 +4601,7 @@ namespace api {
 	class Leaf;
 	class Satchel;
 	class KeyIndex;
+	class Lexicon;
 	class Area;
 	class Counter;
 	class Meter;

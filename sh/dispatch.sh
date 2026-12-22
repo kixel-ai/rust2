@@ -423,6 +423,7 @@ needs test_vango:affected_after_main_advances userns
 needs test_vango:affected_reindex userns
 needs test_vango:affected_selection_modes userns
 needs test_vango:affected_finalizers userns
+needs test_vango:packages_see_the_toolchain_cargo userns
 test_vango() { just vango test; }
 test_release() { just release test; }
 test_driver() { just driver test; }

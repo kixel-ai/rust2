@@ -1211,6 +1211,22 @@ export declare function toString(self: Level): string;
 export declare function partialCmp(a: Level, b: Level): number | undefined;
 export declare function cmp(a: Level, b: Level): number;
 
+// Lexicon.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type Lexicon = rt.Handle<"Lexicon">;
+export declare function default$(): Lexicon;
+export declare function new$(): Lexicon;
+export declare function words(self: std.Ref<Lexicon>): std.Str[];
+export declare function cows(self: std.Ref<Lexicon>): std.Str[];
+export declare function lent(self: std.Ref<Lexicon>): std.Str[];
+export declare function either(self: std.Ref<Lexicon>, n: number): std.Result<std.Str, std.Str> | undefined;
+export declare function last(self: std.Ref<Lexicon>): std.Str | undefined;
+export declare function boxed(self: std.Ref<Lexicon>): std.Str;
+export declare function bytes(self: std.Ref<Lexicon>): Uint8Array<ArrayBuffer>[];
+export declare function pairs(self: std.Ref<Lexicon>): ([std.Str, std.Str])[];
+export { default$ as default, new$ as new };
+
 // LimitsBytes.ts
 import * as std from "@rust2/std";
 export type LimitsBytes = {
@@ -2793,6 +2809,7 @@ export declare const k_Latch: rt.Kind;
 export declare const k_Layered: rt.Kind;
 export declare const k_Leaf: rt.Kind;
 export declare const k_Ledger: rt.Kind;
+export declare const k_Lexicon: rt.Kind;
 export declare const k_Local: rt.Kind;
 export declare const k_LocalWaiter: rt.Kind;
 export declare const k_Logger: rt.Kind;
@@ -3049,6 +3066,7 @@ export declare function r_option_option_string(p: number, o: boolean): std.Optio
 export declare function r_option_option_u32(p: number, o: boolean): std.Option<number> | undefined;
 export declare function r_option_option_vec_Cell(p: number, o: boolean): std.Option<Cell[]> | undefined;
 export declare function r_option_polar_Point(p: number, o: boolean): PolarPoint | undefined;
+export declare function r_option_result_string_string(p: number, o: boolean): std.Result<std.Str, std.Str> | undefined;
 export declare function r_option_tuple_Counter_vec_tuple_u32_string(p: number, o: boolean): [Counter, ([number, std.Str])[]] | undefined;
 export declare function r_option_tuple_option_u32(p: number, o: boolean): [number | undefined] | undefined;
 export declare function r_option_tuple_string(p: number, o: boolean): [std.Str] | undefined;
@@ -3072,6 +3090,7 @@ export declare function r_range_usize(p: number, o: boolean): {
     start: number;
     end: number;
 };
+export declare function r_result_string_string(p: number, o: boolean): std.Result<std.Str, std.Str>;
 export declare function r_result_u32_string(p: number, o: boolean): std.Result<number, std.Str>;
 export declare function r_result_vec_Cell_string(p: number, o: boolean): std.Result<Cell[], std.Str>;
 export declare function r_tls_policy_Lifetime(p: number, o: boolean): TlsPolicyLifetime;
@@ -3098,6 +3117,7 @@ export declare function r_tuple_string_Point(p: number, o: boolean): [std.Str, P
 export declare function r_tuple_string_Shape(p: number, o: boolean): [std.Str, Shape];
 export declare function r_tuple_string_Shape_Point(p: number, o: boolean): [std.Str, Shape, Point];
 export declare function r_tuple_string_Ticket(p: number, o: boolean): [std.Str, Ticket];
+export declare function r_tuple_string_string(p: number, o: boolean): [std.Str, std.Str];
 export declare function r_tuple_string_u32(p: number, o: boolean): [std.Str, number];
 export declare function r_tuple_u32_Counter(p: number, o: boolean): [number, Counter];
 export declare function r_tuple_u32_string(p: number, o: boolean): [number, std.Str];
@@ -3220,6 +3240,7 @@ export declare function r_vec_tuple_string_Json_2(p: number, o: boolean): ([std.
 export declare function r_vec_tuple_string_Point(p: number, o: boolean): ([std.Str, Point])[];
 export declare function r_vec_tuple_string_Shape_Point(p: number, o: boolean): ([std.Str, Shape, Point])[];
 export declare function r_vec_tuple_string_Ticket(p: number, o: boolean): ([std.Str, Ticket])[];
+export declare function r_vec_tuple_string_string(p: number, o: boolean): ([std.Str, std.Str])[];
 export declare function r_vec_tuple_string_u32(p: number, o: boolean): ([std.Str, number])[];
 export declare function r_vec_tuple_u32_string(p: number, o: boolean): ([number, std.Str])[];
 export declare function r_vec_tuple_u32_string_2(p: number, o: boolean): ([number, std.Str])[];

@@ -127,6 +127,10 @@ fn runtime_classes_prefixed() {
 #[path = "../../hash_keys_test.rs"]
 mod hash_keys;
 
+fn generated(abi: &rust2_c::abi::Abi) -> Result<crate::Output, String> {
+	super::generate(abi, "ns", 0)
+}
+
 #[test]
 fn path_loader_yields_to_a_user_function() {
 	use crate::ir::{Api, Collection, Function, Type};

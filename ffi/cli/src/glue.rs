@@ -552,7 +552,7 @@ impl Crate<'_> {
 		let (cpp, kotlin, python, swift, go, web, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| rust2_cpp::generate(rest, packages));
 			let kotlin = s.spawn(|| rust2_kt::generate(kt, packages, contract));
-			let python = s.spawn(|| rust2_py::generate(rest, packages, contract));
+			let python = s.spawn(|| rust2_py::generate(rest, packages, facade, contract));
 			let swift = s.spawn(|| rust2_swift::generate(rest, packages, contract));
 			let go = s.spawn(|| rust2_go::generate(rest, packages, contract, module));
 			let web = s.spawn(|| rust2_wasm::generate(js, facade, contract, kio.as_deref()));
@@ -608,6 +608,7 @@ impl Crate<'_> {
 		output.file(&out.join("exports.txt"), &rust2_c::glue::exports(&modules));
 		output.file(&out.join("Cargo.toml"), &manifest.at("0.0.0"));
 		output.file(&out.join("src/lib.rs"), &glue.lib);
+		output.file(&out.join("src/c.rs"), &glue.functions);
 		output.file(&out.join("build.rs"), &rust2_c::glue::build(self.abi.api, false));
 		let reduced = out.join("default");
 		let default = if self.abi.api.targets.iter().any(|t| t.ends_with("@default")) {

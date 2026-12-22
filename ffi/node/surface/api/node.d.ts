@@ -1210,6 +1210,23 @@ export declare function toString(self: Level): string;
 export declare function partialCmp(a: Level, b: Level): number | undefined;
 export declare function cmp(a: Level, b: Level): number;
 
+// Lexicon.d.ts
+import * as std from "@rust2/std";
+declare const brand$: unique symbol;
+export type Lexicon = std.Owned<Lexicon> & {readonly [brand$]: true};
+export declare function default$(): Lexicon;
+export { default$ as default };
+export declare function new$(): Lexicon;
+export { new$ as new };
+export declare function words(self: std.Ref<Lexicon>): std.Str[];
+export declare function cows(self: std.Ref<Lexicon>): std.Str[];
+export declare function lent(self: std.Ref<Lexicon>): std.Str[];
+export declare function either(self: std.Ref<Lexicon>, n: number): std.Result<std.Str, std.Str> | undefined;
+export declare function last(self: std.Ref<Lexicon>): std.Str | undefined;
+export declare function boxed(self: std.Ref<Lexicon>): std.Str;
+export declare function bytes(self: std.Ref<Lexicon>): Uint8Array<ArrayBuffer>[];
+export declare function pairs(self: std.Ref<Lexicon>): ([std.Str, std.Str])[];
+
 // LimitsBytes.d.ts
 import * as std from "@rust2/std";
 export type LimitsBytes = {

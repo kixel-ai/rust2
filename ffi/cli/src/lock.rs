@@ -1427,6 +1427,17 @@ mod tests {
 		);
 	}
 
+	fn python(abi: &Abi<'_>) -> Result<rust2_py::Output, String> {
+		let facade = rust2_ir::Package {
+			name: "lock".into(),
+			lib: "lock".into(),
+			version: "0.1.0".into(),
+			dir: "lock".into(),
+			features: vec![],
+		};
+		rust2_py::generate(abi, "lock", &facade, 0)
+	}
+
 	#[test]
 	fn python_variant_rename_breaks() {
 		let variant = |name: &str| crate::ir::Variant {
@@ -1440,7 +1451,7 @@ mod tests {
 		base.objects.push(object("Fault"));
 		base.objects[0].variants = vec![variant("Foo_Bar")];
 		base.functions[0].err = Some(Type::Object(0));
-		let old = rust2_py::generate(&Abi::new(&base, "lock"), "lock", 0).unwrap();
+		let old = python(&Abi::new(&base, "lock")).unwrap();
 		assert_eq!(old.names["error Fault / variant Foo_Bar"], "FaultException.FooBar");
 		// `FooBar` added, which Python spells as its Rust, takes `FooBar` from the kept
 		// variant, whichever comes first.
@@ -1452,7 +1463,7 @@ mod tests {
 			"an added variant passes structurally"
 		);
 		let abi = Abi::new(&now, "lock");
-		let new = rust2_py::generate(&abi, "lock", 0).unwrap();
+		let new = python(&abi).unwrap();
 		let changes = name_breaks(
 			&BTreeMap::from([("Python".into(), old.names)]),
 			&BTreeMap::from([("Python".into(), new.names)]),
@@ -1483,7 +1494,7 @@ mod tests {
 		}];
 		base.functions[0].err = Some(Type::Object(0));
 		let abi = Abi::new(&base, "lock");
-		let python = rust2_py::generate(&abi, "lock", 0).unwrap().names;
+		let python = python(&abi).unwrap().names;
 		let dropped = python.clone();
 		let changes = |now: BTreeMap<String, String>| {
 			name_breaks(

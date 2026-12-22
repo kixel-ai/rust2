@@ -652,6 +652,14 @@ fn main() {
 	}
 	.next("c");
 	println!("peer {peer:?} {:?}", peer.aliases());
+	let lexicon = api::Lexicon::new();
+	println!(
+		"lexicon {:?} {:?} {:?}",
+		lexicon.words(),
+		lexicon.cows(),
+		lexicon.lent()
+	);
+	println!("lent {:?} {:?} {:?}", lexicon.last(), lexicon.boxed(), lexicon.bytes());
 	let file = api::file(std::path::Path::new("dir"), "f\\'\"\t");
 	println!("file {}", escaped(&file));
 	println!(

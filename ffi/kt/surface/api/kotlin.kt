@@ -1523,6 +1523,26 @@ class KeyIndex internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(keys: kotlin.collections.Set<api.Key>): api.KeyIndex
 	}
 }
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LexiconRef {
+	fun words(): kotlin.collections.List<rust2.std.Str>
+	fun cows(): kotlin.collections.List<rust2.std.Str>
+	fun lent(): kotlin.collections.List<rust2.std.Str>
+	@kotlin.jvm.JvmName("either") fun either(n: kotlin.UInt): rust2.std.Result<rust2.std.Str, rust2.std.Str>?
+	fun last(): rust2.std.Str?
+	fun boxed(): rust2.std.Str
+	fun bytes(): kotlin.collections.List<rust2.std.Bytes>
+	fun pairs(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, rust2.std.Str>>
+}
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LexiconRefMut : LexiconRef {}
+class BorrowedLexicon internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Lexicon>(ptr, len, node, epoch, lenders), LexiconRef {}
+class BorrowedLexiconMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Lexicon>(ptr, len, node, epoch, lenders), LexiconRefMut {}
+class Lexicon internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, LexiconRefMut {
+	override fun close()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Lexicon
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Lexicon
+	}
+}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface AreaRef {
 	fun clone(): Area
 	fun size(): api.Size

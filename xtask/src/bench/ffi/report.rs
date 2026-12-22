@@ -346,14 +346,14 @@ fn sizes(repo: &Repo, md: &mut String, sample: &mut Sample) -> Result<()> {
 	*md += "\n### Size\n\n";
 	table(md, &["binding", "files", "raw", "gzip", "Rust glue, raw / gzip"]);
 	for (lang, bindings, glue) in [
-		("C", "include/moq.h include/rust2/std.h", "src/lib.rs"),
+		("C", "include/moq.h include/rust2/std.h", "src/lib.rs src/c.rs"),
 		("C++", "include/moq.hpp include/moq include/rust2/std.hpp", ""),
 		("Kotlin", "kotlin", "src/jni"),
 		("Python", "python/moq.py", "src/python"),
 		("Swift", "swift @swift/runtime/std.swift", ""),
 		("Go", "go", ""),
 		("Node", "node @js/runtime/std.ts", "src/node @std/relay.rs"),
-		("TypeScript", "web @js/runtime/std.ts", "src/lib.rs src/web"),
+		("TypeScript", "web @js/runtime/std.ts", "src/lib.rs src/c.rs src/web"),
 	] {
 		let root = if lang == "TypeScript" { &web } else { &export };
 		let paths = |s: &str| {

@@ -7985,6 +7985,71 @@ pub fn cow_words(label: &Label) -> &'static [Cow<'static, str>] {
 	if label.name.is_empty() { &[] } else { &WORDS }
 }
 
+/// Words borrowed inside what each method returns, which a binding owns before its borrow of
+/// the lexicon ends.
+pub struct Lexicon {
+	words: Vec<&'static str>,
+	cows: Vec<Cow<'static, str>>,
+	last: Option<&'static str>,
+}
+
+impl Lexicon {
+	pub fn new() -> Self {
+		Self {
+			words: vec!["ash", "birch"],
+			cows: vec![Cow::Borrowed("cedar"), Cow::Owned("elm".to_string())],
+			last: Some("fir"),
+		}
+	}
+
+	pub fn words(&self) -> &[&str] {
+		&self.words
+	}
+
+	pub fn cows(&self) -> &[Cow<'_, str>] {
+		&self.cows
+	}
+
+	pub fn lent(&self) -> Vec<Cow<'_, str>> {
+		self.cows.iter().map(|cow| Cow::Borrowed(&**cow)).collect()
+	}
+
+	/// The word at `n`, or else a cow.
+	pub fn either(&self, n: u32) -> Option<Result<&str, Cow<'_, str>>> {
+		match self.words.get(n as usize) {
+			Some(word) => Some(Ok(word)),
+			None => self
+				.cows
+				.get(n as usize - self.words.len())
+				.map(|cow| Err(Cow::Borrowed(&**cow))),
+		}
+	}
+
+	pub fn last(&self) -> &Option<&str> {
+		&self.last
+	}
+
+	pub fn boxed(&self) -> Box<&str> {
+		Box::new(self.words[0])
+	}
+
+	/// Each word's bytes.
+	pub fn bytes(&self) -> Vec<Cow<'_, [u8]>> {
+		self.words.iter().map(|word| Cow::Borrowed(word.as_bytes())).collect()
+	}
+
+	/// Each word by its cow.
+	pub fn pairs(&self) -> std::collections::BTreeMap<Cow<'_, str>, &str> {
+		self.lent().into_iter().zip(self.words.iter().copied()).collect()
+	}
+}
+
+impl Default for Lexicon {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
 /// Copying the chosen ticket must not call its custom Clone.
 pub fn first_ticket<'a>(items: &'a [Ticket], fallback: &'a Ticket) -> &'a Ticket {
 	items.first().unwrap_or(fallback)

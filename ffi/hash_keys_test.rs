@@ -7,7 +7,7 @@ fn list(c: C, t: Type) -> Type {
 }
 
 fn generate(api: &Api) -> Result<crate::Output, String> {
-	crate::generate(&rust2_c::abi::Abi::new(api, "ns"), "ns", 0)
+	super::generated(&rust2_c::abi::Abi::new(api, "ns"))
 }
 
 fn export(ty: Type) -> Api {

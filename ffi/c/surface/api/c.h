@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x15dc9bc84da172ecULL)
+#define API_CONTRACT ((uint64_t)0xc07ae5917c8ddaaaULL)
 uint64_t api_contract(void);
 #ifndef API_H_TYPES
 #define API_H_TYPES
@@ -173,6 +173,9 @@ typedef struct api_Satchel_mut { api_Satchel_ref shared; } api_Satchel_mut;
 typedef struct api_KeyIndex api_KeyIndex;
 typedef struct api_KeyIndex_ref { std_ref raw; } api_KeyIndex_ref;
 typedef struct api_KeyIndex_mut { api_KeyIndex_ref shared; } api_KeyIndex_mut;
+typedef struct api_Lexicon api_Lexicon;
+typedef struct api_Lexicon_ref { std_ref raw; } api_Lexicon_ref;
+typedef struct api_Lexicon_mut { api_Lexicon_ref shared; } api_Lexicon_mut;
 typedef struct api_Area api_Area;
 typedef struct api_Area_ref { std_ref raw; } api_Area_ref;
 typedef struct api_Area_mut { api_Area_ref shared; } api_Area_mut;
@@ -961,6 +964,16 @@ typedef struct api_vec_tuple_string_Ticket {
 	void *owner;
 } api_vec_tuple_string_Ticket;
 void api_vec_tuple_string_Ticket_free(api_vec_tuple_string_Ticket vec);
+typedef struct api_tuple_string_string {
+	std_buf _0;
+	std_buf _1;
+} api_tuple_string_string;
+typedef struct api_vec_tuple_string_string {
+	const api_tuple_string_string *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_string_string;
+void api_vec_tuple_string_string_free(api_vec_tuple_string_string vec);
 typedef struct api_tuple_string_u32 {
 	std_buf _0;
 	uint32_t _1;
@@ -1226,6 +1239,15 @@ typedef struct api_option_polar_Point {
 	bool some;
 	api_polar_Point value;
 } api_option_polar_Point;
+typedef struct api_result_string_string {
+	bool ok;
+	std_buf value;
+	std_buf error;
+} api_result_string_string;
+typedef struct api_option_result_string_string {
+	bool some;
+	api_result_string_string value;
+} api_option_result_string_string;
 typedef struct api_tuple_Counter {
 	api_Counter *_0;
 } api_tuple_Counter;
@@ -3767,6 +3789,33 @@ static inline api_KeyIndex_mut api_KeyIndex_as_mut(api_KeyIndex *self) {
 API_MUST_USE api_KeyIndex *api_KeyIndex_new(api_vec_Key keys, std_status *status);
 bool api_KeyIndex_contains(const api_KeyIndex *self, const api_Key *key, std_status *status);
 bool api_KeyIndex_contains_ref(api_KeyIndex_ref self, api_Key_ref key, std_status *status);
+void api_Lexicon_free(api_Lexicon *self);
+static inline api_Lexicon_ref api_Lexicon_as_ref(const api_Lexicon *self) {
+	api_Lexicon_ref borrowed = { { self, 0, NULL, 0 } };
+	return borrowed;
+}
+static inline api_Lexicon_mut api_Lexicon_as_mut(api_Lexicon *self) {
+	api_Lexicon_mut borrowed = { { { self, 0, NULL, 1 } } };
+	return borrowed;
+}
+API_MUST_USE api_Lexicon *api_Lexicon_default(void);
+API_MUST_USE api_Lexicon *api_Lexicon_new(void);
+API_MUST_USE api_vec_string api_Lexicon_words(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_words_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_cows(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_cows_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_lent(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_string api_Lexicon_lent_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_option_result_string_string api_Lexicon_either(const api_Lexicon *self, uint32_t n, std_status *status);
+API_MUST_USE api_option_result_string_string api_Lexicon_either_ref(api_Lexicon_ref self, uint32_t n, std_status *status);
+API_MUST_USE std_buf api_Lexicon_last(const api_Lexicon *self, std_status *status);
+API_MUST_USE std_buf api_Lexicon_last_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE std_buf api_Lexicon_boxed(const api_Lexicon *self, std_status *status);
+API_MUST_USE std_buf api_Lexicon_boxed_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_vec_bytes api_Lexicon_bytes(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_bytes api_Lexicon_bytes_ref(api_Lexicon_ref self, std_status *status);
+API_MUST_USE api_vec_tuple_string_string api_Lexicon_pairs(const api_Lexicon *self, std_status *status);
+API_MUST_USE api_vec_tuple_string_string api_Lexicon_pairs_ref(api_Lexicon_ref self, std_status *status);
 void api_Counter_free(api_Counter *self);
 void api_Counter_drop(api_Counter *self, std_status *status);
 static inline api_Counter_ref api_Counter_as_ref(const api_Counter *self) {
