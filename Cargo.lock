@@ -2681,15 +2681,18 @@ name = "rust2-pack"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "flate2",
  "indexmap",
  "oxc",
  "regex",
  "ruff_python_ast",
  "ruff_python_codegen",
  "ruff_python_parser",
+ "rust2-step",
  "serde",
  "serde_json",
  "similar",
+ "tar",
  "tempfile",
  "toml",
 ]

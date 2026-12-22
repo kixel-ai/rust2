@@ -8939,7 +8939,11 @@ fn family_web() -> &'static Path {
 			.arg(dir.join("net.json"))
 			.env("RUST2_FFI_UNIFY", r#"[["family-net","0.1.0",["async"]]]"#)
 			.args(["--", "--no-default-features"]));
-		run(export().arg("--out").arg(&out).arg("--with-default").arg(dir.join("net.json")));
+		run(export()
+			.arg("--out")
+			.arg(&out)
+			.arg("--with-default")
+			.arg(dir.join("net.json")));
 		let module = |crate_dir: &Path, target: &Path| {
 			run(cargo()
 				.args(["build", "--quiet", "--locked", "--manifest-path"])
@@ -8953,22 +8957,28 @@ fn family_web() -> &'static Path {
 		let wasm = module(&out, &dir.join("glue-web"));
 		let reduced = module(&out.join("default"), &dir.join("glue-web-default"));
 		let packed = dir.join("packed");
-		let listed = run(Command::new("python3")
-			.arg("-I")
-			.arg("-c")
-			.arg(
-				"import json, sys\nsys.path.insert(0, sys.argv[1])\nimport package\n\
-				 reduced = package.Path(sys.argv[6])\n\
-				 npm = package.web_package(package.facts(sys.argv[2]), sys.argv[3] + '/web', sys.argv[4], 'family', sys.argv[5], reduced)\n\
-				 print(json.dumps([str(p) for p in [npm, *package.web_family(npm, package.Path(sys.argv[3]), 'family', reduced)]]))",
-			)
-			.arg(manifest_dir().join("release"))
+		let listed = run(Command::new("cargo")
+			.args([
+				"run",
+				"--locked",
+				"--quiet",
+				"-p",
+				"rust2-pack",
+				"--",
+				"web-family",
+				"--manifest-path",
+			])
+			.current_dir(manifest_dir())
 			.arg(dir.join("Cargo.toml"))
+			.args(["--export"])
 			.arg(&out)
+			.args(["--wasm"])
 			.arg(&wasm)
-			.arg(&packed)
+			.args(["--reduced"])
 			.arg(&reduced)
-			.env("SOURCE_DATE_EPOCH", "1700000000"));
+			.args(["--scope", "family", "--out"])
+			.arg(&packed));
+
 		let packages: Vec<PathBuf> = serde_json::from_slice(&listed.stdout).expect("the packager lists its packages");
 		let npm = |dir: &Path| {
 			let mut cmd = Command::new(NPM);

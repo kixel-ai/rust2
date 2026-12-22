@@ -10,15 +10,18 @@ workspace = "../.."
 
 [dependencies]
 anyhow = { workspace = true }
+flate2 = "1.1.11"
 indexmap = { version = "2.15.0", features = ["serde"] }
 oxc = { version = "0.159.0", default-features = false, features = ["codegen", "semantic"] }
 regex = { workspace = true }
 ruff_python_ast = { workspace = true }
 ruff_python_codegen = { workspace = true }
 ruff_python_parser = { workspace = true }
+rust2-step = { path = "../../step" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { workspace = true }
 similar = { workspace = true }
+tar = "0.4.46"
 tempfile = { workspace = true }
 toml = "1.2.3"
 

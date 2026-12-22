@@ -13,6 +13,8 @@ use crate::toolchain::{
 };
 use crate::{Error, Result, clear, run};
 
+pub(crate) const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
+
 mod c;
 mod native;
 use native::{Caller, Feature, Program};
@@ -384,7 +386,6 @@ fn check_command(repo: &Repo, driver: &Driver<'_>, facade: Facade) -> Result<Com
 }
 
 const LINUX: &str = "x86_64-unknown-linux-gnu";
-const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
 
 fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 	let dir = repo.root().join("ffi");
@@ -465,34 +466,25 @@ fn both(first: impl FnOnce() -> Result<()> + Send, second: impl FnOnce() -> Resu
 
 pub fn package(repo: &Repo, out: &Path) -> Result<()> {
 	Facade::Web.write(repo, None)?;
-	let shim = tempfile::tempdir()?;
-	let script = repo.root().join("sh/rustup-cargo.sh");
-	#[cfg(unix)]
-	std::os::unix::fs::symlink(script, shim.path().join("cargo"))?;
-	#[cfg(windows)]
-	std::os::windows::fs::symlink_file(script, shim.path().join("cargo"))?;
-	let path = std::env::var_os("PATH").unwrap_or_default();
-	let path = std::env::join_paths(std::iter::once(shim.path().to_owned()).chain(std::env::split_paths(&path)))
-		.map_err(|err| Error::msg(format!("PATH: {err}")))?;
-	// The packager replaces its own tarballs, npm and std trees. Only the export
-	// needs resetting, even when the caller supplies an existing output directory.
-	clear(&out.join("export"))?;
-	run(repo
-		.command(Stable, PYTHON)?
-		.env("PATH", path)
-		.env("RUST2_STD", repo.root().join("ffi/std"))
-		.args([
-			"-I",
-			"ffi/release/package.py",
-			"web",
-			"--manifest-path",
-			"ffi/.work/moq-ffi-web/Cargo.toml",
-			"--scope",
-			"kixel-ai",
-			"--out",
-		])
-		.arg(out)
-		.args(["--size-limit-percent", "90"]))
+	// rust2-pack owns the exporter and extractor stages, keeping both alive while Cargo
+	// builds the Web crate and packages its generated declarations.
+	let mut cargo = repo.cargo(Stable)?;
+	cargo.current_dir(repo.root()).args([
+		"run",
+		"--locked",
+		"-q",
+		"-p",
+		"rust2-pack",
+		"--",
+		"web",
+		"--manifest-path",
+		"ffi/.work/moq-ffi-web/Cargo.toml",
+		"--scope",
+		"kixel-ai",
+		"--out",
+	]);
+	cargo.arg(out);
+	run(cargo.args(["--size-limit-percent", "90"]))
 }
 
 /// Stage only APIs whose source tree can be identified again by the merging host.

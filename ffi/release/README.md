@@ -541,8 +541,7 @@ compiles it:
 
 ## Sizes
 
-Each job that writes a package adds a table to the run's summary, through `package.py
-sizes`: the package's size, the total where it writes several, and each native library it
+Each job that writes a package adds a table to the run's summary, through `rust2-pack sizes`: the package's size, the total where it writes several, and each native library it
 holds, raw and compressed, as its ZIP stores it, or deflated alone in a tarball or on its own.
 A package over its registry's limit fails the job after the table. The nightly fails above
 90% of the cap. The table reports each package's share, using the larger of the packed
@@ -591,7 +590,7 @@ holding exactly the files it would upload, and anyone with the commit can check 
   Turning LTO off rebuilds the wheel's dependencies for the C library.
 - **Checked.** The Swift job builds the XCFramework twice and fails unless both ZIPs match.
   With `reproduce: true`, every build host builds a second time, from a second checkout and
-  export a level deeper, and `package.py same` fails unless each wheel, static library, C
+  export a level deeper, and `rust2-pack same` fails unless each wheel, static library, C
   archive, and Kotlin library matches byte for byte. The Go job compares every proxy
   file after reassembling the modules from a copy of the export. The Maven job builds its repository and its Android symbols ZIP a second time from a copy of the export a level
   deeper, which must match too, and the web job builds its npm tarball from the second

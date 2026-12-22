@@ -34,7 +34,7 @@ done
 On Windows run each Python command under `mise exec -- quest gate` with delvewheel and
 both x86_64 MSVC and GNU installed. Linux x86_64 needs the workflow's Zig and auditwheel
 tools. Keep the same checkout for both arms. Repeat each arm in a second checkout and
-compare its dist directory with the first using `python3 -I ffi/release/package.py same FIRST SECOND`.
+compare its dist directory with the first using `cargo run --locked -q -p rust2-pack -- same FIRST SECOND`.
 Compare bytes within a profile. Keep the release workflow's consumers and checks in place.
 
 The script runs outside the 120-minute job limit. It times staging, export and Build separately.
@@ -224,7 +224,7 @@ directories produced **22 byte-identical release files** with relative facade pa
 Both used the same compiler, shared mbx and Nix's SOURCE_DATE_EPOCH (1980-01-01).
 Run the mixed command above in each checkout at the same relative depth, sequentially
 because of the packaging link. Then run
-`python3 -I ffi/release/package.py same FIRST/.tmp/mixed/dist SECOND/.tmp/mixed/dist`.
+`cargo run --locked -q -p rust2-pack -- same FIRST/.tmp/mixed/dist SECOND/.tmp/mixed/dist`.
 Here a single gate covering both runs reached its 55-minute deadline during the second
 static build. Running the second checkout's Build again with its own export and a
 fresh output directory completed the comparison. No output from the first checkout

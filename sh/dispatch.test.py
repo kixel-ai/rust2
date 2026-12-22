@@ -146,7 +146,7 @@ class SelectTests(unittest.TestCase):
             (["ffi/py/src/lib.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/python.rs"], ["lint", "quest", "py", "ffi", "interop"]),
             (["ffi/py/runtime/std.py"], ["lint", "quest", "package", "py", "ffi", "interop"]),
-            (["step/src/lib.rs"], ["lint", "quest", "release", "vango", "step", "xtask", *NIGHTLY]),
+            (["step/src/lib.rs"], ["lint", "quest", "package", "release", "vango", "step", "xtask", *NIGHTLY]),
             # The host fixture's export builds rust2-web-host and rust2-web-streams for the web module.
             (["web/host/src/lib.rs"], ["lint", "quest", "web", "ffi"]),
             # The codecs fixture's export builds rust2-web-codecs for the web module.
