@@ -52,8 +52,10 @@ Validate on the real surface: a second scheduled run with `main` unchanged cance
 the summary names the batch range, Valgrind's counts still reach Kixel Quest, and a failed
 batch step leaves the nightly issue open.
 
-Paused 2026-12-01 ([comment](https://github.com/kixel-ai/rust2/pull/1152#issuecomment-7317281119)).
+Decided 2026-12-22 (maintainer): ✅ Resume after the first fully green nightly, replacing the
+2026-12-01 pause and, for this repository, the "red nightlies included" part of the 2026-11-30
+decision (rejected: resuming now; keeping it paused; dropping it).
 
 ## Waiting
 
-- Maintainer: paused 2026-12-01; resume when the maintainer restarts it. The epic [nightly-green](/quest/m0/nightly-green/README.md) proceeds without it
+- kixel-ai/rust2: the first fully green nightly after 2026-12-22. It has happened once `gh run list -R kixel-ai/rust2 -w nightly.yml -b main -e schedule -s success --created '>2026-12-22'` lists a run. [nightly-green](/quest/m0/nightly-green/README.md) does the fixing, but this quest doesn't wait for that epic to finish
