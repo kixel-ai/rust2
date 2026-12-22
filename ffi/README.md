@@ -1533,16 +1533,21 @@ loads the library from beside itself: `lib<prefix>.so`, `lib<prefix>.dylib`, or
 `<prefix>.dll`. Its glue, about 40 times as fast as `ctypes`, converts each Python value to
 the C value and calls the C ABI function in-process, so a call is one crossing, which
 releases the GIL while Rust runs,
-so Rust may call Python back from any thread meanwhile. A leaf keeps it: a `&self` or
-`&mut self` method, or a read or write of a `pub` field, of a `Send` object Python owns, taking and
-returning only scalars, whose body and each `Deref`'s on the way the export proves, from
-their MIR, run no code but std's and the glue's in a bounded number of steps, or a
-`PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
-calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `c/src/abi.rs` gives the
-argument, and `nightly/extract/src/leaf.rs` the proof). The proof reads the MIR of the profile the export
+so Rust may call Python back from any thread meanwhile. A bounded call keeps it: one whose body,
+and each `Deref`'s on the way, the export proves from their MIR to run no code but std's in a
+bounded number of steps, and whose glue runs none either, or a `PartialEq` or `Hash` of a
+built-in derive, or std's, down to primitives. The glue may allocate, as for a handle, text or
+a list it returns, only where no crate sets a `#[global_allocator]`. It releases the GIL where
+it would run a crate's `Clone`, `Drop`, `Display`, or key's `Ord` or `Hash`, use a value that is
+not `Send`, or check a borrow lent through another than one value's handle. A bounded call waits
+on no lock another thread holds across Python, so it cannot deadlock on the GIL (`CallClass` in
+`c/src/abi/class.rs` gives the argument, and `nightly/extract/src/leaf.rs` the proof), but holds
+it while the glue copies what it takes or returns, as long as that is. Node's addon makes a
+bounded call without serving its JavaScript thread, and Kotlin one that allocates nothing and
+checks no handle as `@FastNative`. The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
 turn off but a build script cannot see; a build under another profile releases the GIL
-across a leaf too ([Targets](#targets)). So `demand.start()`, which returns a field, costs
+across a bounded call too ([Targets](#targets)). So `demand.start()`, which returns a field, costs
 27 ns, against 65 releasing the GIL, and 0.1 us on four threads at once, against 1.8
 ([the benchmark](../bench/ffi/README.md#leaf-calls)).
 Each function, method, and property but an `async def` is the extension's own, bound in

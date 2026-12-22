@@ -283,12 +283,12 @@ fn waited_loop() -> usize {
 	running
 }
 
-/// Call a leaf, as `Abi::leaf` proves it, attached, keeping any GIL, which nothing in it waits on, when
-/// the build runs the bodies the proof saw and each borrow is `owned`, a handle's own, whose
-/// check it covers; else as [`call`] calls any other.
+/// Make a call `CallClass::bounded` proves, attached, keeping any GIL, which nothing in it
+/// waits on, when the build runs the bodies the proof saw and each borrow is `direct`, whose
+/// check it covers; else as [`call`] makes any other.
 #[inline]
-pub fn leaf<T>(owned: bool, f: impl FnOnce() -> T) -> T {
-	match crate::PROVEN && owned {
+pub fn bounded<T>(direct: bool, f: impl FnOnce() -> T) -> T {
+	match crate::PROVEN && direct {
 		true => f(),
 		false => call(f),
 	}

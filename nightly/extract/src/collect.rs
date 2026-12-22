@@ -633,8 +633,10 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 				targets: vec![target(tcx)],
 				links: [(target(tcx), native.clone())].into(),
 				profiles: [(target(tcx), profile(tcx, facade))].into(),
+				system_allocator: false,
 			},
 		};
+		c.api.system_allocator = c.leaves.system();
 		c.walk();
 		// A foreign type the facade re-exports is its own export, whatever else of its
 		// crate the facade reaches.
@@ -2328,7 +2330,6 @@ impl<'tcx> Collector<'_, 'tcx> {
 					lends: false,
 					lends_mut: false,
 					derefs: 0,
-					leaf: false,
 					no_foreign_callback: false,
 					no_block: false,
 					ties: false,
@@ -2955,8 +2956,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 	/// Give object `object` the methods and field accessors of each type it derefs to, as
 	/// Rust's auto-deref reaches them: each one through `&self`, and through `&mut self` while
 	/// every `Deref` on the way is a `DerefMut`, unless a nearer type's member takes its name.
-	/// A target forwards what it exports itself, so its refusals hold here too. A member is a
-	/// leaf where it is one on its type and each `Deref` on the way, from `self_ty`, is too.
+	/// A target forwards what it exports itself, so its refusals hold here too. What is proven
+	/// of a member holds where it is of each `Deref` on the way, from `self_ty`, too.
 	fn forward(
 		&mut self,
 		object: usize,
@@ -3017,7 +3018,6 @@ impl<'tcx> Collector<'_, 'tcx> {
 					let exclusive = m.receiver == Some(Receiver::Mut);
 					for &ty in &froms {
 						let effects = self.leaves.deref(ty, exclusive);
-						m.leaf &= effects.leaf;
 						m.no_block &= effects.no_block;
 						m.no_foreign_callback &= effects.no_foreign_callback;
 					}
@@ -3244,7 +3244,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 					GenericArgKind::Const(_) => true,
 				});
 			let ties = !independent && !self.lifetimes(ty).0.is_empty();
-			// A `Copy` value's read and write run no code.
+			// A `Copy` value's read and write run no code, nor does lending a field where it lies,
+			// whose copy the glue may then make.
 			let copied = !held.has_param()
 				&& tcx.type_is_copy_modulo_regions(
 					TypingEnv::fully_monomorphized(),
@@ -3252,43 +3253,46 @@ impl<'tcx> Collector<'_, 'tcx> {
 				);
 			match mapped {
 				Ok((get, set)) => {
-					let accessor = |receiver, params, ok, set| Function {
-						path: [&site.path[..], std::slice::from_ref(&name)].concat(),
-						shown: shown.clone(),
-						span: self.source(span),
-						on: On::ALL,
-						docs: self.docs(field.did),
-						deprecated: self.deprecated(field.did),
-						receiver: Some(receiver),
-						params,
-						units: Vec::new(),
-						ok,
-						err: None,
-						future: false,
-						eager: false,
-						holds: false,
-						task: None,
-						send: true,
-						collect: false,
-						lends: false,
-						lends_mut: false,
-						derefs: 0,
-						leaf: copied,
-						no_foreign_callback: copied,
-						no_block: copied,
-						ties,
-						lenders: Vec::new(),
-						loans: Vec::new(),
-						strict: false,
-						access: Access::Field {
-							set,
-							through: !assigned,
-							read: how,
-							unfrozen: self.unfrozen(ty),
-							copy: self.copies(site, ty),
-						},
-						instance: None,
-						home: Home::default(),
+					let accessor = |receiver, params, ok: Type, set| {
+						let lent = !set && how == Read::Borrow && borrows(&ok) && !self.converted_borrow(read);
+						let proven = copied || lent;
+						Function {
+							path: [&site.path[..], std::slice::from_ref(&name)].concat(),
+							shown: shown.clone(),
+							span: self.source(span),
+							on: On::ALL,
+							docs: self.docs(field.did),
+							deprecated: self.deprecated(field.did),
+							receiver: Some(receiver),
+							params,
+							units: Vec::new(),
+							ok,
+							err: None,
+							future: false,
+							eager: false,
+							holds: false,
+							task: None,
+							send: true,
+							collect: false,
+							lends: false,
+							lends_mut: false,
+							derefs: 0,
+							no_foreign_callback: proven,
+							no_block: proven,
+							ties,
+							lenders: Vec::new(),
+							loans: Vec::new(),
+							strict: false,
+							access: Access::Field {
+								set,
+								through: !assigned,
+								read: how,
+								unfrozen: self.unfrozen(ty),
+								copy: self.copies(site, ty),
+							},
+							instance: None,
+							home: Home::default(),
+						}
 					};
 					if let Some(get) = get {
 						let lent = lends && lent(&get);
@@ -4613,12 +4617,6 @@ impl<'tcx> Collector<'_, 'tcx> {
 		} else {
 			self.leaves.call(def_id, args)
 		};
-		let leaf = matches!(receiver, Some(Receiver::Ref | Receiver::Mut))
-			&& !future
-			&& err.is_none()
-			&& ok.as_ref().is_some_and(|ok| ok.scalar() || matches!(ok, Type::Unit))
-			&& params.iter().all(|p| p.ty.scalar())
-			&& effects.leaf;
 		match (errs.is_empty(), ok) {
 			(true, Some(ok)) => Ok(Function {
 				path,
@@ -4641,7 +4639,6 @@ impl<'tcx> Collector<'_, 'tcx> {
 				lends,
 				lends_mut,
 				derefs: 0,
-				leaf,
 				no_block: effects.no_block,
 				no_foreign_callback: effects.no_foreign_callback,
 				ties,
@@ -6853,7 +6850,6 @@ impl<'tcx> Collector<'_, 'tcx> {
 				lends: false,
 				lends_mut: false,
 				derefs: 0,
-				leaf: false,
 				no_foreign_callback: false,
 				no_block: false,
 				ties: false,

@@ -212,6 +212,7 @@ fn the_namespace_keeps_escapes_apart() {
 		links: Default::default(),
 		reached: Vec::new(),
 		profiles: Default::default(),
+		system_allocator: false,
 	};
 	let rest = api.only(crate::ir::Function::native);
 	let abi = rust2_c::abi::Abi::new(&api, "ns");

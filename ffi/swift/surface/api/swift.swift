@@ -36,6 +36,11 @@ public struct RangeUsize: Hashable, Sendable {
 	public var end: Swift.UInt
 	@inlinable public init(start: Swift.UInt, end: Swift.UInt)
 }
+public struct UniqueFixedArray1<Element: ~Copyable>: ~Copyable {
+	public let items: UniqueArray<Element>
+	@inlinable public init(_ items: consuming UniqueArray<Element>) throws(CheckError)
+}
+extension UniqueFixedArray1: Swift.Sendable where Element: Swift.Sendable & ~Copyable {}
 public struct FixedArray2<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
 	@inlinable public init(_ items: [Element]) throws(CheckError)
 	@inlinable public var items: [Element] { get }
@@ -308,6 +313,11 @@ public enum RustValue_api_option_Reading {}
 @inlinable public func asMut_option_Reading(_ value: Reading?) -> RefMut<RustValue_api_option_Reading>
 extension Ref where T == RustValue_api_option_Reading {
 	@inlinable public func clone() throws(CheckError) -> Reading?
+}
+public enum RustValue_api_set_Rung {}
+@inlinable public func asRef_set_Rung(_ value: [Rung]) throws(CheckError) -> Ref<RustValue_api_set_Rung>
+extension Ref where T == RustValue_api_set_Rung {
+	@inlinable public func clone() throws(CheckError) -> [Rung]
 }
 public enum RustValue_api_slice_ByteFields {}
 @inlinable public func asRef_slice_ByteFields(_ value: [ByteFields]) -> Ref<RustValue_api_slice_ByteFields>
@@ -800,6 +810,13 @@ public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public static func new(_ n: Swift.UInt32, _ tag: Swift.UInt32) -> Loose
 	@inlinable public func tag() -> Swift.UInt32
 }
+public struct PlainFields: Sendable, CustomDebugStringConvertible, Equatable {
+	public var n: Swift.UInt64
+	public var on: Swift.Bool
+	@inlinable public init(n: Swift.UInt64, on: Swift.Bool)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: PlainFields, b: PlainFields) -> Swift.Bool
+}
 public struct Packet: Sendable {
 	public var seq: Swift.UInt32
 	public var payload: Bytes
@@ -1268,6 +1285,16 @@ public struct IoErrorKind: Sendable, CustomStringConvertible, CustomDebugStringC
 public struct Core: Sendable {
 	public var id: Swift.UInt32
 	@inlinable public init(id: Swift.UInt32)
+}
+public struct Rung: Sendable, CustomDebugStringConvertible, Equatable, Comparable {
+	public var n: Swift.UInt64
+	@inlinable public init(n: Swift.UInt64)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: Rung, b: Rung) -> Swift.Bool
+	@inlinable public static func < (a: Rung, b: Rung) -> Swift.Bool
+	@inlinable public static func <= (a: Rung, b: Rung) -> Swift.Bool
+	@inlinable public static func > (a: Rung, b: Rung) -> Swift.Bool
+	@inlinable public static func >= (a: Rung, b: Rung) -> Swift.Bool
 }
 public enum Choice: Sendable {
 	case empty
@@ -2089,8 +2116,51 @@ extension WrappedRef where Self: ~Copyable {
 extension WrappedRef where Self: ~Copyable {
 	@inlinable public func locals() throws(CheckError) -> Swift.UInt32
 }
+extension WrappedRef where Self: ~Copyable {
+	@inlinable public func visit() throws(CheckError) -> Swift.UInt32
+}
+extension WrappedRef where Self: ~Copyable {
+	@inlinable public func again() throws(CheckError) -> Plain
+}
+extension WrappedRef where Self: ~Copyable {
+	@inlinable public func againIfOn() throws(CheckError) -> Plain?
+}
+extension WrappedRef where Self: ~Copyable {
+	@inlinable public func fields() throws(CheckError) -> PlainFields
+}
+extension WrappedRef where Self: ~Copyable {
+	@inlinable public func state() throws(CheckError) -> PlainState
+}
+extension WrappedRef where Self: ~Copyable {
+	@inlinable public func beside(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> FixedArray2<Swift.UInt64>
+}
 public struct Wrapped: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ n: Swift.UInt64) -> Wrapped
+}
+public protocol RelabeledRef: ~Copyable {
+	func _withRelabeled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Relabeled_ref) throws -> R) throws -> R
+}
+public protocol RelabeledRefMut: RelabeledRef, ~Copyable {
+	mutating func _withRelabeledMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Relabeled_mut) throws -> R) throws -> R
+}
+extension Relabeled: RelabeledRefMut {
+	@inlinable public func _withRelabeled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Relabeled_ref) throws -> R) throws -> R
+	@inlinable public func _withRelabeledMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Relabeled_mut) throws -> R) throws -> R
+}
+extension Ref: RelabeledRef where T == Relabeled {
+	@inlinable public func _withRelabeled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Relabeled_ref) throws -> R) throws -> R
+}
+extension RefMut: RelabeledRef, RelabeledRefMut where T == Relabeled {
+	@inlinable public func _withRelabeled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Relabeled_ref) throws -> R) throws -> R
+	@inlinable public mutating func _withRelabeledMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Relabeled_mut) throws -> R) throws -> R
+}
+extension RelabeledRef where Self: ~Copyable {}
+extension RelabeledRefMut where Self: ~Copyable {}
+extension RelabeledRef where Self: ~Copyable {
+	@inlinable public func labeled() throws(CheckError) -> Ref<Labeled>
+}
+public struct Relabeled: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ label: Swift.String) -> Relabeled
 }
 public protocol BufferRef: ~Copyable {
 	func _withBuffer<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Buffer_ref) throws -> R) throws -> R
@@ -3577,6 +3647,24 @@ extension PlainRef where Self: ~Copyable {
 extension PlainRef where Self: ~Copyable {
 	@inlinable public func locals() throws(CheckError) -> Swift.UInt32
 }
+extension PlainRef where Self: ~Copyable {
+	@inlinable public func visit() throws(CheckError) -> Swift.UInt32
+}
+extension PlainRef where Self: ~Copyable {
+	@inlinable public func again() throws(CheckError) -> Plain
+}
+extension PlainRef where Self: ~Copyable {
+	@inlinable public func againIfOn() throws(CheckError) -> Plain?
+}
+extension PlainRef where Self: ~Copyable {
+	@inlinable public func fields() throws(CheckError) -> PlainFields
+}
+extension PlainRef where Self: ~Copyable {
+	@inlinable public func state() throws(CheckError) -> PlainState
+}
+extension PlainRef where Self: ~Copyable {
+	@inlinable public func beside(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> FixedArray2<Swift.UInt64>
+}
 public struct Plain: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: borrowing Plain, b: borrowing Plain) -> Swift.Bool
@@ -3585,6 +3673,35 @@ public struct Plain: ~Copyable, @unchecked Sendable {
 }
 #if compiler(>=6.4)
 extension Plain: Hashable {}
+#endif
+public protocol PlainStateRef: ~Copyable {
+	func _withPlainState<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_PlainState_ref) throws -> R) throws -> R
+}
+public protocol PlainStateRefMut: PlainStateRef, ~Copyable {
+	mutating func _withPlainStateMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_PlainState_mut) throws -> R) throws -> R
+}
+extension PlainState: PlainStateRefMut {
+	@inlinable public func _withPlainState<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_PlainState_ref) throws -> R) throws -> R
+	@inlinable public func _withPlainStateMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_PlainState_mut) throws -> R) throws -> R
+}
+extension Ref: PlainStateRef where T == PlainState {
+	@inlinable public func _withPlainState<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_PlainState_ref) throws -> R) throws -> R
+}
+extension RefMut: PlainStateRef, PlainStateRefMut where T == PlainState {
+	@inlinable public func _withPlainState<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_PlainState_ref) throws -> R) throws -> R
+	@inlinable public mutating func _withPlainStateMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_PlainState_mut) throws -> R) throws -> R
+}
+extension PlainStateRef where Self: ~Copyable {}
+extension PlainStateRefMut where Self: ~Copyable {}
+extension Ref where T == PlainState {
+	@inlinable public var debugDescription: Swift.String { get }
+}
+public struct PlainState: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: borrowing PlainState, b: borrowing PlainState) -> Swift.Bool
+}
+#if compiler(>=6.4)
+extension PlainState: Equatable {}
 #endif
 public protocol LabeledRef: ~Copyable {
 	func _withLabeled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Labeled_ref) throws -> R) throws -> R
@@ -3607,6 +3724,9 @@ extension LabeledRef where Self: ~Copyable {}
 extension LabeledRefMut where Self: ~Copyable {}
 extension Ref where T == Labeled {
 	@inlinable public var debugDescription: Swift.String { get }
+}
+extension LabeledRef where Self: ~Copyable {
+	@inlinable public func label() throws(CheckError) -> Ref<RustStr>
 }
 public struct Labeled: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -4584,6 +4704,24 @@ extension GuardedRef where Self: ~Copyable {
 extension GuardedRef where Self: ~Copyable {
 	@inlinable public func locals() throws(CheckError) -> Swift.UInt32
 }
+extension GuardedRef where Self: ~Copyable {
+	@inlinable public func visit() throws(CheckError) -> Swift.UInt32
+}
+extension GuardedRef where Self: ~Copyable {
+	@inlinable public func again() throws(CheckError) -> Plain
+}
+extension GuardedRef where Self: ~Copyable {
+	@inlinable public func againIfOn() throws(CheckError) -> Plain?
+}
+extension GuardedRef where Self: ~Copyable {
+	@inlinable public func fields() throws(CheckError) -> PlainFields
+}
+extension GuardedRef where Self: ~Copyable {
+	@inlinable public func state() throws(CheckError) -> PlainState
+}
+extension GuardedRef where Self: ~Copyable {
+	@inlinable public func beside(_ text: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> FixedArray2<Swift.UInt64>
+}
 public struct Guarded: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ n: Swift.UInt64) throws(CheckError) -> Guarded
 }
@@ -4724,6 +4862,43 @@ public struct Part: ~Copyable, @unchecked Sendable {
 #if compiler(>=6.4)
 extension Part: Hashable {}
 #endif
+public protocol TolledRef: ~Copyable {
+	func _withTolled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Tolled_ref) throws -> R) throws -> R
+}
+public protocol TolledRefMut: TolledRef, ~Copyable {
+	mutating func _withTolledMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Tolled_mut) throws -> R) throws -> R
+}
+extension Tolled: TolledRefMut {
+	@inlinable public func _withTolled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Tolled_ref) throws -> R) throws -> R
+	@inlinable public func _withTolledMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Tolled_mut) throws -> R) throws -> R
+}
+extension Ref: TolledRef where T == Tolled {
+	@inlinable public func _withTolled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Tolled_ref) throws -> R) throws -> R
+}
+extension RefMut: TolledRef, TolledRefMut where T == Tolled {
+	@inlinable public func _withTolled<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Tolled_ref) throws -> R) throws -> R
+	@inlinable public mutating func _withTolledMut<R: ~Copyable>(_ what: Swift.StaticString, _ body: (api_Tolled_mut) throws -> R) throws -> R
+}
+extension TolledRef where Self: ~Copyable {}
+extension TolledRefMut where Self: ~Copyable {}
+extension Ref where T == Tolled {
+	@inlinable public var debugDescription: Swift.String { get }
+}
+extension Ref where T == Tolled {
+	@inlinable public func clone() throws(CheckError) -> Tolled
+}
+extension TolledRef where Self: ~Copyable {
+	@inlinable public func n() throws(CheckError) -> Swift.UInt64
+}
+extension TolledRef where Self: ~Copyable {
+	@inlinable public func alone() throws(CheckError) -> UniqueFixedArray1<Tolled>
+}
+public struct Tolled: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public func clone() throws(CheckError) -> Tolled
+	@inlinable public static func new(_ n: Swift.UInt64) throws(CheckError) -> Tolled
+	@inlinable public static func rungs(_ rungs: borrowing Ref<RustValue_api_set_Rung>) throws(CheckError) -> Swift.UInt64
+}
 public protocol Log: Sendable {
 	func log(_ level: Swift.UInt8, _ line: Swift.String) -> Swift.Bool
 }

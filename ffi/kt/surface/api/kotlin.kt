@@ -314,6 +314,10 @@ class Loose internal constructor() {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.UInt, tag: kotlin.UInt): api.Loose
 	}
 }
+data class PlainFields(@get:kotlin.jvm.JvmName("getN") val n: kotlin.ULong, val on: kotlin.Boolean) {
+	fun debug(): kotlin.String
+	companion object {}
+}
 data class Packet(@get:kotlin.jvm.JvmName("getSeq") val seq: kotlin.UInt, val payload: rust2.std.Bytes) {
 	fun advance(): api.Packet
 	companion object {}
@@ -608,6 +612,12 @@ class IoErrorKind internal constructor() : kotlin.Comparable<IoErrorKind> {
 	override fun compareTo(other: api.IoErrorKind): kotlin.Int
 }
 data class Core(@get:kotlin.jvm.JvmName("getId") val id: kotlin.UInt) {
+	companion object {}
+}
+data class Rung(@get:kotlin.jvm.JvmName("getN") val n: kotlin.ULong) : kotlin.Comparable<Rung> {
+	fun debug(): kotlin.String
+	fun partialCompareTo(other: api.Rung): kotlin.Int?
+	override fun compareTo(other: api.Rung): kotlin.Int
 	companion object {}
 }
 sealed class Choice {
@@ -1155,6 +1165,12 @@ class Epilogue internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.ULong
 	@kotlin.jvm.JvmName("steps") fun steps(): kotlin.ULong
 	@kotlin.jvm.JvmName("locals") fun locals(): kotlin.UInt
+	@kotlin.jvm.JvmName("visit") fun visit(): kotlin.UInt
+	fun again(): api.Plain
+	fun againIfOn(): api.Plain?
+	fun fields(): api.PlainFields
+	fun state(): api.PlainState
+	@kotlin.jvm.JvmName("beside") fun beside(text: rust2.std.Str): kotlin.ULongArray
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface WrappedRefMut : WrappedRef {
 	@kotlin.jvm.JvmName("nSet") fun nSet(value: kotlin.ULong)
@@ -1167,6 +1183,18 @@ class Wrapped internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	override fun close()
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Wrapped
+	}
+}
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RelabeledRef {
+	fun labeled(): api.BorrowedLabeled
+}
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RelabeledRefMut : RelabeledRef {}
+class BorrowedRelabeled internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Relabeled>(ptr, len, node, epoch, lenders), RelabeledRef {}
+class BorrowedRelabeledMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Relabeled>(ptr, len, node, epoch, lenders), RelabeledRefMut {}
+class Relabeled internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, RelabeledRefMut {
+	override fun close()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(label: rust2.std.Str): api.Relabeled
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BufferRef {
@@ -1937,6 +1965,12 @@ class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.ULong
 	@kotlin.jvm.JvmName("steps") fun steps(): kotlin.ULong
 	@kotlin.jvm.JvmName("locals") fun locals(): kotlin.UInt
+	@kotlin.jvm.JvmName("visit") fun visit(): kotlin.UInt
+	fun again(): api.Plain
+	fun againIfOn(): api.Plain?
+	fun fields(): api.PlainFields
+	fun state(): api.PlainState
+	@kotlin.jvm.JvmName("beside") fun beside(text: rust2.std.Str): kotlin.ULongArray
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PlainRefMut : PlainRef {
@@ -1963,7 +1997,28 @@ class Plain internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong, on: kotlin.Boolean): api.Plain
 	}
 }
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PlainStateRef {
+	fun debug(): kotlin.String
+}
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PlainStateRefMut : PlainStateRef {}
+class BorrowedPlainState internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<PlainState>(ptr, len, node, epoch, lenders), PlainStateRef {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	override fun debug(): kotlin.String
+}
+class BorrowedPlainStateMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<PlainState>(ptr, len, node, epoch, lenders), PlainStateRefMut {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	override fun debug(): kotlin.String
+}
+class PlainState internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, PlainStateRefMut {
+	override fun close()
+	override fun debug(): kotlin.String
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LabeledRef {
+	fun label(): BorrowedStr
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface LabeledRefMut : LabeledRef {}
@@ -2547,6 +2602,12 @@ class Pinned internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 	@kotlin.jvm.JvmName("count") fun count(): kotlin.ULong
 	@kotlin.jvm.JvmName("steps") fun steps(): kotlin.ULong
 	@kotlin.jvm.JvmName("locals") fun locals(): kotlin.UInt
+	@kotlin.jvm.JvmName("visit") fun visit(): kotlin.UInt
+	fun again(): api.Plain
+	fun againIfOn(): api.Plain?
+	fun fields(): api.PlainFields
+	fun state(): api.PlainState
+	@kotlin.jvm.JvmName("beside") fun beside(text: rust2.std.Str): kotlin.ULongArray
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface GuardedRefMut : GuardedRef {}
 class BorrowedGuarded internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Guarded>(ptr, len, node, epoch, lenders), GuardedRef {}
@@ -2645,6 +2706,27 @@ class Part internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	override fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
+}
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TolledRef {
+	fun clone(): Tolled
+	@kotlin.jvm.JvmName("n") fun n(): kotlin.ULong
+	fun alone(): kotlin.collections.List<api.Tolled>
+	fun debug(): kotlin.String
+}
+@kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TolledRefMut : TolledRef {}
+class BorrowedTolled internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Tolled>(ptr, len, node, epoch, lenders), TolledRef {
+	override fun debug(): kotlin.String
+}
+class BorrowedTolledMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Tolled>(ptr, len, node, epoch, lenders), TolledRefMut {
+	override fun debug(): kotlin.String
+}
+class Tolled internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TolledRefMut {
+	override fun close()
+	override fun debug(): kotlin.String
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Tolled
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("rungs") fun rungs(rungs: kotlin.collections.List<api.Rung>): kotlin.ULong
+	}
 }
 interface Log {
 	fun log(level: kotlin.UByte, line: rust2.std.Str): kotlin.Boolean

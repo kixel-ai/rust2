@@ -3479,10 +3479,63 @@ impl Plain {
 		i
 	}
 
-	/// How many locals have dropped, a static's count: no leaf call.
+	/// How many locals have dropped. An atomic's load panics on an ordering it does not take,
+	/// which its MIR does not show it never meets: no leaf call.
 	pub fn locals(&self) -> u32 {
 		LOCALS.load(std::sync::atomic::Ordering::Relaxed)
 	}
+
+	/// How many times this was called before, a static's count: a leaf call, as an atomic
+	/// waits on no thread.
+	pub fn visit(&self) -> u32 {
+		static VISITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+		VISITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+	}
+
+	/// Another like it: a leaf call whose glue allocates a handle.
+	pub fn again(&self) -> Self {
+		Self { ..*self }
+	}
+
+	/// Another like it if it is on, as [`Self::again`] returns one.
+	pub fn again_if_on(&self) -> Option<Self> {
+		match self.on {
+			true => Some(self.again()),
+			false => None,
+		}
+	}
+
+	/// Its fields, a record by value.
+	pub fn fields(&self) -> PlainFields {
+		PlainFields { n: self.n, on: self.on }
+	}
+
+	/// Another like it if it is on, else its count: an enum holding a handle.
+	pub fn state(&self) -> PlainState {
+		match self.on {
+			true => PlainState::On { plain: self.again() },
+			false => PlainState::Off { n: self.n },
+		}
+	}
+
+	/// Its count and `text`'s length in bytes, which the glue lends.
+	pub fn beside(&self, text: &str) -> [u64; 2] {
+		[self.n, text.len() as u64]
+	}
+}
+
+/// What [`Plain::fields`] reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlainFields {
+	pub n: u64,
+	pub on: bool,
+}
+
+/// What [`Plain::state`] returns.
+#[derive(Debug, PartialEq)]
+pub enum PlainState {
+	On { plain: Plain },
+	Off { n: u64 },
 }
 
 /// A [`Plain`] behind a `Deref` and `DerefMut` that only borrow it, so its fields and
@@ -3541,6 +3594,90 @@ pub struct Labeled {
 impl Labeled {
 	pub fn new(label: String) -> Self {
 		Self { label }
+	}
+
+	/// Its label, lent: a leaf call.
+	pub fn label(&self) -> &str {
+		&self.label
+	}
+}
+
+/// What lends a [`Labeled`], whose uses are leaf calls as its handle's own are.
+pub struct Relabeled(Labeled);
+
+impl Relabeled {
+	pub fn new(label: String) -> Self {
+		Self(Labeled::new(label))
+	}
+
+	pub fn labeled(&self) -> &Labeled {
+		&self.0
+	}
+}
+
+/// A value whose `Clone` and `Drop` each run the hook: a call that reads one is a leaf only
+/// while its glue runs neither.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug)]
+pub struct Tolled {
+	n: u64,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Tolled {
+	pub fn new(n: u64) -> Self {
+		Self { n }
+	}
+
+	pub fn n(&self) -> u64 {
+		self.n
+	}
+
+	/// It, in an array no binding holds a borrow in, so the glue clones it.
+	pub fn alone(&self) -> [&Self; 1] {
+		[self]
+	}
+
+	/// How many `rungs` there are, which the glue sorts into their set.
+	pub fn rungs(rungs: &std::collections::BTreeSet<Rung>) -> u64 {
+		rungs.len() as u64
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Clone for Tolled {
+	fn clone(&self) -> Self {
+		run_hook();
+		Self { n: self.n }
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for Tolled {
+	fn drop(&mut self) {
+		run_hook();
+	}
+}
+
+/// A key whose order, written by hand, runs the hook.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rung {
+	pub n: u64,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl PartialOrd for Rung {
+	fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+		Some(self.cmp(other))
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Ord for Rung {
+	fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+		run_hook();
+		self.n.cmp(&other.n)
 	}
 }
 

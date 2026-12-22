@@ -1127,7 +1127,6 @@ mod tests {
 				lends: false,
 				lends_mut: false,
 				derefs: 0,
-				leaf: false,
 				no_foreign_callback: false,
 				no_block: false,
 				ties: false,
@@ -1146,6 +1145,7 @@ mod tests {
 			targets: vec!["host".into()],
 			links: Default::default(),
 			profiles: Default::default(),
+			system_allocator: false,
 			reached: Vec::new(),
 		}
 	}

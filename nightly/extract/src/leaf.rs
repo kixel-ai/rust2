@@ -7,8 +7,7 @@ use rustc_attr_ir::LangItem;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
-use rustc_middle::mir::visit::Visitor;
-use rustc_middle::mir::{self, BasicBlock, Location, NonDivergingIntrinsic, Rvalue, StatementKind, TerminatorKind};
+use rustc_middle::mir::{BasicBlock, NonDivergingIntrinsic, Rvalue, StatementKind, TerminatorKind};
 use rustc_middle::ty::{self, Instance, InstanceKind, ShimKind, Ty, TyCtxt, TypeVisitableExt, TypingEnv};
 use rustc_span::DUMMY_SP;
 
@@ -18,7 +17,6 @@ use rustc_span::DUMMY_SP;
 pub(crate) struct Effects {
 	pub(crate) no_foreign_callback: bool,
 	pub(crate) no_block: bool,
-	pub(crate) leaf: bool,
 	drop_safe: bool,
 }
 
@@ -26,27 +24,23 @@ impl Effects {
 	const PURE: Self = Self {
 		no_foreign_callback: true,
 		no_block: true,
-		leaf: true,
 		drop_safe: true,
 	};
 
 	const DEALLOC: Self = Self {
 		no_foreign_callback: true,
 		no_block: false,
-		leaf: false,
 		drop_safe: true,
 	};
 
 	fn include(&mut self, other: Self) {
 		self.no_foreign_callback &= other.no_foreign_callback;
 		self.no_block &= other.no_block;
-		self.leaf &= other.leaf;
 		self.drop_safe &= other.drop_safe;
 	}
 
 	fn unbounded(&mut self) {
 		self.no_block = false;
-		self.leaf = false;
 		self.drop_safe = false;
 	}
 }
@@ -71,7 +65,12 @@ impl<'tcx> Leaves<'tcx> {
 		}
 	}
 
-	/// Whether a call of `def_id` at `args`, which name no parameter, is a leaf.
+	/// Whether no crate sets a `#[global_allocator]`.
+	pub(crate) fn system(&self) -> bool {
+		self.system
+	}
+
+	/// What a call of `def_id` at `args`, which name no parameter, is proven to do.
 	pub(crate) fn call(&self, def_id: DefId, args: ty::GenericArgs<'tcx>) -> Effects {
 		let tcx = self.tcx;
 		// `-Zself-profile`'s label for the proofs' share of the facade's check.
@@ -246,22 +245,18 @@ impl<'tcx> Leaves<'tcx> {
 				effects.unbounded();
 			}
 		}
-		// A static is shared state beyond the handle's borrow, which is a leaf's only one.
-		let mut statics = Statics {
-			tcx,
-			found: false,
-			thread_local: false,
-		};
-		for (block, data) in blocks.iter_enumerated() {
-			if !data.is_cleanup && reached(block) {
-				statics.visit_basic_block_data(block, data);
-			}
+		// A thread local's first use runs its initializer.
+		let local = blocks.iter_enumerated().any(|(block, data)| {
+			!data.is_cleanup
+				&& reached(block)
+				&& data.statements.iter().any(|statement| {
+					matches!(&statement.kind, StatementKind::Assign(assign) if matches!(assign.1, Rvalue::ThreadLocalRef(_)))
+				})
+		});
+		match local {
+			true => Effects::default(),
+			false => effects,
 		}
-		if statics.thread_local {
-			return Effects::default();
-		}
-		effects.leaf &= !statics.found;
-		effects
 	}
 
 	/// Even a handle for a value without drop glue frees its own allocation.
@@ -285,23 +280,5 @@ impl<'tcx> Leaves<'tcx> {
 			.filter(|(_, effects)| effects.is_some_and(|effects| effects.no_foreign_callback))
 			.map(|(&instance, _)| instance)
 			.collect()
-	}
-}
-
-/// Finds a use of a static, or of a thread local.
-struct Statics<'tcx> {
-	tcx: TyCtxt<'tcx>,
-	found: bool,
-	thread_local: bool,
-}
-
-impl<'tcx> Visitor<'tcx> for Statics<'tcx> {
-	fn visit_const_operand(&mut self, constant: &mir::ConstOperand<'tcx>, _: Location) {
-		self.found |= constant.check_static_ptr(self.tcx).is_some();
-	}
-
-	fn visit_rvalue(&mut self, rvalue: &Rvalue<'tcx>, location: Location) {
-		self.thread_local |= matches!(rvalue, Rvalue::ThreadLocalRef(_));
-		self.super_rvalue(rvalue, location);
 	}
 }

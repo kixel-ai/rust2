@@ -31,6 +31,10 @@ pub struct Api {
 	/// against. An API from before it holds none, so it proves no leaf.
 	#[serde(default)]
 	pub profiles: std::collections::BTreeMap<String, Profile>,
+	/// Whether no crate of it sets a `#[global_allocator]`, on every target, so allocating and
+	/// freeing runs only the system's allocator. An API from before it proves none.
+	#[serde(default)]
+	pub system_allocator: bool,
 }
 
 /// What of a check's profile can change the code a crate compiles, as the glue's build
@@ -688,7 +692,7 @@ pub struct Traits {
 	#[serde(default)]
 	pub derived_hash: bool,
 	/// Whether its `PartialEq` runs only derived impls and std's over primitives, so a call
-	/// of it is a leaf, as [`crate::abi::Abi::leaf`] says. A baseline written before it has none.
+	/// of it is a leaf, as `Abi::trait_class` says. A baseline written before it has none.
 	#[serde(default)]
 	pub leaf_eq: bool,
 	/// The same of its `Hash`, through the glue's hasher.
@@ -789,16 +793,11 @@ pub struct Function {
 	/// the receiver's handle, each a `DerefMut` for `&mut self`, as Rust's auto-deref does.
 	#[serde(default)]
 	pub derefs: usize,
-	/// Whether the Rust a call runs is proven to run no code but std's and the glue's, in a
-	/// bounded number of steps: a field's read or write, or a method's body, and each
-	/// `Deref` on the way to it. [`crate::abi::Abi::leaf`] says what else a leaf needs. A
-	/// baseline written before it has none.
-	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
-	pub leaf: bool,
 	/// No reachable MIR can invoke foreign code, including indirectly.
 	#[serde(default)]
 	pub no_foreign_callback: bool,
-	/// Bounded MIR with no blocking or foreign calls. Glue needs its own proof.
+	/// Bounded MIR with no blocking or foreign calls: a method's body, or a field's read or
+	/// write, and each `Deref` on the way to it. `Abi::call_class` proves the glue's part.
 	#[serde(default)]
 	pub no_block: bool,
 	/// Whether a lifetime of an object it takes is `'static`, or names something else in the
@@ -1451,7 +1450,6 @@ impl Function {
 			collect: false,
 			lends: false,
 			lends_mut: false,
-			leaf: false,
 			no_foreign_callback: false,
 			no_block: false,
 			derefs: 0,
@@ -1484,6 +1482,7 @@ impl Api {
 			links: Default::default(),
 			reached: Vec::new(),
 			profiles: Default::default(),
+			system_allocator: false,
 		}
 	}
 }

@@ -848,6 +848,14 @@ impl Ref {
 		self.node.is_null()
 	}
 
+	/// Whether a use of this checks one value's own lock, as an owned handle's does: it is an
+	/// owned handle's borrow, a `&T` naming the node of one `Sync` value, or a `'static` one. A
+	/// use of any other may walk lenders as many as the caller made, allocate, or run the drops
+	/// other threads queued to a thread its lender stays on.
+	pub fn is_direct(self) -> bool {
+		self.node.addr() & TAGS == 0 || self.node.addr() == Lend::STATIC.at.addr()
+	}
+
 	/// Whether this borrows an owned handle as `&mut T`, as `<T>_as_mut` makes.
 	pub fn is_owned_mut(self) -> bool {
 		self.is_owned() && self.epoch_and_kind & OWNED_MUT != 0

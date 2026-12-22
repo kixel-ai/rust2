@@ -163,6 +163,39 @@ def round(loop, measured):
 		out["own:call"] = concurrent([track.clone().is_closed for _ in range(THREADS)])
 		out["shared:getter"] = concurrent([group_start] * THREADS)
 		out["own:getter"] = concurrent([demand.clone().start for _ in range(THREADS)])
+
+	# What a call the export proves bounded returns, which keeps the GIL: a record, a borrow of
+	# an object, and an object of its own, which gives up the one it was called on.
+	timescale, info_of = demanded.timescale, broadcast.info
+	start = begin()
+	for _ in range(N):
+		timescale()
+	out["bounded:record"] = end(start, b"bounded:record")
+
+	start = begin()
+	for _ in range(N):
+		info_of()
+	out["bounded:borrow"] = end(start, b"bounded:borrow")
+
+	def handles():
+		"""A call replacing the handle it holds."""
+		info = moq.TrackInfo.default()
+
+		def call():
+			nonlocal info
+			info = info.with_priority(1)
+
+		return call
+
+	replace = handles()
+	start = begin()
+	for _ in range(N):
+		replace()
+	out["bounded:handle"] = end(start, b"bounded:handle")
+	if not measured:
+		out["shared:record"] = concurrent([timescale] * THREADS)
+		out["shared:borrow"] = concurrent([info_of] * THREADS)
+		out["own:handle"] = concurrent([handles() for _ in range(THREADS)])
 	demanded.finish()
 
 	start = begin()

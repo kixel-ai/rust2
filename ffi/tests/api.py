@@ -2184,6 +2184,19 @@ def leaf():
 	labeled = api.Labeled.new(api.Str("a" * 100))
 	check(labeled == api.Labeled.new(api.Str("a" * 100)) and labeled != api.Labeled.new(api.Str("b")), "a leaf equality over a string")
 	check(hash(labeled) == hash(api.Labeled.new(api.Str("a" * 100))), "a leaf hash over a string")
+	check(labeled.label() == api.Str("a" * 100), "a leaf returning text it lends")
+	# What it returns allocates a handle, or holds one.
+	again = wrapped.again()
+	check(again.n_get == 4 and again.again_if_on() is None, "a leaf returning a handle")
+	on = api.Plain.new(6, True)
+	check(on.again_if_on() == on, "a leaf returning an optional handle")
+	check(on.fields() == api.PlainFields(n=6, on=True), "a leaf returning a record")
+	check(on.state() == on.state() and on.state() != again.state(), "a leaf returning an enum")
+	check(list(on.beside(api.Str("four"))) == [6, 4], "a leaf taking text and returning a list")
+	check(on.visit() + 1 == on.visit(), "a leaf counting in a static")
+	# Through a borrow its handle lent.
+	tagged = api.Relabeled.new(api.Str("tag"))
+	check(tagged.labeled().label() == api.Str("tag") and tagged.labeled() == api.Labeled.new(api.Str("tag")), "a leaf on a borrow")
 	buffer = api.Buffer.new(100)
 	buffer.blank()
 	check(buffer.zeroed(), "a fill the caller sized")
@@ -2214,6 +2227,34 @@ def leaf():
 	guarded = api.Guarded.new(2)
 	check(guarded.n_get == 2 and guarded.count() == 2, "a hooked Deref")
 	check(len(hooked) == count + 3, "a hooked Deref releases the GIL")
+	# Each of the shapes above, reached by the same Deref.
+	uses = {
+		"handle": lambda: guarded.again().n_get == 2,
+		"optional handle": lambda: guarded.again_if_on() is None,
+		"record": lambda: guarded.fields().n == 2,
+		"enum": lambda: guarded.state() != on.state(),
+		"list": lambda: list(guarded.beside(api.Str("four"))) == [2, 4],
+		"static": lambda: guarded.visit() > 0,
+	}
+	for name, use in uses.items():
+		count = len(hooked)
+		check(use() and len(hooked) == count + 1, f"a hooked {name} releases the GIL")
+	# Bodies as short, whose glue runs a Clone or an Ord written by hand.
+	tolled = api.Tolled.new(3)
+
+	def ordered():
+		with api.set_rung_as_ref([api.Rung(n=1), api.Rung(n=2)]) as rungs:
+			return api.Tolled.rungs(rungs) == 2
+
+	glue = {
+		"Clone": lambda: [one.n() for one in tolled.alone()] == [3],
+		"Ord": ordered,
+	}
+	for name, use in glue.items():
+		count = len(hooked)
+		check(use() and len(hooked) > count, f"glue running a hooked {name} releases the GIL")
+	# Values freed first, so none runs a hook let go.
+	del tolled, glue
 	api.unhook()
 	del part
 	del pinned

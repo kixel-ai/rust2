@@ -309,7 +309,7 @@ fn build(repo: &Repo, checkout: &str, selection: Option<&str>) -> Result<()> {
 					.args(["-lpthread", "-ldl", "-lm", "-o"])
 					.arg(format!("target/{dest}")))?;
 			}
-			"ts-node" | "ts-chromium" | "ts-firefox" | "ts-addon" => (),
+			"python" | "ts-node" | "ts-chromium" | "ts-firefox" | "ts-addon" => (),
 			_ => return Err(Error::msg(format!("unknown language {lang}"))),
 		}
 	}

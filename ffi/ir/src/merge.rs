@@ -204,7 +204,6 @@ pub fn bare_function(f: &Function) -> Function {
 		f.deprecated = None;
 		f.on = On::ALL;
 		// Merged apart, as a trait's leaves are.
-		f.leaf = false;
 		f.no_block = false;
 		f.no_foreign_callback = false;
 		// Merged to the greatest, as a target's layout may decide it.
@@ -462,6 +461,7 @@ impl Merged {
 	fn add(&mut self, mut api: Api) {
 		self.api.links.append(&mut api.links);
 		self.api.profiles.append(&mut api.profiles);
+		self.api.system_allocator &= api.system_allocator;
 		let maps = Maps {
 			records: Maps::of(&api.records, self.api.records.len(), |r| {
 				(self.api.records.iter()).position(|m| m.shown == r.shown)
@@ -686,7 +686,6 @@ impl Merged {
 				self.differ(what, (ours[at].on, ours[at].span), (function.on, function.span));
 			}
 			ours[at].on.0 |= function.on.0;
-			ours[at].leaf &= function.leaf;
 			ours[at].no_block &= function.no_block;
 			ours[at].no_foreign_callback &= function.no_foreign_callback;
 			linked(&mut ours[at].docs, function.docs);
@@ -912,6 +911,7 @@ mod tests {
 			targets: ["x", "y"].map(String::from).to_vec(),
 			links: Default::default(),
 			profiles: Default::default(),
+			system_allocator: false,
 		};
 		let Err(cycle) = order_crates(&api) else {
 			panic!("a cycle")
@@ -947,6 +947,7 @@ mod tests {
 			targets: vec![target.into()],
 			links: Default::default(),
 			profiles: Default::default(),
+			system_allocator: false,
 		};
 		let (_, differs) = super::merge(vec![api("x", true), api("y", false)]);
 		assert_eq!(differs.len(), 1);
@@ -980,7 +981,6 @@ mod tests {
 			lends: false,
 			lends_mut: false,
 			derefs: 0,
-			leaf: true,
 			no_foreign_callback: true,
 			no_block: true,
 			ties: false,
@@ -1025,6 +1025,7 @@ mod tests {
 				crates: vec!["f".into()],
 				reached: Vec::new(),
 				profiles: Default::default(),
+				system_allocator: false,
 				targets: vec![target.into()],
 				links: Default::default(),
 			}

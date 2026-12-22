@@ -127,6 +127,7 @@ fn links_each_target_go_builds_for() {
 			.chain([("x86_64-linux-android".to_string(), vec!["-ldl".into(), "-llog".into()])])
 			.collect(),
 		profiles: Default::default(),
+		system_allocator: false,
 	};
 	let (lines, platform) = link(&Abi::new(&api, "lock")).unwrap();
 	// iOS also satisfies `darwin`; MSVC's library is none Go links; wasm32 runs no cgo.

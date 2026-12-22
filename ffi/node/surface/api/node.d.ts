@@ -854,6 +854,9 @@ export declare function eq(a: Grid, b: Grid): boolean;
 
 // Guarded.d.ts
 import * as std from "@rust2/std";
+import type { Plain } from "./Plain.js";
+import type { PlainFields } from "./PlainFields.js";
+import type { PlainState } from "./PlainState.js";
 import type * as Plain$ from "./Plain.js";
 declare const brand$: unique symbol;
 export type Guarded = std.Owned<Guarded> & {readonly [brand$]: true};
@@ -864,6 +867,12 @@ export declare function onGet(self: std.Ref<Guarded>): boolean;
 export declare function count(self: std.Ref<Guarded>): std.u64;
 export declare function steps(self: std.Ref<Guarded>): std.u64;
 export declare function locals(self: std.Ref<Guarded>): number;
+export declare function visit(self: std.Ref<Guarded>): number;
+export declare function again(self: std.Ref<Guarded>): Plain;
+export declare function againIfOn(self: std.Ref<Guarded>): Plain | undefined;
+export declare function fields(self: std.Ref<Guarded>): PlainFields;
+export declare function state(self: std.Ref<Guarded>): PlainState;
+export declare function beside(self: std.Ref<Guarded>, text: std.Str | std.StrRef): BigUint64Array;
 
 // Handle.d.ts
 import * as std from "@rust2/std";
@@ -1102,6 +1111,7 @@ export declare function eq(a: std.Ref<Labeled>, b: std.Ref<Labeled>): boolean;
 export declare function hash(self: std.Ref<Labeled>): std.u64;
 export declare function new$(label: std.Str): Labeled;
 export { new$ as new };
+export declare function label(self: std.Ref<Labeled>): std.StrRef;
 
 // Labelled.d.ts
 export type Labelled =
@@ -1721,6 +1731,8 @@ export type Placement =
 
 // Plain.d.ts
 import * as std from "@rust2/std";
+import type { PlainFields } from "./PlainFields.js";
+import type { PlainState } from "./PlainState.js";
 declare const brand$: unique symbol;
 export type Plain = std.Owned<Plain> & {readonly [brand$]: true};
 export declare function debug(self: std.Ref<Plain>): string;
@@ -1736,6 +1748,30 @@ export declare function count(self: std.Ref<Plain>): std.u64;
 export declare function recount(self: std.RefMut<Plain>, n: std.u64): void;
 export declare function steps(self: std.Ref<Plain>): std.u64;
 export declare function locals(self: std.Ref<Plain>): number;
+export declare function visit(self: std.Ref<Plain>): number;
+export declare function again(self: std.Ref<Plain>): Plain;
+export declare function againIfOn(self: std.Ref<Plain>): Plain | undefined;
+export declare function fields(self: std.Ref<Plain>): PlainFields;
+export declare function state(self: std.Ref<Plain>): PlainState;
+export declare function beside(self: std.Ref<Plain>, text: std.Str | std.StrRef): BigUint64Array;
+
+// PlainFields.d.ts
+import * as std from "@rust2/std";
+import type * as Plain$ from "./Plain.js";
+export type PlainFields = {
+	n: std.u64;
+	on: boolean;
+};
+export declare function debug(self: PlainFields): string;
+export declare function eq(a: PlainFields, b: PlainFields): boolean;
+
+// PlainState.d.ts
+import * as std from "@rust2/std";
+import type * as Plain$ from "./Plain.js";
+declare const brand$: unique symbol;
+export type PlainState = std.Owned<PlainState> & {readonly [brand$]: true};
+export declare function debug(self: std.Ref<PlainState>): string;
+export declare function eq(a: std.Ref<PlainState>, b: std.Ref<PlainState>): boolean;
 
 // Platform.d.ts
 export type Platform =
@@ -1894,6 +1930,16 @@ export declare function asRef(value: Regs): std.OwnedRef<std.Tagged<Regs, "api_R
 export declare function asMut(value: Regs): std.OwnedRefMut<std.Tagged<Regs, "api_Regs">>;
 export declare function cloneRef(self: std.Ref<std.Tagged<Regs, "api_Regs">>): Regs;
 
+// Relabeled.d.ts
+import * as std from "@rust2/std";
+import type { Labeled } from "./Labeled.js";
+import type * as Labeled$ from "./Labeled.js";
+declare const brand$: unique symbol;
+export type Relabeled = std.Owned<Relabeled> & {readonly [brand$]: true};
+export declare function new$(label: std.Str): Relabeled;
+export { new$ as new };
+export declare function labeled(self: std.Ref<Relabeled>): std.Ref<Labeled>;
+
 // Resolving.d.ts
 import * as std from "@rust2/std";
 import type { TlsResolver } from "./TlsResolver.js";
@@ -1941,6 +1987,16 @@ export type RightU8 = {
 };
 export declare function debug(self: RightU8): string;
 export declare function eq(a: RightU8, b: RightU8): boolean;
+
+// Rung.d.ts
+import * as std from "@rust2/std";
+export type Rung = {
+	n: std.u64;
+};
+export declare function debug(self: Rung): string;
+export declare function eq(a: Rung, b: Rung): boolean;
+export declare function partialCmp(a: Rung, b: Rung): number | undefined;
+export declare function cmp(a: Rung, b: Rung): number;
 
 // Satchel.d.ts
 import * as std from "@rust2/std";
@@ -2381,6 +2437,19 @@ export declare function new$(id: number): Token;
 export { new$ as new };
 export declare function twice(self: std.Ref<Token>): Token[];
 
+// Tolled.d.ts
+import * as std from "@rust2/std";
+import type { Rung } from "./Rung.js";
+declare const brand$: unique symbol;
+export type Tolled = std.Owned<Tolled> & {readonly [brand$]: true};
+export declare function debug(self: std.Ref<Tolled>): string;
+export declare function clone(self: std.Ref<Tolled>): Tolled;
+export declare function new$(n: std.u64): Tolled;
+export { new$ as new };
+export declare function n(self: std.Ref<Tolled>): std.u64;
+export declare function alone(self: std.Ref<Tolled>): Tolled[];
+export declare function rungs(rungs: std.Ref<std.Tagged<Rung[], "api_set_Rung">>): std.u64;
+
 // Trail.d.ts
 import * as std from "@rust2/std";
 import type { Label } from "./Label.js";
@@ -2542,6 +2611,9 @@ export declare function eq(a: WrapU32, b: WrapU32): boolean;
 
 // Wrapped.d.ts
 import * as std from "@rust2/std";
+import type { Plain } from "./Plain.js";
+import type { PlainFields } from "./PlainFields.js";
+import type { PlainState } from "./PlainState.js";
 import type * as Plain$ from "./Plain.js";
 declare const brand$: unique symbol;
 export type Wrapped = std.Owned<Wrapped> & {readonly [brand$]: true};
@@ -2555,6 +2627,12 @@ export declare function count(self: std.Ref<Wrapped>): std.u64;
 export declare function recount(self: std.RefMut<Wrapped>, n: std.u64): void;
 export declare function steps(self: std.Ref<Wrapped>): std.u64;
 export declare function locals(self: std.Ref<Wrapped>): number;
+export declare function visit(self: std.Ref<Wrapped>): number;
+export declare function again(self: std.Ref<Wrapped>): Plain;
+export declare function againIfOn(self: std.Ref<Wrapped>): Plain | undefined;
+export declare function fields(self: std.Ref<Wrapped>): PlainFields;
+export declare function state(self: std.Ref<Wrapped>): PlainState;
+export declare function beside(self: std.Ref<Wrapped>, text: std.Str | std.StrRef): BigUint64Array;
 
 // index.d.ts
 import * as std from "@rust2/std";
@@ -2643,6 +2721,7 @@ import type { Reading } from "./Reading.js";
 import type { Receipt } from "./Receipt.js";
 import type { Refusal } from "./Refusal.js";
 import type { RightLeftU8 } from "./RightLeftU8.js";
+import type { Rung } from "./Rung.js";
 import type { Scan } from "./Scan.js";
 import type { Seat } from "./Seat.js";
 import type { Sensor } from "./Sensor.js";
@@ -3148,6 +3227,8 @@ export declare function hashSetPathEntryAsRef(value: PathEntry[]): std.OwnedRef<
 export declare function optionReadingAsRef(value: Reading | undefined): std.OwnedRef<std.Tagged<Reading | undefined, "api_option_Reading">>;
 export declare function optionReadingAsMut(value: Reading | undefined): std.OwnedRefMut<std.Tagged<Reading | undefined, "api_option_Reading">>;
 export declare function optionReadingCloneRef(self: std.Ref<std.Tagged<Reading | undefined, "api_option_Reading">>): Reading | undefined;
+export declare function setRungAsRef(value: Rung[]): std.OwnedRef<std.Tagged<Rung[], "api_set_Rung">>;
+export declare function setRungCloneRef(self: std.Ref<std.Tagged<Rung[], "api_set_Rung">>): Rung[];
 export declare function sliceByteFieldsAsRef(value: ByteFields[]): std.OwnedSlice<std.Tagged<std.DeepReadonly<ByteFields>, "api_ByteFields">>;
 export declare function sliceByteFieldsCloneRef(self: std.Slice<std.Tagged<std.DeepReadonly<ByteFields>, "api_ByteFields">>): ByteFields[];
 export declare function sliceFudgedIntoRef(value: Fudged[]): std.OwnedSlice<Fudged>;

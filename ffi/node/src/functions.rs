@@ -247,6 +247,7 @@ impl Gen<'_> {
 		// the plain export only where no twin exists (such as `lends_mut`, unsent futures, or
 		// unrefable objects).
 		let twin = abi.twin(function, owner);
+		let class = abi.call_class(function, owner_ty, twin.as_ref());
 		let (handed, twin_receiver, twin_params, twin_returns, export, call_name) = match twin {
 			Some(twin) => {
 				let export = twin.export.on_home();
@@ -318,6 +319,8 @@ impl Gen<'_> {
 		});
 		let mut params = Vec::new();
 		let mut args = Vec::new();
+		// Whether each borrow it passes costs what a handle does to check.
+		let mut directs = Vec::new();
 		let mut body = format!("cx.on({},{c_name:?})?;", function.on.0);
 		// Subscribe before checking handles. A thenable may close one, and a
 		// rejected promise still needs a handler when the call is refused.
@@ -346,6 +349,7 @@ impl Gen<'_> {
 				} else {
 					Mutability::Not
 				};
+				directs.push(abi::direct(c, l, "this"));
 				let read = if matches!(l, Lent::Object(_)) && reads_record {
 					let (receive, read) = self.receive(l, m, "args[0]");
 					body.push_str(&receive);
@@ -381,6 +385,7 @@ impl Gen<'_> {
 				continue;
 			}
 			let (decl, read) = if let Some(l) = twin_params.get(k).and_then(Option::as_ref) {
+				directs.push(abi::direct(c, l, &format!("a{k}")));
 				if let Ty::View(view) = c {
 					(self.view_param_t(p.ty.base()), self.view(view, l, p.ty.base(), &v))
 				} else {
@@ -548,8 +553,8 @@ impl Gen<'_> {
 			value
 		};
 		if let Some(f) = &export.future {
-			let poll = invoke(&f.poll, vec!["future".into(), "waker".into()], &host, false);
-			let start = invoke(&f.start, args, &host, false);
+			let poll = invoke(&f.poll, vec!["future".into(), "waker".into()], &host, "false");
+			let start = invoke(&f.start, args, &host, "false");
 			let free = &f.free.name;
 			let _ = write!(
 				body,
@@ -560,15 +565,13 @@ impl Gen<'_> {
 				name: call_name,
 				..export.call
 			};
-			// Only borrowed handles and scalars can cross here. Moving or dropping
-			// user values in the glue could reenter JavaScript even with bounded MIR.
-			let direct = function.no_block
-				&& function.err.is_none()
-				&& function.params.iter().all(|p| p.ty.scalar())
-				&& (receiver.is_none() || matches!(owner_ty, Some(Type::Object(_))))
-				&& receiver != Some(Receiver::Owned)
-				&& matches!(ok, Type::Bool | Type::Int(_) | Type::Unit);
-			body.push_str(&invoke(&call, args, &host, direct));
+			// The glue converts what crosses outside the call, so adds nothing to its class.
+			let direct = match class.bounded() {
+				true if directs.is_empty() => "true".to_string(),
+				true => directs.join("&&"),
+				false => "false".to_string(),
+			};
+			body.push_str(&invoke(&call, args, &host, &direct));
 			let _ = write!(body, "{writes}Ok({result})");
 		}
 		self.module = module;
@@ -633,7 +636,7 @@ fn declaration(name: &str, params: &str, result: &str, generic: &str, docs: &str
 
 	format!("{docs}export declare function {local}{generic}({params}): {result};\n{alias}")
 }
-fn invoke(sig: &Sig, mut args: Vec<String>, host: &str, direct: bool) -> String {
+fn invoke(sig: &Sig, mut args: Vec<String>, host: &str, direct: &str) -> String {
 	let mut body = String::new();
 	for (n, t) in &sig.params[args.len()..] {
 		let Ty::Out(t) = t else {

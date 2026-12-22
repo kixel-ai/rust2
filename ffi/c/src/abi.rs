@@ -562,43 +562,17 @@ fn held(api: &Api) -> Vec<bool> {
 /// Whether a handle of each object may be lent from one that is not `Send`, directly or
 /// through a chain of lent handles: a shared borrow of it borrows that owner on its thread,
 /// which first drains what other threads queued to drop there, so it runs user code.
-fn affine(api: &Api) -> Vec<bool> {
+fn affine(api: &Api, lent: &[Vec<usize>]) -> Vec<bool> {
 	let mut affine: Vec<bool> = api.objects.iter().map(|o| !o.send).collect();
-	loop {
-		let mut grew = false;
-		for (i, object) in api.objects.iter().enumerate() {
-			if !affine[i] {
-				continue;
+	let mut grown: Vec<usize> = (0..affine.len()).filter(|&i| affine[i]).collect();
+	while let Some(i) = grown.pop() {
+		for &j in &lent[i] {
+			if !std::mem::replace(&mut affine[j], true) {
+				grown.push(j);
 			}
-			for f in object.methods.iter().filter(|f| f.lends) {
-				let mut handles = Vec::new();
-				api.handles(&f.ok, &mut handles, &mut Vec::new());
-				for j in handles.into_iter().filter(|&j| j != i) {
-					grew |= !std::mem::replace(&mut affine[j], true);
-				}
-			}
-		}
-		if !grew {
-			return affine;
 		}
 	}
-}
-
-/// Whether a handle of each object may be lent through a chain of lenders as long as the
-/// caller makes it, as by calling a `view(&self) -> &Self` on each handle it returned: a
-/// shared borrow of it walks that chain, so its cost has no bound. True of each object a
-/// cycle of lending methods reaches; any other's chain is at most one handle per object.
-fn chained(api: &Api) -> Vec<bool> {
-	let lent: Vec<Vec<usize>> = (api.objects.iter())
-		.map(|object| {
-			let mut lent = Vec::new();
-			for f in object.methods.iter().filter(|f| f.lends) {
-				api.handles(&f.ok, &mut lent, &mut Vec::new());
-			}
-			lent
-		})
-		.collect();
-	past_cycles(&lent)
+	affine
 }
 
 /// Whether a cycle of `edges`, each node's successors, reaches each node.
@@ -722,8 +696,15 @@ pub struct Abi<'a> {
 	pub held: Vec<bool>,
 	/// Whether each object is not `Send` or may be lent from one: see [`affine`].
 	affine: Vec<bool>,
-	/// Whether each object's chain of lenders has no bound: see [`chained`].
+	/// Whether a handle of each object may be lent through a chain of lenders as long as the
+	/// caller makes it, as by calling a `view(&self) -> &Self` on each handle it returned: a
+	/// shared borrow of it walks that chain, so its cost has no bound. True of each object a
+	/// cycle of lending methods reaches; any other's chain is at most one handle per object.
 	chained: Vec<bool>,
+	/// Whether any handle may be lent so, which a borrow lent from it in turn does not show.
+	lends_chained: bool,
+	/// The same of a `Send` one lent from one that is not.
+	lends_affine: bool,
 	/// Every C name claimed.
 	claims: Vec<Claim>,
 	/// How many steps each item whose own C name clashed took past it.
@@ -837,8 +818,10 @@ impl<'a> Abi<'a> {
 			futures: BTreeSet::new(),
 			checked: checked(api),
 			held: held(api),
-			affine: affine(api),
-			chained: chained(api),
+			affine: Vec::new(),
+			chained: Vec::new(),
+			lends_chained: false,
+			lends_affine: false,
 			claims: Vec::new(),
 			renames: HashMap::new(),
 			clashes: Vec::new(),
@@ -870,7 +853,29 @@ impl<'a> Abi<'a> {
 		}
 		abi.clashes = abi.residue();
 		abi.clashes.extend(abi.scoped());
+		let lent = abi.lent_handles();
+		abi.affine = affine(api, &lent);
+		abi.chained = past_cycles(&lent);
+		abi.lends_chained = abi.chained.contains(&true);
+		abi.lends_affine = (abi.affine.iter().zip(&api.objects)).any(|(&affine, object)| affine && object.send);
 		abi
+	}
+
+	/// The objects each object's methods return as handles lent from its own, which a use of
+	/// one holds too: only where no `_ref` twin returns the borrow as a `std_ref` instead.
+	fn lent_handles(&self) -> Vec<Vec<usize>> {
+		(self.api.objects.iter().enumerate())
+			.map(|(i, object)| {
+				let owner = self.ty(&Type::Object(i));
+				let mut lent = Vec::new();
+				for f in object.methods.iter().filter(|f| f.lends) {
+					if self.twin(f, Some(&owner)).is_none() {
+						self.api.handles(&f.ok, &mut lent, &mut Vec::new());
+					}
+				}
+				lent
+			})
+			.collect()
 	}
 
 	/// The records, enums, and objects whose C name is `c`, in that order.
@@ -999,6 +1004,8 @@ impl<'a> Abi<'a> {
 			held: self.held.clone(),
 			affine: self.affine.clone(),
 			chained: self.chained.clone(),
+			lends_chained: self.lends_chained,
+			lends_affine: self.lends_affine,
 			links: Default::default(),
 		}
 	}
@@ -2542,99 +2549,6 @@ impl<'a> Abi<'a> {
 		self.holds_handles(ty)
 	}
 
-	/// Whether conversions can allocate boxes, clone a borrowed value, drain thread-bound drops or release a loan.
-	pub fn effectful_glue(&self, function: &Function, owner: Option<&Type>) -> bool {
-		let mut handles = Vec::new();
-		for ty in owner
-			.filter(|_| function.receiver.is_some())
-			.into_iter()
-			.chain(function.params.iter().map(|p| &p.ty))
-			.chain([&function.ok])
-			.chain(&function.err)
-		{
-			let mut boxed = false;
-			crate::ir::each(ty, &mut |t| boxed |= matches!(t, Type::Box(_)));
-			if boxed {
-				return true;
-			}
-			self.api.handles(ty, &mut handles, &mut Vec::new());
-		}
-		let mut cloned = false;
-		for ty in std::iter::once(&function.ok).chain(&function.err) {
-			crate::ir::each(ty, &mut |t| {
-				cloned |= matches!(t, Type::Ref(_, inner) if !inner.scalar())
-			});
-		}
-		cloned || handles.into_iter().any(|i| self.affine[i] || self.held[i])
-	}
-
-	/// Whether a call of `function`, a method of `owner` if it has one, is a leaf: proven to
-	/// run no code but the glue's, its runtime's, and std's, to wait on no lock, and to call
-	/// into no binding. Python then keeps the GIL across it. It is a `&self` or
-	/// `&mut self` method, or the read or write of a `pub` field, of a `Send` object, which no
-	/// object that is not `Send` may lend, taking only scalars and returning one or nothing,
-	/// whose Rust [`Function::leaf`] proves: each body it runs, the method's and each
-	/// `Deref`'s on the way, calls only bodies proven the same way and core's intrinsics that
-	/// only compute, drops nothing whose drop runs other code, loops nowhere, recurses
-	/// nowhere, asserts nothing, which would run the panic hook on failure, and uses no
-	/// static. Its MIR proves it, which is the code that runs, not how its source looks or
-	/// what an attribute claims: the MIR the export's check compiles under the profile it
-	/// checks, release unless its cargo args pick another, with every overflow asserted.
-	/// Each binding makes it a leaf call only where the glue's build script finds that
-	/// profile's `PROFILE`, directory, `OPT_LEVEL`, and debug assertions, and the crate's
-	/// panic strategy and debug assertions are the check's too, as `PROVEN` says; else a
-	/// build may compile code the proof never saw,
-	/// under a `cfg` such as `debug_assertions` or one a build script derives, and the call
-	/// is made as any other.
-	///
-	/// Why holding the GIL across one cannot deadlock: a deadlock needs the call to wait on
-	/// another thread that waits on the GIL. A leaf's only shared state is the handle's
-	/// borrow, which fails rather than waits on a conflicting borrow, and spins only through
-	/// another thread's few instructions inside the borrow check itself, which take no GIL.
-	/// Its value is `Send`, so its borrow runs no `Thread::own`, whose drain would drop what
-	/// other threads queued of the thread's values that are not `Send`, by any `Drop`; a
-	/// handle lent from another borrows that one too, so no owner up its chain of lenders
-	/// may be other than `Send` either, and that chain is no longer than the export's objects
-	/// are many, as no cycle of lending methods reaches the object. A body with no loop,
-	/// no recursion, and no call but to such bodies ends in a bounded number of steps whoever
-	/// holds the GIL, and since it runs no Python, nothing in it needs the GIL either.
-	pub fn leaf(&self, function: &Function, owner: Option<&Type>) -> bool {
-		let Some(Type::Object(i)) = owner else {
-			return false;
-		};
-		let shape = match function.access {
-			Access::Field { set: false, .. } => {
-				matches!(&function.ok, Type::Ref(_, ty) if ty.scalar()) && function.params.is_empty()
-			}
-			Access::Field { set: true, .. } => matches!(&function.params[..], [param] if param.ty.scalar()),
-			Access::Call => {
-				matches!(function.receiver, Some(Receiver::Ref | Receiver::Mut))
-					&& (function.ok.scalar() || matches!(function.ok, Type::Unit))
-					&& function.params.iter().all(|p| p.ty.scalar())
-			}
-			_ => false,
-		};
-		shape && function.leaf && !self.affine[*i] && !self.chained[*i] && function.err.is_none() && !function.future
-	}
-
-	/// Whether `ty`'s `<T>_eq`, or with `hash` its `<T>_hash`, is a leaf, as [`Self::leaf`]
-	/// says: its impl is derived or std's down to primitives, and it borrows only the handle
-	/// of a `Send` object no other that is not `Send` may lend, through a chain of lenders
-	/// with a bound, or as a value, none.
-	pub fn leaf_trait(&self, ty: &Type, hash: bool) -> bool {
-		let (traits, handles) = match ty {
-			Type::Object(i) => (self.api.objects[*i].traits, self.affine[*i] || self.chained[*i]),
-			Type::Record(i) => (self.api.records[*i].traits, self.holds_handles(ty)),
-			Type::Enum(i) => (self.api.enums[*i].traits, self.holds_handles(ty)),
-			_ => return false,
-		};
-		!handles
-			&& match hash {
-				true => traits.leaf_hash,
-				false => traits.leaf_eq,
-			}
-	}
-
 	/// Whether lifting a value of `ty` borrows any handle.
 	fn holds_handles(&self, ty: &Type) -> bool {
 		let mut handles = Vec::new();
@@ -3976,3 +3890,6 @@ pub fn namespace(prefix: &str) -> String {
 
 #[cfg(test)]
 mod test;
+
+mod class;
+pub use class::{CallClass, direct};

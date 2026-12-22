@@ -45,6 +45,7 @@ borrows and lazy borrowing iterators against today's lent handles and eager coll
 | shared getter, own getter | the u64 getter the same way | none |
 | record return | `track.largest()`: an `Option` of two `u64`s, copied across | `track.info()`, a record |
 | object return | `track.info()`: a new handle, freed | none |
+| bounded record, borrow, handle | Python only: `group.timescale()`, `broadcast.info()` and `info.with_priority(1)`, calls that [keep the GIL](#bounded-calls), and on 4 threads, the first two on one handle they share and the last on one each | none |
 | field | `info.priority`: an `i8` `pub` field read, which no user code reaches, a leaf in Python | none |
 | write | a group of 100 B `Frame` records with one `Timestamp`: `track.append_group` writes the first and `group.write_frame` writes the rest | `write_frame` |
 | stamped write | the same with a new `Timestamp` per frame, as a caller holding a `u64` must | none |
@@ -276,7 +277,7 @@ GIL, which dwarfs the handle's own contention.
 A leaf is a call the export proves runs no code but std's and the glue's, waits on no
 lock, and calls no binding: a method or `pub` field of a `Send` object, taking and returning
 scalars, whose body and each `Deref`'s on the way its MIR proves so, or a `PartialEq` or
-`Hash` derived down to primitives ([`Abi::leaf`](../../ffi/c/src/abi.rs)).
+`Hash` derived down to primitives (the rule since widened to [`CallClass`](../../ffi/c/src/abi/class.rs), [below](#bounded-calls)).
 Python keeps the GIL across one. Kotlin also checks the JNI glue for upcalls ([Kotlin on ART](#kotlin-on-art)).
 The `field` case reads `track::Info::priority`, a field; the u64 getter, `demand.start()`,
 a method returning one, is a leaf since the export reads its body ([below](#leaf-bodies)).
@@ -379,6 +380,41 @@ rounds at a load average of 7 to 15; each cell is the median wall time in ns per
 The four threads no longer hand the GIL to each other on every call, which was most of
 their 1.8 us. Every other case of both languages moved within 4% either way, Python's
 `field` included, whose code is the same.
+
+### Bounded calls
+
+[`Abi::call_class`](../../ffi/c/src/abi/class.rs) replaced the leaf rule and the two like it in
+Kotlin and Node. Python keeps the GIL across a call whose body is proven `no_block` whatever it takes
+or returns, as long as its glue runs no code of a crate's or binding's, and allocates only from the
+system's allocator. Of the 6,029 synchronous calls Python's glue makes in moq `ad55afde`, 1,907
+now keep it, against 374. Two more now look for a running event loop first, `Waiter`'s, which
+take or return a `Waker`. Node makes 1,849 of its 5,225 calls without serving its JavaScript
+thread, against 315, and Kotlin registers the same 191 `$fast` names.
+
+Measured 2026-12-22 on **azure-arm** (Neoverse-V3, 64 cores), against moq `ad55afde`: before
+is rust2 `df297176`, after is this change, both sides running this change's program. They alternated
+before, after, after, before for 3 rounds at a load average of 9 to 11, so each cell is the
+median of 6 runs and their range, in wall ns per call.
+
+| case | before | after |
+|---|---|---|
+| u64 getter | 71 (70-73) | 74 (74-76) |
+| on 4 threads, shared handle | 284 (283-310) | 298 (297-301) |
+| record return, bounded | 170 (169-175) | 97 (97-98) |
+| on 4 threads, shared handle | 5,249 (4,854-5,603) | 398 (391-401) |
+| borrow return, bounded | 197 (195-202) | 114 (113-114) |
+| on 4 threads, shared handle | 5,578 (4,898-5,886) | 457 (456-459) |
+| handle return, bounded | 327 (324-331) | 246 (244-248) |
+| on 4 threads, a handle each | 10,833 (10,273-11,079) | 6,544 (6,447-6,661) |
+| object return, `track.info()` | 192 (192-196) | 112 (112-129) |
+| `field` | 78 (76-79) | 79 (78-79) |
+| handle call, which takes moq's lock | 154 (153-161) | 154 (154-154) |
+| on 4 threads, shared handle | 4,951 (4,598-5,325) | 5,064 (4,775-5,315) |
+| record return, `track.largest()`, which takes moq's lock | 202 (194-203) | 202 (201-212) |
+
+The getter kept the GIL before too, and is 3 ns slower. The handle return frees the handle it
+replaces, whose drop is not proven, so it still releases the GIL once a call, which is most of its
+time on four threads.
 
 ## Kotlin on ART
 

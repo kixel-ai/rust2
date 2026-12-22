@@ -46,7 +46,7 @@ use std::fmt::Write;
 use std::hash::Hasher;
 
 use refs::{Lender, Refs, mutability};
-use rust2_c::abi::{self, Abi, Lent, Ty, pascal};
+use rust2_c::abi::{self, Abi, CallClass, Lent, Ty, pascal};
 use rust2_c::doc;
 use rust2_c::glue::rust_c;
 use rust2_c::header::{deprecation, indent_by, strip_refs};
@@ -1624,12 +1624,15 @@ impl<'a> Gen<'a> {
 			Some(lent) => self.borrow_ty(lent, not),
 			None => class.clone(),
 		};
-		// How a C function of these is named, and whether one borrow is a handle's own.
-		let (via, owned, both) = match &borrow {
-			_ if lent.is_none() => ("", "true", "true"),
-			None => ("_ref", "true", "true"),
-			Some(_) => ("_ref", "this.is_owned()", "this.is_owned() && other.is_owned()"),
+		// How a C function of these is named, and whether its borrows cost what handles do.
+		let (via, both) = match &lent {
+			None => ("", Vec::new()),
+			Some(_) => (
+				"_ref",
+				["this", "other"].map(|borrow| format!("{borrow}.is_direct()")).to_vec(),
+			),
 		};
+		let direct = &both[..both.len() / 2];
 		// An object whose run-time checks may fail passes each its status, which raises.
 		let checked = lent.is_some() || self.abi.value_status(ty);
 		let (status, arg) = match checked {
@@ -1641,17 +1644,12 @@ impl<'a> Gen<'a> {
 			true => format!("\n\t\ts.status(status, \"{class}.{member}\")?;"),
 			false => String::new(),
 		};
-		// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
-		let called = |leaf: bool, owned: &str, call: String| match leaf {
-			true => format!("rt::leaf({owned}, || {call})"),
-			false => format!("rt::call(|| {call})"),
-		};
 		let unary = |g: &mut Self, suffix: &str, member: &str, docs: &str, lower: String| {
-			let call = called(
-				suffix == "hash" && g.abi.leaf_trait(ty, true),
-				owned,
-				format!("crate::{c_}_{suffix}{via}({pass}{arg})"),
-			);
+			let class = match suffix {
+				"hash" => g.abi.trait_class(ty, true),
+				_ => CallClass::Open,
+			};
+			let call = made(class, direct, format!("crate::{c_}_{suffix}{via}({pass}{arg})"));
 			let d = Direct {
 				member,
 				place: Place::Member,
@@ -1705,9 +1703,9 @@ impl<'a> Gen<'a> {
 			));
 		}
 		if (object || opaque || custom) && t.eq {
-			let call = called(
-				self.abi.leaf_trait(ty, false),
-				both,
+			let call = made(
+				self.abi.trait_class(ty, false),
+				&both,
 				format!("crate::{c_}_eq{via}({pass}, {against}{arg})"),
 			);
 			self.native(
@@ -1732,9 +1730,9 @@ impl<'a> Gen<'a> {
 		// Every type orders through Rust's `partial_cmp`, as Rust's own `<` and its kin do:
 		// -1, 0, 1, or 2 when unordered, which none of them is.
 		if t.ord != Order::None {
-			let call = called(
-				false,
-				both,
+			let call = made(
+				CallClass::Open,
+				&both,
 				format!("crate::{c_}_partial_cmp{via}({pass}, {against}{arg})"),
 			);
 			self.native(
@@ -2707,6 +2705,7 @@ impl<'a> Gen<'a> {
 			let m = mutability(function.receiver);
 			self.ref_class(twin.receiver.as_ref()?, m).map(|_| m)
 		});
+		let class = abi.call_class(function, owner_ty, twin.as_ref());
 		let lenders: Vec<Lender> = (twin.as_ref()).map_or_else(Vec::new, |twin| Self::lenders(function, twin));
 		let (export, lent_self, lent_params) = match twin {
 			Some(twin) => (twin.export, twin.receiver, twin.params),
@@ -2753,6 +2752,8 @@ impl<'a> Gen<'a> {
 		// The glue: each argument read, the call, and its value lowered.
 		let mut stmts = Vec::new();
 		let mut c_args = Vec::new();
+		// Whether each borrow it passes costs what a handle does to check.
+		let mut directs = Vec::new();
 		let mut py_params = Vec::new();
 		let mut py_args = Vec::new();
 		// Its native function's parameters, declared for type checkers by position, so no
@@ -2779,6 +2780,7 @@ impl<'a> Gen<'a> {
 				(Some(lent), _) => {
 					let borrow = self.borrow(lent, mutability(function.receiver), &arg);
 					stmts.push(format!("let p{n} = {borrow};"));
+					directs.push(abi::direct(c, lent, &format!("p{n}")));
 					c_args.push(format!("p{n}"));
 				}
 				(None, Ty::Handle { .. }) => {
@@ -2812,6 +2814,7 @@ impl<'a> Gen<'a> {
 					_ => (self.borrow_ty(lent, *m), self.borrow(lent, *m, &o)),
 				};
 				stmts.push(format!("let p{n} = {read};"));
+				directs.push(abi::direct(c, lent, &format!("p{n}")));
 				c_args.push(format!("p{n}"));
 				py_params.push(format!("{name}: {annotation}"));
 				native_params.push(format!("p{}: {annotation}", native_params.len()));
@@ -2980,27 +2983,7 @@ impl<'a> Gen<'a> {
 			};
 			let args: Vec<String> = c_args.iter().cloned().chain(ptrs).chain(status_arg).collect();
 			let call = format!("crate::{c_name}({})", args.join(", "));
-			// The proofs cover the check of a handle's own borrow, not that of one lent from it.
-			let borrows: Vec<String> = (lent_self.iter().map(|lent| (0, lent)))
-				.chain(
-					(lent_params.iter().enumerate())
-						.filter_map(|(k, lent)| Some((k + usize::from(receiver.is_some()), lent.as_ref()?))),
-				)
-				.filter(|(_, lent)| matches!(lent, Lent::Object(_)) && self.refs(lent).is_some())
-				.map(|(n, _)| format!("p{n}.is_owned()"))
-				.collect();
-			let owned = match borrows.is_empty() {
-				true => "true".to_string(),
-				false => borrows.join(" && "),
-			};
-			// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
-			let call = match abi.leaf(function, owner_ty) {
-				true => format!("rt::leaf({owned}, || {call})"),
-				false if function.no_foreign_callback && !abi.effectful_glue(function, owner_ty) => {
-					format!("rt::detached({owned}, || {call})")
-				}
-				false => format!("rt::call(|| {call})"),
-			};
+			let call = made(class, &directs, call);
 			stmts.push(format!(
 				"{decl}\n\t\t{status}let ret = {call};{check}\n\t\ts.done();\n\t\t{value}"
 			));
@@ -3618,3 +3601,17 @@ fn record_class(name: &str, bases: &str, docs: &str, fields: &[Slot], members: &
 
 #[cfg(test)]
 mod test;
+
+/// The glue's expression making `call`, of `class`, whose borrows each cost what a handle does
+/// to check where `directs` says so.
+fn made(class: CallClass, directs: &[String], call: String) -> String {
+	let direct = match directs {
+		[] => "true".to_string(),
+		directs => directs.join(" && "),
+	};
+	match class {
+		CallClass::Open => format!("rt::call(|| {call})"),
+		CallClass::Quiet => format!("rt::detached({direct}, || {call})"),
+		CallClass::Allocating | CallClass::Bounded => format!("rt::bounded({direct}, || {call})"),
+	}
+}

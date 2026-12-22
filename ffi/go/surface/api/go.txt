@@ -253,11 +253,13 @@ func Gauged(ctx context.Context, future func(context.Context) NeedleF32) (p_std.
 func Given(v *p_std.Option[uint32]) p_std.Str
 func Greet(name p_std.Str, shape Shape) p_std.Str
 func Grow(area p_rt.Ref[p_dep.Area], by uint32) (*p_dep.Area, error)
+func GuardedBesideRef(self p_rt.Ref[Guarded], text p_rt.Arg[p_std.Str]) ([2]uint64, error)
 func GuardedCountRef(self p_rt.Ref[Guarded]) (uint64, error)
 func GuardedLocalsRef(self p_rt.Ref[Guarded]) (uint32, error)
 func GuardedNGetRef(self p_rt.Ref[Guarded]) (uint64, error)
 func GuardedOnGetRef(self p_rt.Ref[Guarded]) (bool, error)
 func GuardedStepsRef(self p_rt.Ref[Guarded]) (uint64, error)
+func GuardedVisitRef(self p_rt.Ref[Guarded]) (uint32, error)
 func Halve(v uint32) (uint32, error)
 func Halved(ctx context.Context, n uint32) (*uint32, error)
 func Halves(span p_rt.Arg[Span]) (p_rt.Tuple2[uint32, uint32], p_rt.Tuple2[uint32, uint32], error)
@@ -334,6 +336,7 @@ func KeyVectors(keys [][][]uint32) [][][]uint32
 func LabelAsMut(v Label) p_rt.RefMut[Label]
 func LabelAsRef(v Label) p_rt.Ref[Label]
 func LabelName(label p_rt.Ref[Label]) (p_rt.Ref[p_rt.Target_api_string], error)
+func LabeledLabelRef(self p_rt.Ref[Labeled]) (p_rt.Ref[p_std.Str], error)
 func Labeled_[T any](ctx context.Context, label p_rt.Ref[p_std.Str], future func(context.Context) T) (T, error)
 func LampAsMut(v Lamp) p_rt.RefMut[Lamp]
 func LampAsRef(v Lamp) p_rt.Ref[Lamp]
@@ -472,6 +475,7 @@ func PinnedTallyRef(self p_rt.Ref[Pinned]) (p_rt.Ref[Tally], error)
 func PinnedValueGetRef(self p_rt.Ref[Pinned]) (uint64, error)
 func PinnedValueSetRef(self p_rt.RefMut[Pinned], value uint64) error
 func Placed(ctx context.Context, future func(context.Context) (Point, error)) (p_std.Str, error)
+func PlainBesideRef(self p_rt.Ref[Plain], text p_rt.Arg[p_std.Str]) ([2]uint64, error)
 func PlainCountRef(self p_rt.Ref[Plain]) (uint64, error)
 func PlainLocalsRef(self p_rt.Ref[Plain]) (uint32, error)
 func PlainNGetRef(self p_rt.Ref[Plain]) (uint64, error)
@@ -480,6 +484,7 @@ func PlainOnGetRef(self p_rt.Ref[Plain]) (bool, error)
 func PlainOnSetRef(self p_rt.RefMut[Plain], value bool) error
 func PlainRecountRef(self p_rt.RefMut[Plain], n uint64) error
 func PlainStepsRef(self p_rt.Ref[Plain]) (uint64, error)
+func PlainVisitRef(self p_rt.Ref[Plain]) (uint32, error)
 func PointAsMut(v Point) p_rt.RefMut[Point]
 func PointAsRef(v Point) p_rt.Ref[Point]
 func PointGetX() int32
@@ -515,6 +520,7 @@ func RegsAtSetRef(self p_rt.RefMut[Regs], value Point) error
 func RegsFcwSetRef(self p_rt.RefMut[Regs], value uint16) error
 func RegsTagSetRef(self p_rt.RefMut[Regs], value uint8) error
 func RegsWideSetRef(self p_rt.RefMut[Regs], value uint64) error
+func RelabeledLabeledRef(self p_rt.Ref[Relabeled]) (p_rt.Ref[Labeled], error)
 func Relay(log Log, refusals []*Refusal) (uint32, error)
 func ReleaseLogs() error
 func RenameLabel(label p_rt.RefMut[Label], name p_std.Str) error
@@ -590,6 +596,7 @@ func SeekTo(file io.ReadSeeker, at uint64) (uint64, error)
 func Sensed(sensor Sensor) uint32
 func SensorVtable_() unsafe.Pointer
 func Sentence(words *[]p_std.Str) p_std.Str
+func SetRungAsRef(v []Rung) p_rt.Ref[p_rt.Target_api_set_Rung]
 func SharedKeyMap() []p_rt.Tuple2[*Key, uint32]
 func SheetDescribeRef(self p_rt.Ref[Sheet]) (p_std.Str, error)
 func SheetLinesRef(self p_rt.Ref[Sheet]) (uint32, error)
@@ -693,6 +700,8 @@ func TokenBytes(id uint32, len_ uint32) p_std.Bytes
 func TokenIdGetRef(self p_rt.Ref[Token]) (uint32, error)
 func TokenIdSetRef(self p_rt.RefMut[Token], value uint32) error
 func TokenSlice(id uint32, len_ uint32, of uint32) p_std.Bytes
+func TolledNRef(self p_rt.Ref[Tolled]) (uint64, error)
+func TolledRungs(rungs p_rt.Ref[p_rt.Target_api_set_Rung]) (uint64, error)
 func Total(range_ p_rt.RangeU64) uint64
 func TrailBytesRef(self p_rt.Ref[Trail]) (p_std.Bytes, error)
 func TrailLabelsRef(self p_rt.Ref[Trail]) (p_rt.Ref[[]Label], error)
@@ -771,6 +780,7 @@ func WordView(word p_rt.Ref[Word]) (p_rt.Ref[Word], error)
 func Words(text p_rt.Arg[p_std.Str]) ([]p_std.Str, error)
 func WorkerIdRef(self p_rt.Ref[Worker]) (uint32, error)
 func Worth(some *[]*Counter, boxed []*Counter) (uint64, error)
+func WrappedBesideRef(self p_rt.Ref[Wrapped], text p_rt.Arg[p_std.Str]) ([2]uint64, error)
 func WrappedCountRef(self p_rt.Ref[Wrapped]) (uint64, error)
 func WrappedLocalsRef(self p_rt.Ref[Wrapped]) (uint32, error)
 func WrappedNGetRef(self p_rt.Ref[Wrapped]) (uint64, error)
@@ -779,6 +789,7 @@ func WrappedOnGetRef(self p_rt.Ref[Wrapped]) (bool, error)
 func WrappedOnSetRef(self p_rt.RefMut[Wrapped], value bool) error
 func WrappedRecountRef(self p_rt.RefMut[Wrapped], n uint64) error
 func WrappedStepsRef(self p_rt.Ref[Wrapped]) (uint64, error)
+func WrappedVisitRef(self p_rt.Ref[Wrapped]) (uint32, error)
 func Yielded(ctx context.Context, value uint32) (uint32, error)
 
 TYPES
@@ -1748,14 +1759,20 @@ type Guarded struct {
 	Handle_ *p_rt.Handle_
 }
 func NewGuarded(n uint64) (*Guarded, error)
+func (self *Guarded) Again() (*Plain, error)
+func (self *Guarded) AgainIfOn() (*Plain, error)
 func (self *Guarded) AsMut() p_rt.RefMut[Guarded]
 func (self *Guarded) AsRef() p_rt.Ref[Guarded]
+func (self *Guarded) Beside(text p_rt.Arg[p_std.Str]) ([2]uint64, error)
 func (self *Guarded) Close() error
 func (self *Guarded) Count() (uint64, error)
+func (self *Guarded) Fields() (PlainFields, error)
 func (self *Guarded) Locals() (uint32, error)
 func (self *Guarded) NGet() (uint64, error)
 func (self *Guarded) OnGet() (bool, error)
+func (self *Guarded) State() (*PlainState, error)
 func (self *Guarded) Steps() (uint64, error)
+func (self *Guarded) Visit() (uint32, error)
 type Handle struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1916,6 +1933,7 @@ func (self *Labeled) AsRef() p_rt.Ref[Labeled]
 func (self *Labeled) Close() error
 func (self *Labeled) Equal(other *Labeled) (bool, error)
 func (self *Labeled) GoString() string
+func (self *Labeled) Label() (p_rt.Ref[p_std.Str], error)
 type Labelled interface {
 	GoString() string
 	Equal(other Labelled) bool
@@ -2455,12 +2473,22 @@ type PlacementPinned struct {
 type Plain struct {
 	Handle_ *p_rt.Handle_
 }
+func GuardedAgainIfOnRef(self p_rt.Ref[Guarded]) (*Plain, error)
+func GuardedAgainRef(self p_rt.Ref[Guarded]) (*Plain, error)
 func NewPlain(n uint64, on bool) *Plain
+func PlainAgainIfOnRef(self p_rt.Ref[Plain]) (*Plain, error)
+func PlainAgainRef(self p_rt.Ref[Plain]) (*Plain, error)
+func WrappedAgainIfOnRef(self p_rt.Ref[Wrapped]) (*Plain, error)
+func WrappedAgainRef(self p_rt.Ref[Wrapped]) (*Plain, error)
+func (self *Plain) Again() (*Plain, error)
+func (self *Plain) AgainIfOn() (*Plain, error)
 func (self *Plain) AsMut() p_rt.RefMut[Plain]
 func (self *Plain) AsRef() p_rt.Ref[Plain]
+func (self *Plain) Beside(text p_rt.Arg[p_std.Str]) ([2]uint64, error)
 func (self *Plain) Close() error
 func (self *Plain) Count() (uint64, error)
 func (self *Plain) Equal(other *Plain) (bool, error)
+func (self *Plain) Fields() (PlainFields, error)
 func (self *Plain) GoString() string
 func (self *Plain) Locals() (uint32, error)
 func (self *Plain) NGet() (uint64, error)
@@ -2468,7 +2496,29 @@ func (self *Plain) NSet(value uint64) error
 func (self *Plain) OnGet() (bool, error)
 func (self *Plain) OnSet(value bool) error
 func (self *Plain) Recount(n uint64) error
+func (self *Plain) State() (*PlainState, error)
 func (self *Plain) Steps() (uint64, error)
+func (self *Plain) Visit() (uint32, error)
+type PlainFields struct {
+	N  uint64
+	On bool
+}
+func GuardedFieldsRef(self p_rt.Ref[Guarded]) (PlainFields, error)
+func PlainFieldsRef(self p_rt.Ref[Plain]) (PlainFields, error)
+func WrappedFieldsRef(self p_rt.Ref[Wrapped]) (PlainFields, error)
+func (self PlainFields) Equal(other PlainFields) bool
+func (self PlainFields) GoString() string
+type PlainState struct {
+	Handle_ *p_rt.Handle_
+}
+func GuardedStateRef(self p_rt.Ref[Guarded]) (*PlainState, error)
+func PlainStateRef(self p_rt.Ref[Plain]) (*PlainState, error)
+func WrappedStateRef(self p_rt.Ref[Wrapped]) (*PlainState, error)
+func (self *PlainState) AsMut() p_rt.RefMut[PlainState]
+func (self *PlainState) AsRef() p_rt.Ref[PlainState]
+func (self *PlainState) Close() error
+func (self *PlainState) Equal(other *PlainState) (bool, error)
+func (self *PlainState) GoString() string
 type Platform interface {
 }
 func NewPlatform() Platform
@@ -2619,6 +2669,14 @@ func (self Regs) GoString() string
 func (self Regs) Seed() uint8
 func (self Regs) TagGet() uint8
 func (self Regs) WideGet() uint64
+type Relabeled struct {
+	Handle_ *p_rt.Handle_
+}
+func NewRelabeled(label p_std.Str) *Relabeled
+func (self *Relabeled) AsMut() p_rt.RefMut[Relabeled]
+func (self *Relabeled) AsRef() p_rt.Ref[Relabeled]
+func (self *Relabeled) Close() error
+func (self *Relabeled) Labeled() (p_rt.Ref[Labeled], error)
 type Resolving struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2661,6 +2719,14 @@ type RightU8 struct {
 }
 func (self RightU8) Equal(other RightU8) bool
 func (self RightU8) GoString() string
+type Rung struct {
+	N uint64
+}
+func SetRungCloneRef(r p_rt.Ref[p_rt.Target_api_set_Rung]) ([]Rung, error)
+func (self Rung) Compare(other Rung) (int, error)
+func (self Rung) Equal(other Rung) (bool, error)
+func (self Rung) GoString() string
+func (self Rung) PartialCompare(other Rung) (int, bool, error)
 type Satchel struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2997,6 +3063,19 @@ func (self *Token) Close() error
 func (self *Token) IdGet() (uint32, error)
 func (self *Token) IdSet(value uint32) error
 func (self *Token) Twice() ([]*Token, error)
+type Tolled struct {
+	Handle_ *p_rt.Handle_
+}
+func NewTolled(n uint64) (*Tolled, error)
+func TolledAloneRef(self p_rt.Ref[Tolled]) ([1]*Tolled, error)
+func TolledCloneRef(r p_rt.Ref[Tolled]) (*Tolled, error)
+func (self *Tolled) Alone() ([1]*Tolled, error)
+func (self *Tolled) AsMut() p_rt.RefMut[Tolled]
+func (self *Tolled) AsRef() p_rt.Ref[Tolled]
+func (self *Tolled) Clone() (*Tolled, error)
+func (self *Tolled) Close() error
+func (self *Tolled) GoString() string
+func (self *Tolled) N() (uint64, error)
 type Trail struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3121,17 +3200,23 @@ type Wrapped struct {
 	Handle_ *p_rt.Handle_
 }
 func NewWrapped(n uint64) *Wrapped
+func (self *Wrapped) Again() (*Plain, error)
+func (self *Wrapped) AgainIfOn() (*Plain, error)
 func (self *Wrapped) AsMut() p_rt.RefMut[Wrapped]
 func (self *Wrapped) AsRef() p_rt.Ref[Wrapped]
+func (self *Wrapped) Beside(text p_rt.Arg[p_std.Str]) ([2]uint64, error)
 func (self *Wrapped) Close() error
 func (self *Wrapped) Count() (uint64, error)
+func (self *Wrapped) Fields() (PlainFields, error)
 func (self *Wrapped) Locals() (uint32, error)
 func (self *Wrapped) NGet() (uint64, error)
 func (self *Wrapped) NSet(value uint64) error
 func (self *Wrapped) OnGet() (bool, error)
 func (self *Wrapped) OnSet(value bool) error
 func (self *Wrapped) Recount(n uint64) error
+func (self *Wrapped) State() (*PlainState, error)
 func (self *Wrapped) Steps() (uint64, error)
+func (self *Wrapped) Visit() (uint32, error)
 
 package core // import "api/core"
 
@@ -3324,6 +3409,7 @@ type Target_api_array_u8_3 struct{}
 type Target_api_bytes struct{}
 type Target_api_hash_set_PathEntry struct{}
 type Target_api_option_Reading struct{}
+type Target_api_set_Rung struct{}
 type Target_api_slice_ByteFields struct{}
 type Target_api_slice_Fudged struct{}
 type Target_api_slice_Label struct{}

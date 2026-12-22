@@ -230,6 +230,18 @@ namespace api {
 		RUST2_FFI_CALLABLE void recount(::std::uint64_t n);
 		RUST2_FFI_CALLABLE ::std::uint64_t steps() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t locals() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t visit() const;
+		RUST2_FFI_CALLABLE ::api::Plain again() const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Plain> again_if_on() const;
+		RUST2_FFI_CALLABLE ::api::PlainFields fields() const;
+		RUST2_FFI_CALLABLE ::api::PlainState state() const;
+		RUST2_FFI_CALLABLE ::std::array<::std::uint64_t, 2> beside(::rs::argument<::api::values::str, ::rs::str_view> text) const;
+	};
+	class RUST2_FFI_CONSUMABLE Relabeled {
+		RUST2_FFI_UNCONSUMED Relabeled(Relabeled &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Relabeled &operator=(Relabeled &&other) noexcept = default;
+		static ::api::Relabeled new_(::api::str_input label);
+		RUST2_FFI_CALLABLE ::rs::ref<::api::Labeled> labeled() const RUST2_FFI_LIFETIMEBOUND;
 	};
 	class RUST2_FFI_CONSUMABLE Buffer {
 		RUST2_FFI_UNCONSUMED Buffer(Buffer &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -678,6 +690,19 @@ namespace api {
 		RUST2_FFI_CALLABLE void recount(::std::uint64_t n);
 		RUST2_FFI_CALLABLE ::std::uint64_t steps() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t locals() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t visit() const;
+		RUST2_FFI_CALLABLE ::api::Plain again() const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Plain> again_if_on() const;
+		RUST2_FFI_CALLABLE ::api::PlainFields fields() const;
+		RUST2_FFI_CALLABLE ::api::PlainState state() const;
+		RUST2_FFI_CALLABLE ::std::array<::std::uint64_t, 2> beside(::rs::argument<::api::values::str, ::rs::str_view> text) const;
+	};
+	class RUST2_FFI_CONSUMABLE PlainState {
+		RUST2_FFI_UNCONSUMED PlainState(PlainState &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		PlainState &operator=(PlainState &&other) noexcept = default;
+		friend bool operator==(const PlainState &a_2, const PlainState &b_);
+		friend bool operator!=(const PlainState &a_2, const PlainState &b_);
+		RUST2_FFI_CALLABLE ::api::str debug() const;
 	};
 	class RUST2_FFI_CONSUMABLE Labeled {
 		RUST2_FFI_UNCONSUMED Labeled(Labeled &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -687,6 +712,7 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t hash() const;
 		RUST2_FFI_CALLABLE ::api::str debug() const;
 		static ::api::Labeled new_(::api::str_input label);
+		RUST2_FFI_CALLABLE ::rs::ref<::api::values::str> label() const RUST2_FFI_LIFETIMEBOUND;
 	};
 	class RUST2_FFI_CONSUMABLE Gauge {
 		RUST2_FFI_UNCONSUMED Gauge(Gauge &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -939,6 +965,12 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t count() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t steps() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t locals() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t visit() const;
+		RUST2_FFI_CALLABLE ::api::Plain again() const;
+		RUST2_FFI_CALLABLE ::std::optional<::api::Plain> again_if_on() const;
+		RUST2_FFI_CALLABLE ::api::PlainFields fields() const;
+		RUST2_FFI_CALLABLE ::api::PlainState state() const;
+		RUST2_FFI_CALLABLE ::std::array<::std::uint64_t, 2> beside(::rs::argument<::api::values::str, ::rs::str_view> text) const;
 	};
 	class RUST2_FFI_CONSUMABLE Barrier {
 		RUST2_FFI_UNCONSUMED Barrier(Barrier &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -977,6 +1009,16 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::str debug() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t value_get() const;
 		RUST2_FFI_CALLABLE void value_set(::std::uint64_t value);
+	};
+	class RUST2_FFI_CONSUMABLE Tolled {
+		RUST2_FFI_UNCONSUMED Tolled(Tolled &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Tolled &operator=(Tolled &&other) noexcept = default;
+		RUST2_FFI_CALLABLE Tolled clone() const;
+		RUST2_FFI_CALLABLE ::api::str debug() const;
+		static ::api::Tolled new_(::std::uint64_t n);
+		RUST2_FFI_CALLABLE ::std::uint64_t n() const;
+		RUST2_FFI_CALLABLE ::std::array<::api::Tolled, 1> alone() const;
+		static ::std::uint64_t rungs(::rs::ref<::api::values::set_Rung> rungs);
 	};
 	class Log {
 		virtual ~Log() = default;
@@ -1291,6 +1333,13 @@ namespace api {
 		::api::str debug() const;
 		static ::api::Loose new_(::std::uint32_t n, ::std::uint32_t tag);
 		::std::uint32_t tag() const;
+	};
+	struct PlainFields {
+		::std::uint64_t n;
+		bool on;
+		friend bool operator==(const PlainFields &a_2, const PlainFields &b_);
+		friend bool operator!=(const PlainFields &a_2, const PlainFields &b_);
+		::api::str debug() const;
 	};
 	struct ByteItem_Empty {
 	};
@@ -1741,6 +1790,17 @@ namespace api {
 	struct Core {
 		::std::uint32_t id;
 	};
+	struct Rung {
+		::std::uint64_t n;
+		friend bool operator==(const Rung &a_2, const Rung &b_);
+		friend bool operator!=(const Rung &a_2, const Rung &b_);
+		friend bool operator<(const Rung &a_2, const Rung &b_);
+		friend bool operator<=(const Rung &a_2, const Rung &b_);
+		friend bool operator>(const Rung &a_2, const Rung &b_);
+		friend bool operator>=(const Rung &a_2, const Rung &b_);
+		friend ::std::weak_ordering operator<=>(const Rung &a_2, const Rung &b_);
+		::api::str debug() const;
+	};
 	struct Choice_Empty {
 	};
 	struct Choice_Picked {
@@ -2059,6 +2119,12 @@ namespace api {
 			::rs::ref_mut<option_Reading> as_mut() & RUST2_FFI_LIFETIMEBOUND;
 			::std::optional<::api::Reading> clone() const;
 		};
+		class set_Rung {
+			explicit set_Rung(const ::std::vector<::api::Rung> &v);
+			::rs::ref<set_Rung> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<set_Rung> as_ref() const && = delete;
+			::std::vector<::api::Rung> clone() const;
+		};
 		class slice_ByteFields {
 			explicit slice_ByteFields(const ::std::vector<::api::ByteFields> &v);
 			::rs::ref<slice_ByteFields> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
@@ -2126,6 +2192,7 @@ namespace api {
 	inline bool operator==(const Extent &a_2, const Extent &b_);
 	inline bool operator==(const Badged &a_2, const Badged &b_);
 	inline bool operator==(const Loose &a_2, const Loose &b_);
+	inline bool operator==(const PlainFields &a_2, const PlainFields &b_);
 	inline bool operator==(const Pair_Size_u8 &a_2, const Pair_Size_u8 &b_);
 	inline bool operator==(const Pair_non_zero_u16 &a_2, const Pair_non_zero_u16 &b_);
 	inline bool operator==(const Pair_u32 &a_2, const Pair_u32 &b_);
@@ -2192,6 +2259,12 @@ namespace api {
 	inline bool operator==(const clash_Errno &a_2, const clash_Errno &b_);
 	inline bool operator==(const clash_Escaped &a_2, const clash_Escaped &b_);
 	inline bool operator==(const clash_Underscored &a_2, const clash_Underscored &b_);
+	inline bool operator==(const Rung &a_2, const Rung &b_);
+	inline bool operator<(const Rung &a_2, const Rung &b_);
+	inline bool operator<=(const Rung &a_2, const Rung &b_);
+	inline bool operator>(const Rung &a_2, const Rung &b_);
+	inline bool operator>=(const Rung &a_2, const Rung &b_);
+	inline ::std::weak_ordering operator<=>(const Rung &a_2, const Rung &b_);
 	inline bool operator==(::api::Shape a_2, ::api::Shape b_);
 	inline bool operator!=(::api::Shape a_2, ::api::Shape b_);
 	inline ::api::str Shape_debug(::api::Shape self);
@@ -2980,6 +3053,12 @@ namespace rs::detail {
 		::std::uint64_t count() const;
 		::std::uint64_t steps() const;
 		::std::uint32_t locals() const;
+		::std::uint32_t visit() const;
+		::api::Plain again() const;
+		::std::optional<::api::Plain> again_if_on() const;
+		::api::PlainFields fields() const;
+		::api::PlainState state() const;
+		::std::array<::std::uint64_t, 2> beside(::rs::argument<::api::values::str, ::rs::str_view> text) const;
 	};
 	template <> struct ref_mut_proxy<::api::Wrapped> : ref_proxy<::api::Wrapped> {
 		using ref_proxy<::api::Wrapped>::ref_proxy;
@@ -2987,6 +3066,15 @@ namespace rs::detail {
 		void n_set(::std::uint64_t value);
 		void on_set(bool value);
 		void recount(::std::uint64_t n);
+	};
+	template <> struct ref_proxy<::api::Relabeled> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::ref<::api::Labeled> labeled() const;
+	};
+	template <> struct ref_mut_proxy<::api::Relabeled> : ref_proxy<::api::Relabeled> {
+		using ref_proxy<::api::Relabeled>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
 	};
 	template <> struct ref_proxy<::api::Buffer> {
 		explicit ref_proxy(::std_ref raw) noexcept;
@@ -3430,6 +3518,12 @@ namespace rs::detail {
 		::std::uint64_t count() const;
 		::std::uint64_t steps() const;
 		::std::uint32_t locals() const;
+		::std::uint32_t visit() const;
+		::api::Plain again() const;
+		::std::optional<::api::Plain> again_if_on() const;
+		::api::PlainFields fields() const;
+		::api::PlainState state() const;
+		::std::array<::std::uint64_t, 2> beside(::rs::argument<::api::values::str, ::rs::str_view> text) const;
 	};
 	template <> struct ref_mut_proxy<::api::Plain> : ref_proxy<::api::Plain> {
 		using ref_proxy<::api::Plain>::ref_proxy;
@@ -3438,10 +3532,20 @@ namespace rs::detail {
 		void on_set(bool value);
 		void recount(::std::uint64_t n);
 	};
+	template <> struct ref_proxy<::api::PlainState> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::str debug() const;
+	};
+	template <> struct ref_mut_proxy<::api::PlainState> : ref_proxy<::api::PlainState> {
+		using ref_proxy<::api::PlainState>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
 	template <> struct ref_proxy<::api::Labeled> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
 		::rs::str debug() const;
+		::rs::ref<::api::values::str> label() const;
 	};
 	template <> struct ref_mut_proxy<::api::Labeled> : ref_proxy<::api::Labeled> {
 		using ref_proxy<::api::Labeled>::ref_proxy;
@@ -3675,6 +3779,12 @@ namespace rs::detail {
 		::std::uint64_t count() const;
 		::std::uint64_t steps() const;
 		::std::uint32_t locals() const;
+		::std::uint32_t visit() const;
+		::api::Plain again() const;
+		::std::optional<::api::Plain> again_if_on() const;
+		::api::PlainFields fields() const;
+		::api::PlainState state() const;
+		::std::array<::std::uint64_t, 2> beside(::rs::argument<::api::values::str, ::rs::str_view> text) const;
 	};
 	template <> struct ref_mut_proxy<::api::Guarded> : ref_proxy<::api::Guarded> {
 		using ref_proxy<::api::Guarded>::ref_proxy;
@@ -3722,6 +3832,17 @@ namespace rs::detail {
 		using ref_proxy<::api::Part>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		void value_set(::std::uint64_t value);
+	};
+	template <> struct ref_proxy<::api::Tolled> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::rs::str debug() const;
+		::std::uint64_t n() const;
+		::std::array<::api::Tolled, 1> alone() const;
+	};
+	template <> struct ref_mut_proxy<::api::Tolled> : ref_proxy<::api::Tolled> {
+		using ref_proxy<::api::Tolled>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
 	};
 	template <> struct ref_proxy<::api::values::Clash> {
 		explicit ref_proxy(::std_ref raw) noexcept;
@@ -4042,6 +4163,8 @@ extern "C" ::std_ref api_Epilogue_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Epilogue_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Wrapped_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Wrapped_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Relabeled_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Relabeled_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Buffer_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Buffer_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_LocalWaiter_lend_ref(::std_ref, ::std_status *);
@@ -4122,6 +4245,8 @@ extern "C" ::std_ref api_Fudged_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Fudged_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Plain_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Plain_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_PlainState_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_PlainState_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Labeled_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Labeled_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Gauge_lend_ref(::std_ref, ::std_status *);
@@ -4188,6 +4313,8 @@ extern "C" ::std_ref api_Forged_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Forged_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Part_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Part_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tolled_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_Tolled_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_ByteFields_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_ByteFields_lend_mut(::std_ref, ::std_status *);
 extern "C" ::std_ref api_Clash_lend_ref(::std_ref, ::std_status *);
@@ -4236,6 +4363,7 @@ extern "C" ::std_ref api_bytes_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_hash_set_PathEntry_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_option_Reading_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_option_Reading_lend_mut(::std_ref, ::std_status *);
+extern "C" ::std_ref api_set_Rung_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_ByteFields_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_Fudged_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_Label_lend_ref(::std_ref, ::std_status *);
@@ -4313,6 +4441,7 @@ namespace api {
 	struct Badged;
 	struct MaybeBadged;
 	class Loose;
+	struct PlainFields;
 	struct Packet;
 	struct ByteFields;
 	struct Pair_Size_u8;
@@ -4373,6 +4502,7 @@ namespace api {
 	struct tls_policy_Lifetime;
 	class IoErrorKind;
 	struct Core;
+	struct Rung;
 	class Board;
 	class Tab;
 	class Receipt;
@@ -4394,6 +4524,7 @@ namespace api {
 	class Journal;
 	class Epilogue;
 	class Wrapped;
+	class Relabeled;
 	class Buffer;
 	class LocalWaiter;
 	class Retry;
@@ -4439,6 +4570,7 @@ namespace api {
 	class Badge;
 	class Fudged;
 	class Plain;
+	class PlainState;
 	class Labeled;
 	class Gauge;
 	class Latch;
@@ -4479,6 +4611,7 @@ namespace api {
 	class Hooked;
 	class Forged;
 	class Part;
+	class Tolled;
 	class Log;
 	class Sensor;
 	class Scan;
@@ -4599,6 +4732,7 @@ namespace api {
 		class bytes;
 		class hash_set_PathEntry;
 		class option_Reading;
+		class set_Rung;
 		class slice_ByteFields;
 		class slice_Fudged;
 		class slice_Label;

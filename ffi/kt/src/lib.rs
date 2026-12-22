@@ -4428,9 +4428,8 @@ impl<'a> Gen<'a> {
 			.flat_map(|a| a.jni.iter().copied().zip(a.native.iter().cloned()))
 			.collect();
 		let mut exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
-		// Even a failed borrow calls a Kotlin factory. A primitive JNI
-		// signature alone cannot exclude Box allocation or a borrowed return's
-		// user-defined Clone. Only the flat output path can add an array: its
+		// ART's garbage collector waits on such a call, so it allocates nothing. Even a failed
+		// borrow calls a Kotlin factory. Only the flat output path can add an array: its
 		// SetLongArrayRegion writes a fixed number of words without an upcall.
 		let primitive = |ty: &str| {
 			matches!(
@@ -4438,10 +4437,9 @@ impl<'a> Gen<'a> {
 				"()" | "jboolean" | "jbyte" | "jshort" | "jint" | "jlong" | "jfloat" | "jdouble"
 			)
 		};
-		let fast_inputs = function.no_block
-			&& !status
+		let fast_inputs = !status
 			&& native_params.iter().all(|(ty, _)| primitive(ty))
-			&& !abi.effectful_glue(function, owner_ty);
+			&& abi.call_class(function, owner_ty, None) == abi::CallClass::Bounded;
 		// A future's call also takes the signal its waker parks, if its first poll pends.
 		let signal = export.future.is_some().then(|| self.fresh("s"));
 		exprs.extend(signal.clone());

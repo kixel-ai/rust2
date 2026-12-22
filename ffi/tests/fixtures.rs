@@ -9831,6 +9831,31 @@ pub fn mode() -> &'static Mode { &Mode::First }
 pub fn boxed(v: Box<u64>) -> Box<u64> { v }
 pub fn walk(mut x: u64) -> u64 { while x != 0 { x = x.wrapping_sub(1); } x }
 pub fn result(x: u64) -> Result<u64, u64> { Ok(x) }
+static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub fn counted() -> u64 { COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
+impl Plain {
+    pub fn again(&self) -> Self { Self(self.0) }
+    pub fn perhaps(&self) -> Option<Self> { Some(Self(self.0)) }
+    pub fn lent(&self) -> &Name { static N: Name = Name { text: String::new() }; &N }
+    pub fn sized(&self, text: &str) -> u64 { text.len() as u64 }
+    pub fn listed(&self) -> [u64; 1] { [self.0] }
+    pub fn kept(&self) -> Kept { Kept { plain: Self(self.0), on: true } }
+    pub fn denied(&self) -> Result<(), std::fmt::Error> { Err(std::fmt::Error) }
+}
+pub struct Kept { pub plain: Plain, pub on: bool }
+#[derive(PartialEq, Hash)]
+pub struct Name { pub text: String }
+impl Name { pub fn text(&self) -> &str { &self.text } }
+impl Clone for Name { fn clone(&self) -> Self { lock(); Self { text: String::new() } } }
+pub fn names(name: &Name) -> [&Name; 1] { [name] }
+pub fn within(kept: &Kept) -> bool { kept.on }
+pub fn measured(bytes: Option<&[u8]>) -> u64 { match bytes { Some(bytes) => bytes.len() as u64, None => 0 } }
+pub struct Rung(pub u64);
+impl PartialEq for Rung { fn eq(&self, _: &Self) -> bool { lock(); true } }
+impl Eq for Rung {}
+impl PartialOrd for Rung { fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> { Some(self.cmp(o)) } }
+impl Ord for Rung { fn cmp(&self, _: &Self) -> std::cmp::Ordering { lock(); std::cmp::Ordering::Equal } }
+pub fn rungs(rungs: &std::collections::BTreeSet<Rung>) -> u64 { rungs.len() as u64 }
 "#;
 	for (name, allocator) in [
 		("effects", ""),
@@ -9872,7 +9897,55 @@ pub fn result(x: u64) -> Result<u64, u64> { Ok(x) }
 		assert!(jni.contains("invert$fast"));
 		assert!(!jni.contains("mode$fast") && !jni.contains("boxed$fast"));
 		assert!(jni.contains("pair$fast"));
-		assert_eq!(jni.matches("$fast").count(), 2);
+		// `counted` reads a static, which no loop here waits on.
+		assert!(jni.contains("counted$fast"));
+		assert_eq!(jni.matches("$fast").count(), 3);
+		assert_eq!(api["system_allocator"], allocator.is_empty());
+		// How Python makes each call, by whether it allocates: one that does keeps the GIL only
+		// under the system's allocator.
+		let python = std::fs::read_to_string(out.join("src/python/mod.rs")).unwrap();
+		let made = |item: &str| {
+			let calls = ["(", "_ref("].map(|end| format!("|| crate::{name}_{item}{end}"));
+			let line = (python.lines())
+				.find(|line| calls.iter().any(|call| line.contains(call)))
+				.unwrap_or_else(|| panic!("no call of {item}"));
+			let how = line.split("rt::").nth(1).expect("each call goes through the runtime");
+			how.split('(').next().unwrap().to_string()
+		};
+		let allocating = match allocator {
+			"" => "bounded",
+			_ => "call",
+		};
+		for (item, how) in [
+			("invert", "bounded"),
+			("counted", "bounded"),
+			("pair", "bounded"),
+			("result_", "bounded"),
+			// Borrows, of what outlives the call or of what its argument already owns.
+			("mode", "bounded"),
+			("within", "bounded"),
+			("rungs", "bounded"),
+			("Plain_read", "bounded"),
+			("Plain_lent", "bounded"),
+			("Plain_sized", "bounded"),
+			("Name_text", "bounded"),
+			("Plain_again", allocating),
+			("Plain_perhaps", allocating),
+			("Plain_kept", allocating),
+			("Plain_listed", allocating),
+			("boxed", allocating),
+			// It frees the buffer Python hands over.
+			("measured", allocating),
+			// A loop, which waits on nothing but has no bound.
+			("walk", "detached"),
+			// What each glue runs of the crate's: a `Display`, a `Clone`, and an `Ord`.
+			("Plain_denied", "call"),
+			("names", "call"),
+			("set_Rung_as", "call"),
+			("lock", "call"),
+		] {
+			assert_eq!(made(item), how, "{name}::{item}");
+		}
 	}
 }
 
@@ -9938,7 +10011,7 @@ fn leaf_profile() {
 		let api = &api["api"];
 		let methods = api["objects"][0]["methods"].as_array().unwrap();
 		let leaves: Vec<&str> = (methods.iter())
-			.filter(|m| m["leaf"] == true)
+			.filter(|m| !m["receiver"].is_null() && m["no_block"] == true)
 			.map(|m| m["path"].as_array().unwrap().last().unwrap().as_str().unwrap())
 			.collect();
 		let profile = &api["profiles"][host()];

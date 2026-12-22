@@ -1112,6 +1112,7 @@ export declare function debug(self: std.Ref<Labeled>): string;
 export declare function eq(a: std.Ref<Labeled>, b: std.Ref<Labeled>): boolean;
 export declare function hash(self: std.Ref<Labeled>): std.u64;
 export declare function new$(label: std.Str): Labeled;
+export declare function label(self: std.Ref<Labeled>): std.StrRef;
 export { new$ as new };
 
 // Labelled.ts
@@ -1695,6 +1696,8 @@ export type Placement = {
 // Plain.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
+import type { PlainFields } from "./PlainFields.ts";
+import type { PlainState } from "./PlainState.ts";
 export type Plain = rt.Handle<"Plain">;
 export declare function debug(self: std.Ref<Plain>): string;
 export declare function eq(a: std.Ref<Plain>, b: std.Ref<Plain>): boolean;
@@ -1708,7 +1711,29 @@ export declare function count(self: std.Ref<Plain>): std.u64;
 export declare function recount(self: std.RefMut<Plain>, n: std.u64): void;
 export declare function steps(self: std.Ref<Plain>): std.u64;
 export declare function locals(self: std.Ref<Plain>): number;
+export declare function visit(self: std.Ref<Plain>): number;
+export declare function again(self: std.Ref<Plain>): Plain;
+export declare function againIfOn(self: std.Ref<Plain>): Plain | undefined;
+export declare function fields(self: std.Ref<Plain>): PlainFields;
+export declare function state(self: std.Ref<Plain>): PlainState;
+export declare function beside(self: std.Ref<Plain>, text: std.Str | std.StrRef): BigUint64Array;
 export { new$ as new };
+
+// PlainFields.ts
+import * as std from "@rust2/std";
+export type PlainFields = {
+    n: std.u64;
+    on: boolean;
+};
+export declare function debug(self: PlainFields): string;
+export declare function eq(a: PlainFields, b: PlainFields): boolean;
+
+// PlainState.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type PlainState = rt.Handle<"PlainState">;
+export declare function debug(self: std.Ref<PlainState>): string;
+export declare function eq(a: std.Ref<PlainState>, b: std.Ref<PlainState>): boolean;
 
 // Platform.ts
 export type Platform = {
@@ -1871,6 +1896,15 @@ export declare function seed(self: Regs): number;
 export declare function asRef(value: Regs): std.OwnedRef<std.Tagged<Regs, "api_Regs">>;
 export declare function asMut(value: Regs): std.OwnedRefMut<std.Tagged<Regs, "api_Regs">>;
 export declare function cloneRef(self: std.Ref<std.Tagged<Regs, "api_Regs">>): Regs;
+export { new$ as new };
+
+// Relabeled.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+import type { Labeled } from "./Labeled.ts";
+export type Relabeled = rt.Handle<"Relabeled">;
+export declare function new$(label: std.Str): Relabeled;
+export declare function labeled(self: std.Ref<Relabeled>): std.Ref<Labeled>;
 export { new$ as new };
 
 // Resolving.ts
@@ -2510,6 +2544,9 @@ export declare function eq(a: WrapU32, b: WrapU32): boolean;
 // Wrapped.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
+import type { Plain } from "./Plain.ts";
+import type { PlainFields } from "./PlainFields.ts";
+import type { PlainState } from "./PlainState.ts";
 export type Wrapped = rt.Handle<"Wrapped">;
 export declare function new$(n: std.u64): Wrapped;
 export declare function nGet(self: std.Ref<Wrapped>): std.u64;
@@ -2520,6 +2557,12 @@ export declare function count(self: std.Ref<Wrapped>): std.u64;
 export declare function recount(self: std.RefMut<Wrapped>, n: std.u64): void;
 export declare function steps(self: std.Ref<Wrapped>): std.u64;
 export declare function locals(self: std.Ref<Wrapped>): number;
+export declare function visit(self: std.Ref<Wrapped>): number;
+export declare function again(self: std.Ref<Wrapped>): Plain;
+export declare function againIfOn(self: std.Ref<Wrapped>): Plain | undefined;
+export declare function fields(self: std.Ref<Wrapped>): PlainFields;
+export declare function state(self: std.Ref<Wrapped>): PlainState;
+export declare function beside(self: std.Ref<Wrapped>, text: std.Str | std.StrRef): BigUint64Array;
 export { new$ as new };
 
 // glue.ts
@@ -2621,6 +2664,7 @@ import type { Parcel } from "./Parcel.ts";
 import type { PathEntry } from "./PathEntry.ts";
 import type { Peer } from "./Peer.ts";
 import type { Placement } from "./Placement.ts";
+import type { PlainFields } from "./PlainFields.ts";
 import type { Platform } from "./Platform.ts";
 import type { Point } from "./Point.ts";
 import type { PolarPoint } from "./PolarPoint.ts";
@@ -2764,10 +2808,12 @@ export declare const k_Pad_u8: rt.Kind;
 export declare const k_Pass: rt.Kind;
 export declare const k_Pinboard: rt.Kind;
 export declare const k_Plain: rt.Kind;
+export declare const k_PlainState: rt.Kind;
 export declare const k_Quantity: rt.Kind;
 export declare const k_Receipt: rt.Kind;
 export declare const k_Refusal: rt.Kind;
 export declare const k_Registry: rt.Kind;
+export declare const k_Relabeled: rt.Kind;
 export declare const k_Resolving: rt.Kind;
 export declare const k_Retired: rt.Kind;
 export declare const k_Retry: rt.Kind;
@@ -2917,6 +2963,7 @@ export declare function r_Pair_u8_Size(p: number, o: boolean): PairU8Size;
 export declare function r_PathEntry(p: number, o: boolean): PathEntry;
 export declare function r_Peer(p: number, o: boolean): Peer;
 export declare function r_Placement(p: number, o: boolean): Placement;
+export declare function r_PlainFields(p: number, o: boolean): PlainFields;
 export declare function r_Platform(p: number, o: boolean): Platform;
 export declare function r_Point(p: number, o: boolean): Point;
 export declare function r_Rated(p: number, o: boolean): Rated;
@@ -3187,6 +3234,7 @@ export declare function r_vec_u32_4(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u32_5(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u32_6(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u64(p: number, o: boolean): BigUint64Array;
+export declare function r_vec_u64_2(p: number, o: boolean): BigUint64Array;
 export declare function r_vec_vec_Key(p: number, o: boolean): Key[][];
 export declare function r_vec_vec_Tagged(p: number, o: boolean): Tagged[][];
 export declare function r_vec_vec_UniqueKey(p: number, o: boolean): UniqueKey[][];
@@ -3321,6 +3369,7 @@ export declare function w_Pair_u8_Size(p: number, v: PairU8Size): void;
 export declare function w_Parcel(p: number, v: Parcel, share?: boolean): void;
 export declare function w_PathEntry(p: number, v: PathEntry): void;
 export declare function w_Peer(p: number, v: Peer): void;
+export declare function w_PlainFields(p: number, v: PlainFields): void;
 export declare function w_Platform(p: number, v: Platform): void;
 export declare function w_Point(p: number, v: Point): void;
 export declare function w_PolarTurn(p: number, v: PolarTurn): void;

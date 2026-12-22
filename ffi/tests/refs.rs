@@ -209,6 +209,40 @@ fn non_clone_lends() {
 	assert_eq!(text.as_deref(), Ok("other"));
 }
 
+/// A borrow is direct where its use checks one value's lock alone, which a binding may keep
+/// its own lock across: not where it walks lenders, or its lender stays on one thread.
+#[test]
+fn direct_borrows_check_one_lock() {
+	static ENTRY: u32 = 0;
+	let (a, b) = (source(), source());
+	let one = a.lend(|s| &s.entries[0]).unwrap();
+	let owned = Ref {
+		ptr: a.0,
+		len: 0,
+		node: std::ptr::null(),
+		epoch_and_kind: 0,
+	};
+	let forever = Ref::new(std::ptr::from_ref(&ENTRY).cast(), 0, &[]);
+	for direct in [owned, one, lend(one, |e: &Entry| &e.id).unwrap(), forever] {
+		assert!(direct.is_direct(), "{direct:?}");
+	}
+	// SAFETY: each handle stays live for the test.
+	let (left, right) = unsafe { (Src::borrow(a.0, WHAT).unwrap(), Src::borrow(b.0, WHAT).unwrap()) };
+	let both = Ref::new(one.ptr, 0, &[left.lends(), right.lends()]);
+	let here = Ref::new_local(one.ptr, 0, &[left.lends()], true);
+	drop((left, right));
+	// Tagged as the node of a value that is not `Sync`.
+	let local = Ref {
+		node: one.node.map_addr(|at| at | 2),
+		..one
+	};
+	let exclusive = a.lend_mut(|s| &mut s.entries[0]).unwrap();
+	let within = lend(exclusive, |e: &Entry| &e.id).unwrap();
+	for walked in [both, here, local, exclusive, within] {
+		assert!(!walked.is_direct(), "{walked:?}");
+	}
+}
+
 /// `fn pick<'a>(a: &'a Source, b: &'a Source) -> &'a Entry`: the result names both.
 #[test]
 fn two_lenders() {

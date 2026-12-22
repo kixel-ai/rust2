@@ -15,7 +15,7 @@ Two walkers landed a day apart with different rules, so a fix to one misses the 
 |---|---|---|
 | Unknown code | proves nothing | fails, or becomes the caller's obligation for purity |
 | Loops, recursion | not `no_block` | allowed |
-| Statics | not `leaf` | followed |
+| Statics | allowed, but not a thread local | followed |
 | Overflow checks | always on | the profile's |
 | Std | prebuilt, so MIR can be missing | rebuilt with all MIR |
 | Accepted sites, LLVM proofs | never count | count |
