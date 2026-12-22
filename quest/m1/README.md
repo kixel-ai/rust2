@@ -3,7 +3,7 @@
 ## Goal
 
 Work that `moq`, `moq.pro`, `rind`, and `kixel-ai/code` are waiting on now:
-- [rust2-ffi](/ffi/README.md): [ffi-refs](/quest/m1/ffi-refs/README.md) (core `std_ref` ABI, extractor region rules, C backend, and lazy iterators), [ffi-boundary](/quest/m1/ffi-boundary/README.md) (direct Python/Kotlin Rust glue, C++/Go check-once parity, and core/per-binding runtime perf), [ffi-rs](/quest/m1/ffi-rs/README.md) (`mut-containers`), [ffi-release-lto-time](/quest/m1/ffi-release-lto-time.md), and v1 FFI correctness/runtime fixes.
+- [rust2-ffi](/ffi/README.md): [ffi-refs](/quest/m1/ffi-refs/README.md) (core `std_ref` ABI, extractor region rules, C backend, and lazy iterators), [ffi-boundary](/quest/m1/ffi-boundary/README.md) (direct Python/Kotlin Rust glue, C++/Go check-once parity, and core/per-binding runtime perf), [ffi-rs](/quest/m1/ffi-rs/README.md) (`mut-containers`), and v1 FFI correctness/runtime fixes.
 - [rust2-release](/release/README.md): PR-based `fix`/`additive`/`breaking` release flows replacing `release-plz`.
 - [vango](/quest/m1/vango/README.md): shared caching/execution core with `vango-shim`, parallel & affected test execution, prelink/splice hardening, foreign-action CAS caching, traced CI dispatch, and merge-queue verdict reuse.
 - Staggered recurring repository audits ([audit-tests](/quest/m1/audit-tests.md), [audit-tree](/quest/m1/audit-tree.md)).
