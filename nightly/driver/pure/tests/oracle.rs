@@ -56,7 +56,7 @@ fn proofs(name: &str, seed: u64) {
 		}
 	};
 	let claims = [
-		claim("no_panic", &["panic"]),
+		claim("panic", &["panic"]),
 		claim("no_lock", &["lock"]),
 		claim("no_alloc", &["alloc"]),
 	];
@@ -72,17 +72,23 @@ fn proofs(name: &str, seed: u64) {
 /// would leave items unchecked, fails.
 fn refused(printed: &str) -> BTreeMap<&'static str, BTreeSet<String>> {
 	let mut refused = BTreeMap::<_, BTreeSet<_>>::new();
+	for (item, _) in printed.lines().filter_map(|line| {
+		line.strip_prefix("warning: rust_pure::")?
+			.split_once(": `")?
+			.1
+			.split_once("` may panic: ")
+	}) {
+		refused.entry("panic").or_default().insert(item.to_string());
+	}
 	// Cargo's progress leads.
 	for error in printed.split("\nerror").skip(1) {
 		let line = error.lines().next().unwrap_or_default();
 		if let Some(rest) = line.strip_prefix(": rust2-pure: `") {
 			let (item, _) = rest.split_once("` reaches ").unwrap_or_else(|| panic!("{error}"));
-			let fact = if error.contains("checking rust_pure::alloc") {
-				"no_alloc"
-			} else if error.contains("checking rust_pure::lock") {
-				"no_lock"
-			} else {
-				"no_panic"
+			let fact = match error {
+				error if error.contains("checking rust_pure::alloc") => "no_alloc",
+				error if error.contains("checking rust_pure::lock") => "no_lock",
+				_ => panic!("error{error}"),
 			};
 			refused.entry(fact).or_default().insert(item.to_string());
 		} else {

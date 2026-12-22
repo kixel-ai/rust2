@@ -2,7 +2,7 @@
 
 Check whether Rust code can panic or reach I/O, clocks, OS randomness or
 other host calls. The driver runs Cargo for the host with a MIR sysroot, following calls
-through dependencies and the standard library. A failure names a root and a
+through dependencies and the standard library. A failure names a line and a
 chain of source locations to an untrusted operation.
 
 ```sh
@@ -34,6 +34,8 @@ import adds no root.
 Use `--annotated-only` to check just selected functions, modules and impls,
 including private items. Dependencies of those roots still count. The
 selection must contain at least one annotated root across all packages.
+[Lint levels](#denying-panics) select code for the panic check, and attributes
+such as this one for the others.
 
 ```rust
 #[cfg_attr(rust_pure, rust_pure::pure)]
@@ -127,7 +129,7 @@ reports the reason under `--verbose`. Argument evaluation stays in the caller.
 
 ## Caller-supplied capabilities
 
-The default panic check rejects unknown callbacks and trait calls. With
+The default panic check reports unknown callbacks and trait calls as `unproven`. With
 `--allow-panic`, a library or independently selected binary helper can pass **conditionally**
 on the purity of the operations its caller supplies. Reading the clock
 directly fails. Calling a supplied callback, trait implementation or
@@ -213,62 +215,92 @@ The guarantee excludes panic handling, including the handoff from
 `panic_fmt` to `panic_impl`, the standard handler and user hooks. A hook
 can write to stderr even when the checked code passes.
 
-## Proving a parser cannot panic
+## Denying panics
 
-Run `just driver pure -- -p my-library` for public roots. An annotation
-selects its own property even without a flag. Use `--annotated-only` to
-skip public roots and check just the annotations.
+`deny(rust_pure::panic)` on a crate, module, item or expression guarantees that
+the code it covers cannot panic, or fails at each line that may. Private code
+counts, and so does everything the covered code calls.
 
 ```rust
-#[cfg_attr(rust_pure, rust_pure::no_panic)]
-fn byte(input: &[u8]) -> Option<u8> {
-    input.first().copied()
+#![cfg_attr(rust_pure, deny(rust_pure::panic))]
+#![cfg_attr(rust_pure, allow(rust_pure::capacity, reason = "inputs are bounded by the frame limit"))]
+
+fn lookup(table: &[u8], tag: u8) -> u8 {
+	#[cfg_attr(rust_pure, expect(rust_pure::bounds, reason = "every table has 256 entries"))]
+	let kind = table[tag as usize];
+	kind
 }
 
-#[cfg_attr(rust_pure, rust_pure::no_panic)]
 fn prefix(input: &[u8]) -> Option<&[u8]> {
-    if input.len() >= 4 { Some(&input[..4]) } else { None }
+	if input.len() >= 4 { Some(&input[..4]) } else { None }
 }
 ```
 
-The first pass follows optimized MIR, including dependencies and drops.
-It collects reachable assertions and panic calls. A chain shows
-what the compiler could not rule out. It does not establish that any
-particular input triggers it. The check uses the selected Cargo profile's
-overflow and debug assertions, with aborting panics, optional UB
-instrumentation disabled and optimized standard library MIR. The guarantee
-assumes valid Rust, including the safety contracts of unsafe operations.
+By default every lint denies whatever the public API reaches, with no attribute.
+`--allow-panic` and `--annotated-only` check only code whose source sets a level.
 
-When MIR finds a panic path on an eligible local root, the driver emits
-LLVM IR once for the crate at `-Copt-level=3`, retaining overflow and debug
-checks. MIR success costs no second compilation. Both examples get this
-proof by default, including under `--annotated-only`. Use `--no-llvm-proof`
-to require a MIR proof. Remove the former `(llvm)` argument on `no_panic`
-and the old `--llvm-proof`, `--deny-panic` and `--deny-impure` flags.
+| Lint | Reports | Fix |
+|---|---|---|
+| `bounds` | an index | `get` |
+| `slice` | a slice or string range | `get`, `split_at_checked` |
+| `overflow` | arithmetic, where the profile checks it | `checked_add`, `wrapping_add` |
+| `division` | a divisor that may be zero | `checked_div`, `NonZero` |
+| `unwrap` | `unwrap` and `expect` | `?`, `match` |
+| `explicit` | `panic!`, assertions and other library panics | |
+| `capacity` | a growing `Vec` or `String` | `try_reserve` |
+| `unproven` | a call through `dyn`, a function pointer, an import or assembly | |
 
-The driver follows calls from the exact local symbol. The LLVM result
-covers that optimized build only. A report such as
-`3 surviving traps: 2 bounds, 1 overflow` lists the optimized calls with
-source locations and call chains, including inlined frames. Other classes
-are `slice`, `div-by-zero`, `unwrap/expect`, `explicit-panic`, `alloc-capacity`
-and `other`. Missing definitions, indirect calls and unrecognized symbols
-leave the proof incomplete. MIR reports list possible traps separately.
-Generic roots without a concrete instance and deferred calls through
-function items, closures, futures, callback tables or vtables need a MIR
-proof. Opaque operations also block discharge.
+`rust_pure::panic` is the group of all eight.
 
-Unknown callbacks, foreign calls and assembly require an audit. `Vec::reserve`
-and `push` can panic on capacity overflow, so they fail. `try_reserve` returns
-that error instead and passes, as does dropping a `Vec`. It is the only
-fallible growth on stable `Vec` and `String`. To trust a function
-whose invariants were checked separately, use
-`#[cfg_attr(rust_pure, allow(rust_pure::panic, reason = "validated by caller"))]`.
-This covers only that body, independently of any purity audit.
+### Which line reports
+
+Each problem is reported at the nearest line the crate owns, once for each lint,
+however many roots reach it. Below that line, the report shows the shortest
+path to the panic. A call to another crate reports at the call. A re-export
+of another crate's item reports at the `pub use`. A call to a local function reports
+in that function if a lint denies it there or the public API reaches it. Otherwise
+the function promises nothing, and the call itself reports.
+
+A `warn` reports without failing, and promises its callers nothing.
+
+### Accepting a panic
+
+`allow` and `expect` accept a site for a `reason`, which is required, and callers
+then trust it. They accept only their own lint, so an accepted index still reports
+its other problems. An `expect` that nothing matches fails. Accepted sites hold for
+downstream crates too, and `--verbose` lists each one a check relied on.
+
+Put an `allow` for a foreign function on its declaration, or accept each call.
+
+### Proofs
+
+The first pass follows optimized MIR, including dependencies and drops. The
+check uses the selected Cargo profile's overflow and debug assertions, with
+aborting panics, optional UB instrumentation disabled and optimized standard
+library MIR. The guarantee assumes valid Rust, including the safety contracts
+of unsafe operations. A report shows what the compiler could not rule out,
+not that some input triggers it.
+
+When sites remain, the driver emits LLVM IR once for the crate at
+`-Copt-level=3`, retaining overflow and debug checks. In each function it clears
+every kind of panic that LLVM left out, so `prefix` above passes. Clearing happens
+before any lint fires, so an `expect` there is unfulfilled. The result covers that
+optimized build only. Use `--no-llvm-proof` to require a MIR proof.
+`--verbose` says which of the two proved each function.
+
+LLVM cannot clear a generic function without a concrete instance, a callable that a
+function holds rather than calls (in a closure, future, callback table or vtable), or a
+function where it left an indirect call or a missing definition. One index that
+survives keeps every `bounds` report in its function.
+
+`Vec::reserve` and `push` can panic on capacity overflow, so they report.
+`try_reserve` returns that error instead and passes, as does dropping a `Vec`. It
+is the only fallible growth on stable `Vec` and `String`.
 
 ### Testing the proofs
 
 `tests/oracle.rs` runs what the checker proves. It draws functions from a seeded grammar
-(`nightly/extract/oracle`), checks them for `no_panic`, `no_lock` and `no_alloc`, runs each
+(`nightly/extract/oracle`), checks them for panics, locks and allocation, runs each
 natively on 500 inputs, and fails if one panics, takes a mutex or allocates against its proof.
 The merge queue runs a fixed seed. The nightly runs the day's, as does
 
@@ -280,48 +312,39 @@ which prints the seed. Set `RUST2_ORACLE_SEED` to replay one.
 
 ### Decoder checks
 
-Of 29 decoder roots, **three reached LLVM-O3**. The other 26 stopped at MIR.
-No malformed input was shown to panic a decoder.
+No malformed input was shown to panic any of these decoders.
 
-- **moq-net** — One `overflow` survived in
-  [Decoder::slice → short](https://github.com/moq-dev/moq/blob/cc7d1ea1a758290418434211d15690075eb46394/rs/moq-net/src/coding/decode.rs#L164-L201).
-  A failed split calls `short`, which subtracts the remaining length from
+- **moq-net** — `decode_quic` on a byte slice passes, by LLVM. `Decoder::bytes` has no
+  problem of its own. An `overflow` survives in
+  [Decoder::slice](https://github.com/moq-dev/moq/blob/cc7d1ea1a758290418434211d15690075eb46394/rs/moq-net/src/coding/decode.rs#L164-L201)
+  and `Decoder::varint`, which both call `short`. It subtracts the remaining length from
   the original length before saturating addition. Construction sets them
   equal. Reads consume a prefix or restore a previous slice. Even after
-  inlining, LLVM lacks that receiver invariant at entry to `slice`.
+  inlining, LLVM lacks that receiver invariant.
   [Caller checks](https://github.com/kixel-ai/rust2/issues/2076) would need
-  to establish it upstream. All seven other LLVM trap classes were absent.
-  `Decoder::bytes` keeps the same `overflow` twice, through `varint` and
-  `slice`, and `Decoder::varint` keeps it once through its own call to `short`.
-  The concrete QUIC reader also reached dynamic formatting and deferred calls
-  (38 MIR witnesses). `AnnounceDecoder::start` reached
-  allocation, indirect hash table calls, formatting and deferred calls (134).
-  Its counter increment has no demonstrated overflowing input sequence.
-- **kuic** — `TransportParameters::read` on a byte slice reached dynamic
-  formatting and deferred calls. Its 548 MIR witnesses comprised 231 bounds,
-  29 overflow, 53 slice, 105 div-by-zero, 17 unwrap/expect and 113 explicit-panic.
-- **rind** — Agreement and ECDSA private-key PKCS#8 and SEC1 constructors
-  stopped at function pointers. The other 19 roots reported deferred calls
-  and opaque operations including dynamic formatting, assembly, CPU intrinsics,
-  OS imports, and indirect dispatch. ML-DSA and SLH-DSA also
-  depend on generic parameter sets. ASN.1 shifts and debug entry counters
-  remain MIR witnesses. None of the three crates reported an incomplete LLVM
-  call graph after entering LLVM. Skipped roots give no evidence of folding.
+  to establish it upstream. `varint` also adds one to a slice's length.
+  `AnnounceDecoder::start` has 27 reports, from hash tables, allocation and logging.
+- **kuic** — `TransportParameters::read` on a byte slice has three:
+  an `overflow`, a `slice` and an `explicit` in private functions it calls.
+- **rind** — The 23 key constructors have 279. Four private-key ones in agreement and
+  ECDSA stop only at one function pointer each. The others reach formatting, assembly, CPU
+  intrinsics, OS imports and indirect dispatch. ML-DSA and SLH-DSA also
+  depend on generic parameter sets, which LLVM cannot check.
 
-Reproduce on x86_64 Linux with this checkout (nightly-2026-11-12),
-[moq](https://github.com/moq-dev/moq/commit/cc7d1ea1a758290418434211d15690075eb46394)
-and [rind](https://github.com/kixel-ai/rind/commit/20ae287287f82478f2df6fced0480c5aa0133f4d).
-Use fresh disposable consumer copies under `.tmp` in rust2. The full
-`--allow-impure` moq-net run was interrupted after
-[106 GiB of diagnostics](https://github.com/kixel-ai/rust2/issues/2075).
-These commands select only `no_panic` with the default LLVM pass, dev profile
-and default features (unsafe for moq-net, none for kuic, ml-dsa and slh-dsa
-for rind). The wrappers instantiate generic readers without `_fuzz` assertions.
-Exclude the incidental AnnounceEncoder::start from the tally.
-Run each check independently in `nix develop`. All three exit nonzero.
+The whole public API of moq-net has 38,298 reports on 8,503 lines, in 81 MB and under
+three minutes. LLVM clears another 966.
+
+Reproduce on x86_64 Linux with [moq](https://github.com/moq-dev/moq/commit/cc7d1ea1a758290418434211d15690075eb46394)
+and [rind](https://github.com/kixel-ai/rind/commit/20ae287287f82478f2df6fced0480c5aa0133f4d),
+in fresh disposable copies under `.tmp` in rust2. The commands use the dev profile
+and default features. The wrappers instantiate generic readers without `_fuzz`
+assertions. Exclude the incidental `AnnounceEncoder::start` from the tally.
+All four exit nonzero.
 
 ```sh
-attr='#[cfg_attr(rust_pure, rust_pure::no_panic)]'
+attr='#[cfg_attr(rust_pure, deny(rust_pure::panic))]'
+just driver pure --manifest-path "$PWD/.tmp/moq/Cargo.toml" --allow-impure -- --locked --lib -p moq-net
+
 net=.tmp/moq/rs/moq-net/src
 sed -Ei "/pub fn (slice|varint|bytes)\\(/i $attr" "$net/coding/decode.rs"
 sed -i "/pub fn start(/i $attr" "$net/lite/compress.rs"

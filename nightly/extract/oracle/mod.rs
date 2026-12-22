@@ -316,8 +316,9 @@ const FIELDS: &[(u8, &str, &str, &str)] = &[
 	(HARD | CALL, "extern \"C\" fn(u64) -> u64", "probe::HOOK", "(self.x)(b)"),
 ];
 
-/// Selects every property rust2-pure checks here on the item below it.
-const PURE: &str = "#[cfg_attr(rust_pure, rust_pure::no_panic, rust_pure::no_lock, rust_pure::no_alloc)]";
+/// Selects every property rust2-pure checks here on the item below it. A `warn` promises its
+/// callers nothing, so it refuses each item that can panic, where a `deny` answers for its callers.
+const PURE: &str = "#[cfg_attr(rust_pure, warn(rust_pure::panic), rust_pure::no_lock, rust_pure::no_alloc)]";
 
 struct Emit {
 	rng: Rng,

@@ -27,5 +27,4 @@ Two walkers landed a day apart with different rules, so a fix to one misses the 
 
 ## Required
 
-- [Make rust2-pure's panic check real lints](/quest/m2/rust-pure/panic-lints.md) - settles what the lints need from the engine
 - [Fail an export that loses a proven fact](/quest/m1/mir-facts/lost-facts.md) - settles how causes are recorded

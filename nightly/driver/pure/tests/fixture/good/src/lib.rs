@@ -169,6 +169,18 @@ pub fn audited(bytes: &[u8]) -> u8 {
 	bytes[0]
 }
 
+pub fn stated(bytes: &[u8]) -> u8 {
+	#[cfg_attr(rust_pure, expect(rust_pure::bounds, reason = "audited statement"))]
+	let byte = bytes[0];
+	byte
+}
+
+pub fn halved(bytes: &[u8]) -> u8 {
+	#[cfg_attr(rust_pure, allow(rust_pure::panic, reason = "audited statement"))]
+	let byte = bytes[0];
+	byte ^ bytes[1]
+}
+
 #[cfg(feature="linear")]
 #[cfg_attr(rust_pure,rust_pure::linear)]
 #[cfg_attr(feature = "copy", derive(Clone, Copy))]

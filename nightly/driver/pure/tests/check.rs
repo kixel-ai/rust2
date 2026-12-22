@@ -157,7 +157,6 @@ fn workspace() {
 		&[
 			"unknown rust_pure attribute",
 			"requires a nonempty reason",
-			"rust_pure::no_panic takes no arguments",
 			"rust_pure::pure requires",
 			"unknown rust_pure lint",
 			"requires a function body",
@@ -167,164 +166,275 @@ fn workspace() {
 	);
 }
 
-#[test]
-fn panic_paths() {
-	let run = |flags: &[&str], feature, pass, expected: &[&str]| {
-		check(
-			&[
-				flags,
-				&["--", "--locked", "-p", "empty", "--lib", "--features", feature],
-			]
-			.concat(),
-			pass,
-			expected,
-		)
-	};
-	run(&["--verbose"], "parsers", true, &["caller validates length"]);
-	run(&["--annotated-only"], "parsers", true, &[]);
-	run(&["--annotated-only"], "item", true, &[]);
-	run(&["--no-llvm-proof"], "guard", false, &["guarded", "MIR", "slice"]);
-	// Inline hints and the optimization level both shape the symbol the proof looks up.
-	for release in [&[][..], &["--release"]] {
-		check(
-			&[
-				&["--"],
-				release,
-				&["--locked", "-p", "empty", "--lib", "--features", "guard"],
-			]
-			.concat(),
-			true,
-			&[],
-		);
-		// The proof must also compile a workspace dependency's body to fold its trap.
-		check(
-			&[
-				&["--annotated-only", "--"],
-				release,
-				&["--locked", "-p", "mixed", "--features", "guard"],
-			]
-			.concat(),
-			true,
-			&[],
-		);
+/// Every report as its lint, or `unfulfilled`, and the function it names or its source line.
+fn reports(stderr: &str) -> Vec<(String, String)> {
+	let mut reports = Vec::new();
+	let mut lines = stderr.lines();
+	while let Some(line) = lines.next() {
+		let Some((_, message)) = line.split_once("error: ").or(line.split_once("warning: ")) else {
+			continue;
+		};
+		if let Some(lint) = message.strip_prefix("rust_pure::") {
+			let (lint, rest) = lint.split_once(": `").unwrap();
+			let (name, _) = rest.split_once("` may panic: ").unwrap();
+			reports.push((lint.to_string(), name.to_string()));
+		} else if message == "rust2-pure: this expectation is unfulfilled" {
+			let place = lines.next().unwrap().rsplit(['/', '\\']).next().unwrap();
+			let (place, _column) = place.rsplit_once(':').unwrap();
+			reports.push(("unfulfilled".into(), place.to_string()));
+		}
 	}
+	reports.sort();
+	reports
+}
+
+/// Check that the run reports exactly `expected`, once each.
+fn sites(args: &[&str], expected: &[(&str, &str)]) -> String {
+	let stderr = check(args, expected.is_empty(), &[]);
+	let mut expected: Vec<_> = expected.iter().map(|&(lint, at)| (lint.into(), at.into())).collect();
+	expected.sort();
+	assert_eq!(reports(&stderr), expected, "{args:?}\n{stderr}");
+	stderr
+}
+
+const LINTS: [&str; 8] = [
+	"bounds", "slice", "overflow", "division", "unwrap", "explicit", "capacity", "unproven",
+];
+
+/// `flags`, then the library of the fixture `package` with `features`.
+fn library<'a>(flags: &[&'a str], package: &'a str, features: &'a str) -> Vec<&'a str> {
+	let cargo = ["--", "--locked", "-p", package, "--lib", "--features", features];
+	flags.iter().copied().chain(cargo).collect()
+}
+
+#[test]
+fn panic_levels() {
+	// Each lint on a module, function, statement and expression reports only what it covers.
+	let mut denied = Vec::new();
+	for lint in LINTS {
+		for level in ["module::site", "function", "statement", "expression"] {
+			denied.push((lint, format!("levels::{lint}::{level}")));
+		}
+	}
+	let denied: Vec<_> = denied.iter().map(|(lint, name)| (*lint, name.as_str())).collect();
+	sites(&library(&["--annotated-only"], "empty", "levels"), &denied);
+	// A flag gives no reason, so it can set no level, in a local dependency either.
+	let flag = [
+		"--",
+		"--locked",
+		"-p",
+		"mixed",
+		"--config",
+		"build.rustflags='-Arust_pure::panic'",
+	];
+	let refused = "set the level of rust_pure::panic in the source";
+	check(&flag, false, &[refused, "could not compile `clock`"]);
+	// By default the public API is covered too, once for each site.
+	let all = reports(&check(&library(&["--allow-impure"], "empty", "levels"), false, &[]));
+	assert_eq!(all.len(), LINTS.len() * 7, "{all:?}");
+
+	// A denied crate covers private code, and a deny nested in an allow holds.
+	let mut denied = Vec::new();
+	for lint in LINTS {
+		for site in ["public", "private", "nested::again"] {
+			denied.push((lint, format!("{lint}::{site}")));
+		}
+	}
+	let denied: Vec<_> = denied.iter().map(|(lint, name)| (*lint, name.as_str())).collect();
+	sites(&library(&["--annotated-only"], "strict", "fails"), &denied);
+
+	// A re-export has no other line here to report at.
+	for flag in ["--allow-impure", "--annotated-only"] {
+		let exported = library(&[flag], "strict", "exports");
+		let exported = reports(&check(&exported, false, &["pub use std::time::Instant;"]));
+		let sub = ("unwrap".into(), "strict::Instant::sub".into());
+		assert!(exported.contains(&sub), "{flag}: {exported:?}");
+	}
+
+	// The same sites, each accepted at one level.
+	let accepted = sites(&library(&["--allow-impure", "--verbose"], "strict", ""), &[]);
+	for lint in LINTS {
+		for (level, reason) in [
+			("module::site", "accepted module"),
+			("function", "accepted function"),
+			("statement", "accepted statement"),
+			("expression", "accepted expression"),
+			("group", "accepted group"),
+		] {
+			let note = format!("accepting {lint} in {lint}::{level}: {reason}");
+			assert!(accepted.contains(&note), "missing {note}\n{accepted}");
+		}
+	}
+}
+
+#[test]
+fn panic_promises() {
+	let report = sites(
+		&library(&["--annotated-only"], "empty", "promises"),
+		&[
+			("bounds", "promises::calls_unpromising"),
+			("bounds", "promises::closes"),
+			("bounds", "promises::hands_on"),
+			("bounds", "promises::hands_on_pointer"),
+			("bounds", "promises::promising"),
+			("bounds", "promises::held::CLOSURE"),
+			("bounds", "promises::held::CONSTANT"),
+			("bounds", "promises::held::POINTER"),
+			("division", "promises::calls_halfway"),
+			("division", "promises::mixes"),
+			("explicit", "promises::drops"),
+			("slice", "promises::calls_back"),
+			("unproven", "promises::calls_back"),
+		],
+	);
+	assert!(report.contains("through `promises::unpromising`"), "{report}");
+	// The public API covers each function it reaches, so each site answers for itself.
+	sites(
+		&library(&["--allow-impure"], "empty", "promises"),
+		&[
+			("bounds", "promises::closes"),
+			("bounds", "promises::held::CLOSURE"),
+			("bounds", "promises::promising"),
+			("bounds", "promises::shared"),
+			("bounds", "promises::table::Table::decode"),
+			("bounds", "promises::unpromising"),
+			("division", "promises::halfway"),
+			("division", "promises::mix"),
+			("explicit", "<promises::Fussy as std::ops::Drop>::drop"),
+			("slice", "promises::calls_back"),
+			("unproven", "promises::calls_back"),
+		],
+	);
+}
+
+#[test]
+fn panic_expectations() {
+	let unfulfilled = [
+		("unfulfilled", "unfulfilled.rs:3"),
+		("unfulfilled", "unfulfilled.rs:9"),
+		("unfulfilled", "unfulfilled.rs:15"),
+	];
+	sites(&library(&["--annotated-only"], "empty", "unfulfilled"), &unfulfilled);
+	// Without LLVM, the slice it proves is there to expect.
+	let mir = library(&["--annotated-only", "--no-llvm-proof"], "empty", "unfulfilled");
+	sites(&mir, &[unfulfilled[0], unfulfilled[2]]);
+}
+
+#[test]
+fn accepted_dependency() {
+	let args = ["--annotated-only", "--verbose", "--", "--locked", "-p", "mixed"];
+	let accepted = sites(&args, &[]);
+	for note in [
+		"accepting bounds in good::audited: audited dependency",
+		"accepting bounds in good::stated: audited statement",
+	] {
+		assert!(accepted.contains(note), "missing {note}\n{accepted}");
+	}
+	sites(
+		&library(&["--annotated-only"], "mixed", "partial"),
+		&[("bounds", "partial")],
+	);
+}
+
+#[test]
+fn panic_proofs() {
+	let run =
+		|flags: &[&'static str], feature, expected: &[(&str, &str)]| sites(&library(flags, "empty", feature), expected);
+	let accepted = run(&["--verbose"], "parsers", &[]);
+	assert!(accepted.contains("caller validates length"), "{accepted}");
+	assert!(accepted.contains("MIR proves that checked cannot panic"), "{accepted}");
+	run(&["--annotated-only"], "parsers", &[]);
+
+	// LLVM proves a guarded slice, and one beside an index it keeps. Inline hints and the
+	// optimization level both shape the symbol the proof looks up.
+	for release in [&[][..], &["--release"]] {
+		let args = |flag, package| {
+			let cargo = ["--locked", "-p", package, "--lib", "--features", "guard"];
+			[&[flag, "--"], release, &cargo].concat()
+		};
+		let proven = sites(&args("--verbose", "empty"), &[]);
+		for name in ["guarded", "beside", "hinted", "forced", "leaf"] {
+			let note = format!("LLVM proves that {name} cannot panic");
+			assert!(proven.contains(&note), "missing {note}\n{proven}");
+		}
+		// The proof must also compile a workspace dependency's body to fold its panic.
+		sites(&args("--annotated-only", "mixed"), &[]);
+	}
+	let guards = [
+		("slice", "guarded"),
+		("slice", "beside"),
+		("bounds", "hinted"),
+		("bounds", "forced"),
+		("bounds", "leaf"),
+	];
+	run(&["--no-llvm-proof"], "guard", &guards);
+	run(&["--allow-panic"], "guard", &[]);
+	run(&["--annotated-only"], "item", &[]);
 	run(
 		&["--annotated-only", "--no-llvm-proof"],
 		"item",
-		false,
-		&["prefix", "bounds"],
+		&[("bounds", "prefix")],
 	);
-	run(&["--allow-panic"], "guard", true, &[]);
-	let panic_paths = if cfg!(windows) {
-		["decode", "lib.rs:38:?", "first", "lib.rs:43:?"]
-	} else {
-		["decode", "lib.rs:38:2", "first", "lib.rs:43:2"]
-	};
-	run(&["--annotated-only"], "panics", false, &panic_paths);
-	check(
-		&[
-			"--",
-			"--release",
-			"--locked",
-			"-p",
-			"empty",
-			"--lib",
-			"--features",
-			"panics",
-		],
-		false,
-		&["divide` reaches 1 surviving trap: 1 div-by-zero"],
-	);
-	for flags in [&[][..], &["--no-llvm-proof"]] {
-		let overflow_location = if flags.is_empty() && cfg!(windows) {
-			"lib.rs:48:?"
-		} else {
-			"lib.rs:48:2"
-		};
-		let report = run(
-			flags,
-			"panics",
-			false,
-			&[
-				"decode",
-				"overflow",
-				"unwrap",
-				overflow_location,
-				"lib.rs:53:",
-				"divide",
-				"explicit",
-				"callback",
-				"unverified indirect",
-				"deferred",
-				"capacity",
-				"expect",
-				"via_helper",
-				"returned_pointer` reaches",
-				"returned_item` reaches",
-				"mapped_item` reaches",
-				"callback_table` reaches",
-				"vtable_table` reaches",
-				"unwrap/expect",
-				"alloc-capacity",
-				"slice",
-				"div-by-zero",
-				"explicit-panic",
-			],
-		);
-		let label = if flags.is_empty() { "surviving" } else { "MIR" };
-		assert!(
-			report.contains(&format!(
-				"several` reaches 5 {label} traps: 2 bounds, 1 overflow, 1 div-by-zero, 1 explicit-panic"
-			)),
-			"{report}"
-		);
-		assert!(
-			report.contains(&format!("alternatives` reaches 2 {label} traps: 2 explicit-panic")),
-			"{report}"
-		);
-		assert!(
-			report.contains(&format!("overflow` reaches 1 {label} trap: 1 overflow")),
-			"{report}"
-		);
-		assert!(
-			report.contains(&format!("divide` reaches 1 {label} trap: 1 div-by-zero")),
-			"{report}"
-		);
-		for (root, expected) in [
-			("pair", format!("2 {label} traps: 2 unwrap/expect")),
-			("strict", format!("1 {label} trap: 1 overflow")),
-			// is_char_boundary also indexes a byte until LLVM folds its guard.
-			(
-				"string",
-				if flags.is_empty() {
-					"1 surviving trap: 1 slice"
-				} else {
-					"2 MIR traps: 1 bounds, 1 slice"
-				}
-				.into(),
-			),
-			("generated", format!("1 {label} trap: 1 overflow")),
-			("comparisons", format!("2 {label} traps: 2 explicit-panic")),
-		] {
-			assert!(report.contains(&format!("{root}` reaches {expected}")), "{report}");
-		}
-		if !flags.is_empty() {
-			let boundary = report
-				.lines()
-				.find(|line| line.contains("is_char_boundary ->") && line.contains("MIR bounds"))
-				.unwrap();
-			assert!(
-				boundary.split_once("is_char_boundary ->").unwrap().1.contains(".rs:"),
-				"{boundary}"
-			);
-		}
-		let partial = if flags.is_empty() {
-			"1 surviving trap"
-		} else {
-			"2 MIR traps"
-		};
-		assert!(report.contains(&format!("partial` reaches {partial}")), "{report}");
+
+	let mut panics = vec![
+		("bounds", "first"),
+		("bounds", "helper"),
+		("bounds", "partial"),
+		("bounds", "partial"),
+		("bounds", "several"),
+		("bounds", "several"),
+		("capacity", "capacity"),
+		("division", "divide"),
+		("division", "several"),
+		("explicit", "alternatives"),
+		("explicit", "alternatives"),
+		("explicit", "comparisons"),
+		("explicit", "comparisons"),
+		("explicit", "deferred"),
+		("explicit", "explicit"),
+		("explicit", "several"),
+		("overflow", "generated"),
+		("overflow", "overflow"),
+		("overflow", "several"),
+		("overflow", "strict"),
+		("slice", "sliced"),
+		("slice", "string"),
+		("unproven", "callback"),
+		("unwrap", "expect"),
+		("unwrap", "pair"),
+		("unwrap", "pair"),
+		("unwrap", "unwrap"),
+	];
+	let report = run(&["--allow-impure"], "panics", &panics);
+	for text in [
+		"lib.rs:",
+		"use `checked_add`",
+		"through `std::option::Option::<T>::unwrap`",
+	] {
+		assert!(report.contains(text), "missing {text}\n{report}");
 	}
+	// LLVM folds is_char_boundary's index and chunks' assertion on a constant.
+	panics.extend([("bounds", "string"), ("explicit", "mapped_item")]);
+	run(&["--allow-impure", "--no-llvm-proof"], "panics", &panics);
+	// The release profile checks no overflow.
+	let release = [
+		"--allow-impure",
+		"--",
+		"--release",
+		"--locked",
+		"-p",
+		"empty",
+		"--lib",
+		"--features",
+		"panics",
+	];
+	let release = reports(&check(&release, false, &[]));
+	assert!(
+		release
+			.iter()
+			.any(|(lint, name)| lint == "division" && name == "divide")
+	);
+	assert!(!release.iter().any(|(_, name)| name == "overflow"), "{release:?}");
 }
 
 #[test]
@@ -550,8 +660,8 @@ fn trust_follows_definitions() {
 				"trusting own::round",
 			],
 		);
-		assert!(!report.contains("round` reaches"), "{report}");
-		assert!(!report.contains("std_math` reaches"), "{report}");
+		assert!(!report.contains("round` "), "{report}");
+		assert!(!report.contains("std_math` "), "{report}");
 		#[cfg(target_os = "linux")]
 		assert!(report.contains("foreign import `syscall`"), "{report}");
 	}
@@ -571,30 +681,23 @@ fn allocator_paths() {
 		)
 	};
 	run(&[], "heap", true, &[]);
-	run(&["--no-llvm-proof"], "heap", false, &["guarded` reaches", "slice"]);
-	let growth = run(
-		&[],
-		"growth",
-		false,
-		&[
-			"reserve` reaches 1 MIR trap: 1 alloc-capacity",
-			"push` reaches 1 MIR trap: 1 alloc-capacity",
-		],
+	sites(
+		&library(&["--no-llvm-proof"], "empty", "heap"),
+		&[("bounds", "heap::guarded"), ("slice", "heap::guarded")],
 	);
-	for root in ["release", "boxed", "try_reserve", "guarded"] {
-		assert!(!growth.contains(&format!("heap::{root}` reaches")), "{growth}");
-	}
+	let growth = [("capacity", "heap::reserve"), ("capacity", "heap::push")];
+	sites(&library(&[], "empty", "growth"), &growth);
 	run(&[], "allocator", true, &[]);
-	for (feature, flag, reason) in [
-		("allocator/panics", "--allow-impure", "explicit-panic"),
-		("allocator/clock", "--allow-panic", "foreign import"),
+	for (feature, flag, verb) in [
+		("allocator/panics", "--allow-impure", "may panic: an explicit"),
+		("allocator/clock", "--allow-panic", "reaches foreign import"),
 	] {
 		let report = run(
 			&[flag],
 			&format!("allocator,{feature}"),
 			false,
-			&["heap::boxed` reaches", "heap::try_reserve` reaches", reason],
+			&[&format!("heap::boxed` {verb}"), &format!("heap::try_reserve` {verb}")],
 		);
-		assert!(!report.contains("heap::release` reaches"), "{report}");
+		assert!(!report.contains("heap::release` "), "{report}");
 	}
 }

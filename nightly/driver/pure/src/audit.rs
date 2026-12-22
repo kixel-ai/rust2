@@ -1,5 +1,6 @@
 //! rustc strips lint levels from rmeta. Preserve only audited function boundaries
 //! as tool attributes so a caller sees the same boundary as the defining crate.
+use crate::lints::{self, Kind};
 use rustc_attr_ir::{AttrArgs, AttrItem, AttrPath, Attribute, find_attr, lint::LintCheckKind};
 use rustc_hir::def::DefKind;
 use rustc_hir::{AttributeMap, ItemLocalId, OwnerId};
@@ -31,7 +32,11 @@ impl Effect {
 pub(super) struct Encode;
 impl rustc_driver::Callbacks for Encode {
 	fn config(&mut self, config: &mut rustc_interface::interface::Config) {
-		config.override_queries = Some(|_, providers| providers.queries.hir_attr_map = attributes);
+		config.register_lints = Some(Box::new(|_, store| lints::register(store)));
+		config.override_queries = Some(|_, providers| {
+			providers.queries.hir_attr_map = attributes;
+			lints::install(providers);
+		});
 	}
 }
 
@@ -49,9 +54,30 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 					continue;
 				}
 				let span = lint.attr_span;
-				let effect = match lint.lint_name.name.as_str() {
+				let name = lint.lint_name.name.as_str();
+				let reason = lint.reason.filter(|s| !s.as_str().trim().is_empty());
+				let kind = Kind::named(name);
+				if kind.is_some() || name == "panic" {
+					// Lint levels reach any code, but only the function an import declares
+					// crosses crates here. See `lints::install` for the rest.
+					if matches!(lint.kind, LintCheckKind::Allow | LintCheckKind::Expect) {
+						match reason {
+							Some(reason) if matches!(kind, None | Some(Kind::Unproven)) => {
+								if tcx.is_foreign_item(owner.def_id) {
+									audits.push((Effect::Panic, span, reason));
+								}
+							}
+							Some(_) => {}
+							None => {
+								let text = format!("accepting rust_pure::{name} requires a nonempty reason");
+								tcx.dcx().span_err(span, text);
+							}
+						}
+					}
+					continue;
+				}
+				let effect = match name {
 					"impure" => Effect::Impure,
-					"panic" => Effect::Panic,
 					"alloc" => Effect::Alloc,
 					"lock" => Effect::Lock,
 					"linear" => Effect::Linear,
@@ -69,7 +95,7 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 				{
 					tcx.dcx()
 						.span_err(span, format!("allow({name}) requires a function body"));
-				} else if let Some(reason) = lint.reason.filter(|s| !s.as_str().trim().is_empty()) {
+				} else if let Some(reason) = reason {
 					audits.push((effect, span, reason));
 				} else {
 					tcx.dcx()
@@ -85,8 +111,7 @@ pub(crate) fn attributes<'tcx>(tcx: TyCtxt<'tcx>, owner: OwnerId) -> &'tcx Attri
 			if prefix.as_str() != "rust_pure" {
 				continue;
 			}
-			if !matches!(rest, [name] if matches!(name.as_str(), "pure" | "no_panic" | "no_alloc" | "no_lock" | "linear"))
-			{
+			if !matches!(rest, [name] if matches!(name.as_str(), "pure" | "no_alloc" | "no_lock" | "linear")) {
 				tcx.dcx().span_err(tool.span, "unknown rust_pure attribute");
 			} else if rest[0].as_str() == "linear" {
 				if local != ItemLocalId::ZERO

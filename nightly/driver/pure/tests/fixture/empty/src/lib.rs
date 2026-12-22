@@ -15,7 +15,7 @@ impl Misplaced {}
 pub fn misspelled() {}
 
 #[cfg(feature = "parsers")]
-#[cfg_attr(rust_pure, rust_pure::no_panic)]
+#[cfg_attr(rust_pure, deny(rust_pure::panic))]
 pub fn checked(bytes: &[u8], shift: u32) -> Option<u32> {
 	let (prefix, _) = bytes.split_at_checked(4)?;
 	u32::from(*prefix.get(1)?).checked_shl(shift)
@@ -32,8 +32,16 @@ pub fn guarded(bytes: &[u8]) -> Option<&[u8]> {
 	if bytes.len() >= 4 { Some(&bytes[..4]) } else { None }
 }
 
+/// LLVM clears the slice beside an index that stays.
+#[cfg(feature = "guard")]
+pub fn beside(bytes: &[u8], at: usize) -> Option<(&[u8], u8)> {
+	#[cfg_attr(rust_pure, expect(rust_pure::bounds, reason = "the caller checks at"))]
+	let byte = bytes[at];
+	if bytes.len() >= 4 { Some((&bytes[..4], byte)) } else { None }
+}
+
 #[cfg(feature = "panics")]
-#[cfg_attr(rust_pure, rust_pure::no_panic)]
+#[cfg_attr(rust_pure, deny(rust_pure::panic))]
 pub fn decode(bytes: &[u8]) -> u8 {
 	first(bytes)
 }
@@ -54,7 +62,7 @@ pub fn unwrap(value: Option<u8>) -> u8 {
 }
 
 #[cfg(feature = "item")]
-#[cfg_attr(rust_pure, rust_pure::no_panic)]
+#[cfg_attr(rust_pure, deny(rust_pure::panic))]
 pub fn prefix(bytes: &[u8]) -> Option<u8> {
 	if bytes.is_empty() { None } else { Some(bytes[0]) }
 }
@@ -74,8 +82,8 @@ pub fn callback(f: fn()) {
 	f()
 }
 
-#[cfg_attr(all(rust_pure, feature = "invalid"), rust_pure::no_panic(llvm))]
-pub fn invalid_proof() {}
+#[cfg_attr(all(rust_pure, feature = "invalid"), rust_pure::no_panic)]
+pub fn removed() {}
 
 #[cfg_attr(all(rust_pure, feature = "invalid"), allow(rust_pure::panic))]
 pub fn invalid_audit() {}
@@ -210,8 +218,14 @@ pub fn comparisons(a: u8, b: u8) {
 	assert_eq!(b, 4);
 }
 
+#[cfg(feature = "levels")]
+pub mod levels;
 #[cfg(feature = "linear")]
 pub mod linear;
+#[cfg(feature = "promises")]
+pub mod promises;
+#[cfg(feature = "unfulfilled")]
+pub mod unfulfilled;
 
 #[cfg(feature = "invalid")]
 pub trait Sink {

@@ -6,10 +6,13 @@ extern crate rustc_ast;
 extern crate rustc_attr_ir;
 extern crate rustc_data_structures;
 extern crate rustc_driver;
+extern crate rustc_errors;
 extern crate rustc_hir;
 extern crate rustc_index;
 extern crate rustc_infer;
 extern crate rustc_interface;
+extern crate rustc_lint;
+extern crate rustc_lint_defs;
 extern crate rustc_middle;
 extern crate rustc_mir_dataflow;
 extern crate rustc_mir_transform;
@@ -19,6 +22,7 @@ extern crate rustc_trait_selection;
 
 mod audit;
 mod linear;
+mod lints;
 mod proof;
 mod roots;
 mod verify;
@@ -33,12 +37,17 @@ use rustc_span::Symbol;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::process::ExitCode;
 
-const EFFECTS: [(Effect, &str, &str); 4] = [
-	(Effect::Impure, "--allow-impure", "pure"),
-	(Effect::Panic, "--allow-panic", "no_panic"),
-	(Effect::Alloc, "--deny-alloc", "no_alloc"),
-	(Effect::Lock, "--deny-lock", "no_lock"),
+/// Each check with its flag, and the attribute that selects it. Lint levels select the panic check.
+const EFFECTS: [(Effect, &str, Option<&str>); 4] = [
+	(Effect::Impure, "--allow-impure", Some("pure")),
+	(Effect::Panic, "--allow-panic", None),
+	(Effect::Alloc, "--deny-alloc", Some("no_alloc")),
+	(Effect::Lock, "--deny-lock", Some("no_lock")),
 ];
+
+/// The codes of the notes that tell the CLI what a crate's check found to do.
+const CHECKED: &str = "rust_pure::checked";
+const EMPTY: &str = "rust_pure::empty";
 
 const TOOL: &str = "rust2-pure";
 const KEY: &str = "RUST2_PURE";
@@ -184,9 +193,10 @@ fn run(mut args: &[String]) -> Result<(), String> {
 		let msg: serde_json::Value = serde_json::from_slice(line).map_err(|e| format!("reading Cargo output: {e}"))?;
 		if msg["reason"] == "compiler-message" {
 			let diag = &msg["message"];
-			if diag["message"] == "rust2-pure: checked roots" {
+			let code = &diag["code"]["code"];
+			if code == CHECKED {
 				found = true;
-			} else if diag["message"] == "rust2-pure: empty crate" {
+			} else if code == EMPTY {
 				inspected = true;
 			} else if let Some(rendered) = diag["rendered"].as_str() {
 				eprint!("{rendered}");
@@ -227,9 +237,11 @@ impl Callbacks for Check {
 		// match the LLVM proof compilation to find each root there by name.
 		config.opts.cg.link_dead_code = Some(true);
 		config.opts.unstable_opts.cross_crate_inline_threshold = InliningThreshold::Never;
+		config.register_lints = Some(Box::new(|_, store| lints::register(store)));
 		config.override_queries = Some(|_, providers| {
 			reach::configure_queries(providers);
 			providers.queries.hir_attr_map = audit::attributes;
+			lints::install(providers);
 			linear::install(providers);
 		});
 	}
@@ -243,21 +255,24 @@ impl Callbacks for Check {
 	}
 	fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
 		let mut found = linear::finish(tcx, self);
+		lints::validate(tcx);
 		if self.primary {
 			for (effect, flag, attribute) in EFFECTS {
 				let annotated = self.key.contains("--annotated-only") || !public(effect, self.key.contains(flag));
-				let roots = roots::collect(tcx, annotated, attribute);
-				if !roots.is_empty() {
-					found = true;
+				let roots = roots::collect(tcx, annotated, |id| match attribute {
+					Some(attribute) => roots::attributed(tcx, id, attribute),
+					None => lints::asked(tcx, id),
+				});
+				found |= !roots.is_empty();
+				// The panic check also answers for an `expect` outside any root.
+				if !roots.is_empty() || effect == Effect::Panic {
 					verify::check(tcx, roots, effect, self);
 				}
 			}
-
-			tcx.dcx().note(if found {
-				"rust2-pure: checked roots"
-			} else {
-				"rust2-pure: empty crate"
-			});
+			let code = if found { CHECKED } else { EMPTY };
+			let mut note = tcx.dcx().struct_note("rust2-pure: checked");
+			note.is_lint(code.into(), false, None);
+			note.emit();
 		}
 		Compilation::Continue
 	}

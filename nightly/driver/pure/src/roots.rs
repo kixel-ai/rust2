@@ -7,13 +7,23 @@ use rustc_middle::middle::privacy::Level;
 use rustc_middle::ty::{self, CallerBoundsIterator, GenericArgs, Instance, TyCtxt, TypeVisitableExt, TypingEnv};
 use rustc_span::{
 	Span, Symbol,
-	def_id::{DefId, LOCAL_CRATE},
+	def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE, LocalDefId},
 	kw,
 };
 use rustc_trait_selection::traits::ObligationCtxt;
 use std::collections::VecDeque;
 
-pub(crate) type Roots<'tcx> = FxIndexMap<Node<'tcx>, Vec<(String, Span)>>;
+/// How one path reaches a root.
+pub(crate) struct Path {
+	pub name: String,
+	pub span: Span,
+	/// The item of this crate that exposes the root.
+	pub owner: LocalDefId,
+	/// Reached by the public API, rather than selected in the source.
+	pub public: bool,
+}
+
+pub(crate) type Roots<'tcx> = FxIndexMap<Node<'tcx>, Vec<Path>>;
 
 fn function<'tcx>(tcx: TyCtxt<'tcx>, id: DefId, parent: GenericArgs<'tcx>) -> Node<'tcx> {
 	let identity = GenericArgs::identity_for_item(tcx, id);
@@ -35,56 +45,92 @@ fn function<'tcx>(tcx: TyCtxt<'tcx>, id: DefId, parent: GenericArgs<'tcx>) -> No
 	Node::Generic(instance, TypingEnv::new(params, ty::TypingMode::PostAnalysis))
 }
 
-pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, annotated: bool, attribute: &str) -> Roots<'tcx> {
+/// Select the items that `selects` names, and the public API unless `annotated`.
+pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, annotated: bool, selects: impl Fn(LocalDefId) -> bool) -> Roots<'tcx> {
 	let mut roots = Roots::default();
-	let mut add = |node, name, span| {
-		roots.entry(node).or_default().push((name, span));
+	let public = !annotated;
+	let mut add = |node: Node<'tcx>, name, span, owner| {
+		// The loop below selects this crate's own items.
+		if !public && (node.def_id().is_local() || !selects(owner)) {
+			return;
+		}
+		roots.entry(node).or_default().push(Path {
+			name,
+			span,
+			owner,
+			public,
+		});
 	};
 	let entry = tcx.entry_fn(());
-	if !annotated {
-		if let Some((id, _)) = entry {
-			add(
-				function(tcx, id, GenericArgs::empty()),
-				tcx.def_path_str(id),
-				tcx.def_span(id),
-			);
-		} else {
-			exports(tcx, &mut add);
-		}
+	if let Some((id, _)) = entry {
+		add(
+			function(tcx, id, GenericArgs::empty()),
+			tcx.def_path_str(id),
+			tcx.def_span(id),
+			id.expect_local(),
+		);
+	} else {
+		exports(tcx, &mut add);
 	}
 	// Attributes can select private functions, including all methods in an impl.
 	// Effective visibility additionally finds trait implementations with no named path.
-	let path = [Symbol::intern("rust_pure"), Symbol::intern(attribute)];
-	for local in tcx.hir_crate_items(()).definitions() {
-		let id = local.to_def_id();
+	for owner in tcx.hir_crate_items(()).definitions() {
+		let id = owner.to_def_id();
+		let mut hold = |node| {
+			let (name, span) = (tcx.def_path_str(id), tcx.def_span(id));
+			roots.entry(node).or_default().push(Path {
+				name,
+				span,
+				owner,
+				public: false,
+			});
+		};
+		match tcx.def_kind(id) {
+			DefKind::Static { .. } if selects(owner) => hold(Node::Static(id)),
+			// A generic constant has no value until code uses it.
+			DefKind::Const | DefKind::AssocConst
+				if !tcx.generics_of(id).requires_monomorphization(tcx) && selects(owner) =>
+			{
+				if let Ok(value) = tcx.const_eval_poly(id) {
+					reach::constant(tcx, value, hold);
+				}
+			}
+			_ => {}
+		}
 		if !matches!(tcx.def_kind(id), DefKind::Fn | DefKind::AssocFn) || !tcx.is_mir_available(id) {
 			continue;
 		}
-		let mut selected = false;
-		let mut owner = Some(id);
-		while let Some(item) = owner {
-			if tcx.tool_attrs(item, &path).next().is_some() {
-				selected = true;
-				break;
+		let public = !annotated
+			&& entry.is_none()
+			&& tcx
+				.effective_visibilities(())
+				.is_public_at_level(owner, Level::ReachableThroughImplTrait);
+		if public || selects(owner) {
+			let node = function(tcx, id, GenericArgs::empty());
+			let (name, span) = (tcx.def_path_str(id), tcx.def_span(id));
+			let paths = roots.entry(node).or_default();
+			// A constant that holds a function does not make it public.
+			if paths.iter().all(|path| public && !path.public) {
+				paths.push(Path {
+					name,
+					span,
+					owner,
+					public,
+				});
 			}
-			owner = tcx.opt_parent(item);
-		}
-		if selected
-			|| (!annotated
-				&& entry.is_none()
-				&& tcx
-					.effective_visibilities(())
-					.is_public_at_level(local, Level::ReachableThroughImplTrait))
-		{
-			roots
-				.entry(function(tcx, id, GenericArgs::empty()))
-				.or_insert_with(|| vec![(tcx.def_path_str(id), tcx.def_span(id))]);
 		}
 	}
 	roots
 }
 
-fn exports<'tcx>(tcx: TyCtxt<'tcx>, add: &mut impl FnMut(Node<'tcx>, String, Span)) {
+/// Whether `rust_pure::{attribute}` is on `id` or an item it is in.
+pub(crate) fn attributed(tcx: TyCtxt<'_>, id: LocalDefId, attribute: &str) -> bool {
+	let path = [Symbol::intern("rust_pure"), Symbol::intern(attribute)];
+	std::iter::successors(Some(id.to_def_id()), |&item| tcx.opt_parent(item))
+		.any(|item| tcx.tool_attrs(item, &path).next().is_some())
+}
+
+fn exports<'tcx>(tcx: TyCtxt<'tcx>, add: &mut impl FnMut(Node<'tcx>, String, Span, LocalDefId)) {
 	let traits = std::cell::OnceCell::new();
 	let root = LOCAL_CRATE.as_def_id();
 	let mut queue = VecDeque::from([(root, tcx.crate_name(LOCAL_CRATE).to_string(), None)]);
@@ -101,14 +147,15 @@ fn exports<'tcx>(tcx: TyCtxt<'tcx>, add: &mut impl FnMut(Node<'tcx>, String, Spa
 				continue;
 			}
 			let name = format!("{prefix}::{}", child.ident);
-			let via = via.or_else(|| child.reexport_chain.first()?.id().map(|id| tcx.def_span(id)));
-			let span = via.unwrap_or(child.ident.span);
+			let via = via.or_else(|| child.reexport_chain.first()?.id()?.as_local());
+			let span = via.map_or(child.ident.span, |via| tcx.def_span(via));
+			let owner = via.or(id.as_local()).unwrap_or(CRATE_DEF_ID);
 			match kind {
 				DefKind::Mod => queue.push_back((id, name, via)),
-				DefKind::Fn => add(function(tcx, id, GenericArgs::empty()), name, span),
-				DefKind::Static { .. } => add(Node::Static(id), name, span),
+				DefKind::Fn => add(function(tcx, id, GenericArgs::empty()), name, span, owner),
+				DefKind::Static { .. } => add(Node::Static(id), name, span, owner),
 				DefKind::Const => match tcx.const_eval_poly(id) {
-					Ok(value) => reach::constant(tcx, value, |node| add(node, name.clone(), span)),
+					Ok(value) => reach::constant(tcx, value, |node| add(node, name.clone(), span, owner)),
 					Err(err) => err.emit_note(tcx),
 				},
 				DefKind::Trait => {
@@ -116,7 +163,8 @@ fn exports<'tcx>(tcx: TyCtxt<'tcx>, add: &mut impl FnMut(Node<'tcx>, String, Spa
 						add(
 							function(tcx, method.def_id, GenericArgs::empty()),
 							format!("{name}::{}", method.name()),
-							via.unwrap_or_else(|| tcx.def_span(method.def_id)),
+							tcx.def_span(via.map_or(method.def_id, LocalDefId::to_def_id)),
+							owner,
 						);
 					}
 				}
@@ -149,7 +197,7 @@ fn exports<'tcx>(tcx: TyCtxt<'tcx>, add: &mut impl FnMut(Node<'tcx>, String, Spa
 							if let Node::Fn(instance) | Node::Generic(instance, _) = node
 								&& !tcx.instantiate_and_check_impossible_clauses((method.def_id, instance.args))
 							{
-								add(node, format!("{name}::{}", method.name()), span);
+								add(node, format!("{name}::{}", method.name()), span, owner);
 							}
 						};
 						for method in tcx.associated_items(imp).in_definition_order() {

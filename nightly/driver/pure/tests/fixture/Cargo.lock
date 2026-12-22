@@ -57,3 +57,7 @@ version = "0.0.0"
 dependencies = [
  "good",
 ]
+
+[[package]]
+name = "strict"
+version = "0.0.0"
