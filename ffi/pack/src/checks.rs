@@ -113,6 +113,9 @@ pub fn same(first: &Path, second: &Path) -> Result<()> {
 			if name.ends_with(".zip") || name.ends_with(".whl") || name.ends_with(".jar") || name.ends_with(".aar") {
 				details.extend(zip_diff(left, right)?);
 			}
+			if name.ends_with(".a") {
+				details.extend(ar_diff(&fs::read(left)?, &fs::read(right)?));
+			}
 			if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
 				details.extend(tar_diff(left, right)?);
 			}
@@ -171,9 +174,11 @@ fn ar_diff(first: &[u8], second: &[u8]) -> Vec<String> {
 			return out;
 		}
 		let mut offset = 8usize;
+		let mut long_names = &[][..];
 		while offset + 60 <= data.len() {
 			let field = |a, b| String::from_utf8_lossy(&data[offset + a..offset + b]).trim().to_owned();
-			let mut name = field(0, 16).trim_end_matches('/').to_owned();
+			let raw_name = field(0, 16);
+			let mut name = raw_name.trim_end_matches('/').to_owned();
 			let date = field(16, 28);
 			let uid = field(28, 34);
 			let gid = field(34, 40);
@@ -186,7 +191,37 @@ fn ar_diff(first: &[u8], second: &[u8]) -> Vec<String> {
 			if end > data.len() {
 				break;
 			}
-			if name != "//" && name != "/" && name != "/SYM64/" {
+			if name == "//" {
+				long_names = &data[start..end];
+			} else if let Some(length) = name.strip_prefix("#1/").and_then(|n| n.parse::<usize>().ok()) {
+				if start + length > end {
+					break;
+				}
+				name = String::from_utf8_lossy(&data[start..start + length])
+					.trim_end_matches('\0')
+					.to_owned();
+				let content_start = start + length;
+				while out.contains_key(&name) {
+					name.push('\'');
+				}
+				out.insert(name, (data[content_start..end].to_vec(), date, uid, gid, mode));
+			} else if let Some(index) = name.strip_prefix('/').and_then(|n| n.parse::<usize>().ok()) {
+				if index >= long_names.len() {
+					break;
+				}
+				let tail = &long_names[index..];
+				let end_name = tail
+					.iter()
+					.position(|byte| *byte == 0 || *byte == b'\n')
+					.unwrap_or(tail.len());
+				name = String::from_utf8_lossy(&tail[..end_name])
+					.trim_end_matches('/')
+					.to_owned();
+				while out.contains_key(&name) {
+					name.push('\'');
+				}
+				out.insert(name, (data[start..end].to_vec(), date, uid, gid, mode));
+			} else if name != "/" && name != "/SYM64/" {
 				while out.contains_key(&name) {
 					name.push('\'');
 				}
@@ -265,11 +300,19 @@ fn tar_diff(first: &Path, second: &Path) -> Result<Vec<String>> {
 		.chain(b.keys())
 		.cloned()
 		.collect::<std::collections::BTreeSet<_>>();
-	Ok(names
-		.into_iter()
-		.filter(|name| a.get(name) != b.get(name))
-		.map(|name| format!("  {name}: tar member differs"))
-		.collect())
+	let mut out = Vec::new();
+	for name in names {
+		if a.get(&name) == b.get(&name) {
+			continue;
+		}
+		out.push(format!("  {name}: tar member differs"));
+		if name.ends_with(".a")
+			&& let (Some(left), Some(right)) = (a.get(&name), b.get(&name))
+		{
+			out.extend(ar_diff(left, right));
+		}
+	}
+	Ok(out)
 }
 
 fn files(root: &Path) -> Result<BTreeMap<String, PathBuf>> {
