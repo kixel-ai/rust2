@@ -262,11 +262,11 @@ let
           pkgs.sqlite
           pkgs.zstd
         ];
+        # std's panic locations name the toolchain's rust-src, which would keep the whole
+        # toolchain in the closure.
+        RUSTFLAGS = "--remap-path-prefix=${toolchain}=/rust";
+        disallowedRequisites = [ toolchain ];
         doCheck = false;
-        postInstall = ''
-          mkdir -p $out/libexec
-          ln -s ${vm}/bin/rust2-vm $out/libexec/rust2-vm
-        '';
       };
   rust2-ffi =
     (pkgs.makeRustPlatform {

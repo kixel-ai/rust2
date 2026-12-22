@@ -15,9 +15,9 @@
 
 ## MIR library tests
 
-The flake's `vango` package includes its paired `rust2-vm` under `libexec`. The `vm` package exposes the same driver separately. The first run builds the host test sysroot offline from the pinned nightly and caches it. Run `vango test --mir --no-cache` without a daemon.
+The flake's `vango` package carries no Rust toolchain. Add the flake's `vm` package, which brings `rust2-vm` and its pinned nightly, to `PATH` for `vango test --mir`. The first run builds the host test sysroot offline from the pinned nightly and caches it. Run `vango test --mir --no-cache` without a daemon.
 
-Set `VANGO_VM` to an executable path to override the pairing. Otherwise Vango checks `../libexec/rust2-vm` relative to its executable, then a sibling, then `PATH`. Upgrade both tools together if the protocol or compiler differs.
+Set `VANGO_VM` to an executable path to choose the driver. Otherwise Vango checks `../libexec/rust2-vm` relative to its executable, then a sibling, then `PATH`. Upgrade both tools together if the protocol or compiler differs.
 
 Vango resolves the test workspace without calling Cargo, builds host tools natively, and compiles target dependencies to MIR-bearing metadata. Only enabled library unit tests with the standard harness run. Select packages with `-p` to exclude proc-macro and custom-harness suites. Use native `vango test` for integration tests, doctests, custom harnesses and threaded tests.
 
