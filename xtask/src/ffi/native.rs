@@ -21,6 +21,18 @@ const LIB: &str = if cfg!(windows) {
 	"libmoq.so"
 };
 
+/// How GCC and Clang compile `moq.cpp`.
+pub const CXXFLAGS: &[&str] = &[
+	"-std=c++23",
+	"-fno-exceptions",
+	"-fno-rtti",
+	"-pedantic",
+	"-Wall",
+	"-Wextra",
+	"-Wshadow",
+	"-Werror",
+];
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Caller {
 	All,
@@ -195,22 +207,11 @@ impl Program {
 			.arg(build.join("release/moq.lib"))
 			.args(native.split_whitespace());
 		} else {
-			cmd.args([
-				"-std=c++23",
-				"-fno-exceptions",
-				"-fno-rtti",
-				"-pedantic",
-				"-Wall",
-				"-Wextra",
-				"-Wshadow",
-				"-Werror",
-				"-I",
-				"target/export/moq/include",
-				"moq/moq.cpp",
-			])
-			.arg(build.join("release/libmoq.a"))
-			.args(native.split_whitespace())
-			.args(["-o", "target/moq-cpp-test"]);
+			cmd.args(CXXFLAGS)
+				.args(["-I", "target/export/moq/include", "moq/moq.cpp"])
+				.arg(build.join("release/libmoq.a"))
+				.args(native.split_whitespace())
+				.args(["-o", "target/moq-cpp-test"]);
 		}
 		run(&mut cmd)?;
 		run(&mut command(repo, dir.join("target").join(exe("moq-cpp-test")))?)

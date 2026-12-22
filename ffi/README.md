@@ -1044,8 +1044,8 @@ operations carry what the executor needs of its library's threads.
   a call taking one checks nothing. Each is made by `try_from`, a `std::optional` that is
   empty for a value Rust cannot hold, or of a constant by an implicit constructor the
   compiler runs, so `api::same_string("é")` checks nothing at run time and an invalid
-  constant does not compile. MSVC (`cl`, not `clang-cl`) refuses some valid constants
-  too, so there an invalid one aborts as it is made, as does an invalid value that is no
+  constant does not compile. GCC 13 and MSVC (`cl`, not `clang-cl`) refuse some valid
+  constants too, so there an invalid one aborts as it is made, as does an invalid value that is no
   constant, which only `try_from` takes elsewhere. Text is a `str`, owning its bytes as a `buf` does, or a
   `str_view` lending them as a `view` does: `str_view::try_from(bytes)` copies nothing, and
   `str::try_from(std::move(buf))` keeps the `buf`'s. A path is a `path` or a `path_view`,
@@ -1055,8 +1055,6 @@ operations carry what the executor needs of its library's threads.
   `try_from(secs, nanos)` is empty from 1,000,000,000 nanoseconds on. `try_from` of an
   integer takes any other, never narrowing it first. A constant's bytes are all it holds, a
   NUL among them too. `static_str` is made as `str` is, or of a `str`, unchecked.
-  A constant does not reach one through `std::optional`'s own constructor on GCC 13, so name
-  its type there, as in `std::optional<api::str>(api::str("x"))`.
 - **Borrowed values** use move-only owners in the export's `values` namespace.
   For example, `api::values::Label label(native);` copies a record into stable Rust
   storage. A conversion holding handles requires an rvalue and consumes the handles.
@@ -2661,7 +2659,7 @@ per environment. The contract covers the generated modules, the
 ```bash
 just ffi test     # export the fixtures, build them, and drive api from C, C++, Kotlin, Python, Swift, Go, and TypeScript on Node, Deno, and Bun
 just ffi moq      # export moq's crates at the pinned revision, build them, and run moq/moq.c, moq/moq.cpp, moq/moq.kt, moq/moq.py, moq/moq.swift, moq/moq.go, and moq/moq.ts through Node's addon
-just ffi moq-c    # CI's host-only debug export in target/check/moq, running moq/moq.c
+just ffi moq-c    # CI's host-only debug export in target/check/moq, running moq/moq.c and, on Linux, compiling moq/moq.cpp with GCC 13
 just ffi moq-cpp  # build the release static library with the default C ABI and run moq/moq.cpp
 just ffi moq-swift  # use the same release static build as moq-cpp and run moq/moq.swift
 just ffi moq-node  # the full export, running only moq/moq.ts through the Node binding's addon on Node, Deno, and Bun
