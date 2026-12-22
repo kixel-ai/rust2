@@ -679,13 +679,13 @@ int checks() {
 		static constexpr api::str literal = "literal";
 		api::str copy = literal;
 		check(copy.data() == literal.data() && std::move(copy).into_bytes().str() == "literal", "a literal is held in place");
-#if defined(_MSC_VER) && !defined(__clang__)
-		// `std::optional`'s own constructor passes a constant on, which MSVC 14.52 refuses of a
-		// `consteval` one, as GCC 13 does.
+		// `std::optional`'s own constructor passes a constant on, which MSVC 14.52 and GCC 13
+		// refuse of a `consteval` one.
 		constexpr auto given = [](std::optional<api::str_input> text) { return text.has_value(); };
 		std::optional<api::str> wrapped = "wrapped";
 		std::optional<api::non_zero<std::uint8_t>> one = 1;
 		check(given("lent") && wrapped->str() == "wrapped" && one->get() == 1, "a constant makes an optional");
+#ifdef RUST2_FFI_RUNTIME_LITERALS
 		// Its constructor is not `consteval`, so it takes an array that is no literal.
 		const char local[] = "local";
 		api::str owned = local;

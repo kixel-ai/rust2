@@ -5,6 +5,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::both;
+use super::native::CXXFLAGS;
 use crate::project::output;
 use crate::toolchain::{Repo, Toolchain::Nightly, exe, find};
 use crate::{Error, Result, run, show, status};
@@ -14,6 +16,26 @@ use sha2::{Digest, Sha256};
 mod test;
 
 pub fn test(repo: &Repo) -> Result<()> {
+	both(|| cpp_floor(repo), || caller(repo))
+}
+
+/// `moq.cpp` compiles with GCC 13, the oldest GCC the C++ header supports, which the Linux dev
+/// shell's `RUST2_GCC13` names. Optimized, as some of its warnings need.
+fn cpp_floor(repo: &Repo) -> Result<()> {
+	if !cfg!(target_os = "linux") {
+		return Ok(());
+	}
+	let gcc = std::env::var_os("RUST2_GCC13")
+		.ok_or_else(|| Error::msg("RUST2_GCC13 is unset: run this in the dev shell".into()))?;
+	run(repo
+		.command(Nightly, gcc)?
+		.current_dir(repo.root().join("ffi"))
+		.args(CXXFLAGS)
+		.args(["-O2", "-I", "target/check/moq/include", "-c", "moq/moq.cpp"])
+		.args(["-o", "target/moq-cpp-gcc13.o"]))
+}
+
+fn caller(repo: &Repo) -> Result<()> {
 	let dir = repo.root().join("ffi");
 	// Exercise Kotlin glue, with c keeping the functions Kotlin leaves out.
 	let mut build = repo.cargo(Nightly)?;

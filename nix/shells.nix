@@ -134,7 +134,8 @@ rec {
   driver = driverShell [ ];
   ts = driverShell tsTools;
   ffi = driverShell (builtins.attrValues ffiTools);
-  ffi-c = driver;
+  # `just ffi moq-c` compiles moq.cpp too.
+  ffi-c = ffi-cpp;
   ffi-cpp = driverShell [ ffiTools.cpp ];
   ffi-go = driverShell [ ffiTools.go ];
   ffi-kotlin = driverShell [ ffiTools.kotlin ];
