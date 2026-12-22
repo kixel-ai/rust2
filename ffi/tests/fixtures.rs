@@ -6994,6 +6994,268 @@ fn auto_baseline() {
 	}
 }
 
+/// Exports against the committed `api.json` that lose what it proves: each fails at its item,
+/// naming the facts, the target, and the calls down to what broke the proof, while a change
+/// that loses nothing, or a loss already accepted, passes.
+#[test]
+fn lost_facts() {
+	let source = |[locked, looped, checked, dynamic, retyped, eq, drop, deref, extra]: [&str; 9]| {
+		format!(
+			"use std::sync::Mutex;\n\nstatic SHARED: Mutex<()> = Mutex::new(());\n\n\
+			fn wait(n: u64) -> u64 {{\n\tlet _guard = SHARED.lock();\n\tn\n}}\n\n\
+			trait Read {{\n\tfn read(&self) -> u64;\n}}\n\n\
+			impl Read for u64 {{\n\tfn read(&self) -> u64 {{\n\t\t*self\n\t}}\n}}\n\n\
+			pub struct Counter {{\n\tn: u64,\n}}\n\n\
+			impl Counter {{\n\
+			\tpub fn new(n: u64) -> Self {{\n\t\tSelf {{ n }}\n\t}}\n\n\
+			\tpub fn locked(&self) -> u64 {{\n\t\t{locked}\n\t}}\n\n\
+			\tpub fn looped(&self) -> u64 {{\n\t\t{looped}\n\t}}\n\n\
+			\tpub fn checked(&self) -> u64 {{\n\t\t{checked}\n\t}}\n\n\
+			\tpub fn dynamic(&self) -> u64 {{\n\t\t{dynamic}\n\t}}\n\n\
+			\tpub fn retyped(&self) -> {retyped}\n}}\n\n\
+			{eq}\npub struct Part(u64);\n\n\
+			#[derive(PartialEq)]\npub struct Key {{\n\tpart: Part,\n}}\n\n\
+			impl Key {{\n\tpub fn new(n: u64) -> Self {{\n\t\tSelf {{ part: Part(n) }}\n\t}}\n}}\n\n\
+			pub struct Held(u64);\n\nimpl Held {{\n\tpub fn new(n: u64) -> Self {{\n\t\tSelf(n)\n\t}}\n}}\n\n\
+			impl Drop for Held {{\n\tfn drop(&mut self) {{\n\t\t{drop}\n\t}}\n}}\n{extra}\n\
+			pub struct Named {{\n\tpub text: String,\n\tn: u64,\n}}\n\n\
+			impl Named {{\n\tpub fn new(n: u64) -> Self {{\n\t\tSelf {{ text: String::new(), n }}\n\t}}\n}}\n\n\
+			pub struct Outer(Named);\n\nimpl Outer {{\n\tpub fn new(n: u64) -> Self {{\n\t\tSelf(Named::new(n))\n\t}}\n}}\n\n\
+			impl std::ops::Deref for Outer {{\n\ttype Target = Named;\n\n\tfn deref(&self) -> &Named {{\n\t\t{deref}\n\t}}\n}}\n"
+		)
+	};
+	const READ: &str = "self.n";
+	const KEPT: [&str; 9] = [
+		READ,
+		READ,
+		READ,
+		READ,
+		"u64 {\n\t\tself.n\n\t}",
+		"#[derive(PartialEq)]",
+		"self.0 = 0;",
+		"&self.0",
+		"\npub fn gained(n: u64) -> u64 {\n\twait(n)\n}\n",
+	];
+	const CUSTOM: &str = "\n#[global_allocator]\nstatic CUSTOM: std::alloc::System = std::alloc::System;\n";
+	// Two targets, so a loss on one names it alone.
+	let targets = [WASM, host()];
+	let committed = scratch().join("lost_facts-base/out/api.json");
+	// Each source in a package of its own, whose committed baseline is the first's export.
+	let export = |case: &str, source: &str, args: &[&str], cargo: &[&str]| {
+		let manifest = "[package]\nname = \"lost_facts\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+			[dependencies]\nheap = { path = \"heap\", optional = true }\n\n[workspace]\n";
+		let heap = "[package]\nname = \"heap\"\nversion = \"0.0.0\"\nedition = \"2024\"\n";
+		let dir = package(
+			&format!("lost_facts-{case}"),
+			&[
+				("Cargo.toml", manifest),
+				("src/lib.rs", source),
+				("heap/Cargo.toml", heap),
+				("heap/src/lib.rs", CUSTOM),
+			],
+		);
+		if case != "base" {
+			step::copy(&committed, &dir.join("api.json"));
+		}
+		let mut cmd = rust2_ffi();
+		cmd.arg("--manifest-path")
+			.arg(dir.join("Cargo.toml"))
+			.arg("--out")
+			.arg(dir.join("out"))
+			.args(targets.iter().flat_map(|target| ["--target", target]))
+			.args(args)
+			.arg("--")
+			.args(cargo)
+			.env("CARGO_TARGET_DIR", dir.join("build"));
+		(output(&mut cmd), dir)
+	};
+	let passes = |case: &str, source: &str, args: &[&str], cargo: &[&str]| {
+		let (output, dir) = export(case, source, args, cargo);
+		assert!(
+			output.status.success(),
+			"{case} failed:\n{}",
+			String::from_utf8_lossy(&output.stderr)
+		);
+		std::fs::read_to_string(dir.join("out/api.json")).unwrap()
+	};
+	// Each error and note whose span is in the package, after the source line it is at.
+	let fails = |case: &str, source: &str| {
+		let (output, dir) = export(case, source, &[], &[]);
+		assert!(!output.status.success(), "{case} passed");
+		assert!(!dir.join("out/api.json").exists(), "{case} wrote its API");
+		let lines: Vec<&str> = source.lines().collect();
+		(errors(&output).join("\n").lines())
+			.filter_map(|line| {
+				let (at, what) = line.trim_start().split_once("src/lib.rs:")?.1.split_once(": ")?;
+				let row: usize = at.split(':').next()?.parse().ok()?;
+				// std's crates have a `src/lib.rs` too.
+				let line = lines.get(row - 1).filter(|_| !line.contains("library/"))?;
+				Some(format!("{} <- {what}", line.trim()))
+			})
+			.collect::<Vec<String>>()
+	};
+	let with = |changes: &[(usize, &'static str)]| {
+		let mut parts = KEPT;
+		for &(at, part) in changes {
+			parts[at] = part;
+		}
+		source(parts)
+	};
+	let api = passes("base", &source(KEPT), &[], &[]);
+	assert!(!api.contains("\"causes\""), "api.json holds what moves with a body");
+	let locks = with(&[(0, "wait(self.n)")]);
+	let slow = || {
+		let errors = fails(
+			"slow",
+			&with(&[
+				(0, "wait(self.n)"),
+				(
+					1,
+					"let mut n = self.n;\n\t\twhile n > 9 {\n\t\t\tn = n.wrapping_sub(2);\n\t\t}\n\t\tn",
+				),
+				(
+					2,
+					"#[cfg(target_arch = \"wasm32\")]\n\t\treturn self.n + 1;\n\t\t#[cfg(not(target_arch = \"wasm32\"))]\n\t\tself.n",
+				),
+				(3, "let read: &dyn Read = &self.n;\n\t\tread.read()"),
+				// Its break is all it reports.
+				(4, "u32 {\n\t\twait(self.n) as u32\n\t}"),
+				(
+					5,
+					"impl PartialEq for Part {\n\tfn eq(&self, other: &Self) -> bool {\n\t\twait(self.0) == other.0\n\t}\n}\n",
+				),
+				(6, "wait(self.0);"),
+				// A field lent where it lies is proven, until the way to it is not.
+				(7, "wait(self.0.n);\n\t\t&self.0"),
+			]),
+		);
+		let mut both = targets;
+		both.sort();
+		let both = both.join(", ");
+		let all = "`no_block`, `no_foreign_callback`";
+		let lost = |item: &str, facts: &str, targets: &str, bindings: &str| {
+			format!("rust2-ffi: {item} is no longer proven {facts} on {targets}, which can slow its {bindings}")
+		};
+		let method = |name: &str, facts: &str, targets: &str, bindings: &str| {
+			let what = lost(&format!("fn `lost_facts::Counter::{name}`"), facts, targets, bindings);
+			format!("pub fn {name}(&self) -> u64 {{ <- {what}")
+		};
+		let every = "Kotlin, Node, Python bindings";
+		assert_eq!(
+			errors,
+			[
+				method("locked", all, &both, every),
+				format!("wait(self.n) <- note: {all} breaks here: it calls `wait`"),
+				"let _guard = SHARED.lock(); <- note: which calls `std::sync::Mutex::<()>::lock`".to_string(),
+				method("looped", "`no_block`", &both, every),
+				"while n > 9 { <- note: `no_block` breaks here: it loops, which bounds no number of steps"
+					.to_string(),
+				method("checked", all, WASM, every),
+				format!(
+					"return self.n + 1; <- note: {all} breaks here: it panics on arithmetic overflow, which runs the panic hook"
+				),
+				method("dynamic", all, &both, every),
+				format!("read.read() <- note: {all} breaks here: it calls `<dyn Read as Read>::read`"),
+				"fn read(&self) -> u64; <- note: which is called through `dyn`, which may run any impl".to_string(),
+				"pub fn retyped(&self) -> u32 { <- rust2-ffi: the API breaks the baseline at fn `lost_facts::Counter::retyped`: its return type"
+					.to_string(),
+				format!(
+					"pub struct Key {{ <- {}",
+					lost("type `lost_facts::Key`", "`leaf_eq`", &both, "Python binding")
+				),
+				"part: Part, <- note: `leaf_eq` breaks here: it compares or hashes a `Part`".to_string(),
+				"impl PartialEq for Part { <- note: which runs an impl for `Part` that is not derived".to_string(),
+				format!(
+					"pub struct Held(u64); <- {}",
+					lost("type `lost_facts::Held`", "`trivial_drop`", &both, "Python binding")
+				),
+				"wait(self.0); <- note: which calls `wait`".to_string(),
+				"let _guard = SHARED.lock(); <- note: which calls `std::sync::Mutex::<()>::lock`".to_string(),
+				format!(
+					"pub text: String, <- {}",
+					lost("field `lost_facts::Outer::text`", all, &both, every)
+				),
+				format!("pub struct Outer(Named); <- note: {all} breaks here: it is reached through the `Deref` of `Outer`"),
+				"wait(self.0.n); <- note: which calls `wait`".to_string(),
+				"let _guard = SHARED.lock(); <- note: which calls `std::sync::Mutex::<()>::lock`".to_string(),
+			]
+		);
+	};
+	let allocator = || {
+		let errors = fails("allocator", &with(&[(8, CUSTOM)]));
+		let chain = |fact: &str| {
+			format!(
+				"#[global_allocator] <- note: `{fact}` breaks here: it frees memory through the `#[global_allocator]` of the crate `lost_facts`, which may run any code"
+			)
+		};
+		let items: Vec<&str> = errors
+			.iter()
+			.step_by(2)
+			.map(|e| e.split(" <- ").next().unwrap())
+			.collect();
+		assert_eq!(
+			items,
+			[
+				"pub struct Counter {",
+				"pub struct Key {",
+				"pub struct Held(u64);",
+				"#[global_allocator]"
+			]
+		);
+		let library = errors.iter().find(|e| e.contains("library `lost_facts`")).unwrap();
+		assert!(library.contains("`system_allocator` on "), "{library}");
+		assert!(
+			library.ends_with("which can slow its Node, Python bindings"),
+			"{library}"
+		);
+		let notes: Vec<&String> = errors.iter().skip(1).step_by(2).collect();
+		let freed = chain("trivial_drop");
+		assert_eq!(notes, [&freed, &freed, &freed, &chain("system_allocator")]);
+	};
+	// One a dependency sets, at its attribute there.
+	let dependency = || {
+		let source = with(&[(8, "\nextern crate heap;\n")]);
+		let (output, _) = export("dependency", &source, &[], &["--features", "heap"]);
+		assert!(!output.status.success());
+		let errors = errors(&output).join("\n");
+		let breaks = errors.lines().any(|line| {
+			line.contains("heap/src/lib.rs:2:1: note: `system_allocator` breaks here")
+				&& line.contains("`#[global_allocator]` of the crate `heap`")
+		});
+		assert!(breaks, "{errors}");
+	};
+	step::parallel(vec![
+		Box::new(slow),
+		Box::new(allocator),
+		Box::new(dependency),
+		// Every body moved, one of them now proven.
+		Box::new(|| {
+			let moved = format!(
+				"// Moved.\n\n{}",
+				with(&[(8, "\npub fn gained(n: u64) -> u64 {\n\tn\n}\n")])
+			);
+			passes("moved", &moved, &[], &[]);
+		}),
+		// An atomic's one step, which a static no longer rules out.
+		Box::new(|| {
+			let counted = with(&[(
+				0,
+				"static READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);\n\t\t\
+				READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);\n\t\tself.n",
+			)]);
+			passes("static", &counted, &[], &[]);
+		}),
+		// The last release's API, which the loss was accepted since.
+		Box::new(|| {
+			passes("accepted", &locks, &["--baseline", committed.to_str().unwrap()], &[]);
+		}),
+		// Another profile's bodies, which prove other facts.
+		Box::new(|| {
+			passes("profile", &locks, &[], &["--profile", "dev"]);
+		}),
+	]);
+}
+
 /// Cleanup must refuse a baseline anywhere below a replaced directory, and adding a thrown
 /// type can remove a Swift overload without changing its Rust function.
 fn lock_host() {

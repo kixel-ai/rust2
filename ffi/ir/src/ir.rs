@@ -842,6 +842,21 @@ pub struct Instance {
 	pub named: Vec<Type>,
 }
 
+/// A type's key: one for every kind, so a type that becomes another kind is changed.
+pub fn type_key(path: &[String]) -> String {
+	format!("type {}", path.join("::"))
+}
+
+/// A function or accessor identity, independent of its generated name.
+pub fn function_key(function: &Function) -> String {
+	let kind = match function.access {
+		Access::Field { set: false, .. } => "get",
+		Access::Field { set: true, .. } => "set",
+		_ => "fn",
+	};
+	format!("{kind} {}", function.shown.join("::"))
+}
+
 /// What an exported function reads.
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Access {

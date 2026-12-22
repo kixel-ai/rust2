@@ -4,6 +4,7 @@
 pub mod cargo;
 pub mod doc;
 pub mod extract;
+pub mod facts;
 pub mod help;
 pub mod ir;
 pub mod merge;
@@ -42,6 +43,10 @@ pub struct Target {
 	#[serde(default)]
 	pub rules: u32,
 	pub api: ir::Api,
+	/// Why the target's check left each fact unproven, only in a staged API: `api.json` must
+	/// not change when only a body does.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub causes: Option<facts::Causes>,
 }
 
 impl Target {

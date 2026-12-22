@@ -413,8 +413,31 @@ structure checked, reporting each break before the error that it lacks names, so
 re-export with this version accepts no break that check would have caught. A binding
 rename that follows from a C rename is reported once, as the C rename.
 
+An export also fails where an item keeps its API but loses a fact the committed `api.json`
+proves, since its bindings then make slower calls: a function's `no_block` or
+`no_foreign_callback`, a type's `trivial_drop`, `leaf_eq`, or `leaf_hash`, and the library's
+`system_allocator`, that no crate sets a `#[global_allocator]`. This is no semver break,
+as callers still compile, and the error says so. It is at the item, names the facts, the
+targets that lost them, and the bindings that read them, and notes each call from the item's
+body down to what broke the proof:
+
+```text
+error: rust2-ffi: fn `api::Counter::get` is no longer proven `no_block` on x86_64-unknown-linux-gnu, which can slow its Kotlin, Node, Python bindings
+note: `no_block` breaks here: it calls `api::refresh`
+note: which loops, which bounds no number of steps
+```
+
+- Only the committed file the export finds by itself is held to its facts, never one given as
+  `--baseline`, such as the last release's, which may predate a loss accepted since.
+- An item that also breaks reports only its break, and a gained fact passes. Refresh the
+  committed `api.json` to protect one.
+- Facts compare on each target both exports serve, where each checked it under the same
+  profile (`PROFILE`, directory, opt level, debug assertions, and panic strategy).
+- A compiler update can lose a fact with no source change. The notes then end in std, and the
+  update's PR accepts the loss.
+
 Keep the baseline outside `--out`. The exporter refuses to overwrite a baseline it checks.
-To accept a break, export with `--no-baseline` and replace the committed `api.json` with
+To accept a break or a lost fact, export with `--no-baseline` and replace the committed `api.json` with
 the new export's copy. Only `--out` accepts either baseline flag. The API's spans are relative
 to the workspace and cargo's home, as a staged API's are, so a removed item's error points
 where it was while its file is unchanged.

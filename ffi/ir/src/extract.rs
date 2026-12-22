@@ -1,5 +1,5 @@
 //! Private handoff between the stable generators and their compiler helper.
-use crate::{Cargo, Diagnostic, Names, Target, ir::Api, report::Report};
+use crate::{Cargo, Diagnostic, Names, Target, facts::Proofs, ir::Api, report::Report};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -53,6 +53,8 @@ pub enum Mode {
 		out: PathBuf,
 		reuse: PathBuf,
 		baseline: Option<PathBuf>,
+		/// Whether the baseline is the package's own committed one, whose facts must hold too.
+		committed: bool,
 		defaults: Vec<PathBuf>,
 		imports: Vec<PathBuf>,
 		patch: String,
@@ -72,6 +74,8 @@ pub enum CallbackRequest<T = Target, R = ReportDto> {
 		target: T,
 		cargo: Cargo,
 		baseline: Option<Box<Baseline>>,
+		/// By target, what its check proved, to compare with a committed baseline.
+		proofs: BTreeMap<String, Proofs>,
 		has_errors: bool,
 	},
 	Census {

@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 
 use crate::abi::Abi;
-use crate::ir::{Access, Function, Type};
+use crate::ir::{Function, Type};
+
+pub use crate::ir::{function_key, type_key};
 
 /// A generator's names for exported types, translated from C keys to stable item keys.
 pub fn types(abi: &Abi<'_>, classes: &std::collections::HashMap<String, String>) -> BTreeMap<String, String> {
@@ -114,19 +116,4 @@ pub fn lent_exception(names: &mut BTreeMap<String, String>, abi: &Abi<'_>, err: 
 	let key = error_key(abi, err);
 	names.insert(format!("{key} / lent as {native}"), name.to_string());
 	names.entry(key).or_insert_with(|| name.to_string());
-}
-
-/// A type's key: one for every kind, so a type that becomes another kind is changed.
-pub fn type_key(path: &[String]) -> String {
-	format!("type {}", path.join("::"))
-}
-
-/// A function or accessor identity, independent of its generated name.
-pub fn function_key(function: &Function) -> String {
-	let kind = match function.access {
-		Access::Field { set: false, .. } => "get",
-		Access::Field { set: true, .. } => "set",
-		_ => "fn",
-	};
-	format!("{kind} {}", function.shown.join("::"))
 }

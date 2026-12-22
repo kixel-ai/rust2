@@ -1988,6 +1988,10 @@ rows moved within their spread.
 - **Tried and dropped.** Trimming `std.hpp`'s includes moved its compile from 0.62 (0.60 to
   0.70) to 0.59 s (0.55 to 0.69). Go freeing small buffers in batches took a ready read from
   618 to 593 but a lone string from 133 to 162, and held buffers its contract frees at once.
+- **`#cgo noescape` and `#cgo nocallback` earn no place.** On go1.27.4 (Ryzen 9 9950X, median of
+  6 runs of 3M calls) both together took a call passing a Go status pointer from 26.5 to 22.3 ns
+  and removed its one allocation, `noescape` alone changed nothing, and `nocallback` alone made
+  a plain getter about 1 ns slower. The glue already keeps the status on the C side.
 - **Left as they were, too small to show.** The word a Swift class handle allocates for its
   state costs 5.6 ns (5.1 to 6.4) of a 100 ns clone, and storing it inline needs macOS 15's
   `Atomic`. Boxing the waker of each poll of a Swift future costs 13.2 ns (13.0 to 13.2), where

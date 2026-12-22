@@ -1,9 +1,11 @@
 //! The export past collection, which rust2-extract hands rust2-ffi once it has the API: its
 //! census, or its bindings and the errors each generator finds in it.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use rust2_ir::extract::{ApiStamp, CallbackContext, CallbackReply, CallbackRequest, Mode, ReportDto, config::env};
+use rust2_ir::facts::Proofs;
 use rust2_ir::ir::{self, Api};
 use rust2_ir::report::{Refusal, Why};
 use rust2_ir::span::{Session, session};
@@ -69,9 +71,12 @@ pub(crate) fn callback() -> Result<(), String> {
 					target,
 					cargo,
 					baseline,
+					proofs,
 					has_errors,
 				},
-				Mode::Export { out, reuse, .. },
+				Mode::Export {
+					out, reuse, committed, ..
+				},
 			) => {
 				let mut diagnostics = Diagnostics {
 					earlier: has_errors,
@@ -84,6 +89,7 @@ pub(crate) fn callback() -> Result<(), String> {
 					reuse: &reuse,
 					extract: &ctx.extract_exe,
 					baseline: baseline.map(|b| *b),
+					proofs: committed.then_some(proofs),
 					imports: imported,
 				};
 				let (write_api, error) = match export(job, &mut diagnostics) {
@@ -111,6 +117,9 @@ struct Job<'a> {
 	reuse: &'a Path,
 	extract: &'a Path,
 	baseline: Option<rust2_ir::extract::Baseline>,
+	/// What each target's check proved, if the baseline is the committed one, whose facts must
+	/// hold too.
+	proofs: Option<BTreeMap<String, Proofs>>,
 	imports: Vec<(std::path::PathBuf, Target)>,
 }
 
@@ -158,6 +167,7 @@ fn export(job: Job<'_>, diagnostics: &mut Diagnostics) -> Result<Option<ApiStamp
 		reuse,
 		extract,
 		baseline,
+		proofs,
 		imports,
 	} = job;
 	target.rules = rust2_c::abi::RULES;
@@ -334,8 +344,8 @@ fn export(job: Job<'_>, diagnostics: &mut Diagnostics) -> Result<Option<ApiStamp
 		}
 		Some((path, Ok(base))) => Some((path, base)),
 	};
-	let structure_kept =
-		(baseline.as_ref()).is_none_or(|(path, base)| locked(diagnostics, lib, path, base, &abi, None));
+	let structure_kept = (baseline.as_ref())
+		.is_none_or(|(path, base)| locked(diagnostics, lib, path, base, &abi, Layer::Structure(proofs.as_ref())));
 	// A baseline without names fails the export, but the generators still run, so their
 	// own refusals show now rather than after the baseline is exported again.
 	let names = baseline.as_ref().map(|(_, base)| baseline_names(diagnostics, base));
@@ -358,7 +368,14 @@ fn export(job: Job<'_>, diagnostics: &mut Diagnostics) -> Result<Option<ApiStamp
 		generated.check_baseline(path)?;
 	}
 	let names_kept = baseline.is_none_or(|((path, base), names)| {
-		locked(diagnostics, lib, path, base, &abi, Some((names, &generated.names)))
+		locked(
+			diagnostics,
+			lib,
+			path,
+			base,
+			&abi,
+			Layer::Names(names, &generated.names),
+		)
 	});
 	if !structure_kept || !names_complete || !names_kept {
 		return Ok(None);
@@ -396,30 +413,55 @@ fn baseline_names<'b>(diagnostics: &mut Diagnostics, base: &'b Target) -> Option
 	Some(names)
 }
 
-/// Compare one compatibility layer against the baseline at `path`: its structure, or with
-/// `names`, the baseline's binding names and the export's, the names the generators made.
+/// One layer of a baseline an export keeps.
+enum Layer<'a> {
+	/// The API's structure, and with each target's proofs, the facts a committed baseline proves.
+	Structure(Option<&'a BTreeMap<String, Proofs>>),
+	/// The baseline's binding names, and the names the generators made.
+	Names(&'a Names, &'a Names),
+}
+
+/// Compare `layer` against the baseline at `path`, giving whether the export keeps it.
 fn locked(
 	diagnostics: &mut Diagnostics,
 	lib: &str,
 	path: &Path,
 	base: &Target,
 	abi: &Abi<'_>,
-	names: Option<(&Names, &Names)>,
+	layer: Layer<'_>,
 ) -> bool {
-	let breaks = match names {
-		None => crate::lock::breaks(&base.api, base.rules, abi.api, lib),
-		Some((then, now)) => crate::lock::name_breaks(then, now, &base.api, abi),
+	let (breaks, losses) = match layer {
+		Layer::Structure(proofs) => {
+			let breaks = crate::lock::breaks(&base.api, base.rules, abi.api, lib);
+			let losses = proofs.map(|proofs| crate::lock::losses(&base.api, abi.api, lib, proofs, &breaks));
+			(breaks, losses.unwrap_or_default())
+		}
+		Layer::Names(then, now) => (crate::lock::name_breaks(then, now, &base.api, abi), Vec::new()),
 	};
-	let help = format!(
-		"to accept the break, export with --no-baseline and replace {} with the export's {API_FILE}",
-		path.display()
-	);
+	let help = |what: &str| {
+		format!(
+			"to accept the {what}, export with --no-baseline and replace {} with the export's {API_FILE}",
+			path.display()
+		)
+	};
 	for b in &breaks {
 		let what = format!("rust2-ffi: the API breaks the baseline at {}", b.what);
 		let span = (!b.span.is_dummy()).then_some(b.span);
-		diagnostics.push(Diagnostic::new(span, what).help(help.clone()));
+		diagnostics.push(Diagnostic::new(span, what).help(help("break")));
 	}
-	breaks.is_empty()
+	for loss in &losses {
+		let what = format!("rust2-ffi: {}", loss.what);
+		// The library has no span of its own, so its loss points at what caused it.
+		let at = [loss.span].into_iter().chain(loss.notes.iter().map(|(span, _)| *span));
+		let span = at.into_iter().find(|span| !span.is_dummy());
+		let mut err = Diagnostic::new(span, what);
+		for (span, note) in &loss.notes {
+			err = err.note((!span.is_dummy()).then_some(*span), note.clone());
+		}
+		err = err.note(None, "losing a fact is no semver break: callers still compile");
+		diagnostics.push(err.help(help("loss")));
+	}
+	breaks.is_empty() && losses.is_empty()
 }
 
 /// Functions that need checked references in every binding, and any missing C twin.
