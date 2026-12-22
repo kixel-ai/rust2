@@ -1,0 +1,4 @@
+exit 1
+--- stdout
+--- stderr
+missing.zip is no package to report the size of

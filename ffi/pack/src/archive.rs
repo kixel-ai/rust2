@@ -1,189 +1,157 @@
-//! Deterministic archives used by the binding packagers.
+//! Deterministic archives of a package's directory.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use flate2::Compression;
-use std::{
-	fs,
-	io::Write,
-	path::{Path, PathBuf},
-};
-use zip::{DateTime, ZipWriter, write::SimpleFileOptions};
-
-/// Pack `root` into a reproducible ZIP or gzip-compressed tar archive.
-pub fn pack(root: &Path, output: &Path, stamp: i64, executable: &[PathBuf]) -> Result<()> {
-	ensure!(root.is_dir(), "{} is not a directory", root.display());
-	let mut entries = Vec::new();
-	collect(root, &mut entries)?;
-	entries.sort_by_key(|path| path.strip_prefix(root).unwrap_or(path).to_owned());
-	let executable = executable
-		.iter()
-		.map(|p| p.to_string_lossy().replace('\\', "/"))
-		.collect::<std::collections::BTreeSet<_>>();
-	let files = entries
-		.iter()
-		.filter(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()))
-		.map(|p| p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"))
-		.collect::<std::collections::BTreeSet<_>>();
-	for path in &executable {
-		ensure!(
-			files.contains(path),
-			"{} holds no file {path} to mark executable",
-			root.display()
-		);
-	}
-	if output.extension().is_some_and(|ext| ext == "zip") {
-		ensure!(
-			entries.iter().all(|p| !p.is_symlink()),
-			"ZIP archives cannot contain symlinks"
-		);
-		write_zip(root, output, stamp, &entries, &executable)
-	} else {
-		write_tar(root, output, stamp, &entries, &executable)
-	}
-}
-
-fn collect(root: &Path, entries: &mut Vec<PathBuf>) -> Result<()> {
-	for entry in fs::read_dir(root).with_context(|| format!("reading {}", root.display()))? {
-		let path = entry?.path();
-		let symlink = fs::symlink_metadata(&path)?.file_type().is_symlink();
-		entries.push(path.clone());
-		if !symlink && path.is_dir() {
-			collect(&path, entries)?;
-		}
-	}
-	Ok(())
-}
-
-fn zip_time(stamp: i64) -> Result<DateTime> {
-	let days = stamp.div_euclid(86_400);
-	let seconds = stamp.rem_euclid(86_400);
-	let z = days + 719_468;
-	let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097;
-	let doe = z - era * 146_097;
-	let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-	let mut year = yoe + era * 400;
-	let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-	let mp = (5 * doy + 2) / 153;
-	let day = doy - (153 * mp + 2) / 5 + 1;
-	let month = mp + if mp < 10 { 3 } else { -9 };
-	year += i64::from(month <= 2);
-	ensure!(
-		(1980..=2107).contains(&year),
-		"ZIP timestamp {stamp} is outside 1980..=2107"
-	);
-	Ok(DateTime::from_date_and_time(
-		year as u16,
-		month as u8,
-		day as u8,
-		(seconds / 3_600) as u8,
-		(seconds / 60 % 60) as u8,
-		(seconds % 60 / 2) as u8,
-	)?)
-}
-
-fn write_zip(
-	root: &Path,
-	output: &Path,
-	stamp: i64,
-	entries: &[PathBuf],
-	executable: &std::collections::BTreeSet<String>,
-) -> Result<()> {
-	let file = fs::File::create(output)?;
-	let mut zip = ZipWriter::new(file);
-	let time = zip_time(stamp)?;
-	let root_name = root.file_name().context("archive root has no name")?.to_string_lossy();
-	let mut all = vec![root.to_owned()];
-	all.extend_from_slice(entries);
-	for path in all {
-		let relative = path.strip_prefix(root).unwrap_or(Path::new(""));
-		let mut name = if relative.as_os_str().is_empty() {
-			root_name.to_string()
-		} else {
-			format!("{root_name}/{}", relative.to_string_lossy().replace('\\', "/"))
-		};
-		let directory = path.is_dir();
-		if directory {
-			name.push('/');
-		}
-		let mode = if directory || executable.contains(relative.to_string_lossy().as_ref()) {
-			0o755
-		} else {
-			0o644
-		};
-		let options = SimpleFileOptions::default()
-			.compression_method(if directory {
-				zip::CompressionMethod::Stored
-			} else {
-				zip::CompressionMethod::Deflated
-			})
-			.last_modified_time(time)
-			.unix_permissions(if directory { 0o040000 | mode } else { 0o100000 | mode });
-		if directory {
-			zip.add_directory(name, options)?;
-		} else {
-			zip.start_file(name, options)?;
-			zip.write_all(&fs::read(&path).with_context(|| format!("reading {}", path.display()))?)?;
-		}
-	}
-	zip.finish()?.sync_all()?;
-	Ok(())
-}
-
-fn write_tar(
-	root: &Path,
-	output: &Path,
-	stamp: i64,
-	entries: &[PathBuf],
-	executable: &std::collections::BTreeSet<String>,
-) -> Result<()> {
-	let file = fs::File::create(output)?;
-	let encoder = flate2::GzBuilder::new().mtime(0).write(file, Compression::best());
-	let mut archive = tar::Builder::new(encoder);
-	let root_name = root.file_name().context("archive root has no name")?.to_string_lossy();
-	let mut all = vec![root.to_owned()];
-	all.extend_from_slice(entries);
-	for path in all {
-		let relative = path.strip_prefix(root).unwrap_or(Path::new(""));
-		let name = if relative.as_os_str().is_empty() {
-			root_name.to_string()
-		} else {
-			format!("{root_name}/{}", relative.to_string_lossy().replace('\\', "/"))
-		};
-		let metadata = fs::symlink_metadata(&path)?;
-		let directory = metadata.file_type().is_dir();
-		let symlink = metadata.file_type().is_symlink();
-		let mut header = tar::Header::new_gnu();
-		header.set_mtime(stamp.max(0) as u64);
-		header.set_uid(0);
-		header.set_gid(0);
-		header.set_username("")?;
-		header.set_groupname("")?;
-		if directory {
-			header.set_entry_type(tar::EntryType::Directory);
-			header.set_mode(0o755);
-			header.set_size(0);
-			archive.append_data(&mut header, format!("{name}/"), std::io::empty())?;
-		} else if symlink {
-			header.set_entry_type(tar::EntryType::Symlink);
-			header.set_link_name(fs::read_link(&path)?)?;
-			header.set_mode(0o777);
-			header.set_size(0);
-			archive.append_data(&mut header, name, std::io::empty())?;
-		} else {
-			let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-			let mode = if executable.contains(relative.to_string_lossy().as_ref()) {
-				0o755
-			} else {
-				0o644
-			};
-			header.set_mode(mode);
-			header.set_size(data.len() as u64);
-			archive.append_data(&mut header, name, data.as_slice())?;
-		}
-	}
-	archive.into_inner()?.finish()?;
-	Ok(())
-}
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 #[cfg(test)]
 mod test;
+
+/// Pack `root` under its own name as a ZIP, where `output` ends in `.zip`, or a gzipped tarball:
+/// owned by no one, readable by all, stamped `stamp` in Unix seconds, and the same bytes whoever
+/// packs it.
+///
+/// `executable` names the files, relative to `root` with `/` between, that take 0755; every other
+/// takes 0644, whatever its host mode, which Windows reports for no DLL.
+pub fn pack(root: &Path, output: &Path, stamp: i64, executable: &[&str]) -> Result<()> {
+	let name = root.file_name().context("the archive's root has no name")?;
+	let name = name.to_str().context("the archive's root is not UTF-8")?;
+	let mut entries = vec![Entry {
+		name: name.to_owned(),
+		path: root.to_owned(),
+		kind: Kind::Directory,
+	}];
+	collect(root, name, &mut entries)?;
+	entries.sort_by(|a, b| a.name.cmp(&b.name));
+	let mut executable: BTreeSet<_> = executable.iter().map(|file| format!("{name}/{file}")).collect();
+	for entry in &mut entries {
+		if matches!(entry.kind, Kind::File { .. }) && executable.remove(&entry.name) {
+			entry.kind = Kind::File { executable: true };
+		}
+	}
+	ensure!(
+		executable.is_empty(),
+		"{} holds no file {executable:?} to mark executable",
+		root.display()
+	);
+	if output.extension().is_some_and(|extension| extension == "zip") {
+		write_zip(&entries, output, stamp)
+	} else {
+		write_tar(&entries, output, stamp)
+	}
+}
+
+struct Entry {
+	/// Its path in the archive, the root's name first.
+	name: String,
+	path: PathBuf,
+	kind: Kind,
+}
+
+enum Kind {
+	Directory,
+	File { executable: bool },
+	Symlink,
+}
+
+impl Kind {
+	fn mode(&self) -> u32 {
+		match self {
+			// A symlink too: macOS keeps the umask in a link's mode, which nothing reads.
+			Self::Symlink => 0o777,
+			Self::Directory | Self::File { executable: true } => 0o755,
+			Self::File { executable: false } => 0o644,
+		}
+	}
+}
+
+fn collect(dir: &Path, prefix: &str, entries: &mut Vec<Entry>) -> Result<()> {
+	for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+		let entry = entry?;
+		let file = entry.file_name();
+		let file = file.to_str().with_context(|| format!("{file:?} is not UTF-8"))?;
+		let (name, path, kind) = (format!("{prefix}/{file}"), entry.path(), entry.file_type()?);
+		if kind.is_dir() {
+			collect(&path, &name, entries)?;
+		}
+		let kind = if kind.is_dir() {
+			Kind::Directory
+		} else if kind.is_symlink() {
+			Kind::Symlink
+		} else {
+			Kind::File { executable: false }
+		};
+		entries.push(Entry { name, path, kind });
+	}
+	Ok(())
+}
+
+fn read(path: &Path) -> Result<Vec<u8>> {
+	fs::read(path).with_context(|| format!("reading {}", path.display()))
+}
+
+fn write_zip(entries: &[Entry], output: &Path, stamp: i64) -> Result<()> {
+	let time = time::OffsetDateTime::from_unix_timestamp(stamp)?;
+	let time = zip::DateTime::try_from(time::PrimitiveDateTime::new(time.date(), time.time()))
+		.with_context(|| format!("{stamp} is no time a ZIP can carry"))?;
+	let mut zip = ZipWriter::new(fs::File::create(output)?);
+	for Entry { name, path, kind } in entries {
+		let options = SimpleFileOptions::default()
+			.last_modified_time(time)
+			.unix_permissions(kind.mode());
+		match kind {
+			Kind::Directory => zip.add_directory(name.as_str(), options)?,
+			Kind::File { .. } => {
+				// An XZ stream is compressed already, so deflate would only cost its reader time.
+				let options = if name.ends_with(".xz") {
+					options.compression_method(zip::CompressionMethod::Stored)
+				} else {
+					options
+						.compression_method(zip::CompressionMethod::Deflated)
+						.compression_level(Some(9))
+				};
+				zip.start_file(name.as_str(), options)?;
+				zip.write_all(&read(path)?)?;
+			}
+			Kind::Symlink => anyhow::bail!("{} is a symlink, which a ZIP can't hold", path.display()),
+		}
+	}
+	zip.finish()?;
+	Ok(())
+}
+
+fn write_tar(entries: &[Entry], output: &Path, stamp: i64) -> Result<()> {
+	// No name or time in gzip's header.
+	let encoder = flate2::write::GzEncoder::new(fs::File::create(output)?, flate2::Compression::best());
+	let mut tar = tar::Builder::new(encoder);
+	for Entry { name, path, kind } in entries {
+		let mut header = tar::Header::new_gnu();
+		header.set_mtime(stamp.try_into().context("a time before 1970")?);
+		header.set_uid(0);
+		header.set_gid(0);
+		header.set_mode(kind.mode());
+		header.set_size(0);
+		match kind {
+			Kind::Directory => {
+				header.set_entry_type(tar::EntryType::Directory);
+				tar.append_data(&mut header, format!("{name}/"), std::io::empty())?;
+			}
+			Kind::File { .. } => {
+				let data = read(path)?;
+				header.set_size(data.len().try_into()?);
+				tar.append_data(&mut header, name, data.as_slice())?;
+			}
+			Kind::Symlink => {
+				header.set_entry_type(tar::EntryType::Symlink);
+				tar.append_link(&mut header, name, fs::read_link(path)?)?;
+			}
+		}
+	}
+	tar.into_inner()?.finish()?;
+	Ok(())
+}

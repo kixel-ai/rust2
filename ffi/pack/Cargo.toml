@@ -19,11 +19,13 @@ ruff_python_codegen = { workspace = true }
 ruff_python_parser = { workspace = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { workspace = true }
+sha2 = "0.11.3"
 similar = { workspace = true }
-tar = "0.4.46"
+tar = "0.4.47"
 tempfile = { workspace = true }
+time = { version = "0.3.55", default-features = false }
 toml = "1.2.3"
-zip = { version = "7.4.0", default-features = false, features = ["deflate"] }
+zip = { version = "7.4.0", default-features = false, features = ["deflate-flate2-zlib-rs", "time"] }
 
 [lints]
 workspace = true

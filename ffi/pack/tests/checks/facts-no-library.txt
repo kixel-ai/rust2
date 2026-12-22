@@ -1,0 +1,4 @@
+exit 1
+--- stdout
+--- stderr
+moq-derive has no library to export

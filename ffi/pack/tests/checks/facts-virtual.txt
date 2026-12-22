@@ -1,0 +1,4 @@
+exit 1
+--- stdout
+--- stderr
+moq/Cargo.toml is a virtual manifest: name the package to export

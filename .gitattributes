@@ -20,6 +20,8 @@ ffi/path_components.rs text eol=lf
 ffi/release/std/** text eol=lf
 # The probe generator's golden output, which its tests compare byte for byte.
 ffi/pack/tests/web/** text eol=lf
+# What each release check prints, which its tests compare byte for byte.
+ffi/pack/tests/checks/** text eol=lf
 LICENSE-* text eol=lf
 # rustc reads sources with LF, which the snapshots and the source maps' embedded text hold,
 # and rust2-ts copies its runtime into every output, so a Windows checkout must keep LF for

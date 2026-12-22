@@ -1,0 +1,28 @@
+exit 0
+--- stdout
+## API changes since 0.4.11
+
+### Removed
+
+- const `lock::PAGES`
+- enum `lock::Speed`
+- fn `lock::removed`
+- fn `lock::speed`
+
+### Changed
+
+- const `lock::LIMIT`
+- fn `lock::Meter::add`
+- fn `lock::portable`
+- fn `lock::scale`
+
+### Renamed
+
+- Kotlin fn `lock::scale` from `scale` to `rescale`
+
+### Added
+
+- fn `lock::Sink::log`
+- fn `lock::graphics::taken`
+- trait `lock::Sink`
+--- stderr

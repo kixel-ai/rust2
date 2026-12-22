@@ -1,0 +1,4 @@
+exit 1
+--- stdout
+--- stderr
+the builds hold different packages: [] against []

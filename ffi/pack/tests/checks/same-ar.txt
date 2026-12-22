@@ -1,0 +1,14 @@
+exit 1
+--- stdout
+--- stderr
+a rebuild made other bytes:
+go/libmoq_linux_amd64.a
+  b.o: only in the first
+  c.o: 4 against 4 bytes, ('0', '0', '0', '100644') against ('5', '0', '0', '100644'); first differing byte 4: b'time' against b'time'
+  d.o: only in the second
+static/apple/libmoq.a
+  moq_net-0a1b2c3d.rcgu.o': 20 against 21 bytes, ('0', '0', '0', '100644') against ('0', '0', '0', '100644'); first differing byte 2: b'a second of its name' against b'a changed one, longer'
+static/linux/libmoq.a
+  moq_mux-4e5f6a7b.long.rcgu.o: 200 against 200 bytes, ('0', '0', '0', '100644') against ('0', '0', '0', '100644'); first differing byte 100: b'\xd3\xa9\x8e\x8f\x15\xab\xe8\xb8\xfft\xf4\x08\x03\x1f\xd7VG\x85\xad.\xfd\x11\xa7\xad\xf8y\xbcU\x9e\x80;\xd6\x9b\xc4\x1f\x0e\x1f\x10Z?\xe8\x99!\xb9\xffC]\xfcyPv\xc5\xb8\xe6\xfa}8\xfc<5u\xbd\x85U' against b'\xd3\xa9\x8e\x8f\x15\xab\xe8\xb8\xfft\xf4\x08\x03\x1f\xd7VG\x85\xad.\xfd\x11\xa7\xad\xf9y\xbcU\x9e\x80;\xd6\x9b\xc4\x1f\x0e\x1f\x10Z?\xe8\x99!\xb9\xffC]\xfcyPv\xc5\xb8\xe6\xfa}8\xfc<5u\xbd\x85U'
+static/mingw/libmoq.a
+  api.long-object-name.obj: 3 against 4 bytes, ('0', '0', '0', '100644') against ('0', '0', '0', '100644'); first differing byte 3: b'abc' against b'abcd'

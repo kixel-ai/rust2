@@ -1,0 +1,4 @@
+exit 1
+--- stdout
+--- stderr
+SOURCE_DATE_EPOCH '86400' is no time since 1980: set it, or build from a commit

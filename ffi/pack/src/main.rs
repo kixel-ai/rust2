@@ -1,7 +1,26 @@
 //! `rust2-pack`: package and check rust2-ffi bindings and standard runtimes.
 
-use anyhow::{Context, Result, bail};
-use rust2_pack::{Repo, archive, checks, freeze, web};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail, ensure};
+use flags::Flags;
+use rust2_pack::checks::{changes, facts::Facts, pin, previous, same, sizes};
+use rust2_pack::{Repo, freeze, web};
+
+const COMMANDS: &str = "usage: rust2-pack facts|previous|changes|same|sizes|release-pin|std|surface|package ...";
+
+/// The package's Cargo facts as GitHub outputs, requiring a release tag to name its version.
+const FACTS: &str = "facts --manifest-path PATH [--tag TAG]";
+/// The api.json of the release this version follows, and of the one whose API it must not break.
+const PREVIOUS: &str = "previous --manifest-path PATH --repo OWNER/REPO --out DIR";
+/// The API changelog of one api.json against another's, or of a first release.
+const CHANGES: &str = "changes --new API.JSON [--old API.JSON --since VERSION]";
+/// Fail unless two builds made the same packages.
+const SAME: &str = "same FIRST SECOND";
+/// Tables of packages' sizes, failing past a percentage of a registry's limit.
+const SIZES: &str = "sizes --title TITLE [--registry github|go|npm|pypi] [--size-limit-percent PERCENT] PATH...";
+/// Fail unless a rust2 commit is a cut on its release branch.
+const PIN: &str = "release-pin --sha SHA [--repo URL]";
 
 const USAGE: &str = "usage: rust2-pack std crate|web --release REF
        rust2-pack std crate --json
@@ -12,103 +31,76 @@ const USAGE: &str = "usage: rust2-pack std crate|web --release REF
   web    the web std package's record under the version REF holds, and its declarations' callers
          on that version's ABI line, by deno check";
 
+mod flags;
 mod package;
 mod surface;
 
 fn main() -> Result<()> {
 	let args: Vec<String> = std::env::args().skip(1).collect();
-	if let [command, rest @ ..] = args.as_slice() {
-		if command == "surface" {
-			return surface::run(rest);
+	let Some((command, args)) = args.split_first() else {
+		bail!(COMMANDS)
+	};
+	match command.as_str() {
+		"facts" => {
+			let flags = Flags::parse(FACTS, args)?.only()?;
+			let facts = Facts::read(Path::new(flags.need("--manifest-path")?))?;
+			print!("{}", facts.outputs(flags.get("--tag").unwrap_or_default())?);
+			Ok(())
 		}
-		if command == "package" {
-			return package::run(rest);
+		"previous" => {
+			let flags = Flags::parse(PREVIOUS, args)?.only()?;
+			let manifest = Path::new(flags.need("--manifest-path")?);
+			print!(
+				"{}",
+				previous::fetch(manifest, flags.need("--repo")?, Path::new(flags.need("--out")?))?
+			);
+			Ok(())
 		}
-		if command == "facts" {
-			let manifest = value(rest, "--manifest-path")?;
-			return checks::facts(std::path::Path::new(manifest), option(rest, "--tag"));
-		}
-		if command == "same" {
-			let [first, second] = rest else {
-				bail!("usage: rust2-pack same FIRST SECOND")
+		"changes" => {
+			let flags = Flags::parse(CHANGES, args)?.only()?;
+			let read = |path: &str| -> Result<serde_json::Value> {
+				let text = std::fs::read(path).with_context(|| format!("reading {path}"))?;
+				serde_json::from_slice(&text).with_context(|| format!("reading {path}"))
 			};
-			return checks::same(std::path::Path::new(first), std::path::Path::new(second));
-		}
-		if command == "sizes" {
-			let title = value(rest, "--title")?;
-			let registry = option(rest, "--registry");
-			let percent = option(rest, "--size-limit-percent").unwrap_or("100").parse()?;
-			let mut paths = Vec::new();
-			let mut args = rest.iter();
-			while let Some(arg) = args.next() {
-				if arg.starts_with("--") {
-					if !arg.contains('=') {
-						let _ = args.next();
-					}
-				} else {
-					paths.push(std::path::PathBuf::from(arg));
-				}
-			}
-			return checks::sizes(title, registry, percent, &paths);
-		}
-		if command == "changes" {
-			let new = value(rest, "--new")?;
-			return checks::changes(
-				option(rest, "--old").map(std::path::Path::new),
-				std::path::Path::new(new),
-				option(rest, "--since").unwrap_or(""),
+			let old = flags.get("--old").map(read).transpose()?;
+			let since = flags.get("--since").unwrap_or_default();
+			print!(
+				"{}",
+				changes::changelog(old.as_ref(), &read(flags.need("--new")?)?, since)?
 			);
+			Ok(())
 		}
-		if command == "release-pin" {
-			let sha = value(rest, "--sha")?;
-			return checks::release_pin(
-				option(rest, "--repo").unwrap_or("https://github.com/kixel-ai/rust2"),
-				sha,
-			);
+		"same" => {
+			let flags = Flags::parse(SAME, args)?;
+			let [first, second] = flags.rest[..] else {
+				bail!("usage: rust2-pack {SAME}")
+			};
+			let count = same::check(Path::new(first), Path::new(second))?;
+			println!("{count} files rebuilt byte for byte");
+			Ok(())
 		}
-		if command == "previous" {
-			return checks::previous(
-				std::path::Path::new(value(rest, "--manifest-path")?),
-				value(rest, "--repo")?,
-				std::path::Path::new(value(rest, "--out")?),
-			);
+		"sizes" => {
+			let flags = Flags::parse(SIZES, args)?;
+			let registry = flags.get("--registry").map(str::parse).transpose()?;
+			let percent = flags.get("--size-limit-percent").unwrap_or("100");
+			let percent = percent.parse().with_context(|| format!("{percent} is no percentage"))?;
+			let paths: Vec<_> = flags.rest.iter().map(PathBuf::from).collect();
+			let report = sizes::report(flags.need("--title")?, registry, percent, &paths)?;
+			// Before any failure, so a run's summary shows what is over.
+			print!("{}", report.table);
+			ensure!(report.over.is_empty(), "{}", report.over.join("\n"));
+			Ok(())
 		}
-		if command == "pack" {
-			let root = value(rest, "--root")?;
-			let output = value(rest, "--out")?;
-			let stamp: i64 = value(rest, "--stamp")?.parse()?;
-			let executable = rest
-				.windows(2)
-				.filter(|pair| pair[0] == "--executable")
-				.map(|pair| std::path::PathBuf::from(&pair[1]))
-				.collect::<Vec<_>>();
-			return archive::pack(
-				std::path::Path::new(root),
-				std::path::Path::new(output),
-				stamp,
-				&executable,
-			);
+		"release-pin" => {
+			let flags = Flags::parse(PIN, args)?.only()?;
+			let repo = flags.get("--repo").unwrap_or("https://github.com/kixel-ai/rust2");
+			pin::check(repo, flags.need("--sha")?)
 		}
-		if command != "std" {
-			bail!("usage: rust2-pack std crate|web --release REF | surface ... | package ...");
-		}
-		let args = rest.to_vec();
-		return run_std(&args);
+		"std" => run_std(args),
+		"surface" => surface::run(args),
+		"package" => package::run(args),
+		_ => bail!(COMMANDS),
 	}
-	bail!("usage: rust2-pack std crate|web --release REF | surface ... | package ...")
-}
-
-fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-	args.iter()
-		.find_map(|arg| arg.strip_prefix(&format!("{name}=")))
-		.or_else(|| {
-			args.windows(2)
-				.find(|pair| pair[0] == name)
-				.map(|pair| pair[1].as_str())
-		})
-}
-fn value<'a>(args: &'a [String], name: &str) -> Result<&'a str> {
-	option(args, name).with_context(|| format!("usage: missing {name}"))
 }
 
 fn run_std(args: &[String]) -> Result<()> {

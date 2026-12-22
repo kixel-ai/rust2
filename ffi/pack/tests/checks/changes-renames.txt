@@ -1,0 +1,12 @@
+exit 0
+--- stdout
+## API changes since 0.4.11
+
+### Renamed
+
+- Kotlin exception class for `vec_u16` / as `kotlin.UShortArray` from `UShortArrayException` to `WordsException`
+- Kotlin fn `lock::scale` from `scale` to `rescale`
+- Kotlin type `lock::Beat` / PartialEq from `equals` to `isEqual`
+- Kotlin type `lock::Canvas` / field `width` from `width` to `wide`
+- Swift fn `lock::scale` / overload with all Rust parameters from `scale` to `` `repeat` ``
+--- stderr

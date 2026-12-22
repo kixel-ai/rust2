@@ -1,0 +1,14 @@
+exit 0
+--- stdout
+## API changes since 0.4.11
+
+### Removed
+
+- fn `lock::Meter::add`
+- fn `lock::Meter::total`
+
+### Added
+
+- get `lock::Meter::total`
+- set `lock::Meter::add`
+--- stderr

@@ -1,0 +1,24 @@
+exit 0
+--- stdout
+### All
+
+Each against npm's limit of 192.00 MiB.
+
+| Package | Size | Unpacked | Share of cap |
+| --- | ---: | ---: | ---: |
+| `a.aar` | 1.29 MiB | 1.29 MiB | 0.67% |
+| `b.tgz` | 1.57 MiB | 2.48 MiB | 0.82% |
+| `libmoq.so.1.2` | 2.00 MiB | 2.00 MiB | 1.04% |
+| `pkg` | 1.05 MiB | 1.05 MiB | 0.55% |
+| **Total** | **5.90 MiB** | **6.81 MiB** | |
+
+| Native library | Raw | Compressed |
+| --- | ---: | ---: |
+| `a.aar/jni/x86_64/libmoq.so` | 1.00 MiB | 1.00 MiB |
+| `a.aar/jni/x86_64/libmoq.so.xz` | 0.29 MiB | 0.29 MiB |
+| `b.tgz/package/libs/android/x86/libmoq.a` | 2.00 MiB | 1.00 MiB |
+| `libmoq.so.1.2` | 2.00 MiB | 1.00 MiB |
+| `pkg/moq.dll` | 0.67 MiB | 0.67 MiB |
+| `pkg/nested/c.whl/moq/moq.pyd` | 0.38 MiB | 0.38 MiB |
+
+--- stderr

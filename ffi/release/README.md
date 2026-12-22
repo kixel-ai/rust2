@@ -541,7 +541,8 @@ compiles it:
 
 ## Sizes
 
-Each job that writes a package adds a table to the run's summary, through `rust2-pack sizes`: the package's size, the total where it writes several, and each native library it
+Each job that writes a package adds a table to the run's summary, as `rust2-pack sizes`
+prints it: the package's size, the total where it writes several, and each native library it
 holds, raw and compressed, as its ZIP stores it, or deflated alone in a tarball or on its own.
 A package over its registry's limit fails the job after the table. The nightly fails above
 90% of the cap. The table reports each package's share, using the larger of the packed
