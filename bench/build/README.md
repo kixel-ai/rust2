@@ -1636,6 +1636,76 @@ On 2026-12-12 on `nixos`, the pinned nightly's first moq-net marker edit without
 
 Run `cargo build --release --locked -p vango-shim -p vangod`, then `nix develop .#build-experiments --command quest gate bench/build/vango-seed.sh target/release` on a Linux host with instruction counters. The script builds the test packages in two worktrees, including moq-relay and moq-tokio tests embedding `CARGO_MANIFEST_DIR`. Their host paths still change, so a restore can include recompiles. It sets aside any sessions these created before timing the marker edit to isolate seeding. The measurement above did this after two ordinary edits in the second worktree, with both worktrees' seeds available.
 
+### vango-shim against mbx
+
+**No parity yet** (2026-12-22). The shim loses to mbx on restoring a second worktree, the case a shared cache exists for, on every host and every corpus with a crate reading `OUT_DIR`. On Linux it also costs up to 1.13× mbx on the cold builds below and 1.33× on repeat edits. It beats mbx on the first edit after a restore everywhere and passes the correctness and resource limits.
+
+[vango-mbx.py](vango-mbx.py) gives each arm an empty private cache, builds worktree a (`cold`), builds worktree b (`restored`), then rewrites a marker in b's hub crate twice (stock Cargo, with nothing to restore, edits a, where its cold build left incremental state). CPU and instructions include the daemon and detached uploads. Private mbx stores use the fleet's incremental and path-sharing settings, without its scheduler or collector.
+
+Linux x86-64, billions of retired instructions, kernel included. One run per cell. Load is the one-minute average as each cache's legs started, and 3–13 for the Cargo column, which ran later. Unix hosts build without debug info, as their user-level Cargo config says.
+
+| Host, load | Workload | Leg | Cargo | mbx 2.4.0 | shim | shim / mbx |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| fedora, 10–16 | moq-relay `check` | cold | 479 | 489 | 525 | 1.07× |
+| | | restored | | 7.0 | 185 | 26× |
+| fedora, 10–14 | moq-relay `build` | cold | 765 | 755 | 816 | 1.08× |
+| | | restored | | 8.1 | 381 | 47× |
+| fedora, 15–24 | moq test build | cold | 2179 | 2109 | 2379 | 1.13× |
+| | | restored | | 485 | 1626 | 3.4× |
+| | | first edit | 229 | 1150 | 319 | 0.28× |
+| | | next edit | 209 | 237 | 302 | 1.28× |
+| desktop, 23–31 | rust2 vango crates, all targets | cold | 985 | 975 | 1057 | 1.08× |
+| | | restored | | 106 | 473 | 4.5× |
+| | | first edit | 55 | 295 | 84 | 0.29× |
+| | | next edit | 55 | 64 | 86 | 1.33× |
+| desktop, 17–21 | the same under fused `clippy-driver` | cold | 990 | 982 | 1062 | 1.08× |
+| | | restored | | 108 | 481 | 4.4× |
+| desktop, 9–16 | rust2 driver binaries | cold | 460 | 455 | 485 | 1.07× |
+| | | restored | | 258 | 394 | 1.5× |
+| | | first edit | 23 | 282 | 37 | 0.13× |
+| | | next edit | 22 | 282 | 29 | 0.10× |
+| fedora, 32–40 | `just ts moq` | cold | | 611 | 612 | 1.00× |
+| | | restored | | 220 | 460 | 2.1× |
+| fedora, 29–72 | `just ffi test`, `api_*` | cold | | 8058 | 8327 | 1.03× |
+| | | restored | | 6311 | 7578 | 1.20× |
+| fedora, 17–24 | moq-net with cargo-fuzz's sancov flags | restored | | 3.0 | 85 | 28× |
+| desktop, 17 | rust2-std tests, `wasm32-wasip1` | restored | | 0.8 | 0.7 | 0.9× |
+| desktop, 1 | rust2-std tests, native | restored | | 0.7 | 0.7 | 1.0× |
+| desktop, 1 | one `trybuild` case | restored | | 1.5 | 27 | 18× |
+
+A second moq test build differed by at most 1.5% in every cell. Linux ARM64 repeated the moq-relay `check` restore at 6.4G against 185G under load 88–116.
+
+macOS (M-series, 15 CPUs, mbx 2.2.0, load 2–16) and Windows (MSVC developer shell, mbx 2.4.0, no load average to record) have no instruction counts here, so these are CPU seconds.
+
+| Workload | Leg | macOS mbx | macOS shim | Windows mbx | Windows shim |
+| --- | --- | ---: | ---: | ---: | ---: |
+| moq-relay `check` | cold | 113 | 124 | 165 | 156 |
+| | restored | 3.5 | 40 | 4.2 | 77 |
+| moq-relay `build` | restored | 3.3 | 61 | | |
+| moq test build | cold | 389 | 462 | 702 | 700 |
+| | restored | 88 | 327 | 409 | 501 |
+| | first edit | 179 | 73 | 362 | 113 |
+| | next edit | 73 | 69 | 112 | 116 |
+| rust2 vango crates | restored | 30 | 122 | 230 | 247 |
+| | first edit | 45 | 20 | 178 | 61 |
+| rust2-std tests, native link | restored | 0.5 | 0.4 | 0.3 | 0.2 |
+
+- **`OUT_DIR` causes the restore gap.** In moq-relay's `check`, only `serde_core`, `serde`, `thiserror`, `rustversion`, `ref_cast` and `oid_registry` read it, and it is the only path into the worktree that any dep-info names. The shim keys its raw value, so those six and their dependents miss: 52 of 345 actions. mbx points `OUT_DIR` at a content-addressed directory every worktree shares. The std rows, which have no such crate, hit completely on all three systems, native links included.
+- **Edits:** stock Cargo's own incremental rebuild stays cheapest: 209G for a repeat moq edit, against mbx's 237G and the shim's 302G. The shim's gain is that a new worktree's first edit needs no state of its own.
+- **Bypasses:** no rustc or linker flag was refused, including `-Wl,-rpath` on the drivers, which mbx still leaves uncached. Three kinds of action do run uncached. Compiler probes (3 in moq-relay) do so by design. `aws-lc-sys` reruns 142 assembler and 8 preprocessor calls in every worktree, because its script never restores whole. Outside a Visual Studio developer shell, every MSVC link does: 55 in moq-relay's `check`, all of which mbx restored.
+- **Limits:** peak daemon RSS was 71 MiB over 41 runs, against the 256 MiB limit. No stored blob was damaged. All `api_*` fixtures passed cold and restored with no stall, and `trybuild`'s diagnostics matched stock Cargo's.
+- **Remote:** a third worktree restored moq-relay's `build` through a loopback hub with 263 remote hits. Over 278 blobs, none missing, a get took 40.6 ms on average, 26.6 ms at the median and 380 ms at p99, including decompression, hashing and the write, at load 24–39. This excludes a network. A `vangod` with a timer around `Client::get_blob` in `remote/hub.rs` logged it, as the daemon reports no latency.
+- **Linking:** `-Wl,--threads=1` cut linker CPU 26% (21.6 → 16.0 s over 122 links, three alternating pairs within 0.6%), not the 48–50% expected. The shim caches links carrying the flag but, unlike `vango`, does not add it.
+
+Build `vangod` and `vango-shim` with `cargo build --release --locked -p vangod -p vango-shim` and copy them out of `target/`, which mbx may evict. Then run each workload on its own, adding `--hub` for the remote leg:
+
+```sh
+nix develop .#build-experiments --command quest gate bash -c 'python3 bench/build/vango-mbx.py moq-check \
+    --release BIN --mbx "$(dirname "$(mbx setup --status | sed -n "1s/.*: //p")")" --toolchain "$RUST2_BENCH_NIGHTLY" --out OUT'
+```
+
+The driver workload needs the `driver` shell and `ts-moq` and `ffi-api` the default one, each with `--toolchain "$RUST2_TOOLCHAIN/bin"` and perf on `PATH`. The rust2 crates use the stable toolchain, so they omit it. Windows runs under `mise exec --` with a developer shell's variables and `nightly-2026-11-12`.
+
 ### Cross-host incremental seeds over Tailscale
 
 **No-go for automatic main sync** (2026-12-13). A host with a matching local observation pays for the same compile either way. Even against a seed one source change behind, publishing and fetching a fresh snapshot cost more wall time than it saved in this sample. A pre-existing object can help a cold host. The measurements don't establish a fleet CPU and wall win for creating and distributing those objects.
