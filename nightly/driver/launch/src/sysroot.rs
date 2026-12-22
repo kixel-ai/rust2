@@ -110,12 +110,7 @@ pub fn resolve(tool: &str, target: &str) -> Result<PathBuf, String> {
 	if let Some(dir) = given(target)? {
 		return Ok(dir);
 	}
-	let profile = if tool == "rust2-pure" {
-		include_str!("pure.toml")
-	} else {
-		PROFILE
-	};
-	resolve_cached(tool, target, STD, profile)
+	resolve_cached(tool, target, STD, PROFILE)
 }
 
 /// The VM checks host tests, including their harness and unwind runtime. The translator's

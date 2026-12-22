@@ -411,7 +411,7 @@ jobs:
       - name: Shapes
         run: nix develop --command just ffi shapes
 
-  # The provers' facts against what functions drawn from the day's seed really do, which a
+  # The export's facts against what functions drawn from the day's seed really do, which a
   # failure names to reproduce it. The gate runs a fixed seed.
   oracle:
     name: Provers against native runs
@@ -439,10 +439,6 @@ jobs:
 
       - name: Exported facts
         run: nix develop --command just ffi oracle
-
-      - name: rust2-pure
-        if: ${{ !cancelled() }}
-        run: nix develop --command just driver test --profile nightly --run-ignored only --test oracle
 
   # The pinned corpus of popular crates, each censused, exported through a facade, and
   # bound in every language: a panic, an error, or a binding that does not build fails it.

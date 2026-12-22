@@ -38,7 +38,7 @@ vango *args:
 release *args:
     @{{ xtask }} release "$@"
 
-# Run a compiler driver recipe: check, lint, test, fix, lite, pure, or cancel.
+# Run a compiler driver recipe: check, lint, test, fix, lite, or cancel.
 [positional-arguments]
 driver *args:
     @{{ xtask }} driver "$@"

@@ -1,10 +1,8 @@
-//! Generated safe Rust the provers' suites check their proofs against: a seeded grammar emits
-//! a crate of functions and types over what the provers decide on, and a native program that
-//! runs each on many inputs and says what it really did. A proof any run contradicts fails.
+//! Generated safe Rust the export's facts are checked against: a seeded grammar emits a crate
+//! of functions and types over what the prover decides on, and a native program that runs each
+//! on many inputs and says what it really did. A proof any run contradicts fails.
 //!
-//! Each prover's own suite drives this, under the profile that prover checks: rust2-ffi's
-//! facts in `ffi/tests/fixtures/oracle.rs`, rust2-pure's in
-//! `nightly/driver/pure/tests/oracle.rs`.
+//! `ffi/tests/fixtures/oracle.rs` drives this, under the profile the export checks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -316,10 +314,6 @@ const FIELDS: &[(u8, &str, &str, &str)] = &[
 	(HARD | CALL, "extern \"C\" fn(u64) -> u64", "probe::HOOK", "(self.x)(b)"),
 ];
 
-/// Selects every property rust2-pure checks here on the item below it. A `warn` promises its
-/// callers nothing, so it refuses each item that can panic, where a `deny` answers for its callers.
-const PURE: &str = "#[cfg_attr(rust_pure, warn(rust_pure::panic), rust_pure::no_lock, rust_pure::no_alloc)]";
-
 struct Emit {
 	rng: Rng,
 	/// The items whose bodies a later one may name, with what each may do.
@@ -400,7 +394,7 @@ impl Emit {
 		let name = format!("f_{index}");
 		writeln!(
 			self.lib,
-			"{PURE}\npub fn {name}(a: u64, b: u64, s: &[u8]) -> u64 {{\n\t{body}\n}}\n"
+			"pub fn {name}(a: u64, b: u64, s: &[u8]) -> u64 {{\n\t{body}\n}}\n"
 		)
 		.unwrap();
 		writeln!(
@@ -420,7 +414,7 @@ impl Emit {
 		writeln!(
 			self.lib,
 			"pub struct {name} {{ a: u64, b: u64, s: [u8; 3], x: {field} }}\n\n\
-			{PURE}\nimpl {name} {{\n\
+			impl {name} {{\n\
 			\tpub fn new(a: u64, b: u64) -> Self {{\n\t\tSelf {{ a, b, s: [1, 2, 3], x: {make} }}\n\t}}\n\n\
 			\tpub fn m(&self, b: u64, s: &[u8]) -> u64 {{\n\t\tlet (a, b) = (self.a, {read});\n\t\t{body}\n\t}}\n}}\n"
 		)
@@ -452,7 +446,7 @@ impl Emit {
 			writeln!(
 				self.lib,
 				"pub struct {outer}({name});\n\n\
-				{PURE}\nimpl {outer} {{\n\tpub fn new(a: u64, b: u64) -> Self {{\n\t\tSelf({name}::new(a, b))\n\t}}\n\n\
+				impl {outer} {{\n\tpub fn new(a: u64, b: u64) -> Self {{\n\t\tSelf({name}::new(a, b))\n\t}}\n\n\
 				\tpub fn via(&self, b: u64, s: &[u8]) -> u64 {{\n\t\tself.m(b, s)\n\t}}\n}}\n\n\
 				impl std::ops::Deref for {outer} {{\n\ttype Target = {name};\n\n\tfn deref(&self) -> &{name} {{\n\
 				\t\tlet (a, b, s): (u64, u64, &[u8]) = (self.0.a, self.0.b, &self.0.s);\n\t\tlet _ = {body};\n\t\t&self.0\n\t}}\n}}\n"
@@ -488,8 +482,8 @@ impl Emit {
 pub struct Package {
 	/// Its files: the crate `oracle`, the `probe` it depends on, and the example `run`.
 	pub files: Vec<(&'static str, String)>,
-	/// The functions rust2-pure is asked about. A drop, and a method an export forwards
-	/// through `Deref`, are run too, but only rust2-ffi's facts name them.
+	/// The functions an export must name. A drop, and a method it forwards through `Deref`,
+	/// are run too.
 	pub roots: BTreeSet<String>,
 }
 

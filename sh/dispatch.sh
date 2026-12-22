@@ -245,7 +245,7 @@ else
             loads 'nightly/ts/fixtures' || true
         )
         # ffi, interop, and ts build the driver front end without the standalone tools beside it.
-        front=$(grep -vE '^nightly/driver/(cancel|lite|pure|vango|vm)/' <<<"$changed" || true)
+        front=$(grep -vE '^nightly/driver/(cancel|lite|vango|vm)/' <<<"$changed" || true)
         # The flate build lists ffi/ but never reads the contents of unrelated files there.
         ffi_entries=$(grep -E '^ffi/[^/]+$' <<<"$added" || true)
         for module in "${modules[@]}"; do

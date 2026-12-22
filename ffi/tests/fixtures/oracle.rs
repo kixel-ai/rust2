@@ -53,7 +53,7 @@ fn facts(name: &str, seed: u64) {
 		let proven = items.iter().filter(|item| item[fact].as_bool().unwrap());
 		names(proven)
 	};
-	// Every function pure checks is exported too, so a name that stops matching a row fails.
+	// Every generated function is exported, so a name that stops matching a row fails.
 	let exported: BTreeSet<String> = names(&functions);
 	let absent: Vec<_> = generated.roots.difference(&exported).collect();
 	assert!(absent.is_empty(), "not exported: {absent:?}");

@@ -1,8 +1,0 @@
-[package]
-name = "clock"
-version = "0.0.0"
-edition = "2024"
-publish = false
-
-[lints.rust]
-unexpected_cfgs = { level = "deny", check-cfg = ["cfg(rust_pure)"] }

@@ -878,7 +878,7 @@ fn describe<'tcx>(tcx: TyCtxt<'tcx>, graph: &Graph<'tcx>, at: usize) -> Option<S
 		None => {}
 	}
 	match graph.mir.nodes[at] {
-		Node::Fn(instance) | Node::Generic(instance, _) => match instance.def {
+		Node::Fn(instance) => match instance.def {
 			InstanceKind::Item(def_id) => Some(format!("`{}`", tcx.def_path_str(def_id))),
 			InstanceKind::Shim(ty::ShimKind::DropGlue(_, Some(ty))) => Some(format!("the drop of `{ty}`")),
 			_ => None,

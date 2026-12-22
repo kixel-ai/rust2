@@ -2820,7 +2820,7 @@ each form and field alone, then drawn together, whose only lock and foreign call
 that record they ran. A native program runs every item, proven or not, on 500 inputs, and an
 item proven of a fact its run contradicts fails, as does a fact proven of nothing or a hazard
 no item shows. The gate runs a fixed seed; `just ffi oracle` runs the day's, which it prints
-and `RUST2_ORACLE_SEED` replays. rust2-pure's tests check its proofs over the same grammar.
+and `RUST2_ORACLE_SEED` replays.
 The drift test (`tests/fixtures/drift.rs`) compares the std source those proofs rest on between
 the pinned nightly and the workspace's stable toolchain, as each ships it in `rust-src`: each
 function walked or inlined into one, its impl's head, the type whose drop glue ran, and each

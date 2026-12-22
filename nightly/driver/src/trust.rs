@@ -1,6 +1,5 @@
 //! What a proof may take on trust, decided by what defines an item rather than by its name.
 
-use rustc_ast::expand::allocator::ALLOCATOR_METHODS;
 use rustc_hir::def::DefKind;
 use rustc_middle::middle::codegen_fn_attrs::CodegenFnAttrFlags;
 use rustc_middle::ty::TyCtxt;
@@ -17,12 +16,6 @@ pub fn global_allocator(tcx: TyCtxt<'_>) -> Option<CrateNum> {
 	std::iter::once(LOCAL_CRATE)
 		.chain(tcx.crates(()).iter().copied())
 		.find(|&krate| tcx.has_global_allocator(krate))
-}
-
-/// Whether `name` is a shim that alloc calls to reach the global allocator.
-pub fn allocator_shim(name: &str) -> bool {
-	name.strip_prefix("__rust_")
-		.is_some_and(|name| ALLOCATOR_METHODS.iter().any(|method| method.name.as_str() == name))
 }
 
 /// The function that `#[global_allocator]` in `krate` generates for the shim `name`.
