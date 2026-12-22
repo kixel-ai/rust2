@@ -121,6 +121,109 @@ fn runtime_observations_detect_mode_and_kind_changes() {
 	assert!(!map.matches(&child).unwrap());
 }
 
+#[cfg(unix)]
+#[test]
+fn runtime_observations_follow_links_to_their_real_paths() {
+	use std::os::unix::fs::symlink;
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path().canonicalize().unwrap();
+	let env = BTreeMap::new();
+	let map = |workspace| Inputs {
+		sysroot: None,
+		script: None,
+		workspace,
+		target: workspace,
+		env: &env,
+		removed: &[],
+	};
+	let (first, second, outside) = (root.join("first"), root.join("second"), root.join("outside"));
+	for tree in [&first, &second, &outside] {
+		for sub in ["data", "copy"] {
+			fs::create_dir_all(tree.join(sub)).unwrap();
+			fs::write(tree.join(sub).join("file"), "same bytes").unwrap();
+		}
+	}
+	// Two hops, and a target spelled absolutely, which names each checkout.
+	let point = |tree: &std::path::Path, target: &std::path::Path| {
+		for link in ["hop", "dir"] {
+			let _ = fs::remove_file(tree.join(link));
+		}
+		symlink(target, tree.join("hop")).unwrap();
+		symlink("hop", tree.join("dir")).unwrap();
+	};
+	point(&first, &first.join("data"));
+	point(&second, &second.join("data"));
+	let later = std::time::SystemTime::now() + std::time::Duration::from_secs(1);
+	let alias = root.join("alias");
+	symlink(&second, &alias).unwrap();
+	for name in [
+		"fixture:workspace:dir/file",
+		"directory:workspace:dir",
+		"listing:workspace:dir",
+	] {
+		let observe = || map(&first).observe([name.to_owned()].into(), later).unwrap().unwrap();
+		let inside = observe();
+		assert!(map(&first).matches(&inside).unwrap(), "{name}");
+		assert!(map(&second).matches(&inside).unwrap(), "{name}");
+		assert!(map(&alias).matches(&inside).unwrap(), "{name}");
+		for target in [outside.join("data"), first.join("copy")] {
+			point(&first, &target);
+			assert!(!map(&first).matches(&inside).unwrap(), "{name}");
+			let moved = observe();
+			assert!(map(&first).matches(&moved).unwrap(), "{name}");
+			point(&first, &first.join("data"));
+			assert!(!map(&first).matches(&moved).unwrap(), "{name}");
+		}
+	}
+	// A plain file and a link to its twin are different inputs too.
+	let plain = map(&first)
+		.observe(["fixture:workspace:data/file".to_owned()].into(), later)
+		.unwrap()
+		.unwrap();
+	fs::remove_file(first.join("data/file")).unwrap();
+	symlink(outside.join("data/file"), first.join("data/file")).unwrap();
+	assert!(!map(&first).matches(&plain).unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_repointed_during_the_run_is_not_observed() {
+	use std::os::unix::fs::symlink;
+	let dir = tempfile::tempdir().unwrap();
+	let root = dir.path().canonicalize().unwrap();
+	let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1);
+	fs::create_dir(root.join("data")).unwrap();
+	fs::write(root.join("data/file"), "").unwrap();
+	for path in ["data/file", "data"] {
+		fs::File::open(root.join(path)).unwrap().set_modified(old).unwrap();
+	}
+	// The hop is the newer link, so only following the whole chain sees it.
+	symlink("hop/../hop", root.join("dir")).unwrap();
+	symlink("data", root.join("hop")).unwrap();
+	let linked = |link: &str| fs::symlink_metadata(root.join(link)).unwrap().modified().unwrap();
+	let map = Inputs {
+		sysroot: None,
+		script: None,
+		workspace: &root,
+		target: &root,
+		env: &BTreeMap::new(),
+		removed: &[],
+	};
+	let later = std::time::Duration::from_secs(1);
+	for (path, link) in [("data", None), ("hop", Some("hop")), ("dir", Some("hop"))] {
+		for name in [
+			format!("fixture:workspace:{path}/file"),
+			format!("directory:workspace:{path}"),
+			format!("listing:workspace:{path}"),
+		] {
+			let started = link.map_or(old + later, linked);
+			let seen = map.observe([name.clone()].into(), started).unwrap();
+			assert_eq!(seen.is_some(), link.is_none(), "{name}");
+			assert!(map.observe([name].into(), started + later).unwrap().is_some());
+		}
+	}
+}
+
 #[test]
 fn workspace_parent_probe_is_independent_of_target_depth() {
 	let dir = tempfile::tempdir().unwrap();

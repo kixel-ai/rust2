@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
+# The vango tests the map says need a user namespace.
+USERNS = len(re.findall(r"^needs test_vango:\S+ userns$", DISPATCH.read_text(), re.M))
 EVERYTHING = ["lint", "quest", "sh", "package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "web", "xtask", "driver", "ffi", "interop", "ts"]
 # The modules a load of each workspace reaches.
 STABLE = ["package", "release", "vango", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "cancel", "step", "web"]
@@ -756,14 +758,14 @@ Path.write_text = Mock(side_effect={mapping})
                 self.namespace_probe(f"OSError(errno.{error}, 'unshare')", limit)
                 result = self.dispatch("refused", "test_vango")
                 self.assertEqual(result.returncode, status, result.stderr)
-                self.assertEqual(len(result.stdout.splitlines()), 0 if status else 13)
+                self.assertEqual(len(result.stdout.splitlines()), 0 if status else USERNS)
 
     def test_a_denied_user_namespace_refuses_what_needs_it(self):
         # Let unshare succeed but deny uid_map, as AppArmor does on Ubuntu.
         self.namespace_probe(mapping="PermissionError")
         result = self.dispatch("refused", "test_vango")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(result.stdout.splitlines()), 13)
+        self.assertEqual(len(result.stdout.splitlines()), USERNS)
         self.assertIn("affected_unified_tests\t", result.stdout)
         self.assertIn("affected_selection_modes\t", result.stdout)
         self.assertIn("affected_finalizers\t", result.stdout)
@@ -775,7 +777,7 @@ Path.write_text = Mock(side_effect={mapping})
         self.write("bin/just", "#!/usr/bin/env bash\necho ran\n")
         result = self.dispatch("test", "--only=vango")
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertEqual(len(self.refusals(result)), 13)
+        self.assertEqual(len(self.refusals(result)), USERNS)
         self.assertIn("[vango] ran", result.stdout)
         self.host("Darwin arm64")
         self.assertEqual(self.dispatch("refused", "test_vango").stdout, "")

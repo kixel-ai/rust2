@@ -3894,6 +3894,74 @@ fn roots() {
 	run(false, false);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn runner_replays_a_linked_fixture_only_at_its_real_path() {
+	let h = Harness::new();
+	fs::write(
+		h.root.join("dep/src/lib.rs"),
+		r#"
+#[test]
+fn reads() {
+    let read = std::fs::read("link");
+    if std::env::var_os("EXPECT_DENIED").is_some() {
+        assert_eq!(read.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+    } else {
+        assert!(!read.unwrap().is_empty());
+    }
+}
+"#,
+	)
+	.unwrap();
+	let inside = h.root.join("dep/input");
+	let outside = h._dir.path().join("outside");
+	fs::write(&inside, "same bytes").unwrap();
+	fs::write(&outside, "same bytes").unwrap();
+	let run = |target: &Path, denied: bool, success, hit| {
+		let link = h.root.join("dep/link");
+		let _ = fs::remove_file(&link);
+		std::os::unix::fs::symlink(target, link).unwrap();
+		let mut command = h.command(&["test", "-p", "dep", "-v"]);
+		command
+			.env("GLIBC_TUNABLES", "glibc.malloc.arena_max=1")
+			.env_remove("EXPECT_DENIED");
+		if denied {
+			command.env("EXPECT_DENIED", "1");
+		}
+		let output = command.output().unwrap();
+		let log = format!(
+			"{}\n{}",
+			String::from_utf8_lossy(&output.stderr),
+			String::from_utf8_lossy(&output.stdout)
+		);
+		assert_eq!(output.status.success(), success, "{log}");
+		assert_eq!(log.contains("Cached test verdict"), hit, "{log}");
+		log
+	};
+	run(&inside, false, true, false);
+	run(&inside, false, true, true);
+	let log = run(&outside, false, false, false);
+	assert!(log.contains("PermissionDenied"), "{log}");
+	run(&outside, true, true, false);
+	run(&outside, true, true, true);
+	run(&inside, true, false, false);
+	// The sandbox grants TLS bundles, or without one the hosts file, outside the workspace.
+	let granted = [
+		"/etc/ssl/certs/ca-certificates.crt",
+		"/etc/pki/tls/certs/ca-bundle.crt",
+		"/etc/ssl/ca-bundle.pem",
+		"/etc/ssl/cert.pem",
+		"/etc/pki/tls/cert.pem",
+		"/etc/hosts",
+	]
+	.map(Path::new)
+	.into_iter()
+	.find(|path| path.is_file())
+	.unwrap();
+	run(granted, false, true, false);
+	run(granted, false, true, true);
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn runner_pins_clock_and_randomness_and_refuses_sleep() {

@@ -769,6 +769,41 @@ impl Inputs<'_> {
 		Ok(found)
 	}
 
+	/// Key where a path really leads, relative to a root when it stays inside one. Equal bytes
+	/// behind a repointed link are another input, as a sandbox grants access by real path.
+	fn real(&self, path: &Path, hash: &mut Hasher, latest: &mut SystemTime) -> io::Result<()> {
+		let real = fs::canonicalize(path)?;
+		if real != path {
+			// Linux follows at most 40 links, so more means one changed since the call above.
+			let mut path = path.to_owned();
+			for _ in 0..40 {
+				// The outermost link resolves first, so a later `..` applies to its target.
+				let Some(link) = path.ancestors().filter(|p| p.is_symlink()).last() else {
+					break;
+				};
+				*latest = (*latest).max(fs::symlink_metadata(link)?.modified()?);
+				let target = link.parent().unwrap_or(link).join(fs::read_link(link)?);
+				let rest = path.strip_prefix(link).map_err(io::Error::other)?;
+				path = target.components().chain(rest.components()).collect();
+			}
+		}
+		for (name, base) in self.bases() {
+			// A prefix of a real path is itself real. Only a root spelled through a link needs resolving.
+			let relative = real.strip_prefix(base).ok().or_else(|| {
+				let base = fs::canonicalize(base).ok()?;
+				real.strip_prefix(base).ok()
+			});
+			if let Some(relative) = relative {
+				field(hash, name.as_bytes());
+				field(hash, relative.as_os_str().as_encoded_bytes());
+				return Ok(());
+			}
+		}
+		field(hash, b"external");
+		field(hash, real.as_os_str().as_encoded_bytes());
+		Ok(())
+	}
+
 	fn rehash(&self, name: &str, latest: &mut SystemTime) -> io::Result<Digest> {
 		if let Some(script) = self.script {
 			return script.digest(name);
@@ -845,6 +880,7 @@ impl Inputs<'_> {
 					return Err(io::ErrorKind::NotFound.into());
 				}
 				let mut hash = Hasher::new();
+				self.real(&path, &mut hash, latest)?;
 				if kind == "listing" {
 					*latest = (*latest).max(fs::metadata(&path)?.modified()?);
 					// A test can observe both iteration order and d_type without opening entries.
@@ -885,6 +921,7 @@ impl Inputs<'_> {
 					.max(metadata.modified()?)
 					.max(fs::symlink_metadata(&path)?.modified()?);
 				let mut hash = Hasher::new();
+				self.real(&path, &mut hash, latest)?;
 				hash.update(&metadata.mode().to_le_bytes());
 				hash.update_reader(fs::File::open(&path)?)?;
 				Ok(hash.finalize())
