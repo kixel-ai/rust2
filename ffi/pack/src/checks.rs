@@ -124,22 +124,120 @@ pub fn same(first: &Path, second: &Path) -> Result<()> {
 }
 
 fn zip_diff(first: &Path, second: &Path) -> Result<Vec<String>> {
-	let mut a = zip::ZipArchive::new(fs::File::open(first)?)?;
-	let mut b = zip::ZipArchive::new(fs::File::open(second)?)?;
+	type ZipEntry = (Vec<u8>, Option<zip::DateTime>, Option<u32>);
+	fn entries(path: &Path) -> Result<BTreeMap<String, ZipEntry>> {
+		let mut archive = zip::ZipArchive::new(fs::File::open(path)?)?;
+		let mut out = BTreeMap::new();
+		for i in 0..archive.len() {
+			let mut entry = archive.by_index(i)?;
+			let name = entry.name().to_owned();
+			let mut data = Vec::new();
+			entry.read_to_end(&mut data)?;
+			out.insert(name, (data, entry.last_modified(), entry.unix_mode()));
+		}
+		Ok(out)
+	}
+	let left = entries(first)?;
+	let right = entries(second)?;
+	let names = left
+		.keys()
+		.chain(right.keys())
+		.cloned()
+		.collect::<std::collections::BTreeSet<_>>();
 	let mut out = Vec::new();
-	for i in 0..a.len() {
-		let mut left = a.by_index(i)?;
-		let name = left.name().to_owned();
-		let mut bytes = Vec::new();
-		left.read_to_end(&mut bytes)?;
-		let mut right = b.by_name(&name)?;
-		let mut other = Vec::new();
-		right.read_to_end(&mut other)?;
-		if bytes != other {
-			out.push(format!("  {name}: {} against {} bytes", bytes.len(), other.len()));
+	for name in names {
+		let (a, b) = (left.get(&name), right.get(&name));
+		if a == b {
+			continue;
+		}
+		out.push(format!(
+			"  {name}: {:?} against {:?}",
+			a.as_ref().map(|x| (x.0.len(), x.1, x.2)),
+			b.as_ref().map(|x| (x.0.len(), x.1, x.2))
+		));
+		if let (Some(a), Some(b)) = (a, b)
+			&& (name.ends_with(".lib") || name.ends_with(".a"))
+		{
+			out.extend(ar_diff(&a.0, &b.0));
 		}
 	}
 	Ok(out)
+}
+
+fn ar_diff(first: &[u8], second: &[u8]) -> Vec<String> {
+	fn members(data: &[u8]) -> BTreeMap<String, (Vec<u8>, String, String, String, String)> {
+		let mut out = BTreeMap::new();
+		if !data.starts_with(b"!<arch>\n") {
+			return out;
+		}
+		let mut offset = 8usize;
+		while offset + 60 <= data.len() {
+			let field = |a, b| String::from_utf8_lossy(&data[offset + a..offset + b]).trim().to_owned();
+			let mut name = field(0, 16).trim_end_matches('/').to_owned();
+			let date = field(16, 28);
+			let uid = field(28, 34);
+			let gid = field(34, 40);
+			let mode = field(40, 48);
+			let Ok(size) = field(48, 58).parse::<usize>() else {
+				break;
+			};
+			let start = offset + 60;
+			let end = start.saturating_add(size);
+			if end > data.len() {
+				break;
+			}
+			if name != "//" && name != "/" && name != "/SYM64/" {
+				while out.contains_key(&name) {
+					name.push('\'');
+				}
+				out.insert(name, (data[start..end].to_vec(), date, uid, gid, mode));
+			}
+			offset = end + size % 2;
+		}
+		out
+	}
+	let left = members(first);
+	let right = members(second);
+	let names = left
+		.keys()
+		.chain(right.keys())
+		.cloned()
+		.collect::<std::collections::BTreeSet<_>>();
+	let mut out = Vec::new();
+	for name in names {
+		let (a, b) = (left.get(&name), right.get(&name));
+		if a == b {
+			continue;
+		}
+		if a.is_none() || b.is_none() {
+			out.push(format!(
+				"  {name}: only in the {}",
+				if b.is_none() { "first" } else { "second" }
+			));
+			continue;
+		}
+		let a = a.unwrap();
+		let b = b.unwrap();
+		let at =
+			a.0.iter()
+				.zip(&b.0)
+				.position(|(x, y)| x != y)
+				.unwrap_or(a.0.len().min(b.0.len()));
+		out.push(format!(
+			"  {name}: {} against {} bytes, ({}, {}, {}, {}) against ({}, {}, {}, {}); first differing byte {at}",
+			a.0.len(),
+			b.0.len(),
+			a.1,
+			a.2,
+			a.3,
+			a.4,
+			b.1,
+			b.2,
+			b.3,
+			b.4
+		));
+	}
+	out
 }
 
 fn tar_diff(first: &Path, second: &Path) -> Result<Vec<String>> {
@@ -727,6 +825,8 @@ fn binding_renames(old: &Value, new: &Value) -> Vec<String> {
 			.collect::<Vec<_>>();
 		let aliases = old_names
 			.iter()
+			.filter(|(key, _)| new_names.contains_key(*key))
+			.chain(new_names.iter())
 			.chain(new_names.iter())
 			.filter(|(key, _)| key.starts_with("error ") && key.contains(" / as "))
 			.filter_map(|(key, value)| {
