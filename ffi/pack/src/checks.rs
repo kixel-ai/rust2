@@ -37,6 +37,10 @@ pub fn facts(manifest: &Path, tag: Option<&str>) -> Result<()> {
 		.context("manifest is a virtual manifest")?;
 	let name = package["name"].as_str().context("package has no name")?;
 	let version = package["version"].as_str().context("package has no version")?;
+	ensure!(
+		parse_semver(version).is_some(),
+		"unsupported version {version:?}, expected X.Y.Z or X.Y.Z-(alpha|beta|rc).N"
+	);
 	let lib = package["targets"]
 		.as_array()
 		.and_then(|targets| {
@@ -101,13 +105,73 @@ pub fn same(first: &Path, second: &Path) -> Result<()> {
 		.filter(|(name, path)| fs::read(path).ok() != b.get(*name).and_then(|p| fs::read(p).ok()))
 		.map(|(name, _)| name.clone())
 		.collect::<Vec<_>>();
-	ensure!(
-		different.is_empty(),
-		"a rebuild made other bytes:\n{}",
-		different.join("\n")
-	);
+	if !different.is_empty() {
+		let mut details = different.clone();
+		for name in &different {
+			let left = a.get(name).unwrap();
+			let right = b.get(name).unwrap();
+			if name.ends_with(".zip") || name.ends_with(".whl") || name.ends_with(".jar") || name.ends_with(".aar") {
+				details.extend(zip_diff(left, right)?);
+			}
+			if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
+				details.extend(tar_diff(left, right)?);
+			}
+		}
+		bail!("a rebuild made other bytes:\n{}", details.join("\n"));
+	}
 	println!("{} files rebuilt byte for byte", a.len());
 	Ok(())
+}
+
+fn zip_diff(first: &Path, second: &Path) -> Result<Vec<String>> {
+	let mut a = zip::ZipArchive::new(fs::File::open(first)?)?;
+	let mut b = zip::ZipArchive::new(fs::File::open(second)?)?;
+	let mut out = Vec::new();
+	for i in 0..a.len() {
+		let mut left = a.by_index(i)?;
+		let name = left.name().to_owned();
+		let mut bytes = Vec::new();
+		left.read_to_end(&mut bytes)?;
+		let mut right = b.by_name(&name)?;
+		let mut other = Vec::new();
+		right.read_to_end(&mut other)?;
+		if bytes != other {
+			out.push(format!("  {name}: {} against {} bytes", bytes.len(), other.len()));
+		}
+	}
+	Ok(out)
+}
+
+fn tar_diff(first: &Path, second: &Path) -> Result<Vec<String>> {
+	fn members(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
+		let decoder = flate2::read::GzDecoder::new(fs::File::open(path)?);
+		let mut archive = tar::Archive::new(decoder);
+		let mut out = BTreeMap::new();
+		for entry in archive.entries()? {
+			let mut entry = entry?;
+			let name = entry.path()?.to_string_lossy().into_owned();
+			let mut bytes = Vec::new();
+			if entry.header().entry_type().is_file() {
+				entry.read_to_end(&mut bytes)?;
+			} else if let Ok(link) = entry.link_name() {
+				bytes = link.unwrap_or_default().to_string_lossy().as_bytes().to_vec();
+			}
+			out.insert(name, bytes);
+		}
+		Ok(out)
+	}
+	let a = members(first)?;
+	let b = members(second)?;
+	let names = a
+		.keys()
+		.chain(b.keys())
+		.cloned()
+		.collect::<std::collections::BTreeSet<_>>();
+	Ok(names
+		.into_iter()
+		.filter(|name| a.get(name) != b.get(name))
+		.map(|name| format!("  {name}: tar member differs"))
+		.collect())
 }
 
 fn files(root: &Path) -> Result<BTreeMap<String, PathBuf>> {
@@ -218,13 +282,14 @@ pub fn sizes(title: &str, registry: Option<&str>, percent: u64, paths: &[PathBuf
 				*unpacked as f64 / 1_048_576.0
 			);
 		}
-		if let Some(cap) = cap {
-			ensure!(
-				used * 100 <= cap * percent,
-				"{name} is {used} bytes, over the {percent}% threshold of {} bytes",
-				cap * percent / 100
-			);
-		}
+	}
+	if rows.len() > 1 {
+		println!(
+			"| **Total** | **{:.2} MiB** | **{:.2} MiB** |{}",
+			rows.iter().map(|(_, size, _)| *size).sum::<u64>() as f64 / 1_048_576.0,
+			rows.iter().map(|(_, _, unpacked)| *unpacked).sum::<u64>() as f64 / 1_048_576.0,
+			if cap.is_some() { " |" } else { "" }
+		);
 	}
 	let libraries = paths
 		.iter()
@@ -240,13 +305,24 @@ pub fn sizes(title: &str, registry: Option<&str>, percent: u64, paths: &[PathBuf
 			);
 		}
 	}
-	if rows.len() > 1 {
-		println!(
-			"| **Total** | **{:.2} MiB** | **{:.2} MiB** |{}",
-			rows.iter().map(|(_, size, _)| *size).sum::<u64>() as f64 / 1_048_576.0,
-			rows.iter().map(|(_, _, unpacked)| *unpacked).sum::<u64>() as f64 / 1_048_576.0,
-			if cap.is_some() { " |" } else { "" }
-		);
+	if let Some(cap) = cap {
+		let over = rows
+			.iter()
+			.filter_map(|(name, size, unpacked)| {
+				let used = if registry == Some("go") {
+					(*size).max(*unpacked)
+				} else {
+					*size
+				};
+				(used * 100 > cap * percent).then(|| {
+					format!(
+						"{name} is {used} bytes, over the {percent}% threshold of {} bytes",
+						cap * percent / 100
+					)
+				})
+			})
+			.collect::<Vec<_>>();
+		ensure!(over.is_empty(), "{}", over.join("\n"));
 	}
 	Ok(())
 }
@@ -296,6 +372,7 @@ fn package_sizes(path: &Path) -> Result<(u64, u64)> {
 
 fn native_libraries(path: &Path) -> Result<Vec<(String, u64, u64)>> {
 	let native = |name: &str| {
+		let name = name.strip_suffix(".xz").unwrap_or(name);
 		name.ends_with(".so")
 			|| name.contains(".so.")
 			|| name.ends_with(".dylib")
@@ -305,7 +382,6 @@ fn native_libraries(path: &Path) -> Result<Vec<(String, u64, u64)>> {
 			|| name.ends_with(".a")
 			|| name.ends_with(".wasm")
 			|| name.ends_with(".node")
-			|| name.ends_with(".so.xz")
 	};
 	if path.is_dir() {
 		return Ok(Vec::new());
@@ -445,6 +521,10 @@ pub fn previous(manifest: &Path, repository: &str, out: &Path) -> Result<()> {
 		.context("manifest is a virtual manifest")?;
 	let name = package["name"].as_str().context("package has no name")?;
 	let version = package["version"].as_str().context("package has no version")?;
+	ensure!(
+		parse_semver(version).is_some(),
+		"unsupported version {version:?}, expected X.Y.Z or X.Y.Z-(alpha|beta|rc).N"
+	);
 	let releases = command(
 		"gh",
 		&["api", "--paginate", "--slurp", &format!("repos/{repository}/releases")],
@@ -556,7 +636,7 @@ fn compatible_version(old: &str, new: &str) -> bool {
 pub fn changes(old: Option<&Path>, new: &Path, since: &str) -> Result<()> {
 	let current: Value = serde_json::from_slice(&fs::read(new)?)?;
 	if old.is_none() {
-		println!("## API changes since {since}\n\nThe first release.\n");
+		println!("## API\n\nThe first release.\n");
 		return Ok(());
 	}
 	let previous: Value = serde_json::from_slice(&fs::read(old.unwrap())?)?;
@@ -641,17 +721,81 @@ fn binding_renames(old: &Value, new: &Value) -> Vec<String> {
 		let Some(new_names) = after.get(language).and_then(Value::as_object) else {
 			continue;
 		};
-		for (key, old_name) in old_names {
+		let shared = old_names
+			.keys()
+			.filter(|key| new_names.contains_key(*key))
+			.collect::<Vec<_>>();
+		let aliases = old_names
+			.iter()
+			.chain(new_names.iter())
+			.filter(|(key, _)| key.starts_with("error ") && key.contains(" / as "))
+			.filter_map(|(key, value)| {
+				value
+					.as_str()
+					.map(|value| (key.split_once(" / as ").map_or(key.as_str(), |(base, _)| base), value))
+			})
+			.collect::<std::collections::BTreeSet<_>>();
+		for key in shared {
+			let Some(old_name) = old_names.get(key).and_then(Value::as_str) else {
+				continue;
+			};
 			let Some(new_name) = new_names.get(key).and_then(Value::as_str) else {
 				continue;
 			};
-			let Some(old_name) = old_name.as_str() else { continue };
-			if old_name != new_name {
-				out.push(format!("{language} {key} from `{old_name}` to `{new_name}`"));
+			if old_name == new_name || aliases.contains(&(key.as_str(), old_name)) {
+				continue;
 			}
+			let (owner, suffix) = key
+				.split_once(" / ")
+				.map_or((key.as_str(), ""), |(owner, suffix)| (owner, suffix));
+			let Some((kind, path)) = owner.split_once(' ') else {
+				continue;
+			};
+			let mut item = if kind == "error" {
+				format!("exception class for {}", code(path))
+			} else {
+				format!("{kind} {}", code(path))
+			};
+			let suffix = if suffix == "omitted " {
+				"overload with all Rust parameters".to_owned()
+			} else if let Some(indices) = suffix.strip_prefix("omitted ") {
+				format!("overload omitting Rust parameter indices {indices} (zero-based)")
+			} else if suffix.is_empty() {
+				String::new()
+			} else {
+				suffix.split(" / ").map(member).collect::<Vec<_>>().join(" / ")
+			};
+			if !suffix.is_empty() {
+				item.push_str(" / ");
+				item.push_str(&suffix);
+			}
+			out.push(format!(
+				"{language} {item} from {} to {}",
+				code(old_name),
+				code(new_name)
+			));
 		}
 	}
 	out
+}
+
+fn code(spelling: &str) -> String {
+	if spelling.contains('`') {
+		format!("`` {spelling} ``")
+	} else {
+		format!("`{spelling}`")
+	}
+}
+
+fn member(part: &str) -> String {
+	let Some((kind, name)) = part.split_once(' ') else {
+		return part.to_owned();
+	};
+	if matches!(kind, "as" | "field" | "variant" | "member") {
+		format!("{kind} {}", code(name))
+	} else {
+		part.to_owned()
+	}
 }
 fn flatten_api(api: &Value) -> BTreeMap<String, String> {
 	let mut out = BTreeMap::new();

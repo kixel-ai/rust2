@@ -2,16 +2,25 @@
 
 ## Goal
 
-Move the shared release checks and deterministic archive writer to `rust2-pack`, and distribute one locked tool artifact per runner OS and architecture. Keep Web packaging, its consumer, and staged helper migration as the remaining work in this quest after the core split.
+Port the Web package build, Web consumer, and staged helper infrastructure to `rust2-pack`, reusing the shared checks and archive writer already landed here. Keep std release jobs, native binding builds, and publishers usable while the remaining migration retires the Python Web helpers.
 
 ## Plan
 
-Settled 2026-12-22 (advisor, `/quest-review`): split the mixed core and Web implementation. This PR keeps the workflow tool distribution, `facts`, `release-pin`, `previous`, `changes`, `same`, `sizes`, and the deterministic archive writer. Web packaging, `consume-web`, shared Cargo build helpers, SBOM, reproducibility, and staged callbacks remain in this quest for a follow-up implementation. The split avoids landing an untested Web approximation while preserving the quest's required end state.
+Decided 2026-12-19 (maintainer, /quest-run): ✅ Put the six packagers in `ffi/pack/`. Rejected eight `ffi/<target>/` crates behind `TargetPackager` because C includes C++, Node-API has no package job, and oxc, HTTP and archive dependencies would reach `rust2-ffi` and defeat per-target isolation in `sh/dispatch.sh`.
 
-- Build the locked `rust2-pack` tool once per runner OS and architecture from the reusable workflow's own repository and SHA. Scope artifacts to each invocation, preserve executable permissions, and use the binary for the six shared checks while leaving std packaging and Web callers on Python until their ports land.
-- Port the Python contract of the six shared checks, including versioned Go proxy metadata, unpacked archive sizes and native-library rows, release-note targets and binding renames, and byte-for-byte archive comparisons. Use a deterministic archive library that preserves Unix tar symlinks and emits valid ZIP metadata.
-- Migrate the matching shared check and archive cases from `ffi/release/test_package.py` into `ffi/pack/`, while keeping Python tests green for callers that remain on Python.
-- Follow up in this quest with Web packaging, `consume-web`, shared Cargo metadata and feature primitives, reproducible and linked builds, SBOM generation, staged `rust2-ffi` and `rust2-extract` handles, `xtask`, fixtures, dispatch, and their migrated contract tests. The staged regression must survive target-directory deletion or relinking.
+Decided 2026-12-19 (maintainer, /quest-run): ✅ Split the roughly 8,500-line port into landable quests, each validated on `bindings-test.yml` before retiring `package.py`. Rejected one PR because it would switch every consumer and publisher together.
+
+Decided 2026-12-19 (maintainer, /quest-run): ✅ Consolidate into one `rust2-pack` CLI in `ffi/pack/`, with freeze checks under `std`. Rejected a separate `rust2-pack-std` binary so packaging, surface checks and std checks share one release tool.
+
+Decided 2026-12-21 (maintainer, /quest-import): ✅ Fold retaining staged exporter (`rust2-ffi`) and extractor (`rust2-extract`) copies into this quest rather than fixing Python throwaway code. Rejected fixing `ffi/release/package.py` before the Rust port.
+
+Decided 2026-12-22 (maintainer, /quest-import): ✅ Make the port four `[L]` quests, replacing the 2026-12-19 estimate of two or three. This quest supplies shared checks and Web, followed by [std-releases](/quest/m3/repo-restructure/rust2-pack-targets/std-releases.md), [native-targets](/quest/m3/repo-restructure/rust2-pack-targets/native-targets.md), and [python-kotlin-retire](/quest/m3/repo-restructure/rust2-pack-targets/python-kotlin-retire.md).
+
+Advisor ruling 2026-12-22 (`/quest-review`): split the mixed core and Web implementation. The shared checks, archive writer, and workflow distribution landed in the implementation PR. The remaining Web, consumer, Cargo build primitives, SBOM, reproducibility, and staged callbacks stay in this quest for the follow-up implementation.
+
+- Port Web packaging and `consume-web`, including the local `@rust2/std` tarball, with the same Cargo toolchain, profile, path mapping, licenses, package metadata, and consumer behavior as Python.
+- Share Cargo metadata, feature selection, reproducible and linked build helpers, SBOM generation, and staged `rust2-ffi` and `rust2-extract` handles with std and native-target ports. Keep both staged handles alive through the final callback and test survival of target-directory deletion or relinking.
+- Migrate the matching Web, SBOM, reproducibility, feature, and staged-callback contract tests from `ffi/release/test_package.py`, then switch `bindings.yml`, `xtask`, fixtures, and dispatch to Rust only after the real API and MoQ stand-in Web jobs pass.
 
 ## Closes
 

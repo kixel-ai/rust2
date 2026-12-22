@@ -303,13 +303,6 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ needs.facts.outputs.pack-scope }}-rust2-pack-${{ runner.os }}-${{ runner.arch }}
-          path: rust2/target/release
-      - name: Make rust2-pack executable
-        if: runner.os != 'Windows'
-        run: chmod +x rust2/target/release/rust2-pack
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         if: needs.facts.outputs.fixture == 'true'
         with:
