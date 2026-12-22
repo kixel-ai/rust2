@@ -8,6 +8,11 @@ pub fn tick(samples: &mut [u8], index: &AtomicUsize) {
 }
 
 #[cfg(target_os = "linux")]
+#[cfg_attr(
+	rust_pure,
+	allow(rust_pure::alloc, reason = "libc declares the C library's"),
+	allow(rust_pure::lock, reason = "libc declares the C library's")
+)]
 pub fn pid() -> libc::c_long {
 	// SAFETY: getpid takes no additional arguments.
 	unsafe { libc::syscall(libc::SYS_getpid) }

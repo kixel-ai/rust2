@@ -1,3 +1,3 @@
 [workspace]
 resolver = "3"
-members = ["bad", "clock", "empty", "good", "mixed"]
+members = ["allocator", "bad", "clock", "empty", "foreign", "good", "mixed"]

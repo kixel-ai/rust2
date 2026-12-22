@@ -32,7 +32,3 @@ fn lookup(table: &[u8], tag: u8) -> u8 {
 ## Closes
 
 - [#2075](https://github.com/kixel-ai/rust2/issues/2075)
-
-## Related
-
-- [rust2-pure trusts definitions, not names](/quest/m2/rust-pure/trusted-names.md) - removes false reports for every freed `Vec`

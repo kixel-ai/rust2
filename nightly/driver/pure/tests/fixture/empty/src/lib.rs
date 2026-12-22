@@ -140,6 +140,8 @@ pub fn vtable_table() -> [&'static (dyn Fn(&[u8]) -> u8 + Sync); 64] {
 	TABLE
 }
 
+#[cfg(feature = "heap")]
+pub mod heap;
 #[cfg(feature = "resources")]
 pub mod resources;
 #[cfg(feature = "violations")]

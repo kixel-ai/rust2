@@ -1,27 +1,26 @@
 //! The driver checks only its host, so libc supplies the target syscall ABI.
 use crate::audit::Effect;
+use rust2_driver::trust;
 
+/// The platform's allocator, which the sysroot's `System` calls.
 pub(super) fn allocator(name: &str) -> bool {
 	matches!(
 		name,
-		"__rust_alloc" | "__rust_alloc_zeroed" | "__rust_realloc" | "__rust_dealloc" | "__rust_alloc_error_handler"
+		"malloc"
+			| "calloc"
+			| "realloc"
+			| "free"
+			| "posix_memalign"
+			| "aligned_alloc"
+			| "GetProcessHeap"
+			| "HeapAlloc"
+			| "HeapFree"
+			| "HeapReAlloc"
 	)
 }
 
 pub(super) fn import(name: &str) -> Option<Effect> {
-	if allocator(name)
-		|| matches!(
-			name,
-			"malloc"
-				| "calloc"
-				| "realloc"
-				| "free"
-				| "posix_memalign"
-				| "aligned_alloc"
-				| "HeapAlloc"
-				| "HeapFree"
-				| "HeapReAlloc"
-		) {
+	if allocator(name) || trust::allocator_shim(name) || name == "__rust_alloc_error_handler" {
 		Some(Effect::Alloc)
 	} else if [
 		"pthread_mutex_",

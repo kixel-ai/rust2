@@ -5,6 +5,7 @@ mod traps;
 use crate::proof::Trap;
 use crate::{audit::Effect, roots::Roots};
 use rust2_driver::reach::{self, Expansion, Graph, Node};
+use rust2_driver::trust;
 use rustc_attr_ir::LangItem;
 use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_hir::def::DefKind;
@@ -25,6 +26,16 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 	let mut failures = FxHashMap::default();
 	let mut syscalls = FxHashSet::default();
 	let mut obligations = FxHashSet::default();
+	let custom = trust::global_allocator(tcx);
+	let audited = |id| {
+		let audit = crate::audit::reason(tcx, id, effect);
+		if verbose && let Some((span, reason)) = audit {
+			let path = tcx.def_path_str(id);
+			tcx.dcx()
+				.span_note(span, format!("rust2-pure: trusting {path}: {reason}"));
+		}
+		audit.is_some()
+	};
 	let graph = Graph::walk(
 		tcx,
 		roots.keys().copied().collect(),
@@ -87,22 +98,29 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 				return leaf;
 			}
 			if tcx.is_foreign_item(id) {
+				if function && audited(id) {
+					return leaf;
+				}
 				let name = symbol_name(tcx, id);
 				let symbol = name.as_str();
-				if matches!(effect, Effect::Alloc | Effect::Lock) {
-					if let Some(resource) = resource::import(symbol) {
-						if effect == resource {
-							violations.insert(at, (tcx.def_span(id), format!("foreign import `{name}`")));
+				let import = format!("foreign import `{name}`");
+				if resource::import(symbol) == Some(effect) {
+					violations.insert(at, (tcx.def_span(id), import));
+					return leaf;
+				}
+				if trust::sysroot(tcx, id.krate) {
+					if matches!(effect, Effect::Impure | Effect::Panic)
+						&& trust::allocator_shim(symbol)
+						&& let Some(krate) = custom
+					{
+						if let Some(method) = trust::allocator_method(tcx, krate, symbol) {
+							return Expansion::Resolved(vec![Node::defined(tcx, method)]);
 						}
-						return leaf;
-					}
-					if matches!(symbol, "__errno_location" | "__error") {
+					} else if allowed(symbol, effect) {
 						return leaf;
 					}
 				}
-				if panic || !allowed(symbol) {
-					failures.insert(at, vec![(tcx.def_span(id), format!("foreign import `{name}`"))]);
-				}
+				failures.insert(at, vec![(tcx.def_span(id), import)]);
 				return leaf;
 			}
 			let (instance, env) = match node {
@@ -114,11 +132,7 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 				if matches!(kind, DefKind::Ctor(..)) {
 					return leaf;
 				}
-				if function && let Some((span, reason)) = crate::audit::reason(tcx, id, effect) {
-					if verbose {
-						tcx.dcx()
-							.span_note(span, format!("rust2-pure: trusting {instance}: {reason}"));
-					}
+				if function && audited(id) {
 					return leaf;
 				}
 				// Constants have CTFE bodies even when no runtime MIR is encoded.
@@ -170,6 +184,7 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 		},
 	);
 	let ir = std::cell::OnceCell::new();
+	let proven = std::cell::OnceCell::new();
 	let mut parents = vec![vec![]; graph.nodes.len()];
 	for (caller, edges) in graph.edges.iter().enumerate() {
 		for &(callee, span) in edges {
@@ -248,7 +263,17 @@ pub(crate) fn check<'tcx>(tcx: TyCtxt<'tcx>, roots: Roots<'tcx>, effect: Effect,
 					crate::proof::compile(tcx, &check.args).map_err(|error| tcx.dcx().span_err(paths[0].1, error))
 				});
 				if let Ok(module) = module {
-					report = Some(module.inspect(tcx.symbol_name(instance).name));
+					// LLVM only declares what another crate or the allocator shim defines.
+					let proven = proven.get_or_init(|| {
+						let safe = graph.nodes.iter().enumerate();
+						safe.filter(|(at, _)| !violated.contains(at) && !opaque.contains(at))
+							.filter_map(|(_, node)| match node {
+								Node::Fn(instance) => Some(tcx.symbol_name(*instance).name),
+								_ => None,
+							})
+							.collect()
+					});
+					report = Some(module.inspect(tcx.symbol_name(instance).name, proven));
 				}
 			}
 			traps::Diagnostics {
@@ -305,13 +330,18 @@ fn symbol_name(tcx: TyCtxt<'_>, id: DefId) -> rustc_span::Symbol {
 		.unwrap_or_else(|| tcx.item_name(id))
 }
 
-fn allowed(name: &str) -> bool {
-	resource::allocator(name)
-		|| matches!(
-			name,
-			"__rust_panic_cleanup" | "__rust_start_panic" | rustc_ast::expand::allocator::NO_ALLOC_SHIM_IS_UNSTABLE
-		)
-		|| matches!(
+/// Whether `effect` cannot come from the sysroot's import `name`. Running out of memory is
+/// outside every guarantee, whatever handles it.
+fn allowed(name: &str, effect: Effect) -> bool {
+	let resource = matches!(effect, Effect::Alloc | Effect::Lock);
+	if let Some(kind) = resource::import(name) {
+		return kind == Effect::Alloc || resource;
+	}
+	match name {
+		rustc_ast::expand::allocator::NO_ALLOC_SHIM_IS_UNSTABLE => true,
+		"__errno_location" | "__error" => resource,
+		"__rust_panic_cleanup" | "__rust_start_panic" => effect != Effect::Panic,
+		_ => matches!(
 			name.strip_suffix('f').unwrap_or(name),
 			"sin"
 				| "cos"
@@ -348,7 +378,8 @@ fn allowed(name: &str) -> bool {
 				| "fma"
 				| "fmin"
 				| "fmax"
-		)
+		),
+	}
 }
 
 struct Scan<'a, 'tcx> {
@@ -425,6 +456,7 @@ impl<'tcx> Scan<'_, 'tcx> {
 							if matches!(self.effect, Effect::Alloc | Effect::Lock)
 								&& tcx.is_foreign_item(id)
 								&& symbol_name(tcx, id).as_str() == "syscall"
+								&& crate::audit::reason(tcx, id, self.effect).is_none()
 							{
 								self.syscalls.push((id, span));
 								let number = _operands.first().and_then(|arg| {
@@ -440,6 +472,9 @@ impl<'tcx> Scan<'_, 'tcx> {
 										self.violation = Some((span, format!("locking syscall {name}")))
 									}
 									Err(reason) => self.failures.push((span, reason)),
+									_ if !trust::sysroot(tcx, id.krate) => {
+										self.failures.push((span, "foreign import `syscall`".into()))
+									}
 									_ => {}
 								}
 							}
@@ -623,7 +658,22 @@ impl<'tcx> Scan<'_, 'tcx> {
 						self.failures.push((span, format!("LLVM import {name}")));
 					}
 				}
-				InstanceKind::Intrinsic(_) => {}
+				// Std catches a call it already reified, and otherwise ends the process or
+				// asserts what the caller of its unsafe function promised.
+				InstanceKind::Intrinsic(id)
+					if trust::computes(tcx, id).is_some()
+						|| trust::sysroot(tcx, self.instance.def_id().krate)
+							&& matches!(
+								tcx.item_name(id).as_str(),
+								"abort_immediate"
+									| "assert_inhabited"
+									| "assert_mem_uninitialized_valid"
+									| "assert_zero_valid"
+									| "catch_unwind"
+							) => {}
+				InstanceKind::Intrinsic(id) => self
+					.failures
+					.push((span, format!("unaudited intrinsic `{}`", tcx.item_name(id)))),
 				_ => return Some(target),
 			},
 			Ok(None)

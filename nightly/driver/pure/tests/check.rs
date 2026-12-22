@@ -478,10 +478,10 @@ fn resource_paths() {
 		],
 	);
 
+	#[cfg(target_os = "linux")]
 	for report in [&alloc, &locks] {
-		assert!(!report.contains("pid` reaches"), "{report}");
-		#[cfg(target_os = "linux")]
 		for reason in [
+			"pid` reaches foreign import `syscall`",
 			"unknown` reaches unresolved syscall number",
 			"invalid_number` reaches unknown syscall number -1",
 		] {
@@ -507,4 +507,71 @@ fn resource_paths() {
 		alloc.contains("HeapAlloc") && locks.contains("WaitOnAddress"),
 		"{alloc}\n{locks}"
 	);
+}
+
+#[test]
+fn trust_follows_definitions() {
+	for flags in [
+		&["--allow-panic"][..],
+		&["--allow-impure"],
+		&["--allow-impure", "--allow-panic", "--deny-lock"],
+	] {
+		let report = check(
+			&[flags, &["--verbose", "--", "--locked", "-p", "foreign"]].concat(),
+			false,
+			&[
+				"foreign import `log`",
+				"foreign import `free`",
+				"foreign import `__errno_location`",
+				"unaudited intrinsic `breakpoint`",
+				"trusting own::round",
+			],
+		);
+		assert!(!report.contains("round` reaches"), "{report}");
+		assert!(!report.contains("std_math` reaches"), "{report}");
+		#[cfg(target_os = "linux")]
+		assert!(report.contains("foreign import `syscall`"), "{report}");
+	}
+}
+
+#[test]
+fn allocator_paths() {
+	let run = |flags: &[&str], features: &str, pass, expected: &[&str]| {
+		check(
+			&[
+				flags,
+				&["--", "--locked", "-p", "empty", "--lib", "--features", features],
+			]
+			.concat(),
+			pass,
+			expected,
+		)
+	};
+	run(&[], "heap", true, &[]);
+	run(&["--no-llvm-proof"], "heap", false, &["guarded` reaches", "slice"]);
+	let growth = run(
+		&[],
+		"growth",
+		false,
+		&[
+			"reserve` reaches 1 MIR trap: 1 alloc-capacity",
+			"push` reaches 1 MIR trap: 1 alloc-capacity",
+		],
+	);
+	for root in ["release", "boxed", "try_reserve", "guarded"] {
+		assert!(!growth.contains(&format!("heap::{root}` reaches")), "{growth}");
+	}
+	run(&[], "allocator", true, &[]);
+	for (feature, flag, reason) in [
+		("allocator/panics", "--allow-impure", "explicit-panic"),
+		("allocator/clock", "--allow-panic", "foreign import"),
+	] {
+		let report = run(
+			&[flag],
+			&format!("allocator,{feature}"),
+			false,
+			&["heap::boxed` reaches", "heap::try_reserve` reaches", reason],
+		);
+		assert!(!report.contains("heap::release` reaches"), "{report}");
+	}
 }

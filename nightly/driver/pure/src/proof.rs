@@ -193,7 +193,8 @@ impl Module {
 		frames
 	}
 
-	pub(super) fn inspect(&self, root: &str) -> Report {
+	/// Follow `root`'s calls. MIR already cleared the symbols in `proven`, which need no definition.
+	pub(super) fn inspect(&self, root: &str, proven: &FxHashSet<&str>) -> Report {
 		let mut report = Report::default();
 		let mut pending = std::collections::VecDeque::from([(root, Vec::new())]);
 		let mut seen = FxHashSet::default();
@@ -202,7 +203,7 @@ impl Module {
 				continue;
 			}
 			let Some(calls) = self.functions.get(name) else {
-				report.incomplete = true;
+				report.incomplete |= !proven.contains(name);
 				continue;
 			};
 			for call in calls {

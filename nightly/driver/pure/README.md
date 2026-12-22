@@ -102,10 +102,23 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust_pure)"] }
 
 ## Trust boundary
 
-The checker allows Rust allocation, computational intrinsics and pure math
+The checker allows Rust allocation, computational intrinsics and std's math
 imports. For example, a `BTreeMap` or a `HashMap` with a deterministic
 hasher can pass. The default `HashMap` reaches the OS for its seed. The
 check makes no promise about heap addresses or bitwise reproducibility.
+
+Trust follows the definition, not the name. Only the sysroot's own declarations
+of the platform's math, allocator, errno and `syscall` functions count, and only
+its own intrinsics from a fixed list in `rust2_driver::trust`. A crate that
+declares its own `log`, or uses the `libc` crate's `malloc`, needs an audit on
+the declaration or on a function that calls it. An intrinsic missing from the
+list fails by name.
+
+The purity and panic checks follow a `#[global_allocator]` in the crate graph
+into its own methods. Without one, allocating, reallocating and freeing count
+as pure and unable to panic. A library's result assumes that the binary using
+it installs no other allocator. Running out of memory is outside every
+guarantee. Std aborts, but an `#[alloc_error_handler]` can do anything.
 
 Inline and naked assembly require an explicit audit. Place
 `#[cfg_attr(rust_pure, allow(rust_pure::impure, reason = "audited AES round"))]`
@@ -165,9 +178,10 @@ and Windows heap calls count as allocation. POSIX, Darwin and Windows
 synchronization imports and Linux futex calls count as locking. Neither
 check looks inside the other category's imports, including a custom global
 allocator behind a Rust shim. Linux syscall numbers are checked at each call
-site. Raw identity and clock syscalls on the allowlist can pass, while unknown or nonconstant
-numbers fail. Other opaque imports require an audit, except for the purity
-check's trusted math and runtime symbols and platform errno accessors.
+site. Std's raw identity and clock syscalls on the allowlist can pass, while unknown or nonconstant
+numbers fail. The same calls through a crate's own `syscall` declaration, the `libc` crate's
+included, need an audit. Other opaque imports require an audit, except for std's
+math and runtime symbols and platform errno accessors.
 Unknown callbacks, virtual calls, drops and assembly also fail.
 Audit only the reviewed function with a reason, independently per effect,
 using `#[cfg_attr(rust_pure, allow(rust_pure::alloc, reason = "preallocated capacity"))]`
@@ -243,17 +257,17 @@ Generic roots without a concrete instance and deferred calls through
 function items, closures, futures, callback tables or vtables need a MIR
 proof. Opaque operations also block discharge.
 
-Unknown callbacks, foreign calls and assembly require an audit. Allocation
-is strict too. `Vec::reserve` can panic on capacity overflow. Even
-`try_reserve`, which returns allocation errors, can reach an opaque allocator.
-The checker gives neither an implicit exemption for OOM. To trust a function
+Unknown callbacks, foreign calls and assembly require an audit. `Vec::reserve`
+and `push` can panic on capacity overflow, so they fail. `try_reserve` returns
+that error instead and passes, as does dropping a `Vec`. It is the only
+fallible growth on stable `Vec` and `String`. To trust a function
 whose invariants were checked separately, use
 `#[cfg_attr(rust_pure, allow(rust_pure::panic, reason = "validated by caller"))]`.
 This covers only that body, independently of any purity audit.
 
 ### Decoder checks
 
-Of 29 decoder roots, **one reached LLVM-O3**. The other 28 stopped at MIR.
+Of 29 decoder roots, **three reached LLVM-O3**. The other 26 stopped at MIR.
 No malformed input was shown to panic a decoder.
 
 - **moq-net** — One `overflow` survived in
@@ -264,8 +278,10 @@ No malformed input was shown to panic a decoder.
   inlining, LLVM lacks that receiver invariant at entry to `slice`.
   [Caller checks](https://github.com/kixel-ai/rust2/issues/2076) would need
   to establish it upstream. All seven other LLVM trap classes were absent.
-  Deallocation blocked `Decoder::varint` and `bytes` (three MIR overflow
-  witnesses each). The concrete QUIC reader also reached dynamic formatting
+  `Decoder::bytes` keeps the same `overflow` twice, through `varint` and
+  `slice`. `Decoder::varint` has three MIR overflow witnesses, and its LLVM
+  proof stays incomplete because the driver misses the symbol of an
+  [`#[inline]` root](https://github.com/kixel-ai/rust2/issues/2129). The concrete QUIC reader also reached dynamic formatting
   and deferred calls (38 MIR witnesses). `AnnounceDecoder::start` reached
   allocation, indirect hash table calls, formatting and deferred calls (134).
   Its counter increment has no demonstrated overflowing input sequence.
@@ -275,12 +291,12 @@ No malformed input was shown to panic a decoder.
 - **rind** — Agreement and ECDSA private-key PKCS#8 and SEC1 constructors
   stopped at function pointers. The other 19 roots reported deferred calls
   and opaque operations including dynamic formatting, assembly, CPU intrinsics,
-  allocator and OS imports, and indirect dispatch. ML-DSA and SLH-DSA also
+  OS imports, and indirect dispatch. ML-DSA and SLH-DSA also
   depend on generic parameter sets. ASN.1 shifts and debug entry counters
   remain MIR witnesses. None of the three crates reported an incomplete LLVM
   call graph after entering LLVM. Skipped roots give no evidence of folding.
 
-Reproduce on x86_64 Linux with [rust2](https://github.com/kixel-ai/rust2/commit/3776a7953d6255741027f8a44309ebb15793fbc5)
+Reproduce on x86_64 Linux with [rust2](https://github.com/kixel-ai/rust2/pull/2116)
 (nightly-2026-11-12), [moq](https://github.com/moq-dev/moq/commit/cc7d1ea1a758290418434211d15690075eb46394)
 and [rind](https://github.com/kixel-ai/rind/commit/20ae287287f82478f2df6fced0480c5aa0133f4d).
 Use fresh disposable consumer copies under `.tmp` in rust2. The full

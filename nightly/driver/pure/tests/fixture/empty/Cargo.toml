@@ -18,6 +18,12 @@ violations = []
 linear = []
 leaks = ["linear"]
 copy = ["linear"]
+heap = []
+growth = ["heap"]
+allocator = ["heap", "dep:allocator"]
+
+[dependencies]
+allocator = { path = "../allocator", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2.191"

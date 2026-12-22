@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 
+use rust2_driver::trust::{self, Steps};
 use rustc_attr_ir::LangItem;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_hir::def::DefKind;
@@ -64,9 +65,7 @@ impl<'tcx> Leaves<'tcx> {
 	pub(crate) fn new(tcx: TyCtxt<'tcx>) -> Self {
 		Self {
 			tcx,
-			system: !std::iter::once(rustc_hir::def_id::LOCAL_CRATE)
-				.chain(tcx.crates(()).iter().copied())
-				.any(|c| tcx.has_global_allocator(c)),
+			system: trust::global_allocator(tcx).is_none(),
 			seen: Default::default(),
 			depth: Default::default(),
 		}
@@ -124,10 +123,9 @@ impl<'tcx> Leaves<'tcx> {
 		let tcx = self.tcx;
 		match instance.def {
 			InstanceKind::Intrinsic(def_id) => {
-				return if computes(tcx.item_name(def_id).as_str()) {
-					Effects::PURE
-				} else {
-					Effects::default()
+				return match trust::computes(tcx, def_id) {
+					Some(_) => Effects::PURE,
+					None => Effects::default(),
 				};
 			}
 			InstanceKind::Item(def_id) => {
@@ -206,9 +204,7 @@ impl<'tcx> Leaves<'tcx> {
 						Ok(ty::FnDef(def_id, generics)) => {
 							// A copy or fill of as many values as the caller picks is a loop of
 							// its own.
-							let sized = tcx.intrinsic(def_id).is_some_and(|i| {
-								matches!(i.name.as_str(), "copy" | "copy_nonoverlapping" | "write_bytes")
-							});
+							let sized = trust::computes(tcx, def_id) == Some(Steps::Counted);
 							let counted = !sized || args.get(2).is_some_and(|count| count.node.constant().is_some());
 							if !counted {
 								effects.unbounded();
@@ -281,78 +277,6 @@ impl<'tcx> Leaves<'tcx> {
 		let glue = tcx.require_lang_item(LangItem::DropGlue, DUMMY_SP);
 		self.call(glue, tcx.mk_args(&[ty.into()]))
 	}
-}
-
-/// Whether core's intrinsic `name` only computes: it runs no other code, waits on nothing,
-/// and cannot panic. Any other, such as `catch_unwind`, is no leaf. A copy or fill is one
-/// only of a count fixed at its call.
-fn computes(name: &str) -> bool {
-	name.starts_with("atomic_")
-		|| matches!(
-			name,
-			"add_with_overflow"
-				| "aggregate_raw_ptr"
-				| "align_of"
-				| "align_of_val"
-				| "arith_offset"
-				| "assume"
-				| "bitreverse"
-				| "black_box"
-				| "bswap"
-				| "carrying_mul_add"
-				| "cold_path"
-				| "copy"
-				| "copy_nonoverlapping"
-				| "ctlz"
-				| "ctlz_nonzero"
-				| "ctpop"
-				| "cttz"
-				| "cttz_nonzero"
-				| "discriminant_value"
-				| "disjoint_bitor"
-				| "exact_div"
-				| "forget"
-				| "likely"
-				| "mul_with_overflow"
-				| "needs_drop"
-				| "offset"
-				| "overflow_checks"
-				| "ptr_guaranteed_cmp"
-				| "ptr_mask"
-				| "ptr_metadata"
-				| "ptr_offset_from"
-				| "ptr_offset_from_unsigned"
-				| "read_via_copy"
-				| "rotate_left"
-				| "rotate_right"
-				| "saturating_add"
-				| "saturating_sub"
-				| "select_unpredictable"
-				| "size_of"
-				| "size_of_val"
-				| "slice_get_unchecked"
-				| "sub_with_overflow"
-				| "three_way_compare"
-				| "transmute"
-				| "transmute_unchecked"
-				| "typed_swap_nonoverlapping"
-				| "ub_checks"
-				| "unchecked_add"
-				| "unchecked_div"
-				| "unchecked_mul"
-				| "unchecked_rem"
-				| "unchecked_shl"
-				| "unchecked_shr"
-				| "unchecked_sub"
-				| "unlikely"
-				| "unreachable"
-				| "variant_count"
-				| "wrapping_add"
-				| "wrapping_mul"
-				| "wrapping_sub"
-				| "write_bytes"
-				| "write_via_move"
-		)
 }
 
 /// Finds a use of a static, or of a thread local.

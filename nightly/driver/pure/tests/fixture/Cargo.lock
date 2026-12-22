@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "allocator"
+version = "0.0.0"
+
+[[package]]
 name = "bad"
 version = "0.0.0"
 dependencies = [
@@ -25,8 +29,13 @@ version = "0.0.0"
 name = "empty"
 version = "0.0.0"
 dependencies = [
+ "allocator",
  "libc",
 ]
+
+[[package]]
+name = "foreign"
+version = "0.0.0"
 
 [[package]]
 name = "good"
