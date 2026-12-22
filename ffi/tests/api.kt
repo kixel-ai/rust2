@@ -134,6 +134,11 @@ fun check(ok: Boolean, what: String) {
 /** Whether [f] throws `IllegalArgumentException`, as a value its Rust type cannot hold does. */
 fun rejects(f: () -> Any?): Boolean = runCatching(f).exceptionOrNull() is IllegalArgumentException
 
+/** Whether [f] throws as a borrow whose lender was closed, moved, or changed since does. */
+fun outlived(f: () -> Any?): Boolean = runCatching(f).exceptionOrNull().let {
+	it is IllegalStateException && it.message!!.contains("a handle or borrow lent from another is invalid")
+}
+
 /** The library's `usize::MAX`, which its target's pointer width sets: 32 bits on armv7 and x86 Android. */
 fun usizeMax(): ULong = if (pointerBits(platform()) == 64u) ULong.MAX_VALUE else UInt.MAX_VALUE.toULong()
 
@@ -186,9 +191,9 @@ fun channel() {
 		channel.sendLater(Bytes("eager".encodeToByteArray()))
 		println("recv ${channel.recv().text()}")
 		// The send happens at the call, and the future borrows the channel and the tag.
-		println("tagged ${channel.tagged(Str("tag"))}")
+		println("tagged ${channel.tagged(Str("tag").asRef())}")
 		println("itemized ${channel.itemized(uintArrayOf(1u, 2u, 3u))}")
-		println("byte_len ${byteLen(Bytes("abc".encodeToByteArray()))}")
+		println("byte_len ${byteLen(Bytes("abc".encodeToByteArray()).asRef())}")
 		channel.send(Bytes("sized".encodeToByteArray()))
 		val (payload, size) = channel.recvSized()
 		println("sized ${payload.text()} $size")
@@ -415,7 +420,7 @@ fun hashKeys() {
 		check(names.toList().map { it.first.path to it.second } == pathTree(listOf(p.path to 1u, q.path to 2u)), "last map entry")
 		check(roundTrip(names, ::pathMaps)[p] == 2u, "normalized lookup")
 		val entry = HashKey(PathEntry(p.path, 1u))
-		check(hasEntry(setOf(entry), PathEntry(q.path, 1u)), "borrowed entries")
+		check(hasEntry(setOf(entry).asRefHashSetPathEntry(), PathEntry(q.path, 1u)), "borrowed entries")
 		check(roundTrip(entry, ::pathEntries).clone().path == p.path, "entry spelling")
 	}
 	if (java.io.File.separatorChar == '\\') {
@@ -547,9 +552,24 @@ fun checks() {
 	}
 	Shelf.new(Str("library")).use { shelf ->
 		shelf.add(Book.new(Str("book"), 12u))
-		val book = shelf.titled(Str("book"))
-		check(book.pages() == 12u, "a book outlives the temporary title")
+		val title = Str("book").asRef()
+		val book = shelf.titled(title)
+		check(book.pages() == 12u, "a book is lent from its shelf and title")
+		// Each names both arguments' lender, which must count once, not double.
+		var thickest = book
+		repeat(64) { thickest = thicker(thickest, thickest) }
+		check(thickest.pages() == 12u, "a borrow lent on and on holds its title once")
+		title.close()
+		check(outlived { book.pages() } && outlived { thickest.pages() }, "a book outlived the title its signature lends it from")
+		val heading = Str("book").asRef()
+		Book.new(Str("apart"), 7u).use { apart ->
+			val (first, second) = catalog(apart, shelf.titled(heading), false)
+			val failed = runCatching { catalog(shelf.titled(heading), apart, true) }.exceptionOrNull() as BorrowedBookException
+			heading.close()
+			check(first.pages() == 7u && failed.error.pages() == 7u && outlived { second!!.pages() }, "each borrow a call returns ends with its own lender alone")
+		}
 	}
+	borrows()
 
 	Scratch.new(Str("ab cd")).use { scratch ->
 		val bytes: RefMut<Bytes> = scratch.bytesMut()
@@ -563,10 +583,16 @@ fun checks() {
 			"mutable byte and text loans of one call live together",
 		)
 		check(
-			scratch.bytesPast(Str("b ")) == Bytes("cd".toByteArray()) && scratch.textPast(Str("b ")) == Str("cd"),
-			"a mutable loan tied to call-scoped text is copied out",
+			head(scratch.bytesMut(), 2u).copy() == Bytes("ab".toByteArray()) && firstWord(scratch.textMut()).copy() == Str("ab"),
+			"a mutable loan lends a shared one",
 		)
-		check(scratch.textPast(Str("z")) == null, "an absent copied mutable loan is null")
+		val mark = Str("b ").asRef()
+		check(scratch.bytesPast(mark).copy() == Bytes("cd".toByteArray()), "a mutable loan is lent from its receiver and text")
+		val past = scratch.textPast(mark)!!
+		check(past.copy() == Str("cd"), "an optional mutable loan is lent from its receiver and text")
+		mark.close()
+		check(runCatching { past.copy() }.isFailure, "a mutable loan ends with the text it is lent from")
+		Str("z").asRef().use { z -> check(scratch.textPast(z) == null, "an absent mutable loan is null") }
 	}
 	Scratch.new(Str("")).use { blank ->
 		check(blank.partsMut().let { it.first == null && it.second == null }, "an absent mutable loan is null")
@@ -965,6 +991,60 @@ fun futures() {
 		sender.close()
 	}
 
+	// A future holds the borrows it takes while it waits: closing one throws until the call
+	// ends or its caller cancels it, and never drops what Rust still reads.
+	for (cancel in listOf(false, true)) {
+		val label = Str("held").asRef()
+		val gate = CompletableDeferred<Unit>()
+		var got = 0u
+		val job = scope.launch { got = labeled(label) { gate.await(); 5u } }
+		q.drain()
+		check(firstWord(label).copy() == Str("held"), "a value a future borrows lends to other calls")
+		val refused = runCatching { label.close() }.exceptionOrNull()
+		check(refused is IllegalStateException && refused.message == "Ref: a handle is already borrowed", "a close under a future's borrow throws: $refused")
+		if (cancel) job.cancel() else gate.complete(Unit)
+		q.drain()
+		check(job.isCompleted && got == if (cancel) 0u else 5u, "the future ends as it would")
+		label.close()
+		check(runCatching { firstWord(label) }.exceptionOrNull()?.message == "Ref is closed", "the borrow closes once the future is done")
+	}
+
+	// So does a future, or a call, of a borrow lent from it, however far.
+	run {
+		val text = Str("held it").asRef()
+		val word = firstWord(firstWord(text))
+		val gate = CompletableDeferred<Unit>()
+		var got = 0u
+		scope.launch { got = labeled(word) { gate.await(); 5u } }
+		q.drain()
+		val refused = runCatching { text.close() }.exceptionOrNull()
+		check(refused is IllegalStateException && refused.message == "Ref: a handle is already borrowed", "a close under a derived borrow's future throws: $refused")
+		check(word.copy() == Str("held"), "a refused close leaves what it lent")
+		gate.complete(Unit)
+		q.drain()
+		check(got == 5u, "the future ends as it would")
+		text.close()
+		check(outlived { word.copy() }, "a borrow outlived the text")
+	}
+
+	// A value's `&mut self` method hands the value back beside what it lends from an argument.
+	run {
+		val text = Str("one held it").asRef()
+		val (walk, rest) = Walk(0u, Str("")).feed(text)
+		check(walk == Walk(1u, Str("one")) && rest.copy() == Str("held it"), "a method changes its value and lends from its argument")
+		val gate = CompletableDeferred<Unit>()
+		var got = 0u
+		scope.launch { got = labeled(rest) { gate.await(); 5u } }
+		q.drain()
+		val refused = runCatching { text.close() }.exceptionOrNull()
+		check(refused is IllegalStateException && refused.message == "Ref: a handle is already borrowed", "a close under a method's borrow throws: $refused")
+		gate.complete(Unit)
+		q.drain()
+		check(got == 5u, "the future ends as it would")
+		text.close()
+		check(outlived { rest.copy() }, "a borrow outlived the argument it is lent from")
+	}
+
 	// Suspending lambdas Rust polls as futures, each launched in the caller's context.
 	run {
 		val ran = mutableListOf<String>()
@@ -1229,13 +1309,90 @@ fun readings() {
 		check(r.ok == (n % 2u == 1u) && r.shape == (if (n % 2u == 1u) Shape.CIRCLE else Shape.SQUARE) && r.note.toString() == "reading $n", "reading $n's bool, enum, and text")
 		check(readingEcho(r) == r, "reading $n crosses back")
 		check(r.next() == reading(n + 1u), "reading $n's receiver crosses")
-		val held = Mut<Reading?>(r)
+		val held = r.asMutOptionReading()
 		readingBump(held)
-		check(held.value == r.copy(count = r.count + 1u, note = Str(r.note.toString() + "+")), "reading $n crosses through a Mut both ways")
+		check(held.copy() == r.copy(count = r.count + 1u, note = Str(r.note.toString() + "+")), "reading $n changes in the value Rust holds")
 	}
-	val none = Mut<Reading?>(null)
+	val none = null.asMutOptionReading()
 	readingBump(none)
-	check(none.value == null, "no reading crosses through a Mut")
+	check(none.copy() == null, "no reading is lent as none")
+}
+
+/**
+ * Checked borrows of values: Rust holds each value until its borrow closes, and lends from it
+ * as from an object.
+ */
+fun borrows() {
+	val cedar = Label(Str("red cedar"), null, null)
+	// One value lends to any number of calls, each borrow live until the value goes.
+	val label = cedar.asRef()
+	val name = labelName(label)
+	val text = textOf(name)
+	check(text.copy() == Str("red cedar") && textOf(labelName(label)) == text && label.copy() == cedar, "a value lends to each call")
+	val (first, rest) = label.words()
+	check(first.copy() == Str("red") && rest?.copy() == Str("cedar"), "a method lends a tuple from its receiver")
+	val (only, none) = Label(Str("ash"), null, null).asRef().words()
+	check(only.copy() == Str("ash") && none == null, "an optional borrow is null, and one keeps its lender reachable")
+	val blank = runCatching { Label(Str(""), null, null).asRef().words() }.exceptionOrNull()
+	check(blank is BorrowedStringException && blank.error.copy() == Str("") && blank.message == "a borrowed `String`", "an error lent from the receiver is thrown still lent: $blank")
+	// A call only reading takes the value, or a borrow of it, each parameter apart.
+	check(cowWords(cedar) == cowWords(label), "a value or its borrow passes")
+	val bytes = Bytes("a needle".encodeToByteArray())
+	val needle = Bytes("needle".encodeToByteArray())
+	for ((hay, pin) in listOf<Pair<Arg<Bytes>, Arg<Bytes>>>(bytes to needle, bytes.asRef() to needle, bytes to needle.asRef(), bytes.asRef() to needle.asRef())) {
+		check(find(hay, pin) == Pair(USize(2uL), USize(6uL)), "each parameter takes a value or a borrow")
+	}
+	check(sumU32(Arg.of(uintArrayOf(1u, 2u))) == 3uL && sumU32(uintArrayOf(1u, 2u).asRef()) == 3uL, "a list or its borrow passes")
+	val points = listOf(Point(1, 2), Point(3, 4))
+	val tail = suffix(suffix(pointsView(points.asRefVecPoint())))
+	check(rows(tail).isEmpty() && rows(Arg.of(points)) == rows(points.asRef()), "a borrow a call lent passes as a view")
+	// A list several Rust types share crosses as the one the call names.
+	val parts = listOf(needle, Bytes(byteArrayOf(33)))
+	check(joined(RustSliceBytes.of(parts)) == Bytes("needle!".encodeToByteArray()) && parts.asRefSliceBytes().use { joined(it) } == joined(RustSliceBytes.of(parts)), "a list of bytes or its borrow passes")
+	// Closing the value ends what was lent from it, however far.
+	label.close()
+	check(outlived { name.copy() } && outlived { textOf(name) } && outlived { text.toString() } && outlived { rest!!.copy() }, "a borrow of a closed value outlived it")
+	check(runCatching { labelName(label) }.exceptionOrNull()?.message == "Ref is closed", "a closed borrow lends nothing more")
+	val word = Str("one two").asRef()
+	val one = firstWord(firstWord(word))
+	check(one.copy() == Str("one"), "text lends to a call and what that lent to another")
+	word.close()
+	word.close()
+	check(outlived { one.copy() }, "text a call lent outlived its lender")
+	val head = Bytes(byteArrayOf(1, 2, 3)).slice(1, 3).asRef().let { head(it, 1u) }
+	check(head.copy() == Bytes(byteArrayOf(2)), "a slice of bytes lends its range")
+	check(arrayView(ArrayU8x3(byteArrayOf(5, 6, 7)).asRef()).copy() == Bytes(byteArrayOf(6, 7)), "an array lends")
+	check(vecView(needle.asRefVecU8()).copy() == needle && bytesView(needle.asRefBytes()).copy() == needle, "each owner of bytes lends as its own Rust type")
+
+	// Rust changes the value it holds, never the one it was made of.
+	val mutable = cedar.asMut()
+	val old = labelName(mutable)
+	renameLabel(mutable, Str("ash"))
+	check(outlived { old.copy() }, "a change ends what was lent before it")
+	check(labelName(mutable).copy() == Str("ash") && mutable.copy().name == Str("ash") && cedar.name == Str("red cedar"), "a change stays in the value Rust holds")
+	val (a, b) = Score.of(13uL).asMut() to Score.of(17uL).asMut()
+	val aliased = runCatching { a.absorb(a) }.exceptionOrNull()
+	check(aliased is IllegalStateException && aliased.message!!.startsWith("Score.absorb: a handle is"), "one value is no two &mut: $aliased")
+	check(a.absorb(b) == Pair(13uL, 17uL) && a.copy().count() == 30uL && b.copy().count() == 0uL, "a method changes its receiver and its argument in place")
+	a.close()
+
+	// A value holding handles moves to Rust with them, and lends what holds one.
+	val mark = Mark.of(3uL)
+	val seats = listOf(Seat(Mark.of(1uL), 9u), Seat(mark, 2u)).intoRef()
+	val moved = runCatching { mark.count() }.exceptionOrNull()
+	check(moved is IllegalStateException && moved.message!!.contains("moved out"), "a handle in a value lent moves: $moved")
+	val front = frontSeat(seats)!!
+	check(front.count() == 3uL && front.copy().row == 2u && frontSeat(listOf<Seat>().intoRef()) == null, "a value lends what it holds")
+	seats.close()
+	check(outlived { front.count() }, "a seat lent from closed seats outlived them")
+
+	// The JVM erases what a borrow is of, so an unchecked cast meets the call's own check.
+	@Suppress("UNCHECKED_CAST")
+	val cast = runCatching { labelName(Str("x").asRef() as Ref<Label>) }.exceptionOrNull()
+	check(cast is ClassCastException && cast.message == "a borrow of str, not of Label", "a borrow of another type is refused: $cast")
+	@Suppress("UNCHECKED_CAST")
+	val owner = runCatching { head(needle.asRefBytes() as Ref<Bytes>, 1u) }.exceptionOrNull()
+	check(owner is ClassCastException && owner.message == "a borrow of bytes, not of [u8]", "a `Bytes` is no slice: $owner")
 }
 
 /** A call near the JVM's 255 parameter slots, which a record's flattening must not pass. */
@@ -1418,8 +1575,8 @@ fun unwinds() {
 	check(lettered { Scalar('a') } == Scalar('a') && unwound() == before + 2u, "the next call returns")
 	check(rejects { lettered { lettered { Scalar(0xD800) } } } && unwound() == before + 4u, "a closure's call it throws from unwinds the outer call too")
 	check(lettered { runCatching { lettered { Scalar(0xD800) } }.getOrDefault(Scalar('b')) } == Scalar('b'), "a closure may catch it")
-	val bumps = Mut(1u)
-	check(rejects { bumped(bumps) { Scalar(0xD800) } } && bumps.value == 2u, "what Rust wrote back before the closure failed crosses back: ${bumps.value}")
+	val bumps = 1u.asMut()
+	check(rejects { bumped(bumps) { Scalar(0xD800) } } && bumps.copy() == 2u, "what Rust wrote before the closure failed stays: ${bumps.copy()}")
 	val more = listOf(Counter.new(Str("one"), 1u))
 	val failing = object : Log {
 		override fun log(level: UByte, line: Str): Boolean = lettered { Scalar(0xD800) }.value == 0
@@ -1453,8 +1610,10 @@ fun unwinds() {
 	check(placed.get().toUInt() == 3u, "what the callback put in its place stays open after it unwinds")
 	placed.close()
 	val tag = Tag.new()
-	check(tag.tagged(bumps) { Scalar('a') } == Str("a") && rejects { tag.tagged(bumps) { Scalar(0xD800) } } && bumps.value == 4u, "a borrowed result's call writes back too: ${bumps.value}")
-	check(tag.tagged(bumps) { Scalar('b') } == Str("ab"), "the receiver is whole after")
+	val tagged = tag.tagged(bumps) { Scalar('a') }
+	check(tagged.copy() == Str("a") && rejects { tag.tagged(bumps) { Scalar(0xD800) } } && bumps.copy() == 4u, "a borrowed result's call writes through too: ${bumps.copy()}")
+	check(outlived { tagged.copy() }, "a call taking the tag exclusively ends what it lent")
+	check(tag.tagged(bumps) { Scalar('b') }.copy() == Str("ab"), "the receiver is whole after")
 	check(stretched(object : Stretch { override fun stretch() = USize(2u) }) == USize(3u), "a callback's usize crosses")
 	check(Spawned.new { if (rejects { lettered { Scalar(0xD800) } }) 1u else 0u }.join() == 1u, "on a thread Rust attached, it unwinds to the native method the task called")
 	// A future that is not Send is made and polled on a home, a thread Rust owns, which
@@ -1947,19 +2106,19 @@ fun clash() {
 	check(Clash.of(2.5) == Clash.Double(2.5), "clash of")
 	check(Clash.at(p) == Clash.Point(p), "clash at")
 	check(Clash.Unit.reading(3u) == readingEcho(reading(3u)!!), "clash reading")
-	val len = Mut(9u)
-	check(Clash.listed(uintArrayOf(1u, 2u), len).map { it.toList() } == listOf(listOf(1u, 2u, 9u)) && len.value == 2u, "clash listed")
+	val len = 9u.asMut()
+	check(Clash.listed(uintArrayOf(1u, 2u), len).map { it.toList() } == listOf(listOf(1u, 2u, 9u)) && len.copy() == 2u, "clash listed")
 	check(runBlocking { Clash.after({}, 0.25) } == Clash.Double(0.25), "clash after")
 	check(Packaged(3u).point() == Point(3, 3) && Packaged(3u).shape() == Shape.CIRCLE, "a field named as the package")
 	val b = { t: String -> Bytes(t.encodeToByteArray()) }
 	check(Clash.Unit.joined(b("a"), b("b"), b("c")).toByteArray().decodeToString() == "abc", "clash joined")
 	check(Clash.Unit.joined(b("a"), b("b"), null).toByteArray().decodeToString() == "ab", "clash joined none")
-	check(runBlocking { Clash.Int(1).tagged(Str("t")) } == Str("t Int(1)"), "clash tagged")
+	check(runBlocking { Clash.Int(1).tagged(Str("t").asRef()) } == Str("t Int(1)"), "clash tagged")
 	check(Clash.Unit.stamp(2500u).secs() == 2uL && Clash.Unit.stamp(5u) == Stamp.fromMillis(5u), "clash stamp")
 	check(all[16].moment(9u) == Moment.new(3u, 1000u) && Clash.Unit.moment(4000u).millis() == 4000uL, "clash moment")
 	check(Clash.String(Str("hi")).bytes().toByteArray().decodeToString() == "hi", "clash bytes")
-	val out = Mut(0u)
-	check(Clash.Int(4).describe(Str("t"), 3u, Shape.SQUARE, out) == Str("t Int(4) 3 Square") && out.value == 6u, "clash describe")
+	val out = 0u.asMut()
+	check(Clash.Int(4).describe(Str("t"), 3u, Shape.SQUARE, out) == Str("t Int(4) 3 Square") && out.copy() == 6u, "clash describe")
 	check(Handle.new(5u).use { it.count() } == 5u && runBlocking { Handle.later(6u) }.use { it.count() } == 6u, "an object named as a former runtime class")
 	// Names of C library macros, which C and C++ keep apart.
 	check(errno() == 7 && assert(true) && offsetof(3u) == 3.toUByte() && MacrosStreams(1u, 2u, 3u, 4u).errno == 4.toUByte() && macrosStreamed(MacrosStreams(1u, 2u, 3u, 4u), 5u) == 15u, "names of C library macros")
@@ -1976,14 +2135,14 @@ fun returns() {
 	val held = unwound()
 	invalidBatch(Bytes(byteArrayOf(9)))
 	println("batch unwound ${unwound() - held}")
-	val saved = returnValues(Mut(Point(0, 0)), false)
+	val saved = returnValues(Point(0, 0).asMut(), false)
 	val completed = java.util.concurrent.atomic.AtomicInteger()
 	List(4) { thread {
-		repeat(64) { returnValues(Mut(Point(it, -it)), false); Counter.new(Str("thread"), it.toULong()).close(); completed.incrementAndGet() }
+		repeat(64) { returnValues(Point(it, -it).asMut(), false); Counter.new(Str("thread"), it.toULong()).close(); completed.incrementAndGet() }
 	} }.forEach { it.join() }
 	check(completed.get() == 256, "all concurrent return calls completed")
 	check(saved.first.toString() == "hé🙂\u0000" && saved.third[1][9999].toUByte() == 15u.toUByte(), "a return owns its data after concurrent scratch reuse")
-	val point = Mut(Point(3, -5))
+	val point = Point(3, -5).asMut()
 	for (fail in listOf(false, true, false)) {
 		try {
 			val (text, widths, rows) = returnValues(point, fail)
@@ -1991,7 +2150,7 @@ fun returns() {
 			println("values $text $a $b $c $d")
 			println("rows ${rows[0].size} ${rows[0][0].toUByte()} ${rows[0][1].toUByte()} ${rows[0][2].toUByte()} ${rows[1].size} ${rows[1][9999].toUByte()}")
 		} catch (e: ErrorException) { println("values error") }
-		println("point ${point.value.x} ${point.value.y}")
+		println("point ${point.copy().x} ${point.copy().y}")
 	}
 	for (fail in listOf(false, true)) {
 		val counter = Counter.new(Str("moved"), ULong.MAX_VALUE)

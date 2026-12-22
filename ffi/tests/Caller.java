@@ -3,7 +3,8 @@
 // constructor named as Java reserves, a checked exception javac only lets a `catch` take where
 // the function declares it, bytes through a direct ByteBuffer, functions, fields, and
 // constructors of unsigned integers, whose names Kotlin would mangle, an opaque value as its
-// class, the runtime's values, unsigned integers boxed, and callback interfaces it implements.
+// class, the runtime's values, unsigned integers boxed, borrows of values and what calls lend
+// from them, and callback interfaces it implements.
 
 import api.ApiKt;
 import api.Berth;
@@ -12,12 +13,14 @@ import api.BoundIsize;
 import api.ClashStore;
 import api.Hits;
 import api.IoErrorException;
+import api.Label;
 import api.Log;
 import api.Packet;
 import api.Platform;
 import api.Point;
 import api.RangeU64;
 import api.RangeUsize;
+import api.Score;
 import api.Sensor;
 import api.Shape;
 import api.Stamp;
@@ -35,6 +38,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.util.Collections;
 import java.util.List;
+import rust2.std.Arg;
 import rust2.std.Bytes;
 import rust2.std.Duration;
 import rust2.std.InvalidValueException;
@@ -128,6 +132,26 @@ class Caller {
 		check(SocketAddrV4.of(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 443)).toInetSocketAddress().getPort() == 443, "a SocketAddrV4 is made of an InetSocketAddress");
 		SocketAddrV6 v6 = SocketAddrV6.of(new Ipv6Addr(new byte[16]), (short) -1, -1, 3);
 		check(SocketAddrV6.port(v6) == -1 && v6.getFlowinfo() == -1 && v6.getScopeId() == 3, "a SocketAddrV6 is made by of and read by its getters");
+
+		var label = ApiKt.asRef(new Label(new Str("red cedar"), null, null));
+		var name = ApiKt.labelName(label);
+		check(ApiKt.textOf(name).toString().equals("red cedar"), "a value's borrow lends to each call");
+		var words = ApiKt.Label_words(label);
+		check(words.getFirst().toString().equals("red") && words.getSecond().toString().equals("cedar"), "a borrow's method is a static named by its type");
+		check(ApiKt.cowWords(label).equals(ApiKt.cowWords(ApiKt.copy_Label(label))), "a value or its borrow passes, and a borrow's copy is a static");
+		label.close();
+		try {
+			ApiKt.textOf(name);
+			throw new AssertionError("a borrow outlives its lender");
+		} catch (IllegalStateException e) {
+			check(e.getMessage() != null, "a closed value ends what it lent");
+		}
+		check(ApiKt.sumU32(Arg.ofUnsigned(new int[] {1, -1})) == 0x100000000L, "an unsigned array is viewed by its bits");
+		try (var numbers = ApiKt.asRef_slice_u32(new int[] {1, 2}); var score = ApiKt.asMut_Score(Score.of(13L)); var other = ApiKt.asMut_Score(Score.of(17L))) {
+			check(ApiKt.sumU32(numbers) == 3L, "an unsigned array lends by its bits");
+			ApiKt.Score_absorb(score, other);
+			check(Score.count(ApiKt.copy_Score(score)) == 30L && Score.count(ApiKt.copy_Score(other)) == 0L, "an opaque value lends as its class, and changes in place");
+		}
 
 		try (Berth berth = Berth.new_(Unsigned.box(-2))) {
 			check(Unsigned.bits(berth.at()) == -2, "a nullable unsigned integer is boxed and unboxed");

@@ -5,7 +5,7 @@
 // not edit a copy.
 
 @file:kotlin.jvm.JvmName("Std")
-@file:kotlin.OptIn(RuntimeApi::class)
+@file:kotlin.OptIn(RuntimeApi::class, kotlin.ExperimentalUnsignedTypes::class)
 
 package rust2.std
 
@@ -39,6 +39,44 @@ fun interface Waker {
 class Mut<T>(var value: T)
 
 /**
+ * What a call only reads: a value itself, or a checked borrow of one. [Str], [Bytes], a
+ * record, and a borrow each pass as they are, and a list or an array through [of]. Only this
+ * package and the generated bindings implement it: a call throws `ClassCastException` for any
+ * other, or for another export's borrow, rather than copying it.
+ */
+interface Arg<out T> {
+	companion object {
+		/** [value], a list or an array, for a call to read. */
+		@kotlin.jvm.JvmStatic
+		fun <T> of(value: T): Arg<T> = Viewed(value)
+
+		/** [value]'s numbers, which Java passes by their bits. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("ofUnsigned")
+		fun of(value: UShortArray): Arg<UShortArray> = Viewed(value)
+
+		/** [value]'s numbers, which Java passes by their bits. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("ofUnsigned")
+		fun of(value: UIntArray): Arg<UIntArray> = Viewed(value)
+
+		/** [value]'s numbers, which Java passes by their bits. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("ofUnsigned")
+		fun of(value: ULongArray): Arg<ULongArray> = Viewed(value)
+	}
+}
+
+/** An [Arg] of a value whose class implements none. */
+private class Viewed<T>(val value: T) : Arg<T>
+
+/** The value [arg] passes, which is no borrow. */
+@RuntimeApi
+@kotlin.jvm.JvmSynthetic
+@kotlin.Suppress("UNCHECKED_CAST")
+fun <T> viewed(arg: Arg<T>): T = if (arg is Viewed) arg.value else arg as T
+
+/**
  * Bytes Rust returned, or a record holds, read only through these methods: no view of
  * Rust's memory escapes, so nothing reads it once freed. Up to 1 KiB from Rust are copied
  * into Kotlin's memory. Longer ones stay in Rust's buffer, each read a crossing, and are
@@ -56,7 +94,7 @@ class Bytes private constructor(
 	private val offset: Int,
 	/** How many bytes these hold. */
 	val size: Int,
-) {
+) : Arg<Bytes> {
 	/** [bytes] held without a copy, as a record passed in takes them. */
 	constructor(bytes: ByteArray) : this(bytes, null, null, 0, bytes.size)
 

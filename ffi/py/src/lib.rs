@@ -2510,11 +2510,16 @@ impl<'a> Gen<'a> {
 	/// The name of the exception class an error of type `e` raises, made once per type: a
 	/// `()`'s is the runtime's, which every export shares.
 	fn thrown(&mut self, e: &Type) -> String {
-		self.thrown_as(e, self.py_ty(e))
+		self.thrown_as(e, self.py_ty(e), rust2_c::keys::exception)
 	}
 
-	/// [`Gen::thrown`] of an error Python holds as a `py`.
-	fn thrown_as(&mut self, e: &Type, py: String) -> String {
+	/// [`Gen::thrown`] of an error Python holds as a `py`, which `key` locks.
+	fn thrown_as(
+		&mut self,
+		e: &Type,
+		py: String,
+		key: fn(&mut BTreeMap<String, String>, &abi::Abi<'_>, &Type, &str, &str),
+	) -> String {
 		if *e == Type::Unit {
 			return "rust2_std.UnitException".to_string();
 		}
@@ -2533,7 +2538,7 @@ impl<'a> Gen<'a> {
 				thrown
 			}
 		};
-		rust2_c::keys::exception(&mut self.locked, self.abi, e, &py, &thrown);
+		key(&mut self.locked, self.abi, e, &py, &thrown);
 		thrown
 	}
 
@@ -2908,7 +2913,7 @@ impl<'a> Gen<'a> {
 		// An error that is a borrow is held as one, by an exception of its own.
 		let lent_err = err.as_ref().and_then(|_| lenders.last().and_then(Option::as_ref));
 		let thrown = match (lent_err, &function.err) {
-			(Some((back, _)), Some(ty)) => Some(self.thrown_as(ty, self.back_ty(back))),
+			(Some((back, _)), Some(ty)) => Some(self.thrown_as(ty, self.back_ty(back), rust2_c::keys::lent_exception)),
 			_ => err.as_ref().map(|err| self.thrown(err)),
 		};
 		let exception = match &err {

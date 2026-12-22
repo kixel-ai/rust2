@@ -28,5 +28,4 @@ Implementation:
 
 ## Required
 
-- [Kotlin value-node borrows](/quest/m1/ffi-native-surfaces/kotlin-value-borrows.md) - lands value-node borrows before the direct-glue rewrite so only `std_ref` is implemented
 - [Kotlin std borrow types and surface cleanup](/quest/m1/ffi-native-surfaces/kotlin-std-borrows.md) - settles `rust2.std`'s shared borrow/handle runtime and public borrow surface before rewriting the JNI glue underneath

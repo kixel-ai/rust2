@@ -554,7 +554,13 @@ class __Handle(
 	private val free: __Drop?,
 	private val type: String,
 	private val drop: __Close? = null,
+	// The values a borrow is lent from that only [free] ends, which Rust aborts on while a use
+	// of the borrow holds them, so each hold of this holds them too.
+	@kotlin.jvm.JvmField internal val roots: kotlin.Array<__Handle>? = null,
 ) {
+	/** Whether Rust checks nothing as [close] frees it. */
+	internal val unasked: Boolean get() = free != null && drop == null
+
 	// The holds, one for the owner until closed and one per call, shifted past a bit set
 	// once closed, one set while a [close] that may yet fail decides, and one set once calls
 	// contended for them, after which they hold it in [SLOTS]: one word, so a call reads
@@ -587,9 +593,38 @@ class __Handle(
 
 	/** Hold it for a call, until [release] takes what this returns. Throws once closed. */
 	fun hold(): Int {
+		if (roots != null) root(roots)
 		val n = state
 		if (n and (CLOSED or BIAS) == 0L && STATE.compareAndSet(this, n, n + HELD)) return -1
-		return contend()
+		if (roots == null) return contend()
+		try {
+			return contend()
+		} catch (e: IllegalStateException) {
+			for (root in roots) root.release(-1)
+			throw e
+		}
+	}
+
+	// Hold each of [roots] by its count, whose holds need no slot kept.
+	private fun root(roots: kotlin.Array<__Handle>) {
+		var held = 0
+		try {
+			for (root in roots) {
+				root.count(type)
+				held++
+			}
+		} catch (e: IllegalStateException) {
+			while (held > 0) roots[--held].release(-1)
+			throw e
+		}
+	}
+
+	private fun count(borrow: String) {
+		while (true) {
+			val n = state
+			kotlin.check(n and CLOSED == 0L) { "$borrow: a handle or borrow lent from another is invalid, as the other was closed" }
+			if (STATE.compareAndSet(this, n, n + HELD)) return
+		}
 	}
 
 	// [hold] once calls contend for it: in the table, unless another handle or thread has
@@ -630,8 +665,8 @@ class __Handle(
 	private fun row(): Int = ((raw ushr 4) * FIBONACCI_LONG ushr (64 - ROW_BITS)).toInt()
 
 	fun release(slot: Int) {
-		if (slot >= 0 && SLOTS.getAndSet(slot, 0L) == key) return
-		freed(STATE.addAndGet(this, -HELD))
+		if (slot < 0 || SLOTS.getAndSet(slot, 0L) != key) freed(STATE.addAndGet(this, -HELD))
+		if (roots != null) for (root in roots) root.release(-1)
 	}
 
 	/**

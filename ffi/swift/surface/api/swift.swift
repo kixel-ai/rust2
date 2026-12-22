@@ -339,6 +339,11 @@ public func asRef_slice_Point(_ value: [Point]) -> Ref<RustValue_api_slice_Point
 extension Ref where T == RustValue_api_slice_Point {
 	@inlinable public func clone() throws(CheckError) -> [Point]
 }
+public enum RustValue_api_slice_Seat {}
+public func intoRef_slice_Seat(_ value: [Seat]) throws(CheckError) -> Ref<RustValue_api_slice_Seat>
+extension Ref where T == RustValue_api_slice_Seat {
+	@inlinable public func clone() throws(CheckError) -> [Seat]
+}
 public enum RustValue_api_slice_Ticket {}
 public func asRef_slice_Ticket(_ value: [Ticket]) -> Ref<RustValue_api_slice_Ticket>
 extension Ref where T == RustValue_api_slice_Ticket {
@@ -611,6 +616,7 @@ public struct Label: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public init(name: Swift.String, at: Point?, ttl: RustDuration?)
 	public var debugDescription: Swift.String { get }
 	public static func == (a: Label, b: Label) -> Swift.Bool
+	public func words() throws(CallError<BorrowError<Ref<RustValue_api_string>>>) -> (Ref<RustStr>, Ref<RustStr>?)
 }
 public struct Note: Sendable, CustomDebugStringConvertible, Equatable {
 	public var text: Swift.String?
@@ -1094,6 +1100,7 @@ public struct Walk: Sendable, CustomDebugStringConvertible, Equatable {
 	public static func == (a: Walk, b: Walk) -> Swift.Bool
 	@inlinable public static func `default`() -> Walk
 	@inlinable public mutating func step(_ n: Swift.UInt32, _ last: borrowing some View_api_str_arg & ~Copyable & ~Escapable) throws(CheckError) -> Swift.UInt32
+	public mutating func feed(_ text: borrowing Ref<RustStr>) throws(CheckError) -> Ref<RustStr>
 }
 public struct Cell: Sendable, CustomDebugStringConvertible, Hashable {
 	public var row: Swift.UInt32
@@ -5033,6 +5040,7 @@ public func tickets(_ entries: [(Swift.String, Ticket)]) -> [(Swift.String, Tick
 @inlinable public func reissue(_ ticket: Ticket, _ swap: @Sendable (Ticket) -> Ticket) -> Ticket
 @inlinable public func reissueLent(_ ticket: Ticket, _ swap: @Sendable (Ticket) -> Ticket) -> Ticket
 @inlinable public func seat(_ mark: Mark, _ row: Swift.UInt32) throws(CheckError) -> Seat
+@inlinable public func frontSeat(_ seats: borrowing Ref<RustValue_api_slice_Seat>) throws(CheckError) -> Ref<Seat>?
 public func admit(_ entry: consuming Tuple4<Counter, Mark, Seat, Choice>) throws(CheckError) -> Swift.UInt64
 public func choose(_ choice: Choice) throws(CheckError) -> Swift.UInt64
 public func heft(_ marked: (Mark, Bytes), _ lent: borrowing Ref<Parcel>, _ moved: consuming Tuple2<Counter, Bytes>) throws(CheckError) -> Swift.UInt64

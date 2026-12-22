@@ -321,6 +321,12 @@ fn main() {
 		ttl: None,
 	};
 	println!("tick {}", api::tick_name(tick));
+	let cedar = Label {
+		name: "red cedar".to_string(),
+		at: None,
+		ttl: None,
+	};
+	println!("cedar blank {}", cedar.words().is_err());
 	let rooted = Label {
 		name: "rooted".to_string(),
 		at: None,

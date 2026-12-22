@@ -124,6 +124,11 @@ fn referent(api: &Api, held: &[bool], ty: &Type, m: Mutability) -> Option<BackKi
 	value.then(|| BackKind::Value(ty.clone()))
 }
 
+/// Whether a value of `ty` is lent as `m` through a checked borrow.
+pub(super) fn lends(api: &Api, held: &[bool], ty: &Type, m: Mutability) -> bool {
+	matches!(referent(api, held, ty, m), Some(BackKind::Value(_)))
+}
+
 pub(super) fn fn_slots(f: &Function) -> Vec<(&Type, Vec<Arg>)> {
 	let mut out = Vec::new();
 	let mut idx = 0usize;

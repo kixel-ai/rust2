@@ -2188,13 +2188,26 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 			.arg(&callers)
 			.arg(manifest_dir().join("tests").join("Caller.java")),
 	);
-	// A shared borrow cannot satisfy a mutable-borrow parameter. Keep this as a compiler
-	// negative test so the generated `LedgerRef` and `LedgerRefMut` interfaces stay distinct.
+	// What each borrow's type refuses, one line each: a shared borrow where a mutable one is
+	// required, of an object or a value; a value where its borrow must outlive the call; a
+	// borrow of another Rust type, though of one Kotlin type; and a method lending from its
+	// receiver on a value no borrow holds.
+	let refused = [
+		"fun mutable(value: LedgerRef) = needsMutable(value)",
+		"fun exclusive(label: Ref<Label>) = renameLabel(label, Str(\"x\"))",
+		"fun lent(text: Str) = firstWord(text)",
+		"fun other(bytes: Ref<RustVecU8>) = bytesView(bytes)",
+		"fun unnamed(parts: List<rust2.std.Bytes>) = joined(rust2.std.Arg.of(parts))",
+		"fun receiver(label: Label) = label.words()",
+	];
 	let negative = scratch().join("api").join("kotlin-negative");
 	let negative_src = negative.join("Wrong.kt");
 	step::write(
 		&negative_src,
-		"import api.LedgerRef\nimport api.LedgerRefMut\n\nfun needsMutable(value: LedgerRefMut) {}\nfun wrong(value: LedgerRef) { needsMutable(value) }\n",
+		format!(
+			"import api.*\nimport rust2.std.Str\nfun needsMutable(value: LedgerRefMut) {{}}\n{}\n",
+			refused.join("\n")
+		),
 	);
 	let output = kotlin_tool("kotlinc")
 		.args(["-Werror", "-cp"])
@@ -2204,14 +2217,15 @@ fn kotlin_callers(api: &HostGlue, classes: &Path, packed: &Path) {
 		.arg(negative.join("classes"))
 		.output()
 		.expect("kotlinc runs the Kotlin negative compile test");
-	assert!(
-		!output.status.success(),
-		"Kotlin accepted a shared borrow where a mutable borrow is required"
-	);
 	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(
-		stderr.contains("type mismatch") || stderr.contains("LedgerRefMut"),
-		"Kotlin negative test failed for an unrelated reason: {stderr}"
+	let errors: Vec<usize> = (stderr.lines())
+		.filter_map(|line| line.split_once("Wrong.kt:")?.1.split_once(": error: "))
+		.map(|(at, _)| at.split(':').next().unwrap().parse().unwrap())
+		.collect();
+	assert_eq!(
+		errors,
+		[4, 5, 6, 7, 8, 9],
+		"Kotlin refuses each misuse of a borrow, and nothing else: {stderr}"
 	);
 	let caller = run(Command::new("java")
 		.arg(format!("-Djava.library.path={}", api.lib.display()))
@@ -2848,7 +2862,7 @@ fn bundled_library(api: &HostGlue, packed: &Path, classpath: &[&Path]) {
 
 /// Each JVM name the api fixture's lock records is a public method of its class, as javap
 /// reads `classes`, the compiled Kotlin: the class of the type the function is a member of,
-/// or the file's for one at the top level.
+/// or the file's for one at the top level or of a borrow.
 fn jvm_names_exist(api: &HostGlue, classes: &Path) {
 	let json: serde_json::Value =
 		serde_json::from_slice(&std::fs::read(api.out.join("api.json")).unwrap()).expect("the export's API");
@@ -2867,11 +2881,15 @@ fn jvm_names_exist(api: &HostGlue, classes: &Path) {
 				depth == 0 && path[k..].starts_with("::")
 			})?;
 			let owner = &path[..at.0];
+			let jvm = jvm.as_str().unwrap();
 			let class = match names.get(&format!("type {owner}")) {
-				Some(class) => format!("api.{}", class.as_str().unwrap()),
-				None => "api.ApiKt".to_string(),
+				// A method only a borrow of the type has is an extension, named by the type too.
+				Some(class) if !jvm.starts_with(&format!("{}_", class.as_str().unwrap())) => {
+					format!("api.{}", class.as_str().unwrap())
+				}
+				_ => "api.ApiKt".to_string(),
 			};
-			Some((class, jvm.as_str().unwrap()))
+			Some((class, jvm))
 		})
 		.collect();
 	assert!(jvm.len() > 100, "the lock records JVM names: {}", jvm.len());

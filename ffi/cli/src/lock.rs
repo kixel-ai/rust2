@@ -129,8 +129,8 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 			// native type no class has now was respelled or dropped: kept while one has it.
 			if key.starts_with("error ")
 				&& (key == owner || new.is_none())
-				&& (current.range(format!("{owner} / as ")..))
-					.take_while(|(k, _)| k.starts_with(&format!("{owner} / as ")))
+				&& (current.range(format!("{owner} / ")..))
+					.take_while(|(k, _)| k.starts_with(&format!("{owner} / ")))
 					.any(|(_, name)| name == old)
 			{
 				continue;

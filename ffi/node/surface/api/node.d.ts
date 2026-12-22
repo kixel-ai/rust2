@@ -1098,6 +1098,7 @@ export type Label = {
 };
 export declare function debug(self: Label): string;
 export declare function eq(a: Label, b: Label): boolean;
+export declare function words(self: std.Ref<std.Tagged<std.DeepReadonly<Label>, "api_Label">>): std.Result<[std.StrRef, std.StrRef | undefined], std.Ref<std.Tagged<std.Str, "String">>>;
 export declare function asRef(value: Label): std.OwnedRef<std.Tagged<std.DeepReadonly<Label>, "api_Label">>;
 export declare function asMut(value: Label): std.OwnedRefMut<std.Tagged<Label, "api_Label">>;
 export declare function cloneRef(self: std.Ref<std.Tagged<std.DeepReadonly<Label>, "api_Label">>): Label;
@@ -2555,6 +2556,7 @@ export declare function eq(a: Walk, b: Walk): boolean;
 export declare function default$(): Walk;
 export { default$ as default };
 export declare function step(self: std.RefMut<std.Tagged<Walk, "api_Walk">>, n: number, last: std.Str | std.StrRef): number;
+export declare function feed(self: std.RefMut<std.Tagged<Walk, "api_Walk">>, text: std.StrRef): std.StrRef;
 export declare function asRef(value: Walk): std.OwnedRef<std.Tagged<std.DeepReadonly<Walk>, "api_Walk">>;
 export declare function asMut(value: Walk): std.OwnedRefMut<std.Tagged<Walk, "api_Walk">>;
 export declare function cloneRef(self: std.Ref<std.Tagged<std.DeepReadonly<Walk>, "api_Walk">>): Walk;
@@ -2825,6 +2827,7 @@ export declare function tickets(entries: ([std.Str, Ticket])[]): ([std.Str, Tick
 export declare function reissue(ticket: Ticket, swap: (a0: Ticket) => Ticket): Ticket;
 export declare function reissueLent(ticket: Ticket, swap: (a0: Ticket) => Ticket): Ticket;
 export declare function seat(mark: Mark, row: number): Seat;
+export declare function frontSeat(seats: std.Slice<std.Tagged<std.DeepReadonly<Seat>, "api_Seat">>): std.Ref<std.Tagged<std.DeepReadonly<Seat>, "api_Seat">> | undefined;
 export declare function admit(entry: [Counter, Mark, Seat, Choice]): std.u64;
 export declare function choose(choice: Choice): std.u64;
 export declare function heft(marked: [Mark, std.Bytes], lent: std.Ref<std.Tagged<std.DeepReadonly<Parcel>, "api_Parcel">>, moved: [Counter, std.Bytes]): std.u64;
@@ -3237,6 +3240,8 @@ export declare function sliceLabelAsRef(value: Label[]): std.OwnedSlice<std.Tagg
 export declare function sliceLabelCloneRef(self: std.Slice<std.Tagged<std.DeepReadonly<Label>, "api_Label">>): Label[];
 export declare function slicePointAsRef(value: Point[]): std.OwnedSlice<std.Tagged<std.DeepReadonly<Point>, "api_Point">>;
 export declare function slicePointCloneRef(self: std.Slice<std.Tagged<std.DeepReadonly<Point>, "api_Point">>): Point[];
+export declare function sliceSeatIntoRef(value: Seat[]): std.OwnedSlice<std.Tagged<std.DeepReadonly<Seat>, "api_Seat">>;
+export declare function sliceSeatCloneRef(self: std.Slice<std.Tagged<std.DeepReadonly<Seat>, "api_Seat">>): Seat[];
 export declare function sliceTicketAsRef(value: Ticket[]): std.OwnedSlice<std.Tagged<Ticket, "api_Ticket">>;
 export declare function sliceTicketCloneRef(self: std.Slice<std.Tagged<Ticket, "api_Ticket">>): Ticket[];
 export declare function sliceBytesAsRef(value: std.Bytes[]): std.OwnedSlice<std.Tagged<std.Bytes, "Bytes">>;

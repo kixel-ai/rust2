@@ -3,7 +3,8 @@
 
 use std::fmt::Write;
 
-use super::ir::{Access, Collection, Int, Mutability, Order, Receiver, Type};
+use super::ir::{Access, Arg, Collection, Int, Mutability, Order, Receiver, Type};
+use super::refs::{BackKind, fn_slots, held_objects, lends, twin_shape, value_stem};
 use super::{
 	Arm, BoundKind, Expr, FnId, Kind, Num, Op, Owner, Pat, Piece, Spec, Step, Transcript, each_expr, unref, walk,
 };
@@ -14,6 +15,9 @@ const LANGUAGE: &str = "Kotlin";
 const PRELUDE: &str = r#"// Generated from fixtures/api/examples/transcript.rs by tests/fixtures/transcript. Do not edit.
 
 @file:OptIn(ExperimentalUnsignedTypes::class)
+
+// Its borrows' conversions, copies, and methods are extensions.
+import api.*
 
 /** A call's value, or the exception of [exception] it threw, as a `Result`. */
 private fun <T> _try(exception: Class<out Throwable>, call: () -> T): Result<T> = try {
@@ -77,6 +81,7 @@ pub(crate) fn emit(t: &Transcript) -> String {
 		mutated: Vec::new(),
 		vars: Vec::new(),
 		hooks,
+		held: held_objects(&t.api),
 		fresh: 0,
 	};
 	mutated(&t.steps, t, &mut e.mutated, &mut e.vars);
@@ -88,8 +93,8 @@ pub(crate) fn emit(t: &Transcript) -> String {
 	out
 }
 
-/// The locals a call takes `&mut` that are values, not objects, each a `Mut` whose `value`
-/// the script reads; and those a value's `&mut self` method is called on, each a `var` the
+/// The locals a call takes `&mut` that are values, not objects, each a `RefMut` the script
+/// copies to read, or a `Mut` of a container Rust writes back; and those a value's `&mut self` method is called on, each a `var` the
 /// method's return replaces.
 fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>, vars: &mut Vec<String>) {
 	let mut visit = |expr: &Expr| {
@@ -128,7 +133,7 @@ fn params(t: &Transcript, id: FnId) -> Vec<(Type, Option<&'static str>)> {
 		.collect()
 }
 
-/// Whether a parameter of `ty` is a `Mut` Rust writes back through.
+/// Whether a parameter of `ty` changes a value the script holds.
 fn written(ty: &Type) -> bool {
 	matches!(ty, Type::Ref(Mutability::Mut, inner) if !matches!(**inner, Type::Object(_) | Type::Reader))
 }
@@ -136,12 +141,14 @@ fn written(ty: &Type) -> bool {
 struct Emitter<'t> {
 	t: &'t Transcript,
 	depth: usize,
-	/// The locals each a `Mut`.
+	/// The locals each a `RefMut` or a `Mut`.
 	mutated: Vec<String>,
 	/// The locals each a `var`, which a value's `&mut self` method replaces.
 	vars: Vec<String>,
 	/// The names of `tests/api.kt`'s functions the script calls, which no local may shadow.
 	hooks: Vec<String>,
+	/// The objects a call lends `&mut`, which have no borrow of their own.
+	held: Vec<bool>,
 	fresh: usize,
 }
 
@@ -250,8 +257,13 @@ impl Emitter<'_> {
 						self.line(out, &v)
 					}
 					Pat::Name(name, _) if self.mutated.contains(name) => {
+						let ty = unref(&value.ty);
+						let v = match lends(&self.t.api, &self.held, ty, Mutability::Mut) {
+							true => self.loan(&v, ty, Mutability::Mut),
+							false => format!("rust2.std.Mut({v})"),
+						};
 						let name = self.ident(name);
-						self.line(out, &format!("val {name} = rust2.std.Mut({v})"))
+						self.line(out, &format!("val {name} = {v}"))
 					}
 					// A variant's class would type the `var` too narrowly for the method's return.
 					Pat::Name(name, _) if self.vars.contains(name) && matches!(unref(&value.ty), Type::Enum(_)) => {
@@ -602,11 +614,7 @@ impl Emitter<'_> {
 			Kind::Record(r, fields) => {
 				let name = self.t.type_name(LANGUAGE, &Type::Record(*r)).to_string();
 				let field_types: Vec<Type> = self.t.api.records[*r].fields.iter().map(|f| f.ty.clone()).collect();
-				let args: Vec<String> = fields
-					.iter()
-					.zip(&field_types)
-					.map(|(f, ty)| self.value(f, ty, out))
-					.collect();
+				let args = self.fields(fields, &field_types, out);
 				format!("api.{name}({})", args.join(", "))
 			}
 			Kind::Variant(en, v, fields) => {
@@ -616,11 +624,7 @@ impl Emitter<'_> {
 					return format!("api.{name}");
 				}
 				let field_types: Vec<Type> = variant.fields.iter().map(|f| f.ty.clone()).collect();
-				let args: Vec<String> = fields
-					.iter()
-					.zip(&field_types)
-					.map(|(f, ty)| self.value(f, ty, out))
-					.collect();
+				let args = self.fields(fields, &field_types, out);
 				format!("api.{name}({})", args.join(", "))
 			}
 			Kind::Bound(kind, value) => {
@@ -641,8 +645,11 @@ impl Emitter<'_> {
 				format!("api.{name}.{}()", self.t.member(LANGUAGE, ty, "Default"))
 			}
 			Kind::Var(name) => match self.mutated.contains(name) {
-				// Passed `&mut`, the `Mut` itself; read, its value.
+				// Passed `&mut`, the borrow itself; read, a copy of its value.
 				true if written(want) => self.ident(name),
+				true if lends(&self.t.api, &self.held, unref(&e.ty), Mutability::Mut) => {
+					format!("{}.copy()", self.ident(name))
+				}
 				true => format!("{}.value", self.ident(name)),
 				false => self.ident(name),
 			},
@@ -944,6 +951,8 @@ impl Emitter<'_> {
 					format!("listOf({}).map {{ {key} }}.toSet()", parts.join(", "))
 				}
 			}
+			// Kotlin infers no item of a list an extension is called on.
+			(None, None) if parts.is_empty() && item == Type::String => "listOf<rust2.std.Str>()".to_string(),
 			(None, None) => format!("listOf({})", parts.join(", ")),
 		}
 	}
@@ -967,6 +976,59 @@ impl Emitter<'_> {
 		}
 	}
 
+	/// The `call` of a function returning `ok`, each borrow of a value among its `returns`
+	/// copied.
+	fn copied(&mut self, call: &str, ok: &Type, returns: Vec<Option<(BackKind, bool)>>) -> String {
+		let copy = |v: &str, back: &Option<(BackKind, bool)>| match back {
+			None | Some((BackKind::Object, _)) => v.to_string(),
+			Some((_, true)) => format!("{v}?.copy()"),
+			Some((_, false)) => format!("{v}.copy()"),
+		};
+		match ok {
+			Type::Tuple(elements) if returns.iter().flatten().any(|(kind, _)| *kind != BackKind::Object) => {
+				let tmp = self.fresh("b");
+				let parts: Vec<String> = (0..elements.len())
+					.map(|i| copy(&format!("{tmp}.{}", ordinal(i)), &returns[i]))
+					.collect();
+				let class = self.tuple_class(elements);
+				format!("{call}.let {{ {tmp} -> {class}({}) }}", parts.join(", "))
+			}
+			Type::Tuple(_) => call.to_string(),
+			_ => copy(call, returns.first().unwrap_or(&None)),
+		}
+	}
+
+	/// The fields of a value, whose conversion into a borrow moves even a `Copy` object's handle:
+	/// one a local holds is cloned, so the local stays usable.
+	fn fields(&mut self, fields: &[Expr], types: &[Type], out: &mut String) -> Vec<String> {
+		(fields.iter().zip(types))
+			.map(|(f, ty)| {
+				let v = self.value(f, ty, out);
+				match ty {
+					Type::Object(i) if self.t.api.objects[*i].copy && matches!(f.kind, Kind::Var(_)) => {
+						format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone"))
+					}
+					_ => v,
+				}
+			})
+			.collect()
+	}
+
+	/// A checked borrow of `v`, a value of `ty`, which moves to Rust with any handle it holds.
+	fn loan(&self, v: &str, ty: &Type, m: Mutability) -> String {
+		let mut handles = Vec::new();
+		self.t.api.handles(ty, &mut handles, &mut Vec::new());
+		let verb = if handles.is_empty() { "as" } else { "into" };
+		let kind = if m == Mutability::Mut { "Mut" } else { "Ref" };
+		// Named for its Rust type where another shares its Kotlin type.
+		let of = match ty {
+			Type::Str | Type::Slice => String::new(),
+			ty if exact(ty) => String::new(),
+			ty => pascal(&value_stem(self.t, ty, LANGUAGE)),
+		};
+		format!("{v}.{verb}{kind}{of}()")
+	}
+
 	/// A call of `id`: a function of the package, an associated function of a type, a
 	/// method, or a field's getter or setter.
 	fn call(&mut self, id: FnId, receiver: Option<&Expr>, args: &[Expr], out: &mut String) -> String {
@@ -981,11 +1043,33 @@ impl Emitter<'_> {
 			self.t.key(id),
 			args.len()
 		);
+		let twin = twin_shape(&self.t.api, &self.held, f, Some(id.owner));
+		// What each parameter Kotlin passes borrows, the JNI env's left out.
+		let borrows: Vec<_> = (f.params.iter().enumerate())
+			.filter(|(_, p)| !matches!(&p.ty, Type::Jni(v) if v == "Env"))
+			.map(|(i, _)| twin.as_ref().and_then(|t| t.param_ref[i].clone()))
+			.collect();
 		let args: Vec<String> = args
 			.iter()
 			.zip(&params)
-			.map(|(a, (ty, wrapper))| {
+			.zip(borrows)
+			.map(|((a, (ty, wrapper)), borrow)| {
 				let v = self.value(a, ty, out);
+				match borrow {
+					None | Some((_, _, Type::Object(_))) => {}
+					// The local is the borrow.
+					Some((Mutability::Mut, ..)) if matches!(a.kind, Kind::Var(_)) => {}
+					// A list is no `Arg` itself.
+					Some((_, true, ty @ Type::List(..))) => {
+						let of = match exact(&ty) {
+							true => "rust2.std.Arg".to_string(),
+							false => format!("api.Rust{}", pascal(&value_stem(self.t, &ty, LANGUAGE))),
+						};
+						return format!("{of}.of({v})");
+					}
+					Some((_, true, _)) => {}
+					Some((m, false, ty)) => return self.loan(&v, &ty, m),
+				}
 				match *wrapper {
 					Some("StaticBytes") => format!("rust2.std.StaticBytes({v}.toByteArray())"),
 					Some(kind) => format!("rust2.std.{kind}({v})"),
@@ -994,7 +1078,21 @@ impl Emitter<'_> {
 			})
 			.collect();
 		let target = match (receiver, self.t.owner(id)) {
-			(Some(r), _) => self.expr(r, out),
+			(Some(r), _) => {
+				let v = self.expr(r, out);
+				// Only a borrow of a value has a method that lends from it.
+				match twin.as_ref().and_then(|t| Some((t, t.receiver_ref.as_ref()?))) {
+					Some((t, (m, ty)))
+						if !matches!(ty, Type::Object(_))
+							&& (fn_slots(f).iter().zip(&t.returns))
+								.any(|((_, lenders), back)| back.is_some() && lenders.contains(&Arg::Receiver)) =>
+					{
+						assert_eq!(*m, Mutability::Not, "a value's &mut self method lending from it");
+						self.loan(&v, ty, *m)
+					}
+					_ => v,
+				}
+			}
 			(None, Some(ty)) => format!("api.{}", self.t.type_name(LANGUAGE, &ty)),
 			(None, None) => "api".to_string(),
 		};
@@ -1012,24 +1110,10 @@ impl Emitter<'_> {
 			Access::Field { set: false, .. } | Access::Const => format!("{target}.{name}"),
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		};
-		let materialize = match (&f.ok, access) {
-			(Type::Ref(_, inner), Access::Field { .. }) if matches!(inner.base(), Type::List(..)) => "toList()",
-			_ => "copy()",
-		};
-		// Materialize borrowed values while their temporary owner is still open.
+		// A borrowed value is copied while its owner is still open. An object's borrow stays one.
+		let call = self.copied(&call, &f.ok, twin.map(|t| t.returns).unwrap_or_default());
 		let call = match close {
-			Some((handle, tmp))
-				if f.receiver.is_some()
-					&& matches!(&f.ok, Type::Ref(_, inner) if matches!(inner.base(), Type::Str | Type::Slice | Type::Bytes | Type::Vec | Type::List(..) | Type::Tuple(..))) =>
-			{
-				format!("{handle}.use {{ {tmp} -> {call}.{materialize} }}")
-			}
 			Some((handle, tmp)) => format!("{handle}.use {{ {tmp} -> {call} }}"),
-			None if f.receiver.is_some()
-				&& matches!(&f.ok, Type::Ref(_, inner) if matches!(inner.base(), Type::List(..) | Type::Tuple(..))) =>
-			{
-				format!("{call}.{materialize}")
-			}
 			None => call,
 		};
 		match future {
@@ -1037,6 +1121,33 @@ impl Emitter<'_> {
 			false => call,
 		}
 	}
+}
+
+/// Whether the Kotlin type of a value of `ty` is of that Rust type alone.
+fn exact(ty: &Type) -> bool {
+	match ty {
+		Type::List(Collection::Slice, item) => **item == Type::String || exact(item),
+		Type::Vec
+		| Type::Bytes
+		| Type::String
+		| Type::PathBuf
+		| Type::List(..)
+		| Type::Option(_)
+		| Type::Result(..)
+		| Type::Tuple(_) => false,
+		_ => true,
+	}
+}
+
+/// A type's stem in Pascal case: `vec_u8` is `VecU8`.
+fn pascal(stem: &str) -> String {
+	stem.split('_')
+		.map(|part| {
+			let mut chars = part.chars();
+			let first = chars.next().map(|c| c.to_ascii_uppercase());
+			first.into_iter().chain(chars).collect::<String>()
+		})
+		.collect()
 }
 
 /// Whether `e` is a handle no local holds: an object a call returned, unwrapped or not.

@@ -107,6 +107,15 @@ pub fn exception(names: &mut BTreeMap<String, String>, abi: &Abi<'_>, err: &Type
 	names.insert(key, name.to_string());
 }
 
+/// Record `name`, the exception class an error of type `err` still lent throws as, which
+/// holds the borrow the language spells `native`: apart from the class of an owned one, whose
+/// name the key alone holds where both are thrown.
+pub fn lent_exception(names: &mut BTreeMap<String, String>, abi: &Abi<'_>, err: &Type, native: &str, name: &str) {
+	let key = error_key(abi, err);
+	names.insert(format!("{key} / lent as {native}"), name.to_string());
+	names.entry(key).or_insert_with(|| name.to_string());
+}
+
 /// A type's key: one for every kind, so a type that becomes another kind is changed.
 pub fn type_key(path: &[String]) -> String {
 	format!("type {}", path.join("::"))

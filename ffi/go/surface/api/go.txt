@@ -242,6 +242,7 @@ func ForgedNGetRef(self p_rt.Ref[Forged]) (uint64, error)
 func ForgedNSetRef(self p_rt.RefMut[Forged], value uint64) error
 func FoundLater(ctx context.Context, n uint32) (uint32, error)
 func Framed(ctx context.Context, future func(context.Context) p_std.Bytes) (p_std.Str, error)
+func FrontSeat(seats p_rt.Ref[[]Seat]) (*p_rt.Ref[Seat], error)
 func FudgedNRef(self p_rt.Ref[Fudged]) (uint64, error)
 func FudgedSlice() (p_rt.Ref[[]*Fudged], error)
 func GREETINGS() []p_std.Str
@@ -336,6 +337,7 @@ func KeyVectors(keys [][][]uint32) [][][]uint32
 func LabelAsMut(v Label) p_rt.RefMut[Label]
 func LabelAsRef(v Label) p_rt.Ref[Label]
 func LabelName(label p_rt.Ref[Label]) (p_rt.Ref[p_rt.Target_api_string], error)
+func LabelWordsRef(self p_rt.Ref[Label]) (p_rt.Ref[p_std.Str], *p_rt.Ref[p_std.Str], error)
 func LabeledLabelRef(self p_rt.Ref[Labeled]) (p_rt.Ref[p_std.Str], error)
 func Labeled_[T any](ctx context.Context, label p_rt.Ref[p_std.Str], future func(context.Context) T) (T, error)
 func LampAsMut(v Lamp) p_rt.RefMut[Lamp]
@@ -624,6 +626,7 @@ func SliceI64AsRef(v []int64) p_rt.Ref[[]int64]
 func SliceI64CloneRef(r p_rt.Ref[[]int64]) ([]int64, error)
 func SliceLabelAsRef(v []Label) p_rt.Ref[[]Label]
 func SlicePointAsRef(v []Point) p_rt.Ref[[]Point]
+func SliceSeatIntoRef(v []Seat) (p_rt.Ref[[]Seat], error)
 func SliceStringAsRef(v []p_std.Str) p_rt.Ref[[]p_std.Str]
 func SliceStringCloneRef(r p_rt.Ref[[]p_std.Str]) ([]p_std.Str, error)
 func SliceTicketAsRef(v []Ticket) p_rt.Ref[[]Ticket]
@@ -749,6 +752,7 @@ func WaiterPollFuture(ctx context.Context, future func(context.Context)) error
 func WaiterWakerRef(self p_rt.Ref[Waiter]) (func(), error)
 func WalkAsMut(v Walk) p_rt.RefMut[Walk]
 func WalkAsRef(v Walk) p_rt.Ref[Walk]
+func WalkFeedRef(self p_rt.RefMut[Walk], text p_rt.Ref[p_std.Str]) (p_rt.Ref[p_std.Str], error)
 func WalkStepRef(self p_rt.RefMut[Walk], n uint32, last p_rt.Arg[p_std.Str]) (uint32, error)
 func Walk_(steps uint64, visit func(*Cursor) uint64) uint64
 func WasmLog(log Log) error
@@ -2767,6 +2771,7 @@ type Seat struct {
 }
 func NewSeat(mark *Mark, row uint32) (Seat, error)
 func SeatCloneRef(r p_rt.Ref[Seat]) (Seat, error)
+func SliceSeatCloneRef(r p_rt.Ref[[]Seat]) ([]Seat, error)
 func (self Seat) Count() (uint64, error)
 func (self Seat) Equal(other Seat) (bool, error)
 func (self Seat) GoString() string
@@ -3414,6 +3419,7 @@ type Target_api_slice_ByteFields struct{}
 type Target_api_slice_Fudged struct{}
 type Target_api_slice_Label struct{}
 type Target_api_slice_Point struct{}
+type Target_api_slice_Seat struct{}
 type Target_api_slice_Ticket struct{}
 type Target_api_slice_bytes struct{}
 type Target_api_slice_i64 struct{}

@@ -2240,33 +2240,88 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 			Some((rest.strip_suffix(") : Exception() {")?, class))
 		})
 		.collect();
+	// Each conversion into a borrow, `asRef` or one naming its Rust type, by the borrow's type.
+	let conversions: std::collections::HashMap<&str, &str> = (source.lines())
+		.filter_map(|line| {
+			let (head, borrow) = line.strip_prefix("fun ")?.strip_suffix(" {")?.split_once("(): ")?;
+			let (_, name) = head.rsplit_once('.')?;
+			(borrow.starts_with("Ref<") || borrow.starts_with("RefMut<")).then_some((borrow, name))
+		})
+		.collect();
+	let param = |function: &str, name: &str| {
+		let params = declaration(&source, &format!("fun {function}("))
+			.split_once('(')
+			.and_then(|(_, rest)| rest.split_once("): kotlin.ULong"))
+			.unwrap_or_else(|| panic!("{function} returns a digest"))
+			.0;
+		bracketed(params)
+			.into_iter()
+			.find_map(|p| p.strip_prefix(&format!("{name}: ")))
+			.unwrap_or_else(|| panic!("{function} takes a {name}"))
+	};
+	// `call` of the value `v` as a parameter of type `ty` takes it: a borrow of a copy Rust
+	// holds, closed after the call, or a view.
+	let lend = |ty: &str, v: &str, call: &dyn Fn(&str) -> String| match conversions.get(ty) {
+		Some(convert) => format!("{v}.{convert}().use {{ lent -> {} }}", call("lent")),
+		None if ty.starts_with("_Arg<kotlin.") => call(&format!("Arg.of({v})")),
+		// A list several Rust types share, made the one the parameter names.
+		None if ty.starts_with("_Arg<_Rust") => {
+			let referent = &ty["_Arg<_".len()..ty.len() - 1];
+			call(&format!("{referent}.of({v})"))
+		}
+		None => call(v),
+	};
+	let digest = |n: usize, v: &str| {
+		let name = format!("digest{n}");
+		lend(param(&name, "v"), v, &|v| format!("{name}({v})"))
+	};
 	let shapes = by_shape(calls, |call| {
 		let Call { n, seed, .. } = call;
 		let other = call.other();
 		let value = match call.kind {
-			Kind::Echo => format!("digest{n}(echo{n}(make{n}({seed}uL)))"),
-			Kind::Lent => format!("lent{n}({seed}uL) {{ digest{n}(it) }}"),
-			Kind::Peek => format!("peek{n}({seed}uL) {{ digest{n}(it) }}"),
+			Kind::Echo => digest(n, &format!("echo{n}(make{n}({seed}uL))")),
+			Kind::Lent => format!("lent{n}({seed}uL) {{ {} }}", digest(n, "it")),
+			Kind::Peek => format!("peek{n}({seed}uL) {{ {} }}", digest(n, "it")),
 			Kind::Made => format!("made{n}({seed}uL) {{ make{n}(it) }}"),
-			Kind::Later => format!("digest{n}(later{n}(make{n}({seed}uL)))"),
+			Kind::Later => digest(n, &format!("later{n}(make{n}({seed}uL))")),
 			Kind::Try => {
 				let declared = declaration(&source, &format!("fun try{n}("));
 				let ty = declared.split_once("): ").unwrap().1.split_once(" = ").unwrap().0;
 				let class = thrown.get(ty).unwrap_or_else(|| panic!("no exception holds a {ty}"));
 				format!(
-					"try {{ \"ok ${{digest{n}(try{n}({seed}uL))}}\" }} catch (e: {class}) {{ \"err ${{digest{n}(e.error)}}\" }}"
+					"try {{ \"ok ${{{}}}\" }} catch (e: {class}) {{ \"err ${{{}}}\" }}",
+					digest(n, &format!("try{n}({seed}uL)")),
+					digest(n, "e.error")
 				)
 			}
-			// A value is passed in a `Mut`, which Rust writes back; an object's handle is borrowed.
-			Kind::Swap => match declaration(&source, &format!("fun swap{n}(")).contains("v: _Mut<") {
-				true => format!(
-					"run {{ val v = Mut(make{n}({seed}uL)); val d = swap{n}(v, {other}uL); \"$d ${{digest{n}(v.value)}}\" }}"
-				),
-				false => format!(
-					"run {{ val v = make{n}({seed}uL); val d = swap{n}(v, {other}uL); \"$d ${{digest{n}(v)}}\" }}"
-				),
-			},
-			Kind::Pair => format!("pair{n}(make{n}({seed}uL), {seed}uL, make{n}({other}uL))"),
+			// A value is lent by the copy Rust holds and changes, read through a shared borrow
+			// of it or a copy; a container of no borrow type passes in a `Mut`, which Rust
+			// writes back; and an object's own handle is borrowed.
+			Kind::Swap => {
+				let ty = param(&format!("swap{n}"), "v");
+				let made = format!("make{n}({seed}uL)");
+				let swapped = |after: String| format!("val d = swap{n}(v, {other}uL); \"$d ${{{after}}}\"");
+				match conversions.get(ty) {
+					Some(convert) => {
+						let shared = ty.replacen("RefMut<", "Ref<", 1);
+						let read = param(&format!("digest{n}"), "v");
+						let after = match read == shared
+							|| read.strip_prefix('_') == Some(&shared.replacen("Ref<", "Arg<", 1))
+						{
+							true => format!("digest{n}(v)"),
+							false => digest(n, "v.copy()"),
+						};
+						format!("{made}.{convert}().use {{ v -> {} }}", swapped(after))
+					}
+					None if ty.starts_with("_Mut<") => {
+						format!("run {{ val v = Mut({made}); {} }}", swapped(digest(n, "v.value")))
+					}
+					None => format!("run {{ val v = {made}; {} }}", swapped(digest(n, "v"))),
+				}
+			}
+			Kind::Pair => lend(param(&format!("pair{n}"), "b"), &format!("make{n}({other}uL)"), &|b| {
+				format!("pair{n}(make{n}({seed}uL), {seed}uL, {b})")
+			}),
 			Kind::Maybe => {
 				// An option shape inside the `Option` is a `rust2.std.Option`, which a third
 				// level makes hold a nullable.
@@ -2289,7 +2344,9 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 			}
 			Kind::Held => format!(
 				"Holder{n}.new(make{n}({seed}uL)).use {{ h -> val old = h.swap(make{n}({other}uL)); val d = h.digest(); \
-				\"${{digest{n}(old)}} $d ${{digest{n}(h.intoInner())}}\" }}"
+				\"${{{}}} $d ${{{}}}\" }}",
+				digest(n, "old"),
+				digest(n, "h.intoInner()")
 			),
 			Kind::Sink => {
 				let interface = source
@@ -2787,7 +2844,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		} else {
 			format!("p_rt.Tuple{}[{}]", types.len(), types.join(", "))
 		};
-		let parameter = |name: &str, i: usize| go_params(&params(name))[i].split_once(' ').unwrap().1.to_owned();
+		let parameter = |name: &str, i: usize| bracketed(&params(name))[i].split_once(' ').unwrap().1.to_owned();
 		let convert = |ty: &str| {
 			if let Some((name, checked)) = conversions.get(&(input.as_str(), ty)) {
 				return if *checked {
@@ -2822,7 +2879,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		// object's handle, which it borrows.
 		let handle = |function: &str| {
 			let digested = format!("v {input}");
-			go_params(&params(function))
+			bracketed(&params(function))
 				.into_iter()
 				.any(|p| p.starts_with("v ") && p == digested)
 		};
@@ -2909,7 +2966,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					// what `Make` returns as its own `Option`: a pointer, a handle, or a
 					// `std.Option` itself.
 					let param = params(&format!("Maybe{n}"));
-					let param = go_params(&param)
+					let param = bracketed(&param)
 						.into_iter()
 						.find_map(|p| p.strip_prefix("v "))
 						.expect("Maybe takes v");
@@ -3669,15 +3726,15 @@ macro_rules! languages {
 
 languages!(c, cpp, kotlin, python, swift, go, web, node);
 
-/// A Go parameter list's parameters, split at the commas outside any brackets, as a generic
+/// A Go or Kotlin parameter list's parameters, split at the commas outside any brackets, as a generic
 /// type's arguments hold commas of their own.
-fn go_params(params: &str) -> Vec<&str> {
+fn bracketed(params: &str) -> Vec<&str> {
 	let mut out = Vec::new();
 	let (mut depth, mut start) = (0usize, 0);
 	for (i, c) in params.char_indices() {
 		match c {
-			'[' | '(' => depth += 1,
-			']' | ')' => depth -= 1,
+			'[' | '(' | '<' => depth += 1,
+			']' | ')' | '>' => depth -= 1,
 			',' if depth == 0 => {
 				out.push(params[start..i].trim());
 				start = i + 1;

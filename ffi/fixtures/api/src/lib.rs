@@ -60,6 +60,18 @@ pub struct Label {
 	pub ttl: Option<Duration>,
 }
 
+impl Label {
+	/// The name's first word and what follows it, if anything does, or the whole name where it
+	/// has no word: each lent from the label.
+	pub fn words(&self) -> Result<(&str, Option<&str>), &String> {
+		match self.name.split_once(' ') {
+			Some((first, rest)) => Ok((first, Some(rest))),
+			None if self.name.is_empty() => Err(&self.name),
+			None => Ok((&self.name, None)),
+		}
+	}
+}
+
 /// A note whose text may be present but empty, which crosses as itself, not as none.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
@@ -1538,6 +1550,11 @@ pub struct Seat {
 /// The seat in `row` for `mark`.
 pub fn seat(mark: Mark, row: u32) -> Seat {
 	Seat { mark, row }
+}
+
+/// The seat of the first row, lent from the seats: a list holding checked `Copy` handles.
+pub fn front_seat(seats: &[Seat]) -> Option<&Seat> {
+	seats.iter().min_by_key(|seat| seat.row)
 }
 
 impl Seat {
@@ -7171,6 +7188,13 @@ impl Walk {
 		self.taken += n;
 		self.last = last.to_string();
 		before
+	}
+
+	/// One step more, named the first word of `text`: what follows that word, lent from `text`.
+	pub fn feed<'a>(&mut self, text: &'a str) -> &'a str {
+		let (word, rest) = text.split_once(' ').unwrap_or((text, ""));
+		self.step(1, word);
+		rest
 	}
 }
 

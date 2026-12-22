@@ -1150,6 +1150,7 @@ namespace api {
 		friend bool operator==(const Label &a_2, const Label &b_);
 		friend bool operator!=(const Label &a_2, const Label &b_);
 		::api::str debug() const;
+		::api::result<::std::tuple<::api::str, ::std::optional<::api::str>>, ::api::str> words() const;
 	};
 	struct Note {
 		::std::optional<::api::str> text;
@@ -1616,6 +1617,7 @@ namespace api {
 		::api::str debug() const;
 		static Walk default_();
 		::std::uint32_t step(::std::uint32_t n, ::rs::argument<::api::values::str, ::rs::str_view> last_);
+		::rs::ref<::api::values::str> feed(::rs::ref<::api::values::str> text);
 	};
 	struct Cell {
 		::std::uint32_t row;
@@ -2149,6 +2151,12 @@ namespace api {
 			::rs::ref<slice_Point> as_ref() const && = delete;
 			::std::vector<::api::Point> clone() const;
 		};
+		class slice_Seat {
+			explicit slice_Seat(::std::vector<::api::Seat> &&v);
+			::rs::ref<slice_Seat> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
+			::rs::ref<slice_Seat> as_ref() const && = delete;
+			::std::vector<::api::Seat> clone() const;
+		};
 		class slice_Ticket {
 			explicit slice_Ticket(const ::std::vector<::api::Ticket> &v);
 			::rs::ref<slice_Ticket> as_ref() const & RUST2_FFI_LIFETIMEBOUND;
@@ -2426,6 +2434,7 @@ namespace api {
 	template <class F0> inline ::api::Ticket reissue(const ::api::Ticket &ticket, F0 &&swap);
 	template <class F0> inline ::api::Ticket reissue_lent(const ::api::Ticket &ticket, F0 &&swap);
 	inline ::api::Seat seat(const ::api::Mark &mark, ::std::uint32_t row);
+	inline ::std::optional<::rs::ref<::api::values::Seat>> front_seat(::rs::ref<::api::values::slice_Seat> seats);
 	inline ::std::uint64_t admit(::std::tuple<::api::Counter, ::api::Mark, ::api::Seat, ::api::Choice> entry);
 	inline ::std::uint64_t choose(const ::api::Choice &choice);
 	inline ::std::uint64_t heft(const ::std::tuple<::api::Mark, ::api::view> &marked, ::rs::ref<::api::values::Parcel> lent, ::std::tuple<::api::Counter, ::api::view> moved);
@@ -3882,6 +3891,15 @@ namespace rs::detail {
 		void add(const ::api::Hits &other);
 		bool eq(const ::api::Hits &other);
 	};
+	template <> struct ref_proxy<::api::values::Label> {
+		explicit ref_proxy(::std_ref raw) noexcept;
+		const ref_proxy *operator->() const noexcept;
+		::api::result<::std::tuple<::rs::ref<::api::values::str>, ::std::optional<::rs::ref<::api::values::str>>>, ::rs::ref<::api::values::string>> words() const;
+	};
+	template <> struct ref_mut_proxy<::api::values::Label> : ref_proxy<::api::values::Label> {
+		using ref_proxy<::api::values::Label>::ref_proxy;
+		ref_mut_proxy *operator->() noexcept;
+	};
 	template <> struct ref_proxy<::api::values::Lamp> {
 		explicit ref_proxy(::std_ref raw) noexcept;
 		const ref_proxy *operator->() const noexcept;
@@ -3969,6 +3987,7 @@ namespace rs::detail {
 		using ref_proxy<::api::values::Walk>::ref_proxy;
 		ref_mut_proxy *operator->() noexcept;
 		::std::uint32_t step(::std::uint32_t n, ::rs::argument<::api::values::str, ::rs::str_view> last_);
+		::rs::ref<::api::values::str> feed(::rs::ref<::api::values::str> text);
 	};
 	template <> struct ref_proxy<::api::values::Weighted> {
 		explicit ref_proxy(::std_ref raw) noexcept;
@@ -4368,6 +4387,7 @@ extern "C" ::std_ref api_slice_ByteFields_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_Fudged_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_Label_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_Point_lend_ref(::std_ref, ::std_status *);
+extern "C" ::std_ref api_slice_Seat_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_Ticket_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_bytes_lend_ref(::std_ref, ::std_status *);
 extern "C" ::std_ref api_slice_i64_lend_ref(::std_ref, ::std_status *);
@@ -4385,6 +4405,7 @@ extern "C" ::std_ref api_vec_u8_lend_ref(::std_ref, ::std_status *);
 extern "C" void api_Score_absorb_ref_native(api_Score *self, api_Score_mut other, uint64_t *out0, uint64_t *out1, std_status *status);
 extern "C" api_Peer api_Peer_next_ref_native(const api_Peer *self, api_str_arg name, std_status *status);
 extern "C" uint32_t api_Walk_step_ref_native(api_Walk *self, uint32_t n, api_str_arg last, std_status *status);
+extern "C" std_str_ref api_Walk_feed_ref_native(api_Walk *self, std_str_ref text, std_status *status);
 extern "C" std_buf api_Clash_joined_ref_native(const api_Clash *self, api_bytes_arg lent, std_buf owned, std_buf maybe, std_status *status);
 extern "C" api_Clash_tagged_future *api_Clash_tagged_ref_native(const api_Clash *self, std_str_ref tag, std_status *status);
 extern "C" std_buf api_Clash_describe_ref_native(const api_Clash *self, api_str_arg text, uint32_t n, api_Shape shape, api_u32_mut out_, std_status *status);
@@ -4737,6 +4758,7 @@ namespace api {
 		class slice_Fudged;
 		class slice_Label;
 		class slice_Point;
+		class slice_Seat;
 		class slice_Ticket;
 		class slice_bytes;
 		class slice_i64;

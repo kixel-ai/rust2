@@ -16,7 +16,3 @@ Decided 2026-12-12 (maintainer): no legacy support, and new names win ([README.m
 - Keep C++ native record and enum receivers working when the legacy names disappear. Their methods still use the pointer form for call-scoped receivers, with in-place writeback for `&mut self`. Keep checked loans on the proxy methods.
 - Delete `Object::lent`, `Lender`, `Object::lender_local`, borrowed-return cloning, and every helper only they use, from `rust2-std` and each binding's runtime.
 - Update `ffi/README.md`'s `_ref` twins and lent-handle sections to describe the one form, `abi.txt`, and the `surface/` snapshots; `ffi/tests/abi.rs` and every binding's differential suite pass with only the renamed checked forms, including their tagged inputs.
-
-## Required
-
-- [Kotlin value-node borrows](/quest/m1/ffi-native-surfaces/kotlin-value-borrows.md) - removes Kotlin's owning-ABI fallbacks and `clone_return` so Kotlin uses `std_ref` for every borrow

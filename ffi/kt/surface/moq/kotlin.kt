@@ -1,27 +1,29 @@
 // moq.kt
-abstract class Ref<T> internal constructor(ptr: Long, internal val __len: Long, internal val __node: Long, internal val __epoch: Long, private val __lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : AutoCloseable {
+open class Ref<T> internal constructor(ptr: Long, internal val __len: Long, internal val __node: Long, internal val __epoch: Long, private val __lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), kind: String = "", free: _Native.__Drop? = null) : AutoCloseable, Arg<T> {
 	final override fun close()
 }
-abstract class RefMut<T> internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<T>(ptr, len, node, epoch, lenders)
-class BorrowedStr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Str>(ptr, len, node, epoch, lenders) {
+open class RefMut<T> internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), kind: String = "", free: _Native.__Drop? = null) : Ref<T>(ptr, len, node, epoch, lenders, kind, free)
+fun Str.asRef(): BorrowedStr
+fun Bytes.asRef(): BorrowedBytes
+class BorrowedStr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), free: _Native.__Drop? = null) : Ref<Str>(ptr, len, node, epoch, lenders, "str", free) {
 	override fun equals(other: Any?): Boolean
 	override fun hashCode(): Int
 	override fun toString(): String
 	fun copy(): Str
 }
-class BorrowedStrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Str>(ptr, len, node, epoch, lenders) {
+class BorrowedStrMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Str>(ptr, len, node, epoch, lenders, "str") {
 	override fun equals(other: Any?): Boolean
 	override fun hashCode(): Int
 	override fun toString(): String
 	fun copy(): Str
 }
-class BorrowedBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<Bytes>(ptr, len, node, epoch, lenders) {
+class BorrowedBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>(), free: _Native.__Drop? = null) : Ref<Bytes>(ptr, len, node, epoch, lenders, "[u8]", free) {
 	override fun equals(other: Any?): Boolean
 	override fun hashCode(): Int
 	fun toByteArray(): ByteArray
 	fun copy(): Bytes
 }
-class BorrowedBytesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Bytes>(ptr, len, node, epoch, lenders) {
+class BorrowedBytesMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<Bytes>(ptr, len, node, epoch, lenders, "[u8]") {
 	override fun equals(other: Any?): Boolean
 	override fun hashCode(): Int
 	fun toByteArray(): ByteArray
@@ -458,7 +460,7 @@ class TransportLimits internal constructor() {
 data class DatagramDatagram(val timestamp: moq.Timestamp, val payload: rust2.std.Bytes) {
 	fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: rust2.std.Bytes): moq.DatagramDatagram
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: rust2.std.Arg<rust2.std.Bytes>): moq.DatagramDatagram
 	}
 }
 data class FrameInfo(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.ULong, val timestamp: moq.Timestamp) {
@@ -468,7 +470,7 @@ data class FrameInfo(@get:kotlin.jvm.JvmName("getSize") val size: kotlin.ULong, 
 data class FrameFrame(val timestamp: moq.Timestamp, val payload: rust2.std.Bytes, @get:kotlin.jvm.JvmName("getCreated-kotlin") val created: moq.ClockInstant) {
 	fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: rust2.std.Bytes): moq.FrameFrame
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(timestamp: moq.Timestamp, payload: rust2.std.Arg<rust2.std.Bytes>): moq.FrameFrame
 	}
 }
 data class GroupInfo(@get:kotlin.jvm.JvmName("getStart") val start: kotlin.ULong) : kotlin.Comparable<GroupInfo> {
@@ -610,7 +612,7 @@ data class HangContainerFrame(val timestamp: moq.Timestamp, val payload: rust2.s
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun decode(buf: rust2.std.Bytes): moq.HangContainerFrame
 	}
 }
-data class MuxContainerFrame(val timestamp: moq.Timestamp, val decode: moq.Timestamp?, val duration: moq.Timestamp?, val payload: rust2.std.Bytes, val keyframe: kotlin.Boolean) {
+data class MuxContainerFrame(val timestamp: moq.Timestamp, val decode: moq.Timestamp?, val duration: moq.Timestamp?, val payload: rust2.std.Bytes, val keyframe: kotlin.Boolean) : rust2.std.Arg<moq.MuxContainerFrame> {
 	fun debug(): kotlin.String
 }
 data class MuxContainerTimestampRewind(val timestamp: moq.Timestamp, val floor: moq.Timestamp) {
@@ -653,12 +655,12 @@ data class MuxCodecFlacConfig(@get:kotlin.jvm.JvmName("getMinBlockSize") val min
 data class MuxCodecH264Sps(@get:kotlin.jvm.JvmName("getProfile") val profile: kotlin.UByte, @get:kotlin.jvm.JvmName("getConstraints") val constraints: kotlin.UByte, @get:kotlin.jvm.JvmName("getLevel") val level: kotlin.UByte, @get:kotlin.jvm.JvmName("getCodedWidth") val codedWidth: kotlin.UInt, @get:kotlin.jvm.JvmName("getCodedHeight") val codedHeight: kotlin.UInt) {
 	fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(nal: rust2.std.Bytes): moq.MuxCodecH264Sps
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(nal: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecH264Sps
 	}
 }
 data class MuxCodecMp3Config(@get:kotlin.jvm.JvmName("getSampleRate") val sampleRate: kotlin.UInt, @get:kotlin.jvm.JvmName("getChannelCount") val channelCount: kotlin.UInt) {
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecMp3ErrorException::class) fun parse(data: rust2.std.Bytes): moq.MuxCodecMp3Config
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecMp3ErrorException::class) fun parse(data: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecMp3Config
 	}
 }
 class MuxCodecOpusMapping internal constructor() {
@@ -668,7 +670,6 @@ class MuxCodecOpusMapping internal constructor() {
 	@kotlin.jvm.JvmName("family") fun family(): kotlin.UByte
 	@kotlin.jvm.JvmName("streams") fun streams(): kotlin.UByte
 	@kotlin.jvm.JvmName("coupled") fun coupled(): kotlin.UByte
-	fun table(): rust2.std.Bytes
 }
 data class MuxContainerCtsWire(val _0: moq.MuxContainerKind)
 data class MuxContainerFmp4Fragment(val data: rust2.std.Bytes, val independent: kotlin.Boolean, val duration: rust2.std.Duration) {
@@ -1167,7 +1168,7 @@ enum class MuxCatalogCatalogFormat(internal val value: Int) {
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxCatalogCatalogFormat
 		@kotlin.jvm.JvmStatic val DEFAULT: moq.MuxCatalogCatalogFormat
-		@kotlin.jvm.JvmStatic fun detect(name: rust2.std.Str): moq.MuxCatalogCatalogFormat?
+		@kotlin.jvm.JvmStatic fun detect(name: rust2.std.Arg<rust2.std.Str>): moq.MuxCatalogCatalogFormat?
 	}
 }
 enum class MuxContainerKind(internal val value: Int) {
@@ -1384,7 +1385,6 @@ sealed class MuxContainerFmp4Chunk {
 	data class Init(val _0: rust2.std.Bytes) : MuxContainerFmp4Chunk()
 	data class Fragment(val _0: moq.MuxContainerFmp4Fragment) : MuxContainerFmp4Chunk()
 	fun debug(): kotlin.String
-	fun data(): rust2.std.Bytes
 	fun intoData(): rust2.std.Bytes
 	fun init(): rust2.std.Bytes?
 	fun fragment(): moq.MuxContainerFmp4Fragment?
@@ -1706,7 +1706,7 @@ class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	override fun compareTo(other: moq.Path): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.Path
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Str): moq.Path
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Arg<rust2.std.Str>): moq.Path
 		@kotlin.jvm.JvmStatic fun fromStatic(s: rust2.std.StaticStr): moq.Path
 		@kotlin.jvm.JvmStatic fun empty(): moq.Path
 	}
@@ -1715,10 +1715,10 @@ class Path internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 	fun clone(): Prefix
 	fun asStr(): BorrowedStr
 	fun isEmpty(): kotlin.Boolean
-	fun matches(path: rust2.std.Str): kotlin.Boolean
-	fun overlaps(path: rust2.std.Str): kotlin.Boolean
-	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: rust2.std.Str): moq.Prefix
-	fun rebase(root: rust2.std.Str): moq.Prefix?
+	fun matches(path: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun overlaps(path: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: rust2.std.Arg<rust2.std.Str>): moq.Prefix
+	fun rebase(root: rust2.std.Arg<rust2.std.Str>): moq.Prefix?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PrefixRefMut : PrefixRef {}
@@ -1751,12 +1751,12 @@ class Prefix internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface PrefixesRef {
 	fun clone(): Prefixes
-	fun matches(path: rust2.std.Str): kotlin.Boolean
+	fun matches(path: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun covers(other: moq.PrefixesRef): kotlin.Boolean
-	fun overlaps(path: rust2.std.Str): kotlin.Boolean
+	fun overlaps(path: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun intersect(other: moq.PrefixesRef): moq.Prefixes
-	fun rebase(root: rust2.std.Str): moq.Prefixes
-	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: rust2.std.Str): moq.Prefixes
+	fun rebase(root: rust2.std.Arg<rust2.std.Str>): moq.Prefixes
+	@kotlin.jvm.Throws(InvalidPrefixException::class) fun rooted(root: rust2.std.Arg<rust2.std.Str>): moq.Prefixes
 	fun iter(): kotlin.collections.List<moq.Prefix>
 	@kotlin.jvm.JvmName("len-kotlin") fun len(): rust2.std.USize
 	@kotlin.jvm.JvmName("len") fun `len-java`(): rust2.std.USize?
@@ -1884,16 +1884,10 @@ class Client internal constructor(raw: Long, lent: Boolean = false) : AutoClosea
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.Client
 	}
 }
-class BorrowedSessionError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.SessionError>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.SessionError
-}
-class BorrowedStreamError internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.StreamError>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.StreamError
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ErrorRef {
 	fun clone(): Error
-	fun session(): BorrowedSessionError?
-	fun stream(): BorrowedStreamError?
+	fun session(): Ref<moq.SessionError>?
+	fun stream(): Ref<moq.StreamError>?
 	fun retry(): moq.Retry
 	fun debug(): kotlin.String
 }
@@ -2119,15 +2113,9 @@ class CoopBudget internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(passes: kotlin.UInt): moq.CoopBudget
 	}
 }
-class BorrowedOptionHangCatalogStats internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogStats?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogStats?
-}
-class BorrowedOptionHangCatalogEcho internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogEcho?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogEcho?
-}
-class BorrowedListPairStrHangCatalogInclude internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogInclude>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogInclude>>
-}
+sealed interface RustOptionHangCatalogStats
+sealed interface RustOptionHangCatalogEcho
+sealed interface RustMapTupleStringHangCatalogInclude
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogRef {
 	fun clone(): HangCatalog
 	val videoGet: moq.BorrowedHangCatalogVideo
@@ -2136,9 +2124,9 @@ class BorrowedListPairStrHangCatalogInclude internal constructor(ptr: Long, len:
 	val textGet: moq.BorrowedHangCatalogText
 	val jsonGet: moq.BorrowedHangCatalogJson
 	val binaryGet: moq.BorrowedHangCatalogBinary
-	val statsGet: BorrowedOptionHangCatalogStats
-	val echoGet: BorrowedOptionHangCatalogEcho
-	val includeGet: BorrowedListPairStrHangCatalogInclude
+	val statsGet: Ref<moq.RustOptionHangCatalogStats>
+	val echoGet: Ref<moq.RustOptionHangCatalogEcho>
+	val includeGet: Ref<moq.RustMapTupleStringHangCatalogInclude>
 	val skippedGet: moq.BorrowedHangCatalogSkipped
 	@kotlin.jvm.Throws(HangErrorException::class) fun checkRenditions()
 	fun withoutExt(): moq.HangCatalog
@@ -2179,8 +2167,8 @@ class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoC
 		@kotlin.jvm.JvmStatic val DEFAULTNAME: rust2.std.Str
 		@kotlin.jvm.JvmStatic fun defaultTrackInfo(): moq.TrackInfo
 		@kotlin.jvm.JvmStatic fun defaultSubscription(): moq.TrackSubscription
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Bytes): moq.HangCatalog
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalog
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalog
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalog
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalog_ExtraRef {
@@ -2191,9 +2179,9 @@ class HangCatalog internal constructor(raw: Long, lent: Boolean = false) : AutoC
 	val textGet: moq.BorrowedHangCatalogText
 	val jsonGet: moq.BorrowedHangCatalogJson
 	val binaryGet: moq.BorrowedHangCatalogBinary
-	val statsGet: BorrowedOptionHangCatalogStats
-	val echoGet: BorrowedOptionHangCatalogEcho
-	val includeGet: BorrowedListPairStrHangCatalogInclude
+	val statsGet: Ref<moq.RustOptionHangCatalogStats>
+	val echoGet: Ref<moq.RustOptionHangCatalogEcho>
+	val includeGet: Ref<moq.RustMapTupleStringHangCatalogInclude>
 	val extGet: moq.BorrowedHangCatalog_Extra_
 	val skippedGet: moq.BorrowedHangCatalogSkipped
 	@kotlin.jvm.Throws(HangErrorException::class) fun checkRenditions()
@@ -2233,8 +2221,8 @@ class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) :
 	override fun hashCode(): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalog_Extra
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Bytes): moq.HangCatalog_Extra
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalog_Extra
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalog_Extra
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalog_Extra
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogExtRef {
@@ -2245,9 +2233,9 @@ class HangCatalog_Extra internal constructor(raw: Long, lent: Boolean = false) :
 	val textGet: moq.BorrowedHangCatalogText
 	val jsonGet: moq.BorrowedHangCatalogJson
 	val binaryGet: moq.BorrowedHangCatalogBinary
-	val statsGet: BorrowedOptionHangCatalogStats
-	val echoGet: BorrowedOptionHangCatalogEcho
-	val includeGet: BorrowedListPairStrHangCatalogInclude
+	val statsGet: Ref<moq.RustOptionHangCatalogStats>
+	val echoGet: Ref<moq.RustOptionHangCatalogEcho>
+	val includeGet: Ref<moq.RustMapTupleStringHangCatalogInclude>
 	val extGet: moq.BorrowedMuxContainerTsExt
 	val skippedGet: moq.BorrowedHangCatalogSkipped
 	@kotlin.jvm.Throws(HangErrorException::class) fun checkRenditions()
@@ -2287,8 +2275,8 @@ class HangCatalogExt internal constructor(raw: Long, lent: Boolean = false) : Au
 	override fun hashCode(): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogExt
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Bytes): moq.HangCatalogExt
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Bytes): moq.HangCatalogExt
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromSlice(v: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogExt
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(HangErrorException::class) fun fromReader(reader: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogExt
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangErrorRef {
@@ -2344,15 +2332,13 @@ class MuxClock internal constructor(raw: Long, lent: Boolean = false) : AutoClos
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("at-kotlin") @kotlin.jvm.Throws(MuxErrorException::class) fun at(epoch: moq.ClockInstant, wall: moq.ClockWall): moq.MuxClock
 	}
 }
-class BorrowedOptionBandwidthLimit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.BandwidthLimit?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.BandwidthLimit?
-}
+sealed interface RustOptionBandwidthLimit
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxIngestRef {
 	fun clone(): MuxIngest
 	val maxAgeGet: rust2.std.Duration?
 	val bandwidthGet: moq.BorrowedBandwidthAllocator
 	val lingerGet: rust2.std.Duration
-	val rateGet: BorrowedOptionBandwidthLimit
+	val rateGet: Ref<moq.RustOptionBandwidthLimit>
 	fun catalog(): moq.MuxCatalogConfig
 	fun debug(): kotlin.String
 }
@@ -2429,6 +2415,7 @@ class MuxBinding internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 	fun resolveReference(rel: moq.PathRelative?): moq.Path?
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun resolve(rel: moq.PathRelative?): moq.BroadcastConsumer
 	@kotlin.jvm.Throws(MuxErrorException::class) fun bind(rel: moq.PathRelative?): moq.MuxBinding
+	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun subscribeTrack(rel: moq.PathRelative?, name: Ref<Str>): moq.TrackSubscriber
 	@kotlin.jvm.Throws(MuxErrorException::class) fun follow(rel: moq.PathRelative?): moq.MuxFollowIdentities
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxSourceRefMut : MuxSourceRef {}
@@ -2436,7 +2423,6 @@ class BorrowedMuxSource internal constructor(ptr: Long, len: Long, node: Long, e
 class BorrowedMuxSourceMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxSource>(ptr, len, node, epoch, lenders), MuxSourceRefMut {}
 class MuxSource internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxSourceRefMut {
 	override fun close()
-	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun subscribeTrack(rel: moq.PathRelative?, name: rust2.std.Str): moq.TrackSubscriber
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(origin: moq.OriginConsumer, broadcast: moq.BroadcastConsumer): moq.MuxSource
 	}
@@ -2869,7 +2855,7 @@ class PathRelative internal constructor(raw: Long, lent: Boolean = false) : Auto
 	override fun hashCode(): kotlin.Int
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.PathRelative
-		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Str): moq.PathRelative
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") @kotlin.jvm.Throws(PathErrorException::class) fun new(s: rust2.std.Arg<rust2.std.Str>): moq.PathRelative
 		@kotlin.jvm.JvmStatic fun empty(): moq.PathRelative
 	}
 }
@@ -2962,16 +2948,13 @@ class ReconnectDialsError internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): moq.ReconnectDialsError
 	}
 }
-class BorrowedSetupToken internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.SetupToken>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.SetupToken
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ServerHandshakeRef {
 	fun path(): BorrowedStr
 	fun role(): moq.SetupRole?
 	@kotlin.jvm.JvmName("peerNode") fun peerNode(): rust2.std.NonZeroU64?
 	fun peerImplementation(): BorrowedStr?
 	fun auth(): moq.AuthHandle
-	fun token(): BorrowedSetupToken?
+	fun token(): Ref<moq.SetupToken>?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface ServerHandshakeRefMut : ServerHandshakeRef {
 	fun requests(): moq.AuthRequests
@@ -3100,16 +3083,12 @@ class StatsSnapshot internal constructor(raw: Long, lent: Boolean = false) : Aut
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.StatsSnapshot
 	}
 }
-class BorrowedListListStatsTrafficEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.StatsTrafficEntry>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.StatsTrafficEntry>
-}
-class BorrowedListListStatsSessionEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.StatsSessionEntry>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.StatsSessionEntry>
-}
+sealed interface RustVecStatsTrafficEntry
+sealed interface RustVecStatsSessionEntry
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsReportRef {
 	fun clone(): StatsReport
-	val trafficGet: BorrowedListListStatsTrafficEntry
-	val sessionsGet: BorrowedListListStatsSessionEntry
+	val trafficGet: Ref<moq.RustVecStatsTrafficEntry>
+	val sessionsGet: Ref<moq.RustVecStatsSessionEntry>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface StatsReportRefMut : StatsReportRef {
@@ -3580,9 +3559,9 @@ class BroadcastDatagramRequests internal constructor(raw: Long, lent: Boolean = 
 	fun clone(): BroadcastConsumer
 	@kotlin.jvm.Throws(ErrorException::class) fun tracks(): moq.BroadcastTracks
 	fun info(): moq.BorrowedBroadcastInfo
-	@kotlin.jvm.Throws(ErrorException::class) fun track(name: rust2.std.Str): moq.TrackConsumer
-	@kotlin.jvm.Throws(ErrorException::class) fun meta(name: rust2.std.Str): moq.MetaConsumer
-	@kotlin.jvm.Throws(ErrorException::class) fun datagrams(name: rust2.std.Str): moq.DatagramConsumer
+	@kotlin.jvm.Throws(ErrorException::class) fun track(name: rust2.std.Arg<rust2.std.Str>): moq.TrackConsumer
+	@kotlin.jvm.Throws(ErrorException::class) fun meta(name: rust2.std.Arg<rust2.std.Str>): moq.MetaConsumer
+	@kotlin.jvm.Throws(ErrorException::class) fun datagrams(name: rust2.std.Arg<rust2.std.Str>): moq.DatagramConsumer
 	fun isClosed(): kotlin.Boolean
 	suspend fun closed()
 	fun isClone(other: moq.BroadcastConsumerRef): kotlin.Boolean
@@ -3605,15 +3584,13 @@ class BorrowedBroadcastDemandMut internal constructor(ptr: Long, len: Long, node
 class BroadcastDemand internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, BroadcastDemandRefMut {
 	override fun close()
 }
-class BorrowedOptionIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.Identity?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.Identity?
-}
+sealed interface RustOptionIdentity
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastInfoRef {
 	fun clone(): BroadcastInfo
 	val poolGet: moq.BorrowedCachePool
 	val cacheDurationGet: rust2.std.Duration?
 	val pathGet: moq.BorrowedPath
-	val identityGet: BorrowedOptionIdentity
+	val identityGet: Ref<moq.RustOptionIdentity>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastInfoRefMut : BroadcastInfoRef {
@@ -3641,12 +3618,12 @@ class BroadcastInfo internal constructor(raw: Long, lent: Boolean = false) : Aut
 	fun clone(): BroadcastProducer
 	fun info(): moq.BorrowedBroadcastInfo
 	fun demand(): moq.BroadcastDemand
-	fun createTrack(name: rust2.std.Str, info: moq.TrackInfo?): moq.TrackProducer?
-	fun createDatagrams(name: rust2.std.Str, info: moq.DatagramInfo): moq.DatagramProducer?
-	fun reserveTrack(name: rust2.std.Str): moq.TrackRequest?
-	fun reserveUnlistedTrack(name: rust2.std.Str): moq.TrackRequest?
-	fun uniqueTrack(suffix: rust2.std.Str, info: moq.TrackInfo?): moq.TrackProducer
-	fun uniqueName(suffix: rust2.std.Str): rust2.std.Str
+	fun createTrack(name: rust2.std.Arg<rust2.std.Str>, info: moq.TrackInfo?): moq.TrackProducer?
+	fun createDatagrams(name: rust2.std.Arg<rust2.std.Str>, info: moq.DatagramInfo): moq.DatagramProducer?
+	fun reserveTrack(name: rust2.std.Arg<rust2.std.Str>): moq.TrackRequest?
+	fun reserveUnlistedTrack(name: rust2.std.Arg<rust2.std.Str>): moq.TrackRequest?
+	fun uniqueTrack(suffix: rust2.std.Arg<rust2.std.Str>, info: moq.TrackInfo?): moq.TrackProducer
+	fun uniqueName(suffix: rust2.std.Arg<rust2.std.Str>): rust2.std.Str
 	fun requests(): moq.BroadcastRequests
 	fun consume(): moq.BroadcastConsumer
 	fun close_()
@@ -3681,9 +3658,9 @@ class BroadcastRequests internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface BroadcastListerRef {
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun pollWanted()
 	@kotlin.jvm.Throws(ErrorException::class) suspend fun pollUnwanted()
-	@kotlin.jvm.Throws(ErrorException::class) fun add(name: rust2.std.Str, info: moq.TrackInfo)
-	@kotlin.jvm.Throws(ErrorException::class) fun remove(kind: moq.BroadcastKind, name: rust2.std.Str)
-	@kotlin.jvm.Throws(ErrorException::class) fun finish(kind: moq.BroadcastKind, name: rust2.std.Str)
+	@kotlin.jvm.Throws(ErrorException::class) fun add(name: rust2.std.Arg<rust2.std.Str>, info: moq.TrackInfo)
+	@kotlin.jvm.Throws(ErrorException::class) fun remove(kind: moq.BroadcastKind, name: rust2.std.Arg<rust2.std.Str>)
+	@kotlin.jvm.Throws(ErrorException::class) fun finish(kind: moq.BroadcastKind, name: rust2.std.Arg<rust2.std.Str>)
 	fun synced()
 	fun clear()
 	fun end()
@@ -3856,7 +3833,7 @@ class DatagramInfo internal constructor(raw: Long, lent: Boolean = false) : Auto
 	val timestampGet: moq.Timestamp
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface FrameProducerRefMut : FrameProducerRef {
-	@kotlin.jvm.Throws(ErrorException::class) fun write(chunk: rust2.std.Bytes)
+	@kotlin.jvm.Throws(ErrorException::class) fun write(chunk: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedFrameProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<FrameProducer>(ptr, len, node, epoch, lenders), FrameProducerRef {}
 class BorrowedFrameProducerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<FrameProducer>(ptr, len, node, epoch, lenders), FrameProducerRefMut {}
@@ -4272,12 +4249,10 @@ class BorrowedTrackControlMut internal constructor(ptr: Long, len: Long, node: L
 class TrackControl internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TrackControlRefMut {
 	override fun close()
 }
-class BorrowedListListTrackRange internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.TrackRange>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.TrackRange>
-}
+sealed interface RustVecTrackRange
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackSubscriptionRef {
 	fun clone(): TrackSubscription
-	val rangesGet: BorrowedListListTrackRange
+	val rangesGet: Ref<moq.RustVecTrackRange>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TrackSubscriptionRefMut : TrackSubscriptionRef {
@@ -4612,13 +4587,11 @@ class AnnounceAnnounce internal constructor(raw: Long, lent: Boolean = false) : 
 	override fun close()
 	override fun debug(): kotlin.String
 }
-class BorrowedListPairStrHangStatsRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
-}
+sealed interface RustMapTupleStringHangStatsRendition
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangStatsSnapshotRef {
 	fun clone(): HangStatsSnapshot
 	val transportGet: moq.BorrowedHangStatsTransport
-	val renditionsGet: BorrowedListPairStrHangStatsRendition
+	val renditionsGet: Ref<moq.RustMapTupleStringHangStatsRendition>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangStatsSnapshotRefMut : HangStatsSnapshotRef {
@@ -4644,14 +4617,12 @@ class HangStatsSnapshot internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsSnapshot
 	}
 }
-class BorrowedStr_ internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<rust2.std.Str>(ptr, len, node, epoch, lenders) {
-	fun copy(): rust2.std.Str
-}
+sealed interface RustString
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangStatsSnapshotStringRef {
 	fun clone(): HangStatsSnapshotString
 	val transportGet: moq.BorrowedHangStatsTransport
-	val renditionsGet: BorrowedListPairStrHangStatsRendition
-	val extGet: BorrowedStr_
+	val renditionsGet: Ref<moq.RustMapTupleStringHangStatsRendition>
+	val extGet: Ref<moq.RustString>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangStatsSnapshotStringRefMut : HangStatsSnapshotStringRef {
@@ -4752,13 +4723,11 @@ class HangStatsTransport internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangStatsTransport
 	}
 }
-class BorrowedListPairStrHangEchoRendition internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>
-}
+sealed interface RustMapTupleStringHangEchoRendition
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoSnapshotRef {
 	fun clone(): HangEchoSnapshot
 	val transportGet: moq.BorrowedHangStatsTransport
-	val renditionsGet: BorrowedListPairStrHangEchoRendition
+	val renditionsGet: Ref<moq.RustMapTupleStringHangEchoRendition>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoSnapshotRefMut : HangEchoSnapshotRef {
@@ -4787,8 +4756,8 @@ class HangEchoSnapshot internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoSnapshotStringRef {
 	fun clone(): HangEchoSnapshotString
 	val transportGet: moq.BorrowedHangStatsTransport
-	val renditionsGet: BorrowedListPairStrHangEchoRendition
-	val extGet: BorrowedStr_
+	val renditionsGet: Ref<moq.RustMapTupleStringHangEchoRendition>
+	val extGet: Ref<moq.RustString>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoSnapshotStringRefMut : HangEchoSnapshotStringRef {
@@ -4815,9 +4784,7 @@ class HangEchoSnapshotString internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangEchoSnapshotString
 	}
 }
-class BorrowedOptionHangEchoArrival internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangEchoArrival?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangEchoArrival?
-}
+sealed interface RustOptionHangEchoArrival
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoRenditionRef {
 	fun clone(): HangEchoRendition
 	@get:kotlin.jvm.JvmName("getFramesGet") val framesGet: kotlin.ULong
@@ -4828,7 +4795,7 @@ class BorrowedOptionHangEchoArrival internal constructor(ptr: Long, len: Long, n
 	@get:kotlin.jvm.JvmName("getStallsGet") val stallsGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getUnderrunsGet") val underrunsGet: kotlin.ULong
 	val stalledGet: rust2.std.Duration
-	val arrivalGet: BorrowedOptionHangEchoArrival
+	val arrivalGet: Ref<moq.RustOptionHangEchoArrival>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangEchoRenditionRefMut : HangEchoRenditionRef {
@@ -4895,7 +4862,7 @@ class HangEchoArrival internal constructor(raw: Long, lent: Boolean = false) : A
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthObserverRef {
 	fun clone(): HangHealthObserver
 	val pathGet: moq.BorrowedPath
-	val identityGet: BorrowedOptionIdentity
+	val identityGet: Ref<moq.RustOptionIdentity>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthObserverRefMut : HangHealthObserverRef {
@@ -5120,13 +5087,11 @@ class HangHealthEvidence internal constructor(raw: Long, lent: Boolean = false) 
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
-class BorrowedListListHangHealthEvidence internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.HangHealthEvidence>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.HangHealthEvidence>
-}
+sealed interface RustVecHangHealthEvidence
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthConnectionRef {
 	fun clone(): HangHealthConnection
 	val verdictGet: moq.HangHealthVerdict
-	val evidenceGet: BorrowedListListHangHealthEvidence
+	val evidenceGet: Ref<moq.RustVecHangHealthEvidence>
 	val staleGet: kotlin.Boolean
 	@get:kotlin.jvm.JvmName("getLostBytesGet") val lostBytesGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getLostPacketsGet") val lostPacketsGet: kotlin.ULong?
@@ -5161,7 +5126,7 @@ class HangHealthConnection internal constructor(raw: Long, lent: Boolean = false
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangHealthRenditionRef {
 	fun clone(): HangHealthRendition
 	val verdictGet: moq.HangHealthVerdict
-	val evidenceGet: BorrowedListListHangHealthEvidence
+	val evidenceGet: Ref<moq.RustVecHangHealthEvidence>
 	@get:kotlin.jvm.JvmName("getFramesGet") val framesGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getBytesGet") val bytesGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
@@ -5195,7 +5160,7 @@ class HangHealthRendition internal constructor(raw: Long, lent: Boolean = false)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalog_Extra_Ref {
 	fun clone(): HangCatalog_Extra_
-	fun get(name: rust2.std.Str): moq.BorrowedJson?
+	fun get(name: rust2.std.Arg<rust2.std.Str>): moq.BorrowedJson?
 	fun iter(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>
 	@kotlin.jvm.JvmName("len-kotlin") fun len(): rust2.std.USize
 	@kotlin.jvm.JvmName("len") fun `len-java`(): rust2.std.USize?
@@ -5204,7 +5169,7 @@ class HangHealthRendition internal constructor(raw: Long, lent: Boolean = false)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalog_Extra_RefMut : HangCatalog_Extra_Ref {
 	@kotlin.jvm.Throws(HangErrorException::class) fun set(name: rust2.std.Str, value: moq.Json)
-	fun remove(name: rust2.std.Str): moq.Json?
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.Json?
 }
 class BorrowedHangCatalog_Extra_ internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalog_Extra_>(ptr, len, node, epoch, lenders), HangCatalog_Extra_Ref {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -5225,17 +5190,15 @@ class HangCatalog_Extra_ internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalog_Extra_
 	}
 }
-class BorrowedListULong internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, kotlin.ULong>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, kotlin.ULong>>
-}
+sealed interface RustMapTupleStringU64
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogSkippedRef {
 	fun clone(): HangCatalogSkipped
-	val videoGet: BorrowedListULong
-	val audioGet: BorrowedListULong
-	val textGet: BorrowedListULong
-	val jsonGet: BorrowedListULong
-	val binaryGet: BorrowedListULong
-	val includeGet: BorrowedListULong
+	val videoGet: Ref<moq.RustMapTupleStringU64>
+	val audioGet: Ref<moq.RustMapTupleStringU64>
+	val textGet: Ref<moq.RustMapTupleStringU64>
+	val jsonGet: Ref<moq.RustMapTupleStringU64>
+	val binaryGet: Ref<moq.RustMapTupleStringU64>
+	val includeGet: Ref<moq.RustMapTupleStringU64>
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.JvmName("version") fun version(): kotlin.ULong?
 	fun debug(): kotlin.String
@@ -5280,12 +5243,10 @@ class HangCatalogConsumer internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: moq.TrackConsumer, delay: rust2.std.Duration): moq.HangCatalogConsumer
 	}
 }
-class BorrowedListPairStrHangCatalogAudioConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>
-}
+sealed interface RustMapTupleStringHangCatalogAudioConfig
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogAudioRef {
 	fun clone(): HangCatalogAudio
-	val renditionsGet: BorrowedListPairStrHangCatalogAudioConfig
+	val renditionsGet: Ref<moq.RustMapTupleStringHangCatalogAudioConfig>
 	fun isEmpty(): kotlin.Boolean
 	fun enabled(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>
 	fun ranked(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>
@@ -5293,8 +5254,8 @@ class BorrowedListPairStrHangCatalogAudioConfig internal constructor(ptr: Long, 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogAudioRefMut : HangCatalogAudioRef {
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogAudioConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogAudioConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogAudioConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogAudioConfig?
 }
 class BorrowedHangCatalogAudio internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogAudio>(ptr, len, node, epoch, lenders), HangCatalogAudioRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -5315,33 +5276,22 @@ class HangCatalogAudio internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogAudio
 	}
 }
-class BorrowedOptionPathRelative internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.PathRelative?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.PathRelative?
-}
-class BorrowedOptionStr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<rust2.std.Str?>(ptr, len, node, epoch, lenders) {
-	fun copy(): rust2.std.Str?
-}
-class BorrowedHangCatalogAudioCodec internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogAudioCodec>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogAudioCodec
-}
-class BorrowedOptionHangCatalogAudioLayout internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogAudioLayout?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogAudioLayout?
-}
-class BorrowedOptionBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<rust2.std.Bytes?>(ptr, len, node, epoch, lenders) {
-	fun copy(): rust2.std.Bytes?
-}
+sealed interface RustOptionPathRelative
+sealed interface RustOptionString
+sealed interface RustOptionHangCatalogAudioLayout
+sealed interface RustOptionBytes
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogAudioConfigRef {
 	fun clone(): HangCatalogAudioConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val labelGet: BorrowedOptionStr
-	val codecGet: BorrowedHangCatalogAudioCodec
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val labelGet: Ref<moq.RustOptionString>
+	val codecGet: Ref<moq.HangCatalogAudioCodec>
 	@get:kotlin.jvm.JvmName("getSampleRateGet") val sampleRateGet: kotlin.UInt
 	@get:kotlin.jvm.JvmName("getChannelCountGet") val channelCountGet: kotlin.UInt
-	val layoutGet: BorrowedOptionHangCatalogAudioLayout
+	val layoutGet: Ref<moq.RustOptionHangCatalogAudioLayout>
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val enabledGet: kotlin.Boolean
-	val descriptionGet: BorrowedOptionBytes
+	val descriptionGet: Ref<moq.RustOptionBytes>
 	val containerGet: moq.BorrowedHangCatalogContainer
 	val jitterGet: rust2.std.Duration?
 	val warmupGet: rust2.std.Duration?
@@ -5384,19 +5334,17 @@ class HangCatalogAudioConfig internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(codec: moq.HangCatalogAudioCodec, sampleRate: kotlin.UInt, channelCount: kotlin.UInt): moq.HangCatalogAudioConfig
 	}
 }
-class BorrowedListPairStrHangCatalogBinaryConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogBinaryConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogBinaryConfig>>
-}
+sealed interface RustMapTupleStringHangCatalogBinaryConfig
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogBinaryRef {
 	fun clone(): HangCatalogBinary
-	val tracksGet: BorrowedListPairStrHangCatalogBinaryConfig
+	val tracksGet: Ref<moq.RustMapTupleStringHangCatalogBinaryConfig>
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogBinaryRefMut : HangCatalogBinaryRef {
 	fun tracksSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogBinaryConfig>>)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogBinaryConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogBinaryConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogBinaryConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogBinaryConfig?
 }
 class BorrowedHangCatalogBinary internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogBinary>(ptr, len, node, epoch, lenders), HangCatalogBinaryRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -5417,22 +5365,17 @@ class HangCatalogBinary internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogBinary
 	}
 }
-class BorrowedHangCatalogMode internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogMode>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogMode
-}
-class BorrowedListPairStrJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>
-}
+sealed interface RustJsonMapTupleStringJson
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogBinaryConfigRef {
 	fun clone(): HangCatalogBinaryConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val modeGet: BorrowedHangCatalogMode
-	val mimeGet: BorrowedOptionStr
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val modeGet: Ref<moq.HangCatalogMode>
+	val mimeGet: Ref<moq.RustOptionString>
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val jitterGet: rust2.std.Duration?
 	val delayGet: rust2.std.Duration?
-	val extraGet: BorrowedListPairStrJson
+	val extraGet: Ref<moq.RustJsonMapTupleStringJson>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogBinaryConfigRefMut : HangCatalogBinaryConfigRef {
@@ -5542,19 +5485,17 @@ class HangCatalogInclude internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(broadcast: moq.PathRelative): moq.HangCatalogInclude
 	}
 }
-class BorrowedListPairStrHangCatalogJsonConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogJsonConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogJsonConfig>>
-}
+sealed interface RustMapTupleStringHangCatalogJsonConfig
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogJsonRef {
 	fun clone(): HangCatalogJson
-	val tracksGet: BorrowedListPairStrHangCatalogJsonConfig
+	val tracksGet: Ref<moq.RustMapTupleStringHangCatalogJsonConfig>
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogJsonRefMut : HangCatalogJsonRef {
 	fun tracksSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogJsonConfig>>)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogJsonConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogJsonConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogJsonConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogJsonConfig?
 }
 class BorrowedHangCatalogJson internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogJson>(ptr, len, node, epoch, lenders), HangCatalogJsonRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -5577,14 +5518,14 @@ class HangCatalogJson internal constructor(raw: Long, lent: Boolean = false) : A
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogJsonConfigRef {
 	fun clone(): HangCatalogJsonConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val modeGet: BorrowedHangCatalogMode
-	val schemaGet: BorrowedOptionStr
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val modeGet: Ref<moq.HangCatalogMode>
+	val schemaGet: Ref<moq.RustOptionString>
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val jitterGet: rust2.std.Duration?
 	val delayGet: rust2.std.Duration?
-	val extraGet: BorrowedListPairStrJson
+	val extraGet: Ref<moq.RustJsonMapTupleStringJson>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogJsonConfigRefMut : HangCatalogJsonConfigRef {
@@ -5618,7 +5559,7 @@ class HangCatalogJsonConfig internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogStatsRef {
 	fun clone(): HangCatalogStats
-	val trackGet: BorrowedStr_
+	val trackGet: Ref<moq.RustString>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogStatsRefMut : HangCatalogStatsRef {
@@ -5643,19 +5584,17 @@ class HangCatalogStats internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(track: rust2.std.Str): moq.HangCatalogStats
 	}
 }
-class BorrowedListPairStrHangCatalogTextConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogTextConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogTextConfig>>
-}
+sealed interface RustMapTupleStringHangCatalogTextConfig
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogTextRef {
 	fun clone(): HangCatalogText
-	val renditionsGet: BorrowedListPairStrHangCatalogTextConfig
+	val renditionsGet: Ref<moq.RustMapTupleStringHangCatalogTextConfig>
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogTextRefMut : HangCatalogTextRef {
 	fun renditionsSet(value: kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogTextConfig>>)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogTextConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogTextConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogTextConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogTextConfig?
 }
 class BorrowedHangCatalogText internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogText>(ptr, len, node, epoch, lenders), HangCatalogTextRef {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -5676,20 +5615,14 @@ class HangCatalogText internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogText
 	}
 }
-class BorrowedHangCatalogTextFormat internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogTextFormat>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogTextFormat
-}
-class BorrowedHangCatalogTextRole internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogTextRole>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogTextRole
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogTextConfigRef {
 	fun clone(): HangCatalogTextConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val formatGet: BorrowedHangCatalogTextFormat
-	val roleGet: BorrowedHangCatalogTextRole
-	val langGet: BorrowedOptionStr
-	val labelGet: BorrowedOptionStr
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val formatGet: Ref<moq.HangCatalogTextFormat>
+	val roleGet: Ref<moq.HangCatalogTextRole>
+	val langGet: Ref<moq.RustOptionString>
+	val labelGet: Ref<moq.RustOptionString>
 	val containerGet: moq.BorrowedHangCatalogContainer
 	val jitterGet: rust2.std.Duration?
 	val delayGet: rust2.std.Duration?
@@ -5801,16 +5734,12 @@ class HangCatalogProjection internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogProjection
 	}
 }
-class BorrowedListPairStrHangCatalogVideoConfig internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogVideoConfig>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogVideoConfig>>
-}
-class BorrowedOptionHangCatalogDisplay internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogDisplay?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogDisplay?
-}
+sealed interface RustMapTupleStringHangCatalogVideoConfig
+sealed interface RustOptionHangCatalogDisplay
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogVideoRef {
 	fun clone(): HangCatalogVideo
-	val renditionsGet: BorrowedListPairStrHangCatalogVideoConfig
-	val displayGet: BorrowedOptionHangCatalogDisplay
+	val renditionsGet: Ref<moq.RustMapTupleStringHangCatalogVideoConfig>
+	val displayGet: Ref<moq.RustOptionHangCatalogDisplay>
 	val rotationGet: kotlin.Double?
 	val flipGet: kotlin.Boolean?
 	fun isEmpty(): kotlin.Boolean
@@ -5824,8 +5753,8 @@ class BorrowedOptionHangCatalogDisplay internal constructor(ptr: Long, len: Long
 	fun displaySet(value: moq.HangCatalogDisplay?)
 	fun rotationSet(value: kotlin.Double?)
 	fun flipSet(value: kotlin.Boolean?)
-	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Str, config: moq.HangCatalogVideoConfig)
-	fun remove(name: rust2.std.Str): moq.HangCatalogVideoConfig?
+	@kotlin.jvm.Throws(HangErrorException::class) fun insert(name: rust2.std.Arg<rust2.std.Str>, config: moq.HangCatalogVideoConfig)
+	fun remove(name: rust2.std.Arg<rust2.std.Str>): moq.HangCatalogVideoConfig?
 	@kotlin.jvm.Throws(HangErrorException::class) fun setProperties(properties: moq.HangCatalogVideoProperties)
 }
 class BorrowedHangCatalogVideo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<HangCatalogVideo>(ptr, len, node, epoch, lenders), HangCatalogVideoRef {
@@ -5849,7 +5778,7 @@ class HangCatalogVideo internal constructor(raw: Long, lent: Boolean = false) : 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogVideoPropertiesRef {
 	fun clone(): HangCatalogVideoProperties
-	val displayGet: BorrowedOptionHangCatalogDisplay
+	val displayGet: Ref<moq.RustOptionHangCatalogDisplay>
 	val rotationGet: kotlin.Double?
 	val flipGet: kotlin.Boolean?
 	fun debug(): kotlin.String
@@ -5878,32 +5807,23 @@ class HangCatalogVideoProperties internal constructor(raw: Long, lent: Boolean =
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.HangCatalogVideoProperties
 	}
 }
-class BorrowedHangCatalogVideoCodec internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogVideoCodec>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogVideoCodec
-}
-class BorrowedOptionHangCatalogColor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogColor?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogColor?
-}
-class BorrowedOptionHangCatalogProjection internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogProjection?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogProjection?
-}
-class BorrowedOptionHangCatalogStereo internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogStereo?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogStereo?
-}
+sealed interface RustOptionHangCatalogColor
+sealed interface RustOptionHangCatalogProjection
+sealed interface RustOptionHangCatalogStereo
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface HangCatalogVideoConfigRef {
 	fun clone(): HangCatalogVideoConfig
-	val broadcastGet: BorrowedOptionPathRelative
-	val trackGet: BorrowedOptionStr
-	val labelGet: BorrowedOptionStr
-	val codecGet: BorrowedHangCatalogVideoCodec
-	val descriptionGet: BorrowedOptionBytes
+	val broadcastGet: Ref<moq.RustOptionPathRelative>
+	val trackGet: Ref<moq.RustOptionString>
+	val labelGet: Ref<moq.RustOptionString>
+	val codecGet: Ref<moq.HangCatalogVideoCodec>
+	val descriptionGet: Ref<moq.RustOptionBytes>
 	@get:kotlin.jvm.JvmName("getCodedWidthGet") val codedWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getCodedHeightGet") val codedHeightGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getDisplayAspectWidthGet") val displayAspectWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getDisplayAspectHeightGet") val displayAspectHeightGet: kotlin.UInt?
-	val colorGet: BorrowedOptionHangCatalogColor
-	val projectionGet: BorrowedOptionHangCatalogProjection
-	val stereoGet: BorrowedOptionHangCatalogStereo
+	val colorGet: Ref<moq.RustOptionHangCatalogColor>
+	val projectionGet: Ref<moq.RustOptionHangCatalogProjection>
+	val stereoGet: Ref<moq.RustOptionHangCatalogStereo>
 	val interlacedGet: kotlin.Boolean
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val enabledGet: kotlin.Boolean
@@ -6108,7 +6028,7 @@ class MuxCatalogGuardExtra internal constructor(raw: Long, lent: Boolean = false
 	override fun close()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun commit()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setSection(name: rust2.std.Str, value: moq.Json)
-	fun removeSection(name: rust2.std.Str): moq.Json?
+	fun removeSection(name: rust2.std.Arg<rust2.std.Str>): moq.Json?
 	val videoGet: moq.HangCatalogVideo
 	fun videoSet(value: moq.HangCatalogVideo)
 	val audioGet: moq.HangCatalogAudio
@@ -6225,11 +6145,11 @@ class MuxCatalogGuardExt internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
-	fun isClaimedJsonConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedBinaryConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedVideoConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedAudioConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedTextConfig(name: rust2.std.Str): kotlin.Boolean
+	fun isClaimedJsonConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedBinaryConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedVideoConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedAudioConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedTextConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun stats(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotConfig(track: moq.TrackProducer, config: moq.MuxJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotJsonConfig(track: moq.TrackProducer, config: moq.HangCatalogJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
@@ -6308,11 +6228,11 @@ class MuxCatalogProducer internal constructor(raw: Long, lent: Boolean = false) 
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
-	fun isClaimedJsonConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedBinaryConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedVideoConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedAudioConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedTextConfig(name: rust2.std.Str): kotlin.Boolean
+	fun isClaimedJsonConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedBinaryConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedVideoConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedAudioConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedTextConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun stats(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotConfig(track: moq.TrackProducer, config: moq.MuxJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotJsonConfig(track: moq.TrackProducer, config: moq.HangCatalogJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
@@ -6391,11 +6311,11 @@ class MuxCatalogProducerExtra internal constructor(raw: Long, lent: Boolean = fa
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireVideoConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogVideoConfig?): moq.MuxContainerProducerRawWireVideoConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireAudioConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogAudioConfig?): moq.MuxContainerProducerRawWireAudioConfig
 	@kotlin.jvm.Throws(MuxErrorException::class) fun trackRawWireTextConfig(track: moq.TrackProducer, container: moq.MuxContainerRawWire, config: moq.HangCatalogTextConfig?): moq.MuxContainerProducerRawWireTextConfig
-	fun isClaimedJsonConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedBinaryConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedVideoConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedAudioConfig(name: rust2.std.Str): kotlin.Boolean
-	fun isClaimedTextConfig(name: rust2.std.Str): kotlin.Boolean
+	fun isClaimedJsonConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedBinaryConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedVideoConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedAudioConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
+	fun isClaimedTextConfig(name: rust2.std.Arg<rust2.std.Str>): kotlin.Boolean
 	fun stats(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotConfig(track: moq.TrackProducer, config: moq.MuxJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
 	@kotlin.jvm.Throws(MuxErrorException::class) fun jsonSnapshotJsonConfig(track: moq.TrackProducer, config: moq.HangCatalogJsonConfig, options: moq.MuxJsonOptions): moq.MuxJsonSnapshotJson
@@ -6633,17 +6553,15 @@ class MuxCatalogReservedExt internal constructor(raw: Long, lent: Boolean = fals
 	override fun close()
 	fun withInterval(interval: rust2.std.Duration?): moq.MuxCatalogReservedExt
 }
-class BorrowedOptionHangCatalogVideoCodec internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.HangCatalogVideoCodec?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.HangCatalogVideoCodec?
-}
+sealed interface RustOptionHangCatalogVideoCodec
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCatalogVideoHintRef {
 	fun clone(): MuxCatalogVideoHint
-	val codecGet: BorrowedOptionHangCatalogVideoCodec
+	val codecGet: Ref<moq.RustOptionHangCatalogVideoCodec>
 	@get:kotlin.jvm.JvmName("getCodedWidthGet") val codedWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getCodedHeightGet") val codedHeightGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getDisplayAspectWidthGet") val displayAspectWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getDisplayAspectHeightGet") val displayAspectHeightGet: kotlin.UInt?
-	val colorGet: BorrowedOptionHangCatalogColor
+	val colorGet: Ref<moq.RustOptionHangCatalogColor>
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	val framerateGet: kotlin.Double?
 	@get:kotlin.jvm.JvmName("getReorderGet") val reorderGet: kotlin.UByte?
@@ -9243,7 +9161,7 @@ class MuxFollowIdentities internal constructor(raw: Long, lent: Boolean = false)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerRefMut : MuxImportDemuxerRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 }
 class BorrowedMuxImportDemuxer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxer>(ptr, len, node, epoch, lenders), MuxImportDemuxerRef {}
@@ -9258,7 +9176,7 @@ class MuxImportDemuxer internal constructor(raw: Long, lent: Boolean = false) : 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerExtraRefMut : MuxImportDemuxerExtraRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 }
 class BorrowedMuxImportDemuxerExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxerExtra>(ptr, len, node, epoch, lenders), MuxImportDemuxerExtraRef {}
@@ -9273,7 +9191,7 @@ class MuxImportDemuxerExtra internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportDemuxerExtRefMut : MuxImportDemuxerExtRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
 }
 class BorrowedMuxImportDemuxerExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxImportDemuxerExt>(ptr, len, node, epoch, lenders), MuxImportDemuxerExtRef {}
@@ -9290,7 +9208,7 @@ class MuxImportDemuxerExt internal constructor(raw: Long, lent: Boolean = false)
 	fun clone(): MuxImportAudioInit
 	val formatGet: moq.MuxImportAudioFormat
 	val dataGet: BorrowedBytes
-	val labelGet: BorrowedOptionStr
+	val labelGet: Ref<moq.RustOptionString>
 	val containerGet: moq.BorrowedHangCatalogContainer
 	@get:kotlin.jvm.JvmName("getBitrateGet") val bitrateGet: kotlin.ULong?
 	fun debug(): kotlin.String
@@ -9321,14 +9239,12 @@ class MuxImportAudioInit internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportAudioFormat, data: rust2.std.Bytes): moq.MuxImportAudioInit
 	}
 }
-class BorrowedOptionMuxCatalogTimebase internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxCatalogTimebase?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxCatalogTimebase?
-}
+sealed interface RustOptionMuxCatalogTimebase
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitRef {
 	fun clone(): MuxImportContainerInit
 	val formatGet: moq.MuxImportContainerFormat
 	val dataGet: BorrowedBytes
-	val timebaseGet: BorrowedOptionMuxCatalogTimebase
+	val timebaseGet: Ref<moq.RustOptionMuxCatalogTimebase>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitRefMut : MuxImportContainerInitRef {
@@ -9350,14 +9266,12 @@ class MuxImportContainerInit internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: rust2.std.Bytes): moq.MuxImportContainerInit
 	}
 }
-class BorrowedOptionMuxCatalogTimebaseExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxCatalogTimebaseExtra?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxCatalogTimebaseExtra?
-}
+sealed interface RustOptionMuxCatalogTimebaseExtra
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitExtraRef {
 	fun clone(): MuxImportContainerInitExtra
 	val formatGet: moq.MuxImportContainerFormat
 	val dataGet: BorrowedBytes
-	val timebaseGet: BorrowedOptionMuxCatalogTimebaseExtra
+	val timebaseGet: Ref<moq.RustOptionMuxCatalogTimebaseExtra>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitExtraRefMut : MuxImportContainerInitExtraRef {
@@ -9379,14 +9293,12 @@ class MuxImportContainerInitExtra internal constructor(raw: Long, lent: Boolean 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(format: moq.MuxImportContainerFormat, data: rust2.std.Bytes): moq.MuxImportContainerInitExtra
 	}
 }
-class BorrowedOptionMuxCatalogTimebaseExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxCatalogTimebaseExt?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxCatalogTimebaseExt?
-}
+sealed interface RustOptionMuxCatalogTimebaseExt
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitExtRef {
 	fun clone(): MuxImportContainerInitExt
 	val formatGet: moq.MuxImportContainerFormat
 	val dataGet: BorrowedBytes
-	val timebaseGet: BorrowedOptionMuxCatalogTimebaseExt
+	val timebaseGet: Ref<moq.RustOptionMuxCatalogTimebaseExt>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportContainerInitExtRefMut : MuxImportContainerInitExtRef {
@@ -9412,7 +9324,7 @@ class MuxImportContainerInitExt internal constructor(raw: Long, lent: Boolean = 
 	fun clone(): MuxImportVideoInit
 	val formatGet: moq.MuxImportVideoFormat
 	val dataGet: BorrowedBytes
-	val labelGet: BorrowedOptionStr
+	val labelGet: Ref<moq.RustOptionString>
 	val hintGet: moq.BorrowedMuxCatalogVideoHint
 	val priorityGet: kotlin.Byte
 	fun debug(): kotlin.String
@@ -9448,7 +9360,7 @@ class MuxImportVideoInit internal constructor(raw: Long, lent: Boolean = false) 
 	fun name(): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportTrackRefMut : MuxImportTrackRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
@@ -9473,8 +9385,8 @@ class MuxImportTrack internal constructor(raw: Long, lent: Boolean = false) : Au
 	fun name(): rust2.std.Str
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxImportTrackStreamRefMut : MuxImportTrackStreamRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(data: rust2.std.Bytes)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(data: rust2.std.Arg<rust2.std.Bytes>)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 }
@@ -9522,7 +9434,7 @@ class MuxJsonStreamJson internal constructor(raw: Long, lent: Boolean = false) :
 	@kotlin.jvm.Throws(MuxErrorException::class) fun abort(err: moq.Error)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonConsumerJsonRef {
-	fun mode(): BorrowedHangCatalogMode
+	fun mode(): Ref<moq.HangCatalogMode>
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonConsumerJsonRefMut : MuxJsonConsumerJsonRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun next(): moq.MoqJsonTimedJson?
@@ -9539,7 +9451,7 @@ class MuxJsonConsumerJson internal constructor(raw: Long, lent: Boolean = false)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonConfigRef {
 	fun clone(): MuxJsonConfig
-	val schemaGet: BorrowedOptionStr
+	val schemaGet: Ref<moq.RustOptionString>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxJsonConfigRefMut : MuxJsonConfigRef {
@@ -9812,28 +9724,20 @@ class TokioTlsIdentity internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun generate(hostnames: kotlin.collections.List<rust2.std.Str>): moq.TokioTlsIdentity
 	}
 }
-class BorrowedListListPathBuf internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.PathBuf>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.PathBuf>
-}
-class BorrowedListListStr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.Str>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.Str>
-}
-class BorrowedOptionTokioTlsIdentity internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.TokioTlsIdentity?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.TokioTlsIdentity?
-}
-class BorrowedOptionPathBuf internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<rust2.std.PathBuf?>(ptr, len, node, epoch, lenders) {
-	fun copy(): rust2.std.PathBuf?
-}
+sealed interface RustVecPath
+sealed interface RustVecString
+sealed interface RustOptionTokioTlsIdentity
+sealed interface RustOptionPath
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsConnectRef {
 	fun clone(): TokioTlsConnect
-	val rootGet: BorrowedListListPathBuf
+	val rootGet: Ref<moq.RustVecPath>
 	val systemRootsGet: kotlin.Boolean?
-	val fingerprintGet: BorrowedListListStr
-	val identityGet: BorrowedOptionTokioTlsIdentity
-	val certGet: BorrowedOptionPathBuf
-	val keyGet: BorrowedOptionPathBuf
+	val fingerprintGet: Ref<moq.RustVecString>
+	val identityGet: Ref<moq.RustOptionTokioTlsIdentity>
+	val certGet: Ref<moq.RustOptionPath>
+	val keyGet: Ref<moq.RustOptionPath>
 	val insecureGet: kotlin.Boolean?
-	val hostNameGet: BorrowedOptionStr
+	val hostNameGet: Ref<moq.RustOptionString>
 	fun deprecated(): moq.MoqTokioCliDeprecated
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun build(): moq.RustlsClientConfig
 	fun debug(): kotlin.String
@@ -9863,12 +9767,12 @@ class TokioTlsConnect internal constructor(raw: Long, lent: Boolean = false) : A
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsListenRef {
 	fun clone(): TokioTlsListen
-	val certGet: BorrowedListListPathBuf
-	val keyGet: BorrowedListListPathBuf
-	val generateGet: BorrowedListListStr
-	val identityGet: BorrowedOptionTokioTlsIdentity
+	val certGet: Ref<moq.RustVecPath>
+	val keyGet: Ref<moq.RustVecPath>
+	val generateGet: Ref<moq.RustVecString>
+	val identityGet: Ref<moq.RustOptionTokioTlsIdentity>
 	val requireGet: kotlin.Boolean
-	val rootGet: BorrowedListListPathBuf
+	val rootGet: Ref<moq.RustVecPath>
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun load(): moq.TokioTlsServe
 	fun deprecated(): moq.MoqTokioCliDeprecated
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun loadRoots(): moq.RustlsRootCertStore
@@ -9914,12 +9818,9 @@ class TokioTlsServe internal constructor(raw: Long, lent: Boolean = false) : Aut
 	override fun close()
 	override fun debug(): kotlin.String
 }
-class BorrowedListListRustlsPkiTypesCertificateDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsPeerIdentityRef {
 	fun clone(): TokioTlsPeerIdentity
-	fun chain(): BorrowedListListRustlsPkiTypesCertificateDer
+	fun chain(): Ref<kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>>
 	fun fingerprint(): rust2.std.Str?
 	fun name(): rust2.std.Str?
 	@kotlin.jvm.Throws(TokioTlsErrorException::class) fun lineage(): kotlin.collections.List<rust2.std.Str>
@@ -9954,7 +9855,7 @@ class TokioTlsCertificates internal constructor(raw: Long, lent: Boolean = false
 	override fun close()
 	override fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun fromPem(chain: rust2.std.Bytes): moq.TokioTlsCertificates
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(TokioTlsErrorException::class) fun fromPem(chain: rust2.std.Arg<rust2.std.Bytes>): moq.TokioTlsCertificates
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioTlsKeyLogRef {
@@ -9998,25 +9899,19 @@ class TokioClientConfig internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioClientConfig
 	}
 }
-class BorrowedOptionUrl internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.Url?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.Url?
-}
-class BorrowedListListAuthToken internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.AuthToken>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.AuthToken>
-}
-class BorrowedListListVersion internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.Version>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.Version>
-}
+sealed interface RustOptionUrl
+sealed interface RustVecAuthToken
+sealed interface RustVecVersion
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioConnectConfigRef {
 	fun clone(): TokioConnectConfig
-	val urlGet: BorrowedOptionUrl
-	val tokensGet: BorrowedListListAuthToken
+	val urlGet: Ref<moq.RustOptionUrl>
+	val tokensGet: Ref<moq.RustVecAuthToken>
 	val bindGet: rust2.std.SocketAddr?
 	val raceGet: moq.TokioDuration?
 	val resolutionDelayGet: moq.TokioDuration?
 	val timeoutGet: moq.MoqTokioCliBound?
-	val versionGet: BorrowedListListVersion
-	val implementationGet: BorrowedOptionStr
+	val versionGet: Ref<moq.RustVecVersion>
+	val implementationGet: Ref<moq.RustOptionString>
 	val tlsGet: moq.BorrowedTokioTlsConnect
 	val backoffGet: moq.BorrowedTokioBackoff
 	val goawayGet: moq.BorrowedMoqTokioConnectionHandover
@@ -10072,16 +9967,14 @@ class BorrowedTokioConnectionMonitorMut internal constructor(ptr: Long, len: Lon
 class TokioConnectionMonitor internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, TokioConnectionMonitorRefMut {
 	override fun close()
 }
-class BorrowedOptionTokioListenBind internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.TokioListenBind?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.TokioListenBind?
-}
+sealed interface RustOptionTokioListenBind
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioListenConfigRef {
 	fun clone(): TokioListenConfig
-	val bindGet: BorrowedOptionTokioListenBind
+	val bindGet: Ref<moq.RustOptionTokioListenBind>
 	val tcpGet: moq.BorrowedMoqTokioTcpConfig
 	val unixGet: moq.BorrowedMoqTokioUnixConfig
-	val versionGet: BorrowedListListVersion
-	val implementationGet: BorrowedOptionStr
+	val versionGet: Ref<moq.RustVecVersion>
+	val implementationGet: Ref<moq.RustOptionString>
 	val timeoutGet: moq.MoqTokioCliBound?
 	val tlsGet: moq.BorrowedTokioTlsListen
 	@get:kotlin.jvm.JvmName("getPreferredV4Get") val preferredV4Get: rust2.std.SocketAddrV4?
@@ -10136,8 +10029,8 @@ class TokioListenConfig internal constructor(raw: Long, lent: Boolean = false) :
 	@get:kotlin.jvm.JvmName("getReceiveWindowGet") val receiveWindowGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getStreamReceiveWindowGet") val streamReceiveWindowGet: kotlin.ULong?
 	@get:kotlin.jvm.JvmName("getSendWindowGet") val sendWindowGet: kotlin.ULong?
-	val qlogGet: BorrowedOptionPathBuf
-	val keylogGet: BorrowedOptionPathBuf
+	val qlogGet: Ref<moq.RustOptionPath>
+	val keylogGet: Ref<moq.RustOptionPath>
 	fun deprecated(): moq.MoqTokioCliDeprecated
 	@kotlin.jvm.Throws(TokioErrorException::class) fun validate()
 	fun resolve(): moq.MoqTokioQuicResolved
@@ -10169,23 +10062,17 @@ class TokioQuicConfig internal constructor(raw: Long, lent: Boolean = false) : A
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.TokioQuicConfig
 	}
 }
-class BorrowedOptionTokioTlsServe internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.TokioTlsServe?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.TokioTlsServe?
-}
-class BorrowedOptionOriginConsumer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.OriginConsumer?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.OriginConsumer?
-}
-class BorrowedOptionOriginProducer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.OriginProducer?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.OriginProducer?
-}
+sealed interface RustOptionTokioTlsServe
+sealed interface RustOptionOriginConsumer
+sealed interface RustOptionOriginProducer
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioServerConfigRef {
-	val tlsGet: BorrowedOptionTokioTlsServe
+	val tlsGet: Ref<moq.RustOptionTokioTlsServe>
 	val admissionGet: moq.BorrowedKuicSockAdmissionAdmission
 	val listenGet: moq.BorrowedTokioListenConfig
 	val quicGet: moq.BorrowedTokioQuicConfig
 	val websocketGet: moq.BorrowedMoqTokioWebsocketListener?
-	val publisherGet: BorrowedOptionOriginConsumer
-	val subscriberGet: BorrowedOptionOriginProducer
+	val publisherGet: Ref<moq.RustOptionOriginConsumer>
+	val subscriberGet: Ref<moq.RustOptionOriginProducer>
 	val statsGet: moq.BorrowedStatsSession
 	val demuxGet: moq.BorrowedMoqTokioQuicDemuxDemux
 	val streamsGet: moq.BorrowedMoqTokioServerStreams
@@ -10244,7 +10131,7 @@ class TokioServerListener internal constructor(raw: Long, lent: Boolean = false)
 	fun auth(): moq.AuthHandle
 	@kotlin.jvm.JvmName("peerNode") fun peerNode(): rust2.std.NonZeroU64?
 	fun peerImplementation(): BorrowedStr?
-	fun token(): BorrowedSetupToken?
+	fun token(): Ref<moq.SetupToken>?
 	fun peerIdentity(): moq.TokioTlsPeerIdentity?
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TokioServerRequestRefMut : TokioServerRequestRef {
@@ -10269,7 +10156,7 @@ class TokioServerRequest internal constructor(raw: Long, lent: Boolean = false) 
 	fun clone(): TransportMemoryConfig
 	@get:kotlin.jvm.JvmName("getStreamBufferGet-kotlin") val streamBufferGet: rust2.std.USize
 	@kotlin.jvm.JvmName("getStreamBufferGet") fun `getStreamBufferGet-java`(): rust2.std.USize?
-	val protocolGet: BorrowedOptionStr
+	val protocolGet: Ref<moq.RustOptionString>
 	@get:kotlin.jvm.JvmName("getMaxConcurrentUniStreamsGet") val maxConcurrentUniStreamsGet: rust2.std.USize?
 	@get:kotlin.jvm.JvmName("getMaxConcurrentBiStreamsGet") val maxConcurrentBiStreamsGet: rust2.std.USize?
 	val latencyGet: rust2.std.Duration
@@ -10308,7 +10195,7 @@ class TransportMemorySession internal constructor(raw: Long, lent: Boolean = fal
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportMemoryCloserRef {
 	fun clone(): TransportMemoryCloser
-	@kotlin.jvm.JvmName("close_") fun close_(code: kotlin.UInt, reason: rust2.std.Str)
+	@kotlin.jvm.JvmName("close_") fun close_(code: kotlin.UInt, reason: rust2.std.Arg<rust2.std.Str>)
 	fun isClosed(): kotlin.Boolean
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface TransportMemoryCloserRefMut : TransportMemoryCloserRef {}
@@ -10458,7 +10345,7 @@ class MuxCodecAacError internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAacImportRefMut : MuxCodecAacImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 }
 class BorrowedMuxCodecAacImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecAacImport>(ptr, len, node, epoch, lenders), MuxCodecAacImportRef {}
 class BorrowedMuxCodecAacImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecAacImport>(ptr, len, node, epoch, lenders), MuxCodecAacImportRefMut {}
@@ -10494,7 +10381,7 @@ class MuxCodecAnnexbError internal constructor(raw: Long, lent: Boolean = false)
 	fun demand(): moq.TrackDemand
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAv1ImportRefMut : MuxCodecAv1ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
@@ -10514,7 +10401,7 @@ class MuxCodecAv1Import internal constructor(raw: Long, lent: Boolean = false) :
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAv1SplitRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecAv1SplitRefMut : MuxCodecAv1SplitRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	fun reset()
 }
@@ -10533,7 +10420,7 @@ class MuxCodecAv1Split internal constructor(raw: Long, lent: Boolean = false) : 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecFlacImportRefMut : MuxCodecFlacImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 }
 class BorrowedMuxCodecFlacImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecFlacImport>(ptr, len, node, epoch, lenders), MuxCodecFlacImportRef {}
 class BorrowedMuxCodecFlacImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecFlacImport>(ptr, len, node, epoch, lenders), MuxCodecFlacImportRefMut {}
@@ -10580,9 +10467,7 @@ class MuxCodecH264Error internal constructor(raw: Long, lent: Boolean = false) :
 	final override fun toString(): kotlin.String
 	override fun debug(): kotlin.String
 }
-class BorrowedListListBytes internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.Bytes>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.Bytes>
-}
+sealed interface RustVecBytes
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264AvccRef {
 	fun clone(): MuxCodecH264Avcc
 	@get:kotlin.jvm.JvmName("getProfileGet") val profileGet: kotlin.UByte
@@ -10590,8 +10475,8 @@ class BorrowedListListBytes internal constructor(ptr: Long, len: Long, node: Lon
 	@get:kotlin.jvm.JvmName("getLevelGet") val levelGet: kotlin.UByte
 	@get:kotlin.jvm.JvmName("getLengthSizeGet-kotlin") val lengthSizeGet: rust2.std.USize
 	@kotlin.jvm.JvmName("getLengthSizeGet") fun `getLengthSizeGet-java`(): rust2.std.USize?
-	val spsGet: BorrowedListListBytes
-	val ppsGet: BorrowedListListBytes
+	val spsGet: Ref<moq.RustVecBytes>
+	val ppsGet: Ref<moq.RustVecBytes>
 	@get:kotlin.jvm.JvmName("getCodedWidthGet") val codedWidthGet: kotlin.UInt?
 	@get:kotlin.jvm.JvmName("getCodedHeightGet") val codedHeightGet: kotlin.UInt?
 	fun debug(): kotlin.String
@@ -10617,7 +10502,7 @@ class MuxCodecH264Avcc internal constructor(raw: Long, lent: Boolean = false) : 
 	override fun close()
 	override fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(avcc: rust2.std.Bytes): moq.MuxCodecH264Avcc
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH264ErrorException::class) fun parse(avcc: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecH264Avcc
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264ImportRef {
@@ -10629,7 +10514,7 @@ class MuxCodecH264Avcc internal constructor(raw: Long, lent: Boolean = false) : 
 	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264ImportRefMut : MuxCodecH264ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
@@ -10650,7 +10535,7 @@ class MuxCodecH264Import internal constructor(raw: Long, lent: Boolean = false) 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264SplitRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH264SplitRefMut : MuxCodecH264SplitRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	fun reset()
 }
@@ -10700,9 +10585,9 @@ class MuxCodecH265Error internal constructor(raw: Long, lent: Boolean = false) :
 	fun clone(): MuxCodecH265Hvcc
 	@get:kotlin.jvm.JvmName("getLengthSizeGet-kotlin") val lengthSizeGet: rust2.std.USize
 	@kotlin.jvm.JvmName("getLengthSizeGet") fun `getLengthSizeGet-java`(): rust2.std.USize?
-	val vpsGet: BorrowedListListBytes
-	val spsGet: BorrowedListListBytes
-	val ppsGet: BorrowedListListBytes
+	val vpsGet: Ref<moq.RustVecBytes>
+	val spsGet: Ref<moq.RustVecBytes>
+	val ppsGet: Ref<moq.RustVecBytes>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265HvccRefMut : MuxCodecH265HvccRef {
@@ -10722,7 +10607,7 @@ class MuxCodecH265Hvcc internal constructor(raw: Long, lent: Boolean = false) : 
 	override fun close()
 	override fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun parse(hvcc: rust2.std.Bytes): moq.MuxCodecH265Hvcc
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecH265ErrorException::class) fun parse(hvcc: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecH265Hvcc
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265ImportRef {
@@ -10734,7 +10619,7 @@ class MuxCodecH265Hvcc internal constructor(raw: Long, lent: Boolean = false) : 
 	@kotlin.jvm.JvmName("reportBitrate") fun `reportBitrate-java`(_0: moq.BandwidthRate?)
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265ImportRefMut : MuxCodecH265ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
@@ -10755,7 +10640,7 @@ class MuxCodecH265Import internal constructor(raw: Long, lent: Boolean = false) 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265SplitRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecH265SplitRefMut : MuxCodecH265SplitRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	@kotlin.jvm.Throws(MuxErrorException::class) fun flush(pts: moq.Timestamp?): kotlin.collections.List<moq.MuxContainerFrame>
 	fun reset()
 }
@@ -10774,7 +10659,7 @@ class MuxCodecH265Split internal constructor(raw: Long, lent: Boolean = false) :
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecMp3ImportRefMut : MuxCodecMp3ImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 }
 class BorrowedMuxCodecMp3Import internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecMp3Import>(ptr, len, node, epoch, lenders), MuxCodecMp3ImportRef {}
 class BorrowedMuxCodecMp3ImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecMp3Import>(ptr, len, node, epoch, lenders), MuxCodecMp3ImportRefMut {}
@@ -10818,7 +10703,7 @@ class MuxCodecOpusConfig internal constructor(raw: Long, lent: Boolean = false) 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecOpusImportRefMut : MuxCodecOpusImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 }
 class BorrowedMuxCodecOpusImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxCodecOpusImport>(ptr, len, node, epoch, lenders), MuxCodecOpusImportRef {}
 class BorrowedMuxCodecOpusImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxCodecOpusImport>(ptr, len, node, epoch, lenders), MuxCodecOpusImportRefMut {}
@@ -10836,8 +10721,8 @@ class MuxCodecOpusImport internal constructor(raw: Long, lent: Boolean = false) 
 	fun demand(): moq.TrackDemand
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecVp8ImportRefMut : MuxCodecVp8ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
@@ -10858,8 +10743,8 @@ class MuxCodecVp8Import internal constructor(raw: Long, lent: Boolean = false) :
 	fun demand(): moq.TrackDemand
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxCodecVp9ImportRefMut : MuxCodecVp9ImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Bytes)
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Bytes, pts: moq.Timestamp?)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun initialize(buf: rust2.std.Arg<rust2.std.Bytes>)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(frame: rust2.std.Arg<rust2.std.Bytes>, pts: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut(end: moq.Timestamp?)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun setEnabled(enabled: kotlin.Boolean)
@@ -10878,7 +10763,7 @@ class MuxCodecVp9Import internal constructor(raw: Long, lent: Boolean = false) :
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportRefMut : MuxContainerFlvImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerFlvImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImport>(ptr, len, node, epoch, lenders), MuxContainerFlvImportRef {}
 class BorrowedMuxContainerFlvImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImport>(ptr, len, node, epoch, lenders), MuxContainerFlvImportRefMut {}
@@ -10894,7 +10779,7 @@ class MuxContainerFlvImport internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportExtraRefMut : MuxContainerFlvImportExtraRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerFlvImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImportExtra>(ptr, len, node, epoch, lenders), MuxContainerFlvImportExtraRef {}
 class BorrowedMuxContainerFlvImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImportExtra>(ptr, len, node, epoch, lenders), MuxContainerFlvImportExtraRefMut {}
@@ -10910,7 +10795,7 @@ class MuxContainerFlvImportExtra internal constructor(raw: Long, lent: Boolean =
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFlvImportExtRefMut : MuxContainerFlvImportExtRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerFlvImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFlvImportExt>(ptr, len, node, epoch, lenders), MuxContainerFlvImportExtRef {}
 class BorrowedMuxContainerFlvImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFlvImportExt>(ptr, len, node, epoch, lenders), MuxContainerFlvImportExtRefMut {}
@@ -10955,7 +10840,7 @@ class BorrowedMuxContainerFmp4WireMut internal constructor(ptr: Long, len: Long,
 class MuxContainerFmp4Wire internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, MuxContainerFmp4WireRefMut {
 	override fun close()
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) fun fromInit(initData: rust2.std.Bytes): moq.MuxContainerFmp4Wire
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxContainerFmp4ErrorException::class) fun fromInit(initData: rust2.std.Arg<rust2.std.Bytes>): moq.MuxContainerFmp4Wire
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ErrorRef {
@@ -10979,7 +10864,7 @@ class MuxContainerFmp4Error internal constructor(raw: Long, lent: Boolean = fals
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportRefMut : MuxContainerFmp4ImportRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
@@ -10999,7 +10884,7 @@ class MuxContainerFmp4Import internal constructor(raw: Long, lent: Boolean = fal
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportExtraRefMut : MuxContainerFmp4ImportExtraRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
@@ -11019,7 +10904,7 @@ class MuxContainerFmp4ImportExtra internal constructor(raw: Long, lent: Boolean 
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4ImportExtRefMut : MuxContainerFmp4ImportExtRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) fun cut()
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 	@kotlin.jvm.Throws(MuxErrorException::class) fun rejoin()
 	@kotlin.jvm.Throws(MuxErrorException::class) fun discontinuity()
 }
@@ -11064,11 +10949,11 @@ class MuxContainerFmp4FinishedExt internal constructor(raw: Long, lent: Boolean 
 	@kotlin.jvm.JvmName("timescale-kotlin") fun timescale(): moq.Timescale
 	@kotlin.jvm.JvmName("timescale") fun `timescale-java`(): moq.Timescale?
 	@kotlin.jvm.Throws(MuxErrorException::class) fun init(): rust2.std.Bytes?
-	@kotlin.jvm.JvmName("fragment") @kotlin.jvm.Throws(MuxErrorException::class) fun fragment(sequence: kotlin.UInt, frames: kotlin.collections.List<moq.MuxContainerFrame>, end: moq.Timestamp?): rust2.std.Bytes
+	@kotlin.jvm.JvmName("fragment") @kotlin.jvm.Throws(MuxErrorException::class) fun fragment(sequence: kotlin.UInt, frames: rust2.std.Arg<kotlin.collections.List<moq.MuxContainerFrame>>, end: moq.Timestamp?): rust2.std.Bytes
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerFmp4MuxerRefMut : MuxContainerFmp4MuxerRef {
 	@kotlin.jvm.Throws(MuxErrorException::class) suspend fun read(group: moq.GroupConsumerRefMut): kotlin.collections.List<moq.MuxContainerFrame>
-	@kotlin.jvm.Throws(MuxErrorException::class) fun pictureSize(keyframe: moq.MuxContainerFrame): kotlin.Pair<kotlin.UInt, kotlin.UInt>?
+	@kotlin.jvm.Throws(MuxErrorException::class) fun pictureSize(keyframe: rust2.std.Arg<moq.MuxContainerFrame>): kotlin.Pair<kotlin.UInt, kotlin.UInt>?
 }
 class BorrowedMuxContainerFmp4Muxer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerFmp4Muxer>(ptr, len, node, epoch, lenders), MuxContainerFmp4MuxerRef {}
 class BorrowedMuxContainerFmp4MuxerMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerFmp4Muxer>(ptr, len, node, epoch, lenders), MuxContainerFmp4MuxerRefMut {}
@@ -11082,7 +10967,7 @@ class MuxContainerFmp4Muxer internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportRefMut : MuxContainerMkvImportRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerMkvImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImport>(ptr, len, node, epoch, lenders), MuxContainerMkvImportRef {}
 class BorrowedMuxContainerMkvImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImport>(ptr, len, node, epoch, lenders), MuxContainerMkvImportRefMut {}
@@ -11098,7 +10983,7 @@ class MuxContainerMkvImport internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportExtraRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportExtraRefMut : MuxContainerMkvImportExtraRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerMkvImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImportExtra>(ptr, len, node, epoch, lenders), MuxContainerMkvImportExtraRef {}
 class BorrowedMuxContainerMkvImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImportExtra>(ptr, len, node, epoch, lenders), MuxContainerMkvImportExtraRefMut {}
@@ -11114,7 +10999,7 @@ class MuxContainerMkvImportExtra internal constructor(raw: Long, lent: Boolean =
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportExtRef {}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerMkvImportExtRefMut : MuxContainerMkvImportExtRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerMkvImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerMkvImportExt>(ptr, len, node, epoch, lenders), MuxContainerMkvImportExtRef {}
 class BorrowedMuxContainerMkvImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerMkvImportExt>(ptr, len, node, epoch, lenders), MuxContainerMkvImportExtRefMut {}
@@ -11194,29 +11079,19 @@ class MuxContainerTsExt internal constructor(raw: Long, lent: Boolean = false) :
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsExt
 	}
 }
-class BorrowedListPairStrMuxContainerTsTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.MuxContainerTsTrack>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.MuxContainerTsTrack>>
-}
-class BorrowedListListMuxContainerTsDescriptor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.MuxContainerTsDescriptor>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.MuxContainerTsDescriptor>
-}
-class BorrowedOptionMuxContainerTsProgram internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsProgram?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsProgram?
-}
-class BorrowedListUByteMuxContainerTsSiEntry internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<kotlin.UShort, kotlin.collections.List<kotlin.Pair<kotlin.UByte, moq.MuxContainerTsSiEntry>>>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<kotlin.UShort, kotlin.collections.List<kotlin.Pair<kotlin.UByte, moq.MuxContainerTsSiEntry>>>>
-}
-class BorrowedOptionMuxContainerTsPassthroughTrack internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsPassthroughTrack?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsPassthroughTrack?
-}
+sealed interface RustMapTupleStringMuxContainerTsTrack
+sealed interface RustVecMuxContainerTsDescriptor
+sealed interface RustOptionMuxContainerTsProgram
+sealed interface RustMapTupleU16MapTupleU8MuxContainerTsSiEntry
+sealed interface RustOptionMuxContainerTsPassthroughTrack
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsMpegtsRef {
 	fun clone(): MuxContainerTsMpegts
-	val tracksGet: BorrowedListPairStrMuxContainerTsTrack
-	val programDescriptorsGet: BorrowedListListMuxContainerTsDescriptor
-	val programGet: BorrowedOptionMuxContainerTsProgram
-	val siGet: BorrowedListUByteMuxContainerTsSiEntry
+	val tracksGet: Ref<moq.RustMapTupleStringMuxContainerTsTrack>
+	val programDescriptorsGet: Ref<moq.RustVecMuxContainerTsDescriptor>
+	val programGet: Ref<moq.RustOptionMuxContainerTsProgram>
+	val siGet: Ref<moq.RustMapTupleU16MapTupleU8MuxContainerTsSiEntry>
 	@get:kotlin.jvm.JvmName("getMuxRateGet") val muxRateGet: kotlin.ULong?
-	val passthroughGet: BorrowedOptionMuxContainerTsPassthroughTrack
+	val passthroughGet: Ref<moq.RustOptionMuxContainerTsPassthroughTrack>
 	fun isEmpty(): kotlin.Boolean
 	fun debug(): kotlin.String
 }
@@ -11250,7 +11125,7 @@ class MuxContainerTsMpegts internal constructor(raw: Long, lent: Boolean = false
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughTrackRef {
 	fun clone(): MuxContainerTsPassthroughTrack
-	val trackGet: BorrowedStr_
+	val trackGet: Ref<moq.RustString>
 	@get:kotlin.jvm.JvmName("getPcrPidGet") val pcrPidGet: kotlin.UShort?
 	val randomAccessGet: kotlin.Boolean
 	fun debug(): kotlin.String
@@ -11340,7 +11215,7 @@ class MuxContainerTsProgram internal constructor(raw: Long, lent: Boolean = fals
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsSiEntryRef {
 	fun clone(): MuxContainerTsSiEntry
-	val trackGet: BorrowedStr_
+	val trackGet: Ref<moq.RustString>
 	val intervalGet: rust2.std.Duration?
 	fun debug(): kotlin.String
 }
@@ -11367,18 +11242,14 @@ class MuxContainerTsSiEntry internal constructor(raw: Long, lent: Boolean = fals
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsSiEntry
 	}
 }
-class BorrowedOptionMuxContainerTsVerbatim internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsVerbatim?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsVerbatim?
-}
-class BorrowedOptionMuxContainerTsPesPacket internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsPesPacket?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsPesPacket?
-}
+sealed interface RustOptionMuxContainerTsVerbatim
+sealed interface RustOptionMuxContainerTsPesPacket
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsTrackRef {
 	fun clone(): MuxContainerTsTrack
 	@get:kotlin.jvm.JvmName("getPidGet") val pidGet: kotlin.UShort
-	val descriptorsGet: BorrowedListListMuxContainerTsDescriptor
-	val verbatimGet: BorrowedOptionMuxContainerTsVerbatim
-	val pesPacketGet: BorrowedOptionMuxContainerTsPesPacket
+	val descriptorsGet: Ref<moq.RustVecMuxContainerTsDescriptor>
+	val verbatimGet: Ref<moq.RustOptionMuxContainerTsVerbatim>
+	val pesPacketGet: Ref<moq.RustOptionMuxContainerTsPesPacket>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsTrackRefMut : MuxContainerTsTrackRef {
@@ -11511,7 +11382,7 @@ class MuxContainerTsFollowerRelease internal constructor(raw: Long, lent: Boolea
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughRefMut : MuxContainerTsPassthroughRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerTsPassthrough internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthrough>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughRef {}
 class BorrowedMuxContainerTsPassthroughMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthrough>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughRefMut {}
@@ -11529,7 +11400,7 @@ class MuxContainerTsPassthrough internal constructor(raw: Long, lent: Boolean = 
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughUnitRefMut : MuxContainerTsPassthroughUnitRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerTsPassthroughUnit internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughUnit>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughUnitRef {}
 class BorrowedMuxContainerTsPassthroughUnitMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughUnit>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughUnitRefMut {}
@@ -11547,7 +11418,7 @@ class MuxContainerTsPassthroughUnit internal constructor(raw: Long, lent: Boolea
 	fun track(): BorrowedStr
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughExtraRefMut : MuxContainerTsPassthroughExtraRef {
-	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerTsPassthroughExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPassthroughExtra>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughExtraRef {}
 class BorrowedMuxContainerTsPassthroughExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPassthroughExtra>(ptr, len, node, epoch, lenders), MuxContainerTsPassthroughExtraRefMut {}
@@ -11565,7 +11436,7 @@ class MuxContainerTsPassthroughExtra internal constructor(raw: Long, lent: Boole
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsProgramsRefMut : MuxContainerTsProgramsRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerTsPrograms internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsPrograms>(ptr, len, node, epoch, lenders), MuxContainerTsProgramsRef {}
 class BorrowedMuxContainerTsProgramsMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsPrograms>(ptr, len, node, epoch, lenders), MuxContainerTsProgramsRefMut {}
@@ -11602,7 +11473,7 @@ class MuxContainerTsRelease internal constructor(raw: Long, lent: Boolean = fals
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsRepublishRefMut : MuxContainerTsRepublishRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes): moq.MuxContainerTsRepublished?
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>): moq.MuxContainerTsRepublished?
 }
 class BorrowedMuxContainerTsRepublish internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsRepublish>(ptr, len, node, epoch, lenders), MuxContainerTsRepublishRef {}
 class BorrowedMuxContainerTsRepublishMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsRepublish>(ptr, len, node, epoch, lenders), MuxContainerTsRepublishRefMut {}
@@ -11639,7 +11510,7 @@ class MuxContainerTsRepublished internal constructor(raw: Long, lent: Boolean = 
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsImportRefMut : MuxContainerTsImportRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerTsImport internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImport>(ptr, len, node, epoch, lenders), MuxContainerTsImportRef {}
 class BorrowedMuxContainerTsImportMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImport>(ptr, len, node, epoch, lenders), MuxContainerTsImportRefMut {}
@@ -11658,7 +11529,7 @@ class MuxContainerTsImport internal constructor(raw: Long, lent: Boolean = false
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsImportExtraRefMut : MuxContainerTsImportExtraRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerTsImportExtra internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImportExtra>(ptr, len, node, epoch, lenders), MuxContainerTsImportExtraRef {}
 class BorrowedMuxContainerTsImportExtraMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImportExtra>(ptr, len, node, epoch, lenders), MuxContainerTsImportExtraRefMut {}
@@ -11677,7 +11548,7 @@ class MuxContainerTsImportExtra internal constructor(raw: Long, lent: Boolean = 
 	fun stats(): moq.MuxContainerTsStatsSnapshot
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsImportExtRefMut : MuxContainerTsImportExtRef {
-	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Bytes)
+	@kotlin.jvm.Throws(MuxContainerTsErrorException::class) fun decode(data: rust2.std.Arg<rust2.std.Bytes>)
 }
 class BorrowedMuxContainerTsImportExt internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MuxContainerTsImportExt>(ptr, len, node, epoch, lenders), MuxContainerTsImportExtRef {}
 class BorrowedMuxContainerTsImportExtMut internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : RefMut<MuxContainerTsImportExt>(ptr, len, node, epoch, lenders), MuxContainerTsImportExtRefMut {}
@@ -11768,9 +11639,9 @@ class MuxCodecAacAdtsHeader internal constructor(raw: Long, lent: Boolean = fals
 	@kotlin.jvm.JvmName("channelConfigSet") fun channelConfigSet(value: kotlin.UByte)
 	@get:kotlin.jvm.JvmName("getBlocksGet") val blocksGet: kotlin.UByte
 	@kotlin.jvm.JvmName("blocksSet") fun blocksSet(value: kotlin.UByte)
-	@kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun payload(packet: rust2.std.Bytes): rust2.std.Bytes
+	@kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun payload(packet: Ref<Bytes>): BorrowedBytes
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun parse(data: rust2.std.Bytes): moq.MuxCodecAacAdtsHeader
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MuxCodecAacAdtsErrorException::class) fun parse(data: rust2.std.Arg<rust2.std.Bytes>): moq.MuxCodecAacAdtsHeader
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsPassthroughFinishedRef {
@@ -11825,16 +11696,12 @@ class MuxContainerTsRepublishFinished internal constructor(raw: Long, lent: Bool
 	override fun close()
 	fun abort(err: moq.Error)
 }
-class BorrowedOptionMuxContainerTsStatsSnapshot internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsStatsSnapshot?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsStatsSnapshot?
-}
-class BorrowedOptionMuxContainerTsStatsRelease internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MuxContainerTsStatsRelease?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MuxContainerTsStatsRelease?
-}
+sealed interface RustOptionMuxContainerTsStatsSnapshot
+sealed interface RustOptionMuxContainerTsStatsRelease
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsReportRef {
 	fun clone(): MuxContainerTsStatsReport
-	val mpegtsGet: BorrowedOptionMuxContainerTsStatsSnapshot
-	val releaseGet: BorrowedOptionMuxContainerTsStatsRelease
+	val mpegtsGet: Ref<moq.RustOptionMuxContainerTsStatsSnapshot>
+	val releaseGet: Ref<moq.RustOptionMuxContainerTsStatsRelease>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsReportRefMut : MuxContainerTsStatsReportRef {
@@ -11860,12 +11727,10 @@ class MuxContainerTsStatsReport internal constructor(raw: Long, lent: Boolean = 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MuxContainerTsStatsReport
 	}
 }
-class BorrowedListUShortMuxContainerTsStatsStream internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<kotlin.Pair<kotlin.UShort, moq.MuxContainerTsStatsStream>>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<kotlin.Pair<kotlin.UShort, moq.MuxContainerTsStatsStream>>
-}
+sealed interface RustMapTupleU16MuxContainerTsStatsStream
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsSnapshotRef {
 	fun clone(): MuxContainerTsStatsSnapshot
-	val streamsGet: BorrowedListUShortMuxContainerTsStatsStream
+	val streamsGet: Ref<moq.RustMapTupleU16MuxContainerTsStatsStream>
 	@get:kotlin.jvm.JvmName("getCrcErrorGet") val crcErrorGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getTsSyncLossGet") val tsSyncLossGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getSyncByteErrorGet") val syncByteErrorGet: kotlin.ULong
@@ -11913,7 +11778,7 @@ class MuxContainerTsStatsSnapshot internal constructor(raw: Long, lent: Boolean 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsStreamRef {
 	fun clone(): MuxContainerTsStatsStream
-	val trackGet: BorrowedStr_
+	val trackGet: Ref<moq.RustString>
 	val classGet: moq.MuxContainerTsStatsClass
 	@get:kotlin.jvm.JvmName("getUnitsGet") val unitsGet: kotlin.ULong
 	val quietGet: rust2.std.Duration?
@@ -11964,7 +11829,7 @@ class MuxContainerTsStatsStream internal constructor(raw: Long, lent: Boolean = 
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MuxContainerTsStatsExportRef {
 	fun clone(): MuxContainerTsStatsExport
-	val streamsGet: BorrowedListUShortMuxContainerTsStatsStream
+	val streamsGet: Ref<moq.RustMapTupleU16MuxContainerTsStatsStream>
 	val releaseGet: moq.BorrowedMuxContainerTsStatsRelease
 	fun debug(): kotlin.String
 }
@@ -12045,12 +11910,9 @@ class MuxContainerTsStatsLog internal constructor(raw: Long, lent: Boolean = fal
 		@kotlin.jvm.JvmStatic val INTERVAL: rust2.std.Duration
 	}
 }
-class BorrowedListListMoqTokioConnectAddr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.MoqTokioConnectAddr>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.MoqTokioConnectAddr>
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioAddrsRef {
 	fun clone(): MoqTokioAddrs
-	fun asSlice(): BorrowedListListMoqTokioConnectAddr
+	fun asSlice(): Ref<kotlin.collections.List<moq.MoqTokioConnectAddr>>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioAddrsRefMut : MoqTokioAddrsRef {}
@@ -12082,10 +11944,10 @@ class MoqTokioAddrs internal constructor(raw: Long, lent: Boolean = false) : Aut
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioCliDeprecatedRefMut : MoqTokioCliDeprecatedRef {
 	fun extend(other: moq.MoqTokioCliDeprecated)
-	fun flag(old: rust2.std.Str, env: rust2.std.Str?, new: rust2.std.Str)
-	fun changed(old: rust2.std.Str, env: rust2.std.Str?, new: rust2.std.Str, note: rust2.std.Str)
-	fun removed(old: rust2.std.Str, env: rust2.std.Str?, note: rust2.std.Str)
-	fun toml(old: rust2.std.Str, new: rust2.std.Str, note: rust2.std.Str?)
+	fun flag(old: rust2.std.Arg<rust2.std.Str>, env: rust2.std.Str?, new: rust2.std.Arg<rust2.std.Str>)
+	fun changed(old: rust2.std.Arg<rust2.std.Str>, env: rust2.std.Str?, new: rust2.std.Arg<rust2.std.Str>, note: rust2.std.Arg<rust2.std.Str>)
+	fun removed(old: rust2.std.Arg<rust2.std.Str>, env: rust2.std.Str?, note: rust2.std.Arg<rust2.std.Str>)
+	fun toml(old: rust2.std.Arg<rust2.std.Str>, new: rust2.std.Arg<rust2.std.Str>, note: rust2.std.Str?)
 }
 class BorrowedMoqTokioCliDeprecated internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<MoqTokioCliDeprecated>(ptr, len, node, epoch, lenders), MoqTokioCliDeprecatedRef {
 	override fun toString(): kotlin.String
@@ -12271,12 +12133,10 @@ class MoqJsonTimedJson internal constructor(raw: Long, lent: Boolean = false) : 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(value: moq.Json, at: moq.Timestamp): moq.MoqJsonTimedJson
 	}
 }
-class BorrowedListListBytes_ internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.Bytes>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.Bytes>
-}
+sealed interface RustVecVecU8
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsClientConfigRef {
 	fun clone(): RustlsClientConfig
-	val alpnProtocolsGet: BorrowedListListBytes_
+	val alpnProtocolsGet: Ref<moq.RustVecVecU8>
 	val checkSelectedAlpnGet: kotlin.Boolean
 	val resumptionGet: moq.BorrowedRustlsClientResumption
 	@get:kotlin.jvm.JvmName("getMaxFragmentSizeGet") val maxFragmentSizeGet: rust2.std.USize?
@@ -12323,12 +12183,10 @@ class RustlsClientConfig internal constructor(raw: Long, lent: Boolean = false) 
 	override fun debug(): kotlin.String
 	fun dangerous(): moq.RustlsClientDangerDangerousClientConfig
 }
-class BorrowedListListRustlsPkiTypesTrustAnchor internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<moq.RustlsPkiTypesTrustAnchor>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<moq.RustlsPkiTypesTrustAnchor>
-}
+sealed interface RustVecRustlsPkiTypesTrustAnchor
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsRootCertStoreRef {
 	fun clone(): RustlsRootCertStore
-	val rootsGet: BorrowedListListRustlsPkiTypesTrustAnchor
+	val rootsGet: Ref<moq.RustVecRustlsPkiTypesTrustAnchor>
 	fun subjects(): kotlin.collections.List<moq.RustlsDistinguishedName>
 	fun isEmpty(): kotlin.Boolean
 	@kotlin.jvm.JvmName("len-kotlin") fun len(): rust2.std.USize
@@ -12488,15 +12346,15 @@ class MoqTokioConnectionSnapshot internal constructor(raw: Long, lent: Boolean =
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenResolvedRef {
 	fun clone(): MoqTokioListenResolved
-	val bindGet: BorrowedOptionTokioListenBind
+	val bindGet: Ref<moq.RustOptionTokioListenBind>
 	val versionsGet: moq.BorrowedVersions
-	val implementationGet: BorrowedOptionStr
+	val implementationGet: Ref<moq.RustOptionString>
 	val timeoutGet: rust2.std.Duration?
 	val tlsGet: moq.BorrowedTokioTlsListen
 	@get:kotlin.jvm.JvmName("getPreferredV4Get") val preferredV4Get: rust2.std.SocketAddrV4?
 	val preferredV6Get: rust2.std.SocketAddrV6?
 	val lbGet: moq.BorrowedMoqTokioListenLoadBalancer
-	val resetSecretGet: BorrowedOptionPathBuf
+	val resetSecretGet: Ref<moq.RustOptionPath>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenResolvedRefMut : MoqTokioListenResolvedRef {
@@ -12545,7 +12403,7 @@ class MoqTokioTcpConfig internal constructor(raw: Long, lent: Boolean = false) :
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioUnixConfigRef {
 	fun clone(): MoqTokioUnixConfig
-	val bindGet: BorrowedOptionPathBuf
+	val bindGet: Ref<moq.RustOptionPath>
 	val allowGet: moq.BorrowedMoqTokioUnixAllow
 	fun debug(): kotlin.String
 }
@@ -12566,12 +12424,10 @@ class MoqTokioUnixConfig internal constructor(raw: Long, lent: Boolean = false) 
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.MoqTokioUnixConfig
 	}
 }
-class BorrowedOptionMoqTokioQuicServerId internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.MoqTokioQuicServerId?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.MoqTokioQuicServerId?
-}
+sealed interface RustOptionMoqTokioQuicServerId
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenLoadBalancerRef {
 	fun clone(): MoqTokioListenLoadBalancer
-	val idGet: BorrowedOptionMoqTokioQuicServerId
+	val idGet: Ref<moq.RustOptionMoqTokioQuicServerId>
 	@get:kotlin.jvm.JvmName("getNonceGet") val nonceGet: rust2.std.USize?
 	val forwardGet: moq.BorrowedMoqTokioListenForward
 	fun debug(): kotlin.String
@@ -12596,7 +12452,7 @@ class MoqTokioListenLoadBalancer internal constructor(raw: Long, lent: Boolean =
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenResetRef {
 	fun clone(): MoqTokioListenReset
-	val secretGet: BorrowedOptionPathBuf
+	val secretGet: Ref<moq.RustOptionPath>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenResetRefMut : MoqTokioListenResetRef {
@@ -12626,8 +12482,8 @@ class MoqTokioListenReset internal constructor(raw: Long, lent: Boolean = false)
 	@get:kotlin.jvm.JvmName("getReceiveWindowGet") val receiveWindowGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getStreamReceiveWindowGet") val streamReceiveWindowGet: kotlin.ULong
 	@get:kotlin.jvm.JvmName("getSendWindowGet") val sendWindowGet: kotlin.ULong
-	val qlogGet: BorrowedOptionPathBuf
-	val keylogGet: BorrowedOptionPathBuf
+	val qlogGet: Ref<moq.RustOptionPath>
+	val keylogGet: Ref<moq.RustOptionPath>
 	fun limits(): moq.KuicLimits
 	fun debug(): kotlin.String
 }
@@ -12772,13 +12628,10 @@ class KuicLimits internal constructor(raw: Long, lent: Boolean = false) : AutoCl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): moq.KuicLimits
 	}
 }
-class BorrowedListListSocketAddr internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.collections.List<rust2.std.SocketAddr>>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.collections.List<rust2.std.SocketAddr>
-}
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioConnectAddrRef {
 	fun clone(): MoqTokioConnectAddr
 	fun url(): moq.BorrowedUrl
-	fun addresses(): BorrowedListListSocketAddr?
+	fun addresses(): Ref<kotlin.collections.List<rust2.std.SocketAddr>>?
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioConnectAddrRefMut : MoqTokioConnectAddrRef {}
@@ -12802,14 +12655,12 @@ class MoqTokioConnectAddr internal constructor(raw: Long, lent: Boolean = false)
 		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(MoqTokioConnectErrorException::class) fun pinned(url: moq.Url, addrs: kotlin.collections.List<rust2.std.SocketAddr>): moq.MoqTokioConnectAddr
 	}
 }
-class BorrowedOptionRustlsPkiTypesDer internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<moq.RustlsPkiTypesDer?>(ptr, len, node, epoch, lenders) {
-	fun copy(): moq.RustlsPkiTypesDer?
-}
+sealed interface RustOptionRustlsPkiTypesDer
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface RustlsPkiTypesTrustAnchorRef {
 	fun clone(): RustlsPkiTypesTrustAnchor
 	val subjectGet: moq.BorrowedRustlsPkiTypesDer
 	val subjectPublicKeyInfoGet: moq.BorrowedRustlsPkiTypesDer
-	val nameConstraintsGet: BorrowedOptionRustlsPkiTypesDer
+	val nameConstraintsGet: Ref<moq.RustOptionRustlsPkiTypesDer>
 	fun toOwned(): moq.RustlsPkiTypesTrustAnchor
 	fun debug(): kotlin.String
 }
@@ -12873,8 +12724,8 @@ class MoqTokioQuicServerId internal constructor(raw: Long, lent: Boolean = false
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenForwardRef {
 	fun clone(): MoqTokioListenForward
 	val bindGet: rust2.std.SocketAddr?
-	val keyGet: BorrowedOptionPathBuf
-	val peersGet: BorrowedOptionPathBuf
+	val keyGet: Ref<moq.RustOptionPath>
+	val peersGet: Ref<moq.RustOptionPath>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioListenForwardRefMut : MoqTokioListenForwardRef {
@@ -12936,7 +12787,7 @@ class RustlsDistinguishedName internal constructor(raw: Long, lent: Boolean = fa
 	override fun close()
 	override fun debug(): kotlin.String
 	companion object {
-		@kotlin.jvm.JvmStatic fun inSequence(bytes: rust2.std.Bytes): moq.RustlsDistinguishedName
+		@kotlin.jvm.JvmStatic fun inSequence(bytes: rust2.std.Arg<rust2.std.Bytes>): moq.RustlsDistinguishedName
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioWebsocketResolvedRef {
@@ -12959,17 +12810,13 @@ class MoqTokioWebsocketResolved internal constructor(raw: Long, lent: Boolean = 
 	override fun close()
 	override fun debug(): kotlin.String
 }
-class BorrowedListUIntArray internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.UIntArray>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.UIntArray
-}
-class BorrowedListIntArray internal constructor(ptr: Long, len: Long, node: Long, epoch: Long, lenders: kotlin.Array<kotlin.Any?> = emptyArray<kotlin.Any?>()) : Ref<kotlin.IntArray>(ptr, len, node, epoch, lenders) {
-	fun copy(): kotlin.IntArray
-}
+sealed interface RustVecU32
+sealed interface RustVecI32
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioUnixAllowRef {
 	fun clone(): MoqTokioUnixAllow
-	@get:kotlin.jvm.JvmName("getUidGet") val uidGet: BorrowedListUIntArray
-	@get:kotlin.jvm.JvmName("getGidGet") val gidGet: BorrowedListUIntArray
-	val pidGet: BorrowedListIntArray
+	val uidGet: Ref<moq.RustVecU32>
+	val gidGet: Ref<moq.RustVecU32>
+	val pidGet: Ref<moq.RustVecI32>
 	fun debug(): kotlin.String
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface MoqTokioUnixAllowRefMut : MoqTokioUnixAllowRef {
@@ -13145,7 +12992,7 @@ class Url internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 	fun partialCompareTo(other: moq.Url): kotlin.Int?
 	override fun compareTo(other: moq.Url): kotlin.Int
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Str): moq.Url
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Arg<rust2.std.Str>): moq.Url
 	}
 }
 @kotlin.Suppress("INAPPLICABLE_JVM_NAME") sealed interface JsonRef {
@@ -13157,7 +13004,7 @@ class BorrowedJsonMut internal constructor(ptr: Long, len: Long, node: Long, epo
 class Json internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, JsonRefMut {
 	override fun close()
 	companion object {
-		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Str): moq.Json
+		@kotlin.jvm.JvmStatic @kotlin.jvm.Throws(StringException::class) fun parse(input: rust2.std.Arg<rust2.std.Str>): moq.Json
 	}
 }
 class Instant internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable, rust2.std.HandleBearing, kotlin.Comparable<Instant> {
@@ -13219,6 +13066,11 @@ class RustlsCryptoProvider internal constructor(raw: Long, lent: Boolean = false
 	fun clone(): moq.RustlsCryptoProvider
 }
 interface TransportMetrics {}
+sealed interface RustSliceBytes {
+	companion object {
+		@kotlin.jvm.JvmStatic fun of(value: kotlin.collections.List<rust2.std.Bytes>): rust2.std.Arg<RustSliceBytes>
+	}
+}
 class ClockElapsedException(@get:kotlin.jvm.JvmName("getError-kotlin") val error: moq.ClockElapsed) : Exception() {
 	override val message: String
 	companion object {}
@@ -13317,8 +13169,8 @@ suspend fun clockSleep(duration: rust2.std.Duration)
 @kotlin.jvm.JvmName("clockSleepUntil-kotlin") suspend fun clockSleepUntil(at: moq.ClockInstant)
 @kotlin.jvm.Throws(ClockElapsedException::class) suspend fun <T> clockTimeout(duration: rust2.std.Duration, future: suspend () -> T): T
 @kotlin.jvm.JvmName("clockTimeoutAt-kotlin") @kotlin.jvm.Throws(ClockElapsedException::class) suspend fun <T> clockTimeoutAt(deadline: moq.ClockInstant, future: suspend () -> T): T
-fun pathEscape(content: rust2.std.Str): rust2.std.Str
-fun pathUnescape(segment: rust2.std.Str): rust2.std.Str
+fun pathEscape(content: Ref<Str>): rust2.std.Str
+fun pathUnescape(segment: Ref<Str>): rust2.std.Str
 val SERVERDEFAULTTIMEOUT: rust2.std.Duration
 @kotlin.jvm.Throws(DecodeErrorException::class) fun varintDecodeQuic(r: rust2.std.Mut<rust2.std.Bytes>): kotlin.ULong
 @kotlin.jvm.JvmName("varintEncodeQuic") @kotlin.jvm.Throws(EncodeErrorException::class) fun varintEncodeQuic(value: kotlin.ULong, w: rust2.std.Mut<rust2.std.Bytes>)
@@ -13332,24 +13184,245 @@ val HANGCONTAINERMAXAGE: rust2.std.Duration
 fun hangContainerTrackInfo(priority: kotlin.Byte): moq.TrackInfo
 val MUXCONTAINERDELAYMAX: rust2.std.Duration
 val MUXRATERETRY: rust2.std.Duration
-@kotlin.jvm.Throws(TokioTlsErrorException::class) fun tokioTlsParseFingerprint(value: rust2.std.Str): ArrayU8x32
+@kotlin.jvm.Throws(TokioTlsErrorException::class) fun tokioTlsParseFingerprint(value: rust2.std.Arg<rust2.std.Str>): ArrayU8x32
 fun tokioOriginSpawn(): moq.OriginProducer
 fun transportMemoryPair(config: moq.TransportMemoryConfig): kotlin.Pair<moq.TransportMemorySession, moq.TransportMemorySession>
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecAacConfig(init: rust2.std.Bytes): moq.HangCatalogAudioConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecAacConfig(init: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogAudioConfig
 val MUXCODECANNEXBSTARTCODE: rust2.std.Bytes
-@kotlin.jvm.JvmName("muxCodecAnnexbFromLengthPrefixed-kotlin") @kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbFromLengthPrefixed(payload: rust2.std.Bytes, lengthSize: rust2.std.USize, prefix: rust2.std.Bytes?): rust2.std.Bytes
-fun muxCodecAnnexbBuildPrefix(nals: kotlin.collections.List<rust2.std.Bytes>): rust2.std.Bytes
-@kotlin.jvm.JvmName("muxCodecAnnexbLengthPrefixedToAnnexb-kotlin") @kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbLengthPrefixedToAnnexb(data: rust2.std.Bytes, lengthSize: rust2.std.USize, out: rust2.std.Mut<rust2.std.Bytes>)
-@kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbAfterStartCode(b: rust2.std.Bytes): rust2.std.USize?
-fun muxCodecAnnexbFindStartCode(b: rust2.std.Bytes): kotlin.Pair<rust2.std.USize, rust2.std.USize>?
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecFlacConfig(init: rust2.std.Bytes): moq.HangCatalogAudioConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecH264Config(buf: rust2.std.Bytes): moq.HangCatalogVideoConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecH265Config(buf: rust2.std.Bytes): moq.HangCatalogVideoConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecMp3Config(init: rust2.std.Bytes): moq.HangCatalogAudioConfig
+@kotlin.jvm.JvmName("muxCodecAnnexbFromLengthPrefixed-kotlin") @kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbFromLengthPrefixed(payload: rust2.std.Arg<rust2.std.Bytes>, lengthSize: rust2.std.USize, prefix: rust2.std.Bytes?): rust2.std.Bytes
+fun muxCodecAnnexbBuildPrefix(nals: rust2.std.Arg<moq.RustSliceBytes>): rust2.std.Bytes
+@kotlin.jvm.JvmName("muxCodecAnnexbLengthPrefixedToAnnexb-kotlin") @kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbLengthPrefixedToAnnexb(data: rust2.std.Arg<rust2.std.Bytes>, lengthSize: rust2.std.USize, out: rust2.std.Mut<rust2.std.Bytes>)
+@kotlin.jvm.Throws(MuxCodecAnnexbErrorException::class) fun muxCodecAnnexbAfterStartCode(b: rust2.std.Arg<rust2.std.Bytes>): rust2.std.USize?
+fun muxCodecAnnexbFindStartCode(b: rust2.std.Arg<rust2.std.Bytes>): kotlin.Pair<rust2.std.USize, rust2.std.USize>?
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecFlacConfig(init: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogAudioConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecH264Config(buf: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogVideoConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecH265Config(buf: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogVideoConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecMp3Config(init: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogAudioConfig
 val MUXCODECOPUSWARMUP: rust2.std.Duration
-fun muxCodecOpusPacketSamples(packet: rust2.std.Bytes): kotlin.UInt?
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecOpusConfig(init: rust2.std.Bytes): moq.HangCatalogAudioConfig
-@kotlin.jvm.Throws(MuxErrorException::class) fun muxContainerMp4Repair(file: java.nio.channels.SeekableByteChannel, chapters: kotlin.collections.List<moq.MuxContainerMp4Chapter>): moq.MuxContainerMp4Finish?
+fun muxCodecOpusPacketSamples(packet: rust2.std.Arg<rust2.std.Bytes>): kotlin.UInt?
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxCodecOpusConfig(init: rust2.std.Arg<rust2.std.Bytes>): moq.HangCatalogAudioConfig
+@kotlin.jvm.Throws(MuxErrorException::class) fun muxContainerMp4Repair(file: java.nio.channels.SeekableByteChannel, chapters: rust2.std.Arg<kotlin.collections.List<moq.MuxContainerMp4Chapter>>): moq.MuxContainerMp4Finish?
+@kotlin.jvm.JvmName("copy_slice_mux_container_mp4_Chapter") fun Ref<kotlin.collections.List<moq.MuxContainerMp4Chapter>>.copy(): kotlin.collections.List<moq.MuxContainerMp4Chapter>
+@kotlin.jvm.JvmName("asRef_slice_mux_container_mp4_Chapter") fun kotlin.collections.List<moq.MuxContainerMp4Chapter>.asRef(): Ref<kotlin.collections.List<moq.MuxContainerMp4Chapter>>
+@kotlin.jvm.JvmName("copy_slice_bytes") fun Ref<moq.RustSliceBytes>.copy(): kotlin.collections.List<rust2.std.Bytes>
+@kotlin.jvm.JvmName("asRefSliceBytes") fun kotlin.collections.List<rust2.std.Bytes>.asRefSliceBytes(): Ref<moq.RustSliceBytes>
+@kotlin.jvm.JvmName("copy_vec_i32") fun Ref<moq.RustVecI32>.copy(): kotlin.IntArray
+@kotlin.jvm.JvmName("copy_vec_u32") fun Ref<moq.RustVecU32>.copy(): kotlin.UIntArray
+@kotlin.jvm.JvmName("copy_option_rustls_pki_types_Der") fun Ref<moq.RustOptionRustlsPkiTypesDer>.copy(): moq.RustlsPkiTypesDer?
+@kotlin.jvm.JvmName("copy_slice_socket_addr") fun Ref<kotlin.collections.List<rust2.std.SocketAddr>>.copy(): kotlin.collections.List<rust2.std.SocketAddr>
+@kotlin.jvm.JvmName("copy_option_moq_tokio_quic_ServerId") fun Ref<moq.RustOptionMoqTokioQuicServerId>.copy(): moq.MoqTokioQuicServerId?
+@kotlin.jvm.JvmName("copy_vec_rustls_pki_types_TrustAnchor") fun Ref<moq.RustVecRustlsPkiTypesTrustAnchor>.copy(): kotlin.collections.List<moq.RustlsPkiTypesTrustAnchor>
+@kotlin.jvm.JvmName("copy_vec_vec_u8") fun Ref<moq.RustVecVecU8>.copy(): kotlin.collections.List<rust2.std.Bytes>
+@kotlin.jvm.JvmName("copy_slice_moq_tokio_connect_Addr") fun Ref<kotlin.collections.List<moq.MoqTokioConnectAddr>>.copy(): kotlin.collections.List<moq.MoqTokioConnectAddr>
+@kotlin.jvm.JvmName("copy_map_tuple_u16_mux_container_ts_stats_Stream") fun Ref<moq.RustMapTupleU16MuxContainerTsStatsStream>.copy(): kotlin.collections.List<kotlin.Pair<kotlin.UShort, moq.MuxContainerTsStatsStream>>
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_stats_Release") fun Ref<moq.RustOptionMuxContainerTsStatsRelease>.copy(): moq.MuxContainerTsStatsRelease?
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_stats_Snapshot") fun Ref<moq.RustOptionMuxContainerTsStatsSnapshot>.copy(): moq.MuxContainerTsStatsSnapshot?
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_PesPacket") fun Ref<moq.RustOptionMuxContainerTsPesPacket>.copy(): moq.MuxContainerTsPesPacket?
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_Verbatim") fun Ref<moq.RustOptionMuxContainerTsVerbatim>.copy(): moq.MuxContainerTsVerbatim?
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_PassthroughTrack") fun Ref<moq.RustOptionMuxContainerTsPassthroughTrack>.copy(): moq.MuxContainerTsPassthroughTrack?
+@kotlin.jvm.JvmName("copy_map_tuple_u16_map_tuple_u8_mux_container_ts_SiEntry") fun Ref<moq.RustMapTupleU16MapTupleU8MuxContainerTsSiEntry>.copy(): kotlin.collections.List<kotlin.Pair<kotlin.UShort, kotlin.collections.List<kotlin.Pair<kotlin.UByte, moq.MuxContainerTsSiEntry>>>>
+@kotlin.jvm.JvmName("copy_option_mux_container_ts_Program") fun Ref<moq.RustOptionMuxContainerTsProgram>.copy(): moq.MuxContainerTsProgram?
+@kotlin.jvm.JvmName("copy_vec_mux_container_ts_Descriptor") fun Ref<moq.RustVecMuxContainerTsDescriptor>.copy(): kotlin.collections.List<moq.MuxContainerTsDescriptor>
+@kotlin.jvm.JvmName("copy_map_tuple_string_mux_container_ts_Track") fun Ref<moq.RustMapTupleStringMuxContainerTsTrack>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.MuxContainerTsTrack>>
+@kotlin.jvm.JvmName("copy_slice_mux_container_Frame") fun Ref<kotlin.collections.List<moq.MuxContainerFrame>>.copy(): kotlin.collections.List<moq.MuxContainerFrame>
+@kotlin.jvm.JvmName("asRef_slice_mux_container_Frame") fun kotlin.collections.List<moq.MuxContainerFrame>.asRef(): Ref<kotlin.collections.List<moq.MuxContainerFrame>>
+@kotlin.jvm.JvmName("copy_mux_container_Frame") fun Ref<moq.MuxContainerFrame>.copy(): moq.MuxContainerFrame
+fun moq.MuxContainerFrame.asRef(): Ref<moq.MuxContainerFrame>
+@kotlin.jvm.JvmName("copy_vec_bytes") fun Ref<moq.RustVecBytes>.copy(): kotlin.collections.List<rust2.std.Bytes>
+@kotlin.jvm.JvmName("copy_option_origin_Producer") fun Ref<moq.RustOptionOriginProducer>.copy(): moq.OriginProducer?
+@kotlin.jvm.JvmName("copy_option_origin_Consumer") fun Ref<moq.RustOptionOriginConsumer>.copy(): moq.OriginConsumer?
+@kotlin.jvm.JvmName("copy_option_tokio_tls_Serve") fun Ref<moq.RustOptionTokioTlsServe>.copy(): moq.TokioTlsServe?
+@kotlin.jvm.JvmName("copy_option_tokio_listen_Bind") fun Ref<moq.RustOptionTokioListenBind>.copy(): moq.TokioListenBind?
+@kotlin.jvm.JvmName("copy_vec_Version") fun Ref<moq.RustVecVersion>.copy(): kotlin.collections.List<moq.Version>
+@kotlin.jvm.JvmName("copy_vec_auth_Token") fun Ref<moq.RustVecAuthToken>.copy(): kotlin.collections.List<moq.AuthToken>
+@kotlin.jvm.JvmName("copy_option_Url") fun Ref<moq.RustOptionUrl>.copy(): moq.Url?
+@kotlin.jvm.JvmName("copy_slice_rustls_pki_types_CertificateDer") fun Ref<kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>>.copy(): kotlin.collections.List<moq.RustlsPkiTypesCertificateDer>
+@kotlin.jvm.JvmName("copy_option_path") fun Ref<moq.RustOptionPath>.copy(): rust2.std.PathBuf?
+@kotlin.jvm.JvmName("copy_option_tokio_tls_Identity") fun Ref<moq.RustOptionTokioTlsIdentity>.copy(): moq.TokioTlsIdentity?
+@kotlin.jvm.JvmName("copy_vec_string") fun Ref<moq.RustVecString>.copy(): kotlin.collections.List<rust2.std.Str>
+@kotlin.jvm.JvmName("copy_vec_path") fun Ref<moq.RustVecPath>.copy(): kotlin.collections.List<rust2.std.PathBuf>
+@kotlin.jvm.JvmName("copy_option_mux_catalog_Timebase_Ext") fun Ref<moq.RustOptionMuxCatalogTimebaseExt>.copy(): moq.MuxCatalogTimebaseExt?
+@kotlin.jvm.JvmName("copy_option_mux_catalog_Timebase_Extra") fun Ref<moq.RustOptionMuxCatalogTimebaseExtra>.copy(): moq.MuxCatalogTimebaseExtra?
+@kotlin.jvm.JvmName("copy_option_mux_catalog_Timebase") fun Ref<moq.RustOptionMuxCatalogTimebase>.copy(): moq.MuxCatalogTimebase?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_VideoCodec") fun Ref<moq.RustOptionHangCatalogVideoCodec>.copy(): moq.HangCatalogVideoCodec?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Stereo") fun Ref<moq.RustOptionHangCatalogStereo>.copy(): moq.HangCatalogStereo?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Projection") fun Ref<moq.RustOptionHangCatalogProjection>.copy(): moq.HangCatalogProjection?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Color") fun Ref<moq.RustOptionHangCatalogColor>.copy(): moq.HangCatalogColor?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Display") fun Ref<moq.RustOptionHangCatalogDisplay>.copy(): moq.HangCatalogDisplay?
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_VideoConfig") fun Ref<moq.RustMapTupleStringHangCatalogVideoConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogVideoConfig>>
+@kotlin.jvm.JvmName("copy_hang_catalog_TextRole") fun Ref<moq.HangCatalogTextRole>.copy(): moq.HangCatalogTextRole
+@kotlin.jvm.JvmName("copy_hang_catalog_TextFormat") fun Ref<moq.HangCatalogTextFormat>.copy(): moq.HangCatalogTextFormat
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_TextConfig") fun Ref<moq.RustMapTupleStringHangCatalogTextConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogTextConfig>>
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_JsonConfig") fun Ref<moq.RustMapTupleStringHangCatalogJsonConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogJsonConfig>>
+@kotlin.jvm.JvmName("copy_json_map_tuple_string_Json") fun Ref<moq.RustJsonMapTupleStringJson>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.Json>>
+@kotlin.jvm.JvmName("copy_hang_catalog_Mode") fun Ref<moq.HangCatalogMode>.copy(): moq.HangCatalogMode
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_BinaryConfig") fun Ref<moq.RustMapTupleStringHangCatalogBinaryConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogBinaryConfig>>
+@kotlin.jvm.JvmName("copy_option_bytes") fun Ref<moq.RustOptionBytes>.copy(): rust2.std.Bytes?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_AudioLayout") fun Ref<moq.RustOptionHangCatalogAudioLayout>.copy(): moq.HangCatalogAudioLayout?
+@kotlin.jvm.JvmName("copy_option_string") fun Ref<moq.RustOptionString>.copy(): rust2.std.Str?
+@kotlin.jvm.JvmName("copy_option_path_Relative") fun Ref<moq.RustOptionPathRelative>.copy(): moq.PathRelative?
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_AudioConfig") fun Ref<moq.RustMapTupleStringHangCatalogAudioConfig>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogAudioConfig>>
+@kotlin.jvm.JvmName("copy_map_tuple_string_u64") fun Ref<moq.RustMapTupleStringU64>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, kotlin.ULong>>
+@kotlin.jvm.JvmName("copy_vec_hang_health_Evidence") fun Ref<moq.RustVecHangHealthEvidence>.copy(): kotlin.collections.List<moq.HangHealthEvidence>
+@kotlin.jvm.JvmName("copy_option_hang_echo_Arrival") fun Ref<moq.RustOptionHangEchoArrival>.copy(): moq.HangEchoArrival?
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_echo_Rendition") fun Ref<moq.RustMapTupleStringHangEchoRendition>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangEchoRendition>>
+@kotlin.jvm.JvmName("copy_string") fun Ref<moq.RustString>.copy(): rust2.std.Str
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_stats_Rendition") fun Ref<moq.RustMapTupleStringHangStatsRendition>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangStatsRendition>>
+@kotlin.jvm.JvmName("copy_vec_track_Range") fun Ref<moq.RustVecTrackRange>.copy(): kotlin.collections.List<moq.TrackRange>
+@kotlin.jvm.JvmName("copy_option_Identity") fun Ref<moq.RustOptionIdentity>.copy(): moq.Identity?
+@kotlin.jvm.JvmName("copy_vec_stats_SessionEntry") fun Ref<moq.RustVecStatsSessionEntry>.copy(): kotlin.collections.List<moq.StatsSessionEntry>
+@kotlin.jvm.JvmName("copy_vec_stats_TrafficEntry") fun Ref<moq.RustVecStatsTrafficEntry>.copy(): kotlin.collections.List<moq.StatsTrafficEntry>
+@kotlin.jvm.JvmName("copy_setup_Token") fun Ref<moq.SetupToken>.copy(): moq.SetupToken
+@kotlin.jvm.JvmName("copy_option_bandwidth_Limit") fun Ref<moq.RustOptionBandwidthLimit>.copy(): moq.BandwidthLimit?
+@kotlin.jvm.JvmName("copy_map_tuple_string_hang_catalog_Include") fun Ref<moq.RustMapTupleStringHangCatalogInclude>.copy(): kotlin.collections.List<kotlin.Pair<rust2.std.Str, moq.HangCatalogInclude>>
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Echo") fun Ref<moq.RustOptionHangCatalogEcho>.copy(): moq.HangCatalogEcho?
+@kotlin.jvm.JvmName("copy_option_hang_catalog_Stats") fun Ref<moq.RustOptionHangCatalogStats>.copy(): moq.HangCatalogStats?
+@kotlin.jvm.JvmName("copy_mux_container_fmp4_Chunk") fun Ref<moq.MuxContainerFmp4Chunk>.copy(): moq.MuxContainerFmp4Chunk
+fun moq.MuxContainerFmp4Chunk.asRef(): Ref<moq.MuxContainerFmp4Chunk>
+@kotlin.jvm.JvmName("mux_container_fmp4_Chunk_data") fun Ref<moq.MuxContainerFmp4Chunk>.data(): BorrowedBytes
+@kotlin.jvm.JvmName("copy_tokio_listen_Bind") fun Ref<moq.TokioListenBind>.copy(): moq.TokioListenBind
+fun moq.TokioListenBind.asRef(): Ref<moq.TokioListenBind>
+@kotlin.jvm.JvmName("tokio_listen_Bind_resolve") @kotlin.jvm.Throws(IoErrorException::class) fun Ref<moq.TokioListenBind>.resolve(): rust2.std.SocketAddr
+@kotlin.jvm.JvmName("copy_hang_catalog_VideoCodec") fun Ref<moq.HangCatalogVideoCodec>.copy(): moq.HangCatalogVideoCodec
+fun moq.HangCatalogVideoCodec.asRef(): Ref<moq.HangCatalogVideoCodec>
+@kotlin.jvm.JvmName("hang_catalog_VideoCodec_kind") fun Ref<moq.HangCatalogVideoCodec>.kind(): moq.HangCatalogVideoCodecKind
+@kotlin.jvm.JvmName("copy_hang_catalog_AudioCodec") fun Ref<moq.HangCatalogAudioCodec>.copy(): moq.HangCatalogAudioCodec
+fun moq.HangCatalogAudioCodec.asRef(): Ref<moq.HangCatalogAudioCodec>
+@kotlin.jvm.JvmName("hang_catalog_AudioCodec_kind") fun Ref<moq.HangCatalogAudioCodec>.kind(): moq.HangCatalogAudioCodecKind
+@kotlin.jvm.JvmName("copy_StreamError") fun Ref<moq.StreamError>.copy(): moq.StreamError
+fun moq.StreamError.asRef(): Ref<moq.StreamError>
+@kotlin.jvm.JvmName("StreamError_toCode") fun Ref<moq.StreamError>.toCode(): kotlin.UInt
+@kotlin.jvm.JvmName("copy_SessionError") fun Ref<moq.SessionError>.copy(): moq.SessionError
+fun moq.SessionError.asRef(): Ref<moq.SessionError>
+@kotlin.jvm.JvmName("SessionError_toCode") fun Ref<moq.SessionError>.toCode(): kotlin.UInt
+@kotlin.jvm.JvmName("copy_mux_codec_opus_Mapping") fun Ref<moq.MuxCodecOpusMapping>.copy(): moq.MuxCodecOpusMapping
+fun moq.MuxCodecOpusMapping.asRef(): Ref<moq.MuxCodecOpusMapping>
+@kotlin.jvm.JvmName("mux_codec_opus_Mapping_table") fun Ref<moq.MuxCodecOpusMapping>.table(): BorrowedBytes
+@kotlin.jvm.JvmName("copy_mux_codec_flac_Config") fun Ref<moq.MuxCodecFlacConfig>.copy(): moq.MuxCodecFlacConfig
+fun moq.MuxCodecFlacConfig.asRef(): Ref<moq.MuxCodecFlacConfig>
+@kotlin.jvm.JvmName("mux_codec_flac_Config_encodeStreamInfo") fun Ref<moq.MuxCodecFlacConfig>.encodeStreamInfo(): rust2.std.Bytes
+@kotlin.jvm.JvmName("mux_codec_flac_Config_description") fun Ref<moq.MuxCodecFlacConfig>.description(): rust2.std.Bytes
+@kotlin.jvm.JvmName("copy_hang_container_Frame") fun Ref<moq.HangContainerFrame>.copy(): moq.HangContainerFrame
+fun moq.HangContainerFrame.asRef(): Ref<moq.HangContainerFrame>
+@kotlin.jvm.JvmName("hang_container_Frame_encode") @kotlin.jvm.Throws(HangErrorException::class) fun Ref<moq.HangContainerFrame>.encode(buf: rust2.std.Mut<rust2.std.Bytes>)
+@kotlin.jvm.JvmName("hang_container_Frame_writeTo") @kotlin.jvm.Throws(HangErrorException::class) fun Ref<moq.HangContainerFrame>.writeTo(group: moq.GroupProducerRefMut)
+@kotlin.jvm.JvmName("copy_hang_catalog_Priorities-kotlin") fun Ref<moq.HangCatalogPriorities>.copy(): moq.HangCatalogPriorities
+@kotlin.jvm.JvmName("asMut_hang_catalog_Priorities-kotlin") fun moq.HangCatalogPriorities.asMut(): RefMut<moq.HangCatalogPriorities>
+@kotlin.jvm.JvmName("hang_catalog_Priorities_catalogSet") fun RefMut<moq.HangCatalogPriorities>.catalogSet(value: kotlin.Byte)
+@kotlin.jvm.JvmName("hang_catalog_Priorities_textSet") fun RefMut<moq.HangCatalogPriorities>.textSet(value: kotlin.Byte)
+@kotlin.jvm.JvmName("hang_catalog_Priorities_audioSet") fun RefMut<moq.HangCatalogPriorities>.audioSet(value: kotlin.Byte)
+@kotlin.jvm.JvmName("hang_catalog_Priorities_videoSet") fun RefMut<moq.HangCatalogPriorities>.videoSet(value: kotlin.Byte)
+@kotlin.jvm.JvmName("copy_track_Position") fun Ref<moq.TrackPosition>.copy(): moq.TrackPosition
+fun moq.TrackPosition.asMut(): RefMut<moq.TrackPosition>
+@kotlin.jvm.JvmName("track_Position_groupSet") fun RefMut<moq.TrackPosition>.groupSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("track_Position_frameSet") fun RefMut<moq.TrackPosition>.frameSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("copy_transport_Limits") fun Ref<moq.TransportLimits>.copy(): moq.TransportLimits
+fun moq.TransportLimits.asMut(): RefMut<moq.TransportLimits>
+@kotlin.jvm.JvmName("transport_Limits_receiveWindowSet") fun RefMut<moq.TransportLimits>.receiveWindowSet(value: rust2.std.NonZeroU64?)
+@kotlin.jvm.JvmName("copy_transport_ReceiveWindow") fun Ref<moq.TransportReceiveWindow>.copy(): moq.TransportReceiveWindow
+fun moq.TransportReceiveWindow.asMut(): RefMut<moq.TransportReceiveWindow>
+@kotlin.jvm.JvmName("transport_ReceiveWindow_connectionSet") fun RefMut<moq.TransportReceiveWindow>.connectionSet(value: rust2.std.NonZeroU64?)
+@kotlin.jvm.JvmName("transport_ReceiveWindow_streamSet") fun RefMut<moq.TransportReceiveWindow>.streamSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("copy_stats_Withdrawals") fun Ref<moq.StatsWithdrawals>.copy(): moq.StatsWithdrawals
+fun moq.StatsWithdrawals.asMut(): RefMut<moq.StatsWithdrawals>
+@kotlin.jvm.JvmName("stats_Withdrawals_deadSet") fun RefMut<moq.StatsWithdrawals>.deadSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Withdrawals_drainSet") fun RefMut<moq.StatsWithdrawals>.drainSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Withdrawals_add") fun RefMut<moq.StatsWithdrawals>.add(other: moq.StatsWithdrawals)
+@kotlin.jvm.JvmName("copy_stats_Routes") fun Ref<moq.StatsRoutes>.copy(): moq.StatsRoutes
+fun moq.StatsRoutes.asMut(): RefMut<moq.StatsRoutes>
+@kotlin.jvm.JvmName("stats_Routes_changedSet") fun RefMut<moq.StatsRoutes>.changedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Routes_rewrittenSet") fun RefMut<moq.StatsRoutes>.rewrittenSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Routes_sentSet") fun RefMut<moq.StatsRoutes>.sentSet(value: moq.StatsWithdrawals)
+@kotlin.jvm.JvmName("stats_Routes_receivedSet") fun RefMut<moq.StatsRoutes>.receivedSet(value: moq.StatsWithdrawals)
+@kotlin.jvm.JvmName("stats_Routes_refusedSet") fun RefMut<moq.StatsRoutes>.refusedSet(value: moq.StatsRouteRefusals)
+@kotlin.jvm.JvmName("stats_Routes_closedSet") fun RefMut<moq.StatsRoutes>.closedSet(value: moq.StatsRouteCloses)
+@kotlin.jvm.JvmName("stats_Routes_add") fun RefMut<moq.StatsRoutes>.add(other: moq.StatsRoutes)
+@kotlin.jvm.JvmName("copy_stats_RouteRefusals") fun Ref<moq.StatsRouteRefusals>.copy(): moq.StatsRouteRefusals
+fun moq.StatsRouteRefusals.asMut(): RefMut<moq.StatsRouteRefusals>
+@kotlin.jvm.JvmName("stats_RouteRefusals_pathSet") fun RefMut<moq.StatsRouteRefusals>.pathSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteRefusals_scopeSet") fun RefMut<moq.StatsRouteRefusals>.scopeSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteRefusals_loopedSet") fun RefMut<moq.StatsRouteRefusals>.loopedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteRefusals_add") fun RefMut<moq.StatsRouteRefusals>.add(other: moq.StatsRouteRefusals)
+@kotlin.jvm.JvmName("copy_stats_RouteCloses") fun Ref<moq.StatsRouteCloses>.copy(): moq.StatsRouteCloses
+fun moq.StatsRouteCloses.asMut(): RefMut<moq.StatsRouteCloses>
+@kotlin.jvm.JvmName("stats_RouteCloses_stalledSet") fun RefMut<moq.StatsRouteCloses>.stalledSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_overrunSet") fun RefMut<moq.StatsRouteCloses>.overrunSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_malformedSet") fun RefMut<moq.StatsRouteCloses>.malformedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_roleSet") fun RefMut<moq.StatsRouteCloses>.roleSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_unaskedSet") fun RefMut<moq.StatsRouteCloses>.unaskedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_otherSet") fun RefMut<moq.StatsRouteCloses>.otherSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_RouteCloses_add") fun RefMut<moq.StatsRouteCloses>.add(other: moq.StatsRouteCloses)
+@kotlin.jvm.JvmName("copy_stats_Refusals") fun Ref<moq.StatsRefusals>.copy(): moq.StatsRefusals
+fun moq.StatsRefusals.asMut(): RefMut<moq.StatsRefusals>
+@kotlin.jvm.JvmName("stats_Refusals_refusedSet") fun RefMut<moq.StatsRefusals>.refusedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_unavailableSet") fun RefMut<moq.StatsRefusals>.unavailableSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_requestSet") fun RefMut<moq.StatsRefusals>.requestSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_forbiddenSet") fun RefMut<moq.StatsRefusals>.forbiddenSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_membershipSet") fun RefMut<moq.StatsRefusals>.membershipSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_expiredSet") fun RefMut<moq.StatsRefusals>.expiredSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Refusals_add") fun RefMut<moq.StatsRefusals>.add(other: moq.StatsRefusals)
+@kotlin.jvm.JvmName("copy_stats_Failures") fun Ref<moq.StatsFailures>.copy(): moq.StatsFailures
+fun moq.StatsFailures.asMut(): RefMut<moq.StatsFailures>
+@kotlin.jvm.JvmName("stats_Failures_idleTimeoutSet") fun RefMut<moq.StatsFailures>.idleTimeoutSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Failures_transportSet") fun RefMut<moq.StatsFailures>.transportSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Failures_applicationSet") fun RefMut<moq.StatsFailures>.applicationSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Failures_expiredSet") fun RefMut<moq.StatsFailures>.expiredSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Failures_add") fun RefMut<moq.StatsFailures>.add(other: moq.StatsFailures)
+@kotlin.jvm.JvmName("copy_stats_Totals") fun Ref<moq.StatsTotals>.copy(): moq.StatsTotals
+fun moq.StatsTotals.asMut(): RefMut<moq.StatsTotals>
+@kotlin.jvm.JvmName("stats_Totals_txSet") fun RefMut<moq.StatsTotals>.txSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Totals_rxSet") fun RefMut<moq.StatsTotals>.rxSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Totals_txMessagesSet") fun RefMut<moq.StatsTotals>.txMessagesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Totals_rxMessagesSet") fun RefMut<moq.StatsTotals>.rxMessagesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("copy_stats_Activity") fun Ref<moq.StatsActivity>.copy(): moq.StatsActivity
+fun moq.StatsActivity.asMut(): RefMut<moq.StatsActivity>
+@kotlin.jvm.JvmName("stats_Activity_idleSet") fun RefMut<moq.StatsActivity>.idleSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Activity_activeSet") fun RefMut<moq.StatsActivity>.activeSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("copy_stats_Presence") fun Ref<moq.StatsPresence>.copy(): moq.StatsPresence
+fun moq.StatsPresence.asMut(): RefMut<moq.StatsPresence>
+@kotlin.jvm.JvmName("stats_Presence_sessionsRefusedSet") fun RefMut<moq.StatsPresence>.sessionsRefusedSet(value: moq.StatsRefusals)
+@kotlin.jvm.JvmName("stats_Presence_sessionsFailedSet") fun RefMut<moq.StatsPresence>.sessionsFailedSet(value: moq.StatsFailures)
+@kotlin.jvm.JvmName("stats_Presence_requestsSet") fun RefMut<moq.StatsPresence>.requestsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_sessionsStartedSet") fun RefMut<moq.StatsPresence>.sessionsStartedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_sessionsEndedSet") fun RefMut<moq.StatsPresence>.sessionsEndedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_sentBytesSet") fun RefMut<moq.StatsPresence>.sentBytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_receivedBytesSet") fun RefMut<moq.StatsPresence>.receivedBytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_announcesPeakSet") fun RefMut<moq.StatsPresence>.announcesPeakSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_subscriptionsPeakSet") fun RefMut<moq.StatsPresence>.subscriptionsPeakSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_wireTxSet") fun RefMut<moq.StatsPresence>.wireTxSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_wireRxSet") fun RefMut<moq.StatsPresence>.wireRxSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_wireLostSet") fun RefMut<moq.StatsPresence>.wireLostSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_creditStallsSet") fun RefMut<moq.StatsPresence>.creditStallsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_creditStalledUsSet") fun RefMut<moq.StatsPresence>.creditStalledUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_creditHeldReadersUsSet") fun RefMut<moq.StatsPresence>.creditHeldReadersUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_creditHeldEvictedUsSet") fun RefMut<moq.StatsPresence>.creditHeldEvictedUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_cwndBlockedUsSet") fun RefMut<moq.StatsPresence>.cwndBlockedUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_pacingBlockedUsSet") fun RefMut<moq.StatsPresence>.pacingBlockedUsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Presence_routesSet") fun RefMut<moq.StatsPresence>.routesSet(value: moq.StatsRoutes)
+@kotlin.jvm.JvmName("stats_Presence_rebaseWire") fun RefMut<moq.StatsPresence>.rebaseWire(start: moq.StatsPresence)
+@kotlin.jvm.JvmName("stats_Presence_add") fun RefMut<moq.StatsPresence>.add(other: moq.StatsPresence)
+@kotlin.jvm.JvmName("copy_stats_Traffic") fun Ref<moq.StatsTraffic>.copy(): moq.StatsTraffic
+fun moq.StatsTraffic.asMut(): RefMut<moq.StatsTraffic>
+@kotlin.jvm.JvmName("stats_Traffic_announcesStartedSet") fun RefMut<moq.StatsTraffic>.announcesStartedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_announcesEndedSet") fun RefMut<moq.StatsTraffic>.announcesEndedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_announcedBytesSet") fun RefMut<moq.StatsTraffic>.announcedBytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_broadcastsStartedSet") fun RefMut<moq.StatsTraffic>.broadcastsStartedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_broadcastsEndedSet") fun RefMut<moq.StatsTraffic>.broadcastsEndedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_subscriptionsStartedSet") fun RefMut<moq.StatsTraffic>.subscriptionsStartedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_subscriptionsEndedSet") fun RefMut<moq.StatsTraffic>.subscriptionsEndedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_fetchesSet") fun RefMut<moq.StatsTraffic>.fetchesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_bytesSet") fun RefMut<moq.StatsTraffic>.bytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_framesSet") fun RefMut<moq.StatsTraffic>.framesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_groupsSet") fun RefMut<moq.StatsTraffic>.groupsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_datagramsSet") fun RefMut<moq.StatsTraffic>.datagramsSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_inflatedSet") fun RefMut<moq.StatsTraffic>.inflatedSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Traffic_staleSet") fun RefMut<moq.StatsTraffic>.staleSet(value: moq.StatsContent)
+@kotlin.jvm.JvmName("stats_Traffic_add") fun RefMut<moq.StatsTraffic>.add(other: moq.StatsTraffic)
+@kotlin.jvm.JvmName("copy_stats_Content") fun Ref<moq.StatsContent>.copy(): moq.StatsContent
+fun moq.StatsContent.asMut(): RefMut<moq.StatsContent>
+@kotlin.jvm.JvmName("stats_Content_bytesSet") fun RefMut<moq.StatsContent>.bytesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Content_framesSet") fun RefMut<moq.StatsContent>.framesSet(value: kotlin.ULong)
+@kotlin.jvm.JvmName("stats_Content_groupsSet") fun RefMut<moq.StatsContent>.groupsSet(value: kotlin.ULong)
 interface StartSeekable {
 	fun seekStart(offset: ULong): ULong
 	interface Java {
@@ -13369,7 +13442,16 @@ fun interface Waker {
 	fun wake()
 }
 class Mut<T>(var value: T)
-class Bytes private constructor(private val array: ByteArray?, private val direct: java.nio.ByteBuffer?, private val lent: Lent?, private val offset: Int, val size: Int) {
+interface Arg<out T> {
+	companion object {
+		@kotlin.jvm.JvmStatic fun <T> of(value: T): Arg<T>
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("ofUnsigned") fun of(value: UShortArray): Arg<UShortArray>
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("ofUnsigned") fun of(value: UIntArray): Arg<UIntArray>
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("ofUnsigned") fun of(value: ULongArray): Arg<ULongArray>
+	}
+}
+@RuntimeApi @kotlin.jvm.JvmSynthetic @kotlin.Suppress("UNCHECKED_CAST") fun <T> viewed(arg: Arg<T>): T
+class Bytes private constructor(private val array: ByteArray?, private val direct: java.nio.ByteBuffer?, private val lent: Lent?, private val offset: Int, val size: Int) : Arg<Bytes> {
 	constructor(bytes: ByteArray)
 	constructor(buffer: java.nio.ByteBuffer)
 	operator fun get(index: Int): Byte
@@ -13490,7 +13572,7 @@ class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(bytes: ByteArray): PathBuf
 	}
 }
-class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Comparable<Str> {
+class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Comparable<Str>, Arg<Str> {
 	@RuntimeApi @get:kotlin.jvm.JvmSynthetic val bytes: ByteArray
 	constructor(text: String)
 	constructor(utf8: ByteArray)
