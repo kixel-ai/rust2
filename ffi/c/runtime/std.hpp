@@ -83,9 +83,9 @@
 // A checked type's constructor from a constant, which the compiler runs, refusing an invalid
 // one. MSVC refuses valid ones too (C7595): before 14.51 any inside a braced list or an
 // aggregate (https://developercommunity.visualstudio.com/t/10188419), and in 14.52 one that
-// makes a `std::optional`. So there the constructor runs as any other does, and an invalid
-// value aborts as it is made.
-#if defined(_MSC_VER) && !defined(__clang__)
+// makes a `std::optional`, as GCC 13 does, lacking P2564. So there the constructor runs as any
+// other does, and an invalid value aborts as it is made.
+#if !defined(__clang__) && (defined(_MSC_VER) || (defined(__GNUC__) && __GNUC__ < 14))
 #define RUST2_FFI_CONSTEVAL constexpr
 #define RUST2_FFI_RUNTIME_LITERALS
 #else
@@ -835,7 +835,8 @@ constexpr bool well_formed(const char *text, ::std::size_t size, bool surrogates
 		// Eight bytes of ASCII at a time.
 		if (!::std::is_constant_evaluated()) {
 			::std::uint64_t word;
-			while (size - i >= sizeof word) {
+			// Never `size - i`, which GCC 13 warns may wrap, reading past a literal (-Warray-bounds).
+			while (size >= sizeof word && i <= size - sizeof word) {
 				::std::memcpy(&word, text + i, sizeof word);
 				if ((word & 0x8080808080808080u) != 0) {
 					break;

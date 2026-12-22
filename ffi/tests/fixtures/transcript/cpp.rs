@@ -1153,12 +1153,6 @@ impl Emitter<'_> {
 				// An argument converts to the optional its parameter takes, unless what it holds
 				// is optional too.
 				match (place, unref(inner_want).base()) {
-					// Nor a constant checked as it compiles, which GCC 13's `optional` forwards.
-					(Place::Arg, Type::Str | Type::String | Type::Path | Type::PathBuf | Type::NonZero(_))
-						if matches!(inner.kind, Kind::Str(_) | Kind::Int(_)) =>
-					{
-						self.value(inner, inner_want, Place::Element)
-					}
 					(Place::Arg, Type::Option(_)) | (Place::Own | Place::Element | Place::Read, _) => {
 						let v = self.value(inner, inner_want, Place::Element);
 						// An inner option, as the runtime's `option`.
