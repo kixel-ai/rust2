@@ -575,6 +575,88 @@ export declare function strRefMakeOwned(raw: RawRef, ops: RefOps, token: unknown
 export declare function refRead(v: unknown, ops: RefOps, tag?: string): RawRef | null | undefined;
 /** A binding runtime's only: whether `v` is a borrowed ref wrapper from any runtime instance. */
 export declare function isRef(v: unknown): boolean;
+/** A binding runtime's only: what a Node addon does for this library, to an object by its id. */
+export type AddonOps = {
+	/** Dispose the object, throwing while a call borrows it: again, it does nothing. */
+	close(id: number): void;
+	/** Drop what the object holds, which the collector found unreachable. */
+	free(id: number): void;
+	/** The byte at `i` of the lent buffer. */
+	at(id: number, i: number): number;
+	/** A copy of the lent buffer's bytes from `from` up to `to`. */
+	slice(id: number, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** An independent owner of the lent buffer. */
+	clone(id: number): Bytes;
+	/** A copy of the `len` bytes `at` bytes into what the reference `node` borrows. */
+	readBytes(node: number | bigint, at: number, len: number): Uint8Array<ArrayBuffer>;
+	/** Wake the waker. */
+	wake(id: number): void;
+	/** Take the `result` of the promise Rust awaits, or what rejected it. */
+	settle(id: number, rejected: boolean, result: unknown): void;
+	/** Cancel the pending call for `reason`. */
+	cancel(id: number, reason: unknown): void;
+	/** Take what the [Addon] function the addon called read. */
+	sink(...values: unknown[]): void;
+};
+/** A binding runtime's only: what this library does for one environment's Node addon. */
+export type Addon = {
+	/** A `Copy` value no caller reads, of the words `sealed` the addon signed. */
+	opaque(sealed: bigint): object;
+	/** A handle to the object `id`, which the collector frees too. */
+	handle(id: number): object;
+	/** A handle to the object `id`, which the addon closes itself. */
+	lent(id: number): object;
+	/** The id of `v`, an [opaque], [handle] or [lent] of this addon's, or none for any other value. */
+	id(v: unknown): number | bigint | undefined;
+	/** The `length` bytes the addon lends as `id`. */
+	bytes(id: number, length: number): Bytes;
+	/** Bytes copied out of the first `length` of `scratch`, which the addon writes again. */
+	copied(scratch: Uint8Array, length: number): Bytes;
+	/**
+	* What a call reads of the bytes `v`: the id the addon lent, else a `Uint8Array`, or none
+	* for what is neither. A closed `Bytes` throws.
+	*/
+	bytesArg(v: unknown): unknown;
+	/** What borrows as a `tag`, and what makes a reference to one. */
+	tagged(tag: string): readonly [Borrow, Refer];
+	/** The waker `id`, which stays open until disposed or collected. */
+	waker(id: number): Waker;
+	/** Settle `id` once `v` does. */
+	subscribe(v: PromiseLike<unknown>, id: number): void;
+	/** Register the pending call `id`. */
+	pend(call: Call<unknown>, id: number): void;
+	/** Stop the settled `call` listening to its signals. */
+	settled(call: Call<unknown>): void;
+	/** The [values] of the stream whose `next` takes `receiver`. */
+	stream(next: (receiver: unknown) => Call<unknown>, receiver: unknown, none: unknown, fallible: boolean): Stream<unknown>;
+	/**
+	* What makes each object of the fields `names`, in one call however many it has: as
+	* [opaque] makes one `how` marks 1, else as it is.
+	*/
+	maker(names: readonly string[], how: readonly number[]): (...values: unknown[]) => object;
+	/**
+	* What sinks the fields `names` of each object, read in order: as [id] reads one `how`
+	* marks 1, as [bytesArg] one it marks 2, else as it is.
+	*/
+	reader(names: readonly string[], how: readonly number[]): Read;
+	/** The `Ok` of every call that returns nothing. */
+	readonly done: Result<undefined, never>;
+};
+/**
+* Sinks the fields of `v`, then what `borrow`, if any, reads of `receiver`, which it reads
+* first.
+*/
+type Read = (v: Record<string, unknown>, borrow?: Borrow, receiver?: unknown) => void;
+/**
+* Reads `v` as a borrow: the id of a handle the addon made, the node of a reference it made,
+* `null` for another's reference, or none for any other value. It sinks the node, offset and
+* length of a reference to bytes instead.
+*/
+type Borrow = (v: unknown) => number | bigint | null | undefined;
+/** Makes the reference to what `node` borrows: owned, by its id, or a sealed one, which `keep` outlives. */
+type Refer = (node: number | bigint, len: number, length: number, keep: unknown) => object;
+/** A binding runtime's only: what this library does for the addon of `ops`. */
+export declare function addonMake(ops: AddonOps): Addon;
 /** A stream's items, as `for await` takes them, by a name no export's can hide. */
 export type Stream<T> = AsyncIterableIterator<T>;
 /**

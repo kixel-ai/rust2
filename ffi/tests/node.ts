@@ -167,6 +167,14 @@ async function threads(): Promise<void> {
 	acceptedCounter[Symbol.dispose]();
 	ok(api.onFirstThread(), "cancelling the accepted future releases its token");
 
+	// Rust holds only a waker of a call that awaits none of JavaScript's futures, and waking
+	// one runs no JavaScript, so calls still run on its thread.
+	using idle = Channel.new();
+	const receiving = Channel.recv(idle);
+	ok(api.onFirstThread(), "a pending call's waker leaves later calls on JavaScript's thread");
+	receiving.cancel();
+	await receiving.catch(() => {});
+
 	// The addon holds a plain call's handles before it converts the rest, which may run
 	// JavaScript: a getter of a `u64`'s limbs that disposes the receiver and makes another
 	// object leaves the call its own receiver, whose value was moved out, not the new one.

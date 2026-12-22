@@ -15,13 +15,27 @@ impl Gen<'_> {
 		format!("runtime::Kind{{name:{class:?},tag:{name:?},free:{stem}_free,drop:{drop}}}")
 	}
 	pub(super) fn borrow(&self, lent: &Lent, m: Mutability, v: &str) -> String {
+		wrap_ref(lent, &format!("cx.borrow({v},{})?", self.borrowing(lent, m)))
+	}
+
+	/// Borrow the receiver as the call reads the record after it: what does so, and the
+	/// receiver after.
+	pub(super) fn receive(&self, lent: &Lent, m: Mutability, v: &str) -> (String, String) {
+		(
+			format!("cx.receive({v},{});", self.borrowing(lent, m)),
+			wrap_ref(lent, "cx.receiver()?"),
+		)
+	}
+
+	/// The runtime's `Borrow` of `lent`.
+	fn borrowing(&self, lent: &Lent, m: Mutability) -> String {
 		let tag = self.ref_tag(lent);
 		let kind = match lent {
 			Lent::Object(i) => format!("Some({})", self.kind(*i)),
 			_ => "None".into(),
 		};
-		let raw = format!("cx.borrow({v}, {tag:?},{kind},{})?", m == Mutability::Mut);
-		wrap_ref(lent, &raw)
+		let exclusive = m == Mutability::Mut;
+		format!("runtime::Borrow{{tag:{tag:?},kind:{kind},exclusive:{exclusive}}}")
 	}
 	pub(super) fn view(&mut self, name: &str, lent: &Lent, t: &Type, v: &str) -> String {
 		let tag = self.ref_tag(lent);
@@ -89,8 +103,7 @@ impl Gen<'_> {
 					Type::Record(i) if abi.api.records[*i].opaque.is_some() => format!("cx.opaque::<{c}>(v)?"),
 					Type::Record(i) => {
 						let fields = &abi.api.records[*i].fields;
-						let init = self.fields_in(fields, field_names(fields));
-						format!("{c}{{{init}}}")
+						self.fields_in(fields, field_names(fields), |init| format!("{c}{{{init}}}"))
 					}
 					Type::Enum(i) => {
 						let en = &abi.api.enums[*i];
@@ -104,9 +117,10 @@ impl Gen<'_> {
 							} else if var.fields.is_empty() {
 								format!("{c}{{tag:{n},u:std::mem::zeroed()}}")
 							} else {
-								let init = self.fields_in(&var.fields, variant_fields(&var.fields));
 								let payload = abi::payload(&c, &var.name);
-								format!("{c}{{tag:{n},u:{c}_union{{v{n}:{payload}{{{init}}}}}}}")
+								self.fields_in(&var.fields, variant_fields(&var.fields), |init| {
+									format!("{c}{{tag:{n},u:{c}_union{{v{n}:{payload}{{{init}}}}}}}")
+								})
 							};
 							let _ = write!(
 								arms,
@@ -190,9 +204,9 @@ impl Gen<'_> {
 						} else {
 							Type::Int(*i)
 						};
-						let a = self.lower(&ty, "cx.get(v,c\"start\")?");
-						let b = self.lower(&ty, "cx.get(v,c\"end\")?");
-						format!("{c}{{start:{a},end:{b}}}")
+						let (a, b) = (self.lower(&ty, "a0"), self.lower(&ty, "a1"));
+						let shape = shape(["start", "end"], &[0, 0]);
+						format!("cx.fields(v,{shape},|[a0,a1]|Ok({c}{{start:{a},end:{b}}}))?")
 					}
 					Type::Bound(i) => format!("cx.bound(v,|x|Ok({}))?", self.lower(&Type::Int(*i), "x")),
 					_ => unreachable!("no Node input {t:?}"),
@@ -206,13 +220,44 @@ impl Gen<'_> {
 		}
 	}
 
-	fn fields_in(&mut self, fields: &[Field], names: Vec<String>) -> String {
-		fields
-			.iter()
-			.zip(names)
-			.enumerate()
-			.map(|(i, (field, name))| format!("f{i}: {},", self.lower(&field.ty, &format!("cx.get(v,c{name:?})?"))))
-			.collect()
+	/// Read the fields `names` of `v`, each converted into the C struct `make` writes.
+	fn fields_in(&mut self, fields: &[Field], names: Vec<String>, make: impl FnOnce(String) -> String) -> String {
+		let how: Vec<u8> = fields.iter().map(|field| self.how(&field.ty)).collect();
+		let mut init = String::new();
+		for (i, (field, how)) in fields.iter().zip(&how).enumerate() {
+			let value = match how {
+				0 => self.lower(&field.ty, &format!("a{i}")),
+				_ => self.lower_opened(&field.ty, &format!("a{i}")),
+			};
+			let _ = write!(init, "f{i}: {value},");
+		}
+		let args: Vec<String> = (0..fields.len()).map(|i| format!("a{i}")).collect();
+		format!(
+			"cx.fields(v,{},|[{}]|Ok({}))?",
+			shape(&names, &how),
+			args.join(","),
+			make(init)
+		)
+	}
+
+	/// How `@rust2/std` passes a field of type `t`, as its `reader` numbers it: opening an
+	/// object there saves a call of its own.
+	fn how(&self, t: &Type) -> u8 {
+		match t.base() {
+			Type::Object(_) => 1,
+			_ if self.opaque(t) => 1,
+			Type::Bytes | Type::Vec | Type::Slice => 2,
+			_ => 0,
+		}
+	}
+
+	/// [`Gen::lower`] of a field that `how` had `@rust2/std` open.
+	fn lower_opened(&self, t: &Type, v: &str) -> String {
+		match t.base() {
+			Type::Object(i) => format!("cx.opened_handle({v},{})?", self.kind(*i)),
+			t @ Type::Record(_) => format!("cx.opened_opaque::<{}>({v})?", rs(&self.abi.ty(t))),
+			_ => format!("cx.opened_bytes({v})?"),
+		}
 	}
 
 	pub(super) fn returned(&mut self, t: &Type, v: &str) -> String {
@@ -247,7 +292,7 @@ impl Gen<'_> {
 			Type::Str | Type::String => format!("cx.text({v},true)?"),
 			Type::Bytes => format!("cx.return_bytes({v})?"),
 			Type::Slice | Type::Vec => format!("cx.copy({v})?"),
-			Type::Path | Type::PathBuf => format!("cx.object(&[(c\"bytes\",cx.copy({v})?)])?"),
+			Type::Path | Type::PathBuf => format!("cx.object({},[cx.copy({v})?])?", shape(["bytes"], &[])),
 			Type::Array(_) => format!("cx.uint8(&{v}.items)?"),
 			Type::Waker => format!("cx.waker_value({v})?"),
 			Type::Payload => format!("cx.payload({v}.data)?"),
@@ -263,8 +308,8 @@ impl Gen<'_> {
 					Type::Record(i) if abi.api.records[*i].opaque.is_some() => "cx.make_opaque(v)?".into(),
 					Type::Record(i) => {
 						let fields = &abi.api.records[*i].fields;
-						let init = self.fields_out(fields, field_names(fields), "v");
-						format!("cx.object(&[{init}])?")
+						let (values, how) = self.fields_out(fields, "v");
+						format!("cx.object({},[{values}])?", shape(field_names(fields), &how))
 					}
 					Type::Enum(i) => {
 						let en = &abi.api.enums[*i];
@@ -277,9 +322,11 @@ impl Gen<'_> {
 							if en.plain() {
 								let _ = write!(arms, "{}=>{tag},", var.discriminant);
 							} else {
-								let fields =
-									self.fields_out(&var.fields, variant_fields(&var.fields), &format!("v.u.v{n}"));
-								let _ = write!(arms, "{n}=>cx.object(&[(c\"tag\",{tag}),{fields}])?,");
+								let (values, mut how) = self.fields_out(&var.fields, &format!("v.u.v{n}"));
+								how.insert(0, 0);
+								let names = std::iter::once("tag".to_owned()).chain(variant_fields(&var.fields));
+								let shape = shape(names, &how);
+								let _ = write!(arms, "{n}=>cx.object({shape},[{tag},{values}])?,");
 							}
 						}
 						let tag = if en.plain() { "v" } else { "v.tag" };
@@ -322,25 +369,22 @@ impl Gen<'_> {
 							} else {
 								(format!("!{value}.some"), format!("{value}.value"))
 							};
-							let lift = self.lift(x, &item);
-							format!(
-								"if {none}{{cx.cached(runtime::Key::None)}}else{{cx.std(runtime::Key::Some,&[{lift}])?}}"
-							)
+							let some = Self::wrap("Some", self.lift_field(x, &item));
+							format!("if {none}{{cx.cached(runtime::Key::None)}}else{{{some}}}")
 						} else {
 							self.lift(inner, value)
 						};
 						format!("if {test}{{{none}}}else{{{some}}}")
 					}
 					Type::Result(ok, err) => {
-						let yes = self.lift(ok, "v.value");
+						let yes = Self::wrap("Ok", self.lift_field(ok, "v.value"));
 						let no = if **err == Type::Unit {
-							"cx.unit_error()?".into()
+							("cx.unit_error()?".into(), 0)
 						} else {
-							self.lift(err, "v.error")
+							self.lift_field(err, "v.error")
 						};
-						format!(
-							"if v.ok{{cx.std(runtime::Key::Ok,&[{yes}])?}}else{{cx.std(runtime::Key::Err,&[{no}])?}}"
-						)
+						let no = Self::wrap("Err", no);
+						format!("if v.ok{{{yes}}}else{{{no}}}")
 					}
 					Type::List(_, item) => {
 						let free = abi::stem(&c);
@@ -361,11 +405,8 @@ impl Gen<'_> {
 						} else {
 							Type::Int(*i)
 						};
-						format!(
-							"cx.object(&[(c\"start\",{}),(c\"end\",{})])?",
-							self.lift(&ty, "v.start"),
-							self.lift(&ty, "v.end")
-						)
+						let (start, end) = (self.lift(&ty, "v.start"), self.lift(&ty, "v.end"));
+						format!("cx.object({},[{start},{end}])?", shape(["start", "end"], &[]))
 					}
 					Type::Bound(i) => format!("cx.bound_value(v.kind,{})?", self.lift(&Type::Int(*i), "v.value")),
 					_ => unreachable!("no Node output {t:?}"),
@@ -379,14 +420,54 @@ impl Gen<'_> {
 		}
 	}
 
-	fn fields_out(&mut self, fields: &[Field], names: Vec<String>, v: &str) -> String {
-		fields
-			.iter()
-			.zip(names)
-			.enumerate()
-			.map(|(i, (field, name))| format!("(c{name:?},{}),", self.lift(&field.ty, &format!("{v}.f{i}"))))
-			.collect()
+	/// The fields' values, and how `@rust2/std` makes each, as its `maker` numbers it.
+	fn fields_out(&mut self, fields: &[Field], v: &str) -> (String, Vec<u8>) {
+		let mut values = String::new();
+		let mut how = Vec::new();
+		for (i, field) in fields.iter().enumerate() {
+			let (value, made) = self.lift_field(&field.ty, &format!("{v}.f{i}"));
+			let _ = write!(values, "{value},");
+			how.push(made);
+		}
+		(values, how)
 	}
+
+	/// [`Gen::lift`] of a field, and how `@rust2/std` makes it: making an opaque value there
+	/// saves a call of its own.
+	pub(super) fn lift_field(&mut self, t: &Type, v: &str) -> (String, u8) {
+		if self.opaque(t) {
+			(format!("cx.sealed({v})?"), 1)
+		} else {
+			(self.lift(t, v), 0)
+		}
+	}
+
+	pub(super) fn opaque(&self, t: &Type) -> bool {
+		matches!(t.base(), Type::Record(i) if self.abi.api.records[*i].opaque.is_some())
+	}
+
+	/// The `Ok`, `Err` or `Some`, as `key` names it, of a `value` made as `how` says.
+	pub(super) fn wrap(key: &str, (value, how): (String, u8)) -> String {
+		if key == "Ok" && value == "cx.undefined()" {
+			return "cx.cached(runtime::Key::Done)".into();
+		}
+		if how == 0 {
+			return format!("cx.std(runtime::Key::{key},&[{value}])?");
+		}
+		let (names, tag): (&[_], _) = match key {
+			"Ok" => (&["ok", "value"], "cx.boolean(true),"),
+			"Err" => (&["ok", "error"], "cx.boolean(false),"),
+			_ => (&["value"], ""),
+		};
+		let mut hows = vec![0; names.len()];
+		hows[names.len() - 1] = how;
+		format!("cx.object({},[{tag}{value}])?", shape(names, &hows))
+	}
+}
+/// The runtime's `Shape` of an object's fields, read or built as `how` says.
+fn shape(names: impl IntoIterator<Item = impl AsRef<str>>, how: &[u8]) -> String {
+	let names: String = names.into_iter().map(|name| format!("c{:?},", name.as_ref())).collect();
+	format!("&runtime::Shape{{names:&[{names}],how:&{how:?}}}")
 }
 fn wrap_ref(lent: &Lent, raw: &str) -> String {
 	match lent {

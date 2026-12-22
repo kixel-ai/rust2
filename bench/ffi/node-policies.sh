@@ -47,22 +47,11 @@ cp -R "$dir/std/web" "$dir/node_modules/@rust2/std"
 } >"$dir/run.mts"
 src="$dir/out/src/node/rt.rs"
 cp "$src" "$dir/original"
-for variant in named cached; do
-    for limit in 0 1048576; do
-        sed "s/b.len <= 64/b.len <= $limit/" "$dir/original" >"$src"
-        if [[ $variant == cached ]]; then
-            # Baseline Node-API cannot reference strings directly. Keep the three
-            # property names on a rooted array and use napi_set_property.
-            sed -i '
-                /^helpers! {/a\            Keys,
-                /cx.put(Key::Snapshot,/i\            cx.put(Key::Keys, cx.array(\&[cx.str("timestamp"), cx.str("payload"), cx.str("created")])?);
-                /pub fn set(\&self, v: Value, k: \&CStr, x: Value)/a\        if let Some(i) = [c"timestamp", c"payload", c"created"].iter().position(|name| *name == k) {\n            let key = self.at(self.cached(Key::Keys), i as u32)?;\n            return self.status(unsafe { (api().set_property)(self.env, v, key, x) });\n        }
-            ' "$src"
-            grep -q 'self.cached(Key::Keys)' "$src"
-        fi
-        cargo build --quiet --manifest-path "$dir/out/Cargo.toml" --features node --release --target-dir "$dir/build"
-        cp "$dir/build/release/libfields.so" "$dir/out/node/fields.node"
-        echo "$variant limit=$limit"
-        node "$dir/run.mts" "$limit"
-    done
+for limit in 0 1048576; do
+    sed "s/^const COPIED: usize = 64;/const COPIED: usize = $limit;/" "$dir/original" >"$src"
+    grep -q "^const COPIED: usize = $limit;" "$src"
+    cargo build --quiet --manifest-path "$dir/out/Cargo.toml" --features node --release --target-dir "$dir/build"
+    cp "$dir/build/release/libfields.so" "$dir/out/node/fields.node"
+    echo "limit=$limit"
+    node "$dir/run.mts" "$limit"
 done

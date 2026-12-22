@@ -2547,13 +2547,21 @@ per environment. The contract covers the generated modules, the
 
 - **Calls** use native functions exported directly by the addon. They convert arguments
   to the checked C functions' native types, including records, collections, callbacks
-  and futures. Returned records are ordinary eager JavaScript objects. Owned objects
-  use `napi_wrap`. The addon verifies each wrapper against its environment and Rust
-  type, holds the allocation through the call and checks for disposal after reentrant
-  argument conversion. A borrowed box carries its lender and the four words of the
-  checked Rust reference. Explicit disposal and garbage collection release each
-  allocation once. A 64-bit integer crosses as a number while it is a safe integer,
-  otherwise as `std.u64`'s or `std.i64`'s limbs.
+  and futures. Returned records are ordinary eager JavaScript objects. A 64-bit integer
+  crosses as a number while it is a safe integer, otherwise as `std.u64`'s or `std.i64`'s
+  limbs.
+- **Objects** hold only an id, in a private field of an `@rust2/std` class, as
+  `napi_wrap` and its finalizer cost more than the rest of a call. The addon keeps what
+  each id stands for in its environment's table, checks its type, holds it through the
+  call and checks for disposal after reentrant argument conversion. A record argument's
+  getters run before the call refuses a wrong or disposed receiver. No id is reused, so a
+  disposed one finds nothing. An opaque `Copy` value or a reference lent by another object
+  owns nothing, so it holds its own words instead, signed with the environment's key: the
+  addon takes back only what it signed, whatever `@rust2/std` it was given. A dropped
+  object is freed once the garbage collector finds it. The latest 64 register for that
+  only as later ones push them out, or a collection runs, since disposing one first costs
+  less. Explicit disposal and garbage collection release each
+  allocation once.
 - **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and
   `std.i64`, as each target Node serves is 64-bit; a constant only some of its targets have
   fails the export. A function only some targets have
@@ -2564,7 +2572,8 @@ per environment. The contract covers the generated modules, the
   waker, or reader from any. Such a call from another thread waits in a queue:
   the event loop runs it, through a thread-safe function, and so does a call from
   JavaScript waiting in Rust, which runs on a worker thread while JavaScript holds a token
-  Rust may call from another thread. The worker acts as JavaScript's thread for the
+  Rust may call from another thread, but not a pending call's waker, whose wake only queues
+  a poll. The worker acts as JavaScript's thread for the
   handles it borrows, and JavaScript's thread acts as another meanwhile but in a call the
   worker waits on, so no two running threads share an identity. A call into Rust that a
   call into JavaScript from another thread makes runs on that thread, as a Rust callback's

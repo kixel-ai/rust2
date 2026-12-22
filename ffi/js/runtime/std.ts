@@ -407,6 +407,7 @@ const minting: unique symbol = Symbol("minting");
 let bytesMade: (lender: Lender | undefined, lent: unknown, length: number, copy: Uint8Array | undefined) => Bytes;
 let bytesArgOf: (b: Bytes, lender: Lender, hold: boolean) => unknown;
 let bytesReleaser: (b: Bytes, lender: Lender) => void;
+let bytesOpenOf: (v: unknown, lender: Lender) => unknown;
 let bytesIsClosed: (b: Bytes) => boolean;
 let bytesLentOf: (b: Bytes) => boolean;
 let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
@@ -534,6 +535,13 @@ export class Bytes {
 			}
 			if (hold) b.#h++;
 			return b.#lent;
+		};
+		bytesOpenOf = (v, lender) => {
+			if (!isObject(v) || !(#h in v)) return undefined;
+			const b = v as Bytes;
+			if (b.#closed) throw new Error("Bytes is closed");
+			if (b.#lender === undefined) return b.#copy;
+			return b.#lender === lender ? b.#lent : b.#sliced(0, b.#length);
 		};
 		bytesReleaser = (b, lender) => {
 			// Only the lender's runtime, and only a hold it took: the last one frees Rust's buffer.
@@ -1025,8 +1033,44 @@ export function statusError(n: number, what: string, holder?: string): Error {
 
 // Futures.
 
-// Each call's original cancellation, which rejects it with the reason it is given.
-const calls = new WeakMap<Promise<unknown>, (reason: unknown) => void>();
+/** Returns the object it is given, so a class extending it adds its private fields to that object. */
+class Existing {
+	constructor(object: object) {
+		return object;
+	}
+}
+
+/**
+ * What a binding keeps of a call, in the promise's own private fields: a `WeakMap` of every
+ * call costs ten times as much, and each collection walks it.
+ */
+class Registration extends Existing {
+	/** The original cancellation, which rejects the call with the reason it is given: [noop] of one made settled. */
+	readonly #cancel: (reason: unknown) => void;
+	/** What the call undoes as it settles, its signals' cancels: none once it has. */
+	#undos: (() => void)[] | undefined;
+
+	constructor(call: Promise<unknown>, cancel: (reason: unknown) => void) {
+		super(call);
+		this.#cancel = cancel;
+		this.#undos = cancel === noop ? undefined : [];
+	}
+
+	static cancelOf(call: Promise<unknown>): ((reason: unknown) => void) | undefined {
+		return isObject(call) && #cancel in call ? (call as unknown as Registration).#cancel : undefined;
+	}
+
+	static undosOf(call: Promise<unknown>): (() => void)[] | undefined {
+		return (call as unknown as Registration).#undos;
+	}
+
+	static settle(call: Promise<unknown>): void {
+		const registration = call as unknown as Registration;
+		const undos = registration.#undos;
+		registration.#undos = undefined;
+		if (undos !== undefined) for (const undo of undos) undo();
+	}
+}
 
 // Worklets may lack the signal APIs. Only withSignal needs the brand-checking getters.
 function signalMethods() {
@@ -1046,18 +1090,16 @@ let signalOps: ReturnType<typeof signalMethods> | undefined;
 // Each signal a pending call listens to: its one listener and the cancels it runs, so a signal
 // shared by many calls holds one listener, not one per call.
 const watched = new WeakMap<AbortSignal, { readonly cancels: Set<(reason: unknown) => void>; readonly abort: () => void }>();
-// What each pending call undoes as it settles: its signals' cancels.
-const unwatch = new WeakMap<Promise<unknown>, (() => void)[]>();
 
 function withSignal<T>(this: Call<T>, signal: AbortSignal): Call<T> {
-	const cancel = calls.get(this);
+	const cancel = Registration.cancelOf(this);
 	const { abortedOf, reasonOf, listen, unlisten } = (signalOps ??= signalMethods());
 	const aborted = abortedOf(signal);
 	if (cancel === undefined) throw new TypeError("withSignal is a std.Call's");
 	// A call ready or failed at its first poll has settled: nothing to cancel or listen for.
 	if (cancel === noop) return this;
 	// Settled already: the runtime ran its undos, so no listener is added after them.
-	const undos = unwatch.get(this);
+	const undos = Registration.undosOf(this);
 	if (undos === undefined) return this;
 	if (aborted) {
 		cancel(reasonOf(signal));
@@ -1092,7 +1134,7 @@ function noop(): void {}
 // Cancel `call` with `Cancelled` unless it settled.
 function cancelOf(call: Promise<unknown>, cancel: (reason: unknown) => void): () => void {
 	return () => {
-		if (unwatch.has(call)) cancel(new Cancelled());
+		if (Registration.undosOf(call) !== undefined) cancel(new Cancelled());
 	};
 }
 
@@ -1103,21 +1145,15 @@ function cancelOf(call: Promise<unknown>, cancel: (reason: unknown) => void): ()
  * however it settles, which stops it listening to its signals.
  */
 export function registerCall(call: Call<unknown>, cancel: (reason: unknown) => void): () => void {
-	call.cancel = cancelOf(call, cancel);
+	new Registration(call, cancel);
+	call.cancel = cancel === noop ? noop : cancelOf(call, cancel);
 	call.withSignal = withSignal;
-	calls.set(call, cancel);
-	if (cancel === noop) return noop;
-	unwatch.set(call, []);
-	return () => {
-		const undos = unwatch.get(call);
-		unwatch.delete(call);
-		if (undos !== undefined) for (const undo of undos) undo();
-	};
+	return cancel === noop ? noop : () => Registration.settle(call);
 }
 
 /** A binding runtime's only: a call's original cancellation, from any binding runtime. */
 export function callCancel(promise: Promise<unknown>): (() => void) | undefined {
-	const cancel = calls.get(promise);
+	const cancel = Registration.cancelOf(promise);
 	return cancel === undefined ? undefined : cancelOf(promise, cancel);
 }
 
@@ -1125,7 +1161,7 @@ export function callCancel(promise: Promise<unknown>): (() => void) | undefined 
 export function ready<T>(value: T): Call<T> {
 	const promise = Promise.resolve(value) as Call<T>;
 	// `value` itself, if it is a promise, whose own registration, if any, stays.
-	if (!calls.has(promise)) registerCall(promise, noop);
+	if (Registration.cancelOf(promise) === undefined) registerCall(promise, noop);
 	return promise;
 }
 
@@ -1537,6 +1573,325 @@ export function isRef(v: unknown): boolean {
 	return refIsBox(v);
 }
 
+// Node addons. An addon's object holds no native wrapper, whose private symbol and finalizer
+// cost more than the rest of a call: it is one of the classes below, holding in a private field
+// the id of what the addon keeps, which no caller reads or makes. An id is never handed out
+// twice, and the addon checks the type of what it finds by one, so a stale id finds nothing.
+
+/** A binding runtime's only: what a Node addon does for this library, to an object by its id. */
+export type AddonOps = {
+	/** Dispose the object, throwing while a call borrows it: again, it does nothing. */
+	close(id: number): void;
+	/** Drop what the object holds, which the collector found unreachable. */
+	free(id: number): void;
+	/** The byte at `i` of the lent buffer. */
+	at(id: number, i: number): number;
+	/** A copy of the lent buffer's bytes from `from` up to `to`. */
+	slice(id: number, from: number, to: number): Uint8Array<ArrayBuffer>;
+	/** An independent owner of the lent buffer. */
+	clone(id: number): Bytes;
+	/** A copy of the `len` bytes `at` bytes into what the reference `node` borrows. */
+	readBytes(node: number | bigint, at: number, len: number): Uint8Array<ArrayBuffer>;
+	/** Wake the waker. */
+	wake(id: number): void;
+	/** Take the `result` of the promise Rust awaits, or what rejected it. */
+	settle(id: number, rejected: boolean, result: unknown): void;
+	/** Cancel the pending call for `reason`. */
+	cancel(id: number, reason: unknown): void;
+	/** Take what the [Addon] function the addon called read. */
+	sink(...values: unknown[]): void;
+};
+
+/** A binding runtime's only: what this library does for one environment's Node addon. */
+export type Addon = {
+	/** A `Copy` value no caller reads, of the words `sealed` the addon signed. */
+	opaque(sealed: bigint): object;
+	/** A handle to the object `id`, which the collector frees too. */
+	handle(id: number): object;
+	/** A handle to the object `id`, which the addon closes itself. */
+	lent(id: number): object;
+	/** The id of `v`, an [opaque], [handle] or [lent] of this addon's, or none for any other value. */
+	id(v: unknown): number | bigint | undefined;
+	/** The `length` bytes the addon lends as `id`. */
+	bytes(id: number, length: number): Bytes;
+	/** Bytes copied out of the first `length` of `scratch`, which the addon writes again. */
+	copied(scratch: Uint8Array, length: number): Bytes;
+	/**
+	 * What a call reads of the bytes `v`: the id the addon lent, else a `Uint8Array`, or none
+	 * for what is neither. A closed `Bytes` throws.
+	 */
+	bytesArg(v: unknown): unknown;
+	/** What borrows as a `tag`, and what makes a reference to one. */
+	tagged(tag: string): readonly [Borrow, Refer];
+	/** The waker `id`, which stays open until disposed or collected. */
+	waker(id: number): Waker;
+	/** Settle `id` once `v` does. */
+	subscribe(v: PromiseLike<unknown>, id: number): void;
+	/** Register the pending call `id`. */
+	pend(call: Call<unknown>, id: number): void;
+	/** Stop the settled `call` listening to its signals. */
+	settled(call: Call<unknown>): void;
+	/** The [values] of the stream whose `next` takes `receiver`. */
+	stream(next: (receiver: unknown) => Call<unknown>, receiver: unknown, none: unknown, fallible: boolean): Stream<unknown>;
+	/**
+	 * What makes each object of the fields `names`, in one call however many it has: as
+	 * [opaque] makes one `how` marks 1, else as it is.
+	 */
+	maker(names: readonly string[], how: readonly number[]): (...values: unknown[]) => object;
+	/**
+	 * What sinks the fields `names` of each object, read in order: as [id] reads one `how`
+	 * marks 1, as [bytesArg] one it marks 2, else as it is.
+	 */
+	reader(names: readonly string[], how: readonly number[]): Read;
+	/** The `Ok` of every call that returns nothing. */
+	readonly done: Result<undefined, never>;
+};
+
+/**
+ * Sinks the fields of `v`, then what `borrow`, if any, reads of `receiver`, which it reads
+ * first.
+ */
+type Read = (v: Record<string, unknown>, borrow?: Borrow, receiver?: unknown) => void;
+
+/**
+ * Reads `v` as a borrow: the id of a handle the addon made, the node of a reference it made,
+ * `null` for another's reference, or none for any other value. It sinks the node, offset and
+ * length of a reference to bytes instead.
+ */
+type Borrow = (v: unknown) => number | bigint | null | undefined;
+
+/** Makes the reference to what `node` borrows: owned, by its id, or a sealed one, which `keep` outlives. */
+type Refer = (node: number | bigint, len: number, length: number, keep: unknown) => object;
+
+/**
+ * How many of the latest objects made the registry has yet to watch: one disposed by then
+ * never registers, which costs more than the rest of making and disposing it. One pushed out
+ * by a later object registers, so this bounds what a dropped one keeps of Rust's.
+ */
+const NURSERY = 64;
+
+/** Frees each object the collector finds unreachable. */
+class Collected {
+	readonly #registry: FinalizationRegistry<number | undefined>;
+	// The latest objects, each in the slot its id picks.
+	readonly #objects: (object | undefined)[] = new Array(NURSERY).fill(undefined);
+	readonly #keys: (object | undefined)[] = new Array(NURSERY).fill(undefined);
+	readonly #ids: number[] = new Array(NURSERY).fill(0);
+
+	constructor(free: (id: number) => void) {
+		this.#registry = new FinalizationRegistry((id) => (id === undefined ? this.#flush() : free(id)));
+		this.#registry.register({}, undefined);
+	}
+
+	/** Free `id` once `object` is unreachable, unless [forget] is given `key` first. */
+	watch(object: object, id: number, key: object = object): void {
+		const i = id % NURSERY;
+		this.#evict(i);
+		this.#objects[i] = object;
+		this.#keys[i] = key;
+		this.#ids[i] = id;
+	}
+
+	/** Leave the disposed `id` alone. */
+	forget(id: number, key: object): void {
+		const i = id % NURSERY;
+		if (this.#ids[i] === id) this.#objects[i] = this.#keys[i] = undefined;
+		else this.#registry.unregister(key);
+	}
+
+	/** Watch the object in the slot `i`, if one is open. */
+	#evict(i: number): void {
+		const object = this.#objects[i];
+		if (object !== undefined) this.#registry.register(object, this.#ids[i]!, this.#keys[i]!);
+		this.#objects[i] = this.#keys[i] = undefined;
+		this.#ids[i] = 0;
+	}
+
+	/**
+	 * Push out every object once a collection ran, which finding a sentinel shows, so an idle
+	 * addon keeps a dropped one for two collections, not forever.
+	 */
+	#flush(): void {
+		for (let i = 0; i < NURSERY; i++) this.#evict(i);
+		this.#registry.register({}, undefined);
+	}
+}
+
+/** What an addon's object disposes itself by. */
+type Closer = (id: number, key: object) => void;
+
+/** An object an addon made, by its id: a `Copy` value's holds the value itself, sealed. */
+class Opaque {
+	/** Which addon made it. */
+	readonly #close: Closer;
+	readonly #id: number | bigint;
+
+	constructor(close: Closer, id: number | bigint) {
+		this.#close = close;
+		this.#id = id;
+	}
+
+	/** `v`'s id, if the addon of `close` made it. */
+	static idOf(close: Closer, v: unknown): number | bigint | undefined {
+		if (!isObject(v) || !(#id in v)) return undefined;
+		const object = v as Opaque;
+		return object.#close === close ? object.#id : undefined;
+	}
+
+	protected static close(handle: Opaque): void {
+		handle.#close(handle.#id as number, handle);
+	}
+}
+
+/** A handle to a Rust object. */
+class Handle extends Opaque {
+	[Symbol.dispose](): void {
+		Opaque.close(this);
+	}
+}
+
+/** A binding runtime's only: what this library does for the addon of `ops`. */
+export function addonMake(ops: AddonOps): Addon {
+	const { sink } = ops;
+	const collected = new Collected(ops.free);
+	const close = (id: number, key: object): void => {
+		ops.close(id);
+		collected.forget(id, key);
+	};
+	const lender: Lender = {
+		at: (id, _, i) => ops.at(id as number, i),
+		slice: (id, _, from, to) => ops.slice(id as number, from, to),
+		clone: (id) => ops.clone(id as number),
+		free: (id, b) => close(id as number, b),
+	};
+	const refs: RefOps = {
+		check() {},
+		readBytes: (at, len, node) => ops.readBytes(node, Number(at), len),
+		free: (raw, id) => close(id as number, raw),
+	};
+	// Takes the waker, so what holds only its `wake` keeps it open.
+	const wake = (_: Waker, id: number): void => ops.wake(id);
+	const id = (v: unknown) => Opaque.idOf(close, v);
+	const bytesArg = (v: unknown): unknown => {
+		const read = bytesOpenOf(v, lender);
+		return read === undefined && kindOf(v) === "Uint8Array" ? v : read;
+	};
+	return {
+		opaque: (sealed) => new Opaque(close, sealed),
+		handle(id) {
+			const handle = new Handle(close, id);
+			collected.watch(handle, id);
+			return handle;
+		},
+		lent: (id) => new Handle(close, id),
+		id,
+		bytes(id, length) {
+			const b = bytesMade(lender, id, length, undefined);
+			collected.watch(b, id);
+			return b;
+		},
+		copied(scratch, length) {
+			const copy = new U8(length);
+			for (let i = 0; i < length; i++) copy[i] = scratch[i]!;
+			return bytesMade(undefined, undefined, length, copy);
+		},
+		bytesArg,
+		tagged(tag) {
+			const text = tag === "str";
+			const borrow: Borrow = (v) => {
+				const handle = id(v);
+				if (handle !== undefined) return handle;
+				const raw = refReadOf(v, refs, tag);
+				// Only a reference to bytes narrows what its node borrows.
+				if (!raw || tag !== "bytes") return raw && (raw.node as number | bigint);
+				sink(raw.node, Number(raw.ptr), Number(raw.len));
+				return undefined;
+			};
+			const refer: Refer = (node, len, length, keep) => {
+				const raw = { ptr: 0n, len, node, epoch: 0n };
+				if (typeof node === "bigint") {
+					if (tag === "bytes") return bytesRefMake(raw, refs, length, keep);
+					if (text) return strRefMake(raw, refs, length, keep);
+					return refMake(raw, refs, tag, length, keep);
+				}
+				const ref =
+					tag === "bytes"
+						? bytesRefMakeOwned(raw, refs, node, length)
+						: text
+							? strRefMakeOwned(raw, refs, node, length)
+							: refMakeOwned(raw, refs, tag, node, length);
+				collected.watch(ref, node, raw);
+				return ref;
+			};
+			return [borrow, refer];
+		},
+		waker(id) {
+			const waker: Waker = {
+				wake: () => wake(waker, id),
+				[Symbol.dispose]: () => close(id, waker),
+			};
+			collected.watch(waker, id);
+			return waker;
+		},
+		subscribe(v, id) {
+			v.then(
+				(value) => ops.settle(id, false, value),
+				(error) => ops.settle(id, true, error),
+			);
+		},
+		pend(call, id) {
+			registerCall(call, (reason) => ops.cancel(id, reason));
+		},
+		settled: (call) => Registration.settle(call),
+		stream: (next, receiver, none, fallible) => values(() => next(receiver), none, fallible),
+		maker: (names, how) =>
+			(...values) => {
+				const object: Record<string, unknown> = {};
+				for (let i = 0; i < names.length; i++) {
+					object[names[i]!] = how[i] === 1 ? new Opaque(close, values[i] as bigint) : values[i];
+				}
+				return object;
+			},
+		reader(names, how) {
+			const read = (v: Record<string, unknown>, i: number): unknown => {
+				const field = v[names[i]!];
+				const as = how[i];
+				return as === 1 ? id(field) : as === 2 ? bytesArg(field) : field;
+			};
+			// Written out for the usual sizes, as a spread costs more than reading them.
+			const first = (borrow: Borrow | undefined, receiver: unknown) => (borrow === undefined ? undefined : borrow(receiver));
+			switch (names.length) {
+				case 1:
+					return (v, borrow, receiver) => {
+						const node = first(borrow, receiver);
+						sink(read(v, 0), node);
+					};
+				case 2:
+					return (v, borrow, receiver) => {
+						const node = first(borrow, receiver);
+						sink(read(v, 0), read(v, 1), node);
+					};
+				case 3:
+					return (v, borrow, receiver) => {
+						const node = first(borrow, receiver);
+						sink(read(v, 0), read(v, 1), read(v, 2), node);
+					};
+				case 4:
+					return (v, borrow, receiver) => {
+						const node = first(borrow, receiver);
+						sink(read(v, 0), read(v, 1), read(v, 2), read(v, 3), node);
+					};
+				default:
+					return (v, borrow, receiver) => {
+						const node = first(borrow, receiver);
+						sink(...names.map((_, i) => read(v, i)), node);
+					};
+			}
+		},
+		done: Object.freeze(Ok(undefined)),
+	};
+}
+
 /** A stream's items, as `for await` takes them, by a name no export's can hide. */
 export type Stream<T> = AsyncIterableIterator<T>;
 
@@ -1831,7 +2186,7 @@ export function writableByteStream(sink: ByteSink): WritableStream<Uint8Array> {
 	// once the stream aborts rather than waited for. An engine whose controller has no
 	// signal, as Safari before 16.4, waits for it, as it does any other promise.
 	const settled = async (pending: unknown): Promise<void> => {
-		if (signal !== undefined && typeof pending === "object" && pending !== null && calls.has(pending as Promise<unknown>)) {
+		if (signal !== undefined && Registration.cancelOf(pending as Promise<unknown>) !== undefined) {
 			withSignal.call(pending as Call<unknown>, signal);
 		}
 		okOf(await pending);

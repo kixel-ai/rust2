@@ -5303,6 +5303,20 @@ fn node_arguments() {
 	let export = scratch_export(&dir, &[], &["--", "--offline"]);
 	node_addon(&export, &dir.join("glue"), &dir.join("node"), "arguments");
 	install_std(&dir);
+	step::mirror(&dir.join("node"), &dir.join("sibling"));
+	// The addon again, over a runtime library that hands back what a caller tampered with.
+	let forged = dir.join("forged");
+	step::mirror(&dir.join("node"), &forged.join("node"));
+	install_std(&forged);
+	let std = forged.join("node_modules/@rust2/std/std.js");
+	let source = std::fs::read_to_string(&std).unwrap();
+	let made = "opaque: (sealed) => new Opaque(close, sealed),";
+	assert!(source.contains(made), "std.js makes an opaque value another way");
+	let tampered = source.replace(
+		made,
+		"opaque: (sealed) => ((forge = (_, bit) => new Opaque(close, sealed ^ (1n << bit))), new Opaque(close, sealed)),",
+	);
+	step::write(&std, format!("export let forge;\n{tampered}"));
 	step::copy(&manifest_dir().join("tests/node-arguments.mjs"), &dir.join("test.mjs"));
 	run(Command::new("node").args(["--expose-gc", "test.mjs"]).current_dir(dir));
 }

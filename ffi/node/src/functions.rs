@@ -329,6 +329,14 @@ impl Gen<'_> {
 				let _ = write!(body, "let a{k}={expr};");
 			}
 		}
+		// A record right after the receiver is read in the same call into JavaScript.
+		let reads_record = function.params.first().is_some_and(|p| {
+			twin_params.first().is_none_or(Option::is_none)
+				&& !p.ty.written()
+				&& matches!(p.ty.base(), Type::Record(_))
+				&& !self.opaque(&p.ty)
+		});
+		let mut received = None;
 		if let Some(r) = receiver {
 			let (_, c) = inputs.next().unwrap();
 			let ty = owner_ty.unwrap();
@@ -338,12 +346,22 @@ impl Gen<'_> {
 				} else {
 					Mutability::Not
 				};
-				(self.ref_t(m, l), self.borrow(l, m, "args[0]"))
+				let read = if matches!(l, Lent::Object(_)) && reads_record {
+					let (receive, read) = self.receive(l, m, "args[0]");
+					body.push_str(&receive);
+					received = Some(format!("let this={read};"));
+					String::new()
+				} else {
+					self.borrow(l, m, "args[0]")
+				};
+				(self.ref_t(m, l), read)
 			} else {
 				(self.tt(ty), self.lower(ty, "args[0]"))
 			};
 			params.push(format!("self: {decl}"));
-			let _ = write!(body, "let this={read};");
+			if received.is_none() {
+				let _ = write!(body, "let this={read};");
+			}
 			args.push(if matches!(c, Ty::In(_)) { "&this" } else { "this" }.to_owned());
 		}
 		let mut writes = String::new();
@@ -416,6 +434,9 @@ impl Gen<'_> {
 			} else {
 				let _ = write!(body, "let a{k}=cx.argument(||Ok({read}))?;");
 			}
+			if let Some(this) = received.take() {
+				body.push_str(&this);
+			}
 			args.push(format!("a{k}"));
 		}
 		let ok = strip_refs(&function.ok);
@@ -478,7 +499,7 @@ impl Gen<'_> {
 				}
 			})
 			.collect::<Vec<_>>();
-		let value = match &function.ok {
+		let (value, how) = match &function.ok {
 			Type::Tuple(items) => {
 				let parts = items
 					.iter()
@@ -491,7 +512,7 @@ impl Gen<'_> {
 						}
 					})
 					.collect::<Vec<_>>();
-				format!("cx.array(&[{}])?", parts.join(","))
+				(format!("cx.array(&[{}])?", parts.join(",")), 0)
 			}
 			_ => {
 				// Write-back pointers are independent of the ABI's return convention.
@@ -501,22 +522,28 @@ impl Gen<'_> {
 					"o_out"
 				};
 				if let Some(b) = twin_returns.first().and_then(Option::as_ref) {
-					self.back(b, v, &keeps[0])
+					(self.back(b, v, &keeps[0]), 0)
+				} else if err.is_some() && self.opaque(&ok) {
+					self.lift_field(&ok, v)
 				} else {
-					self.returned(&ok, v)
+					(self.returned(&ok, v), 0)
 				}
 			}
 		};
 		let result = if let Some(e) = &err {
 			let error = if let Some(b) = err_back {
-				self.back(b, "o_err", keeps.last().unwrap())
+				(self.back(b, "o_err", keeps.last().unwrap()), 0)
 			} else if *e == Type::Unit {
-				"cx.unit_error()?".into()
+				("cx.unit_error()?".into(), 0)
 			} else {
-				self.lift(e, "o_err")
+				self.lift_field(e, "o_err")
 			};
 			let test = if export.future.is_some() { "r==1" } else { "r" };
-			format!("if {test}{{cx.std(runtime::Key::Ok,&[{value}])?}}else{{cx.std(runtime::Key::Err,&[{error}])?}}")
+			format!(
+				"if {test}{{{}}}else{{{}}}",
+				Self::wrap("Ok", (value, how)),
+				Self::wrap("Err", error)
+			)
 		} else {
 			value
 		};

@@ -5,6 +5,7 @@ use std::{any::Any, cell::RefCell, collections::HashMap, rc::Rc};
 use std::cell::{Cell, UnsafeCell};
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
+use std::hash::{BuildHasher, BuildHasherDefault, Hasher, RandomState};
 use std::mem::{ManuallyDrop, MaybeUninit};
 use std::panic::AssertUnwindSafe;
 use std::ptr::{null, null_mut};
@@ -23,14 +24,15 @@ type Tsfn = *mut c_void;
 type Status = i32;
 // napi_status from js_native_api_types.h.
 const NAPI_PENDING_EXCEPTION: Status = 10;
+// napi_valuetype, likewise.
+const NULL: i32 = 1;
+const NUMBER: i32 = 3;
+const OBJECT: i32 = 6;
 type CallJs = unsafe extern "C" fn(Env, Value, *mut c_void, *mut c_void);
 type Finalize = unsafe extern "C" fn(Env, *mut c_void, *mut c_void);
 
 /// What the addon calls of Node-API, each found by name in the process.
 struct Api {
-	wrap: unsafe extern "C" fn(Env, Value, *mut c_void, Option<Finalize>, *mut c_void, *mut Ref) -> Status,
-	unwrap: unsafe extern "C" fn(Env, Value, *mut *mut c_void) -> Status,
-	remove_wrap: unsafe extern "C" fn(Env, Value, *mut *mut c_void) -> Status,
 	get_global: unsafe extern "C" fn(Env, *mut Value) -> Status,
 	typeof_: unsafe extern "C" fn(Env, Value, *mut i32) -> Status,
 	create_arraybuffer: unsafe extern "C" fn(Env, usize, *mut *mut c_void, *mut Value) -> Status,
@@ -38,7 +40,6 @@ struct Api {
 	create_array_with_length: unsafe extern "C" fn(Env, usize, *mut Value) -> Status,
 	get_element: unsafe extern "C" fn(Env, Value, u32, *mut Value) -> Status,
 	set_element: unsafe extern "C" fn(Env, Value, u32, Value) -> Status,
-	set_property: unsafe extern "C" fn(Env, Value, Value, Value) -> Status,
 	strict_equals: unsafe extern "C" fn(Env, Value, Value, *mut bool) -> Status,
 	new_instance: unsafe extern "C" fn(Env, Value, usize, *const Value, *mut Value) -> Status,
 	create_promise: unsafe extern "C" fn(Env, *mut *mut c_void, *mut Value) -> Status,
@@ -55,6 +56,8 @@ struct Api {
 	get_cb_info: unsafe extern "C" fn(Env, Info, *mut usize, *mut Value, *mut Value, *mut *mut c_void) -> Status,
 	get_value_bool: unsafe extern "C" fn(Env, Value, *mut bool) -> Status,
 	get_value_bigint_int64: unsafe extern "C" fn(Env, Value, *mut i64, *mut bool) -> Status,
+	get_value_bigint_words: unsafe extern "C" fn(Env, Value, *mut i32, *mut usize, *mut u64) -> Status,
+	create_bigint_words: unsafe extern "C" fn(Env, i32, usize, *const u64, *mut Value) -> Status,
 	get_typedarray_info:
 		unsafe extern "C" fn(Env, Value, *mut i32, *mut usize, *mut *mut c_void, *mut Value, *mut usize) -> Status,
 	create_int32: unsafe extern "C" fn(Env, i32, *mut Value) -> Status,
@@ -153,9 +156,6 @@ fn resolve() -> Api {
 		};
 	}
 	Api {
-		wrap: find!(c"napi_wrap"),
-		unwrap: find!(c"napi_unwrap"),
-		remove_wrap: find!(c"napi_remove_wrap"),
 		get_global: find!(c"napi_get_global"),
 		typeof_: find!(c"napi_typeof"),
 		create_arraybuffer: find!(c"napi_create_arraybuffer"),
@@ -163,7 +163,6 @@ fn resolve() -> Api {
 		create_array_with_length: find!(c"napi_create_array_with_length"),
 		get_element: find!(c"napi_get_element"),
 		set_element: find!(c"napi_set_element"),
-		set_property: find!(c"napi_set_property"),
 		strict_equals: find!(c"napi_strict_equals"),
 		new_instance: find!(c"napi_new_instance"),
 		create_promise: find!(c"napi_create_promise"),
@@ -179,6 +178,8 @@ fn resolve() -> Api {
 		get_cb_info: find!(c"napi_get_cb_info"),
 		get_value_bool: find!(c"napi_get_value_bool"),
 		get_value_bigint_int64: find!(c"napi_get_value_bigint_int64"),
+		get_value_bigint_words: find!(c"napi_get_value_bigint_words"),
+		create_bigint_words: find!(c"napi_create_bigint_words"),
 		get_typedarray_info: find!(c"napi_get_typedarray_info"),
 		create_int32: find!(c"napi_create_int32"),
 		create_uint32: find!(c"napi_create_uint32"),
@@ -1053,17 +1054,14 @@ pub type JsResult<T> = Result<T, Value>;
 struct Root(Env, Ref);
 impl Root {
 	fn new(env: Env, v: Value) -> Self {
-		Self::reference(env, v, 1)
-	}
-	fn reference(env: Env, v: Value, count: u32) -> Self {
 		let mut r = null_mut();
 		// SAFETY: callers root only objects, functions and symbols of this environment.
-		unsafe { ok((api().create_reference)(env, v, count, &mut r), "root") };
+		unsafe { ok((api().create_reference)(env, v, 1, &mut r), "root") };
 		Self(env, r)
 	}
 	fn value(&self) -> Value {
 		let mut v = null_mut();
-		// SAFETY: on the environment thread. A collected weak reference yields null.
+		// SAFETY: on the environment thread.
 		unsafe { ok((api().get_reference_value)(self.0, self.1, &mut v), "root value") };
 		v
 	}
@@ -1076,49 +1074,100 @@ impl Drop for Root {
 		}
 	}
 }
-// Copy values own no resources, but can contain padding or native pointers.
-// Never expose their bytes. A weak identity check authenticates the index even
-// when a different addon wraps the same number. Recycle dead entries in bulk
-// instead of queueing millions of finalizers during a synchronous JS loop.
-#[derive(Default)]
-struct Copies {
-	slots: Vec<Option<(Root, Box<dyn Any>)>>,
-	free: Vec<usize>,
+/// A `Copy` value owns nothing, so JavaScript holds it outright, as the words of a BigInt in
+/// a private field, with no table to fill nor finalizer to run. The environment signs the
+/// words and their type with a key of its own, and takes back only what it signed: no
+/// caller, sibling addon or substituted `@rust2/std` makes a value of bytes Rust did not.
+#[repr(C)]
+union Sealed<T: Copy> {
+	value: MaybeUninit<T>,
+	/// The value's words, then its seal.
+	words: MaybeUninit<(T, [u64; 2])>,
 }
-impl Copies {
-	fn insert<T: Copy + 'static>(&mut self, env: Env, object: Value, value: T) -> usize {
-		if self.free.is_empty() && self.slots.len() == self.slots.capacity() {
-			let _scope = Scope::open(env);
-			for (index, slot) in self.slots.iter_mut().enumerate() {
-				if slot.as_ref().is_some_and(|(weak, _)| weak.value().is_null()) {
-					*slot = None;
-					self.free.push(index);
-				}
-			}
-			// Amortize scans even when most of the values are still reachable.
-			if self.free.len() < self.slots.len() / 2 {
-				self.slots.reserve(1);
-			}
+impl<T: Copy + 'static> Sealed<T> {
+	/// How many words the value takes, before its seal.
+	const WORDS: usize = size_of::<T>().div_ceil(8);
+	const FITS: () = assert!(size_of::<Self>() >= (Self::WORDS + 1) * 8);
+
+	fn new(cx: &Cx, value: T) -> JsResult<Value> {
+		let () = Self::FITS;
+		let mut raw = Self {
+			words: MaybeUninit::zeroed(),
+		};
+		// An opaque value has no padding, so every byte stays initialized.
+		raw.value = MaybeUninit::new(value);
+		let words = (&raw mut raw).cast::<u64>();
+		// SAFETY: initialized, and as many words as `FITS` proved.
+		unsafe {
+			words.add(Self::WORDS).write(Self::seal(cx, words));
 		}
-		let item = Some((Root::reference(env, object, 0), Box::new(value) as Box<dyn Any>));
-		if let Some(index) = self.free.pop() {
-			self.slots[index] = item;
-			index
-		} else {
-			self.slots.push(item);
-			self.slots.len() - 1
-		}
+		cx.words(words, Self::WORDS + 1)
 	}
+
+	/// The value of the BigInt `v`, if this environment sealed it as a `T`.
+	fn open(cx: &Cx, v: Value) -> Option<T> {
+		let () = Self::FITS;
+		let mut raw = Self {
+			words: MaybeUninit::zeroed(),
+		};
+		let words = (&raw mut raw).cast::<u64>();
+		cx.read_words(v, words, Self::WORDS + 1)?;
+		// SAFETY: zeroed, and as many words as `FITS` proved. The seal shows `new` read these
+		// words of a `T`.
+		unsafe { (words.add(Self::WORDS).read() == Self::seal(cx, words)).then(|| raw.value.assume_init()) }
+	}
+
+	/// # Safety
+	/// `words` points to the value's initialized words.
+	unsafe fn seal(cx: &Cx, words: *const u64) -> u64 {
+		// SAFETY: the caller's contract.
+		let words = unsafe { std::slice::from_raw_parts(words, Self::WORDS) };
+		cx.local(|l| l.seal.hash_one((std::any::TypeId::of::<T>(), words)))
+	}
+}
+/// Spreads ids over a table: each is handed out once and in order, never chosen by a caller.
+#[derive(Default)]
+struct Id(u64);
+impl Hasher for Id {
+	fn finish(&self) -> u64 {
+		self.0
+	}
+	fn write(&mut self, _: &[u8]) {
+		unreachable!("an id is one usize")
+	}
+	fn write_usize(&mut self, n: usize) {
+		// Fibonacci hashing, folded so the low bits, which pick the bucket, take in the rest.
+		let n = (self.0 ^ n as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+		self.0 = n ^ n >> 32;
+	}
+}
+type Ids<T> = HashMap<usize, T, BuildHasherDefault<Id>>;
+/// What an object JavaScript holds by its id stands for.
+#[derive(Clone)]
+enum Object {
+	Handle(Rc<Handle>),
+	Bytes(Rc<Bytes>),
+	Loan(Rc<Loan>),
+	Waker(Rc<Wake>),
+}
+/// The fields of an object, in order: each environment makes the function that builds or
+/// reads one, once, by this static's address.
+pub struct Shape {
+	pub names: &'static [&'static CStr],
+	/// How `@rust2/std`'s `reader` or `maker` passes each: as it is, if this doesn't say.
+	pub how: &'static [u8],
 }
 // Keep the helper names, their typed indices and the size of the table together.
 // Only initialization looks up a property by name.
 macro_rules! helpers {
-	($($local:ident),+; $($key:ident: $name:literal),+ $(,)?) => {
+	($($local:ident),+; $($key:ident: $name:literal),+; $($bound:ident: $member:literal),+ $(,)?) => {
 		#[derive(Clone, Copy)]
-		pub enum Key { $($local,)* $($key,)* }
+		pub enum Key { $($local,)* $($key,)* $($bound,)* }
 		impl Key {
 			const STD: &'static [(Self, &'static CStr)] = &[$((Self::$key, $name),)*];
-			const LEN: usize = [$(Self::$local,)* $(Self::$key,)*].len();
+			/// The members of what its `addonMake` returns.
+			const ADDON: &'static [(Self, &'static CStr)] = &[$((Self::$bound, $member),)*];
+			const LEN: usize = [$(Self::$local,)* $(Self::$key,)* $(Self::$bound,)*].len();
 		}
 		struct Cache([Option<Root>; Key::LEN]);
 		impl Default for Cache {
@@ -1129,31 +1178,17 @@ macro_rules! helpers {
 	};
 }
 helpers! {
-	Error, RangeError, TypeError, String, Map, Set, QueueMicrotask, From, TypedSet, Dispose, StrText, Snapshot,
-	Closed, HasClosed, MarkClosed, Ops, Lender, Noop, Close, Exports;
+	Error, RangeError, TypeError, String, Map, Set, QueueMicrotask, From, TypedSet, StrText, Snapshot, Noop, Exports, Resume;
 	Str: c"str",
 	CharCode: c"charCode",
 	CharOf: c"charOf",
 	NonZero: c"nonZero",
 	NonZeroGet: c"nonZeroGet",
-	BytesArg: c"bytesArg",
-	BytesRelease: c"bytesRelease",
-	BytesFromLender: c"bytesFromLender",
 	BytesFromCopy: c"bytesFromCopy",
-	BytesCopy: c"bytesCopy",
-	RegisterCall: c"registerCall",
+	AddonMake: c"addonMake",
 	CallCancel: c"callCancel",
 	Ready: c"ready",
 	Failed: c"failed",
-	Values: c"values",
-	RefRead: c"refRead",
-	IsRef: c"isRef",
-	RefMake: c"refMake",
-	RefMakeOwned: c"refMakeOwned",
-	BytesRefMake: c"bytesRefMake",
-	BytesRefMakeOwned: c"bytesRefMakeOwned",
-	StrRefMake: c"strRefMake",
-	StrRefMakeOwned: c"strRefMakeOwned",
 	StrUtf8Length: c"strUtf8Length",
 	StrUtf8Into: c"strUtf8Into",
 	StaticStrLength: c"staticStrLength",
@@ -1168,29 +1203,95 @@ helpers! {
 	UnitError: c"UnitError",
 	I128Of: c"i128Of",
 	I128Words: c"i128Words",
-	Cancelled: c"Cancelled",
+	Cancelled: c"Cancelled";
+	Opaque: c"opaque",
+	Handle: c"handle",
+	Lent: c"lent",
+	Id: c"id",
+	Bytes: c"bytes",
+	Copied: c"copied",
+	BytesArg: c"bytesArg",
+	Tagged: c"tagged",
+	Waker: c"waker",
+	Subscribe: c"subscribe",
+	Pend: c"pend",
+	Settled: c"settled",
+	Stream: c"stream",
+	Maker: c"maker",
+	Reader: c"reader",
+	Done: c"done",
 }
+/// Takes the arguments `@rust2/std` passes [`sink`].
+type Take<'a> = dyn FnMut(Info) -> JsResult<()> + 'a;
 #[derive(Default)]
 struct Local {
 	cache: Cache,
-	copies: Copies,
-	wrappers: HashMap<usize, Rc<dyn Any>>,
-	tokens: HashMap<usize, Rc<Entry>>,
-	next: usize,
-	pending: HashMap<usize, Rc<Pending>>,
-	last_pending: usize,
+	/// The function that builds each [`Shape`], by its address, and the one that reads it.
+	makers: Ids<Root>,
+	readers: Ids<Root>,
+	/// What borrows as each tag, and what makes a reference to one, by the tag's address and
+	/// length.
+	tags: HashMap<(usize, usize), (Root, Root), BuildHasherDefault<Id>>,
+	/// What JavaScript's objects stand for.
+	objects: Ids<Object>,
+	last_object: usize,
+	/// What Rust may call into JavaScript by, from any thread.
+	tokens: Ids<Rc<Entry>>,
+	/// Wakers, apart from `tokens`: a wake only queues a microtask, which no thread waits on.
+	wakers: Ids<Rc<Entry>>,
+	/// The last token handed out, of a waker or a pending call too.
+	last_token: usize,
+	/// The empty lists of calls that returned, each for a later call's holds.
+	holds: Vec<Vec<Hold>>,
+	pending: Ids<Rc<Pending>>,
+	/// The pending calls woken, each to poll in the microtask its wake queued.
+	woken: VecDeque<usize>,
+	/// What takes the arguments of the next [`sink`] call.
+	take: Option<*mut Take<'static>>,
+	/// The key [`Sealed`] values are signed with.
+	seal: RandomState,
+}
+/// What a call keeps until it returns.
+#[expect(dead_code, reason = "held for their drops")]
+enum Hold {
+	Handle(Rc<Handle>),
+	/// A handle whose value the call borrows, so it must still be open as the call starts.
+	Borrowed(Rc<Handle>),
+	/// A reference the call borrows through, which turns [`Hold::Active`] as the call starts.
+	Loan(Rc<Loan>),
+	Active(Active),
+	Bytes(Rc<Bytes>),
+	/// A buffer the call takes as it starts.
+	Transfer(Buffer),
+	Copy(Vec<u8>),
+	Items(Box<dyn Any>),
 }
 pub struct Cx {
 	home: &'static Home,
 	env: Env,
 	this: Value,
-	data: *mut c_void,
-	keepers: RefCell<Vec<Box<dyn Any>>>,
+	holds: RefCell<Vec<Hold>>,
 	taking: Cell<bool>,
-	transfers: RefCell<Vec<rt::Buf>>,
 	staged: RefCell<Vec<(usize, Token)>>,
-	refs: RefCell<Vec<Rc<Loan>>>,
-	loans: RefCell<Vec<(Rc<Handle>, Option<Rc<Allocation>>)>>,
+	/// The handles lent to JavaScript for this callback alone.
+	lent: RefCell<Vec<usize>>,
+	receiver: Cell<Receiver>,
+}
+/// What a call borrows as its receiver, which the read of a record after it borrows too,
+/// saving a call into JavaScript.
+#[derive(Clone, Copy)]
+enum Receiver {
+	None,
+	Next(Value, Borrow),
+	Borrowed(rt::Ref),
+}
+/// How a call borrows an argument.
+#[derive(Clone, Copy)]
+pub struct Borrow {
+	pub tag: &'static str,
+	/// What its handles are, if it has any.
+	pub kind: Option<Kind>,
+	pub exclusive: bool,
 }
 impl Cx {
 	fn new(home: &'static Home) -> Self {
@@ -1199,21 +1300,24 @@ impl Cx {
 			home,
 			env: unsafe { *home.env.get() },
 			this: null_mut(),
-			data: null_mut(),
-			keepers: Default::default(),
+			holds: Default::default(),
 			taking: Cell::new(false),
-			transfers: Default::default(),
 			staged: Default::default(),
-			refs: Default::default(),
-			loans: Default::default(),
+			lent: Default::default(),
+			receiver: Cell::new(Receiver::None),
 		}
 	}
 	fn local<T>(&self, f: impl FnOnce(&mut Local) -> T) -> T {
 		// SAFETY: only synchronous table access, no reentry or destruction inside f.
 		unsafe { f(self.home.local.get()) }
 	}
-	fn hold(&self, v: impl Any) {
-		self.keepers.borrow_mut().push(Box::new(v))
+	fn hold(&self, v: Hold) {
+		let mut holds = self.holds.borrow_mut();
+		if holds.capacity() == 0 {
+			// One an earlier call is done with saves an allocation, and Drop gives it back.
+			*holds = self.local(|l| l.holds.pop()).unwrap_or_default();
+		}
+		holds.push(v)
 	}
 	// Only inline fields of a by-value argument transfer a Bytes owner. The C
 	// ABI borrows list elements, views, value nodes and shared receivers.
@@ -1224,22 +1328,25 @@ impl Cx {
 		result
 	}
 	pub fn commit(&self) -> JsResult<()> {
-		for (h, _) in self.loans.borrow().iter() {
-			h.open(self)?;
-		}
-		// Getters may retire an owner while converting other arguments. Once
-		// Rust takes the borrow, reentrant disposal must fail instead.
-		for loan in self.refs.borrow_mut().drain(..) {
-			if loan.closed.get() {
-				return self.error("Ref is closed");
+		// Getters may retire an owner while converting other arguments. Once Rust takes the
+		// borrow, reentrant disposal must fail instead.
+		for hold in self.holds.borrow_mut().iter_mut() {
+			match hold {
+				Hold::Borrowed(h) => h.open(self)?,
+				Hold::Loan(loan) => {
+					if loan.closed.get() {
+						return self.error("Ref is closed");
+					}
+					loan.active.set(loan.active.get() + 1);
+					*hold = Hold::Active(Active(loan.clone()));
+				}
+				_ => {}
 			}
-			loan.active.set(loan.active.get() + 1);
-			self.hold(Active(loan));
 		}
 		// A custom then can reject synchronously while another argument is
 		// still being converted. Only a rejection Rust accepted is fatal.
 		for &(id, kind) in self.staged.borrow().iter() {
-			if matches!(kind, Token::Promise) {
+			if matches!(kind, Token::Promise(_)) {
 				let entry = self.find(id);
 				entry.accepted.set(true);
 				if let Some((Settlement::Fatal, reason)) = &*entry.result.borrow() {
@@ -1247,7 +1354,9 @@ impl Cx {
 				}
 			}
 		}
-		self.transfers.borrow_mut().clear();
+		// Rust owns these from here.
+		let transfer = |hold: &mut Hold| matches!(hold, Hold::Transfer(_));
+		self.holds.borrow_mut().extract_if(.., transfer).for_each(std::mem::forget);
 		self.staged.borrow_mut().retain(|(_, k)| matches!(k, Token::Lent));
 		Ok(())
 	}
@@ -1327,14 +1436,95 @@ impl Cx {
 		// SAFETY: property and value are live through this call.
 		self.status(unsafe { (api().set_named_property)(self.env, v, k.as_ptr(), x) })
 	}
-	pub fn object(&self, fields: &[(&CStr, Value)]) -> JsResult<Value> {
+	fn plain(&self) -> Value {
 		let mut v = null_mut();
 		// SAFETY: writes a fresh handle in the enclosing scope.
 		unsafe { ok((api().create_object)(self.env, &mut v), "object") };
-		for &(k, x) in fields {
-			self.set(v, k, x)?
+		v
+	}
+	/// The function `key` makes for `shape`, kept in the table `of` picks.
+	fn shape(&self, shape: &'static Shape, key: Key, of: fn(&mut Local) -> &mut Ids<Root>) -> JsResult<Value> {
+		let at = std::ptr::from_ref(shape).addr();
+		if let Some(f) = self.local(|l| of(l).get(&at).map(Root::value)) {
+			return Ok(f);
 		}
-		Ok(v)
+		let names = shape.names.iter().map(|n| self.str(&n.to_string_lossy())).collect::<Vec<_>>();
+		let how = shape.how.iter().map(|&h| self.uint32(h.into())).collect::<Vec<_>>();
+		let f = self.std(key, &[self.array(&names)?, self.array(&how)?])?;
+		let root = Root::new(self.env, f);
+		self.local(|l| of(l).insert(at, root));
+		Ok(f)
+	}
+	/// An object of the fields `values`. One call into JavaScript builds it, a third of what
+	/// setting each property from here costs.
+	pub fn object<const N: usize>(&self, shape: &'static Shape, values: [Value; N]) -> JsResult<Value> {
+		if N == 0 {
+			return Ok(self.plain());
+		}
+		self.call(self.undefined(), self.shape(shape, Key::Maker, |l| &mut l.makers)?, &values)
+	}
+	/// What `read` makes of the fields of `v`, all read before it runs. It gives no [`Value`]
+	/// of its own, whose scope ends with it.
+	pub fn fields<T, const N: usize>(
+		&self,
+		v: Value,
+		shape: &'static Shape,
+		read: impl FnOnce([Value; N]) -> JsResult<T>,
+	) -> JsResult<T> {
+		if N == 0 {
+			return read([null_mut(); N]);
+		}
+		let f = self.shape(shape, Key::Reader, |l| &mut l.readers)?;
+		let (out, _) = match self.receiver.get() {
+			Receiver::Next(receiver, how) => {
+				let borrow = self.tagged(how.tag, |(borrow, _)| borrow)?;
+				let read = |args: Received<N>| {
+					let borrowed = self.borrowed_node(args.receiver, how.tag)?;
+					self.receiver.set(Receiver::Borrowed(self.borrowed_as(borrowed, how)?));
+					read(args.fields)
+				};
+				self.sunk(read, f, &[v, borrow, receiver])?
+			}
+			_ => self.sunk(read, f, &[v])?,
+		};
+		out.ok_or(self.undefined())
+	}
+	/// Borrow the receiver `v`, by [`Cx::receiver`], as the call reads the record after it.
+	pub fn receive(&self, v: Value, how: Borrow) {
+		self.receiver.set(Receiver::Next(v, how))
+	}
+	/// The receiver [`Cx::receive`] named.
+	pub fn receiver(&self) -> JsResult<rt::Ref> {
+		match self.receiver.replace(Receiver::None) {
+			Receiver::Borrowed(r) => Ok(r),
+			Receiver::Next(v, how) => self.borrow(v, how),
+			Receiver::None => self.error("a call without its receiver"),
+		}
+	}
+	/// Call `f` with `args`: it passes [`sink`] what it reads of them, which `read` takes, and
+	/// returns the rest.
+	fn sunk<T, A: Arguments>(
+		&self,
+		read: impl FnOnce(A) -> JsResult<T>,
+		f: Value,
+		args: &[Value],
+	) -> JsResult<(Option<T>, Value)> {
+		let (mut read, mut out) = (Some(read), None);
+		let mut take = |info| {
+			let args = arguments(self.env, info, null_mut());
+			if let Some(read) = read.take() {
+				out = Some(read(args)?);
+			}
+			Ok(())
+		};
+		let take: *mut Take<'_> = &raw mut take;
+		// SAFETY: only the lifetime changes. It is taken back below, before `take` ends.
+		let take = unsafe { std::mem::transmute::<*mut Take<'_>, *mut Take<'static>>(take) };
+		// A getter `f` runs may make calls of its own, each of which puts this back.
+		let was = self.local(|l| l.take.replace(take));
+		let result = self.call(self.undefined(), f, args);
+		self.local(|l| l.take = was);
+		Ok((out, result?))
 	}
 	pub fn at(&self, v: Value, i: u32) -> JsResult<Value> {
 		let mut out = null_mut();
@@ -1449,9 +1639,19 @@ impl Cx {
 		self.status(unsafe { (api().get_value_bigint_int64)(self.env, v, &mut n, &mut lossless) })?;
 		Ok(n)
 	}
+	/// `v`, if it is a number: asking the host for one says so, for less than its type does.
+	fn numeric(&self, v: Value) -> Option<f64> {
+		let mut n = 0.;
+		// SAFETY: writes a stack scalar.
+		let status = unsafe { (api().get_value_double)(self.env, v, &mut n) };
+		(status == 0).then_some(n)
+	}
+	/// The id `v` is, if it is one.
+	fn numbered(&self, v: Value) -> Option<usize> {
+		self.numeric(v).map(|n| n as usize)
+	}
 	pub fn u64(&self, v: Value) -> JsResult<u64> {
-		if self.ty(v) == 3 {
-			let n = self.double(v)?;
+		if let Some(n) = self.numeric(v) {
 			if n.fract() != 0. || !(0. ..=9007199254740991.).contains(&n) {
 				return self.range("invalid u64");
 			}
@@ -1465,8 +1665,7 @@ impl Cx {
 		Ok((hi as u64) << 32 | lo as u64)
 	}
 	pub fn i64(&self, v: Value) -> JsResult<i64> {
-		if self.ty(v) == 3 {
-			let n = self.double(v)?;
+		if let Some(n) = self.numeric(v) {
 			if n.fract() != 0. || n.abs() > 9007199254740991. {
 				return self.range("invalid i64");
 			}
@@ -1501,8 +1700,12 @@ impl Cx {
 		}
 	}
 	fn limbs(&self, hi: Value, lo: u32) -> Value {
-		self.object(&[(c"hi", hi), (c"lo", self.uint32(lo))])
-			.unwrap_or_else(|_| rt::fail("node", "integer limbs"))
+		// Without JavaScript, which a terminating worker refuses to run.
+		let v = self.plain();
+		for (k, n) in [(c"hi", hi), (c"lo", self.uint32(lo))] {
+			self.set(v, k, n).unwrap_or_else(|_| rt::fail("node", "integer limbs"))
+		}
+		v
 	}
 	pub fn wide(&self, v: Value, signed: bool) -> JsResult<rt::U128> {
 		if signed {
@@ -1540,11 +1743,16 @@ impl Cx {
 		if n.hi == 0 && n.lo <= 9007199254740991 {
 			return Ok(self.number(n.lo as f64));
 		}
-		self.object(&[(c"hi", self.uint32(hi)), (c"w2", mid), (c"w1", low), (c"lo", end)])
+		self.object(
+			&Shape {
+				names: &[c"hi", c"w2", c"w1", c"lo"],
+				how: &[],
+			},
+			[self.uint32(hi), mid, low, end],
+		)
 	}
 	pub fn f32(&self, v: Value) -> JsResult<f32> {
-		if self.ty(v) == 3 {
-			let n = self.double(v)?;
+		if let Some(n) = self.numeric(v) {
 			if n.is_nan() {
 				return Ok(f32::NAN);
 			}
@@ -1560,8 +1768,7 @@ impl Cx {
 		self.range("invalid f32")
 	}
 	pub fn f64(&self, v: Value) -> JsResult<f64> {
-		if self.ty(v) == 3 {
-			let n = self.double(v)?;
+		if let Some(n) = self.numeric(v) {
 			return Ok(if n.is_nan() { f64::NAN } else { n });
 		}
 		let n = f64::from_bits(((self.u32(self.get(v, c"hi")?)? as u64) << 32) | self.u32(self.get(v, c"lo")?)? as u64);
@@ -1572,21 +1779,41 @@ impl Cx {
 	}
 }
 
+/// What a function takes: only [`Value`]s, in order.
+///
+/// # Safety
+/// It is laid out as an array of them.
+unsafe trait Arguments {}
+// SAFETY: an array of them.
+unsafe impl<const N: usize> Arguments for [Value; N] {}
+/// A record's fields, and the receiver borrowed with them.
+#[repr(C)]
+struct Received<const N: usize> {
+	fields: [Value; N],
+	receiver: Value,
+}
+// SAFETY: `repr(C)` lays out N values, then one more.
+unsafe impl<const N: usize> Arguments for Received<N> {}
+
+fn arguments<A: Arguments>(env: Env, info: Info, this: *mut Value) -> A {
+	let mut args = MaybeUninit::<A>::uninit();
+	let mut len = size_of::<A>() / size_of::<Value>();
+	// SAFETY: the host writes as many arguments as `A` holds, missing ones as undefined.
+	unsafe {
+		ok(
+			(api().get_cb_info)(env, info, &mut len, args.as_mut_ptr().cast(), this, null_mut()),
+			"arguments",
+		);
+		args.assume_init()
+	}
+}
 pub unsafe fn entry<const N: usize>(env: Env, info: Info, f: impl FnOnce(&Cx, [Value; N]) -> JsResult<Value>) -> Value {
 	let Some(home) = here() else { return null_mut() };
 	let mut cx = Cx::new(home);
 	if cx.env != env {
 		return null_mut();
 	}
-	let mut args = [null_mut(); N];
-	let mut len = N;
-	// SAFETY: the host initializes up to N arguments and fills missing ones with undefined.
-	unsafe {
-		ok(
-			(api().get_cb_info)(env, info, &mut len, args.as_mut_ptr(), &mut cx.this, &mut cx.data),
-			"arguments",
-		)
-	};
+	let args = arguments(env, info, &mut cx.this);
 	let result = f(&cx, args);
 	drop(cx);
 	match result {
@@ -1610,12 +1837,19 @@ pub unsafe fn invoke<R>(direct: bool, f: impl FnOnce() -> R) -> R {
 }
 impl Drop for Cx {
 	fn drop(&mut self) {
-		for b in self.transfers.get_mut().drain(..) {
-			drop(Buffer(b))
+		let holds = self.holds.get_mut();
+		if holds.capacity() != 0 {
+			// Dropping one may call back into the binding, which takes another list.
+			let mut holds = std::mem::take(holds);
+			holds.clear();
+			self.local(|l| l.holds.push(holds))
 		}
-		for (id, _) in std::mem::take(self.staged.get_mut()) {
-			let entry = self.local(|l| l.tokens.remove(&id));
+		for (id, kind) in std::mem::take(self.staged.get_mut()) {
+			let entry = self.local(|l| l.table(kind).remove(&id));
 			drop(entry)
+		}
+		for id in std::mem::take(self.lent.get_mut()) {
+			self.forget(id)
 		}
 	}
 }
@@ -1654,132 +1888,198 @@ impl Drop for Scope {
 		unsafe { ok((api().close_handle_scope)(self.0, self.1), "callback scope") }
 	}
 }
-// Fixed helpers need neither a captured closure nor a wrapper finalizer.
-macro_rules! fixed {
+/// A function of the addon's own, which `f` handles.
+macro_rules! native {
 	($cx:expr, $f:expr) => {{
 		unsafe extern "C" fn call(env: Env, info: Info) -> Value {
 			// SAFETY: the host supplies callback info for this invocation.
-			unsafe { entry::<5>(env, info, $f) }
+			unsafe { entry(env, info, $f) }
 		}
-		$cx.native(call, null_mut())
+		$cx.function(call)
 	}};
 }
-type Native = Box<dyn Fn(&Cx, [Value; 5]) -> JsResult<Value>>;
-unsafe extern "C" fn dispatch(env: Env, info: Info) -> Value {
-	// SAFETY: functions with this callback hold their closure until finalized.
-	unsafe {
-		entry(env, info, |cx, args| {
-			let f = cx.lookup::<Native>(cx.data).ok_or(cx.undefined())?;
-			f(cx, args)
-		})
+/// Passes what `@rust2/std` read for [`Cx::sunk`] to it, within the read's own scope.
+unsafe extern "C" fn sink(env: Env, info: Info) -> Value {
+	let Some(home) = here() else { return null_mut() };
+	// SAFETY: on JavaScript's thread. Taken, so what this calls finds only its own.
+	if let Some(take) = unsafe { home.local.get().take.take() } {
+		// SAFETY: `sunk` holds it until the call that calls this returns.
+		if let Err(e) = unsafe { (*take)(info) } {
+			// SAFETY: the error lives in this scope until the return.
+			unsafe { (api().throw)(env, e) };
+		}
 	}
+	null_mut()
 }
-unsafe extern "C" fn finalize(_: Env, key: *mut c_void, _: *mut c_void) {
-	// SAFETY: each wrap gets a unique nonzero-sized allocation. Even after cleanup
-	// the key stays allocated until the host finalizes that object.
-	unsafe { drop(Box::from_raw(key.cast::<u8>())) }
-	if let Some(home) = here() {
-		// SAFETY: finalizers run on this environment's thread. Drop outside the table.
-		let value = unsafe { home.local.get().wrappers.remove(&(key as usize)) };
-		drop(value)
+/// The byte at an index of a lent buffer, by its id: a loop reads many, so it makes no
+/// [`Cx`] but to fail.
+unsafe extern "C" fn byte(env: Env, info: Info) -> Value {
+	let Some(home) = here() else { return null_mut() };
+	let [id, i]: [_; 2] = arguments(env, info, null_mut());
+	let (mut n, mut at, mut v) = (0., 0., null_mut());
+	// SAFETY: on JavaScript's thread, reading numbers. No JavaScript runs until after the read
+	// of the buffer, which the table holds.
+	unsafe {
+		if (api().get_value_double)(env, id, &mut n) == 0
+			&& (api().get_value_double)(env, i, &mut at) == 0
+			&& let Some(Object::Bytes(b)) = home.local.get().objects.get(&(n as usize))
+			&& let Some(&x) = b.0.bytes("at").get(at as usize)
+			&& (api().create_uint32)(env, x.into(), &mut v) == 0
+		{
+			return v;
+		}
+		entry::<0>(env, info, |cx, []| cx.error("Bytes is closed"))
 	}
 }
 impl Cx {
-	fn key(&self, value: Rc<dyn Any>) -> *mut c_void {
-		let key = Box::into_raw(Box::new(0u8)).cast();
-		self.local(|l| l.wrappers.insert(key as usize, value));
-		key
+	fn function(&self, f: Callback) -> JsResult<Value> {
+		let mut v = null_mut();
+		// SAFETY: a static callback, which reads no data.
+		self.status(unsafe { (api().create_function)(self.env, c"rust2".as_ptr(), usize::MAX, f, null_mut(), &mut v) })?;
+		Ok(v)
 	}
-	fn wrap(&self, v: Value, key: *mut c_void) -> JsResult<()> {
-		// SAFETY: key is owned by the finalizer after a successful wrap.
-		let s = unsafe { (api().wrap)(self.env, v, key, Some(finalize), null_mut(), null_mut()) };
-		if s != 0 {
-			// SAFETY: on failure the host has no ownership.
-			unsafe { finalize(self.env, key, null_mut()) }
+	/// Keep `object` for the one `make` gives JavaScript, by the id it takes.
+	fn keep(&self, object: Object, make: impl FnOnce(Value) -> JsResult<Value>) -> JsResult<Value> {
+		let id = self.local(|l| {
+			l.last_object += 1;
+			l.objects.insert(l.last_object, object);
+			l.last_object
+		});
+		make(self.number(id as f64)).inspect_err(|_| self.forget(id))
+	}
+	fn lookup(&self, id: usize) -> Option<Object> {
+		self.local(|l| l.objects.get(&id).cloned())
+	}
+	/// Drop what the object `id` holds, unless something else holds it too.
+	fn forget(&self, id: usize) {
+		// Dropped outside the table, as it may call back into it.
+		let object = self.local(|l| l.objects.remove(&id));
+		drop(object)
+	}
+	/// Dispose the object `id`, as its `[Symbol.dispose]` does: one already disposed is gone.
+	fn close(&self, id: usize) -> JsResult<()> {
+		match self.lookup(id) {
+			Some(Object::Handle(h)) => {
+				if h.closed.get() || h.lent {
+					return Ok(());
+				}
+				h.close(self)?
+			}
+			Some(Object::Loan(loan)) => {
+				if loan.active.get() != 0 {
+					return self.error("Ref is already borrowed");
+				}
+				loan.closed.set(true)
+			}
+			Some(Object::Bytes(_) | Object::Waker(_)) => {}
+			None => return Ok(()),
 		}
-		self.status(s)
-	}
-	fn wrapped<T: Any>(&self, value: Rc<T>) -> JsResult<Value> {
-		let o = self.object(&[])?;
-		self.wrap(o, self.key(value))?;
-		Ok(o)
-	}
-	fn lookup<T: Any>(&self, key: *mut c_void) -> Option<Rc<T>> {
-		self.local(|l| l.wrappers.get(&(key as usize)).cloned())?
-			.downcast()
-			.ok()
-	}
-	fn unwrap<T: Any>(&self, v: Value) -> Option<Rc<T>> {
-		let mut key = null_mut();
-		// SAFETY: a foreign pointer is only ever a lookup key in this environment's map.
-		if unsafe { (api().unwrap)(self.env, v, &mut key) } != 0 {
-			return None;
-		}
-		self.lookup(key)
-	}
-	// Node queues wrap finalizers until control returns to its event loop.
-	// A long microtask chain can dispose millions of objects before then.
-	fn unwatch(&self, v: Value) -> JsResult<()> {
-		let mut key = null_mut();
-		// SAFETY: callers checked this binding's wrapper. Removing it transfers
-		// the key back and cancels the host finalizer.
-		unsafe {
-			self.status((api().remove_wrap)(self.env, v, &mut key))?;
-			finalize(self.env, key, null_mut());
-		}
+		self.forget(id);
 		Ok(())
 	}
-	fn was_closed(&self, v: Value) -> JsResult<bool> {
-		self.bool(self.call(self.cached(Key::Closed), self.cached(Key::HasClosed), &[v])?)
+	/// What `@rust2/std` does for this addon, given what this does for it.
+	fn addon(&self) -> JsResult<Value> {
+		let ops = self.plain();
+		for (name, f) in [
+			(c"close", native!(self, |cx, [id]| {
+				cx.close(cx.usize(id)?)?;
+				Ok(cx.undefined())
+			})?),
+			(c"free", native!(self, |cx, [id]| {
+				cx.forget(cx.usize(id)?);
+				Ok(cx.undefined())
+			})?),
+			(c"at", self.function(byte)?),
+			(c"slice", native!(self, |cx, [id, from, to]| {
+				let b = cx.buffer(cx.usize(id)?)?;
+				let range = cx.usize(from)?..cx.usize(to)?;
+				// SAFETY: held here throughout.
+				match unsafe { b.0.bytes("slice") }.get(range) {
+					Some(b) => cx.uint8(b),
+					None => cx.range("byte range"),
+				}
+			})?),
+			(c"clone", native!(self, |cx, [id]| {
+				let b = cx.buffer(cx.usize(id)?)?;
+				cx.return_bytes(cx.owned_buffer(b.0))
+			})?),
+			(c"readBytes", native!(self, |cx, [node, at, len]| {
+				let raw = cx.raw_bytes(node, at, len)?;
+				// SAFETY: the range and provenance were checked against a loan of this binding.
+				match unsafe { rt::ref_bytes(rt::BytesRef { raw }, "readBytes") } {
+					Ok(b) => cx.copy(b),
+					Err(s) => {
+						cx.check(s as i32, "readBytes")?;
+						Ok(cx.undefined())
+					}
+				}
+			})?),
+			(c"wake", native!(self, |cx, [id]| {
+				let Some(Object::Waker(wake)) = cx.lookup(cx.usize(id)?) else {
+					return cx.error("Waker is closed");
+				};
+				if let Some(w) = wake.0.get() {
+					// SAFETY: held here until the wake returns.
+					unsafe { serve(|| w.wake()) }
+				}
+				Ok(cx.undefined())
+			})?),
+			(c"settle", native!(self, |cx, [id, rejected, result]| {
+				cx.settle(cx.usize(id)?, cx.bool(rejected)?, result)?;
+				Ok(cx.undefined())
+			})?),
+			(c"cancel", native!(self, |cx, [id, reason]| {
+				let id = cx.usize(id)?;
+				if let Some(p) = cx.local(|l| l.pending.get(&id).cloned())
+					&& p.reason.borrow().is_none()
+				{
+					let reason = Root::new(cx.env, cx.array(&[reason])?);
+					*p.reason.borrow_mut() = Some(reason);
+					p.cancel(cx)?;
+				}
+				Ok(cx.undefined())
+			})?),
+			(c"sink", self.function(sink)?),
+		] {
+			self.set(ops, name, f)?
+		}
+		self.std(Key::AddonMake, &[ops])
 	}
-	fn native(&self, f: Callback, data: *mut c_void) -> JsResult<Value> {
+	/// The id of `v`, an object this addon made, or undefined for any other value.
+	fn id(&self, v: Value) -> JsResult<Value> {
+		self.std(Key::Id, &[v])
+	}
+	/// A BigInt of the `n` words at `words`.
+	fn words(&self, words: *const u64, n: usize) -> JsResult<Value> {
 		let mut v = null_mut();
-		// SAFETY: each callback interprets only its own data, valid for its lifetime.
-		self.status(unsafe { (api().create_function)(self.env, c"rust2".as_ptr(), usize::MAX, f, data, &mut v) })?;
+		// SAFETY: the callers' words, which the host copies.
+		self.status(unsafe { (api().create_bigint_words)(self.env, 0, n, words, &mut v) })?;
 		Ok(v)
 	}
-	fn function(&self, f: impl Fn(&Cx, [Value; 5]) -> JsResult<Value> + 'static) -> JsResult<Value> {
-		let key = self.key(Rc::new(Box::new(f) as Native));
-		let v = self.native(dispatch, key).inspect_err(|_| {
-			// SAFETY: the host never acquired the key.
-			unsafe { finalize(self.env, key, null_mut()) }
-		})?;
-		self.wrap(v, key)?;
-		Ok(v)
-	}
-	fn dispose(&self, v: Value, f: Value) -> JsResult<()> {
-		// SAFETY: uses this environment's Symbol.dispose.
-		self.status(unsafe { (api().set_property)(self.env, v, self.cached(Key::Dispose), f) })
+	/// Read the BigInt `v` into the `n` zeroed words at `words`, unless it is negative, longer
+	/// or no BigInt. The host drops a BigInt's leading zero words.
+	fn read_words(&self, v: Value, words: *mut u64, n: usize) -> Option<()> {
+		let (mut sign, mut len) = (0, n);
+		// SAFETY: the callers' words, of which the host writes up to `n`.
+		let status = unsafe { (api().get_value_bigint_words)(self.env, v, &mut sign, &mut len, words) };
+		(status == 0 && sign == 0 && len <= n).then_some(())
 	}
 	pub fn make_opaque<T: Copy + 'static>(&self, v: T) -> JsResult<Value> {
-		let o = self.object(&[])?;
-		let i = self.local(|l| l.copies.insert(self.env, o, v));
-		// SAFETY: the wrap stores only an index, never dereferenced or freed.
-		self.status(unsafe { (api().wrap)(self.env, o, (i + 1) as *mut c_void, None, null_mut(), null_mut()) })?;
-		Ok(o)
+		self.std(Key::Opaque, &[self.sealed(v)?])
 	}
-	fn copied_value<T: Copy + 'static>(&self, v: Value) -> Option<T> {
-		let mut key = null_mut();
-		// SAFETY: an arbitrary wrapper is only an untrusted index.
-		if unsafe { (api().unwrap)(self.env, v, &mut key) } != 0 {
-			return None;
-		}
-		self.local(|l| {
-			let (weak, value) = l.copies.slots.get((key as usize).checked_sub(1)?)?.as_ref()?;
-			let original = weak.value();
-			let mut same = false;
-			// SAFETY: both handles are live in this scope in the same environment.
-			if original.is_null() || unsafe { (api().strict_equals)(self.env, v, original, &mut same) } != 0 || !same {
-				return None;
-			}
-			value.downcast_ref::<T>().copied()
-		})
+	/// What the maker of a [`Shape`] makes an opaque value of.
+	pub fn sealed<T: Copy + 'static>(&self, v: T) -> JsResult<Value> {
+		Sealed::new(self, v)
 	}
-	pub fn opaque<T: Copy + 'static>(&self, v: Value) -> JsResult<T> {
-		match self.copied_value(v) {
+	/// The opaque value of the id [`Cx::fields`] read.
+	pub fn opened_opaque<T: Copy + 'static>(&self, id: Value) -> JsResult<T> {
+		match Sealed::open(self, id) {
 			Some(x) => Ok(x),
 			None => self.range("expected an opaque Rust value"),
 		}
+	}
+	pub fn opaque<T: Copy + 'static>(&self, v: Value) -> JsResult<T> {
+		self.opened_opaque(self.id(v)?)
 	}
 }
 #[derive(Clone, Copy)]
@@ -1789,15 +2089,12 @@ pub struct Kind {
 	pub free: unsafe extern "C" fn(*const c_void),
 	pub drop: Option<unsafe extern "C" fn(*const c_void, *mut i32)>,
 }
-struct Allocation {
-	kind: Kind,
-	ptr: *const c_void,
-}
+/// What a handle in JavaScript stands for, which each call borrowing it holds too.
 struct Handle {
-	allocation: RefCell<Option<Rc<Allocation>>>,
 	kind: Kind,
 	ptr: *const c_void,
 	closed: Cell<bool>,
+	/// Whether it is Rust's own, lent to a callback until it returns.
 	lent: bool,
 }
 impl Handle {
@@ -1808,14 +2105,9 @@ impl Handle {
 			Ok(())
 		}
 	}
-	fn close(&self, cx: &Cx) -> JsResult<()> {
-		if self.kind.drop.is_none()
-			&& self
-				.allocation
-				.borrow()
-				.as_ref()
-				.is_some_and(|p| Rc::strong_count(p) > 1)
-		{
+	/// Drop its value, which its last hold then frees. The caller holds it beside the table.
+	fn close(self: &Rc<Self>, cx: &Cx) -> JsResult<()> {
+		if self.kind.drop.is_none() && Rc::strong_count(self) > 2 {
 			return cx.error(&format!("{}: a handle is already borrowed", self.kind.name));
 		}
 		self.closed.set(true);
@@ -1828,13 +2120,14 @@ impl Handle {
 				return cx.check(s, &format!("{}[Symbol.dispose]", self.kind.name));
 			}
 		}
-		let allocation = self.allocation.borrow_mut().take();
-		drop(allocation);
 		Ok(())
 	}
 }
-impl Drop for Allocation {
+impl Drop for Handle {
 	fn drop(&mut self) {
+		if self.lent {
+			return;
+		}
 		// SAFETY: the final hold releases the original allocation, including a moved-out shell.
 		unsafe {
 			if here().is_some() {
@@ -1845,27 +2138,20 @@ impl Drop for Allocation {
 		}
 	}
 }
-struct Close(Rc<Handle>);
-impl Drop for Close {
-	fn drop(&mut self) {
-		self.0.closed.set(true)
-	}
-}
 impl Cx {
 	fn make_handle(&self, ptr: *const c_void, kind: Kind, lent: bool) -> JsResult<Value> {
 		let h = Rc::new(Handle {
-			allocation: RefCell::new((!lent).then(|| Rc::new(Allocation { ptr, kind }))),
 			ptr,
 			kind,
 			lent,
 			closed: Cell::new(false),
 		});
-		let o = self.wrapped(h.clone())?;
-		if lent {
-			self.hold(Close(h))
-		}
-		self.dispose(o, self.cached(Key::Close))?;
-		Ok(o)
+		self.keep(Object::Handle(h), |id| {
+			if lent {
+				self.lent.borrow_mut().push(self.usize(id)?)
+			}
+			self.std(if lent { Key::Lent } else { Key::Handle }, &[id])
+		})
 	}
 	pub fn owned(&self, p: *const c_void, k: Kind) -> JsResult<Value> {
 		self.make_handle(p, k, false)
@@ -1873,22 +2159,29 @@ impl Cx {
 	pub fn lent(&self, p: *const c_void, k: Kind) -> JsResult<Value> {
 		self.make_handle(p, k, true)
 	}
-	fn get_handle(&self, v: Value, wrapper: Option<Rc<Handle>>, kind: Kind) -> JsResult<Rc<Handle>> {
-		let Some(h) = wrapper.filter(|h| h.kind.tag == kind.tag) else {
-			if self.was_closed(v)? {
-				return self.error(&format!("{} is closed", kind.name));
+	/// The open handle of `kind` that `object`, an id's, is: a closed one's is gone.
+	fn open_handle(&self, object: Option<Object>, kind: Kind) -> JsResult<Rc<Handle>> {
+		match object {
+			Some(Object::Handle(h)) if h.kind.tag == kind.tag => {
+				h.open(self)?;
+				Ok(h)
 			}
+			None => self.error(&format!("{} is closed", kind.name)),
+			Some(_) => self.type_error(&format!("expected {} from this binding", kind.name)),
+		}
+	}
+	/// The handle of the id [`Cx::fields`] read.
+	pub fn opened_handle(&self, id: Value, kind: Kind) -> JsResult<*const c_void> {
+		let Some(id) = self.numbered(id) else {
 			return self.type_error(&format!("expected {} from this binding", kind.name));
 		};
-		h.open(self)?;
-		Ok(h)
+		let h = self.open_handle(self.lookup(id), kind)?;
+		let p = h.ptr;
+		self.hold(Hold::Handle(h));
+		Ok(p)
 	}
 	pub fn handle(&self, v: Value, kind: Kind) -> JsResult<*const c_void> {
-		let h = self.get_handle(v, self.unwrap(v), kind)?;
-		self.hold(h.allocation.borrow().clone());
-		let p = h.ptr;
-		self.hold(h);
-		Ok(p)
+		self.opened_handle(self.id(v)?, kind)
 	}
 }
 
@@ -1907,6 +2200,8 @@ fn array_kind(name: &str) -> i32 {
 		_ => unreachable!(),
 	}
 }
+/// A returned buffer up to this long is copied, as keeping one costs more.
+const COPIED: usize = 64;
 struct Buffer(rt::Buf);
 impl Drop for Buffer {
 	fn drop(&mut self) {
@@ -1914,40 +2209,27 @@ impl Drop for Buffer {
 		unsafe { self.0.free() }
 	}
 }
-struct Bytes(Cell<Option<rt::Buf>>);
+/// A buffer of Rust's that JavaScript or a call holds, which the collector is told of.
+struct Bytes(rt::Buf);
 impl Bytes {
+	fn new(env: Env, b: rt::Buf) -> Rc<Self> {
+		Self::account(env, b.len as i64);
+		Rc::new(Self(b))
+	}
 	fn account(env: Env, amount: i64) {
 		let mut total = 0;
 		// SAFETY: called on the owning environment thread while the environment is live.
 		unsafe { ok((api().adjust_external_memory)(env, amount, &mut total), "lent bytes") }
 	}
-	fn release(&self) {
-		if let Some(b) = self.0.take() {
-			if let Some(home) = here() {
-				// SAFETY: teardown clears HERE before draining the wrappers.
-				Self::account(unsafe { *home.env.get() }, -(b.len as i64));
-			}
-			drop(Buffer(b))
-		}
-	}
 }
 impl Drop for Bytes {
 	fn drop(&mut self) {
-		self.release()
-	}
-}
-struct Release(Env, Value, Value, Value);
-impl Drop for Release {
-	fn drop(&mut self) {
-		let mut out = null_mut();
-		let args = [self.2, self.3];
-		// SAFETY: this frame still holds the Bytes and lender whose hold it took.
-		unsafe {
-			ok(
-				(api().call_function)(self.0, self.3, self.1, 2, args.as_ptr(), &mut out),
-				"bytes release",
-			)
+		if let Some(home) = here() {
+			// SAFETY: teardown clears HERE before draining the objects.
+			Self::account(unsafe { *home.env.get() }, -(self.0.len as i64));
 		}
+		// SAFETY: the last hold of the one copy of the buffer.
+		unsafe { self.0.free() }
 	}
 }
 impl Cx {
@@ -1980,14 +2262,14 @@ impl Cx {
 		Ok((p, len))
 	}
 	fn array_data(&self, v: Value, name: &str) -> JsResult<(*mut u8, usize, bool)> {
-		if !self.typed(v)? {
-			return self.type_error("expected a typed array");
-		}
 		let (mut k, mut len, mut ptr, mut buffer, mut offset) = (0, 0, null_mut(), null_mut(), 0);
 		// SAFETY: data is used only up to the next JS call.
-		self.status(unsafe {
+		let status = unsafe {
 			(api().get_typedarray_info)(self.env, v, &mut k, &mut len, &mut ptr, &mut buffer, &mut offset)
-		})?;
+		};
+		if status != 0 {
+			return self.type_error("expected a typed array");
+		}
 		if k != array_kind(name) || len > 0 && ptr.is_null() {
 			return self.type_error(&format!("expected {name}"));
 		}
@@ -2015,12 +2297,11 @@ impl Cx {
 	}
 	fn copied(&self, v: Value) -> JsResult<Vec<u8>> {
 		let (p, n) = self.info(v, "Uint8Array")?;
-		let mut b = vec![0; n];
-		// SAFETY: no JS call can detach the array before this copy.
-		if n > 0 {
-			unsafe { std::ptr::copy_nonoverlapping(p, b.as_mut_ptr(), n) }
+		if n == 0 {
+			return Ok(Vec::new());
 		}
-		Ok(b)
+		// SAFETY: no JS call can detach the array before this copy.
+		Ok(unsafe { std::slice::from_raw_parts(p, n) }.to_vec())
 	}
 	pub fn fixed<const N: usize>(&self, v: Value) -> JsResult<[u8; N]> {
 		match self.copied(v)?.try_into() {
@@ -2030,7 +2311,7 @@ impl Cx {
 	}
 	fn view_buf(&self, b: Vec<u8>) -> rt::Buf {
 		let buf = rt::Buf::view(&b);
-		self.hold(b);
+		self.hold(Hold::Copy(b));
 		buf
 	}
 
@@ -2057,7 +2338,7 @@ impl Cx {
 			}
 			rt::Buf::text(std::str::from_utf8_unchecked(&bytes[..written]))
 		};
-		self.hold(bytes);
+		self.hold(Hold::Copy(bytes));
 		Ok(buf)
 	}
 
@@ -2084,25 +2365,31 @@ impl Cx {
 		if self.typed(v)? {
 			return Ok(self.view_buf(self.copied(v)?));
 		}
-		let lender = self.cached(Key::Lender);
-		let data = self.std(Key::BytesArg, &[v, lender, self.boolean(true)])?;
-		if self.typed(data)? {
-			return Ok(self.view_buf(self.copied(data)?));
-		}
-		let b = self.buffer(data)?;
+		self.opened_bytes(self.std(Key::BytesArg, &[v])?)
+	}
+	/// The bytes of what [`Cx::fields`] read: an id this addon lent, or else an array.
+	pub fn opened_bytes(&self, v: Value) -> JsResult<rt::Buf> {
+		let Some(id) = self.numbered(v) else {
+			if self.ty(v) == OBJECT {
+				return Ok(self.view_buf(self.copied(v)?));
+			}
+			return self.type_error("expected a Uint8Array or std.Bytes");
+		};
+		let b = self.buffer(id)?;
 		if self.taking.get() {
-			let shared = self.owned_buffer(b);
-			self.transfers.borrow_mut().push(shared);
-			self.std(Key::BytesRelease, &[v, lender])?;
+			let shared = self.owned_buffer(b.0);
+			self.hold(Hold::Transfer(Buffer(shared)));
 			return Ok(shared);
 		}
-		self.hold(Release(self.env, self.cached(Key::BytesRelease), v, lender));
-		Ok(b)
+		let buf = b.0;
+		self.hold(Hold::Bytes(b));
+		Ok(buf)
 	}
-	fn buffer(&self, v: Value) -> JsResult<rt::Buf> {
-		match self.unwrap::<Bytes>(v).and_then(|x| x.0.get()) {
-			Some(b) => Ok(b),
-			None => self.error("Bytes is closed"),
+	/// The buffer lent as `id`.
+	fn buffer(&self, id: usize) -> JsResult<Rc<Bytes>> {
+		match self.lookup(id) {
+			Some(Object::Bytes(b)) => Ok(b),
+			_ => self.error("Bytes is closed"),
 		}
 	}
 	pub fn owned_buffer(&self, b: rt::Buf) -> rt::Buf {
@@ -2128,47 +2415,24 @@ impl Cx {
 		if sealed { self.std(Key::Str, &[v]) } else { Ok(v) }
 	}
 	pub fn return_bytes(&self, b: rt::Buf) -> JsResult<Value> {
-		if b.len <= 64 || b.owner.is_null() {
-			return self.std(Key::BytesFromCopy, &[self.copy(b)?]);
+		let len = self.number(b.len as f64);
+		if b.len <= COPIED || b.owner.is_null() {
+			let guard = Buffer(b);
+			// SAFETY: the returned buffer stays live until guard drops.
+			let bytes = unsafe { guard.0.bytes("bytes") };
+			let scratch = self.cached(Key::Snapshot);
+			let (p, room, _) = self.array_data(scratch, "Uint8Array")?;
+			if bytes.len() > room {
+				return self.std(Key::BytesFromCopy, &[self.uint8(bytes)?]);
+			}
+			// SAFETY: the runtime's own array has the room, and no JavaScript runs until the
+			// copy, which that call makes at once.
+			unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len()) }
+			return self.std(Key::Copied, &[scratch, len]);
 		}
-		Bytes::account(self.env, b.len as i64);
-		let token = self.wrapped(Rc::new(Bytes(Cell::new(Some(b)))))?;
-		self.std(
-			Key::BytesFromLender,
-			&[self.cached(Key::Lender), token, self.number(b.len as f64)],
-		)
-	}
-	fn lender(&self) -> JsResult<Value> {
-		let at = fixed!(self, |cx, a| {
-			let i = cx.usize(a[2])?;
-			let b = cx.buffer(a[0])?;
-			// SAFETY: the lender is live and no JS runs until after the read.
-			match unsafe { b.bytes("at") }.get(i) {
-				Some(&x) => Ok(cx.uint32(x.into())),
-				None => cx.range("byte index"),
-			}
-		})?;
-		let slice = fixed!(self, |cx, a| {
-			let range = cx.usize(a[2])?..cx.usize(a[3])?;
-			let b = cx.buffer(a[0])?;
-			// SAFETY: held by the calling Bytes throughout.
-			match unsafe { b.bytes("slice") }.get(range) {
-				Some(b) => cx.uint8(b),
-				None => cx.range("byte range"),
-			}
-		})?;
-		let clone = fixed!(self, |cx, a| {
-			let b = cx.buffer(a[0])?;
-			cx.return_bytes(cx.owned_buffer(b))
-		})?;
-		let free = fixed!(self, |cx, a| {
-			if let Some(b) = cx.unwrap::<Bytes>(a[0]) {
-				cx.unwatch(a[0])?;
-				b.release()
-			}
-			Ok(cx.undefined())
-		})?;
-		self.object(&[(c"at", at), (c"slice", slice), (c"clone", clone), (c"free", free)])
+		self.keep(Object::Bytes(Bytes::new(self.env, b)), |id| {
+			self.std(Key::Bytes, &[id, len])
+		})
 	}
 	fn list_view<T: Copy + 'static>(&self, items: Vec<T>) -> rt::List<T> {
 		let v = rt::List {
@@ -2176,7 +2440,7 @@ impl Cx {
 			len: items.len(),
 			owner: null_mut(),
 		};
-		self.hold(items);
+		self.hold(Hold::Items(Box::new(items)));
 		v
 	}
 	pub fn block<T: Copy + 'static>(&self, v: Value, k: &str, n: Option<usize>) -> JsResult<rt::List<T>> {
@@ -2268,18 +2532,23 @@ impl Cx {
 	}
 	pub fn bound_value(&self, kind: i32, v: Value) -> JsResult<Value> {
 		if kind == 0 {
-			self.object(&[(c"tag", self.str("Unbounded"))])
-		} else {
-			self.object(&[
-				(c"tag", self.str(if kind == 1 { "Included" } else { "Excluded" })),
-				(c"_0", v),
-			])
+			let tag = &Shape {
+				names: &[c"tag"],
+				how: &[],
+			};
+			return self.object(tag, [self.str("Unbounded")]);
 		}
+		let bound = &Shape {
+			names: &[c"tag", c"_0"],
+			how: &[],
+		};
+		self.object(bound, [self.str(if kind == 1 { "Included" } else { "Excluded" }), v])
 	}
 }
 
-// The four words never become JavaScript addresses. RefBox offsets ptr for subarrays,
-// so expose an offset and a wrapped node, and check the range before applying it.
+// The four words never become JavaScript addresses: what a borrow keeps is sealed, or an id.
+// A reference box offsets its pointer for subarrays, so it starts at 0, and each use checks
+// the range before applying it.
 struct Loan {
 	raw: rt::Ref,
 	tag: &'static str,
@@ -2306,63 +2575,53 @@ impl Drop for ValueOwner {
 		}
 	}
 }
+enum Borrowed {
+	/// The object of an id: a closed one's is gone.
+	Object(Option<Object>),
+	Loan(rt::Ref),
+	/// Another addon's reference.
+	Foreign,
+	Other,
+}
 pub enum View {
 	Plain(Value),
 	Loan(rt::Ref),
 }
 impl Cx {
-	fn ref_box(
-		&self,
-		r: rt::Ref,
-		tag: &'static str,
-		keep: Value,
-		owner: Option<Rc<dyn Any>>,
-		length: usize,
-	) -> JsResult<Value> {
-		let owned = owner.is_some();
-		let node = match owner {
-			Some(owner) => self.wrapped(Rc::new(Loan {
-				raw: r,
-				tag,
-				_owner: owner,
-				active: Cell::new(0),
-				closed: Cell::new(false),
-			}))?,
-			None => self.make_opaque((r, tag))?,
-		};
-		let raw = self.object(&[
-			(c"ptr", self.big(0)),
-			(c"len", self.number(r.len as f64)),
-			(c"node", node),
-			(c"epoch", self.big(r.epoch_and_kind as i64)),
-		])?;
-		let ops = self.cached(Key::Ops);
-		let mut args = vec![raw, ops];
-		let key = match (tag, owned) {
-			("bytes", true) => Key::BytesRefMakeOwned,
-			("bytes", false) => Key::BytesRefMake,
-			("str", true) => Key::StrRefMakeOwned,
-			("str", false) => Key::StrRefMake,
-			(_, true) => {
-				args.push(self.str(tag));
-				Key::RefMakeOwned
-			}
-			(_, false) => {
-				args.push(self.str(tag));
-				Key::RefMake
-			}
-		};
-		if owned {
-			args.push(node)
+	/// The function of `tag` that `pick` picks: what borrows as it, or makes a reference.
+	fn tagged(&self, tag: &'static str, pick: fn(&(Root, Root)) -> &Root) -> JsResult<Value> {
+		let key = (tag.as_ptr().addr(), tag.len());
+		if let Some(f) = self.local(|l| l.tags.get(&key).map(|made| pick(made).value())) {
+			return Ok(f);
 		}
-		args.push(self.number(length as f64));
-		if !owned {
-			args.push(keep)
-		}
-		self.std(key, &args)
+		let made = self.std(Key::Tagged, &[self.str(tag)])?;
+		let roots = (
+			Root::new(self.env, self.at(made, 0)?),
+			Root::new(self.env, self.at(made, 1)?),
+		);
+		let f = pick(&roots).value();
+		self.local(|l| l.tags.insert(key, roots));
+		Ok(f)
+	}
+	fn ref_box(&self, node: Value, r: rt::Ref, tag: &'static str, keep: Value, length: usize) -> JsResult<Value> {
+		let refer = self.tagged(tag, |(_, refer)| refer)?;
+		let args = [node, self.number(r.len as f64), self.number(length as f64), keep];
+		self.call(self.undefined(), refer, &args)
+	}
+	fn loaned(&self, r: rt::Ref, tag: &'static str, owner: Rc<dyn Any>, length: usize) -> JsResult<Value> {
+		let loan = Rc::new(Loan {
+			raw: r,
+			tag,
+			_owner: owner,
+			active: Cell::new(0),
+			closed: Cell::new(false),
+		});
+		self.keep(Object::Loan(loan), |id| {
+			self.ref_box(id, r, tag, self.undefined(), length)
+		})
 	}
 	pub fn reference(&self, r: rt::Ref, tag: &'static str, keep: Value) -> JsResult<Value> {
-		self.ref_box(r, tag, keep, None, r.len)
+		self.ref_box(Sealed::new(self, (r, tag))?, r, tag, keep, r.len)
 	}
 	pub fn owned_ref(
 		&self,
@@ -2371,7 +2630,7 @@ impl Cx {
 		free: unsafe extern "C" fn(rt::Ref),
 		length: usize,
 	) -> JsResult<Value> {
-		self.ref_box(r, tag, self.undefined(), Some(Rc::new(ValueOwner(r, free))), length)
+		self.loaned(r, tag, Rc::new(ValueOwner(r, free)), length)
 	}
 	pub fn owned_bytes(&self, v: Value, text: bool) -> JsResult<Value> {
 		let b = if text { self.str_view(v)? } else { self.bytes(v)? };
@@ -2379,118 +2638,115 @@ impl Cx {
 		unsafe {
 			let buf = rt::Buf::vec(b.bytes("ref").to_vec());
 			let raw = buf.lend("ref").raw;
-			self.ref_box(
+			self.loaned(
 				raw,
 				if text { "str" } else { "bytes" },
-				self.undefined(),
-				Some(Rc::new(Buffer(buf))),
+				Rc::new(Buffer(buf)),
 				raw.len,
 			)
 		}
 	}
-	fn raw(&self, node: Value, offset: Value, length: Value, tag: &str) -> JsResult<rt::Ref> {
-		let offset = self.bits(offset)? as usize;
-		let len = self.usize(length)?;
-		let (mut r, kind) = if let Some(loan) = self.unwrap::<Loan>(node) {
-			let raw = (loan.raw, loan.tag);
-			self.refs.borrow_mut().push(loan);
-			raw
-		} else if let Some(pair) = self.copied_value::<(rt::Ref, &'static str)>(node) {
-			pair
-		} else {
-			return self.error("foreign reference");
-		};
-		if kind != tag && !(tag == "bytes" && kind == "str") {
+	/// What the reference `node` borrows, and as which tag: its id's loan, or the one in it.
+	fn loan(&self, node: Value) -> JsResult<(rt::Ref, &'static str)> {
+		if let Some(id) = self.numbered(node) {
+			return match self.lookup(id) {
+				Some(Object::Loan(loan)) => Ok(self.on_loan(loan)),
+				_ => self.error("Ref is closed"),
+			};
+		}
+		match Sealed::open(self, node) {
+			Some(pair) => Ok(pair),
+			None => self.error("foreign reference"),
+		}
+	}
+	fn on_loan(&self, loan: Rc<Loan>) -> (rt::Ref, &'static str) {
+		let raw = (loan.raw, loan.tag);
+		self.hold(Hold::Loan(loan));
+		raw
+	}
+	/// The bytes from `offset` for `length` of what `node` borrows.
+	fn raw_bytes(&self, node: Value, offset: Value, length: Value) -> JsResult<rt::Ref> {
+		let (offset, len) = (self.usize(offset)?, self.usize(length)?);
+		let (mut r, kind) = self.loan(node)?;
+		if !matches!(kind, "bytes" | "str") {
 			return self.error("wrong reference type");
 		}
-		if tag == "bytes" {
-			if offset > r.len || len > r.len - offset {
-				return self.range("byte range");
-			}
-			r.ptr = r.ptr.cast::<u8>().wrapping_add(offset).cast();
-			r.len = len;
-		} else if offset != 0 || len != r.len {
-			return self.error("invalid reference");
+		if offset > r.len || len > r.len - offset {
+			return self.range("byte range");
 		}
+		r.ptr = r.ptr.cast::<u8>().wrapping_add(offset).cast();
+		r.len = len;
 		Ok(r)
 	}
-	fn ref_read(&self, v: Value, tag: &str) -> JsResult<Value> {
-		self.std(Key::RefRead, &[v, self.cached(Key::Ops), self.str(tag)])
+	/// What the borrow `v` is.
+	fn borrowed(&self, v: Value, tag: &'static str) -> JsResult<Borrowed> {
+		let borrow = self.tagged(tag, |(borrow, _)| borrow)?;
+		let node = if tag == "bytes" {
+			// A reference to bytes may narrow what its node borrows.
+			let (r, node) = self.sunk(|[node, at, len]: [_; 3]| self.raw_bytes(node, at, len), borrow, &[v])?;
+			if let Some(r) = r {
+				return Ok(Borrowed::Loan(r));
+			}
+			node
+		} else {
+			self.call(self.undefined(), borrow, &[v])?
+		};
+		self.borrowed_node(node, tag)
 	}
-	fn loan(&self, raw: Value, tag: &str) -> JsResult<rt::Ref> {
-		if self.ty(raw) == 1 {
-			return self.error("a borrow from another instance cannot cross as a reference");
+	/// What the borrow is that `@rust2/std` read as `node`, which no reference narrows.
+	fn borrowed_node(&self, node: Value, tag: &'static str) -> JsResult<Borrowed> {
+		let (r, kind) = if let Some(id) = self.numbered(node) {
+			match self.lookup(id) {
+				Some(Object::Loan(loan)) => self.on_loan(loan),
+				object => return Ok(Borrowed::Object(object)),
+			}
+		} else if let Some(pair) = Sealed::open(self, node) {
+			pair
+		} else if self.ty(node) == NULL {
+			return Ok(Borrowed::Foreign);
+		} else {
+			return Ok(Borrowed::Other);
+		};
+		if kind != tag {
+			return self.error("wrong reference type");
 		}
-		self.raw(
-			self.get(raw, c"node")?,
-			self.get(raw, c"ptr")?,
-			self.get(raw, c"len")?,
-			tag,
-		)
+		Ok(Borrowed::Loan(r))
 	}
 	pub fn view(&self, v: Value, tag: &'static str) -> JsResult<View> {
-		let raw = self.ref_read(v, tag)?;
 		// Only call-scoped views can copy a foreign loan. Revalidate text
 		// through std.Str even if a caller overrides the wrapper's toString.
-		match (self.ty(raw), tag) {
-			(0, _) => Ok(View::Plain(v)),
-			(1, "bytes") => Ok(View::Plain(self.apply(v, Some(c"slice"), &[])?)),
-			(1, "str") => Ok(View::Plain(
+		match (self.borrowed(v, tag)?, tag) {
+			(Borrowed::Loan(r), _) => Ok(View::Loan(r)),
+			(Borrowed::Foreign, "bytes") => Ok(View::Plain(self.apply(v, Some(c"slice"), &[])?)),
+			(Borrowed::Foreign, "str") => Ok(View::Plain(
 				self.std(Key::Str, &[self.apply(v, Some(c"toString"), &[])?])?,
 			)),
-			_ => Ok(View::Loan(self.loan(raw, tag)?)),
+			(Borrowed::Foreign, _) => self.foreign_borrow(),
+			_ => Ok(View::Plain(v)),
 		}
 	}
-	pub fn borrow(&self, v: Value, tag: &'static str, kind: Option<Kind>, exclusive: bool) -> JsResult<rt::Ref> {
-		if let Some(k) = kind
-			&& let Some(wrapper) = self.unwrap::<Handle>(v)
-		{
-			let h = self.get_handle(v, Some(wrapper), k)?;
-			let ptr = h.ptr;
-			let allocation = h.allocation.borrow().clone();
-			self.loans.borrow_mut().push((h, allocation));
-			return Ok(rt::Ref {
-				ptr,
-				epoch_and_kind: if exclusive { rt::OWNED_MUT } else { 0 },
-				..rt::Ref::none()
-			});
-		}
-		if let Some(k) = kind
-			&& self.was_closed(v)?
-		{
-			return self.error(&format!("{} is closed", k.name));
-		}
-		let raw = self.ref_read(v, tag)?;
-		if self.absent(raw) {
-			return self.type_error("expected a Rust reference");
-		}
-		self.loan(raw, tag)
+	fn foreign_borrow<T>(&self) -> JsResult<T> {
+		self.error("a borrow from another instance cannot cross as a reference")
 	}
-	fn ops(&self) -> JsResult<Value> {
-		let check = fixed!(self, |cx, _| Ok(cx.undefined()))?;
-		let read = fixed!(self, |cx, a| {
-			let raw = cx.raw(a[2], a[0], a[1], "bytes")?;
-			// SAFETY: the range and provenance were checked against a loan of this binding.
-			match unsafe { rt::ref_bytes(rt::BytesRef { raw }, "readBytes") } {
-				Ok(b) => cx.copy(b),
-				Err(s) => {
-					cx.check(s as i32, "readBytes")?;
-					Ok(cx.undefined())
-				}
+	pub fn borrow(&self, v: Value, how: Borrow) -> JsResult<rt::Ref> {
+		self.borrowed_as(self.borrowed(v, how.tag)?, how)
+	}
+	fn borrowed_as(&self, borrowed: Borrowed, how: Borrow) -> JsResult<rt::Ref> {
+		match (borrowed, how.kind) {
+			(Borrowed::Object(object), Some(kind)) => {
+				let h = self.open_handle(object, kind)?;
+				let ptr = h.ptr;
+				self.hold(Hold::Borrowed(h));
+				Ok(rt::Ref {
+					ptr,
+					epoch_and_kind: if how.exclusive { rt::OWNED_MUT } else { 0 },
+					..rt::Ref::none()
+				})
 			}
-		})?;
-		let free = fixed!(self, |cx, a| {
-			let Some(loan) = cx.unwrap::<Loan>(a[1]) else {
-				return cx.error("foreign reference");
-			};
-			if loan.active.get() != 0 {
-				return cx.error("Ref is already borrowed");
-			}
-			cx.unwatch(a[1])?;
-			loan.closed.set(true);
-			Ok(cx.undefined())
-		})?;
-		self.object(&[(c"check", check), (c"readBytes", read), (c"free", free)])
+			(Borrowed::Loan(r), _) => Ok(r),
+			(Borrowed::Foreign, _) => self.foreign_borrow(),
+			_ => self.type_error("expected a Rust reference"),
+		}
 	}
 	pub fn read<T: Convert>(&self, v: Value) -> JsResult<T> {
 		T::read(self, v)
@@ -2509,7 +2765,11 @@ impl Convert for f32 {
 	}
 	fn write(self, cx: &Cx) -> JsResult<Value> {
 		if self.is_nan() && self.to_bits() != f32::NAN.to_bits() {
-			cx.object(&[(c"bits", cx.uint32(self.to_bits()))])
+			let bits = &Shape {
+				names: &[c"bits"],
+				how: &[],
+			};
+			cx.object(bits, [cx.uint32(self.to_bits())])
 		} else {
 			Ok(cx.number(self as f64))
 		}
@@ -2529,15 +2789,24 @@ impl Convert for f64 {
 }
 impl Convert for rt::Duration {
 	fn read(cx: &Cx, v: Value) -> JsResult<Self> {
-		let secs = cx.u64(cx.get(v, c"secs")?)?;
-		let nanos = cx.u32(cx.get(v, c"nanos")?)?;
-		if nanos >= 1000000000 {
-			return cx.range("invalid duration");
-		}
-		Ok(Self { secs, nanos })
+		let duration = &Shape {
+			names: &[c"secs", c"nanos"],
+			how: &[0, 0],
+		};
+		cx.fields(v, duration, |[secs, nanos]| {
+			let (secs, nanos) = (cx.u64(secs)?, cx.u32(nanos)?);
+			if nanos >= 1000000000 {
+				return cx.range("invalid duration");
+			}
+			Ok(Self { secs, nanos })
+		})
 	}
 	fn write(self, cx: &Cx) -> JsResult<Value> {
-		cx.object(&[(c"secs", cx.u64v(self.secs)), (c"nanos", cx.uint32(self.nanos))])
+		let duration = &Shape {
+			names: &[c"secs", c"nanos"],
+			how: &[],
+		};
+		cx.object(duration, [cx.u64v(self.secs), cx.uint32(self.nanos)])
 	}
 }
 macro_rules! address {
@@ -2547,7 +2816,11 @@ macro_rules! address {
 				Ok(Self { octets: cx.fixed(cx.get(v, c"octets")?)? })
 			}
 			fn write(self, cx: &Cx) -> JsResult<Value> {
-				cx.object(&[(c"octets", cx.uint8(&self.octets)?)])
+				let ip = &Shape {
+					names: &[c"octets"],
+					how: &[],
+				};
+				cx.object(ip, [cx.uint8(&self.octets)?])
 			}
 		}
 		impl Convert for rt::$socket {
@@ -2559,11 +2832,11 @@ macro_rules! address {
 				})
 			}
 			fn write(self, cx: &Cx) -> JsResult<Value> {
-				cx.object(&[
-					(c"ip", cx.write(self.ip)?),
-					(c"port", cx.uint32(self.port.into())),
-					$(($name, cx.uint32(self.$field))),*
-				])
+				let socket = &Shape {
+					names: &[c"ip", c"port" $(, $name)*],
+					how: &[],
+				};
+				cx.object(socket, [cx.write(self.ip)?, cx.uint32(self.port.into()) $(, cx.uint32(self.$field))*])
 			}
 		}
 	};
@@ -2597,7 +2870,11 @@ macro_rules! either {
 						("V4", cx.write(self.$field.v4)?)
 					}
 				};
-				cx.object(&[(c"tag", cx.str(tag)), (c"_0", item)])
+				let either = &Shape {
+					names: &[c"tag", c"_0"],
+					how: &[],
+				};
+				cx.object(either, [cx.str(tag), item])
 			}
 		}
 	};
@@ -2611,7 +2888,8 @@ pub enum Token {
 	Owned,
 	Callback,
 	Wake,
-	Promise,
+	/// A promise given to Rust, and whether a call takes how it settles, a rejection too.
+	Promise(bool),
 }
 #[derive(Clone, Copy)]
 enum Settlement {
@@ -2634,6 +2912,15 @@ impl Drop for Entry {
 		}
 	}
 }
+impl Local {
+	/// The table of the tokens of `kind`.
+	fn table(&mut self, kind: Token) -> &mut Ids<Rc<Entry>> {
+		match kind {
+			Token::Wake => &mut self.wakers,
+			_ => &mut self.tokens,
+		}
+	}
+}
 impl Cx {
 	fn insert(&self, v: Value, kind: Token) -> usize {
 		let e = Rc::new(Entry {
@@ -2643,8 +2930,15 @@ impl Cx {
 			accepted: Cell::new(false),
 			result: Default::default(),
 		});
+		let id = self.next_token();
+		self.local(|l| l.table(kind).insert(id, e));
+		id
+	}
+	/// A token no other call or wake goes by, which any thread finds this environment by.
+	fn next_token(&self) -> usize {
 		self.local(|l| {
-			if l.next % TOKENS as usize == 0 {
+			l.last_token += 1;
+			if l.last_token.is_multiple_of(TOKENS as usize) || l.last_token == 1 {
 				let mut blocks = blocks();
 				let b = blocks.next;
 				blocks.next += 1;
@@ -2653,12 +2947,9 @@ impl Cx {
 					blocks.owners.insert(b, self.home.arc());
 					self.home.blocks.get().push(b)
 				}
-				l.next = (b * TOKENS) as usize;
+				l.last_token = (b * TOKENS) as usize;
 			}
-			let i = l.next;
-			l.next += 1;
-			l.tokens.insert(i, e);
-			i
+			l.last_token
 		})
 	}
 	pub fn token(&self, v: Value, kind: Token) -> JsResult<*mut c_void> {
@@ -2689,12 +2980,20 @@ impl Cx {
 		false
 	}
 	fn notify(&self, op: usize, id: usize) {
-		let entry = self.local(|l| {
-			if op == 0 {
-				l.tokens.get(&id).cloned()
-			} else {
-				l.tokens.remove(&id)
+		if op == 0
+			&& let Some(p) = self.local(|l| l.pending.get(&id).cloned())
+		{
+			// Polled in a microtask, once however often it is woken until then.
+			if !p.woken.replace(true) {
+				self.local(|l| l.woken.push_back(id));
+				self.notified(self.std(Key::QueueMicrotask, &[self.cached(Key::Resume)]).map(drop))
 			}
+			return;
+		}
+		let entry = self.local(|l| match op {
+			0 => l.wakers.get(&id).cloned(),
+			1 => l.wakers.remove(&id),
+			_ => l.tokens.remove(&id),
 		});
 		let Some(e) = entry else { return };
 		let v = e.value.value();
@@ -2706,14 +3005,17 @@ impl Cx {
 				if !self.absent(close) {
 					self.call(v, close, &[])?;
 				}
-			} else if matches!(e.kind, Token::Promise) && e.result.borrow().is_none() {
+			} else if matches!(e.kind, Token::Promise(_)) && e.result.borrow().is_none() {
 				let cancel = self.std(Key::CallCancel, &[v])?;
 				if !self.absent(cancel) {
 					self.apply(cancel, None, &[])?;
 				}
 			}
-			Ok::<_, Value>(())
+			Ok(())
 		})();
+		self.notified(result)
+	}
+	fn notified(&self, result: JsResult<()>) {
 		// Termination may also interrupt a notification already in progress.
 		if let Err(e) = result
 			&& self.callable()
@@ -2739,71 +3041,55 @@ impl Cx {
 		})
 	}
 	pub fn waker_value(&self, w: rt::Waker) -> JsResult<Value> {
-		let w = Rc::new(Wake(Cell::new(Some(w))));
-		let held = w.clone();
-		let wake = self.function(move |cx, _| {
-			let Some(w) = held.0.get() else {
-				return cx.error("Waker is closed");
-			};
-			// SAFETY: held while the JS object is live.
-			unsafe { serve(|| w.wake()) };
-			Ok(cx.undefined())
-		})?;
-		let drop = self.function(move |cx, _| {
-			// SAFETY: take before releasing, including during reentry.
-			if let Some(w) = w.0.take() {
-				unsafe { serve(|| w.release()) }
-			}
-			Ok(cx.undefined())
-		})?;
-		let o = self.object(&[(c"wake", wake)])?;
-		self.dispose(o, drop)?;
-		Ok(o)
+		self.keep(Object::Waker(Rc::new(Wake(Cell::new(Some(w))))), |id| {
+			self.std(Key::Waker, &[id])
+		})
 	}
 	pub fn promise(&self, v: Value, payload: bool) -> JsResult<*mut c_void> {
-		let data = self.token(v, Token::Promise)?;
-		let e = self.find(data as usize);
-		let settle = |rejected: bool| {
-			let weak = Rc::downgrade(&e);
-			self.function(move |cx, a| {
-				if let Some(e) = weak.upgrade()
-					&& e.result.borrow().is_none()
-				{
-					let outcome = if !rejected {
-						Settlement::Value
-					} else if payload {
-						Settlement::Rejected
-					} else {
-						let mut cancelled = false;
-						// SAFETY: registered Cancelled belongs to the same JS environment.
-						cx.status(unsafe {
-							(api().instanceof)(cx.env, a[0], cx.cached(Key::Cancelled), &mut cancelled)
-						})?;
-						if cancelled {
-							Settlement::Rejected
-						} else if e.accepted.get() {
-							cx.abort("a future given to Rust", a[0])
-						} else {
-							Settlement::Fatal
-						}
-					};
-					let value = Root::new(cx.env, cx.array(&[a[0]])?);
-					*e.result.borrow_mut() = Some((outcome, value));
-					// SAFETY: the latest poll handed us its waker.
-					if let Some(w) = e.waker.take() {
-						unsafe {
-							serve(|| {
-								w.wake();
-								w.release()
-							})
-						}
-					}
-				}
-				Ok(cx.undefined())
-			})
-		};
-		self.apply(v, Some(c"then"), &[settle(false)?, settle(true)?])?;
+		let data = self.token(v, Token::Promise(payload))?;
+		let id = self.number(data as usize as f64);
+		self.std(Key::Subscribe, &[v, id])?;
 		Ok(data)
+	}
+	/// Keep how the promise of the token `id` settled, unless Rust has let go of it.
+	fn settle(&self, id: usize, rejected: bool, result: Value) -> JsResult<()> {
+		let Some(e) = self.local(|l| l.tokens.get(&id).cloned()) else {
+			return Ok(());
+		};
+		if e.result.borrow().is_some() {
+			return Ok(());
+		}
+		let outcome = if !rejected {
+			Settlement::Value
+		} else if matches!(e.kind, Token::Promise(true)) {
+			Settlement::Rejected
+		} else {
+			let mut cancelled = false;
+			// SAFETY: registered Cancelled belongs to the same JS environment.
+			self.status(unsafe {
+				(api().instanceof)(self.env, result, self.cached(Key::Cancelled), &mut cancelled)
+			})?;
+			if cancelled {
+				Settlement::Rejected
+			} else if e.accepted.get() {
+				self.abort("a future given to Rust", result)
+			} else {
+				Settlement::Fatal
+			}
+		};
+		let value = Root::new(self.env, self.array(&[result])?);
+		*e.result.borrow_mut() = Some((outcome, value));
+		// The latest poll handed over its waker.
+		if let Some(w) = e.waker.take() {
+			// SAFETY: taken, so woken and released once.
+			unsafe {
+				serve(|| {
+					w.wake();
+					w.release()
+				})
+			}
+		}
+		Ok(())
 	}
 	pub fn foreign(&self, v: Value, payload: bool) -> JsResult<rt::ForeignFuture> {
 		Ok(rt::ForeignFuture {
@@ -2958,29 +3244,15 @@ unsafe fn poll_inner(data: *mut c_void, w: rt::Waker, set: Option<impl FnOnce(&C
 }
 
 type Poll = fn(&Cx, *mut rt::Future, rt::Waker) -> JsResult<Option<Value>>;
-// A queued wake or a saved cancel function can outlive its call. Its
-// non-recycled ID becomes inert at settlement, with no finalizer required.
+// A queued wake or a saved cancel function can outlive its call, whose id then finds nothing.
 unsafe extern "C" fn resume(env: Env, info: Info) -> Value {
-	// SAFETY: this function's data is an ID in the calling environment.
+	// SAFETY: the host calls this with its own callback info.
 	unsafe {
 		entry::<0>(env, info, |cx, _| {
-			if let Some(p) = cx.local(|l| l.pending.get(&(cx.data as usize)).cloned()) {
+			let woken = cx.local(|l| l.woken.pop_front().and_then(|id| l.pending.get(&id).cloned()));
+			if let Some(p) = woken {
+				p.woken.set(false);
 				p.step(cx)?;
-			}
-			Ok(cx.undefined())
-		})
-	}
-}
-unsafe extern "C" fn cancel(env: Env, info: Info) -> Value {
-	// SAFETY: as for resume, only while this call is pending.
-	unsafe {
-		entry::<1>(env, info, |cx, [reason]| {
-			if let Some(p) = cx.local(|l| l.pending.get(&(cx.data as usize)).cloned())
-				&& p.reason.borrow().is_none()
-			{
-				let reason = Root::new(cx.env, cx.array(&[reason])?);
-				*p.reason.borrow_mut() = Some(reason);
-				p.cancel(cx)?;
 			}
 			Ok(cx.undefined())
 		})
@@ -2993,9 +3265,9 @@ struct Pending {
 	poll: Poll,
 	deferred: *mut c_void,
 	promise: Root,
-	settled: Root,
-	wake: Root,
 	polling: Cell<bool>,
+	/// Whether a microtask is queued to poll it.
+	woken: Cell<bool>,
 	reason: RefCell<Option<Root>>,
 }
 impl Drop for Pending {
@@ -3012,7 +3284,13 @@ impl Pending {
 		if self.polling.replace(true) {
 			return Ok(());
 		}
-		let waker = cx.waker(self.wake.value())?;
+		// The call's id, which owns nothing to drop. Rust compares each poll's waker with the
+		// last, and keeps one that is the same.
+		let waker = rt::Waker {
+			wake: Some(rust2_wake),
+			drop: None,
+			data: self.id as *mut c_void,
+		};
 		let result = (self.poll)(cx, future, waker);
 		self.polling.set(false);
 		match result {
@@ -3049,7 +3327,7 @@ impl Pending {
 				)
 			}
 			serve(|| (self.free)(future));
-			cx.apply(self.settled.value(), None, &[])?;
+			cx.std(Key::Settled, &[self.promise.value()])?;
 			cx.status(match result {
 				Ok(v) => (api().resolve_deferred)(cx.env, self.deferred, v),
 				Err(e) => (api().reject_deferred)(cx.env, self.deferred, e),
@@ -3067,12 +3345,8 @@ impl Cx {
 		let (mut deferred, mut promise) = (null_mut(), null_mut());
 		// SAFETY: the host creates both handles in this environment.
 		self.status(unsafe { (api().create_promise)(self.env, &mut deferred, &mut promise) })?;
-		let id = self.local(|l| {
-			l.last_pending += 1;
-			l.last_pending
-		});
-		let callback = |f| self.native(f, id as *mut c_void);
-		let settled = self.std(Key::RegisterCall, &[promise, callback(cancel)?])?;
+		let id = self.next_token();
+		self.std(Key::Pend, &[promise, self.number(id as f64)])?;
 		let p = Rc::new(Pending {
 			id,
 			future: Cell::new(Some(future)),
@@ -3080,8 +3354,7 @@ impl Cx {
 			poll,
 			deferred,
 			promise: Root::new(self.env, promise),
-			settled: Root::new(self.env, settled),
-			wake: Root::new(self.env, callback(resume)?),
+			woken: Cell::new(false),
 			polling: Cell::new(false),
 			reason: Default::default(),
 		});
@@ -3107,13 +3380,11 @@ impl Cx {
 		}
 	}
 	pub fn stream(&self, v: Value, key: &'static CStr, none: bool, fallible: bool) -> JsResult<Value> {
-		let receiver = Root::new(self.env, v);
-		let f = Root::new(self.env, self.get(self.cached(Key::Exports), key)?);
-		let next = self.function(move |cx, _| cx.apply(f.value(), None, &[receiver.value()]))?;
 		self.std(
-			Key::Values,
+			Key::Stream,
 			&[
-				next,
+				self.get(self.cached(Key::Exports), key)?,
+				v,
 				if none { self.cached(Key::None) } else { self.undefined() },
 				self.boolean(fallible),
 			],
@@ -3147,7 +3418,6 @@ unsafe extern "C" fn native_init(env: Env, info: Info) -> Value {
 			cx.put(Key::From, cx.get(cx.get(global, c"Array")?, c"from")?);
 			let bytes = cx.get(cx.get(global, c"Uint8Array")?, c"prototype")?;
 			cx.put(Key::TypedSet, cx.get(bytes, c"set")?);
-			cx.put(Key::Dispose, cx.get(cx.get(global, c"Symbol")?, c"dispose")?);
 			for &(k, name) in Key::STD {
 				let f = cx.get(std, name)?;
 				if !matches!(cx.ty(f), 5 | 7) {
@@ -3158,32 +3428,13 @@ unsafe extern "C" fn native_init(env: Env, info: Info) -> Value {
 			let str_proto = cx.get(cx.get(std, c"Str")?, c"prototype")?;
 			cx.put(Key::StrText, cx.get(str_proto, c"toString")?);
 			cx.put(Key::Snapshot, cx.allocate(1024, 1, 1)?.0);
-			let closed = cx.construct(cx.get(global, c"WeakSet")?, &[])?;
-			cx.put(Key::Closed, closed);
-			cx.put(Key::HasClosed, cx.get(closed, c"has")?);
-			cx.put(Key::MarkClosed, cx.get(closed, c"add")?);
-			cx.put(Key::Ops, cx.ops()?);
-			cx.put(Key::Lender, cx.lender()?);
-			cx.put(Key::Noop, fixed!(cx, |cx, _| Ok(cx.undefined()))?);
-			cx.put(
-				Key::Close,
-				fixed!(cx, |cx, _| {
-					let Some(h) = cx.unwrap::<Handle>(cx.this) else {
-						return if cx.was_closed(cx.this)? {
-							Ok(cx.undefined())
-						} else {
-							cx.error("invalid handle")
-						};
-					};
-					if !h.closed.get() && !h.lent {
-						h.close(cx)?;
-						cx.unwatch(cx.this)?;
-						cx.call(cx.cached(Key::Closed), cx.cached(Key::MarkClosed), &[cx.this])?;
-					}
-					Ok(cx.undefined())
-				})?,
-			);
-			let exports = cx.object(&[])?;
+			cx.put(Key::Noop, native!(cx, |cx, []| Ok(cx.undefined()))?);
+			cx.put(Key::Resume, cx.function(resume)?);
+			let addon = cx.addon()?;
+			for &(k, name) in Key::ADDON {
+				cx.put(k, cx.get(addon, name)?)
+			}
+			let exports = cx.plain();
 			for &(name, callback) in super::CALLS {
 				let mut f = null_mut();
 				ok(

@@ -67,3 +67,72 @@ impl Clone for Probe {
 pub fn read(probe: &Probe) -> u32 {
 	probe.value
 }
+
+/// A `Copy` value, which crosses as opaque words.
+#[derive(Clone, Copy)]
+pub struct Stamp {
+	at: u64,
+	id: u64,
+}
+
+impl Stamp {
+	/// Stamp `id` at `at`.
+	pub fn new(at: u64, id: u64) -> Self {
+		Self { at, id }
+	}
+	/// The two fields' sum.
+	pub fn sum(self) -> u64 {
+		self.at + self.id
+	}
+}
+
+/// Another `Copy` value of the same layout.
+#[derive(Clone, Copy)]
+pub struct Mark {
+	at: u64,
+	id: u64,
+}
+
+impl Mark {
+	/// Mark `id` at `at`.
+	pub fn new(at: u64, id: u64) -> Self {
+		Self { at, id }
+	}
+	/// The two fields' difference.
+	pub fn difference(self) -> u64 {
+		self.at - self.id
+	}
+}
+
+/// `n` bytes of `n`.
+pub fn bytes(n: u8) -> Vec<u8> {
+	vec![n; n.into()]
+}
+
+/// The sum of `bytes`.
+pub fn sum(bytes: &[u8]) -> u32 {
+	bytes.iter().map(|&b| u32::from(b)).sum()
+}
+
+/// Two numbers.
+pub struct Pair {
+	pub a: u32,
+	pub b: u32,
+}
+
+/// A total only Rust reads.
+pub struct Meter {
+	total: u32,
+}
+
+impl Meter {
+	/// Start from `total`.
+	pub fn new(total: u32) -> Self {
+		Self { total }
+	}
+	/// Add both numbers, and return the total.
+	pub fn add(&mut self, pair: Pair) -> u32 {
+		self.total += pair.a + pair.b;
+		self.total
+	}
+}
