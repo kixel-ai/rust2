@@ -4044,6 +4044,7 @@ fn runner_pins_clock_and_randomness_and_refuses_sleep() {
  }
  }
  #[test] fn sleeps(){std::thread::sleep(std::time::Duration::from_millis(1));}
+ #[test] fn works(){for i in 0..20_000_000u32{std::hint::black_box(i);}}
  "#,
 	)
 	.unwrap();
@@ -4066,6 +4067,17 @@ fn runner_pins_clock_and_randomness_and_refuses_sleep() {
 		String::from_utf8_lossy(&out.stderr)
 	);
 	h.vango(&["test", "--real-time", "-p", "dep", "sleeps"]);
+	// The pinned clock reads microseconds here, but 20 million iterations take over a millisecond.
+	h.vango(&["test", "-p", "dep", "--junit", "results.xml", "works"]);
+	let xml = fs::read_to_string(h.root.join("results.xml")).unwrap();
+	let time = xml
+		.split_once(r#"name="works" time=""#)
+		.unwrap()
+		.1
+		.split_once('"')
+		.unwrap()
+		.0;
+	assert!(time.parse::<f64>().unwrap() > 0.001, "{xml}");
 }
 
 #[cfg(unix)]

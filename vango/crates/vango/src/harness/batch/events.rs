@@ -11,14 +11,33 @@ pub(super) struct Events<'a> {
 	pub part: Part,
 }
 
+struct Frame<'a> {
+	tag: u8,
+	panic: bool,
+	/// Time since the case started, on the test process's clock.
+	elapsed: Duration,
+	name: &'a [u8],
+	detail: &'a [u8],
+}
+
+fn number(input: &mut &[u8]) -> Option<u64> {
+	Some(u64::from_le_bytes(input.split_off(..8)?.try_into().ok()?))
+}
+
 fn field<'a>(input: &mut &'a [u8]) -> Option<&'a [u8]> {
-	let n = u64::from_le_bytes(input.split_off(..8)?.try_into().ok()?);
+	let n = number(input)?;
 	input.split_off(..usize::try_from(n).ok()?)
 }
 
-fn frame<'a>(input: &mut &'a [u8]) -> Option<(u8, bool, &'a [u8], &'a [u8])> {
+fn frame<'a>(input: &mut &'a [u8]) -> Option<Frame<'a>> {
 	let [tag, panic]: [u8; 2] = input.split_off(..2)?.try_into().ok()?;
-	Some((tag, panic != 0, field(input)?, field(input)?))
+	Some(Frame {
+		tag,
+		panic: panic != 0,
+		elapsed: Duration::from_nanos(number(input)?),
+		name: field(input)?,
+		detail: field(input)?,
+	})
 }
 
 impl<'a> Events<'a> {
@@ -34,14 +53,23 @@ impl<'a> Events<'a> {
 		}
 	}
 
-	pub fn observe(&mut self, label: &str, slow: Duration) -> io::Result<bool> {
+	/// Read the new events, writing one `SLOW` line to `warnings` per case that takes `slow` or
+	/// longer: while it runs, or on its completion if we were not awake to see it run.
+	pub fn observe(&mut self, label: &str, slow: Duration, warnings: &mut impl Write) -> io::Result<bool> {
 		let file = &mut self.file;
 		let available = file.metadata()?.len().saturating_sub(file.stream_position()?);
 		file.take(available).read_to_end(&mut self.pending)?;
 		let before = self.missing.len();
 		let mut bytes = self.pending.as_slice();
 		let mut consumed = 0;
-		while let Some((tag, panic, name, detail)) = frame(&mut bytes) {
+		while let Some(Frame {
+			tag,
+			panic,
+			elapsed,
+			name,
+			detail,
+		}) = frame(&mut bytes)
+		{
 			let invalid = || io::Error::other("invalid Vango test event");
 			let name = std::str::from_utf8(name).map_err(io::Error::other)?;
 			let name = *self.missing.get(name).ok_or_else(invalid)?;
@@ -54,6 +82,9 @@ impl<'a> Events<'a> {
 			}
 			if self.active.take() != Some(name) {
 				return Err(invalid());
+			}
+			if !self.warned && elapsed >= slow {
+				writeln!(warnings, "SLOW [{slow:?}] {label} {name}")?;
 			}
 			let detail = String::from_utf8_lossy(detail);
 			let (verdict, status) = match tag {
@@ -85,7 +116,7 @@ impl<'a> Events<'a> {
 			self.part.run.cases.push(Case {
 				name: name.into(),
 				should_panic: panic,
-				elapsed: self.since.elapsed(),
+				elapsed,
 				verdict,
 			});
 			self.since = Instant::now();
@@ -96,7 +127,7 @@ impl<'a> Events<'a> {
 			&& !self.warned
 			&& self.since.elapsed() >= slow
 		{
-			eprintln!("SLOW [{slow:?}] {label} {name}");
+			writeln!(warnings, "SLOW [{slow:?}] {label} {name}")?;
 			self.warned = true;
 		}
 		Ok(before != self.missing.len())

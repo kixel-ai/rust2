@@ -10,7 +10,81 @@ use std::{
 	io::{self, Write},
 	process,
 	sync::mpsc,
+	time::Duration,
 };
+
+/// The host's monotonic clock. `vango test` pins the libc clocks that `Instant` reads, so take
+/// the paths its preloads leave alone, without advancing the pinned clock either.
+#[cfg(all(
+	target_os = "linux",
+	target_pointer_width = "64",
+	any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+fn host_clock() -> Duration {
+	const CLOCK_MONOTONIC: usize = 1;
+	let mut now = [0i64; 2];
+	let status: isize;
+	// SAFETY: clock_gettime writes one 64-bit timespec, two i64s, to `now`. The kernel clobbers
+	// only the registers named here.
+	#[cfg(target_arch = "x86_64")]
+	unsafe {
+		std::arch::asm!(
+			"syscall",
+			inlateout("rax") 228isize => status,
+			in("rdi") CLOCK_MONOTONIC,
+			in("rsi") now.as_mut_ptr(),
+			lateout("rcx") _,
+			lateout("r11") _,
+			options(nostack),
+		);
+	}
+	// SAFETY: as above. The kernel preserves every register but x0.
+	#[cfg(target_arch = "aarch64")]
+	unsafe {
+		std::arch::asm!(
+			"svc 0",
+			in("x8") 113usize,
+			inlateout("x0") CLOCK_MONOTONIC => status,
+			in("x1") now.as_mut_ptr(),
+			options(nostack),
+		);
+	}
+	assert_eq!(status, 0, "reading the host clock");
+	Duration::new(now[0] as u64, now[1] as u32)
+}
+
+#[cfg(target_vendor = "apple")]
+fn host_clock() -> Duration {
+	#[repr(C)]
+	struct Timebase {
+		numer: u32,
+		denom: u32,
+	}
+	unsafe extern "C" {
+		fn mach_absolute_time() -> u64;
+		fn mach_timebase_info(info: *mut Timebase) -> i32;
+	}
+	let mut base = Timebase { numer: 0, denom: 0 };
+	// SAFETY: `base` is a mach_timebase_info to write.
+	assert_eq!(unsafe { mach_timebase_info(&mut base) }, 0, "reading the host timebase");
+	// SAFETY: takes nothing.
+	let ticks = u128::from(unsafe { mach_absolute_time() });
+	Duration::from_nanos((ticks * u128::from(base.numer) / u128::from(base.denom)) as u64)
+}
+
+// No preload exists here, so the clock is the host's already.
+#[cfg(not(any(
+	target_vendor = "apple",
+	all(
+		target_os = "linux",
+		target_pointer_width = "64",
+		any(target_arch = "x86_64", target_arch = "aarch64")
+	)
+)))]
+fn host_clock() -> Duration {
+	static START: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(std::time::Instant::now);
+	START.elapsed()
+}
 
 // Descendants inherit the environment. The start frame already exists
 // when a test re-execs itself, so only the supervisor's child writes.
@@ -147,14 +221,17 @@ fn run(tests: &[&TestDescAndFn], abort: bool, path: std::ffi::OsString) {
 		let desc = test.desc.clone();
 		let name = desc.name.as_slice();
 		let panic = desc.should_panic != ShouldPanic::No;
-		let mut event = |tag: u8, detail: &[u8]| {
+		// Send elapsed time: the supervisor may read late, or not share this clock.
+		let mut event = |tag: u8, elapsed: Duration, detail: &[u8]| {
 			stream.write_all(&[tag, u8::from(panic)]).unwrap();
+			stream.write_all(&(elapsed.as_nanos() as u64).to_le_bytes()).unwrap();
 			for bytes in [name.as_bytes(), detail] {
 				stream.write_all(&(bytes.len() as u64).to_le_bytes()).unwrap();
 				stream.write_all(bytes).unwrap();
 			}
 		};
-		event(b'S', &[]);
+		event(b'S', Duration::ZERO, &[]);
+		let start = host_clock();
 		let mut output = Vec::new();
 		let result = if env::var_os("VANGO_NATIVE_FORMAT").is_some() {
 			let forced = !opts.run_tests && !matches!(test.testfn, StaticBenchFn(_));
@@ -189,17 +266,18 @@ fn run(tests: &[&TestDescAndFn], abort: bool, path: std::ffi::OsString) {
 				completed.result
 			}
 		};
+		let elapsed = host_clock().saturating_sub(start);
 		match result {
-			TestResult::TrIgnored => event(b'I', desc.ignore_message.unwrap_or_default().as_bytes()),
+			TestResult::TrIgnored => event(b'I', elapsed, desc.ignore_message.unwrap_or_default().as_bytes()),
 			TestResult::TrOk => {
-				event(b'P', if opts.options.display_output { &output } else { &[] });
+				event(b'P', elapsed, if opts.options.display_output { &output } else { &[] });
 			}
 			failure => {
 				success = false;
 				if let TestResult::TrFailedMsg(message) = failure {
 					output.extend_from_slice(message.as_bytes());
 				}
-				event(b'F', &output);
+				event(b'F', elapsed, &output);
 			}
 		}
 		// Finish presentation before starting another case. A test may have

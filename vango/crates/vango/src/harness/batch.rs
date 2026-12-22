@@ -79,6 +79,10 @@ pub(super) fn whole(launch: &Launch, args: &[String], name: Option<&str>, stdout
 			progress: name.map(|_| &mut slow as &mut dyn FnMut() -> io::Result<bool>),
 		};
 		let (status, used) = launch.execute(command, batch.path(), Some(capture), None)?;
+		if name.is_some() {
+			// The process can finish before a delayed supervisor polls again.
+			slow()?;
+		}
 		cpu += used;
 		let Some(reason) = failure(status, launch.timeout) else {
 			if name.is_none() {
@@ -661,7 +665,7 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 		batch.path(),
 		Some(Capture {
 			stdout: &mut raw,
-			progress: Some(&mut || log.observe(&launch.label, launch.slow_timeout)),
+			progress: Some(&mut || log.observe(&launch.label, launch.slow_timeout, &mut io::stderr())),
 		}),
 		if indexing {
 			Some(TestTrace::Coverage(&mut reads))
@@ -677,7 +681,7 @@ fn attempt(launch: &Launch, flags: &[String], names: &[String], native: bool) ->
 	if matches!(status, Timed::Exited(_)) {
 		// Exit can win the wakeup before we see the last write. Expiry,
 		// in contrast, already took a final snapshot before killing the tree.
-		log.observe(&launch.label, launch.slow_timeout)?;
+		log.observe(&launch.label, launch.slow_timeout, &mut io::stderr())?;
 	}
 	let mut part = log.part;
 	part.run.cpu = cpu;
@@ -758,15 +762,18 @@ fn isolated(launch: &Launch, command: std::process::Command, dir: &std::path::Pa
 	let mut reads = None;
 	let started = std::time::SystemTime::now();
 	let start = Instant::now();
+	let mut slow = warning(launch, name);
 	let (status, cpu) = launch.execute(
 		command,
 		dir,
 		Some(Capture {
 			stdout: &mut raw,
-			progress: Some(&mut warning(launch, name)),
+			progress: Some(&mut slow),
 		}),
 		matches!(launch.coverage, Some(Coverage::Record { .. })).then_some(TestTrace::Coverage(&mut reads)),
 	)?;
+	// As in `whole`.
+	slow()?;
 	let text = String::from_utf8_lossy(&raw);
 	let verdict = if let Some(why) = failure(status, launch.timeout) {
 		Verdict::Failed(format!("{why}\n{text}"))
