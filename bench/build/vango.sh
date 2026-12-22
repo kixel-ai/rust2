@@ -163,7 +163,7 @@ run_consumer() {
         case $driver in
             vango)
                 start native
-                command=("$release/vango" test --no-clippy --allow-warnings --host --socket "$sockets/native.sock")
+                command=("$release/vango" test --no-clippy --allow-warnings "${extra[@]}" --socket "$sockets/native.sock")
                 ;;
             cargo) command=(cargo test --locked --no-fail-fast) ;;
             shim)

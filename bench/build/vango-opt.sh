@@ -74,7 +74,6 @@ corpus() {
             ;;
         rind | tokio | quinn | moq-pro)
             consumer_corpus "$1"
-            if [[ $1 == tokio || $1 == quinn ]]; then extra=(--host); fi
             if [[ $1 == moq-pro ]]; then
                 echo "moq.pro at $(git -C "$MOQ_PRO_DIR" rev-parse HEAD), with its worktree's edits." >"$scratch/rev"
             fi

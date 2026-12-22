@@ -3250,7 +3250,7 @@ fn runner_lists_large_benchmark_partition() {
 	}
 	fs::write(h.root.join("dep/src/lib.rs"), source).unwrap();
 	let out = h
-		.command(&["test", "--host", "-p", "dep", "--lib", "--partition", "count:1/1"])
+		.command(&["test", "-p", "dep", "--lib", "--partition", "count:1/1"])
 		.env("RUSTC_BOOTSTRAP", "1")
 		.args(["--", "--list", "-Z", "unstable-options", "--format=json"])
 		.output()
@@ -3286,7 +3286,7 @@ fn runner_filtered_discovery() {
 	)
 	.unwrap();
 	let list = |stock: bool, selector: &[&str], args: &[&str]| {
-		let mut cmd = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		let mut cmd = h.command(&["test", "-p", "dep", "--lib"]);
 		cmd.env("RUSTC_BOOTSTRAP", if stock { "-1" } else { "1" });
 		if stock {
 			cmd.env("CARGO_TARGET_DIR", h.root.join("stock"));
@@ -3715,7 +3715,6 @@ fn runner_shares_jobs_across_targets_and_reports_in_order() {
 		r#"
 #[test] fn first() {
     assert_eq!(std::fs::read("rendezvous").unwrap(),b"ready");
-    assert_ne!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),1767225600);
 }"#,
 	)
 	.unwrap();
@@ -3728,7 +3727,7 @@ fn runner_shares_jobs_across_targets_and_reports_in_order() {
 	.unwrap();
 	let out = h.vango(&[
 		"test",
-		"--host",
+		"--no-sandbox",
 		"-v",
 		"-p",
 		"dep",
@@ -3754,14 +3753,14 @@ fn runner_shares_jobs_across_targets_and_reports_in_order() {
 	)
 	.unwrap();
 	let out = h
-		.command(&["test", "--host", "-p", "dep", "-j1"])
+		.command(&["test", "--no-sandbox", "-p", "dep", "-j1"])
 		.args(["--", "--logfile", "missing/results.log"])
 		.output()
 		.unwrap();
 	assert!(!out.status.success());
 	assert!(!h.root.join("dep/ran").exists());
 	for keep_going in [false, true] {
-		let mut command = h.command(&["test", "--host", "-p", "dep", "-j1"]);
+		let mut command = h.command(&["test", "--no-sandbox", "-p", "dep", "-j1"]);
 		if !keep_going {
 			command.arg("--fail-fast");
 		}
@@ -4157,7 +4156,10 @@ fn runner_pins_clock_and_randomness_and_refuses_sleep() {
  std::net::TcpListener::bind("127.0.0.1:0").unwrap();
  }
  }
- #[test] fn sleeps(){std::thread::sleep(std::time::Duration::from_millis(1));}
+ #[test] fn sleeps(){
+ std::thread::sleep(std::time::Duration::from_millis(1));
+ assert_ne!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),1767225600);
+ }
  #[test] fn works(){for i in 0..20_000_000u32{std::hint::black_box(i);}}
  "#,
 	)
@@ -4891,7 +4893,7 @@ fn mir_rejects_native_runner_options() {
 		assert_eq!(output.status.code(), Some(2), "--mir {option}: {stderr}");
 		assert!(stderr.contains("cannot be used with"), "{stderr}");
 	}
-	for flag in ["--yolo", "--prove"] {
+	for flag in ["--yolo", "--prove", "--host"] {
 		let output = Command::new(env!("CARGO_BIN_EXE_vango"))
 			.args(["test", flag])
 			.output()
@@ -4948,7 +4950,8 @@ fn mark(name: &str) {{ std::fs::write(format!("ran-{prefix}-{{name}}"), "").unwr
 		} else {
 			h.command(&[
 				"test",
-				"--host",
+				"--no-sandbox",
+				"--real-time",
 				"-p",
 				"dep",
 				"--slow-timeout",
@@ -5016,11 +5019,12 @@ fn main(){
 }"#,
 	)
 	.unwrap();
-	h.vango(&["test", "--host", "-p", "app", "-E", "kind(lib)"]);
+	h.vango(&["test", "-p", "app", "-E", "kind(lib)"]);
 	assert!(!h.root.join("app/attempted").exists());
 	let out = h.vango(&[
 		"test",
-		"--host",
+		"--no-sandbox",
+		"--real-time",
 		"-p",
 		"app",
 		"--retries",
@@ -5040,7 +5044,7 @@ fn runner_bench_marks_ordinary_cases_ignored() {
 	let h = Harness::new();
 	fs::write(h.root.join("dep/src/lib.rs"), "#[test] fn ordinary(){panic!()}").unwrap();
 	let out = h
-		.command(&["test", "--host", "-p", "dep", "--junit", "bench.xml", "-E", "all()"])
+		.command(&["test", "-p", "dep", "--junit", "bench.xml", "-E", "all()"])
 		.args(["--", "--bench"])
 		.output()
 		.unwrap();
@@ -5062,7 +5066,17 @@ fn runner_stock_completion_handles_native_formats() {
 	.unwrap();
 	for format in ["--color=always", "--format=json", "--format=junit"] {
 		let output = h
-			.command(&["test", "--host", "-p", "dep", "-E", "all()", "--junit", "stock.xml"])
+			// The sandbox drops TERM, which libtest needs to print color.
+			.command(&[
+				"test",
+				"--no-sandbox",
+				"-p",
+				"dep",
+				"-E",
+				"all()",
+				"--junit",
+				"stock.xml",
+			])
 			.args([
 				"--",
 				"-Z",
@@ -5153,7 +5167,7 @@ fn runner_selected_listing_and_native_failure_keep_libtest_output() {
 		"#[test] fn a(){panic!(\"native detail\")} #[test] fn b(){}",
 	)
 	.unwrap();
-	let command = || h.command(&["test", "--host", "-p", "dep", "-E", "test(=a)"]);
+	let command = || h.command(&["test", "-p", "dep", "-E", "test(=a)"]);
 	let out = command().args(["--", "--list", "--format=terse"]).output().unwrap();
 	assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "a: test");
 	let out = command()
@@ -5588,7 +5602,7 @@ fn bootstrap() {
 		fs::write(h.root.join(".cargo/config.toml"), file).unwrap();
 		let mut reference = cargo();
 		reference.current_dir(&h.root).args(["test", "-p", "dep", "--lib"]);
-		let mut vango = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		let mut vango = h.command(&["test", "-p", "dep", "--lib"]);
 		vango.env("CHECK_EVENTS", "1");
 		for command in [&mut reference, &mut vango] {
 			command
@@ -5632,7 +5646,7 @@ fn strategy() {
 			format!("[env]\nRUSTC_BOOTSTRAP = {{value='{forced}', force=true}}\n[unstable]\npanic-abort-tests=true\n"),
 		)
 		.unwrap();
-		let mut command = h.command(&["test", "--host", "-p", "dep", "--lib"]);
+		let mut command = h.command(&["test", "-p", "dep", "--lib"]);
 		command
 			.env("CARGO_PROFILE_DEV_PANIC", "abort")
 			.env("RUSTC_BOOTSTRAP", inherited);

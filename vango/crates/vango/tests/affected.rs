@@ -477,13 +477,24 @@ async fn affected_selection_modes() {
 		!log.contains("Cached test verdict") && !log.contains("Stored test verdict"),
 		"{log}"
 	);
-	for mode in ["CI", "GITHUB_ACTIONS", "--all-tests", "--host", "--no-cache"] {
+	for mode in [
+		"CI",
+		"GITHUB_ACTIONS",
+		"--all-tests",
+		"--no-sandbox",
+		"--real-time",
+		"--no-cache",
+	] {
 		let log = run(mode);
 		let reason = if mode == "GITHUB_ACTIONS" { "CI" } else { mode };
 		assert!(
 			log.contains(&format!("unfiltered requested roots: {reason}")) && log.contains("test control ... ok"),
 			"{log}"
 		);
+		// The strict runs before these flags saved the same batch, so an eligible run would replay it.
+		if matches!(mode, "--no-sandbox" | "--real-time") {
+			assert!(!log.contains("test verdict"), "{log}");
+		}
 	}
 	// A complete selection has exactly the ordinary batch keys.
 	fs::write(

@@ -129,7 +129,7 @@ def compare(case, cwd, opts):
             if case == "kla-serial":
                 check_threaded(cwd, cmd[:-2], env)
         elif variant == "vango":
-            cmd = [VANGO, "test", "--no-clippy", "--allow-warnings", "--no-cache", "--host"]
+            cmd = [VANGO, "test", "--no-clippy", "--allow-warnings", "--no-cache"]
             subprocess.run([*cmd, "--no-run"], cwd=cwd, env=env, check=True)
             cmd.extend(["--", *selection])
         else:

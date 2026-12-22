@@ -277,7 +277,7 @@ The tables retain historical measurements for the removed `--yolo` and `--yolo -
 ### Vango workspace runs
 
 One warm edit per cell on desktop, pinned to a P-core with nightly 2026-11-12. Cells show **user + system CPU seconds / billions of retired user instructions** for the whole command.
-The temporary manifests disable integration tests and doctests so native vango runs the same library tests as Cargo and the VM. Native vango uses `--host` because this host lacks unprivileged user namespaces. All vango runs use local fingerprints with the daemon disabled. The harness restores the original `PATH` inside `perf stat` so perf's helper directory cannot invalidate build scripts.
+The temporary manifests disable integration tests and doctests so native vango runs the same library tests as Cargo and the VM. Native vango ran with `--no-sandbox --real-time` because this host lacks unprivileged user namespaces. The script now uses the strict defaults, which need them and add sandbox setup to each run. All vango runs use local fingerprints with the daemon disabled. The harness restores the original `PATH` inside `perf stat` so perf's helper directory cannot invalidate build scripts.
 
 | selection | incremental Cargo | native vango | --yolo | --yolo --prove | --mir |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -1042,7 +1042,7 @@ One run per row on 2026-12-16, bare-metal Ubuntu 26.04 x86_64, Intel Core Ultra 
 | shim test-run | 37.2 | 76.8 | 0 | 329 | 0.8 | 0.4 | 0 | 2 |
 | shim edit | 8.3 | 58.4 | 1.5 | 289 | 1.5 | 5.4 | 0.1 | 29 |
 
-Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with Cargo’s `--no-fail-fast` and Vango’s `--no-clippy --allow-warnings --host` for real clocks and networking. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
+Cold starts with an empty target and, where applicable, an empty daemon. No-op repeats `test --no-run`. Wiped deletes the target and keeps the daemon, so stock Cargo rebuilds. Test-run executes the whole selected package including doctests with Cargo’s `--no-fail-fast` and Vango’s `--no-clippy --allow-warnings --no-sandbox --real-time`. Quinn now runs sandboxed with only `--real-time`. Edit rebuilds after inserting the same print statement for each driver in Tokio’s `Handle::current` or Quinn’s `Endpoint::local_addr`. Cross-root restores the original sources in a second checkout with a separate, prefetched `CARGO_HOME`, an empty target and the same Vango daemon and toolchain.
 
 [Parity](vango-parity.py) matched every target, test name and outcome for all three drivers. Tokio with `full` covered 187 integration targets, 2,331 passes and 69 ignored tests overall. Quinn with default features built ring and recorded 23 passes and four ignored tests. Reports, logs and parity diffs are in `.tmp/vango-bench/<corpus>/`.
 
@@ -1303,7 +1303,7 @@ On 2026-12-15 on Fedora x86-64 (32 logical CPUs), sharing eight workers across t
 Build `cargo build --release --locked -p vango` in the rust2 dev shell at [the baseline](https://github.com/kixel-ai/rust2/commit/83e01e8ea03d02d3baf1394b663489aee0441d0f) and with this change. In that shell unset `RUSTC_WRAPPER` and `RUSTC_WORKSPACE_WRAPPER`, give each workspace its own unchanged `CARGO_TARGET_DIR`, and run each command once to warm the build, then three times with each binary. Use the median wall and median user plus system seconds from `/usr/bin/time -f '%e %U %S'`. All timed builds had only fresh actions and `--no-cache` forced real test execution.
 
 - In [moq](https://github.com/moq-dev/moq/commit/ba3ee366bb223ebe83987ab2d02ebce0a0187bc9), run `vango test --no-cache -j8 -p moq-json -p moq-audio`.
-- In rust2, run `vango test --no-cache -j8 -p rust2-ir -p rust2-c -p rust2-cpp --host`. Use `--no-sandbox --real-time` before the change. Two rust2-c path tests write into the checkout, which the default sandbox mounts read-only.
+- In rust2, run `vango test --no-cache -j8 -p rust2-ir -p rust2-c -p rust2-cpp --no-sandbox --real-time`. Two rust2-c path tests write into the checkout, which the default sandbox mounts read-only.
 
 ## Third-party opt-level in vango
 

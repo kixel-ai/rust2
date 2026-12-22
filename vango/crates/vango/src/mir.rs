@@ -15,7 +15,7 @@ use vango_cache::telemetry::{Lookup, Miss};
 #[group(id = "vm_options", multiple = true)]
 pub struct Options {
 	/// Run library unit tests in the MIR VM after full analysis.
-	#[arg(long,conflicts_with_all=["cross","no_run","fail_fast","host","no_sandbox","real_time","junit","timeout","filterset","partition","retries","slow_timeout"])]
+	#[arg(long,conflicts_with_all=["cross","no_run","fail_fast","no_sandbox","real_time","junit","timeout","filterset","partition","retries","slow_timeout"])]
 	mir: bool,
 	/// Exclude library tests whose names contain this substring.
 	#[arg(long)]
