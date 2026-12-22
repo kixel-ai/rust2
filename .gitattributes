@@ -16,7 +16,7 @@ ffi/*/surface/** text eol=lf
 # The Python and Kotlin generators embed this shared source in their runtimes, and so in
 # their contract hashes.
 ffi/path_components.rs text eol=lf
-# `rust2-pack-std web` compares the npm record byte for byte with the release's blobs.
+# `rust2-pack std web` compares the npm record byte for byte with the release's blobs.
 ffi/release/std/** text eol=lf
 # The probe generator's golden output, which its tests compare byte for byte.
 ffi/pack/tests/web/** text eol=lf

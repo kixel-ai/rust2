@@ -1303,7 +1303,7 @@ def std_check(release=None):
     as `just ci` passes `origin/release`, below the version `release` holds, or at that version
     with a package other than `release`'s builder makes, or Go's module with other files: a
     change to what a release ships, its files, licenses, or metadata, needs its next patch. A
-    version `release` lacks changes freely, as only `release` publishes. `rust2-pack-std web`
+    version `release` lacks changes freely, as only `release` publishes. `rust2-pack std web`
     (ffi/pack) checks the web package's record and declarations against `release`."""
     versions = {language: std_version(language) for language in sorted([*STD_FILES, *STD_EXPORTED, "go"])}
     std_go_check()
@@ -1344,7 +1344,7 @@ def std_check(release=None):
 
 # What `@rust2/std`, which `rust2-ffi --std` compiles, packs for npm, as the api_web_package
 # fixture records it from the checkout's build: its declarations whole and the SHA-256 of each
-# other file. `rust2-pack-std web` (ffi/pack) holds it to the release branch's record.
+# other file. `rust2-pack std web` (ffi/pack) holds it to the release branch's record.
 STD_WEB = ROOT / "ffi" / "release" / "std"
 # The std packages the exporter writes, rather than this builder from the runtime's files.
 STD_EXPORTED = ("web",)

@@ -12,7 +12,6 @@ members = [
     "ffi/kt",
     "ffi/node",
     "ffi/pack",
-    "ffi/pack-cli",
     "ffi/py",
     "ffi/std",
     "ffi/swift",
@@ -44,7 +43,7 @@ repository = "https://github.com/kixel-ai/rust2"
 # rust2-release's (release/README.md): rust2-std's ABI and its Rust API on every cfg class, which
 # the planner's host-only rustdoc cannot see, against its newest rust2-std-v* tag.
 [workspace.metadata.release]
-check = ["cargo", "run", "--locked", "-q", "-p", "rust2-pack", "--bin", "rust2-pack-std", "--", "crate", "--json"]
+check = ["cargo", "run", "--locked", "-q", "-p", "rust2-pack", "--", "std", "crate", "--json"]
 
 [workspace.metadata.cargo-shear]
 ignored-paths = ["**/ffi/tests/miri/*.rs"]

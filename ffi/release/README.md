@@ -514,7 +514,7 @@ compiles it:
 - **Checking it.** Only the base's exporter could write the base's package again, so
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256
   of each other file, `web.json`, which the `api_web_package` fixture holds to the checkout's
-  build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `rust2-pack-std web`
+  build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `rust2-pack std web`
   ([`ffi/pack`](../pack/src/web.rs)) compares that record with `release`'s, refusing a change
   under the version `release` holds, and type-checks each use of `release`'s declarations on
   the ABI's line against the new ones with `deno check`, so a removed export or an incompatible

@@ -417,7 +417,7 @@ fn surface(repo: &Repo, driver: &Driver<'_>, check: bool) -> Result<()> {
 		"--locked",
 		"--quiet",
 		"-p",
-		"rust2-pack-cli",
+		"rust2-pack",
 		"--bin",
 		"rust2-pack",
 		"--message-format=json-render-diagnostics",

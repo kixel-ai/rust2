@@ -433,7 +433,7 @@ fn newest_tag(repo: &Repo) -> Result<Option<String>> {
 	{
 		// rust2-release plans stable versions alone, so a prerelease tag is no baseline.
 		let Ok(version) = tag[prefix.len()..].parse::<Version>() else {
-			eprintln!("rust2-pack-std: skipping {tag}, which names no 0.<ABI>.<patch> version");
+			eprintln!("rust2-pack std: skipping {tag}, which names no 0.<ABI>.<patch> version");
 			continue;
 		};
 		if newest.as_ref().is_none_or(|(v, _)| version > *v) {

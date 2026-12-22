@@ -18,8 +18,6 @@ Decided 2026-12-19 (maintainer, /quest-run): ✅ Let publishing credentials see 
 
 Decided 2026-12-21 (maintainer, /quest-import): ✅ Fold retaining staged exporter (`rust2-ffi`) and extractor (`rust2-extract`) copies into this quest rather than fixing Python throwaway code (rejected: fixing in `ffi/release/package.py` before the Rust port; closing as speculative).
 
-- Extend the existing `rust2-pack surface` CLI with freeze checks under `rust2-pack std`. Keep Web binding packaging distinct from the Web std ABI check.
-- Migrate the `Cargo.toml` workspace member and `[workspace.metadata.release]` check (`rust2-pack std crate --json`), both `-p rust2-pack-cli` builds (`surface` in `xtask/src/ffi.rs` and `api_surface` in `ffi/tests/fixtures.rs`), and `sh/dispatch.sh`'s path map, workspace detection and package lanes together. Update `sh/dispatch.test.py` and `CONTRIBUTING.md`. Exercise `rust2-release plan` and both surface callers before removing the old names.
 - In `bindings.yml`, build the locked tool once per runner OS and architecture from the reusable workflow's own repository and SHA, independently of caller source. Resolve that identity before `facts` needs the binary. Use read-only jobs with no publish environment, secrets or OIDC. Pass immutable artifacts scoped to each invocation (API and MoQ share one run), preserve executable permissions and sparse runtime checkouts, and locate the pinned rust2 assets independently of the caller's working directory.
 - Move `facts`, tag and first-parent `release-pin` checks, `previous` (latest and compatible `api.json` baselines), `changes`, deterministic archives, `same` and `sizes` with their workflow outputs. Port `web` and `consume-web`, retaining `web-consumer.mjs`. Migrate `xtask/src/ffi.rs`'s `standin-web-package` and `ffi/tests/fixtures.rs`'s `api_web_package` (`std --record`) and `family_web` (packs both Wasm variants directly).
 - In the Rust Web packager, replace `ffi/release/package.py`'s direct `cargo build`/`cargo run` helper invocations by staging `rust2-ffi` and `rust2-extract` via `rust2_step::Staged` (`step/src/stage.rs`, following `xtask/src/driver.rs`'s `Driver::build`/`with_extractor` pattern). Keep both staged handles alive through the last callback so subsequent Cargo builds cannot overwrite or remove them, clean up safely on both success and failure, and add a test proving the callback survives deletion or relinking of Cargo's target directory (unlike `ffi/release/test_package.py`, which mocks both commands).
@@ -31,3 +29,8 @@ Decided 2026-12-21 (maintainer, /quest-import): ✅ Fold retaining staged export
 ## Closes
 
 - [#2079](https://github.com/kixel-ai/rust2/issues/2079)
+
+## Related
+
+- [#2131](https://github.com/kixel-ai/rust2/issues/2131) - shared packaging and Web port
+- [#2132](https://github.com/kixel-ai/rust2/issues/2132) - std packaging and git-only freeze

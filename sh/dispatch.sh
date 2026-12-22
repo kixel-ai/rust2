@@ -95,7 +95,7 @@ declare -A scope=(
     # checks, and the configs cargo, clippy, rustfmt, and git look for in rust2-std's directories
     # above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]="^(ffi/(HEAD$|release/|pack/|pack-cli/|std/|runtime/go/std|js/runtime/std\.(ts|json)$|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
+    [package]="^(ffi/(HEAD$|release/|pack/|std/|runtime/go/std|js/runtime/std\.(ts|json)$|(c|cpp|swift|go)/runtime/|kt/runtime/(std|types)\.kt$|py/runtime/std\.py$|(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|\.github/workflows/(std|bindings)\.yml$|$stable)"
     # rust2-release, the workspace release planner, on the stable workspace. Its recipes, as
     # vango's and the driver's, are xtask's, which the root justfile builds before each runs, so
     # an edit anywhere in xtask or its rust2-step and vango-graph dependencies selects each.
@@ -238,7 +238,7 @@ else
                     echo "$path"
             done | grep . || true
         }
-        stable_loads=$(loads '(cancel|nightly/driver/launch|ffi/(c|cli|cpp|go|ir|js|kt|node|pack|pack-cli|py|std|swift|tests|wasm)|release|step|vango|web)')
+        stable_loads=$(loads '(cancel|nightly/driver/launch|ffi/(c|cli|cpp|go|ir|js|kt|node|pack|py|std|swift|tests|wasm)|release|step|vango|web)')
         nightly_loads=$(loads '(nightly|ffi/ir|step)')
         fixture_loads=$(
             standalone=$(tr '|' '\n' <<<"$standalone" | grep -vx 'nightly/ts/fixtures' | paste -sd '|' || true)
@@ -325,7 +325,7 @@ check_package() {
     cargo clippy --locked -p rust2-std --all-targets --all-features -- -D warnings
     cargo check --locked --target i686-unknown-linux-gnu -p rust2-std
     cargo fmt --check -p rust2-std
-    stable_check -p rust2-pack -p rust2-pack-cli
+    stable_check -p rust2-pack
 }
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
@@ -378,7 +378,7 @@ test_xtask() { stable_test --manifest-path xtask/Cargo.toml; }
 test_package() {
     # Exercise the Node relay under its feature, including the host shutdown race.
     cargo nextest run --locked -p rust2-std --all-features
-    stable_test -p rust2-pack -p rust2-pack-cli -E 'not binary(semver)'
+    stable_test -p rust2-pack -E 'not binary(semver)'
     "$python" -I ffi/release/test_package.py
     "$python" -I ffi/release/test_site.py
     "$python" -I ffi/release/test_std.py
@@ -393,7 +393,7 @@ test_package_semver() { stable_test -p rust2-pack -E 'binary(semver)'; }
 release=origin/release
 test_package_std() {
     # Built as stable_test builds it, so the lanes share one build.
-    local pack=(env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo run --locked -q -p rust2-pack --bin rust2-pack-std --)
+    local pack=(env CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER="$(command -v clippy-driver)" cargo run --locked -q -p rust2-pack -- std)
     "${pack[@]}" crate --release "$release"
     "${pack[@]}" web --release "$release"
     "$python" -I ffi/release/package.py std --check --release "$release"

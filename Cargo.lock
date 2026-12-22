@@ -2681,17 +2681,6 @@ name = "rust2-pack"
 version = "0.0.0"
 dependencies = [
  "anyhow",
- "oxc",
- "serde_json",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "rust2-pack-cli"
-version = "0.0.0"
-dependencies = [
- "anyhow",
  "indexmap",
  "oxc",
  "regex",
@@ -2702,6 +2691,7 @@ dependencies = [
  "serde_json",
  "similar",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

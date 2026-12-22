@@ -30,7 +30,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
 	let export = Path::new(export);
 	let ffi = Path::new(".");
 	anyhow::ensure!(
-		ffi.join("pack-cli/Cargo.toml").is_file() && ffi.join("pack/Cargo.toml").is_file(),
+		ffi.join("pack/Cargo.toml").is_file(),
 		"run surface from the checkout’s ffi directory"
 	);
 

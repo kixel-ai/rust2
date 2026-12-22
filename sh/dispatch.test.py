@@ -126,7 +126,7 @@ class SelectTests(unittest.TestCase):
             (["ffi/std/borrow.rs"], ["lint", "quest", "package", "ffi", "interop"]),
             (["ffi/release/std.json"], ["lint", "quest", "package", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "ffi", "interop"]),
             (["ffi/pack/src/web.rs"], ["lint", "quest", "package", "ffi"]),
-            (["ffi/pack-cli/src/surface.rs"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/pack/src/surface.rs"], ["lint", "quest", "package", "ffi"]),
             # The stable generators build rust2-c and rust2-ir, and the drivers build them by path.
             (["ffi/ir/src/lib.rs"], ["lint", "quest", "ir", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "driver", "ffi", "interop"]),
             (["ffi/c/src/abi.rs"], ["lint", "quest", "c", "cpp", "swift", "go", "kt", "py", "js", "wasm", "node", "ffi", "interop"]),
@@ -236,7 +236,7 @@ class SelectTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
-        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml", "ffi/pack-cli/Cargo.toml", "ffi/c/Cargo.toml", "ffi/wasm/Cargo.toml"):
+        for path in ("ffi/std/Cargo.toml", "ffi/pack/Cargo.toml", "ffi/c/Cargo.toml", "ffi/wasm/Cargo.toml"):
             with self.subTest(path=path):
                 self.change(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
@@ -245,7 +245,7 @@ class SelectTests(unittest.TestCase):
                 self.add(path)
                 self.assertEqual(self.select(), ["lint", "quest", *STABLE, "ffi", "interop"])
         # Cargo fingerprints ffi package files even outside nightly path dependencies.
-        for path in ("ffi/std/README.md", "ffi/pack/tests/new.rs", "ffi/pack-cli/tests/new.rs", "ffi/c/README.md", "ffi/kt/README.md", "ffi/py/README.md",
+        for path in ("ffi/std/README.md", "ffi/pack/tests/new.rs", "ffi/c/README.md", "ffi/kt/README.md", "ffi/py/README.md",
                      "ffi/js/README.md", "ffi/wasm/README.md", "ffi/node/README.md"):
             with self.subTest(path=path):
                 self.add(path)
