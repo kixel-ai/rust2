@@ -70,8 +70,8 @@ Beside the C header, `include/<prefix>.hpp` holds the same API in C++, over a he
 large for one file's class, over JNI functions the crate builds with
 `--features kotlin`, beside `kotlin/rust2/std/`, the `rust2.std` package's sources it imports
 and `FastNative.kt`, an annotation a build may need with it, and
-`kotlin/<prefix>.pro` the R8 and ProGuard rules keeping what those functions look up by
-name. `python/<prefix>.py` holds it in Python, over a CPython
+`kotlin/<prefix>.pro` the R8 and ProGuard rules an app that shrinks it needs.
+`python/<prefix>.py` holds it in Python, over a CPython
 extension the crate builds with `--features python`, `swift/<prefix>.swift` holds it in
 Swift, over the C header as a clang module, and `go/` holds it in Go, a package per crate
 over the C ABI through cgo. When `wasm32-wasip1` is among
@@ -1453,9 +1453,11 @@ pass it only on that thread, as Rust requires for that value.
   `_Native` for the calls Rust makes into Kotlin, so the library defines no `JNI_OnLoad`,
   and the crate it exports may define its own, as moq-ffi's does.
 - **Shrinking**: `<prefix>.pro` keeps what the JNI glue finds by name, `_Native`, its native
-  methods, and the Kotlin functions Rust calls, while R8 strips and renames the rest. An
-  Android library ships it as a consumer rule (`consumerProguardFiles`), which its AAR
-  carries to each app that shrinks it.
+  methods, and the Kotlin functions Rust calls, while R8 strips and renames the rest. It
+  also stops R8 merging the classes behind the borrow interfaces, as R8 9 (build-tools 37)
+  merges two that inherit one signature's default from different interfaces, whose call
+  then throws `IncompatibleClassChangeError`. An Android library ships it as a consumer
+  rule (`consumerProguardFiles`), which its AAR carries to each app that shrinks it.
 
 ## Python
 

@@ -453,3 +453,19 @@ fn borrowed_traits_keep_lenders_through_jni() {
 		}
 	}
 }
+
+/// R8 9 merges two classes whose borrow interfaces default a method of one signature, and
+/// a call of it then throws `IncompatibleClassChangeError`. `api_android` runs the result.
+#[test]
+fn rules_keep_borrows_unmerged() {
+	let output = books_with(crate::ir::Function::bare("empty"));
+	let interfaces: Vec<_> = (output.kotlin[0].1.lines())
+		.filter_map(|line| line.strip_prefix("sealed interface ")?.strip_suffix(" {"))
+		.filter(|name| !name.contains(" : "))
+		.collect();
+	assert!(!interfaces.is_empty());
+	for name in interfaces {
+		let rule = format!("\n-keep,allowshrinking,allowobfuscation class * implements ns.{name}\n");
+		assert!(output.rules.contains(&rule), "{name}:\n{}", output.rules);
+	}
+}
