@@ -390,7 +390,47 @@ fn static_library_operands_decline_prelinking() {
 	}
 }
 
-#[cfg(unix)]
+/// An object `rustc` could emit as its allocator shim, defining `symbol`.
+#[cfg(target_os = "linux")]
+fn shim(deps: &Path, symbol: &str) -> std::path::PathBuf {
+	let source = deps.join("shim.c");
+	fs::write(&source, format!("void {symbol}(void) {{}}")).unwrap();
+	let object = deps.join(format!("app.{symbol}.rcgu.o"));
+	let status = std::process::Command::new("cc")
+		.arg("-c")
+		.arg(source)
+		.arg("-o")
+		.arg(&object)
+		.status()
+		.unwrap();
+	assert!(status.success());
+	object
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_custom_allocator_declines_prelinking() {
+	let dir = tempfile::tempdir().unwrap();
+	let deps = dir.path().join("deps");
+	fs::create_dir(&deps).unwrap();
+	let marker = shim(&deps, "__rust_no_alloc_shim_is_unstable_v2");
+	let g = group(&["libfar.rlib"]);
+	let crates = deps.join("libfar.rlib");
+	let out = deps.join("app");
+	let line = args(&["-fuse-ld=lld", crates.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+	let mut marked = line.clone();
+	marked.push(marker.to_str().unwrap().into());
+	for line in [line, marked] {
+		let driver = Driver {
+			program: Path::new("cc"),
+			cwd: Path::new("."),
+		};
+		let linked = super::apply(driver, line.clone(), &g, &mut |_, _| panic!("trial link")).unwrap();
+		assert_eq!(linked, (line, None));
+	}
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 fn concurrent_links_and_a_staged_cache_hit_publish_once() {
 	use std::{os::unix::process::ExitStatusExt, process::ExitStatus, sync::mpsc, thread};
@@ -400,8 +440,10 @@ fn concurrent_links_and_a_staged_cache_hit_publish_once() {
 	let search = dir.path().join("native.o");
 	fs::create_dir(&search).unwrap();
 	fs::write(deps.join("libfar.rlib"), b"!<arch>\n").unwrap();
+	let shim = shim(&deps, "__rust_alloc");
 	let g = group(&["libfar.rlib"]);
 	let a = args(&[
+		shim.to_str().unwrap(),
 		"-fuse-ld=lld",
 		deps.join("libfar.rlib").to_str().unwrap(),
 		"-L",

@@ -85,7 +85,7 @@ pub fn group<'a>(
 		_ => return Ok(None),
 	};
 	let mut hasher = Hasher::new();
-	field(&mut hasher, b"vango-prelink-v6");
+	field(&mut hasher, b"vango-prelink-v7");
 	// The linker and its environment, as the enclosing link keys them.
 	let scope = match linker.digest {
 		Some(digest) => {
@@ -290,6 +290,11 @@ pub(super) fn apply(
 	let Some(line) = Line::new(driver.program, &args, group)? else {
 		return Ok((args, None));
 	};
+	// The name leaves out the program's own objects, so every link sharing it must resolve the
+	// allocator alike.
+	let Some(shim) = line.shim()? else {
+		return Ok((args, None));
+	};
 	let name = line.name(group);
 	let decision_path = line.deps.join(format!("{name}.json"));
 	let library = line.deps.join(format!("{name}.so"));
@@ -297,7 +302,7 @@ pub(super) fn apply(
 	let decision = match read(&decision_path)? {
 		Some(decision) => decision,
 		None => {
-			let decision = line.decide(driver, group, &name, &library, run)?;
+			let decision = line.decide(driver, group, &shim, &name, &library, run)?;
 			if decision.crates.is_empty() {
 				remove_orphan(&library)?;
 			}
@@ -583,6 +588,20 @@ impl<'a> Line<'a> {
 		format!("{PREFIX}{}", &hasher.finalize().to_hex()[..32])
 	}
 
+	/// rustc's shim for the default allocator, or `None` when a crate defines `#[global_allocator]`,
+	/// whose shim holds no allocator entry points and may be missing.
+	fn shim(&self) -> Result<Option<Object>> {
+		// rustc places the shim after the program's codegen units, so the search reads it first.
+		for path in self.objects.iter().rev() {
+			let object = Object::inspect(path)?;
+			if object.shim() {
+				let default = object.defines.iter().any(|s| s.ends_with("__rust_alloc"));
+				return Ok(default.then_some(object));
+			}
+		}
+		Ok(None)
+	}
+
 	/// The line with `library` in place of the `chosen` crates. Without the `program`, it also leaves
 	/// out the output, rustc's own objects and temporary directory, and the other crates from `deps/`,
 	/// which are the executable's own and the ones it keeps static.
@@ -645,13 +664,21 @@ impl<'a> Line<'a> {
 	/// which a whole archive would run or gather even where a static link drops its member (such a crate
 	/// and the crates depending on it stay static), and the shared library of the rest, as whole
 	/// archives, links into an executable made of nothing else from the line: the toolchain's crates,
-	/// the dynamic libraries and flags, `main`, and rustc's allocator shim, which every executable
-	/// defines. lld refuses an executable whose shared libraries leave a symbol undefined, so every
-	/// reference the library keeps then resolves against what the real executable exports, as it would
-	/// in a static link that kept that code. The stub cannot check references in the other direction:
-	/// an executable edit can add a call to a hidden native definition without changing the key.
-	/// Keep those archives and their dependents static too.
-	fn decide(&self, driver: Driver, group: &Group, name: &str, library: &Path, run: &mut Run) -> Result<Decision> {
+	/// the dynamic libraries and flags, `main`, and rustc's allocator shim, which every executable with
+	/// the default allocator defines. lld refuses an executable whose shared libraries leave a symbol
+	/// undefined, so every reference the library keeps then resolves against what the real executable
+	/// exports, as it would in a static link that kept that code. The stub cannot check references in
+	/// the other direction: an executable edit can add a call to a hidden native definition without
+	/// changing the key. Keep those archives and their dependents static too.
+	fn decide(
+		&self,
+		driver: Driver,
+		group: &Group,
+		shim: &Object,
+		name: &str,
+		library: &Path,
+		run: &mut Run,
+	) -> Result<Decision> {
 		// Absence from the line alone does not keep a crate's dependents static.
 		let mut excluded = vec![false; group.crates.len()];
 		for (index, krate) in group.crates.iter().enumerate() {
@@ -706,12 +733,7 @@ impl<'a> Line<'a> {
 		proof.push("-o".into());
 		proof.push(crate::rustc::utf8(&scratch.path().join("proof"))?.to_owned());
 		proof.push("-Wl,--no-allow-shlib-undefined,--defsym=main=0".into());
-		for object in &self.objects {
-			let object = Object::inspect(object)?;
-			if object.shim() {
-				proof.extend(object.defines.iter().map(|symbol| format!("-Wl,--defsym={symbol}=0")));
-			}
-		}
+		proof.extend(shim.defines.iter().map(|symbol| format!("-Wl,--defsym={symbol}=0")));
 		proof.extend(thread);
 		if !settled(run(&proof, true)?, library)? {
 			return Ok(Decision::default());

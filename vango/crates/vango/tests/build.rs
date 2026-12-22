@@ -2690,6 +2690,67 @@ fn only_proven_safe_third_party_crates_prelink() {
 	assert_eq!(prelinked(Path::new(exe)), lld);
 }
 
+/// A sibling with its own `#[global_allocator]` shares the default targets' crates and arguments, but
+/// not their allocator symbols, so neither may link with a decision made for the other.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_custom_allocator_links_beside_prelinked_siblings_in_either_order() {
+	let harness = Harness::new();
+	let (root, home) = third_party(harness.root.parent().unwrap());
+	let allocator = "#[global_allocator]\nstatic ALLOCATOR: std::alloc::System = std::alloc::System;\n\n";
+	let main = fs::read_to_string(root.join("other/src/main.rs")).unwrap();
+	let test = "#[test]\nfn greets() {\n\tassert!(near::greet().starts_with(\"near \"));\n}\n";
+	for (path, contents) in [
+		("other/src/bin/custom.rs", format!("{allocator}{main}")),
+		("other/tests/custom.rs", format!("{allocator}{test}")),
+		("other/tests/default.rs", test.to_owned()),
+	] {
+		let path = root.join(path);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, contents).unwrap();
+	}
+	let vango = |args: &[&str]| {
+		// Without the cache, each order makes its own decision.
+		let mut command = Command::new(env!("CARGO_BIN_EXE_vango"));
+		fixture::scrub(&mut command);
+		let output = command
+			.args(args)
+			.arg("--no-cache")
+			.current_dir(&root)
+			.env("CARGO_HOME", &home)
+			.output()
+			.unwrap();
+		assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+		output
+	};
+	let profile = root.join("target/vango/debug");
+	// Only x86-64 Linux links through lld by default.
+	let lld = fixture::host() == "x86_64-unknown-linux-gnu";
+	for order in [["default", "custom"], ["custom", "default"]] {
+		let _ = fs::remove_dir_all(root.join("target/vango"));
+		for name in order {
+			let bin = if name == "default" { "other" } else { name };
+			vango(&["build", "-p", "other", "--bin", bin]);
+			assert_eq!(run(&profile.join(bin)), "near 1\n");
+			assert_eq!(
+				prelinked(&profile.join(bin)),
+				lld && name == "default",
+				"{order:?} {name}"
+			);
+		}
+		fs::remove_dir_all(root.join("target/vango")).unwrap();
+		for name in order {
+			let output = vango(&["test", "--no-sandbox", "-p", "other", "--test", name]);
+			let stdout = String::from_utf8_lossy(&output.stdout);
+			assert!(stdout.contains("test greets ... ok"), "{stdout}");
+			let tests: serde_json::Value =
+				serde_json::from_slice(&fs::read(profile.join("vango-tests.json")).unwrap()).unwrap();
+			let exe = tests[0]["executable"].as_str().unwrap();
+			assert_eq!(prelinked(Path::new(exe)), lld && name == "default", "{order:?} {name}");
+		}
+	}
+}
+
 #[test]
 fn explain_builds() {
 	// Keep two independent helper variants ready for the single job slot, and two
